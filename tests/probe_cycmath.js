@@ -99,8 +99,11 @@ const H = 3600000, D = 24 * H;
   console.log('[D] сводные числа');
   ok('узкое место — БРИФ, он же самый долгий',
     R.bn && R.bn.name === 'БРИФ' && R.bn.p50Ms === 24 * H, R.bn);
-  ok('покрытие: замер есть у двух этапов из четырёх с историей',
-    R.cov.d === 2 && R.cov.t === 4 && R.cov.p === 50, R.cov);
+  /* В знаменателе покрытия — этапы, которые хотя бы раз ЗАКРЫЛИСЬ: БРИФ,
+     СЦЕНАРИИ и МОНТАЖ. СЪЁМКА идёт прямо сейчас, измерять в ней пока нечего,
+     и держать её в знаменателе значило бы вечно занижать покрытие. */
+  ok('покрытие: замер есть у двух этапов из трёх закрытых',
+    R.cov.d === 2 && R.cov.t === 3 && R.cov.p === 67, R.cov);
   ok('доля p50 БРИФА — 86% от суммы медиан', R.brief.sharePct === 86, R.brief.sharePct);
   ok('доля СЦЕНАРИЕВ — оставшиеся 14%', R.scen.sharePct === 14, R.scen.sharePct);
   ok('доли складываются в сотню', R.brief.sharePct + R.scen.sharePct === 100,
@@ -145,6 +148,143 @@ const H = 3600000, D = 24 * H;
   ok('на пяти замерах медиана — третий по величине, 3 часа', E.p50 === 3 * H, E.p50 / H);
   ok('и p90 наконец показывается: 4,6 часа', Math.round(E.p90 / H * 100) === 460, E.p90 / H);
   ok('пять замеров — уже не «мало данных»', E.low === false, E.low);
+
+  console.log('[F] продление, растянутое во времени');
+  const F = await page.evaluate(({ H, D }) => {
+    const T0 = Date.parse('2026-06-01T10:00:00Z'), now = T0 + 10 * D;
+    const e = (sid, pid, name, st, at) => ({ stage_id: sid, project_id: pid, stage_name: name, new_status: st, created_at: new Date(at).toISOString() });
+    /* Пакет пишется в базу построчно и растягивается на десятки секунд. Раньше
+       события раскладывались по фиксированным вёдрам в 10 секунд, и продление,
+       попавшее на границу, не опознавалось: открытый инстанс тянулся сквозь
+       него, завышая медиану вчетверо и дорисовывая возврат. */
+    const edge = Math.ceil((T0 + 5 * H) / 10000) * 10000;
+    const mk = (offsets) => { const h = [];
+      ['a', 'b', 'c'].forEach(k => h.push(e('e' + k, 'pE', 'ЭТАП ' + k, 'active', T0)));
+      ['a', 'b', 'c'].forEach((k, i) => h.push(e('e' + k, 'pE', 'ЭТАП ' + k, 'wait', offsets[i])));
+      ['a', 'b', 'c'].forEach(k => h.push(e('e' + k, 'pE', 'ЭТАП ' + k, 'active', T0 + 6 * H)));
+      ['a', 'b', 'c'].forEach(k => h.push(e('e' + k, 'pE', 'ЭТАП ' + k, 'done', T0 + 8 * H)));
+      return cycStageMath(h, now); };
+    const onEdge = mk([edge - 40, edge - 20, edge + 30]);      // через границу ведра
+    const slow   = mk([T0 + 5 * H, T0 + 5 * H + 12000, T0 + 5 * H + 29000]);   // 29 секунд
+    const tooSlow = mk([T0 + 5 * H, T0 + 5 * H + 40000, T0 + 5 * H + 95000]);  // 95 секунд — уже не пакет
+    /* три «ожидания» ОДНОГО этапа за минуту — это возвраты, а не сброс доски */
+    const one = [e('o1', 'pO', 'ОДИН', 'active', T0)];
+    [1, 2, 3].forEach(i => { one.push(e('o1', 'pO', 'ОДИН', 'wait', T0 + i * 1000)); one.push(e('o1', 'pO', 'ОДИН', 'active', T0 + i * 1000 + 100)); });
+    one.push(e('o1', 'pO', 'ОДИН', 'done', T0 + 4 * H));
+    const oneR = cycStageMath(one, now);
+    return { edge: onEdge.instances.map(x => ({ l: x.leadMs / H, r: x.returns })),
+      slow: slow.instances.map(x => ({ l: x.leadMs / H, r: x.returns })),
+      tooSlow: tooSlow.instances.map(x => ({ l: x.leadMs / H, r: x.returns })),
+      one: oneR.instances.map(x => ({ l: x.leadMs / H, r: x.returns })) };
+  }, { H, D });
+  ok('продление на границе окна опознаётся: цикл 2 часа, а не 8',
+    F.edge.length === 3 && F.edge.every(x => x.l === 2 && x.r === 0), F.edge);
+  ok('и растянутое на полминуты — тоже',
+    F.slow.length === 3 && F.slow.every(x => x.l === 2 && x.r === 0), F.slow);
+  ok('а разбросанное на полторы минуты пакетом уже не считается',
+    F.tooSlow.length === 3 && F.tooSlow.every(x => x.l === 8 && x.r === 1), F.tooSlow);
+  ok('три отката одного этапа — это возвраты, а не сброс доски',
+    F.one.length === 1 && F.one[0].r === 3 && F.one[0].l === 4, F.one);
+
+  console.log('[G] длительность: единица выбирается после округления');
+  const G = await page.evaluate(() => [59500, 3599000, 3599999, 86399000, 5400000, 3600000, 86400000, 0, -5, null].map(_cycDur));
+  ok('59,5 секунды — это минута, а не «60 с»', G[0] === '1 мин', G[0]);
+  ok('59,98 минуты — это час, а не «60 мин»', G[1] === '1 ч' && G[2] === '1 ч', G.slice(1, 3));
+  ok('23,99 часа — это сутки, а не «24 ч»', G[3] === '1 дн', G[3]);
+  ok('полтора часа остаются полутора часами', G[4] === '1.5 ч', G[4]);
+  ok('ровные значения не ломаются', G[5] === '1 ч' && G[6] === '1 дн', [G[5], G[6]]);
+  ok('ноль и пустота честны', G[7] === '0' && G[8] === '0' && G[9] === '—', G.slice(7));
+
+  console.log('[H] секунды на утверждении и в работе');
+  const Hh = await page.evaluate(() => {
+    const now = Date.parse('2026-06-01T12:00:00Z');
+    const T = o => Object.assign({ status: 'done', time_spent: 0, review_spent: 0 }, o);
+    return {
+      base: cycReviewSec(T({ review_spent: 120 }), now),
+      live: cycReviewSec(T({ review_spent: 120, review_started: new Date(now - 60000).toISOString(), status: 'review' }), now),
+      closed: cycReviewSec(T({ review_spent: 120, review_started: new Date(now - 60000).toISOString(), status: 'done' }), now),
+      broken: cycReviewSec(T({ review_spent: 120, review_started: 'мусор', status: 'review' }), now),
+      nul: cycReviewSec(null, now),
+      wLive: cycWorkSec(T({ time_spent: 300, status: 'active', timer_started: new Date(now - 120000).toISOString() }), now),
+      wBroken: cycWorkSec(T({ time_spent: 300, status: 'active', timer_started: 'мусор' }), now),
+      wNeg: cycWorkSec(T({ time_spent: -5 }), now),
+      wFuture: cycWorkSec(T({ time_spent: 300, status: 'active', timer_started: new Date(now + 99999).toISOString() }), now),
+      wClosed: cycWorkSec(T({ time_spent: 300, status: 'done', timer_started: new Date(now - 120000).toISOString() }), now) };
+  });
+  ok('без запущенного счётчика — только накопленное', Hh.base === 120, Hh.base);
+  ok('пока задача на проверке, счётчик тикает', Hh.live === 180, Hh.live);
+  ok('у закрытой задачи счётчик стоит', Hh.closed === 120, Hh.closed);
+  /* порченая дата раньше давала NaN, а `if(sec<=0) return` мимо NaN пропускает:
+     NaN уходил в сумму и обнулял «всего», «в среднем» и разрезы по этапам */
+  ok('порченая дата не превращает сумму в NaN', Hh.broken === 120, Hh.broken);
+  ok('пустая задача даёт ноль, а не падение', Hh.nul === 0, Hh.nul);
+  ok('работа считается так же', Hh.wLive === 420 && Hh.wBroken === 300, [Hh.wLive, Hh.wBroken]);
+  ok('отрицательное накопленное не вычитается', Hh.wNeg === 0, Hh.wNeg);
+  ok('счётчик из будущего не даёт отрицательных секунд', Hh.wFuture === 300, Hh.wFuture);
+  ok('у закрытой задачи счётчик работы тоже стоит', Hh.wClosed === 300, Hh.wClosed);
+
+  console.log('[I] правила, которые не различить на простой истории');
+  const I = await page.evaluate(({ H, D }) => {
+    const T0 = Date.parse('2026-06-01T10:00:00Z'), now = T0 + 40 * D;
+    const e = (sid, pid, name, st, at) => ({ stage_id: sid, project_id: pid, stage_name: name, new_status: st, created_at: new Date(at).toISOString() });
+    /* Три этапа с разной надёжностью выборки в одном проекте:
+       ДОЛГИЙ  — 3 замера, циклы 10/8/6 ч, работа 1/8/2 ч → простои 9/0/4 ч.
+                 Медиана простоя 4 ч, а разность медиан дала бы 8 − 2 = 6 ч.
+       ЧАСТЫЙ  — 5 замеров по 1…5 ч: p50 = 3 ч, p90 = 4,6 ч (единственный, у
+                 кого p90 вообще есть).
+       РЕДКИЙ  — один замер на 40 ч: самый долгий, но верить ему нельзя. */
+    const h = []; let day = 0;
+    [[10, 1], [8, 8], [6, 2]].forEach(([lead, act]) => {
+      const s = T0 + (day++) * D;
+      h.push(e('L', 'pI', 'ДОЛГИЙ', 'active', s));
+      if (act < lead) { h.push(e('L', 'pI', 'ДОЛГИЙ', 'wait', s + act * H));
+                        h.push(e('L', 'pI', 'ДОЛГИЙ', 'active', s + lead * H - 0.0001)); }
+      h.push(e('L', 'pI', 'ДОЛГИЙ', 'done', s + lead * H));
+    });
+    for (let i = 0; i < 5; i++) { const s = T0 + (day++) * D;
+      h.push(e('F', 'pI', 'ЧАСТЫЙ', 'active', s)); h.push(e('F', 'pI', 'ЧАСТЫЙ', 'done', s + (i + 1) * H)); }
+    { const s = T0 + (day++) * D;
+      h.push(e('R', 'pI', 'РЕДКИЙ', 'active', s)); h.push(e('R', 'pI', 'РЕДКИЙ', 'done', s + 40 * H)); }
+    const r = cycStageMath(h, now);
+    const row = n => r.stageRows.filter(x => x.name === n)[0];
+
+    /* Проект с единственным измеренным этапом: это длительность одного этапа,
+       а не цикл проекта, и в замер он идти не должен. */
+    const one = [e('o1', 'pJ', 'ОДИН', 'active', T0), e('o1', 'pJ', 'ОДИН', 'done', T0 + 5 * H)];
+    const rOne = cycStageMath(one, now);
+
+    /* Проект с продлением: первый проход 5 часов, последний 4. Считать надо
+       последний — иначе метрика вечно показывает, как было полгода назад. */
+    const ren = [];
+    ren.push(e('k1', 'pK', 'A', 'active', T0), e('k1', 'pK', 'A', 'done', T0 + 5 * H));
+    ren.push(e('k2', 'pK', 'B', 'active', T0 + H), e('k2', 'pK', 'B', 'done', T0 + 5 * H));
+    ['k1', 'k2', 'k3'].forEach((sid, i) => ren.push(e(sid, 'pK', 'C' + i, 'wait', T0 + 10 * H + i * 500)));
+    ren.push(e('k1', 'pK', 'A', 'active', T0 + 20 * H), e('k1', 'pK', 'A', 'done', T0 + 21 * H));
+    ren.push(e('k2', 'pK', 'B', 'active', T0 + 22 * H), e('k2', 'pK', 'B', 'done', T0 + 24 * H));
+    const rRen = cycStageMath(ren, now);
+
+    return { long: row('ДОЛГИЙ'), fast: row('ЧАСТЫЙ'), rare: row('РЕДКИЙ'), bn: r.bottleneck,
+      one: { n: rOne.projCount, ms: rOne.projMedianMs, inst: rOne.instances.length },
+      ren: { n: rRen.projCount, h: rRen.projMedianMs / H } };
+  }, { H, D });
+  ok('простой — медиана простоев, а не разность медиан', I.long.lossMs === 4 * H, I.long.lossMs / H);
+  ok('медиана цикла и медиана работы при этом свои', I.long.p50Ms === 8 * H && I.long.actMedMs === 2 * H,
+    [I.long.p50Ms / H, I.long.actMedMs / H]);
+  ok('p90 есть только у того, у кого пять замеров',
+    Math.round(I.fast.p90Ms / H * 100) === 460 && I.long.p90Ms === null && I.rare.p90Ms === null,
+    [I.fast.p90Ms / H, I.long.p90Ms, I.rare.p90Ms]);
+  /* доля считается от суммы медиан: 8 + 3 + 40 = 51 */
+  ok('доля этапа — от суммы медиан, а не от худших случаев',
+    I.long.sharePct === 16 && I.fast.sharePct === 6 && I.rare.sharePct === 78,
+    [I.long.sharePct, I.fast.sharePct, I.rare.sharePct]);
+  /* узкое место сначала ищется среди надёжных: иначе один медленный замер
+     случайного этапа объявляет себя главной болью агентства */
+  ok('узкое место — самый долгий среди надёжных, а не самый долгий вообще',
+    I.bn && I.bn.name === 'ДОЛГИЙ' && I.bn.n === 3, I.bn);
+  ok('проект с одним измеренным этапом в цикл проекта не идёт',
+    I.one.inst === 1 && I.one.n === 0 && I.one.ms === null, I.one);
+  ok('цикл проекта считается по последнему проходу: 4 часа, а не 5',
+    I.ren.n === 1 && I.ren.h === 4, I.ren);
 
   console.log(errs.length ? 'ОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('страница не бросила ни одной ошибки', errs.length === 0, errs.slice(0, 3));
