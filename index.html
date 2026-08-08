@@ -40626,6 +40626,66 @@ function ovStageOpen(name){
 }
 const OV_MON = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 function _ovDue(due){ if(!due) return '—'; const d=new Date(due+'T00:00:00'); return d.getDate()+' '+OV_MON[d.getMonth()]; }
+/* ═══════════ Математика сводки ═══════════
+   Чистые функции: на вход журнал переходов и сроки, на выход — скорость,
+   откаты, on-time и последняя активность. Пока эта арифметика жила внутри
+   загрузчика, рядом с запросами в базу, проверить её было нечем.
+
+   Договорённость об именах:
+     переход  — реальная смена статуса. Строки создания (старого статуса нет)
+                и «wait→wait» переходами не считаются: они раздували знаменатель
+                и занижали процент откатов.
+     откат    — переход назад по лестнице статусов.
+     доставка — первое «готово» предмета за всю историю. Повторное закрытие
+                после возврата — это redo, а не новая доставка.
+     в срок   — доставка не позже МОМЕНТА дедлайна (дата + время, по умолчанию
+                23:59). Ровно так же считают карточка проекта и «Дедлайны». */
+const OV_RANK = { wait:0, hold:0, active:1, review:2, done:3 };   // полный алфавит: без review/hold откаты считались мимо кассы
+function ovOverMoment(status, due, dueTime, now){
+  if (status==='done' || !due) return false;
+  const hm = (dueTime && /^\d{1,2}:\d{2}/.test(String(dueTime))) ? String(dueTime).slice(0,5) : '23:59';
+  const d = new Date(String(due).slice(0,10)+'T'+hm+':59').getTime();
+  return isFinite(d) && d < (now||Date.now());
+}
+function ovTally(rows, dueMap, dueTimeMap, idKey, now){
+  now = now || Date.now();
+  const day0 = new Date(now); day0.setHours(0,0,0,0);
+  const ms7 = now - 7*86400000, ms30 = now - 30*86400000;
+  const msMon = new Date(day0.getFullYear(), day0.getMonth(), 1).getTime();
+  const o = { v7:0, v30:0, vMonth:0, uniq7:0, uniq30:0, uniqMonth:0, redo7:0, redo30:0, redoMonth:0,
+              rework:0, trans:0, onTime:0, deadlineDone:0, lastAct:{} };
+  const doneCount = {};   // id → сколько раз уже доходил до «готово» за всю историю
+  /* порядок решает, какое «готово» считается первым, а какое повторным:
+     сортируем по времени, а не по написанию метки */
+  const sorted = (rows||[]).slice().sort((a,b)=> (new Date(a.created_at).getTime()||0) - (new Date(b.created_at).getTime()||0));
+  sorted.forEach(h => {
+    const t = new Date(h.created_at).getTime();
+    if (isFinite(t) && (!(h.project_id in o.lastAct) || t > o.lastAct[h.project_id])) o.lastAct[h.project_id] = t;
+    if (!h.__bulkReset && h.old_status != null && h.old_status !== h.new_status){
+      o.trans++;
+      const f = OV_RANK[h.old_status], to = OV_RANK[h.new_status];
+      if (f != null && to != null && to < f) o.rework++;        // переход назад = откат
+    }
+    if (h.new_status === 'done'){
+      const idv = h[idKey];
+      const isFirst = !(doneCount[idv] > 0);
+      doneCount[idv] = (doneCount[idv] || 0) + 1;
+      if (isFinite(t)){
+        if (t >= ms30) { o.v30++;    if(isFirst)o.uniq30++;    else o.redo30++; }
+        if (t >= ms7)  { o.v7++;     if(isFirst)o.uniq7++;     else o.redo7++; }
+        if (t >= msMon){ o.vMonth++; if(isFirst)o.uniqMonth++; else o.redoMonth++; }
+      }
+      const due = dueMap ? dueMap[idv] : null;
+      if (due && isFirst){ o.deadlineDone++;
+        const _dt = dueTimeMap && dueTimeMap[idv];
+        const _hm = (_dt && /^\d{1,2}:\d{2}/.test(String(_dt))) ? String(_dt).slice(0,5) : '23:59';
+        const lim = new Date(String(due).slice(0,10)+'T'+_hm+':59').getTime();
+        if (isFinite(t) && isFinite(lim) && t <= lim) o.onTime++; }   // on-time только по первой доставке
+    }
+  });
+  return o;
+}
+window.ovTally=ovTally; window.ovOverMoment=ovOverMoment;
 function ovCompositionHTML(){
   const PJ=(typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>p.status!=='done');
   const total=PJ.length;
@@ -40696,20 +40756,19 @@ function renderOverview(){
   let concentration = 0, concTop = '—';
   if (mrrSum > 0){ let mx=0, idx=-1; active.forEach((p,i)=>{ if(mrrs[i]>mx){ mx=mrrs[i]; idx=i; } });
     concentration = Math.round(100*mx/mrrSum); if(idx>=0) concTop = active[idx].name; }
-  const totDone = P.reduce((s,p)=>s+(p._sdone||0),0);
-  const totStg  = P.reduce((s,p)=>s+(p._stot||0),0);
+  /* Рядом со словом «активных» стояли этапы всего портфеля вместе с архивом:
+     на живых данных 24 из 48 этапов лежат в завершённых проектах, и строка
+     обещала вдвое больше работы, чем идёт. */
+  const totDone = _actDoneN, totStg = _actStgN;
 
-  /* —— scalars derived from stage history (loaded into OVERVIEW) —— */
-  const otPct = O.deadlineDone ? Math.round(100*O.onTime/O.deadlineDone) : null;
-  const reworkPct = O.trans ? Math.round(100*O.rework/O.trans) : null;
-
-  /* —— thresholds → colour + badge —— */
+  /* —— порог → цвет и подпись ——
+     Вердикты по отдельным метрикам (concB, progB, churnB, reworkB) отсюда
+     убраны: они считались, никуда не выводились и при пустых данных врали —
+     null >= 20 это false, и «нет данных» превращалось в бодрое «Низкий».
+     На экране живут только объединённые otPctC и reworkBC: у них проверка на
+     пустоту явная. */
   const hMeta  = health==null ? ['var(--txt-3)', _ready?'нет активных проектов':'данные загружаются']
                : health>=80 ? ['var(--pos)','отличное состояние'] : health>=50 ? ['var(--warn)','требует внимания'] : ['var(--neg)','критическое состояние'];
-  const concB  = concentration>=50 ? ['b-susp','Высокий'] : concentration>=30 ? ['b-trial','Умеренный'] : ['b-active','Низкий'];
-  const progB  = avgProg>=66 ? ['b-active','Высокий'] : avgProg>=33 ? ['b-trial','Средний'] : ['b-susp','Низкий'];
-  const churnB = stale===0 ? ['b-active','Норма'] : stale<=1 ? ['b-trial','Внимание'] : ['b-susp','Риск'];
-  const reworkB= reworkPct>=20 ? ['b-susp','Высокий'] : reworkPct>=8 ? ['b-trial','Средний'] : ['b-active','Низкий'];
 
   /* —— этапы + задачи: объединённые значения и токены-обозначения —— */
   const TH = O.taskHistoryExists;
@@ -41267,6 +41326,39 @@ window.cycReviewSec=cycReviewSec; window.cycWorkSec=cycWorkSec;
 function _cycPctl(arr,p){ if(!arr.length) return null; const a=arr.slice().sort((x,y)=>x-y); if(a.length===1) return a[0]; const idx=(a.length-1)*p, lo=Math.floor(idx), hi=Math.ceil(idx); return lo===hi?a[lo]:a[lo]+(a[hi]-a[lo])*(idx-lo); }
 function _cycMedian(a){ return _cycPctl(a,0.5); }
 function _cycMean(a){ return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; }
+/* Пакетный сброс доски (продление договора) переводит ВСЕ этапы проекта в
+   «ожидание» одним заходом. Это граница нового цикла, а не возврат работы, и
+   отличать одно от другого обязаны одинаково все модули — «Циклы» и «Сводка»
+   считают по одному журналу и не имеют права разойтись в ответе.
+
+   Окно скользящее, а не фиксированные вёдра по 10 секунд: пакет пишется в базу
+   построчно и на живых данных растягивается на десятки секунд. Продление из
+   четырёх событий за 29,7 секунды раскладывалось по четырём вёдрам, ни в одном
+   не набиралось трёх — и продление принималось за возврат.
+
+   Считаем РАЗНЫЕ этапы, а не события: этап, трижды скакнувший в «ожидание» за
+   минуту, — это три возврата одного этапа, а не сброс доски. По событиям такой
+   случай, наоборот, прятал настоящие возвраты. */
+const CYC_RENEW_WINDOW_MS = 60000;
+const CYC_RENEW_MIN_STAGES = 3;
+function cycMarkRenewals(hist){
+  const byProj={};
+  (hist||[]).forEach(h=>{ if(!h||h.new_status!=='wait') return;
+    const t=new Date(h.created_at).getTime(); if(isNaN(t)) return;
+    (byProj[h.project_id]||(byProj[h.project_id]=[])).push({h:h,t:t}); });
+  Object.keys(byProj).forEach(pid=>{
+    const ev=byProj[pid].sort((a,b)=>a.t-b.t);
+    let i=0;
+    while(i<ev.length){
+      let j=i; const seen={};
+      while(j<ev.length && ev[j].t-ev[i].t<=CYC_RENEW_WINDOW_MS){ seen[String(ev[j].h.stage_id)]=1; j++; }
+      if(Object.keys(seen).length>=CYC_RENEW_MIN_STAGES){ for(let k=i;k<j;k++) ev[k].h.__bulkReset=true; i=j; }
+      else i++;
+    }
+  });
+  return hist;
+}
+window.cycMarkRenewals=cycMarkRenewals;
 function cycStageMath(hist, now){
   now=now||Date.now();
   const pctl=_cycPctl, median=_cycMedian;
@@ -41284,24 +41376,7 @@ function cycStageMath(hist, now){
      тянулся сквозь него и завышал все медианы разом.
      Считаем РАЗНЫЕ этапы, а не события: этап, трижды скакнувший в «ожидание»
      за минуту, — это возвраты одного этапа, а не сброс доски. */
-  const CYC_RENEW_WINDOW_MS = 60000;
-  const CYC_RENEW_MIN_STAGES = 3;
-  (function(){
-    const byProj={};
-    hist.forEach(h=>{ if(h.new_status!=='wait') return;
-      const t=new Date(h.created_at).getTime(); if(isNaN(t)) return;
-      (byProj[h.project_id]||(byProj[h.project_id]=[])).push({h:h,t:t}); });
-    Object.keys(byProj).forEach(pid=>{
-      const ev=byProj[pid].sort((a,b)=>a.t-b.t);
-      let i=0;
-      while(i<ev.length){
-        let j=i; const seen={};
-        while(j<ev.length && ev[j].t-ev[i].t<=CYC_RENEW_WINDOW_MS){ seen[String(ev[j].h.stage_id)]=1; j++; }
-        if(Object.keys(seen).length>=CYC_RENEW_MIN_STAGES){ for(let k=i;k<j;k++) ev[k].h.__bulkReset=true; i=j; }
-        else i++;
-      }
-    });
-  })();
+  cycMarkRenewals(hist);
   const byStage={};
   hist.forEach(h=>{ if(!h.stage_id) return; (byStage[h.stage_id]||(byStage[h.stage_id]=[])).push(h); });
 
@@ -59349,19 +59424,29 @@ window.tLoadOverview = async () => {
   if (!SB) return;
   const now = Date.now();
   const today = new Date(); today.setHours(0,0,0,0);
-  const iso7   = new Date(now - 7*86400000).toISOString();
-  const iso30  = new Date(now - 30*86400000).toISOString();
-  const isoMon = new Date(today.getFullYear(), today.getMonth(), 1).toISOString();
+  /* Границы окон — числа, а не строки. Сравнение ISO-строк держится на том,
+     что у обеих сторон одинаковый формат: у базы «…417841+00:00», у
+     toISOString() — «…417Z», и на одной и той же секунде порядок символов
+     решает не в пользу правды. */
+  const ms7   = now - 7*86400000;
+  const ms30  = now - 30*86400000;
+  const msMon = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
   const MON = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 
   const PG=window._sbPageAll;
-  const [sr, tr, hr, thr, pmr, pjr] = await Promise.all([          // постранично: иначе сводка считается по первой тысяче строк
+  const [sr, tr, hr, thr, pmr, pjr, thAll] = await Promise.all([          // постранично: иначе сводка считается по первой тысяче строк
     PG(()=>SB.from('project_stages').select('id,project_id,name,status,due_date,due_time').order('id')),
     PG(()=>SB.from('project_tasks').select('id,project_id,status,due_date,due_time').order('id')),
     PG(()=>SB.from('stage_history').select('stage_id,project_id,old_status,new_status,created_at').order('created_at')),
-    SB.from('task_history').select('task_id,project_id,old_status,new_status,created_at'),  // может ещё не существовать
+    /* журнал задач: существование проверяем дешёвым запросом (постраничный
+       помощник ошибку глотает и вернул бы пустоту вместо «таблицы нет»),
+       а сами строки тянем постранично. Без этого сводка считала задачи по
+       первой тысяче записей — на живых данных их уже 1256, и четверть журнала
+       молча не доезжала до velocity, откатов и on-time. */
+    SB.from('task_history').select('task_id').limit(1),
     PG(()=>SB.from('project_members').select('project_id,member_id').order('project_id')),
-    PG(()=>SB.from('projects').select('id,status').order('id'))
+    PG(()=>SB.from('projects').select('id,status').order('id')),
+    PG(()=>SB.from('task_history').select('task_id,project_id,old_status,new_status,created_at').order('created_at'))
   ]);
   /* архив (завершённые проекты) не должен попадать в агрегаты: просрочка, velocity, откаты, on-time */
   const _arch = new Set(); (pjr||[]).forEach(r => { if(AG_ARCHIVED_ST[String(r.status||'')]) _arch.add(r.id); });
@@ -59379,55 +59464,15 @@ window.tLoadOverview = async () => {
   const _pf = (arr) => (arr||[]).filter(x => !_vis || _vis.has(x.project_id));         // отсекает записи по невидимым проектам
   const stages = _pf(sr), tasks = _pf(tr), hist = _pf(hr);
   const taskHistoryExists = !!(thr && !thr.error);                 // создана ли таблица журнала задач
-  const taskHist = (taskHistoryExists && thr.data) ? _pf(thr.data) : [];
-  const rank = { wait:0, hold:0, active:1, review:2, done:3 };     // полный алфавит: без review/hold откаты считались мимо кассы
+  const taskHist = taskHistoryExists ? _pf(thAll||[]) : [];
   const dueOfStage = {}, dueTimeOfStage = {}; stages.forEach(s => { dueOfStage[s.id] = s.due_date; dueTimeOfStage[s.id] = s.due_time; });
   const dueOfTask  = {}, dueTimeOfTask  = {}; tasks.forEach(t => { dueOfTask[t.id]  = t.due_date; dueTimeOfTask[t.id]  = t.due_time; });
   /* продление договора (tProjectRenew) переводит ВСЕ этапы проекта в wait одним пакетом —
      это не откаты; помечаем такие пачки, чтобы они не гнали rework вверх при каждом продлении */
-  (function(){
-    const bucket = {};
-    hist.forEach(h => { if(h.new_status!=='wait') return;
-      const t = new Date(h.created_at).getTime(); if(isNaN(t)) return;
-      const k = h.project_id + '|' + Math.floor(t/10000);
-      (bucket[k] || (bucket[k]=[])).push(h); });
-    Object.keys(bucket).forEach(k => { if(bucket[k].length>=3) bucket[k].forEach(h => { h.__bulkReset = true; }); });
-  })();
+  cycMarkRenewals(hist);
 
-  /* —— общий разбор журнала переходов: velocity / откаты / on-time / последняя активность —— */
-  const tally = (rows, dueMap, dueTimeMap, idKey) => {
-    const o = { v7:0, v30:0, vMonth:0, uniq7:0, uniq30:0, uniqMonth:0, redo7:0, redo30:0, redoMonth:0,
-                rework:0, trans:0, onTime:0, deadlineDone:0, lastAct:{} };
-    const doneCount = {};   // id → сколько раз уже доходила до done за всю историю
-    const sorted = rows.slice().sort((a,b)=> (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
-    sorted.forEach(h => {
-      const t = new Date(h.created_at).getTime();
-      if (!(h.project_id in o.lastAct) || t > o.lastAct[h.project_id]) o.lastAct[h.project_id] = t;
-      /* переходом считаем только реальную смену статуса: строки создания (old_status = null)
-         и «wait→wait» раздували знаменатель и занижали процент откатов */
-      if (!h.__bulkReset && h.old_status != null && h.old_status !== h.new_status){
-        o.trans++;
-        const f = rank[h.old_status], to = rank[h.new_status];
-        if (f != null && to != null && to < f) o.rework++;        // переход назад = откат
-      }
-      if (h.new_status === 'done') {
-        const idv = h[idKey];
-        const isFirst = !(doneCount[idv] > 0);                     // первое done за всю историю → уникальное; иначе повторное (redo)
-        doneCount[idv] = (doneCount[idv] || 0) + 1;
-        if (h.created_at >= iso30){ o.v30++;    if(isFirst)o.uniq30++;    else o.redo30++; }
-        if (h.created_at >= iso7) { o.v7++;     if(isFirst)o.uniq7++;     else o.redo7++; }
-        if (h.created_at >= isoMon){ o.vMonth++; if(isFirst)o.uniqMonth++; else o.redoMonth++; }
-        const due = dueMap[idv];
-        if (due && isFirst) { o.deadlineDone++;
-          const _dt = dueTimeMap && dueTimeMap[idv];                                   // время дедлайна, если задано
-          const _hm = (_dt && /^\d{1,2}:\d{2}/.test(String(_dt))) ? String(_dt).slice(0,5) : '23:59';
-          if (t <= new Date(due+'T'+_hm+':59').getTime()) o.onTime++; }                // on-time только по первой (уникальной) доставке
-      }
-    });
-    return o;
-  };
-  const S = tally(hist.filter(_live),     dueOfStage, dueTimeOfStage, 'stage_id');   // этапы живых проектов
-  const T = tally(taskHist.filter(_live),  dueOfTask,  dueTimeOfTask,  'task_id');    // задачи живых проектов
+  const S = ovTally(hist.filter(_live),    dueOfStage, dueTimeOfStage, 'stage_id', now);   // этапы живых проектов
+  const T = ovTally(taskHist.filter(_live), dueOfTask,  dueTimeOfTask,  'task_id',  now);   // задачи живых проектов
 
   /* последняя активность по проекту — из обоих журналов */
   const lastAct = {};
@@ -59435,26 +59480,30 @@ window.tLoadOverview = async () => {
     if (isNaN(t)) return;
     if (!(h.project_id in lastAct) || t > lastAct[h.project_id]) lastAct[h.project_id] = t; });
 
+  const overMoment = (status, due, dueTime) => ovOverMoment(status, due, dueTime, now);
+
   /* per-project rollup: done / total / nearest deadline / overdue flag */
   const roll = {};
   const R = pid => (roll[pid] || (roll[pid] = { done:0, total:0, next:null, over:false }));
   stages.forEach(s => { const a = R(s.project_id); a.total++; if (s.status==='done') a.done++;
-    if (s.status!=='done' && s.due_date){ if (new Date(s.due_date+'T00:00:00') < today) a.over = true;
+    if (s.status!=='done' && s.due_date){ if (overMoment(s.status, s.due_date, s.due_time)) a.over = true;
       if (!a.next || s.due_date < a.next) a.next = s.due_date; } });
   tasks.forEach(t => { if (t.status!=='done' && t.due_date){ const a = R(t.project_id);
-    if (new Date(t.due_date+'T00:00:00') < today) a.over = true;
+    if (overMoment(t.status, t.due_date, t.due_time)) a.over = true;
     if (!a.next || t.due_date < a.next) a.next = t.due_date; } });
 
   /* просрочка — раздельно этапы и задачи (точечное состояние, журнал не нужен) */
-  const isOver = (status, due) => status!=='done' && !!due && new Date(due+'T00:00:00') < today;
   let overdueStages = 0, overdueTasks = 0;
-  stages.forEach(s => { if (_live(s) && isOver(s.status, s.due_date)) overdueStages++; });
-  tasks.forEach(t  => { if (_live(t) && isOver(t.status, t.due_date)) overdueTasks++; });
+  stages.forEach(s => { if (_live(s) && overMoment(s.status, s.due_date, s.due_time)) overdueStages++; });
+  tasks.forEach(t  => { if (_live(t) && overMoment(t.status, t.due_date, t.due_time)) overdueTasks++; });
   const overdueItems = overdueStages + overdueTasks;
 
-  /* открытые / в работе / ожидание — раздельно (точечное состояние) */
+  /* Открытые / в работе / ожидание — только по живым проектам. Раньше сюда шёл
+     весь портфель вместе с архивом: на живых данных 24 из 48 этапов лежат в
+     завершённых проектах, и счётчик «открыто» показывал вдвое больше работы,
+     чем её есть, — при том что соседняя «просрочка» архив уже отсекала. */
   const cnt = rows => { const o={open:0,active:0,wait:0,done:0,review:0,hold:0}; rows.forEach(r=>{ if(o[r.status]!=null)o[r.status]++; if(r.status!=='done')o.open++; }); return o; };
-  const stC = cnt(stages), tkC = cnt(tasks);
+  const stC = cnt(stages.filter(_live)), tkC = cnt(tasks.filter(_live));
 
   /* enrich PROJECTS in place (read by renderOverview / portfolio table) */
   (typeof PROJECTS!=='undefined'?PROJECTS:[]).forEach(p => {
@@ -59716,13 +59765,10 @@ window.tLoadTeam = async (force) => {
   const taskDue = {}; tasks.forEach(t=>{ if(t.id!=null) taskDue[t.id]=t.due_date||null; });
   const taskDiff = {}; tasks.forEach(t=>{ if(t.id!=null && t.difficulty) taskDiff[t.id]=t.difficulty; });   // сложность по задаче (для взвешивания выработки)
   const taskProj = {}; tasks.forEach(t=>{ if(t.id!=null) taskProj[t.id]=t.project_id; });                   // проект задачи (для эталона скорости)
-  /* продление договора переводит все этапы проекта в wait одним пакетом — это не возвраты людей */
-  (function(){
-    const bucket={};
-    hist.forEach(h=>{ if(h.new_status!=='wait') return; const t=new Date(h.created_at).getTime(); if(isNaN(t)) return;
-      const k=h.project_id+'|'+Math.floor(t/10000); (bucket[k]||(bucket[k]=[])).push(h); });
-    Object.keys(bucket).forEach(k=>{ if(bucket[k].length>=3) bucket[k].forEach(h=>{ h.__bulkReset=true; }); });
-  })();
+  /* продление договора переводит все этапы проекта в wait одним пакетом — это
+     не возвраты людей, и вешать их на лидерборд нельзя. Детектор общий с
+     «Циклами» и «Сводкой»: журнал один, ответ обязан быть один. */
+  cycMarkRenewals(hist);
   const stageIds = {}; hist.forEach(h=>{ if(h.stage_id!=null) stageIds[h.stage_id]=h.project_id; });
   const stageDue = {}; ((sgr&&sgr.data)||[]).forEach(x=>{ if(x.id!=null && _okTm(x.project_id) && x.due_date) stageDue[x.id]=x.due_date; });   // дедлайны этапов — для «надёжности» по этапам
   window._teamRaw = { tasks, hist, taskHist, taskDue, taskDiff, taskProj, stageProj:stageIds, stageDue, loadedAt: now };
@@ -59741,7 +59787,9 @@ window.tLoadTeam = async (force) => {
   /* кредитуем выработку/возвраты по changed_by; уникальные vs повторные — по первому done предмета за всю историю */
   const creditHist = (rows, idKey, isStage) => {
     const doneCount = {};
-    const sorted = rows.slice().sort((a,b)=> (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+    /* порядок решает, какое «готово» считается первым, а какое повторным:
+       сортируем по времени, а не по написанию метки */
+    const sorted = rows.slice().sort((a,b)=> (new Date(a.created_at).getTime()||0) - (new Date(b.created_at).getTime()||0));
     sorted.forEach(h => {
       if (!h.changed_by) return;
       const a = S(h.changed_by);
