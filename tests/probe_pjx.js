@@ -75,10 +75,20 @@ const setup = () => {
   ok('«Сложность» — кнопка', A.a.tag === 'BUTTON', A.a.tag);
   ok('ведёт в справочник этого проекта', /pjcxOpen\('p1'\)/.test(A.a.click), A.a.click);
   ok('вердикт «Средняя»', A.a.val === 'Средняя', A.a.val);
-  ok('подпись называет цикл и возвраты', /цикл 2,1 дн · 10% возвратов/.test(A.a.sub), A.a.sub);
+  ok('подпись называет медиану цикла', A.a.sub === 'цикл 2,1 дн', A.a.sub);
   ok('«стабильная нагрузка» больше не врёт с экрана', !/стабильн/.test(A.a.sub + A.b.sub + A.c.sub), [A.a.sub, A.b.sub, A.c.sub]);
   ok('без замеров — честное «нет замеров»', A.b.sub === 'нет замеров' && A.b.val === 'нет замеров', A.b);
-  ok('при малой выборке возвраты не выдумываются', /возвратов не считали/.test(A.c.sub), A.c.sub);
+  ok('при малой выборке подпись говорит о выборке, а не о цифре', A.c.sub === 'замеров мало: 2', A.c.sub);
+  /* подпись обязана лечь в одну строку — иначе она давит гейдж вниз и
+     карточка «Сложность» перестаёт быть одной высоты с соседними */
+  const Ah = await page.evaluate(() => {
+    const c = window.__card('Artel');
+    const el = [...c.querySelectorAll('.pjh-card')].find(x => (x.querySelector('.pjh-lbl') || {}).textContent === 'Сложность');
+    const cs = el.querySelector('.pjh-cs');
+    const others = [...c.querySelectorAll('.pjh-card')].map(x => Math.round(x.getBoundingClientRect().height));
+    return { h: Math.round(cs.getBoundingClientRect().height), lh: parseFloat(getComputedStyle(cs).lineHeight) || 20, others }; });
+  ok('подпись в одну строку', Ah.h <= Ah.lh + 2, Ah);
+  ok('все четыре метрики одной высоты', new Set(Ah.others).size === 1, Ah.others);
 
   /* ═════════ B. справочник ═════════ */
   console.log('\n[B] справочник');
@@ -178,8 +188,24 @@ const setup = () => {
     const c = window.__card('Artel');
     return { cfg: !!c.querySelector('.pjh-smm-cfg'), click: (c.querySelector('.pjh-smm-cfg') || {}).getAttribute ? c.querySelector('.pjh-smm-cfg').getAttribute('onclick') : '',
       def: JSON.stringify(pjhMetCfg()) }; });
-  ok('шестерёнка на плитке', D0.cfg);
+  ok('кнопка конструктора на плитке', D0.cfg);
   ok('она не открывает проект', /event\.stopPropagation\(\);smmCfgOpen\('p1'\)/.test(D0.click), D0.click);
+  /* значок в углу ничего не объяснял и появлялся только при наведении:
+     кнопка обязана быть подписана и видна сразу */
+  const Dbtn = await page.evaluate(() => {
+    const c = window.__card('Artel'), b = c.querySelector('.pjh-smm-cfg');
+    const eb = c.querySelector('.pjh-smm-eb'), blk = c.querySelector('.pjh-smm');
+    const rb = b.getBoundingClientRect(), rk = blk.getBoundingClientRect(), re = eb.getBoundingClientRect();
+    return { txt: b.textContent.trim(), op: getComputedStyle(b).opacity, svg: b.querySelectorAll('svg').length,
+      inTop: !!b.closest('.pjh-smm-top'), eb: eb.textContent.trim(),
+      padRight: Math.round(rk.right - rb.right), sameRow: Math.abs(Math.round(rb.top + rb.height / 2 - re.top - re.height / 2)) <= 1,
+      caseUp: getComputedStyle(b).textTransform, ebCase: getComputedStyle(eb).textTransform }; });
+  ok('кнопка подписана «Конструктор»', Dbtn.txt === 'Конструктор' && Dbtn.svg === 0, Dbtn);
+  ok('видна без наведения', Dbtn.op === '1', Dbtn.op);
+  ok('стоит в шапке плитки', Dbtn.inTop && /SMM/.test(Dbtn.eb), Dbtn);
+  ok('в одну строку с ярлыком блока', Dbtn.sameRow, Dbtn);
+  ok('набрана тем же капслоком, что подписи вокруг', Dbtn.caseUp === 'uppercase' && Dbtn.ebCase === 'uppercase', Dbtn);
+  ok('выровнена по правому полю плитки', Dbtn.padRight >= 12 && Dbtn.padRight <= 16, Dbtn.padRight);
   ok('раскладка по умолчанию — прежняя пятёрка', D0.def === '{"main":"er","cells":["aud","reach","views","content"]}', D0.def);
   /* в хранилище может лежать что угодно — своя старая версия, чужая рука,
      оборванная запись. Раскладка обязана вычиститься, а не сломать сетку */
@@ -201,7 +227,7 @@ const setup = () => {
       main: [...ov.querySelectorAll('.smmcfg-t.is-main .smmcfg-hd b')].map(x => x.textContent),
       cells: [...ov.querySelectorAll('.smmcfg-t.is-cell .smmcfg-hd b')].map(x => x.textContent),
       vals: [...ov.querySelectorAll('.smmcfg-v')].map(x => x.textContent),
-      counter: ov.querySelector('.smmcfg-lg b').textContent,
+      counter: ov.querySelector('.smmcfg-lg').textContent.replace(/\s+/g, ' ').trim(),
       formula: [...ov.querySelectorAll('.smmcfg-f')].map(x => x.textContent)[0],
       apply: ov.querySelector('.pjq-fb .pri').className };
   });
@@ -221,6 +247,12 @@ const setup = () => {
     return { main: [...ov.querySelectorAll('.smmcfg-t.is-main .smmcfg-hd b')].map(x => x.textContent),
       cells: [...ov.querySelectorAll('.smmcfg-t.is-cell .smmcfg-hd b')].map(x => x.textContent) }; });
   ok('новая основная — SR', D1.main.join() === 'SR', D1.main);
+  /* предпросмотр обязан слушаться черновика, а не сохранённой раскладки:
+     иначе он показывает не то, что получится после «Применить» */
+  const D1p = await page.evaluate(() => ({
+    hero: document.querySelector('#ov-smmcfg .scp-hero .scp-k').textContent,
+    val: document.querySelector('#ov-smmcfg .scp-hero .scp-v').textContent }));
+  ok('предпросмотр сразу показал новую основную', /SR/.test(D1p.hero) && D1p.val === '1,4%', D1p);
   ok('сетка при этом не перетасовывается', D1.cells.slice().sort().join() === ['Аудитория','Охват','Просмотры','Контент'].sort().join(), D1.cells);
 
   await page.evaluate(() => smmCfgMain('ER' && 'reach'));
@@ -244,7 +276,7 @@ const setup = () => {
     .querySelector('.smmcfg-body').getAttribute('onclick').match(/'([^']+)'/)[1]; smmCfgCell(k); });
   await page.waitForTimeout(160);
   const D4 = await page.evaluate(() => ({ n: document.querySelectorAll('#ov-smmcfg .smmcfg-t.is-cell').length,
-    counter: document.querySelector('#ov-smmcfg .smmcfg-lg b').textContent,
+    counter: document.querySelector('#ov-smmcfg .smmcfg-lg').textContent.replace(/\s+/g, ' ').trim(),
     warn: !!document.querySelector('#ov-smmcfg .smmcfg-lg b.warn'),
     apply: document.querySelector('#ov-smmcfg .pjq-fb .pri').className }));
   ok('снятая метрика уходит из сетки', D4.n === 3, D4.n);
@@ -312,20 +344,50 @@ const setup = () => {
 
   /* ═════════ G. вёрстка ═════════ */
   console.log('\n[G] вёрстка');
-  await page.evaluate(() => smmCfgOpen('p1'));
+  /* открываем на сохранённой раскладке и сбрасываем к исходной: проверка
+     вёрстки не должна зависеть от того, что натыкали в предыдущем разделе */
+  await page.evaluate(() => { smmCfgOpen('p1'); smmCfgReset(); });
   await page.waitForTimeout(300);
   const G = await page.evaluate(() => {
-    const m = document.querySelector('#ov-smmcfg .pjq'), g = m.querySelector('.smmcfg-grid');
-    const t = [...g.querySelectorAll('.smmcfg-t')].map(x => Math.round(x.getBoundingClientRect().height));
+    const m = document.querySelector('#ov-smmcfg .pjq'), w = m.querySelector('.smmcfg-wrap');
+    const pv = m.querySelector('.smmcfg-pv'), lib = m.querySelector('.smmcfg-lib');
+    const rows = [...lib.querySelectorAll('.smmcfg-t')].map(x => Math.round(x.getBoundingClientRect().width));
     return { w: Math.round(m.getBoundingClientRect().width), h: Math.round(m.getBoundingClientRect().height), vh: window.innerHeight,
-      cols: getComputedStyle(g).gridTemplateColumns.split(' ').length, tallest: Math.max(...t), shortest: Math.min(...t),
-      rows: (() => { const by = {}; [...g.querySelectorAll('.smmcfg-t')].forEach(x => { const r = x.getBoundingClientRect();
-        (by[Math.round(r.top)] = by[Math.round(r.top)] || []).push(Math.round(r.height)); });
-        return Object.values(by).map(a => Math.max(...a) - Math.min(...a)); })() }; });
+      cols: getComputedStyle(w).gridTemplateColumns.split(' ').length,
+      rows: rows.length, sameW: new Set(rows).size,
+      libScrolls: getComputedStyle(lib).overflowY === 'auto' && lib.scrollHeight > lib.clientHeight + 1,
+      sameH: Math.abs(Math.round(pv.getBoundingClientRect().height - lib.getBoundingClientRect().height)) <= 2,
+      hero: m.querySelector('.scp-hero .scp-k').textContent,
+      tag: (m.querySelector('.scp-tag') || {}).textContent || '',
+      cells: [...m.querySelectorAll('.scp-cell')].length,
+      cellLbl: [...m.querySelectorAll('.scp-cell .scp-ck')].map(x => x.firstChild.textContent.trim()),
+      cellVal: [...m.querySelectorAll('.scp-cell .scp-cv')].map(x => x.textContent),
+      how: [...m.querySelectorAll('.smmcfg-how li')].filter(x => x.offsetParent !== null).length }; });
   ok('окно влезает в экран', G.h <= G.vh - 40, G);
-  ok('плитки в две колонки', G.cols === 2, G.cols);
-  ok('плитка не растягивается на весь экран', G.tallest < 200, G.tallest);
-  ok('в каждом ряду плитки одной высоты', G.rows.every(d => d === 0), G.rows);
+  ok('две колонки: предпросмотр и библиотека', G.cols === 2, G.cols);
+  ok('десять строк одной ширины', G.rows === 10 && G.sameW === 1, [G.rows, G.sameW]);
+  ok('колонки одного роста', G.sameH, G);
+  ok('библиотека прокручивается внутри окна', G.libScrolls);
+  /* предпросмотр обязан показывать ровно то, что уедет на карточку: он строится
+     тем же кодом, что и сама плитка, и здесь мы это проверяем на выходе */
+  ok('в предпросмотре четыре места сетки', G.cells === 4, G.cells);
+  ok('основная помечена и подписана', /основная/i.test(G.tag) && /Вовлечённость · ER/.test(G.hero), [G.tag, G.hero]);
+  ok('в местах сетки — выбранные метрики', G.cellLbl.join() === 'Аудитория,Охват,Просмотры,Контент', G.cellLbl);
+  ok('и их живые числа', G.cellVal.indexOf('178 438') >= 0 || G.cellVal.some(v => /178\s438/.test(v)), G.cellVal);
+  ok('рядом объяснение из трёх пунктов', G.how === 3, G.how);
+
+  /* снимаем метрику — предпросмотр обязан показать пустое место */
+  await page.evaluate(() => smmCfgSlot(0));
+  await page.waitForTimeout(200);
+  const Gp = await page.evaluate(() => ({
+    empty: document.querySelectorAll('#ov-smmcfg .scp-cell.empty').length,
+    txt: (document.querySelector('#ov-smmcfg .scp-cell.empty .scp-ck') || {}).textContent || '',
+    counter: document.querySelector('#ov-smmcfg .smmcfg-lg').textContent.replace(/\s+/g, ' ').trim() }));
+  ok('освобождённое место видно в предпросмотре', Gp.empty === 1 && /свободно/.test(Gp.txt), Gp);
+  ok('и счётчик это отражает', /3 из 4/.test(Gp.counter), Gp.counter);
+  await page.evaluate(() => smmCfgReset());
+  await page.waitForTimeout(180);
+
   await page.evaluate(() => smmCfgClose()); await page.waitForTimeout(200);
 
   await page.evaluate(() => pjcxOpen('p1'));
