@@ -40960,7 +40960,14 @@ function _cycRvGroups(tasks){
   return Object.values(g).map(function(x){ return {key:x.key,name:_cycRvName(x.key),total:x.total,count:x.count,now:x.now,
     avg:Math.round(x.total/x.count), share:total?Math.round(100*x.total/total):0}; }).sort(function(a,b){ return b.total-a.total; });
 }
-function _cycDur(ms){ if(ms==null) return '—'; if(ms<=0) return '0'; if(ms<60000) return Math.round(ms/1000)+' с'; const m=ms/60000; if(m<60) return Math.round(m)+' мин'; const h=m/60; if(h<24) return (h<10?h.toFixed(1).replace('.0',''):''+Math.round(h))+' ч'; const d=h/24; return (d<10?d.toFixed(1).replace('.0',''):''+Math.round(d))+' дн'; }
+/* Единицу выбираем ПОСЛЕ округления. Иначе 59,98 минуты печатались как
+   «60 мин», а 23,99 часа — как «24 ч»: формально верно, читается как ошибка. */
+function _cycDur(ms){ if(ms==null) return '—'; if(ms<=0) return '0';
+  if(ms<60000){ const s=Math.round(ms/1000); if(s<60) return s+' с'; ms=60000; }
+  { const m=Math.round(ms/60000); if(m<60) return m+' мин'; }
+  { const h=ms/3600000, hr=h<10?+h.toFixed(1):Math.round(h); if(hr<24) return String(hr).replace(/\.0$/,'')+' ч'; }
+  const d=ms/86400000, dr=d<10?+d.toFixed(1):Math.round(d);
+  return String(dr).replace(/\.0$/,'')+' дн'; }
 function svgLine(vals,labels){
   const W=1100,H=230,padL=46,padR=26,padT=30,padB=38;
   const iW=W-padL-padR,iH=H-padT-padB;
@@ -41240,6 +41247,23 @@ function _cycByAsg(tasks){
               время: сюда попадают и ночь, и выходные, и возврат на доработку.
      active — сколько из этого этап реально стоял в статусе «В работе».
      idle   — lead − active: столько этап был открыт, но не в работе. */
+/* Секунды на утверждении и в работе. Раньше это были две замыкания внутри
+   загрузчика, и защиты от порченой даты у них не было: new Date('мусор')
+   давал NaN, а проверка `if(sec<=0) return` мимо NaN пропускает — NaN уходил
+   в сумму и обнулял сразу «всего», «в среднем» и разрезы по этапам.
+   Живая цифра тикает только пока задача действительно в этом статусе:
+   иначе счётчик у закрытой задачи рос бы вечно. */
+function _cycFinite(v){ v=Number(v); return isFinite(v)&&v>0?v:0; }
+function _cycRunSec(startedAt, now){
+  if(!startedAt) return 0;
+  const t=new Date(startedAt).getTime(); if(!isFinite(t)) return 0;
+  return Math.max(0, Math.round(((now||Date.now())-t)/1000));
+}
+function cycReviewSec(t,now){ if(!t) return 0;
+  return _cycFinite(t.review_spent) + (t.status==='review' ? _cycRunSec(t.review_started,now) : 0); }
+function cycWorkSec(t,now){ if(!t) return 0;
+  return _cycFinite(t.time_spent) + (t.status==='active' ? _cycRunSec(t.timer_started,now) : 0); }
+window.cycReviewSec=cycReviewSec; window.cycWorkSec=cycWorkSec;
 function _cycPctl(arr,p){ if(!arr.length) return null; const a=arr.slice().sort((x,y)=>x-y); if(a.length===1) return a[0]; const idx=(a.length-1)*p, lo=Math.floor(idx), hi=Math.ceil(idx); return lo===hi?a[lo]:a[lo]+(a[hi]-a[lo])*(idx-lo); }
 function _cycMedian(a){ return _cycPctl(a,0.5); }
 function _cycMean(a){ return a.length?a.reduce((x,y)=>x+y,0)/a.length:null; }
@@ -41253,13 +41277,30 @@ function cycStageMath(hist, now){
 
   /* tProjectRenew переводит ВСЕ этапы проекта в wait одним пакетом — это граница нового цикла,
      а не возврат. Без этого открытый инстанс тянулся через продление и завышал все медианы. */
+  /* Окно скользящее, а не фиксированные вёдра по 10 секунд. Пакет пишется в
+     базу построчно и на живых данных растягивается на десятки секунд: продление
+     из четырёх событий за 29,7 с раскладывалось по четырём вёдрам, ни в одном
+     не набиралось трёх — и продление принималось за возврат. Открытый инстанс
+     тянулся сквозь него и завышал все медианы разом.
+     Считаем РАЗНЫЕ этапы, а не события: этап, трижды скакнувший в «ожидание»
+     за минуту, — это возвраты одного этапа, а не сброс доски. */
+  const CYC_RENEW_WINDOW_MS = 60000;
+  const CYC_RENEW_MIN_STAGES = 3;
   (function(){
-    const bucket={};
+    const byProj={};
     hist.forEach(h=>{ if(h.new_status!=='wait') return;
       const t=new Date(h.created_at).getTime(); if(isNaN(t)) return;
-      const k=h.project_id+'|'+Math.floor(t/10000);
-      (bucket[k]||(bucket[k]=[])).push(h); });
-    Object.keys(bucket).forEach(k=>{ if(bucket[k].length>=3) bucket[k].forEach(h=>{ h.__bulkReset=true; }); });
+      (byProj[h.project_id]||(byProj[h.project_id]=[])).push({h:h,t:t}); });
+    Object.keys(byProj).forEach(pid=>{
+      const ev=byProj[pid].sort((a,b)=>a.t-b.t);
+      let i=0;
+      while(i<ev.length){
+        let j=i; const seen={};
+        while(j<ev.length && ev[j].t-ev[i].t<=CYC_RENEW_WINDOW_MS){ seen[String(ev[j].h.stage_id)]=1; j++; }
+        if(Object.keys(seen).length>=CYC_RENEW_MIN_STAGES){ for(let k=i;k<j;k++) ev[k].h.__bulkReset=true; i=j; }
+        else i++;
+      }
+    });
   })();
   const byStage={};
   hist.forEach(h=>{ if(!h.stage_id) return; (byStage[h.stage_id]||(byStage[h.stage_id]=[])).push(h); });
@@ -41292,7 +41333,12 @@ function cycStageMath(hist, now){
 
   // Покрытие: уникальные этапы с измеримым инстансом / уникальные этапы с любым завершением в истории (≤100%).
   const measurableUnique=Object.keys(byStage).filter(sid=>_walked[sid].everCompleted).length;
-  const completedUnique=Object.keys(byStage).length;                 // все этапы, по которым вообще есть история
+  /* Знаменатель — этапы, которые хотя бы раз закрылись. Раньше сюда шли ВСЕ
+     этапы с историей, включая те, что прямо сейчас в работе: измерить их пока
+     нечем, и они бессрочно занижали покрытие — на живых данных 48 вместо 36.
+     Метрика отвечает на вопрос «из того, что закрылось, сколько мы измерили»,
+     а не «сколько работы ещё не доделано». */
+  const completedUnique=Object.keys(byStage).filter(sid=>byStage[sid].some(h=>h.new_status==='done')).length;
   const coveragePct=completedUnique?Math.min(100,Math.round(100*measurableUnique/completedUnique)):0;
 
   // Агрегация по ИМЕНИ этапа: p50/p90 от lead, медиана active, простой = p50(lead) − median(active).
@@ -41388,7 +41434,7 @@ function renderCycles(){
         <div class="px-ov-l">Покрытие данными${_perTag('всё время')}</div>
         <div class="px-ov-v">${C.coveragePct}<small>%</small></div>
         <div class="px-ov-comp">${C.coverageTotal>0?`${C.coverageDone>0?`<i style="flex:${C.coverageDone};background:var(--accent)"></i>`:''}<i style="flex:${Math.max(C.coverageTotal-C.coverageDone,0)||1};background:var(--bg-3)"></i>`:'<i style="flex:1;background:var(--bg-3)"></i>'}</div>
-        <div class="px-ov-ctx">${C.coverageDone} из ${C.coverageTotal} этапов с историей</div>
+        <div class="px-ov-ctx">${C.coverageDone} из ${C.coverageTotal} закрытых этапов</div>
       </div>
       <div class="px-ov-cell">
         <div class="px-ov-l">Застряло${_perTag('сейчас')}</div>
@@ -59545,7 +59591,7 @@ window.tLoadCycles = async () => {
 
   // ——— аналитика времени на утверждении (review) ———
   const _stNm={}; (sr2.data||[]).forEach(st=>{ if(st&&st.id!=null) _stNm[st.id]=st.name; });
-  const _revEl=(t)=>{ let v=t.review_spent||0; if(t.review_started && t.status==='review') v+=Math.max(0,Math.round((now-new Date(t.review_started).getTime())/1000)); return v; };   // без проверки статуса счётчик у закрытой задачи рос вечно
+  const _revEl=(t)=>cycReviewSec(t,now);
   const _rtasks=(tr.data||[]);
   /* дата СОБЫТИЯ, а не создания задачи: фильтр «за 7 дней» должен смотреть на согласование/закрытие */
   const _evDate=(t)=>t.completed_at||t.review_started||t.timer_started||t.created_at;
@@ -59574,8 +59620,12 @@ window.tLoadCycles = async () => {
   const _apTasks=Object.values(_apByTask);
   const _apLive=_apTasks.filter(x=>x.some(a=>a.status!=='withdrawn'));
   const _apReply=_apRows.filter(a=>a.decided_at&&a.sent_at&&(a.status==='approved'||a.status==='changes'))
-    .map(a=>new Date(a.decided_at).getTime()-new Date(a.sent_at).getTime()).filter(v=>v>=0);
+    .map(a=>new Date(a.decided_at).getTime()-new Date(a.sent_at).getTime()).filter(v=>isFinite(v)&&v>=0);
+  /* Без даты отправки возраст не считается: new Date(null) даёт ноль эпохи,
+     и «самое старое» превращалось в полвека. */
+  const _apMs=a=>{ const t=a&&a.sent_at?new Date(a.sent_at).getTime():NaN; return isFinite(t)?t:null; };
   const _apPend=_apRows.filter(a=>a.status==='pending');
+  const _apPendAged=_apPend.map(_apMs).filter(v=>v!=null).map(v=>now-v).filter(v=>v>=0);
   const _apProj={};
   _apRows.forEach(a=>{ if(a.status==='withdrawn') return;
     const e=_apProj[a.project_id]||(_apProj[a.project_id]={pid:a.project_id,rounds:0,fixes:0,tasks:{}});
@@ -59591,13 +59641,13 @@ window.tLoadCycles = async () => {
     replyAvgMs:_apReply.length?Math.round(_apReply.reduce((a,b)=>a+b,0)/_apReply.length):0,
     replyMaxMs:_apReply.length?Math.max(..._apReply):0,
     pending:_apPend.length,
-    pendOldestMs:_apPend.length?Math.max(..._apPend.map(a=>now-new Date(a.sent_at).getTime())):0,
+    pendOldestMs:_apPendAged.length?Math.max(..._apPendAged):0,
     byProject:Object.values(_apProj).map(e=>({pid:e.pid,client:nameById[e.pid]||'—',rounds:e.rounds,fixes:e.fixes,
       materials:Object.keys(e.tasks).length,avg:e.rounds/Math.max(1,Object.keys(e.tasks).length)}))
       .sort((a,b)=>b.avg-a.avg||b.rounds-a.rounds).slice(0,8)
   };
   // ——— трудозатраты по задачам (рабочее время из «В работе») ———
-  const _workEl=(t)=>{ let v=t.time_spent||0; if(t.timer_started && t.status==='active') v+=Math.max(0,Math.round((now-new Date(t.timer_started).getTime())/1000)); return v; };
+  const _workEl=(t)=>cycWorkSec(t,now);
   const _wsecs=_rtasks.map(_workEl).filter(v=>v>0).sort((a,b)=>a-b);
   const workCount=_wsecs.length;
   const workTotalSec=_wsecs.reduce((a,b)=>a+b,0);
