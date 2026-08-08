@@ -40686,6 +40686,41 @@ function ovTally(rows, dueMap, dueTimeMap, idKey, now){
   return o;
 }
 window.ovTally=ovTally; window.ovOverMoment=ovOverMoment;
+
+/* ═══════════ Математика лидерборда ═══════════
+   Кто что двигал по доске. Выработка и возвраты кредитуются АВТОРУ перехода
+   (changed_by), а не исполнителю задачи: на лидерборде видно, кто закрыл и кто
+   вернул. Лестница статусов и правило «первое готово за всю историю» те же,
+   что в «Сводке», — журнал один, ответы обязаны совпадать.
+
+     uniq   — первое «готово» предмета за всю историю, попавшее в окно.
+     redo   — повторное закрытие после возврата. Не новая работа, а переделка.
+     rework — переход назад по лестнице. Продление договора сюда не идёт.
+     last   — самое свежее событие человека, для «был активен N дней назад». */
+function tmCredit(rows, idKey, sinceMs){
+  const out = {};
+  const A = id => out[id] || (out[id] = { uniq:0, redo:0, rework:0, last:null });
+  const doneCount = {};
+  /* порядок решает, какое «готово» считается первым, а какое повторным:
+     сортируем по времени, а не по написанию метки */
+  const sorted = (rows||[]).slice().sort((a,b)=> (new Date(a.created_at).getTime()||0) - (new Date(b.created_at).getTime()||0));
+  sorted.forEach(h => {
+    if (!h || !h.changed_by) return;
+    const a = A(h.changed_by);
+    const tt = new Date(h.created_at).getTime();
+    if (isFinite(tt) && (a.last == null || tt > a.last)) a.last = tt;
+    const f = OV_RANK[h.old_status], to = OV_RANK[h.new_status];
+    if (!h.__bulkReset && h.old_status != null && h.old_status !== h.new_status && f != null && to != null && to < f) a.rework++;
+    if (h.new_status === 'done'){
+      const idv = h[idKey];
+      const isFirst = !(doneCount[idv] > 0);
+      doneCount[idv] = (doneCount[idv] || 0) + 1;
+      if (isFinite(tt) && tt >= sinceMs){ if (isFirst) a.uniq++; else a.redo++; }
+    }
+  });
+  return out;
+}
+window.tmCredit=tmCredit;
 function ovCompositionHTML(){
   const PJ=(typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>p.status!=='done');
   const total=PJ.length;
@@ -59733,7 +59768,7 @@ window.tLoadTeam = async (force) => {
   const iso30 = new Date(now - 30*86400000).toISOString();
   const iso365 = new Date(now - 365*86400000).toISOString();
   const [tr, hr, thr, pr, sgr, tl, pmr] = await Promise.all([
-    window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,time_spent,timer_started').order('id')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started').order('id')).then(d=>({data:d})),
     window._sbPageAll(() => SB.from('stage_history').select('stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').order('created_at')).then(d=>({data:d})),
     window._sbPageAll(() => SB.from('task_history').select('task_id,project_id,changed_by,old_status,new_status,created_at').order('created_at')).then(d=>({data:d})).catch(()=>({data:[],error:1})),
     SB.from('projects').select('id,status,name'),
@@ -59746,7 +59781,7 @@ window.tLoadTeam = async (force) => {
   const _projName={}; ((pr&&pr.data)||[]).forEach(x=>{ _projName[x.id]=x.name||''; });
   const _td={};   // детальная статистика задач по исполнителю (реальные данные)
   let tr2=null;
-  try{ tr2={data: await window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,time_spent,timer_started,difficulty,priority,review_by,review_kind').order('id'))}; }catch(_e){ tr2=null; }
+  try{ tr2={data: await window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started,difficulty,priority,review_by,review_kind').order('id'))}; }catch(_e){ tr2=null; }
   const trUse = (tr2 && tr2.data && tr2.data.length) ? tr2 : tr;              // колонок difficulty/priority может ещё не быть
   /* scope сотрудника — из project_members напрямую: agVisibleProjectIds() читает p._team,
      который заполняет параллельный загрузчик, и при гонке обнулял весь модуль */
@@ -59772,44 +59807,29 @@ window.tLoadTeam = async (force) => {
   const stageIds = {}; hist.forEach(h=>{ if(h.stage_id!=null) stageIds[h.stage_id]=h.project_id; });
   const stageDue = {}; ((sgr&&sgr.data)||[]).forEach(x=>{ if(x.id!=null && _okTm(x.project_id) && x.due_date) stageDue[x.id]=x.due_date; });   // дедлайны этапов — для «надёжности» по этапам
   window._teamRaw = { tasks, hist, taskHist, taskDue, taskDiff, taskProj, stageProj:stageIds, stageDue, loadedAt: now };
-  const rank = { wait:0, hold:0, active:1, review:2, done:3 };
+  const ms30 = now - 30*86400000;
   const stat = {};
   const S = id => stat[id] || (stat[id] = { assigned:0,done:0,open:0,wait:0,active:0,review:0,overdue:0, uniq30:0,redo30:0,sUniq30:0,tUniq30:0, rework:0,last:null, worksec:0,workcnt:0 });
 
   tasks.forEach(t => { if (!t.assignee_id) return; const a = S(t.assignee_id); a.assigned++;
-    const _ws=(t.time_spent||0)+((t.timer_started&&t.status==='active')?Math.max(0,Math.round((now-new Date(t.timer_started).getTime())/1000)):0);
+    /* секунды в работе считает общая функция: своя копия здесь не умела
+       обращаться с порченой датой и роняла в NaN и сумму, и карточку задачи */
+    const _ws=cycWorkSec(t, now);
     if(_ws>0){ a.worksec+=_ws; a.workcnt++; }
     (_td[t.assignee_id]||(_td[t.assignee_id]=[])).push({ title:(t.title||'Задача'), sec:_ws, done:(t.status==='done'), status:t.status, project:(_projName[t.project_id]||'') });
     if (t.status==='done') a.done++;
     else { a.open++; if (t.status==='wait') a.wait++; if (t.status==='active') a.active++; if (t.status==='review') a.review++;
-      if (t.due_date && new Date(t.due_date+'T00:00:00') < today) a.overdue++; } });
+      /* просрочка — по МОМЕНТУ дедлайна, как на карточке проекта, в «Дедлайнах»
+         и в «Сводке». Здесь считалось по дате: задача со сроком «сегодня 10:00»
+         в 18:00 висела просроченной везде, кроме лидерборда. */
+      if (ovOverMoment(t.status, t.due_date, t.due_time, now)) a.overdue++; } });
 
-  /* кредитуем выработку/возвраты по changed_by; уникальные vs повторные — по первому done предмета за всю историю */
-  const creditHist = (rows, idKey, isStage) => {
-    const doneCount = {};
-    /* порядок решает, какое «готово» считается первым, а какое повторным:
-       сортируем по времени, а не по написанию метки */
-    const sorted = rows.slice().sort((a,b)=> (new Date(a.created_at).getTime()||0) - (new Date(b.created_at).getTime()||0));
-    sorted.forEach(h => {
-      if (!h.changed_by) return;
-      const a = S(h.changed_by);
-      const tt = new Date(h.created_at).getTime();
-      if (a.last==null || tt>a.last) a.last = tt;
-      const f = rank[h.old_status], to = rank[h.new_status];
-      if (!h.__bulkReset && h.old_status!=null && h.old_status!==h.new_status && f!=null && to!=null && to<f) a.rework++;   // переход назад = возврат
-      if (h.new_status==='done') {
-        const idv = h[idKey];
-        const isFirst = !(doneCount[idv] > 0);
-        doneCount[idv] = (doneCount[idv]||0) + 1;
-        if (h.created_at >= iso30) {
-          if (isFirst) { a.uniq30++; if(isStage) a.sUniq30++; else a.tUniq30++; }
-          else         { a.redo30++; }                              // вернули и закрыли заново = переделка
-        }
-      }
-    });
-  };
-  creditHist(hist, 'stage_id', true);
-  creditHist(taskHist, 'task_id', false);
+  const _mix = (c, isStage) => Object.keys(c).forEach(id => { const a = S(id), x = c[id];
+    a.uniq30 += x.uniq; if(isStage) a.sUniq30 += x.uniq; else a.tUniq30 += x.uniq;
+    a.redo30 += x.redo; a.rework += x.rework;
+    if (x.last != null && (a.last == null || x.last > a.last)) a.last = x.last; });
+  _mix(tmCredit(hist,     'stage_id', ms30), true);
+  _mix(tmCredit(taskHist, 'task_id',  ms30), false);
 
   let tA=0, tO=0, tOv=0, tV=0;
   (typeof TEAM!=='undefined'?TEAM:[]).forEach(m => {
@@ -60113,7 +60133,7 @@ window._kpiConfidence = (metricKey, sampleSize) => {
   return sampleSize >= sampleMin ? 'ok' : 'low';
 };
 
-/* Кэш raw-выборки на 2 минуты */
+/* Кэш raw-выборки на 5 минут; поверх стоит обёртка со схлопыванием параллельных вызовов */
 window._kpiOpsRawCache = { key:null, ts:0, data:null };
 window._kpiFetchOpsRaw = async (fromISO, toISO) => {
   if(!SB || !ME) return null;
@@ -60217,22 +60237,12 @@ window.kpiComputeCycleTime = async (scopeKind, scopeId, fromISO, toISO) => {
     const secs = +t.time_spent || 0;
     if (secs > 0) durs.push(secs / 3600); // → часы
   });
-  // Fallback: если time_spent не трекается, возвращаемся к wall-clock подходу
-  if (!durs.length) {
-    const byTask = {};
-    f.taskHist.forEach(h => { (byTask[h.task_id] || (byTask[h.task_id]=[])).push(h); });
-    Object.entries(byTask).forEach(([tid, hs]) => {
-      hs.sort((a,b) => a.created_at < b.created_at ? -1 : 1);
-      let lastActiveAt = null;
-      for (const h of hs){
-        if (h.new_status === 'active' && h.old_status !== 'done') lastActiveAt = new Date(h.created_at).getTime();
-        else if (h.new_status === 'done' && lastActiveAt){
-          durs.push((new Date(h.created_at).getTime() - lastActiveAt) / 3600000);
-          lastActiveAt = null;
-        }
-      }
-    });
-  }
+  /* Раньше при отсутствии трекнутого времени метрика молча переключалась на
+     календарные часы. Переключение было ПОСЛЕДОВОЙ: у одного сотрудника в
+     таблице стояли реально отработанные часы, у соседнего — календарные,
+     вместе с ночью и выходными, и колонка сравнивала несравнимое. Теперь при
+     отсутствии замеров возвращается «нет данных»: пустая ячейка честнее
+     числа, которое означает не то же, что у соседа. */
   const med = _kpiMedian(durs);
   return { value: med==null ? null : Math.round(med*10)/10, sample_size: durs.length, confidence: _kpiConfidence('cycle_time', durs.length) };
 };
@@ -60246,7 +60256,8 @@ window.kpiComputeOnTimeRate = async (scopeKind, scopeId, fromISO, toISO) => {
   /* берём ПЕРВОЕ закрытие в периоде — так же, как Сводка; иначе переоткрытая
      и пересданная задача считается по-разному в двух модулях */
   const firstDoneByTask = {};
-  doneEvents.forEach(h => { const p = firstDoneByTask[h.task_id]; if (!p || h.created_at < p.created_at) firstDoneByTask[h.task_id] = h; });
+  const _ts = x => (new Date(x && x.created_at).getTime() || 0);
+  doneEvents.forEach(h => { const p = firstDoneByTask[h.task_id]; if (!p || _ts(h) < _ts(p)) firstDoneByTask[h.task_id] = h; });
   let ok = 0, total = 0;
   Object.entries(firstDoneByTask).forEach(([tid, h]) => {
     const t = raw.byTask[tid]; if(!t) return;
@@ -60270,7 +60281,7 @@ window.kpiComputeReworkRate = async (scopeKind, scopeId, fromISO, toISO) => {
   // Если задача была возвращена но не закрыта — она не в знаменателе, не должна быть и в числителе.
   /* любой переход назад по цепочке wait→active→review→done, а не только два частных случая:
      review→wait, done→wait, active→wait раньше не считались откатом */
-  const _rk = { wait:0, hold:0, active:1, review:2, done:3 };
+  const _rk = OV_RANK;   // лестница статусов одна на все модули
   const reworkedTasks = new Set();
   f.taskHist.forEach(h => {
     const fo = _rk[h.old_status], to = _rk[h.new_status];
@@ -60291,7 +60302,8 @@ window.kpiComputeThroughputWeighted = async (scopeKind, scopeId, fromISO, toISO)
   const wOf = (d) => ({easy:1, medium:2, hard:3.5})[d] || 1;   // без метки сложности — базовый вес 1, а не 1.5
   // считаем последнее done-событие каждой задачи в периоде
   const lastDoneByTask = {};
-  f.taskHist.forEach(h => { if (h.new_status !== 'done') return; const p = lastDoneByTask[h.task_id]; if (!p || p.created_at < h.created_at) lastDoneByTask[h.task_id] = h; });
+  const _ts = x => (new Date(x && x.created_at).getTime() || 0);   // метки приходят в разной записи: сравнивать надо время
+  f.taskHist.forEach(h => { if (h.new_status !== 'done') return; const p = lastDoneByTask[h.task_id]; if (!p || _ts(p) < _ts(h)) lastDoneByTask[h.task_id] = h; });
   let sum = 0, n = 0;
   Object.keys(lastDoneByTask).forEach(tid => { const t = raw.byTask[tid]; if(!t) return; sum += wOf(t.difficulty); n++; });
   return { value: n ? Math.round(sum*10)/10 : null, sample_size: n, confidence: _kpiConfidence('throughput_w', n) };   // ноль закрытий — это «нет данных», а не ноль баллов
@@ -60305,7 +60317,7 @@ window.kpiComputeReviewResponse = async (scopeKind, scopeId, fromISO, toISO) => 
   const byTask = {}; f.taskHist.forEach(h => { (byTask[h.task_id] || (byTask[h.task_id]=[])).push(h); });
   const durs = [];
   Object.values(byTask).forEach(hs => {
-    hs.sort((a,b) => a.created_at < b.created_at ? -1 : 1);
+    hs.sort((a,b) => (new Date(a.created_at).getTime()||0) - (new Date(b.created_at).getTime()||0));
     let reviewAt = null;
     for (const h of hs){
       if (h.new_status === 'review') reviewAt = new Date(h.created_at).getTime();
