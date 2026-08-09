@@ -35216,8 +35216,13 @@ async function smmLoadLb(){
   _smmLbLoading=true;
   try{
     const ids=sig.split(',');
-    const {data,error}=await SB.from('reports').select('id,project_id,title,payload,published_at').eq('kind','SMM').in('project_id',ids).order('published_at',{ascending:false,nullsFirst:false});
-    if(error) throw error;
+    /* Постранично: у агентства с десятком проектов и историей в пару лет
+       отчёты переваливают за тысячу строк, а PostgREST больше тысячи за раз не
+       отдаёт. Обрезался хвост — то есть самые старые периоды: список периодов
+       в шапке рейтинга просто заканчивался на середине истории. */
+    const _rc={};
+    const data=await window._sbPageAll(()=>SB.from('reports').select('id,project_id,title,payload,published_at').eq('kind','SMM').in('project_id',ids).order('published_at',{ascending:false,nullsFirst:false}).order('id',{ascending:false}), 0, _rc);
+    if(_rc.error) throw _rc.error;
     const all=[];
     (data||[]).forEach(r=>{ const key=String(r.project_id); const proj=PROJECTS.find(p=>String(p.id)===key); if(!proj) return;
       const sm=smmNormalize(r.payload);
@@ -35429,12 +35434,12 @@ function computeProjectOps(period){
     const now=Date.now(), recentCut=now-30*86400000;
     const acc=(c,pid,isTask)=>{ if(pid==null) return; const a=P[pid]; if(!a) return;
       if(_in(c.ms)){ if(c.first){ a.closes++; if(isTask)a.closesTk++; else a.closesSt++; } if(c.durMs!=null)a.cyc.push(c.durMs); if(c.first&&c.ms>=recentCut)a.recent++;
-        if(isTask && raw.taskDue && raw.taskDue[c.id]){ const due=raw.taskDue[c.id]; a.withDue++; if(c.ms<=new Date(due+'T23:59:59').getTime())a.onTime++; } }
+        if(isTask && raw.taskDue && raw.taskDue[c.id]){ const _lim=ovDueMoment(raw.taskDue[c.id], raw.taskDueT&&raw.taskDueT[c.id]); if(_lim!=null){ a.withDue++; if(c.ms<=_lim)a.onTime++; } } }
       if(_ip(c.ms)){ if(c.first)a.pcloses++; if(c.durMs!=null)a.pcyc.push(c.durMs); } };
     sh.closes.forEach(c=>acc(c,c.projectId,false));
     th.closes.forEach(c=>acc(c,(raw.taskProj?raw.taskProj[c.id]:null),true));
     const today=new Date(); today.setHours(0,0,0,0);
-    (raw.tasks||[]).forEach(t=>{ const a=(t.project_id!=null)?P[t.project_id]:null; if(!a) return; if(t.status!=='done'){ a.open++; if(t.due_date && new Date(t.due_date+'T00:00:00')<today)a.overdue++; } });
+    (raw.tasks||[]).forEach(t=>{ const a=(t.project_id!=null)?P[t.project_id]:null; if(!a) return; if(t.status!=='done'){ a.open++; if(ovOverMoment(t.status,t.due_date,t.due_time,now))a.overdue++; } });
   }
   const rows=projs.map(p=>{ const a=P[p.id]; const med=_tMed(a.cyc); const parts=String(p.stages||'0 / 0').split('/'); const sd=parseInt(parts[0])||0, st=parseInt(parts[1])||0;
     return {p,med,pmed:_tMed(a.pcyc),closes:a.closes,closesSt:a.closesSt,closesTk:a.closesTk,pcloses:a.pcloses,open:a.open,overdue:a.overdue,withDue:a.withDue,onTime:a.onTime,recent:a.recent,pct:p.pct||0,stDone:sd,stTot:st,n:a.cyc.length}; });
@@ -35470,7 +35475,10 @@ function renderOpsLb(){
     overdue:{l:'Просрочено',desc:'больше задач с истёкшим сроком — выше в списке',get:r=>r.overdue,disp:r=>r.overdue,asc:false,bar:r=>r.overdue,neg:true}
   };
   const sort=MET[_opsSort]?_opsSort:'speed'; const cfg=MET[sort];
-  let rows=O.rows.slice(); const gv=r=>{ const v=cfg.get(r); return v==null?(cfg.asc?Infinity:-1):v; };
+  /* «Нет данных» — худшее место, а не первое. Заглушкой было −1, а «Скорость»
+     возвращает МИНУС медиану в миллисекундах: любое реальное значение меньше
+     −1, и проекты без единого замера уверенно занимали весь пьедестал. */
+  let rows=O.rows.slice(); const gv=r=>{ const v=cfg.get(r); return v==null?(cfg.asc?Infinity:-Infinity):v; };
   rows.sort((a,b)=> cfg.asc?gv(a)-gv(b):gv(b)-gv(a)); rows.forEach((r,i)=>r.rank=i+1);
   const maxBar=Math.max(1,...rows.map(r=>cfg.bar(r)||0));
   const measured=O.rows.filter(r=>r.speed!=null).slice().sort((a,b)=>a.med-b.med);
@@ -36267,7 +36275,7 @@ function _dlFiltered(){
   const _vis=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;   // scope member: Set(pid) видимых проектов; иначе null
   /* Корзину пересчитываем на каждый рендер: она вычислялась один раз при загрузке,
      и вкладка, оставленная открытой через полночь, показывала «На этой неделе · через −1 день». */
-  DEADLINES.forEach(d=>{ d.bucket=dlBucket(d.due,d.status,d.dueTime); });
+  dlSyncBuckets();
   const inRange=d=>{ if(!d.due) return !(agDlFrom||agDlTo);
     if(agDlFrom && d.due<agDlFrom) return false; if(agDlTo && d.due>agDlTo) return false; return true; };
   return DEADLINES.filter(d=>
@@ -36299,7 +36307,12 @@ function _dlOwner(it){
   if(it.assignee){ const w=_who(it.assignee); if(w&&w.n&&w.n!=='—') return {n:w.n, c:w.c, key:it.assignee, avatar:w.avatar}; }
   return {n:'Не назначен', c:'var(--txt-3)', key:'__none', avatar:null};
 }
-function _dlSortUrg(a,b){ const ord={overdue:0,today:1,week:2,future:3,none:4,done:5}; const g=x=>(x in ord?ord[x]:4); return (g(a.bucket)-g(b.bucket)) || String(a.due||'').localeCompare(String(b.due||'')); }
+/* Внутри корзины сортируем по МОМЕНТУ срока, а не по строке даты: две задачи
+   на один день шли в порядке загрузки, и «сегодня 10:00» оказывалось ниже
+   «сегодня 19:00». Карточка проекта сортирует по моменту — список обязан так же. */
+function _dlSortUrg(a,b){ const ord={overdue:0,today:1,week:2,future:3,none:4,done:5}; const g=x=>(x in ord?ord[x]:4);
+  const ma=_dlDueMs(a), mb=_dlDueMs(b);
+  return (g(a.bucket)-g(b.bucket)) || ((ma==null?Infinity:ma)-(mb==null?Infinity:mb)) || String(a.due||'').localeCompare(String(b.due||'')); }
 function _loadPills(c){ const o=c('overdue'),t=c('today'),w=c('week')+c('future'),dn=c('done'); let h='';
   if(o)h+=`<span class="dl-pill r">${o} просроч.</span>`;
   if(t)h+=`<span class="dl-pill c">${t} сегодня</span>`;
@@ -36364,6 +36377,11 @@ function _dlRow(it){
     var lab=(dn.label||'');
     if(/раньше/i.test(lab)){ l1='Закрыт раньше срока'; l2=lab.replace(/^Раньше на\s*/i,'на ')+(cdTxt?(' · '+cdTxt):''); ic=IC.up; }
     else if(/позже/i.test(lab)){ l1='Закрыт с опозданием'; l2=lab.replace(/^Позже на\s*/i,'на ')+(cdTxt?(' · '+cdTxt):''); ic=IC.late; }
+    /* «Выполнен» без метки — это «когда закрыли, неизвестно»: у строки нет
+       completed_at (закрыта до появления колонки) или нет самого срока. Раньше
+       такая строка получала зелёное «Закрыт вовремя · в срок» — утверждение,
+       которого никто не проверял. */
+    else if(/^Выполнен$/i.test(lab)){ l1='Закрыт'; l2=cdTxt||(it.due?'время закрытия неизвестно':'без срока'); ic=IC.check; }
     else { l1='Закрыт вовремя'; l2=cdTxt||'в срок'; ic=IC.check; }
   } else if(it.bucket==='overdue'){
     cc='var(--neg)'; l1='Просрочен'; var ms=_dlDueMs(it); l2=ms?('на '+_dhLabel(Date.now()-ms)):'по сроку'; ic=IC.warn;
@@ -36473,6 +36491,8 @@ function _actResp(a){
   if(!id) return {id:null,n:'Команда',c:'var(--txt-3)',avatar:null};
   var w=_who(id); return {id:id, n:(w.n&&w.n!=='—')?w.n:'—', c:w.c, avatar:w.avatar};
 }
+function _actLocalDay(ts){ const d=new Date(ts); if(isNaN(d.getTime())) return '';
+  return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
 function _actFiltered(){
   var q=(agDlSearch||'').trim().toLowerCase();
   var _vis=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
@@ -36481,8 +36501,11 @@ function _actFiltered(){
     if(agDlType!=='all' && (a.type||'stage')!==agDlType) return false;
     if(agDlProj!=='all' && String(a.pid||'')!==String(agDlProj)) return false;
     if(agDlResp!=='all'){ var _rid=_actResp(a).id; if(agDlResp==='__none'){ if(_rid) return false; } else if(String(_rid)!==String(agDlResp)) return false; }
-    if(agDlFrom && a.ts && String(a.ts).slice(0,10) < agDlFrom) return false;
-    if(agDlTo && a.ts && String(a.ts).slice(0,10) > agDlTo) return false;
+    /* Дата события бралась срезом ISO-строки, то есть по UTC, а календарь в
+       фильтре — местный. У часовых поясов восточнее Гринвича всё, что человек
+       сделал ночью, попадало во «вчера» и выпадало из выборки «с сегодня». */
+    if(agDlFrom || agDlTo){ const _d=_actLocalDay(a.ts);
+      if(_d){ if(agDlFrom && _d<agDlFrom) return false; if(agDlTo && _d>agDlTo) return false; } }
     if(q){ var hay=((a.txt||'')+' '+(a.tag||'')).toLowerCase(); if(hay.indexOf(q)<0) return false; }
     return true;
   });
@@ -40641,11 +40664,20 @@ function _ovDue(due){ if(!due) return '—'; const d=new Date(due+'T00:00:00'); 
      в срок   — доставка не позже МОМЕНТА дедлайна (дата + время, по умолчанию
                 23:59). Ровно так же считают карточка проекта и «Дедлайны». */
 const OV_RANK = { wait:0, hold:0, active:1, review:2, done:3 };   // полный алфавит: без review/hold откаты считались мимо кассы
-function ovOverMoment(status, due, dueTime, now){
-  if (status==='done' || !due) return false;
+/* Момент дедлайна одной функцией: дата без часа истекает в конце дня.
+   Раньше «до какого момента считается в срок» было записано в пяти местах —
+   в «Сводке», в «Дедлайнах», в лидерборде и дважды в «Команде», — и три из
+   пяти копий про час дедлайна не знали. */
+function ovDueMoment(due, dueTime){
+  if (!due) return null;
   const hm = (dueTime && /^\d{1,2}:\d{2}/.test(String(dueTime))) ? String(dueTime).slice(0,5) : '23:59';
   const d = new Date(String(due).slice(0,10)+'T'+hm+':59').getTime();
-  return isFinite(d) && d < (now||Date.now());
+  return isFinite(d) ? d : null;
+}
+function ovOverMoment(status, due, dueTime, now){
+  if (status==='done' || !due) return false;
+  const d = ovDueMoment(due, dueTime);
+  return d != null && d < (now||Date.now());
 }
 function ovTally(rows, dueMap, dueTimeMap, idKey, now){
   now = now || Date.now();
@@ -40828,8 +40860,8 @@ function renderOverview(){
   /* —— deadline radar: overdue → today → week —— */
   const ord = { overdue:0, today:1, week:2 };
   const _visIds = (typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;   // тот же scope, что и в модуле «Дедлайны»
-  const radar = DEADLINES.filter(d => (!_visIds || (d.pid!=null && _visIds.has(d.pid))) && (d.bucket==='overdue'||d.bucket==='today'||d.bucket==='week'))
-    .sort((a,b)=> (ord[a.bucket]-ord[b.bucket]) || String(a.due||'').localeCompare(String(b.due||'')));
+  const radar = dlSyncBuckets().filter(d => (!_visIds || (d.pid!=null && _visIds.has(d.pid))) && (d.bucket==='overdue'||d.bucket==='today'||d.bucket==='week'))
+    .sort((a,b)=> (ord[a.bucket]-ord[b.bucket]) || ((_dlDueMs(a)||0)-(_dlDueMs(b)||0)));
   const rBadge = b => b==='overdue' ? ['b-susp','Просрочен'] : b==='today' ? ['b-cyan','Сегодня'] : ['b-trial','Неделя'];
 
   document.getElementById('content-ag').innerHTML = `
@@ -45434,8 +45466,8 @@ function computeTeamMetrics(){
       if(c.durMs!=null){ a.cycles.push(c.durMs); allCycles.push(c.durMs);
         const rl=(a.m.role||'—'); (roleCycles[rl]=roleCycles[rl]||[]).push(c.durMs);
         const pj=c.projectId||(c.isStage?((raw.stageProj||{})[c.id]):projOf(c.id)); if(pj!=null){ (projCycles[pj]=projCycles[pj]||[]).push(c.durMs); } }
-      if(!c.isStage && c.id!=null && raw.taskDue && raw.taskDue[c.id]!==undefined){ const due=raw.taskDue[c.id]; if(due){ a.withDue++; if(c.ms <= new Date(due+'T23:59:59').getTime()) a.onTime++; } }
-      else if(c.isStage && c.id!=null && raw.stageDue && raw.stageDue[c.id]){ const due=raw.stageDue[c.id]; a.withDue++; if(c.ms <= new Date(due+'T23:59:59').getTime()) a.onTime++; }
+      if(!c.isStage && c.id!=null && raw.taskDue && raw.taskDue[c.id]!==undefined){ const _lim=ovDueMoment(raw.taskDue[c.id], raw.taskDueT&&raw.taskDueT[c.id]); if(_lim!=null){ a.withDue++; if(c.ms <= _lim) a.onTime++; } }
+      else if(c.isStage && c.id!=null && raw.stageDue && raw.stageDue[c.id]){ const _lim=ovDueMoment(raw.stageDue[c.id], raw.stageDueT&&raw.stageDueT[c.id]); if(_lim!=null){ a.withDue++; if(c.ms <= _lim) a.onTime++; } }
     });
     returns.forEach(r=>{ if(!inWin(r.ms)) return; const a=M[r.against]; if(!a) return;
       // «мягкий» возврат: если откат случился быстро после взятия — вероятно, вина ТЗ/постановки, а не исполнения
@@ -45443,7 +45475,7 @@ function computeTeamMetrics(){
       if(soft){ a.softReturns++; a.returns+=0.4; } else a.returns+=1;   // мягкий возврат весит меньше
     });
     const today=new Date(); today.setHours(0,0,0,0);
-    (raw.tasks||[]).forEach(t=>{ const a=M[t.assignee_id]; if(!a) return; if(t.status!=='done'){ a.open++; if(t.due_date && new Date(t.due_date+'T00:00:00')<today) a.overdue++; } });
+    (raw.tasks||[]).forEach(t=>{ const a=M[t.assignee_id]; if(!a) return; if(t.status!=='done'){ a.open++; if(ovOverMoment(t.status,t.due_date,t.due_time,Date.now())) a.overdue++; } });
   }
   // raw pillars 0..100
   members.forEach(m=>{ const a=M[m._id];
@@ -50218,11 +50250,17 @@ function _kbPortList(){
 }
 function _kbPortIds(){ return _kbPortList().map(function(x){ return x.id; }); }
 async function kbPortLoad(ids){
-  var q=function(t,cols){ return SB.from(t).select(cols).in('project_id',ids); };
-  var r=await Promise.all([ q('reports','project_id,kind,title,published_at'),
-                            q('content_plans','project_id,updated_at'),
-                            q('project_contracts','project_id,end_date') ]);
-  r.forEach(function(x){ if(x&&x.error) throw x.error; });
+  /* Постранично. Портфель из двух десятков проектов с историей отчётов легко
+     переваливает тысячу строк, а PostgREST режет ровно на тысяче: проекты из
+     хвоста выборки получали ноль отчётов и в портфеле выглядели как «отчётов
+     не было ни одного» — при полном архиве. */
+  var q=function(t,cols,meta){ return window._sbPageAll(function(){ return SB.from(t).select(cols).in('project_id',ids).order('project_id'); }, 0, meta); };
+  var mr={}, mc={}, mk={};
+  var r=await Promise.all([ q('reports','project_id,kind,title,published_at',mr),
+                            q('content_plans','project_id,updated_at',mc),
+                            q('project_contracts','project_id,end_date',mk) ]);
+  [mr,mc,mk].forEach(function(x){ if(x&&x.error) throw x.error; });
+  r=r.map(function(d){ return {data:d}; });
   var rows={};
   var at=function(id){ if(!rows[id]) rows[id]={rep:[],smm:[],plan:[],ctEnd:''}; return rows[id]; };
   (r[0].data||[]).forEach(function(x){ var o=at(x.project_id); o.rep.push(x.published_at);
@@ -51006,6 +51044,13 @@ function _kbMatsHTML(){
      здесь, а там, где их заводят. */
   var list=KB_CATS.concat(extra).filter(function(cat){ return kbMatsView(kbProj,cat).length; });
   if(!list.length){
+    /* «Не доехало» и «не заводили» — разные вещи. Раньше сбой загрузки
+       выглядел приглашением добавить первый материал, и человек добавлял
+       второй экземпляр того, что уже лежит в базе. */
+    if(window.KB_LOAD_ERR){
+      return _kbEmptyBlock('Материалы не загрузились',
+        'Список не удалось получить: '+String(window.KB_LOAD_ERR)+'. Это сбой связи, а не пустая база — обновите страницу.');
+    }
     return _kbEmptyBlock(perOn?('За '+perLbl+' материалов не добавляли'):'Материалов пока нет',
       'Ссылки на доски, документы и макеты по этому проекту. Добавьте первый — он появится здесь и будет искаться по названию.');
   }
@@ -56627,10 +56672,14 @@ window.agScheduleTodayCount=agScheduleTodayCount;
 function _sideRefreshBadges(){
   /* Дедлайны */
   let dlOver=0;
-  try{ const _DL=(typeof DEADLINES!=='undefined'&&DEADLINES)||window.DEADLINES;
-    if(Array.isArray(_DL)){ const today=new Date(); today.setHours(0,0,0,0);
+  /* Правило просрочки здесь было своё: без часа дедлайна и с одним лишь
+     status!=='done'. Значок в меню показывал одно число, сам раздел — другое,
+     причём архивный этап со старым сроком считался просроченным вечно.
+     Правило теперь одно на всю платформу — dlBucket. */
+  try{ const _DL=dlSyncBuckets();
+    if(Array.isArray(_DL)){
       const _vis=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
-      dlOver=_DL.filter(function(d){ return d && d.due && (!_vis || (d.pid!=null && _vis.has(d.pid))) && new Date(String(d.due)+'T00:00:00')<today && d.status!=='done'; }).length; } }catch(e){}
+      dlOver=_DL.filter(function(d){ return d && (!_vis || (d.pid!=null && _vis.has(d.pid))) && d.bucket==='overdue'; }).length; } }catch(e){}
   const dl=document.getElementById('ag-dl-ct');
   if(dl){ if(dlOver>0){ dl.textContent=dlOver; dl.className='ct alert-neg'; dl.title=dlOver+' просроченных'; dl.style.display=''; }
     else { dl.style.display='none'; dl.className='ct'; dl.textContent=''; dl.title=''; } }
@@ -56818,7 +56867,7 @@ function _clkTodayItems(){
   const uid=String(me.id||me._id||'');
   const items=[];
   /* 1. Дедлайны сегодня — задачи (мои, если assignee=me) + этапы (в видимых проектах или где я PM) */
-  const DL=(typeof DEADLINES!=='undefined'?DEADLINES:[]);
+  const DL=(typeof dlSyncBuckets==='function')?dlSyncBuckets():(typeof DEADLINES!=='undefined'?DEADLINES:[]);
   DL.forEach(function(d){
     if(!d || String(d.due||'')!==todayISO) return;
     if(d.bucket==='done') return;                                                     // закрытые не показываем
@@ -58530,7 +58579,13 @@ window.tFreezeTrials = async () => {
 window.tLoadKB = async () => {
   if (!SB) return;
   // постранично и в стабильном порядке: индексы материалов используются в разметке
-  const data = await window._sbPageAll(() => SB.from('kb_materials').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}));
+  /* Сбой загрузки запоминаем: без этого «не доехало» и «материалов нет»
+     выглядели одинаково — пустым разделом с приглашением добавить первый
+     материал, хотя материалы есть и просто не пришли. */
+  const _kbm = {};
+  const data = await window._sbPageAll(() => SB.from('kb_materials').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}), 0, _kbm);
+  window.KB_LOAD_ERR = _kbm.error ? String((_kbm.error && _kbm.error.message) || _kbm.error) : '';
+  if (_kbm.error){ console.warn('tLoadKB:', _kbm.error); if (_kbm.partial === false) return; }   // ничего не доехало — прежние данные не затираем
   const _visKB=(typeof agVisibleProjects==='function')?agVisibleProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]);
   const _visIds=new Set(_visKB.map(p=>String(kbKeyOf(p))));
   const map = {};
@@ -58584,6 +58639,17 @@ function dlBucket(due, status, dueTime){
   return 'future';
 }
 window.dlBucket = dlBucket;
+/* Корзина у дедлайна вычисляется при загрузке и с этого момента устаревает:
+   вкладка, оставленная открытой, переживает и полночь, и сам момент срока.
+   Пересчёт был только в модуле «Дедлайны», поэтому радар «Сводки», счётчик в
+   боковом меню и виджет «Сегодня» жили с вчерашней картиной. Пересчёт один и
+   вызывается всеми четырьмя. */
+function dlSyncBuckets(){
+  const L=(typeof DEADLINES!=='undefined'&&DEADLINES)||window.DEADLINES;
+  if(Array.isArray(L)) L.forEach(d=>{ if(d) d.bucket=dlBucket(d.due,d.status,d.dueTime); });
+  return L||[];
+}
+window.dlSyncBuckets = dlSyncBuckets;
 window.tLoadDeadlines = async () => {
   if (!SB) return;
   const PG=window._sbPageAll;                                       // без пагинации часть дедлайнов молча исчезала
@@ -58618,7 +58684,11 @@ window.tLoadDeadlines = async () => {
     try { const sd = await PG(()=>SB.from('project_stages').select('id,completed_at').not('completed_at','is',null).order('id')); (sd||[]).forEach(r=>{ if(r.completed_at) _stDone[r.id]=r.completed_at; }); } catch(_){}
     try { const td = await PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).order('id')); (td||[]).forEach(r=>{ if(r.completed_at) _tkDone[r.id]=r.completed_at; }); } catch(_){}
     let _tkSpent={}, _stSpent={};
-    try { const _tsp = await PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').order('id')); (_tsp||[]).forEach(r=>{ let sec=(r.time_spent||0); if(r.timer_started && r.status==='active') sec+=Math.max(0,Math.round((Date.now()-new Date(r.timer_started).getTime())/1000)); _tkSpent[r.id]=sec; if(r.stage_id) _stSpent[r.stage_id]=(_stSpent[r.stage_id]||0)+sec; }); } catch(_){}
+    /* Секунды в работе считает общая функция. Своя копия не проверяла дату
+       запуска таймера: битый timer_started давал NaN, и NaN отравлял не только
+       свою задачу, а всю сумму по этапу — «Потрачено» превращалось в прочерк
+       разом у всего этапа. */
+    try { const _tsp = await PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').order('id')); const _nw=Date.now(); (_tsp||[]).forEach(r=>{ const sec=cycWorkSec(r,_nw); _tkSpent[r.id]=sec; if(r.stage_id) _stSpent[r.stage_id]=(_stSpent[r.stage_id]||0)+sec; }); } catch(_){}
     const _liveP = r => !(r && r.projects && AG_ARCHIVED_ST[String(r.projects.status||'')]);   // дедлайны завершённых проектов не нужны
     (st||[]).filter(_liveP).forEach(r => _push(r.name, r.status, r.due_date, r.projects, r.id, 'stage', null, r.due_time, _stDone[r.id], r.project_id, _stSpent[r.id]||0));
     (tk||[]).filter(_liveP).forEach(r => _push(r.title, r.status, r.due_date, r.projects, r.id, 'task', r.assignee_id, r.due_time, _tkDone[r.id], r.project_id, _tkSpent[r.id]||0));
@@ -58651,7 +58721,10 @@ window.tLoadDeadlines = async () => {
     });
     /* Две ленты сливаются в одну хронологию — иначе задачи легли бы хвостом
        после всех этапов независимо от времени. */
-    DL_ACT.sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||'')));
+    /* Сравнение строк ISO работает, только пока у всех строк одинаковая запись
+       времени. В журналах лежит и «…Z», и «…+03:00»: посимвольно «+» меньше
+       «Z», и события с оффсетом уезжали в хвост ленты независимо от момента. */
+    DL_ACT.sort((a,b)=>{ const ta=new Date(a.ts).getTime()||0, tb=new Date(b.ts).getTime()||0; return tb-ta; });
   }
 };
 
@@ -59581,11 +59654,19 @@ window.tLoadOverview = async () => {
 /* ===== CYCLES · live aggregation (cycle time from stage history) ===== */
 /* PostgREST отдаёт максимум 1000 строк за запрос. Без пагинации любая аналитика
    молча замирает на самой старой тысяче записей. Общий помощник для всех загрузчиков. */
-window._sbPageAll = async (build, cap) => {
+/* Постраничная выборка поверх лимита PostgREST в тысячу строк.
+   Третий аргумент — необязательная «квитанция»: сюда кладётся ошибка, если
+   страница не доехала. Без неё сбой сети выглядел ровно как пустая таблица, и
+   раздел писал «материалов нет» вместо «не удалось загрузить». */
+window._sbPageAll = async (build, cap, meta) => {
   const out = []; const step = 1000; cap = cap || 30000; let prevKey = null;
+  if (meta){ meta.error = null; meta.partial = false; }
+  window._sbPageAll.lastError = null;
   for (let from = 0; from < cap; from += step){
     const r = await build().range(from, from + step - 1);
-    if (r.error) break;
+    if (r.error){ window._sbPageAll.lastError = r.error;
+      if (meta){ meta.error = r.error; meta.partial = out.length > 0; }
+      break; }
     const d = r.data || [];
     const key = d.length ? JSON.stringify(d[0]) : '';
     if (key && key === prevKey) break;            // прокси проглотил Range и вернул ту же страницу — не задваиваем
@@ -59772,7 +59853,7 @@ window.tLoadTeam = async (force) => {
     window._sbPageAll(() => SB.from('stage_history').select('stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').order('created_at')).then(d=>({data:d})),
     window._sbPageAll(() => SB.from('task_history').select('task_id,project_id,changed_by,old_status,new_status,created_at').order('created_at')).then(d=>({data:d})).catch(()=>({data:[],error:1})),
     SB.from('projects').select('id,status,name'),
-    window._sbPageAll(() => SB.from('project_stages').select('id,project_id,due_date').order('id')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('project_stages').select('id,project_id,due_date,due_time').order('id')).then(d=>({data:d})),
     window._sbPageAll(() => SB.from('time_logs').select('member_id,seconds,started_at,kind').gte('started_at',iso365).order('started_at')).then(d=>({data:d})),
     SB.from('project_members').select('project_id,member_id')
   ]);
@@ -59797,7 +59878,7 @@ window.tLoadTeam = async (force) => {
   const tasks = (trUse.data||[]).filter(t => _okTm(t.project_id));
   const hist = (hr.data||[]).filter(h => _okTm(h.project_id));
   const taskHist = ((thr && thr.data) || []).filter(h => _okTm(h.project_id));
-  const taskDue = {}; tasks.forEach(t=>{ if(t.id!=null) taskDue[t.id]=t.due_date||null; });
+  const taskDue = {}, taskDueT = {}; tasks.forEach(t=>{ if(t.id!=null){ taskDue[t.id]=t.due_date||null; taskDueT[t.id]=t.due_time||null; } });
   const taskDiff = {}; tasks.forEach(t=>{ if(t.id!=null && t.difficulty) taskDiff[t.id]=t.difficulty; });   // сложность по задаче (для взвешивания выработки)
   const taskProj = {}; tasks.forEach(t=>{ if(t.id!=null) taskProj[t.id]=t.project_id; });                   // проект задачи (для эталона скорости)
   /* продление договора переводит все этапы проекта в wait одним пакетом — это
@@ -59805,8 +59886,8 @@ window.tLoadTeam = async (force) => {
      «Циклами» и «Сводкой»: журнал один, ответ обязан быть один. */
   cycMarkRenewals(hist);
   const stageIds = {}; hist.forEach(h=>{ if(h.stage_id!=null) stageIds[h.stage_id]=h.project_id; });
-  const stageDue = {}; ((sgr&&sgr.data)||[]).forEach(x=>{ if(x.id!=null && _okTm(x.project_id) && x.due_date) stageDue[x.id]=x.due_date; });   // дедлайны этапов — для «надёжности» по этапам
-  window._teamRaw = { tasks, hist, taskHist, taskDue, taskDiff, taskProj, stageProj:stageIds, stageDue, loadedAt: now };
+  const stageDue = {}, stageDueT = {}; ((sgr&&sgr.data)||[]).forEach(x=>{ if(x.id!=null && _okTm(x.project_id) && x.due_date){ stageDue[x.id]=x.due_date; stageDueT[x.id]=x.due_time||null; } });   // дедлайны этапов — для «надёжности» по этапам
+  window._teamRaw = { tasks, hist, taskHist, taskDue, taskDueT, taskDiff, taskProj, stageProj:stageIds, stageDue, stageDueT, loadedAt: now };
   const ms30 = now - 30*86400000;
   const stat = {};
   const S = id => stat[id] || (stat[id] = { assigned:0,done:0,open:0,wait:0,active:0,review:0,overdue:0, uniq30:0,redo30:0,sUniq30:0,tUniq30:0, rework:0,last:null, worksec:0,workcnt:0 });
@@ -60145,7 +60226,7 @@ window._kpiFetchOpsRaw = async (fromISO, toISO) => {
     _P(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,created_at,completed_at,time_spent,difficulty,priority').order('id')),
     _P(() => SB.from('task_history').select('task_id,project_id,changed_by,old_status,new_status,created_at').gte('created_at', fromISO).lte('created_at', toISO).order('created_at')),
     _P(() => SB.from('stage_history').select('stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').gte('created_at', fromISO).lte('created_at', toISO).order('created_at')),
-    SB.from('projects').select('id,status')
+    _P(() => SB.from('projects').select('id,status').order('id')).then(d=>({data:d}))
   ]);
   /* архивные проекты в KPI не идут — иначе цифры расходятся со Сводкой и Циклами */
   const _archK = new Set(((pjr&&pjr.data)||[]).filter(r=>AG_ARCHIVED_ST[String(r.status||'')]).map(r=>r.id));
@@ -60367,10 +60448,16 @@ window._kpiFetchSmmRaw = async (fromISO, toISO) => {
   const now = Date.now();
   if (_kpiSmmRawCache.key === key && (now - _kpiSmmRawCache.ts) < 300000) return _kpiSmmRawCache.data;
   // Все SMM-отчёты периода. Проектов агентства без RLS фильтровать не надо (RLS отсечёт).
-  const { data, error } = await SB.from('reports').select('id,project_id,published_at,payload')
+  /* Постранично: PostgREST отдаёт максимум тысячу строк за раз, и у агентства
+     с историей отчётов хвост просто не доезжал — «последний отчёт проекта»
+     оказывался позапрошлым, а метрики застывали. */
+  const _rc = {};
+  const data = await window._sbPageAll(() => SB.from('reports').select('id,project_id,published_at,payload')
     .eq('kind','SMM').gte('published_at', fromISO).lte('published_at', toISO)
-    .order('published_at', {ascending:true});
-  if (error){ console.warn('kpiFetchSmmRaw', error); return null; }
+    .order('published_at', {ascending:true}).order('id', {ascending:true}), 0, _rc);
+  /* Сбой не кешируем и не выдаём за «отчётов нет»: null наверху означает
+     «данных нет вообще», и панель покажет прочерк, а не ноль. */
+  if (_rc.error){ console.warn('kpiFetchSmmRaw', _rc.error); return null; }
   const rows = (data||[]).map(r => ({
     id: r.id, project_id: r.project_id, at: r.published_at,
     m: (r.payload && r.payload.metrics) || {},
@@ -60385,7 +60472,14 @@ window._kpiInvalidateSmmRaw = () => { _kpiSmmRawCache = { key:null, ts:0, data:n
 
 /* Резолвим набор project_id для scope */
 window._kpiSmmScopeProjects = async (scopeKind, scopeId) => {
-  const P = (typeof PROJECTS!=='undefined'?PROJECTS:[]);
+  /* Архивные проекты из scope убираем — ровно как это делает операционная
+     часть KPI, «Сводка» и «Циклы». Иначе агентский охват включал закрытые
+     проекты, и одна и та же цифра в двух разделах не сходилась. Точечный
+     scope='project' не трогаем: если человек открыл архивный проект, он
+     смотрит его историю осознанно. */
+  const P = ((typeof agActiveProjects==='function')
+    ? agActiveProjects()
+    : (typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(x=>!AG_ARCHIVED_ST[String((x&&x.status)||'')]));
   let pids;
   if (scopeKind === 'project') pids = [scopeId];
   else if (scopeKind === 'agency' || !scopeKind) pids = P.map(x => x.id);
@@ -60416,8 +60510,8 @@ window.kpiComputeSmmER = async (scopeKind, scopeId, fromISO, toISO) => {
   const raw = await _kpiFetchSmmRaw(fromISO, toISO); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(scopeKind, scopeId);
   const latest = _kpiSmmLatestByProject(raw, pids);
-  const val = _kpiWMean(latest, 'er', 'total_reach');
-  return { value: val==null ? null : Math.round(val*100)/100, sample_size: latest.length, confidence: _kpiConfidence('smm_er', latest.length) };
+  const wm = _kpiWMean(latest, 'er');
+  return { value: wm.v==null ? null : Math.round(wm.v*100)/100, sample_size: wm.n, confidence: _kpiConfidence('smm_er', wm.n) };
 };
 
 /* ── 2. smm_reach (охват аккаунта за период, сумма по проектам) ── */
@@ -60501,11 +60595,21 @@ window.kpiComputeSmmScore = async (scopeKind, scopeId, fromISO, toISO) => {
 };
 
 /* ── Новые SMM: Views / Growth abs / Followers / LR / CR / SHR / SR ── */
-const _kpiWMean = (rows, valKey, wKey) => {
-  let sw=0, sv=0;
-  rows.forEach(r => { const v=+r.m[valKey], w=+r.m[wKey]; if(v!=null && !isNaN(v) && w>0){ sv+=v*w; sw+=w; }});
-  return sw ? sv/sw : null;
+/* Вес — тот же охват, что показывает метрика «Охват» и карточка отчёта:
+   рилсы + сторис + посты. Раньше весом было сырое поле total_reach, и проект,
+   у которого охват собран по площадкам, а итоговое поле пустое, из среднего
+   молча выпадал — но продолжал считаться в размере выборки. Подпись «по 7
+   проектам» стояла под числом, посчитанным по четырём.
+   Возвращаем и сколько проектов реально дали вклад: подпись обязана совпадать
+   со знаменателем. */
+const _kpiWMean = (rows, valKey) => {
+  const TR = window.smmTotalReach || (m => (+m.total_reach||0));
+  let sw=0, sv=0, n=0;
+  (rows||[]).forEach(r => { const v=+r.m[valKey], w=+TR(r.m)||0;
+    if(!isNaN(v) && isFinite(v) && w>0){ sv+=v*w; sw+=w; n++; }});
+  return { v: sw ? sv/sw : null, n: n };
 };
+window._kpiWMean = _kpiWMean;
 
 /* Последний отчёт по каждому проекту из pids. Возвращает массив rows (по одному на проект).
    Это ключевой хелпер: SMM-метрики теперь считаются только из ПОСЛЕДНЕГО отчёта,
@@ -60524,7 +60628,7 @@ window._kpiSmmLatestByProject = (raw, pids) => {
    более крупный по охвату имеет больше веса. */
 window._kpiSmmLatestWMean = (raw, pids, valKey) => {
   const latest = _kpiSmmLatestByProject(raw, pids);
-  return _kpiWMean(latest, valKey, 'total_reach');
+  return _kpiWMean(latest, valKey).v;
 };
 window.kpiComputeSmmViews = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
@@ -60564,29 +60668,29 @@ window.kpiComputeSmmLR = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(s, id);
   const latest = _kpiSmmLatestByProject(raw, pids);
-  const val = _kpiWMean(latest, 'lr', 'total_reach');
-  return { value: val==null?null:Math.round(val*100)/100, sample_size: latest.length, confidence: _kpiConfidence('smm_lr', latest.length) };
+  const wm = _kpiWMean(latest, 'lr');
+  return { value: wm.v==null?null:Math.round(wm.v*100)/100, sample_size: wm.n, confidence: _kpiConfidence('smm_lr', wm.n) };
 };
 window.kpiComputeSmmCR = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(s, id);
   const latest = _kpiSmmLatestByProject(raw, pids);
-  const val = _kpiWMean(latest, 'tr', 'total_reach');
-  return { value: val==null?null:Math.round(val*100)/100, sample_size: latest.length, confidence: _kpiConfidence('smm_cr', latest.length) };
+  const wm = _kpiWMean(latest, 'tr');
+  return { value: wm.v==null?null:Math.round(wm.v*100)/100, sample_size: wm.n, confidence: _kpiConfidence('smm_cr', wm.n) };
 };
 window.kpiComputeSmmSHR = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(s, id);
   const latest = _kpiSmmLatestByProject(raw, pids);
-  const val = _kpiWMean(latest, 'shr', 'total_reach');
-  return { value: val==null?null:Math.round(val*100)/100, sample_size: latest.length, confidence: _kpiConfidence('smm_shr', latest.length) };
+  const wm = _kpiWMean(latest, 'shr');
+  return { value: wm.v==null?null:Math.round(wm.v*100)/100, sample_size: wm.n, confidence: _kpiConfidence('smm_shr', wm.n) };
 };
 window.kpiComputeSmmSR = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(s, id);
   const latest = _kpiSmmLatestByProject(raw, pids);
-  const val = _kpiWMean(latest, 'sr', 'total_reach');
-  return { value: val==null?null:Math.round(val*100)/100, sample_size: latest.length, confidence: _kpiConfidence('smm_sr', latest.length) };
+  const wm = _kpiWMean(latest, 'sr');
+  return { value: wm.v==null?null:Math.round(wm.v*100)/100, sample_size: wm.n, confidence: _kpiConfidence('smm_sr', wm.n) };
 };
 
 /* Сборный вызов SMM для scope — 9 метрик */
@@ -65492,12 +65596,16 @@ window._kpi3FillGoals = async () => {
   const cat = _kpi3.category;
   const rows = _kpiScopeRows(cat);
   const rowById = Object.fromEntries(rows.map(r => [r.id, r]));
-  const win = _kpi3ResolveWindow();
-  const to = win.to; const from = win.from;
-  const uniqRowIds = [...new Set(goals.map(g => g.scope_id).filter(Boolean))];
-  await Promise.all(uniqRowIds.map(async rid => {
-    const cacheKey = `${cat}|${rid}`;
-    if (!_kpi3.rowVals[cacheKey]) _kpi3.rowVals[cacheKey] = await kpiComputeAll(cat, rid, from, to).catch(() => ({}));
+  /* Ключ кеша — объект И окно: у целей с разными периодами разные окна, и
+     одним ключом «категория|объект» они затирали друг друга. */
+  const _jobs = {};
+  goals.forEach(g => { if (!g || !g.scope_id) return;
+    const k = _kpi3GoalKey(g); if (_kpi3.rowVals[k] || _jobs[k]) return;
+    const w = _kpi3GoalWindow(g);
+    _jobs[k] = { rid: g.scope_id, from: w.from, to: w.to }; });
+  await Promise.all(Object.keys(_jobs).map(async k => {
+    const j = _jobs[k];
+    _kpi3.rowVals[k] = await kpiComputeAll(cat, j.rid, j.from, j.to).catch(() => ({}));
   }));
   if (!goals.length && _kpi3.selectedRowId) {
     const row = _kpiScopeRows(_kpi3.category).find(r => r.id === _kpi3.selectedRowId);
@@ -65510,11 +65618,9 @@ window._kpi3FillGoals = async () => {
   const withMeta = goals.map(g => {
     const m = KPI_METRICS[g.metric_key];
     const t = Number(g.target||0), b = Number(g.baseline||0);
-    const cv = _kpi3.rowVals[`${cat}|${g.scope_id}`];
+    const cv = _kpi3GoalVals(g);
     const curV = cv ? _kpi3ExtractVal(cv[g.metric_key]) : null;
-    const total = m ? (m.dir==='up' ? (t-b) : (b-t)) : 0;
-    const done = curV==null ? 0 : (m ? (m.dir==='up' ? curV-b : b-curV) : 0);
-    const progress = total===0 ? 0 : Math.max(0, Math.min(100, (done/total)*100));
+    const progress = _kpi3Progress(m, t, b, curV);
     const endDate = g._period_end ? new Date(g._period_end) : (_kpi3.period && _kpi3.period.end_date ? new Date(_kpi3.period.end_date) : null);
     const startDate = g._period_start ? new Date(g._period_start) : (_kpi3.period && _kpi3.period.start_date ? new Date(_kpi3.period.start_date) : null);
     const daysLeft = endDate ? Math.max(0, Math.ceil((endDate - now)/86400000)) : 9999;
@@ -65678,6 +65784,47 @@ window._kpi3SetGoalFilter = (key, val) => {
   _kpi3FillGoals();
 };
 
+/* Прогресс к цели. Формула лежала в двух местах — в списке целей и в карточке —
+   и обе считали «от базы». База по умолчанию — ноль, и для метрики «чем меньше,
+   тем лучше» это ломало знак: цель «время задачи ≤ 4 ч» при базе 0 давала
+   ход = 0−10 = −10 и путь = 0−4 = −4, то есть 250% → обрезалось в 100%.
+   Экран рисовал «✓ достигли» ровно в тот момент, когда цель проваливалась
+   в два с половиной раза, а улучшение до 2 ч показывало 50%.
+   Правило теперь одно: база засчитывается, только если она лежит с нужной
+   стороны от цели. Иначе прогресс меряется прямо к цели. */
+window._kpi3Progress = (m, target, baseline, curV) => {
+  if (curV == null || !m) return 0;
+  const t = Number(target), b = Number(baseline), v = Number(curV);
+  if (!isFinite(t) || !isFinite(v)) return 0;
+  const up = m.dir !== 'down';
+  const clamp = x => (isFinite(x) ? Math.max(0, Math.min(100, x)) : 0);
+  const hasBase = isFinite(b) && (up ? b < t : b > t);
+  if (hasBase) return clamp(((up ? v - b : b - v) / (up ? t - b : b - t)) * 100);
+  if (up)  return t > 0 ? clamp(v / t * 100) : (v >= t ? 100 : 0);
+  if (v <= t) return 100;
+  return t > 0 ? clamp(t / v * 100) : 0;
+};
+/* Окно измерения цели — сам период цели, а не скользящие 30 дней.
+   Раньше значение всегда считалось за последние 30 дней, а статус «в темпе /
+   отстаём» сравнивал этот прогресс с долей ПРОШЕДШЕГО периода. На квартальной
+   цели к 80-му дню экран ждал 89% пути, а мерил выработку за последний месяц —
+   и сам себе ставил «✕ проваливаем» при идеальной работе. Верх окна режем по
+   концу периода: закрытая цель перестаёт меняться и остаётся историей. */
+window._kpi3GoalWindow = (g) => {
+  const ps = (g && g._period_start) || (_kpi3.period && _kpi3.period.start_date) || null;
+  const pe = (g && g._period_end)   || (_kpi3.period && _kpi3.period.end_date)   || null;
+  if (!ps) return _kpi3ResolveWindow();
+  const start = new Date(String(ps).slice(0,10) + 'T00:00:00');
+  if (isNaN(start.getTime())) return _kpi3ResolveWindow();
+  const nowH = new Date(); nowH.setMinutes(0,0,0);            // квантуем до часа — иначе ключ кеша уникален при каждом вызове
+  let end = new Date(nowH.getTime() + 3600000);
+  if (pe){ const pend = new Date(String(pe).slice(0,10) + 'T23:59:59'); if (!isNaN(pend.getTime()) && pend < end) end = pend; }
+  if (end <= start) end = new Date(start.getTime() + 3600000);
+  return { from: start.toISOString(), to: end.toISOString(),
+           days: Math.max(1, Math.round((end - start)/86400000)), label: 'период цели' };
+};
+window._kpi3GoalKey = (g) => { const w = _kpi3GoalWindow(g); return `${_kpi3.category}|${g.scope_id}|${w.from}|${w.to}`; };
+window._kpi3GoalVals = (g) => _kpi3.rowVals[_kpi3GoalKey(g)] || null;
 window._kpi3GoalStatus = (progress, daysLeft, endDate, startDate) => {
   if (!endDate || !startDate) return { cls:'', label:'—' };
   const total = (new Date(endDate) - new Date(startDate)) / 86400000;
@@ -65694,11 +65841,9 @@ window._kpi3GoalCardHTML = (g, row, density) => {
   const m = KPI_METRICS[g.metric_key]; if(!m) return '';
   const target = Number(g.target || 0);
   const baseline = Number(g.baseline || 0);
-  const cacheVal = _kpi3.rowVals[`${_kpi3.category}|${g.scope_id}`];
+  const cacheVal = _kpi3GoalVals(g);
   const curV = cacheVal ? _kpi3ExtractVal(cacheVal[g.metric_key]) : null;
-  const total = m.dir === 'up' ? (target - baseline) : (baseline - target);
-  const done = curV == null ? 0 : (m.dir === 'up' ? curV - baseline : baseline - curV);
-  const progress = total === 0 ? 0 : Math.max(0, Math.min(100, (done / total) * 100));
+  const progress = _kpi3Progress(m, target, baseline, curV);
   const endDate = g._period_end ? new Date(g._period_end) : (_kpi3.period && _kpi3.period.end_date ? new Date(_kpi3.period.end_date) : null);
   const startDate = g._period_start ? new Date(g._period_start) : (_kpi3.period && _kpi3.period.start_date ? new Date(_kpi3.period.start_date) : null);
   const daysLeft = endDate ? Math.max(0, Math.ceil((endDate - new Date()) / 86400000)) : null;
@@ -65765,7 +65910,7 @@ window._kpi3ToggleGoal = (gid) => {
     const g = (_kpi3.goals || []).find(x => x.id === id); if (!g) return false;
     const m = KPI_METRICS[g.metric_key]; if (!m) return false;
     const target = Number(g.target || 0);
-    const cv = _kpi3.rowVals[`${_kpi3.category}|${g.scope_id}`];
+    const cv = _kpi3GoalVals(g);
     const curV = cv ? _kpi3ExtractVal(cv[g.metric_key]) : null;
     const rows = _kpiScopeRows(_kpi3.category);
     const row = rows.find(r => r.id === g.scope_id);
@@ -70181,6 +70326,14 @@ function ctStory(u, st, пул, л){
     фразы.push(['Подписок не приписано.',
       'Ноль здесь — это «атрибуции нет», а не «никто не подписался»: платформа '
       + 'приписывает подписку последнему контакту, и до отчёта это число доходит не всегда.']);
+  } else if(u.fcr == null){
+    /* Подписки есть, а охвата нет — ставку на тысячу считать не от чего.
+       Раньше эта ветка звала u.fcr.toFixed() и роняла TypeError, то есть весь
+       разбор публикации вместо одного абзаца показывал пустоту. */
+    фразы.push(['Подписки есть, ставку посчитать не от чего.',
+      '+' + ctNF(u.gain) + ' ' + ctPl(u.gain, ['человек','человека','человек'])
+      + ', но охват публикации не заполнен: делить не на что. Впишите охват — '
+      + 'и подписки встанут в один ряд с остальными публикациями.']);
   } else {
     фразы.push(['Подписки приписаны.',
       '+' + ctNF(u.gain) + ' ' + ctPl(u.gain, ['человек','человека','человек'])
