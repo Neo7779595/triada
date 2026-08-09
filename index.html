@@ -2630,6 +2630,36 @@ tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .sched-wk-stat .l{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);font-weight:600;line-height:1}
 /* Grid */
 .sched-week{display:grid;grid-template-columns:repeat(7,1fr);gap:9px;align-items:stretch}
+/* ═══ Неделя во весь экран ═══
+   Раньше колонки росли вниз по самому занятому дню, и чтобы дочитать
+   воскресенье, приходилось везти всю страницу — вместе с ней уезжали шапка
+   недели и заголовки остальных дней, то есть ровно то, ради чего на неделю
+   и смотрят. Теперь высота колонок равна свободному месту на экране, а
+   карточки ездят внутри своей колонки: соседние дни остаются на виду.
+
+   Порог 769px — тот же, что у прокрутки рабочей области: ниже начинается
+   мобильный каркас, где страница обязана прокручиваться целиком. */
+@media(min-width:769px){
+  #app-ag .content.sched-fixed{display:flex;flex-direction:column;overflow-y:auto}
+  .content.sched-fixed .sched{flex:1 1 auto;min-height:0}
+  .content.sched-fixed .sched-body-region{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .content.sched-fixed .sched-wk-hero{flex:0 0 auto}
+  /* Сетке отдаём всё, что осталось. Нижняя граница — чтобы на низком окне
+     колонки не сплющивались в полоску: тогда прокрутится сама страница,
+     и это честнее нечитаемых карточек. */
+  .content.sched-fixed .sched-week{flex:1 1 auto;min-height:min(260px,100%)}
+  .content.sched-fixed .sched-col{min-height:0}
+  /* Прокрутка живёт здесь и только здесь. overscroll-behavior:contain —
+     дотянув день до конца, вы не начинаете двигать страницу за ним. */
+  .content.sched-fixed .sched-col-b{overflow-y:auto;overscroll-behavior:contain;min-height:0;
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  .content.sched-fixed .sched-col-b::-webkit-scrollbar{width:6px}
+  .content.sched-fixed .sched-col-b::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:3px}
+  .content.sched-fixed .sched-col-b::-webkit-scrollbar-track{background:transparent}
+  /* Кнопка «добавить» в пустом дне держалась на flex:1 у списка — теперь
+     список прокручиваемый, и её надо центрировать самой. */
+  .content.sched-fixed .sched-col-b>.sched-day-add{margin:auto 0}
+}
 .sched-col{background:var(--bg-1);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:280px;display:flex;flex-direction:column;transition:border-color .22s cubic-bezier(.4,.9,.4,1),transform .18s cubic-bezier(.4,.9,.4,1),box-shadow .22s;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.02),0 2px 8px -4px rgba(0,0,0,.4)}
 .sched-col:hover{border-color:var(--line-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 8px 20px -8px rgba(0,0,0,.55)}
 /* Сегодняшняя колонка была обведена цветным ореолом на треть экрана.
@@ -19295,6 +19325,9 @@ function agOpenLearning(){
 }
 function agNav(m){if(typeof _closePops==='function')_closePops();
   moArm(m);   // разрешаем каскад появления: это вход в раздел, а не фоновое обновление
+  /* Признак «экран занят неделей» снимаем на входе в любой раздел: иначе он
+     остался бы висеть на рабочей области и обрезал бы следующий модуль. */
+  { const _c=document.getElementById('content-ag'); if(_c) _c.classList.remove('sched-fixed'); }
   /* Выключенный раздел — не отказ в доступе: говорить владельцу «нет
      доступа» к тому, что он сам и выключил, значит врать. Молча уводим
      туда, где работа. */
@@ -54603,6 +54636,10 @@ function renderSchedule(){ if(window.tLoadBookings) window.tLoadBookings(); _sch
 function _schPaint(){
   _schInit();
   const host=document.getElementById('content-ag'); if(!host) return;
+  /* Неделя живёт по высоте экрана: колонки до низа, карточки ездят внутри
+     колонки. Месяц и «Команда» так не умеют — там сетка растёт вниз и должна
+     прокручиваться целиком, поэтому признак вешаем только на неделю. */
+  host.classList.toggle('sched-fixed', SCH_VIEW==='week');
   let root=host.querySelector('.sched');
   if(!root){
     host.innerHTML='<div class="sched"><div class="sched-tb-region"></div><div class="sched-body-region"></div></div>';
