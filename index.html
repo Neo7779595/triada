@@ -7227,6 +7227,9 @@ button.pd-time:active{transform:translateY(1px)}
 /* Картинка показывается целиком и по центру: обрезать чужой скан нельзя —
    именно на срезанном краю обычно и стоит подпись. */
 .cdoc-img{display:block;max-width:100%;max-height:min(78vh,940px);margin:0 auto;border-radius:9px;background:#fff}
+/* Разобранный документ живёт в такой же рамке, что и PDF: одна высота, один
+   отступ — переключение между договором и файлом не должно дёргать окно. */
+.cdoc-read{background:#eef0f2}
 @media(prefers-reduced-motion:reduce){.cdoc-sk{animation:none}}
 @media(max-width:768px){.cdoc-grid{grid-template-columns:1fr}.cdoc-hero{padding:15px}.cdoc-hero h2{font-size:17px}.cdocv-body{padding:10px}}
 .pd-newbtn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(0,0,0,.05)),var(--accent);color:var(--accent-ink);font-weight:600;font-size:14px;letter-spacing:.01em;border:0;border-radius:9px;padding:9px 16px;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 0 rgba(0,0,0,.18),0 6px 18px -8px rgba(55,230,200,.55);transition:transform .16s var(--ease),box-shadow .16s var(--ease),filter .16s var(--ease)}
@@ -53451,6 +53454,122 @@ const _clExt = m => { const f=_clFmt(m); return /^[A-Z0-9]{2,4}$/.test(f) ? f.to
 const _clIsImg = m => /^image\//.test(_clMime(m)) && _clMime(m) !== 'image/svg+xml';
 const _clIsPdf = m => { const t=_clMime(m); return !t || t==='application/pdf'; };
 
+/* Что делать с файлом в читалке. PDF и картинка показываются как есть; Word,
+   таблицу и текст можно разобрать прямо во вкладке; для остального честнее
+   кнопка «скачать», чем рамка с белым листом внутри. */
+function _clViewKind(m){
+  const t=_clMime(m);
+  if(_clIsPdf(t)) return 'pdf';
+  if(_clIsImg(t)) return 'img';
+  if(t==='application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+  if(t==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+   || t==='application/vnd.ms-excel' || t==='text/csv') return 'sheet';
+  if(t==='text/plain' || t==='text/markdown') return 'text';
+  return null;
+}
+
+/* Разборщики форматов весят больше, чем весь кабинет, и большинству клиентов
+   не нужны никогда — подгружаем только когда такой файл действительно открыли.
+   integrity: браузер сверит подпись файла и не выполнит подменённый по дороге.
+   Не загрузилось — не беда: останется кнопка «скачать», как было. */
+const _CL_LIB = {
+  docx:  { src:'https://cdn.jsdelivr.net/npm/mammoth@1.12.1/mammoth.browser.min.js',
+           sri:'sha384-HDD+X9TzmVU2HzA3VYqphTtip2QgcmmSAuKTMkFv709AUMZ6LPn0ysDRZeQIL31w',
+           has:()=>!!window.mammoth },
+  sheet: { src:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+           sri:'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw',
+           has:()=>!!window.XLSX },
+};
+const _clLibP = {};
+function _clLib(key){
+  const L=_CL_LIB[key]; if(!L) return Promise.resolve(false);
+  if(L.has()) return Promise.resolve(true);
+  if(_clLibP[key]) return _clLibP[key];
+  return _clLibP[key]=new Promise(res=>{
+    const el=document.createElement('script');
+    el.src=L.src; el.integrity=L.sri; el.crossOrigin='anonymous'; el.referrerPolicy='no-referrer';
+    el.onload=()=>res(L.has());
+    el.onerror=()=>{ _clLibP[key]=null; res(false); };
+    document.head.appendChild(el);
+  });
+}
+
+/* Вид листа внутри рамки. Живёт отдельным документом, поэтому и стили свои:
+   в кабинете тёмная тема, а договор читают с белого листа — как на бумаге. */
+const _CL_PAPER = `*{box-sizing:border-box}
+html,body{margin:0;background:#eef0f2}
+body{padding:24px 16px;font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Arial,sans-serif;color:#15181c;-webkit-text-size-adjust:100%}
+.sheet{max-width:880px;margin:0 auto 16px;background:#fff;border-radius:10px;padding:50px 56px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 8px 24px -18px rgba(0,0,0,.3);overflow-x:auto}
+.sheet>*:first-child{margin-top:0}.sheet>*:last-child{margin-bottom:0}
+h1,h2,h3,h4,h5{line-height:1.32;margin:1.5em 0 .55em;font-weight:650}
+h1{font-size:23px}h2{font-size:19px}h3{font-size:16.5px}h4,h5{font-size:15px}
+p{margin:0 0 .8em}
+ul,ol{margin:0 0 .9em;padding-left:1.45em}li{margin:.22em 0}
+a{color:#0a6b5c}
+img{max-width:100%;height:auto;border-radius:4px}
+table{border-collapse:collapse;width:100%;margin:1em 0;font-size:13.5px}
+td,th{border:1px solid #dcdfe3;padding:6px 10px;text-align:left;vertical-align:top}
+th{background:#f5f6f8;font-weight:620}
+pre{white-space:pre-wrap;word-wrap:break-word;margin:0;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tab{margin:0 0 10px;font:620 11px/1.4 inherit;letter-spacing:.07em;text-transform:uppercase;color:#6b7280}
+@media(max-width:700px){body{padding:12px 8px}.sheet{padding:26px 20px}}`;
+
+function _clDocPage(body){
+  return '<!doctype html><html lang="ru"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<style>'+_CL_PAPER+'</style></head><body>'+body+'</body></html>';
+}
+
+/* Разбор файла. Возвращаем либо разметку, либо причину отказа: «библиотека не
+   пришла» и «файл не разобрался» — разные беды, и человеку стоит сказать, какая
+   из них случилась, а не одно общее «не получилось». */
+async function _clRender(kind, blob){
+  try{
+    if(kind==='text'){
+      const t=await blob.text();
+      return { html:'<article class="sheet"><pre>'+escH(t)+'</pre></article>' };
+    }
+    if(kind==='docx'){
+      if(!await _clLib('docx')) return { err:'lib' };
+      const r=await window.mammoth.convertToHtml({ arrayBuffer: await blob.arrayBuffer() });
+      const h=((r&&r.value)||'').trim();
+      return h ? { html:'<article class="sheet">'+h+'</article>' } : { err:'parse' };
+    }
+    if(kind==='sheet'){
+      if(!await _clLib('sheet')){
+        /* Таблица из запятых — это просто текст. Показать её текстом лучше,
+           чем не показать вовсе из-за неприехавшей библиотеки. */
+        if(_clMime(blob.type)==='text/csv') return _clRender('text', blob);
+        return { err:'lib' };
+      }
+      const wb=window.XLSX.read(await blob.arrayBuffer(), { type:'array' });
+      const names=(wb&&wb.SheetNames)||[];
+      if(!names.length) return { err:'parse' };
+      /* Книга бывает из нескольких листов: показать только первый значит молча
+         спрятать остальные. Подписываем каждый его собственным именем. */
+      return { html: names.map(nm=>'<section class="sheet">'
+        + (names.length>1 ? '<div class="tab">'+escH(nm)+'</div>' : '')
+        + window.XLSX.utils.sheet_to_html(wb.Sheets[nm], { header:'', footer:'' })
+        + '</section>').join('') };
+    }
+  }catch(e){ return { err:'parse' }; }
+  return { err:'kind' };
+}
+
+/* Разобранное показываем в рамке с полным запретом: sandbox без единого
+   разрешения отключает и скрипты, и формы, и доступ к странице кабинета.
+   Разметка пришла из чужого файла — обращаться с ней как со своей нельзя. */
+function _clShowDoc(view, title){
+  const v=document.getElementById('cdoc-view'); if(!v) return;
+  v.innerHTML='';
+  const f=document.createElement('iframe');
+  f.className='cdoc-frame cdoc-read';
+  f.setAttribute('sandbox','');
+  f.setAttribute('title', String(title||'Документ'));
+  f.srcdoc=view;
+  v.appendChild(f);
+}
+
 function renderClDocs(){
   const P=window.CLP, docs=(P&&P.documents)||[];
   const host=document.getElementById('content-cl'); if(!host) return;
@@ -53582,7 +53701,9 @@ async function clDocOpen(id){
         if(!r.ok) throw new Error('Файл не отдался ('+r.status+'). Попробуйте ещё раз.');
         const blob=await r.blob();
         const mime=_clMime(data.mime||d.mime||blob.type)||'application/octet-stream';
-        hit={ url:URL.createObjectURL(blob), mime:mime,
+        /* Держим и сам файл: разбор идёт из него, а не из адреса. Память он
+           всё равно занимает — за него держится созданная ссылка. */
+        hit={ url:URL.createObjectURL(blob), mime:mime, blob:blob,
               name:String(d.title||'Файл').replace(/[\\/:*?"<>|]/g,'-')+'.'+_clExt(mime) };
       }else{
         if(!data || data.ok===false || !data.pdf){ fail((data&&(data.error||data.message))||'Не удалось получить документ.',true); return; }
@@ -53599,17 +53720,33 @@ async function clDocOpen(id){
        файл системным просмотрщиком, а не пустой рамкой. */
     const narrow=window.innerWidth<=768;
     const dlIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>';
-    /* Три способа показать, одно правило: PDF читается прямо в окне, картинка
-       показывается целиком, всё остальное честно предлагается скачать. Рамка с
-       таблицей или архивом внутри всё равно осталась бы белым прямоугольником —
-       лучше сразу кнопка, чем пустое место и догадки. */
-    show(_clIsPdf(hit.mime)
-      ? (narrow
+    /* Показываем по типу файла. PDF читается прямо в окне, картинка целиком,
+       Word и таблицы разбираем во вкладке и рисуем на белом листе. Что разобрать
+       нельзя — архив, презентацию, старый .doc — честно предлагаем скачать:
+       рамка с ними внутри всё равно осталась бы белым прямоугольником. */
+    const kind=hit.kind||(hit.kind=_clViewKind(hit.mime));
+    const скачать=(текст)=>show(`<div class="cdoc-note">${escH(текст)}<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}')">${dlIcon}Скачать файл</button></div></div>`);
+    if(kind==='pdf'){
+      show(narrow
         ? `<div class="cdoc-note">Документ готов.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}',1)">Открыть документ</button></div></div>`
-        : `<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(d.title||'Документ')}"></iframe>`)
-      : _clIsImg(hit.mime)
-        ? `<img class="cdoc-img" src="${hit.url}" alt="${escH(d.title||'Документ')}">`
-        : `<div class="cdoc-note">Файл ${escH(_clFmt(hit.mime))} — такие открываются программой на вашем устройстве.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}')">${dlIcon}Скачать файл</button></div></div>`);
+        : `<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(d.title||'Документ')}"></iframe>`);
+    }else if(kind==='img'){
+      show(`<img class="cdoc-img" src="${hit.url}" alt="${escH(d.title||'Документ')}">`);
+    }else if(kind){
+      /* Разбираем один раз на документ: второе открытие мгновенное. */
+      if(hit.view===undefined){
+        const r=await _clRender(kind, hit.blob);
+        hit.view = r && r.html ? _clDocPage(r.html) : null;
+        hit.why  = (r && r.err) || null;
+      }
+      if(CLDOC.open!==id) return;
+      if(hit.view) _clShowDoc(hit.view, d.title);
+      else скачать(hit.why==='lib'
+        ? 'Просмотрщик не загрузился — похоже, сеть его не пропустила. Файл можно скачать и открыть у себя.'
+        : 'Файл не удалось разобрать для показа. Скачайте его — на устройстве он откроется как обычно.');
+    }else{
+      скачать(`Файл ${_clFmt(hit.mime)} — такие открываются программой на вашем устройстве.`);
+    }
     const act=document.getElementById('cdoc-act');
     /* Кнопка, а не ссылка: у ссылок в кабинете свои состояния наведения,
        и на белом фоне текст пропадал. Скачивание запускаем сами. */
