@@ -183,7 +183,7 @@ const bar = () => ({
   ok('четыре группы — включая «кому что видно»',
     panel.groups.map(g => g.g).join(',') === 'tab,act,top,staff', panel.groups.map(g => g.g));
   ok('вкладки, кнопки панели и кнопки шапки — все',
-    panel.groups.slice(0, 3).map(g => g.rows.length).join(',') === '7,4,3', panel.groups);
+    panel.groups.slice(0, 3).map(g => g.rows.length).join(',') === '7,4,4', panel.groups);
   ok('в заголовке — имя проекта', /APOLO COFFEE/.test(panel.sub), panel.sub);
 
   console.log('\n[C] скрыть вкладку');
@@ -193,7 +193,7 @@ const bar = () => ({
   console.log('    ' + JSON.stringify(hid));
   ok('вкладка исчезла из панели', hid.bar.indexOf('board') < 0 && hid.bar.length === 6, hid.bar);
   ok('и записана в скрытые', (hid.ui.hidden || []).join(',') === 'board', hid.ui);
-  ok('порядок сохранён целиком', (hid.ui.order || []).length === 14, hid.ui.order);
+  ok('порядок сохранён целиком', (hid.ui.order || []).length === 15, hid.ui.order);
 
   console.log('\n[D] скрыли ту вкладку, на которой стоим');
   await page.evaluate(() => { pdTab('kanban'); pduiToggle('kanban'); });
@@ -361,11 +361,18 @@ const bar = () => ({
     return { людей: rows.length,
       имена: rows.map(r => r.querySelector('.nm').textContent),
       чипов: first ? first.querySelectorAll('.pdui-sc').length : 0,
+      разделы: first ? [...first.querySelectorAll('.pdui-sc')].map(c => c.textContent) : [],
       всеОткрыты: first ? [...first.querySelectorAll('.pdui-sc')].every(c => c.classList.contains('on')) : false };
   });
   ok('в панели перечислены сотрудники', SET.людей === 2, SET);
   ok('директоров в списке нет — им закрывать нечего', SET.имена.indexOf('Директор') < 0, SET.имена);
-  ok('у каждого — по чипу на видимую вкладку', SET.чипов === 7, SET);
+  /* В списке должны быть все открытые разделы, а не одни вкладки: закрыть
+     человеку документы, контакты или папку на Диске нужно ровно так же. */
+  ok('у каждого — по чипу на каждый открытый раздел, а не только на вкладку',
+    SET.чипов === 15, SET);
+  ok('и в чипах есть кнопки панели и шапки, а не только вкладки',
+    SET.разделы.indexOf('Документы') >= 0 && SET.разделы.indexOf('Статистика') >= 0
+    && SET.разделы.indexOf('Диск') >= 0, SET.разделы);
   ok('по умолчанию открыто всё', SET.всеОткрыты === true, SET);
 
   const HIDE = await page.evaluate(async () => {
@@ -440,6 +447,40 @@ const bar = () => ({
   });
   ok('«Открыть всё» убирает человека из списка ограничений',
     !CLR.staff.t1 && CLR.бар.length === 7, CLR);
+
+  console.log('\n[R] кнопки шапки закрываются так же, как вкладки');
+  const TOPB = await page.evaluate(async () => {
+    window.__me = { id:'u1', full_name:'detroyd', role:'agency_owner', agency_id:'AG' };
+    window.giEnsureStatus = async () => ({ status:'active' });     // иначе Google-кнопок нет вовсе
+    PROJECTS[0].ui = null; openProject(0);
+    await new Promise(t => setTimeout(t, 120));
+    pduiStaffToggle('t1', 'stats');
+    pduiStaffToggle('t1', 'drive');
+    pduiStaffToggle('t1', 'docs');
+    await new Promise(t => setTimeout(t, 80));
+    const шапка = () => ['pd-hdr-cal','pd-hdr-drive','pd-hdr-stat','pd-hdr-time']
+      .filter(id => { const e = document.getElementById(id); return e && e.style.display !== 'none'; });
+    const кнопки = () => [...document.querySelectorAll('#pd-tabbar .pd-tabact .pd-chip')].map(x => x.dataset.k || 'gear');
+    window.__me = { id:'t1', full_name:'Иван', role:'member', is_director:false, agency_id:'AG' };
+    openProject(0); await new Promise(t => setTimeout(t, 150));
+    const закрытый = { шапка: шапка(), кнопки: кнопки() };
+    window.__me = { id:'t2', full_name:'Мадина', role:'member', is_director:false, agency_id:'AG' };
+    openProject(0); await new Promise(t => setTimeout(t, 150));
+    const другой = { шапка: шапка(), кнопки: кнопки() };
+    window.__me = { id:'u1', full_name:'detroyd', role:'agency_owner', agency_id:'AG' };
+    openProject(0); await new Promise(t => setTimeout(t, 150));
+    return { закрытый, другой, записано: PROJECTS[0].ui };
+  });
+  ok('закрытые кнопки шапки исчезли у сотрудника',
+    TOPB.закрытый.шапка.indexOf('pd-hdr-stat') < 0 && TOPB.закрытый.шапка.indexOf('pd-hdr-drive') < 0,
+    TOPB.закрытый.шапка);
+  ok('а незакрытые остались', TOPB.закрытый.шапка.indexOf('pd-hdr-time') >= 0
+    && TOPB.закрытый.шапка.indexOf('pd-hdr-cal') >= 0, TOPB.закрытый.шапка);
+  ok('и кнопка «Документы» тоже пропала из панели',
+    TOPB.закрытый.кнопки.indexOf('docs') < 0 && TOPB.закрытый.кнопки.indexOf('brief') >= 0,
+    TOPB.закрытый.кнопки);
+  ok('у другого сотрудника всё на месте',
+    TOPB.другой.шапка.length === 4 && TOPB.другой.кнопки.indexOf('docs') >= 0, TOPB.другой);
 
   console.log('\n[Q] директору и владельцу закрыть нельзя');
   const IMMUNE = await page.evaluate(async () => {
