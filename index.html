@@ -5605,6 +5605,7 @@ button.pd-time:active{transform:translateY(1px)}
 .cp-save svg{width:14px;height:14px}
 .cp-sent{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--txt-3);white-space:nowrap;background:var(--bg-1);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-weight:500}
 .cp-sent svg{width:13px;height:13px;color:var(--accent);opacity:.85}
+.cp-fail{color:var(--neg)}
 .cp-spin{width:11px;height:11px;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:cpspin .7s linear infinite}
 @keyframes cpspin{to{transform:rotate(360deg)}}
 .cp-scroll{flex:1;overflow:auto;max-height:62vh;background:var(--bg);scroll-behavior:auto;overscroll-behavior-x:contain}
@@ -16833,12 +16834,20 @@ function agProjectAccessMode(){
 }
 function agVisibleProjectIds(){                                          // Set<pid> или null (все)
   if(agProjectAccessMode()==='all') return null;
-  /* Состав команд приходит из tLoadProjectAggregates. Пока агрегаты в полёте, зона доступа
-     пуста — если фильтровать по ней, сотрудник на секунду видит «нет проектов» и нули везде. */
-  if(!window._aggLoaded) return null;
   const me=(window.tMe&&window.tMe())||{};
-  const set=new Set();
   const mid=me.id||me._id;
+  /* Состав команд приходит из tLoadProjectAggregates. Пока агрегаты в полёте,
+     функция возвращала null — «видно всё». Это падение ОТКРЫТЫМ: три модуля
+     обходили его своими проверками, а «База знаний» и «Финансы» — нет, и до
+     конца загрузки сотрудник видел реестр всех проектов агентства.
+     Теперь до готовности агрегатов отвечаем самым узким достоверным набором —
+     проектами из project_members, который загружается отдельно и раньше. Если
+     и его ещё нет, возвращаем пустое множество: «пока ничего не показываем»
+     чинится следующей перерисовкой, а показанное лишнее — уже нет. */
+  const set=new Set();
+  const seed=window._pmVisIds;                                          // из project_members, см. tLoadTeam
+  if(seed && typeof seed.forEach==='function') seed.forEach(function(id){ if(id!=null) set.add(id); });
+  if(!window._aggLoaded) return set;
   (typeof PROJECTS!=='undefined'?PROJECTS:[]).forEach(function(p){
     const tm=p._team||[];
     if(tm.some(function(t){ return String(t._id)===String(mid); })) set.add(p.id);
@@ -17705,12 +17714,12 @@ function _agShowTariffsPage(opts){
       <div class="tf-hc-r">
         <div class="tf-hc-cta-h">Продлить подписку</div>
         <div class="tf-hc-cta-grid">
-          <button class="tf-hc-cta ${!isQ?'on':''}" onclick="_agPickPlan('renew','${_ddA(cur.key)}','month')">
+          <button class="tf-hc-cta ${!isQ?'on':''}" onclick="_agPickPlan('renew','${_ddJ(cur.key)}','month')">
             <div class="tf-hc-cta-t">Месяц</div>
             <div class="tf-hc-cta-p">${curPriceN?_numFmt(curPriceN)+' сум':'—'}</div>
             <div class="tf-hc-cta-s">на 30 дней</div>
           </button>
-          <button class="tf-hc-cta tf-hc-cta-q ${isQ?'on':''}" onclick="_agPickPlan('renew','${_ddA(cur.key)}','quarter')">
+          <button class="tf-hc-cta tf-hc-cta-q ${isQ?'on':''}" onclick="_agPickPlan('renew','${_ddJ(cur.key)}','quarter')">
             <div class="tf-hc-cta-b">+1 МЕСЯЦ БЕСПЛАТНО</div>
             <div class="tf-hc-cta-t">Квартал</div>
             <div class="tf-hc-cta-p">${curOpt&&curOpt.quarterly_price?_numFmt(curOpt.quarterly_price)+' сум':(curPriceN?_numFmt(curPriceN*2)+' сум':'—')}</div>
@@ -17738,8 +17747,8 @@ function _agShowTariffsPage(opts){
     const cta = blocked
       ? `<button class="tf-cta" disabled>Недоступно</button>`
       : isPublic
-        ? `<button class="tf-cta ${isPop?'is-pop':''}" onclick="_regRedirectBot('${_ddA(o.key)}')">Выбрать<svg viewBox="0 0 24 24" width="12" height="12" style="margin-left:6px" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>`
-        : `<button class="tf-cta ${isPop?'is-pop':''}" onclick="_agPickPlan('${_ddA(o.kind)}','${_ddA(o.key)}','${period}')">${o.kind==='upgrade'?'Перейти':'Снизить'}</button>`;
+        ? `<button class="tf-cta ${isPop?'is-pop':''}" onclick="_regRedirectBot('${_ddJ(o.key)}')">Выбрать<svg viewBox="0 0 24 24" width="12" height="12" style="margin-left:6px" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>`
+        : `<button class="tf-cta ${isPop?'is-pop':''}" onclick="_agPickPlan('${_ddJ(o.kind)}','${_ddJ(o.key)}','${period}')">${o.kind==='upgrade'?'Перейти':'Снизить'}</button>`;
     /* ★ Иерархия цен — как в окне регистрации:
        БОЛЬШИМ отображаем сумму, КОТОРАЯ РЕАЛЬНО СПИСЫВАЕТСЯ (месяц/квартал),
        мелким контекстом — «во сколько выходит проект» (для сравнения тарифов).
@@ -17771,7 +17780,7 @@ function _agShowTariffsPage(opts){
       <div class="tf-drow-cta">
         ${blocked
           ? `<span class="tf-drow-blocked" title="${_ddA(o.reason||'')}">${_ddH(o.reason?o.reason.split('.')[0]:'Недоступно')}</span>`
-          : `<button class="tf-drow-btn" onclick="_agPickPlan('${_ddA(o.kind)}','${_ddA(o.key)}','${period}')">Снизить</button>`}
+          : `<button class="tf-drow-btn" onclick="_agPickPlan('${_ddJ(o.kind)}','${_ddJ(o.key)}','${period}')">Снизить</button>`}
       </div>
     </div>`;
   };
@@ -17839,7 +17848,7 @@ function _agShowTariffsPage(opts){
         </section>` : ''}
 
       <div class="tf-extras">
-        ${demoOpt && (isPublic || demoOpt.allowed)?`<div class="tf-extra" ${isPublic?`onclick="_regRedirectBot('${_ddA(demoOpt.key)}')"`:(demoOpt.allowed?`onclick="_agPickPlan('renew','${_ddA(demoOpt.key)}','month')"`:'')}>
+        ${demoOpt && (isPublic || demoOpt.allowed)?`<div class="tf-extra" ${isPublic?`onclick="_regRedirectBot('${_ddJ(demoOpt.key)}')"`:(demoOpt.allowed?`onclick="_agPickPlan('renew','${_ddJ(demoOpt.key)}','month')"`:'')}>
           <div class="tf-extra-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg></div>
           <div class="tf-extra-b"><div class="tf-extra-n">${_ddH(demoOpt.name)}</div><div class="tf-extra-s">${isPublic?'Бесплатно · 1 проект · все функции · без карты':'Бесплатно · 1 проект · все функции'}</div></div>
         </div>`:''}
@@ -18040,7 +18049,7 @@ function _agShowUpgradeModal(cur, tgt, intent, ctx){
     </div>
     <div class="modal-f">
       <button class="btn-ghost" onclick="pd2Close()">Позже</button>
-      <button class="btn-add" onclick="_agAfterOpenBot('${_ddA(intent.code)}','${_ddA(intent.id)}')">Оплатить в боте · ${totalStr} сум · ${periodLbl}</button>
+      <button class="btn-add" onclick="_agAfterOpenBot('${_ddJ(intent.code)}','${_ddJ(intent.id)}')">Оплатить в боте · ${totalStr} сум · ${periodLbl}</button>
     </div>
   </div>`);
 }
@@ -18073,7 +18082,7 @@ function _agShowRenewModal(cur, intent, months){
     </div>
     <div class="modal-f">
       <button class="btn-ghost" onclick="pd2Close()">Позже</button>
-      <button class="btn-add" onclick="_agAfterOpenBot('${_ddA(intent.code)}','${_ddA(intent.id)}')">Оплатить в боте · ${pr} сум</button>
+      <button class="btn-add" onclick="_agAfterOpenBot('${_ddJ(intent.code)}','${_ddJ(intent.id)}')">Оплатить в боте · ${pr} сум</button>
     </div>
   </div>`);
 }
@@ -18124,8 +18133,8 @@ function _agShowWaitingModal(intentId, code){
       <ul class="ag-w-steps">${li}</ul>
     </div>
     <div class="modal-f">
-      <button class="btn-ghost" onclick="_agAfterOpenBot('${_ddA(code)}','${_ddA(intentId)}')">Открыть бот повторно</button>
-      <button class="btn-ghost" style="color:var(--neg)" onclick="_agCancelIntent('${_ddA(intentId)}')">Отменить</button>
+      <button class="btn-ghost" onclick="_agAfterOpenBot('${_ddJ(code)}','${_ddJ(intentId)}')">Открыть бот повторно</button>
+      <button class="btn-ghost" style="color:var(--neg)" onclick="_agCancelIntent('${_ddJ(intentId)}')">Отменить</button>
     </div>
   </div>`);
 }
@@ -19618,10 +19627,10 @@ function projSettings(i){
       if(r&&r.data){ window.NP_TEAM=new Set(r.data.map(x=>x.member_id)); if(typeof npRenderTeam==='function') npRenderTeam();
         window.PJ_TOUCH.team=false; npwSigPatch(NPW_SIG_TEAM); }
     },function(){ done('team'); }); }catch(_e){ done('team'); }
-    try{ SB.from('project_services').select('id,service,tariff,mrr,cost,status,sort').eq('project_id',p.id).order('sort').then(function(r){
+    try{ SB.from('project_services').select('id,service,tariff,mrr,cost,status,sort,start_date,end_date').eq('project_id',p.id).order('sort').then(function(r){
       done('svc');
       if(window.PJ_TOUCH&&window.PJ_TOUCH.svc) return;
-      if(r&&r.data&&r.data.length){ p._svcs=r.data; svcReset(r.data);
+      if(r&&r.data&&r.data.length){ p._svcs=r.data; svcReset(r.data);   /* сроки услуг приходят вместе со строкой — см. svcReset */
         window.PJ_TOUCH.svc=false; npwSigPatch(NPW_SIG_SVC); }
     },function(){ done('svc'); }); }catch(_e){ done('svc'); }
     try{ SB.from('project_contracts').select('start_date,end_date').eq('project_id',p.id).maybeSingle().then(function(r){
@@ -19644,7 +19653,15 @@ async function pjSaveSettings(i){
   const status=pjStatusVal();
   const prim=svcPrimary(svcsArr); const tot=svcTotals(svcsArr);
   const _hiddenCl=pjClHidden();
-  var _leadsArr=Array.isArray(window.NP_LEADS)?window.NP_LEADS.slice():[]; const patch={ name:_v('pj-name')||p.name, logo_url:_v('pj-logo'), category:_v('pj-cat')||'—', service:(prim.service||p.svc||'—'), tariff:(prim.tariff||null), mrr:tot.mrr, cost:tot.cost, lead_id:(_leadsArr[0]||null), leads:_leadsArr, status, cl_hidden:_hiddenCl, note:_v('pj-note') };
+  var _leadsArr=Array.isArray(window.NP_LEADS)?window.NP_LEADS.slice():[]; const patch={ name:_v('pj-name')||p.name, logo_url:_v('pj-logo'), category:_v('pj-cat')||'—', service:(prim.service||p.svc||'—'), tariff:(prim.tariff||null), mrr:tot.mrr, lead_id:(_leadsArr[0]||null), leads:_leadsArr, status, cl_hidden:_hiddenCl, note:_v('pj-note') };
+  /* Себестоимость проекта в этой форме не редактируется: колонки расхода в
+     редакторе услуг нет (svcEditorHTML(false)), поэтому сумма по услугам здесь
+     всегда ноль. Раньше этот ноль всё равно уходил в projects.cost поверх
+     реальной сметы из «Финансов проекта» — маржа проекта скакала на сто
+     процентов, правило «работает в минус» переставало срабатывать, и неправда
+     фиксировалась в месячном снимке, откуда её уже не достать.
+     Пишем cost, только если редактор действительно показывал расход. */
+  if(window.NP_SVC_SHOWCOST!==false) patch.cost=tot.cost;
   if(status==='done'&&p.status!=='done')patch.closed_at=new Date().toISOString(); else if(status==='active')patch.closed_at=null;
   const selTeam=(typeof npSelectedTeam==='function'?npSelectedTeam():null);
   const ctTerm={start:_v('np-cstart')||null, end:_v('np-cend')||null};
@@ -19673,7 +19690,7 @@ async function pjSaveSettings(i){
   if(window.LIVE){
     if(selTeam){ try{ await SB.from('project_members').delete().eq('project_id',p.id); if(selTeam.length){ const {error}=await SB.from('project_members').insert(selTeam.map(mid=>({project_id:p.id,member_id:mid}))); if(error)throw error; } }catch(e){ console.error('team save',e); toast('Команда не сохранилась'); } }
     if(ctTerm.start && ctTerm.end){ try{ const {error}=await SB.from('project_contracts').upsert({project_id:p.id, start_date:ctTerm.start, end_date:ctTerm.end, updated_at:new Date().toISOString()}, {onConflict:'project_id'}); if(error)throw error; }catch(e){ console.error('contract save',e); toast('Срок договора не сохранился'); } }
-    try{ await SB.from('project_services').delete().eq('project_id',p.id); if(svcsArr.length){ const rows=svcsArr.map((s,k)=>({project_id:p.id,service:s.service||'Услуга',tariff:s.tariff,mrr:s.mrr,cost:s.cost,status:s.status||'active',sort:k})); const {error}=await SB.from('project_services').insert(rows); if(error)throw error; } p._svcs=svcsArr; }catch(e){ console.error('services save',e); toast('Услуги не сохранились'); }
+    try{ await SB.from('project_services').delete().eq('project_id',p.id); if(svcsArr.length){ const rows=svcsArr.map((s,k)=>({project_id:p.id,service:s.service||'Услуга',tariff:s.tariff,mrr:s.mrr,cost:s.cost,status:s.status||'active',sort:k,start_date:s.start_date||null,end_date:s.end_date||null})); const {error}=await SB.from('project_services').insert(rows); if(error)throw error; } p._svcs=svcsArr; }catch(e){ console.error('services save',e); toast('Услуги не сохранились'); }
     if(window.tProjectUpdate) return window.tProjectUpdate(p.id,patch);
     return;
   }
@@ -19857,7 +19874,11 @@ function segmSyncAll(){ try{ document.querySelectorAll('.segm').forEach(function
 window.NP_SVCS=[];
 function _svcMoney(n){ return (Number(n)||0).toLocaleString('ru-RU'); }
 function svcTariffPrice(service,name){ const t=(window.TARIFF_TPL||[]).find(x=>x.name===name && String(x.service||'')===String(service||'')); return t?(Number(t.price)||0):null; }
-function svcReset(arr){ window.NP_SVCS=(Array.isArray(arr)&&arr.length?arr:[{service:'',tariff:'',mrr:0,cost:0}]).map(s=>({service:s.service||'',tariff:s.tariff||'',mrr:Number(s.mrr)||0,cost:Number(s.cost)||0,status:s.status||'active'})); svcRender(); }
+/* Сроки услуги (start_date/end_date) редактор не показывает, но и потерять их
+   не имеет права: сохранение делает DELETE+INSERT, и всё, что редактор не
+   пронёс через себя, стиралось из базы навсегда. Услуга «Продакшн, апрель—июнь»
+   после первого же сохранения проекта становилась бессрочной. */
+function svcReset(arr){ window.NP_SVCS=(Array.isArray(arr)&&arr.length?arr:[{service:'',tariff:'',mrr:0,cost:0}]).map(s=>({service:s.service||'',tariff:s.tariff||'',mrr:Number(s.mrr)||0,cost:Number(s.cost)||0,status:s.status||'active',start_date:s.start_date||null,end_date:s.end_date||null})); svcRender(); }
 function svcEditorHTML(showCost){
   window.NP_SVC_SHOWCOST=(showCost!==false); const sc=window.NP_SVC_SHOWCOST;
   const svcs=(typeof _tagList==='function')?_tagList('service',['SMM','PROD','DESIGN'],''):['SMM'];
@@ -19935,7 +19956,7 @@ function svcDel(i){ _svcTouch(); const a=window.NP_SVCS||[]; if(a.length<=1){ a[
 function _svcTouch(){ try{ if(PFIN) PFIN._svcDirty=true; }catch(_e){} pjTouch('svc'); }
 function svcSet(i,f,v){ _svcTouch(); const a=window.NP_SVCS||[]; if(!a[i])return; if(f==='mrr'||f==='cost'){ a[i][f]=Number(v)||0; svcRenderTot(); return; } a[i][f]=v; if(f==='tariff'){ const pr=svcTariffPrice(a[i].service,v); if(pr!=null) a[i].mrr=pr;   /* нет шаблона тарифа → сохраняем введённую вручную сумму */ if(i===0 && document.getElementById('np-stages') && typeof npStagesReload==='function') npStagesReload(); svcRender(); return; } if(f==='service'){ const _valid=(typeof tariffsForSvc==='function'?tariffsForSvc(v).map(t=>t.name):[]); if(a[i].tariff && _valid.indexOf(a[i].tariff)<0){ a[i].tariff=''; } if(i===0 && document.getElementById('np-stages') && typeof npStagesReload==='function') npStagesReload(); svcRender(); } }
 function svcRenderTot(){ const el=document.getElementById('svc-tot'); if(!el)return; const sc=window.NP_SVC_SHOWCOST!==false; let inc=0,cst=0; (window.NP_SVCS||[]).forEach(s=>{inc+=Number(s.mrr)||0;cst+=Number(s.cost)||0;}); const mrg=inc>0?Math.round(100*(inc-cst)/inc):0; el.innerHTML='<span class="inc">Доход: <b>'+_svcMoney(inc)+'</b></span>'+(sc?('<span class="cst">Расход: <b>'+_svcMoney(cst)+'</b></span><span class="mrg">Маржа: <b>'+mrg+'%</b></span>'):''); if(window.PFIN && document.getElementById('pf-pl')){ window.PFIN.mrr=inc; if(typeof pfRecalc==='function')pfRecalc(); } if(typeof npwCounts==='function') npwCounts(); }
-function svcCollect(){ return (window.NP_SVCS||[]).map(s=>({service:(s.service||'').trim(),tariff:(s.tariff||'').trim()||null,mrr:Number(s.mrr)||0,cost:Number(s.cost)||0,status:s.status||'active'})).filter(s=>s.service||s.mrr||s.cost); }
+function svcCollect(){ return (window.NP_SVCS||[]).map(s=>({service:(s.service||'').trim(),tariff:(s.tariff||'').trim()||null,mrr:Number(s.mrr)||0,cost:Number(s.cost)||0,status:s.status||'active',start_date:s.start_date||null,end_date:s.end_date||null})).filter(s=>s.service||s.mrr||s.cost); }
 function svcPrimary(list){ const a=(list||svcCollect()).slice().sort((x,y)=>(y.mrr||0)-(x.mrr||0)); return a[0]||{service:'',tariff:null}; }
 function svcTotals(list){ const a=list||svcCollect(); let mrr=0,cost=0; a.forEach(s=>{mrr+=s.mrr||0;cost+=s.cost||0;}); return {mrr:mrr,cost:cost}; }
 
@@ -20472,7 +20493,18 @@ function npwCloseAsk(go){
   if(go) pd2Close();
 }
 /* Esc и клик по подложке: окно проекта спрашивает, остальные окна закрываются как раньше */
-function pd2EscClose(){ if(dsrOnScreen()) dsrEscape(); else if(npwOnScreen()) npwTryClose(); else pd2Close(); }
+/* У карточки сотрудника и досье защита от случайного Esc была, у формы письма —
+   нет: двадцать строк разбора клиенту исчезали без вопроса и без черновика. */
+function _mlCmpDirty(){
+  const f=document.querySelector('.ml-cmp'); if(!f) return false;
+  return ['ml-to','ml-cc','ml-su','ml-bd'].some(function(id){ const el=document.getElementById(id); return el && String(el.value||'').trim(); });
+}
+function mlTryClose(){
+  if(_mlCmpDirty() && !confirm('Закрыть письмо? Набранный текст не сохранится.')) return;
+  pd2Close();
+}
+window.mlTryClose=mlTryClose;
+function pd2EscClose(){ if(dsrOnScreen()) dsrEscape(); else if(npwOnScreen()) npwTryClose(); else if(document.querySelector('.ml-cmp')) mlTryClose(); else pd2Close(); }
 
 function npwBind(){
   if(npwBound) return;
@@ -20820,7 +20852,12 @@ const SORT_LABEL=Object.fromEntries(SORT_OPTS);
 /* Значение подставляется внутрь onclick="…'…'…" — атрибут в двойных кавычках.
    Без экранирования " название категории вида  x" onmouseover="…  разрывало атрибут. */
 const _ddEsc=v=>String(v).replace(/&/g,'&amp;').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const _ddH=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+/* Экранирование для HTML-атрибута и текста. Кавычки раньше не трогались, а
+   функция подставляется прямо в value="…" и data-…="…": название материала
+   «Гайд "Как писать посты"» закрывало атрибут, и при сохранении форма
+   возвращала обрезанное «Гайд». Плюс String(undefined) давал слово
+   «undefined» вместо пустоты. */
+const _ddH=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 function _dd(key,label,valLabel,opts,curVal,setter,right){
   const caret='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>';
   const ck='<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>';
@@ -25532,7 +25569,7 @@ const CP_TYPES=[['text','Текст'],['long','Текст +'],['num','Число
 const CP_TYNAME={text:'Текст',long:'Текст +',num:'Число',money:'Деньги',date:'Дата',select:'Статус',check:'Чек',link:'Ссылка',doc:'Сценарий'};
 const CP_PAL={gray:['rgba(255,255,255,.06)','var(--txt-2)'],teal:['var(--accent-dim)','var(--accent)'],violet:['rgba(138,143,255,.16)','#9D9DFF'],amber:['rgba(240,180,80,.16)','var(--warn)'],green:['rgba(80,210,140,.15)','var(--pos)'],red:['rgba(255,110,110,.15)','var(--neg)'],blue:['rgba(90,162,255,.15)','#7FB4FF']};
 const CP_PALK=Object.keys(CP_PAL);
-const CP_IC={tpl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>',edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',merge:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 12H4M9 12l2.5-2.5M9 12l2.5 2.5M15 12h5M15 12l-2.5-2.5M15 12l-2.5 2.5"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',dots:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>',up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></svg>',
+const CP_IC={warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',tpl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>',edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',merge:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 12H4M9 12l2.5-2.5M9 12l2.5 2.5M15 12h5M15 12l-2.5-2.5M15 12l-2.5 2.5"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',dots:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>',up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></svg>',
 search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>',
 upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>',
 send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l18-5v12L3 13zM11 18v3"/></svg>',
@@ -25714,13 +25751,21 @@ function cpColAt(ci){return cpSheet().cols[ci];}
 function cpRowAt(ri){return cpDisp(cpSheet())[ri];}
 function cpColorCss(k){return (CP_PAL[k]||CP_PAL.teal)[1];}
 
-function cpSaveHTML(){ return cpSaved?(CP_IC.ok+'Сохранено'):('<span class="cp-spin"></span>Сохранение…'); }
+/* Три состояния, а не два. «Сохранено» раньше ставилось сразу после отправки
+   запроса, не дожидаясь ответа: человек полтора часа заполнял план в кафе с
+   отваливающимся Wi-Fi, каждая ячейка отвечала «✓ Сохранено», а на сервере
+   осталась картина полуторачасовой давности. Обрыв обязан быть виден. */
+function cpSaveHTML(){
+  if(cpSaved==='fail') return CP_IC.warn+'<span class="cp-fail">Не сохранено</span>';
+  return cpSaved?(CP_IC.ok+'Сохранено'):('<span class="cp-spin"></span>Сохранение…'); }
+function cpSaveMark(state){ cpSaved=state; const i=document.getElementById('cp-save'); if(i)i.innerHTML=cpSaveHTML(); }
+window.cpSaveMark=cpSaveMark;
 function cpSave(){
   const p=cpP(); if(!p)return;
   var _cur=JSON.stringify(p._cp); if(p._cpSnap!=null&&p._cpSnap!==_cur){ p._cpUndo=p._cpUndo||[]; p._cpUndo.push(p._cpSnap); if(p._cpUndo.length>60)p._cpUndo.shift(); p._cpRedo=[]; } p._cpSnap=_cur;
   cpSaved=false; const ind=document.getElementById('cp-save'); if(ind)ind.innerHTML=cpSaveHTML();
   clearTimeout(cpSaveT);
-  cpSaveT=setTimeout(()=>{ cpPersist(p); cpSaved=true; const i2=document.getElementById('cp-save'); if(i2)i2.innerHTML=cpSaveHTML(); },500);
+  cpSaveT=setTimeout(()=>{ cpPersist(p); },500);   // «Сохранено» ставит сам cpPersist — по ответу сервера, а не по факту отправки
 }
 function cpRerender(){ if(pdTabCur==='content') renderPd(); }
 
@@ -29916,10 +29961,28 @@ async function cpLoadServer(p){
   try{
     const pid=p.id;
     const r1=await window.SB.from('content_plans').select('data').eq('project_id',pid).maybeSingle();
-    if(r1&&r1.data&&r1.data.data&&r1.data.data.sheets&&r1.data.data.sheets.length){ p._cp=r1.data.data; }
-    const r2=await window.SB.from('content_shares').select('sheet_id,shared_at,data').eq('project_id',pid);
+    /* Подменять модель под руками нельзя. Проверка «не перерисовывать, пока
+       редактируют ячейку» стояла ниже и останавливала только перерисовку, а
+       сама подмена шла безусловно: DOM показывал старую таблицу, модель была
+       уже новой, и Enter записывал текст в строку с тем же номером — то есть
+       в чужую публикацию. Плюс всё, что человек успел набрать до ответа
+       сервера, исчезало вместе с прежним p._cp. */
+    const _busy = (typeof cpEd!=='undefined' && cpEd) || (p._cpSnap!=null && p._cpSnap!==JSON.stringify(p._cp));
+    if(r1&&r1.data&&r1.data.data&&r1.data.data.sheets&&r1.data.data.sheets.length){
+      if(_busy){ p._cpServer=r1.data.data; }                 // серверную версию запоминаем, но не применяем
+      else { p._cp=r1.data.data; p._cpSnap=JSON.stringify(p._cp); }
+    }
+    /* Сбой загрузки — это не «плана нет». Повторную попытку разрешаем: иначе
+       локальная копия позавчерашней давности первым же сохранением затрёт на
+       сервере всё, что коллеги сделали за два дня. */
+    if(r1&&r1.error){ p._cpLoad=0; console.warn('cp load', r1.error);
+      if(typeof toast==='function') toast('Контент-план не загрузился — работаете с локальной копией'); }
+    const r2={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,shared_at,data').eq('project_id',pid).order('sheet_id'); })};
     p._cpShared={}; if(r2&&r2.data){ r2.data.forEach(function(x){ p._cpShared[x.sheet_id]={at:x.shared_at,hash:cpHash(JSON.stringify(x.data||{}))}; }); }
-    const r3=await window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',pid);
+    /* Год работы — это тысяча с лишним решений клиента, а PostgREST отдаёт
+       тысячу. Хвост пропадал, и согласованные строки показывались как «не
+       решено»: агентство переспрашивало то, что клиент уже одобрил. */
+    const r3={data: await window._sbPageAll(function(){ return window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',pid).order('sheet_id').order('row_id'); })};
     p._cpAppr={}; if(r3&&r3.data){ r3.data.forEach(function(x){ p._cpAppr[x.sheet_id+'/'+x.row_id]={status:x.status,comment:x.comment}; }); }
     if(pdTabCur==='content' && !(typeof cpEd!=='undefined'&&cpEd)) renderPd();
   }catch(e){ console.warn('cp load',e); }
@@ -30644,9 +30707,9 @@ async function renderClContent(){
   let shares=[], appr={};
   try{
     if(window.SB){
-      const r1=await window.SB.from('content_shares').select('sheet_id,name,data,shared_at').eq('project_id',P.id).order('shared_at');
+      const r1={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,name,data,shared_at').eq('project_id',P.id).order('shared_at').order('sheet_id'); })};
       shares=(r1&&r1.data)||[];
-      const r2=await window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',P.id);
+      const r2={data: await window._sbPageAll(function(){ return window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',P.id).order('sheet_id').order('row_id'); })};
       ((r2&&r2.data)||[]).forEach(function(x){ appr[x.sheet_id+'/'+x.row_id]={status:x.status,comment:x.comment}; });
     }
   }catch(e){ console.warn('cl cp load',e); }
@@ -30810,12 +30873,17 @@ async function briefReloadStructure(pid, cb){
   }catch(e){ console.error('brief reload',e); }
   d.loaded=true; briefGet(pid); cb&&cb();
 }
-let _briefSTs=null,_briefSTa=null;
+/* Таймеры отложенной записи — по проекту, а не одни на всех. Раньше это были
+   два синглтона, и briefSaveStructure первым делом делал clearTimeout: PM
+   добавлял вопрос в бриф «Ресторана», тут же переключался на «Клинику» — и
+   отложенная запись «Ресторана» отменялась. Вопрос оставался только в памяти
+   вкладки и исчезал при перезагрузке, без единого сообщения. */
+let _briefSTs={}, _briefSTa={};
 /* структура — владелец АГЕНТСТВО (пишет только колонку fields) */
 function briefSaveStructure(pid){
   var d=briefDoc(pid); if(!window.SB) return;
-  clearTimeout(_briefSTs);
-  _briefSTs=setTimeout(async function(){
+  clearTimeout(_briefSTs[pid]);
+  _briefSTs[pid]=setTimeout(async function(){
     try{
       var payload={ v:2, briefs: d.briefs.map(function(b){ return {id:b.id,name:b.name||'Бриф',title:b.title||'',description:b.description||'',visible:!!b.visible,banner:b.banner||'',font:b.font||'',fields:b.fields||[]}; }) };
       window._briefWriteTs=Date.now();
@@ -30825,17 +30893,23 @@ function briefSaveStructure(pid){
   },600);
 }
 /* ответы — владелец КЛИЕНТ (пишет только колонку answers) */
-function briefSaveAnswers(pid){
+/* Второй аргумент — «сохранить прямо сейчас, без задержки». Он нужен на уходе
+   со страницы: обработчик pagehide ставил таймер на 600 мс, а страница уже
+   закрывалась, и последний ответ клиента не доезжал никогда. */
+function briefSaveAnswers(pid, now){
   var d=briefDoc(pid); if(!window.SB) return;
-  clearTimeout(_briefSTa);
-  _briefSTa=setTimeout(async function(){
+  clearTimeout(_briefSTa[pid]);
+  var _run=async function(){
     try{
       var ans={}; d.briefs.forEach(function(b){ ans[b.id]=b.answers||{}; });
       window._briefWriteTs=Date.now();
       var r=await SB.from('project_briefs').upsert({project_id:pid,answers:ans,updated_at:new Date().toISOString()},{onConflict:'project_id'});
       if(r&&r.error)throw r.error;
     }catch(e){ console.error('brief ans save',e); if(typeof toast==='function')toast('Не удалось сохранить ответы'); }
-  },600);
+  };
+  /* На уходе со страницы задержка равна потере ответа: выполняем сразу. */
+  if(now){ _run(); return; }
+  _briefSTa[pid]=setTimeout(_run,600);
 }
 function briefSave(pid){ briefSaveStructure(pid); }
 /* ---- управление брифами (агентство) ---- */
@@ -31371,7 +31445,7 @@ function renderClPassport(){
 }
 function briefClEnsureVisible(pid){ var d=briefDoc(pid); var V=briefVisibleList(pid); if(!V.length)return null; if(!d.cur||!V.some(function(x){return x.id===d.cur;})) d.cur=V[0].id; return briefById(pid,d.cur); }
 function briefClSwitch(pid,bid){ var d=briefDoc(pid); if(!briefById(pid,bid))return; d.cur=bid; if(window._BRIEF_STEP)window._BRIEF_STEP[pid]=0; _clPassFill(pid); }
-function briefClGoStep(pid,idx){ var b=briefGet(pid); var secs=briefSections(b.fields||[]); if(idx<0||idx>=secs.length)return; var root=document.querySelector('#cl-pass-host .bfc-form'); var step=(window._BRIEF_STEP&&window._BRIEF_STEP[pid])||0; if(root&&typeof briefCollectInto==='function')briefCollectInto(pid,root,secs[step]?secs[step].fields:[]); if(typeof briefSaveAnswers==='function')briefSaveAnswers(pid); window._BRIEF_STEP=window._BRIEF_STEP||{}; window._BRIEF_STEP[pid]=idx; if(typeof _clPassRerenderForm==='function')_clPassRerenderForm(pid); var host=document.getElementById('cl-pass-host'); if(host){ try{host.scrollIntoView({block:'start',behavior:'smooth'});}catch(_e){} } }
+function briefClGoStep(pid,idx){ var b=briefGet(pid); var secs=briefSections(b.fields||[]); if(idx<0||idx>=secs.length)return; var root=document.querySelector('#cl-pass-host .bfc-form'); var step=(window._BRIEF_STEP&&window._BRIEF_STEP[pid])||0; if(root&&typeof briefCollectInto==='function')briefCollectInto(pid,root,secs[step]?secs[step].fields:[]); if(typeof briefSaveAnswers==='function')briefSaveAnswers(pid, now); window._BRIEF_STEP=window._BRIEF_STEP||{}; window._BRIEF_STEP[pid]=idx; if(typeof _clPassRerenderForm==='function')_clPassRerenderForm(pid); var host=document.getElementById('cl-pass-host'); if(host){ try{host.scrollIntoView({block:'start',behavior:'smooth'});}catch(_e){} } }
 function _clSideRefresh(pid){ var el=document.getElementById('bfc-side'); if(el)el.innerHTML=briefClSideHTML(pid,briefGet(pid)); }
 function briefClSideHTML(pid,b){
   var st=briefFillStats(b); var pct=st.total?Math.round(st.done/st.total*100):0;
@@ -31700,8 +31774,15 @@ function cpSheetApprHTML(p,sh){
 }
 
 /* ===================== КОНТЕНТ-ПЛАН · мощные фичи (undo, диапазон, буфер) ===================== */
-function cpPersist(p){ try{localStorage.setItem(cpKeyLS(p),JSON.stringify(p._cp));}catch(e){} if(window.LIVE&&window.SB){ try{ const me=(window.tMe&&window.tMe())||{}; window.SB.from('content_plans').upsert({project_id:p.id,data:p._cp,updated_at:new Date().toISOString(),updated_by:me.id||null},{onConflict:'project_id'}).then(function(){},function(e){console.warn('cp save',e);});
-    if(p._cpShared){ const _exist={}; (p._cp.sheets||[]).forEach(function(_s){_exist[_s.id]=1;}); Object.keys(p._cpShared).forEach(function(_sid){ if(!_exist[_sid]){ window.SB.from('content_shares').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(e){console.warn('cp unshare',e);}); window.SB.from('content_approvals').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(_e){}); delete p._cpShared[_sid]; } }); (p._cp.sheets||[]).forEach(function(_sh){ if(p._cpShared[_sh.id]){ const _snap=cpShareSnap(_sh,cpBookOf(p._cp,_sh)); p._cpShared[_sh.id]={at:new Date().toISOString(),hash:cpHash(JSON.stringify(_snap))}; window.SB.from('content_shares').upsert({project_id:p.id,sheet_id:_sh.id,name:cpClName(_sh),data:_snap,shared_at:new Date().toISOString(),shared_by:me.id||null},{onConflict:'project_id,sheet_id'}).then(function(){},function(e){console.warn('cp resync',e);}); } }); } }catch(e){console.warn(e);} } }
+function cpPersist(p){ try{localStorage.setItem(cpKeyLS(p),JSON.stringify(p._cp));}catch(e){} if(!(window.LIVE&&window.SB)){ if(typeof cpSaveMark==='function') cpSaveMark(true); } if(window.LIVE&&window.SB){ try{ const me=(window.tMe&&window.tMe())||{}; window.SB.from('content_plans').upsert({project_id:p.id,data:p._cp,updated_at:new Date().toISOString(),updated_by:me.id||null},{onConflict:'project_id'}).then(function(r){ if(r&&r.error){ console.warn('cp save',r.error); if(typeof cpSaveMark==='function') cpSaveMark('fail'); if(typeof toast==='function') toast('Контент-план не сохранился — проверьте связь'); } else if(typeof cpSaveMark==='function') cpSaveMark(true); },function(e){console.warn('cp save',e); if(typeof cpSaveMark==='function') cpSaveMark('fail'); if(typeof toast==='function') toast('Контент-план не сохранился — проверьте связь');});
+    if(p._cpShared){ const _exist={}; (p._cp.sheets||[]).forEach(function(_s){_exist[_s.id]=1;}); Object.keys(p._cpShared).forEach(function(_sid){ if(!_exist[_sid]){ window.SB.from('content_shares').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(e){console.warn('cp unshare',e);}); window.SB.from('content_approvals').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(_e){}); delete p._cpShared[_sid]; } }); (p._cp.sheets||[]).forEach(function(_sh){ if(p._cpShared[_sh.id]){ const _snap=cpShareSnap(_sh,cpBookOf(p._cp,_sh)); const _h=cpHash(JSON.stringify(_snap));
+      /* Досылаем клиенту только изменившийся лист. Раньше при каждом
+         автосохранении переписывались ВСЕ отправленные листы, и вместе с ними
+         shared_at: у клиента переставлялись вкладки (они сортируются по этому
+         полю), а лента уведомлений всплывала «контент-план опубликован» на
+         каждое нажатие клавиши в соседнем листе. */
+      if(p._cpShared[_sh.id].hash===_h) return;
+      p._cpShared[_sh.id]={at:new Date().toISOString(),hash:_h}; window.SB.from('content_shares').upsert({project_id:p.id,sheet_id:_sh.id,name:cpClName(_sh),data:_snap,shared_at:new Date().toISOString(),shared_by:me.id||null},{onConflict:'project_id,sheet_id'}).then(function(){},function(e){console.warn('cp resync',e);}); } }); } }catch(e){console.warn(e);} } }
 function cpUndo(){ const p=cpP(); if(!p||!(p._cpUndo&&p._cpUndo.length))return; if(cpEd)cpEd=null; p._cpRedo=p._cpRedo||[]; p._cpRedo.push(JSON.stringify(p._cp)); const prev=p._cpUndo.pop(); var d; try{d=JSON.parse(prev);}catch(e){return;} p._cp=d; p._cpSnap=prev; cpSel={r:0,c:0}; cpSelEnd=null; cpPersist(p); cpRerender(); if(typeof toast==='function')toast('Отменено'); }
 function cpRedo(){ const p=cpP(); if(!p||!(p._cpRedo&&p._cpRedo.length))return; if(cpEd)cpEd=null; p._cpUndo=p._cpUndo||[]; p._cpUndo.push(JSON.stringify(p._cp)); const nx=p._cpRedo.pop(); var d; try{d=JSON.parse(nx);}catch(e){return;} p._cp=d; p._cpSnap=nx; cpSel={r:0,c:0}; cpSelEnd=null; cpPersist(p); cpRerender(); }
 function cpRect(){ const a=cpSel, b=cpSelEnd||cpSel; return {r0:Math.min(a.r,b.r),r1:Math.max(a.r,b.r),c0:Math.min(a.c,b.c),c1:Math.max(a.c,b.c)}; }
@@ -31829,7 +31910,10 @@ function cpActive(){ if(pdTabCur!=='content'||cpEd)return false; const ae=docume
 function cpOnCopy(e){ if(!cpActive())return; try{ e.clipboardData.setData('text/plain',cpTSV()); e.preventDefault(); }catch(_e){} }
 function cpOnCut(e){ if(!cpActive())return; try{ e.clipboardData.setData('text/plain',cpTSV()); e.preventDefault(); cpClearSel(); }catch(_e){} }
 /* cpOnPaste дублировал cpPasteHandler и вызывал double-paste — фактическая логика теперь в cpPasteHandler на уровне 11567 */
-async function cpRefreshAppr(p){ if(!(window.LIVE&&window.SB))return; try{ const pid=p.id; const r2=await window.SB.from('content_shares').select('sheet_id,shared_at,data').eq('project_id',pid); p._cpShared={}; if(r2&&r2.data)r2.data.forEach(function(x){ p._cpShared[x.sheet_id]={at:x.shared_at,hash:cpHash(JSON.stringify(x.data||{}))}; }); const r3=await window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',pid); p._cpAppr={}; if(r3&&r3.data)r3.data.forEach(function(x){ p._cpAppr[x.sheet_id+'/'+x.row_id]={status:x.status,comment:x.comment}; }); if(pdTabCur==='content' && !(typeof cpEd!=='undefined'&&cpEd))renderPd(); }catch(e){ console.warn('cp refresh',e); } }
+async function cpRefreshAppr(p){ if(!(window.LIVE&&window.SB))return; try{ const pid=p.id; const r2={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,shared_at,data').eq('project_id',pid).order('sheet_id'); })}; p._cpShared={}; if(r2&&r2.data)r2.data.forEach(function(x){ p._cpShared[x.sheet_id]={at:x.shared_at,hash:cpHash(JSON.stringify(x.data||{}))}; }); /* Год работы — это тысяча с лишним решений клиента, а PostgREST отдаёт
+       тысячу. Хвост пропадал, и согласованные строки показывались как «не
+       решено»: агентство переспрашивало то, что клиент уже одобрил. */
+    const r3={data: await window._sbPageAll(function(){ return window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',pid).order('sheet_id').order('row_id'); })}; p._cpAppr={}; if(r3&&r3.data)r3.data.forEach(function(x){ p._cpAppr[x.sheet_id+'/'+x.row_id]={status:x.status,comment:x.comment}; }); if(pdTabCur==='content' && !(typeof cpEd!=='undefined'&&cpEd))renderPd(); }catch(e){ console.warn('cp refresh',e); } }
 document.addEventListener('copy',cpOnCopy);
 document.addEventListener('cut',cpOnCut);
 /* paste-listener зарегистрирован выше как cpPasteHandler — второй регистрации быть не должно */
@@ -33554,7 +33638,7 @@ function briefFpLeave(){ var el=document.getElementById('bth-fp'); if(!el)return
 /* ===== БРИФ · автосохранение ответов клиента (не терять при уходе/переходе) ===== */
 function _bxNotify(inp){ try{ if(inp)inp.dispatchEvent(new Event('change',{bubbles:true})); }catch(e){} }
 var _briefAutoT=null;
-function briefClAutosaveNow(pid){
+function briefClAutosaveNow(pid, now){
   clearTimeout(_briefAutoT); _briefAutoT=null;
   var form=document.querySelector('#cl-pass-host .bfc-form'); if(!form)return;
   var b=(typeof briefGet==='function')?briefGet(pid):null; if(!b)return;
@@ -33570,7 +33654,7 @@ function briefClBindAutosave(pid){
   host.addEventListener('input', function(){ var p=(window.CLP&&window.CLP.id)||pid; if(p)briefClAutosave(p); });
   host.addEventListener('change', function(){ var p=(window.CLP&&window.CLP.id)||pid; if(p)briefClAutosaveNow(p); });
 }
-function _briefFlushAll(){ try{ if(window.CLP&&window.CLP.id&&document.querySelector('#cl-pass-host .bfc-form')) briefClAutosaveNow(window.CLP.id); }catch(e){} }
+function _briefFlushAll(){ try{ if(window.CLP&&window.CLP.id&&document.querySelector('#cl-pass-host .bfc-form')) briefClAutosaveNow(window.CLP.id, true); }catch(e){} }
 if(typeof document!=='undefined'){
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden')_briefFlushAll(); });
   window.addEventListener('pagehide',_briefFlushAll);
@@ -33599,6 +33683,13 @@ const CT_CH=[
   {key:'youtube',nm:'YouTube',color:'#FF0000'}
 ];
 const _ddA=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+/* Значение, которое попадает ВНУТРЬ JS-строки в атрибуте: onclick="fn('…')".
+   Одного HTML-экранирования там мало — апостроф закрывает строку, и всё, что
+   после него, исполняется как код. Имя вложения в письме приходит от
+   отправителя, то есть от кого угодно: файл «x',this);…//» выполнялся в
+   сессии сотрудника со всеми проектами, финансами и договорами. Экранируем
+   сначала обратный слэш, потом апостроф — порядок важен. */
+const _ddJ=v=>String(v==null?'':v).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function _ctHttp(v){ v=(v||'').trim(); if(!v)return ''; if(/^https?:\/\//i.test(v))return v; if(/^@/.test(v))return ''; return 'https://'+v.replace(/^\/+/,''); }
 function _ctIG(v){ v=(v||'').trim(); if(!v)return ''; if(/^https?:\/\//i.test(v))return v; const h=v.replace(/^@/,'').replace(/^(www\.)?instagram\.com\//i,'').replace(/\/+$/,''); return h?('https://instagram.com/'+h):''; }
 function _ctYT(v){ v=(v||'').trim(); if(!v)return ''; if(/^https?:\/\//i.test(v))return v; const h=v.replace(/^\/+/,''); return h?('https://youtube.com/'+h):''; }
@@ -34058,8 +34149,11 @@ function smmComputeMetrics(){
   const acc=arr=>(arr||[]).forEach(r=>{ reach+=(+r.reach||+r.views||0); likes+=+r.likes||0; comments+=+r.comments||0; saves+=+r.saves||0; shares+=+r.shares||0; });
   acc(_smmCur.reels); acc(_smmCur.posts);
   const m=_smmCur.metrics, pc=x=>reach>0?+((x/reach)*100).toFixed(2):null;
+  /* Считаем ставки, только когда есть из чего: у мигрированных отчётов нет ни
+     одной публикации построчно, зато ER лежит готовым числом. Раньше открытие
+     такого отчёта затирало его в null, и автосейв уносил пустоту в базу. */
   if(reach>0){ m.er=pc(likes+comments+saves+shares); m.lr=pc(likes); m.tr=pc(comments); m.shr=pc(shares); m.sr=pc(saves); }
-  else { m.er=m.lr=m.tr=m.shr=m.sr=null; }
+  else if(((_smmCur.reels||[]).length + (_smmCur.posts||[]).length) > 0){ m.er=m.lr=m.tr=m.shr=m.sr=null; }   // публикации есть, реакций нет — это честный ноль
 }
 function smmRefreshMetrics(){ smmComputeMetrics(); const el=document.getElementById('smm-mgrid'); if(el) el.innerHTML=smmMetricCardsHTML(SMM_METRIC_DEFS); }
 
@@ -34073,7 +34167,14 @@ function smmComputeGeneral(){
   const N=v=>(v==null||v==='')?null:(+v);
   let rv=0,rr=0; reels.forEach(r=>{ rv+=(+r.views||0); rr+=(+r.reach|| +r.views||0); });
   let pv=0,pr=0; posts.forEach(p=>{ pv+=(+p.views||0); pr+=(+p.reach|| +p.views||0); });
-  m.reels_count=reels.length; m.reels_views=rv; m.reels_reach=rr;
+  /* Посты давно защищены: без массива берём ручной агрегат, а не ноль. У
+     рилсов такой защиты не было, и открытие мигрированного отчёта, где есть
+     только сводные цифры, обнуляло охват — а автосейв через 800 мс уносил
+     нули в базу. Отчёт с охватом 833 222 превращался в отчёт с нулём, и
+     вернуть его было неоткуда. */
+  const _noRows = (reels.length===0 && posts.length===0);   // ни одной публикации построчно — это мигрированный отчёт
+  if(!_noRows){ m.reels_count=reels.length; m.reels_views=rv; m.reels_reach=rr; }
+  else { rv=N(m.reels_views)||0; rr=N(m.reels_reach)||0; }
   if(posts.length){ m.posts_count=posts.length; m.posts_views=pv; m.posts_reach=pr; }
   else { pv=N(m.posts_views)||0; pr=N(m.posts_reach)||0; }   // старые отчёты: ручные агрегаты постов не обнуляем
   const tv=N(m.total_views), tr=N(m.total_reach);
@@ -39964,6 +40065,9 @@ const ML_PAL = ['#5B8DEF','#E8724C','#2FB79B','#B06CD9','#E0A93B','#4CA3E8','#D9
 
 function _mlH(s){ return (typeof _ddH==='function')?_ddH(s):String(s==null?'':s); }
 function _mlA(s){ return (typeof _ddA==='function')?_ddA(s):String(s==null?'':s); }
+/* То же для значений внутри JS-строк: имя файла и идентификаторы писем
+   подставляются в onclick, а их содержимое задаёт отправитель письма. */
+function _mlJ(s){ return (typeof _ddJ==='function')?_ddJ(s):String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
 /* «Иван Петров <ivan@x.ru>» → имя отдельно, адрес отдельно. В списке нужно имя,
    при ответе — адрес, а разбирать строку в двух местах по-разному нельзя. */
 function _mlAddr(raw){
@@ -40225,7 +40329,7 @@ function mlCompose(mode, msgId){
       <div class="ml-cf"><span>Тема</span><input id="ml-su" type="text" value="${_mlA(subject)}" placeholder="О чём письмо"></div>
       <textarea id="ml-bd" class="ml-cb" rows="14" placeholder="Текст письма">${_mlH(body)}</textarea>
     </div>
-    <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button>
+    <div class="modal-f"><button class="btn-ghost" onclick="mlTryClose()">Отмена</button>
       <button class="btn-add" id="ml-send" onclick="mlSend()">Отправить</button></div>
   </div>`);
   setTimeout(()=>{ const el=document.getElementById(to?'ml-bd':'ml-to'); if(el){ el.focus(); if(to&&el.setSelectionRange) el.setSelectionRange(0,0); } },60);
@@ -40235,7 +40339,16 @@ async function mlSend(){
   const cc=(document.getElementById('ml-cc')||{}).value||'';
   const su=(document.getElementById('ml-su')||{}).value||'';
   const bd=(document.getElementById('ml-bd')||{}).value||'';
+  /* Проверялось только «Кому не пустое». Строка из CRM вида «Иванов Пётр
+     (ООО Ромашка)» уходила в Gmail как есть, а менеджер видел «Письмо
+     отправлено». Пустая тема и пустое тело тоже уходили молча. */
+  const _bad=(to+','+cc).split(/[,;]+/).map(x=>x.trim()).filter(Boolean)
+    .filter(x=>!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(x.replace(/^.*<|>.*$/g,'').trim()));
   if(!to.trim()){ if(typeof toast==='function') toast('Укажите адрес получателя'); return; }
+  if(_bad.length){ if(typeof toast==='function') toast('Это не похоже на адрес: '+_bad[0]); return; }
+  if(!su.trim() && !bd.trim()){ if(typeof toast==='function') toast('Письмо пустое — ни темы, ни текста'); return; }
+  if(!su.trim() && !confirm('Отправить письмо без темы?')) return;
+  if(!bd.trim() && !confirm('Отправить письмо с пустым текстом?')) return;
   const btn=document.getElementById('ml-send'); if(btn){ btn.disabled=true; btn.textContent='Отправляю…'; }
   const d=window._mlDraft||{};
   try{
@@ -40374,7 +40487,7 @@ function _mlListHTML(){
     const m=g.last;
     const a=_mlAddr((ML.box==='sent'||ML.box==='drafts')?(m.to||m.from):m.from);
     const on = ML.threadId===g.key;
-    return `<div class="ml-row${g.unread?' is-unread':''}${on?' on':''}" onclick="mlOpen('${_mlA(g.key)}','${_mlA(m.id)}')">
+    return `<div class="ml-row${g.unread?' is-unread':''}${on?' on':''}" onclick="mlOpen('${_mlJ(g.key)}','${_mlJ(m.id)}')">
       <span class="ml-av" style="background:${_mlHue(a.email||a.name)}">${_mlH(_mlIni(a.name))}</span>
       <div class="ml-row-m">
         <div class="ml-row-t"><span class="ml-who">${_mlH(a.name||a.email)}</span>${g.n>1?`<i class="ml-n">${g.n}</i>`:''}<span class="ml-when">${_mlH(_mlDate(m.date))}</span></div>
@@ -40382,7 +40495,7 @@ function _mlListHTML(){
         <div class="ml-snip">${_mlH(_mlSnip(m))}</div>
       </div>
       <button class="ml-starb${g.starred?' on':''}" data-star="${_mlA(m.id)}" title="${g.starred?'Снять пометку':'Пометить'}"
-              onclick="mlStar('${_mlA(m.id)}',${g.starred?'false':'true'},event)">${_mlIc('star')}</button>
+              onclick="mlStar('${_mlJ(m.id)}',${g.starred?'false':'true'},event)">${_mlIc('star')}</button>
     </div>`;
   }).join('');
   const more = ML.next?`<button class="ml-more" onclick="mlLoad(true)">${ML.loading?'Загружаю…':'Показать ещё'}</button>`:'';
@@ -40394,7 +40507,7 @@ function _mlMsgHTML(m, last){
   const open=!!ML.exp[m.id];
   const av=`<span class="ml-av" style="background:${_mlHue(a.email||a.name)}">${_mlH(_mlIni(a.name))}</span>`;
   if(!open){
-    return `<div class="ml-msg" onclick="mlToggleMsg('${_mlA(m.id)}')">
+    return `<div class="ml-msg" onclick="mlToggleMsg('${_mlJ(m.id)}')">
       ${av}
       <span class="ml-msg-who">${_mlH(a.name||a.email)}</span>
       <span class="ml-msg-sn">${_mlH(_mlSnip(m))}</span>
@@ -40402,12 +40515,12 @@ function _mlMsgHTML(m, last){
     </div>`;
   }
   ML._docs[m.id]=_mlDoc(m);
-  const files=(m.files||[]).map(f=>`<button class="ml-file" onclick="mlDownload('${_mlA(m.id)}','${_mlA(f.id)}','${_mlA(f.name)}',this)">
+  const files=(m.files||[]).map(f=>`<button class="ml-file" onclick="mlDownload('${_mlJ(m.id)}','${_mlJ(f.id)}','${_mlJ(f.name)}',this)">
       ${_mlIc('clip')}<span>${_mlH(f.name)}</span><i>${_mlH(_mlSize(f.size))}</i>${_mlIc('dl')}</button>`).join('');
   const to=_mlAddrs(m.to).map(x=>x.name||x.email).join(', ');
   return `<div class="ml-msg is-open">
     <div class="ml-msg-h">
-      <div class="ml-msg-hl" onclick="mlToggleMsg('${_mlA(m.id)}')">
+      <div class="ml-msg-hl" onclick="mlToggleMsg('${_mlJ(m.id)}')">
         ${av}
         <div class="ml-msg-hm">
           <div class="ml-msg-who">${_mlH(a.name||a.email)}<i>${_mlH(a.email)}</i></div>
@@ -40417,18 +40530,18 @@ function _mlMsgHTML(m, last){
       <div class="ml-msg-hr">
         <span class="ml-msg-dt">${_mlH(_mlDateFull(m.date))}</span>
         <button class="ml-ib ml-starb${m.starred?' on':''}" data-star="${_mlA(m.id)}" title="${m.starred?'Снять пометку':'Пометить'}"
-                onclick="mlStar('${_mlA(m.id)}',${m.starred?'false':'true'},event)">${_mlIc('star')}</button>
-        <button class="ml-ib" title="Ответить" onclick="mlCompose('reply','${_mlA(m.id)}')">${_mlIc('reply')}</button>
-        <button class="ml-ib" title="Переслать" onclick="mlCompose('fwd','${_mlA(m.id)}')">${_mlIc('fwd')}</button>
+                onclick="mlStar('${_mlJ(m.id)}',${m.starred?'false':'true'},event)">${_mlIc('star')}</button>
+        <button class="ml-ib" title="Ответить" onclick="mlCompose('reply','${_mlJ(m.id)}')">${_mlIc('reply')}</button>
+        <button class="ml-ib" title="Переслать" onclick="mlCompose('fwd','${_mlJ(m.id)}')">${_mlIc('fwd')}</button>
       </div>
     </div>
     <div class="ml-frw"><iframe class="ml-fr" data-mid="${_mlA(m.id)}" title="Текст письма"
             sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe></div>
     ${files?`<div class="ml-files">${files}</div>`:''}
     ${last?`<div class="ml-reply">
-      <button class="ml-rb" onclick="mlCompose('reply','${_mlA(m.id)}')">${_mlIc('reply')}<span>Ответить</span></button>
-      <button class="ml-rb" onclick="mlCompose('replyall','${_mlA(m.id)}')">${_mlIc('replyall')}<span>Ответить всем</span></button>
-      <button class="ml-rb" onclick="mlCompose('fwd','${_mlA(m.id)}')">${_mlIc('fwd')}<span>Переслать</span></button>
+      <button class="ml-rb" onclick="mlCompose('reply','${_mlJ(m.id)}')">${_mlIc('reply')}<span>Ответить</span></button>
+      <button class="ml-rb" onclick="mlCompose('replyall','${_mlJ(m.id)}')">${_mlIc('replyall')}<span>Ответить всем</span></button>
+      <button class="ml-rb" onclick="mlCompose('fwd','${_mlJ(m.id)}')">${_mlIc('fwd')}<span>Переслать</span></button>
     </div>`:''}
   </div>`;
 }
@@ -40454,7 +40567,7 @@ function _mlReaderHTML(){
         <button class="ml-ib" title="Отметить непрочитанным" onclick='mlMark("unread",${JSON.stringify(ids)})' ${ML.busy==='unread'?'disabled':''}>${_mlIc('mail')}</button>
         <button class="ml-ib ml-ib-del" title="В корзину" onclick='mlMark("trash",${JSON.stringify(ids)})' ${ML.busy==='trash'?'disabled':''}>${_mlIc('trash')}</button>
         <button class="ml-ib" title="${ML.zen?'Свернуть · Esc':'Читать во весь экран'}" onclick="mlZen()">${_mlIc(ML.zen?'zenoff':'zen')}</button>
-        <button class="ml-ib" title="Открыть в Gmail" onclick="mlGmail('${_mlA(ML.threadId||'')}')">${_mlIc('ext')}</button>
+        <button class="ml-ib" title="Открыть в Gmail" onclick="mlGmail('${_mlJ(ML.threadId||'')}')">${_mlIc('ext')}</button>
       </div>
     </div>
     <div class="ml-rd-b">${body}</div>
@@ -40753,7 +40866,7 @@ function tmCredit(rows, idKey, sinceMs){
 }
 window.tmCredit=tmCredit;
 function ovCompositionHTML(){
-  const PJ=(typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>p.status!=='done');
+  const PJ=(typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>!AG_ARCHIVED_ST[String((p&&p.status)||'')]);
   const total=PJ.length;
   if(!total) return '';
   const dist=(getter,fallback)=>{
@@ -40989,7 +41102,7 @@ function renderOverview(){
         <div class="card-h"><div class="t">Загрузка по этапам <span class="c">по всем проектам</span></div></div>
         <div class="card-body rd-scroll">${O.stageLoad.length?O.stageLoad.map(s=>{
           const n=(s.items||[]).length;
-          const go=n?` class="ld-row ld-go" role="button" tabindex="0" title="${n===1?'Открыть этап':('Показать проекты с этим этапом · '+n)}" onclick="ovStageOpen('${escH(s.name).replace(/'/g,'&#39;')}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"`:' class="ld-row"';
+          const go=n?` class="ld-row ld-go" role="button" tabindex="0" title="${n===1?'Открыть этап':('Показать проекты с этим этапом · '+n)}" onclick="ovStageOpen('${_ddJ(s.name).replace(/'/g,'&#39;')}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"`:' class="ld-row"';
           return `<div${go}>
           <div class="ld-name">${escH(s.name)}</div>
           <div class="ld-bar"><i style="width:${s.total?Math.round(s.done/s.total*100):0}%"></i></div>
@@ -41847,7 +41960,7 @@ function openProjFinance(id,only){
   PFIN.hours=pfHSum(PFIN.hlog);
   PFIN._only=(only==='hours')?'hours':null;
   pfRender();
-  if(window.LIVE && typeof SB!=='undefined'){ try{ SB.from('project_services').select('id,service,tariff,mrr,cost,status,sort').eq('project_id',id).order('sort').then(r=>{ if(r&&r.data&&r.data.length && PFIN&&PFIN.id===id&&!PFIN._svcDirty){ PFIN._svcs=r.data; svcReset(r.data); } }); }catch(_e){} }
+  if(window.LIVE && typeof SB!=='undefined'){ try{ SB.from('project_services').select('id,service,tariff,mrr,cost,status,sort,start_date,end_date').eq('project_id',id).order('sort').then(r=>{ if(r&&r.data&&r.data.length && PFIN&&PFIN.id===id&&!PFIN._svcDirty){ PFIN._svcs=r.data; svcReset(r.data); } }); }catch(_e){} }
 }
 function pfTotals(){
   const sum=a=>a.reduce((s,r)=>s+(pfRowAmount(r)||0),0);
@@ -45868,7 +45981,7 @@ function renderTeam(){
                   <div class="arch-when-d">${_fmtArchDate(m.archived_at)}</div>
                   <div class="arch-when-a">${_daysAgo(m.archived_at)}</div>
                 </div>
-                ${canRestore ? `<button class="arch-restore-btn" onclick="_tMemberRestoreConfirm('${_ddA(m._id)}','${_ddA(m.name||'сотрудник')}')" title="Восстановить в команду"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Вернуть в команду</button>` : `<span class="arch-noperm">Только владелец/директор</span>`}
+                ${canRestore ? `<button class="arch-restore-btn" onclick="_tMemberRestoreConfirm('${_ddJ(m._id)}','${_ddJ(m.name||'сотрудник')}')" title="Восстановить в команду"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Вернуть в команду</button>` : `<span class="arch-noperm">Только владелец/директор</span>`}
               </div>`;
             }).join('')}</div>`
       }
@@ -47412,11 +47525,11 @@ function _pmRender(m){
           <div class="pm-s-row"><span class="pm-s-l">Логин</span><span class="pm-s-v pm-mono">${_ddH(m.login||'—')}</span></div>
           <div class="pm-s-row"><span class="pm-s-l">Пароль</span><span class="pm-s-v pm-mono" style="color:var(--txt-3)">•••••••••</span></div>
           <div class="pm-s-row"><span class="pm-s-l">TG-аккаунт</span><span class="pm-s-v">${m.tg_user_id?('<span style="color:var(--pos)">● привязан</span> · <span class="pm-mono">'+_ddH(m.tg_user_id)+'</span>'):'<span style="color:var(--txt-3)">не привязан</span>'}</span></div>
-          <button class="btn-ghost pm-btn-pwd" style="width:100%;margin-top:8px" onclick="_pmChangePwd('${_ddA(m._id)}')">
+          <button class="btn-ghost pm-btn-pwd" style="width:100%;margin-top:8px" onclick="_pmChangePwd('${_ddJ(m._id)}')">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:middle"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
             Сгенерировать новый пароль
           </button>
-          ${m.tg_user_id ? `<button class="btn-ghost pm-btn-tgunlink" style="width:100%;margin-top:8px" onclick="_pmUnlinkTg('${_ddA(m._id)}','${_ddA(m.name||'сотрудник')}')" title="Разорвать связь с Telegram-ботом. Сотрудник останется в кабинете, но не будет получать уведомления, пока не привяжет заново.">
+          ${m.tg_user_id ? `<button class="btn-ghost pm-btn-tgunlink" style="width:100%;margin-top:8px" onclick="_pmUnlinkTg('${_ddJ(m._id)}','${_ddJ(m.name||'сотрудник')}')" title="Разорвать связь с Telegram-ботом. Сотрудник останется в кабинете, но не будет получать уведомления, пока не привяжет заново.">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:middle"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/><path d="M4 4l16 16" stroke-width="2.4"/></svg>
             Отвязать Telegram
           </button>` : `<div class="pm-tg-hint">Сотрудник не привязал Telegram. Скиньте ему код <span class="pm-mono">${_ddH(m.tg_link_code||'EMP-XXXX')}</span> — пусть отправит боту.</div>`}
@@ -47424,11 +47537,11 @@ function _pmRender(m){
         <div class="pm-s-block">
           <div class="pm-s-h">Роль, права, проекты</div>
           <div class="pm-s-note">Тумблеры «Директор», «PM», «Оплаты и тарифы», доступ к модулям и проектам — в полном редакторе.</div>
-          <button class="btn-add" style="width:100%" onclick="_pmOpenFullEdit('${_ddA(m._id)}')">Открыть полные настройки</button>
+          <button class="btn-add" style="width:100%" onclick="_pmOpenFullEdit('${_ddJ(m._id)}')">Открыть полные настройки</button>
         </div>
         <div class="pm-s-block">
           <div class="pm-s-h" style="color:var(--neg)">Опасная зона</div>
-          <button class="btn-ghost pm-btn-danger" style="width:100%" onclick="_pmArchive('${_ddA(m._id)}')">Архивировать сотрудника</button>
+          <button class="btn-ghost pm-btn-danger" style="width:100%" onclick="_pmArchive('${_ddJ(m._id)}')">Архивировать сотрудника</button>
         </div>
       </div>`;
     }
@@ -47634,7 +47747,7 @@ function _agShowPwdInputModal(targetUserId, targetName, isSelf){
     </div>
     <div class="modal-f">
       <button class="btn-ghost" onclick="pd2Close()">Отмена</button>
-      <button class="btn-add" id="ag-cp-save" disabled onclick="_agCpSubmit('${_ddA(targetUserId||'')}','${_ddA(targetName||'')}',${isSelf?'true':'false'})">Сохранить</button>
+      <button class="btn-add" id="ag-cp-save" disabled onclick="_agCpSubmit('${_ddJ(targetUserId||'')}','${_ddJ(targetName||'')}',${isSelf?'true':'false'})">Сохранить</button>
     </div>
   </div>`);
   setTimeout(()=>{ const inp=document.getElementById('ag-cp-inp'); if(inp) inp.focus(); }, 60);
@@ -52758,7 +52871,7 @@ function _pdDocsHTML(p){
   const rows=docs.length?`<div class="pdoc-list">`+docs.map(d=>{
     const k=_pdocKindColor(d.kind);
     const dt=escH(_dDateFull?_dDateFull(d.created_at):String(d.created_at).slice(0,10));
-    return `<div class="pdoc-card" style="--k:${k}" role="button" tabindex="0" onclick="pdDocOpen('${escH(d.url)}')" onkeydown="if(event.key==='Enter'){pdDocOpen('${escH(d.url)}')}" title="Открыть в Google Документах">
+    return `<div class="pdoc-card" style="--k:${k}" role="button" tabindex="0" onclick="pdDocOpen('${_ddJ(d.url)}')" onkeydown="if(event.key==='Enter'){pdDocOpen('${_ddJ(d.url)}')}" title="Открыть в Google Документах">
       <span class="pdoc-ic">${_pdocKindIcon(d.kind)}</span>
       <div class="pdoc-b">
         <div class="pdoc-nm">${escH(d.title)}</div>
@@ -52768,7 +52881,7 @@ function _pdDocsHTML(p){
       <div class="pdoc-actions">
         <button class="pdoc-act eye${d.client_visible?' on':''}" type="button" title="${d.client_visible?'Клиент видит этот документ в своём кабинете. Нажмите, чтобы скрыть':'Показать документ клиенту в его кабинете — только на просмотр'}" onclick="event.stopPropagation();pdDocShare('${d.id}',${d.client_visible?'false':'true'})">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>${d.client_visible?'':'<path d="M2 2l20 20"/>'}</svg></button>
-        <button class="pdoc-act" type="button" title="Открыть в Google Документах" onclick="event.stopPropagation();pdDocOpen('${escH(d.url)}')">
+        <button class="pdoc-act" type="button" title="Открыть в Google Документах" onclick="event.stopPropagation();pdDocOpen('${_ddJ(d.url)}')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
         <button class="pdoc-act del" type="button" title="Убрать из списка" onclick="event.stopPropagation();pdDocDel('${d.id}')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -52842,6 +52955,21 @@ async function pdDocDel(id){
 }
 
 /* ─── Реквизиты: агентства и клиента ─── */
+/* Черновик реквизитов на время жизни модалки: переключение вкладки не должно
+   стоить пользователю набранного текста. */
+window._pdocReqDraft = window._pdocReqDraft || {};
+function _pdocReqStash(){
+  ['rq-','cl-'].forEach(function(pre){
+    document.querySelectorAll('[id^="'+pre+'"]').forEach(function(el){
+      if(el && (el.tagName==='INPUT'||el.tagName==='TEXTAREA')) window._pdocReqDraft[el.id]=el.value;
+    });
+  });
+}
+function _pdocReqRestore(){
+  const d=window._pdocReqDraft||{};
+  Object.keys(d).forEach(function(id){ const el=document.getElementById(id); if(el && d[id]!=null && el.value!==d[id]) el.value=d[id]; });
+}
+window._pdocReqStash=_pdocReqStash; window._pdocReqRestore=_pdocReqRestore;
 async function pdocReqOpen(tab){
   const p=PROJECTS[pdIdx]; if(!p) return;
   if(!(typeof agIsOwner==='function'?agIsOwner():true)){ toast('Реквизиты меняет владелец агентства'); return; }
@@ -52854,7 +52982,11 @@ async function pdocReqOpen(tab){
   PDOC.ag=ag;
   const r=(ag.requisites)||{}, legal=((p.contacts||{}).legal)||{};
   const f=(id,label,val,ph)=>`<label style="display:block;margin-bottom:10px"><div style="font-size:11.5px;opacity:.55;margin-bottom:4px">${escH(label)}</div><input id="${id}" value="${escH(val||'')}" placeholder="${escH(ph||'')}" style="width:100%;background:var(--bg-2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;color:var(--txt);font-size:13.5px;font-family:inherit"></label>`;
-  const tabBtn=(k,l)=>`<div class="pd-chip pd-chip-btn${which===k?' on':''}" onclick="pdocReqOpen('${k}')">${l}</div>`;
+  /* Вкладка пересобирает модалку заново и читает всё из базы. Раньше это
+     означало: набрал двенадцать реквизитов, заглянул в соседнюю вкладку
+     сверить ИНН — и вернулся к пустым полям. Перед уходом складываем
+     набранное в черновик, при сборке вкладки достаём его обратно. */
+  const tabBtn=(k,l)=>`<div class="pd-chip pd-chip-btn${which===k?' on':''}" onclick="_pdocReqStash();pdocReqOpen('${k}')">${l}</div>`;
   const bodyAg=_pdocIsOwner()
     ? f('rq-legal_name','Юридическое название',r.legal_name,'ООО «DETROYD»')
       +f('rq-inn','ИНН',r.inn)+f('rq-address','Юридический адрес',r.address)
@@ -52871,8 +53003,9 @@ async function pdocReqOpen(tab){
     <div class="modal-h"><div>Реквизиты для документов</div><button class="tg-x" onclick="pd2Close()">×</button></div>
     <div style="display:flex;gap:8px;padding:0 20px 12px">${tabBtn('agency','Агентство')}${tabBtn('client','Клиент')}</div>
     <div class="modal-b" style="max-height:56vh;overflow:auto">${which==='agency'?bodyAg:bodyCl}</div>
-    <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pdocReqSave('${which}')">Сохранить</button></div>
+    <div class="modal-f"><button class="btn-ghost" onclick="_pdocReqDraft={};pd2Close()">Отмена</button><button class="btn-add" onclick="pdocReqSave('${which}')">Сохранить</button></div>
   </div>`);
+  _pdocReqRestore();          // возвращаем то, что человек набрал до переключения вкладки
 }
 
 async function pdocReqSave(which){
@@ -52881,18 +53014,24 @@ async function pdocReqSave(which){
     if(which==='agency'){
       if(!_pdocIsOwner()){ toast('Реквизиты агентства меняет только владелец'); return; }
       const keys=['legal_name','inn','address','bank','account','mfo','director','director_title','phone','email','city','currency'];
-      const req={}; keys.forEach(k=>{ const v=_pdocVal('rq-'+k); if(v) req[k]=v; });
+      /* Собирали только непустые поля и записывали объект целиком. Значит
+         очищенное поле не «стиралось осознанно», а бесследно исчезало вместе
+         со старым значением: владелец удалял устаревший МФО, не успевал
+         вписать новый — и ключа больше не было ни здесь, ни в договорах,
+         которые собирает Google Docs. Пустое поле пишем пустым: это видимое
+         «не заполнено», а не дыра в шаблоне. */
+      const req={}; keys.forEach(k=>{ req[k]=_pdocVal('rq-'+k)||''; });
       const { error } = await SB.from('agencies').update({ requisites:req }).eq('id',(PDOC.ag||{}).id);
       if(error) throw error;
     }else{
       const keys=['name','inn','address','bank','account','mfo','director','director_title'];
-      const legal={}; keys.forEach(k=>{ const v=_pdocVal('cl-'+k); if(v) legal[k]=v; });
+      const legal={}; keys.forEach(k=>{ legal[k]=_pdocVal('cl-'+k)||''; });
       const contacts=Object.assign({},p.contacts||{},{ legal });
       const { error } = await SB.from('projects').update({ contacts }).eq('id',p.id);
       if(error) throw error;
       p.contacts=contacts;
     }
-    toast('Реквизиты сохранены'); pd2Close();
+    window._pdocReqDraft={}; toast('Реквизиты сохранены'); pd2Close();
   }catch(e){ toast('Не сохранилось: '+String(e.message||e)); }
 }
 
@@ -52916,7 +53055,7 @@ async function pdocTplOpen(id){
   let vars={};
   const p=PROJECTS[pdIdx];
   if(p){ try{ const r=await _giFetch('google-docs',{action:'fields'},{ project_id:p.id }); if(r&&r.data&&r.data.vars) vars=r.data.vars; }catch(_e){} }
-  const chips=Object.keys(vars).length?Object.keys(vars).map(k=>`<div class="pd-chip pd-chip-btn" style="cursor:pointer" title="${escH(vars[k]||'пусто')}" onclick="pdocTplInsert('${escH(k)}')">{{${escH(k)}}}</div>`).join('')
+  const chips=Object.keys(vars).length?Object.keys(vars).map(k=>`<div class="pd-chip pd-chip-btn" style="cursor:pointer" title="${escH(vars[k]||'пусто')}" onclick="pdocTplInsert('${_ddJ(k)}')">{{${escH(k)}}}</div>`).join('')
     :'<div style="opacity:.5;font-size:12px">Список подстановок появится, когда откроете шаблон из карточки проекта.</div>';
   pd2Open(`<div class="modal glass" style="max-width:900px;width:94vw">
     <div class="modal-h"><div>${escH(data.name)}</div><button class="tg-x" onclick="pdocTplOpen()">×</button></div>
@@ -53412,13 +53551,22 @@ function renderClOverview(){
         let mets=[];
         if(isSmm){ const sm=(typeof smmNormalize==='function'?smmNormalize(r.payload||{}):{metrics:{}}); const m=sm.metrics||{};
           /* фолбэки: общие/сторис-цифры, если рилс-поля пустые */
+          /* Охват и просмотры считает та же функция, что и карточка отчёта:
+             итоговое поле, иначе рилсы + сторис + ПОСТЫ. Своя лесенка фолбэков
+             брала одно слагаемое и теряла посты: у агентства в карточке 500 000,
+             у клиента в кабинете — 300 000, по одному и тому же отчёту. */
           const _z=v=>(v==null||v===0)?null:v;
-          const _views=_z(m.total_views)??_z(m.stories_views)??_z(m.reels_views)??m.total_views??m.reels_views;
-          const _reach=_z(m.total_reach)??_z(m.stories_reach)??_z(m.reels_reach)??m.total_reach??m.reels_reach;
-          const _subs=m.followers!=null?m.followers:m.subscribers_current;
+          const _views=_z(smmTotalViews(m));
+          const _reach=_z(smmTotalReach(m));
+          /* «Подписчики» — это база аккаунта. m.followers хранит ПРИРОСТ за
+             период, и клиент на главной видел «Подписчики 358» вместо 480 000.
+             Прирост показываем отдельной строкой и своим именем. */
+          const _subs=_z(m.subscribers_current);
+          const _gain=(m.followers!=null&&isFinite(+m.followers))?+m.followers:null;
           if(_views!=null) mets.push(['Просмотры',_fmtN(_views),'']);
           if(_reach!=null) mets.push(['Охват',_fmtN(_reach),'']);
           if(_subs!=null) mets.push(['Подписчики',_fmtN(_subs),'']);
+          else if(_gain!=null) mets.push(['Подписчики Δ',(_gain>0?'+':'')+_fmtN(_gain),'']);
           if(m.er!=null) mets.push(['ER',(+m.er).toFixed(1).replace('.',',')+'%','']);
         } else { const pp=r.payload||{};
           if(pp.rost) mets.push(['Выручка',_ddH(String(pp.rost)),_dcM(pp.rost)]);
@@ -53642,12 +53790,14 @@ function renderClReports(){
   const smmCard=r=>{ const sm=(typeof smmNormalize==='function'?smmNormalize(r.payload||{}):{metrics:{},period:''}); const m=sm.metrics||{};
     /* фолбэки: показываем общие/сторис-цифры, если рилс-поля пустые */
     const _z=v=>(v==null||v===0)?null:v;
-    const _reach=_z(m.total_reach)??_z(m.stories_reach)??_z(m.reels_reach)??m.total_reach??m.reels_reach;
+    const _reach=_z(smmTotalReach(m));
     const _cnt=_z(m.content_total)??_z(m.reels_count)??m.content_total??m.reels_count;
     const _subs=m.followers!=null?((m.followers>0?'+':'')+fnum(m.followers)):(m.subscribers_current!=null?fnum(m.subscribers_current):'—');
     const stats=`<div class="st"><div class="l">Охват</div><div class="v">${fnum(_reach)}</div></div>`
       +`<div class="st"><div class="l">Вовлечённость</div><div class="v">${fpc(m.er)}</div></div>`
-      +`<div class="st"><div class="l">Подписчики${m.followers!=null?' Δ':''}</div><div class="v" style="color:var(--pos)">${_subs}</div></div>`
+      /* Цвет был зашит зелёным: отток «−1 200» клиент видел как достижение.
+         Знак берём из самого числа. */
+      +`<div class="st"><div class="l">Подписчики${m.followers!=null?' Δ':''}</div><div class="v" style="color:${(m.followers!=null&&+m.followers<0)?'var(--neg)':'var(--pos)'}">${_subs}</div></div>`
       +`<div class="st"><div class="l">Публикаций</div><div class="v">${fnum(_cnt)}</div></div>`;
     return card(r,'#8A8FFF',SMM_IC,stats,sm.period||'');
   };
@@ -53661,9 +53811,12 @@ function renderClReports(){
     const sm=(typeof smmNormalize==='function'?smmNormalize(latestSmm.payload||{}):{metrics:{},period:''}); const mk=sm.metrics||{};
     /* фолбэки: отчёт может быть заполнен сторис/общими цифрами, а не рилсами */
     const _nz=v=>(v==null||v===0)?null:v;
-    const reach=_nz(mk.total_reach)??_nz(mk.stories_reach)??_nz(mk.reels_reach)??mk.total_reach??mk.reels_reach;
-    const views=_nz(mk.total_views)??_nz(mk.stories_views)??_nz(mk.reels_views)??mk.total_views??mk.reels_views;
-    const er=mk.er, fol=mk.followers!=null?mk.followers:mk.subscribers_current;
+    const reach=_nz(smmTotalReach(mk));
+    const views=_nz(smmTotalViews(mk));
+    /* База для ERR — текущее число подписчиков, а не прирост за период.
+       mk.followers — это Δ: при базе 20 000 и приросте +300 ERR выходил в
+       67 раз меньше правды и уезжал в отчёт, который видит клиент. */
+    const er=mk.er, fol=(mk.subscribers_current!=null&&+mk.subscribers_current>0)?+mk.subscribers_current:null;
     /* ER в отчёте считается на охват (реакции ÷ охват). Значит «на подписчика» —
        это ERR: реакции = ER × охват, дальше делим на базу. Раньше здесь стояло
        er × подписчики ÷ охват — деление наоборот, число не означало ничего. */
@@ -53882,7 +54035,7 @@ async function clCpDoc(el){
   CLCPDOC.open=fileId;
   pd2Open(_clCpDocShell(title));
   const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
-  const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="clCpDoc('${escH(fileId)}')">Попробовать снова</button></div>`:''}</div>`);
+  const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="clCpDoc('${_ddJ(fileId)}')">Попробовать снова</button></div>`:''}</div>`);
   try{
     let hit=CLCPDOC.cache[fileId];
     if(!hit){
@@ -53904,10 +54057,10 @@ async function clCpDoc(el){
     const narrow=window.innerWidth<=768;
     const dlIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>';
     show(narrow
-      ? `<div class="cdoc-note">Сценарий готов.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clCpDocSave('${escH(fileId)}',1)">Открыть сценарий</button></div></div>`
+      ? `<div class="cdoc-note">Сценарий готов.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clCpDocSave('${_ddJ(fileId)}',1)">Открыть сценарий</button></div></div>`
       : `<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(title)}"></iframe>`);
     const act=document.getElementById('cdoc-act');
-    if(act) act.innerHTML=`<button class="cdoc-dl" onclick="clCpDocSave('${escH(fileId)}')">${dlIcon}Скачать</button>`
+    if(act) act.innerHTML=`<button class="cdoc-dl" onclick="clCpDocSave('${_ddJ(fileId)}')">${dlIcon}Скачать</button>`
       +`<button class="tg-x" onclick="pd2Close()">×</button>`;
   }catch(e){
     const msg=String((e&&e.message)||e);
@@ -56684,7 +56837,17 @@ function _sideRefreshBadges(){
     else { dl.style.display='none'; dl.className='ct'; dl.textContent=''; dl.title=''; } }
   /* Календарь — мятная точка если событие в ближайший час */
   let calSoon=false;
-  try{ if(Array.isArray(window.BOOKINGS)){ const now=Date.now(); calSoon=window.BOOKINGS.some(function(b){ return b && b.status!=='cancelled' && b.startsAt>now && b.startsAt<now+3600000; }); } }catch(e){}
+  /* Точка «событие в ближайший час» считалась по другим правилам, чем цифра
+     рядом: не исключала завершённые встречи и не смотрела, участник ли ты.
+     Дизайнер видел живую точку о чужом созвоне, открывал раздел — там пусто. */
+  try{ if(Array.isArray(window.BOOKINGS)){ const now=Date.now();
+    const _me=(window.tMe&&window.tMe())||null; const _mid=_me?String(_me.id||_me._id||''):'';
+    const _onlyMine=!!(_me && _me.role==='member' && !_me.is_director && !_me.is_pm);
+    calSoon=window.BOOKINGS.some(function(b){
+      if(!b || b.status==='cancelled' || b.status==='done') return false;
+      if(!(b.startsAt>now && b.startsAt<now+3600000)) return false;
+      if(_onlyMine && !(b.members||[]).some(function(m){ return String(m.id)===_mid; })) return false;
+      return true; }); } }catch(e){}
   const cal=document.querySelector('#app-ag .nav-i[data-m="calendar"]');
   if(cal){ let live=cal.querySelector('.live');
     if(calSoon){ if(!live){ live=document.createElement('span'); live.className='live'; live.title='Событие в ближайший час'; cal.appendChild(live); } }
@@ -56707,7 +56870,11 @@ function _sideRefreshBadges(){
   let marginPct=null;
   try{
     const F=(typeof FINANCE!=='undefined'?FINANCE:null);
-    if(canSee('finance') && F && F.ready && F.marginPct!=null && isFinite(F.marginPct)) marginPct=Math.round(F.marginPct);
+    /* Значок показывает АГЕНТСКУЮ маржу. У сотрудника со scope='assigned'
+       FINANCE посчитан по его проектам — раздел «Финансы» об этом честно
+       предупреждает баннером и прячет агентские плитки, а значок молча
+       выдавал срез за итог агентства. Раз число не агентское — значка нет. */
+    if(canSee('finance') && F && F.ready && !F.scoped && F.marginPct!=null && isFinite(F.marginPct)) marginPct=Math.round(F.marginPct);
   }catch(e){}
   setPct(document.getElementById('ag-fin-ct'), marginPct,
     marginPct==null?'':(marginPct<0?'alert-neg':marginPct<25?'alert-warn':''),
@@ -59400,9 +59567,17 @@ window.tBookingSave = async (data, members, attachments) => {
       all_day:!!data.allDay, location:(data.location||'').trim()||null, note:(data.note||'').trim()||null, attachments:att };
     if(bid){ const {error}=await SB.from('bookings').update(payload).eq('id',bid); if(error)throw error; }
     else { payload.created_by=ME.id; const {data:ins,error}=await SB.from('bookings').insert(payload).select('id').single(); if(error)throw error; bid=ins.id; }
-    await SB.from('booking_members').delete().eq('booking_id',bid);
+    /* Замена участников шла «удалить всех, потом вставить». Обрыв между этими
+       двумя запросами оставлял встречу вообще без людей — и никто бы не узнал,
+       кроме тех, кто на неё не пришёл. Сначала вставляем новых (upsert, чтобы
+       повторный запуск не спотыкался), и только потом убираем лишних: в любой
+       момент у брони есть участники. */
     const list=(members||[]).map(function(m){ return { booking_id:bid, member_id:(typeof m==='string'?m:m.id), role:(typeof m==='object'&&m.role)?m.role:null }; }).filter(function(x){ return x.member_id; });
-    if(list.length){ const {error:me}=await SB.from('booking_members').insert(list); if(me)throw me; }
+    if(list.length){ const {error:me}=await SB.from('booking_members').upsert(list,{onConflict:'booking_id,member_id'}); if(me)throw me; }
+    { const keep=list.map(function(x){ return x.member_id; });
+      let q=SB.from('booking_members').delete().eq('booking_id',bid);
+      if(keep.length) q=q.not('member_id','in','('+keep.map(function(id){ return '"'+String(id).replace(/"/g,'')+'"'; }).join(',')+')');
+      const {error:de}=await q; if(de) console.warn('booking members cleanup', de); }
     if(typeof pd2Close==='function') pd2Close();
     toast(bid&&data.id?'Бронь обновлена':'Бронь создана');
     await window.tLoadBookings();
@@ -59705,7 +59880,7 @@ window.tLoadCycles = async () => {
   const tr = { data: tasksAll.filter(t => _okCy(t.project_id)) };
   const sr2 = { data: (sr||[]).filter(x => _okCy(x.project_id)) };   // чужие и архивные этапы не должны утекать на график
   const nameById={}, mrrById={}, logoById={};
-  const _visPrjSrc = (typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>p.status!=='done');
+  const _visPrjSrc = (typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>!AG_ARCHIVED_ST[String((p&&p.status)||'')]);
   _visPrjSrc.forEach(p=>{ nameById[p.id]=p.name; mrrById[p.id]=p.mrr||0; logoById[p.id]={url:p.logoUrl||'', letter:(p.logo||(p.name?p.name[0]:'?'))}; });
 
   const { instances, wips, stageRows, nameStat, bottleneck, projMedianMs, projCount,
@@ -59853,10 +60028,10 @@ window.tLoadTeam = async (force) => {
     window._sbPageAll(() => SB.from('task_history').select('task_id,project_id,changed_by,old_status,new_status,created_at').order('created_at')).then(d=>({data:d})).catch(()=>({data:[],error:1})),
     SB.from('projects').select('id,status,name'),
     window._sbPageAll(() => SB.from('project_stages').select('id,project_id,due_date,due_time').order('id')).then(d=>({data:d})),
-    window._sbPageAll(() => SB.from('time_logs').select('member_id,seconds,started_at,kind').gte('started_at',iso365).order('started_at')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('time_logs').select('member_id,project_id,seconds,started_at,kind').gte('started_at',iso365).order('started_at')).then(d=>({data:d})),
     SB.from('project_members').select('project_id,member_id')
   ]);
-  window._timeLogs = (tl && !tl.error && tl.data) ? tl.data : [];   // журнал может ещё не существовать (до миграции)
+  const _tlRaw = (tl && !tl.error && tl.data) ? tl.data : [];       // журнал может ещё не существовать (до миграции)
   const _doneProj = new Set(((pr&&pr.data)||[]).filter(x=>AG_ARCHIVED_ST[String(x.status||'')]).map(x=>x.id));
   const _projName={}; ((pr&&pr.data)||[]).forEach(x=>{ _projName[x.id]=x.name||''; });
   const _td={};   // детальная статистика задач по исполнителю (реальные данные)
@@ -59870,10 +60045,19 @@ window.tLoadTeam = async (force) => {
     const _me=(window.tMe&&window.tMe())||{}, _mid=String(_me.id||_me._id||'');
     _visLB = new Set();
     ((pmr&&pmr.data)||[]).forEach(r => { if(String(r.member_id)===_mid && r.project_id) _visLB.add(r.project_id); });
+    /* Тот же набор кладём глобально: им пользуется agVisibleProjectIds, пока
+       агрегаты проектов ещё не построены. */
+    window._pmVisIds = new Set(_visLB);
     const _s2=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
     if(_s2) _s2.forEach(id => _visLB.add(id));
   }
   const _okTm = pid => !_doneProj.has(pid) && (!_visLB || _visLB.has(pid));   // архив и чужие проекты — мимо метрик
+  /* Журнал времени фильтруем тем же правилом, что и всё остальное. Без этого
+     во вкладке «Нагрузка» счётчики задач были по своим проектам, а колонка
+     «Время в работе» — по всему агентству: у сотрудника было видно 74 часа на
+     проектах, которых он не видит. Строки без project_id (старые записи)
+     оставляем — иначе потеряется история до появления колонки. */
+  window._timeLogs = _tlRaw.filter(l => !l || l.project_id==null || _okTm(l.project_id));
   const tasks = (trUse.data||[]).filter(t => _okTm(t.project_id));
   const hist = (hr.data||[]).filter(h => _okTm(h.project_id));
   const taskHist = ((thr && thr.data) || []).filter(h => _okTm(h.project_id));
@@ -60797,8 +60981,12 @@ window.kpiComputeConcentration = async (scopeKind, scopeId, fromISO, toISO) => {
 /* ── portfolio_health: % проектов не в blocked/done ── */
 window.kpiComputePortfolioHealth = async (scopeKind, scopeId, fromISO, toISO) => {
   if (scopeKind !== 'agency' && scopeKind) return {value:null,sample_size:0,confidence:null};
-  const P = (typeof PROJECTS!=='undefined'?PROJECTS:[]);
-  const active = P.filter(p => p.status !== 'done');
+  /* «Активный проект» здесь означал ровно «не done», а закрытый и архивный
+     статусы считались живыми. Правило на всю платформу одно — AG_ARCHIVED_ST,
+     и живёт оно в agActiveProjects(); заодно уходит scope сотрудника. */
+  const P = (typeof agActiveProjects==='function') ? agActiveProjects()
+          : (typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => !AG_ARCHIVED_ST[String((p&&p.status)||'')]);
+  const active = P;
   if (!active.length) return {value:null, sample_size:0, confidence:null};
   const healthy = active.filter(p => p.status !== 'blocked' && p.status !== 'at_risk').length;
   const val = Math.round(1000*healthy/active.length)/10;
@@ -60849,7 +61037,7 @@ window.kpiComputePortfolioAll = async (sc, id, from, to) => {
 window.kpiComputePortfolioHealth = async (sc, id) => {
   if (sc && sc !== 'agency') return { value:null, sample_size:0, confidence:null };
   const active = (typeof agActiveProjects==='function') ? agActiveProjects()
-               : ((typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => p.status !== 'done'));   // scope сотрудника + без архива
+               : ((typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => !AG_ARCHIVED_ST[String((p&&p.status)||'')]));   // scope сотрудника + без архива
   if (!active.length) return { value:null, sample_size:0, confidence:null };
   const STALE_DAYS = 14;
   const isStale = p => p._lastActDays != null && p._lastActDays >= STALE_DAYS;
@@ -60896,10 +61084,12 @@ window.kpiComputeMRR = async (sc, id) => {
   if (F.totalMrr == null){
     // Fallback: сумма mrr из PROJECTS
     const active = ((typeof agActiveProjects==='function') ? agActiveProjects()
-                  : (typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => p.status !== 'done')).filter(p => p.status !== 'blocked');
+                  : (typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => !AG_ARCHIVED_ST[String((p&&p.status)||'')])).filter(p => p.status !== 'blocked');
     const sum = active.reduce((s,p) => s + (+p.mrr || 0), 0);
     return { value: sum, sample_size: active.length, confidence: _kpiConfidence('mrr', active.length) };
   }
+  /* Тот же запрет, что у значка: срез по своим проектам — не агентский MRR. */
+  if (F.scoped) return { value:null, sample_size:0, confidence:null };
   return { value: F.totalMrr, sample_size: F.paying || 0, confidence: _kpiConfidence('mrr', F.paying || 0) };
 };
 
@@ -60907,7 +61097,7 @@ window.kpiComputeMRR = async (sc, id) => {
 window.kpiComputeMargin = async (sc, id) => {
   if (sc && sc !== 'agency') return { value:null, sample_size:0, confidence:null };
   const F = (typeof FINANCE!=='undefined' ? FINANCE : {}) || {};
-  if (F.marginPct == null){
+  if (F.marginPct == null || F.scoped){     // срез по своим проектам агентской маржой не является
     return { value:null, sample_size:0, confidence:null };
   }
   return { value: Math.round(F.marginPct * 10) / 10, sample_size: F.paying || 1, confidence: _kpiConfidence('margin', F.paying || 1) };
@@ -63748,11 +63938,15 @@ window.tLoadFinance = async () => {
   if (!SB) return;
   const [res, tt, snapsRes, svcRes] = await Promise.all([
     SB.from('projects').select('id,name,service,status,category,logo,logo_url,mrr,cost,finance,tariff,created_at'),
-    SB.from('project_tasks').select('project_id,time_spent,timer_started'),
+    window._sbPageAll(() => SB.from('project_tasks').select('project_id,status,time_spent,timer_started').order('id')).then(d=>({data:d})),
     SB.from('fin_snapshots').select('*').order('period'),
     SB.from('project_services').select('project_id,service,tariff,mrr,cost,status') ]);
   if (res.error) { FINANCE = { ready:false }; return; }   // поля mrr/cost/finance ещё не добавлены
   const _visFi = (typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;   // scope=member → Set(pid) видимых проектов; иначе null
+  /* Пометка «это не агентские деньги, а срез по своим проектам». Сам раздел
+     «Финансы» об этом знал и прятал агентские плитки, а значок в меню, метрики
+     KPI и месячный снимок — нет: они брали FINANCE.* как агентский итог. */
+  FINANCE.scoped = !!_visFi;
   if(_visFi){                                                                            // Финансы считаем только по видимым проектам
     res.data = (res.data||[]).filter(p => _visFi.has(p.id));
     if(tt && tt.data) tt.data = tt.data.filter(t => _visFi.has(t.project_id));
@@ -63773,9 +63967,16 @@ window.tLoadFinance = async () => {
     if (!cres.error && cres.data) cres.data.forEach(c => { (_datesById[c.project_id] || (_datesById[c.project_id] = { start:null, closed:null })).start = c.start_date||null; });
   } catch(_) {}
   const trk = {};   // отслеженное время по проекту (сек), включая идущие таймеры
-  (tt && !tt.error && tt.data ? tt.data : []).forEach(t => { let s=t.time_spent||0;
-    if(t.timer_started) s+=Math.max(0,Math.round((Date.now()-new Date(t.timer_started).getTime())/1000)); trk[t.project_id]=(trk[t.project_id]||0)+s; });
-  const rows = (res.data||[]).filter(p=>p.status!=='done').map(p => { const f=p.finance||{}; const tsec=trk[p.id]||0; const _mrr=Number(p.mrr)||0;
+  /* Секунды считает общая функция: она добавляет идущий таймер только у
+     задачи в статусе «в работе». Здесь проверки статуса не было, и задача, у
+     которой timer_started остался от сорвавшегося запроса, накручивала часы
+     вечно — «выручка на час» и маржа проекта уезжали вслед за ней. */
+  { const _nw=Date.now();
+    (tt && !tt.error && tt.data ? tt.data : []).forEach(t => { trk[t.project_id]=(trk[t.project_id]||0)+cycWorkSec(t,_nw); }); }
+  /* Архив — это done, archived и closed. Здесь отсекался только done, и
+     закрытые проекты продолжали давать выручку: MRR «Финансов» расходился с
+     «Сводкой» и KPI на сумму всех закрытых договоров. */
+  const rows = (res.data||[]).filter(p=>!AG_ARCHIVED_ST[String((p&&p.status)||'')]).map(p => { const f=p.finance||{}; const tsec=trk[p.id]||0; const _mrr=Number(p.mrr)||0;
     return { id:p.id, name:p.name, service:p.service||'Прочее', status:p.status, cat:p.category||'—',
       tariff: p.tariff || (_mrr>=20000000?'Platinum':_mrr>=10000000?'Gold':_mrr>0?'Silver':'—'),
       logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(), logoUrl:p.logo_url||'',
@@ -63897,8 +64098,14 @@ window.tLoadFinance = async () => {
 /* ===== Авто-фиксация месячного снимка (тихо, при заходе в финансы) ===== */
 // Текущий месяц обновляем «живым» снимком; прошлый месяц фиксируем как точку
 // отсчёта, если его ещё нет. Никаких кнопок — история ведётся сама.
+window.tFinAutoSnapshot = tFinAutoSnapshot;   // проверяется пробой probe_guard
 async function tFinAutoSnapshot(snaps){
   if (!SB || !FINANCE.ready) return false;
+  /* Снимок месяца — строка уровня агентства с ключом (agency_id, period).
+     Сотрудник со scope='assigned' считает FINANCE по своим проектам, и его
+     сумма затирала агентскую историю: график MRR по месяцам показывал обвал,
+     которого не было, а восстановить прежнее значение неоткуда. */
+  if (FINANCE.scoped) return false;
   const me=(window.tMe&&window.tMe())||null; if(!me||!me.agency_id) return false;
   const now=new Date();
   const curP = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
