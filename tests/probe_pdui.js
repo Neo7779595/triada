@@ -21,6 +21,9 @@ const setup = () => {
   const TM = [
     { _id: 't1', name: 'Иван', color: '#E3B567', avatar: face('#6C5A3E') },
     { _id: 't2', name: 'Мадина', color: '#37E6C8', avatar: null },
+    /* Директор в команде нужен, чтобы список «кому что видно» было от кого
+       отсеивать: без него проверка «директоров тут нет» ничего не значит. */
+    { _id: 'd1', name: 'Директор', color: '#8A8FFF', avatar: null, is_director: true },
   ];
   const P = (id, name) => ({ id, name, logo: name[0], logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0,
     stages: '0 / 3', status: 'active', mrr: 0, cost: 0, tg_chat_id: null, contacts: null, ui: null,
@@ -177,8 +180,10 @@ const bar = () => ({
   });
   console.log('    ' + JSON.stringify(panel));
   ok('панель открылась', !!panel);
-  ok('три группы', panel.groups.length === 3, panel.groups.map(g => g.g));
-  ok('вкладки, кнопки панели и кнопки шапки — все', panel.groups.map(g => g.rows.length).join(',') === '7,4,3', panel.groups);
+  ok('четыре группы — включая «кому что видно»',
+    panel.groups.map(g => g.g).join(',') === 'tab,act,top,staff', panel.groups.map(g => g.g));
+  ok('вкладки, кнопки панели и кнопки шапки — все',
+    panel.groups.slice(0, 3).map(g => g.rows.length).join(',') === '7,4,3', panel.groups);
   ok('в заголовке — имя проекта', /APOLO COFFEE/.test(panel.sub), panel.sub);
 
   console.log('\n[C] скрыть вкладку');
@@ -306,6 +311,166 @@ const bar = () => ({
   ok('раскладка не осталась применённой', rej.ui === null, rej.ui);
   ok('вкладка вернулась в панель', rej.bar.indexOf('smm') >= 0 && rej.bar.length === 7, rej.bar);
   ok('о сбое сказали', /не сохранилась/.test(rej.toast), rej.toast);
+
+  console.log('\n[O] вид настраивают только директор и владелец');
+  const ROLE = await page.evaluate(async (r) => {
+    pd2Close();
+    window.agCanEditProject = () => true;
+    window.__me = Object.assign({ id: 'u1', full_name: 'кто-то', agency_id: 'AG' }, r);
+    PROJECTS[0].ui = null; openProject(0);
+    window.__toast = ''; pdUiOpen();
+    await new Promise(t => setTimeout(t, 60));
+    const out = { gear: !!document.querySelector('#pd-tabbar .pd-ui-btn'),
+      panel: !!document.querySelector('#ov-pd2 .modal.pdui-modal'), toast: window.__toast };
+    pd2Close();
+    return out;
+  }, { role: 'member', is_director: false });
+  ok('у обычного сотрудника кнопки «Вид» нет', ROLE.gear === false, ROLE);
+  ok('и панель ему не открыть', ROLE.panel === false && /владелец агентства и директор/.test(ROLE.toast), ROLE);
+
+  const DIR = await page.evaluate(async () => {
+    window.__me = { id: 'd1', full_name: 'директор', role: 'member', is_director: true, agency_id: 'AG' };
+    openProject(0); window.__toast = ''; pdUiOpen();
+    await new Promise(t => setTimeout(t, 60));
+    const out = { gear: !!document.querySelector('#pd-tabbar .pd-ui-btn'),
+      panel: !!document.querySelector('#ov-pd2 .modal.pdui-modal') };
+    pd2Close(); return out;
+  });
+  ok('директор кнопку видит и панель открывает', DIR.gear === true && DIR.panel === true, DIR);
+
+  /* Кнопки нет — значит и сохранить нечего: проверяем не вид, а само действие. */
+  const SILENT = await page.evaluate(async () => {
+    window.__me = { id: 'm2', full_name: 'сотрудник', role: 'member', is_director: false, agency_id: 'AG' };
+    PROJECTS[0].ui = null; openProject(0); window.__toast = '';
+    await pduiToggle('smm');
+    await new Promise(t => setTimeout(t, 40));
+    return { ui: PROJECTS[0].ui, toast: window.__toast,
+      bar: [...document.querySelectorAll('#pd-tabbar .pd-tab')].map(t => t.dataset.k) };
+  });
+  ok('сотрудник не может спрятать вкладку в обход кнопки',
+    SILENT.ui === null && SILENT.bar.length === 7, SILENT);
+  ok('и ему объяснили почему', /владелец агентства и директор/.test(SILENT.toast), SILENT.toast);
+
+  console.log('\n[P] кому какие вкладки видно');
+  const SET = await page.evaluate(async () => {
+    window.__me = { id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG' };
+    PROJECTS[0].ui = null; openProject(0); pdUiOpen();
+    await new Promise(t => setTimeout(t, 80));
+    const rows = [...document.querySelectorAll('.pdui-list[data-g="staff"] .pdui-staff')];
+    const first = rows[0];
+    return { людей: rows.length,
+      имена: rows.map(r => r.querySelector('.nm').textContent),
+      чипов: first ? first.querySelectorAll('.pdui-sc').length : 0,
+      всеОткрыты: first ? [...first.querySelectorAll('.pdui-sc')].every(c => c.classList.contains('on')) : false };
+  });
+  ok('в панели перечислены сотрудники', SET.людей === 2, SET);
+  ok('директоров в списке нет — им закрывать нечего', SET.имена.indexOf('Директор') < 0, SET.имена);
+  ok('у каждого — по чипу на видимую вкладку', SET.чипов === 7, SET);
+  ok('по умолчанию открыто всё', SET.всеОткрыты === true, SET);
+
+  const HIDE = await page.evaluate(async () => {
+    pduiStaffToggle('t1', 'smm');
+    pduiStaffToggle('t1', 'content');
+    await new Promise(t => setTimeout(t, 60));
+    return { записано: JSON.parse(JSON.stringify(PROJECTS[0].ui || {})),
+      порядокЦел: (PROJECTS[0].ui.order || []).length > 0,
+      общиеНеТронуты: (PROJECTS[0].ui.hidden || []).length === 0 };
+  });
+  ok('закрытое записано в раскладку по сотруднику',
+    (((HIDE.записано.staff || {}).t1 || {}).hidden || []).sort().join(',') === 'content,smm', HIDE.записано);
+  ok('общая раскладка при этом не изменилась', HIDE.общиеНеТронуты === true, HIDE.записано);
+
+  const SEEN = await page.evaluate(async () => {
+    pd2Close();
+    const бар = () => [...document.querySelectorAll('#pd-tabbar .pd-tab')].map(t => t.dataset.k);
+    const как = (me) => { window.__me = me; openProject(0); return бар(); };
+    const закрытый = как({ id: 't1', full_name: 'Иван', role: 'member', is_director: false, agency_id: 'AG' });
+    const другой   = как({ id: 't2', full_name: 'Мадина', role: 'member', is_director: false, agency_id: 'AG' });
+    const директор = как({ id: 'd1', full_name: 'Директор', role: 'member', is_director: true, agency_id: 'AG' });
+    const владелец = как({ id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG' });
+    return { закрытый, другой, директор, владелец };
+  });
+  ok('у сотрудника закрытые вкладки исчезли из панели',
+    SEEN.закрытый.indexOf('smm') < 0 && SEEN.закрытый.indexOf('content') < 0 && SEEN.закрытый.length === 5, SEEN.закрытый);
+  ok('у второго сотрудника всё на месте', SEEN.другой.length === 7, SEEN.другой);
+  ok('директор и владелец видят всё',
+    SEEN.директор.length === 7 && SEEN.владелец.length === 7, SEEN);
+
+  const BYPASS = await page.evaluate(async () => {
+    window.__me = { id: 't1', full_name: 'Иван', role: 'member', is_director: false, agency_id: 'AG' };
+    openProject(0); window.__toast = '';
+    pdTab('smm');
+    await new Promise(t => setTimeout(t, 60));
+    return { вкладка: pdTabCur, toast: window.__toast };
+  });
+  ok('закрытый раздел не открыть и по ссылке', BYPASS.вкладка !== 'smm', BYPASS);
+  ok('и человеку сказали, что раздел закрыт', /закрыт/.test(BYPASS.toast), BYPASS.toast);
+
+  const KEEP = await page.evaluate(async () => {
+    window.__me = { id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG' };
+    openProject(0);
+    pduiToggle('deadlines');                       // общая правка не должна стереть личные
+    pduiMove('tab', 0, 2);                          // и перетаскивание тоже
+    await new Promise(t => setTimeout(t, 60));
+    return JSON.parse(JSON.stringify(PROJECTS[0].ui || {}));
+  });
+  ok('общая правка не стирает список по сотрудникам',
+    (((KEEP.staff || {}).t1 || {}).hidden || []).length === 2, KEEP);
+  ok('и перетаскивание тоже', (KEEP.order || []).length > 0 && (KEEP.hidden || []).indexOf('deadlines') >= 0, KEEP);
+
+  const LAST = await page.evaluate(async () => {
+    PROJECTS[0].ui = null; openProject(0); window.__toast = '';
+    const tabs = ['stages', 'kanban', 'deadlines', 'board', 'content', 'smm', 'history'];
+    tabs.forEach(k => pduiStaffToggle('t1', k));
+    await new Promise(t => setTimeout(t, 60));
+    return { закрыто: (((PROJECTS[0].ui || {}).staff || {}).t1 || {}).hidden || [], toast: window.__toast };
+  });
+  ok('последнюю вкладку сотруднику закрыть нельзя', LAST.закрыто.length === 6, LAST);
+  ok('и об этом сказали', /Хотя бы одна вкладка/.test(LAST.toast), LAST.toast);
+
+  const CLR = await page.evaluate(async () => {
+    pduiStaffClear('t1');
+    await new Promise(t => setTimeout(t, 40));
+    const ui = PROJECTS[0].ui || {};
+    window.__me = { id: 't1', full_name: 'Иван', role: 'member', is_director: false, agency_id: 'AG' };
+    openProject(0);
+    const бар = [...document.querySelectorAll('#pd-tabbar .pd-tab')].map(t => t.dataset.k);
+    window.__me = { id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG' };
+    return { staff: ui.staff || {}, бар };
+  });
+  ok('«Открыть всё» убирает человека из списка ограничений',
+    !CLR.staff.t1 && CLR.бар.length === 7, CLR);
+
+  console.log('\n[Q] директору и владельцу закрыть нельзя');
+  const IMMUNE = await page.evaluate(async () => {
+    /* Записываем ограничение прямо в раскладку — как если бы оно туда попало
+       из старой версии или чужой рукой. Владелец и директор обязаны видеть
+       всё: иначе настройкой вида можно закрыть саму настройку вида. */
+    window.__me = { id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG' };
+    PROJECTS[0].ui = { order: [], hidden: [],
+      staff: { u1: { hidden: ['smm', 'content'] }, d1: { hidden: ['smm', 'content'] },
+               t2: { hidden: ['smm'] } } };
+    const бар = () => [...document.querySelectorAll('#pd-tabbar .pd-tab')].map(t => t.dataset.k);
+    openProject(0);
+    const владелец = бар();
+    pdUiOpen(); await new Promise(t => setTimeout(t, 80));
+    const вРедакторе = [...document.querySelectorAll('.pdui-list[data-g="tab"] .pdui-row')]
+      .filter(r => !r.classList.contains('off')).map(r => r.dataset.k);
+    pd2Close();
+    window.__me = { id: 'd1', full_name: 'Директор', role: 'member', is_director: true, agency_id: 'AG' };
+    openProject(0);
+    const директор = бар();
+    window.__me = { id: 't2', full_name: 'Мадина', role: 'member', is_director: false, agency_id: 'AG' };
+    openProject(0);
+    const сотрудник = бар();
+    window.__me = { id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG' };
+    return { владелец, директор, сотрудник, вРедакторе };
+  });
+  ok('владелец видит все вкладки, что бы ни было записано', IMMUNE.владелец.length === 7, IMMUNE.владелец);
+  ok('директор тоже', IMMUNE.директор.length === 7, IMMUNE.директор);
+  ok('а обычному сотруднику запись действует', IMMUNE.сотрудник.length === 6, IMMUNE.сотрудник);
+  ok('и в редакторе показана раскладка проекта, а не глазами открывшего',
+    IMMUNE.вРедакторе.length === 7, IMMUNE.вРедакторе);
 
   console.log('\n[N] ошибки');
   ok('нет ошибок страницы', bad.length === 0, bad.slice(0, 3));
