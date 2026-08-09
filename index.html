@@ -58734,13 +58734,37 @@ window.tgBannerUpload = async (file) => {
     toast('Загрузка баннера…');
     const {error}=await SB.storage.from('project-logos').upload(path,file,{upsert:true,contentType:file.type||undefined}); if(error)throw error;
     const {data}=SB.storage.from('project-logos').getPublicUrl(path); const url=data.publicUrl;
-    const {error:e2}=await SB.from('agencies').update({tg_banner_url:url}).eq('id',me.agency_id); if(e2)throw e2;
+    /* Записываем и ПРОВЕРЯЕМ, что запись прошла. Права на настройки агентства
+       есть только у владельца, а картинку в хранилище кладёт любой, кто может
+       править проекты. Получалось так: файл улетал, строка в базе не менялась,
+       ошибки не было (политика доступа просто не находит подходящей строки и
+       молча обновляет ноль строк) — и человек видел «Баннер загружен», а после
+       перезагрузки пусто. Так накопилось четыре осиротевших файла. */
+    const {data:upd,error:e2}=await SB.from('agencies').update({tg_banner_url:url}).eq('id',me.agency_id).select('id');
+    if(e2) throw e2;
+    if(!upd || !upd.length){
+      try{ await SB.storage.from('project-logos').remove([path]); }catch(_){}   // мусор за собой не оставляем
+      toast('Баннер меняет владелец агентства — у вашей роли нет прав');
+      return;
+    }
+    /* Прежний баннер убираем из хранилища: иначе каждая замена оставляет
+       файл на пару мегабайт, который уже никто не откроет. */
+    const _old=String(me.tg_banner_url||'');
+    if(_old && _old.indexOf('/project-logos/')>0){
+      const _oldPath=_old.split('/project-logos/')[1];
+      if(_oldPath && _oldPath!==path){ try{ await SB.storage.from('project-logos').remove([decodeURIComponent(_oldPath.split('?')[0])]); }catch(_){} }
+    }
     me.tg_banner_url=url; toast('Баннер загружен'); if(typeof tgTeamModal==='function') tgTeamModal();
   }catch(e){ toast('Ошибка: '+(e.message||e)); }
 };
 async function tgBannerRemove(){
   const me=(window.tMe&&window.tMe())||null; if(!me||!me.agency_id||!SB) return;
-  try{ await SB.from('agencies').update({tg_banner_url:null}).eq('id',me.agency_id); me.tg_banner_url=''; toast('Баннер убран'); if(typeof tgTeamModal==='function') tgTeamModal(); }catch(e){ toast('Ошибка'); }
+  try{
+    const {data:upd,error}=await SB.from('agencies').update({tg_banner_url:null}).eq('id',me.agency_id).select('id');
+    if(error) throw error;
+    if(!upd || !upd.length){ toast('Баннер меняет владелец агентства — у вашей роли нет прав'); return; }   // та же молчаливая политика, что и при загрузке
+    me.tg_banner_url=''; toast('Баннер убран'); if(typeof tgTeamModal==='function') tgTeamModal();
+  }catch(e){ toast('Ошибка'); }
 }
 window.tgBannerRemove=tgBannerRemove;
 let ME = null; window.tMe = () => ME;
