@@ -23165,7 +23165,12 @@ const PKS_PRESETS = [
   { id:'all', lbl:'Всё время',days:null },
 ];
 
-function _pksNum(v){ const x=new Date(v).getTime(); return isNaN(x)?null:x; }
+function _pksNum(v){
+  /* new Date(null) — это не «нет данных», а первое января 1970-го. Пустое
+     completed_at превращалось в дату закрытия, задача считалась закрытой,
+     срок у неё не считался, а в датах всплывал 1970 год. */
+  if(v==null || v==='') return null;
+  const x=new Date(v).getTime(); return isNaN(x)?null:x; }
 function _pksMedian(a){ const s=a.filter(x=>x!=null&&!isNaN(x)).slice().sort((x,y)=>x-y); const n=s.length;
   if(!n) return null; return n%2 ? s[(n-1)/2] : (s[n/2-1]+s[n/2])/2; }
 function _pksAvg(a){ const s=a.filter(x=>x!=null&&!isNaN(x)); return s.length? s.reduce((x,y)=>x+y,0)/s.length : null; }
@@ -23229,11 +23234,17 @@ function pkStatsBuild(tasks, hist){
        бы из статистики совсем. */
     const doneAt = isDone ? (lastDone!=null?lastDone:_pksNum(t.completed_at)) : null;
 
-    const leadMs  = (doneAt!=null && createdAt!=null   && doneAt>=createdAt)   ? (doneAt-createdAt)   : null;
-    const cycleMs = (doneAt!=null && firstActive!=null && doneAt>=firstActive) ? (doneAt-firstActive) : null;
+    /* Активная фаза не может начаться раньше, чем задача появилась. Если
+       журнал говорит обратное — а так бывает, когда запись о переходе старше
+       самой задачи, — берём момент создания. Иначе время цикла оказывается
+       длиннее времени выполнения, хотя цикл — его часть, и на экране рядом
+       стоят два числа, из которых меньшее больше большего. */
+    const actFrom = (firstActive!=null && createdAt!=null) ? Math.max(firstActive, createdAt) : firstActive;
+    const leadMs  = (doneAt!=null && createdAt!=null && doneAt>=createdAt) ? (doneAt-createdAt) : null;
+    const cycleMs = (doneAt!=null && actFrom!=null   && doneAt>=actFrom)   ? (doneAt-actFrom)   : null;
 
     return { id:t.id, title:String(t.title||'—'), status:String(t.status||''),
-      createdAt, doneAt, firstActive, leadMs, cycleMs, backs,
+      createdAt, doneAt, firstActive, actFrom, leadMs, cycleMs, backs,
       assignee:t.assignee_id||null, assignees:(Array.isArray(t.assignees)&&t.assignees.length)?t.assignees:(t.assignee_id?[t.assignee_id]:[]),
       stage:t.stage_id||null, difficulty:t.difficulty||null, evt:hs.length };
   });
@@ -23325,7 +23336,12 @@ function pkStatsHTML(){
   const sel=done.filter(r=>r.doneAt>=R.from && r.doneAt<R.to);
   const leads=sel.map(r=>r.leadMs).filter(x=>x!=null);
   const cycles=sel.map(r=>r.cycleMs).filter(x=>x!=null);
-  const noCycle=sel.length-cycles.length;
+  /* Задача может не попасть в цикл по двум разным причинам: её ни разу не
+     брали в работу — или журнал противоречит сам себе. Приписка называла
+     только первую, поэтому считаем их порознь и молчим, когда сказать
+     нечего честного. */
+  const noCycle=sel.filter(r=>r.cycleMs==null && r.firstActive==null).length;
+  const oddCycle=sel.length-cycles.length-noCycle;
 
   /* Окна выработки отсчитываем от начала сегодняшнего дня минус N-1 дней —
      «за 3 дня» это позавчера, вчера и сегодня целиком, а не 72 часа назад. */
@@ -23336,8 +23352,16 @@ function pkStatsHTML(){
   const spanDays=Math.max(1, Math.round(spanMs/86400000));
   const perDay=sel.length? Math.round(sel.length/spanDays*10)/10 : 0;
 
-  const openN=rows.filter(r=>r.doneAt==null);
-  const cnt=st=>openN.filter(r=>r.status===st).length;
+  /* Незавершённые определяем по статусу, а не по отсутствию даты закрытия:
+     у закрытой задачи без записи в журнале и без completed_at даты нет, и
+     она попадала в «незавершённые», не попав при этом ни в одну из трёх
+     плиток — сумма переставала сходиться с заголовком. */
+  const openN=rows.filter(r=>r.status!=='done');
+  /* Всё, что не в работе и не на утверждении, — очередь. Статусы вроде
+     «на паузе» иначе исчезали бы из всех трёх плиток. */
+  const cnt=st=> st==='wait'
+    ? openN.filter(r=>r.status!=='active'&&r.status!=='review').length
+    : openN.filter(r=>r.status===st).length;
 
   const chips=PKS_PRESETS.map(pr=>`<button class="pks-chip${(!S.month&&S.period===pr.id)?' on':''}" onclick="pkStatsSetPeriod('${a(pr.id)}')">${e(pr.lbl)}</button>`).join('');
 
@@ -23366,6 +23390,7 @@ function pkStatsHTML(){
         <div class="pks-card-s">от первого перевода «в работу» до готовности — активная фаза</div>
         ${dist(cycles)}
         ${noCycle?`<div class="pks-card-warn">${noCycle} ${_pksPl(noCycle,'задача закрыта','задачи закрыты','задач закрыто')} из очереди, без отметки «в работе» — в цикл не считаем</div>`:''}
+        ${oddCycle?`<div class="pks-card-warn">${oddCycle} ${_pksPl(oddCycle,'задача','задачи','задач')} с противоречием в журнале: отметка «в работе» позже готовности — в цикл не считаем</div>`:''}
       </div>
     </div>
   </section>`;
@@ -25039,7 +25064,8 @@ function renderPd(){
               <button class="pk-addbtn" onclick="event.stopPropagation();pdNewTask('${st}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Задача</button>
             </div>`}
           </div>`; };
-      const totalN=T.length, doneN=byst('done').length, activeN=byst('active').length;
+      const _byStAll=st=>T.filter(t=>t.status===st).length;
+      const totalN=T.length, doneN=_byStAll('done'), activeN=_byStAll('active');
       const pctDone=totalN?Math.round(doneN/totalN*100):0;
       const totalSec=T.reduce((a,t)=>a+_taskElapsed(t),0);
       /* «Сегодня» = закрытые за сутки записи журнала + сегодняшняя часть идущих
@@ -25050,8 +25076,10 @@ function renderPd(){
       T.forEach(function(t){ if(t.timer_started && t.status==='active'){
         const st=new Date(t.timer_started).getTime();
         if(isFinite(st)) todaySec+=Math.max(0,Math.round((Date.now()-Math.max(st,_dayMs))/1000)); } });
-      const _t0=new Date(new Date().toDateString());
-      const overdueN=T.filter(t=>t.status!=='done'&&t.due_date&&new Date(String(t.due_date).slice(0,10)+'T00:00:00')<_t0).length;
+      const _now=Date.now();
+      const overdueN=T.filter(t=>(typeof ovOverMoment==='function')
+        ? ovOverMoment(t.status,t.due_date,t.due_time,_now)
+        : (t.status!=='done'&&t.due_date&&new Date(String(t.due_date).slice(0,10)+'T23:59:59').getTime()<_now)).length;
       const strip=`<div class="pk-strip">
         <div class="pk-mx"><div class="l">Сегодня</div><div class="v pk-today-live ${todaySec?'ac':'mut'}">${pkFmtDur(todaySec)}</div><div class="s">за сегодня · всего ${pkFmtDur(totalSec)}</div></div>
         <div class="pk-mx"><div class="l">В работе</div><div class="v ${activeN?'ac':'mut'}">${activeN}</div><div class="s">активных задач</div></div>
