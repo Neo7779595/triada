@@ -22569,9 +22569,10 @@ const PDUI_ACTS=[
   {k:'telegram', l:'Telegram',  d:'чат проекта и уведомления'},
 ];
 const PDUI_TOP=[
-  {k:'calendar', l:'Календарь', d:'календарь проекта в Google'},
-  {k:'drive',    l:'Диск',      d:'папка проекта на Google Диске'},
-  {k:'time',     l:'Время',     d:'сколько всего отработано по проекту'},
+  {k:'calendar', l:'Календарь',  d:'календарь проекта в Google'},
+  {k:'drive',    l:'Диск',       d:'папка проекта на Google Диске'},
+  {k:'stats',    l:'Статистика', d:'сроки, цикл и выработка по проекту'},
+  {k:'time',     l:'Время',      d:'сколько всего отработано по проекту'},
 ];
 const PDUI_GROUPS=[
   {g:'tab', t:'Вкладки', s:'разделы проекта — порядок слева направо'},
@@ -22664,6 +22665,7 @@ function pduiEnsureTab(p){
 function pduiApplyTop(p){
   const set=function(id,on){ const el=document.getElementById(id); if(el) el.style.display=on?'':'none'; };
   set('pd-hdr-time',  pduiIsOn(p,'time'));
+  set('pd-hdr-stat',  pduiIsOn(p,'stats'));
   set('pd-hdr-cal',   !!window._pdGoogleOn && pduiIsOn(p,'calendar'));
   set('pd-hdr-drive', !!window._pdGoogleOn && pduiIsOn(p,'drive'));
 }
@@ -22816,14 +22818,19 @@ function pduiStaffList(){
 function pduiStaffRowsHTML(p){
   const people=pduiStaffList();
   if(!people.length) return '<div class="pdui-empty">Сотрудников пока нет. Как только они появятся в команде, здесь можно будет закрыть каждому лишние разделы.</div>';
-  const tabs=pduiGroup(p,'tab',true).filter(function(x){ return !x.hidden; });
+  /* Показываем всё, что открыто в проекте: вкладки, кнопки в панели и кнопки
+     в шапке. Раньше в списке были одни вкладки — а закрыть человеку доступ
+     к документам, контактам или папке на Диске хочется ровно так же, и
+     непонятно было, почему этих разделов в списке нет. Скрытое для всех не
+     показываем: закрывать лично то, чего и так никто не видит, незачем. */
+  const items=pduiLayout(p,true).filter(function(x){ return !x.hidden; });
   return people.map(function(m){
     const uid=String(m._id);
     const off=pduiStaffHidden(p,uid);
-    const chips=tabs.map(function(t){
+    const chips=items.map(function(t){
       const hidden=off.indexOf(t.k)>=0;
       return '<button type="button" class="pdui-sc'+(hidden?'':' on')+'" aria-pressed="'+(hidden?'false':'true')+'"'
-        +' title="'+(hidden?'Сейчас закрыт — нажмите, чтобы открыть':'Сейчас открыт — нажмите, чтобы закрыть')+'"'
+        +' title="'+_ddA((hidden?'Сейчас закрыт — нажмите, чтобы открыть: ':'Сейчас открыт — нажмите, чтобы закрыть: ')+t.l)+'"'
         +' onclick="pduiStaffToggle(\''+_ddA(uid)+'\',\''+_ddA(t.k)+'\')">'+_ddH(t.l)+'</button>';
     }).join('');
     const note=off.length ? ('закрыто: '+off.length) : 'видит всё';
@@ -22845,7 +22852,7 @@ function pduiPanelHTML(){
       +'<div class="pdui-list" data-g="'+G.g+'">'+pduiRowsHTML(p,G.g)+'</div></div>';
   }).join('')
   +'<div class="pdui-grp"><div class="pdui-grp-h"><span class="t">Кому что видно</span>'
-  +'<span class="s">закрытая вкладка исчезает у этого сотрудника и только в этом проекте</span></div>'
+  +'<span class="s">закрытый раздел исчезает у этого сотрудника и только в этом проекте</span></div>'
   +'<div class="pdui-list" data-g="staff">'+pduiStaffRowsHTML(p)+'</div></div>';
   return '<div class="modal pdui-modal"><button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>'
     +'<div class="pdui-h"><div class="pdui-ttl">Шапка проекта</div>'
