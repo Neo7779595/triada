@@ -7222,6 +7222,11 @@ button.pd-time:active{transform:translateY(1px)}
   background:linear-gradient(90deg,#ececec 25%,#f6f6f6 37%,#ececec 63%);background-size:400% 100%;animation:cdocSk 1.25s ease infinite}
 @keyframes cdocSk{0%{background-position:100% 50%}100%{background-position:0 50%}}
 .cdoc-note{padding:30px 20px;text-align:center;color:var(--txt-3);font-size:13px;line-height:1.6}
+/* Загруженный файл — своя метка: не договор и не акт, выделять цветом нечего. */
+.cdoc-kind.upload{background:rgba(255,255,255,.045);color:var(--txt-2);border-color:var(--line)}
+/* Картинка показывается целиком и по центру: обрезать чужой скан нельзя —
+   именно на срезанном краю обычно и стоит подпись. */
+.cdoc-img{display:block;max-width:100%;max-height:min(78vh,940px);margin:0 auto;border-radius:9px;background:#fff}
 @media(prefers-reduced-motion:reduce){.cdoc-sk{animation:none}}
 @media(max-width:768px){.cdoc-grid{grid-template-columns:1fr}.cdoc-hero{padding:15px}.cdoc-hero h2{font-size:17px}.cdocv-body{padding:10px}}
 .pd-newbtn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(0,0,0,.05)),var(--accent);color:var(--accent-ink);font-weight:600;font-size:14px;letter-spacing:.01em;border:0;border-radius:9px;padding:9px 16px;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 0 rgba(0,0,0,.18),0 6px 18px -8px rgba(55,230,200,.55);transition:transform .16s var(--ease),box-shadow .16s var(--ease),filter .16s var(--ease)}
@@ -52273,7 +52278,11 @@ async function giDriveAll(){
    отдельно ничего раздавать не нужно.
    ───────────────────────────────────────────────────────────── */
 const PDOC={ tpl:null, busy:false, edit:null };
-const _pdocKindName=k=>({contract:'Договор',act:'Акт',invoice:'Счёт'}[k]||'Документ');
+const _pdocKindName=k=>({contract:'Договор',act:'Акт',invoice:'Счёт',upload:'Файл'}[k]||'Документ');
+/* Размер показываем только у загруженных: у собранных документов его нет —
+   они живут на Диске, и место там считает не наша база. */
+const _pdocSize=n=>{ n=+n||0; if(!n) return ''; if(n<1024) return n+' Б';
+  if(n<1048576) return Math.round(n/1024)+' КБ'; return (n/1048576).toFixed(1)+' МБ'; };
 const _pdocVal=id=>{ const el=document.getElementById(id); return el?String(el.value||'').trim():''; };
 /** Только настоящий владелец: реквизиты агентства директору менять нельзя. */
 function _pdocIsOwner(){ const me=(window.tMe&&window.tMe())||null; return !me || String(me.role||'')==='agency_owner' || String(me.role||'')==='superadmin'; }
@@ -52283,7 +52292,7 @@ async function pdDocsLoad(p){
   try{
     if(!window.LIVE||!window.SB){ p._docs=[]; PDOC.tpl=PDOC.tpl||[]; return; }
     const [d,t]=await Promise.all([
-      SB.from('project_documents').select('id,kind,number,title,url,created_at,client_visible').eq('project_id',p.id).order('created_at',{ascending:false}),
+      SB.from('project_documents').select('id,kind,number,title,url,created_at,client_visible,storage_path,mime,size_bytes').eq('project_id',p.id).order('created_at',{ascending:false}),
       PDOC.tpl?Promise.resolve({data:PDOC.tpl}):SB.from('doc_templates').select('id,kind,name,sort').is('archived_at',null).order('sort')
     ]);
     p._docs=d.data||[]; PDOC.tpl=t.data||[];
@@ -52309,6 +52318,7 @@ function _pdDocsHTML(p){
       <div class="s">${escH(sub)}</div>
     </div>
     <div class="pdocs-acts">${make}
+      <button class="pdoc-sec" type="button" onclick="pdDocUpload()" title="Загрузить готовый файл: подписанный скан, счёт, доверенность"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>Загрузить свой</span></button>
       ${owner?'<button class="pdoc-sec" type="button" onclick="pdocReqOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Реквизиты</button>':''}
       ${owner?'<button class="pdoc-sec" type="button" onclick="pdocTplOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><path d="M14 17.5h7M17.5 14v7"/></svg>Шаблоны</button>':''}
     </div></div>`;
@@ -52318,17 +52328,18 @@ function _pdDocsHTML(p){
   const rows=docs.length?`<div class="pdoc-list">`+docs.map(d=>{
     const k=_pdocKindColor(d.kind);
     const dt=escH(_dDateFull?_dDateFull(d.created_at):String(d.created_at).slice(0,10));
-    return `<div class="pdoc-card" style="--k:${k}" role="button" tabindex="0" onclick="pdDocOpen('${_ddJ(d.url)}')" onkeydown="if(event.key==='Enter'){pdDocOpen('${_ddJ(d.url)}')}" title="Открыть в Google Документах">
+    const up=!!d.storage_path;                       // загружен нами, а не собран из шаблона
+    return `<div class="pdoc-card" style="--k:${k}" role="button" tabindex="0" onclick="pdDocOpenAny('${_ddJ(d.id)}')" onkeydown="if(event.key==='Enter'){pdDocOpenAny('${_ddJ(d.id)}')}" title="${up?'Открыть файл':'Открыть в Google Документах'}">
       <span class="pdoc-ic">${_pdocKindIcon(d.kind)}</span>
       <div class="pdoc-b">
         <div class="pdoc-nm">${escH(d.title)}</div>
-        <div class="pdoc-meta"><span>${escH(_pdocKindName(d.kind))}</span><span class="num">№ ${escH(d.number||'—')}</span><span class="dt"></span><span>${dt}</span></div>
+        <div class="pdoc-meta"><span>${escH(_pdocKindName(d.kind))}</span><span class="num">${up?escH(_pdocSize(d.size_bytes)||'файл'):'№ '+escH(d.number||'—')}</span><span class="dt"></span><span>${dt}</span></div>
       </div>
       <span class="pdoc-vis${d.client_visible?' on':''}"><i></i>${d.client_visible?'виден клиенту':'только агентство'}</span>
       <div class="pdoc-actions">
         <button class="pdoc-act eye${d.client_visible?' on':''}" type="button" title="${d.client_visible?'Клиент видит этот документ в своём кабинете. Нажмите, чтобы скрыть':'Показать документ клиенту в его кабинете — только на просмотр'}" onclick="event.stopPropagation();pdDocShare('${d.id}',${d.client_visible?'false':'true'})">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>${d.client_visible?'':'<path d="M2 2l20 20"/>'}</svg></button>
-        <button class="pdoc-act" type="button" title="Открыть в Google Документах" onclick="event.stopPropagation();pdDocOpen('${_ddJ(d.url)}')">
+        <button class="pdoc-act" type="button" title="${up?'Открыть файл в новой вкладке':'Открыть в Google Документах'}" onclick="event.stopPropagation();${up?`pdDocOpenAny('${_ddJ(d.id)}')`:`pdDocOpen('${_ddJ(d.url)}')`}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
         <button class="pdoc-act del" type="button" title="Убрать из списка" onclick="event.stopPropagation();pdDocDel('${d.id}')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -52340,14 +52351,18 @@ function _pdDocsHTML(p){
       <b>Документов по проекту пока нет</b><span>Нажмите «Договор» или «Акт» — название, номер, реквизиты и данные проекта подставятся сами, файл появится здесь и на Google Диске.</span></div>`;
   return head+rows+`<div class="pdoc-note">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-    <span>Файлы лежат на Google Диске владельца, в закрытой папке «Договоры и акты» → «${escH(p.name||'проект')}». Команда проекта их не видит — только те, кому владелец включил доступ к договорам.</span></div>`;
+    <span>Собранные документы лежат на Google Диске владельца, в закрытой папке «Договоры и акты» → «${escH(p.name||'проект')}». Загруженные файлы — в закрытом хранилище платформы, ссылка на них подписывается на минуту и каждый раз заново. Команда проекта не видит ни те, ни другие — только те, кому владелец включил доступ к договорам.</span></div>`;
 }
 /* Тип документа — свой цвет и свой значок: договор, акт и счёт различаются
    с одного взгляда, не вчитываясь в подпись. */
 function _pdocKindColor(k){
-  return k==='act' ? '#8A8FFF' : k==='invoice' ? '#E3B567' : 'var(--accent)';
+  /* Загруженный файл не выделяем цветом: он не отдельный вид документа,
+     а способ его получить — красить его наравне с договором значило бы
+     придумать смысл там, где его нет. */
+  return k==='act' ? '#8A8FFF' : k==='invoice' ? '#E3B567' : k==='upload' ? '#8C93A0' : 'var(--accent)';
 }
 function _pdocKindIcon(k){
+  if(k==='upload') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
   if(k==='act') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l2 2 4-4"/><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/></svg>';
   if(k==='invoice') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M8 17c1.6-1.2 2.4-2.6 2.4-4.2 0-.9-.5-1.4-1.1-1.4-.7 0-1.2.6-1.2 1.6 0 2 2.2 3.2 4 3.2.9 0 1.6-.2 2.1-.5"/></svg>';
@@ -52392,6 +52407,81 @@ async function pdDocCreate(tplId){
   finally{ PDOC.busy=false; }
 }
 
+/* ─── Загрузка готового файла ───────────────────────────────────────────
+   Договоры и акты платформа собирает сама, но в жизни есть подписанный скан,
+   счёт от подрядчика, доверенность. Такой файл кладём в закрытую корзину
+   хранилища, а не на Google Диск: Диск может быть не подключён, и тогда
+   возможности приложить документ не было бы вовсе.
+
+   Клиенту путь к файлу не показывается никогда — за файлом он ходит через
+   серверную функцию, которая каждый раз сверяет право. */
+const PDOC_MAX = 25 * 1024 * 1024;
+
+function pdDocUpload(){
+  const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
+  if(!p){ toast('Сначала откройте проект'); return; }
+  if(!(window.LIVE&&window.SB)){ toast('Загрузка работает только в онлайн-режиме'); return; }
+  const inp=document.createElement('input');
+  inp.type='file'; inp.style.display='none';
+  inp.onchange=function(){ const f=inp.files&&inp.files[0]; inp.remove(); if(f) _pdDocPut(p,f); };
+  document.body.appendChild(inp); inp.click();
+}
+
+async function _pdDocPut(p, file){
+  const me=(window.tMe&&window.tMe())||null;
+  if(!me||!me.agency_id){ toast('Профиль ещё загружается'); return; }
+  if(file.size>PDOC_MAX){ toast('Файл больше 25 МБ — столько хранилище не примет'); return; }
+
+  const dot=String(file.name||'').lastIndexOf('.');
+  const ext=(dot>0?String(file.name).slice(dot+1):'').replace(/[^\w]+/g,'').slice(0,12).toLowerCase();
+  const rand=Math.random().toString(36).slice(2,10);
+  const path=me.agency_id+'/'+p.id+'/'+Date.now()+'_'+rand+(ext?('.'+ext):'');
+  const title=String(file.name||'Документ').replace(/\.[^.]+$/,'').slice(0,120)||'Документ';
+
+  toast('Загружаю файл…');
+  try{
+    const up=await SB.storage.from('project-docs')
+      .upload(path, file, { upsert:false, contentType:file.type||undefined });
+    if(up.error) throw up.error;
+
+    /* Запись проверяем по вернувшейся строке: при отказе правил доступа
+       Supabase отвечает успехом и нулём строк, и без этой проверки файл
+       остался бы в хранилище, а в списке не появился бы ничего. */
+    const { data:row, error } = await SB.from('project_documents').insert({
+      agency_id: me.agency_id, project_id: p.id, kind: 'upload',
+      title: title, storage_path: path, mime: file.type||'application/octet-stream',
+      size_bytes: file.size||0, created_by: me.id, client_visible: false,
+    }).select('id,kind,number,title,url,created_at,client_visible,storage_path,mime,size_bytes');
+    if(error) throw error;
+    if(!row||!row.length){
+      try{ await SB.storage.from('project-docs').remove([path]); }catch(_e){}
+      toast('Документы вам не открыты — загрузка отменена');
+      return;
+    }
+    p._docs=[row[0]].concat(p._docs||[]);
+    toast('Файл добавлен. Клиенту он пока не виден');
+    if(pdTabCur==='docs' && typeof renderPd==='function') renderPd();
+  }catch(e){
+    try{ await SB.storage.from('project-docs').remove([path]); }catch(_e){}
+    toast('Не удалось загрузить: '+String((e&&e.message)||e));
+  }
+}
+
+/* Открыть документ из карточки проекта. У созданных из шаблона есть ссылка на
+   Google, у загруженных её нет и быть не должно — им подписываем временную. */
+async function pdDocOpenAny(id){
+  const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
+  const d=((p&&p._docs)||[]).find(x=>String(x.id)===String(id));
+  if(!d) return;
+  if(!d.storage_path){ pdDocOpen(d.url); return; }
+  try{
+    const { data, error } = await SB.storage.from('project-docs').createSignedUrl(d.storage_path, 120);
+    if(error) throw error;
+    window.open(data.signedUrl,'_blank','noopener');
+  }catch(e){ toast('Файл недоступен: '+String((e&&e.message)||e)); }
+}
+window.pdDocUpload=pdDocUpload; window.pdDocOpenAny=pdDocOpenAny;
+
 /* Показать документ клиенту. Ссылку на Google не отдаём никогда —
    в кабинете клиента он открывается как PDF-снимок, править нечего. */
 async function pdDocShare(id,on){
@@ -52402,18 +52492,26 @@ async function pdDocShare(id,on){
       .update({ client_visible:val, shared_at: val?new Date().toISOString():null }).eq('id',id);
     if(error) throw error;
     (p._docs||[]).forEach(d=>{ if(String(d.id)===String(id)) d.client_visible=val; });
-    toast(val?'Документ виден клиенту — только на просмотр':'Документ скрыт от клиента');
+    const _up=((p._docs||[]).find(d=>String(d.id)===String(id))||{}).storage_path;
+    toast(val?(_up?'Файл виден клиенту — только на просмотр и скачивание':'Документ виден клиенту — только на просмотр')
+             :(_up?'Файл скрыт от клиента':'Документ скрыт от клиента'));
     if(pdTabCur==='docs') renderPd();
   }catch(e){ toast('Не удалось изменить: '+String(e.message||e)); }
 }
 
 async function pdDocDel(id){
   const p=PROJECTS[pdIdx]; if(!p) return;
+  const doc=(p._docs||[]).find(d=>String(d.id)===String(id));
   try{
     const { error } = await SB.from('project_documents').delete().eq('id',id);
     if(error) throw error;
+    /* Загруженный файл живёт в нашем хранилище, и без него запись — единственный
+       след: удаляем следом, иначе корзина копит файлы, на которые никто уже не
+       смотрит. Документ из шаблона остаётся на Диске: он там не один, папку
+       ведёт владелец, и стирать чужое молча мы не вправе. */
+    if(doc&&doc.storage_path){ try{ await SB.storage.from('project-docs').remove([doc.storage_path]); }catch(_e){} }
     p._docs=(p._docs||[]).filter(d=>String(d.id)!==String(id));
-    toast('Убрал из списка. Сам файл остался на Google Диске');
+    toast(doc&&doc.storage_path?'Документ удалён вместе с файлом':'Убрал из списка. Сам файл остался на Google Диске');
     if(pdTabCur==='docs') renderPd();
   }catch(e){ toast('Не удалось убрать: '+String(e.message||e)); }
 }
@@ -53316,12 +53414,42 @@ window.clOpenReport=function(id){
    и только как PDF-снимок: сам файл лежит в закрытой папке на Диске
    агентства, наружу уходит копия страниц. Изменить её нельзя. */
 const CLDOC = { cache:{}, open:null };
-const _clDocKind = k => ({contract:'Договор', act:'Акт', invoice:'Счёт'}[k] || 'Документ');
+const _clDocKind = k => ({contract:'Договор', act:'Акт', invoice:'Счёт', upload:'Файл'}[k] || 'Документ');
 const _clDocIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M9 13h6M9 17h4"/></svg>';
 const _clCalIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
 const _clArrow  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 const _clPlural = (n,a,b,c)=>{ const t=n%100,o=n%10; return (t>10&&t<20)?c:(o===1?a:(o>=2&&o<=4?b:c)); };
 const _clDate = s => (typeof _dDateFull==='function' ? _dDateFull(s) : String(s||'').slice(0,10));
+
+/* Формат подписываем по типу файла, а не словом «PDF» на всём подряд. Собранный
+   документ всегда PDF, а загруженный может оказаться сканом, таблицей или
+   архивом — и подпись «PDF» на архиве врала бы в самом заметном месте карточки.
+   Пустой тип означает документ, собранный нами: он PDF по построению. */
+const _CL_FMT = {
+  'application/pdf':'PDF',
+  'image/jpeg':'JPG', 'image/pjpeg':'JPG', 'image/png':'PNG', 'image/webp':'WEBP',
+  'image/gif':'GIF', 'image/heic':'HEIC', 'image/heif':'HEIF', 'image/svg+xml':'SVG',
+  'application/msword':'DOC', 'application/vnd.ms-excel':'XLS', 'application/vnd.ms-powerpoint':'PPT',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'DOCX',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'XLSX',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation':'PPTX',
+  'application/vnd.oasis.opendocument.text':'ODT', 'application/vnd.oasis.opendocument.spreadsheet':'ODS',
+  'text/plain':'TXT', 'text/csv':'CSV', 'text/html':'HTML',
+  'application/zip':'ZIP', 'application/x-zip-compressed':'ZIP',
+  'application/x-rar-compressed':'RAR', 'application/vnd.rar':'RAR', 'application/x-7z-compressed':'7Z',
+  'audio/mpeg':'MP3', 'video/mp4':'MP4', 'video/quicktime':'MOV',
+};
+const _clMime = m => String(m||'').split(';')[0].trim().toLowerCase();
+const _clFmt = m => { const t=_clMime(m); if(!t) return 'PDF';
+  if(_CL_FMT[t]) return _CL_FMT[t];
+  const sub=(t.split('/')[1]||'').replace(/^x-/,'').replace(/\+.*$/,'');
+  return (sub.slice(0,6) || 'ФАЙЛ').toUpperCase(); };
+/* Расширение для скачивания берём из того же словаря: имя файла без расширения
+   система откроет неизвестно чем. Многобуквенные подписи вроде «ФАЙЛ» в имя не
+   пускаем — это подпись для глаза, а не расширение. */
+const _clExt = m => { const f=_clFmt(m); return /^[A-Z0-9]{2,4}$/.test(f) ? f.toLowerCase() : 'bin'; };
+const _clIsImg = m => /^image\//.test(_clMime(m)) && _clMime(m) !== 'image/svg+xml';
+const _clIsPdf = m => { const t=_clMime(m); return !t || t==='application/pdf'; };
 
 function renderClDocs(){
   const P=window.CLP, docs=(P&&P.documents)||[];
@@ -53335,16 +53463,18 @@ function renderClDocs(){
     return;
   }
   const cnt=k=>docs.filter(d=>String(d.kind||'contract')===k).length;
+  const nUp=cnt('upload');
   const last=docs.slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0];
   const stat=(n,w)=>n?`<div class="cdoc-stat"><b>${n}</b><span>${escH(w)}</span></div>`:'';
   const hero=`<div class="cdoc-hero">
     <div><div class="eyebrow">Документы</div>
-      <h2>Договоры и акты</h2>
-      <p>Всё, что агентство оформило по проекту${P&&P.name?' «'+escH(P.name)+'»':''}. Открываются на просмотр и скачиваются в PDF — вносить правки может только агентство.</p></div>
+      <h2>${nUp===docs.length?'Файлы по проекту':'Договоры и акты'}</h2>
+      <p>Всё, что агентство оформило и приложило по проекту${P&&P.name?' «'+escH(P.name)+'»':''}. Открываются на просмотр и скачиваются — вносить правки может только агентство.</p></div>
     <div class="cdoc-stats">
       ${stat(cnt('contract'),_clPlural(cnt('contract'),'договор','договора','договоров'))}
       ${stat(cnt('act'),_clPlural(cnt('act'),'акт','акта','актов'))}
       ${stat(cnt('invoice'),_clPlural(cnt('invoice'),'счёт','счёта','счетов'))}
+      ${stat(nUp,_clPlural(nUp,'файл','файла','файлов'))}
       ${last?`<div class="cdoc-stat"><b style="font-size:14px;line-height:1.5;padding-top:4px">${escH(_clDate(last.created_at))}</b><span>последний</span></div>`:''}
     </div></div>`;
   const group=(kind,title)=>{
@@ -53356,10 +53486,10 @@ function renderClDocs(){
         <div class="cdoc-row"><span class="cdoc-kind ${escH(kind)}">${escH(_clDocKind(d.kind))}</span><span class="cdoc-num">№ ${escH(d.number||'—')}</span></div>
         <h3 class="cdoc-title">${escH(d.title||'Документ')}</h3>
         <div class="cdoc-meta">${_clCalIcon}${escH(_clDate(d.created_at))}</div>
-        <div class="cdoc-foot"><span class="cdoc-fmt">PDF</span><span class="cdoc-go">Открыть${_clArrow}</span></div>
+        <div class="cdoc-foot"><span class="cdoc-fmt">${escH(_clFmt(d.mime))}</span><span class="cdoc-go">Открыть${_clArrow}</span></div>
       </article>`).join('')+`</div>`;
   };
-  host.innerHTML=hero+group('contract','Договоры')+group('act','Акты')+group('invoice','Счета');
+  host.innerHTML=hero+group('contract','Договоры')+group('act','Акты')+group('invoice','Счета')+group('upload','Файлы');
 }
 
 /* ═══ Доска проекта в кабинете клиента ═══
@@ -53390,20 +53520,28 @@ function _clDocRelease(){ const c=CLDOC.cache; Object.keys(c).forEach(k=>{ try{ 
 function _clDocShell(d){
   /* Договоры и акты читаются в том же крупном окне, что и сценарии:
      мелкий лист приходилось приближать, чтобы разобрать пункты. */
+  /* Тип файла есть только у загруженных: у собранных нами его нет. По нему и
+     различаем — второго признака клиенту не отдаём. */
+  const own = !!d.mime;
+  /* У загруженного файла номера нет и не будет: «№ —» было бы пустой строкой
+     ради симметрии. На его месте — формат: это про файл и это правда. */
+  const k = own
+    ? `${escH(_clDocKind(d.kind))} · ${escH(_clFmt(d.mime))} · ${escH(_clDate(d.created_at))}`
+    : `${escH(_clDocKind(d.kind))} № ${escH(d.number||'—')} · ${escH(_clDate(d.created_at))}`;
   return `<div class="modal glass cdocv cdocv-xl">
     <div class="cdocv-head">
       <div class="cdocv-ic">${_clDocIcon}</div>
-      <div class="cdocv-t"><div class="k">${escH(_clDocKind(d.kind))} № ${escH(d.number||'—')} · ${escH(_clDate(d.created_at))}</div>
+      <div class="cdocv-t"><div class="k">${k}</div>
         <div class="n">${escH(d.title||'Документ')}</div></div>
       <div class="cdocv-act" id="cdoc-act"><button class="tg-x" onclick="pd2Close()">×</button></div>
     </div>
     <div class="cdocv-body" id="cdoc-view">
-      <div class="cdoc-sheet" aria-label="Готовим документ">
+      <div class="cdoc-sheet" aria-label="${own?'Открываем файл':'Готовим документ'}">
         ${['62%','96%','88%','92%','40%','0','78%','94%','86%','58%'].map(w=>w==='0'
           ? '<div style="height:22px"></div>'
           : `<div class="cdoc-sk" style="width:${w}"></div>`).join('')}
       </div>
-      <div style="text-align:center;font-size:12.5px;color:var(--txt-3);margin-top:14px">Собираем PDF — несколько секунд</div>
+      <div style="text-align:center;font-size:12.5px;color:var(--txt-3);margin-top:14px">${own?'Открываем файл — секунду':'Собираем PDF — несколько секунд'}</div>
     </div>
   </div>`;
 }
@@ -53416,26 +53554,43 @@ async function clDocOpen(id){
   CLDOC.open=id;
   pd2Open(_clDocShell(d));
 
+  /* Загруженный файл и собранный документ приходят разными путями, но клиенту
+     об этом знать незачем: окно, кнопка и поведение одни и те же. */
+  const own=!!d.mime;
   const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
   const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="clDocOpen('${id}')">Попробовать снова</button></div>`:''}</div>`);
 
   try{
     let hit=CLDOC.cache[id];
     if(!hit){
-      /* Ждём не бесконечно: если Google задумался, честно скажем об этом,
+      /* Ждём не бесконечно: если сервер задумался, честно скажем об этом,
          а не оставим человека смотреть на скелет документа. */
       const answer = await Promise.race([
-        _giFetch('google-docs', { action:'pdf' }, { doc_id:id }),
+        own ? _giFetch('doc-file', {}, { doc_id:id })
+            : _giFetch('google-docs', { action:'pdf' }, { doc_id:id }),
         new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), 60000))
       ]);
       const { status, data } = answer || {};
       if(status===403 || (data&&data.error==='forbidden')){ fail('Этот документ вам не открыт. Попросите менеджера открыть доступ.',false); return; }
       if(status===401){ fail('Сессия истекла — обновите страницу и войдите заново.',false); return; }
-      if(!data || data.ok===false || !data.pdf){ fail((data&&(data.error||data.message))||'Не удалось получить документ.',true); return; }
-      const bin=atob(data.pdf), arr=new Uint8Array(bin.length);
-      for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
-      hit={ url:URL.createObjectURL(new Blob([arr],{type:'application/pdf'})),
-            name:(d.title||'Документ').replace(/[\\/:*?"<>|]/g,'-')+'.pdf' };
+      if(own){
+        if(!data || data.ok===false || !data.url){ fail((data&&(data.error||data.message))||'Не удалось получить файл.',true); return; }
+        /* Подписанная ссылка живёт минуту и в разметку не попадает: забираем
+           файл сюда и дальше работаем с копией во вкладке — так адрес хранилища
+           не остаётся ни в истории, ни в исходном коде страницы. */
+        const r=await fetch(data.url);
+        if(!r.ok) throw new Error('Файл не отдался ('+r.status+'). Попробуйте ещё раз.');
+        const blob=await r.blob();
+        const mime=_clMime(data.mime||d.mime||blob.type)||'application/octet-stream';
+        hit={ url:URL.createObjectURL(blob), mime:mime,
+              name:String(d.title||'Файл').replace(/[\\/:*?"<>|]/g,'-')+'.'+_clExt(mime) };
+      }else{
+        if(!data || data.ok===false || !data.pdf){ fail((data&&(data.error||data.message))||'Не удалось получить документ.',true); return; }
+        const bin=atob(data.pdf), arr=new Uint8Array(bin.length);
+        for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+        hit={ url:URL.createObjectURL(new Blob([arr],{type:'application/pdf'})), mime:'application/pdf',
+              name:(d.title||'Документ').replace(/[\\/:*?"<>|]/g,'-')+'.pdf' };
+      }
       CLDOC.cache[id]=hit;
     }
     if(CLDOC.open!==id) return;                       // окно уже закрыли или открыли другое
@@ -53444,9 +53599,17 @@ async function clDocOpen(id){
        файл системным просмотрщиком, а не пустой рамкой. */
     const narrow=window.innerWidth<=768;
     const dlIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>';
-    show(narrow
-      ? `<div class="cdoc-note">Документ готов.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}',1)">Открыть документ</button></div></div>`
-      : `<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(d.title||'Документ')}"></iframe>`);
+    /* Три способа показать, одно правило: PDF читается прямо в окне, картинка
+       показывается целиком, всё остальное честно предлагается скачать. Рамка с
+       таблицей или архивом внутри всё равно осталась бы белым прямоугольником —
+       лучше сразу кнопка, чем пустое место и догадки. */
+    show(_clIsPdf(hit.mime)
+      ? (narrow
+        ? `<div class="cdoc-note">Документ готов.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}',1)">Открыть документ</button></div></div>`
+        : `<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(d.title||'Документ')}"></iframe>`)
+      : _clIsImg(hit.mime)
+        ? `<img class="cdoc-img" src="${hit.url}" alt="${escH(d.title||'Документ')}">`
+        : `<div class="cdoc-note">Файл ${escH(_clFmt(hit.mime))} — такие открываются программой на вашем устройстве.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}')">${dlIcon}Скачать файл</button></div></div>`);
     const act=document.getElementById('cdoc-act');
     /* Кнопка, а не ссылка: у ссылок в кабинете свои состояния наведения,
        и на белом фоне текст пропадал. Скачивание запускаем сами. */
@@ -53454,7 +53617,10 @@ async function clDocOpen(id){
       +`<button class="tg-x" onclick="pd2Close()">×</button>`;
   }catch(e){
     const msg=String((e&&e.message)||e);
-    fail(msg==='timeout' ? 'Google не ответил за минуту. Попробуйте ещё раз — обычно со второго раза открывается сразу.' : msg, true);
+    fail(msg==='timeout'
+      ? (own ? 'Файл не пришёл за минуту. Попробуйте ещё раз.'
+             : 'Google не ответил за минуту. Попробуйте ещё раз — обычно со второго раза открывается сразу.')
+      : msg, true);
   }
 }
 /* Скачать или открыть готовый PDF. Файл уже собран и лежит в памяти вкладки. */
@@ -63701,7 +63867,7 @@ window.tLoadClient = async () => {
     _safe(SB.from('stage_history').select('stage_name,old_status,new_status,created_at').eq('project_id', pid).order('created_at',{ascending:false}).limit(50)),
     // документы, которые агентство открыло клиенту: правила базы всё равно не отдадут остальные
     _shown('documents')
-      ? _safe(SB.from('project_documents').select('id,kind,number,title,created_at,shared_at').eq('project_id', pid).eq('client_visible', true).order('created_at',{ascending:false}))
+      ? _safe(SB.from('project_documents').select('id,kind,number,title,created_at,shared_at,mime').eq('project_id', pid).eq('client_visible', true).order('created_at',{ascending:false}))
       : Promise.resolve(null),
     // доска Miro — только если агентство включило показ; закрытую правила базы и не отдадут
     _shown('board')
