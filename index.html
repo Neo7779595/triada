@@ -35218,8 +35218,7 @@ async function smmLoadLb(){
     const ids=sig.split(',');
     /* Постранично: у агентства с десятком проектов и историей в пару лет
        отчёты переваливают за тысячу строк, а PostgREST больше тысячи за раз не
-       отдаёт. Обрезался хвост — то есть самые старые периоды: список периодов
-       в шапке рейтинга просто заканчивался на середине истории. */
+       отдаёт. Обрезался хвост — то есть самые старые периоды. */
     const _rc={};
     const data=await window._sbPageAll(()=>SB.from('reports').select('id,project_id,title,payload,published_at').eq('kind','SMM').in('project_id',ids).order('published_at',{ascending:false,nullsFirst:false}).order('id',{ascending:false}), 0, _rc);
     if(_rc.error) throw _rc.error;
@@ -60226,7 +60225,7 @@ window._kpiFetchOpsRaw = async (fromISO, toISO) => {
     _P(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,created_at,completed_at,time_spent,difficulty,priority').order('id')),
     _P(() => SB.from('task_history').select('task_id,project_id,changed_by,old_status,new_status,created_at').gte('created_at', fromISO).lte('created_at', toISO).order('created_at')),
     _P(() => SB.from('stage_history').select('stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').gte('created_at', fromISO).lte('created_at', toISO).order('created_at')),
-    _P(() => SB.from('projects').select('id,status').order('id')).then(d=>({data:d}))
+    SB.from('projects').select('id,status')
   ]);
   /* архивные проекты в KPI не идут — иначе цифры расходятся со Сводкой и Циклами */
   const _archK = new Set(((pjr&&pjr.data)||[]).filter(r=>AG_ARCHIVED_ST[String(r.status||'')]).map(r=>r.id));
