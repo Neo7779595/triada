@@ -67556,8 +67556,14 @@ try{ console.info('доска задач:', (typeof agCanEditTasks==='function' 
   'use strict';
   var MQ=768;
   var PREF={m:['projects','calendar','overview','kpi'],cm:['overview','stages','reports','content']};
-  /* DETROYD Mobile: агентский кабинет на телефоне = приложение из 5 модулей */
-  var AG_TABS=['projects','deadlines','calendar','kpi','finance'];
+  /* DETROYD Mobile: агентский кабинет на телефоне = приложение из 4 модулей */
+  var AG_TABS=['projects','deadlines','calendar','kpi'];
+  /* Модули, которых на телефоне нет вовсе — ни в нижней панели, ни в «Ещё».
+     Финансы: экран построен на широких таблицах P&L и разборе по услугам,
+     на узком экране он не читается, а цифры оттуда — те, которые нельзя
+     смотреть мельком. Открывать их с телефона незачем и небезопасно. */
+  var MOB_HIDE={finance:1};
+  function mobHidden(key){ return !!MOB_HIDE[String(key||'')]; }
   var tabbar=null, more=null, mhead=null, builtFor=null;
 
   function shellEl(){ return document.querySelector('.app.on'); }
@@ -67695,11 +67701,17 @@ try{ console.info('доска задач:', (typeof agCanEditTasks==='function' 
     var body=more.querySelector('#m-more-body'), html='';
     var groups=shell.querySelectorAll('.nav .nav-group');
     function tile(it){
+      if(mobHidden(keyOf(it))) return '';                    // модуль скрыт на телефоне целиком
       return '<button type="button" class="m-more-it'+(it.classList.contains('on')?' on':'')+'" data-m="'+keyOf(it)+'">'+iconOf(it)+'<span>'+labelOf(it)+'</span></button>';
     }
     if(groups.length){
       groups.forEach(function(g){
-        var its=g.querySelectorAll('.nav-i[data-m], .nav-i[data-cm]'); if(!its.length) return;
+        /* Скрытые на телефоне модули отсеиваем ДО заголовка группы: иначе от
+           группы, где остался один финансовый пункт, оставалась подпись над
+           пустотой. */
+        var its=Array.prototype.slice.call(g.querySelectorAll('.nav-i[data-m], .nav-i[data-cm]'))
+          .filter(function(it){ return !mobHidden(keyOf(it)); });
+        if(!its.length) return;
         var gh=g.querySelector('.nav-gh');
         if(gh&&gh.textContent.trim()) html+='<div class="m-more-gh">'+gh.textContent.trim()+'</div>';
         html+='<div class="m-more-grid">';
@@ -67708,7 +67720,7 @@ try{ console.info('доска задач:', (typeof agCanEditTasks==='function' 
       });
     }else{
       html+='<div class="m-more-grid">';
-      navItems(shell).forEach(function(it){ html+=tile(it); });
+      navItems(shell).forEach(function(it){ html+=tile(it); });   // tile() сам вернёт пусто для скрытых
       html+='</div>';
     }
     html+='<div class="m-more-foot">';
