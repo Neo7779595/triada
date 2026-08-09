@@ -147,6 +147,23 @@ const MEASURE = () => {
   ok('а полупустые дни прокручивать нечем',
     one.прокручиваемые[1] === 0 && one.прокручиваемые[3] === 0, one.прокручиваемые);
 
+  console.log('\n[A4] кнопка «добавить» в пустом дне стоит по центру');
+  const PLUS = await page.evaluate(async () => {
+    window.BOOKINGS = [];
+    renderSchedule();
+    await new Promise(r => setTimeout(r, 250));
+    const body = document.querySelector('.sched-col .sched-col-b');
+    const btn = body.querySelector('.sched-day-add');
+    const B = body.getBoundingClientRect(), K = btn.getBoundingClientRect();
+    const out = { поГоризонтали: Math.round((K.left - B.left) - (B.right - K.right)),
+                  поВертикали:  Math.round((K.top - B.top) - (B.bottom - K.bottom)) };
+    window.__restore(); renderSchedule();
+    await new Promise(r => setTimeout(r, 250));
+    return out;
+  });
+  ok('по горизонтали кнопка ровно посередине', Math.abs(PLUS.поГоризонтали) <= 2, PLUS);
+  ok('и по вертикали тоже', Math.abs(PLUS.поВертикали) <= 2, PLUS);
+
   console.log('\n[B] едет колонка, а не страница');
   const SCROLL = await page.evaluate(async () => {
     const content = document.getElementById('content-ag');
