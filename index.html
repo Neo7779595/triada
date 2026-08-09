@@ -6850,7 +6850,84 @@ button.pd-time:active{transform:translateY(1px)}
    Карточка сервиса — не строка со списком кнопок, а понятный блок:
    фирменный знак, состояние, что именно это даёт, где лежат данные
    и какие права выданы. Кнопки тихие, цвет держат только состояния. */
-.intg{max-width:900px;display:flex;flex-direction:column;gap:14px}
+/* ═══════════════════════ ДВИЖЕНИЕ РАЗДЕЛОВ ═══════════════════════
+   Один язык на все разделы, три правила.
+
+   Первое: появление рисуется только opacity и transform. Всё, что меняет
+   высоту или отступы, заставляет браузер пересчитывать раскладку — текст
+   дёргается, и «плавно» превращается в «дёшево».
+
+   Второе: каскад мелкий. 45 мс между блоками — взгляд успевает заметить
+   порядок, человек не успевает начать ждать. Дальше пятого шага задержка
+   не растёт: иначе шестой блок появлялся бы через полсекунды после первого,
+   и это уже не изящество, а тормоза.
+
+   Третье: prefers-reduced-motion выключает всё целиком. Для части людей это
+   не настройка вкуса, а разница между «работает» и «укачивает». */
+@keyframes moRise{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:none}}
+.mo-in>*{animation:moRise .42s var(--ease-out) both}
+.mo-in>*:nth-child(2){animation-delay:.045s}
+.mo-in>*:nth-child(3){animation-delay:.09s}
+.mo-in>*:nth-child(4){animation-delay:.135s}
+.mo-in>*:nth-child(n+5){animation-delay:.18s}
+/* Ячейки полосы состояния проявляются слева направо — в том же порядке,
+   в каком их читают. Быстрее общего каскада: их шесть. */
+.intg-strip.mo-in>*{animation-duration:.32s}
+.intg-strip.mo-in>*:nth-child(2){animation-delay:.03s}
+.intg-strip.mo-in>*:nth-child(3){animation-delay:.06s}
+.intg-strip.mo-in>*:nth-child(4){animation-delay:.09s}
+.intg-strip.mo-in>*:nth-child(5){animation-delay:.12s}
+.intg-strip.mo-in>*:nth-child(6){animation-delay:.15s}
+
+/* Отклик на нажатие. Карточка, которая никак не отвечает на палец, всегда
+   читается как неживая — даже когда открывается мгновенно. Просадка мелкая
+   и очень быстрая: её не замечают, её чувствуют. */
+.kb-card:active,.kb-pi:active,.kpi3-tile:active,.intg-card:active{transform:scale(.994)}
+.kb-card:active{transform:translateY(-1px) scale(.994)}
+
+/* transition:all анимировал у карточки каждое свойство, включая те, что
+   меняются мгновенно, — отсюда ощущение резкости. Перечисляем ровно то,
+   что должно двигаться, и даём этому время. */
+.kb-card{transition:transform .26s var(--ease-out),border-color .2s var(--ease),box-shadow .26s var(--ease) !important}
+.kb-pi{transition:transform .22s var(--ease-out),background .18s var(--ease),border-color .18s var(--ease)}
+
+@media(prefers-reduced-motion:reduce){
+  .mo-in>*{animation:none}
+  .kb-card:active,.kb-pi:active,.kpi3-tile:active,.intg-card:active{transform:none}
+}
+
+/* Раздел занимает экран, а не колонку посреди него. 900 px были видны как
+   пустота в половину монитора: справа не было ничего, хотя показывать есть что. */
+.intg{max-width:1560px;display:flex;flex-direction:column;gap:14px}
+/* Полоса состояния: шесть чисел во всю ширину. Отвечает на «всё ли работает»
+   до того, как человек начал читать карточки. */
+.intg-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid var(--line);
+  border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.022),transparent);overflow:hidden}
+.intg-sc{padding:14px 18px;border-left:1px solid var(--line);min-width:0}
+.intg-sc:first-child{border-left:0}
+.intg-sc .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:7px}
+.intg-sc .v{font-size:23px;font-weight:650;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;color:var(--txt)}
+.intg-sc .v small{font-size:13px;font-weight:500;color:var(--txt-3);margin-left:3px}
+.intg-sc .v.dim{color:var(--txt-3);font-size:15px;font-weight:500;letter-spacing:0}
+/* Две колонки: слева Google и его права, справа Miro и его условия. Низ
+   выравнивается по общей линии — иначе под короткой карточкой висит пустота. */
+.intg-grid{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.intg-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.intg-col>.intg-panel:last-child{flex:1}
+.intg-panel{border:1px solid var(--line-2);border-radius:14px;background:rgba(255,255,255,.014);overflow:hidden}
+.intg-panel-h{padding:12px 16px;border-bottom:1px solid var(--line);font-family:var(--mono);
+  font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt-3)}
+.intg-panel-b{padding:14px 16px;font-size:12.5px;color:var(--txt-3);line-height:1.65}
+.intg-panel-b p{margin:0 0 9px}
+.intg-panel-b p:last-child{margin-bottom:0}
+.intg-panel-b b{color:var(--txt-2);font-weight:620}
+@media(max-width:1180px){
+  .intg-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .intg-sc:nth-child(4){border-left:0}
+  .intg-sc:nth-child(-n+3){border-bottom:1px solid var(--line)}
+  .intg-grid{grid-template-columns:minmax(0,1fr)}
+}
 .intg-h{margin-bottom:6px}
 .intg-h h1{font-size:clamp(20px,2vw,26px);font-weight:650;letter-spacing:-.022em;margin:0}
 .intg-h p{font-size:13.5px;color:var(--txt-3);line-height:1.6;margin:7px 0 0;max-width:640px}
@@ -6862,7 +6939,7 @@ button.pd-time:active{transform:translateY(1px)}
 .intg-pill.on i{background:var(--pos);box-shadow:0 0 7px -1px var(--pos)}
 .intg-pill.warn{color:var(--warn);border-color:color-mix(in oklab,var(--warn) 30%,var(--line-2));background:color-mix(in oklab,var(--warn) 8%,transparent)}
 .intg-pill.warn i{background:var(--warn)}
-.intg-card{position:relative;border-radius:18px;padding:22px 24px 20px;overflow:hidden;
+.intg-card{position:relative;border-radius:18px;padding:22px 24px 20px;overflow:hidden;container-type:inline-size;
   background:linear-gradient(180deg,rgba(255,255,255,.032),rgba(255,255,255,.008));
   border:1px solid var(--line-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.045);
   transition:border-color .3s var(--ease),box-shadow .3s var(--ease)}
@@ -6888,7 +6965,12 @@ button.pd-time:active{transform:translateY(1px)}
 .intg-mi .l{font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--txt-3);line-height:1}
 .intg-mi .v{font-size:13px;font-weight:600;color:var(--txt-2);margin-top:6px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
 .intg-mi .v.mono{font-family:var(--mono);font-size:12px;font-weight:500}
-.intg-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px;margin-top:18px;padding-top:16px;border-top:1px solid color-mix(in oklab,var(--line-2) 70%,transparent)}
+/* Плиток ровно четыре. auto-fit укладывал их по три, и четвёртая оставалась
+   одна в ряду — рядом зияла пустая половина карточки. Колонок должно быть
+   столько, чтобы четвёрка делилась нацело. Считаем по ширине самой карточки,
+   а не окна: карточки в колонках разной ширины. */
+.intg-feats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 9px;margin-top:18px;padding-top:16px;border-top:1px solid color-mix(in oklab,var(--line-2) 70%,transparent)}
+@container (min-width:760px){ .intg-feats{grid-template-columns:repeat(4,minmax(0,1fr))} }
 .intg-feat{display:flex;align-items:flex-start;gap:10px;min-width:0}
 .intg-feat .ic{width:28px;height:28px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--bk,var(--accent));
   background:color-mix(in srgb,var(--bk,var(--accent)) 12%,transparent);border:1px solid color-mix(in srgb,var(--bk,var(--accent)) 22%,transparent)}
@@ -6896,6 +6978,8 @@ button.pd-time:active{transform:translateY(1px)}
 .intg-feat b{display:block;font-size:12.5px;font-weight:620;color:var(--txt-2);line-height:1.3}
 .intg-feat span{display:block;font-size:11.5px;color:var(--txt-3);line-height:1.45;margin-top:3px}
 .intg-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px;padding-top:16px;border-top:1px solid color-mix(in oklab,var(--line-2) 70%,transparent)}
+/* Слева то, что делают, справа то, чего избегают. */
+.intg-acts .intg-btn.danger{margin-left:auto}
 .intg-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:10px;cursor:pointer;position:relative;overflow:hidden;white-space:nowrap;
   font-family:inherit;font-size:12.5px;font-weight:600;letter-spacing:.004em;color:var(--txt-2);
   background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
@@ -16556,6 +16640,25 @@ function enterAgency(){
    читают этот же список, второго нигде нет. */
 const AG_MODULES_OPT=['finance'];
 function agModuleOpt(m){ return AG_MODULES_OPT.indexOf(String(m||''))>=0; }
+/* Каскад появления играется при входе в раздел, а не при каждой отрисовке:
+   данные догружаются фоном и перерисовывают экран по нескольку раз подряд —
+   мигание на каждом обновлении раздражало бы сильнее, чем радовало.
+   agNav «взводит» разрешение, первая же отрисовка его тратит. */
+let _moArmed='';
+function moArm(m){ _moArmed=String(m||''); }
+function moIn(el, m){
+  if(!el) return el;
+  if(m){ if(_moArmed!==m) return el; _moArmed=''; }
+  try{ if(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches) return el; }catch(_e){}
+  el.classList.add('mo-in');
+  clearTimeout(el._moT);
+  /* Класс снимаем: пока он висит, у детей стоит animation-fill-mode:both,
+     и любой новый узел в контейнере появился бы уже прозрачным. */
+  el._moT=setTimeout(function(){ el.classList.remove('mo-in'); }, 950);
+  return el;
+}
+window.moArm=moArm; window.moIn=moIn;
+
 function agModuleOff(m){
   m=String(m||'');
   if(!agModuleOpt(m)) return false;                    // обычный раздел есть у всех
@@ -19115,6 +19218,7 @@ function agOpenLearning(){
   window.open(url,'_blank','noopener');
 }
 function agNav(m){if(typeof _closePops==='function')_closePops();
+  moArm(m);   // разрешаем каскад появления: это вход в раздел, а не фоновое обновление
   /* Выключенный раздел — не отказ в доступе: говорить владельцу «нет
      доступа» к тому, что он сам и выключил, значит врать. Молча уводим
      туда, где работа. */
@@ -50891,6 +50995,7 @@ function renderKB(){
       </div>
       <div class="kb-main">${R.head}${R.strip}<div class="kb-body">${R.body}</div></div>
     </div>`;
+  moIn(document.getElementById('content-ag'), 'kb');
   if(KB_Q) kbFilterProjects(KB_Q);
 }
 
@@ -50995,7 +51100,7 @@ function _toolsPaint(){
    Подключение внешних сервисов на уровне агентства. Токены живут только
    в edge-функциях и в таблице google_accounts, куда браузеру ходу нет:
    интерфейс читает представление google_status, где секретов нет вовсе. */
-const GI = { google:null, miro:null, loading:false, projects:[], busy:'' };
+const GI = { google:null, miro:null, objects:null, loading:false, projects:[], busy:'' };
 
 /* Разрешения, без которых интеграция работает наполовину. Сравниваем с тем, что
    реально выдал Google: если подключались до того, как список расширился, часть
@@ -51128,9 +51233,19 @@ async function renderIntegrations(){
         <p>Подключаются один раз на всё агентство — сотрудникам и клиентам ничего настраивать не нужно. Дальше кнопки сервисов появляются прямо в проектах, отчётах и контент-плане.</p>
         <div class="intg-sum" id="gi-sum"></div>
       </div>
-      <div id="gi-google"><div class="intg-skel"></div></div>
-      <div id="gi-miro"></div>
+      <div class="intg-strip" id="gi-strip"></div>
+      <div class="intg-grid">
+        <div class="intg-col" id="gi-colL">
+          <div id="gi-google"><div class="intg-skel"></div></div>
+          <div class="intg-panel" id="gi-scopes"></div>
+        </div>
+        <div class="intg-col" id="gi-colR">
+          <div id="gi-miro"></div>
+          <div class="intg-panel" id="gi-tariff"></div>
+        </div>
+      </div>
     </div></div>`;
+  moIn(el.querySelector('.intg'), 'integrations');
 
   await giLoad();
 }
@@ -51502,10 +51617,38 @@ async function giLoad(){
       GI.miro=(data&&data[0])||null;
     }
   }catch(_){ GI.miro=null; }
+  /* Сколько объектов система реально завела. Считает представление в базе:
+     событий в календарях бывают тысячи, а PostgREST отдаёт не больше тысячи
+     строк — счёт на клиенте молча упёрся бы в потолок и врал. */
+  try{
+    if(window.LIVE && window.SB){
+      const { data } = await SB.from('integration_objects').select('*').limit(1);
+      GI.objects=(data&&data[0])||null;
+    }
+  }catch(_){ GI.objects=null; }
   GI.loading=false;
   giPaint();
   miroPaint();
   giSummary();
+  giStrip();
+}
+
+/* Полоса состояния. Прочерк вместо нуля там, где сервис не подключён: ноль —
+   это утверждение «объектов нет», а мы попросту не можем их посчитать. */
+function giStrip(){
+  const host=document.getElementById('gi-strip'); if(!host) return;
+  const o=GI.objects||{}, g=GI.google, m=GI.miro;
+  const on=[g,m].filter(Boolean).length;
+  const gl=!!g && g.status==='active';
+  const num=(v,live)=>live?('<div class="v">'+(Number(v)||0)+'</div>'):'<div class="v dim">—</div>';
+  host.innerHTML=
+     '<div class="intg-sc"><div class="k">Сервисов</div><div class="v">'+on+'<small>/ 2</small></div></div>'
+    +'<div class="intg-sc"><div class="k">Календарей проектов</div>'+num(o.calendars,gl)+'</div>'
+    +'<div class="intg-sc"><div class="k">Событий в календарях</div>'+num(o.events,gl)+'</div>'
+    +'<div class="intg-sc"><div class="k">Папок на Диске</div>'+num(o.folders,gl)+'</div>'
+    +'<div class="intg-sc"><div class="k">Досок Miro</div>'+num(o.boards,!!m)+'</div>'
+    +'<div class="intg-sc"><div class="k">Последняя синхронизация</div><div class="v dim">'
+      +((g&&g.last_sync_at)?escH(_giWhen(g.last_sync_at)):'не было')+'</div></div>';
 }
 
 function giPaint(){
@@ -51519,10 +51662,18 @@ function giPaint(){
     +_intgFeat(I.chart,'Отчёты клиенту','Готовые файлы отчётов — без ручной вёрстки');
   const scopes='<div class="intg-scopes">'
     +'<div class="intg-scope">'+I.ok+'<span>Календари, которые создала сама система. Ваши личные календари она не видит.</span></div>'
+    +'<div class="intg-scope">'+I.ok+'<span>Доступ к календарю проекта для участников — только на чтение.</span></div>'
     +'<div class="intg-scope">'+I.ok+'<span>Файлы, созданные системой, и те, что вы явно выбрали. Ко всему Диску доступа нет.</span></div>'
     +'<div class="intg-scope">'+I.ok+'<span>Адрес аккаунта — чтобы показывать, чьим Google пользуется агентство.</span></div>'
     +'</div>';
-  const fold='<details class="intg-fold"><summary>'+I.chev+'Какие права выдаются Google</summary><div class="intg-fold-b">'+scopes+'</div></details>';
+  /* Права на доступ к календарю в списке не было, хотя система им пользуется:
+     без него нельзя открыть календарь проекта команде. Показывать надо всё. */
+  /* Права переехали из свёрнутого аккордеона в панель под карточкой: то, что
+     объясняет, чем именно ты делишься, не должно лежать за лишним кликом. */
+  const fold='';
+  const panelL=document.getElementById('gi-scopes');
+  if(panelL) panelL.innerHTML='<div class="intg-panel-h">Что именно разрешено Google</div>'
+    +'<div class="intg-panel-b">'+scopes+'</div>';
 
   if(!g){
     box.innerHTML=`<div class="intg-card" style="--bk:#4285F4;--lbg:#fff">
@@ -51562,8 +51713,8 @@ function giPaint(){
     <div class="intg-feats">${feats}</div>
     <div class="intg-acts">
       ${(owner && !broken && miss.length)?`<button class="intg-btn key" onclick="giConnect()" id="gi-connect">${I.plug}<span>Обновить доступ</span></button>`:''}
-      <button class="intg-btn key" onclick="giSyncAll()" id="gi-sync">${I.sync}<span>Синхронизировать календари</span></button>
-      ${owner?`<button class="intg-btn" onclick="giDriveAll()" id="gi-drive">${I.folder}<span>Создать папки проектов</span></button>`:''}
+      <button class="intg-btn key" onclick="giSyncAll()" id="gi-sync">${I.sync}<span>Синхронизировать</span></button>
+      ${owner?`<button class="intg-btn" onclick="giDriveAll()" id="gi-drive">${I.folder}<span>Папки проектов</span></button>`:''}
       ${(owner && !miss.length)?`<button class="intg-btn" onclick="giConnect()" title="Пройти согласие Google заново. Календари, папки и выданные доступы останутся на месте">${I.plug}<span>Переподключить</span></button>`:''}
       ${owner?`<button class="intg-btn danger" onclick="giDisconnect()">${I.off}<span>Отключить</span></button>`:''}
     </div>
@@ -51571,6 +51722,13 @@ function giPaint(){
     <div id="gi-log"></div>
   </div>`;
 }
+
+/* Раздел живёт в модульной области видимости — наружу отдаём ровно то, что
+   нужно проверкам: состояние и четыре отрисовщика. Ничего из этого не меняет
+   данные, вызвать «случайно» и что-то испортить нельзя. */
+window.GI=GI; window.giStrip=giStrip; window.giPaint=giPaint;
+window.miroPaint=miroPaint; window.giSummary=giSummary;
+window.renderIntegrations=renderIntegrations;
 
 function _giWhen(ts){
   const d=new Date(ts), m=Math.round((Date.now()-d.getTime())/60000);
@@ -51646,10 +51804,16 @@ function miroPaint(){
     +_intgFeat(I.eye,'Показ клиенту','Одним тумблером — регистрация в Miro клиенту не нужна')
     +_intgFeat(I.live,'Правки вживую','Клиент видит доску в том виде, в каком она сейчас')
     +_intgFeat(I.lock,'Только на просмотр','Клиент смотрит, но ничего не двигает и не удаляет');
-  const fold='<details class="intg-fold"><summary>'+I.chev+'Что нужно знать про тариф Miro</summary><div class="intg-fold-b">'
+  /* Условия тарифа Miro — не сноска: на бесплатном тарифе редактируемыми
+     остаются только три последние доски, и узнать об этом надо до того, как
+     четвёртая перестала открываться, а не после. */
+  const fold='';
+  { const _pt=document.getElementById('gi-tariff');
+    if(_pt) _pt.innerHTML='<div class="intg-panel-h">Что нужно знать про тариф Miro</div>'
+      +'<div class="intg-panel-b">'
     +'На бесплатном тарифе Miro редактируемыми остаются только три последние доски команды — остальные переходят в режим просмотра. Для доски на каждый проект нужен платный тариф Miro. '
     +'Команда разработчика для работы не годится: на её досках Miro рисует водяной знак «Developer team», и клиент его увидит.'
-    +'</div></details>';
+    +'</div>'; }
 
   if(!m){
     box.innerHTML=`<div class="intg-card" style="--bk:#FFD02F;--lbg:#FFD02F">
@@ -64234,6 +64398,7 @@ window._kpi3RelClass = (v, rel, dir) => {
 window.renderKPI = async () => {
   const el = document.getElementById('content-ag'); if(!el) return;
   el.innerHTML = _kpi3ShellHTML();
+  moIn(el.querySelector('.kpi3-wrap'), 'kpi');
   const jobs = [];
   if (!window._kpiMembers && window._kpiLoadMembers) jobs.push(_kpiLoadMembers().catch(()=>{}));
   if (!window._kpiTeams) jobs.push(kpiFetchTeams().then(x => window._kpiTeams = x).catch(()=>window._kpiTeams=[]));
