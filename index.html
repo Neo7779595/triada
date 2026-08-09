@@ -29960,7 +29960,8 @@ function cpHash(s){ let h=5381; for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCod
 async function cpLoadServer(p){
   try{
     const pid=p.id;
-    const r1=await window.SB.from('content_plans').select('data').eq('project_id',pid).maybeSingle();
+    const r1=await window.SB.from('content_plans').select('data,updated_at').eq('project_id',pid).maybeSingle();
+    p._cpVer=(r1&&r1.data&&r1.data.updated_at)||null;      // метка версии для условной записи
     /* Подменять модель под руками нельзя. Проверка «не перерисовывать, пока
        редактируют ячейку» стояла ниже и останавливала только перерисовку, а
        сама подмена шла безусловно: DOM показывал старую таблицу, модель была
@@ -31371,6 +31372,19 @@ function ppdBuild(pid, brief){
      из документа — молча, без единого следа. */
   const split=el=>{
     const rich=el.querySelector('.ppd-rich');
+    /* Разбиение включалось только при двух и более блоках. Ответ, набранный
+       сплошняком с одиночными переносами — типичная вставка из мессенджера, —
+       даёт ровно один абзац, а .ppd-body режет по нижней кромке страницы с
+       overflow:hidden. Четыре тысячи символов превращались в первый экран,
+       обрезанный посреди предложения, молча. Такой абзац сначала дробим на
+       строки, потом раскладываем по страницам как обычно. */
+    if(el.getAttribute('data-split')==='1' && rich && rich.children.length===1){
+      const only=rich.children[0];
+      if(only.tagName==='P' && only.innerHTML.indexOf('<br') >= 0){
+        const lines=only.innerHTML.split(/<br\s*\/?>/i).filter(function(x){ return x.replace(/\s|&nbsp;/g,'').length; });
+        if(lines.length>1){ rich.innerHTML=lines.map(function(x){ return '<p>'+x+'</p>'; }).join(''); }
+      }
+    }
     if(el.getAttribute('data-split')!=='1' || !rich || rich.children.length<2){ body.appendChild(el); return; }
     const parts=Array.prototype.slice.call(rich.children);
     rich.innerHTML='';
@@ -31774,7 +31788,42 @@ function cpSheetApprHTML(p,sh){
 }
 
 /* ===================== КОНТЕНТ-ПЛАН · мощные фичи (undo, диапазон, буфер) ===================== */
-function cpPersist(p){ try{localStorage.setItem(cpKeyLS(p),JSON.stringify(p._cp));}catch(e){} if(!(window.LIVE&&window.SB)){ if(typeof cpSaveMark==='function') cpSaveMark(true); } if(window.LIVE&&window.SB){ try{ const me=(window.tMe&&window.tMe())||{}; window.SB.from('content_plans').upsert({project_id:p.id,data:p._cp,updated_at:new Date().toISOString(),updated_by:me.id||null},{onConflict:'project_id'}).then(function(r){ if(r&&r.error){ console.warn('cp save',r.error); if(typeof cpSaveMark==='function') cpSaveMark('fail'); if(typeof toast==='function') toast('Контент-план не сохранился — проверьте связь'); } else if(typeof cpSaveMark==='function') cpSaveMark(true); },function(e){console.warn('cp save',e); if(typeof cpSaveMark==='function') cpSaveMark('fail'); if(typeof toast==='function') toast('Контент-план не сохранился — проверьте связь');});
+/* Запись контент-плана с проверкой версии.
+
+   План пишется целиком одним документом. Пока это делал безусловный upsert,
+   выигрывал последний: Аня добавляла восемь строк на вторую неделю, Борис
+   через сорок минут правил одну опечатку — и заливал свою утреннюю копию
+   поверх. Восемь строк исчезали, обоим молча.
+
+   Теперь запись условная: обновляем строку, только если updated_at в базе
+   такой же, каким мы его прочитали. Не совпал — значит правил кто-то ещё,
+   и мы не затираем, а честно говорим об этом и подтягиваем чужую версию. */
+function cpWrite(p, me){
+  const nowIso=new Date().toISOString();
+  const fail=function(msg){ if(typeof cpSaveMark==='function') cpSaveMark('fail'); if(typeof toast==='function') toast(msg); };
+  const okDone=function(ver){ p._cpVer=ver||nowIso; if(typeof cpSaveMark==='function') cpSaveMark(true); };
+  const row={project_id:p.id,data:p._cp,updated_at:nowIso,updated_by:(me&&me.id)||null};
+  if(!p._cpVer){
+    /* Версии нет — строки в базе тоже могло не быть. Обычный upsert, дальше
+       запоминаем полученную метку и работаем условно. */
+    window.SB.from('content_plans').upsert(row,{onConflict:'project_id'}).select('updated_at').then(function(r){
+      if(r&&r.error){ console.warn('cp save',r.error); fail('Контент-план не сохранился — проверьте связь'); return; }
+      okDone(((r&&r.data&&r.data[0])||{}).updated_at);
+    },function(e){ console.warn('cp save',e); fail('Контент-план не сохранился — проверьте связь'); });
+    return;
+  }
+  window.SB.from('content_plans').update({data:row.data,updated_at:nowIso,updated_by:row.updated_by})
+    .eq('project_id',p.id).eq('updated_at',p._cpVer).select('updated_at').then(function(r){
+      if(r&&r.error){ console.warn('cp save',r.error); fail('Контент-план не сохранился — проверьте связь'); return; }
+      if(r&&r.data&&r.data.length){ okDone(r.data[0].updated_at); return; }
+      /* Ноль изменённых строк — план в базе уже другой. Своё не отправляем и
+         не теряем: показываем ошибку и предлагаем свериться. */
+      fail('План изменил кто-то ещё — обновите страницу, чтобы не затереть чужую правку');
+      p._cpLoad=0;
+    },function(e){ console.warn('cp save',e); fail('Контент-план не сохранился — проверьте связь'); });
+}
+window.cpWrite=cpWrite;
+function cpPersist(p){ try{localStorage.setItem(cpKeyLS(p),JSON.stringify(p._cp));}catch(e){} if(!(window.LIVE&&window.SB)){ if(typeof cpSaveMark==='function') cpSaveMark(true); } if(window.LIVE&&window.SB){ try{ const me=(window.tMe&&window.tMe())||{}; cpWrite(p,me);
     if(p._cpShared){ const _exist={}; (p._cp.sheets||[]).forEach(function(_s){_exist[_s.id]=1;}); Object.keys(p._cpShared).forEach(function(_sid){ if(!_exist[_sid]){ window.SB.from('content_shares').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(e){console.warn('cp unshare',e);}); window.SB.from('content_approvals').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(_e){}); delete p._cpShared[_sid]; } }); (p._cp.sheets||[]).forEach(function(_sh){ if(p._cpShared[_sh.id]){ const _snap=cpShareSnap(_sh,cpBookOf(p._cp,_sh)); const _h=cpHash(JSON.stringify(_snap));
       /* Досылаем клиенту только изменившийся лист. Раньше при каждом
          автосохранении переписывались ВСЕ отправленные листы, и вместе с ними
@@ -40252,9 +40301,15 @@ async function mlMark(what, ids){
       ML.items=ML.items.filter(x=>ids.indexOf(x.id)<0);
       ML.thread=null; ML.threadId=null; ML.head=null; ML.mob=false; ML.zen=false;
     } else if(what==='unread'){
-      ML.items.forEach(x=>{ if(ids.indexOf(x.id)>=0) x.unread=true; });
+      /* Открытие нити уменьшало счётчик на число РЕАЛЬНО непрочитанных писем,
+         а «отметить непрочитанным» прибавляло длину всей нити. Открыл переписку
+         из шести писем с одним непрочитанным, вернул её в непрочитанные — и во
+         «Входящих» стало на пять больше, чем есть. Считаем те же письма:
+         только те, что сейчас прочитаны и станут непрочитанными. */
+      let _add=0;
+      ML.items.forEach(x=>{ if(ids.indexOf(x.id)>=0){ if(!x.unread) _add++; x.unread=true; } });
       ML.thread=null; ML.threadId=null; ML.head=null; ML.mob=false; ML.zen=false;
-      if(ML.unread!=null) ML.unread+=ids.length;
+      if(ML.unread!=null) ML.unread+=_add;
     }
     if(typeof toast==='function') toast(what==='trash'?'Письмо в корзине':what==='archive'?'Убрано из входящих':'Отмечено непрочитанным');
   }catch(e){ if(typeof toast==='function') toast(String(e.message||e)); }
@@ -52921,7 +52976,24 @@ async function pdDocCreate(tplId){
     if(!data||data.ok===false||!data.url){ if(tab)tab.close(); toast((data&&(data.error||data.message))||'Не удалось создать документ'); return; }
     const u=typeof _giWithUser==='function'?_giWithUser(data.url):data.url;
     if(tab){ tab.location.replace(u); } else { window.open(u,'_blank','noopener'); }
-    if(data.missing&&data.missing.length) toast('Документ создан, но пусто в полях: '+data.missing.slice(0,4).join(', '));
+    /* Предупреждение о пустых местах жило 2,6 секунды на фоне открывающейся
+       вкладки — то есть не жило вовсе. Список обрезался до четырёх, сколько
+       всего пропусков, не сообщалось, а в списке документов пометки не было:
+       через день другой сотрудник спокойно открывал такой договор клиенту.
+       Теперь это окно со всем списком и с дорогой туда, где это чинится. */
+    if(data.missing&&data.missing.length){
+      (window.PDOC_GAPS=window.PDOC_GAPS||{})[String(data.id||data.url)]=data.missing.slice();
+      const _li=data.missing.map(function(k){ return '<li>'+escH(String(k))+'</li>'; }).join('');
+      if(typeof pd2Open==='function') pd2Open('<div class="modal glass" style="max-width:460px">'
+        +'<div class="modal-h"><div>Документ создан с пропусками</div><button class="tg-x" onclick="pd2Close()">×</button></div>'
+        +'<div class="modal-b"><div style="opacity:.75;line-height:1.6;margin-bottom:12px">В шаблон нечего было подставить в '
+        +data.missing.length+' '+_plural(data.missing.length,'поле','поля','полей')+'. Клиенту такой документ отдавать рано.</div>'
+        +'<ul style="margin:0 0 4px 18px;line-height:1.9">'+_li+'</ul></div>'
+        +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Понятно</button>'
+        +'<button class="btn-add" onclick="pd2Close();pdocReqOpen(\'agency\')">Заполнить реквизиты</button></div>'
+        +'</div>');
+      else toast('Документ создан, но пусто в полях: '+data.missing.join(', '));
+    }
     else toast('Документ создан');
     p._docs=undefined; pdDocsLoad(p);
   }catch(e){ if(tab)tab.close(); toast(String(e.message||e)); }
@@ -54244,9 +54316,41 @@ function _schAv(p, sz, sq){ sz=sz||20; const c=p.color||'#37E6C8'; const ini=((p
   const cls='sch-av'+(sq?' sch-av-sq':'');
   if(p.avatar) return '<span class="'+cls+'" style="width:'+sz+'px;height:'+sz+'px"><img src="'+String(p.avatar).replace(/"/g,'&quot;')+'" alt=""></span>';
   return '<span class="'+cls+'" style="width:'+sz+'px;height:'+sz+'px;background:'+c+'26;color:'+c+'">'+escH(ini)+'</span>'; }
+/* ═══ Событие «весь день» — это ДАТА, а не отрезок времени ═══
+
+   Раньше оно записывалось как «местная полночь — местные 23:59» того, кто его
+   создал. Отметка в базе абсолютная, поэтому у коллеги в другом поясе тот же
+   «весь день 12 августа» превращался в отрезок с 19:00 одиннадцатого до 18:59
+   двенадцатого: событие занимало два дня и на один из них не попадало вовсе.
+
+   Договорённость теперь такая: у события «весь день» отметка времени — не
+   момент, а носитель даты. Записываем полночь по UTC, читаем — ближайший
+   местный день. Ближайший, а не «UTC-день», по одной причине: в базе уже лежат
+   события, записанные местной полночью, и их нельзя сдвигать. Округление до
+   ближайшего дня одинаково правильно разбирает и старую запись, и новую, пока
+   зритель и автор в пределах двенадцати часов друг от друга.
+
+   Схему не меняем: колонка та же, миграция не нужна, откат — тоже правка
+   одной функции. Если когда-нибудь понадобится честная колонка типа date,
+   переход будет отсюда же. */
+function schDayStart(b){
+  if(!b) return null;
+  if(!b.allDay){ const d=new Date(b.startsAt); d.setHours(0,0,0,0); return d.getTime(); }
+  const t=new Date(b.startsAt);
+  const d=new Date(t); d.setHours(0,0,0,0);
+  /* больше полудня — значит отметка «принадлежит» следующему дню */
+  if(t.getTime()-d.getTime() > 43200000) d.setDate(d.getDate()+1);
+  return d.getTime();
+}
+function schDayEnd(b){
+  if(!b) return null;
+  if(b.allDay) return schDayStart(b)+86400000;
+  return b.endsAt;
+}
+window.schDayStart=schDayStart; window.schDayEnd=schDayEnd;
 function _schDayBookings(dayStart){
   const s0=new Date(dayStart); s0.setHours(0,0,0,0); const a=s0.getTime(), z=a+86400000;
-  return (window.BOOKINGS||[]).filter(function(b){ return b.startsAt<z && b.endsAt>a; })
+  return (window.BOOKINGS||[]).filter(function(b){ return schDayStart(b)<z && schDayEnd(b)>a; })
     .sort(function(x,y){ if(x.allDay!==y.allDay) return x.allDay?-1:1; return x.startsAt-y.startsAt; });
 }
 /* ——— Фильтр по сотруднику (единый для всех вкладок) ——— */
@@ -54563,7 +54667,11 @@ function schDay(ts, ev){ if(ev) ev.stopPropagation(); const list=_schVisibleDay(
 function schOpen(id, ev){ if(ev) ev.stopPropagation(); const b=(window.BOOKINGS||[]).find(function(x){ return String(x.id)===String(id); }); if(!b) return;
   _schRouteLoc=b.location||'';
   const k=_schKind(b.kind), canEd=_schCanEdit(b);
-  const when=b.allDay?(_schFmtD(b.startsAt)+' · весь день'):(_schFmtD(b.startsAt)+' · '+_schFmtT(b.startsAt)+'–'+_schFmtT(b.endsAt));
+  /* Встреча через полночь показывает обе даты — иначе «22:00–02:00» читается
+     как встреча длиной минус двадцать часов. */
+  const _cross=!b.allDay && (new Date(b.endsAt).toDateString()!==new Date(b.startsAt).toDateString());
+  const when=b.allDay?(_schFmtD(schDayStart(b))+' · весь день')
+    :(_schFmtD(b.startsAt)+' · '+_schFmtT(b.startsAt)+'–'+_schFmtT(b.endsAt)+(_cross?(' ('+_schFmtD(b.endsAt)+')'):''));
   const proj=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(function(p){ return String(p.id)===String(b.projId); });
   const projName=(proj&&proj.name)||b.projName||'';
   const row=function(ic,label,val){ return '<div class="sched-det-r"><span class="ic">'+ic+'</span><div class="vv"><span class="lb">'+label+'</span><div class="val">'+val+'</div></div></div>'; };
@@ -54618,7 +54726,9 @@ function _schOpenForm(b, presetTs, presetMembers){
   _schMembers=b?(b.members||[]).map(function(m){ return m.id; }):(presetMembers?presetMembers.slice():[]);
   _schMemQ=''; _schPanel=null; _schAttach=(b&&Array.isArray(b.attachments))?b.attachments.slice():[];
   _schFileExpiry=604800; const _ef=_schAttach.find(function(a){ return a.type==='file'&&a.expiry; }); if(_ef) _schFileExpiry=_ef.expiry;
-  const base=presetTs?new Date(presetTs):(b?new Date(b.startsAt):new Date());
+  /* Дату берём по общему правилу: у события «весь день» отметка — носитель
+     даты, а не момент, и читать её местными геттерами нельзя. */
+  const base=presetTs?new Date(presetTs):(b?new Date(schDayStart(b)):new Date());
   _schDate=base.getFullYear()+'-'+_z2(base.getMonth()+1)+'-'+_z2(base.getDate());
   _schCalY=base.getFullYear(); _schCalM=base.getMonth();
   _schT1=b?_schFmtT(b.startsAt):'10:00'; _schT2=b?_schFmtT(b.endsAt):'11:00';
@@ -54798,9 +54908,20 @@ function schMap(provider, mode){
 }
 function _schReadRange(){ if(!_schDate) return null;
   const p=_schDate.split('-'), y=+p[0], mo=+p[1]-1, da=+p[2];
-  let s,e; if(_schAllDay){ s=new Date(y,mo,da,0,0,0); e=new Date(y,mo,da,23,59,0); }
-  else { const a=_schT1.split(':'), b=_schT2.split(':'); s=new Date(y,mo,da,+a[0],+a[1],0); e=new Date(y,mo,da,+b[0],+b[1],0); }
-  return {s:s.getTime(), e:e.getTime(), allDay:_schAllDay}; }
+  let s,e;
+  if(_schAllDay){
+    /* Носитель даты, а не момент: полночь по UTC. Читает это schDayStart. */
+    s=Date.UTC(y,mo,da,0,0,0); e=Date.UTC(y,mo,da,23,59,0);
+    return {s:s, e:e, allDay:true};
+  }
+  const a=_schT1.split(':'), b=_schT2.split(':');
+  s=new Date(y,mo,da,+a[0],+a[1],0); e=new Date(y,mo,da,+b[0],+b[1],0);
+  /* Встреча 22:00–02:00 заканчивается СЛЕДУЮЩИМ днём. Раньше обе отметки
+     строились на одной дате, и конец оказывался раньше начала: такая бронь не
+     сохранялась и не открывалась на редактирование — в форме одно поле даты,
+     и починить её изнутри было нельзя. */
+  if(e.getTime()<=s.getTime()) e=new Date(e.getTime()+86400000);
+  return {s:s.getTime(), e:e.getTime(), allDay:false}; }
 function _schConflictCheck(){ const box=document.getElementById('sch-conflict'); if(!box) return; const r=_schReadRange();
   if(!r||!_schMembers.length){ box.innerHTML=''; return; }
   const hits=[];
@@ -56810,7 +56931,7 @@ function agScheduleTodayCount(){
     /* Событие на весь день занимает свои сутки целиком, даже если в базе
        у него одинаковые начало и конец. */
     let s=b.startsAt, e=b.endsAt||b.startsAt;
-    if(b.allDay){ const sd=new Date(b.startsAt); sd.setHours(0,0,0,0); s=sd.getTime(); e=s+86400000; }
+    if(b.allDay){ s=schDayStart(b); e=schDayEnd(b); }                                 // «весь день» — по общему правилу, а не по местной полуночи отметки
     if(!(s<dayEnd && e>dayStart)) continue;                       // событие не сегодняшнее
     if(e<=now) continue;                                          // уже прошло
     if(onlyMine && !(b.members||[]).some(m=>String(m.id)===mid)) continue;
@@ -64098,14 +64219,17 @@ window.tLoadFinance = async () => {
 /* ===== Авто-фиксация месячного снимка (тихо, при заходе в финансы) ===== */
 // Текущий месяц обновляем «живым» снимком; прошлый месяц фиксируем как точку
 // отсчёта, если его ещё нет. Никаких кнопок — история ведётся сама.
+/* Кому можно писать месячный снимок. Снимок — строка уровня агентства с
+   ключом (agency_id, period). Сотрудник со scope='assigned' считает FINANCE по
+   своим проектам, и его сумма затирала агентскую историю: график MRR по
+   месяцам показывал обвал, которого не было, а прежнее значение восстановить
+   неоткуда. Отдельной функцией — чтобы правило можно было проверить. */
+function finSnapshotAllowed(){ return !((typeof FINANCE!=='undefined'&&FINANCE) ? FINANCE.scoped : false); }
+window.finSnapshotAllowed = finSnapshotAllowed;
 window.tFinAutoSnapshot = tFinAutoSnapshot;   // проверяется пробой probe_guard
 async function tFinAutoSnapshot(snaps){
   if (!SB || !FINANCE.ready) return false;
-  /* Снимок месяца — строка уровня агентства с ключом (agency_id, period).
-     Сотрудник со scope='assigned' считает FINANCE по своим проектам, и его
-     сумма затирала агентскую историю: график MRR по месяцам показывал обвал,
-     которого не было, а восстановить прежнее значение неоткуда. */
-  if (FINANCE.scoped) return false;
+  if (!window.finSnapshotAllowed()) return false;   // через window — чтобы пробa могла проверить сам факт вызова
   const me=(window.tMe&&window.tMe())||null; if(!me||!me.agency_id) return false;
   const now=new Date();
   const curP = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
