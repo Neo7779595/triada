@@ -11532,7 +11532,7 @@ a.ct-row-go:hover{color:var(--accent)}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pdui-staff-h .st{margin-left:auto;font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
   color:var(--txt-3);white-space:nowrap;flex:none}
-.pdui-staff-h .st.lim{color:var(--warn)}
+.pdui-staff.lim .pdui-staff-h .st{color:var(--warn)}
 .pdui-staff-h .chev{width:16px;height:16px;flex:none;color:var(--txt-3);display:inline-flex;
   transition:transform .24s var(--ease-out)}
 /* Потолок на любой значок внутри строки: даже если правило выше не дойдёт,
@@ -11554,7 +11554,13 @@ a.ct-row-go:hover{color:var(--accent)}
   border-radius:8px;border:1px solid var(--line);background:var(--bg-2);color:var(--txt-2);
   cursor:pointer;transition:var(--tr-soft)}
 .pdui-sc:hover{border-color:var(--line-2);color:var(--txt)}
-.pdui-sc .ic{display:inline-flex;width:12px;height:12px;flex:none}
+/* Значок «закрыто» лежит в разметке всегда и место под него занято всегда —
+   меняется только видимость. Если появляться по клику, кнопка становится
+   шире, соседние съезжают вбок, и следующий клик по тому же месту попадает
+   уже в соседний раздел. Ровно на это и жаловались. */
+.pdui-sc .ic{display:inline-flex;visibility:hidden;width:12px;height:12px;flex:none}
+.pdui-sc.off .ic{visibility:visible}
+.pdui-staff:not(.lim) .pdui-clr{display:none}
 .pdui-sc .ic svg{width:12px;height:12px}
 .pdui-sc.off{border-style:dashed;border-color:color-mix(in srgb,var(--warn) 38%,transparent);
   background:color-mix(in srgb,var(--warn) 9%,transparent);color:var(--warn)}
@@ -22803,6 +22809,37 @@ function pduiToggle(k){
 /* ─── кому что видно ───
    Скрытая вкладка исчезает у конкретного человека и только в этом проекте.
    Владельцу и директору закрыть нельзя: тогда некому было бы вернуть. */
+/* Перерисовать одну строку сотрудника: классы чипов, счётчик и пометку.
+   Возвращает false, если строки на экране нет — тогда зовущий перерисует
+   список целиком. */
+function pduiStaffRowPaint(uid){
+  const p=_pduiProj(); if(!p) return false;
+  const row=document.querySelector('.pdui-list[data-g="staff"] .pdui-staff[data-uid="'+String(uid).replace(/"/g,'')+'"]');
+  if(!row) return false;
+  const off=pduiStaffHidden(p,uid);
+  let nOff=0;
+  row.querySelectorAll('.pdui-sc').forEach(function(c){
+    const hidden=off.indexOf(c.getAttribute('data-k'))>=0;
+    if(hidden) nOff++;
+    c.classList.toggle('off',hidden);
+    c.setAttribute('aria-pressed',hidden?'false':'true');
+    c.setAttribute('title',(hidden?'Закрыт — нажмите, чтобы открыть: ':'Открыт — нажмите, чтобы закрыть: ')+(c.getAttribute('data-l')||''));
+  });
+  const total=Number(row.getAttribute('data-total'))||0;
+  row.classList.toggle('lim',nOff>0);
+  /* Свёрнутость считается тем же правилом, что и при полной отрисовке:
+     свой выбор человека важнее, а без выбора строка раскрыта у того,
+     у кого есть ограничения. */
+  { const saved=window._pduiOpenRow[String(uid)];
+    const open=(saved!=null)?!!saved:(nOff>0);
+    row.classList.toggle('open',open); row.classList.toggle('folded',!open); }
+  const st=row.querySelector('.st');
+  if(st) st.textContent=nOff?('закрыто '+nOff+' из '+total):'видит всё';
+  const sum=document.getElementById('pdui-staff-sum');
+  if(sum) sum.textContent=_pduiStaffSum(p);
+  return true;
+}
+window.pduiStaffRowPaint=pduiStaffRowPaint;
 function pduiStaffToggle(uid,k){
   const p=_pduiProj(); if(!p) return;
   if(!pduiCanEdit()){ toast('Вид настраивают владелец агентства и директор'); return; }
@@ -22819,14 +22856,19 @@ function pduiStaffToggle(uid,k){
   if(cur.length) map[uid]={hidden:cur}; else delete map[uid];
   const lay=pduiLayout(p,true);
   pduiSave(p,_pduiPack(lay,map));
-  pduiRepaint(p); pduiRenderPanel();
+  pduiRepaint(p);
+  /* Только эта строка. Полная перерисовка списка сдвигала чипы прямо под
+     курсором — второй клик подряд попадал в соседний раздел, и выглядело
+     это так, будто кнопка переключает не себя. */
+  if(!pduiStaffRowPaint(uid)) pduiRenderPanel();
 }
 function pduiStaffClear(uid){
   const p=_pduiProj(); if(!p) return;
   if(!pduiCanEdit()){ toast('Вид настраивают владелец агентства и директор'); return; }
   const map=_pduiStaffMap(p); delete map[String(uid)];
   pduiSave(p,_pduiPack(pduiLayout(p,true),map));
-  pduiRepaint(p); pduiRenderPanel();
+  pduiRepaint(p);
+  if(!pduiStaffRowPaint(uid)) pduiRenderPanel();
 }
 window.pduiStaffToggle=pduiStaffToggle; window.pduiStaffClear=pduiStaffClear;
 function pduiMove(g,from,to){
@@ -22981,21 +23023,21 @@ function pduiStaffRowsHTML(p){
       if(!list.length) return '';
       const chips=list.map(function(t){
         const hidden=off.indexOf(t.k)>=0;
+        /* Значок и кнопка «Открыть всё» всегда в разметке, а показывает их
+           стиль. Так переключение — это одна смена класса, а не пересборка
+           куска списка: раньше от неё чипы сдвигались прямо под курсором. */
         return '<button type="button" class="pdui-sc'+(hidden?' off':'')+'" aria-pressed="'+(hidden?'false':'true')+'"'
+          +' data-k="'+_ddA(t.k)+'" data-l="'+_ddA(t.l)+'"'
           +' title="'+_ddA((hidden?'Закрыт — нажмите, чтобы открыть: ':'Открыт — нажмите, чтобы закрыть: ')+t.l)+'"'
           +' onclick="event.stopPropagation();pduiStaffToggle(\''+_ddA(uid)+'\',\''+_ddA(t.k)+'\')">'
-          +(hidden?'<i class="ic">'+_PDUI_OFF_IC+'</i>':'')+'<span>'+_ddH(t.l)+'</span></button>';
+          +'<i class="ic">'+_PDUI_OFF_IC+'</i><span>'+_ddH(t.l)+'</span></button>';
       }).join('');
       return '<div class="pdui-scg"><span class="cap">'+_ddH(_PDUI_GRP_CAP[g]||'')+'</span>'
         +'<div class="pdui-scs">'+chips+'</div></div>';
     }).join('');
-    const st=nOff
-      ? '<span class="st lim">закрыто '+nOff+' из '+total+'</span>'
-      : '<span class="st">видит всё</span>';
-    const act=nOff
-      ? '<button type="button" class="pdui-clr" onclick="event.stopPropagation();pduiStaffClear(\''+_ddA(uid)+'\')" title="Открыть этому сотруднику все разделы">Открыть всё</button>'
-      : '';
-    return '<div class="pdui-staff'+(nOff?' lim':'')+(open?' open':' folded')+'">'
+    const st='<span class="st">'+(nOff?('закрыто '+nOff+' из '+total):'видит всё')+'</span>';
+    const act='<button type="button" class="pdui-clr" onclick="event.stopPropagation();pduiStaffClear(\''+_ddA(uid)+'\')" title="Открыть этому сотруднику все разделы">Открыть всё</button>';
+    return '<div class="pdui-staff'+(nOff?' lim':'')+(open?' open':' folded')+'" data-uid="'+_ddA(uid)+'" data-total="'+total+'">'
       /* Не <button>: внутри лежит кнопка «Открыть всё», а кнопку в кнопку
          разметка не пускает — браузер молча закрывал внешнюю, и всё, что шло
          после, вываливалось наружу отдельными строками. Отсюда и стрелка,
