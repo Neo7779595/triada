@@ -5540,7 +5540,7 @@ button.pd-time:active{transform:translateY(1px)}
 #ov-pd2 .modal.pdui-modal{max-width:620px;padding:0;overflow:hidden}
 .pdui-h{padding:20px 24px 15px;border-bottom:1px solid var(--line)}
 .pdui-ttl{font-size:17px;font-weight:700;color:var(--txt);line-height:1.2}
-.pdui-sub{font-size:13px;color:var(--txt-3);margin-top:4px}
+.pdui-sub{font-size:13px;color:var(--txt-3);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pdui-body{padding:6px 20px 14px;max-height:min(62vh,560px);overflow-y:auto}
 .pdui-grp{margin-top:14px}
 .pdui-grp-h{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin:0 2px 8px}
@@ -22666,7 +22666,7 @@ const PDUI_ACTS=[
 /* Отметка сборки. Единственный способ за секунду понять, какой файл сейчас
    на сайте: без неё «не работает» и «загружен старый файл» выглядят одинаково,
    и разбираться приходится вслепую. Видна в профиле, внизу. */
-window.APP_BUILD = '10 авг 2026 · 12:46';
+window.APP_BUILD = '10 авг 2026 · 13:10';
 const PDUI_TOP=[
   {k:'calendar', l:'Календарь',  d:'календарь проекта в Google'},
   {k:'drive',    l:'Диск',       d:'папка проекта на Google Диске'},
@@ -22802,15 +22802,77 @@ function pduiRepaint(p){
   pduiApplyTop(p);
   if(pduiEnsureTab(p) && typeof renderPd==='function') renderPd();
 }
+/* Перерисовать одну строку описи: класс, заметку и глаз. Возвращает false,
+   если строки на экране нет — тогда зовущий перерисует список целиком. */
+/* Панель — длинное окно с собственной прокруткой. Стоит содержимому
+   измениться в высоте хоть на пару пикселей, браузер подтягивает прокрутку,
+   и всё под курсором уезжает. Держим положение прокрутки руками: тогда после
+   нажатия ничего не двигается вовсе. */
+function _pduiKeep(fn){
+  const ov=document.getElementById('ov-pd2');
+  const body=document.getElementById('pdui-body');
+  const a=ov?ov.scrollTop:0, b=body?body.scrollTop:0;
+  try{ fn(); }
+  finally{
+    if(ov) ov.scrollTop=a;
+    if(body) body.scrollTop=b;
+  }
+}
+function pduiRowPaint(k){
+  const p=_pduiProj(); if(!p) return false;
+  k=String(k);
+  const host=document.getElementById('pdui-body'); if(!host) return false;
+  const row=host.querySelector('.pdui-row[data-k="'+k.replace(/"/g,'')+'"]'); if(!row) return false;
+  const it=pduiLayout(p,true).filter(function(x){ return x.k===k; })[0]; if(!it) return false;
+  const avail=pduiAvail(k);
+  const g=row.getAttribute('data-g');
+  const lastTab=(g==='tab')&&(pduiGroup(p,'tab',true).filter(function(x){ return !x.hidden; }).length<=1);
+  const lockOff=(!it.hidden&&lastTab);
+  const note=it.hidden?'скрыто':(!avail?(k==='docs'?'нет доступа к документам':'появится, когда подключён Google'):(it.d||''));
+  row.classList.toggle('off',!!it.hidden);
+  row.classList.toggle('na',!avail);
+  const nt=row.querySelector('.pdui-note'); if(nt) nt.textContent=note;
+  const eye=row.querySelector('.pdui-eye');
+  if(eye){
+    eye.classList.toggle('on',!it.hidden);
+    eye.setAttribute('aria-pressed',it.hidden?'false':'true');
+    eye.setAttribute('title',lockOff?'Последняя вкладка — скрыть нельзя':(it.hidden?'Показать':'Скрыть'));
+    eye.disabled=!!lockOff;
+    eye.innerHTML=it.hidden?_PDUI_EYEOFF:_PDUI_EYE;
+  }
+  const sub=document.querySelector('.pdui-sub');
+  if(sub){ const hid=pduiLayout(p,true).filter(function(x){ return x.hidden; }).length;
+    sub.textContent='Порядок и видимость вкладок и кнопок в «'+(p.name||'проекте')+'»'+(hid?(' · скрыто '+hid):'')+' · сохраняется сразу'; }
+  return true;
+}
+window.pduiRowPaint=pduiRowPaint;
 function pduiToggle(k){
   const p=_pduiProj(); if(!p) return;
   if(!pduiCanEdit()){ toast('Вид настраивают владелец агентства и директор'); return; }
   const lay=pduiLayout(p,true), it=lay.filter(function(x){ return x.k===k; })[0]; if(!it) return;
+  const g0=it.g;
   if(!it.hidden && it.g==='tab' && pduiGroup(p,'tab',true).filter(function(x){return !x.hidden;}).length<=1){
     toast('Хотя бы одна вкладка должна остаться'); return; }
+  /* Замок «последняя вкладка» держится на числе видимых вкладок: когда оно
+     переходит через единицу, у остальных строк меняется доступность глаза —
+     такую группу приходится перерисовать целиком. В остальных случаях правим
+     одну строку, чтобы соседние не уезжали из-под курсора. */
+  const _tabsBefore=pduiGroup(p,'tab',true).filter(function(x){ return !x.hidden; }).length;
   it.hidden=!it.hidden;
   pduiSave(p,_pduiPack(lay,_pduiStaffMap(p)));
-  pduiRepaint(p); pduiRenderPanel();
+  pduiRepaint(p);
+  const _tabsAfter=pduiGroup(p,'tab',true).filter(function(x){ return !x.hidden; }).length;
+  const _lockChanged=(g0==='tab') && ((_tabsBefore<=2) || (_tabsAfter<=2));
+  _pduiKeep(function(){
+    if(_lockChanged || !pduiRowPaint(k)){ pduiRenderPanel(); return; }
+    /* Набор чипов у сотрудников зависит от того, что открыто всем: скрытая
+       для всех вкладка из их списка уходит. Этот список перерисовываем —
+       курсор сейчас не над ним. */
+    const el=document.querySelector('#pdui-body .pdui-list[data-g="staff"]');
+    if(el) el.innerHTML=pduiStaffRowsHTML(p);
+    const sum=document.getElementById('pdui-staff-sum');
+    if(sum) sum.textContent=_pduiStaffSum(p);
+  });
 }
 /* ─── кому что видно ───
    Скрытая вкладка исчезает у конкретного человека и только в этом проекте.
@@ -22866,7 +22928,7 @@ function pduiStaffToggle(uid,k){
   /* Только эта строка. Полная перерисовка списка сдвигала чипы прямо под
      курсором — второй клик подряд попадал в соседний раздел, и выглядело
      это так, будто кнопка переключает не себя. */
-  if(!pduiStaffRowPaint(uid)) pduiRenderPanel();
+  _pduiKeep(function(){ if(!pduiStaffRowPaint(uid)) pduiRenderPanel(); });
 }
 function pduiStaffClear(uid){
   const p=_pduiProj(); if(!p) return;
@@ -22874,7 +22936,7 @@ function pduiStaffClear(uid){
   const map=_pduiStaffMap(p); delete map[String(uid)];
   pduiSave(p,_pduiPack(pduiLayout(p,true),map));
   pduiRepaint(p);
-  if(!pduiStaffRowPaint(uid)) pduiRenderPanel();
+  _pduiKeep(function(){ if(!pduiStaffRowPaint(uid)) pduiRenderPanel(); });
 }
 window.pduiStaffToggle=pduiStaffToggle; window.pduiStaffClear=pduiStaffClear;
 function pduiMove(g,from,to){
@@ -22933,7 +22995,9 @@ function pduiRowsHTML(p,g){
     return '<div class="pdui-row'+(x.hidden?' off':'')+(avail?'':' na')+'" data-g="'+g+'" data-i="'+i+'" data-k="'+_ddA(x.k)+'">'
       +'<span class="pdui-grip" title="Перетащите, чтобы поменять порядок" onpointerdown="pduiDragStart(event,\''+g+'\','+i+')">'+_PDUI_GRIP+'</span>'
       +'<span class="pdui-nm">'+_ddH(x.l)+'</span>'
-      +(note?'<span class="pdui-note">'+_ddH(note)+'</span>':'')
+      /* Заметка есть всегда, пусть и пустая: иначе её появление добавляло
+         строке узел, строка меняла ширину, и соседние уезжали под курсором. */
+      +'<span class="pdui-note">'+_ddH(note)+'</span>'
       +'<span class="pdui-ord">'
         +'<button type="button" class="pdui-mv" title="Выше"'+(i===0?' disabled':'')+' onclick="pduiMove(\''+g+'\','+i+','+(i-1)+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>'
         +'<button type="button" class="pdui-mv" title="Ниже"'+(i===list.length-1?' disabled':'')+' onclick="pduiMove(\''+g+'\','+i+','+(i+1)+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>'
