@@ -23295,7 +23295,7 @@ const PDUI_ACTS=[
 /* Отметка сборки. Единственный способ за секунду понять, какой файл сейчас
    на сайте: без неё «не работает» и «загружен старый файл» выглядят одинаково,
    и разбираться приходится вслепую. Видна в профиле, внизу. */
-window.APP_BUILD = '10 авг 2026 · 19:40';
+window.APP_BUILD = '10 авг 2026 · 20:15';
 const PDUI_TOP=[
   {k:'calendar', l:'Календарь',  d:'календарь проекта в Google'},
   {k:'drive',    l:'Диск',       d:'папка проекта на Google Диске'},
@@ -23896,30 +23896,36 @@ function _pdu2Right(p){
 }
 
 /* ─── отрисовка и переходы ─── */
-function pdu2Paint(what,anim){
+/* Прокрутку удерживаем руками, и не у той коробки, что перерисовывается, а у
+   той, что реально прокручивается. Правая половина сама не прокручивается —
+   прокручивается список внутри неё, и innerHTML пересоздаёт его вместе с
+   положением. Из-за этого после каждого нажатия список прыгал в начало: люди
+   спускались обратно, нажимали второй раз — и попадали уже в другую строку.
+   Со стороны это выглядит как «сработала не та кнопка».
+   reset=true — когда содержимое действительно другое (сменили раздел или ось):
+   там начинать с начала правильно. */
+function pdu2Paint(what,anim,reset){
   const p=_pduiProj(); if(!p) return;
   const calm=_pdu2Calm();
   if(what==='left'||what==='both'){
     const el=document.getElementById('pdu2-ls');
     if(el){
-      const sc=el.scrollTop;
+      const sc=reset?0:el.scrollTop;
       el.classList.toggle('calm', !anim||calm);
       el.innerHTML=_pdu2Left(p);
       [].forEach.call(el.querySelectorAll('.pdu2-li'),function(b,i){ b.style.setProperty('--i',i); });
-      /* Прокрутку возвращаем на место: список перерисовывается на каждое
-         нажатие, и без этого он прыгал в начало прямо под курсором. */
       el.scrollTop=sc;
     }
   }
   if(what==='right'||what==='both'){
     const el=document.getElementById('pdu2-right');
     if(el){
-      const sc=el.scrollTop;
+      const was=el.querySelector('.pdu2-rl');
+      const sc=(reset||!was)?0:was.scrollTop;
       el.classList.toggle('calm', !anim||calm);
       el.innerHTML=_pdu2Right(p);
       [].forEach.call(el.children,function(c,i){ c.style.setProperty('--j',i); });
-      const rl=el.querySelector('.pdu2-rl'); if(rl && window._pdu2RlScroll) rl.scrollTop=window._pdu2RlScroll;
-      el.scrollTop=sc;
+      const rl=el.querySelector('.pdu2-rl'); if(rl) rl.scrollTop=sc;
     }
   }
   _pdu2Head(p);
@@ -23934,16 +23940,14 @@ function _pdu2Head(p){
    поднимается снизу. Полсекунды на то, чтобы глаз понял, что это другое. */
 function _pdu2Swap(){
   const el=document.getElementById('pdu2-right');
-  if(!el||_pdu2Calm()){ pdu2Paint('right',true); return; }
-  const rl=el.querySelector('.pdu2-rl'); window._pdu2RlScroll=0;
+  if(!el||_pdu2Calm()){ pdu2Paint('right',true,true); return; }
   el.classList.add('is-out');
-  setTimeout(function(){ el.classList.remove('is-out'); pdu2Paint('right',true); },130);
+  setTimeout(function(){ el.classList.remove('is-out'); pdu2Paint('right',true,true); },130);
 }
 function pdu2Sel(id){
   const S=window._PDU2;
   if(S.pick.length){ S.pick=[]; }
   S.sel=String(id);
-  window._pdu2RlScroll=0;
   pdu2Paint('left'); _pdu2Swap();
 }
 function pdu2Check(k){
