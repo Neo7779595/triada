@@ -362,7 +362,12 @@ const bar = () => ({
       имена: rows.map(r => r.querySelector('.nm').textContent),
       чипов: first ? first.querySelectorAll('.pdui-sc').length : 0,
       разделы: first ? [...first.querySelectorAll('.pdui-sc')].map(c => c.textContent) : [],
-      всеОткрыты: first ? [...first.querySelectorAll('.pdui-sc')].every(c => c.classList.contains('on')) : false };
+      всеОткрыты: first ? [...first.querySelectorAll('.pdui-sc')].every(c => !c.classList.contains('off')) : false,
+      свёрнуты: rows.every(r => r.classList.contains('folded')),
+      сводка: (document.querySelector('.pdui-list[data-g="staff"]')||{}).previousElementSibling
+        ? document.querySelector('.pdui-grp:last-child .pdui-grp-h .s').textContent : '',
+      сФото: !!(first && first.querySelector('.pdui-face img')),
+      поиск: !!document.querySelector('.pdui-find') };
   });
   ok('в панели перечислены сотрудники', SET.людей === 2, SET);
   ok('директоров в списке нет — им закрывать нечего', SET.имена.indexOf('Директор') < 0, SET.имена);
@@ -374,6 +379,12 @@ const bar = () => ({
     SET.разделы.indexOf('Документы') >= 0 && SET.разделы.indexOf('Статистика') >= 0
     && SET.разделы.indexOf('Диск') >= 0, SET.разделы);
   ok('по умолчанию открыто всё', SET.всеОткрыты === true, SET);
+  /* Пятнадцать кнопок на человека и трое людей — сорок пять пилюль подряд.
+     У кого ничего не закрыто, смотреть не на что: строка свёрнута. */
+  ok('у кого ничего не закрыто — строка свёрнута', SET.свёрнуты === true, SET);
+  ok('в подписи сказано, что ограничений нет ни у кого', /у всех открыто всё/.test(SET.сводка), SET.сводка);
+  ok('лицо сотрудника показано фотографией, если она есть', SET.сФото === true, SET);
+  ok('поиск не мозолит глаза, пока команда маленькая', SET.поиск === false, SET);
 
   const HIDE = await page.evaluate(async () => {
     pduiStaffToggle('t1', 'smm');
@@ -383,6 +394,23 @@ const bar = () => ({
       порядокЦел: (PROJECTS[0].ui.order || []).length > 0,
       общиеНеТронуты: (PROJECTS[0].ui.hidden || []).length === 0 };
   });
+  const FOLD = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.pdui-list[data-g="staff"] .pdui-staff')];
+    const r = rows[0];
+    return { раскрыт: r.classList.contains('open'), помечен: r.classList.contains('lim'),
+      статус: r.querySelector('.st').textContent,
+      закрытых: r.querySelectorAll('.pdui-sc.off').length,
+      кнопкаОткрыть: !!r.querySelector('.pdui-clr'),
+      второйСвёрнут: rows[1].classList.contains('folded'),
+      сводка: document.querySelector('.pdui-grp:last-child .pdui-grp-h .s').textContent };
+  });
+  ok('у кого закрыли — строка раскрылась сама', FOLD.раскрыт === true && FOLD.помечен === true, FOLD);
+  ok('и в статусе сказано, сколько закрыто', /закрыто 2 из 15/.test(FOLD.статус), FOLD.статус);
+  ok('закрытые разделы помечены, а не спрятаны', FOLD.закрытых === 2, FOLD);
+  ok('появилась кнопка «Открыть всё»', FOLD.кнопкаОткрыть === true, FOLD);
+  ok('у остальных строки так и остались свёрнутыми', FOLD.второйСвёрнут === true, FOLD);
+  ok('сводка наверху пересчиталась', /ограничения у 1 из 2/.test(FOLD.сводка), FOLD.сводка);
+
   ok('закрытое записано в раскладку по сотруднику',
     (((HIDE.записано.staff || {}).t1 || {}).hidden || []).sort().join(',') === 'content,smm', HIDE.записано);
   ok('общая раскладка при этом не изменилась', HIDE.общиеНеТронуты === true, HIDE.записано);
