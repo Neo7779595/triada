@@ -11518,15 +11518,18 @@ a.ct-row-go:hover{color:var(--accent)}
   overflow:hidden;transition:border-color .22s var(--ease),background .22s var(--ease)}
 .pdui-staff:hover{border-color:var(--line-2)}
 .pdui-staff.lim{border-color:color-mix(in srgb,var(--warn) 26%,var(--line))}
-.pdui-staff-h{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;
+.pdui-staff-h{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;flex-wrap:nowrap;
   background:none;border:0;cursor:pointer;text-align:left;color:inherit;font:inherit;transition:background .2s var(--ease)}
 .pdui-staff-h:hover{background:rgba(255,255,255,.02)}
 .pdui-face{width:26px;height:26px;border-radius:8px;flex:none;display:inline-flex;align-items:center;justify-content:center;
   font-size:11px;font-weight:700;color:#06140f;overflow:hidden;font-family:var(--font)}
 .pdui-face img{width:100%;height:100%;object-fit:cover;display:block}
-.pdui-staff-h .nm{font-size:13.5px;font-weight:620;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22ch}
-.pdui-staff-h .rl{font-size:11px;color:var(--txt-3);font-family:var(--mono);white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;max-width:18ch}
+/* Имя и должность сжимаются, всё остальное — нет. Без этого строка
+   переносилась, и стрелка уезжала на третий ряд под кнопку. */
+.pdui-staff-h .nm{flex:0 1 auto;min-width:0;font-size:13.5px;font-weight:620;color:var(--txt);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdui-staff-h .rl{flex:0 1 auto;min-width:0;font-size:11px;color:var(--txt-3);font-family:var(--mono);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pdui-staff-h .st{margin-left:auto;font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
   color:var(--txt-3);white-space:nowrap;flex:none}
 .pdui-staff-h .st.lim{color:var(--warn)}
@@ -22993,14 +22996,19 @@ function pduiStaffRowsHTML(p){
       ? '<button type="button" class="pdui-clr" onclick="event.stopPropagation();pduiStaffClear(\''+_ddA(uid)+'\')" title="Открыть этому сотруднику все разделы">Открыть всё</button>'
       : '';
     return '<div class="pdui-staff'+(nOff?' lim':'')+(open?' open':' folded')+'">'
-      +'<button type="button" class="pdui-staff-h" onclick="pduiStaffRow(\''+_ddA(uid)+'\')"'
+      /* Не <button>: внутри лежит кнопка «Открыть всё», а кнопку в кнопку
+         разметка не пускает — браузер молча закрывал внешнюю, и всё, что шло
+         после, вываливалось наружу отдельными строками. Отсюда и стрелка,
+         уехавшая под кнопку. */
+      +'<div class="pdui-staff-h" role="button" tabindex="0" onclick="pduiStaffRow(\''+_ddA(uid)+'\')"'
+        +' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();pduiStaffRow(\''+_ddA(uid)+'\')}"'
         +' title="'+(open?'Свернуть':'Показать разделы')+'" aria-expanded="'+(open?'true':'false')+'">'
         +_pduiFace(m)
         +'<span class="nm">'+_ddH(m.name||'—')+'</span>'
         +'<span class="rl">'+_ddH(m.role||'Сотрудник')+'</span>'
         +st+act
         +'<span class="chev">'+_PDUI_CHEV+'</span>'
-      +'</button>'
+      +'</div>'
       +'<div class="pdui-scw">'+groups+'</div>'
     +'</div>';
   }).join('');
