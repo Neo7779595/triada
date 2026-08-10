@@ -318,6 +318,46 @@ const SNAP = () => {
     iB >= 0 && M.стопки[iB] === 2, { i: iB, стопки: M.стопки });
   ok('у открытого — ничего', M.стопки[M.слева.indexOf('Этапы')] === 0, M.стопки);
 
+  console.log('\n[P] нажатие не выбрасывает список в начало');
+  /* Правая половина сама не прокручивается — прокручивается список внутри
+     неё. Перерисовка пересоздавала его вместе с положением, список прыгал в
+     начало, человек спускался обратно, нажимал второй раз — и попадал уже в
+     другую строку. Со стороны это и есть «сработала не та кнопка». */
+  await open({ team: TEAM5 });
+  await act(() => pdu2Axis('ppl'));
+  await act(() => pdu2Sel('t1'));
+  const P = await page.evaluate(async () => {
+    const rl = document.querySelector('#pdu2-right .pdu2-rl');
+    rl.scrollTop = rl.scrollHeight;
+    await new Promise(r => setTimeout(r, 80));
+    const было = rl.scrollTop;
+    const rows = [...rl.querySelectorAll('.pdu2-pr')];
+    const row = rows[rows.length - 1];
+    const имя = (row.querySelector('.nm') || {}).textContent;
+    const b = row.getBoundingClientRect();
+    const x = b.left + 30, y = b.top + b.height / 2;
+    row.querySelector('.pdu2-sw').click();
+    await new Promise(r => setTimeout(r, 150));
+    const rl2 = document.querySelector('#pdu2-right .pdu2-rl');
+    const под = document.elementFromPoint(x, y);
+    const ряд = под && под.closest ? под.closest('.pdu2-pr') : null;
+    return { было: Math.round(было), стало: Math.round(rl2.scrollTop), прокрутка: rl2.scrollHeight > rl2.clientHeight,
+      имя: имя, подКурсором: ряд ? (ряд.querySelector('.nm') || {}).textContent : null };
+  });
+  ok('список вообще прокручивается — проверка не вхолостую', P.прокрутка === true, P);
+  ok('после нажатия список остался там же, где был', Math.abs(P.стало - P.было) <= 2, P);
+  ok('и под курсором осталась та же строка', P.подКурсором === P.имя, P);
+  /* А вот при смене раздела начинать сверху правильно: содержимое другое. */
+  const P2 = await page.evaluate(async () => {
+    const rl = document.querySelector('#pdu2-right .pdu2-rl');
+    rl.scrollTop = rl.scrollHeight;
+    await new Promise(r => setTimeout(r, 80));
+    pdu2Sel('t4');
+    await new Promise(r => setTimeout(r, 320));
+    return { стало: Math.round(document.querySelector('#pdu2-right .pdu2-rl').scrollTop) };
+  });
+  ok('а при смене человека — начинается сверху', P2.стало === 0, P2);
+
   console.log('\n[N] значки не раздуваются');
   ok('ни один значок в панели не больше строки', M.значки.every(w => w <= 40), M.значки.filter(w => w > 40));
   const N = await page.evaluate(async () => {
