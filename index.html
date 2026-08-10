@@ -12576,6 +12576,7 @@ a.ct-row-go:hover{color:var(--accent)}
 .clk3-c .dots i{width:3px;height:3px;border-radius:50%;background:var(--accent);display:block}
 .clk3-c .dots i.neg{background:var(--neg)}
 .clk3-c .dots i.warn{background:var(--warn)}
+.clk3-c .dots i.mut{background:var(--txt-3);opacity:.7}
 .clk3-c.today .dots i{background:var(--accent-ink);opacity:.75}
 .clk3-lg{display:flex;align-items:center;gap:12px;margin-top:auto;padding-top:11px;border-top:1px solid var(--line);
   font-size:10.5px;color:var(--txt-3);flex-wrap:wrap;flex:none}
@@ -12606,7 +12607,10 @@ a.ct-row-go:hover{color:var(--accent)}
 .clk3-r.acc{border-left-color:var(--accent)}
 .clk3-r.warn{border-left-color:var(--warn)}
 .clk3-r.pos{border-left-color:var(--pos)}
-.clk3-r.done{opacity:.5}
+.clk3-r.done{border-left-color:var(--line-2);background:rgba(255,255,255,.008)}
+.clk3-r.done .tx b{color:var(--txt-2);font-weight:600}
+.clk3-r.done .tm,.clk3-r.done .tx span{color:var(--txt-3)}
+.clk3-r.done .tag{color:var(--pos);border-color:color-mix(in oklab,var(--pos) 30%,transparent)}
 .clk3-r .tm{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--txt-2);width:42px;flex:none;
   text-align:center;font-variant-numeric:tabular-nums}
 .clk3-r.neg .tm{color:var(--neg)}
@@ -23742,7 +23746,7 @@ const PDUI_ACTS=[
 /* Отметка сборки. Единственный способ за секунду понять, какой файл сейчас
    на сайте: без неё «не работает» и «загружен старый файл» выглядят одинаково,
    и разбираться приходится вслепую. Видна в профиле, внизу. */
-window.APP_BUILD = '11 авг 2026 · 02:40';
+window.APP_BUILD = '11 авг 2026 · 03:25';
 const PDUI_TOP=[
   {k:'calendar', l:'Календарь',  d:'календарь проекта в Google'},
   {k:'drive',    l:'Диск',       d:'папка проекта на Google Диске'},
@@ -59017,9 +59021,14 @@ function _clkItemsRange(fromMs,toMs){
       if(t>=fromMs && t<=toMs){
         const first=(g===0);
         const tm=b.allDay?'':(first?(z(s.getHours())+':'+z(s.getMinutes())):'00:00');
+        /* Проведённую встречу не прячем: она была, и день из-за неё занят.
+           Но и делом её больше не считаем — гасим строку и подписываем
+           «проведено», чтобы человек видел, что статус применился. Отменённая
+           уходит совсем: её не было. */
+        const done=(b.status==='done');
         out.push({ kind:'booking', day:_clkIsoDay(cur), title:b.title||'Бронь', project:b.projName||'',
-          urgency:'pos', tag:b.allDay?'ВЕСЬ ДЕНЬ':(tm||'БРОНЬ'), time:tm,
-          sort:_clkTimeSort(tm), bid:b.id });
+          urgency:done?'done':'pos', tag:done?'ПРОВЕДЕНО':(b.allDay?'ВЕСЬ ДЕНЬ':(tm||'БРОНЬ')), time:tm,
+          done:done, sort:_clkTimeSort(tm), bid:b.id });
       }
       cur=new Date(cur.getFullYear(),cur.getMonth(),cur.getDate()+1);
     }
@@ -59080,7 +59089,7 @@ function _clk3RowHTML(it){
   else if(it.kind==='booking' && it.bid) go="_clkTodayOpen('booking','"+_ddA(js(it.bid))+"')";
   else if((it.kind==='task'||it.kind==='stage') && it.pid && it.refId) go="_clkTodayOpen('"+it.kind+"','"+_ddA(js(it.pid))+"','"+_ddA(js(it.refId))+"')";
   const u=it.urgency||'mut';
-  const icc=u==='neg'?'neg':(u==='warn'?'warn':(u==='mut'?'mut':''));
+  const icc=u==='neg'?'neg':(u==='warn'?'warn':((u==='mut'||u==='done')?'mut':''));
   return '<button type="button" class="clk3-r '+u+'"'+(go?(' onclick="'+go+'"'):' disabled')+'>'
     +'<span class="tm">'+_clk3Esc(it.time||'—')+'</span>'
     +'<span class="ic '+icc+'">'+_clkTodayIcon(it.kind)+'</span>'
@@ -59120,8 +59129,11 @@ function _clkTodayRefresh(anim){
     const items=_clk3Items(t.getTime(), t.getTime()+7*86400000);
     const todayISO=_clkIsoDay(t);
     const today=items.filter(function(x){ return x.day===todayISO; });
+    /* Если всё сегодняшнее закрыто, счёт «1 событие» вводит в заблуждение:
+       делать уже нечего. Говорим об этом прямо. */
+    const открытых=today.filter(function(x){ return !x.done; }).length;
     html='<div class="clk3-h"><span class="t">Сегодня</span>'
-      +'<span class="c">'+(today.length?(today.length+' '+_plural(today.length,'событие','события','событий')):'свободно')+'</span>'
+      +'<span class="c">'+(today.length?(открытых?(today.length+' '+_plural(today.length,'событие','события','событий')):'всё закрыто'):'свободно')+'</span>'
       +'<span class="ln"></span></div>';
     html+=today.length?('<div class="clk3-list">'+today.map(_clk3RowHTML).join('')+'</div>')
       :'<div class="clk3-empty"><b>Сегодня свободный день</b>Ни сроков на сегодня, ни броней, где вы участник. Хорошее время закрыть накопившееся.</div>';
@@ -59152,8 +59164,9 @@ function _clk3Cal(anim){
   const from=new Date(y,mo,1).getTime(), to=new Date(y,mo+1,0).getTime();
   const M={};
   _clk3Items(from,to).forEach(function(it){
-    const m=M[it.day]||(M[it.day]={n:0,neg:0,warn:0});
+    const m=M[it.day]||(M[it.day]={n:0,neg:0,warn:0,done:0});
     m.n++; if(it.urgency==='neg') m.neg++; else if(it.urgency==='warn') m.warn++;
+    else if(it.urgency==='done') m.done++;
   });
   const n=new Date(); const tISO=_clkIsoDay(n);
   const first=new Date(y,mo,1), startDow=(first.getDay()+6)%7, dim=new Date(y,mo+1,0).getDate();
@@ -59168,9 +59181,10 @@ function _clk3Cal(anim){
     const cls=['clk3-c',load,(iso===tISO?'today':(iso<tISO?'past':'')),(dow>=5?'we':''),(S.sel===iso?'on':'')]
       .filter(Boolean).join(' ');
     let dots='';
-    if(m){ const a=[]; for(let q=0;q<Math.min(3,m.n);q++) a.push('<i class="'+(q<m.neg?'neg':(q<m.neg+m.warn?'warn':''))+'"></i>');
+    if(m){ const a=[]; for(let q=0;q<Math.min(3,m.n);q++) a.push('<i class="'+(q<m.neg?'neg':(q<m.neg+m.warn?'warn':(q>=m.n-m.done?'mut':'')))+'"></i>');
       dots='<span class="dots">'+a.join('')+'</span>'; }
-    const ttlText=m?(m.n+' '+_plural(m.n,'дело','дела','дел')+(m.neg?(' · '+m.neg+' просрочено'):'')):'ничего не запланировано';
+    const ttlText=m?(m.n+' '+_plural(m.n,'дело','дела','дел')+(m.neg?(' · '+m.neg+' просрочено'):'')
+      +(m.done?(' · '+m.done+' проведено'):'')):'ничего не запланировано';
     cells+='<button type="button" class="'+cls+'" style="--i:'+(i++)+'" title="'+_ddA(ttlText)+'"'
       +' onclick="clk3Day(\''+iso+'\')">'+dd+dots+'</button>';
   }
