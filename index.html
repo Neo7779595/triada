@@ -23742,7 +23742,7 @@ const PDUI_ACTS=[
 /* Отметка сборки. Единственный способ за секунду понять, какой файл сейчас
    на сайте: без неё «не работает» и «загружен старый файл» выглядят одинаково,
    и разбираться приходится вслепую. Видна в профиле, внизу. */
-window.APP_BUILD = '11 авг 2026 · 01:10';
+window.APP_BUILD = '11 авг 2026 · 02:40';
 const PDUI_TOP=[
   {k:'calendar', l:'Календарь',  d:'календарь проекта в Google'},
   {k:'drive',    l:'Диск',       d:'папка проекта на Google Диске'},
@@ -58996,12 +58996,23 @@ function _clkItemsRange(fromMs,toMs){
     if(!b||b.status==='cancelled') return;
     const mine=(b.members||[]).some(function(m){ return String(m.id)===uid; });
     if(!mine && String(b.createdBy||'')!==uid) return;                                // либо участник, либо сам создал
-    const s=new Date(b.startsAt), e=new Date(b.endsAt);
+    /* День брони считаем ровно тем же кодом, что и модуль расписания.
+       Отметка «весь день» хранится не моментом, а носителем даты — полночью
+       по UTC; в нашем поясе она уезжает на соседние сутки, и это поправляет
+       schDayStart. Конец у schDayEnd — граница ОТКРЫТАЯ: у «весь день» это
+       полночь следующего дня. Пока часы считали по-своему, вчерашняя отметка
+       заканчивалась сегодня под утро и второй раз падала в «Сегодня». */
+    const dayS=(typeof schDayStart==='function')?schDayStart(b)
+      :(function(){ const d=new Date(b.startsAt); d.setHours(0,0,0,0); return d.getTime(); })();
+    const dayE=(typeof schDayEnd==='function')?schDayEnd(b)
+      :(b.allDay?dayS+86400000:b.endsAt);
+    if(isNaN(dayS)||isNaN(dayE)) return;
+    const s=new Date(b.startsAt);
     const z=x=>String(x).padStart(2,'0');
     /* Бронь на несколько дней попадает в каждый свой день: иначе в календаре
        она стоит только в первом, а человек занят все. */
-    let cur=new Date(s.getFullYear(),s.getMonth(),s.getDate());
-    for(let g=0; g<62 && cur.getTime()<=e.getTime(); g++){
+    let cur=new Date(dayS); cur.setHours(0,0,0,0);
+    for(let g=0; g<62 && cur.getTime()<dayE; g++){
       const t=cur.getTime();
       if(t>=fromMs && t<=toMs){
         const first=(g===0);
@@ -59255,6 +59266,18 @@ function _clk3Open(src){
   requestAnimationFrame(function(){ requestAnimationFrame(function(){ _clkModalTick(); }); });
   if(window._clkModalT) clearInterval(window._clkModalT);
   window._clkModalT=setInterval(_clkModalTick, 1000);
+  /* Окно рисуем сразу по тому, что уже есть, а следом просим свежие брони и
+     сроки. Пришли — окно дорисуется само: ждать открытия расписания человек
+     не должен. */
+  if(src!=='cl'){
+    /* Каждый источник дорисовывает окно сам, как только вернулся. Ждать их
+       вместе нельзя: один медленный запрос задержал бы и то, что уже пришло. */
+    const after=function(){ try{ clk3Live(); }catch(_e){} };
+    try{
+      if(typeof window.tLoadBookings==='function') Promise.resolve(window.tLoadBookings()).then(after,after);
+      if(typeof window.tLoadDeadlines==='function') Promise.resolve(window.tLoadDeadlines()).then(after,after);
+    }catch(_e){}
+  }
 }
 window._clk3Open=_clk3Open;
 
@@ -66337,7 +66360,10 @@ window.tLoadAll = async (role, opts) => {
     window.TEAM_ARCHIVED.sort((a,b)=>String(b.archived_at||'').localeCompare(String(a.archived_at||'')));
     window.STAGE_TPL = {}; ((tpl&&tpl.data)||[]).forEach(r=>{ if(Array.isArray(r.stages)){ const _st=r.stages.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()); (window.STAGE_TPL[r.service]=window.STAGE_TPL[r.service]||{})[r.tariff||'']=_st; } });
     // загрузчики независимы — параллельно вместо 10 последовательных сетевых раундов (в разы быстрее)
-    const _wave2=()=>Promise.all([ window.tLoadKB(), window.tLoadTools(), window.tLoadDeadlines(), window.tLoadFin(), window.tLoadProjectAggregates(), window.tLoadOverview(), window.tLoadCycles(), window.tLoadTeam(), window.tLoadFinance(), window.tLoadTags(), window.tLoadTariffTpl() ]);
+    /* Брони грузим сразу вместе с остальным. Раньше их забирал только модуль
+       «Расписание» при открытии — и до этого момента часы, счётчик в меню и
+       «сегодня» показывали пустоту, будто дел нет. */
+    const _wave2=()=>Promise.all([ window.tLoadKB(), window.tLoadTools(), window.tLoadDeadlines(), window.tLoadBookings(), window.tLoadFin(), window.tLoadProjectAggregates(), window.tLoadOverview(), window.tLoadCycles(), window.tLoadTeam(), window.tLoadFinance(), window.tLoadTags(), window.tLoadTariffTpl() ]);
     if(_fast){                                                                        // кабинет открывается сейчас; аналитика/финансы/дедлайны догружаются в фоне
       _wave2().then(()=>loadTariffs()).then(_bgGentleRefresh).catch(e=>console.warn('bg load',e));
       return;
