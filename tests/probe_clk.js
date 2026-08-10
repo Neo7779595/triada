@@ -50,7 +50,23 @@ const SETUP = (o) => {
     { type: 'stage', stage: 'Закрытый этап', project: 'APOLO', at: 2, dueTime: '', bucket: 'done', pid: 'p2', _id: 's9' },
   ].map(r => Object.assign({}, r, { due: d(r.at) }));
   window.dlSyncBuckets = () => window.__DL;
+  /* Открытые часы сами просят свежие данные. В пробе гасим это заглушками:
+     живой Supabase из контейнера недоступен, а его таймауты подвешивают
+     страницу и делают проверку хода секунд случайной. Что запрос вообще
+     делается и что окно дорисовывается по ответу — проверяет блок [N]. */
+  window.tLoadBookings = async () => {};
+  window.tLoadDeadlines = async () => {};
   const t = new Date(); t.setHours(12, 0, 0, 0);
+  /* Отметка «весь день» хранится не моментом, а носителем даты — полночью по
+     UTC (так её пишет _schReadRange). В поясе +5 такая отметка в местном
+     времени начинается утром своего дня, а «конец» 23:59 UTC приходится уже
+     на следующие сутки под утро. Пока часы считали день по этим двум
+     моментам, вчерашняя отметка падала ещё и в «Сегодня». Кладём такие
+     брони ровно в том виде, в каком их пишет расписание. */
+  const AD = (n) => { const x = new Date(); x.setDate(x.getDate() + n);
+    return { s: Date.UTC(x.getFullYear(), x.getMonth(), x.getDate(), 0, 0, 0),
+             e: Date.UTC(x.getFullYear(), x.getMonth(), x.getDate(), 23, 59, 0) }; };
+  const ad0 = AD(0), adm1 = AD(-1);
   window.BOOKINGS = o.bk === null ? [] : [
     { id: 'b1', title: 'Съёмка в студии', projName: 'APOLO', status: 'ok',
       startsAt: t.getTime() + 86400000, endsAt: t.getTime() + 86400000 + 3 * 3600000,
@@ -61,8 +77,14 @@ const SETUP = (o) => {
       allDay: false, members: [{ id: 'u9' }], createdBy: 'u9' },
     /* Моя бронь на три дня: занят я все три, а не только первый. */
     { id: 'b3', title: 'Выезд на локацию', projName: 'APOLO', status: 'ok',
-      startsAt: t.getTime() + 20 * 86400000, endsAt: t.getTime() + 22 * 86400000,
-      allDay: true, members: [{ id: 'u1' }], createdBy: 'u1' }];
+      startsAt: t.getTime() + 20 * 86400000 + 10 * 3600000, endsAt: t.getTime() + 22 * 86400000 - 9 * 3600000,
+      allDay: false, members: [{ id: 'u1' }], createdBy: 'u1' },
+    /* «Весь день» сегодня — должна стоять сегодня и только сегодня. */
+    { id: 'b4', title: 'Переговоры с клиентом', projName: '', status: 'ok',
+      startsAt: ad0.s, endsAt: ad0.e, allDay: true, members: [{ id: 'u1' }], createdBy: 'u1' },
+    /* «Весь день» вчера — вчерашняя, в «Сегодня» ей не место. */
+    { id: 'b5', title: 'Вчерашние звонки', projName: 'Artel', status: 'ok',
+      startsAt: adm1.s, endsAt: adm1.e, allDay: true, members: [{ id: 'u1' }], createdBy: 'u1' }];
   if (typeof pd2Close === 'function') pd2Close();
   if (o.cl) { window.CLP = o.clp || { stages: [] }; clClockModal(); }
   else agClockModal();
@@ -114,7 +136,10 @@ const SNAP = () => {
 
 (async () => {
   const b = await chromium.launch();
-  const page = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+  /* Пояс не по умолчанию, а рабочий: отметки «весь день» хранятся полночью по
+     UTC, и вся арифметика дня видна только там, где пояс от UTC отличается.
+     В UTC ошибка «вчерашнее в сегодня» просто не воспроизводится. */
+  const page = await b.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Tashkent' });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
@@ -206,6 +231,19 @@ const SNAP = () => {
   ok('многодневная бронь стоит в каждом своём дне',
     тр.every((d, i) => !вМесяце[i] || A.нагрузка.some(x => x.d === d)),
     { дни: тр, вМесяце, есть: A.нагрузка.map(x => x.d) });
+  /* Отметка «весь день» занимает ровно свои сутки. Она хранится полночью по
+     UTC, и в нашем поясе её «конец» приходится на следующее утро — если
+     считать день по этим двум моментам, отметка встаёт в два дня подряд. */
+  const AD = await page.evaluate(() => {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const дни = (a, z) => _clk3Items(t.getTime() + a * 86400000, t.getTime() + z * 86400000)
+      .filter(x => x.kind === 'booking').map(x => x.title + '@' + x.day);
+    return { неделя: дни(-2, 7) };
+  });
+  ok('отметка «весь день» стоит ровно в одних сутках',
+    AD.неделя.filter(x => /Переговоры/.test(x)).length === 1, AD.неделя);
+  ok('вчерашняя отметка «весь день» в завтрашний день не перетекла',
+    AD.неделя.filter(x => /Вчерашние/.test(x)).length === 1, AD.неделя);
 
   console.log('\n[E] по месяцам можно ходить');
   await act(() => clk3Mon(1));
@@ -231,7 +269,17 @@ const SNAP = () => {
   console.log('\n[G] сегодня наверху и с продолжением');
   const G = await snap();
   ok('первым идёт «Сегодня»', G.заголовкиДней[0] === 'Сегодня', G.заголовкиДней);
-  ok('и сказано, сколько сегодня событий', /1 событие/.test(G.счёт || ''), G.счёт);
+  ok('и сказано, сколько сегодня событий', /2 события/.test(G.счёт || ''), G.счёт);
+  /* Главное правило колонки: в «Сегодня» стоит только сегодняшнее. */
+  ok('сегодняшняя отметка «весь день» показана',
+    G.строки.some(r => /Переговоры с клиентом/.test(r.n || '')), G.строки.map(r => r.n));
+  const дальше = G.заголовкиДней.indexOf('Сегодня') + 1;
+  ok('вчерашнее в «Сегодня» не попало',
+    !G.строки.slice(0, 2).some(r => /Вчерашние/.test(r.n || '')) &&
+    !G.строки.some(r => /Вчерашние/.test(r.n || '')), G.строки.map(r => r.n));
+  ok('и сегодняшняя отметка не повторилась завтра',
+    G.строки.filter(r => /Переговоры с клиентом/.test(r.n || '')).length === 1,
+    { дальше, строки: G.строки.map(r => r.n) });
   ok('следующие дни сгруппированы по дням, а не свалены в кучу',
     G.заголовкиДней.length >= 3 && /Завтра/.test(G.заголовкиДней[1] || ''), G.заголовкиДней);
   ok('завтрашняя бронь на месте',
@@ -324,6 +372,61 @@ const SNAP = () => {
       есть: [...document.querySelectorAll('#clk3-next .tx b')].some(e => /Новый срок/.test(e.textContent)) };
   });
   ok('новый срок появился без переоткрытия окна', L.стало === L.было + 1 && L.есть === true, L);
+
+  console.log('\n[N] данные не ждут, пока откроют «Расписание»');
+  /* Брони забирал только модуль расписания при открытии. Пока человек туда не
+     заходил, часы, счётчик в меню и «сегодня» показывали пустоту — будто дел
+     нет вовсе. Теперь брони в первой волне загрузки, а открытые часы ещё и
+     просят свежее и дорисовываются сами. */
+  const src = await page.evaluate(() => fetch('index.html').then(r => r.text()));
+  const wave = (src.match(/const _wave2=\(\)=>Promise\.all\(\[[^\]]*\]\)/) || [''])[0];
+  ok('брони грузятся в первой волне, а не по открытию расписания',
+    /tLoadBookings/.test(wave), wave.slice(0, 160));
+  const N = await page.evaluate(async () => {
+    let звали = 0;
+    const было = window.tLoadBookings;
+    window.tLoadBookings = async function () {
+      звали++;
+      await new Promise(r => setTimeout(r, 60));
+      const x = new Date(); x.setHours(9, 0, 0, 0);
+      window.BOOKINGS.push({ id: 'b9', title: 'Пришло с сервера', projName: '', status: 'ok',
+        startsAt: x.getTime(), endsAt: x.getTime() + 3600000, allDay: false,
+        members: [{ id: 'u1' }], createdBy: 'u1' });
+    };
+    agClockModal();
+    await new Promise(r => setTimeout(r, 400));
+    const строки = [...document.querySelectorAll('#clk3-next .tx b')].map(e => e.textContent);
+    window.tLoadBookings = было;
+    return { звали, есть: строки.some(t => /Пришло с сервера/.test(t)), строки };
+  });
+  ok('окно само просит свежие брони при открытии', N.звали >= 1, N.звали);
+  ok('и дорисовывает их, когда они пришли', N.есть === true, N.строки);
+
+  console.log('\n[O] отметка «весь день» не зависит от пояса');
+  /* «Весь день» хранится полночью по UTC — носителем даты, а не моментом.
+     К востоку от Гринвича это утро своих же суток, к западу — вечер
+     предыдущих. Без поправки schDayStart отметка на западе уезжает на сутки
+     назад: человек в Нью-Йорке увидел бы сегодняшнюю встречу вчерашней. */
+  const pz = await b.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: 'America/New_York' });
+  await pz.emulateMedia({ reducedMotion: 'reduce' });
+  await pz.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await pz.waitForTimeout(1300);
+  await pz.evaluate(SETUP, {});
+  await pz.waitForTimeout(360);
+  const O = await pz.evaluate(() => {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const дни = _clk3Items(t.getTime() - 3 * 86400000, t.getTime() + 3 * 86400000)
+      .filter(x => x.kind === 'booking').map(x => x.title + '@' + x.day);
+    return { сегодня: iso(t), дни,
+      вОкне: [...document.querySelectorAll('#clk3-next .tx b')].map(e => e.textContent) };
+  });
+  const oz = O.дни.filter(x => /Переговоры с клиентом/.test(x));
+  ok('в западном поясе «весь день» стоит своим днём, а не вчерашним',
+    oz.length === 1 && oz[0] === 'Переговоры с клиентом@' + O.сегодня, O);
+  ok('и в «Сегодня» она тоже показана',
+    O.вОкне.some(t => /Переговоры с клиентом/.test(t)), O.вОкне);
+  await pz.close();
 
   console.log('\n[M] значки и движение');
   ok('ни один значок в окне не больше строки', A.значки.every(w => w <= 40), A.значки.filter(w => w > 40));
