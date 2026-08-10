@@ -23746,7 +23746,7 @@ const PDUI_ACTS=[
 /* Отметка сборки. Единственный способ за секунду понять, какой файл сейчас
    на сайте: без неё «не работает» и «загружен старый файл» выглядят одинаково,
    и разбираться приходится вслепую. Видна в профиле, внизу. */
-window.APP_BUILD = '11 авг 2026 · 03:25';
+window.APP_BUILD = '11 авг 2026 · 04:10';
 const PDUI_TOP=[
   {k:'calendar', l:'Календарь',  d:'календарь проекта в Google'},
   {k:'drive',    l:'Диск',       d:'папка проекта на Google Диске'},
@@ -58497,6 +58497,7 @@ function hkProjKey(id){ hkPkLoad(); return HK_PK[String(id)]||''; }
 /* ── 3. палитра перехода (G) ──────────────────────────────────────────── */
 let _hkG=false, _hkGT=null;
 function hkGoOpen(){
+  if(hkCab()==='cl') return;                             // даже словом «агентство» клиенту отвечать незачем
   if(hkCab()!=='ag'){ toast('Проекты — в кабинете агентства'); return; }
   hkSyncKeys();
   var P=(typeof PROJECTS!=='undefined'?PROJECTS:[]);
@@ -58530,6 +58531,11 @@ function hkGoPick(id){
 /* ── 4. шпаргалка (?) ─────────────────────────────────────────────────── */
 function hkHelpClose(){ var el=document.getElementById('hk-help'); if(el) el.classList.remove('on'); }
 function hkHelpToggle(){
+  /* Клиентский кабинет — чужой дом. Шпаргалка перечисляла проекты агентства
+     поимённо и действия, которых у клиента нет: «Новый проект», «Новая
+     задача», «Центр уведомлений». Ни открывать её здесь, ни собирать
+     нельзя — проверка стоит до сборки разметки, а не только на клавише. */
+  if(hkCab()!=='ag'){ hkHelpClose(); return; }
   var el=document.getElementById('hk-help');
   if(el&&el.classList.contains('on')){ hkHelpClose(); return; }
   hkSyncKeys();
@@ -58579,10 +58585,12 @@ function hkSearch(){
   cmdkOpen();
 }
 function hkNewTask(){
+  if(hkCab()==='cl') return;
   if(hkCab()!=='ag'){ toast('Задачи — в кабинете агентства'); return; }
   if(typeof quickTaskOpen==='function') quickTaskOpen();
 }
 function hkNewProject(){
+  if(hkCab()==='cl') return;
   if(hkCab()!=='ag'){ toast('Проекты — в кабинете агентства'); return; }
   if(typeof openNewProject==='function') openNewProject();
 }
@@ -58647,7 +58655,7 @@ document.addEventListener('keydown', function(e){
     return;
   }
 
-  if(e.key==='?'||(code==='/'&&e.shiftKey)){ e.preventDefault(); hkHelpToggle(); return; }
+  if(e.key==='?'||(code==='/'&&e.shiftKey)){ if(hkCab()==='ag'){ e.preventDefault(); hkHelpToggle(); } return; }
   if(e.key==='Escape'){ hkHelpClose(); return; }         // Esc отдаём дальше — общий обработчик закроет своё
   if(e.shiftKey||e.altKey) return;
 
@@ -58662,14 +58670,17 @@ document.addEventListener('keydown', function(e){
   if(code==='N'){ e.preventDefault(); hkNewTask(); return; }
   if(code==='P'){ e.preventDefault(); hkNewProject(); return; }
   if(code==='G'){ e.preventDefault(); hkGoOpen(); return; }
-  if(code==='A'){ e.preventDefault(); if(typeof ntfToggle==='function') ntfToggle(); return; }
+  if(code==='A'){ if(hkCab()!=='ag') return; e.preventDefault(); if(typeof ntfToggle==='function') ntfToggle(); return; }
   if(/^[0-9]$/.test(code)){ e.preventDefault(); hkModule(code); return; }
 });
 
 /* подсказка о существовании клавиш — один раз на устройство */
 (function _hkHint(){
   setTimeout(function(){
-    if(!hkCab()) return;
+    /* Зовём к шпаргалке только там, где она открывается. Проверка стоит до
+       обращения к localStorage: иначе клиентский вход съел бы отметку, и
+       сотрудник на том же устройстве подсказку уже не увидел бы. */
+    if(hkCab()!=='ag') return;
     /* на тач-устройствах физической клавиатуры нет — подсказка не нужна */
     if(window.matchMedia&&matchMedia('(hover:none)').matches) return;
     try{ if(localStorage.getItem('hk_hint_v1')) return; localStorage.setItem('hk_hint_v1','1'); }catch(e){ return; }
