@@ -1,0 +1,363 @@
+/* probe_clk — часы и календарь: три колонки вместо стопки блоков.
+
+   Окно было узким и высоким: шесть блоков стопкой, на широком экране
+   половина места пустовала. Одно и то же говорилось трижды — «85% день
+   пройден», кольцо «День», «дней до конца». Пять колец нельзя было
+   сравнить между собой: у них разные шкалы. А календарь, самый большой
+   блок окна, показывал ровно одну вещь — какое сегодня число.
+
+   Теперь слева «сейчас», в центре календарь с плотностью дней, справа —
+   сегодня и следующая неделя. Проверяем то, ради чего это делалось:
+
+   Первое — календарь показывает реальную загрузку: где есть сроки, где
+   просрочено, и всё это из тех же данных, что и список справа. Разойтись
+   им негде — иначе доверия не будет ни к одному.
+
+   Второе — «сегодня» переехало наверх и получило продолжение: следующие
+   семь дней сгруппированы по дням, а не свалены в кучу.
+
+   Третье — по дню можно кликнуть и увидеть его расписание.
+
+   Четвёртое — шкалы честны: процент и «дней осталось» считаются от одной
+   даты, и подписаны так, чтобы их можно было сравнить взглядом.
+
+   И пятое — окно живое: часы идут, а пришедшие сроки окно догоняет. */
+const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+
+const SETUP = (o) => {
+  window.__me = { id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG' };
+  window.tMe = () => window.__me; window.ME = window.__me;
+  window.__toast = ''; window.toast = t => { window.__toast = String(t); };
+  window.LIVE = false; window.SB = null;
+  window.__go = null; window.dlGoto = (pid, kind, id) => { window.__go = { pid, kind, id }; };
+  window.__book = null; window.schOpen = id => { window.__book = String(id); };
+  window.__cl = 0; window.clNav = () => { window.__cl++; };
+  document.getElementById('page-login').classList.add('hidden');
+  document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
+  document.getElementById('app-ag').classList.add('on');
+  const d = n => { const x = new Date(); x.setDate(x.getDate() + n);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  window.__d = d;
+  window.__DL = o.dl !== undefined ? o.dl.map(r => Object.assign({}, r, { due: d(r.at) })) : [
+    { type: 'stage', stage: 'Публикация', project: 'Qushbegi', at: 0, dueTime: '', bucket: 'today', pid: 'p1', _id: 's1' },
+    { type: 'task', stage: 'Отчёт за месяц', project: 'APOLO', at: 3, dueTime: '18:00', bucket: 'week', assignee: 'u1', pid: 'p2', _id: 'k1' },
+    { type: 'stage', stage: 'Сдача плана', project: 'Qushbegi', at: 3, dueTime: '', bucket: 'week', pid: 'p1', _id: 's2' },
+    { type: 'task', stage: 'Ещё задача', project: 'APOLO', at: 3, dueTime: '09:00', bucket: 'week', assignee: 'u1', pid: 'p2', _id: 'k3' },
+    { type: 'task', stage: 'Просроченная', project: 'APOLO', at: -2, dueTime: '12:00', bucket: 'overdue', assignee: 'u1', pid: 'p2', _id: 'k2' },
+    { type: 'task', stage: 'Чужая задача', project: 'APOLO', at: 1, dueTime: '10:00', bucket: 'week', assignee: 'u9', pid: 'p2', _id: 'k9' },
+    { type: 'stage', stage: 'Закрытый этап', project: 'APOLO', at: 2, dueTime: '', bucket: 'done', pid: 'p2', _id: 's9' },
+  ].map(r => Object.assign({}, r, { due: d(r.at) }));
+  window.dlSyncBuckets = () => window.__DL;
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  window.BOOKINGS = o.bk === null ? [] : [
+    { id: 'b1', title: 'Съёмка в студии', projName: 'APOLO', status: 'ok',
+      startsAt: t.getTime() + 86400000, endsAt: t.getTime() + 86400000 + 3 * 3600000,
+      allDay: false, members: [{ id: 'u1' }], createdBy: 'u1' },
+    /* Чужая бронь: в моём календаре ей не место. */
+    { id: 'b2', title: 'Чужая бронь', projName: 'APOLO', status: 'ok',
+      startsAt: t.getTime() + 5 * 86400000, endsAt: t.getTime() + 5 * 86400000 + 3600000,
+      allDay: false, members: [{ id: 'u9' }], createdBy: 'u9' },
+    /* Моя бронь на три дня: занят я все три, а не только первый. */
+    { id: 'b3', title: 'Выезд на локацию', projName: 'APOLO', status: 'ok',
+      startsAt: t.getTime() + 20 * 86400000, endsAt: t.getTime() + 22 * 86400000,
+      allDay: true, members: [{ id: 'u1' }], createdBy: 'u1' }];
+  if (typeof pd2Close === 'function') pd2Close();
+  if (o.cl) { window.CLP = o.clp || { stages: [] }; clClockModal(); }
+  else agClockModal();
+};
+
+const SNAP = () => {
+  const m = document.querySelector('#ov-pd2 .modal.clk3');
+  if (!m) return { нет: true };
+  const box = e => { const b = e.getBoundingClientRect();
+    return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), h: Math.round(b.height) }; };
+  const cols = [...m.querySelectorAll('.clk3-col')];
+  const cells = [...m.querySelectorAll('.clk3-c:not(.empty)')];
+  return {
+    колонок: cols.length,
+    поПорядку: cols.length === 3 ? (box(cols[0]).r <= box(cols[1]).l + 1 && box(cols[1]).r <= box(cols[2]).l + 1) : false,
+    время: (m.querySelector('#clk3-hh') || {}).textContent + ':' + (m.querySelector('#clk3-mm') || {}).textContent,
+    секунды: (m.querySelector('#clk3-ss') || {}).textContent,
+    дата: (m.querySelector('#clk3-date') || {}).textContent,
+    дн: (m.querySelector('#clk3-dow') || {}).textContent,
+    неделя: (m.querySelector('#clk3-week') || {}).textContent,
+    год: (m.querySelector('#clk3-doy') || {}).textContent,
+    процентДня: (m.querySelector('#clk3-daypct') || {}).textContent,
+    полосаДня: (m.querySelector('#clk3-daybar') || {}).style ? m.querySelector('#clk3-daybar').style.width : '',
+    шкалы: ['year', 'quarter', 'month', 'week'].map(k => ({
+      k, w: (document.getElementById('clk3-b-' + k) || { style: {} }).style.width,
+      l: (document.getElementById('clk3-l-' + k) || { textContent: '' }).textContent })),
+    месяц: (m.querySelector('#clk3-mon') || {}).textContent,
+    дней: cells.length,
+    сегодня: cells.filter(c => c.classList.contains('today')).map(c => c.textContent.trim()),
+    выбран: cells.filter(c => c.classList.contains('on')).map(c => c.textContent.trim()),
+    нагрузка: cells.filter(c => /\bl[123]\b/.test(c.className))
+      .map(c => ({ d: parseInt(c.textContent, 10), k: (c.className.match(/\bl([123])\b/) || [])[1],
+        t: c.getAttribute('title'), точки: c.querySelectorAll('.dots i').length,
+        красных: c.querySelectorAll('.dots i.neg').length })),
+    заголовкиДней: [...m.querySelectorAll('#clk3-next .clk3-h .t, #clk3-next .clk3-day-h')].map(e => e.textContent.replace(/\s+/g, ' ').trim()),
+    счёт: (m.querySelector('#clk3-next .clk3-h .c') || {}).textContent,
+    строки: [...m.querySelectorAll('#clk3-next .clk3-r')].map(r => ({
+      t: (r.querySelector('.tm') || {}).textContent,
+      n: (r.querySelector('.tx b') || {}).textContent,
+      s: (r.querySelector('.tx span') || {}).textContent,
+      tag: (r.querySelector('.tag') || { textContent: '' }).textContent,
+      u: (r.className.match(/clk3-r (\w+)/) || [])[1] })),
+    пусто: [...m.querySelectorAll('#clk3-next .clk3-empty b')].map(e => e.textContent),
+    кСегодня: !!m.querySelector('#clk3-next .clk3-h button'),
+    вбок: Math.max(0, m.scrollWidth - m.clientWidth),
+    значки: [...m.querySelectorAll('svg')].map(e => Math.round(e.getBoundingClientRect().width)),
+  };
+};
+
+(async () => {
+  const b = await chromium.launch();
+  const page = await b.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1300);
+  await page.evaluate(s => { window.__SNAP = eval('(' + s + ')'); }, SNAP.toString());
+  const snap = () => page.evaluate(() => window.__SNAP());
+  const open = async (o) => { await page.evaluate(SETUP, o || {}); await page.waitForTimeout(360); };
+  const act = async (fn, arg) => { await page.evaluate(fn, arg); await page.waitForTimeout(280); };
+
+  await open();
+
+  console.log('[A] три колонки вместо стопки');
+  const A = await snap();
+  ok('окно открылось', !A.нет, A);
+  ok('колонок ровно три и они идут слева направо',
+    A.колонок === 3 && A.поПорядку === true, A);
+  ok('ничего не вылезает вбок', A.вбок <= 1, A.вбок);
+
+  console.log('\n[B] «сейчас» — время, дата, неделя');
+  const B = await page.evaluate(() => {
+    const n = new Date(), z = x => String(x).padStart(2, '0');
+    return { ждём: z(n.getHours()) + ':' + z(n.getMinutes()), день: n.getDate(), год: n.getFullYear() };
+  });
+  ok('часы показывают текущее время', A.время === B.ждём, [A.время, B.ждём]);
+  ok('дата на месте', A.дата.indexOf(String(B.день)) === 0 && A.дата.indexOf(String(B.год)) > 0, A.дата);
+  ok('день недели назван словом', /[а-я]{5,}/i.test(A.дн || ''), A.дн);
+  ok('номер недели и день года показаны',
+    /Неделя\s*\d+/.test(A.неделя || '') && /\d+\s*\/\s*36[56]/.test((A.год || '').replace(/\s+/g, ' ')), [A.неделя, A.год]);
+  const TICK = await page.evaluate(async () => {
+    const s0 = document.getElementById('clk3-ss').textContent;
+    await new Promise(r => setTimeout(r, 1200));
+    return { s0, s1: document.getElementById('clk3-ss').textContent };
+  });
+  ok('секунды идут — часы живые', TICK.s0 !== TICK.s1, TICK);
+
+  console.log('\n[C] четыре шкалы вместо пяти колец');
+  ok('шкал ровно четыре и у каждой своя ширина',
+    A.шкалы.length === 4 && A.шкалы.every(s => /%$/.test(s.w)), A.шкалы);
+  ok('и у каждой сказано, сколько дней осталось',
+    A.шкалы.every(s => /\d+\s*дн/.test(s.l.replace(/\s+/g, ' '))), A.шкалы.map(s => s.l));
+  /* Процент и «осталось» обязаны сходиться: иначе шкала врёт про себя же. */
+  const C = await page.evaluate(() => {
+    const n = new Date(), y = n.getFullYear();
+    const yS = new Date(y, 0, 1), yE = new Date(y + 1, 0, 1);
+    const days = Math.round((yE - yS) / 86400000), doy = Math.floor((n - yS) / 86400000) + 1;
+    return { ждёмОсталось: days - doy,
+      вОкне: parseInt(document.getElementById('clk3-l-year').textContent, 10),
+      ждёмПроцент: Math.round((n - yS) / (yE - yS) * 100),
+      вОкнеПроцент: Math.round(parseFloat(document.getElementById('clk3-b-year').style.width)) };
+  });
+  ok('дней до конца года посчитано верно', C.вОкне === C.ждёмОсталось, C);
+  ok('и процент сходится с ними', Math.abs(C.вОкнеПроцент - C.ждёмПроцент) <= 1, C);
+  ok('день пройден показан и полосой, и числом',
+    /%$/.test(A.процентДня || '') && /%$/.test(A.полосаДня || ''), [A.процентДня, A.полосаДня]);
+
+  console.log('\n[D] календарь наконец что-то показывает');
+  const D = await page.evaluate(() => {
+    const n = new Date();
+    return { дней: new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate(), да: n.getDate() };
+  });
+  ok('в сетке столько дней, сколько в месяце', A.дней === D.дней, [A.дней, D.дней]);
+  ok('сегодня отмечено ровно одно', A.сегодня.length === 1 && +A.сегодня[0] === D.да, A.сегодня);
+  /* Плотность — то, ради чего календарь и нужен. Три дела в один день должны
+     быть видны как «густо», а просрочка — как «красное». */
+  const плюс3 = await page.evaluate(() => new Date(new Date().getTime() + 3 * 86400000).getDate());
+  const минус2 = await page.evaluate(() => new Date(new Date().getTime() - 2 * 86400000).getDate());
+  const g3 = A.нагрузка.filter(x => x.d === плюс3)[0];
+  ok('день с тремя делами помечен как плотный', g3 && g3.k === '2' && g3.точки === 3, g3);
+  ok('и в подсказке сказано, сколько именно', g3 && /3 дела/.test(g3.t || ''), g3);
+  const gm = A.нагрузка.filter(x => x.d === минус2)[0];
+  ok('день с просрочкой помечен красным', gm && gm.k === '3' && gm.красных >= 1, gm);
+  ok('и подсказка про просрочку не молчит', gm && /просрочено/.test(gm.t || ''), gm);
+  /* Чужая задача и закрытый этап в календарь попадать не должны. */
+  const плюс1 = await page.evaluate(() => new Date(new Date().getTime() + 86400000).getDate());
+  const плюс2 = await page.evaluate(() => new Date(new Date().getTime() + 2 * 86400000).getDate());
+  const g1 = A.нагрузка.filter(x => x.d === плюс1)[0];
+  ok('чужая задача в мой календарь не попала — но бронь попала',
+    g1 && g1.точки === 1, g1);
+  ok('и закрытый этап тоже не попал',
+    !A.нагрузка.some(x => x.d === плюс2), A.нагрузка.map(x => x.d));
+  const плюс5 = await page.evaluate(() => new Date(new Date().getTime() + 5 * 86400000).getDate());
+  ok('чужая бронь в мой календарь не попала',
+    !A.нагрузка.some(x => x.d === плюс5), A.нагрузка.map(x => x.d));
+  /* Бронь на три дня занимает три дня: иначе в календаре занят только первый,
+     а человек не свободен ни в один из них. */
+  const тр = await page.evaluate(() => [20, 21, 22].map(n => new Date(new Date().getTime() + n * 86400000).getDate()));
+  const вМесяце = await page.evaluate(() => { const n = new Date();
+    return [20, 21, 22].map(k => new Date(n.getTime() + k * 86400000).getMonth() === n.getMonth()); });
+  ok('многодневная бронь стоит в каждом своём дне',
+    тр.every((d, i) => !вМесяце[i] || A.нагрузка.some(x => x.d === d)),
+    { дни: тр, вМесяце, есть: A.нагрузка.map(x => x.d) });
+
+  console.log('\n[E] по месяцам можно ходить');
+  await act(() => clk3Mon(1));
+  const E = await snap();
+  ok('месяц сменился', E.месяц !== A.месяц, [A.месяц, E.месяц]);
+  ok('и сегодня в нём не отмечено', E.сегодня.length === 0, E.сегодня);
+  await act(() => clk3Mon(-1));
+  const E2 = await snap();
+  ok('и возвращается обратно', E2.месяц === A.месяц, [E2.месяц, A.месяц]);
+
+  console.log('\n[F] клик по дню — его расписание');
+  const iso3 = await page.evaluate(() => { const x = new Date(); x.setDate(x.getDate() + 3);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); });
+  await act(i => clk3Day(i), iso3);
+  const F = await snap();
+  ok('день выбран и подсвечен', F.выбран.length === 1 && +F.выбран[0] === плюс3, F.выбран);
+  ok('справа — расписание этого дня', F.строки.length === 3, F.строки.map(r => r.n));
+  ok('и есть возврат к сегодня', F.кСегодня === true, F);
+  await act(() => clk3Today());
+  const F2 = await snap();
+  ok('возврат работает', F2.выбран.length === 0 && F2.кСегодня === false, F2.выбран);
+
+  console.log('\n[G] сегодня наверху и с продолжением');
+  const G = await snap();
+  ok('первым идёт «Сегодня»', G.заголовкиДней[0] === 'Сегодня', G.заголовкиДней);
+  ok('и сказано, сколько сегодня событий', /1 событие/.test(G.счёт || ''), G.счёт);
+  ok('следующие дни сгруппированы по дням, а не свалены в кучу',
+    G.заголовкиДней.length >= 3 && /Завтра/.test(G.заголовкиДней[1] || ''), G.заголовкиДней);
+  ok('завтрашняя бронь на месте',
+    G.строки.some(r => /Съёмка в студии/.test(r.n || '') && /12:00/.test(r.t || '')), G.строки);
+  ok('время не повторяется дважды в одной строке',
+    G.строки.every(r => !r.tag || r.tag !== r.t), G.строки);
+  ok('чужой задачи в списке нет', !G.строки.some(r => /Чужая/.test(r.n || '')), G.строки.map(r => r.n));
+
+  console.log('\n[H] календарь и список считают по одному источнику');
+  const H = await page.evaluate(() => {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const items = _clk3Items(t.getTime(), t.getTime() + 7 * 86400000);
+    const byDay = {}; items.forEach(x => { byDay[x.day] = (byDay[x.day] || 0) + 1; });
+    const cells = {};
+    [...document.querySelectorAll('.clk3-c:not(.empty)')].forEach(c => {
+      const m = (c.getAttribute('title') || '').match(/^(\d+) дел/);
+      if (m) { const n = new Date(); const iso = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0')
+        + '-' + String(parseInt(c.textContent, 10)).padStart(2, '0'); cells[iso] = +m[1]; }
+    });
+    return { byDay, cells };
+  });
+  ok('в каждой клетке ровно столько дел, сколько их в списке за этот день',
+    Object.keys(H.byDay).every(k => H.cells[k] === undefined || H.cells[k] === H.byDay[k]), H);
+
+  console.log('\n[I] из строки — в первоисточник');
+  const I = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#clk3-next .clk3-r')];
+    const st = rows.filter(r => /Публикация/.test((r.querySelector('.tx b') || {}).textContent || ''))[0];
+    st.click();
+    return { go: window.__go };
+  });
+  ok('клик по этапу ведёт в проект', I.go && I.go.kind === 'stage' && I.go.pid === 'p1', I);
+  await open();
+  const I2 = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#clk3-next .clk3-r')];
+    const bk = rows.filter(r => /Съёмка/.test((r.querySelector('.tx b') || {}).textContent || ''))[0];
+    bk.click();
+    return { book: window.__book };
+  });
+  ok('клик по брони открывает бронь', I2.book === 'b1', I2);
+
+  console.log('\n[J] пустота объясняется словами');
+  await open({ dl: [], bk: null });
+  const J = await snap();
+  ok('сегодня свободно — так и сказано',
+    J.пусто.some(t => /свободный день/i.test(t)), J.пусто);
+  ok('и про неделю вперёд тоже',
+    J.пусто.some(t => /семь дней вперёд пусто/i.test(t)), J.пусто);
+  ok('в календаре при этом ни одной плотной клетки', J.нагрузка.length === 0, J.нагрузка);
+  await open();
+  const iso9 = await page.evaluate(() => { const x = new Date(); x.setDate(x.getDate() + 9);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); });
+  await act(i => clk3Day(i), iso9);
+  const J2 = await snap();
+  ok('пустой выбранный день тоже подписан',
+    J2.пусто.some(t => /ничего не запланировано/i.test(t)), J2.пусто);
+
+  console.log('\n[K] клиент видит своё, тем же окном');
+  const cl = await page.evaluate(() => { const d = n => { const x = new Date(); x.setDate(x.getDate() + n);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+    return { stages: [
+      { name: 'Съёмка меню', status: 'active', due_date: d(0), due_time: '', taskDone: 2, taskTotal: 5 },
+      { name: 'Согласование', status: 'wait', due_date: d(2), due_time: '', taskDone: 0, taskTotal: 3 },
+      { name: 'Просроченный этап', status: 'wait', due_date: d(-3), due_time: '', taskDone: 0, taskTotal: 1 },
+      { name: 'Закрытый', status: 'done', due_date: d(1), due_time: '', taskDone: 1, taskTotal: 1 } ] }; });
+  await open({ cl: true, clp: cl });
+  const K = await snap();
+  ok('окно клиента открылось тем же макетом', !K.нет && K.колонок === 3, K);
+  ok('его этап на сегодня показан',
+    K.строки.some(r => /Съёмка меню/.test(r.n || '')), K.строки.map(r => r.n));
+  ok('закрытый этап не показан', !K.строки.some(r => /Закрытый/.test(r.n || '')), K.строки.map(r => r.n));
+  ok('просрочка видна в календаре красным',
+    K.нагрузка.some(x => x.k === '3'), K.нагрузка);
+  const K2 = await page.evaluate(() => {
+    document.querySelectorAll('#clk3-next .clk3-r')[0].click();
+    return { cl: window.__cl };
+  });
+  ok('клик уводит клиента в его «Этапы»', K2.cl >= 1, K2);
+
+  console.log('\n[L] окно живое: сроки пришли — оно догоняет');
+  await open();
+  const L = await page.evaluate(async () => {
+    const было = document.querySelectorAll('#clk3-next .clk3-r').length;
+    const x = new Date(); x.setDate(x.getDate());
+    const iso = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    window.__DL.push({ type: 'stage', stage: 'Новый срок', project: 'APOLO', due: iso, dueTime: '', bucket: 'today', pid: 'p2', _id: 's7' });
+    clk3Live();
+    await new Promise(r => setTimeout(r, 150));
+    return { было, стало: document.querySelectorAll('#clk3-next .clk3-r').length,
+      есть: [...document.querySelectorAll('#clk3-next .tx b')].some(e => /Новый срок/.test(e.textContent)) };
+  });
+  ok('новый срок появился без переоткрытия окна', L.стало === L.было + 1 && L.есть === true, L);
+
+  console.log('\n[M] значки и движение');
+  ok('ни один значок в окне не больше строки', A.значки.every(w => w <= 40), A.значки.filter(w => w > 40));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open();
+  await page.waitForTimeout(700);
+  const M = await page.evaluate(() => ({
+    полоса: getComputedStyle(document.getElementById('clk3-daybar')).transitionDuration,
+    шкала: getComputedStyle(document.getElementById('clk3-b-year')).transitionDuration,
+    ширина: document.getElementById('clk3-b-year').style.width }));
+  ok('шкалы растут переходом, а не появляются готовыми',
+    parseFloat(M.полоса) >= 0.4 && parseFloat(M.шкала) >= 0.4, M);
+  ok('и к этому моменту уже заполнены', /%$/.test(M.ширина || ''), M);
+  const M2 = await page.evaluate(async () => {
+    const g = document.getElementById('clk3-grid');
+    clk3Mon(1);
+    const вПути = g.classList.contains('is-out');
+    await new Promise(r => setTimeout(r, 350));
+    return { вПути, стало: g.querySelectorAll('.clk3-c').length > 0 };
+  });
+  ok('месяц меняется переходом, а не подменой', M2.вПути === true && M2.стало === true, M2);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open();
+  const M3 = await page.evaluate(() => {
+    const g = document.getElementById('clk3-grid');
+    clk3Mon(1);
+    return { вПути: g.classList.contains('is-out'), сразу: g.querySelectorAll('.clk3-c').length > 0 };
+  });
+  ok('при выключенном движении месяц меняется сразу',
+    M3.вПути === false && M3.сразу === true, M3);
+
+  console.log(errs.length ? '\nОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
+  ok('ни один экран не бросил ошибку', errs.length === 0, errs.slice(0, 3));
+  await b.close();
+  console.log(`\n${pass} ok · ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+})();
