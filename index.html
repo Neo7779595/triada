@@ -11532,6 +11532,9 @@ a.ct-row-go:hover{color:var(--accent)}
 .pdui-staff-h .st.lim{color:var(--warn)}
 .pdui-staff-h .chev{width:16px;height:16px;flex:none;color:var(--txt-3);display:inline-flex;
   transition:transform .24s var(--ease-out)}
+/* Потолок на любой значок внутри строки: даже если правило выше не дойдёт,
+   картинка не раздуется на весь экран — а именно так это и ломалось. */
+.pdui-staff-h svg{max-width:20px;max-height:20px}
 .pdui-staff-h .chev svg{width:16px;height:16px}
 .pdui-staff.open .pdui-staff-h .chev{transform:rotate(180deg)}
 /* Свёрнутая строка — обычное состояние: у кого ничего не закрыто, смотреть
@@ -11746,6 +11749,46 @@ a.ct-row-go:hover{color:var(--accent)}
 .pm2-id-rl{font-size:13px;color:var(--txt-2);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ——— разделитель — волосяная линия ——— */
 .pm2-hr{height:1px;background:var(--line);margin:20px 0}
+/* ═══ Профиль по карточкам ═══
+   Раньше это была одна простыня, разделённая волосяными линиями: личные поля,
+   цвет, пароль, тариф и Telegram шли подряд и весили одинаково — глазу не за
+   что было зацепиться, а связанные вещи (почта и пароль) лежали в разных
+   концах. Теперь каждая тема — своя карточка со своим заголовком, а цвет
+   переехал к лицу: он про то, как человека видят, ровно как фотография. */
+.pm2-modal{max-width:640px;width:min(640px,94vw);padding:0;overflow:hidden}
+.pm2{padding:0}
+.pm2-top{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;
+  padding:22px 24px 20px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.024),transparent 70%)}
+.pm2-top-color{display:flex;flex-direction:column;gap:7px;align-items:flex-end}
+.pm2-body{padding:16px;display:flex;flex-direction:column;gap:12px;max-height:min(70vh,760px);overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+.pm2-card{border:1px solid var(--line);border-radius:14px;background:var(--bg-1);padding:15px 16px;
+  display:flex;flex-direction:column;gap:11px;transition:border-color .22s var(--ease)}
+.pm2-card:hover{border-color:var(--line-2)}
+.pm2-card-h{display:flex;align-items:center;gap:10px}
+.pm2-card-h .ic{width:28px;height:28px;flex:none;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-line)}
+.pm2-card-h .ic svg{width:14px;height:14px}
+.pm2-card-h .tx{min-width:0}
+.pm2-card-h .tx b{display:block;font-size:13.5px;font-weight:640;color:var(--txt);letter-spacing:-.005em}
+.pm2-card-h .tx span{display:block;margin-top:2px;font-size:11.5px;line-height:1.45;color:var(--txt-3)}
+.pm2-card-hr{height:1px;background:var(--line);margin:1px 0}
+/* Строка «подпись — действие»: одна раскладка на почту, пароль и всё, что
+   появится дальше, вместо трёх похожих, но чуть разных блоков. */
+.pm2-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pm2-row.muted{opacity:.72}
+.pm2-row-l{flex:1;min-width:180px}
+.pm2-row-l b{display:block;font-size:12.5px;font-weight:620;color:var(--txt-2)}
+.pm2-row-s{display:block;font-size:11.5px;line-height:1.5;color:var(--txt-3);flex:1;min-width:180px}
+.pm2-row-l .pm2-row-s{margin-top:2px}
+.pm2-body>.pm2-save-hint{padding:0 2px}
+@media(max-width:560px){
+  .pm2-top{padding:18px 16px 16px}
+  .pm2-top-color{align-items:flex-start;width:100%}
+  .pm2-body{padding:12px;gap:10px}
+  .pm2-me-grid{grid-template-columns:1fr}
+}
 /* ——— слой «Мои данные» — self-edit личных полей ——— */
 .pm2-me{display:flex;flex-direction:column;gap:12px}
 .pm2-me-h{display:flex;align-items:center;gap:8px;font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:700;color:color-mix(in oklab, var(--accent) 78%, var(--txt-2))}
@@ -18922,7 +18965,7 @@ function myProfileOpen(){
           ? `<button class="pm2-up" onclick="agChangePlanFlow()" style="${full?'':'background:transparent;color:var(--txt-2);border:1px solid var(--line);box-shadow:none'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M4 6h16M4 18h10"/></svg>${full?(over?'Лимит превышен — сменить тариф':'Изменить тариф'):'Изменить тариф'}</button>`
           : ''}`;
     }
-    planHTML=`<div class="pm2-hr"></div><div class="pm2-plan s-${planState}">${planInner}</div>`;
+    planHTML=`<section class="pm2-card pm2-plan s-${planState}">${planInner}</section>`;
   }
 
   /* ——— слой 3 · Telegram (компактно, без простыней подсказок) ——— */
@@ -18936,12 +18979,13 @@ function myProfileOpen(){
     + (tgOff
     ? `<button class="pm2-tg-act off" onclick="pm2UnlinkTg()" title="Бот перестанет вам писать. Код ${escH(code||'EMP-XXXX')} сохранится — привяжете обратно, когда понадобится"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 3.6 8.5M8 12h3M3 3l18 18"/></svg>Отвязать</button>`
     : '');
-  const tgHTML=`<div class="pm2-hr"></div>
+  const tgHTML=`<section class="pm2-card">
       <div class="pm2-tg">
         <div class="pm2-tg-st ${linked?'on':''}"><span class="tg-dot"></span>Telegram · <b>${linked?'подключено':'не подключено'}</b></div>
         <div class="pm2-tg-acts">${tgAct}</div>
       </div>
-      <div class="tg-res" id="tgs-test-res" style="padding:8px 0 0;text-align:right;min-height:0"></div>`;
+      <div class="tg-res" id="tgs-test-res" style="padding:8px 0 0;text-align:right;min-height:0"></div>
+    </section>`;
 
   /* Личные данные, доступные для самостоятельного редактирования (self-update).
      Триггер profile_self_guard в БД защищает от подмены роли/прав/логина. */
@@ -18955,81 +18999,92 @@ function myProfileOpen(){
   const PALETTE=(typeof ACCENTS!=='undefined'?ACCENTS:['#37E6C8','#E3B567','#7B8CDE','#E37AA0','#67C6E3','#B567E3','#A6D96A','#F58C50','#5AC8FA','#FF6B6B']);
   const colorSwatches = PALETTE.map(c=>`<button type="button" class="pm2-sw ${c===me.color?'on':''}" style="background:${c}" data-c="${c}" onclick="pm2SaveColor('${c}')" aria-label="Цвет ${c}"></button>`).join('');
   const editHTML = isMember ? `
-    <div class="pm2-hr"></div>
-    <div class="pm2-me">
-      <div class="pm2-me-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>Мои данные</div>
-      <div class="pm2-me-note">Меняете только свои личные поля. Роль, доступы и должность назначает руководитель.</div>
+    <section class="pm2-card">
+      <header class="pm2-card-h">
+        <span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+        <div class="tx"><b>Личные данные</b><span>Роль, доступы и должность назначает руководитель</span></div>
+      </header>
       <div class="pm2-me-grid">
         <label class="pm2-fld"><span>Имя и фамилия</span><input type="text" id="pm2-nm" value="${escH(me.full_name||'')}" placeholder="Например, Иван Иванов" maxlength="80" onblur="pm2Save('full_name', this.value)"></label>
         <div class="pm2-fld"><span>Дата рождения${meAgeStr?` <em class="pm2-fld-tag">· ${meAgeStr}</em>`:''}</span><button type="button" class="pm2-datebtn" id="pm2-bday-btn" onclick="pm2OpenDate(event)" data-value="${escH(bday)}">${bday?_pm2FmtDate(bday):'<span class="pm2-datebtn-ph">дд.мм.гггг</span>'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></button></div>
         <label class="pm2-fld"><span>Телефон</span><input type="tel" id="pm2-ph" value="${escH(me.phone||'')}" placeholder="+998 90 000 00 00" maxlength="30" onblur="pm2Save('phone', this.value)"></label>
         <label class="pm2-fld"><span>Telegram</span><input type="text" id="pm2-tg" value="${escH(me.tg_username||'')}" placeholder="@username" maxlength="60" onblur="pm2Save('tg_username', this.value)"></label>
       </div>
-      <div class="pm2-me-grid" style="grid-template-columns:1fr;margin-top:10px">
-        <label class="pm2-fld"><span>Рабочая почта Google</span><input type="email" id="pm2-gm" value="${escH(me.google_email||'')}" placeholder="ivan@gmail.com" maxlength="120" autocomplete="off" spellcheck="false" onblur="pm2Save('google_email', this.value)"></label>
-      </div>
-      <div class="pm2-me-note" id="pm2-gm-s" style="margin-top:7px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <span style="flex:1;min-width:180px">На неё придут доступы к папкам и календарям ваших проектов.</span>
+    </section>
+    <!-- Доступ: почта и пароль — одна тема, и раньше они лежали в разных концах
+         простыни, между цветом и тарифом. -->
+    <section class="pm2-card">
+      <header class="pm2-card-h">
+        <span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></span>
+        <div class="tx"><b>Доступ</b><span>Почта для доступов и пароль от кабинета</span></div>
+      </header>
+      <label class="pm2-fld"><span>Рабочая почта Google</span><input type="email" id="pm2-gm" value="${escH(me.google_email||'')}" placeholder="ivan@gmail.com" maxlength="120" autocomplete="off" spellcheck="false" onblur="pm2Save('google_email', this.value)"></label>
+      <div class="pm2-row" id="pm2-gm-s">
+        <span class="pm2-row-s">На неё придут доступы к папкам и календарям ваших проектов.</span>
         <button type="button" class="pm2-pwd-btn" id="pm2-gm-btn" onclick="pm2GoogleMail(this.dataset.force==='1')" data-force="${me.google_email?'1':'0'}">Взять из Google</button>
       </div>
-      <div class="pm2-me-color">
-        <span class="pm2-me-lbl">Ваш цвет</span>
-        <div class="pm2-me-swatches">${colorSwatches}</div>
-      </div>
+      <div class="pm2-card-hr"></div>
       ${canChangeOwnPwd ? `
-      <div class="pm2-me-pwd">
-        <div class="pm2-me-pwd-l">
-          <div class="pm2-me-pwd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>Пароль</div>
-          <div class="pm2-me-pwd-s">Сгенерировать новый пароль для входа в кабинет. Старый перестанет работать.</div>
-        </div>
+      <div class="pm2-row">
+        <div class="pm2-row-l"><b>Пароль от кабинета</b>
+          <span class="pm2-row-s">Сгенерируем новый. Старый перестанет работать сразу.</span></div>
         <button type="button" class="pm2-pwd-btn" onclick="_agMyChangePwd()">Сменить пароль</button>
       </div>` : `
-      <div class="pm2-me-pwd" style="opacity:.75">
-        <div class="pm2-me-pwd-l">
-          <div class="pm2-me-pwd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>Пароль</div>
-          <div class="pm2-me-pwd-s">Смена пароля доступна только владельцу и директору. Обратитесь к руководителю, если нужен новый пароль.</div>
-        </div>
+      <div class="pm2-row muted">
+        <div class="pm2-row-l"><b>Пароль от кабинета</b>
+          <span class="pm2-row-s">Меняет владелец или директор — обратитесь к руководителю.</span></div>
       </div>`}
-      <div class="pm2-save-hint" id="pm2-save-hint"></div>
-    </div>` : '';
+    </section>
+    <div class="pm2-save-hint" id="pm2-save-hint"></div>` : '';
 
-  pd2Open(`<div class="modal glass" style="max-width:620px">
-    <button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+  /* Цвет — про то, как человека видят другие, ровно как фотография.
+     Поэтому он стоит рядом с лицом, а не в конце формы между почтой и
+     паролем, где его никто не искал. */
+  const colorRow = isMember
+    ? `<div class="pm2-top-color"><span class="pm2-me-lbl">Ваш цвет</span><div class="pm2-me-swatches">${colorSwatches}</div></div>`
+    : '';
+
+  pd2Open(`<div class="modal glass pm2-modal">
+    <button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     <div class="pm2">
-      <!-- слой 1 · идентичность -->
-      <div class="pm2-id">
-        <div class="pm2-av">
-          <label class="avup" title="Сменить фото">
-            <div class="pm2-avpv" style="background:${me.color||'var(--accent)'}">${pv}</div>
-            <input type="file" accept="image/*" style="display:none" onchange="if(this.files&&this.files[0])tUpdateMyAvatar(this.files[0])">
-            <span class="ovl"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
-          </label>
-        </div>
-        <div class="pm2-id-tx">
-          <div class="pm2-id-nm">${escH(me.full_name||'—')}</div>
-          <div class="pm2-id-rl">${role}${me.dept?(' · '+me.dept):''}</div>
-        </div>
-      </div>
-      <!-- слой 2 · мои личные данные (self-edit, только member — у owner нет self-editable полей) -->
-      ${editHTML}
-      <!-- слой 2.5 · пароль для суперадмина (owner/director/member увидели блок выше, внутри editHTML) -->
-      ${(!isMember && canChangeOwnPwd) ? `
-        <div class="pm2-hr"></div>
-        <div class="pm2-me-pwd" style="margin-top:4px">
-          <div class="pm2-me-pwd-l">
-            <div class="pm2-me-pwd-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>Мой пароль</div>
-            <div class="pm2-me-pwd-s">Сгенерировать новый пароль для входа в кабинет. Старый перестанет работать.</div>
+      <!-- Шапка: кто я -->
+      <div class="pm2-top">
+        <div class="pm2-id">
+          <div class="pm2-av">
+            <label class="avup" title="Сменить фото">
+              <div class="pm2-avpv" style="background:${me.color||'var(--accent)'}">${pv}</div>
+              <input type="file" accept="image/*" style="display:none" onchange="if(this.files&&this.files[0])tUpdateMyAvatar(this.files[0])">
+              <span class="ovl"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+            </label>
           </div>
-          <button type="button" class="pm2-pwd-btn" onclick="_agMyChangePwd()">Сменить</button>
-        </div>` : ''}
-      <!-- слой 3 · тариф (перенос из сайдбара) -->
-      ${planHTML}
-      <!-- слой 4 · Telegram -->
-      ${tgHTML}
+          <div class="pm2-id-tx">
+            <div class="pm2-id-nm">${escH(me.full_name||'—')}</div>
+            <div class="pm2-id-rl">${role}${me.dept?(' · '+me.dept):''}</div>
+          </div>
+        </div>
+        ${colorRow}
+      </div>
+      <div class="pm2-body">
+        ${editHTML}
+        ${(!isMember && canChangeOwnPwd) ? `
+        <section class="pm2-card">
+          <header class="pm2-card-h">
+            <span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></span>
+            <div class="tx"><b>Доступ</b><span>Пароль от кабинета</span></div>
+          </header>
+          <div class="pm2-row">
+            <div class="pm2-row-l"><b>Мой пароль</b>
+              <span class="pm2-row-s">Сгенерируем новый. Старый перестанет работать сразу.</span></div>
+            <button type="button" class="pm2-pwd-btn" onclick="_agMyChangePwd()">Сменить</button>
+          </div>
+        </section>` : ''}
+        ${planHTML}
+        ${tgHTML}
+      </div>
     </div>
   </div>`);
 }
-/* Автосохранение личных полей. Триггер profile_self_guard в БД защищает
+/* Автосохранение личных полей./* Автосохранение личных полей. Триггер profile_self_guard в БД защищает
    от подмены служебных полей — можно доверять клиенту, RLS + trigger.
    Возвращает Promise для тестов. */
 async function pm2Save(field, rawVal){
@@ -22855,8 +22910,11 @@ function pduiRowsHTML(p,g){
    Третье — разделы разложены по своим полкам: вкладки, кнопки панели,
    кнопки шапки. Пятнадцать чипов в один поток превращались в кашу, где
    «Диск» стоял вплотную к «Истории». */
-const _PDUI_OFF_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.7 9.7 0 0112 6c6.5 0 10.4 6 10.4 6a17.6 17.6 0 01-3.3 3.9M6.5 6.8A17.6 17.6 0 001.6 12S5.5 18 12 18c1.6 0 3-.3 4.3-.9"/></svg>';
-const _PDUI_CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+/* Размер задан прямо в разметке, а не только стилем: значок без размера
+   растягивается на всю доступную высоту, и одна не доехавшая строка CSS
+   превращает список в один огромный шеврон во весь экран. */
+const _PDUI_OFF_IC='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.7 9.7 0 0112 6c6.5 0 10.4 6 10.4 6a17.6 17.6 0 01-3.3 3.9M6.5 6.8A17.6 17.6 0 001.6 12S5.5 18 12 18c1.6 0 3-.3 4.3-.9"/></svg>';
+const _PDUI_CHEV='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 const _PDUI_GRP_CAP={tab:'Вкладки', act:'Кнопки в панели', top:'Кнопки в шапке'};
 /* Раскрытые строки и строка поиска живут вне раскладки: это состояние окна,
    а не настройка проекта — сохранять его в базе незачем. */
