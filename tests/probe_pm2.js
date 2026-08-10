@@ -333,43 +333,10 @@ const SNAP = () => {
   const Z = await snap();
   ok('ни один значок в профиле не больше строки',
     Z.значки.every(w => w <= 72), Z.значки.filter(w => w > 72));
-  const G = await page.evaluate(async () => {
-    pd2Close();
-    window.agCanEditProject = () => true; window.agCanDocs = () => true;
-    window.giEnsureStatus = async () => ({ status: 'inactive' });
-    window.ctBadge = () => ''; window.tLoadProjectWork = null;
-    TEAM = [{ _id: 't1', name: 'ivan', role: 'Сотрудник', color: '#F0785C', avatar: null }];
-    PROJECTS = [{ id: 'p1', name: 'Artel', logo: 'A', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0,
-      stages: '0 / 3', status: 'active', mrr: 0, cost: 0, tg_chat_id: null, contacts: null, ui: null,
-      _stages: [], _tasks: [], _reports: [], _team: TEAM }];
-    openProject(0); pdUiOpen();
-    await new Promise(r => setTimeout(r, 200));
-    const row = document.querySelector('.pdui-staff');
-    const svgs = [...row.querySelectorAll('svg')].map(s => Math.round(s.getBoundingClientRect().width));
-    /* Снимаем ВСЕ страховки со стороны стилей: и класс, по которому значку
-       задан размер, и общий потолок. Остаётся только размер, записанный в
-       самой картинке, — он и обязан удержать. Именно так это и сломалось:
-       правило до строки не доехало, и картинка растянулась на весь экран. */
-    const st = document.createElement('style');
-    st.textContent = '.pdui-staff-h svg{max-width:none!important;max-height:none!important}';
-    document.head.appendChild(st);
-    const chev = row.querySelector('.chev'); chev.classList.remove('chev');
-    await new Promise(r => setTimeout(r, 60));
-    const без = [...row.querySelectorAll('svg')].map(s => Math.round(s.getBoundingClientRect().width));
-    const строкаБез = Math.round(row.getBoundingClientRect().height);
-    chev.classList.add('chev'); st.remove();
-    return { сСтилем: svgs, безСтиля: без, высота: Math.round(row.getBoundingClientRect().height),
-      высотаБез: строкаБез };
-  });
-  /* Свёрнутая строка держит чипы нулевого размера — их значки в счёт не
-     идут. Важно, что ни один не перерос строку и хотя бы один виден. */
-  ok('в строке сотрудника значки нормального размера',
-    G.сСтилем.every(w => w <= 20) && G.сСтилем.some(w => w > 0), G.сСтилем);
-  ok('и даже без своего правила они не раздуваются',
-    G.безСтиля.every(w => w <= 24), G.безСтиля);
-  ok('строка остаётся строкой, а не экраном',
-    G.высота <= 90 && G.высотаБез <= 90, G);
-
+  /* Проверка «значок не раздувается» для панели «Шапка проекта» переехала
+     в probe_pdui: там эта панель и живёт, и там же её разметка. Дублировать
+     её здесь значило бы ронять пробу профиля каждый раз, когда переставляют
+     соседний экран, — что и случилось. */
   console.log(errs.length ? '\nОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('ни один экран не бросил ошибку', errs.length === 0, errs.slice(0, 3));
   await b.close();
