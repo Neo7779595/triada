@@ -67,7 +67,11 @@ const SETUP = (o) => {
     return { s: Date.UTC(x.getFullYear(), x.getMonth(), x.getDate(), 0, 0, 0),
              e: Date.UTC(x.getFullYear(), x.getMonth(), x.getDate(), 23, 59, 0) }; };
   const ad0 = AD(0), adm1 = AD(-1);
-  window.BOOKINGS = o.bk === null ? [] : [
+  /* Проведённая встреча: была, день занят, но делать уже нечего. */
+  const прошла = { id: 'b6', title: 'Холодные звонки', projName: 'Artel', status: 'done',
+    startsAt: t.getTime() + 4 * 3600000, endsAt: t.getTime() + 5 * 3600000,
+    allDay: false, members: [{ id: 'u1' }], createdBy: 'u1' };
+  window.BOOKINGS = o.bk === null ? [] : o.bk === 'done' ? [прошла] : [
     { id: 'b1', title: 'Съёмка в студии', projName: 'APOLO', status: 'ok',
       startsAt: t.getTime() + 86400000, endsAt: t.getTime() + 86400000 + 3 * 3600000,
       allDay: false, members: [{ id: 'u1' }], createdBy: 'u1' },
@@ -84,7 +88,12 @@ const SETUP = (o) => {
       startsAt: ad0.s, endsAt: ad0.e, allDay: true, members: [{ id: 'u1' }], createdBy: 'u1' },
     /* «Весь день» вчера — вчерашняя, в «Сегодня» ей не место. */
     { id: 'b5', title: 'Вчерашние звонки', projName: 'Artel', status: 'ok',
-      startsAt: adm1.s, endsAt: adm1.e, allDay: true, members: [{ id: 'u1' }], createdBy: 'u1' }];
+      startsAt: adm1.s, endsAt: adm1.e, allDay: true, members: [{ id: 'u1' }], createdBy: 'u1' },
+    прошла,
+    /* Отменённой встречи не было — её в окне быть не должно вовсе. */
+    { id: 'b7', title: 'Отменённая встреча', projName: 'Artel', status: 'cancelled',
+      startsAt: t.getTime() + 6 * 3600000, endsAt: t.getTime() + 7 * 3600000,
+      allDay: false, members: [{ id: 'u1' }], createdBy: 'u1' }];
   if (typeof pd2Close === 'function') pd2Close();
   if (o.cl) { window.CLP = o.clp || { stages: [] }; clClockModal(); }
   else agClockModal();
@@ -118,7 +127,8 @@ const SNAP = () => {
     нагрузка: cells.filter(c => /\bl[123]\b/.test(c.className))
       .map(c => ({ d: parseInt(c.textContent, 10), k: (c.className.match(/\bl([123])\b/) || [])[1],
         t: c.getAttribute('title'), точки: c.querySelectorAll('.dots i').length,
-        красных: c.querySelectorAll('.dots i.neg').length })),
+        красных: c.querySelectorAll('.dots i.neg').length,
+        гашёных: c.querySelectorAll('.dots i.mut').length })),
     заголовкиДней: [...m.querySelectorAll('#clk3-next .clk3-h .t, #clk3-next .clk3-day-h')].map(e => e.textContent.replace(/\s+/g, ' ').trim()),
     счёт: (m.querySelector('#clk3-next .clk3-h .c') || {}).textContent,
     строки: [...m.querySelectorAll('#clk3-next .clk3-r')].map(r => ({
@@ -168,10 +178,16 @@ const SNAP = () => {
   ok('день недели назван словом', /[а-я]{5,}/i.test(A.дн || ''), A.дн);
   ok('номер недели и день года показаны',
     /Неделя\s*\d+/.test(A.неделя || '') && /\d+\s*\/\s*36[56]/.test((A.год || '').replace(/\s+/g, ' ')), [A.неделя, A.год]);
+  /* Ждём смены секунды с запасом: под нагрузкой таймер страницы иногда
+     запаздывает, и жёсткие 1200 мс превращали живую проверку в лотерею. */
   const TICK = await page.evaluate(async () => {
     const s0 = document.getElementById('clk3-ss').textContent;
-    await new Promise(r => setTimeout(r, 1200));
-    return { s0, s1: document.getElementById('clk3-ss').textContent };
+    let s1 = s0;
+    for (let i = 0; i < 30 && s1 === s0; i++) {
+      await new Promise(r => setTimeout(r, 200));
+      s1 = document.getElementById('clk3-ss').textContent;
+    }
+    return { s0, s1 };
   });
   ok('секунды идут — часы живые', TICK.s0 !== TICK.s1, TICK);
 
@@ -269,7 +285,7 @@ const SNAP = () => {
   console.log('\n[G] сегодня наверху и с продолжением');
   const G = await snap();
   ok('первым идёт «Сегодня»', G.заголовкиДней[0] === 'Сегодня', G.заголовкиДней);
-  ok('и сказано, сколько сегодня событий', /2 события/.test(G.счёт || ''), G.счёт);
+  ok('и сказано, сколько сегодня событий', /3 события/.test(G.счёт || ''), G.счёт);
   /* Главное правило колонки: в «Сегодня» стоит только сегодняшнее. */
   ok('сегодняшняя отметка «весь день» показана',
     G.строки.some(r => /Переговоры с клиентом/.test(r.n || '')), G.строки.map(r => r.n));
@@ -287,6 +303,28 @@ const SNAP = () => {
   ok('время не повторяется дважды в одной строке',
     G.строки.every(r => !r.tag || r.tag !== r.t), G.строки);
   ok('чужой задачи в списке нет', !G.строки.some(r => /Чужая/.test(r.n || '')), G.строки.map(r => r.n));
+
+  console.log('\n[P] проведённое видно как проведённое');
+  /* Статус встречи переключили на «Проведено», а окно показывало её обычной
+     бронью — человеку казалось, что переключение не сработало. Прятать её
+     нельзя: она была, и день из-за неё занят. Значит — гасим и подписываем. */
+  const P = G.строки.filter(r => /Холодные звонки/.test(r.n || ''))[0];
+  ok('проведённая встреча из окна не исчезла', !!P, G.строки.map(r => r.n));
+  ok('и подписана «проведено»', P && /ПРОВЕДЕНО/i.test(P.tag || ''), P);
+  ok('и погашена, а не выглядит делом на сегодня', P && P.u === 'done', P);
+  ok('отменённой встречи в окне нет вовсе',
+    !G.строки.some(r => /Отменённая/.test(r.n || '')), G.строки.map(r => r.n));
+  /* День, где всё закрыто, не должен пугать счётчиком «1 событие». */
+  await open({ dl: [], bk: 'done' });
+  const P2 = await snap();
+  ok('когда всё сегодняшнее закрыто — так и сказано', /всё закрыто/i.test(P2.счёт || ''), P2.счёт);
+  ok('но сама встреча в дне осталась',
+    P2.строки.some(r => /Холодные звонки/.test(r.n || '')), P2.строки.map(r => r.n));
+  const P3 = P2.нагрузка.filter(x => x.d === D.да)[0];
+  ok('и в календаре день считается занятым', P3 && /проведено/.test(P3.t || ''), P2.нагрузка);
+  ok('но точка этого дня погашена, а не горит делом',
+    P3 && P3.точки === 1 && P3.гашёных === 1, P3);
+  await open();
 
   console.log('\n[H] календарь и список считают по одному источнику');
   const H = await page.evaluate(() => {
