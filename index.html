@@ -11991,6 +11991,163 @@ a.ct-row-go:hover{color:var(--accent)}
   #ag-uchip.plan-warn::after,#ag-uchip.plan-over::after{animation:none;opacity:.85}
 }
 @media(max-width:480px){.modal.glass{border-radius:16px}.pm2{padding:22px 18px 18px}}
+/* ═══════════ Профиль · «Обзор первым экраном» ═══════════
+   Профиль был лентой карточек: чтобы посмотреть тариф или Telegram, надо
+   было прокрутить всё подряд, включая поля, которые сейчас не трогаешь.
+   Теперь слева рельс разделов, справа — один раздел, а первым идёт «Обзор»:
+   состояние доступа и тарифа целиком, без единого клика. Смотреть — сразу,
+   править — на шаг глубже.
+   Ширину задаём через #ov-pd2: у слоя стоит «#ov-pd2 .modal{max-width:520px}»
+   с идентификатором в селекторе, и одним классом его не перебить. */
+#ov-pd2 .modal.pm3-modal{max-width:min(884px,95vw);width:min(884px,95vw);padding:0;overflow:hidden;
+  animation:pm3Pop .38s cubic-bezier(.16,.86,.24,1) both}
+@keyframes pm3Pop{from{opacity:0;transform:translateY(16px) scale(.984)}}
+/* Высоту ставит скрипт под конкретный раздел: у «Обзора» пять карточек, у
+   «Личных данных» — четыре поля, и одна константа на всех оставляла внизу
+   полторы сотни пикселей пустоты. Переход по высоте делает смену раздела
+   не рывком, а движением. Без скрипта окно просто вырастет по содержимому. */
+.pm3{display:grid;grid-template-columns:238px minmax(0,1fr);min-height:300px;
+  transition:height .44s cubic-bezier(.22,1,.28,1)}
+.pm3 .avup{display:block;overflow:hidden}
+.pm3 .pm2-avpv{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  color:var(--accent-ink);font-weight:800;line-height:1}
+
+/* ─── рельс ─── */
+.pm3-rail{position:relative;display:flex;flex-direction:column;min-width:0;
+  padding:20px 14px 16px;border-right:1px solid var(--line);
+  background:linear-gradient(180deg,color-mix(in oklab,var(--accent) 4.5%,transparent),transparent 30%)}
+.pm3-me{display:flex;align-items:center;gap:12px;padding:0 6px 15px;margin-bottom:11px;flex:none;
+  border-bottom:1px solid var(--line);animation:pm3Fade .55s var(--ease) both}
+@keyframes pm3Fade{from{opacity:0}}
+.pm3-av{flex:none;position:relative}
+.pm3-me-tx{min-width:0}
+.pm3-me-nm{font-size:14px;font-weight:700;letter-spacing:-.012em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm3-me-rl{font-size:11.5px;color:var(--txt-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* flex:none обязателен: рельс — растянутый элемент сетки, и при нехватке
+   высоты сжимался бы не он, а список разделов, молча съедая пункты. */
+.pm3-nav{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;flex:none}
+/* Подсветка активного раздела — отдельный слой, который переезжает между
+   пунктами. Красить фон самой кнопке нельзя: цвет вспыхивал бы на месте,
+   а движение читается как «мы перешли туда», а не «здесь что-то мигнуло». */
+.pm3-ind{position:absolute;left:0;right:0;top:0;height:0;border-radius:11px;pointer-events:none;opacity:0;
+  background:var(--accent-dim);border:1px solid var(--accent-line);
+  transition:transform .44s cubic-bezier(.22,1,.28,1),height .44s cubic-bezier(.22,1,.28,1),opacity .22s var(--ease)}
+.pm3-i{position:relative;z-index:1;display:flex;align-items:center;gap:10px;width:100%;min-width:0;
+  padding:9px 11px;border:1px solid transparent;border-radius:11px;background:transparent;
+  font-family:var(--font);font-size:13px;font-weight:500;color:var(--txt-2);cursor:pointer;text-align:left;
+  transition:color .18s var(--ease),background .18s var(--ease);
+  opacity:0;animation:pm3Slide .42s cubic-bezier(.2,.85,.28,1) both;animation-delay:calc(var(--i,0)*45ms + 110ms)}
+@keyframes pm3Slide{from{opacity:0;transform:translateX(-9px)}to{opacity:1;transform:none}}
+.pm3-i:hover{color:var(--txt);background:rgba(255,255,255,.035)}
+.pm3-i.on{color:var(--accent);background:transparent}
+.pm3-i:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.pm3-i .ic{flex:none;width:16px;height:16px;display:inline-flex;color:var(--txt-3);transition:color .18s var(--ease)}
+.pm3-i .ic svg{width:16px;height:16px}
+.pm3-i.on .ic{color:var(--accent)}
+.pm3-i .lb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm3-i .tail{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+.pm3-i .n{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--txt-3);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.pm3-i .n.warn{color:var(--warn)}
+.pm3-mini{width:32px;height:3px;border-radius:99px;background:var(--bg-3);overflow:hidden;display:block;flex:none}
+.pm3-mini i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);
+  transition:width 1.05s cubic-bezier(.2,.8,.2,1) .38s}
+.pm3-dot{width:6px;height:6px;border-radius:50%;background:var(--txt-3);display:block;flex:none;transition:.2s}
+.pm3-dot.on{background:var(--pos);box-shadow:0 0 0 3px color-mix(in oklab,var(--pos) 18%,transparent)}
+
+/* ─── правая часть ─── */
+.pm3-pane{display:flex;flex-direction:column;min-width:0;padding:22px 24px 16px}
+.pm3-h{flex:none;padding-bottom:14px;border-bottom:1px solid var(--line);padding-right:44px}
+.pm3-h b{display:block;font-size:15.5px;font-weight:650;letter-spacing:-.014em}
+.pm3-h span{display:block;margin-top:3px;font-size:12px;color:var(--txt-3);line-height:1.45}
+.pm3-h.is-in{animation:pm3Head .4s cubic-bezier(.2,.85,.28,1) both}
+@keyframes pm3Head{from{opacity:0;transform:translateY(-5px)}}
+.pm3-view{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:15px 2px 6px;display:flex;flex-direction:column;gap:11px;
+  transition:opacity .13s var(--ease),transform .13s var(--ease)}
+.pm3-view.is-out{opacity:0;transform:translateY(-6px)}
+.pm3-view>*{animation:pm3Rise .44s cubic-bezier(.2,.85,.28,1) both;animation-delay:calc(var(--j,0)*55ms)}
+@keyframes pm3Rise{from{opacity:0;transform:translateY(11px)}}
+.pm3-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding-top:11px;border-top:1px solid var(--line)}
+.pm3-build{font-size:10.5px;font-family:var(--mono);color:var(--txt-3);opacity:.7;letter-spacing:.01em}
+.pm3-foot .pm2-save-hint{flex:1;min-width:0}
+
+/* ─── карточки «Обзора» ─── */
+.pm3-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.pm3-c{border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.018);
+  padding:13px 14px;display:flex;flex-direction:column;gap:8px;min-width:0;
+  transition:border-color .2s var(--ease),background .2s var(--ease)}
+.pm3-c:hover{border-color:var(--line-2);background:rgba(255,255,255,.032)}
+.pm3-c .k{display:flex;align-items:center;gap:8px;min-width:0}
+.pm3-c .k .lbl{font-size:9.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--txt-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm3-c .k .go{margin-left:auto;flex:none;border:0;background:none;padding:0;cursor:pointer;
+  font-family:var(--font);font-size:11.5px;font-weight:600;color:var(--accent);
+  transition:filter .15s var(--ease)}
+.pm3-c .k .go:hover{filter:brightness(1.18);text-decoration:underline}
+.pm3-c .k .go:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px;border-radius:4px}
+.pm3-c .v{font-family:var(--mono);font-size:19px;font-weight:700;letter-spacing:-.015em;color:var(--txt);
+  line-height:1.15;word-break:break-word}
+.pm3-c .v.txt{font-family:var(--font);font-size:15px;font-weight:640;letter-spacing:-.01em}
+.pm3-c .v.sm{font-size:13px}
+.pm3-c .v.mut{color:var(--txt-3);font-weight:600}
+.pm3-c .s{font-size:11.5px;line-height:1.5;color:var(--txt-3)}
+.pm3-bar{height:4px;border-radius:99px;background:var(--bg-3);overflow:hidden}
+.pm3-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);
+  transition:width 1.05s cubic-bezier(.2,.8,.2,1) .22s}
+.pm3-wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px}
+.pm3-span{grid-column:1/-1}
+.pm3-idt{flex:1;min-width:0}
+.pm3-idt .nm{font-size:14.5px;font-weight:700;letter-spacing:-.012em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm3-idt .rl{font-size:11.5px;color:var(--txt-2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Палитра прижата вправо и переносится: десять плашек в одну строку не лезут,
+   а обрезать выбор цвета нельзя — это единственное место, где он есть. */
+.pm3-wide .pm2-me-swatches{flex:none;max-width:210px;justify-content:flex-end;row-gap:6px}
+.pm3-cnt{font:inherit;color:inherit;font-variant-numeric:tabular-nums}
+
+/* ─── разделы правой части ─── */
+.pm3-sec{display:flex;flex-direction:column;gap:11px}
+.pm3-hr{height:1px;background:var(--line)}
+.pm3-note{font-size:11.5px;line-height:1.55;color:var(--txt-3)}
+.pm3-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pm3-row.muted{opacity:.72}
+.pm3-row-l{flex:1;min-width:180px}
+.pm3-row-l b{display:block;font-size:12.5px;font-weight:620;color:var(--txt-2)}
+.pm3-row-s{display:block;font-size:11.5px;line-height:1.5;color:var(--txt-3);margin-top:2px}
+.pm3-box{border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.018);padding:14px 15px;
+  display:flex;flex-direction:column;gap:11px;transition:border-color .2s var(--ease)}
+.pm3-box:hover{border-color:var(--line-2)}
+.pm3-box .tg-res:empty{display:none}
+
+@media(max-width:760px){
+  #ov-pd2 .modal.pm3-modal{max-width:min(560px,96vw);width:min(560px,96vw)}
+  .pm3{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .pm3-rail{border-right:0;border-bottom:1px solid var(--line);padding:16px 14px 10px}
+  .pm3-me{padding-bottom:12px;margin-bottom:10px}
+  .pm3-nav{flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:4px;scrollbar-width:none}
+  .pm3-nav::-webkit-scrollbar{display:none}
+  /* Разделы уезжают за правый край — без затухания непонятно, что там ещё есть. */
+  .pm3-nav{-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent);mask-image:linear-gradient(90deg,#000 86%,transparent)}
+  .pm3-i{flex:none;white-space:nowrap;width:auto}
+  .pm3-i .tail{margin-left:6px}
+  /* Горизонтальный рельс — переезжать некуда: подсвечиваем саму кнопку. */
+  .pm3-ind{display:none}
+  .pm3-i.on{background:var(--accent-dim);border-color:var(--accent-line)}
+  .pm3-grid{grid-template-columns:minmax(0,1fr)}
+  /* В строку не влезает: имя обрезалось многоточием, а палитра ломалась
+     на два ряда. Складываем карточку — цвет уезжает на свою строку. */
+  .pm3-wide{flex-wrap:wrap}
+  .pm3-wide .pm2-me-swatches{flex:1 1 100%;max-width:none;justify-content:flex-start;margin-top:2px}
+  .pm3-pane{padding:16px 14px 12px}
+  .pm3-h{padding-right:40px}
+  .pm3-view{padding:14px 0 6px}
+}
+@media(prefers-reduced-motion:reduce){
+  #ov-pd2 .modal.pm3-modal,.pm3-i,.pm3-view>*,.pm3-h.is-in,.pm3-me{animation:none}
+  .pm3-i,.pm3-view>*{opacity:1}
+  .pm3-ind,.pm3-view,.pm3-bar i,.pm3-mini i,.pm3{transition:none}
+}
 
 /* ——— горячие клавиши: палитра перехода и шпаргалка ——— */
 .hk-ov{position:fixed;inset:0;z-index:120;display:none;align-items:flex-start;justify-content:center;padding:12vh 20px 20px;background:rgba(5,6,8,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
@@ -18933,167 +19090,410 @@ async function _uchipClick(){
 }
 window._uchipClick = _uchipClick;
 
-function myProfileOpen(){
-  const me=(window.tMe&&window.tMe())||null;
-  if(!me){ toast('Профиль ещё загружается'); return; }
+/* ═══════════════ Мой профиль · «Обзор первым экраном» ═══════════════
+   Раньше окно было лентой карточек: чтобы увидеть тариф или Telegram, надо
+   было прокрутить и личные поля, и доступы. Теперь слева рельс разделов,
+   справа — один раздел, а первым идёт «Обзор»: тариф с полосой, Telegram,
+   почта для доступов и вход — всё сразу, без единого клика. Рельс при этом
+   сам стал информативным: у тарифа микро-полоса, у Telegram точка, у
+   «Доступа» жёлтая пометка, если рабочая почта не указана. */
+const _PM3_IC = {
+  ov:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>',
+  me:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  ac:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>',
+  pl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17l-2-9 5.5 4L12 5l3.5 7L21 8l-2 9"/></svg>',
+  tg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg>',
+};
+const _PM3_ROLES = {agency_owner:'Владелец агентства',member:'Сотрудник',superadmin:'Администратор',client:'Клиент'};
+
+/* Сколько человек в системе — по дате создания профиля. Нужен «Обзору»:
+   без этого карточка личности состоит из имени и роли, которые и так видно. */
+function _pm3Since(iso){
+  if(!iso) return '';
+  const d=new Date(iso); if(isNaN(+d)) return '';
+  const mo=Math.floor((Date.now()-d.getTime())/2629800000);
+  if(mo<1) return 'меньше месяца';
+  if(mo<12) return mo+' '+_plural(mo,'месяц','месяца','месяцев');
+  const y=Math.floor(mo/12);
+  return y+' '+_plural(y,'год','года','лет');
+}
+function _pm3Calm(){
+  try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  catch(_){ return false; }
+}
+/* Всё, что разделам нужно знать о том, кто открыл окно. Считается заново на
+   каждую перерисовку: после сохранения поля значения в ME уже новые. */
+function _pm3Ctx(){
+  const me=(window.tMe&&window.tMe())||null; if(!me) return null;
+  const payViewer=(typeof agIsPayViewer==='function')?agIsPayViewer():true;
+  const hasPlan=!!(me.agency_id||me.agencyPlan);
+  let plan=null, used=null;
+  if(hasPlan && payViewer && typeof agPlanLimit==='function'){
+    try{ plan=agPlanLimit(); used=(typeof agProjUsed==='function')?agProjUsed():null; }catch(_){ plan=null; }
+  }
+  return { me:me,
+    role: me.role_title||_PM3_ROLES[me.role]||'Сотрудник',
+    /* superadmin и client личные поля не правят — им нечего тут менять. */
+    isMember: me.role==='member'||me.role==='agency_owner',
+    /* Свой пароль меняют владелец, директор и суперадмин. Рядовому сотруднику
+       пароль меняет руководитель: иначе при захвате сессии его же и запрут. */
+    canPwd: me.role==='agency_owner'||me.role==='superadmin'||(me.role==='member'&&!!me.is_director),
+    plan:plan, used:used, linked:!!me.tg_user_id };
+}
+function _pm3Secs(){
+  const c=_pm3Ctx(); if(!c) return [];
+  const S=[{k:'ov',l:'Обзор',t:'Обзор',s:'Состояние вашего доступа и тарифа — одним экраном'}];
+  if(c.isMember) S.push({k:'me',l:'Личные данные',t:'Личные данные',s:'Роль, доступы и должность назначает руководитель'});
+  if(c.isMember||c.canPwd) S.push({k:'ac',l:'Доступ',t:'Доступ',
+    s:c.isMember?'Почта для доступов и пароль от кабинета':'Пароль от кабинета'});
+  if(c.plan) S.push({k:'pl',l:'Тариф',t:'Тариф',s:'Сколько проектов открыто на текущем тарифе'});
+  S.push({k:'tg',l:'Telegram',t:'Telegram',s:'Задачи, дедлайны и сводки приходят в бота'});
+  return S;
+}
+/* Лицо — оно же кнопка «сменить фото». Стоит и в рельсе, и в «Обзоре»:
+   куда бы человек ни ткнул в своё фото, откроется выбор файла. */
+function _pm3Face(size){
+  const me=(window.tMe&&window.tMe())||{};
   const letter=((me.full_name||'?')[0]||'?').toUpperCase();
   const url=me.avatar_url||'';
-  const pv=url?`<img src="${url.replace(/"/g,'&quot;')}" style="width:100%;height:100%;object-fit:cover">`:letter;
-  const roleNames={agency_owner:'Владелец агентства',member:'Сотрудник',superadmin:'Администратор',client:'Клиент'};
-  const role=me.role_title||roleNames[me.role]||'Сотрудник';
+  const pv=url?('<img src="'+String(url).replace(/"/g,'&quot;')+'" alt="" style="width:100%;height:100%;object-fit:cover">'):escH(letter);
+  const ic=Math.round(size*0.38);
+  return '<label class="avup" title="Сменить фото" style="width:'+size+'px;height:'+size+'px;border-radius:'+Math.round(size*0.29)+'px">'
+    +'<div class="pm2-avpv" style="background:'+escH(me.color||'#37E6C8')+';font-size:'+Math.round(size*0.38)+'px">'+pv+'</div>'
+    +'<input type="file" accept="image/*" style="display:none" onchange="if(this.files&&this.files[0])tUpdateMyAvatar(this.files[0])">'
+    +'<span class="ovl"><svg viewBox="0 0 24 24" width="'+ic+'" height="'+ic+'" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></span>'
+    +'</label>';
+}
+function _pm3Swatches(){
+  const me=(window.tMe&&window.tMe())||{};
+  const P=(typeof ACCENTS!=='undefined'?ACCENTS:['#37E6C8','#E3B567','#7B8CDE','#E37AA0','#67C6E3','#B567E3','#A6D96A','#F58C50','#5AC8FA','#FF6B6B']);
+  return P.map(function(c){ return '<button type="button" class="pm2-sw'+(c===me.color?' on':'')+'" style="background:'+escH(c)+'" data-c="'+escH(c)+'" onclick="pm2SaveColor(\''+escH(c)+'\')" aria-label="Цвет '+escH(c)+'"></button>'; }).join('');
+}
 
-  /* ——— слой 2 · тариф (перенесён из сайдбара) ——— */
-  const payViewer=(typeof agIsPayViewer==='function')?agIsPayViewer():true;   // владелец/директор/PM — видят тариф; обычный сотрудник — нет
-  const hasPlan=!!(me.agency_id||me.agencyPlan);
-  let planHTML='';
-  if(hasPlan && payViewer){                                        // данные тарифа — у основателя, директора и PM
-    const info=agPlanLimit(); const used=agProjUsed();
-    const CROWN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17l-2-9 5.5 4L12 5l3.5 7L21 8l-2 9"/></svg>';
-    let planState='ok', planInner;
-    if(!info.limit){                                              // безлимитный тариф
-      planInner=`<div class="pm2-plan-head">
-          <span class="pm2-plan-ic">${CROWN}</span>
-          <div class="pm2-plan-meta"><span class="pm2-plan-ey">Тариф</span><span class="pm2-plan-nm">${_ddH(info.name)}</span></div>
-          <span class="pm2-plan-use" style="color:var(--txt)">${used}<small>безлимит</small></span>
-        </div>`;
-    } else {
-      const over=used>info.limit, full=used>=info.limit;
-      planState=over?'over':(full?'warn':'ok');
-      const col=over?'var(--neg)':(full?'var(--warn)':'var(--pos)');
-      const pct=Math.min(100,Math.round(used/info.limit*100));
-      const foot=over?`превышен на <b style="color:var(--neg)">${used-info.limit}</b>`
-                     :(full?`лимит <b style="color:var(--warn)">достигнут</b>`
-                           :`осталось <b style="color:var(--txt-2)">${info.limit-used}</b>`);
-      planInner=`<div class="pm2-plan-head">
-          <span class="pm2-plan-ic">${CROWN}</span>
-          <div class="pm2-plan-meta"><span class="pm2-plan-ey">Тариф</span><span class="pm2-plan-nm">${_ddH(info.name)}</span></div>
-          <span class="pm2-plan-use" style="color:${col}">${used}<span class="sep">/</span>${info.limit}</span>
-        </div>
-        <div class="pm2-plan-bar"><i style="width:${pct}%;background:${col}"></i></div>
-        <div class="pm2-plan-foot"><span>проектов</span><span>${foot}</span></div>
-        ${payViewer
-          ? `<button class="pm2-up" onclick="agChangePlanFlow()" style="${full?'':'background:transparent;color:var(--txt-2);border:1px solid var(--line);box-shadow:none'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M4 6h16M4 18h10"/></svg>${full?(over?'Лимит превышен — сменить тариф':'Изменить тариф'):'Изменить тариф'}</button>`
-          : ''}`;
+/* ─────────── содержимое одного раздела ─────────── */
+function _pm3Body(k){
+  const c=_pm3Ctx(); if(!c) return '';
+  const me=c.me;
+
+  if(k==='ov'){
+    const cards=[];
+    const since=_pm3Since(me.created_at);
+    cards.push('<div class="pm3-c pm3-wide">'
+      +'<div class="pm3-av">'+_pm3Face(46)+'</div>'
+      +'<div class="pm3-idt"><div class="nm">'+escH(me.full_name||'—')+'</div>'
+      +'<div class="rl">'+escH(c.role)+(me.dept?(' · '+escH(me.dept)):'')+(since?(' · в системе '+since):'')+'</div></div>'
+      +(c.isMember?('<div class="pm2-me-swatches">'+_pm3Swatches()+'</div>'):'')
+      +'</div>');
+
+    if(c.plan){
+      const info=c.plan, used=c.used||0;
+      if(!info.limit){
+        cards.push('<div class="pm3-c">'
+          +'<div class="k"><span class="lbl">Тариф</span><button type="button" class="go" onclick="agChangePlanFlow()">Изменить</button></div>'
+          +'<div class="v">'+escH(info.name||'—')+'</div>'
+          +'<div class="s">'+used+' '+_plural(used,'проект','проекта','проектов')+' · без ограничений</div>'
+          +'</div>');
+      } else {
+        const over=used>info.limit, full=used>=info.limit;
+        const col=over?'var(--neg)':(full?'var(--warn)':'var(--accent)');
+        const pct=Math.min(100,Math.round(used/info.limit*100));
+        const foot=over?('превышен на '+(used-info.limit))
+                       :(full?'лимит достигнут':('осталось '+(info.limit-used)));
+        cards.push('<div class="pm3-c">'
+          +'<div class="k"><span class="lbl">Тариф</span><button type="button" class="go" onclick="agChangePlanFlow()">Изменить</button></div>'
+          +'<div class="v">'+escH(info.name||'—')+'</div>'
+          +'<div class="pm3-bar"><i data-w="'+pct+'%" style="background:'+col+'"></i></div>'
+          +'<div class="s">'+used+' из '+info.limit+' '+_plural(info.limit,'проекта','проектов','проектов')+' · '+foot+'</div>'
+          +'</div>');
+      }
     }
-    planHTML=`<section class="pm2-card pm2-plan s-${planState}">${planInner}</section>`;
+
+    cards.push('<div class="pm3-c">'
+      +'<div class="k"><span class="lbl">Telegram</span><button type="button" class="go" onclick="pm3Go(\'tg\')">'+(c.linked?'Настроить':'Подключить')+'</button></div>'
+      +'<div class="v txt">'+(c.linked?'Подключено':'Не подключено')+'</div>'
+      +'<div class="s">'+(c.linked
+        ? ('Задачи и дедлайны приходят в бота'+(me.tg_linked_at?(' · с '+_pm2FmtDate(me.tg_linked_at)):'')+'.')
+        : 'Задачи и дедлайны придут в бота, когда привяжете.')+'</div>'
+      +'</div>');
+
+    if(c.isMember){
+      const mail=me.google_email||'';
+      cards.push('<div class="pm3-c">'
+        +'<div class="k"><span class="lbl">Почта для доступов</span><button type="button" class="go" onclick="pm3Go(\'ac\')">Изменить</button></div>'
+        +'<div class="v sm'+(mail?'':' mut')+'">'+escH(mail||'не указана')+'</div>'
+        +'<div class="s">'+(mail?'Сюда приходят папки и календари проектов.':'Без неё не придут доступы к папкам и календарям.')+'</div>'
+        +'</div>');
+    }
+
+    cards.push('<div class="pm3-c">'
+      +'<div class="k"><span class="lbl">Вход в кабинет</span>'
+      +(c.canPwd?'<button type="button" class="go" onclick="_agMyChangePwd()">Сменить пароль</button>':'')+'</div>'
+      +'<div class="v sm">'+escH(me.login||'—')+'</div>'
+      +'<div class="s">'+(c.canPwd
+        ? 'Новый пароль сгенерируем — старый перестанет работать сразу.'
+        : 'Пароль меняет владелец или директор — обратитесь к руководителю.')+'</div>'
+      +'</div>');
+
+    /* Нечётная карточка в двухколоночной сетке висит половиной строки —
+       растягиваем последнюю на всю ширину, чтобы низ был ровным. */
+    if(cards.length>1 && (cards.length-1)%2===1)
+      cards[cards.length-1]=cards[cards.length-1].replace('class="pm3-c"','class="pm3-c pm3-span"');
+    return '<div class="pm3-grid">'+cards.join('')+'</div>';
   }
 
-  /* ——— слой 3 · Telegram (компактно, без простыней подсказок) ——— */
-  const linked=!!me.tg_user_id; const code=me.tg_link_code||''; const uname=window.TG_BOT_USERNAME||'';
-  /* Снять свою привязку может владелец (и директор — у него доступ 1-в-1).
-     Рядовому сотруднику связь снимает руководитель в его карточке, как и было. */
-  const tgOff = linked && (typeof agIsOwner==='function' ? agIsOwner() : false);
-  const tgAct=(linked
-    ? `<button class="pm2-tg-act" onclick="tgStaffTest()" title="Отправить тестовое сообщение себе"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>Тест</button>`
-    : `<a class="pm2-tg-act" href="https://t.me/${uname}?start=${encodeURIComponent(code)}" target="_blank" rel="noopener" title="Откроется бот — нажмите «Запустить», и начнёте получать задачи и дедлайны"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg>Подключить</a>`)
-    + (tgOff
-    ? `<button class="pm2-tg-act off" onclick="pm2UnlinkTg()" title="Бот перестанет вам писать. Код ${escH(code||'EMP-XXXX')} сохранится — привяжете обратно, когда понадобится"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 3.6 8.5M8 12h3M3 3l18 18"/></svg>Отвязать</button>`
-    : '');
-  const tgHTML=`<section class="pm2-card">
-      <div class="pm2-tg">
-        <div class="pm2-tg-st ${linked?'on':''}"><span class="tg-dot"></span>Telegram · <b>${linked?'подключено':'не подключено'}</b></div>
-        <div class="pm2-tg-acts">${tgAct}</div>
-      </div>
-      <div class="tg-res" id="tgs-test-res" style="padding:8px 0 0;text-align:right;min-height:0"></div>
-    </section>
-    <div class="pm2-build" title="Какая версия кабинета сейчас открыта">Сборка ${escH(window.APP_BUILD||'—')}</div>`;
+  if(k==='me'){
+    const bday=me.birthday?String(me.birthday).slice(0,10):'';
+    const age=(function(){ if(!bday) return ''; const b=new Date(bday); if(isNaN(+b)) return '';
+      const nw=new Date(); let a=nw.getFullYear()-b.getFullYear(); const md=nw.getMonth()-b.getMonth();
+      if(md<0||(md===0&&nw.getDate()<b.getDate())) a--; return a>=0?(a+' '+_plural(a,'год','года','лет')):''; })();
+    return '<div class="pm3-sec">'
+      +'<div class="pm2-me-grid">'
+      +'<label class="pm2-fld"><span>Имя и фамилия</span><input type="text" id="pm2-nm" value="'+escH(me.full_name||'')+'" placeholder="Например, Иван Иванов" maxlength="80" onblur="pm2Save(\'full_name\', this.value)"></label>'
+      +'<div class="pm2-fld"><span>Дата рождения'+(age?(' <em class="pm2-fld-tag">· '+age+'</em>'):'')+'</span><button type="button" class="pm2-datebtn" id="pm2-bday-btn" onclick="pm2OpenDate(event)" data-value="'+escH(bday)+'">'+(bday?_pm2FmtDate(bday):'<span class="pm2-datebtn-ph">дд.мм.гггг</span>')+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></button></div>'
+      +'<label class="pm2-fld"><span>Телефон</span><input type="tel" id="pm2-ph" value="'+escH(me.phone||'')+'" placeholder="+998 90 000 00 00" maxlength="30" onblur="pm2Save(\'phone\', this.value)"></label>'
+      +'<label class="pm2-fld"><span>Telegram</span><input type="text" id="pm2-tg" value="'+escH(me.tg_username||'')+'" placeholder="@username" maxlength="60" onblur="pm2Save(\'tg_username\', this.value)"></label>'
+      +'</div>'
+      +'<div class="pm3-note">Поля сохраняются сами, как только уходит фокус. Роль, должность и права меняет руководитель в вашей карточке сотрудника.</div>'
+      +'</div>';
+  }
 
-  /* Личные данные, доступные для самостоятельного редактирования (self-update).
-     Триггер profile_self_guard в БД защищает от подмены роли/прав/логина. */
-  const isMember = me.role==='member' || me.role==='agency_owner';   /* superadmin/client — не редактируют */
-  /* Кнопка «Сменить пароль» — только для владельца, директора, суперадмина.
-     Обычный сотрудник свой пароль сменить НЕ может (сервер тоже отклонит) —
-     чтобы при захвате сессии атакующий не запер аккаунт. Пусть обращается к руководителю. */
-  const canChangeOwnPwd = me.role==='agency_owner' || me.role==='superadmin' || (me.role==='member' && !!me.is_director);
-  const bday = me.birthday ? String(me.birthday).slice(0,10) : '';
-  const meAgeStr = (function(){ if(!bday) return ''; const b=new Date(bday); if(isNaN(+b)) return ''; const n=new Date(); let a=n.getFullYear()-b.getFullYear(); const md=n.getMonth()-b.getMonth(); if(md<0||(md===0&&n.getDate()<b.getDate())) a--; return a>=0?(a+' '+_plural(a,'год','года','лет')):''; })();
-  const PALETTE=(typeof ACCENTS!=='undefined'?ACCENTS:['#37E6C8','#E3B567','#7B8CDE','#E37AA0','#67C6E3','#B567E3','#A6D96A','#F58C50','#5AC8FA','#FF6B6B']);
-  const colorSwatches = PALETTE.map(c=>`<button type="button" class="pm2-sw ${c===me.color?'on':''}" style="background:${c}" data-c="${c}" onclick="pm2SaveColor('${c}')" aria-label="Цвет ${c}"></button>`).join('');
-  const editHTML = isMember ? `
-    <section class="pm2-card">
-      <header class="pm2-card-h">
-        <span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
-        <div class="tx"><b>Личные данные</b><span>Роль, доступы и должность назначает руководитель</span></div>
-      </header>
-      <div class="pm2-me-grid">
-        <label class="pm2-fld"><span>Имя и фамилия</span><input type="text" id="pm2-nm" value="${escH(me.full_name||'')}" placeholder="Например, Иван Иванов" maxlength="80" onblur="pm2Save('full_name', this.value)"></label>
-        <div class="pm2-fld"><span>Дата рождения${meAgeStr?` <em class="pm2-fld-tag">· ${meAgeStr}</em>`:''}</span><button type="button" class="pm2-datebtn" id="pm2-bday-btn" onclick="pm2OpenDate(event)" data-value="${escH(bday)}">${bday?_pm2FmtDate(bday):'<span class="pm2-datebtn-ph">дд.мм.гггг</span>'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></button></div>
-        <label class="pm2-fld"><span>Телефон</span><input type="tel" id="pm2-ph" value="${escH(me.phone||'')}" placeholder="+998 90 000 00 00" maxlength="30" onblur="pm2Save('phone', this.value)"></label>
-        <label class="pm2-fld"><span>Telegram</span><input type="text" id="pm2-tg" value="${escH(me.tg_username||'')}" placeholder="@username" maxlength="60" onblur="pm2Save('tg_username', this.value)"></label>
-      </div>
-    </section>
-    <!-- Доступ: почта и пароль — одна тема, и раньше они лежали в разных концах
-         простыни, между цветом и тарифом. -->
-    <section class="pm2-card">
-      <header class="pm2-card-h">
-        <span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></span>
-        <div class="tx"><b>Доступ</b><span>Почта для доступов и пароль от кабинета</span></div>
-      </header>
-      <label class="pm2-fld"><span>Рабочая почта Google</span><input type="email" id="pm2-gm" value="${escH(me.google_email||'')}" placeholder="ivan@gmail.com" maxlength="120" autocomplete="off" spellcheck="false" onblur="pm2Save('google_email', this.value)"></label>
-      <div class="pm2-row" id="pm2-gm-s">
-        <span class="pm2-row-s">На неё придут доступы к папкам и календарям ваших проектов.</span>
-        <button type="button" class="pm2-pwd-btn" id="pm2-gm-btn" onclick="pm2GoogleMail(this.dataset.force==='1')" data-force="${me.google_email?'1':'0'}">Взять из Google</button>
-      </div>
-      <div class="pm2-card-hr"></div>
-      ${canChangeOwnPwd ? `
-      <div class="pm2-row">
-        <div class="pm2-row-l"><b>Пароль от кабинета</b>
-          <span class="pm2-row-s">Сгенерируем новый. Старый перестанет работать сразу.</span></div>
-        <button type="button" class="pm2-pwd-btn" onclick="_agMyChangePwd()">Сменить пароль</button>
-      </div>` : `
-      <div class="pm2-row muted">
-        <div class="pm2-row-l"><b>Пароль от кабинета</b>
-          <span class="pm2-row-s">Меняет владелец или директор — обратитесь к руководителю.</span></div>
-      </div>`}
-    </section>
-    <div class="pm2-save-hint" id="pm2-save-hint"></div>` : '';
+  if(k==='ac'){
+    const pwd=c.canPwd
+      ? '<div class="pm3-row"><div class="pm3-row-l"><b>Пароль от кабинета</b>'
+        +'<span class="pm3-row-s">Сгенерируем новый. Старый перестанет работать сразу.</span></div>'
+        +'<button type="button" class="pm2-pwd-btn" onclick="_agMyChangePwd()">Сменить пароль</button></div>'
+      : '<div class="pm3-row muted"><div class="pm3-row-l"><b>Пароль от кабинета</b>'
+        +'<span class="pm3-row-s">Меняет владелец или директор — обратитесь к руководителю.</span></div></div>';
+    if(!c.isMember) return '<div class="pm3-sec"><div class="pm3-box">'+pwd+'</div></div>';
+    return '<div class="pm3-sec">'
+      +'<div class="pm3-box">'
+      +'<label class="pm2-fld"><span>Рабочая почта Google</span><input type="email" id="pm2-gm" value="'+escH(me.google_email||'')+'" placeholder="ivan@gmail.com" maxlength="120" autocomplete="off" spellcheck="false" onblur="pm2Save(\'google_email\', this.value)"></label>'
+      +'<div class="pm3-row" id="pm2-gm-s"><span class="pm3-row-s" style="flex:1;min-width:180px;margin:0">На неё придут доступы к папкам и календарям ваших проектов.</span>'
+      +'<button type="button" class="pm2-pwd-btn" id="pm2-gm-btn" onclick="pm2GoogleMail(this.dataset.force===\'1\')" data-force="'+(me.google_email?'1':'0')+'">Взять из Google</button></div>'
+      +'</div>'
+      +'<div class="pm3-box">'+pwd+'</div>'
+      +'</div>';
+  }
 
-  /* Цвет — про то, как человека видят другие, ровно как фотография.
-     Поэтому он стоит рядом с лицом, а не в конце формы между почтой и
-     паролем, где его никто не искал. */
-  const colorRow = isMember
-    ? `<div class="pm2-top-color"><span class="pm2-me-lbl">Ваш цвет</span><div class="pm2-me-swatches">${colorSwatches}</div></div>`
-    : '';
+  if(k==='pl'){
+    const info=c.plan; if(!info) return '';
+    const used=c.used||0;
+    const CROWN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17l-2-9 5.5 4L12 5l3.5 7L21 8l-2 9"/></svg>';
+    if(!info.limit){
+      return '<div class="pm3-sec"><section class="pm2-plan s-ok">'
+        +'<div class="pm2-plan-head"><span class="pm2-plan-ic">'+CROWN+'</span>'
+        +'<div class="pm2-plan-meta"><span class="pm2-plan-ey">Тариф</span><span class="pm2-plan-nm">'+escH(info.name||'—')+'</span></div>'
+        +'<span class="pm2-plan-use" style="color:var(--txt)"><span class="pm3-cnt" data-count="'+used+'">0</span><small>безлимит</small></span></div>'
+        +'</section><div class="pm3-note">Ограничения по числу проектов нет.</div></div>';
+    }
+    const over=used>info.limit, full=used>=info.limit;
+    const st=over?'over':(full?'warn':'ok');
+    const col=over?'var(--neg)':(full?'var(--warn)':'var(--pos)');
+    const pct=Math.min(100,Math.round(used/info.limit*100));
+    const foot=over?('превышен на <b style="color:var(--neg)">'+(used-info.limit)+'</b>')
+                   :(full?'лимит <b style="color:var(--warn)">достигнут</b>'
+                         :('осталось <b style="color:var(--txt-2)">'+(info.limit-used)+'</b>'));
+    return '<div class="pm3-sec"><section class="pm2-plan s-'+st+'">'
+      +'<div class="pm2-plan-head"><span class="pm2-plan-ic">'+CROWN+'</span>'
+      +'<div class="pm2-plan-meta"><span class="pm2-plan-ey">Тариф</span><span class="pm2-plan-nm">'+escH(info.name||'—')+'</span></div>'
+      +'<span class="pm2-plan-use" style="color:'+col+'"><span class="pm3-cnt" data-count="'+used+'">0</span><span class="sep">/</span>'+info.limit+'</span></div>'
+      +'<div class="pm2-plan-bar"><i data-w="'+pct+'%" style="background:'+col+'"></i></div>'
+      +'<div class="pm2-plan-foot"><span>проектов</span><span>'+foot+'</span></div>'
+      +'<button class="pm2-up" onclick="agChangePlanFlow()"'+(full?'':' style="background:transparent;color:var(--txt-2);border:1px solid var(--line);box-shadow:none"')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M4 6h16M4 18h10"/></svg>'+(over?'Лимит превышен — сменить тариф':'Изменить тариф')+'</button>'
+      +'</section>'
+      +'<div class="pm3-note">Считаются активные проекты всего агентства, а не только ваши.</div></div>';
+  }
 
-  pd2Open(`<div class="modal glass pm2-modal">
-    <button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-    <div class="pm2">
-      <!-- Шапка: кто я -->
-      <div class="pm2-top">
-        <div class="pm2-id">
-          <div class="pm2-av">
-            <label class="avup" title="Сменить фото">
-              <div class="pm2-avpv" style="background:${me.color||'var(--accent)'}">${pv}</div>
-              <input type="file" accept="image/*" style="display:none" onchange="if(this.files&&this.files[0])tUpdateMyAvatar(this.files[0])">
-              <span class="ovl"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
-            </label>
-          </div>
-          <div class="pm2-id-tx">
-            <div class="pm2-id-nm">${escH(me.full_name||'—')}</div>
-            <div class="pm2-id-rl">${role}${me.dept?(' · '+me.dept):''}</div>
-          </div>
-        </div>
-        ${colorRow}
-      </div>
-      <div class="pm2-body">
-        ${editHTML}
-        ${(!isMember && canChangeOwnPwd) ? `
-        <section class="pm2-card">
-          <header class="pm2-card-h">
-            <span class="ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></span>
-            <div class="tx"><b>Доступ</b><span>Пароль от кабинета</span></div>
-          </header>
-          <div class="pm2-row">
-            <div class="pm2-row-l"><b>Мой пароль</b>
-              <span class="pm2-row-s">Сгенерируем новый. Старый перестанет работать сразу.</span></div>
-            <button type="button" class="pm2-pwd-btn" onclick="_agMyChangePwd()">Сменить</button>
-          </div>
-        </section>` : ''}
-        ${planHTML}
-        ${tgHTML}
-      </div>
-    </div>
-  </div>`);
+  if(k==='tg'){
+    const code=me.tg_link_code||''; const uname=window.TG_BOT_USERNAME||'';
+    /* Снять свою привязку может владелец (и директор — у него доступ 1-в-1).
+       Рядовому сотруднику связь снимает руководитель в его карточке. */
+    const tgOff=c.linked && (typeof agIsOwner==='function'?agIsOwner():false);
+    const act=(c.linked
+      ? '<button class="pm2-tg-act" onclick="tgStaffTest()" title="Отправить тестовое сообщение себе"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>Тест</button>'
+      : '<a class="pm2-tg-act" href="https://t.me/'+escH(uname)+'?start='+encodeURIComponent(code)+'" target="_blank" rel="noopener" title="Откроется бот — нажмите «Запустить», и начнёте получать задачи и дедлайны"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg>Подключить</a>')
+      +(tgOff
+      ? '<button class="pm2-tg-act off" onclick="pm2UnlinkTg()" title="Бот перестанет вам писать. Код '+escH(code||'EMP-XXXX')+' сохранится"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 3.6 8.5M8 12h3M3 3l18 18"/></svg>Отвязать</button>'
+      : '');
+    return '<div class="pm3-sec">'
+      +'<div class="pm3-box">'
+      +'<div class="pm2-tg"><div class="pm2-tg-st '+(c.linked?'on':'')+'"><span class="tg-dot"></span>Telegram · <b>'+(c.linked?'подключено':'не подключено')+'</b></div>'
+      +'<div class="pm2-tg-acts">'+act+'</div></div>'
+      +'<div class="tg-res" id="tgs-test-res" style="text-align:right;min-height:0"></div>'
+      +'</div>'
+      +(code?('<div class="pm3-note">Ваш код привязки — <b style="color:var(--txt-2)">'+escH(code)+'</b>. Отправьте его боту, если связь когда-нибудь потеряется.</div>'):'')
+      +'</div>';
+  }
+  return '';
+}
+
+/* ─────────── рельс: подсветка и метки ─────────── */
+function _pm3Ind(anim){
+  const nav=document.getElementById('pm3-nav'); if(!nav) return;
+  const ind=nav.querySelector('.pm3-ind'), act=nav.querySelector('.pm3-i.on');
+  if(!ind||!act) return;
+  if(!anim) ind.style.transition='none';
+  ind.style.height=act.offsetHeight+'px';
+  ind.style.transform='translateY('+act.offsetTop+'px)';
+  if(!anim){ void ind.offsetWidth; ind.style.transition=''; }
+  if(ind.style.opacity!=='1'){
+    if(_pm3Calm()) ind.style.opacity='1';
+    else setTimeout(function(){ ind.style.opacity='1'; }, 150);
+  }
+}
+/* Метки в рельсе живут своей жизнью: почта могла появиться, проект — добавиться.
+   Зовём после каждой перерисовки и после сохранения поля. */
+function pm3Sync(){
+  const c=_pm3Ctx(); if(!c) return;
+  const nav=document.getElementById('pm3-nav'); if(!nav) return;
+  const mail=nav.querySelector('.pm3-i[data-s="ac"] .n');
+  if(mail){ const bad=c.isMember && !c.me.google_email;
+    mail.textContent=bad?'почта':''; mail.className='n warn'; mail.style.visibility=bad?'visible':'hidden'; }
+  const pn=nav.querySelector('.pm3-i[data-s="pl"] .n');
+  if(pn && c.plan) pn.textContent=c.plan.limit?((c.used||0)+'/'+c.plan.limit):'∞';
+  const bar=nav.querySelector('.pm3-i[data-s="pl"] .pm3-mini i');
+  if(bar && c.plan && c.plan.limit) bar.style.width=Math.min(100,Math.round((c.used||0)/c.plan.limit*100))+'%';
+  const dot=nav.querySelector('.pm3-i[data-s="tg"] .pm3-dot');
+  if(dot) dot.classList.toggle('on', !!c.linked);
+}
+window.pm3Sync=pm3Sync;
+/* Число доезжает до своего значения, а не появляется готовым: так видно, что
+   счётчик живой, и глаз успевает зацепиться за цифру. */
+function _pm3Count(el, to){
+  if(!el) return;
+  if(_pm3Calm()){ el.textContent=to; return; }
+  const t0=(window.performance&&performance.now)?performance.now():Date.now(), dur=620;
+  const step=function(now){
+    const p=Math.min(1,((now||Date.now())-t0)/dur), e=1-Math.pow(1-p,3);
+    el.textContent=Math.round(to*e);
+    if(p<1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/* Высота окна под конкретный раздел. Меряем не «сколько влезло», а сколько
+   содержимое занимает само: на время замера снимаем с ленты растяжку по
+   высоте, иначе короткий раздел отчитается высотой предыдущего, длинного. */
+function _pm3Fit(anim){
+  const box=document.querySelector('#ov-pd2 .pm3'); if(!box) return;
+  const pane=box.querySelector('.pm3-pane'), view=document.getElementById('pm3-view');
+  if(!pane||!view) return;
+  const hd=document.getElementById('pm3-h'), ft=pane.querySelector('.pm3-foot');
+  const fl=view.style.flex, ht=view.style.height;
+  view.style.flex='none'; view.style.height='auto';
+  const body=view.offsetHeight;
+  view.style.flex=fl; view.style.height=ht;
+  const cs=getComputedStyle(pane);
+  const chrome=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)
+    +(hd?hd.offsetHeight:0)+(ft?ft.offsetHeight:0);
+  /* У рельса высоту спрашивать бесполезно: он растянут по сетке, и его
+     scrollHeight — это высота самого окна. Складываем то, что в нём лежит. */
+  const rail=box.querySelector('.pm3-rail');
+  let railNeed=0;
+  if(rail){
+    const rs=getComputedStyle(rail);
+    railNeed=parseFloat(rs.paddingTop)+parseFloat(rs.paddingBottom);
+    [].forEach.call(rail.children, function(el){
+      const ms=getComputedStyle(el);
+      railNeed+=el.offsetHeight+parseFloat(ms.marginTop||0)+parseFloat(ms.marginBottom||0);
+    });
+  }
+  const need=Math.max(chrome+body, railNeed, 300);
+  const cap=Math.round((window.innerHeight||900)*0.86);
+  const h=Math.min(need, cap);
+  if(!anim||_pm3Calm()) box.style.transition='none';
+  box.style.height=h+'px';
+  if(!anim||_pm3Calm()){ void box.offsetWidth; box.style.transition=''; }
+}
+
+/* ─────────── переход между разделами ─────────── */
+function pm3Go(k, first){
+  const secs=_pm3Secs(); if(!secs.length) return;
+  if(!secs.some(function(x){ return x.k===k; })) k=secs[0].k;
+  const view=document.getElementById('pm3-view'); if(!view) return;
+  if(!first && window.__pm3Sec===k) return;
+  window.__pm3Sec=k;
+  const sec=secs.filter(function(x){ return x.k===k; })[0];
+  const nav=document.getElementById('pm3-nav');
+  if(nav) [].forEach.call(nav.querySelectorAll('.pm3-i'), function(b){
+    const on=b.getAttribute('data-s')===k;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on?'true':'false');
+    b.setAttribute('tabindex', on?'0':'-1');
+  });
+  _pm3Ind(!first);
+  const paint=function(){
+    const h=document.getElementById('pm3-h');
+    if(h){ h.innerHTML='<b>'+escH(sec.t)+'</b><span>'+escH(sec.s)+'</span>';
+      h.classList.remove('is-in'); void h.offsetWidth; h.classList.add('is-in'); }
+    view.innerHTML=_pm3Body(k);
+    view.classList.remove('is-out');
+    view.scrollTop=0;
+    [].forEach.call(view.children, function(el,i){ el.style.setProperty('--j', i); });
+    pm3Sync();
+    _pm3Fit(!first);
+    /* Полосы и счётчики стартуют не в том же кадре, в котором появилась
+       разметка: иначе браузер считает ширину сразу конечной и роста не видно. */
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      [].forEach.call(view.querySelectorAll('[data-w]'), function(i){ i.style.width=i.getAttribute('data-w'); });
+      [].forEach.call(view.querySelectorAll('[data-count]'), function(e){ _pm3Count(e, parseInt(e.getAttribute('data-count'),10)||0); });
+    }); });
+  };
+  if(first||_pm3Calm()){ paint(); }
+  else { view.classList.add('is-out'); setTimeout(paint, 130); }
+}
+window.pm3Go=pm3Go;
+/* Стрелками по разделам — как в любом нормальном списке вкладок. */
+function _pm3Key(e){
+  const ks=e.key;
+  if(ks!=='ArrowDown'&&ks!=='ArrowUp'&&ks!=='ArrowLeft'&&ks!=='ArrowRight') return;
+  const secs=_pm3Secs(); if(!secs.length) return;
+  let i=secs.map(function(x){ return x.k; }).indexOf(window.__pm3Sec||secs[0].k);
+  if(i<0) i=0;
+  i=(i+((ks==='ArrowDown'||ks==='ArrowRight')?1:secs.length-1))%secs.length;
+  e.preventDefault();
+  pm3Go(secs[i].k);
+  const b=document.querySelector('.pm3-i[data-s="'+secs[i].k+'"]'); if(b) b.focus();
+}
+window._pm3Key=_pm3Key;
+
+function myProfileOpen(start){
+  const c=_pm3Ctx();
+  if(!c){ toast('Профиль ещё загружается'); return; }
+  const me=c.me, secs=_pm3Secs();
+  const nav=secs.map(function(x,i){
+    let tail='';
+    if(x.k==='ac') tail='<span class="tail"><span class="n warn" style="visibility:hidden">почта</span></span>';
+    if(x.k==='pl') tail='<span class="tail"><span class="pm3-mini"><i></i></span><span class="n"></span></span>';
+    if(x.k==='tg') tail='<span class="tail"><span class="pm3-dot"></span></span>';
+    return '<button type="button" class="pm3-i" data-s="'+x.k+'" style="--i:'+i+'" role="tab" aria-selected="false" tabindex="-1" onclick="pm3Go(\''+x.k+'\')">'
+      +'<span class="ic">'+_PM3_IC[x.k]+'</span><span class="lb">'+escH(x.l)+'</span>'+tail+'</button>';
+  }).join('');
+
+  pd2Open('<div class="modal glass pm3-modal">'
+    +'<button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>'
+    +'<div class="pm3">'
+    +  '<nav class="pm3-rail" role="tablist" aria-label="Разделы профиля" onkeydown="_pm3Key(event)">'
+    +    '<div class="pm3-me"><div class="pm3-av">'+_pm3Face(44)+'</div>'
+    +      '<div class="pm3-me-tx"><div class="pm3-me-nm">'+escH(me.full_name||'—')+'</div>'
+    +      '<div class="pm3-me-rl">'+escH(c.role)+'</div></div></div>'
+    +    '<div class="pm3-nav" id="pm3-nav"><span class="pm3-ind"></span>'+nav+'</div>'
+    +  '</nav>'
+    +  '<div class="pm3-pane">'
+    +    '<header class="pm3-h" id="pm3-h"></header>'
+    +    '<div class="pm3-view" id="pm3-view"></div>'
+    +    '<div class="pm3-foot">'
+    +      '<span class="pm3-build" title="Какая версия кабинета сейчас открыта">Сборка '+escH(window.APP_BUILD||'—')+'</span>'
+    +      '<div class="pm2-save-hint" id="pm2-save-hint"></div>'
+    +    '</div>'
+    +  '</div>'
+    +'</div></div>');
+
+  window.__pm3Sec=null;
+  pm3Go((start&&typeof start==='string')?start:'ov', true);
+  /* Рельс перестраивается на узком экране — подсветка должна переехать вместе
+     с ним. Слушатель ставим один раз: без рельса функция сразу выходит. */
+  if(!window._pm3Rz){ window._pm3Rz=1; window.addEventListener('resize', function(){ _pm3Ind(false); _pm3Fit(false); }); }
 }
 /* Автосохранение личных полей./* Автосохранение личных полей. Триггер profile_self_guard в БД защищает
    от подмены служебных полей — можно доверять клиенту, RLS + trigger.
@@ -19133,6 +19533,7 @@ async function pm2Save(field, rawVal){
       if(field==='full_name'){ const chip=document.getElementById('ag-uchip-nm'); if(chip){ const full=data.full_name||'Сотрудник'; chip.textContent=(typeof _shortenName==='function'?_shortenName(full):full); chip.title=full; } }
     }
     _pm2Hint('Сохранено ✓','ok');
+    try{ if(typeof pm3Sync==='function') pm3Sync(); }catch(_){}
     /* Если у нас открыт паспорт этого же сотрудника — перерендерим */
     try{ if(window.__pmCurrentMember && String(window.__pmCurrentMember._id)===String(me.id)) window.__pmCurrentMember=null; }catch(_){}
   }catch(e){
@@ -19184,7 +19585,7 @@ window.pm2GoogleMail=pm2GoogleMail;
 
 function pm2SaveColor(c){
   const btns=document.querySelectorAll('.pm2-sw'); btns.forEach(b=>b.classList.toggle('on', b.dataset.c===c));
-  const av=document.querySelector('.pm2-avpv'); if(av) av.style.background=c;
+  [].forEach.call(document.querySelectorAll('.pm2-avpv'), function(av){ av.style.background=c; });
   pm2Save('color', c);
 }
 function _pm2Hint(msg, kind){
@@ -19227,7 +19628,7 @@ async function pm2UnlinkTg(){
     if(data.tg_link_code) me.tg_link_code=data.tg_link_code;
     try{ const m=(typeof _pmMemberById==='function')?_pmMemberById(me.id):null; if(m) m.tg_user_id=null; }catch(_){}
     toast('Telegram отвязан · код '+(data.tg_link_code||code)+' сохранён для повторной привязки');
-    myProfileOpen();                       /* строка станет «не подключено», рядом — «Подключить» */
+    myProfileOpen('tg');                   /* строка станет «не подключено», рядом — «Подключить» */
   }catch(e){
     console.error('pm2UnlinkTg', e);
     say('✗ '+((e&&e.message)||e),'var(--neg)');
@@ -22666,7 +23067,7 @@ const PDUI_ACTS=[
 /* Отметка сборки. Единственный способ за секунду понять, какой файл сейчас
    на сайте: без неё «не работает» и «загружен старый файл» выглядят одинаково,
    и разбираться приходится вслепую. Видна в профиле, внизу. */
-window.APP_BUILD = '10 авг 2026 · 13:10';
+window.APP_BUILD = '10 авг 2026 · 16:25';
 const PDUI_TOP=[
   {k:'calendar', l:'Календарь',  d:'календарь проекта в Google'},
   {k:'drive',    l:'Диск',       d:'папка проекта на Google Диске'},
