@@ -367,9 +367,13 @@ const bar = () => ({
       сводка: (document.querySelector('.pdui-list[data-g="staff"]')||{}).previousElementSibling
         ? document.querySelector('.pdui-grp:last-child .pdui-grp-h .s').textContent : '',
       сФото: !!(first && first.querySelector('.pdui-face img')),
-      поиск: !!document.querySelector('.pdui-find') };
+      поиск: !!document.querySelector('.pdui-find'),
+      кнопкаВидна: (function(){ const el=first&&first.querySelector('.pdui-clr');
+        return !!el && getComputedStyle(el).display !== 'none'; })() };
   });
   ok('в панели перечислены сотрудники', SET.людей === 2, SET);
+  ok('пока ничего не закрыто — кнопки «Открыть всё» не видно',
+    SET.кнопкаВидна === false, SET);
   ok('директоров в списке нет — им закрывать нечего', SET.имена.indexOf('Директор') < 0, SET.имена);
   /* В списке должны быть все открытые разделы, а не одни вкладки: закрыть
      человеку документы, контакты или папку на Диске нужно ровно так же. */
@@ -400,7 +404,12 @@ const bar = () => ({
     return { раскрыт: r.classList.contains('open'), помечен: r.classList.contains('lim'),
       статус: r.querySelector('.st').textContent,
       закрытых: r.querySelectorAll('.pdui-sc.off').length,
-      кнопкаОткрыть: !!r.querySelector('.pdui-clr'),
+      кнопкаОткрыть: (function(){ const el=r.querySelector('.pdui-clr');
+        return !!el && getComputedStyle(el).display !== 'none'; })(),
+      частей: r.querySelector('.pdui-staff-h').children.length,
+      рядов: (function(){ const h = r.querySelector('.pdui-staff-h');
+        const c = [...h.children].map(e => { const b = e.getBoundingClientRect(); return Math.round(b.top + b.height / 2); });
+        return c.length ? (Math.max(...c) - Math.min(...c) <= 4 ? 1 : 2) : 0; })(),
       второйСвёрнут: rows[1].classList.contains('folded'),
       сводка: document.querySelector('.pdui-grp:last-child .pdui-grp-h .s').textContent };
   });
@@ -408,12 +417,49 @@ const bar = () => ({
   ok('и в статусе сказано, сколько закрыто', /закрыто 2 из 15/.test(FOLD.статус), FOLD.статус);
   ok('закрытые разделы помечены, а не спрятаны', FOLD.закрытых === 2, FOLD);
   ok('появилась кнопка «Открыть всё»', FOLD.кнопкаОткрыть === true, FOLD);
+  /* Шапка строки была <button>, а «Открыть всё» — тоже кнопка. Кнопку в
+     кнопку разметка не пускает: браузер закрывал внешнюю, и всё, что шло
+     после неё, вываливалось наружу — стрелка уезжала на третью строку. */
+  ok('вся шапка строки стоит одной строкой, и стрелка на месте',
+    FOLD.частей === 6 && FOLD.рядов === 1, FOLD);
   ok('у остальных строки так и остались свёрнутыми', FOLD.второйСвёрнут === true, FOLD);
   ok('сводка наверху пересчиталась', /ограничения у 1 из 2/.test(FOLD.сводка), FOLD.сводка);
 
   ok('закрытое записано в раскладку по сотруднику',
     (((HIDE.записано.staff || {}).t1 || {}).hidden || []).sort().join(',') === 'content,smm', HIDE.записано);
   ok('общая раскладка при этом не изменилась', HIDE.общиеНеТронуты === true, HIDE.записано);
+
+  /* Список перерисовывался целиком на каждый клик: чипы уезжали прямо
+     из-под курсора, и следующий клик попадал в соседний раздел. Проверяем,
+     что после переключения ни один чип не сдвинулся. */
+  const STILL = await page.evaluate(async () => {
+    const row = document.querySelector('.pdui-list[data-g="staff"] .pdui-staff');
+    const снять = () => [...row.querySelectorAll('.pdui-sc')]
+      .map(c => { const b = c.getBoundingClientRect();
+        return c.getAttribute('data-k') + ':' + Math.round(b.left) + ',' + Math.round(b.top); });
+    const до = снять();
+    const цель = [...row.querySelectorAll('.pdui-sc')].find(c => c.getAttribute('data-k') === 'board');
+    const короб = цель.getBoundingClientRect();
+    цель.click();
+    await new Promise(r => setTimeout(r, 80));
+    const после = снять();
+    /* Тот же самый узел, а не «такой же»: полная перерисовка заменяла кнопку
+       новой — та же на вид, но уже другая, и повторный клик по ней приходил
+       в пустоту либо в соседа. */
+    const живой = document.contains(цель);
+    const сдвиг = Math.abs(Math.round(цель.getBoundingClientRect().left - короб.left))
+                + Math.abs(Math.round(цель.getBoundingClientRect().top - короб.top));
+    return { до, после, сдвинулись: до.filter((v, i) => v !== после[i]), живой, сдвиг,
+      помечен: цель.classList.contains('off'),
+      закрыто: (((PROJECTS[0].ui || {}).staff || {}).t1 || {}).hidden || [] };
+  });
+  ok('после переключения ни один чип не сдвинулся', STILL.сдвинулись.length === 0, STILL.сдвинулись);
+  ok('нажатая кнопка осталась тем же узлом и на том же месте',
+    STILL.живой === true && STILL.сдвиг === 0, STILL);
+  ok('и пометка «закрыто» встала именно на неё', STILL.помечен === true, STILL);
+  ok('и закрылся именно этот раздел', STILL.закрыто.indexOf('board') >= 0, STILL.закрыто);
+  await page.evaluate(async () => { pduiStaffClear('t1'); await new Promise(r => setTimeout(r, 40));
+    pduiStaffToggle('t1', 'smm'); pduiStaffToggle('t1', 'content'); await new Promise(r => setTimeout(r, 40)); });
 
   const SEEN = await page.evaluate(async () => {
     pd2Close();
