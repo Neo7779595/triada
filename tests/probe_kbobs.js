@@ -45,7 +45,7 @@ const setup = () => {
   window._cntPause = true;
 
   window.kbPortEnsure = () => {};
-  const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('sv-SE');
   const ts = n => new Date(Date.now() + n * 86400000).toISOString();
   const LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#12281f"/><circle cx="24" cy="20" r="9" fill="#37E6C8"/></svg>');
@@ -309,7 +309,7 @@ const setup = () => {
      Но проект завершён: «договор закончился» у архива не событие, а его
      состояние по определению, и вся секция должна исчезнуть целиком. */
   const arch = await page.evaluate(() => {
-    const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('sv-SE');
     KB_PORT.rows.p4.ctEnd = day(-40);
     const p4 = PROJECTS.find(x => x.id === 'p4');
     _KB_OBS_MEMO = {};                        // правила кешируются на отрисовку, а срез мы только что подменили
