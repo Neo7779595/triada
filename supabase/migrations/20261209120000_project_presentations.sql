@@ -16,9 +16,16 @@
 --      - не видит готовые SMM-отчёты, если в SMM выбран PDF.
 --
 -- Всё только добавляется; единственная заменённая политика — чтение доски Miro
--- клиентом: к ней добавлено условие режима, по умолчанию оно истинно.
+-- клиентом: к ней добавлено условие режима, по умолчанию оно истинно (её
+-- прежний текст сверен с боевой базой 2026-12-09, откат — в конце файла).
+--
+-- Таблицы projects и storage.objects берутся на короткую исключительную
+-- блокировку. Если их держит долгий запрос, миграция не ждёт и не копит за
+-- собой очередь — падает по таймауту; тогда её просто запускают ещё раз.
 
 begin;
+set local lock_timeout = '3s';
+set local statement_timeout = '60s';
 
 -- ─── 1. Режим показа ─────────────────────────────────────────────────────
 alter table public.projects
@@ -31,19 +38,37 @@ alter table public.projects add constraint projects_client_views_chk check (
   and coalesce(client_views->>'smm', 'report') in ('report', 'pdf')
 );
 
--- Режим раздела без доступа к строке проекта: клиенту projects закрыт.
+-- Режим раздела для правил доступа: клиенту projects закрыт. Отвечает только
+-- про свой проект (клиент, своё агентство, суперадмин), про чужой — null.
 create or replace function public.cl_view(pid uuid, key text)
 returns text language sql stable security definer set search_path to 'public' as $$
   select case key
-    when 'strategy' then coalesce((select p.client_views->>'strategy' from projects p where p.id = pid), 'miro')
-    when 'smm'      then coalesce((select p.client_views->>'smm'      from projects p where p.id = pid), 'report')
+    when 'strategy' then coalesce(p.client_views->>'strategy', 'miro')
+    when 'smm'      then coalesce(p.client_views->>'smm', 'report')
   end
+  from projects p
+  where p.id = pid and (p.client_id = auth.uid() or p.agency_id = my_agency() or is_super())
 $$;
-revoke all on function public.cl_view(uuid, text) from public;
+revoke all on function public.cl_view(uuid, text) from public, anon;
 grant execute on function public.cl_view(uuid, text) to authenticated;
 
+-- Смена режима одного раздела. Сливаем ключ на стороне базы: два сотрудника,
+-- меняющие разные разделы, не затирают друг друга. Правила доступа — те же,
+-- что у правки проекта (security invoker): нет права — ноль строк и null.
+create or replace function public.prs_set_view(pid uuid, key text, val text)
+returns jsonb language sql volatile security invoker set search_path to 'public' as $$
+  update projects set client_views = client_views || jsonb_build_object(key, val)
+   where id = pid and key in ('strategy', 'smm')
+  returning client_views
+$$;
+revoke all on function public.prs_set_view(uuid, text, text) from public, anon;
+grant execute on function public.prs_set_view(uuid, text, text) to authenticated;
+
 -- Клиент читает проект через представление: добавляем колонку в конец.
-create or replace view public.client_projects as
+-- security_barrier: условие клиента выполняется после фильтра «свой проект» —
+-- подобранным условием нельзя выведать поля чужих проектов через ошибку.
+-- (Параметров у боевого представления нет — сверено, терять нечего.)
+create or replace view public.client_projects with (security_barrier = true) as
   select id, name, logo, logo_url, service, category, status, mrr, created_at,
          cl_hidden, client_id, tg_chat_id, client_views
     from projects p
@@ -81,13 +106,16 @@ create policy prs_read on public.project_presentations
     and can_view('projects') and can_see_project(project_id)
   );
 
+-- Путь файла строго «агентство/проект/раздел/имя.pdf»: строка не может
+-- сослаться на файл другого раздела, проекта или агентства.
 drop policy if exists prs_insert on public.project_presentations;
 create policy prs_insert on public.project_presentations
   for insert with check (
     agency_id = my_agency()
     and exists (select 1 from projects p where p.id = project_id and p.agency_id = my_agency())
     and can_edit('projects') and can_see_project(project_id)
-    and storage_path like (my_agency()::text || '/' || project_id::text || '/%')
+    and created_by = auth.uid()
+    and storage_path ~ ('^' || my_agency()::text || '/' || project_id::text || '/' || section || '/[0-9]+_[a-z0-9]{8}\.pdf$')
   );
 
 drop policy if exists prs_update on public.project_presentations;
@@ -136,13 +164,37 @@ values ('project-presentations', 'project-presentations', false, 52428800, array
 on conflict (id) do update
   set public = false, file_size_limit = 52428800, allowed_mime_types = array['application/pdf'];
 
--- Загрузка и удаление: в папку своего агентства, с правом править проекты.
+-- Путь загрузки: «своё агентство / проект этого агентства в моей области /
+-- раздел / имя.pdf». Иначе редактор мог бы класть файлы куда угодно.
+create or replace function public.prs_path_ok(path text)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select coalesce((
+    select can_see_project(p.id)
+      from projects p
+     where path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/(strategy|smm)/[0-9]+_[a-z0-9]{8}\.pdf$'
+       and split_part(path, '/', 1) = my_agency()::text
+       and p.agency_id = my_agency()
+       and p.id::text = split_part(path, '/', 2)
+  ), false)
+$$;
+revoke all on function public.prs_path_ok(text) from public, anon;
+grant execute on function public.prs_path_ok(text) to authenticated;
+
+-- Есть ли у файла строка — в обход правил: нужно, чтобы отличить «осиротевший»
+-- файл (строка не записалась) от чужого, строку которого мне просто не видно.
+create or replace function public.prs_path_taken(path text)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from project_presentations where storage_path = path)
+$$;
+revoke all on function public.prs_path_taken(text) from public, anon;
+grant execute on function public.prs_path_taken(text) to authenticated;
+
 drop policy if exists prs_obj_insert on storage.objects;
 create policy prs_obj_insert on storage.objects
   for insert to authenticated with check (
     bucket_id = 'project-presentations'
-    and (storage.foldername(name))[1] = my_agency()::text
     and can_edit('projects')
+    and prs_path_ok(name)
   );
 
 drop policy if exists prs_obj_delete on storage.objects;
@@ -156,11 +208,17 @@ create policy prs_obj_delete on storage.objects
 -- Чтение (подпись ссылки): только если правила таблицы отдают строку этого
 -- файла. Подзапрос идёт с правами того, кто спрашивает, — и для сотрудника,
 -- и для клиента решают те же политики, что выше.
+--
+-- Второе условие — свой файл без строки (загрузка оборвалась между файлом и
+-- строкой): его автор может увидеть и удалить, чтобы корзина не копила сирот.
 drop policy if exists prs_obj_select on storage.objects;
 create policy prs_obj_select on storage.objects
   for select to authenticated using (
     bucket_id = 'project-presentations'
-    and exists (select 1 from public.project_presentations pp where pp.storage_path = objects.name)
+    and (
+      exists (select 1 from public.project_presentations pp where pp.storage_path = objects.name)
+      or (owner_id = auth.uid()::text and not prs_path_taken(name))
+    )
   );
 
 -- ─── 4. Что клиент перестаёт видеть ──────────────────────────────────────
@@ -178,7 +236,14 @@ create policy miro_boards_client_read on public.miro_boards
 drop policy if exists reports_client_smm_mode on public.reports;
 create policy reports_client_smm_mode on public.reports
   as restrictive for select using (
-    not (kind = 'SMM' and is_client_of(project_id) and cl_view(project_id, 'smm') = 'pdf')
+    not (coalesce(kind = 'SMM', false) and is_client_of(project_id) and coalesce(cl_view(project_id, 'smm') = 'pdf', false))
   );
 
 commit;
+
+-- ─── Откат (вручную, если понадобится) ───────────────────────────────────
+-- drop policy if exists reports_client_smm_mode on public.reports;
+-- drop policy if exists miro_boards_client_read on public.miro_boards;
+-- create policy miro_boards_client_read on public.miro_boards for select using
+--   (client_visible AND is_client_of(project_id) AND (NOT cl_module_hidden(project_id, 'board'::text)));
+-- Таблицу, корзину и колонку оставить: в них могут быть файлы агентств.

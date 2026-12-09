@@ -116,9 +116,15 @@ reset role;
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
 select t('владелец видит все пять презентаций своего проекта, с закрытыми', (select count(*) from project_presentations) = 5, (select count(*) from project_presentations)::text);
 select t('и может подписать все пять файлов', (select count(*) from storage.objects) = 5, (select count(*) from storage.objects)::text);
-select t('загружает файл в папку своего агентства', not refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/new.pdf')$q$));
-select t('в папку чужого агентства — нет', refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'b0000000-0000-0000-0000-00000000000b/10000000-0000-0000-0000-000000000002/strategy/new.pdf')$q$));
-select t('добавляет презентацию в свой проект', not refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path, created_by) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'strategy', 'Новая', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/new.pdf', '00000000-0000-0000-0000-000000000001')$q$));
+select t('загружает файл в папку своего проекта', not refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/1765000000000_newfile1.pdf')$q$));
+select t('в папку чужого агентства — нет', refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'b0000000-0000-0000-0000-00000000000b/10000000-0000-0000-0000-000000000002/strategy/1765000000000_newfile1.pdf')$q$));
+select t('в папку несуществующего проекта — нет', refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000099/strategy/1765000000000_newfile1.pdf')$q$));
+select t('произвольный путь в корзине — нет', refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/junk.pdf')$q$));
+select t('путь с ../ — нет', refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/../../1765000000000_newfile1.pdf')$q$));
+select t('не в раздел strategy/smm — нет', refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/docs/1765000000000_newfile1.pdf')$q$));
+select t('добавляет презентацию в свой проект', not refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path, created_by) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'strategy', 'Новая', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/1765000000000_newfile1.pdf', '00000000-0000-0000-0000-000000000001')$q$));
+select t('автора подделать нельзя', refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path, created_by) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'strategy', 'Чужой автор', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/1765000000001_newfile2.pdf', '00000000-0000-0000-0000-000000000002')$q$));
+select t('раздел строки совпадает с папкой файла', refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path, created_by) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'smm', 'Не та папка', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/1765000000001_newfile2.pdf', '00000000-0000-0000-0000-000000000001')$q$));
 select t('строку с путём в чужой проект добавить нельзя', refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'strategy', 'Подлог', '2026-12-01', 'b0000000-0000-0000-0000-00000000000b/10000000-0000-0000-0000-000000000002/strategy/6.pdf')$q$));
 select t('месяц — только первое число', refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'smm', 'x', '2026-12-15', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/y.pdf')$q$));
 select t('пустое название не принимается', refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'smm', '   ', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/z.pdf')$q$));
@@ -126,6 +132,10 @@ select t('название, месяц и показ клиенту меняют
 select t('путь к файлу после загрузки не меняется', refused($q$update project_presentations set storage_path = 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/strategy/3.pdf' where id = '20000000-0000-0000-0000-000000000001'$q$));
 select t('режим неизвестного вида не принимается', refused($q$update projects set client_views = '{"strategy":"video"}' where id = '10000000-0000-0000-0000-000000000001'$q$));
 select t('режим переключает тот, кто правит проекты', affected($q$update projects set client_views = '{"strategy":"miro","smm":"pdf"}' where id = '10000000-0000-0000-0000-000000000001'$q$) = 1);
+select t('смена одного раздела не затирает другой', (select prs_set_view('10000000-0000-0000-0000-000000000001', 'strategy', 'pdf')::text) = '{"smm": "pdf", "strategy": "pdf"}', (select client_views::text from projects where id = '10000000-0000-0000-0000-000000000001'));
+select t('неизвестный раздел функция не пишет', (select prs_set_view('10000000-0000-0000-0000-000000000001', 'cost', '1')) is null);
+select t('неизвестный режим база не принимает', refused($q$select prs_set_view('10000000-0000-0000-0000-000000000001', 'smm', 'video')$q$));
+select t('сотрудник в режиме SMM-PDF по-прежнему видит готовые SMM-отчёты', (select count(*) from reports where kind = 'SMM') = 1);
 reset role;
 
 -- ═══ Владелец агентства B ═══
@@ -142,12 +152,55 @@ select t('но не загружает файлы', refused($q$insert into stora
 select t('и не добавляет строку презентации в обход загрузки', refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'smm', 'v', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/v.pdf')$q$));
 select t('не открывает их клиенту', affected($q$update project_presentations set client_visible = true$q$) = 0);
 select t('и не удаляет', affected($q$delete from project_presentations$q$) = 0);
+select t('и не переключает режим', (select prs_set_view('10000000-0000-0000-0000-000000000001', 'strategy', 'none')) is null);
 reset role;
 
 -- ═══ Сотрудник с узкой областью, не в команде проекта ═══
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
 select t('сотрудник вне команды проекта презентаций не видит', (select count(*) from project_presentations) = 0);
+select t('и не загружает файлы в папку чужого ему проекта', refused($q$insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/1765000000002_newfile3.pdf')$q$));
 select t('и не добавляет их в чужой ему проект', refused($q$insert into project_presentations (agency_id, project_id, section, title, period, storage_path) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'smm', 'x', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/w.pdf')$q$));
+reset role;
+
+-- ═══ Файл без строки (загрузка оборвалась) ═══
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/1765000000003_orphan01.pdf');
+select t('автор видит свой файл без строки', (select count(*) from storage.objects where name like '%orphan01%') = 1);
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t('чужой файл без строки не виден даже владельцу агентства', (select count(*) from storage.objects where name like '%orphan01%') = 0);
+select t('и он его не удалит', affected($q$delete from storage.objects where name like '%orphan01%'$q$) = 0);
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+select t('автор удаляет свой файл без строки — корзина не копит сирот', affected($q$delete from storage.objects where name like '%orphan01%'$q$) = 1);
+reset role;
+
+-- ═══ Автор, которого убрали из команды проекта ═══
+insert into project_members values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000004');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
+insert into storage.objects (bucket_id, name) values ('project-presentations', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/1765000000004_teamfile.pdf');
+insert into project_presentations (agency_id, project_id, section, title, period, storage_path, created_by) values ('a0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', 'smm', 'Файл участника', '2026-12-01', 'a0000000-0000-0000-0000-00000000000a/10000000-0000-0000-0000-000000000001/smm/1765000000004_teamfile.pdf', '00000000-0000-0000-0000-000000000004');
+select t('участник команды видит свой загруженный файл', (select count(*) from storage.objects where name like '%teamfile%') = 1);
+reset role;
+delete from project_members where member_id = '00000000-0000-0000-0000-000000000004';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
+select t('убрали из команды — своего файла со строкой он больше не видит', (select count(*) from storage.objects where name like '%teamfile%') = 0);
+reset role;
+
+-- ═══ Режим чужого проекта ═══
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000012', false);
+select t('режим чужого проекта не узнать', (select cl_view('10000000-0000-0000-0000-000000000001', 'strategy')) is null);
+select t('свой — пожалуйста', (select cl_view('10000000-0000-0000-0000-000000000002', 'strategy')) = 'pdf');
+reset role;
+select t('аноним функцию режима не вызывает', not has_function_privilege('anon', 'public.cl_view(uuid, text)', 'execute'));
+select t('и функцию смены режима тоже', not has_function_privilege('anon', 'public.prs_set_view(uuid, text, text)', 'execute'));
+select t('представление клиента — с барьером', (select reloptions::text from pg_class where oid = 'public.client_projects'::regclass) like '%security_barrier=true%');
+
+-- ═══ Отчёт без вида ═══
+insert into reports (project_id, title, kind) values ('10000000-0000-0000-0000-000000000001', 'Старый отчёт', null);
+update projects set client_views = '{"smm":"pdf"}' where id = '10000000-0000-0000-0000-000000000001';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000011', false);
+select t('отчёт без вида не пропадает у клиента в режиме SMM-PDF', (select count(*) from reports where title = 'Старый отчёт') = 1);
 reset role;
 
 -- ═══ Удаление: сначала файл, потом строка ═══

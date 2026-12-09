@@ -61,12 +61,28 @@ const FAKE = (seed) => {
   };
   window.__store = [];
   window.SB = {
-    from: q, rpc: () => Promise.resolve({ data: [], error: null }),
+    from: q,
+    rpc(fn, args) {
+      window.__log.push({ t: 'rpc', op: fn, p: args });
+      const F = window.__fail;
+      if (F && F.table === 'rpc' && F.op === fn) return Promise.resolve(F.zero ? { data: null, error: null } : { data: null, error: { message: 'boom' } });
+      if (fn === 'prs_set_view') {
+        const row = (window.__db.projects || []).find(r => r.id === args.pid);
+        if (!row) return Promise.resolve({ data: null, error: null });
+        row.client_views = Object.assign({}, row.client_views || {}, { [args.key]: args.val });
+        return Promise.resolve({ data: JSON.parse(JSON.stringify(row.client_views)), error: null });
+      }
+      return Promise.resolve({ data: [], error: null });
+    },
     storage: { from: (b) => ({
       upload(path, file, o) { window.__log.push({ t: 'storage', op: 'upload', b, path, type: o && o.contentType, size: file.size });
         if (window.__fail && window.__fail.table === 'storage') return Promise.resolve({ data: null, error: { message: 'Payload too large' } });
-        window.__store.push(path); return Promise.resolve({ data: { path }, error: null }); },
-      remove(paths) { window.__log.push({ t: 'storage', op: 'remove', b, paths }); window.__store = window.__store.filter(p => paths.indexOf(p) < 0); return Promise.resolve({ data: [], error: null }); },
+        window.__store.push(path);
+        return new Promise(r => setTimeout(() => r({ data: { path }, error: null }), window.__slow || 0)); },
+      remove(paths) { window.__log.push({ t: 'storage', op: 'remove', b, paths }); window.__store = window.__store.filter(p => paths.indexOf(p) < 0);
+        /* Отказ правил корзина возвращает «успехом» с пустым списком. */
+        if (window.__fail && window.__fail.table === 'storage' && window.__fail.op === 'remove') return Promise.resolve({ data: [], error: null });
+        return Promise.resolve({ data: paths.map(name => ({ name })), error: null }); },
       createSignedUrl(path, ttl) { window.__log.push({ t: 'storage', op: 'sign', b, path, ttl }); return Promise.resolve({ data: { signedUrl: 'https://signed.example/' + path }, error: null }); },
     }) },
   };
@@ -130,6 +146,21 @@ const SNAP = () => {
   ok('у доски больше нет отдельного тумблера «Показывать клиенту»', !A.старыйТумблер);
   ok('рядом с PDF — сколько их в стратегии: 4, SMM не считаются', A.счётчик === '4', A.счётчик);
 
+  await AGENCY(page, { clv: {}, boardVisible: false });
+  const A0 = await page.evaluate(SNAP);
+  ok('доска закрыта для клиента — так и показано: клиент не видит ничего', JSON.stringify(A0.клиентOn) === '["Ничего"]', A0.клиентOn);
+  const A1 = await page.evaluate(async () => {
+    window.__gi = []; window.__log = [];
+    document.querySelector('#pd-body .prs-cl button[data-k="miro"]').click();
+    await new Promise(r => setTimeout(r, 120));
+    return { gi: window.__gi, rpc: window.__log.filter(l => l.t === 'rpc').length,
+      on: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.textContent.trim()) };
+  });
+  ok('«Доску Miro» открывает доску клиенту', A1.gi.some(g => g.fn === 'miro-board' && g.body.on === '1'), A1.gi);
+  ok('режим и так «доска» — лишней записи нет', A1.rpc === 0, A1.rpc);
+  ok('теперь показано, что клиент видит доску', JSON.stringify(A1.on) === '["Доску Miro"]', A1.on);
+  await AGENCY(page, { clv: {}, boardVisible: true });
+
   await page.evaluate(() => document.querySelector('#pd-body .prs-sub button[data-k="pdf"]').click());
   await page.waitForTimeout(120);
   const A2 = await page.evaluate(SNAP);
@@ -168,7 +199,7 @@ const SNAP = () => {
   const thisMonth = now.getFullYear() + '-' + z(now.getMonth() + 1);
   ok('для PDF открывается окно с названием и месяцем', B3.окно, B3);
   ok('название взято из имени файла без расширения', B3.название === 'Стратегия Q1', B3.название);
-  ok('месяц по умолчанию — текущий по Ташкенту', B3.месяц === thisMonth, [B3.месяц, thisMonth]);
+  ok('месяц по умолчанию — текущий', B3.месяц === thisMonth, [B3.месяц, thisMonth]);
 
   const B4 = await page.evaluate(async () => {
     document.querySelector('#prs-month').value = '2026-12';
@@ -202,6 +233,20 @@ const SNAP = () => {
   ok('и в списке его нет', !B5.вСписке);
   ok('и сказано, что прав нет', /прав/i.test(B5.toast), B5.toast);
 
+  const B6 = await page.evaluate(async () => {
+    window.__slow = 150; window.__toasts = [];
+    await prsAccept(PROJECTS[0], 'strategy', new File(['%PDF-1.4'], 'Медленный.pdf', { type: 'application/pdf' }));
+    const saving = prsMetaSave();
+    pd2Close();
+    prsEdit('s3');
+    await saving; window.__slow = 0;
+    const m = document.querySelector('.prs-meta');
+    return { другоеОкно: !!m && m.querySelector('#prs-title').value === 'Стратегия v1', загружен: PROJECTS[0]._prs.some(x => x && x.title === 'Медленный') };
+  });
+  ok('закончившаяся загрузка не закрывает окно, открытое после неё', B6.другоеОкно, B6);
+  ok('и сам файл при этом добавлен', B6.загружен, B6);
+  await page.evaluate(() => { pd2Close(); });
+
   console.log('\n[C] что видит клиент');
   const C1 = await page.evaluate(async () => {
     window.__log = []; window.__gi = [];
@@ -209,17 +254,19 @@ const SNAP = () => {
     renderPd();
     document.querySelector('#pd-body .prs-cl button[data-k="pdf"]').click();
     await new Promise(r => setTimeout(r, 80));
-    const u = window.__log.find(l => l.t === 'projects' && l.op === 'update');
-    return { patch: u && u.p, id: u && u.f, on: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.textContent.trim()) };
+    const u = window.__log.find(l => l.t === 'rpc' && l.op === 'prs_set_view');
+    return { args: u && u.p, clv: PROJECTS[0].clv, gi: window.__gi, write: window.__log.filter(l => l.t === 'projects' && l.op === 'update').length,
+      on: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.textContent.trim()) };
   });
-  ok('выбор PDF пишет режим стратегии в проект', C1.patch && C1.patch.client_views && C1.patch.client_views.strategy === 'pdf', C1.patch);
-  ok('и не затирает режим SMM', C1.patch && C1.patch.client_views && C1.patch.client_views.smm === 'pdf', C1.patch);
-  ok('пишет именно в этот проект', JSON.stringify(C1.id) === '[["id","p1"]]', C1.id);
+  ok('выбор PDF меняет только раздел стратегии этого проекта', JSON.stringify(C1.args) === '{"pid":"p1","key":"strategy","val":"pdf"}', C1.args);
+  ok('целиком режим проекта не перезаписывается', C1.write === 0, C1.write);
+  ok('режим SMM на месте', C1.clv.smm === 'pdf' && C1.clv.strategy === 'pdf', C1.clv);
+  ok('уход с доски закрывает её клиенту', C1.gi.some(g => g.fn === 'miro-board' && g.body.on === '0'), C1.gi);
   ok('на экране выбран PDF', JSON.stringify(C1.on) === '["PDF"]', C1.on);
 
   const C2 = await page.evaluate(async () => {
     window.__toasts = [];
-    window.__fail = { table: 'projects', op: 'update', zero: true };
+    window.__fail = { table: 'rpc', op: 'prs_set_view', zero: true };
     document.querySelector('#pd-body .prs-cl button[data-k="none"]').click();
     await new Promise(r => setTimeout(r, 80));
     window.__fail = null;
@@ -236,6 +283,24 @@ const SNAP = () => {
   });
   ok('выбор доски открывает её клиенту, если она была закрыта', C3.gi.some(g => g.fn === 'miro-board' && g.body.action === 'visible' && g.body.on === '1'), C3.gi);
   ok('режим стратегии — доска', C3.clv.strategy === 'miro', C3.clv);
+
+  const C5 = await page.evaluate(async () => {
+    window.__log = [];
+    document.querySelector('#pd-body .prs-cl button[data-k="none"]').click();
+    document.querySelector('#pd-body .prs-cl button[data-k="pdf"]').click();
+    await new Promise(r => setTimeout(r, 150));
+    return window.__log.filter(l => l.t === 'rpc').map(l => l.p.val);
+  });
+  ok('пока режим сохраняется, второй клик не уходит в базу', JSON.stringify(C5) === '["none"]', C5);
+
+  const C6 = await page.evaluate(async () => {
+    window.__log = []; window.__toasts = []; PROJECTS[0]._miro = null; renderPd();
+    document.querySelector('#pd-body .prs-cl button[data-k="miro"]').click();
+    await new Promise(r => setTimeout(r, 100));
+    return { rpc: window.__log.filter(l => l.t === 'rpc').length, toast: window.__toasts.join(' | ') };
+  });
+  ok('без доски «Доску Miro» не выбрать — и сказано, где её создать', C6.rpc === 0 && /нет доски/i.test(C6.toast), C6);
+  await page.evaluate(() => { PROJECTS[0]._miro = window.__board; });
 
   const C4 = await page.evaluate(async () => {
     window.__log = [];
@@ -262,6 +327,27 @@ const SNAP = () => {
   ok('файл удаляется первым — пока строка ещё даёт на него право', D.rm >= 0 && D.del > D.rm, D);
   ok('удалён именно его файл', D.путь === 'AG/p1/strategy/3.pdf', D.путь);
   ok('строки больше нет, и пустой октябрь исчез', !D.осталось && !D.октябрь, D);
+  const D2 = await page.evaluate(async () => {
+    window.__log = []; window.__toasts = [];
+    window.__fail = { table: 'storage', op: 'remove' };
+    await prsDel('s2', true);
+    window.__fail = null;
+    return { del: window.__log.filter(l => l.t === 'project_presentations' && l.op === 'delete').length, есть: PROJECTS[0]._prs.some(x => x.id === 's2'), toast: window.__toasts.join(' | ') };
+  });
+  ok('корзина не удалила файл — строку не трогаем, иначе файл останется навсегда', D2.del === 0 && D2.есть, D2);
+  ok('и сказано, что прав нет', /прав/i.test(D2.toast), D2.toast);
+
+  const D3 = await page.evaluate(async () => {
+    const p = PROJECTS[0]; p._prs = undefined;
+    window.__fail = { table: 'project_presentations', op: 'select' };
+    await prsLoad(p);
+    const err = !!document.querySelector('#pd-body .prs-list button[onclick^="prsRetry"]');
+    window.__fail = null;
+    prsRetry(); await new Promise(r => setTimeout(r, 100));
+    return { err, после: document.querySelectorAll('#pd-body .prs-item').length };
+  });
+  ok('список не загрузился — есть «Повторить», а не вечный ноль', D3.err, D3);
+  ok('и повтор загружает список', D3.после > 0, D3.после);
 
   console.log('\n[E] «SMM отчёт»');
   await AGENCY(page, { clv: { smm: 'pdf' }, tab: 'smm' });
@@ -328,6 +414,8 @@ const SNAP = () => {
   ok('SMM-группа собрана из PDF', H.группы.some(g => /^SMM/.test(g)) && H.pdf === 2, H);
   ok('у каждого PDF подписан месяц', JSON.stringify(H.месяц) === '["Ноябрь 2026","Ноябрь 2026"]', H.месяц);
   ok('Performance-отчёт на месте', H.perf === 1, H.perf);
+  const Hn = await page.evaluate(() => { renderClShell(); return (document.querySelector('#app-cl .nav-i[data-cm="reports"] .ct') || {}).textContent; });
+  ok('в меню отчётов то же число, что на странице: 3', Hn === '3', Hn);
 
   await CLIENT({ views: { smm: 'pdf' }, presentations: smm.slice(0, 1), reports: [] });
   const H2 = await page.evaluate(() => { clNav('reports'); const h = document.getElementById('content-cl');
