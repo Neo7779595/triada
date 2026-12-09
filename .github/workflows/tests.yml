@@ -49,6 +49,9 @@ jobs:
         shard: [1, 2, 3, 4]
     env:
       PROBE_LOGDIR: ${{ github.workspace }}/probe-logs
+      # Пользователи — в Ташкенте: сроки и «весь день» проверяем в их часовом поясе.
+      # В UTC часть ошибок расчёта сроков не видна вовсе.
+      TZ: Asia/Tashkent
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,6 +64,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils   # probe_ppdf читает PDF через pdfinfo/pdftotext
       - name: Пробы
         run: |
           mkdir -p "$PROBE_LOGDIR"
