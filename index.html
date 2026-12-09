@@ -6293,6 +6293,13 @@ button.pd-time:active{transform:translateY(1px)}
 /* ——— Таблица Google во весь раздел. Механика та же, что у доски Miro:
    тонкая панель сверху, всё остальное место отдано самой таблице. ——— */
 .cp-gswrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;background:var(--bg);position:relative}
+.cpx-alt{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:11px 14px;border:1px dashed var(--line-2);border-radius:var(--r-md);background:transparent;color:var(--txt-2);cursor:pointer;text-align:left;font-family:var(--font);transition:var(--tr-soft)}
+.cpx-alt:hover{border-color:var(--accent-line);background:var(--accent-dim);color:var(--txt)}
+.cpx-alt svg{width:20px;height:20px;flex:none}
+.cpx-alt span{display:flex;flex-direction:column;gap:2px}
+.cpx-alt b{font-size:var(--fs-2);font-weight:600;color:var(--txt)}
+.cpx-alt i{font-style:normal;font-size:var(--fs-1);color:var(--txt-3)}
+.cpx-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-2);color:var(--txt-2);line-height:1.5}
 .cp-gsbar{flex:0 0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 22px;
   border-bottom:1px solid var(--line);position:relative;z-index:4;background:var(--bg)}
 .cp-gsttl{display:flex;align-items:center;gap:10px;min-width:0;margin-right:auto}
@@ -28820,7 +28827,7 @@ function cpRender(p){
      заводится сама: просить человека «сначала выгрузить» незачем, работать
      он всё равно будет там. */
   const bk=cpBook(d);
-  if(bk&&cpGSWant()==='gs'){
+  if(bk&&(cpGSWant()==='gs'||cpxIs(bk))){
     /* Полоса таблиц остаётся и здесь: между контент-планом и конкурентным
        анализом переключаются постоянно, а листы месяцев Google показывает сам. */
     if(cpGSLink(bk)) return '<div class="cp">'+cpBooksBar(d)+cpGSFrameHTML(p,bk,sh)+'</div>';
@@ -28934,12 +28941,12 @@ function cpBooksBar(d){
   let h='<div class="cp-books">';
   list.forEach(function(b){
     const on=b.id===d.activeBook, n=cpBookSheets(d,b.id).filter(function(s){return !s.hidden;}).length;
-    h+='<button class="cp-book'+(on?' on':'')+'" onclick="cpBookPick(\''+b.id+'\')" ondblclick="cpBookRename(\''+b.id+'\')">'
+    h+='<button class="cp-book'+(on?' on':'')+'" onclick="cpBookPick(\''+_ddJ(b.id)+'\')" ondblclick="cpBookRename(\''+_ddJ(b.id)+'\')">'
       +'<span class="dot" style="background:'+cpColorCss(b.color)+'"></span>'
       +'<span class="nm">'+_ddH(b.name||'Таблица')+'</span>'
       +'<span class="n">'+n+'</span>'
       +(b.gs&&b.gs.cl?'<span class="cl" title="Открыта клиенту">'+CP_IC.eye+'</span>':'')
-      +(on?'<span class="car" onclick="event.stopPropagation();cpBookMenu(event,\''+b.id+'\')">▾</span>':'')
+      +(on?'<span class="car" onclick="event.stopPropagation();cpBookMenu(event,\''+_ddJ(b.id)+'\')">▾</span>':'')
       +'</button>';
   });
   if(can) h+='<button class="cp-bookadd" onclick="cpBookNew()">'+CP_IC.plus+'Таблица</button>';
@@ -28956,14 +28963,14 @@ function cpBookMenu(e,id){
   const d=cpData(cpP()); const b=(d.books||[]).find(function(x){return x.id===id;}); if(!b) return;
   const can=cpGSCan();
   let h='<div class="ttl">'+_ddH(b.name||'Таблица')+'</div>';
-  h+='<button class="cp-popi" onclick="cpBookRename(\''+id+'\')">Переименовать</button>';
+  h+='<button class="cp-popi" onclick="cpBookRename(\''+_ddJ(id)+'\')">Переименовать</button>';
   if(can&&b.gs&&b.gs.id){
     h+='<button class="cp-popi" onclick="cpGSOpen()">Открыть в Google</button>';
-    h+='<button class="cp-popi'+(b.gs.cl?' on':'')+'" onclick="cpBookClient(\''+id+'\','+(b.gs.cl?'false':'true')+')">'
+    h+='<button class="cp-popi'+(b.gs.cl?' on':'')+'" onclick="cpBookClient(\''+_ddJ(id)+'\','+(b.gs.cl?'false':'true')+')">'
       +(b.gs.cl?'Скрыть от клиента':'Показывать клиенту')+'</button>';
   }
-  h+='<div class="cp-sw">'+CP_PALK.map(function(k){ return '<i style="background:'+cpColorCss(k)+'" onclick="cpBookColor(\''+id+'\',\''+k+'\')"></i>'; }).join('')+'</div>';
-  if(can&&(d.books||[]).length>1) h+='<div class="sep"></div><button class="cp-popi" onclick="cpBookDel(\''+id+'\')" style="color:var(--neg)">Удалить таблицу</button>';
+  h+='<div class="cp-sw">'+CP_PALK.map(function(k){ return '<i style="background:'+cpColorCss(k)+'" onclick="cpBookColor(\''+_ddJ(id)+'\',\''+k+'\')"></i>'; }).join('')+'</div>';
+  if(can&&(d.books||[]).length>1) h+='<div class="sep"></div><button class="cp-popi" onclick="cpBookDel(\''+_ddJ(id)+'\')" style="color:var(--neg)">Удалить таблицу</button>';
   cpFloat((e.target&&e.target.closest('.cp-book'))||e.target,h);
 }
 function cpBookColor(id,k){ const d=cpData(cpP()); const b=(d.books||[]).find(function(x){return x.id===id;}); if(b)b.color=k; cpCloseFloat(); cpSave(); cpRerender(); }
@@ -28971,7 +28978,7 @@ function cpBookRename(id){
   cpCloseFloat();
   const d=cpData(cpP()); const b=(d.books||[]).find(function(x){return x.id===id;}); if(!b) return;
   pd2Open('<div class="modal" style="max-width:440px">'
-    +'<div class="modal-h"><h3>Название таблицы</h3><p>Так она называется и здесь, и в Google — файл переименуется при следующей выгрузке.</p></div>'
+    +'<div class="modal-h"><h3>Название таблицы</h3><p>'+(cpxIs(b)?'Название вкладки здесь, в платформе. Сам файл в Google не переименуется.':'Так она называется и здесь, и в Google — файл переименуется при следующей выгрузке.')+'</p></div>'
     +'<div class="modal-b"><input id="cp-bookname" class="cp-plane-in" value="'+_ddA(b.name||'')+'" placeholder="Например: Конкурентный анализ"></div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button>'
       +'<button class="btn-add" onclick="cpBookRenameGo(\''+id+'\')">Сохранить</button></div></div>');
@@ -28989,7 +28996,8 @@ function cpBookNew(){
     +'<div class="modal-h"><h3>Новая таблица проекта</h3><p>Отдельный документ Google со своим доступом. Внутри — листы: месяцы, этапы, что угодно.</p></div>'
     +'<div class="modal-b"><input id="cp-bookname" class="cp-plane-in" placeholder="Например: Конкурентный анализ">'
       +'<div class="cp-gsw q" style="margin-top:12px">'+CP_GS_IC.info
-      +'<span>Клиенту новая таблица не видна, пока это не включить отдельно — доступы у таблиц не общие.</span></div></div>'
+      +'<span>Клиенту новая таблица не видна, пока это не включить отдельно — доступы у таблиц не общие.</span></div>'
+      +'<button type="button" class="cpx-alt" onclick="cpBookLink()">'+GI_MARK.google+'<span><b>Уже есть своя таблица в Google?</b><i>Подключите её по ссылке — она откроется здесь</i></span></button></div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button>'
       +'<button class="btn-add" onclick="cpBookNewGo()">Создать</button></div></div>');
   setTimeout(function(){ const i=document.getElementById('cp-bookname'); if(i)i.focus(); },30);
@@ -28999,11 +29007,16 @@ function cpBookNewGo(){
   if(!t){ toast('Дайте таблице название'); return; }
   const d=cpData(cpP());
   const b={ id:cpUid(), name:t, color:CP_PALK[(d.books||[]).length%CP_PALK.length], hidden:false };
-  const sh=cpSeedEmpty('Лист 1', b.color); sh.book=b.id;
+  cpBookAdd(d, b, 'Лист 1');
+  toast('Таблица «'+t+'» создана');
+}
+/* Новая таблица проекта с первым листом: кладём, открываем, сохраняем. */
+function cpBookAdd(d, b, sheetName, extra){
+  const sh=cpSeedEmpty(sheetName, b.color); sh.book=b.id; if(extra) Object.assign(sh, extra);
   d.books.push(b); d.sheets.push(sh); d.activeBook=b.id; d.active=sh.id;
   cpSel={r:0,c:0}; cpQ=''; cpMonthFilt=null;
   pd2Close(); cpSave(); cpRerender();
-  toast('Таблица «'+t+'» создана');
+  return sh;
 }
 function cpBookDel(id){
   cpCloseFloat();
@@ -29014,15 +29027,18 @@ function cpBookDel(id){
     +'<div class="modal-h"><h3>Удалить таблицу «'+_ddH(b.name||'')+'»?</h3>'
     +'<p>Вместе с ней из системы уйдут '+n+' '+_plural(n,'лист','листа','листов')+' и решения клиента по ним.</p></div>'
     +'<div class="modal-b"><div class="cp-gsw q">'+CP_GS_IC.info
-      +'<span>Сам документ останется на Google Диске агентства — удаляем только связь и наши данные.</span></div></div>'
+      +'<span>'+(cpxIs(b)?'Сама таблица останется у вас в Google — убираем её только из проекта.':'Сам документ останется на Google Диске агентства — удаляем только связь и наши данные.')+'</span></div></div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button>'
-      +'<button class="btn-add" onclick="cpBookDelGo(\''+id+'\')" style="background:var(--neg)">Удалить</button></div></div>');
+      +'<button class="btn-add" onclick="cpBookDelGo(\''+_ddJ(id)+'\')" style="background:var(--neg)">Удалить</button></div></div>');
 }
 function cpBookDelGo(id){
   const p=cpP(), d=cpData(p);
   const gone=cpBookSheets(d,id).map(function(s){ return s.id; });
   if(window.LIVE&&window.SB&&p){
-    try{ _giFetch('google-sheets',{action:'unlink'},{ project_id:p.id, book_id:id }).catch(function(){}); }catch(_e){}
+    /* Своя таблица по ссылке серверу не известна — отвязывать там нечего,
+       а id из чужой ссылки на сервер не отправляем вовсе. */
+    const _bk=(d.books||[]).find(function(x){ return x.id===id; });
+    if(!cpxIs(_bk)){ try{ _giFetch('google-sheets',{action:'unlink'},{ project_id:p.id, book_id:id }).catch(function(){}); }catch(_e){} }
     gone.forEach(function(sid){
       try{
         window.SB.from('content_shares').delete().eq('project_id',p.id).eq('sheet_id',sid).then(function(){},function(){});
@@ -29041,6 +29057,7 @@ async function cpBookClient(id,on){
   cpCloseFloat();
   const p=cpP(), d=cpData(p);
   const b=(d.books||[]).find(function(x){ return x.id===id; }); if(!b||!b.gs||!b.gs.id) return;
+  if(cpxIs(b)){ if(d.activeBook!==id) cpBookPick(id); cpxClient(on); return; }
   try{
     const { status, data } = await _giFetch('google-sheets',{action:'share'},{ project_id:p.id, book_id:id, on:on?1:0 });
     if(status===503||(data&&data.error==='not_configured')){ toast('Google ещё не подключён — раздел «Интеграции»'); return; }
@@ -32140,7 +32157,8 @@ async function cpSendSheet(title){
        таблицу, в которой всё ведётся, не увидит. Доступ открывается на всю
        таблицу: вкладки одного документа поделить нельзя. */
     const _d=cpData(p), _bk=cpBookOf(_d,sh);
-    if(_bk&&_bk.gs&&_bk.gs.id&&!_bk.gs.cl){
+    if(cpxIs(_bk)){ if(!_bk.gs.cl) cpGSMark(_bk,Object.assign({},_bk.gs,{ cl:true })); }
+    else if(_bk&&_bk.gs&&_bk.gs.id&&!_bk.gs.cl){
       try{
         const r=await _giFetch('google-sheets',{action:'share'},{ project_id:p.id, book_id:_bk.id, on:1 });
         if(r&&r.data&&r.data.ok!==false) cpGSMark(_bk,Object.assign({},_bk.gs,{ cl:true }));
@@ -32187,6 +32205,93 @@ function cpGSNeedSend(bk){
     +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Позже</button>'
       +'<button class="btn-add" onclick="pd2Close();cpSendAsk()">Отправить текущий лист</button></div></div>');
 }
+/* ═══ Свои Google-таблицы по ссылке ═══
+   Агентство ведёт часть таблиц у себя в Google и хочет видеть их рядом с
+   контент-планом. Платформа подключена к Google с узким разрешением drive.file:
+   она видит только то, что создала сама, и читать чужие таблицы не может —
+   расширять разрешение нельзя, пока приложение на проверке в Google.
+
+   Поэтому своя таблица подключается только как окно: ссылка хранится в плане
+   проекта, таблица открывается внутри платформы тем аккаунтом Google, который
+   открыт в браузере, и правится прямо там. Выгрузки, загрузки и раздачи
+   доступа у неё нет — для них нужен доступ к файлу, которого у нас нет.
+   Клиенту она показывается тем же окном «только чтение» — для этого в самом
+   Google должен быть включён доступ по ссылке. */
+function cpxIs(bk){ return !!(bk && bk.gs && bk.gs.ext); }
+/* Из ссылки берём только идентификатор документа и номер вкладки — адрес для
+   окна собираем сами. Опубликованные в интернете таблицы (/d/e/…/pubhtml)
+   имеют другой идентификатор, по которому открыть редактор нельзя. */
+function cpxParse(raw){
+  const t = String(raw || '').trim();
+  if(!t) return { err:'Вставьте ссылку на таблицу Google' };
+  if(/\/spreadsheets\/d\/e\//.test(t)) return { err:'Это ссылка на опубликованную копию. Откройте саму таблицу в Google и скопируйте ссылку из адресной строки' };
+  let m = /^(?:https?:\/\/)?docs\.google\.com\/(?:a\/[^\/\s]+\/)?spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})/.exec(t);
+  const id = m ? m[1] : (/^[A-Za-z0-9_-]{25,}$/.test(t) && /\d/.test(t) ? t : null);
+  if(!id){
+    if(/docs\.google\.com\/(document|presentation|forms)\//.test(t)) return { err:'Это не таблица — нужна ссылка на Google Таблицу' };
+    return { err:'Не похоже на ссылку на Google Таблицу' };
+  }
+  const g = /[#&?]gid=(\d{1,12})\b/.exec(t);
+  return { id:id, gid: g ? Number(g[1]) : null };
+}
+function cpBookLink(){
+  cpCloseFloat();
+  const keep = String((document.getElementById('cp-bookname')||{}).value||'').trim().slice(0,80);
+  pd2Open('<div class="modal" style="max-width:500px">'
+    +'<div class="modal-h"><h3>Своя таблица Google</h3><p>Таблица откроется здесь, рядом с контент-планом, и будет вестись прямо в Google.</p></div>'
+    +'<div class="modal-b">'
+      +'<input id="cpx-url" class="cp-plane-in" placeholder="Ссылка: https://docs.google.com/spreadsheets/d/…" autocomplete="off" onkeydown="if(event.key===\'Enter\')cpBookLinkGo()">'
+      +'<input id="cp-bookname" class="cp-plane-in" style="margin-top:10px" value="'+_ddA(keep)+'" placeholder="Название во вкладке, например: Контент-план 2027" maxlength="80" onkeydown="if(event.key===\'Enter\')cpBookLinkGo()">'
+      +'<div class="cp-gsw q" style="margin-top:12px">'+CP_GS_IC.info
+        +'<span>Таблица открывается тем аккаунтом Google, что сейчас открыт в браузере — у него должен быть доступ к ней. Выгрузки и загрузки у своей таблицы нет: платформа её не читает.</span></div>'
+    +'</div>'
+    +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button>'
+      +'<button class="btn-add" onclick="cpBookLinkGo()">Подключить</button></div></div>');
+  setTimeout(function(){ const i=document.getElementById('cpx-url'); if(i) i.focus(); },30);
+}
+function cpBookLinkGo(){
+  const r = cpxParse((document.getElementById('cpx-url')||{}).value);
+  if(r.err){ toast(r.err); return; }
+  const name = String((document.getElementById('cp-bookname')||{}).value||'').trim().slice(0,80) || 'Таблица Google';
+  const d = cpData(cpP());
+  if((d.books||[]).some(function(b){ return cpGSLink(b) && b.gs.id===r.id; })){ toast('Эта таблица уже есть в проекте'); return; }
+  const b = { id:cpUid(), name:name, color:CP_PALK[(d.books||[]).length%CP_PALK.length], hidden:false,
+    gs:{ id:r.id, ext:true, cl:false, at:new Date().toISOString() } };
+  /* Лист у таблицы один и служебный: через него клиенту уходит снимок с адресом
+     таблицы и решение клиента. Номер вкладки из ссылки — чтобы открыть нужную. */
+  cpBookAdd(d, b, name, r.gid!=null ? { gid:r.gid } : null);
+  toast('Таблица «'+name+'» подключена');
+}
+function cpxRecall(p, sheets){
+  sheets.forEach(function(s){
+    if(p._cpShared) delete p._cpShared[s.id];
+    if(window.LIVE&&window.SB){
+      try{ window.SB.from('content_shares').delete().eq('project_id',p.id).eq('sheet_id',s.id).then(function(){},function(){}); }catch(_e){}
+    }
+  });
+}
+/* Показ клиенту. Доступ в Google мы выдать не можем — подсказываем, где его
+   включить, а у себя отмечаем, что таблицу клиенту показывать. */
+function cpxClient(on){
+  const p=cpP(); if(!p) return;
+  const d=cpData(p), bk=cpBook(d); if(!cpxIs(bk)) return;
+  /* Скрыть — значит забрать отправленное. Своей сетки у такой таблицы нет:
+     снимок без адреса показал бы клиенту пустой служебный лист. Решения
+     клиента остаются — при повторной отправке он увидит их на месте. */
+  if(!on) cpxRecall(p, cpBookSheets(d,bk.id));
+  cpGSMark(bk, Object.assign({}, bk.gs, { cl:!!on }));
+  cpRerender();
+  if(!on){ toast('Клиент больше не увидит эту таблицу в кабинете. Доступ по ссылке в самом Google остался — закройте его там, если нужно'); return; }
+  const sent = cpBookSheets(d,bk.id).some(function(s){ return !!(p._cpShared&&p._cpShared[s.id]); });
+  pd2Open('<div class="modal cpx-how" style="max-width:500px">'
+    +'<div class="modal-h"><h3>Откройте доступ по ссылке в Google</h3><p>Таблица ваша, поэтому доступ к ней включается в самом Google — иначе клиент увидит просьбу войти.</p></div>'
+    +'<div class="modal-b"><ol class="cpx-steps"><li>Откройте таблицу в Google</li><li>«Настройки доступа» → «Все, у кого есть ссылка»</li><li>Роль — «Читатель»</li></ol>'
+      +(sent?'':'<div class="cp-gsw q" style="margin-top:12px">'+CP_GS_IC.info+'<span>И отправьте таблицу клиенту — пока этого не сделано, в его кабинете её нет.</span></div>')
+    +'</div>'
+    +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close();cpGSOpen()">Открыть в Google</button>'
+      +(sent?'<button class="btn-add" onclick="pd2Close()">Готово</button>':'<button class="btn-add" onclick="pd2Close();cpSendAsk()">Отправить клиенту</button>')
+    +'</div></div>');
+}
 /* Снимок листа для клиента. Один сборщик на все места, откуда снимок уходит:
    иначе поля расходятся, и клиент видит то месяц, то нет. */
 function cpShareSnap(sh,bk){
@@ -32229,7 +32334,10 @@ function cpGSCan(){
 function cpGSLink(bk){ return (bk&&bk.gs&&bk.gs.id)?bk.gs:null; }
 function cpGSBookLink(){ try{ return cpGSLink(cpBook(cpData(cpP()))); }catch(_e){ return null; } }
 function cpGSUrl(gs,gid){
-  const u=(gs&&gs.url)||('https://docs.google.com/spreadsheets/d/'+(gs&&gs.id)+'/edit');
+  /* url берём, только если это адрес Google: план правится из браузера, и в
+     нём могло оказаться что угодно. У своей таблицы — только из id. */
+  const okUrl=!!(gs&&gs.url&&!gs.ext&&/^https:\/\/docs\.google\.com\//.test(String(gs.url)));
+  const u=okUrl?gs.url:('https://docs.google.com/spreadsheets/d/'+encodeURIComponent(String(gs&&gs.id||''))+'/edit');
   return (gid==null)?u:(u.split('#')[0]+'#gid='+encodeURIComponent(String(gid)));
 }
 /* Связь живёт в самих данных плана, а не в локальном кэше: так её видит вся
@@ -32251,6 +32359,7 @@ function cpGSBtnHTML(bk){
     +(gs?'<i class="cp-gs-dot"></i>':'')+'</button>';
 }
 function cpGSWhen(gs){
+  if(gs&&gs.ext) return 'Своя таблица Google · по ссылке';
   const t=(gs&&(gs.at||gs.pulled_at))||''; if(!t) return 'Связь установлена';
   const d=new Date(t); if(isNaN(d)) return 'Связь установлена';
   const p=function(x){return String(x).padStart(2,'0');};
@@ -32342,6 +32451,7 @@ function cpGSAuto(p,bk){
   return true;
 }
 async function cpGSAutoRun(p,bk,k){
+  if(cpxIs(bk)){ delete _cpGSAuto[k]; return; }
   try{
     const d=cpData(p);
     const { status, data } = await _giFetch('google-sheets',{action:'push'},{ project_id:p.id, book:cpGSPayload(d,bk) });
@@ -32453,6 +32563,9 @@ function cpGSApprMenu(e){
 }
 function cpGSFrameHTML(p,bk,sh){
   const gs=cpGSLink(bk); const can=cpGSCan(); const cl=!!(gs&&gs.cl);
+  /* Своя таблица по ссылке: доступа к ней у платформы нет (разрешение drive.file
+     видит только созданное ею), поэтому кнопок, которым нужен Google API, нет. */
+  const own=cpxIs(bk);
   const ic=function(id,cls,title,on,svg){
     return '<button class="pd-bdic'+(cls?' '+cls:'')+'"'+(id?' id="'+id+'"':'')+' onclick="'+on+'" title="'+title+'">'+svg+'</button>';
   };
@@ -32464,17 +32577,17 @@ function cpGSFrameHTML(p,bk,sh){
       +'<span class="cp-gsttl"><span class="g">'+GI_MARK.google+'</span><span class="tx">'
         +'<b>'+_ddH(bk.name||'Таблица')+'</b><i>'+_ddH(cpGSWhen(gs))+'</i></span></span>'
       +cpGSApprHTML(p,bk)
-      +(can?('<div class="pd-bd-sw" onclick="cpGSClient('+(cl?'false':'true')+')" title="Клиент увидит эту таблицу в своём кабинете — только для чтения, по ссылке и без аккаунта Google">'
+      +(can?('<div class="pd-bd-sw" onclick="'+(own?'cpxClient':'cpGSClient')+'('+(cl?'false':'true')+')" title="'+(own?'Клиент увидит эту таблицу в своём кабинете — только для чтения. Для этого в Google у неё должен быть включён доступ по ссылке':'Клиент увидит эту таблицу в своём кабинете — только для чтения, по ссылке и без аккаунта Google')+'">'
         +'<span class="tgl'+(cl?' on':'')+'" id="cp-gs-vis"><i></i></span>Показывать клиенту</div>'):'')
       +'<div class="cp-gstools">'
         +gzHTML('cp-gz-v',cpGSZoom,'cpGSZoomStep')
         /* Единственный путь назад к нашей таблице — со всеми листами,
            согласованием и сценариями. Значок скромный, но он обязан быть:
            без него раздел платформы становится недостижим. */
-        +ic('','','Вернуться к нашей таблице — листы, согласование, сценарии','cpGSHide()',CP_GS_IC.frame)
-        +ic('','','Открыть таблицу команде на редактирование — по рабочим почтам Google из профилей','cpGSTeam()',CP_GS_IC.team)
+        +(own?'':ic('','','Вернуться к нашей таблице — листы, согласование, сценарии','cpGSHide()',CP_GS_IC.frame))
+        +(own?'':ic('','','Открыть таблицу команде на редактирование — по рабочим почтам Google из профилей','cpGSTeam()',CP_GS_IC.team))
         +ic('cp-gs-clean',cpGSClean?'on':'','Чистый вид: убрать шапку и меню Google — на экране остаётся только сетка','cpGSCleanToggle()',eye)
-        +(can?ic('','','Загрузить правки из этой таблицы в наш лист','cpGSPull()',CP_GS_IC.down):'')
+        +(can&&!own?ic('','','Загрузить правки из этой таблицы в наш лист','cpGSPull()',CP_GS_IC.down):'')
         +ic('','','Во весь экран · Esc чтобы выйти','cpGSFull()',fsIc)
         /* Кнопка подписана словами намеренно: если Google не пустит таблицу
            в окно, это единственный выход — искать его среди значков не нужно. */
@@ -32519,6 +32632,7 @@ function cpGSSheetsBar(p,bk,cur){
 async function cpGSTeam(){
   const p=cpP(); if(!p) return;
   const d=cpData(p), bk=cpBook(d); if(!bk||!cpGSLink(bk)) return;
+  if(cpxIs(bk)){ toast('Доступ к своей таблице выдаётся в самом Google — «Настройки доступа»'); return; }
   try{
     const { status, data } = await _giFetch('google-sheets',{action:'team'},{ project_id:p.id, book_id:bk.id });
     if(status===503||(data&&data.error==='not_configured')){ toast('Google ещё не подключён — раздел «Интеграции»'); return; }
@@ -32555,6 +32669,7 @@ function cpGSTeamFail(list){
 async function cpGSClient(on){
   const p=cpP(); if(!p) return;
   const d=cpData(p), bk=cpBook(d); if(!bk||!cpGSLink(bk)) return;
+  if(cpxIs(bk)){ cpxClient(on); return; }
   const row=document.querySelector('.cp-gswrap .pd-bd-sw'); if(row) row.classList.add('busy');
   try{
     const { status, data } = await _giFetch('google-sheets',{action:'share'},{ project_id:p.id, book_id:bk.id, on:on?1:0 });
@@ -32607,6 +32722,7 @@ function cpGSPush(){
   cpCloseFloat();
   const p=cpP(); if(!p) return;
   const d=cpData(p), bk=cpBook(d), sh=cpSheet(); if(!bk||!sh) return;
+  if(cpxIs(bk)){ toast('Это ваша таблица Google — она ведётся прямо в Google'); return; }
   const gs=cpGSLink(bk);
   const list=cpBookSheets(d,bk.id).filter(function(s){ return !s.hidden; });
   const rowsN=list.reduce(function(a,s){ return a+((s.rows||[]).length); },0);
@@ -32724,6 +32840,7 @@ async function cpGSPull(){
   const p=cpP(); if(!p) return;
   const d=cpData(p), bk=cpBook(d), sh=cpSheet(); if(!bk||!sh) return;
   if(!cpGSLink(bk)){ toast('Сначала выгрузите таблицу в Google'); return; }
+  if(cpxIs(bk)){ toast('Это ваша таблица Google — платформа её не читает, она ведётся прямо в Google'); return; }
   cpGSLoading('Читаем таблицу','Вкладка «'+_ddH(sh.name)+'»');
   try{
     const { status, data } = await _giFetch('google-sheets',{action:'pull'},
@@ -32792,6 +32909,7 @@ function cpGSPullApply(){
 function cpGSUnlink(){
   cpCloseFloat();
   const bk=cpBook(cpData(cpP())); if(!bk||!cpGSLink(bk)) return;
+  if(cpxIs(bk)){ cpBookDel(bk.id); return; }
   pd2Open('<div class="modal" style="max-width:460px">'
     +'<div class="modal-h"><h3>Отвязать документ Google</h3><p>Таблица «'+_ddH(bk.name)+'» перестанет быть связана с ним.</p></div>'
     +'<div class="modal-b"><div class="cp-gsw q">'+CP_GS_IC.info
@@ -33689,7 +33807,13 @@ function clCpRender(){
    Согласование живёт в той же панели и относится к листу целиком — строки
    теперь внутри Google и нашими не являются, отмечать их поштучно негде.
    У каждого листа решение своё, поэтому и панель у каждого листа своя. */
-function clCpGS(sh){ return (sh&&sh.gs&&sh.gs.id)?sh.gs:null; }
+/* Адрес таблицы клиенту приходит в снимке, который пишет браузер команды, —
+   принимаем только то, что похоже на id документа Google и номер вкладки. */
+function clCpGS(sh){
+  const g=sh&&sh.gs; if(!(g&&/^[A-Za-z0-9_-]{20,}$/.test(String(g.id||'')))) return null;
+  if(g.gid!=null&&!/^\d{1,12}$/.test(String(g.gid))) return Object.assign({},g,{ gid:null });
+  return g;
+}
 /* Насколько крупно клиент смотрит таблицу — его личная настройка взгляда.
    Живёт в этой вкладке и никуда не уезжает. */
 let clCpZoom=1;
