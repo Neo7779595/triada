@@ -16,7 +16,7 @@ const setup = () => {
     { _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: PIC, _wait: 1, _active: 2, _review: 1, _done: 4, _taskStat: [] },
     { _id: 'm2', name: 'Шахзод Курбонов', color: '#8A8FFF', avatar: null, _wait: 1, _active: 0, _review: 1, _done: 0, _taskStat: [] },
   ];
-  const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
   window._teamRaw = { tasks: [
     { id: 't1', title: 'Смонтировать ролик', status: 'review', assignee_id: 'm1', project_id: 'p1', due_date: day(-2) },
     { id: 't2', title: 'Снять три рилса',   status: 'review', assignee_id: 'm2', project_id: 'p2', due_date: day(0) },
