@@ -117,6 +117,12 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   ok('и для второй таблицы тоже — выбрали «Бриф», вернулись в окно, открыт «Бриф»', /Бриф/.test(bKeep2.on || '') && (bKeep2.src || '').indexOf(IDB) >= 0, bKeep2);
   await page.evaluate(() => { const t = [...document.querySelectorAll('#content-cl .clcp-tab')].find(x => /Декабрь/.test(x.textContent)); t.click(); });
   await page.waitForTimeout(300);
+  /* Клиент в таблице Google жмёт «Обзор»: окно получает фокус (раздел начал
+     перечитываться) и тут же меняется раздел. Вернулся — открыт его лист. */
+  const bKeep3 = await page.evaluate(async () => { window.dispatchEvent(new Event('focus')); clNav('overview');
+    await new Promise(r => setTimeout(r, 500)); clNav('content'); await new Promise(r => setTimeout(r, 500));
+    return { on: (document.querySelector('#content-cl .clcp-tab.on') || {}).textContent }; });
+  ok('ушли в другой раздел, пока раздел перечитывался, — вернулись к своему листу', /Декабрь/.test(bKeep3.on || ''), bKeep3);
 
   const Z = await page.evaluate(() => { clCpZoomStep(1); const f = document.querySelector('#content-cl .clcp-gscard iframe'); const r = f.style.transform; clCpZoomStep(0); return r; });
   ok('масштаб действует на сбережённое окно', /scale\(1\.\d+\)/.test(Z), Z);
