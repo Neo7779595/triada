@@ -55352,6 +55352,12 @@ const PRS_DIC = {
 
 /* Открытый плеер один на вкладку: клавиатура листает его, а прежний документ
    (воркер pdf.js и копия файла в нём) освобождается сразу. */
+/* Обнулить холст: iOS быстро упирается в лимит памяти под холсты, и ждать
+   сборщика мусора нельзя. */
+function prsZap(cv){ if(cv){ cv.width = cv.height = 0; } }
+/* Бюджет запаса слайдов в точках: ~40 Мп — четыре слайда во весь экран
+   ноутбука на Retina, два — на большом мониторе. */
+const PRS_PX_BUDGET = 40e6;
 function prsDeckDrop(D){
   D = D || PRS_VIEW.deck; if(!D || D.dead) return;
   D.dead = true;
@@ -55360,6 +55366,9 @@ function prsDeckDrop(D){
   try{ D.ro && D.ro.disconnect(); }catch(_){}
   try{ D.io && D.io.disconnect(); }catch(_){}
   try{ D.task && D.task.cancel(); }catch(_){}
+  clearTimeout(D.preT); try{ D.pre && D.pre.task.cancel(); }catch(_){}
+  try{ D.cache && D.cache.forEach(c => prsZap(c.box.querySelector('canvas'))); D.cache && D.cache.clear(); }catch(_){}
+  try{ prsZap(D.el.querySelector('.prs-slide canvas')); }catch(_){}
   try{ D.doc && D.doc.destroy(); }catch(_){}
 }
 /* Клавиатура листает плеер, только если внимание на нём: фокус внутри плеера
@@ -55459,19 +55468,21 @@ function prsDeck(host, doc, row, url, opts){
   const el = host.querySelector('.prs-deck'), q = s => el.querySelector(s), qa = s => el.querySelectorAll(s);
   const stage = q('.prs-stage'), slot = q('.prs-slide'), inp = q('.prs-pgi'), rail = q('.prs-thumbs');
   prsDeckDrop();
-  const D = { el, doc, n, page:1, seq:0, task:null, row, go:null, full:null, ro:null, io:null, rt:0, dead:false, size:'' };
+  const D = { el, doc, n, page:1, seq:0, task:null, pre:null, preT:0, cache:new Map(), row, go:null, full:null, ro:null, io:null, rt:0, dead:false, size:'' };
   PRS_VIEW.deck = D;
   const back = opts.modal ? document.activeElement : null;
   if(opts.modal) q('.prs-x').addEventListener('click', () => { pd2Close(); try{ back && back.focus && back.focus(); }catch(_){} });
 
   /* Ссылки слайда: внешние — только http(s) и почта, в новой вкладке; внутренние
      ведут на слайд. Кладём их поверх картинки ровно по месту. */
-  async function links(page, vp, box){
+  async function links(page, vp, box, dpr){
     let anns = [];
     try{ anns = await page.getAnnotations({ intent:'display' }); }catch(_){ return; }
     for(const a of anns){
       if(a.subtype!=='Link' || !a.rect) continue;
-      const r = vp.convertToViewportRectangle(a.rect), dpr = vp.scale / D.scale;
+      /* Координаты — в пикселях холста; на экране он в dpr раз меньше. Раньше
+         делили на масштаб слайда, и на Retina ссылки уезжали вдвое. */
+      const r = vp.convertToViewportRectangle(a.rect);
       const x = Math.min(r[0], r[2]) / dpr, y = Math.min(r[1], r[3]) / dpr, w = Math.abs(r[2]-r[0]) / dpr, h = Math.abs(r[3]-r[1]) / dpr;
       const ln = document.createElement('a');
       ln.className = 'prs-ln'; ln.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
@@ -55491,40 +55502,120 @@ function prsDeck(host, doc, row, url, opts){
       box.appendChild(ln);
     }
   }
-  async function draw(){
-    if(D.dead) return;
-    const my = ++D.seq;
-    try{
-      const page = await doc.getPage(D.page);
-      if(my!==D.seq || D.dead || !el.isConnected) return;
+  /* ─── Отрисовка ───
+     Слайд с фото рисуется 0,3–1 с — ждать этого на каждом перелистывании и
+     есть «медленно». Поэтому:
+     — соседние слайды рисуются заранее, в тишине после текущего, и переход
+       на них — просто подмена готового холста, в тот же миг;
+     — слайд, которого нет в запасе (прыжок на 15-й), рисуется в два прохода:
+       сначала без учёта плотности экрана (вчетверо меньше точек — быстро),
+       следом чёткий;
+     — запас небольшой: холст во весь экран на Retina — десятки мегабайт,
+       а телефон упирается в лимит памяти под холсты быстро. */
+  const dprNow = () => Math.min(window.devicePixelRatio || 1, 2);
+  /* Ключ запаса — размер области и плотность экрана: окно перетащили с Retina
+     на обычный монитор — запас под старую плотность не годится. */
+  const keyNow = () => stage.clientWidth + 'x' + stage.clientHeight + '@' + dprNow();
+  /* Сколько холстов держать: бюджет в точках, а не по ширине окна — у iPad
+     и телефона в альбомной ориентации тот же лимит памяти, что и в портретной. */
+  const keepN = () => {
+    const px = Math.max(1, (stage.clientWidth * dprNow()) * (stage.clientHeight * dprNow()));
+    return Math.max(2, Math.min(4, Math.floor(PRS_PX_BUDGET / px)));
+  };
+  /* alive() — ещё ли нужна эта отрисовка: переход мог случиться, пока грузилась
+     страница, — тогда и не начинаем. Отменённая — свой холст отдаёт сразу. */
+  function render(p, dpr, withLinks, alive){
+    const key = keyNow();
+    return doc.getPage(p).then(page => {
+      if(!alive()) return null;
       const W = stage.clientWidth - 24, H = stage.clientHeight - 24;
-      if(W < 40 || H < 40) return;
+      if(W < 40 || H < 40) return null;
       const v = page.getViewport({ scale:1 });
       const s = Math.min(W / v.width, H / v.height);
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      D.scale = dpr;
       const vp = page.getViewport({ scale:s * dpr });
       const box = document.createElement('div'); box.className = 'prs-sbox';
       const cv = document.createElement('canvas');
-      cv.className = 'prs-cv'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Слайд ' + D.page + ' из ' + n);
+      cv.className = 'prs-cv'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Слайд ' + p + ' из ' + n);
       cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
       box.style.width = cv.style.width = Math.floor(vp.width / dpr) + 'px';
       box.style.height = cv.style.height = Math.floor(vp.height / dpr) + 'px';
       box.appendChild(cv);
-      if(D.task){ try{ D.task.cancel(); }catch(_){} }
-      const task = D.task = page.render({ canvasContext:cv.getContext('2d'), viewport:vp });
-      await task.promise;
-      if(my!==D.seq || D.dead) return;
-      await links(page, vp, box);
-      if(my!==D.seq || D.dead) return;
-      /* Новый слайд подменяет старый уже готовым — без белой вспышки. Старый
-         холст обнуляем: iOS быстро упирается в лимит памяти под холсты. */
-      const old = slot.querySelector('canvas'); if(old){ old.width = old.height = 0; }
-      slot.replaceChildren(box);
-      el.dataset.page = String(D.page);
-      D.size = stage.clientWidth + 'x' + stage.clientHeight;
-      if(D.page < n) doc.getPage(D.page + 1).catch(() => {});
-    }catch(_){ /* документ уже закрыт или страница битая — тихо */ }
+      const task = page.render({ canvasContext:cv.getContext('2d', { alpha:false }), viewport:vp });
+      const done = task.promise
+        .then(() => withLinks ? links(page, vp, box, dpr) : null)
+        .then(() => ({ box, cv, key }), e => { prsZap(cv); throw e; });
+      return { task, done };
+    });
+  }
+  function show(box, p, key){
+    const old = slot.firstElementChild;
+    if(old && old!==box && ![...D.cache.values()].some(c => c.box===old)) prsZap(old.querySelector('canvas'));   // не из запаса — освобождаем сразу
+    slot.replaceChildren(box);
+    el.dataset.page = String(p);
+    D.size = key;                                    // размер, под который нарисован, — а не текущий
+  }
+  /* В запасе — открытый слайд и соседи впереди и позади; остальное и всё,
+     нарисованное под другой размер области, — выбрасываем. */
+  function trim(){
+    const key = keyNow(), keep = [D.page, D.page + 1, D.page - 1, D.page + 2].slice(0, keepN());
+    for(const [p, c] of D.cache){
+      if(c.key!==key || keep.indexOf(p) < 0){ if(slot.firstElementChild!==c.box) prsZap(c.box.querySelector('canvas')); D.cache.delete(p); }
+    }
+  }
+  /* Отменить заготовку запаса — кроме той, что рисует нужный сейчас слайд:
+     её дождёмся, а не начнём заново. */
+  function cancelPre(keepP){
+    clearTimeout(D.preT);
+    if(D.pre && D.pre.p!==keepP){ try{ D.pre.task.cancel(); }catch(_){} D.pre = null; }
+  }
+  function prefetch(my){
+    cancelPre();
+    D.preT = setTimeout(async () => {
+      for(const p of [D.page + 1, D.page - 1, D.page + 2].slice(0, keepN() - 1)){
+        if(my!==D.seq || D.dead || !el.isConnected) return;
+        if(p < 1 || p > n || (D.cache.get(p) || {}).key===keyNow()) continue;
+        try{
+          const r = await render(p, dprNow(), true, () => my===D.seq && !D.dead); if(!r) return;
+          const pre = D.pre = { p, task:r.task, done:r.done };
+          const res = await r.done;
+          if(D.pre===pre) D.pre = null;
+          if(D.dead || res.key!==keyNow()){ prsZap(res.cv); return; }
+          D.cache.set(p, { box:res.box, key:res.key });
+          if(my!==D.seq) return;
+        }catch(_){ return; }                           // отменили — пришёл новый переход
+      }
+    }, 60);
+  }
+  async function draw(){
+    if(D.dead) return;
+    const my = ++D.seq, p = D.page, alive = () => my===D.seq && !D.dead && el.isConnected;
+    if(D.task){ try{ D.task.cancel(); }catch(_){} D.task = null; }
+    cancelPre(p);
+    const hit = D.cache.get(p);
+    if(hit && hit.key===keyNow()){ show(hit.box, p, hit.key); trim(); prefetch(my); return; }   // готов — подмена в тот же миг
+    try{
+      /* Этот слайд уже рисуется в запас — дожидаемся его, а не начинаем заново. */
+      if(D.pre && D.pre.p===p){
+        const res = await D.pre.done;
+        if(!alive()) return;
+        if(res.key===keyNow()){ D.cache.set(p, { box:res.box, key:res.key }); show(res.box, p, res.key); trim(); prefetch(my); return; }
+      }
+      const hi = dprNow();
+      if(hi > 1){
+        const lo = await render(p, 1, false, alive); if(!lo) return;
+        D.task = lo.task;
+        const r = await lo.done;
+        if(!alive()){ prsZap(r.cv); return; }
+        show(r.box, p, '');                          // быстрый проход — ключа нет: чёткий придёт следом
+      }
+      const h = await render(p, hi, true, alive); if(!h) return;
+      D.task = h.task;
+      const r = await h.done;
+      if(!alive()){ prsZap(r.cv); return; }
+      show(r.box, p, r.key);
+      D.cache.set(p, { box:r.box, key:r.key });
+      trim(); prefetch(my);
+    }catch(_){ /* отменили, документ закрыт или страница битая — тихо */ }
   }
   D.go = function(k){
     if(D.dead) return;
@@ -55556,18 +55647,38 @@ function prsDeck(host, doc, row, url, opts){
     if(opts.onPick) opts.onPick(r); else prsOpen(r, host, opts);
   });
 
-  /* Колесо: один жест — один слайд. Тачпад шлёт волну событий с инерцией,
-     поэтому листаем на первом событии после паузы. С Ctrl — это щипок-масштаб,
-     его не трогаем. */
-  let wheelAt = 0;
+  /* Колесо: один жест — один слайд, но без ожидания.
+     Время берём из события (e.timeStamp): пока pdf.js рисует, события копятся,
+     и часы «сейчас» показали бы ложную паузу посреди инерции.
+     — Щелчок колеса мыши: строки (deltaMode, читаем его первым — иначе Firefox
+       отдаёт пиксели) или одна и та же величина от 40 точек с промежутками
+       от 35 мс — слайд за щелчок. Величина сравнивается с допуском: при
+       масштабе страницы и в Firefox она дробная. Тачпад шлёт события каждые
+       8–16 мс — за щелчки его ровный быстрый свайп не сойдёт.
+     — Тачпад: новый жест — после паузы, при смене направления или когда сила
+       снова резко выросла после того, как прошлый жест затух (инерция гаснет —
+       её события лист не меняют). Рост меряем от максимума последних 100 мс,
+       а «затух» — относительно пика жеста: так медленный неровный свайп не
+       листает дважды.
+     С Ctrl — это щипок-масштаб, его не трогаем. */
+  const WH = { at:-1e9, abs:0, sign:0, flip:-1e9, peak:0, hist:[] };
   stage.addEventListener('wheel', e => {
     if(e.ctrlKey) return;
-    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if(Math.abs(d) < 4) return;
+    const mode = e.deltaMode;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, a = Math.abs(d);
+    if(a < 1) return;
     e.preventDefault();
-    const now = Date.now(), quiet = now - wheelAt > 220;
-    wheelAt = now;
-    if(quiet) D.go(D.page + (d > 0 ? 1 : -1));
+    const now = e.timeStamp || performance.now(), gap = now - WH.at, sign = d > 0 ? 1 : -1;
+    const recent = WH.hist.filter(h => now - h.t <= 100), rmax = recent.reduce((m, h) => Math.max(m, h.a), 0);
+    let flip = false;
+    if(mode===1 || mode===2) flip = gap > 150 || now - WH.flip >= 35;
+    else if(a >= 40 && gap >= 35 && (gap > 150 || Math.abs(a - WH.abs) < 0.5)) flip = true;            // щелчок колеса в пикселях
+    else if(gap > 150 || sign!==WH.sign) flip = true;                                                   // новый жест
+    else if(a >= 12 && a > rmax * 1.8 && rmax < WH.peak * 0.6 && now - WH.flip > 120) flip = true;       // новый свайп поверх затухшей инерции
+    WH.at = now; WH.abs = a; WH.sign = sign;
+    WH.hist = recent.concat([{ t:now, a }]);
+    if(flip){ WH.flip = now; WH.peak = a; D.go(D.page + sign); }
+    else WH.peak = Math.max(WH.peak, a);
   }, { passive:false });
   /* Свайп пальцем — как в любой читалке на телефоне. */
   let sx = null, sy = 0;
