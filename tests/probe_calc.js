@@ -3,7 +3,7 @@
    числами — они охраняют смысл формул. Вторая: сверка со слепком golden_calc.json
    по семнадцати конфигурациям — она охраняет от того, что правка оформления
    молча сдвинет цифру. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 const golden = require('./golden_calc.json');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };

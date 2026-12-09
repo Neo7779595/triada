@@ -10,7 +10,7 @@
      форма меняет поля от типа: у перевода второй счёт, у займа проценты;
      перевод на тот же счёт, нулевая сумма и проценты больше платежа — не проходят;
      отмена требует причину и не спрашивает её системным окном. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

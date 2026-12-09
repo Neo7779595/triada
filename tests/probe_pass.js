@@ -1,7 +1,7 @@
 /* probe_pass — паспорт проекта у клиента: макет во всю ширину, разделы —
    блоки с таблицей внутри, ничего не обрезано, текст разобран на абзацы
    и списки, развёрнутый ответ занимает строку целиком. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

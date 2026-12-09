@@ -15,7 +15,7 @@
      в срок   — доставка не позже МОМЕНТА дедлайна: дата плюс время, а без
                 времени — 23:59 того же дня. Ровно так же считают карточка
                 проекта и модуль «Дедлайны». */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 const H = 3600000, D = 24 * H;

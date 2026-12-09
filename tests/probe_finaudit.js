@@ -52,7 +52,7 @@
        Прежняя подпись читалась как «есть 2 000 000, из них авансов
        20 000 000» — утверждение, которое не может быть правдой.
        Слова «из них» рядом с авансом теперь нет вовсе. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

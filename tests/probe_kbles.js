@@ -17,7 +17,7 @@
 
    Потом маржа проекта чинится до 60% — правило перестаёт срабатывать
    где-либо, и урок обязан сняться сам, с пометкой почему и записью в базу. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

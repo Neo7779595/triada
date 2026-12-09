@@ -9,7 +9,7 @@
      сегмент): раньше поле поиска было 42, и строка читалась кривой.
    «Калькулятор» и «Почта» в список не входят: они намеренно во всю
    площадь, с полем −26. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

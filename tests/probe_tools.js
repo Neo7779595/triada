@@ -1,7 +1,7 @@
 /* probe_tools — модуль «Инструменты»: карточка собрана по смыслу (кто это →
    что это → что с этим делать), действия живут в подвале и ничего не
    перекрывают, а «Калькулятор» переехал в «Ресурсы» под «Инструменты». */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 const overlap = (a, b) => !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);

@@ -1,7 +1,7 @@
 /* probe_ppdf — паспорт проекта выгружается в PDF: страницы A4, ничего не
    обрезано на разрывах, ни один ответ не потерян, экран после печати цел.
    Проверяется настоящий PDF через page.pdf(), а не только разметка. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };

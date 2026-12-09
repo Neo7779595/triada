@@ -26,7 +26,7 @@
    70 / 30 при изъятиях 10 000 000: справедливо 7 000 000 и 3 000 000.
    Тот, у кого доля больше, имеет право и брать больше — иначе показатель
    наказывал бы за размер доли. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

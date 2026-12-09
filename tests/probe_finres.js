@@ -35,7 +35,7 @@
    расход и завышать запас.
    Запас = 2 500 000 / 5 000 000 = 0,5 месяца.
    Цель = 5 000 000 × 3 = 15 000 000, набрано 17%, не хватает 12 500 000. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

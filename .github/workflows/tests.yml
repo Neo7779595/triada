@@ -1,0 +1,78 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read   # gitleaks читает список коммитов PR
+
+jobs:
+  syntax:
+    name: Синтаксис скриптов
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tests/check_syntax.js
+
+  secrets:
+    name: Секреты в истории
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  probes:
+    name: Пробы ${{ matrix.shard }}/4
+    needs: syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      PROBE_LOGDIR: ${{ github.workspace }}/probe-logs
+      # Пользователи — в Ташкенте: сроки и «весь день» проверяем в их часовом поясе.
+      # В UTC часть ошибок расчёта сроков не видна вовсе.
+      TZ: Asia/Tashkent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - name: Playwright
+        working-directory: tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils   # probe_ppdf читает PDF через pdfinfo/pdftotext
+      - name: Пробы
+        run: |
+          mkdir -p "$PROBE_LOGDIR"
+          ./tests/run.sh --shard ${{ matrix.shard }}/4
+      - name: Логи проб
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-logs-${{ matrix.shard }}
+          path: probe-logs/
+          retention-days: 14

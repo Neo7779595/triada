@@ -7,7 +7,7 @@
    · конструктор метрик обязан быть настройкой показа и ничем больше. Он не
      имеет права трогать ни поля отчёта, ни сами значения — только решать,
      какие из уже посчитанных чисел показать. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

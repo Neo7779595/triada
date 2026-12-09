@@ -1,5 +1,5 @@
 /* probe_lbopen — строка SMM-рейтинга открывает свой отчёт */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
@@ -31,7 +31,12 @@ const setup = () => {
       select() { return q; },
       eq(k, v) { q._f[k] = v; return q; },
       in(k, v) { q._f[k + '__in'] = v; return q; },
-      order() { window.__sbHits.push(JSON.stringify(q._f)); return Promise.resolve({ data: q._rows(), error: null }); },
+      /* order() возвращает саму цепочку, а не промис: реальный клиент так и
+         делает, и без этого поверх order нельзя навесить ни второй order, ни
+         range — а постраничная выборка ходит именно через range. Ждать
+         результат по-прежнему можно: у q есть then. */
+      order() { window.__sbHits.push(JSON.stringify(q._f)); return q; },
+      range(a, bb) { const rs = q._rows(); return Promise.resolve({ data: rs.slice(a, bb + 1), error: null }); },
       single() { const rs = q._rows(); window.__sbHits.push('single ' + JSON.stringify(q._f));
         return Promise.resolve({ data: rs[0] || null, error: rs.length ? null : { message: 'no rows' } }); },
       then(res, rej) { return Promise.resolve({ data: q._rows(), error: null }).then(res, rej); },
