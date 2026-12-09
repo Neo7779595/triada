@@ -411,8 +411,11 @@ const mkProj = () => {
   const upd = await page.evaluate(() => window.__upd);
   const ops = await page.evaluate(() => window.__db.ops);
   ok('tProjectUpdate вызван с id проекта', upd && upd.id === 'p1', upd && upd.id);
+  /* cost из списка ушёл намеренно: колонки расхода в этой форме нет, значит и
+     мнения о себестоимости у неё нет. Раньше она писала ноль поверх сметы из
+     «Финансов проекта» — маржа проекта скакала на сто процентов. */
   ok('в patch те же ключи и в том же порядке',
-    upd && Object.keys(upd.patch).slice(0, 12).join(',') === 'name,logo_url,category,service,tariff,mrr,cost,lead_id,leads,status,cl_hidden,note',
+    upd && Object.keys(upd.patch).slice(0, 11).join(',') === 'name,logo_url,category,service,tariff,mrr,lead_id,leads,status,cl_hidden,note',
     upd && Object.keys(upd.patch));
   ok('и статус «в работе» по-прежнему обнуляет closed_at', upd && upd.patch.closed_at === null, upd && upd.patch.closed_at);
   ok('главный ответственный уходит в lead_id', upd && upd.patch.lead_id === 'm3', upd && upd.patch.lead_id);
@@ -420,7 +423,8 @@ const mkProj = () => {
   ok('основная услуга и её тариф — с наибольшего дохода',
     upd && upd.patch.service === 'SMM' && upd.patch.tariff === 'Gold', upd && [upd.patch.service, upd.patch.tariff]);
   ok('доход = сумме услуг', upd && upd.patch.mrr === 16500000, upd && upd.patch.mrr);
-  ok('расход = сумме расходов', upd && upd.patch.cost === 4000000, upd && upd.patch.cost);
+  ok('себестоимость эта форма не трогает — её редактируют в «Финансах проекта»',
+    upd && !('cost' in upd.patch), upd && upd.patch.cost);
   ok('выключенные разделы уходят в cl_hidden',
     upd && upd.patch.cl_hidden.slice().sort().join(',') === 'board,passport', upd && upd.patch.cl_hidden);
   ok('заметка сохраняется вместе с карточкой', upd && upd.patch.note === 'новая заметка', upd && upd.patch.note);

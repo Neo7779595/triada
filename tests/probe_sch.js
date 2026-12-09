@@ -291,6 +291,78 @@ const setup = () => {
   ok('цвет ушёл в квадратную метку', /rgb\(/.test(day.kdDot || '') && day.kdDot !== day.kdBg, day.kdDot);
 
   ok('страница без ошибок', errs.length === 0, errs.slice(0, 2));
+  console.log('\n[Z] «весь день» — это дата, а не отрезок времени');
+  const AD = await page.evaluate(() => {
+    const z = n => String(n).padStart(2, '0');
+    const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(0,0,0,0);
+    const y = d.getFullYear(), mo = d.getMonth(), da = d.getDate();
+    const iso = y + '-' + z(mo + 1) + '-' + z(da);
+    /* так пишет форма сейчас: носитель даты — полночь по UTC */
+    const asUtc  = { allDay: true, startsAt: Date.UTC(y, mo, da, 0, 0, 0), endsAt: Date.UTC(y, mo, da, 23, 59, 0) };
+    /* так лежат старые записи: местная полночь автора */
+    const asLocal = { allDay: true, startsAt: new Date(y, mo, da, 0, 0, 0).getTime(), endsAt: new Date(y, mo, da, 23, 59, 0).getTime() };
+    const want = new Date(y, mo, da, 0, 0, 0).getTime();
+    /* обычная встреча остаётся обычной встречей */
+    const timed = { allDay: false, startsAt: new Date(y, mo, da, 22, 0, 0).getTime(), endsAt: new Date(y, mo, da + 1, 2, 0, 0).getTime() };
+    _schDate = iso; _schAllDay = true;
+    const wroteAD = _schReadRange();
+    _schAllDay = false; _schT1 = '22:00'; _schT2 = '02:00';
+    const wroteCross = _schReadRange();
+    _schT1 = '10:00'; _schT2 = '11:00';
+    const wroteNormal = _schReadRange();
+    return {
+      utcDay:   schDayStart(asUtc)   === want,
+      localDay: schDayStart(asLocal) === want,
+      utcEnd:   schDayEnd(asUtc) - schDayStart(asUtc) === 86400000,
+      timedDay: schDayStart(timed)   === want,
+      wroteADisUtcMidnight: wroteAD.s === Date.UTC(y, mo, da, 0, 0, 0),
+      crossHours: Math.round((wroteCross.e - wroteCross.s) / 3600000),
+      normalHours: Math.round((wroteNormal.e - wroteNormal.s) / 3600000),
+      iso,
+    };
+  });
+  ok('запись «весь день» ложится на нужный день', AD.utcDay, AD);
+  ok('старая запись местной полуночью читается тем же днём', AD.localDay, AD);
+  ok('день занимает ровно сутки', AD.utcEnd, AD);
+  ok('обычная встреча по-прежнему считается по местному времени', AD.timedDay, AD);
+  ok('форма пишет «весь день» полночью по UTC', AD.wroteADisUtcMidnight, AD);
+  ok('встреча 22:00–02:00 длится четыре часа, а не минус двадцать', AD.crossHours === 4, AD);
+  ok('обычная встреча не растянулась на сутки', AD.normalHours === 1, AD);
+
+  /* Главная проверка: два человека в разных поясах видят одну и ту же дату.
+     В UTC-контейнере местное время и UTC совпадают, и подмену правила заметить
+     нечем — поэтому открываем две вкладки с разными поясами. */
+  const TZ = {};
+  for (const tz of ['Asia/Tashkent', 'America/Los_Angeles']) {
+    const pg = await b.newPage({ viewport: { width: 900, height: 600 }, timezoneId: tz });
+    await pg.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1200);
+    TZ[tz] = await pg.evaluate(() => {
+      /* одно и то же событие «весь день 12 августа 2026», записанное формой */
+      const ev = { allDay: true, startsAt: Date.UTC(2026, 7, 12, 0, 0, 0), endsAt: Date.UTC(2026, 7, 12, 23, 59, 0) };
+      const d = new Date(schDayStart(ev));
+      /* И что пишет сама форма в этом поясе: в UTC-контейнере местная полночь
+         и полночь по UTC совпадают, поэтому проверять запись надо здесь. */
+      _schDate = '2026-08-12'; _schAllDay = true;
+      const wrote = _schReadRange();
+      _schAllDay = false;
+      return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(),
+        offsetMin: new Date().getTimezoneOffset(),
+        wroteUtcMidnight: wrote.s === Date.UTC(2026, 7, 12, 0, 0, 0),
+        roundTrip: (function(){ const back = new Date(schDayStart({ allDay: true, startsAt: wrote.s, endsAt: wrote.e }));
+          return back.getFullYear() === 2026 && back.getMonth() === 7 && back.getDate() === 12; })() };
+    });
+    await pg.close();
+  }
+  const tash = TZ['Asia/Tashkent'], la = TZ['America/Los_Angeles'];
+  ok('пояса в пробе действительно разные', tash.offsetMin !== la.offsetMin, [tash.offsetMin, la.offsetMin]);
+  ok('в Ташкенте это 12 августа', tash.y === 2026 && tash.m === 8 && tash.d === 12, tash);
+  ok('и в Лос-Анджелесе это тоже 12 августа', la.y === 2026 && la.m === 8 && la.d === 12, la);
+  ok('форма в Ташкенте пишет полночь по UTC, а не местную', tash.wroteUtcMidnight, tash);
+  ok('форма в Лос-Анджелесе — тоже', la.wroteUtcMidnight, la);
+  ok('записал в Ташкенте — прочитал тем же днём', tash.roundTrip, tash);
+  ok('записал в Лос-Анджелесе — прочитал тем же днём', la.roundTrip, la);
+
   console.log('\n──────── ' + pass + ' ok · ' + fail + ' fail ────────');
   await b.close();
   process.exit(fail ? 1 : 0);

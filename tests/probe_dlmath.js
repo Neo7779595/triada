@@ -178,6 +178,102 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('заголовок справа называет и опоздание, и момент закрытия',
     L.badge[0] === 'Закрыт с опозданием' && /^на 1 день 15 часов · 2 авг 09:04$/.test(L.badge[1]), L.badge);
 
+  console.log('\n[E] корзина пересчитывается, а не запоминается');
+  const S = await page.evaluate(() => {
+    const z = n => String(n).padStart(2, '0');
+    const day = n => { const d = new Date(); d.setDate(d.getDate() + n);
+      return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
+    DEADLINES.length = 0;
+    /* корзины проставлены заведомо неверно — так выглядит вкладка, открытая вчера */
+    DEADLINES.push({ due: day(-3), status: 'active', dueTime: '', bucket: 'week',   pid: 'p1', type: 'stage', stage: 'A', project: 'P' });
+    DEADLINES.push({ due: day(-3), status: 'archived', dueTime: '', bucket: 'week', pid: 'p1', type: 'stage', stage: 'B', project: 'P' });
+    DEADLINES.push({ due: day(0), status: 'active', dueTime: '00:01', bucket: 'future', pid: 'p1', type: 'task', stage: 'C', project: 'P' });
+    DEADLINES.push({ due: day(-5), status: 'archived', dueTime: '', bucket: 'week', pid: 'p1', type: 'stage', stage: 'D', project: 'P' });
+    dlSyncBuckets();
+    const r = DEADLINES.map(d => d.bucket);
+    /* третья строка со сроком «сегодня 00:01» осмысленна только после 00:02 —
+       в первую минуту суток проверять там нечего */
+    const n = new Date();
+    if (n.getHours() === 0 && n.getMinutes() < 2) r[2] = 'skip';
+    return r;
+  });
+  ok('вчерашний срок стал просрочкой, а не «неделей»', S[0] === 'overdue', S);
+  ok('архивный этап со старым сроком просрочкой не считается', S[1] === 'done', S);
+  ok('сегодня в 00:01 днём — просрочка, а не «будущее»', S[2] === 'overdue' || S[2] === 'skip', S);
+
+  console.log('\n[F] значок в меню считает по тому же правилу');
+  const BG = await page.evaluate(() => {
+    window.agVisibleProjectIds = () => null;
+    _sideRefreshBadges();
+    const el = document.getElementById('ag-dl-ct');
+    return { txt: el ? el.textContent : null, shown: el ? el.style.display !== 'none' : null };
+  });
+  ok('в значке 2 просрочки — два архивных этапа не в счёт', BG.txt === '2', BG);
+
+  console.log('\n[G] внутри корзины сортируем по моменту, а не по строке даты');
+  const O = await page.evaluate(() => {
+    const z = n => String(n).padStart(2, '0');
+    const d = new Date(); d.setDate(d.getDate() + 3);
+    const day = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+    const mk = (t, nm) => ({ due: day, dueTime: t, status: 'active', bucket: 'week', stage: nm });
+    const nodate = { due: '', dueTime: '', status: 'active', bucket: 'week', stage: 'без даты' };
+    return [mk('19:00', 'вечер'), nodate, mk('', 'без часа'), mk('10:00', 'утро')]
+      .sort(_dlSortUrg).map(x => x.stage);
+  });
+  ok('один день, три срока — по часам, строка без даты в конце',
+    JSON.stringify(O) === '["утро","вечер","без часа","без даты"]', O);
+
+  console.log('\n[H] лента активности: день события — местный, не UTC');
+  /* Отдельная вкладка с часовым поясом UTC+5: в UTC-контейнере местный день и
+     срез ISO совпадают, и подмену правила заметить нечем. */
+  const pageTZ = await b.newPage({ viewport: { width: 900, height: 600 }, timezoneId: 'Asia/Tashkent' });
+  await pageTZ.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await pageTZ.waitForTimeout(1400);
+  const ACT = await pageTZ.evaluate(() => {
+    const iso = '2026-08-05T21:30:00Z';                  // в Ташкенте это 6 августа, 02:30
+    window.agVisibleProjectIds = () => null;
+    agDlSearch = ''; agDlProj = 'all'; agDlResp = 'all'; agDlType = 'all';
+    DL_ACT.length = 0;
+    DL_ACT.push({ txt: 'Этап завершён', tag: 'A · P', t: '1 ч', k: 'done', ts: iso, pid: 'p1', type: 'stage' });
+    agDlFrom = '2026-08-06'; agDlTo = '';
+    const kept = _actFiltered().length;
+    agDlFrom = ''; agDlTo = '2026-08-05';
+    const dropped = _actFiltered().length;
+    agDlFrom = ''; agDlTo = '';
+    return { local: _actLocalDay(iso), utcSlice: iso.slice(0, 10), kept, dropped };
+  });
+  await pageTZ.close();
+  ok('полтретьего ночи остаётся своим, местным днём', ACT.local === '2026-08-06', ACT);
+  ok('в UTC это ещё вчера — значит правило проверяется', ACT.utcSlice === '2026-08-05', ACT);
+  ok('фильтр «с 6 августа» ночное событие не теряет', ACT.kept === 1, ACT);
+  ok('фильтр «по 5 августа» его не захватывает', ACT.dropped === 0, ACT);
+
+  console.log('\n[I] «закрыт» без даты закрытия не выдаётся за «вовремя»');
+  const CLS = await page.evaluate(() => {
+    const z = n => String(n).padStart(2, '0');
+    const d = new Date(); d.setDate(d.getDate() - 5);
+    const day = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+    const row = _dlRow({ due: day, dueTime: '', status: 'done', bucket: 'done', done_at: null,
+      type: 'stage', stage: 'A', project: 'P', spent: 0 });
+    return (row.match(/<div class="l1">([^<]*)<\/div><div class="l2">([^<]*)</) || []).slice(1, 3);
+  });
+  ok('пишем «Закрыт», а не «Закрыт вовремя»', CLS[0] === 'Закрыт', CLS);
+  ok('и честно говорим, что времени закрытия нет', /неизвестно/.test(CLS[1] || ''), CLS);
+
+  console.log('\n[J] момент дедлайна — одной функцией');
+  const M = await page.evaluate(() => ({
+    withTime: ovDueMoment('2026-08-05', '10:00') === new Date('2026-08-05T10:00:59').getTime(),
+    noTime:   ovDueMoment('2026-08-05', '')     === new Date('2026-08-05T23:59:59').getTime(),
+    junk:     ovDueMoment('2026-08-05', 'потом') === new Date('2026-08-05T23:59:59').getTime(),
+    empty:    ovDueMoment('', '10:00'),
+    broken:   ovDueMoment('не дата', ''),
+  }));
+  ok('час срока учитывается', M.withTime, M);
+  ok('без часа срок истекает в конце дня', M.noTime, M);
+  ok('мусор вместо часа — тоже конец дня', M.junk, M);
+  ok('нет срока — нет момента', M.empty === null, M);
+  ok('битая дата — нет момента', M.broken === null, M);
+
   console.log(errs.length ? 'ОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('страница не бросила ни одной ошибки', errs.length === 0, errs.slice(0, 3));
   await b.close();
