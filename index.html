@@ -7365,12 +7365,15 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-dmain{flex:1 1 auto;min-height:0;display:flex}
 .prs-stage{flex:1 1 auto;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none;touch-action:pan-y pinch-zoom}
 .prs-slide{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+.prs-sbox{position:relative;flex:none}
 .prs-cv{display:block;box-shadow:var(--sh-3);border-radius:var(--r-xs);background:#fff}
+.prs-ln{position:absolute;display:block;border-radius:var(--r-xs);cursor:pointer}
+.prs-ln:hover{background:rgba(55,230,200,.12);box-shadow:0 0 0 1px var(--accent-line)}
 .prs-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:var(--r-full);border:1px solid var(--line-2);background:rgba(10,11,13,.6);backdrop-filter:blur(8px);color:var(--txt);display:grid;place-items:center;cursor:pointer;opacity:0;transition:var(--tr-soft)}
 .prs-nav svg{width:22px;height:22px}
 .prs-nav.prs-prev{left:16px}
 .prs-nav.prs-next{right:16px}
-.prs-stage:hover .prs-nav{opacity:1}
+.prs-stage:hover .prs-nav,.prs-nav:focus-visible{opacity:1}
 .prs-nav:hover{background:var(--accent-dim);border-color:var(--accent-line);color:var(--accent)}
 .prs-nav[disabled]{opacity:0 !important;pointer-events:none}
 @media(hover:none){.prs-nav{opacity:.85}}
@@ -7397,7 +7400,7 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-thc canvas{display:block;width:100%;height:auto}
 .prs-th:hover{background:var(--bg-2)}
 .prs-th.on{border-color:var(--accent-line);background:var(--accent-dim);color:var(--accent)}
-@media(max-width:768px){.prs-thumbs,.prs-tg{display:none !important}.prs-dbar{grid-template-columns:minmax(0,1fr) auto;padding:8px 10px}.prs-dl{display:none}.prs-dr .prs-fs{display:none}#ov-pd2:has(.prs-viewer){padding:0}#ov-pd2 .modal.prs-viewer{width:100vw;height:100dvh;border-radius:0}}
+@media(max-width:768px){.prs-thumbs,.prs-tg{display:none !important}.prs-dbar{grid-template-columns:minmax(0,1fr) auto;padding:8px 10px;row-gap:8px}.prs-dl{grid-column:1/-1}.prs-dsel{width:100%}.prs-dr .prs-fs{display:none}#ov-pd2:has(.prs-viewer){padding:0}#ov-pd2:has(.prs-viewer) .modal.prs-viewer,#ov-pd2 .modal.prs-viewer{width:100vw;height:100dvh;max-height:none;border-radius:0}}
 .prs-crep{cursor:pointer}
 .prs-cl.busy{opacity:.55;pointer-events:none}
 @media(max-width:520px){.prs-item{flex-wrap:wrap}.prs-body{flex-basis:calc(100% - 48px)}.prs-vis{margin-left:48px}}
@@ -27662,8 +27665,10 @@ function _drGrid(){
     +`<div class="dp-dow">${DP_DOW.map(d=>'<span>'+d+'</span>').join('')}</div><div class="dp-grid dr-grid">${cells}</div>`
     +`<div class="dr-foot"><div class="dr-presets"><button type="button" onclick="drPreset('today')">Сегодня</button><button type="button" onclick="drPreset('week')">7 дней</button><button type="button" onclick="drPreset('month')">Месяц</button></div><button type="button" class="clr" onclick="drClear()">Очистить</button></div>`;
 }
-function pd2Close(){const ov=document.getElementById('ov-pd2');ov.classList.remove('on','ov-plan');ov.innerHTML='';
-  if(typeof CLDOC!=='undefined') CLDOC.open=null;   /* окно закрыли — поздний ответ рисовать некуда */}
+function pd2Close(){const ov=document.getElementById('ov-pd2');const _prsWin=!!ov.querySelector('.prs-viewer');ov.classList.remove('on','ov-plan');ov.innerHTML='';
+  if(typeof CLDOC!=='undefined') CLDOC.open=null;   /* окно закрыли — поздний ответ рисовать некуда */
+  /* плеер PDF из окна: освобождаем документ сразу, а не до следующего открытия */
+  if(_prsWin && typeof PRS_VIEW!=='undefined'){ PRS_VIEW.open=(PRS_VIEW.open|0)+1; if(PRS_VIEW.deck && !PRS_VIEW.deck.el.isConnected) prsDeckDrop(); }}
 
 /* ===================== КОНТЕНТ-ПЛАН (v1) ===================== */
 const CP_TYPES=[['text','Текст'],['long','Текст +'],['num','Число'],['money','Деньги'],['date','Дата'],['select','Статус'],['check','Чек'],['link','Ссылка'],['doc','Сценарий']];
@@ -54901,13 +54906,15 @@ async function prsSetMode(sec, mode){
    Встроенный просмотрщик браузера показывал PDF лентой в 66% со своей панелью,
    а на телефонах не работал вовсе. Здесь страница вписана в экран целиком и
    листается как в программах для презентаций: стрелки на экране и клавиатуре,
-   колесо, свайп, номер слайда, миниатюры, полный экран.
+   колесо, свайп, номер слайда, миниатюры, полный экран. Ссылки внутри слайдов
+   (Miro, Figma, сайты, переходы на другой слайд) кликаются.
 
    Подписанная ссылка живёт минуту и в разметку не попадает: файл забираем во
-   вкладку и показываем копию. pdf.js лежит у нас в vendor/ — от чужого CDN
-   показ не зависит; если он всё же не загрузится, остаётся рамка браузера. */
-const PRS_PDFJS = 'vendor/pdfjs-4.10.38/pdf.min.mjs';
-const PRS_PDFJS_WORKER = 'vendor/pdfjs-4.10.38/pdf.worker.min.mjs';
+   вкладку и показываем копию. pdf.js лежит у нас в vendor/ (сборка для старых
+   браузеров — iOS до 17.4 и т.п.). Если он всё же не справился с файлом, PDF
+   остаётся доступен: рамка браузера на компьютере, кнопка «Открыть» на телефоне. */
+const PRS_PDFJS = 'vendor/pdfjs-4.10.38-legacy/pdf.min.mjs';
+const PRS_PDFJS_WORKER = 'vendor/pdfjs-4.10.38-legacy/pdf.worker.min.mjs';
 let _prsLib = null;
 function prsPdfLib(){
   if(!_prsLib){
@@ -54927,55 +54934,78 @@ const PRS_DIC = {
   dl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>',
 };
 
-/* Открытый плеер один: клавиатура листает его, прежний документ освобождаем. */
-function prsDeckDrop(){
-  const D = PRS_VIEW.deck; if(!D) return;
-  PRS_VIEW.deck = null;
+/* Открытый плеер один на вкладку: клавиатура листает его, а прежний документ
+   (воркер pdf.js и копия файла в нём) освобождается сразу. */
+function prsDeckDrop(D){
+  D = D || PRS_VIEW.deck; if(!D || D.dead) return;
+  D.dead = true;
+  if(PRS_VIEW.deck===D) PRS_VIEW.deck = null;
+  clearTimeout(D.rt);
   try{ D.ro && D.ro.disconnect(); }catch(_){}
   try{ D.io && D.io.disconnect(); }catch(_){}
+  try{ D.task && D.task.cancel(); }catch(_){}
   try{ D.doc && D.doc.destroy(); }catch(_){}
 }
+/* Клавиатура листает плеер, только если внимание на нём: фокус внутри плеера
+   или нигде (страница), и поверх него не открыто другое окно. Кнопки, поля и
+   таблицы остального кабинета свои клавиши не теряют. */
 function prsDeckKey(e){
   const D = PRS_VIEW.deck;
-  if(!D || !D.el.isConnected || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-  const t = e.target, tag = t && t.tagName;
-  if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || (t && t.isContentEditable)) return;
+  if(!D || D.dead || !D.el.isConnected || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+  const a = document.activeElement, inside = !!a && D.el.contains(a);
+  if(!inside && a && a!==document.body && a!==document.documentElement) return;
+  const tag = a && a.tagName;
+  if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || (a && a.isContentEditable)) return;
+  const over = [...document.querySelectorAll('.ov.on')].some(o => !o.contains(D.el));
+  if(over) return;
   const k = e.key;
-  if(k==='ArrowRight' || k==='ArrowDown' || k==='PageDown' || k===' '){ e.preventDefault(); D.go(D.page+1); }
-  else if(k==='ArrowLeft' || k==='ArrowUp' || k==='PageUp'){ e.preventDefault(); D.go(D.page-1); }
+  if(k===' ' && inside && (tag==='BUTTON' || tag==='A')) return;     // пробел на кнопке плеера — нажать её
+  if(k==='ArrowRight' || k==='ArrowDown' || k==='PageDown' || (k===' ' && !e.shiftKey)){ e.preventDefault(); D.go(D.page+1); }
+  else if(k==='ArrowLeft' || k==='ArrowUp' || k==='PageUp' || (k===' ' && e.shiftKey)){ e.preventDefault(); D.go(D.page-1); }
   else if(k==='Home'){ e.preventDefault(); D.go(1); }
   else if(k==='End'){ e.preventDefault(); D.go(D.n); }
+  else if((k==='f' || k==='F' || k==='а' || k==='А') && inside){ e.preventDefault(); D.full(); }
 }
 document.addEventListener('keydown', prsDeckKey);
+
+/* Запасной показ, если pdf.js не справился: рамка браузера на компьютере,
+   кнопка на телефоне (встроенный просмотр PDF там работает через раз). */
+function prsFallback(host, url, row){
+  host.innerHTML = window.innerWidth<=768
+    ? `<div class="prs-note">PDF готов.<div><a class="btn-add" href="${url}" target="_blank" rel="noopener">Открыть PDF</a></div></div>`
+    : `<iframe class="prs-frame" src="${url}#view=Fit" title="${escH(row.title||'PDF')}"></iframe>`;
+}
 
 async function prsOpen(row, host, opts){
   if(!row || !row.storage_path) return;
   opts = Object.assign({}, opts || {});
-  const id = String(row.id);
-  PRS_VIEW.open = id;
+  /* Номер вызова, а не id файла: при быстром A→B→A оба «A» иначе считали бы
+     себя актуальными и рисовали плеер дважды. */
+  const my = PRS_VIEW.open = (PRS_VIEW.open|0) + 1;
   if(!host){
-    pd2Open('<div class="modal glass prs-viewer"><div class="prs-vbody" id="prs-vbody"></div></div>');
+    pd2Open('<div class="modal glass prs-viewer" role="dialog" aria-modal="true" aria-label="Просмотр PDF"><div class="prs-vbody" id="prs-vbody"></div></div>');
     host = document.getElementById('prs-vbody');
     opts.modal = true;
   }
   if(!host) return;
   prsDeckDrop();
   host.innerHTML = '<div class="prs-note">Загружаю PDF…</div>';
+  let url = null;
   try{
-    const url = await prsBlobUrl(row);
-    if(PRS_VIEW.open!==id || !host.isConnected) return;
-    let lib = null;
-    try{ lib = await prsPdfLib(); }catch(_){ lib = null; }
-    if(!lib){
-      host.innerHTML = `<iframe class="prs-frame" src="${url}#view=Fit" title="${escH(row.title||'PDF')}"></iframe>`;
-      return;
-    }
-    const doc = await lib.getDocument({ url, isEvalSupported:false }).promise;
-    if(PRS_VIEW.open!==id || !host.isConnected){ try{ doc.destroy(); }catch(_){} return; }
-    prsDeck(host, doc, row, url, opts);
+    url = await prsBlobUrl(row);
   }catch(e){
-    if(PRS_VIEW.open===id && host.isConnected) host.innerHTML = `<div class="prs-note">Не удалось открыть PDF: ${escH(String((e && e.message) || e))}</div>`;
+    if(PRS_VIEW.open===my && host.isConnected) host.innerHTML = `<div class="prs-note">Не удалось открыть PDF: ${escH(String((e && e.message) || e))}</div>`;
+    return;
   }
+  if(PRS_VIEW.open!==my || !host.isConnected) return;
+  let doc = null;
+  try{
+    const lib = await prsPdfLib();
+    doc = await lib.getDocument({ url, isEvalSupported:false }).promise;
+  }catch(_){ doc = null; }
+  if(PRS_VIEW.open!==my || !host.isConnected){ try{ doc && doc.destroy(); }catch(_){} return; }
+  if(!doc){ prsFallback(host, url, row); return; }
+  prsDeck(host, doc, row, url, opts);
 }
 
 function prsDeck(host, doc, row, url, opts){
@@ -54996,47 +55026,90 @@ function prsDeck(host, doc, row, url, opts){
     <div class="prs-dbar">
       <div class="prs-dl">${pick}</div>
       <div class="prs-dc">
-        <button type="button" class="prs-db prs-prev" title="Назад · ←">${PRS_DIC.prev}</button>
-        <label class="prs-pg"><input class="prs-pgi" inputmode="numeric" value="1" aria-label="Номер слайда"><span>/ ${n}</span></label>
-        <button type="button" class="prs-db prs-next" title="Вперёд · →">${PRS_DIC.next}</button>
+        <button type="button" class="prs-db prs-prev" title="Назад · ←" aria-label="Предыдущий слайд">${PRS_DIC.prev}</button>
+        <label class="prs-pg"><input class="prs-pgi" inputmode="numeric" value="1" aria-label="Номер слайда"><span aria-live="polite">/ ${n}</span></label>
+        <button type="button" class="prs-db prs-next" title="Вперёд · →" aria-label="Следующий слайд">${PRS_DIC.next}</button>
       </div>
       <div class="prs-dr">
-        <button type="button" class="prs-db prs-tg" title="Миниатюры слайдов">${PRS_DIC.grid}</button>
-        <button type="button" class="prs-db prs-fs" title="Во весь экран · F">${PRS_DIC.full}</button>
-        <a class="prs-db" href="${url}" download="${escH(fname)}" title="Скачать PDF">${PRS_DIC.dl}</a>
-        ${opts.modal ? '<button type="button" class="prs-db prs-x" title="Закрыть" onclick="pd2Close()">×</button>' : ''}
+        <button type="button" class="prs-db prs-tg" title="Миниатюры слайдов" aria-label="Миниатюры слайдов" aria-pressed="false">${PRS_DIC.grid}</button>
+        <button type="button" class="prs-db prs-fs" title="Во весь экран · F" aria-label="Во весь экран">${PRS_DIC.full}</button>
+        <a class="prs-db" href="${url}" download="${escH(fname)}" title="Скачать PDF" aria-label="Скачать PDF">${PRS_DIC.dl}</a>
+        ${opts.modal ? '<button type="button" class="prs-db prs-x" title="Закрыть" aria-label="Закрыть">×</button>' : ''}
       </div>
     </div>
   </div>`;
   const el = host.querySelector('.prs-deck'), q = s => el.querySelector(s), qa = s => el.querySelectorAll(s);
   const stage = q('.prs-stage'), slot = q('.prs-slide'), inp = q('.prs-pgi'), rail = q('.prs-thumbs');
-  const D = { el, doc, n, page:1, seq:0, task:null, row, go:null, ro:null, io:null };
+  prsDeckDrop();
+  const D = { el, doc, n, page:1, seq:0, task:null, row, go:null, full:null, ro:null, io:null, rt:0, dead:false, size:'' };
   PRS_VIEW.deck = D;
+  const back = opts.modal ? document.activeElement : null;
+  if(opts.modal) q('.prs-x').addEventListener('click', () => { pd2Close(); try{ back && back.focus && back.focus(); }catch(_){} });
 
+  /* Ссылки слайда: внешние — только http(s) и почта, в новой вкладке; внутренние
+     ведут на слайд. Кладём их поверх картинки ровно по месту. */
+  async function links(page, vp, box){
+    let anns = [];
+    try{ anns = await page.getAnnotations({ intent:'display' }); }catch(_){ return; }
+    for(const a of anns){
+      if(a.subtype!=='Link' || !a.rect) continue;
+      const r = vp.convertToViewportRectangle(a.rect), dpr = vp.scale / D.scale;
+      const x = Math.min(r[0], r[2]) / dpr, y = Math.min(r[1], r[3]) / dpr, w = Math.abs(r[2]-r[0]) / dpr, h = Math.abs(r[3]-r[1]) / dpr;
+      const ln = document.createElement('a');
+      ln.className = 'prs-ln'; ln.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+      const u = String(a.url || a.unsafeUrl || '');
+      if(/^(https?:|mailto:)/i.test(u)){
+        ln.href = u; ln.target = '_blank'; ln.rel = 'noopener noreferrer'; ln.title = u.slice(0, 200);
+      } else if(a.dest){
+        ln.href = '#'; ln.title = 'Перейти к слайду';
+        ln.addEventListener('click', async ev => {
+          ev.preventDefault();
+          try{
+            const dest = typeof a.dest==='string' ? await doc.getDestination(a.dest) : a.dest;
+            if(dest && dest[0]) D.go((await doc.getPageIndex(dest[0])) + 1);
+          }catch(_){}
+        });
+      } else continue;
+      box.appendChild(ln);
+    }
+  }
   async function draw(){
+    if(D.dead) return;
     const my = ++D.seq;
-    const page = await doc.getPage(D.page);
-    if(my!==D.seq || !el.isConnected) return;
-    const W = stage.clientWidth - 24, H = stage.clientHeight - 24;
-    if(W < 40 || H < 40) return;
-    const v = page.getViewport({ scale:1 });
-    const s = Math.min(W / v.width, H / v.height);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const vp = page.getViewport({ scale:s * dpr });
-    const cv = document.createElement('canvas');
-    cv.className = 'prs-cv';
-    cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
-    cv.style.width = Math.floor(vp.width / dpr) + 'px'; cv.style.height = Math.floor(vp.height / dpr) + 'px';
-    if(D.task){ try{ D.task.cancel(); }catch(_){} }
-    const task = D.task = page.render({ canvasContext:cv.getContext('2d'), viewport:vp });
-    try{ await task.promise; }catch(_){ return; }
-    if(my!==D.seq) return;
-    /* Новый слайд подменяет старый уже готовым — без белой вспышки. */
-    slot.replaceChildren(cv);
-    el.dataset.page = String(D.page);
-    if(D.page < n) doc.getPage(D.page + 1).catch(() => {});
+    try{
+      const page = await doc.getPage(D.page);
+      if(my!==D.seq || D.dead || !el.isConnected) return;
+      const W = stage.clientWidth - 24, H = stage.clientHeight - 24;
+      if(W < 40 || H < 40) return;
+      const v = page.getViewport({ scale:1 });
+      const s = Math.min(W / v.width, H / v.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      D.scale = dpr;
+      const vp = page.getViewport({ scale:s * dpr });
+      const box = document.createElement('div'); box.className = 'prs-sbox';
+      const cv = document.createElement('canvas');
+      cv.className = 'prs-cv'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Слайд ' + D.page + ' из ' + n);
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      box.style.width = cv.style.width = Math.floor(vp.width / dpr) + 'px';
+      box.style.height = cv.style.height = Math.floor(vp.height / dpr) + 'px';
+      box.appendChild(cv);
+      if(D.task){ try{ D.task.cancel(); }catch(_){} }
+      const task = D.task = page.render({ canvasContext:cv.getContext('2d'), viewport:vp });
+      await task.promise;
+      if(my!==D.seq || D.dead) return;
+      await links(page, vp, box);
+      if(my!==D.seq || D.dead) return;
+      /* Новый слайд подменяет старый уже готовым — без белой вспышки. Старый
+         холст обнуляем: iOS быстро упирается в лимит памяти под холсты. */
+      const old = slot.querySelector('canvas'); if(old){ old.width = old.height = 0; }
+      slot.replaceChildren(box);
+      el.dataset.page = String(D.page);
+      D.size = stage.clientWidth + 'x' + stage.clientHeight;
+      if(D.page < n) doc.getPage(D.page + 1).catch(() => {});
+    }catch(_){ /* документ уже закрыт или страница битая — тихо */ }
   }
   D.go = function(k){
+    if(D.dead) return;
     k = Math.max(1, Math.min(n, parseInt(k, 10) || 1));
     if(k!==D.page){ D.page = k; draw(); }
     inp.value = String(D.page);
@@ -55044,8 +55117,15 @@ function prsDeck(host, doc, row, url, opts){
     qa('.prs-next').forEach(b => { b.disabled = D.page>=n; });
     qa('.prs-th').forEach(t => {
       const on = +t.dataset.p===D.page; t.classList.toggle('on', on);
-      if(on && !rail.hidden){ try{ t.scrollIntoView({ block:'nearest' }); }catch(_){} }
+      if(on){ t.setAttribute('aria-current', 'true'); if(!rail.hidden){ try{ t.scrollIntoView({ block:'nearest' }); }catch(_){} } }
+      else t.removeAttribute('aria-current');
     });
+  };
+  D.full = function(){
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if(fs===el){ (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const rq = el.requestFullscreen || el.webkitRequestFullscreen;
+    if(rq){ try{ const r = rq.call(el); if(r && r.catch) r.catch(() => {}); }catch(_){} }
   };
   qa('.prs-prev').forEach(b => b.addEventListener('click', () => D.go(D.page - 1)));
   qa('.prs-next').forEach(b => b.addEventListener('click', () => D.go(D.page + 1)));
@@ -55058,14 +55138,18 @@ function prsDeck(host, doc, row, url, opts){
     if(opts.onPick) opts.onPick(r); else prsOpen(r, host, opts);
   });
 
-  /* Колесо листает по слайду, а не прокручивает: один жест — один слайд. */
+  /* Колесо: один жест — один слайд. Тачпад шлёт волну событий с инерцией,
+     поэтому листаем на первом событии после паузы. С Ctrl — это щипок-масштаб,
+     его не трогаем. */
   let wheelAt = 0;
   stage.addEventListener('wheel', e => {
-    if(Math.abs(e.deltaY) < 12 && Math.abs(e.deltaX) < 12) return;
-    e.preventDefault();
-    const now = Date.now(); if(now - wheelAt < 320) return; wheelAt = now;
+    if(e.ctrlKey) return;
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    D.go(D.page + (d > 0 ? 1 : -1));
+    if(Math.abs(d) < 4) return;
+    e.preventDefault();
+    const now = Date.now(), quiet = now - wheelAt > 220;
+    wheelAt = now;
+    if(quiet) D.go(D.page + (d > 0 ? 1 : -1));
   }, { passive:false });
   /* Свайп пальцем — как в любой читалке на телефоне. */
   let sx = null, sy = 0;
@@ -55079,14 +55163,17 @@ function prsDeck(host, doc, row, url, opts){
   /* Миниатюры рисуются, только когда до них долистали. */
   function thumbs(){
     if(rail.childElementCount) return;
-    rail.innerHTML = Array.from({ length:n }, (_, i) => `<button type="button" class="prs-th" data-p="${i+1}"><span class="prs-thc"></span><i>${i+1}</i></button>`).join('');
+    rail.innerHTML = Array.from({ length:n }, (_, i) => `<button type="button" class="prs-th" data-p="${i+1}" aria-label="Слайд ${i+1}"><span class="prs-thc"></span><i>${i+1}</i></button>`).join('');
     rail.querySelectorAll('.prs-th').forEach(b => b.addEventListener('click', () => D.go(+b.dataset.p)));
     const paint = async (b) => {
-      const page = await doc.getPage(+b.dataset.p);
-      const v = page.getViewport({ scale:1 }), w = 300, vp = page.getViewport({ scale:w / v.width });
-      const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
-      await page.render({ canvasContext:cv.getContext('2d'), viewport:vp }).promise.catch(() => {});
-      b.querySelector('.prs-thc').replaceChildren(cv);
+      try{
+        if(D.dead) return;
+        const page = await doc.getPage(+b.dataset.p);
+        const v = page.getViewport({ scale:1 }), vp = page.getViewport({ scale:300 / v.width });
+        const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+        await page.render({ canvasContext:cv.getContext('2d'), viewport:vp }).promise;
+        if(!D.dead) b.querySelector('.prs-thc').replaceChildren(cv);
+      }catch(_){}
     };
     if('IntersectionObserver' in window){
       D.io = new IntersectionObserver(es => es.forEach(x => { if(x.isIntersecting){ D.io.unobserve(x.target); paint(x.target); } }), { root:rail, rootMargin:'200px' });
@@ -55096,21 +55183,22 @@ function prsDeck(host, doc, row, url, opts){
   q('.prs-tg').addEventListener('click', () => {
     rail.hidden = !rail.hidden;
     q('.prs-tg').classList.toggle('on', !rail.hidden);
+    q('.prs-tg').setAttribute('aria-pressed', String(!rail.hidden));
     if(!rail.hidden){ thumbs(); D.go(D.page); }
   });
-  q('.prs-fs').addEventListener('click', () => {
-    const fs = document.fullscreenElement || document.webkitFullscreenElement;
-    if(fs===el){ (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
-    const rq = el.requestFullscreen || el.webkitRequestFullscreen;
-    if(rq){ try{ const r = rq.call(el); if(r && r.catch) r.catch(() => {}); }catch(_){} }
-  });
-  el.addEventListener('keydown', e => { if((e.key==='f' || e.key==='F' || e.key==='а' || e.key==='А') && e.target===el) q('.prs-fs').click(); });
+  q('.prs-fs').addEventListener('click', () => D.full());
 
   /* Размер области меняется (окно, полный экран, миниатюры) — перерисовываем
-     слайд под новый размер, чтобы он всегда занимал её целиком. */
-  let rt = 0;
+     слайд под новый размер, чтобы он всегда занимал её целиком. Плеер убрали
+     со страницы — освобождаем документ. */
   if('ResizeObserver' in window){
-    D.ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if(el.isConnected) draw(); else prsDeckDrop(); }, 80); });
+    D.ro = new ResizeObserver(() => {
+      clearTimeout(D.rt);
+      D.rt = setTimeout(() => {
+        if(!el.isConnected){ prsDeckDrop(D); return; }
+        if(D.size !== stage.clientWidth + 'x' + stage.clientHeight) draw();
+      }, 80);
+    });
     D.ro.observe(stage);
   }
   D.go(1); draw();
