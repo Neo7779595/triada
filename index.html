@@ -7412,6 +7412,7 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-dc{display:flex;align-items:center;gap:8px}
 .prs-dr{display:flex;justify-content:flex-end;gap:6px}
 .prs-db{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--bg-2);color:var(--txt-2);cursor:pointer;text-decoration:none;font-size:var(--fs-5);line-height:1;transition:var(--tr-soft)}
+.prs-db.busy{opacity:.55;cursor:progress}
 .prs-db svg{width:17px;height:17px}
 .prs-db:hover{color:var(--txt);background:var(--bg-3)}
 .prs-db.on{color:var(--accent);border-color:var(--accent-line);background:var(--accent-dim)}
@@ -16926,7 +16927,7 @@ async function doLogin(){
   };
   if(document.body)init(); else document.addEventListener('DOMContentLoaded',init);
 })();
-function logout(){ gfClear(); if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
+function logout(){ gfClear(); try{ prsForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
   kbProj=''; Object.keys(KB_DATA).forEach(function(k){ delete KB_DATA[k]; }); KB_PROJECTS.length=0;   // данные прошлого агентства не должны жить до первой загрузки нового
   if(typeof smmLbReset==='function') smmLbReset(); if(typeof ctReset==='function') ctReset(); if(typeof ntfReset==='function') ntfReset(); window._ntfBooted=false; }catch(_e){} document.getElementById('app').classList.remove('on'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.remove('on'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-dim'); document.documentElement.style.removeProperty('--accent-line'); document.documentElement.style.removeProperty('--accent-ink'); document.getElementById('page-login').classList.remove('hidden'); document.getElementById('lg-login').value=''; document.getElementById('lg-pass').value=''; }
 function soon(w){ toast(w+' — строим следующим шагом'); }
@@ -54973,7 +54974,7 @@ const PRS_SEC = {
 };
 const PRS_COLS = 'id,section,title,period,storage_path,size_bytes,client_visible,created_at';
 const PRS_SUB = {};                       // выбранный вид вкладки: «projectId:раздел» → ключ
-const PRS_VIEW = { open:null, cache:{}, order:[], cl:null, deck:null, clTab:{}, clPass:null, clPassTab:{} };
+const PRS_VIEW = { open:null, cache:{}, order:[], parts:{}, partsOrder:[], cl:null, deck:null, clTab:{}, clPass:null, clPassTab:{} };
 const PRS_BUSY = {};                      // раздел → идёт смена режима
 let PRS_PEND = null;                      // файл или строка, ждущие названия и месяца
 const PRS_IC = {
@@ -55415,21 +55416,30 @@ async function prsOpen(row, host, opts){
   if(!host) return;
   prsDeckDrop();
   host.innerHTML = '<div class="prs-note">Загружаю PDF…</div>';
-  let url = null;
+  /* Библиотека грузится параллельно с файлом, а не после него. */
+  const libP = prsPdfLib(); libP.catch(() => {});
+  let doc = null, url = null, fatal = null;
+  const alive = () => PRS_VIEW.open===my && host.isConnected;
+  /* Связь рвётся — говорим, что докачиваем, а не молча ждём. */
+  const onNet = () => { const nt = host.querySelector('.prs-note'); if(nt) nt.textContent = 'Связь прервалась — докачиваю, как только появится…'; else toast('Связь прервалась — докачиваю PDF, как только появится'); };
   try{
-    url = await prsBlobUrl(row);
-  }catch(e){
-    if(PRS_VIEW.open===my && host.isConnected) host.innerHTML = `<div class="prs-note">Не удалось открыть PDF: ${escH(String((e && e.message) || e))}</div>`;
+    const lib = await libP;
+    if(!alive()) return;
+    /* Доступ пропал посреди просмотра — убираем плеер и говорим почему. */
+    const onFatal = (x) => { if(!alive()) return; prsDeckDrop(); host.innerHTML = `<div class="prs-note">Не удалось открыть PDF: ${escH(String(x.message || x))}</div>`; };
+    const r = await prsLoadDoc(row, lib, alive, onNet, onFatal);
+    if(r.gone) return;
+    doc = r.doc; url = r.blob;
+  }catch(e){ doc = null; if(e instanceof PrsFatal) fatal = e; }
+  if(PRS_VIEW.open!==my || !host.isConnected){ try{ doc && doc.destroy(); }catch(_){} return; }
+  if(!doc){
+    if(fatal){ host.innerHTML = `<div class="prs-note">Не удалось открыть PDF: ${escH(String(fatal.message || fatal))}</div>`; return; }
+    /* pdf.js не справился — показываем браузером: для этого нужен файл целиком. */
+    try{ url = url || await prsBlobUrl(row); }
+    catch(e){ if(PRS_VIEW.open===my && host.isConnected) host.innerHTML = `<div class="prs-note">Не удалось открыть PDF: ${escH(String((e && e.message) || e))}</div>`; return; }
+    if(PRS_VIEW.open===my && host.isConnected) prsFallback(host, url, row);
     return;
   }
-  if(PRS_VIEW.open!==my || !host.isConnected) return;
-  let doc = null;
-  try{
-    const lib = await prsPdfLib();
-    doc = await lib.getDocument({ url, isEvalSupported:false }).promise;
-  }catch(_){ doc = null; }
-  if(PRS_VIEW.open!==my || !host.isConnected){ try{ doc && doc.destroy(); }catch(_){} return; }
-  if(!doc){ prsFallback(host, url, row); return; }
   prsDeck(host, doc, row, url, opts);
 }
 
@@ -55460,7 +55470,8 @@ function prsDeck(host, doc, row, url, opts){
       <div class="prs-dr">
         <button type="button" class="prs-db prs-tg" title="Миниатюры слайдов" aria-label="Миниатюры слайдов" aria-pressed="false">${PRS_DIC.grid}</button>
         <button type="button" class="prs-db prs-fs" title="Во весь экран · F" aria-label="Во весь экран">${PRS_DIC.full}</button>
-        <a class="prs-db" href="${url}" download="${escH(fname)}" title="Скачать PDF" aria-label="Скачать PDF">${PRS_DIC.dl}</a>
+        ${url ? `<a class="prs-db prs-dlb" href="${url}" download="${escH(fname)}" title="Скачать PDF" aria-label="Скачать PDF">${PRS_DIC.dl}</a>`
+              : `<button type="button" class="prs-db prs-dlb" title="Скачать PDF" aria-label="Скачать PDF">${PRS_DIC.dl}</button>`}
         ${opts.modal ? '<button type="button" class="prs-db prs-x" title="Закрыть" aria-label="Закрыть">×</button>' : ''}
       </div>
     </div>
@@ -55471,6 +55482,22 @@ function prsDeck(host, doc, row, url, opts){
   const D = { el, doc, n, page:1, seq:0, task:null, pre:null, preT:0, cache:new Map(), row, go:null, full:null, ro:null, io:null, rt:0, dead:false, size:'' };
   PRS_VIEW.deck = D;
   const back = opts.modal ? document.activeElement : null;
+  /* Файл открыт по частям — целиком его ещё нет: скачивание собирает его из
+     pdf.js (он докачивает остаток сам), адрес хранилища в разметку не кладём. */
+  if(!url) q('.prs-dlb').addEventListener('click', async ev => {
+    const a = ev.currentTarget; if(a.classList.contains('busy')) return;
+    a.classList.add('busy'); a.setAttribute('aria-busy', 'true');
+    const slow = setTimeout(() => { if(!D.dead) toast('Собираю файл — докачиваю остаток…'); }, 400);
+    try{
+      const data = await doc.getData();
+      clearTimeout(slow);
+      if(D.dead) return;
+      const u = URL.createObjectURL(new Blob([data], { type:'application/pdf' }));
+      const t = document.createElement('a'); t.href = u; t.download = fname; document.body.appendChild(t); t.click(); t.remove();
+      setTimeout(() => { try{ URL.revokeObjectURL(u); }catch(_){} }, 60000);
+    }catch(_){ clearTimeout(slow); if(!D.dead) toast('Не удалось собрать файл — попробуйте ещё раз'); }
+    a.classList.remove('busy'); a.removeAttribute('aria-busy');
+  });
   if(opts.modal) q('.prs-x').addEventListener('click', () => { pd2Close(); try{ back && back.focus && back.focus(); }catch(_){} });
 
   /* Ссылки слайда: внешние — только http(s) и почта, в новой вкладке; внутренние
@@ -55732,6 +55759,198 @@ function prsDeck(host, doc, row, url, opts){
   }
   D.go(1); draw();
   try{ el.focus({ preventScroll:true }); }catch(_){}
+}
+/* ═══ PDF по частям ═══
+   Раньше плеер сначала скачивал файл целиком и только потом показывал первый
+   слайд: стратегия в 13 МБ при 8–9 Мбит/с — 12 секунд пустого экрана.
+   pdf.js умеет брать файл кусками, но сам решает, можно ли, по заголовкам
+   Accept-Ranges/Content-Range — а хранилище Supabase их браузеру не открывает
+   (куски отдаёт — 206, — а заголовки прячет). Поэтому куски подаём мы.
+
+   Файл храним ровными кусками по PRS_CHUNK (pdf.js сам просит куски по этой
+   сетке): что уже есть — отдаём из памяти, чего нет — качаем одним запросом
+   только недостающее. Первый запрос — хвост файла без конца (bytes=N-): там
+   оглавление PDF, и по нему же узнаём настоящий размер (в базе он мог
+   разойтись с файлом). Хранилище Range не поняло — пришёл весь файл, держим
+   его так же. Хвоста нет (416) — качаем целиком, как раньше.
+
+   Связь оборвалась посреди файла — повторяем с растущей паузой, пока плеер
+   открыт: pdf.js не умеет «не получил кусок», он ждёт, и без повторов слайд
+   остался бы пустым навсегда. Ссылка живёт две минуты (как и раньше),
+   просроченную подписываем заново. Память — в байтах: PRS_PARTS_BUDGET на
+   все файлы, старые вытесняются; выход из кабинета всё забывает. */
+const PRS_CHUNK = 512 * 1024, PRS_STREAM_MIN = 1.5 * 1048576, PRS_PARTS_BUDGET = 60 * 1048576;
+class PrsFatal extends Error {}
+function prsParts(row){
+  const id = String(row.id), P = PRS_VIEW.parts;
+  if(!P[id]) P[id] = { size:0, chunks:new Map(), bytes:0, sig:null, at:0 };
+  PRS_VIEW.partsOrder = PRS_VIEW.partsOrder.filter(k => k!==id && P[k]).concat([id]);
+  return P[id];
+}
+function prsPartsTrim(){
+  let total = 0; for(const k of PRS_VIEW.partsOrder) total += (PRS_VIEW.parts[k] || {}).bytes || 0;
+  while(total > PRS_PARTS_BUDGET && PRS_VIEW.partsOrder.length > 1){
+    const k = PRS_VIEW.partsOrder.shift(); total -= (PRS_VIEW.parts[k] || {}).bytes || 0; delete PRS_VIEW.parts[k];
+  }
+}
+function prsForget(){
+  /* Выход: открытая загрузка обрывается (alive() станет ложным, транспорт —
+     abort), иначе она докачивала бы файл и подписывала ссылки уже от имени
+     того, кто войдёт следом. */
+  PRS_VIEW.open = (PRS_VIEW.open | 0) + 1;
+  try{ prsDeckDrop(); }catch(_){}
+  PRS_VIEW.cl = null; PRS_VIEW.clPass = null; PRS_VIEW.clTab = {}; PRS_VIEW.clPassTab = {};
+  PRS_VIEW.parts = {}; PRS_VIEW.partsOrder = [];
+  for(const id of Object.keys(PRS_VIEW.cache)){ const pr = PRS_VIEW.cache[id]; if(pr) pr.then(u => { try{ URL.revokeObjectURL(u); }catch(_){} }, () => {}); }
+  PRS_VIEW.cache = {}; PRS_VIEW.order = [];
+}
+async function prsSign(row, st, fresh){
+  if(!fresh && st.sig && Date.now() - st.at < 90 * 1000) return st.sig;
+  const { data, error } = await SB.storage.from(PRS_BUCKET).createSignedUrl(row.storage_path, 120);
+  if(error || !data || !data.signedUrl){
+    /* Отказ сервера (нет доступа, нет файла) — окончательно; без ответа
+       сервера — это связь: повторяем, как любой сбой сети. */
+    const code = error && (error.status || error.statusCode);
+    if(!error || code===400 || code===401 || code===403 || code===404 || /not.?found|denied|unauthori/i.test(String(error.message || '')))
+      throw new PrsFatal('файл вам больше не открыт');
+    throw new Error('нет связи');
+  }
+  st.sig = data.signedUrl; st.at = Date.now();
+  return st.sig;
+}
+/* Положить скачанное [b, b+len) по кускам сетки. */
+function prsPut(st, b, d){
+  for(let o = 0; o < d.length; ){
+    const k = Math.floor((b + o) / PRS_CHUNK), cb = k * PRS_CHUNK, ce = Math.min(cb + PRS_CHUNK, st.size || Infinity);
+    const take = Math.min(ce - (b + o), d.length - o);
+    if((b + o)===cb && take===ce - cb && !st.chunks.has(k)){ st.chunks.set(k, d.slice(o, o + take)); st.bytes += take; }
+    o += take;
+  }
+}
+/* [b, e) из памяти — если все куски на месте; иначе null. */
+function prsHave(st, b, e){
+  const k0 = Math.floor(b / PRS_CHUNK), k1 = Math.floor((e - 1) / PRS_CHUNK);
+  const out = new Uint8Array(e - b);
+  for(let k = k0; k <= k1; k++){
+    const c = st.chunks.get(k); if(!c) return null;
+    const cb = k * PRS_CHUNK, from = Math.max(b, cb), to = Math.min(e, cb + c.length);
+    out.set(c.subarray(from - cb, to - cb), from - b);
+  }
+  return out;
+}
+/* Один запрос к хранилищу. Range с концом — кусок ровно такой длины;
+   без конца (e = null) — хвост. Возвращает { d, status }. */
+async function prsFetch(row, st, b, e, signal, fresh){
+  const url = await prsSign(row, st, fresh);
+  let r;
+  try{ r = await fetch(url, { headers:{ Range:'bytes=' + b + '-' + (e==null ? '' : e - 1) }, signal }); }
+  catch(x){ if(signal && signal.aborted) throw x; throw new Error('нет связи'); }
+  if(r.status===416) return { status:416 };
+  if(r.status===403 || r.status===404) throw new PrsFatal('файл вам не открыт (' + r.status + ')');
+  if(r.status===400 || r.status===401){ const x = new Error('ссылка истекла'); x.expired = true; throw x; }
+  if(!r.ok) throw new Error('файл не отдался (' + r.status + ')');
+  const d = new Uint8Array(await (await r.blob()).arrayBuffer());
+  return { d, status:r.status };
+}
+/* Хвост файла: три попытки, потом — путь «целиком». */
+async function prsTail(row, st, tb){
+  let err = null;
+  for(let i = 0; i < 3; i++){
+    try{ return await prsFetch(row, st, tb, null, null, !!(err && err.expired)); }
+    catch(x){ if(x instanceof PrsFatal) throw x; err = x; if(i < 2) await new Promise(res => setTimeout(res, 500 * (i + 1))); }
+  }
+  throw err;
+}
+/* Кусок для pdf.js: из памяти или из хранилища, с повторами, пока плеер жив.
+   Качаем только недостающее, и проверяем длину: неполный ответ pdf.js не
+   засчитает и будет ждать вечно. */
+async function prsServe(row, st, b, e, live){
+  for(let i = 0, wait = 500, expired = false, bad400 = 0; ; i++){
+    const have = prsHave(st, b, e); if(have) return have;
+    if(!live.ok) throw new Error('закрыто');
+    let k0 = Math.floor(b / PRS_CHUNK), k1 = Math.floor((e - 1) / PRS_CHUNK);
+    while(k0 <= k1 && st.chunks.has(k0)) k0++;
+    while(k1 >= k0 && st.chunks.has(k1)) k1--;
+    const fb = k0 * PRS_CHUNK, fe = Math.min((k1 + 1) * PRS_CHUNK, st.size);
+    try{
+      const r = await prsFetch(row, st, fb, fe, live.ac.signal, expired);
+      expired = false;
+      if(r.status===200){
+        if(r.d.length===st.size){ prsPut(st, 0, r.d); continue; }                       // Range не понят — пришёл весь файл
+        throw new PrsFatal('файл в хранилище изменился — откройте заново');               // качать его целиком по кругу не будем
+      }
+      if(r.status!==206 || r.d.length!==fe - fb) throw new Error('кусок неполный');
+      prsPut(st, fb, r.d); prsPartsTrim(); live.fails = 0; bad400 = 0;
+    }catch(x){
+      if(x instanceof PrsFatal || live.ac.signal.aborted) throw x;
+      if(x.expired && ++bad400 >= 3) throw new PrsFatal('файл вам больше не открыт');   // 400 и после новой подписи — не просрочка
+      expired = !!x.expired;
+      live.fails = (live.fails | 0) + 1;
+      if(live.fails===2 && live.onNet) live.onNet();
+      await new Promise(res => setTimeout(res, wait)); wait = Math.min(wait * 2, 8000);
+    }
+  }
+}
+/* Открыть документ. Возвращает { doc, blob } — blob, только когда файл пришёл
+   целиком (его и показывает рамка браузера, если pdf.js не справится).
+   alive() — ещё ли нужен результат: нет — задача pdf.js уничтожается. */
+async function prsLoadDoc(row, lib, alive, onNet, onFatal){
+  const st = prsParts(row);
+  /* Файл уже в памяти, но давно: доступ мог закрыться (агентство сняло отметку
+     «Клиенту»). Проверяем новой подписью — без сети показываем, что есть. */
+  if(st.size && Date.now() - st.at > 90 * 1000){
+    try{ await prsSign(row, st, true); }
+    catch(x){ if(x instanceof PrsFatal){ delete PRS_VIEW.parts[String(row.id)]; const pr = PRS_VIEW.cache[String(row.id)]; delete PRS_VIEW.cache[String(row.id)]; if(pr) pr.then(u => { try{ URL.revokeObjectURL(u); }catch(_){} }, () => {}); throw x; } }
+  }
+  const dbSize = +row.size_bytes || 0;
+  if(st.size || dbSize >= PRS_STREAM_MIN){
+    if(!st.size){
+      const tb = Math.floor((dbSize - 1) / PRS_CHUNK) * PRS_CHUNK;
+      let tail = null;
+      try{ tail = await prsTail(row, st, tb); }catch(x){ if(x instanceof PrsFatal) throw x; tail = null; }
+      if(tail && tail.status===206 && tail.d.length > 0){ st.size = tb + tail.d.length; prsPut(st, tb, tail.d); }
+      else if(tail && tail.status===200){ st.size = tail.d.length; prsPut(st, 0, tail.d); }
+      prsPartsTrim();
+    }
+    if(st.size){
+      const live = { ok:true, ac:new AbortController(), fails:0, onNet };
+      const T = new lib.PDFDataRangeTransport(st.size, null);
+      T.requestDataRange = (b, e) => {
+        /* prsHave отдаёт копию: pdf.js забирает переданный буфер себе (в воркер). */
+        prsServe(row, st, b, e, live).then(d => { if(live.ok) T.onDataRange(b, d); },
+          x => { if(x instanceof PrsFatal && live.ok && onFatal){ live.ok = false; onFatal(x); } });
+      };
+      T.abort = () => { live.ok = false; try{ live.ac.abort(); }catch(_){} };
+      const task = lib.getDocument({ range:T, rangeChunkSize:PRS_CHUNK, disableAutoFetch:false, disableStream:true, isEvalSupported:false });
+      /* Не открылся за 30 с даже с повторами — сдаёмся на путь «целиком». */
+      const timer = new Promise((_, rej) => setTimeout(() => rej(new Error('долго')), 30000));
+      try{
+        const doc = await Promise.race([task.promise, timer]);
+        if(!alive()){ try{ task.destroy(); }catch(_){} return { doc:null, blob:null, gone:true }; }
+        const whole = prsHave(st, 0, st.size);
+        return { doc, blob: whole ? await prsBlobKeep(row, whole) : null };
+      }catch(x){
+        try{ task.destroy(); }catch(_){}
+        if(!alive()) return { doc:null, blob:null, gone:true };
+      }
+    }
+  }
+  const blob = await prsBlobUrl(row);
+  const task = lib.getDocument({ url:blob, isEvalSupported:false });
+  const doc = await task.promise;
+  if(!alive()){ try{ task.destroy(); }catch(_){} return { doc:null, blob:null, gone:true }; }
+  return { doc, blob };
+}
+/* Файл пришёл целиком — копия во вкладке в том же запасе, что у prsBlobUrl:
+   отзывается при вытеснении, а не висит до закрытия вкладки. */
+function prsBlobKeep(row, data){
+  const id = String(row.id);
+  if(!PRS_VIEW.cache[id]){
+    PRS_VIEW.cache[id] = Promise.resolve(URL.createObjectURL(new Blob([data], { type:'application/pdf' })));
+    PRS_VIEW.order = PRS_VIEW.order.filter(k => k!==id).concat([id]);
+    while(PRS_VIEW.order.length > 3){ const old = PRS_VIEW.order.shift(), pr = PRS_VIEW.cache[old]; delete PRS_VIEW.cache[old]; if(pr) pr.then(u => { try{ URL.revokeObjectURL(u); }catch(_){} }, () => {}); }
+  }
+  return PRS_VIEW.cache[id];
 }
 /* Копия файла во вкладке. Держим три последних: PDF бывает по 50 МБ, и копить
    их до закрытия вкладки нельзя. Повторное открытие во время скачивания ждёт

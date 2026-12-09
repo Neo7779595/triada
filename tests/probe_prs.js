@@ -404,7 +404,7 @@ const SNAP = () => {
     window.CLP = Object.assign({ id: 'p1', name: 'APOLO', reports: [], documents: [], approvals: [], cl_hidden: [], board: null, views: {}, presentations: [] }, P);
     window.__xss = 0;
     /* Новый вход — новая вкладка: копии файлов прежнего пользователя не в счёт. */
-    PRS_VIEW.cache = {};
+    PRS_VIEW.cache = {}; PRS_VIEW.parts = {};
   }, { P, FAKE_SRC: FAKE.toString() });
   const strat = PRS.filter(x => x.section === 'strategy' && x.client_visible);
   await CLIENT({ views: { strategy: 'pdf' }, presentations: strat });
@@ -642,10 +642,10 @@ const SNAP = () => {
 
   const K6 = await page.evaluate(async () => {
     const keep = window.__pdf; window.__pdf = btoa('not a pdf file');
-    PRS_VIEW.cache = {}; PRS_VIEW.cl = null; renderClBoard();
+    PRS_VIEW.cache = {}; PRS_VIEW.parts = {}; PRS_VIEW.cl = null; renderClBoard();
     for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-frame, #content-cl .prs-note a'); i++) await new Promise(r => setTimeout(r, 100));
     const r = { рамка: !!document.querySelector('#content-cl .prs-frame'), текст: document.getElementById('content-cl').textContent.trim().slice(0, 80) };
-    window.__pdf = keep; PRS_VIEW.cache = {};
+    window.__pdf = keep; PRS_VIEW.cache = {}; PRS_VIEW.parts = {};
     return r;
   });
   ok('pdf.js не открыл файл — он всё равно показан рамкой браузера', K6.рамка, K6);
@@ -673,7 +673,7 @@ const SNAP = () => {
     let m = null; for (let i = 0; i < 30; i++) { m = document.querySelector('.prs-viewer').getBoundingClientRect(); if (Math.round(m.top) === 0) break; await new Promise(res => setTimeout(res, 50)); }
     r.окно = Math.round(m.height); r.экран = window.innerHeight; r.сверху = Math.round(m.top);
     /* pdf.js не справился — на телефоне кнопка, а не пустая рамка. */
-    pd2Close(); window.__pdf = btoa('not a pdf'); PRS_VIEW.cache = {}; PRS_VIEW.cl = null; renderClBoard();
+    pd2Close(); window.__pdf = btoa('not a pdf'); PRS_VIEW.cache = {}; PRS_VIEW.parts = {}; PRS_VIEW.cl = null; renderClBoard();
     for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-note a, #content-cl .prs-frame'); i++) await new Promise(res => setTimeout(res, 100));
     r.кнопка = !!document.querySelector('#content-cl .prs-note a[href^="blob:"]'); r.рамка = !!document.querySelector('#content-cl .prs-frame');
     return r;
