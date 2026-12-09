@@ -1,0 +1,43 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - name: Ключа нет — ревью пропущено
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::Добавьте секрет ANTHROPIC_API_KEY в настройках репозитория, чтобы включить AI-ревью."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        if: env.HAS_KEY == 'true'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Сделай ревью этого PR в репозитории ${{ github.repository }}, PR #${{ github.event.pull_request.number }}.
+            Сверяй изменения с правилами из CLAUDE.md и tests/README.md.
+            index.html огромный: читай только изменённые места и функции вокруг них.
+            Особое внимание: данные в innerHTML только через escH; права не держатся на одном интерфейсе —
+            для новых таблиц и запросов в PR описаны политики RLS; суммы и оплаты видят только роли с правом;
+            у нового поведения есть проба; tests/known_failures.txt не пополнился; нет секретов.
+            Пиши находки комментариями к строкам. В итоговом комментарии — список по важности:
+            «Блокирует», «Стоит исправить», «Мелочь». Пиши по-русски.
+          claude_args: "--max-turns 15"
