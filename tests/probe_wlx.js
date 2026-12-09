@@ -32,7 +32,10 @@ const setup = () => {
 
 (async () => {
   const b = await chromium.launch();
-  const page = await b.newPage({ viewport: { width: 1600, height: 950 } });
+  /* «Уменьшить движение»: счётчики не «накручиваются» с нуля, а сразу
+     показывают итог (animateCounters это уважает). Пробе нужны итоговые числа
+     и раскладка, а не анимация — так нечего и ждать. */
+  const page = await b.newPage({ viewport: { width: 1600, height: 950 }, reducedMotion: 'reduce' });
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
@@ -49,17 +52,11 @@ const setup = () => {
     return { before, after, hasSum: !!document.querySelector('#content-ag .wlx-sum') };
   });
   console.log('    TEAM до/после renderTeam: ' + JSON.stringify(dbg));
-  /* числа в счётчиках «накручиваются» с нуля (animateCounters) — читать их
-     раньше бессмысленно: увидим промежуточный кадр. Ждём не по секундомеру
-     (под нагрузкой всей сборки 1100 мс не хватало, и доли ловились как
-     33/33/33 вместо 34/33/33), а пока картинка не перестанет меняться. */
-  await page.waitForFunction(() => {
-    const txt = [...document.querySelectorAll('#content-ag .wlx-sum .wlx-s')].map(s => s.textContent).join('|');
-    const prev = window.__wlxPrev; window.__wlxPrev = txt;
-    if (prev !== txt) { window.__wlxSame = 0; return false; }
-    window.__wlxSame = (window.__wlxSame || 0) + 1;
-    return window.__wlxSame >= 2;
-  }, { timeout: 8000, polling: 150 });
+  /* Анимации нет — но перерисовку запускает наблюдатель через кадр:
+     дожидаемся, пока полоса появится и в ней будут проценты. */
+  await page.waitForFunction(() => document.querySelectorAll('#content-ag .wlx-sum .wlx-s .v small').length >= 3, { timeout: 8000 });
+  ok('счётчики сразу показывают итог — без «накрутки» при уменьшенном движении',
+    await page.evaluate(() => { const c = document.getElementById('content-ag'); return !c.__cntJobs; }));
 
   console.log('\n[A] полоса счётчиков');
   const sum = await page.evaluate(() => {
