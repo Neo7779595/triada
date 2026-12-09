@@ -32988,7 +32988,13 @@ async function renderClContent(){
      этом не должен терять место: помним, какой лист он смотрел и какой месяц
      выбрал — если они ещё существуют. */
   const _prev=window.CL_CP||null;
-  const _want=(_prev&&_prev.shares&&_prev.shares[_prev.sel])?_prev.shares[_prev.sel].sheet_id:null;
+  /* Какой лист открыт — берём сам лист (cp.cur), а не его номер: номер cp.sel
+     считается по видимому списку (новые сверху, с фильтром месяца), а shares
+     пришли из базы от старых к новым. По номеру при двух таблицах клиент,
+     открыв вторую, после возврата в окно попадал обратно в первую. */
+  /* Перечитали, а клиент тем временем ушёл из раздела — cur не выставлен,
+     но выбор лежит в want прошлого раза: берём его, а не номер. */
+  const _want=(_prev&&((_prev.cur&&_prev.cur.sheet_id)||_prev.want))||null;
   const _m0=clCpMonths(shares);
   /* Месяц сам собой больше не выбирается: у клиента теперь несколько таблиц,
      и открывать раздел уже отфильтрованным — значит прятать половину. */
@@ -33970,7 +33976,7 @@ function clCpComment(rowId,v){ clCpSave(rowId,{comment:v}); }
 /* Открытый лист берём из cp.cur: номер cp.sel считается по видимому списку —
    он отсортирован и отфильтрован по месяцу, и в исходных долях под этим
    номером лежит другой лист. Решение уходило не туда, где его поставили. */
-function clCpCur(){ const cp=window.CL_CP; if(!cp||!cp.shares||!cp.shares.length)return null; return cp.cur||cp.shares[cp.sel]||cp.shares[0]||null; }
+function clCpCur(){ const cp=window.CL_CP; if(!cp||!cp.shares||!cp.shares.length)return null; return cp.cur||(cp.want&&cp.shares.find(function(s){ return s.sheet_id===cp.want; }))||null; }   /* по номеру нельзя — решение ушло бы на чужой лист */
 async function clCpSave(rowId,patch){
   const P=window.CLP, cp=window.CL_CP; if(!P||!cp)return;
   const cur=clCpCur(); if(!cur)return;

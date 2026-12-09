@@ -43,9 +43,11 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
 
   /* ─────────── кабинет клиента ─────────── */
   await page.evaluate(({ IDA, IDB }) => {
+    /* Порядок — как отдаёт база: от старых к новым (order by shared_at).
+       На экране вкладки наоборот — новые сверху. */
     const shares = [
-      { sheet_id: 'sA', name: 'Декабрь', shared_at: '2026-12-09T10:00:00Z', data: { name: 'Декабрь', cols: [], rows: [], gs: { id: IDA, book: 'Контент-план', gid: 1 } } },
       { sheet_id: 'sB', name: 'Бриф', shared_at: '2026-12-08T10:00:00Z', data: { name: 'Бриф', cols: [], rows: [], gs: { id: IDB, book: 'Бриф', gid: null } } },
+      { sheet_id: 'sA', name: 'Декабрь', shared_at: '2026-12-09T10:00:00Z', data: { name: 'Декабрь', cols: [], rows: [], gs: { id: IDA, book: 'Контент-план', gid: 1 } } },
     ];
     window.__sel = 0;
     const tbl = { content_shares: shares, content_approvals: [] };
@@ -101,6 +103,26 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   ok('вернулись на первый — он уже загружен, мгновенно', n(IDA) === b0, loads);
   const bVis = await page.evaluate(IDA => { const f = document.querySelector('#content-cl .clcp-gscard iframe'); return f && f.src.indexOf(IDA) >= 0 && document.querySelectorAll('#content-cl iframe').length; }, IDA);
   ok('на экране ровно одно окно — открытого листа', bVis === 1, bVis);
+  /* Клиент кликнул в таблицу Google, потом обратно по вкладке — окно браузера
+     получает фокус, раздел перечитывается. Открытым должен остаться выбранный лист. */
+  const bKeep = await page.evaluate(async () => { window.dispatchEvent(new Event('focus'));
+    await new Promise(r => setTimeout(r, 500));
+    return { on: (document.querySelector('#content-cl .clcp-tab.on') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
+  ok('после возврата в окно открыт тот лист, что выбран, — а не соседний', /Декабрь/.test(bKeep.on || '') && (bKeep.src || '').indexOf(IDA) >= 0, bKeep);
+  await page.evaluate(() => { const t = [...document.querySelectorAll('#content-cl .clcp-tab')].find(x => /Бриф/.test(x.textContent)); t.click(); });
+  await page.waitForTimeout(300);
+  const bKeep2 = await page.evaluate(async () => { window.dispatchEvent(new Event('focus'));
+    await new Promise(r => setTimeout(r, 500));
+    return { on: (document.querySelector('#content-cl .clcp-tab.on') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
+  ok('и для второй таблицы тоже — выбрали «Бриф», вернулись в окно, открыт «Бриф»', /Бриф/.test(bKeep2.on || '') && (bKeep2.src || '').indexOf(IDB) >= 0, bKeep2);
+  await page.evaluate(() => { const t = [...document.querySelectorAll('#content-cl .clcp-tab')].find(x => /Декабрь/.test(x.textContent)); t.click(); });
+  await page.waitForTimeout(300);
+  /* Клиент в таблице Google жмёт «Обзор»: окно получает фокус (раздел начал
+     перечитываться) и тут же меняется раздел. Вернулся — открыт его лист. */
+  const bKeep3 = await page.evaluate(async () => { window.dispatchEvent(new Event('focus')); clNav('overview');
+    await new Promise(r => setTimeout(r, 500)); clNav('content'); await new Promise(r => setTimeout(r, 500));
+    return { on: (document.querySelector('#content-cl .clcp-tab.on') || {}).textContent }; });
+  ok('ушли в другой раздел, пока раздел перечитывался, — вернулись к своему листу', /Декабрь/.test(bKeep3.on || ''), bKeep3);
 
   const Z = await page.evaluate(() => { clCpZoomStep(1); const f = document.querySelector('#content-cl .clcp-gscard iframe'); const r = f.style.transform; clCpZoomStep(0); return r; });
   ok('масштаб действует на сбережённое окно', /scale\(1\.\d+\)/.test(Z), Z);
