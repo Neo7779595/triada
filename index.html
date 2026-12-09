@@ -7349,6 +7349,13 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-up{display:inline-flex;align-items:center;gap:8px}
 .prs-up svg{width:16px;height:16px}
 .prs-month{display:flex;flex-direction:column;gap:8px}
+.ssw{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(6,8,10,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ssw-card{max-width:440px;width:100%;padding:28px 26px 24px;border-radius:var(--r-lg);background:var(--bg-1);border:1px solid var(--line-2);box-shadow:0 28px 64px -24px rgba(0,0,0,.8);text-align:center}
+.ssw-ic{width:48px;height:48px;margin:0 auto 14px;border-radius:14px;display:grid;place-items:center;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-line)}
+.ssw-ic svg{width:24px;height:24px}
+.ssw-card h3{margin:0 0 8px;font-size:var(--fs-4);color:var(--txt)}
+.ssw-card p{margin:0 0 20px;font-size:var(--fs-2);line-height:1.55;color:var(--txt-2)}
+.ssw-go{width:100%;justify-content:center}
 .cl-pass-sw .prs-clsw{justify-content:flex-start;padding:0;margin-bottom:16px;border-bottom:0;background:none}
 .prs-month-h{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .prs-month-h .m{font-size:var(--fs-3);font-weight:600;color:var(--txt)}
@@ -53641,6 +53648,47 @@ async function _sessionAlive(force){
   finally{ _liveBusy = 0; }
 }
 window._sessionAlive = _sessionAlive;
+
+/* ═══ Смена аккаунта в другой вкладке ═══
+   Вход общий на весь браузер: он лежит в localStorage. Вошли в другой вкладке
+   под другим аккаунтом (агентство ↔ клиент, другой сотрудник) — эта вкладка
+   продолжает показывать прежний кабинет, а запросы уже идут от нового. Отсюда
+   «не могу загрузить PDF»: база отвечала отказом правил, хотя на экране —
+   кабинет агентства. Вышли в другой вкладке — то же самое, только без входа.
+
+   Ловим событие storage по ключу сессии (оно приходит только из других
+   вкладок) и закрываем кабинет окном «обновите страницу». Выходить отсюда
+   нельзя: выход общий и выкинул бы и ту вкладку. Обновление токена того же
+   человека — не смена, его пропускаем. */
+function sswUser(raw){
+  try{
+    const v = raw ? JSON.parse(raw) : null;
+    const u = v && (v.user || (v.currentSession && v.currentSession.user) || (v.session && v.session.user));
+    return u && u.id ? String(u.id) : '';
+  }catch(_){ return null; }                           // не разобрали — не гадаем
+}
+function sswOnStorage(e){
+  if(!e || !/^sb-.+-auth-token$/.test(e.key || '')) return;
+  const me = (typeof window.tMe==='function' && window.tMe()) || null;
+  if(!me || !me.id || !_cabOpen()) return;
+  const uid = sswUser(e.newValue);
+  if(uid===null || uid===String(me.id)) return;
+  sswShow(uid ? 'other' : 'out');
+}
+function sswShow(kind){
+  if(document.getElementById('ssw')) return;
+  const t = kind==='out'
+    ? ['Вы вышли в другой вкладке', 'Эта вкладка больше не связана с вашим входом. Обновите её, чтобы войти снова.']
+    : ['В другой вкладке вошли в другой аккаунт', 'Вход общий для всех вкладок браузера, поэтому эта вкладка уже работает от имени нового аккаунта. Чтобы ничего не сохранилось не туда, обновите её — откроется кабинет того, кто вошёл.'];
+  const el = document.createElement('div');
+  el.id = 'ssw'; el.className = 'ssw'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ssw-h');
+  el.innerHTML = '<div class="ssw-card"><div class="ssw-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5"/><path d="M15 12.5h6.5M18.5 9.5l3 3-3 3"/></svg></div>'
+    + '<h3 id="ssw-h">' + escH(t[0]) + '</h3><p>' + escH(t[1]) + '</p>'
+    + '<button type="button" class="btn-add ssw-go" onclick="location.reload()">Обновить страницу</button></div>';
+  document.body.appendChild(el);
+  try{ el.querySelector('.ssw-go').focus(); }catch(_){}
+}
+window.addEventListener('storage', sswOnStorage);
 
 (function(){
   if(typeof window==='undefined') return;
