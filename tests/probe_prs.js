@@ -153,7 +153,7 @@ const SNAP = () => {
   const A = await page.evaluate(SNAP);
   ok('сверху два вида: доска Miro и PDF-презентации', A.под.length === 2 && A.под[0] === 'Доска Miro' && /^PDF-презентации/.test(A.под[1]), A.под);
   ok('пока клиенту показана доска, открыта доска', A.подOn[0] === 'Доска Miro' && A.доска, A);
-  ok('клиенту можно показать доску, PDF или ничего', JSON.stringify(A.клиент) === JSON.stringify(['Доску Miro', 'PDF', 'Ничего']), A.клиент);
+  ok('клиенту можно показать доску, PDF, доску и PDF на выбор, или ничего', JSON.stringify(A.клиент) === JSON.stringify(['Доску Miro', 'PDF', 'Доску и PDF', 'Ничего']), A.клиент);
   ok('выбрано то, что клиент видит сейчас — доску', JSON.stringify(A.клиентOn) === '["Доску Miro"]', A.клиентOn);
   ok('у доски больше нет отдельного тумблера «Показывать клиенту»', !A.старыйТумблер);
   ok('рядом с PDF — сколько их в стратегии: 4, SMM не считаются', A.счётчик === '4', A.счётчик);
@@ -480,6 +480,69 @@ const SNAP = () => {
     return { рамка: !!fr, src: fr && fr.getAttribute('src') };
   });
   ok('если плеер не загрузился — PDF всё равно показан рамкой браузера', J3.рамка && /^blob:/.test(J3.src || ''), J3);
+
+  console.log('\n[L] «Доску и PDF» — клиенту на выбор');
+  await AGENCY(page, { clv: {}, boardVisible: true });
+  const L1 = await page.evaluate(async () => {
+    window.__log = []; window.__gi = [];
+    const both = () => document.querySelector('#pd-body .prs-cl button[data-k="both"]');
+    if (!both()) return { нет: true };
+    both().click(); await new Promise(r => setTimeout(r, 150));
+    return { rpc: window.__log.filter(l => l.t === 'rpc').map(l => l.p), gi: window.__gi.map(g => g.body.on),
+      on: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.textContent.trim()) };
+  });
+  ok('выбор «Доску и PDF» пишет режим both', JSON.stringify(L1.rpc) === '[{"pid":"p1","key":"strategy","val":"both"}]', L1);
+  ok('доска при этом остаётся открытой клиенту', !(L1.gi || []).includes('0'), L1);
+  ok('на экране выбрано «Доску и PDF»', JSON.stringify(L1.on) === '["Доску и PDF"]', L1);
+  const L2 = await page.evaluate(async () => {
+    window.__gi = []; window.__log = [];
+    document.querySelector('#pd-body .prs-cl button[data-k="pdf"]').click(); await new Promise(r => setTimeout(r, 150));
+    const toPdf = window.__gi.map(g => g.body.on);
+    PROJECTS[0]._miro.client_visible = false; renderPd();
+    const eff = [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.textContent.trim());
+    window.__gi = [];
+    document.querySelector('#pd-body .prs-cl button[data-k="both"]').click(); await new Promise(r => setTimeout(r, 150));
+    return { toPdf, eff, back: window.__gi.map(g => g.body.on) };
+  });
+  ok('из «Доску и PDF» в «PDF» — доска закрывается клиенту', JSON.stringify(L2.toPdf) === '["0"]', L2);
+  ok('в «Доску и PDF» из PDF с закрытой доской — доска открывается', JSON.stringify(L2.back) === '["1"]', L2);
+
+  await CLIENT({ views: { strategy: 'both' }, presentations: strat, board: { board_id: 'uXjVBOARD', name: 'Доска', client_visible: true } });
+  const L3 = await page.evaluate(async () => {
+    try { localStorage.removeItem('prs-cl-tab:p1'); } catch (_) {}
+    PRS_VIEW.clTab = null; PRS_VIEW.cl = null;
+    clNav('board');
+    for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    const h = document.getElementById('content-cl');
+    const r = { вкладки: [...h.querySelectorAll('.prs-clseg button')].map(e => e.textContent.trim()), on: (h.querySelector('.prs-clseg button.on') || {}).textContent,
+      слайд: !!h.querySelector('.prs-cv'), miro: !!h.querySelector('iframe[src*="miro.com"]') };
+    h.querySelector('.prs-clseg button[data-k="miro"]').click(); await new Promise(res => setTimeout(res, 100));
+    r.послеMiro = { miro: !!h.querySelector('iframe[src*="miro.com/app/live-embed/uXjVBOARD"]'), слайд: !!h.querySelector('.prs-cv'), плеер: PRS_VIEW.deck };
+    /* выбор запоминается: снова зашли в раздел — открыта доска */
+    PRS_VIEW.clTab = null; clNav('overview'); clNav('board'); await new Promise(res => setTimeout(res, 100));
+    r.запомнил = (h.querySelector('.prs-clseg button.on') || {}).textContent;
+    h.querySelector('.prs-clseg button[data-k="pdf"]').click();
+    for (let i = 0; i < 60 && !h.querySelector('.prs-cv'); i++) await new Promise(res => setTimeout(res, 100));
+    r.обратно = !!h.querySelector('.prs-cv');
+    return r;
+  });
+  ok('у клиента переключатель «Презентации | Доска Miro»', JSON.stringify(L3.вкладки) === '["Презентации","Доска Miro"]', L3);
+  ok('первыми открыты презентации', L3.on === 'Презентации' && L3.слайд && !L3.miro, L3);
+  ok('«Доска Miro» показывает доску, плеер освобождён', L3.послеMiro.miro && !L3.послеMiro.слайд && L3.послеMiro.плеер === null, L3);
+  ok('выбор клиента запоминается', L3.запомнил === 'Доска Miro', L3);
+  ok('и обратно на презентации', L3.обратно, L3);
+
+  await CLIENT({ views: { strategy: 'both' }, presentations: [], board: { board_id: 'uXjVBOARD', name: 'Доска', client_visible: true } });
+  const L4 = await page.evaluate(async () => { clNav('board'); await new Promise(r => setTimeout(r, 100)); const h = document.getElementById('content-cl');
+    return { вкладок: h.querySelectorAll('.prs-clseg').length, miro: !!h.querySelector('iframe[src*="miro.com"]') }; });
+  ok('открытых PDF нет — клиент просто видит доску, без переключателя', L4.вкладок === 0 && L4.miro, L4);
+  await CLIENT({ views: { strategy: 'both' }, presentations: strat, board: null });
+  const L5 = await page.evaluate(async () => { PRS_VIEW.cl = null; clNav('board');
+    for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    const h = document.getElementById('content-cl'); return { вкладок: h.querySelectorAll('.prs-clseg').length, слайд: !!h.querySelector('.prs-cv') }; });
+  ok('доски нет — клиент просто видит презентации, без переключателя', L5.вкладок === 0 && L5.слайд, L5);
+  await CLIENT({ views: { strategy: 'pdf' }, presentations: strat });
+  await page.evaluate(async () => { PRS_VIEW.cl = null; clNav('board'); for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-cv'); i++) await new Promise(r => setTimeout(r, 100)); });
 
   console.log('\n[K] устойчивость плеера');
   const OPEN = () => page.evaluate(async () => {

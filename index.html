@@ -7358,9 +7358,13 @@ button.pd-time:active{transform:translateY(1px)}
 #ov-pd2:has(.prs-viewer) .modal.prs-viewer{height:96vh}
 .prs-vbody{flex:1 1 auto;min-height:0;display:flex}
 #app-cl .prs-clwrap{flex-direction:column}
+.prs-clsw{flex:0 0 auto;display:flex;justify-content:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg-1)}
+.prs-clbody{flex:1 1 auto;min-height:0;display:flex}
+.prs-clbody iframe{flex:1 1 auto;width:100%;min-height:0;border:0;display:block}
 .prs-deck{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg);outline:none}
 .prs-deck:fullscreen{background:#000}
-.prs-deck:focus,.prs-deck:focus-visible{outline:none;box-shadow:none}
+/* Фокус на самом плеере нужен для клавиатуры, рамка вокруг всего слайда — нет. */
+.prs-deck:focus,.prs-deck:focus-visible,#app-cl .prs-deck:focus-visible,#ov-pd2 .prs-deck:focus-visible{outline:none !important;box-shadow:none !important}
 .prs-deck:fullscreen .prs-dbar{background:rgba(10,11,13,.86)}
 .prs-dmain{flex:1 1 auto;min-height:0;display:flex}
 .prs-stage{flex:1 1 auto;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none;touch-action:pan-y pinch-zoom}
@@ -54584,7 +54588,7 @@ const PRS_BUCKET = 'project-presentations';
 const PRS_MAX = 50 * 1024 * 1024;
 const PRS_SEC = {
   strategy: { def:'miro', subs:[['miro','Доска Miro'],['pdf','PDF-презентации']],
-    cl:[['miro','Доску Miro'],['pdf','PDF'],['none','Ничего']], empty:'Презентаций стратегии пока нет' },
+    cl:[['miro','Доску Miro'],['pdf','PDF'],['both','Доску и PDF'],['none','Ничего']], empty:'Презентаций стратегии пока нет' },
   smm: { def:'report', subs:[['report','Отчёты платформы'],['pdf','PDF-отчёты']],
     cl:[['report','Отчёты платформы'],['pdf','PDF']], empty:'PDF-отчётов пока нет' },
 };
@@ -54607,16 +54611,22 @@ function prsMode(p, sec){
   return PRS_SEC[sec].cl.some(c => c[0]===v) ? v : PRS_SEC[sec].def;
 }
 /* Что клиент видит на самом деле. «Доска Miro» — это и режим, и открытая
-   доска: режим без доски (или с закрытой доской) для клиента — «ничего». */
+   доска: режим без доски (или с закрытой доской) для клиента — «ничего»,
+   а «доска и PDF» без открытой доски — просто PDF. */
 function prsEff(p, sec){
   const m = prsMode(p, sec);
-  if(sec==='strategy' && m==='miro' && p && p._miro!==undefined && !(p._miro && p._miro.client_visible)) return 'none';
+  if(sec==='strategy' && p && p._miro!==undefined && !(p._miro && p._miro.client_visible)){
+    if(m==='miro') return 'none';
+    if(m==='both') return 'pdf';
+  }
   return m;
 }
+/* Режимы, в которых клиент получает PDF этого раздела. */
+function prsPdfOn(mode){ return mode==='pdf' || mode==='both'; }
 /* Вкладка открывается на том, что сейчас видит клиент: выбран PDF — сразу список. */
 function prsSubOf(p, sec){
   const k = p.id + ':' + sec;
-  if(!PRS_SUB[k]) PRS_SUB[k] = prsMode(p, sec)==='pdf' ? 'pdf' : PRS_SEC[sec].subs[0][0];
+  if(!PRS_SUB[k]) PRS_SUB[k] = prsPdfOn(prsMode(p, sec)) ? 'pdf' : PRS_SEC[sec].subs[0][0];
   return PRS_SUB[k];
 }
 function prsMonthName(period){
@@ -54710,8 +54720,8 @@ function prsListHTML(p, sec){
   const shown = list.filter(x => x.client_visible).length;
   const label = (S.cl.find(c => c[0]===mode) || S.cl[0])[1];
   let hint = 'В одном месяце может быть сколько угодно файлов. Клиент видит только отмеченные «Клиенту».', warn = false;
-  if(mode!=='pdf' && shown){ hint = `Клиент сейчас видит «${label}». Отмеченные файлы он увидит, когда выберете «PDF».`; }
-  else if(mode==='pdf' && list.length && !shown){ hint = 'Клиенту выбран PDF, но ни один файл не отмечен — раздел у него пуст.'; warn = true; }
+  if(!prsPdfOn(mode) && shown){ hint = `Клиент сейчас видит «${label}». Отмеченные файлы он увидит, когда выберете «PDF»${sec==='strategy'?' или «Доску и PDF»':''}.`; }
+  else if(prsPdfOn(mode) && list.length && !shown){ hint = mode==='both' ? 'Клиенту выбраны доска и PDF, но ни один файл не отмечен — он увидит только доску.' : 'Клиенту выбран PDF, но ни один файл не отмечен — раздел у него пуст.'; warn = true; }
   const head = `<div class="prs-head"><div class="prs-hint${warn?' warn':''}">${hint}</div>${can?`<button type="button" class="btn-add prs-up" onclick="prsPick('${sec}')">${PRS_IC.up}Загрузить PDF</button>`:''}</div>`;
   if(!list.length) return `<div class="prs-list">${head}<div class="pk-empty" style="padding:40px 0">${S.empty}${can?' — загрузите первый':''}</div></div>`;
   const row = x => {
@@ -54865,7 +54875,7 @@ async function prsDel(id, sure){
 
 /* ─── Что видит клиент ─── */
 const PRS_MODE_MSG = {
-  strategy:{ miro:'Клиент видит доску Miro', pdf:'Клиент видит PDF-презентации', none:'Стратегии скрыты от клиента' },
+  strategy:{ miro:'Клиент видит доску Miro', pdf:'Клиент видит PDF-презентации', both:'Клиент видит доску Miro и PDF — на выбор', none:'Стратегии скрыты от клиента' },
   smm:{ report:'Клиент видит отчёты платформы', pdf:'Клиент видит PDF-отчёты' },
 };
 async function prsSetMode(sec, mode){
@@ -54877,7 +54887,8 @@ async function prsSetMode(sec, mode){
   try{
     const isStrat = sec==='strategy';
     if(isStrat) await prsMiroReady(p);
-    if(isStrat && mode==='miro' && !p._miro){ toast('У проекта нет доски Miro — создайте её во вкладке «Доска Miro»'); return; }
+    const board = mode==='miro' || mode==='both';
+    if(isStrat && board && !p._miro){ toast('У проекта нет доски Miro — создайте её во вкладке «Доска Miro»' + (mode==='both' ? ' или выберите «PDF»' : '')); return; }
     if(prsMode(p, sec)!==mode){
       /* Ключ сливается на стороне базы: соседний раздел, который мог поменять
          коллега, не затирается нашим устаревшим снимком. */
@@ -54886,17 +54897,18 @@ async function prsSetMode(sec, mode){
       if(!data || typeof data!=='object'){ toast('Не удалось сохранить: нет прав менять проект'); return; }
       p.clv = data;
     }
-    /* Доска открыта клиенту ровно тогда, когда выбрана «Доска Miro»: при уходе
-       с неё закрываем, при возврате — открываем. Отдельного тумблера больше нет. */
-    if(isStrat && p._miro && !!p._miro.client_visible!==(mode==='miro')){
+    /* Доска открыта клиенту ровно тогда, когда выбрана «Доска Miro» или «Доску
+       и PDF»: при уходе закрываем, при возврате — открываем. Отдельного
+       тумблера больше нет. */
+    if(isStrat && p._miro && !!p._miro.client_visible!==board){
       try{
-        const { data:d } = await _giFetch('miro-board', { action:'visible', project:p.id, on:mode==='miro'?'1':'0' });
+        const { data:d } = await _giFetch('miro-board', { action:'visible', project:p.id, on:board?'1':'0' });
         if(d && d.board) p._miro = d.board;
       }catch(_){}
-      if(!!(p._miro && p._miro.client_visible)!==(mode==='miro')) toast('Режим сохранён, но доступ к самой доске Miro изменить не удалось');
+      if(!!(p._miro && p._miro.client_visible)!==board) toast('Режим сохранён, но доступ к самой доске Miro изменить не удалось');
     }
-    PRS_SUB[p.id + ':' + sec] = mode==='pdf' ? 'pdf' : (mode==='none' ? (PRS_SUB[p.id + ':' + sec] || PRS_SEC[sec].subs[0][0]) : PRS_SEC[sec].subs[0][0]);
-    const none = mode==='pdf' && !prsOf(p, sec).some(x => x.client_visible);
+    PRS_SUB[p.id + ':' + sec] = prsPdfOn(mode) ? 'pdf' : (mode==='none' ? (PRS_SUB[p.id + ':' + sec] || PRS_SEC[sec].subs[0][0]) : PRS_SEC[sec].subs[0][0]);
+    const none = prsPdfOn(mode) && !prsOf(p, sec).some(x => x.client_visible);
     toast(PRS_MODE_MSG[sec][mode] + (none ? ' — отметьте файлы «Клиенту»' : ''));
   }catch(e){ toast('Не удалось сохранить: ' + String((e && e.message) || e)); }
   finally{ PRS_BUSY[sec] = 0; prsRerender(p); }
@@ -55232,7 +55244,7 @@ function prsOpenId(id){ const { p, x } = prsRow(id); if(x) prsOpen(x, null, { li
 /* ─── Кабинет клиента ─── */
 function prsClList(sec){
   const P = window.CLP;
-  if(!P || ((P.views || {})[sec])!=='pdf') return [];
+  if(!P || !prsPdfOn((P.views || {})[sec])) return [];
   return prsSort((P.presentations || []).filter(x => x.section===sec));
 }
 /* Ответы базы для кабинета клиента. Ошибка запроса значит, что раздела в базе
@@ -55256,6 +55268,35 @@ function prsClBoard(host){
   const view = document.getElementById('prs-clview');
   const opts = { list, onPick: r => { PRS_VIEW.cl = r.id; prsOpen(r, view, opts); } };
   prsOpen(cur, view, opts);
+}
+/* «Доску и PDF»: клиент сам переключается между доской и презентациями.
+   Первыми — презентации; дальше помним его выбор. */
+function prsMiroSrc(b){
+  return 'https://miro.com/app/live-embed/' + encodeURIComponent(String((b && b.board_id) || '')) + '/?autoplay=true&embedMode=view_only_without_ui';
+}
+function prsClTabKey(){ return 'prs-cl-tab:' + ((window.CLP && window.CLP.id) || ''); }
+function prsClBoth(host, b){
+  let k = PRS_VIEW.clTab;
+  if(!k){ try{ k = localStorage.getItem(prsClTabKey()); }catch(_){ k = null; } }
+  if(k!=='miro') k = 'pdf';
+  PRS_VIEW.clTab = k;
+  host.innerHTML = `<div class="cl-bdwrap prs-clwrap"><div class="prs-clsw"><div class="segm prs-clseg" role="tablist">${[['pdf','Презентации'],['miro','Доска Miro']].map(([v,l]) => `<button type="button" role="tab" data-k="${v}" aria-selected="${v===k}" class="${v===k?'on':''}" onclick="prsClTab('${v}')">${l}</button>`).join('')}</div></div><div class="prs-clbody" id="prs-clview"></div></div>`;
+  const view = document.getElementById('prs-clview');
+  if(k==='miro'){
+    prsDeckDrop();
+    view.innerHTML = `<iframe src="${escH(prsMiroSrc(b))}" allowfullscreen loading="lazy" title="${escH(b.name||'Доска проекта')}"></iframe>`;
+    return;
+  }
+  const list = prsClList('strategy');
+  const cur = list.find(x => String(x.id)===String(PRS_VIEW.cl)) || list[0];
+  PRS_VIEW.cl = cur.id;
+  const opts = { list, onPick: r => { PRS_VIEW.cl = r.id; prsOpen(r, view, opts); } };
+  prsOpen(cur, view, opts);
+}
+function prsClTab(k){
+  PRS_VIEW.clTab = k==='miro' ? 'miro' : 'pdf';
+  try{ localStorage.setItem(prsClTabKey(), PRS_VIEW.clTab); }catch(_){}
+  renderClBoard();
 }
 function prsClOpen(id){
   const x = ((window.CLP && window.CLP.presentations) || []).find(r => String(r.id)===String(id));
@@ -56787,8 +56828,15 @@ function renderClDocs(){
 function renderClBoard(){
   const P=window.CLP, b=(P&&P.board)||null;
   const host=document.getElementById('content-cl'); if(!host) return;
-  /* Агентство выбрало показывать стратегию в PDF — доски тогда нет вовсе. */
-  if(P && (P.views||{}).strategy==='pdf'){ prsClBoard(host); return; }
+  /* Агентство выбрало показывать стратегию в PDF — доски тогда нет вовсе.
+     «Доску и PDF» — переключатель, если есть и то и другое; иначе что есть. */
+  const _sv = P && (P.views||{}).strategy;
+  if(_sv==='pdf'){ prsClBoard(host); return; }
+  if(_sv==='both'){
+    const _n = prsClList('strategy').length;
+    if(_n && b){ prsClBoth(host, b); return; }
+    if(_n){ prsClBoard(host); return; }
+  }
   if(!b){
     host.innerHTML=`<div style="text-align:center;padding:74px 24px;color:var(--txt-3)">
       <div style="width:60px;height:60px;margin:0 auto 20px;border-radius:18px;background:var(--bg-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--txt-3)"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 9h8M8 13h5M12 18v3"/></svg></div>
