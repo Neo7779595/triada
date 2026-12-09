@@ -86,7 +86,11 @@ const FAKE = (seed) => {
       createSignedUrl(path, ttl) { window.__log.push({ t: 'storage', op: 'sign', b, path, ttl }); return Promise.resolve({ data: { signedUrl: 'https://signed.example/' + path }, error: null }); },
     }) },
   };
-  window.fetch = async (u) => ({ ok: true, status: 200, blob: async () => new Blob(['%PDF-1.4 ' + u], { type: 'application/pdf' }) });
+  /* Файл — настоящий PDF из пяти слайдов 16:9 (проба собирает его сама): его
+     рисует pdf.js, и листать надо настоящий документ, а не заглушку. */
+  window.fetch = async (u) => { window.__fetched = (window.__fetched || []).concat([String(u)]);
+    const bin = atob(window.__pdf || ''), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return { ok: true, status: 200, blob: async () => new Blob([arr], { type: 'application/pdf' }) }; };
 };
 
 const AGENCY = async (page, o) => page.evaluate(async ({ PRS, o, FAKE_SRC }) => {
@@ -131,10 +135,18 @@ const SNAP = () => {
 
 (async () => {
   const b = await chromium.launch();
+  const gen = await b.newPage();
+  await gen.setContent('<style>@page{size:1600px 900px;margin:0}body{margin:0}.s{width:1600px;height:900px;display:flex;align-items:center;justify-content:center;font:120px sans-serif;background:#121110;color:#C9A887;page-break-after:always}</style>'
+    + '<style>a{color:#37E6C8;font-size:60px;margin:0 30px}</style>'
+    + [1, 2, 3, 4, 5].map(i => '<div class="s" id="s' + i + '">Слайд ' + i
+      + (i === 1 ? '<a href="https://miro.com/app/board/uXjVTEST/">Miro</a><a href="javascript:alert(1)">js</a><a href="#s4">к 4</a>' : '') + '</div>').join(''));
+  const PDF5 = (await gen.pdf({ width: '1600px', height: '900px', printBackground: true })).toString('base64');
+  await gen.close();
   const page = await b.newPage({ viewport: { width: 1500, height: 1000 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1300);
+  const PDFSET = () => page.evaluate(b64 => { window.__pdf = b64; }, PDF5);
 
   console.log('[A] «Стратегия»: доска или PDF');
   await AGENCY(page, { clv: {}, boardVisible: true });
@@ -361,21 +373,32 @@ const SNAP = () => {
   ok('без права правки режим только показан, а не переключается', E2.клиент.length === 0 && !E2.загрузить, E2);
 
   console.log('\n[F] просмотр PDF у агентства');
+  await PDFSET();
   const F = await page.evaluate(async () => {
     window.__log = [];
-    await prsOpen(PROJECTS[0]._prs.find(x => x.id === 'm1'));
-    await new Promise(r => setTimeout(r, 80));
-    const s = window.__log.find(l => l.op === 'sign'), fr = document.querySelector('.prs-frame');
-    return { path: s && s.path, b: s && s.b, ttl: s && s.ttl, src: fr && fr.getAttribute('src'), html: document.body.innerHTML.indexOf('signed.example') };
+    prsOpenId('m1');
+    for (let i = 0; i < 60 && !document.querySelector('.prs-viewer .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    const s = window.__log.find(l => l.op === 'sign'), dl = document.querySelector('.prs-viewer a[download]');
+    return { path: s && s.path, b: s && s.b, ttl: s && s.ttl, слайд: !!document.querySelector('.prs-viewer .prs-cv'),
+      dl: dl && dl.getAttribute('href'), html: document.body.innerHTML.indexOf('signed.example'),
+      всего: (document.querySelector('.prs-viewer .prs-pg span') || {}).textContent,
+      файлы: [...document.querySelectorAll('.prs-viewer .prs-dsel option')].map(o => o.textContent) };
   });
   ok('ссылка подписывается на этот файл в корзине презентаций', F.path === 'AG/p1/smm/1.pdf' && F.b === 'project-presentations', F);
   ok('и живёт не дольше двух минут', F.ttl > 0 && F.ttl <= 120, F.ttl);
-  ok('в рамке копия файла из вкладки, а не адрес хранилища', /^blob:/.test(F.src || '') && F.html < 0, F);
+  ok('слайд нарисован плеером, а не рамкой браузера', F.слайд, F);
+  ok('в разметке копия файла из вкладки, а не адрес хранилища', /^blob:/.test(F.dl || '') && F.html < 0, F);
+  ok('сколько всего слайдов — видно: 5', F.всего === '/ 5', F.всего);
+  ok('в окне можно переключиться на другой файл раздела', F.файлы.length === 2, F.файлы);
   await page.evaluate(() => { if (typeof pd2Close === 'function') pd2Close(); });
 
   console.log('\n[G] кабинет клиента: стратегия');
   const CLIENT = (P) => page.evaluate(async ({ P, FAKE_SRC }) => {
+    const keep = window.__pdf;
     eval('(' + FAKE_SRC + ')')({});
+    window.__pdf = keep;
+    /* Кабинет клиента: окон агентства (карточки проекта и т.п.) в нём нет. */
+    document.querySelectorAll('.ov.on').forEach(o => o.classList.remove('on'));
     document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
     document.getElementById('app-cl').classList.add('on');
     window.CLP = Object.assign({ id: 'p1', name: 'APOLO', reports: [], documents: [], approvals: [], cl_hidden: [], board: null, views: {}, presentations: [] }, P);
@@ -388,20 +411,208 @@ const SNAP = () => {
   const G = await page.evaluate(async () => {
     const hidden = _clApplyVisibility();
     clNav('board');
-    await new Promise(r => setTimeout(r, 150));
-    const h = document.getElementById('content-cl');
-    return { пункт: hidden.indexOf('board') < 0, рамка: !!h.querySelector('.prs-frame'), miro: !!h.querySelector('iframe[src*="miro.com"]'),
-      файлы: [...h.querySelectorAll('.prs-chip')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), on: (h.querySelector('.prs-chip.on') || {}).textContent,
-      полный: h.classList.contains('cl-bd-full') };
+    for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    const h = document.getElementById('content-cl'), cv = h.querySelector('.prs-cv'), st = h.querySelector('.prs-stage');
+    const sel = h.querySelector('.prs-dsel');
+    const cr = cv && cv.getBoundingClientRect(), sr = st && st.getBoundingClientRect(), hr = h.getBoundingClientRect();
+    return { пункт: hidden.indexOf('board') < 0, слайд: !!cv, miro: !!h.querySelector('iframe[src*="miro.com"]'),
+      файлы: sel ? [...sel.options].map(o => o.textContent) : [], on: sel && sel.options[sel.selectedIndex].textContent,
+      полный: h.classList.contains('cl-bd-full'),
+      надСлайдом: sr ? Math.round(sr.top - h.getBoundingClientRect().top) : -1,
+      поШирине: cr && sr ? Math.round(cr.width / sr.width * 100) : 0, поВысоте: cr && sr ? Math.round(cr.height / sr.height * 100) : 0,
+      области: sr ? Math.round(sr.width / hr.width * 100) : 0 };
   });
   ok('пункт «Стратегии» есть, хотя доски нет', G.пункт);
-  ok('клиент видит PDF во весь раздел, а не доску', G.рамка && !G.miro && G.полный, G);
-  ok('все открытые ему стратегии на выбор', G.файлы.length === 2, G.файлы);
-  ok('по умолчанию открыта самая свежая', /Стратегия v2/.test(G.on || ''), G.on);
+  ok('клиент видит слайд во весь раздел, а не доску', G.слайд && !G.miro && G.полный, G);
+  ok('слайд вписан в область целиком: упирается в ширину или высоту', G.поШирине >= 95 || G.поВысоте >= 95, G);
+  ok('область показа — вся ширина раздела', G.области >= 98, G.области);
+  ok('выбор файла — в панели плеера, отдельной полосы над слайдом нет', G.файлы.length === 2 && G.надСлайдом === 0, G);
+  ok('по умолчанию открыта самая свежая', G.on === 'Стратегия v2', G.on);
+
+  console.log('\n[J] листание как в PDF-программах');
+  const J = await page.evaluate(async () => {
+    const h = document.getElementById('content-cl'), q = s => h.querySelector(s);
+    const pg = () => +h.querySelector('.prs-deck').dataset.page || 0, inp = () => q('.prs-pgi').value;
+    const wait = async (n) => { for (let i = 0; i < 40 && pg() !== n; i++) await new Promise(r => setTimeout(r, 50)); return pg(); };
+    const key = k => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const r = {};
+    r.назадВНачале = q('.prs-dbar .prs-prev').disabled;
+    q('.prs-dbar .prs-next').click(); r.кнопка = await wait(2);
+    key('ArrowRight'); r.стрелка = await wait(3);
+    key('ArrowLeft'); r.назад = await wait(2);
+    key('End'); r.конец = await wait(5); r.вперёдВКонце = q('.prs-dbar .prs-next').disabled; r.поле = inp();
+    key('Home'); r.начало = await wait(1);
+    q('.prs-pgi').value = '4'; q('.prs-pgi').dispatchEvent(new Event('change')); r.номер = await wait(4);
+    q('.prs-pgi').value = '99'; q('.prs-pgi').dispatchEvent(new Event('change')); r.заКраем = await wait(5);
+    q('.prs-stage').dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true })); r.колесо = await wait(4);
+    q('.prs-tg').click(); await new Promise(res => setTimeout(res, 100));
+    r.миниатюр = h.querySelectorAll('.prs-th').length;
+    h.querySelectorAll('.prs-th')[1].click(); r.миниатюра = await wait(2);
+    r.подсвечена = (h.querySelector('.prs-th.on') || {}).dataset ? h.querySelector('.prs-th.on').dataset.p : null;
+    return r;
+  });
+  ok('на первом слайде назад листать некуда — кнопка выключена', J.назадВНачале === true, J);
+  ok('кнопка «вперёд» — следующий слайд', J.кнопка === 2, J);
+  ok('стрелки клавиатуры листают вперёд и назад', J.стрелка === 3 && J.назад === 2, J);
+  ok('End — последний слайд, Home — первый', J.конец === 5 && J.начало === 1, J);
+  ok('на последнем вперёд некуда, номер в поле верный', J.вперёдВКонце === true && J.поле === '5', J);
+  ok('номер слайда можно ввести', J.номер === 4, J);
+  ok('номер за краем ведёт на последний, а не в пустоту', J.заКраем === 5, J);
+  ok('колесо листает по слайду', J.колесо === 4, J);
+  ok('миниатюры: по одной на слайд, клик ведёт к слайду', J.миниатюр === 5 && J.миниатюра === 2 && J.подсвечена === '2', J);
+
+  const J2 = await page.evaluate(async () => {
+    window.__log = [];
+    const sel = document.querySelector('#content-cl .prs-dsel');
+    sel.value = 's3'; sel.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 60 && !(document.querySelector('#content-cl .prs-dsel') && document.querySelector('#content-cl .prs-dsel').value === 's3' && document.querySelector('#content-cl .prs-cv')); i++) await new Promise(r => setTimeout(r, 100));
+    const s = window.__log.find(l => l.op === 'sign');
+    return { path: s && s.path, стр: document.querySelector('#content-cl .prs-deck').dataset.page, выбран: document.querySelector('#content-cl .prs-dsel').value };
+  });
+  ok('другой файл из списка открывается там же, с первого слайда', J2.path === 'AG/p1/strategy/3.pdf' && J2.выбран === 's3' && J2.стр === '1', J2);
+
+  const J3 = await page.evaluate(async () => {
+    _prsLib = Promise.reject(new Error('нет pdf.js')); _prsLib.catch(() => {});
+    PRS_VIEW.cl = null; renderClBoard();
+    for (let i = 0; i < 40 && !document.querySelector('#content-cl .prs-frame'); i++) await new Promise(r => setTimeout(r, 50));
+    const fr = document.querySelector('#content-cl .prs-frame');
+    _prsLib = null;
+    return { рамка: !!fr, src: fr && fr.getAttribute('src') };
+  });
+  ok('если плеер не загрузился — PDF всё равно показан рамкой браузера', J3.рамка && /^blob:/.test(J3.src || ''), J3);
+
+  console.log('\n[K] устойчивость плеера');
+  const OPEN = () => page.evaluate(async () => {
+    PRS_VIEW.cl = null; renderClBoard();
+    for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    return !!document.querySelector('#content-cl .prs-cv');
+  });
+  await OPEN();
+  const K1 = await page.evaluate(async () => {
+    const lns = [...document.querySelectorAll('#content-cl .prs-ln')];
+    const ext = lns.find(a => /miro\.com/.test(a.getAttribute('href') || ''));
+    const r = { всего: lns.length, внешняя: ext ? { t: ext.target, rel: ext.rel } : null, js: lns.some(a => /^javascript:/i.test(a.getAttribute('href') || '')) };
+    const inner = lns.find(a => a.getAttribute('href') === '#');
+    if (inner) { inner.click(); for (let i = 0; i < 40 && document.querySelector('#content-cl .prs-deck').dataset.page !== '4'; i++) await new Promise(res => setTimeout(res, 50)); }
+    r.переход = document.querySelector('#content-cl .prs-deck').dataset.page;
+    return r;
+  });
+  ok('ссылка на Miro в слайде кликается и открывается в новой вкладке', !!K1.внешняя && K1.внешняя.t === '_blank' && /noopener/.test(K1.внешняя.rel), K1);
+  ok('ссылка javascript: из файла не становится ссылкой', !K1.js, K1);
+  ok('ссылка «на слайд 4» внутри файла ведёт на слайд 4', K1.переход === '4', K1);
+
+  const K2 = await page.evaluate(async () => {
+    const h = document.getElementById('content-cl'), pg = () => h.querySelector('.prs-deck').dataset.page;
+    const wait = async () => new Promise(r => setTimeout(r, 120));
+    h.querySelector('.prs-deck').focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })); await wait();
+    const r = { старт: pg() };
+    /* Кнопка вне плеера в фокусе: пробел и стрелки — её, а не слайдов. */
+    const nav = document.querySelector('#app-cl .nav-i[data-cm="reports"]') || document.querySelector('#app-cl button');
+    const btn = document.createElement('button'); btn.textContent = 'чужая'; document.getElementById('app-cl').appendChild(btn); btn.focus();
+    const ev = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }); btn.dispatchEvent(ev);
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await wait();
+    r.чужаяКнопка = pg(); r.пробелНеОтнят = !ev.defaultPrevented; btn.remove();
+    /* Поверх плеера открыто другое окно — клавиши его. */
+    const ov = document.getElementById('ov-pd2'); ov.classList.add('on'); document.body.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await wait();
+    r.подОкном = pg(); ov.classList.remove('on');
+    /* Фокус в самом плеере — листает. */
+    h.querySelector('.prs-deck').focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await wait();
+    r.вПлеере = pg();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', shiftKey: true, bubbles: true, cancelable: true })); await wait();
+    r.шифтПробел = pg();
+    return r;
+  });
+  ok('кнопка вне плеера в фокусе — пробел и стрелки её, слайд не листается', K2.старт === '1' && K2.чужаяКнопка === '1' && K2.пробелНеОтнят, K2);
+  ok('поверх плеера открыто окно — клавиши не листают слайды под ним', K2.подОкном === '1', K2);
+  ok('фокус в плеере — стрелка листает, Shift+пробел — назад', K2.вПлеере === '2' && K2.шифтПробел === '1', K2);
+
+  const K3 = await page.evaluate(async () => {
+    const h = document.getElementById('content-cl'), st = h.querySelector('.prs-stage'), pg = () => h.querySelector('.prs-deck').dataset.page;
+    const w = (o) => st.dispatchEvent(new WheelEvent('wheel', Object.assign({ bubbles: true, cancelable: true }, o)));
+    await new Promise(r => setTimeout(r, 300));
+    w({ deltaY: 40, ctrlKey: true }); await new Promise(r => setTimeout(r, 150));
+    const щипок = pg();
+    await new Promise(r => setTimeout(r, 300));
+    for (let i = 0; i < 12; i++) { w({ deltaY: 30 }); await new Promise(r => setTimeout(r, 40)); }   // инерция тачпада
+    await new Promise(r => setTimeout(r, 200));
+    return { щипок, жест: pg() };
+  });
+  ok('щипок на тачпаде (Ctrl+колесо) не листает', K3.щипок === '1', K3);
+  ok('один жест колесом с инерцией — ровно один слайд', K3.жест === '2', K3);
+
+  const K4 = await page.evaluate(async () => {
+    const view = document.getElementById('prs-clview');
+    const list = prsClList('strategy'), A = list[0], B = list[1];
+    prsOpen(A, view); prsOpen(B, view); prsOpen(A, view);
+    for (let i = 0; i < 80 && !(view.querySelector('.prs-cv') && PRS_VIEW.deck); i++) await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 400));
+    const d = PRS_VIEW.deck;
+    view.querySelector('.prs-dbar .prs-next').click();
+    for (let i = 0; i < 40 && view.querySelector('.prs-deck').dataset.page !== '2'; i++) await new Promise(r => setTimeout(r, 50));
+    return { плеер: !!d && !d.dead, плееров: view.querySelectorAll('.prs-deck').length, стр: view.querySelector('.prs-deck').dataset.page };
+  });
+  ok('быстрое A→B→A: один живой плеер, и он листается', K4.плеер && K4.плееров === 1 && K4.стр === '2', K4);
+
+  const K5 = await page.evaluate(async () => {
+    prsClOpen(prsClList('strategy')[0].id);
+    for (let i = 0; i < 60 && !document.querySelector('.prs-viewer .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    const d = PRS_VIEW.deck;
+    document.querySelector('.prs-viewer .prs-x').click();
+    await new Promise(r => setTimeout(r, 50));
+    return { было: !!d, освобождён: !!d && d.dead && PRS_VIEW.deck === null };
+  });
+  ok('закрыли окно — документ освобождён сразу', K5.было && K5.освобождён, K5);
+
+  const K6 = await page.evaluate(async () => {
+    const keep = window.__pdf; window.__pdf = btoa('not a pdf file');
+    PRS_VIEW.cache = {}; PRS_VIEW.cl = null; renderClBoard();
+    for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-frame, #content-cl .prs-note a'); i++) await new Promise(r => setTimeout(r, 100));
+    const r = { рамка: !!document.querySelector('#content-cl .prs-frame'), текст: document.getElementById('content-cl').textContent.trim().slice(0, 80) };
+    window.__pdf = keep; PRS_VIEW.cache = {};
+    return r;
+  });
+  ok('pdf.js не открыл файл — он всё равно показан рамкой браузера', K6.рамка, K6);
+
+  /* Телефон: отдельная страница узкой ширины. */
+  const ph = await b.newPage({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true });
+  const perr = []; ph.on('pageerror', e => perr.push(String(e).slice(0, 200)));
+  await ph.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await ph.waitForTimeout(1300);
+  const PH = await ph.evaluate(async ({ FAKE_SRC, b64, strat }) => {
+    eval('(' + FAKE_SRC + ')')({}); window.__pdf = b64;
+    document.getElementById('page-login').classList.add('hidden');
+    document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
+    document.getElementById('app-cl').classList.add('on');
+    window.CLP = { id: 'p1', name: 'APOLO', reports: [], documents: [], approvals: [], cl_hidden: [], board: null, views: { strategy: 'pdf', smm: 'pdf' },
+      presentations: strat.concat([{ id: 'm1', section: 'smm', title: 'SMM', period: '2026-11-01', storage_path: 'AG/p1/smm/1.pdf' }]) };
+    clNav('board');
+    for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    /* Выбор файла — это сам select или кнопка, которой кабинет его заменяет. */
+    const ctl = [...document.querySelectorAll('#content-cl .prs-dl select, #content-cl .prs-dl .ddx-btn')].map(e => e.getBoundingClientRect()).find(r => r.width > 100 && r.height > 20);
+    const r = { слайд: !!document.querySelector('#content-cl .prs-cv'), выбор: !!ctl };
+    prsClOpen('m1');
+    for (let i = 0; i < 60 && !document.querySelector('.prs-viewer .prs-cv'); i++) await new Promise(res => setTimeout(res, 100));
+    const m = document.querySelector('.prs-viewer').getBoundingClientRect();
+    r.окно = Math.round(m.height); r.экран = window.innerHeight; r.сверху = Math.round(m.top);
+    /* pdf.js не справился — на телефоне кнопка, а не пустая рамка. */
+    pd2Close(); window.__pdf = btoa('not a pdf'); PRS_VIEW.cache = {}; PRS_VIEW.cl = null; renderClBoard();
+    for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-note a, #content-cl .prs-frame'); i++) await new Promise(res => setTimeout(res, 100));
+    r.кнопка = !!document.querySelector('#content-cl .prs-note a[href^="blob:"]'); r.рамка = !!document.querySelector('#content-cl .prs-frame');
+    return r;
+  }, { FAKE_SRC: FAKE.toString(), b64: PDF5, strat: strat });
+  ok('на телефоне слайд нарисован', PH.слайд, PH);
+  ok('на телефоне выбор файла виден и им можно пользоваться', PH.выбор, PH);
+  ok('на телефоне окно просмотра — во весь экран', PH.окно === PH.экран && PH.сверху === 0, PH);
+  ok('на телефоне при сбое pdf.js — кнопка «Открыть PDF», а не пустая рамка', PH.кнопка && !PH.рамка, PH);
+  ok('на телефоне без ошибок на странице', perr.length === 0, perr);
+  await ph.close();
 
   await CLIENT({ views: {}, board: { board_id: 'uXjVBOARD', name: 'Доска', client_visible: true } });
   const G2 = await page.evaluate(async () => { clNav('board'); await new Promise(r => setTimeout(r, 80));
-    const h = document.getElementById('content-cl'); return { miro: !!h.querySelector('iframe[src*="miro.com/app/live-embed/uXjVBOARD"]'), pdf: !!h.querySelector('.prs-frame') }; });
+    const h = document.getElementById('content-cl'); return { miro: !!h.querySelector('iframe[src*="miro.com/app/live-embed/uXjVBOARD"]'), pdf: !!h.querySelector('.prs-deck, .prs-frame') }; });
   ok('в режиме доски у клиента всё как раньше', G2.miro && !G2.pdf, G2);
 
   console.log('\n[H] кабинет клиента: отчёты');
@@ -427,7 +638,8 @@ const SNAP = () => {
     document.querySelector('#content-cl .prs-crep').click();
     await new Promise(r => setTimeout(r, 100));
     const s = window.__log.find(l => l.op === 'sign');
-    return { path: s && s.path, рамка: !!document.querySelector('.prs-frame') };
+    for (let i = 0; i < 60 && !document.querySelector('.prs-viewer .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
+    return { path: s && s.path, рамка: !!document.querySelector('.prs-viewer .prs-cv') };
   });
   ok('клик по карточке открывает PDF', H3.path === 'AG/p1/smm/1.pdf' && H3.рамка, H3);
   await page.evaluate(() => { if (typeof pd2Close === 'function') pd2Close(); });
