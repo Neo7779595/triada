@@ -506,11 +506,21 @@ const SNAP = () => {
   });
   ok('из «Доску и PDF» в «PDF» — доска закрывается клиенту', JSON.stringify(L2.toPdf) === '["0"]', L2);
   ok('в «Доску и PDF» из PDF с закрытой доской — доска открывается', JSON.stringify(L2.back) === '["1"]', L2);
+  const L2b = await page.evaluate(async () => {
+    /* режим both, а доску закрыли в обход платформы: на экране «PDF» */
+    PROJECTS[0]._miro.client_visible = false; renderPd();
+    const видно = [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.textContent.trim());
+    window.__log = [];
+    document.querySelector('#pd-body .prs-cl button[data-k="pdf"]').click(); await new Promise(r => setTimeout(r, 150));
+    return { видно, rpc: window.__log.filter(l => l.t === 'rpc').map(l => l.p.val), режим: PROJECTS[0].clv.strategy };
+  });
+  ok('режим both с закрытой доской показан как «PDF»', JSON.stringify(L2b.видно) === '["PDF"]', L2b);
+  ok('и нажатие «PDF» действительно записывает pdf — режим не застревает', JSON.stringify(L2b.rpc) === '["pdf"]' && L2b.режим === 'pdf', L2b);
 
   await CLIENT({ views: { strategy: 'both' }, presentations: strat, board: { board_id: 'uXjVBOARD', name: 'Доска', client_visible: true } });
   const L3 = await page.evaluate(async () => {
     try { localStorage.removeItem('prs-cl-tab:p1'); } catch (_) {}
-    PRS_VIEW.clTab = null; PRS_VIEW.cl = null;
+    PRS_VIEW.clTab = {}; PRS_VIEW.cl = null;
     clNav('board');
     for (let i = 0; i < 60 && !document.querySelector('#content-cl .prs-cv'); i++) await new Promise(r => setTimeout(r, 100));
     const h = document.getElementById('content-cl');
@@ -519,7 +529,7 @@ const SNAP = () => {
     h.querySelector('.prs-clseg button[data-k="miro"]').click(); await new Promise(res => setTimeout(res, 100));
     r.послеMiro = { miro: !!h.querySelector('iframe[src*="miro.com/app/live-embed/uXjVBOARD"]'), слайд: !!h.querySelector('.prs-cv'), плеер: PRS_VIEW.deck };
     /* выбор запоминается: снова зашли в раздел — открыта доска */
-    PRS_VIEW.clTab = null; clNav('overview'); clNav('board'); await new Promise(res => setTimeout(res, 100));
+    PRS_VIEW.clTab = {}; clNav('overview'); clNav('board'); await new Promise(res => setTimeout(res, 100));
     r.запомнил = (h.querySelector('.prs-clseg button.on') || {}).textContent;
     h.querySelector('.prs-clseg button[data-k="pdf"]').click();
     for (let i = 0; i < 60 && !h.querySelector('.prs-cv'); i++) await new Promise(res => setTimeout(res, 100));
@@ -566,9 +576,10 @@ const SNAP = () => {
 
   const K2 = await page.evaluate(async () => {
     const h = document.getElementById('content-cl'), pg = () => h.querySelector('.prs-deck').dataset.page;
-    const wait = async () => new Promise(r => setTimeout(r, 120));
+    /* Ждём, пока слайд действительно сменится (или не сменится за 400 мс). */
+    const wait = async (want) => { for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 50)); if (want && pg() === want) return; if (!want && i >= 7) return; } };
     h.querySelector('.prs-deck').focus();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })); await wait();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })); await wait('1');
     const r = { старт: pg() };
     /* Кнопка вне плеера в фокусе: пробел и стрелки — её, а не слайдов. */
     const nav = document.querySelector('#app-cl .nav-i[data-cm="reports"]') || document.querySelector('#app-cl button');
@@ -582,9 +593,9 @@ const SNAP = () => {
     r.подОкном = pg(); ov.classList.remove('on');
     /* Фокус в самом плеере — листает. */
     h.querySelector('.prs-deck').focus();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await wait();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await wait('2');
     r.вПлеере = pg();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', shiftKey: true, bubbles: true, cancelable: true })); await wait();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', shiftKey: true, bubbles: true, cancelable: true })); await wait('1');
     r.шифтПробел = pg();
     return r;
   });
@@ -658,7 +669,8 @@ const SNAP = () => {
     const r = { слайд: !!document.querySelector('#content-cl .prs-cv'), выбор: !!ctl };
     prsClOpen('m1');
     for (let i = 0; i < 60 && !document.querySelector('.prs-viewer .prs-cv'); i++) await new Promise(res => setTimeout(res, 100));
-    const m = document.querySelector('.prs-viewer').getBoundingClientRect();
+    /* окно въезжает анимацией — меряем, когда она закончилась */
+    let m = null; for (let i = 0; i < 30; i++) { m = document.querySelector('.prs-viewer').getBoundingClientRect(); if (Math.round(m.top) === 0) break; await new Promise(res => setTimeout(res, 50)); }
     r.окно = Math.round(m.height); r.экран = window.innerHeight; r.сверху = Math.round(m.top);
     /* pdf.js не справился — на телефоне кнопка, а не пустая рамка. */
     pd2Close(); window.__pdf = btoa('not a pdf'); PRS_VIEW.cache = {}; PRS_VIEW.cl = null; renderClBoard();

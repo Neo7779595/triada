@@ -1,5 +1,6 @@
 -- Режим «Доску и PDF»: клиент получает и открытую доску, и отмеченные PDF.
--- Данные свои; файл идёт после test_presentations.sql и на его таблицы не опирается.
+-- Данные свои. Запускается после test_presentations.sql и берёт оттуда помощники
+-- refused() и таблицу _results (run.sh гоняет файлы по алфавиту).
 
 create or replace function public.t2(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
@@ -27,6 +28,28 @@ reset role;
 update miro_boards set client_visible = false where project_id = '30000000-0000-0000-0000-000000000003';
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000022', false);
 select t2('закрытая доска остаётся закрытой и в этом режиме', (select count(*) from miro_boards) = 0);
+reset role;
+
+update miro_boards set client_visible = true where project_id = '30000000-0000-0000-0000-000000000003';
+insert into storage.objects (bucket_id, name) select 'project-presentations', storage_path from project_presentations where project_id = '30000000-0000-0000-0000-000000000003';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000022', false);
+select t2('клиент может подписать открытый файл стратегии', (select count(*) from storage.objects where name like '%both0001%') = 1);
+select t2('но не черновик и не SMM', (select count(*) from storage.objects where name like '%both0002%' or name like '%both0003%') = 0);
+reset role;
+update projects set cl_hidden = '["board"]' where id = '30000000-0000-0000-0000-000000000003';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000022', false);
+select t2('скрытый раздел «Стратегии» закрывает и доску, и PDF', (select count(*) from miro_boards) = 0 and (select count(*) from project_presentations) = 0);
+reset role;
+update projects set cl_hidden = '[]' where id = '30000000-0000-0000-0000-000000000003';
+-- клиент другого агентства (из test_presentations.sql)
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000012', false);
+select t2('клиент другого проекта не видит ни доски, ни PDF этого', (select count(*) from miro_boards where project_id = '30000000-0000-0000-0000-000000000003') = 0
+  and (select count(*) from project_presentations where project_id = '30000000-0000-0000-0000-000000000003') = 0);
+select t2('и режим чужого проекта не узнаёт', (select cl_view('30000000-0000-0000-0000-000000000003', 'strategy')) is null);
+reset role;
+-- наблюдатель агентства A не меняет режим проекта агентства C
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', false);
+select t2('сотрудник чужого агентства режим не включает', (select prs_set_view('30000000-0000-0000-0000-000000000003', 'strategy', 'both')) is null);
 reset role;
 
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000021', false);

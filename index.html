@@ -54594,7 +54594,7 @@ const PRS_SEC = {
 };
 const PRS_COLS = 'id,section,title,period,storage_path,size_bytes,client_visible,created_at';
 const PRS_SUB = {};                       // выбранный вид вкладки: «projectId:раздел» → ключ
-const PRS_VIEW = { open:null, cache:{}, order:[], cl:null, deck:null };
+const PRS_VIEW = { open:null, cache:{}, order:[], cl:null, deck:null, clTab:{} };
 const PRS_BUSY = {};                      // раздел → идёт смена режима
 let PRS_PEND = null;                      // файл или строка, ждущие названия и месяца
 const PRS_IC = {
@@ -54881,7 +54881,9 @@ const PRS_MODE_MSG = {
 async function prsSetMode(sec, mode){
   const p = PROJECTS[pdIdx];
   if(!p || !PRS_SEC[sec] || !PRS_SEC[sec].cl.some(c => c[0]===mode)) return;
-  if(PRS_BUSY[sec] || prsEff(p, sec)===mode) return;
+  /* Нажали то, что уже видно, — но в базе может стоять другое (both при
+     закрытой доске видно как PDF): тогда записываем, иначе ничего не делаем. */
+  if(PRS_BUSY[sec] || (prsEff(p, sec)===mode && prsMode(p, sec)===mode)) return;
   if(!(window.LIVE && window.SB)){ toast('Работает только в онлайн-режиме'); return; }
   PRS_BUSY[sec] = 1; prsRerender(p);
   try{
@@ -55271,20 +55273,18 @@ function prsClBoard(host){
 }
 /* «Доску и PDF»: клиент сам переключается между доской и презентациями.
    Первыми — презентации; дальше помним его выбор. */
-function prsMiroSrc(b){
-  return 'https://miro.com/app/live-embed/' + encodeURIComponent(String((b && b.board_id) || '')) + '/?autoplay=true&embedMode=view_only_without_ui';
-}
 function prsClTabKey(){ return 'prs-cl-tab:' + ((window.CLP && window.CLP.id) || ''); }
 function prsClBoth(host, b){
-  let k = PRS_VIEW.clTab;
+  const pid = (window.CLP && window.CLP.id) || '';
+  let k = PRS_VIEW.clTab[pid];
   if(!k){ try{ k = localStorage.getItem(prsClTabKey()); }catch(_){ k = null; } }
   if(k!=='miro') k = 'pdf';
-  PRS_VIEW.clTab = k;
-  host.innerHTML = `<div class="cl-bdwrap prs-clwrap"><div class="prs-clsw"><div class="segm prs-clseg" role="tablist">${[['pdf','Презентации'],['miro','Доска Miro']].map(([v,l]) => `<button type="button" role="tab" data-k="${v}" aria-selected="${v===k}" class="${v===k?'on':''}" onclick="prsClTab('${v}')">${l}</button>`).join('')}</div></div><div class="prs-clbody" id="prs-clview"></div></div>`;
+  PRS_VIEW.clTab[pid] = k;
+  host.innerHTML = `<div class="cl-bdwrap prs-clwrap"><div class="prs-clsw"><div class="segm prs-clseg" role="tablist">${[['pdf','Презентации'],['miro','Доска Miro']].map(([v,l]) => `<button type="button" role="tab" data-k="${v}" aria-selected="${v===k}" aria-controls="prs-clview" class="${v===k?'on':''}" onclick="prsClTab('${v}')">${l}</button>`).join('')}</div></div><div class="prs-clbody" id="prs-clview" role="tabpanel"></div></div>`;
   const view = document.getElementById('prs-clview');
   if(k==='miro'){
     prsDeckDrop();
-    view.innerHTML = `<iframe src="${escH(prsMiroSrc(b))}" allowfullscreen loading="lazy" title="${escH(b.name||'Доска проекта')}"></iframe>`;
+    view.innerHTML = `<iframe src="${escH(_miroEmbed(b, true))}" allowfullscreen loading="lazy" title="${escH(b.name||'Доска проекта')}"></iframe>`;
     return;
   }
   const list = prsClList('strategy');
@@ -55294,8 +55294,9 @@ function prsClBoth(host, b){
   prsOpen(cur, view, opts);
 }
 function prsClTab(k){
-  PRS_VIEW.clTab = k==='miro' ? 'miro' : 'pdf';
-  try{ localStorage.setItem(prsClTabKey(), PRS_VIEW.clTab); }catch(_){}
+  const pid = (window.CLP && window.CLP.id) || '';
+  PRS_VIEW.clTab[pid] = k==='miro' ? 'miro' : 'pdf';
+  try{ localStorage.setItem(prsClTabKey(), PRS_VIEW.clTab[pid]); }catch(_){}
   renderClBoard();
 }
 function prsClOpen(id){
