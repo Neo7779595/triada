@@ -7349,6 +7349,7 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-up{display:inline-flex;align-items:center;gap:8px}
 .prs-up svg{width:16px;height:16px}
 .prs-month{display:flex;flex-direction:column;gap:8px}
+.cl-pass-sw .prs-clsw{justify-content:flex-start;padding:0;margin-bottom:16px;border-bottom:0;background:none}
 .prs-month-h{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .prs-month-h .m{font-size:var(--fs-3);font-weight:600;color:var(--txt)}
 .prs-month-h .n{font-family:var(--mono);font-size:var(--fs-1);color:var(--txt-3)}
@@ -27220,7 +27221,7 @@ function renderPd(){
       h=hero+`<div class="pd-sec-h"><div class="t">Этапы проекта · ${total} шагов</div><div class="pd-sec-acts">${(p._cycles&&p._cycles.length)?`<button class="pd-cyc-btn ghost" onclick="openCyclesModal('${p.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>Прошлые периоды · ${p._cycles.length}</button>`:''}${(total&&p.status!=='done')?`<button class="pd-cyc-btn" onclick="pdNewStage()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Этап</button>`:''}</div></div><div class="pd-stages"${_canOrd?' ondragover="pdStDragOver(event)" ondrop="pdStDrop(event)"':''}>${list}</div>`;
     }
   } else if(pdTabCur==='brief'){
-    h=briefBuilderHTML(p);
+    h=prsBriefTab(p);
   } else if(pdTabCur==='kanban'){
     if(p._tasks===undefined){ h='<div class="pk-empty" style="padding:48px 0">Загрузка задач…</div>'; }
     else {
@@ -33717,8 +33718,17 @@ function briefEditPassport(pid){ briefGet(pid)._editing=true; _clPassFill(pid); 
 function renderClPassport(){
   const P=window.CLP; const host=document.getElementById('content-cl'); if(!host)return;
   if(!P){ host.innerHTML='<div style="text-align:center;padding:64px 24px;color:var(--txt-3)"><div style="font-size:16px;font-weight:600;color:var(--txt-2)">Проект ещё не подключён</div></div>'; return; }
+  /* Документы паспорта — сразу, не дожидаясь брифа: он нужен только для
+     переключателя «Документы / Анкета» и подтянется следом. */
+  if(prsClPassFull(P.id) && prsClPassport(P.id)){
+    briefReloadStructure(P.id, function(){ if(window.CL_M==='passport' && !prsClPassport(P.id)) renderClPassport(); });
+    return;
+  }
   host.innerHTML='<div class="ph"><div><div class="eyebrow">Проект</div><h1>Паспорт проекта</h1></div></div><div id="cl-pass-host"><div class="pk-empty" style="padding:54px 0">Загрузка…</div></div>';
-  briefReloadStructure(P.id, function(){ _clPassFill(P.id); });
+  briefReloadStructure(P.id, function(){
+    if(window.CL_M && window.CL_M!=='passport') return;
+    if(!prsClPassport(P.id)) _clPassFill(P.id);
+  });
 }
 function briefClEnsureVisible(pid){ var d=briefDoc(pid); var V=briefVisibleList(pid); if(!V.length)return null; if(!d.cur||!V.some(function(x){return x.id===d.cur;})) d.cur=V[0].id; return briefById(pid,d.cur); }
 function briefClSwitch(pid,bid){ var d=briefDoc(pid); if(!briefById(pid,bid))return; d.cur=bid; if(window._BRIEF_STEP)window._BRIEF_STEP[pid]=0; _clPassFill(pid); }
@@ -38435,6 +38445,7 @@ function _cmdkPushRecent(entry){
     localStorage.setItem(CMDK_RECENT_KEY, JSON.stringify(r)); }catch(_e){}
 }
 function _openProjTab(pid,tab){
+  if(tab==='brief' && typeof PRS_SUB!=='undefined') PRS_SUB[pid+':passport']='brief';   // «бриф» — это анкета, а не список PDF
   const PJ=(typeof PROJECTS!=='undefined'?PROJECTS:[]);
   const idx=PJ.findIndex(p=>String(p.id)===String(pid));
   if(idx<0){toast('Проект не найден');return;}
@@ -54847,10 +54858,15 @@ const PRS_SEC = {
     cl:[['miro','Доску Miro'],['pdf','PDF'],['both','Доску и PDF'],['none','Ничего']], empty:'Презентаций стратегии пока нет' },
   smm: { def:'report', subs:[['report','Отчёты платформы'],['pdf','PDF-отчёты']],
     cl:[['report','Отчёты платформы'],['pdf','PDF']], empty:'PDF-отчётов пока нет' },
+  /* Паспорт: режима показа нет — анкета видна по своему флагу, а каждый PDF —
+     по отметке «Клиенту». И месяца нет: это документы проекта, а не отчёт. */
+  passport: { def:'pdf', noMode:true, noMonth:true, subs:[['brief','Анкета брифа'],['pdf','PDF-документы']],
+    cl:[['pdf','PDF']],   /* режима нет; def и cl — чтобы общие prsMode/prsListHTML не спотыкались */
+    empty:'PDF-документов паспорта пока нет' },
 };
 const PRS_COLS = 'id,section,title,period,storage_path,size_bytes,client_visible,created_at';
 const PRS_SUB = {};                       // выбранный вид вкладки: «projectId:раздел» → ключ
-const PRS_VIEW = { open:null, cache:{}, order:[], cl:null, deck:null, clTab:{} };
+const PRS_VIEW = { open:null, cache:{}, order:[], cl:null, deck:null, clTab:{}, clPass:null, clPassTab:{} };
 const PRS_BUSY = {};                      // раздел → идёт смена режима
 let PRS_PEND = null;                      // файл или строка, ждущие названия и месяца
 const PRS_IC = {
@@ -54882,7 +54898,7 @@ function prsPdfOn(mode){ return mode==='pdf' || mode==='both'; }
 /* Вкладка открывается на том, что сейчас видит клиент: выбран PDF — сразу список. */
 function prsSubOf(p, sec){
   const k = p.id + ':' + sec;
-  if(!PRS_SUB[k]) PRS_SUB[k] = prsPdfOn(prsMode(p, sec)) ? 'pdf' : PRS_SEC[sec].subs[0][0];
+  if(!PRS_SUB[k]) PRS_SUB[k] = (!PRS_SEC[sec].noMode && prsPdfOn(prsMode(p, sec))) ? 'pdf' : PRS_SEC[sec].subs[0][0];
   return PRS_SUB[k];
 }
 function prsMonthName(period){
@@ -54893,7 +54909,11 @@ function prsSort(list){
   return list.slice().sort((a,b) => String(b.period||'').localeCompare(String(a.period||''))
     || String(b.created_at||'').localeCompare(String(a.created_at||'')));
 }
-function prsOf(p, sec){ return prsSort(((p && p._prs) || []).filter(x => x.section===sec)); }
+function prsOf(p, sec){
+  const L = ((p && p._prs) || []).filter(x => x.section===sec);
+  return (PRS_SEC[sec] && PRS_SEC[sec].noMonth) ? prsByDate(L) : prsSort(L);
+}
+function prsByDate(list){ return list.slice().sort((a,b) => String(b.created_at||'').localeCompare(String(a.created_at||''))); }
 function prsGroups(list){
   const out = [];
   list.forEach(x => {
@@ -54910,7 +54930,14 @@ function prsSize(n){
   return Math.max(1, Math.round(n/1024)) + ' КБ';
 }
 function prsRerender(p){
-  if(typeof PROJECTS!=='undefined' && PROJECTS[pdIdx]===p && (pdTabCur==='board' || pdTabCur==='smm') && typeof renderPd==='function') renderPd();
+  if(typeof PROJECTS==='undefined' || PROJECTS[pdIdx]!==p) return;
+  /* На «Анкете брифа» список PDF не на экране — меняется только счётчик в
+     полосе. Перерисовка конструктора сбила бы курсор в поле, которое правят. */
+  if(pdTabCur==='brief' && prsSubOf(p,'passport')!=='pdf'){
+    const bar = document.querySelector('#pd-body .prs-tab > .prs-bar'); if(bar) bar.outerHTML = prsBar(p,'passport');
+    return;
+  }
+  if((pdTabCur==='board' || pdTabCur==='smm' || pdTabCur==='brief') && typeof renderPd==='function') renderPd();
 }
 
 async function prsLoad(p){
@@ -54937,6 +54964,7 @@ function prsBar(p, sec){
   const cl = prsCan()
     ? `<div class="segm prs-cl${PRS_BUSY[sec]?' busy':''}">${S.cl.map(([k,l]) => `<button type="button" data-k="${k}" class="${k===mode?'on':''}" onclick="prsSetMode('${sec}','${k}')">${l}</button>`).join('')}</div>`
     : `<b class="prs-clro">${label}</b>`;
+  if(S.noMode) return `<div class="prs-bar"><div class="segm prs-sub">${subs}</div></div>`;
   return `<div class="prs-bar"><div class="segm prs-sub">${subs}</div><div class="prs-clw"><span class="prs-cll">Клиент видит</span>${cl}</div></div>`;
 }
 function prsSub(sec, k){
@@ -54964,8 +54992,16 @@ function prsSmmTab(p){
   const sub = prsSubOf(p, 'smm');
   return `<div class="prs-tab">${prsBar(p,'smm')}${sub==='pdf' ? prsListHTML(p,'smm') : smmTabHTML(p)}</div>`;
 }
+/* «Бриф»: анкета брифа и PDF-документы паспорта. Клиент видит их в разделе
+   «Паспорт проекта». */
+function prsBriefTab(p){
+  if(p._prs===undefined) prsLoad(p);
+  const sub = prsSubOf(p, 'passport');
+  return `<div class="prs-tab">${prsBar(p,'passport')}${sub==='pdf' ? prsListHTML(p,'passport') : briefBuilderHTML(p)}</div>`;
+}
 /* На всю высоту вкладка нужна доске и списку PDF: у них своя прокрутка. */
 function prsFull(p){
+  if(pdTabCur==='brief') return !!p && prsSubOf(p,'passport')==='pdf';
   return pdTabCur==='board' && !!p && (prsSubOf(p,'strategy')==='pdf' || !!p._miro);
 }
 
@@ -54975,8 +55011,10 @@ function prsListHTML(p, sec){
   const S = PRS_SEC[sec], can = prsCan(), list = prsOf(p, sec), mode = prsEff(p, sec);
   const shown = list.filter(x => x.client_visible).length;
   const label = (S.cl.find(c => c[0]===mode) || S.cl[0])[1];
-  let hint = 'В одном месяце может быть сколько угодно файлов. Клиент видит только отмеченные «Клиенту».', warn = false;
-  if(!prsPdfOn(mode) && shown){ hint = `Клиент сейчас видит «${label}». Отмеченные файлы он увидит, когда выберете «PDF»${sec==='strategy'?' или «Доску и PDF»':''}.`; }
+  let hint = S.noMonth ? 'Можно загрузить сколько угодно файлов. В «Паспорте проекта» клиент видит только отмеченные «Клиенту».'
+                       : 'В одном месяце может быть сколько угодно файлов. Клиент видит только отмеченные «Клиенту».', warn = false;
+  if(S.noMode){ if(list.length && !shown){ hint = 'Ни один файл не отмечен «Клиенту» — в «Паспорте проекта» клиент их не увидит.'; warn = true; } }
+  else if(!prsPdfOn(mode) && shown){ hint = `Клиент сейчас видит «${label}». Отмеченные файлы он увидит, когда выберете «PDF»${sec==='strategy'?' или «Доску и PDF»':''}.`; }
   else if(prsPdfOn(mode) && list.length && !shown){ hint = mode==='both' ? 'Клиенту выбраны доска и PDF, но ни один файл не отмечен — он увидит только доску.' : 'Клиенту выбран PDF, но ни один файл не отмечен — раздел у него пуст.'; warn = true; }
   const head = `<div class="prs-head"><div class="prs-hint${warn?' warn':''}">${hint}</div>${can?`<button type="button" class="btn-add prs-up" onclick="prsPick('${sec}')">${PRS_IC.up}Загрузить PDF</button>`:''}</div>`;
   if(!list.length) return `<div class="prs-list">${head}<div class="pk-empty" style="padding:40px 0">${S.empty}${can?' — загрузите первый':''}</div></div>`;
@@ -54987,11 +55025,12 @@ function prsListHTML(p, sec){
       <button type="button" class="prs-ic" onclick="prsOpenId('${id}')" title="Открыть">${PRS_IC.pdf}</button>
       <div class="prs-body" onclick="prsOpenId('${id}')"><div class="prs-t">${escH(x.title||'PDF')}</div><div class="prs-m">PDF · ${escH(prsSize(x.size_bytes))} · загружен ${escH(date)}</div></div>
       ${can ? `<button type="button" class="prs-vis${on?' on':''}" onclick="prsVisible('${id}',${on?'false':'true'})" title="${on?'Клиент видит этот файл — нажмите, чтобы скрыть':'Показать файл клиенту'}">${PRS_IC.eye}Клиенту</button>
-        <button type="button" class="pd-bdic" onclick="prsEdit('${id}')" title="Название и месяц">${PRS_IC.pen}</button>
+        <button type="button" class="pd-bdic" onclick="prsEdit('${id}')" title="${S.noMonth?'Название':'Название и месяц'}">${PRS_IC.pen}</button>
         <button type="button" class="pd-bdic pd-bdic-x" onclick="prsDel('${id}')" title="Удалить файл">${PRS_IC.del}</button>`
         : (on ? `<span class="prs-vis on ro">${PRS_IC.eye}Клиенту</span>` : '')}
     </div>`;
   };
+  if(S.noMonth) return `<div class="prs-list">${head}<section class="prs-month">${list.map(row).join('')}</section></div>`;
   return `<div class="prs-list">${head}${prsGroups(list).map(g => `<section class="prs-month"><div class="prs-month-h"><span class="m">${escH(g.name)}</span><span class="n">${g.items.length} ${_plural(g.items.length,'файл','файла','файлов')}</span></div>${g.items.map(row).join('')}</section>`).join('')}</div>`;
 }
 
@@ -55013,7 +55052,7 @@ async function prsAccept(p, sec, file){
   if(file.size > PRS_MAX){ toast('Файл больше 50 МБ — сожмите PDF и загрузите снова'); return; }
   const now = new Date();
   PRS_PEND = { p, sec, file, edit:null };
-  prsMetaForm({ head:'Новый PDF', btn:'Загрузить',
+  prsMetaForm({ head:'Новый PDF', btn:'Загрузить', noMonth:!!PRS_SEC[sec].noMonth,
     title:String(file.name||'PDF').replace(/\.pdf$/i,'').slice(0,160),
     month:now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') });
 }
@@ -55022,7 +55061,7 @@ function prsMetaForm(o){
     <div class="modal-h"><div>${escH(o.head)}</div><button class="tg-x" onclick="pd2Close()">×</button></div>
     <div class="modal-b">
       <label class="prs-f"><span>Название</span><input id="prs-title" maxlength="160" value="${escH(o.title)}"></label>
-      <label class="prs-f"><span>Месяц</span><input id="prs-month" type="month" value="${escH(o.month)}"></label>
+      ${o.noMonth ? `<input id="prs-month" type="hidden" value="${escH(o.month)}">` : `<label class="prs-f"><span>Месяц</span><input id="prs-month" type="month" value="${escH(o.month)}"></label>`}
     </div>
     <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" id="prs-save" onclick="prsMetaSave()">${escH(o.btn)}</button></div>
   </div>`);
@@ -55101,7 +55140,7 @@ function prsVisible(id, on){
 function prsEdit(id){
   const { p, x } = prsRow(id); if(!x) return;
   PRS_PEND = { p, sec:x.section, file:null, edit:x.id };
-  prsMetaForm({ head:'Файл', btn:'Сохранить', title:x.title||'', month:String(x.period||'').slice(0,7) });
+  prsMetaForm({ head:'Файл', btn:'Сохранить', noMonth:!!(PRS_SEC[x.section]||{}).noMonth, title:x.title||'', month:String(x.period||'').slice(0,7) });
 }
 /* Сначала файл, потом строка: право на файл даёт именно строка, без неё
    корзина его уже не отдаст и не удалит. */
@@ -55280,9 +55319,11 @@ async function prsOpen(row, host, opts){
 
 function prsDeck(host, doc, row, url, opts){
   const n = doc.numPages, list = opts.list || null;
+  const noMonth = !!(PRS_SEC[row.section] && PRS_SEC[row.section].noMonth);
+  const opt = x => `<option value="${escH(x.id)}"${String(x.id)===String(row.id)?' selected':''}>${escH(x.title||'PDF')}</option>`;
   const pick = list && list.length > 1
-    ? `<select class="prs-dsel" aria-label="Файл">${prsGroups(list).map(g => `<optgroup label="${escH(g.name)}">${g.items.map(x => `<option value="${escH(x.id)}"${String(x.id)===String(row.id)?' selected':''}>${escH(x.title||'PDF')}</option>`).join('')}</optgroup>`).join('')}</select>`
-    : `<div class="prs-dname"><b>${escH(row.title||'PDF')}</b><span>${escH(prsMonthName(row.period))}</span></div>`;
+    ? `<select class="prs-dsel" aria-label="Файл">${noMonth ? list.map(opt).join('') : prsGroups(list).map(g => `<optgroup label="${escH(g.name)}">${g.items.map(opt).join('')}</optgroup>`).join('')}</select>`
+    : `<div class="prs-dname"><b>${escH(row.title||'PDF')}</b><span>${noMonth ? 'PDF' : escH(prsMonthName(row.period))}</span></div>`;
   const fname = String(row.title||'presentation').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120) + '.pdf';
   host.innerHTML = `<div class="prs-deck" tabindex="-1">
     <div class="prs-dmain">
@@ -55502,8 +55543,13 @@ function prsOpenId(id){ const { p, x } = prsRow(id); if(x) prsOpen(x, null, { li
 /* ─── Кабинет клиента ─── */
 function prsClList(sec){
   const P = window.CLP;
-  if(!P || !prsPdfOn((P.views || {})[sec])) return [];
-  return prsSort((P.presentations || []).filter(x => x.section===sec));
+  if(!P) return [];
+  const S = PRS_SEC[sec] || {};
+  /* У паспорта режима нет: что отдала база, то и показываем — отмеченные
+     файлы своего проекта при открытом разделе (правило prs_client_read). */
+  if(!S.noMode && !prsPdfOn((P.views || {})[sec])) return [];
+  const L = (P.presentations || []).filter(x => x.section===sec);
+  return S.noMonth ? prsByDate(L) : prsSort(L);
 }
 /* Ответы базы для кабинета клиента. Ошибка запроса значит, что раздела в базе
    ещё нет (миграция не применена): тогда режим пустой и всё как раньше. */
@@ -55554,6 +55600,62 @@ function prsClTab(k){
   PRS_VIEW.clTab[pid] = k==='miro' ? 'miro' : 'pdf';
   try{ localStorage.setItem(prsClTabKey(), PRS_VIEW.clTab[pid]); }catch(_){}
   renderClBoard();
+}
+/* «Паспорт проекта» у клиента. Есть PDF — первыми они, во всю правую часть,
+   как презентации стратегии; есть и анкета — переключатель «Документы /
+   Анкета», выбор помним. Вернули false — PDF нет или выбрана анкета: дальше
+   рисует анкета (в анкету переключатель уже вставлен). */
+function prsClPassKey(pid){ return 'prs-cl-pass:' + pid; }
+/* Что клиент выбрал в прошлый раз (без учёта того, открыта ли анкета). */
+function prsClPassWant(pid){
+  let k = PRS_VIEW.clPassTab[pid];
+  if(!k){ try{ k = localStorage.getItem(prsClPassKey(pid)); }catch(_){ k = null; } }
+  return k==='brief' ? 'brief' : 'pdf';
+}
+/* Будут ли сейчас документы во всю правую часть — для clNav, до загрузки брифа. */
+function prsClPassFull(pid){ return prsClList('passport').length > 0 && prsClPassWant(pid)!=='brief'; }
+function prsClPassport(pid){
+  const box = document.getElementById('content-cl'); if(!box) return false;
+  const list = prsClList('passport');
+  if(!list.length){ box.classList.remove('cl-bd-full'); return false; }
+  /* Анкету знаем, только когда бриф загружен; до того — без переключателя,
+     он появится, когда бриф придёт (renderClPassport вызовет снова). */
+  const hasBrief = typeof briefVisibleList==='function' && briefDoc(pid).loaded && briefVisibleList(pid).length > 0;
+  const k = hasBrief ? prsClPassWant(pid) : 'pdf';
+  const sw = hasBrief ? `<div class="prs-clsw"><div class="segm prs-clseg" role="tablist">${[['pdf','Документы'],['brief','Анкета']].map(([v,l]) =>
+    `<button type="button" role="tab" data-k="${v}" aria-selected="${v===k}" aria-controls="${v==='pdf'?'prs-clview':'cl-pass-host'}" class="${v===k?'on':''}" onclick="prsClPassTab('${v}')">${l}</button>`).join('')}</div></div>` : '';
+  if(k==='brief'){
+    prsDeckDrop();                                   // документ pdf.js больше не нужен
+    box.classList.remove('cl-bd-full');
+    const host = document.getElementById('cl-pass-host');
+    const old = document.getElementById('cl-pass-sw');
+    if(old) old.innerHTML = sw;
+    else if(host) host.insertAdjacentHTML('beforebegin', `<div id="cl-pass-sw" class="cl-pass-sw">${sw}</div>`);
+    if(host) host.setAttribute('role', 'tabpanel');
+    return false;
+  }
+  box.classList.add('cl-bd-full');
+  /* Документ уже на экране и тот же список — меняем только переключатель:
+     перерисовка по каждому событию пересобирала бы плеер с первой страницы. */
+  const wrap = box.querySelector('.prs-clwrap[data-pass]'), view0 = document.getElementById('prs-clview');
+  const sig = list.map(x => x.id).join(',');
+  if(wrap && view0 && wrap.dataset.pass===sig && list.some(x => String(x.id)===String(PRS_VIEW.clPass))){
+    const swh = wrap.querySelector('.prs-passw'); if(swh) swh.innerHTML = sw;
+    return true;
+  }
+  box.innerHTML = `<div class="cl-bdwrap prs-clwrap" data-pass="${escH(sig)}"><div class="prs-passw">${sw}</div><div class="prs-clbody" id="prs-clview" role="tabpanel"></div></div>`;
+  const view = document.getElementById('prs-clview');
+  const cur = list.find(x => String(x.id)===String(PRS_VIEW.clPass)) || list[0];
+  PRS_VIEW.clPass = cur.id;
+  const opts = { list, onPick: r => { PRS_VIEW.clPass = r.id; prsOpen(r, view, opts); } };
+  prsOpen(cur, view, opts);
+  return true;
+}
+function prsClPassTab(k){
+  const pid = (window.CLP && window.CLP.id) || '';
+  PRS_VIEW.clPassTab[pid] = k==='brief' ? 'brief' : 'pdf';
+  try{ localStorage.setItem(prsClPassKey(pid), PRS_VIEW.clPassTab[pid]); }catch(_){}
+  if(typeof renderClPassport==='function') renderClPassport();
 }
 function prsClOpen(id){
   const x = ((window.CLP && window.CLP.presentations) || []).find(r => String(r.id)===String(id));
@@ -56166,7 +56268,7 @@ function clNav(m){
   { const _c=document.getElementById('content-cl'); if(_c){ gfPark(_c); delete _c.dataset.clcp; } }
   document.querySelectorAll('#app-cl .nav-i').forEach(n=>n.classList.toggle('on',n.dataset.cm===m));
   /* Доска разворачивается во весь раздел — остальным разделам поля нужны. */
-  { const _cc=document.getElementById('content-cl'); if(_cc){ _cc.classList.toggle('cl-bd-full', m==='board' && !!(window.CLP && (window.CLP.board || prsClList('strategy').length))); if(m!=='content') _cc.classList.remove('cl-gs-full'); } }
+  { const _cc=document.getElementById('content-cl'); if(_cc){ _cc.classList.toggle('cl-bd-full', (m==='board' && !!(window.CLP && (window.CLP.board || prsClList('strategy').length))) || (m==='passport' && !!window.CLP && prsClPassFull(window.CLP.id))); if(m!=='content') _cc.classList.remove('cl-gs-full'); } }
   if(m==='overview') renderClOverview(); else if(m==='stages') renderClStages(); else if(m==='reports') renderClReports(); else if(m==='content') renderClContent(); else if(m==='documents') renderClDocs(); else if(m==='board') renderClBoard(); else if(m==='passport') renderClPassport(); else renderClUpdates();
 }
 /* ═══════════ ИСТОРИЯ ПРОЕКТА ═══════════
@@ -67662,8 +67764,9 @@ window.tLoadClient = async () => {
     // из работы по задачам — сами задачи ему правилами базы не отдаются
     _safe(SB.from('task_approvals').select('id,task_id,stage_name,title,note,items,status,comment,round,sent_by,sent_at,decided_at')
       .eq('project_id', pid).order('sent_at',{ascending:false}).limit(40)),
-    // PDF-презентации: правила базы отдают только открытые и только в режиме PDF
-    (_shown('board') || _shown('reports'))
+    // PDF: правила базы отдают только отмеченные «Клиенту» — стратегию и SMM
+    // в режиме PDF, паспорт — пока раздел «Паспорт проекта» открыт
+    (_shown('board') || _shown('reports') || _shown('passport'))
       ? _safe(SB.from('project_presentations').select('id,section,title,period,storage_path,size_bytes,created_at').eq('project_id', pid).order('period',{ascending:false}).order('created_at',{ascending:false}))
       : Promise.resolve(null),
     // режим показа — отдельным запросом: если колонки в базе ещё нет, кабинет
@@ -67795,7 +67898,10 @@ function onRt(){
 function briefApplyRemote(pid){
   if(window.CLP && window.CLP.id===pid){
     var host=document.getElementById('cl-pass-host');
-    if(host){ briefReloadStructure(pid, function(){ if(document.getElementById('cl-pass-host')) _clPassFill(pid); }); }
+    /* В «Паспорте» с документами анкета могла появиться или пропасть —
+       решает prsClPassport (переключатель); иначе — как раньше. */
+    if(window.CL_M==='passport' && prsClList('passport').length){ briefReloadStructure(pid, function(){ if(window.CL_M==='passport' && !prsClPassport(pid) && document.getElementById('cl-pass-host')) _clPassFill(pid); }); }
+    else if(host){ briefReloadStructure(pid, function(){ if(document.getElementById('cl-pass-host')) _clPassFill(pid); }); }
   }
   if(window._pdProj===pid && typeof pdTabCur!=='undefined' && pdTabCur==='brief' && (window._BRIEF_VIEW&&window._BRIEF_VIEW[pid])==='answers' && document.getElementById('bf-editor')){
     briefReloadStructure(pid, function(){ if(document.getElementById('bf-editor') && (window._BRIEF_VIEW&&window._BRIEF_VIEW[pid])==='answers') briefRerenderEditor(pid); });
