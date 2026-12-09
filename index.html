@@ -1437,6 +1437,14 @@ tbody tr:hover td{background:var(--bg-2)}
 .btn-add svg{width:15px;height:15px}
 
 /* ——— modal ——— */
+/* ═══ Смена аккаунта в другой вкладке ═══ — окно поверх всего, см. sswShow */
+.ssw{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;overflow-y:auto;background:rgba(5,6,8,.66);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ssw-card{max-width:440px;width:100%;padding:28px 24px 24px;border-radius:var(--r-lg);background:var(--bg-1);border:1px solid var(--line-2);box-shadow:var(--sh-3);text-align:center}
+.ssw-ic{width:48px;height:48px;margin:0 auto 16px;border-radius:var(--r-md);display:grid;place-items:center;background:var(--accent-dim);color:var(--accent);border:1px solid var(--accent-line)}
+.ssw-ic svg{width:24px;height:24px}
+.ssw-card h3{margin:0 0 8px;font-size:var(--fs-5);color:var(--txt)}
+.ssw-card p{margin:0 0 20px;font-size:var(--fs-2);line-height:1.55;color:var(--txt-2)}
+.ssw-go{width:100%;justify-content:center}
 .ov{position:fixed;inset:0;background:rgba(5,6,8,.66);backdrop-filter:blur(3px);z-index:50;display:none;align-items:flex-start;justify-content:center;padding:48px 20px;overflow-y:auto}
 .ov.on{display:flex}
 .modal{background:var(--bg-1);border:1px solid var(--line-2);border-radius:14px;width:100%;max-width:460px;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);animation:rise .26s cubic-bezier(.2,.7,.3,1)}
@@ -53602,6 +53610,98 @@ function _giDeadSession(msg){
   }catch(_){ go(); }
 }
 
+/* ═══ Смена аккаунта в другой вкладке ═══
+   Вход общий на весь браузер: он лежит в localStorage, и supabase-js читает
+   его заново на каждый запрос. Вошли в другой вкладке под другим аккаунтом —
+   эта вкладка показывает прежний кабинет, а запросы уже идут от нового. Отсюда
+   была ошибка «не могу загрузить PDF»: на экране агентство, а база видит
+   клиента. Вышли в другой вкладке — то же, только без входа.
+
+   Что делаем:
+   — узнаём о смене по событию storage (оно приходит из других вкладок), а на
+     случай, если вкладка его пропустила (была заморожена, в bfcache), — ещё и
+     при возврате на неё (visibilitychange, pageshow);
+   — вход начинается с выхода: исчезновение ключа ждём SSW_OUT_WAIT — если за
+     это время вошёл тот же человек, ничего не было; другой — «другой аккаунт»;
+   — закрываем кабинет окном «обновите страницу»: фон делаем inert, клавиатуру
+     держим на кнопке, полноэкранный режим снимаем (иначе окна не видно);
+   — останавливаем запросы этой вкладки к базе (sswLocked в fetch клиента),
+     автообновление токена и realtime — чтобы ни автосохранение, ни запись при
+     закрытии страницы не ушли от имени нового аккаунта;
+   — из аккаунта не выходим: выход общий и выкинул бы и ту вкладку. */
+const SSW_KEY = /^sb-.+-auth-token$/, SSW_OUT_WAIT = 2000;
+let _sswKind = '', _sswT = 0;
+function sswLocked(){ return !!_sswKind; }
+function sswStored(){
+  for(let i=0; i<localStorage.length; i++){ const k = localStorage.key(i); if(SSW_KEY.test(k||'')) return localStorage.getItem(k); }
+  return null;
+}
+/* id пользователя из сохранённой сессии; '' — сессии нет; null — не разобрали. */
+function sswUser(raw){
+  if(!raw) return '';
+  try{
+    const v = JSON.parse(raw), c = v && (v.currentSession || v.session || v);
+    const u = c && c.user; if(u && u.id) return String(u.id);
+    const at = c && c.access_token;                     // без user (userStorage) — id из токена
+    if(at){ const pl = JSON.parse(atob(String(at).split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))); if(pl && pl.sub) return String(pl.sub); }
+  }catch(_){}
+  return null;
+}
+function sswCheck(late){
+  const me = (typeof window.tMe==='function' && window.tMe()) || null;
+  if(!me || !me.id || !_cabOpen()) return;
+  let raw = null; try{ raw = sswStored(); }catch(_){ return; }
+  const uid = sswUser(raw);
+  if(uid===null) return;
+  if(uid===String(me.id)){ if(_sswKind==='out') sswShow('same'); return; }
+  if(uid){ sswShow('other'); return; }
+  /* Ключа нет: это выход — или первая половина входа. Ждём и смотрим ещё раз. */
+  if(late) sswShow('out');
+  else { clearTimeout(_sswT); _sswT = setTimeout(function(){ sswCheck(true); }, SSW_OUT_WAIT); }
+}
+function sswOnStorage(e){
+  if(e && e.key!==null && !SSW_KEY.test(e.key || '')) return;   // key null — localStorage.clear()
+  sswCheck(false);
+}
+const SSW_TXT = {
+  other: ['В другой вкладке вошли в другой аккаунт', 'Вход общий для всех вкладок браузера, поэтому эта вкладка остановлена — чтобы ничего не сохранилось от чужого имени. Обновите её: откроется кабинет того, кто вошёл.'],
+  out:   ['Вы вышли в другой вкладке', 'Эта вкладка больше не связана с вашим входом и остановлена. Обновите её, чтобы войти снова.'],
+  same:  ['Вход обновился в другой вкладке', 'Эта вкладка остановлена, пока вход менялся. Обновите её, чтобы продолжить работу.'],
+};
+function sswKey(e){
+  const box = document.getElementById('ssw'); if(!box) return;
+  if(box.contains(e.target) && e.key!=='Tab') return;          // Enter/пробел на кнопке работают
+  e.preventDefault(); e.stopImmediatePropagation();
+  const go = box.querySelector('.ssw-go'); if(go) go.focus();
+}
+function sswShow(kind){
+  const t = SSW_TXT[kind] || SSW_TXT.other;
+  let box = document.getElementById('ssw');
+  if(!box){
+    /* Окно в body не видно поверх полноэкранного элемента (плеер PDF, таблица). */
+    try{ const fe = document.fullscreenElement || document.webkitFullscreenElement;
+      if(fe){ const ex = document.exitFullscreen || document.webkitExitFullscreen; if(ex){ const r = ex.call(document); if(r && r.catch) r.catch(function(){}); } } }catch(_){}
+    try{ if(window.SB && SB.auth && SB.auth.stopAutoRefresh) SB.auth.stopAutoRefresh(); }catch(_){}
+    try{ if(window.SB && SB.removeAllChannels) SB.removeAllChannels(); }catch(_){}
+    box = document.createElement('div');
+    box.id = 'ssw'; box.className = 'ssw'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-labelledby', 'ssw-h'); box.setAttribute('aria-describedby', 'ssw-p');
+    box.innerHTML = '<div class="ssw-card"><div class="ssw-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5"/><path d="M15 12.5h6.5M18.5 9.5l3 3-3 3"/></svg></div>'
+      + '<h3 id="ssw-h"></h3><p id="ssw-p"></p>'
+      + '<button type="button" class="btn-add ssw-go" onclick="location.reload()">Обновить страницу</button></div>';
+    [].forEach.call(document.body.children, function(c){ if(!c.inert){ c.inert = true; } });
+    document.body.appendChild(box);
+    window.addEventListener('keydown', sswKey, true);
+  }
+  _sswKind = kind;
+  box.querySelector('#ssw-h').textContent = t[0];
+  box.querySelector('#ssw-p').textContent = t[1];
+  try{ box.querySelector('.ssw-go').focus(); }catch(_){}
+}
+window.addEventListener('storage', sswOnStorage);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden){ sswCheck(false); const g = document.querySelector('#ssw .ssw-go'); if(g) g.focus(); } });
+window.addEventListener('pageshow', function(){ sswCheck(false); });
+
 /* ═══════════ ПРОВЕРКА, ЖИВА ЛИ СЕССИЯ ═══════════
    Когда руководитель меняет сотруднику пароль, сервер уничтожает его сессии.
    Но выданный ранее токен живёт ещё до часа, и запросы к базе его принимают —
@@ -53641,6 +53741,7 @@ async function _sessionAlive(force){
   finally{ _liveBusy = 0; }
 }
 window._sessionAlive = _sessionAlive;
+
 
 (function(){
   if(typeof window==='undefined') return;
@@ -61956,7 +62057,10 @@ const SUPA_URL = 'https://frotqycnpnrsgncdylbq.supabase.co';
 const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZyb3RxeWNucG5yc2duY2R5bGJxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0NDk1OTAsImV4cCI6MjA5NzAyNTU5MH0.CALL01cDTr7yv8d0a1TwqXKBwIkrPHE06CzfuIM_nkU';   // публичный ключ — безопасен (защита через RLS)
 
 const configured = !!createClient && SUPA_KEY && SUPA_KEY.indexOf('__') !== 0;
-const SB = configured ? createClient(SUPA_URL, SUPA_KEY) : null;
+/* Вход сменился в другой вкладке — запросы этой вкладки к базе не уходят: они
+   шли бы от имени нового аккаунта (см. «Смена аккаунта в другой вкладке»). */
+const SB = configured ? createClient(SUPA_URL, SUPA_KEY, { global:{ fetch:(...a) => (typeof window.sswLocked==='function' && window.sswLocked())
+  ? Promise.reject(new TypeError('Вход сменился в другой вкладке — запрос остановлен')) : fetch(...a) } }) : null;
 window.SB = SB; window.LIVE = !!SB;
 /* адрес и публичный ключ нужны обычным (немодульным) скриптам — например,
    разделу интеграций, который дёргает edge-функции напрямую с query-параметрами */
