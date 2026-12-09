@@ -14,7 +14,7 @@
 
    Отдельно — лента активности. В фильтре типа стоят и этапы, и задачи, а в
    ленту попадали только этапы: выбрать «Задачи» было можно, увидеть нечего. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

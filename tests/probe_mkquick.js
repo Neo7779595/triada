@@ -9,7 +9,7 @@
    Вторая тема — обратимость. Кнопка сброса есть у карточки и у экрана, и
    очистка всех карточек разом обязана возвращаться: человек вводил эти
    числа руками. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 /* toLocaleString('ru-RU') разделяет тысячи узким неразрывным пробелом —

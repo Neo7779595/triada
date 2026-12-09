@@ -1,7 +1,7 @@
 /* probe_mkc — калькулятор: цифры не округляются до вранья, а шапка стоит
    в одну линию. 300 ÷ 999 — это 0,30 $, а не «0 $»; кнопка выбора проекта
    больше не уезжает вверх из-за чужого класса. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 /* toLocaleString('ru-RU') разделяет тысячи узким неразрывным пробелом —

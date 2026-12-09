@@ -2,9 +2,11 @@
 # Мутационная проверка расписания: только probe_sch — он один знает про «весь день».
 # Отдельным харнессом, потому что probe_sch поднимает три вкладки браузера и
 # гонять его на каждую мутацию всего дня слишком долго.
-import io, subprocess, sys
+import io, pathlib, subprocess, sys
 
-IDX = '/home/claude/triada/index.html'
+ROOT = pathlib.Path(__file__).resolve().parents[2]  # корень репозитория
+
+IDX = str(ROOT / 'index.html')
 M = [
  ('«весь день» снова читается местной полуночью отметки',
   "  const t=new Date(b.startsAt);\n  const d=new Date(t); d.setHours(0,0,0,0);\n  /* больше полудня — значит отметка «принадлежит» следующему дню */\n  if(t.getTime()-d.getTime() > 43200000) d.setDate(d.getDate()+1);\n  return d.getTime();",
@@ -29,8 +31,8 @@ bak = io.open(IDX, encoding='utf-8').read()
 io.open('/tmp/mutsch_backup.html','w',encoding='utf-8').write(bak)
 def restore(): io.open(IDX,'w',encoding='utf-8').write(bak)
 def probe():
-    r = subprocess.run(['node','/home/claude/triada/tests/probe_sch.js'], capture_output=True, text=True,
-                       cwd='/home/claude/triada', timeout=240)
+    r = subprocess.run(['node', str(ROOT / 'tests' / 'probe_sch.js')], capture_output=True, text=True,
+                       cwd=str(ROOT), timeout=240)
     out = [l.strip()[2:] for l in r.stdout.splitlines() if l.strip().startswith('✗')]
     if 'fail' not in r.stdout: out.append('проба упала')
     return out

@@ -12,7 +12,7 @@
    сдвигом: всё, что меняет высоту, дёргает текст. И обязано целиком
    выключаться при prefers-reduced-motion — для части людей это не вкус,
    а самочувствие. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

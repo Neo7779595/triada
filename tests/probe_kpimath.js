@@ -10,7 +10,7 @@
    3. Кто выше в рейтинге. «Нет данных» обязано быть худшим местом, а не
       первым: у «Скорости» значение отрицательное, и заглушка −1 била все
       настоящие замеры.  */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

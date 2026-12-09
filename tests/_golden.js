@@ -3,7 +3,7 @@
    Если правились сами формулы — пересобрать слепок и объяснить в коммите,
    что именно сдвинулось и почему. Набор конфигураций один и тот же с
    probe_calc.js: там он лежит в goldenCases(). */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 const fs = require('fs');
 const BASE = {
   mode:'goal', buy:'click', price:5000, goal:100,

@@ -4,7 +4,7 @@
    Поэтому проверяем не «парсер работает», а «настоящие заголовки всех
    площадок разбираются правильно», и отдельно — что в базу уходят числа,
    а не строки. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 const near = (a, b, e) => a !== null && a !== undefined && Math.abs(a - b) < (e === undefined ? 1e-6 : e);

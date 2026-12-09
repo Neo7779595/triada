@@ -5,7 +5,17 @@
 #
 # Мутация — кортеж (файл, имя, было, стало, проверка) или тот же кортеж с
 # шестым полем — именем пробы, если дефект ловит не probe_content.
-import io, subprocess, sys
+import io, pathlib, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]  # корень репозитория
+# Часть мутаций правит ct_ui.js — исходник модуля, который вклеивался в
+# index.html скриптом inject_ct.py. Ни того ни другого в репозитории нет:
+# такие мутации пропускаются с пометкой, пока исходник не вернётся сюда.
+INJECT = ROOT.parent / 'inject_ct.py'
+
+
+def путь_к(файл):
+    return ROOT / 'index.html' if файл == 'triada/index.html' else ROOT.parent / файл
 
 ПРОБА_ПО_УМОЛЧАНИЮ = 'tests/probe_content.js'
 
@@ -424,10 +434,10 @@ import io, subprocess, sys
 
 
 def прогон(проба):
-    subprocess.run([sys.executable, '/home/claude/inject_ct.py'],
-                   capture_output=True, check=True)
+    if INJECT.exists():
+        subprocess.run([sys.executable, str(INJECT)], capture_output=True, check=True)
     try:
-        r = subprocess.run(['node', проба], cwd='/home/claude/triada',
+        r = subprocess.run(['node', проба], cwd=str(ROOT),
                            capture_output=True, text=True, timeout=180)
         return r.stdout
     except subprocess.TimeoutExpired:
@@ -445,7 +455,10 @@ if len(sys.argv) > 1:
 for мутация in МУТАЦИИ:
     файл, имя, было, стало, проверка = мутация[:5]
     проба = мутация[5] if len(мутация) > 5 else ПРОБА_ПО_УМОЛЧАНИЮ
-    путь = '/home/claude/' + файл
+    путь = путь_к(файл)
+    if not путь.exists():
+        print('  ? ' + имя + ' — нет файла ' + файл + ', мутация пропущена')
+        continue
     исходник = io.open(путь, encoding='utf-8').read()
     if было not in исходник:
         print('  ? ' + имя + ' — фрагмент не найден, мутация не применена')

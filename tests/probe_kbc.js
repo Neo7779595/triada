@@ -1,7 +1,7 @@
 /* probe_kbc — контакты проекта в базе знаний: видно, кто со стороны клиента,
    а кто с нашей; локация — карточка, а не сырой JSON; проект-менеджер не
    дублируется в команде, а «не указан» не притворяется контактом. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

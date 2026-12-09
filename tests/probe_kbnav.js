@@ -8,7 +8,7 @@
    Числа в проверках посчитаны по фикстуре ниже, а не сняты с экрана:
    10 блоков (6 «проект» + 4 «за период»), 3 человека, 2 материала,
    2 отчёта, 1 контент-план, 51 день до конца договора. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

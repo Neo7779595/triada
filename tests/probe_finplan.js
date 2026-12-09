@@ -26,7 +26,7 @@
    ── Февральская проверка ────────────────────────────────────────────
    Правило «31-го числа» в феврале даёт 28-е (или 29-е в високосном), а не
    пропускает месяц: платёж не исчезает оттого, что в месяце меньше дней. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

@@ -1,7 +1,7 @@
 /* probe_sch — расписание без «маркерной» пестроты: карточка брони стоит на
    нейтральной поверхности, цвет вида работ остаётся ровно в одном месте —
    кант слева, — и ни один элемент модуля не светится цветным ореолом. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

@@ -21,9 +21,10 @@
    И сквозная вещь: путь к файлу в хранилище клиенту не уходит ни в запросе,
    ни в разметке. За файлом он ходит через функцию, которая каждый раз сверяет
    право заново — подписанная ссылка живёт минуту и не переживает вкладку. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 const fs = require('fs');
-const FX = '/home/claude/triada/tests/fixtures/';
+const path = require('path');
+const FX = path.join(__dirname, 'fixtures') + path.sep;
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
@@ -156,7 +157,7 @@ const installView = p => p.evaluate(s => { window.__VIEW = eval('(' + s + ')'); 
   console.log('\n[C] путь к файлу в кабинет не попадает');
   ok('в разметке нет ни пути в хранилище, ни имени корзины',
     !/storage_path|project-docs/.test(A.разметка), A.разметка.length);
-  const src = await fs.promises.readFile('/home/claude/triada/index.html', 'utf8');
+  const src = await fs.promises.readFile(path.join(__dirname, '..', 'index.html'), 'utf8');
   const i = src.indexOf("_shown('documents')");
   const запрос = src.slice(i, src.indexOf('Promise.resolve(null)', i));
   ok('клиентский запрос просит тип файла', /select\([^)]*\bmime\b/.test(запрос), запрос.slice(0, 200));

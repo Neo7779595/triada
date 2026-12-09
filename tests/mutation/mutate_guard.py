@@ -2,9 +2,11 @@
 # Мутационная проверка probe_guard + probe_kpimath + probe_dlmath:
 # каждый дефект возвращается в index.html, проба обязана покраснеть.
 # Зелёная проба на внесённом дефекте означает, что она ничего не проверяет.
-import io, subprocess, sys
+import io, pathlib, subprocess, sys
 
-IDX = '/home/claude/triada/index.html'
+ROOT = pathlib.Path(__file__).resolve().parents[2]  # корень репозитория
+
+IDX = str(ROOT / 'index.html')
 
 M = [
  # ── экранирование внутри JS-строки ──
@@ -124,7 +126,7 @@ def restore(): io.open(IDX, 'w', encoding='utf-8').write(bak)
 def probe():
     out = []
     for f in ('probe_guard.js', 'probe_kpimath.js', 'probe_dlmath.js'):
-        r = subprocess.run(['node', '/home/claude/triada/tests/' + f], capture_output=True, text=True, cwd='/home/claude/triada')
+        r = subprocess.run(['node', str(ROOT / 'tests' / f)], capture_output=True, text=True, cwd=str(ROOT))
         out += [l.strip()[2:] for l in r.stdout.splitlines() if l.strip().startswith('✗')]
         if 'fail' not in r.stdout: out.append('проба упала: ' + f)
     return out

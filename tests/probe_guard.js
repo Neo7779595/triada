@@ -4,7 +4,7 @@
    выполнение чужого кода в сессии сотрудника, агентские деньги на экране у
    того, кому видны два проекта, и молчаливая перезапись того, что уже лежит
    в базе. Проверяем ровно те правила, а не их следствия. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 

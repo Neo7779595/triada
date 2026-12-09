@@ -22,7 +22,7 @@
    · фильтр форматов обязан предлагать только те форматы, которые в выборке
      есть, — иначе он ведёт в гарантированно пустой экран;
    · один общий шаг мастера обязан показывать оба массива и ничего не терять. */
-const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
