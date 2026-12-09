@@ -18,7 +18,7 @@ const OPTS = [
   await page.waitForTimeout(1200);
 
   await page.evaluate((opts) => {
-    const until = new Date(Date.now() + 412 * 86400000).toISOString().slice(0, 10);
+    const until = new Date(Date.now() + 412 * 86400000).toLocaleDateString('sv-SE');
     window.__me = { id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG',
                     agencyPlan: 'dtr_core', agencyPaidUntil: until };
     window.tMe = () => window.__me; window.ME = window.__me; window.toast = m => { window.__toast = m; };

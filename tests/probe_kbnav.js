@@ -24,7 +24,7 @@ const setup = () => {
      собственный тормоз — им и пользуемся, чтобы читать готовые значения. */
   window._cntPause = true;
                     /* иначе сводка пойдёт в базу и упрётся в заглушку */
-  const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('sv-SE');
   /* Лицо и марка нарисованы прямо здесь: важно не что на картинке, а что
      она встаёт на место буквы. */
   const FACE = 'data:image/svg+xml;utf8,' + encodeURIComponent(

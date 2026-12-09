@@ -29,7 +29,7 @@ const setup = () => {
   window.agIsOwner = () => true; window.agIsPM = () => true; window.agIsDirector = () => true;
   window.agCanView = () => true; window.agCanEdit = () => true; window.agCanEditProject = () => true;
   window.giEnsureStatus = async () => ({ status: 'active' });
-  const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('sv-SE');
   TEAM = [{ _id: 'm1', name: 'Худойберди', role: 'Оператор', color: '#37E6C8', avatar: null },
           { _id: 'm2', name: 'Азиз', role: 'Монтажёр', color: '#F5C542', avatar: null }];
   const P = (id, name, st) => ({ id, name, logo: name[0], logoUrl: null, cat: 'IT компания', svc: 'SMM',

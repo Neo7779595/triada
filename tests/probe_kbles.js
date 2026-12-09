@@ -34,7 +34,7 @@ const setup = () => {
      собственный тормоз — им и пользуемся, чтобы читать готовые значения. */
   window._cntPause = true;
 
-  const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('sv-SE');
   const ts = n => new Date(Date.now() + n * 86400000).toISOString();
 
   /* ── поддельный SB: отдаёт уроки и записывает всё, что в него пишут ── */

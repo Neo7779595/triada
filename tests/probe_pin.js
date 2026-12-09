@@ -14,7 +14,7 @@ const setup = () => {
     P('p1', 'Спокойный'),
     P('p2', 'Просрочки', { _overdue: true, _overdueAll: 3 }),
     P('p3', 'Застой', { _lastActDays: 25 }),
-    P('p4', 'Дедлайн завтра', { _nextDue: new Date(Date.now() + 86400000).toISOString().slice(0, 10), pct: 20 }),
+    P('p4', 'Дедлайн завтра', { _nextDue: new Date(Date.now() + 86400000).toLocaleDateString('sv-SE'), pct: 20 }),
     P('p5', 'Минус маржа', { mrr: 1000000, cost: 1400000 }),
     P('p6', 'Завершённый', { status: 'done', pct: 100 }),
   ];
