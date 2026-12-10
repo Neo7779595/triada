@@ -94,7 +94,8 @@ create policy miro_boards_read on public.miro_boards for select using ((exists (
 
 alter table public.reports enable row level security;
 create policy reports_read on public.reports for select using ((exists (select 1 from projects p where p.id = reports.project_id and p.agency_id = my_agency() and can_view('projects'))) or is_client_of(project_id));
-create policy reports_scope_restrict on public.reports for select using (can_see_project(project_id) or is_client_of(project_id));
+-- как в боевой базе (сверено 2026-12-10): ограничивающая, иначе владелец любого агентства читал бы чужие отчёты
+create policy reports_scope_restrict on public.reports as restrictive for select using (can_see_project(project_id) or is_client_of(project_id));
 create policy client_select_own_reports on public.reports for select using (is_client_of(project_id));
 
 create view public.client_projects as
