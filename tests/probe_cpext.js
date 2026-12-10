@@ -73,7 +73,7 @@ const FRAME = () => {
 
   console.log('[A] где подключать');
   const A = await page.evaluate(async () => {
-    document.querySelector('#pd-body .cp-bookadd').click(); await new Promise(r => setTimeout(r, 50));
+    cpBookList(); document.querySelector('.cp-pop .cp-bookadd').click(); await new Promise(r => setTimeout(r, 50));
     document.getElementById('cp-bookname').value = 'План 2027';
     const alt = document.querySelector('.cpx-alt');
     const r = { кнопка: !!alt, текст: alt && alt.textContent.replace(/\s+/g, ' ').trim() };
@@ -83,9 +83,9 @@ const FRAME = () => {
     r.название = (document.getElementById('cp-bookname') || {}).value;
     return r;
   });
-  ok('в «+ Таблица» есть путь «своя таблица в Google»', A.кнопка && /своя таблица/i.test(A.текст || ''), A);
+  ok('в «Новая таблица» есть путь «своя таблица в Google»', A.кнопка && /своя таблица/i.test(A.текст || ''), A);
   ok('он ведёт к полю для ссылки', A.поле, A);
-  ok('название, начатое в «+ Таблица», переносится, не теряется', A.название === 'План 2027', A);
+  ok('название, начатое в «Новая таблица», переносится, не теряется', A.название === 'План 2027', A);
 
   console.log('\n[B] разбор ссылки');
   const B = await page.evaluate((ID) => ({
@@ -119,11 +119,14 @@ const FRAME = () => {
     document.getElementById('cpx-url').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await new Promise(r => setTimeout(r, 120));
     const d = cpData(cpP()), bk = cpBook(d), sh = cpSheet();
+    cpBookList();
+    const names = [...document.querySelectorAll('.cp-pop .cp-bki .nm')].map(e => e.textContent), imgs = document.querySelectorAll('#pd-body .cp-books img, .cp-pop img').length;
+    cpCloseFloat();
     return { книг: d.books.length, активна: bk && bk.name, gs: bk && bk.gs, gid: sh && sh.gid, лист: sh && sh.book === bk.id,
-      вкладки: [...document.querySelectorAll('#pd-body .cp-book .nm')].map(e => e.textContent), картинок: document.querySelectorAll('#pd-body .cp-books img').length,
+      вкладки: names, картинок: imgs,
       лист1: sh && sh.name, gi: window.__gi.map(g => g.action), toast: window.__toasts.join(' | ') };
   }, ID);
-  ok('таблица добавилась второй вкладкой и стала открытой', C.книг === 2 && /План 2027/.test(C.активна || ''), C);
+  ok('таблица добавилась второй в списке таблиц и стала открытой', C.книг === 2 && /План 2027/.test(C.активна || ''), C);
   ok('связь помечена как своя, с id из ссылки, клиенту пока не показана', C.gs && C.gs.ext === true && C.gs.id === ID && C.gs.cl === false, C.gs);
   ok('Enter в поле ссылки подключает таблицу', C.книг === 2, C);
   ok('номер вкладки из ссылки запомнен', C.gid === 12345 && C.лист, C);
@@ -209,10 +212,10 @@ const FRAME = () => {
   }, ID);
   ok('отправка при выключенном показе включает его без сервера, и клиенту уходит таблица, а не пустой лист', E2.cl === true && E2.gi.length === 0 && E2.gs.length === 1 && E2.gs[0] === ID, E2);
 
-  console.log('\n[F] меню таблицы (▾) и удаление');
+  console.log('\n[F] меню таблицы («⋯» в списке таблиц) и удаление');
   const G = await page.evaluate(async () => {
     window.__gi = []; window.__toasts = []; window.__ops = [];
-    document.querySelector('#pd-body .cp-book.on .car').click(); await new Promise(r => setTimeout(r, 60));
+    cpBookList(); document.querySelector('.cp-pop .cp-bki.on .cp-bki-more').click(); await new Promise(r => setTimeout(r, 60));
     const items = [...document.querySelectorAll('.cp-popi')].map(e => e.textContent.trim());
     cpCloseFloat();
     /* Защита на случай, если кнопки выгрузки откроют откуда-то ещё. */
@@ -220,7 +223,7 @@ const FRAME = () => {
     await new Promise(r => setTimeout(r, 60));
     const guard = { gi: window.__gi.map(g => g.action), toasts: window.__toasts.slice() };
     /* Удаляем через меню. */
-    document.querySelector('#pd-body .cp-book.on .car').click(); await new Promise(r => setTimeout(r, 60));
+    cpBookList(); document.querySelector('.cp-pop .cp-bki.on .cp-bki-more').click(); await new Promise(r => setTimeout(r, 60));
     const del = [...document.querySelectorAll('.cp-popi')].find(b => /Удалить таблицу/.test(b.textContent));
     if (del) del.click(); await new Promise(r => setTimeout(r, 60));
     const dlg = document.querySelector('button[onclick^="cpBookDelGo"]'); const note = dlg ? dlg.closest('.modal').textContent : '';

@@ -131,6 +131,12 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   await page.evaluate(({ IDA, IDC }) => {
     window.__gi = []; window._giFetch = async (fn, params) => { window.__gi.push(params && params.action); return { status: 200, data: { ok: true } }; };
     window.toast = () => { };
+ /* Клиентская часть выше оставляет окно «сессия сменилась» (вход сменился):
+       оно забирает себе клавиатуру и делает страницу инертной. Кабинет
+       агентства — новый вход, начинаем его без этого окна. */
+    { const ssw = document.getElementById('ssw');
+      if (ssw) { ssw.remove(); window.removeEventListener('keydown', sswKey, true); [...document.body.children].forEach(c => { c.inert = false; }); }
+      _sswKind = ''; }
     window.__who = 'u1';
     window.tMe = () => ({ id: window.__who, full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
     window.ME = window.tMe(); window.TEAM = [];
@@ -162,18 +168,22 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
     const R = e => e && e.getBoundingClientRect();
     const tall = Math.max(...[...bar.children].map(e => e.getBoundingClientRect().height));
     return { inBar: !!(bar && books && bar.contains(books)), two: bar.classList.contains('two'), rows: document.querySelectorAll('#pd-body .cp > .cp-books').length, bar: Math.round(R(bar).height), tall: Math.round(tall),
-      gap: Math.round(R(vp).top - R(bar).bottom), add: !!(bar && bar.querySelector('.cp-bookadd')), tools: !!(bar && bar.querySelector('.cp-gstools')),
+      gap: Math.round(R(vp).top - R(bar).bottom), sel: !!(bar && bar.querySelector('.cp-bksel')), tools: !!(bar && bar.querySelector('.cp-gstools')),
+      /* Все кнопки, переключатель и группа масштаба — одной высоты и с одним радиусом углов. */
+      ctrls: [...bar.querySelectorAll('.cp-bksel, .cp-gsappr, .cp-gsvis, .gz, .pd-bdic, .cp-gsopen')].map(e => { const st = getComputedStyle(e); return Math.round(R(e).height) + '/' + st.borderTopLeftRadius; }),
+      tops: [...bar.querySelectorAll('.cp-bksel, .cp-gsvis, .gz, .pd-bdic, .cp-gsopen')].map(e => Math.round(R(e).top)),
       tip: (bar.querySelector('.cp-gsttl .g') || { title: '' }).title };
   });
-  ok('таблицы проекта и инструменты — одной строкой над таблицей', C.inBar && !C.two && C.rows === 0 && C.add && C.tools, C);
+  ok('выбор таблицы и инструменты — одной строкой над таблицей', C.inBar && !C.two && C.rows === 0 && C.sel && C.tools && new Set(C.tops).size === 1, C);
+  ok('все кнопки и переключатель — одной высоты и с одинаковыми мягкими углами', C.ctrls.length >= 7 && new Set(C.ctrls).size === 1 && /^32\/8px$/.test(C.ctrls[0]), C.ctrls);
   ok('строка тонкая (высота кнопок + 13 px), таблица сразу под ней', C.bar <= C.tall + 13 && Math.abs(C.gap) <= 1, C);
   for (const w of [820, 390]) {
     await page.setViewportSize({ width: w, height: 900 }); await wait(250);
-    const N = await page.evaluate(() => { const bar = document.querySelector('#pd-body .cp-gsbar'), bk = bar.querySelector('.cp-books'), on = bk.querySelector('.cp-book.on'), add = bk.querySelector('.cp-bookadd');
+    const N = await page.evaluate(() => { const bar = document.querySelector('#pd-body .cp-gsbar'), sel = bar.querySelector('.cp-bksel');
       const W = innerWidth, R = e => e.getBoundingClientRect();
-      return { W, open: Math.round(R(bar.querySelector('.cp-gsopen')).right), books: Math.round(R(bk).width), on: [Math.round(R(on).left), Math.round(R(on).right)], add: Math.round(R(add).right), two: bar.classList.contains('two') }; });
-    ok('ширина ' + w + ': таблицы проекта уходят второй строкой, «В Google» на экране', N.two && N.open <= N.W && N.books > 0, N);
-    ok('ширина ' + w + ': открытая таблица и «+ Таблица» видны', N.on[0] >= 0 && N.on[1] <= N.W && N.add <= N.W, N);
+      return { W, open: Math.round(R(bar.querySelector('.cp-gsopen')).right), sel: [Math.round(R(sel).left), Math.round(R(sel).right), Math.round(R(sel).width)], two: bar.classList.contains('two') }; });
+    ok('ширина ' + w + ': инструменты уходят второй строкой, «В Google» на экране', N.two && N.open <= N.W, N);
+    ok('ширина ' + w + ': кнопка выбора таблицы видна целиком и не сжата', N.sel[0] >= 0 && N.sel[1] <= N.W && N.sel[2] >= 150, N);
   }
   await page.setViewportSize({ width: 1600, height: 900 }); await wait(250);
   ok('когда выгружали — видно в подсказке к значку Google', /Контент-план · /.test(C.tip), C.tip);
@@ -192,6 +202,83 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   ok('переключились на другую таблицу и обратно — первая уже загружена', n(IDA) === d0 && n(IDC) === 1, loads);
   const Dld = await page.evaluate(() => document.querySelectorAll('#pd-body .dtld:not(.off)').length);
   ok('заглушка «Открываем…» над сбережённой таблицей не висит', Dld === 0, Dld);
+
+  console.log('\n[D2] выбор таблицы — выпадающим списком');
+  const L = await page.evaluate(async () => {
+    const sel = document.querySelector('#pd-body .cp-bksel');
+    const r = { кнопка: sel.textContent.replace(/\s+/g, ' ').trim(), лент: document.querySelectorAll('#pd-body .cp-book').length };
+    sel.click(); await new Promise(res => setTimeout(res, 60));
+    const pop = document.querySelector('.cp-pop.cp-pop-bk');
+    r.открыт = !!pop && sel.getAttribute('aria-expanded') === 'true';
+    r.строки = pop ? [...pop.querySelectorAll('.cp-bki')].map(e => e.textContent.replace(/\s+/g, ' ').trim()) : [];
+    r.выбрана = pop ? [...pop.querySelectorAll('.cp-bki-go[aria-current="true"] .nm')].map(e => e.textContent) : [];
+    r.добавить = !!(pop && pop.querySelector('.cp-bookadd'));
+    /* Повторное нажатие на кнопку — список закрывается. */
+    sel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); sel.click(); await new Promise(res => setTimeout(res, 60));
+    r.закрылся = !document.querySelector('.cp-pop') && sel.getAttribute('aria-expanded') === 'false';
+    return r;
+  });
+  ok('на месте ленты вкладок — одна кнопка с открытой таблицей', L.лент === 0 && /^Контент-план/.test(L.кнопка), L);
+  ok('список открывается и показывает обе таблицы с числом листов', L.открыт && L.строки.length === 2 && /Контент-план.*1 лист/.test(L.строки[0]) && /Бриф 4P.*1 лист.*своя/.test(L.строки[1]), L.строки);
+  ok('открытая таблица отмечена, внизу — «Новая таблица»', JSON.stringify(L.выбрана) === '["Контент-план"]' && L.добавить, L);
+  ok('повторное нажатие на кнопку закрывает список', L.закрылся, L);
+  /* Клавиатура — настоящими нажатиями: Tab-фокус на кнопке, Enter, стрелки, Esc. */
+  const foc = () => page.evaluate(() => { const a = document.activeElement; return { cls: a.className, txt: (a.closest('.cp-bki') || a).textContent.replace(/\s+/g, ' ').trim(), pop: !!document.querySelector('.cp-pop') }; });
+  await page.evaluate(() => document.querySelector('#pd-body .cp-bksel').focus());
+  await page.keyboard.press('Enter'); await wait(80);
+  const K1 = await foc();
+  await page.keyboard.press('ArrowDown'); await wait(30);
+  const K2 = await foc();
+  await page.keyboard.press('Escape'); await wait(30);
+  const K3 = await foc();
+  ok('с клавиатуры: Enter открывает список, фокус на открытой таблице', K1.pop && /cp-bki-go/.test(K1.cls) && /^Контент-план/.test(K1.txt), K1);
+  ok('стрелка вниз — к следующей таблице', /^Бриф 4P/.test(K2.txt), K2);
+  ok('Esc закрывает список и возвращает фокус на кнопку', !K3.pop && /cp-bksel/.test(K3.cls), K3);
+  await page.keyboard.press('Enter'); await wait(80);
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await wait(200);
+  const K4 = await page.evaluate(() => ({ активна: cpData(cpP()).activeBook, фокус: document.activeElement.className, pop: !!document.querySelector('.cp-pop') }));
+  ok('Enter на строке выбирает таблицу, фокус возвращается на кнопку списка', K4.активна === 'bk2' && /cp-bksel/.test(K4.фокус) && !K4.pop, K4);
+  await page.evaluate(() => cpBookGo('bk1')); await wait(200);
+  await page.evaluate(() => { window.__gi = []; document.querySelector('#pd-body .cp-gsvis').focus(); });
+  await page.keyboard.press(' '); await wait(150);
+  const K5 = await page.evaluate(() => ({ gi: window.__gi.slice(), cl: !!cpBook(cpData(cpP())).gs.cl, aria: document.querySelector('#pd-body .cp-gsvis').getAttribute('aria-checked') }));
+  ok('пробел на «Показывать клиенту» переключает показ', K5.gi.indexOf('share') >= 0 && K5.cl === true && K5.aria === 'true', K5);
+  await page.evaluate(() => { window.__gi = []; document.querySelector('#pd-body .cp-gsvis').focus(); });
+  await page.keyboard.press('Enter'); await wait(150);
+  const K6 = await page.evaluate(() => ({ gi: window.__gi.slice(), cl: !!cpBook(cpData(cpP())).gs.cl }));
+  ok('Enter — тоже, и обратно', K6.gi.indexOf('share') >= 0 && K6.cl === false, K6);
+  const K7 = await page.evaluate(async () => {
+    window.__gi = []; let release; window._giFetch0 = window._giFetch;
+    window._giFetch = (fn, params) => { window.__gi.push(params && params.action); return new Promise(res => { release = () => res({ status: 200, data: { ok: true } }); }); };
+    const sw = document.querySelector('#pd-body .cp-gsvis'); sw.click(); sw.click(); sw.click();
+    await new Promise(r => setTimeout(r, 30)); const n = window.__gi.length; release(); await new Promise(r => setTimeout(r, 100));
+    window._giFetch = window._giFetch0; cpGSClient(false); await new Promise(r => setTimeout(r, 100));
+    return { n, busy: document.querySelector('#pd-body .cp-gsvis').classList.contains('busy') };
+  });
+  ok('пока запрос идёт, повторные нажатия второй запрос не шлют', K7.n === 1 && !K7.busy, K7);
+  /* Длинное название не раздувает кнопку: остальные кнопки стоят рядом, без пустой полосы. */
+  const K8 = await page.evaluate(async () => {
+    const b = cpBook(cpData(cpP())), keep = b.name; b.name = 'Очень длинное название таблицы контент-плана для аналитики и отчётов клиента за год'; cpRerender();
+    await new Promise(r => setTimeout(r, 120));
+    const R = e => e.getBoundingClientRect(), bk = document.querySelector('#pd-body .cp-books'), sel = document.querySelector('#pd-body .cp-bksel'), sw = document.querySelector('#pd-body .cp-gsvis');
+    const r = { bk: Math.round(R(bk).width), sel: Math.round(R(sel).width), gap: Math.round(R(sw).left - R(sel).right), two: document.querySelector('#pd-body .cp-gsbar').classList.contains('two') };
+    b.name = keep; cpRerender(); await new Promise(res => setTimeout(res, 120));
+    return r;
+  });
+  ok('длинное название обрезается в кнопке, соседние кнопки — сразу за ней', K8.bk <= 340 && K8.sel <= 340 && K8.gap <= 24 && !K8.two, K8);
+  const L2 = await page.evaluate(async () => {
+    document.querySelector('#pd-body .cp-bksel').click(); await new Promise(res => setTimeout(res, 60));
+    [...document.querySelectorAll('.cp-pop .cp-bki-go')].find(b => /Бриф 4P/.test(b.textContent)).click();
+    await new Promise(res => setTimeout(res, 120));
+    const r = { активна: cpData(cpP()).activeBook, кнопка: document.querySelector('#pd-body .cp-bksel').textContent.trim(), список: !!document.querySelector('.cp-pop') };
+    document.querySelector('#pd-body .cp-bksel').click(); await new Promise(res => setTimeout(res, 60));
+    [...document.querySelectorAll('.cp-pop .cp-bki-go')].find(b => /Контент-план/.test(b.textContent)).click();
+    await new Promise(res => setTimeout(res, 120));
+    r.обратно = cpData(cpP()).activeBook;
+    return r;
+  });
+  ok('выбор в списке открывает таблицу и закрывает список', L2.активна === 'bk2' && /Бриф 4P/.test(L2.кнопка) && !L2.список, L2);
+  ok('и обратно — без новой загрузки первой таблицы', L2.обратно === 'bk1' && n(IDA) === d0, { L2, loads });
 
   const c0 = n(IDA);
   await page.evaluate(() => cpGSCleanToggle()); await wait(400);
