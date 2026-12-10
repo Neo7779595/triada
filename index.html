@@ -7458,6 +7458,7 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-dc{display:flex;align-items:center;gap:8px}
 .prs-dr{display:flex;justify-content:flex-end;gap:6px}
 .prs-db{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--bg-2);color:var(--txt-2);cursor:pointer;text-decoration:none;font-size:var(--fs-5);line-height:1;transition:var(--tr-soft)}
+@media(pointer:coarse){.prs-dbar .prs-prev,.prs-dbar .prs-next{width:44px;height:44px}}
 .prs-db.busy{opacity:.55;cursor:progress}
 .prs-db svg{width:17px;height:17px}
 .prs-db:hover{color:var(--txt);background:var(--bg-3)}
@@ -56299,9 +56300,11 @@ function prsDeckDrop(D){
   try{ prsZap(D.el.querySelector('.prs-slide canvas')); }catch(_){}
   try{ D.doc && D.doc.destroy(); }catch(_){}
 }
-/* Клавиатура листает плеер, только если внимание на нём: фокус внутри плеера
-   или нигде (страница), и поверх него не открыто другое окно. Кнопки, поля и
-   таблицы остального кабинета свои клавиши не теряют. */
+/* Клавиатура листает плеер, если внимание на нём: фокус внутри плеера, нигде
+   (страница) или на простой кнопке, ссылке, пункте меню снаружи — и поверх не
+   открыто другое окно. Поля ввода и виджеты со своими стрелками (вкладки,
+   списки, меню, переключатели) свои клавиши не теряют; пробел остаётся
+   кнопке, на которой фокус. */
 function prsDeckKey(e){
   const D = PRS_VIEW.deck;
   if(!D || D.dead || !D.el.isConnected || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -56312,11 +56315,15 @@ function prsDeckKey(e){
      только что перешли) — стрелки всё равно листают: своих стрелок у них нет.
      Пробел остаётся им. Поля ввода и составные элементы со своими стрелками
      (вкладки, списки, меню, переключатели) клавиши не теряют. */
+  /* Модальное окно поверх (не только .ov — например, «сессия истекла»). */
+  const modal = a && a.closest && a.closest('[aria-modal="true"]');
+  if(modal && !modal.contains(D.el)) return;
   let outBtn = false;
   if(!inside && a && a!==document.body && a!==document.documentElement){
-    if(a.closest('[role="tablist"],[role="listbox"],[role="menu"],[role="menubar"],[role="radiogroup"],[role="grid"],[role="tree"],[role="slider"],.segm,.cp-pop,iframe')) return;
-    const r = D.el.getBoundingClientRect();
-    if(r.bottom <= 0 || r.top >= window.innerHeight || r.width < 2) return;            // плеер не на экране
+    if(!a.matches('button,a[href],[role="button"],[role="link"],.nav-i,[onclick]')) return;
+    if(a.closest('[role="tablist"],[role="listbox"],[role="menu"],[role="menubar"],[role="radiogroup"],[role="toolbar"],[role="grid"],[role="treegrid"],[role="tree"],[role="slider"],[role="spinbutton"],.segm,.cp-pop')) return;
+    const r = D.el.getBoundingClientRect(), vis = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    if(r.width < 2 || vis < r.height / 2) return;                                     // плеер не на экране (меньше половины)
     outBtn = true;
   }
   const over = [...document.querySelectorAll('.ov.on')].some(o => !o.contains(D.el));
@@ -56470,15 +56477,15 @@ function prsDeck(host, doc, row, url, opts){
      — соседние слайды рисуются заранее, в тишине после текущего, и переход
        на них — просто подмена готового холста, в тот же миг;
      — слайд, которого нет в запасе (прыжок на 15-й), рисуется в два прохода:
-       сначала без учёта плотности экрана (вчетверо меньше точек — быстро),
+       сначала в 1× (в 4–9 раз меньше точек — быстро),
        следом чёткий;
      — запас небольшой: холст во весь экран на Retina — десятки мегабайт,
        а телефон упирается в лимит памяти под холсты быстро. */
   /* Плотность отрисовки. Раньше — ровно по экрану (на обычном мониторе 1×):
      фото и мелкий текст слайда выходили мыльными. Теперь на обычных экранах —
-     с запасом (1,5–2×, браузер аккуратно уменьшает), на Retina — по экрану:
-     там 2× уже и так точка в точку, а лишние точки только замедлили бы. */
-  const dprNow = () => { const d = window.devicePixelRatio || 1; return d >= 2 ? Math.min(d, 3) : Math.min(2, Math.max(1.5, d * 1.5)); };
+     2× (ровное уменьшение вдвое не мылит тонкий текст, в отличие от 1,5×),
+     на Retina — по экрану: там 2–3× уже точка в точку. */
+  const dprNow = () => { const d = window.devicePixelRatio || 1; return d >= 2 ? Math.min(d, 3) : 2; };
   /* Ключ запаса — размер области и плотность экрана: окно перетащили с Retina
      на обычный монитор — запас под старую плотность не годится. */
   const keyNow = () => stage.clientWidth + 'x' + stage.clientHeight + '@' + dprNow();
@@ -56561,6 +56568,7 @@ function prsDeck(host, doc, row, url, opts){
   }
   async function draw(){
     if(D.dead) return;
+    D.want = keyNow();                               // под какой размер рисуем — для наблюдателя размера
     const my = ++D.seq, p = D.page, alive = () => my===D.seq && !D.dead && el.isConnected;
     if(D.task){ try{ D.task.cancel(); }catch(_){} D.task = null; }
     cancelPre(p);
@@ -56575,7 +56583,9 @@ function prsDeck(host, doc, row, url, opts){
       }
       const hi = dprNow();
       if(hi > 1){
-        const lo = await render(p, 1, false, alive); if(!lo) return;
+        /* Ссылки — и на быстром проходе: это один getAnnotations, а без них
+           слайд на экране, но по ссылкам не кликнуть, пока не дорисован чёткий. */
+        const lo = await render(p, 1, true, alive); if(!lo) return;
         D.task = lo.task;
         const r = await lo.done;
         if(!alive()){ prsZap(r.cv); return; }
@@ -56609,12 +56619,18 @@ function prsDeck(host, doc, row, url, opts){
     const rq = el.requestFullscreen || el.webkitRequestFullscreen;
     if(rq){ try{ const r = rq.call(el); if(r && r.catch) r.catch(() => {}); }catch(_){} }
   };
-  /* Кнопка срабатывает в момент нажатия, а не когда отпустили: так переход
-     ощущается мгновенным. Фокус при этом остаётся на плеере — клавиши дальше
-     листают. Нажатие с клавиатуры (Enter, пробел на кнопке) — обычным click. */
+  /* Мышь — срабатывает в момент нажатия, а не когда отпустили: переход
+     ощущается мгновенным, и фокус остаётся на плеере — клавиши дальше листают.
+     Палец — обычным click: иначе свайп, начатый на стрелке, листал бы слайд.
+     Клавиатура (Enter, пробел на кнопке) — click с detail 0. */
   const tap = (b, d) => {
-    b.addEventListener('pointerdown', e => { if(e.button!==0 || b.disabled) return; e.preventDefault(); b._tap = 1; D.go(D.page + d); });
-    b.addEventListener('click', () => { if(b._tap){ b._tap = 0; return; } D.go(D.page + d); });
+    let mouse = false;
+    b.addEventListener('pointerdown', e => {
+      mouse = e.pointerType==='mouse';
+      if(!mouse || e.button!==0 || b.disabled) return;
+      e.preventDefault(); D.go(D.page + d);
+    });
+    b.addEventListener('click', e => { if(e.detail===0 || !mouse) D.go(D.page + d); });
   };
   qa('.prs-prev').forEach(b => tap(b, -1));
   qa('.prs-next').forEach(b => tap(b, 1));
@@ -56705,10 +56721,10 @@ function prsDeck(host, doc, row, url, opts){
       clearTimeout(D.rt);
       D.rt = setTimeout(() => {
         if(!el.isConnected){ prsDeckDrop(D); return; }
-        /* D.size — тот же ключ «размер@плотность», что у отрисовки: раньше его
-           сравнивали с размером без плотности, и слайд перерисовывался на
-           каждом срабатывании, в том числе сразу при открытии. */
-        if(D.size !== keyNow()) draw();
+        /* Сравниваем с размером, под который уже рисуем (D.want), а не с
+           нарисованным: раньше ключи были разного вида и слайд перерисовывался
+           на каждом срабатывании, а пока чёткий проход не готов — тем более. */
+        if(D.want !== keyNow()) draw();
       }, 80);
     });
     D.ro.observe(stage);
@@ -56873,7 +56889,9 @@ async function prsLoadDoc(row, lib, alive, onNet, onFatal){
       const T = new lib.PDFDataRangeTransport(st.size, null);
       T.requestDataRange = (b, e) => {
         /* prsHave отдаёт копию: pdf.js забирает переданный буфер себе (в воркер). */
-        prsServe(row, st, b, e, live).then(d => { if(live.ok) T.onDataRange(b, d); },
+        /* Плеер закрыли, пока кусок был в пути: pdf.js уже отпустил чтение и
+           бросает «нет читателя» — это не ошибка, кусок просто не нужен. */
+        prsServe(row, st, b, e, live).then(d => { if(live.ok){ try{ T.onDataRange(b, d); }catch(_){} } },
           x => { if(x instanceof PrsFatal && live.ok && onFatal){ live.ok = false; onFatal(x); } });
       };
       T.abort = () => { live.ok = false; try{ live.ac.abort(); }catch(_){} };

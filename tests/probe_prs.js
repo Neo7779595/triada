@@ -631,10 +631,10 @@ const SNAP = () => {
     const h = document.getElementById('content-cl'), D = PRS_VIEW.deck;
     const r = { наСлайде: h.querySelectorAll('.prs-stage button').length, назад: h.querySelectorAll('.prs-prev').length, вперёд: h.querySelectorAll('.prs-next').length };
     const nx = h.querySelector('.prs-dbar .prs-next');
-    nx.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+    nx.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerType: 'mouse', bubbles: true, cancelable: true }));
     r.сразу = D.page; r.поле = h.querySelector('.prs-pgi').value;
     D.go(1);
-    for (let i = 0; i < 60; i++) { const cv = h.querySelector('.prs-slide canvas'); if (cv && cv.width / parseFloat(cv.style.width) >= 1.5) break; await new Promise(res => setTimeout(res, 50)); }
+    for (let i = 0; i < 60; i++) { const cv = h.querySelector('.prs-slide canvas'); if (cv && cv.width / parseFloat(cv.style.width) >= 2) break; await new Promise(res => setTimeout(res, 50)); }
     const cv = h.querySelector('.prs-slide canvas');
     r.плотность = Math.round(cv.width / parseFloat(cv.style.width) * 100) / 100;
     r.целые = Number.isInteger(parseFloat(cv.style.width)) && Number.isInteger(parseFloat(cv.style.height));
@@ -643,8 +643,8 @@ const SNAP = () => {
   });
   ok('кнопки листания — одна пара, в панели под слайдом', K2b.наСлайде === 0 && K2b.назад === 1 && K2b.вперёд === 1, K2b);
   ok('кнопка срабатывает в момент нажатия, не дожидаясь отпускания', K2b.сразу === 2 && K2b.поле === '2', K2b);
-  ok('на обычном экране (1×) слайд рисуется с запасом чёткости — 1,5×', K2b.плотность === 1.5, K2b);
-  ok('размер слайда — целые точки, холст ровно в 1,5 раза больше, без растяжения', K2b.целые && K2b.точно, K2b);
+  ok('на обычном экране (1×) слайд рисуется с запасом чёткости — 2×', K2b.плотность === 2, K2b);
+  ok('размер слайда — целые точки, холст ровно вдвое больше, без растяжения', K2b.целые && K2b.точно, K2b);
   await page.waitForTimeout(300);
   /* Настоящий щелчок мышью — ровно один слайд, а фокус остаётся на плеере. */
   await page.click('#content-cl .prs-dbar .prs-next'); await page.waitForTimeout(150);
@@ -659,6 +659,25 @@ const SNAP = () => {
   ok('после щелчка стрелка на клавиатуре листает дальше', K2d === 3, K2d);
   ok('фокус на пункте меню кабинета — стрелка всё равно листает', K2e === 2, K2e);
   await page.evaluate(async () => { PRS_VIEW.deck.go(1); await new Promise(r => setTimeout(r, 300)); });
+
+  /* Касание пальцем: обычный щелчок — ровно один слайд; кнопка, ставшая
+     недоступной посреди нажатия, не «залипает» для клавиатуры. */
+  const K2f = await page.evaluate(async () => {
+    const h = document.getElementById('content-cl'), D = PRS_VIEW.deck, nx = h.querySelector('.prs-dbar .prs-next'), pv = h.querySelector('.prs-dbar .prs-prev');
+    nx.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerType: 'touch', bubbles: true, cancelable: true }));
+    const послеКасания = D.page;
+    nx.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    const r = { послеКасания, послеЩелчка: D.page };
+    D.go(D.n - 1);
+    nx.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerType: 'mouse', bubbles: true, cancelable: true }));   // мышью на последний — кнопка гаснет, click не придёт
+    r.последний = D.page === D.n && nx.disabled;
+    pv.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));      // Enter на «назад»
+    r.клавиатура = D.page === D.n - 1;
+    D.go(1); await new Promise(res => setTimeout(res, 300));
+    return r;
+  });
+  ok('касание пальцем — слайд листается щелчком, ровно один', K2f.послеКасания === 1 && K2f.послеЩелчка === 2, K2f);
+  ok('кнопка, погасшая посреди нажатия, не залипает: Enter на соседней срабатывает', K2f.последний && K2f.клавиатура, K2f);
 
   const K3 = await page.evaluate(async () => {
     const h = document.getElementById('content-cl'), st = h.querySelector('.prs-stage'), pg = () => h.querySelector('.prs-deck').dataset.page;
