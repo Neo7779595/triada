@@ -429,7 +429,7 @@ const SETUP = ({ seed }) => {
     const d = String(i + 1).padStart(2, '0') + '.12.2026', src = [R_REEL, R_CAR, R_POST][i % 3];
     const a = csvSplit(V(src, 1000 + i)); a[0] = d; a[2] = 'Сценарий ' + (100 + i); return csvJoin(a);
   })).join('\n');
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 400 });
   const P = await page.evaluate(async (BIG) => {
     const pl = smmEmptyPayload(); pl.period = 'Декабрь 2026';
     smgParse(BIG, '2026-12-01', '2026-12-31').items.forEach(it => smgPut(pl, it));
@@ -441,6 +441,14 @@ const SETUP = ({ seed }) => {
       const first = secs[0], out = { n: secs.length, top: secs.filter(x => x.parentElement === pres).length,
         nested: secs.filter(x => x.parentElement.closest('.smm-rsec')).length, h: Math.round(first.getBoundingClientRect().height),
         firstIn: first.classList.contains('in'), op: +getComputedStyle(first).opacity, items: (payload.reels || []).length + (payload.posts || []).length };
+      /* Низкий экран и длинная секция публикаций: на экран влезает малая доля её
+         высоты — секция всё равно должна проявиться, как только в него вошла. */
+      const tall = secs.reduce((a, b) => b.getBoundingClientRect().height > a.getBoundingClientRect().height ? b : a);
+      out.tallH = Math.round(tall.getBoundingClientRect().height);
+      const body = document.querySelector('#ov-smm .smm-body');
+      body.scrollTop += tall.getBoundingClientRect().top - body.getBoundingClientRect().top - 40;
+      await new Promise(r => setTimeout(r, 900));
+      out.tallIn = tall.classList.contains('in'); out.tallShare = Math.round(body.clientHeight / out.tallH * 100);
       await smmClose(); return out;
     };
     const legacy = JSON.parse(JSON.stringify(pl)); delete legacy.source;
@@ -452,6 +460,7 @@ const SETUP = ({ seed }) => {
   ok('обычный отчёт: секции тоже не вкладываются', P.legacy.n >= 5 && P.legacy.top === P.legacy.n && P.legacy.nested === 0, P.legacy);
   ok('отчёт из таблицы: первая секция проявилась на экране', P.gs.firstIn && P.gs.op > 0.9, P.gs);
   ok('обычный отчёт: первая секция проявилась на экране', P.legacy.firstIn && P.legacy.op > 0.9, P.legacy);
+  ok('длинная секция проявляется, даже когда на экране меньше 8% её высоты', P.gs.tallShare < 8 && P.gs.tallIn, P.gs);
 
   console.log('\n[M] телефон 390 px');
   await page.setViewportSize({ width: 390, height: 844 });
