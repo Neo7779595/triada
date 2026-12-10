@@ -51843,7 +51843,9 @@ function plForget(){
   PL.gen=(PL.gen||0)+1;                       // ответ загрузки, начатой до выхода, отбросим
   PL.loaded=false; PL.loading=null; PL.err=''; PL.cols=[]; PL.cats=[]; PL.tasks=[];
   PL.q=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.showOld={}; PL.drag=null;
-  PL.uid=''; PL.qMin=null; PL.qIgnore=[]; PL.qHits=[]; PL.mv={}; _plEdit=null; _plLinks=[];
+  PL.uid=''; PL.qMin=null; PL.qIgnore=[]; PL.qHits=[]; PL.mv={};
+  const host=document.getElementById('content-ag');                          // и со страницы: в скрытом разделе не должно остаться набранного
+  if(host && host.querySelector('.pl-wrap')) host.innerHTML=''; _plEdit=null; _plLinks=[];
   _plPlainCache.clear();
 }
 function plUid(){ const me=(window.tMe&&window.tMe())||null; return me&&me.id?String(me.id):''; }
@@ -51862,13 +51864,15 @@ function plPaint(){
   const keep=(ae&&ae.id&&/^pl-(qadd|q)$/.test(ae.id))?{id:ae.id,v:ae.value,a:ae.selectionStart,b:ae.selectionEnd}:null;
   /* недописанная быстрая запись переживает перерисовку и без фокуса — вместе с отказами от подсказок */
   const qa=document.getElementById('pl-qadd'), qv=(qa&&qa.value&&!(keep&&keep.id==='pl-qadd'))?qa.value:'', qIgn=(PL.qIgnore||[]).slice();
+  const g0=PL.gen||0, u0=plUid();                                               // сменился человек — его набранное не возвращаем
   const card=(ae&&ae.classList&&ae.classList.contains('pl-card'))?ae.dataset.tid:null;
   window._cntPause=1;
   try{ renderPlanner(); }
   finally{ requestAnimationFrame(function(){ requestAnimationFrame(function(){ window._cntPause=0; }); }); }
-  if(qv){ const el=document.getElementById('pl-qadd'); if(el) el.value=qv; }
-  if(qv || (keep&&keep.id==='pl-qadd')) PL.qIgnore=qIgn;
-  if(keep){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
+  const same=(PL.gen||0)===g0 && plUid()===u0 && !!document.getElementById('pl-qadd');
+  if(same && qv){ document.getElementById('pl-qadd').value=qv; }
+  if(same && (qv || (keep&&keep.id==='pl-qadd'))) PL.qIgnore=qIgn;
+  if(keep && (same || keep.id!=='pl-qadd')){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
   else if(card){ const el=document.querySelector('.pl-card[data-tid="'+CSS.escape(card)+'"]'); if(el) el.focus(); }
   plQPrev();
 }
@@ -52067,6 +52071,8 @@ async function plQuickKey(e){
   if(!v) return;
   const inbox=plInbox(); if(!inbox) return;
   const ign=(PL.qIgnore||[]).slice(), q=plParse(v,plNow(),PL.cats,ign);
+  if(!q.title.trim()) return;                                                  // от названия ничего не осталось — писать нечего
+  const uid=plUid();
   /* новое — сверху; записи, что ещё летят в базу, тоже учитываем, иначе две
      быстрые подряд получили бы одно место */
   const first=plColTasks(inbox.id)[0];
@@ -52078,10 +52084,10 @@ async function plQuickKey(e){
   ['due_date','due_time','category_id','priority'].forEach(k=>{ if(q[k]) add[k]=q[k]; });
   try{
     const row=await plIO().addTask(add);
-    if(gen!==(PL.gen||0)) return;                                              // пока ждали ответа, человек вышел
+    if(gen!==(PL.gen||0) || uid!==plUid()) return;                             // пока ждали ответа, человек вышел или сменился
     plReplaceTask(row); plPaint();
   }catch(err){
-    if(gen!==(PL.gen||0)) return;                                              // человек вышел — его текст следующему не отдаём
+    if(gen!==(PL.gen||0) || uid!==plUid()) return;                             // человек вышел или сменился — его текст следующему не отдаём
     const cur=document.getElementById('pl-qadd');
     if(cur && !cur.value){ cur.value=v; PL.qIgnore=ign; plQPrev(); }           // поле свободно — возвращаем текст и отказы
     else if(typeof toast==='function'){ toast('Не записалось «'+v.slice(0,60)+'»: '+plErr(err)); return; }

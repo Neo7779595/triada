@@ -225,6 +225,36 @@ const NOW = '2026-12-10T12:00:00+05:00';
     return r;
   });
   ok('отказ сети после выхода не отдаёт текст прежнего человека следующему', E6.val === '' && E6.ign === 0, E6);
+  const E7 = await page.evaluate(async () => {
+    const r = {}, me1 = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
+    let inp = document.getElementById('pl-qadd'); inp.value = 'Секрет А завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#pl-qprev .pl-qchip').click(); inp.blur();
+    window.tMe = () => ({ id: 'u2', full_name: 'Б', role: 'member', agency_id: 'AG', permissions: {} });
+    plPaint(); r.ignAfterSwitch = (PL.qIgnore || []).length; r.valAfterSwitch = (document.getElementById('pl-qadd') || {}).value || '';
+    window.tMe = me1; await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100));
+    /* вставка падает уже у другого человека, без выхода */
+    let fail; const orig = PL_IO.addTask; PL_IO.addTask = () => new Promise((_, rej) => { fail = rej; });
+    inp = document.getElementById('pl-qadd'); inp.focus(); inp.value = 'Секрет А второй';
+    plQuickKey({ key: 'Enter', preventDefault() {}, target: inp });
+    window.tMe = () => ({ id: 'u2', full_name: 'Б', role: 'member', agency_id: 'AG', permissions: {} });
+    window.__toasts = []; fail(new Error('network')); await new Promise(z => setTimeout(z, 50)); PL_IO.addTask = orig;
+    r.toast = (window.__toasts || []).join(' | '); r.val2 = (document.getElementById('pl-qadd') || {}).value || '';
+    /* выход: набранное не остаётся в скрытом разделе */
+    window.tMe = me1; plForget(); await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100));
+    inp = document.getElementById('pl-qadd'); inp.value = 'Секрет А третий завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    plForget(); r.domAfterForget = (document.getElementById('pl-qadd') || {}).value || ''; r.prevAfterForget = !!document.querySelector('#pl-qprev .pl-qchip');
+    await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100));
+    /* одни метки разреза — названия нет, записывать нечего */
+    __plCalls.length = 0; inp = document.getElementById('pl-qadd'); inp.value = '\uE000\uE000';
+    plQuickKey({ key: 'Enter', preventDefault() {}, target: inp }); await new Promise(z => setTimeout(z, 50));
+    r.emptyAdd = __plCalls.filter(c => c[0] === 'addTask').length;
+    document.getElementById('pl-qadd').value = ''; plQPrev();
+    return r;
+  });
+  ok('сменился человек — набранное и отказы прежнего не остаются ни в поле, ни в памяти', E7.ignAfterSwitch === 0 && E7.valAfterSwitch === '', E7);
+  ok('вставка упала после смены человека — его текст не показывается ни тостом, ни в поле', E7.toast.indexOf('Секрет') < 0 && E7.val2.indexOf('Секрет') < 0, E7);
+  ok('после выхода в скрытом разделе нет набранного текста и подсказок', E7.domAfterForget === '' && !E7.prevAfterForget, E7);
+  ok('от названия ничего не осталось — в базу ничего не уходит', E7.emptyAdd === 0, E7);
   const E4 = await page.evaluate(async () => {
     __plDB.cats.push({ id: 'c-x', owner_id: 'u1', name: '<img src=x onerror=window.__x1=1>', emoji: '<b>', color: null, idx: 99, archived_at: null, created_at: '2026-12-01' });
     await plLoad(true); plPaint();
