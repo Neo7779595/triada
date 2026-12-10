@@ -58,7 +58,7 @@ const setup = () => {
   ok('название — крупной строкой', lay.ttlFont >= 20, lay.ttlFont);
   ok('свойства отдельной колонкой справа', lay.sideRight && lay.sameRow, lay);
   ok('в колонке свойств — этап, исполнитель, срок, сложность, приоритет', lay.props.length === 5 && /Этап/.test(lay.props[0]) && /Исполнител/.test(lay.props[1]) && /Срок/.test(lay.props[2]), lay.props);
-  ok('слева — подзадачи и материалы', lay.inMain.length === 2 && /Подзадачи/.test(lay.inMain[0]) && /Материалы/.test(lay.inMain[1]), lay.inMain);
+  ok('слева — описание, подзадачи и материалы', lay.inMain.length === 3 && /Описание/.test(lay.inMain[0]) && /Подзадачи/.test(lay.inMain[1]) && /Материалы/.test(lay.inMain[2]), lay.inMain);
   ok('ни одно поле не потерялось', lay.ids.length === 0, lay.ids);
   ok('курсор сразу в названии', lay.focused === 'pd2-ttl', lay.focused);
   ok('кнопка называет действие', /Создать задачу/.test(lay.btn), lay.btn);

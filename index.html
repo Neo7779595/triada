@@ -8978,6 +8978,15 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
   transition:.16s ease;
 }
 .pk-att-tag svg{opacity:.75}
+/* значок «есть описание» — в одном ряду с тегами, той же высоты */
+.pk-desc-tag{display:inline-flex;align-items:center;justify-content:center;height:22px;width:24px;border-radius:7px;
+  color:var(--txt-3);border:1px solid var(--line-2);background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.018))}
+.pk-desc-tag svg{width:13px;height:13px}
+/* описание в окне задачи: панель досье сверху, поле под ней */
+#ov-pd2 .tdesc-box{border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--bg-1);overflow:hidden}
+#ov-pd2 .tdesc-box .dsr-tools{top:0;padding:6px 8px;border-radius:0}
+#ov-pd2 .tdesc-box:focus-within{border-color:var(--accent-line)}
+#ov-pd2 .tdesc-ed{margin-top:0;min-height:120px;max-height:46vh;overflow:auto;padding:12px 14px;font-size:14px;line-height:1.6}
 .pk-card:hover .pk-att-tag{border-color:color-mix(in srgb, var(--accent) 34%, var(--line-2));color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.08), inset 0 -1px 0 rgba(0,0,0,.28), 0 2px 8px -3px color-mix(in srgb, var(--accent) 30%, transparent)}
 .pk-card:hover .pk-att-tag svg{opacity:1}
 /* Drag&drop файлов на модалку задачи */
@@ -26969,7 +26978,7 @@ async function pdNewTask(st){
      если он есть; этапов нет — задача сразу без этапа. */
   const stArr=[['',PK_NO_STAGE]].concat(stages.map(s=>[s.id, _stLbl(s)]));
   const _defSt=stages.length?(stages.find(s=>s.status==='active')||stages[0]).id:'';
-  window._pdSub=[]; window._pdTaskAtt=[];
+  window._pdSub=[]; window._pdTaskAtt=[]; window._pdDesc='';
   const teamArr=_avTeamOpts();                                                        // с аватарами: лицо узнаётся быстрее имени
   const _colLbl={wait:'Ожидание',active:'В работе',review:'На утверждении',done:'Готово'}[pdNewSt]||'';
   pd2Open(_pdTaskFormHTML({ mode:'new', crumb:(p.name||'')+' · Операционка'+(_colLbl?(' · '+_colLbl):''),
@@ -26985,6 +26994,7 @@ function pdAddTask(){ const title=_v('pd2-ttl'); if(!title){toast('Введи з
   const _asg=_asgVals('pd2-asg');
   const row={title,stage_id,assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,status:pdNewSt,idx,subtasks,attachments};
   if(_diff)row.difficulty=_diff; if(_prio)row.priority=_prio;
+  const _desc=tdescVal(); if(_desc) row.description=_desc;                          // пустое не шлём
   if(window.tTaskAdd) window.tTaskAdd(PROJECTS[pdIdx].id,row); }
 function pdTaskDel(id){
   if(PROJECTS[pdIdx]&&PROJECTS[pdIdx].status==='done'){ toast('Проект завершён — редактирование запрещено'); return; }
@@ -27015,6 +27025,7 @@ async function pdTaskEdit(id){
   const t=(p._tasks||[]).find(x=>x.id===id); if(!t){toast('Задача не найдена');return;}
   window._pdSub=(Array.isArray(t.subtasks)?t.subtasks:[]).map(s=>({id:(s&&s.id)||_subUid(),title:(s&&s.title)||'',done:!!(s&&s.done)}));
   window._pdTaskAtt=(Array.isArray(t.attachments)?t.attachments:[]).map(a=>Object.assign({}, a));
+  window._pdDesc=t.description||'';
   const _stLbl2=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
   let stArr=[['',PK_NO_STAGE]].concat((p._stages||[]).map(s=>[s.id,_stLbl2(s)]));
   const teamArr=_avTeamOpts(asgOf(t));                                                 // с аватарами: лицо узнаётся быстрее имени
@@ -27032,6 +27043,7 @@ function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи
   const _asg=_asgVals('pd2-asg');
   const patch={title,stage_id:_v('pd2-stg')||null,assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,subtasks,attachments};
   patch.difficulty=_v('pd2-diff-v')||null; patch.priority=_v('pd2-prio-v')||null;
+  const _desc=tdescVal(); if(_desc!==null && _desc!==(window._tdescStart||'')) patch.description=_desc;   // только если поменяли
   if(window.tTaskUpdate) window.tTaskUpdate(id,patch); }
 function _subUid(){ return 's'+Math.random().toString(36).slice(2,9); }
 /* ═══════════ Форма задачи ═══════════
@@ -27067,7 +27079,7 @@ function _pdTaskFormHTML(o){
     +'<div class="tskm-h"><div class="tskm-eyebrow">'+_ddH(o.crumb||'')+'<span>'+(isNew?'новая задача':'правка задачи')+'</span></div>'
     +'<input id="pd2-ttl" class="tskm-ttl" value="'+_ddA(o.title||'')+'" placeholder="Что нужно сделать?" autocomplete="off" spellcheck="false"'
     +' onkeydown="if((event.metaKey||event.ctrlKey)&&event.key===\'Enter\'){event.preventDefault();'+act+';}"></div>'
-    +'<div class="tskm-cols"><div class="tskm-main">'+_subFldHtml()+_pdTaskAttFldHtml()+(o.extra||'')+'</div>'
+    +'<div class="tskm-cols"><div class="tskm-main">'+tdescFldHtml()+_subFldHtml()+_pdTaskAttFldHtml()+(o.extra||'')+'</div>'
     +'<aside class="tskm-side">'+side+'</aside></div>'
     +'<div class="tskm-f"><span class="tskm-hint">'+(isNew?'⌘ + Enter — создать':'⌘ + Enter — сохранить')+'</span>'
     +'<div class="tskm-fb"><button type="button" class="btn-ghost" onclick="pd2Close()">Отмена</button>'
@@ -27076,10 +27088,36 @@ function _pdTaskFormHTML(o){
 }
 function _pdTaskFormReady(){
   pdSubRender(); _pdTaskAttRender(); _pdTaskAttWireDrop();
+  tdescInit(window._pdDesc||'', function(){ const b=document.querySelector('#ov-pd2 .tskm-fb .btn-add'); if(b) b.click(); });
   /* 60 мс — после ловушки фокуса окна (45 мс): курсор должен встать в название,
      а не в первую попавшуюся кнопку */
   setTimeout(function(){ const i=document.getElementById('pd2-ttl'); if(i){ try{ i.focus(); const L=i.value.length; i.setSelectionRange(L,L); }catch(_e){} } },60);
 }
+/* ═══ Описание задачи ═══
+   Тот же редактор, что у досье (панель, очистка разметки dsrClean, горячие
+   клавиши). Описание видит только команда: клиент задачи из базы не читает.
+   Сохраняется вместе с задачей — кнопкой окна или ⌘ + Enter / ⌘ + S. */
+const TDESC_PH='Что нужно сделать, зачем и как понять, что готово';
+function tdescFldHtml(){
+  return '<div class="fld tdesc"><label>Описание</label><div class="tdesc-box">'
+    +dsrToolsHTML('tdesc-tools')
+    +'<div class="dsr-doc tdesc-ed" id="tdesc-ed" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Описание задачи" data-ph="'+_ddA(TDESC_PH)+'"></div>'
+    +'</div></div>';
+}
+/* html — из базы; в окно идёт только очищенное */
+function tdescInit(html, submit){
+  const ed=document.getElementById('tdesc-ed'), tools=document.getElementById('tdesc-tools');
+  if(!ed||!tools) return;
+  const clean=dsrClean(html||'');
+  ed.innerHTML=clean||'<p><br></p>';
+  window._tdescStart=clean;
+  RTE={ ed:ed, tools:tools, touch:function(){}, save:function(){ if(typeof submit==='function') submit(); } };
+  dsrPhSync(); dsrEdBind(ed); dsrBind();
+  ed.addEventListener('keydown',function(e){ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){ e.preventDefault(); if(typeof submit==='function') submit(); } });
+  ed.addEventListener('focus',dsrSyncTools);
+}
+function tdescVal(){ const ed=document.getElementById('tdesc-ed'); if(!ed) return null; const h=dsrClean(ed.innerHTML); return (dsrPlain(h)||/<(hr|li)\b/i.test(h))?h:''; }   // пустые абзацы — пустое описание
+function tdescHas(t){ return !!(t&&t.description&&dsrPlain(t.description)); }
 function _subFldHtml(){ return `<div class="fld"><label>Подзадачи</label><div class="subwrap"><div id="pd2-sub" class="sublist"></div><div class="subadd"><input id="pd2-subnew" placeholder="Новая подзадача…" onkeydown="pdSubKey(event)"><button type="button" class="subaddbtn" onclick="pdSubAdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div>`; }
 /* ─── Материалы задачи (ссылки + файлы) — переиспользуем стили .sch-* из брони ─── */
 function _pdTaskAttFldHtml(){
@@ -27549,13 +27587,15 @@ function renderPd(){
           const _diffMap={hard:'var(--neg)',medium:'var(--warn)',easy:'var(--pos)'};
           const _dc=_diffMap[c.difficulty]||'';
           const _diffLbl={hard:'Сложная',medium:'Средняя',easy:'Лёгкая'}[c.difficulty]||'';
-          const _attN=(Array.isArray(c.attachments)?c.attachments.length:0);                                              // счётчик ссылок и файлов
+          const _attN=(Array.isArray(c.attachments)?c.attachments.length:0);
+          const _descOn=tdescHas(c);                                                                                          // есть описание — значок на карточке
+          const _descTag=_descOn?`<span class="pk-desc-tag" title="Есть описание" aria-label="Есть описание"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h10"/></svg></span>`:'';                                              // счётчик ссылок и файлов
           /* Счётчик вложений сам открывает материалы: проверяющий идёт смотреть
              работу, а не редактировать поля задачи. */
           const _attTag=_attN?`<button type="button" class="pk-att-tag" title="Посмотреть материалы · ${_attN} ${_plural(_attN,'вложение','вложения','вложений')}" onclick="event.stopPropagation();pkMatOpen('${c.id}')"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7-7L14 4.5a3.3 3.3 0 015 5l-9.2 9.2a1.7 1.7 0 01-2.4-2.4l8.5-8.5"/></svg>${_attN}</button>`:'';
           return `<div class="pk-card${_dc?' has-diff':''}" draggable="${_ro?'false':'true'}" data-tkid="${c.id}"${_dc?` style="--pk-diff:${_dc}"`:''} ondragstart="pkDrag(event,'${c.id}')" ondragend="pkDragEnd(event)">
               <div class="pk-card-top"><div class="t">${_ddH(c.title)}</div><div class="pk-card-acts">${_attN?`<button class="eye" title="Материалы задачи" onclick="event.stopPropagation();pkMatOpen('${c.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 12S6 5 12 5s10.2 7 10.2 7-4.2 7-10.2 7S1.8 12 1.8 12z"/><circle cx="12" cy="12" r="3"/></svg></button>`:''}<button class="gear" title="Редактировать" onclick="event.stopPropagation();pdTaskEdit('${c.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H2a2 2 0 110-4h.09A1.65 1.65 0 004.6 8a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V2a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H22a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></button><button class="del" title="Удалить" onclick="event.stopPropagation();pdTaskDel('${c.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div></div>
-              ${(_diffLbl||c.priority||_attN)?`<div class="pk-tags">${_diffLbl?`<span class="pk-diff-tag" style="--dc:${_dc}"><span class="pk-diff-dot"></span>${_diffLbl}</span>`:''}${c.priority?`<span class="pk-prio-tag" title="${_eisenTitle(c.priority)}">${_eisenEmoji(c.priority)}</span>`:''}${_attTag}</div>`:''}
+              ${(_diffLbl||c.priority||_attN||_descOn)?`<div class="pk-tags">${_diffLbl?`<span class="pk-diff-tag" style="--dc:${_dc}"><span class="pk-diff-dot"></span>${_diffLbl}</span>`:''}${c.priority?`<span class="pk-prio-tag" title="${_eisenTitle(c.priority)}">${_eisenEmoji(c.priority)}</span>`:''}${_attTag}${_descTag}</div>`:''}
               ${stg?`<div class="pk-stage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l2 6 4-14 2 8h6"/></svg><span>${_ddH(stg.name)}</span></div>`:''}
               ${timer}
               ${rtimer}
@@ -51013,6 +51053,11 @@ const DSR_FONTS=['Nunito','Golos Text','Manrope','Playfair Display','Space Grote
 const DSR_SEEDS=['Что клиент любит и не любит','Что уже пробовали и результат','Границы и договорённости','Риски','Кто принимает решения'];
 const DSR_PH='Здесь живут ключевые данные и инсайты по проекту.';
 let DSR={pid:null,html:'',font:'Nunito',mode:'read',dirty:false,timer:null,at:null,by:'',saving:false};
+/* Редактор досье общий: им же пишется описание задачи. RTE — редактор, который
+   сейчас на экране, если это не досье: {ed, tools, touch(), save()}. Досье и
+   окно задачи живут в одном слое (#ov-pd2) и вместе не открываются, поэтому
+   одного «текущего» редактора достаточно. Нет RTE — работает досье, как раньше. */
+let RTE=null;
 
 function dsrProj(pid){ const a=(typeof PROJECTS!=='undefined'?PROJECTS:[]); for(let i=0;i<a.length;i++){ if(String(a[i].id)===String(pid)) return a[i]; } return null; }
 function dsrGet(p){ const d=(p&&p.dossier&&typeof p.dossier==='object')?p.dossier:{};
@@ -51125,6 +51170,7 @@ function dsrOpen(pid){
   if(!p){ if(typeof toast==='function') toast('Проект не найден'); return; }
   const d=dsrGet(p);
   DSR={pid:String(p.id),html:d.html,font:d.font,mode:'read',dirty:false,timer:null,at:d.at,by:d.by,saving:false};
+  RTE=null;
   if(typeof briefLoadFont==='function') briefLoadFont(DSR.font);
   pd2Open(dsrShellHTML(p));
   dsrPaint();
@@ -51248,8 +51294,8 @@ const DSR_TOOLS=[
   ['link','','Ссылка','Ссылка'],['cmd','insertHorizontalRule','—','Разделитель'],['cmd','removeFormat','Тx','Очистить форматирование'],['sep'],
   ['cmd','undo','↶','Отменить'],['cmd','redo','↷','Вернуть'],
 ];
-function dsrToolsHTML(){
-  return '<div class="dsr-tools" id="dsr-tools" role="toolbar" aria-label="Форматирование">'+DSR_TOOLS.map(function(t){
+function dsrToolsHTML(id){
+  return '<div class="dsr-tools" id="'+_ddA(id||'dsr-tools')+'" role="toolbar" aria-label="Форматирование">'+DSR_TOOLS.map(function(t){
     if(t[0]==='sep') return '<span class="dsr-sep"></span>';
     const cls=t[0]==='cmd'?({bold:' b',italic:' i',underline:' u',strikeThrough:' s'}[t[1]]||''):'';
     const act=t[0]==='block'?("dsrBlockSet('"+t[1]+"')"):(t[0]==='link'?'dsrLink()':("dsrCmd('"+t[1]+"')"));
@@ -51257,7 +51303,10 @@ function dsrToolsHTML(){
     return '<button type="button" class="dsr-t'+cls+'" data-k="'+_ddA(key)+'" title="'+_ddA(t[3])+'" aria-label="'+_ddA(t[3])+'" aria-pressed="false"'
       +' onmousedown="event.preventDefault()" onclick="'+act+'">'+_ddH(t[2])+'</button>'; }).join('')+'</div>';
 }
-function dsrEd(){ return document.getElementById('dsr-ed'); }
+function dsrEd(){
+  if(RTE&&!(RTE.ed&&RTE.ed.isConnected)) RTE=null;                                  // окно задачи закрыли — снова досье
+  return RTE?RTE.ed:document.getElementById('dsr-ed');
+}
 function dsrInEd(){ const ed=dsrEd(); const s=window.getSelection(); if(!ed||!s||!s.rangeCount) return false;
   let n=s.getRangeAt(0).commonAncestorContainer; if(n.nodeType===3) n=n.parentNode; return !!(n&&ed.contains(n)); }
 function dsrBlockEl(){
@@ -51278,9 +51327,16 @@ function dsrCmd(c){
   const sel=window.getSelection();
   const collapsed=!(sel&&sel.rangeCount)||sel.getRangeAt(0).collapsed;
   const pos=/List$/.test(c)&&collapsed?dsrCaret():null;
+  /* на пустой строке Chromium после команды списка ставит каретку в конец
+     предыдущего абзаца — набранное уходило туда, а не в новый пункт.
+     Запоминаем пустые пункты до команды и ставим каретку в появившийся. */
+  const b0=dsrBlockEl(), onEmpty=pos!=null&&b0&&!(b0.textContent||'').length;
+  const li0=onEmpty?[].slice.call(ed.querySelectorAll('li')):null;
   try{ document.execCommand(c,false,null); }catch(_e){}
   dsrUnwrapP();
-  if(pos!=null) dsrCaretSet(pos);
+  const liNew=onEmpty?[].slice.call(ed.querySelectorAll('li')).find(function(li){ return li0.indexOf(li)<0&&!(li.textContent||'').length; }):null;
+  if(liNew){ try{ const r=document.createRange(); r.selectNodeContents(liNew); r.collapse(true); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }catch(_e){} }
+  else if(pos!=null) dsrCaretSet(pos);
   dsrTouch(); dsrSyncTools();
 }
 function dsrBlockSet(tag){
@@ -51309,7 +51365,7 @@ function dsrLink(){
   dsrTouch(); dsrSyncTools();
 }
 function dsrSyncTools(){
-  const box=document.getElementById('dsr-tools'); if(!box) return;
+  const box=(RTE&&RTE.ed&&RTE.ed.isConnected)?RTE.tools:document.getElementById('dsr-tools'); if(!box) return;
   const inside=dsrInEd();
   const b=inside?dsrBlockEl():null;
   let btag='';
@@ -51366,7 +51422,7 @@ function dsrUnwrapP(){
   dsrCaretSet(pos);
 }
 function dsrPhSync(){ const ed=dsrEd(); if(!ed) return; ed.classList.toggle('is-empty',!(ed.textContent||'').trim()&&!ed.querySelector('hr,li')); }
-function dsrTouch(){ dsrUnwrapP(); DSR.dirty=true; dsrPhSync(); dsrQueue(); }
+function dsrTouch(){ dsrUnwrapP(); if(dsrEd()&&RTE){ dsrPhSync(); RTE.touch(); return; } DSR.dirty=true; dsrPhSync(); dsrQueue(); }
 function dsrQueue(){ if(DSR.timer) clearTimeout(DSR.timer); DSR.timer=setTimeout(function(){ DSR.timer=null; dsrSave(); },1200); }
 /* Курсор ставим в конец последнего текста, а не «после последнего блока»:
    иначе он стоит на уровне редактора, вне абзаца или пункта, и команды панели
@@ -51402,7 +51458,7 @@ function dsrEdBind(ed){
   });
   ed.addEventListener('keydown',function(e){
     const meta=e.metaKey||e.ctrlKey;
-    if(meta&&!e.altKey&&(e.key==='s'||e.key==='S')){ e.preventDefault(); dsrSave(true); return; }
+    if(meta&&!e.altKey&&(e.key==='s'||e.key==='S')){ e.preventDefault(); if(RTE) RTE.save(); else dsrSave(true); return; }
     if(meta&&e.altKey&&/^[123]$/.test(e.key)){ e.preventDefault(); dsrBlockSet('h'+e.key); return; }
     if(meta&&e.shiftKey&&e.key==='7'){ e.preventDefault(); dsrCmd('insertOrderedList'); return; }
     if(meta&&e.shiftKey&&e.key==='8'){ e.preventDefault(); dsrCmd('insertUnorderedList'); return; }
@@ -51421,9 +51477,13 @@ function dsrEdBind(ed){
       }
     }
     if(e.key==='Tab'){
-      e.preventDefault();                                   /* фокус из редактора не уводим */
       const b=dsrBlockEl();
-      if(b&&(b.tagName==='LI'||b.parentNode&&/^(UL|OL)$/.test(b.parentNode.tagName||''))){
+      const inList=!!(b&&(b.tagName==='LI'||b.parentNode&&/^(UL|OL)$/.test(b.parentNode.tagName||'')));
+      /* в досье фокус из редактора не уводим; в окне задачи Tab вне списка —
+         обычный переход к следующему полю */
+      if(!inList&&RTE) return;
+      e.preventDefault();
+      if(inList){
         try{ document.execCommand(e.shiftKey?'outdent':'indent'); }catch(_e){}
         dsrTouch(); dsrSyncTools();
       }
@@ -51494,7 +51554,7 @@ function dsrPrint(){
 let dsrBound=false;
 function dsrBind(){
   if(dsrBound) return; dsrBound=true;
-  document.addEventListener('selectionchange',function(){ if(dsrOnScreen()&&DSR.mode==='edit') dsrSyncTools(); });
+  document.addEventListener('selectionchange',function(){ if((dsrOnScreen()&&DSR.mode==='edit')||(RTE&&RTE.ed&&RTE.ed.isConnected)) dsrSyncTools(); });
   window.addEventListener('beforeunload',function(){ if(dsrOnScreen()&&DSR.dirty) dsrSave(true); });
 }
 
