@@ -28,6 +28,8 @@ select t15('31-го числа: после 28.02 — снова 31-е: 31.03.202
 select t15('15-го раз в 3 месяца от 15.12.2026, сделано 01.02.2027 → 15.03.2027', pg_temp.nx('{"freq":"monthly","every":3,"day":15}', '2026-12-15', '2027-02-01') = '2027-03-15', pg_temp.nx('{"freq":"monthly","every":3,"day":15}', '2026-12-15', '2027-02-01'));
 select t15('раз в год 29.02: 29.02.2028 → 28.02.2029',              pg_temp.nx('{"freq":"yearly","month":2,"day":29}', '2028-02-29', '2028-02-29') = '2029-02-28', pg_temp.nx('{"freq":"yearly","month":2,"day":29}', '2028-02-29', '2028-02-29'));
 select t15('раз в год 10.12, сделано 01.03.2027 → 10.12.2027',      pg_temp.nx('{"freq":"yearly","month":12,"day":10}', '2026-12-10', '2027-03-01') = '2027-12-10', pg_temp.nx('{"freq":"yearly","month":12,"day":10}', '2026-12-10', '2027-03-01'));
+select t15('по понедельникам раз в 2 недели от пн 02.11, сделано 10.12: 02.11, 16.11, 30.11, 14.12 → 14.12 (07.12 — не та неделя)',
+  pg_temp.nx('{"freq":"weekly","every":2,"days":[1]}', '2026-11-02', '2026-12-10') = '2026-12-14', pg_temp.nx('{"freq":"weekly","every":2,"days":[1]}', '2026-11-02', '2026-12-10'));
 select t15('«до 10.12» и следующая 11.12 — повтор закончился',      pg_temp.nx('{"freq":"daily","until":"2026-12-10"}', '2026-12-10', '2026-12-10') = 'null', pg_temp.nx('{"freq":"daily","until":"2026-12-10"}', '2026-12-10', '2026-12-10'));
 select t15('«до 11.12» — 11.12 ещё можно',                          pg_temp.nx('{"freq":"daily","until":"2026-12-11"}', '2026-12-10', '2026-12-10') = '2026-12-11', pg_temp.nx('{"freq":"daily","until":"2026-12-11"}', '2026-12-10', '2026-12-10'));
 
@@ -55,6 +57,13 @@ create temp table _c as select
   (select id from planner_categories where name = 'Семья') fam;
 select t15('повтор без срока не принимается',
   refused($q$insert into planner_tasks (column_id, title, recur) values ((select inbox from _c), 'Без срока', '{"freq":"daily"}')$q$));
+select t15('срок повторяющейся раньше 2000 или позже 2200 не принимается',
+  refused($q$insert into planner_tasks (column_id, title, due_date, recur) values ((select inbox from _c), 'Древняя', '1999-12-31', '{"freq":"daily"}')$q$)
+  and refused($q$insert into planner_tasks (column_id, title, due_date, recur) values ((select inbox from _c), 'Далёкая', '2201-01-01', '{"freq":"daily"}')$q$));
+insert into planner_tasks (column_id, title, due_date, recur, recur_next, recur_auto)
+values ((select inbox from _c), 'Подделка', '2099-01-10', '{"freq":"daily"}', '00000000-0000-0000-0000-0000000000ff', true);
+select t15('при создании ссылку на следующую и «нетронутую копию» клиент не задаёт', (select recur_next is null and not recur_auto from planner_tasks where title = 'Подделка'));
+select t15('функцию расчёта даты клиент сам не вызывает', refused($q$select public.planner_recur_next('{"freq":"daily"}', '2026-12-10', '2026-12-10')$q$));
 insert into planner_tasks (column_id, title, due_date, due_time, recur, category_id, priority, difficulty, subtasks, links, description, my_day)
 values ((select today from _c), 'Зарядка', '2099-01-10', '07:30', '{"freq":"daily","tz":"Asia/Tashkent"}', (select fam from _c), 'important', 'easy',
         '[{"id":"s1","title":"Разминка","done":true},{"id":"s2","title":"Планка","done":false}]', '[{"url":"https://example.com","title":"Видео"}]', 'Утром', '2099-01-10');
@@ -99,6 +108,19 @@ select t15('следующую уже правили — при снятии о�
 update planner_tasks set column_id = (select done from _c) where title = 'Зарядка';
 select t15('и при повторном «сделано» третьей копии нет', (select count(*) = 2 from planner_tasks where title like 'Зарядка%'));
 
+-- порядок карточек — не правка: копия, у которой поменяли только место, при снятии отметки удаляется
+insert into planner_tasks (column_id, title, due_date, recur) values ((select today from _c), 'Вода', '2099-01-10', '{"freq":"daily"}');
+update planner_tasks set column_id = (select done from _c) where title = 'Вода' and due_date = '2099-01-10';
+update planner_tasks set pos = pos - 5, my_day_pos = 77 where title = 'Вода' and due_date = '2099-01-11';
+update planner_tasks set column_id = (select today from _c) where title = 'Вода' and due_date = '2099-01-10';
+select t15('у копии поменяли только порядок — при снятии отметки она удалена', (select count(*) = 1 from planner_tasks where title = 'Вода'));
+-- копию удалили руками → сняли отметку → снова сделали: новая копия
+update planner_tasks set column_id = (select done from _c) where title = 'Вода' and due_date = '2099-01-10';
+delete from planner_tasks where title = 'Вода' and completed_at is null;
+update planner_tasks set column_id = (select today from _c) where title = 'Вода' and due_date = '2099-01-10';
+update planner_tasks set column_id = (select done from _c) where title = 'Вода' and due_date = '2099-01-10';
+select t15('копию удалили руками, отметку сняли и поставили снова — копия создана заново', (select count(*) = 2 from planner_tasks where title = 'Вода'));
+
 -- с опозданием: срок — понедельник 06.01.2020; следующая — первый понедельник после сегодняшнего дня по Ташкенту
 insert into planner_tasks (column_id, title, due_date, recur) values ((select work from _c), 'Планёрка команды', '2020-01-06', '{"freq":"weekly","days":[1],"tz":"Asia/Tashkent"}');
 update planner_tasks set column_id = (select done from _c) where title = 'Планёрка команды';
@@ -117,7 +139,7 @@ select t15('повтор закончился («до» прошло) — сле
   (select count(*) = 1 and bool_and(completed_at is not null) from planner_tasks where title = 'Последний раз'));
 insert into planner_tasks (column_id, title, due_date, recur) values ((select inbox from _c), 'Марс', '2099-01-10', '{"freq":"daily","tz":"Mars/Olympus"}');
 update planner_tasks set column_id = (select done from _c) where title = 'Марс';
-select t15('незнакомый пояс — считаем по UTC, не падаем', (select count(*) = 2 from planner_tasks where title = 'Марс'));
+select t15('незнакомый пояс — «сделано» не падает, копия создана', (select count(*) = 2 from planner_tasks where title = 'Марс'));
 
 -- сфера в архиве — у следующей сферы нет
 insert into planner_tasks (column_id, title, due_date, recur, category_id) values ((select inbox from _c), 'Звонок маме', '2099-01-10', '{"freq":"daily"}', (select fam from _c));
@@ -127,12 +149,55 @@ select t15('сфера ушла в архив — следующая без сф
   (select category_id is null from planner_tasks where title = 'Звонок маме' and completed_at is null));
 update planner_categories set archived_at = null where id = (select fam from _c);
 
+-- колонку пометили «готово»: «сегодня» — момент пометки, а не дата попадания в колонку
+insert into planner_tasks (column_id, title, due_date, recur) values ((select work from _c), 'Давняя', '2026-11-01', '{"freq":"daily","tz":"Asia/Tashkent"}');
+reset role; update public.planner_tasks set column_since = '2026-11-01 09:00+05' where title = 'Давняя';
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000b0ba');
+update planner_columns set is_done = true where id = (select work from _c);
+select t15('пометили колонку «готово» — копия давней ежедневной задачи на завтра, а не на 02.11',
+  (select due_date = (now() at time zone 'Asia/Tashkent')::date + 1 from planner_tasks where title = 'Давняя' and completed_at is null),
+  (select string_agg(due_date::text, ',') from planner_tasks where title = 'Давняя'));
+update planner_columns set is_done = false where id = (select work from _c);
+select t15('сняли с колонки «готово» — нетронутые копии удалены', (select count(*) = 1 from planner_tasks where title = 'Давняя'));
+delete from planner_tasks where title = 'Давняя';
+
 -- колонку пометили «готово» целиком — следующие во «Входящие»
 insert into planner_tasks (column_id, title, due_date, recur) values ((select work from _c), 'Отчёт', '2099-01-10', '{"freq":"monthly","day":10}');
 update planner_columns set is_done = true where id = (select work from _c);
 select t15('колонку «В работе» пометили готовой — следующая (10.02.2099) во «Входящих»',
   (select column_id = (select inbox from _c) from planner_tasks where title = 'Отчёт' and due_date = '2099-02-10'));
 update planner_columns set is_done = false where id = (select work from _c);
+
+-- клиент и уволенный чужую повторяющуюся задачу не отмечают
+select pg_temp.as_('00000000-0000-0000-0000-00000000b0b6');
+update planner_tasks set column_id = column_id where title = 'Вода' and due_date = '2099-01-10';
+select pg_temp.as_('00000000-0000-0000-0000-00000000b0b9');
+update planner_tasks set column_id = column_id where title = 'Вода' and due_date = '2099-01-10';
+set role anon;
+select t15('аноним проверку правила не вызывает', refused($q$select public.planner_recur_ok('{"freq":"daily"}')$q$));
+reset role;
+select t15('клиент и уволенный копий не плодят', (select count(*) = 2 from public.planner_tasks where title = 'Вода'));
+set role authenticated;
+
+-- нагрузка и лимит: 1000 повторяющихся задач в колонке, пометка «готово» — в пределах 8 с (лимит Supabase на запрос)
+insert into profiles (id, agency_id, role, permissions, is_director, archived_at) values
+  ('00000000-0000-0000-0000-00000000b0bb', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null);
+select pg_temp.as_('00000000-0000-0000-0000-00000000b0bb');
+select planner_bootstrap('classic');
+insert into planner_tasks (column_id, title, due_date, recur)
+  select (select id from planner_columns where name = 'В работе'), 'Массово ' || g, '2099-01-10', '{"freq":"daily","tz":"Asia/Tashkent"}' from generate_series(1, 1000) g;
+create temp table _t0 as select clock_timestamp() t;
+set statement_timeout = '8s';
+update planner_columns set is_done = true where name = 'В работе';
+reset statement_timeout;
+select t15('1000 повторяющихся задач: колонку пометили «готово» за 8 с, копий ровно 1000',
+  (select count(*) = 1000 from planner_tasks where title like 'Массово %' and completed_at is null),
+  (select extract(epoch from clock_timestamp() - t)::text || ' с' from _t0));
+insert into planner_tasks (column_id, title) select (select id from planner_columns where kind = 'inbox'), 'Заполнитель ' || g from generate_series(1, 2999) g;
+insert into planner_tasks (column_id, title, due_date, recur) values ((select id from planner_columns where name = 'Сегодня'), 'Пятитысячная', '2099-01-10', '{"freq":"daily"}');
+update planner_tasks set column_id = (select id from planner_columns where name = 'Готово') where title = 'Пятитысячная';
+select t15('лимит 5000 достигнут: «сделано» засчитано, копии нет, задач по-прежнему 5000',
+  (select completed_at is not null and recur_next is null from planner_tasks where title = 'Пятитысячная') and (select count(*) = 5000 from planner_tasks));
 
 -- чужие: правило и копии не трогают
 select pg_temp.as_('00000000-0000-0000-0000-00000000b0b1');

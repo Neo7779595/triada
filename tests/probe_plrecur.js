@@ -21,6 +21,10 @@
        «День рождения мамы каждый год 5 марта» → 5 марта, 05.03.2027
        «Проверка каждую неделю»                → чт, 10.12
        «Пятница — день отчётов»                → не повтор (нет «каждую/по»)
+       «Поздравлять коллег каждый день рождения» → не повтор
+       «Отчёт каждую пятницу 31.12»            → 31.12 — чт, первый раз в пт 01.01.2027
+     окно: копия 28.02 правила «31-го» и копия 28.02.2029 правила «29.02» — правка названия правило не трогает;
+       чужой пояс в правиле при правке названия сохраняется; неделя «пн, ср» при сроке чт 10.12 → срок пн 14.12.
      сделано: «Зарядка» каждый день, срок 10.12 → следующая 11.12 в той же колонке; сняли — убрана. */
 const fs = require('fs');
 const path = require('path');
@@ -98,6 +102,30 @@ const NOW = '2026-12-10T12:00:00+05:00';
     pd2Close(); return r; }, vit);
   ok('без повтора полей «раз в N» и дней недели нет', A9.freq === '' && !A9.every && A9.days === 0, A9);
 
+  const seed = (o) => page.evaluate(async (o) => { const db = __plDB; db.tasks.push(Object.assign({ subtasks: [], links: [], category_id: null, priority: null, difficulty: null,
+    description: null, completed_at: null, my_day: null, my_day_pos: 0, recur_next: null, pos: 0, created_at: '2026-12-01T10:00:00+05:00',
+    column_id: db.cols.find(c => c.kind === 'inbox').id }, o)); await plLoad(true); return o.id; }, o);
+  await seed({ id: 'm31', title: 'Аренда квартиры', due_date: '2027-02-28', recur: { tz: 'Asia/Tashkent', day: 31, freq: 'monthly' } });
+  W = await win('m31', [['title', 'Аренда квартиры и связь']]);
+  ok('копия 28.02 правила «31-го»: правка названия правило не трогает (остаётся 31-е)', W.row && !('recur' in W.row), W.row);
+  await seed({ id: 'y29', title: 'Годовщина свадьбы', due_date: '2029-02-28', recur: { freq: 'yearly', month: 2, day: 29, tz: 'Asia/Tashkent' } });
+  W = await win('y29', [['title', 'Годовщина']]);
+  ok('копия 28.02.2029 правила «29.02»: правка названия правило не трогает', W.row && !('recur' in W.row), W.row);
+  await seed({ id: 'msk', title: 'Звонок в Москву', due_date: '2026-12-11', recur: { freq: 'daily', tz: 'Europe/Moscow' } });
+  W = await win('msk', [['title', 'Звонок в Москву маме']]);
+  ok('правило с другим поясом: правка названия пояс не переписывает', W.row && !('recur' in W.row), W.row);
+  W = await win('msk', [['every', '2']]);
+  ok('поменяли само правило (раз в 2 дня) — в нём пояс браузера',
+    JSON.stringify(W.row && W.row.recur) === JSON.stringify({ freq: 'daily', every: 2, tz: 'Asia/Tashkent' }), W.row);
+  W = await win(null, [['title', 'Бассейн'], ['date', '2026-12-10'], ['freq', 'weekly'], ['day', '1'], ['day', '4'], ['day', '3']]);
+  ok('неделя «пн, ср», а срок — чт 10.12: срок перенесён на пн 14.12 и сказано', W.row && W.row.due_date === '2026-12-14'
+    && JSON.stringify(W.row.recur.days) === '[1,3]' && W.toasts.some(t => t.indexOf('Срок перенесён на первый день графика — пн, 14 дек') === 0), W);
+  const A12 = await page.evaluate(async () => { __plCalls.length = 0; plTaskOpen(); await new Promise(z => setTimeout(z, 100));
+    document.getElementById('pl-ttl').value = 'Таблетки'; document.getElementById('pl-time').value = '21:00';
+    plRecurPick('daily'); await plTaskSave(); await new Promise(z => setTimeout(z, 100));
+    const c = __plCalls.find(x => x[0] === 'addTask'); return c ? { due: c[1].due_date, time: c[1].due_time, recur: c[1].recur } : null; });
+  ok('повтор и время без даты — срок сегодня, время сохранено', A12 && A12.due === '2026-12-10' && A12.time === '21:00' && A12.recur && A12.recur.freq === 'daily', A12);
+
   console.log('\n[B] подпись правила');
   const L = await page.evaluate(() => [
     { freq: 'daily' }, { freq: 'daily', every: 3 }, { freq: 'daily', every: 5 }, { freq: 'daily', every: 21 }, { freq: 'weekdays' },
@@ -127,7 +155,18 @@ const NOW = '2026-12-10T12:00:00+05:00';
   ok('сделали «Пробежку» (каждый день, срок 10.12) — на доске сразу следующая: 11.12, в «Сегодня», подзадачи сброшены', C1.next && C1.next.due === '2026-12-11'
     && C1.next.col === 'Сегодня' && C1.next.sub === false && C1.onBoard, C1);
   ok('сказано, когда следующий раз: «пт, 11 дек»', C1.toast.indexOf('Следующий раз — пт, 11 дек') >= 0, C1.toast);
-  ok('сняли отметку — следующая исчезла и с доски, и из базы', C1.after === 1 && C1.db === 1, C1);
+  ok('сняли отметку — следующая исчезла с доски', C1.after === 1, C1);
+  const C2 = await page.evaluate(async () => {
+    let done; const orig = PL_IO.task; PL_IO.task = (id) => new Promise(z => { done = () => z(orig(id)); });
+    const db = __plDB, C = n => db.cols.find(c => c.name === n).id;
+    plMoveTask('r1', C('Готово'), null, null); await new Promise(z => setTimeout(z, 150));
+    window.tMe = () => ({ id: 'u2', full_name: 'Б', role: 'member', agency_id: 'AG', permissions: {} }); plForget();
+    done(); await new Promise(z => setTimeout(z, 150)); PL_IO.task = orig;
+    const r = { n: PL.tasks.filter(t => t.title === 'Пробежка').length };
+    window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' }); await plLoad(true); agNav('planner');
+    await plMoveTask('r1', C('Сегодня'), null, null); await new Promise(z => setTimeout(z, 150));
+    return r; });
+  ok('следующая пришла уже после выхода — новому человеку не показывается', C2.n === 0, C2);
 
   console.log('\n[D] быстрый ввод');
   const Q = (s) => page.evaluate((s) => { const r = plParse(s, plNow(), PL.cats);
@@ -142,6 +181,9 @@ const NOW = '2026-12-10T12:00:00+05:00';
   eq('«Полив каждые 3 дня» — с сегодня', await Q('Полив каждые 3 дня'), { t: 'Полив', d: '2026-12-10', r: '{"freq":"daily","every":3}' });
   eq('«День рождения мамы каждый год 5 марта» — 05.03.2027', await Q('День рождения мамы каждый год 5 марта'), { t: 'День рождения мамы', d: '2027-03-05', r: '{"freq":"yearly","month":3,"day":5}' });
   eq('«Проверка каждую неделю» — по четвергам, с сегодня', await Q('Проверка каждую неделю'), { t: 'Проверка', d: '2026-12-10', r: '{"freq":"weekly","days":[4]}' });
+  eq('«каждый день рождения» — не повтор', await Q('Поздравлять коллег каждый день рождения'), { t: 'Поздравлять коллег каждый день рождения', r: null });
+  eq('«каждую пятницу 31.12» — 31.12 четверг: первый раз в пт 01.01.2027', await Q('Отчёт каждую пятницу 31.12'), { t: 'Отчёт', d: '2027-01-01', r: '{"freq":"weekly","days":[5]}' });
+  eq('«каждый понедельник сегодня» — первый раз в пн 14.12', await Q('Планёрка каждый понедельник сегодня'), { t: 'Планёрка', d: '2026-12-14', r: '{"freq":"weekly","days":[1]}' });
   eq('«Пятница — день отчётов» — не повтор', await Q('Пятница — день отчётов'), { t: 'Пятница — день отчётов', d: null, r: null });
   const D2 = await page.evaluate(async () => {
     __plCalls.length = 0; const inp = document.getElementById('pl-qadd'); inp.value = 'Полив цветов по средам'; inp.dispatchEvent(new Event('input', { bubbles: true }));

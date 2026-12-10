@@ -12,17 +12,19 @@
 --   следующая = первая дата графика ПОСЛЕ max(срок, день выполнения по часам человека).
 --   Вовремя или раньше — следующая по графику; с опозданием — пропущенные даты не копятся.
 --   Сделано на устройстве А и Б одновременно — строка одна, следующая тоже одна.
--- Сняли отметку — следующая удаляется, если её ещё не трогали; тронутую оставляем.
+-- Сняли отметку — следующая удаляется, если её ещё не трогали (порядок карточек не в счёт); тронутую оставляем.
 -- Новая задача: те же название, описание, сфера (если не в архиве), приоритет, сложность,
 -- ссылки, время срока и правило; подсказки сброшены; в колонке, где задача была до «готово»
 -- (иначе во «Входящих»), сверху; в «Мой день» не попадает.
--- Не получилось создать (лимит 5000 задач) — выполнение всё равно засчитывается.
+-- Лимит 5000 задач достигнут — копии нет, выполнение всё равно засчитывается.
+-- Срок повторяющейся задачи — 2000…2200 (дальше даты не считаем).
 
 begin;
 set local lock_timeout = '3s';
 
 alter table public.planner_tasks add column if not exists recur jsonb;
 alter table public.planner_tasks add column if not exists recur_next uuid;      -- без FK: удаление следующей не трогает эту строку
+alter table public.planner_tasks add column if not exists recur_auto boolean not null default false;   -- копия, которую человек ещё не трогал
 
 /* правило корректно? — чистая функция, годится для check */
 create or replace function public.planner_recur_ok(r jsonb)
@@ -81,10 +83,13 @@ create or replace function public.planner_recur_next(r jsonb, due date, today da
  immutable
  set search_path to public, pg_temp
 as $function$
-declare f text := r->>'freq'; e int := coalesce((r->>'every')::int, 1); base date := greatest(due, coalesce(today, due));
+declare f text := r->>'freq'; e int; base date;
         d date; wk0 date; k int; ms date; y int; dd int; mm int; dim int; res date;
 begin
-  if due is null or not public.planner_recur_ok(r) then return null; end if;
+  if due is null or not public.planner_recur_ok(r) then return null; end if;     -- сначала проверка, потом приведение чисел
+  if due not between date '2000-01-01' and date '2200-12-31' then return null; end if;
+  e := coalesce((r->>'every')::int, 1);
+  base := greatest(due, least(coalesce(today, due), date '2200-12-31'));
   if f = 'daily' then
     res := due + ((base - due) / e + 1) * e;
   elsif f = 'weekdays' then
@@ -100,7 +105,7 @@ begin
   elsif f = 'monthly' then
     dd := (r->>'day')::int;
     for k in 0 .. 1200 loop
-      ms := (date_trunc('month', due) + make_interval(months => k * e))::date;
+      ms := (date_trunc('month', due::timestamp) + make_interval(months => k * e))::date;   -- без пояса сессии
       dim := extract(day from (ms + interval '1 month - 1 day'))::int;
       d := ms + (least(dd, dim) - 1);
       if d > base then res := d; exit; end if;
@@ -123,7 +128,7 @@ revoke all on function public.planner_recur_next(jsonb, date, date) from public,
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'planner_tasks_recur_ok') then
     alter table public.planner_tasks add constraint planner_tasks_recur_ok
-      check (recur is null or (due_date is not null and public.planner_recur_ok(recur)));
+      check (recur is null or (due_date is not null and due_date between date '2000-01-01' and date '2200-12-31' and public.planner_recur_ok(recur)));
   end if;
 end $$;
 
@@ -136,20 +141,35 @@ create or replace function public.planner_tasks_recur()
 as $function$
 declare tz text; today date; nxt date; col uuid; nid uuid;
 begin
-  if tg_op = 'INSERT' then new.recur_next := null; return new; end if;
+  if tg_op = 'INSERT' then
+    new.recur_next := null;
+    new.recur_auto := coalesce(current_setting('planner.recur_insert', true), '') = '1';   -- «нетронутая копия» — только из этого триггера
+    return new;
+  end if;
   new.recur_next := old.recur_next;                                             -- ссылку на следующую пишет только база
+  /* «тронута» — человек поменял в копии что-то своё; перенумерация порядка (pos, my_day_pos) не в счёт */
+  new.recur_auto := old.recur_auto and (new.title, new.description, new.subtasks, new.links, new.due_date, new.due_time, new.priority,
+                                        new.difficulty, new.category_id, new.column_id, new.recur, new.my_day, new.completed_at)
+                                    is not distinct from (old.title, old.description, old.subtasks, old.links, old.due_date, old.due_time, old.priority,
+                                        old.difficulty, old.category_id, old.column_id, old.recur, old.my_day, old.completed_at);
 
   if old.completed_at is null and new.completed_at is not null and new.recur is not null and new.due_date is not null
      and (new.recur_next is null or not exists (select 1 from planner_tasks x where x.id = new.recur_next)) then
+    /* «сегодня» по часам человека; незнакомый пояс — UTC (без поиска по pg_timezone_names: он читает базу поясов с диска на каждый вызов) */
     tz := coalesce(new.recur->>'tz', 'UTC');
-    if not exists (select 1 from pg_timezone_names where name = tz) then tz := 'UTC'; end if;
-    today := (new.completed_at at time zone tz)::date;
+    /* «сегодня» — момент отметки, а не completed_at: при пометке колонки «готово» он равен дате попадания в колонку */
+    begin today := (greatest(new.completed_at, now()) at time zone tz)::date;
+    exception when others then today := (greatest(new.completed_at, now()) at time zone 'UTC')::date; end;
     nxt := public.planner_recur_next(new.recur, new.due_date, today);
     new.recur_next := null;
-    if nxt is not null then
+    /* копию вставляем без перехвата ошибок (подтранзакция с записью на каждую копию тормозила бы массовую
+       пометку колонки), поэтому заранее проверяем то, на чём вставка могла бы упасть: лимит 5000 и колонку */
+    if nxt is not null and (select count(*) from planner_tasks x where x.owner_id = new.owner_id) < 5000 then
       select c.id into col from planner_columns c where c.id = old.column_id and c.owner_id = new.owner_id and not c.is_done;
       if col is null then select c.id into col from planner_columns c where c.owner_id = new.owner_id and c.kind = 'inbox'; end if;
-      begin
+    end if;
+    if col is not null then
+        perform set_config('planner.recur_insert', '1', true);
         insert into planner_tasks (owner_id, column_id, category_id, title, description, subtasks, links,
                                    due_date, due_time, priority, difficulty, recur, pos)
         values (new.owner_id, col,
@@ -160,14 +180,12 @@ begin
                 new.links, nxt, new.due_time, new.priority, new.difficulty, new.recur,
                 coalesce((select min(t.pos) from planner_tasks t where t.column_id = col), 1024) - 1024)
         returning id into nid;
+        perform set_config('planner.recur_insert', '', true);
         new.recur_next := nid;
-      exception when others then
-        new.recur_next := null;                                                 -- лимит и прочее: «сделано» засчитываем всё равно
-      end;
     end if;
   elsif old.completed_at is not null and new.completed_at is null and new.recur_next is not null then
     delete from planner_tasks t
-     where t.id = new.recur_next and t.owner_id = new.owner_id and t.completed_at is null and t.updated_at = t.created_at;
+     where t.id = new.recur_next and t.owner_id = new.owner_id and t.completed_at is null and t.recur_auto;
     if not exists (select 1 from planner_tasks x where x.id = new.recur_next) then new.recur_next := null; end if;
   end if;
   return new;
