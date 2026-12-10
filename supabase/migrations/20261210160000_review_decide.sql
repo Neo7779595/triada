@@ -5,8 +5,8 @@
 -- Кто вправе решать, проверяет база, а не интерфейс и не бот:
 --   — сотрудник того же агентства, не в архиве и не клиент;
 --   — задача сейчас «На утверждении» и ждёт команду, а не клиента;
---   — это назначенный утверждающий, владелец агентства, ведущий проекта, PM,
---     руководитель или сотрудник с правом правки проектов.
+--   — это назначенный утверждающий, владелец агентства, руководитель (is_director)
+--     или PM, который ведёт этот проект, — ровно как agCanEditProject в платформе.
 -- Таймеры считаются так же, как при нажатии в платформе (tTaskMove): время на
 -- утверждении копится в review_spent, при возврате снова идёт рабочий таймер.
 -- Кто решил — пишут триггеры истории (auth.uid() ставим на время вызова), а
@@ -27,9 +27,11 @@ create table if not exists public.tg_review_wait (
   chat_id     text primary key,
   task_id     uuid not null references public.project_tasks(id) on delete cascade,
   profile_id  uuid not null references public.profiles(id) on delete cascade,
-  card_msg_id bigint,
+  card_msg_id bigint,                 -- карточка «Просят проверить»: снять с неё кнопки после решения
+  prompt_msg_id bigint,               -- вопрос «Что поправить?»: тоже без кнопок после решения
   created_at  timestamptz not null default now()
 );
+alter table public.tg_review_wait add column if not exists prompt_msg_id bigint;
 alter table public.tg_review_wait enable row level security;
 revoke all on public.tg_review_wait from public, anon, authenticated;
 
@@ -45,34 +47,42 @@ declare
   v_c text;
   v_lead boolean;
 begin
-  if p_verdict is null or p_verdict not in ('approve', 'changes') then
+  -- check — те же проверки без изменений: бот спрашивает «Что поправить?»
+  -- только у того, кто вправе вернуть задачу, а не после того, как человек
+  -- написал комментарий впустую.
+  if p_verdict is null or p_verdict not in ('approve', 'changes', 'check') then
     return jsonb_build_object('ok', false, 'reason', 'bad_verdict');
   end if;
   select id, role, agency_id, full_name, archived_at, is_pm, is_director, permissions
     into a from public.profiles where id = p_actor;
-  if a.id is null or a.archived_at is not null or coalesce(a.role, '') = 'client' then
+  if a.id is null or a.archived_at is not null or coalesce(a.role::text, '') in ('', 'client') then
     return jsonb_build_object('ok', false, 'reason', 'no_actor');
   end if;
   select * into t from public.project_tasks where id = p_task for update;
   if t.id is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
   select id, name, agency_id, lead_id, leads into pr from public.projects where id = t.project_id;
-  if pr.id is null or (a.role <> 'superadmin' and pr.agency_id is distinct from a.agency_id) then
+  if pr.id is null or (a.role::text is distinct from 'superadmin' and pr.agency_id is distinct from a.agency_id) then
     return jsonb_build_object('ok', false, 'reason', 'forbidden');
   end if;
+  -- Статус — сотруднику своего агентства, без названия: кто решал в платформе и
+  -- потом нажал кнопку в боте, должен услышать «уже решили», а не «нет права».
   if t.status <> 'review' then
-    return jsonb_build_object('ok', false, 'reason', 'not_in_review', 'status', t.status, 'title', t.title);
+    return jsonb_build_object('ok', false, 'reason', 'not_in_review', 'status', t.status);
   end if;
   if coalesce(t.review_kind, '') = 'client' then
-    return jsonb_build_object('ok', false, 'reason', 'client_review', 'title', t.title);
+    return jsonb_build_object('ok', false, 'reason', 'client_review');
   end if;
   -- Каждое условие сведено к true/false: NULL в цепочке OR (ведущий не указан)
   -- превратил бы «нет прав» в «неизвестно» — и проверка пропустила бы всех.
   v_lead := coalesce(pr.lead_id = p_actor, false) or coalesce(pr.leads @> to_jsonb(p_actor::text), false);
   if not (coalesce(t.review_by = p_actor, false)
-          or coalesce(a.role in ('superadmin', 'agency_owner'), false) or v_lead
-          or coalesce(a.is_pm, false) or coalesce(a.is_director, false)
-          or coalesce((a.permissions #>> '{projects,edit}')::boolean, false)) then
-    return jsonb_build_object('ok', false, 'reason', 'forbidden', 'title', t.title);
+          or coalesce(a.role::text in ('superadmin', 'agency_owner'), false)
+          or coalesce(a.is_director, false)
+          or (coalesce(a.is_pm, false) and v_lead)) then
+    return jsonb_build_object('ok', false, 'reason', 'forbidden');
+  end if;
+  if p_verdict = 'check' then
+    return jsonb_build_object('ok', true, 'check', true, 'task_id', t.id, 'title', t.title, 'status', t.status);
   end if;
 
   v_new := case p_verdict when 'approve' then 'done' else 'active' end;
@@ -112,10 +122,14 @@ grant execute on function public.review_decide(uuid, text, text) to authenticate
 -- (update.callback_query.from.id), а не текст; вызывать может только бот (service_role).
 create or replace function public.review_decide_tg(p_task uuid, p_tg_user text, p_verdict text, p_comment text default null)
 returns jsonb language plpgsql security definer set search_path to 'public' as $$
-declare v_id uuid;
+declare v_id uuid; v_n int;
 begin
-  select id into v_id from public.profiles
-   where tg_user_id = p_tg_user and archived_at is null and coalesce(p_tg_user, '') <> '' limit 1;
+  -- Один Telegram — один живой сотрудник. Если профилей несколько (так быть не
+  -- должно), решать за кого-то наугад нельзя: отказ.
+  select count(*), min(id::text)::uuid into v_n, v_id from public.profiles
+   where tg_user_id = p_tg_user and archived_at is null and coalesce(p_tg_user, '') <> ''
+     and coalesce(role::text, '') not in ('', 'client');
+  if v_n > 1 then return jsonb_build_object('ok', false, 'reason', 'ambiguous'); end if;
   if v_id is null then return jsonb_build_object('ok', false, 'reason', 'no_actor'); end if;
   return public._review_decide(p_task, v_id, p_verdict, p_comment, 'telegram');
 end $$;

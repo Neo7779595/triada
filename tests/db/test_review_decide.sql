@@ -21,6 +21,13 @@ insert into profiles (id, agency_id, role, is_director, permissions, full_name, 
   ('00000000-0000-0000-0000-000000000095', 'a9000000-0000-0000-0000-0000000000a9', 'member', false, '{}', 'Посторонний', false, null, '7005'),
   ('00000000-0000-0000-0000-000000000096', 'a9000000-0000-0000-0000-0000000000a9', 'member', false, '{}', 'Ушедший', false, now(), '7006'),
   ('00000000-0000-0000-0000-000000000097', 'a9000000-0000-0000-0000-0000000000a9', 'client', false, '{}', 'Клиент', false, null, '7007');
+-- Чужое агентство: PM без роли (NULL) — проверка агентства не должна «не сработать» на NULL.
+insert into agencies values ('ae000000-0000-0000-0000-0000000000ae', 'R8');
+insert into profiles (id, agency_id, role, is_director, permissions, full_name, is_pm, archived_at, tg_user_id) values
+  ('00000000-0000-0000-0000-0000000000e1', 'ae000000-0000-0000-0000-0000000000ae', null, true, '{}', 'Без роли', true, null, '7081'),
+  -- два живых профиля на один Telegram (так быть не должно) — решать наугад нельзя
+  ('00000000-0000-0000-0000-0000000000e2', 'a9000000-0000-0000-0000-0000000000a9', 'member', true, '{}', 'Дубль 1', false, null, '7099'),
+  ('00000000-0000-0000-0000-0000000000e3', 'a9000000-0000-0000-0000-0000000000a9', 'member', true, '{}', 'Дубль 2', false, null, '7099');
 insert into projects (id, agency_id, client_id, name, cl_hidden) values
   ('9a000000-0000-0000-0000-00000000009a', 'a9000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-000000000097', 'P9', '[]');
 insert into project_stages (id, project_id, name) values ('9b000000-0000-0000-0000-00000000009b', '9a000000-0000-0000-0000-00000000009a', 'ПРОДАКШН');
@@ -91,12 +98,46 @@ select t6('задача готова, дата завершения стоит, 
 select t6('в истории — утверждающий, а не «система»', (select changed_by from task_history where task_id = '9c000000-0000-0000-0000-000000000001' and new_status = 'done'
   order by created_at desc limit 1) = '00000000-0000-0000-0000-000000000093');
 select t6('событие помечено как решение из Telegram', (select details->>'source' from project_events where entity_id = '9c000000-0000-0000-0000-000000000001' and action = 'verdict' order by id desc limit 1) = 'telegram');
--- PM и владелец тоже вправе (как в платформе); длинный комментарий обрезается.
+-- PM — только в проекте, который ведёт (как agCanEditProject в платформе); длинный комментарий обрезается.
 update project_tasks set status = 'review', review_by = '00000000-0000-0000-0000-000000000093', review_kind = 'pm', review_started = now() where id = '9c000000-0000-0000-0000-000000000001';
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000094', false);
-select t6('PM проекта вправе вернуть на доработку', (select review_decide('9c000000-0000-0000-0000-000000000001', 'changes', repeat('я', 2500))->>'ok') = 'true');
+select t6('PM, который не ведёт проект, — отказ, и название задачи ему не сообщают',
+  (select review_decide('9c000000-0000-0000-0000-000000000001', 'changes', 'x')) = '{"ok":false,"reason":"forbidden"}'::jsonb);
 reset role;
+update projects set lead_id = '00000000-0000-0000-0000-000000000094' where id = '9a000000-0000-0000-0000-00000000009a';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000094', false);
+select t6('PM, который ведёт проект, вправе вернуть на доработку', (select review_decide('9c000000-0000-0000-0000-000000000001', 'changes', repeat('я', 2500))->>'ok') = 'true');
+reset role;
+update projects set lead_id = null where id = '9a000000-0000-0000-0000-00000000009a';
 select t6('комментарий не длиннее 2000 знаков', (select length(details->>'comment') from project_events where entity_id = '9c000000-0000-0000-0000-000000000001' and action = 'verdict' order by id desc limit 1) = 2000);
+
+-- Проверка без изменений: бот спрашивает «Что поправить?» только у того, кто вправе.
+update project_tasks set status = 'review', review_by = '00000000-0000-0000-0000-000000000093', review_kind = 'pm', review_started = now() where id = '9c000000-0000-0000-0000-000000000001';
+create temp table _ev0 as select count(*) c from project_events where entity_id = '9c000000-0000-0000-0000-000000000001';
+grant select on _ev0 to service_role;
+set role service_role;
+select t6('проверка прав для утверждающего — да', (select review_decide_tg('9c000000-0000-0000-0000-000000000001', '7001', 'check')) @> '{"ok":true,"check":true}');
+select t6('проверка прав для постороннего — нет', (select review_decide_tg('9c000000-0000-0000-0000-000000000001', '7005', 'check')->>'reason') = 'forbidden');
+reset role;
+select t6('проверка ничего не меняет: задача на утверждении, событий не прибавилось',
+  (select status = 'review' and review_by = '00000000-0000-0000-0000-000000000093' from project_tasks where id = '9c000000-0000-0000-0000-000000000001')
+  and (select count(*) from project_events where entity_id = '9c000000-0000-0000-0000-000000000001') = (select c from _ev0));
+
+-- Чужие и сомнительные.
+update project_tasks set status = 'review', review_by = '00000000-0000-0000-0000-000000000093', review_kind = 'pm' where id = '9c000000-0000-0000-0000-000000000001';
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+select t6('директор-PM чужого агентства с пустой ролью — отказ', (select review_decide('9c000000-0000-0000-0000-000000000001', 'approve')->>'reason') in ('forbidden', 'no_actor')
+  and (select status from project_tasks where id = '9c000000-0000-0000-0000-000000000001') = 'review');
+reset role;
+set role service_role;
+select t6('два профиля на один Telegram — отказ, а не решение за случайного', (select review_decide_tg('9c000000-0000-0000-0000-000000000001', '7099', 'approve')->>'reason') = 'ambiguous');
+reset role;
+set role anon; select set_config('request.jwt.claim.sub', '', false);
+select t6('без входа — ни бот-функция, ни внутренняя', refused($q$select review_decide_tg('9c000000-0000-0000-0000-000000000001', '7001', 'approve')$q$)
+  and refused($q$select _review_decide('9c000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000093', 'approve', null, 'x')$q$)
+  and refused($q$select count(*) from tg_review_wait$q$));
+reset role;
+select t6('задача после всех отказов на месте', (select status from project_tasks where id = '9c000000-0000-0000-0000-000000000001') = 'review');
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok or got is null then '' else '  → ' || got end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';

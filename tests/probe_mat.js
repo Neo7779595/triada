@@ -7,7 +7,8 @@ const setup = () => {
   window.__me = { id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' };
   window.tMe = () => window.__me; window.ME = window.__me;
   window.__toast = ''; window.toast = t => { window.__toast = String(t); };
-  window.LIVE = false; window.agIsOwner = () => true; window.agCanEditProject = () => true;
+  window.LIVE = false; window.__agCanEditReal = window.__agCanEditReal || agCanEditProject; window.__agIsOwnerReal = window.__agIsOwnerReal || agIsOwner;
+  window.agIsOwner = () => true; window.agCanEditProject = () => true;
   window.agCanDocs = () => true; window.giEnsureStatus = async () => ({ status: 'inactive' });
   window.ctBadge = () => ''; window.tLoadProjectWork = null; window.tLoadProjectToday = null;
   window.__moved = [];
@@ -225,6 +226,42 @@ const setup = () => {
     hist: _pevSay({ entity: 'task', action: 'verdict', title: 'Обложки', details: { to: 'changes', comment: 'Поменять шрифт', source: 'telegram' } }),
     histOk: _pevSay({ entity: 'task', action: 'verdict', title: 'Обложки', details: { to: 'approve', source: 'platform' } }).t }));
   ok('задача, которую ждёт клиент, — без окна (решение за клиентом)', F5.client === false, F5);
+  const F6 = await page.evaluate(async () => {
+    const t = PROJECTS[0]._tasks.find(x => x.id === 't3');
+    Object.assign(t, { status: 'review', review_kind: 'pm', review_by: 'm1' }); renderPd();
+    /* PM-ведущий проекта (не владелец и не утверждающий) видит кнопки решения и окно. */
+    /* настоящие права платформы, а не заглушки */
+    window.agIsOwner = window.__agIsOwnerReal; window.agCanEditProject = window.__agCanEditReal;
+    window.__me = { id: 'm1x', full_name: 'PM', role: 'member', is_pm: true, agency_id: 'AG' };
+    const savedLead = PROJECTS[0].lead_id; PROJECTS[0].lead_id = 'm1x';
+    const pmLead = { need: pkReturnNeedsNote('t3') };
+    pkMatOpen('t3'); pmLead.btns = document.querySelectorAll('.pkmat-acts button').length; pd2Close();
+    PROJECTS[0].lead_id = 'other';
+    const pmOther = { need: pkReturnNeedsNote('t3') };
+    PROJECTS[0].lead_id = savedLead;
+    /* Отказ базы — тост, задача на месте, никого не уведомили. */
+    window.agCanEditProject = () => true; window.__me = { id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' };
+    window.__rpcAnswer = { ok: false, reason: 'forbidden' }; window.__notify = [];
+    pkReturnAsk('t3'); [...document.querySelectorAll('.pkret-f button')].find(b => /Вернуть в работу/.test(b.textContent)).click();
+    await new Promise(r => setTimeout(r, 120));
+    const forb = { toast: window.__toast, st: t.status, n: window.__notify.length };
+    /* Сбой сети — тост с причиной, задача на месте. */
+    window.SB = { rpc: async () => { throw new Error('offline'); } };
+    pkReturnAsk('t3'); [...document.querySelectorAll('.pkret-f button')].find(b => /Вернуть в работу/.test(b.textContent)).click();
+    await new Promise(r => setTimeout(r, 120));
+    const net = { toast: window.__toast, st: t.status, closed: !document.querySelector('#ov-pd2 .modal.pkret') };
+    /* Завершённый проект — без окна. */
+    PROJECTS[0].status = 'done'; const doneNeed = pkReturnNeedsNote('t3'); PROJECTS[0].status = 'active';
+    const xss = _pevSay({ entity: 'task', action: 'verdict', title: 'X', details: { to: 'changes', comment: '<img src=x onerror=alert(1)>' } }).det;
+    window.agIsOwner = () => true;
+    return { pmLead, pmOther, forb, net, doneNeed, xss };
+  });
+  ok('PM-ведущий проекта видит кнопки решения и окно «Что поправить?», PM чужого проекта — нет',
+    F6.pmLead.need === true && F6.pmLead.btns === 2 && F6.pmOther.need === false, F6);
+  ok('база отказала — понятный тост, задача на месте, исполнителю ничего', /утверждающий или руководитель/.test(F6.forb.toast) && F6.forb.st === 'review' && F6.forb.n === 0, F6.forb);
+  ok('нет связи — тост с причиной, задача на месте, окно закрыто', /offline/.test(F6.net.toast) && F6.net.st === 'review' && F6.net.closed, F6.net);
+  ok('в завершённом проекте окна нет (изменения запрещены)', F6.doneNeed === false, F6);
+  ok('комментарий в истории экранирован', /&lt;img/.test(F6.xss) && !/<img/.test(F6.xss), F6.xss);
   ok('в истории: «Работу вернули на доработку» с комментарием и пометкой «из Telegram»', F5.hist.t === 'Работу вернули на доработку' && /комментарий: Поменять шрифт/.test(F5.hist.det) && /из Telegram/.test(F5.hist.det) && F5.histOk === 'Работу приняли', F5);
 
   const bad = errs.filter(e => /SyntaxError|is not defined|Cannot read/.test(e));

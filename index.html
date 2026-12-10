@@ -26365,7 +26365,11 @@ function pkMatOpen(taskId){
     +'<b>'+(ap.status==='approved'?'Клиент согласовал':ap.status==='changes'?'Клиент просит правки':'У клиента на согласовании')+'</b>'
     +'<span>'+_ddH(ap.title||'Материал')+(ap.round>1?(' · круг '+ap.round):'')+'</span>'
     +(ap.comment?'<i>'+_ddH(ap.comment)+'</i>':'')+'</div>'):'';
-  const canAct=(t.status==='review') && !(typeof agCanEditProject==='function' && !agCanEditProject(p.id));
+  /* Решать вправе назначенный утверждающий и тот, кто правит проект (владелец,
+     руководитель, PM-ведущий) — как в базе (review_decide). Раньше сюда уходил
+     id вместо проекта, и PM-ведущий с утверждающим кнопок не видели. */
+  const _me=(window.tMe&&window.tMe())||{};
+  const canAct=(t.status==='review') && ((t.review_by && String(t.review_by)===String(_me.id||'')) || !(typeof agCanEditProject==='function' && !agCanEditProject(p)));
   const acts=canAct?('<div class="pkmat-acts">'
     +'<button type="button" class="pkmat-back" onclick="pkMatVerdict(\'active\')">Вернуть в работу</button>'
     +'<button type="button" class="pkmat-ok" onclick="pkMatVerdict(\'done\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Принять работу</button></div>'):'';
@@ -26432,9 +26436,12 @@ window.pkReviewWho=pkReviewWho;
 function pkReturnNeedsNote(taskId){
   const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return false;
   const t=((p._tasks)||[]).find(function(x){ return String(x.id)===String(taskId); });
-  if(!t || t.status!=='review' || t.review_kind==='client') return false;
+  if(!t || t.status!=='review' || t.review_kind==='client' || p.status==='done') return false;
+  /* Те же права, что у review_decide в базе: назначенный утверждающий, владелец
+     или руководитель, PM — в проекте, который ведёт (agCanEditProject). Кому база
+     откажет, тому и окно не показываем — у него остаётся прежний путь. */
   const me=(window.tMe&&window.tMe())||{};
-  return (t.review_by && String(t.review_by)===String(me.id||'')) || (typeof agCanEditProject==='function' ? !!agCanEditProject(p.id) : false);
+  return (t.review_by && String(t.review_by)===String(me.id||'')) || (typeof agCanEditProject==='function' ? !!agCanEditProject(p) : false);
 }
 function pkReturnAsk(taskId){
   const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return;
@@ -26496,7 +26503,6 @@ async function pkReturnGo(taskId, withNote){
   }catch(e){ pd2Close(); toast('Не удалось вернуть: '+String((e&&e.message)||e)); }
   finally{ _pkRetBusy=false; }
 }
-window.pkReturnAsk=pkReturnAsk; window.pkReturnGo=pkReturnGo; window.pkReturnNeedsNote=pkReturnNeedsNote;
 const PK_DONE_LIMIT=10; let PK_DONE='recent';
 /* ——— фильтры канбан-доски: этап / исполнитель / дедлайн ——— */
 let PK_F_STAGE='all', PK_F_RESP='all', PK_F_DUE='all', PK_F_Q='', PK_F_DIFF='all', PK_F_PRIO='all';
