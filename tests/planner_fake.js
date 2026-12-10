@@ -23,9 +23,30 @@ window.__plFake = function(seed){
       const t=Object.assign({id:id(),category_id:null,description:null,subtasks:[],links:[],due_date:null,due_time:null,priority:null,difficulty:null,pos:0},r,{created_at:now(),column_since:now(),completed_at:c.is_done?now():null});
       db.tasks.push(t); db.moves.push({task_id:t.id,from_column:null,to_column:t.column_id,at:now()}); return clone(t); },
     async updTask(i,p){ window.__plCalls.push(['updTask',i,clone(p)]); const t=db.tasks.find(x=>x.id===i); if(!t) throw new Error('not found');
-      const was=colOf(t.column_id); Object.assign(t,p);
+      const was=colOf(t.column_id); Object.assign(t,p); t._touched=true;        // как updated_at ≠ created_at в базе
+      const wasDone=!!t.completed_at;
       if(p.column_id && p.column_id!==was.id){ const c=colOf(t.column_id); t.column_since=now(); t.completed_at=c.is_done?((was.is_done&&t.completed_at)?t.completed_at:now()):null;
         db.moves.push({task_id:t.id,from_column:was.id,to_column:t.column_id,at:now()}); }
+      /* повтор — как триггер planner_tasks_recur (упрощённо: каждый день / по будням / по дням недели) */
+      if(!wasDone && t.completed_at && t.recur && t.due_date && !(t.recur_next && db.tasks.some(x=>x.id===t.recur_next))){
+        const today=window.__plToday||'2026-12-10', base=t.due_date>today?t.due_date:today, r=t.recur, e=r.every||1;
+        const D=x=>new Date(x+'T12:00:00'), K=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+        let d=D(base), nx=null;
+        for(let i=0;i<800&&!nx;i++){ d.setDate(d.getDate()+1); const iso=((d.getDay()+6)%7)+1;
+          if(r.freq==='daily'&&Math.round((d-D(t.due_date))/864e5)%e===0) nx=K(d);
+          if(r.freq==='weekdays'&&iso<=5) nx=K(d);
+          if(r.freq==='weekly'&&(r.days||[]).indexOf(iso)>=0) nx=K(d); }
+        if(nx && (!r.until || nx<=r.until)){
+          const col=(!was.is_done&&was.id)||db.cols.find(c=>c.kind==='inbox').id, ts=now();
+          const n={id:id(),owner_id:t.owner_id,column_id:col,category_id:t.category_id,title:t.title,description:t.description,
+            subtasks:(t.subtasks||[]).map(x=>Object.assign({},x,{done:false})),links:t.links||[],due_date:nx,due_time:t.due_time,priority:t.priority,
+            difficulty:t.difficulty,recur:t.recur,recur_next:null,my_day:null,my_day_pos:0,pos:-1e6,created_at:ts,updated_at:ts,column_since:ts,completed_at:null};
+          db.tasks.push(n); t.recur_next=n.id; }
+      } else if(wasDone && !t.completed_at && t.recur_next){
+        const n=db.tasks.find(x=>x.id===t.recur_next);
+        if(n && !n.completed_at && !n._touched) db.tasks=db.tasks.filter(x=>x!==n);
+        if(!db.tasks.some(x=>x.id===t.recur_next)) t.recur_next=null;
+      }
       return clone(t); },
     async delTask(i){ window.__plCalls.push(['delTask',i]); db.tasks=db.tasks.filter(x=>x.id!==i); },
     async addCol(r){ window.__plCalls.push(['addCol',clone(r)]); if(db.cols.length>=20) throw new Error('planner_too_many_columns');
@@ -42,6 +63,7 @@ window.__plFake = function(seed){
     async updCat(i,p){ window.__plCalls.push(['updCat',i,clone(p)]); const c=db.cats.find(x=>x.id===i); Object.assign(c,p); return clone(c); },
     async delCat(i){ window.__plCalls.push(['delCat',i]); db.cats=db.cats.filter(c=>c.id!==i); db.tasks.forEach(t=>{ if(t.category_id===i) t.category_id=null; }); },
     /* откуда задача пришла в колонку (последний перенос) — как select из planner_task_moves */
+    async task(id){ window.__plCalls.push(['task',id]); const t=db.tasks.find(x=>x.id===id); return t?clone(t):null; },
     async lastFrom(tid,cid){ window.__plCalls.push(['lastFrom',tid,cid]); const m=db.moves.filter(x=>x.task_id===tid&&x.to_column===cid); return m.length?m[m.length-1].from_column:null; },
     /* рабочие задачи — как запрос к project_tasks: свои (исполнитель или в составе), не сделанные, срок не позже сегодня, проект не в архиве */
     async work(uid,today){ window.__plCalls.push(['work',uid,today]); if(window.__plWorkErr) throw new Error(window.__plWorkErr);
