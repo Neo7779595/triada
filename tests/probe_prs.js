@@ -595,7 +595,8 @@ const SNAP = () => {
     h.querySelector('.prs-deck').focus();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })); await wait('1');
     const r = { старт: pg() };
-    /* Кнопка вне плеера в фокусе: пробел и стрелки — её, а не слайдов. */
+    /* Кнопка вне плеера в фокусе (пункт меню, по которому только что перешли):
+       пробел — её, а стрелки листают слайды — своих стрелок у кнопки нет. */
     const nav = document.querySelector('#app-cl .nav-i[data-cm="reports"]') || document.querySelector('#app-cl button');
     const btn = document.createElement('button'); btn.textContent = 'чужая'; document.getElementById('app-cl').appendChild(btn); btn.focus();
     const ev = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }); btn.dispatchEvent(ev);
@@ -609,13 +610,55 @@ const SNAP = () => {
     h.querySelector('.prs-deck').focus();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await wait('2');
     r.вПлеере = pg();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', shiftKey: true, bubbles: true, cancelable: true })); await wait('1');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', shiftKey: true, bubbles: true, cancelable: true })); await wait('2');
     r.шифтПробел = pg();
+    /* Вкладки и списки со своими стрелками клавиши не теряют. */
+    const tl = document.createElement('div'); tl.setAttribute('role', 'tablist'); const tb = document.createElement('button'); tl.appendChild(tb);
+    document.getElementById('app-cl').appendChild(tl); tb.focus();
+    tb.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await wait();
+    r.вкладки = pg(); tl.remove();
+    h.querySelector('.prs-deck').focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true })); await wait('1');
     return r;
   });
-  ok('кнопка вне плеера в фокусе — пробел и стрелки её, слайд не листается', K2.старт === '1' && K2.чужаяКнопка === '1' && K2.пробелНеОтнят, K2);
-  ok('поверх плеера открыто окно — клавиши не листают слайды под ним', K2.подОкном === '1', K2);
-  ok('фокус в плеере — стрелка листает, Shift+пробел — назад', K2.вПлеере === '2' && K2.шифтПробел === '1', K2);
+  ok('кнопка вне плеера в фокусе — пробел остаётся ей, а стрелка листает слайд', K2.старт === '1' && K2.чужаяКнопка === '2' && K2.пробелНеОтнят, K2);
+  ok('поверх плеера открыто окно — клавиши не листают слайды под ним', K2.подОкном === '2', K2);
+  ok('фокус в плеере — стрелка листает, Shift+пробел — назад', K2.вПлеере === '3' && K2.шифтПробел === '2', K2);
+  ok('у вкладок и списков со своими стрелками клавиши не отнимаются', K2.вкладки === '2', K2);
+
+  /* Одна пара кнопок, срабатывает по нажатию, слайд чёткий на обычном экране. */
+  const K2b = await page.evaluate(async () => {
+    const h = document.getElementById('content-cl'), D = PRS_VIEW.deck;
+    const r = { наСлайде: h.querySelectorAll('.prs-stage button').length, назад: h.querySelectorAll('.prs-prev').length, вперёд: h.querySelectorAll('.prs-next').length };
+    const nx = h.querySelector('.prs-dbar .prs-next');
+    nx.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+    r.сразу = D.page; r.поле = h.querySelector('.prs-pgi').value;
+    D.go(1);
+    for (let i = 0; i < 60; i++) { const cv = h.querySelector('.prs-slide canvas'); if (cv && cv.width / parseFloat(cv.style.width) >= 1.5) break; await new Promise(res => setTimeout(res, 50)); }
+    const cv = h.querySelector('.prs-slide canvas');
+    r.плотность = Math.round(cv.width / parseFloat(cv.style.width) * 100) / 100;
+    r.целые = Number.isInteger(parseFloat(cv.style.width)) && Number.isInteger(parseFloat(cv.style.height));
+    r.точно = Math.abs(cv.width - parseFloat(cv.style.width) * r.плотность) <= 1;
+    return r;
+  });
+  ok('кнопки листания — одна пара, в панели под слайдом', K2b.наСлайде === 0 && K2b.назад === 1 && K2b.вперёд === 1, K2b);
+  ok('кнопка срабатывает в момент нажатия, не дожидаясь отпускания', K2b.сразу === 2 && K2b.поле === '2', K2b);
+  ok('на обычном экране (1×) слайд рисуется с запасом чёткости — 1,5×', K2b.плотность === 1.5, K2b);
+  ok('размер слайда — целые точки, холст ровно в 1,5 раза больше, без растяжения', K2b.целые && K2b.точно, K2b);
+  await page.waitForTimeout(300);
+  /* Настоящий щелчок мышью — ровно один слайд, а фокус остаётся на плеере. */
+  await page.click('#content-cl .prs-dbar .prs-next'); await page.waitForTimeout(150);
+  const K2c = await page.evaluate(() => ({ стр: PRS_VIEW.deck.page, фокус: document.activeElement === document.querySelector('#content-cl .prs-deck') }));
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
+  const K2d = await page.evaluate(() => PRS_VIEW.deck.page);
+  /* Перешли из меню кабинета (фокус остался на пункте меню) — стрелки листают. */
+  await page.evaluate(() => { const b = document.querySelector('#app-cl .nav-i[data-cm]'); b.focus(); });
+  await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(150);
+  const K2e = await page.evaluate(() => PRS_VIEW.deck.page);
+  ok('щелчок мышью — ровно один слайд, фокус остаётся на плеере', K2c.стр === 2 && K2c.фокус, K2c);
+  ok('после щелчка стрелка на клавиатуре листает дальше', K2d === 3, K2d);
+  ok('фокус на пункте меню кабинета — стрелка всё равно листает', K2e === 2, K2e);
+  await page.evaluate(async () => { PRS_VIEW.deck.go(1); await new Promise(r => setTimeout(r, 300)); });
 
   const K3 = await page.evaluate(async () => {
     const h = document.getElementById('content-cl'), st = h.querySelector('.prs-stage'), pg = () => h.querySelector('.prs-deck').dataset.page;
