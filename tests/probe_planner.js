@@ -451,6 +451,34 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('эмодзи-семья сохраняется целиком, лишнее после первого знака отрезается, пусто — без значка',
     N7[0] === '👨‍👩‍👧' && N7[1] === '🎸' && N7[2] === null, N7);
 
+  const N8 = await page.evaluate(async () => {
+    const r = {};
+    /* снимок базы, начатый до своей записи, её не стирает */
+    let release; const gate = new Promise(z => { release = z; }); const orig = PL_IO.load;
+    let first = true; PL_IO.load = async () => { const snap = await orig(); if (first) { first = false; await gate; } return snap; };
+    const pending = plLoad(true);
+    const ib = __plDB.cols.find(c => c.kind === 'inbox').id;
+    plReplaceTask(await PL_IO.addTask({ column_id: ib, title: 'Записано во время загрузки', pos: -99999 }));
+    release(); await pending; PL_IO.load = orig;
+    r.kept = PL.tasks.some(t => t.title === 'Записано во время загрузки');
+    /* ответ пришёл, когда человек уже в другом разделе — чужой экран не затирается */
+    const slow = PL_IO.addTask; PL_IO.addTask = async (row) => { await new Promise(z => setTimeout(z, 300)); return slow(row); };
+    const inp = document.getElementById('pl-qadd'); inp.value = 'Уходя'; plQuickKey({ key: 'Enter', preventDefault() {}, target: inp });
+    agNav('deadlines'); await new Promise(z => setTimeout(z, 500)); PL_IO.addTask = slow;
+    r.foreign = !!document.querySelector('#content-ag .pl-wrap'); r.nav = _agCurModule();
+    agNav('planner'); await new Promise(z => setTimeout(z, 300));
+    r.back = PL.tasks.some(t => t.title === 'Уходя');
+    /* отпустили в середине колонки на своём месте — записи нет */
+    __plCalls.length = 0;
+    const list = plColTasks(ib); const mid = list[1];
+    await plMoveTask(mid.id, ib, list[0].id, list[2] && list[2].id);
+    r.noWrite = __plCalls.filter(c => c[0] === 'updTask').length === 0;
+    return r;
+  });
+  ok('свою запись во время загрузки снимок базы не стирает', N8.kept, N8);
+  ok('ответ после ухода в другой раздел не затирает его экран Планёркой', !N8.foreign && N8.nav === 'deadlines' && N8.back, N8);
+  ok('отпустили карточку посреди колонки на своём месте — в базу ничего не ушло', N8.noWrite, N8);
+
   console.log('\n[M] выход из аккаунта');
   const M = await page.evaluate(async () => {
     let release; const slow = new Promise(r => { release = r; });

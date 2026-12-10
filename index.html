@@ -9063,7 +9063,8 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 .pl-srow{padding:6px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line)}
 .pl-srow.arch{opacity:.7}
 .pl-sord{display:flex;flex-direction:column;gap:2px;align-items:center}
-.pl-sord button{width:28px;height:18px;border-radius:var(--r-xs);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt-3);font-size:var(--fs-1);transform:scale(.7);cursor:pointer;line-height:1}
+.pl-sord button{width:28px;height:18px;border-radius:var(--r-xs);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt-3);font-size:var(--fs-1);cursor:pointer;line-height:1;padding:0;display:grid;place-items:center}
+.pl-sord button span{display:block;transform:scale(.7)}                       /* уменьшаем значок, а не кнопку: место для нажатия то же */
 .pl-sord button:disabled{opacity:.3;cursor:default}
 .pl-sord button:not(:disabled):hover{color:var(--txt)}
 .pl-lock{color:var(--txt-3);font-size:var(--fs-4)}
@@ -51783,7 +51784,7 @@ function plColor(v,def){ return /^#[0-9a-f]{6}$/i.test(String(v||''))?v:(def||'v
 function plErr(e){ const m=String((e&&e.message)||e||''); const k=Object.keys(PL_ERR).find(x=>m.indexOf(x)>=0);
   if(k) return PL_ERR[k];
   if(m) try{ console.warn('[planner]', m); }catch(_){}
-  return /fetch|network|Failed/i.test(m)?'Нет связи с сервером — попробуйте ещё раз':'Не удалось сохранить — попробуйте ещё раз'; }
+  return /failed to fetch|networkerror|network request failed|load failed/i.test(m)?'Нет связи с сервером — попробуйте ещё раз':'Не удалось сохранить — попробуйте ещё раз'; }
 function plToast(e){ if(typeof toast==='function') toast(plErr(e)); }
 
 /* ——— время: всё по часам этого браузера ——— */
@@ -51808,7 +51809,7 @@ function plCat(id){ return id?(PL.cats.find(c=>String(c.id)===String(id))||null)
 function plCatsActive(){ return PL.cats.filter(c=>!c.archived_at).sort((a,b)=>(a.idx-b.idx)||String(a.created_at).localeCompare(String(b.created_at))); }
 function plTask(id){ return PL.tasks.find(t=>String(t.id)===String(id))||null; }
 function plColTasks(colId){ return PL.tasks.filter(t=>String(t.column_id)===String(colId)).sort((a,b)=>(a.pos-b.pos)||String(a.created_at).localeCompare(String(b.created_at))); }
-function plReplaceTask(row){ const i=PL.tasks.findIndex(t=>String(t.id)===String(row.id)); if(i>=0) PL.tasks[i]=row; else PL.tasks.push(row); }
+function plReplaceTask(row){ PL.ver=(PL.ver||0)+1; const i=PL.tasks.findIndex(t=>String(t.id)===String(row.id)); if(i>=0) PL.tasks[i]=row; else PL.tasks.push(row); }
 
 /* ——— загрузка ——— */
 /* применяется только самый свежий ответ: более ранний запрос, вернувшийся
@@ -51817,7 +51818,10 @@ async function plLoad(force){
   if(PL.loading && !force) return PL.loading;
   const seq=PL.seq=(PL.seq||0)+1, gen=PL.gen||0, uid=plUid();
   const job=(async()=>{
-    try{ const d=await plIO().load();
+    try{
+      /* снимок, начатый до своей же записи, её бы стёр — тогда берём снимок ещё раз */
+      let d, tries=0;
+      for(;;){ const ver=PL.ver||0; d=await plIO().load(); if(ver===(PL.ver||0) || ++tries>=3) break; }
       if(seq!==PL.seq || gen!==(PL.gen||0) || uid!==plUid()) return;
       PL.cols=d.cols; PL.cats=d.cats; PL.tasks=d.tasks; PL.uid=uid; PL.loaded=true; PL.err=''; _plPlainCache.clear(); }
     catch(e){ if(seq===PL.seq && gen===(PL.gen||0)) PL.err=plErr(e); }
@@ -51841,12 +51845,17 @@ function plRerender(){ if(plOnScreen()) plPaint(); }
 /* ═══ экран ═══ */
 /* перерисовка изнутри модуля: цифры на экране не должны каждый раз крутиться с нуля */
 function plPaint(){
-  /* то, что человек сейчас печатает (быстрая запись, поиск), перерисовка не стирает */
-  const ae=document.activeElement, keep=(ae&&ae.id&&/^pl-(qadd|q)$/.test(ae.id))?{id:ae.id,v:ae.value,a:ae.selectionStart,b:ae.selectionEnd}:null;
+  if(!plOnScreen()) return;                                                    // ответ пришёл, когда человек уже в другом разделе
+  /* то, что человек сейчас печатает (быстрая запись, поиск), и карточка в
+     фокусе перерисовку переживают */
+  const ae=document.activeElement;
+  const keep=(ae&&ae.id&&/^pl-(qadd|q)$/.test(ae.id))?{id:ae.id,v:ae.value,a:ae.selectionStart,b:ae.selectionEnd}:null;
+  const card=(ae&&ae.classList&&ae.classList.contains('pl-card'))?ae.dataset.tid:null;
   window._cntPause=1;
   try{ renderPlanner(); }
   finally{ requestAnimationFrame(function(){ requestAnimationFrame(function(){ window._cntPause=0; }); }); }
   if(keep){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
+  else if(card){ const el=document.querySelector('.pl-card[data-tid="'+CSS.escape(card)+'"]'); if(el) el.focus(); }
 }
 /* вход в раздел: показываем, что есть, и тихо подтягиваем свежее (правка с телефона) */
 function plEnter(){
@@ -51858,7 +51867,7 @@ function renderPlanner(){
   if(PL.loaded && PL.uid!==plUid()) plForget();                               // в этой вкладке вошёл другой человек — чужое не показываем
   if(!PL.loaded){
     host.innerHTML='<div class="pl-wrap"><div class="modph"><h3>'+(PL.err?'Не удалось загрузить Планёрку':'Загружаем Планёрку…')+'</h3><p>'
-      +(PL.err?_ddH(PL.err)+' <button type="button" class="btn-ghost pl-retry" onclick="plRetry()">Повторить</button>':'Личные дела, сферы и статистика.')+'</p></div></div>';
+      +(PL.err?'Проверьте связь и попробуйте ещё раз. <button type="button" class="btn-ghost pl-retry" onclick="plRetry()">Повторить</button>':'Личные дела, сферы и статистика.')+'</p></div></div>';
     if(!PL.err) plLoad().then(plRerender);
     return;
   }
@@ -52028,7 +52037,7 @@ async function plCardKey(e,id){
     if(cj<0||cj>=cols.length) return;
     await plMoveTask(id,cols[cj].id,null,null);
   }
-  const el=document.querySelector('.pl-card[data-tid="'+CSS.escape(String(id))+'"]'); if(el) el.focus();
+  if(document.activeElement===document.body){ const el=document.querySelector('.pl-card[data-tid="'+CSS.escape(String(id))+'"]'); if(el) el.focus(); }
 }
 
 /* ——— быстрая запись во «Входящие» ——— */
@@ -52044,10 +52053,17 @@ async function plQuickKey(e){
   let top=first?first.pos:PL_POS_STEP; if(PL.qMin!=null && PL.qMin<top) top=PL.qMin;
   const pos=top-PL_POS_STEP; PL.qMin=pos;
   inp.value='';
+  const gen=PL.gen||0;
   try{
     const row=await plIO().addTask({column_id:inbox.id,title:v,pos});
+    if(gen!==(PL.gen||0)) return;                                              // пока ждали ответа, человек вышел
     plReplaceTask(row); plPaint();
-  }catch(err){ const cur=document.getElementById('pl-qadd'); if(cur && !cur.value) cur.value=v; plToast(err); }
+  }catch(err){
+    const cur=document.getElementById('pl-qadd');
+    if(cur && !cur.value) cur.value=v;                                         // поле свободно — возвращаем текст
+    else if(typeof toast==='function'){ toast('Не записалось «'+v.slice(0,60)+'»: '+plErr(err)); return; }
+    plToast(err);
+  }
 }
 
 /* ——— перетаскивание ——— */
@@ -52110,11 +52126,15 @@ function plMoveTask(id,colId,prevId,nextId){
 }
 async function _plMoveTask(id,colId,prevId,nextId){
   const t=plTask(id), c=plCol(colId); if(!t||!c) return;
+  if(String(t.column_id)===String(colId)){
+    const pp=prevId?plTask(prevId):null, nn=nextId?plTask(nextId):null;
+    if((!pp||pp.pos<t.pos) && (!nn||t.pos<nn.pos)) return;                        // уже стоит между этими соседями
+  }
   const pos=plPosBetween(colId,prevId,nextId,id);
   if(String(t.column_id)===String(colId) && Math.abs(pos-t.pos)<1e-9) return;
   const wasIn=String(t.column_id)===String(colId);
   const before=Object.assign({},t);
-  t.column_id=c.id; t.pos=pos; plPaint();                                   // видно сразу, база подтвердит
+  t.column_id=c.id; t.pos=pos; PL.ver=(PL.ver||0)+1; plPaint();                                   // видно сразу, база подтвердит
   try{
     const row=await plIO().updTask(id,{column_id:c.id,pos});
     plReplaceTask(row);
@@ -52212,7 +52232,7 @@ async function plTaskSave(){
   _plSaving=true;
   try{
     if(_plEdit){
-      const t=plTask(_plEdit); if(!t){ pd2Close(); return; }
+      const t=plTask(_plEdit); if(!t){ if(typeof toast==='function') toast('Задачу удалили на другом устройстве — правки не сохранены'); pd2Close(); plPaint(); return; }
       const patch={};
       ['title','category_id','due_date','due_time','difficulty','priority'].forEach(k=>{ if((t[k]||null)!==(f[k]||null)) patch[k]=f[k]; });
       if(JSON.stringify(t.subtasks||[])!==JSON.stringify(f.subtasks)) patch.subtasks=f.subtasks;
@@ -52224,7 +52244,10 @@ async function plTaskSave(){
       if(moved){ const c=plCol(f.column_id); if(c) plWipWarn(c); }
     } else {
       const first=plColTasks(f.column_id)[0];
-      const row=Object.assign({},f,{pos:first?first.pos-PL_POS_STEP:0});
+      let top=first?first.pos:PL_POS_STEP;
+      const ib=plInbox(); if(ib && String(ib.id)===String(f.column_id) && PL.qMin!=null && PL.qMin<top) top=PL.qMin;   // с быстрыми записями в полёте
+      const pos=top-PL_POS_STEP; if(ib && String(ib.id)===String(f.column_id)) PL.qMin=pos;
+      const row=Object.assign({},f,{pos});
       if(desc) row.description=desc;
       plReplaceTask(await plIO().addTask(row));
       const c=plCol(f.column_id); if(c) plWipWarn(c);
@@ -52238,7 +52261,7 @@ async function plTaskDel(){
   const b=document.getElementById('pl-del'); if(!b||!_plEdit) return;
   if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent='Удалить навсегда?'; setTimeout(()=>{ if(b.isConnected){ b.classList.remove('arm'); b.textContent='Удалить'; } },4000); return; }
   const id=_plEdit;
-  try{ await plIO().delTask(id); PL.tasks=PL.tasks.filter(t=>String(t.id)!==String(id)); pd2Close(); plPaint(); }
+  try{ await plIO().delTask(id); PL.ver=(PL.ver||0)+1; PL.tasks=PL.tasks.filter(t=>String(t.id)!==String(id)); pd2Close(); plPaint(); }
   catch(e){ plToast(e); }
 }
 
@@ -52253,7 +52276,7 @@ function plColsBodyHTML(){
     const n=plColTasks(c.id).length, inbox=c.kind==='inbox';
     return '<div class="pl-srow" data-id="'+_attr(c.id)+'">'
       +'<div class="pl-sord">'+(inbox?'<span class="pl-lock" title="«Входящие» всегда первые">⌂</span>'
-        :'<button type="button" title="Выше" aria-label="Выше"'+(i<=1?' disabled':'')+' onclick="plColMove(\''+_ddJ(c.id)+'\',-1)">▲</button><button type="button" title="Ниже" aria-label="Ниже"'+(i===cols.length-1?' disabled':'')+' onclick="plColMove(\''+_ddJ(c.id)+'\',1)">▼</button>')+'</div>'
+        :'<button type="button" title="Выше" aria-label="Выше"'+(i<=1?' disabled':'')+' onclick="plColMove(\''+_ddJ(c.id)+'\',-1)"><span>▲</span></button><button type="button" title="Ниже" aria-label="Ниже"'+(i===cols.length-1?' disabled':'')+' onclick="plColMove(\''+_ddJ(c.id)+'\',1)"><span>▼</span></button>')+'</div>'
       +'<input class="pl-sicon" value="'+_attr(c.icon||'')+'" placeholder="◻" title="Значок (эмодзи)" aria-label="Значок колонки" onchange="plColSet(\''+_ddJ(c.id)+'\',\'icon\',this.value)">'
       +'<input class="pl-sname" maxlength="40" value="'+_attr(c.name)+'" aria-label="Название колонки"'+(inbox?' disabled title="«Входящие» не переименовываются"':'')+' onchange="plColSet(\''+_ddJ(c.id)+'\',\'name\',this.value)">'
       +plSwatches('col',c.id,c.color)
@@ -52293,7 +52316,7 @@ async function plColSet(id,k,v){
   }catch(e){ plToast(e); }
   plSetRefresh();
 }
-function plReplaceCol(row){ const i=PL.cols.findIndex(c=>String(c.id)===String(row.id)); if(i>=0) PL.cols[i]=row; else PL.cols.push(row); }
+function plReplaceCol(row){ PL.ver=(PL.ver||0)+1; const i=PL.cols.findIndex(c=>String(c.id)===String(row.id)); if(i>=0) PL.cols[i]=row; else PL.cols.push(row); }
 async function plSetColor(kind,id,color){
   try{
     if(kind==='col') plReplaceCol(await plIO().updCol(id,{color}));
@@ -52331,6 +52354,7 @@ function plColDelAsk(id){
       +(c.is_done?'<span class="pl-hint">Если перенести не в «готово», задачи перестанут считаться сделанными.</span>':''):'<span>Задач в ней нет.</span>')
     +'<div class="pl-ask-b"><button type="button" class="btn-ghost" onclick="document.getElementById(\'pl-delask\').innerHTML=\'\'">Отмена</button>'
     +'<button type="button" class="btn-add pl-danger" onclick="plColDel(\''+_ddJ(id)+'\')">Удалить</button></div></div>';
+  box.scrollIntoView({block:'nearest'}); const cb=box.querySelector('.btn-ghost'); if(cb) cb.focus();
 }
 async function plColDel(id){
   const tgt=_v('pl-deltgt')||null;
@@ -52341,12 +52365,12 @@ async function plColDel(id){
 
 /* ═══ сферы жизни ═══ */
 function plCatsOpen(){ pd2Open('<div class="modal pl-set" id="pl-set" data-kind="cats">'+plCatsBodyHTML()+'</div>'); }
-function plReplaceCat(row){ const i=PL.cats.findIndex(c=>String(c.id)===String(row.id)); if(i>=0) PL.cats[i]=row; else PL.cats.push(row); }
+function plReplaceCat(row){ PL.ver=(PL.ver||0)+1; const i=PL.cats.findIndex(c=>String(c.id)===String(row.id)); if(i>=0) PL.cats[i]=row; else PL.cats.push(row); }
 function plCatsBodyHTML(){
   const act=plCatsActive(), arch=PL.cats.filter(c=>c.archived_at);
   const cnt=id=>PL.tasks.filter(t=>String(t.category_id)===String(id)).length;
   const row=(c,i,arr,archived)=>'<div class="pl-srow pl-catrow'+(archived?' arch':'')+'" data-id="'+_attr(c.id)+'">'
-    +'<div class="pl-sord">'+(archived?'':'<button type="button" title="Выше" aria-label="Выше"'+(i===0?' disabled':'')+' onclick="plCatMove(\''+_ddJ(c.id)+'\',-1)">▲</button><button type="button" title="Ниже" aria-label="Ниже"'+(i===arr.length-1?' disabled':'')+' onclick="plCatMove(\''+_ddJ(c.id)+'\',1)">▼</button>')+'</div>'
+    +'<div class="pl-sord">'+(archived?'':'<button type="button" title="Выше" aria-label="Выше"'+(i===0?' disabled':'')+' onclick="plCatMove(\''+_ddJ(c.id)+'\',-1)"><span>▲</span></button><button type="button" title="Ниже" aria-label="Ниже"'+(i===arr.length-1?' disabled':'')+' onclick="plCatMove(\''+_ddJ(c.id)+'\',1)"><span>▼</span></button>')+'</div>'
     +'<input class="pl-sicon" value="'+_attr(c.emoji||'')+'" placeholder="◻" aria-label="Эмодзи сферы" onchange="plCatSet(\''+_ddJ(c.id)+'\',\'emoji\',this.value)">'
     +'<input class="pl-sname" maxlength="40" value="'+_attr(c.name)+'" aria-label="Название сферы" onchange="plCatSet(\''+_ddJ(c.id)+'\',\'name\',this.value)">'
     +plSwatches('cat',c.id,c.color)
@@ -52398,11 +52422,11 @@ function plCatDelAsk(id){
     +'<span>'+(n?n+' '+_plural(n,'задача останется','задачи останутся','задач останутся')+' без сферы. Чтобы сохранить разметку, уберите сферу в архив.':'Задач в ней нет.')+'</span>'
     +'<div class="pl-ask-b"><button type="button" class="btn-ghost" onclick="document.getElementById(\'pl-delask\').innerHTML=\'\'">Отмена</button>'
     +'<button type="button" class="btn-add pl-danger" onclick="plCatDel(\''+_ddJ(id)+'\')">Удалить</button></div></div>';
-  box.scrollIntoView({block:'nearest'});
+  box.scrollIntoView({block:'nearest'}); const cb=box.querySelector('.btn-ghost'); if(cb) cb.focus();
 }
 async function plCatDel(id){
   try{
-    await plIO().delCat(id);
+    await plIO().delCat(id); PL.ver=(PL.ver||0)+1;
     PL.cats=PL.cats.filter(c=>String(c.id)!==String(id));
     PL.tasks.forEach(t=>{ if(String(t.category_id)===String(id)) t.category_id=null; });   // база сделала то же самое (on delete set null)
     if(String(PL.fCat)===String(id)) PL.fCat='all';

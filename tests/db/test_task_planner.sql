@@ -180,6 +180,24 @@ select t13('порядок сфер меняется целиком одним �
   (select string_agg(name, ',' order by idx) = 'Отдых,Учёба,Финансы,Здоровье,Карьера,Семья' from planner_categories_reorder(
      array[pg_temp.cat('Отдых'), pg_temp.cat('Учёба'), pg_temp.cat('Финансы'), pg_temp.cat('Здоровье'), pg_temp.cat('Карьера'), pg_temp.cat('Семья')])));
 select t13('неполный порядок сфер не принимается', refused($q$select planner_categories_reorder(array[pg_temp.cat('Отдых')])$q$));
+insert into planner_categories (name, idx) values ('Старое', 9); update planner_categories set archived_at = now() where name = 'Старое';
+select t13('сфера из архива в порядке не принимается',
+  refused($q$select planner_categories_reorder(array[pg_temp.cat('Отдых'), pg_temp.cat('Учёба'), pg_temp.cat('Финансы'), pg_temp.cat('Здоровье'), pg_temp.cat('Карьера'), pg_temp.cat('Семья'), pg_temp.cat('Старое')])$q$));
+reset role;
+create temp table _ids as select array_agg(id order by idx) as cats, (select array_agg(id order by idx) from planner_columns where owner_id = '00000000-0000-0000-0000-00000000b0b1') as cols
+  from planner_categories where owner_id = '00000000-0000-0000-0000-00000000b0b1' and archived_at is null;
+grant select on _ids to authenticated, anon;
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000b0b2');
+select t13('коллега не переставит чужие сферы', refused($q$select planner_categories_reorder((select cats from _ids))$q$));
+select t13('и чужие колонки', refused($q$select planner_columns_reorder((select cols from _ids))$q$));
+select pg_temp.as_('00000000-0000-0000-0000-00000000b0b6');
+select t13('клиенту порядок сфер недоступен', refused($q$select planner_categories_reorder((select cats from _ids))$q$));
+reset role; set role anon; select set_config('request.jwt.claim.sub', '', false);
+select t13('без входа функции порядка закрыты',
+  refused($q$select planner_categories_reorder((select cats from _ids))$q$) and refused($q$select planner_columns_reorder((select cols from _ids))$q$));
+reset role; set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000b0b1');
+select t13('после всех попыток порядок владельца прежний',
+  (select string_agg(name, ',' order by idx) = 'Отдых,Учёба,Финансы,Здоровье,Карьера,Семья' from planner_categories where archived_at is null));
 select t13('сферу с тем же названием (без учёта регистра) не завести', refused($q$insert into planner_categories (name) values ('семья')$q$));
 update planner_categories set archived_at = now() where id = pg_temp.cat('Учёба');
 insert into planner_tasks (column_id, title, category_id) values ((select inbox from _t), 'Курс', pg_temp.cat('Карьера'));
