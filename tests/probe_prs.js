@@ -756,6 +756,7 @@ const SNAP = () => {
   ok('первыми открыты отчёты платформы', /^Отчёты платформы/.test(SB1.on) && SB1.sel === 'prs-smm-t-report' && SB1.вПанели.отчёты === 1 && SB1.вПанели.pdf === 0 && SB1.вПанели.smmT, SB1);
   ok('в шапке SMM — все три отчёта', /3 отчёта/.test(SB1.шапка), SB1.шапка);
   ok('Performance-отчёт вне переключателя', SB1.perf === 1, SB1);
+  await page.waitForTimeout(900); await page.screenshot({ path: '/tmp/work/shot_prs_smm_both.png' });
   await page.evaluate(() => document.querySelector('#content-cl .prs-smmsw button[aria-controls="prs-smm-panel"]:not(.on)').click());
   await page.waitForTimeout(80);
   const SB2 = await BOTH();
