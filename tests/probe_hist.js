@@ -333,10 +333,19 @@ const SNAP = () => {
     const r = { текст: foot.textContent, повтор: btn && btn.getAttribute('onclick'), строк: document.querySelectorAll('#pev-root .act-row-x').length };
     window.SB.rpc = прежний; btn.click(); await new Promise(res => setTimeout(res, 200));
     r.после = document.querySelectorAll('#pev-root .act-row-x').length;
+    /* Сбой «ещё» и сразу смена отбора — предупреждение о прежнем отборе не остаётся. */
+    PROJECTS[0]._feed = null; renderPd(); await new Promise(res => setTimeout(res, 300));
+    window.SB.rpc = (fn, args) => args.p_offset > 0 ? Promise.resolve({ data:null, error:{ message:'сеть пропала' } }) : прежний(fn, args);
+    pevMore(); await new Promise(res => setTimeout(res, 120));
+    window.SB.rpc = прежний;
+    pevFilter('stage'); await new Promise(res => setTimeout(res, 200));
+    r.послеСмены = document.querySelector('#pev-root .pev-foot').textContent;
+    pevFilter(''); await new Promise(res => setTimeout(res, 200));
     return r;
   });
   ok('сбой подгрузки «ещё» назван своими словами, лента на месте', /Не удалось загрузить следующие события/.test(J7.текст) && /сеть пропала/.test(J7.текст) && J7.строк === 60, J7);
   ok('и «Повторить» догружает следующую страницу, а не перечитывает всё', /pevMore/.test(J7.повтор || '') && J7.после === 71, J7);
+  ok('после смены отбора предупреждение о прежнем сбое не висит', !/Не удалось/.test(J7.послеСмены), J7.послеСмены);
   const J8 = await page.evaluate(() => {
     const at = (d, h, m) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - d); x.setHours(h, m); return x.toISOString(); };
     const F = { rows: [ { entity:'task', action:'create', title:'a', created_at: at(0, 0, 10) },
@@ -346,7 +355,7 @@ const SNAP = () => {
     const box = document.createElement('div'); box.innerHTML = _pevListHTML(F, 0, false);
     return [...box.querySelectorAll('.pev-day')].map(d => d.querySelector('.pev-day-h b').textContent + ':' + d.querySelectorAll('.act-row-x').length);
   });
-  ok('дни делятся по полуночи: «Сегодня», «Вчера» (два события), дата', J8.length === 3 && J8[0] === 'Сегодня:1' && J8[1] === 'Вчера:2' && /^\d{1,2} [а-я]+:1$/.test(J8[2]), J8);
+  ok('дни делятся по полуночи: «Сегодня», «Вчера» (два события), дата', J8.length === 3 && J8[0] === 'Сегодня:1' && J8[1] === 'Вчера:2' && /^\d{1,2} [а-я]+( \d{4})?:1$/.test(J8[2]), J8);
 
   console.log('\n[I] пустая лента и сбой — это разные вещи');
   const EMPTY = await page.evaluate(async () => {

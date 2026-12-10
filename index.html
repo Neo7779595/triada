@@ -29302,10 +29302,13 @@ function cpSheetsBar(d){
 }
 
 /* ---- floating menu ---- */
-function cpCloseFloat(){ document.querySelectorAll('.cp-pop').forEach(e=>e.remove()); document.querySelectorAll('.cp-bksel[aria-expanded="true"],.pev-whob[aria-expanded="true"]').forEach(b=>b.setAttribute('aria-expanded','false')); document.removeEventListener('click',cpCloseFloat); document.removeEventListener('mousedown',cpCloseFloatMd,true); }
-function cpCloseFloatMd(e){ var pop=document.querySelector('.cp-pop'); if(pop && !pop.contains(e.target) && !(e.target.closest&&e.target.closest('.cp-chip-car,.cp-bksel,.pev-whob'))) cpCloseFloat(); }
+function cpCloseFloat(){ document.querySelectorAll('.cp-pop').forEach(e=>e.remove()); document.querySelectorAll('[data-pop-open]').forEach(b=>{ b.removeAttribute('data-pop-open'); if(b.hasAttribute('aria-expanded')) b.setAttribute('aria-expanded','false'); }); document.removeEventListener('click',cpCloseFloat); document.removeEventListener('mousedown',cpCloseFloatMd,true); }
+function cpCloseFloatMd(e){ var pop=document.querySelector('.cp-pop'); if(pop && !pop.contains(e.target) && !(e.target.closest&&e.target.closest('.cp-chip-car,[data-pop-open]'))) cpCloseFloat(); }
 function cpFloat(anchor,html){
   cpCloseFloat();
+  /* Кнопка, открывшая меню: повторное нажатие на неё закрывает меню, а не
+     открывает заново, и её aria-expanded сбрасывается при закрытии. */
+  if(anchor&&anchor.setAttribute) anchor.setAttribute('data-pop-open','1');
   const r=anchor.getBoundingClientRect();
   const d=document.createElement('div'); d.className='cp-pop'; d.innerHTML=html;
   d.addEventListener('click',e=>e.stopPropagation());
@@ -57768,7 +57771,7 @@ async function pevLoad(p, more, opt){
     if(F.rowsKey!==key) F.total=null;
   }
   else { F.rows=[]; F.total=null; F.off=0; F.done=false; F.rowsKey=key; }
-  F.loading=true; F.err=null; F.fresh=null;
+  F.loading=true; F.err=null; F.moreErr=null; F.fresh=null;
   if(!opt.silent) pevPaint(p, c?'list':'busy');
   try{
     if(!(window.LIVE&&window.SB)){ F.done=true; F.loading=false; pevPaint(p,'list'); return; }
