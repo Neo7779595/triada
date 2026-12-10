@@ -5492,7 +5492,9 @@ button.pd-time:active{transform:translateY(1px)}
   #ov-pd2 .modal.tskm{max-height:calc(100vh - 24px)}
   .tskm-cols{flex-direction:column}
   .tskm-side{flex:none;border-left:0;border-top:1px solid var(--line);padding:18px 20px 22px;order:-1}
-  .tskm-main{padding:18px 20px 22px}
+  .tskm-main{padding:18px 20px 22px;overflow:visible}
+  .tskm-cols{overflow-y:auto}                                 /* одна прокрутка на всё окно, а не полоса под свойствами */
+  #ov-pd2 .tdesc-ed{max-height:none}
   .tskm-h{padding:18px 20px 14px}
   .tskm-ttl{font-size:20px}
 }
@@ -8979,14 +8981,14 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 }
 .pk-att-tag svg{opacity:.75}
 /* значок «есть описание» — в одном ряду с тегами, той же высоты */
-.pk-desc-tag{display:inline-flex;align-items:center;justify-content:center;height:22px;width:24px;border-radius:7px;
+.pk-desc-tag{display:inline-flex;align-items:center;justify-content:center;align-self:stretch;padding:0 6px;border-radius:var(--r-sm);
   color:var(--txt-3);border:1px solid var(--line-2);background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.018))}
 .pk-desc-tag svg{width:13px;height:13px}
 /* описание в окне задачи: панель досье сверху, поле под ней */
 #ov-pd2 .tdesc-box{border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--bg-1);overflow:hidden}
 #ov-pd2 .tdesc-box .dsr-tools{top:0;padding:6px 8px;border-radius:0}
 #ov-pd2 .tdesc-box:focus-within{border-color:var(--accent-line)}
-#ov-pd2 .tdesc-ed{margin-top:0;min-height:120px;max-height:46vh;overflow:auto;padding:12px 14px;font-size:14px;line-height:1.6}
+#ov-pd2 .tdesc-ed{margin-top:0;min-height:7.5em;max-height:46vh;overflow:auto;padding:.85em 1em;font-size:var(--fs-3);line-height:1.6}
 .pk-card:hover .pk-att-tag{border-color:color-mix(in srgb, var(--accent) 34%, var(--line-2));color:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.08), inset 0 -1px 0 rgba(0,0,0,.28), 0 2px 8px -3px color-mix(in srgb, var(--accent) 30%, transparent)}
 .pk-card:hover .pk-att-tag svg{opacity:1}
 /* Drag&drop файлов на модалку задачи */
@@ -27043,7 +27045,7 @@ function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи
   const _asg=_asgVals('pd2-asg');
   const patch={title,stage_id:_v('pd2-stg')||null,assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,subtasks,attachments};
   patch.difficulty=_v('pd2-diff-v')||null; patch.priority=_v('pd2-prio-v')||null;
-  const _desc=tdescVal(); if(_desc!==null && _desc!==(window._tdescStart||'')) patch.description=_desc;   // только если поменяли
+  const _desc=tdescVal(); if(_desc!==null && _desc!==((dsrRte&&dsrRte.start)||'')) patch.description=_desc;   // только если поменяли
   if(window.tTaskUpdate) window.tTaskUpdate(id,patch); }
 function _subUid(){ return 's'+Math.random().toString(36).slice(2,9); }
 /* ═══════════ Форма задачи ═══════════
@@ -27096,7 +27098,8 @@ function _pdTaskFormReady(){
 /* ═══ Описание задачи ═══
    Тот же редактор, что у досье (панель, очистка разметки dsrClean, горячие
    клавиши). Описание видит только команда: клиент задачи из базы не читает.
-   Сохраняется вместе с задачей — кнопкой окна или ⌘ + Enter / ⌘ + S. */
+   Сохраняется вместе с задачей — кнопкой окна или ⌘ + Enter / ⌘ + S.
+   Правит описание тот, кто правит задачу. */
 const TDESC_PH='Что нужно сделать, зачем и как понять, что готово';
 function tdescFldHtml(){
   return '<div class="fld tdesc"><label>Описание</label><div class="tdesc-box">'
@@ -27110,14 +27113,13 @@ function tdescInit(html, submit){
   if(!ed||!tools) return;
   const clean=dsrClean(html||'');
   ed.innerHTML=clean||'<p><br></p>';
-  window._tdescStart=clean;
-  RTE={ ed:ed, tools:tools, touch:function(){}, save:function(){ if(typeof submit==='function') submit(); } };
+  dsrRte={ ed:ed, tools:tools, start:clean, touch:function(){}, save:function(){ if(typeof submit==='function') submit(); } };
   dsrPhSync(); dsrEdBind(ed); dsrBind();
   ed.addEventListener('keydown',function(e){ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){ e.preventDefault(); if(typeof submit==='function') submit(); } });
   ed.addEventListener('focus',dsrSyncTools);
 }
-function tdescVal(){ const ed=document.getElementById('tdesc-ed'); if(!ed) return null; const h=dsrClean(ed.innerHTML); return (dsrPlain(h)||/<(hr|li)\b/i.test(h))?h:''; }   // пустые абзацы — пустое описание
-function tdescHas(t){ return !!(t&&t.description&&dsrPlain(t.description)); }
+function tdescVal(){ const ed=document.getElementById('tdesc-ed'); return ed?dsrClean(ed.innerHTML):null; }   // dsrClean сам отдаёт '' для пустого
+function tdescHas(t){ return !!(t&&t.description&&dsrClean(t.description)); }   // те же правила пустоты, что при сохранении
 function _subFldHtml(){ return `<div class="fld"><label>Подзадачи</label><div class="subwrap"><div id="pd2-sub" class="sublist"></div><div class="subadd"><input id="pd2-subnew" placeholder="Новая подзадача…" onkeydown="pdSubKey(event)"><button type="button" class="subaddbtn" onclick="pdSubAdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div>`; }
 /* ─── Материалы задачи (ссылки + файлы) — переиспользуем стили .sch-* из брони ─── */
 function _pdTaskAttFldHtml(){
@@ -27587,9 +27589,9 @@ function renderPd(){
           const _diffMap={hard:'var(--neg)',medium:'var(--warn)',easy:'var(--pos)'};
           const _dc=_diffMap[c.difficulty]||'';
           const _diffLbl={hard:'Сложная',medium:'Средняя',easy:'Лёгкая'}[c.difficulty]||'';
-          const _attN=(Array.isArray(c.attachments)?c.attachments.length:0);
+          const _attN=(Array.isArray(c.attachments)?c.attachments.length:0);                                              // счётчик ссылок и файлов
           const _descOn=tdescHas(c);                                                                                          // есть описание — значок на карточке
-          const _descTag=_descOn?`<span class="pk-desc-tag" title="Есть описание" aria-label="Есть описание"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h10"/></svg></span>`:'';                                              // счётчик ссылок и файлов
+          const _descTag=_descOn?`<span class="pk-desc-tag" role="img" title="Есть описание" aria-label="Есть описание"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h10"/></svg></span>`:'';
           /* Счётчик вложений сам открывает материалы: проверяющий идёт смотреть
              работу, а не редактировать поля задачи. */
           const _attTag=_attN?`<button type="button" class="pk-att-tag" title="Посмотреть материалы · ${_attN} ${_plural(_attN,'вложение','вложения','вложений')}" onclick="event.stopPropagation();pkMatOpen('${c.id}')"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7-7L14 4.5a3.3 3.3 0 015 5l-9.2 9.2a1.7 1.7 0 01-2.4-2.4l8.5-8.5"/></svg>${_attN}</button>`:'';
@@ -51053,11 +51055,11 @@ const DSR_FONTS=['Nunito','Golos Text','Manrope','Playfair Display','Space Grote
 const DSR_SEEDS=['Что клиент любит и не любит','Что уже пробовали и результат','Границы и договорённости','Риски','Кто принимает решения'];
 const DSR_PH='Здесь живут ключевые данные и инсайты по проекту.';
 let DSR={pid:null,html:'',font:'Nunito',mode:'read',dirty:false,timer:null,at:null,by:'',saving:false};
-/* Редактор досье общий: им же пишется описание задачи. RTE — редактор, который
+/* Редактор досье общий: им же пишется описание задачи. dsrRte — редактор, который
    сейчас на экране, если это не досье: {ed, tools, touch(), save()}. Досье и
    окно задачи живут в одном слое (#ov-pd2) и вместе не открываются, поэтому
-   одного «текущего» редактора достаточно. Нет RTE — работает досье, как раньше. */
-let RTE=null;
+   одного «текущего» редактора достаточно. Нет dsrRte — работает досье, как раньше. */
+let dsrRte=null;
 
 function dsrProj(pid){ const a=(typeof PROJECTS!=='undefined'?PROJECTS:[]); for(let i=0;i<a.length;i++){ if(String(a[i].id)===String(pid)) return a[i]; } return null; }
 function dsrGet(p){ const d=(p&&p.dossier&&typeof p.dossier==='object')?p.dossier:{};
@@ -51170,7 +51172,7 @@ function dsrOpen(pid){
   if(!p){ if(typeof toast==='function') toast('Проект не найден'); return; }
   const d=dsrGet(p);
   DSR={pid:String(p.id),html:d.html,font:d.font,mode:'read',dirty:false,timer:null,at:d.at,by:d.by,saving:false};
-  RTE=null;
+  dsrRte=null;
   if(typeof briefLoadFont==='function') briefLoadFont(DSR.font);
   pd2Open(dsrShellHTML(p));
   dsrPaint();
@@ -51304,8 +51306,8 @@ function dsrToolsHTML(id){
       +' onmousedown="event.preventDefault()" onclick="'+act+'">'+_ddH(t[2])+'</button>'; }).join('')+'</div>';
 }
 function dsrEd(){
-  if(RTE&&!(RTE.ed&&RTE.ed.isConnected)) RTE=null;                                  // окно задачи закрыли — снова досье
-  return RTE?RTE.ed:document.getElementById('dsr-ed');
+  if(dsrRte&&!(dsrRte.ed&&dsrRte.ed.isConnected)) dsrRte=null;                                  // окно задачи закрыли — снова досье
+  return dsrRte?dsrRte.ed:document.getElementById('dsr-ed');
 }
 function dsrInEd(){ const ed=dsrEd(); const s=window.getSelection(); if(!ed||!s||!s.rangeCount) return false;
   let n=s.getRangeAt(0).commonAncestorContainer; if(n.nodeType===3) n=n.parentNode; return !!(n&&ed.contains(n)); }
@@ -51365,7 +51367,7 @@ function dsrLink(){
   dsrTouch(); dsrSyncTools();
 }
 function dsrSyncTools(){
-  const box=(RTE&&RTE.ed&&RTE.ed.isConnected)?RTE.tools:document.getElementById('dsr-tools'); if(!box) return;
+  const box=(dsrRte&&dsrRte.ed&&dsrRte.ed.isConnected)?dsrRte.tools:document.getElementById('dsr-tools'); if(!box) return;
   const inside=dsrInEd();
   const b=inside?dsrBlockEl():null;
   let btag='';
@@ -51422,7 +51424,7 @@ function dsrUnwrapP(){
   dsrCaretSet(pos);
 }
 function dsrPhSync(){ const ed=dsrEd(); if(!ed) return; ed.classList.toggle('is-empty',!(ed.textContent||'').trim()&&!ed.querySelector('hr,li')); }
-function dsrTouch(){ dsrUnwrapP(); if(dsrEd()&&RTE){ dsrPhSync(); RTE.touch(); return; } DSR.dirty=true; dsrPhSync(); dsrQueue(); }
+function dsrTouch(){ dsrUnwrapP(); if(dsrEd()&&dsrRte){ dsrPhSync(); dsrRte.touch(); return; } DSR.dirty=true; dsrPhSync(); dsrQueue(); }
 function dsrQueue(){ if(DSR.timer) clearTimeout(DSR.timer); DSR.timer=setTimeout(function(){ DSR.timer=null; dsrSave(); },1200); }
 /* Курсор ставим в конец последнего текста, а не «после последнего блока»:
    иначе он стоит на уровне редактора, вне абзаца или пункта, и команды панели
@@ -51458,7 +51460,7 @@ function dsrEdBind(ed){
   });
   ed.addEventListener('keydown',function(e){
     const meta=e.metaKey||e.ctrlKey;
-    if(meta&&!e.altKey&&(e.key==='s'||e.key==='S')){ e.preventDefault(); if(RTE) RTE.save(); else dsrSave(true); return; }
+    if(meta&&!e.altKey&&(e.key==='s'||e.key==='S')){ e.preventDefault(); if(dsrRte) dsrRte.save(); else dsrSave(true); return; }
     if(meta&&e.altKey&&/^[123]$/.test(e.key)){ e.preventDefault(); dsrBlockSet('h'+e.key); return; }
     if(meta&&e.shiftKey&&e.key==='7'){ e.preventDefault(); dsrCmd('insertOrderedList'); return; }
     if(meta&&e.shiftKey&&e.key==='8'){ e.preventDefault(); dsrCmd('insertUnorderedList'); return; }
@@ -51481,7 +51483,7 @@ function dsrEdBind(ed){
       const inList=!!(b&&(b.tagName==='LI'||b.parentNode&&/^(UL|OL)$/.test(b.parentNode.tagName||'')));
       /* в досье фокус из редактора не уводим; в окне задачи Tab вне списка —
          обычный переход к следующему полю */
-      if(!inList&&RTE) return;
+      if(!inList&&dsrRte) return;
       e.preventDefault();
       if(inList){
         try{ document.execCommand(e.shiftKey?'outdent':'indent'); }catch(_e){}
@@ -51516,14 +51518,14 @@ function dsrEdit(){
   DSR.mode='edit'; dsrPaint();
 }
 function dsrRead(){
-  const ed=dsrEd(); if(ed) DSR.html=dsrClean(ed.innerHTML);
+  const ed=document.getElementById('dsr-ed'); if(ed) DSR.html=dsrClean(ed.innerHTML);   // только поле досье: окно задачи тоже на этом редакторе
   DSR.mode='read'; dsrPaint(); dsrSave(true);
 }
 function dsrDone(){ if(DSR.mode==='edit') dsrRead(); else dsrClose(); }
 function dsrClose(){ dsrSave(true); pd2Close(); }
 function dsrEscape(){ if(DSR.mode==='edit') dsrRead(); else dsrClose(); }
 async function dsrSave(force){
-  const ed=dsrEd(); if(ed) DSR.html=dsrClean(ed.innerHTML);
+  const ed=document.getElementById('dsr-ed'); if(ed) DSR.html=dsrClean(ed.innerHTML);   // только поле досье: окно задачи тоже на этом редакторе
   if(!DSR.pid) return;
   if(!force&&!DSR.dirty) return;
   const p=dsrProj(DSR.pid); if(!p) return;
@@ -51554,7 +51556,7 @@ function dsrPrint(){
 let dsrBound=false;
 function dsrBind(){
   if(dsrBound) return; dsrBound=true;
-  document.addEventListener('selectionchange',function(){ if((dsrOnScreen()&&DSR.mode==='edit')||(RTE&&RTE.ed&&RTE.ed.isConnected)) dsrSyncTools(); });
+  document.addEventListener('selectionchange',function(){ if((dsrOnScreen()&&DSR.mode==='edit')||(dsrRte&&dsrRte.ed&&dsrRte.ed.isConnected)) dsrSyncTools(); });
   window.addEventListener('beforeunload',function(){ if(dsrOnScreen()&&DSR.dirty) dsrSave(true); });
 }
 

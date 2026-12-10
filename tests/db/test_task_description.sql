@@ -1,5 +1,5 @@
--- Описание задачи: пишется при создании и правке, исполнитель дописывает своё,
--- посторонний — нет; клиент описания не читает (правила чтения задач — как в
+-- Описание задачи: пишется при создании и правке тем, у кого есть право правки;
+-- исполнитель без права и посторонний — только читают или не видят; клиент описания не читает (правила чтения задач — как в
 -- боевой базе, сверено 2026-12-10); размер ограничен.
 -- Данные свои. Берёт _results и refused из test_presentations.sql.
 
@@ -8,12 +8,13 @@ language sql security definer as $$ insert into public._results(name, ok, got) v
 grant execute on function public.t11(text, boolean, text) to authenticated;
 truncate public._results;
 
-insert into agencies values ('a1000000-0000-0000-0000-0000000000d1', 'F1');
+insert into agencies values ('a1000000-0000-0000-0000-0000000000d1', 'F1'), ('a1000000-0000-0000-0000-0000000000d2', 'F2');
 insert into profiles (id, agency_id, role, permissions) values
   ('00000000-0000-0000-0000-00000000d0d1', 'a1000000-0000-0000-0000-0000000000d1', 'agency_owner', '{}'),
   ('00000000-0000-0000-0000-00000000d0d2', 'a1000000-0000-0000-0000-0000000000d1', 'member', '{"projects":{"view":true}}'),   -- исполнитель без права правки
   ('00000000-0000-0000-0000-00000000d0d3', 'a1000000-0000-0000-0000-0000000000d1', 'member', '{"projects":{"view":true}}'),   -- посторонний
-  ('00000000-0000-0000-0000-00000000d0d4', 'a1000000-0000-0000-0000-0000000000d1', 'client', '{}');
+  ('00000000-0000-0000-0000-00000000d0d4', 'a1000000-0000-0000-0000-0000000000d1', 'client', '{}'),
+  ('00000000-0000-0000-0000-00000000d0d5', 'a1000000-0000-0000-0000-0000000000d2', 'agency_owner', '{}');   -- владелец чужого агентства
 insert into projects (id, agency_id, name, client_id, lead_id, leads) values
   ('d1d00000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000000d1', 'F-P1', '00000000-0000-0000-0000-00000000d0d4', '00000000-0000-0000-0000-00000000d0d1', '[]');
 insert into project_tasks (id, project_id, title, assignee_id, assignees, description) values
@@ -46,15 +47,19 @@ select update_project_task('d7d00000-0000-0000-0000-000000000001', '{"descriptio
 select t11('владелец меняет описание', pg_temp.d() = '<p>Стало</p>', pg_temp.d());
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000d0d2', false);
-select t11('исполнитель без права правки дописывает описание своей задачи',
-  not refused($q$select update_project_task('d7d00000-0000-0000-0000-000000000001', '{"description":"<p>Стало, и ещё</p>"}')$q$));
-select t11('исполнитель видит описание своей задачи',
-  (select description = '<p>Стало, и ещё</p>' from project_tasks where id = 'd7d00000-0000-0000-0000-000000000001'));
+select t11('исполнитель без права правки описание не меняет',
+  refused($q$select update_project_task('d7d00000-0000-0000-0000-000000000001', '{"description":"<p>Стало, и ещё</p>"}')$q$));
+select t11('но видит описание своей задачи',
+  (select description = '<p>Стало</p>' from project_tasks where id = 'd7d00000-0000-0000-0000-000000000001'));
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000d0d3', false);
 select t11('посторонний сотрудник без права описание не меняет',
   refused($q$select update_project_task('d7d00000-0000-0000-0000-000000000001', '{"description":"<p>взлом</p>"}')$q$));
 
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000d0d5', false);
+select t11('владелец чужого агентства описание не читает',
+  (select count(*) = 0 from project_tasks where id = 'd7d00000-0000-0000-0000-000000000001'));
+select t11('и не меняет', refused($q$select update_project_task('d7d00000-0000-0000-0000-000000000001', '{"description":"<p>чужой</p>"}')$q$));
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000d0d4', false);
 select t11('клиент проекта описания задач не читает',
   (select count(*) = 0 from project_tasks where project_id = 'd1d00000-0000-0000-0000-000000000001'));

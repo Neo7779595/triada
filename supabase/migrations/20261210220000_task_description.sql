@@ -3,10 +3,12 @@
 -- пускает только сотрудников), а в клиентский кабинет описание не отдаётся.
 -- Разметку чистит интерфейс при показе (dsrClean, белый список тегов);
 -- база хранит как есть и ограничивает только размер.
--- Исполнитель без права правки тоже может дописывать описание своей задачи —
--- как подзадачи и материалы.
+-- Правит описание тот, у кого есть право правки задачи (как название и сроки);
+-- исполнителю без этого права описание только для чтения.
 -- Тела функций — из 20261210210000_task_stage_clear.sql, к ним добавлен только
--- столбец description (и 'description' в список полей исполнителя).
+-- столбец description.
+-- Повторно применять 20261210210000 после этой миграции нельзя: функции
+-- перестанут сохранять описание.
 
 begin;
 set local lock_timeout = '3s';
@@ -68,7 +70,7 @@ begin
         raise exception 'no_edit_permission';
       end if;
       v_only_own_fields := (
-        (select bool_and(k in ('status','time_spent','timer_started','review_spent','review_started','completed_at','subtasks','attachments','review_by','review_kind','description'))
+        (select bool_and(k in ('status','time_spent','timer_started','review_spent','review_started','completed_at','subtasks','attachments','review_by','review_kind'))
          from jsonb_object_keys(patch) k)
       );
       if not v_only_own_fields then raise exception 'assignee_can_only_change_status_and_timers'; end if;
@@ -116,7 +118,9 @@ begin
                        then nullif(patch->>'assignee_id','')::uuid
                        else assignee_id end,
     -- полный состав исполнителей; assignee_id остаётся первым из него
-    assignees = case when patch ? 'assignees' then coalesce(patch->'assignees','[]'::jsonb) else assignees end,
+    assignees = case when patch ? 'assignees'
+                     then (case when jsonb_typeof(patch->'assignees') = 'array' then patch->'assignees' else '[]'::jsonb end)
+                     else assignees end,
     due_date = case when patch ? 'due_date'
                     then nullif(patch->>'due_date','')::date
                     else due_date end,
@@ -207,7 +211,7 @@ begin
     coalesce(payload->>'title',''),
     coalesce(payload->>'status','wait'),
     nullif(payload->>'assignee_id','')::uuid,
-    coalesce(payload->'assignees','[]'::jsonb),
+    case when jsonb_typeof(payload->'assignees') = 'array' then payload->'assignees' else '[]'::jsonb end,
     nullif(payload->>'due_date','')::date,
     nullif(payload->>'due_time',''),
     coalesce((payload->>'idx')::int, 0),
@@ -227,6 +231,4 @@ $function$;
 commit;
 
 -- ─── Откат (вручную) ─────────────────────────────────────────────────────
--- Пересоздать обе функции из 20261210210000_task_stage_clear.sql и
---   alter table public.project_tasks drop constraint if exists project_tasks_description_len;
---   alter table public.project_tasks drop column if exists description;   -- описания пропадут
+-- supabase/rollback/20261210220000_task_description.down.sql (там же порядок):

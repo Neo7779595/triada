@@ -12,7 +12,8 @@
      внутри списка — делает отступ;
    — у задачи с описанием на доске значок «Есть описание», у пустой — нет;
    — досье после окна задачи работает как раньше — своим полем.
-   Подменены только запись задачи (tTaskAdd/tTaskUpdate) — записью. */
+   Подменены запись задачи (tTaskAdd/tTaskUpdate) и сохранение досье — записью;
+   в [H] сохранение досье настоящее. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -26,7 +27,7 @@ const setup = (EVIL) => {
   window.tTaskAdd = async (pid, row) => { window.__add.push({ pid, row }); if (typeof pd2Close === 'function') pd2Close(); };
   window.tTaskUpdate = async (id, patch) => { window.__upd.push({ id, patch }); };
   window.tLoadProjectWork = async () => {};
-  window.dsrSave = async () => {};
+  window.__dsrSave = window.__dsrSave || dsrSave; window.dsrSave = async () => {};
   PROJECTS.length = 0;
   PROJECTS.push({ id: 'p1', name: 'MATRAS PREMIER', status: 'active', _team: [], dossier: { html: '<p>Досье</p>' },
     _stages: [{ id: 's2', name: 'Съёмка', status: 'active', idx: 0 }],
@@ -170,6 +171,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }, EVIL);
   ok('досье с <img onerror> из базы открывается без исполнения кода', G3.x === 0 && G3.html === '<p>Старое <b>важное</b></p>', G3);
 
+  console.log('\n[H] досье не сохраняет текст из окна задачи');
+  const H0 = await page.evaluate(async () => {
+    pd2Close(); window.dsrSave = window.__dsrSave; window.agCanEditProject = () => true;
+    PROJECTS[0].dossier = { html: '<p>Досье</p>' };
+    dsrOpen('p1'); await new Promise(r => setTimeout(r, 100)); dsrEdit(); await new Promise(r => setTimeout(r, 100));
+    return !!document.getElementById('dsr-ed');
+  });
+  await page.click('#dsr-ed'); await page.keyboard.type(' черновик');
+  /* таймер автосохранения досье запущен; слой закрывают мимо сохранения досье и открывают задачу */
+  await page.evaluate(async () => { pd2Close(); await pdTaskEdit('t2'); await new Promise(r => setTimeout(r, 150)); });
+  await page.click('#tdesc-ed'); await page.keyboard.type('Секрет задачи');
+  await page.waitForTimeout(1800);
+  /* сохранение досье (по таймеру или следующее) берёт DSR.html — описания задачи там быть не должно */
+  const H = await page.evaluate(async () => { await window.__dsrSave(true); const d = PROJECTS[0].dossier || {}; window.dsrSave = async () => {}; return String(d.html || '') + ' | ' + String(DSR.html || ''); });
+  ok('автосохранение досье не уносит в досье текст описания задачи', H0 && !/Секрет задачи/.test(H), H);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
