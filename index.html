@@ -7386,6 +7386,9 @@ button.pd-time:active{transform:translateY(1px)}
 #ov-pd2:has(.prs-viewer) .modal.prs-viewer{height:96vh}
 .prs-vbody{flex:1 1 auto;min-height:0;display:flex}
 #app-cl .prs-clwrap{flex-direction:column}
+.prs-smmsw{margin:-2px 0 14px}
+.prs-smmsw .segm button .ct{font-family:var(--mono);font-size:var(--fs-1);color:var(--txt-3);font-weight:600}
+.prs-smmsw .segm button.on .ct{color:inherit}
 .prs-clsw{flex:0 0 auto;display:flex;justify-content:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg-1)}
 .prs-clbody{flex:1 1 auto;min-height:0;display:flex}
 .prs-clbody iframe{flex:1 1 auto;width:100%;min-height:0;border:0;display:block}
@@ -55688,7 +55691,8 @@ async function pdDocCreate(tplId){
 /* ═══ PDF-презентации: «Стратегия» и «SMM отчёт» ═══
    Агентство кладёт в проект свои PDF — в стратегию и в SMM-отчёты, по месяцам,
    в одном месяце сколько угодно файлов — и решает, что видит клиент:
-   в стратегии доску Miro, PDF или ничего; в SMM отчёты платформы или PDF.
+   в стратегии доску Miro, PDF, то и другое или ничего; в SMM отчёты платформы,
+   PDF или то и другое.
 
    Режим живёт в projects.client_views, файлы — в project_presentations и в
    закрытой корзине. Права решает база: ссылку на файл подписать можно, только
@@ -55699,7 +55703,7 @@ const PRS_SEC = {
   strategy: { def:'miro', subs:[['miro','Доска Miro'],['pdf','PDF-презентации']],
     cl:[['miro','Доску Miro'],['pdf','PDF'],['both','Доску и PDF'],['none','Ничего']], empty:'Презентаций стратегии пока нет' },
   smm: { def:'report', subs:[['report','Отчёты платформы'],['pdf','PDF-отчёты']],
-    cl:[['report','Отчёты платформы'],['pdf','PDF']], empty:'PDF-отчётов пока нет' },
+    cl:[['report','Отчёты платформы'],['pdf','PDF'],['both','Отчёты и PDF']], empty:'PDF-отчётов пока нет' },
   /* Паспорт: режима показа нет — анкета видна по своему флагу, а каждый PDF —
      по отметке «Клиенту». И месяца нет: это документы проекта, а не отчёт. */
   passport: { def:'pdf', noMode:true, noMonth:true, subs:[['brief','Анкета брифа'],['pdf','PDF-документы']],
@@ -55708,7 +55712,7 @@ const PRS_SEC = {
 };
 const PRS_COLS = 'id,section,title,period,storage_path,size_bytes,client_visible,created_at';
 const PRS_SUB = {};                       // выбранный вид вкладки: «projectId:раздел» → ключ
-const PRS_VIEW = { open:null, cache:{}, order:[], parts:{}, partsOrder:[], cl:null, deck:null, clTab:{}, clPass:null, clPassTab:{} };
+const PRS_VIEW = { open:null, cache:{}, order:[], parts:{}, partsOrder:[], cl:null, deck:null, clTab:{}, clPass:null, clPassTab:{}, clSmm:{} };
 const PRS_BUSY = {};                      // раздел → идёт смена режима
 let PRS_PEND = null;                      // файл или строка, ждущие названия и месяца
 const PRS_IC = {
@@ -55856,8 +55860,8 @@ function prsListHTML(p, sec){
   let hint = S.noMonth ? 'Можно загрузить сколько угодно файлов. В «Паспорте проекта» клиент видит только отмеченные «Клиенту».'
                        : 'В одном месяце может быть сколько угодно файлов. Клиент видит только отмеченные «Клиенту».', warn = false;
   if(S.noMode){ if(list.length && !shown){ hint = 'Ни один файл не отмечен «Клиенту» — в «Паспорте проекта» клиент их не увидит.'; warn = true; } }
-  else if(!prsPdfOn(mode) && shown){ hint = `Клиент сейчас видит «${label}». Отмеченные файлы он увидит, когда выберете «PDF»${sec==='strategy'?' или «Доску и PDF»':''}.`; }
-  else if(prsPdfOn(mode) && list.length && !shown){ hint = mode==='both' ? 'Клиенту выбраны доска и PDF, но ни один файл не отмечен — он увидит только доску.' : 'Клиенту выбран PDF, но ни один файл не отмечен — раздел у него пуст.'; warn = true; }
+  else if(!prsPdfOn(mode) && shown){ hint = `Клиент сейчас видит «${label}». Отмеченные файлы он увидит, когда выберете «PDF» или «${sec==='strategy'?'Доску и PDF':'Отчёты и PDF'}».`; }
+  else if(prsPdfOn(mode) && list.length && !shown){ hint = mode==='both' ? (sec==='strategy' ? 'Клиенту выбраны доска и PDF, но ни один файл не отмечен — он увидит только доску.' : 'Клиенту выбраны отчёты и PDF, но ни один файл не отмечен — он увидит только отчёты платформы.') : 'Клиенту выбран PDF, но ни один файл не отмечен — раздел у него пуст.'; warn = true; }
   const head = `<div class="prs-head"><div class="prs-hint${warn?' warn':''}">${hint}</div>${can?`<button type="button" class="btn-add prs-up" onclick="prsPick('${sec}')">${PRS_IC.up}Загрузить PDF</button>`:''}</div>`;
   if(!list.length) return `<div class="prs-list">${head}<div class="pk-empty" style="padding:40px 0">${S.empty}${can?' — загрузите первый':''}</div></div>`;
   const row = x => {
@@ -56013,7 +56017,7 @@ async function prsDel(id, sure){
 /* ─── Что видит клиент ─── */
 const PRS_MODE_MSG = {
   strategy:{ miro:'Клиент видит доску Miro', pdf:'Клиент видит PDF-презентации', both:'Клиент видит доску Miro и PDF — на выбор', none:'Стратегии скрыты от клиента' },
-  smm:{ report:'Клиент видит отчёты платформы', pdf:'Клиент видит PDF-отчёты' },
+  smm:{ report:'Клиент видит отчёты платформы', pdf:'Клиент видит PDF-отчёты', both:'Клиент видит отчёты платформы и PDF' },
 };
 async function prsSetMode(sec, mode){
   const p = PROJECTS[pdIdx];
@@ -56533,7 +56537,7 @@ function prsForget(){
      того, кто войдёт следом. */
   PRS_VIEW.open = (PRS_VIEW.open | 0) + 1;
   try{ prsDeckDrop(); }catch(_){}
-  PRS_VIEW.cl = null; PRS_VIEW.clPass = null; PRS_VIEW.clTab = {}; PRS_VIEW.clPassTab = {};
+  PRS_VIEW.cl = null; PRS_VIEW.clPass = null; PRS_VIEW.clTab = {}; PRS_VIEW.clPassTab = {}; PRS_VIEW.clSmm = {};
   PRS_VIEW.parts = {}; PRS_VIEW.partsOrder = [];
   for(const id of Object.keys(PRS_VIEW.cache)){ const pr = PRS_VIEW.cache[id]; if(pr) pr.then(u => { try{ URL.revokeObjectURL(u); }catch(_){} }, () => {}); }
   PRS_VIEW.cache = {}; PRS_VIEW.order = [];
@@ -56836,10 +56840,34 @@ function prsClOpen(id){
 function prsClRepRow(x){
   return `<div class="cl-rep-row" onclick="clNav('reports')"><div class="rep-top"><div class="ric" style="background:rgba(138,143,255,.13);color:var(--violet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2.5h8l5 5v14H6z"/><path d="M14 2.5v5h5"/></svg></div><div class="rbody"><div class="rt">${escH(x.title||'Отчёт')}</div><span class="rtag" style="color:var(--violet);background:rgba(138,143,255,.13)">PDF</span></div><div class="rmeta"><span class="rd">${escH(prsMonthName(x.period))}</span><svg class="rchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div></div></div>`;
 }
-function prsClSmmBlock(list){
-  const n = list.length;
-  return `<div class="rep-group-h"><span class="gbar" style="background:var(--violet)"></span>SMM — социальные медиа<span class="ln"></span><span class="ct">${n} ${_plural(n,'отчёт','отчёта','отчётов')}</span></div>`
-    + list.map(x => { const id = _ddJ(x.id); return `<div class="crep prs-crep" style="border-left:3px solid var(--violet)" onclick="prsClOpen('${id}')">
+function prsClSmmHead(n, extra){
+  return `<div class="rep-group-h"><span class="gbar" style="background:var(--violet)"></span>SMM — социальные медиа<span class="ln"></span><span class="ct">${n} ${_plural(n,'отчёт','отчёта','отчётов')}</span></div>${extra||''}`;
+}
+function prsClSmmBlock(list){ return prsClSmmHead(list.length) + prsClSmmCards(list); }
+/* «Отчёты и PDF»: клиент сам переключается между отчётами платформы и PDF.
+   Первыми — отчёты платформы (живая статистика в кабинете); дальше помним выбор. */
+function prsClPid(){ return (window.CLP && window.CLP.id) || ''; }
+function prsClSmmKey(pid){ return 'prs-cl-smm:' + pid; }
+function prsClSmmWant(pid){
+  let k = PRS_VIEW.clSmm[pid];
+  if(!k){ try{ k = localStorage.getItem(prsClSmmKey(pid)); }catch(_){ k = null; } }
+  return k==='pdf' ? 'pdf' : 'report';
+}
+function prsClSmmBoth(repHTML, nRep, list){
+  const k = prsClSmmWant(prsClPid());
+  const tabs = [['report','Отчёты платформы',nRep],['pdf','PDF',list.length]].map(([v,l,n]) =>
+    `<button type="button" role="tab" data-k="${v}" id="prs-smm-t-${v}" aria-selected="${v===k}" aria-controls="prs-smm-panel" class="${v===k?'on':''}" onclick="prsClSmmTab('${v}')">${l} <span class="ct">${n}</span></button>`).join('');
+  return prsClSmmHead(nRep + list.length, `<div class="prs-smmsw"><div class="segm" role="tablist" aria-label="Вид SMM-отчётов">${tabs}</div></div>`)
+    + `<div id="prs-smm-panel" role="tabpanel" aria-labelledby="prs-smm-t-${k}">${k==='pdf' ? prsClSmmCards(list) : repHTML}</div>`;
+}
+function prsClSmmTab(k){
+  const pid = prsClPid();
+  PRS_VIEW.clSmm[pid] = k==='pdf' ? 'pdf' : 'report';
+  try{ localStorage.setItem(prsClSmmKey(pid), PRS_VIEW.clSmm[pid]); }catch(_){}
+  if(typeof renderClReports==='function') renderClReports();
+}
+function prsClSmmCards(list){
+  return list.map(x => { const id = _ddJ(x.id); return `<div class="crep prs-crep" style="border-left:3px solid var(--violet)" onclick="prsClOpen('${id}')">
       <div class="crep-h"><div class="crep-ic" style="background:rgba(138,143,255,.13);color:var(--violet)">${PRS_IC.pdf}</div>
         <div class="crep-body"><div class="crep-t">${escH(x.title||'Отчёт')}</div>
           <div class="crep-tags"><span class="crep-badge" style="background:rgba(138,143,255,.12);color:var(--violet)">PDF</span><span class="crep-per">${escH(prsMonthName(x.period))}</span></div></div>
@@ -57879,7 +57907,7 @@ function renderClOverview(){
         mets=mets.slice(0,3);
         const metHtml=mets.length?`<div class="rep-metrics">${mets.map(x=>`<div class="rm"><span class="rm-l">${x[0]}</span><span class="rm-v"${x[2]?` style="color:${x[2]}"`:''}>${x[1]}</span></div>`).join('')}</div>`:'';
         return `<div class="cl-rep-row" onclick="clNav('reports')"><div class="rep-top"><div class="ric" style="background:${tint};color:${col}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2.5h8l5 5v14H6z"/><path d="M14 2.5v5h5"/></svg></div><div class="rbody"><div class="rt">${_ddH(r.title||'Отчёт')}</div><span class="rtag" style="color:${col};background:${tint}">${_ddH(r.kind||'')}</span></div><div class="rmeta"><span class="rd">${_dDateFull(r.published_at)}</span><svg class="rchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div></div>${metHtml}</div>`;
-      }).join('')
+      }).join('')+prsClList('smm').slice(0,Math.max(0,4-reports.length)).map(prsClRepRow).join('')
     : prsClList('smm').length ? prsClList('smm').slice(0,4).map(prsClRepRow).join('')
     : `<div style="padding:18px 4px;color:var(--txt-3);font-size:14px">Отчёты скоро появятся здесь.</div>`;
   const actBody = feed.length
@@ -58108,7 +58136,11 @@ function renderClReports(){
     return card(r,'#8A8FFF',SMM_IC,stats,sm.period||'');
   };
   const perfBlock = perf.length ? `<div class="rep-group-h"><span class="gbar" style="background:#37E6C8"></span>Performance — анализ эффективности<span class="ln"></span><span class="ct">${perf.length} ${pl(perf.length,'отчёт','отчёта','отчётов')}</span></div>${perf.map(perfCard).join('')}` : '';
-  const smmBlock = _prsSmm.length ? prsClSmmBlock(_prsSmm) : smm.length ? `<div class="rep-group-h"><span class="gbar" style="background:#8A8FFF"></span>SMM — социальные медиа<span class="ln"></span><span class="ct">${smm.length} ${pl(smm.length,'отчёт','отчёта','отчётов')}</span></div>${smm.map(smmCard).join('')}` : '';
+  /* «Отчёты и PDF»: есть и то и другое — переключатель, иначе что есть.
+     В режиме «PDF» готовые SMM-отчёты база клиенту не отдаёт вовсе. */
+  const smmBlock = (_prsSmm.length && smm.length) ? prsClSmmBoth(smm.map(smmCard).join(''), smm.length, _prsSmm)
+    : _prsSmm.length ? prsClSmmBlock(_prsSmm)
+    : smm.length ? prsClSmmHead(smm.length)+smm.map(smmCard).join('') : '';
   // верхний счётчик ключевых SMM-метрик из последнего SMM-отчёта (только реальные поля)
   const smmSorted=smm.slice().sort((a,b)=>new Date(b.published_at||0)-new Date(a.published_at||0));
   const latestSmm=smmSorted[0]||null;
