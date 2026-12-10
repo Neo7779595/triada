@@ -22,7 +22,7 @@ insert into project_presentations (agency_id, project_id, section, title, period
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000022', false);
 select t2('в режиме «доска и PDF» клиент видит доску', (select count(*) from miro_boards) = 1);
 select t2('и открытые PDF стратегии — без черновика', (select string_agg(title, ',') from project_presentations where section = 'strategy') = 'Открыта', (select string_agg(title, ',') from project_presentations));
-select t2('SMM от этого режима не открывается', (select count(*) from project_presentations where section = 'smm') = 0);
+select t2('PDF SMM от режима стратегии не открываются', (select count(*) from project_presentations where section = 'smm') = 0);
 reset role;
 
 update miro_boards set client_visible = false where project_id = '30000000-0000-0000-0000-000000000003';
@@ -54,7 +54,7 @@ reset role;
 
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000021', false);
 select t2('владелец включает режим функцией', (select prs_set_view('30000000-0000-0000-0000-000000000003', 'strategy', 'both')::text) = '{"strategy": "both"}');
-select t2('у SMM режима «оба» нет', refused($q$select prs_set_view('30000000-0000-0000-0000-000000000003', 'smm', 'both')$q$));
+select t2('у SMM нет режима доски', refused($q$select prs_set_view('30000000-0000-0000-0000-000000000003', 'smm', 'miro')$q$));
 reset role;
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok or got is null then '' else '  → ' || got end from _results order by n;

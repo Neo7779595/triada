@@ -365,9 +365,23 @@ const SNAP = () => {
   await AGENCY(page, { clv: { smm: 'pdf' }, tab: 'smm' });
   const E = await page.evaluate(SNAP);
   ok('два вида: отчёты платформы и PDF-отчёты', E.под[0] === 'Отчёты платформы' && /^PDF-отчёты/.test(E.под[1] || ''), E.под);
-  ok('клиенту — отчёты платформы или PDF', JSON.stringify(E.клиент) === '["Отчёты платформы","PDF"]', E.клиент);
+  ok('клиенту — отчёты платформы, PDF или то и другое', JSON.stringify(E.клиент) === '["Отчёты платформы","PDF","Отчёты и PDF"]', E.клиент);
   ok('раз клиент видит PDF, сразу открыт PDF', E.смм === 'pdf' && JSON.stringify(E.клиентOn) === '["PDF"]', E);
   ok('два SMM-файла в одном ноябре', JSON.stringify(E.месяцы) === '["Ноябрь 2026"]' && JSON.stringify(E.вМесяце) === '[2]', E);
+  const E1 = await page.evaluate(async () => {
+    window.__log = [];
+    document.querySelector('#pd-body .prs-cl button[data-k="both"]').click();
+    await new Promise(r => setTimeout(r, 120));
+    const u = window.__log.find(l => l.t === 'rpc' && l.op === 'prs_set_view');
+    const r = { args: u && u.p, clv: Object.assign({}, PROJECTS[0].clv), on: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.textContent.trim()) };
+    PROJECTS[0]._prs.forEach(x => { if (x.section === 'smm') x.client_visible = false; }); renderPd();
+    r.hint = (document.querySelector('#pd-body .prs-hint') || {}).textContent || '';
+    PROJECTS[0]._prs.forEach(x => { if (x.section === 'smm') x.client_visible = true; }); renderPd();
+    return r;
+  });
+  ok('«Отчёты и PDF» записывает режим both только в раздел SMM', JSON.stringify(E1.args) === '{"pid":"p1","key":"smm","val":"both"}' && E1.clv.smm === 'both', E1);
+  ok('на экране выбрано «Отчёты и PDF»', JSON.stringify(E1.on) === '["Отчёты и PDF"]', E1.on);
+  ok('ни один PDF не отмечен — подсказка: клиент увидит только отчёты платформы', /только отчёты платформы/.test(E1.hint), E1.hint);
   await AGENCY(page, { clv: {}, tab: 'smm', canEdit: false });
   const E2 = await page.evaluate(SNAP);
   ok('без права правки режим только показан, а не переключается', E2.клиент.length === 0 && !E2.загрузить, E2);
@@ -718,6 +732,52 @@ const SNAP = () => {
   });
   ok('клик по карточке открывает PDF', H3.path === 'AG/p1/smm/1.pdf' && H3.рамка, H3);
   await page.evaluate(() => { if (typeof pd2Close === 'function') pd2Close(); });
+
+  console.log('\n[H4] кабинет клиента: SMM «Отчёты и PDF»');
+  const SMM_R = { id: 'rs1', kind: 'SMM', title: 'SMM · Декабрь 2026', published_at: '2026-12-10T01:00:00Z',
+    payload: { period: 'Декабрь 2026', metrics: { reels_reach: 300000, reels_views: 600000, posts_reach: 53087, posts_views: 139481, er: 10.1, subscribers_current: 20200 } } };
+  const FB_R = { id: 'r1', kind: 'FB', title: 'Ads ноябрь', payload: {}, published_at: '2026-12-01T10:00:00Z' };
+  const BOTH = (k) => page.evaluate(async (k) => {
+    if (k === 'reset') { try { localStorage.removeItem('prs-cl-smm:p1'); } catch (_) {} PRS_VIEW.clSmm = {}; }
+    clNav('reports'); await new Promise(r => setTimeout(r, 60));
+    const h = document.getElementById('content-cl'), pan = h.querySelector('#prs-smm-panel');
+    return { kpi: /Ключевые показатели · последний SMM-отчёт/.test(h.textContent),
+      вкладки: [...h.querySelectorAll('.prs-smmsw button')].map(e => e.childNodes[0].textContent.trim() + ' ' + ((e.querySelector('.ct') || {}).textContent || '')),
+      on: (h.querySelector('.prs-smmsw button.on') || {}).textContent || '', sel: (h.querySelector('.prs-smmsw button[aria-selected="true"]') || {}).id || '',
+      вПанели: pan ? { отчёты: pan.querySelectorAll('.crep:not(.prs-crep)').length, pdf: pan.querySelectorAll('.prs-crep').length, smmT: /SMM · Декабрь 2026/.test(pan.textContent) } : null,
+      perf: [...h.querySelectorAll('.crep:not(.prs-crep)')].filter(e => /Ads ноябрь/.test(e.textContent)).length,
+      шапка: [...h.querySelectorAll('.rep-group-h')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).filter(t => /^SMM/.test(t))[0] || '',
+      pdfВсего: h.querySelectorAll('.prs-crep').length, smmВсего: [...h.querySelectorAll('.crep:not(.prs-crep)')].filter(e => /SMM · Декабрь/.test(e.textContent)).length };
+  }, k);
+  await CLIENT({ views: { smm: 'both' }, presentations: smm, reports: [SMM_R, FB_R] });
+  const SB1 = await BOTH('reset');
+  ok('ключевые показатели последнего SMM-отчёта на месте', SB1.kpi, SB1);
+  ok('у SMM переключатель «Отчёты платформы | PDF» с числом каждого', JSON.stringify(SB1.вкладки) === '["Отчёты платформы 1","PDF 2"]', SB1.вкладки);
+  ok('первыми открыты отчёты платформы', /^Отчёты платформы/.test(SB1.on) && SB1.sel === 'prs-smm-t-report' && SB1.вПанели.отчёты === 1 && SB1.вПанели.pdf === 0 && SB1.вПанели.smmT, SB1);
+  ok('в шапке SMM — все три отчёта', /3 отчёта/.test(SB1.шапка), SB1.шапка);
+  ok('Performance-отчёт вне переключателя', SB1.perf === 1, SB1);
+  await page.evaluate(() => document.querySelector('#content-cl .prs-smmsw button[aria-controls="prs-smm-panel"]:not(.on)').click());
+  await page.waitForTimeout(80);
+  const SB2 = await BOTH();
+  ok('«PDF» показывает оба PDF-отчёта, отчёт платформы скрыт', /^PDF/.test(SB2.on) && SB2.вПанели.pdf === 2 && SB2.вПанели.отчёты === 0 && SB2.sel === 'prs-smm-t-pdf', SB2);
+  ok('ключевые показатели остаются и на PDF', SB2.kpi, SB2);
+  await page.evaluate(() => { PRS_VIEW.clSmm = {}; clNav('overview'); });
+  const SB3 = await BOTH();
+  ok('выбор клиента запоминается', /^PDF/.test(SB3.on), SB3.on);
+  const SB4 = await page.evaluate(async () => { clNav('overview'); await new Promise(r => setTimeout(r, 60));
+    const rows = [...document.querySelectorAll('#content-cl .cl-rep-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim());
+    renderClShell(); return { rows, меню: (document.querySelector('#app-cl .nav-i[data-cm="reports"] .ct') || {}).textContent }; });
+  ok('на главной — и отчёты платформы, и PDF', SB4.rows.length === 4 && SB4.rows.some(t => /SMM · Декабрь 2026/.test(t)) && SB4.rows.filter(t => /SMM ноябрь, часть/.test(t)).length === 2, SB4.rows);
+  ok('в меню отчётов — 4', SB4.меню === '4', SB4.меню);
+  await CLIENT({ views: { smm: 'both' }, presentations: [], reports: [SMM_R] });
+  const SB5 = await BOTH('reset');
+  ok('PDF ни одного — просто отчёты платформы, без переключателя', SB5.вкладки.length === 0 && SB5.smmВсего === 1, SB5);
+  await CLIENT({ views: { smm: 'both' }, presentations: smm, reports: [] });
+  const SB6 = await BOTH('reset');
+  ok('отчётов платформы нет — просто PDF, без переключателя', SB6.вкладки.length === 0 && SB6.pdfВсего === 2, SB6);
+  await CLIENT({ views: { smm: 'report' }, presentations: smm, reports: [SMM_R] });
+  const SB7 = await BOTH('reset');
+  ok('в режиме «Отчёты платформы» PDF клиенту не показываются', SB7.вкладки.length === 0 && SB7.pdfВсего === 0 && SB7.smmВсего === 1, SB7);
 
   console.log('\n[I] загрузка кабинета клиента');
   /* Сам загрузчик живёт в модуле со своим клиентом базы — снаружи до него не
