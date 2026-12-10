@@ -123,8 +123,13 @@ const SETUP = ({ seed }) => {
 
   console.log('[A0] окно Facebook Ads — как раньше');
   const A0 = await page.evaluate(() => { pdNewReport('PERF'); const w = document.getElementById('smg-wrap');
-    const r = { wrap: !!w && w.offsetParent !== null, period: document.getElementById('pd2-period').value, go: document.getElementById('pd2-go').textContent.trim() }; pd2Close(); return r; });
+    const r = { wrap: !!w && w.offsetParent !== null, period: document.getElementById('pd2-period').value, go: document.getElementById('pd2-go').textContent.trim(),
+      width: getComputedStyle(document.querySelector('#ov-pd2 .modal')).maxWidth }; pd2Close(); return r; });
   ok('у Facebook Ads нет блока таблицы, период пустой, кнопка «Опубликовать»', !A0.wrap && A0.period === '' && A0.go === 'Опубликовать', A0);
+  ok('окно Facebook Ads прежней ширины — 620 px', A0.width === '620px', A0.width);
+  const A1 = await page.evaluate(() => { const was = PROJECTS[0].name; PROJECTS[0].name = '<b id="pjx">X</b>'; pdNewReport('SMM');
+    const p = document.querySelector('#ov-pd2 .modal-h p'), r = { txt: p.textContent, tag: !!document.getElementById('pjx') }; pd2Close(); PROJECTS[0].name = was; return r; });
+  ok('имя проекта с разметкой показывается в шапке окна текстом', /<b id="pjx">X<\/b>/.test(A1.txt) && !A1.tag, A1);
 
   console.log('\n[A] окно «Отчёт»: таблица — главный путь, ссылка и прошлый месяц подставлены');
   await page.evaluate(() => pdNewReport('SMM'));
@@ -140,11 +145,20 @@ const SETUP = ({ seed }) => {
   ok('по умолчанию — прошлый месяц целиком', A.from === exp.from && A.to === exp.to, [A.from, A.to, exp]);
   ok('период назван месяцем', A.period === exp.period, [A.period, exp.period]);
   ok('кнопка сначала загружает таблицу', /Загрузить/.test(A.go), A.go);
+  const A2 = await page.evaluate(() => ({ checked: [...document.querySelectorAll('#ov-pd2 [data-smg-mode]')].map(b => b.getAttribute('role') + ':' + b.getAttribute('aria-checked')),
+    pill: !document.getElementById('smg-saved').hidden, label: (document.querySelector('label[for="smg-url"]') || {}).textContent,
+    dates: [...document.querySelectorAll('#ov-pd2 .smg-range .dp-trigger')].map(t => t.getAttribute('aria-label')),
+    quick: [...document.querySelectorAll('#smg-quick [data-q]')].map(b => b.getAttribute('aria-pressed')) }));
+  ok('способы — радиогруппа, выбрана таблица', A2.checked.join() === 'radio:true,radio:false', A2.checked);
+  ok('ссылка подставлена — так и подписано «из прошлого отчёта»', A2.pill, A2);
+  ok('у поля ссылки и дат есть подписи для экранного диктора', A2.label === 'Контент-план' && A2.dates.join() === 'Дата с,Дата по', A2);
+  ok('«Прошлый месяц» отмечен как выбранный', A2.quick.join() === 'true,false', A2.quick);
   ok('таблицу ещё не читали', hits.length === 0, hits);
 
   console.log('\n[B] загрузка: ноябрь 2026');
   await page.evaluate(() => { dpPick('smg-from', '2026-11-01'); dpPick('smg-to', '2026-11-30'); });
   const B0 = await modal();
+  ok('ссылку не трогали — подпись «из прошлого отчёта» на месте', await page.evaluate(() => !document.getElementById('smg-saved').hidden));
   ok('сменили даты — период переименовался сам', B0.period === 'Ноябрь 2026', B0.period);
   await goClick(); await waitPrev();
   const B = await modal();
@@ -380,6 +394,19 @@ const SETUP = ({ seed }) => {
   ok('клиент: отчёт открывается презентацией', I.has && I.tab === 'preview' && I.presTxt > 200, I);
   ok('клиент: разметка из таблицы не исполняется', !I.xss && I.img === 0, I);
   await page.evaluate(async () => { await smmClose(); });
+
+  console.log('\n[M] телефон 390 px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const MB = await page.evaluate(async () => {
+    pdNewReport('SMM'); await new Promise(r => setTimeout(r, 300));   // ссылка подставляется ответом базы
+    dpPick('smg-from', '2026-11-01'); dpPick('smg-to', '2026-11-30'); document.getElementById('pd2-go').click();
+    await new Promise(r => setTimeout(r, 900));
+    const m = document.querySelector('#ov-pd2 .modal').getBoundingClientRect();
+    const bs = [...document.querySelectorAll('#ov-pd2 .modal-f button')].map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), l: Math.round(r.left - m.left), r: Math.round(m.right - r.right) }; });
+    pd2Close(); return { bs };
+  });
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  ok('на телефоне обе кнопки окна видны целиком', MB.bs.length === 2 && MB.bs.every(b => b.l >= 0 && b.r >= 0) && /Опубликовать/.test(MB.bs.map(b => b.t).join()), MB.bs);
 
   console.log('\n[K] данные из таблицы не ломают остальное');
   const K = await page.evaluate(({ HEAD }) => {

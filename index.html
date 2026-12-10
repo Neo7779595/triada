@@ -4553,9 +4553,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,.nav-i:focus-visib
 /* Формат публикации. В списке из тридцати строк слово читается вторым — цвет
    первым, поэтому у каждого формата свой, а не общая нейтральная метка. */
 .smm-ftag{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;border:1px solid;border-radius:4px;padding:2px 7px;white-space:nowrap}
-.smm-ftag.f-reel{color:#37E6C8;border-color:color-mix(in srgb,#37E6C8 40%,transparent);background:color-mix(in srgb,#37E6C8 10%,transparent)}
-.smm-ftag.f-carousel{color:#E3B567;border-color:color-mix(in srgb,#E3B567 42%,transparent);background:color-mix(in srgb,#E3B567 11%,transparent)}
-.smm-ftag.f-post{color:#6AA9FF;border-color:color-mix(in srgb,#6AA9FF 42%,transparent);background:color-mix(in srgb,#6AA9FF 11%,transparent)}
+:root{--smm-f-reel:#37E6C8;--smm-f-carousel:#E3B567;--smm-f-post:#6AA9FF}   /* цвета форматов: метки в отчёте и точки в окне импорта */
+.smm-ftag.f-reel{color:var(--smm-f-reel);border-color:color-mix(in srgb,var(--smm-f-reel) 40%,transparent);background:color-mix(in srgb,var(--smm-f-reel) 10%,transparent)}
+.smm-ftag.f-carousel{color:var(--smm-f-carousel);border-color:color-mix(in srgb,var(--smm-f-carousel) 42%,transparent);background:color-mix(in srgb,var(--smm-f-carousel) 11%,transparent)}
+.smm-ftag.f-post{color:var(--smm-f-post);border-color:color-mix(in srgb,var(--smm-f-post) 42%,transparent);background:color-mix(in srgb,var(--smm-f-post) 11%,transparent)}
 .smm-fmt{display:flex;gap:6px}
 .smm-fmt button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--bg-2);border:1px solid var(--line-2);border-radius:9px;color:var(--txt-3);font-family:var(--font);font-size:13.5px;font-weight:500;padding:11px 8px;cursor:pointer;transition:.15s}
 .smm-fmt button:hover{border-color:var(--txt-3);color:var(--txt-2)}
@@ -36266,8 +36267,8 @@ function pdNewReport(forceKind){
   const isSMM=pd2Rep==='SMM';
   const segBlock=forceKind?'':`<div class="fld"><label>Тип отчёта</label><div class="st-seg" style="grid-template-columns:repeat(2,1fr)" id="pd2-rtseg">${[['PERF','Performance','var(--accent)'],['SMM','SMM','#8A8FFF']].map(([k,l,c])=>`<button class="${k===pd2Rep?'on':''}" data-rt="${k}" onclick="pd2RepType('${k}')"><span class="d" style="background:${c}"></span>${l}</button>`).join('')}</div></div>`;
   const heading=forceKind?(isSMM?'Новый SMM-отчёт':'Новый Facebook Ads отчёт'):'Новый отчёт';
-  pd2Open(`<div class="modal" style="max-width:620px">
-    <div class="modal-h"><h3>${heading}</h3><p>${PROJECTS[pdIdx].name} · опубликовать клиенту</p></div>
+  pd2Open(`<div class="modal${isSMM?' smg-m':''}" style="max-width:${isSMM?640:620}px">
+    <div class="modal-h">${isSMM?'<div class="smg-hd-ic">'+SMG_IC.sheet+'</div>':''}<div><h3>${heading}</h3><p>${escH(PROJECTS[pdIdx].name)} · опубликовать клиенту</p></div></div>
     <div class="modal-b">
       ${segBlock}
       ${smgModalHTML()}
@@ -37493,22 +37494,110 @@ async function smgLinkSave(reportId, pid, link){
     return true;
   }catch(_e){ return false; }
 }
+const SMG_IC={
+  sheet:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9h17M3.5 14.5h17M9.5 3.5v17"/></svg>',
+  pen:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
+  link:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/></svg>',
+  lock:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
+  arrow:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  ok:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.6"/></svg>',
+  warn:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l9 16H3l9-16z"/><path d="M12 10v4M12 17.2v.1"/></svg>',
+  err:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg>',
+  info:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.1"/></svg>',
+  spin:'<svg aria-hidden="true" focusable="false" class="smg-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 109 9" /></svg>',
+  load:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  send:'<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+};
 function smgCss(){
   if(document.getElementById('smg-css')) return;
   const st=document.createElement('style'); st.id='smg-css';
-  st.textContent='.smg-hint{font-size:var(--fs-1);color:var(--txt-3);margin-top:6px;line-height:1.45}'
-    +'.smg-quick{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}'
-    +'.smg-quick button{height:30px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--bg-2);color:var(--txt-2);font-size:var(--fs-1);cursor:pointer}'
-    +'.smg-quick button:hover{border-color:var(--txt-3);color:var(--txt)}'
-    +'.smg-prev{border-radius:var(--r-md);font-size:var(--fs-2);line-height:1.5;margin-bottom:14px}'
-    +'.smg-prev:empty{display:none}'
-    +'.smg-prev.ok,.smg-prev.warn,.smg-prev.err,.smg-prev.busy{padding:12px 14px;border:1px solid var(--line);background:var(--bg-2);color:var(--txt-2)}'
-    +'.smg-prev.ok{border-color:var(--accent-line)}'
-    +'.smg-prev.warn{border-color:var(--warn)}'
-    +'.smg-prev.err{border-color:var(--neg);color:var(--txt)}'
-    +'.smg-prev .big{font-size:var(--fs-4);font-weight:700;color:var(--txt)}'
-    +'.smg-prev .sub{color:var(--txt-3);font-family:var(--mono);font-size:var(--fs-1);margin-top:3px}'
-    +'.smg-src{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;background:var(--bg-1);border:1px solid var(--accent-line);border-radius:var(--r-m);margin-bottom:16px}'
+  st.textContent=''
+    /* окно */
+    +'.smg-m .modal-h{display:flex;align-items:center;gap:14px}'
+    +'.smg-m .modal-b{gap:18px;padding-top:10px}'
+    +'.smg-hd-ic{width:44px;height:44px;border-radius:var(--r-md);border:1px solid var(--accent-line);background:linear-gradient(150deg,var(--accent-dim),transparent 75%);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}'
+    +'.smg-hd-ic svg{width:22px;height:22px}'
+    +'.smg-m .modal-f .btn-add,.smg-m .modal-f .btn-ghost{height:46px;padding:0 20px;border-radius:var(--r-md);font-size:var(--fs-3);display:inline-flex;align-items:center;justify-content:center;gap:9px}'
+    +'.smg-m .modal-f .btn-add svg{width:17px;height:17px}'
+    +'.smg-m .modal-f .btn-add:disabled{opacity:.75;cursor:progress}'
+    /* способ заполнения */
+    +'.smg-modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
+    +'.smg-mode{position:relative;display:flex;gap:12px;align-items:flex-start;text-align:left;padding:14px 40px 14px 14px;border-radius:var(--r-lg);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt);cursor:pointer;font:inherit;transition:border-color .16s,background .16s,box-shadow .16s}'
+    +'.smg-mode:hover{border-color:var(--txt-3)}'
+    +'.smg-mode:focus-visible{outline:2px solid var(--accent);outline-offset:2px}'
+    +'.smg-mode.on{border-color:var(--accent-line);background:linear-gradient(160deg,var(--accent-dim),transparent 70%),var(--bg-1)}'
+    +'.smg-mode .mi{width:36px;height:36px;border-radius:var(--r-md);background:var(--bg-3);color:var(--txt-2);display:flex;align-items:center;justify-content:center;flex:none;transition:background .16s,color .16s}'
+    +'.smg-mode .mi svg{width:19px;height:19px}'
+    +'.smg-mode.on .mi{background:var(--accent);color:var(--accent-ink)}'
+    +'.smg-mode .mt{display:block;font-size:var(--fs-3);font-weight:650;line-height:1.3}'
+    +'.smg-mode .ms{display:block;font-size:var(--fs-1);color:var(--txt-3);margin-top:3px;line-height:1.4}'
+    +'.smg-mode .mr{position:absolute;top:14px;right:14px;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-2);transition:border-color .16s}'
+    +'.smg-mode.on .mr{border-color:var(--accent)}'
+    +'.smg-mode.on .mr::after{content:"";position:absolute;inset:3.5px;border-radius:50%;background:var(--accent)}'
+    /* блок «источник и период» */
+    +'.smg-panel{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-1);padding:18px;display:flex;flex-direction:column;gap:18px}'
+    +'.smg-lab{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;margin-bottom:8px}'
+    +'.smg-lab>label{font-size:var(--fs-1);letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);font-weight:500}'
+    +'.smg-pill{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-1);color:var(--accent);border:1px solid var(--accent-line);background:var(--accent-dim);border-radius:var(--r-full);padding:2px 9px;white-space:nowrap}'
+    +'.smg-pill[hidden]{display:none}'
+    +'.smg-inp{position:relative}'
+    +'.smg-inp>svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--txt-3);pointer-events:none;transition:color .16s}'
+    +'.smg-inp input{width:100%;height:46px;padding:0 14px 0 42px;background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r-md);color:var(--txt);font-family:var(--font);font-size:var(--fs-3);text-overflow:ellipsis}'
+    +'.smg-inp input::placeholder{color:var(--txt-3)}'
+    +'.smg-inp input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}'
+    +'.smg-inp.ok>svg{color:var(--accent)}'
+    +'.smg-hint{display:flex;align-items:center;gap:7px;font-size:var(--fs-1);color:var(--txt-3);margin-top:9px;line-height:1.4}'
+    +'.smg-hint svg{width:13px;height:13px;flex:none}'
+    +'.smg-seg{display:inline-flex;padding:3px;gap:2px;border-radius:var(--r-full);background:var(--bg-3);border:1px solid var(--line)}'
+    +'.smg-seg button{height:24px;padding:0 11px;border:0;border-radius:var(--r-full);background:transparent;color:var(--txt-3);font-family:var(--font);font-size:var(--fs-1);font-weight:500;cursor:pointer;transition:background .16s,color .16s}'
+    +'.smg-seg button:hover{color:var(--txt)}'
+    +'.smg-seg button.on{background:var(--bg-1);color:var(--txt);box-shadow:0 1px 3px rgba(0,0,0,.35)}'
+    +'.smg-range{display:grid;grid-template-columns:1fr 32px 1fr;align-items:end}'
+    +'.smg-range .cap{font-size:var(--fs-1);color:var(--txt-3);margin:0 0 6px 2px}'
+    +'.smg-range .arr{height:46px;display:flex;align-items:center;justify-content:center;color:var(--txt-3)}'
+    +'.smg-range .arr svg{width:16px;height:16px}'
+    +'.smg-range .dpick,.smg-range .dp-trigger{width:100%}'
+    +'.smg-range .dp-trigger{height:46px;border-radius:var(--r-md)}'
+    /* что нашлось */
+    +'.smg-prev{font-size:var(--fs-2);line-height:1.5}'
+    +'.smg-idle{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 14px;border:1px dashed var(--line-2);border-radius:var(--r-md);color:var(--txt-3);font-size:var(--fs-1)}'
+    +'.smg-idle svg{width:15px;height:15px;flex:none}'
+    +'.smg-msg{display:flex;gap:11px;align-items:flex-start;padding:13px 14px;border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--bg-2);color:var(--txt-2)}'
+    +'.smg-msg .ic{flex:none;width:18px;height:18px;margin-top:1px;display:flex}'
+    +'.smg-msg .ic svg{width:18px;height:18px}'
+    +'.smg-prev.err .smg-msg{border-color:color-mix(in srgb,var(--neg) 45%,transparent);background:color-mix(in srgb,var(--neg) 7%,var(--bg-2));color:var(--txt)}'
+    +'.smg-prev.err .ic{color:var(--neg)}'
+    +'.smg-prev.warn .smg-msg{border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 7%,var(--bg-2));color:var(--txt)}'
+    +'.smg-prev.warn .ic{color:var(--warn)}'
+    +'.smg-prev.busy .smg-msg{position:relative;overflow:hidden;color:var(--txt-2)}'
+    +'.smg-prev.busy .ic{color:var(--accent)}'
+    +'.smg-prev.busy .smg-msg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 9%,transparent),transparent);transform:translateX(-100%);animation:smgsh 1.3s ease-in-out infinite}'
+    +'@keyframes smgsh{to{transform:translateX(100%)}}'
+    +'.smg-spin{animation:smgrot .8s linear infinite}'
+    +'@keyframes smgrot{to{transform:rotate(360deg)}}'
+    +'.smg-sum{border:1px solid var(--accent-line);border-radius:var(--r-md);background:linear-gradient(160deg,var(--accent-dim),transparent 65%),var(--bg-2);padding:15px 16px;animation:smgin .28s cubic-bezier(.16,1,.3,1)}'
+    +'@keyframes smgin{from{opacity:0;transform:translateY(4px)}}'
+    +'.smg-sum-h{display:flex;align-items:center;gap:7px;font-size:var(--fs-1);color:var(--accent);margin-bottom:12px}'
+    +'.smg-sum-h svg{width:15px;height:15px}'
+    +'.smg-kpis{display:flex;gap:32px;flex-wrap:wrap}'
+    +'.smg-kpi b{display:block;font-size:var(--fs-7);font-weight:700;letter-spacing:-.03em;color:var(--txt);font-variant-numeric:tabular-nums;line-height:1}'
+    +'.smg-kpi span{display:block;font-size:var(--fs-1);letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);margin-top:7px}'
+    +'.smg-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}'
+    +'.smg-chip{display:inline-flex;align-items:center;gap:7px;font-size:var(--fs-1);padding:3px 10px;border-radius:var(--r-full);border:1px solid var(--line-2);color:var(--txt-2);background:var(--bg-1)}'
+    +'.smg-chip i{width:7px;height:7px;border-radius:50%;background:var(--txt-3)}'
+    +'.smg-chip.f-reel i{background:var(--smm-f-reel)}.smg-chip.f-carousel i{background:var(--smm-f-carousel)}.smg-chip.f-post i{background:var(--smm-f-post)}'
+    +'.smg-skip{display:flex;gap:7px;align-items:flex-start;font-size:var(--fs-1);color:var(--txt-3);margin-top:12px;padding-top:11px;border-top:1px dashed var(--line);line-height:1.45}'
+    +'.smg-skip svg{width:14px;height:14px;flex:none;margin-top:1px}'
+    /* «Вручную» и подпись блока названия */
+    +'.smg-man{display:flex;gap:11px;align-items:flex-start;padding:13px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--bg-1);font-size:var(--fs-2);color:var(--txt-2);line-height:1.5}'
+    +'.smg-man svg{width:18px;height:18px;flex:none;color:var(--txt-3);margin-top:1px}'
+    +'.smg-cap{display:flex;align-items:center;gap:12px;font-size:var(--fs-1);letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);margin:2px 0 -6px}'
+    +'.smg-cap::after{content:"";flex:1;height:1px;background:var(--line)}'
+    +'.smg-gap{margin-top:18px}.smg-gap2{margin-top:22px}'
+    +'@media(max-width:600px){.smg-m .modal-f{flex-direction:column-reverse;align-items:stretch}.smg-m .modal-f>*{width:100%}.smg-modes{grid-template-columns:1fr}.smg-range{grid-template-columns:1fr}.smg-range .arr{display:none}.smg-range>div+div{margin-top:10px}.smg-lab{flex-wrap:wrap}.smg-kpis{gap:22px}}'
+    +'@media(prefers-reduced-motion:reduce){.smg-spin,.smg-sum,.smg-prev.busy .smg-msg::after{animation:none}}'
+    /* карточка источника внутри отчёта */
+    +'.smg-src{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;background:var(--bg-1);border:1px solid var(--accent-line);border-radius:var(--r-lg);margin-bottom:16px}'
     +'.smg-src .ic{width:36px;height:36px;border-radius:var(--r-md);background:var(--accent-dim);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}'
     +'.smg-src .ic svg{width:20px;height:20px}'
     +'.smg-src .tx{flex:1;min-width:200px;font-size:var(--fs-3);color:var(--txt);font-weight:600}'
@@ -37521,21 +37610,31 @@ function smgCss(){
 function smgModalHTML(){
   smgCss();
   const m=smgMonth(-1);
+  const mode=(k,ic,t,sub)=>'<button type="button" class="smg-mode" role="radio" aria-checked="false" data-smg-mode="'+k+'" onclick="smgMode(\''+k+'\')">'
+    +'<span class="mi">'+SMG_IC[ic]+'</span><span><span class="mt">'+t+'</span><span class="ms">'+sub+'</span></span><span class="mr"></span></button>';
   return '<div id="smg-wrap" style="display:none">'
-    +'<div class="fld"><label>Как заполнить</label><div class="st-seg" style="grid-template-columns:repeat(2,1fr)">'
-      +'<button type="button" data-smg-mode="gs" onclick="smgMode(\'gs\')">Из Google Таблицы</button>'
-      +'<button type="button" data-smg-mode="manual" onclick="smgMode(\'manual\')">Вручную</button></div></div>'
-    +'<div id="smg-box">'
-      +'<div class="fld"><label>Ссылка на контент-план</label><input id="smg-url" value="" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false" oninput="smgUrlChanged()">'
-        +'<div class="smg-hint">Лист «'+SMG_SHEET+'» · доступ «Все, у кого есть ссылка — Читатель»</div></div>'
-      +'<div class="fld2"><div class="fld"><label>С</label>'+dateField('smg-from',m[0],null,'smgDates()')+'</div>'
-        +'<div class="fld"><label>По</label>'+dateField('smg-to',m[1],null,'smgDates()')+'</div></div>'
-      +'<div class="smg-quick"><button type="button" onclick="smgQuick(-1)">Прошлый месяц</button><button type="button" onclick="smgQuick(0)">Этот месяц</button></div>'
-      +'<div id="smg-prev" class="smg-prev"></div>'
-    +'</div></div>';
+    +'<div class="smg-modes" role="radiogroup" aria-label="Как заполнить">'
+      +mode('gs','sheet','Из Google Таблицы','Цифры — из контент-плана')
+      +mode('manual','pen','Вручную','Мастер шаг за шагом')
+    +'</div>'
+    +'<div id="smg-box" class="smg-panel smg-gap">'
+      +'<div><div class="smg-lab"><label for="smg-url">Контент-план</label><span class="smg-pill" id="smg-saved" hidden>'+SMG_IC.ok.replace('<svg ','<svg width="12" height="12" ')+'из прошлого отчёта</span></div>'
+        +'<div class="smg-inp" id="smg-inp">'+SMG_IC.link+'<input id="smg-url" value="" placeholder="Вставьте ссылку на Google Таблицу" autocomplete="off" spellcheck="false" oninput="smgUrlChanged()"></div>'
+        +'<div class="smg-hint">'+SMG_IC.lock+'<span>Лист «'+SMG_SHEET+'» · доступ «Все, у кого есть ссылка — Читатель»</span></div></div>'
+      +'<div><div class="smg-lab"><label>Период публикаций</label><div class="smg-seg" id="smg-quick" role="group" aria-label="Быстрый выбор периода"><button type="button" data-q="-1" onclick="smgQuick(-1)">Прошлый месяц</button><button type="button" data-q="0" onclick="smgQuick(0)">Этот месяц</button></div></div>'
+        +'<div class="smg-range"><div><div class="cap">С</div>'+dateField('smg-from',m[0],null,'smgDates()')+'</div>'
+          +'<div class="arr">'+SMG_IC.arrow+'</div>'
+          +'<div><div class="cap">По</div>'+dateField('smg-to',m[1],null,'smgDates()')+'</div></div></div>'
+      +'<div id="smg-prev" class="smg-prev" aria-live="polite"></div>'
+    +'</div>'
+    +'<div id="smg-man" class="smg-man smg-gap" style="display:none">'+SMG_IC.info+'<span>Откроется мастер: охват и просмотры, контент, сторис, аудитория, цели и рубрики. Отчёт можно заполнять постепенно — всё сохраняется само.</span></div>'
+    +'<div class="smg-cap smg-gap2">Как отчёт назовётся в кабинете</div>'
+  +'</div>';
 }
 function smgModalInit(){
   _smg={mode:'gs', csv:null, sheet:null, res:null, busy:false, perManual:false, seq:_smg.seq+1, rbusy:_smg.rbusy};
+  [['smg-from','Дата с'],['smg-to','Дата по']].forEach(([id,l])=>{ const t=document.querySelector('#dpw-'+id+' .dp-trigger'); if(t) t.setAttribute('aria-label',l); });
+  smgMsg('','');
   smgModalSync();
   /* Ссылку прошлого отчёта проекта подставляем, когда придёт ответ, — если
      окно ещё открыто и поле никто не тронул. */
@@ -37544,6 +37643,8 @@ function smgModalInit(){
     const el=document.getElementById('smg-url');
     if(!link||!el||el.value||seq!==_smg.seq) return;
     el.value=smgSheetUrl(link);
+    const pill=document.getElementById('smg-saved'); if(pill) pill.hidden=false;
+    smgModalSync();
   });
 }
 function smgModalSync(){
@@ -37551,15 +37652,35 @@ function smgModalSync(){
   const smm=(pd2Rep==='SMM'), gs=smm&&_smg.mode==='gs';
   smgPeriodAuto();
   w.style.display=smm?'':'none';
-  w.querySelectorAll('[data-smg-mode]').forEach(b=>b.classList.toggle('on',b.getAttribute('data-smg-mode')===_smg.mode));
+  w.querySelectorAll('[data-smg-mode]').forEach(b=>{ const on=b.getAttribute('data-smg-mode')===_smg.mode; b.classList.toggle('on',on); b.setAttribute('aria-checked',on?'true':'false'); });
   const box=document.getElementById('smg-box'); if(box) box.style.display=gs?'':'none';
+  const man=document.getElementById('smg-man'); if(man) man.style.display=(smm&&!gs)?'':'none';
+  const from=dpVal('smg-from'), to=dpVal('smg-to');
+  document.querySelectorAll('#smg-quick [data-q]').forEach(b=>{ const q=smgMonth(+b.getAttribute('data-q')); const on=(q[0]===from && q[1]===to); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on?'true':'false'); });
+  const inp=document.getElementById('smg-inp'); if(inp) inp.classList.toggle('ok', !cpxParse(_v('smg-url')).err);
   const go=document.getElementById('pd2-go'); if(!go) return;
   const n=(gs&&_smg.res&&_smg.res.items)?_smg.res.items.length:0;
-  go.textContent=!gs?'Опубликовать':(_smg.busy?(n?'Публикую…':'Читаю таблицу…'):(n?('Опубликовать · '+smgPubl(n)):'Загрузить из таблицы'));
+  /* Подписи — литералы и число: innerHTML здесь безопасен. */
+  go.innerHTML=!gs?'Опубликовать'
+    :(_smg.busy?(SMG_IC.spin+(n?'Публикую…':'Читаю таблицу…'))
+    :(n?(SMG_IC.send+'Опубликовать · '+smgPubl(n)):(SMG_IC.load+'Загрузить из таблицы')));
   go.disabled=!!(gs&&_smg.busy);
 }
 function smgMode(m){ _smg.mode=(m==='manual')?'manual':'gs'; smgModalSync(); }
-function smgMsg(kind, html){ const el=document.getElementById('smg-prev'); if(!el) return; el.className='smg-prev '+(kind||''); el.innerHTML=html||''; }
+function smgMsg(kind, html){
+  const el=document.getElementById('smg-prev'); if(!el) return;
+  el.className='smg-prev '+(kind||'');
+  if(!html){
+    /* Пусто — подсказка, что будет дальше. Только в окне с таблицей; в
+       режиме «Вручную» блок скрыт целиком. */
+    el.className='smg-prev idle';
+    el.innerHTML='<div class="smg-idle">'+SMG_IC.info+'<span>Выберите период и нажмите «Загрузить из таблицы» — здесь появится сводка</span></div>';
+    return;
+  }
+  /* Сводка — своя карточка; ошибки, предупреждения и загрузка — строка с иконкой. */
+  el.innerHTML=(kind==='ok') ? html
+    : '<div class="smg-msg"><span class="ic">'+(SMG_IC[kind==='busy'?'spin':kind]||SMG_IC.info)+'</span><div>'+html+'</div></div>';
+}
 /* Период из дат — только для отчёта из таблицы. Facebook Ads и ручной
    SMM получают пустое поле, как раньше. */
 function smgPeriodAuto(){
@@ -37569,21 +37690,27 @@ function smgPeriodAuto(){
 }
 /* Вписали период руками — даты его больше не трогают. Стёрли — снова авто. */
 function smgPeriodTouched(){ const el=document.getElementById('pd2-period'); _smg.perManual=!!(el&&el.value.trim()); }
-function smgUrlChanged(){ _smg.seq++; _smg.busy=false; _smg.csv=null; _smg.sheet=null; _smg.res=null; smgMsg('',''); smgModalSync(); }
-function smgDates(){ smgPeriodAuto(); if(_smg.csv) smgReparse(); else { _smg.res=null; smgMsg('',''); smgModalSync(); } }
+function smgUrlChanged(){ _smg.seq++; _smg.busy=false; _smg.csv=null; _smg.sheet=null; _smg.res=null; smgMsg('',''); const pill=document.getElementById('smg-saved'); if(pill) pill.hidden=true; smgModalSync(); }
+function smgDates(){ smgPeriodAuto(); if(_smg.csv) smgReparse(); else { _smg.res=null; smgMsg('',''); } smgModalSync(); }
 function smgQuick(k){ const m=smgMonth(k); dpPick('smg-from',m[0]); dpPick('smg-to',m[1]); }
 function smgSummary(res){
   const c={reel:0, carousel:0, post:0}; let reach=0;
   res.items.forEach(x=>{ c[smmFmtOf(x, smmFmtArr(x.format))]++; reach+=(+x.reach||0); });
   const n=res.items.length;
-  const parts=SMM_FORMATS.filter(o=>c[o[0]]).map(o=>SMM_FMT_MANY[o[0]]+' '+c[o[0]]);
+  const chips=SMM_FORMATS.filter(o=>c[o[0]]).map(o=>'<span class="smg-chip f-'+o[0]+'"><i></i>'+SMM_FMT_MANY[o[0]]+' '+c[o[0]]+'</span>').join('');
   const sk=[];
   if(res.skip.plan) sk.push(res.skip.plan+' без цифр — ещё не вышли');
   if(res.skip.nodate) sk.push(res.skip.nodate+' без даты');
   if(res.skip.fmt) sk.push(res.skip.fmt+' с форматом не из шаблона (Reels · Карусель · Пост)');
-  return '<div class="big">'+smgPubl(n)+' · охват '+Number(reach).toLocaleString('ru-RU')+'</div>'
-    +'<div class="sub">'+parts.join(' · ')+'</div>'
-    +(sk.length?'<div class="sub">пропущено: '+sk.join(' · ')+'</div>':'');
+  return '<div class="smg-sum">'
+    +'<div class="smg-sum-h">'+SMG_IC.ok+'Таблица прочитана — можно публиковать</div>'
+    +'<div class="smg-kpis">'
+      +'<div class="smg-kpi"><b>'+n+'</b> <span>'+_plural(n,'публикация','публикации','публикаций')+'</span></div>'
+      +'<div class="smg-kpi"><b>'+Number(reach).toLocaleString('ru-RU')+'</b> <span>охват</span></div>'
+    +'</div>'
+    +'<div class="smg-chips">'+chips+'</div>'
+    +(sk.length?'<div class="smg-skip">'+SMG_IC.info+'<span>Пропущено: '+sk.join(' · ')+'</span></div>':'')
+  +'</div>';
 }
 function smgReparse(){
   const from=dpVal('smg-from'), to=dpVal('smg-to');
