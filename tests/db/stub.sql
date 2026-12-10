@@ -67,6 +67,11 @@ create table public.project_tasks (
   constraint project_tasks_status_check check (status in ('wait','active','review','done')),
   constraint project_tasks_review_kind_chk check (review_kind is null or review_kind in ('pm','client'))
 );
+-- колонки задач, которые пишет update_project_task (как в боевой базе, сверено 2026-12-10)
+alter table public.project_tasks add column idx integer not null default 0, add column subtasks jsonb not null default '[]'::jsonb,
+  add column difficulty text, add column priority text,
+  add column assignees jsonb not null default '[]'::jsonb, add column created_by uuid, add column due_time text;
+alter table public.project_stages add column status text default 'wait', add column idx integer default 0;
 create table public.task_history (
   id uuid primary key default gen_random_uuid(), task_id uuid, project_id uuid, task_title text,
   old_status text, new_status text, changed_by uuid, created_at timestamptz default now()

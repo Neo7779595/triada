@@ -5453,7 +5453,7 @@ button.pd-time:active{transform:translateY(1px)}
 .tskm-main{flex:1 1 auto;min-width:0;padding:20px 24px 24px 30px;overflow-y:auto}
 .tskm-side{flex:0 0 322px;min-width:0;border-left:1px solid var(--line);background:var(--bg-2);padding:20px 24px 24px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
 .tskm-prop{display:flex;flex-direction:column;gap:8px;min-width:0}
-/* Поле выбора с бегущей строкой (mqSel): длинное название не вылезает из
+/* Поле выбора с бегущей строкой (mqField): длинное название не вылезает из
    кнопки — в покое многоточие, при наведении и фокусе едет до конца и обратно. */
 .seldd.mq,.seldd.mq .dd-btn{min-width:0;max-width:100%}
 .seldd.mq .dd-btn{overflow:hidden}
@@ -26557,6 +26557,7 @@ async function pkReturnGo(taskId, withNote){
 }
 const PK_DONE_LIMIT=10; let PK_DONE='recent';
 /* ——— фильтры канбан-доски: этап / исполнитель / дедлайн ——— */
+const PK_NO_STAGE='Без этапа', PK_NO_STAGE_K='_none';                           // задача без этапа: подпись и ключ фильтра
 let PK_F_STAGE='all', PK_F_RESP='all', PK_F_DUE='all', PK_F_Q='', PK_F_DIFF='all', PK_F_PRIO='all';
 function pkSetStage(v){PK_F_STAGE=v;if(typeof renderPd==='function')renderPd();}
 function pkSetResp(v){PK_F_RESP=v;if(typeof renderPd==='function')renderPd();}
@@ -26597,7 +26598,7 @@ function _pkDueBucket(t){
   return 'future';
 }
 function _pkMatch(t){
-  if(PK_F_STAGE!=='all' && String(t.stage_id||'')!==String(PK_F_STAGE)) return false;
+  if(PK_F_STAGE!=='all' && (t.stage_id?String(t.stage_id):PK_NO_STAGE_K)!==String(PK_F_STAGE)) return false;
   /* задачу могут вести несколько человек — фильтр ищет по всему составу */
   if(PK_F_RESP!=='all'){ const _A=(typeof asgOf==='function')?asgOf(t):(t.assignee_id?[String(t.assignee_id)]:[]);
     if(PK_F_RESP==='__none'){ if(_A.length) return false; } else if(_A.indexOf(String(PK_F_RESP))<0) return false; }
@@ -26758,7 +26759,7 @@ async function quickTaskOpen(){
   pd2Open(`<div class="modal"><div class="modal-h"><h3>Добавить задачу</h3><p>Быстрое создание · выберите проект и этап</p></div>
     <div class="modal-b">
       <div class="fld"><label>Проект <span style="color:var(--neg)">*</span></label>${selField('qt-proj', projArr, '')}</div>
-      <div class="fld"><label>Этап <span style="color:var(--neg)">*</span></label><div id="qt-stage-wrap"><div class="qt-hint">Сначала выберите проект</div></div></div>
+      <div class="fld"><label>Этап</label><div id="qt-stage-wrap"><div class="qt-hint">Сначала выберите проект</div></div></div>
       <div class="fld"><label>Что сделать <span style="color:var(--neg)">*</span></label><input id="qt-ttl" placeholder="напр. Смонтировать ролик"></div>
       <div class="fld"><label>Сложность</label>${_diffSegHTML('qt-diff','')}</div>
       <div class="fld"><label>Приоритет · матрица Эйзенхауэра</label>${_eisenHTML('qt-prio','')}</div>
@@ -26779,13 +26780,11 @@ async function _qtOnProject(idStr){
   else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});
   const stages=(p._stages||[]).filter(s=>s.status!=='done');
   if(sw){
-    if(!stages.length){ sw.innerHTML='<div class="qt-hint" style="color:var(--warn)">Нет активных этапов — все завершены или их нет</div>'; }
-    else{
-      const _stLbl=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
-      const stArr=stages.map(s=>[s.id,_stLbl(s)]);
-      const _def=(stages.find(s=>s.status==='active')||stages[0]).id;
-      sw.innerHTML=selField('qt-stg', stArr, _def);
-    }
+    /* Этап необязателен: «Без этапа» — первым пунктом; этапов нет — сразу он. */
+    const _stLbl=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
+    const stArr=[['',PK_NO_STAGE]].concat(stages.map(s=>[s.id,_stLbl(s)]));
+    const _def=stages.length?(stages.find(s=>s.status==='active')||stages[0]).id:'';
+    sw.innerHTML=mqField('qt-stg', stArr, _def);
   }
   if(aw){
     aw.innerHTML=_nativeSelect('qt-asg', [['','— не назначен —']].concat(_avTeamOpts()), '');
@@ -26936,7 +26935,7 @@ function quickTaskCreate(){
   const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(pid));
   if(!p){ toast('Выберите проект'); return; }
   const title=_v('qt-ttl'); if(!title){ toast('Введите название задачи'); return; }
-  const stage_id=_v('qt-stg'); if(!stage_id){ toast('Выберите этап'); return; }
+  const stage_id=_v('qt-stg')||null;                                                 // этап необязателен
   const T=p._tasks||[]; const idx=T.length?Math.max(...T.map(t=>t.idx||0))+1:0;
   const subtasks=(window._qtSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
   const _diff=_v('qt-diff-v')||null, _prio=_v('qt-prio-v')||null;
@@ -26962,15 +26961,11 @@ async function pdNewTask(st){
   if(p._stages===undefined && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);        // этапов ещё нет — дождаться первой загрузки
   else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});                     // иначе модалка открывается мгновенно, данные освежаются в фоне
   const stages=(p._stages||[]).filter(s=>s.status!=='done');
-  if(!stages.length){
-    pd2Open(`<div class="modal"><div class="modal-h"><h3>Новая задача</h3><p>${escH(p.name)} · Операционка</p></div>
-      <div class="modal-b"><div class="modph" style="padding:26px 0"><h3>Нет активных этапов</h3><p>Задачи создаются только в незавершённых этапах. Добавь или активируй этап во вкладке «Этапы».</p></div></div>
-      <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Закрыть</button></div></div>`);
-    return;
-  }
   const _stLbl=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
-  const stArr=stages.map(s=>[s.id, _stLbl(s)]);
-  const _defSt=(stages.find(s=>s.status==='active')||stages[0]).id;
+  /* Этап необязателен: «Без этапа» — первым пунктом. По умолчанию — этап в работе,
+     если он есть; этапов нет — задача сразу без этапа. */
+  const stArr=[['',PK_NO_STAGE]].concat(stages.map(s=>[s.id, _stLbl(s)]));
+  const _defSt=stages.length?(stages.find(s=>s.status==='active')||stages[0]).id:'';
   window._pdSub=[]; window._pdTaskAtt=[];
   const teamArr=_avTeamOpts();                                                        // с аватарами: лицо узнаётся быстрее имени
   const _colLbl={wait:'Ожидание',active:'В работе',review:'На утверждении',done:'Готово'}[pdNewSt]||'';
@@ -26979,7 +26974,7 @@ async function pdNewTask(st){
   _pdTaskFormReady();
 }
 function pdAddTask(){ const title=_v('pd2-ttl'); if(!title){toast('Введи задачу');return;}
-  const stage_id=_v('pd2-stg'); if(!stage_id){toast('Выбери этап');return;}
+  const stage_id=_v('pd2-stg')||null;                                                // этап необязателен
   const T=PROJECTS[pdIdx]._tasks||[]; const idx=T.length?Math.max(...T.map(t=>t.idx||0))+1:0;
   const subtasks=(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
   const attachments=(window._pdTaskAtt||[]).filter(a=>a && !a._up).map(a=>a.type==='file'?({type:'file',path:a.path,name:a.name,size:a.size,mime:a.mime}):({type:'link',url:a.url,name:a.name}));
@@ -27018,7 +27013,7 @@ async function pdTaskEdit(id){
   window._pdSub=(Array.isArray(t.subtasks)?t.subtasks:[]).map(s=>({id:(s&&s.id)||_subUid(),title:(s&&s.title)||'',done:!!(s&&s.done)}));
   window._pdTaskAtt=(Array.isArray(t.attachments)?t.attachments:[]).map(a=>Object.assign({}, a));
   const _stLbl2=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
-  let stArr=(p._stages||[]).map(s=>[s.id,_stLbl2(s)]);
+  let stArr=[['',PK_NO_STAGE]].concat((p._stages||[]).map(s=>[s.id,_stLbl2(s)]));
   const teamArr=_avTeamOpts(asgOf(t));                                                 // с аватарами: лицо узнаётся быстрее имени
   const _stNow=(p._stages||[]).find(s=>String(s.id)===String(t.stage_id||''));
   pd2Open(_pdTaskFormHTML({ mode:'edit', id:id, title:t.title||'',
@@ -27032,7 +27027,7 @@ function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи
   const subtasks=(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
   const attachments=(window._pdTaskAtt||[]).filter(a=>a && !a._up).map(a=>a.type==='file'?({type:'file',path:a.path,name:a.name,size:a.size,mime:a.mime}):({type:'link',url:a.url,name:a.name}));
   const _asg=_asgVals('pd2-asg');
-  const patch={title,stage_id:_v('pd2-stg')||null,assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,subtasks,attachments};
+  const patch={title,stage_id:_v('pd2-stg')||'',assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,subtasks,attachments};
   patch.difficulty=_v('pd2-diff-v')||null; patch.priority=_v('pd2-prio-v')||null;
   if(window.tTaskUpdate) window.tTaskUpdate(id,patch); }
 function _subUid(){ return 's'+Math.random().toString(36).slice(2,9); }
@@ -27609,7 +27604,8 @@ function renderPd(){
          лупа повторяла бы иконку поиска над доской, глаз читался как
          «просмотр», а не как проверка. */
       const IC_REV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20.5 20.5l-4.7-4.7"/><path d="M7.8 10.6l2 2 3.5-3.7"/></svg>';
-      const _pkStageOpts=[['all','Все этапы']].concat((p._stages||[]).map(x=>[x.id,x.name]));
+      const _pkStageOpts=[['all','Все этапы']].concat((p._stages||[]).map(x=>[x.id,x.name]))
+        .concat((p._tasks||[]).some(x=>!x.stage_id)?[[PK_NO_STAGE_K,PK_NO_STAGE]]:[]);
       const _pkRespOpts=[['all','Все исполнители'],['__none','Не назначен']].concat((typeof TEAM!=='undefined'?TEAM:[]).map(m=>[m._id,m.name]));
       const _pkDueOpts=[['all','Любой срок'],['overdue','Просроченные'],['today','Сегодня'],['week','Ближайшие 7 дней'],['future','Позже'],['none','Без срока']];
       const _pkDiffOpts=[['all','Любая сложность'],['hard','Сложная'],['medium','Средняя'],['easy','Лёгкая'],['__none','Без сложности']];
