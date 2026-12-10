@@ -16927,7 +16927,7 @@ async function doLogin(){
   };
   if(document.body)init(); else document.addEventListener('DOMContentLoaded',init);
 })();
-function logout(){ gfClear(); try{ prsForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
+function logout(){ gfClear(); try{ prsForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
   kbProj=''; Object.keys(KB_DATA).forEach(function(k){ delete KB_DATA[k]; }); KB_PROJECTS.length=0;   // данные прошлого агентства не должны жить до первой загрузки нового
   if(typeof smmLbReset==='function') smmLbReset(); if(typeof ctReset==='function') ctReset(); if(typeof ntfReset==='function') ntfReset(); window._ntfBooted=false; }catch(_e){} document.getElementById('app').classList.remove('on'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.remove('on'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-dim'); document.documentElement.style.removeProperty('--accent-line'); document.documentElement.style.removeProperty('--accent-ink'); document.getElementById('page-login').classList.remove('hidden'); document.getElementById('lg-login').value=''; document.getElementById('lg-pass').value=''; }
 function soon(w){ toast(w+' — строим следующим шагом'); }
@@ -36382,7 +36382,10 @@ function smmNormalize(payload){
   /* Откуда собран отчёт (Google Таблица и даты). Без этой строки источник
      терялся бы при первом же открытии: редактор сохраняет то, что вернул
      нормализатор. Ключ есть только у отчётов из таблицы. */
-  if(p.source && typeof p.source==='object' && !Array.isArray(p.source)) b.source=p.source;
+  if(p.source && typeof p.source==='object' && !Array.isArray(p.source)){
+    b.source=Object.assign({}, p.source);
+    delete b.source.id; delete b.source.gid; delete b.source.url;   // ссылка на таблицу живёт в report_sources, клиенту её не отдаём
+  }
   return b;
 }
 
@@ -37318,9 +37321,13 @@ async function smmSave(viaButton){
    ставки — smmReelRates, итоги — smmComputeMetrics / smmComputeGeneral,
    рубрики — aggregateRubricsFromReels. Поэтому карточки, презентация,
    рейтинг, KPI, контент-аналитика и кабинет клиента читают его как обычный
-   отчёт. Сверху только payload.source (какая таблица и какие даты — чтобы
-   обновить) и у публикаций из таблицы: src:'gs', date и sheet{…} — поля
-   шаблона, которых в отчёте нет (опора, аудитория, хук, удержание…).
+   отчёт. Сверху только payload.source (лист и даты периода) и у публикаций
+   из таблицы: src:'gs', date и sheet{…} — поля шаблона, которых в отчёте нет
+   (опора, аудитория, хук, удержание…).
+
+   Ссылки на таблицу в отчёте нет: payload клиент читает целиком, а по ссылке
+   открылся бы весь план. Она лежит в report_sources — эту таблицу базы видят
+   только сотрудники агентства (миграция 20261210090000_report_sources.sql).
    Просмотров в шаблоне нет: views остаётся пустым, а не нулём. */
 const SMG_SHEET='Контент-план';
 const SMG_MAX=5*1024*1024;                     // больше — это не контент-план
@@ -37339,7 +37346,7 @@ let _smg={mode:'gs', csv:null, sheet:null, res:null, busy:false, perManual:false
 
 function smgIs(pl){ return !!(pl && pl.source && pl.source.type==='gsheet'); }
 function smgPubl(n){ return n+' '+_plural(n,'публикация','публикации','публикаций'); }
-function smgIdOk(id){ return /^[A-Za-z0-9_-]{20,}$/.test(String(id||'')); }
+function smgIdOk(id){ return /^[A-Za-z0-9_-]{20,200}$/.test(String(id||'')); }   // как в ограничении report_sources
 function smgSheetUrl(src){ return 'https://docs.google.com/spreadsheets/d/'+encodeURIComponent(src.id)+'/edit'+(src.gid!=null&&/^\d{1,12}$/.test(String(src.gid))?'#gid='+src.gid:''); }
 
 /* «10 559», «34,0», «78%» → число; пусто, «—» и текст → null. Таблица в
@@ -37453,16 +37460,38 @@ function smgMonth(k){
   const d=new Date();
   return [_iso(new Date(d.getFullYear(), d.getMonth()+k, 1)), _iso(new Date(d.getFullYear(), d.getMonth()+k+1, 0))];
 }
-/* Ссылка из последнего отчёта проекта, собранного из таблицы. */
-function smgLastSource(){
-  const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
-  let best=null;
-  ((p&&p._reports)||[]).forEach(r=>{
-    const s=r&&r.kind==='SMM'&&r.payload&&r.payload.source;
-    if(!smgIs(r&&r.payload)||!smgIdOk(s.id)) return;
-    if(!best||String(r.published_at||'')>String(best.at)) best={src:s, at:String(r.published_at||'')};
-  });
-  return best?best.src:null;
+/* Ссылки на таблицы отчётов: report_id → {id, gid} | null (не сохранена).
+   Кеш на время входа: при выходе его чистит smgForget. */
+const _smgLinks=Object.create(null);
+function smgForget(){ Object.keys(_smgLinks).forEach(k=>{ delete _smgLinks[k]; }); }
+function smgLinkOf(row){ return (row && smgIdOk(row.sheet_id)) ? {id:row.sheet_id, gid:(row.gid==null?null:Number(row.gid))} : null; }
+async function smgLinkLoad(reportId){
+  if(reportId==null||!window.SB) return null;
+  const k=String(reportId); if(k in _smgLinks) return _smgLinks[k];
+  try{
+    const {data,error}=await SB.from('report_sources').select('sheet_id,gid').eq('report_id',k).limit(1);
+    if(error) return null;                                         // таблицы ещё нет или нет прав — без кеша, спросим ещё раз
+    _smgLinks[k]=smgLinkOf(data&&data[0]);
+  }catch(_e){ return null; }
+  return _smgLinks[k];
+}
+/* Ссылка последнего отчёта проекта — подставить в новое окно. */
+async function smgProjectLink(pid){
+  if(pid==null||!window.SB) return null;
+  try{
+    const {data,error}=await SB.from('report_sources').select('sheet_id,gid').eq('project_id',pid).order('updated_at',{ascending:false}).limit(1);
+    return error?null:smgLinkOf(data&&data[0]);
+  }catch(_e){ return null; }
+}
+async function smgLinkSave(reportId, pid, link){
+  if(!window.SB||reportId==null||!link||!smgIdOk(link.id)) return false;
+  try{
+    const {error}=await SB.from('report_sources').upsert({report_id:reportId, project_id:pid, sheet_id:link.id,
+      gid:(link.gid!=null&&/^\d{1,12}$/.test(String(link.gid)))?Number(link.gid):null, updated_at:new Date().toISOString()},{onConflict:'report_id'});
+    if(error) return false;
+    _smgLinks[String(reportId)]={id:link.id, gid:link.gid!=null?link.gid:null};
+    return true;
+  }catch(_e){ return false; }
 }
 function smgCss(){
   if(document.getElementById('smg-css')) return;
@@ -37491,13 +37520,13 @@ function smgCss(){
 /* ——— окно «Новый SMM-отчёт» ——— */
 function smgModalHTML(){
   smgCss();
-  const src=smgLastSource(), m=smgMonth(-1);
+  const m=smgMonth(-1);
   return '<div id="smg-wrap" style="display:none">'
     +'<div class="fld"><label>Как заполнить</label><div class="st-seg" style="grid-template-columns:repeat(2,1fr)">'
       +'<button type="button" data-smg-mode="gs" onclick="smgMode(\'gs\')">Из Google Таблицы</button>'
       +'<button type="button" data-smg-mode="manual" onclick="smgMode(\'manual\')">Вручную</button></div></div>'
     +'<div id="smg-box">'
-      +'<div class="fld"><label>Ссылка на контент-план</label><input id="smg-url" value="'+(src?escH(smgSheetUrl(src)):'')+'" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false" oninput="smgUrlChanged()">'
+      +'<div class="fld"><label>Ссылка на контент-план</label><input id="smg-url" value="" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false" oninput="smgUrlChanged()">'
         +'<div class="smg-hint">Лист «'+SMG_SHEET+'» · доступ «Все, у кого есть ссылка — Читатель»</div></div>'
       +'<div class="fld2"><div class="fld"><label>С</label>'+dateField('smg-from',m[0],null,'smgDates()')+'</div>'
         +'<div class="fld"><label>По</label>'+dateField('smg-to',m[1],null,'smgDates()')+'</div></div>'
@@ -37508,6 +37537,14 @@ function smgModalHTML(){
 function smgModalInit(){
   _smg={mode:'gs', csv:null, sheet:null, res:null, busy:false, perManual:false, seq:_smg.seq+1, rbusy:_smg.rbusy};
   smgModalSync();
+  /* Ссылку прошлого отчёта проекта подставляем, когда придёт ответ, — если
+     окно ещё открыто и поле никто не тронул. */
+  const seq=_smg.seq, p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
+  if(p && document.getElementById('smg-url')) smgProjectLink(p.id).then(link=>{
+    const el=document.getElementById('smg-url');
+    if(!link||!el||el.value||seq!==_smg.seq) return;
+    el.value=smgSheetUrl(link);
+  });
 }
 function smgModalSync(){
   const w=document.getElementById('smg-wrap'); if(!w) return;
@@ -37597,12 +37634,15 @@ async function smgPublish(){
   const title=_v('pd2-title')||('SMM'+(period?' · '+period:''));
   const pl=smmEmptyPayload(); pl.period=period;
   res.items.forEach(it=>smgPut(pl, JSON.parse(JSON.stringify(it))));
-  pl.source={type:'gsheet', id:sh.id, gid:(sh.gid!=null?sh.gid:null), sheet:SMG_SHEET, from:from, to:to, at:new Date().toISOString(), n:res.items.length};
+  pl.source={type:'gsheet', sheet:SMG_SHEET, from:from, to:to, at:new Date().toISOString(), n:res.items.length};   // без ссылки: её клиенту видеть нельзя
   smgCompute(pl);
   _smg.busy=true; smgModalSync();
-  const row=await window.tReportAdd(PROJECTS[pdIdx].id,{title:title, kind:'SMM', payload:pl});
+  const pid=PROJECTS[pdIdx].id;
+  const row=await window.tReportAdd(pid,{title:title, kind:'SMM', payload:pl});
   _smg.busy=false; smgModalSync();
-  if(!row||row.id==null||typeof openSMM!=='function') return;
+  if(!row||row.id==null) return;
+  if(!(await smgLinkSave(row.id, pid, sh))) toast('Ссылка на таблицу не сохранилась — «Обновить из таблицы» попросит её заново');
+  if(typeof openSMM!=='function') return;
   if(document.getElementById('ov-smm').classList.contains('on')) return;   // за время вставки открыли другой отчёт — не подменяем его
   /* Открываем на данных: первый шаг показывает, что пришло из таблицы.
      Автосейв сразу — в нём уезжают «прошлый период» и цели, которые
@@ -37617,7 +37657,10 @@ function smgSourceHTML(){
   const s=_smmCur.source||{}, n=smmItems().filter(x=>x.r&&x.r.src==='gs').length;
   const at=s.at?new Date(s.at):null;
   const atTxt=(at&&isFinite(at.getTime()))?(dpFmt(_iso(at)).slice(0,5)+', '+String(at.getHours()).padStart(2,'0')+':'+String(at.getMinutes()).padStart(2,'0')):'';
-  const open=smgIdOk(s.id)?'<a class="smm-mini-btn" href="'+escH(smgSheetUrl(s))+'" target="_blank" rel="noopener noreferrer">Открыть таблицу</a>':'';
+  const rid=_smmMeta&&String(_smmMeta.id), known=rid!=null&&(rid in _smgLinks), link=known?_smgLinks[rid]:null;
+  if(rid!=null&&!known&&!_smmRO) smgLinkLoad(rid).then(()=>{ if(_smmMeta&&String(_smmMeta.id)===rid) smgSourceRepaint(); });
+  const open=link?'<a class="smm-mini-btn" href="'+escH(smgSheetUrl(link))+'" target="_blank" rel="noopener noreferrer">Открыть таблицу</a>'
+    :(known?'<input id="smg-rlink" class="smm-mini-btn" style="min-width:260px;text-align:left" placeholder="Ссылка на контент-план" autocomplete="off" spellcheck="false">':'');
   return '<div class="smg-src" id="smg-src">'
     +'<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></div>'
     +'<div class="tx">'+escH(s.sheet||SMG_SHEET)+' · '+escH(dpFmt(s.from||''))+' – '+escH(dpFmt(s.to||''))
@@ -37633,9 +37676,19 @@ function smgSourceRepaint(){ const el=document.getElementById('smg-src'); if(el&
 async function smgRefresh(){
   if(_smmRO||!_smmCur||!smgIs(_smmCur)||_smg.rbusy) return;
   const cur=_smmCur, src=cur.source;
-  if(!smgIdOk(src.id)||!src.from||!src.to){ toast('У отчёта нет ссылки на таблицу'); return; }
+  if(!src.from||!src.to){ toast('У отчёта нет периода таблицы'); return; }
+  const rid=_smmMeta&&_smmMeta.id, pid=_smmMeta&&_smmMeta.projectId;
+  let link=await smgLinkLoad(rid);
+  if(!link){
+    /* Ссылка не сохранилась (или отчёт старше хранилища ссылок) — берём из
+       поля в карточке и запоминаем для следующего раза. */
+    const inp=document.getElementById('smg-rlink'), pr=cpxParse(inp?inp.value:'');
+    if(pr.err){ toast(inp&&inp.value.trim()?pr.err:'Вставьте ссылку на контент-план в поле рядом с кнопкой'); if(inp) inp.focus(); return; }
+    link={id:pr.id, gid:pr.gid};
+  }
+  if(_smmCur!==cur) return;
   _smg.rbusy=true; smgSourceRepaint();
-  const got=await smgFetch(src.id, src.gid);
+  const got=await smgFetch(link.id, link.gid);
   _smg.rbusy=false;
   if(_smmCur!==cur){ smgSourceRepaint(); return; }                  // отчёт закрыли, пока читали
   if(got.err){ smgSourceRepaint(); toast(got.err); return; }
@@ -37668,6 +37721,8 @@ async function smgRefresh(){
   cur.reels=fresh.reels.concat((cur.reels||[]).filter(x=>!isGs(x)));
   cur.posts=fresh.posts.concat((cur.posts||[]).filter(x=>!isGs(x)));
   src.at=new Date().toISOString(); src.n=r.items.length;
+  if(!_smgLinks[String(rid)]) await smgLinkSave(rid, pid, link);    // ссылку вставили руками — запомнили
+  if(_smmCur!==cur) return;
   smmMark(); smmRender();
   const added=r.items.length-kept, gone=old.length-kept;
   toast('Обновлено из таблицы: '+smgPubl(r.items.length)+(added?' · новых '+added:'')+(gone?' · убрано '+gone:''));

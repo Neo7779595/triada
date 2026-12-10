@@ -36,7 +36,7 @@ const R_NEW  = '25.11.2026,Новый рилс,Сценарий 10,Слово к
 const CSV2 = [HEAD, R_OCT, R_REEL2, R_CAR, R_NEW, R_PLAN, R_POST, R_DEC, EMPTY].join('\n');
 
 const OCT_REPORT = { id: 'r-oct', project_id: 'p1', kind: 'SMM', title: 'SMM · Октябрь 2026', published_at: '2026-11-02T09:00:00.000Z',
-  payload: { period: 'Октябрь 2026', note: '', source: { type: 'gsheet', id: SHEET, from: '2026-10-01', to: '2026-10-31' },
+  payload: { period: 'Октябрь 2026', note: '', source: { type: 'gsheet', from: '2026-10-01', to: '2026-10-31' },
     metrics: { er: 9, followers: 40, reels_count: 1, reels_reach: 3275 }, prev: {}, goals: {}, reels: [], posts: [], rubrics: [] } };
 
 const SETUP = ({ seed }) => {
@@ -71,29 +71,36 @@ const SETUP = ({ seed }) => {
   await page.route('**/tg-send', r => r.fulfill({ status: 200, body: '{}', headers: { 'access-control-allow-origin': '*' } }));
   /* База — настоящий клиент Supabase, ответы PostgREST подменены на сети:
      так проверяется сам tReportAdd / tReportUpdate, а не их заглушки. */
-  const DB = { reports: [JSON.parse(JSON.stringify(OCT_REPORT))] }, LOG = []; let seqId = 0;
+  /* Ссылка на таблицу — в report_sources (её база отдаёт только агентству). */
+  const DB = { reports: [JSON.parse(JSON.stringify(OCT_REPORT))],
+    report_sources: [{ report_id: 'r-oct', project_id: 'p1', sheet_id: SHEET, gid: null, updated_at: '2026-11-02T09:00:00.000Z' }] }, LOG = []; let seqId = 0;
   const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'access-control-expose-headers': '*' };
   await page.exposeFunction('__dbGet', () => JSON.parse(JSON.stringify(DB)));
   await page.exposeFunction('__dbLog', () => LOG.slice());
+  await page.exposeFunction('__dbSet', (t, rows) => { DB[t] = rows; });
   await page.route('**/rest/v1/**', async route => {
     const req = route.request(), m = req.method(), u = new URL(req.url());
     if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     const table = u.pathname.split('/rest/v1/')[1];
     const f = []; u.searchParams.forEach((v, k) => { if (/^eq\./.test(v)) f.push([k, v.slice(3)]); });
+    const conflict = u.searchParams.get('on_conflict'), order = u.searchParams.get('order') || '', limit = +u.searchParams.get('limit') || 0;
     LOG.push({ t: table, op: m === 'POST' ? 'insert' : m === 'PATCH' ? 'update' : m === 'DELETE' ? 'delete' : 'select', f });
     const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
     const T = DB[table] = DB[table] || [], hit = r => f.every(([k, v]) => String(r[k]) === String(v));
     const send = (status, data) => route.fulfill({ status, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: data === undefined ? '' : JSON.stringify(data) });
     if (m === 'POST') {
       const body = JSON.parse(req.postData() || '{}');
-      const rows = (Array.isArray(body) ? body : [body]).map(r => Object.assign({ id: 'rep' + (++seqId), published_at: new Date().toISOString() }, r));
-      T.push(...rows);
+      const rows = (Array.isArray(body) ? body : [body]).map(r => conflict ? Object.assign({}, r) : Object.assign({ id: 'rep' + (++seqId), published_at: new Date().toISOString() }, r));
+      rows.forEach(r => { const i = conflict ? T.findIndex(x => String(x[conflict]) === String(r[conflict])) : -1; if (i >= 0) T[i] = Object.assign(T[i], r); else T.push(r); });
       await new Promise(r => setTimeout(r, 150));                       // сервер отвечает не мгновенно
       return send(201, one ? rows[0] : rows);
     }
     if (m === 'PATCH') { const p = JSON.parse(req.postData() || '{}'); T.filter(hit).forEach(r => Object.assign(r, p)); return send(204); }
     if (m === 'DELETE') { return send(204); }
-    const d = T.filter(hit); return send(200, one ? (d[0] || null) : d);
+    let d = T.filter(hit);
+    if (/^updated_at\.desc/.test(order)) d = d.slice().sort((a, b) => a.updated_at < b.updated_at ? 1 : -1);
+    if (limit) d = d.slice(0, limit);
+    return send(200, one ? (d[0] || null) : d);
   });
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1300);
@@ -121,7 +128,7 @@ const SETUP = ({ seed }) => {
 
   console.log('\n[A] окно «Отчёт»: таблица — главный путь, ссылка и прошлый месяц подставлены');
   await page.evaluate(() => pdNewReport('SMM'));
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => (document.getElementById('smg-url') || {}).value, null, { timeout: 3000 }).catch(() => {});
   const A = await modal();
   const exp = await page.evaluate(() => { const d = new Date(), y = d.getFullYear(), m = d.getMonth();
     const p = n => String(n).padStart(2, '0'), a = new Date(y, m - 1, 1), z = new Date(y, m, 0);
@@ -129,7 +136,7 @@ const SETUP = ({ seed }) => {
     return { from: a.getFullYear() + '-' + p(a.getMonth() + 1) + '-01', to: z.getFullYear() + '-' + p(z.getMonth() + 1) + '-' + p(z.getDate()), period: MON[a.getMonth()] + ' ' + a.getFullYear() }; });
   console.log('    ' + JSON.stringify(A));
   ok('два способа: из таблицы (выбран) и вручную', A.modes.join() === 'gs*,manual', A.modes);
-  ok('ссылка подставлена из прошлого отчёта проекта', A.url === 'https://docs.google.com/spreadsheets/d/' + SHEET + '/edit', A.url);
+  ok('ссылка подставлена из прошлого отчёта проекта (из хранилища ссылок агентства)', A.url === 'https://docs.google.com/spreadsheets/d/' + SHEET + '/edit', A.url);
   ok('по умолчанию — прошлый месяц целиком', A.from === exp.from && A.to === exp.to, [A.from, A.to, exp]);
   ok('период назван месяцем', A.period === exp.period, [A.period, exp.period]);
   ok('кнопка сначала загружает таблицу', /Загрузить/.test(A.go), A.go);
@@ -178,6 +185,7 @@ const SETUP = ({ seed }) => {
       m: p && p.metrics, prev: p && p.prev, rubrics: ((p && p.rubrics) || []).map(x => x.name + ':' + x.posts),
       meta: _smmMeta && _smmMeta.id, tab: _smmTab, step: _smmStep,
       steps: (window._smmSteps || []).map(s => s.t),
+      link: (await window.__dbGet()).report_sources.find(x => r && x.report_id === r.id) || null,
       updates: (await window.__dbLog()).filter(l => l.op === 'update').map(l => l.f.map(f => f.join('=')).join()),
       toasts: window.__toasts.slice(),
       cards: (PROJECTS[0]._reports || []).filter(x => x.kind === 'SMM').map(x => String(x.id)) };
@@ -185,7 +193,8 @@ const SETUP = ({ seed }) => {
   console.log('    ' + JSON.stringify({ n: C.n, title: C.title, period: C.period, source: C.source, reels: C.reels, posts: C.posts, meta: C.meta, steps: C.steps, updates: C.updates }));
   ok('создан один SMM-отчёт', C.n === 1 && C.kind === 'SMM', C);
   ok('заголовок и период', C.title === 'SMM · Ноябрь 2026' && C.period === 'Ноябрь 2026', [C.title, C.period]);
-  ok('источник запомнен: таблица и даты, без лишнего', C.source && C.source.type === 'gsheet' && C.source.id === SHEET && C.source.from === '2026-11-01' && C.source.to === '2026-11-30' && C.source.n === 4 && !('url' in C.source), C.source);
+  ok('в отчёте — только лист и даты, ссылки на таблицу нет (отчёт читает клиент)', C.source && C.source.type === 'gsheet' && C.source.from === '2026-11-01' && C.source.to === '2026-11-30' && C.source.n === 4 && !('id' in C.source) && !('gid' in C.source) && !('url' in C.source) && JSON.stringify(C.source).indexOf(SHEET) < 0, C.source);
+  ok('ссылка сохранена отдельно — в хранилище агентства', C.link && C.link.sheet_id === SHEET && C.link.project_id === 'p1', C.link);
   ok('Reels лежат в reels, карусель и пост — в posts с форматом', C.reels.length === 2 && C.posts.length === 2 && C.posts.some(x => x[0] === 'Сценарий 7' && x[1] === 'carousel') && C.posts.some(x => x[0] === 'Пост, с запятой' && x[1] === 'post'), [C.reels, C.posts]);
   const R = C.reel || {};
   ok('числа разобраны: «10 559» → 10559, «518» → 518', R.reach === 10559 && R.likes === 518 && R.comments === 17 && R.saves === 749 && R.shares === 469 && R.gain === 52, R);
@@ -267,6 +276,30 @@ const SETUP = ({ seed }) => {
   ok('сказали, что изменилось', E.toasts.some(t => /Обновлено/.test(t)), E.toasts);
   await page.evaluate(async () => { await smmClose(); });
 
+  console.log('\n[L] ссылка не сохранилась — «Обновить» берёт её из поля и запоминает');
+  const L = await page.evaluate(async ({ SHEET }) => {
+    const rid = (await window.__dbGet()).reports.find(r => r.payload && r.payload.source && r.payload.period === 'Ноябрь 2026').id;
+    await window.__dbSet('report_sources', []); smgForget();
+    const row = (await window.__dbGet()).reports.find(r => r.id === rid);
+    openSMM(row); smmTab('data'); smmWzSet(0);
+    await new Promise(r => setTimeout(r, 400));
+    const inp = document.getElementById('smg-rlink'), open = !!document.querySelector('#smg-src a[href*="docs.google.com"]');
+    document.querySelector('#smg-src [onclick^="smgRefresh"]').click();
+    await new Promise(r => setTimeout(r, 200));
+    const t1 = window.__toasts.slice(-1)[0];
+    document.getElementById('smg-rlink').value = 'https://docs.google.com/spreadsheets/d/' + SHEET + '/edit';
+    document.querySelector('#smg-src [onclick^="smgRefresh"]').click();
+    await new Promise(r => setTimeout(r, 1500));
+    const saved = (await window.__dbGet()).report_sources.find(x => x.report_id === rid) || null;
+    const openAfter = !!document.querySelector('#smg-src a[href*="docs.google.com"]');
+    await smmClose();
+    return { input: !!inp, open, t1, saved, openAfter, toast: window.__toasts.slice(-1)[0] };
+  }, { SHEET });
+  console.log('    ' + JSON.stringify(L));
+  ok('без ссылки — поле для неё вместо «Открыть таблицу»', L.input && !L.open, L);
+  ok('пустое поле: подсказали вставить ссылку', /Вставьте ссылку/.test(L.t1 || ''), L.t1);
+  ok('вставили — обновилось и ссылка запомнилась', /Обновлено/.test(L.toast || '') && L.saved && L.saved.sheet_id === SHEET && L.openAfter, L);
+
   console.log('\n[F] ошибки — понятным языком, отчёт не создаётся');
   const before = await page.evaluate(async () => (await window.__dbGet()).reports.length);
   const tryLoad = async (url, from, to) => {
@@ -326,11 +359,14 @@ const SETUP = ({ seed }) => {
     const row = (await window.__dbGet()).reports.find(r => r.payload && r.payload.source && r.payload.period === 'Ноябрь 2026');
     const u = ctUnits(row, { name: 'CHAQQON' });
     const reel = u.find(x => x.title === 'Первый рилс') || {};
-    const norm = smmNormalize(row.payload);
+    const norm = smmNormalize(Object.assign({}, row.payload, { source: Object.assign({ id: 'x'.repeat(30), gid: 1 }, row.payload.source) }));
+    const logN = (await window.__dbLog()).length; smgForget();
     openSMM(row, true);
+    await new Promise(r => setTimeout(r, 300));
     const pres = document.querySelector('#ov-smm .smm-body');
     const res = { snap: reel.snapshotAt === row.payload.source.at, units: u.length, kinds: u.map(x => x.kind).sort().join(), reelAt: reel.publishedAt, mature: reel.mature, okAll: u.every(x => x.ok),
-      keep: !!norm.source && norm.source.id === row.payload.source.id, has: smmHasData(row), tab: _smmTab,
+      keep: !!norm.source && norm.source.from === row.payload.source.from && !('id' in norm.source) && !('gid' in norm.source), has: smmHasData(row), tab: _smmTab,
+      clientAsked: (await window.__dbLog()).slice(logN).some(l => l.t === 'report_sources'),
       presTxt: pres ? pres.textContent.length : 0, xss: window.__xss || null, img: pres ? pres.querySelectorAll('img[src="x"]').length : -1 };
     return res;
   });
@@ -339,7 +375,8 @@ const SETUP = ({ seed }) => {
   ok('контент-аналитика получила дату публикации — ноябрьский пост зрелый', I.reelAt === '2026-11-01' && I.mature === 'mature', I);
   ok('зрелость — на момент последнего чтения таблицы', I.snap, I);
   ok('ни одна публикация не отбракована правилами', I.okAll, I);
-  ok('источник переживает открытие и сохранение отчёта', I.keep, I);
+  ok('источник переживает открытие и сохранение, а ссылку нормализатор в отчёт не пропускает', I.keep, I);
+  ok('режим клиента ссылку на таблицу даже не запрашивает', !I.clientAsked, I);
   ok('клиент: отчёт открывается презентацией', I.has && I.tab === 'preview' && I.presTxt > 200, I);
   ok('клиент: разметка из таблицы не исполняется', !I.xss && I.img === 0, I);
   await page.evaluate(async () => { await smmClose(); });
