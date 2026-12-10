@@ -43,9 +43,10 @@ window.__plFake = function(seed){
     async delCat(i){ window.__plCalls.push(['delCat',i]); db.cats=db.cats.filter(c=>c.id!==i); db.tasks.forEach(t=>{ if(t.category_id===i) t.category_id=null; }); },
     /* откуда задача пришла в колонку (последний перенос) — как select из planner_task_moves */
     async lastFrom(tid,cid){ window.__plCalls.push(['lastFrom',tid,cid]); const m=db.moves.filter(x=>x.task_id===tid&&x.to_column===cid); return m.length?m[m.length-1].from_column:null; },
-    /* рабочие задачи — как запрос к project_tasks: свои, не сделанные, срок не позже сегодня */
+    /* рабочие задачи — как запрос к project_tasks: свои (исполнитель или в составе), не сделанные, срок не позже сегодня, проект не в архиве */
     async work(uid,today){ window.__plCalls.push(['work',uid,today]); if(window.__plWorkErr) throw new Error(window.__plWorkErr);
-      return clone((window.__plWork||[]).filter(r=>r.assignee_id===uid&&r.status!=='done'&&r.due_date&&r.due_date<=today)); },
+      return clone((window.__plWork||[]).filter(r=>(r.assignee_id===uid||(Array.isArray(r.assignees)&&r.assignees.indexOf(uid)>=0))
+        &&r.status!=='done'&&r.due_date&&r.due_date<=today&&!(r.projects&&['done','archived','closed'].indexOf(r.projects.status)>=0))); },
     async reorderCats(ids){ window.__plCalls.push(['reorderCats',ids.slice()]); ids.forEach((x,k)=>{ db.cats.find(c=>c.id===x).idx=k; }); return clone(db.cats); }
   };
   Object.assign(PL_IO, io);                                              // кабинет ходит в базу только через PL_IO

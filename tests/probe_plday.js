@@ -25,7 +25,11 @@
    После полуночи (11.12 00:05): открытые из плана 10.12 без срока — «не успели» (d7 d1 d11),
    со сроком 10.12 — уже «просрочено» (d10 d4): каждая задача — в одной группе.
    Рабочие задачи: w2 (08.12, просрочена) раньше w1 (сегодня 15:00); архивный проект, сделанная,
-   чужая и будущая — не видны. */
+   чужая и будущая — не видны; w8 — человек в составе, а не основной исполнитель — видна.
+   [G]: d6 в план → 6656 + 1024 = 7680; наверх мышью над d7 (2048) → 1024;
+   ничья d1 = d10 = 3072 и Alt+↓ на d7 → перенумерация всего плана по порядку
+   (d3 512→1024, d6 1024→2048, d7→3072, d1→4096, d10→5120, …), затем d7 между d1 и d10 → 4608;
+   две быстрые записи подряд → max плана 8192 (8 строк × 1024) → 9216 и 10240. */
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -204,6 +208,77 @@ const NOW = '2026-12-10T12:00:00+05:00';
     return __plCalls.filter(c => c[0] === 'work').length - n; });
   ok('перерисовки не дёргают базу за рабочими задачами чаще раза в минуту', E4 === 0, E4);
 
+  console.log('\n[G] после ревью: откуда пришла, гонки, перетаскивание, поиск, ничьи');
+  const G1 = await page.evaluate(async () => {
+    const col = () => __plDB.cols.find(c => c.id === __plDB.tasks.find(x => x.id === 'd6').column_id).name;
+    await plDaySet('d6', true); await new Promise(z => setTimeout(z, 100));
+    const r = { pos: __plDB.tasks.find(x => x.id === 'd6').my_day_pos };
+    await plDayDone('d6'); r.c1 = col(); await plDayDone('d6'); r.c2 = col();
+    /* d2 ни разу не переносилась: истории нет, пока перенос в «Готово» не дойдёт до базы */
+    const col2 = () => __plDB.cols.find(c => c.id === __plDB.tasks.find(x => x.id === 'd2').column_id).name;
+    const orig = PL_IO.updTask; PL_IO.updTask = async (i, p) => { await new Promise(z => setTimeout(z, 300)); return orig(i, p); };
+    plDayDone('d2'); await new Promise(z => setTimeout(z, 30)); plDayDone('d2');            // двойной клик при медленной сети
+    await new Promise(z => setTimeout(z, 1200)); PL_IO.updTask = orig; r.c3 = col2(); r.done3 = !!__plDB.tasks.find(x => x.id === 'd2').completed_at;
+    return r;
+  });
+  ok('d6 в план — порядок 6656 + 1024 = 7680', G1.pos === 7680, G1);
+  ok('d6 из «Сегодня»: сделано → «Готово», сняли → обратно в «Сегодня»', G1.c1 === 'Готово' && G1.c2 === 'Сегодня', G1);
+  ok('двойной клик по d2 при медленной сети: сделано и снято — задача снова в «Сегодня», не во «Входящих»', G1.c3 === 'Сегодня' && !G1.done3, G1);
+  const ord = () => page.evaluate(() => [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].map(e => e.dataset.tid));
+  let O = await ord();
+  ok('план сейчас: d7 d10 d1 d4 d11, запись из поля, d6', O.length === 7 && JSON.stringify(O.slice(0, 5)) === '["d7","d10","d1","d4","d11"]' && O[6] === 'd6', O);
+  /* перетаскивание событиями браузера с настоящими координатами: строка d6 → пустое место под ней */
+  const dropped = await page.evaluate(async () => {
+    __plCalls.length = 0; let drops = 0; document.addEventListener('drop', () => { drops++; }, { capture: true, once: true });
+    const row = document.querySelector('.pl-dlist .pl-drow[data-tid="d6"]'), list = document.querySelector('.pl-dplan .pl-dlist');
+    const rb = row.getBoundingClientRect(), lb = list.getBoundingClientRect(), dt = new DataTransfer();
+    const ev = (el, type, y) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: rb.left + 40, clientY: y }));
+    ev(row, 'dragstart', rb.top + 10); await new Promise(z => setTimeout(z, 20));
+    ev(list, 'dragover', rb.bottom - 2); ev(list, 'dragover', lb.bottom - 3);
+    ev(list, 'drop', lb.bottom - 3); ev(row, 'dragend', lb.bottom - 3);
+    await new Promise(z => setTimeout(z, 200));
+    return drops === 1 && !document.querySelector('.pl-dins') && !document.querySelector('.pl-drow.dragging');
+  });
+  const G4 = await page.evaluate(() => ({ writes: __plCalls.filter(c => c[0] === 'updTask').length, pos: __plDB.tasks.find(x => x.id === 'd6').my_day_pos }));
+  ok('последнюю строку отпустили мышью на её же месте — порядок не изменился, записи нет', dropped && G4.writes === 0 && G4.pos === 7680, { G4, dropped });
+  await page.dragAndDrop('.pl-dlist .pl-drow[data-tid="d6"]', '.pl-dlist .pl-drow[data-tid="d7"]', { sourcePosition: { x: 120, y: 10 }, targetPosition: { x: 120, y: 3 } });
+  await page.waitForTimeout(250); O = await ord();
+  const G5 = await page.evaluate(() => __plDB.tasks.find(x => x.id === 'd6').my_day_pos);
+  ok('перетащили d6 мышью наверх — над d7: 2048 − 1024 = 1024', G5 === 1024 && O[0] === 'd6' && O[1] === 'd7', { G5, O });
+  const G3 = await page.evaluate(async () => { plSetQ('подар'); await new Promise(z => setTimeout(z, 300));
+    const r = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].map(e => e.dataset.tid); plSetQ(''); await new Promise(z => setTimeout(z, 300)); return r; });
+  ok('поиск в «Моём дне» сужает план сразу: «подар» — только d10', JSON.stringify(G3) === '["d10"]', G3);
+  const G6 = await page.evaluate(async () => {
+    __plDB.tasks.find(x => x.id === 'd1').my_day_pos = 3072; await plLoad(true); plPaint();       // ничья d1 и d10
+    const r = { before: [...document.querySelectorAll('.pl-dlist .pl-drow')].map(e => e.dataset.tid) };
+    const row = document.querySelector('.pl-dlist .pl-drow[data-tid="d7"]'); row.focus();
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true })); await new Promise(z => setTimeout(z, 300));
+    const P = id => __plDB.tasks.find(x => x.id === id).my_day_pos;
+    r.after = [...document.querySelectorAll('.pl-dlist .pl-drow')].map(e => e.dataset.tid); r.p7 = P('d7'); r.p1 = P('d1'); r.p10 = P('d10'); r.p3 = P('d3');
+    return r;
+  });
+  ok('ничья d1 = d10 = 3072: Alt+↓ на d7 — план перенумерован (d3 1024 … d1 4096, d10 5120), d7 встал между ними: 4608',
+    G6.p3 === 1024 && G6.p1 === 4096 && G6.p10 === 5120 && G6.p7 === 4608 && JSON.stringify(G6.after.slice(0, 4)) === '["d6","d1","d7","d10"]', G6);
+  const G7 = await page.evaluate(async () => {
+    const orig = PL_IO.addTask; PL_IO.addTask = async r => { await new Promise(z => setTimeout(z, 200)); return orig(r); };
+    __plCalls.length = 0; let inp = document.getElementById('pl-dadd');
+    inp.value = 'Первое'; plQuickKey({ key: 'Enter', preventDefault() {}, target: inp });
+    inp = document.getElementById('pl-dadd'); inp.value = 'Второе'; plQuickKey({ key: 'Enter', preventDefault() {}, target: inp });
+    await new Promise(z => setTimeout(z, 600)); PL_IO.addTask = orig;
+    return __plCalls.filter(c => c[0] === 'addTask').map(c => c[1].my_day_pos);
+  });
+  ok('две быстрые записи в план подряд при медленной сети — разные места в конце: 9216 и 10240', JSON.stringify(G7) === '[9216,10240]', G7);
+  const G8 = await page.evaluate(async () => {
+    window.__plWork.push({ id: 'w8', title: 'Съёмка', status: 'todo', assignee_id: 'u2', assignees: ['u2', 'u1'], due_date: '2026-12-10', project_id: 'p1', projects: { name: 'Проект А', status: 'active' } });
+    await plWorkLoad(true); plPaint();
+    const r = { ids: [...document.querySelectorAll('.pl-wrow')].map(e => e.dataset.wid), role: document.querySelector('.pl-card') ? 1 : 0 };
+    window.__plWork.pop(); await plWorkLoad(true); plPaint(); return r;
+  });
+  ok('по работе — и задачи, где человек в составе, а не основной исполнитель', G8.ids.indexOf('w8') >= 0, G8);
+  const G9 = await page.evaluate(async () => { plSetView('board'); await new Promise(z => setTimeout(z, 100));
+    const c = document.querySelector('.pl-card.has-sun'); const r = { role: c && c.getAttribute('role'), sun: !!(c && c.querySelector('button.pl-sun')) }; plSetView('day'); return r; });
+  ok('карточка — не «кнопка в кнопке»: карточка — группа, а не кнопка; ☀ — отдельная кнопка', G9.role === 'group' && G9.sun, G9);
+
   console.log('\n[F] полночь, люди, без «готово»');
   const F1 = await page.evaluate(async () => { PL.nowOverride = '2026-12-11T00:05:00+05:00'; plPaint(); await new Promise(z => setTimeout(z, 100)); return 1; });
   V = await view();
@@ -216,12 +291,15 @@ const NOW = '2026-12-10T12:00:00+05:00';
     window.tMe = () => ({ id: 'u2', full_name: 'Б', role: 'member', agency_id: 'AG', permissions: {} });
     plForget(); await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100));
     r.v2 = PL.view; r.work2 = PL.work.items.length; r.workUid = PL.work.uid;
+    plSetView('day'); await new Promise(z => setTimeout(z, 200));
+    r.w2 = [...document.querySelectorAll('.pl-wrow')].map(e => e.dataset.wid);
+    plSetView('board');
     window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
     plForget(); await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100)); r.v1 = PL.view;
     return r;
   });
   ok('вид запоминается для каждого человека: у первого — «Мой день», у второго — доска', F2.saved === 'day' && F2.v2 === 'board' && F2.v1 === 'day', F2);
-  ok('после смены человека рабочих задач прежнего нет', F2.work2 === 0 && F2.workUid !== 'u1', F2);
+  ok('после смены человека рабочих задач прежнего нет, а в его «Моём дне» — только его: w5', F2.work2 === 0 && F2.workUid !== 'u1' && JSON.stringify(F2.w2) === '["w5"]', F2);
   const F3 = await page.evaluate(async () => {
     __plDB.cols.forEach(c => { c.is_done = false; }); await plLoad(true); plPaint(); window.__toasts = [];
     const r = document.querySelector('.pl-dplan .pl-drow:not(.done) .pl-dchk'); __plCalls.length = 0; r.click(); await new Promise(z => setTimeout(z, 100));
