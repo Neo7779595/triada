@@ -266,24 +266,24 @@ const SETUP = ({ seed }) => {
     const b = document.querySelector('#ov-smm .smm-body'), txt0 = b.textContent.replace(/\s+/g, ' ');
     const inp = [...b.querySelectorAll('input[oninput*="smmSetGen"]')].map(i => /'(\w+)'/.exec(i.getAttribute('oninput'))[1]);
     const cards = [...b.querySelectorAll('.smg-tc')].map(c => c.textContent.replace(/\s+/g, ' ').trim());
-    const sv = b.querySelector('input[oninput*="stories_views"]'); sv.value = '5 000'; sv.dispatchEvent(new Event('input'));
+    const sv = b.querySelector('input[oninput*="stories_views_extra"]'); sv.value = '5 000'; sv.dispatchEvent(new Event('input'));
     await new Promise(r => setTimeout(r, 1200));
     const r = (await window.__dbGet()).reports.find(x => x.id === _smmMeta.id), m = r.payload.metrics;
     await smmTab('preview'); await new Promise(r => setTimeout(r, 200));
     const pres = document.querySelector('#ov-smm .smm-rep01'), ptxt = pres ? pres.textContent.replace(/\s+/g, ' ') : '';
     await smmTab('data'); smmWzSet(1);
-    return { inp, cards, txt0, sv: m.stories_views, tv: m.total_views, hint: (document.querySelector('.smm-wz-head p') || {}).textContent, ptxt };
+    return { inp, cards, txt0, sv: m.stories_views_extra, leak: m.stories_views, tv: m.total_views, hint: (document.querySelector('.smm-wz-head p') || {}).textContent, ptxt };
   });
   console.log('    ' + JSON.stringify(D.cards));
   await page.waitForTimeout(300); await page.screenshot({ path: '/tmp/work/shot_smmgs_totals.png', fullPage: false });
   await page.evaluate(() => smmTab('preview')); await page.waitForTimeout(1600);
   await page.screenshot({ path: '/tmp/work/shot_smmgs_pres01.png', clip: await page.evaluate(() => { const b = document.querySelector('#ov-smm .smm-rep01').getBoundingClientRect(); return { x: b.x, y: Math.max(0, b.y), width: b.width, height: Math.min(b.height, 1400) }; }) });
   await page.evaluate(() => { smmTab('data'); smmWzSet(1); });
-  ok('руками — только сторис, подписчики и прирост; охвата, просмотров, кол-ва сторис нет', D.inp.sort().join() === 'followers_manual,stories_views,subscribers_current', D.inp);
+  ok('руками — только сторис, подписчики и прирост; охвата, просмотров, кол-ва сторис нет', D.inp.sort().join() === 'followers_manual,stories_views_extra,subscribers_current', D.inp);
   ok('охват по форматам: всего 21 749 · Reels 11 559 · Карусели 7 826 · Посты 2 364', D.cards.some(c => /Всего охват.*21[\s ]749/.test(c)) && D.cards.some(c => /^Reels.*11[\s ]559/.test(c)) && D.cards.some(c => /^Карусели.*7[\s ]826/.test(c)) && D.cards.some(c => /^Посты.*2[\s ]364/.test(c)), D.cards);
   ok('просмотры по форматам: всего 39 500 · Reels 21 500 · Карусели 15 000 · Посты 3 000', D.cards.some(c => /Всего просмотров.*39[\s ]500/.test(c)) && D.cards.some(c => /^Reels.*21[\s ]500/.test(c)) && D.cards.some(c => /^Карусели.*15[\s ]000/.test(c)) && D.cards.some(c => /^Посты.*3[\s ]000/.test(c)), D.cards);
   ok('частоты нет, публикаций за период — 4', !/Частота/.test(D.txt0) && /Публикаций за период\s*авто\s*4/i.test(D.txt0), D.txt0.slice(0, 900));
-  ok('просмотры сторис сохранились отдельно и в итог не вошли', D.sv === 5000 && D.tv === 39500, [D.sv, D.tv]);
+  ok('просмотры сторис сохранились отдельно и в итог не вошли', D.sv === 5000 && D.tv === 39500 && D.leak === null, [D.sv, D.tv, D.leak]);
   ok('подсказка: всё из таблицы', /из таблицы/.test(D.hint || ''), D.hint);
   ok('презентация: Reels / Карусели / Посты, просмотры сторис отдельно, без частоты и Stories', /Карусели/.test(D.ptxt) && /Просмотры сторис/.test(D.ptxt) && !/Частота/.test(D.ptxt) && !/Stories/.test(D.ptxt) && /Охват и просмотры по форматам/.test(D.ptxt), D.ptxt.slice(0, 700));
 
@@ -300,7 +300,7 @@ const SETUP = ({ seed }) => {
     const p = (await window.__dbGet()).reports.find(x => x.id === rid).payload;
     const all = p.reels.concat(p.posts);
     return { titles: all.map(x => x.title).sort(), reel: all.find(x => x.title === 'Первый рилс'), manual: all.find(x => x.title === 'Ручной'), car: all.find(x => x.title === 'Карусель про кейс'),
-      n: p.source.n, at: p.source.at, tv: p.metrics.total_views, sv: p.metrics.stories_views, subs: p.metrics.subscribers_current, reach: p.metrics.reels_reach, toasts: window.__toasts.slice(-2) };
+      n: p.source.n, at: p.source.at, tv: p.metrics.total_views, sv: p.metrics.stories_views_extra, subs: p.metrics.subscribers_current, reach: p.metrics.reels_reach, toasts: window.__toasts.slice(-2) };
   });
   console.log('    ' + JSON.stringify({ titles: E.titles, n: E.n, toasts: E.toasts }));
   ok('публикации из таблицы заменены свежими', E.titles.join('|') === ['Карусель про кейс', 'Новый рилс', 'Первый рилс', 'Пост, с запятой', 'Ручной'].sort().join('|'), E.titles);
@@ -447,12 +447,23 @@ const SETUP = ({ seed }) => {
     const st = smgParse(HEAD + '\n06.11.2026,Сторис дня,С9,,,,,Сторис,,,900,1,0,0,0,0', '2026-11-01', '2026-11-30');
     const nv = smgParse(HEAD0 + '\n07.11.2026,Без просмотров,С7,,,,,Reels,,,1 200,10,1,1,1,1', '2026-11-01', '2026-11-30');
     const pl0 = smmEmptyPayload(); pl0.source = { type: 'gsheet' }; nv.items.forEach(it => smgPut(pl0, it)); smgComputeTotals(pl0);
-    return { noV: [pl0.metrics.total_reach, pl0.metrics.total_views, pl0.metrics.reels_views], nums, stN: st.items.length, stSkip: st.skip.fmt, n: r.items.length, rubrics: pl.rubrics.map(x => x.name + ':' + x.posts).sort(), proto: ({}).n === undefined && ({}).reach === undefined, crash, big: big.err || null };
+    pl0.metrics.stories_views_extra = 5000; smgComputeTotals(pl0);
+    const lbViews = SMM_LB_METRICS.find(x => x.k === 'views').get(pl0.metrics);
+    const leak = { total: smmTotalViews(pl0.metrics), lb: lbViews, pjh: pjhMetVal('views', pl0.metrics) };
+    const subs = ['9 740', '9.740', '9,740', '12'].map(smgSubsNum).concat([
+      smgSubsOf(',Подписчики сейчас:\n,Instagram · 9 740\n'), smgSubsOf('a,b\n,Подписчики сейчас\n,Instagram,"9,74"\n')]);
+    const part = smmEmptyPayload(); part.source = { type: 'gsheet' };
+    part.reels.push({ title: 'a', reach: 100, views: 900 }, { title: 'b', reach: 100, views: null });
+    _smmCur = part; const partHTML = smgTotalsHTML((n, t, note, body) => body); _smmCur = null;
+    return { leak, subs, part: /по 1 из 2 публикаций/.test(partHTML), noV: [pl0.metrics.total_reach, pl0.metrics.total_views, pl0.metrics.reels_views], nums, stN: st.items.length, stSkip: st.skip.fmt, n: r.items.length, rubrics: pl.rubrics.map(x => x.name + ':' + x.posts).sort(), proto: ({}).n === undefined && ({}).reach === undefined, crash, big: big.err || null };
   }, { HEAD: HEAD0, HEAD0 });
   ok('рубрики «__proto__» и «constructor» — обычные рубрики', K.rubrics.join() === '__proto__:1,constructor:1', K.rubrics);
   ok('прототип объектов не тронут, аналитика не падает', K.proto && !K.crash, K);
   ok('отрицательный и астрономический охват — не публикация', K.n === 2, K.n);
   ok('числа в разных локалях: «10,559» и «1,234,567» — тысячи, «1.234,5» — тысячи с дробью, «34,0» — дробь', JSON.stringify(K.nums) === JSON.stringify([10559, 1234567, 1234.5, 34, 16.4, 10559, 78, null, null]), K.nums);
+  ok('сторис вне итога и без колонки «Просмотры»: ни итог, ни рейтинг, ни история не показывают 5000', !K.leak.total && !K.leak.lb && !K.leak.pjh, K.leak);
+  ok('подписчики — целое: «9 740», «9.740», «9,740» → 9740; одной ячейкой и с двоеточием находятся; «9,74» — не число подписчиков', JSON.stringify(K.subs) === '[9740,9740,9740,12,9740,null]', K.subs);
+  ok('просмотры есть не у всех публикаций — так и подписано «по 1 из 2»', K.part, K.part);
   ok('таблица без колонки «Просмотры»: охват есть, просмотров нет (не ноль)', JSON.stringify(K.noV) === '[1200,null,null]', K.noV);
   ok('формат не из шаблона («Сторис») не попадает в посты, а считается пропущенным', K.stN === 0 && K.stSkip === 1, K);
   ok('больше 1000 публикаций за период — просим сузить даты', /сузьте даты/.test(K.big || ''), K.big);

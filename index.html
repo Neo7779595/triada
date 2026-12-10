@@ -36355,6 +36355,7 @@ function smmEmptyPayload(){
       reels_reach:null, stories_reach:null, reels_views:null, stories_views:null,
       posts_views:null, posts_reach:null, total_views:null, total_reach:null, content_total:null,
       followers:null, followers_manual:null, followers_prev:null, subscribers_current:null, ad_creatives:null, frequency:null,
+      stories_views_extra:null,   // отчёт из таблицы: просмотры сторис руками, вне итогов (старые расчёты этот ключ не знают)
       er:null, lr:null, tr:null, shr:null, sr:null },
     prev:{ followers:null, er:null, lr:null, tr:null, shr:null, sr:null },
     goals:{ er:null, lr:null, tr:null, shr:null, sr:null },
@@ -37317,7 +37318,8 @@ async function smmSave(viaButton){
    Ссылки на таблицу в отчёте нет: payload клиент читает целиком, а по ссылке
    открылся бы весь план. Она лежит в report_sources — эту таблицу базы видят
    только сотрудники агентства (миграция 20261210090000_report_sources.sql).
-   Просмотров в шаблоне нет: views остаётся пустым, а не нулём. */
+   Просмотры — колонка «Просмотры» после «Охвата»; нет колонки или ячейки —
+   views пустой, а не ноль. */
 const SMG_SHEET='Контент-план';
 const SMG_MAX=5*1024*1024;                     // больше — это не контент-план
 const SMG_ITEMS=1000;                          // публикаций за один отчёт: больше — это не период, а ошибка в датах
@@ -37416,21 +37418,25 @@ function smgParse(text, from, to){
 }
 /* Лист по имени, затем выгрузка. Без cookie: CSV с открытым CORS Google
    отдаёт только по доступу «по ссылке», и это ровно то, что мы просим. */
+/* Один адрес — текст или null: тайм-аут 20 с, больше SMG_MAX не читаем. */
+async function smgGet(u){
+  const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+  const tm=ctl?setTimeout(()=>ctl.abort(),20000):0;
+  try{
+    const res=await fetch(u,{credentials:'omit', cache:'no-store', signal:ctl?ctl.signal:undefined});
+    const len=+(res.headers.get('content-length')||0);
+    if(res.ok && !(len>SMG_MAX)){ const tx=await res.text(); if(tx.length<=SMG_MAX) return tx; }
+  }catch(_e){}
+  finally{ clearTimeout(tm); }
+  return null;
+}
 async function smgFetch(id, gid){
   const base='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id);
   const urls=[base+'/gviz/tq?tqx=out:csv&sheet='+encodeURIComponent(SMG_SHEET),
               base+'/export?format=csv'+(gid!=null&&/^\d{1,12}$/.test(String(gid))?'&gid='+gid:'')];
   let wrong=false;
   for(const u of urls){
-    let text=null;
-    const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
-    const tm=ctl?setTimeout(()=>ctl.abort(),20000):0;
-    try{
-      const res=await fetch(u,{credentials:'omit', cache:'no-store', signal:ctl?ctl.signal:undefined});
-      const len=+(res.headers.get('content-length')||0);
-      if(res.ok && !(len>SMG_MAX)){ const tx=await res.text(); if(tx.length<=SMG_MAX) text=tx; }
-    }catch(_e){}
-    clearTimeout(tm);
+    const text=await smgGet(u);
     if(text==null) continue;
     if(smgHead(adsParseCSV(text.slice(0,200000)))) return {text:text};
     wrong=true;
@@ -37735,8 +37741,8 @@ async function smgLoad(){
   const seq=++_smg.seq; _smg.busy=true; _smg.res=null;
   smgMsg('busy','Читаю лист «'+SMG_SHEET+'»…'); smgModalSync();
   const both=await Promise.all([smgFetch(pr.id, pr.gid), smgFetchSubs(pr.id)]), got=both[0];
-  if(seq!==_smg.seq || !document.getElementById('smg-wrap')) return;
-  _smg.subs=both[1];   // окно закрыли или ссылку сменили — ответ уже не нужен
+  if(seq!==_smg.seq || !document.getElementById('smg-wrap')) return;   // окно закрыли или ссылку сменили — ответ уже не нужен
+  _smg.subs=both[1];
   _smg.busy=false;
   if(got.err){ smgMsg('err', escH(got.err)); smgModalSync(); return; }
   _smg.csv=got.text; _smg.sheet={id:pr.id, gid:pr.gid};
@@ -37746,9 +37752,9 @@ async function smgLoad(){
    посты лежат вместе (posts_*): на этом делении держатся рейтинг, KPI и
    старые отчёты, поэтому три формата считаем на лету и нигде не храним. */
 function smgSplit(pl){
-  const z=()=>({n:0, reach:0, views:0}), s={reel:z(), carousel:z(), post:z(), hasV:false};
-  const add=(f,r)=>{ if(!r) return; const x=s[f]; x.n++; x.reach+=(+r.reach||0);
-    if(r.views!=null && r.views!==''){ x.views+=(+r.views||0); s.hasV=true; } };
+  const z=()=>({n:0, reach:0, views:0}), s={reel:z(), carousel:z(), post:z(), hasV:false, n:0, nV:0};
+  const add=(f,r)=>{ if(!r) return; const x=s[f]; x.n++; s.n++; x.reach+=(+r.reach||0);
+    if(r.views!=null && r.views!==''){ x.views+=(+r.views||0); s.hasV=true; s.nV++; } };
   ((pl&&pl.reels)||[]).forEach(r=>add('reel',r));
   ((pl&&pl.posts)||[]).forEach(r=>add(smmFmtOf(r,'post'),r));
   return s;
@@ -37756,8 +37762,8 @@ function smgSplit(pl){
 /* Итоги отчёта из таблицы. Всё берётся из строк контент-плана: охват и
    просмотры — суммы по Reels, каруселям и постам, «всего контента» — число
    публикаций. Сторис в контент-плане нет: ни остатка, ни количества, ни
-   частоты. Просмотры сторис — отдельное поле (stories_views), руками и по
-   желанию, в итог просмотров не входят. */
+   частоты. Просмотры сторис — отдельное поле (stories_views_extra), руками и
+   по желанию, в итог просмотров не входят. */
 function smgComputeTotals(pl){
   const m=pl.metrics, reels=pl.reels||[], posts=pl.posts||[], sp=smgSplit(pl);
   const N=v=>(v==null||v==='')?null:(+v), n=reels.length+posts.length;
@@ -37766,29 +37772,38 @@ function smgComputeTotals(pl){
   m.reels_views=sp.hasV?sp.reel.views:null; m.posts_views=sp.hasV?(sp.carousel.views+sp.post.views):null;
   m.total_reach=n?(m.reels_reach+m.posts_reach):null;
   m.total_views=sp.hasV?(m.reels_views+m.posts_views):null;
-  m.stories_count=null; m.stories_reach=null; m.frequency=null;
+  /* stories_views у таблицы пустой всегда: старые запасные расчёты (рейтинг,
+     KPI, итог отчёта без колонки «Просмотры») складывают его с Reels и
+     постами. Ручные просмотры сторис живут в stories_views_extra. */
+  m.stories_count=null; m.stories_reach=null; m.stories_views=null; m.frequency=null;
   m.content_total=n;
   const gain=reels.concat(posts).reduce((a,r)=>a+(+(r&&r.gain)||0),0), man=N(m.followers_manual);
   m.followers=(man!=null)?man:(gain>0?gain:null);
 }
 /* «Подписчики сейчас» из листа «Справочник»: под подписью строка «Instagram ·
    число». Нет листа или строки — null, поле останется ручным. */
+/* Подписчики — целое: «9 740», «9.740», «9,740» — это 9740, а не 9,74. */
+function smgSubsNum(v){
+  const t=String(v==null?'':v).trim();
+  if(/^\d{1,3}([\s.,\u00a0\u202f]\d{3})+$/.test(t)) return +t.replace(/\D/g,'');
+  const n=smgNum(t); return (n!=null && Number.isInteger(n)) ? n : null;
+}
 function smgSubsOf(text){
   const rows=adsParseCSV(String(text||'').slice(0,300000));
   for(let i=0;i<rows.length;i++) for(let j=0;j<rows[i].length;j++){
-    if(!/^подписчики сейчас$/i.test(String(rows[i][j]||'').trim())) continue;
+    if(!/^подписчики сейчас:?$/i.test(String(rows[i][j]||'').trim())) continue;
     for(let k=i;k<Math.min(rows.length,i+4);k++){ const r=rows[k];
       for(let c=Math.max(0,j-1);c<Math.min(r.length,j+2);c++){
-        if(/^instagram$/i.test(String(r[c]||'').trim())){ const v=smgNum(r[c+1]); if(v!=null) return v; } } }
+        const cell=String(r[c]||'').trim();
+        if(/^instagram$/i.test(cell)){ const v=smgSubsNum(r[c+1]); if(v!=null) return v; }
+        const one=/^instagram\s*[·:—–-]?\s*(.+)$/i.exec(cell);              // «Instagram · 9 740» одной ячейкой
+        if(one){ const v=smgSubsNum(one[1]); if(v!=null) return v; } } }
   }
   return null;
 }
 async function smgFetchSubs(id){
-  try{
-    const res=await fetch('https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id)+'/gviz/tq?tqx=out:csv&sheet='+encodeURIComponent('Справочник'),{credentials:'omit', cache:'no-store'});
-    if(!res.ok) return null;
-    const tx=await res.text(); return tx.length<=SMG_MAX?smgSubsOf(tx):null;
-  }catch(_e){ return null; }
+  const tx=await smgGet('https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id)+'/gviz/tq?tqx=out:csv&sheet='+encodeURIComponent('Справочник'));
+  return tx==null?null:smgSubsOf(tx);
 }
 /* Итоги — теми же функциями, что считает редактор: они работают с _smmCur,
    поэтому подставляем собранный отчёт на время подсчёта. Подмена синхронная,
@@ -37921,14 +37936,15 @@ function smgTotalsHTML(es){
   const F=[['reel','Reels'],['carousel','Карусели'],['post','Посты']];
   const tr=sp.reel.reach+sp.carousel.reach+sp.post.reach, tv=sp.reel.views+sp.carousel.views+sp.post.views;
   const reach=smgTotCard('Всего охват',f(tr),smgPubl(sp.reel.n+sp.carousel.n+sp.post.n),'',true)
-    +F.map(([k,l])=>smgTotCard(l,f(sp[k].reach),sp[k].n?(pc(sp[k].reach,tr)+' · '+smgPubl(sp[k].n)):'нет публикаций',k)).join('');
+    +F.map(([k,l])=>smgTotCard(l,f(sp[k].reach),sp[k].n?[pc(sp[k].reach,tr),smgPubl(sp[k].n)].filter(Boolean).join(' · '):'нет публикаций',k)).join('');
+  const part=(sp.hasV && sp.nV<sp.n)?('по '+sp.nV+' из '+sp.n+' публикаций'):'по контент-плану';
   const views=sp.hasV
-    ? smgTotCard('Всего просмотров',f(tv),'по контент-плану','',true)+F.map(([k,l])=>smgTotCard(l,f(sp[k].views),sp[k].n?pc(sp[k].views,tv):'нет публикаций',k)).join('')
+    ? smgTotCard('Всего просмотров',f(tv),part,'',true)+F.map(([k,l])=>smgTotCard(l,f(sp[k].views),sp[k].n?pc(sp[k].views,tv):'нет публикаций',k)).join('')
     : '';
   const noViews='<div class="smg-note">'+SMG_IC.info+'<span>В таблице нет колонки «Просмотры». Добавьте её сразу после «Охвата» и нажмите «Обновить из таблицы» — просмотры посчитаются сами.</span></div>';
-  const sv=(m.stories_views==null||m.stories_views==='')?'':m.stories_views;
+  const sv=(m.stories_views_extra==null||m.stories_views_extra==='')?'':m.stories_views_extra;
   const stories='<div class="smm-fc"><label>Просмотры сторис<span class="smm-fc-badge calc">по желанию</span></label>'
-    +'<input type="text" inputmode="decimal" value="'+escH(sv)+'" placeholder="0" oninput="smmSetGen(\'stories_views\',this.value)">'
+    +'<input type="text" inputmode="decimal" value="'+escH(sv)+'" placeholder="0" oninput="smmSetGen(\'stories_views_extra\',this.value)">'
     +'<div class="smg-tc-sub">Instagram → Статистика → Просмотры → Истории · в итог не входят</div></div>';
   const subsFromSheet=(src.subs!=null && m.subscribers_current===src.subs);
   const subs=m.subscribers_current==null?'':m.subscribers_current;
@@ -38226,8 +38242,9 @@ function smmConclusionsBlockHTML(){
   }
 
   // 9. Reels vs Сторис
-  const rv=m.reels_views||0, sv=(m.stories_views!=null?m.stories_views:(m.stories_reach||0));
-  if(rv+sv>0 && !(smgIs(_smmCur) && (m.reels_views==null || m.stories_views==null || m.stories_views===''))){   // отчёт из таблицы: Reels со сторис сравниваем, только если сторис вписали
+  const _gs=smgIs(_smmCur), _sx=m.stories_views_extra;
+  const rv=m.reels_views||0, sv=_gs?(+_sx||0):(m.stories_views!=null?m.stories_views:(m.stories_reach||0));
+  if(rv+sv>0 && !(_gs && (m.reels_views==null || _sx==null || _sx===''))){   // отчёт из таблицы: Reels со сторис сравниваем, только если сторис вписали
     const reelsP=Math.round(rv/(rv+sv)*100);
     C.push({tone:reelsP>=55?'pos':reelsP>=35?'warn':'neg',
       title:reelsP>=55?'Reels — основной двигатель просмотров и охвата':reelsP>=35?'Баланс Reels и сторис близок к паритету':'Просмотры держатся на сторис — охват упирается в текущую аудиторию',
@@ -38885,7 +38902,7 @@ function smmCompareStripHTML(norm){
   const defs=[
     ['Подписчики', 'subs',  '#8A8FFF',       'num', 'База аудитории'],
     ['Охват',      'reach', 'var(--pos)',    'num', 'Уникальные аккаунты'],
-    ['Просмотры',  'views', '#4FD1C5',       'num', 'Reels + Stories'],
+    ['Просмотры',  'views', '#4FD1C5',       'num', 'Все просмотры за период'],
     ['Прирост',    'grow',  'var(--violet)', 'num', 'Изменение базы за период'],
     ['ER',         'er',    'var(--accent)', 'pct', 'Вовлечённость']
   ];
@@ -39004,7 +39021,7 @@ function smmSection01HTML(){
    форматам. */
 function smgSection01HTML(m, f, ca, H, SUB, row, block, totalReach, erVal, folStr, folDelta, fol){
   const sp=smgSplit(_smmCur), tv=sp.hasV?(sp.reel.views+sp.carousel.views+sp.post.views):null;
-  const svRaw=m.stories_views, sv=(svRaw==null||svRaw==='')?null:+svRaw;
+  const svRaw=m.stories_views_extra, sv=(svRaw==null||svRaw==='')?null:+svRaw;
   const F=[['reel','Reels'],['carousel','Карусели'],['post','Посты']];
   const bar=(lab,key,total)=>{
     if(!(total>0)) return '';
@@ -39017,15 +39034,15 @@ function smgSection01HTML(m, f, ca, H, SUB, row, block, totalReach, erVal, folSt
         +parts.map((x,i)=>'<div style="width:'+x.p+'%;background:var(--smm-f-'+x.k+');height:100%'+(i?';border-left:1.5px solid var(--bg)':'')+'"></div>').join('')+'</div>'
       +'<div style="display:flex;gap:28px;margin-top:12px;flex-wrap:wrap">'
         +parts.map(x=>'<div style="display:flex;align-items:center;gap:9px"><span style="width:9px;height:9px;border-radius:2px;background:var(--smm-f-'+x.k+');flex-shrink:0"></span>'
-          +'<span style="font-family:var(--mono);font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--txt-2)">'+x.l+'</span>'
-          +'<span style="font-size:14px;font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums">'+f(x.v)+'</span>'
-          +'<span style="font-family:var(--mono);font-size:12px;color:var(--txt-3)">'+x.p+'%</span></div>').join('')
+          +'<span style="font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.05em;text-transform:uppercase;color:var(--txt-2)">'+x.l+'</span>'
+          +'<span style="font-size:var(--fs-3);font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums">'+f(x.v)+'</span>'
+          +'<span style="font-family:var(--mono);font-size:var(--fs-1);color:var(--txt-3)">'+x.p+'%</span></div>').join('')
       +'</div></div>';
   };
   const third=(sv!=null)?['Просмотры сторис',f(sv),'отдельно, в итог не входят',ca(sv)]:['Публикаций',f(m.content_total),'за период',ca(m.content_total)];
   return '<div class="smm-rep01">'+H
     +block('Объём контента', row(['Reels',f(sp.reel.n),'опубликовано',ca(sp.reel.n)],['Карусели',f(sp.carousel.n),'опубликовано',ca(sp.carousel.n)],['Посты',f(sp.post.n),'опубликовано',ca(sp.post.n)]), 0)
-    +block('Охват и просмотры', row(['Охват',f(totalReach),'сумма по публикациям',ca(totalReach)],['Просмотры',f(tv),'по контент-плану',ca(tv)],third), 0.08)
+    +block('Охват и просмотры', row(['Охват',f(totalReach),'сумма по публикациям',ca(totalReach)],['Просмотры',f(tv),(sp.hasV&&sp.nV<sp.n)?('по '+sp.nV+' из '+sp.n+' публикаций'):'по контент-плану',ca(tv)],third), 0.08)
     +block('Аудитория', row(['Подписчики сейчас',f(m.subscribers_current),'',ca(m.subscribers_current)],['Прирост',folStr,folDelta,ca(fol,0,(fol!=null&&fol>0)?'+':'')],['ER %',erVal,'вовлечённость',ca(m.er,2,'','%')]), 0.16)
     +'<div class="smm-stag" style="transition-delay:.24s">'+SUB('Охват и просмотры по форматам')
       +bar('охват по форматам','reach',totalReach)+(tv>0?bar('просмотров по форматам','views',tv):'')
@@ -65392,6 +65409,7 @@ window._kpiFetchSmmRaw = async (fromISO, toISO) => {
     id: r.id, project_id: r.project_id, at: r.published_at,
     m: (r.payload && r.payload.metrics) || {},
     prev: (r.payload && r.payload.prev) || {},
+    gs: (typeof smgIs==='function') && smgIs(r.payload),   // отчёт из Google Таблицы: просмотры — только итог по контент-плану
   }));
   const cache = { rows, byProj: {} };
   rows.forEach(r => { (cache.byProj[r.project_id] || (cache.byProj[r.project_id]=[])).push(r); });
@@ -65492,7 +65510,7 @@ window.kpiComputeSmmDiscipline = async (scopeKind, scopeId, fromISO, toISO) => {
   const raw = await _kpiFetchSmmRaw(fromISO, toISO); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = new Set(await _kpiSmmScopeProjects(scopeKind, scopeId));
   const rows = raw.rows.filter(r => pids.has(r.project_id));
-  const freqs = rows.map(r => +r.m.frequency).filter(x => x!=null && !isNaN(x) && x>=0);
+  const freqs = rows.filter(r => r.m.frequency!=null && r.m.frequency!=='').map(r => +r.m.frequency).filter(x => !isNaN(x) && x>=0);   // пустая частота — не ноль
   const fallbacks = freqs.length < 3 ? rows.map(r => +r.m.posts_count).filter(x => x!=null && !isNaN(x) && x>=0) : [];
   const arr = freqs.length >= 3 ? freqs : fallbacks;
   const sd = _kpiStddev(arr);
@@ -65566,10 +65584,10 @@ window.kpiComputeSmmViews = async (s, id, from, to) => {
   const latest = _kpiSmmLatestByProject(raw, pids);
   // Как в UI: reels_views + stories_views (без posts_views).
   let sum = 0;
-  /* Отчёт из Google Таблицы: разбивки по форматам нет (просмотров по
-     публикациям в шаблоне нет), есть только итог, вписанный руками. */
+  /* Отчёт из Google Таблицы считается по-своему: просмотры — итог по
+     контент-плану (Reels, карусели, посты), сторис в него не входят. */
   latest.forEach(r => { const m=r.m||{};
-    sum += (m.reels_views==null && m.stories_views==null && +m.total_views>0) ? +m.total_views : (+m.reels_views||0) + (+m.stories_views||0); });
+    sum += r.gs ? (+m.total_views||0) : (m.reels_views==null && m.stories_views==null && +m.total_views>0) ? +m.total_views : (+m.reels_views||0) + (+m.stories_views||0); });
   return { value: sum, sample_size: latest.length, confidence: _kpiConfidence('smm_views', latest.length) };
 };
 window.kpiComputeSmmGrowthAbs = async (s, id, from, to) => {
