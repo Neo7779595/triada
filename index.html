@@ -9008,6 +9008,24 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 .pl-qadd input{width:100%;height:38px;border-radius:var(--r-sm);border:1px dashed var(--line-2);background:var(--bg-2);color:var(--txt);font:inherit;font-size:var(--fs-2);padding:0 12px;outline:none;transition:var(--tr-soft)}
 .pl-qadd input:focus{border-style:solid;border-color:var(--accent-line);background:var(--bg-1)}
 .pl-qprev{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pl-qchip.auto{cursor:default;border-style:dashed;padding-right:9px}
+/* повтор */
+.pl-rec{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-1);color:var(--txt-2)}
+.pl-rec svg{width:12px;height:12px;color:var(--accent)}
+.pl-recur{display:flex;flex-direction:column;gap:8px;min-width:0}
+.pl-rfs{display:flex;flex-wrap:wrap;gap:4px}
+.pl-rf{height:30px;padding:0 10px;border-radius:var(--r-full);border:1px solid var(--line-2);background:transparent;color:var(--txt-2);font:inherit;font-size:var(--fs-1);cursor:pointer;transition:var(--tr-soft)}
+.pl-rf:hover{color:var(--txt);border-color:var(--line-3,var(--line-2))}
+.pl-rf[aria-checked="true"]{background:var(--accent-dim);border-color:var(--accent-line);color:var(--txt)}
+.pl-rmore{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.pl-rmore:empty{display:none}
+.pl-revery{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-2);color:var(--txt-2)}
+.pl-revery input{width:64px;height:32px;padding:0 8px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--bg-2);color:var(--txt);font:inherit}
+.pl-rdays{display:flex;gap:4px}
+.pl-rday{width:32px;height:32px;border-radius:var(--r-full);border:1px solid var(--line-2);background:transparent;color:var(--txt-2);font:inherit;font-size:var(--fs-1);cursor:pointer;transition:var(--tr-soft)}
+.pl-rday[aria-pressed="true"]{background:var(--accent-dim);border-color:var(--accent-line);color:var(--txt)}
+.pl-rnote{font-size:var(--fs-1);color:var(--txt-3)}
+.pl-runtil{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-2);color:var(--txt-2)}
 /* Мой день */
 .pl-sun{position:absolute;top:8px;right:8px;width:24px;height:24px;display:grid;place-items:center;border-radius:var(--r-full);border:0;background:transparent;color:var(--txt-3);cursor:pointer;opacity:0;transition:var(--tr-soft)}
 .pl-sun svg{width:15px;height:15px}
@@ -27294,6 +27312,7 @@ const _TSKM_IC={
   stage:'<path d="M3 12h4l2 6 4-14 2 8h6"/>',
   plcol:'<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',   // Планёрка: колонка
   plcat:'<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/>',                                                                                                   // Планёрка: сфера
+  plrec:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',   // Планёрка: повтор
   plsun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',                                                                                                   // Планёрка: «Мой день»
   asg:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   due:'<rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
@@ -51848,6 +51867,7 @@ const PL_IO={
   async updCat(id,patch){ const r=await window.SB.from('planner_categories').update(patch).eq('id',id).select().single(); if(r.error) throw r.error; return r.data; },
   async delCat(id){ const r=await window.SB.from('planner_categories').delete().eq('id',id); if(r.error) throw r.error; },
   async reorderCats(ids){ const r=await window.SB.rpc('planner_categories_reorder',{p_ids:ids}); if(r.error) throw r.error; return r.data||[]; },
+  async task(id){ const r=await window.SB.from('planner_tasks').select('*').eq('id',id).maybeSingle(); if(r.error) throw r.error; return r.data||null; },
   /* откуда задача пришла в колонку — по истории переносов (её пишет база) */
   async lastFrom(taskId,colId){ const r=await window.SB.from('planner_task_moves').select('from_column').eq('task_id',taskId).eq('to_column',colId)
     .order('at',{ascending:false}).order('id',{ascending:false}).limit(1); if(r.error) throw r.error; return (r.data&&r.data[0]&&r.data[0].from_column)||null; },
@@ -51898,7 +51918,11 @@ function plCat(id){ return id?(PL.cats.find(c=>String(c.id)===String(id))||null)
 function plCatsActive(){ return PL.cats.filter(c=>!c.archived_at).sort((a,b)=>(a.idx-b.idx)||String(a.created_at).localeCompare(String(b.created_at))); }
 function plTask(id){ return PL.tasks.find(t=>String(t.id)===String(id))||null; }
 function plColTasks(colId){ return PL.tasks.filter(t=>String(t.column_id)===String(colId)).sort((a,b)=>(a.pos-b.pos)||String(a.created_at).localeCompare(String(b.created_at))); }
-function plReplaceTask(row){ PL.ver=(PL.ver||0)+1; const i=PL.tasks.findIndex(t=>String(t.id)===String(row.id)); if(i>=0) PL.tasks[i]=row; else PL.tasks.push(row); }
+function plReplaceTask(row){ PL.ver=(PL.ver||0)+1; const i=PL.tasks.findIndex(t=>String(t.id)===String(row.id)), old=i>=0?PL.tasks[i]:null;
+  if(i>=0) PL.tasks[i]=row; else PL.tasks.push(row);
+  /* повтор: база создала следующую — подтягиваем; удалила (сняли отметку) — убираем у себя */
+  if(row&&row.recur_next&&(!old||String(old.recur_next||'')!==String(row.recur_next))&&!plTask(row.recur_next)) plRecurFetch(row.recur_next);
+  if(old&&old.recur_next&&!row.recur_next) PL.tasks=PL.tasks.filter(t=>String(t.id)!==String(old.recur_next)); }
 
 /* ——— загрузка ——— */
 /* применяется только самый свежий ответ: более ранний запрос, вернувшийся
@@ -52119,7 +52143,8 @@ function plCardHTML(t,now){
     +_ddH(_dDate(t.due_date))+(t.due_time?' · '+_ddH(String(t.due_time).slice(0,5)):'')+'</span>':'';
   const chips=(cat?'<span class="pl-cat" style="--cc:'+_attr(plColor(cat.color,'#8A8FFF'))+'">'+(cat.emoji?_ddH(cat.emoji)+' ':'')+_ddH(cat.name)+'</span>':'')
     +(diff?'<span class="pl-diff" style="--dc:'+diff[1]+'" title="'+diff[0]+'"><i></i>'+diff[0]+'</span>':'')
-    +(prio?'<span class="pl-prio" title="'+_attr(_eisenTitle?_eisenTitle(t.priority):'')+'">'+prio+'</span>':'');
+    +(prio?'<span class="pl-prio" title="'+_attr(_eisenTitle?_eisenTitle(t.priority):'')+'">'+prio+'</span>':'')
+    +(t.recur&&t.recur.freq?'<span class="pl-rec" title="'+_attr(plRecurTitle(t.recur))+'">'+PL_RECUR_IC+_ddH(plRecurLabel(t.recur))+'</span>':'');
   const meta=due+(subs.length?'<span class="pl-sub'+(sd===subs.length?' full':'')+'" title="Подзадачи">'+sd+'/'+subs.length+'</span>':'')
     +(t.description&&tdescHas(t)?'<span class="pl-desc" role="img" title="Есть описание" aria-label="Есть описание"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h10"/></svg></span>':'')
     +(links?'<span class="pl-lnk" title="Ссылки">🔗 '+links+'</span>':'');
@@ -52174,6 +52199,7 @@ async function plQuickKey(e){
   const gen=PL.gen||0;
   const add={column_id:inbox.id,title:q.title,pos};
   ['due_date','due_time','category_id','priority'].forEach(k=>{ if(q[k]) add[k]=q[k]; });
+  if(q.recur) add.recur=plRecurWithTz(q.recur);
   let fly=null;
   if(inp.id==='pl-dadd'){ add.my_day=plToday(); add.my_day_pos=plDayNextPos(); fly={day:add.my_day,pos:add.my_day_pos}; (PL.dFly=PL.dFly||[]).push(fly); }   // из «Моего дня» — сразу в план
   try{
@@ -52388,6 +52414,91 @@ function plDayHTML(){
     +'</div></div>';
 }
 
+/* ═══ Планёрка · повтор ═══
+   Правило — planner_tasks.recur; следующую задачу создаёт база, когда текущую отметили
+   сделанной (миграция 20261211010000_planner_recur): по графику после max(срок, сегодня),
+   пропущенные даты не копятся. Здесь — поле в окне задачи, подпись и подхват следующей.
+   Правило считается от срока: недели — дни недели (по умолчанию день срока),
+   месяц — число срока, год — дата срока. В правило пишем пояс браузера: «сегодня» база
+   считает по часам человека. */
+const PL_WD2=['пн','вт','ср','чт','пт','сб','вс'];
+const PL_RECUR_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>';
+const PL_RECUR_MAX={daily:365,weekdays:1,weekly:52,monthly:24,yearly:10};
+function plTz(){ try{ const z=Intl.DateTimeFormat().resolvedOptions().timeZone; return /^[A-Za-z0-9_+/-]{1,64}$/.test(z||'')?z:null; }catch(_){ return null; } }
+/* правило в одном порядке ключей: freq, every, days, month, day, until, tz */
+function plRecurNorm(r){ if(!r||!r.freq) return null; const o={freq:r.freq}, e=Number(r.every)||1;
+  if(e>1&&r.freq!=='weekdays') o.every=Math.min(e,PL_RECUR_MAX[r.freq]||1);
+  if(r.freq==='weekly') o.days=[...new Set((r.days||[]).map(Number).filter(d=>d>=1&&d<=7))].sort((a,b)=>a-b);
+  if(r.freq==='yearly') o.month=Number(r.month);
+  if(r.freq==='monthly'||r.freq==='yearly') o.day=Number(r.day);
+  if(r.until&&/^\d{4}-\d{2}-\d{2}$/.test(r.until)) o.until=r.until;
+  if(r.tz) o.tz=r.tz;
+  return o; }
+function plRecurWithTz(r){ const tz=plTz(); return plRecurNorm(tz?Object.assign({},r,{tz}):r); }
+/* сравнение правил: база хранит jsonb со своим порядком ключей */
+function plRecurKey(r){ const n=plRecurNorm(r); return n?JSON.stringify(n):''; }
+function plRecurLabel(r){ if(!r||!r.freq) return ''; const e=Number(r.every)||1;
+  if(r.freq==='daily') return e>1?'раз в '+e+' '+_plural(e,'день','дня','дней'):'каждый день';
+  if(r.freq==='weekdays') return 'по будням';
+  if(r.freq==='weekly'){ const ds=(r.days||[]).slice().sort((a,b)=>a-b).map(d=>PL_WD2[d-1]||'').join(', ');
+    return e>1?'раз в '+e+' '+_plural(e,'неделю','недели','недель')+': '+ds:ds; }
+  if(r.freq==='monthly') return e>1?'раз в '+e+' '+_plural(e,'месяц','месяца','месяцев')+': '+r.day+'-е':'каждое '+r.day+'-е';
+  if(r.freq==='yearly') return (e>1?'раз в '+e+' '+_plural(e,'год','года','лет'):'каждый год')+': '+r.day+' '+PD_MON[(r.month||1)-1];
+  return ''; }
+function plRecurTitle(r){ return 'Повтор: '+plRecurLabel(r)+(r&&r.until?' до '+_dDate(r.until):''); }
+function plRecurMatch(r,d){ const iso=(d.getDay()+6)%7+1, dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+  if(r.freq==='daily') return true; if(r.freq==='weekdays') return iso<=5; if(r.freq==='weekly') return (r.days||[]).indexOf(iso)>=0;
+  if(r.freq==='monthly') return d.getDate()===Math.min(r.day,dim);
+  if(r.freq==='yearly') return d.getMonth()+1===r.month&&d.getDate()===Math.min(r.day,dim);
+  return false; }
+/* первая дата графика начиная с from (включительно) — для срока новой повторяющейся записи */
+function plRecurFirst(r,from){ let d=plDayStart(from); for(let i=0;i<800;i++){ if(plRecurMatch(r,d)) return d; d=plAddDays(d,1); } return plDayStart(from); }
+/* поле в окне задачи */
+const PL_RECUR_OPTS=[['','Нет','Не повторять'],['daily','День','Каждый день'],['weekdays','Будни','По будням'],['weekly','Неделя','По дням недели'],['monthly','Месяц','Каждый месяц — по числу срока'],['yearly','Год','Каждый год — по дате срока']];
+function plRecurFieldHTML(t){ const r=t&&t.recur||null, f=r&&r.freq||'';
+  return '<div class="pl-recur" id="pl-recur"><input type="hidden" id="pl-rfreq" value="'+_attr(f)+'" onchange="plRecurUI()">'
+    +'<div class="pl-rfs" role="radiogroup" aria-label="Повтор">'+PL_RECUR_OPTS.map(([v,l,tt])=>'<button type="button" class="pl-rf" role="radio" data-v="'+v+'" aria-checked="'+(v===f)+'" title="'+tt+'" onclick="plRecurPick(this.dataset.v)">'+l+'</button>').join('')+'</div>'
+    +'<div class="pl-rmore" id="pl-rmore">'+plRecurMoreHTML(r,f)+'</div></div>'; }
+function plRecurPick(v){ const h=document.getElementById('pl-rfreq'); if(!h) return; h.value=v; plRecurUI(); }
+function plRecurMoreHTML(r,f){
+  if(!f) return '';
+  const unit={daily:['день','дня','дней'],weekly:['неделю','недели','недель'],monthly:['месяц','месяца','месяцев'],yearly:['год','года','лет']}[f];
+  const e=Math.max(1,Number(r&&r.every)||1);
+  let h='';
+  if(unit) h+='<label class="pl-revery">раз в <input id="pl-revery" type="number" inputmode="numeric" min="1" max="'+PL_RECUR_MAX[f]+'" value="'+e+'" aria-label="Раз в сколько"'
+    +' oninput="const u=this.nextElementSibling; if(u) u.textContent=_plural(Math.max(1,parseInt(this.value,10)||1),\''+unit[0]+'\',\''+unit[1]+'\',\''+unit[2]+'\')"> <span>'+_plural(e,unit[0],unit[1],unit[2])+'</span></label>';
+  if(f==='weekly'){ const due=_v('pl-date'), def=due?[(new Date(due+'T12:00:00').getDay()+6)%7+1]:[(plNow().getDay()+6)%7+1];
+    const on=(r&&r.days&&r.days.length)?r.days:def;
+    h+='<div class="pl-rdays" role="group" aria-label="Дни недели">'+PL_WD2.map((w,i)=>'<button type="button" class="pl-rday" data-d="'+(i+1)+'" aria-pressed="'+(on.indexOf(i+1)>=0)+'" onclick="plRecurDay(this)">'+w+'</button>').join('')+'</div>'; }
+  if(f==='monthly'||f==='yearly') h+='<span class="pl-rnote">по числу срока</span>';
+  h+='<span class="pl-runtil">до '+dateField('pl-runtil',(r&&r.until)||'','без конца')+'</span>';
+  return h; }
+function plRecurUI(){ const f=_v('pl-rfreq'), box=document.getElementById('pl-rmore'); if(!box) return;
+  document.querySelectorAll('.pl-rf').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.v===f)));
+  const days=[...document.querySelectorAll('.pl-rday[aria-pressed="true"]')].map(b=>+b.dataset.d);
+  box.innerHTML=plRecurMoreHTML({every:+_v('pl-revery')||1,days:days.length?days:null,until:_v('pl-runtil')||null},f); }
+function plRecurDay(b){ const on=b.getAttribute('aria-pressed')!=='true';
+  if(!on && document.querySelectorAll('.pl-rday[aria-pressed="true"]').length<=1) return;     // хотя бы один день
+  b.setAttribute('aria-pressed',String(on)); }
+function plRecurForm(due){ const f=_v('pl-rfreq'); if(!f||!due) return null;
+  const d=new Date(due+'T12:00:00'), r={freq:f,every:Math.min(Math.max(parseInt(_v('pl-revery'),10)||1,1),PL_RECUR_MAX[f]||1)};
+  if(f==='weekly'){ const days=[...document.querySelectorAll('.pl-rday[aria-pressed="true"]')].map(b=>+b.dataset.d); r.days=days.length?days:[(d.getDay()+6)%7+1]; }
+  if(f==='monthly') r.day=d.getDate();
+  if(f==='yearly'){ r.month=d.getMonth()+1; r.day=d.getDate(); }
+  const u=_v('pl-runtil'); if(u&&u>=due) r.until=u;
+  return plRecurWithTz(r); }
+function plRecurSetDate(iso){ const el=document.getElementById('pl-date'); if(!el) return; el.value=iso;
+  const w=document.getElementById('dpw-pl-date'), v=w&&w.querySelector('.dp-val'), tr=w&&w.querySelector('.dp-trigger');
+  if(v&&typeof dpFmt==='function') v.textContent=dpFmt(iso); if(tr) tr.classList.remove('empty'); }
+/* база создала следующую — подтянуть одну строку и сказать, когда следующий раз */
+async function plRecurFetch(id){ const gen=PL.gen||0, uid=plUid();
+  try{ const row=await plIO().task(id); if(!row||gen!==(PL.gen||0)||uid!==plUid()||plTask(row.id)) return;
+    PL.tasks.push(row); PL.ver=(PL.ver||0)+1;
+    if(row.due_date&&typeof toast==='function'){ const d=new Date(row.due_date+'T12:00:00');
+      toast('Следующий раз — '+PL_WD2[(d.getDay()+6)%7]+', '+d.getDate()+' '+PD_MON[d.getMonth()]+(row.due_time?' · '+String(row.due_time).slice(0,5):'')); }
+    plPaint(); }
+  catch(_){ await plLoad(true); } }
+
 /* ═══ Планёрка · быстрый ввод одной строкой ═══
    «Позвонить маме завтра 18:00 #семья !!» → название, дата, время, сфера, приоритет.
    Правила (их же видит человек в подсказке к полю):
@@ -52412,6 +52523,15 @@ const _PL_UNIT='(?!\\s*(?:руб\\p{L}*|р\\.|₽|евро|eur|usd|\\$|долл\
 /* «в N» без «ч/утра/вечера»: только в конце, перед запятой, #, !, или перед датой */
 const _PL_HTAIL='(?=\\s*$|\\s*[,;]|\\s+[#!]|\\s+(?:(?:на|к|до)\\s+)?(?:сегодня|завтра|послезавтра)'+_PL_E+'|\\s+(?:в|во|на|к|ко|до)\\s+(?:'+_PL_WDANY+')'+_PL_E+'|\\s+\\d{1,2}\\.\\d{2})';
 const PL_QRULES=[
+  /* повтор: «каждый день», «каждые 3 дня», «по будням», «каждую неделю», «каждый понедельник», «по пятницам», «ежемесячно», «каждый год» */
+  ['recur',_PL_RX(_PL_B+'(?:каждые|каждый)\\s+(\\d{1,3})\\s+(?:дня|дней|день)'+_PL_E),(m)=>(+m[1]>=1&&+m[1]<=365)?(+m[1]>1?{freq:'daily',every:+m[1]}:{freq:'daily'}):null],
+  ['recur',_PL_RX(_PL_B+'(?:каждый\\s+день|ежедневно)'+_PL_E),()=>({freq:'daily'})],
+  ['recur',_PL_RX(_PL_B+'(?:по\\s+будням|каждый\\s+будний\\s+день)'+_PL_E),()=>({freq:'weekdays'})],
+  ['recur',_PL_RX(_PL_B+'(?:каждую\\s+неделю|еженедельно)'+_PL_E),()=>({freq:'weekly'})],
+  ['recur',_PL_RX(_PL_B+'(?:каждый|каждую|каждое)\\s+(понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)'+_PL_E),(m)=>({freq:'weekly',days:[plWdIdx(m[1])+1]})],
+  ['recur',_PL_RX(_PL_B+'по\\s+(понедельникам|вторникам|средам|четвергам|пятницам|субботам|воскресеньям)'+_PL_E),(m)=>({freq:'weekly',days:[plWdIdx(m[1])+1]})],
+  ['recur',_PL_RX(_PL_B+'(?:каждый\\s+месяц|ежемесячно)'+_PL_E),()=>({freq:'monthly'})],
+  ['recur',_PL_RX(_PL_B+'(?:каждый\\s+год|ежегодно)'+_PL_E),()=>({freq:'yearly'})],
   ['date',_PL_RX(_PL_B+'(?:(?:на|к|до)\\s+)?(сегодня|завтра|послезавтра)'+_PL_E),
     (m,now)=>plAddDays(plDayStart(now),{'сегодня':0,'завтра':1,'послезавтра':2}[m[1].toLowerCase()])],
   ['date',_PL_RX(_PL_B+'через\\s+(?:(\\d{1,3})\\s+)?(дней|дня|день|недель|недели|неделю|месяцев|месяца|месяц|года|год|лет)'+_PL_E),
@@ -52441,7 +52561,7 @@ const PL_QRULES=[
 const _PL_CATRX=/(?<!\S)#([\p{L}\p{N}_-]+)/gu, _PL_PRRX=/(?<!\S)(!{1,3})(?!\S)/g;
 const _PL_QUOTES=/«[^»]*»|"[^"]*"|“[^”]*”|„[^“”]*[“”]/g;
 const PL_QPRIO={'!!!':'urgent_important','!!':'important','!':'urgent'};
-const PL_QORD={date:0,time:1,cat:2,prio:3};
+const PL_QORD={date:0,time:1,cat:2,prio:3,recur:4};
 const _PL_CUT='';                                                       // метка места, откуда вырезали распознанное
 function plAddMonths(d,n){ const x=new Date(d), day=x.getDate(); x.setDate(1); x.setMonth(x.getMonth()+n);
   const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate(); x.setDate(Math.min(day,last)); return x; }  // 31 янв + месяц = 28/29 фев
@@ -52483,11 +52603,29 @@ function plParse(text,now,cats,ignore){
     return null; };
   const cands=kind=>{ const out=[]; PL_QRULES.filter(r=>r[0]===kind).forEach(([,rx,fn])=>{
     for(const m of src.matchAll(rx)) out.push({s:m.index,e:m.index+m[0].length,raw:m[0],fn:()=>fn(m,now)}); }); return out; };
-  const r={title:'',due_date:null,due_time:null,category_id:null,priority:null,hits:[],miss:[]};
+  const r={title:'',due_date:null,due_time:null,category_id:null,priority:null,recur:null,hits:[],miss:[]};
+  const rc=pick(cands('recur'));
   const d=pick(cands('date')); if(d){ r.due_date=plDayKey(d.v); r.hits.push({kind:'date',raw:d.raw,s:d.s}); }
   const t=pick(cands('time'));
+  const passed=t?(t.v[0]*60+t.v[1]<=now.getHours()*60+now.getMinutes()):false;
   if(t){ r.due_time=String(t.v[0]).padStart(2,'0')+':'+String(t.v[1]).padStart(2,'0'); r.hits.push({kind:'time',raw:t.raw,s:t.s});
-    if(!r.due_date){ const nm=now.getHours()*60+now.getMinutes(); r.due_date=plDayKey(plAddDays(plDayStart(now),(t.v[0]*60+t.v[1]>nm)?0:1)); } }
+    if(!r.due_date && !rc) r.due_date=plDayKey(plAddDays(plDayStart(now),passed?1:0)); }
+  if(rc){
+    const rule=Object.assign({},rc.v), today=plDayStart(now);
+    if(!r.due_date){                                                             // первый раз — не раньше сегодня; время прошло — следующий по графику
+      if(rule.freq==='weekly'&&!rule.days) rule.days=[(today.getDay()+6)%7+1];
+      if(rule.freq==='monthly'&&!rule.day) rule.day=today.getDate();
+      if(rule.freq==='yearly'&&!rule.month){ rule.month=today.getMonth()+1; rule.day=today.getDate(); }
+      let first=plRecurFirst(rule,today);
+      if(t && passed && plDayKey(first)===plDayKey(today)) first=plRecurFirst(rule,plAddDays(today,1));
+      r.due_date=plDayKey(first); r.hits.push({kind:'date',raw:'',s:rc.s,auto:true});
+    }
+    const due=new Date(r.due_date+'T12:00:00');
+    if(rule.freq==='weekly'&&!rule.days) rule.days=[(due.getDay()+6)%7+1];
+    if(rule.freq==='monthly') rule.day=rule.day||due.getDate();
+    if(rule.freq==='yearly'){ rule.month=rule.month||due.getMonth()+1; rule.day=rule.day||due.getDate(); }
+    r.recur=plRecurNorm(rule); r.hits.push({kind:'recur',raw:rc.raw,s:rc.s});
+  }
   const act=(cats||[]).filter(c=>!c.archived_at);
   for(const m of src.matchAll(_PL_CATRX)){
     const s=m.index, e=s+m[0].length; if(!free(s,e)||!okRaw(m[0])) continue;
@@ -52520,6 +52658,7 @@ function plQLabel(h,r,now){
     if(diff===0) return 'Сегодня'; if(diff===1) return 'Завтра';
     return ['вс','пн','вт','ср','чт','пт','сб'][d.getDay()]+', '+d.getDate()+' '+PD_MON[d.getMonth()]+(d.getFullYear()!==now.getFullYear()?' '+d.getFullYear():''); }
   if(h.kind==='time') return r.due_time;
+  if(h.kind==='recur') return '↻ '+plRecurLabel(r.recur);
   if(h.kind==='cat') return (h.cat.emoji?h.cat.emoji+' ':'')+h.cat.name;
   const p=QT_EISEN.find(x=>x[0]===r.priority); return p?p[1]:'';
 }
@@ -52529,12 +52668,13 @@ function plQPrev(){
   const inp=plQField(), box=inp&&document.getElementById(inp.id==='pl-dadd'?'pl-dprev':'pl-qprev'); if(!box||!inp) return;
   const v=String(inp.value||''); if(!v.trim()){ PL.qIgnore=[]; PL.qHits=[]; box.innerHTML=''; return; }
   const now=plNow(), r=plParse(v,now,PL.cats,PL.qIgnore); PL.qHits=r.hits;
-  box.innerHTML=r.hits.map((h,i)=>'<button type="button" class="pl-qchip k-'+h.kind+'" onmousedown="event.preventDefault()" onclick="plQIgnore('+i+')" title="Не распознавать — оставить в названии">'
+  box.innerHTML=r.hits.map((h,i)=>h.auto?'<span class="pl-qchip auto k-'+h.kind+'" title="Первый раз — по графику повтора"><span class="pl-qchip-l">'+_ddH(plQLabel(h,r,now))+'</span></span>'
+      :'<button type="button" class="pl-qchip k-'+h.kind+'" onmousedown="event.preventDefault()" onclick="plQIgnore('+i+')" title="Не распознавать — оставить в названии">'
       +'<span class="pl-qchip-l">'+_ddH(plQLabel(h,r,now))+'</span><span class="pl-qchip-x" aria-hidden="true">×</span></button>').join('')
     +r.miss.map(m=>'<span class="pl-qmiss">'+(m.many.length>1?'Уточните сферу '+_ddH(m.raw)+': '+_ddH(m.many.slice(0,3).join(', ')):'Нет сферы '+_ddH(m.raw))+'</span>').join('');
 }
 function plQIgnore(i){
-  const h=(PL.qHits||[])[i]; if(!h) return;
+  const h=(PL.qHits||[])[i]; if(!h||h.auto) return;
   (PL.qIgnore=PL.qIgnore||[]).push(String(h.raw).trim().toLowerCase());
   plQPrev(); const inp=plQField(); if(inp) inp.focus();
 }
@@ -52645,6 +52785,7 @@ function plTaskOpen(id,colId){
   const side=_tskmProp('plcol','Колонка',mqField('pl-col',cols,curCol||''))
     +_tskmProp('plcat','Сфера',mqField('pl-cat',cats,t&&t.category_id||''))
     +_tskmProp('due','Срок','<div class="dl-dt">'+dateField('pl-date',t&&t.due_date||'')+timeField('pl-time',t&&t.due_time||'')+'</div>')
+    +_tskmProp('plrec','Повтор',plRecurFieldHTML(t))
     +_tskmProp('plsun','Мой день',plMyDayBtnHTML(t))
     +_tskmProp('diff','Сложность',_diffSegHTML('pl-diff',t&&t.difficulty||''))
     +_tskmProp('prio','Приоритет · матрица Эйзенхауэра',_eisenHTML('pl-prio',t&&t.priority||''));
@@ -52702,7 +52843,7 @@ function plMyDayForm(t){ const b=document.getElementById('pl-myday'); if(!b) ret
 function plTaskForm(){
   const title=_v('pl-ttl');
   const date=_v('pl-date')||null, time=_v('pl-time')||null;
-  return {title, column_id:_v('pl-col')||null, category_id:_v('pl-cat')||null,
+  return {title, column_id:_v('pl-col')||null, category_id:_v('pl-cat')||null, recur:plRecurForm(date),
     due_date:date, due_time:date?time:null, difficulty:_v('pl-diff-v')||null, priority:_v('pl-prio-v')||null,
     subtasks:(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done})),
     links:(_plLinks||[]).map(l=>({name:l.name||'',url:l.url}))};
@@ -52714,6 +52855,11 @@ async function plTaskSave(){
   if(!f.title){ if(typeof toast==='function') toast('Напишите, что нужно сделать'); const i=document.getElementById('pl-ttl'); if(i) i.focus(); return; }
   if(_v('pl-time') && !f.due_date){ if(typeof toast==='function') toast('Для времени нужна дата'); return; }
   if(!f.column_id){ const ib=plInbox(); f.column_id=ib&&ib.id; }
+  /* повтор считается от срока: выбрали повтор без срока — срок сегодня; сняли срок — повтор снят */
+  if(_v('pl-rfreq') && !f.due_date){
+    if(_plEdit && plTask(_plEdit) && plTask(_plEdit).recur && plTask(_plEdit).due_date){ f.recur=null; if(typeof toast==='function') toast('Повтор снят: без срока повтор не считается'); }
+    else { f.due_date=plToday(); plRecurSetDate(f.due_date); f.recur=plRecurForm(f.due_date); }
+  }
   const desc=tdescVal();
   _plSaving=true;
   try{
@@ -52723,6 +52869,7 @@ async function plTaskSave(){
       ['title','category_id','due_date','due_time','difficulty','priority'].forEach(k=>{ if((t[k]||null)!==(f[k]||null)) patch[k]=f[k]; });
       if(JSON.stringify(t.subtasks||[])!==JSON.stringify(f.subtasks)) patch.subtasks=f.subtasks;
       if(JSON.stringify(t.links||[])!==JSON.stringify(f.links)) patch.links=f.links;
+      if(plRecurKey(t.recur)!==plRecurKey(f.recur)) patch.recur=f.recur;
       if(desc!==null && desc!==((dsrRte&&dsrRte.start)||'')) patch.description=desc||null;
       const md=plMyDayForm(t); if(md) Object.assign(patch,md);
       const moved=String(t.column_id)!==String(f.column_id);
@@ -52734,7 +52881,7 @@ async function plTaskSave(){
       let top=first?first.pos:PL_POS_STEP;
       const ib=plInbox(); if(ib && String(ib.id)===String(f.column_id) && PL.qMin!=null && PL.qMin<top) top=PL.qMin;   // с быстрыми записями в полёте
       const pos=top-PL_POS_STEP; if(ib && String(ib.id)===String(f.column_id)) PL.qMin=pos;
-      const row=Object.assign({},f,{pos});
+      const row=Object.assign({},f,{pos}); if(!row.recur) delete row.recur;
       if(desc) row.description=desc;
       const md=plMyDayForm(null); if(md&&md.my_day) Object.assign(row,md);
       plReplaceTask(await plIO().addTask(row));
