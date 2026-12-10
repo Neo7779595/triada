@@ -81,6 +81,28 @@ select t9('перенести проект в чужое агентство не
   refused($q$update projects set agency_id = 'f2000000-0000-0000-0000-0000000000f2' where id = 'f1000000-0000-0000-0000-000000000001'$q$));
 reset role;
 
+-- Хранилище и серверные функции по-прежнему зовут can_see_project и is_client_of:
+-- их ответ для каждого человека и проекта совпадает с прежним правилом.
+create or replace function pg_temp.same_rule() returns text language plpgsql as $$
+declare u text; pid uuid; bad text := '';
+begin
+  foreach u in array array['00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a2','00000000-0000-0000-0000-0000000000a3',
+    '00000000-0000-0000-0000-0000000000a4','00000000-0000-0000-0000-0000000000a5','00000000-0000-0000-0000-0000000000a6',
+    '00000000-0000-0000-0000-0000000000a7','00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-0000000000c9',''] loop
+    perform set_config('request.jwt.claim.sub', u, false);
+    foreach pid in array array['f1000000-0000-0000-0000-000000000001','f1000000-0000-0000-0000-000000000002','f2000000-0000-0000-0000-000000000003',null]::uuid[] loop
+      if can_see_project(pid) is distinct from (can_bypass_project_scope() or my_project_scope() = 'all'
+           or exists (select 1 from project_members pm where pm.project_id = pid and pm.member_id = auth.uid()))
+         or is_client_of(pid) is distinct from exists (select 1 from projects where id = pid and client_id = auth.uid()) then
+        bad := bad || right(u, 2) || '/' || coalesce(right(pid::text, 1), 'null') || ' ';
+      end if;
+    end loop;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '', false);
+  return bad;
+end $$;
+select t9('can_see_project и is_client_of отвечают как прежнее правило — для всех ролей и проектов', pg_temp.same_rule() = '', pg_temp.same_rule());
+
 -- Устройство правил: тяжёлых вызовов на каждую строку не осталось.
 select t9('проверка «видит ли проект» больше не вызывается на каждую строку',
   not exists (select 1 from pg_policies where schemaname = 'public'
