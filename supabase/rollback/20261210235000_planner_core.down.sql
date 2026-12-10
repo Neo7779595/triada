@@ -5,6 +5,7 @@
 begin;
 set local lock_timeout = '3s';
 drop function if exists public.planner_columns_reorder(uuid[]);
+drop function if exists public.planner_categories_reorder(uuid[]);
 drop function if exists public.planner_column_delete(uuid, uuid);
 drop function if exists public.planner_bootstrap(text);
 drop table if exists public.planner_task_moves;

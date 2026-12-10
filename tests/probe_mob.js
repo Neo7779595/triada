@@ -39,6 +39,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     !T.tabs.some(t => t.key === 'finance' || /Финанс/i.test(t.label)), T.tabs);
   ok('проекты, дедлайны, расписание и KPI на месте',
     ['projects', 'deadlines', 'calendar', 'kpi'].every(k => T.tabs.some(t => t.key === k)), T.tabs);
+  ok('личная Планёрка — первой вкладкой, всего вкладок пять', T.tabs.length === 5 && T.tabs[0].key === 'planner' && T.tabs[0].label === 'Планёрка', T.tabs);
 
   console.log('\n[B] лист «Ещё»');
   const M = await page.evaluate(() => {

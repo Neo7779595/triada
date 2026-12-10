@@ -39,8 +39,9 @@ window.__plFake = function(seed){
     async addCat(r){ window.__plCalls.push(['addCat',clone(r)]); if(db.cats.some(c=>!c.archived_at&&c.name.toLowerCase()===r.name.toLowerCase())) throw new Error('duplicate key value violates unique constraint "planner_categories_name"');
       const c=Object.assign({id:id(),archived_at:null,created_at:now()},r); db.cats.push(c); return clone(c); },
     async updCat(i,p){ window.__plCalls.push(['updCat',i,clone(p)]); const c=db.cats.find(x=>x.id===i); Object.assign(c,p); return clone(c); },
-    async delCat(i){ window.__plCalls.push(['delCat',i]); db.cats=db.cats.filter(c=>c.id!==i); db.tasks.forEach(t=>{ if(t.category_id===i) t.category_id=null; }); }
+    async delCat(i){ window.__plCalls.push(['delCat',i]); db.cats=db.cats.filter(c=>c.id!==i); db.tasks.forEach(t=>{ if(t.category_id===i) t.category_id=null; }); },
+    async reorderCats(ids){ window.__plCalls.push(['reorderCats',ids.slice()]); ids.forEach((x,k)=>{ db.cats.find(c=>c.id===x).idx=k; }); return clone(db.cats); }
   };
-  window.PL_IO=io;
+  Object.assign(PL_IO, io);                                              // кабинет ходит в базу только через PL_IO
   return io;
 };

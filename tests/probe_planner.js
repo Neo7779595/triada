@@ -32,6 +32,7 @@ const enter = (role) => {
   window.toast = t => (window.__toasts = (window.__toasts || [])).push(String(t));
   window.tMe = () => (role === 'member'
     ? { id: 'u2', full_name: 'Вася', role: 'member', agency_id: 'AG', permissions: { projects: { view: true } } }
+    : role === 'bare' ? { id: 'u3', full_name: 'Петя', role: 'member', agency_id: 'AG', permissions: {} }
     : { id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
   window.ME = window.tMe();
   document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
@@ -78,7 +79,10 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     return { first, shown: !!nav && nav.style.display !== 'none', view: agCanView('planner'), proj: agCanView('finance'),
       order: items.indexOf('planner') + 1 === items.indexOf('projects'), title: AG_MODULES.planner };
   });
-  ok('сотрудник без каких-либо прав видит «Планёрку» в меню', A.shown && A.view, A);
+  const A0 = await page.evaluate(() => { window.__plEnter('bare'); applyAgencyPerms();
+    const nav = document.querySelector('#app-ag .nav-i[data-m="planner"]'); return { shown: !!nav && nav.style.display !== 'none', view: agCanView('planner') }; });
+  ok('сотрудник совсем без прав видит «Планёрку» в меню', A0.shown && A0.view, A0);
+  ok('и сотрудник с правом только на проекты — тоже', A.shown && A.view, A);
   ok('она стоит перед «Проектами» и называется «Планёрка»', A.order && A.title === 'Планёрка', A);
   ok('стартовый раздел сотрудника — по-прежнему рабочий, а не Планёрка', A.first === 'projects', A);
 
@@ -123,7 +127,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('«Без сферы» — t2 (t9 свёрнута как давно сделанная)', D.none === 't2', D.none);
   ok('«Просрочено» — t3, t4', D.over === 't3,t4', D.over);
   ok('«Сегодня» — открытые со сроком сегодня: t1, t4', D.today === 't1,t4', D.today);
-  ok('«7 дней» — открытые со сроком до 16.12 включительно: t1, t3, t4', D.week === 't1,t3,t4', D.week);
+  ok('«Ближайшие 7 дней» — открытые со сроком с сегодня по 16.12; просроченные — не здесь: t1, t4', D.week === 't1,t4', D.week);
   ok('«Без срока» — t2, t6 (t9 свёрнута)', D.nodate === 't2,t6', D.nodate);
   ok('поиск находит слово из описания без учёта регистра', D.q === 't2', D.q);
   ok('«Сбросить» возвращает всё', D.reset === 't1,t2,t3,t4,t5,t6,t7,t8', D.reset);
@@ -227,7 +231,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('новая задача — первой в колонке (позиция на 1024 меньше первой)', G.add && G.add.pos === G.firstPos - 1024, G.add && [G.add.pos, G.firstPos]);
   ok('окно закрылось, карточка на доске со сферой, сроком и подзадачами', !G.open && G.card && /Семья/.test(G.card) && /12 дек · 09:30/.test(G.card) && /0\/1/.test(G.card), G.card);
   const GJ = await page.evaluate(async () => { plTaskOpen(null); await new Promise(z => setTimeout(z, 80)); window.__toasts = [];
-    document.getElementById('pl-lurl').value = 'javascript:alert(1)'; plLinkAdd(); const r = { t: window.__toasts.slice(), n: (window._plLinks || []).length }; pd2Close(); return r; });
+    document.getElementById('pl-lurl').value = 'javascript:alert(1)'; plLinkAdd(); const r = { t: window.__toasts.slice(), n: _plLinks.length }; pd2Close(); return r; });
   ok('ссылка javascript: в задачу не попадает — подсказка', GJ.n === 0 && GJ.t.some(t => /https/.test(t)), GJ);
 
   console.log('\n[H] правка задачи');
@@ -315,9 +319,11 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     pd2Close();
     const z = __plDB.cats.find(c => c.name === 'Здоровье');
     plCatsOpen(); await new Promise(q => setTimeout(q, 50));
-    const btn = [...document.querySelectorAll('#pl-set .pl-catrow')].find(x => x.querySelector('.pl-sname').value === 'Здоровье').querySelector('.pl-sdel');
-    await plCatDel(z.id, btn); r.armed = btn.textContent; r.still = !!__plDB.cats.find(c => c.id === z.id);
-    await plCatDel(z.id, btn); r.deleted = !__plDB.cats.find(c => c.id === z.id) && __plDB.tasks.every(t => t.category_id !== z.id);
+    const nz = __plDB.tasks.filter(t => t.category_id === z.id).length;
+    [...document.querySelectorAll('#pl-set .pl-catrow')].find(x => x.querySelector('.pl-sname').value === 'Здоровье').querySelector('.pl-sdel').click();
+    r.ask = (document.getElementById('pl-delask') || {}).textContent || ''; r.nz = nz; r.still = !!__plDB.cats.find(c => c.id === z.id);
+    document.querySelector('#pl-delask .pl-danger').click(); await new Promise(q => setTimeout(q, 50));
+    r.deleted = !__plDB.cats.find(c => c.id === z.id) && __plDB.tasks.every(t => t.category_id !== z.id);
     pd2Close();
     return r;
   });
@@ -326,7 +332,8 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('сфера ушла в архив — выбранный по ней фильтр сброшен', J.filterReset, J);
   ok('в новой задаче архивной сферы нет', !J.newOpts.some(l => /Карьера/.test(l)), J.newOpts);
   ok('у старой задачи она осталась, с пометкой «в архиве»', J.oldCur && /в архиве/.test(J.oldOpt || ''), J);
-  ok('удаление сферы — со второго нажатия, с числом задач без сферы', J.still && /без сферы/.test(J.armed) && J.deleted, J);
+  ok('удаление сферы — через подтверждение, где видно, сколько задач останется без сферы',
+    J.still && J.nz === 1 && /1 задача останется без сферы/.test(J.ask) && J.deleted, J);
 
   console.log('\n[K] статистика (числа — на бумаге, см. шапку)');
   await page.evaluate(async ([s, now]) => { await (0, eval)('(' + s + ')')(); PL.nowOverride = now; await plLoad(true); }, [seed.toString(), NOW]);
@@ -348,6 +355,22 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     JSON.stringify(Object.keys(K.byCat).map(k => [k === '_none' ? 'none' : 'x', K.byCat[k].done, K.byCat[k].open]).sort()) === JSON.stringify([['none', 0, 1], ['x', 0, 1], ['x', 1, 1], ['x', 2, 1]]), K.byCat);
   ok('последние 7 дней — 7 столбиков', K.s7.byDay === 7, K.s7.byDay);
   ok('за 30 дней: сделано 5, создано 9, из них сделано 5, медиана 30 ч', K.s30.done === 5 && K.s30.created === 9 && K.s30.cd === 5 && K.s30.lead === 30 * 36e5, K.s30);
+  const K2 = await page.evaluate(() => {
+    const all = plStats(plNow(), 0), d90 = plStats(plNow(), 90);
+    plSetView('stats'); plSetPeriod(7);
+    const bars = [...document.querySelectorAll('.pl-bar')].map(b => [b.querySelector('.pl-bar-n').textContent.replace(/^\S+\s/, ''), b.querySelector('.pl-bar-v').textContent, b.querySelector('.pl-bar-o').textContent]);
+    const wd = [...document.querySelectorAll('.pl-col-bar .pl-cb-v')].map(e => e.textContent).join(',');
+    const dur = [47.6 * 36e5, (23 * 60 + 58) * 6e4, 90 * 6e4, 30e3, 30 * 36e5].map(plFmtDur);
+    PL.nowOverride = '2026-12-10T10:00:00+05:00'; const morning = plStats(plNow(), 7); PL.nowOverride = '2026-12-10T12:00:00+05:00';
+    return { all: [all.done, all.created, all.createdDone], d90: [d90.done, d90.created], bars, wd, dur, morning: [morning.streak, morning.best] };
+  });
+  ok('«всё время» и 90 дней: сделано 5, создано 9', JSON.stringify(K2.all) === '[5,9,5]' && JSON.stringify(K2.d90) === '[5,9]', K2);
+  ok('на экране — полосы сфер: Карьера 2 / 1 откр., Здоровье 1 / 1, Семья 0 / 1, без сферы 0 / 1',
+    JSON.stringify(K2.bars) === JSON.stringify([['Карьера', '2', '1 откр.'], ['Здоровье', '1', '1 откр.'], ['Семья', '0', '1 откр.'], ['сферы', '0', '1 откр.']]), K2.bars);
+  ok('на экране — дни недели: 0,0,1,1,1,0,0', K2.wd === '0,0,1,1,1,0,0', K2.wd);
+  ok('длительности: 47,6 ч → «2 д», 23 ч 58 мин → «1 д», 90 мин → «1,5 ч», 30 с → «1 мин», 30 ч → «1 д 6 ч»',
+    JSON.stringify(K2.dur) === JSON.stringify(['2 д', '1 д', '1,5 ч', '1 мин', '1 д 6 ч']), K2.dur);
+  ok('утром, в 10:00, серия и лучшая серия — по 2 (сегодняшний день считается с полуночи)', JSON.stringify(K2.morning) === '[2,2]', K2.morning);
 
   console.log('\n[L] чужой html не исполняется');
   const L = await page.evaluate(async () => {
@@ -375,10 +398,63 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('цвет из базы с «;background:url(…)» в стиль не попадает', !L.url, L);
   ok('«$&» в названии колонки не добавляет полю выбора обработчиков', L.colAttrs.indexOf('onmouseover') < 0, L.colAttrs);
 
+  console.log('\n[N] порядок, откат, клавиатура, задержка сети');
+  await page.evaluate(async ([s, now]) => { await (0, eval)('(' + s + ')')(); PL.nowOverride = now; PL.view = 'board'; PL.q = ''; PL.fCat = 'all'; PL.fDue = 'all'; await plLoad(true); plPaint(); }, [seed.toString(), NOW]);
+  const inboxId = await page.evaluate(() => __plDB.cols.find(c => c.kind === 'inbox').id);
+  /* отпустить последнюю карточку под ней же — на своём месте */
+  const box = await page.evaluate((ib) => { const c = document.querySelector('.pl-card[data-tid="t2"]').getBoundingClientRect(); return { x: c.left + 20, y: c.bottom + 6 }; }, inboxId);
+  const src = await page.$('.pl-card[data-tid="t2"]'); const sb = await src.boundingBox();
+  await page.mouse.move(sb.x + 20, sb.y + 10); await page.mouse.down(); await page.mouse.move(box.x, box.y, { steps: 6 }); await page.mouse.up();
+  await page.waitForTimeout(300);
+  const N1 = await page.evaluate(() => ({ pos: __plDB.tasks.find(t => t.id === 't2').pos, calls: __plCalls.filter(c => c[0] === 'updTask' && c[1] === 't2').length,
+    order: [...[...document.querySelectorAll('.pl-col')][0].querySelectorAll('.pl-card')].map(c => c.dataset.tid).join(',') }));
+  ok('карточку отпустили на её же месте — порядок не изменился', N1.order === 't1,t2' && N1.pos === 1024, N1);
+  const N2 = await page.evaluate(async () => {
+    window.__toasts = [];
+    const orig = PL_IO.updTask; PL_IO.updTask = async () => { throw new Error('Failed to fetch'); };
+    const today = __plDB.cols.find(c => c.name === 'Сегодня').id;
+    await plMoveTask('t1', today, null, null);
+    PL_IO.updTask = orig;
+    return { col: PL.tasks.find(t => t.id === 't1').column_id === __plDB.cols.find(c => c.kind === 'inbox').id, t: window.__toasts.slice(),
+      onBoard: [...[...document.querySelectorAll('.pl-col')][0].querySelectorAll('.pl-card')].map(c => c.dataset.tid).join(',') };
+  });
+  ok('сервер не принял перенос — карточка вернулась на место, понятная подсказка без технического текста',
+    N2.col && N2.onBoard === 't1,t2' && N2.t.some(t => /Нет связи/.test(t)) && !N2.t.some(t => /Failed/.test(t)), N2);
+  await page.focus('.pl-card[data-tid="t1"]');
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(200);
+  const N3 = await page.evaluate(() => ({ order: [...[...document.querySelectorAll('.pl-col')][0].querySelectorAll('.pl-card')].map(c => c.dataset.tid).join(','), focus: document.activeElement && document.activeElement.dataset.tid }));
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.waitForTimeout(200);
+  const N4 = await page.evaluate(() => ({ col: __plDB.cols.find(c => c.id === __plDB.tasks.find(t => t.id === 't1').column_id).name, focus: document.activeElement && document.activeElement.dataset.tid }));
+  ok('с клавиатуры: Alt+↓ — ниже в колонке, фокус остался на карточке', N3.order === 't2,t1' && N3.focus === 't1', N3);
+  ok('Alt+→ — в соседнюю колонку', N4.col === 'Сегодня' && N4.focus === 't1', N4);
+  /* быстрая запись при медленной сети */
+  await page.evaluate(() => { window.__slow = PL_IO.addTask; PL_IO.addTask = async (r) => { await new Promise(z => setTimeout(z, 400)); return window.__slow(r); }; });
+  await page.fill('#pl-qadd', 'Первое'); await page.press('#pl-qadd', 'Enter');
+  await page.type('#pl-qadd', 'Второе');
+  await page.press('#pl-qadd', 'Enter');
+  await page.type('#pl-qadd', 'Третье нача');
+  await page.waitForTimeout(1100);
+  const N5 = await page.evaluate(() => { PL_IO.addTask = window.__slow;
+    const ib = __plDB.cols.find(c => c.kind === 'inbox').id;
+    return { val: document.getElementById('pl-qadd').value, focus: document.activeElement && document.activeElement.id,
+      order: [...[...document.querySelectorAll('.pl-col')][0].querySelectorAll('.pl-card .pl-ct')].map(e => e.textContent).slice(0, 2).join(','),
+      pos: __plDB.tasks.filter(t => ['Первое', 'Второе'].indexOf(t.title) >= 0).map(t => t.pos) }; });
+  ok('медленная сеть: начатый текст в поле быстрой записи не пропал, курсор там же', N5.val === 'Третье нача' && N5.focus === 'pl-qadd', N5);
+  ok('две быстрые записи подряд — разные места, новая сверху', N5.order === 'Второе,Первое' && N5.pos[0] !== N5.pos[1], N5);
+  const N6 = await page.evaluate(async () => { window.__x = 0; const c = __plDB.cols.find(x => x.name === 'Сегодня'); c.icon = '<img src=x onerror="window.__x=7">'; __plDB.cats[0].emoji = '<img src=y onerror="window.__x=8">';
+    await plLoad(true); plPaint(); await new Promise(z => setTimeout(z, 300)); plColsOpen(); await new Promise(z => setTimeout(z, 200)); pd2Close();
+    return { x: window.__x, imgs: document.querySelectorAll('.pl-wrap img').length }; });
+  ok('значок колонки и эмодзи сферы с html — текстом, код не выполняется', N6.x === 0 && N6.imgs === 0, N6);
+  const N7 = await page.evaluate(() => [plGlyph('👨‍👩‍👧'), plGlyph(' 🎸x '), plGlyph('')]);
+  ok('эмодзи-семья сохраняется целиком, лишнее после первого знака отрезается, пусто — без значка',
+    N7[0] === '👨‍👩‍👧' && N7[1] === '🎸' && N7[2] === null, N7);
+
   console.log('\n[M] выход из аккаунта');
   const M = await page.evaluate(async () => {
     let release; const slow = new Promise(r => { release = r; });
-    const io = window.PL_IO; const orig = io.load;
+    const io = PL_IO; const orig = io.load;
     io.load = async () => { await slow; return orig(); };
     const pending = plLoad(true);
     try { logout(); } catch (_) { plForget(); }
@@ -387,7 +463,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     return { loaded: PL.loaded, tasks: PL.tasks.length, cols: PL.cols.length, q: PL.q, cat: PL.fCat };
   });
   const M2 = await page.evaluate(async () => {
-    const io = window.PL_IO; let n = 0; const orig = io.load; io.load = async () => { n++; return orig(); };
+    const io = PL_IO; let n = 0; const orig = io.load; io.load = async () => { n++; return orig(); };
     window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
     await plLoad(true); const had = PL.tasks.length;
     window.tMe = () => ({ id: 'u9', full_name: 'Другой', role: 'member', agency_id: 'AG', permissions: {} });

@@ -176,6 +176,10 @@ select t13('больше двадцати колонок не завести',
   and (select count(*) = 5 from planner_columns));
 
 -- ═══ сферы ═══
+select t13('порядок сфер меняется целиком одним действием',
+  (select string_agg(name, ',' order by idx) = 'Отдых,Учёба,Финансы,Здоровье,Карьера,Семья' from planner_categories_reorder(
+     array[pg_temp.cat('Отдых'), pg_temp.cat('Учёба'), pg_temp.cat('Финансы'), pg_temp.cat('Здоровье'), pg_temp.cat('Карьера'), pg_temp.cat('Семья')])));
+select t13('неполный порядок сфер не принимается', refused($q$select planner_categories_reorder(array[pg_temp.cat('Отдых')])$q$));
 select t13('сферу с тем же названием (без учёта регистра) не завести', refused($q$insert into planner_categories (name) values ('семья')$q$));
 update planner_categories set archived_at = now() where id = pg_temp.cat('Учёба');
 insert into planner_tasks (column_id, title, category_id) values ((select inbox from _t), 'Курс', pg_temp.cat('Карьера'));

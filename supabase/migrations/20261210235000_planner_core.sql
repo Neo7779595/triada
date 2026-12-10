@@ -440,6 +440,35 @@ $function$;
 revoke all on function public.planner_columns_reorder(uuid[]) from public, anon;
 grant execute on function public.planner_columns_reorder(uuid[]) to authenticated;
 
+-- ─── порядок сфер одним действием ───────────────────────────────────────
+-- Принимается только полная перестановка своих сфер, что не в архиве.
+create or replace function public.planner_categories_reorder(p_ids uuid[])
+ returns setof public.planner_categories
+ language plpgsql
+ security invoker
+ set search_path to public, pg_temp
+as $function$
+declare v_uid uuid := auth.uid(); v_n int;
+begin
+  if v_uid is null then raise exception 'not_authenticated'; end if;
+  if not public.planner_can_use() then raise exception 'planner_no_access'; end if;
+  if p_ids is null or array_length(p_ids, 1) is null then raise exception 'empty_order'; end if;
+  if (select count(distinct x) from unnest(p_ids) x) <> array_length(p_ids, 1) then raise exception 'duplicate_ids'; end if;
+  select count(*) into v_n from planner_categories where owner_id = v_uid and archived_at is null;
+  if v_n <> array_length(p_ids, 1)
+     or exists (select 1 from unnest(p_ids) x where not exists (
+          select 1 from planner_categories g where g.id = x and g.owner_id = v_uid and g.archived_at is null)) then
+    raise exception 'order_incomplete';
+  end if;
+  update planner_categories g set idx = o.ord::int - 1
+    from unnest(p_ids) with ordinality as o(id, ord)
+   where g.id = o.id and g.owner_id = v_uid;
+  return query select * from planner_categories where owner_id = v_uid order by archived_at nulls first, idx, created_at;
+end;
+$function$;
+revoke all on function public.planner_categories_reorder(uuid[]) from public, anon;
+grant execute on function public.planner_categories_reorder(uuid[]) to authenticated;
+
 commit;
 
 -- ─── Откат (вручную) ─────────────────────────────────────────────────────
