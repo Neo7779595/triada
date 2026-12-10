@@ -5453,6 +5453,16 @@ button.pd-time:active{transform:translateY(1px)}
 .tskm-main{flex:1 1 auto;min-width:0;padding:20px 24px 24px 30px;overflow-y:auto}
 .tskm-side{flex:0 0 322px;min-width:0;border-left:1px solid var(--line);background:var(--bg-2);padding:20px 24px 24px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
 .tskm-prop{display:flex;flex-direction:column;gap:8px;min-width:0}
+/* Поле выбора с бегущей строкой (mqSel): длинное название не вылезает из
+   кнопки — в покое многоточие, при наведении и фокусе едет до конца и обратно. */
+.seldd.mq,.seldd.mq .dd-btn{min-width:0;max-width:100%}
+.seldd.mq .dd-btn{overflow:hidden}
+.seldd.mq .dd-v{display:block;flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+.seldd.mq .dd-btn svg{flex:none}
+.seldd.mq .dd-v.mq-on{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent)}
+.seldd.mq .mq-in{display:inline-block;white-space:nowrap;animation:mqRun var(--mq-t,6s) ease-in-out .5s infinite alternate}
+@keyframes mqRun{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--mq-d,0))}}
+@media (prefers-reduced-motion:reduce){ .seldd.mq .mq-in{animation:none} }
 .tskm-pl{display:flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
 .tskm-pl svg{width:15px;height:15px;flex:none;opacity:.85}
 .tskm-pc{min-width:0}
@@ -22404,6 +22414,47 @@ function selField(id, options, cur){
     +`<button type="button" class="dd-btn" style="width:100%;justify-content:space-between" onclick="event.stopPropagation();selToggle('${id}')"><span class="dd-v" id="${id}-lbl" style="${co?'':'color:var(--txt-3);font-weight:500'}">${co?window._selAv(co[2]):''}${_ddH(lbl)}</span>${caret}</button>`
     +`<div class="dd-menu">`+opts.map(o=>`<button type="button" class="dd-opt ${String(o[0])===String(cur)?'on':''}" data-v="${_attr(o[0])}" data-l="${_attr(o[1])}"${window._selAvAttrs(o[2])} onclick="selPick('${id}',this.dataset.v,this.dataset.l,this)"><span class="dd-opt-l">${window._selAv(o[2])}${_ddH(o[1])}</span>${ck}</button>`).join('')+`</div></div>`;
 }
+/* ═══ Бегущая строка в поле выбора ═══
+   mqField — тот же selField, только длинное название не вылезает из кнопки:
+   в покое многоточие, при наведении или фокусе (если не помещается) едет до
+   конца и обратно. Полное название — в подсказке. При «уменьшить движение»
+   строка стоит. Подпись берётся из данных, а не из готовой разметки. */
+function mqField(id, options, cur){
+  const opts=(options||[]).map(o=>Array.isArray(o)?o:[o,o]);
+  const co=opts.find(o=>String(o[0])===String(cur==null?'':cur));
+  const tip=co?String(co[1]):'';
+  return selField(id, options, cur).replace('class="dd seldd"','class="dd seldd mq"')
+    .replace('<button type="button" class="dd-btn"','<button type="button" class="dd-btn" title="'+_ddH(tip)+'"');
+}
+function _mqLbl(box){ return box ? box.querySelector('.dd-v') : null; }
+function mqTitle(box){ const v=_mqLbl(box), b=box&&box.querySelector('.dd-btn'); if(v&&b) b.title=(v.textContent||'').trim(); }
+const MQ_FADE=12;                                                                   // ширина затухания у краёв, px — сдвиг не меньше её
+function mqStart(box){
+  const v=_mqLbl(box); if(!v) return;
+  mqTitle(box);
+  if(v.querySelector('.mq-in')) return;                                             // уже едет
+  v.classList.remove('mq-on');                                                      // подпись могли переписать на ходу (selSync)
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const over=v.scrollWidth-v.clientWidth; if(over<=2) return;
+  const inner=document.createElement('span'); inner.className='mq-in';
+  while(v.firstChild) inner.appendChild(v.firstChild);
+  v.appendChild(inner); v.classList.add('mq-on');
+  inner.style.setProperty('--mq-d',(-over-MQ_FADE)+'px');
+  inner.style.setProperty('--mq-t',Math.max(3,Math.min(12,over/50+2)).toFixed(1)+'s');
+}
+function mqStop(box){
+  const v=_mqLbl(box); if(!v) return;
+  const inner=v.querySelector('.mq-in');
+  if(inner){ while(inner.firstChild) v.insertBefore(inner.firstChild, inner); inner.remove(); }
+  v.classList.remove('mq-on');
+}
+(function(){
+  const box=e=>(e.target&&e.target.closest)?e.target.closest('.seldd.mq'):null;
+  document.addEventListener('mouseover',function(e){ const b=box(e); if(b) mqStart(b); });
+  document.addEventListener('mouseout',function(e){ const b=box(e); if(b && !(e.relatedTarget&&b.contains(e.relatedTarget)) && !b.contains(document.activeElement)) mqStop(b); });
+  document.addEventListener('focusin',function(e){ const b=box(e); if(b) mqStart(b); });
+  document.addEventListener('focusout',function(e){ const b=box(e); if(b && !(e.relatedTarget&&b.contains(e.relatedTarget)) && !b.matches(':hover')) mqStop(b); });
+})();
 function selToggle(id){
   const el=document.getElementById('seldd-'+id); if(!el)return;
   const o=el.classList.contains('open'); _closePops();
@@ -22446,9 +22497,11 @@ function selToggle(id){
   }
 }
 function selPick(id,v,l,srcBtn){ const h=document.getElementById(id); if(h)h.value=v; const lbl=document.getElementById(id+'-lbl');
+  const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqStop(_mqb);
   if(lbl){ const av=(window._selAvFrom?window._selAvFrom(srcBtn):''); if(av) lbl.innerHTML=av+_ddH(l); else lbl.textContent=l; lbl.style.color=''; lbl.style.fontWeight=''; }
+  if(_mqb&&_mqb.classList.contains('mq')) mqTitle(_mqb);
   if(typeof _closePops==='function'){ _closePops(); setTimeout(_closePops,0); } if(id==='qt-proj'&&typeof _qtOnProject==='function')_qtOnProject(v); }
-function selSync(id){ const h=document.getElementById(id); if(!h)return; const lblEl=document.getElementById(id+'-lbl'); if(!lblEl)return; const v=h.value; let lbl=v; const menu=document.getElementById('seldd-'+id); if(menu){ menu.querySelectorAll('.dd-opt').forEach(function(o){ var on=String(o.dataset.v)===String(v); o.classList.toggle('on',on); if(on)lbl=o.dataset.l; }); } lblEl.textContent=lbl; lblEl.style.color=''; lblEl.style.fontWeight=''; }
+function selSync(id){ const h=document.getElementById(id); if(!h)return; { const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqStop(_mqb); } const lblEl=document.getElementById(id+'-lbl'); if(!lblEl)return; const v=h.value; let lbl=v; const menu=document.getElementById('seldd-'+id); if(menu){ menu.querySelectorAll('.dd-opt').forEach(function(o){ var on=String(o.dataset.v)===String(v); o.classList.toggle('on',on); if(on)lbl=o.dataset.l; }); } lblEl.textContent=lbl; lblEl.style.color=''; lblEl.style.fontWeight=''; { const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqTitle(_mqb); } }
 function _tagList(kind, fallback, cur){
   let arr=((typeof PROJECT_TAGS!=='undefined' && PROJECT_TAGS[kind])?PROJECT_TAGS[kind]:[]).slice();
   if(!arr.length) arr=(fallback||[]).slice();
@@ -27004,7 +27057,7 @@ function _tskmProp(ic,label,ctrl,cls){
 function _pdTaskFormHTML(o){
   const isNew=(o.mode==='new');
   const act=isNew?'pdAddTask()':('pdSaveTask(\''+String(o.id||'').replace(/['"\\]/g,'')+'\')');
-  const side=_tskmProp('stage','Этап',selField('pd2-stg',o.stArr,o.stage||''))
+  const side=_tskmProp('stage','Этап',mqField('pd2-stg',o.stArr,o.stage||''))
     +_tskmProp('asg','Исполнители',asgField('pd2-asg',o.teamArr,o.assignees||[]))
     +_tskmProp('due','Срок','<div class="dl-dt">'+dateField('pd2-tdate',o.due||'')+timeField('pd2-ttime',o.dueTime||'')+'</div>')
     +_tskmProp('diff','Сложность',_diffSegHTML('pd2-diff',o.diff||''))
