@@ -137,10 +137,12 @@ select t10('после всех отказов: свободная задача 
 -- ─── давние данные не мешают сохранению ───
 -- задача с исполнителем из чужого агентства и этапом чужого проекта (так могло остаться от старых правил)
 alter table project_tasks disable trigger project_tasks_stage_guard;
+alter table project_tasks disable trigger project_tasks_assignee_guard;
 insert into project_tasks (id, project_id, stage_id, title, assignee_id, assignees) values
   ('e7000000-0000-0000-0000-000000000006', 'e1000000-0000-0000-0000-000000000001', 'e5000000-0000-0000-0000-000000000009', 'Старая',
    '00000000-0000-0000-0000-00000000e0ea', '["00000000-0000-0000-0000-00000000e0ea"]');
 alter table project_tasks enable trigger project_tasks_stage_guard;
+alter table project_tasks enable trigger project_tasks_assignee_guard;
 set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000e0e1');
 select t10('давний исполнитель из чужого агентства не мешает сохранить задачу',
   not refused($q$select update_project_task('e7000000-0000-0000-0000-000000000006', '{"title":"Старая 2","assignee_id":"00000000-0000-0000-0000-00000000e0ea","assignees":["00000000-0000-0000-0000-00000000e0ea"]}')$q$));
@@ -154,6 +156,16 @@ select t10('прямая вставка с этапом чужого проек�
   refused($q$insert into project_tasks (project_id, stage_id, title) values ('e1000000-0000-0000-0000-000000000001', 'e5000000-0000-0000-0000-000000000009', 'x')$q$));
 select t10('прямая правка на этап чужого проекта отклоняется',
   refused($q$update project_tasks set stage_id = 'e5000000-0000-0000-0000-000000000009' where id = 'e7000000-0000-0000-0000-000000000001'$q$));
+select t10('прямая запись исполнителя из чужого агентства отклоняется',
+  refused($q$update project_tasks set assignees = '["00000000-0000-0000-0000-00000000e0ea"]' where id = 'e7000000-0000-0000-0000-000000000002'$q$));
+select t10('и прямая вставка с ним — тоже',
+  refused($q$insert into project_tasks (project_id, title, assignee_id) values ('e1000000-0000-0000-0000-000000000001', 'x', '00000000-0000-0000-0000-00000000e0ea')$q$));
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000e0e1');
+select update_project_task('e7000000-0000-0000-0000-000000000002', '{"assignees":null}');
+reset role; select set_config('request.jwt.claim.sub', '', false);
+select t10('пустой список исполнителей (null) сохраняется как пустой массив',
+  (select jsonb_typeof(assignees) = 'array' from project_tasks where id = 'e7000000-0000-0000-0000-000000000002'),
+  (select assignees::text from project_tasks where id = 'e7000000-0000-0000-0000-000000000002'));
 select t10('прямая вставка без этапа и со своим этапом проходит',
   not refused($q$insert into project_tasks (project_id, stage_id, title) values ('e1000000-0000-0000-0000-000000000001', null, 'a'), ('e1000000-0000-0000-0000-000000000001', 'e5000000-0000-0000-0000-000000000001', 'b')$q$));
 

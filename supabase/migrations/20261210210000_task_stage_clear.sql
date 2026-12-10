@@ -22,8 +22,9 @@
 --  • новые исполнители — только из агентства проекта (иначе уведомление о
 --    задаче ушло бы человеку из чужой команды); assignees — только массив;
 --  • автор новой задачи — всегда тот, кто её создаёт;
---  • этап задачи — только своего проекта, и при прямой записи в таблицу тоже
---    (триггер project_tasks_stage_guard).
+--  • этап задачи — только своего проекта, а новые исполнители — только из его
+--    агентства, и при прямой записи в таблицу тоже (триггеры
+--    project_tasks_stage_guard и project_tasks_assignee_guard).
 -- Остальное тело функций — без изменений (сверено с боевой базой 2026-12-10;
 -- прежние тела — в supabase/rollback/20261210210000_task_stage_clear.down.sql).
 
@@ -130,7 +131,9 @@ begin
                        then nullif(patch->>'assignee_id','')::uuid
                        else assignee_id end,
     -- полный состав исполнителей; assignee_id остаётся первым из него
-    assignees = case when patch ? 'assignees' then coalesce(patch->'assignees','[]'::jsonb) else assignees end,
+    assignees = case when patch ? 'assignees'
+                     then (case when jsonb_typeof(patch->'assignees') = 'array' then patch->'assignees' else '[]'::jsonb end)
+                     else assignees end,
     due_date = case when patch ? 'due_date'
                     then nullif(patch->>'due_date','')::date
                     else due_date end,
@@ -221,7 +224,7 @@ begin
     coalesce(payload->>'title',''),
     coalesce(payload->>'status','wait'),
     nullif(payload->>'assignee_id','')::uuid,
-    coalesce(payload->'assignees','[]'::jsonb),
+    case when jsonb_typeof(payload->'assignees') = 'array' then payload->'assignees' else '[]'::jsonb end,
     nullif(payload->>'due_date','')::date,
     nullif(payload->>'due_time',''),
     coalesce((payload->>'idx')::int, 0),
@@ -259,6 +262,39 @@ begin
 end;
 $function$;
 revoke all on function public.project_tasks_stage_guard() from public, anon, authenticated;
+
+-- Новые исполнители — только из агентства проекта, каким бы путём ни шла запись
+-- (тот, у кого есть право правки, может писать в таблицу напрямую, мимо RPC).
+-- Уже стоящих не перепроверяем: давний исполнитель не мешает сохранению.
+create or replace function public.project_tasks_assignee_guard()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+declare v_agency uuid;
+begin
+  if new.assignees is not null and jsonb_typeof(new.assignees) <> 'array' then
+    raise exception 'assignees_not_array';
+  end if;
+  select agency_id into v_agency from projects where id = new.project_id;
+  if (new.assignee_id is not null
+        and (tg_op = 'INSERT' or new.assignee_id is distinct from old.assignee_id)
+        and not exists (select 1 from profiles pr where pr.id = new.assignee_id and pr.agency_id = v_agency))
+     or exists (
+        select 1 from jsonb_array_elements_text(coalesce(new.assignees, '[]'::jsonb)) a
+        where (tg_op = 'INSERT' or not coalesce(old.assignees @> to_jsonb(a), false))
+          and not exists (select 1 from profiles pr where pr.id::text = a and pr.agency_id = v_agency)) then
+    raise exception 'assignee_wrong_agency';
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.project_tasks_assignee_guard() from public, anon, authenticated;
+drop trigger if exists project_tasks_assignee_guard on public.project_tasks;
+create trigger project_tasks_assignee_guard
+  before insert or update of assignee_id, assignees on public.project_tasks
+  for each row execute function public.project_tasks_assignee_guard();
 drop trigger if exists project_tasks_stage_guard on public.project_tasks;
 create trigger project_tasks_stage_guard
   before insert or update of stage_id, project_id on public.project_tasks

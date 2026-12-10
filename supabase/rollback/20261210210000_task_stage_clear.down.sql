@@ -10,6 +10,8 @@ set local lock_timeout = '3s';
 
 drop trigger if exists project_tasks_stage_guard on public.project_tasks;
 drop function if exists public.project_tasks_stage_guard();
+drop trigger if exists project_tasks_assignee_guard on public.project_tasks;
+drop function if exists public.project_tasks_assignee_guard();
 
 CREATE OR REPLACE FUNCTION public.update_project_task(task_id uuid, patch jsonb)
  RETURNS SETOF project_tasks
