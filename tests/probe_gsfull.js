@@ -131,6 +131,12 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   await page.evaluate(({ IDA, IDC }) => {
     window.__gi = []; window._giFetch = async (fn, params) => { window.__gi.push(params && params.action); return { status: 200, data: { ok: true } }; };
     window.toast = () => { };
+ /* Клиентская часть выше оставляет окно «сессия сменилась» (вход сменился):
+       оно забирает себе клавиатуру и делает страницу инертной. Кабинет
+       агентства — новый вход, начинаем его без этого окна. */
+    { const ssw = document.getElementById('ssw');
+      if (ssw) { ssw.remove(); window.removeEventListener('keydown', sswKey, true); [...document.body.children].forEach(c => { c.inert = false; }); }
+      _sswKind = ''; }
     window.__who = 'u1';
     window.tMe = () => ({ id: window.__who, full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
     window.ME = window.tMe(); window.TEAM = [];
@@ -199,36 +205,67 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
 
   console.log('\n[D2] выбор таблицы — выпадающим списком');
   const L = await page.evaluate(async () => {
-    /* Клиентская часть выше оставляет окно «сессия сменилась»: оно забирает
-       себе клавиатуру и делает страницу инертной. К списку таблиц оно отношения
-       не имеет — убираем, чтобы проверить клавиши самого списка. */
-    const ssw = document.getElementById('ssw');
-    if (ssw) { ssw.remove(); window.removeEventListener('keydown', sswKey, true); [...document.body.children].forEach(c => { c.inert = false; }); }
     const sel = document.querySelector('#pd-body .cp-bksel');
     const r = { кнопка: sel.textContent.replace(/\s+/g, ' ').trim(), лент: document.querySelectorAll('#pd-body .cp-book').length };
     sel.click(); await new Promise(res => setTimeout(res, 60));
     const pop = document.querySelector('.cp-pop.cp-pop-bk');
     r.открыт = !!pop && sel.getAttribute('aria-expanded') === 'true';
     r.строки = pop ? [...pop.querySelectorAll('.cp-bki')].map(e => e.textContent.replace(/\s+/g, ' ').trim()) : [];
-    r.выбрана = pop ? [...pop.querySelectorAll('.cp-bki-go[aria-selected="true"] .nm')].map(e => e.textContent) : [];
+    r.выбрана = pop ? [...pop.querySelectorAll('.cp-bki-go[aria-current="true"] .nm')].map(e => e.textContent) : [];
     r.добавить = !!(pop && pop.querySelector('.cp-bookadd'));
     /* Повторное нажатие на кнопку — список закрывается. */
     sel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); sel.click(); await new Promise(res => setTimeout(res, 60));
     r.закрылся = !document.querySelector('.cp-pop') && sel.getAttribute('aria-expanded') === 'false';
-    /* Клавиатура: Enter на кнопке открывает со фокусом на открытой таблице, стрелка — к следующей, Esc — закрыть и вернуть фокус. */
-    cpBookList({ detail: 0, target: sel, stopPropagation() {} }); await new Promise(res => setTimeout(res, 30));
-    r.фокус = (document.activeElement.closest('.cp-bki') || {}).textContent || '';
-    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-    r.стрелка = (document.activeElement.closest('.cp-bki') || {}).textContent || '';
-    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    r.esc = !document.querySelector('.cp-pop') && document.activeElement === document.querySelector('#pd-body .cp-bksel');
     return r;
   });
   ok('на месте ленты вкладок — одна кнопка с открытой таблицей', L.лент === 0 && /^Контент-план/.test(L.кнопка), L);
   ok('список открывается и показывает обе таблицы с числом листов', L.открыт && L.строки.length === 2 && /Контент-план.*1 лист/.test(L.строки[0]) && /Бриф 4P.*1 лист.*своя/.test(L.строки[1]), L.строки);
   ok('открытая таблица отмечена, внизу — «Новая таблица»', JSON.stringify(L.выбрана) === '["Контент-план"]' && L.добавить, L);
   ok('повторное нажатие на кнопку закрывает список', L.закрылся, L);
-  ok('с клавиатуры: фокус на открытой таблице, стрелка вниз — к следующей, Esc — закрыть', /Контент-план/.test(L.фокус) && /Бриф 4P/.test(L.стрелка) && L.esc, L);
+  /* Клавиатура — настоящими нажатиями: Tab-фокус на кнопке, Enter, стрелки, Esc. */
+  const foc = () => page.evaluate(() => { const a = document.activeElement; return { cls: a.className, txt: (a.closest('.cp-bki') || a).textContent.replace(/\s+/g, ' ').trim(), pop: !!document.querySelector('.cp-pop') }; });
+  await page.evaluate(() => document.querySelector('#pd-body .cp-bksel').focus());
+  await page.keyboard.press('Enter'); await wait(80);
+  const K1 = await foc();
+  await page.keyboard.press('ArrowDown'); await wait(30);
+  const K2 = await foc();
+  await page.keyboard.press('Escape'); await wait(30);
+  const K3 = await foc();
+  ok('с клавиатуры: Enter открывает список, фокус на открытой таблице', K1.pop && /cp-bki-go/.test(K1.cls) && /^Контент-план/.test(K1.txt), K1);
+  ok('стрелка вниз — к следующей таблице', /^Бриф 4P/.test(K2.txt), K2);
+  ok('Esc закрывает список и возвращает фокус на кнопку', !K3.pop && /cp-bksel/.test(K3.cls), K3);
+  await page.keyboard.press('Enter'); await wait(80);
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await wait(200);
+  const K4 = await page.evaluate(() => ({ активна: cpData(cpP()).activeBook, фокус: document.activeElement.className, pop: !!document.querySelector('.cp-pop') }));
+  ok('Enter на строке выбирает таблицу, фокус возвращается на кнопку списка', K4.активна === 'bk2' && /cp-bksel/.test(K4.фокус) && !K4.pop, K4);
+  await page.evaluate(() => cpBookGo('bk1')); await wait(200);
+  await page.evaluate(() => { window.__gi = []; document.querySelector('#pd-body .cp-gsvis').focus(); });
+  await page.keyboard.press(' '); await wait(150);
+  const K5 = await page.evaluate(() => ({ gi: window.__gi.slice(), cl: !!cpBook(cpData(cpP())).gs.cl, aria: document.querySelector('#pd-body .cp-gsvis').getAttribute('aria-checked') }));
+  ok('пробел на «Показывать клиенту» переключает показ', K5.gi.indexOf('share') >= 0 && K5.cl === true && K5.aria === 'true', K5);
+  await page.evaluate(() => { window.__gi = []; document.querySelector('#pd-body .cp-gsvis').focus(); });
+  await page.keyboard.press('Enter'); await wait(150);
+  const K6 = await page.evaluate(() => ({ gi: window.__gi.slice(), cl: !!cpBook(cpData(cpP())).gs.cl }));
+  ok('Enter — тоже, и обратно', K6.gi.indexOf('share') >= 0 && K6.cl === false, K6);
+  const K7 = await page.evaluate(async () => {
+    window.__gi = []; let release; window._giFetch0 = window._giFetch;
+    window._giFetch = (fn, params) => { window.__gi.push(params && params.action); return new Promise(res => { release = () => res({ status: 200, data: { ok: true } }); }); };
+    const sw = document.querySelector('#pd-body .cp-gsvis'); sw.click(); sw.click(); sw.click();
+    await new Promise(r => setTimeout(r, 30)); const n = window.__gi.length; release(); await new Promise(r => setTimeout(r, 100));
+    window._giFetch = window._giFetch0; cpGSClient(false); await new Promise(r => setTimeout(r, 100));
+    return { n, busy: document.querySelector('#pd-body .cp-gsvis').classList.contains('busy') };
+  });
+  ok('пока запрос идёт, повторные нажатия второй запрос не шлют', K7.n === 1 && !K7.busy, K7);
+  /* Длинное название не раздувает кнопку: остальные кнопки стоят рядом, без пустой полосы. */
+  const K8 = await page.evaluate(async () => {
+    const b = cpBook(cpData(cpP())), keep = b.name; b.name = 'Очень длинное название таблицы контент-плана для аналитики и отчётов клиента за год'; cpRerender();
+    await new Promise(r => setTimeout(r, 120));
+    const R = e => e.getBoundingClientRect(), bk = document.querySelector('#pd-body .cp-books'), sel = document.querySelector('#pd-body .cp-bksel'), sw = document.querySelector('#pd-body .cp-gsvis');
+    const r = { bk: Math.round(R(bk).width), sel: Math.round(R(sel).width), gap: Math.round(R(sw).left - R(sel).right), two: document.querySelector('#pd-body .cp-gsbar').classList.contains('two') };
+    b.name = keep; cpRerender(); await new Promise(res => setTimeout(res, 120));
+    return r;
+  });
+  ok('длинное название обрезается в кнопке, соседние кнопки — сразу за ней', K8.bk <= 340 && K8.sel <= 340 && K8.gap <= 24 && !K8.two, K8);
   const L2 = await page.evaluate(async () => {
     document.querySelector('#pd-body .cp-bksel').click(); await new Promise(res => setTimeout(res, 60));
     [...document.querySelectorAll('.cp-pop .cp-bki-go')].find(b => /Бриф 4P/.test(b.textContent)).click();

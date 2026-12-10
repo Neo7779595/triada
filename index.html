@@ -6276,6 +6276,7 @@ button.pd-time:active{transform:translateY(1px)}
   font-family:var(--font);font-size:var(--fs-2);font-weight:600;transition:var(--tr-soft)}
 .cp-bookadd:hover{color:var(--accent);border-color:var(--accent-line);border-style:solid;background:var(--accent-dim)}
 .cp-bookadd svg{width:14px;height:14px}
+.cp-bookadd.cp-bookadd-solo{width:auto;height:32px;margin-top:0}
 @media(max-width:820px){.cp-books{padding:6px 10px}.cp-bksel{max-width:60vw}}
 /* ——— Google Таблица. Единственное цветное пятно в тулбаре: цвет здесь значит
    «это внешний сервис», а не украшение. Точка справа — признак живой связи. ——— */
@@ -6337,8 +6338,8 @@ button.pd-time:active{transform:translateY(1px)}
 .cp-gsbar.one{flex-wrap:nowrap;padding:6px 14px;gap:10px}
 .cp-gsbar.one .cp-gsttl{margin-right:0}
 .cp-gsbar.one .cp-gsttl .tx{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.cp-gsbar.one .cp-books{flex:0 1 auto;min-width:min(170px,100%);padding:0;border:0;background:none}
-.cp-gsbar.one .cp-bksel{max-width:min(340px,100%)}
+.cp-gsbar.one .cp-books{flex:0 1 auto;min-width:min(170px,100%);max-width:340px;padding:0;border:0;background:none}
+.cp-gsbar.one .cp-bksel{max-width:100%}
 .cp-gsbar.one>*:not(.cp-books),.cp-gsbar.one .cp-gstools>*{flex-shrink:0}
 .cp-gsbar.one .pd-bd-sw{white-space:nowrap}
 .cp-gswrap:fullscreen .cp-gsbar.one .cp-books{display:none}
@@ -6359,20 +6360,19 @@ button.pd-time:active{transform:translateY(1px)}
 .cp-gsbar.one{--h:32px}
 .cp-gsbar.one .cp-gstools{margin-left:auto;gap:6px;padding-left:0;border-left:0}
 .cp-gsbar.one .cp-gsappr,.cp-gsbar.one .cp-gsvis,.cp-gsbar.one .cp-gsopen,.cp-gsbar.one .gz,.cp-gsbar.one .pd-bdic,.cp-gsbar.one .cp-bksel{
-  height:var(--h);border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--bg-2)}
+  height:var(--h);border-radius:var(--r-sm);border-width:1px;border-style:solid}
+.cp-gsbar.one .cp-gsvis:not(.on),.cp-gsbar.one .cp-gsopen,.cp-gsbar.one .gz,.cp-gsbar.one .pd-bdic:not(.on),.cp-gsbar.one .cp-bksel{border-color:var(--line-2);background:var(--bg-2)}
 .cp-gsbar.one .pd-bdic{width:var(--h)}
 .cp-gsbar.one .gz{padding:2px}
 .cp-gsbar.one .gz button{height:calc(var(--h) - 6px);border-radius:var(--r-xs)}
 .cp-gsbar.one .cp-gsappr{padding:0 10px}
 .cp-gsbar.one .cp-gsappr em{border-radius:var(--r-xs)}
-.cp-gsbar.one .cp-gsappr.ok{border-color:rgba(80,210,140,.34);background:rgba(80,210,140,.12)}
-.cp-gsbar.one .cp-gsappr.ch{border-color:rgba(240,180,80,.36);background:rgba(240,180,80,.13)}
 .cp-gsbar.one .cp-gsopen{padding:0 12px}
 /* Показ клиенту — кнопкой-переключателем, а не голым тумблером с подписью. */
-.cp-gsvis{display:inline-flex;align-items:center;gap:9px;padding:0 12px 0 9px;flex:0 0 auto;color:var(--txt-2);
+.cp-gsbar.one .cp-gsvis{display:inline-flex;align-items:center;gap:9px;padding:0 12px 0 9px;flex:0 0 auto;color:var(--txt-2);
   font-family:var(--font);font-size:var(--fs-1);font-weight:600;cursor:pointer;white-space:nowrap;transition:var(--tr-soft)}
-.cp-gsvis:hover{color:var(--txt);background:var(--bg-3)}
-.cp-gsvis.on{color:var(--accent);border-color:var(--accent-line);background:var(--accent-dim)}
+.cp-gsbar.one .cp-gsvis:hover{color:var(--txt);background:var(--bg-3)}
+.cp-gsbar.one .cp-gsvis.on{color:var(--accent);border-color:var(--accent-line);background:var(--accent-dim)}
 .cp-gsvis:focus-visible,.cp-gsbar.one .cp-gsappr:focus-visible,.cp-gsbar.one .cp-gsopen:focus-visible,.cp-gsbar.one .pd-bdic:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
 .cp-gsvis .tgl{width:30px;height:18px;border-radius:var(--r-xs)}
 .cp-gsvis .tgl i{top:2px;left:2px;width:12px;height:12px;border-radius:3px}
@@ -29024,8 +29024,8 @@ const CP_BK_IC={
 function cpBooksBar(d){ return '<div class="cp-books">'+cpBookSelHTML(d)+'</div>'; }
 function cpBookSelHTML(d){
   const list=cpBooks(d), b=list.find(function(x){ return x.id===d.activeBook; })||list[0];
-  if(!b) return '';
-  return '<button type="button" class="cp-bksel" aria-haspopup="listbox" aria-expanded="false" onclick="cpBookList(event)"'
+  if(!b) return cpGSCan()?'<button type="button" class="cp-bookadd cp-bookadd-solo" onclick="cpBookNew()">'+CP_IC.plus+'Новая таблица</button>':'';
+  return '<button type="button" class="cp-bksel" aria-haspopup="true" aria-expanded="false" onclick="cpBookList(event)"'
     +' title="'+_ddA('Таблицы проекта: '+list.length)+'">'
     +'<span class="dot" style="background:'+cpColorCss(b.color)+'"></span>'
     +'<span class="nm">'+_ddH(b.name||'Таблица')+'</span>'
@@ -29039,11 +29039,11 @@ function cpBookList(e){
   if(btn.getAttribute('aria-expanded')==='true'&&document.querySelector('.cp-pop.cp-pop-bk')){ cpCloseFloat(); return; }
   const d=cpData(cpP()), list=cpBooks(d), can=cpGSCan();
   let h='<div class="cp-bkpop"><div class="cp-bkpop-h"><span>Таблицы проекта</span><em>'+list.length+'</em></div>'
-    +'<div class="cp-bkpop-l" role="listbox" aria-label="Таблицы проекта">';
+    +'<div class="cp-bkpop-l" role="group" aria-label="Таблицы проекта">';
   list.forEach(function(b){
     const on=b.id===d.activeBook, n=cpBookSheets(d,b.id).filter(function(x){ return !x.hidden; }).length, id=_ddJ(b.id);
     h+='<div class="cp-bki'+(on?' on':'')+'">'
-      +'<button type="button" class="cp-bki-go" role="option" aria-selected="'+on+'" onclick="cpBookGo(\''+id+'\')">'
+      +'<button type="button" class="cp-bki-go"'+(on?' aria-current="true"':'')+' onclick="cpBookGo(\''+id+'\')">'
         +'<span class="dot" style="background:'+cpColorCss(b.color)+'"></span>'
         +'<span class="tx"><b class="nm">'+_ddH(b.name||'Таблица')+'</b>'
           +'<i>'+n+' '+_plural(n,'лист','листа','листов')+(b.gs&&b.gs.cl?' · открыта клиенту':'')+(cpxIs(b)?' · своя':'')+'</i></span>'
@@ -29061,6 +29061,8 @@ function cpBookList(e){
   pop.style.minWidth=Math.max(280,Math.round(btn.getBoundingClientRect().width))+'px';
   btn.setAttribute('aria-expanded','true');
   pop.addEventListener('keydown',cpBookListKey);
+  /* Tab увёл фокус из списка — список закрывается, как любое меню. */
+  pop.addEventListener('focusout',function(ev){ const to=ev.relatedTarget; if(to&&!pop.contains(to)&&!to.closest('.cp-bksel')) cpCloseFloat(); });
   /* Открыли с клавиатуры — фокус на открытой таблице, стрелками дальше.
      Мышью — только подводим её под глаза, без рамки фокуса. */
   const cur=pop.querySelector('.cp-bki.on .cp-bki-go')||pop.querySelector('.cp-bki-go');
@@ -29079,7 +29081,11 @@ function cpBookListKey(e){
     const btn=document.querySelector('#pd-body .cp-bksel'); if(btn) btn.focus();
   }
 }
-function cpBookGo(id){ cpCloseFloat(); cpBookPick(id); }
+function cpBookGo(id){
+  cpCloseFloat(); cpBookPick(id);
+  /* Панель перерисована — фокус возвращаем на кнопку списка, а не в никуда. */
+  const btn=document.querySelector('#pd-body .cp-bksel'); if(btn) btn.focus({preventScroll:true});
+}
 function cpBookPick(id){
   const d=cpData(cpP()); if(d.activeBook===id) return;
   if(cpEd){ cpStore(); cpEd=null; }
@@ -30830,6 +30836,14 @@ function cpCellMenu(e,r,c){
 function cpKey(e){
   if(pdTabCur!=='content'||cpEd) return;
   const tag=(e.target&&e.target.tagName)||''; if(tag==='INPUT'||tag==='TEXTAREA') return;
+  /* Таблица в Google: своей сетки на экране нет — клавиши ей не нужны, а
+     перехват Enter, Tab и стрелок отнимал клавиатуру у кнопок панели. */
+  if(document.querySelector('#pd-body .cp-gswrap')) return;
+  /* Всплывающее меню ведёт свои клавиши; Enter и пробел на кнопке — нажатие кнопки. */
+  if(e.target&&e.target.closest){
+    if(e.target.closest('.cp-pop')) return;
+    if((e.key==='Enter'||e.key===' ')&&e.target.closest('button,a,select,[role="switch"],[role="button"]')) return;
+  }
   const sh=cpSheet(); if(!sh) return;
   const k=e.key, mod=e.ctrlKey||e.metaKey;
   /* Undo/Redo */
@@ -32811,7 +32825,10 @@ async function cpGSClient(on){
   const p=cpP(); if(!p) return;
   const d=cpData(p), bk=cpBook(d); if(!bk||!cpGSLink(bk)) return;
   if(cpxIs(bk)){ cpxClient(on); return; }
-  const row=document.querySelector('.cp-gswrap .pd-bd-sw'); if(row) row.classList.add('busy');
+  const row=document.querySelector('.cp-gswrap .pd-bd-sw');
+  /* Запрос уже идёт — повторное нажатие (мышью или клавишей) не шлём. */
+  if(row&&row.classList.contains('busy')) return;
+  if(row){ row.classList.add('busy'); row.setAttribute('aria-busy','true'); }
   try{
     const { status, data } = await _giFetch('google-sheets',{action:'share'},{ project_id:p.id, book_id:bk.id, on:on?1:0 });
     if(status===503||(data&&data.error==='not_configured')){ toast('Google ещё не подключён — раздел «Интеграции»'); return; }
@@ -32827,7 +32844,7 @@ async function cpGSClient(on){
     if(on&&!sent) cpGSNeedSend(bk);
     else toast(on?'Клиент увидит эту таблицу в своём кабинете':'Таблица закрыта: доступ по ссылке снят');
   }catch(e){ toast(String(e.message||e)); }
-  finally{ const r2=document.querySelector('.cp-gswrap .pd-bd-sw'); if(r2) r2.classList.remove('busy'); }
+  finally{ const r2=document.querySelector('.cp-gswrap .pd-bd-sw'); if(r2){ r2.classList.remove('busy'); r2.removeAttribute('aria-busy'); } }
 }
 /* Ошибки Google приходят разные, а человеку важны две вещи: почему не вышло и
    что сделать. Отдельно ловим случай «таблицу удалили» — связь тогда снимает

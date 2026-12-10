@@ -212,7 +212,7 @@ const FRAME = () => {
   }, ID);
   ok('отправка при выключенном показе включает его без сервера, и клиенту уходит таблица, а не пустой лист', E2.cl === true && E2.gi.length === 0 && E2.gs.length === 1 && E2.gs[0] === ID, E2);
 
-  console.log('\n[F] меню таблицы (▾) и удаление');
+  console.log('\n[F] меню таблицы («⋯» в списке таблиц) и удаление');
   const G = await page.evaluate(async () => {
     window.__gi = []; window.__toasts = []; window.__ops = [];
     cpBookList(); document.querySelector('.cp-pop .cp-bki.on .cp-bki-more').click(); await new Promise(r => setTimeout(r, 60));
