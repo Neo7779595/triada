@@ -4443,7 +4443,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,.nav-i:focus-visib
 .smm-tabs button.on{color:var(--txt);border-bottom-color:var(--accent)}
 .smm-body{flex:1;overflow-y:auto;padding:32px 40px 90px}
 .smm-wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
-.smm-pres{max-width:none;padding:24px 40px 64px}
+/* Между секциями презентации — только их собственный отступ (68px), без gap обёртки. */
+.smm-pres{max-width:none;padding:24px 40px 64px;gap:0}
 /* ── премиальная карточка секции: scroll-reveal + glow + градиент-акцент ── */
 /* ── секция отчёта: полноэкранный МАТОВЫЙ поток + scroll-reveal (без карточек-контейнеров) ── */
 .smm-rsec{position:relative;margin-bottom:68px;opacity:0;transform:translateY(26px);transition:opacity .85s cubic-bezier(.16,1,.3,1),transform .85s cubic-bezier(.16,1,.3,1)}
@@ -36628,10 +36629,12 @@ function smmInitReveal(){
   const root=document.querySelector('#ov-smm .smm-body'); if(!root) return;
   const cards=root.querySelectorAll('.smm-rsec'); if(!cards.length) return;
   if(!('IntersectionObserver' in window)){ cards.forEach(c=>{ c.classList.add('in'); c.querySelectorAll('[data-count]').forEach(smmCountUp); }); return; }
+  /* Порог — любое пересечение: доля от высоты не годится, длинная секция
+     (десятки публикаций) может так и не набрать нужный процент на экране. */
   const io=new IntersectionObserver((ents,obs)=>{
     ents.forEach(en=>{ if(!en.isIntersecting) return; const c=en.target; obs.unobserve(c); c.classList.add('in');
       c.querySelectorAll('[data-count]').forEach(n=>setTimeout(()=>smmCountUp(n),140)); });
-  },{threshold:.08,rootMargin:'0px 0px -5% 0px'});
+  },{threshold:0,rootMargin:'0px 0px -5% 0px'});
   cards.forEach(c=>io.observe(c));
 }
 function smmRender(){
@@ -39013,7 +39016,8 @@ function smmSection01HTML(){
     +block('Объём контента', row(['Reels',f(m.reels_count),'опубликовано',ca(m.reels_count)],['Stories',f(m.stories_count),'за период',ca(m.stories_count)],['Посты',f(m.posts_count),'опубликовано',ca(m.posts_count)]), 0)
     +block('Охват и просмотры', row(['Охват',f(totalReach),'уникальных аккаунтов',ca(totalReach)],['Просмотры',f(tv),'суммарно',ca(tv)],['Частота',freq,'просмотров на человека',ca(m.frequency,1,'','x')]), 0.08)
     +block('Аудитория', row(['Подписчики сейчас',f(m.subscribers_current),'',ca(m.subscribers_current)],['Прирост',folStr,folDelta,ca(fol,0,(fol!=null&&fol>0)?'+':'')],['ER %',erVal,'вовлечённость',ca(m.er,2,'','%')]), 0.16)
-    +`<div class="smm-stag" style="transition-delay:.24s">`+SUB('Просмотры по форматам')+formatBar+`</div>`;
+    +`<div class="smm-stag" style="transition-delay:.24s">`+SUB('Просмотры по форматам')+formatBar+`</div>`
+    +'</div>';
 }
 /* Блок 01 отчёта из таблицы: те же клетки и подписи, но вместо «Reels /
    Сторис / Посты» — три формата контент-плана, а вместо частоты — сторис
@@ -39046,6 +39050,7 @@ function smgSection01HTML(m, f, ca, H, SUB, row, block, totalReach, erVal, folSt
     +block('Аудитория', row(['Подписчики сейчас',f(m.subscribers_current),'',ca(m.subscribers_current)],['Прирост',folStr,folDelta,ca(fol,0,(fol!=null&&fol>0)?'+':'')],['ER %',erVal,'вовлечённость',ca(m.er,2,'','%')]), 0.16)
     +'<div class="smm-stag" style="transition-delay:.24s">'+SUB('Охват и просмотры по форматам')
       +bar('охват по форматам','reach',totalReach)+(tv>0?bar('просмотров по форматам','views',tv):'')
+    +'</div>'
     +'</div>';
 }
 function smmBands(val, goal, prev){
@@ -39104,7 +39109,7 @@ function smmSection02HTML(){
   } else {
     scoreBlock=`<div style="padding:12px 0 10px;border-bottom:1px solid var(--line)"><span style="font-family:var(--mono);font-size:10px;color:var(--txt-3);letter-spacing:.2em;text-transform:uppercase">Позиция относительно целей</span></div><div style="padding:36px 0;text-align:center;font-family:var(--mono);font-size:12.5px;color:var(--txt-3)">Установите цели метрик во вкладке «Данные» — появится балл и сравнение</div>`;
   }
-  return '<div class="smm-rep02" style="margin-top:44px">'+H('02','Метрики эффективности')
+  return '<div class="smm-rep02">'+H('02','Метрики эффективности')
     +`<div style="padding-top:4px"><div class="smm-m02-grid">${cards}</div></div>`
     +scoreBlock+'</div>';
 }
