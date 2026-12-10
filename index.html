@@ -64152,6 +64152,12 @@ window.dlSyncBuckets = dlSyncBuckets;
 window.tLoadDeadlines = async () => {
   if (!SB) return;
   const PG=window._sbPageAll;                                       // без пагинации часть дедлайнов молча исчезала
+  /* мягкие догрузки (даты завершения, время в работе) — тем же залпом, а не после:
+     каждая по очереди стоила лишнюю дорогу до базы */
+  const _soft = f => Promise.resolve().then(f).catch(() => null);
+  const _sdP = _soft(() => PG(()=>SB.from('project_stages').select('id,completed_at').not('completed_at','is',null).order('id')));
+  const _tdP = _soft(() => PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).order('id')));
+  const _tspP = _soft(() => PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').order('id')));
   const [st, tk, hist, thist] = await Promise.all([
     PG(()=>SB.from('project_stages').select('id,name,status,due_date,due_time,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
     PG(()=>SB.from('project_tasks').select('id,title,status,due_date,due_time,assignee_id,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
@@ -64180,14 +64186,14 @@ window.tLoadDeadlines = async () => {
     DEADLINES.length = 0;
     // мягкая догрузка даты завершения (если колонок ещё нет — задачи/этапы всё равно грузятся)
     let _stDone = {}, _tkDone = {};
-    try { const sd = await PG(()=>SB.from('project_stages').select('id,completed_at').not('completed_at','is',null).order('id')); (sd||[]).forEach(r=>{ if(r.completed_at) _stDone[r.id]=r.completed_at; }); } catch(_){}
-    try { const td = await PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).order('id')); (td||[]).forEach(r=>{ if(r.completed_at) _tkDone[r.id]=r.completed_at; }); } catch(_){}
+    try { const sd = await _sdP; (sd||[]).forEach(r=>{ if(r.completed_at) _stDone[r.id]=r.completed_at; }); } catch(_){}
+    try { const td = await _tdP; (td||[]).forEach(r=>{ if(r.completed_at) _tkDone[r.id]=r.completed_at; }); } catch(_){}
     let _tkSpent={}, _stSpent={};
     /* Секунды в работе считает общая функция. Своя копия не проверяла дату
        запуска таймера: битый timer_started давал NaN, и NaN отравлял не только
        свою задачу, а всю сумму по этапу — «Потрачено» превращалось в прочерк
        разом у всего этапа. */
-    try { const _tsp = await PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').order('id')); const _nw=Date.now(); (_tsp||[]).forEach(r=>{ const sec=cycWorkSec(r,_nw); _tkSpent[r.id]=sec; if(r.stage_id) _stSpent[r.stage_id]=(_stSpent[r.stage_id]||0)+sec; }); } catch(_){}
+    try { const _tsp = await _tspP; const _nw=Date.now(); (_tsp||[]).forEach(r=>{ const sec=cycWorkSec(r,_nw); _tkSpent[r.id]=sec; if(r.stage_id) _stSpent[r.stage_id]=(_stSpent[r.stage_id]||0)+sec; }); } catch(_){}
     const _liveP = r => !(r && r.projects && AG_ARCHIVED_ST[String(r.projects.status||'')]);   // дедлайны завершённых проектов не нужны
     (st||[]).filter(_liveP).forEach(r => _push(r.name, r.status, r.due_date, r.projects, r.id, 'stage', null, r.due_time, _stDone[r.id], r.project_id, _stSpent[r.id]||0));
     (tk||[]).filter(_liveP).forEach(r => _push(r.title, r.status, r.due_date, r.projects, r.id, 'task', r.assignee_id, r.due_time, _tkDone[r.id], r.project_id, _tkSpent[r.id]||0));
@@ -64981,6 +64987,11 @@ window.tLoadProjectAggregates = async () => {
   /* Все выборки постранично: PostgREST режет ответ на 1000 строк, а без этого
      проекты за отсечкой молча получают нулевой прогресс и «в графике» вместо просрочек. */
   const PG=window._sbPageAll;
+  /* даты закрытия и архив циклов — тем же залпом (мягко: без них агрегаты всё равно считаются) */
+  const _lifeP = Promise.all([
+      PG(()=>SB.from('projects').select('id,closed_at').order('id')),
+      PG(()=>SB.from('project_cycles').select('project_id,archived_at').order('project_id')) ])
+    .then(v => ({ v }), e => ({ e }));
   const [st,tk,hs,pm,pc]=await Promise.all([
     PG(()=>SB.from('project_stages').select('project_id,status,due_date,due_time').order('id')),
     PG(()=>SB.from('project_tasks').select('project_id,status,due_date,due_time,assignee_id').order('id')),
@@ -64990,9 +65001,7 @@ window.tLoadProjectAggregates = async () => {
   const _pm={}; (pm||[]).forEach(r=>{ (_pm[r.project_id]=_pm[r.project_id]||[]).push(r.member_id); });
   const _pc={}; (pc||[]).forEach(r=>{ _pc[r.project_id]={start:r.start_date, end:r.end_date}; });
   let _closed={}, _lastArch={};
-  try{ const [_cl,_cy]=await Promise.all([
-      PG(()=>SB.from('projects').select('id,closed_at').order('id')),
-      PG(()=>SB.from('project_cycles').select('project_id,archived_at').order('project_id')) ]);
+  try{ const _life=await _lifeP; if(_life.e) throw _life.e; const [_cl,_cy]=_life.v;
     (_cl||[]).forEach(r=>{ _closed[r.id]=r.closed_at||null; });
     (_cy||[]).forEach(r=>{ if(!r.archived_at)return; const cur=_lastArch[r.project_id]; if(!cur||Date.parse(r.archived_at)>Date.parse(cur)) _lastArch[r.project_id]=r.archived_at; });
   }catch(_e){ console.warn('life agg',_e); }
@@ -65379,6 +65388,9 @@ window.tLoadTeam = async (force) => {
   const today = new Date(); today.setHours(0,0,0,0);
   const iso30 = new Date(now - 30*86400000).toISOString();
   const iso365 = new Date(now - 365*86400000).toISOString();
+  /* задачи с уровнем и приоритетом — тем же залпом (колонок может не быть — тогда берём tr) */
+  const _tr2P = window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started,difficulty,priority,review_by,review_kind').order('id'))
+    .then(d => ({ data: d }), () => null);
   const [tr, hr, thr, pr, sgr, tl, pmr] = await Promise.all([
     window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started').order('id')).then(d=>({data:d})),
     window._sbHist('stage','stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').then(d=>({data:d})),
@@ -65393,7 +65405,7 @@ window.tLoadTeam = async (force) => {
   const _projName={}; ((pr&&pr.data)||[]).forEach(x=>{ _projName[x.id]=x.name||''; });
   const _td={};   // детальная статистика задач по исполнителю (реальные данные)
   let tr2=null;
-  try{ tr2={data: await window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started,difficulty,priority,review_by,review_kind').order('id'))}; }catch(_e){ tr2=null; }
+  try{ tr2=await _tr2P; }catch(_e){ tr2=null; }
   const trUse = (tr2 && tr2.data && tr2.data.length) ? tr2 : tr;              // колонок difficulty/priority может ещё не быть
   /* scope сотрудника — из project_members напрямую: agVisibleProjectIds() читает p._team,
      который заполняет параллельный загрузчик, и при гонке обнулял весь модуль */
@@ -69210,30 +69222,41 @@ window.kpiSetScope = (k) => {
 window.tLoadFin = async () => {
   if (!SB) return;
   try {
-    const ac = await SB.from('fin_accounts').select('*').order('sort');
+    /* Все шесть таблиц — разом: каждый запрос — дорога до базы и обратно
+       (~0,4 с из Ташкента), по очереди они держали вход лишние 2–3 секунды.
+       Порядок проверок и записи — прежний. */
+    const opsAll = async () => {
+      const ops = []; const N = 1000; let from = 0, capped = false;
+      for (let i = 0; i < 50; i++) {
+        const r = await SB.from('fin_ops').select('*').order('op_date', { ascending: true }).range(from, from + N - 1);
+        if (r.error) return { error: r.error };
+        const d = r.data || []; for (const x of d) ops.push(x);
+        if (d.length < N) break;
+        from += N; if (i === 49) capped = true;
+      }
+      return { ops, capped };
+    };
+    const [ac, op, pl, ow, st, mn] = await Promise.all([
+      SB.from('fin_accounts').select('*').order('sort'),
+      opsAll(),
+      SB.from('fin_plans').select('*').order('day_of_month'),
+      SB.from('fin_owners').select('*').order('sort'),
+      SB.from('fin_settings').select('*').limit(1),
+      SB.from('fin_months').select('*').order('period', { ascending: false })
+    ]);
     if (ac.error) throw ac.error;
-    const ops = []; const N = 1000; let from = 0, capped = false;
-    for (let i = 0; i < 50; i++) {
-      const r = await SB.from('fin_ops').select('*').order('op_date', { ascending: true }).range(from, from + N - 1);
-      if (r.error) throw r.error;
-      const d = r.data || []; for (const x of d) ops.push(x);
-      if (d.length < N) break;
-      from += N; if (i === 49) capped = true;
-    }
+    if (op.error) throw op.error;
+    const ops = op.ops, capped = op.capped;
     if (capped) console.warn('fin_ops: выгружено 50 000 операций, остаток может быть неполным');
-    const pl = await SB.from('fin_plans').select('*').order('day_of_month');
     if (pl.error) throw pl.error;
     window.FINP = pl.data || [];
     /* Совладельцев видит не каждый: политика на сервере вернёт пусто тому,
        кому не выдано право. Ошибкой это не является — так и задумано. */
-    const ow = await SB.from('fin_owners').select('*').order('sort');
     window.FINO = (ow && !ow.error && ow.data) ? ow.data : [];
-    const st = await SB.from('fin_settings').select('*').limit(1);
     window.FINS = (st && !st.error && st.data && st.data[0]) ? st.data[0] : {};
     /* Закрытые месяцы: по ним видно, распределён ли остаток и какими
        именно операциями. Отменённые закрытия остаются в таблице — их
        отсекает undone_at, а не удаление. */
-    const mn = await SB.from('fin_months').select('*').order('period', { ascending: false });
     window.FINM = (mn && !mn.error && mn.data) ? mn.data : [];
     window.FINX = { ready: true, accounts: ac.data || [], ops: ops, capped: capped };
   } catch (e) {
@@ -69297,6 +69320,11 @@ window.tFinVoidOp = async (id, reason) => {
 
 window.tLoadFinance = async () => {
   if (!SB) return;
+  /* даты старта и закрытия — тем же залпом (мягко: если колонок нет, финансы всё равно работают) */
+  const _datesP = Promise.all([
+      SB.from('projects').select('id,closed_at'),
+      SB.from('project_contracts').select('project_id,start_date')
+    ]).then(v => ({ v }), e => ({ e }));
   const [res, tt, snapsRes, svcRes] = await Promise.all([
     SB.from('projects').select('id,name,service,status,category,logo,logo_url,mrr,cost,finance,tariff,created_at'),
     window._sbPageAll(() => SB.from('project_tasks').select('project_id,status,time_spent,timer_started').order('id')).then(d=>({data:d})),
@@ -69320,10 +69348,8 @@ window.tLoadFinance = async () => {
   let _datesById = {};
   try {
     // start_date живёт в project_contracts (в projects его нет), closed_at — в projects
-    const [dres, cres] = await Promise.all([
-      SB.from('projects').select('id,closed_at'),
-      SB.from('project_contracts').select('project_id,start_date')
-    ]);
+    const _dates = await _datesP; if (_dates.e) throw _dates.e;
+    const [dres, cres] = _dates.v;
     if (!dres.error && dres.data) dres.data.forEach(p => { _datesById[p.id] = { start:null, closed: p.closed_at||null }; });
     if (!cres.error && cres.data) cres.data.forEach(c => { (_datesById[c.project_id] || (_datesById[c.project_id] = { start:null, closed:null })).start = c.start_date||null; });
   } catch(_) {}
@@ -69632,7 +69658,10 @@ window.tLoadAll = async (role, opts) => {
       _wave2().then(()=>loadTariffs()).then(_bgGentleRefresh).catch(e=>console.warn('bg load',e));
       return;
     }
-    await _wave2();
+    /* тарифы ни от кого не зависят — грузим тем же залпом, а не после него */
+    await Promise.all([_wave2(), loadTariffs()]);
+    try{ if(document.getElementById('app-ag')&&document.getElementById('app-ag').classList.contains('on')&&typeof agRenderPlanChip==='function') agRenderPlanChip(); }catch(_){}
+    return;
   }
   else if (role === 'client'){ await window.tLoadClient(); return; }
   await loadTariffs();
