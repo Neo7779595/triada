@@ -15,6 +15,7 @@ let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
 const setup = () => {
+  window.__origUpd = window.__origUpd || window.tTaskUpdate;                      // настоящая правка — для проверки отказов сервера
   window.toast = t => (window.__toasts = (window.__toasts || [])).push(t);
   window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
   window.__add = []; window.__upd = [];
@@ -79,7 +80,7 @@ const cur = () => ({ v: (document.getElementById('pd2-stg') || {}).value, l: ((d
     pdSaveTask('t1'); await new Promise(r => setTimeout(r, 50));
     return window.__upd.slice();
   });
-  ok('в правке уходит пустой этап — «без этапа», а не «не трогать»', C.length === 1 && C[0].patch.stage_id === '', C);
+  ok('снятый этап уходит в базу как снятый (ключ есть, значение пустое)', C.length === 1 && ('stage_id' in C[0].patch) && C[0].patch.stage_id === null, C);
 
   console.log('\n[D] доска');
   const D = await page.evaluate(async () => {
@@ -89,15 +90,24 @@ const cur = () => ({ v: (document.getElementById('pd2-stg') || {}).value, l: ((d
     const T = PROJECTS[0]._tasks;
     PK_F_STAGE = '_none'; const onlyNone = T.filter(_pkMatch).map(t => t.id);
     PK_F_STAGE = 's2'; const onlyS2 = T.filter(_pkMatch).map(t => t.id);
-    PK_F_STAGE = 'all';
     const pop = document.getElementById('pk-fpop');
     const stg = pop ? [...pop.querySelectorAll('*')].filter(e => /pkSetStage\('_none'\)/.test(e.getAttribute('onclick') || '')) : [];
-    return { t1: card('t1'), t2: card('t2'), onlyNone, onlyS2, filterOpt: stg.length > 0 && /Без этапа/.test(stg[0].textContent || '') };
+    const r = { t1: card('t1'), t2: card('t2'), onlyNone, onlyS2, filterOpt: stg.length > 0 && /Без этапа/.test(stg[0].textContent || '') };
+    /* включили «Без этапа», а последней такой задаче поставили этап — пункт остаётся */
+    const hasOpt = () => { const pp = document.getElementById('pk-fpop'); return !!pp && [...pp.querySelectorAll('*')].some(e => /pkSetStage\('_none'\)/.test(e.getAttribute('onclick') || '')); };
+    PK_F_STAGE = '_none'; T[1].stage_id = 's2'; pdTab('kanban'); await new Promise(rr => setTimeout(rr, 200));
+    r.keep = hasOpt();
+    PK_F_STAGE = 'all'; pdTab('kanban'); await new Promise(rr => setTimeout(rr, 200));
+    r.gone = !hasOpt();
+    T[1].stage_id = null;
+    return r;
   });
   ok('у задачи с этапом строка этапа на карточке есть, у задачи без этапа — нет', D.t1 === true && D.t2 === false, D);
   ok('фильтр «Без этапа» показывает только задачи без этапа', JSON.stringify(D.onlyNone) === '["t2"]', D.onlyNone);
   ok('фильтр по этапу их не показывает', JSON.stringify(D.onlyS2) === '["t1"]', D.onlyS2);
   ok('в фильтре «Этап» есть пункт «Без этапа»', D.filterOpt, D);
+  ok('пока фильтр «Без этапа» включён, пункт не пропадает, даже если таких задач не осталось', D.keep, D);
+  ok('выключен и задач без этапа нет — пункта нет', D.gone, D);
 
   console.log('\n[E] быстрая задача');
   const E = await page.evaluate(async () => {
@@ -105,15 +115,30 @@ const cur = () => ({ v: (document.getElementById('pd2-stg') || {}).value, l: ((d
     await quickTaskOpen(); await new Promise(r => setTimeout(r, 100));
     document.getElementById('qt-proj').value = 'p2'; await _qtOnProject('p2'); await new Promise(r => setTimeout(r, 100));
     const cur = { v: document.getElementById('qt-stg') && document.getElementById('qt-stg').value, l: ((document.getElementById('qt-stg-lbl') || {}).textContent || '').trim() };
+    const sub = ((document.querySelector('#ov-pd2 .modal-h p') || {}).textContent || '');
     const req = /Этап\s*\*/.test((document.querySelector('#qt-stage-wrap') || {}).parentElement ? document.querySelector('#qt-stage-wrap').parentElement.textContent : '');
     document.getElementById('qt-ttl').value = 'Быстрая без этапа';
     quickTaskCreate(); await new Promise(r => setTimeout(r, 50));
-    return { cur, req, add: window.__add.slice() };
+    return { cur, req, sub, add: window.__add.slice() };
   });
   ok('в проекте без этапов быстрая задача — сразу «Без этапа», не «Нет активных этапов»', E.cur.v === '' && E.cur.l === 'Без этапа', E.cur);
   ok('этап не помечен обязательным', !E.req, E);
+  ok('и в подсказке окна не требуется', !/этап/i.test(E.sub), E.sub);
   ok('и создаётся без этапа', E.add.length === 1 && E.add[0].row.stage_id === null && E.add[0].pid === 'p2', E.add);
 
+  console.log('\n[F] отказ сервера');
+  const F = await page.evaluate(async (orig) => {
+    const upd = window.__origUpd, out = [];
+    for (const m of ['stage_wrong_project', 'assignee_wrong_agency', 'что-то иное']) {
+      window.tTaskPatch = async () => { throw new Error(m); };
+      window.__toasts = []; await upd('t1', { title: 'x' });
+      out.push((window.__toasts.find(t => /^Ошибка/.test(t)) || '').replace(/^Ошибка:\s*/, ''));
+    }
+    return out;
+  });
+  ok('отказ «этап из другого проекта» показан словами, а не кодом', F[0] === 'Этот этап из другого проекта', F);
+  ok('и «исполнитель не из команды» — тоже', F[1] === 'Исполнитель не из вашей команды', F);
+  ok('незнакомая ошибка показывается как есть', F[2] === 'что-то иное', F);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();

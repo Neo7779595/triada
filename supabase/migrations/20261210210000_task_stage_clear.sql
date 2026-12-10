@@ -5,11 +5,26 @@
 -- ключ stage_id в правке есть — ставим его значение (пустое — «без этапа»);
 -- ключа нет — этап не трогаем. Этап можно поставить только из этого же проекта.
 --
--- Заодно закрыта дыра в правах. У проекта без ответственного (lead_id пуст)
--- «ответственный ли я» вычислялось в NULL, и всё право правки становилось
--- NULL; проверка `if not v_perm_edit` на NULL не срабатывает — сотрудник без
--- права правки мог менять у таких задач любые поля. Теперь NULL — это «нет».
--- Остальное тело функции — без изменений (сверено с боевой базой 2026-12-10).
+-- Заодно закрыты дыры в правах — все одного рода: сравнение с пустым (NULL)
+-- значением давало NULL, а `if NULL then raise` не срабатывает.
+--  • У проекта без ответственного (пустой lead_id или leads) право правки
+--    становилось NULL — сотрудник без права правки менял у задач любые поля.
+--  • У задачи без исполнителя «я ли исполнитель» было NULL — статус, таймеры,
+--    материалы такой задачи мог менять любой профиль агентства, даже клиент.
+--  • Профиль без агентства проходил проверку «своё агентство».
+-- И ещё:
+--  • клиент не правит задачи никогда, даже с флагом projects.edit (как can_edit);
+--  • уволенный (archived_at) — тоже;
+--  • соисполнитель (в assignees, но не первый) двигает свою задачу, как первый;
+--  • сотрудник правит и создаёт задачи только в проектах, которые видит
+--    (can_see_project — те же правила, что у чтения);
+--  • исполнители — только из агентства проекта (иначе уведомление о задаче
+--    ушло бы человеку из чужой команды);
+--  • автор новой задачи — всегда тот, кто её создаёт;
+--  • этап задачи — только своего проекта, и при прямой записи в таблицу тоже
+--    (триггер project_tasks_stage_guard).
+-- Остальное тело функций — без изменений (сверено с боевой базой 2026-12-10;
+-- прежние тела — в supabase/rollback/20261210210000_task_stage_clear.down.sql).
 
 begin;
 set local lock_timeout = '3s';
@@ -27,8 +42,9 @@ declare
 begin
   v_uid := auth.uid();
   if v_uid is null then raise exception 'not_authenticated'; end if;
-  select role, agency_id into v_role, v_agency from profiles where id = v_uid;
+  select role, agency_id into v_role, v_agency from profiles where id = v_uid and archived_at is null;
   if v_role is null then raise exception 'no_profile'; end if;
+  if v_role = 'client' then raise exception 'no_edit_permission'; end if;
 
   select project_id into v_project_id from project_tasks where id = task_id;
   if v_project_id is null then raise exception 'task_not_found'; end if;
@@ -36,8 +52,11 @@ begin
   select agency_id, lead_id, leads into v_project_agency, v_project_lead, v_project_leads
     from projects where id = v_project_id;
   if v_project_agency is null then raise exception 'project_not_found'; end if;
-  if v_role <> 'superadmin' and v_project_agency <> v_agency then
+  if v_role <> 'superadmin' and v_project_agency is distinct from v_agency then
     raise exception 'wrong_agency';
+  end if;
+  if v_role not in ('superadmin','agency_owner') and not coalesce(public.can_see_project(v_project_id), false) then
+    raise exception 'project_out_of_scope';
   end if;
 
   v_is_lead := coalesce(v_project_lead = v_uid, false) or coalesce(v_project_leads @> to_jsonb(v_uid::text), false);
@@ -51,10 +70,15 @@ begin
   if not v_perm_edit then
     declare
       v_assignee uuid;
+      v_assignees jsonb;
       v_only_own_fields boolean;
     begin
-      select assignee_id into v_assignee from project_tasks where id = task_id;
-      if v_assignee <> v_uid then raise exception 'no_edit_permission'; end if;
+      select assignee_id, assignees into v_assignee, v_assignees from project_tasks where id = task_id;
+      -- исполнитель — первый (assignee_id) или любой из assignees; у задачи без
+      -- исполнителя таких нет, и править её без права правки нельзя
+      if v_assignee is distinct from v_uid and not coalesce(v_assignees @> to_jsonb(v_uid::text), false) then
+        raise exception 'no_edit_permission';
+      end if;
       v_only_own_fields := (
         (select bool_and(k in ('status','time_spent','timer_started','review_spent','review_started','completed_at','subtasks','attachments','review_by','review_kind'))
          from jsonb_object_keys(patch) k)
@@ -69,6 +93,15 @@ begin
     if not exists (select 1 from profiles pr where pr.id = (patch->>'review_by')::uuid and pr.agency_id = v_project_agency) then
       raise exception 'review_by_wrong_agency';
     end if;
+  end if;
+
+  -- Исполнители — только из агентства проекта.
+  if (patch ? 'assignee_id' and nullif(patch->>'assignee_id','') is not null
+        and not exists (select 1 from profiles pr where pr.id = (patch->>'assignee_id')::uuid and pr.agency_id = v_project_agency))
+     or (patch ? 'assignees' and jsonb_typeof(patch->'assignees') = 'array' and exists (
+        select 1 from jsonb_array_elements_text(patch->'assignees') a
+        where not exists (select 1 from profiles pr where pr.id::text = a and pr.agency_id = v_project_agency))) then
+    raise exception 'assignee_wrong_agency';
   end if;
 
   -- Этап — только этого же проекта: иначе задачу можно было бы привязать к чужому этапу.
@@ -140,19 +173,30 @@ declare
 begin
   v_uid := auth.uid();
   if v_uid is null then raise exception 'not_authenticated'; end if;
-  select role, agency_id into v_role, v_agency from profiles where id = v_uid;
+  select role, agency_id into v_role, v_agency from profiles where id = v_uid and archived_at is null;
   if v_role is null then raise exception 'no_profile'; end if;
+  if v_role = 'client' then raise exception 'no_edit_permission'; end if;
   v_project_id := (payload->>'project_id')::uuid;
   select agency_id, lead_id, leads into v_project_agency, v_project_lead, v_project_leads
     from projects where id = v_project_id;
   if v_project_agency is null then raise exception 'project_not_found'; end if;
-  if v_role <> 'superadmin' and v_project_agency <> v_agency then
+  if v_role <> 'superadmin' and v_project_agency is distinct from v_agency then
     raise exception 'wrong_agency';
+  end if;
+  if v_role not in ('superadmin','agency_owner') and not coalesce(public.can_see_project(v_project_id), false) then
+    raise exception 'project_out_of_scope';
   end if;
   v_is_lead := coalesce(v_project_lead = v_uid, false) or coalesce(v_project_leads @> to_jsonb(v_uid::text), false);
   v_perm_edit := coalesce((v_role in ('superadmin','agency_owner')) or v_is_lead
     or coalesce(((select permissions from profiles where id = v_uid) #>> array['projects','edit'])::boolean, false), false);
   if not v_perm_edit then raise exception 'no_edit_permission'; end if;
+  if (nullif(payload->>'assignee_id','') is not null
+        and not exists (select 1 from profiles pr where pr.id = (payload->>'assignee_id')::uuid and pr.agency_id = v_project_agency))
+     or (jsonb_typeof(payload->'assignees') = 'array' and exists (
+        select 1 from jsonb_array_elements_text(payload->'assignees') a
+        where not exists (select 1 from profiles pr where pr.id::text = a and pr.agency_id = v_project_agency))) then
+    raise exception 'assignee_wrong_agency';
+  end if;
   if nullif(payload->>'stage_id','') is not null then
     if not exists (select 1 from project_stages s where s.id = (payload->>'stage_id')::uuid and s.project_id = v_project_id) then
       raise exception 'stage_wrong_project';
@@ -176,15 +220,37 @@ begin
     nullif(payload->>'timer_started','')::timestamptz,
     nullif(payload->>'review_started','')::timestamptz,
     coalesce(payload->'attachments','[]'::jsonb),
-    coalesce(nullif(payload->>'created_by','')::uuid, v_uid)
+    v_uid                                            -- автор — всегда тот, кто создаёт
   )
   returning *;
 end;
 $function$;
 
+-- Этап задачи — только её проекта, каким бы путём ни шла запись
+-- (владелец пишет в таблицу напрямую, мимо RPC).
+create or replace function public.project_tasks_stage_guard()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+begin
+  if new.stage_id is not null and not exists (
+       select 1 from project_stages s where s.id = new.stage_id and s.project_id = new.project_id) then
+    raise exception 'stage_wrong_project';
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.project_tasks_stage_guard() from public, anon, authenticated;
+drop trigger if exists project_tasks_stage_guard on public.project_tasks;
+create trigger project_tasks_stage_guard
+  before insert or update of stage_id, project_id on public.project_tasks
+  for each row execute function public.project_tasks_stage_guard();
+
 commit;
 
 -- ─── Откат (вручную, если понадобится) ───────────────────────────────────
--- Вернуть строку этапа к виду  stage_id = coalesce(nullif(patch->>'stage_id','')::uuid, stage_id)
--- и убрать проверку stage_wrong_project (тело функции — в истории этого файла).
--- Права (coalesce у v_is_lead и v_perm_edit) не откатывать: это закрытие дыры.
+-- supabase/rollback/20261210210000_task_stage_clear.down.sql — прежние тела
+-- обеих функций с боевой базы и снятие триггера. Откат возвращает и дыры в
+-- правах, поэтому применять его только целиком и только при поломке.

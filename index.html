@@ -26756,7 +26756,7 @@ async function quickTaskOpen(){
   window._qtSub=[];
   const projArr=((typeof agActiveProjects==='function')?agActiveProjects():PROJECTS.filter(p=>!agIsArchivedProject(p)))
     .map(p=>[String(p.id), p.name, _avProj(p)]);
-  pd2Open(`<div class="modal"><div class="modal-h"><h3>Добавить задачу</h3><p>Быстрое создание · выберите проект и этап</p></div>
+  pd2Open(`<div class="modal"><div class="modal-h"><h3>Добавить задачу</h3><p>Быстрое создание · выберите проект</p></div>
     <div class="modal-b">
       <div class="fld"><label>Проект <span style="color:var(--neg)">*</span></label>${selField('qt-proj', projArr, '')}</div>
       <div class="fld"><label>Этап</label><div id="qt-stage-wrap"><div class="qt-hint">Сначала выберите проект</div></div></div>
@@ -26988,7 +26988,7 @@ function pdTaskDel(id){
   var p=PROJECTS[pdIdx]; var t=(p&&p._tasks||[]).find(function(x){return String(x.id)===String(id);});
   var title=(t&&t.title)||'задача';
   var stg=(t&&p&&p._stages||[]).find(function(s){return String(s.id)===String(t&&t.stage_id);});
-  var stageName=stg?stg.name:'—';
+  var stageName=stg?stg.name:PK_NO_STAGE;
   var status=(t&&t.status)||'';
   var stMap={wait:'ожидание',active:'в работе',review:'на утверждении',done:'готово'};
   if(typeof pd2Open!=='function'){ if(window.confirm('Удалить задачу «'+title+'»? Это действие нельзя отменить.')){ if(window.tTaskDel) window.tTaskDel(id); } return; }
@@ -27027,7 +27027,7 @@ function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи
   const subtasks=(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
   const attachments=(window._pdTaskAtt||[]).filter(a=>a && !a._up).map(a=>a.type==='file'?({type:'file',path:a.path,name:a.name,size:a.size,mime:a.mime}):({type:'link',url:a.url,name:a.name}));
   const _asg=_asgVals('pd2-asg');
-  const patch={title,stage_id:_v('pd2-stg')||'',assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,subtasks,attachments};
+  const patch={title,stage_id:_v('pd2-stg')||null,assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,subtasks,attachments};
   patch.difficulty=_v('pd2-diff-v')||null; patch.priority=_v('pd2-prio-v')||null;
   if(window.tTaskUpdate) window.tTaskUpdate(id,patch); }
 function _subUid(){ return 's'+Math.random().toString(36).slice(2,9); }
@@ -27605,7 +27605,7 @@ function renderPd(){
          «просмотр», а не как проверка. */
       const IC_REV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20.5 20.5l-4.7-4.7"/><path d="M7.8 10.6l2 2 3.5-3.7"/></svg>';
       const _pkStageOpts=[['all','Все этапы']].concat((p._stages||[]).map(x=>[x.id,x.name]))
-        .concat((p._tasks||[]).some(x=>!x.stage_id)?[[PK_NO_STAGE_K,PK_NO_STAGE]]:[]);
+        .concat(((p._tasks||[]).some(x=>!x.stage_id)||String(PK_F_STAGE)===PK_NO_STAGE_K)?[[PK_NO_STAGE_K,PK_NO_STAGE]]:[]);   // включённый фильтр не пропадает
       const _pkRespOpts=[['all','Все исполнители'],['__none','Не назначен']].concat((typeof TEAM!=='undefined'?TEAM:[]).map(m=>[m._id,m.name]));
       const _pkDueOpts=[['all','Любой срок'],['overdue','Просроченные'],['today','Сегодня'],['week','Ближайшие 7 дней'],['future','Позже'],['none','Без срока']];
       const _pkDiffOpts=[['all','Любая сложность'],['hard','Сложная'],['medium','Средняя'],['easy','Лёгкая'],['__none','Без сложности']];
@@ -64634,7 +64634,12 @@ window.tTaskAdd = async (projectId,row) => {
   }, 400);
   } catch(e){
     if(_p&&_p._tasks){ const _i=_p._tasks.indexOf(_tmp); if(_i>=0)_p._tasks.splice(_i,1); _pkRerender(); }   // откат временной карточки
-    toast('Ошибка: '+(e.message||e)); } };
+    toast('Ошибка: '+_taskErrText(e)); } };
+/* коды отказов RPC задач — человеческими словами */
+const TASK_ERR={stage_wrong_project:'Этот этап из другого проекта',assignee_wrong_agency:'Исполнитель не из вашей команды',
+  project_out_of_scope:'Этот проект вам не доступен',no_edit_permission:'Нет прав на правку задачи',
+  assignee_can_only_change_status_and_timers:'Исполнитель может менять только статус, время и материалы'};
+function _taskErrText(e){ const m=String((e&&e.message)||e||''); const k=Object.keys(TASK_ERR).find(x=>m.indexOf(x)>=0); return k?TASK_ERR[k]:m; }
 let _pkRaf=0;
 function _pkRerender(){ if(_pkRaf) return; _pkRaf=requestAnimationFrame(()=>{ _pkRaf=0; try{ const el=document.getElementById('ov-proj'); if(typeof renderPd==='function' && el && el.classList.contains('on')) renderPd(); }catch(_){} }); }
 window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id); const _pp=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===(t&&t.project_id)); if(_pp&&_pp.status==='done'){ toast('Проект завершён — изменения запрещены'); return; } try {
@@ -64733,7 +64738,7 @@ window.tTaskUpdate = async (id,patch) => { if(String(id).indexOf('tmp_')===0){ t
   }
   if(_tu){ _tu._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); toast('Задача обновлена'); }
   else { if(typeof pd2Close==='function')pd2Close(); toast('Задача обновлена'); await _pwReload(curProjId()); }
-  } catch(e){ toast('Ошибка: '+(e.message||e)); } };
+  } catch(e){ toast('Ошибка: '+_taskErrText(e)); } };
 function _findTask(id){ const ps=(typeof PROJECTS!=='undefined'?PROJECTS:[]); for(const p of ps){ const t=(p._tasks||[]).find(x=>x.id===id); if(t) return t; } return null; }
 /* Журнал работы — по нему считаются «Сегодня» и часы проекта.
    — Задача без исполнителя — тоже работа проекта: пишем её без человека
