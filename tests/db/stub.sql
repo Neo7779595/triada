@@ -209,3 +209,20 @@ create table public.google_links (
 grant all on public.project_briefs, public.project_documents, public.bookings, public.google_accounts, public.google_links to authenticated;
 -- размер файла сервис хранилища пишет в metadata (как в боевой базе)
 alter table storage.objects add column if not exists metadata jsonb;
+
+-- Telegram: настройки уведомлений сотрудника и отметки «напоминание уже ушло» —
+-- как в боевой базе (сверено 2026-12-11): правила доступа включены, разрешающих
+-- нет, поэтому из браузера таблицу не прочесть и не записать, хоть права и выданы.
+alter table public.profiles add column tg_settings jsonb default '{"new_task": true, "deadline_reminder": true}'::jsonb,
+  add column tg_username text, add column tg_linked_at timestamptz;
+create table public.deadline_reminders (
+  id bigserial primary key, entity_type text not null, entity_id uuid not null, milestone text not null,
+  due_key text not null, sent_at timestamptz not null default now(),
+  unique (entity_type, entity_id, milestone, due_key)
+);
+alter table public.deadline_reminders enable row level security;
+grant all on public.deadline_reminders to anon, authenticated, service_role;
+
+-- как в Supabase: новые функции в public сразу доступны anon и authenticated —
+-- миграция обязана снять это сама (revoke), иначе тест должен это увидеть
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;

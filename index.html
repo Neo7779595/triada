@@ -8992,6 +8992,9 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 .pl-tb .pl-tbbtn{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 13px;border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt-2);font:inherit;font-size:var(--fs-2);font-weight:600;cursor:pointer;transition:var(--tr-soft)}
 .pl-tb .pl-tbbtn:hover{color:var(--txt);border-color:var(--accent-line);background:var(--bg-2)}
 .pl-tb .pl-tbbtn svg{width:16px;height:16px}
+.pl-tb .pl-tgbtn.on{color:var(--accent);border-color:var(--accent-line)}
+.pl-tb .pl-tgbtn.nolink{color:var(--txt-3)}
+.pl-tb .pl-tgbtn[aria-busy="true"]{opacity:.6;cursor:progress}
 .pl-tb .pl-new{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 15px;border-radius:var(--r-md)}
 .pl-tb .pl-new svg{width:15px;height:15px}
 /* доска: колонок может быть до 20 — едут вбок, а не сжимаются */
@@ -51879,7 +51882,7 @@ const PL_ERR={planner_too_many_columns:'Колонок может быть не 
   planner_tasks_time_needs_date:'Для времени нужна дата',planner_too_many_tasks:'Задач может быть не больше 5 000 — удалите сделанные',
   planner_tasks_description_check:'Описание слишком длинное',
   planner_task_done:'Задача уже сделана — таймер на ней не запустить',planner_task_not_yours:'Задача не найдена — обновите страницу',
-  planner_bad_length:'Длина помидора — от 1 до 120 минут'};
+  planner_bad_length:'Длина помидора — от 1 до 120 минут',planner_tg_not_linked:'Сначала подключите Telegram в профиле'};
 const PL_OLD_DONE_DAYS=14;            // сделанные раньше — свёрнуты под «Показать ещё»
 const PL_POS_STEP=1024;
 
@@ -51907,6 +51910,9 @@ const PL_IO={
   },
   async timerStart(task,kind,planned){ const r=await window.SB.rpc('planner_timer_start',{p_task:task,p_kind:kind,p_planned:planned==null?null:planned}); if(r.error) throw r.error; return r.data; },
   async timerStop(id){ const r=await window.SB.rpc('planner_timer_stop',{p_id:id}); if(r.error) throw r.error; return r.data&&r.data.id?r.data:null; },
+  /* утренняя сводка в Telegram: состояние и выключатель — только своё (planner_tg_state / planner_tg_set) */
+  async tgState(){ const r=await window.SB.rpc('planner_tg_state'); if(r.error) throw r.error; return r.data||null; },
+  async tgSet(on){ const r=await window.SB.rpc('planner_tg_set',{p_on:!!on}); if(r.error) throw r.error; return r.data||null; },
   async bootstrap(tpl){ const r=await window.SB.rpc('planner_bootstrap',{p_template:tpl}); if(r.error) throw r.error; return r.data||[]; },
   async addTask(row){ const r=await window.SB.from('planner_tasks').insert(row).select().single(); if(r.error) throw r.error; return r.data; },
   async updTask(id,patch){ const r=await window.SB.from('planner_tasks').update(patch).eq('id',id).select().single(); if(r.error) throw r.error; return r.data; },
@@ -52114,6 +52120,7 @@ function plToolbarHTML(){
       +'<input id="pl-q" placeholder="Поиск по задачам…" value="'+_attr(PL.q)+'" oninput="plSetQ(this.value)"></div>'
     +'<button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>'+(nf?'<i>'+nf+'</i>':'')+'</button>'
     +'<div class="segm"><button class="'+on('day')+'" onclick="plSetView(\'day\')">Мой день</button><button class="'+on('board')+'" onclick="plSetView(\'board\')">Доска</button><button class="'+on('stats')+'" onclick="plSetView(\'stats\')">Статистика</button></div>'
+    +plTgBtnHTML()
     +'<button type="button" class="pl-tbbtn" onclick="plColsOpen()" title="Колонки доски"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Колонки</span></button>'
     +'<button type="button" class="pl-tbbtn" onclick="plCatsOpen()" title="Сферы жизни"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg><span>Сферы</span></button>'
     +'<button type="button" class="btn-add pl-new" onclick="plTaskOpen(null)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Задача</span></button>'
@@ -52964,6 +52971,74 @@ async function plRenumberIfTight(colId){
   if(!tight) return;
   try{ for(let i=0;i<list.length;i++){ const want=i*PL_POS_STEP; if(list[i].pos!==want) plReplaceTask(await plIO().updTask(list[i].id,{pos:want})); } }
   catch(e){ plToast(e); await plLoad(true); }                                   // порядок — как в базе
+}
+
+/* ═══ Планёрка · Telegram ═══
+   Утренняя сводка личных дел (09:00–12:00 по Ташкенту) и «скоро срок» за 2 часа —
+   в личный чат с ботом. Шлёт служебная функция tg-planner, решает база
+   (миграция 20261211030000_planner_tg). Здесь — только выключатель. Личные дела
+   уходят из кабинета наружу, поэтому по умолчанию сводка выключена, включает её
+   сам человек, и включение действует для того Telegram, что привязан сейчас:
+   перепривязали профиль — сводка выключается, пока не включат снова.
+   Состояние спрашиваем у базы (planner_tg_state), а не из профиля в памяти. Куда уйдёт —
+   показываем последние цифры чата и дату привязки, а не @имя из профиля: имя правит
+   и руководитель, и им можно выдать чужой чат за свой. */
+const PL_TG_TTL=60000;              // состояние старше минуты — переспрашиваем при следующей перерисовке
+/* куда уйдёт: последние цифры чата и дата привязки — то, что меняет только привязка через бота */
+function plTgFrom(uid,st,err){ const ok=/^[0-9]{1,3}$/.test(String((st&&st.tail)||''));
+  return {uid, at:Date.now(), err:!!err, linked:!!(st&&st.linked), on:!!(st&&st.linked&&st.on),
+    tail:ok?String(st.tail):'', linkedAt:(st&&st.linked_at)?String(st.linked_at):'', reason:['relinked','shared','not_private'].indexOf(st&&st.reason)>=0?st.reason:''}; }
+function plTgWhere(s){ let d=''; try{ if(s.linkedAt){ const x=new Date(s.linkedAt); if(!isNaN(x)) d=x.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}); } }catch(_){}
+  return 'Telegram'+(s.tail?' …'+s.tail:'')+(d?' (привязан '+d+')':''); }
+const PL_TG_WHY={relinked:'Telegram перепривязали после включения — сводка выключена. Проверьте, ваш ли он, и включите снова',
+  shared:'Этот Telegram привязан ещё к одному профилю — сводка не уходит. Привяжите свой Telegram',
+  not_private:'К профилю привязан не личный чат — сводка не уходит'};
+function plTgCur(){ const uid=plUid(); return (PL.tg&&PL.tg.uid===uid)?PL.tg:null; }
+function plTgLoad(){
+  const uid=plUid(); if(!uid||PL.tgLoading===uid) return;
+  PL.tgLoading=uid; const gen=PL.gen||0;
+  setTimeout(async()=>{
+    let st=null, err=false;
+    try{ st=await plIO().tgState(); }catch(e){ err=true; }
+    if(PL.tgLoading===uid) PL.tgLoading='';
+    if((PL.gen||0)!==gen||plUid()!==uid) return;                          // успели выйти — чужое состояние не показываем
+    PL.tg=plTgFrom(uid,st,err);
+    plTgPaint();
+  },0);
+}
+function plTgBtnHTML(){
+  const s=plTgCur();
+  if(!s||Date.now()-s.at>PL_TG_TTL) plTgLoad();
+  const linked=!!(s&&s.linked), on=linked&&s.on, busy=!s||!!PL.tgBusy;
+  const tip=!s?'Telegram: проверяем…'
+    :s.err?'Не удалось узнать, включена ли сводка в Telegram — нажмите, чтобы попробовать ещё раз'
+    :!linked?'Telegram не подключён — сводка не приходит. Нажмите, чтобы подключить'
+    :on?'Утренняя сводка и «скоро срок» приходят в '+plTgWhere(s)+' — нажмите, чтобы выключить'
+    :s.reason?PL_TG_WHY[s.reason]
+    :'Утренняя сводка в Telegram выключена — нажмите, чтобы включить. Придёт в '+plTgWhere(s);
+  return '<button type="button" id="pl-tg" class="pl-tbbtn pl-tgbtn'+(on?' on':'')+(s&&!linked&&!s.err?' nolink':'')+'"'
+    +(linked&&!s.err?' aria-pressed="'+(on?'true':'false')+'"':'')+(busy?' aria-busy="true"':'')
+    +' onclick="plTgToggle()" title="'+_attr(tip)+'" aria-label="'+_attr(tip)+'">'
+    +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg><span>Telegram</span></button>'; }
+function plTgPaint(){ const b=document.getElementById('pl-tg'); if(!b) return;
+  const had=document.activeElement===b; b.outerHTML=plTgBtnHTML();
+  if(had){ const n=document.getElementById('pl-tg'); if(n) n.focus(); } }              // фокус с клавиатуры не теряется
+async function plTgToggle(){
+  if(PL.tgBusy) return;
+  const s=plTgCur(); if(!s) return;                                                // ещё не знаем состояние
+  if(s.err){ PL.tg=null; plTgPaint(); return; }                                    // не узнали — спрашиваем снова
+  if(!s.linked){ if(typeof toast==='function') toast('Сначала подключите Telegram в профиле');
+    if(typeof myProfileOpen==='function') myProfileOpen('tg'); return; }
+  const uid=s.uid, gen=PL.gen||0;
+  PL.tgBusy=true; plTgPaint();
+  try{
+    const st=await plIO().tgSet(!s.on);
+    if((PL.gen||0)!==gen||plUid()!==uid) return;
+    const want=!s.on; PL.tg=plTgFrom(uid,st,false);
+    if(typeof toast==='function') toast(PL.tg.on?'Сводка включена: придёт утром, если есть дела, — в '+plTgWhere(PL.tg)
+      :(want&&PL.tg.reason)?PL_TG_WHY[PL.tg.reason]:'Сводка в Telegram выключена');
+  }catch(e){ plToast(e); }
+  finally{ PL.tgBusy=false; plTgPaint(); }
 }
 
 /* ═══ окно задачи ═══ */

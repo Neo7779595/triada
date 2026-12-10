@@ -1,0 +1,93 @@
+// DETROYD SMART · Edge Function: tg-planner
+// Планёрка в Telegram: утренняя сводка личных дел и «скоро срок» — в личный чат с ботом.
+// Зовёт pg_cron раз в час (задание triada-planner-tg, заголовок x-cron-secret).
+// Кому и что отправить, решает база: planner_tg_claim() — она же отмечает отправку,
+// чтобы повтор ничего не дублировал (миграция 20261211030000_planner_tg).
+// Вся логика отправки — runAll() и processItems() в card.mjs (её гоняет tests/probe_pltg.js);
+// здесь только сеть, база и секрет.
+//
+// Развёртывание: verify_jwt = false — вход закрыт секретом cron (CRON_SECRET), как у tg-cron.
+// Секреты функций: TG_BOT_TOKEN, CRON_SECRET (общие для проекта).
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { runAll } from "./card.mjs";
+
+const TG_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN") || "";
+const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
+const SB_URL = Deno.env.get("SUPABASE_URL")!;
+const SB_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
+
+const BATCH = 50;            // сколько сообщений забираем у базы за раз
+const BUDGET_MS = 100_000;   // не упираться в лимит времени функции: недоделанное — в следующий час
+
+const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
+
+/* Секрет сравниваем за постоянное время — по хешам одинаковой длины. */
+async function same(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let d = 0;
+  for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i];
+  return d === 0;
+}
+
+/* Ошибка — только описание от Telegram или «network error»: в тексте сетевой
+   ошибки fetch есть адрес, а в адресе — токен бота. */
+const clean = (s: unknown) => String(s ?? "").split(TG_BOT_TOKEN || "\u0000").join("***").slice(0, 300);
+async function send(method: string, body: unknown): Promise<{ ok: boolean; status: number; err: string | null }> {
+  try {
+    const r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + method, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),          // зависший запрос не съест время всей рассылки (таймаут = повтор через час)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) return { ok: true, status: 200, err: null };
+    return { ok: false, status: Number(j.error_code || r.status) || 500, err: clean(j.description || "telegram error " + r.status) };
+  } catch (_) { return { ok: false, status: 0, err: "network error" }; }
+}
+
+/* Баннер агентства — как у остальных сообщений бота; не отдался — шлём без него. */
+const banners = new Map<string, string | null>();
+async function banner(agencyId: string | null): Promise<string | null> {
+  if (!agencyId) return null;
+  if (!banners.has(agencyId)) {
+    const { data, error } = await sb.from("agencies").select("tg_banner_url").eq("id", agencyId).maybeSingle();
+    if (error) console.error("banner", error.message);
+    const u = String(data?.tg_banner_url || "").trim();
+    banners.set(agencyId, /^https:\/\//i.test(u) ? u : null);
+  }
+  return banners.get(agencyId) ?? null;
+}
+
+async function unclaim(c: Record<string, string>) {
+  const { error } = await sb.from("deadline_reminders").delete()
+    .eq("entity_type", c.entity_type).eq("entity_id", c.entity_id).eq("milestone", c.milestone).eq("due_key", c.due_key);
+  if (error) console.error("unclaim", c.entity_type, c.milestone, error.message);   // без названий: отметка — только ключ
+}
+
+async function log(row: Record<string, unknown>) {
+  const { error } = await sb.from("telegram_outbox").insert(row);
+  if (error) console.error("outbox", error.message);
+}
+
+Deno.serve(async (req) => {
+  if (!CRON_SECRET || !(await same(req.headers.get("x-cron-secret") || "", CRON_SECRET))) return new Response("forbidden", { status: 403 });
+  if (!TG_BOT_TOKEN) return J({ ok: false, error: "no bot token" }, 500);
+
+  try {
+    const total = await runAll({
+      now: () => Date.now(),
+      claim: async (limit: number) => {
+        const { data, error } = await sb.rpc("planner_tg_claim", { p_limit: limit });
+        if (error) throw new Error("claim: " + error.message);
+        return Array.isArray(data) ? data : [];
+      },
+      send, banner, unclaim, log,
+    }, { batch: BATCH, budgetMs: BUDGET_MS });
+    return J({ ok: true, ...total });
+  } catch (e) {
+    console.error("planner run", String(e).slice(0, 300));
+    return J({ ok: false, error: "run failed" }, 500);
+  }
+});

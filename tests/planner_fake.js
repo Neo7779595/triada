@@ -79,6 +79,13 @@ window.__plFake = function(seed){
     async work(uid,today){ window.__plCalls.push(['work',uid,today]); if(window.__plWorkErr) throw new Error(window.__plWorkErr);
       return clone((window.__plWork||[]).filter(r=>(r.assignee_id===uid||(Array.isArray(r.assignees)&&r.assignees.indexOf(uid)>=0))
         &&r.status!=='done'&&r.due_date&&r.due_date<=today&&!(r.projects&&['done','archived','closed'].indexOf(r.projects.status)>=0))); },
+    /* сводка в Telegram — как planner_tg_state / planner_tg_set: состояние в window.__plTg
+       ({linked, on, tail, linked_at, reason}); __plTgFail — отказ базы, __plTgWait — медленный ответ (мс) */
+    async tgState(){ window.__plCalls.push(['tgState']); if(window.__plTgWait) await new Promise(z=>setTimeout(z,window.__plTgWait));
+      if(window.__plTgFail) throw new Error(window.__plTgFail); return clone(window.__plTg||{linked:false,on:false}); },
+    async tgSet(on){ window.__plCalls.push(['tgSet',on]); if(window.__plTgWait) await new Promise(z=>setTimeout(z,window.__plTgWait));
+      if(window.__plTgFail) throw new Error(window.__plTgFail); const st=window.__plTg||(window.__plTg={linked:false,on:false});
+      if(on&&!st.linked) throw new Error('planner_tg_not_linked'); st.on=!!on&&st.linked&&!st.blocked; st.reason=(on&&st.blocked)||null; return clone(st); },
     async reorderCats(ids){ window.__plCalls.push(['reorderCats',ids.slice()]); ids.forEach((x,k)=>{ db.cats.find(c=>c.id===x).idx=k; }); return clone(db.cats); }
   };
   Object.assign(PL_IO, io);                                              // кабинет ходит в базу только через PL_IO
