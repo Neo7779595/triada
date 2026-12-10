@@ -22587,8 +22587,12 @@ function mqField(id, options, cur){
   const opts=(options||[]).map(o=>Array.isArray(o)?o:[o,o]);
   const co=opts.find(o=>String(o[0])===String(cur==null?'':cur));
   const tip=co?String(co[1]):'';
-  return selField(id, options, cur).replace('class="dd seldd"','class="dd seldd mq"')
-    .replace('<button type="button" class="dd-btn"','<button type="button" class="dd-btn" title="'+_ddH(tip)+'"');
+  /* вторым аргументом replace — функция: в строке-замене «$&», «$`» и «$'» —
+     это шаблоны, и название вида «$& onmouseover=…» вставило бы в кнопку
+     свой обработчик. Функцию replace не разбирает */
+  const ttl=' title="'+_ddH(tip)+'"';
+  return selField(id, options, cur).replace('class="dd seldd"',()=>'class="dd seldd mq"')
+    .replace('<button type="button" class="dd-btn"',()=>'<button type="button" class="dd-btn"'+ttl);
 }
 function _mqLbl(box){ return box ? box.querySelector('.dd-v') : null; }
 function mqTitle(box){ const v=_mqLbl(box), b=box&&box.querySelector('.dd-btn'); if(v&&b) b.title=(v.textContent||'').trim(); }
