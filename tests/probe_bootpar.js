@@ -59,15 +59,19 @@ const setup = (DELAY) => {
      limit соблюдаем, остальное отдаём как есть. Каждый ответ — через DELAY мс. */
   window.__fail = {};
   const chain = (t) => {
-    let a = 0, b = Infinity, one = false, notNull = null, err = null;
+    let a = 0, b = Infinity, one = false, notNull = null, err = null, cols = '';
     const q = {};
-    ['select', 'order', 'eq', 'neq', 'in', 'gt', 'gte', 'lt', 'lte', 'is', 'or', 'filter', 'match', 'contains'].forEach(k => { q[k] = () => q; });
+    q.select = (c) => { cols = String(c || ''); return q; };
+    ['order', 'eq', 'neq', 'in', 'gt', 'gte', 'lt', 'lte', 'is', 'or', 'filter', 'match', 'contains'].forEach(k => { q[k] = () => q; });
     q.not = (col, op, v) => { if (op === 'is' && v === null) notNull = col; return q; };
     q.range = (x, y) => { a = x; b = y; return q; };
     q.limit = (n) => { b = a + n - 1; return q; };
     q.single = q.maybeSingle = () => { one = true; return q; };
     q.then = (res, rej) => new Promise(r => setTimeout(r, DELAY)).then(() => {
+      if (window.__fail[t] === 'throw') throw new Error('сеть пропала: ' + t);
       if (window.__fail[t]) return { data: null, error: { message: 'сбой ' + t } };
+      const col = Object.keys(window.__failCol || {}).find(c => cols.indexOf(c) >= 0);
+      if (col) return { data: null, error: { message: 'column ' + col + ' does not exist' } };
       let rows = (T[t] || []).map(x => Object.assign({}, x));
       if (notNull) rows = rows.filter(x => x[notNull] != null);
       rows = rows.slice(a, b === Infinity ? undefined : b + 1);
@@ -113,10 +117,12 @@ const snap = () => {
   }, [snap.toString()]);
   const steps = A.ms / DELAY;
   console.log('    ' + A.ms + ' мс ≈ ' + steps.toFixed(1) + ' шага по ' + DELAY + ' мс');
-  /* Шаги на бумаге: ядро (проекты, команда, шаблоны) → залп разделов, где у
-     броней может быть ещё шаг (участники). Не больше 3. Раньше: ядро → финансы
-     шестью шагами подряд → тарифы = 8. */
-  ok('вход укладывается в 3 шага до базы, а не 8', steps < 3.8, A.ms);
+  /* Шаги на бумаге: ядро (проекты, команда, шаблоны) → залп разделов = 2.
+     (Брони с участниками дали бы у живого владельца третий шаг; здесь брони не
+     грузятся — им нужен вошедший человек, — так что порог строгий.)
+     Раньше: ядро → финансы шестью шагами подряд → тарифы = 8; любой вернувшийся
+     «по очереди» добавляет шаг и роняет проверку. */
+  ok('вход укладывается в 2 шага до базы, а не 8', steps < 2.8, A.ms);
 
   console.log('\n[B] всё загрузилось');
   const S = A.snap;
@@ -144,6 +150,27 @@ const snap = () => {
     return (0, eval)('(' + snapSrc + ')')();
   }, [snap.toString()]);
   ok('операции не загрузились — финансы честно не готовы, с причиной', C2.finx && C2.finx.ready === false && /fin_ops/.test(C2.finx.err || ''), C2.finx);
+
+  console.log('\n[D] нет новых колонок или сеть падает у мягкой догрузки');
+  const D = await page.evaluate(async ([snapSrc]) => {
+    const s = (0, eval)('(' + snapSrc + ')');
+    const rej = []; const onRej = e => rej.push(String(e.reason && e.reason.message || e.reason)); window.addEventListener('unhandledrejection', onRej);
+    window.__failCol = { difficulty: 1, completed_at: 1 };
+    await window.tLoadAll('agency_owner'); const cols = s();
+    window.__failCol = {};
+    window.__fail = { project_cycles: 'throw' };
+    let thrown = null; try { await window.tLoadAll('agency_owner'); } catch (e) { thrown = String(e && e.message || e); }
+    const net = s();
+    window.__fail = {};
+    await new Promise(r => setTimeout(r, 50));
+    window.removeEventListener('unhandledrejection', onRej);
+    return { cols, net, thrown, rej };
+  }, [snap.toString()]);
+  ok('нет колонок уровня и приоритета — команда всё равно загружена из обычных задач', JSON.stringify(D.cols.team) === '["m1","m2"]', D.cols.team);
+  ok('нет дат завершения — дедлайны на месте, просто без даты', D.cols.deadlines.length === 5 && D.cols.deadlines.every(d => d[2] === ''), D.cols.deadlines);
+  ok('сеть упала у мягкой догрузки (архив циклов) — вход не сорван, прогресс проектов посчитан',
+    !D.thrown && D.net.projects.length === 2 && D.net.projects.every(p => p[3]), { thrown: D.thrown, projects: D.net.projects });
+  ok('и ни одного необработанного сбоя', D.rej.length === 0, D.rej);
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

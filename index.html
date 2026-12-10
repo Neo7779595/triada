@@ -64154,10 +64154,10 @@ window.tLoadDeadlines = async () => {
   const PG=window._sbPageAll;                                       // без пагинации часть дедлайнов молча исчезала
   /* мягкие догрузки (даты завершения, время в работе) — тем же залпом, а не после:
      каждая по очереди стоила лишнюю дорогу до базы */
-  const _soft = f => Promise.resolve().then(f).catch(() => null);
-  const _sdP = _soft(() => PG(()=>SB.from('project_stages').select('id,completed_at').not('completed_at','is',null).order('id')));
-  const _tdP = _soft(() => PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).order('id')));
-  const _tspP = _soft(() => PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').order('id')));
+  const _soft = p => p.then(v => v, () => null);
+  const _sdP = _soft(PG(()=>SB.from('project_stages').select('id,completed_at').not('completed_at','is',null).order('id')));
+  const _tdP = _soft(PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).order('id')));
+  const _tspP = _soft(PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').order('id')));
   const [st, tk, hist, thist] = await Promise.all([
     PG(()=>SB.from('project_stages').select('id,name,status,due_date,due_time,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
     PG(()=>SB.from('project_tasks').select('id,title,status,due_date,due_time,assignee_id,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
@@ -69224,7 +69224,8 @@ window.tLoadFin = async () => {
   try {
     /* Все шесть таблиц — разом: каждый запрос — дорога до базы и обратно
        (~0,4 с из Ташкента), по очереди они держали вход лишние 2–3 секунды.
-       Порядок проверок и записи — прежний. */
+       Уходят все шесть сразу, даже если счета потом окажутся с ошибкой;
+       порядок проверок и записи — прежний. */
     const opsAll = async () => {
       const ops = []; const N = 1000; let from = 0, capped = false;
       for (let i = 0; i < 50; i++) {
@@ -69594,6 +69595,7 @@ function _bgGentleRefresh(){ try{                                               
 window.tLoadAll = async (role, opts) => {
   if (!SB) return;
   const _fast=!!(opts&&opts.fast);                                                    // fast: показать кабинет после ядра, остальное — в фоне
+  let _tariffsDone=false;
   if (role === 'superadmin'){
     const [ag, pr, pf0] = await Promise.all([
       SB.from('agencies').select('*').order('created_at'),
@@ -69654,17 +69656,16 @@ window.tLoadAll = async (role, opts) => {
        «Расписание» при открытии — и до этого момента часы, счётчик в меню и
        «сегодня» показывали пустоту, будто дел нет. */
     const _wave2=()=>Promise.all([ window.tLoadKB(), window.tLoadTools(), window.tLoadDeadlines(), window.tLoadBookings(), window.tLoadFin(), window.tLoadProjectAggregates(), window.tLoadOverview(), window.tLoadCycles(), window.tLoadTeam(), window.tLoadFinance(), window.tLoadTags(), window.tLoadTariffTpl() ]);
+    /* тарифы ни от кого не зависят — грузим тем же залпом, а не после него */
     if(_fast){                                                                        // кабинет открывается сейчас; аналитика/финансы/дедлайны догружаются в фоне
-      _wave2().then(()=>loadTariffs()).then(_bgGentleRefresh).catch(e=>console.warn('bg load',e));
+      Promise.all([_wave2(), loadTariffs()]).then(_bgGentleRefresh).catch(e=>console.warn('bg load',e));
       return;
     }
-    /* тарифы ни от кого не зависят — грузим тем же залпом, а не после него */
     await Promise.all([_wave2(), loadTariffs()]);
-    try{ if(document.getElementById('app-ag')&&document.getElementById('app-ag').classList.contains('on')&&typeof agRenderPlanChip==='function') agRenderPlanChip(); }catch(_){}
-    return;
+    _tariffsDone = true;
   }
   else if (role === 'client'){ await window.tLoadClient(); return; }
-  await loadTariffs();
+  if (!_tariffsDone) await loadTariffs();
   try{ if(document.getElementById('app-ag')&&document.getElementById('app-ag').classList.contains('on')&&typeof agRenderPlanChip==='function') agRenderPlanChip(); }catch(_){}
 };
 
