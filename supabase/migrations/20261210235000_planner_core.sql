@@ -22,7 +22,11 @@
 --  • Удалили колонку — её задачи переезжают во «Входящие», ничего не теряется.
 --  • Колонка, сфера и задача — только свои: задачу нельзя положить в чужую
 --    колонку или пометить чужой сферой.
---  • Лимиты от мусора: колонок до 20, сфер до 50.
+--  • Лимиты от мусора: колонок до 20, сфер до 50, задач до 5 000; описание
+--    до 100 000 байт. Проверка «сколько уже есть» идёт под блокировкой владельца,
+--    иначе параллельные запросы её обходят.
+--  • Realtime: таблицы Планёрки в публикацию supabase_realtime не добавлять —
+--    события удаления рассылаются там без правил доступа.
 
 begin;
 set local lock_timeout = '3s';
@@ -34,7 +38,7 @@ create or replace function public.planner_can_use()
  language sql
  stable
  security definer
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $$
   select coalesce((select p.role <> 'client' and p.archived_at is null
                      from public.profiles p where p.id = auth.uid()), false)
@@ -82,7 +86,7 @@ create table if not exists public.planner_tasks (
   column_id    uuid not null references public.planner_columns(id),
   category_id  uuid references public.planner_categories(id) on delete set null,
   title        text not null check (length(btrim(title)) between 1 and 300),
-  description  text check (description is null or length(description) <= 200000),
+  description  text check (description is null or octet_length(description) <= 100000),
   subtasks     jsonb not null default '[]'::jsonb check (jsonb_typeof(subtasks) = 'array'),
   links        jsonb not null default '[]'::jsonb check (jsonb_typeof(links) = 'array'),
   due_date     date,
@@ -122,13 +126,14 @@ create or replace function public.planner_columns_guard()
  returns trigger
  language plpgsql
  security definer
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 begin
   if tg_op = 'INSERT' then
     if new.owner_id is distinct from auth.uid() and auth.uid() is not null then
       raise exception 'planner_not_yours';
     end if;
+    perform pg_advisory_xact_lock(hashtextextended('planner_cols:' || new.owner_id::text, 0));
     if (select count(*) from planner_columns c where c.owner_id = new.owner_id) >= 20 then
       raise exception 'planner_too_many_columns';
     end if;
@@ -165,7 +170,7 @@ create or replace function public.planner_columns_done_sync()
  returns trigger
  language plpgsql
  security definer
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 begin
   if new.is_done is distinct from old.is_done then
@@ -186,13 +191,14 @@ create or replace function public.planner_categories_guard()
  returns trigger
  language plpgsql
  security definer
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 begin
   if tg_op = 'INSERT' then
     if new.owner_id is distinct from auth.uid() and auth.uid() is not null then
       raise exception 'planner_not_yours';
     end if;
+    perform pg_advisory_xact_lock(hashtextextended('planner_cats:' || new.owner_id::text, 0));
     if (select count(*) from planner_categories c where c.owner_id = new.owner_id) >= 50 then
       raise exception 'planner_too_many_categories';
     end if;
@@ -216,13 +222,17 @@ create or replace function public.planner_tasks_guard()
  returns trigger
  language plpgsql
  security definer
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 declare v_done boolean; v_old_done boolean;
 begin
   if tg_op = 'INSERT' then
     if new.owner_id is distinct from auth.uid() and auth.uid() is not null then
       raise exception 'planner_not_yours';
+    end if;
+    perform pg_advisory_xact_lock(hashtextextended('planner_tasks:' || new.owner_id::text, 0));
+    if (select count(*) from planner_tasks t where t.owner_id = new.owner_id) >= 5000 then
+      raise exception 'planner_too_many_tasks';
     end if;
   elsif new.owner_id is distinct from old.owner_id then
     raise exception 'planner_owner_fixed';
@@ -279,7 +289,7 @@ create or replace function public.planner_tasks_log_move()
  returns trigger
  language plpgsql
  security definer
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 begin
   if tg_op = 'INSERT' then
@@ -322,9 +332,11 @@ drop policy if exists planner_task_moves_own on public.planner_task_moves;
 create policy planner_task_moves_own on public.planner_task_moves for select to authenticated
   using (owner_id = (select auth.uid()) and (select public.planner_can_use()));
 
-revoke all on public.planner_columns, public.planner_categories, public.planner_tasks, public.planner_task_moves from anon;
+-- права по умолчанию в Supabase дают всем ролям всё, включая TRUNCATE (он
+-- не смотрит на правила доступа и стёр бы записи всех людей) — снимаем и
+-- выдаём ровно нужное
+revoke all on public.planner_columns, public.planner_categories, public.planner_tasks, public.planner_task_moves from public, anon, authenticated;
 grant select, insert, update, delete on public.planner_columns, public.planner_categories, public.planner_tasks to authenticated;
-revoke insert, update, delete on public.planner_task_moves from authenticated;
 grant select on public.planner_task_moves to authenticated;
 
 -- ─── первый вход: доска из шаблона ──────────────────────────────────────
@@ -333,7 +345,7 @@ create or replace function public.planner_bootstrap(p_template text default 'cla
  returns setof public.planner_columns
  language plpgsql
  security invoker
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 declare v_uid uuid := auth.uid(); v_names text[]; i int;
 begin
@@ -376,7 +388,7 @@ create or replace function public.planner_column_delete(p_id uuid, p_target uuid
  returns void
  language plpgsql
  security invoker
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 declare v_uid uuid := auth.uid(); v_kind text; v_target uuid;
 begin
@@ -405,7 +417,7 @@ create or replace function public.planner_columns_reorder(p_ids uuid[])
  returns setof public.planner_columns
  language plpgsql
  security invoker
- set search_path to 'public'
+ set search_path to public, pg_temp
 as $function$
 declare v_uid uuid := auth.uid(); v_n int;
 begin

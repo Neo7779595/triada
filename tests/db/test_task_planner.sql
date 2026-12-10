@@ -78,6 +78,11 @@ select t13('и записать задачу от чужого имени',
   refused($q$insert into planner_tasks (owner_id, column_id, title) values ('00000000-0000-0000-0000-00000000b0b1', (select inbox from _t), 'x')$q$));
 select t13('и пометить свою задачу чужой сферой',
   refused($q$insert into planner_tasks (column_id, title, category_id) select (select id from planner_columns where kind = 'inbox'), 'x', fam from _t$q$));
+insert into planner_tasks (column_id, title) values ((select id from planner_columns where kind = 'inbox'), 'Своя у коллеги');
+select t13('своей задаче не поставить чужую сферу',
+  refused($q$update planner_tasks set category_id = (select fam from _t) where title = 'Своя у коллеги'$q$));
+select t13('и свою задачу в чужую колонку — тоже нельзя',
+  refused($q$update planner_tasks set column_id = (select inbox from _t) where title = 'Своя у коллеги'$q$));
 select pg_temp.as_('00000000-0000-0000-0000-00000000b0b3');
 select t13('руководитель агентства чужих личных задач не видит', (select count(*) = 0 from planner_tasks));
 update planner_tasks set title = 'взлом' where id = (select tid from _t);
@@ -134,6 +139,8 @@ select t13('каждое перемещение — в истории: созд�
 select t13('историю руками не дописать',
   refused($q$insert into planner_task_moves (owner_id, task_id, to_column, to_done) select '00000000-0000-0000-0000-00000000b0b1', tid, inbox, true from _t$q$));
 select t13('и не стереть', refused($q$delete from planner_task_moves$q$) and (select count(*) = 5 from planner_task_moves where task_id = (select tid from _t)));
+select t13('историю не стереть и целиком (TRUNCATE мимо правил доступа)', refused($q$truncate planner_task_moves$q$));
+select t13('и задачи всех людей разом — тоже', refused($q$truncate planner_tasks cascade$q$));
 select t13('владельца задачи не сменить',
   refused($q$update planner_tasks set owner_id = '00000000-0000-0000-0000-00000000b0b2' where id = (select tid from _t)$q$));
 
@@ -188,5 +195,10 @@ select t13('пустое название не принимается', refused(
 select t13('подзадачи — только списком', refused($q$insert into planner_tasks (column_id, title, subtasks) values ((select inbox from _t), 'x', '{"a":1}')$q$));
 reset role; select set_config('request.jwt.claim.sub', '', false);
 
+-- ═══ удаление профиля целиком уносит его Планёрку ═══
+delete from profiles where id = '00000000-0000-0000-0000-00000000b0b7';
+select t13('удалили профиль — его колонки, сферы, задачи и история удалены',
+  (select count(*) = 0 from planner_columns where owner_id = '00000000-0000-0000-0000-00000000b0b7')
+  and (select count(*) = 0 from planner_categories where owner_id = '00000000-0000-0000-0000-00000000b0b7'));
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';

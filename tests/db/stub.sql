@@ -177,6 +177,8 @@ grant usage on schema public, auth, storage to authenticated, anon;
 grant all on all tables in schema public to authenticated;
 grant all on all tables in schema storage to authenticated;
 alter default privileges in schema public grant all on tables to authenticated;
+-- как в Supabase: новые таблицы по умолчанию открыты и anon, со всеми правами (включая TRUNCATE)
+alter default privileges in schema public grant all on tables to anon;
 
 -- Таблицы, в которых платформа запоминает загруженные файлы, и подключение
 -- Google — как в боевой базе (сверено 2026-12-10), в объёме, нужном очереди
