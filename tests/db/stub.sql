@@ -149,6 +149,21 @@ create policy reports_scope_restrict on public.reports as restrictive for select
 create policy client_select_own_reports on public.reports for select using (is_client_of(project_id));
 create policy reports_super_all on public.reports for all using (is_super()) with check (is_super());
 
+-- История задач и этапов — правила как в боевой базе (сверено 2026-12-10).
+create table public.stage_history (
+  id uuid primary key default gen_random_uuid(), stage_id uuid, project_id uuid, stage_name text,
+  old_status text, new_status text, changed_by uuid, created_at timestamptz default now()
+);
+alter table public.task_history enable row level security;
+create policy taskhist_read on public.task_history for select using ((exists (select 1 from projects p where p.id = task_history.project_id and p.agency_id = my_agency() and (can_view('projects') or can_view('deadlines')))) or is_client_of(project_id));
+create policy taskhist_scope_restrict on public.task_history as restrictive for select using (can_see_project(project_id) or is_client_of(project_id));
+create policy taskhist_super_all on public.task_history for all using (is_super()) with check (is_super());
+alter table public.stage_history enable row level security;
+create policy client_select_own_history on public.stage_history for select using (is_client_of(project_id));
+create policy stagehist_read on public.stage_history for select using ((exists (select 1 from projects p where p.id = stage_history.project_id and p.agency_id = my_agency() and (can_view('projects') or can_view('deadlines')))) or is_client_of(project_id));
+create policy stagehist_scope_restrict on public.stage_history as restrictive for select using (can_see_project(project_id) or is_client_of(project_id));
+create policy stagehist_super_all on public.stage_history for all using (is_super()) with check (is_super());
+
 create view public.client_projects as
   select id, name, logo, logo_url, service, category, status, mrr, created_at, cl_hidden, client_id, tg_chat_id
     from projects p where client_id = auth.uid();
