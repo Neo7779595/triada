@@ -21,6 +21,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const dialogs = []; page.on('dialog', d => { dialogs.push(d.type()); d.dismiss().catch(() => {}); });
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1400);
+  /* Боевой загрузчик не затирает стенд. Сохранение операции само перечитывает
+     финансы (_finReload → tLoadFin). Его ответ — из живой базы в CI или отказ
+     сети локально — приходил когда придётся и затирал FINX посреди следующей
+     проверки: проба краснела или нет в зависимости от скорости сети. Стенд
+     здесь задаёт сама проба. */
+  await page.evaluate(() => { window.tLoadFin = async () => {}; });
 
   /* Даты — от сегодняшнего дня и только назад: остаток считается на сегодня,
      и операция, датированная завтра, в него намеренно не входит. С жёстко
