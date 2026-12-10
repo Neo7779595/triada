@@ -51769,7 +51769,12 @@ const PL_IO={
 };
 window.PL_IO=PL_IO;
 function plIO(){ return window.PL_IO; }
-function plErr(e){ const m=String((e&&e.message)||e||''); const k=Object.keys(PL_ERR).find(x=>m.indexOf(x)>=0); return k?PL_ERR[k]:(m||'Не удалось сохранить'); }
+/* цвет из базы — только #rrggbb: в атрибут style идёт как есть, дописать туда «;background:url(…)» нельзя */
+function plColor(v,def){ return /^#[0-9a-f]{6}$/i.test(String(v||''))?v:(def||'var(--txt-3)'); }
+function plErr(e){ const m=String((e&&e.message)||e||''); const k=Object.keys(PL_ERR).find(x=>m.indexOf(x)>=0);
+  if(k) return PL_ERR[k];
+  if(m) try{ console.warn('[planner]', m); }catch(_){}
+  return /fetch|network|Failed/i.test(m)?'Нет связи с сервером — попробуйте ещё раз':'Не удалось сохранить — попробуйте ещё раз'; }
 function plToast(e){ if(typeof toast==='function') toast(plErr(e)); }
 
 /* ——— время: всё по часам этого браузера ——— */
@@ -51799,9 +51804,9 @@ function plReplaceTask(row){ const i=PL.tasks.findIndex(t=>String(t.id)===String
 /* ——— загрузка ——— */
 async function plLoad(force){
   if(PL.loading && !force) return PL.loading;
-  const gen=PL.gen||0;
+  const gen=PL.gen||0, uid=plUid();
   const job=(async()=>{
-    try{ const d=await plIO().load(); if(gen!==(PL.gen||0)) return; PL.cols=d.cols; PL.cats=d.cats; PL.tasks=d.tasks; PL.loaded=true; PL.err=''; }
+    try{ const d=await plIO().load(); if(gen!==(PL.gen||0) || uid!==plUid()) return; PL.cols=d.cols; PL.cats=d.cats; PL.tasks=d.tasks; PL.uid=uid; PL.loaded=true; PL.err=''; }
     catch(e){ if(gen===(PL.gen||0)) PL.err=plErr(e); }
     finally{ if(PL.loading===job) PL.loading=null; }
   })();
@@ -51813,8 +51818,10 @@ function plForget(){
   PL.gen=(PL.gen||0)+1;                       // ответ загрузки, начатой до выхода, отбросим
   PL.loaded=false; PL.loading=null; PL.err=''; PL.cols=[]; PL.cats=[]; PL.tasks=[];
   PL.q=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.showOld={}; PL.drag=null;
+  PL.uid=''; _plEdit=null; window._plLinks=[];
   _plPlainCache.clear();
 }
+function plUid(){ const me=(window.tMe&&window.tMe())||null; return me&&me.id?String(me.id):''; }
 function plOnScreen(){ return (typeof _agCurModule==='function')&&_agCurModule()==='planner'; }
 function plRerender(){ if(plOnScreen()) plPaint(); }
 
@@ -51827,6 +51834,7 @@ function plPaint(){
 }
 function renderPlanner(){
   const host=document.getElementById('content-ag'); if(!host) return;
+  if(PL.loaded && PL.uid!==plUid()) plForget();                               // в этой вкладке вошёл другой человек — чужое не показываем
   if(!PL.loaded){
     host.innerHTML='<div class="pl-wrap"><div class="modph"><h3>'+(PL.err?'Не удалось загрузить Планёрку':'Загружаем Планёрку…')+'</h3><p>'
       +(PL.err?_ddH(PL.err)+' <button type="button" class="btn-ghost pl-retry" onclick="plRetry()">Повторить</button>':'Личные дела, сферы и статистика.')+'</p></div></div>';
@@ -51939,9 +51947,10 @@ function plColHTML(c,now){
   const oldLim=plAddDays(plDayStart(now),-PL_OLD_DONE_DAYS);
   let vis=shown, hidden=0;
   if(c.is_done && !PL.showOld[c.id]){ vis=shown.filter(t=>!t.completed_at||new Date(t.completed_at)>=oldLim); hidden=shown.length-vis.length; }
-  const over=c.wip_limit&&all.length>c.wip_limit;
-  const color=c.color||'var(--txt-3)';
-  const ct=c.wip_limit?'<span class="ct wip'+(over?' over':(all.length===c.wip_limit?' full':''))+'" title="'+(over?'Сверх лимита: '+all.length+' при лимите '+c.wip_limit:'Лимит колонки — '+c.wip_limit)+'">'+all.length+'<i>/'+c.wip_limit+'</i></span>'
+  const lim=Number(c.wip_limit)>0?Math.floor(Number(c.wip_limit)):0;
+  const over=lim&&all.length>lim;
+  const color=plColor(c.color);
+  const ct=lim?'<span class="ct wip'+(over?' over':(all.length===lim?' full':''))+'" title="'+(over?'Сверх лимита: '+all.length+' при лимите '+lim:'Лимит колонки — '+lim)+'">'+all.length+'<i>/'+lim+'</i></span>'
     :'<span class="ct">'+all.length+'</span>';
   const badge=c.is_done?'<span class="pl-cbadge done" role="img" title="Задачи здесь считаются сделанными" aria-label="Колонка «готово»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>':'';
   const icon=c.icon?'<span class="pl-cicon">'+_ddH(c.icon)+'</span>':'<span class="dot" style="background:'+_attr(color)+'"></span>';
@@ -51964,7 +51973,7 @@ function plCardHTML(t,now){
   const diff={hard:['Сложная','var(--neg)'],medium:['Средняя','var(--warn)'],easy:['Лёгкая','var(--pos)']}[t.difficulty];
   const due=t.due_date?'<span class="pl-due'+(over?' over':(t.due_date===plDayKey(now)&&!plIsDone(t)?' today':''))+'" title="'+(over?'Срок прошёл':'Срок')+'">'
     +_ddH(_dDate(t.due_date))+(t.due_time?' · '+_ddH(String(t.due_time).slice(0,5)):'')+'</span>':'';
-  const chips=(cat?'<span class="pl-cat" style="--cc:'+_attr(cat.color||'#8A8FFF')+'">'+(cat.emoji?_ddH(cat.emoji)+' ':'')+_ddH(cat.name)+'</span>':'')
+  const chips=(cat?'<span class="pl-cat" style="--cc:'+_attr(plColor(cat.color,'#8A8FFF'))+'">'+(cat.emoji?_ddH(cat.emoji)+' ':'')+_ddH(cat.name)+'</span>':'')
     +(diff?'<span class="pl-diff" style="--dc:'+diff[1]+'" title="'+diff[0]+'"><i></i>'+diff[0]+'</span>':'')
     +(prio?'<span class="pl-prio" title="'+_attr(_eisenTitle?_eisenTitle(t.priority):'')+'">'+prio+'</span>':'');
   const meta=due+(subs.length?'<span class="pl-sub'+(sd===subs.length?' full':'')+'" title="Подзадачи">'+sd+'/'+subs.length+'</span>':'')
@@ -52108,7 +52117,7 @@ function plLinksRender(){
   const box=document.getElementById('pl-links'); if(!box) return;
   const arr=window._plLinks||[];
   box.innerHTML=arr.length?arr.map((l,i)=>'<div class="pl-lrow">'
-      +(_linkOk(l.url)?'<a href="'+_ddA(l.url)+'" target="_blank" rel="noopener noreferrer">'+_ddH(l.name||l.url)+'</a>':'<span>'+_ddH(l.name||l.url)+'</span>')
+      +(/^https?:\/\//i.test(String(l.url||''))?'<a href="'+_ddA(l.url)+'" target="_blank" rel="noopener noreferrer">'+_ddH(l.name||l.url)+'</a>':'<span>'+_ddH(l.name||l.url)+'</span>')
       +'<button type="button" class="subdel" title="Убрать" onclick="plLinkDel('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>').join('')
     :'<div class="subempty">Ссылок нет</div>';
 }
@@ -52183,7 +52192,7 @@ function plColsBodyHTML(){
       +'<input class="pl-sicon" maxlength="4" value="'+_attr(c.icon||'')+'" placeholder="◻" title="Значок (эмодзи)" aria-label="Значок колонки" onchange="plColSet(\''+_ddJ(c.id)+'\',\'icon\',this.value)">'
       +'<input class="pl-sname" maxlength="40" value="'+_attr(c.name)+'" aria-label="Название колонки"'+(inbox?' disabled title="«Входящие» не переименовываются"':'')+' onchange="plColSet(\''+_ddJ(c.id)+'\',\'name\',this.value)">'
       +plSwatches('col',c.id,c.color)
-      +'<input class="pl-swip" type="number" min="1" max="999" value="'+(c.wip_limit||'')+'" placeholder="∞" title="Лимит задач в колонке" aria-label="Лимит задач" onchange="plColSet(\''+_ddJ(c.id)+'\',\'wip_limit\',this.value)">'
+      +'<input class="pl-swip" type="number" min="1" max="999" value="'+(Number(c.wip_limit)>0?Math.floor(Number(c.wip_limit)):'')+'" placeholder="∞" title="Лимит задач в колонке" aria-label="Лимит задач" onchange="plColSet(\''+_ddJ(c.id)+'\',\'wip_limit\',this.value)">'
       +(inbox?'<span class="pl-sdone muted">—</span>'
         :'<label class="pl-sdone" title="Задачи в этой колонке считаются сделанными"><input type="checkbox"'+(c.is_done?' checked':'')+' onchange="plColSet(\''+_ddJ(c.id)+'\',\'is_done\',this.checked)"> готово</label>')
       +'<span class="pl-sn">'+n+'</span>'
@@ -52394,11 +52403,11 @@ function plStatsHTML(){
   const maxC=Math.max(1,...cats.map(x=>x.done));
   const catRows=cats.length?cats.map(x=>{
       const nm=x.c?((x.c.emoji?x.c.emoji+' ':'')+x.c.name+(x.c.archived_at?' · в архиве':'')):'Без сферы';
-      const col=x.c&&x.c.color||'var(--txt-3)';
+      const col=plColor(x.c&&x.c.color);
       return '<div class="pl-bar"><span class="pl-bar-n">'+_ddH(nm)+'</span><span class="pl-bar-t"><i style="width:'+(x.done/maxC*100)+'%;background:'+_attr(col)+'"></i></span>'
         +'<span class="pl-bar-v" title="Сделано за период">'+x.done+'</span><span class="pl-bar-o" title="Открыто сейчас">'+x.open+' откр.</span></div>'; }).join('')
     :'<div class="subempty">Задач пока нет</div>';
-  const share=s.done?cats.filter(x=>x.done).map(x=>{ const c=x.c; return '<i style="flex:'+x.done+';background:'+_attr(c&&c.color||'var(--bg-3)')+'" title="'+_attr((c?c.name:'Без сферы')+': '+plPct(x.done,s.done))+'"></i>'; }).join(''):'';
+  const share=s.done?cats.filter(x=>x.done).map(x=>{ const c=x.c; return '<i style="flex:'+x.done+';background:'+_attr(plColor(c&&c.color,'var(--bg-3)'))+'" title="'+_attr((c?c.name:'Без сферы')+': '+plPct(x.done,s.done))+'"></i>'; }).join(''):'';
   const WD=['Пн','Вт','Ср','Чт','Пт','Сб','Вс']; const maxW=Math.max(1,...s.byWd);
   const wd=s.byWd.map((v,i)=>'<div class="pl-col-bar"><span class="pl-cb-t"><i style="height:'+(v/maxW*100)+'%"></i></span><span class="pl-cb-v">'+v+'</span><span class="pl-cb-n">'+WD[i]+'</span></div>').join('');
   const maxD=Math.max(1,...s.byDay.map(x=>x[1]));

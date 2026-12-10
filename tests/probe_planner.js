@@ -356,16 +356,24 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     db.tasks.push({ id: 'tx', title: '<img src=x onerror="window.__x=1">', column_id: db.cols[0].id, category_id: db.cats[0].id, subtasks: [{ id: 's', title: '<img src=y onerror="window.__x=2">', done: false }],
       links: [{ name: 'зло', url: 'javascript:window.__x=3' }], description: '<p>ok<img src=z onerror="window.__x=4"></p>', pos: -5000, created_at: new Date().toISOString(), completed_at: null });
     db.cats[0].name = '<b onmouseover=x>Семья</b>'; db.cols[1].name = '<i>Сегодня</i>';
+    db.cats[0].color = '#000000;background:url(https://evil.example/x)'; db.cols[1].color = 'red;background-image:url(//e)';
+    db.cols[2].name = '$& onmouseover="window.__x=5" x=';
     await plLoad(true); plSetView('board'); await new Promise(z => setTimeout(z, 300));
     plTaskOpen('tx'); await new Promise(z => setTimeout(z, 400));
     const lnk = [...document.querySelectorAll('#pl-links a')].length;
+    const styles = [...document.querySelectorAll('.pl-wrap [style], #ov-pd2 [style]')].map(e => e.getAttribute('style')).join(' ');
+    plTaskOpen('tx'); await new Promise(z => setTimeout(z, 200));
+    const colBtn = document.querySelector('#seldd-pl-col .dd-btn'); colBtn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const colAttrs = [...colBtn.attributes].map(a => a.name);
     pd2Close();
-    return { x: window.__x, title: (document.querySelector('.pl-card[data-tid="tx"] .pl-ct') || {}).textContent, imgs: document.querySelectorAll('.pl-wrap img').length, lnk,
+    return { x: window.__x, url: /url\(/.test(styles), colAttrs, title: (document.querySelector('.pl-card[data-tid="tx"] .pl-ct') || {}).textContent, imgs: document.querySelectorAll('.pl-wrap img').length, lnk,
       col: [...document.querySelectorAll('.pl-cname')].some(e => e.textContent === '<i>Сегодня</i>') };
   });
   ok('название с html показано текстом, код не выполнился', L.x === 0 && L.title === '<img src=x onerror="window.__x=1">' && L.imgs === 0, L);
   ok('ссылка javascript: в окне задачи — не ссылка', L.lnk === 0, L);
   ok('названия колонок и сфер — тоже текстом', L.col, L);
+  ok('цвет из базы с «;background:url(…)» в стиль не попадает', !L.url, L);
+  ok('«$&» в названии колонки не добавляет полю выбора обработчиков', L.colAttrs.indexOf('onmouseover') < 0, L.colAttrs);
 
   console.log('\n[M] выход из аккаунта');
   const M = await page.evaluate(async () => {
@@ -378,6 +386,17 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     io.load = orig;
     return { loaded: PL.loaded, tasks: PL.tasks.length, cols: PL.cols.length, q: PL.q, cat: PL.fCat };
   });
+  const M2 = await page.evaluate(async () => {
+    const io = window.PL_IO; let n = 0; const orig = io.load; io.load = async () => { n++; return orig(); };
+    window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
+    await plLoad(true); const had = PL.tasks.length;
+    window.tMe = () => ({ id: 'u9', full_name: 'Другой', role: 'member', agency_id: 'AG', permissions: {} });
+    n = 0; agNav('planner'); const shownNow = document.querySelectorAll('.pl-card').length;
+    await new Promise(z => setTimeout(z, 200)); io.load = orig;
+    return { had, shownNow, loads: n, uid: PL.uid };
+  });
+  ok('в той же вкладке вошёл другой человек — доска прежнего не показывается, грузится своя',
+    M2.had > 0 && M2.shownNow === 0 && M2.loads === 1 && M2.uid === 'u9', M2);
   ok('после выхода личные дела прежнего человека из памяти вкладки стёрты — и загрузка, начатая до выхода, их не вернула',
     M.loaded === false && M.tasks === 0 && M.cols === 0 && M.q === '' && M.cat === 'all', M);
   ok('ошибок страницы нет', errs.length === 0, errs);
