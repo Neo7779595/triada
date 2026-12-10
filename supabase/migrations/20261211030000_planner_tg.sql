@@ -17,7 +17,7 @@
 --     с правом менять профили команды до неё не дотягивается;
 --   * только личный чат (tg_user_id — положительное число, не группа и не канал) и
 --     только если этот Telegram не привязан ещё к одному живому профилю.
--- Кнопка показывает, когда привязан Telegram и последние цифры чата, — не @имя из профиля.
+-- Кнопка показывает последние цифры чата — не @имя и не дату из профиля (их правит и руководитель).
 -- Кому ещё: не в архиве, не клиент. Время — Ташкент, как у остальных напоминаний бота;
 -- «Мой день» сравнивается с датой по Ташкенту.
 --   сводка     — 09:00–11:59, раз в день, если есть просроченное, сегодняшнее или «Мой день»;
@@ -148,9 +148,9 @@ revoke all on function public.planner_tg_claim(timestamptz, int) from public, an
 grant execute on function public.planner_tg_claim(timestamptz, int) to service_role;
 
 /* Состояние для кнопки в Планёрке: привязан ли Telegram, включена ли сводка и куда она уйдёт.
-   «Куда» — только то, что меняется лишь при привязке через бота: когда привязан и последние
-   цифры номера чата. Имя @… из профиля не показываем — его правит кто угодно с доступом к
-   карточке, и им можно выдать чужой чат за свой. reason — почему не уходит при согласии:
+   «Куда» — только то, что меняется лишь при привязке через бота: последние цифры номера
+   чата. Имя @… и дату привязки из профиля не показываем — их правит и руководитель с
+   доступом к карточке, и ими можно выдать чужой чат за свой. reason — почему не уходит при согласии:
    relinked (после включения Telegram перепривязали), shared (этот Telegram — ещё у кого-то),
    not_private (привязан не личный чат). */
 create or replace function public.planner_tg_state() returns jsonb
@@ -159,7 +159,6 @@ language sql stable security definer set search_path to public, pg_temp as $$
     select jsonb_build_object(
       'linked', p.tg_user_id is not null,
       'on', public.planner_tg_ok(p.id),
-      'linked_at', p.tg_linked_at,
       'tail', case when p.tg_user_id ~ '^-?[0-9]+$' then right(p.tg_user_id, 3) end,
       'reason', case
         when p.tg_user_id is null or o.owner_id is null or public.planner_tg_ok(p.id) then null

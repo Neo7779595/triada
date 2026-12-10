@@ -52981,15 +52981,14 @@ async function plRenumberIfTight(colId){
    сам человек, и включение действует для того Telegram, что привязан сейчас:
    перепривязали профиль — сводка выключается, пока не включат снова.
    Состояние спрашиваем у базы (planner_tg_state), а не из профиля в памяти. Куда уйдёт —
-   показываем последние цифры чата и дату привязки, а не @имя из профиля: имя правит
-   и руководитель, и им можно выдать чужой чат за свой. */
+   показываем последние цифры номера чата, а не @имя или дату из профиля: их правит
+   и руководитель, и ими можно выдать чужой чат за свой. */
 const PL_TG_TTL=60000;              // состояние старше минуты — переспрашиваем при следующей перерисовке
-/* куда уйдёт: последние цифры чата и дата привязки — то, что меняет только привязка через бота */
+/* куда уйдёт: последние цифры номера чата — их меняет только привязка через бота */
 function plTgFrom(uid,st,err){ const ok=/^[0-9]{1,3}$/.test(String((st&&st.tail)||''));
   return {uid, at:Date.now(), err:!!err, linked:!!(st&&st.linked), on:!!(st&&st.linked&&st.on),
-    tail:ok?String(st.tail):'', linkedAt:(st&&st.linked_at)?String(st.linked_at):'', reason:['relinked','shared','not_private'].indexOf(st&&st.reason)>=0?st.reason:''}; }
-function plTgWhere(s){ let d=''; try{ if(s.linkedAt){ const x=new Date(s.linkedAt); if(!isNaN(x)) d=x.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}); } }catch(_){}
-  return 'Telegram'+(s.tail?' …'+s.tail:'')+(d?' (привязан '+d+')':''); }
+    tail:ok?String(st.tail):'', reason:['relinked','shared','not_private'].indexOf(st&&st.reason)>=0?st.reason:''}; }
+function plTgWhere(s){ return 'Telegram'+(s.tail?' с номером чата на …'+s.tail:''); }
 const PL_TG_WHY={relinked:'Telegram перепривязали после включения — сводка выключена. Проверьте, ваш ли он, и включите снова',
   shared:'Этот Telegram привязан ещё к одному профилю — сводка не уходит. Привяжите свой Telegram',
   not_private:'К профилю привязан не личный чат — сводка не уходит'};

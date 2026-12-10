@@ -46,9 +46,8 @@ update profiles set tg_linked_at = '2026-12-01 09:00+00' where id = '00000000-00
 -- у каждого своя доска; задачи кладёт сам владелец, как в кабинете; сводку включает сам
 set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-00000000f0c1'); select planner_bootstrap('classic');
-select t17('сводка по умолчанию выключена: привязан, но не включал; куда — последние цифры чата и дата привязки, без @имени из профиля',
-  (planner_tg_state() - 'linked_at') = '{"linked": true, "on": false, "tail": "111", "reason": null}'::jsonb
-  and (planner_tg_state() ->> 'linked_at')::timestamptz = '2026-12-01 09:00+00', planner_tg_state()::text);
+select t17('сводка по умолчанию выключена: привязан, но не включал; куда — последние цифры чата, без @имени и даты из профиля',
+  planner_tg_state() = '{"linked": true, "on": false, "tail": "111", "reason": null}'::jsonb, planner_tg_state()::text);
 select t17('включил — сводка включена', planner_tg_set(true) ->> 'on' = 'true');
 insert into planner_tasks (column_id, title, due_date) select id, 'Счёт', '2026-12-09' from planner_columns where kind = 'inbox';
 insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Отчёт <b>', '2026-12-10', '10:00' from planner_columns where kind = 'inbox';
@@ -210,7 +209,7 @@ select t17('согласия из кабинета не прочесть и не
   and refused($q$insert into planner_tg_optin (owner_id, tg_user_id) values ('00000000-0000-0000-0000-00000000f0c6', '111')$q$));
 
 -- выключатель: только своё согласие
-select t17('c1 выключил — состояние «выключено», без причины', (planner_tg_set(false) - 'linked_at') = '{"linked": true, "on": false, "tail": "111", "reason": null}'::jsonb);
+select t17('c1 выключил — состояние «выключено», без причины', planner_tg_set(false) = '{"linked": true, "on": false, "tail": "111", "reason": null}'::jsonb);
 reset role;
 select pg_temp.run('2026-12-15 09:05+05');
 select t17('выключившему c1 сводка 15.12 не приходит, остальным — как прежде',

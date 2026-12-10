@@ -107,6 +107,12 @@ const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
   const r5 = await C.processItems([{ kind: 'digest', day: '2026-12-11', chat_id: '111', claim: { entity_id: 'p9' }, overdue_n: 0, today_n: 0, myday_n: 0 }, { kind: 'soon', task: { title: 'X', time: '10:00' } }], w5.io);
   ok('пустая сводка и сообщение без чата — ничего не шлём и не повторяем', r5.sent === 0 && w5.sends.length === 0 && r5.retry.length === 0 && r5.failed === 2, { r5, w5 });
 
+  const w6 = mk(); w6.answer = (m, b) => { if (b.chat_id === '111') throw new Error('boom'); return { ok: true, status: 200, err: null }; };
+  w6.io.log = async r => { if (r.payload.profile_id === 'p2') throw new Error('log down'); w6.logs.push(r); };
+  const r6 = await C.processItems([it('p1', '111'), it('p2', '222'), it('p3', '333')], w6.io);
+  ok('исключение при отправке одному — в повтор, остальные уходят; упавший журнал никого не теряет',
+    JSON.stringify(r6.retry.map(c => c.entity_id)) === '["p1"]' && r6.sent === 2 && r6.failed === 1 && w6.sends.length === 3, { r6, s: w6.sends });
+
   console.log('[C3] весь запуск');
   const run = (batches, answer, opt, tick) => { const ev = [], logs = []; let t = 0, k = 0;
     const io = { now: () => t, banner: async () => null, log: async r => { logs.push(r.status + ':' + (r.payload.profile_id || '')); },
@@ -142,7 +148,7 @@ const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
     /* профиль в памяти говорит «привязан и включено» — кнопка ему не верит, спрашивает базу */
     window.ME = { id: 'u1', full_name: 'DTR', role: 'member', agency_id: 'AG', tg_user_id: '5550111', tg_username: 'boss', tg_settings: { planner: true } };
     window.tMe = () => window.ME;
-    window.__plTg = { linked: true, on: false, tail: '111', linked_at: '2026-12-01T09:00:00+00:00', reason: null };
+    window.__plTg = { linked: true, on: false, tail: '111', reason: null };
     try { localStorage.clear(); } catch (_) {}
     document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
     document.getElementById('page-login').classList.add('hidden');
@@ -158,12 +164,12 @@ const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
   const D0 = await btn();
   ok('сводка по умолчанию выключена: кнопка в панели Планёрки «выключено» — по ответу базы, а не по профилю в памяти',
     D0 && D0.inTb && D0.pressed === 'false' && !D0.on && !D0.nolink && !D0.busy && /выключена/.test(D0.tip), D0);
-  ok('куда придёт — последние цифры чата и дата привязки, а не @имя из профиля', /Telegram …111 \(привязан 1 декабря\)/.test(D0.tip) && !/@/.test(D0.tip), D0.tip);
+  ok('куда придёт — последние цифры номера чата, а не @имя из профиля', /Telegram с номером чата на …111$/.test(D0.tip) && !/@/.test(D0.tip), D0.tip);
   const D1 = await page.evaluate(async () => { window.__toasts = []; __plCalls.length = 0;
     const e = document.getElementById('pl-tg'); e.focus(); e.click(); await new Promise(z => setTimeout(z, 120));
     return { calls: __plCalls.filter(c => c[0] === 'tgSet'), toast: window.__toasts.join(' | '), focus: document.activeElement && document.activeElement.id }; });
   ok('нажали — включено: в базу «включить», подсказка, в какой Telegram и когда; фокус остался на кнопке',
-    JSON.stringify(D1.calls) === '[["tgSet",true]]' && D1.toast === 'Сводка включена: придёт утром, если есть дела, — в Telegram …111 (привязан 1 декабря)' && D1.focus === 'pl-tg', D1);
+    JSON.stringify(D1.calls) === '[["tgSet",true]]' && D1.toast === 'Сводка включена: придёт утром, если есть дела, — в Telegram с номером чата на …111' && D1.focus === 'pl-tg', D1);
   const D1b = await btn();
   ok('…кнопка показывает «включено» и куда приходит', D1b.pressed === 'true' && D1b.on && /…111/.test(D1b.tip), D1b);
   const D2 = await page.evaluate(async () => { window.__toasts = []; __plCalls.length = 0;

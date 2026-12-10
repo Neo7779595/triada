@@ -96,20 +96,24 @@ export async function processItems(items, io, alive = () => true) {
   const retry = [];
   for (const it of Array.isArray(items) ? items : []) {
     const hasClaim = !!(it && it.claim && typeof it.claim === "object");
-    if (!alive()) { failed++; if (hasClaim) retry.push(it.claim); await io.log(logRow(it, { ok: false, err: "out of time" })); continue; }
-    const text = buildText(it);
     let res = { ok: false, status: -1, err: "nothing to send" };
-    if (text && it && it.chat_id) {
-      let banner = null;
-      try { banner = await io.banner((it && it.agency_id) || null); } catch (_) { banner = null; }
-      const call = tgCall(it.chat_id, text, banner);
-      res = await io.send(call.method, call.body);
-      /* 400 на фото — битый баннер: само сообщение всё равно должно дойти */
-      if (!res.ok && call.method === "sendPhoto" && res.status === 400) res = await io.send("sendMessage", tgCall(it.chat_id, text, null).body);
+    if (!alive()) res = { ok: false, status: 0, err: "out of time" };            // не успели — в повтор
+    else {
+      try {
+        const text = buildText(it);
+        if (text && it && it.chat_id) {
+          let banner = null;
+          try { banner = await io.banner((it && it.agency_id) || null); } catch (_) { banner = null; }
+          const call = tgCall(it.chat_id, text, banner);
+          res = await io.send(call.method, call.body);
+          /* 400 на фото — битый баннер: само сообщение всё равно должно дойти */
+          if (!res.ok && call.method === "sendPhoto" && res.status === 400) res = await io.send("sendMessage", tgCall(it.chat_id, text, null).body);
+        }
+      } catch (_) { res = { ok: false, status: 0, err: "send failed" }; }   // неожиданный сбой — как сеть: повтор, остальные идут дальше
     }
     if (res.ok) sent++; else failed++;
     if (retryable(res) && hasClaim) retry.push(it.claim);
-    await io.log(logRow(it, res));
+    try { await io.log(logRow(it, res)); } catch (_) { /* журнал не повод терять остальных */ }
   }
   return { sent, failed, retry };
 }
