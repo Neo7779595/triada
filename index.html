@@ -7453,19 +7453,12 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-cv{display:block;box-shadow:var(--sh-3);border-radius:var(--r-xs);background:#fff}
 .prs-ln{position:absolute;display:block;border-radius:var(--r-xs);cursor:pointer}
 .prs-ln:hover{background:rgba(55,230,200,.12);box-shadow:0 0 0 1px var(--accent-line)}
-.prs-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:var(--r-full);border:1px solid var(--line-2);background:rgba(10,11,13,.6);backdrop-filter:blur(8px);color:var(--txt);display:grid;place-items:center;cursor:pointer;opacity:0;transition:var(--tr-soft)}
-.prs-nav svg{width:22px;height:22px}
-.prs-nav.prs-prev{left:16px}
-.prs-nav.prs-next{right:16px}
-.prs-stage:hover .prs-nav,.prs-nav:focus-visible{opacity:1}
-.prs-nav:hover{background:var(--accent-dim);border-color:var(--accent-line);color:var(--accent)}
-.prs-nav[disabled]{opacity:0 !important;pointer-events:none}
-@media(hover:none){.prs-nav{opacity:.85}}
 .prs-dbar{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;padding:8px 14px;border-top:1px solid var(--line);background:var(--bg-1)}
 .prs-dl{min-width:0}
 .prs-dc{display:flex;align-items:center;gap:8px}
 .prs-dr{display:flex;justify-content:flex-end;gap:6px}
 .prs-db{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--bg-2);color:var(--txt-2);cursor:pointer;text-decoration:none;font-size:var(--fs-5);line-height:1;transition:var(--tr-soft)}
+@media(pointer:coarse){.prs-dbar .prs-prev,.prs-dbar .prs-next{width:44px;height:44px}}
 .prs-db.busy{opacity:.55;cursor:progress}
 .prs-db svg{width:17px;height:17px}
 .prs-db:hover{color:var(--txt);background:var(--bg-3)}
@@ -56307,20 +56300,36 @@ function prsDeckDrop(D){
   try{ prsZap(D.el.querySelector('.prs-slide canvas')); }catch(_){}
   try{ D.doc && D.doc.destroy(); }catch(_){}
 }
-/* Клавиатура листает плеер, только если внимание на нём: фокус внутри плеера
-   или нигде (страница), и поверх него не открыто другое окно. Кнопки, поля и
-   таблицы остального кабинета свои клавиши не теряют. */
+/* Клавиатура листает плеер, если внимание на нём: фокус внутри плеера, нигде
+   (страница) или на простой кнопке, ссылке, пункте меню снаружи — и поверх не
+   открыто другое окно. Поля ввода и виджеты со своими стрелками (вкладки,
+   списки, меню, переключатели) свои клавиши не теряют; пробел остаётся
+   кнопке, на которой фокус. */
 function prsDeckKey(e){
   const D = PRS_VIEW.deck;
   if(!D || D.dead || !D.el.isConnected || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
   const a = document.activeElement, inside = !!a && D.el.contains(a);
-  if(!inside && a && a!==document.body && a!==document.documentElement) return;
   const tag = a && a.tagName;
   if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || (a && a.isContentEditable)) return;
+  /* Фокус снаружи на кнопке, ссылке или пункте меню кабинета (по которому
+     только что перешли) — стрелки всё равно листают: своих стрелок у них нет.
+     Пробел остаётся им. Поля ввода и составные элементы со своими стрелками
+     (вкладки, списки, меню, переключатели) клавиши не теряют. */
+  /* Модальное окно поверх (не только .ov — например, «сессия истекла»). */
+  const modal = a && a.closest && a.closest('[aria-modal="true"]');
+  if(modal && !modal.contains(D.el)) return;
+  let outBtn = false;
+  if(!inside && a && a!==document.body && a!==document.documentElement){
+    if(!a.matches('button,a[href],[role="button"],[role="link"],.nav-i,[onclick]')) return;
+    if(a.closest('[role="tablist"],[role="listbox"],[role="menu"],[role="menubar"],[role="radiogroup"],[role="toolbar"],[role="grid"],[role="treegrid"],[role="tree"],[role="slider"],[role="spinbutton"],.segm,.cp-pop')) return;
+    const r = D.el.getBoundingClientRect(), vis = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    if(r.width < 2 || vis < r.height / 2) return;                                     // плеер не на экране (меньше половины)
+    outBtn = true;
+  }
   const over = [...document.querySelectorAll('.ov.on')].some(o => !o.contains(D.el));
   if(over) return;
   const k = e.key;
-  if(k===' ' && inside && (tag==='BUTTON' || tag==='A')) return;     // пробел на кнопке плеера — нажать её
+  if(k===' ' && (outBtn || (inside && (tag==='BUTTON' || tag==='A')))) return;     // пробел на кнопке — нажать её
   if(k==='ArrowRight' || k==='ArrowDown' || k==='PageDown' || (k===' ' && !e.shiftKey)){ e.preventDefault(); D.go(D.page+1); }
   else if(k==='ArrowLeft' || k==='ArrowUp' || k==='PageUp' || (k===' ' && e.shiftKey)){ e.preventDefault(); D.go(D.page-1); }
   else if(k==='Home'){ e.preventDefault(); D.go(1); }
@@ -56391,16 +56400,14 @@ function prsDeck(host, doc, row, url, opts){
       <div class="prs-thumbs" hidden></div>
       <div class="prs-stage">
         <div class="prs-slide"></div>
-        <button type="button" class="prs-nav prs-prev" aria-label="Предыдущий слайд">${PRS_DIC.prev}</button>
-        <button type="button" class="prs-nav prs-next" aria-label="Следующий слайд">${PRS_DIC.next}</button>
       </div>
     </div>
     <div class="prs-dbar">
       <div class="prs-dl">${pick}</div>
       <div class="prs-dc">
-        <button type="button" class="prs-db prs-prev" title="Назад · ←" aria-label="Предыдущий слайд">${PRS_DIC.prev}</button>
+        <button type="button" class="prs-db prs-prev" title="Назад · ← или PageUp" aria-label="Предыдущий слайд">${PRS_DIC.prev}</button>
         <label class="prs-pg"><input class="prs-pgi" inputmode="numeric" value="1" aria-label="Номер слайда"><span aria-live="polite">/ ${n}</span></label>
-        <button type="button" class="prs-db prs-next" title="Вперёд · →" aria-label="Следующий слайд">${PRS_DIC.next}</button>
+        <button type="button" class="prs-db prs-next" title="Вперёд · → или PageDown" aria-label="Следующий слайд">${PRS_DIC.next}</button>
       </div>
       <div class="prs-dr">
         <button type="button" class="prs-db prs-tg" title="Миниатюры слайдов" aria-label="Миниатюры слайдов" aria-pressed="false">${PRS_DIC.grid}</button>
@@ -56470,11 +56477,15 @@ function prsDeck(host, doc, row, url, opts){
      — соседние слайды рисуются заранее, в тишине после текущего, и переход
        на них — просто подмена готового холста, в тот же миг;
      — слайд, которого нет в запасе (прыжок на 15-й), рисуется в два прохода:
-       сначала без учёта плотности экрана (вчетверо меньше точек — быстро),
+       сначала в 1× (в 4–9 раз меньше точек — быстро),
        следом чёткий;
      — запас небольшой: холст во весь экран на Retina — десятки мегабайт,
        а телефон упирается в лимит памяти под холсты быстро. */
-  const dprNow = () => Math.min(window.devicePixelRatio || 1, 2);
+  /* Плотность отрисовки. Раньше — ровно по экрану (на обычном мониторе 1×):
+     фото и мелкий текст слайда выходили мыльными. Теперь на обычных экранах —
+     2× (ровное уменьшение вдвое не мылит тонкий текст, в отличие от 1,5×),
+     на Retina — по экрану: там 2–3× уже точка в точку. */
+  const dprNow = () => { const d = window.devicePixelRatio || 1; return d >= 2 ? Math.min(d, 3) : 2; };
   /* Ключ запаса — размер области и плотность экрана: окно перетащили с Retina
      на обычный монитор — запас под старую плотность не годится. */
   const keyNow = () => stage.clientWidth + 'x' + stage.clientHeight + '@' + dprNow();
@@ -56494,15 +56505,22 @@ function prsDeck(host, doc, row, url, opts){
       if(W < 40 || H < 40) return null;
       const v = page.getViewport({ scale:1 });
       const s = Math.min(W / v.width, H / v.height);
-      const vp = page.getViewport({ scale:s * dpr });
+      /* Размер на экране — целыми точками, а холст — ровно в dpr раз больше:
+         любое расхождение браузер растягивает и слайд «плывёт». Огромный экран
+         не должен съесть память: на один холст — не больше 24 Мп. */
+      const cw = Math.max(1, Math.floor(v.width * s)), ch = Math.max(1, Math.floor(v.height * s));
+      dpr = Math.min(dpr, Math.sqrt(24e6 / (cw * ch)));
+      const vp = page.getViewport({ scale:(cw * dpr) / v.width });
       const box = document.createElement('div'); box.className = 'prs-sbox';
       const cv = document.createElement('canvas');
       cv.className = 'prs-cv'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Слайд ' + p + ' из ' + n);
-      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
-      box.style.width = cv.style.width = Math.floor(vp.width / dpr) + 'px';
-      box.style.height = cv.style.height = Math.floor(vp.height / dpr) + 'px';
+      cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+      box.style.width = cv.style.width = cw + 'px';
+      box.style.height = cv.style.height = ch + 'px';
       box.appendChild(cv);
-      const task = page.render({ canvasContext:cv.getContext('2d', { alpha:false }), viewport:vp });
+      const ctx = cv.getContext('2d', { alpha:false });
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      const task = page.render({ canvasContext:ctx, viewport:vp });
       const done = task.promise
         .then(() => withLinks ? links(page, vp, box, dpr) : null)
         .then(() => ({ box, cv, key }), e => { prsZap(cv); throw e; });
@@ -56546,10 +56564,11 @@ function prsDeck(host, doc, row, url, opts){
           if(my!==D.seq) return;
         }catch(_){ return; }                           // отменили — пришёл новый переход
       }
-    }, 60);
+    }, 0);
   }
   async function draw(){
     if(D.dead) return;
+    D.want = keyNow();                               // под какой размер рисуем — для наблюдателя размера
     const my = ++D.seq, p = D.page, alive = () => my===D.seq && !D.dead && el.isConnected;
     if(D.task){ try{ D.task.cancel(); }catch(_){} D.task = null; }
     cancelPre(p);
@@ -56564,7 +56583,9 @@ function prsDeck(host, doc, row, url, opts){
       }
       const hi = dprNow();
       if(hi > 1){
-        const lo = await render(p, 1, false, alive); if(!lo) return;
+        /* Ссылки — и на быстром проходе: это один getAnnotations, а без них
+           слайд на экране, но по ссылкам не кликнуть, пока не дорисован чёткий. */
+        const lo = await render(p, 1, true, alive); if(!lo) return;
         D.task = lo.task;
         const r = await lo.done;
         if(!alive()){ prsZap(r.cv); return; }
@@ -56598,8 +56619,23 @@ function prsDeck(host, doc, row, url, opts){
     const rq = el.requestFullscreen || el.webkitRequestFullscreen;
     if(rq){ try{ const r = rq.call(el); if(r && r.catch) r.catch(() => {}); }catch(_){} }
   };
-  qa('.prs-prev').forEach(b => b.addEventListener('click', () => D.go(D.page - 1)));
-  qa('.prs-next').forEach(b => b.addEventListener('click', () => D.go(D.page + 1)));
+  /* Мышь — срабатывает в момент нажатия, а не когда отпустили: переход
+     ощущается мгновенным, и фокус остаётся на плеере — клавиши дальше листают.
+     Палец — обычным click: иначе свайп, начатый на стрелке, листал бы слайд.
+     Клавиатура (Enter, пробел на кнопке) — click с detail 0. */
+  const tap = (b, d) => {
+    let mouse = false;
+    b.addEventListener('pointerdown', e => {
+      mouse = e.pointerType==='mouse';
+      if(!mouse || e.button!==0 || b.disabled) return;
+      e.preventDefault(); D.go(D.page + d);
+    });
+    /* Флаг мыши — на одно нажатие: щелчок без pointerdown (экранный чтец)
+       не должен проглатываться из-за прошлого щелчка мышью. */
+    b.addEventListener('click', e => { const m = mouse; mouse = false; if(e.detail===0 || !m) D.go(D.page + d); });
+  };
+  qa('.prs-prev').forEach(b => tap(b, -1));
+  qa('.prs-next').forEach(b => tap(b, 1));
   inp.addEventListener('change', () => D.go(inp.value));
   inp.addEventListener('keydown', e => { if(e.key==='Enter'){ D.go(inp.value); inp.blur(); el.focus({ preventScroll:true }); } });
   inp.addEventListener('focus', () => inp.select());
@@ -56687,7 +56723,10 @@ function prsDeck(host, doc, row, url, opts){
       clearTimeout(D.rt);
       D.rt = setTimeout(() => {
         if(!el.isConnected){ prsDeckDrop(D); return; }
-        if(D.size !== stage.clientWidth + 'x' + stage.clientHeight) draw();
+        /* Сравниваем с размером, под который уже рисуем (D.want), а не с
+           нарисованным: раньше ключи были разного вида и слайд перерисовывался
+           на каждом срабатывании, а пока чёткий проход не готов — тем более. */
+        if(D.want !== keyNow()) draw();
       }, 80);
     });
     D.ro.observe(stage);
@@ -56852,7 +56891,9 @@ async function prsLoadDoc(row, lib, alive, onNet, onFatal){
       const T = new lib.PDFDataRangeTransport(st.size, null);
       T.requestDataRange = (b, e) => {
         /* prsHave отдаёт копию: pdf.js забирает переданный буфер себе (в воркер). */
-        prsServe(row, st, b, e, live).then(d => { if(live.ok) T.onDataRange(b, d); },
+        /* Плеер закрыли, пока кусок был в пути: pdf.js уже отпустил чтение и
+           бросает «нет читателя» — это не ошибка, кусок просто не нужен. */
+        prsServe(row, st, b, e, live).then(d => { if(live.ok){ try{ T.onDataRange(b, d); }catch(_){} } },
           x => { if(x instanceof PrsFatal && live.ok && onFatal){ live.ok = false; onFatal(x); } });
       };
       T.abort = () => { live.ok = false; try{ live.ac.abort(); }catch(_){} };
