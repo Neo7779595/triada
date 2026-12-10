@@ -671,13 +671,14 @@ const SNAP = () => {
     D.go(D.n - 1);
     nx.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerType: 'mouse', bubbles: true, cancelable: true }));   // мышью на последний — кнопка гаснет, click не придёт
     r.последний = D.page === D.n && nx.disabled;
-    pv.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));      // Enter на «назад»
-    r.клавиатура = D.page === D.n - 1;
+    D.go(D.n - 1);                                                                                  // кнопка снова доступна
+    nx.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));      // Enter на той же «вперёд»
+    r.клавиатура = D.page === D.n;
     D.go(1); await new Promise(res => setTimeout(res, 300));
     return r;
   });
   ok('касание пальцем — слайд листается щелчком, ровно один', K2f.послеКасания === 1 && K2f.послеЩелчка === 2, K2f);
-  ok('кнопка, погасшая посреди нажатия, не залипает: Enter на соседней срабатывает', K2f.последний && K2f.клавиатура, K2f);
+  ok('кнопка, погасшая посреди нажатия, не залипает: Enter на ней же потом срабатывает', K2f.последний && K2f.клавиатура, K2f);
 
   const K3 = await page.evaluate(async () => {
     const h = document.getElementById('content-cl'), st = h.querySelector('.prs-stage'), pg = () => h.querySelector('.prs-deck').dataset.page;
