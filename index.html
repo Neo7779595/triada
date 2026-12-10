@@ -26137,6 +26137,9 @@ function _niceLinkName(u){
   try{ return new URL(/^https?:\/\//i.test(s)?s:('https://'+s)).hostname.replace(/^www\./,''); }
   catch(_e){ return 'Материал'; }
 }
+/* Ссылку из материалов задачи открываем, только если это обычный адрес:
+   javascript:, data: и прочее мог вписать кто угодно в обход окна задачи. */
+function _linkOk(u){ return /^(https?:\/\/|mailto:|tel:)/i.test(String(u||'').trim()); }
 /* Имя из адреса — не имя: «docs.google.com/document/d/1x…» показывать клиенту
    незачем. Такие подставляем человеческими, свои оставляем как есть. */
 function _pkClName(a){
@@ -26405,7 +26408,7 @@ function pkMatOpen(taskId){
     const meta=(a.type==='file')?[lbl,_pkMatSize(a.size)].filter(Boolean).join(' · ')
       :[lbl,_pkMatHost(a.url)].filter(Boolean).join(' · ');
     const nm=(typeof _pkClName==='function')?_pkClName(a):(a.name||'Материал');
-    const open=(a.type==='file')?('onclick="pkMatFile('+i+')"'):('onclick="window.open(\''+_ddA(a.url)+'\',\'_blank\',\'noopener\')"');
+    const open='onclick="pkMatFile('+i+')"';                                          // адрес в разметку не кладём — открывает pkMatFile
     return '<button type="button" class="pkmat-it k-'+k+'" data-i="'+i+'" '+open+'>'
       +'<span class="pkmat-pv"><span class="ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(_PKMAT_IC[k]||_PKMAT_IC.link)+'</svg></span></span>'
       +'<span class="pkmat-nm">'+_ddH(nm)+'</span>'
@@ -26453,7 +26456,7 @@ async function pkMatFile(i){
   if(a.path&&window.tTaskSignedUrl){ toast('Открываю файл…');
     const u=await window.tTaskSignedUrl(a.path,604800);
     if(u) window.open(u,'_blank','noopener'); else toast('Не удалось открыть файл');
-  } else if(a.url) window.open(a.url,'_blank','noopener');
+  } else if(a.url){ if(_linkOk(a.url)) window.open(a.url,'_blank','noopener'); else toast('Такую ссылку открыть нельзя'); }
 }
 async function pkMatVerdict(status){
   const S=window._pkMat; if(!S) return;
@@ -27104,7 +27107,7 @@ function _pdTaskAttRender(){
     let nm;
     if(up) nm='<span class="an load">'+_ddH(a.name||'файл')+' · загрузка…</span>';
     else if(isFile) nm='<button type="button" class="an" onclick="_pdTaskAttOpen('+i+')">'+_ddH(a.name||'Файл')+'</button>';
-    else nm='<a href="'+_ddA(a.url||'')+'" target="_blank" rel="noopener" class="an">'+_ddH(a.name||a.url||'')+'</a>';
+    else nm=_linkOk(a.url)?('<a href="'+_ddA(a.url)+'" target="_blank" rel="noopener" class="an">'+_ddH(a.name||a.url||'')+'</a>'):_ddH(a.name||a.url||'');
     const meta=isFile?('файл'+(a.size?(' · '+_pdTaskFmtSize(a.size)):'')+(up?'':' · 7 дней')):'ссылка';
     return '<div class="sch-attitem'+(up?' up':'')+'"><span class="ai">'+(isFile?fileI:linkI)+'</span>'+nm+'<span class="as">'+_ddH(meta)+'</span><button type="button" class="ax" onclick="_pdTaskAttDel('+i+')" title="Убрать">'+xI+'</button></div>';
   }).join('');
@@ -27140,7 +27143,7 @@ async function _pdTaskAttFile(input){
 async function _pdTaskAttOpen(i){
   const a=(window._pdTaskAtt||[])[i]; if(!a) return;
   if(a.path && window.tTaskSignedUrl){ toast('Открываю файл…'); const u=await window.tTaskSignedUrl(a.path, 604800); if(u) window.open(u,'_blank','noopener'); else toast('Не удалось открыть файл'); }
-  else if(a.url) window.open(a.url,'_blank','noopener');
+  else if(a.url){ if(_linkOk(a.url)) window.open(a.url,'_blank','noopener'); else toast('Такую ссылку открыть нельзя'); }
 }
 function _pdTaskAttDel(i){ const a=window._pdTaskAtt||[]; if(i>=0 && i<a.length){ a.splice(i,1); _pdTaskAttRender(); } }
 /* Drag & drop файлов на всю модалку задачи (модалка pd2 · modal-b) */
