@@ -150,6 +150,83 @@ const setup = () => {
   ok('вокруг поля нет кольца', /none/.test(glow.wrapShadow) && /none/.test(glow.wrapOutline), glow);
   ok('и внутри тени нет', /none/.test(glow.inpShadow), glow);
 
+  console.log('\n[F] вернуть на доработку — с комментарием «что поправить»');
+  /* Задача на утверждении у команды (не у клиента); утверждающий — тот, кто вошёл. */
+  await page.evaluate(() => {
+    pd2Close();
+    window.__rpc = []; window.__notify = [];
+    window.__rpcAnswer = { ok: true, status: 'active', verdict: 'changes' };
+    window.SB = { rpc: async (fn, args) => { window.__rpc.push({ fn, args }); return { data: window.__rpcAnswer, error: null }; } };
+    window.tgStaffNotify = async (pid, ev, data) => { window.__notify.push({ pid, ev, data }); return { ok: true }; };
+    const T = PROJECTS[0]._tasks;
+    T.push({ id: 't3', title: 'Обложки декабря', status: 'review', assignee_id: 'm1', stage_id: 's1', review_kind: 'pm', review_by: 'u1',
+      review_started: new Date(Date.now() - 60000).toISOString(), review_spent: 30, time_spent: 100, subtasks: [],
+      attachments: [{ type: 'link', url: 'https://docs.google.com/spreadsheets/d/x', name: 'Контент-план' }] });
+    renderPd(); window.__moved = [];
+  });
+  const F1 = await page.evaluate(async () => {
+    pkMatOpen('t3'); document.querySelector('.pkmat-back').click(); await new Promise(r => setTimeout(r, 150));
+    const m = document.querySelector('#ov-pd2 .modal.pkret');
+    const r = { окно: !!m, фокус: document.activeElement && document.activeElement.id, кнопки: m ? [...m.querySelectorAll('.pkret-f button')].map(b => b.textContent.trim()) : [], сдвинули: window.__moved.length };
+    document.getElementById('pkret-c').value = '  Поменять шрифт на обложке  ';
+    [...m.querySelectorAll('.pkret-f button')].find(b => /Вернуть в работу/.test(b.textContent)).click();
+    await new Promise(res => setTimeout(res, 120));
+    const t = PROJECTS[0]._tasks.find(x => x.id === 't3');
+    r.rpc = window.__rpc[0]; r.статус = t.status; r.таймер = !!t.timer_started; r.утв = [t.review_by, t.review_kind, t.review_started];
+    r.накоплено = t.review_spent >= 89; r.закрыто = !document.querySelector('#ov-pd2 .modal.pkret'); r.toast = window.__toast;
+    r.уведомление = window.__notify[0];
+    return r;
+  });
+  ok('«Вернуть в работу» спрашивает «Что поправить?», задачу пока не трогает', F1.окно && F1.фокус === 'pkret-c' && F1.сдвинули === 0
+    && JSON.stringify(F1.кнопки) === '["Отмена","Без комментария","Вернуть в работу"]', F1);
+  ok('решение уходит в базу одной функцией — с вердиктом и комментарием без пробелов по краям',
+    F1.rpc && F1.rpc.fn === 'review_decide' && F1.rpc.args.p_task === 't3' && F1.rpc.args.p_verdict === 'changes' && F1.rpc.args.p_comment === 'Поменять шрифт на обложке', F1.rpc);
+  ok('на доске задача сразу в работе: таймер пошёл, утверждение снято, время накоплено',
+    F1.статус === 'active' && F1.таймер && JSON.stringify(F1.утв) === '[null,null,null]' && F1.накоплено && F1.закрыто && /комментарием/.test(F1.toast), F1);
+  ok('исполнителю в бот уходит «вернули» с этим комментарием',
+    F1.уведомление && F1.уведомление.pid === 'm1' && F1.уведомление.ev === 'review_verdict' && F1.уведомление.data.status === 'changes'
+    && F1.уведомление.data.comment === 'Поменять шрифт на обложке' && F1.уведомление.data.task_id === 't3', F1.уведомление);
+  const F2 = await page.evaluate(async () => {
+    const t = PROJECTS[0]._tasks.find(x => x.id === 't3'); Object.assign(t, { status: 'review', review_kind: 'pm', review_by: 'u1', review_started: new Date().toISOString() });
+    window.__rpc = []; window.__notify = []; renderPd();
+    pkReturnAsk('t3'); document.getElementById('pkret-c').value = 'это не уйдёт';
+    [...document.querySelectorAll('.pkret-f button')].find(b => /Без комментария/.test(b.textContent)).click();
+    await new Promise(r => setTimeout(r, 120));
+    return { comment: window.__rpc[0] && window.__rpc[0].args.p_comment, notify: window.__notify[0] && window.__notify[0].data.comment, toast: window.__toast };
+  });
+  ok('«Без комментария» — без комментария, даже если поле начали заполнять', F2.comment === null && F2.notify === '' && /Вернули в работу$/.test(F2.toast), F2);
+  const F3 = await page.evaluate(async () => {
+    const t = PROJECTS[0]._tasks.find(x => x.id === 't3'); Object.assign(t, { status: 'review', review_kind: 'pm', review_by: 'u1' }); renderPd();
+    window.__moved = []; window._pkDrag = 't3';
+    pkDrop({ preventDefault() {}, target: document.querySelector('.pk-col') || document.body, dataTransfer: { getData: () => 't3' } }, 'active');
+    await new Promise(r => setTimeout(r, 60));
+    const r = { окно: !!document.querySelector('#ov-pd2 .modal.pkret'), сдвинули: window.__moved.length }; pd2Close();
+    /* Исполнитель без прав забирает свою задачу назад — без окна, как раньше. */
+    window.agCanEditProject = () => false; window.__me = { id: 'm1', full_name: 'Х', role: 'member', agency_id: 'AG' };
+    pkDrop({ preventDefault() {}, target: document.body, dataTransfer: { getData: () => 't3' } }, 'active');
+    await new Promise(res => setTimeout(res, 60));
+    r.исполнитель = { окно: !!document.querySelector('#ov-pd2 .modal.pkret'), сдвинули: window.__moved.map(x => x.st) };
+    window.agCanEditProject = () => true; window.__me = { id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' };
+    return r;
+  });
+  ok('перетащили с утверждения в «В работе» — то же окно «Что поправить?»', F3.окно && F3.сдвинули === 0, F3);
+  ok('исполнитель, забирающий свою задачу назад, идёт прежним путём, без окна', !F3.исполнитель.окно && JSON.stringify(F3.исполнитель.сдвинули) === '["active"]', F3);
+  const F4 = await page.evaluate(async () => {
+    const t = PROJECTS[0]._tasks.find(x => x.id === 't3'); Object.assign(t, { status: 'review', review_kind: 'pm', review_by: 'u1' }); renderPd();
+    window.__rpcAnswer = { ok: false, reason: 'not_in_review', status: 'done' }; window.__notify = [];
+    window.tLoadProjectWork = async (pid) => { window.__reloaded = pid === 'p1' ? 1 : 0; };
+    pkReturnAsk('t3'); [...document.querySelectorAll('.pkret-f button')].find(b => /Вернуть в работу/.test(b.textContent)).click();
+    await new Promise(r => setTimeout(r, 120));
+    return { toast: window.__toast, notify: window.__notify.length, статус: t.status, reload: window.__reloaded === 1 };
+  });
+  ok('если задачу уже решили (например, в Telegram) — сказано прямо, доска перечитана, никого не уведомляем', /уже решили/.test(F4.toast) && F4.notify === 0 && F4.статус === 'review' && F4.reload, F4);
+  const F5 = await page.evaluate(() => ({
+    client: (() => { const t = PROJECTS[0]._tasks.find(x => x.id === 't1'); t.status = 'review'; t.review_kind = 'client'; return pkReturnNeedsNote('t1'); })(),
+    hist: _pevSay({ entity: 'task', action: 'verdict', title: 'Обложки', details: { to: 'changes', comment: 'Поменять шрифт', source: 'telegram' } }),
+    histOk: _pevSay({ entity: 'task', action: 'verdict', title: 'Обложки', details: { to: 'approve', source: 'platform' } }).t }));
+  ok('задача, которую ждёт клиент, — без окна (решение за клиентом)', F5.client === false, F5);
+  ok('в истории: «Работу вернули на доработку» с комментарием и пометкой «из Telegram»', F5.hist.t === 'Работу вернули на доработку' && /комментарий: Поменять шрифт/.test(F5.hist.det) && /из Telegram/.test(F5.hist.det) && F5.histOk === 'Работу приняли', F5);
+
   const bad = errs.filter(e => /SyntaxError|is not defined|Cannot read/.test(e));
   console.log('\n[G] ошибки');
   ok('нет ошибок страницы', bad.length === 0, bad.slice(0, 3));

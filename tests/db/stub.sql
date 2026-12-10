@@ -7,6 +7,7 @@ create extension if not exists pgcrypto;
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin; end if;
 end $$;
 
 create schema if not exists auth;
@@ -51,6 +52,55 @@ create table public.reports (
   id uuid primary key default gen_random_uuid(), project_id uuid, title text, kind text,
   published_at timestamptz default now(), payload jsonb
 );
+
+-- Задачи, их история и журнал событий — как в боевой базе (сверено 2026-12-10),
+-- в объёме, нужном для решения по утверждению (review_decide).
+alter table public.profiles add column full_name text, add column is_pm boolean default false,
+  add column archived_at timestamptz, add column tg_user_id text;
+alter table public.projects add column lead_id uuid, add column leads jsonb;
+create table public.project_stages (id uuid primary key default gen_random_uuid(), project_id uuid, name text);
+create table public.project_tasks (
+  id uuid primary key default gen_random_uuid(), project_id uuid, stage_id uuid, title text,
+  status text not null default 'wait', assignee_id uuid, due_date date, created_at timestamptz default now(),
+  time_spent integer not null default 0, timer_started timestamptz, review_spent bigint not null default 0,
+  review_started timestamptz, completed_at timestamptz, attachments jsonb, review_by uuid, review_kind text,
+  constraint project_tasks_status_check check (status in ('wait','active','review','done')),
+  constraint project_tasks_review_kind_chk check (review_kind is null or review_kind in ('pm','client'))
+);
+create table public.task_history (
+  id uuid primary key default gen_random_uuid(), task_id uuid, project_id uuid, task_title text,
+  old_status text, new_status text, changed_by uuid, created_at timestamptz default now()
+);
+create table public.project_events (
+  id bigserial primary key, project_id uuid, actor_id uuid, entity text, entity_id uuid, action text,
+  title text, details jsonb, created_at timestamptz default now()
+);
+create or replace function public.pev_log(p_project uuid, p_entity text, p_entity_id uuid, p_action text, p_title text, p_details jsonb, p_actor uuid default null)
+returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  if p_project is null then return; end if;
+  insert into public.project_events(project_id, actor_id, entity, entity_id, action, title, details)
+  values (p_project, coalesce(auth.uid(), p_actor), p_entity, p_entity_id, p_action, nullif(p_title,''), coalesce(p_details, '{}'::jsonb));
+exception when others then null;
+end $$;
+grant execute on function public.pev_log(uuid, text, uuid, text, text, jsonb, uuid) to public;   -- как было в бою до 20261210160000
+create or replace function public.log_task_status() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.task_history (task_id, project_id, task_title, old_status, new_status, changed_by) values (new.id, new.project_id, new.title, null, new.status, auth.uid());
+  elsif new.status is distinct from old.status then
+    insert into public.task_history (task_id, project_id, task_title, old_status, new_status, changed_by) values (new.id, new.project_id, new.title, old.status, new.status, auth.uid());
+  end if;
+  return null;
+end $$;
+create trigger trg_log_task_status after insert or update on public.project_tasks for each row execute function public.log_task_status();
+create or replace function public.set_task_completed() returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if new.status = 'done' and (tg_op = 'INSERT' or old.status is distinct from 'done') then new.completed_at := coalesce(new.completed_at, now());
+  elsif new.status is distinct from 'done' then new.completed_at := null; end if;
+  return new;
+end $$;
+create trigger trg_task_completed before insert or update on public.project_tasks for each row execute function public.set_task_completed();
 
 -- ─── помощники (как в боевой базе) ───
 create or replace function public.my_agency() returns uuid language sql stable security definer set search_path to 'public' as $$

@@ -5316,6 +5316,18 @@ button.pd-time:active{transform:translateY(1px)}
 }
 /* ——— выбор проверяющего при отправке на утверждение ——— */
 #ov-pd2 .modal.pkrv{max-width:520px;padding:0;overflow:hidden}
+.pkret{position:relative;max-width:520px;width:100%}
+.pkret-h{padding:22px 56px 0 24px}
+.pkret-ttl{font-size:var(--fs-5);font-weight:650;color:var(--txt);letter-spacing:-.01em}
+.pkret-sub{font-size:var(--fs-1);color:var(--txt-3);margin-top:4px}
+.pkret-b{padding:16px 24px 4px}
+.pkret-in{width:100%;resize:vertical;min-height:96px;padding:12px 14px;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--bg-1);color:var(--txt);font-family:var(--font);font-size:var(--fs-3);line-height:1.5;transition:var(--tr-soft)}
+.pkret-in:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
+.pkret-hint{font-size:var(--fs-1);color:var(--txt-3);margin-top:8px;line-height:1.45}
+.pkret-f{display:flex;align-items:center;gap:8px;padding:16px 24px 20px}
+.pkret-f .sp{flex:1}
+.pkret-f button:disabled{opacity:.55;pointer-events:none}
+@media(max-width:560px){.pkret-f{flex-wrap:wrap}.pkret-f .sp{display:none}.pkret-f .btn-add{width:100%;order:-1}}
 .pkrv-h{padding:20px 24px 15px;border-bottom:1px solid var(--line)}
 .pkrv-ttl{font-size:17px;font-weight:700;color:var(--txt);line-height:1.2}
 .pkrv-sub{font-size:13px;color:var(--txt-3);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -26391,6 +26403,7 @@ async function pkMatVerdict(status){
   const S=window._pkMat; if(!S) return;
   const id=S.taskId;
   if(typeof pkWipAllow==='function' && !pkWipAllow(status)) return;
+  if(status==='active' && pkReturnNeedsNote(id)){ pkReturnAsk(id); return; }   // вернуть — с комментарием «что поправить»
   pd2Close();
   if(window.tTaskMove) await window.tTaskMove(id,status);
   toast(status==='done'?'Работа принята':'Задача вернулась в работу');
@@ -26408,6 +26421,82 @@ function pkReviewWho(t){
   return null;
 }
 window.pkReviewWho=pkReviewWho;
+/* ═══════════ Вернуть на доработку — с комментарием ═══════════
+   Утверждающий возвращает работу — исполнитель должен понять, что не так.
+   Поэтому возврат спрашивает «Что поправить?» (можно и без комментария), а
+   решение проходит через базу (review_decide) — ту же функцию, что и кнопка
+   «На доработку» в Telegram: права, таймеры, история и комментарий в журнале
+   проекта — одинаково. Исполнитель получает комментарий в бот.
+   Задача, которую ждёт клиент, и исполнитель, забирающий свою задачу назад,
+   идут прежним путём: там нечего комментировать от имени утверждающего. */
+function pkReturnNeedsNote(taskId){
+  const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return false;
+  const t=((p._tasks)||[]).find(function(x){ return String(x.id)===String(taskId); });
+  if(!t || t.status!=='review' || t.review_kind==='client') return false;
+  const me=(window.tMe&&window.tMe())||{};
+  return (t.review_by && String(t.review_by)===String(me.id||'')) || (typeof agCanEditProject==='function' ? !!agCanEditProject(p.id) : false);
+}
+function pkReturnAsk(taskId){
+  const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return;
+  const t=((p._tasks)||[]).find(function(x){ return String(x.id)===String(taskId); }); if(!t) return;
+  const id=_ddJ(taskId);
+  const who=(typeof TEAM!=='undefined'?TEAM:[]).find(function(m){ return String(m._id)===String(t.assignee_id||''); });
+  pd2Open('<div class="modal pkret" role="dialog" aria-modal="true" aria-labelledby="pkret-h">'
+    +'<button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>'
+    +'<div class="pkret-h"><div class="pkret-ttl" id="pkret-h">Что поправить?</div>'
+    +'<div class="pkret-sub">'+_ddH(t.title||'Задача')+(who?(' · '+_ddH(who.name||'')):'')+'</div></div>'
+    +'<div class="pkret-b"><textarea id="pkret-c" class="pkret-in" rows="4" maxlength="2000" placeholder="Например: поменять шрифт на обложке, добавить цену в описание" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key===\'Enter\'){event.preventDefault();pkReturnGo(\''+id+'\',true);}"></textarea>'
+    +'<div class="pkret-hint">Комментарий придёт исполнителю в Telegram вместе с задачей и останется в истории проекта.</div></div>'
+    +'<div class="pkret-f"><button type="button" class="btn-ghost" onclick="pd2Close()">Отмена</button>'
+    +'<span class="sp"></span><button type="button" class="btn-ghost" onclick="pkReturnGo(\''+id+'\',false)">Без комментария</button>'
+    +'<button type="button" class="btn-add" onclick="pkReturnGo(\''+id+'\',true)">Вернуть в работу</button></div></div>');
+  /* после общего a11y-фокуса окна (45 мс) — сразу в поле, чтобы можно было печатать */
+  setTimeout(function(){ const c=document.getElementById('pkret-c'); if(c) c.focus(); },80);
+}
+let _pkRetBusy=false;
+async function pkReturnGo(taskId, withNote){
+  if(_pkRetBusy) return;
+  const c=document.getElementById('pkret-c');
+  const note=withNote&&c ? String(c.value||'').trim().slice(0,2000) : '';
+  const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return;
+  const t=((p._tasks)||[]).find(function(x){ return String(x.id)===String(taskId); }); if(!t){ pd2Close(); return; }
+  if(!(window.SB&&SB.rpc)){ toast('Работает только в онлайн-режиме'); return; }
+  _pkRetBusy=true;
+  const btns=document.querySelectorAll('.pkret-f button'); btns.forEach(function(b){ b.disabled=true; });
+  try{
+    const { data, error } = await SB.rpc('review_decide', { p_task:taskId, p_verdict:'changes', p_comment:note||null });
+    if(error) throw error;
+    if(!data || data.ok!==true){
+      const why=(data&&data.reason)||'';
+      pd2Close();
+      toast(why==='not_in_review' ? 'Задачу уже решили — обновляю доску'
+          : why==='forbidden' ? 'Вернуть может утверждающий или руководитель проекта'
+          : why==='client_review' ? 'Эту задачу ждёт клиент — решение за ним'
+          : 'Не удалось вернуть: '+(why||'ошибка'));
+      if(why==='not_in_review' && typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_e){} if(typeof _pkRerender==='function') _pkRerender(); else if(typeof renderPd==='function') renderPd(); }
+      return;
+    }
+    /* Локально — так же, как после tTaskMove: доска обновляется сразу,
+       реалтайм-эхо не перерисовывает её поверх. */
+    const nowMs=Date.now(), nowIso=new Date(nowMs).toISOString();
+    let rs=t.review_spent||0; if(t.review_started) rs+=Math.max(0,Math.round((nowMs-new Date(t.review_started).getTime())/1000));
+    t.status='active'; t.review_spent=rs; t.review_started=null; t.timer_started=nowIso; t.review_by=null; t.review_kind=null;
+    t._mvTs=nowMs; window._localTaskWriteTs=nowMs;
+    if(Array.isArray(p._appr)) p._appr.forEach(function(a){ if(String(a.task_id||'')===String(taskId)&&a.status==='pending') a.status='withdrawn'; });
+    pd2Close();
+    toast(note?'Вернули в работу с комментарием':'Вернули в работу');
+    if(typeof _pkRerender==='function') _pkRerender(); else if(typeof renderPd==='function') renderPd();
+    const me=(window.tMe&&window.tMe())||{};
+    if(t.assignee_id && String(t.assignee_id)!==String(me.id||'') && typeof tgStaffNotify==='function'){
+      const stg=((p._stages)||[]).find(function(x){ return String(x.id)===String(t.stage_id); });
+      tgStaffNotify(t.assignee_id,'review_verdict',{ status:'changes', by:(typeof _tgBy==='function'?_tgBy():''), title:t.title||'Задача',
+        project_name:p.name||'', project_id:p.id, task_id:taskId, stage_name:(stg&&stg.name)||'', fallback_project:p.id, comment:note,
+        link:location.origin+'/?p='+encodeURIComponent(p.id)+'&t=kanban&task='+encodeURIComponent(taskId) });
+    }
+  }catch(e){ pd2Close(); toast('Не удалось вернуть: '+String((e&&e.message)||e)); }
+  finally{ _pkRetBusy=false; }
+}
+window.pkReturnAsk=pkReturnAsk; window.pkReturnGo=pkReturnGo; window.pkReturnNeedsNote=pkReturnNeedsNote;
 const PK_DONE_LIMIT=10; let PK_DONE='recent';
 /* ——— фильтры канбан-доски: этап / исполнитель / дедлайн ——— */
 let PK_F_STAGE='all', PK_F_RESP='all', PK_F_DUE='all', PK_F_Q='', PK_F_DIFF='all', PK_F_PRIO='all';
@@ -26472,7 +26561,7 @@ function pkDrag(e,id){ _pkDrag=id; try{e.dataTransfer.effectAllowed='move';e.dat
 function pkDragEnd(e){ const c=e.target.closest('.pk-card'); if(c) c.classList.remove('dragging'); document.querySelectorAll('.pk-col.drag-over').forEach(x=>x.classList.remove('drag-over')); }
 function pkOver(e){ e.preventDefault(); try{e.dataTransfer.dropEffect='move';}catch(_){}; const c=e.target.closest('.pk-col'); if(c) c.classList.add('drag-over'); }
 function pkLeave(e){ const c=e.target.closest('.pk-col'); if(c && !c.contains(e.relatedTarget)) c.classList.remove('drag-over'); }
-function pkDrop(e,status){ e.preventDefault(); const c=e.target.closest('.pk-col'); if(c) c.classList.remove('drag-over'); const id=_pkDrag||(e.dataTransfer&&e.dataTransfer.getData('text/plain')); _pkDrag=null; if(!id) return; const t=(PROJECTS[pdIdx]._tasks||[]).find(x=>x.id===id); if(t&&t.status===status) return; if(!pkWipAllow(status)) return; if(status==='review'){ pkAskReview(id); return; } if(window.tTaskMove) window.tTaskMove(id,status); }
+function pkDrop(e,status){ e.preventDefault(); const c=e.target.closest('.pk-col'); if(c) c.classList.remove('drag-over'); const id=_pkDrag||(e.dataTransfer&&e.dataTransfer.getData('text/plain')); _pkDrag=null; if(!id) return; const t=(PROJECTS[pdIdx]._tasks||[]).find(x=>x.id===id); if(t&&t.status===status) return; if(!pkWipAllow(status)) return; if(status==='review'){ pkAskReview(id); return; } if(status==='active' && t && t.status==='review' && pkReturnNeedsNote(id)){ pkReturnAsk(id); return; } if(window.tTaskMove) window.tTaskMove(id,status); }
 function pdNewStage(){ if(PROJECTS[pdIdx]&&PROJECTS[pdIdx].status==='done'){ toast('Проект завершён — редактирование запрещено'); return; }
   pd2St='wait';
   const seg=[['wait','Ожидает','var(--warn)'],['active','В работе','var(--accent)'],['done','Завершён','var(--pos)']]
@@ -57942,6 +58031,8 @@ function _pevSay(r){
            d.difficulty_from!==d.difficulty_to?('сложность: '+pair(d.difficulty_from,d.difficulty_to)):'']
           .filter(Boolean).join(' · '); }
     else if(A==='delete')  t='Задача удалена';
+    else if(A==='verdict'){ t=(d.to==='approve')?'Работу приняли':'Работу вернули на доработку';
+      det=[d.comment?('комментарий: '+escH(String(d.comment).slice(0,140))):'', d.source==='telegram'?'из Telegram':''].filter(Boolean).join(' · '); }
   } else if(E==='stage'){
     if(A==='create')      t='Этап создан';
     else if(A==='status') t='Этап сменил статус';
@@ -58009,10 +58100,10 @@ function _pevAgo(iso){
 function _pevRow(r, i, fresh){
   const say=_pevSay(r);
   const A=String(r.action||''), E=String(r.entity||'');
-  const tone=PEV_TONE[A] || (A==='status'
+  const tone=(A==='verdict') ? (((r.details||{}).to==='approve')?'done':'back') : PEV_TONE[A] || (A==='status'
     ? (((r.details||{}).to==='done')?'done':((r.details||{}).to==='active')?'start':'back')
     : 'back');
-  const ic=PEV_IC[A]||PEV_IC.status;
+  const ic=(A==='verdict') ? (((r.details||{}).to==='approve')?PEV_IC.decide:PEV_IC.status) : (PEV_IC[A]||PEV_IC.status);
   const who=r.actor_name || _pevWho(r.actor_id) || 'Система';
   const known=!!(r.actor_name||_pevWho(r.actor_id));
   const col=(function(){ try{ const w=(typeof _who==='function')?_who(r.actor_id):null; return _pevColor(w&&w.c); }catch(_e){ return 'var(--accent)'; } })();
