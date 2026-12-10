@@ -103,7 +103,7 @@ const measure = () => {
     } else {
       console.log('\n[G] «$&» в названии — текст, а не шаблон замены');
       const G = await page.evaluate(() => {
-        const NAME3 = '$& onmouseover="window.__xss2=1" x=';
+        const NAME3 = '$& onmouseover=window.__xss2=1 x=';                   // без кавычек: _ddH их экранирует, и обработчик стал бы просто строкой
         window.__xss2 = 0;
         const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:10px;top:60px;width:240px;z-index:99999';
         d.innerHTML = mqField('probe-mq', [['a', NAME3]], 'a'); document.body.appendChild(d);
