@@ -68,9 +68,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     return { r, tl: parseFloat(ct.borderTopLeftRadius), tr: parseFloat(ct.borderTopRightRadius),
       bf: ct.backdropFilter || ct.webkitBackdropFilter || 'none', bg: ct.backgroundColor };
   });
-  /* слой с размытием фона браузер не обрезает по скруглению рамки — углы панели ложились поверх углов блока */
-  ok('углы панели описания скруглены по рамке блока и ничего не перекрывают',
-    A2.tl === A2.r && A2.tr === A2.r && A2.bf === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(A2.bg), A2);
+  /* слой с размытием фона браузер не обрезает по скруглению рамки — углы панели ложились поверх углов блока.
+     Внутренний радиус блока: --r-md 12px − рамка 1px = 11px */
+  ok('углы панели описания скруглены по рамке блока (11px), панель прозрачная и без размытия фона',
+    A2.tl === 11 && A2.tr === 11 && A2.r === 11 && A2.bf === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(A2.bg), A2);
 
   console.log('\n[B] форматирование и создание');
   await page.click('#tdesc-ed');
