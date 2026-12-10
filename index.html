@@ -9007,6 +9007,13 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 .pl-qadd{padding:0 12px 10px}
 .pl-qadd input{width:100%;height:38px;border-radius:var(--r-sm);border:1px dashed var(--line-2);background:var(--bg-2);color:var(--txt);font:inherit;font-size:var(--fs-2);padding:0 12px;outline:none;transition:var(--tr-soft)}
 .pl-qadd input:focus{border-style:solid;border-color:var(--accent-line);background:var(--bg-1)}
+.pl-qprev{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pl-qprev:empty{display:none}
+.pl-qchip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 6px 0 9px;border-radius:var(--r-full);border:1px solid var(--accent-line);background:var(--accent-dim);color:var(--txt);font:inherit;font-size:var(--fs-1);cursor:pointer;transition:var(--tr-soft)}
+.pl-qchip:hover{border-color:var(--line-2);background:var(--bg-3)}
+.pl-qchip:hover .pl-qchip-l{text-decoration:line-through;color:var(--txt-3)}
+.pl-qchip-x{color:var(--txt-3);font-size:var(--fs-2);line-height:1}
+.pl-qmiss{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:var(--r-full);border:1px dashed var(--line-2);color:var(--txt-3);font-size:var(--fs-1)}
 .pl-body{display:flex;flex-direction:column;gap:8px;padding:0 12px 12px;min-height:60px}
 .pl-cempty{padding:18px 6px;text-align:center;font-size:var(--fs-1);color:var(--txt-3)}
 .pl-more{border:1px dashed var(--line-2);background:transparent;color:var(--txt-3);border-radius:var(--r-sm);padding:9px;font:inherit;font-size:var(--fs-1);cursor:pointer}
@@ -51836,7 +51843,9 @@ function plForget(){
   PL.gen=(PL.gen||0)+1;                       // ответ загрузки, начатой до выхода, отбросим
   PL.loaded=false; PL.loading=null; PL.err=''; PL.cols=[]; PL.cats=[]; PL.tasks=[];
   PL.q=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.showOld={}; PL.drag=null;
-  PL.uid=''; PL.qMin=null; PL.mv={}; _plEdit=null; _plLinks=[];
+  PL.uid=''; PL.qMin=null; PL.qIgnore=[]; PL.qHits=[]; PL.mv={};
+  const host=document.getElementById('content-ag');                          // и со страницы: в скрытом разделе не должно остаться набранного
+  if(host && host.querySelector('.pl-wrap')) host.innerHTML=''; _plEdit=null; _plLinks=[];
   _plPlainCache.clear();
 }
 function plUid(){ const me=(window.tMe&&window.tMe())||null; return me&&me.id?String(me.id):''; }
@@ -51853,12 +51862,19 @@ function plPaint(){
      фокусе перерисовку переживают */
   const ae=document.activeElement;
   const keep=(ae&&ae.id&&/^pl-(qadd|q)$/.test(ae.id))?{id:ae.id,v:ae.value,a:ae.selectionStart,b:ae.selectionEnd}:null;
+  /* недописанная быстрая запись переживает перерисовку и без фокуса — вместе с отказами от подсказок */
+  const qa=document.getElementById('pl-qadd'), qv=(qa&&qa.value&&!(keep&&keep.id==='pl-qadd'))?qa.value:'', qIgn=(PL.qIgnore||[]).slice();
+  const g0=PL.gen||0, u0=plUid();                                               // сменился человек — его набранное не возвращаем
   const card=(ae&&ae.classList&&ae.classList.contains('pl-card'))?ae.dataset.tid:null;
   window._cntPause=1;
   try{ renderPlanner(); }
   finally{ requestAnimationFrame(function(){ requestAnimationFrame(function(){ window._cntPause=0; }); }); }
-  if(keep){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
+  const same=(PL.gen||0)===g0 && plUid()===u0 && !!document.getElementById('pl-qadd');
+  if(same && qv){ document.getElementById('pl-qadd').value=qv; }
+  if(same && (qv || (keep&&keep.id==='pl-qadd'))) PL.qIgnore=qIgn;
+  if(keep && (same || keep.id!=='pl-qadd')){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
   else if(card){ const el=document.querySelector('.pl-card[data-tid="'+CSS.escape(card)+'"]'); if(el) el.focus(); }
+  plQPrev();
 }
 /* вход в раздел: показываем, что есть, и тихо подтягиваем свежее (правка с телефона) */
 function plEnter(){
@@ -51875,6 +51891,7 @@ function renderPlanner(){
     if(!PL.err) plLoad().then(plRerender);
     return;
   }
+  PL.qIgnore=[]; PL.qHits=[];                                                   // поле быстрой записи рисуется заново пустым
   if(!plInbox()){ host.innerHTML=plOnboardHTML(); return; }
   host.innerHTML='<div class="pl-wrap">'+plStripHTML()+plToolbarHTML()+(PL.view==='stats'?plStatsHTML():plBoardHTML())+'</div>';
 }
@@ -51945,7 +51962,9 @@ function plToolbarHTML(){
     +'</div>';
 }
 let _plQT=null;
-function plSetQ(v){ PL.q=String(v||''); clearTimeout(_plQT); _plQT=setTimeout(()=>{ const b=document.getElementById('pl-board'); if(b) b.outerHTML=plBoardInnerHTML(); },120); }
+function plSetQ(v){ PL.q=String(v||''); clearTimeout(_plQT); _plQT=setTimeout(()=>{ const b=document.getElementById('pl-board'); if(!b) return;
+  const qa=document.getElementById('pl-qadd'), qv=qa?qa.value:''; b.outerHTML=plBoardInnerHTML();
+  if(qv){ const el=document.getElementById('pl-qadd'); if(el){ el.value=qv; plQPrev(); } } },120); }   // недописанная быстрая запись не теряется
 function plSetCat(v){ PL.fCat=v; plPaint(); }
 function plSetDue(v){ PL.fDue=v; plPaint(); }
 function plSetView(v){ PL.view=v==='stats'?'stats':'board'; plPaint(); }
@@ -51990,7 +52009,7 @@ function plColHTML(c,now){
     :'<span class="ct">'+all.length+'</span>';
   const badge=c.is_done?'<span class="pl-cbadge done" role="img" title="Задачи здесь считаются сделанными" aria-label="Колонка «готово»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>':'';
   const icon=c.icon?'<span class="pl-cicon">'+_ddH(c.icon)+'</span>':'<span class="dot" style="background:'+_attr(color)+'"></span>';
-  const qadd=c.kind==='inbox'?'<div class="pl-qadd"><input id="pl-qadd" maxlength="300" placeholder="Записать дело и Enter…" onkeydown="plQuickKey(event)" aria-label="Быстро записать задачу во «Входящие»"></div>':'';
+  const qadd=c.kind==='inbox'?'<div class="pl-qadd"><input id="pl-qadd" maxlength="300" placeholder="Дело… завтра 18:00 #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Быстро записать задачу во «Входящие»: можно сразу дату, время, #сферу и ! приоритет" aria-describedby="pl-qprev" title="Дата: сегодня, завтра, в пятницу, к среде, 25.12, 12 дек, через 3 дня · Время: 18:00, в 9, в 7 вечера (в 3 = 15:00) · #сфера · приоритет: ! срочно, !! важно, !!! важно и срочно · в кавычках текст не трогается"><div class="pl-qprev" id="pl-qprev" aria-live="polite"></div></div>':'';
   const empty=!vis.length?'<div class="pl-cempty">'+(all.length?'Под фильтры ничего не попало':(c.kind==='inbox'?'Всё разобрано':'Перетащите задачу сюда'))+'</div>':'';
   return '<section class="pk-col pl-col'+(over?' wip-over':'')+'" data-col="'+_attr(c.id)+'" style="--pk-accent:'+_attr(color)+'" ondragover="plOver(event)" ondragleave="plLeave(event)" ondrop="plDrop(event)" aria-label="'+_attr(c.name)+'">'
     +'<div class="pk-col-h">'+icon+'<span class="pl-cname">'+_ddH(c.name)+'</span>'+badge+ct+'</div>'
@@ -52051,23 +52070,178 @@ async function plQuickKey(e){
   const inp=e.target, v=String(inp.value||'').trim();
   if(!v) return;
   const inbox=plInbox(); if(!inbox) return;
+  const ign=(PL.qIgnore||[]).slice(), q=plParse(v,plNow(),PL.cats,ign);
+  if(!q.title.trim()) return;                                                  // от названия ничего не осталось — писать нечего
+  const uid=plUid();
   /* новое — сверху; записи, что ещё летят в базу, тоже учитываем, иначе две
      быстрые подряд получили бы одно место */
   const first=plColTasks(inbox.id)[0];
   let top=first?first.pos:PL_POS_STEP; if(PL.qMin!=null && PL.qMin<top) top=PL.qMin;
   const pos=top-PL_POS_STEP; PL.qMin=pos;
-  inp.value='';
+  inp.value=''; PL.qIgnore=[]; plQPrev();
   const gen=PL.gen||0;
+  const add={column_id:inbox.id,title:q.title,pos};
+  ['due_date','due_time','category_id','priority'].forEach(k=>{ if(q[k]) add[k]=q[k]; });
   try{
-    const row=await plIO().addTask({column_id:inbox.id,title:v,pos});
-    if(gen!==(PL.gen||0)) return;                                              // пока ждали ответа, человек вышел
+    const row=await plIO().addTask(add);
+    if(gen!==(PL.gen||0) || uid!==plUid()) return;                             // пока ждали ответа, человек вышел или сменился
     plReplaceTask(row); plPaint();
   }catch(err){
+    if(gen!==(PL.gen||0) || uid!==plUid()) return;                             // человек вышел или сменился — его текст следующему не отдаём
     const cur=document.getElementById('pl-qadd');
-    if(cur && !cur.value) cur.value=v;                                         // поле свободно — возвращаем текст
+    if(cur && !cur.value){ cur.value=v; PL.qIgnore=ign; plQPrev(); }           // поле свободно — возвращаем текст и отказы
     else if(typeof toast==='function'){ toast('Не записалось «'+v.slice(0,60)+'»: '+plErr(err)); return; }
     plToast(err);
   }
+}
+
+/* ═══ Планёрка · быстрый ввод одной строкой ═══
+   «Позвонить маме завтра 18:00 #семья !!» → название, дата, время, сфера, приоритет.
+   Правила (их же видит человек в подсказке к полю):
+   • день недели — ближайший ПОСЛЕ сегодня («в четверг» в четверг — через неделю);
+   • дата без года, что уже прошла, — в следующем году; несуществующая (31.02) — не дата;
+   • «дд.мм» — месяц двумя цифрами, чтобы «2.5 кг» не стало датой;
+   • время без даты — сегодня, если ещё не наступило, иначе завтра;
+   • «в N» без «утра/вечера» — только в конце, перед запятой, #, ! или датой; 1–7 — днём («в 3» = 15:00);
+   • день недели — только с предлогом («в среду», «к пятнице»): «Настроить среду» — не дата;
+   • «дд.мм» перед «евро», «кг», «%» — число; без предлога день двумя цифрами;
+   • !!! — Важно·Срочно, !! — Важно·Несрочно, ! — Неважно·Срочно (отдельным словом);
+   • #сфера — имя без пробелов и знаков (ё = е) или однозначное начало; архивная не находится;
+   • в кавычках ничего не распознаётся; от каждого вида — первое по тексту;
+   • если от названия ничего не осталось — ничего не распознаём.
+   Чистая функция: время и сферы передаются, на экран не смотрит. */
+const _PL_W='\\p{L}\\p{N}_', _PL_B='(?<!['+_PL_W+'])', _PL_E='(?!['+_PL_W+'])';
+const _PL_RX=(src)=>new RegExp(src,'giu');
+const _PL_WDACC='понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье|пн|вт|ср|чт|пт|сб|вс';
+const _PL_WDANY=_PL_WDACC+'|понедельника|вторника|среды|четверга|пятницы|субботы|воскресенья|понедельнику|вторнику|среде|четвергу|пятнице|субботе|воскресенью';
+/* после «дд.мм» — единица измерения или деньги: это число, а не дата (10.12 евро, 12.10 ГГц) */
+const _PL_UNIT='(?!\\s*(?:руб\\p{L}*|р\\.|₽|евро|eur|usd|\\$|долл\\p{L}*|кг|гр?|л|мл|км|м|см|мм|ггц|мгц|гб|мб|тб|%|шт|мин|сек|раз)(?![\\p{L}\\p{N}]))';
+/* «в N» без «ч/утра/вечера»: только в конце, перед запятой, #, !, или перед датой */
+const _PL_HTAIL='(?=\\s*$|\\s*[,;]|\\s+[#!]|\\s+(?:(?:на|к|до)\\s+)?(?:сегодня|завтра|послезавтра)'+_PL_E+'|\\s+(?:в|во|на|к|ко|до)\\s+(?:'+_PL_WDANY+')'+_PL_E+'|\\s+\\d{1,2}\\.\\d{2})';
+const PL_QRULES=[
+  ['date',_PL_RX(_PL_B+'(?:(?:на|к|до)\\s+)?(сегодня|завтра|послезавтра)'+_PL_E),
+    (m,now)=>plAddDays(plDayStart(now),{'сегодня':0,'завтра':1,'послезавтра':2}[m[1].toLowerCase()])],
+  ['date',_PL_RX(_PL_B+'через\\s+(?:(\\d{1,3})\\s+)?(дней|дня|день|недель|недели|неделю|месяцев|месяца|месяц|года|год|лет)'+_PL_E),
+    (m,now)=>{ const n=m[1]?parseInt(m[1],10):1, u=m[2].toLowerCase(); if(!n) return null;
+      if(u[0]==='д') return plAddDays(plDayStart(now),n);
+      if(u[0]==='н') return plAddDays(plDayStart(now),7*n);
+      return plAddMonths(plDayStart(now),u[0]==='м'?n:12*n); }],
+  /* день недели — только с предлогом: «Настроить среду», «Чёрная пятница», «договор с СБ» — не даты */
+  ['date',_PL_RX(_PL_B+'(?:в|во|на)\\s+('+_PL_WDACC+')(?!\\s?[-–]|\\d)'+_PL_E),
+    (m,now)=>(m[1].length===2 && m[1]!==m[1].toLowerCase())?null:plNextWd(now,m[1])],   // «в СБ» — служба, а не суббота
+  ['date',_PL_RX(_PL_B+'до\\s+(понедельника|вторника|среды|четверга|пятницы|субботы|воскресенья)'+_PL_E),(m,now)=>plNextWd(now,m[1])],
+  ['date',_PL_RX(_PL_B+'ко?\\s+(понедельнику|вторнику|среде|четвергу|пятнице|субботе|воскресенью)'+_PL_E),(m,now)=>plNextWd(now,m[1])],
+  /* дд.мм: без предлога день — двумя цифрами («3.10» — версия, «до 3.10» — дата) */
+  ['date',_PL_RX(_PL_B+'(?<![-–])(?:(к|до|на|в)\\s+)?(\\d{1,2})\\.(\\d{2})(?:\\.(\\d{4}|\\d{2}))?(?![.,]?\\d)'+_PL_E+_PL_UNIT),
+    (m,now)=>(!m[1] && m[2].length===1)?null:plMkDate(now,+m[2],+m[3]-1,m[4]?(m[4].length===2?2000+(+m[4]):+m[4]):null)],
+  ['date',_PL_RX(_PL_B+'(?:(?:к|до|на|в)\\s+)?(\\d{1,2})\\s+(января|янв|февраля|фев|марта|мар|апреля|апр|мая|май|июня|июн|июля|июл|августа|авг|сентября|сент|сен|октября|окт|ноября|нояб|ноя|декабря|дек)'+_PL_E+'\\.?(?:\\s+(\\d{4})'+_PL_E+')?'),
+    (m,now)=>plMkDate(now,+m[1],plMonIdx(m[2]),m[3]?+m[3]:null)],
+  /* чч:мм — как написано; диапазон «8:00-9:00» не время */
+  ['time',_PL_RX(_PL_B+'(?<![-–]\\s?)(?:(?:в|к|до|на|с)\\s+)?(\\d{1,2}):(\\d{2})(?![.,:]?\\d)(?!\\s?[-–]\\s?\\d)'+_PL_E),
+    (m)=>{ const h=+m[1], mi=+m[2]; return (h<24&&mi<60)?[h,mi]:null; }],
+  ['time',_PL_RX(_PL_B+'(?:в|к|до)\\s+(\\d{1,2})\\s*(?:часов|часа|час|ч)\\.?(?:\\s+(утра|дня|вечера|ночи))?'+_PL_E),
+    (m)=>m[2]?plHourWord(+m[1],m[2].toLowerCase()):plBareHour(+m[1])],
+  ['time',_PL_RX(_PL_B+'(?:в|к|до)\\s+(\\d{1,2})\\s*(утра|дня|вечера|ночи)'+_PL_E),
+    (m)=>plHourWord(+m[1],m[2].toLowerCase())],
+  ['time',_PL_RX(_PL_B+'(?:в|к|до)\\s+(\\d{1,2})'+_PL_E+_PL_HTAIL),(m)=>plBareHour(+m[1])]
+];
+const _PL_CATRX=/(?<!\S)#([\p{L}\p{N}_-]+)/gu, _PL_PRRX=/(?<!\S)(!{1,3})(?!\S)/g;
+const _PL_QUOTES=/«[^»]*»|"[^"]*"|“[^”]*”|„[^“”]*[“”]/g;
+const PL_QPRIO={'!!!':'urgent_important','!!':'important','!':'urgent'};
+const PL_QORD={date:0,time:1,cat:2,prio:3};
+const _PL_CUT='';                                                       // метка места, откуда вырезали распознанное
+function plAddMonths(d,n){ const x=new Date(d), day=x.getDate(); x.setDate(1); x.setMonth(x.getMonth()+n);
+  const last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate(); x.setDate(Math.min(day,last)); return x; }  // 31 янв + месяц = 28/29 фев
+function plWdIdx(w){ w=w.toLowerCase(); const k=[['пон','пн'],['вт'],['ср'],['чет','чт'],['пят','пт'],['суб','сб'],['вос','вс']];
+  return k.findIndex(a=>a.some(p=>w.indexOf(p)===0)); }
+function plNextWd(now,w){ const i=plWdIdx(w); if(i<0) return null; const d=plDayStart(now), cur=(d.getDay()+6)%7;
+  return plAddDays(d,((i-cur+7)%7)||7); }                                       // ближайший после сегодня
+function plMonIdx(w){ w=w.toLowerCase(); if(w.indexOf('мар')===0) return 2; if(w.indexOf('ма')===0) return 4;
+  return ['янв','фев','мар','апр','ма','июн','июл','авг','сен','окт','ноя','дек'].findIndex(p=>w.indexOf(p)===0); }
+/* год не указан — ближайший, в котором такая дата есть и ещё не прошла (29.02 → следующий високосный);
+   указан — от текущего до +10 лет, иначе это не дата (12.12.0050, прошлый год) */
+function plMkDate(now,d,m,y){
+  if(m<0||m>11||d<1||d>31) return null;
+  const today=plDayStart(now), cy=today.getFullYear();
+  const mk=yy=>{ const x=new Date(yy,m,d); return x.getMonth()===m?x:null; };
+  if(y!=null){ if(y<cy||y>cy+10) return null; return mk(y); }
+  for(let yy=cy;yy<=cy+8;yy++){ const x=mk(yy); if(x && x>=today) return x; }
+  return null;
+}
+/* «в 3», «в 3 часа» — днём: 1–7 → 13–19; 8–11 — утро; 0 и 12–23 — как написано */
+function plBareHour(h){ if(h>23) return null; return [(h>=1&&h<=7)?h+12:h,0]; }
+function plHourWord(h,w){
+  if(w==='утра') return h>=1&&h<=11?[h,0]:null;
+  if(w==='дня') return h===12?[12,0]:(h>=1&&h<=5)?[h+12,0]:(h>=13&&h<=17)?[h,0]:null;
+  if(w==='вечера') return h>=1&&h<=11?[h+12,0]:(h>=17&&h<=23)?[h,0]:null;
+  if(w==='ночи') return h===12?[0,0]:(h>=0&&h<=5)?[h,0]:null;
+  return h<24?[h,0]:null;
+}
+function plQNorm(x){ return String(x||'').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]/gu,''); }
+function plParse(text,now,cats,ignore){
+  const src=String(text||'').split(_PL_CUT).join(''); now=now||plNow(); const ign=(ignore||[]).map(x=>String(x).toLowerCase());
+  const none={title:src.trim(),due_date:null,due_time:null,category_id:null,priority:null,hits:[],miss:[]};
+  const prot=[...src.matchAll(_PL_QUOTES)].map(m=>[m.index,m.index+m[0].length]);
+  const taken=[];
+  const free=(a,b)=>!prot.concat(taken).some(([x,y])=>a<y&&b>x);
+  const okRaw=raw=>ign.indexOf(raw.trim().toLowerCase())<0;
+  const pick=(cands)=>{ cands.sort((a,b)=>a.s-b.s);
+    for(const c of cands){ if(!free(c.s,c.e)||!okRaw(c.raw)) continue; const v=c.fn(); if(v==null) continue; taken.push([c.s,c.e]); return Object.assign(c,{v}); }
+    return null; };
+  const cands=kind=>{ const out=[]; PL_QRULES.filter(r=>r[0]===kind).forEach(([,rx,fn])=>{
+    for(const m of src.matchAll(rx)) out.push({s:m.index,e:m.index+m[0].length,raw:m[0],fn:()=>fn(m,now)}); }); return out; };
+  const r={title:'',due_date:null,due_time:null,category_id:null,priority:null,hits:[],miss:[]};
+  const d=pick(cands('date')); if(d){ r.due_date=plDayKey(d.v); r.hits.push({kind:'date',raw:d.raw,s:d.s}); }
+  const t=pick(cands('time'));
+  if(t){ r.due_time=String(t.v[0]).padStart(2,'0')+':'+String(t.v[1]).padStart(2,'0'); r.hits.push({kind:'time',raw:t.raw,s:t.s});
+    if(!r.due_date){ const nm=now.getHours()*60+now.getMinutes(); r.due_date=plDayKey(plAddDays(plDayStart(now),(t.v[0]*60+t.v[1]>nm)?0:1)); } }
+  const act=(cats||[]).filter(c=>!c.archived_at);
+  for(const m of src.matchAll(_PL_CATRX)){
+    const s=m.index, e=s+m[0].length; if(!free(s,e)||!okRaw(m[0])) continue;
+    const q=plQNorm(m[1]); if(!q) continue;
+    let hit=act.filter(c=>plQNorm(c.name)===q); if(!hit.length && q.length>=2) hit=act.filter(c=>plQNorm(c.name).indexOf(q)===0);
+    if(hit.length===1 && !r.category_id){ r.category_id=hit[0].id; taken.push([s,e]); r.hits.push({kind:'cat',raw:m[0],s,cat:hit[0]}); }
+    else if(hit.length!==1) r.miss.push({kind:'cat',raw:m[0],many:hit.map(c=>c.name)});
+  }
+  for(const m of src.matchAll(_PL_PRRX)){
+    const s=m.index, e=s+m[0].length; if(r.priority||!free(s,e)||!okRaw(m[0])) continue;
+    r.priority=PL_QPRIO[m[1]]; taken.push([s,e]); r.hits.push({kind:'prio',raw:m[0],s});
+  }
+  if(!r.hits.length) return Object.assign(none,{miss:r.miss});
+  /* чистим только места разрезов: висящие запятые, тире, пустые скобки; остальной текст — как написан */
+  const K=_PL_CUT; let title=''; let at=0; taken.slice().sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{ title+=src.slice(at,a)+K; at=b; }); title+=src.slice(at);
+  title=title.replace(/[ \t]*\uE000[\s\uE000]*/g,K)
+    .replace(/^[\s\uE000]*\uE000[\s,;:—–\-\uE000]*/,'')                         // в начале
+    .replace(/[\s,;:—–\-\uE000]*\uE000[\s\uE000]*$/,'')                          // в конце
+    .replace(/([,;:—–-])\uE000(?=[,;:—–-])/g,K)                                // «— 25.12 —» → «—»
+    .replace(/\uE000(?=[,;:.!?)\]»])/g,'').replace(/(?<=[(\[«])\uE000/g,'')
+    .replace(/\(\uE000?\)|\[\uE000?\]/g,'').split(K).join(' ').replace(/ {2,}/g,' ').trim();
+  if(!title) return Object.assign(none,{miss:r.miss});                       // от названия ничего не осталось
+  r.title=title;
+  r.hits.sort((a,b)=>PL_QORD[a.kind]-PL_QORD[b.kind]);
+  return r;
+}
+/* подпись распознанного — для подсказки под полем */
+function plQLabel(h,r,now){
+  if(h.kind==='date'){ const d=new Date(r.due_date+'T00:00:00'), diff=Math.round((d-plDayStart(now))/864e5);
+    if(diff===0) return 'Сегодня'; if(diff===1) return 'Завтра';
+    return ['вс','пн','вт','ср','чт','пт','сб'][d.getDay()]+', '+d.getDate()+' '+PD_MON[d.getMonth()]+(d.getFullYear()!==now.getFullYear()?' '+d.getFullYear():''); }
+  if(h.kind==='time') return r.due_time;
+  if(h.kind==='cat') return (h.cat.emoji?h.cat.emoji+' ':'')+h.cat.name;
+  const p=QT_EISEN.find(x=>x[0]===r.priority); return p?p[1]:'';
+}
+function plQPrev(){
+  const box=document.getElementById('pl-qprev'), inp=document.getElementById('pl-qadd'); if(!box||!inp) return;
+  const v=String(inp.value||''); if(!v.trim()){ PL.qIgnore=[]; PL.qHits=[]; box.innerHTML=''; return; }
+  const now=plNow(), r=plParse(v,now,PL.cats,PL.qIgnore); PL.qHits=r.hits;
+  box.innerHTML=r.hits.map((h,i)=>'<button type="button" class="pl-qchip k-'+h.kind+'" onmousedown="event.preventDefault()" onclick="plQIgnore('+i+')" title="Не распознавать — оставить в названии">'
+      +'<span class="pl-qchip-l">'+_ddH(plQLabel(h,r,now))+'</span><span class="pl-qchip-x" aria-hidden="true">×</span></button>').join('')
+    +r.miss.map(m=>'<span class="pl-qmiss">'+(m.many.length>1?'Уточните сферу '+_ddH(m.raw)+': '+_ddH(m.many.slice(0,3).join(', ')):'Нет сферы '+_ddH(m.raw))+'</span>').join('');
+}
+function plQIgnore(i){
+  const h=(PL.qHits||[])[i]; if(!h) return;
+  (PL.qIgnore=PL.qIgnore||[]).push(String(h.raw).trim().toLowerCase());
+  plQPrev(); const inp=document.getElementById('pl-qadd'); if(inp) inp.focus();
 }
 
 /* ——— перетаскивание ——— */
