@@ -185,3 +185,5 @@ create table public.google_links (
   unique (agency_id, entity_type, entity_id, kind)
 );
 grant all on public.project_briefs, public.project_documents, public.bookings, public.google_accounts, public.google_links to authenticated;
+-- размер файла сервис хранилища пишет в metadata (как в боевой базе)
+alter table storage.objects add column if not exists metadata jsonb;

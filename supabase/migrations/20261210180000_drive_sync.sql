@@ -11,10 +11,12 @@
 -- ошибка внутри него глотается — копия на Диске не важнее самой загрузки.
 --
 -- Путь к файлу в таблицах задач, броней и брифа пишет браузер. Поэтому в
--- очередь попадает только файл, который на самом деле лежит в хранилище и
--- лежит в папке своего агентства (а для брифа — своего проекта): иначе можно
--- было бы вписать путь к чужому файлу и получить его копию на своём Диске.
--- Функция google-drive проверяет то же самое ещё раз перед копированием.
+-- очередь попадает только файл, который на самом деле лежит в хранилище, в
+-- папке своего агентства (для брифа, презентаций и договоров — своего
+-- проекта), а файл задачи или брони — ещё и загруженный тем, кто его
+-- прикрепляет. Иначе можно было бы вписать путь к чужому файлу и получить
+-- его копию в папке проекта, открытой всей его команде. Функция google-drive
+-- проверяет путь ещё раз перед копированием.
 
 create table if not exists public.drive_sync_queue (
   id bigserial primary key,
@@ -24,6 +26,7 @@ create table if not exists public.drive_sync_queue (
   bucket text not null,
   path text not null,
   name text not null,
+  size_bytes bigint,
   status text not null default 'pending',
   attempts integer not null default 0,
   next_at timestamptz not null default now(),
@@ -37,7 +40,7 @@ create table if not exists public.drive_sync_queue (
   constraint drive_sync_queue_status_chk check (status in ('pending', 'done', 'skipped', 'failed')),
   constraint drive_sync_queue_uniq unique (bucket, path, project_id)
 );
-create index if not exists drive_sync_queue_todo on public.drive_sync_queue (next_at) where status = 'pending';
+create index if not exists drive_sync_queue_todo on public.drive_sync_queue (agency_id, created_at) where status = 'pending';
 
 -- Очередь служебная: ни браузер, ни клиент её не читают и не пишут.
 alter table public.drive_sync_queue enable row level security;
@@ -46,18 +49,40 @@ revoke all on sequence public.drive_sync_queue_id_seq from public, anon, authent
 grant all on public.drive_sync_queue to service_role;
 grant usage on sequence public.drive_sync_queue_id_seq to service_role;
 
+/* Ключ, по которому расписание зовёт копирование. Живёт только в базе:
+   расписание берёт его отсюда, google-drive сверяет через drive_sync_key_ok.
+   Ни в коде, ни в переменных окружения его нет, наружу он не отдаётся. */
+create table if not exists public.drive_sync_secret (
+  id integer primary key default 1 check (id = 1),
+  key text not null
+);
+alter table public.drive_sync_secret enable row level security;
+revoke all on public.drive_sync_secret from public, anon, authenticated, service_role;
+insert into public.drive_sync_secret (id, key) values (1, encode(gen_random_bytes(24), 'hex'))
+on conflict (id) do nothing;
+
+create or replace function public.drive_sync_key_ok(p_key text)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select coalesce(length(p_key) >= 32 and p_key = (select key from public.drive_sync_secret where id = 1), false)
+$$;
+
 /* Можно ли копировать этот файл в этот проект. Путь — как его строит платформа:
      brief-files            <проект>/<файл>           (баннеры брифа — не материалы)
      project-presentations  <агентство>/<проект>/<раздел>/<файл>
      project-docs           <агентство>/<проект>/<файл>
      task-files, booking-files  <агентство>/<файл>
+   Символы — только те, из которых платформа сама собирает путь: латиница,
+   цифры, точка, дефис, подчёркивание; часть пути не начинается с точки, так
+   что «..» и скрытых частей не бывает. Никаких %, ?, # — такой путь при
+   скачивании мог бы указать на другой файл. Закрытый проект не трогаем.
    И файл должен действительно лежать в хранилище. */
 create or replace function public._drive_path_ok(p_bucket text, p_path text, p_agency uuid, p_project uuid)
 returns boolean language sql stable security definer set search_path to 'public' as $$
   select p_path is not null and p_agency is not null and p_project is not null
-    and length(p_path) between 3 and 1024
-    and p_path !~ '(^/|\.\.|\\|[\x01-\x1F\x7F])'
-    and exists (select 1 from public.projects pr where pr.id = p_project and pr.agency_id = p_agency)
+    and length(p_path) between 3 and 512
+    and p_path ~ '^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$'
+    and exists (select 1 from public.projects pr where pr.id = p_project and pr.agency_id = p_agency
+                  and coalesce(pr.status, '') not in ('done', 'archived', 'closed', 'cancelled'))
     and case p_bucket
       when 'brief-files' then p_path like p_project::text || '/%'
       when 'project-presentations' then p_path like p_agency::text || '/' || p_project::text || '/%'
@@ -69,40 +94,63 @@ returns boolean language sql stable security definer set search_path to 'public'
 $$;
 
 /* Имя файла на Диске: то, что видел человек, без управляющих символов.
-   Если у имени нет расширения, берём его из пути — иначе Диск не поймёт, чем открыть. */
+   Если у имени нет расширения, берём его из пути — иначе Диск не поймёт, чем
+   открыть. Длинное имя укорачиваем по основе, расширение сохраняем. */
 create or replace function public._drive_file_name(p_name text, p_path text)
 returns text language sql immutable set search_path to 'public' as $$
   with n as (
     select nullif(btrim(regexp_replace(coalesce(p_name, ''), '[\x01-\x1F\x7F/\\]+', ' ', 'g')), '') as nm,
            lower(substring(coalesce(p_path, '') from '\.([A-Za-z0-9]{1,8})$')) as ext
+  ), b as (
+    select case
+             when nm is null then 'Файл'
+             when ext is not null and lower(nm) like '%.' || ext then left(nm, length(nm) - length(ext) - 1)
+             else nm end as base,
+           ext
+      from n
   )
-  select left(
-    case
-      when nm is null then 'Файл' || coalesce('.' || ext, '')
-      when ext is not null and lower(nm) not like '%.' || ext then nm || '.' || ext
-      else nm end, 200)
-  from n
+  select left(base, case when ext is null then 200 else 190 end) || coalesce('.' || ext, '') from b
 $$;
 
+/* Файл — в очередь. Не больше 2000 ждущих файлов на агентство: очередь не
+   должна расти без предела, что бы ни случилось. */
 create or replace function public._drive_enqueue(p_agency uuid, p_project uuid, p_key text, p_bucket text, p_path text, p_name text)
 returns void language plpgsql security definer set search_path to 'public' as $$
 begin
   if not public._drive_path_ok(p_bucket, p_path, p_agency, p_project) then return; end if;
-  insert into public.drive_sync_queue (agency_id, project_id, folder_key, bucket, path, name)
-  values (p_agency, p_project, p_key, p_bucket, p_path, public._drive_file_name(p_name, p_path))
+  if (select count(*) from public.drive_sync_queue q where q.agency_id = p_agency and q.status = 'pending') >= 2000 then return; end if;
+  insert into public.drive_sync_queue (agency_id, project_id, folder_key, bucket, path, name, size_bytes)
+  values (p_agency, p_project, p_key, p_bucket, p_path, public._drive_file_name(p_name, p_path),
+          (select case when (o.metadata->>'size') ~ '^[0-9]{1,15}$' then (o.metadata->>'size')::bigint end
+             from storage.objects o where o.bucket_id = p_bucket and o.name = p_path limit 1))
   on conflict (bucket, path, project_id) do nothing;
 exception when others then
   null;   -- копия на Диске не должна мешать загрузке
 end $$;
 
-/* Файлы из списка вложений (задачи, брони): [{type:'file', path, name}, …]. */
-create or replace function public._drive_enqueue_list(p_agency uuid, p_project uuid, p_bucket text, p_list jsonb)
+/* Файлы из списка вложений (задачи, брони): [{type:'file', path, name}, …].
+   p_old — вложения до правки: уже прикреплённое заново не проверяем.
+   Новый файл копируем, только если его загрузил тот, кто прикрепляет:
+   путь к чужому файлу агентства (другого проекта) вписать нельзя.
+   Без вошедшего пользователя (перенос старых файлов, сервер) — без этой проверки. */
+create or replace function public._drive_enqueue_list(p_agency uuid, p_project uuid, p_bucket text, p_list jsonb, p_old jsonb default null)
 returns void language plpgsql security definer set search_path to 'public' as $$
-declare a jsonb;
+declare a jsonb; me uuid := auth.uid(); n integer := 0;
 begin
   if p_list is null or jsonb_typeof(p_list) <> 'array' then return; end if;
   for a in select value from jsonb_array_elements(p_list) loop
+    n := n + 1;
+    exit when n > 50;
     if jsonb_typeof(a) = 'object' and coalesce(a->>'type', 'file') = 'file' and jsonb_typeof(a->'path') = 'string' then
+      if p_old is not null and jsonb_typeof(p_old) = 'array'
+         and exists (select 1 from jsonb_array_elements(p_old) o where o->>'path' = a->>'path') then
+        continue;
+      end if;
+      if me is not null and not exists (
+           select 1 from storage.objects o
+            where o.bucket_id = p_bucket and o.name = a->>'path' and o.owner_id = me::text) then
+        continue;
+      end if;
       perform public._drive_enqueue(p_agency, p_project, 'source', p_bucket, a->>'path', a->>'name');
     end if;
   end loop;
@@ -110,20 +158,34 @@ exception when others then
   null;
 end $$;
 
-/* Файлы в ответах брифа: {<вопрос>: {path, name, …}}. Бывает и список файлов. */
+/* Файлы в ответах брифа. Ответы хранятся по брифам: {<бриф>: {<вопрос>: {path, name}}},
+   в старых проектах — сразу {<вопрос>: {path, name}}; бывает и список файлов.
+   Обходим на три уровня вглубь. Путь обязан начинаться с папки этого проекта. */
 create or replace function public._drive_enqueue_brief(p_project uuid, p_answers jsonb)
 returns void language plpgsql security definer set search_path to 'public' as $$
-declare v jsonb; f jsonb; ag uuid;
+declare f jsonb; ag uuid; n integer := 0;
 begin
   if p_answers is null or jsonb_typeof(p_answers) <> 'object' then return; end if;
   select agency_id into ag from public.projects where id = p_project;
   if ag is null then return; end if;
-  for v in select value from jsonb_each(p_answers) loop
-    for f in select x from jsonb_array_elements(case jsonb_typeof(v) when 'array' then v else jsonb_build_array(v) end) x loop
-      if jsonb_typeof(f) = 'object' and jsonb_typeof(f->'path') = 'string' then
-        perform public._drive_enqueue(ag, p_project, 'brief', 'brief-files', f->>'path', f->>'name');
-      end if;
-    end loop;
+  for f in
+    with recursive walk(v, depth) as (
+      select p_answers, 0
+      union all
+      select c.value, w.depth + 1
+        from walk w
+        cross join lateral (
+          select e.value from jsonb_each(case when jsonb_typeof(w.v) = 'object' then w.v else '{}'::jsonb end) e
+          union all
+          select x.value from jsonb_array_elements(case when jsonb_typeof(w.v) = 'array' then w.v else '[]'::jsonb end) x
+        ) c
+       where w.depth < 3 and coalesce(jsonb_typeof(w.v->'path'), '') <> 'string'   -- файл — лист, глубже не идём
+    )
+    select v from walk where jsonb_typeof(v) = 'object' and jsonb_typeof(v->'path') = 'string'
+  loop
+    n := n + 1;
+    exit when n > 100;
+    perform public._drive_enqueue(ag, p_project, 'brief', 'brief-files', f->>'path', f->>'name');
   end loop;
 exception when others then
   null;
@@ -177,7 +239,8 @@ begin
   if new.attachments is null or new.attachments::text not like '%"path"%' then return null; end if;
   begin
     select agency_id into ag from public.projects where id = new.project_id;
-    perform public._drive_enqueue_list(ag, new.project_id, 'task-files', new.attachments);
+    perform public._drive_enqueue_list(ag, new.project_id, 'task-files', new.attachments,
+      case when tg_op = 'UPDATE' and new.project_id is not distinct from old.project_id then old.attachments end);
   exception when others then null;
   end;
   return null;
@@ -191,7 +254,10 @@ begin
      and new.project_id is not distinct from old.project_id then return null; end if;
   if new.attachments is null or new.attachments::text not like '%"path"%' then return null; end if;
   begin
-    perform public._drive_enqueue_list(new.agency_id, new.project_id, 'booking-files', new.attachments);
+    /* Бронь перенесли в другой проект — вложения для него новые: копируем
+       только то, что загрузил сам переносящий. */
+    perform public._drive_enqueue_list(new.agency_id, new.project_id, 'booking-files', new.attachments,
+      case when tg_op = 'UPDATE' and new.project_id is not distinct from old.project_id then old.attachments end);
   exception when others then null;
   end;
   return null;
@@ -214,24 +280,64 @@ create trigger trg_drive_sync after insert or update on public.bookings
   for each row execute function public.trg_drive_booking();
 
 /* Следующая порция для копирования. Берём только агентства с подключённым
-   Google: у остальных файлы подождут подключения. Строку сразу «занимаем»
-   на 10 минут — два одновременных запуска не скопируют один файл дважды. */
+   Google: у остальных файлы подождут подключения. По очереди от каждого
+   агентства — одно большое агентство не задерживает остальные. Строку сразу
+   «занимаем» на 10 минут: два одновременных запуска не скопируют файл дважды.
+   Строку, на которой сервер падал восемь раз подряд (не успев записать итог),
+   больше не выдаём — помечаем проваленной, чтобы она не срывала всю порцию. */
 create or replace function public.drive_sync_claim(p_limit integer default 8)
 returns setof public.drive_sync_queue
 language plpgsql security definer set search_path to 'public' as $$
 begin
+  update public.drive_sync_queue
+     set status = 'failed', last_error = coalesce(last_error, 'не удалось за восемь попыток'), updated_at = now()
+   where status = 'pending' and attempts >= 8 and next_at <= now();
+
   return query
   update public.drive_sync_queue q
      set attempts = q.attempts + 1, next_at = now() + interval '10 minutes', updated_at = now()
    where q.id in (
-     select x.id from public.drive_sync_queue x
-      where x.status = 'pending' and x.next_at <= now()
-        and exists (select 1 from public.google_accounts g where g.agency_id = x.agency_id and g.status = 'active')
-      order by x.created_at
-      limit greatest(1, least(coalesce(p_limit, 8), 50))
-      for update skip locked)
+     select x.id from (
+       select y.id, y.created_at,
+              row_number() over (partition by y.agency_id order by y.created_at, y.id) as rn
+         from public.drive_sync_queue y
+        where y.status = 'pending' and y.next_at <= now() and y.attempts < 8
+          and exists (select 1 from public.google_accounts g where g.agency_id = y.agency_id and g.status = 'active')
+     ) x
+      order by x.rn, x.created_at, x.id
+      limit greatest(1, least(coalesce(p_limit, 8), 50)))
+     and q.status = 'pending' and q.next_at <= now()
   returning q.*;
 end $$;
+
+/* Таблицы проектов, которые ещё не лежат в «ТАБЛИЦЫ» (google-sheets заводит
+   их в корне папки проекта). Порция — для google-drive; после пяти неудачных
+   переносов таблицу больше не трогаем, чтобы не биться о неё каждую минуту. */
+create or replace function public.drive_sheets_todo(p_limit integer default 10)
+returns table (link_id uuid, agency_id uuid, sheet_id text, folder_id text)
+language sql stable security definer set search_path to 'public' as $$
+  select s.id, s.agency_id, s.google_id, f.google_id
+    from public.google_links s
+    join public.google_links f on f.agency_id = s.agency_id and f.kind = 'folder' and f.entity_type = 'subfolder'
+                              and f.entity_id = split_part(s.entity_id, ':', 1) || ':sheets'
+    join public.google_accounts g on g.agency_id = s.agency_id and g.status = 'active'
+   where s.kind = 'sheet' and s.entity_type = 'cp_book'
+     and s.google_id is not null and f.google_id is not null
+     and coalesce(nullif(s.meta->>'move_fail', '')::int, 0) < 5
+     and ((s.meta->>'folder') is distinct from f.google_id or (s.meta->>'folder_file') is distinct from s.google_id)
+   order by s.updated_at nulls first
+   limit greatest(1, least(coalesce(p_limit, 10), 50))
+$$;
+
+/* Итог переноса таблицы — дописываем в meta, не затирая то, что туда пишет google-sheets. */
+create or replace function public.drive_sheet_mark(p_link uuid, p_folder text, p_file text, p_ok boolean)
+returns void language sql security definer set search_path to 'public' as $$
+  update public.google_links
+     set meta = coalesce(meta, '{}'::jsonb) || case when p_ok
+           then jsonb_build_object('folder', p_folder, 'folder_file', p_file, 'move_fail', 0)
+           else jsonb_build_object('move_fail', coalesce(nullif(meta->>'move_fail', '')::int, 0) + 1) end
+   where id = p_link and kind = 'sheet'
+$$;
 
 /* Есть ли работа для расписания: файлы, которые пора копировать, или таблицы,
    которые ещё не лежат в «ТАБЛИЦЫ». Расписание зовёт google-drive раз в минуту
@@ -240,61 +346,59 @@ create or replace function public.drive_sync_due()
 returns boolean language sql stable security definer set search_path to 'public' as $$
   select exists (
       select 1 from public.drive_sync_queue q
-       where q.status = 'pending' and q.next_at <= now()
+       where q.status = 'pending' and q.next_at <= now() and q.attempts < 8
          and exists (select 1 from public.google_accounts g where g.agency_id = q.agency_id and g.status = 'active'))
-    or exists (
-      select 1 from public.google_links s
-        join public.google_links f on f.agency_id = s.agency_id and f.kind = 'folder' and f.entity_type = 'subfolder'
-                                  and f.entity_id = split_part(s.entity_id, ':', 1) || ':sheets'
-        join public.google_accounts g on g.agency_id = s.agency_id and g.status = 'active'
-       where s.kind = 'sheet' and s.entity_type = 'cp_book'
-         and ((s.meta->>'folder') is distinct from f.google_id or (s.meta->>'folder_file') is distinct from s.google_id))
+    or exists (select 1 from public.drive_sheets_todo(1))
 $$;
+
+/* Что уже загружено в платформу до появления очереди — один раз в очередь.
+   Сервер (auth.uid() пуст): файлы задач и броней берутся без проверки «кто
+   загрузил» — прикрепляли их в своё время сами люди. Повтор безопасен. */
+create or replace function public._drive_backfill()
+returns void language plpgsql security definer set search_path to 'public' as $$
+declare r record;
+begin
+  for r in select p.agency_id, p.project_id, p.section, p.storage_path, p.title from public.project_presentations p loop
+    perform public._drive_enqueue(r.agency_id, r.project_id,
+      case when r.section = 'passport' then 'brief' else 'report' end, 'project-presentations', r.storage_path, r.title);
+  end loop;
+  for r in select d.agency_id, d.project_id, d.storage_path, d.title from public.project_documents d where d.storage_path is not null loop
+    perform public._drive_enqueue(r.agency_id, r.project_id, 'docs', 'project-docs', r.storage_path, r.title);
+  end loop;
+  for r in select b.project_id, b.answers from public.project_briefs b where b.answers::text like '%"path"%' loop
+    perform public._drive_enqueue_brief(r.project_id, r.answers);
+  end loop;
+  for r in select pr.agency_id, t.project_id, t.attachments
+             from public.project_tasks t join public.projects pr on pr.id = t.project_id
+            where t.attachments::text like '%"path"%' loop
+    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'task-files', r.attachments);
+  end loop;
+  for r in select b.agency_id, b.project_id, b.attachments from public.bookings b
+            where b.project_id is not null and b.attachments::text like '%"path"%' loop
+    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'booking-files', r.attachments);
+  end loop;
+end $$;
 
 -- Внутренние функции браузеру не нужны: доступны только серверу.
 revoke all on function public.drive_sync_due() from public, anon, authenticated;
+revoke all on function public.drive_sync_key_ok(text) from public, anon, authenticated;
+grant execute on function public.drive_sync_key_ok(text) to service_role;
 revoke all on function public._drive_path_ok(text, text, uuid, uuid) from public, anon, authenticated;
 revoke all on function public._drive_file_name(text, text) from public, anon, authenticated;
 revoke all on function public._drive_enqueue(uuid, uuid, text, text, text, text) from public, anon, authenticated;
-revoke all on function public._drive_enqueue_list(uuid, uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public._drive_enqueue_list(uuid, uuid, text, jsonb, jsonb) from public, anon, authenticated;
 revoke all on function public._drive_enqueue_brief(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public._drive_backfill() from public, anon, authenticated;
 revoke all on function public.drive_sync_claim(integer) from public, anon, authenticated;
 grant execute on function public.drive_sync_claim(integer) to service_role;
+revoke all on function public.drive_sheets_todo(integer) from public, anon, authenticated;
+grant execute on function public.drive_sheets_todo(integer) to service_role;
+revoke all on function public.drive_sheet_mark(uuid, text, text, boolean) from public, anon, authenticated;
+grant execute on function public.drive_sheet_mark(uuid, text, text, boolean) to service_role;
 revoke all on function public.trg_drive_presentation() from public, anon, authenticated;
 revoke all on function public.trg_drive_document() from public, anon, authenticated;
 revoke all on function public.trg_drive_brief() from public, anon, authenticated;
 revoke all on function public.trg_drive_task() from public, anon, authenticated;
 revoke all on function public.trg_drive_booking() from public, anon, authenticated;
 
--- ─── то, что загрузили до этой миграции ───
--- Только живые проекты: закрытые на Диск не тащим. Повтор безопасен — on conflict.
-do $$
-declare r record;
-begin
-  for r in select p.agency_id, p.project_id, p.section, p.storage_path, p.title
-             from public.project_presentations p join public.projects pr on pr.id = p.project_id
-            where coalesce(pr.status, '') not in ('done', 'archived', 'closed', 'cancelled') loop
-    perform public._drive_enqueue(r.agency_id, r.project_id,
-      case when r.section = 'passport' then 'brief' else 'report' end, 'project-presentations', r.storage_path, r.title);
-  end loop;
-  for r in select d.agency_id, d.project_id, d.storage_path, d.title
-             from public.project_documents d join public.projects pr on pr.id = d.project_id
-            where d.storage_path is not null and coalesce(pr.status, '') not in ('done', 'archived', 'closed', 'cancelled') loop
-    perform public._drive_enqueue(r.agency_id, r.project_id, 'docs', 'project-docs', r.storage_path, r.title);
-  end loop;
-  for r in select b.project_id, b.answers
-             from public.project_briefs b join public.projects pr on pr.id = b.project_id
-            where coalesce(pr.status, '') not in ('done', 'archived', 'closed', 'cancelled') loop
-    perform public._drive_enqueue_brief(r.project_id, r.answers);
-  end loop;
-  for r in select pr.agency_id, t.project_id, t.attachments
-             from public.project_tasks t join public.projects pr on pr.id = t.project_id
-            where t.attachments::text like '%"path"%' and coalesce(pr.status, '') not in ('done', 'archived', 'closed', 'cancelled') loop
-    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'task-files', r.attachments);
-  end loop;
-  for r in select b.agency_id, b.project_id, b.attachments
-             from public.bookings b join public.projects pr on pr.id = b.project_id
-            where b.attachments::text like '%"path"%' and coalesce(pr.status, '') not in ('done', 'archived', 'closed', 'cancelled') loop
-    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'booking-files', r.attachments);
-  end loop;
-end $$;
+select public._drive_backfill();
