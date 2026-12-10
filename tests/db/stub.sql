@@ -157,3 +157,33 @@ grant usage on schema public, auth, storage to authenticated, anon;
 grant all on all tables in schema public to authenticated;
 grant all on all tables in schema storage to authenticated;
 alter default privileges in schema public grant all on tables to authenticated;
+
+-- Таблицы, в которых платформа запоминает загруженные файлы, и подключение
+-- Google — как в боевой базе (сверено 2026-12-10), в объёме, нужном очереди
+-- копирования на Диск (drive_sync).
+create table public.project_briefs (
+  project_id uuid primary key, fields jsonb, answers jsonb, updated_at timestamptz default now()
+);
+create table public.project_documents (
+  id uuid primary key default gen_random_uuid(), agency_id uuid, project_id uuid, template_id uuid,
+  kind text, number text, title text, google_file_id text, url text, vars jsonb, created_by uuid,
+  created_at timestamptz default now(), client_visible boolean default false, shared_at timestamptz,
+  storage_path text, mime text, size_bytes bigint
+);
+create table public.bookings (
+  id uuid primary key default gen_random_uuid(), agency_id uuid, project_id uuid, title text, kind text,
+  status text, starts_at timestamptz default now(), ends_at timestamptz default now(), created_by uuid,
+  created_at timestamptz default now(), attachments jsonb
+);
+create table public.google_accounts (
+  id uuid primary key default gen_random_uuid(), agency_id uuid, status text, access_token text,
+  refresh_token text, expires_at timestamptz
+);
+create table public.google_links (
+  id uuid primary key default gen_random_uuid(), agency_id uuid, kind text, entity_type text, entity_id text,
+  google_id text, parent_google_id text, meta jsonb, updated_at timestamptz default now(),
+  unique (agency_id, entity_type, entity_id, kind)
+);
+grant all on public.project_briefs, public.project_documents, public.bookings, public.google_accounts, public.google_links to authenticated;
+-- размер файла сервис хранилища пишет в metadata (как в боевой базе)
+alter table storage.objects add column if not exists metadata jsonb;
