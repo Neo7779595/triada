@@ -4,7 +4,7 @@
    Подключается в пробе через page.evaluate(fs.readFileSync(...)). */
 // память вместо базы: те же правила, что в миграции (дата выполнения по колонке «готово»)
 window.__plFake = function(seed){
-  const db={cols:[],cats:[],tasks:[]}; let n=0; const id=()=>'id'+(++n);
+  const db={cols:[],cats:[],tasks:[],moves:[]}; let n=0; const id=()=>'id'+(++n);
   const now=()=>new Date(window.__plNow||Date.now()).toISOString();
   const clone=x=>JSON.parse(JSON.stringify(x));
   const colOf=cid=>db.cols.find(c=>c.id===cid);
@@ -21,10 +21,11 @@ window.__plFake = function(seed){
       } return clone(db.cols); },
     async addTask(r){ window.__plCalls.push(['addTask',clone(r)]); const c=colOf(r.column_id); if(!c) throw new Error('planner_column_not_yours');
       const t=Object.assign({id:id(),category_id:null,description:null,subtasks:[],links:[],due_date:null,due_time:null,priority:null,difficulty:null,pos:0},r,{created_at:now(),column_since:now(),completed_at:c.is_done?now():null});
-      db.tasks.push(t); return clone(t); },
+      db.tasks.push(t); db.moves.push({task_id:t.id,from_column:null,to_column:t.column_id,at:now()}); return clone(t); },
     async updTask(i,p){ window.__plCalls.push(['updTask',i,clone(p)]); const t=db.tasks.find(x=>x.id===i); if(!t) throw new Error('not found');
       const was=colOf(t.column_id); Object.assign(t,p);
-      if(p.column_id && p.column_id!==was.id){ const c=colOf(t.column_id); t.column_since=now(); t.completed_at=c.is_done?((was.is_done&&t.completed_at)?t.completed_at:now()):null; }
+      if(p.column_id && p.column_id!==was.id){ const c=colOf(t.column_id); t.column_since=now(); t.completed_at=c.is_done?((was.is_done&&t.completed_at)?t.completed_at:now()):null;
+        db.moves.push({task_id:t.id,from_column:was.id,to_column:t.column_id,at:now()}); }
       return clone(t); },
     async delTask(i){ window.__plCalls.push(['delTask',i]); db.tasks=db.tasks.filter(x=>x.id!==i); },
     async addCol(r){ window.__plCalls.push(['addCol',clone(r)]); if(db.cols.length>=20) throw new Error('planner_too_many_columns');
@@ -40,6 +41,11 @@ window.__plFake = function(seed){
       const c=Object.assign({id:id(),archived_at:null,created_at:now()},r); db.cats.push(c); return clone(c); },
     async updCat(i,p){ window.__plCalls.push(['updCat',i,clone(p)]); const c=db.cats.find(x=>x.id===i); Object.assign(c,p); return clone(c); },
     async delCat(i){ window.__plCalls.push(['delCat',i]); db.cats=db.cats.filter(c=>c.id!==i); db.tasks.forEach(t=>{ if(t.category_id===i) t.category_id=null; }); },
+    /* откуда задача пришла в колонку (последний перенос) — как select из planner_task_moves */
+    async lastFrom(tid,cid){ window.__plCalls.push(['lastFrom',tid,cid]); const m=db.moves.filter(x=>x.task_id===tid&&x.to_column===cid); return m.length?m[m.length-1].from_column:null; },
+    /* рабочие задачи — как запрос к project_tasks: свои, не сделанные, срок не позже сегодня */
+    async work(uid,today){ window.__plCalls.push(['work',uid,today]); if(window.__plWorkErr) throw new Error(window.__plWorkErr);
+      return clone((window.__plWork||[]).filter(r=>r.assignee_id===uid&&r.status!=='done'&&r.due_date&&r.due_date<=today)); },
     async reorderCats(ids){ window.__plCalls.push(['reorderCats',ids.slice()]); ids.forEach((x,k)=>{ db.cats.find(c=>c.id===x).idx=k; }); return clone(db.cats); }
   };
   Object.assign(PL_IO, io);                                              // кабинет ходит в базу только через PL_IO
