@@ -8826,7 +8826,8 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 .pk-col{position:relative;display:flex;flex-direction:column;background:var(--bg-1);border:1px solid var(--line);border-radius:14px;min-height:340px;overflow:hidden;transition:.18s var(--ease)}
 .pk-col::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--pk-accent,var(--accent));opacity:.9}
 .pk-col.drag-over{border-color:var(--pk-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--pk-accent) 18%,transparent)}
-.pk-col-h{display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--txt-2);padding:15px 15px 12px}
+.pk-col-h{display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--txt-2);padding:15px 15px 12px;
+  min-height:57px}   /* = кнопка «+ Задача» (30) + отступы (15+12): шапки без кнопки той же высоты, карточки в колонках начинаются вровень */
 .pk-col-h .dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 3px color-mix(in srgb,var(--pk-accent) 24%,transparent)}
 .pk-col-h .ct{margin-left:auto;font-family:var(--mono);background:var(--bg-3);color:var(--txt);min-width:24px;text-align:center;padding:2px 8px;border-radius:7px;font-size:12.5px;font-weight:600}
 .pk-hadd{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 12px 0 9px;border-radius:9px;background:color-mix(in srgb,var(--pk-accent) 16%,var(--bg-3));border:1px solid color-mix(in srgb,var(--pk-accent) 50%,transparent);color:var(--pk-accent);cursor:pointer;font-family:var(--font);font-size:13px;font-weight:700;letter-spacing:.03em;text-transform:none;transition:.15s var(--ease)}
@@ -9142,8 +9143,6 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 /* operations · inline quick-add per column */
 .pk-add-zone{border-top:1px solid var(--line);padding:10px 12px;flex:0 0 auto}
 .pk-addbtn{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;font-size:13px;font-weight:500;color:var(--txt-3);background:transparent;border:1px dashed var(--line-2);border-radius:9px;padding:9px;cursor:pointer;transition:.15s var(--ease);font-family:var(--font)}
-.pk-board>.pk-col:nth-child(2) .pk-addbtn{animation-delay:.9s}
-.pk-board>.pk-col:nth-child(3) .pk-addbtn{animation-delay:1.8s}
 .pk-addbtn svg{width:14px;height:14px;transition:transform .2s var(--spring)}
 .pk-addbtn:hover{color:var(--pk-accent);border-color:var(--pk-accent);background:color-mix(in srgb,var(--pk-accent) 7%,transparent);animation:none}
 .pk-addbtn:hover svg{transform:rotate(90deg)}
@@ -27612,11 +27611,12 @@ function renderPd(){
         const _ctHtml=_lim>0
           ? `<span class="ct wip${_over?' over':(_real===_lim?' full':'')}" title="${_over?('Сверх лимита: '+_real+' при лимите '+_lim):('Лимит колонки — '+_lim)}">${_real}<i>/${_lim}</i></span>`
           : `<span class="ct">${_total}</span>`;
+        const _canAdd=(st==='wait'&&!_ro);                                // новая задача начинается с ожидания — добавлять только там
         return `<div class="pk-col${_collapsed?' collapsed':''}${_over?' wip-over':''}" data-st="${st}" style="--pk-accent:${color}" ondragover="pkOver(event)" ondragleave="pkLeave(event)" ondrop="pkDrop(event,'${st}')">
-            <div class="pk-col-h"><span class="dot" style="background:${color}"></span>${label}${_ctHtml}${(st!=='done'&&!_ro)?`<button class="pk-hadd" title="Добавить задачу" onclick="event.stopPropagation();pdNewTask('${st}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Задача</span></button>`:''}${_tog}</div>
+            <div class="pk-col-h"><span class="dot" style="background:${color}"></span>${label}${_ctHtml}${_canAdd?`<button class="pk-hadd" title="Добавить задачу" onclick="event.stopPropagation();pdNewTask('${st}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Задача</span></button>`:''}${_tog}</div>
             <div class="pk-body">${cards}</div>
             ${_footer}
-            ${_ro?'':`<div class="pk-add-zone">
+            ${!_canAdd?'':`<div class="pk-add-zone">
               <button class="pk-addbtn" onclick="event.stopPropagation();pdNewTask('${st}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Задача</button>
             </div>`}
           </div>`; };
