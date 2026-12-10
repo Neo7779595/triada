@@ -16,7 +16,7 @@
 -- проекта». COALESCE даёт false там, где раньше был false (проект не указан).
 --
 -- Правила переписываются по тексту, поэтому миграция охватывает все правила
--- схемы public, а повторный запуск ничего не меняет: обёрнутое `SELECT f()`
+-- схемы public (правила хранилища storage.objects не трогаем — они остаются как были), а повторный запуск ничего не меняет: обёрнутое `SELECT f()`
 -- второй раз не оборачивается. Правило, где имя функции стоит внутри строки
 -- в кавычках, не трогаем — подмена поменяла бы саму строку.
 --
@@ -62,6 +62,20 @@ language sql stable security definer set search_path to 'public' as $$
   select coalesce(pid = any(public.rls_client_projects()), false)
 $$;
 
+-- Прежний текст каждого правила — для отката. Повторный запуск первую копию не затирает.
+-- Таблица закрыта: RLS включена, прав у anon и authenticated нет.
+create table if not exists public._rls_policy_backup (
+  schemaname text, tablename text, policyname text, qual text, with_check text,
+  saved_at timestamptz default now(), primary key (schemaname, tablename, policyname)
+);
+alter table public._rls_policy_backup enable row level security;
+revoke all on public._rls_policy_backup from public, anon, authenticated;
+insert into public._rls_policy_backup (schemaname, tablename, policyname, qual, with_check)
+  select schemaname, tablename, policyname, qual, with_check from pg_policies where schemaname = 'public'
+  on conflict do nothing;
+
+-- `= ANY ((SELECT f())::uuid[])`: приведение обязательно — без него Postgres читает
+-- `ANY (подзапрос)` как сравнение со строками подзапроса и падает на типах.
 create or replace function public._rls_fast(e text) returns text
 language plpgsql immutable as $$
 declare r text := e;
@@ -106,7 +120,12 @@ drop function public._rls_fast(text);
 commit;
 
 -- ─── Откат (вручную, если понадобится) ───────────────────────────────────
--- Политики возвращаются прежним текстом из резервной копии схемы; функции
+-- Политики — прежним текстом из public._rls_policy_backup:
+--   do $$ declare b record; begin for b in select * from public._rls_policy_backup loop
+--     if b.qual is not null then execute format('alter policy %I on %I.%I using (%s)', b.policyname, b.schemaname, b.tablename, b.qual); end if;
+--     if b.with_check is not null then execute format('alter policy %I on %I.%I with check (%s)', b.policyname, b.schemaname, b.tablename, b.with_check); end if;
+--   end loop; end $$;
+-- Функции
 -- can_see_project и is_client_of — прежними телами:
 --   can_see_project: select can_bypass_project_scope() or my_project_scope() = 'all'
 --                    or exists (select 1 from project_members pm where pm.project_id = pid and pm.member_id = auth.uid())
