@@ -10,7 +10,8 @@ BIN="$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)"
 AS=(); [ "$(id -u)" = 0 ] && AS=(runuser -u postgres --)
 DIR="$(mktemp -d)"; [ ${#AS[@]} -gt 0 ] && chown postgres "$DIR"
 PORT=54329
-"${AS[@]}" "$BIN/initdb" -D "$DIR/data" -A trust -U postgres >/dev/null || exit 2
+# Кодировка как в боевой базе (UTF8): иначе lower() не понимает кириллицу, а length() считает байты.
+"${AS[@]}" "$BIN/initdb" -D "$DIR/data" -A trust -U postgres -E UTF8 --locale=C.UTF-8 >/dev/null || exit 2
 "${AS[@]}" "$BIN/pg_ctl" -D "$DIR/data" -o "-p $PORT -k $DIR -c listen_addresses=''" -l "$DIR/log" -w start >/dev/null || { cat "$DIR/log"; exit 2; }
 trap '"${AS[@]}" "$BIN/pg_ctl" -D "$DIR/data" -m immediate stop >/dev/null 2>&1; rm -rf "$DIR"' EXIT
 export PGOPTIONS='-c client_min_messages=warning'
