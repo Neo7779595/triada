@@ -97,6 +97,7 @@ create policy reports_read on public.reports for select using ((exists (select 1
 -- как в боевой базе (сверено 2026-12-10): ограничивающая, иначе владелец любого агентства читал бы чужие отчёты
 create policy reports_scope_restrict on public.reports as restrictive for select using (can_see_project(project_id) or is_client_of(project_id));
 create policy client_select_own_reports on public.reports for select using (is_client_of(project_id));
+create policy reports_super_all on public.reports for all using (is_super()) with check (is_super());
 
 create view public.client_projects as
   select id, name, logo, logo_url, service, category, status, mrr, created_at, cl_hidden, client_id, tg_chat_id
