@@ -26165,7 +26165,7 @@ window._meHasTg=_meHasTg;
 function _pkClAtt(t){
   const out=[];
   (Array.isArray(t&&t.attachments)?t.attachments:[])
-    .filter(function(a){ return a && (a.url||a.path); })
+    .filter(function(a){ return a && (a.path||_linkOk(a.url)); })                   // javascript: и прочее клиенту не предлагаем
     .forEach(function(a){ out.push({ type:(a.type==='file'?'file':'link'), url:a.url||'', path:a.path||'',
       name:_pkClUniq(out,_pkClName(a)), size:a.size||0, on:true, _new:false }); });
   return out;
@@ -26281,7 +26281,7 @@ async function pkClSend(){
       if(!u){ toast('Файл «'+nm+'» не отдал ссылку — уберите его или попробуйте ещё раз');
         if(btn){ btn.disabled=false; btn.textContent='Отправить клиенту'; } return; }
       items.push({type:'file',name:nm,url:u,path:a.path});
-    } else if(a.url) items.push({type:'link',name:nm,url:a.url});
+    } else if(_linkOk(a.url)) items.push({type:'link',name:nm,url:a.url});
   }
   const okMove=await (window.tTaskMove?tTaskMove(S.taskId,'review',{review_kind:'client',review_by:''}):Promise.resolve(false));
   if(!okMove){ if(btn){ btn.disabled=false; btn.textContent='Отправить клиенту'; } return; }
@@ -58546,7 +58546,8 @@ function _clApprItems(a){
   if(!arr.length) return '<div class="clap-noit">Материал не приложен — напишите нам в чат, пришлём ссылку.</div>';
   const linkI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1"/></svg>';
   const fileI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3v5h5"/><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V8z"/></svg>';
-  return '<div class="clap-items">'+arr.filter(function(x){ return x&&x.url; }).map(function(x){
+  /* адрес пришёл из базы: открываем только обычные ссылки */
+  return '<div class="clap-items">'+arr.filter(function(x){ return x&&_linkOk(x.url); }).map(function(x){
     return '<a class="clap-it" href="'+_ddA(x.url)+'" target="_blank" rel="noopener"><span class="ic">'+(x.type==='file'?fileI:linkI)+'</span>'
       +'<span class="nm">'+_ddH(x.name||'Материал')+'</span>'
       +'<svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';

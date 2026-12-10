@@ -7,8 +7,8 @@
 --
 -- Заодно закрыты дыры в правах — все одного рода: сравнение с пустым (NULL)
 -- значением давало NULL, а `if NULL then raise` не срабатывает.
---  • У проекта без ответственного (пустой lead_id или leads) право правки
---    становилось NULL — сотрудник без права правки менял у задач любые поля.
+--  • У проекта без ответственного (пустой lead_id) право правки становилось
+--    NULL — сотрудник без права правки менял у задач любые поля.
 --  • У задачи без исполнителя «я ли исполнитель» было NULL — статус, таймеры,
 --    материалы такой задачи мог менять любой профиль агентства, даже клиент.
 --  • Профиль без агентства проходил проверку «своё агентство».
@@ -16,10 +16,11 @@
 --  • клиент не правит задачи никогда, даже с флагом projects.edit (как can_edit);
 --  • уволенный (archived_at) — тоже;
 --  • соисполнитель (в assignees, но не первый) двигает свою задачу, как первый;
---  • сотрудник правит и создаёт задачи только в проектах, которые видит
---    (can_see_project — те же правила, что у чтения);
---  • исполнители — только из агентства проекта (иначе уведомление о задаче
---    ушло бы человеку из чужой команды);
+--  • право правки и создания — только в проектах, которые сотрудник видит
+--    (can_see_project — те же правила, что у чтения); исполнитель своей задачи
+--    вне области двигает её, как и раньше;
+--  • новые исполнители — только из агентства проекта (иначе уведомление о
+--    задаче ушло бы человеку из чужой команды); assignees — только массив;
 --  • автор новой задачи — всегда тот, кто её создаёт;
 --  • этап задачи — только своего проекта, и при прямой записи в таблицу тоже
 --    (триггер project_tasks_stage_guard).
@@ -55,14 +56,15 @@ begin
   if v_role <> 'superadmin' and v_project_agency is distinct from v_agency then
     raise exception 'wrong_agency';
   end if;
-  if v_role not in ('superadmin','agency_owner') and not coalesce(public.can_see_project(v_project_id), false) then
-    raise exception 'project_out_of_scope';
-  end if;
 
   v_is_lead := coalesce(v_project_lead = v_uid, false) or coalesce(v_project_leads @> to_jsonb(v_uid::text), false);
 
   v_perm_edit := coalesce((v_role in ('superadmin','agency_owner')) or v_is_lead
     or coalesce(((select permissions from profiles where id = v_uid) #>> array['projects','edit'])::boolean, false), false);
+  -- вне своей области проекта права правки нет; путь исполнителя ниже остаётся
+  if v_perm_edit and v_role not in ('superadmin','agency_owner') and not coalesce(public.can_see_project(v_project_id), false) then
+    v_perm_edit := false;
+  end if;
 
   -- assignee может двигать статус/таймеры/подзадачи + прикреплять материалы к своей задаче.
   -- review_by / review_kind в этом же списке: на утверждение задачу отправляет
@@ -95,12 +97,18 @@ begin
     end if;
   end if;
 
-  -- Исполнители — только из агентства проекта.
+  -- Исполнители: список — только массивом; новые — только из агентства проекта.
+  -- Уже стоящих не перепроверяем, чтобы давний исполнитель не мешал сохранению.
+  if patch ? 'assignees' and jsonb_typeof(patch->'assignees') not in ('array','null') then
+    raise exception 'assignees_not_array';
+  end if;
   if (patch ? 'assignee_id' and nullif(patch->>'assignee_id','') is not null
+        and (patch->>'assignee_id')::uuid is distinct from (select t.assignee_id from project_tasks t where t.id = task_id)
         and not exists (select 1 from profiles pr where pr.id = (patch->>'assignee_id')::uuid and pr.agency_id = v_project_agency))
-     or (patch ? 'assignees' and jsonb_typeof(patch->'assignees') = 'array' and exists (
+     or (jsonb_typeof(patch->'assignees') = 'array' and exists (
         select 1 from jsonb_array_elements_text(patch->'assignees') a
-        where not exists (select 1 from profiles pr where pr.id::text = a and pr.agency_id = v_project_agency))) then
+        where not coalesce((select t.assignees from project_tasks t where t.id = task_id) @> to_jsonb(a), false)
+          and not exists (select 1 from profiles pr where pr.id::text = a and pr.agency_id = v_project_agency))) then
     raise exception 'assignee_wrong_agency';
   end if;
 
@@ -190,6 +198,9 @@ begin
   v_perm_edit := coalesce((v_role in ('superadmin','agency_owner')) or v_is_lead
     or coalesce(((select permissions from profiles where id = v_uid) #>> array['projects','edit'])::boolean, false), false);
   if not v_perm_edit then raise exception 'no_edit_permission'; end if;
+  if payload ? 'assignees' and jsonb_typeof(payload->'assignees') not in ('array','null') then
+    raise exception 'assignees_not_array';
+  end if;
   if (nullif(payload->>'assignee_id','') is not null
         and not exists (select 1 from profiles pr where pr.id = (payload->>'assignee_id')::uuid and pr.agency_id = v_project_agency))
      or (jsonb_typeof(payload->'assignees') = 'array' and exists (
@@ -235,6 +246,11 @@ create or replace function public.project_tasks_stage_guard()
  set search_path to 'public'
 as $function$
 begin
+  -- этап и проект не менялись — проверять нечего (RPC всегда пишет stage_id в SET)
+  if tg_op = 'UPDATE' and new.stage_id is not distinct from old.stage_id
+     and new.project_id is not distinct from old.project_id then
+    return new;
+  end if;
   if new.stage_id is not null and not exists (
        select 1 from project_stages s where s.id = new.stage_id and s.project_id = new.project_id) then
     raise exception 'stage_wrong_project';

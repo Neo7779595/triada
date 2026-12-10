@@ -6,6 +6,8 @@
      адресе не превращается в код;
    — javascript:-ссылка не открывается ни из окна материалов, ни из окна задачи,
      а в окне задачи показывается простым текстом, не ссылкой;
+   — до клиента (окно «Что показать клиенту?» и кабинет клиента) такая ссылка
+     не доходит;
    — обычная https-ссылка открывается как раньше.
    Подменены только window.open и запись задачи. */
 const { chromium } = require('playwright');
@@ -59,6 +61,16 @@ const setup = () => {
   ok('javascript:-адрес показан текстом, не ссылкой', B[0] && B[0].link === false && /Злая/.test(B[0].text), B[0]);
   ok('https-ссылки остаются ссылками', B[1] && B[1].link && B[2] && B[2].href === 'https://example.com/doc', B);
 
+  console.log('\n[C] путь к клиенту');
+  const C = await page.evaluate(() => {
+    const t = PROJECTS[0]._tasks[0];
+    const offer = _pkClAtt(t).map(a => a.url);
+    const box = document.createElement('div');
+    box.innerHTML = _clApprItems({ items: [{ type: 'link', name: 'Злая', url: 'javascript:window.__x=9' }, { type: 'link', name: 'Нормальная', url: 'https://example.com/doc' }] });
+    return { offer, hrefs: [...box.querySelectorAll('a')].map(a => a.getAttribute('href')) };
+  });
+  ok('в окне «Что показать клиенту?» javascript:-ссылки нет', !C.offer.some(u => /^javascript:/i.test(u)) && C.offer.includes('https://example.com/doc'), C.offer);
+  ok('в кабинете клиента javascript:-ссылка из согласования не выводится, обычная — выводится', JSON.stringify(C.hrefs) === '["https://example.com/doc"]', C.hrefs);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
