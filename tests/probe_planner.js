@@ -1,0 +1,374 @@
+/* probe_planner — Планёрка: личная доска сотрудника.
+
+   Числа на экране посчитаны на бумаге по данным ниже (часы — Ташкент,
+   «сейчас» — четверг 10 декабря 2026, 12:00):
+     t1 Входящие · Семья · срок 10.12 (без времени)          открыта
+     t2 Входящие · без сферы · без срока                     открыта
+     t3 Сегодня · Здоровье · срок 09.12                      открыта, просрочена
+     t4 Сегодня · Карьера · срок 10.12 11:00                 открыта, просрочена (и «сегодня»)
+     t5 Готово · Карьера · создана 02.12 09:00, сделана 04.12 09:00, срок 05.12 — вовремя, 48 ч
+     t6 Готово · Семья · создана 03.12 20:00, сделана 03.12 23:59 — вне недели
+     t7 Готово · Карьера · создана 09.12 08:00, сделана 10.12 08:00, срок 09.12 — опоздала, 24 ч
+     t8 Готово · Здоровье · создана 08.12 09:00, сделана 09.12 15:00, срок 09.12 15:00 — вовремя (минута в минуту), 30 ч
+     t9 Готово · без сферы · создана 20.11, сделана 25.11 — только в 30 днях, 120 ч
+   Полоса: во входящих 2 · на сегодня 2 (t1, t4) · просрочено 2 (t3, t4) ·
+   сделано за 7 дней 3 (t5, t7, t8; неделя — с 00:00 4 декабря).
+   Статистика за 7 дней: сделано 3; создано 5 (t1 t3 t4 t7 t8), из них сделано 2 — 40%;
+   вовремя 2 из 3 — 67%; медиана до выполнения 30 ч = «1 д 6 ч»; просрочено 2, открыто 4;
+   по дням недели — ср 1, чт 1, пт 1; серия 2 дня (9 и 10), лучшая 2.
+   За 30 дней: сделано 5, создано 9, из них сделано 5 — 56%, медиана 30 ч.
+
+   База подменена памятью (tests/planner_fake.js) с теми же правилами, что в миграции. */
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
+const NOW = '2026-12-10T12:00:00+05:00';
+
+const enter = (role) => {
+  window.LIVE = false;
+  window.toast = t => (window.__toasts = (window.__toasts || [])).push(String(t));
+  window.tMe = () => (role === 'member'
+    ? { id: 'u2', full_name: 'Вася', role: 'member', agency_id: 'AG', permissions: { projects: { view: true } } }
+    : { id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
+  window.ME = window.tMe();
+  document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
+  document.getElementById('page-login').classList.add('hidden');
+  document.getElementById('app-ag').classList.add('on');
+};
+const seed = async () => {
+  const io = __plFake(); await io.bootstrap('classic');
+  const db = __plDB;
+  const C = n => db.cols.find(c => c.name === n).id, G = n => db.cats.find(c => c.name === n).id;
+  const T = (id, o) => db.tasks.push(Object.assign({ id, subtasks: [], links: [], description: null, due_date: null, due_time: null,
+    priority: null, difficulty: null, category_id: null, completed_at: null, created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00' }, o));
+  T('t1', { title: 'Позвонить маме', column_id: C('Входящие'), category_id: G('Семья'), due_date: '2026-12-10', created_at: '2026-12-09T10:00:00+05:00', pos: 0 });
+  T('t2', { title: 'Разобрать шкаф', column_id: C('Входящие'), pos: 1024, description: '<p>старые <b>зимние</b> куртки</p>' });
+  T('t3', { title: 'Сдать анализы', column_id: C('Сегодня'), category_id: G('Здоровье'), due_date: '2026-12-09', created_at: '2026-12-05T10:00:00+05:00', pos: 0 });
+  T('t4', { title: 'Отчёт для курса', column_id: C('Сегодня'), category_id: G('Карьера'), due_date: '2026-12-10', due_time: '11:00', created_at: '2026-12-08T10:00:00+05:00', pos: 1024 });
+  T('t5', { title: 'Резюме', column_id: C('Готово'), category_id: G('Карьера'), due_date: '2026-12-05', created_at: '2026-12-02T09:00:00+05:00', completed_at: '2026-12-04T09:00:00+05:00', pos: 0 });
+  T('t6', { title: 'Ужин с семьёй', column_id: C('Готово'), category_id: G('Семья'), created_at: '2026-12-03T20:00:00+05:00', completed_at: '2026-12-03T23:59:00+05:00', pos: 1024 });
+  T('t7', { title: 'Созвон с ментором', column_id: C('Готово'), category_id: G('Карьера'), due_date: '2026-12-09', created_at: '2026-12-09T08:00:00+05:00', completed_at: '2026-12-10T08:00:00+05:00', pos: 2048 });
+  T('t8', { title: 'Тренировка', column_id: C('Готово'), category_id: G('Здоровье'), due_date: '2026-12-09', due_time: '15:00', created_at: '2026-12-08T09:00:00+05:00', completed_at: '2026-12-09T15:00:00+05:00', pos: 3072 });
+  T('t9', { title: 'Налоги', column_id: C('Готово'), created_at: '2026-11-20T10:00:00+05:00', completed_at: '2026-11-25T10:00:00+05:00', pos: 4096 });
+};
+const strip = () => [...document.querySelectorAll('.pl-strip .px-ov-cell')].map(c => ({
+  l: c.querySelector('.px-ov-l').textContent.trim(), v: c.querySelector('.px-ov-v').textContent.trim() }));
+const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')].find(c => c.querySelector('.pl-cname').textContent === name);
+  return col ? [...col.querySelectorAll('.pl-card')].map(c => c.dataset.tid) : null; };
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1600, height: 1000 }, timezoneId: 'Asia/Tashkent' });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(FAKE);
+
+  console.log('[A] раздел у каждого сотрудника');
+  await page.evaluate('window.__plEnter = ' + enter.toString());
+  const A = await page.evaluate(() => {
+    window.__plEnter('member');
+    const first = applyAgencyPerms();
+    const nav = document.querySelector('#app-ag .nav-i[data-m="planner"]');
+    const items = [...document.querySelectorAll('#app-ag .nav-group .nav-i[data-m]')].map(n => n.dataset.m);
+    return { first, shown: !!nav && nav.style.display !== 'none', view: agCanView('planner'), proj: agCanView('finance'),
+      order: items.indexOf('planner') + 1 === items.indexOf('projects'), title: AG_MODULES.planner };
+  });
+  ok('сотрудник без каких-либо прав видит «Планёрку» в меню', A.shown && A.view, A);
+  ok('она стоит перед «Проектами» и называется «Планёрка»', A.order && A.title === 'Планёрка', A);
+  ok('стартовый раздел сотрудника — по-прежнему рабочий, а не Планёрка', A.first === 'projects', A);
+
+  console.log('\n[B] первый вход — шаблон доски');
+  const B = await page.evaluate(async () => {
+    window.__plEnter('owner'); applyAgencyPerms();
+    __plFake(); PL.loaded = false; PL.cols = []; agNav('planner'); await new Promise(r => setTimeout(r, 200));
+    const tpls = [...document.querySelectorAll('.pl-tpl .pl-tpl-n')].map(e => e.textContent);
+    document.querySelectorAll('.pl-tpl')[1].click(); await new Promise(r => setTimeout(r, 300));
+    return { tpls, calls: __plCalls.filter(c => c[0] === 'bootstrap'), cols: [...document.querySelectorAll('.pl-col .pl-cname')].map(e => e.textContent),
+      done: [...document.querySelectorAll('.pl-col')].map(c => !!c.querySelector('.pl-cbadge.done')) };
+  });
+  ok('на первом входе — три шаблона', JSON.stringify(B.tpls) === '["Классика","GTD","По горизонту"]', B.tpls);
+  ok('выбрали GTD — доска из шаблона GTD', B.calls.length === 1 && B.calls[0][1] === 'gtd' && JSON.stringify(B.cols) === '["Входящие","Следующие","Жду","Когда-нибудь","Готово"]', B);
+  ok('«готово» помечена только последняя колонка', JSON.stringify(B.done) === '[false,false,false,false,true]', B.done);
+
+  console.log('\n[C] полоса показателей');
+  await page.evaluate(async ([s, now]) => {
+    await (0, eval)('(' + s + ')')(); PL.nowOverride = now; PL.view = 'board'; PL.fCat = 'all'; PL.fDue = 'all'; PL.q = '';
+    await plLoad(true); plPaint();
+  }, [seed.toString(), NOW]);
+  const S = await page.evaluate('(' + strip + ')()');
+  ok('во входящих 2, на сегодня 2, просрочено 2, сделано за 7 дней 3',
+    JSON.stringify(S.map(x => x.v)) === '["2","2","2","3"]', S);
+  const C0 = await page.evaluate(() => ({ over: [...document.querySelectorAll('.pl-card.over')].map(c => c.dataset.tid).sort(),
+    done: [...document.querySelectorAll('.pl-card.done')].map(c => c.dataset.tid).sort(),
+    hidden: (document.querySelector('.pl-more') || {}).textContent || '' }));
+  ok('просроченные карточки помечены: t3 и t4', JSON.stringify(C0.over) === '["t3","t4"]', C0.over);
+  ok('сделанные зачёркнуты; сделанное раньше 14 дней свёрнуто', JSON.stringify(C0.done) === '["t5","t6","t7","t8"]' && /Показать ещё 1/.test(C0.hidden), C0);
+
+  console.log('\n[D] фильтры и поиск');
+  const D = await page.evaluate(async () => {
+    const vis = () => [...document.querySelectorAll('.pl-card')].map(c => c.dataset.tid).sort().join(',');
+    const r = {};
+    const k = __plDB.cats.find(c => c.name === 'Карьера').id;
+    plSetCat(k); r.cat = vis(); plSetCat('_none'); r.none = vis(); plSetCat('all');
+    plSetDue('overdue'); r.over = vis(); plSetDue('today'); r.today = vis(); plSetDue('week'); r.week = vis(); plSetDue('nodate'); r.nodate = vis(); plSetDue('all');
+    plSetQ('ЗИМНИЕ'); await new Promise(z => setTimeout(z, 200)); r.q = vis(); plResetFilters(); r.reset = vis();
+    return r;
+  });
+  ok('фильтр по сфере «Карьера» — t4, t5, t7', D.cat === 't4,t5,t7', D.cat);
+  ok('«Без сферы» — t2 (t9 свёрнута как давно сделанная)', D.none === 't2', D.none);
+  ok('«Просрочено» — t3, t4', D.over === 't3,t4', D.over);
+  ok('«Сегодня» — открытые со сроком сегодня: t1, t4', D.today === 't1,t4', D.today);
+  ok('«7 дней» — открытые со сроком до 16.12 включительно: t1, t3, t4', D.week === 't1,t3,t4', D.week);
+  ok('«Без срока» — t2, t6 (t9 свёрнута)', D.nodate === 't2,t6', D.nodate);
+  ok('поиск находит слово из описания без учёта регистра', D.q === 't2', D.q);
+  ok('«Сбросить» возвращает всё', D.reset === 't1,t2,t3,t4,t5,t6,t7,t8', D.reset);
+
+  console.log('\n[E] быстрая запись во «Входящие»');
+  await page.evaluate(() => { __plCalls.length = 0; window.__toasts = []; });
+  await page.fill('#pl-qadd', '   ');
+  await page.press('#pl-qadd', 'Enter');
+  await page.fill('#pl-qadd', 'Купить хлеб');
+  await page.press('#pl-qadd', 'Enter');
+  await page.waitForTimeout(150);
+  await page.fill('#pl-qadd', 'Забрать посылку');
+  await page.press('#pl-qadd', 'Enter');
+  await page.waitForTimeout(200);
+  const E = await page.evaluate(() => {
+    const adds = __plCalls.filter(c => c[0] === 'addTask').map(c => c[1]);
+    const inbox = __plDB.cols.find(c => c.kind === 'inbox').id;
+    return { adds, inbox, order: [...document.querySelectorAll('.pl-col')][0].querySelectorAll('.pl-card .pl-ct')[0].textContent,
+      second: [...document.querySelectorAll('.pl-col')][0].querySelectorAll('.pl-card .pl-ct')[1].textContent,
+      focus: document.activeElement && document.activeElement.id, val: document.getElementById('pl-qadd').value };
+  });
+  ok('пустая строка задачу не создаёт, две записи — две задачи во «Входящих»', E.adds.length === 2 && E.adds.every(a => a.column_id === E.inbox), E.adds);
+  ok('новое — сверху: последняя запись первой', E.order === 'Забрать посылку' && E.second === 'Купить хлеб', E);
+  ok('поле очищено и курсор остался в нём — можно писать дальше', E.focus === 'pl-qadd' && E.val === '', E);
+
+  console.log('\n[F] перенос между колонками');
+  const F = await page.evaluate(async () => {
+    const C = n => __plDB.cols.find(c => c.name === n).id;
+    const r = {};
+    await plMoveTask('t1', C('Готово'), 't5', 't6');
+    const t1 = __plDB.tasks.find(t => t.id === 't1');
+    r.pos = t1.pos; r.done = !!t1.completed_at; r.card = !!document.querySelector('.pl-card.done[data-tid="t1"]');
+    r.week = [...document.querySelectorAll('.pl-strip .px-ov-v')][3].textContent;
+    await plMoveTask('t1', C('Сегодня'), null, null);
+    r.back = __plDB.tasks.find(t => t.id === 't1').completed_at;
+    r.order = [...document.querySelectorAll('.pl-col')].find(c => c.querySelector('.pl-cname').textContent === 'Сегодня')
+      ? [...[...document.querySelectorAll('.pl-col')].find(c => c.querySelector('.pl-cname').textContent === 'Сегодня').querySelectorAll('.pl-card')].map(c => c.dataset.tid).join(',') : '';
+    return r;
+  });
+  ok('между двумя сделанными — позиция посередине (0 и 1024 → 512)', F.pos === 512, F);
+  ok('в «Готово» — задача сделана (дату ставит база), карточка зачёркнута', F.done && F.card, F);
+  ok('и счётчик «сделано за 7 дней» стал 4', F.week === '4', F.week);
+  ok('вернули в «Сегодня» — снова не сделана, встала первой', F.back === null && F.order === 't1,t3,t4', F);
+  /* настоящее перетаскивание мышью */
+  const drop = await page.evaluate(() => { const col = [...document.querySelectorAll('.pl-col')].find(c => c.querySelector('.pl-cname').textContent === 'В работе'); return col.dataset.col; });
+  await page.dragAndDrop('.pl-card[data-tid="t2"]', '.pl-col[data-col="' + drop + '"] .pl-body');
+  await page.waitForTimeout(300);
+  const F2 = await page.evaluate((d) => ({ col: __plDB.tasks.find(t => t.id === 't2').column_id === d, ins: document.querySelectorAll('.pl-ins').length,
+    vis: !!document.querySelector('.pl-col[data-col="' + d + '"] .pl-card[data-tid="t2"]') }), drop);
+  ok('перетаскивание мышью переносит карточку в другую колонку', F2.col && F2.vis && F2.ins === 0, F2);
+  const F3 = await page.evaluate(async () => {
+    window.__toasts = [];
+    const c = __plDB.cols.find(x => x.name === 'Сегодня'); c.wip_limit = 2; await plLoad(true);
+    await plMoveTask('t2', c.id, null, null);
+    return { t: window.__toasts.slice(), over: !!document.querySelector('.pl-col.wip-over[data-col="' + c.id + '"]') };
+  });
+  ok('сверх лимита колонки — предупреждение и красная колонка, но перенос не запрещён', F3.over && F3.t.some(t => /сверх лимита/.test(t)), F3);
+
+  console.log('\n[G] новая задача через окно');
+  await page.evaluate(() => { __plCalls.length = 0; window.__toasts = []; plTaskOpen(null); });
+  await page.waitForTimeout(150);
+  const G0 = await page.evaluate(async () => {
+    const r = {};
+    plTaskSave(); await new Promise(z => setTimeout(z, 50)); r.empty = window.__toasts.slice(); r.calls1 = __plCalls.length;
+    document.getElementById('pl-ttl').value = 'Подарок маме';
+    document.getElementById('pl-time').value = '09:30';
+    window.__toasts = []; plTaskSave(); await new Promise(z => setTimeout(z, 50)); r.time = window.__toasts.slice(); r.calls2 = __plCalls.length;
+    return r;
+  });
+  ok('без названия задача не создаётся — подсказка', G0.calls1 === 0 && G0.empty.some(t => /Напишите/.test(t)), G0);
+  ok('время без даты — подсказка «нужна дата»', G0.calls2 === 0 && G0.time.some(t => /нужна дата/.test(t)), G0);
+  await page.fill('#pl-lurl', 'javascript:alert(1)');
+  await page.click('.pl-ladd .btn-ghost');
+  await page.fill('#pl-lname', 'Магазин');
+  await page.fill('#pl-lurl', 'example.com/flowers');
+  await page.click('.pl-ladd .btn-ghost');
+  await page.fill('#pd2-subnew', 'Выбрать цветы');
+  await page.press('#pd2-subnew', 'Enter');
+  await page.click('#tdesc-ed');
+  await page.keyboard.type('Любимые — тюльпаны');
+  const G = await page.evaluate(async () => {
+    const C = n => __plDB.cols.find(c => c.name === n), G_ = n => __plDB.cats.find(c => c.name === n);
+    const today = C('Сегодня');
+    const o1 = [...document.querySelectorAll('#seldd-pl-col .dd-opt')].find(x => x.dataset.v === today.id); selPick('pl-col', o1.dataset.v, o1.dataset.l, o1);
+    const fam = G_('Семья'); const o2 = [...document.querySelectorAll('#seldd-pl-cat .dd-opt')].find(x => x.dataset.v === fam.id); selPick('pl-cat', o2.dataset.v, o2.dataset.l, o2);
+    document.getElementById('pl-date').value = '2026-12-12'; document.getElementById('pl-time').value = '09:30';
+    _qtDiffPick('pl-diff', 'hard'); _qtEisenPick('pl-prio', 'urgent');
+    const first = plColTasks(today.id)[0];
+    window.__toasts = [];
+    await plTaskSave(); await new Promise(z => setTimeout(z, 50));
+    const add = __plCalls.filter(c => c[0] === 'addTask').map(c => c[1])[0];
+    return { add, firstPos: first.pos, today: today.id, fam: fam.id, toasts: window.__toasts.slice(), open: !!document.getElementById('pl-ttl'),
+      card: (() => { const c = [...document.querySelectorAll('.pl-card')].find(x => x.querySelector('.pl-ct').textContent === 'Подарок маме'); return c ? c.textContent : null; })() };
+  });
+  ok('задача уходит в базу со всеми полями окна',
+    G.add && G.add.title === 'Подарок маме' && G.add.column_id === G.today && G.add.category_id === G.fam && G.add.due_date === '2026-12-12' && G.add.due_time === '09:30'
+    && G.add.difficulty === 'hard' && G.add.priority === 'urgent', G.add);
+  ok('подзадача и ссылка — тоже; «example.com» стал https://', G.add && G.add.subtasks.length === 1 && G.add.subtasks[0].title === 'Выбрать цветы' && G.add.subtasks[0].done === false
+    && JSON.stringify(G.add.links) === JSON.stringify([{ name: 'Магазин', url: 'https://example.com/flowers' }]), G.add && { s: G.add.subtasks, l: G.add.links });
+  ok('описание — из редактора досье', G.add && G.add.description === '<p>Любимые — тюльпаны</p>', G.add && G.add.description);
+  ok('новая задача — первой в колонке (позиция на 1024 меньше первой)', G.add && G.add.pos === G.firstPos - 1024, G.add && [G.add.pos, G.firstPos]);
+  ok('окно закрылось, карточка на доске со сферой, сроком и подзадачами', !G.open && G.card && /Семья/.test(G.card) && /12 дек · 09:30/.test(G.card) && /0\/1/.test(G.card), G.card);
+  const GJ = await page.evaluate(async () => { plTaskOpen(null); await new Promise(z => setTimeout(z, 80)); window.__toasts = [];
+    document.getElementById('pl-lurl').value = 'javascript:alert(1)'; plLinkAdd(); const r = { t: window.__toasts.slice(), n: (window._plLinks || []).length }; pd2Close(); return r; });
+  ok('ссылка javascript: в задачу не попадает — подсказка', GJ.n === 0 && GJ.t.some(t => /https/.test(t)), GJ);
+
+  console.log('\n[H] правка задачи');
+  const H = await page.evaluate(async () => {
+    const r = {};
+    __plCalls.length = 0;
+    plTaskOpen('t3'); await new Promise(z => setTimeout(z, 100)); await plTaskSave(); await new Promise(z => setTimeout(z, 30));
+    r.noop = __plCalls.filter(c => c[0] === 'updTask').length;
+    plTaskOpen('t3'); await new Promise(z => setTimeout(z, 100));
+    document.getElementById('pl-ttl').value = 'Сдать анализы крови'; await plTaskSave(); await new Promise(z => setTimeout(z, 30));
+    r.title = __plCalls.filter(c => c[0] === 'updTask').map(c => c[2]);
+    __plCalls.length = 0;
+    plTaskOpen('t3'); await new Promise(z => setTimeout(z, 100));
+    const w = __plDB.cols.find(c => c.name === 'В работе'); const o = [...document.querySelectorAll('#seldd-pl-col .dd-opt')].find(x => x.dataset.v === w.id); selPick('pl-col', o.dataset.v, o.dataset.l, o);
+    await plTaskSave(); await new Promise(z => setTimeout(z, 30));
+    r.move = __plCalls.filter(c => c[0] === 'updTask').map(c => Object.keys(c[2]).sort().join(','));
+    r.inW = __plDB.tasks.find(t => t.id === 't3').column_id === w.id;
+    /* удаление — вторым нажатием */
+    __plCalls.length = 0;
+    plTaskOpen('t3'); await new Promise(z => setTimeout(z, 100));
+    plTaskDel(); r.afterOne = __plCalls.filter(c => c[0] === 'delTask').length; r.btn = document.getElementById('pl-del').textContent;
+    await plTaskDel(); await new Promise(z => setTimeout(z, 30));
+    r.afterTwo = __plCalls.filter(c => c[0] === 'delTask').length; r.gone = !document.querySelector('.pl-card[data-tid="t3"]');
+    return r;
+  });
+  ok('сохранили без изменений — в базу ничего не ушло', H.noop === 0, H);
+  ok('поменяли только название — уходит только название', JSON.stringify(H.title) === JSON.stringify([{ title: 'Сдать анализы крови' }]), H.title);
+  ok('поменяли колонку — уходят колонка и место в ней', JSON.stringify(H.move) === '["column_id,pos"]' && H.inW, H);
+  ok('удаление — только со второго нажатия', H.afterOne === 0 && /навсегда/.test(H.btn) && H.afterTwo === 1 && H.gone, H);
+
+  console.log('\n[I] колонки');
+  const I = await page.evaluate(async () => {
+    const r = {};
+    plColsOpen(); await new Promise(z => setTimeout(z, 50));
+    const rows = () => [...document.querySelectorAll('#pl-set .pl-srow')];
+    const inbox = rows()[0];
+    r.inboxLocked = inbox.querySelector('.pl-sname').disabled && !inbox.querySelector('button.pl-sdel') && !inbox.querySelector('.pl-sdone input');
+    __plCalls.length = 0;
+    document.getElementById('pl-newcol').value = 'Жду ответа'; await plColAdd();
+    r.add = __plCalls.filter(c => c[0] === 'addCol').map(c => c[1].name);
+    r.names = rows().map(x => x.querySelector('.pl-sname').value);
+    const id = __plDB.cols.find(c => c.name === 'Жду ответа').id;
+    window.__toasts = []; await plColSet(id, 'name', '   '); r.emptyName = window.__toasts.slice(); r.kept = __plDB.cols.find(c => c.id === id).name;
+    await plColMove(id, -1); r.reorder = __plCalls.filter(c => c[0] === 'reorderCols').map(c => c[1].map(x => __plDB.cols.find(cc => cc.id === x).name));
+    r.board = [...document.querySelectorAll('.pl-col .pl-cname')].map(e => e.textContent);
+    /* удаление колонки с задачами */
+    const today = __plDB.cols.find(c => c.name === 'Сегодня');
+    plColDelAsk(today.id); r.defTarget = document.getElementById('pl-deltgt').value === __plDB.cols.find(c => c.kind === 'inbox').id;
+    const done = __plDB.cols.find(c => c.name === 'Готово');
+    const before = __plCalls.filter(c => c[0] === 'addCol').length; await plColAdd(); r.emptyAdd = __plCalls.filter(c => c[0] === 'addCol').length === before;   // пустое поле — колонки нет
+    document.getElementById('pl-newcol').value = 'Архив'; await plColAdd();
+    const arch = __plDB.cols.find(c => c.name === 'Архив'); await plColSet(arch.id, 'is_done', true);
+    plColDelAsk(done.id); r.doneTarget = document.getElementById('pl-deltgt').value === arch.id; r.hint = /перестанут считаться/.test(document.getElementById('pl-delask').textContent);
+    const nDone = __plDB.tasks.filter(t => t.column_id === done.id).length;
+    await plColDel(done.id);
+    r.moved = __plDB.tasks.filter(t => t.column_id === arch.id).length === nDone && __plDB.tasks.filter(t => t.column_id === arch.id).every(t => t.completed_at);
+    pd2Close();
+    return r;
+  });
+  ok('«Входящие» не переименовать, не удалить и не сделать «готово»', I.inboxLocked, I);
+  ok('без названия колонка не добавляется', I.emptyAdd, I);
+  ok('новая колонка добавляется в конец', JSON.stringify(I.add) === '["Жду ответа"]' && I.names[I.names.length - 1] === 'Жду ответа', I);
+  ok('пустое название не сохраняется', I.emptyName.some(t => /название/.test(t)) && I.kept === 'Жду ответа', I);
+  ok('«выше» меняет порядок одним запросом, «Входящие» остаются первыми', I.reorder.length === 1 && I.reorder[0][0] === 'Входящие' && I.board.indexOf('Жду ответа') === I.board.length - 2, I);
+  ok('удаляя обычную колонку, задачи по умолчанию — во «Входящие»', I.defTarget, I);
+  ok('удаляя «Готово», по умолчанию — в другую «готовую», с предупреждением', I.doneTarget && I.hint, I);
+  ok('после удаления сделанные задачи в «Архиве» и по-прежнему сделаны', I.moved, I);
+
+  console.log('\n[J] сферы');
+  const J = await page.evaluate(async () => {
+    const r = {};
+    plCatsOpen(); await new Promise(z => setTimeout(z, 50));
+    window.__toasts = []; document.getElementById('pl-newcat').value = 'семья'; await plCatAdd(); r.dup = window.__toasts.slice();
+    document.getElementById('pl-newcat-e').value = '🎸'; document.getElementById('pl-newcat').value = 'Музыка'; await plCatAdd();
+    r.added = __plDB.cats.find(c => c.name === 'Музыка');
+    const k = __plDB.cats.find(c => c.name === 'Карьера');
+    PL.fCat = k.id;
+    await plCatSet(k.id, 'archived_at', 1);
+    r.filterReset = PL.fCat === 'all';
+    pd2Close(); plTaskOpen(null); await new Promise(z => setTimeout(z, 80));
+    r.newOpts = [...document.querySelectorAll('#seldd-pl-cat .dd-opt')].map(o => o.dataset.l);
+    pd2Close(); plTaskOpen('t4'); await new Promise(z => setTimeout(z, 80));
+    r.oldOpt = [...document.querySelectorAll('#seldd-pl-cat .dd-opt')].map(o => o.dataset.l).find(l => /Карьера/.test(l));
+    r.oldCur = document.getElementById('pl-cat').value === k.id;
+    pd2Close();
+    const z = __plDB.cats.find(c => c.name === 'Здоровье');
+    plCatsOpen(); await new Promise(q => setTimeout(q, 50));
+    const btn = [...document.querySelectorAll('#pl-set .pl-catrow')].find(x => x.querySelector('.pl-sname').value === 'Здоровье').querySelector('.pl-sdel');
+    await plCatDel(z.id, btn); r.armed = btn.textContent; r.still = !!__plDB.cats.find(c => c.id === z.id);
+    await plCatDel(z.id, btn); r.deleted = !__plDB.cats.find(c => c.id === z.id) && __plDB.tasks.every(t => t.category_id !== z.id);
+    pd2Close();
+    return r;
+  });
+  ok('сферу-двойника (без учёта регистра) не завести — понятная подсказка', J.dup.some(t => /уже есть/.test(t)), J.dup);
+  ok('новая сфера — с эмодзи и цветом из палитры', J.added && J.added.emoji === '🎸' && /^#[0-9A-F]{6}$/i.test(J.added.color), J.added);
+  ok('сфера ушла в архив — выбранный по ней фильтр сброшен', J.filterReset, J);
+  ok('в новой задаче архивной сферы нет', !J.newOpts.some(l => /Карьера/.test(l)), J.newOpts);
+  ok('у старой задачи она осталась, с пометкой «в архиве»', J.oldCur && /в архиве/.test(J.oldOpt || ''), J);
+  ok('удаление сферы — со второго нажатия, с числом задач без сферы', J.still && /без сферы/.test(J.armed) && J.deleted, J);
+
+  console.log('\n[K] статистика (числа — на бумаге, см. шапку)');
+  await page.evaluate(async ([s, now]) => { await (0, eval)('(' + s + ')')(); PL.nowOverride = now; await plLoad(true); }, [seed.toString(), NOW]);
+  const K = await page.evaluate(() => {
+    const s7 = plStats(plNow(), 7), s30 = plStats(plNow(), 30);
+    plSetView('stats'); plSetPeriod(7);
+    const kpis = [...document.querySelectorAll('.pl-kpi')].map(k => k.querySelector('.pl-kpi-v').textContent.trim());
+    const ctx = [...document.querySelectorAll('.pl-kpi')].map(k => k.querySelector('.pl-kpi-c').textContent.trim());
+    return { s7: Object.assign({}, s7, { byCat: undefined, byDay: s7.byDay.length }), byCat: s7.byCat, s30: { done: s30.done, created: s30.created, cd: s30.createdDone, lead: s30.lead }, kpis, ctx };
+  });
+  ok('за 7 дней сделано 3', K.s7.done === 3, K.s7);
+  ok('создано 5, из них сделано 2 — 40%', K.s7.created === 5 && K.s7.createdDone === 2 && /40%/.test(K.ctx[1]), K);
+  ok('вовремя 2 из 3 со сроком — 67% (минута в минуту — вовремя)', K.s7.onTime === 2 && K.s7.withDue === 3 && K.kpis[2] === '67%', K);
+  ok('медиана до выполнения 30 ч — «1 д 6 ч»', K.s7.lead === 30 * 36e5 && K.kpis[3] === '1 д 6 ч', K);
+  ok('просрочено 2, открыто 4', K.s7.overdue === 2 && K.s7.open === 4, K.s7);
+  ok('по дням недели: ср 1, чт 1, пт 1', JSON.stringify(K.s7.byWd) === '[0,0,1,1,1,0,0]', K.s7.byWd);
+  ok('серия 2 дня, лучшая 2', K.s7.streak === 2 && K.s7.best === 2 && /^2 дня$/.test(K.kpis[5]), K);
+  ok('по сферам: Карьера 2 сделано / 1 открыта, Здоровье 1 / 1, Семья 0 / 1, без сферы 0 / 1',
+    JSON.stringify(Object.keys(K.byCat).map(k => [k === '_none' ? 'none' : 'x', K.byCat[k].done, K.byCat[k].open]).sort()) === JSON.stringify([['none', 0, 1], ['x', 0, 1], ['x', 1, 1], ['x', 2, 1]]), K.byCat);
+  ok('последние 7 дней — 7 столбиков', K.s7.byDay === 7, K.s7.byDay);
+  ok('за 30 дней: сделано 5, создано 9, из них сделано 5, медиана 30 ч', K.s30.done === 5 && K.s30.created === 9 && K.s30.cd === 5 && K.s30.lead === 30 * 36e5, K.s30);
+
+  console.log('\n[L] чужой html не исполняется');
+  const L = await page.evaluate(async () => {
+    window.__x = 0;
+    const db = __plDB;
+    db.tasks.push({ id: 'tx', title: '<img src=x onerror="window.__x=1">', column_id: db.cols[0].id, category_id: db.cats[0].id, subtasks: [{ id: 's', title: '<img src=y onerror="window.__x=2">', done: false }],
+      links: [{ name: 'зло', url: 'javascript:window.__x=3' }], description: '<p>ok<img src=z onerror="window.__x=4"></p>', pos: -5000, created_at: new Date().toISOString(), completed_at: null });
+    db.cats[0].name = '<b onmouseover=x>Семья</b>'; db.cols[1].name = '<i>Сегодня</i>';
+    await plLoad(true); plSetView('board'); await new Promise(z => setTimeout(z, 300));
+    plTaskOpen('tx'); await new Promise(z => setTimeout(z, 400));
+    const lnk = [...document.querySelectorAll('#pl-links a')].length;
+    pd2Close();
+    return { x: window.__x, title: (document.querySelector('.pl-card[data-tid="tx"] .pl-ct') || {}).textContent, imgs: document.querySelectorAll('.pl-wrap img').length, lnk,
+      col: [...document.querySelectorAll('.pl-cname')].some(e => e.textContent === '<i>Сегодня</i>') };
+  });
+  ok('название с html показано текстом, код не выполнился', L.x === 0 && L.title === '<img src=x onerror="window.__x=1">' && L.imgs === 0, L);
+  ok('ссылка javascript: в окне задачи — не ссылка', L.lnk === 0, L);
+  ok('названия колонок и сфер — тоже текстом', L.col, L);
+
+  ok('ошибок страницы нет', errs.length === 0, errs);
+  console.log('\n' + pass + ' ok · ' + fail + ' fail');
+  await b.close();
+  process.exit(fail ? 1 : 0);
+})();

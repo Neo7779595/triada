@@ -1,0 +1,46 @@
+/* Память вместо базы для проб Планёрки: те же правила, что в миграции
+   20261210235000_planner_core (дата выполнения — по колонке «готово»,
+   из «готово» в «готово» дата не меняется, снятие пометки — не сделано).
+   Подключается в пробе через page.evaluate(fs.readFileSync(...)). */
+// память вместо базы: те же правила, что в миграции (дата выполнения по колонке «готово»)
+window.__plFake = function(seed){
+  const db={cols:[],cats:[],tasks:[]}; let n=0; const id=()=>'id'+(++n);
+  const now=()=>new Date(window.__plNow||Date.now()).toISOString();
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const colOf=cid=>db.cols.find(c=>c.id===cid);
+  window.__plDB=db; window.__plCalls=[];
+  const io={
+    async load(){ window.__plCalls.push(['load']); return clone(db); },
+    async bootstrap(t){ window.__plCalls.push(['bootstrap',t]);
+      if(!db.cols.some(c=>c.kind==='inbox')){
+        const names={gtd:['Следующие','Жду','Когда-нибудь','Готово'],time:['Сегодня','На неделе','Позже','Готово']}[t]||['Сегодня','В работе','Готово'];
+        db.cols.push({id:id(),kind:'inbox',name:'Входящие',idx:0,is_done:false,color:'#8A8FFF',icon:null,wip_limit:null,created_at:now()});
+        names.forEach((nm,i)=>db.cols.push({id:id(),kind:'custom',name:nm,idx:i+1,is_done:i===names.length-1,color:i===names.length-1?'#43D88C':null,icon:null,wip_limit:null,created_at:now()}));
+        if(!db.cats.length) [['Семья','👨‍👩‍👧','#F2785C'],['Карьера','💼','#6AA9FF'],['Здоровье','🏃','#43D88C'],['Финансы','💰','#E3B567'],['Учёба','📚','#8A8FFF'],['Отдых','🌴','#37E6C8']]
+          .forEach((c,i)=>db.cats.push({id:id(),name:c[0],emoji:c[1],color:c[2],idx:i,archived_at:null,created_at:now()}));
+      } return clone(db.cols); },
+    async addTask(r){ window.__plCalls.push(['addTask',clone(r)]); const c=colOf(r.column_id); if(!c) throw new Error('planner_column_not_yours');
+      const t=Object.assign({id:id(),category_id:null,description:null,subtasks:[],links:[],due_date:null,due_time:null,priority:null,difficulty:null,pos:0},r,{created_at:now(),column_since:now(),completed_at:c.is_done?now():null});
+      db.tasks.push(t); return clone(t); },
+    async updTask(i,p){ window.__plCalls.push(['updTask',i,clone(p)]); const t=db.tasks.find(x=>x.id===i); if(!t) throw new Error('not found');
+      const was=colOf(t.column_id); Object.assign(t,p);
+      if(p.column_id && p.column_id!==was.id){ const c=colOf(t.column_id); t.column_since=now(); t.completed_at=c.is_done?((was.is_done&&t.completed_at)?t.completed_at:now()):null; }
+      return clone(t); },
+    async delTask(i){ window.__plCalls.push(['delTask',i]); db.tasks=db.tasks.filter(x=>x.id!==i); },
+    async addCol(r){ window.__plCalls.push(['addCol',clone(r)]); if(db.cols.length>=20) throw new Error('planner_too_many_columns');
+      const c=Object.assign({id:id(),kind:'custom',is_done:false,color:null,icon:null,wip_limit:null,created_at:now()},r); db.cols.push(c); return clone(c); },
+    async updCol(i,p){ window.__plCalls.push(['updCol',i,clone(p)]); const c=colOf(i); Object.assign(c,p);
+      if('is_done' in p) db.tasks.filter(t=>t.column_id===i).forEach(t=>{ t.completed_at=c.is_done?(t.completed_at||t.column_since):null; });
+      return clone(c); },
+    async delCol(i,tg){ window.__plCalls.push(['delCol',i,tg]); const inbox=db.cols.find(c=>c.kind==='inbox'); const to=colOf(tg||inbox.id);
+      db.tasks.filter(t=>t.column_id===i).forEach(t=>{ const was=colOf(i); t.column_id=to.id; t.column_since=now(); t.completed_at=to.is_done?((was.is_done&&t.completed_at)?t.completed_at:now()):null; });
+      db.cols=db.cols.filter(c=>c.id!==i); },
+    async reorderCols(ids){ window.__plCalls.push(['reorderCols',ids.slice()]); ids.forEach((x,k)=>{ const c=colOf(x); c.idx=c.kind==='inbox'?0:k; }); return clone(db.cols); },
+    async addCat(r){ window.__plCalls.push(['addCat',clone(r)]); if(db.cats.some(c=>!c.archived_at&&c.name.toLowerCase()===r.name.toLowerCase())) throw new Error('duplicate key value violates unique constraint "planner_categories_name"');
+      const c=Object.assign({id:id(),archived_at:null,created_at:now()},r); db.cats.push(c); return clone(c); },
+    async updCat(i,p){ window.__plCalls.push(['updCat',i,clone(p)]); const c=db.cats.find(x=>x.id===i); Object.assign(c,p); return clone(c); },
+    async delCat(i){ window.__plCalls.push(['delCat',i]); db.cats=db.cats.filter(c=>c.id!==i); db.tasks.forEach(t=>{ if(t.category_id===i) t.category_id=null; }); }
+  };
+  window.PL_IO=io;
+  return io;
+};
