@@ -33,6 +33,7 @@ const enter = (role) => {
   window.tMe = () => (role === 'member'
     ? { id: 'u2', full_name: 'Вася', role: 'member', agency_id: 'AG', permissions: { projects: { view: true } } }
     : role === 'bare' ? { id: 'u3', full_name: 'Петя', role: 'member', agency_id: 'AG', permissions: {} }
+    : role === 'client' ? { id: 'u9', full_name: 'Клиент', role: 'client', agency_id: 'AG' }
     : { id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
   window.ME = window.tMe();
   document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
@@ -85,6 +86,15 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('и сотрудник с правом только на проекты — тоже', A.shown && A.view, A);
   ok('она стоит перед «Проектами» и называется «Планёрка»', A.order && A.title === 'Планёрка', A);
   ok('стартовый раздел сотрудника — по-прежнему рабочий, а не Планёрка', A.first === 'projects', A);
+  const AC = await page.evaluate(async () => {
+    window.__plEnter('client'); __plFake(); __plCalls.length = 0; PL.loaded = false; PL.err = '';
+    const r = { clNav: !!document.querySelector('#app-cl [data-m="planner"], #app-cl [onclick*="planner"]'), view: agCanView('planner') };
+    renderPlanner(); await new Promise(z => setTimeout(z, 200));
+    r.calls = __plCalls.map(c => c[0]); r.board = !!document.querySelector('#content-ag .pl-board, #content-ag .pl-tpl');
+    return r;
+  });
+  ok('у клиента Планёрки нет: ни пункта в кабинете, ни права на раздел', !AC.clNav && AC.view === false, AC);
+  ok('даже открытая в обход меню, Планёрка у клиента ничего не грузит и не показывает', AC.calls.length === 0 && !AC.board, AC);
 
   console.log('\n[B] первый вход — шаблон доски');
   const B = await page.evaluate(async () => {

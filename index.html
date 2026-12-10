@@ -51815,6 +51815,7 @@ function plReplaceTask(row){ PL.ver=(PL.ver||0)+1; const i=PL.tasks.findIndex(t=
 /* применяется только самый свежий ответ: более ранний запрос, вернувшийся
    позже, свежие данные не затрёт; ответ, начатый до выхода, — тоже */
 async function plLoad(force){
+  if(!plAllowed()) return;
   if(PL.loading && !force) return PL.loading;
   const seq=PL.seq=(PL.seq||0)+1, gen=PL.gen||0, uid=plUid();
   const job=(async()=>{
@@ -51839,6 +51840,8 @@ function plForget(){
   _plPlainCache.clear();
 }
 function plUid(){ const me=(window.tMe&&window.tMe())||null; return me&&me.id?String(me.id):''; }
+/* Планёрка — только для сотрудников: клиенту её не показываем и не грузим (база тоже не пустит) */
+function plAllowed(){ const me=(window.tMe&&window.tMe())||null; return !!(me&&me.id&&me.role!=='client'); }
 function plOnScreen(){ return (typeof _agCurModule==='function')&&_agCurModule()==='planner'; }
 function plRerender(){ if(plOnScreen()) plPaint(); }
 
@@ -51865,6 +51868,7 @@ function plEnter(){
 function renderPlanner(){
   const host=document.getElementById('content-ag'); if(!host) return;
   if(PL.loaded && PL.uid!==plUid()) plForget();                               // в этой вкладке вошёл другой человек — чужое не показываем
+  if(!plAllowed()){ plForget(); host.innerHTML='<div class="pl-wrap"><div class="modph"><h3>Планёрка — для сотрудников агентства</h3><p>Личные дела ведут сотрудники; в кабинете клиента этого раздела нет.</p></div></div>'; return; }
   if(!PL.loaded){
     host.innerHTML='<div class="pl-wrap"><div class="modph"><h3>'+(PL.err?'Не удалось загрузить Планёрку':'Загружаем Планёрку…')+'</h3><p>'
       +(PL.err?'Проверьте связь и попробуйте ещё раз. <button type="button" class="btn-ghost pl-retry" onclick="plRetry()">Повторить</button>':'Личные дела, сферы и статистика.')+'</p></div></div>';
