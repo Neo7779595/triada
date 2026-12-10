@@ -50971,9 +50971,11 @@ function dsrOnScreen(){ return !!document.querySelector('#ov-pd2 .modal.dsr'); }
 function dsrCanEdit(p){ return (typeof agCanEditProject==='function')?!!agCanEditProject(p):true; }
 
 /* ——— очистка разметки ———
-   Единственный источник html здесь — contenteditable и буфер обмена, то есть
-   всё, что человек скопировал из Word, почты или с сайта. Доверять этому нельзя:
-   держим белый список тегов, остальное разворачиваем, опасное выбрасываем. */
+   Источники html здесь — contenteditable, буфер обмена (всё, что скопировали
+   из Word, почты или с сайта) и база: projects.dossier можно записать и в обход
+   окна. Доверять нельзя ничему: чистим при чтении, в правке, при вставке и в
+   проверке «есть ли досье» — белый список тегов, остальное разворачиваем,
+   опасное выбрасываем. Разбор — только в «мёртвом» документе. */
 const DSR_KEEP={P:1,H1:1,H2:1,H3:1,UL:1,OL:1,LI:1,BLOCKQUOTE:1,STRONG:1,B:1,EM:1,I:1,U:1,S:1,A:1,BR:1,HR:1};
 const DSR_KILL={SCRIPT:1,STYLE:1,IFRAME:1,OBJECT:1,EMBED:1,LINK:1,META:1,NOSCRIPT:1,SVG:1,IMG:1,VIDEO:1,AUDIO:1,FORM:1,INPUT:1,BUTTON:1,TEXTAREA:1,SELECT:1,TABLE:1,CANVAS:1};
 function dsrClean(html){
@@ -51029,8 +51031,7 @@ function dsrClean(html){
   const out=box.innerHTML.trim();
   /* Пустые абзацы внутри текста — это осмысленные пустые строки, их не трогаем.
      А вот документ, где вообще нет ни буквы, ни списка, ни линейки, — пустой. */
-  const probe=document.createElement('div'); probe.innerHTML=out;
-  if(!(probe.textContent||'').trim() && !probe.querySelector('hr,li,img')) return '';
+  if(!(box.textContent||'').trim() && !box.querySelector('hr,li')) return '';      // повторный разбор не нужен — смотрим сам box
   return out;
 }
 
