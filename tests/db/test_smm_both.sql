@@ -33,6 +33,10 @@ select t4('владелец чужого агентства режим не вк
 reset role;
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000072', false);
 select t4('клиент режим сам не включает', (select prs_set_view('70000000-0000-0000-0000-000000000007', 'smm', 'both')) is null);
+select t4('и в обход функции, через своё представление проекта, — тоже', refused($q$update client_projects set client_views = '{"smm":"both"}' where id = '70000000-0000-0000-0000-000000000007'$q$));
+select t4('скрытые разделы через представление не открывает', refused($q$update client_projects set cl_hidden = '[]' where id = '70000000-0000-0000-0000-000000000007'$q$));
+select t4('и проект через представление не удаляет', refused($q$delete from client_projects where id = '70000000-0000-0000-0000-000000000007'$q$));
+select t4('а читать своё представление может', (select count(*) from client_projects) = 1);
 reset role;
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000071', false);
 select t4('владелец включает SMM «Отчёты и PDF» функцией', (select prs_set_view('70000000-0000-0000-0000-000000000007', 'smm', 'both')->>'smm') = 'both');

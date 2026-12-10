@@ -56532,7 +56532,7 @@ function prsForget(){
      того, кто войдёт следом. */
   PRS_VIEW.open = (PRS_VIEW.open | 0) + 1;
   try{ prsDeckDrop(); }catch(_){}
-  PRS_VIEW.cl = null; PRS_VIEW.clPass = null; PRS_VIEW.clTab = {}; PRS_VIEW.clPassTab = {};
+  PRS_VIEW.cl = null; PRS_VIEW.clPass = null; PRS_VIEW.clTab = {}; PRS_VIEW.clPassTab = {}; PRS_VIEW.clSmm = {};
   PRS_VIEW.parts = {}; PRS_VIEW.partsOrder = [];
   for(const id of Object.keys(PRS_VIEW.cache)){ const pr = PRS_VIEW.cache[id]; if(pr) pr.then(u => { try{ URL.revokeObjectURL(u); }catch(_){} }, () => {}); }
   PRS_VIEW.cache = {}; PRS_VIEW.order = [];
@@ -56841,24 +56841,24 @@ function prsClSmmHead(n, extra){
 function prsClSmmBlock(list){ return prsClSmmHead(list.length) + prsClSmmCards(list); }
 /* «Отчёты и PDF»: клиент сам переключается между отчётами платформы и PDF.
    Первыми — отчёты платформы (живая статистика в кабинете); дальше помним выбор. */
-function prsClSmmKey(){ return 'prs-cl-smm:' + ((window.CLP && window.CLP.id) || ''); }
-function prsClSmmWant(){
-  const pid = (window.CLP && window.CLP.id) || '';
+function prsClPid(){ return (window.CLP && window.CLP.id) || ''; }
+function prsClSmmKey(pid){ return 'prs-cl-smm:' + pid; }
+function prsClSmmWant(pid){
   let k = PRS_VIEW.clSmm[pid];
-  if(!k){ try{ k = localStorage.getItem(prsClSmmKey()); }catch(_){ k = null; } }
+  if(!k){ try{ k = localStorage.getItem(prsClSmmKey(pid)); }catch(_){ k = null; } }
   return k==='pdf' ? 'pdf' : 'report';
 }
 function prsClSmmBoth(repHTML, nRep, list){
-  const k = prsClSmmWant();
+  const k = prsClSmmWant(prsClPid());
   const tabs = [['report','Отчёты платформы',nRep],['pdf','PDF',list.length]].map(([v,l,n]) =>
-    `<button type="button" role="tab" id="prs-smm-t-${v}" aria-selected="${v===k}" aria-controls="prs-smm-panel" class="${v===k?'on':''}" onclick="prsClSmmTab('${v}')">${l}<span class="ct">${n}</span></button>`).join('');
+    `<button type="button" role="tab" data-k="${v}" id="prs-smm-t-${v}" aria-selected="${v===k}" aria-controls="prs-smm-panel" class="${v===k?'on':''}" onclick="prsClSmmTab('${v}')">${l} <span class="ct">${n}</span></button>`).join('');
   return prsClSmmHead(nRep + list.length, `<div class="prs-smmsw"><div class="segm" role="tablist" aria-label="Вид SMM-отчётов">${tabs}</div></div>`)
     + `<div id="prs-smm-panel" role="tabpanel" aria-labelledby="prs-smm-t-${k}">${k==='pdf' ? prsClSmmCards(list) : repHTML}</div>`;
 }
 function prsClSmmTab(k){
-  const pid = (window.CLP && window.CLP.id) || '';
+  const pid = prsClPid();
   PRS_VIEW.clSmm[pid] = k==='pdf' ? 'pdf' : 'report';
-  try{ localStorage.setItem(prsClSmmKey(), PRS_VIEW.clSmm[pid]); }catch(_){}
+  try{ localStorage.setItem(prsClSmmKey(pid), PRS_VIEW.clSmm[pid]); }catch(_){}
   if(typeof renderClReports==='function') renderClReports();
 }
 function prsClSmmCards(list){

@@ -714,6 +714,9 @@ const SNAP = () => {
   ok('SMM-группа собрана из PDF', H.группы.some(g => /^SMM/.test(g)) && H.pdf === 2, H);
   ok('у каждого PDF подписан месяц', JSON.stringify(H.месяц) === '["Ноябрь 2026","Ноябрь 2026"]', H.месяц);
   ok('Performance-отчёт на месте', H.perf === 1, H.perf);
+  const Hm = await page.evaluate(async () => { clNav('overview'); await new Promise(r => setTimeout(r, 60));
+    return [...document.querySelectorAll('#content-cl .cl-rep-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()); });
+  ok('на главной в режиме «PDF» — Ads-отчёт и оба PDF: 3 строки', Hm.length === 3 && Hm.some(t => /Ads ноябрь/.test(t)) && Hm.filter(t => /SMM ноябрь, часть/.test(t)).length === 2, Hm);
   const Hn = await page.evaluate(() => { renderClShell(); return (document.querySelector('#app-cl .nav-i[data-cm="reports"] .ct') || {}).textContent; });
   ok('в меню отчётов то же число, что на странице: 3', Hn === '3', Hn);
 
@@ -742,7 +745,7 @@ const SNAP = () => {
     clNav('reports'); await new Promise(r => setTimeout(r, 60));
     const h = document.getElementById('content-cl'), pan = h.querySelector('#prs-smm-panel');
     return { kpi: /Ключевые показатели · последний SMM-отчёт/.test(h.textContent),
-      вкладки: [...h.querySelectorAll('.prs-smmsw button')].map(e => e.childNodes[0].textContent.trim() + ' ' + ((e.querySelector('.ct') || {}).textContent || '')),
+      вкладки: [...h.querySelectorAll('.prs-smmsw button')].map(e => e.textContent.replace(/\s+/g, ' ').trim()),
       on: (h.querySelector('.prs-smmsw button.on') || {}).textContent || '', sel: (h.querySelector('.prs-smmsw button[aria-selected="true"]') || {}).id || '',
       вПанели: pan ? { отчёты: pan.querySelectorAll('.crep:not(.prs-crep)').length, pdf: pan.querySelectorAll('.prs-crep').length, smmT: /SMM · Декабрь 2026/.test(pan.textContent) } : null,
       perf: [...h.querySelectorAll('.crep:not(.prs-crep)')].filter(e => /Ads ноябрь/.test(e.textContent)).length,
@@ -756,8 +759,7 @@ const SNAP = () => {
   ok('первыми открыты отчёты платформы', /^Отчёты платформы/.test(SB1.on) && SB1.sel === 'prs-smm-t-report' && SB1.вПанели.отчёты === 1 && SB1.вПанели.pdf === 0 && SB1.вПанели.smmT, SB1);
   ok('в шапке SMM — все три отчёта', /3 отчёта/.test(SB1.шапка), SB1.шапка);
   ok('Performance-отчёт вне переключателя', SB1.perf === 1, SB1);
-  await page.waitForTimeout(900); await page.screenshot({ path: '/tmp/work/shot_prs_smm_both.png' });
-  await page.evaluate(() => document.querySelector('#content-cl .prs-smmsw button[aria-controls="prs-smm-panel"]:not(.on)').click());
+  await page.evaluate(() => document.querySelector('#content-cl .prs-smmsw button[data-k="pdf"]').click());
   await page.waitForTimeout(80);
   const SB2 = await BOTH();
   ok('«PDF» показывает оба PDF-отчёта, отчёт платформы скрыт', /^PDF/.test(SB2.on) && SB2.вПанели.pdf === 2 && SB2.вПанели.отчёты === 0 && SB2.sel === 'prs-smm-t-pdf', SB2);
