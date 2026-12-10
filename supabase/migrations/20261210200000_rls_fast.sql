@@ -1,0 +1,70 @@
+-- Быстрые правила доступа. Кто что видит — не меняется ни для одной роли.
+--
+-- Правила вызывали проверки на каждую строку: «видит ли человек проект»
+-- (can_see_project — три чтения профиля и команды), «клиент ли он проекта»
+-- (is_client_of), роль и права (is_super, my_agency, can_view…). У истории
+-- задач DETROYD это ~1 400 строк × десяток вызовов: 0,23 с на запрос, а таких
+-- запросов при входе и после каждой правки — пять-семь.
+--
+-- Теперь всё, что зависит только от вошедшего человека, считается один раз на
+-- запрос (подзапрос `(SELECT f())` Postgres вычисляет один раз), а проверка
+-- проекта — сравнением с готовым списком его проектов:
+--   can_see_project(x) → (SELECT rls_scope_all()) OR COALESCE(x = ANY((SELECT rls_member_projects())::uuid[]), false)
+--   is_client_of(x)    → COALESCE(x = ANY((SELECT rls_client_projects())::uuid[]), false)
+-- Это то же самое по смыслу: can_see_project = «обходит ограничение» ИЛИ
+-- «видит все проекты» ИЛИ «состоит в команде проекта»; is_client_of = «клиент
+-- проекта». COALESCE даёт false там, где раньше был false (проект не указан).
+--
+-- Правила переписываются по тексту, поэтому миграция охватывает все правила
+-- схемы public, а повторный запуск ничего не меняет: обёрнутое `SELECT f()`
+-- второй раз не оборачивается.
+
+create or replace function public.rls_scope_all() returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select public.can_bypass_project_scope() or public.my_project_scope() = 'all'
+$$;
+
+create or replace function public.rls_member_projects() returns uuid[]
+language sql stable security definer set search_path to 'public' as $$
+  select coalesce(array_agg(pm.project_id), '{}'::uuid[]) from public.project_members pm where pm.member_id = auth.uid()
+$$;
+
+create or replace function public.rls_client_projects() returns uuid[]
+language sql stable security definer set search_path to 'public' as $$
+  select coalesce(array_agg(p.id), '{}'::uuid[]) from public.projects p where p.client_id = auth.uid()
+$$;
+
+-- Отдают только данные самого вошедшего — как и функции, которые они заменяют.
+grant execute on function public.rls_scope_all(), public.rls_member_projects(), public.rls_client_projects() to public;
+
+create or replace function public._rls_fast(e text) returns text
+language plpgsql immutable as $$
+declare r text := e;
+begin
+  if r is null then return null; end if;
+  r := regexp_replace(r, '(^|[^A-Za-z0-9_.])(?:public\.)?can_see_project\(([A-Za-z0-9_.]+)\)',
+    '\1((SELECT public.rls_scope_all()) OR COALESCE((\2 = ANY ((SELECT public.rls_member_projects())::uuid[])), false))', 'g');
+  r := regexp_replace(r, '(^|[^A-Za-z0-9_.])(?:public\.)?is_client_of\(([A-Za-z0-9_.]+)\)',
+    '\1COALESCE((\2 = ANY ((SELECT public.rls_client_projects())::uuid[])), false)', 'g');
+  r := regexp_replace(r,
+    '(^|[^A-Za-z0-9_.])(?<!SELECT )((?:public\.)?(?:is_super|my_agency|my_agency_id|my_role)\(\)|auth\.uid\(\)|(?:public\.)?(?:can_view|can_edit)\(''[A-Za-z0-9_]+''(?:::text)?\))',
+    '\1(SELECT \2)', 'g');
+  return r;
+end $$;
+
+do $$
+declare p record; nq text; nc text;
+begin
+  for p in select schemaname, tablename, policyname, qual, with_check from pg_policies where schemaname = 'public' loop
+    nq := public._rls_fast(p.qual);
+    nc := public._rls_fast(p.with_check);
+    if nq is distinct from p.qual then
+      execute format('alter policy %I on %I.%I using (%s)', p.policyname, p.schemaname, p.tablename, nq);
+    end if;
+    if nc is distinct from p.with_check then
+      execute format('alter policy %I on %I.%I with check (%s)', p.policyname, p.schemaname, p.tablename, nc);
+    end if;
+  end loop;
+end $$;
+
+drop function public._rls_fast(text);
