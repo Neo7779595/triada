@@ -36266,11 +36266,12 @@ function pdNewReport(forceKind){
   const isSMM=pd2Rep==='SMM';
   const segBlock=forceKind?'':`<div class="fld"><label>Тип отчёта</label><div class="st-seg" style="grid-template-columns:repeat(2,1fr)" id="pd2-rtseg">${[['PERF','Performance','var(--accent)'],['SMM','SMM','#8A8FFF']].map(([k,l,c])=>`<button class="${k===pd2Rep?'on':''}" data-rt="${k}" onclick="pd2RepType('${k}')"><span class="d" style="background:${c}"></span>${l}</button>`).join('')}</div></div>`;
   const heading=forceKind?(isSMM?'Новый SMM-отчёт':'Новый Facebook Ads отчёт'):'Новый отчёт';
-  pd2Open(`<div class="modal" style="max-width:560px">
+  pd2Open(`<div class="modal" style="max-width:620px">
     <div class="modal-h"><h3>${heading}</h3><p>${PROJECTS[pdIdx].name} · опубликовать клиенту</p></div>
     <div class="modal-b">
       ${segBlock}
-      <div class="fld2"><div class="fld"><label>Период</label><input id="pd2-period" placeholder="напр. Июнь 2026"></div><div class="fld"><label>Заголовок</label><input id="pd2-title" placeholder="авто, если пусто"></div></div>
+      ${smgModalHTML()}
+      <div class="fld2"><div class="fld"><label>Период</label><input id="pd2-period" placeholder="напр. Июнь 2026" oninput="smgPeriodTouched()"></div><div class="fld"><label>Заголовок</label><input id="pd2-title" placeholder="авто, если пусто"></div></div>
       <div id="pd2-perf" style="display:${isSMM?'none':''}">
         <div class="fld2"><div class="fld"><label>Рост выручки</label><input id="rp-rost" placeholder="↑ 6%"></div><div class="fld"><label>Трафик Δ</label><input id="rp-traf" placeholder="↑ 1 280 чек."></div></div>
         <div class="fld2"><div class="fld"><label>Ср. чек Δ</label><input id="rp-chek" placeholder="↑ 900 сум"></div><div class="fld"><label>Выручка факт</label><input id="rp-fakt" placeholder="5 715 550 500 сум"></div></div>
@@ -36278,11 +36279,15 @@ function pdNewReport(forceKind){
       </div>
       <div class="fld" id="pd2-note-wrap" style="display:${isSMM?'none':''}"><label>Вывод (необязательно)</label><textarea id="rp-note" placeholder="Ключевой вывод и рекомендация…"></textarea></div>
     </div>
-    <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pdSaveReport()">Опубликовать</button></div>
+    <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" id="pd2-go" onclick="pdSaveReport()">Опубликовать</button></div>
   </div>`);
+  smgModalInit();
 }
-function pd2RepType(v){pd2Rep=v;document.querySelectorAll('#pd2-rtseg button').forEach(b=>b.classList.toggle('on',b.dataset.rt===v)); const pf=document.getElementById('pd2-perf'), nt=document.getElementById('pd2-note-wrap'); if(pf)pf.style.display=v==='PERF'?'':'none'; if(nt)nt.style.display=v==='SMM'?'none':''; }
-function pdSaveReport(){
+function pd2RepType(v){pd2Rep=v;document.querySelectorAll('#pd2-rtseg button').forEach(b=>b.classList.toggle('on',b.dataset.rt===v)); const pf=document.getElementById('pd2-perf'), nt=document.getElementById('pd2-note-wrap'); if(pf)pf.style.display=v==='PERF'?'':'none'; if(nt)nt.style.display=v==='SMM'?'none':''; smgModalSync(); }
+async function pdSaveReport(){
+  /* SMM из таблицы: первая кнопка читает таблицу и показывает, что нашлось,
+     вторая — публикует. Ручной путь и Facebook Ads идут как раньше. */
+  if(pd2Rep==='SMM' && _smg.mode==='gs'){ if(_smg.res && _smg.res.items.length) return smgPublish(); return smgLoad(); }
   const period=_v('pd2-period')||'';
   const title=_v('pd2-title')||`${pd2Rep==='PERF'?'Performance':'SMM'}${period?' · '+period:''}`;
   const kind=pd2Rep;
@@ -36294,16 +36299,13 @@ function pdSaveReport(){
     payload.period=period;
   }
   if(window.tReportAdd){
-    window.tReportAdd(PROJECTS[pdIdx].id,{title,kind,payload});
-    // SMM: сразу открыть редактор данных, чтобы пользователь не жал «Открыть» вручную
-    if(kind==='SMM'){
-      setTimeout(function(){
-        const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
-        if(!p||!p._reports||!p._reports.length) return;
-        const newest=p._reports.find(function(r){return r&&r.kind==='SMM';});
-        if(newest && typeof openSMM==='function') openSMM(newest);
-      },80);
-    }
+    /* SMM: сразу открыть редактор данных, чтобы пользователь не жал «Открыть»
+       вручную. Открываем строку, которую вернул сервер, а не временную копию:
+       раньше редактор открывался через 80 мс на «tmp_…», и автосейв каждой
+       правки отбивался «Секунду — отчёт ещё сохраняется» — введённое в первой
+       сессии в базу не попадало. */
+    const row=await window.tReportAdd(PROJECTS[pdIdx].id,{title,kind,payload});
+    if(kind==='SMM' && row && row.id!=null && typeof openSMM==='function' && !document.getElementById('ov-smm').classList.contains('on')) openSMM(row);
   }
   else { pd2Close(); toast('Нужен бэкенд'); }
 }
@@ -36377,6 +36379,10 @@ function smmNormalize(payload){
     b.posts=Array.isArray(p.posts)?p.posts:[];
     b.rubrics=Array.isArray(p.rubrics)?p.rubrics:[];
   }
+  /* Откуда собран отчёт (Google Таблица и даты). Без этой строки источник
+     терялся бы при первом же открытии: редактор сохраняет то, что вернул
+     нормализатор. Ключ есть только у отчётов из таблицы. */
+  if(p.source && typeof p.source==='object' && !Array.isArray(p.source)) b.source=p.source;
   return b;
 }
 
@@ -36466,7 +36472,9 @@ function smmReelRates(r){
 
 /* авто-агрегация рубрик из рилсов (ER с учётом репостов); ручные рубрики сохраняются */
 function aggregateRubricsFromReels(payload){
-  const map={};
+  /* Без прототипа: рубрика — текст из таблицы, и «__proto__» в ней иначе
+     писал бы суммы в Object.prototype. */
+  const map=Object.create(null);
   (payload.reels||[]).concat(payload.posts||[]).forEach(r=>{
     if(!r.rubric) return;
     if(!map[r.rubric]) map[r.rubric]={name:r.rubric,posts:0,reach:0,views:0,likes:0,comments:0,saves:0,shares:0};
@@ -36474,9 +36482,11 @@ function aggregateRubricsFromReels(payload){
     e.posts++; e.reach+=(+r.reach||0); e.views+=(+r.views||0);
     e.likes+=(+r.likes||0); e.comments+=(+r.comments||0); e.saves+=(+r.saves||0); e.shares+=(+r.shares||0);
   });
+  /* Отчёт из таблицы без просмотров по публикациям: у рубрик «—», а не 0. */
+  const noV=smgIs(payload) && !(payload.reels||[]).concat(payload.posts||[]).some(r=>r && r.views!=null && r.views!=='');
   payload.rubrics=Object.keys(map).map(name=>{ const e=map[name];
     const er=e.reach>0?+(((e.likes+e.comments+e.saves+e.shares)/e.reach)*100).toFixed(2):0;
-    return {name:e.name,posts:e.posts,reach:e.reach,views:e.views,likes:e.likes,comments:e.comments,saves:e.saves,shares:e.shares,er};
+    return {name:e.name,posts:e.posts,reach:e.reach,views:noV?null:e.views,likes:e.likes,comments:e.comments,saves:e.saves,shares:e.shares,er};
   });
 }
 
@@ -36523,6 +36533,19 @@ function smmComputeGeneral(){
   if(posts.length){ m.posts_count=posts.length; m.posts_views=pv; m.posts_reach=pr; }
   else { pv=N(m.posts_views)||0; pr=N(m.posts_reach)||0; }   // старые отчёты: ручные агрегаты постов не обнуляем
   const tv=N(m.total_views), tr=N(m.total_reach);
+  /* Отчёт из Google Таблицы: просмотров по публикациям в шаблоне нет. Ноль
+     у Reels и постов значил бы «все просмотры — сторис», и презентация
+     сказала бы клиенту неправду. Разбивки нет — значит, пусто. */
+  if(smgIs(_smmCur) && !reels.concat(posts).some(r=>r && r.views!=null && r.views!=='')){
+    if(!_noRows){ m.reels_views=null; if(posts.length) m.posts_views=null; }
+    m.stories_views=null;
+    m.stories_reach = tr!=null ? Math.max(0, tr-rr-pr) : null;
+    m.content_total = (m.reels_count||0)+(m.posts_count||0)+(N(m.stories_count)||0);
+    m.frequency = (tr!=null && tr>0 && tv!=null) ? +(tv/tr).toFixed(2) : null;
+    const g0 = reels.reduce((a,r)=>a+(+r.gain||0),0) + posts.reduce((a,p)=>a+(+p.gain||0),0), man0=N(m.followers_manual);
+    m.followers = (man0!=null) ? man0 : (g0>0?g0:null);
+    return;
+  }
   m.stories_views = tv!=null ? Math.max(0, tv-rv-pv) : null;
   m.stories_reach = tr!=null ? Math.max(0, tr-rr-pr) : null;
   m.content_total = (m.reels_count||0)+(m.posts_count||0)+(N(m.stories_count)||0);
@@ -36692,7 +36715,7 @@ function smmRenderData(){
   smmComputeMetrics(); smmComputeGeneral();
   const m=_smmCur.metrics, has=v=>v!=null&&v!=='';
   const es=(n,tt,note,body)=>'<div class="smm-es"><div class="smm-es-h"><span class="n">'+n+'</span><span class="tt">'+tt+'</span><span class="sp"></span>'+(note?'<span class="smm-es-note">'+note+'</span>':'')+'</div>'+body+'</div>';
-  const STEPS=[
+  const ALL_STEPS=[
     {t:'Охват и просмотры',ico:'eye',hint:'Впиши общий охват и просмотры из статистики Instagram — Reels, посты и сторис разложатся сами.',done:has(m.total_reach)&&has(m.total_views),
       html:function(){return es('','Охват','всего — из статистики · сторис — остаток',smmReachBlockHTML())+es('','Просмотры','всего — из статистики · сторис — остаток',smmViewsBlockHTML());}},
     /* Reels, карусели и публикации заводятся одним списком: формат — свойство
@@ -36705,11 +36728,14 @@ function smmRenderData(){
       html:function(){return es('','Сторис','просмотры и охват — остаток от профиля',smmStoriesBlockHTML());}},
     {t:'Аудитория',ico:'users',hint:'Подписчики сейчас и прирост. Частоту посчитаю сам из охвата и просмотров.',done:has(m.subscribers_current),
       html:function(){return es('','Аудитория','частота и прирост — авто',smmAudienceBlockHTML());}},
-    {t:'Метрики и цели',ico:'target',hint:'ER, лайки, комментарии, репосты, сохранения уже посчитаны. Впиши новые цели на следующий период.',done:['er','lr','tr','shr','sr'].some(k=>has(_smmCur.goals[k])),
+    {id:'metrics',t:'Метрики и цели',ico:'target',hint:'ER, лайки, комментарии, репосты, сохранения уже посчитаны. Впиши новые цели на следующий период.',done:['er','lr','tr','shr','sr'].some(k=>has(_smmCur.goals[k])),
       html:function(){return '<div class="smm-mgrid" id="smm-mgrid">'+smmMetricCardsHTML(SMM_METRIC_DEFS)+'</div>';}},
-    {t:'Рубрики',ico:'tag',hint:'Рубрики собрались сами из публикаций. Проверь — и отчёт готов!',done:(_smmCur.rubrics||[]).length>0,
+    {id:'rubrics',t:'Рубрики',ico:'tag',hint:'Рубрики собрались сами из публикаций. Проверь — и отчёт готов!',done:(_smmCur.rubrics||[]).length>0,
       html:function(){return '<div class="smm-es" id="smm-rub-sec">'+smmRubricsSectionHTML()+'</div>';}}
   ];
+  /* Отчёт из Google Таблицы: публикации уже собраны, поэтому мастер короче —
+     что пришло из таблицы, затем то, чего в ней нет, затем цели и рубрики. */
+  const STEPS=smgIs(_smmCur)?smgWizardSteps(ALL_STEPS,es,has):ALL_STEPS;
   window._smmSteps=STEPS;
   if(_smmStep>STEPS.length-1)_smmStep=STEPS.length-1; if(_smmStep<0)_smmStep=0;
   const doneN=STEPS.filter(x=>x.done).length, pct=Math.round(100*doneN/STEPS.length), xp=smmXP();
@@ -36864,7 +36890,7 @@ function smmReelsListHTML(){
     const r=x.r;
     return '<div class="smm-rrow" onclick="smmReelModalOpen('+x.i+',\''+x.kind+'\')"><span class="rn">'+(n+1)+'</span>'
       +'<div class="rmain"><div class="rt">'+(_ddH(r.title)||smmFmtOne(x.fmt)+' #'+(n+1))+'</div>'
-      +'<div class="rm">'+smmFmtTag(x.fmt)+'<span class="erv">ER '+(r.er||0).toFixed(2)+'%</span><span>'+f(r.views)+' просм.</span>'+(r.rubric?'<span class="smm-rtag">'+_ddH(r.rubric)+'</span>':'')+'</div></div>'
+      +'<div class="rm">'+smmFmtTag(x.fmt)+'<span class="erv">ER '+(r.er||0).toFixed(2)+'%</span><span>'+((r.views==null&&r.reach!=null)?(f(r.reach)+' охв.'):(f(r.views)+' просм.'))+'</span>'+(r.rubric?'<span class="smm-rtag">'+_ddH(r.rubric)+'</span>':'')+'</div></div>'
       +'<button class="rdel" onclick="event.stopPropagation();smmReelDel('+x.i+',\''+x.kind+'\')" title="Удалить">×</button></div>';
   }).join('');
 }
@@ -37276,6 +37302,393 @@ async function smmSave(viaButton){
   else if(viaButton){ toast('Нужен бэкенд (Supabase не подключён)'); }
 }
 
+/* ═══ SMM-отчёт из Google Таблицы ═══
+   Контент-план у проекта один и вечный, шаблон общий для всех проектов:
+   строка = публикация, первая колонка — дата. Отчёт за период — это строки с
+   датой «с … по …», у которых уже есть цифры.
+
+   Читаем таблицу без Google-входа. При доступе «Все, у кого есть ссылка —
+   Читатель» Google отдаёт лист как CSV с открытым CORS. Расширять OAuth нельзя
+   (приложение на проверке), поэтому закрытую таблицу честно просим открыть по
+   ссылке. Сначала лист по имени «Контент-план», если не отдался — выгрузка
+   таблицы (первый лист или вкладка из ссылки). Пришедшее проверяем по шапке:
+   нужны «Дата» и «Охват» — иначе это не тот лист.
+
+   Отчёт собирается в той же схеме, что и мастер: reels / posts с форматом,
+   ставки — smmReelRates, итоги — smmComputeMetrics / smmComputeGeneral,
+   рубрики — aggregateRubricsFromReels. Поэтому карточки, презентация,
+   рейтинг, KPI, контент-аналитика и кабинет клиента читают его как обычный
+   отчёт. Сверху только payload.source (какая таблица и какие даты — чтобы
+   обновить) и у публикаций из таблицы: src:'gs', date и sheet{…} — поля
+   шаблона, которых в отчёте нет (опора, аудитория, хук, удержание…).
+   Просмотров в шаблоне нет: views остаётся пустым, а не нулём. */
+const SMG_SHEET='Контент-план';
+const SMG_MAX=5*1024*1024;                     // больше — это не контент-план
+const SMG_ITEMS=1000;                          // публикаций за один отчёт: больше — это не период, а ошибка в датах
+/* Колонки шаблона. Звёздочка — «начинается с»: у «Тип хука (Reels)» и
+   «Длительность, сек» хвост в скобках или после запятой может меняться. */
+const SMG_COLS=[['date','дата'],['date','дата публикации'],['title','тема'],['scenario','сценарий'],['rubric','рубрика'],
+  ['pillar','опора'],['audience','аудитория'],['goal','цель'],['format','формат'],['cta','целевое действие'],['actions','выполнили действие'],
+  ['reach','охват'],['views','просмотры'],['likes','лайки'],['comments','комментарии'],['saves','сохранения'],['shares','пересылки'],['shares','репосты'],
+  ['gain','подписки'],['gain','прирост подписчиков'],['profile_visits','переходы в профиль'],['hook','тип хука*'],['duration','длительность*'],
+  ['avg_watch','ср. время просмотра*'],['skip_rate','доля пропусков'],['retention','удержание*'],['label','метка'],['score','индекс эффективности'],
+  ['link','ссылка на публикацию'],['link','ссылка']];
+const SMG_TXT=['scenario','pillar','audience','goal','cta','hook','label'];
+const SMG_NUM=['actions','profile_visits','duration','avg_watch','skip_rate','retention','score'];
+let _smg={mode:'gs', csv:null, sheet:null, res:null, busy:false, perManual:false, seq:0, rbusy:false};
+
+function smgIs(pl){ return !!(pl && pl.source && pl.source.type==='gsheet'); }
+function smgPubl(n){ return n+' '+_plural(n,'публикация','публикации','публикаций'); }
+function smgIdOk(id){ return /^[A-Za-z0-9_-]{20,}$/.test(String(id||'')); }
+function smgSheetUrl(src){ return 'https://docs.google.com/spreadsheets/d/'+encodeURIComponent(src.id)+'/edit'+(src.gid!=null&&/^\d{1,12}$/.test(String(src.gid))?'#gid='+src.gid:''); }
+
+/* «10 559», «34,0», «78%» → число; пусто, «—» и текст → null. Таблица в
+   другой локали пишет тысячи через запятую или точку: «10,559» и
+   «1,234,567» — это тысячи, «1.234,5» — тысячи с дробью. Одна запятая с
+   одной-двумя цифрами после неё («34,0», «16,4») — дробь. */
+function smgNum(v){
+  let s=String(v==null?'':v).replace(/[\s\u00a0\u202f]/g,'').replace(/%$/,'');
+  if(!s) return null;
+  if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s=s.replace(/,/g,'');
+  else if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) && (s.indexOf(',')>0 || s.split('.').length>2)) s=s.replace(/\./g,'').replace(',','.');
+  else s=s.replace(',','.');
+  if(!/^\d{1,12}(\.\d+)?$/.test(s)) return null;   // отрицательных и астрономических счётчиков не бывает
+  return +s;
+}
+/* «01.11.2026» и «2026-11-01» → «2026-11-01». Даты через «/» не берём: в
+   американском формате это месяц/день, и ноябрь тихо стал бы январём. */
+function smgDate(v){
+  const s=String(v==null?'':v).trim(); let a, y, m, d;
+  if((a=/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/.exec(s))){ d=+a[1]; m=+a[2]; y=+a[3]; if(y<100) y+=2000; }
+  else if((a=/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T ])/.exec(s))){ y=+a[1]; m=+a[2]; d=+a[3]; }
+  else return null;
+  const t=new Date(y,m-1,d);
+  if(t.getFullYear()!==y||t.getMonth()!==m-1||t.getDate()!==d) return null;
+  return _iso(t);
+}
+function smgHeadKey(h){ return String(h==null?'':h).toLowerCase().replace(/ё/g,'е').replace(/[\s  ]+/g,' ').trim(); }
+/* Строка шапки — первая из верхних, где есть и «Дата», и «Охват». */
+function smgHead(rows){
+  for(let i=0;i<Math.min(rows.length,15);i++){
+    const keys=rows[i].slice(0,200).map(smgHeadKey), col={};
+    SMG_COLS.forEach(([k,pat])=>{
+      if(col[k]!=null) return;
+      const pre=pat.slice(-1)==='*', p=pre?pat.slice(0,-1):pat;
+      const ix=keys.findIndex(x=>pre?x.indexOf(p)===0:x===p);
+      if(ix>=0) col[k]=ix;
+    });
+    if(col.date!=null && col.reach!=null) return {at:i, col:col};
+  }
+  return null;
+}
+const SMG_ERR_HEAD='В таблице не нашёлся лист «Контент-план» с колонками «Дата» и «Охват». Проверьте, что ссылка ведёт на контент-план по шаблону.';
+/* Строки за период → публикации в схеме отчёта. Строки без даты — шаблонные
+   (в них только «Посмотреть») или недозаполненные; без охвата — ещё не вышли. */
+function smgParse(text, from, to){
+  const rows=adsParseCSV(text), h=smgHead(rows);
+  if(!h) return {err:SMG_ERR_HEAD, items:[], skip:{plan:0, nodate:0, fmt:0}};
+  const c=h.col, cell=(r,k)=>(c[k]==null||r[c[k]]==null)?'':String(r[c[k]]).trim();
+  const items=[], skip={plan:0, nodate:0, fmt:0};
+  for(let i=h.at+1;i<rows.length && i<h.at+20001;i++){
+    const r=rows[i];
+    const date=smgDate(cell(r,'date')), reach=smgNum(cell(r,'reach'));
+    if(!date){ if(reach!=null) skip.nodate++; continue; }
+    if(date<from || date>to) continue;
+    if(!(reach>0)){ skip.plan++; continue; }
+    /* Формат не из шаблона («Сторис», опечатка) — не угадываем: молча
+       записанный в посты, он менял бы охват и ER ленты. Пустой — пост. */
+    const fc=cell(r,'format'), fmt=fc?smmPasteFmtOf(fc):'post';
+    if(!fmt){ skip.fmt++; continue; }
+    const txt=k=>cell(r,k).slice(0,300), num=k=>smgNum(cell(r,k));
+    const lk=cell(r,'link');
+    const it={ src:'gs', date:date,
+      title:txt('title')||txt('scenario')||txt('rubric')||dpFmt(date),
+      link:/^https?:\/\/[^\s"'<>]+$/i.test(lk)?lk.slice(0,500):'', cover:'',
+      rubric:txt('rubric'), format:fmt,
+      views:num('views'), reach:reach, likes:num('likes'), comments:num('comments'),
+      saves:num('saves'), shares:num('shares'), gain:num('gain'),
+      er:0, lr:0, tr:0, shr:0, sr:0, sheet:{} };
+    SMG_TXT.forEach(k=>{ const v=txt(k); if(v) it.sheet[k]=v; });
+    SMG_NUM.forEach(k=>{ const v=num(k); if(v!=null) it.sheet[k]=v; });
+    it.sheet.t=it.title; it.sheet.r=it.rubric; it.sheet.f=fmt;   // как было в таблице — по ним «Обновить» узнаёт ручные правки
+    smmReelRates(it);
+    items.push(it);
+    if(items.length>SMG_ITEMS) return {err:'За период в таблице больше '+SMG_ITEMS+' публикаций — сузьте даты.', items:[], skip:skip};
+  }
+  items.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  return {items:items, skip:skip};
+}
+/* Лист по имени, затем выгрузка. Без cookie: CSV с открытым CORS Google
+   отдаёт только по доступу «по ссылке», и это ровно то, что мы просим. */
+async function smgFetch(id, gid){
+  const base='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id);
+  const urls=[base+'/gviz/tq?tqx=out:csv&sheet='+encodeURIComponent(SMG_SHEET),
+              base+'/export?format=csv'+(gid!=null&&/^\d{1,12}$/.test(String(gid))?'&gid='+gid:'')];
+  let wrong=false;
+  for(const u of urls){
+    let text=null;
+    const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+    const tm=ctl?setTimeout(()=>ctl.abort(),20000):0;
+    try{
+      const res=await fetch(u,{credentials:'omit', cache:'no-store', signal:ctl?ctl.signal:undefined});
+      const len=+(res.headers.get('content-length')||0);
+      if(res.ok && !(len>SMG_MAX)){ const tx=await res.text(); if(tx.length<=SMG_MAX) text=tx; }
+    }catch(_e){}
+    clearTimeout(tm);
+    if(text==null) continue;
+    if(smgHead(adsParseCSV(text.slice(0,200000)))) return {text:text};
+    wrong=true;
+  }
+  if(wrong) return {err:SMG_ERR_HEAD};
+  return {err:'Таблица не открылась. В Google Таблице нажмите «Настройки доступа» → «Все, у кого есть ссылка» → «Читатель» и загрузите ещё раз. Если доступ уже открыт — проверьте интернет.'};
+}
+function smgPeriodText(from,to){
+  if(!from||!to) return '';
+  const a=from.split('-').map(Number), z=to.split('-').map(Number);
+  if(a[0]===z[0] && a[1]===z[1] && a[2]===1 && z[2]===new Date(z[0],z[1],0).getDate()) return DP_MON[a[1]-1]+' '+a[0];
+  const dm=x=>String(x[2]).padStart(2,'0')+'.'+String(x[1]).padStart(2,'0');
+  return a[0]===z[0] ? dm(a)+'–'+dm(z)+'.'+z[0] : dm(a)+'.'+a[0]+'–'+dm(z)+'.'+z[0];
+}
+function smgMonth(k){
+  const d=new Date();
+  return [_iso(new Date(d.getFullYear(), d.getMonth()+k, 1)), _iso(new Date(d.getFullYear(), d.getMonth()+k+1, 0))];
+}
+/* Ссылка из последнего отчёта проекта, собранного из таблицы. */
+function smgLastSource(){
+  const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
+  let best=null;
+  ((p&&p._reports)||[]).forEach(r=>{
+    const s=r&&r.kind==='SMM'&&r.payload&&r.payload.source;
+    if(!smgIs(r&&r.payload)||!smgIdOk(s.id)) return;
+    if(!best||String(r.published_at||'')>String(best.at)) best={src:s, at:String(r.published_at||'')};
+  });
+  return best?best.src:null;
+}
+function smgCss(){
+  if(document.getElementById('smg-css')) return;
+  const st=document.createElement('style'); st.id='smg-css';
+  st.textContent='.smg-hint{font-size:var(--fs-1);color:var(--txt-3);margin-top:6px;line-height:1.45}'
+    +'.smg-quick{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}'
+    +'.smg-quick button{height:30px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--bg-2);color:var(--txt-2);font-size:var(--fs-1);cursor:pointer}'
+    +'.smg-quick button:hover{border-color:var(--txt-3);color:var(--txt)}'
+    +'.smg-prev{border-radius:var(--r-md);font-size:var(--fs-2);line-height:1.5;margin-bottom:14px}'
+    +'.smg-prev:empty{display:none}'
+    +'.smg-prev.ok,.smg-prev.warn,.smg-prev.err,.smg-prev.busy{padding:12px 14px;border:1px solid var(--line);background:var(--bg-2);color:var(--txt-2)}'
+    +'.smg-prev.ok{border-color:var(--accent-line)}'
+    +'.smg-prev.warn{border-color:var(--warn)}'
+    +'.smg-prev.err{border-color:var(--neg);color:var(--txt)}'
+    +'.smg-prev .big{font-size:var(--fs-4);font-weight:700;color:var(--txt)}'
+    +'.smg-prev .sub{color:var(--txt-3);font-family:var(--mono);font-size:var(--fs-1);margin-top:3px}'
+    +'.smg-src{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;background:var(--bg-1);border:1px solid var(--accent-line);border-radius:var(--r-m);margin-bottom:16px}'
+    +'.smg-src .ic{width:36px;height:36px;border-radius:var(--r-md);background:var(--accent-dim);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}'
+    +'.smg-src .ic svg{width:20px;height:20px}'
+    +'.smg-src .tx{flex:1;min-width:200px;font-size:var(--fs-3);color:var(--txt);font-weight:600}'
+    +'.smg-src .tx .sub{font-size:var(--fs-1);font-weight:400;color:var(--txt-3);font-family:var(--mono);margin-top:3px}'
+    +'.smg-src a.smm-mini-btn{text-decoration:none;display:inline-flex;align-items:center}';
+  document.head.appendChild(st);
+}
+
+/* ——— окно «Новый SMM-отчёт» ——— */
+function smgModalHTML(){
+  smgCss();
+  const src=smgLastSource(), m=smgMonth(-1);
+  return '<div id="smg-wrap" style="display:none">'
+    +'<div class="fld"><label>Как заполнить</label><div class="st-seg" style="grid-template-columns:repeat(2,1fr)">'
+      +'<button type="button" data-smg-mode="gs" onclick="smgMode(\'gs\')">Из Google Таблицы</button>'
+      +'<button type="button" data-smg-mode="manual" onclick="smgMode(\'manual\')">Вручную</button></div></div>'
+    +'<div id="smg-box">'
+      +'<div class="fld"><label>Ссылка на контент-план</label><input id="smg-url" value="'+(src?escH(smgSheetUrl(src)):'')+'" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false" oninput="smgUrlChanged()">'
+        +'<div class="smg-hint">Лист «'+SMG_SHEET+'» · доступ «Все, у кого есть ссылка — Читатель»</div></div>'
+      +'<div class="fld2"><div class="fld"><label>С</label>'+dateField('smg-from',m[0],null,'smgDates()')+'</div>'
+        +'<div class="fld"><label>По</label>'+dateField('smg-to',m[1],null,'smgDates()')+'</div></div>'
+      +'<div class="smg-quick"><button type="button" onclick="smgQuick(-1)">Прошлый месяц</button><button type="button" onclick="smgQuick(0)">Этот месяц</button></div>'
+      +'<div id="smg-prev" class="smg-prev"></div>'
+    +'</div></div>';
+}
+function smgModalInit(){
+  _smg={mode:'gs', csv:null, sheet:null, res:null, busy:false, perManual:false, seq:_smg.seq+1, rbusy:_smg.rbusy};
+  smgModalSync();
+}
+function smgModalSync(){
+  const w=document.getElementById('smg-wrap'); if(!w) return;
+  const smm=(pd2Rep==='SMM'), gs=smm&&_smg.mode==='gs';
+  smgPeriodAuto();
+  w.style.display=smm?'':'none';
+  w.querySelectorAll('[data-smg-mode]').forEach(b=>b.classList.toggle('on',b.getAttribute('data-smg-mode')===_smg.mode));
+  const box=document.getElementById('smg-box'); if(box) box.style.display=gs?'':'none';
+  const go=document.getElementById('pd2-go'); if(!go) return;
+  const n=(gs&&_smg.res&&_smg.res.items)?_smg.res.items.length:0;
+  go.textContent=!gs?'Опубликовать':(_smg.busy?(n?'Публикую…':'Читаю таблицу…'):(n?('Опубликовать · '+smgPubl(n)):'Загрузить из таблицы'));
+  go.disabled=!!(gs&&_smg.busy);
+}
+function smgMode(m){ _smg.mode=(m==='manual')?'manual':'gs'; smgModalSync(); }
+function smgMsg(kind, html){ const el=document.getElementById('smg-prev'); if(!el) return; el.className='smg-prev '+(kind||''); el.innerHTML=html||''; }
+/* Период из дат — только для отчёта из таблицы. Facebook Ads и ручной
+   SMM получают пустое поле, как раньше. */
+function smgPeriodAuto(){
+  if(_smg.perManual) return;
+  const el=document.getElementById('pd2-period'); if(!el) return;
+  el.value=(pd2Rep==='SMM' && _smg.mode==='gs') ? smgPeriodText(dpVal('smg-from'), dpVal('smg-to')) : '';
+}
+/* Вписали период руками — даты его больше не трогают. Стёрли — снова авто. */
+function smgPeriodTouched(){ const el=document.getElementById('pd2-period'); _smg.perManual=!!(el&&el.value.trim()); }
+function smgUrlChanged(){ _smg.seq++; _smg.busy=false; _smg.csv=null; _smg.sheet=null; _smg.res=null; smgMsg('',''); smgModalSync(); }
+function smgDates(){ smgPeriodAuto(); if(_smg.csv) smgReparse(); else { _smg.res=null; smgMsg('',''); smgModalSync(); } }
+function smgQuick(k){ const m=smgMonth(k); dpPick('smg-from',m[0]); dpPick('smg-to',m[1]); }
+function smgSummary(res){
+  const c={reel:0, carousel:0, post:0}; let reach=0;
+  res.items.forEach(x=>{ c[smmFmtOf(x, smmFmtArr(x.format))]++; reach+=(+x.reach||0); });
+  const n=res.items.length;
+  const parts=SMM_FORMATS.filter(o=>c[o[0]]).map(o=>SMM_FMT_MANY[o[0]]+' '+c[o[0]]);
+  const sk=[];
+  if(res.skip.plan) sk.push(res.skip.plan+' без цифр — ещё не вышли');
+  if(res.skip.nodate) sk.push(res.skip.nodate+' без даты');
+  if(res.skip.fmt) sk.push(res.skip.fmt+' с форматом не из шаблона (Reels · Карусель · Пост)');
+  return '<div class="big">'+smgPubl(n)+' · охват '+Number(reach).toLocaleString('ru-RU')+'</div>'
+    +'<div class="sub">'+parts.join(' · ')+'</div>'
+    +(sk.length?'<div class="sub">пропущено: '+sk.join(' · ')+'</div>':'');
+}
+function smgReparse(){
+  const from=dpVal('smg-from'), to=dpVal('smg-to');
+  _smg.res=null;
+  if(!from||!to){ smgMsg('err','Выберите даты «с» и «по».'); smgModalSync(); return; }
+  if(from>to){ smgMsg('err','Дата «с» должна быть раньше даты «по».'); smgModalSync(); return; }
+  const r=smgParse(_smg.csv, from, to);
+  if(r.err){ smgMsg('err', escH(r.err)); smgModalSync(); return; }
+  if(!r.items.length){
+    const sk=r.skip.plan?(' Строк без цифр за период: '+r.skip.plan+' — видимо, ещё не вышли.'):'';
+    const nd=r.skip.nodate?(' Строк с цифрами, но без даты: '+r.skip.nodate+' — дата нужна в виде дд.мм.гггг.'):'';
+    smgMsg('warn','За '+escH(dpFmt(from))+' – '+escH(dpFmt(to))+' в таблице нет публикаций с цифрами.'+sk+nd);
+    smgModalSync(); return;
+  }
+  _smg.res=r; smgMsg('ok', smgSummary(r)); smgModalSync();
+}
+async function smgLoad(){
+  if(_smg.busy) return;
+  const pr=cpxParse(_v('smg-url'));
+  if(pr.err){ smgMsg('err', escH(pr.err)); return; }
+  const from=dpVal('smg-from'), to=dpVal('smg-to');
+  if(!from||!to){ smgMsg('err','Выберите даты «с» и «по».'); return; }
+  if(from>to){ smgMsg('err','Дата «с» должна быть раньше даты «по».'); return; }
+  const seq=++_smg.seq; _smg.busy=true; _smg.res=null;
+  smgMsg('busy','Читаю лист «'+SMG_SHEET+'»…'); smgModalSync();
+  const got=await smgFetch(pr.id, pr.gid);
+  if(seq!==_smg.seq || !document.getElementById('smg-wrap')) return;   // окно закрыли или ссылку сменили — ответ уже не нужен
+  _smg.busy=false;
+  if(got.err){ smgMsg('err', escH(got.err)); smgModalSync(); return; }
+  _smg.csv=got.text; _smg.sheet={id:pr.id, gid:pr.gid};
+  smgReparse();
+}
+/* Итоги — теми же функциями, что считает редактор: они работают с _smmCur,
+   поэтому подставляем собранный отчёт на время подсчёта. Подмена синхронная,
+   открытый редактор ничего не заметит. */
+function smgCompute(pl){
+  const keep=_smmCur;
+  try{ _smmCur=pl; smmComputeMetrics(); smmComputeGeneral(); } finally { _smmCur=keep; }
+  aggregateRubricsFromReels(pl);
+}
+function smgPut(pl, it){ pl[smmFmtArr(it.format)==='post'?'posts':'reels'].push(it); }
+async function smgPublish(){
+  const res=_smg.res, sh=_smg.sheet;
+  if(_smg.busy||!res||!res.items.length||!sh) return;
+  if(!window.tReportAdd){ toast('Нужен бэкенд'); return; }
+  const from=dpVal('smg-from'), to=dpVal('smg-to');
+  const period=_v('pd2-period')||smgPeriodText(from,to);
+  const title=_v('pd2-title')||('SMM'+(period?' · '+period:''));
+  const pl=smmEmptyPayload(); pl.period=period;
+  res.items.forEach(it=>smgPut(pl, JSON.parse(JSON.stringify(it))));
+  pl.source={type:'gsheet', id:sh.id, gid:(sh.gid!=null?sh.gid:null), sheet:SMG_SHEET, from:from, to:to, at:new Date().toISOString(), n:res.items.length};
+  smgCompute(pl);
+  _smg.busy=true; smgModalSync();
+  const row=await window.tReportAdd(PROJECTS[pdIdx].id,{title:title, kind:'SMM', payload:pl});
+  _smg.busy=false; smgModalSync();
+  if(!row||row.id==null||typeof openSMM!=='function') return;
+  if(document.getElementById('ov-smm').classList.contains('on')) return;   // за время вставки открыли другой отчёт — не подменяем его
+  /* Открываем на данных: первый шаг показывает, что пришло из таблицы.
+     Автосейв сразу — в нём уезжают «прошлый период» и цели, которые
+     подтянул редактор. */
+  openSMM(row); _smmTab='data'; _smmStep=0; smmRender(); smmMark();
+}
+
+/* ——— внутри отчёта ——— */
+function smgItemKey(x){ const sh=x.sheet||{}; return String(x.date||'')+'|'+String(sh.scenario||sh.t||''); }
+function smgSourceHTML(){
+  smgCss();
+  const s=_smmCur.source||{}, n=smmItems().filter(x=>x.r&&x.r.src==='gs').length;
+  const at=s.at?new Date(s.at):null;
+  const atTxt=(at&&isFinite(at.getTime()))?(dpFmt(_iso(at)).slice(0,5)+', '+String(at.getHours()).padStart(2,'0')+':'+String(at.getMinutes()).padStart(2,'0')):'';
+  const open=smgIdOk(s.id)?'<a class="smm-mini-btn" href="'+escH(smgSheetUrl(s))+'" target="_blank" rel="noopener noreferrer">Открыть таблицу</a>':'';
+  return '<div class="smg-src" id="smg-src">'
+    +'<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></div>'
+    +'<div class="tx">'+escH(s.sheet||SMG_SHEET)+' · '+escH(dpFmt(s.from||''))+' – '+escH(dpFmt(s.to||''))
+      +'<div class="sub">'+smgPubl(n)+' из таблицы'+(atTxt?' · обновлено '+atTxt:'')+' · обновление подтянет свежие цифры; правки, обложки и ручные публикации останутся</div></div>'
+    +open
+    +'<button class="smm-mini-btn" style="border-color:var(--accent-line);color:var(--accent)" onclick="smgRefresh()"'+(_smg.rbusy?' disabled':'')+'>'+(_smg.rbusy?'Обновляю…':'Обновить из таблицы')+'</button>'
+    +'</div>';
+}
+function smgSourceRepaint(){ const el=document.getElementById('smg-src'); if(el&&_smmCur&&smgIs(_smmCur)) el.outerHTML=smgSourceHTML(); }
+/* Цифры у постов растут ещё неделю после выхода — те же даты читаем заново.
+   Публикации из таблицы заменяются свежими, ручные остаются. Обложку и
+   ссылку, добавленные руками, переносим на ту же строку таблицы. */
+async function smgRefresh(){
+  if(_smmRO||!_smmCur||!smgIs(_smmCur)||_smg.rbusy) return;
+  const cur=_smmCur, src=cur.source;
+  if(!smgIdOk(src.id)||!src.from||!src.to){ toast('У отчёта нет ссылки на таблицу'); return; }
+  _smg.rbusy=true; smgSourceRepaint();
+  const got=await smgFetch(src.id, src.gid);
+  _smg.rbusy=false;
+  if(_smmCur!==cur){ smgSourceRepaint(); return; }                  // отчёт закрыли, пока читали
+  if(got.err){ smgSourceRepaint(); toast(got.err); return; }
+  const r=smgParse(got.text, src.from, src.to);
+  if(r.err){ smgSourceRepaint(); toast(r.err); return; }
+  const isGs=x=>!!(x&&x.src==='gs');
+  const old=(cur.reels||[]).concat(cur.posts||[]).filter(isGs), byKey={};
+  old.forEach(x=>{ const k=smgItemKey(x); (byKey[k]=byKey[k]||[]).push(x); });
+  const fresh={reels:[], posts:[]}; let kept=0;
+  r.items.forEach(it=>{
+    const was=(byKey[smgItemKey(it)]||[]).shift();
+    if(was){
+      kept++;
+      const sh=was.sheet||{};
+      if(was.cover) it.cover=was.cover;
+      if(!it.link&&was.link) it.link=was.link;
+      /* Правки в отчёте сильнее таблицы: название, рубрику и формат, которые
+         поменяли руками, не откатываем. Просмотров и прироста в таблице
+         может не быть — вписанное руками остаётся. */
+      if(sh.t!=null && was.title!==sh.t) it.title=was.title;
+      if(sh.r!=null && was.rubric!==sh.r) it.rubric=was.rubric;
+      const wf=smmFmtOf(was, (cur.reels||[]).indexOf(was)>=0?'reel':'post');
+      if(sh.f && wf!==sh.f) it.format=wf;
+      if(it.views==null && was.views!=null) it.views=was.views;
+      if(it.gain==null && was.gain!=null) it.gain=was.gain;
+      smmReelRates(it);
+    }
+    smgPut(fresh, it);
+  });
+  cur.reels=fresh.reels.concat((cur.reels||[]).filter(x=>!isGs(x)));
+  cur.posts=fresh.posts.concat((cur.posts||[]).filter(x=>!isGs(x)));
+  src.at=new Date().toISOString(); src.n=r.items.length;
+  smmMark(); smmRender();
+  const added=r.items.length-kept, gone=old.length-kept;
+  toast('Обновлено из таблицы: '+smgPubl(r.items.length)+(added?' · новых '+added:'')+(gone?' · убрано '+gone:''));
+}
+/* Мастер отчёта из таблицы: что пришло, чего в таблице нет, цели, рубрики. */
+function smgWizardSteps(all, es, has){
+  const m=_smmCur.metrics, pick=id=>all.filter(x=>x.id===id)[0];
+  return [
+    {t:'Из таблицы', ico:'chart', hint:'Публикации собраны из контент-плана за период. Проверь список; если цифры в таблице поменялись — «Обновить из таблицы».',
+      done:((_smmCur.reels||[]).length+(_smmCur.posts||[]).length)>0,
+      html:function(){ return smgSourceHTML()+'<div class="smm-es" id="smm-content-ed">'+smmContentEditHTML()+'</div>'; }},
+    {t:'Дополнительно', ico:'eye', hint:'Необязательно — шаг можно пропустить. Цифры из статистики Instagram, которых нет в таблице: общий охват и просмотры, сторис, подписчики. Без них охват отчёта — сумма по публикациям.',
+      done:has(m.total_reach)||has(m.total_views)||has(m.stories_count)||has(m.subscribers_current),
+      html:function(){ return es('','Охват','всего — из статистики · пусто = сумма публикаций',smmReachBlockHTML())
+        +es('','Просмотры','в таблице их нет — впиши из статистики',smmViewsBlockHTML())
+        +es('','Сторис','просмотры и охват — остаток от профиля',smmStoriesBlockHTML())
+        +es('','Аудитория','частота и прирост — авто',smmAudienceBlockHTML()); }},
+    pick('metrics'), pick('rubrics')
+  ].filter(Boolean);
+}
+
 function smmFmtN(v){ return v==null?'—':Number(v).toLocaleString('ru-RU'); }
 function smmHasData(rep){
   const pl=smmNormalize(rep&&rep.payload); const m=pl.metrics;
@@ -37549,7 +37962,7 @@ function smmConclusionsBlockHTML(){
 
   // 9. Reels vs Сторис
   const rv=m.reels_views||0, sv=(m.stories_views!=null?m.stories_views:(m.stories_reach||0));
-  if(rv+sv>0){
+  if(rv+sv>0 && !(smgIs(_smmCur) && m.reels_views==null)){   // у отчёта из таблицы без просмотров по публикациям сравнивать нечего
     const reelsP=Math.round(rv/(rv+sv)*100);
     C.push({tone:reelsP>=55?'pos':reelsP>=35?'warn':'neg',
       title:reelsP>=55?'Reels — основной двигатель просмотров и охвата':reelsP>=35?'Баланс Reels и сторис близок к паритету':'Просмотры держатся на сторис — охват упирается в текущую аудиторию',
@@ -38299,7 +38712,11 @@ function smmSection01HTML(){
     +cell(c2[0],c2[1],c2[2],false,'28px 32px',c2[3]).replace('padding:28px 32px"','padding:28px 32px;border-right:1px solid var(--line)"')
     +cell(c3[0],c3[1],c3[2],false,'28px 0 28px 32px',c3[3])+`</div>`;
   const block=(sub,r,d)=>`<div class="smm-stag" style="transition-delay:${d}s">`+SUB(sub)+r+`</div>`;
-  const formatBar='<div style="padding:8px 0 0">'
+  const noSplit=smgIs(_smmCur) && m.reels_views==null;   // отчёт из таблицы: просмотров по публикациям нет
+  const formatBar=noSplit
+    ? '<div style="padding:8px 0 0"><div style="display:flex;align-items:baseline;gap:10px"><div'+ca(tv>0?tv:null)+' style="font-size:29px;font-weight:700;color:var(--txt-2);letter-spacing:-.04em;font-variant-numeric:tabular-nums">'+(tv>0?f(tv):'—')+'</div><div style="font-family:var(--mono);font-size:10px;color:var(--txt-3);text-transform:uppercase;letter-spacing:.12em">просмотров итого</div></div>'
+      +'<div style="font-family:var(--mono);font-size:12.5px;color:var(--txt-3);margin-top:12px">Разбивки по форматам нет: в контент-плане нет просмотров по публикациям.</div></div>'
+    : '<div style="padding:8px 0 0">'
     +`<div style="margin-bottom:18px;display:flex;align-items:baseline;gap:10px"><div${ca(tv>0?tv:null)} style="font-size:29px;font-weight:700;color:var(--txt-2);letter-spacing:-.04em;font-variant-numeric:tabular-nums">${tv>0?f(tv):'—'}</div><div style="font-family:var(--mono);font-size:10px;color:var(--txt-3);text-transform:uppercase;letter-spacing:.12em">просмотров итого</div></div>`
     +'<div style="position:relative;display:flex;height:34px;border-radius:6px;overflow:hidden;background:var(--bg-3)">'
       +`<div class="smm-grow" style="width:${reelsP}%;background:var(--accent);height:100%"></div>`
@@ -63656,9 +64073,10 @@ window.tReportAdd = async (projectId,row) => {
     if(data){ if(_i>=0)_p._reports[_i]=data; else if(!_p._reports.some(x=>x.id===data.id))_p._reports.unshift(data); } else if(_i>=0)_p._reports.splice(_i,1);
     _pkRerender(); }
   tgNotify(projectId,'report_published',{title: (row&&row.title) || (row&&row.kind==='SMM'?'SMM отчёт':'Facebook Ads отчёт'), link:location.origin+'/?p='+projectId+'&t='+((row&&row.kind==='SMM')?'smm':'reports')});
-  toast('Отчёт опубликован'); if(!_had){ await _pwReload(projectId); if(typeof renderPd==='function') renderPd(); } } catch(e){
+  toast('Отчёт опубликован'); if(!_had){ await _pwReload(projectId); if(typeof renderPd==='function') renderPd(); }
+  return data||null; } catch(e){
     if(_had){ const _i=_p._reports.indexOf(_tmp); if(_i>=0)_p._reports.splice(_i,1); _pkRerender(); }           // откат
-    toast('Ошибка: '+(e.message||e)); } };
+    toast('Ошибка: '+(e.message||e)); return null; } };
 window.tReportDel = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — отчёт ещё сохраняется'); return; }
   const _p=_tgCurProj(); const _r=(_p&&_p._reports||[]).find(x=>x.id===id); let _ix=-1;
   if(_p&&_r){ _ix=_p._reports.indexOf(_r); _p._reports.splice(_ix,1); _pkRerender(); }                          // исчезает мгновенно
@@ -64853,7 +65271,10 @@ window.kpiComputeSmmViews = async (s, id, from, to) => {
   const latest = _kpiSmmLatestByProject(raw, pids);
   // Как в UI: reels_views + stories_views (без posts_views).
   let sum = 0;
-  latest.forEach(r => { sum += (+r.m.reels_views||0) + (+r.m.stories_views||0); });
+  /* Отчёт из Google Таблицы: разбивки по форматам нет (просмотров по
+     публикациям в шаблоне нет), есть только итог, вписанный руками. */
+  latest.forEach(r => { const m=r.m||{};
+    sum += (m.reels_views==null && m.stories_views==null && +m.total_views>0) ? +m.total_views : (+m.reels_views||0) + (+m.stories_views||0); });
   return { value: sum, sample_size: latest.length, confidence: _kpiConfidence('smm_views', latest.length) };
 };
 window.kpiComputeSmmGrowthAbs = async (s, id, from, to) => {
@@ -72752,7 +73173,7 @@ function ctUnits(row, proj){
         projectId: String(row.project_id),
         projectName: (proj&&proj.name)||'',
         period: String(p.period||'').trim(),
-        snapshotAt: String(row.published_at||''),
+        snapshotAt: String((p.source&&p.source.at)||row.published_at||''),   // отчёт из таблицы: цифры сняты в момент последнего чтения
         publishedAt: e.published_at || e.date || null,   // полей ещё нет, задел
         kind: формат,
         title: String(e.title||'').trim(),
@@ -73021,7 +73442,8 @@ function ctPercentiles(units){
    охватом в двести человек весит столько же, сколько публикация с охватом в
    пятьдесят тысяч. */
 function ctRubricRaw(units){
-  const map = {};
+  const map = Object.create(null);   // рубрика «__proto__» не должна попадать в прототип
+
   units.forEach(u=>{
     const имя = u.rubric || '';
     const e = map[имя] || (map[имя] = { name:имя, n:0, reach:0, views:0, likes:0,
@@ -73642,7 +74064,7 @@ function ctSubscribeRt(){
    один раз здесь, а не в разметке: иначе каждая карточка пересчитывала бы
    всю рубрику заново. */
 function ctAttachRubric(st){
-  const норма = {};
+  const норма = Object.create(null);
   st.rubrics.ranked.concat(st.rubrics.lowN).forEach(r=>{ норма[r.name] = r.raw != null ? r.raw : r.er; });
   st.units.forEach(u=>{ u.rubricER = норма[u.rubric] || null; });
   return st;
@@ -74549,7 +74971,7 @@ function ctOpen(key){
     +   escH(ctWeightsText()) + '. Риска в середине каждой полосы — медиана профиля.</div>'
     + '</div>'
     + '<div class="modal-f">'
-    + (u.link ? '<a class="btn-ghost" href="'+escH(u.link)+'" target="_blank" rel="noopener">Открыть публикацию</a>'
+    + ((u.link && /^https?:\/\//i.test(u.link)) ? '<a class="btn-ghost" href="'+escH(u.link)+'" target="_blank" rel="noopener">Открыть публикацию</a>'
               : '<span class="cfx-nolink">Ссылка не заполнена — поле есть в редакторе SMM-отчёта</span>')
     + '<button class="btn-add" onclick="pd2Close()">Закрыть</button></div></div>');
 }
