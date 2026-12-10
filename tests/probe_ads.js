@@ -225,9 +225,10 @@ const HEADS = {
     ADS_IMP = { file: 'meta_ru.csv', rows: adsParseCSV(t), map: null };
     ADS_IMP.map = adsGuessMap(ADS_IMP.rows[0]);
     _adsImpStep();
-    /* Приложение подменяет select своей кнопкой не сразу, а следующим
-       кадром — ждём его, иначе меряем ещё не заменённую разметку. */
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    /* Приложение подменяет select своей кнопкой не сразу: наблюдатель за
+       разметкой ждёт 60 мс тишины (_ddxWatch). Два кадра (~33 мс) на
+       медленной машине CI не хватало — ждём саму замену, до 3 секунд. */
+    for (let t = 0; t < 60 && document.querySelectorAll('.ads-map-r .ads-in.ddx-btn').length < 8; t++) await new Promise(r => setTimeout(r, 50));
     const sels = [...document.querySelectorAll('.ads-map-r .ads-in.ddx-btn')];
     const rect = sels.length ? sels[0].getBoundingClientRect() : null;
     const btn = document.querySelector('#ads-imp-f .btn-add');
