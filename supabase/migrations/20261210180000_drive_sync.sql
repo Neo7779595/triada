@@ -40,6 +40,9 @@ create table if not exists public.drive_sync_queue (
   constraint drive_sync_queue_status_chk check (status in ('pending', 'done', 'skipped', 'failed')),
   constraint drive_sync_queue_uniq unique (bucket, path, project_id)
 );
+-- если очередь уже заводилась ранней версией этой миграции
+alter table public.drive_sync_queue add column if not exists size_bytes bigint;
+drop function if exists public._drive_enqueue_list(uuid, uuid, text, jsonb);
 create index if not exists drive_sync_queue_todo on public.drive_sync_queue (agency_id, created_at) where status = 'pending';
 
 -- Очередь служебная: ни браузер, ни клиент её не читают и не пишут.
@@ -58,7 +61,8 @@ create table if not exists public.drive_sync_secret (
 );
 alter table public.drive_sync_secret enable row level security;
 revoke all on public.drive_sync_secret from public, anon, authenticated, service_role;
-insert into public.drive_sync_secret (id, key) values (1, encode(gen_random_bytes(24), 'hex'))
+insert into public.drive_sync_secret (id, key)
+values (1, replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
 on conflict (id) do nothing;
 
 create or replace function public.drive_sync_key_ok(p_key text)
@@ -131,11 +135,15 @@ end $$;
 /* Файлы из списка вложений (задачи, брони): [{type:'file', path, name}, …].
    p_old — вложения до правки: уже прикреплённое заново не проверяем.
    Новый файл копируем, только если его загрузил тот, кто прикрепляет:
-   путь к чужому файлу агентства (другого проекта) вписать нельзя.
-   Без вошедшего пользователя (перенос старых файлов, сервер) — без этой проверки. */
-create or replace function public._drive_enqueue_list(p_agency uuid, p_project uuid, p_bucket text, p_list jsonb, p_old jsonb default null)
+   путь к чужому файлу агентства (другого проекта) вписать нельзя. Запись без
+   вошедшего человека (бот, сервер) доверия не получает — такие файлы не копируем.
+   p_backfill — перенос старых файлов: автора на момент прикрепления уже не
+   узнать, поэтому берём файл, только если его загрузил кто-то из команды
+   проекта (участник, ведущий, владелец или директор агентства) или автор неизвестен. */
+create or replace function public._drive_enqueue_list(p_agency uuid, p_project uuid, p_bucket text, p_list jsonb,
+  p_old jsonb default null, p_backfill boolean default false)
 returns void language plpgsql security definer set search_path to 'public' as $$
-declare a jsonb; me uuid := auth.uid(); n integer := 0;
+declare a jsonb; me uuid := auth.uid(); n integer := 0; up text;
 begin
   if p_list is null or jsonb_typeof(p_list) <> 'array' then return; end if;
   for a in select value from jsonb_array_elements(p_list) loop
@@ -146,9 +154,17 @@ begin
          and exists (select 1 from jsonb_array_elements(p_old) o where o->>'path' = a->>'path') then
         continue;
       end if;
-      if me is not null and not exists (
-           select 1 from storage.objects o
-            where o.bucket_id = p_bucket and o.name = a->>'path' and o.owner_id = me::text) then
+      select o.owner_id into up from storage.objects o where o.bucket_id = p_bucket and o.name = a->>'path' limit 1;
+      if p_backfill then
+        if up is not null and not exists (
+             select 1 from public.profiles pf
+              where pf.id::text = up and pf.agency_id = p_agency and pf.archived_at is null
+                and (pf.role in ('agency_owner', 'superadmin') or coalesce(pf.is_director, false)
+                     or pf.id in (select pm.member_id from public.project_members pm where pm.project_id = p_project)
+                     or pf.id = (select pr.lead_id from public.projects pr where pr.id = p_project))) then
+          continue;
+        end if;
+      elsif me is null or up is distinct from me::text then
         continue;
       end if;
       perform public._drive_enqueue(p_agency, p_project, 'source', p_bucket, a->>'path', a->>'name');
@@ -295,7 +311,10 @@ begin
 
   return query
   update public.drive_sync_queue q
-     set attempts = q.attempts + 1, next_at = now() + interval '10 minutes', updated_at = now()
+     set attempts = q.attempts + 1, next_at = now() + interval '10 minutes', updated_at = now(),
+         /* Размер — на момент копирования: файл могли перезаписать после постановки в очередь. */
+         size_bytes = (select case when (o.metadata->>'size') ~ '^[0-9]{1,15}$' then (o.metadata->>'size')::bigint end
+                         from storage.objects o where o.bucket_id = q.bucket and o.name = q.path limit 1)
    where q.id in (
      select x.id from (
        select y.id, y.created_at,
@@ -352,8 +371,8 @@ returns boolean language sql stable security definer set search_path to 'public'
 $$;
 
 /* Что уже загружено в платформу до появления очереди — один раз в очередь.
-   Сервер (auth.uid() пуст): файлы задач и броней берутся без проверки «кто
-   загрузил» — прикрепляли их в своё время сами люди. Повтор безопасен. */
+   Файлы задач и броней — только загруженные командой проекта (см. p_backfill
+   в _drive_enqueue_list). Повтор безопасен. */
 create or replace function public._drive_backfill()
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare r record;
@@ -371,11 +390,11 @@ begin
   for r in select pr.agency_id, t.project_id, t.attachments
              from public.project_tasks t join public.projects pr on pr.id = t.project_id
             where t.attachments::text like '%"path"%' loop
-    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'task-files', r.attachments);
+    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'task-files', r.attachments, null, true);
   end loop;
   for r in select b.agency_id, b.project_id, b.attachments from public.bookings b
             where b.project_id is not null and b.attachments::text like '%"path"%' loop
-    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'booking-files', r.attachments);
+    perform public._drive_enqueue_list(r.agency_id, r.project_id, 'booking-files', r.attachments, null, true);
   end loop;
 end $$;
 
@@ -386,7 +405,7 @@ grant execute on function public.drive_sync_key_ok(text) to service_role;
 revoke all on function public._drive_path_ok(text, text, uuid, uuid) from public, anon, authenticated;
 revoke all on function public._drive_file_name(text, text) from public, anon, authenticated;
 revoke all on function public._drive_enqueue(uuid, uuid, text, text, text, text) from public, anon, authenticated;
-revoke all on function public._drive_enqueue_list(uuid, uuid, text, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public._drive_enqueue_list(uuid, uuid, text, jsonb, jsonb, boolean) from public, anon, authenticated;
 revoke all on function public._drive_enqueue_brief(uuid, jsonb) from public, anon, authenticated;
 revoke all on function public._drive_backfill() from public, anon, authenticated;
 revoke all on function public.drive_sync_claim(integer) from public, anon, authenticated;

@@ -27,6 +27,7 @@ insert into projects (id, agency_id, client_id, name, status) values
   ('d1a00000-0000-0000-0000-0000000000a3', 'd1000000-0000-0000-0000-0000000000d1', null, 'P3', 'active'),
   ('d2a00000-0000-0000-0000-0000000000b1', 'd2000000-0000-0000-0000-0000000000d2', null, 'Q1', 'active');
 insert into google_accounts (agency_id, status) values ('d1000000-0000-0000-0000-0000000000d1', 'active');
+insert into project_members (project_id, member_id) values ('d1a00000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000d5');
 
 insert into storage.buckets (id, name) values
   ('brief-files', 'brief-files'), ('project-presentations', 'project-presentations'), ('project-docs', 'project-docs'),
@@ -141,7 +142,8 @@ alter table drive_sync_queue drop constraint drive_sync_queue_test_block;
 select t7('задача на месте, файл в очередь не попал', exists (select 1 from project_tasks where id = 'd1c00000-0000-0000-0000-000000000002')
   and not _has('d1a00000-0000-0000-0000-0000000000a1', '/t4_new.png'));
 
-select set_config('request.jwt.claim.sub', '', false);   -- дальше пишет сервер, а не сотрудник
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d5', false);   -- бронь заводит сотрудник d5
+update storage.objects set owner_id = '00000000-0000-0000-0000-0000000000d5' where name like '%/b1.jpg';
 insert into bookings (id, agency_id, project_id, title, attachments) values
   ('d1b00000-0000-0000-0000-000000000001', 'd1000000-0000-0000-0000-0000000000d1', 'd1a00000-0000-0000-0000-0000000000a1', 'Съёмка в студии',
    jsonb_build_array(jsonb_build_object('type', 'file', 'path', 'd1000000-0000-0000-0000-0000000000d1/b1.jpg', 'name', 'Раскадровка.jpg'))),
@@ -240,14 +242,22 @@ reset role;
 select t7('после пяти неудачных переносов таблицу больше не трогают', not drive_sync_due());
 
 -- ═══ Перенос того, что загрузили до появления очереди ═══
+-- Бот (запись без вошедшего человека) вписал в задачу P1 файл сотрудника d5 — не копируется.
+select set_config('request.jwt.claim.sub', '', false);
+insert into project_tasks (project_id, title, attachments) values ('d1a00000-0000-0000-0000-0000000000a1', 'От бота',
+  jsonb_build_array(jsonb_build_object('type', 'file', 'path', 'd1000000-0000-0000-0000-0000000000d1/photo..jpg', 'name', 'p.jpg')));
+select t7('запись без вошедшего человека доверия не получает', not exists (
+  select 1 from drive_sync_queue q join project_tasks t on t.title = 'От бота' where q.status = 'pending'));
 delete from drive_sync_queue;
 select _drive_backfill();
--- P1: PDF паспорта и отчёта 2, договор 1, файлы брифа 2, файл задачи «Новая» 1 (вложения первой задачи
--- теперь не список), брони 2 (b1; b2 прикреплена давно — переносим без проверки автора).
-select t7('старые файлы проекта встают в очередь один раз', _q('d1a00000-0000-0000-0000-0000000000a1') = 8,
+-- P1: PDF паспорта и отчёта 2, договор 1, файлы брифа 2, файлы задач, загруженные d5 (участник P1), 2 —
+-- t4_new.png и photo..jpg; бронь b1 (её загрузил d5) 1. Бронь b2 загрузил d7, он не в команде P1 —
+-- при переносе не берём. Итого 2 + 1 + 2 + 2 + 1 = 8.
+select t7('старые файлы проекта встают в очередь один раз, кроме загруженных не командой', _q('d1a00000-0000-0000-0000-0000000000a1') = 8,
   _q('d1a00000-0000-0000-0000-0000000000a1')::text);
-select t7('и в своём проекте P3, и в чужом агентстве — свои', _q('d1a00000-0000-0000-0000-0000000000a3') = 1
-  and _q('d2a00000-0000-0000-0000-0000000000b1') = 1);
+select t7('файл человека не из команды проекта при переносе не берётся', not _has('d1a00000-0000-0000-0000-0000000000a1', '/b2.jpg'));
+select t7('в P3 скан не переносится: загрузивший его d5 не в команде P3', _q('d1a00000-0000-0000-0000-0000000000a3') = 0);
+select t7('у другого агентства переносится своё', _q('d2a00000-0000-0000-0000-0000000000b1') = 1);
 select t7('закрытый проект при переносе пропускается', _q('d1a00000-0000-0000-0000-0000000000a2') = 0);
 select _drive_backfill();
 select t7('повторный перенос ничего не дублирует', _q('d1a00000-0000-0000-0000-0000000000a1') = 8);
