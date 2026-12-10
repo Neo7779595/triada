@@ -10,7 +10,9 @@
 --  • Задачу отметили сделанной — её идущий отрезок закрывается.
 --  • Задачу удалили — её отрезки удаляются вместе с ней.
 --  • Видит и меняет только владелец; клиенты, уволенные и аноним — нет (как вся Планёрка).
---  • Не больше 20 000 отрезков на человека.
+--  • Не больше 20 000 отрезков на человека: при старте сверх лимита удаляются самые старые закрытые.
+--  • Стоп закрывает ровно тот отрезок, который видит человек (по id): устаревшая вкладка
+--    или второе устройство не остановит таймер, запущенный в другом месте.
 
 begin;
 set local lock_timeout = '3s';
@@ -40,13 +42,14 @@ create policy planner_time_logs_own_delete on public.planner_time_logs for delet
 revoke all on public.planner_time_logs from public, anon, authenticated;
 grant select, delete on public.planner_time_logs to authenticated;
 
-/* конец отрезка: сейчас, но не дальше плановой длины и 16 часов */
+/* конец отрезка: сейчас (часы, а не начало транзакции: она могла ждать блокировку), но не дальше
+   плановой длины и 16 часов и не раньше начала */
 create or replace function public.planner_time_end(s timestamptz, planned integer)
  returns timestamptz
  language sql
- stable
+ volatile
  set search_path to public, pg_temp
-as $$ select least(now(), s + make_interval(mins => coalesce(planned, 960)), s + interval '16 hours') $$;
+as $$ select greatest(s, least(clock_timestamp(), s + make_interval(mins => coalesce(planned, 960)), s + interval '16 hours')) $$;
 revoke all on function public.planner_time_end(timestamptz, integer) from public, anon, authenticated;
 
 create or replace function public.planner_timer_start(p_task uuid, p_kind text default 'timer', p_planned integer default null)
@@ -55,28 +58,33 @@ create or replace function public.planner_timer_start(p_task uuid, p_kind text d
  security definer
  set search_path to public, pg_temp
 as $function$
-declare v_uid uuid := auth.uid(); r public.planner_time_logs;
+declare v_uid uuid := auth.uid(); r public.planner_time_logs; v_done timestamptz;
 begin
   if v_uid is null then raise exception 'not_authenticated'; end if;
   if not public.planner_can_use() then raise exception 'planner_no_access'; end if;
   if p_kind is null or p_kind not in ('timer','pomodoro') then raise exception 'planner_bad_kind'; end if;
   if p_planned is not null and (p_planned < 1 or p_planned > 120) then raise exception 'planner_bad_length'; end if;
   if p_kind = 'pomodoro' and p_planned is null then raise exception 'planner_bad_length'; end if;
-  if not exists (select 1 from planner_tasks t where t.id = p_task and t.owner_id = v_uid) then raise exception 'planner_task_not_yours'; end if;
-  if exists (select 1 from planner_tasks t where t.id = p_task and t.completed_at is not null) then raise exception 'planner_task_done'; end if;
+  /* задача — своя и не сделана; строку держим до конца, чтобы «сделано» с другого устройства не проскочило между проверкой и стартом */
+  select t.completed_at into v_done from planner_tasks t where t.id = p_task and t.owner_id = v_uid for update;
+  if not found then raise exception 'planner_task_not_yours'; end if;
+  if v_done is not null then raise exception 'planner_task_done'; end if;
   perform pg_advisory_xact_lock(hashtextextended('planner_time:' || v_uid::text, 0));
   update planner_time_logs set ended_at = public.planner_time_end(started_at, planned_min)
    where owner_id = v_uid and ended_at is null;                                  -- один таймер на человека
-  if (select count(*) from planner_time_logs where owner_id = v_uid) >= 20000 then raise exception 'planner_too_many_logs'; end if;
+  delete from planner_time_logs where id in (                                    -- лимит 20 000: уходят самые старые закрытые
+    select id from planner_time_logs where owner_id = v_uid and ended_at is not null
+     order by started_at offset 19999);
   insert into planner_time_logs (owner_id, task_id, kind, planned_min, started_at)
-  values (v_uid, p_task, p_kind, p_planned, now()) returning * into r;
+  values (v_uid, p_task, p_kind, p_planned, clock_timestamp()) returning * into r;   -- после блокировки, позже конца прежнего
   return r;
 end;
 $function$;
 revoke all on function public.planner_timer_start(uuid, text, integer) from public, anon;
 grant execute on function public.planner_timer_start(uuid, text, integer) to authenticated;
 
-create or replace function public.planner_timer_stop()
+/* стоп ровно этого отрезка: уже закрыт (другим устройством) или чужой — null, ничего не трогаем */
+create or replace function public.planner_timer_stop(p_id uuid)
  returns public.planner_time_logs
  language plpgsql
  security definer
@@ -87,12 +95,12 @@ begin
   if v_uid is null then raise exception 'not_authenticated'; end if;
   if not public.planner_can_use() then raise exception 'planner_no_access'; end if;
   update planner_time_logs set ended_at = public.planner_time_end(started_at, planned_min)
-   where owner_id = v_uid and ended_at is null returning * into r;
-  return r;                                                                      -- null — ничего не шло
+   where id = p_id and owner_id = v_uid and ended_at is null returning * into r;
+  return r;
 end;
 $function$;
-revoke all on function public.planner_timer_stop() from public, anon;
-grant execute on function public.planner_timer_stop() to authenticated;
+revoke all on function public.planner_timer_stop(uuid) from public, anon;
+grant execute on function public.planner_timer_stop(uuid) to authenticated;
 
 /* задачу отметили сделанной — её таймер останавливается */
 create or replace function public.planner_tasks_timer_stop()

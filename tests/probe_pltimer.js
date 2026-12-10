@@ -35,14 +35,23 @@ const NOW = '2026-12-10T12:00:00+05:00';
     const rows = { planner_columns: [{ id: 'c1', kind: 'inbox', name: 'Входящие', idx: 0 }], planner_categories: [],
       planner_tasks: Array.from({ length: 2500 }, (_, i) => ({ id: 't' + i, column_id: 'c1', title: 'T' + i, pos: i })),
       planner_time_logs: Array.from({ length: 1200 }, (_, i) => ({ id: 'l' + i, task_id: 't1', started_at: '2026-12-01T10:00:00Z', ended_at: '2026-12-01T10:01:00Z' })) };
-    const calls = [];
-    const q = (tbl) => { let lo = 0, hi = 1e9; const api = { select() { return api; }, order() { return api; }, range(a, z) { lo = a; hi = z; return api; },
-      then(res, rej) { calls.push([tbl, lo, hi]); const all = rows[tbl] || []; return Promise.resolve({ data: all.slice(lo, Math.min(hi + 1, lo + 1000)), error: null }).then(res, rej); } }; return api; };
-    const was = window.SB; window.SB = { from: q }; let r; try { r = await PL_IO.load(); } finally { window.SB = was; }
-    return { tasks: r.tasks.length, logs: (r.logs || []).length, uniq: new Set(r.tasks.map(t => t.id)).size, pages: calls.filter(c => c[0] === 'planner_tasks').length };
+    /* выдача — как у PostgREST: order по полю, gt, limit; сверху — не больше max строк за запрос */
+    let max = 1000; const calls = [];
+    const q = (tbl) => { let lim = 1e9, gt = null, ord = null; const api = { select() { return api; }, order(f) { ord = f; return api; }, limit(n) { lim = n; return api; },
+      gt(f, v) { gt = v; return api; },
+      then(res, rej) { calls.push([tbl, gt]); let all = (rows[tbl] || []).slice(); if (ord === 'id') all.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+        if (gt != null) all = all.filter(x => x.id > gt);
+        /* между страницами «другое устройство» перетаскивает задачи — порядок по pos поменялся, по id нет */
+        if (tbl === 'planner_tasks' && gt != null) rows.planner_tasks.forEach(t => { t.pos = -t.pos; });
+        return Promise.resolve({ data: all.slice(0, Math.min(lim, max)), error: null }).then(res, rej); } }; return api; };
+    const was = window.SB; window.SB = { from: q }; let r, r2;
+    try { r = await PL_IO.load(); max = 300; r2 = await PL_IO.load(); } finally { window.SB = was; }
+    return { tasks: r.tasks.length, logs: (r.logs || []).length, uniq: new Set(r.tasks.map(t => t.id)).size, pages: calls.filter(c => c[0] === 'planner_tasks').length,
+      tasks300: r2.tasks.length, uniq300: new Set(r2.tasks.map(t => t.id)).size };
   });
-  ok('2500 задач приходят все (3 запроса по 1000), без повторов', A.tasks === 2500 && A.uniq === 2500 && A.pages === 3, A);
+  ok('2500 задач приходят все, без повторов, хотя между страницами задачи перетаскивают', A.tasks === 2500 && A.uniq === 2500, A);
   ok('1200 отрезков времени приходят все', A.logs === 1200, A);
+  ok('выдача в проекте меньше 1000 строк (300) — всё равно приходят все 2500', A.tasks300 === 2500 && A.uniq300 === 2500, A);
 
   await page.evaluate(FAKE);
   await page.evaluate(async (now) => {
@@ -137,6 +146,68 @@ const NOW = '2026-12-10T12:00:00+05:00';
     await plLoad(true); plPaint(); plTick(); await new Promise(z => setTimeout(z, 150));
     return { stopped: __plCalls.some(c => c[0] === 'timerStop'), snd: window.__snd.length, brk: !!document.querySelector('.pl-tbar'), toast: window.__toasts.join(' | ') }; });
   ok('помодоро закончился, пока вкладка была закрыта, — закрыт тихо, без звука и перерыва', E2.stopped && E2.snd === 0 && !E2.brk && E2.toast.indexOf('пока вас не было') >= 0, E2);
+
+  console.log('\n[G] сбои и гонки');
+  const G1 = await page.evaluate(async () => {
+    /* нет сети в конце помидора: перерыв, звук и сообщение — один раз; отрезок закрыт у себя; дозакрыт при следующей загрузке */
+    PL.nowOverride = '2026-12-10T14:00:00+05:00'; window.__plNow = PL.nowOverride; await plTimerStart('t2', 'pomodoro');
+    const orig = PL_IO.timerStop; let calls = 0; PL_IO.timerStop = async () => { calls++; throw new Error('Failed to fetch'); };
+    window.__snd = []; window.__toasts = [];
+    for (const s of ['00', '01', '02', '03', '04']) { PL.nowOverride = '2026-12-10T14:25:' + s + '+05:00'; await plTick(); }
+    const r = { calls, snd: window.__snd.length, toasts: window.__toasts.slice(), running: !!plRunning(), brk: !!PL.brk };
+    PL_IO.timerStop = orig; window.__plNow = '2026-12-10T14:26:00+05:00'; __plCalls.length = 0;
+    await plLoad(true); await new Promise(z => setTimeout(z, 100));
+    r.retry = __plCalls.filter(c => c[0] === 'timerStop').length; r.dbOpen = __plDB.logs.filter(l => !l.ended_at).length;
+    r.len = (() => { const l = __plDB.logs.filter(x => x.task_id === 't2' && x.kind === 'pomodoro').pop(); return (new Date(l.ended_at) - new Date(l.started_at)) / 6e4; })();
+    PL.brk = null; return r; });
+  ok('нет сети в конце помидора — звук и «Помидор готов» один раз, повтор стопа не каждую секунду', G1.snd === 1 && G1.toasts.filter(t => t.indexOf('Помидор готов') >= 0).length === 1
+    && G1.calls === 1 && !G1.running && G1.brk, G1);
+  ok('при следующей загрузке отрезок дозакрыт в базе — ровно 25 минут', G1.retry === 1 && G1.dbOpen === 0 && G1.len === 25, G1);
+  const G2 = await page.evaluate(async () => {
+    /* устаревшая вкладка: здесь идёт помидор на t1, а с другого устройства запустили таймер на t3 */
+    PL.nowOverride = '2026-12-10T15:00:00+05:00'; window.__plNow = PL.nowOverride; await plTimerStart('t1', 'pomodoro');
+    window.__plNow = '2026-12-10T15:10:00+05:00'; await PL_IO.timerStart('t3', 'timer', null);   // «другое устройство»: прямо в базу, мимо состояния этой вкладки
+    PL.nowOverride = '2026-12-10T15:25:00+05:00'; window.__plNow = PL.nowOverride; window.__snd = []; window.__toasts = [];
+    await plTick(); await new Promise(z => setTimeout(z, 50));
+    const r = { t3: __plDB.logs.some(l => l.task_id === 't3' && !l.ended_at), snd: window.__snd.length, local: !!plRunning() };
+    await plLoad(true); const run = plRunning(); r.after = run && run.task_id;
+    await plTimerStop(); PL.brk = null; return r; });
+  ok('устаревшая вкладка в конце помидора не останавливает таймер, запущенный на другом устройстве', G2.t3 && G2.snd === 1 && !G2.local && G2.after === 't3', G2);
+  const G3 = await page.evaluate(async () => {
+    /* загрузка уже в пути — запустили таймер — загрузка пришла: таймер не пропал */
+    PL.nowOverride = '2026-12-10T16:00:00+05:00'; window.__plNow = PL.nowOverride;
+    let release; const gate = new Promise(z => { release = z; }); const orig = PL_IO.load; let first = true;
+    PL_IO.load = async () => { const snap = await orig(); if (first) { first = false; await gate; } return snap; };
+    const pending = plLoad(true); await new Promise(z => setTimeout(z, 20));
+    await plTimerStart('t1'); release(); await pending; PL_IO.load = orig;
+    const r = { run: (plRunning() || {}).task_id, bar: !!document.querySelector('.pl-tbar'), tick: !!PL.tickT };
+    /* двойной клик по ▶ — один запрос */
+    await plTimerStop(); __plCalls.length = 0; const a = plTimerStart('t2'), b2 = plTimerStart('t2'); await a; await b2;
+    r.starts = __plCalls.filter(c => c[0] === 'timerStart').length; await plTimerStop(); return r; });
+  ok('загрузка, начатая до запуска таймера, его не затирает', G3.run === 't1' && G3.bar && G3.tick, G3);
+  ok('двойной клик по запуску — один запрос', G3.starts === 1, G3);
+  const G4 = await page.evaluate(async () => {
+    /* вышли, пока в конце помидора шёл стоп: следующему человеку — ни перерыва, ни звука, ни тиканья */
+    PL.nowOverride = '2026-12-10T17:00:00+05:00'; window.__plNow = PL.nowOverride; await plTimerStart('t1', 'pomodoro');
+    const orig = PL_IO.timerStop; let rel; PL_IO.timerStop = (id) => new Promise(z => { rel = () => z(orig(id)); });
+    PL.nowOverride = '2026-12-10T17:25:00+05:00'; window.__snd = []; const tick = plTick(); await new Promise(z => setTimeout(z, 20));
+    window.tMe = () => ({ id: 'u2', full_name: 'Б', role: 'member', agency_id: 'AG', permissions: {} }); plForget();
+    window.__snd = []; rel(); await tick; await new Promise(z => setTimeout(z, 50)); PL_IO.timerStop = orig;
+    const r = { brk: PL.brk, tick: !!PL.tickT, snd: window.__snd.length };
+    window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' }); await plLoad(true); agNav('planner');
+    return r; });
+  ok('вышли, пока в конце помидора шёл стоп, — следующему ни перерыва, ни звука, ни тиканья', !G4.brk && !G4.tick && G4.snd === 0, G4);
+  const G5 = await page.evaluate(async () => {
+    /* фокус: ▶ в «Моём дне» и «Таймер» в окне задачи — фокус остаётся на кнопке таймера */
+    plSetView('day'); await new Promise(z => setTimeout(z, 50));
+    const b = document.querySelector('.pl-dplan .pl-drow[data-tid="t2"] .pl-dplay'); b.focus(); b.click(); await new Promise(z => setTimeout(z, 150));
+    const r = { day: document.activeElement && document.activeElement.classList.contains('pl-dplay') && document.activeElement.closest('.pl-drow').dataset.tid };
+    await plTimerStop(); plTaskOpen('t2'); await new Promise(z => setTimeout(z, 100));
+    const s = document.querySelector('.pl-ttime .pl-tstart'); s.focus(); s.click(); await new Promise(z => setTimeout(z, 150));
+    r.win = !!(document.activeElement && document.activeElement.closest('#pl-ttime')); r.live = !!document.querySelector('.pl-tbar[role]');
+    await plTimerStop(); pd2Close(); return r; });
+  ok('после запуска фокус остаётся на кнопке таймера — в «Моём дне» и в окне задачи', G5.day === 't2' && G5.win, G5);
+  ok('часы на панели не зачитываются диктором каждую секунду', !G5.live, G5);
 
   console.log('\n[F] сделано, выход');
   const F = await page.evaluate(async () => {

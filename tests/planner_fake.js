@@ -17,7 +17,7 @@ window.__plFake = function(seed){
       const end=l=>{ const s=new Date(l.started_at).getTime(), n=new Date(now()).getTime(); return new Date(Math.min(n,s+(l.planned_min||960)*6e4,s+16*36e5)).toISOString(); };
       db.logs.filter(l=>!l.ended_at).forEach(l=>{ l.ended_at=end(l); });
       const l={id:id(),task_id:tid,kind:kind||'timer',planned_min:planned==null?null:planned,started_at:now(),ended_at:null}; db.logs.push(l); return clone(l); },
-    async timerStop(){ window.__plCalls.push(['timerStop']); const l=db.logs.find(x=>!x.ended_at); if(!l) return null;
+    async timerStop(lid){ window.__plCalls.push(['timerStop',lid]); const l=db.logs.find(x=>!x.ended_at&&x.id===lid); if(!l) return null;
       const s=new Date(l.started_at).getTime(), n=new Date(now()).getTime(); l.ended_at=new Date(Math.min(n,s+(l.planned_min||960)*6e4,s+16*36e5)).toISOString(); return clone(l); },
     async bootstrap(t){ window.__plCalls.push(['bootstrap',t]);
       if(!db.cols.some(c=>c.kind==='inbox')){
@@ -35,7 +35,8 @@ window.__plFake = function(seed){
       const wasDone=!!t.completed_at;
       if(p.column_id && p.column_id!==was.id){ const c=colOf(t.column_id); t.column_since=now(); t.completed_at=c.is_done?((was.is_done&&t.completed_at)?t.completed_at:now()):null;
         db.moves.push({task_id:t.id,from_column:was.id,to_column:t.column_id,at:now()}); }
-      if(!wasDone && t.completed_at) db.logs.filter(l=>l.task_id===t.id&&!l.ended_at).forEach(l=>{ l.ended_at=now(); });   // как planner_tasks_timer_stop
+      if(!wasDone && t.completed_at) db.logs.filter(l=>l.task_id===t.id&&!l.ended_at).forEach(l=>{ const s=new Date(l.started_at).getTime(), n=new Date(now()).getTime();
+        l.ended_at=new Date(Math.max(s,Math.min(n,s+(l.planned_min||960)*6e4,s+16*36e5))).toISOString(); });   // как planner_tasks_timer_stop
       /* повтор — как триггер planner_tasks_recur (упрощённо: каждый день / по будням / по дням недели) */
       if(!wasDone && t.completed_at && t.recur && t.due_date && !(t.recur_next && db.tasks.some(x=>x.id===t.recur_next))){
         const today=window.__plToday||'2026-12-10', base=t.due_date>today?t.due_date:today, r=t.recur, e=r.every||1;
