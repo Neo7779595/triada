@@ -71,6 +71,7 @@ ROWS.push({ src:'event', entity:'stage', action:'rename', title:'ПРОДАКШ�
   details:{ from:'СЪЁМКИ', to:'ПРОДАКШН' }, created_at:'2026-08-09T09:00:00.000Z' });
 
 const SETUP = (ROWS) => {
+  window.__ROWS = ROWS;
   window.__me = { id:'u1', full_name:'detroyd', role:'agency_owner', agency_id:'AG' };
   window.tMe = () => window.__me;
   window.__toast=''; window.toast = t => { window.__toast=String(t); };
@@ -91,7 +92,7 @@ const SETUP = (ROWS) => {
   window.SB = { rpc(fn, args){
     window.__rpc.push({ fn, args:Object.assign({}, args) });
     if(window.__fail) return Promise.resolve({ data:null, error:{ message:window.__fail } });
-    const pick = ROWS.filter(r => (!args.p_entity || r.entity === args.p_entity)
+    const pick = window.__ROWS.filter(r => (!args.p_entity || r.entity === args.p_entity)
                                && (!args.p_actor  || r.actor_id === args.p_actor));
     if(fn === 'project_feed_count') return Promise.resolve({ data:pick.length, error:null });
     const off = args.p_offset || 0, lim = args.p_limit || 60;
@@ -125,6 +126,7 @@ const SNAP = () => {
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil:'domcontentloaded' });
   await page.waitForTimeout(1300);
   await page.evaluate(SETUP, ROWS);
+  await page.evaluate(() => { });
   /* SNAP живёт на стороне пробы, а зовём мы его изнутри страницы. */
   await page.evaluate(s => { window.__SNAP = eval('(' + s + ')'); }, SNAP.toString());
   await page.evaluate(() => { pdTab('history'); });
@@ -226,6 +228,76 @@ const SNAP = () => {
   ok('строки добавились к прежним', M.снимок.строк === 71, { было:M.было, стало:M.снимок.строк });
   ok('и кнопка «ещё» пропала — это всё', M.снимок.ещё === false, M.снимок.ещё);
   ok('последнее событие — самое старое', /Этап переименован/.test(M.снимок.тексты[70] || ''), M.снимок.тексты[70]);
+
+  console.log('\n[J] плавно и без перебоев');
+  /* Сеть медленная, как в жизни: ответы идут 150 мс, а на первом запросе — дольше второго. */
+  await page.evaluate(() => {
+    const fast = window.SB.rpc.bind(window.SB);
+    window.__slow = (fn, args) => { const ms = args.p_entity === 'task' ? 400 : 150; return new Promise(r => setTimeout(() => r(fast(fn, args)), ms)); };
+    window.__fastRpc = fast; window.SB.rpc = window.__slow;
+  });
+  const J1 = await page.evaluate(async () => {
+    const body = document.getElementById('pd-body'), head = document.querySelector('#pev-root .pev-h');
+    head.dataset.mark = 'x'; body.scrollTop = 300; const top0 = body.scrollTop;
+    pevFilter('task'); await new Promise(r => setTimeout(r, 40));            // медленный запрос
+    const пока = { строк: document.querySelectorAll('#pev-root .act-row-x').length, приглушено: document.querySelector('#pev-list').classList.contains('busy'),
+      полоса: document.querySelector('#pev-root .pev-bar').classList.contains('on'), скелет: !!document.querySelector('#pev-root .pev-skel'),
+      прокрутка: Math.abs(body.scrollTop - top0) <= 1, шапка: document.querySelector('#pev-root .pev-h').dataset.mark === 'x', top0 };
+    pevFilter('stage');                                  // нажали следующий, пока первый ещё грузится
+    await new Promise(r => setTimeout(r, 700));
+    const snap = window.__SNAP();
+    return { пока, отбор: PROJECTS[0]._feed.kind, строк: snap.строк, тексты: snap.тексты,
+      шапкаТаЖе: document.querySelector('#pev-root .pev-h').dataset.mark === 'x',
+      бегунок: (document.querySelector('#pev-root .pev-seg .pev-chip.on') || {}).textContent };
+  });
+  ok('пока грузится новый отбор, прежние строки на месте — приглушены, а не пустота', J1.пока.строк > 0 && J1.пока.приглушено && J1.пока.полоса && !J1.пока.скелет, J1.пока);
+  ok('и ни прокрутка, ни шапка не дёрнулись', J1.пока.прокрутка && J1.пока.шапка && J1.пока.top0 > 0, J1.пока);
+  ok('нажатие во время загрузки не теряется: показан последний выбранный отбор', J1.отбор === 'stage' && J1.строк === 2 && J1.тексты.every(t => /^Этап/.test(t)), J1);
+  ok('поздний ответ на прежний отбор не перекрыл новый', !J1.тексты.some(t => /^Задача/.test(t)), J1.тексты);
+  ok('обновился только список: шапка та же', J1.шапкаТаЖе, J1);
+  ok('выбранный отбор подсвечен', J1.бегунок === 'Этапы', J1.бегунок);
+  const J2 = await page.evaluate(async () => {
+    pevFilter(''); await new Promise(r => setTimeout(r, 10));
+    const сразу = document.querySelectorAll('#pev-root .act-row-x').length;
+    await new Promise(r => setTimeout(r, 300));
+    return { сразу, потом: document.querySelectorAll('#pev-root .act-row-x').length };
+  });
+  ok('возврат к уже открытому отбору — строки сразу, без ожидания базы', J2.сразу >= 60 && J2.потом >= 60, J2);
+  const J3 = await page.evaluate(async () => {
+    PROJECTS[0]._feed = null; renderPd(); await new Promise(r => setTimeout(r, 400));   // свежая лента: первая страница из двух
+    const r0 = document.querySelector('#pev-root .act-row-x');
+    window.__rpc.length = 0;
+    const body = document.getElementById('pd-body'); body.scrollTop = body.scrollHeight;   // долистали до конца
+    await new Promise(r => setTimeout(r, 600));
+    const rows = document.querySelectorAll('#pev-root .act-row-x');
+    return { авто: window.__rpc.some(c => c.fn === 'project_feed' && c.args.p_offset > 0), строк: rows.length, тотЖеУзел: rows[0] === r0,
+      дней: [...document.querySelectorAll('#pev-root .pev-day-h b')].map(e => e.textContent), разрывов: document.querySelectorAll('#pev-root .pev-cont').length };
+  });
+  ok('долистали до конца — следующая страница подгрузилась сама', J3.авто && J3.строк > 60, J3);
+  ok('подгрузка дописала строки, а прежние не перерисовывала', J3.тотЖеУзел, J3);
+  ok('события сгруппированы по дням, день не разорван подгрузкой', J3.дней.length === 1 && /9 августа/.test(J3.дней[0]) && J3.разрывов === 0, J3);
+  const J4 = await page.evaluate(async (ROWS0) => {
+    window.SB.rpc = window.__fastRpc;
+    PROJECTS[0]._feed.at = Date.now() - 60000;
+    const fresh = Object.assign({}, ROWS0, { title:'Свежая задача', action:'create', created_at:'2026-08-09T15:00:00.000Z' });
+    window.__ROWS.unshift(fresh);
+    pevReload(); await new Promise(r => setTimeout(r, 250));
+    const нов = [...document.querySelectorAll('#pev-root .act-row-x.pev-new')].map(e => (e.querySelector('.act-x-sub') || {}).textContent || '');
+    window.__ROWS.shift();
+    return { нов, первая: window.__SNAP().подписи[0] };
+  }, ROWS[0]);
+  ok('после обновления новое событие сверху и подсвечено, остальные — нет', J4.нов.length === 1 && /Свежая задача/.test(J4.нов[0]), J4);
+  const J5 = await page.evaluate(async () => {
+    document.querySelector('#pev-root .pev-whob').click(); await new Promise(r => setTimeout(r, 60));
+    const items = [...document.querySelectorAll('.cp-pop .pev-whoi')].map(e => e.querySelector('span:not(.act-who-av)').textContent.trim());
+    [...document.querySelectorAll('.cp-pop .pev-whoi')].find(e => /Иван/.test(e.textContent)).click();
+    await new Promise(r => setTimeout(r, 250));
+    const r = { items, меню: !!document.querySelector('.cp-pop'), кто: PROJECTS[0]._feed.actor, кнопка: document.querySelector('#pev-root .pev-whob').textContent.trim(), строк: window.__SNAP().строк };
+    pevActor(''); await new Promise(res => setTimeout(res, 250));
+    return r;
+  });
+  ok('«Кто угодно» — своё меню со всей командой', JSON.stringify(J5.items) === '["Кто угодно","Иван","Мадина"]', J5.items);
+  ok('выбор человека закрывает меню, подписывает кнопку и отбирает его действия', !J5.меню && J5.кто === 't1' && /Иван/.test(J5.кнопка) && J5.строк === 4, J5);
 
   console.log('\n[I] пустая лента и сбой — это разные вещи');
   const EMPTY = await page.evaluate(async () => {
