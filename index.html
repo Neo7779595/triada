@@ -64599,7 +64599,7 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
     if(status!=='review' && !(extra&&('review_kind' in extra))){ patch.review_kind=''; patch.review_by='';
       if(t){ t.review_kind=null; t.review_by=null; } }
     if(t){ const nowMs=Date.now();
-      if(t.timer_started && t.status==='active'){ const _s=Math.max(0,Math.round((nowMs-new Date(t.timer_started).getTime())/1000)); if(_s>0) _wlog={project_id:t.project_id,task_id:t.id,member_id:t.assignee_id,started_at:t.timer_started,sec:_s}; }
+      if(t.timer_started && t.status==='active'){ const _s=Math.max(0,Math.round((nowMs-new Date(t.timer_started).getTime())/1000)); if(_s>0) _wlog={project_id:t.project_id,task_id:t.id,member_id:_workMember(t),started_at:t.timer_started,sec:_s}; }
       let spent=t.time_spent||0; if(t.timer_started && t.status==='active') spent+=Math.max(0,Math.round((nowMs-new Date(t.timer_started).getTime())/1000));
       let rspent=t.review_spent||0; if(t.review_started && t.status==='review') rspent+=Math.max(0,Math.round((nowMs-new Date(t.review_started).getTime())/1000));
       patch.time_spent=spent; patch.review_spent=rspent;
@@ -64683,18 +64683,41 @@ window.tTaskUpdate = async (id,patch) => { if(String(id).indexOf('tmp_')===0){ t
   else { if(typeof pd2Close==='function')pd2Close(); toast('Задача обновлена'); await _pwReload(curProjId()); }
   } catch(e){ toast('Ошибка: '+(e.message||e)); } };
 function _findTask(id){ const ps=(typeof PROJECTS!=='undefined'?PROJECTS:[]); for(const p of ps){ const t=(p._tasks||[]).find(x=>x.id===id); if(t) return t; } return null; }
-/* Журнал работы — по нему считаются «Сегодня» и часы проекта. Задача без
-   исполнителя — тоже работа проекта: пишем её без человека (member_id пустой),
-   а не теряем. Приписывать часы тому, кто нажал, нельзя: двигать задачи может
-   и руководитель, который над ней не работал. */
+/* Журнал работы — по нему считаются «Сегодня» и часы проекта.
+   — Задача без исполнителя — тоже работа проекта: пишем её без человека
+     (member_id пустой), а не теряем. Приписывать часы тому, кто нажал, нельзя:
+     двигать задачи может и руководитель, который над ней не работал. Если
+     исполнитель есть только в составе (assignees) — берём первого, как везде.
+   — Отрезок через полночь делим на два: иначе вчерашний запуск уносил
+     сегодняшние часы во «вчера».
+   — Открытой доске сразу добавляем сегодняшнюю часть: таймер остановился —
+     «Сегодня» не должно проседать до повторного открытия проекта. */
+function _workMember(t){
+  if(!t) return null;
+  if(t.assignee_id) return t.assignee_id;
+  const a=(typeof asgOf==='function')?asgOf(t):[];
+  return a[0]||null;
+}
 function _logWork(o){
   if(!o || !(o.project_id||o.task_id) || !(o.sec>0) || typeof SB==='undefined' || !SB) return;
-  try{ SB.from('time_logs').insert({ project_id:o.project_id||null, task_id:o.task_id||null, member_id:o.member_id||null, kind:'work', seconds:Math.round(o.sec), started_at:o.started_at||null }).then(r=>{ if(r&&r.error) console.warn('time_log',r.error.message); }); }catch(_e){}
+  const sec=Math.round(o.sec);
+  const st=o.started_at?new Date(o.started_at).getTime():NaN;
+  const end=isFinite(st)?st+sec*1000:Date.now();
+  const mid=(function(){ const d=new Date(end); d.setHours(0,0,0,0); return d.getTime(); })();
+  const row=(from,s)=>({ project_id:o.project_id||null, task_id:o.task_id||null, member_id:o.member_id||null, kind:'work', seconds:s, started_at:from });
+  const rows=(isFinite(st)&&st<mid)
+    ? [row(o.started_at, Math.round((mid-st)/1000)), row(new Date(mid).toISOString(), sec-Math.round((mid-st)/1000))].filter(r=>r.seconds>0)
+    : [row(o.started_at||null, sec)];
+  try{ SB.from('time_logs').insert(rows).then(r=>{ if(r&&r.error) console.warn('time_log',r.error.message); }); }catch(_e){}
+  const today0=(function(){ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); })();
+  const todayPart=rows.filter(r=>r.started_at && new Date(r.started_at).getTime()>=today0).reduce((a,r)=>a+r.seconds,0);
+  const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x&&x.id===o.project_id);
+  if(p && todayPart>0) p._todaySec=(p._todaySec||0)+todayPart;
 }
 window.tTimerPause = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id); try { const _wst=(t&&t.timer_started)||null; const _wsecLog=_wst?Math.max(0,Math.round((Date.now()-new Date(_wst).getTime())/1000)):0; let spent=(t&&t.time_spent)||0; if(_wst) spent+=_wsecLog;
   if(t){ t.time_spent=spent; t.timer_started=null; t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); _pkRerender(); }  // мгновенная пауза
   await window.tTaskPatch(id, {time_spent:spent, timer_started:null});                 // пауза таймера — через RPC, иначе у сотрудника RLS-отказ
-  if(t && _wsecLog>0) _logWork({project_id:t.project_id,task_id:t.id,member_id:t.assignee_id,started_at:_wst,sec:_wsecLog});
+  if(t && _wsecLog>0) _logWork({project_id:t.project_id,task_id:t.id,member_id:_workMember(t),started_at:_wst,sec:_wsecLog});
   if(t){ t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); } } catch(e){ toast('Ошибка: '+(e.message||e)); if(t) t._mvTs=0; await _pwReload(curProjId()); } };
 window.tTimerResume = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id); try { const now=new Date().toISOString(); if(t){ t.timer_started=now; t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); _pkRerender(); }  // мгновенное продолжение
   await window.tTaskPatch(id, {timer_started:now});                                    // старт таймера — через RPC

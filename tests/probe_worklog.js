@@ -23,8 +23,8 @@ const setup = (NOW) => {
   window.SB.from = (t) => {
     const q = {};
     ['select', 'order', 'eq', 'in', 'gte', 'lte', 'gt', 'lt', 'limit', 'range', 'not', 'is'].forEach(k => { q[k] = () => q; });
-    q.insert = (row) => { window.__ins.push({ t, row }); return { then: (r, j) => done({ data: null, error: null }).then(r, j) }; };
-    q.then = (r, j) => done({ data: [], error: null }).then(r, j);
+    q.insert = (row) => { (Array.isArray(row) ? row : [row]).forEach(r => window.__ins.push({ t, row: r })); return { then: (r, j) => done({ data: null, error: null }).then(r, j) }; };
+    q.then = (r, j) => done({ data: t === 'time_logs' ? (window.__logsDb || []) : [], error: null }).then(r, j);
     return q;
   };
   window.SB.rpc = (fn, args) => { window.__rpc.push({ fn, args }); return done({ data: [], error: null }); };
@@ -35,7 +35,9 @@ const setup = (NOW) => {
     { id: 't2', project_id: 'p1', title: 'С исполнителем, в работе 20 мин', status: 'active', assignee_id: 'm1', assignees: ['m1'], time_spent: 0, timer_started: ago(20) },
     { id: 't3', project_id: 'p1', title: 'Без исполнителя, пауза через 15 мин', status: 'active', assignee_id: null, assignees: [], time_spent: 0, timer_started: ago(15) },
     { id: 't4', project_id: 'p1', title: 'Ждёт — таймера нет', status: 'wait', assignee_id: null, assignees: [], time_spent: 0, timer_started: null },
-  ], _stages: [] });
+    { id: 't5', project_id: 'p1', title: 'Исполнитель только в составе', status: 'active', assignee_id: null, assignees: ['m2'], time_spent: 0, timer_started: ago(10) },
+    { id: 't6', project_id: 'p1', title: 'Запущена вчера в 23:30, работа до 15:00', status: 'active', assignee_id: 'm1', assignees: ['m1'], time_spent: 0, timer_started: null },
+  ], _stages: [], _todaySec: 0 });
 };
 
 (async () => {
@@ -55,7 +57,19 @@ const setup = (NOW) => {
     await new Promise(r => setTimeout(r, 50));
     const logs = window.__ins.filter(x => x.t === 'time_logs').map(x => x.row);
     const t1 = PROJECTS[0]._tasks.find(t => t.id === 't1');
-    return { logs, t1spent: t1.time_spent };
+    const today = PROJECTS[0]._todaySec;
+    await window.tTaskMove('t5', 'review');
+    const logs5 = window.__ins.filter(x => x.t === 'time_logs' && x.row.task_id === 't5').map(x => x.row);
+    /* через полночь: местная полночь — 19:00 UTC накануне (Ташкент) */
+    const t6 = PROJECTS[0]._tasks.find(t => t.id === 't6');
+    const mid = new Date(); mid.setHours(0, 0, 0, 0);
+    t6.timer_started = new Date(mid.getTime() - 30 * 60000).toISOString();
+    await window.tTimerPause('t6');
+    const logs6 = window.__ins.filter(x => x.t === 'time_logs' && x.row.task_id === 't6').map(x => ({ seconds: x.row.seconds, before: new Date(x.row.started_at).getTime() < mid.getTime() }));
+    /* «Сегодня» читается из журнала: работа без человека в него входит */
+    window.__logsDb = [{ member_id: null, seconds: 1800, kind: 'work' }, { member_id: 'm1', seconds: 1200, kind: 'work' }, { member_id: 'm1', seconds: 500, kind: 'break' }];
+    const fromDb = await window.tLoadProjectToday('p1');
+    return { logs, t1spent: t1.time_spent, today, logs5, logs6, fromDb, mid: mid.getTime(), now: Date.now() };
   });
   const by = id => R.logs.filter(l => l.task_id === id);
   console.log('[A] задача без исполнителя увели из «В работе»');
@@ -72,6 +86,19 @@ const setup = (NOW) => {
   console.log('\n[D] лишнего не пишем');
   ok('задача, которая ждала, при взятии в работу запись не делает', by('t4').length === 0, by('t4'));
   ok('ровно три записи', R.logs.length === 3, R.logs);
+
+  console.log('\n[E] «Сегодня» на открытой доске не проседает');
+  /* 30 + 20 + 15 минут, остановленных сейчас, — всё сегодняшнее: 3900 с */
+  ok('остановили таймеры — «Сегодня» сразу выросло на 65 минут', R.today === 3900, R.today);
+  ok('по журналу «Сегодня» — вся работа, и без человека тоже (перерыв не считается): 50 минут', R.fromDb === 3000, R.fromDb);
+
+  console.log('\n[F] исполнитель только в составе');
+  ok('часы записаны на него, а не «без человека»', R.logs5.length === 1 && R.logs5[0].member_id === 'm2' && R.logs5[0].seconds === 600, R.logs5);
+
+  console.log('\n[G] таймер через полночь');
+  const hrs = (R.now - R.mid) / 1000;
+  ok('отрезок разделён по полуночи: 30 минут — вчера, остальное — сегодня',
+    R.logs6.length === 2 && R.logs6.some(l => l.before && l.seconds === 1800) && R.logs6.some(l => !l.before && l.seconds === hrs), R.logs6);
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
