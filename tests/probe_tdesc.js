@@ -61,6 +61,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok('поле описания редактируемое', A.ed && A.ce === 'true', A);
   ok('панель форматирования — та же, что у досье', A.btns > 0 && A.btns === A.dossierBtns, A);
   ok('пустое поле показывает подсказку', A.empty && /Что нужно сделать/.test(A.ph || ''), A);
+  const A2 = await page.evaluate(() => {
+    const box = document.querySelector('.tdesc-box'), t = document.getElementById('tdesc-tools');
+    const cb = getComputedStyle(box), ct = getComputedStyle(t);
+    const r = parseFloat(cb.borderTopLeftRadius) - parseFloat(cb.borderTopWidth);
+    return { r, tl: parseFloat(ct.borderTopLeftRadius), tr: parseFloat(ct.borderTopRightRadius),
+      bf: ct.backdropFilter || ct.webkitBackdropFilter || 'none', bg: ct.backgroundColor };
+  });
+  /* слой с размытием фона браузер не обрезает по скруглению рамки — углы панели ложились поверх углов блока.
+     Внутренний радиус блока: --r-md 12px − рамка 1px = 11px */
+  ok('углы панели описания скруглены по рамке блока (11px), панель прозрачная и без размытия фона',
+    A2.tl === 11 && A2.tr === 11 && A2.r === 11 && A2.bf === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(A2.bg), A2);
 
   console.log('\n[B] форматирование и создание');
   await page.click('#tdesc-ed');
