@@ -367,6 +367,19 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('ссылка javascript: в окне задачи — не ссылка', L.lnk === 0, L);
   ok('названия колонок и сфер — тоже текстом', L.col, L);
 
+  console.log('\n[M] выход из аккаунта');
+  const M = await page.evaluate(async () => {
+    let release; const slow = new Promise(r => { release = r; });
+    const io = window.PL_IO; const orig = io.load;
+    io.load = async () => { await slow; return orig(); };
+    const pending = plLoad(true);
+    try { logout(); } catch (_) { plForget(); }
+    release(); await pending; await new Promise(z => setTimeout(z, 50));
+    io.load = orig;
+    return { loaded: PL.loaded, tasks: PL.tasks.length, cols: PL.cols.length, q: PL.q, cat: PL.fCat };
+  });
+  ok('после выхода личные дела прежнего человека из памяти вкладки стёрты — и загрузка, начатая до выхода, их не вернула',
+    M.loaded === false && M.tasks === 0 && M.cols === 0 && M.q === '' && M.cat === 'all', M);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();

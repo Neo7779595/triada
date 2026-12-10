@@ -17239,7 +17239,7 @@ async function doLogin(){
   };
   if(document.body)init(); else document.addEventListener('DOMContentLoaded',init);
 })();
-function logout(){ gfClear(); try{ prsForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
+function logout(){ gfClear(); try{ prsForget(); }catch(_){} try{ plForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
   kbProj=''; Object.keys(KB_DATA).forEach(function(k){ delete KB_DATA[k]; }); KB_PROJECTS.length=0;   // данные прошлого агентства не должны жить до первой загрузки нового
   if(typeof smmLbReset==='function') smmLbReset(); if(typeof ctReset==='function') ctReset(); if(typeof ntfReset==='function') ntfReset(); window._ntfBooted=false; }catch(_e){} document.getElementById('app').classList.remove('on'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.remove('on'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-dim'); document.documentElement.style.removeProperty('--accent-line'); document.documentElement.style.removeProperty('--accent-ink'); document.getElementById('page-login').classList.remove('hidden'); document.getElementById('lg-login').value=''; document.getElementById('lg-pass').value=''; }
 function soon(w){ toast(w+' — строим следующим шагом'); }
@@ -51795,12 +51795,21 @@ function plReplaceTask(row){ const i=PL.tasks.findIndex(t=>String(t.id)===String
 /* ——— загрузка ——— */
 async function plLoad(force){
   if(PL.loading && !force) return PL.loading;
-  PL.loading=(async()=>{
-    try{ const d=await plIO().load(); PL.cols=d.cols; PL.cats=d.cats; PL.tasks=d.tasks; PL.loaded=true; PL.err=''; }
-    catch(e){ PL.err=plErr(e); }
-    finally{ PL.loading=null; }
+  const gen=PL.gen||0;
+  const job=(async()=>{
+    try{ const d=await plIO().load(); if(gen!==(PL.gen||0)) return; PL.cols=d.cols; PL.cats=d.cats; PL.tasks=d.tasks; PL.loaded=true; PL.err=''; }
+    catch(e){ if(gen===(PL.gen||0)) PL.err=plErr(e); }
+    finally{ if(PL.loading===job) PL.loading=null; }
   })();
+  PL.loading=job;
   return PL.loading;
+}
+/* выход из аккаунта: личные дела прежнего человека не должны остаться в памяти вкладки */
+function plForget(){
+  PL.gen=(PL.gen||0)+1;                       // ответ загрузки, начатой до выхода, отбросим
+  PL.loaded=false; PL.loading=null; PL.err=''; PL.cols=[]; PL.cats=[]; PL.tasks=[];
+  PL.q=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.showOld={}; PL.drag=null;
+  _plPlainCache.clear();
 }
 function plOnScreen(){ return (typeof _agCurModule==='function')&&_agCurModule()==='planner'; }
 function plRerender(){ if(plOnScreen()) plPaint(); }
