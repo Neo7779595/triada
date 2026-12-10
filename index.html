@@ -64984,7 +64984,7 @@ window.tLoadProjectAggregates = async () => {
   const [st,tk,hs,pm,pc]=await Promise.all([
     PG(()=>SB.from('project_stages').select('project_id,status,due_date,due_time').order('id')),
     PG(()=>SB.from('project_tasks').select('project_id,status,due_date,due_time,assignee_id').order('id')),
-    PG(()=>SB.from('stage_history').select('project_id,changed_by,new_status,created_at').order('created_at')),
+    window._sbHist('stage','project_id,changed_by,new_status,created_at'),
     PG(()=>SB.from('project_members').select('project_id,member_id').order('project_id')),
     PG(()=>SB.from('project_contracts').select('project_id,start_date,end_date').order('project_id')) ]);
   const _pm={}; (pm||[]).forEach(r=>{ (_pm[r.project_id]=_pm[r.project_id]||[]).push(r.member_id); });
@@ -65053,7 +65053,7 @@ window.tLoadOverview = async () => {
   const [sr, tr, hr, thr, pmr, pjr, thAll] = await Promise.all([          // постранично: иначе сводка считается по первой тысяче строк
     PG(()=>SB.from('project_stages').select('id,project_id,name,status,due_date,due_time').order('id')),
     PG(()=>SB.from('project_tasks').select('id,project_id,status,due_date,due_time').order('id')),
-    PG(()=>SB.from('stage_history').select('stage_id,project_id,old_status,new_status,created_at').order('created_at')),
+    window._sbHist('stage','stage_id,project_id,old_status,new_status,created_at'),
     /* журнал задач: существование проверяем дешёвым запросом (постраничный
        помощник ошибку глотает и вернул бы пустоту вместо «таблицы нет»),
        а сами строки тянем постранично. Без этого сводка считала задачи по
@@ -65062,7 +65062,7 @@ window.tLoadOverview = async () => {
     SB.from('task_history').select('task_id').limit(1),
     PG(()=>SB.from('project_members').select('project_id,member_id').order('project_id')),
     PG(()=>SB.from('projects').select('id,status').order('id')),
-    PG(()=>SB.from('task_history').select('task_id,project_id,old_status,new_status,created_at').order('created_at'))
+    window._sbHist('task','task_id,project_id,old_status,new_status,created_at')
   ]);
   /* архив (завершённые проекты) не должен попадать в агрегаты: просрочка, velocity, откаты, on-time */
   const _arch = new Set(); (pjr||[]).forEach(r => { if(AG_ARCHIVED_ST[String(r.status||'')]) _arch.add(r.id); });
@@ -65184,12 +65184,35 @@ window._sbPageAll = async (build, cap, meta) => {
   }
   return out;
 };
+/* ═══ История задач и этапов — одна выборка на всех ═══
+   Сводка, команда, циклы и прогресс проектов при входе и после правок
+   грузятся разом и читают одну и ту же историю. Раньше каждый тянул её сам:
+   4 запроса истории этапов и 2 — истории задач. Теперь разделы, позвавшие
+   историю в одном такте (одним залпом), получают один общий запрос — с теми
+   колонками, что нужны им всем. Кто позвал позже — получает новый запрос,
+   поэтому после любой правки история свежая. Строки каждому — свои копии:
+   разделы помечают их у себя (cycMarkRenewals) и не должны мешать друг другу. */
+const _histBatch = {};
+window._sbHist = function(kind, cols){
+  let e = _histBatch[kind];
+  if (!e){
+    e = _histBatch[kind] = { cols: new Set() };
+    e.p = new Promise(r => queueMicrotask(r)).then(() => {
+      if (_histBatch[kind] === e) delete _histBatch[kind];
+      const sel = Array.from(e.cols).join(',');
+      return window._sbPageAll(() => SB.from(kind === 'stage' ? 'stage_history' : 'task_history')
+        .select(sel).order('created_at', { ascending: true }));
+    });
+  }
+  String(cols).split(',').forEach(c => { c = c.trim(); if (c) e.cols.add(c); });
+  return e.p.then(r => r.map(x => Object.assign({}, x)));
+};
 window.tLoadCycles = async () => {
   if (!SB) return;
   const now = Date.now();
   const _pageAll = window._sbPageAll;
   const [histAll, sr, tasksAll, pmr, pjr, apAll] = await Promise.all([
-    _pageAll(() => SB.from('stage_history').select('stage_id,project_id,stage_name,old_status,new_status,created_at').order('created_at',{ascending:true})),
+    window._sbHist('stage','stage_id,project_id,stage_name,old_status,new_status,created_at'),
     _pageAll(() => SB.from('project_stages').select('id,name,project_id').order('id')),
     _pageAll(() => SB.from('project_tasks').select('id,title,status,stage_id,project_id,time_spent,timer_started,review_spent,review_started,review_by,review_kind,assignee_id,created_at,completed_at').order('created_at',{ascending:true})),
     _pageAll(() => SB.from('project_members').select('project_id,member_id').order('project_id')),
@@ -65358,8 +65381,8 @@ window.tLoadTeam = async (force) => {
   const iso365 = new Date(now - 365*86400000).toISOString();
   const [tr, hr, thr, pr, sgr, tl, pmr] = await Promise.all([
     window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started').order('id')).then(d=>({data:d})),
-    window._sbPageAll(() => SB.from('stage_history').select('stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').order('created_at')).then(d=>({data:d})),
-    window._sbPageAll(() => SB.from('task_history').select('task_id,project_id,changed_by,old_status,new_status,created_at').order('created_at')).then(d=>({data:d})).catch(()=>({data:[],error:1})),
+    window._sbHist('stage','stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').then(d=>({data:d})),
+    window._sbHist('task','task_id,project_id,changed_by,old_status,new_status,created_at').then(d=>({data:d})).catch(()=>({data:[],error:1})),
     SB.from('projects').select('id,status,name'),
     window._sbPageAll(() => SB.from('project_stages').select('id,project_id,due_date,due_time').order('id')).then(d=>({data:d})),
     window._sbPageAll(() => SB.from('time_logs').select('member_id,project_id,seconds,started_at,kind').gte('started_at',iso365).order('started_at')).then(d=>({data:d})),
