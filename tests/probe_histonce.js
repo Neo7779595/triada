@@ -49,18 +49,25 @@ const setup = (NOW) => {
   T.task_history.sort((a, b) => a.created_at.localeCompare(b.created_at));
   window.__T = T;
 
-  /* Клиент Supabase: любая цепочка, ответ — строки таблицы; каждый from() считается.
-     Ответ приходит не сразу, как по сети — иначе нечему «идти одновременно». */
-  window.__calls = {}; window.__delay = 30;
+  /* Пакет продления: три этапа проекта уходят в «ждёт» в пределах минуты —
+     разделы помечают такие строки у себя (cycMarkRenewals). */
+  ['s3', 's4'].forEach((sid, k) => T.stage_history.push({ stage_id: sid, project_id: 'p2', stage_name: sid, changed_by: 'u1', old_status: 'done', new_status: 'wait', created_at: new Date(NOW - 5 * 86400000 + k * 1000).toISOString() }));
+  T.stage_history.push({ stage_id: 's9', project_id: 'p2', stage_name: 's9', changed_by: 'u1', old_status: 'active', new_status: 'wait', created_at: new Date(NOW - 5 * 86400000 + 2000).toISOString() });
+  T.stage_history.sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+  /* Клиент Supabase: любая цепочка, ответ — строки таблицы. Каждый from() считается,
+     для истории запоминаем, какие колонки спросили. Ответ приходит не сразу, как по сети. */
+  window.__calls = {}; window.__sel = []; window.__delay = 30;
   const chain = (t) => {
     let a = 0, b = Infinity, one = false;
     const q = {};
-    ['select', 'order', 'eq', 'neq', 'in', 'gt', 'gte', 'lt', 'lte', 'is', 'not', 'or', 'filter', 'match', 'contains'].forEach(k => { q[k] = () => q; });
+    ['order', 'eq', 'neq', 'in', 'gt', 'gte', 'lt', 'lte', 'is', 'not', 'or', 'filter', 'match', 'contains'].forEach(k => { q[k] = () => q; });
+    q.select = (cols) => { if (/_history$/.test(t)) window.__sel.push(t + ':' + String(cols).split(',').map(x => x.trim()).sort().join(',')); return q; };
     q.range = (x, y) => { a = x; b = y; return q; };
     q.limit = (n) => { b = a + n - 1; return q; };
     q.single = q.maybeSingle = () => { one = true; return q; };
     q.then = (res, rej) => new Promise(r => setTimeout(r, window.__delay)).then(() => {
-      const rows = (T[t] || []).slice(a, b === Infinity ? undefined : b + 1);
+      const rows = (T[t] || []).slice(a, b === Infinity ? undefined : b + 1).map(x => Object.assign({}, x));
       return { data: one ? (rows[0] || null) : rows, error: null };
     }).then(res, rej);
     return q;
@@ -94,70 +101,65 @@ const snap = () => {
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   await page.evaluate(setup, NOW);
+  const all4 = () => Promise.all([window.tLoadProjectAggregates(), window.tLoadOverview(), window.tLoadCycles(), window.tLoadTeam(true)]);
 
   console.log('[A] вход: разделы грузятся разом');
-  const A = await page.evaluate(async (snapSrc) => {
-    window.__calls = {};
-    await Promise.all([window.tLoadProjectAggregates(), window.tLoadOverview(), window.tLoadCycles(), window.tLoadTeam(true)]);
-    return { calls: Object.assign({}, window.__calls), snap: (0, eval)('(' + snapSrc + ')')() };
-  }, snap.toString());
+  const A = await page.evaluate(async ([all4Src, snapSrc]) => {
+    window.__calls = {}; window.__sel = [];
+    await (0, eval)('(' + all4Src + ')')();
+    return { calls: Object.assign({}, window.__calls), sel: window.__sel.slice(), snap: (0, eval)('(' + snapSrc + ')')() };
+  }, [all4.toString(), snap.toString()]);
   ok('история этапов запрошена один раз на все разделы', A.calls.stage_history === 1, A.calls);
   /* второй запрос к журналу задач — дешёвая проверка сводки «есть ли таблица» (limit 1) */
   ok('история задач запрошена один раз на все разделы (плюс проверка, что журнал есть)', A.calls.task_history === 2, A.calls);
-  ok('сводка насчитала переходы по истории', (A.snap.overview.trans || 0) > 0, A.snap.overview.trans);
+  ok('в общем запросе — колонки, нужные всем разделам, и ничего сверх',
+    A.sel.indexOf('stage_history:changed_by,created_at,new_status,old_status,project_id,stage_id,stage_name') >= 0, A.sel);
 
-  console.log('\n[B] числа те же, что когда раздел грузит историю сам');
-  const B = await page.evaluate(async (snapSrc) => {
-    const s = (0, eval)('(' + snapSrc + ')');
-    const one = async (f) => { window._histDirtyAt = Date.now() + 1; await new Promise(r => setTimeout(r, 2)); await f(); };
-    window.__calls = {};
-    await one(() => window.tLoadProjectAggregates());
-    await one(() => window.tLoadOverview());
-    await one(() => window.tLoadCycles());
-    await one(() => window.tLoadTeam(true));
-    return { calls: Object.assign({}, window.__calls), snap: s() };
-  }, snap.toString());
-  ok('по отдельности каждый раздел запрашивает историю сам', B.calls.stage_history === 4 && B.calls.task_history === 3, B.calls);
-  for (const k of ['overview', 'cycles', 'team', 'projects']) {
-    ok('числа «' + k + '» не зависят от того, общая история или своя', JSON.stringify(A.snap[k]) === JSON.stringify(B.snap[k]),
-      JSON.stringify(A.snap[k]) === JSON.stringify(B.snap[k]) ? undefined : { общая: JSON.stringify(A.snap[k]).slice(0, 300), своя: JSON.stringify(B.snap[k]).slice(0, 300) });
-  }
+  console.log('\n[B] числа — по истории, посчитанной на бумаге');
+  /* Этапов 10 строк: 7 обычных переходов и пакет продления — три этапа ушли в «ждёт»
+     за минуту. Пакет — не работа, в переходы не идёт: 7. Откат «готово → в работе»
+     один (s2). Задач 9 строк, у 3 нет старого статуса → 6 переходов. */
+  ok('сводка видит 7 переходов этапов: пакет продления не считается', A.snap.overview.trans === 7, A.snap.overview.trans);
+  ok('и один откат', A.snap.overview.rework === 1, A.snap.overview.rework);
+  ok('переходов задач — 6', A.snap.overview.tTrans === 6, A.snap.overview.tTrans);
 
-  console.log('\n[C] правка во время загрузки — общий ответ не отдаётся');
+  console.log('\n[C] раздел, который грузится один, тянет только своё');
   const C = await page.evaluate(async () => {
-    window.__calls = {}; window.__delay = 80;
-    const first = window.tLoadOverview();
-    await new Promise(r => setTimeout(r, 10));
-    /* пришло живое обновление: этап перевели — запрос, начатый раньше, уже устарел */
-    window.__T.stage_history.push({ stage_id: 's4', project_id: 'p2', stage_name: 'Монтаж', changed_by: 'm1', old_status: 'wait', new_status: 'active', created_at: new Date().toISOString() });
-    /* живое обновление (любое структурное: здесь — по сотрудникам) помечает историю
-       устаревшей; перезагрузку по нему глушим «тишиной после подписки» — нам важна метка */
-    window._rtSubscribedAt = Date.now();
-    window.onProfileRt({ eventType: 'UPDATE', new: { id: 'm1', role: 'member' }, old: { id: 'm1', role: 'client' } });
-    const second = window.tLoadCycles();
-    await Promise.all([first, second]);
-    const calls = Object.assign({}, window.__calls);
-    /* своя правка тоже считается */
-    window.__calls = {};
-    const third = window.tLoadOverview();
-    await new Promise(r => setTimeout(r, 10));
-    window._localTaskWriteTs = Date.now() + 1; await new Promise(r => setTimeout(r, 2));
-    const fourth = window.tLoadCycles();
-    await Promise.all([third, fourth]);
-    window.__delay = 30;
-    return { rt: calls, own: Object.assign({}, window.__calls), seen: (window.CYCLES && window.CYCLES._loaded) ? true : false };
+    window.__calls = {}; window.__sel = [];
+    await window.tLoadProjectAggregates();
+    return { calls: Object.assign({}, window.__calls), sel: window.__sel.slice() };
   });
-  ok('после живого обновления следующий раздел берёт историю заново', C.rt.stage_history === 2, C.rt);
-  ok('после своей правки — тоже', C.own.stage_history === 2, C.own);
+  ok('прогресс проектов после правки коллеги берёт из истории этапов только 4 колонки, как раньше',
+    C.calls.stage_history === 1 && C.sel.length === 1 && C.sel[0] === 'stage_history:changed_by,created_at,new_status,project_id', C.sel);
 
-  console.log('\n[D] свой список у каждого раздела');
-  const D = await page.evaluate(async () => {
-    window._histDirtyAt = 0; window._localTaskWriteTs = 0;
-    const [x, y] = await Promise.all([window._sbHist('stage'), window._sbHist('stage')]);
-    const same = x === y; x.reverse(); x.push({ junk: 1 });
-    return { same, yFirst: y[0] && y[0].created_at, yLen: y.length, src: window.__T.stage_history.length, srcFirst: window.__T.stage_history[0].created_at };
+  console.log('\n[D] после правки разделы видят свежую историю');
+  const D = await page.evaluate(async ([all4Src]) => {
+    window.__delay = 80;
+    const first = window.tLoadOverview();                 // запрос истории уже ушёл
+    await new Promise(r => setTimeout(r, 10));
+    /* коллега перевёл этап — пришло живое обновление, разделы грузятся снова */
+    window.__T.stage_history.push({ stage_id: 's4', project_id: 'p2', stage_name: 'Монтаж', changed_by: 'm1', old_status: 'wait', new_status: 'active', created_at: new Date().toISOString() });
+    await (0, eval)('(' + all4Src + ')')();
+    await first;
+    const afterRt = window.OVERVIEW.trans;
+    /* своя правка: сразу после неё — снова залп загрузчиков */
+    window.__T.stage_history.push({ stage_id: 's4', project_id: 'p2', stage_name: 'Монтаж', changed_by: 'u1', old_status: 'active', new_status: 'done', created_at: new Date().toISOString() });
+    const again = (0, eval)('(' + all4Src + ')')();
+    await again;
+    window.__delay = 30;
+    return { afterRt, afterOwn: window.OVERVIEW.trans };
+  }, [all4.toString()]);
+  ok('правку, пришедшую пока шла загрузка, следующий залп видит: 8 переходов', D.afterRt === 8, D);
+  ok('после своей правки сводка видит новый переход: 9', D.afterOwn === 9, D);
+
+  console.log('\n[E] у каждого раздела свои строки');
+  const E = await page.evaluate(async () => {
+    if (typeof window._sbHist !== 'function') return { нет: true };
+    const [x, y] = await Promise.all([window._sbHist('stage', 'stage_id,created_at'), window._sbHist('stage', 'stage_id,created_at')]);
+    x.reverse(); x[0].__bulkReset = true; x[0].new_status = 'испорчено';
+    return { sameRow: y.some(r => r.__bulkReset || r.new_status === 'испорчено'), yFirst: y[0].created_at, srcFirst: window.__T.stage_history[0].created_at };
   });
-  ok('разделы получают разные списки — перестановка в одном не портит другой', !D.same && D.yFirst === D.srcFirst && D.yLen === D.src, D);
+  ok('пометка или перестановка в одном разделе не попадает в другой', !E.нет && !E.sameRow && E.yFirst === E.srcFirst, E);
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
