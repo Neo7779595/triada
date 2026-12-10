@@ -71,6 +71,7 @@ ROWS.push({ src:'event', entity:'stage', action:'rename', title:'ПРОДАКШ�
   details:{ from:'СЪЁМКИ', to:'ПРОДАКШН' }, created_at:'2026-08-09T09:00:00.000Z' });
 
 const SETUP = (ROWS) => {
+  window.__ROWS = ROWS;
   window.__me = { id:'u1', full_name:'detroyd', role:'agency_owner', agency_id:'AG' };
   window.tMe = () => window.__me;
   window.__toast=''; window.toast = t => { window.__toast=String(t); };
@@ -91,7 +92,7 @@ const SETUP = (ROWS) => {
   window.SB = { rpc(fn, args){
     window.__rpc.push({ fn, args:Object.assign({}, args) });
     if(window.__fail) return Promise.resolve({ data:null, error:{ message:window.__fail } });
-    const pick = ROWS.filter(r => (!args.p_entity || r.entity === args.p_entity)
+    const pick = window.__ROWS.filter(r => (!args.p_entity || r.entity === args.p_entity)
                                && (!args.p_actor  || r.actor_id === args.p_actor));
     if(fn === 'project_feed_count') return Promise.resolve({ data:pick.length, error:null });
     const off = args.p_offset || 0, lim = args.p_limit || 60;
@@ -226,6 +227,135 @@ const SNAP = () => {
   ok('строки добавились к прежним', M.снимок.строк === 71, { было:M.было, стало:M.снимок.строк });
   ok('и кнопка «ещё» пропала — это всё', M.снимок.ещё === false, M.снимок.ещё);
   ok('последнее событие — самое старое', /Этап переименован/.test(M.снимок.тексты[70] || ''), M.снимок.тексты[70]);
+
+  console.log('\n[J] плавно и без перебоев');
+  /* Сеть медленная, как в жизни: ответы идут 150 мс, а на первом запросе — дольше второго. */
+  await page.evaluate(() => {
+    const fast = window.SB.rpc.bind(window.SB);
+    window.__slow = (fn, args) => { const ms = args.p_entity === 'task' ? 400 : 150; return new Promise(r => setTimeout(() => r(fast(fn, args)), ms)); };
+    window.__fastRpc = fast; window.SB.rpc = window.__slow;
+  });
+  const J1 = await page.evaluate(async () => {
+    const body = document.getElementById('pd-body'), head = document.querySelector('#pev-root .pev-h');
+    head.dataset.mark = 'x'; body.scrollTop = 300; const top0 = body.scrollTop;
+    pevFilter('task'); await new Promise(r => setTimeout(r, 40));            // медленный запрос
+    const пока = { строк: document.querySelectorAll('#pev-root .act-row-x').length, приглушено: document.querySelector('#pev-list').classList.contains('busy'),
+      полоса: document.querySelector('#pev-root .pev-bar').classList.contains('on'), скелет: !!document.querySelector('#pev-root .pev-skel'),
+      прокрутка: Math.abs(body.scrollTop - top0) <= 1, шапка: document.querySelector('#pev-root .pev-h').dataset.mark === 'x', top0 };
+    pevFilter('stage');                                  // нажали следующий, пока первый ещё грузится
+    await new Promise(r => setTimeout(r, 700));
+    const snap = window.__SNAP();
+    return { пока, отбор: PROJECTS[0]._feed.kind, строк: snap.строк, тексты: snap.тексты,
+      шапкаТаЖе: document.querySelector('#pev-root .pev-h').dataset.mark === 'x',
+      бегунок: (document.querySelector('#pev-root .pev-seg .pev-chip.on') || {}).textContent };
+  });
+  ok('пока грузится новый отбор, прежние строки на месте — приглушены, а не пустота', J1.пока.строк > 0 && J1.пока.приглушено && J1.пока.полоса && !J1.пока.скелет, J1.пока);
+  ok('и ни прокрутка, ни шапка не дёрнулись', J1.пока.прокрутка && J1.пока.шапка && J1.пока.top0 > 0, J1.пока);
+  ok('нажатие во время загрузки не теряется: показан последний выбранный отбор', J1.отбор === 'stage' && J1.строк === 2 && J1.тексты.every(t => /^Этап/.test(t)), J1);
+  ok('поздний ответ на прежний отбор не перекрыл новый', !J1.тексты.some(t => /^Задача/.test(t)), J1.тексты);
+  ok('обновился только список: шапка та же', J1.шапкаТаЖе, J1);
+  ok('выбранный отбор подсвечен', J1.бегунок === 'Этапы', J1.бегунок);
+  const J2 = await page.evaluate(async () => {
+    pevFilter(''); await new Promise(r => setTimeout(r, 10));
+    const сразу = document.querySelectorAll('#pev-root .act-row-x').length;
+    await new Promise(r => setTimeout(r, 300));
+    return { сразу, потом: document.querySelectorAll('#pev-root .act-row-x').length };
+  });
+  ok('возврат к уже открытому отбору — строки сразу, без ожидания базы, и подгруженное не потеряно', J2.сразу === 71 && J2.потом === 71, J2);
+  const J3 = await page.evaluate(async () => {
+    PROJECTS[0]._feed = null; renderPd(); await new Promise(r => setTimeout(r, 400));   // свежая лента: первая страница из двух
+    const r0 = document.querySelector('#pev-root .act-row-x');
+    window.__rpc.length = 0;
+    const body = document.getElementById('pd-body'); body.scrollTop = body.scrollHeight;   // долистали до конца
+    await new Promise(r => setTimeout(r, 600));
+    const rows = document.querySelectorAll('#pev-root .act-row-x');
+    return { авто: window.__rpc.some(c => c.fn === 'project_feed' && c.args.p_offset > 0), строк: rows.length, тотЖеУзел: rows[0] === r0,
+      дней: [...document.querySelectorAll('#pev-root .pev-day-h b')].map(e => e.textContent), разрывов: document.querySelectorAll('#pev-root .pev-cont').length };
+  });
+  ok('долистали до конца — следующая страница подгрузилась сама', J3.авто && J3.строк === 71, J3);
+  ok('подгрузка дописала строки, а прежние не перерисовывала', J3.тотЖеУзел, J3);
+  ok('события сгруппированы по дням, день не разорван подгрузкой', J3.дней.length === 1 && /9 августа/.test(J3.дней[0]) && J3.разрывов === 0, J3);
+  const J4 = await page.evaluate(async (ROWS0) => {
+    window.SB.rpc = window.__fastRpc;
+    PROJECTS[0]._feed.at = Date.now() - 60000;
+    const fresh = Object.assign({}, ROWS0, { title:'Свежая задача', action:'create', created_at:'2026-08-09T15:00:00.000Z' });
+    window.__ROWS.unshift(fresh);
+    const body = document.getElementById('pd-body'); body.scrollTop = 2000;
+    const rows0 = [...document.querySelectorAll('#pev-root .act-row-x')], n0 = rows0.length;
+    const watch = rows0.find(e => e.getBoundingClientRect().top > 200), y0 = watch.getBoundingClientRect().top;
+    /* Тихая сверка — как при возврате во вкладку спустя время. */
+    await pevLoad(PROJECTS[0], false, { force:true, keep:true, silent:true });
+    const сдвигСразу = Math.round(watch.getBoundingClientRect().top - y0), st = document.getElementById('pd-body').scrollTop;
+    await new Promise(r => setTimeout(r, 700));
+    const нов = [...document.querySelectorAll('#pev-root .act-row-x.pev-new')].map(e => (e.querySelector('.act-x-sub') || {}).textContent || '');
+    const r = { нов, первая: window.__SNAP().подписи[0], n0, n1: document.querySelectorAll('#pev-root .act-row-x').length,
+      сдвиг: Math.round(watch.getBoundingClientRect().top - y0), сдвигСразу, st, st2: document.getElementById('pd-body').scrollTop, узел: watch.isConnected,
+      групп: document.querySelectorAll('#pev-root .pev-day').length };
+    renderPd(); await new Promise(res => setTimeout(res, 80));
+    r.подсветкаСнова = document.querySelectorAll('#pev-root .act-row-x.pev-new').length;
+    window.__ROWS.shift();
+    return r;
+  }, ROWS[0]);
+  ok('новое событие добавилось сверху, подгруженные страницы остались', J4.n1 === J4.n0 + 1 && J4.n0 === 71, J4);
+  ok('строка, которую читали, не уехала с места ни на миг и не перерисована', Math.abs(J4.сдвигСразу) <= 1 && Math.abs(J4.сдвиг) <= 1 && J4.узел, J4);
+  ok('новое событие того же дня — в той же группе, без второго заголовка', J4.групп === 1, J4);
+  ok('подсветка нового — один раз: при следующей перерисовке её нет', J4.подсветкаСнова === 0, J4);
+  ok('после обновления новое событие сверху и подсвечено, остальные — нет', J4.нов.length === 1 && /Свежая задача/.test(J4.нов[0]) && /Свежая задача/.test(J4.первая || ''), J4);
+  const J5 = await page.evaluate(async () => {
+    document.querySelector('#pev-root .pev-whob').click(); await new Promise(r => setTimeout(r, 60));
+    const items = [...document.querySelectorAll('.cp-pop .pev-whoi')].map(e => e.querySelector('span:not(.act-who-av)').textContent.trim());
+    [...document.querySelectorAll('.cp-pop .pev-whoi')].find(e => /Иван/.test(e.textContent)).click();
+    await new Promise(r => setTimeout(r, 250));
+    const r = { items, меню: !!document.querySelector('.cp-pop'), кто: PROJECTS[0]._feed.actor, кнопка: document.querySelector('#pev-root .pev-whob').textContent.trim(), строк: window.__SNAP().строк };
+    pevActor(''); await new Promise(res => setTimeout(res, 250));
+    return r;
+  });
+  const J6 = await page.evaluate(async () => {
+    const b = document.querySelector('#pev-root .pev-whob'); b.focus();
+    pevReload(); await new Promise(r => setTimeout(r, 300));
+    const r = { фокус: document.activeElement === document.querySelector('#pev-root .pev-whob'), тотЖе: document.querySelector('#pev-root .pev-whob') === b };
+    b.click(); await new Promise(res => setTimeout(res, 40)); r.открыто = b.getAttribute('aria-expanded');
+    b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); b.click(); await new Promise(res => setTimeout(res, 40));
+    r.закрыто = b.getAttribute('aria-expanded'); r.меню = !!document.querySelector('.cp-pop');
+    return r;
+  });
+  ok('фокус на «Кто угодно» переживает обновление ленты — кнопка та же', J6.фокус && J6.тотЖе, J6);
+  ok('меню «кто» открывается и закрывается той же кнопкой, aria-expanded честный', J6.открыто === 'true' && J6.закрыто === 'false' && !J6.меню, J6);
+  ok('«Кто угодно» — своё меню со всей командой', JSON.stringify(J5.items) === '["Кто угодно","Иван","Мадина"]', J5.items);
+  ok('выбор человека закрывает меню, подписывает кнопку и отбирает его действия', !J5.меню && J5.кто === 't1' && /Иван/.test(J5.кнопка) && J5.строк === 4, J5);
+
+  const J7 = await page.evaluate(async () => {
+    PROJECTS[0]._feed = null; renderPd(); await new Promise(r => setTimeout(r, 300));
+    const прежний = window.SB.rpc;
+    window.SB.rpc = (fn, args) => args.p_offset > 0 ? Promise.resolve({ data:null, error:{ message:'сеть пропала' } }) : прежний(fn, args);
+    pevMore(); await new Promise(r => setTimeout(r, 120));
+    const foot = document.querySelector('#pev-root .pev-foot'), btn = foot.querySelector('button');
+    const r = { текст: foot.textContent, повтор: btn && btn.getAttribute('onclick'), строк: document.querySelectorAll('#pev-root .act-row-x').length };
+    window.SB.rpc = прежний; btn.click(); await new Promise(res => setTimeout(res, 200));
+    r.после = document.querySelectorAll('#pev-root .act-row-x').length;
+    /* Сбой «ещё» и сразу смена отбора — предупреждение о прежнем отборе не остаётся. */
+    PROJECTS[0]._feed = null; renderPd(); await new Promise(res => setTimeout(res, 300));
+    window.SB.rpc = (fn, args) => args.p_offset > 0 ? Promise.resolve({ data:null, error:{ message:'сеть пропала' } }) : прежний(fn, args);
+    pevMore(); await new Promise(res => setTimeout(res, 120));
+    window.SB.rpc = прежний;
+    pevFilter('stage'); await new Promise(res => setTimeout(res, 200));
+    r.послеСмены = document.querySelector('#pev-root .pev-foot').textContent;
+    pevFilter(''); await new Promise(res => setTimeout(res, 200));
+    return r;
+  });
+  ok('сбой подгрузки «ещё» назван своими словами, лента на месте', /Не удалось загрузить следующие события/.test(J7.текст) && /сеть пропала/.test(J7.текст) && J7.строк === 60, J7);
+  ok('и «Повторить» догружает следующую страницу, а не перечитывает всё', /pevMore/.test(J7.повтор || '') && J7.после === 71, J7);
+  ok('после смены отбора предупреждение о прежнем сбое не висит', !/Не удалось/.test(J7.послеСмены), J7.послеСмены);
+  const J8 = await page.evaluate(() => {
+    const at = (d, h, m) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - d); x.setHours(h, m); return x.toISOString(); };
+    const F = { rows: [ { entity:'task', action:'create', title:'a', created_at: at(0, 0, 10) },
+                        { entity:'task', action:'create', title:'b', created_at: at(1, 23, 50) },
+                        { entity:'task', action:'create', title:'c', created_at: at(1, 0, 5) },
+                        { entity:'task', action:'create', title:'d', created_at: at(3, 12, 0) } ] };
+    const box = document.createElement('div'); box.innerHTML = _pevListHTML(F, 0, false);
+    return [...box.querySelectorAll('.pev-day')].map(d => d.querySelector('.pev-day-h b').textContent + ':' + d.querySelectorAll('.act-row-x').length);
+  });
+  ok('дни делятся по полуночи: «Сегодня», «Вчера» (два события), дата', J8.length === 3 && J8[0] === 'Сегодня:1' && J8[1] === 'Вчера:2' && /^\d{1,2} [а-я]+( \d{4})?:1$/.test(J8[2]), J8);
 
   console.log('\n[I] пустая лента и сбой — это разные вещи');
   const EMPTY = await page.evaluate(async () => {
