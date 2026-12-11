@@ -202,16 +202,21 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     const cols = [...document.querySelectorAll('.pl-col')].map(c => [c.querySelector('.pl-cname').textContent, c.querySelector('.pk-col-h .ct').textContent,
       (c.querySelector('.pl-chint') || {}).textContent || '', c.querySelector('.pl-cbar i') ? c.querySelector('.pl-cbar i').style.width : '']);
     const prio = id => (document.querySelector('.pl-card[data-tid="' + id + '"] .pl-prio') || {}).textContent || '';
-    const r = { cols, p4: prio('t4'), p1: prio('t1'), p2: prio('t2'), h1: document.querySelector('.pl-h1').textContent,
-      eyebrow: document.querySelector('.pl-eyebrow').textContent.replace(/\s+/g, ' ').trim(), streak: (document.querySelector('.pl-streak') || {}).textContent || '',
+    /* видимый текст шапки — без даты, периода, «Видите только вы» и названия раздела; видимого h1 в разделе нет */
+    const head = () => /января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря|Видите только вы|включая сегодня|За всё время|Планёрка/.test(document.querySelector('.pl-head').innerText)
+      || [...document.querySelectorAll('.pl-wrap h1')].some(h => h.offsetWidth > 1);
+    const titles = ['day', 'stats', 'board'].map(v => { plSetView(v); return head(); });       // последним — доска: дальше пробы идут на ней
+    const r = { cols, p4: prio('t4'), p1: prio('t1'), p2: prio('t2'), titles, vsegm: !!document.querySelector('.pl-head .pl-vsegm'),
+      streak: (document.querySelector('.pl-streak') || {}).textContent || '',
       qbar: !!document.querySelector('.pl-tb .pl-qbar #pl-qadd'), qInCol: !!document.querySelector('.pl-col #pl-qadd') };
     col.wip_limit = null; __plDB.tasks.find(t => t.id === 't4').priority = null; __plDB.tasks.find(t => t.id === 't1').priority = null;
     await plLoad(true); plPaint(); return r; });
   ok('колонки: крупный счёт двумя цифрами, подсказка, полоска лимита — по числам выше',
     JSON.stringify(BD.cols) === JSON.stringify([['Входящие', '02', 'Разберите — перетащите в работу', ''], ['Сегодня', '02/5', 'Лимит 5 — место ещё есть', '40%'], ['В работе', '00', '', ''], ['Готово', '05', 'За 7 дней — 3', '']]), BD.cols);
   ok('приоритет на карточке — словами: «Срочно и важно», «Важно»; без приоритета — ничего', BD.p4 === 'Срочно и важно' && BD.p1 === 'Важно' && BD.p2 === '', BD);
-  ok('шапка доски: «Планёрка», «четверг · 10 декабря», «Видите только вы», «Серия 2 дня»',
-    BD.h1 === 'Планёрка' && BD.eyebrow === 'четверг · 10 декабря Видите только вы' && BD.streak === 'Серия 2 дня', BD);
+  /* решение владельца: в шапке нет ни даты, ни заголовка вида — только серия и переключатель вида */
+  ok('шапка без даты и заголовка во всех трёх видах; на доске — «Серия 2 дня» и переключатель вида',
+    JSON.stringify(BD.titles) === '[false,false,false]' && BD.vsegm && BD.streak === 'Серия 2 дня', BD);
   ok('быстрая запись — широкой строкой в панели над доской, а не в колонке', BD.qbar && !BD.qInCol, BD);
   const SQ = await page.evaluate(async () => { const r = { before: !!document.getElementById('pl-q') };
     document.querySelector('.pl-tb .pl-ibtn[aria-label="Поиск по задачам"]').click(); await new Promise(z => setTimeout(z, 50));
