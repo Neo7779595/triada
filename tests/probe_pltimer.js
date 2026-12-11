@@ -272,6 +272,51 @@ const NOW = '2026-12-10T12:00:00+05:00';
   ok('после запуска фокус остаётся на кнопке таймера — в «Моём дне» и в окне задачи', G5.day === 't2' && G5.win, G5);
   ok('часы на панели не зачитываются диктором каждую секунду', !G5.live, G5);
 
+  console.log('\n[R] таймер в строке плана: пауза и время рядом');
+  /* t3 без прежних отрезков. Старт 21:00:00 (позже всех отрезков в данных — иначе пауза снимается более поздним отрезком), «сейчас» 21:05:07 → время по задаче 5 мин 7 с = «05:07».
+     Пауза — время то же «05:07», кнопка «Продолжить». Продолжили в 21:10:00, «сейчас» 21:11:00 → 5:07 + 1:00 = «06:07». */
+  const R = await page.evaluate(async () => {
+    const at = t => { PL.nowOverride = '2026-12-10T' + t + '+05:00'; window.__plNow = PL.nowOverride; };
+    if (plRunning()) await plTimerStop(); plPauseDrop && plPauseDrop();
+    __plDB.logs = __plDB.logs.filter(l => l.task_id !== 't3'); __plDB.tasks.find(t => t.id === 't3').completed_at = null; await plLoad(true);
+    plSetView('day'); at('21:00:00'); await plTimerStart('t3'); at('21:05:07'); plPaint(); await new Promise(z => setTimeout(z, 100));
+    const row = () => document.querySelector('.pl-dplan .pl-drow[data-tid="t3"]'), rr = e => e.getBoundingClientRect();
+    const geo = () => { const b = row().querySelector('.pl-dplay'), t = row().querySelector('.pl-dtime'), x = row().querySelector('.pl-dx');
+      return { lbl: b.getAttribute('aria-label'), time: t ? t.textContent.trim() : null, bh: Math.round(rr(b).height), bw: Math.round(rr(b).width), th: t ? Math.round(rr(t).height) : 0,
+        sameRow: t ? Math.abs(rr(b).top - rr(t).top) < 1 : false, side: t ? rr(t).left > rr(b).right : false, xMid: Math.abs((rr(x).top + rr(x).bottom) / 2 - (rr(b).top + rr(b).bottom) / 2) <= 1 }; };
+    const r = { run: geo() };
+    row().querySelector('.pl-dplay').click(); await new Promise(z => setTimeout(z, 150));
+    r.pause = Object.assign(geo(), { paused: !!row().querySelector('.pl-dtime.paused'), focus: document.activeElement === row().querySelector('.pl-dplay'), still: !plRunning() });
+    at('21:10:00'); row().querySelector('.pl-dplay').click(); await new Promise(z => setTimeout(z, 150)); at('21:11:00'); plPaint();
+    r.again = Object.assign(geo(), { run: (plRunning() || {}).task_id, pressed: row().querySelector('.pl-dplay').hasAttribute('aria-pressed') });
+    r.pressed = row().querySelector('.pl-dplay').hasAttribute('aria-pressed');
+    /* помодоро 25 мин: 21:20 старт, «сейчас» 21:23:30 → осталось 21:30; пауза — «21:30» замерло */
+    await plTimerStop(); at('21:20:00'); await plTimerStart('t3', 'pomodoro'); at('21:23:30'); plPaint(); await new Promise(z => setTimeout(z, 50));
+    r.pomo = row().querySelector('.pl-dtime').textContent.trim(); row().querySelector('.pl-dplay').click(); await new Promise(z => setTimeout(z, 150));
+    r.pomoP = (row().querySelector('.pl-dtime') || {}).textContent; plPauseDrop();
+    return r; });
+  /* ноутбук 1000 px: идёт таймер — название не сжато (не уже 150 px): время уходит второй строкой, если карточка плана узкая */
+  await page.setViewportSize({ width: 1000, height: 900 }); await page.waitForTimeout(150);
+  const RT = await page.evaluate(async () => { PL.nowOverride = '2026-12-10T21:40:00+05:00'; window.__plNow = PL.nowOverride; await plTimerStart('t3');
+    PL.nowOverride = '2026-12-10T21:41:00+05:00'; plPaint(); await new Promise(z => setTimeout(z, 50));
+    const w = Math.round(document.querySelector('.pl-dplan .pl-drow[data-tid="t3"] .pl-dbody').getBoundingClientRect().width); await plTimerStop(); return w; });
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
+  ok('ноутбук 1000 px, идёт таймер: место под название не сжато (блок текста шире 150 px)', RT > 150, RT);
+  /* 1280×800 (частый ноутбук): карточка плана шире 480 px — таймер остаётся в строке; время — плашкой по размеру, не полосой */
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(150);
+  const RW = await page.evaluate(async () => { PL.nowOverride = '2026-12-10T21:50:00+05:00'; window.__plNow = PL.nowOverride; await plTimerStart('t3');
+    PL.nowOverride = '2026-12-10T21:51:00+05:00'; plPaint(); await new Promise(z => setTimeout(z, 50));
+    const row = document.querySelector('.pl-dplan .pl-drow[data-tid="t3"]'), t = row.querySelector('.pl-dtime').getBoundingClientRect(), b = row.querySelector('.pl-dbody').getBoundingClientRect();
+    const o = { inline: Math.abs(t.top - row.querySelector('.pl-dplay').getBoundingClientRect().top) < 1 && t.left > b.right, tw: Math.round(t.width) }; await plTimerStop(); return o; });
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
+  ok('ноутбук 1280: таймер в строке, время — плашкой не шире 120 px', RW.inline && RW.tw <= 120, RW);
+  ok('идёт таймер: «Пауза» и время «05:07» рядом, в один ряд, одной высоты 44 px; × — по центру той же строки',
+    R.run.lbl === 'Пауза' && R.run.time === '05:07' && R.run.sameRow && R.run.side && R.run.bh === 44 && R.run.bw === 44 && R.run.th === 44 && R.run.xMid, R.run);
+  ok('пауза: кнопка «Продолжить», время замерло на «05:07», таймер не идёт, фокус на кнопке', R.pause.lbl === 'Продолжить' && R.pause.time === '05:07' && R.pause.paused && R.pause.still && R.pause.focus, R.pause);
+  ok('у «Пауза» нет состояния «нажата» — диктор не скажет «на паузе», пока таймер идёт', !R.again.pressed && !R.pressed, R);
+  ok('помодоро в строке: осталось «21:30» (25:00 − 3:30), на паузе — те же «21:30»', R.pomo === '21:30' && R.pomoP === '21:30', R);
+  ok('продолжили в 21:10, в 21:11 — «06:07» (5:07 + 1:00)', R.again.run === 't3' && R.again.lbl === 'Пауза' && R.again.time === '06:07', R.again);
+
   console.log('\n[F] сделано, выход');
   const F = await page.evaluate(async () => {
     PL.nowOverride = '2026-12-10T13:00:00+05:00'; window.__plNow = PL.nowOverride;
