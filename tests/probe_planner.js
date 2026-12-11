@@ -59,7 +59,7 @@ const seed = async () => {
 };
 const layout = () => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
   const segn = document.querySelector('.pl-vsegm button .pl-segn');
-  return { strip: !!document.querySelector('.pl-strip, .pl-wrap .px-ov'), wrapTop: r('.pl-wrap').top, headTop: r('.pl-head').top, headBot: r('.pl-head').bottom, tbTop: r('.pl-tb').top, tbBot: r('.pl-tb').bottom,
+  return { strip: !!document.querySelector('.pl-strip, .pl-wrap .px-ov'), wrapTop: r('.pl-wrap').top, tbTop: r('.pl-tb').top, tbBot: r('.pl-tb').bottom,
     boardTop: r('.pl-board').top, ih: innerHeight, scroll: (c => c.scrollHeight - c.clientHeight)(document.getElementById('content-ag')), cols: [...document.querySelectorAll('.pl-col')].map(c => Math.round(c.getBoundingClientRect().bottom)),
     gaps: [...document.querySelectorAll('.pl-col')].map(c => Math.round(c.getBoundingClientRect().bottom - c.querySelector('.pl-body').getBoundingClientRect().bottom)),
     over: segn ? segn.textContent.replace(/\D/g, '') : null, overLbl: segn ? segn.textContent.trim() : null }; };
@@ -121,7 +121,8 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   }, [seed.toString(), NOW]);
   const S = await page.evaluate('(' + layout + ')()');
   ok('полосы счётчиков над доской нет', !S.strip, S);
-  ok('шапка раздела — первой, под ней панель, доска — сразу под панелью', S.headTop === S.wrapTop && S.tbTop >= S.headBot && S.boardTop - S.tbBot <= 16, S);
+  /* решение владельца: отдельной шапки нет — место задачам; панель (с переключателем вида) первой, доска сразу под ней */
+  ok('панель — первой в разделе, доска — сразу под ней', S.tbTop === S.wrapTop && S.boardTop - S.tbBot <= 16, S);
   ok('колонки тянутся до низа окна — бросить задачу можно в любое место колонки', S.cols.length === 4 && S.cols.every(b => b >= S.ih - 40 && b <= S.ih), S);
   ok('просроченное не потерялось: «Мой день» с отметкой 2', S.over === '2' && /просрочено/i.test(S.overLbl), S);
   ok('и прокрутки нет — всё помещается в окно', S.scroll === 0, S);
@@ -203,26 +204,45 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
       (c.querySelector('.pl-chint') || {}).textContent || '', c.querySelector('.pl-cbar i') ? c.querySelector('.pl-cbar i').style.width : '']);
     const prio = id => (document.querySelector('.pl-card[data-tid="' + id + '"] .pl-prio') || {}).textContent || '';
     /* видимый текст шапки — без даты, периода, «Видите только вы» и названия раздела; видимого h1 в разделе нет */
-    const head = () => /января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря|Видите только вы|включая сегодня|За всё время|Планёрка/.test(document.querySelector('.pl-head').innerText)
-      || [...document.querySelectorAll('.pl-wrap h1')].some(h => h.offsetWidth > 1);
-    const titles = ['day', 'stats', 'board'].map(v => { plSetView(v); return head(); });       // последним — доска: дальше пробы идут на ней
-    const r = { cols, p4: prio('t4'), p1: prio('t1'), p2: prio('t2'), titles, vsegm: !!document.querySelector('.pl-head .pl-vsegm'),
-      streak: (document.querySelector('.pl-streak') || {}).textContent || '',
+    /* в каждом виде: нет шапки и видимого h1, нет серии; переключатель вида — в панели (доска), в карточке управления («Мой день»), в ряду плиток (статистика) */
+    const look = () => ({ head: !!document.querySelector('.pl-head') || [...document.querySelectorAll('.pl-wrap h1')].some(h => h.offsetWidth > 1),
+      streak: !!document.querySelector('.pl-streak'), tgCard: !!document.querySelector('#pl-tgcard'), newBtn: !!document.querySelector('.pl-tb .pl-new'),
+      seg: document.querySelector('.pl-vsegm') ? (document.querySelector('.pl-vsegm').closest('.pl-tb.toolbar:not(.pl-tbc)') ? 'panel' : document.querySelector('.pl-vsegm').closest('.pl-dctl') ? 'card' : document.querySelector('.pl-vsegm').closest('.pl-kpi-ctl') ? 'kpis' : 'other') : null,
+      tgIn: document.getElementById('pl-tg') ? (document.getElementById('pl-tg').closest('.pl-dctl') ? 'card' : document.getElementById('pl-tg').closest('.pl-tb') ? 'panel' : 'other') : null,
+      period: !!document.querySelector('.pl-kpi-ctl .pl-psegm'),
+      /* подпись активной вкладки читается: её цвет не совпадает с заливкой бегунка под ней */
+      onRead: (() => { const on = document.querySelector('.pl-vsegm button.on'), th = document.querySelector('.pl-vsegm .segm-thumb');
+        return !!on && !!th && getComputedStyle(on).color !== getComputedStyle(th).backgroundColor; })() });
+    const views = {}; for (const v of ['day', 'stats', 'board']) { plSetView(v); await new Promise(z => setTimeout(z, 600)); views[v] = look(); }   // бегунок встаёт после отрисовки; последней — доска
+    const r = { cols, p4: prio('t4'), p1: prio('t1'), p2: prio('t2'), views,
       qbar: !!document.querySelector('.pl-tb .pl-qbar #pl-qadd'), qInCol: !!document.querySelector('.pl-col #pl-qadd') };
     col.wip_limit = null; __plDB.tasks.find(t => t.id === 't4').priority = null; __plDB.tasks.find(t => t.id === 't1').priority = null;
     await plLoad(true); plPaint(); return r; });
   ok('колонки: крупный счёт двумя цифрами, подсказка, полоска лимита — по числам выше',
     JSON.stringify(BD.cols) === JSON.stringify([['Входящие', '02', 'Разберите — перетащите в работу', ''], ['Сегодня', '02/5', 'Лимит 5 — место ещё есть', '40%'], ['В работе', '00', '', ''], ['Готово', '05', 'За 7 дней — 3', '']]), BD.cols);
   ok('приоритет на карточке — словами: «Срочно и важно», «Важно»; без приоритета — ничего', BD.p4 === 'Срочно и важно' && BD.p1 === 'Важно' && BD.p2 === '', BD);
-  /* решение владельца: в шапке нет ни даты, ни заголовка вида — только серия и переключатель вида */
-  ok('шапка без даты и заголовка во всех трёх видах; на доске — «Серия 2 дня» и переключатель вида',
-    JSON.stringify(BD.titles) === '[false,false,false]' && BD.vsegm && BD.streak === 'Серия 2 дня', BD);
+  /* решение владельца: верх — компактный, всё место задачам */
+  const V3 = BD.views;
+  ok('доска: шапки и серии нет; в одной панели — запись, значки, «+ Задача» и переключатель вида', !V3.board.head && !V3.board.streak && V3.board.seg === 'panel' && V3.board.newBtn && V3.board.tgIn === 'panel', V3.board);
+  ok('«Мой день»: карточки Telegram нет — значок в карточке управления рядом с переключателем вида; «+ Задача» нет', !V3.day.head && !V3.day.tgCard && V3.day.seg === 'card' && V3.day.tgIn === 'card' && !V3.day.newBtn && !V3.day.streak, V3.day);
+  ok('«Статистика»: переключатели вида и периода — в ряду плиток, без отдельной шапки', !V3.stats.head && V3.stats.seg === 'kpis' && V3.stats.period, V3.stats);
+  ok('во всех видах подпись активной вкладки читается — не того же цвета, что бегунок', V3.board.onRead && V3.day.onRead && V3.stats.onRead, V3);
   ok('быстрая запись — широкой строкой в панели над доской, а не в колонке', BD.qbar && !BD.qInCol, BD);
   const SQ = await page.evaluate(async () => { const r = { before: !!document.getElementById('pl-q') };
     document.querySelector('.pl-tb .pl-ibtn[aria-label="Поиск по задачам"]').click(); await new Promise(z => setTimeout(z, 50));
     const q = document.getElementById('pl-q'); r.open = !!q; r.focus = document.activeElement === q;
     plResetFilters(); await new Promise(z => setTimeout(z, 50)); r.closed = !document.getElementById('pl-q'); return r; });
   ok('поиск — значком: нажали — поле открылось и в фокусе; «Сбросить» сворачивает обратно', !SQ.before && SQ.open && SQ.focus && SQ.closed, SQ);
+  const SX = await page.evaluate(async () => { const open = () => { document.querySelector('.pl-tb .pl-ibtn[aria-label="Поиск по задачам"]').click(); };
+    open(); await new Promise(z => setTimeout(z, 50)); plSetQ('мам'); await new Promise(z => setTimeout(z, 200));
+    const r = { narrowed: document.querySelectorAll('.pl-card').length };
+    document.querySelector('.pl-search .pl-qx').click(); await new Promise(z => setTimeout(z, 50));
+    r.xClosed = !document.getElementById('pl-q') && PL.q === ''; r.back = document.querySelectorAll('.pl-card').length;
+    open(); await new Promise(z => setTimeout(z, 50)); const q = document.getElementById('pl-q'); q.value = 'шкаф'; q.dispatchEvent(new Event('input'));
+    q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise(z => setTimeout(z, 50));
+    r.escClosed = !document.getElementById('pl-q') && PL.q === ''; return r; });
+  /* «мам» есть только в t1 «Позвонить маме» → на доске 1 карточка; без поиска — 8 (t9 свёрнута) */
+  ok('поиск закрывается крестиком и Esc — и очищается: доска снова целиком', SX.narrowed === 1 && SX.xClosed && SX.back === 8 && SX.escClosed, SX);
   /* Фильтры — значком, как соседние кнопки панели; у полей ввода одна подсветка — рамка вокруг поля, без второй обводки внутри или снаружи */
   const FX = await page.evaluate(async () => {
     const f = document.querySelector('.pl-tb .tb-fbtn'), ib = document.querySelector('.pl-tb .pl-ibtn'), lbl = f.querySelector('.lbl');
