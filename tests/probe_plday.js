@@ -87,18 +87,19 @@ const NOW = '2026-12-10T12:00:00+05:00';
     const txt = sel => ((document.querySelector(sel) || {}).textContent || '').trim();
     return { plan: ids('.pl-dplan .pl-drow:not(.done)'), done: ids('.pl-dplan .pl-drow.done'),
       over: ids('.pl-dsug[data-g="over"] .pl-drow'), today: ids('.pl-dsug[data-g="today"] .pl-drow'), missed: ids('.pl-dsug[data-g="missed"] .pl-drow'),
-      prog: txt('.pl-dprog-n'), pct: txt('.pl-dprog-p'), extra: txt('.pl-dprog-x'), date: txt('.pl-day-d'),
+      prog: txt('.pl-dprog-n'), pct: txt('.pl-dprog-p'), extra: txt('.pl-dprog-x'), date: txt('.pl-day-d'), sum: txt('.pl-dsum'), h1: txt('.pl-h1'),
+      segs: [...document.querySelectorAll('.pl-dsegs i')].map(i => i.classList.contains('on') ? 1 : 0).join(''),
       work: [...document.querySelectorAll('.pl-wrow')].map(e => e.dataset.wid), workErr: txt('.pl-werr') };
   });
 
   console.log('[A] вид «Мой день»');
   const A = await page.evaluate(async () => {
-    const segs = [...document.querySelectorAll('.pl-tb .segm button')].map(b => b.childNodes[0].textContent.trim());
-    document.querySelector('.pl-tb .segm button').click(); await new Promise(z => setTimeout(z, 200));
+    const segs = [...document.querySelectorAll('.pl-vsegm button')].map(b => b.childNodes[0].textContent.trim());
+    document.querySelector('.pl-vsegm button').click(); await new Promise(z => setTimeout(z, 200));
     const h = document.querySelector('.pl-dhead').getBoundingClientRect(), pl = document.querySelector('.pl-dplan').getBoundingClientRect();
     const lastOpen = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].pop(), dh = document.querySelector('.pl-dplan .pl-ddoneh');
     const doneGap = lastOpen && dh ? Math.round(dh.getBoundingClientRect().top - lastOpen.getBoundingClientRect().bottom) : null;
-    const n = document.querySelector('.pl-tb .segm button .pl-segn');
+    const n = document.querySelector('.pl-vsegm button .pl-segn');
     return { segs, view: PL.view, shown: !!document.querySelector('.pl-myday'), head: Math.round(h.height), planBot: Math.round(pl.bottom), ih: innerHeight,
       over: n ? n.textContent.trim() : null, doneGap };
   });
@@ -135,9 +136,17 @@ const NOW = '2026-12-10T12:00:00+05:00';
   /* 880 px — блоки уже в один столбец: там листается страница, а у блоков есть высота */
   await page.setViewportSize({ width: 880, height: 900 }); await page.waitForTimeout(150);
   const NW = await page.evaluate(() => ['.pl-dsugs', '.pl-dwork'].map(s => Math.round(document.querySelector(s + ' .pl-dscroll').getBoundingClientRect().height)));
+  /* телефон 360 px: шапка с процентом переносится, а не вылезает за экран */
+  await page.setViewportSize({ width: 360, height: 800 }); await page.waitForTimeout(150);
+  const PH = await page.evaluate(() => { const h = document.querySelector('.pl-dhead'), c = document.getElementById('content-ag');
+    return { head: h.scrollWidth - h.clientWidth, page: c.scrollWidth - c.clientWidth }; });
   await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
   ok('880 px (один столбец): у «Подсказок» и «По работе» видно содержимое', NW.every(h => h >= 30), NW);
-  ok('шапка «Мой день» — одной строкой, не выше 60 px (10+36+10 и рамка)', A.head <= 60, A.head);
+  ok('телефон 360 px: шапка «Мой день» помещается в ширину, страница не едет вбок', PH.head === 0 && PH.page === 0, PH);
+  /* Высоту ряда итога задаёт самая высокая из трёх карточек (они тянутся по ряду) — «Сводка в Telegram»:
+     20 + подпись 16 + 10 + текст не больше двух строк 2 × 21,75 + 10 + переключатель 44 + 20 + рамка 2 ≈ 166 (итог: 24 + 90,5 + 24 + 2 ≈ 141).
+     Потолок — 180 px: всё остальное окно — плану и подсказкам. */
+  ok('итог «Мой день» — крупно, но не выше 180 px: план и подсказки остаются в окне', A.head <= 180, A.head);
   ok('«План на сегодня» тянется до низа окна', A.planBot >= A.ih - 40, A);
   ok('на «Мой день» — сколько просрочено: d5 и d6 → 2', /^,?\s*просрочено\s*2$/i.test(A.over || ''), A.over);
   ok('переключатель вида: «Мой день», «Доска», «Статистика»', JSON.stringify(A.segs) === JSON.stringify(['Мой день', 'Доска', 'Статистика']), A);
@@ -145,7 +154,16 @@ const NOW = '2026-12-10T12:00:00+05:00';
   let V = await view();
   ok('в шапке — «четверг, 10 декабря»', V.date === 'четверг, 10 декабря', V);
   ok('прогресс — «1 из 4», 25%', V.prog === '1 из 4' && V.pct === '25%', V);
-  ok('ещё 1 сделано вне плана', V.extra === 'ещё 1 сделано вне плана', V);
+  ok('Ещё 1 сделано вне плана', V.extra === 'Ещё 1 сделано вне плана.', V);
+  /* план 4 дела, сделано 1 (d3) → осталось 3; из открытых со сроком на сегодня и временем — только d2 «Отчёт» к 18:00 */
+  ok('итог дня: «До конца дня — 3 дела, самое срочное — «Отчёт» к 18:00. Ещё 1 сделано вне плана.»',
+    V.sum === 'До конца дня — 3 дела, самое срочное — «Отчёт» к 18:00. Ещё 1 сделано вне плана.', V.sum);
+  /* в 19:00 срок d2 «Отчёт» (18:00) прошёл — в итоге он «просрочено», а не «к 18:00»; d10 (срок 10.12 без времени) ещё не просрочен */
+  const LT = await page.evaluate(() => { PL.nowOverride = '2026-12-10T19:00:00+05:00'; plPaint();
+    const t = (document.querySelector('.pl-dsum') || {}).textContent || ''; PL.nowOverride = '2026-12-10T12:00:00+05:00'; plPaint(); return t.trim(); });
+  ok('в 19:00 итог называет просроченное: «… просрочено — «Отчёт». Ещё 1 сделано вне плана.»', LT === 'До конца дня — 3 дела, просрочено — «Отчёт». Ещё 1 сделано вне плана.', LT);
+  ok('сегменты — по делу на сегмент: 4, закрашен 1', V.segs === '1000', V.segs);
+  ok('заголовок вида — «Мой день»', V.h1 === 'Мой день', V.h1);
   ok('план — d1, d2, d10 по порядку; сделано — d3', JSON.stringify(V.plan) === '["d1","d2","d10"]' && JSON.stringify(V.done) === '["d3"]', V);
   ok('подсказки: просрочено d5, d6 — по сроку; срок сегодня d4; не успели раньше d7',
     JSON.stringify(V.over) === '["d5","d6"]' && JSON.stringify(V.today) === '["d4"]' && JSON.stringify(V.missed) === '["d7"]', V);
@@ -284,10 +302,14 @@ const NOW = '2026-12-10T12:00:00+05:00';
   });
   const G4 = await page.evaluate(() => ({ writes: __plCalls.filter(c => c[0] === 'updTask').length, pos: __plDB.tasks.find(x => x.id === 'd6').my_day_pos }));
   ok('последнюю строку отпустили мышью на её же месте — порядок не изменился, записи нет', dropped && G4.writes === 0 && G4.pos === 7680, { G4, dropped });
+  /* Итог дня теперь крупный (решение владельца): при окне 1000 px семь строк плана не видны разом,
+     а перетаскивание мышью в пробе список не прокручивает — для этой проверки окно выше. Ожидания те же. */
+  await page.setViewportSize({ width: 1600, height: 1200 }); await page.waitForTimeout(150);
   await page.dragAndDrop('.pl-dlist .pl-drow[data-tid="d6"]', '.pl-dlist .pl-drow[data-tid="d7"]', { sourcePosition: { x: 120, y: 10 }, targetPosition: { x: 120, y: 3 } });
   await page.waitForTimeout(250); O = await ord();
   const G5 = await page.evaluate(() => __plDB.tasks.find(x => x.id === 'd6').my_day_pos);
   ok('перетащили d6 мышью наверх — над d7: 2048 − 1024 = 1024', G5 === 1024 && O[0] === 'd6' && O[1] === 'd7', { G5, O });
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
   const G3 = await page.evaluate(async () => { plSetQ('подар'); await new Promise(z => setTimeout(z, 300));
     const r = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].map(e => e.dataset.tid); plSetQ(''); await new Promise(z => setTimeout(z, 300)); return r; });
   ok('поиск в «Моём дне» сужает план сразу: «подар» — только d10', JSON.stringify(G3) === '["d10"]', G3);
