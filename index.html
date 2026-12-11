@@ -9148,12 +9148,22 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 @media (min-width:901px){
   .pl-v-day{height:100%}
   .pl-v-day .pl-myday{flex:1 1 0;min-height:0}
-  .pl-dgrid{flex:1 1 0;min-height:320px;align-items:stretch;grid-template-rows:minmax(0,1fr)}
+  .pl-dgrid{flex:1 1 0;min-height:var(--pl-h-min);align-items:stretch;grid-template-rows:minmax(0,1fr)}
   .pl-dplan,.pl-dside>.pl-dcard{display:flex;flex-direction:column;min-height:0}
   .pl-dside{min-height:0}
   .pl-dside>.pl-dcard{flex:1 1 0}
   .pl-dscroll{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  /* статистика — так же: верхний ряд плиток, под ним два блока до низа окна; длинные списки (сферы, «в фокусе») листаются внутри блока.
+     Заголовок, общая полоска сфер и график по дням недели стоят на месте */
+  .pl-v-stats{height:100%}
+  .pl-v-stats .pl-stats{flex:1 1 0;min-height:0}
+  .pl-v-stats .pl-st-g{flex:1 1 0;min-height:var(--pl-h-min);grid-template-rows:minmax(0,1fr)}
+  .pl-v-stats .pl-card-st{min-height:0}
+  .pl-stscroll{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}   /* место под полосу — всегда: ряды не прыгают */
 }
+.pl-stscroll{display:flex;flex-direction:column;gap:16px}
+.pl-stscroll>*{flex:none}                                                   /* полоска «По дням» и списки не сжимаются — листается блок */
+.pl-stscroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
 @media (hover:none){.pl-sun,.pl-dx,.pl-dplay{opacity:1}.pl-dplay{width:36px;height:36px}}                                  /* на касании нет наведения — кнопки видны всегда */
 .pl-qprev:empty{display:none}
 .pl-qchip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 6px 0 9px;border-radius:var(--r-full);border:1px solid var(--accent-line);background:var(--accent-dim);color:var(--txt);font:inherit;font-size:var(--fs-1);cursor:pointer;transition:var(--tr-soft)}
@@ -9395,6 +9405,7 @@ span.pl-sdel{border:0;cursor:default}
   --pl-r:var(--r-lg); --pl-r2:22px;                                           /* крупные карточки раздела */
   --pl-fs-hero:96px;                                                           /* крупная цифра итога: процент дня, «Сделано» */
   --pl-h-ctl:56px; --pl-h-ctl-s:44px; --pl-h-ctl-m:52px;                       /* высота полей и кнопок панели: обычная / плотная / значки карточки «Мой день» */
+  --pl-h-min:320px;                                                          /* блоки «Моего дня» и статистики не ниже этого — тогда листается страница */
   --pl-sz-xs:32px; --pl-row-gap:14px; --pl-w-pop:420px;                    /* маленькая кнопка в строке (галочка, ×), зазор строки плана, ширина поповера фильтров */
   --pl-r-ctl:14px; --pl-r-row:18px; --pl-r-win:28px;                           /* скругления окон настроек: кнопка 44 px / строка / окно */
   --pl-w-grip:28px; --pl-w-step:132px; --pl-w-done:96px; --pl-w-cnt:56px;     /* ширины ячеек строки колонки — общие для шапки и строк */
@@ -9679,7 +9690,8 @@ span.pl-sdel{border:0;cursor:default}
 @container plst (max-width:1100px){
   .pl-wrap .pl-kpi-ctl .segm button{font-size:var(--fs-2);padding:0 4px}
   .pl-kpis{grid-template-columns:repeat(4,minmax(0,1fr))} .pl-wrap .pl-kpis>.pl-kpi-hero{grid-column:span 2;order:-2} .pl-kpi-ctl{grid-column:span 2;order:-1} }
-@container plst (max-width:900px){ .pl-st-g{grid-template-columns:minmax(0,1fr)} }
+@container plst (max-width:900px){ .pl-st-g{grid-template-columns:minmax(0,1fr)}
+  .pl-v-stats .pl-st-g{flex:none;grid-template-rows:none;min-height:0} .pl-stscroll{flex:none;overflow:visible;scrollbar-gutter:auto} }   /* блоки в столбец — листается страница, как в «Моём дне» */
 @container plst (max-width:640px){
   .pl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .pl-kpi-ctl{order:-3} }
 @media (max-width:860px){ .pl-qbar{flex-basis:100%;flex-wrap:wrap;padding-block:6px} .pl-qbar .pl-qprev{flex-basis:100%;flex-wrap:wrap} .pl-qbar .pl-qprev:empty{display:none}
@@ -9689,7 +9701,7 @@ span.pl-sdel{border:0;cursor:default}
   .pl-tb .btn-add.pl-new{width:var(--pl-h-ctl);padding:0;justify-content:center} .pl-tb .btn-add.pl-new span{display:none} }
 /* низкое окно (ноутбук 768 px): шапка и итог дня плотнее — плану остаётся место */
 @media (max-height:820px) and (min-width:861px){
-  .pl-wrap{--pl-fs-hero:64px;gap:12px;--pl-h-ctl-m:var(--pl-h-ctl-s)}
+  .pl-wrap{--pl-fs-hero:64px;gap:12px;--pl-h-ctl-m:var(--pl-h-ctl-s)} .pl-wd{height:120px}   /* статистика: график по дням ниже — спискам больше места */
   .pl-tbar{padding-block:8px} .pl-tclock{font-size:var(--fs-7)}
   .pl-dtop{gap:12px} .pl-dhead{padding:16px 22px} .pl-dside-c{padding:14px 18px;gap:6px}
   .pl-dfocus{font-size:var(--fs-8)} .pl-dfsub{display:none} .pl-dsum{display:none}
@@ -54153,11 +54165,11 @@ function plStatsHTML(){
       +cell('Серия',s.streak+' '+_plural(s.streak,'день','дня','дней'),'лучшая — '+s.best+' '+_plural(s.best,'день','дня','дней'))
     +'</div>'
     +'<div class="pl-st-g">'
-      +'<div class="pl-card-st pl-st-bal"><div class="pl-st-t">Баланс по сферам</div>'+(share?'<div class="pl-share">'+share+'</div>':'')+'<div class="pl-bars">'+catRows+'</div>'
-        +(balSum?'<p class="pl-st-sum">'+balSum+'</p>':'')+'</div>'
+      +'<div class="pl-card-st pl-st-bal"><div class="pl-st-t">Баланс по сферам</div>'+(share?'<div class="pl-share">'+share+'</div>':'')
+        +'<div class="pl-stscroll" data-plscroll="stbal" tabindex="0" role="region" aria-label="Баланс по сферам"><div class="pl-bars">'+catRows+'</div>'+(balSum?'<p class="pl-st-sum">'+balSum+'</p>':'')+'</div></div>'
       +'<div class="pl-card-st pl-st-when"><div class="pl-st-t">Когда вы успеваете</div><div class="pl-wd">'+wd+'</div>'
-        +plFocusHTML(days)
-        +'<div class="pl-st-t pl-st-t2">По дням · последние '+s.byDay.length+'</div><div class="pl-days">'+dayBars+'</div></div>'
+        +'<div class="pl-stscroll" data-plscroll="stwhen" tabindex="0" role="region" aria-label="Когда вы успеваете">'+plFocusHTML(days)
+        +'<div class="pl-st-t pl-st-t2">По дням · последние '+s.byDay.length+'</div><div class="pl-days">'+dayBars+'</div></div></div>'
     +'</div></div>';
 }
 function plSetPeriod(d){ const was=PL.period, fromSeg=plSegFocused(); PL.period=[7,30,90,0].indexOf(Number(d))>=0?Number(d):7;

@@ -745,6 +745,45 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('полосы сфер: значок и название — в одну строку (не выше высоты строки)', ST1.barN.length === 3 && ST1.barN.every(Boolean), ST1.barN);
   ok('«365 дней» и «1 д 23 ч» в плитках — одной строкой и в рамке: 1536, 1920, 1280 и телефон 360', [ST1, ST2, ST3, ST4].every(x => x.worst === 0), [ST1.worst, ST2.worst, ST3.worst, ST4.worst]);
 
+  console.log('\n[K3] статистика: блоки фиксированной высоты, данные листаются внутри');
+  /* 24 сферы со сделанной задачей и 20 задач с таймером — содержимое обоих блоков выше окна.
+     На 1600×900: страница не листается, низ блоков — в окне, листаются сами блоки. Телефон — листается страница, как раньше. */
+  await page.setViewportSize({ width: 1600, height: 900 }); await page.waitForTimeout(150);
+  const K3 = await page.evaluate(async () => {
+    const inbox = __plDB.cols.find(c => c.kind === 'inbox').id, done = __plDB.cols.find(c => c.is_done).id;
+    for (let i = 0; i < 24; i++) { __plDB.cats.push({ id: 'kc' + i, owner_id: 'u1', name: 'Сфера ' + i, emoji: null, color: '#6AA9FF', idx: 50 + i, archived_at: null, created_at: '2026-12-01' });
+      __plDB.tasks.push({ id: 'kt' + i, title: 'Дело ' + i, category_id: 'kc' + i, column_id: done, completed_at: '2026-12-09T10:00:00+05:00', created_at: '2026-12-08T10:00:00+05:00', column_since: '2026-12-09T10:00:00+05:00', subtasks: [], links: [], pos: 0, my_day: null, my_day_pos: 0 });
+      if (i < 20) __plDB.logs.push({ id: 'kl' + i, owner_id: 'u1', task_id: 'kt' + i, kind: 'timer', started_at: '2026-12-09T0' + (i % 9) + ':00:00+05:00', ended_at: '2026-12-09T0' + (i % 9) + ':20:00+05:00', planned_min: null }); }
+    await plLoad(true); plSetView('stats'); plSetPeriod(7); await new Promise(z => setTimeout(z, 200));
+    const c = document.getElementById('content-ag'), r = s => document.querySelector(s).getBoundingClientRect();
+    const sc = s => { const e = document.querySelector(s + ' .pl-stscroll'); return e ? { over: e.scrollHeight > e.clientHeight + 10, ov: getComputedStyle(e).overflowY } : null; };
+    const o = { page: c.scrollHeight - c.clientHeight, bal: sc('.pl-st-bal'), when: sc('.pl-st-when'), balBot: Math.round(r('.pl-st-bal').bottom), whenBot: Math.round(r('.pl-st-when').bottom), ih: innerHeight,
+      title: Math.round(r('.pl-st-bal .pl-st-t').top) };
+    return o; });
+  ok('статистика 1600×900: страница не листается, низ обоих блоков — в окне', K3.page <= 1 && K3.balBot <= K3.ih && K3.whenBot <= K3.ih, K3);
+  ok('«Баланс по сферам» и «Когда вы успеваете» листаются внутри себя', K3.bal && K3.bal.over && K3.bal.ov === 'auto' && K3.when && K3.when.over && K3.when.ov === 'auto', K3);
+  const days = () => page.evaluate(() => Math.round(document.querySelector('.pl-days').getBoundingClientRect().height));
+  const K3d = { d1600: await days() };
+  for (const [w, h] of [[1366, 768], [1920, 1080]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200); K3d['d' + w] = await days(); }
+  /* 1100×800: блоки в один столбец — листается страница, оба блока видны целиком, ничего не схлопнуто */
+  await page.setViewportSize({ width: 1100, height: 800 }); await page.waitForTimeout(200);
+  K3d.narrow = await page.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), c = document.getElementById('content-ag');
+    const e = document.querySelector('.pl-st-bal .pl-stscroll'); return { bal: Math.round(r('.pl-st-bal').height), inner: e.scrollHeight - e.clientHeight, page: c.scrollHeight > c.clientHeight || document.documentElement.scrollHeight > innerHeight }; });
+  await page.setViewportSize({ width: 1600, height: 900 }); await page.waitForTimeout(200);
+  ok('полоска «По дням» — 40 px при длинных списках (1600, 1366×768, 1920)', K3d.d1600 === 40 && K3d.d1366 === 40 && K3d.d1920 === 40, K3d);
+  ok('1100×800 (блоки в столбец): «Баланс» не схлопнут — виден целиком, листается страница', K3d.narrow.bal > 600 && K3d.narrow.inner <= 1 && K3d.narrow.page, K3d.narrow);
+  const K3r = await page.evaluate(() => [...document.querySelectorAll('.pl-stscroll')].map(e => [e.getAttribute('role'), e.getAttribute('aria-label'), e.tabIndex]));
+  ok('области прокрутки — с именем для диктора и доступны с клавиатуры', JSON.stringify(K3r) === JSON.stringify([['region', 'Баланс по сферам', 0], ['region', 'Когда вы успеваете', 0]]), K3r);
+  const K3b = await page.evaluate(async () => { const e = document.querySelector('.pl-st-bal .pl-stscroll'); e.scrollTop = 200; plPaint(); await new Promise(z => setTimeout(z, 50));
+    return document.querySelector('.pl-st-bal .pl-stscroll').scrollTop; });
+  ok('перерисовка не сбрасывает прокрутку блока', K3b === 200, K3b);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200);
+  const K3c = await page.evaluate(() => { const c = document.getElementById('content-ag'), e = document.querySelector('.pl-st-bal .pl-stscroll'); return { page: c.scrollHeight > c.clientHeight || document.documentElement.scrollHeight > innerHeight, inner: e.scrollHeight - e.clientHeight }; });   // на телефоне листается само окно
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(200);
+  ok('телефон: листается страница, у блоков своей прокрутки нет', K3c.page && K3c.inner <= 1, K3c);
+  await page.evaluate(async () => { __plDB.cats = __plDB.cats.filter(c => !/^kc/.test(c.id)); __plDB.tasks = __plDB.tasks.filter(t => !/^kt/.test(t.id)); __plDB.logs = __plDB.logs.filter(l => !/^kl/.test(l.id));
+    await plLoad(true); plSetView('board'); plPaint(); });
+
   console.log('\n[L] чужой html не исполняется');
   const L = await page.evaluate(async () => {
     window.__x = 0;
