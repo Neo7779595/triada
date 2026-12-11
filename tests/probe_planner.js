@@ -223,6 +223,26 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     const q = document.getElementById('pl-q'); r.open = !!q; r.focus = document.activeElement === q;
     plResetFilters(); await new Promise(z => setTimeout(z, 50)); r.closed = !document.getElementById('pl-q'); return r; });
   ok('поиск — значком: нажали — поле открылось и в фокусе; «Сбросить» сворачивает обратно', !SQ.before && SQ.open && SQ.focus && SQ.closed, SQ);
+  /* Фильтры — значком, как соседние кнопки панели; у полей ввода одна подсветка — рамка вокруг поля, без второй обводки внутри или снаружи */
+  const FX = await page.evaluate(async () => {
+    const f = document.querySelector('.pl-tb .tb-fbtn'), ib = document.querySelector('.pl-tb .pl-ibtn'), lbl = f.querySelector('.lbl');
+    const r = { lblShown: !!lbl && getComputedStyle(lbl).display !== 'none', fw: Math.round(f.getBoundingClientRect().width), iw: Math.round(ib.getBoundingClientRect().width), name: f.getAttribute('aria-label') };
+    const ring = (inp, wrap) => { inp.focus(); [inp, wrap].forEach(e => e && e.getAnimations().forEach(a => a.finish()));          // плавные переходы — сразу к концу
+      const gi = getComputedStyle(inp), gw = wrap ? getComputedStyle(wrap) : null;
+      return { inOutline: gi.outlineStyle, inShadow: gi.boxShadow, wrapOutline: gw ? gw.outlineStyle : null, wrapBorder: gw ? gw.borderTopColor : null, inBorder: gi.borderTopColor }; };
+    r.q = ring(document.getElementById('pl-qadd'), document.querySelector('.pl-qbar'));
+    document.querySelector('.pl-tb .pl-ibtn[aria-label="Поиск по задачам"]').click(); await new Promise(z => setTimeout(z, 50));
+    r.s = ring(document.getElementById('pl-q'), document.querySelector('.pl-search')); r.sBorder = r.s.inBorder;
+    plResetFilters(); plSetView('day'); await new Promise(z => setTimeout(z, 400));
+    r.d = ring(document.getElementById('pl-dadd'), null); r.dFocused = document.activeElement && document.activeElement.id === 'pl-dadd'; r.dBorder = r.d.inBorder;
+    document.activeElement.blur(); plSetView('board'); await new Promise(z => setTimeout(z, 100)); return r; });
+  ok('«Фильтры» — кнопка-значок без текста, той же ширины, что соседние; имя для диктора — «Фильтры»', !FX.lblShown && FX.fw === FX.iw && FX.name === 'Фильтры', FX);
+  const FN = await page.evaluate(async () => { plSetDue('overdue'); await new Promise(z => setTimeout(z, 50)); const f = document.querySelector('.pl-tb .tb-fbtn');
+    const r = { name: f.getAttribute('aria-label'), badge: (f.querySelector('i') || {}).textContent }; plResetFilters(); return r; });
+  ok('включён один фильтр — кружок «1» на значке, диктор слышит «Фильтры, включено: 1»', FN.badge === '1' && FN.name === 'Фильтры, включено: 1', FN);
+  ok('быстрая запись в фокусе: подсвечена только рамка строки, у самого поля обводки нет', FX.q.inOutline === 'none' && FX.q.inShadow === 'none' && FX.q.wrapOutline === 'none' && FX.q.wrapBorder === AV, FX.q);
+  ok('поиск в фокусе: одна рамка у поля (авокадо), без второй обводки снаружи', FX.s.inOutline === 'none' && FX.s.wrapOutline === 'none' && FX.sBorder === AV, FX);
+  ok('«Добавить в план» в фокусе: рамка авокадо, без отдельной обводки', FX.dFocused && FX.d.inOutline === 'none' && FX.dBorder === AV, FX);
   const C0 = await page.evaluate(() => ({ over: [...document.querySelectorAll('.pl-card.over')].map(c => c.dataset.tid).sort(),
     done: [...document.querySelectorAll('.pl-card.done')].map(c => c.dataset.tid).sort(),
     hidden: (document.querySelector('.pl-more') || {}).textContent || '' }));
