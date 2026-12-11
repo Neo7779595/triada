@@ -107,7 +107,7 @@ const NOW = '2026-12-10T12:00:00+05:00';
     return { total: (box.querySelector('.pl-focus-n') || {}).textContent, cats: [...box.querySelectorAll('.pl-focus-cat')].map(parts),
       tasks: [...box.querySelectorAll('.pl-focus-task')].map(parts) }; });
   ok('время в фокусе за 7 дней — «4 ч»', C && C.total === '4 ч', C);
-  ok('по сферам: Семья 2 ч 30 мин, Карьера 1 ч, без сферы 30 мин', C && JSON.stringify(C.cats) === JSON.stringify(['👨‍👩‍👧 Семья 2 ч 30 мин', '💼 Карьера 1 ч', 'Без сферы 30 мин']), C);
+  ok('по сферам: Семья 2 ч 30 мин, Карьера 1 ч, без сферы 30 мин', C && JSON.stringify(C.cats) === JSON.stringify(['Семья 2 ч 30 мин', 'Карьера 1 ч', 'Без сферы 30 мин']), C);
   ok('по задачам: Позвонить маме 2 ч 30 мин, Отчёт 1 ч, Разобрать почту 30 мин', C && JSON.stringify(C.tasks) === JSON.stringify(['Позвонить маме 2 ч 30 мин', 'Отчёт 1 ч', 'Разобрать почту 30 мин']), C);
 
   console.log('\n[D] таймер');
