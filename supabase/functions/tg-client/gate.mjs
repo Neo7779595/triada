@@ -23,10 +23,26 @@ export function acceptUpdate(verdict, requireSecret) {
 /* В личном чате Telegram номер чата всегда равен номеру отправителя. Если нет —
    апдейт подделан: чужой from.id, а ответ ушёл бы в чат того, кто подделал. */
 export function privateMismatch(update) {
-  const m = update && (update.message || update.edited_message);
-  if (m && m.chat && m.chat.type === "private") return String(m.chat.id) !== String(m.from && m.from.id);
-  const cq = update && update.callback_query;
+  if (!update) return false;
+  /* пост канала не бывает в личном чате: такой апдейт — подделка */
+  for (const k of ["channel_post", "edited_channel_post"]) {
+    const c = update[k] && update[k].chat;
+    if (c && c.type === "private") return true;
+  }
+  for (const k of ["message", "edited_message"]) {
+    const m = update[k];
+    if (m && m.chat && m.chat.type === "private" && String(m.chat.id) !== String(m.from && m.from.id)) return true;
+  }
+  const cq = update.callback_query;
   const cm = cq && cq.message && cq.message.chat;
   if (cm && cm.type === "private") return String(cm.id) !== String(cq.from && cq.from.id);
   return false;
+}
+
+/* Перенос группы (стала супергруппой) переписывает привязку проекта к чату —
+   только из подтверждённого Telegram, иначе поддельный апдейт увёл бы группу. */
+export function acceptMigration(update, trusted) {
+  const m = update && update.message;
+  if (!m || !m.migrate_to_chat_id || !m.chat || !m.chat.id) return false;
+  return trusted === true;
 }

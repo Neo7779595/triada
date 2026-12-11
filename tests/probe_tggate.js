@@ -33,6 +33,18 @@ const rd = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
   ok('кнопка в личном чате от чужого — подделка', G.privateMismatch({ callback_query: { from: { id: 111 }, message: { chat: { id: 999, type: 'private' } } } }));
   ok('группа — не проверяем', !G.privateMismatch(msg(-100123, 111, 'supergroup')));
   ok('личный чат без отправителя — подделка', G.privateMismatch({ message: { chat: { id: 111, type: 'private' } } }));
+  ok('«пост канала» в личном чате — подделка (настоящих таких не бывает)',
+    G.privateMismatch({ channel_post: { chat: { id: 999, type: 'private' }, from: { id: 111 }, text: 'мои задачи' } })
+    && G.privateMismatch({ edited_channel_post: { chat: { id: 111, type: 'private' } } }));
+  ok('пост настоящего канала — пропускаем', !G.privateMismatch({ channel_post: { chat: { id: -100555, type: 'channel' } } }));
+
+  console.log('[B2] перенос группы и setup');
+  const mig = { message: { chat: { id: -100, type: 'group' }, migrate_to_chat_id: -100200 } };
+  ok('перенос группы — только из подтверждённого Telegram', G.acceptMigration(mig, true) && !G.acceptMigration(mig, false) && !G.acceptMigration(mig, undefined));
+  ok('без переноса — нечего принимать', !G.acceptMigration({ message: { chat: { id: 1 } } }, true));
+  const tgcSrc = rd(fn('tg-client', 'index.ts'));
+  ok('tg-client setup ставит секрет вебхука, выведенный из токена, а не из запроса',
+    /body\.secret_token = await webhookSecret\(\)/.test(tgcSrc) && !/searchParams\.get\(["']secret["']\)/.test(tgcSrc));
 
   console.log('[C] одна копия на две функции');
   ok('gate.mjs в tg-client и tg-webhook совпадает', rd(fn('tg-client', 'gate.mjs')) !== '' && rd(fn('tg-client', 'gate.mjs')) === rd(fn('tg-webhook', 'gate.mjs')));
@@ -40,7 +52,8 @@ const rd = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
   for (const f of ['tg-client', 'tg-webhook']) {
     const src = rd(fn(f, 'index.ts'));
     ok(f + ': пользуется шлюзом — секрет, приём и проверка личного чата',
-      /from "\.\/gate\.mjs"/.test(src) && /secretVerdict\(/.test(src) && /acceptUpdate\(/.test(src) && /privateMismatch\(update\)/.test(src));
+      /from "\.\/gate\.mjs"/.test(src) && /secretVerdict\(/.test(src) && /acceptUpdate\(/.test(src) && /privateMismatch\(update\)/.test(src)
+      && (f !== 'tg-webhook' || /acceptMigration\(update, trusted\)/.test(src)));
   }
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

@@ -11,7 +11,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const TG = "https://api.telegram.org/bot" + Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
-const PLATFORM_URL = "https://triada-phi.vercel.app";
+const PLATFORM_URL = "https://detroyd.com";
 const sb = createClient(SB_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
 const CORS = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, content-type, x-fn-secret", "Access-Control-Allow-Methods":"POST, OPTIONS" };
@@ -23,7 +23,10 @@ let okUntil = 0, okValue = "";
 async function callerOk(req: Request): Promise<boolean> {
   const v = req.headers.get("x-fn-secret") || "";
   if (v.length < 32 || v.length > 256) return false;
-  if (v === okValue && Date.now() < okUntil) return true;
+  if (okValue && Date.now() < okUntil && v.length === okValue.length) {
+    let d = 0; for (let i = 0; i < v.length; i++) d |= v.charCodeAt(i) ^ okValue.charCodeAt(i);
+    if (d === 0) return true;
+  }
   const { data, error } = await sb.rpc("fn_secret_ok", { p_name: "booking-notify", p_value: v });
   if (error) { console.error("fn_secret_ok", error.message); return false; }
   if (data === true) { okValue = v; okUntil = Date.now() + 60_000; return true; }

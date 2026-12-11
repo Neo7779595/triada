@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
 import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText } from "./context.ts";
 import { tgWebhookSecret } from "./secret.ts";
-import { secretVerdict, acceptUpdate, privateMismatch } from "./gate.mjs";
+import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<any>): void } | undefined;
 
@@ -966,7 +966,7 @@ serve(async (req) => {
     /* Группа стала супергруппой — переносим привязки. Только из подтверждённого
        Telegram: поддельный апдейт иначе увёл бы группу проекта в чужой чат. */
     const mig = update.message?.migrate_to_chat_id;
-    if (mig && update.message?.chat?.id && !trusted) { console.log("[webhook] перенос группы без секрета — пропущен"); return new Response("ok"); }
+    if (mig && !acceptMigration(update, trusted)) { console.log("[webhook] перенос группы без секрета — пропущен"); return new Response("ok"); }
     if (mig && update.message?.chat?.id) {
       const oldId = String(update.message.chat.id);
       await sb.from("projects").update({ tg_chat_id: String(mig) }).eq("tg_chat_id", oldId);
