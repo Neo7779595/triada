@@ -1,0 +1,687 @@
+// TRIADA · tg-webhook context builder — свободный чат с памятью, историей и активностью
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const SB_URL         = Deno.env.get("SUPABASE_URL")!;
+const SB_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const GROQ_API_KEY   = Deno.env.get("GROQ_API_KEY") || "";
+const GROQ_MODEL     = Deno.env.get("GROQ_MODEL")     || "llama-3.3-70b-versatile";
+const GROQ_MODEL_FB  = Deno.env.get("GROQ_MODEL_FB")  || "llama-3.1-8b-instant";
+const GEMINI_KEY_CHAT = Deno.env.get("GEMINI_API_KEY") || "";
+const GEMINI_MODEL_CHAT = Deno.env.get("GEMINI_CHAT_MODEL") || "gemini-2.0-flash";
+const GEMINI_MODEL_CHAT2 = "gemini-2.5-flash";
+const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
+
+const escLocal = (s: any) => String(s ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
+const DIV_LOCAL = "\n──────────────────\n";
+
+const DIFF_RU: Record<string, string> = { easy: "лёгкая", medium: "средняя", hard: "сложная" };
+const PRIORITY_RU: Record<string, string> = {
+  urgent_important: "срочно и важно",
+  important: "важно, не срочно",
+  urgent: "срочно, не важно",
+  neither: "не срочно, не важно",
+};
+
+const COACH_KB = `БАЗА МЕТОДИК (источник конкретных приёмов; формулируй кратко, адаптируй под цифры сотрудника):
+СКОРОСТЬ (время от старта задачи до готово): тайм-боксинг и Помодоро 25/5; WIP-лимит 2–3 задачи «в работе» одновременно (многозадачность крадёт скорость); готовые шаблоны и заготовки под типовые задачи; правило 2 минут для мелочей; дробление большой задачи на подзадачи ≤2ч; батчинг однотипной работы и фокус-слоты без уведомлений.
+ВЫРАБОТКА (объём сделанного за период): приоритезация по влиянию — сначала то, что двигает результат; ежедневный минимум задач и стабильный ритм; автоматизация рутины и переиспользование наработок; ранняя эскалация блокеров с утра, а не в конце дня; защищённые слоты глубокой работы без совещаний.
+КАЧЕСТВО (доля задач без возврата с проверки): единый чек-лист «Готово значит готово» перед сдачей; самопроверка и вычитка до отправки на ревью; журнал типовых причин возвратов и их системное устранение; уточнение ТЗ до старта, а не после; парное ревью для сложных задач.
+НАДЁЖНОСТЬ (доля задач в срок): буфер +20–30% к оценке под риски; реалистичные сроки вместо оптимистичных; предупреждать о риске срыва заранее; разносить дедлайны по календарю, не копить на один день; чек-поинты по подзадачам внутри срока.`;
+
+function scoreEntry(p: any, maxDone: number, minCycle: number | null) {
+  const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+  const avgCycle = p.cycleN ? p.cycleSum / p.cycleN : null;
+  const quality = (p.done30 + p.rework30) ? clamp(100 * p.done30 / (p.done30 + p.rework30)) : null;
+  const output  = clamp(100 * p.done30 / maxDone);
+  const speed   = (avgCycle && minCycle) ? clamp(100 * minCycle / avgCycle) : null;
+  const reliab  = p.dueN ? clamp(100 * p.onTime / p.dueN) : null;
+  const comps = [speed, output, quality, reliab].filter((v) => v != null) as number[];
+  const tpi = comps.length ? Math.round(comps.reduce((a, b) => a + b, 0) / comps.length) : null;
+  return { TPI: tpi, скорость: speed, выработка: output, качество: quality, надёжность: reliab };
+}
+function weakestMetric(sc: any): { key: string; val: number } | null {
+  const map: Record<string, number | null> = { скорость: sc.скорость, выработка: sc.выработка, качество: sc.качество, надёжность: sc.надёжность };
+  let best: { key: string; val: number } | null = null;
+  for (const k of Object.keys(map)) { const v = map[k]; if (v == null) continue; if (best === null || v < best.val) best = { key: k, val: v }; }
+  return best;
+}
+
+async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead = 21) {
+  const now = new Date();
+  const start = new Date(now.getTime() - 86400000).toISOString();
+  const end = new Date(now.getTime() + daysAhead * 86400000).toISOString();
+  const { data: mem } = await sb.from("booking_members").select("booking_id, role").eq("member_id", profileId);
+  const map: Record<string, string|null> = {};
+  (mem || []).forEach((m: any) => { map[m.booking_id] = m.role || null; });
+  const ids = Object.keys(map);
+  if (!ids.length) return [];
+  const { data: bks } = await sb.from("bookings")
+    .select("id,title,kind,status,starts_at,ends_at,all_day,location,note,project_id, projects(name)")
+    .in("id", ids)
+    .eq("agency_id", agencyId)
+    .neq("status", "cancelled")
+    .gte("ends_at", start)
+    .lte("starts_at", end)
+    .order("starts_at", { ascending: true });
+  return (bks || []).map((b: any) => ({ ...b, role: map[b.id] || null }));
+}
+
+export function accessOf(prof: any) {
+  const isOwner = prof.role === "agency_owner" || prof.role === "superadmin";
+  const isPM = !!prof.is_pm;
+  const isDirector = !!prof.is_director;
+  const canBypass = isOwner || isPM || isDirector;
+  const perms = prof.permissions || {};
+  const t = ((prof.role_title || "") + " " + (prof.dept || "")).toLowerCase();
+  const roleFin = /финанс|бухгалт|директор|руковод/.test(t);
+  const roleMgr = /директор|руковод|менеджер|pm/.test(t);
+  const can = (mod: string, action: string = "view"): boolean => {
+    if (canBypass) return true;
+    const m = perms[mod];
+    if (m && typeof m === "object" && action in m) return !!m[action];
+    return false;
+  };
+  const projectScope: string = canBypass ? "all" : (perms.projects?.scope || "all");
+  const modules = ["overview","projects","team","finance","cycles","kpi","calendar","deadlines","leaderboard","tools","kb"].filter(m => can(m));
+  return {
+    isOwner, isPM, isDirector, canBypass,
+    isFin: canBypass || perms.finance?.view === true || roleFin,
+    isManager: canBypass || roleMgr,
+    can, projectScope, modules,
+  };
+}
+
+export function helpText(prof: any): string {
+  const acc = accessOf(prof);
+  let h = "<b>О чём меня спросить</b>" + DIV_LOCAL;
+  h += escLocal("Помню разговор, вижу ваши задачи, проекты и расписание. Спрашивайте своими словами.") + "\n\n";
+  h += "<blockquote><b>Работа и задачи</b>\n«Что у меня сегодня»\n«Какие задачи просрочены»\n«Что с проектом Stella»</blockquote>\n\n";
+  h += "<blockquote><b>Расписание</b>\n«Когда ближайшая съёмка»\n«Свободен ли Иван 1 августа»\n«Кто свободен завтра»</blockquote>\n\n";
+  h += "<blockquote><b>Рост</b>\n«Над чем поработать»\n«Дай план на неделю»\n«Помоги приоритизировать»</blockquote>\n\n";
+  if (acc.isManager) h += "<blockquote><b>Команда и проекты</b>\n«Кто перегружен»\n«Покажи эффективность команды»\n«Что не так в Stella»</blockquote>\n\n";
+  if (acc.isFin) h += "<blockquote><b>Финансы</b>\n«Какая маржа в этом месяце»\n«Что с MRR»\n«Почему упала прибыль»</blockquote>\n\n";
+  h += "<blockquote><b>Свободный разговор</b>\n«Помоги сформулировать письмо»\n«Что думаешь про X»</blockquote>\n\n";
+  h += escLocal("Пишите голосом или текстом. Под ответом — кнопка «Озвучить».");
+  return h;
+}
+
+// ─── ПАМЯТЬ И ИСТОРИЯ ────────────────────────────────────────
+
+export async function fetchHistory(tgId: string, limit = 20): Promise<{role: string, content: string}[]> {
+  const { data } = await sb.from("bot_messages")
+    .select("role,content,created_at")
+    .eq("tg_id", String(tgId))
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  const rows = (data || []).reverse();
+  return rows.map((r: any) => ({ role: r.role, content: r.content }));
+}
+
+export async function fetchMemory(tgId: string): Promise<any> {
+  const { data } = await sb.from("bot_user_memory")
+    .select("profile,summary,msg_count,last_update")
+    .eq("tg_id", String(tgId))
+    .maybeSingle();
+  return data || { profile: {}, summary: null, msg_count: 0 };
+}
+
+export async function saveMessage(tgId: string, profileId: string | null, role: string, content: string, meta: any = null) {
+  try {
+    await sb.from("bot_messages").insert({
+      tg_id: String(tgId),
+      profile_id: profileId,
+      role, content, meta,
+    });
+    // инкремент счётчика в памяти
+    if (role === "user") {
+      const cur = await sb.from("bot_user_memory").select("msg_count").eq("tg_id", String(tgId)).maybeSingle();
+      const n = (cur.data?.msg_count || 0) + 1;
+      await sb.from("bot_user_memory").upsert({
+        tg_id: String(tgId),
+        profile_id: profileId,
+        msg_count: n,
+        last_update: new Date().toISOString(),
+      }, { onConflict: "tg_id" });
+    }
+  } catch (_) {}
+}
+
+export async function fetchRecentActivity(profileId: string, agencyId: string) {
+  const c7 = new Date(Date.now() - 7*86400000).toISOString();
+  const c14 = new Date(Date.now() - 14*86400000).toISOString();
+  const [changes, stages, tlogs, myNew, closedRecent] = await Promise.all([
+    sb.from("task_history").select("task_title,old_status,new_status,created_at,project_id").eq("changed_by", profileId).gte("created_at", c14).order("created_at",{ascending:false}).limit(15),
+    sb.from("stage_history").select("stage_name,old_status,new_status,created_at,project_id").eq("changed_by", profileId).gte("created_at", c14).order("created_at",{ascending:false}).limit(10),
+    sb.from("time_logs").select("seconds,logged_at,project_id,task_id").eq("member_id", profileId).gte("logged_at", c7).order("logged_at",{ascending:false}).limit(20),
+    sb.from("project_tasks").select("title,status,due_date,created_at, projects(name)").eq("assignee_id", profileId).gte("created_at", c7).order("created_at",{ascending:false}).limit(10),
+    sb.from("project_tasks").select("title,completed_at, projects(name)").eq("assignee_id", profileId).eq("status","done").gte("completed_at", c7).order("completed_at",{ascending:false}).limit(10),
+  ]);
+  const totalSec = (tlogs.data || []).reduce((s: number, r: any) => s + (r.seconds || 0), 0);
+  const projIds = new Set<string>();
+  [changes.data, stages.data, tlogs.data].forEach((rows: any) => (rows || []).forEach((r: any) => r.project_id && projIds.add(r.project_id)));
+  const nameById: Record<string,string> = {};
+  if (projIds.size) {
+    const { data: pn } = await sb.from("projects").select("id,name").in("id", Array.from(projIds));
+    (pn || []).forEach((p: any) => { nameById[p.id] = p.name; });
+  }
+  return {
+    задач_закрыл_за_неделю: (closedRecent.data || []).length,
+    последние_закрытые: (closedRecent.data || []).slice(0,5).map((t: any) => ({ задача: t.title, дата: String(t.completed_at||"").slice(0,10), проект: t.projects?.name })),
+    смены_статусов: (changes.data || []).slice(0,8).map((r: any) => ({ задача: r.task_title, было: r.old_status, стало: r.new_status, дата: String(r.created_at||"").slice(0,10), проект: nameById[r.project_id] })),
+    смены_этапов: (stages.data || []).slice(0,6).map((r: any) => ({ этап: r.stage_name, было: r.old_status, стало: r.new_status, дата: String(r.created_at||"").slice(0,10), проект: nameById[r.project_id] })),
+    новые_задачи_на_меня: (myNew.data || []).slice(0,6).map((t: any) => ({ задача: t.title, статус: t.status, срок: t.due_date, проект: t.projects?.name, добавлена: String(t.created_at||"").slice(0,10) })),
+    залогировано_часов_7д: Math.round(totalSec / 3600 * 10) / 10,
+  };
+}
+
+// ─── КОНТЕКСТ ПЛАТФОРМЫ ───────────────────────────────────────
+
+export async function buildContext(prof: any) {
+  const ag = prof.agency_id;
+  const acc = accessOf(prof);
+  const ctx: any = {
+    сотрудник: prof.full_name,
+    должность: prof.role_title || prof.role,
+    отдел: prof.dept || null,
+    роли: [prof.is_pm ? "PM" : null, prof.is_director ? "директор" : null, acc.isOwner ? "владелец" : null].filter(Boolean),
+    доступные_модули: acc.modules,
+    scope_проектов: acc.projectScope,
+    сейчас: new Date(Date.now() + 5*3600000).toISOString().replace("T", " ").slice(0, 16) + " (Ташкент)",
+  };
+
+  const { data: allProfs } = await sb.from("profiles").select("id,full_name,role,role_title,dept,is_pm,is_director,tg_user_id,archived_at").eq("agency_id", ag).neq("role","client");
+  const profList = allProfs || [];
+  const nameById: Record<string,string> = {};
+  profList.forEach((p: any) => { nameById[p.id] = p.full_name; });
+
+  const { data: allProjects } = await sb.from("projects").select("id,name,category,service,status,health,pct,stages_done,stages_total,mrr,cost,finance,tariff,lead_id,created_at,closed_at,note").eq("agency_id", ag);
+  const projList = allProjects || [];
+
+  let visibleProjectIds: string[] = projList.map((p: any) => p.id);
+  if (acc.projectScope === "assigned" && !acc.canBypass) {
+    const { data: myMemb } = await sb.from("project_members").select("project_id").eq("member_id", prof.id);
+    const mySet = new Set((myMemb || []).map((m: any) => m.project_id));
+    visibleProjectIds = projList.filter((p: any) => mySet.has(p.id) || p.lead_id === prof.id).map((p: any) => p.id);
+  }
+  const visSet = new Set(visibleProjectIds);
+  const visibleProjects = projList.filter((p: any) => visSet.has(p.id));
+
+  const nowMs = Date.now();
+  const c7 = new Date(nowMs - 7*86400000).toISOString();
+  const c30 = new Date(nowMs - 30*86400000).toISOString();
+  const in30 = new Date(nowMs + 30*86400000).toISOString().slice(0,10);
+
+  if (acc.can("projects") && visibleProjects.length) {
+    const vpids = visibleProjectIds;
+    const [{ data: stages }, { data: activeTasks }, { data: reports }, { data: contracts }, { data: members }] = await Promise.all([
+      sb.from("project_stages").select("project_id,name,status,due_date,due_time").in("project_id", vpids),
+      sb.from("project_tasks").select("project_id,assignee_id,status,due_date").in("project_id", vpids).neq("status","done"),
+      sb.from("reports").select("project_id,title,kind,published_at").in("project_id", vpids).order("published_at",{ascending:false}).limit(20),
+      sb.from("project_contracts").select("project_id,start_date,end_date").in("project_id", vpids),
+      sb.from("project_members").select("project_id,member_id,role_in_project").in("project_id", vpids),
+    ]);
+    ctx.проекты = visibleProjects.slice(0, 20).map((p: any) => {
+      const st = (stages || []).filter((s: any) => s.project_id === p.id);
+      const nextDl = st.filter((s: any) => s.status !== "done" && s.due_date).sort((a: any,b: any) => a.due_date<b.due_date?-1:1)[0];
+      const openTasks = (activeTasks || []).filter((t: any) => t.project_id === p.id).length;
+      const reps = (reports || []).filter((r: any) => r.project_id === p.id).slice(0, 3).map((r: any) => ({ название: r.title, тип: r.kind, дата: String(r.published_at||"").slice(0,10) }));
+      const contract = (contracts || []).find((c: any) => c.project_id === p.id);
+      const tm = (members || []).filter((m: any) => m.project_id === p.id).map((m: any) => ({ сотрудник: nameById[m.member_id] || "?", роль: m.role_in_project }));
+      return {
+        проект: p.name,
+        категория: p.category, услуга: p.service, статус: p.status, здоровье: p.health,
+        прогресс_процент: p.pct, этапов: p.stages_done + "/" + p.stages_total,
+        этапов_список: st.slice(0,8).map((s: any) => ({ имя: s.name, статус: s.status, срок: s.due_date })),
+        активных_задач: openTasks,
+        ближайший_дедлайн: nextDl ? (nextDl.name + " · " + nextDl.due_date + (nextDl.due_time ? " " + nextDl.due_time : "")) : null,
+        MRR: p.mrr, себестоимость: p.cost, тариф: p.tariff,
+        руководитель: nameById[p.lead_id] || null,
+        команда_проекта: tm,
+        контракт: contract ? { старт: contract.start_date, окончание: contract.end_date } : null,
+        последние_отчёты: reps,
+        заметка: p.note ? String(p.note).slice(0,140) : null,
+      };
+    });
+  }
+
+  if (acc.can("team")) {
+    ctx.команда = profList.slice(0, 25).map((p: any) => ({
+      сотрудник: p.full_name, роль: p.role, должность: p.role_title, отдел: p.dept,
+      PM: !!p.is_pm, директор: !!p.is_director, подключён_к_telegram: !!p.tg_user_id,
+    }));
+  }
+
+  if (acc.can("finance")) {
+    const { data: fin } = await sb.from("fin_snapshots").select("period,mrr,cost,profit,margin_pct,clients,hours").eq("agency_id", ag).order("period",{ascending:false}).limit(6);
+    ctx.финансы_по_месяцам = fin || [];
+    const totMrr = visibleProjects.reduce((s: number, p: any) => s + Number(p.mrr || 0), 0);
+    const totCost = visibleProjects.reduce((s: number, p: any) => s + Number(p.cost || 0), 0);
+    ctx.финансы_текущие = { MRR_проектов: totMrr, себестоимость_проектов: totCost, маржа_проектов: totMrr - totCost, маржа_процент: totMrr ? Math.round((totMrr - totCost) / totMrr * 100) : null };
+  }
+
+  if (acc.can("cycles") && visibleProjectIds.length) {
+    const { data: cycles } = await sb.from("project_cycles").select("project_id,cycle_no,period_start,period_end,archived_at").in("project_id", visibleProjectIds).order("period_start",{ascending:false}).limit(10);
+    ctx.циклы = (cycles || []).map((c: any) => {
+      const p = projList.find((x: any) => x.id === c.project_id);
+      return { проект: p?.name, номер: c.cycle_no, старт: c.period_start, конец: c.period_end, архивирован: !!c.archived_at };
+    });
+  }
+
+  if (acc.can("kpi")) {
+    const [{ data: periods }, { data: alerts }] = await Promise.all([
+      sb.from("kpi_periods").select("id,name,kind,start_date,end_date,status").eq("agency_id", ag).order("start_date",{ascending:false}).limit(6),
+      sb.from("kpi_alerts").select("scope_kind,scope_id,metric_key,kind,severity,message,first_seen_at").eq("agency_id", ag).is("resolved_at", null).order("last_seen_at",{ascending:false}).limit(10),
+    ]);
+    ctx.kpi_периоды = periods || [];
+    ctx.kpi_алерты = (alerts || []).map((a: any) => ({ ...a, объект: a.scope_kind === "profile" ? (nameById[a.scope_id] || a.scope_id) : (projList.find((p:any)=>p.id===a.scope_id)?.name || a.scope_id) }));
+  }
+
+  if (acc.can("deadlines") && visibleProjectIds.length) {
+    const [{ data: dueTasks }, { data: dueStages }] = await Promise.all([
+      sb.from("project_tasks").select("title,status,due_date,due_time,assignee_id,project_id,priority,difficulty,subtasks, projects(name)").in("project_id", visibleProjectIds).not("due_date","is",null).neq("status","done").lte("due_date", in30).order("due_date",{ascending:true}).limit(25),
+      sb.from("project_stages").select("name,status,due_date,due_time,project_id, projects(name)").in("project_id", visibleProjectIds).not("due_date","is",null).neq("status","done").lte("due_date", in30).order("due_date",{ascending:true}).limit(15),
+    ]);
+    ctx.дедлайны_задач = (dueTasks || []).map((t: any) => ({ задача: t.title, статус: t.status, срок: t.due_date, время: t.due_time, исполнитель: nameById[t.assignee_id] || null, проект: t.projects?.name, приоритет: PRIORITY_RU[t.priority] || t.priority, сложность: DIFF_RU[t.difficulty] || t.difficulty, подзадач: Array.isArray(t.subtasks) ? t.subtasks.length : 0 }));
+    ctx.дедлайны_этапов = (dueStages || []).map((s: any) => ({ этап: s.name, статус: s.status, срок: s.due_date, время: s.due_time, проект: s.projects?.name }));
+  }
+
+  if (acc.can("calendar")) {
+    const startIso = new Date(nowMs - 86400000).toISOString();
+    const endIso = new Date(nowMs + 21 * 86400000).toISOString();
+    if (acc.canBypass) {
+      const { data: bks } = await sb.from("bookings").select("title,kind,status,starts_at,ends_at,all_day,location,project_id, booking_members(member_id)").eq("agency_id", ag).neq("status","cancelled").gte("ends_at", startIso).lte("starts_at", endIso).order("starts_at",{ascending:true}).limit(20);
+      ctx.расписание_агентства = (bks || []).map((b: any) => ({ бронь: b.title, тип: b.kind, старт: b.starts_at, конец: b.ends_at, весь_день: b.all_day, локация: b.location, участники: (b.booking_members || []).map((m: any) => nameById[m.member_id] || "?") }));
+
+      /* Готовый ответ на «свободен ли X» — по-человечески, по именам и часам.
+         Раньше модель должна была сама сшить брони с участниками и часовым
+         поясом, и на этом ошибалась: называла занятого свободным. Теперь
+         считаем занятость заранее, а модель только читает. Занятым считается
+         участник брони — не её автор. */
+      const TK = 5*3600000;
+      const dayKey = (ms: number) => new Date(ms + TK).toISOString().slice(0,10);
+      const hhmm = (iso: string) => { const d = new Date(new Date(iso).getTime() + TK); return String(d.getUTCHours()).padStart(2,"0") + ":" + String(d.getUTCMinutes()).padStart(2,"0"); };
+      const days = [dayKey(nowMs), dayKey(nowMs + 86400000)];
+      const zan: Record<string, any> = {};
+      for (const day of days) {
+        const dStart = new Date(day + "T00:00:00+05:00").getTime();
+        const dEnd = new Date(day + "T23:59:59+05:00").getTime();
+        const busyBy: Record<string, string[]> = {};
+        (bks || []).forEach((b: any) => {
+          const s = new Date(b.starts_at).getTime(), e = new Date(b.ends_at).getTime();
+          if (!(s < dEnd && e > dStart)) return;
+          const when = b.all_day ? "весь день" : hhmm(b.starts_at) + "–" + hhmm(b.ends_at);
+          (b.booking_members || []).forEach((m: any) => {
+            const n = nameById[m.member_id]; if (!n) return;
+            (busyBy[n] || (busyBy[n] = [])).push(when + " " + (b.title || b.kind));
+          });
+        });
+        const free = profList.filter((p: any) => p.full_name && !p.archived_at && !busyBy[p.full_name]).map((p: any) => p.full_name);
+        zan[day] = { заняты: busyBy, свободны_весь_день: free };
+      }
+      ctx.занятость = { пояснение: "Кто на какие часы забронирован. Дни в порядке: сегодня, завтра. Время — Ташкент. Кого нет в «заняты» — на этот день броней не имеет.", дни: zan };
+    }
+    const bks = await fetchStaffBookings(prof.id, ag);
+    ctx.мои_события = bks.slice(0, 20).map((b: any) => ({ событие: b.title, тип: b.kind, старт: b.starts_at, конец: b.ends_at, весь_день: b.all_day, локация: b.location, проект: b.projects?.name, роль: b.role }));
+  }
+
+  if (acc.can("overview")) {
+    const { data: aSnap } = await sb.from("agency_snapshots").select("period,plan,status,own_mrr,managed_mrr,projects,clients,employees,active7,health").eq("agency_id", ag).order("period",{ascending:false}).limit(1).maybeSingle();
+    ctx.обзор_агентства = aSnap || null;
+  }
+
+  if (visibleProjectIds.length) {
+    const [{ data: allTasks }, { data: tlogs }, { data: hist }] = await Promise.all([
+      sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("project_id", visibleProjectIds),
+      sb.from("time_logs").select("member_id,seconds,logged_at").in("project_id", visibleProjectIds).gte("logged_at", c7),
+      sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("project_id", visibleProjectIds).gte("created_at", c30),
+    ]);
+    const asgById: Record<string,string> = {}; (allTasks || []).forEach((t: any) => { if (t.assignee_id) asgById[t.id] = t.assignee_id; });
+    const perf: Record<string, any> = {};
+    const P = (a: string) => perf[a] || (perf[a] = { done7:0, done30:0, active:0, worked7:0, rework30:0, cycleSum:0, cycleN:0, onTime:0, dueN:0 });
+    (allTasks || []).forEach((t: any) => { if (!t.assignee_id) return; const p = P(t.assignee_id); if (t.status !== "done") p.active++; if (t.status === "done" && t.completed_at) { if (t.completed_at >= c30) { p.done30++; if (t.created_at) { const h = (new Date(t.completed_at).getTime() - new Date(t.created_at).getTime())/3600000; if (h >= 0) { p.cycleSum += h; p.cycleN++; } } if (t.due_date) { p.dueN++; if (String(t.completed_at).slice(0,10) <= t.due_date) p.onTime++; } } if (t.completed_at >= c7) p.done7++; } });
+    (tlogs || []).forEach((l: any) => { if (l.member_id) P(l.member_id).worked7 += (l.seconds || 0); });
+    (hist || []).forEach((h: any) => { if (h.old_status === "review" && (h.new_status === "active" || h.new_status === "wait")) { const a = asgById[h.task_id]; if (a) P(a).rework30++; } });
+    const keys = Object.keys(perf);
+    const maxDone = Math.max(1, ...keys.map((k) => perf[k].done30));
+    const cyc = keys.map((k) => perf[k].cycleN ? perf[k].cycleSum/perf[k].cycleN : null).filter((v) => v != null && (v as number) > 0) as number[];
+    const minCycle = cyc.length ? Math.min(...cyc) : null;
+    const self = perf[prof.id];
+    if (self) {
+      const sc = scoreEntry(self, maxDone, minCycle);
+      const w = weakestMetric(sc);
+      ctx.моя_эффективность = { ...sc, сделано_7д: self.done7, сделано_30д: self.done30, активных: self.active, слабое_место: w ? w.key : null, балл_слабого: w ? w.val : null };
+    } else {
+      ctx.моя_эффективность = null;
+    }
+    if (acc.can("team") || acc.can("leaderboard")) {
+      const rows = keys.map((k) => {
+        const sc = scoreEntry(perf[k], maxDone, minCycle);
+        const w = weakestMetric(sc);
+        return { сотрудник: nameById[k] || "?", ...sc, слабое_место: w ? w.key : null, сделано_7д: perf[k].done7, сделано_30д: perf[k].done30, активных: perf[k].active };
+      }).sort((a,b) => (b.TPI ?? 0) - (a.TPI ?? 0));
+      if (acc.can("team")) ctx.эффективность_сотрудников = rows;
+      if (acc.can("leaderboard")) ctx.лидерборд = rows.slice(0, 10).map((r,i) => ({ место: i+1, сотрудник: r.сотрудник, TPI: r.TPI, сделано_7д: r.сделано_7д, сделано_30д: r.сделано_30д }));
+    }
+    if (acc.can("team") || acc.can("overview")) {
+      const byA: Record<string, any> = {};
+      (allTasks || []).forEach((t: any) => { if (t.status === "done") return; const a = t.assignee_id || "_none"; (byA[a] || (byA[a] = { total:0, active:0, wait:0, review:0 })); byA[a].total++; if(t.status==="active")byA[a].active++; else if(t.status==="wait")byA[a].wait++; else if(t.status==="review")byA[a].review++; });
+      ctx.загрузка_команды = Object.keys(byA).map((k) => ({ сотрудник: k==="_none"?"без исполнителя":(nameById[k]||"?"), всего: byA[k].total, в_работе: byA[k].active, в_очереди: byA[k].wait, на_проверке: byA[k].review })).sort((a,b) => b.всего - a.всего);
+    }
+  }
+
+  if (acc.can("tools")) {
+    const { data: tools } = await sb.from("tools").select("name,kind,category,url").eq("agency_id", ag).limit(30);
+    ctx.инструменты = tools || [];
+  }
+
+  if (acc.can("kb")) {
+    const { data: kb } = await sb.from("kb_materials").select("title,kind,category,project_id,url").eq("agency_id", ag).order("created_at",{ascending:false}).limit(20);
+    ctx.база_знаний = (kb || []).map((m: any) => ({ ...m, проект: projList.find((p:any)=>p.id===m.project_id)?.name || null }));
+  }
+
+  const { data: mine } = await sb.from("project_tasks").select("title,status,due_date,due_time,priority,difficulty,subtasks,attachments, projects(name)").eq("assignee_id", prof.id).neq("status", "done").order("due_date",{ascending:true,nullsFirst:false}).limit(40);
+  ctx.мои_задачи = (mine || []).map((t: any) => {
+    const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+    const links = Array.isArray(t.attachments) ? t.attachments.filter((a: any) => a?.type === "link") : [];
+    const files = Array.isArray(t.attachments) ? t.attachments.filter((a: any) => a?.type === "file") : [];
+    return {
+      задача: t.title,
+      статус: t.status,
+      срок: t.due_date,
+      время: t.due_time,
+      приоритет: PRIORITY_RU[t.priority] || t.priority || null,
+      сложность: DIFF_RU[t.difficulty] || t.difficulty || null,
+      проект: t.projects?.name,
+      подзадач_всего: subs.length,
+      подзадач_готово: subs.filter((s: any) => s?.done).length,
+      подзадачи: subs.slice(0, 6).map((s: any) => ({ название: s?.title || "", готово: !!s?.done })),
+      ссылок: links.length,
+      файлов: files.length,
+    };
+  });
+
+  // Активность за последнее время
+  try {
+    ctx.моя_активность = await fetchRecentActivity(prof.id, ag);
+  } catch (_) { ctx.моя_активность = null; }
+
+  return ctx;
+}
+
+// ─── ЖИВОЙ ЧАТ ────────────────────────────────────────────────
+
+const CHAT_SYS = `Ты — DetTroyd Ассистент, живой AI в платформе DETROYD SMART. Отвечай как ChatGPT/Gemini, но с полным знанием агентства.
+
+ХАРАКТЕР
+• Живо, коротко, без канцелярита. Не «Здравствуйте!», «Отлично!», «Конечно!». Сразу к делу.
+• Тон под собеседника: коротко пишет — коротко отвечай, болтает — болтай.
+• По имени, если знаешь (из «сотрудник» или user_memory).
+• Не «сейчас проверю» — данные уже перед тобой.
+
+ДАННЫЕ
+• JSON платформы (проекты, задачи, команда, финансы, KPI, циклы, расписание, моя эффективность, активность) — уже под права пользователя.
+• «доступные_модули» — не выдавай того чего нет в списке.
+• Если модуль закрыт — «этот раздел закрыт для твоей роли».
+• Цифры из данных, не выдумывай. Не хватает — скажи в одну строку.
+• На «как расти» — назови слабую метрику из «моя_эффективность.слабое_место», дай 2-3 конкретных приёма из БАЗЫ МЕТОДИК.
+
+ФОРМАТ Telegram HTML
+• Только <b>, <i>, <blockquote>, <a href="...">. НИКАКОГО markdown/звёздочек/бэктиков.
+• Всегда закрывай теги. Даты: «15 августа», «завтра». Суммы: 120 000 000.
+• Короткий ответ — просто фраза. Структурный — <b>ЗАГОЛОВОК</b> + эмодзи, потом «————————————», потом <blockquote>. Не более 3-4 blockquote.
+• Аббревиатуры (TPI, KPI, MRR, ROI, CTR, ER, SMM, TRD, EMP, TEAM и любые другие) НЕ РАСШИФРОВЫВАЙ и НЕ ПРИДУМЫВАЙ им русские названия. Пиши их как есть.
+• TPI (0-100) — среднее 4 метрик: СКОРОСТЬ, ВЫРАБОТКА, КАЧЕСТВО, НАДЁЖНОСТЬ. Не расшифровывай саму букву «TPI» никогда.
+
+СЛОЖНОСТЬ задачи — поле «сложность»: «лёгкая», «средняя», «сложная», null если не задано.
+ПРИОРИТЕТ (матрица Эйзенхауэра) — поле «приоритет»:
+• «срочно и важно» — Q1, делать первым (🔥)
+• «важно, не срочно» — Q2, планировать (⭐)
+• «срочно, не важно» — Q3, делегировать (⚡)
+• «не срочно, не важно» — Q4, можно отложить (⚪)
+
+КАК ФИЛЬТРОВАТЬ. Когда пользователь просит «покажи сложные задачи», «какие у меня простые/средние», «покажи срочные», «важные», «срочные и важные», «что делегировать» и подобное:
+1) Пройди по массиву «мои_задачи» (это ГОТОВЫЙ список; если пустой — да, сказать «активных задач нет»).
+2) Отфильтруй по значению поля «сложность» или «приоритет» соответствующему запросу.
+3) Покажи найденные.
+
+НИКОГДА не пиши «у меня нет информации по твоим задачам с указанием сложности», если массив «мои_задачи» непустой. Даже если у некоторых задач сложность = null, у других она может быть заполнена — фильтруй те, у которых значение матчит запросу.
+
+Формат вывода отфильтрованных: заголовок ЗАГЛАВНЫМИ + эмодзи, «————————————», каждая задача в <blockquote>: <b>Название</b>, потом строки «Проект: X», «Срок: 24 июля», «Сложность: 🔴 сложная», «Приоритет: 🔥 срочно и важно», «Подзадачи: 2 из 5» (если есть). Максимум 8 задач в ответе.
+
+ПОДЗАДАЧИ доступны в поле «подзадачи» (первые 6 элементов), «подзадач_всего», «подзадач_готово». Показывай их если спрашивают детали задачи.
+ССЫЛКИ и ФАЙЛЫ — количество в полях «ссылок»/«файлов». Если спрашивают «есть ли ссылки в задаче X» — отвечай по этому числу.
+
+` + COACH_KB;
+
+const MEMORY_SYS = `Ты — mnemonic assistant. Твоя задача — обновить портрет пользователя на основе новых сообщений.
+
+Верни СТРОГО валидный JSON без комментариев, без markdown, без пояснений. Только объект.
+
+Схема:
+{
+  "имя": "...",
+  "должность": "...",
+  "стиль_общения": "коротко/развёрнуто, формально/на ты",
+  "предпочтения": ["..."],
+  "текущие_фокусы": ["..."],
+  "часто_спрашивает_про": ["..."],
+  "открытые_темы": ["..."],
+  "факты": ["..."]
+}
+
+Правила:
+• Не выдумывай. Только то, что вытекает из сообщений.
+• Не удаляй старое, если оно не противоречит новому. Дополняй.
+• Массивы держи короткими (макс 6 пунктов).
+• Если поле неизвестно — оставь как было или ""/[].`;
+
+// Компактный контекст: убираем избыточные поля перед сериализацией,
+// чтобы уложиться в токен-бюджет.
+function compactContext(ctx: any): any {
+  if (!ctx || typeof ctx !== "object") return ctx;
+  const c: any = { ...ctx };
+  const trimArr = (a: any, n: number) => Array.isArray(a) ? a.slice(0, n) : a;
+  const stripProject = (p: any) => {
+    if (!p) return p;
+    const out: any = { ...p };
+    if (Array.isArray(out.этапов_список)) out.этапов_список = out.этапов_список.slice(0, 4);
+    if (Array.isArray(out.команда_проекта)) out.команда_проекта = out.команда_проекта.slice(0, 6);
+    if (Array.isArray(out.последние_отчёты)) out.последние_отчёты = out.последние_отчёты.slice(0, 2);
+    if (out.заметка) out.заметка = String(out.заметка).slice(0, 80);
+    return out;
+  };
+  if (Array.isArray(c.проекты)) c.проекты = c.проекты.slice(0, 12).map(stripProject);
+  c.команда = trimArr(c.команда, 20);
+  c.дедлайны_задач = trimArr(c.дедлайны_задач, 15);
+  c.дедлайны_этапов = trimArr(c.дедлайны_этапов, 10);
+  c.мои_события = trimArr(c.мои_события, 12);
+  c.расписание_агентства = trimArr(c.расписание_агентства, 12);
+  c.мои_задачи = trimArr(c.мои_задачи, 25);
+  c.циклы = trimArr(c.циклы, 6);
+  c.kpi_периоды = trimArr(c.kpi_периоды, 3);
+  c.kpi_алерты = trimArr(c.kpi_алерты, 6);
+  c.загрузка_команды = trimArr(c.загрузка_команды, 12);
+  c.эффективность_сотрудников = trimArr(c.эффективность_сотрудников, 15);
+  c.лидерборд = trimArr(c.лидерборд, 8);
+  c.инструменты = trimArr(c.инструменты, 12);
+  c.база_знаний = trimArr(c.база_знаний, 10);
+  return c;
+}
+
+async function callGroq(model: string, messages: any[], maxTokens = 900): Promise<{ok:boolean, text:string, retryAfter?:number, err?:string}> {
+  if (!GROQ_API_KEY) return { ok:false, text:"", err:"no groq key" };   // без ключа — сразу к Gemini, не тратим запрос
+  try {
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + GROQ_API_KEY },
+      body: JSON.stringify({ model, messages, temperature: 0.55, max_tokens: maxTokens, top_p: 0.9 }),
+    });
+    if (r.status === 429) {
+      const j = await r.json().catch(() => ({}));
+      const em = j?.error?.message || "";
+      const m = em.match(/try again in ([\d.]+)s/);
+      const wait = m ? Math.min(8, Math.ceil(Number(m[1]) + 0.3)) : 3;
+      return { ok:false, text:"", retryAfter: wait, err: em };
+    }
+    const j = await r.json();
+    const txt = j?.choices?.[0]?.message?.content;
+    if (txt) return { ok:true, text: String(txt).trim() };
+    return { ok:false, text:"", err: j?.error?.message || "no content" };
+  } catch (e) { return { ok:false, text:"", err: String(e) }; }
+}
+
+async function callGeminiOnce(model: string, system: string, messages: any[], maxTokens = 800): Promise<{ok:boolean, text:string, err?:string}> {
+  const contents: any[] = [];
+  for (const m of messages) {
+    if (m.role === "system") continue;
+    const role = m.role === "assistant" ? "model" : "user";
+    contents.push({ role, parts: [{ text: String(m.content || "") }] });
+  }
+  const body: any = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents,
+    generationConfig: { temperature: 0.6, maxOutputTokens: maxTokens, topP: 0.9 },
+  };
+  try {
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + GEMINI_KEY_CHAT;
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (j?.error?.message) return { ok:false, text:"", err: model + ": " + j.error.message };
+    const parts = j?.candidates?.[0]?.content?.parts;
+    const txt = Array.isArray(parts) ? parts.map((p: any) => p?.text || "").join("").trim() : "";
+    if (txt) return { ok:true, text: txt };
+    // Иногда Gemini возвращает финиш reason без текста (safety, MAX_TOKENS и др.)
+    const fr = j?.candidates?.[0]?.finishReason || "";
+    return { ok:false, text:"", err: model + ": no content" + (fr ? " (" + fr + ")" : "") };
+  } catch (e) { return { ok:false, text:"", err: model + ": " + String(e) }; }
+}
+
+async function callGemini(system: string, messages: any[], maxTokens = 800): Promise<{ok:boolean, text:string, err?:string}> {
+  if (!GEMINI_KEY_CHAT) return { ok:false, text:"", err:"no gemini key" };
+  // Пробуем основную модель, потом резервную
+  const r1 = await callGeminiOnce(GEMINI_MODEL_CHAT, system, messages, maxTokens);
+  if (r1.ok) return r1;
+  const r2 = await callGeminiOnce(GEMINI_MODEL_CHAT2, system, messages, maxTokens);
+  if (r2.ok) return r2;
+  console.log("[gemini-fail]", r1.err, "|", r2.err);
+  return { ok:false, text:"", err: r1.err + " ; " + r2.err };
+}
+
+export async function askAI(question: string, ctx: any, history: {role:string, content:string}[] = [], memory: any = {}): Promise<string> {
+  if (!GROQ_API_KEY && !GEMINI_KEY_CHAT) return "Ассистент выключен — не задан ключ доступа к модели. Сообщите администратору.";
+
+  // Определяем это болталка или конкретный запрос по данным
+  const q = String(question || "").toLowerCase();
+  const isSmallTalk = q.length < 40 && !/задач|проект|дедлайн|расписан|съём|встреч|финанс|маржа|MRR|команд|сотрудник|эффектив|kpi|цикл|отчёт|клиент|бюджет|план/i.test(q);
+
+  const compact = compactContext(ctx);
+  let dataStr = JSON.stringify(compact);
+  const dataCap = isSmallTalk ? 1500 : 5000;
+  if (dataStr.length > dataCap) dataStr = dataStr.slice(0, dataCap) + "…";
+  let memStr = JSON.stringify(memory?.profile || {});
+  if (memStr.length > 500) memStr = memStr.slice(0, 500) + "…";
+  const summary = memory?.summary ? String(memory.summary).slice(0, 250) : "";
+
+  const systemContent = CHAT_SYS
+    + "\n\n───────── КОНТЕКСТ ─────────\n"
+    + "МОДУЛИ: " + ((ctx.доступные_модули || []).join(", ") || "нет")
+    + " | SCOPE: " + (ctx.scope_проектов || "all")
+    + " | СЕЙЧАС: " + (ctx.сейчас || "-")
+    + "\n\nДАННЫЕ:\n" + dataStr
+    + "\n\n───────── ПАМЯТЬ ─────────\n"
+    + "USER_MEMORY: " + memStr
+    + (summary ? "\nПРЕДЫДУЩИЕ ДИАЛОГИ: " + summary : "");
+
+  const messages: any[] = [{ role: "system", content: systemContent }];
+  const trimmedHist = history.slice(isSmallTalk ? -4 : -6);
+  for (const h of trimmedHist) {
+    if (h.role === "user" || h.role === "assistant") {
+      messages.push({ role: h.role, content: String(h.content || "").slice(0, 350) });
+    }
+  }
+  messages.push({ role: "user", content: question });
+
+  // 1) Groq llama-3.3-70b
+  const primary = await callGroq(GROQ_MODEL, messages, 700);
+  if (primary.ok) return primary.text;
+
+  // 2) Gemini — если есть ключ и Groq упал
+  if (GEMINI_KEY_CHAT) {
+    const gem = await callGemini(systemContent, messages, 700);
+    if (gem.ok) return gem.text;
+  }
+
+  // 3) Groq llama-3.1-8b-instant (лимит выше, качество ниже)
+  const fb = await callGroq(GROQ_MODEL_FB, messages, 700);
+  if (fb.ok) return fb.text;
+
+  // 4) Если primary был 429 с коротким retryAfter — подождём и повторим
+  if (primary.retryAfter && primary.retryAfter <= 6) {
+    await new Promise(res => setTimeout(res, primary.retryAfter! * 1000));
+    const retry = await callGroq(GROQ_MODEL, messages, 700);
+    if (retry.ok) return retry.text;
+  }
+
+  return "Модель перегружена. Повторите вопрос через 10 секунд.";
+}
+
+export async function updateMemory(tgId: string, profileId: string | null, prof: any): Promise<void> {
+  if (!GROQ_API_KEY) return;
+  try {
+    const { data: msgs } = await sb.from("bot_messages")
+      .select("role,content,created_at")
+      .eq("tg_id", String(tgId))
+      .order("created_at", { ascending: false })
+      .limit(30);
+    const recent = (msgs || []).reverse();
+    if (recent.length < 4) return;
+    const cur = await fetchMemory(tgId);
+    const dialog = recent.map((m: any) => "[" + m.role + "] " + String(m.content || "").replace(/<[^>]+>/g, " ").slice(0, 500)).join("\n");
+    const userPrompt = "ТЕКУЩИЙ ПОРТРЕТ:\n" + JSON.stringify(cur.profile || {}) + "\n\nИЗВЕСТНАЯ КАРТОЧКА СОТРУДНИКА:\n" + JSON.stringify({
+      имя: prof.full_name, должность: prof.role_title || prof.role, отдел: prof.dept, роль: prof.role,
+    }) + "\n\nНЕДАВНИЕ СООБЩЕНИЯ:\n" + dialog + "\n\nВерни обновлённый JSON портрета.";
+    const body = {
+      model: GROQ_MODEL,
+      messages: [{ role: "system", content: MEMORY_SYS }, { role: "user", content: userPrompt }],
+      temperature: 0.2,
+      max_tokens: 700,
+      response_format: { type: "json_object" },
+    };
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + GROQ_API_KEY },
+      body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    const txt = j?.choices?.[0]?.message?.content;
+    if (!txt) return;
+    let parsed: any = null;
+    try { parsed = JSON.parse(txt); } catch { return; }
+    if (!parsed || typeof parsed !== "object") return;
+
+    // Дополнительно — короткая сводка последней сессии
+    const sumBody = {
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system", content: "Ты пишешь очень короткую сводку последнего диалога (1-2 предложения, только суть, без формальностей). На русском." },
+        { role: "user", content: dialog },
+      ],
+      temperature: 0.3,
+      max_tokens: 180,
+    };
+    let summary: string | null = null;
+    try {
+      const sr = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + GROQ_API_KEY }, body: JSON.stringify(sumBody) });
+      const sj = await sr.json();
+      summary = sj?.choices?.[0]?.message?.content ? String(sj.choices[0].message.content).trim().slice(0, 800) : null;
+    } catch (_) { summary = null; }
+
+    await sb.from("bot_user_memory").upsert({
+      tg_id: String(tgId),
+      profile_id: profileId,
+      profile: parsed,
+      summary,
+      last_update: new Date().toISOString(),
+    }, { onConflict: "tg_id" });
+  } catch (_) {}
+}
