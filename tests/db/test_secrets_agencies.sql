@@ -5,8 +5,9 @@ create or replace function public.t19(name text, ok boolean, got text default nu
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
 grant execute on function public.t19(text, boolean, text) to authenticated, anon;
 truncate public._results;
+-- как PostgREST: вошедший — роль authenticated в claims (иначе сторож агентства примет нас за службу)
 create or replace function pg_temp.as_(uid text) returns void language sql as
-  $$ select set_config('request.jwt.claim.sub', uid, false) $$;
+  $$ select set_config('request.jwt.claim.sub', uid, false), set_config('request.jwt.claim.role', 'authenticated', false) $$;
 
 insert into agencies (id, name, slug, access_pass, access_login, tg_bot_token, tg_owner_chat, tg_team_code)
 values ('a1000000-0000-0000-0000-0000000000a9', 'Секретное', 'sec', 'pass-xyz', 'owner@x', '123:AAtoken', '777', 'TEAM-ABCD');
@@ -43,6 +44,10 @@ select t19('владелец не может вписать себе чат вл
   refused($q$update agencies set tg_owner_chat = '999' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$)
   and refused($q$update agencies set access_pass = 'x' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$)
   and refused($q$update agencies set tg_team_code = 'TEAM-ZZZZ' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$));
+select t19('владелец не продлевает себе оплату и не меняет тариф',
+  refused($q$update agencies set paid_until = '2099-01-01' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$)
+  and refused($q$update agencies set plan = 'max' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$)
+  and refused($q$update agencies set slug = 'x', logo_url = 'https://x/0.png' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$));
 update agencies set logo_url = 'https://x/logo.png' where id = 'a1000000-0000-0000-0000-0000000000a9';
 select t19('…а логотип — может', (select logo_url = 'https://x/logo.png' from agencies where id = 'a1000000-0000-0000-0000-0000000000a9'));
 select t19('правка с возвратом id работает, с возвратом * — отказ (кабинет просит id)',
@@ -64,6 +69,14 @@ select t19('все остальные колонки агентства каби
 select t19('новый код группы сам себе выбирает свободный — кабинет его функцию не зовёт',
   not has_function_privilege('authenticated', 'public.gen_team_link_code()', 'execute'));
 select t19('служба (service_role) читает всё', has_column_privilege('service_role', 'public.agencies', 'access_pass', 'select'));
+select set_config('request.jwt.claim.role', '', false);           -- служба: миграция или функция оплаты
+update agencies set paid_until = '2027-01-01', plan = 'pro' where id = 'a1000000-0000-0000-0000-0000000000a9';
+select t19('служба (миграция, оплата) тариф и оплату меняет', (select paid_until = '2027-01-01' and plan = 'pro' from agencies where id = 'a1000000-0000-0000-0000-0000000000a9'));
+insert into profiles (id, agency_id, role) values ('00000000-0000-0000-0000-00000000a9f1', null, 'superadmin');
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000a9f1');
+update agencies set plan = 'max' where id = 'a1000000-0000-0000-0000-0000000000a9';
+reset role;
+select t19('суперадмин меняет тариф из кабинета', (select plan = 'max' from agencies where id = 'a1000000-0000-0000-0000-0000000000a9'));
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';

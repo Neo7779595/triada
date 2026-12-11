@@ -252,3 +252,5 @@ drop policy if exists agencies_owner_update on public.agencies;
 create policy agencies_owner_update on public.agencies for update
   using ((id = (select my_agency())) and ((select my_role()) = 'agency_owner')) with check ((id = (select my_agency())) and ((select my_role()) = 'agency_owner'));
 alter table public.agencies add column if not exists logo_url text;
+drop policy if exists agencies_super_all on public.agencies;
+create policy agencies_super_all on public.agencies for all using ((select is_super())) with check ((select is_super()));

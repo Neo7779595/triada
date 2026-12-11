@@ -54,3 +54,30 @@ begin
     comment on function public.agency_team_code() is 'codes rotated 20261211';
   end if;
 end $$;
+
+/* Тариф, оплата и учёт агентства меняет только суперадмин или служба (оплата, мини-
+   приложение). Правило agencies_owner_update пускает владельца к своей строке целиком,
+   и раньше владелец одним запросом из браузера ставил себе любой тариф и paid_until
+   на годы вперёд. Теперь владелец меняет только оформление: логотип, реквизиты,
+   баннер бота и акцентный цвет. */
+create or replace function public.agencies_owner_guard() returns trigger
+language plpgsql security definer set search_path to public, pg_temp as $$
+declare
+  jwt_role text := coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),
+                            (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'), '');
+  bad text;
+begin
+  if jwt_role = 'service_role' or (jwt_role = '' and session_user in ('postgres', 'supabase_admin', 'service_role')) then return new; end if;
+  if coalesce(public.is_super(), false) then return new; end if;
+  select string_agg(n.key, ', ' order by n.key) into bad
+  from jsonb_each(to_jsonb(new)) n join jsonb_each(to_jsonb(old)) o using (key)
+  where n.value is distinct from o.value and n.key not in ('logo_url', 'requisites', 'tg_banner_url', 'accent');
+  if bad is not null then
+    raise exception 'agency_field_locked: %', bad using errcode = '42501';
+  end if;
+  return new;
+end $$;
+revoke all on function public.agencies_owner_guard() from public, anon, authenticated;
+drop trigger if exists agencies_owner_guard on public.agencies;
+create trigger agencies_owner_guard before update on public.agencies
+  for each row execute function public.agencies_owner_guard();
