@@ -135,8 +135,13 @@ const NOW = '2026-12-10T12:00:00+05:00';
   /* 880 px — блоки уже в один столбец: там листается страница, а у блоков есть высота */
   await page.setViewportSize({ width: 880, height: 900 }); await page.waitForTimeout(150);
   const NW = await page.evaluate(() => ['.pl-dsugs', '.pl-dwork'].map(s => Math.round(document.querySelector(s + ' .pl-dscroll').getBoundingClientRect().height)));
+  /* телефон 360 px: шапка с процентом переносится, а не вылезает за экран */
+  await page.setViewportSize({ width: 360, height: 800 }); await page.waitForTimeout(150);
+  const PH = await page.evaluate(() => { const h = document.querySelector('.pl-dhead'), c = document.getElementById('content-ag');
+    return { head: h.scrollWidth - h.clientWidth, page: c.scrollWidth - c.clientWidth }; });
   await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
   ok('880 px (один столбец): у «Подсказок» и «По работе» видно содержимое', NW.every(h => h >= 30), NW);
+  ok('телефон 360 px: шапка «Мой день» помещается в ширину, страница не едет вбок', PH.head === 0 && PH.page === 0, PH);
   ok('шапка «Мой день» — одной строкой, не выше 60 px (10+36+10 и рамка)', A.head <= 60, A.head);
   ok('«План на сегодня» тянется до низа окна', A.planBot >= A.ih - 40, A);
   ok('на «Мой день» — сколько просрочено: d5 и d6 → 2', /^,?\s*просрочено\s*2$/i.test(A.over || ''), A.over);

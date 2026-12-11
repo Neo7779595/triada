@@ -151,6 +151,45 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     const r = (0, eval)('(' + L + ')')(); r.bar = !!document.querySelector('.pl-tbar'); await plTimerStop(); return r; }, layout.toString());
   ok('идёт таймер — полоса над панелью, а колонки всё так же до низа и без прокрутки',
     ST.bar && ST.scroll === 0 && ST.cols.every(b => b >= ST.ih - 40 && b <= ST.ih), ST);
+
+  /* Тема «Пульт» — только у Планёрки: акцент авокадо #B7D77A = rgb(183, 215, 122), на плашке акцента
+     текст тёмный #0B0C0E = rgb(11, 12, 14); текст Onest, крупные цифры и заголовки Unbounded.
+     Та же кнопка кабинета вне Планёрки остаётся бирюзовой #37E6C8 = rgb(55, 230, 200) и в Geist. */
+  const AV = 'rgb(183, 215, 122)', INK = 'rgb(11, 12, 14)', TEAL = 'rgb(55, 230, 200)';
+  const TH = await page.evaluate(async () => {
+    const cs = (s, p) => { const e = document.querySelector(s); return e ? getComputedStyle(e)[p] : null; };
+    const probe = (host) => { const x = document.createElement('button'); x.className = 'btn-add'; host.appendChild(x);
+      const g = getComputedStyle(x), r = { bg: g.backgroundColor, font: g.fontFamily }; x.remove(); return r; };
+    const r = { out: probe(document.getElementById('app-ag')), in: probe(document.querySelector('.pl-wrap')) };
+    const col = document.querySelector('.pl-col'), plain = getComputedStyle(col).borderTopColor;
+    col.classList.add('wip-over'); r.wipOver = getComputedStyle(col).borderTopColor !== plain; col.classList.remove('wip-over');
+    await plTimerStart('t2'); await new Promise(z => setTimeout(z, 100));
+    Object.assign(r, { add: cs('.pl-tb .pl-new', 'backgroundColor'), bar: cs('.pl-tbar', 'backgroundColor'), clockC: cs('.pl-tbar .pl-tclock', 'color'),
+      run: cs('.pl-card[data-tid="t2"]', 'borderTopColor'), text: cs('.pl-card .pl-ct', 'fontFamily'),
+      ct: cs('.pl-col .pk-col-h .ct', 'fontFamily'), clock: cs('.pl-tbar .pl-tclock', 'fontFamily') });
+    await plTimerStop();
+    plSetView('day'); await new Promise(z => setTimeout(z, 100));
+    r.dhead = cs('.pl-dhead', 'backgroundColor'); r.dpct = cs('.pl-dprog-p', 'fontFamily'); r.dpctC = cs('.pl-dprog-p', 'color');
+    plSetView('stats'); await new Promise(z => setTimeout(z, 100));
+    const k = [...document.querySelectorAll('.pl-kpi')];
+    r.kpis = k.map(e => [e.querySelector('.pl-kpi-l').textContent, getComputedStyle(e).backgroundColor]);
+    r.kpiv = cs('.pl-kpi-v', 'fontFamily'); r.kpivC = cs('.pl-kpi-v', 'color');
+    plSetView('board'); await new Promise(z => setTimeout(z, 100));
+    return r; });
+  const OVB = async () => page.evaluate(() => getComputedStyle(document.querySelector('.pl-card[data-tid="t3"]')).borderTopColor);
+  const ov0 = await OVB(); await page.hover('.pl-card[data-tid="t3"]'); await page.waitForTimeout(300); const ov1 = await OVB(); await page.mouse.move(0, 0);
+  ok('вне Планёрки кнопка кабинета — прежняя: бирюзовая и в Geist', TH.out.bg === TEAL && /^"?Geist/.test(TH.out.font), TH.out);
+  ok('та же кнопка внутри Планёрки — авокадо и в Onest', TH.in.bg === AV && /^"?Onest/.test(TH.in.font), TH.in);
+  ok('в Планёрке акцент — авокадо: кнопка «Задача» и полоса идущего таймера', TH.add === AV && TH.bar === AV, TH);
+  ok('карточка с идущим таймером обведена акцентом', TH.run === AV, TH.run);
+  ok('текст Планёрки — Onest, крупные цифры (счётчик колонки, часы таймера) — Unbounded',
+    /^"?Onest/.test(TH.text) && /^"?Unbounded/.test(TH.ct) && /^"?Unbounded/.test(TH.clock), TH);
+  ok('«Мой день»: итог дня — плашка акцента, процент — Unbounded', TH.dhead === AV && /^"?Unbounded/.test(TH.dpct), TH);
+  ok('«Статистика»: акцент — только у плитки «Сделано», цифры — Unbounded',
+    TH.kpis.length === 6 && TH.kpis[0][0] === 'Сделано' && TH.kpis[0][1] === AV && TH.kpis.slice(1).every(x => x[1] !== AV) && /^"?Unbounded/.test(TH.kpiv), TH.kpis);
+  ok('на плашке акцента текст тёмный: часы таймера, процент дня, число «Сделано»', TH.clockC === INK && TH.dpctC === INK && TH.kpivC === INK, TH);
+  ok('колонка сверх лимита выделена рамкой', TH.wipOver, TH.wipOver);
+  ok('просроченная карточка не теряет красную рамку при наведении', ov0 === ov1, [ov0, ov1]);
   const C0 = await page.evaluate(() => ({ over: [...document.querySelectorAll('.pl-card.over')].map(c => c.dataset.tid).sort(),
     done: [...document.querySelectorAll('.pl-card.done')].map(c => c.dataset.tid).sort(),
     hidden: (document.querySelector('.pl-more') || {}).textContent || '' }));
