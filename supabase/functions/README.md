@@ -13,6 +13,7 @@
 | `mini` | нет | мини-приложение; публикация — ключ `PUBLISH_KEY` |
 | `html-upload` | нет | загрузка мини-приложения — ключ `PUBLISH_KEY` |
 | `bot-config` | нет | настройка меню бота — ключ `PUBLISH_KEY` |
+| `booking-notify` | нет | триггер брони; заголовок `x-fn-secret`, секрет `fn:booking-notify` в Vault, сверяет `fn_secret_ok` |
 
 Секреты — только в Supabase (Edge Functions → Secrets), никогда в коде:
 `TG_BOT_TOKEN`, `CRON_SECRET`, `PUBLISH_KEY` (не короче 24 знаков), `GROQ_API_KEY` и др.
@@ -27,4 +28,6 @@
   `ok` — задать секрет функций `TG_REQUIRE_SECRET=1`: апдейты без секрета будут отклоняться.
   Если `none` — сначала `tg-client?action=setup&key=…` (ставит секрет, выведенный из токена).
 - **Ключи**: `PUBLISH_KEY` раньше был вписан в код — задать новый; ключ Groq — перевыпустить.
+- **Вызовы из базы** (триггеры, pg_net): секрет — в Vault (`fn:<функция>`), заголовком `x-fn-secret`,
+  функция сверяет через `fn_secret_ok`. Сменить: `vault.update_secret` (значение нигде не печатается).
 - `gate.mjs` и `secret.ts` в tg-client и tg-webhook должны совпадать (проверяет `probe_tggate`).
