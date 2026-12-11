@@ -226,3 +226,14 @@ grant all on public.deadline_reminders to anon, authenticated, service_role;
 -- как в Supabase: новые функции в public сразу доступны anon и authenticated —
 -- миграция обязана снять это сама (revoke), иначе тест должен это увидеть
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+
+-- Агентства — колонки и правила чтения как в боевой базе (сверено 2026-12-11):
+-- строку видит каждый, у кого в профиле это агентство (и сотрудник, и клиент).
+alter table public.agencies add column if not exists slug text, add column if not exists plan text,
+  add column if not exists paid_until date, add column if not exists tg_bot_token text, add column if not exists tg_owner_chat text,
+  add column if not exists access_login text, add column if not exists access_pass text, add column if not exists tg_team_code text,
+  add column if not exists created_at timestamptz default now();
+alter table public.agencies enable row level security;
+drop policy if exists agencies_member_read on public.agencies;
+create policy agencies_member_read on public.agencies for select using (id = (select my_agency()));
+grant all on public.agencies to anon, authenticated, service_role;
