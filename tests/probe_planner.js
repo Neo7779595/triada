@@ -690,6 +690,28 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     JSON.stringify(K2.dur) === JSON.stringify(['2 д', '1 д', '1,5 ч', '1 мин', '1 д 6 ч']), K2.dur);
   ok('утром, в 10:00, серия и лучшая серия — по 2 (сегодняшний день считается с полуночи)', JSON.stringify(K2.morning) === '[2,2]', K2.morning);
 
+  /* статистика на ноутбуке и на полном экране — как в макете: итог, четыре плитки и карточка «вид + период» в ОДИН ряд;
+     ничего не вылезает, числа плиток — одной строкой, значок сферы — в строку с названием.
+     1536×864 — Full HD при масштабе 125% (частый Windows), 1920×1080 — полный экран; 1280 — уже тесно: итог и переключатели — первым рядом */
+  const STL = async (w, h) => { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200);
+    return page.evaluate(() => { const k = document.querySelector('.pl-kpis'), kids = [...k.children], top = e => Math.round(e.getBoundingClientRect().top);
+      const ctl = k.querySelector('.pl-kpi-ctl'), hero = k.querySelector('.pl-kpi-hero'), cells = kids.filter(e => e !== ctl && e !== hero);
+      const over = [...k.querySelectorAll('.pl-kpi,.pl-kpi-ctl,.pl-kpi-ctl button,.pl-kpi-l')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className + ':' + e.textContent.trim());
+      const multi = [...k.querySelectorAll('.pl-kpi:not(.pl-kpi-hero) .pl-kpi-v')].filter(e => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.5).map(e => e.textContent);
+      const barN = [...document.querySelectorAll('.pl-bar-n')].filter(e => e.querySelector('svg')).map(e => Math.round(e.getBoundingClientRect().height) <= Math.ceil(parseFloat(getComputedStyle(e).lineHeight) || 20) + 1);
+      /* худшие значения плиток: «365 дней», «1 д 23 ч» — подставляем и смотрим, что одной строкой и не вылезают */
+      const worst = [...k.querySelectorAll('.pl-kpi:not(.pl-kpi-hero) .pl-kpi-v')].map((e, i) => { const was = e.textContent; e.textContent = i % 2 ? '1 д 23 ч' : '365 дней';
+        const bad = e.scrollWidth > e.clientWidth + 1 || e.closest('.pl-kpi').scrollWidth > e.closest('.pl-kpi').clientWidth + 1 || e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.5; e.textContent = was; return bad; }).filter(Boolean).length;
+      return { rows: new Set(kids.map(top)).size, heroCtl: top(hero) === top(ctl), cellsRow: new Set(cells.map(top)).size, over, multi, barN, worst }; }); };
+  await page.evaluate(() => { plSetView('stats'); plSetPeriod(7); });
+  const ST1 = await STL(1536, 864), ST2 = await STL(1920, 1080), ST3 = await STL(1280, 800), ST4 = await STL(360, 800);
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
+  ok('статистика 1536×864: итог, 4 плитки и «вид + период» — одним рядом, ничего не вылезает, числа — одной строкой', ST1.rows === 1 && !ST1.over.length && !ST1.multi.length, ST1);
+  ok('статистика 1920×1080 (полный экран): тот же один ряд', ST2.rows === 1 && !ST2.over.length && !ST2.multi.length, ST2);
+  ok('статистика 1280: итог и «вид + период» — первым рядом, 4 плитки — вторым, ничего не вылезает', ST3.rows === 2 && ST3.heroCtl && ST3.cellsRow === 1 && !ST3.over.length, ST3);
+  ok('полосы сфер: значок и название — в одну строку (не выше высоты строки)', ST1.barN.length === 3 && ST1.barN.every(Boolean), ST1.barN);
+  ok('«365 дней» и «1 д 23 ч» в плитках — одной строкой и в рамке: 1536, 1920, 1280 и телефон 360', [ST1, ST2, ST3, ST4].every(x => x.worst === 0), [ST1.worst, ST2.worst, ST3.worst, ST4.worst]);
+
   console.log('\n[L] чужой html не исполняется');
   const L = await page.evaluate(async () => {
     window.__x = 0;

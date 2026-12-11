@@ -138,11 +138,25 @@ const NOW = '2026-12-10T12:00:00+05:00';
   const NW = await page.evaluate(() => ['.pl-dsugs', '.pl-dwork'].map(s => Math.round(document.querySelector(s + ' .pl-dscroll').getBoundingClientRect().height)));
   /* телефон 360 px: шапка с процентом переносится, а не вылезает за экран */
   await page.setViewportSize({ width: 360, height: 800 }); await page.waitForTimeout(150);
-  const PH = await page.evaluate(() => { const h = document.querySelector('.pl-dhead'), c = document.getElementById('content-ag');
-    return { head: h.scrollWidth - h.clientWidth, page: c.scrollWidth - c.clientWidth }; });
+  const PH = await page.evaluate(() => { const h = document.querySelector('.pl-dhead'), c = document.getElementById('content-ag'), sg = document.querySelector('.pl-dctl .pl-vsegm'), on = sg.querySelector('button.on');
+    return { head: h.scrollWidth - h.clientWidth, page: c.scrollWidth - c.clientWidth, seg: Math.round(sg.getBoundingClientRect().bottom - on.getBoundingClientRect().bottom) }; });
   await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
   ok('880 px (один столбец): у «Подсказок» и «По работе» видно содержимое', NW.every(h => h >= 30), NW);
   ok('телефон 360 px: шапка «Мой день» помещается в ширину, страница не едет вбок', PH.head === 0 && PH.page === 0, PH);
+  ok('телефон 360 px: кнопка вида — внутри рамки переключателя, снизу есть отступ', PH.seg >= 3, PH);
+  /* полный экран и ноутбук 125%: как в макете — процент слева, текст справа в той же строке; переключатель вида не растягивается в высоту */
+  const FS = async (w, h) => { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200);
+    return page.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), p = r('.pl-dprog-p'), t = r('.pl-dprog');
+      return { side: t.left >= p.right && t.top < p.bottom, seg: Math.round(r('.pl-dctl .pl-vsegm').height), ibtn: Math.round(r('.pl-dctl .pl-ibtn').height),
+        over: (e => e.scrollWidth - e.clientWidth)(document.querySelector('.pl-dhead')) }; }); };
+  const FS1 = await FS(1536, 864), FS2 = await FS(1920, 1080), FS3 = await FS(1600, 1000), FS4 = await FS(1440, 900);
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
+  ok('«Мой день» 1440×900, 1536×864, 1920×1080, 1600: процент и текст итога — рядом, не друг под другом', [FS1, FS2, FS3, FS4].every(x => x.side && !x.over), { FS1, FS2, FS3, FS4 });
+  ok('переключатель вида — не выше 64 px, значки под ним — не выше 64 px (не растягиваются по высоте итога)',
+    [FS1, FS2, FS3, FS4].every(x => x.seg <= 64 && x.ibtn <= 64), { FS1, FS2, FS3, FS4 });
+  const SUN = await page.evaluate(() => { const d = document.createElement('p'); d.className = 'pl-dsum'; d.innerHTML = 'нажмите ' + plIconSVG('sun', 'pl-ic pl-ic-t') + ' на карточке';
+    document.querySelector('.pl-wrap').appendChild(d); const h = Math.round(d.getBoundingClientRect().height), lh = parseFloat(getComputedStyle(d).lineHeight); d.remove(); return { h, lh }; });
+  ok('значок ☀ внутри фразы — в строке, фраза не рвётся на три строки', SUN.h <= SUN.lh * 1.2, SUN);
   /* Высоту ряда итога задаёт самая высокая из трёх карточек (они тянутся по ряду) — «Сводка в Telegram»:
      20 + подпись 16 + 10 + текст не больше двух строк 2 × 21,75 + 10 + переключатель 44 + 20 + рамка 2 ≈ 166 (итог: 24 + 90,5 + 24 + 2 ≈ 141).
      Потолок — 180 px: всё остальное окно — плану и подсказкам. */
