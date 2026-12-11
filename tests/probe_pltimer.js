@@ -150,6 +150,66 @@ const NOW = '2026-12-10T12:00:00+05:00';
     return { stopped: __plCalls.some(c => c[0] === 'timerStop'), snd: window.__snd.length, brk: !!document.querySelector('.pl-tbar'), toast: window.__toasts.join(' | ') }; });
   ok('помодоро закончился, пока вкладка была закрыта, — закрыт тихо, без звука и перерыва', E2.stopped && E2.snd === 0 && !E2.brk && E2.toast.indexOf('пока вас не было') >= 0, E2);
 
+  console.log('\n[E2] пауза');
+  /* Пауза закрывает идущий отрезок (время уже посчитано), «Продолжить» открывает новый на той же задаче.
+     Таймер t1: 13:00 старт, 13:20 пауза → отрезок 20 мин; продолжить в 13:30 → старт таймера без длины.
+     Помодоро t2: 14:00 старт на 25 мин, 14:06:20 пауза → прошло 380 с, осталось 1500 − 380 = 1120 с = 18 мин 40 с,
+     на экране «осталось 18:40»; «Продолжить» — помодоро на ⌈1120 / 60⌉ = 19 мин. «Стоп» на паузе ничего в базу не пишет. */
+  const P = await page.evaluate(async () => {
+    const at = t => { PL.nowOverride = '2026-12-10T' + t + '+05:00'; window.__plNow = PL.nowOverride; };
+    const bar = () => ((document.querySelector('.pl-tbar') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+    plSetView('board'); __plCalls.length = 0; at('13:00:00'); await plTimerStart('t1'); await new Promise(z => setTimeout(z, 50));
+    at('13:20:00'); plTick(); const r = { pauseBtn: !!document.querySelector('.pl-tbar .pl-tpause') };
+    document.querySelector('.pl-tbar .pl-tpause').click(); await new Promise(z => setTimeout(z, 150));
+    const l1 = __plDB.logs.filter(x => x.task_id === 't1').pop();
+    r.pausedBar = !!document.querySelector('.pl-tbar.paused'); r.focusResume = !!(document.activeElement && document.activeElement.classList.contains('pl-tresume'));
+    Object.assign(r, { stop1: __plCalls.filter(c => c[0] === 'timerStop').length, len1: (new Date(l1.ended_at) - new Date(l1.started_at)) / 6e4, run1: !!plRunning(), bar1: bar(),
+      saved: (() => { try { return !!localStorage.getItem('pl.pause.' + plUid()); } catch (_) { return null; } })() });
+    at('13:30:00'); __plCalls.length = 0; document.querySelector('.pl-tbar .pl-tresume').click(); await new Promise(z => setTimeout(z, 150));
+    r.resume1 = __plCalls.find(c => c[0] === 'timerStart'); r.run2 = (plRunning() || {}).task_id; r.paused2 = !!PL.pause;
+    r.focusPause = !!(document.activeElement && document.activeElement.classList.contains('pl-tpause'));
+    await plTimerStop(); __plCalls.length = 0;
+    at('14:00:00'); await plTimerStart('t2', 'pomodoro'); await new Promise(z => setTimeout(z, 50));
+    at('14:06:20'); plTick(); document.querySelector('.pl-tbar .pl-tpause').click(); await new Promise(z => setTimeout(z, 150));
+    r.bar3 = bar(); __plCalls.length = 0; document.querySelector('.pl-tbar .pl-tresume').click(); await new Promise(z => setTimeout(z, 150));
+    r.resume3 = __plCalls.find(c => c[0] === 'timerStart');
+    at('14:07:00'); document.querySelector('.pl-tbar .pl-tpause').click(); await new Promise(z => setTimeout(z, 150));
+    __plCalls.length = 0; document.querySelector('.pl-tbar .pl-tstop').click(); await new Promise(z => setTimeout(z, 100));
+    r.dropCalls = __plCalls.length; r.barGone = !document.querySelector('.pl-tbar'); r.cleared = !PL.pause;
+    at('12:00:00'); return r; });
+  ok('у идущего таймера — кнопка «Пауза»', P.pauseBtn, P);
+  ok('пауза закрывает отрезок: в базу «стоп», отрезок 20 мин, таймер не идёт, полоса паузы с «Продолжить», запомнена на устройстве',
+    P.stop1 === 1 && P.len1 === 20 && !P.run1 && P.pausedBar && /Продолжить/.test(P.bar1) && P.saved === true, P);
+  ok('«Продолжить» — новый отрезок таймера на той же задаче', P.resume1 && P.resume1[1] === 't1' && P.resume1[2] === 'timer' && P.resume1[3] == null && P.run2 === 't1' && !P.paused2, P);
+  ok('с клавиатуры: после «Пауза» фокус на «Продолжить», после «Продолжить» — на «Пауза»', P.focusResume && P.focusPause, P);
+  ok('пауза помодоро через 6:20 — «осталось 18:40»', /осталось 18:40/.test(P.bar3), P.bar3);
+  ok('«Продолжить» помодоро — на оставшиеся 19 минут (⌈18:40⌉)', P.resume3 && P.resume3[1] === 't2' && P.resume3[2] === 'pomodoro' && P.resume3[3] === 19, P.resume3);
+  ok('«Стоп» на паузе: в базу ничего, полоса исчезла, пауза забыта', P.dropCalls === 0 && P.barGone && P.cleared, P);
+
+  /* Пауза без связи: стоп не дошёл до базы — паузы нет, таймер идёт дальше (иначе пауза в базе засчиталась бы как работа), подсказка.
+     Пауза сбрасывается: запустили другой таймер; задачу отметили сделанной; с другого устройства после паузы был таймер (отрезок позже паузы). */
+  const P2 = await page.evaluate(async () => {
+    const at = t => { PL.nowOverride = '2026-12-10T' + t + '+05:00'; window.__plNow = PL.nowOverride; };
+    const key = () => { try { return localStorage.getItem('pl.pause.' + plUid()); } catch (_) { return null; } };
+    const r = {}; window.__toasts = [];
+    at('15:00:00'); await plTimerStart('t1'); const orig = PL_IO.timerStop; PL_IO.timerStop = async () => { throw new Error('Failed to fetch'); };
+    at('15:10:00'); await plTimerPause(); PL_IO.timerStop = orig;
+    r.netRun = (plRunning() || {}).task_id; r.netPaused = !!PL.pause || !!document.querySelector('.pl-tbar.paused'); r.netToast = window.__toasts.join(' | ');
+    at('15:20:00'); await plTimerPause(); r.p1 = !!PL.pause;
+    at('15:21:00'); await plTimerStart('t3'); r.otherClears = !PL.pause && !key();
+    await plTimerStop(); at('15:30:00'); await plTimerStart('t1'); at('15:40:00'); await plTimerPause();
+    __plDB.tasks.find(t => t.id === 't1').completed_at = '2026-12-10T15:41:00+05:00'; await plLoad(true); plPaint();
+    r.doneClears = !PL.pause && !document.querySelector('.pl-tbar.paused') && !key();
+    __plDB.tasks.find(t => t.id === 't1').completed_at = null; await plLoad(true);
+    at('16:00:00'); await plTimerStart('t1'); at('16:10:00'); await plTimerPause();
+    __plDB.logs.push({ id: 'Lx', task_id: 't2', kind: 'timer', planned_min: null, started_at: '2026-12-10T16:20:00+05:00', ended_at: '2026-12-10T16:30:00+05:00' });
+    at('16:31:00'); await plLoad(true); plPaint(); r.otherDevClears = !PL.pause && !document.querySelector('.pl-tbar.paused');
+    at('12:00:00'); return r; });
+  ok('пауза без связи: таймер идёт дальше, паузы нет, подсказка «Нет связи — пауза не сохранилась»',
+    P2.netRun === 't1' && !P2.netPaused && /Нет связи — пауза не сохранилась/.test(P2.netToast), P2);
+  ok('пауза сбрасывается: запуск другого таймера, задача сделана, после паузы был таймер на другом устройстве',
+    P2.p1 && P2.otherClears && P2.doneClears && P2.otherDevClears, P2);
+
   console.log('\n[G] сбои и гонки');
   const G1 = await page.evaluate(async () => {
     /* нет сети в конце помидора: перерыв, звук и сообщение — один раз; отрезок закрыт у себя; дозакрыт при следующей загрузке */

@@ -9297,7 +9297,7 @@ span.pl-sdel{border:0}
   font-family:var(--font)}
 .pl-wrap{gap:16px}
 /* плашка акцента: фон — авокадо, всё «акцентное» и весь текст внутри — тёмные */
-.pl-wrap .pl-tbar:not(.brk),.pl-wrap .pl-dhead,.pl-wrap .pl-kpis>.pl-kpi-hero{
+.pl-wrap .pl-tbar:not(.brk):not(.paused),.pl-wrap .pl-dhead,.pl-wrap .pl-kpis>.pl-kpi-hero{
   --accent:var(--pl-ink); --accent-line:color-mix(in srgb,var(--pl-ink) 30%,transparent);
   --txt:var(--pl-ink); --txt-2:color-mix(in srgb,var(--pl-ink) 85%,transparent); --txt-3:color-mix(in srgb,var(--pl-ink) 75%,transparent);
   --pos:var(--pl-ink); --neg:var(--pl-ink); --warn:var(--pl-ink); --line-2:color-mix(in srgb,var(--pl-ink) 30%,transparent);
@@ -9328,8 +9328,15 @@ span.pl-sdel{border:0}
 .pl-tttl{font-size:var(--fs-5);font-weight:600}
 .pl-tclock{font-family:var(--pl-disp);font-size:var(--fs-8);font-weight:800;letter-spacing:-.02em;line-height:1}
 .pl-tbar .btn-ghost{height:var(--pl-h-ctl-s);padding:0 18px;border-radius:var(--r-md);font-size:var(--fs-3);font-weight:700}
-.pl-tbar:not(.brk) .btn-ghost{background:var(--pl-ink);border-color:var(--pl-ink);color:var(--pl-paper)}
-.pl-tbar:not(.brk) .btn-ghost:hover{background:color-mix(in srgb,var(--pl-ink) 82%,var(--pl-acc))}
+.pl-tbar:not(.brk):not(.paused) .btn-ghost{background:var(--pl-ink);border-color:var(--pl-ink);color:var(--pl-paper)}
+.pl-tbar:not(.brk):not(.paused) .btn-ghost:hover{background:color-mix(in srgb,var(--pl-ink) 82%,var(--pl-acc))}
+.pl-tbar:not(.brk):not(.paused) .pl-tpause{background:transparent;border:1.5px solid color-mix(in srgb,var(--pl-ink) 35%,transparent);color:var(--pl-ink)}
+.pl-tbar:not(.brk):not(.paused) .pl-tpause:hover{background:color-mix(in srgb,var(--pl-ink) 10%,transparent)}
+/* пауза — та же полоса, но тихая: рамка акцента, «Продолжить» — кнопкой акцента */
+.pl-tbar.paused{background:var(--bg-1);border:1.5px dashed var(--accent-line)}
+.pl-tbar.paused .pl-tkind{color:var(--accent)}
+.pl-tbar.paused .pl-tresume{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.pl-tbar .pl-tpause svg,.pl-tbar .pl-tresume svg{width:14px;height:14px}
 /* ——— панель: широкая быстрая запись, фильтры, значки ——— */
 .pl-tb.toolbar{gap:10px;flex-wrap:wrap;align-items:center}
 .pl-qbar{flex:1 1 420px;min-width:0;display:flex;align-items:center;gap:12px;min-height:var(--pl-h-ctl);padding:0 8px 0 18px;border-radius:var(--r-lg);background:var(--bg-1);border:1.5px solid var(--line-2);cursor:text;transition:var(--tr-soft)}
@@ -52272,7 +52279,8 @@ async function plLoad(force){
 function plForget(){
   PL.gen=(PL.gen||0)+1;                       // ответ загрузки, начатой до выхода, отбросим
   PL.loaded=false; PL.loading=null; PL.err=''; PL.cols=[]; PL.cats=[]; PL.tasks=[];
-  PL.q=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.viewUid=''; PL.showOld={}; PL.drag=null; PL.dDrag=null;
+  try{ if(PL.pauseUid) localStorage.removeItem('pl.pause.'+PL.pauseUid); }catch(_){ }   // общий компьютер: пауза прежнего человека не остаётся
+  PL.q=''; PL.pause=null; PL.pauseUid=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.viewUid=''; PL.showOld={}; PL.drag=null; PL.dDrag=null;
   PL.work={uid:'',day:'',at:0,items:[],err:'',loading:null}; PL.dFly=[];      // рабочие задачи прежнего человека — тоже
   PL.uid=''; PL.qMin=null; PL.qIgnore=[]; PL.qHits=[]; PL.mv={};
   PL.logs=[]; PL.brk=null; PL.tStopping=false; PL.tBusy=false; PL.tPend=null; PL._sec=null; if(PL.tickT){ clearInterval(PL.tickT); PL.tickT=null; }   // таймер прежнего человека
@@ -52801,6 +52809,7 @@ function plDayHTML(){
 const PL_POMO={work:25,brk:5};
 const PL_MAXLOG=16*36e5;
 const PL_PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
+const PL_PAUSEI='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>';
 const PL_STOPI='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 function plRunning(){ return (PL.logs||[]).find(l=>!l.ended_at)||null; }
 /* конец отрезка: идущий — сейчас, но не дальше плана и 16 часов (как planner_time_end) */
@@ -52832,13 +52841,20 @@ function plAnnounce(t){ let el=document.getElementById('pl-tlive');
   if(!el){ el=document.createElement('div'); el.id='pl-tlive'; el.className='pl-sr'; el.setAttribute('role','status'); document.body.appendChild(el); }
   el.textContent=''; setTimeout(()=>{ el.textContent=t; },30); }
 /* панель над доской: идёт таймер / помидор / перерыв */
-function plTimerBarHTML(){ const r=plRunning(), now=plNow().getTime();
+function plTimerBarHTML(){ const ps=plPauseGet(), r=plRunning(), now=plNow().getTime();
   if(r){ const t=plTask(r.task_id), pomo=r.kind==='pomodoro';
     return '<div class="pl-tbar'+(pomo?' pomo':'')+'"><span class="pl-tdot" aria-hidden="true"></span>'
       +'<span class="pl-tkind">'+(pomo?'Помодоро':'Таймер')+'</span>'
       +'<button type="button" class="pl-tttl" onclick="plTaskOpen(\''+_ddJ(String(r.task_id))+'\')">'+_ddH(t?t.title:'Задача')+'</button>'
       +'<span class="pl-tclock" aria-hidden="true" data-pltick="'+(pomo?'left':'run')+'">'+_ddH(plTickText(pomo?'left':'run',now))+'</span>'
+      +'<button type="button" class="btn-ghost pl-tpause" onclick="plTimerPause()">'+PL_PAUSEI+'Пауза</button>'
       +'<button type="button" class="btn-ghost pl-tstop" onclick="plTimerStop()">'+PL_STOPI+'Стоп</button></div>'; }
+  if(ps){ const t=plTask(ps.task_id), pomo=ps.kind==='pomodoro';
+    return '<div class="pl-tbar paused"><span class="pl-tkind">Пауза'+(pomo?' · помодоро':'')+'</span>'
+      +'<button type="button" class="pl-tttl" onclick="plTaskOpen(\''+_ddJ(String(ps.task_id))+'\')">'+_ddH(t?t.title:'Задача')+'</button>'
+      +'<span class="pl-tclock">'+(pomo?'осталось '+_ddH(plFmtClock(ps.left||0)):'всего '+_ddH(plFmtSpan(plTaskSec(ps.task_id))))+'</span>'
+      +'<button type="button" class="btn-ghost pl-tresume" onclick="plTimerResume()">'+PL_PLAY+'Продолжить</button>'
+      +'<button type="button" class="btn-ghost pl-tstop" onclick="plPauseDrop()">'+PL_STOPI+'Стоп</button></div>'; }
   if(PL.brk&&PL.brk.until>now){ const t=plTask(PL.brk.task_id);
     return '<div class="pl-tbar brk"><span class="pl-tkind">Перерыв</span><span class="pl-tclock" aria-hidden="true" data-pltick="brk">'+_ddH(plTickText('brk',now))+'</span>'
       +(t&&!plIsDone(t)?'<button type="button" class="btn-ghost pl-tagain" onclick="plTimerStart(\''+_ddJ(String(t.id))+'\',\'pomodoro\')">Ещё помидор</button>':'')
@@ -52876,15 +52892,16 @@ function plFocusHTML(days){ const now=plNow(), st=plPeriodStart(now,days), from=
 function plTimerFocus(tid){ if(!tid) return; const b=document.querySelector('.pl-drow[data-tid="'+CSS.escape(String(tid))+'"] .pl-dplay'); if(b) b.focus(); }
 function plTimerChanged(){ PL.ver=(PL.ver||0)+1; PL._sec=null; }                // загрузка, начатая раньше, перечитает отрезки
 /* запуск: время ставит база; прежний отрезок она же закрывает. Двойной клик — один запрос */
-async function plTimerStart(taskId,kind){ if(PL.tBusy) return; kind=kind==='pomodoro'?'pomodoro':'timer';
+async function plTimerStart(taskId,kind,planned){ if(PL.tBusy) return; kind=kind==='pomodoro'?'pomodoro':'timer';
+  const len=kind==='pomodoro'?Math.max(1,Math.min(PL_POMO.work,Math.round(Number(planned)||PL_POMO.work))):null;   // продолжение помидора — на остаток
   const gen=PL.gen||0, uid=plUid(), focusRow=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.pl-drow');
   PL.tBusy=true;
-  try{ const row=await plIO().timerStart(taskId,kind,kind==='pomodoro'?PL_POMO.work:null);
+  try{ const row=await plIO().timerStart(taskId,kind,len);
     if(gen!==(PL.gen||0)||uid!==plUid()||!row) return;
     const prev=plRunning(); if(prev) prev.ended_at=new Date(plLogEnd(prev,new Date(row.started_at).getTime())).toISOString();
-    PL.logs.push(row); PL.brk=null; plTimerChanged(); plTickEnsure(); plPaint(); plTimeFieldRefresh();
+    PL.logs.push(row); PL.brk=null; plPauseSet(null); plTimerChanged(); plTickEnsure(); plPaint(); plTimeFieldRefresh();
     if(focusRow) plTimerFocus(focusRow.dataset.tid);
-    const t=plTask(taskId); plAnnounce((kind==='pomodoro'?'Помодоро на '+PL_POMO.work+' минут':'Таймер запущен')+(t?': '+t.title:'')); }
+    const t=plTask(taskId); plAnnounce((kind==='pomodoro'?'Помодоро на '+len+' '+_plural(len,'минуту','минуты','минут'):'Таймер запущен')+(t?': '+t.title:'')); }
   catch(e){ plToast(e); }
   finally{ PL.tBusy=false; } }
 /* стоп ровно своего отрезка: если его уже закрыли в другом месте — сервер вернёт пусто, чужой таймер не трогаем.
@@ -52904,7 +52921,38 @@ async function plTimerStop(opts){ const r=plRunning(); if(!r||PL.tBusy) return n
 function plTimerRetry(){ const id=PL.tPend; if(!id) return; const r=(PL.logs||[]).find(l=>String(l.id)===String(id));
   if(!r||r.ended_at){ PL.tPend=null; return; }
   const gen=PL.gen||0; plIO().timerStop(id).then(row=>{ if(gen!==(PL.gen||0)) return; PL.tPend=null; if(row) Object.assign(r,row); plTimerChanged(); plRerender(); }).catch(()=>{}); }
-function plTimerToggle(id){ const r=plRunning(); return (r&&String(r.task_id)===String(id))?plTimerStop():plTimerStart(id); }
+function plTimerToggle(id){ const r=plRunning(); if(r&&String(r.task_id)===String(id)) return plTimerStop();
+  const p=!r&&plPauseGet(); return (p&&String(p.task_id)===String(id))?plTimerResume():plTimerStart(id); }      // ▶ у задачи на паузе — продолжить, а не начать заново
+/* Пауза: идущий отрезок закрывается (время уже посчитано), «Продолжить» открывает новый на той же задаче;
+   у помодоро — на оставшиеся минуты (вверх до минуты: длина в базе — целые минуты; каждое продолжение
+   может добавить до 59 с, и это копится). База не меняется: пауза помнится на этом устройстве (localStorage),
+   пока её не продолжили, не остановили, не запустили другой таймер (здесь или на другом устройстве — по отрезку
+   позже паузы) или задачу не отметили сделанной. Другая вкладка узнаёт о паузе по событию storage. */
+function plPauseKey(){ return 'pl.pause.'+plUid(); }
+function plPauseGet(){ const uid=plUid();
+  if(PL.pauseUid!==uid){ PL.pauseUid=uid; PL.pause=null; try{ const v=JSON.parse(localStorage.getItem(plPauseKey())||'null'); if(v&&v.task_id) PL.pause=v; }catch(_){ } }
+  const p=PL.pause, t=p&&plTask(p.task_id), at=p&&p.at?new Date(p.at).getTime():0;
+  const later=p&&(PL.logs||[]).some(l=>new Date(l.started_at).getTime()>at);       // после паузы уже был таймер — здесь или на другом устройстве
+  if(p&&(!t||plIsDone(t)||plRunning()||later)){ plPauseSet(null); return null; }   // задачи нет, сделана или время уже пошло дальше — паузы нет
+  return PL.pause||null; }
+function plPauseSet(v){ PL.pause=v||null; PL.pauseUid=plUid();
+  try{ if(v) localStorage.setItem(plPauseKey(),JSON.stringify(v)); else localStorage.removeItem(plPauseKey()); }catch(_){ } }
+async function plTimerPause(){ const r=plRunning(); if(!r||PL.tBusy) return;
+  const pomo=r.kind==='pomodoro', left=pomo?Math.max(0,r.planned_min*60-plRunSec(r,plNow().getTime())):null;
+  if(pomo&&left<1){ await plTick(); return; }                                     // помидор уже кончился — перерыв, а не пауза
+  const done=await plTimerStop({quiet:true}); if(!done) return;
+  /* стоп не дошёл до базы: там отрезок идёт — паузу не делаем, таймер идёт дальше (иначе пауза засчиталась бы работой) */
+  if(PL.tPend===r.id){ PL.tPend=null; r.ended_at=null; plTimerChanged(); plTickEnsure(); plPaint();
+    if(typeof toast==='function') toast('Нет связи — пауза не сохранилась, таймер идёт'); return; }
+  if(PL.brk&&String(PL.brk.task_id)===String(r.task_id)) return;                   // пока ждали базу, помидор кончился — перерыв
+  plPauseSet({task_id:String(r.task_id),kind:pomo?'pomodoro':'timer',left:pomo?Math.round(left):null,at:r.ended_at});
+  plPaint(); const b=document.querySelector('.pl-tbar .pl-tresume'); if(b) b.focus(); plAnnounce('Пауза'); }
+async function plTimerResume(){ const p=plPauseGet(); if(!p) return;
+  await plTimerStart(p.task_id,p.kind,p.kind==='pomodoro'?Math.max(1,Math.ceil((p.left||0)/60)):null);
+  const b=document.querySelector('.pl-tbar .pl-tpause'); if(b) b.focus(); }
+function plPauseDrop(){ plPauseSet(null); plPaint(); plAnnounce('Таймер остановлен');
+  const b=document.querySelector('.pl-head .pl-vsegm button.on'); if(b) b.focus(); }
+window.addEventListener('storage',e=>{ if(e.key&&e.key===plPauseKey()){ PL.pauseUid=''; plRerender(); } });   // пауза в соседней вкладке
 function plTimerSound(){ try{ if(typeof ntfPlay==='function'&&(typeof NTF_SND==='undefined'||(NTF_SND.on&&!NTF_SND.critOnly))) ntfPlay((typeof NTF_SEMI!=='undefined'&&NTF_SEMI.done)||'dtr3'); }catch(_){} }
 /* раз в секунду: живые цифры, конец помидора и перерыва, предел 16 часов */
 function plTickEnsure(){ if((plRunning()||PL.brk)&&!PL.tickT) PL.tickT=setInterval(plTick,1000); }
