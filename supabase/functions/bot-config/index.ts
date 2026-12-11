@@ -34,13 +34,15 @@ Deno.serve(async (req) => {
   }
 
   if (action === "set_menu") {
-    /* Кнопка ведёт только на наши адреса (Supabase проекта, detroyd.com, Vercel):
-       чужой адрес в меню бота был бы готовым фишингом. */
+    /* Кнопка ведёт только на наши адреса: функция mini этого проекта, detroyd.com
+       или адрес мини-приложения из секрета MINI_APP_URL. Чужой адрес в меню бота
+       был бы готовым фишингом (любой *.vercel.app — тоже чужой). */
     const target = url.searchParams.get("url") || MINI_URL;
     let okUrl = false;
     try {
       const u = new URL(target), h = u.hostname;
-      okUrl = u.protocol === "https:" && (h === new URL(SB_URL).hostname || h === "detroyd.com" || h.endsWith(".detroyd.com") || h.endsWith(".vercel.app"));
+      let mini = ""; try { mini = new URL(Deno.env.get("MINI_APP_URL") || "").hostname; } catch (_) { mini = ""; }
+      okUrl = u.protocol === "https:" && (h === new URL(SB_URL).hostname || h === "detroyd.com" || h.endsWith(".detroyd.com") || (!!mini && h === mini));
     } catch (_) { okUrl = false; }
     if (!okUrl) return new Response(JSON.stringify({error:"url must be the mini app"}), { status:400, headers: cors() });
     const label = url.searchParams.get("label") || "Открыть кабинет";

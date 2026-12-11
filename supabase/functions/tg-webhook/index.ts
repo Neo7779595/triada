@@ -959,7 +959,10 @@ serve(async (req) => {
       return new Response("ok");
     }
 
+    /* Группа стала супергруппой — переносим привязки. Только из подтверждённого
+       Telegram: поддельный апдейт иначе увёл бы группу проекта в чужой чат. */
     const mig = update.message?.migrate_to_chat_id;
+    if (mig && update.message?.chat?.id && !trusted) { console.log("[webhook] перенос группы без секрета — пропущен"); return new Response("ok"); }
     if (mig && update.message?.chat?.id) {
       const oldId = String(update.message.chat.id);
       await sb.from("projects").update({ tg_chat_id: String(mig) }).eq("tg_chat_id", oldId);

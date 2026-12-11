@@ -145,7 +145,9 @@ async function computeEmployeeScores(db: any, agencyId: string, empId: string) {
 }
 // ===== end TPI =====
 
-const BOT = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
+/* Токен бота — им проверяется подпись initData. Без токена подпись считалась бы
+   от пустого ключа и её мог бы подделать кто угодно, поэтому без токена вход закрыт. */
+const BOT = Deno.env.get("TELEGRAM_BOT_TOKEN") || Deno.env.get("TG_BOT_TOKEN") || "";
 const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
 const VISION_MODEL = Deno.env.get("VISION_MODEL") || "claude-sonnet-5";
 
@@ -239,6 +241,7 @@ const toHex = (b: Uint8Array) => [...b].map(x => x.toString(16).padStart(2, "0")
 type TgUser = { id: number; name: string; username?: string };
 
 async function verifyInitData(initData: string): Promise<TgUser | null> {
+  if (!BOT) return null;
   if (!initData || typeof initData !== "string") return null;
   let p: URLSearchParams;
   try { p = new URLSearchParams(initData); } catch { return null; }
@@ -254,8 +257,10 @@ async function verifyInitData(initData: string): Promise<TgUser | null> {
   const h1 = toHex(await hmacRaw(secret, dcsWithSig));
   const h2 = toHex(await hmacRaw(secret, dcsNoSig));
   if (h1 !== want && h2 !== want) return null;
+  /* Подпись без даты не истекает никогда — такие не принимаем; старше суток или из будущего — тоже. */
   const authDate = Number(p.get("auth_date") ?? 0);
-  if (authDate && (Date.now() / 1000 - authDate) > 86400) return null;
+  const age = Date.now() / 1000 - authDate;
+  if (!authDate || !Number.isFinite(authDate) || age > 86400 || age < -300) return null;
   try {
     const user = JSON.parse(p.get("user") ?? "null");
     if (!user?.id) return null;

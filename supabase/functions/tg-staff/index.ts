@@ -6,6 +6,9 @@
 //           task_id?, stage_id? — если переданы, дотягиваем сложность/приоритет/подзадачи/ссылки,
 //           fallback_project? — кому переадресовать, если у адресата нет Telegram }
 //
+// Кто вправе звать — auth.mjs: служба (ключ service_role) или вошедший пользователь
+// того же агентства, со своим токеном. Публичный ключ сайта больше не подходит.
+//
 // ⚠ БЕЗОПАСНОСТЬ: если сотрудник архивирован (уволен), НИЧЕГО не отправляем —
 // возвращаем skipped, а payload логируется в telegram_outbox со статусом skipped.
 // Триггер profile_on_archive_revoke_tg также обнуляет tg_user_id, но эта проверка
@@ -13,6 +16,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildText, esc, DIV, tgCall, reviewKeyboard, canDecide, reviewCardData } from "./cards.ts";
+import { authorize, bearer, sameStr, signedBy } from "./auth.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -130,6 +134,9 @@ async function fallbackTargets(projectId: string, exceptId: string) {
   try {
     const { data: pj } = await sb.from("projects").select("lead_id,leads,agency_id").eq("id", projectId).maybeSingle();
     if (!pj) return [];
+    /* переадресация — только внутри агентства адресата: чужой проект не повод писать чужим людям */
+    const { data: rp } = await sb.from("profiles").select("agency_id").eq("id", exceptId).maybeSingle();
+    if (!rp || String(rp.agency_id || "") !== String(pj.agency_id || "")) return [];
     const ids: string[] = [];
     if (pj.lead_id) ids.push(String(pj.lead_id));
     if (Array.isArray(pj.leads)) pj.leads.forEach((x: any) => { if (x) ids.push(String(x)); });
@@ -159,11 +166,30 @@ serve(async (req) => {
   let data = body.data || {};
   if (!profile_id || !event_type) return J({ ok: false, error: "profile_id и event_type обязательны" }, 400);
 
+  /* Кто зовёт: служба по ключу service_role или пользователь по своему токену входа. */
+  const token = bearer(req.headers.get("authorization"));
+  let caller: any = null;
+  if (token && sameStr(token, SB_SERVICE_KEY)) caller = { kind: "service" };
+  else if (token) {
+    try {
+      const { data: u } = await sb.auth.getUser(token);
+      if (u?.user?.id) {
+        const { data: cp } = await sb.from("profiles").select("id,full_name,role,agency_id,archived_at").eq("id", u.user.id).maybeSingle();
+        if (cp) caller = { kind: "user", ...cp };
+      }
+    } catch (_) { caller = null; }
+  }
+  if (!caller) return J({ ok: false, error: "unauthorized" }, 401);
+
   // ★ Читаем archived_at — если сотрудник уволен, ничего не отправляем.
   const { data: prof } = await sb.from("profiles")
     .select("id,full_name,agency_id,tg_user_id,tg_settings,archived_at,role,is_pm,is_director")
     .eq("id", profile_id).maybeSingle();
+  /* Чужому агентству — отказ, и тот же отказ, если профиля нет: не подсказываем, какие id существуют. */
+  const az = authorize(caller, prof, event_type);
+  if (!az.ok) return J({ ok: false, error: az.why }, az.why === "unauthorized" ? 401 : 403);
   if (!prof) return J({ ok: false, error: "profile not found" }, 404);
+  data = signedBy(caller, data);
   if (prof.archived_at) {
     // Сотрудник архивирован — доступ отозван. Логируем факт в outbox для аудита.
     await sb.from("telegram_outbox").insert({

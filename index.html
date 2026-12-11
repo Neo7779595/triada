@@ -65759,11 +65759,17 @@ window.tgUnlink=tgUnlink;
 /* Возвращаем ответ функции: вызывающий должен знать, ушло сообщение или нет.
    Раньше ответ молча выбрасывался, и «не подключён Telegram» выглядело так же,
    как успешная отправка. */
+/* tg-staff проверяет, кто зовёт: нужен токен входа, а не публичный ключ сайта —
+   иначе любой мог бы слать сотрудникам сообщения от имени бота. */
+async function _tgStaffAuth(){
+  try{ const c=window.SB||SB; const r=await c.auth.getSession(); const t=r&&r.data&&r.data.session&&r.data.session.access_token; return t?('Bearer '+t):null; }catch(_){ return null; }
+}
 async function tgStaffNotify(profileId, eventType, data){
   if(!profileId || !SB) return null;
   try{
+    const au=await _tgStaffAuth(); if(!au) return {ok:false,error:'unauthorized'};
     const r=await fetch(TG_FN+'/tg-staff', { method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPA_KEY},
+      headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({profile_id:profileId, event_type:eventType, data:data||{}}) });
     try{ return await r.json(); }catch(_e){ return null; }
   }catch(e){ console.warn('[tg-staff]', e); return null; }
@@ -65773,8 +65779,9 @@ async function tgStaffTest(){
   const me=(typeof tMe==='function')?tMe():null; if(!me||!me.id) return;
   const res=document.getElementById('tgs-test-res'); if(res){ res.textContent='Отправляем…'; res.style.color='var(--txt-3)'; }
   try{
+    const au=await _tgStaffAuth(); if(!au) throw new Error('войдите заново');
     const r=await fetch(TG_FN+'/tg-staff',{ method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPA_KEY},
+      headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({profile_id:me.id,event_type:'test',data:{}}) });
     const d=await r.json();
     if(res){ if(d.ok){ res.textContent='✓ Отправлено — проверьте личный чат с ботом'; res.style.color='var(--pos)'; }

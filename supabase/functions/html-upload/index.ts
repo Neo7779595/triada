@@ -18,7 +18,10 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("POST only", { status: 405 });
   const url = new URL(req.url);
   if (!keyOk(url.searchParams.get("key"))) return new Response("forbidden", { status: 403, headers: { "Access-Control-Allow-Origin": "*" } });
+  const len = Number(req.headers.get("content-length") || 0);
+  if (len > 5_000_000) return new Response("too large", { status: 413, headers: { "Access-Control-Allow-Origin": "*" } });
   const html = await req.text();
+  if (html.length > 5_000_000) return new Response("too large", { status: 413, headers: { "Access-Control-Allow-Origin": "*" } });
   if (!html || html.length < 500) return new Response("too small: " + html.length, { status: 400, headers: { "Access-Control-Allow-Origin": "*" } });
   const { error } = await db.storage.from("app").upload("mini.html", new TextEncoder().encode(html), { contentType: "text/html; charset=utf-8", upsert: true, cacheControl: "60" });
   if (error) return new Response("ERR: " + error.message, { status: 500, headers: { "Access-Control-Allow-Origin": "*" } });

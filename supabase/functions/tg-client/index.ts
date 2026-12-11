@@ -368,8 +368,10 @@ async function handleClient(update: any): Promise<boolean> {
     return true;
   }
 
-  // Личный чат клиента, уже привязанного кодом проекта.
-  if (chat.type === "private" && fromId) {
+  // Личный чат клиента, уже привязанного кодом проекта. Отвечаем только в чат
+  // самого отправителя: иначе подделанный апдейт (чужой from.id + свой chat.id)
+  // вывел бы статус и отчёты чужого проекта в посторонний чат.
+  if (chat.type === "private" && fromId && String(chat.id) === String(fromId)) {
     if (staffOnlyCommand(text)) return false;
     const { data: staffProf } = await sb.from("profiles").select("id")
       .eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
@@ -523,8 +525,9 @@ Deno.serve(async (req) => {
       const body: any = { url: action === "setup" ? SELF_URL : UPSTREAM, drop_pending_updates: false };
       if (Array.isArray(prev.allowed_updates) && prev.allowed_updates.length) body.allowed_updates = prev.allowed_updates;
       if (prev.max_connections) body.max_connections = prev.max_connections;
-      const secret = url.searchParams.get("secret");
-      if (secret) body.secret_token = secret;
+      /* Секрет вебхука — всегда тот, что выводится из токена бота (его же ждут
+         tg-client и tg-webhook): произвольный уронил бы бота, пустой — снял бы защиту. */
+      body.secret_token = await webhookSecret();
       const r = await fetch(TG_API + "/setWebhook", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
