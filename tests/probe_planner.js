@@ -211,8 +211,8 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
       tgIn: document.getElementById('pl-tg') ? (document.getElementById('pl-tg').closest('.pl-dctl') ? 'card' : document.getElementById('pl-tg').closest('.pl-tb') ? 'panel' : 'other') : null,
       period: !!document.querySelector('.pl-kpi-ctl .pl-psegm'),
       /* подпись активной вкладки читается: её цвет не совпадает с заливкой бегунка под ней */
-      onRead: (() => { const on = document.querySelector('.pl-vsegm button.on'), th = document.querySelector('.pl-vsegm .segm-thumb');
-        return !!on && !!th && getComputedStyle(on).color !== getComputedStyle(th).backgroundColor; })() });
+      onRead: (() => { const on = document.querySelector('.pl-vsegm button.on'), bg = on && getComputedStyle(on).backgroundColor;   // заливка — у самой кнопки (бегунка нет)
+        return !!on && bg !== 'rgba(0, 0, 0, 0)' && getComputedStyle(on).color !== bg; })() });
     const views = {}; for (const v of ['day', 'stats', 'board']) { plSetView(v); await new Promise(z => setTimeout(z, 600)); views[v] = look(); }   // бегунок встаёт после отрисовки; последней — доска
     const r = { cols, p4: prio('t4'), p1: prio('t1'), p2: prio('t2'), views,
       qbar: !!document.querySelector('.pl-tb .pl-qbar #pl-qadd'), qInCol: !!document.querySelector('.pl-col #pl-qadd') };
@@ -261,8 +261,41 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     const r = { name: f.getAttribute('aria-label'), badge: (f.querySelector('i') || {}).textContent }; plResetFilters(); return r; });
   ok('включён один фильтр — кружок «1» на значке, диктор слышит «Фильтры, включено: 1»', FN.badge === '1' && FN.name === 'Фильтры, включено: 1', FN);
   ok('быстрая запись в фокусе: подсвечена только рамка строки, у самого поля обводки нет', FX.q.inOutline === 'none' && FX.q.inShadow === 'none' && FX.q.wrapOutline === 'none' && FX.q.wrapBorder === AV, FX.q);
-  ok('поиск в фокусе: одна рамка у поля (авокадо), без второй обводки снаружи', FX.s.inOutline === 'none' && FX.s.wrapOutline === 'none' && FX.sBorder === AV, FX);
+  ok('поиск в фокусе: одна рамка у поля (авокадо), без второй обводки снаружи', FX.s.inOutline === 'none' && FX.s.inShadow === 'none' && FX.s.wrapOutline === 'none' && FX.s.wrapBorder === AV, FX);
   ok('«Добавить в план» в фокусе: рамка авокадо, без отдельной обводки', FX.dFocused && FX.d.inOutline === 'none' && FX.dBorder === AV, FX);
+  /* поиск на доске: той же высоты, что кнопки панели; × по центру и с равным отступом; ничего не сдвигается */
+  const BS = await page.evaluate(async () => { plSearchOpen(); await new Promise(z => setTimeout(z, 150)); const r = x => x.getBoundingClientRect();
+    const w = document.querySelector('.pl-tb .pl-search'), x = w.querySelector('.pl-qx'), ib = document.querySelector('.pl-tb .pl-ibtn'), W = r(w), X = r(x);
+    const o = { h: Math.round(W.height), ih: Math.round(r(ib).height), top: Math.abs(W.top - r(ib).top) <= 1, mid: Math.abs((X.top + X.bottom) / 2 - (W.top + W.bottom) / 2) <= 1,
+      sym: Math.abs((W.right - X.right) - (X.top - W.top)) <= 1.5, xT: getComputedStyle(x).transform };
+    plSearchClose(); await new Promise(z => setTimeout(z, 100)); return o; });
+  ok('поиск на доске: высотой с кнопки панели и на одной линии с ними, × по центру, отступ справа = сверху', BS.h === BS.ih && BS.top && BS.mid && BS.sym && BS.xT === 'none', BS);
+  /* переключатели: кнопки внутри своей рамки во всех видах; бегунка нет — заливка у выбранной кнопки;
+     при выборе анимируется только выбранная кнопка, при обычной перерисовке — ничего */
+  const SW2 = await page.evaluate(async () => { const r = x => x.getBoundingClientRect(), out = {};
+    const inside = () => [...document.querySelectorAll('.pl-wrap .segm')].every(s => { const S = r(s); return [...s.querySelectorAll('button')].every(b => { const B = r(b); return B.top >= S.top - 0.5 && B.bottom <= S.bottom + 0.5 && B.left >= S.left - 0.5 && B.right <= S.right + 0.5; }); });
+    const anim = () => [...document.querySelectorAll('.pl-wrap .segm button, .pl-wrap .segm .segm-thumb')].filter(e => e.getAnimations().some(a => a.playState === 'running')).map(e => e.textContent.trim() || 'thumb');
+    const thumbs = () => [...document.querySelectorAll('.pl-wrap .segm-thumb')].filter(t => getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().width > 0).length;
+    for (const v of ['board', 'day', 'stats']) { plSetView(v); await new Promise(z => setTimeout(z, 700)); out[v] = { inside: inside(), thumbs: thumbs() }; }
+    plSetPeriod(30); await new Promise(z => requestAnimationFrame(() => requestAnimationFrame(z))); out.period = anim();
+    await new Promise(z => setTimeout(z, 700)); plPaint(); await new Promise(z => requestAnimationFrame(() => requestAnimationFrame(z))); out.repaint = anim();
+    plSetView('board'); await new Promise(z => requestAnimationFrame(() => requestAnimationFrame(z))); out.view = anim();
+    await new Promise(z => setTimeout(z, 700)); plSetPeriod(7); return out; });
+  /* телефон и ноутбук: на доске кнопки вида — внутри рамки; открытый поиск не делает панель выше (поле тянется по ряду) */
+  const MB = {};
+  for (const w of [390, 768, 820, 1100, 1366]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200);
+    MB[w] = await page.evaluate(async () => { plSetView('board'); await new Promise(z => setTimeout(z, 150)); const r = x => x.getBoundingClientRect();
+      const s = document.querySelector('.pl-tb .pl-vsegm'), S = r(s), tb = () => Math.round(r(document.querySelector('.pl-tb')).height);
+      const inside = [...s.querySelectorAll('button')].every(b => { const B = r(b); return B.top >= S.top - 0.5 && B.bottom <= S.bottom + 0.5; });
+      const qw = () => Math.round(r(document.getElementById('pl-qadd')).width);
+      const h0 = tb(), q0 = qw(); plSearchOpen(); await new Promise(z => setTimeout(z, 150)); const h1 = tb(), q1 = qw(), sw = Math.round(r(document.querySelector('.pl-tb .pl-search')).width); plSearchClose(); await new Promise(z => setTimeout(z, 100));
+      return { inside, h0, h1, sw, q0, q1 }; }); }
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(200);
+  ok('доска на 390–1366: кнопки вида внутри рамки; поиск открыли — панель не выше, поле поиска не сжато, быстрая запись не уже 120 px (1100, 1366)', [390, 768, 820, 1100, 1366].every(w => MB[w].inside && MB[w].h1 <= MB[w].h0) && MB[390].sw >= 200 && MB[1366].sw >= 180
+    && MB[1100].q1 >= 120 && MB[1366].q1 >= 120, MB);
+  ok('переключатели во всех видах: кнопки внутри своей рамки, бегунка нет', ['board', 'day', 'stats'].every(v => SW2[v].inside && SW2[v].thumbs === 0), SW2);
+  ok('выбрали «30 дн» — анимируется только она; перерисовка без выбора — ничего; выбрали «Доска» — только она',
+    JSON.stringify(SW2.period) === '["30 дн"]' && SW2.repaint.length === 0 && JSON.stringify(SW2.view) === '["Доска"]', SW2);
   const C0 = await page.evaluate(() => ({ over: [...document.querySelectorAll('.pl-card.over')].map(c => c.dataset.tid).sort(),
     done: [...document.querySelectorAll('.pl-card.done')].map(c => c.dataset.tid).sort(),
     hidden: (document.querySelector('.pl-more') || {}).textContent || '' }));

@@ -9123,6 +9123,11 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 .pl-wdue .pl-ic{color:var(--txt-3)}
 .pl-wrow:hover .pl-wdue .pl-ic{color:var(--accent)}
 .pl-wrow.over .pl-wdue{color:var(--pl-org);background:color-mix(in srgb,var(--pl-org) 12%,transparent)}
+/* узкий блок (телефон, ноутбук с меню): срок — второй строкой, название проекта и задачи — во всю ширину */
+.pl-dwork{container:plwork / inline-size}
+@container plwork (max-width:420px){ .pl-wrow{flex-wrap:wrap;gap:10px} .pl-wbody{flex-basis:100%}
+  .pl-wttl{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}   /* название — до двух строк */
+  .pl-wdue{margin-left:auto} .pl-wdue-o{display:none} }   /* узко: видно оранжевую дату и полоску; «просрочено» диктор слышит из скрытой подписи */
 .pl-werr{font-size:var(--fs-2);color:var(--txt-3);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 @media (max-width:900px){.pl-dgrid{grid-template-columns:minmax(0,1fr)}.pl-dhead{flex-wrap:wrap}}
 /* Полосы счётчиков нет: доска и «Мой день» занимают окно до низа — колонка
@@ -9389,7 +9394,8 @@ span.pl-sdel{border:0;cursor:default}
   --pl-disp:'Unbounded','Onest',system-ui,sans-serif;
   --pl-r:var(--r-lg); --pl-r2:22px;                                           /* крупные карточки раздела */
   --pl-fs-hero:96px;                                                           /* крупная цифра итога: процент дня, «Сделано» */
-  --pl-h-ctl:56px; --pl-h-ctl-s:44px;                                          /* высота полей и кнопок панели: обычная / плотная */
+  --pl-h-ctl:56px; --pl-h-ctl-s:44px; --pl-h-ctl-m:52px;                       /* высота полей и кнопок панели: обычная / плотная / значки карточки «Мой день» */
+  --pl-sz-xs:32px; --pl-row-gap:14px; --pl-w-pop:420px;                    /* маленькая кнопка в строке (галочка, ×), зазор строки плана, ширина поповера фильтров */
   --pl-r-ctl:14px; --pl-r-row:18px; --pl-r-win:28px;                           /* скругления окон настроек: кнопка 44 px / строка / окно */
   --pl-w-grip:28px; --pl-w-step:132px; --pl-w-done:96px; --pl-w-cnt:56px;     /* ширины ячеек строки колонки — общие для шапки и строк */
   --pl-bar-off:var(--bg-3);                                                    /* столбик графика не в акценте */
@@ -9408,8 +9414,14 @@ span.pl-sdel{border:0;cursor:default}
 .pl-wrap .pl-vsegm button,.pl-wrap .pl-psegm button{height:var(--pl-h-ctl-s);padding:0 14px;white-space:nowrap;justify-content:center;border-radius:var(--r-sm);font-family:var(--font);font-size:var(--fs-3);font-weight:600;color:var(--txt-2)}
 .pl-wrap .pl-psegm button{padding:0 10px;font-size:var(--fs-2)}
 .pl-wrap .pl-vsegm button.on,.pl-wrap .pl-psegm button.on,.pl-wrap .pl-tb .pl-vsegm button.on{color:var(--accent-ink);font-weight:700}   /* на доске перебивает .tb-proj .segm button.on */
-.pl-wrap .pl-vsegm .segm-thumb{background:var(--accent);box-shadow:none;border-radius:var(--r-sm)}
-.pl-wrap .pl-psegm .segm-thumb{background:var(--txt-1);box-shadow:none;border-radius:var(--r-sm)}
+/* переключатели Планёрки: без скользящего бегунка (между видами он летел из чужого места и выскакивал за рамку);
+   заливка — у выбранной кнопки, короткий «щелчок» — только у той, что выбрали сейчас (PL.segPop) */
+.pl-wrap .segm .segm-thumb{display:none}
+.pl-wrap .pl-vsegm button.on{background:var(--accent)!important}
+.pl-wrap .pl-psegm button.on{background:var(--txt-1)!important}
+.pl-wrap .segm button.pl-pop{animation:plSegPop .26s var(--ease-out)}
+@keyframes plSegPop{from{transform:scale(.92);opacity:.55}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){ .pl-wrap .segm button.pl-pop{animation:none} }
 .pl-wrap .pl-vsegm .pl-segn{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-xs);background:color-mix(in srgb,var(--pl-org) 18%,transparent);color:var(--pl-org);font-family:var(--mono);font-size:var(--fs-1);font-weight:700;line-height:1}
 .pl-wrap .pl-vsegm button.on .pl-segn{background:var(--pl-ink);color:var(--pl-acc)}
 /* ——— таймер: сплошная полоса акцента, часы крупно ——— */
@@ -9438,17 +9450,14 @@ span.pl-sdel{border:0;cursor:default}
 .pl-qkbd{flex:none;font-family:var(--mono);font-size:var(--fs-1);font-weight:600;padding:9px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);color:var(--txt-2)}
 .pl-tb .tb-adv .dd-btn{height:var(--pl-h-ctl);padding:0 16px;border-radius:var(--r-lg);background:var(--bg-1);border-color:var(--line)}
 .pl-tb .tb-adv .dd-k{display:none}
-.pl-tb .pl-search{flex:0 1 260px;min-width:180px}
 /* «Фильтры» — тоже значок: подпись скрыта, счётчик включённых — кружком в углу */
 #app-ag .pl-tb.toolbar .tb-fbtn{width:var(--pl-h-ctl);height:var(--pl-h-ctl);padding:0;gap:0;justify-content:center;border-radius:var(--r-lg);border-color:var(--line)}
 #app-ag .pl-tb.toolbar .tb-fbtn .lbl{display:none}
-#app-ag .pl-tb.toolbar .pl-search input{height:var(--pl-h-ctl);border-radius:var(--r-lg)}   /* та же высота, что у кнопок панели */
 #app-ag .pl-tb.toolbar .tb-fbtn svg{width:20px;height:20px}
 #app-ag .pl-tb.toolbar .tb-fbtn i{position:absolute;top:-5px;right:-5px}
+@media (min-width:861px){ #app-ag .pl-tb.toolbar .segm{height:var(--pl-h-ctl)} #app-ag .pl-tb.toolbar .segm button{height:100%} }   /* общее правило панели даёт 40 px — кнопки вылезали из рамки; на телефоне — своя высота */
 /* одна подсветка у полей ввода: рамка вокруг поля, без второй обводки (общие правила кабинета дают и рамку, и outline) */
 .pl-wrap .pl-qbar input#pl-qadd:focus,.pl-wrap .pl-qbar input#pl-qadd:focus-visible{outline:none;box-shadow:none;border:0}   /* подсвечена строка (.pl-qbar:focus-within) */
-.pl-wrap .pl-tb .pl-search:focus-within{outline:none;border-radius:var(--r-lg);box-shadow:0 0 0 3px var(--accent-dim)}   /* ореол — на обёртке: у поля тень снята через !important */
-.pl-wrap .pl-tb .pl-search input#pl-q:focus,.pl-wrap .pl-tb .pl-search input#pl-q:focus-visible{outline:none;border-color:var(--accent);box-shadow:none}   /* перебивает .tb-proj .search input:focus */
 .pl-wrap .pl-dq input#pl-dadd:focus,.pl-wrap .pl-dq input#pl-dadd:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
 .pl-ibtn{flex:none;width:var(--pl-h-ctl);height:var(--pl-h-ctl);display:grid;place-items:center;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--bg-1);color:var(--txt-2);cursor:pointer;transition:var(--tr-soft)}
 .pl-ibtn svg{width:20px;height:20px}
@@ -9528,22 +9537,32 @@ span.pl-sdel{border:0;cursor:default}
 .pl-dfsub{font-size:var(--fs-2);line-height:1.4;color:var(--txt-2)}
 /* «Мой день»: карточка управления — переключатель вида сверху, значки снизу; оба ряда делят высоту, пустоты нет */
 .pl-dtop{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr) minmax(0,1.15fr)}
-.pl-dctl{display:flex;flex-direction:column;justify-content:center;gap:8px;padding:10px;min-width:0}
+.pl-dctl{display:flex;flex-direction:column;justify-content:center;gap:8px;padding:10px;min-width:0;container-type:inline-size}
 .pl-dctl .pl-vsegm{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}   /* ряды не тянутся по высоте итога — карточка центрует их */
 .pl-wrap .pl-dctl .pl-vsegm button{height:auto;min-height:40px;padding:0 4px;gap:5px;font-size:var(--fs-2)}
-.pl-tb.pl-tbc.toolbar{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0}
-.pl-tb.pl-tbc.toolbar.q{grid-template-columns:auto minmax(0,1fr)}
-.pl-tbc .pl-ibtn,#app-ag .pl-tb.pl-tbc.toolbar .tb-fbtn{width:auto;height:auto;min-height:var(--pl-h-ctl-s)}
-#app-ag .pl-tb.pl-tbc.toolbar.q .tb-fbtn{width:var(--pl-h-ctl-s)}
-#app-ag .pl-tb.pl-tbc.toolbar .tb-adv{min-width:min(420px,calc(100vw - 32px))}             /* фильтры не ужимаются до ширины карточки */
-.pl-tbc .pl-search{flex:auto;min-width:0}
-#app-ag .pl-tb.pl-tbc.toolbar .pl-search input{height:100%;min-height:var(--pl-h-ctl-s)}
-/* поиск: × справа в поле */
-.pl-tb .pl-search{position:relative}
-.pl-tb .pl-search input{padding-right:44px}
-.pl-qx{position:absolute;right:var(--r-xs);top:50%;transform:translateY(-50%);width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:var(--r-sm);background:transparent;color:var(--txt-3);cursor:pointer}
+@container (max-width:320px){ .pl-wrap .pl-dctl .pl-vsegm button{font-size:var(--fs-1);gap:3px;padding:0 2px} .pl-wrap .pl-vsegm .pl-segn{min-width:16px;padding:0 4px} }   /* узкая карточка (ноутбук): «Мой день» со счётчиком помещается в кнопку */
+/* «Мой день», карточка управления: под переключателем — 4 значка во всю ширину ряда (фильтр — у поля «Добавить в план») */
+.pl-tb.pl-tbc.toolbar{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.pl-tb.pl-tbc.toolbar.q{grid-template-columns:minmax(0,1fr)}                 /* открытый поиск — весь ряд вместо значков */
+.pl-tbc .pl-ibtn{width:auto;height:var(--pl-h-ctl-m)}
+.pl-tbc .pl-ibtn svg{width:22px;height:22px}
+/* поиск — своё поле (не общее .search): одна рамка с ореолом в фокусе, значок и × — в строку, без сдвигов и анимаций за рамкой */
+.pl-search{flex:0 1 260px;min-width:180px;display:flex;align-items:center;gap:10px;height:var(--pl-h-ctl);padding:0 calc((var(--pl-h-ctl) - var(--pl-sz-xs)) / 2) 0 16px;
+  border-radius:var(--r-lg);background:var(--bg-1);border:1.5px solid var(--line-2);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+.pl-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+.pl-search>svg{flex:none;width:16px;height:16px;color:var(--txt-3)}
+.pl-search input{flex:1;min-width:0;height:100%;padding:0;border:0;background:transparent;color:var(--txt);font:inherit;font-size:var(--fs-3);outline:none}
+.pl-wrap .pl-search input#pl-q:focus,.pl-wrap .pl-search input#pl-q:focus-visible{outline:none;box-shadow:none;border:0}   /* подсвечена рамка поля, не сам ввод */
+.pl-qx{flex:none;width:var(--pl-sz-xs);height:var(--pl-sz-xs);display:grid;place-items:center;padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--txt-3);cursor:pointer;transition:background .15s var(--ease),color .15s var(--ease)}
 .pl-qx:hover{background:var(--bg-3);color:var(--txt)}
+.pl-qx:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}      /* обводка — внутри поля, не поверх его рамки */
 .pl-qx svg{width:16px;height:16px}
+/* доска, поиск открыт, широкий экран (панель в один ряд): «Задача» — значком, подсказка Enter скрыта — место полю поиска, запись не сжимается.
+   Уже 1300 px панель и так в два ряда — там ничего не трогаем */
+@media (min-width:1300px){ .pl-tb.q:not(.pl-tbc) .pl-qbar{flex-basis:160px} .pl-tb.q:not(.pl-tbc) .pl-qkbd{display:none}
+  .pl-tb.q:not(.pl-tbc) .btn-add.pl-new{width:var(--pl-h-ctl);padding:0;justify-content:center} .pl-tb.q:not(.pl-tbc) .btn-add.pl-new span{display:none}
+  .pl-tb.q:not(.pl-tbc) .pl-search{flex:0 1 220px;min-width:180px} }
+.pl-tbc .pl-search{flex:auto;min-width:0;height:var(--pl-h-ctl-m);padding-right:calc((var(--pl-h-ctl-m) - var(--pl-sz-xs)) / 2)}   /* поле — той же высоты, что значки, которые оно заменяет */
 /* статистика: переключатели вида и периода — последней плиткой в ряду показателей */
 .pl-kpi-ctl{order:9;display:flex;flex-direction:column;gap:8px;padding:10px;min-width:0;border-radius:var(--pl-r2);background:var(--bg-1);border:1px solid var(--line)}
 .pl-kpi-ctl .segm{flex:1;display:grid}
@@ -9557,20 +9576,38 @@ span.pl-sdel{border:0;cursor:default}
 .pl-dh em{font-family:var(--mono);font-weight:600;color:var(--txt-2)}
 .pl-dh2{flex-direction:column;gap:6px}
 .pl-dh2 em{font-family:var(--font);font-size:var(--fs-2);font-weight:500}
-.pl-dq{padding:0 0 14px}
-.pl-dq input{height:46px;border-radius:var(--r-md);border:1.5px solid var(--line-2);background:var(--bg-2);font-size:var(--fs-4)}
-.pl-drow{gap:14px;padding:9px 10px 9px 14px;margin-bottom:8px;border-radius:var(--r-lg);background:var(--bg-2);border:1.5px solid var(--line)}
+.pl-dq{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:0 0 14px}
+.pl-dq .pl-qprev{grid-column:1 / -1}
+.pl-dqf.toolbar{margin:0;flex-wrap:nowrap;z-index:30}
+#app-ag .pl-tb.pl-dqf.toolbar .tb-fbtn{width:var(--pl-h-ctl-s);height:var(--pl-h-ctl-s);border-radius:var(--r-md)}
+#app-ag .pl-dq{position:relative;z-index:30}
+#app-ag .pl-dqf.toolbar{position:static}
+#app-ag .pl-dqf.toolbar .tb-adv{top:calc(var(--pl-h-ctl-s) + 8px);left:auto;right:0;width:min(var(--pl-w-pop),100%)}   /* от строки поля, к правому краю: не шире карточки — не уходит под меню */
+.pl-dq input{height:var(--pl-h-ctl-s);border-radius:var(--r-md);border:1.5px solid var(--line-2);background:var(--bg-2);font-size:var(--fs-4)}
+.pl-drow{gap:var(--pl-row-gap);padding:9px 10px 9px 14px;margin-bottom:8px;border-radius:var(--r-lg);background:var(--bg-2);border:1.5px solid var(--line)}
 .pl-drow:hover{background:var(--bg-2);border-color:var(--line-2)}
 .pl-drow:has(.pl-dplay.on){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--bg-2))}
 .pl-dttl{font-size:var(--fs-4);font-weight:600}
 .pl-dmeta{gap:10px;margin-top:6px;align-items:center}
 .pl-drow .pl-due{padding:0;background:none}
-.pl-dchk{width:32px;height:32px;border-radius:var(--r-md);border:2px solid var(--line-2)}
+.pl-dchk{width:var(--pl-sz-xs);height:var(--pl-sz-xs);border-radius:var(--r-md);border:2px solid var(--line-2)}
 .pl-dchk:hover{border-color:var(--accent);color:var(--accent)}
 .pl-dchk.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .pl-dplay{width:auto;min-width:var(--pl-h-ctl-s);height:var(--pl-h-ctl-s);padding:0;gap:8px;border-radius:var(--r-md);border:0;background:var(--bg-3);color:var(--txt-2);opacity:1;font-family:var(--mono);font-size:var(--fs-3);font-weight:700}
 .pl-dplay svg{width:16px;height:16px}
-.pl-dplay.on{padding:0 14px;background:var(--accent);color:var(--accent-ink)}
+.pl-dplay.on{background:var(--accent);color:var(--accent-ink)}
+/* идёт таймер: «Пауза» и время рядом — одной высоты; на паузе — «Продолжить» и замершее время */
+.pl-dtimer{flex:none;display:inline-flex;align-items:center;gap:8px}
+.pl-dtimer .pl-dplay{width:var(--pl-h-ctl-s);min-width:0;padding:0}
+.pl-dplay.paused{background:var(--bg-3);color:var(--accent)}
+.pl-dtime{display:inline-grid;place-items:center;height:var(--pl-h-ctl-s);min-width:calc(var(--pl-h-ctl-s) * 2);padding:0 14px;border-radius:var(--r-md);
+  background:var(--accent-dim);color:var(--txt);font:700 var(--fs-3)/1 var(--mono);font-variant-numeric:tabular-nums}
+.pl-dtime.paused{background:var(--bg-3);color:var(--txt-2)}
+.pl-drow:has(.pl-dplay.paused){border-color:var(--line-2)}
+.pl-drow .pl-dx{width:var(--pl-sz-xs);height:var(--pl-h-ctl-s);display:grid;place-items:center;border-radius:var(--r-md)}
+/* узкая карточка плана (телефон, ноутбук с меню): идущий таймер — второй строкой под названием, чтобы название не сжималось */
+.pl-dplan{container:pldplan / inline-size}
+@container pldplan (max-width:480px){ .pl-drow:has(.pl-dtimer){flex-wrap:wrap} .pl-drow .pl-dtimer{order:3;flex-basis:100%;padding-left:calc(var(--pl-sz-xs) + var(--pl-row-gap))} .pl-drow:has(.pl-dtimer) .pl-dx{order:2} }
 .pl-dsh{margin:16px 4px 8px;flex-wrap:wrap;row-gap:6px}
 .pl-dsh i{color:inherit}
 .pl-dsug[data-g="over"] .pl-dsh span{color:var(--pl-org)}
@@ -9587,7 +9624,7 @@ span.pl-sdel{border:0;cursor:default}
 .pl-dplus:hover{background:var(--accent);color:var(--accent-ink)}
 .pl-dplus:hover svg{color:inherit}
 @media (max-width:560px){ .pl-dhead{padding:20px;flex-wrap:wrap} .pl-dprog{flex-basis:220px} .pl-dprog-p{font-size:var(--fs-9)}
-  .pl-dplan,.pl-dsugs,.pl-dwork{padding:14px} .pl-dh{flex-wrap:wrap;gap:4px 10px} .pl-wrow{flex-wrap:wrap;gap:10px} .pl-wbody{flex-basis:100%} .pl-wdue{margin-left:auto} }
+  .pl-dplan,.pl-dsugs,.pl-dwork{padding:14px} .pl-dh{flex-wrap:wrap;gap:4px 10px} }
 /* ——— окно задачи: идущий таймер и «Мой день» — тем же акцентом ——— */
 .pl-tbtn.on{color:var(--accent);border-color:var(--accent)}
 .pl-mydaybtn.on{border-color:var(--accent)}
@@ -9646,11 +9683,13 @@ span.pl-sdel{border:0;cursor:default}
 @container plst (max-width:640px){
   .pl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .pl-kpi-ctl{order:-3} }
 @media (max-width:860px){ .pl-qbar{flex-basis:100%;flex-wrap:wrap;padding-block:6px} .pl-qbar .pl-qprev{flex-basis:100%;flex-wrap:wrap} .pl-qbar .pl-qprev:empty{display:none}
-  .pl-qkbd{display:none} .pl-tb .tb-adv .dd-btn{height:auto} .pl-wrap{--pl-h-ctl:var(--pl-h-ctl-s)}
+  .pl-qkbd{display:none} .pl-tb .tb-adv .dd-btn{height:auto} .pl-wrap{--pl-h-ctl:var(--pl-h-ctl-s);--pl-h-ctl-m:var(--pl-h-ctl-s)}
+  #app-ag .pl-tb.toolbar .segm{height:auto}                                  /* планшет 769–860: общее правило панели (40 px) не тянет кнопки вида */
+  .pl-tb.q:not(.pl-tbc) .pl-search{flex:1 1 0;min-width:0} .pl-tb.q:not(.pl-tbc) .pl-ibtn{display:none}   /* открытый поиск встаёт на место значков, как в «Моём дне»: поле широкое, панель не растёт */
   .pl-tb .btn-add.pl-new{width:var(--pl-h-ctl);padding:0;justify-content:center} .pl-tb .btn-add.pl-new span{display:none} }
 /* низкое окно (ноутбук 768 px): шапка и итог дня плотнее — плану остаётся место */
 @media (max-height:820px) and (min-width:861px){
-  .pl-wrap{--pl-fs-hero:64px;gap:12px}
+  .pl-wrap{--pl-fs-hero:64px;gap:12px;--pl-h-ctl-m:var(--pl-h-ctl-s)}
   .pl-tbar{padding-block:8px} .pl-tclock{font-size:var(--fs-7)}
   .pl-dtop{gap:12px} .pl-dhead{padding:16px 22px} .pl-dside-c{padding:14px 18px;gap:6px}
   .pl-dfocus{font-size:var(--fs-8)} .pl-dfsub{display:none} .pl-dsum{display:none}
@@ -52271,7 +52310,7 @@ function dsrBind(){
    готово», и снимается, когда уходит из неё. Здесь эти поля только читаем.
    Весь обмен с базой — через PL_IO: одно место, которое легко подменить в пробах. */
 const PL={loaded:false,loading:null,err:'',cols:[],cats:[],tasks:[],view:'board',q:'',fCat:'all',fDue:'all',
-  period:7,drag:null,showOld:{},nowOverride:null,busy:false,viewUid:'',dDrag:null,dDragSug:false,
+  period:7,drag:null,showOld:{},nowOverride:null,busy:false,viewUid:'',dDrag:null,dDragSug:false,segPop:null,
   setPick:null,setDrag:null,setArch:false,setNewIcon:'',                     // окна «Колонки»/«Сферы»: открытая панель значка, перетаскивание, архив, значок новой сферы
   work:{uid:'',day:'',at:0,items:[],err:'',loading:null}};
 const PL_TEMPLATES=[
@@ -52540,23 +52579,33 @@ function plPad(n){ n=Math.max(0,Number(n)||0); return n<10?'0'+n:String(n); }
 /* заголовок раздела — только для экранного диктора */
 function plHeadHTML(){ const v=PL.view; return '<h1 class="pl-sr">Планёрка — '+(v==='day'?'Мой день':v==='stats'?'Статистика':'Доска')+'</h1>'; }
 function plViewSegHTML(){
-  const now=plNow(), v=PL.view, nOver=PL.tasks.filter(t=>!plIsDone(t)&&plOverdue(t,now)).length, on=x=>v===x?'on':'';
+  const now=plNow(), v=PL.view, nOver=PL.tasks.filter(t=>!plIsDone(t)&&plOverdue(t,now)).length, on=x=>v===x?'on'+(PL.segPop==='v:'+x?' pl-pop':''):'';
   const segn=nOver?'<span class="pl-segn" title="Просрочено: '+nOver+'"><span class="pl-sr">, просрочено </span>'+nOver+'</span>':'';
   return '<div class="segm pl-vsegm" role="group" aria-label="Вид Планёрки"><button class="'+on('day')+'" onclick="plSetView(\'day\')">Мой день'+segn+'</button><button class="'+on('board')+'" onclick="plSetView(\'board\')">Доска</button><button class="'+on('stats')+'" onclick="plSetView(\'stats\')">Статистика</button></div>'; }
 function plPeriodSegHTML(){
-  return '<div class="segm pl-psegm" role="group" aria-label="Период">'+[[7,'7 дн','7 дней'],[30,'30 дн','30 дней'],[90,'90 дн','90 дней'],[0,'Всё','Всё время']].map(([n,l,t])=>'<button class="'+(PL.period===n?'on':'')+'" title="'+t+'" aria-label="'+t+'" onclick="plSetPeriod('+n+')">'+l+'</button>').join('')+'</div>'; }
+  return '<div class="segm pl-psegm" role="group" aria-label="Период">'+[[7,'7 дн','7 дней'],[30,'30 дн','30 дней'],[90,'90 дн','90 дней'],[0,'Всё','Всё время']].map(([n,l,t])=>'<button class="'+(PL.period===n?'on'+(PL.segPop==='p:'+n?' pl-pop':''):'')+'" title="'+t+'" aria-label="'+t+'" onclick="plSetPeriod('+n+')">'+l+'</button>').join('')+'</div>'; }
 
 /* ——— панель: быстрая запись (на доске), фильтры, поиск, настройки ——— */
-function plToolbarHTML(){
+/* «Фильтры»: кнопка и поповер (на телефоне — шторка). На доске — в панели, в «Моём дне» — рядом с полем «Добавить в план» */
+function plFilterHTML(){
   const catOpts=[['all','Все сферы'],['_none','Без сферы']].concat(plCatsActive().map(c=>[c.id,c.name]));
   const catLbl=(catOpts.find(o=>String(o[0])===String(PL.fCat))||catOpts[0])[1];
   const dueOpts=[['all','Любой срок'],['overdue','Просрочено'],['today','Сегодня'],['week','Ближайшие 7 дней'],['nodate','Без срока']];
   const dueLbl=(dueOpts.find(o=>o[0]===PL.fDue)||dueOpts[0])[1];
   const nf=(PL.fCat!=='all')+(PL.fDue!=='all');
+  return '<button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры'+(nf?' · включено: '+nf:'')+'" aria-label="Фильтры'+(nf?', включено: '+nf:'')+'"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>'+(nf?'<i aria-hidden="true">'+nf+'</i>':'')+'</button>'
+    +'<div class="tb-adv-scrim" onclick="window._tbAdvSet&&_tbAdvSet(false)"></div>'
+    +'<div class="tb-adv"><div class="tb-adv-hd"><div class="m-sheet-handle"></div><span>Фильтры</span></div>'
+      +_dd('plcat','Сфера',catLbl,catOpts,String(PL.fCat),'plSetCat')
+      +_dd('pldue','Срок',dueLbl,dueOpts,PL.fDue,'plSetDue')
+      +(nf?'<button class="pk-fclear" onclick="plResetFilters()">Сбросить</button>':'')
+      +'<button class="tb-adv-apply" onclick="window._tbAdvSet&&_tbAdvSet(false)">Готово</button></div>';
+}
+function plToolbarHTML(){
   const board=PL.view==='board', qOpen=!!(PL.qOpen||PL.q);
   const srchBtn='<button type="button" class="pl-ibtn" onclick="plSearchOpen()" title="Поиск по задачам" aria-label="Поиск по задачам"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg></button>';
-  const srch='<div class="search pl-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>'
-    +'<input id="pl-q" placeholder="Поиск по задачам…" aria-label="Поиск по задачам" value="'+_attr(PL.q)+'" oninput="plSetQ(this.value)" onkeydown="if(event.key===\'Escape\'){event.preventDefault();plSearchClose()}">'
+  const srch='<div class="pl-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>'
+    +'<input id="pl-q" type="text" placeholder="Поиск по задачам…" aria-label="Поиск по задачам" value="'+_attr(PL.q)+'" oninput="plSetQ(this.value)" onkeydown="if(event.key===\'Escape\'){event.preventDefault();plSearchClose()}">'
     +'<button type="button" class="pl-qx" onclick="plSearchClose()" title="Закрыть поиск (Esc)" aria-label="Закрыть поиск"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
   const icons=plTgBtnHTML()
     +'<button type="button" class="pl-ibtn" onclick="plColsOpen()" title="Колонки доски" aria-label="Колонки доски"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg></button>'
@@ -52564,15 +52613,9 @@ function plToolbarHTML(){
   /* «Мой день»: значки в карточке управления; открытый поиск занимает весь ряд вместо значков */
   return '<div class="toolbar tb-proj pl-tb'+(board?'':' pl-tbc')+(qOpen?' q':'')+'" style="position:relative;z-index:40">'
     +(board?'<div class="pl-qbar" onclick="if(event.target===this)document.getElementById(\'pl-qadd\').focus()">'+PL_PLUS
-      +'<input id="pl-qadd" maxlength="300" placeholder="Записать дело… завтра 18:00 #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Быстро записать задачу во «Входящие»: можно сразу дату, время, #сферу и ! приоритет" aria-describedby="pl-qprev" title="Дата: сегодня, завтра, в пятницу, к среде, 25.12, 12 дек, через 3 дня · Время: 18:00, в 9, в 7 вечера (в 3 = 15:00) · Повтор: каждый день, каждые 3 дня, по будням, каждый понедельник, по пятницам, ежемесячно, каждый год · #сфера · приоритет: ! срочно, !! важно, !!! важно и срочно · в кавычках текст не трогается">'
+      +'<input id="pl-qadd" type="text" maxlength="300" placeholder="Записать дело… завтра 18:00 #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Быстро записать задачу во «Входящие»: можно сразу дату, время, #сферу и ! приоритет" aria-describedby="pl-qprev" title="Дата: сегодня, завтра, в пятницу, к среде, 25.12, 12 дек, через 3 дня · Время: 18:00, в 9, в 7 вечера (в 3 = 15:00) · Повтор: каждый день, каждые 3 дня, по будням, каждый понедельник, по пятницам, ежемесячно, каждый год · #сфера · приоритет: ! срочно, !! важно, !!! важно и срочно · в кавычках текст не трогается">'
       +'<span class="pl-qprev" id="pl-qprev" aria-live="polite"></span><kbd class="pl-qkbd" aria-hidden="true">Enter</kbd></div>':'')
-    +'<button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры'+(nf?' · включено: '+nf:'')+'" aria-label="Фильтры'+(nf?', включено: '+nf:'')+'"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>'+(nf?'<i aria-hidden="true">'+nf+'</i>':'')+'</button>'
-    +'<div class="tb-adv-scrim" onclick="window._tbAdvSet&&_tbAdvSet(false)"></div>'
-    +'<div class="tb-adv"><div class="tb-adv-hd"><div class="m-sheet-handle"></div><span>Фильтры</span></div>'
-      +_dd('plcat','Сфера',catLbl,catOpts,String(PL.fCat),'plSetCat')
-      +_dd('pldue','Срок',dueLbl,dueOpts,PL.fDue,'plSetDue')
-      +(nf?'<button class="pk-fclear" onclick="plResetFilters()">Сбросить</button>':'')
-      +'<button class="tb-adv-apply" onclick="window._tbAdvSet&&_tbAdvSet(false)">Готово</button></div>'
+    +(board?plFilterHTML():'')
     +(board?(qOpen?srch:srchBtn)+icons
       +'<button type="button" class="btn-add pl-new" onclick="plTaskOpen(null)" aria-label="Новая задача">'+PL_PLUS+'<span>Задача</span></button>'+plViewSegHTML()
       :(qOpen?srch:srchBtn+icons))
@@ -52586,9 +52629,12 @@ function plSetQ(v){ PL.q=String(v||''); clearTimeout(_plQT); _plQT=setTimeout(()
   const b=document.getElementById('pl-board'); if(b) b.outerHTML=plBoardInnerHTML(); },120); }   // быстрая запись — в панели, вне доски: перерисовка её не трогает
 function plSetCat(v){ PL.fCat=v; plPaint(); }
 function plSetDue(v){ PL.fDue=v; plPaint(); }
-function plSetView(v){ PL.view=(v==='stats'||v==='day')?v:'board'; PL.viewUid=plUid(); if(!PL.q) PL.qOpen=false;
+function plSetView(v){ const was=PL.view, fromSeg=plSegFocused(); PL.view=(v==='stats'||v==='day')?v:'board'; PL.viewUid=plUid(); if(!PL.q) PL.qOpen=false;
   try{ if(PL.viewUid) localStorage.setItem('pl.view.'+PL.viewUid,PL.view); }catch(_){}
-  plPaint(); }
+  PL.segPop=was!==PL.view?'v:'+PL.view:null; try{ plPaint(); } finally{ PL.segPop=null; }         // «щелчок» — только у выбранной сейчас кнопки и только в этой отрисовке
+  if(fromSeg){ const b=document.querySelector('.pl-vsegm button.on'); if(b) b.focus(); } }
+/* выбирали с клавиатуры — после перерисовки фокус на выбранной кнопке, а не в начале страницы */
+function plSegFocused(){ const a=document.activeElement; return !!(a&&a.closest&&a.closest('.pl-wrap .segm')); }
 function plViewSaved(){ try{ const v=localStorage.getItem('pl.view.'+plUid()); return (v==='day'||v==='stats'||v==='board')?v:null; }catch(_){ return null; } }
 function plResetFilters(){ PL.fCat='all'; PL.fDue='all'; PL.q=''; PL.qOpen=false; plPaint(); }
 
@@ -52823,7 +52869,13 @@ function plDayTakeAt(id,prevId,nextId){ return plSerial(id,async()=>{
 async function plDayRenumber(){ const plan=plDayPlan();
   try{ for(let i=0;i<plan.length;i++){ const want=(i+1)*PL_POS_STEP; if(Number(plan[i].my_day_pos)!==want) plReplaceTask(await plIO().updTask(plan[i].id,{my_day_pos:want})); } }
   catch(e){ plToast(e); await plLoad(true); } }
-function plDayOpenList(){ const now=plNow(); return plDayPlan(now).filter(t=>!plIsDone(t)&&plMatch(t,now)); }
+/* «План на сегодня» — по сроку (решение владельца): раньше срок — выше; без времени — конец дня; без срока — внизу.
+   Свой порядок (my_day_pos) — только внутри одного срока: перетаскивание и Alt+↑/↓ не поднимают дело над более ранним сроком. */
+function plDayDue(t){ const d=plDeadline(t); return d?d.getTime():Infinity; }
+function plDaySort(list){ return list.slice().sort((a,b)=>{ const x=plDayDue(a), y=plDayDue(b); return x===y?0:x<y?-1:1; }); }   // сортировка устойчивая: внутри срока — порядок плана
+function plDayOpenList(){ const now=plNow(); return plDaySort(plDayPlan(now).filter(t=>!plIsDone(t)&&plMatch(t,now))); }
+/* «Сделано» — последнее сделанное сверху */
+function plDayDoneSort(list){ const ms=t=>Date.parse(t.completed_at)||0; return list.slice().sort((a,b)=>ms(b)-ms(a)); }
 /* с клавиатуры: Enter — открыть, пробел — сделано, Delete — убрать из плана, Alt+↑/↓ — порядок */
 async function plDayRowKey(e,id){
   if(e.target!==e.currentTarget) return;
@@ -52837,8 +52889,12 @@ async function plDayRowKey(e,id){
   if(!e.altKey||(e.key!=='ArrowUp'&&e.key!=='ArrowDown')) return;
   e.preventDefault();
   const list=plDayOpenList(), i=list.findIndex(t=>String(t.id)===String(id)); if(i<0) return;
-  if(e.key==='ArrowUp'&&i>0) await plDayMove(id,list[i-2]?list[i-2].id:null,list[i-1].id);
-  if(e.key==='ArrowDown'&&i<list.length-1) await plDayMove(id,list[i+1].id,list[i+2]?list[i+2].id:null);
+  const k=plDayDue(list[i]), same=x=>x&&plDayDue(x)===k?x.id:null;                 // соседи — только с тем же сроком
+  const j=e.key==='ArrowUp'?i-1:i+1, nb=list[j];
+  if(!nb) return;                                                               // край списка — молча
+  if(plDayDue(nb)!==k){ plAnnounce(e.key==='ArrowUp'?'Выше — дела с более ранним сроком':'Ниже — дела с более поздним сроком'); return; }
+  if(e.key==='ArrowUp') await plDayMove(id,same(list[i-2]),nb.id);
+  else await plDayMove(id,nb.id,same(list[i+2]));
   const el=document.querySelector('.pl-drow[data-tid="'+CSS.escape(String(id))+'"]'); if(el) el.focus();
 }
 /* перетаскивание: строки плана — внутри плана; карточки «Подсказок» — в план, на место полоски вставки.
@@ -52852,25 +52908,32 @@ function plDayOver(e){ if(!PL.dDrag) return; const box=e.currentTarget.querySele
   if(!PL.dDragSug && !box.contains(e.target)){ document.querySelectorAll('.pl-dins').forEach(x=>x.remove()); return; }   // строку плана — только внутри списка, как раньше
   e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){}
   if(PL.dDragSug) e.currentTarget.classList.add('drop','over');                 // перерисовка посреди переноса снимает класс — возвращаем
-  const rows=[...box.querySelectorAll('.pl-drow:not(.dragging)')];
+  /* место — только среди дел с тем же сроком: выше и ниже стоят по сроку; указатель за пределами своей группы — край группы */
+  const t=plTask(PL.dDrag), k=t?plDayDue(t):Infinity, all=[...box.querySelectorAll('.pl-drow:not(.dragging)')];
+  const due=r=>{ const x=plTask(r.dataset.tid); return x?plDayDue(x):Infinity; };
+  const grp=all.filter(r=>due(r)===k), after=all.find(r=>due(r)>k);                // своя группа и первое дело с более поздним сроком
   let ins=document.querySelector('.pl-dins'); if(!ins){ ins=document.createElement('div'); ins.className='pl-dins'; }
-  const at=rows.find(r=>{ const b=r.getBoundingClientRect(); return e.clientY<b.top+b.height/2; });
-  if(at){ if(ins.nextElementSibling!==at) box.insertBefore(ins,at); } else if(box.lastElementChild!==ins) box.appendChild(ins); }
+  let ref;
+  if(grp.length){ const g=grp.find(r=>{ const b=r.getBoundingClientRect(); return e.clientY<b.top+b.height/2; }); ref=g||grp[grp.length-1].nextElementSibling; }
+  else ref=after||null;
+  if(ref===ins) return;                                                         // полоска уже на месте
+  if(ref){ if(ins.nextElementSibling!==ref) box.insertBefore(ins,ref); } else if(box.lastElementChild!==ins) box.appendChild(ins); }
 function plDayLeave(e){ const pl=e.currentTarget, b=pl.getBoundingClientRect();
   if(pl.contains(e.relatedTarget) || (e.clientX>b.left&&e.clientX<b.right&&e.clientY>b.top&&e.clientY<b.bottom)) return;   // ушли за пределы карточки (Safari: relatedTarget бывает пуст) — полоску убираем
   pl.classList.remove('over'); document.querySelectorAll('.pl-dins').forEach(x=>x.remove()); }
 function plDayDrop(e){ if(!PL.dDrag) return; e.preventDefault();
   const id=PL.dDrag, fromSug=PL.dDragSug, ins=document.querySelector('.pl-dins');
   /* соседи места вставки — без самой перетаскиваемой строки: отпустили на своём месте — порядок не меняется */
-  const near=(el,dir)=>{ while(el && (!el.classList.contains('pl-drow') || el.dataset.tid===id)) el=el[dir]; return el; };
+  const t0=plTask(id), k=t0?plDayDue(t0):Infinity, inK=el=>{ const x=plTask(el.dataset.tid); return !!x&&plDayDue(x)===k; };
+  const near=(el,dir)=>{ while(el && (!el.classList.contains('pl-drow') || el.dataset.tid===id)) el=el[dir]; return el&&inK(el)?el:null; };   // сосед с другим сроком — не сосед
   const prev=ins?near(ins.previousElementSibling,'previousElementSibling'):null, next=ins?near(ins.nextElementSibling,'nextElementSibling'):null;
   plDayDragEnd({target:document.querySelector('.pl-drow.dragging')||document.body});
   if(!ins) return;
   if(fromSug) return plDayTakeAt(id,prev?prev.dataset.tid:null,next?next.dataset.tid:null);
   if(!prev&&!next) return;
-  const list=plDayOpenList(), i=list.findIndex(t=>String(t.id)===String(id));
+  const list=plDayOpenList(), i=list.findIndex(t=>String(t.id)===String(id)), sid=x=>x&&plDayDue(x)===k?String(x.id):null;
   const p=prev?prev.dataset.tid:null, n=next?next.dataset.tid:null;
-  if(i>=0 && (list[i-1]?String(list[i-1].id):null)===p && (list[i+1]?String(list[i+1].id):null)===n) return;
+  if(i>=0 && sid(list[i-1])===p && sid(list[i+1])===n) return;                 // отпустили на своём месте
   plDayMove(id,p,n); }
 /* рабочие задачи: раз в минуту, свои; ответ прежнего человека отбрасываем */
 function plWorkLoad(force){
@@ -52898,10 +52961,10 @@ function plWorkHTML(now){
   const w=PL.work, mine=w.uid===plUid()&&w.day===plToday(now);
   const items=mine?(w.items||[]).map(r=>({r,dl:plWorkDeadline(r)})).sort((a,b)=>a.dl-b.dl):[];
   const rows=items.map(({r,dl})=>{ const over=dl<now;
-      const lbl=over?'просрочено · '+_dDate(r.due_date):r.due_time?String(r.due_time).slice(0,5):'сегодня';
+      const lbl=over?'<span class="pl-wdue-o" aria-hidden="true">просрочено · </span>'+_ddH(_dDate(r.due_date)):_ddH(r.due_time?String(r.due_time).slice(0,5):'сегодня');
       return '<button type="button" class="pl-wrow'+(over?' over':'')+'" data-wid="'+_attr(r.id)+'" onclick="plWorkOpen(this.dataset.wid)" title="Открыть в операционке">'
         +'<span class="pl-wbody"><span class="pl-wproj">'+plIconSVG('career')+'<span>'+_ddH((r.projects&&r.projects.name)||'Проект')+'</span></span><span class="pl-wttl">'+_ddH(r.title||'Задача')+'</span></span>'
-        +'<span class="pl-sr">, срок: </span><span class="pl-wdue">'+_ddH(lbl)+PL_OUT+'</span><span class="pl-sr">. Откроется в операционке, отмечается там</span></button>'; }).join('');
+        +'<span class="pl-sr">, срок: '+(over?'просрочено, ':'')+'</span><span class="pl-wdue">'+lbl+PL_OUT+'</span><span class="pl-sr">. Откроется в операционке, отмечается там</span></button>'; }).join('');
   const body=!mine&&w.loading?'<div class="subempty">Загружаем…</div>'
     :(mine&&w.err)?'<div class="pl-werr">Не удалось загрузить рабочие задачи. <button type="button" class="btn-ghost" onclick="plWorkLoad(true).then(plRerender)">Повторить</button></div>'
     :rows?'<div class="pl-wrows">'+rows+'</div>':'<div class="subempty">На сегодня рабочих сроков нет</div>';
@@ -52933,7 +52996,7 @@ function plDaySum(now,st){
   if(!st.total) return 'Возьмите дела из подсказок или нажмите '+plIconSVG('sun','pl-ic pl-ic-t')+' на карточке доски.'+x;
   if(!left) return 'Всё из плана сделано.'+x;
   /* сначала — просроченное из плана, иначе ближайший ещё не наступивший срок сегодня со временем */
-  const open=plDayPlan(now).filter(t=>!plIsDone(t)).sort((a,b)=>plDeadline(a)-plDeadline(b));
+  const open=plDaySort(plDayPlan(now).filter(t=>!plIsDone(t)));
   const late=open.find(t=>plOverdue(t,now)), hot=late?null:open.find(t=>t.due_date===d&&t.due_time&&plDeadline(t)>now);
   return 'До конца дня — '+left+' '+_plural(left,'дело','дела','дел')
     +(late?', просрочено — «'+_ddH(late.title)+'»':hot?', самое срочное — «'+_ddH(hot.title)+'» к '+_ddH(String(hot.due_time).slice(0,5)):'')+'.'+x;
@@ -52949,7 +53012,7 @@ function plFocusSub(nowMs){
 }
 function plDayHTML(){
   const now=plNow(), d=plToday(now), st=plDayStats(now);
-  const plan=plDayPlan(now).filter(t=>plMatch(t,now)), open=plan.filter(t=>!plIsDone(t)), done=plan.filter(plIsDone);
+  const plan=plDayPlan(now).filter(t=>plMatch(t,now)), open=plDaySort(plan.filter(t=>!plIsDone(t))), done=plDayDoneSort(plan.filter(plIsDone));
   const sg=plDaySuggest(now);
   /* сегменты — по делу на сегмент; больше 24 — сплошная полоса */
   const segs=!st.total?'':st.total<=24?Array.from({length:st.total},(_,i)=>'<i'+(i<st.done?' class="on"':'')+'></i>').join(''):'<b style="width:'+st.pct+'%"></b>';
@@ -52973,7 +53036,7 @@ function plDayHTML(){
     +'</div>'
     +'<div class="pl-dgrid">'
       +'<section class="pl-dcard pl-dplan" ondragover="plDayOver(event)" ondrop="plDayDrop(event)" ondragleave="plDayLeave(event)"><div class="pl-dh"><span>План на сегодня</span><em>'+(open.length?'осталось '+open.length:'всё сделано')+'</em></div>'
-        +'<div class="pl-qadd pl-dq"><input id="pl-dadd" maxlength="300" placeholder="Добавить в план… #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Добавить дело в план на сегодня: можно сразу срок, #сферу и ! приоритет" aria-describedby="pl-dprev"><div class="pl-qprev" id="pl-dprev" aria-live="polite"></div></div>'
+        +'<div class="pl-qadd pl-dq"><input id="pl-dadd" type="text" maxlength="300" placeholder="Добавить в план… #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Добавить дело в план на сегодня: можно сразу срок, #сферу и ! приоритет" aria-describedby="pl-dprev"><div class="toolbar tb-proj pl-tb pl-dqf">'+plFilterHTML()+'</div><div class="pl-qprev" id="pl-dprev" aria-live="polite"></div></div>'
         +'<div class="pl-dscroll" data-plscroll="dplan">'
         +'<div class="pl-dlist" role="list">'+(open.length?open.map(t=>plDayRowHTML(t,now,'plan')).join('')
           :'<div class="subempty">'+(plan.length?'Всё из плана сделано':'Возьмите дела из подсказок или нажмите '+plIconSVG('sun','pl-ic pl-ic-t')+' на карточке доски')+'</div>')+'</div>'
@@ -53020,6 +53083,8 @@ function plTickText(kind,nowMs){ const r=plRunning();
   if(kind==='focussub') return plFocusSub(nowMs);
   if(!r) return '';
   if(kind==='left'&&r.planned_min) return 'осталось '+plFmtClock(r.planned_min*60-plRunSec(r,nowMs));
+  if(kind==='pleft'&&r.planned_min) return plFmtClock(r.planned_min*60-plRunSec(r,nowMs));   // в строке плана — только часы
+  if(kind==='trun') return plFmtClock(plTaskSec(r.task_id));                        // время по задаче всего: после паузы счёт продолжается
   return plFmtClock(plRunSec(r,nowMs)); }
 /* сообщения о смене состояния — для экранного диктора; сами часы не зачитываются */
 function plAnnounce(t){ let el=document.getElementById('pl-tlive');
@@ -53048,9 +53113,21 @@ function plTimerBarHTML(){ const ps=plPauseGet(), r=plRunning(), now=plNow().get
 function plTimeChipHTML(t){ const r=plRunning(), on=!!(r&&String(r.task_id)===String(t.id)), sec=plTaskSec(t.id);
   if(on) return '<span class="pl-time on" title="Идёт '+(r.kind==='pomodoro'?'помодоро':'таймер')+' · всего '+_attr(plFmtSpan(sec))+'" data-pltick="run">'+_ddH(plTickText('run',plNow().getTime()))+'</span>';
   return sec>=60?'<span class="pl-time" title="Всего времени">'+_ddH(plFmtSpan(sec))+'</span>':''; }
-function plDayPlayHTML(t){ const r=plRunning(), on=!!(r&&String(r.task_id)===String(t.id));
-  return '<button type="button" class="pl-dplay'+(on?' on':'')+'" aria-pressed="'+on+'" title="Таймер" aria-label="Таймер по задаче"'
-    +' onclick="plTimerToggle(this.closest(\'.pl-drow\').dataset.tid)">'+(on?PL_STOPI+'<span aria-hidden="true" data-pltick="run">'+_ddH(plTickText('run',plNow().getTime()))+'</span>':PL_PLAY)+'</button>'; }
+/* в строке плана: ▶ — запустить; идёт — «Пауза» и время по задаче рядом; на паузе — «Продолжить» и замершее время.
+   Обе части одной высоты; помодоро показывает, сколько осталось. Остановить — на панели таймера над разделом. */
+function plDayPlayHTML(t){ const r=plRunning(), id=String(t.id), on=!!(r&&String(r.task_id)===id), ps=!r&&plPauseGet(), paused=!!(ps&&String(ps.task_id)===id);
+  const now=plNow().getTime(), j=_ddJ(id);
+  if(on){ const pomo=r.kind==='pomodoro', k=pomo&&r.planned_min?'pleft':'trun';
+    return '<span class="pl-dtimer"><button type="button" class="pl-dplay on" title="Пауза" aria-label="Пауза" onclick="plDayPause(\''+j+'\')">'+PL_PAUSEI+'</button>'
+      +'<span class="pl-dtime" title="'+(pomo?'Помодоро: осталось':'Время по задаче')+'" data-pltick="'+k+'">'+_ddH(plTickText(k,now))+'</span></span>'; }
+  if(paused){ const pomo=ps.kind==='pomodoro';
+    return '<span class="pl-dtimer"><button type="button" class="pl-dplay paused" title="Продолжить" aria-label="Продолжить" onclick="plDayResume(\''+j+'\')">'+PL_PLAY+'</button>'
+      +'<span class="pl-dtime paused" title="'+(pomo?'Помодоро на паузе: осталось':'На паузе · время по задаче')+'">'+_ddH(plFmtClock(pomo?(ps.left||0):plTaskSec(id)))+'</span></span>'; }
+  return '<button type="button" class="pl-dplay" title="Таймер" aria-label="Таймер по задаче" onclick="plTimerToggle(this.closest(\'.pl-drow\').dataset.tid)">'+PL_PLAY+'</button>'; }
+/* после паузы и продолжения фокус остаётся на кнопке в той же строке */
+function plDayTimerFocus(id){ const b=document.querySelector('.pl-dplan .pl-drow[data-tid="'+CSS.escape(String(id))+'"] .pl-dplay'); if(b) b.focus(); }
+async function plDayPause(id){ await plTimerPause(); plDayTimerFocus(id); }
+async function plDayResume(id){ await plTimerResume(); plDayTimerFocus(id); }
 function plTimeFieldHTML(t){ const r=plRunning(), on=!!(r&&String(r.task_id)===String(t.id)), sec=plTaskSec(t.id), id=_ddJ(String(t.id));
   return '<div class="pl-ttime" id="pl-ttime"><span class="pl-ttot">'+(sec>=60?'всего '+_ddH(plFmtSpan(sec)):'времени пока нет')+'</span>'
     +(plIsDone(t)?'':on?'<button type="button" class="pl-tbtn on" onclick="plTimerStop()">'+PL_STOPI+'Стоп · <span aria-hidden="true" data-pltick="run">'+_ddH(plTickText('run',plNow().getTime()))+'</span></button>'
@@ -54083,7 +54160,9 @@ function plStatsHTML(){
         +'<div class="pl-st-t pl-st-t2">По дням · последние '+s.byDay.length+'</div><div class="pl-days">'+dayBars+'</div></div>'
     +'</div></div>';
 }
-function plSetPeriod(d){ PL.period=[7,30,90,0].indexOf(Number(d))>=0?Number(d):7; plPaint(); }
+function plSetPeriod(d){ const was=PL.period, fromSeg=plSegFocused(); PL.period=[7,30,90,0].indexOf(Number(d))>=0?Number(d):7;
+  PL.segPop=was!==PL.period?'p:'+PL.period:null; try{ plPaint(); } finally{ PL.segPop=null; }
+  if(fromSeg){ const b=document.querySelector('.pl-psegm button.on'); if(b) b.focus(); } }
 
 
 /* ——— KNOWLEDGE BASE module ——— */
