@@ -408,6 +408,17 @@ const setup = (TASK_TITLE) => {
     && verdict.okBack.data.status === 'changes', verdict.okBack);
   ok('в tg-staff уходит токен входа человека, а не публичный ключ сайта',
     verdict.auth.length > 0 && verdict.auth.every(a => a === 'Bearer user-jwt'), verdict.auth);
+  const noSess = await page.evaluate(async () => {
+    const keep = SB.auth.getSession;
+    SB.auth.getSession = async () => ({ data: { session: null }, error: null });   // вышли из кабинета / сессия истекла
+    const T = PROJECTS[0]._tasks[0]; T.assignee_id = 'm1'; T.status = 'review'; window.__net = [];
+    await window.__realMove('t1', 'done');
+    await new Promise(z => setTimeout(z, 60));
+    const n = window.__net.filter(x => /tg-staff/.test(x.u)).length;
+    SB.auth.getSession = keep;
+    return { n };
+  });
+  ok('без сессии в tg-staff не уходит ничего — ни с публичным ключом, ни без', noSess.n === 0, noSess);
   const quiet = await page.evaluate(async () => {
     const staff = () => window.__net.filter(x => /tg-staff/.test(x.u)).length;
     const T = PROJECTS[0]._tasks[0];

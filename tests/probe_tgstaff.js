@@ -9,7 +9,7 @@
      клиент — только «решение клиента» и только своему агентству;
      тест — только себе; суперадмин — любому агентству;
      без входа, уволенный, без роли — отказ «unauthorized»; неизвестное событие — отказ всем.
-   Подпись «Поставил — …» берётся из профиля вызывающего, а не из запроса. */
+   Подпись «Поставил — …» берётся из профиля вызывающего по правилам кабинета (_tgBy). */
 const path = require('path');
 const { pathToFileURL } = require('url');
 let pass = 0, fail = 0;
@@ -19,6 +19,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const A = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-staff', 'auth.mjs')).href);
   const svc = { kind: 'service' };
   const mem = { kind: 'user', id: 'm1', role: 'member', agency_id: 'AG1', archived_at: null, full_name: 'Аня' };
+  const own = { kind: 'user', id: 'o1', role: 'agency_owner', agency_id: 'AG1', archived_at: null, full_name: 'Владелец' };
   const cli = { kind: 'user', id: 'c1', role: 'client', agency_id: 'AG1', archived_at: null };
   const sup = { kind: 'user', id: 's1', role: 'superadmin', agency_id: null, archived_at: null };
   const r1 = { id: 'm2', agency_id: 'AG1' }, r2 = { id: 'x9', agency_id: 'AG2' }, self = { id: 'm1', agency_id: 'AG1' };
@@ -45,11 +46,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('суперадмин — любому агентству', az(sup, r2, 'new_task').ok);
 
   console.log('[D] подпись и ключи');
-  const d = A.signedBy(mem, { by: 'Генеральный директор', title: 'X' });
-  ok('«Поставил» — имя вызывающего, а не из запроса', d.by === 'Аня' && d.title === 'X', d);
-  ok('без поля by — не добавляем', !('by' in A.signedBy(mem, { title: 'X' })));
-  ok('службе верим — подпись как пришла', A.signedBy(svc, { by: 'Бот' }).by === 'Бот');
-  ok('длинное имя — 80 знаков', A.signedBy({ ...mem, full_name: 'Я'.repeat(200) }, { by: '' }).by.length === 80);
+  const d = A.signedBy(mem, { by: 'Генеральный директор', title: 'X' }, 'Студия');
+  ok('«Поставил» — по профилю вызывающего, а не из запроса: сотрудник — «Аня»', d.by === 'Аня' && d.title === 'X', d);
+  ok('директор — «Аня · Директор», проект-менеджер — «Аня · Проект-менеджер», без имени — «Коллега»',
+    A.byLine({ ...mem, is_director: true }) === 'Аня · Директор' && A.byLine({ ...mem, is_pm: true }) === 'Аня · Проект-менеджер'
+    && A.byLine({ ...mem, full_name: ' ' }) === 'Коллега');
+  ok('владелец — «Генеральный профиль · Студия», как в кабинете (_tgBy)', A.signedBy(own, { by: 'x' }, 'Студия').by === 'Генеральный профиль · Студия'
+    && A.byLine(own, '') === 'Генеральный профиль · Агентство');
+  ok('без поля by — не добавляем', !('by' in A.signedBy(mem, { title: 'X' }, 'Студия')));
+  ok('службе верим — подпись как пришла', A.signedBy(svc, { by: 'Бот' }, 'Студия').by === 'Бот');
+  ok('длинное имя — не больше 120 знаков', A.signedBy({ ...mem, full_name: 'Я'.repeat(200) }, { by: '' }).by.length === 120);
+  ok('отказ — по-русски', A.denyText('unauthorized') === 'войдите в кабинет заново — уведомление не ушло' && A.denyText('forbidden') === 'нет прав на это уведомление');
   ok('Bearer-токен из заголовка', A.bearer('Bearer abc') === 'abc' && A.bearer('bearer   abc') === 'abc' && A.bearer('Basic abc') === '' && A.bearer('') === '');
   ok('ключ службы — точное совпадение, пустой не подходит', A.sameStr('k1', 'k1') && !A.sameStr('k1', 'k2') && !A.sameStr('k1', 'k12') && !A.sameStr('', ''));
 

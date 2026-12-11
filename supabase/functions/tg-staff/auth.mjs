@@ -46,11 +46,26 @@ export function authorize(caller, recipient, eventType) {
   return { ok: true };
 }
 
-/* «Поставил / Отправил / Проверил» — имя берём у вызывающего, а не из запроса:
-   иначе можно подписать сообщение чужим именем. Службе верим. */
-export function signedBy(caller, data) {
+/* «Поставил / Отправил / Проверил» — подпись считаем по профилю вызывающего, а не
+   берём из запроса (иначе можно подписаться чужим именем). Правила — как у _tgBy в
+   кабинете: сотрудник — «Имя · Директор / · Проект-менеджер», остальные —
+   «Генеральный профиль · Агентство». Службе верим. */
+export function byLine(caller, agencyName) {
+  if (!caller || String(caller.role || "") !== "member")
+    return ("Генеральный профиль · " + (String(agencyName || "").trim() || "Агентство")).slice(0, 120);
+  let s = String(caller.full_name || "").trim() || "Коллега";
+  if (caller.is_director) s += " · Директор"; else if (caller.is_pm) s += " · Проект-менеджер";
+  return s.slice(0, 120);
+}
+export function signedBy(caller, data, agencyName) {
   if (!caller || caller.kind !== "user") return data;
   const out = { ...(data || {}) };
-  if ("by" in out) out.by = String(caller.full_name || "").slice(0, 80) || undefined;
+  if ("by" in out) out.by = byLine(caller, agencyName);
   return out;
+}
+
+/* Текст отказа — по-русски: его видит человек в кабинете. */
+export function denyText(why) {
+  return why === "unauthorized" ? "войдите в кабинет заново — уведомление не ушло"
+       : why === "unknown event" ? "неизвестное событие" : "нет прав на это уведомление";
 }

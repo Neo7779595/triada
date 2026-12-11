@@ -256,7 +256,8 @@ async function verifyInitData(initData: string): Promise<TgUser | null> {
   const want = hash.toLowerCase();
   const h1 = toHex(await hmacRaw(secret, dcsWithSig));
   const h2 = toHex(await hmacRaw(secret, dcsNoSig));
-  if (h1 !== want && h2 !== want) return null;
+  const same = (a: string, b: string) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+  if (!same(h1, want) && !same(h2, want)) return null;
   /* Подпись без даты не истекает никогда — такие не принимаем; старше суток или из будущего — тоже. */
   const authDate = Number(p.get("auth_date") ?? 0);
   const age = Date.now() / 1000 - authDate;

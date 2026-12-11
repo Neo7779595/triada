@@ -14,7 +14,8 @@ import {
   renderPending, renderTeam, renderHelp, renderDigest,
   progressOf, forecast, parsePlan, metricsOf, briefProgress,
 } from "./client.ts";
-import { tgWebhookSecret, sameStr } from "./secret.ts";
+import { tgWebhookSecret } from "./secret.ts";
+import { secretVerdict, acceptUpdate, privateMismatch } from "./gate.mjs";
 
 const TG_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const TG_API = "https://api.telegram.org/bot" + TG_BOT_TOKEN;
@@ -33,6 +34,9 @@ const UPSTREAM = SB_URL + "/functions/v1/tg-webhook";
 const SELF_URL = SB_URL + "/functions/v1/tg-client";
 
 const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+/* Отказывать и апдейтам без секрета. Включается секретом функций TG_REQUIRE_SECRET=1,
+   когда журнал показал «secret: ok» у живых апдейтов (иначе бот перестанет отвечать). */
+const REQUIRE_SECRET = Deno.env.get("TG_REQUIRE_SECRET") === "1";
 let WEBHOOK_SECRET: string | null = null;
 async function webhookSecret(): Promise<string> { return WEBHOOK_SECRET ||= await tgWebhookSecret(TG_BOT_TOKEN); }
 
@@ -544,13 +548,14 @@ Deno.serve(async (req) => {
      выводится из токена бота так же, как в tg-webhook. Чужой секрет — отказ.
      Без заголовка пока пропускаем и пишем в журнал «secret: none»: так видно,
      включён ли секрет у вебхука, — после этого апдейты без него закроем. */
-  const st = req.headers.get("x-telegram-bot-api-secret-token") || "";
-  if (st && !sameStr(st, await webhookSecret())) { console.log("[tg-client] secret: bad — отклонён"); return new Response("forbidden", { status: 401 }); }
-  console.log("[tg-client] secret: " + (st ? "ok" : "none"));
+  const verdict = secretVerdict(req.headers.get("x-telegram-bot-api-secret-token"), await webhookSecret());
+  console.log("[tg-client] secret: " + verdict);
+  if (!acceptUpdate(verdict, REQUIRE_SECRET)) return new Response("forbidden", { status: 401 });
 
   const raw = await req.text();
   let update: any;
   try { update = JSON.parse(raw); } catch { return OK(); }
+  if (privateMismatch(update)) { console.log("[tg-client] личный чат не совпадает с отправителем — пропущен"); return OK(); }
 
   try {
     if (await handleClient(update)) return OK();

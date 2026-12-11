@@ -3,7 +3,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
 import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText } from "./context.ts";
-import { tgWebhookSecret, sameStr } from "./secret.ts";
+import { tgWebhookSecret } from "./secret.ts";
+import { secretVerdict, acceptUpdate, privateMismatch } from "./gate.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<any>): void } | undefined;
 
@@ -923,20 +924,23 @@ async function webhookSecret(): Promise<string> { return WEBHOOK_SECRET ||= awai
    ещё не включён: всё работает как раньше, кроме решений по утверждению);
    "bad" — заголовок есть, но чужой. */
 async function fromTelegram(req: Request): Promise<"ok" | "none" | "bad"> {
-  const h = req.headers.get("x-telegram-bot-api-secret-token") || "";
-  if (!h) return "none";
-  return sameStr(h, await webhookSecret()) ? "ok" : "bad";
+  return secretVerdict(req.headers.get("x-telegram-bot-api-secret-token"), await webhookSecret()) as "ok" | "none" | "bad";
 }
+/* Отказывать и апдейтам без секрета — тем же секретом функций, что у tg-client. */
+const REQUIRE_SECRET = Deno.env.get("TG_REQUIRE_SECRET") === "1";
 
 serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
   const origin = await fromTelegram(req);
-  if (origin === "bad") { console.log("[webhook] отклонён запрос с чужим секретом"); return new Response("forbidden", { status: 401 }); }
+  if (!acceptUpdate(origin, REQUIRE_SECRET)) { console.log("[webhook] отклонён запрос: секрет " + origin); return new Response("forbidden", { status: 401 }); }
   /* Решение по утверждению — только из подтверждённого Telegram: иначе любой,
      кто знает Telegram-id утверждающего, мог бы «нажать» за него. */
   const trusted = origin === "ok";
   let update: any;
   try { update = await req.json(); } catch { return new Response("ok"); }
+  /* В личном чате номер чата равен номеру отправителя; иначе апдейт подделан —
+     ответ (задачи, контекст сотрудника) ушёл бы в чужой чат, а /stop отвязал бы чужой Telegram. */
+  if (privateMismatch(update)) { console.log("[webhook] личный чат не совпадает с отправителем — пропущен"); return new Response("ok"); }
 
   try {
     const cq = update.callback_query;

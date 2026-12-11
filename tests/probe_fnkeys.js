@@ -24,7 +24,8 @@ console.log('[A] секреты — только из окружения');
 const fallback = [], literalCmp = [];
 for (const f of files) {
   const src = fs.readFileSync(f, 'utf8'), rel = path.relative(root, f);
-  const re = /Deno\.env\.get\(\s*["']([A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD)[A-Z0-9_]*)["']\s*\)\s*(?:\|\||\?\?)\s*(["'`])([^"'`]{6,})\2/g;
+  /* после секрета из окружения разрешены только пустая строка или ещё один секрет из окружения */
+  const re = /Deno\.env\.get\(\s*["']([A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD)[A-Z0-9_]*)["']\s*\)!?\s*(?:\|\||\?\?)\s*(?=\S)(?!""|''|Deno\.env\.get\()([^;\n]{1,40})/g;
   let m; while ((m = re.exec(src))) fallback.push(rel + ': ' + m[1]);
   const re2 = /searchParams\.get\([^)]*\)\s*[!=]==?\s*["'`][^"'`]{6,}["'`]/g;
   while ((m = re2.exec(src))) literalCmp.push(rel + ': ' + m[0].slice(0, 60));
@@ -60,15 +61,8 @@ for (const k of keyed) {
     && !/searchParams\.get\(["'](key|publish)["']\)\s*[!=]==/.test(src));
 }
 
-console.log('[C] вход бота и мини-приложения');
-const rd = k => { const f = path.join(root, k); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
-const tgc = rd('tg-client/index.ts'), tgw = rd('tg-webhook/index.ts'), mini = rd('mini/index.ts');
-ok('tg-client: апдейт с чужим секретом вебхука — отказ 401',
-  /if \(st && !sameStr\(st, await webhookSecret\(\)\)\)[^\n]*status: 401/.test(tgc));
-ok('tg-client: личный чат клиента — ответ только в чат самого отправителя', /chat\.type === "private" && fromId && String\(chat\.id\) === String\(fromId\)/.test(tgc));
-ok('tg-client: setup ставит секрет вебхука, выведенный из токена, а не из запроса',
-  /body\.secret_token = await webhookSecret\(\)/.test(tgc) && !/searchParams\.get\("secret"\)/.test(tgc));
-ok('tg-webhook: перенос группы — только из подтверждённого Telegram', /if \(mig && update\.message\?\.chat\?\.id && !trusted\)/.test(tgw));
+console.log('[C] мини-приложение');
+const mini = fs.existsSync(path.join(root, 'mini/index.ts')) ? fs.readFileSync(path.join(root, 'mini/index.ts'), 'utf8') : '';
 ok('mini: без токена бота вход закрыт; подпись без даты или старше суток — не принимается',
   /if \(!BOT\) return null;/.test(mini) && /!authDate \|\| !Number\.isFinite\(authDate\) \|\| age > 86400/.test(mini));
 

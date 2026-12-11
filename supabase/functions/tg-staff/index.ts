@@ -16,7 +16,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildText, esc, DIV, tgCall, reviewKeyboard, canDecide, reviewCardData } from "./cards.ts";
-import { authorize, bearer, sameStr, signedBy } from "./auth.mjs";
+import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -51,22 +51,26 @@ async function enrichData(data: any, prof: any, eventType: string, direct: boole
   try {
     let taskRow: any = null;
     if (eventType === "review_request") {
-      /* Просьба проверить — особый случай. tg-staff вызывают с публичным
-         ключом, поэтому всё, что увидит утверждающий и по чему нажмёт кнопку,
+      /* Просьба проверить — особый случай. Запросу (даже от вошедшего коллеги)
+         не верим: всё, что увидит утверждающий и по чему нажмёт кнопку,
          берём только из базы: название, проект, этап, материалы. Присланное в
          запросе не печатаем, чужие файлы не подписываем. Задача — того же
          агентства, что получатель, иначе карточка без деталей и без кнопок. */
       return await enrichReview(data, prof, direct);
     }
+    /* Задачу и этап по id дотягиваем только из агентства адресата: чужой id в запросе
+       не повод печатать в Telegram подзадачи и материалы другого агентства. */
+    const sameAg = (row: any) => !!row && String(row.projects?.agency_id || "") === String(prof.agency_id || "");
     if (data.task_id) {
       const { data: t } = await sb.from("project_tasks")
-        .select("difficulty,priority,subtasks,attachments")
+        .select("difficulty,priority,subtasks,attachments, projects(agency_id)")
         .eq("id", data.task_id).maybeSingle();
-      taskRow = t;
+      taskRow = sameAg(t) ? t : null;
     } else if (data.stage_id) {
-      const { data: s } = await sb.from("project_stages")
-        .select("*")
+      const { data: s0 } = await sb.from("project_stages")
+        .select("*, projects(agency_id)")
         .eq("id", data.stage_id).maybeSingle();
+      const s = sameAg(s0) ? s0 : null;
       if (s) {
         if (data.difficulty == null && (s as any).difficulty) data.difficulty = (s as any).difficulty;
         if (data.priority == null && (s as any).priority) data.priority = (s as any).priority;
@@ -174,12 +178,12 @@ serve(async (req) => {
     try {
       const { data: u } = await sb.auth.getUser(token);
       if (u?.user?.id) {
-        const { data: cp } = await sb.from("profiles").select("id,full_name,role,agency_id,archived_at").eq("id", u.user.id).maybeSingle();
+        const { data: cp } = await sb.from("profiles").select("id,full_name,role,agency_id,archived_at,is_pm,is_director").eq("id", u.user.id).maybeSingle();
         if (cp) caller = { kind: "user", ...cp };
       }
     } catch (_) { caller = null; }
   }
-  if (!caller) return J({ ok: false, error: "unauthorized" }, 401);
+  if (!caller) return J({ ok: false, error: denyText("unauthorized") }, 401);
 
   // ★ Читаем archived_at — если сотрудник уволен, ничего не отправляем.
   const { data: prof } = await sb.from("profiles")
@@ -187,9 +191,13 @@ serve(async (req) => {
     .eq("id", profile_id).maybeSingle();
   /* Чужому агентству — отказ, и тот же отказ, если профиля нет: не подсказываем, какие id существуют. */
   const az = authorize(caller, prof, event_type);
-  if (!az.ok) return J({ ok: false, error: az.why }, az.why === "unauthorized" ? 401 : 403);
+  if (!az.ok) return J({ ok: false, error: denyText(az.why) }, az.why === "unauthorized" ? 401 : 403);
   if (!prof) return J({ ok: false, error: "profile not found" }, 404);
-  data = signedBy(caller, data);
+  if (caller.kind === "user") {
+    let agName = "";
+    if (caller.agency_id) { const { data: ag } = await sb.from("agencies").select("name").eq("id", caller.agency_id).maybeSingle(); agName = ag?.name || ""; }
+    data = signedBy(caller, data, agName);
+  }
   if (prof.archived_at) {
     // Сотрудник архивирован — доступ отозван. Логируем факт в outbox для аудита.
     await sb.from("telegram_outbox").insert({
