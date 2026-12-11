@@ -11,8 +11,9 @@
      t7 Готово · Карьера · создана 09.12 08:00, сделана 10.12 08:00, срок 09.12 — опоздала, 24 ч
      t8 Готово · Здоровье · создана 08.12 09:00, сделана 09.12 15:00, срок 09.12 15:00 — вовремя (минута в минуту), 30 ч
      t9 Готово · без сферы · создана 20.11, сделана 25.11 — только в 30 днях, 120 ч
-   Полоса: во входящих 2 · на сегодня 2 (t1, t4) · просрочено 2 (t3, t4) ·
-   сделано за 7 дней 3 (t5, t7, t8; неделя — с 00:00 4 декабря).
+   Полосы счётчиков над доской нет — место отдано доске. Просрочено 2 (t3, t4) —
+   значком на «Мой день»; t3 в «Готово» → 1, обратно → 2. Окно 1600×1000: колонки
+   тянутся до низа окна (не выше 960) и с таймером над панелью — без прокрутки.
    Статистика за 7 дней: сделано 3; создано 5 (t1 t3 t4 t7 t8), из них сделано 2 — 40%;
    вовремя 2 из 3 — 67%; медиана до выполнения 30 ч = «1 д 6 ч»; просрочено 2, открыто 4;
    по дням недели — ср 1, чт 1, пт 1; серия 2 дня (9 и 10), лучшая 2.
@@ -56,8 +57,12 @@ const seed = async () => {
   T('t8', { title: 'Тренировка', column_id: C('Готово'), category_id: G('Здоровье'), due_date: '2026-12-09', due_time: '15:00', created_at: '2026-12-08T09:00:00+05:00', completed_at: '2026-12-09T15:00:00+05:00', pos: 3072 });
   T('t9', { title: 'Налоги', column_id: C('Готово'), created_at: '2026-11-20T10:00:00+05:00', completed_at: '2026-11-25T10:00:00+05:00', pos: 4096 });
 };
-const strip = () => [...document.querySelectorAll('.pl-strip .px-ov-cell')].map(c => ({
-  l: c.querySelector('.px-ov-l').textContent.trim(), v: c.querySelector('.px-ov-v').textContent.trim() }));
+const layout = () => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
+  const segn = document.querySelector('.pl-tb .segm button .pl-segn');
+  return { strip: !!document.querySelector('.pl-strip, .pl-wrap .px-ov'), wrapTop: r('.pl-wrap').top, tbTop: r('.pl-tb').top, tbBot: r('.pl-tb').bottom,
+    boardTop: r('.pl-board').top, ih: innerHeight, scroll: (c => c.scrollHeight - c.clientHeight)(document.getElementById('content-ag')), cols: [...document.querySelectorAll('.pl-col')].map(c => Math.round(c.getBoundingClientRect().bottom)),
+    gaps: [...document.querySelectorAll('.pl-col')].map(c => Math.round(c.getBoundingClientRect().bottom - c.querySelector('.pl-body').getBoundingClientRect().bottom)),
+    over: segn ? segn.textContent.replace(/\D/g, '') : null, overLbl: segn ? segn.textContent.trim() : null }; };
 const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')].find(c => c.querySelector('.pl-cname').textContent === name);
   return col ? [...col.querySelectorAll('.pl-card')].map(c => c.dataset.tid) : null; };
 
@@ -109,14 +114,32 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('выбрали GTD — доска из шаблона GTD', B.calls.length === 1 && B.calls[0][1] === 'gtd' && JSON.stringify(B.cols) === '["Входящие","Следующие","Жду","Когда-нибудь","Готово"]', B);
   ok('«готово» помечена только последняя колонка', JSON.stringify(B.done) === '[false,false,false,false,true]', B.done);
 
-  console.log('\n[C] полоса показателей');
+  console.log('\n[C] доске — всё место');
   await page.evaluate(async ([s, now]) => {
     await (0, eval)('(' + s + ')')(); PL.nowOverride = now; PL.view = 'board'; PL.fCat = 'all'; PL.fDue = 'all'; PL.q = '';
     await plLoad(true); plPaint();
   }, [seed.toString(), NOW]);
-  const S = await page.evaluate('(' + strip + ')()');
-  ok('во входящих 2, на сегодня 2, просрочено 2, сделано за 7 дней 3',
-    JSON.stringify(S.map(x => x.v)) === '["2","2","2","3"]', S);
+  const S = await page.evaluate('(' + layout + ')()');
+  ok('полосы счётчиков над доской нет', !S.strip, S);
+  ok('панель — первой в разделе, доска — сразу под ней', S.tbTop === S.wrapTop && S.boardTop - S.tbBot <= 16, S);
+  ok('колонки тянутся до низа окна — бросить задачу можно в любое место колонки', S.cols.length === 4 && S.cols.every(b => b >= S.ih - 40 && b <= S.ih), S);
+  ok('просроченное не потерялось: «Мой день» с отметкой 2', S.over === '2' && /просрочено/i.test(S.overLbl), S);
+  ok('и прокрутки нет — всё помещается в окно', S.scroll === 0, S);
+  ok('список карточек доходит до низа колонки — пустой полосы под ним нет', S.gaps.every(g => g >= 0 && g <= 2), S.gaps);
+  const SO = await page.evaluate(async (L) => {
+    const inb = __plDB.cols.find(c => c.kind === 'inbox').id;
+    for (let i = 0; i < 30; i++) __plDB.tasks.push({ id: 'x' + i, title: 'Дело ' + i, column_id: inb, pos: 9000 + i, subtasks: [], links: [], description: null, due_date: null, due_time: null,
+      priority: null, difficulty: null, category_id: null, completed_at: null, created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00' });
+    await plLoad(true); plPaint();
+    const r = (0, eval)('(' + L + ')')(); const b = document.querySelector('.pl-col .pl-body'); r.inner = b.scrollHeight > b.clientHeight;
+    __plDB.tasks = __plDB.tasks.filter(t => !/^x\d+$/.test(t.id)); await plLoad(true); plPaint(); return r;
+  }, layout.toString());
+  ok('30 дел во «Входящих» — колонка листается сама, до низа окна, страница не растёт',
+    SO.inner && SO.scroll === 0 && SO.cols[0] >= SO.ih - 40 && SO.cols[0] <= SO.ih && SO.gaps[0] <= 2, SO);
+  const ST = await page.evaluate(async (L) => { await plTimerStart('t2'); await new Promise(z => setTimeout(z, 100));
+    const r = (0, eval)('(' + L + ')')(); r.bar = !!document.querySelector('.pl-tbar'); await plTimerStop(); return r; }, layout.toString());
+  ok('идёт таймер — полоса над панелью, а колонки всё так же до низа и без прокрутки',
+    ST.bar && ST.scroll === 0 && ST.cols.every(b => b >= ST.ih - 40 && b <= ST.ih), ST);
   const C0 = await page.evaluate(() => ({ over: [...document.querySelectorAll('.pl-card.over')].map(c => c.dataset.tid).sort(),
     done: [...document.querySelectorAll('.pl-card.done')].map(c => c.dataset.tid).sort(),
     hidden: (document.querySelector('.pl-more') || {}).textContent || '' }));
@@ -170,7 +193,9 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     await plMoveTask('t1', C('Готово'), 't5', 't6');
     const t1 = __plDB.tasks.find(t => t.id === 't1');
     r.pos = t1.pos; r.done = !!t1.completed_at; r.card = !!document.querySelector('.pl-card.done[data-tid="t1"]');
-    r.week = [...document.querySelectorAll('.pl-strip .px-ov-v')][3].textContent;
+    const segn = () => ((document.querySelector('.pl-tb .segm .pl-segn') || {}).textContent || '').trim();
+    await plMoveTask('t3', C('Готово'), null, null); r.overDone = segn();
+    await plMoveTask('t3', C('Сегодня'), null, 't4'); r.overBack = segn();
     await plMoveTask('t1', C('Сегодня'), null, null);
     r.back = __plDB.tasks.find(t => t.id === 't1').completed_at;
     r.order = [...document.querySelectorAll('.pl-col')].find(c => c.querySelector('.pl-cname').textContent === 'Сегодня')
@@ -179,7 +204,8 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   });
   ok('между двумя сделанными — позиция посередине (0 и 1024 → 512)', F.pos === 512, F);
   ok('в «Готово» — задача сделана (дату ставит база), карточка зачёркнута', F.done && F.card, F);
-  ok('и счётчик «сделано за 7 дней» стал 4', F.week === '4', F.week);
+  ok('просроченная t3 сделана — на «Мой день» просрочено 1 (осталась t4), вернули — снова 2',
+    /^,?\s*просрочено\s*1$/.test(F.overDone) && /^,?\s*просрочено\s*2$/.test(F.overBack), F);
   ok('вернули в «Сегодня» — снова не сделана, встала первой', F.back === null && F.order === 't1,t3,t4', F);
   /* настоящее перетаскивание мышью */
   const drop = await page.evaluate(() => { const col = [...document.querySelectorAll('.pl-col')].find(c => c.querySelector('.pl-cname').textContent === 'В работе'); return col.dataset.col; });

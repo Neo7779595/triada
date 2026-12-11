@@ -93,10 +93,19 @@ const NOW = '2026-12-10T12:00:00+05:00';
 
   console.log('[A] вид «Мой день»');
   const A = await page.evaluate(async () => {
-    const segs = [...document.querySelectorAll('.pl-tb .segm button')].map(b => b.textContent.trim());
+    const segs = [...document.querySelectorAll('.pl-tb .segm button')].map(b => b.childNodes[0].textContent.trim());
     document.querySelector('.pl-tb .segm button').click(); await new Promise(z => setTimeout(z, 200));
-    return { segs, view: PL.view, shown: !!document.querySelector('.pl-myday') };
+    const h = document.querySelector('.pl-dhead').getBoundingClientRect(), pl = document.querySelector('.pl-dplan').getBoundingClientRect();
+    const lastOpen = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].pop(), dh = document.querySelector('.pl-dplan .pl-ddoneh');
+    const doneGap = lastOpen && dh ? Math.round(dh.getBoundingClientRect().top - lastOpen.getBoundingClientRect().bottom) : null;
+    const n = document.querySelector('.pl-tb .segm button .pl-segn');
+    return { segs, view: PL.view, shown: !!document.querySelector('.pl-myday'), head: Math.round(h.height), planBot: Math.round(pl.bottom), ih: innerHeight,
+      over: n ? n.textContent.trim() : null, doneGap };
   });
+  ok('«Сделано» — сразу под планом, а не внизу карточки', A.doneGap !== null && A.doneGap <= 40, A.doneGap);
+  ok('шапка «Мой день» — одной строкой, не выше 60 px (10+36+10 и рамка)', A.head <= 60, A.head);
+  ok('«План на сегодня» тянется до низа окна', A.planBot >= A.ih - 40, A);
+  ok('на «Мой день» — сколько просрочено: d5 и d6 → 2', /^,?\s*просрочено\s*2$/i.test(A.over || ''), A.over);
   ok('переключатель вида: «Мой день», «Доска», «Статистика»', JSON.stringify(A.segs) === JSON.stringify(['Мой день', 'Доска', 'Статистика']), A);
   ok('«Мой день» открывается', A.view === 'day' && A.shown, A);
   let V = await view();
