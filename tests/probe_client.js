@@ -382,18 +382,21 @@ const setup = (TASK_TITLE) => {
      так проверяется ровно тот payload, который уйдёт в продакшне. */
   const verdict = await page.evaluate(async () => {
     window.__fetch0 = window.fetch; window.__net = [];
+    /* как в бою: человек вошёл — у клиента Supabase есть сессия с токеном входа */
+    SB.auth = SB.auth || {}; SB.auth.getSession = async () => ({ data: { session: { access_token: 'user-jwt' } }, error: null });
     window.fetch = async (u, o) => { let b = null; try { b = JSON.parse((o && o.body) || 'null'); } catch (_) {}
-      window.__net.push({ u: String(u), b });
+      window.__net.push({ u: String(u), b, au: (o && o.headers && (o.headers.Authorization || o.headers.authorization)) || '' });
       return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }); };
     const staff = () => window.__net.filter(x => /tg-staff/.test(x.u)).map(x => x.b);
     const T = PROJECTS[0]._tasks[0];
     T.assignee_id = 'm1'; T.status = 'review'; window.__net = [];
-    await window.__realMove('t1', 'done');
+    await window.__realMove('t1', 'done'); await new Promise(z => setTimeout(z, 60));   // уведомление уходит асинхронно, после токена входа
     const okDone = staff()[0] || null;
     T.status = 'review'; window.__net = [];
-    await window.__realMove('t1', 'active');
+    await window.__realMove('t1', 'active'); await new Promise(z => setTimeout(z, 60));   // уведомление уходит асинхронно, после токена входа
     const okBack = staff()[0] || null;
-    return { okDone, okBack };
+    const auth = window.__net.filter(x => /tg-staff/.test(x.u)).map(x => x.au);
+    return { okDone, okBack, auth };
   });
   console.log('    приняли: ' + JSON.stringify(verdict.okDone));
   console.log('    вернули: ' + JSON.stringify(verdict.okBack && { to: verdict.okBack.profile_id, st: verdict.okBack.data.status }));
@@ -403,17 +406,30 @@ const setup = (TASK_TITLE) => {
     && verdict.okDone.data.stage_name === 'СЦЕНАРИИ' && /task=t1/.test(verdict.okDone.data.link || ''), verdict.okDone && verdict.okDone.data);
   ok('задачу вернули — исполнителю ушло', verdict.okBack && verdict.okBack.profile_id === 'm1'
     && verdict.okBack.data.status === 'changes', verdict.okBack);
+  ok('в tg-staff уходит токен входа человека, а не публичный ключ сайта',
+    verdict.auth.length > 0 && verdict.auth.every(a => a === 'Bearer user-jwt'), verdict.auth);
+  const noSess = await page.evaluate(async () => {
+    const keep = SB.auth.getSession;
+    SB.auth.getSession = async () => ({ data: { session: null }, error: null });   // вышли из кабинета / сессия истекла
+    const T = PROJECTS[0]._tasks[0]; T.assignee_id = 'm1'; T.status = 'review'; window.__net = [];
+    await window.__realMove('t1', 'done');
+    await new Promise(z => setTimeout(z, 60));
+    const n = window.__net.filter(x => /tg-staff/.test(x.u)).length;
+    SB.auth.getSession = keep;
+    return { n };
+  });
+  ok('без сессии в tg-staff не уходит ничего — ни с публичным ключом, ни без', noSess.n === 0, noSess);
   const quiet = await page.evaluate(async () => {
     const staff = () => window.__net.filter(x => /tg-staff/.test(x.u)).length;
     const T = PROJECTS[0]._tasks[0];
     T.assignee_id = 'u1'; T.status = 'review'; window.__net = [];        // проверяю свою же задачу
-    await window.__realMove('t1', 'done');
+    await window.__realMove('t1', 'done'); await new Promise(z => setTimeout(z, 60));   // уведомление уходит асинхронно, после токена входа
     const self = staff();
     T.assignee_id = 'm1'; T.status = 'active'; window.__net = [];        // обычный перенос, не с утверждения
-    await window.__realMove('t1', 'done');
+    await window.__realMove('t1', 'done'); await new Promise(z => setTimeout(z, 60));   // уведомление уходит асинхронно, после токена входа
     const plain = staff();
     T.status = 'wait'; window.__net = [];
-    await window.__realMove('t1', 'active');
+    await window.__realMove('t1', 'active'); await new Promise(z => setTimeout(z, 60));   // уведомление уходит асинхронно, после токена входа
     const other = staff();
     if (window.__fetch0) window.fetch = window.__fetch0;
     return { self, plain, other };
