@@ -172,6 +172,17 @@ const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
     JSON.stringify(D1.calls) === '[["tgSet",true]]' && D1.toast === 'Сводка включена: придёт утром, если есть дела, — в Telegram с номером чата на …111' && D1.focus === 'pl-tg', D1);
   const D1b = await btn();
   ok('…кнопка показывает «включено» и куда приходит', D1b.pressed === 'true' && D1b.on && /…111/.test(D1b.tip), D1b);
+  /* В «Моём дне» — карточка «Сводка в Telegram» с переключателем: выключили и включили с клавиатуры — в базу false, потом true,
+     подпись «Выключена» → «Включена», карточка перерисована, фокус на переключателе */
+  const DC = await page.evaluate(async () => { plSetView('day'); await new Promise(z => setTimeout(z, 100)); __plCalls.length = 0;
+    const st = () => { const e = document.getElementById('pl-tg'); return { inCard: !!(e && e.closest('#pl-tgcard')), role: e && e.getAttribute('role'),
+      checked: e && e.getAttribute('aria-checked'), lbl: e ? e.textContent.trim() : '', focus: document.activeElement === e }; };
+    const r = { a: st() }; const e = document.getElementById('pl-tg'); e.focus(); e.click(); await new Promise(z => setTimeout(z, 120)); r.b = st();
+    document.getElementById('pl-tg').click(); await new Promise(z => setTimeout(z, 120)); r.c = st();
+    r.calls = __plCalls.filter(c => c[0] === 'tgSet'); plSetView('board'); await new Promise(z => setTimeout(z, 100)); return r; });
+  ok('«Мой день»: переключатель в карточке — «Включена» → «Выключена» → «Включена», в базу false и true, фокус остаётся',
+    DC.a.inCard && DC.a.role === 'switch' && DC.a.checked === 'true' && DC.a.lbl === 'Включена' && DC.b.lbl === 'Выключена' && DC.b.checked === 'false' && DC.b.focus
+    && DC.c.lbl === 'Включена' && DC.c.focus && JSON.stringify(DC.calls) === '[["tgSet",false],["tgSet",true]]', DC);
   const D2 = await page.evaluate(async () => { window.__toasts = []; __plCalls.length = 0;
     document.getElementById('pl-tg').click(); await new Promise(z => setTimeout(z, 120));
     return { calls: __plCalls.filter(c => c[0] === 'tgSet'), toast: window.__toasts.join(' | ') }; });

@@ -58,8 +58,8 @@ const seed = async () => {
   T('t9', { title: 'Налоги', column_id: C('Готово'), created_at: '2026-11-20T10:00:00+05:00', completed_at: '2026-11-25T10:00:00+05:00', pos: 4096 });
 };
 const layout = () => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
-  const segn = document.querySelector('.pl-tb .segm button .pl-segn');
-  return { strip: !!document.querySelector('.pl-strip, .pl-wrap .px-ov'), wrapTop: r('.pl-wrap').top, tbTop: r('.pl-tb').top, tbBot: r('.pl-tb').bottom,
+  const segn = document.querySelector('.pl-vsegm button .pl-segn');
+  return { strip: !!document.querySelector('.pl-strip, .pl-wrap .px-ov'), wrapTop: r('.pl-wrap').top, headTop: r('.pl-head').top, headBot: r('.pl-head').bottom, tbTop: r('.pl-tb').top, tbBot: r('.pl-tb').bottom,
     boardTop: r('.pl-board').top, ih: innerHeight, scroll: (c => c.scrollHeight - c.clientHeight)(document.getElementById('content-ag')), cols: [...document.querySelectorAll('.pl-col')].map(c => Math.round(c.getBoundingClientRect().bottom)),
     gaps: [...document.querySelectorAll('.pl-col')].map(c => Math.round(c.getBoundingClientRect().bottom - c.querySelector('.pl-body').getBoundingClientRect().bottom)),
     over: segn ? segn.textContent.replace(/\D/g, '') : null, overLbl: segn ? segn.textContent.trim() : null }; };
@@ -121,7 +121,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   }, [seed.toString(), NOW]);
   const S = await page.evaluate('(' + layout + ')()');
   ok('полосы счётчиков над доской нет', !S.strip, S);
-  ok('панель — первой в разделе, доска — сразу под ней', S.tbTop === S.wrapTop && S.boardTop - S.tbBot <= 16, S);
+  ok('шапка раздела — первой, под ней панель, доска — сразу под панелью', S.headTop === S.wrapTop && S.tbTop >= S.headBot && S.boardTop - S.tbBot <= 16, S);
   ok('колонки тянутся до низа окна — бросить задачу можно в любое место колонки', S.cols.length === 4 && S.cols.every(b => b >= S.ih - 40 && b <= S.ih), S);
   ok('просроченное не потерялось: «Мой день» с отметкой 2', S.over === '2' && /просрочено/i.test(S.overLbl), S);
   ok('и прокрутки нет — всё помещается в окно', S.scroll === 0, S);
@@ -186,10 +186,38 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     /^"?Onest/.test(TH.text) && /^"?Unbounded/.test(TH.ct) && /^"?Unbounded/.test(TH.clock), TH);
   ok('«Мой день»: итог дня — плашка акцента, процент — Unbounded', TH.dhead === AV && /^"?Unbounded/.test(TH.dpct), TH);
   ok('«Статистика»: акцент — только у плитки «Сделано», цифры — Unbounded',
-    TH.kpis.length === 6 && TH.kpis[0][0] === 'Сделано' && TH.kpis[0][1] === AV && TH.kpis.slice(1).every(x => x[1] !== AV) && /^"?Unbounded/.test(TH.kpiv), TH.kpis);
+    TH.kpis.length === 5 && TH.kpis[0][0] === 'Сделано за период' && TH.kpis[0][1] === AV && TH.kpis.slice(1).every(x => x[1] !== AV) && /^"?Unbounded/.test(TH.kpiv), TH.kpis);
   ok('на плашке акцента текст тёмный: часы таймера, процент дня, число «Сделано»', TH.clockC === INK && TH.dpctC === INK && TH.kpivC === INK, TH);
   ok('колонка сверх лимита выделена рамкой', TH.wipOver, TH.wipOver);
   ok('просроченная карточка не теряет красную рамку при наведении', ov0 === ov1, [ov0, ov1]);
+
+  /* Доска как в макете. «Сегодня» с лимитом 5: в ней t3, t4 → «02/5», «Лимит 5 — место ещё есть», полоска 2/5 = 40 %.
+     «Входящие»: t1, t2 → «02», «Разберите — перетащите в работу». «В работе» пуста → «00», без подсказки.
+     «Готово»: t5…t9 → «05»; сделаны с 04.12 00:00 по сейчас — t5, t7, t8 → «За 7 дней — 3».
+     Приоритет словами: t4 «важно и срочно» → «Срочно и важно», t1 «важно» → «Важно». Серия — 9 и 10 декабря → «Серия 2 дня». */
+  const BD = await page.evaluate(async () => {
+    const col = __plDB.cols.find(c => c.name === 'Сегодня'); col.wip_limit = 5;
+    __plDB.tasks.find(t => t.id === 't4').priority = 'urgent_important'; __plDB.tasks.find(t => t.id === 't1').priority = 'important';
+    await plLoad(true); plPaint();
+    const cols = [...document.querySelectorAll('.pl-col')].map(c => [c.querySelector('.pl-cname').textContent, c.querySelector('.pk-col-h .ct').textContent,
+      (c.querySelector('.pl-chint') || {}).textContent || '', c.querySelector('.pl-cbar i') ? c.querySelector('.pl-cbar i').style.width : '']);
+    const prio = id => (document.querySelector('.pl-card[data-tid="' + id + '"] .pl-prio') || {}).textContent || '';
+    const r = { cols, p4: prio('t4'), p1: prio('t1'), p2: prio('t2'), h1: document.querySelector('.pl-h1').textContent,
+      eyebrow: document.querySelector('.pl-eyebrow').textContent.replace(/\s+/g, ' ').trim(), streak: (document.querySelector('.pl-streak') || {}).textContent || '',
+      qbar: !!document.querySelector('.pl-tb .pl-qbar #pl-qadd'), qInCol: !!document.querySelector('.pl-col #pl-qadd') };
+    col.wip_limit = null; __plDB.tasks.find(t => t.id === 't4').priority = null; __plDB.tasks.find(t => t.id === 't1').priority = null;
+    await plLoad(true); plPaint(); return r; });
+  ok('колонки: крупный счёт двумя цифрами, подсказка, полоска лимита — по числам выше',
+    JSON.stringify(BD.cols) === JSON.stringify([['Входящие', '02', 'Разберите — перетащите в работу', ''], ['Сегодня', '02/5', 'Лимит 5 — место ещё есть', '40%'], ['В работе', '00', '', ''], ['Готово', '05', 'За 7 дней — 3', '']]), BD.cols);
+  ok('приоритет на карточке — словами: «Срочно и важно», «Важно»; без приоритета — ничего', BD.p4 === 'Срочно и важно' && BD.p1 === 'Важно' && BD.p2 === '', BD);
+  ok('шапка доски: «Планёрка», «четверг · 10 декабря», «Видите только вы», «Серия 2 дня»',
+    BD.h1 === 'Планёрка' && BD.eyebrow === 'четверг · 10 декабря Видите только вы' && BD.streak === 'Серия 2 дня', BD);
+  ok('быстрая запись — широкой строкой в панели над доской, а не в колонке', BD.qbar && !BD.qInCol, BD);
+  const SQ = await page.evaluate(async () => { const r = { before: !!document.getElementById('pl-q') };
+    document.querySelector('.pl-tb .pl-ibtn[aria-label="Поиск по задачам"]').click(); await new Promise(z => setTimeout(z, 50));
+    const q = document.getElementById('pl-q'); r.open = !!q; r.focus = document.activeElement === q;
+    plResetFilters(); await new Promise(z => setTimeout(z, 50)); r.closed = !document.getElementById('pl-q'); return r; });
+  ok('поиск — значком: нажали — поле открылось и в фокусе; «Сбросить» сворачивает обратно', !SQ.before && SQ.open && SQ.focus && SQ.closed, SQ);
   const C0 = await page.evaluate(() => ({ over: [...document.querySelectorAll('.pl-card.over')].map(c => c.dataset.tid).sort(),
     done: [...document.querySelectorAll('.pl-card.done')].map(c => c.dataset.tid).sort(),
     hidden: (document.querySelector('.pl-more') || {}).textContent || '' }));
@@ -243,7 +271,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     await plMoveTask('t1', C('Готово'), 't5', 't6');
     const t1 = __plDB.tasks.find(t => t.id === 't1');
     r.pos = t1.pos; r.done = !!t1.completed_at; r.card = !!document.querySelector('.pl-card.done[data-tid="t1"]');
-    const segn = () => ((document.querySelector('.pl-tb .segm .pl-segn') || {}).textContent || '').trim();
+    const segn = () => ((document.querySelector('.pl-vsegm .pl-segn') || {}).textContent || '').trim();
     await plMoveTask('t3', C('Готово'), null, null); r.overDone = segn();
     await plMoveTask('t3', C('Сегодня'), null, 't4'); r.overBack = segn();
     await plMoveTask('t1', C('Сегодня'), null, null);
@@ -426,17 +454,16 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   const K = await page.evaluate(() => {
     const s7 = plStats(plNow(), 7), s30 = plStats(plNow(), 30);
     plSetView('stats'); plSetPeriod(7);
-    const kpis = [...document.querySelectorAll('.pl-kpi')].map(k => k.querySelector('.pl-kpi-v').textContent.trim());
-    const ctx = [...document.querySelectorAll('.pl-kpi')].map(k => k.querySelector('.pl-kpi-c').textContent.trim());
-    return { s7: Object.assign({}, s7, { byCat: undefined, byDay: s7.byDay.length }), byCat: s7.byCat, s30: { done: s30.done, created: s30.created, cd: s30.createdDone, lead: s30.lead }, kpis, ctx };
+    const kp = {}; document.querySelectorAll('.pl-kpi').forEach(k => { kp[k.querySelector('.pl-kpi-l').textContent.trim()] = { v: k.querySelector('.pl-kpi-v').textContent.trim(), c: k.querySelector('.pl-kpi-c').textContent.trim() }; });
+    return { s7: Object.assign({}, s7, { byCat: undefined, byDay: s7.byDay.length }), byCat: s7.byCat, s30: { done: s30.done, created: s30.created, cd: s30.createdDone, lead: s30.lead }, kp };
   });
   ok('за 7 дней сделано 3', K.s7.done === 3, K.s7);
-  ok('создано 5, из них сделано 2 — 40%', K.s7.created === 5 && K.s7.createdDone === 2 && /40%/.test(K.ctx[1]), K);
-  ok('вовремя 2 из 3 со сроком — 67% (минута в минуту — вовремя)', K.s7.onTime === 2 && K.s7.withDue === 3 && K.kpis[2] === '67%', K);
-  ok('медиана до выполнения 30 ч — «1 д 6 ч»', K.s7.lead === 30 * 36e5 && K.kpis[3] === '1 д 6 ч', K);
+  ok('плитка «Сделано за период» — 3; под ней «Создано 5, из них сделано 2 — 40%»', K.s7.created === 5 && K.s7.createdDone === 2 && K.kp['Сделано за период'].v === '3' && K.kp['Сделано за период'].c === 'Создано 5, из них сделано 2 — 40%', K);
+  ok('вовремя 2 из 3 со сроком — 67% (минута в минуту — вовремя)', K.s7.onTime === 2 && K.s7.withDue === 3 && K.kp['Вовремя'].v === '67%', K);
+  ok('медиана до выполнения 30 ч — «1 д 6 ч»', K.s7.lead === 30 * 36e5 && K.kp['До выполнения'].v === '1 д 6 ч', K);
   ok('просрочено 2, открыто 4', K.s7.overdue === 2 && K.s7.open === 4, K.s7);
   ok('по дням недели: ср 1, чт 1, пт 1', JSON.stringify(K.s7.byWd) === '[0,0,1,1,1,0,0]', K.s7.byWd);
-  ok('серия 2 дня, лучшая 2', K.s7.streak === 2 && K.s7.best === 2 && /^2 дня$/.test(K.kpis[5]), K);
+  ok('серия 2 дня, лучшая 2', K.s7.streak === 2 && K.s7.best === 2 && /^2 дня$/.test(K.kp['Серия'].v), K);
   ok('по сферам: Карьера 2 сделано / 1 открыта, Здоровье 1 / 1, Семья 0 / 1, без сферы 0 / 1',
     JSON.stringify(Object.keys(K.byCat).map(k => [k === '_none' ? 'none' : 'x', K.byCat[k].done, K.byCat[k].open]).sort()) === JSON.stringify([['none', 0, 1], ['x', 0, 1], ['x', 1, 1], ['x', 2, 1]]), K.byCat);
   ok('последние 7 дней — 7 столбиков', K.s7.byDay === 7, K.s7.byDay);
@@ -446,14 +473,18 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     plSetView('stats'); plSetPeriod(7);
     const bars = [...document.querySelectorAll('.pl-bar')].map(b => [b.querySelector('.pl-bar-n').textContent.replace(/^\S+\s/, ''), b.querySelector('.pl-bar-v').textContent, b.querySelector('.pl-bar-o').textContent]);
     const wd = [...document.querySelectorAll('.pl-col-bar .pl-cb-v')].map(e => e.textContent).join(',');
+    const sum = ((document.querySelector('.pl-st-sum') || {}).textContent || '').trim(), max = [...document.querySelectorAll('.pl-col-bar.max .pl-cb-n')].map(e => e.textContent).join(',');
     const dur = [47.6 * 36e5, (23 * 60 + 58) * 6e4, 90 * 6e4, 30e3, 30 * 36e5].map(plFmtDur);
     PL.nowOverride = '2026-12-10T10:00:00+05:00'; const morning = plStats(plNow(), 7); PL.nowOverride = '2026-12-10T12:00:00+05:00';
-    return { all: [all.done, all.created, all.createdDone], d90: [d90.done, d90.created], bars, wd, dur, morning: [morning.streak, morning.best] };
+    return { all: [all.done, all.created, all.createdDone], d90: [d90.done, d90.created], bars, wd, sum, max, dur, morning: [morning.streak, morning.best] };
   });
   ok('«всё время» и 90 дней: сделано 5, создано 9', JSON.stringify(K2.all) === '[5,9,5]' && JSON.stringify(K2.d90) === '[5,9]', K2);
   ok('на экране — полосы сфер: Карьера 2 / 1 откр., Здоровье 1 / 1, Семья 0 / 1, без сферы 0 / 1',
     JSON.stringify(K2.bars) === JSON.stringify([['Карьера', '2', '1 откр.'], ['Здоровье', '1', '1 откр.'], ['Семья', '0', '1 откр.'], ['сферы', '0', '1 откр.']]), K2.bars);
   ok('на экране — дни недели: 0,0,1,1,1,0,0', K2.wd === '0,0,1,1,1,0,0', K2.wd);
+  /* за 7 дней сделано 3: Карьера 2, Здоровье 1 → «Карьера и Здоровье — 100% сделанного за период»; дни недели все по 1 — выделены ср, чт, пт */
+  ok('под балансом — вывод: «Карьера и Здоровье — 100% сделанного за период.»', K2.sum === 'Карьера и Здоровье — 100% сделанного за период.', K2.sum);
+  ok('лучшие дни недели выделены: ср, чт, пт', K2.max === 'Ср,Чт,Пт', K2.max);
   ok('длительности: 47,6 ч → «2 д», 23 ч 58 мин → «1 д», 90 мин → «1,5 ч», 30 с → «1 мин», 30 ч → «1 д 6 ч»',
     JSON.stringify(K2.dur) === JSON.stringify(['2 д', '1 д', '1,5 ч', '1 мин', '1 д 6 ч']), K2.dur);
   ok('утром, в 10:00, серия и лучшая серия — по 2 (сегодняшний день считается с полуночи)', JSON.stringify(K2.morning) === '[2,2]', K2.morning);
