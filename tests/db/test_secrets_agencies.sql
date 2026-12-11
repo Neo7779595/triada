@@ -28,6 +28,14 @@ select t19('select * — отказ: всё скрытое только явны
 select pg_temp.as_('00000000-0000-0000-0000-00000000a9e1');
 select t19('сотрудник не читает пароль владельца', refused($q$select access_pass from agencies$q$));
 select t19('сотруднику без права на команду код группы не отдаётся', agency_team_code() is null);
+reset role;
+update profiles set permissions = '{"team": {"view": true, "edit": true}}' where id = '00000000-0000-0000-0000-00000000a9e1';
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000a9e1');
+select t19('сотрудник, который ведёт команду, код получает', agency_team_code() = 'TEAM-ABCD', agency_team_code());
+reset role;
+update profiles set archived_at = now() where id = '00000000-0000-0000-0000-00000000a9e1';
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000a9e1');
+select t19('…а уволенный — уже нет', agency_team_code() is null);
 select pg_temp.as_('00000000-0000-0000-0000-00000000a9a1');
 select t19('и сам владелец из кабинета — тоже (пароль — только у служебных функций)', refused($q$select access_pass from agencies$q$));
 select t19('владелец получает код командной группы функцией', agency_team_code() = 'TEAM-ABCD', agency_team_code());

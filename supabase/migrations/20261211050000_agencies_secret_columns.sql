@@ -38,6 +38,7 @@ create or replace function public.agency_team_code() returns text
 language sql stable security definer set search_path to public, pg_temp as $$
   select a.tg_team_code from public.agencies a
   where a.id = public.my_agency()
+    and exists (select 1 from public.profiles p where p.id = auth.uid() and p.archived_at is null and p.role::text <> 'client')
     and (public.my_role() = 'agency_owner' or public.is_super() or coalesce(public.can_edit('team'), false))
 $$;
 revoke all on function public.agency_team_code() from public, anon;
