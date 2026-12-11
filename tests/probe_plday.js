@@ -262,9 +262,27 @@ const NOW = '2026-12-10T12:00:00+05:00';
     proj: [...document.querySelectorAll('.pl-wrow .pl-wproj')].map(e => e.textContent.trim()), chk: !!document.querySelector('.pl-wrow .pl-dchk') }));
   ok('свои рабочие задачи по сроку сегодня и просроченные: w2, потом w1', JSON.stringify(V.work) === '["w2","w1"]', V);
   ok('запрос — за этого человека и сегодняшний день', E1.call && E1.call[1] === 'u1' && E1.call[2] === '2026-12-10', E1);
-  ok('у просроченной — «просрочено · 8 дек», у сегодняшней — «сегодня · 15:00»; проекты подписаны', JSON.stringify(E1.lbl) === JSON.stringify(['просрочено · 8 дек', 'сегодня · 15:00'])
+  ok('у просроченной — «просрочено · 8 дек», у сегодняшней — время «15:00» (решение владельца: карточка как в плане); проекты подписаны', JSON.stringify(E1.lbl) === JSON.stringify(['просрочено · 8 дек', '15:00'])
     && JSON.stringify(E1.proj) === JSON.stringify(['Проект Б', 'Проект А']), E1);
   ok('отметить рабочую здесь нельзя — только открыть', !E1.chk, E1);
+  /* шапка блока — одно слово-заголовок в одну строку, без пояснения; карточка — как строка плана: проект, название, срок справа */
+  const EH = await page.evaluate(() => { const h = document.querySelector('.pl-dwork .pl-dh'), sp = h.querySelector('span'), w = document.querySelector('.pl-wrow[data-wid="w2"]');
+    const r = x => x.getBoundingClientRect(), d = w.querySelector('.pl-wdue');
+    return { txt: h.textContent.trim(), em: !!h.querySelector('em'), oneLine: r(sp).height <= parseFloat(getComputedStyle(sp).lineHeight) * 1.3,
+      dueRight: r(d).left > r(w.querySelector('.pl-wttl')).right, card: getComputedStyle(w).borderTopWidth !== '0px',
+      overStripe: getComputedStyle(w).boxShadow.indexOf('inset') >= 0 }; });
+  ok('«По работе» — одной строкой, без «только просмотр · отмечаются в операционке»', EH.txt === 'По работе' && !EH.em && EH.oneLine, EH);
+  ok('рабочая задача — карточкой с рамкой, срок — справа от названия, у просроченной — полоска слева', EH.card && EH.dueRight && EH.overStripe, EH);
+  const EW = await page.evaluate(async () => {
+    window.__plWork.push({ id: 'w9', title: 'Созвон без времени', status: 'todo', assignee_id: 'u1', due_date: '2026-12-10', due_time: null, project_id: 'p1', projects: { name: 'Очень длинное название проекта для проверки обрезки', status: 'active' } });
+    await plWorkLoad(true); plPaint(); const w = document.querySelector('.pl-wrow[data-wid="w9"]');
+    const r = { lbl: w.querySelector('.pl-wdue').textContent.replace('срок: ', '').trim(), ell: getComputedStyle(w.querySelector('.pl-wproj>span')).textOverflow, name: w.textContent };
+    window.__plWork.pop(); await plWorkLoad(true); plPaint(); return r; });
+  ok('без времени — «сегодня»; длинный проект — с «…»; диктору — «срок» и «откроется в операционке»', EW.lbl === 'сегодня' && EW.ell === 'ellipsis' && /срок: сегодня/.test(EW.name.replace(/\s+/g, ' ')) && /Откроется в операционке/.test(EW.name), EW);
+  await page.setViewportSize({ width: 360, height: 800 }); await page.waitForTimeout(150);
+  const EP = await page.evaluate(() => Math.round(document.querySelector('.pl-wrow[data-wid="w2"] .pl-wttl').getBoundingClientRect().width));
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
+  ok('телефон 360: у просроченной название не съедено плашкой срока (шире 150 px)', EP > 150, EP);
   const E2 = await page.evaluate(async () => { document.querySelector('.pl-wrow[data-wid="w1"]').click(); return window.__dl.slice(-1)[0]; });
   ok('клик открывает задачу в операционке', JSON.stringify(E2) === JSON.stringify(['p1', 'task', 'w1']), E2);
   const E3 = await page.evaluate(async () => {
@@ -392,6 +410,63 @@ const NOW = '2026-12-10T12:00:00+05:00';
     return n;
   });
   ok('клиенту рабочие задачи через Планёрку не запрашиваются', F4 === 0, F4);
+
+  console.log('\n[H] из «Подсказок» в план — перетаскиванием');
+  /* план пуст, кроме h1 (1024) и h2 (2048); h3 просрочена (срок 09.12), h4 — срок сегодня; обе — в подсказках.
+     h3 над верхней половиной h2 → между h1 и h2: (1024 + 2048) / 2 = 1536, одной записью вместе с датой плана.
+     h4 — в пустое место под планом → в конец: 2048 + 1024 = 3072. Пустой план: h3 → 1024. */
+  await page.setViewportSize({ width: 1600, height: 1200 });
+  await page.evaluate(async (now) => {
+    PL.nowOverride = now; __plDB.cols.find(c => c.name === 'Готово').is_done = true;
+    __plDB.tasks.forEach(t => { t.my_day = null; });
+    const inbox = __plDB.cols.find(c => c.kind === 'inbox').id, T = (id, o) => __plDB.tasks.push(Object.assign({ id, subtasks: [], links: [], description: null, due_date: null, due_time: null, priority: null, difficulty: null,
+      category_id: null, completed_at: null, my_day: null, my_day_pos: 0, created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00', pos: 0, column_id: inbox }, o));
+    T('h1', { title: 'Первое', my_day: '2026-12-10', my_day_pos: 1024 }); T('h2', { title: 'Второе', my_day: '2026-12-10', my_day_pos: 2048 });
+    T('h3', { title: 'Сдать уроки', due_date: '2026-12-09' }); T('h4', { title: 'Купить хлеб', due_date: '2026-12-10' });
+    await plLoad(true); plSetView('day'); plPaint(); await new Promise(z => setTimeout(z, 150)); __plCalls.length = 0;
+  }, NOW);
+  const planIds = () => page.evaluate(() => [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].map(e => e.dataset.tid));
+  const H0 = await page.evaluate(() => ({ drag: document.querySelector('.pl-dsugs .pl-drow[data-tid="h3"]').getAttribute('draggable'), plus: !!document.querySelector('.pl-dsugs .pl-drow[data-tid="h3"] .pl-dplus') }));
+  ok('карточку подсказки можно тащить, «+» остаётся', H0.drag === 'true' && H0.plus, H0);
+  await page.dragAndDrop('.pl-dsugs .pl-drow[data-tid="h3"]', '.pl-dplan .pl-drow[data-tid="h2"]', { sourcePosition: { x: 60, y: 12 }, targetPosition: { x: 120, y: 3 } });
+  await page.waitForTimeout(250);
+  const H1 = await page.evaluate(() => ({ calls: __plCalls.filter(c => c[0] === 'updTask').map(c => [c[1], c[2]]), sug: !!document.querySelector('.pl-dsugs .pl-drow[data-tid="h3"]'), ins: !!document.querySelector('.pl-dins') }));
+  ok('h3 из подсказок над h2 → в плане между h1 и h2: одна запись { my_day: 10.12, my_day_pos: 1536 }',
+    JSON.stringify(await planIds()) === '["h1","h3","h2"]' && JSON.stringify(H1.calls) === JSON.stringify([['h3', { my_day: '2026-12-10', my_day_pos: 1536 }]]) && !H1.sug && !H1.ins, H1);
+  const lb = await page.evaluate(() => { const b = document.querySelector('.pl-dplan').getBoundingClientRect(); return { x: 200, y: Math.round(b.height - 30) }; });
+  await page.evaluate(() => { __plCalls.length = 0; });
+  await page.dragAndDrop('.pl-dsugs .pl-drow[data-tid="h4"]', '.pl-dplan', { sourcePosition: { x: 60, y: 12 }, targetPosition: lb });
+  await page.waitForTimeout(250);
+  const H2 = await page.evaluate(() => __plCalls.filter(c => c[0] === 'updTask').map(c => [c[1], c[2]]));
+  ok('h4 — в пустое место карточки плана под строками → в конец: 3072', JSON.stringify(await planIds()) === '["h1","h3","h2","h4"]' && JSON.stringify(H2) === JSON.stringify([['h4', { my_day: '2026-12-10', my_day_pos: 3072 }]]), H2);
+  await page.evaluate(async () => { ['h1', 'h2', 'h3', 'h4'].forEach(id => { __plDB.tasks.find(t => t.id === id).my_day = null; }); await plLoad(true); plPaint(); await new Promise(z => setTimeout(z, 100)); __plCalls.length = 0; });
+  await page.dragAndDrop('.pl-dsugs .pl-drow[data-tid="h3"]', '.pl-dplan', { sourcePosition: { x: 60, y: 12 }, targetPosition: lb });
+  await page.waitForTimeout(250);
+  const H3 = await page.evaluate(() => __plCalls.filter(c => c[0] === 'updTask').map(c => [c[1], c[2]]));
+  ok('пустой план: h3 перетащили — первая в плане, 1024', JSON.stringify(await planIds()) === '["h3"]' && JSON.stringify(H3) === JSON.stringify([['h3', { my_day: '2026-12-10', my_day_pos: 1024 }]]), H3);
+  /* над первой строкой → раньше самой ранней в плане: min(1024) − 1024 = 0; запись упала — задача вернулась в подсказки, сказано почему;
+     «+» нажали, пока тащили, — второй записи нет; диктору сказано, что задача в плане */
+  await page.evaluate(async () => { __plDB.tasks.find(t => t.id === 'h1').my_day = '2026-12-10'; __plDB.tasks.find(t => t.id === 'h1').my_day_pos = 1024;
+    __plDB.tasks.find(t => t.id === 'h3').my_day = null; await plLoad(true); plPaint(); await new Promise(z => setTimeout(z, 100)); __plCalls.length = 0; });
+  await page.dragAndDrop('.pl-dsugs .pl-drow[data-tid="h3"]', '.pl-dplan .pl-drow[data-tid="h1"]', { sourcePosition: { x: 60, y: 12 }, targetPosition: { x: 120, y: 3 } });
+  await page.waitForTimeout(250);
+  const H4 = await page.evaluate(async () => {
+    const r = { first: __plCalls.filter(c => c[0] === 'updTask').map(c => [c[1], c[2]]), live: ((document.getElementById('pl-tlive') || {}).textContent || '') };
+    __plDB.tasks.find(t => t.id === 'h3').my_day = null; await plLoad(true); plPaint(); __plCalls.length = 0; window.__toasts = [];
+    const io = plIO(), orig = io.updTask; io.updTask = async () => { throw new Error('boom'); };
+    await plDayTakeAt('h4', null, null); io.updTask = orig;
+    r.back = !!document.querySelector('.pl-dsugs .pl-drow[data-tid="h4"]') && __plDB.tasks.find(t => t.id === 'h4').my_day === null; r.toast = window.__toasts.length;
+    await plDaySet('h3', true); __plCalls.length = 0; await plDayTakeAt('h3', null, null); r.twice = __plCalls.filter(c => c[0] === 'updTask').length;
+    return r; });
+  ok('над первой строкой плана → позиция 0 (1024 − 1024); диктору сказано «… — в плане на сегодня»',
+    JSON.stringify(H4.first) === JSON.stringify([['h3', { my_day: '2026-12-10', my_day_pos: 0 }]]) && /Сдать уроки» — в плане на сегодня/.test(H4.live), H4);
+  ok('запись не прошла — задача снова в подсказках, показана ошибка; уже в плане — второй записи нет', H4.back && H4.toast === 1 && H4.twice === 0, H4);
+  /* строку плана за пределы плана (в подсказки) — ничего не меняется */
+  await page.evaluate(() => { __plCalls.length = 0; });
+  await page.dragAndDrop('.pl-dplan .pl-drow[data-tid="h3"]', '.pl-dsugs', { sourcePosition: { x: 120, y: 12 }, targetPosition: { x: 100, y: 100 } });
+  await page.waitForTimeout(200);
+  ok('строку плана отпустили над подсказками — записи нет, она в плане', (await page.evaluate(() => __plCalls.filter(c => c[0] === 'updTask').length)) === 0 && (await planIds()).includes('h3'));
+  await page.setViewportSize({ width: 1600, height: 1000 });
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();

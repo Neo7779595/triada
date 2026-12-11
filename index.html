@@ -9109,13 +9109,20 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 .pl-dplus:hover{border-color:var(--warn);color:var(--txt)}
 .pl-dplus:hover svg{color:var(--warn)}
 .pl-dmore{font-size:var(--fs-1);color:var(--txt-3);padding:4px 10px}
-.pl-wrows{display:flex;flex-direction:column;gap:2px}
-.pl-wrow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"p d" "t d";gap:2px 10px;align-items:center;width:100%;padding:8px 10px;border-radius:var(--r-md);border:0;background:transparent;color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:var(--tr-soft)}
-.pl-wrow:hover{background:var(--bg-2)}
-.pl-wproj{grid-area:p;font-size:var(--fs-1);color:var(--txt-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pl-wttl{grid-area:t;font-size:var(--fs-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pl-wdue{grid-area:d;font-size:var(--fs-1);color:var(--txt-2);white-space:nowrap}
-.pl-wrow.over .pl-wdue{color:var(--neg)}
+/* «По работе»: карточка как строка плана — проект, название, срок справа; просроченная — полоска слева */
+.pl-wrows{display:flex;flex-direction:column;gap:8px}
+.pl-wrow{position:relative;display:flex;align-items:center;gap:14px;width:100%;padding:12px 12px 12px 16px;border-radius:var(--r-lg);background:var(--bg-2);border:1.5px solid var(--line);color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:var(--tr-soft)}
+.pl-wrow:hover{border-color:var(--line-2)}
+.pl-wrow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pl-wrow.over{box-shadow:inset 3px 0 0 var(--pl-org)}
+.pl-wbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pl-wproj{display:flex;align-items:center;gap:6px;min-width:0;font:700 var(--fs-1)/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3)}
+.pl-wproj>span,.pl-wttl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-wttl{font-size:var(--fs-4);font-weight:600;color:var(--txt)}
+.pl-wdue{flex:none;display:inline-flex;align-items:center;gap:8px;height:var(--pl-h-ctl-s);padding:0 14px;border-radius:var(--r-md);background:var(--bg-3);font:700 var(--fs-3)/1 var(--mono);color:var(--txt);white-space:nowrap}
+.pl-wdue .pl-ic{color:var(--txt-3)}
+.pl-wrow:hover .pl-wdue .pl-ic{color:var(--accent)}
+.pl-wrow.over .pl-wdue{color:var(--pl-org);background:color-mix(in srgb,var(--pl-org) 12%,transparent)}
 .pl-werr{font-size:var(--fs-2);color:var(--txt-3);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 @media (max-width:900px){.pl-dgrid{grid-template-columns:minmax(0,1fr)}.pl-dhead{flex-wrap:wrap}}
 /* Полосы счётчиков нет: доска и «Мой день» занимают окно до низа — колонка
@@ -9568,13 +9575,19 @@ span.pl-sdel{border:0;cursor:default}
 .pl-dsh i{color:inherit}
 .pl-dsug[data-g="over"] .pl-dsh span{color:var(--pl-org)}
 .pl-dall{height:32px;padding:0 12px;border-radius:var(--r-sm);font-size:var(--fs-2)}
-.pl-drow.sug{padding:9px 10px 9px 14px}
+.pl-drow.sug{padding:9px 10px 9px 14px;cursor:grab}
+.pl-drow.sug.dragging{opacity:.45}
+/* карточка плана, пока над ней тащат подсказку: рамка акцентом */
+.pl-dplan.drop{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.pl-dplan.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 4%,var(--bg-1))}
+.pl-dplan .pl-dins{height:3px}
+.pl-dwork .pl-dh span{white-space:nowrap}
 .pl-dplus{width:var(--pl-h-ctl-s);height:var(--pl-h-ctl-s);padding:0;justify-content:center;border-radius:var(--r-md);border:1.5px solid var(--accent);color:var(--accent)}
 .pl-dplus svg{width:18px;height:18px;color:inherit}
 .pl-dplus:hover{background:var(--accent);color:var(--accent-ink)}
 .pl-dplus:hover svg{color:inherit}
 @media (max-width:560px){ .pl-dhead{padding:20px;flex-wrap:wrap} .pl-dprog{flex-basis:220px} .pl-dprog-p{font-size:var(--fs-9)}
-  .pl-dplan,.pl-dsugs,.pl-dwork{padding:14px} .pl-dh{flex-wrap:wrap;gap:4px 10px} .pl-wdue{white-space:normal;text-align:right} }
+  .pl-dplan,.pl-dsugs,.pl-dwork{padding:14px} .pl-dh{flex-wrap:wrap;gap:4px 10px} .pl-wrow{flex-wrap:wrap;gap:10px} .pl-wbody{flex-basis:100%} .pl-wdue{margin-left:auto} }
 /* ——— окно задачи: идущий таймер и «Мой день» — тем же акцентом ——— */
 .pl-tbtn.on{color:var(--accent);border-color:var(--accent)}
 .pl-mydaybtn.on{border-color:var(--accent)}
@@ -52258,7 +52271,7 @@ function dsrBind(){
    готово», и снимается, когда уходит из неё. Здесь эти поля только читаем.
    Весь обмен с базой — через PL_IO: одно место, которое легко подменить в пробах. */
 const PL={loaded:false,loading:null,err:'',cols:[],cats:[],tasks:[],view:'board',q:'',fCat:'all',fDue:'all',
-  period:7,drag:null,showOld:{},nowOverride:null,busy:false,viewUid:'',dDrag:null,
+  period:7,drag:null,showOld:{},nowOverride:null,busy:false,viewUid:'',dDrag:null,dDragSug:false,
   setPick:null,setDrag:null,setArch:false,setNewIcon:'',                     // окна «Колонки»/«Сферы»: открытая панель значка, перетаскивание, архив, значок новой сферы
   work:{uid:'',day:'',at:0,items:[],err:'',loading:null}};
 const PL_TEMPLATES=[
@@ -52759,7 +52772,7 @@ function plDaySet(id,on){ return plSerial(id,async()=>{
   if(on ? t.my_day===d : t.my_day!==d) return;
   const patch=on?{my_day:d,my_day_pos:plDayNextPos()}:{my_day:null};
   const before=Object.assign({},t); Object.assign(t,patch); PL.ver=(PL.ver||0)+1; plPaint();
-  try{ plReplaceTask(await plIO().updTask(id,patch)); }catch(e){ plReplaceTask(before); plToast(e); }
+  try{ plReplaceTask(await plIO().updTask(id,patch)); if(on) plAnnounce('«'+t.title+'» — в плане на сегодня'); }catch(e){ plReplaceTask(before); plToast(e); }
   plPaint(); }); }
 function plDayToggle(id){ const t=plTask(id); if(t) return plDaySet(id,t.my_day!==plToday()); }
 async function plDayAddAll(g){ const list=(plDaySuggest()[g]||[]).slice(); for(const t of list) await plDaySet(t.id,true); }
@@ -52795,6 +52808,18 @@ async function _plDayMovePos(t,a,b){
   try{ plReplaceTask(await plIO().updTask(t.id,{my_day_pos:pos})); }catch(e){ plReplaceTask(before); plToast(e); }
   plPaint();
 }
+/* взять из подсказок в план на конкретное место: дата плана и порядок — одной записью */
+function plDayTakeAt(id,prevId,nextId){ return plSerial(id,async()=>{
+  const t=plTask(id); if(!t) return; const d=plToday();
+  if(t.my_day===d || plIsDone(t)) return;                                      // уже в плане (взяли «+», пока тащили) или сделана в другой вкладке
+  const num=x=>Number(x&&x.my_day_pos)||0;
+  let a=prevId?plTask(prevId):null, b=nextId?plTask(nextId):null;
+  if(a&&b&&num(b)-num(a)<1e-6){ await plDayRenumber(); a=prevId?plTask(prevId):null; b=nextId?plTask(nextId):null; }
+  /* края — по всему плану, а не по видимым строкам: фильтр мог скрыть дело с соседней позицией */
+  const pos=!b?plDayNextPos():!a?Math.min(...plDayPlan().map(num))-PL_POS_STEP:(num(a)+num(b))/2;
+  const patch={my_day:d,my_day_pos:pos}, before=Object.assign({},t); Object.assign(t,patch); PL.ver=(PL.ver||0)+1; plPaint();
+  try{ plReplaceTask(await plIO().updTask(id,patch)); plAnnounce('«'+t.title+'» — в плане на сегодня'); }catch(e){ plReplaceTask(before); plToast(e); }
+  plPaint(); }); }
 async function plDayRenumber(){ const plan=plDayPlan();
   try{ for(let i=0;i<plan.length;i++){ const want=(i+1)*PL_POS_STEP; if(Number(plan[i].my_day_pos)!==want) plReplaceTask(await plIO().updTask(plan[i].id,{my_day_pos:want})); } }
   catch(e){ plToast(e); await plLoad(true); } }
@@ -52816,23 +52841,33 @@ async function plDayRowKey(e,id){
   if(e.key==='ArrowDown'&&i<list.length-1) await plDayMove(id,list[i+1].id,list[i+2]?list[i+2].id:null);
   const el=document.querySelector('.pl-drow[data-tid="'+CSS.escape(String(id))+'"]'); if(el) el.focus();
 }
-function plDayDrag(e){ const r=e.target.closest('.pl-drow'); if(!r) return; PL.dDrag=r.dataset.tid;
-  try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',PL.dDrag); }catch(_){}
-  setTimeout(()=>r.classList.add('dragging'),0); }
-function plDayDragEnd(e){ const r=e.target.closest('.pl-drow'); if(r) r.classList.remove('dragging'); PL.dDrag=null;
-  document.querySelectorAll('.pl-dins').forEach(x=>x.remove()); }
-function plDayOver(e){ if(!PL.dDrag) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){}
-  const box=e.currentTarget, rows=[...box.querySelectorAll('.pl-drow:not(.dragging)')];
+/* перетаскивание: строки плана — внутри плана; карточки «Подсказок» — в план, на место полоски вставки.
+   Принимает вся карточка плана: отпустили ниже строк — в конец. */
+function plDayDrag(e){ const r=e.target.closest('.pl-drow'); if(!r) return; PL.dDrag=r.dataset.tid; PL.dDragSug=r.classList.contains('sug');
+  try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('application/x-pl-day',PL.dDrag); }catch(_){}   // свой тип: id не вставится в текстовое поле
+  setTimeout(()=>{ r.classList.add('dragging'); const pl=document.querySelector('.pl-dplan'); if(pl&&PL.dDragSug) pl.classList.add('drop'); },0); }
+function plDayDragEnd(e){ const r=e.target.closest('.pl-drow'); if(r) r.classList.remove('dragging'); PL.dDrag=null; PL.dDragSug=false;
+  document.querySelectorAll('.pl-dins').forEach(x=>x.remove()); document.querySelectorAll('.pl-dplan.drop,.pl-dplan.over').forEach(x=>x.classList.remove('drop','over')); }
+function plDayOver(e){ if(!PL.dDrag) return; const box=e.currentTarget.querySelector('.pl-dlist'); if(!box) return;
+  if(!PL.dDragSug && !box.contains(e.target)){ document.querySelectorAll('.pl-dins').forEach(x=>x.remove()); return; }   // строку плана — только внутри списка, как раньше
+  e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){}
+  if(PL.dDragSug) e.currentTarget.classList.add('drop','over');                 // перерисовка посреди переноса снимает класс — возвращаем
+  const rows=[...box.querySelectorAll('.pl-drow:not(.dragging)')];
   let ins=document.querySelector('.pl-dins'); if(!ins){ ins=document.createElement('div'); ins.className='pl-dins'; }
   const at=rows.find(r=>{ const b=r.getBoundingClientRect(); return e.clientY<b.top+b.height/2; });
-  if(at) box.insertBefore(ins,at); else box.appendChild(ins); }
+  if(at){ if(ins.nextElementSibling!==at) box.insertBefore(ins,at); } else if(box.lastElementChild!==ins) box.appendChild(ins); }
+function plDayLeave(e){ const pl=e.currentTarget, b=pl.getBoundingClientRect();
+  if(pl.contains(e.relatedTarget) || (e.clientX>b.left&&e.clientX<b.right&&e.clientY>b.top&&e.clientY<b.bottom)) return;   // ушли за пределы карточки (Safari: relatedTarget бывает пуст) — полоску убираем
+  pl.classList.remove('over'); document.querySelectorAll('.pl-dins').forEach(x=>x.remove()); }
 function plDayDrop(e){ if(!PL.dDrag) return; e.preventDefault();
-  const id=PL.dDrag, ins=document.querySelector('.pl-dins');
+  const id=PL.dDrag, fromSug=PL.dDragSug, ins=document.querySelector('.pl-dins');
   /* соседи места вставки — без самой перетаскиваемой строки: отпустили на своём месте — порядок не меняется */
   const near=(el,dir)=>{ while(el && (!el.classList.contains('pl-drow') || el.dataset.tid===id)) el=el[dir]; return el; };
   const prev=ins?near(ins.previousElementSibling,'previousElementSibling'):null, next=ins?near(ins.nextElementSibling,'nextElementSibling'):null;
   plDayDragEnd({target:document.querySelector('.pl-drow.dragging')||document.body});
-  if(!ins||(!prev&&!next)) return;
+  if(!ins) return;
+  if(fromSug) return plDayTakeAt(id,prev?prev.dataset.tid:null,next?next.dataset.tid:null);
+  if(!prev&&!next) return;
   const list=plDayOpenList(), i=list.findIndex(t=>String(t.id)===String(id));
   const p=prev?prev.dataset.tid:null, n=next?next.dataset.tid:null;
   if(i>=0 && (list[i-1]?String(list[i-1].id):null)===p && (list[i+1]?String(list[i+1].id):null)===n) return;
@@ -52858,18 +52893,19 @@ function plWorkLoad(force){
 function plWorkDeadline(r){ return r.due_time?new Date(r.due_date+'T'+String(r.due_time).slice(0,5)+':00'):new Date(r.due_date+'T23:59:59.999'); }
 function plWorkOpen(id){ if(PL.work.uid!==plUid()) return;                    // по id, а не по месту в списке: список мог обновиться
   const r=(PL.work.items||[]).find(x=>String(x.id)===String(id)); if(r&&typeof dlGoto==='function') dlGoto(r.project_id,'task',r.id); }
+const PL_OUT='<svg class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg>';
 function plWorkHTML(now){
   const w=PL.work, mine=w.uid===plUid()&&w.day===plToday(now);
   const items=mine?(w.items||[]).map(r=>({r,dl:plWorkDeadline(r)})).sort((a,b)=>a.dl-b.dl):[];
   const rows=items.map(({r,dl})=>{ const over=dl<now;
-      const lbl=(over?'просрочено · '+_dDate(r.due_date):'сегодня')+(r.due_time&&!over?' · '+String(r.due_time).slice(0,5):'');
+      const lbl=over?'просрочено · '+_dDate(r.due_date):r.due_time?String(r.due_time).slice(0,5):'сегодня';
       return '<button type="button" class="pl-wrow'+(over?' over':'')+'" data-wid="'+_attr(r.id)+'" onclick="plWorkOpen(this.dataset.wid)" title="Открыть в операционке">'
-        +'<span class="pl-wproj">'+_ddH((r.projects&&r.projects.name)||'Проект')+'</span><span class="pl-wttl">'+_ddH(r.title||'Задача')+'</span>'
-        +'<span class="pl-wdue">'+_ddH(lbl)+'</span></button>'; }).join('');
+        +'<span class="pl-wbody"><span class="pl-wproj">'+plIconSVG('career')+'<span>'+_ddH((r.projects&&r.projects.name)||'Проект')+'</span></span><span class="pl-wttl">'+_ddH(r.title||'Задача')+'</span></span>'
+        +'<span class="pl-sr">, срок: </span><span class="pl-wdue">'+_ddH(lbl)+PL_OUT+'</span><span class="pl-sr">. Откроется в операционке, отмечается там</span></button>'; }).join('');
   const body=!mine&&w.loading?'<div class="subempty">Загружаем…</div>'
     :(mine&&w.err)?'<div class="pl-werr">Не удалось загрузить рабочие задачи. <button type="button" class="btn-ghost" onclick="plWorkLoad(true).then(plRerender)">Повторить</button></div>'
     :rows?'<div class="pl-wrows">'+rows+'</div>':'<div class="subempty">На сегодня рабочих сроков нет</div>';
-  return '<section class="pl-dcard pl-dwork"><div class="pl-dh"><span>По работе</span><em>только просмотр · отмечаются в операционке</em></div><div class="pl-dscroll" data-plscroll="dwork">'+body+'</div></section>';
+  return '<section class="pl-dcard pl-dwork"><div class="pl-dh"><span>По работе</span></div><div class="pl-dscroll" data-plscroll="dwork">'+body+'</div></section>';
 }
 function plDayRowHTML(t,now,kind,g){
   const cat=plCat(t.category_id), col=plCol(t.column_id), over=plOverdue(t,now), done=plIsDone(t), d=plToday(now);
@@ -52886,7 +52922,7 @@ function plDayRowHTML(t,now,kind,g){
       +'<div class="pl-dbody">'+ttl+(meta?'<div class="pl-dmeta">'+meta+'</div>':'')+'</div>'
       +(done?'':plDayPlayHTML(t))
       +'<button type="button" class="pl-dx" title="Убрать из плана" aria-label="Убрать из плана" onclick="plDaySet(this.closest(\'.pl-drow\').dataset.tid,false)">×</button></div>';
-  return '<div class="pl-drow sug'+(over?' over':'')+'" role="listitem" data-tid="'+_attr(t.id)+'">'
+  return '<div class="pl-drow sug'+(over?' over':'')+'" role="listitem" data-tid="'+_attr(t.id)+'" draggable="true" ondragstart="plDayDrag(event)" ondragend="plDayDragEnd(event)" title="Перетащите в план или нажмите «+»">'
     +'<div class="pl-dbody">'+ttl+(meta?'<div class="pl-dmeta">'+meta+'</div>':'')+'</div>'
     +'<button type="button" class="pl-dplus" title="Взять в план на сегодня" aria-label="Взять в план на сегодня: '+_attr(t.title)+'" onclick="plDaySet(this.closest(\'.pl-drow\').dataset.tid,true)">'+PL_PLUS+'</button></div>';
 }
@@ -52936,10 +52972,10 @@ function plDayHTML(){
       +'<section class="pl-dcard pl-dctl" aria-label="Вид и настройки">'+plViewSegHTML()+plToolbarHTML()+'</section>'
     +'</div>'
     +'<div class="pl-dgrid">'
-      +'<section class="pl-dcard pl-dplan"><div class="pl-dh"><span>План на сегодня</span><em>'+(open.length?'осталось '+open.length:'всё сделано')+'</em></div>'
+      +'<section class="pl-dcard pl-dplan" ondragover="plDayOver(event)" ondrop="plDayDrop(event)" ondragleave="plDayLeave(event)"><div class="pl-dh"><span>План на сегодня</span><em>'+(open.length?'осталось '+open.length:'всё сделано')+'</em></div>'
         +'<div class="pl-qadd pl-dq"><input id="pl-dadd" maxlength="300" placeholder="Добавить в план… #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Добавить дело в план на сегодня: можно сразу срок, #сферу и ! приоритет" aria-describedby="pl-dprev"><div class="pl-qprev" id="pl-dprev" aria-live="polite"></div></div>'
         +'<div class="pl-dscroll" data-plscroll="dplan">'
-        +'<div class="pl-dlist" role="list" ondragover="plDayOver(event)" ondrop="plDayDrop(event)">'+(open.length?open.map(t=>plDayRowHTML(t,now,'plan')).join('')
+        +'<div class="pl-dlist" role="list">'+(open.length?open.map(t=>plDayRowHTML(t,now,'plan')).join('')
           :'<div class="subempty">'+(plan.length?'Всё из плана сделано':'Возьмите дела из подсказок или нажмите '+plIconSVG('sun','pl-ic pl-ic-t')+' на карточке доски')+'</div>')+'</div>'
         +(done.length?'<div class="pl-dsh pl-ddoneh"><span>Сделано · <i>'+done.length+'</i></span></div><div role="list">'+done.map(t=>plDayRowHTML(t,now,'plan')).join('')+'</div>':'')
       +'</div></section>'
