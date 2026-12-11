@@ -568,6 +568,79 @@ const NOW = '2026-12-10T12:00:00+05:00';
   ok('кнопки «Мой день / Доска / Статистика» в карточке — без вылезающего текста на 1280–1920', NB.every(x => !x.length), NB);
   ok('поиск в карточке: во всю ширину ряда, × по центру по высоте и с равным отступом справа, без сдвигов', TS.mid && TS.sym && TS.fill && TS.xT === 'none', TS);
   ok('поиск в фокусе: одна рамка авокадо у поля, без обводок у самого ввода', TS.wO === 'none' && TS.qO === 'none' && TS.qS === 'none' && TS.wB === 'rgb(183, 215, 122)', TS);
+
+  console.log('\n[MO] движение: строки переезжают, звёздочки, процент, салют');
+  /* план — m1 и m2 без срока. m1 сделана → 1 из 2 = 50%: звёздочки из галочки (10), строка уезжает в «Сделано», процент добегает 0 → 50.
+     m2 сделана → 100%: звёздочки строки (10) и салют из итога (28) = 38. В режиме «меньше движения» — ничего не играет. */
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.evaluate(async (now) => { PL.nowOverride = now; PL.q = ''; PL.fCat = 'all'; PL.fDue = 'all'; __plDB.tasks.forEach(t => { t.my_day = null; });
+    const inbox = __plDB.cols.find(c => c.kind === 'inbox').id; __plDB.cols.find(c => c.name === 'Готово').is_done = true;
+    const T = (id, o) => __plDB.tasks.push(Object.assign({ id, subtasks: [], links: [], description: null, due_date: null, due_time: null, priority: null, difficulty: null, category_id: null, completed_at: null,
+      my_day: '2026-12-10', created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00', pos: 0, column_id: inbox }, o));
+    T('m1', { title: 'Первое дело', my_day_pos: 1024 }); T('m2', { title: 'Второе дело', my_day_pos: 2048 });
+    await plLoad(true); plSetView('day'); plPaint(); await new Promise(z => setTimeout(z, 700)); }, NOW);
+  const MO1 = await page.evaluate(async () => { const pct0 = document.querySelector('.pl-dprog-p').textContent;
+    document.querySelector('.pl-dplan .pl-drow[data-tid="m1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 60));
+    const row = document.querySelector('.pl-dplan .pl-drow[data-tid="m1"]');
+    const r = { pct0, burst: document.querySelectorAll('.pl-burst i').length, moving: row.getAnimations().some(a => a.playState === 'running'), justDone: row.classList.contains('pl-justdone'),
+      counting: document.querySelector('.pl-dprog-p').classList.contains('pl-counting') };
+    await new Promise(z => setTimeout(z, 1100)); r.after = document.querySelectorAll('.pl-burst').length; r.pct = document.querySelector('.pl-dprog-p').textContent; return r; });
+  ok('отметили m1: 10 звёздочек из галочки, строка едет в «Сделано», процент добегает; через секунду — 50%, звёздочек нет',
+    MO1.pct0 === '0%' && MO1.burst === 10 && MO1.moving && MO1.justDone && MO1.counting && MO1.after === 0 && MO1.pct === '50%', MO1);
+  const MO2 = await page.evaluate(async () => { document.querySelector('.pl-dplan .pl-drow[data-tid="m2"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 60));
+    const n = document.querySelectorAll('.pl-burst i').length; await new Promise(z => setTimeout(z, 1100)); return { n, pct: document.querySelector('.pl-dprog-p').textContent }; });
+  ok('весь план сделан: звёздочки строки и салют из итога — 10 + 28 = 38; итог 100%', MO2.n === 38 && MO2.pct === '100%', MO2);
+  /* смена вида — ничего не «летит»; сделано не здесь (пришло из базы) — без звёздочек; быстро сняли отметку — галочка не дорисовывается;
+     пока процент бежит — диктор читает итог */
+  const MO4 = await page.evaluate(async () => { const run = () => document.getAnimations().filter(a => a.playState === 'running' && a.constructor.name === 'Animation' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.pl-card,.pl-drow')).length;   // движение модуля (переезд, появление), не плавная смена цвета рамки
+    const r = {}; plSetView('board'); await new Promise(z => setTimeout(z, 40)); r.toBoard = run(); await new Promise(z => setTimeout(z, 400));
+    plSetView('day'); await new Promise(z => setTimeout(z, 40)); r.toDay = run(); await new Promise(z => setTimeout(z, 400));
+    const dn = __plDB.cols.find(c => c.is_done).id; __plDB.tasks.push({ id: 'm3', title: 'С телефона', subtasks: [], links: [], column_id: dn, completed_at: '2026-12-10T11:00:00+05:00', my_day: '2026-12-10', my_day_pos: 4096, created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-10T11:00:00+05:00', pos: 0 });
+    await plLoad(true); plPaint(); await new Promise(z => setTimeout(z, 40)); r.server = document.querySelectorAll('.pl-burst').length;
+    await new Promise(z => setTimeout(z, 1100));
+    document.querySelector('.pl-dplan .pl-drow[data-tid="m1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 150));          // m1 — снять
+    document.querySelector('.pl-dplan .pl-drow[data-tid="m1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 40));           // и снова сделать
+    const pe = document.querySelector('.pl-dprog-p'); r.srHidden = pe.getAttribute('aria-hidden'); r.sr = ((pe.nextElementSibling || {}).textContent || '');
+    document.querySelector('.pl-dplan .pl-drow[data-tid="m1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 120));          // снова снять — быстро
+    const row = document.querySelector('.pl-dplan .pl-drow[data-tid="m1"]'); r.undone = !row.classList.contains('done') && !row.classList.contains('pl-justdone');
+    await new Promise(z => setTimeout(z, 1100)); r.srLeft = document.querySelectorAll('.pl-count-sr').length;
+    return r; });
+  ok('смена вида «Мой день ↔ Доска» — ничего не летит через экран', MO4.toBoard === 0 && MO4.toDay === 0, MO4);
+  ok('сделано не здесь (пришло из базы) — без звёздочек', MO4.server === 0, MO4);
+  ok('пока процент бежит — для диктора скрыт, рядом итог «100%»; отметку сняли быстро — галочка не дорисовывается; подписи не копятся', MO4.srHidden === 'true' && MO4.sr === '100%' && MO4.undone && MO4.srLeft === 0, MO4);
+  /* к этому месту: m1 снята, m2 и m3 сделаны — 2 из 3 = 67%; салют сегодня уже был (MO2).
+     m1 сделана → 3 из 3 = 100%: строка уезжает вниз в «Сделано» (здесь он сразу под планом — на 2 строки, 80 px); звёздочки — у галочки на её новом месте, не на старом,
+     одна вспышка = 10 звёздочек, салюта второй раз за день нет (не 38). Пока 67 → 100 бежит, ширина процента — как у итога «100%», соседи не прыгают.
+     Сразу сняли и снова отметили (меньше секунды) — галочка рисуется, новой вспышки нет: на экране всё та же одна.
+     Окно задачи открыто — «сделано» другой задачи без звёздочек, и после закрытия они не появляются. В конце m1 снова снята — как было. */
+  const MO5 = await page.evaluate(async () => { const r = {}, pe = () => document.querySelector('.pl-dprog-p'), chk = () => document.querySelector('.pl-dplan .pl-drow[data-tid="m1"] .pl-dchk'), wait = ms => new Promise(z => setTimeout(z, ms));
+    const ck0 = chk().getBoundingClientRect(); r.from = { x: ck0.left + ck0.width / 2, y: ck0.top + ck0.height / 2 };
+    chk().click(); await wait(60);
+    const box = document.querySelector('.pl-burst'); r.n = document.querySelectorAll('.pl-burst i').length; r.at = box ? { x: parseFloat(box.style.left), y: parseFloat(box.style.top) } : null;
+    r.counting = pe().classList.contains('pl-counting'); r.wMid = pe().getBoundingClientRect().width;
+    await wait(400); const ck1 = chk().getBoundingClientRect(); r.to = { x: ck1.left + ck1.width / 2, y: ck1.top + ck1.height / 2 };
+    chk().click(); await wait(60); chk().click(); await wait(60);
+    r.again = document.querySelectorAll('.pl-burst').length; r.againJust = chk().closest('.pl-drow').classList.contains('pl-justdone');
+    await wait(1100); r.wEnd = pe().getBoundingClientRect().width; r.pct = pe().textContent; r.minW = pe().style.minWidth;
+    chk().click(); await wait(1100);                                                  // m1 снята
+    plTaskOpen('m2'); await wait(150); await plDayDone('m1'); await wait(60); r.ovBurst = document.querySelectorAll('.pl-burst').length; r.ovDone = plIsDone(plTask('m1'));
+    pd2Close(); await wait(150); r.ovAfter = document.querySelectorAll('.pl-burst').length;
+    chk().click(); await wait(1100); r.end = pe().textContent; return r; });
+  const d = (a, b) => a && b ? Math.round(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) : -1;
+  ok('m1 сделана: строка уехала вниз, звёздочки — из галочки на её новом месте (± 2 px), а не на старом', d(MO5.from, MO5.to) >= 40 && d(MO5.at, MO5.to) <= 2, { from: MO5.from, at: MO5.at, to: MO5.to });
+  ok('100% второй раз за день — одна вспышка у строки, 10 звёздочек, без салюта (не 38)', MO5.n === 10 && MO5.pct === '100%', MO5);
+  ok('пока процент бежит 67 → 100, его ширина та же, что у итога «100%» (± 1 px); после счёта ширина своя', MO5.counting && Math.abs(MO5.wMid - MO5.wEnd) <= 1 && MO5.minW === '', MO5);
+  ok('сняли и сразу снова отметили — галочка рисуется, новой вспышки нет (на экране одна)', MO5.again === 1 && MO5.againJust, MO5);
+  ok('окно задачи открыто — «сделано» другой задачи без звёздочек, и после закрытия их нет', MO5.ovDone && MO5.ovBurst === 0 && MO5.ovAfter === 0, MO5);
+  ok('в конце m1 снова снята — 2 из 3 = 67%', MO5.end === '67%', MO5);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const MO3 = await page.evaluate(async () => { document.querySelector('.pl-dplan .pl-drow[data-tid="m2"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 300));
+    document.querySelector('.pl-dplan .pl-drow[data-tid="m2"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 60));
+    const row = document.querySelector('.pl-dplan .pl-drow[data-tid="m2"]');
+    return { burst: document.querySelectorAll('.pl-burst').length, anim: document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.pl-wrap')).length,
+      pct: document.querySelector('.pl-dprog-p').textContent, row: !!row }; });
+  /* к этому месту: m1 снята, m3 (из базы) сделана; m2 сняли и снова сделали → 2 из 3 = 67% */
+  ok('«меньше движения» в системе: звёздочек и движения нет, итог сразу 67%', MO3.burst === 0 && MO3.anim === 0 && MO3.pct === '67%' && MO3.row, MO3);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
