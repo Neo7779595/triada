@@ -136,6 +136,17 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   }, layout.toString());
   ok('30 дел во «Входящих» — колонка листается сама, до низа окна, страница не растёт',
     SO.inner && SO.scroll === 0 && SO.cols[0] >= SO.ih - 40 && SO.cols[0] <= SO.ih && SO.gaps[0] <= 2, SO);
+  await page.setViewportSize({ width: 2400, height: 1000 }); await page.waitForTimeout(150);
+  const SW = await page.evaluate(() => { const b = document.querySelector('.pl-board').getBoundingClientRect();
+    const c = [...document.querySelectorAll('.pl-col')].map(e => e.getBoundingClientRect());
+    return { right: Math.round(b.right - c[c.length - 1].right), w: c.map(r => Math.round(r.width)) }; });
+  await page.setViewportSize({ width: 1000, height: 1000 }); await page.waitForTimeout(150);
+  const SN = await page.evaluate(() => { const b = document.querySelector('.pl-board');
+    return { scroll: b.scrollWidth > b.clientWidth, w: [...document.querySelectorAll('.pl-col')].map(e => Math.round(e.getBoundingClientRect().width)) }; });
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
+  ok('широкий экран (2400 px): колонки делят ширину поровну, справа пустоты нет',
+    SW.w.length === 4 && SW.right >= 0 && SW.right <= 2 && Math.max(...SW.w) - Math.min(...SW.w) <= 1, SW);
+  ok('узкий экран (1000 px): колонки не уже 280 px — доска едет вбок', SN.scroll && SN.w.every(x => x >= 280), SN);
   const ST = await page.evaluate(async (L) => { await plTimerStart('t2'); await new Promise(z => setTimeout(z, 100));
     const r = (0, eval)('(' + L + ')')(); r.bar = !!document.querySelector('.pl-tbar'); await plTimerStop(); return r; }, layout.toString());
   ok('идёт таймер — полоса над панелью, а колонки всё так же до низа и без прокрутки',
