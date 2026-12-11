@@ -103,6 +103,40 @@ const NOW = '2026-12-10T12:00:00+05:00';
       over: n ? n.textContent.trim() : null, doneGap };
   });
   ok('«Сделано» — сразу под планом, а не внизу карточки', A.doneGap !== null && A.doneGap <= 40, A.doneGap);
+
+  /* 30 дел в плане и 30 рабочих задач: экран стоит, листается каждый блок сам.
+     Окно 1600×1000 — все три карточки кончаются не ниже 1000, у области прокрутки раздела запаса нет. */
+  const FX = await page.evaluate(async () => {
+    const inb = __plDB.cols.find(c => c.kind === 'inbox').id, w0 = window.__plWork.slice();
+    for (let i = 0; i < 30; i++) {
+      __plDB.tasks.push({ id: 'f' + i, title: 'Дело ' + i, column_id: inb, pos: 20000 + i, subtasks: [], links: [], description: null, due_date: null, due_time: null,
+        priority: null, difficulty: null, category_id: null, completed_at: null, my_day: '2026-12-10', my_day_pos: 10000 + i * 1024,
+        created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00' });
+      window.__plWork.push({ id: 'wf' + i, title: 'Рабочая ' + i, status: 'todo', assignee_id: 'u1', due_date: '2026-12-10', due_time: null, project_id: 'p1', projects: { name: 'Проект А', status: 'active' } });
+    }
+    await plLoad(true); await plWorkLoad(true); plPaint(); await new Promise(z => setTimeout(z, 150));
+    const c = document.getElementById('content-ag'), bot = s => Math.round(document.querySelector(s).getBoundingClientRect().bottom);
+    const sc = s => { const e = document.querySelector(s + ' .pl-dscroll'); return !!e && e.scrollHeight > e.clientHeight; };
+    const r = { page: c.scrollHeight - c.clientHeight, ih: innerHeight, plan: bot('.pl-dplan'), sug: bot('.pl-dsugs'), work: bot('.pl-dwork'),
+      planScroll: sc('.pl-dplan'), workScroll: sc('.pl-dwork') };
+    const pe = document.querySelector('.pl-dplan .pl-dscroll');
+    if (pe) { pe.scrollTop = 200; await new Promise(z => setTimeout(z, 50));
+      const top = pe.getBoundingClientRect().top, row = [...pe.querySelectorAll('.pl-dlist .pl-drow')].find(e => e.getBoundingClientRect().top > top + 10);
+      r.marked = row ? row.dataset.tid : null; if (row) row.querySelector('.pl-dchk').click(); await new Promise(z => setTimeout(z, 300));
+      r.markedDone = !!(__plDB.tasks.find(t => t.id === r.marked) || {}).completed_at;
+      r.kept = document.querySelector('.pl-dplan .pl-dscroll').scrollTop; }
+    __plDB.tasks = __plDB.tasks.filter(t => !/^f\d+$/.test(t.id)); window.__plWork = w0;
+    await plLoad(true); await plWorkLoad(true); plPaint(); return r;
+  });
+  ok('30 дел в плане и 30 по работе — страница не прокручивается', FX.page === 0, FX);
+  ok('все три блока помещаются в окно', FX.plan <= FX.ih && FX.sug <= FX.ih && FX.work <= FX.ih, FX);
+  ok('план и «По работе» листаются внутри себя', FX.planScroll && FX.workScroll, FX);
+  ok('отметили дело в пролистанном плане — список не прыгает наверх (прокрутка 200 осталась)', FX.markedDone && FX.kept === 200, FX);
+  /* 880 px — блоки уже в один столбец: там листается страница, а у блоков есть высота */
+  await page.setViewportSize({ width: 880, height: 900 }); await page.waitForTimeout(150);
+  const NW = await page.evaluate(() => ['.pl-dsugs', '.pl-dwork'].map(s => Math.round(document.querySelector(s + ' .pl-dscroll').getBoundingClientRect().height)));
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(150);
+  ok('880 px (один столбец): у «Подсказок» и «По работе» видно содержимое', NW.every(h => h >= 30), NW);
   ok('шапка «Мой день» — одной строкой, не выше 60 px (10+36+10 и рамка)', A.head <= 60, A.head);
   ok('«План на сегодня» тянется до низа окна', A.planBot >= A.ih - 40, A);
   ok('на «Мой день» — сколько просрочено: d5 и d6 → 2', /^,?\s*просрочено\s*2$/i.test(A.over || ''), A.over);
