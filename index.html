@@ -9338,13 +9338,22 @@ span.pl-sdel{border:0}
 .pl-qbar:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
 .pl-qbar>svg{flex:none;width:20px;height:20px;color:var(--accent)}
 .pl-qbar input{flex:1;min-width:120px;height:100%;border:0;background:transparent;color:var(--txt);font:inherit;font-size:var(--fs-4);font-weight:500;outline:none;box-shadow:none}
-.pl-qbar input:focus{box-shadow:none;border:0}
 .pl-qbar .pl-qprev{margin:0;flex-wrap:nowrap;overflow:hidden}
 .pl-qkbd{flex:none;font-family:var(--mono);font-size:var(--fs-1);font-weight:600;padding:9px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);color:var(--txt-2)}
 .pl-tb .tb-adv .dd-btn{height:var(--pl-h-ctl);padding:0 16px;border-radius:var(--r-lg);background:var(--bg-1);border-color:var(--line)}
 .pl-tb .tb-adv .dd-k{display:none}
 .pl-tb .pl-search{flex:0 1 260px;min-width:180px}
-.pl-tb .pl-search input{height:var(--pl-h-ctl);border-radius:var(--r-lg)}
+/* «Фильтры» — тоже значок: подпись скрыта, счётчик включённых — кружком в углу */
+#app-ag .pl-tb.toolbar .tb-fbtn{width:var(--pl-h-ctl);height:var(--pl-h-ctl);padding:0;gap:0;justify-content:center;border-radius:var(--r-lg);border-color:var(--line)}
+#app-ag .pl-tb.toolbar .tb-fbtn .lbl{display:none}
+#app-ag .pl-tb.toolbar .pl-search input{height:var(--pl-h-ctl);border-radius:var(--r-lg)}   /* та же высота, что у кнопок панели */
+#app-ag .pl-tb.toolbar .tb-fbtn svg{width:20px;height:20px}
+#app-ag .pl-tb.toolbar .tb-fbtn i{position:absolute;top:-5px;right:-5px}
+/* одна подсветка у полей ввода: рамка вокруг поля, без второй обводки (общие правила кабинета дают и рамку, и outline) */
+.pl-wrap .pl-qbar input#pl-qadd:focus,.pl-wrap .pl-qbar input#pl-qadd:focus-visible{outline:none;box-shadow:none;border:0}   /* подсвечена строка (.pl-qbar:focus-within) */
+.pl-wrap .pl-tb .pl-search:focus-within{outline:none;border-radius:var(--r-lg);box-shadow:0 0 0 3px var(--accent-dim)}   /* ореол — на обёртке: у поля тень снята через !important */
+.pl-wrap .pl-tb .pl-search input#pl-q:focus,.pl-wrap .pl-tb .pl-search input#pl-q:focus-visible{outline:none;border-color:var(--accent);box-shadow:none}   /* перебивает .tb-proj .search input:focus */
+.pl-wrap .pl-dq input#pl-dadd:focus,.pl-wrap .pl-dq input#pl-dadd:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
 .pl-ibtn{flex:none;width:var(--pl-h-ctl);height:var(--pl-h-ctl);display:grid;place-items:center;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--bg-1);color:var(--txt-2);cursor:pointer;transition:var(--tr-soft)}
 .pl-ibtn svg{width:20px;height:20px}
 .pl-ibtn:hover{color:var(--txt);border-color:var(--line-2)}
@@ -52390,7 +52399,7 @@ function plToolbarHTML(){
     +(board?'<div class="pl-qbar" onclick="if(event.target===this)document.getElementById(\'pl-qadd\').focus()">'+PL_PLUS
       +'<input id="pl-qadd" maxlength="300" placeholder="Записать дело… завтра 18:00 #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Быстро записать задачу во «Входящие»: можно сразу дату, время, #сферу и ! приоритет" aria-describedby="pl-qprev" title="Дата: сегодня, завтра, в пятницу, к среде, 25.12, 12 дек, через 3 дня · Время: 18:00, в 9, в 7 вечера (в 3 = 15:00) · Повтор: каждый день, каждые 3 дня, по будням, каждый понедельник, по пятницам, ежемесячно, каждый год · #сфера · приоритет: ! срочно, !! важно, !!! важно и срочно · в кавычках текст не трогается">'
       +'<span class="pl-qprev" id="pl-qprev" aria-live="polite"></span><kbd class="pl-qkbd" aria-hidden="true">Enter</kbd></div>':'')
-    +'<button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>'+(nf?'<i>'+nf+'</i>':'')+'</button>'
+    +'<button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры'+(nf?' · включено: '+nf:'')+'" aria-label="Фильтры'+(nf?', включено: '+nf:'')+'"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>'+(nf?'<i aria-hidden="true">'+nf+'</i>':'')+'</button>'
     +'<div class="tb-adv-scrim" onclick="window._tbAdvSet&&_tbAdvSet(false)"></div>'
     +'<div class="tb-adv"><div class="tb-adv-hd"><div class="m-sheet-handle"></div><span>Фильтры</span></div>'
       +_dd('plcat','Сфера',catLbl,catOpts,String(PL.fCat),'plSetCat')
