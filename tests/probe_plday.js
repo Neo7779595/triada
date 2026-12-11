@@ -87,7 +87,7 @@ const NOW = '2026-12-10T12:00:00+05:00';
     const txt = sel => ((document.querySelector(sel) || {}).textContent || '').trim();
     return { plan: ids('.pl-dplan .pl-drow:not(.done)'), done: ids('.pl-dplan .pl-drow.done'),
       over: ids('.pl-dsug[data-g="over"] .pl-drow'), today: ids('.pl-dsug[data-g="today"] .pl-drow'), missed: ids('.pl-dsug[data-g="missed"] .pl-drow'),
-      prog: txt('.pl-dprog-n'), pct: txt('.pl-dprog-p'), extra: txt('.pl-dprog-x'), date: txt('.pl-day-d'), sum: txt('.pl-dsum'), h1: txt('.pl-h1'),
+      prog: txt('.pl-dprog-n'), pct: txt('.pl-dprog-p'), extra: txt('.pl-dprog-x'), sum: txt('.pl-dsum'), headTxt: (document.querySelector('.pl-head') || {}).innerText || '', h1vis: [...document.querySelectorAll('.pl-wrap h1')].some(h => h.offsetWidth > 1),
       segs: [...document.querySelectorAll('.pl-dsegs i')].map(i => i.classList.contains('on') ? 1 : 0).join(''),
       work: [...document.querySelectorAll('.pl-wrow')].map(e => e.dataset.wid), workErr: txt('.pl-werr') };
   });
@@ -152,7 +152,7 @@ const NOW = '2026-12-10T12:00:00+05:00';
   ok('переключатель вида: «Мой день», «Доска», «Статистика»', JSON.stringify(A.segs) === JSON.stringify(['Мой день', 'Доска', 'Статистика']), A);
   ok('«Мой день» открывается', A.view === 'day' && A.shown, A);
   let V = await view();
-  ok('в шапке — «четверг, 10 декабря»', V.date === 'четверг, 10 декабря', V);
+  ok('в шапке «Моего дня» нет ни даты, ни заголовка (решение владельца)', !/января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря/.test(V.headTxt) && !V.h1vis, V);
   ok('прогресс — «1 из 4», 25%', V.prog === '1 из 4' && V.pct === '25%', V);
   ok('Ещё 1 сделано вне плана', V.extra === 'Ещё 1 сделано вне плана.', V);
   /* план 4 дела, сделано 1 (d3) → осталось 3; из открытых со сроком на сегодня и временем — только d2 «Отчёт» к 18:00 */
@@ -163,7 +163,6 @@ const NOW = '2026-12-10T12:00:00+05:00';
     const t = (document.querySelector('.pl-dsum') || {}).textContent || ''; PL.nowOverride = '2026-12-10T12:00:00+05:00'; plPaint(); return t.trim(); });
   ok('в 19:00 итог называет просроченное: «… просрочено — «Отчёт». Ещё 1 сделано вне плана.»', LT === 'До конца дня — 3 дела, просрочено — «Отчёт». Ещё 1 сделано вне плана.', LT);
   ok('сегменты — по делу на сегмент: 4, закрашен 1', V.segs === '1000', V.segs);
-  ok('заголовок вида — «Мой день»', V.h1 === 'Мой день', V.h1);
   ok('план — d1, d2, d10 по порядку; сделано — d3', JSON.stringify(V.plan) === '["d1","d2","d10"]' && JSON.stringify(V.done) === '["d3"]', V);
   ok('подсказки: просрочено d5, d6 — по сроку; срок сегодня d4; не успели раньше d7',
     JSON.stringify(V.over) === '["d5","d6"]' && JSON.stringify(V.today) === '["d4"]' && JSON.stringify(V.missed) === '["d7"]', V);
@@ -347,8 +346,8 @@ const NOW = '2026-12-10T12:00:00+05:00';
   console.log('\n[F] полночь, люди, без «готово»');
   const F1 = await page.evaluate(async () => { PL.nowOverride = '2026-12-11T00:05:00+05:00'; plPaint(); await new Promise(z => setTimeout(z, 100)); return 1; });
   V = await view();
-  ok('после полуночи вчерашний план — в «Не успели раньше» (d7, d1, d11), а со сроком 10.12 — в «Просрочено» (d10, d4); шапка — «пятница, 11 декабря»',
-    V.date === 'пятница, 11 декабря' && V.plan.length === 0 && ['d7', 'd1', 'd11'].every(x => V.missed.indexOf(x) >= 0)
+  ok('после полуночи вчерашний план — в «Не успели раньше» (d7, d1, d11), а со сроком 10.12 — в «Просрочено» (d10, d4)',
+    V.plan.length === 0 && ['d7', 'd1', 'd11'].every(x => V.missed.indexOf(x) >= 0)
     && ['d10', 'd4'].every(x => V.over.indexOf(x) >= 0) && V.missed.indexOf('d10') < 0 && V.prog === '0 из 0', V);
   await page.evaluate(async (now) => { PL.nowOverride = now; plPaint(); }, NOW);
   const F2 = await page.evaluate(async () => {
