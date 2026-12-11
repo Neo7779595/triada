@@ -9425,6 +9425,16 @@ span.pl-sdel{border:0;cursor:default}
 .pl-wrap .pl-vsegm button,.pl-wrap .pl-psegm button{height:var(--pl-h-ctl-s);padding:0 14px;white-space:nowrap;justify-content:center;border-radius:var(--r-sm);font-family:var(--font);font-size:var(--fs-3);font-weight:600;color:var(--txt-2)}
 .pl-wrap .pl-psegm button{padding:0 10px;font-size:var(--fs-2)}
 .pl-wrap .pl-vsegm button.on,.pl-wrap .pl-psegm button.on,.pl-wrap .pl-tb .pl-vsegm button.on{color:var(--accent-ink);font-weight:700}   /* на доске перебивает .tb-proj .segm button.on */
+/* движение: звёздочки «сделано» — слой поверх всего, без кликов; галочка рисуется */
+/* слой звёздочек: над кабинетом, но под окнами .ov (z-index 50); кольцо — по размеру галочки (--pl-ring из JS), рамка как у .pl-dchk */
+.pl-burst{position:fixed;z-index:49;width:0;height:0;pointer-events:none}
+.pl-burst i{position:absolute;left:0;top:0;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);will-change:transform,opacity}
+.pl-burst b{position:absolute;left:calc(var(--pl-ring,var(--pl-sz-xs,32px))/-2);top:calc(var(--pl-ring,var(--pl-sz-xs,32px))/-2);width:var(--pl-ring,var(--pl-sz-xs,32px));height:var(--pl-ring,var(--pl-sz-xs,32px));border-radius:var(--r-full);border:2px solid;will-change:transform,opacity}
+.pl-justdone .pl-dchk{animation:plChkPop .42s cubic-bezier(.2,.8,.2,1) var(--pl-jd,0ms) both}
+.pl-justdone .pl-dchk svg path{stroke-dasharray:24;animation:plChkDraw .36s calc(var(--pl-jd,0ms) + 60ms) ease-out both}
+@keyframes plChkPop{0%{transform:scale(.7)}55%{transform:scale(1.15)}100%{transform:none}}
+@keyframes plChkDraw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){ .pl-justdone .pl-dchk,.pl-justdone .pl-dchk svg path{animation:none} }
 /* переключатели Планёрки: без скользящего бегунка (между видами он летел из чужого места и выскакивал за рамку);
    заливка — у выбранной кнопки, короткий «щелчок» — только у той, что выбрали сейчас (PL.segPop) */
 .pl-wrap .segm .segm-thumb{display:none}
@@ -52500,7 +52510,7 @@ async function plLoad(force){
 function plForget(){
   PL.gen=(PL.gen||0)+1;                       // ответ загрузки, начатой до выхода, отбросим
   PL.loaded=false; PL.loading=null; PL.err=''; PL.cols=[]; PL.cats=[]; PL.tasks=[];
-  PL.setPick=null; PL.setDrag=null; PL.setArch=false; PL.setNewIcon='';
+  PL.setPick=null; PL.setDrag=null; PL.setArch=false; PL.setNewIcon=''; plMoReset();
   try{ if(PL.pauseUid) localStorage.removeItem('pl.pause.'+PL.pauseUid); }catch(_){ }   // общий компьютер: пауза прежнего человека не остаётся
   PL.q=''; PL.pause=null; PL.pauseUid=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.viewUid=''; PL.showOld={}; PL.drag=null; PL.dDrag=null;
   PL.work={uid:'',day:'',at:0,items:[],err:'',loading:null}; PL.dFly=[];      // рабочие задачи прежнего человека — тоже
@@ -52529,7 +52539,7 @@ function plPaint(){
   const g0=PL.gen||0, u0=plUid();                                               // сменился человек — его набранное не возвращаем
   const card=(ae&&ae.classList&&(ae.classList.contains('pl-card')||ae.classList.contains('pl-drow')))?{tid:ae.dataset.tid,cls:ae.classList.contains('pl-card')?'pl-card':'pl-drow'}:null;
   /* блоки листаются сами — отметили дело, и список не прыгает наверх */
-  const scr=plScrollSave();
+  const scr=plScrollSave(), mo=plMoBefore();
   window._cntPause=1;
   try{ renderPlanner(); }
   finally{ requestAnimationFrame(function(){ requestAnimationFrame(function(){ window._cntPause=0; }); }); }
@@ -52540,14 +52550,119 @@ function plPaint(){
   if(keep && (same || !/add$/.test(keep.id))){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
   else if(card){ const el=document.querySelector('.'+card.cls+'[data-tid="'+CSS.escape(card.tid)+'"]'); if(el) el.focus(); }
   plQPrev();
+  plMoAfter(mo); plMoStats();
   if(window._tbAdvOpen&&typeof _tbAdvSet==='function') setTimeout(()=>_tbAdvSet(true),0);   // фильтры были открыты — остаются открытыми и с новыми значениями (шторка на телефоне)
 }
+/* ═══ Планёрка · движение ═══
+   Только transform и opacity через Web Animations (идут на видеокарте, раскладку не трогают), по элементам в окне.
+   1) Карточки и строки переезжают на новое место (FLIP): было — стало, разница проигрывается за 0,28 с; новые мягко
+      появляются, соседи ушедших плавно сдвигаются. 2) «Сделано» — галочка рисуется, из неё разлетаются звёздочки; весь план дня сделан —
+      салют из итога. 3) «Мой день»: процент добегает, новые сегменты заливаются. 4) Статистика при входе и смене
+      периода: числа добегают, полосы и столбики растут. «Меньше движения» в системе, скрытая вкладка — ничего не играет.
+   Замеры «до» — одним проходом перед отрисовкой, «после» — одним проходом после: одна раскладка, без дёрганья. */
+/* шкала движения: длительность переезда, кривая, предел доски для переездов; звёздочки «сделано» и салюта (штук, разлёт px), размер звезды px;
+   again — та же задача снова «сделано» раньше этого (мс): галочка рисуется, звёздочки — нет */
+const PL_MO={dur:280,ease:'cubic-bezier(.2,.8,.2,1)',max:160,done:{n:10,spread:46},salute:{n:28,spread:150},star:[6,12],again:1000};
+/* Действие часто перерисовывает дважды: сразу и по ответу базы. Начатое движение не обрывается — вторая отрисовка
+   продолжает его с того же места (тот же старт: числа, заливка, галочка; карточки — от того места, где они сейчас на экране). */
+const PL_MOS={just:new Map(),cnt:null,segs:null,stats:0,statsReq:false,done:null,mine:new Map(),fired:new Map(),dropAt:null,saluteDay:''};
+function plMoReset(){ PL_MOS.just.clear(); PL_MOS.mine.clear(); PL_MOS.fired.clear(); PL_MOS.cnt=PL_MOS.segs=PL_MOS.done=PL_MOS.dropAt=null; PL_MOS.stats=0; PL_MOS.statsReq=false; PL_MOS.saluteDay=''; }
+/* «сделано» этим человеком здесь (не пришло с сервера): звёздочки — только за свои действия */
+function plMoMine(id){ PL_MOS.mine.set(String(id),performance.now()); }
+function plMoOk(){ try{ return typeof Element!=='undefined'&&!!Element.prototype.animate&&!document.hidden&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(_){ return false; } }
+function plMoDoneSet(){ const m=new Set(); PL.tasks.forEach(t=>{ if(plIsDone(t)) m.add(String(t.id)); }); return m; }
+function plMoInView(b){ return b.bottom>0&&b.top<innerHeight&&b.right>0&&b.left<innerWidth&&b.width>0; }
+/* до отрисовки: где что стоит и что сделано */
+function plMoBefore(){
+  const wrap=document.querySelector('#content-ag > .pl-wrap');
+  if(!plMoOk()||!wrap||wrap.classList.contains('pl-ph')) return null;
+  const els=[...wrap.querySelectorAll('.pl-card[data-tid],.pl-drow[data-tid]')], big=els.length>PL_MO.max;   // очень длинная доска — без переездов, «сделано» остаётся
+  const r=new Map(), ids=new Set(); if(!big) els.forEach(e=>{ ids.add(e.dataset.tid); const b=e.getBoundingClientRect(); if(plMoInView(b)) r.set(e.dataset.tid,{b,e}); });
+  const pe=wrap.querySelector('.pl-dprog-p'), vm=/\bpl-v-(\w+)/.exec(wrap.className);
+  return {view:vm?vm[1]:'',gen:PL.gen||0,big,r,ids,pct:pe?parseInt(pe.textContent,10):null,segs:wrap.querySelectorAll('.pl-dsegs i.on').length};
+}
+/* после: проигрываем разницу */
+function plMoAfter(mo){
+  const now=plMoDoneSet(), prevDone=PL_MOS.done; PL_MOS.done=now;
+  if(!mo||mo.view!==PL.view||mo.gen!==(PL.gen||0)||!plMoOk()) return;            // сменился вид или человек — ничего не «переезжает»
+  const wrap=document.querySelector('#content-ag > .pl-wrap'); if(!wrap) return;
+  const els=mo.big?[]:[...wrap.querySelectorAll('.pl-card[data-tid],.pl-drow[data-tid]')];
+  const da=PL_MOS.dropAt; PL_MOS.dropAt=null;
+  /* замеряем только то, что двигается или появилось: было на экране, новое или отпущенное мышью; остальное (за краем колонки) — не трогаем */
+  const nb=els.length>PL_MO.max?[]:els.filter(e=>{ const id=e.dataset.tid; return mo.r.has(id)||!mo.ids.has(id)||(da&&da.id===id); }).map(e=>[e,e.getBoundingClientRect()]);   // все замеры — до первой анимации
+  const tn=performance.now(), ovOpen=!!document.querySelector('.ov.on');      // открыто окно — звёздочки не поверх него
+  PL_MOS.mine.forEach((t0,id)=>{ if(tn-t0>5000) PL_MOS.mine.delete(id); }); PL_MOS.fired.forEach((t0,id)=>{ if(tn-t0>=PL_MO.again) PL_MOS.fired.delete(id); });
+  /* «сделано» — где галочка будет стоять (конечное место, замер до переездов), до трёх задач за раз */
+  let mineDone=false; const fx=[];
+  if(prevDone) now.forEach(id=>{ if(prevDone.has(id)||!PL_MOS.mine.has(id)) return; PL_MOS.mine.delete(id); mineDone=true; if(fx.length>=3||ovOpen) return;
+    const el=wrap.querySelector('.pl-drow[data-tid="'+CSS.escape(id)+'"],.pl-card[data-tid="'+CSS.escape(id)+'"]'); if(!el) return;
+    const b=el.getBoundingClientRect(); if(!plMoInView(b)) return; const ck=el.querySelector('.pl-dchk'); fx.push({id,el,b,cb:ck?ck.getBoundingClientRect():null}); });
+  nb.forEach(([e,b])=>{ const id=e.dataset.tid, o=(da&&da.id===id&&performance.now()-da.t<1500)?{b:da.b}:mo.r.get(id); if(!plMoInView(b)) return;   // отпущенная мышью — едет от места отпускания
+    if(o){ const dx=o.b.left-b.left, dy=o.b.top-b.top; if(Math.abs(dx)+Math.abs(dy)>1)
+        e.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:PL_MO.dur,easing:PL_MO.ease}); }
+    else e.animate([{opacity:0,transform:'translateY(8px) scale(.98)'},{opacity:1,transform:'none'}],{duration:220,easing:PL_MO.ease}); });
+  /* ушедшие строки просто исчезают, соседи плавно сдвигаются на их место (FLIP выше) */
+  /* галочки, что ещё рисуются после прошлой отрисовки, — дорисовываются с того же места */
+  PL_MOS.just.forEach((t0,id)=>{ if(tn-t0>=900||!now.has(id)){ PL_MOS.just.delete(id); return; }   // сняли отметку — галочка не дорисовывается
+    if(prevDone&&!prevDone.has(id)) return; const el2=wrap.querySelector('.pl-drow[data-tid="'+CSS.escape(id)+'"]'); if(el2) plMoJust(el2,tn-t0); });
+  /* галочка рисуется, звёздочки — из её конечного места; снова «сделано» той же задачи раньше чем через PL_MO.again — без новых звёздочек */
+  fx.forEach(({id,el,b,cb})=>{ PL_MOS.just.set(id,tn); plMoJust(el,0); if(PL_MOS.fired.has(id)) return; PL_MOS.fired.set(id,tn);
+    plMoBurst(cb?cb.left+cb.width/2:b.left+b.height/2,cb?cb.top+cb.height/2:b.top+b.height/2,PL_MO.done.n,PL_MO.done.spread,cb?cb.width:0); });
+  /* «Мой день»: процент добегает, новые сегменты заливаются; весь план сделан — салют */
+  const pe=wrap.querySelector('.pl-dprog-p'), c=PL_MOS.cnt, sg=PL_MOS.segs, target=pe?parseInt(pe.textContent,10):null;   // новое значение — до того, как счёт перепишет текст
+  const resume=!!(pe&&c&&tn-c.t0<c.dur&&target===c.to);
+  if(resume) plMoCount(pe,c.from,c.to,'%',c.dur,c.t0,true);                          // процент ещё бежал к тому же числу — бежит дальше
+  if(sg&&tn-sg.t0<700) [...wrap.querySelectorAll('.pl-dsegs i.on')].slice(sg.from).forEach((i,k)=>i.animate([{transform:'scaleX(0)'},{transform:'none'}],{duration:420,delay:k*60-(tn-sg.t0),easing:PL_MO.ease}));
+  if(pe&&mo.pct!==null&&!resume){ const to=target; if(to!==mo.pct){ PL_MOS.cnt={from:mo.pct,to,dur:600,t0:tn}; plMoCount(pe,mo.pct,to,'%',600,tn,true);
+      const segs=[...wrap.querySelectorAll('.pl-dsegs i.on')].slice(mo.segs); PL_MOS.segs=segs.length?{from:mo.segs,t0:tn}:null;
+      segs.forEach((i,k)=>i.animate([{transform:'scaleX(0)'},{transform:'none'}],{duration:420,delay:k*60,easing:PL_MO.ease}));
+      const bar=wrap.querySelector('.pl-dsegs b'); if(bar&&to>0){ bar.style.transformOrigin='left center'; bar.animate([{transform:'scaleX('+Math.max(0,mo.pct)/to+')'},{transform:'none'}],{duration:420,easing:PL_MO.ease}); }   // больше 24 дел — сплошная полоса
+      if(to===100&&mo.pct<100&&mineDone&&!ovOpen&&PL_MOS.saluteDay!==plToday()){ PL_MOS.saluteDay=plToday(); const h=wrap.querySelector('.pl-dhead').getBoundingClientRect(); plMoBurst(h.left+h.width*0.22,h.top+h.height/2,PL_MO.salute.n,PL_MO.salute.spread,0);
+        wrap.querySelector('.pl-dhead').animate([{transform:'scale(1)'},{transform:'scale(1.015)'},{transform:'none'}],{duration:500,easing:PL_MO.ease}); } } }
+}
+/* звёздочки: n штук разлетаются из точки (x, y) на spread px, кольцо — диаметром ring px (0 — по умолчанию); живут меньше секунды, без кликов */
+function plMoBurst(x,y,n,spread,ring){
+  const wrap=document.querySelector('#content-ag > .pl-wrap'), cs=wrap?getComputedStyle(wrap):null;
+  const cols=[cs?cs.getPropertyValue('--pl-acc').trim():'',cs?cs.getPropertyValue('--txt-1').trim():'',cs?cs.getPropertyValue('--pl-org').trim():''].filter(Boolean);
+  const box=document.createElement('div'); box.className='pl-burst'; box.setAttribute('aria-hidden','true'); box.style.left=x+'px'; box.style.top=y+'px'; if(ring) box.style.setProperty('--pl-ring',ring+'px');
+  const rg=document.createElement('b'); rg.style.borderColor=cols[0]; box.appendChild(rg);
+  for(let i=0;i<n;i++){ const st=document.createElement('i'); st.style.background=cols[i%cols.length]; const sz=PL_MO.star[0]+Math.round(Math.random()*(PL_MO.star[1]-PL_MO.star[0])); st.style.width=st.style.height=sz+'px'; st.style.margin=(-sz/2)+'px'; box.appendChild(st); }
+  document.body.appendChild(box);
+  rg.animate([{transform:'scale(.3)',opacity:.7},{transform:'scale(1.9)',opacity:0}],{duration:520,easing:'ease-out'});
+  [...box.querySelectorAll('i')].forEach((st,i)=>{ const a=i/n*Math.PI*2+Math.random()*0.5, d=spread*(0.55+Math.random()*0.6), dx=Math.cos(a)*d, dy=Math.sin(a)*d, rot=(Math.random()*2-1)*220;
+    st.animate([{transform:'translate(0,0) scale(.2) rotate(0deg)',opacity:1},{transform:'translate('+dx*0.8+'px,'+dy*0.8+'px) scale(1) rotate('+rot*0.7+'deg)',opacity:1,offset:.6},
+      {transform:'translate('+dx+'px,'+(dy+spread*0.25)+'px) scale(.4) rotate('+rot+'deg)',opacity:0}],{duration:640+Math.random()*220,easing:'cubic-bezier(.15,.7,.3,1)'}); });
+  setTimeout(()=>box.remove(),1000); }
+/* число добегает: from → to за dur мс (суффикс — «%» или пусто); элемент заменили — тихо останавливаемся.
+   Свой счётчик, а не общий animateCounters: нужен счёт от числа к числу, продолжение после перерисовки и итог для диктора.
+   hold — на время счёта держать ширину по самому широкому из двух чисел, чтобы соседи не прыгали на 9→10 и 99→100 */
+function plMoCount(el,from,to,suf,dur,start,hold){ if(!el||!isFinite(from)||!isFinite(to)) return; const t0=start||performance.now(), fin=to+suf;
+  if(hold){ const wTo=el.offsetWidth; el.textContent=Math.round(from)+suf; el.style.minWidth=Math.max(wTo,el.offsetWidth)+'px'; }
+  /* пока число бежит, диктор читает итог из скрытой подписи, а не промежуточные цифры */
+  el.classList.add('pl-counting'); el.setAttribute('aria-hidden','true');
+  const sr=document.createElement('span'); sr.className='pl-sr pl-count-sr'; sr.textContent=fin; el.after(sr);
+  const ease=typeof _cEase==='function'?_cEase:(k=>1-Math.pow(1-k,3));
+  const step=t=>{ if(!el.isConnected){ sr.remove(); return; } const k=Math.max(0,Math.min(1,(t-t0)/dur)); el.textContent=Math.round(from+(to-from)*ease(k))+suf;
+    if(k<1) requestAnimationFrame(step); else { el.classList.remove('pl-counting'); el.removeAttribute('aria-hidden'); el.style.minWidth=''; sr.remove(); } };
+  step(performance.now()); }
+/* галочка «сделано»: рисуется с того места, где была (elapsed мс) */
+function plMoJust(el,elapsed){ el.classList.add('pl-justdone'); el.style.setProperty('--pl-jd',(-elapsed)+'ms'); setTimeout(()=>{ el.classList.remove('pl-justdone'); },Math.max(0,900-elapsed)); }
+/* статистика: вход в вид и смена периода — числа добегают, полосы и столбики растут (волной) */
+function plMoStats(){ const tn=performance.now();
+  if(PL_MOS.statsReq){ PL_MOS.statsReq=false; PL_MOS.stats=tn; } else if(!(PL_MOS.stats&&tn-PL_MOS.stats<1100)) return;   // перерисовка посреди появления — продолжаем
+  if(PL.view!=='stats'||!plMoOk()){ PL_MOS.stats=0; return; }
+  const w=document.querySelector('#content-ag > .pl-wrap'); if(!w) return; const t0=PL_MOS.stats, el=tn-t0;
+  w.querySelectorAll('.pl-kpi-v').forEach(v=>{ const m=/^(\d+)(%?)$/.exec(v.textContent.trim()); if(m&&+m[1]>0) plMoCount(v,0,+m[1],m[2],700,t0); });
+  const grow=(sel,ax,step)=>w.querySelectorAll(sel).forEach((i,k)=>{ i.style.transformOrigin=ax==='x'?'left center':'center bottom';
+    i.animate([{transform:ax==='x'?'scaleX(0)':'scaleY(0)'},{transform:'none'}],{duration:620,delay:Math.min(k*step,400)-el,easing:PL_MO.ease}); });
+  grow('.pl-sshare i,.pl-share i','x',30); grow('.pl-bar-t i','x',40); grow('.pl-cb-t i','y',50); grow('.pl-focus-bar i','x',40); grow('.pl-day i','y',30); }
 /* прокрутка блоков (колонки, доска вбок, списки «Моего дня» и статистики) переживает перерисовку */
 function plScrollSave(){ const scr={}; document.querySelectorAll('#content-ag [data-plscroll]').forEach(e=>{ if(e.scrollTop||e.scrollLeft) scr[e.dataset.plscroll]={t:e.scrollTop,l:e.scrollLeft}; }); return scr; }
 function plScrollRestore(scr){ document.querySelectorAll('#content-ag [data-plscroll]').forEach(e=>{ const v=scr[e.dataset.plscroll]; if(v){ e.scrollTop=v.t; e.scrollLeft=v.l; } }); }
 /* вход в раздел: показываем, что есть, и тихо подтягиваем свежее (правка с телефона) */
 function plEnter(){
-  renderPlanner();
+  if(PL.view==='stats') PL_MOS.statsReq=true;
+  renderPlanner(); PL_MOS.done=plMoDoneSet(); plMoStats();
   if(PL.loaded && !PL.loading) plLoad(true).then(()=>{ if(plOnScreen() && !PL.drag) plPaint(); });
 }
 function renderPlanner(){
@@ -52660,6 +52775,7 @@ function plSetCat(v){ PL.fCat=v; plPaint(); }
 function plSetDue(v){ PL.fDue=v; plPaint(); }
 function plSetView(v){ const was=PL.view, fromSeg=plSegFocused(); PL.view=(v==='stats'||v==='day')?v:'board'; PL.viewUid=plUid(); if(!PL.q) PL.qOpen=false;
   try{ if(PL.viewUid) localStorage.setItem('pl.view.'+PL.viewUid,PL.view); }catch(_){}
+  if(was!==PL.view&&PL.view==='stats') PL_MOS.statsReq=true;
   PL.segPop=was!==PL.view?'v:'+PL.view:null; try{ plPaint(); } finally{ PL.segPop=null; }         // «щелчок» — только у выбранной сейчас кнопки и только в этой отрисовке
   if(fromSeg){ const b=document.querySelector('.pl-vsegm button.on'); if(b) b.focus(); } }
 /* выбирали с клавиатуры — после перерисовки фокус на выбранной кнопке, а не в начале страницы */
@@ -53571,6 +53687,7 @@ async function plDrop(e){
     let p=ins.previousElementSibling; while(p && (!p.classList.contains('pl-card') || p.dataset.tid===id)) p=p.previousElementSibling;
     let n=ins.nextElementSibling; while(n && (!n.classList.contains('pl-card') || n.dataset.tid===id)) n=n.nextElementSibling;
     if(p) prevId=p.dataset.tid; if(n) nextId=n.dataset.tid; }
+  if(ins&&id) PL_MOS.dropAt={id:String(id),b:ins.getBoundingClientRect(),t:performance.now()};   // карточка поедет от места, где её отпустили
   document.querySelectorAll('.pl-ins').forEach(x=>x.remove());
   col.classList.remove('drag-over');
   PL.drag=null;
@@ -53606,7 +53723,8 @@ async function _plMoveTask(id,colId,prevId,nextId){
   const before=Object.assign({},t);
   t.column_id=c.id; t.pos=pos; PL.ver=(PL.ver||0)+1;
   if(!wasIn){ const from=plCol(before.column_id);                              // отметка «сделано» — как посчитает база
-    t.completed_at=c.is_done?((from&&from.is_done&&before.completed_at)?before.completed_at:new Date().toISOString()):null; }
+    t.completed_at=c.is_done?((from&&from.is_done&&before.completed_at)?before.completed_at:new Date().toISOString()):null;
+    if(c.is_done&&!before.completed_at) plMoMine(id); }
   plPaint();                                                                   // видно сразу, база подтвердит
   try{
     const row=await plIO().updTask(id,{column_id:c.id,pos});
@@ -53807,7 +53925,7 @@ async function plTaskSave(){
       if(desc!==null && desc!==((dsrRte&&dsrRte.start)||'')) patch.description=desc||null;
       const md=plMyDayForm(t); if(md) Object.assign(patch,md);
       const moved=String(t.column_id)!==String(f.column_id);
-      if(moved){ patch.column_id=f.column_id; patch.pos=plPosBetween(f.column_id,null,null,t.id); }
+      if(moved){ patch.column_id=f.column_id; patch.pos=plPosBetween(f.column_id,null,null,t.id); const dc=plCol(f.column_id); if(dc&&dc.is_done&&!t.completed_at) plMoMine(t.id); }
       if(Object.keys(patch).length){ plReplaceTask(await plIO().updTask(t.id,patch)); }
       if(moved){ const c=plCol(f.column_id); if(c) plWipWarn(c); }
     } else {
@@ -54190,6 +54308,7 @@ function plStatsHTML(){
     +'</div></div>';
 }
 function plSetPeriod(d){ const was=PL.period, fromSeg=plSegFocused(); PL.period=[7,30,90,0].indexOf(Number(d))>=0?Number(d):7;
+  if(was!==PL.period) PL_MOS.statsReq=true;
   PL.segPop=was!==PL.period?'p:'+PL.period:null; try{ plPaint(); } finally{ PL.segPop=null; }
   if(fromSeg){ const b=document.querySelector('.pl-psegm button.on'); if(b) b.focus(); } }
 

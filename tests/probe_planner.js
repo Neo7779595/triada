@@ -272,6 +272,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   ok('поиск на доске: высотой с кнопки панели и на одной линии с ними, × по центру, отступ справа = сверху', BS.h === BS.ih && BS.top && BS.mid && BS.sym && BS.xT === 'none', BS);
   /* переключатели: кнопки внутри своей рамки во всех видах; бегунка нет — заливка у выбранной кнопки;
      при выборе анимируется только выбранная кнопка, при обычной перерисовке — ничего */
+  await page.emulateMedia({ reducedMotion: 'no-preference' });                    // эта проверка — про анимацию
   const SW2 = await page.evaluate(async () => { const r = x => x.getBoundingClientRect(), out = {};
     const inside = () => [...document.querySelectorAll('.pl-wrap .segm')].every(s => { const S = r(s); return [...s.querySelectorAll('button')].every(b => { const B = r(b); return B.top >= S.top - 0.5 && B.bottom <= S.bottom + 0.5 && B.left >= S.left - 0.5 && B.right <= S.right + 0.5; }); });
     const anim = () => [...document.querySelectorAll('.pl-wrap .segm button, .pl-wrap .segm .segm-thumb')].filter(e => e.getAnimations().some(a => a.playState === 'running')).map(e => e.textContent.trim() || 'thumb');
@@ -685,9 +686,10 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
 
   console.log('\n[K] статистика (числа — на бумаге, см. шапку)');
   await page.evaluate(async ([s, now]) => { await (0, eval)('(' + s + ')')(); PL.nowOverride = now; await plLoad(true); }, [seed.toString(), NOW]);
-  const K = await page.evaluate(() => {
+  const K = await page.evaluate(async () => {
     const s7 = plStats(plNow(), 7), s30 = plStats(plNow(), 30);
     plSetView('stats'); plSetPeriod(7);
+    await new Promise(z => setTimeout(z, 900));                                   // числа добегают (движение) — читаем итог
     const kp = {}; document.querySelectorAll('.pl-kpi').forEach(k => { kp[k.querySelector('.pl-kpi-l').textContent.trim()] = { v: k.querySelector('.pl-kpi-v').textContent.trim(), c: k.querySelector('.pl-kpi-c').textContent.trim() }; });
     return { s7: Object.assign({}, s7, { byCat: undefined, byDay: s7.byDay.length }), byCat: s7.byCat, s30: { done: s30.done, created: s30.created, cd: s30.createdDone, lead: s30.lead }, kp };
   });
@@ -788,6 +790,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   /* Вход в раздел — плавное появление (общая анимация кабинета). Любая перерисовка внутри раздела (создали, перетащили,
      отредактировали, убрали из «Моего дня») — без повторного появления: экран не мигает и не прыгает.
      Прокрутка колонок и доски вбок сохраняется — и при перерисовке, и при поиске. */
+  await page.emulateMedia({ reducedMotion: 'no-preference' });                    // вход с появлением — анимация
   const PP = await page.evaluate(async () => {
     const wrap = () => document.querySelector('#content-ag > .pl-wrap'), anim = () => getComputedStyle(wrap()).animationName;
     agNav('projects'); await new Promise(z => setTimeout(z, 150)); const other = !document.querySelector('#content-ag > .pl-wrap'); agNav('planner'); await new Promise(z => setTimeout(z, 50));
@@ -820,6 +823,63 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(200);
   ok('телефон: доска, пролистанная вбок, остаётся на месте после перерисовки и при поиске', PS.set > 0 && PS.paint === PS.set && PS.search === PS.set && PS.back === PS.set, PS);
   ok('телефон: выбрали «Просрочено» в шторке фильтров — шторка открыта и показывает новое значение', PF2.open && /Просрочено/.test(PF2.txt), PF2);
+
+  console.log('\n[MO] движение: карточки переезжают, статистика оживает, скорость не страдает');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const MOB = await page.evaluate(async () => {
+    plSetView('board'); await new Promise(z => setTimeout(z, 700));
+    const done = __plDB.cols.find(c => c.is_done), t = __plDB.tasks.find(x => !x.completed_at && x.column_id !== done.id && document.querySelector('.pl-card[data-tid="' + x.id + '"]'));
+    const r = { id: t.id };
+    await plMoveTask(t.id, done.id, null, null); await new Promise(z => setTimeout(z, 30));
+    const c = document.querySelector('.pl-card[data-tid="' + t.id + '"]'); r.moving = !!c && c.getAnimations().some(a => a.playState === 'running');
+    r.burst = document.querySelectorAll('.pl-burst').length;
+    await new Promise(z => setTimeout(z, 1100)); plPaint(); r.still = [...document.querySelectorAll('.pl-wrap .pl-card')].filter(e => e.getAnimations().some(a => a.playState === 'running')).length;
+    await plMoveTask(t.id, t.column_id, null, null); await new Promise(z => setTimeout(z, 600));
+    plSetView('stats'); await new Promise(z => setTimeout(z, 60));
+    r.bars = [...document.querySelectorAll('.pl-bar-t i,.pl-cb-t i')].filter(e => e.getAnimations().some(a => a.playState === 'running')).length;
+    r.counting = document.querySelectorAll('.pl-kpi-v.pl-counting').length;
+    await new Promise(z => setTimeout(z, 1300)); plPaint(); await new Promise(z => setTimeout(z, 30));
+    r.repaint = [...document.querySelectorAll('.pl-bar-t i,.pl-cb-t i')].filter(e => e.getAnimations().some(a => a.playState === 'running')).length;
+    plSetPeriod(30); await new Promise(z => setTimeout(z, 60)); r.period = [...document.querySelectorAll('.pl-bar-t i')].filter(e => e.getAnimations().some(a => a.playState === 'running')).length;
+    await new Promise(z => setTimeout(z, 1300)); plSetPeriod(7); await new Promise(z => setTimeout(z, 1300));
+    /* скорость: 20 перерисовок доски с движением и без — разница в среднем не больше 5 мс */
+    plSetView('board'); await new Promise(z => setTimeout(z, 300));
+    const time = () => { const t0 = performance.now(); for (let i = 0; i < 20; i++) plPaint(); return (performance.now() - t0) / 20; };
+    r.withMo = time(); return r; });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  MOB.noMo = await page.evaluate(() => { const t0 = performance.now(); for (let i = 0; i < 20; i++) plPaint(); return (performance.now() - t0) / 20; });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  /* перетаскивание настоящей мышью: карточку бросили в начало другой колонки — она встаёт туда, где была метка вставки,
+     и не прилетает из старой колонки. Старт переезда — сдвиг от метки до нового места: не больше 4 px (или переезда нет);
+     от старого места был бы сдвиг на расстояние между колонками — не меньше ширины колонки (сотни px) */
+  const DR0 = await page.evaluate(async () => { plSetView('board'); await new Promise(z => setTimeout(z, 400));
+    const cols = [...document.querySelectorAll('.pl-col')].filter(c => !__plDB.cols.find(x => String(x.id) === c.dataset.col).is_done);
+    const src = cols.find(c => c.querySelector('.pl-card')), dst = cols.filter(c => c !== src).pop(), card = src.querySelector('.pl-card');
+    const b = card.getBoundingClientRect(); return { id: card.dataset.tid, from: src.dataset.col, to: dst.dataset.col, x: b.left, y: b.top }; });
+  await page.dragAndDrop('.pl-card[data-tid="' + DR0.id + '"]', '.pl-col[data-col="' + DR0.to + '"] .pl-body', { targetPosition: { x: 40, y: 4 } });
+  const DR = await page.evaluate(async (d) => { await new Promise(z => setTimeout(z, 30));
+    const c = document.querySelector('.pl-col[data-col="' + d.to + '"] .pl-card[data-tid="' + d.id + '"]'), b = c ? c.getBoundingClientRect() : null;
+    const start = c ? c.getAnimations().filter(a => a.constructor.name === 'Animation').map(a => { const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(a.effect.getKeyframes()[0].transform || ''); return m ? Math.abs(+m[1]) + Math.abs(+m[2]) : 0; }) : [];
+    const r = { landed: !!c, shift: start.length ? Math.max(...start) : 0, away: b ? Math.round(Math.abs(b.left - d.x) + Math.abs(b.top - d.y)) : 0, ins: document.querySelectorAll('.pl-ins').length };
+    await new Promise(z => setTimeout(z, 500)); await plMoveTask(d.id, d.from, null, null); await new Promise(z => setTimeout(z, 400)); return r; }, DR0);
+  ok('перетащили мышью в другую колонку — карточка встаёт на место метки (сдвиг ' + DR.shift + ' px ≤ 4), не летит из старой колонки (' + DR.away + ' px)', DR.landed && DR.shift <= 4 && DR.away >= 200 && DR.ins === 0, DR);
+  /* большая доска: 140 карточек, перенос одной карточки из начала «Входящих» (все ниже съезжают — FLIP по всем видимым).
+     Время до готового кадра (перерисовка + раскладка + отрисовка) с движением и без — медиана из 7 переносов.
+     Замер «после» вызывает раскладку раньше, но ту же самую — кадр без движения делает её позже, в том же кадре.
+     Разница — запуск анимаций в первом кадре (в тестовом браузере без видеокарты дороже, чем у человека); дальше кадры идут на видеокарте */
+  const big = async () => page.evaluate(async () => { const inbox = __plDB.cols.find(c => c.kind === 'inbox').id, other = __plDB.cols.find(c => c.kind !== 'inbox' && !c.is_done).id;
+    if (!__plDB.tasks.some(t => t.id === 'bg0')) { for (let i = 0; i < 140; i++) __plDB.tasks.push({ id: 'bg' + i, title: 'Карточка ' + i, subtasks: [], links: [], column_id: inbox, pos: i * 10, created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00' }); await plLoad(true); }
+    plSetView('board'); plPaint(); await new Promise(z => setTimeout(z, 400));
+    const ts = []; for (let i = 0; i < 7; i++) { const t = PL.tasks.find(x => x.id === 'bg0'); t.column_id = i % 2 ? inbox : other; PL.ver = (PL.ver || 0) + 1;
+      const t0 = performance.now(); plPaint(); await new Promise(z => requestAnimationFrame(() => setTimeout(z, 0))); ts.push(performance.now() - t0); await new Promise(z => setTimeout(z, 350)); }   // до готового кадра: раскладка нужна и без движения
+    ts.sort((x, y) => x - y); return ts[3]; });                                       // медиана из 7 — случайный долгий кадр машины не решает
+  MOB.bigMo = await big();
+  await page.emulateMedia({ reducedMotion: 'reduce' }); MOB.bigNo = await big(); await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => { __plDB.tasks = __plDB.tasks.filter(t => !/^bg/.test(t.id)); await plLoad(true); plPaint(); });
+  ok('карточку перенесли в «Готово» — она едет на новое место, звёздочки; потом обычная перерисовка — ничего не двигается', MOB.moving && MOB.burst === 1 && MOB.still === 0, MOB);
+  ok('статистика: при входе и смене периода полосы растут, числа добегают; обычная перерисовка — без анимации', MOB.bars > 0 && MOB.counting > 0 && MOB.repaint === 0 && MOB.period > 0, MOB);
+  ok('скорость: перерисовка доски с движением не дольше обычной более чем на 2 мс (' + MOB.withMo.toFixed(1) + ' против ' + MOB.noMo.toFixed(1) + ' мс)', MOB.withMo - MOB.noMo <= 2, { withMo: +MOB.withMo.toFixed(2), noMo: +MOB.noMo.toFixed(2) });
+  ok('скорость на большой доске (140 карточек, переезд всех ниже): первый кадр после действия с движением ' + MOB.bigMo.toFixed(1) + ' мс, без — ' + MOB.bigNo.toFixed(1) + ' мс; запуск анимаций — не больше 12 мс, один раз на действие', MOB.bigMo - MOB.bigNo <= 12, { bigMo: MOB.bigMo, bigNo: MOB.bigNo });
 
   console.log('\n[L] чужой html не исполняется');
   const L = await page.evaluate(async () => {
