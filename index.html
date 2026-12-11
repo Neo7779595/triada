@@ -9425,6 +9425,12 @@ span.pl-sdel{border:0;cursor:default}
 .pl-wrap .pl-vsegm button,.pl-wrap .pl-psegm button{height:var(--pl-h-ctl-s);padding:0 14px;white-space:nowrap;justify-content:center;border-radius:var(--r-sm);font-family:var(--font);font-size:var(--fs-3);font-weight:600;color:var(--txt-2)}
 .pl-wrap .pl-psegm button{padding:0 10px;font-size:var(--fs-2)}
 .pl-wrap .pl-vsegm button.on,.pl-wrap .pl-psegm button.on,.pl-wrap .pl-tb .pl-vsegm button.on{color:var(--accent-ink);font-weight:700}   /* на доске перебивает .tb-proj .segm button.on */
+/* «Мой день»: дело ушло из плана — тающая копия стоит в списке поверх соседей; «Показать сделанные» — ссылка-кнопка (на телефоне — под палец) */
+.pl-wrap .pl-dplan .pl-dscroll{position:relative}
+.pl-mo-ghost{position:absolute;margin:0;pointer-events:none;z-index:1}
+.pl-dshow{background:none;border:0;padding:0;font:inherit;color:var(--pl-acc);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.pl-dshow:focus-visible{outline:2px solid var(--pl-acc);outline-offset:2px;border-radius:var(--r-xs)}
+@media (max-width:560px){ .pl-dshow{display:inline-flex;align-items:center;min-height:var(--pl-h-ctl-s)} }
 /* движение: звёздочки «сделано» — слой поверх всего, без кликов; галочка рисуется */
 /* слой звёздочек: над кабинетом, но под окнами .ov (z-index 50); кольцо — по размеру галочки (--pl-ring из JS), рамка как у .pl-dchk */
 .pl-burst{position:fixed;z-index:49;width:0;height:0;pointer-events:none}
@@ -9469,8 +9475,8 @@ span.pl-sdel{border:0;cursor:default}
 .pl-qbar input{flex:1;min-width:120px;height:100%;border:0;background:transparent;color:var(--txt);font:inherit;font-size:var(--fs-4);font-weight:500;outline:none;box-shadow:none}
 .pl-qbar .pl-qprev{margin:0;flex-wrap:nowrap;overflow:hidden}
 .pl-qkbd{flex:none;font-family:var(--mono);font-size:var(--fs-1);font-weight:600;padding:9px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);color:var(--txt-2)}
-.pl-tb .tb-adv .dd-btn{height:var(--pl-h-ctl);padding:0 16px;border-radius:var(--r-lg);background:var(--bg-1);border-color:var(--line)}
-.pl-tb .tb-adv .dd-k{display:none}
+.pl-tb .tb-adv .dd-btn{position:relative;height:var(--pl-h-ctl);padding:0 16px;border-radius:var(--r-lg);background:var(--bg-1);border-color:var(--line)}
+.pl-tb .tb-adv .dd-k{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}   /* подпись не видна, но диктор читает «Сфера: …» */
 /* «Фильтры» — тоже значок: подпись скрыта, счётчик включённых — кружком в углу */
 #app-ag .pl-tb.toolbar .tb-fbtn{width:var(--pl-h-ctl);height:var(--pl-h-ctl);padding:0;gap:0;justify-content:center;border-radius:var(--r-lg);border-color:var(--line)}
 #app-ag .pl-tb.toolbar .tb-fbtn .lbl{display:none}
@@ -9604,6 +9610,8 @@ span.pl-sdel{border:0;cursor:default}
 #app-ag .pl-dq{position:relative;z-index:30}
 #app-ag .pl-dqf.toolbar{position:static}
 #app-ag .pl-dqf.toolbar .tb-adv{top:calc(var(--pl-h-ctl-s) + 8px);left:auto;right:0;width:min(var(--pl-w-pop),100%)}   /* от строки поля, к правому краю: не шире карточки — не уходит под меню */
+#app-ag .pl-dqf.toolbar .tb-adv #dd-plshow{grid-column:1/-1}   /* «Показать» — главный выбор плана: на всю ширину, «Сфера» и «Срок» — рядом под ним */
+#app-ag .pl-dqf.toolbar .tb-adv #dd-plshow .dd-k{position:static;width:auto;height:auto;overflow:visible;clip:auto;clip-path:none;color:var(--txt-3)}   /* у широкой кнопки подпись видна: «Показать … Активные» */
 .pl-dq input{height:var(--pl-h-ctl-s);border-radius:var(--r-md);border:1.5px solid var(--line-2);background:var(--bg-2);font-size:var(--fs-4)}
 .pl-drow{gap:var(--pl-row-gap);padding:9px 10px 9px 14px;margin-bottom:8px;border-radius:var(--r-lg);background:var(--bg-2);border:1.5px solid var(--line)}
 .pl-drow:hover{background:var(--bg-2);border-color:var(--line-2)}
@@ -52331,7 +52339,7 @@ function dsrBind(){
    база: completed_at ставится, когда задача попадает в колонку «значит
    готово», и снимается, когда уходит из неё. Здесь эти поля только читаем.
    Весь обмен с базой — через PL_IO: одно место, которое легко подменить в пробах. */
-const PL={loaded:false,loading:null,err:'',cols:[],cats:[],tasks:[],view:'board',q:'',fCat:'all',fDue:'all',
+const PL={loaded:false,loading:null,err:'',cols:[],cats:[],tasks:[],view:'board',q:'',fCat:'all',fDue:'all',fDone:'open',
   period:7,drag:null,showOld:{},nowOverride:null,busy:false,viewUid:'',dDrag:null,dDragSug:false,segPop:null,
   setPick:null,setDrag:null,setArch:false,setNewIcon:'',                     // окна «Колонки»/«Сферы»: открытая панель значка, перетаскивание, архив, значок новой сферы
   work:{uid:'',day:'',at:0,items:[],err:'',loading:null}};
@@ -52512,7 +52520,7 @@ function plForget(){
   PL.loaded=false; PL.loading=null; PL.err=''; PL.cols=[]; PL.cats=[]; PL.tasks=[];
   PL.setPick=null; PL.setDrag=null; PL.setArch=false; PL.setNewIcon=''; plMoReset();
   try{ if(PL.pauseUid) localStorage.removeItem('pl.pause.'+PL.pauseUid); }catch(_){ }   // общий компьютер: пауза прежнего человека не остаётся
-  PL.q=''; PL.pause=null; PL.pauseUid=''; PL.fCat='all'; PL.fDue='all'; PL.view='board'; PL.viewUid=''; PL.showOld={}; PL.drag=null; PL.dDrag=null;
+  PL.q=''; PL.pause=null; PL.pauseUid=''; PL.fCat='all'; PL.fDue='all'; PL.fDone='open'; PL.view='board'; PL.viewUid=''; PL.showOld={}; PL.drag=null; PL.dDrag=null;
   PL.work={uid:'',day:'',at:0,items:[],err:'',loading:null}; PL.dFly=[];      // рабочие задачи прежнего человека — тоже
   PL.uid=''; PL.qMin=null; PL.qIgnore=[]; PL.qHits=[]; PL.mv={};
   PL.logs=[]; PL.brk=null; PL.tStopping=false; PL.tBusy=false; PL.tPend=null; PL._sec=null; if(PL.tickT){ clearInterval(PL.tickT); PL.tickT=null; }   // таймер прежнего человека
@@ -52548,7 +52556,9 @@ function plPaint(){
   if(same && qv){ document.getElementById(qid).value=qv; }
   if(same && (qv || (keep&&keep.id===qid))) PL.qIgnore=qIgn;
   if(keep && (same || !/add$/.test(keep.id))){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
-  else if(card){ const el=document.querySelector('.'+card.cls+'[data-tid="'+CSS.escape(card.tid)+'"]'); if(el) el.focus(); }
+  else if(card){ let el=document.querySelector('.'+card.cls+'[data-tid="'+CSS.escape(card.tid)+'"]');
+    const nb=PL.dFocusNb; if(!el&&nb&&nb.id===card.tid&&nb.nb) el=document.querySelector('.pl-dplan .pl-drow[data-tid="'+CSS.escape(nb.nb)+'"]');   // строка ушла из плана (пробел) — фокус сразу на соседа
+    if(el) el.focus(); }
   plQPrev();
   plMoAfter(mo); plMoStats();
   if(window._tbAdvOpen&&typeof _tbAdvSet==='function') setTimeout(()=>_tbAdvSet(true),0);   // фильтры были открыты — остаются открытыми и с новыми значениями (шторка на телефоне)
@@ -52561,12 +52571,12 @@ function plPaint(){
       периода: числа добегают, полосы и столбики растут. «Меньше движения» в системе, скрытая вкладка — ничего не играет.
    Замеры «до» — одним проходом перед отрисовкой, «после» — одним проходом после: одна раскладка, без дёрганья. */
 /* шкала движения: длительность переезда, кривая, предел доски для переездов; звёздочки «сделано» и салюта (штук, разлёт px), размер звезды px;
-   again — та же задача снова «сделано» раньше этого (мс): галочка рисуется, звёздочки — нет */
-const PL_MO={dur:280,ease:'cubic-bezier(.2,.8,.2,1)',max:160,done:{n:10,spread:46},salute:{n:28,spread:150},star:[6,12],again:1000};
+   again — та же задача снова «сделано» раньше этого (мс): галочка рисуется, звёздочки — нет; gone — сколько тает строка, ушедшая из плана (мс) */
+const PL_MO={dur:280,ease:'cubic-bezier(.2,.8,.2,1)',max:160,done:{n:10,spread:46},salute:{n:28,spread:150},star:[6,12],again:1000,gone:560};
 /* Действие часто перерисовывает дважды: сразу и по ответу базы. Начатое движение не обрывается — вторая отрисовка
    продолжает его с того же места (тот же старт: числа, заливка, галочка; карточки — от того места, где они сейчас на экране). */
-const PL_MOS={just:new Map(),cnt:null,segs:null,stats:0,statsReq:false,done:null,mine:new Map(),fired:new Map(),dropAt:null,saluteDay:''};
-function plMoReset(){ PL_MOS.just.clear(); PL_MOS.mine.clear(); PL_MOS.fired.clear(); PL_MOS.cnt=PL_MOS.segs=PL_MOS.done=PL_MOS.dropAt=null; PL_MOS.stats=0; PL_MOS.statsReq=false; PL_MOS.saluteDay=''; }
+const PL_MOS={just:new Map(),cnt:null,segs:null,stats:0,statsReq:false,done:null,mine:new Map(),fired:new Map(),ghosts:new Map(),dropAt:null,saluteDay:''};
+function plMoReset(){ PL_MOS.just.clear(); PL_MOS.mine.clear(); PL_MOS.fired.clear(); PL_MOS.ghosts.forEach(x=>x.g.remove()); PL_MOS.ghosts.clear(); PL_MOS.cnt=PL_MOS.segs=PL_MOS.done=PL_MOS.dropAt=null; PL_MOS.stats=0; PL_MOS.statsReq=false; PL_MOS.saluteDay=''; }
 /* «сделано» этим человеком здесь (не пришло с сервера): звёздочки — только за свои действия */
 function plMoMine(id){ PL_MOS.mine.set(String(id),performance.now()); }
 function plMoOk(){ try{ return typeof Element!=='undefined'&&!!Element.prototype.animate&&!document.hidden&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(_){ return false; } }
@@ -52577,7 +52587,9 @@ function plMoBefore(){
   const wrap=document.querySelector('#content-ag > .pl-wrap');
   if(!plMoOk()||!wrap||wrap.classList.contains('pl-ph')) return null;
   const els=[...wrap.querySelectorAll('.pl-card[data-tid],.pl-drow[data-tid]')], big=els.length>PL_MO.max;   // очень длинная доска — без переездов, «сделано» остаётся
-  const r=new Map(), ids=new Set(); if(!big) els.forEach(e=>{ ids.add(e.dataset.tid); const b=e.getBoundingClientRect(); if(plMoInView(b)) r.set(e.dataset.tid,{b,e}); });
+  /* у строк плана — ещё и где галочка: если строка уйдёт из списка (показаны только активные), звёздочки вылетят оттуда */
+  const r=new Map(), ids=new Set(); if(!big) els.forEach(e=>{ ids.add(e.dataset.tid); const b=e.getBoundingClientRect(); if(!plMoInView(b)) return;
+    const ck=e.classList.contains('pl-drow')&&e.closest('.pl-dplan')?e.querySelector('.pl-dchk'):null; r.set(e.dataset.tid,{b,e,c:ck?ck.getBoundingClientRect():null}); });
   const pe=wrap.querySelector('.pl-dprog-p'), vm=/\bpl-v-(\w+)/.exec(wrap.className);
   return {view:vm?vm[1]:'',gen:PL.gen||0,big,r,ids,pct:pe?parseInt(pe.textContent,10):null,segs:wrap.querySelectorAll('.pl-dsegs i.on').length};
 }
@@ -52595,8 +52607,12 @@ function plMoAfter(mo){
   /* «сделано» — где галочка будет стоять (конечное место, замер до переездов), до трёх задач за раз */
   let mineDone=false; const fx=[];
   if(prevDone) now.forEach(id=>{ if(prevDone.has(id)||!PL_MOS.mine.has(id)) return; PL_MOS.mine.delete(id); mineDone=true; if(fx.length>=3||ovOpen) return;
-    const el=wrap.querySelector('.pl-drow[data-tid="'+CSS.escape(id)+'"],.pl-card[data-tid="'+CSS.escape(id)+'"]'); if(!el) return;
+    const el=wrap.querySelector('.pl-drow[data-tid="'+CSS.escape(id)+'"],.pl-card[data-tid="'+CSS.escape(id)+'"]');
+    if(!el){ const o=mo.r.get(id); if(o&&o.c) fx.push({id,el:null,b:o.b,cb:o.c}); return; }    // строка ушла из плана — галочка и звёздочки на её прежнем месте
     const b=el.getBoundingClientRect(); if(!plMoInView(b)) return; const ck=el.querySelector('.pl-dchk'); fx.push({id,el,b,cb:ck?ck.getBoundingClientRect():null}); });
+  const host=fx.some(f=>!f.el)||PL_MOS.ghosts.size?wrap.querySelector('.pl-dplan .pl-dscroll'):null, hb=host?host.getBoundingClientRect():null;
+  /* тающие копии прошлой отрисовки (вторая отрисовка — по ответу базы) переносим в новый список, они тают дальше с того же места */
+  PL_MOS.ghosts.forEach((x,id)=>{ if(x.g.isConnected||tn-x.t0>=PL_MO.gone) return; if(host) plMoGhostPut(x.g,host,x.at,tn-x.t0); else { x.g.remove(); PL_MOS.ghosts.delete(id); } });
   nb.forEach(([e,b])=>{ const id=e.dataset.tid, o=(da&&da.id===id&&performance.now()-da.t<1500)?{b:da.b}:mo.r.get(id); if(!plMoInView(b)) return;   // отпущенная мышью — едет от места отпускания
     if(o){ const dx=o.b.left-b.left, dy=o.b.top-b.top; if(Math.abs(dx)+Math.abs(dy)>1)
         e.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:PL_MO.dur,easing:PL_MO.ease}); }
@@ -52606,7 +52622,8 @@ function plMoAfter(mo){
   PL_MOS.just.forEach((t0,id)=>{ if(tn-t0>=900||!now.has(id)){ PL_MOS.just.delete(id); return; }   // сняли отметку — галочка не дорисовывается
     if(prevDone&&!prevDone.has(id)) return; const el2=wrap.querySelector('.pl-drow[data-tid="'+CSS.escape(id)+'"]'); if(el2) plMoJust(el2,tn-t0); });
   /* галочка рисуется, звёздочки — из её конечного места; снова «сделано» той же задачи раньше чем через PL_MO.again — без новых звёздочек */
-  fx.forEach(({id,el,b,cb})=>{ PL_MOS.just.set(id,tn); plMoJust(el,0); if(PL_MOS.fired.has(id)) return; PL_MOS.fired.set(id,tn);
+  fx.forEach(({id,el,b,cb})=>{ if(el){ PL_MOS.just.set(id,tn); plMoJust(el,0); } else if(host) plMoGhost(id,host,hb,b);
+    if(PL_MOS.fired.has(id)) return; PL_MOS.fired.set(id,tn);
     plMoBurst(cb?cb.left+cb.width/2:b.left+b.height/2,cb?cb.top+cb.height/2:b.top+b.height/2,PL_MO.done.n,PL_MO.done.spread,cb?cb.width:0); });
   /* «Мой день»: процент добегает, новые сегменты заливаются; весь план сделан — салют */
   const pe=wrap.querySelector('.pl-dprog-p'), c=PL_MOS.cnt, sg=PL_MOS.segs, target=pe?parseInt(pe.textContent,10):null;   // новое значение — до того, как счёт перепишет текст
@@ -52620,6 +52637,21 @@ function plMoAfter(mo){
       if(to===100&&mo.pct<100&&mineDone&&!ovOpen&&PL_MOS.saluteDay!==plToday()){ PL_MOS.saluteDay=plToday(); const h=wrap.querySelector('.pl-dhead').getBoundingClientRect(); plMoBurst(h.left+h.width*0.22,h.top+h.height/2,PL_MO.salute.n,PL_MO.salute.spread,0);
         wrap.querySelector('.pl-dhead').animate([{transform:'scale(1)'},{transform:'scale(1.015)'},{transform:'none'}],{duration:500,easing:PL_MO.ease}); } } }
 }
+/* строка ушла из плана: на её прежнем месте — копия уже сделанной строки (без data-tid, без фокуса и кликов), галочка дорисовывается, строка тает.
+   Соседи тем временем подъезжают снизу (FLIP выше) */
+function plMoGhost(id,host,hb,b){ const t=plTask(id); if(!t) return;
+  const tp=document.createElement('template'); tp.innerHTML=plDayRowHTML(t,plNow(),'plan'); const g=tp.content.firstElementChild; if(!g) return;
+  g.removeAttribute('data-tid'); g.removeAttribute('tabindex'); g.removeAttribute('role'); g.setAttribute('aria-hidden','true'); g.inert=true; g.classList.add('pl-mo-ghost','pl-justdone');
+  const old=PL_MOS.ghosts.get(id); if(old) old.g.remove();
+  const at={top:b.top-hb.top+host.scrollTop,left:b.left-hb.left+host.scrollLeft,w:b.width};   // место внутри списка: прокрутка между отрисовками не сдвигает копию
+  PL_MOS.ghosts.set(id,{g,at,t0:performance.now()}); plMoGhostPut(g,host,at,0);
+  setTimeout(()=>{ g.remove(); const x=PL_MOS.ghosts.get(id); if(x&&x.g===g) PL_MOS.ghosts.delete(id); },PL_MO.gone+40); }
+/* копия — в список на место строки (at — смещение внутри списка), тает с elapsed мс */
+function plMoGhostPut(g,host,at,elapsed){
+  g.style.top=at.top+'px'; g.style.left=at.left+'px'; g.style.width=at.w+'px'; g.style.setProperty('--pl-jd',(-elapsed)+'ms'); host.appendChild(g);
+  g.getAnimations().forEach(a=>{ if(a.constructor.name==='Animation') a.cancel(); });
+  /* первые 45% стоит на месте (галочка дорисовывается), потом тает — кривая только на втором отрезке */
+  g.animate([{opacity:1,transform:'none'},{opacity:1,transform:'none',offset:.45,easing:PL_MO.ease},{opacity:0,transform:'scale(.97)'}],{duration:PL_MO.gone,delay:-elapsed,easing:'linear',fill:'forwards'}); }
 /* звёздочки: n штук разлетаются из точки (x, y) на spread px, кольцо — диаметром ring px (0 — по умолчанию); живут меньше секунды, без кликов */
 function plMoBurst(x,y,n,spread,ring){
   const wrap=document.querySelector('#content-ag > .pl-wrap'), cs=wrap?getComputedStyle(wrap):null;
@@ -52736,10 +52768,13 @@ function plFilterHTML(){
   const catLbl=(catOpts.find(o=>String(o[0])===String(PL.fCat))||catOpts[0])[1];
   const dueOpts=[['all','Любой срок'],['overdue','Просрочено'],['today','Сегодня'],['week','Ближайшие 7 дней'],['nodate','Без срока']];
   const dueLbl=(dueOpts.find(o=>o[0]===PL.fDue)||dueOpts[0])[1];
-  const nf=(PL.fCat!=='all')+(PL.fDue!=='all');
+  /* «Мой день»: что показывать в плане — по умолчанию только активные; на доске сделанное и так в колонке «Готово» */
+  const day=PL.view==='day', showOpts=[['open','Активные'],['done','Сделано'],['all','Все дела']], showLbl=(showOpts.find(o=>o[0]===PL.fDone)||showOpts[0])[1];
+  const nf=(PL.fCat!=='all')+(PL.fDue!=='all')+(day&&PL.fDone!=='open');
   return '<button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры'+(nf?' · включено: '+nf:'')+'" aria-label="Фильтры'+(nf?', включено: '+nf:'')+'"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>'+(nf?'<i aria-hidden="true">'+nf+'</i>':'')+'</button>'
     +'<div class="tb-adv-scrim" onclick="window._tbAdvSet&&_tbAdvSet(false)"></div>'
     +'<div class="tb-adv"><div class="tb-adv-hd"><div class="m-sheet-handle"></div><span>Фильтры</span></div>'
+      +(day?_dd('plshow','Показать',showLbl,showOpts,PL.fDone,'plSetShow'):'')
       +_dd('plcat','Сфера',catLbl,catOpts,String(PL.fCat),'plSetCat')
       +_dd('pldue','Срок',dueLbl,dueOpts,PL.fDue,'plSetDue')
       +(nf?'<button class="pk-fclear" onclick="plResetFilters()">Сбросить</button>':'')
@@ -52773,6 +52808,11 @@ function plSetQ(v){ PL.q=String(v||''); clearTimeout(_plQT); _plQT=setTimeout(()
   const b=document.getElementById('pl-board'); if(b){ const x=b.scrollLeft; b.outerHTML=plBoardInnerHTML(); const n=document.getElementById('pl-board'); if(n) n.scrollLeft=x; } },120); }   // доска вбок — на месте, колонки — сверху   // быстрая запись — в панели, вне доски: перерисовка её не трогает
 function plSetCat(v){ PL.fCat=v; plPaint(); }
 function plSetDue(v){ PL.fDue=v; plPaint(); }
+function plSetShow(v){ PL.fDone=['open','done','all'].includes(v)?v:'open'; plPaint(); }
+/* дело добавили в план, а показаны только сделанные — переключаем на активные, иначе новое не видно */
+function plDayShowOpen(){ if(PL.fDone==='done') PL.fDone='open'; }
+/* «Показать сделанные» из пустого плана: кнопка исчезает — фокус на первое сделанное дело (или на кнопку фильтров) */
+function plDayShowDone(){ plSetShow('done'); const el=document.querySelector('.pl-dplan .pl-dlist .pl-drow[data-tid]')||document.querySelector('.pl-dplan .tb-fbtn'); if(el) el.focus(); }
 function plSetView(v){ const was=PL.view, fromSeg=plSegFocused(); PL.view=(v==='stats'||v==='day')?v:'board'; PL.viewUid=plUid(); if(!PL.q) PL.qOpen=false;
   try{ if(PL.viewUid) localStorage.setItem('pl.view.'+PL.viewUid,PL.view); }catch(_){}
   if(was!==PL.view&&PL.view==='stats') PL_MOS.statsReq=true;
@@ -52781,14 +52821,15 @@ function plSetView(v){ const was=PL.view, fromSeg=plSegFocused(); PL.view=(v==='
 /* выбирали с клавиатуры — после перерисовки фокус на выбранной кнопке, а не в начале страницы */
 function plSegFocused(){ const a=document.activeElement; return !!(a&&a.closest&&a.closest('.pl-wrap .segm')); }
 function plViewSaved(){ try{ const v=localStorage.getItem('pl.view.'+plUid()); return (v==='day'||v==='stats'||v==='board')?v:null; }catch(_){ return null; } }
-function plResetFilters(){ PL.fCat='all'; PL.fDue='all'; PL.q=''; PL.qOpen=false; plPaint(); }
+function plResetFilters(){ PL.fCat='all'; PL.fDue='all'; PL.fDone='open'; PL.q=''; PL.qOpen=false; plPaint(); }
 
 /* текст описания для поиска — без разметки */
 const _plPlainCache=new Map();
 function plPlain(t){ const h=t.description||''; if(!h) return '';
   const c=_plPlainCache.get(t.id); if(c && c.h===h) return c.p;                  // описание то же — разбирать заново незачем
   const p=(typeof dsrPlain==='function'?dsrPlain(h):'').toLowerCase(); _plPlainCache.set(t.id,{h,p}); return p; }
-function plMatch(t,now){
+/* keepDone — «Мой день»: сделанные не отсекаются фильтрами «Сегодня»/«7 дней» (там они нужны для «Показать: Сделано»), срок проверяется как обычно */
+function plMatch(t,now,keepDone){
   if(PL.fCat==='_none'){ if(t.category_id) return false; }
   else if(PL.fCat!=='all' && String(t.category_id||'')!==String(PL.fCat)) return false;
   if(PL.fDue!=='all'){
@@ -52796,8 +52837,8 @@ function plMatch(t,now){
     if(PL.fDue==='nodate'){ if(t.due_date) return false; }
     else if(!t.due_date) return false;
     else if(PL.fDue==='overdue'){ if(!plOverdue(t,now)) return false; }
-    else if(PL.fDue==='today'){ if(t.due_date!==today || plIsDone(t)) return false; }
-    else if(PL.fDue==='week'){ const lim=plDayKey(plAddDays(now,6)); if(plIsDone(t) || t.due_date<today || t.due_date>lim) return false; }   // прошедшие — в «Просрочено»
+    else if(PL.fDue==='today'){ if(t.due_date!==today || (!keepDone&&plIsDone(t))) return false; }
+    else if(PL.fDue==='week'){ const lim=plDayKey(plAddDays(now,6)); if((!keepDone&&plIsDone(t)) || t.due_date<today || t.due_date>lim) return false; }   // прошедшие — в «Просрочено»
   }
   const q=PL.q.trim().toLowerCase();
   if(q && String(t.title||'').toLowerCase().indexOf(q)<0 && plPlain(t).indexOf(q)<0) return false;
@@ -52912,7 +52953,7 @@ async function plQuickKey(e){
   ['due_date','due_time','category_id','priority'].forEach(k=>{ if(q[k]) add[k]=q[k]; });
   if(q.recur) add.recur=plRecurWithTz(q.recur);
   let fly=null;
-  if(inp.id==='pl-dadd'){ add.my_day=plToday(); add.my_day_pos=plDayNextPos(); fly={day:add.my_day,pos:add.my_day_pos}; (PL.dFly=PL.dFly||[]).push(fly); }   // из «Моего дня» — сразу в план
+  if(inp.id==='pl-dadd'){ plDayShowOpen(); add.my_day=plToday(); add.my_day_pos=plDayNextPos(); fly={day:add.my_day,pos:add.my_day_pos}; (PL.dFly=PL.dFly||[]).push(fly); }   // из «Моего дня» — сразу в план
   try{
     const row=await plIO().addTask(add);
     if(gen!==(PL.gen||0) || uid!==plUid()) return;                             // пока ждали ответа, человек вышел или сменился
@@ -52961,6 +53002,7 @@ function plSerial(id,fn){ PL.mv=PL.mv||{}; const run=(PL.mv[id]||Promise.resolve
 function plDaySet(id,on){ return plSerial(id,async()=>{
   const t=plTask(id); if(!t) return; const d=plToday();
   if(on ? t.my_day===d : t.my_day!==d) return;
+  if(on) plDayShowOpen();
   const patch=on?{my_day:d,my_day_pos:plDayNextPos()}:{my_day:null};
   const before=Object.assign({},t); Object.assign(t,patch); PL.ver=(PL.ver||0)+1; plPaint();
   try{ plReplaceTask(await plIO().updTask(id,patch)); if(on) plAnnounce('«'+t.title+'» — в плане на сегодня'); }catch(e){ plReplaceTask(before); plToast(e); }
@@ -52968,6 +53010,8 @@ function plDaySet(id,on){ return plSerial(id,async()=>{
 function plDayToggle(id){ const t=plTask(id); if(t) return plDaySet(id,t.my_day!==plToday()); }
 async function plDayAddAll(g){ const list=(plDaySuggest()[g]||[]).slice(); for(const t of list) await plDaySet(t.id,true); }
 /* в одной очереди с переносами задачи: «снять» сразу после «сделано» ждёт, пока база запишет перенос, и узнаёт, откуда он был */
+/* строка могла уйти из списка (показаны только активные или только сделанные) — диктору говорим, что стало */
+function plDayDoneSay(id){ const t=plTask(id); if(t) plAnnounce('«'+t.title+'» — '+(plIsDone(t)?'сделано':'снова в работе')); }
 function plDayDone(id){
   const t0=plTask(id); if(!t0) return;
   if(!plIsDone(t0) && !plColsSorted().some(c=>c.is_done)){ if(typeof toast==='function') toast('Нет колонки «готово» — отметьте её в настройке колонок'); return; }
@@ -52976,12 +53020,12 @@ function plDayDone(id){
     if(!plIsDone(t)){
       const dc=plColsSorted().find(c=>c.is_done); if(!dc) return;
       const first=plColTasks(dc.id).find(x=>String(x.id)!==String(id));
-      return _plMoveTask(id,dc.id,null,first?first.id:null);
+      await _plMoveTask(id,dc.id,null,first?first.id:null); return plDayDoneSay(id);
     }
     let from=null; try{ from=await plIO().lastFrom(id,t.column_id); }catch(_){}
     let c=from?plCol(from):null; if(!c||c.is_done) c=plInbox(); if(!c) return;
     const first=plColTasks(c.id).find(x=>String(x.id)!==String(id));
-    return _plMoveTask(id,c.id,null,first?first.id:null);
+    await _plMoveTask(id,c.id,null,first?first.id:null); return plDayDoneSay(id);
   });
 }
 /* порядок в плане: между соседями; места нет — нумеруем план заново */
@@ -53002,7 +53046,8 @@ async function _plDayMovePos(t,a,b){
 /* взять из подсказок в план на конкретное место: дата плана и порядок — одной записью */
 function plDayTakeAt(id,prevId,nextId){ return plSerial(id,async()=>{
   const t=plTask(id); if(!t) return; const d=plToday();
-  if(t.my_day===d || plIsDone(t)) return;                                      // уже в плане (взяли «+», пока тащили) или сделана в другой вкладке
+  if(t.my_day===d || plIsDone(t)) return;
+  plDayShowOpen();                                      // уже в плане (взяли «+», пока тащили) или сделана в другой вкладке
   const num=x=>Number(x&&x.my_day_pos)||0;
   let a=prevId?plTask(prevId):null, b=nextId?plTask(nextId):null;
   if(a&&b&&num(b)-num(a)<1e-6){ await plDayRenumber(); a=prevId?plTask(prevId):null; b=nextId?plTask(nextId):null; }
@@ -53025,7 +53070,13 @@ function plDayDoneSort(list){ const ms=t=>Date.parse(t.completed_at)||0; return 
 async function plDayRowKey(e,id){
   if(e.target!==e.currentTarget) return;
   if(e.key==='Enter'){ e.preventDefault(); plTaskOpen(id); return; }
-  if(e.key===' '){ e.preventDefault(); await plDayDone(id); return; }
+  if(e.key===' '){ e.preventDefault();
+    const rows=[...document.querySelectorAll('.pl-dplan .pl-drow[data-tid]')].map(r=>r.dataset.tid), i=rows.indexOf(String(id)), nb=rows[i+1]||rows[i-1]||null;
+    PL.dFocusNb={id:String(id),nb};                                              // перерисовка сразу переведёт фокус на соседа, если строка ушла
+    try{ await plDayDone(id); } finally{ PL.dFocusNb=null; }
+    const ae=document.activeElement;                                              // человек за это время ушёл фокусом сам — не выдёргиваем
+    if(!ae||ae===document.body||!ae.isConnected){ const q=x=>x&&document.querySelector('.pl-dplan .pl-drow[data-tid="'+CSS.escape(String(x))+'"]'), el=q(id)||q(nb); if(el) el.focus(); }
+    return; }
   if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault();
     const list=plDayOpenList(), i=list.findIndex(t=>String(t.id)===String(id)), nb=list[i+1]||list[i-1];
     await plDaySet(id,false);
@@ -53157,7 +53208,9 @@ function plFocusSub(nowMs){
 }
 function plDayHTML(){
   const now=plNow(), d=plToday(now), st=plDayStats(now);
-  const plan=plDayPlan(now).filter(t=>plMatch(t,now)), open=plDaySort(plan.filter(t=>!plIsDone(t))), done=plDayDoneSort(plan.filter(plIsDone));
+  const all=plDayPlan(now), plan=all.filter(t=>plMatch(t,now,true)), open=plDaySort(plan.filter(t=>!plIsDone(t))), done=plDayDoneSort(plan.filter(plIsDone));
+  const showDone=PL.fDone==='done';                                                // фильтр «Показать»: активные (по умолчанию), сделано, все
+  const hidOpen=!open.length&&all.some(t=>!plIsDone(t)), hidDone=!done.length&&all.some(plIsDone);   // есть, но скрыты поиском или фильтром
   const sg=plDaySuggest(now);
   /* сегменты — по делу на сегмент; больше 24 — сплошная полоса */
   const segs=!st.total?'':st.total<=24?Array.from({length:st.total},(_,i)=>'<i'+(i<st.done?' class="on"':'')+'></i>').join(''):'<b style="width:'+st.pct+'%"></b>';
@@ -53180,12 +53233,16 @@ function plDayHTML(){
       +'<section class="pl-dcard pl-dctl" aria-label="Вид и настройки">'+plViewSegHTML()+plToolbarHTML()+'</section>'
     +'</div>'
     +'<div class="pl-dgrid">'
-      +'<section class="pl-dcard pl-dplan" ondragover="plDayOver(event)" ondrop="plDayDrop(event)" ondragleave="plDayLeave(event)"><div class="pl-dh"><span>План на сегодня</span><em>'+(open.length?'осталось '+open.length:'всё сделано')+'</em></div>'
+      +'<section class="pl-dcard pl-dplan" ondragover="plDayOver(event)" ondrop="plDayDrop(event)" ondragleave="plDayLeave(event)"><div class="pl-dh"><span>План на сегодня</span><em>'+(showDone?'сделано '+done.length:open.length?'осталось '+open.length:hidOpen?'скрыто фильтром':'всё сделано')+'</em></div>'
         +'<div class="pl-qadd pl-dq"><input id="pl-dadd" type="text" maxlength="300" placeholder="Добавить в план… #сфера !! и Enter" onkeydown="plQuickKey(event)" oninput="plQPrev()" aria-label="Добавить дело в план на сегодня: можно сразу срок, #сферу и ! приоритет" aria-describedby="pl-dprev"><div class="toolbar tb-proj pl-tb pl-dqf">'+plFilterHTML()+'</div><div class="pl-qprev" id="pl-dprev" aria-live="polite"></div></div>'
         +'<div class="pl-dscroll" data-plscroll="dplan">'
-        +'<div class="pl-dlist" role="list">'+(open.length?open.map(t=>plDayRowHTML(t,now,'plan')).join('')
-          :'<div class="subempty">'+(plan.length?'Всё из плана сделано':'Возьмите дела из подсказок или нажмите '+plIconSVG('sun','pl-ic pl-ic-t')+' на карточке доски')+'</div>')+'</div>'
-        +(done.length?'<div class="pl-dsh pl-ddoneh"><span>Сделано · <i>'+done.length+'</i></span></div><div role="list">'+done.map(t=>plDayRowHTML(t,now,'plan')).join('')+'</div>':'')
+        +'<div class="pl-dlist" role="list">'+(showDone?(done.length?done.map(t=>plDayRowHTML(t,now,'plan')).join('')
+            :'<div class="subempty">'+(hidDone?'Сделанные скрыты поиском или фильтром':'Сделанных дел в плане пока нет')+'</div>')
+          :open.length?open.map(t=>plDayRowHTML(t,now,'plan')).join('')
+          :'<div class="subempty">'+(hidOpen?'Активные дела скрыты поиском или фильтром'
+            :plan.length?'Всё из плана сделано · <button type="button" class="pl-dshow" onclick="plDayShowDone()">Показать сделанные</button>'
+            :'Возьмите дела из подсказок или нажмите '+plIconSVG('sun','pl-ic pl-ic-t')+' на карточке доски')+'</div>')+'</div>'
+        +(PL.fDone==='all'&&done.length?'<div class="pl-dsh pl-ddoneh"><span>Сделано · <i>'+done.length+'</i></span></div><div role="list">'+done.map(t=>plDayRowHTML(t,now,'plan')).join('')+'</div>':'')
       +'</div></section>'
       +'<div class="pl-dside"><section class="pl-dcard pl-dsugs"><div class="pl-dh pl-dh2"><span>Подсказки</span><em>что стоит взять сегодня</em></div>'
         +'<div class="pl-dscroll" data-plscroll="dsug">'+(sugHTML||'<div class="subempty">Просроченного и сроков на сегодня нет</div>')+'</div></section>'
@@ -53923,7 +53980,7 @@ async function plTaskSave(){
       if(JSON.stringify(t.links||[])!==JSON.stringify(f.links)) patch.links=f.links;
       if(plRecurKey(t.recur)!==plRecurKey(f.recur)) patch.recur=f.recur;
       if(desc!==null && desc!==((dsrRte&&dsrRte.start)||'')) patch.description=desc||null;
-      const md=plMyDayForm(t); if(md) Object.assign(patch,md);
+      const md=plMyDayForm(t); if(md){ Object.assign(patch,md); if(md.my_day) plDayShowOpen(); }
       const moved=String(t.column_id)!==String(f.column_id);
       if(moved){ patch.column_id=f.column_id; patch.pos=plPosBetween(f.column_id,null,null,t.id); const dc=plCol(f.column_id); if(dc&&dc.is_done&&!t.completed_at) plMoMine(t.id); }
       if(Object.keys(patch).length){ plReplaceTask(await plIO().updTask(t.id,patch)); }
@@ -53935,7 +53992,7 @@ async function plTaskSave(){
       const pos=top-PL_POS_STEP; if(ib && String(ib.id)===String(f.column_id)) PL.qMin=pos;
       const row=Object.assign({},f,{pos}); if(!row.recur) delete row.recur;
       if(desc) row.description=desc;
-      const md=plMyDayForm(null); if(md&&md.my_day) Object.assign(row,md);
+      const md=plMyDayForm(null); if(md&&md.my_day){ Object.assign(row,md); plDayShowOpen(); }
       plReplaceTask(await plIO().addTask(row));
       const c=plCol(f.column_id); if(c) plWipWarn(c);
     }

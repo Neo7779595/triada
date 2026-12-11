@@ -5,7 +5,7 @@
      d1  Входящие · Семья · в плане 10.12 (порядок 1024)                    план, открыта
      d2  Сегодня · в плане 10.12 (2048) · срок 10.12 18:00                  план, открыта
      d10 Входящие · в плане 10.12 (3072) · срок 10.12                       план, открыта
-     d3  Готово · в плане 10.12 (512) · сделана 10.12 09:00                 план, сделана
+     d3  Готово · в плане 10.12 (512) · сделана 10.12 09:00                 план, сделана — по умолчанию не видна, есть в «Показать: Сделано»
      d4  Входящие · срок 10.12                                              подсказка «Срок сегодня»
      d5  Входящие · срок 09.12                                              подсказка «Просрочено»
      d6  Сегодня · срок 10.12 11:00                                         «Просрочено» (не «сегодня»)
@@ -88,7 +88,7 @@ const NOW = '2026-12-10T12:00:00+05:00';
   const view = () => page.evaluate(() => {
     const ids = sel => [...document.querySelectorAll(sel)].map(e => e.dataset.tid);
     const txt = sel => ((document.querySelector(sel) || {}).textContent || '').trim();
-    return { plan: ids('.pl-dplan .pl-drow:not(.done)'), done: ids('.pl-dplan .pl-drow.done'),
+    return { plan: ids('.pl-dplan .pl-drow[data-tid]:not(.done)'), done: ids('.pl-dplan .pl-drow[data-tid].done'),   // [data-tid] — без тающей копии ушедшей строки
       over: ids('.pl-dsug[data-g="over"] .pl-drow'), today: ids('.pl-dsug[data-g="today"] .pl-drow'), missed: ids('.pl-dsug[data-g="missed"] .pl-drow'),
       prog: txt('.pl-dprog-n'), pct: txt('.pl-dprog-p'), extra: txt('.pl-dprog-x'), sum: txt('.pl-dsum'), hasHead: !!document.querySelector('.pl-head'), dctl: !!document.querySelector('.pl-dtop .pl-dctl .pl-vsegm'), h1vis: [...document.querySelectorAll('.pl-wrap h1')].some(h => h.offsetWidth > 1),
       segs: [...document.querySelectorAll('.pl-dsegs i')].map(i => i.classList.contains('on') ? 1 : 0).join(''),
@@ -100,13 +100,18 @@ const NOW = '2026-12-10T12:00:00+05:00';
     const segs = [...document.querySelectorAll('.pl-vsegm button')].map(b => b.childNodes[0].textContent.trim());
     document.querySelector('.pl-vsegm button').click(); await new Promise(z => setTimeout(z, 200));
     const h = document.querySelector('.pl-dhead').getBoundingClientRect(), pl = document.querySelector('.pl-dplan').getBoundingClientRect();
+    /* по умолчанию план показывает только активные; «Показать: Все» — как раньше, «Сделано» сразу под планом */
+    const defBlock = !!document.querySelector('.pl-dplan .pl-ddoneh'), defDone = document.querySelectorAll('.pl-dplan .pl-drow.done').length, defShow = PL.fDone;
+    plSetShow('all'); await new Promise(z => setTimeout(z, 50));
     const lastOpen = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].pop(), dh = document.querySelector('.pl-dplan .pl-ddoneh');
     const doneGap = lastOpen && dh ? Math.round(dh.getBoundingClientRect().top - lastOpen.getBoundingClientRect().bottom) : null;
+    plSetShow('open'); await new Promise(z => setTimeout(z, 50));
     const n = document.querySelector('.pl-vsegm button .pl-segn');
     return { segs, view: PL.view, shown: !!document.querySelector('.pl-myday'), head: Math.round(h.height), planBot: Math.round(pl.bottom), ih: innerHeight,
-      over: n ? n.textContent.trim() : null, doneGap };
+      over: n ? n.textContent.trim() : null, doneGap, defBlock, defDone, defShow };
   });
-  ok('«Сделано» — сразу под планом, а не внизу карточки', A.doneGap !== null && A.doneGap <= 40, A.doneGap);
+  ok('по умолчанию в плане только активные дела: «Показать: Активные», блока «Сделано» и сделанных строк нет', A.defShow === 'open' && !A.defBlock && A.defDone === 0, A);
+  ok('«Показать: Все» — «Сделано» сразу под планом, а не внизу карточки', A.doneGap !== null && A.doneGap <= 40, A.doneGap);
 
   /* 30 дел в плане и 30 рабочих задач: экран стоит, листается каждый блок сам.
      Окно 1600×1000 — все три карточки кончаются не ниже 1000, у области прокрутки раздела запаса нет. */
@@ -180,7 +185,16 @@ const NOW = '2026-12-10T12:00:00+05:00';
     const t = (document.querySelector('.pl-dsum') || {}).textContent || ''; PL.nowOverride = '2026-12-10T12:00:00+05:00'; plPaint(); return t.trim(); });
   ok('в 19:00 итог называет просроченное: «… просрочено — «Отчёт». Ещё 1 сделано вне плана.»', LT === 'До конца дня — 3 дела, просрочено — «Отчёт». Ещё 1 сделано вне плана.', LT);
   ok('сегменты — по делу на сегмент: 4, закрашен 1', V.segs === '1000', V.segs);
-  ok('план по сроку — d2 (18:00), d10 (конец дня), d1 (без срока); сделано — d3', JSON.stringify(V.plan) === '["d2","d10","d1"]' && JSON.stringify(V.done) === '["d3"]', V);
+  ok('план по сроку — d2 (18:00), d10 (конец дня), d1 (без срока); сделанная d3 в нём не видна', JSON.stringify(V.plan) === '["d2","d10","d1"]' && V.done.length === 0, V);
+  /* фильтр «Показать: Сделано» — в плане только d3, в шапке «сделано 1»; в фильтре он считается включённым (1) */
+  const SH = await page.evaluate(async () => { const opts = [...document.querySelectorAll('.pl-dplan #dd-plshow .dd-opt')].map(b => b.textContent.trim());
+    document.querySelector('.pl-dplan #dd-plshow .dd-opt:nth-child(2)').click(); await new Promise(z => setTimeout(z, 50));   // настоящий пункт фильтра
+    const r = { rows: [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow[data-tid]')].map(e => e.dataset.tid), em: document.querySelector('.pl-dplan .pl-dh em').textContent,
+      badge: ((document.querySelector('.pl-dplan .tb-fbtn i') || {}).textContent || ''), opts };
+    plSetShow('open'); await new Promise(z => setTimeout(z, 50)); r.back = document.querySelector('.pl-dplan .pl-dh em').textContent;
+    plSetView('board'); await new Promise(z => setTimeout(z, 50)); r.board = !!document.querySelector('#dd-plshow'); plSetView('day'); await new Promise(z => setTimeout(z, 50)); return r; });
+  ok('«Показать: Сделано» — в плане только d3, в шапке «сделано 1», на кнопке фильтра 1; «Активные» — снова «осталось 3»', JSON.stringify(SH.opts) === '["Активные","Сделано","Все дела"]' && JSON.stringify(SH.rows) === '["d3"]' && SH.em === 'сделано 1' && SH.badge === '1' && SH.back === 'осталось 3', SH);
+  ok('на доске пункта «Показать» в фильтре нет — там сделанное в колонке «Готово»', SH.board === false, SH);
   ok('подсказки: просрочено d5, d6 — по сроку; срок сегодня d4; не успели раньше d7',
     JSON.stringify(V.over) === '["d5","d6"]' && JSON.stringify(V.today) === '["d4"]' && JSON.stringify(V.missed) === '["d7"]', V);
 
@@ -194,10 +208,11 @@ const NOW = '2026-12-10T12:00:00+05:00';
   ok('прогресс — «1 из 6»', V.prog === '1 из 6', V);
   await page.evaluate(async () => { document.querySelector('.pl-dplan .pl-drow[data-tid="d1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 200)); });
   V = await view(); const s1 = await page.evaluate(() => { const t = __plDB.tasks.find(x => x.id === 'd1'); return { col: __plDB.cols.find(c => c.id === t.column_id).name, done: !!t.completed_at }; });
-  ok('отметили d1 сделанной — она в «Готово», прогресс «2 из 6»', s1.col === 'Готово' && s1.done && V.prog === '2 из 6' && V.done.indexOf('d1') >= 0, { V, s1 });
-  await page.evaluate(async () => { document.querySelector('.pl-dplan .pl-drow[data-tid="d1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 250)); });
+  ok('отметили d1 сделанной — она в «Готово» и ушла из плана, прогресс «2 из 6»', s1.col === 'Готово' && s1.done && V.prog === '2 из 6' && V.plan.indexOf('d1') < 0 && V.done.length === 0, { V, s1 });
+  /* вернуть — из «Показать: Сделано»: строка уходит из сделанных, в «Активных» снова в плане */
+  await page.evaluate(async () => { plSetShow('done'); await new Promise(z => setTimeout(z, 50)); document.querySelector('.pl-dplan .pl-drow[data-tid="d1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 250)); plSetShow('open'); await new Promise(z => setTimeout(z, 50)); });
   V = await view(); const s2 = await page.evaluate(() => { const t = __plDB.tasks.find(x => x.id === 'd1'); return { col: __plDB.cols.find(c => c.id === t.column_id).name, done: !!t.completed_at }; });
-  ok('сняли отметку — d1 вернулась во «Входящие», откуда пришла; «1 из 6»', s2.col === 'Входящие' && !s2.done && V.prog === '1 из 6', { V, s2 });
+  ok('сняли отметку — d1 вернулась во «Входящие», откуда пришла, и снова в плане; «1 из 6»', s2.col === 'Входящие' && !s2.done && V.prog === '1 из 6' && V.plan.indexOf('d1') >= 0, { V, s2 });
   await page.evaluate(async () => { document.querySelector('.pl-dplan .pl-drow[data-tid="d2"] .pl-dx').click(); await new Promise(z => setTimeout(z, 150)); });
   V = await view();
   ok('убрали d2 из плана — она снова в «Срок сегодня»', V.plan.indexOf('d2') < 0 && JSON.stringify(V.today) === '["d2"]', V);
@@ -500,9 +515,11 @@ const NOW = '2026-12-10T12:00:00+05:00';
     await plLoad(true); plSetView('day'); plPaint(); await new Promise(z => setTimeout(z, 150)); __plCalls.length = 0;
   }, NOW);
   const openIds = () => page.evaluate(() => [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow')].map(e => e.dataset.tid));
-  const S0 = await openIds(), SD = await page.evaluate(() => [...document.querySelectorAll('.pl-dplan .pl-drow.done')].map(e => e.dataset.tid));
+  /* сделанные — в «Показать: Сделано»: последнее сверху */
+  const S0 = await openIds(), SD = await page.evaluate(async () => { plSetShow('done'); await new Promise(z => setTimeout(z, 30));
+    const r = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow[data-tid]')].map(e => e.dataset.tid); plSetShow('open'); await new Promise(z => setTimeout(z, 30)); return r; });
   ok('план по сроку: просроченное, 15:00, 18:00, конец дня, потом без срока: x3 x5 x2 x4 x1 x6', JSON.stringify(S0) === '["x3","x5","x2","x4","x1","x6"]', S0);
-  ok('«Сделано» — последнее сверху: y2 (11:00), y1 (09:00)', JSON.stringify(SD) === '["y2","y1"]', SD);
+  ok('«Показать: Сделано» — последнее сверху: y2 (11:00), y1 (09:00)', JSON.stringify(SD) === '["y2","y1"]', SD);
   const SK = await page.evaluate(async () => { const key = (id, k) => { const r = document.querySelector('.pl-drow[data-tid="' + id + '"]'); r.focus();
       r.dispatchEvent(new KeyboardEvent('keydown', { key: k, altKey: true, bubbles: true })); return new Promise(z => setTimeout(z, 200)); };
     await key('x3', 'ArrowUp'); const live0 = ((document.getElementById('pl-tlive') || {}).textContent || '');
@@ -570,7 +587,8 @@ const NOW = '2026-12-10T12:00:00+05:00';
   ok('поиск в фокусе: одна рамка авокадо у поля, без обводок у самого ввода', TS.wO === 'none' && TS.qO === 'none' && TS.qS === 'none' && TS.wB === 'rgb(183, 215, 122)', TS);
 
   console.log('\n[MO] движение: строки переезжают, звёздочки, процент, салют');
-  /* план — m1 и m2 без срока. m1 сделана → 1 из 2 = 50%: звёздочки из галочки (10), строка уезжает в «Сделано», процент добегает 0 → 50.
+  /* план — m1 и m2 без срока, показаны только активные. m1 сделана → 1 из 2 = 50%: строка уходит из плана — на её месте копия дорисовывает галочку и тает,
+     m2 подъезжает на её место, звёздочки из галочки (10), процент добегает 0 → 50.
      m2 сделана → 100%: звёздочки строки (10) и салют из итога (28) = 38. В режиме «меньше движения» — ничего не играет. */
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.setViewportSize({ width: 1600, height: 1000 });
   await page.evaluate(async (now) => { PL.nowOverride = now; PL.q = ''; PL.fCat = 'all'; PL.fDue = 'all'; __plDB.tasks.forEach(t => { t.my_day = null; });
@@ -581,17 +599,20 @@ const NOW = '2026-12-10T12:00:00+05:00';
     await plLoad(true); plSetView('day'); plPaint(); await new Promise(z => setTimeout(z, 700)); }, NOW);
   const MO1 = await page.evaluate(async () => { const pct0 = document.querySelector('.pl-dprog-p').textContent;
     document.querySelector('.pl-dplan .pl-drow[data-tid="m1"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 60));
-    const row = document.querySelector('.pl-dplan .pl-drow[data-tid="m1"]');
-    const r = { pct0, burst: document.querySelectorAll('.pl-burst i').length, moving: row.getAnimations().some(a => a.playState === 'running'), justDone: row.classList.contains('pl-justdone'),
+    const m2 = document.querySelector('.pl-dplan .pl-drow[data-tid="m2"]'), gh = document.querySelector('.pl-dplan .pl-mo-ghost');
+    const r = { pct0, burst: document.querySelectorAll('.pl-burst i').length, gone: !document.querySelector('.pl-dplan .pl-drow[data-tid="m1"]'), moving: m2.getAnimations().some(a => a.playState === 'running'),
+      ghost: !!gh && gh.classList.contains('pl-justdone') && gh.getAttribute('aria-hidden') === 'true' && !gh.hasAttribute('data-tid'),
       counting: document.querySelector('.pl-dprog-p').classList.contains('pl-counting') };
-    await new Promise(z => setTimeout(z, 1100)); r.after = document.querySelectorAll('.pl-burst').length; r.pct = document.querySelector('.pl-dprog-p').textContent; return r; });
-  ok('отметили m1: 10 звёздочек из галочки, строка едет в «Сделано», процент добегает; через секунду — 50%, звёздочек нет',
-    MO1.pct0 === '0%' && MO1.burst === 10 && MO1.moving && MO1.justDone && MO1.counting && MO1.after === 0 && MO1.pct === '50%', MO1);
+    await new Promise(z => setTimeout(z, 1100)); r.after = document.querySelectorAll('.pl-burst').length; r.ghostAfter = document.querySelectorAll('.pl-mo-ghost').length; r.pct = document.querySelector('.pl-dprog-p').textContent; return r; });
+  ok('отметили m1: строка ушла из плана — копия дорисовывает галочку и тает, m2 подъезжает, 10 звёздочек, процент добегает; через секунду — 50%, ни звёздочек, ни копии',
+    MO1.pct0 === '0%' && MO1.burst === 10 && MO1.gone && MO1.moving && MO1.ghost && MO1.counting && MO1.after === 0 && MO1.ghostAfter === 0 && MO1.pct === '50%', MO1);
   const MO2 = await page.evaluate(async () => { document.querySelector('.pl-dplan .pl-drow[data-tid="m2"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 60));
     const n = document.querySelectorAll('.pl-burst i').length; await new Promise(z => setTimeout(z, 1100)); return { n, pct: document.querySelector('.pl-dprog-p').textContent }; });
   ok('весь план сделан: звёздочки строки и салют из итога — 10 + 28 = 38; итог 100%', MO2.n === 38 && MO2.pct === '100%', MO2);
-  /* смена вида — ничего не «летит»; сделано не здесь (пришло из базы) — без звёздочек; быстро сняли отметку — галочка не дорисовывается;
+  /* дальше — «Показать: Все» (сделанные под планом, строка переезжает в «Сделано»).
+     Смена вида — ничего не «летит»; сделано не здесь (пришло из базы) — без звёздочек; быстро сняли отметку — галочка не дорисовывается;
      пока процент бежит — диктор читает итог */
+  await page.evaluate(async () => { plSetShow('all'); await new Promise(z => setTimeout(z, 400)); });
   const MO4 = await page.evaluate(async () => { const run = () => document.getAnimations().filter(a => a.playState === 'running' && a.constructor.name === 'Animation' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.pl-card,.pl-drow')).length;   // движение модуля (переезд, появление), не плавная смена цвета рамки
     const r = {}; plSetView('board'); await new Promise(z => setTimeout(z, 40)); r.toBoard = run(); await new Promise(z => setTimeout(z, 400));
     plSetView('day'); await new Promise(z => setTimeout(z, 40)); r.toDay = run(); await new Promise(z => setTimeout(z, 400));
@@ -641,6 +662,78 @@ const NOW = '2026-12-10T12:00:00+05:00';
       pct: document.querySelector('.pl-dprog-p').textContent, row: !!row }; });
   /* к этому месту: m1 снята, m3 (из базы) сделана; m2 сняли и снова сделали → 2 из 3 = 67% */
   ok('«меньше движения» в системе: звёздочек и движения нет, итог сразу 67%', MO3.burst === 0 && MO3.anim === 0 && MO3.pct === '67%' && MO3.row, MO3);
+  /* снова по умолчанию — только активные. К этому месту: m1 снята, m2 и m3 сделаны; добавим m4 (без срока, после m1) → в плане m1, m4.
+     Пробел на строке m1 → 3 из 4 = 75%: m1 уходит из плана, звёздочки (10, салют сегодня уже был) — у её галочки на прежнем месте (± 2 px),
+     там же тающая копия; фокус — на соседнюю строку m4. m4 сделана → 100%: в плане «Всё из плана сделано» и кнопка «Показать сделанные»,
+     по ней — 4 сделанных. Быстрая запись при «Сделано» — вид переключается на активные, новое дело видно. */
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => { const inbox = __plDB.cols.find(c => c.kind === 'inbox').id;
+    __plDB.tasks.push({ id: 'm4', title: 'Четвёртое дело', subtasks: [], links: [], description: null, due_date: null, due_time: null, priority: null, difficulty: null, category_id: null, completed_at: null,
+      my_day: '2026-12-10', my_day_pos: 8192, created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00', pos: 0, column_id: inbox });
+    plSetShow('open'); await plLoad(true); plPaint(); await new Promise(z => setTimeout(z, 1200)); });
+  const MO6a = await page.evaluate(() => { const row = document.querySelector('.pl-dplan .pl-drow[data-tid="m1"]'), ck = row.querySelector('.pl-dchk').getBoundingClientRect(), rb = row.getBoundingClientRect(); row.focus();
+    return { rows: [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow[data-tid]')].map(e => e.dataset.tid), ck: { x: ck.left + ck.width / 2, y: ck.top + ck.height / 2 }, top: rb.top }; });
+  await page.keyboard.press(' ');
+  const MO6 = await page.evaluate(async (a) => { await new Promise(z => setTimeout(z, 60)); const box = document.querySelector('.pl-burst'), gh = document.querySelector('.pl-dplan .pl-mo-ghost');
+    const r = { n: document.querySelectorAll('.pl-burst i').length, at: box ? { x: parseFloat(box.style.left), y: parseFloat(box.style.top) } : null, ghTop: gh ? gh.getBoundingClientRect().top : null,
+      gone: !document.querySelector('.pl-dplan .pl-drow[data-tid="m1"]'), focus: (document.activeElement && document.activeElement.dataset || {}).tid || null };
+    await new Promise(z => setTimeout(z, 1100)); r.pct = document.querySelector('.pl-dprog-p').textContent; r.ghostAfter = document.querySelectorAll('.pl-mo-ghost').length;
+    document.querySelector('.pl-dplan .pl-drow[data-tid="m4"] .pl-dchk').click(); await new Promise(z => setTimeout(z, 1100));
+    const em = document.querySelector('.pl-dplan .subempty'); r.empty = em ? em.textContent.replace(/\s+/g, ' ').trim() : ''; r.head = document.querySelector('.pl-dplan .pl-dh em').textContent;
+    const sb = document.querySelector('.pl-dplan .pl-dshow'); if (sb) { sb.focus(); sb.click(); } await new Promise(z => setTimeout(z, 50));
+    r.show = PL.fDone; r.showFocus = !!document.activeElement && document.activeElement.matches('.pl-dplan .pl-dlist .pl-drow.done[data-tid]'); r.doneRows = document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow[data-tid].done').length;
+    const q = document.getElementById('pl-dadd'); q.value = 'Новое дело'; plQuickKey({ key: 'Enter', preventDefault() {}, target: q }); await new Promise(z => setTimeout(z, 200));
+    r.afterAdd = PL.fDone; r.added = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow[data-tid]')].some(e => /Новое дело/.test(e.textContent)); return r; }, MO6a);
+  const dd6 = MO6.at ? Math.round(Math.abs(MO6.at.x - MO6a.ck.x) + Math.abs(MO6.at.y - MO6a.ck.y)) : -1;
+  ok('в плане m1, m4; пробел на m1 — строка ушла, 10 звёздочек у её галочки на прежнем месте (± 2 px), там же тающая копия; фокус — на m4',
+    JSON.stringify(MO6a.rows) === '["m1","m4"]' && MO6.gone && MO6.n === 10 && dd6 >= 0 && dd6 <= 2 && MO6.ghTop !== null && Math.abs(MO6.ghTop - MO6a.top) <= 2 && MO6.focus === 'm4', { MO6a, MO6, dd6 });
+  ok('через секунду: 3 из 4 = 75%, копии нет', MO6.pct === '75%' && MO6.ghostAfter === 0, MO6);
+  ok('всё сделано: в плане «Всё из плана сделано · Показать сделанные», в шапке «всё сделано»; по кнопке — 4 сделанных, фокус на первом из них', MO6.empty === 'Всё из плана сделано · Показать сделанные' && MO6.head === 'всё сделано' && MO6.show === 'done' && MO6.doneRows === 4 && MO6.showFocus, MO6);
+  ok('быстрая запись, когда показаны сделанные, — вид снова «Активные», новое дело в плане', MO6.afterAdd === 'open' && MO6.added, MO6);
+
+  console.log('\n[SH] «Показать» и другие фильтры, добавление в план, фокус');
+  /* новый план: v1 — срок сегодня, v3 — без срока (оба активны), v2 — сделана, срок сегодня. Не в плане: v4 (без срока),
+     v5 — срок вчера (подсказка «Просрочено»), v6 — срок сегодня (подсказка «Срок сегодня»). */
+  await page.evaluate(async () => { __plDB.tasks.forEach(t => { t.my_day = null; }); const inbox = __plDB.cols.find(c => c.kind === 'inbox').id, dn = __plDB.cols.find(c => c.is_done).id;
+    const T = (id, o) => __plDB.tasks.push(Object.assign({ id, subtasks: [], links: [], description: null, due_date: null, due_time: null, priority: null, difficulty: null, category_id: null, completed_at: null,
+      my_day: '2026-12-10', created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00', pos: 0, column_id: inbox }, o));
+    T('v1', { title: 'Срок сегодня', due_date: '2026-12-10', my_day_pos: 1024 }); T('v3', { title: 'Без срока', my_day_pos: 2048 });
+    T('v2', { title: 'Сделано сегодня', due_date: '2026-12-10', column_id: dn, completed_at: '2026-12-10T10:00:00+05:00', my_day_pos: 512 });
+    T('v4', { title: 'Из окна', my_day: null }); T('v5', { title: 'Вчерашнее', due_date: '2026-12-09', my_day: null }); T('v6', { title: 'Тащим', due_date: '2026-12-10', my_day: null });
+    PL.q = ''; PL.fCat = 'all'; PL.fDue = 'all'; plSetShow('open'); await plLoad(true); plPaint(); await new Promise(z => setTimeout(z, 700)); });
+  const SF = await page.evaluate(async () => { const w = ms => new Promise(z => setTimeout(z, ms)), rows = () => [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow[data-tid]')].map(e => e.dataset.tid);
+    const em = () => document.querySelector('.pl-dplan .pl-dh em').textContent, empty = () => ((document.querySelector('.pl-dplan .subempty') || {}).textContent || '').trim(), r = {};
+    plSetDue('today'); plSetShow('done'); await w(30); r.todayDone = { rows: rows(), em: em() }; plSetDue('all'); plSetShow('open'); await w(30);
+    plSetQ('нет такого дела'); await w(250); r.qOpen = { em: em(), empty: empty() }; plSetShow('done'); await w(30); r.qDone = empty(); plSetQ(''); plSetShow('open'); await w(250);
+    plSetShow('done'); await plDaySet('v1', true); await w(30); r.already = PL.fDone; plSetShow('open'); await w(30);
+    plSetShow('done'); plTaskOpen('v4'); await w(120); document.getElementById('pl-myday').click(); await plTaskSave(); await w(150); r.dialog = { show: PL.fDone, rows: rows() };
+    plSetShow('done'); await w(30); document.querySelector('.pl-dsug .pl-drow[data-tid="v5"] .pl-dplus').click(); await w(200); r.plus = { show: PL.fDone, rows: rows() };
+    plSetShow('done'); await w(30); return r; });
+  ok('«Срок: Сегодня» + «Показать: Сделано» — видна сделанная v2 со сроком сегодня, «сделано 1»', JSON.stringify(SF.todayDone.rows) === '["v2"]' && SF.todayDone.em === 'сделано 1', SF.todayDone);
+  ok('поиск скрыл активные — «скрыто фильтром», «Активные дела скрыты поиском или фильтром»; в «Сделано» — «Сделанные скрыты поиском или фильтром»',
+    SF.qOpen.em === 'скрыто фильтром' && SF.qOpen.empty === 'Активные дела скрыты поиском или фильтром' && SF.qDone === 'Сделанные скрыты поиском или фильтром', SF);
+  ok('«в план» для дела, которое уже в плане, — «Показать: Сделано» не сбрасывается', SF.already === 'done', SF);
+  ok('при «Сделано» взяли v4 в план из окна задачи — вид «Активные», v4 в плане', SF.dialog.show === 'open' && SF.dialog.rows.includes('v4'), SF.dialog);
+  ok('при «Сделано» «+» у подсказки v5 — вид «Активные», v5 в плане', SF.plus.show === 'open' && SF.plus.rows.includes('v5'), SF.plus);
+  await page.dragAndDrop('.pl-dsug .pl-drow[data-tid="v6"]', '.pl-dplan .pl-dscroll', { targetPosition: { x: 200, y: 10 } });
+  const SG = await page.evaluate(async () => { await new Promise(z => setTimeout(z, 250)); return { show: PL.fDone, inPlan: !!document.querySelector('.pl-dplan .pl-dlist .pl-drow[data-tid="v6"]'), my: __plDB.tasks.find(t => t.id === 'v6').my_day }; });
+  ok('при «Сделано» перетащили подсказку v6 в план — вид «Активные», v6 в плане', SG.show === 'open' && SG.inPlan && SG.my === '2026-12-10', SG);
+  /* пробел при медленной базе (ответ через 800 мс): фокус на соседа сразу, в той же перерисовке; после ответа — диктору «… — сделано».
+     «Показать: Все» — строка переезжает в «Сделано», фокус остаётся на ней */
+  await page.evaluate(async () => { window.__upd = PL_IO.updTask; let slow = true; PL_IO.updTask = async (...a) => { if (slow) { slow = false; await new Promise(z => setTimeout(z, 800)); } return window.__upd.apply(PL_IO, a); };   // медленный — первый ответ (перенос в «Готово»)
+    const rows = [...document.querySelectorAll('.pl-dplan .pl-dlist .pl-drow[data-tid]')]; rows[0].focus(); window.__sp = rows.map(e => e.dataset.tid); });
+  await page.keyboard.press(' ');
+  const SP = await page.evaluate(async () => { const tid = () => (document.activeElement && document.activeElement.dataset || {}).tid || (document.activeElement === document.body ? 'body' : '?');
+    await new Promise(z => setTimeout(z, 100)); const r = { rows: window.__sp, at100: tid() };
+    for (let i = 0; i < 30 && !/— сделано$/.test((document.getElementById('pl-tlive') || {}).textContent || ''); i++) await new Promise(z => setTimeout(z, 100));   // ждём ответ и объявление
+    r.after = tid(); r.live = ((document.getElementById('pl-tlive') || {}).textContent || ''); PL_IO.updTask = window.__upd; return r; });
+  ok('пробел, база отвечает через 800 мс: через 100 мс фокус уже на соседней строке, после ответа там же; диктор: «… — сделано»',
+    SP.at100 === SP.rows[1] && SP.after === SP.rows[1] && /— сделано$/.test(SP.live), SP);
+  await page.evaluate(async () => { plSetShow('all'); await new Promise(z => setTimeout(z, 600)); document.querySelector('.pl-dplan .pl-dlist .pl-drow[data-tid]').focus(); window.__f = document.activeElement.dataset.tid; });
+  await page.keyboard.press(' ');
+  const SA = await page.evaluate(async () => { await new Promise(z => setTimeout(z, 300)); const ae = document.activeElement;
+    const r = { id: window.__f, focus: (ae && ae.dataset || {}).tid || null, inDone: !!ae && ae.classList.contains('done') }; plSetShow('open'); return r; });
+  ok('«Показать: Все» — пробел: строка переехала в «Сделано», фокус остался на ней', SA.focus === SA.id && SA.inDone, SA);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
