@@ -165,7 +165,7 @@ const NOW = '2026-12-10T12:00:00+05:00';
     const after = [...document.querySelectorAll('#pl-qprev .pl-qchip')].length;
     return { chips, after, val: document.getElementById('pl-qadd').value };
   });
-  ok('под полем — что распознано: «Завтра», «18:00», сфера, приоритет', JSON.stringify(E1.chips) === JSON.stringify(['Завтра', '18:00', '👨‍👩‍👧 Семья', 'Важно · Несрочно']), E1);
+  ok('под полем — что распознано: «Завтра», «18:00», сфера, приоритет', JSON.stringify(E1.chips) === JSON.stringify(['Завтра', '18:00', 'Семья', 'Важно · Несрочно']), E1);
   ok('перерисовка доски во время набора не теряет ни текст, ни подсказку', E1.after === 4 && E1.val.indexOf('#семья') > 0, E1);
   const E2 = await page.evaluate(async () => {
     __plCalls.length = 0; const inp = document.getElementById('pl-qadd');
@@ -268,7 +268,7 @@ const NOW = '2026-12-10T12:00:00+05:00';
     inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true }));
     return r;
   });
-  ok('имя сферы в подсказке — только текстом', !E4.x1 && !E4.img && E4.chip === '<b> <img src=x onerror=window.__x1=1>', E4);
+  ok('имя сферы в подсказке — только текстом', !E4.x1 && !E4.img && E4.chip === '<img src=x onerror=window.__x1=1>', E4);
   ok('незнакомая сфера — подсказка, что такой сферы нет', E4.miss.indexOf('#неттакой') >= 0, E4);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

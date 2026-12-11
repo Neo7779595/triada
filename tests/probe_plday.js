@@ -236,7 +236,7 @@ const NOW = '2026-12-10T12:00:00+05:00';
     return { chips, row: { my: row.my_day, pos: row.my_day_pos, cat: row.category_id, col: row.column_id, title: row.title },
       fam: __plDB.cats.find(c => c.name === 'Семья').id, inbox: __plDB.cols.find(c => c.kind === 'inbox').id };
   });
-  ok('в «Моём дне» своё поле с той же подсказкой', JSON.stringify(D1.chips) === JSON.stringify(['👨‍👩‍👧 Семья']), D1);
+  ok('в «Моём дне» своё поле с той же подсказкой', JSON.stringify(D1.chips) === JSON.stringify(['Семья']), D1);
   ok('запись сразу в план на сегодня, в конец (5632 + 1024), во «Входящие», со сферой', D1.row.my === '2026-12-10' && D1.row.pos === 6656
     && D1.row.cat === D1.fam && D1.row.col === D1.inbox && D1.row.title === 'Купить цветы', D1);
 

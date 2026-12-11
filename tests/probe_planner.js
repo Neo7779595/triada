@@ -464,7 +464,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     const r = {};
     plCatsOpen(); await new Promise(z => setTimeout(z, 50));
     window.__toasts = []; document.getElementById('pl-newcat').value = 'семья'; await plCatAdd(); r.dup = window.__toasts.slice();
-    document.getElementById('pl-newcat-e').value = '🎸'; document.getElementById('pl-newcat').value = 'Музыка'; await plCatAdd();
+    document.getElementById('pl-newcat-e').value = 'i:music'; document.getElementById('pl-newcat').value = 'Музыка'; await plCatAdd();
     r.added = __plDB.cats.find(c => c.name === 'Музыка');
     const k = __plDB.cats.find(c => c.name === 'Карьера');
     PL.fCat = k.id;
@@ -487,12 +487,168 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     return r;
   });
   ok('сферу-двойника (без учёта регистра) не завести — понятная подсказка', J.dup.some(t => /уже есть/.test(t)), J.dup);
-  ok('новая сфера — с эмодзи и цветом из палитры', J.added && J.added.emoji === '🎸' && /^#[0-9A-F]{6}$/i.test(J.added.color), J.added);
+  ok('новая сфера — со значком из набора (ключ «i:music») и цветом из палитры', J.added && J.added.emoji === 'i:music' && /^#[0-9A-F]{6}$/i.test(J.added.color), J.added);
   ok('сфера ушла в архив — выбранный по ней фильтр сброшен', J.filterReset, J);
   ok('в новой задаче архивной сферы нет', !J.newOpts.some(l => /Карьера/.test(l)), J.newOpts);
   ok('у старой задачи она осталась, с пометкой «в архиве»', J.oldCur && /в архиве/.test(J.oldOpt || ''), J);
   ok('удаление сферы — через подтверждение, где видно, сколько задач останется без сферы',
     J.still && J.nz === 1 && /1 задача останется без сферы/.test(J.ask) && J.deleted, J);
+
+  console.log('\n[J2] окна «Сферы» и «Колонки»: значки, цвет, порядок перетаскиванием');
+  /* после [J]: Карьера — в архиве, Здоровье — удалена, добавлена Музыка (i:music).
+     Активные по порядку: Семья, Финансы, Учёба, Отдых, Музыка. */
+  await page.evaluate(async () => { plCatsOpen(); await new Promise(z => setTimeout(z, 50)); });
+  const act = () => page.evaluate(() => [...document.querySelectorAll('#pl-set > .pl-slist .pl-catrow .pl-sname')].map(x => x.value));
+  const J2a = await page.evaluate(async () => {
+    const r = {}, row = n => [...document.querySelectorAll('#pl-set > .pl-slist .pl-catrow')].find(x => x.querySelector('.pl-sname').value === n);
+    r.arch = (document.querySelector('#pl-set .pl-sarh summary') || {}).textContent;
+    r.tiles = ['Семья', 'Музыка', 'Финансы'].map(n => !!row(n).querySelector('.pl-stile svg'));
+    row('Семья').querySelector('.pl-stile').click(); await new Promise(z => setTimeout(z, 30));
+    const pick = row('Семья').querySelector('.pl-spick');
+    r.pick = pick ? [pick.querySelectorAll('.pl-spk-g')[0].children.length, pick.querySelectorAll('.pl-spk-g')[1].children.length] : null;
+    const sz = s => { const b = row('Семья').querySelector(s).getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); };
+    r.sizes = ['.pl-stile', '.pl-sdot', '.pl-sarch', '.pl-sdel'].map(sz).concat([Math.round(row('Семья').querySelector('.pl-sn').getBoundingClientRect().height),
+      Math.round(pick.querySelector('.pl-spk').getBoundingClientRect().height), Math.round(pick.querySelector('.pl-swb').getBoundingClientRect().height)]);
+    __plCalls.length = 0;
+    pick.querySelector('.pl-spk[aria-label="Дом"]').click(); await new Promise(z => setTimeout(z, 30));
+    row('Семья').querySelector('.pl-spick .pl-swb[aria-label="Цвет #6AA9FF"]').click(); await new Promise(z => setTimeout(z, 30));
+    r.calls = __plCalls.filter(c => c[0] === 'updCat').map(c => c[2]);
+    r.stillOpen = !!row('Семья').querySelector('.pl-spick') && row('Семья').querySelector('.pl-spk[aria-label="Дом"]').getAttribute('aria-pressed');
+    row('Семья').querySelector('.pl-stile').click(); await new Promise(z => setTimeout(z, 30));
+    r.closed = !document.querySelector('#pl-set .pl-spick');
+    __plCalls.length = 0;
+    return r;
+  });
+  ok('в строке сферы — SVG-значок: прежний эмодзи 👨‍👩‍👧 → «Семья», «i:music», 💰 → «Деньги»', JSON.stringify(J2a.tiles) === '[true,true,true]', J2a.tiles);
+  ok('архив свёрнут под строкой «В архиве · 1»', J2a.arch === 'В архиве · 1', J2a.arch);
+  ok('панель под строкой: 13 значков (12 + «без значка») и 8 цветов', JSON.stringify(J2a.pick) === '[13,8]', J2a.pick);
+  ok('кнопки строки и плитки панели — все 44 px', JSON.stringify(J2a.sizes) === JSON.stringify(['44x44', '44x44', '44x44', '44x44', 44, 44, 44]), J2a.sizes);
+  ok('значок «Дом» уходит ключом «i:home», цвет — одним полем; панель остаётся открытой',
+    JSON.stringify(J2a.calls) === JSON.stringify([{ emoji: 'i:home' }, { color: '#6AA9FF' }]) && J2a.stillOpen === 'true', J2a);
+  ok('второе нажатие на плитку закрывает панель', J2a.closed, J2a);
+
+  /* перетаскиваем «Музыку» (5-я) на верхнюю половину «Семьи» → [Музыка, Семья, Финансы, Учёба, Отдых], один запрос */
+  const rowSel = n => `#pl-set > .pl-slist .pl-catrow:nth-child(${n})`;
+  await page.dragAndDrop(rowSel(5) + ' .pl-sgrip', rowSel(1), { targetPosition: { x: 200, y: 6 } });
+  await page.waitForTimeout(80);
+  const J2b = await page.evaluate(() => __plCalls.filter(c => c[0] === 'reorderCats').map(c => c[1].map(x => __plDB.cats.find(cc => cc.id === x).name)));
+  ok('перетаскивание за ⋮⋮: «Музыка» — первой, одним запросом', JSON.stringify(J2b) === JSON.stringify([['Музыка', 'Семья', 'Финансы', 'Учёба', 'Отдых']]), J2b);
+  ok('после перетаскивания окно показывает новый порядок', JSON.stringify(await act()) === JSON.stringify(['Музыка', 'Семья', 'Финансы', 'Учёба', 'Отдых']), await act());
+  /* Alt+↓ на ручке «Музыки» → [Семья, Музыка, …], фокус остаётся на её ручке */
+  await page.focus(rowSel(1) + ' .pl-sgrip'); await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(80);
+  const J2c = await page.evaluate(() => ({ order: [...document.querySelectorAll('#pl-set > .pl-slist .pl-catrow .pl-sname')].map(x => x.value),
+    focus: document.activeElement && document.activeElement.closest('.pl-catrow') && document.activeElement.closest('.pl-catrow').querySelector('.pl-sname').value }));
+  ok('Alt+↓ двигает сферу ниже, фокус остаётся на её ручке', JSON.stringify(J2c.order) === JSON.stringify(['Семья', 'Музыка', 'Финансы', 'Учёба', 'Отдых']) && J2c.focus === 'Музыка', J2c);
+  /* новая сфера со значком: плитка «+» → «Спорт» → имя «Бег» → Enter */
+  const J2d = await page.evaluate(async () => {
+    __plCalls.length = 0;
+    document.querySelector('#pl-set .pl-sadd .pl-stile').click(); await new Promise(z => setTimeout(z, 30));
+    const colors = document.querySelectorAll('#pl-set .pl-sadd .pl-swb').length;
+    document.querySelector('#pl-set .pl-sadd .pl-spk[aria-label="Спорт"]').click(); await new Promise(z => setTimeout(z, 30));
+    const tile = !!document.querySelector('#pl-set .pl-sadd .pl-stile:not(.empty) svg');
+    const inp = document.getElementById('pl-newcat'); inp.value = 'Бег';
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await new Promise(z => setTimeout(z, 60));
+    return { colors, tile, add: __plCalls.filter(c => c[0] === 'addCat').map(c => c[1].emoji), left: document.getElementById('pl-newcat').value, e: document.getElementById('pl-newcat-e').value };
+  });
+  ok('новая сфера: значок выбирают той же панелью (без цветов), уходит «i:sport», поле и значок очищены',
+    J2d.colors === 0 && J2d.tile && JSON.stringify(J2d.add) === '["i:sport"]' && J2d.left === '' && J2d.e === '', J2d);
+  await page.evaluate(() => pd2Close());
+
+  /* колонки: лимит степпером ∞ → 1 → ∞, «готово» — переключателем, превью над списком */
+  const I2 = await page.evaluate(async () => {
+    plColsOpen(); await new Promise(z => setTimeout(z, 50));
+    const rows = () => [...document.querySelectorAll('#pl-set .pl-srow')];
+    const r = { inboxIcon: !!rows()[0].querySelector('.pl-stile svg'), pv: document.querySelectorAll('#pl-set .pl-pv').length === rows().length };
+    const id = rows().find((x, i) => i > 0 && x.querySelector('.pl-swip').textContent === '∞' && !x.querySelector('.pl-sdone input').checked).dataset.id;
+    const row = () => document.querySelector('#pl-set .pl-srow[data-id="' + id + '"]');
+    __plCalls.length = 0;
+    row().querySelector('.pl-step button[aria-label="Лимит больше"]').click(); await new Promise(z => setTimeout(z, 30));
+    r.one = row().querySelector('.pl-swip').textContent;
+    r.pvLim = [...document.querySelectorAll('#pl-set .pl-pv-c i')].map(e => e.textContent).includes('/1');
+    row().querySelector('.pl-step button[aria-label="Лимит меньше"]').click(); await new Promise(z => setTimeout(z, 30));
+    r.back = row().querySelector('.pl-swip').textContent;
+    row().querySelector('.pl-sdone').click(); await new Promise(z => setTimeout(z, 60));
+    r.done = row().querySelector('.pl-sdone input').checked;
+    r.calls = __plCalls.filter(c => c[0] === 'updCol').map(c => c[2]);
+    await plColSet(id, 'is_done', false);
+    pd2Close(); return r;
+  });
+  ok('«Входящие» — со значком по смыслу; превью — по колонке на строку', I2.inboxIcon && I2.pv, I2);
+  ok('лимит: «+» → 1 (и «/1» в превью), «−» → без лимита; «готово» — переключателем',
+    I2.one === '1' && I2.pvLim && I2.back === '∞' && I2.done && JSON.stringify(I2.calls) === JSON.stringify([{ wip_limit: 1 }, { wip_limit: null }, { is_done: true }]), I2);
+
+  /* колонки: перетаскивание не может поставить что-то выше «Входящих»; бросок на место — без запроса */
+  await page.evaluate(async () => { plColsOpen(); await new Promise(z => setTimeout(z, 50)); __plCalls.length = 0; });
+  const colNames = () => page.evaluate(() => [...document.querySelectorAll('#pl-set .pl-srow .pl-sname')].map(x => x.value));
+  const CL0 = await colNames();
+  const crow = n => `#pl-set .pl-slist .pl-srow:nth-child(${n})`;
+  await page.dragAndDrop(crow(3) + ' .pl-sgrip', crow(2), { targetPosition: { x: 200, y: 6 } }); await page.waitForTimeout(80);
+  const CL1 = await colNames();
+  await page.dragAndDrop(crow(2) + ' .pl-sgrip', crow(1), { targetPosition: { x: 200, y: 6 } }); await page.waitForTimeout(80);
+  await page.dragAndDrop(crow(3) + ' .pl-sgrip', crow(3), { targetPosition: { x: 200, y: 30 } }); await page.waitForTimeout(80);
+  const CL2 = await page.evaluate(() => __plCalls.filter(c => c[0] === 'reorderCols').length);
+  ok('колонка, брошенная над второй строкой, встаёт второй, «Входящие» — первыми; на «Входящие» и на себя — ни одного запроса',
+    CL1[0] === 'Входящие' && CL1[1] === CL0[2] && CL1[2] === CL0[1] && CL2 === 1, { CL0, CL1, CL2 });
+  /* недописанное имя новой колонки переживает перерисовку окна; фокус после выбора значка и «+» лимита — на той же кнопке */
+  const FO = await page.evaluate(async () => {
+    const r = {};
+    document.getElementById('pl-newcol').value = 'Черновик';
+    const id = document.querySelectorAll('#pl-set .pl-srow')[1].dataset.id, row = () => document.querySelector('#pl-set .pl-srow[data-id="' + id + '"]');
+    row().querySelector('.pl-sdot').focus(); row().querySelector('.pl-sdot').click(); await new Promise(z => setTimeout(z, 30));
+    r.afterDot = document.activeElement.className;
+    row().querySelector('.pl-spk[aria-label="Важное"]').focus(); row().querySelector('.pl-spk[aria-label="Важное"]').click(); await new Promise(z => setTimeout(z, 30));
+    r.afterIcon = document.activeElement.getAttribute('aria-label') + '|' + document.activeElement.getAttribute('aria-pressed');
+    row().querySelector('.pl-step button[aria-label="Лимит больше"]').focus(); await plColStep(id, 1);
+    r.afterPlus = document.activeElement.getAttribute('aria-label');
+    row().querySelector('.pl-step button[aria-label="Лимит меньше"]').focus(); await plColStep(id, -1);
+    r.afterMinus = document.activeElement.getAttribute('aria-label');                       // «−» стал недоступен — фокус на «+»
+    r.draft = document.getElementById('pl-newcol').value;
+    r.inbox = (() => { plSetPick('col', document.querySelectorAll('#pl-set .pl-srow')[0].dataset.id); const b = document.querySelector('#pl-set .pl-spick .pl-spk'); return b.getAttribute('aria-label') + '|' + b.getAttribute('aria-pressed'); })();
+    await plIO().updCol(id, { icon: null, wip_limit: null }); await plLoad(true);
+    pd2Close(); return r;
+  });
+  ok('фокус остаётся: точка цвета → на ней, значок → на нём (нажат), «+» → на «+», «−» стал недоступен → на «+»',
+    FO.afterDot === 'pl-sdot' && FO.afterIcon === 'Важное|true' && FO.afterPlus === 'Лимит больше' && FO.afterMinus === 'Лимит больше', FO);
+  ok('недописанное «Черновик» в поле новой колонки не пропадает при перерисовке', FO.draft === 'Черновик', FO);
+  ok('у «Входящих» первый пункт — «По умолчанию» (значок входящих), он и отмечен', FO.inbox === 'По умолчанию|true', FO);
+  /* не вышло добавить — имя остаётся в поле; ключ значка — только свой, не из цепочки прототипов */
+  const AE = await page.evaluate(async () => {
+    plCatsOpen(); await new Promise(z => setTimeout(z, 50));
+    const io = plIO(), orig = io.addCat; io.addCat = async () => { throw new Error('planner_categories_name'); };
+    document.getElementById('pl-newcat').value = 'Сад'; await plCatAdd(); io.addCat = orig;
+    const left = document.getElementById('pl-newcat').value; pd2Close();
+    return { left, proto: [plGlyph('i:constructor'), plIconKey('constructor'), plIconKey('i:toString'), plIconSVG('constructor')] };
+  });
+  ok('ошибка при добавлении — имя «Сад» остаётся в поле', AE.left === 'Сад', AE);
+  ok('«i:constructor» и прочие имена из прототипа — не значки', JSON.stringify(AE.proto) === '[null,null,null,""]', AE.proto);
+  /* враждебные названия в окнах: ни картинок, ни выполнения — ни в атрибутах, ни в onclick */
+  const XS = await page.evaluate(async () => {
+    window.__x9 = 0;
+    __plDB.cats.push({ id: 'c-h1', owner_id: 'u1', name: '"><img src=x onerror=window.__x9=1>', emoji: 'i:star', color: '#F06292', idx: 90, archived_at: null, created_at: '2026-12-01' });
+    __plDB.cats.push({ id: "c-h2');window.__x9=2;//", owner_id: 'u1', name: "');window.__x9=3;//", emoji: null, color: null, idx: 91, archived_at: null, created_at: '2026-12-01' });
+    __plDB.cols.push({ id: "k-h');window.__x9=4;//", kind: 'custom', name: '<img src=x onerror=window.__x9=5>', idx: 90, is_done: false, color: null, icon: null, wip_limit: 2, created_at: '2026-12-01' });
+    await plLoad(true);
+    plCatsOpen(); await new Promise(z => setTimeout(z, 50));
+    document.querySelectorAll('#pl-set .pl-catrow').forEach(r => { if (/c-h/.test(r.dataset.id)) r.querySelectorAll('.pl-stile,.pl-sdot').forEach(b => b.click()); });
+    const a = document.querySelectorAll('#ov-pd2 img').length; pd2Close();
+    plColsOpen(); await new Promise(z => setTimeout(z, 50));
+    const row = [...document.querySelectorAll('#pl-set .pl-srow')].find(r => /k-h/.test(r.dataset.id));
+    row.querySelector('.pl-stile').click(); await new Promise(z => setTimeout(z, 20));
+    document.querySelector('#pl-set .pl-srow[data-id="' + CSS.escape("k-h');window.__x9=4;//") + '"] .pl-step button[aria-label="Лимит больше"]').click(); await new Promise(z => setTimeout(z, 30));
+    const b = document.querySelectorAll('#ov-pd2 img').length; pd2Close();
+    const lim = __plDB.cols.find(c => c.id === "k-h');window.__x9=4;//").wip_limit;
+    __plDB.cats = __plDB.cats.filter(c => !/c-h/.test(c.id)); __plDB.cols = __plDB.cols.filter(c => !/k-h/.test(c.id)); await plLoad(true);
+    return { x: window.__x9, a, b, lim };
+  });
+  ok('враждебные названия и id в окнах «Сферы» и «Колонки» — только текстом, кнопки работают (лимит 2 → 3)', XS.x === 0 && XS.a === 0 && XS.b === 0 && XS.lim === 3, XS);
+  /* эмодзи на экранах больше нет: доска, «Мой день», статистика */
+  const EM = await page.evaluate(async () => {
+    const out = {};
+    for (const v of ['board', 'day', 'stats']) { plSetView(v); await new Promise(z => setTimeout(z, 30)); out[v] = (document.querySelector('.pl-wrap').textContent.match(/\p{Extended_Pictographic}/gu) || []).join(''); }
+    plSetView('board'); out.svg = !!document.querySelector('.pl-card .pl-cat svg.pl-ic');
+    return out;
+  });
+  ok('на доске, в «Моём дне» и статистике — ни одного эмодзи, у сфер — SVG-значки', EM.board === '' && EM.day === '' && EM.stats === '' && EM.svg, EM);
 
   console.log('\n[K] статистика (числа — на бумаге, см. шапку)');
   await page.evaluate(async ([s, now]) => { await (0, eval)('(' + s + ')')(); PL.nowOverride = now; await plLoad(true); }, [seed.toString(), NOW]);
@@ -516,7 +672,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   const K2 = await page.evaluate(() => {
     const all = plStats(plNow(), 0), d90 = plStats(plNow(), 90);
     plSetView('stats'); plSetPeriod(7);
-    const bars = [...document.querySelectorAll('.pl-bar')].map(b => [b.querySelector('.pl-bar-n').textContent.replace(/^\S+\s/, ''), b.querySelector('.pl-bar-v').textContent, b.querySelector('.pl-bar-o').textContent]);
+    const bars = [...document.querySelectorAll('.pl-bar')].map(b => [b.querySelector('.pl-bar-n').textContent, b.querySelector('.pl-bar-v').textContent, b.querySelector('.pl-bar-o').textContent]);
     const wd = [...document.querySelectorAll('.pl-col-bar .pl-cb-v')].map(e => e.textContent).join(',');
     const sum = ((document.querySelector('.pl-st-sum') || {}).textContent || '').trim(), max = [...document.querySelectorAll('.pl-col-bar.max .pl-cb-n')].map(e => e.textContent).join(',');
     const dur = [47.6 * 36e5, (23 * 60 + 58) * 6e4, 90 * 6e4, 30e3, 30 * 36e5].map(plFmtDur);
@@ -525,7 +681,7 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   });
   ok('«всё время» и 90 дней: сделано 5, создано 9', JSON.stringify(K2.all) === '[5,9,5]' && JSON.stringify(K2.d90) === '[5,9]', K2);
   ok('на экране — полосы сфер: Карьера 2 / 1 откр., Здоровье 1 / 1, Семья 0 / 1, без сферы 0 / 1',
-    JSON.stringify(K2.bars) === JSON.stringify([['Карьера', '2', '1 откр.'], ['Здоровье', '1', '1 откр.'], ['Семья', '0', '1 откр.'], ['сферы', '0', '1 откр.']]), K2.bars);
+    JSON.stringify(K2.bars) === JSON.stringify([['Карьера', '2', '1 откр.'], ['Здоровье', '1', '1 откр.'], ['Семья', '0', '1 откр.'], ['Без сферы', '0', '1 откр.']]), K2.bars);
   ok('на экране — дни недели: 0,0,1,1,1,0,0', K2.wd === '0,0,1,1,1,0,0', K2.wd);
   /* за 7 дней сделано 3: Карьера 2, Здоровье 1 → «Карьера и Здоровье — 100% сделанного за период»; дни недели все по 1 — выделены ср, чт, пт */
   ok('под балансом — вывод: «Карьера и Здоровье — 100% сделанного за период.»', K2.sum === 'Карьера и Здоровье — 100% сделанного за период.', K2.sum);
@@ -612,6 +768,10 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   const N7 = await page.evaluate(() => [plGlyph('👨‍👩‍👧'), plGlyph(' 🎸x '), plGlyph('')]);
   ok('эмодзи-семья сохраняется целиком, лишнее после первого знака отрезается, пусто — без значка',
     N7[0] === '👨‍👩‍👧' && N7[1] === '🎸' && N7[2] === null, N7);
+  /* значок из набора хранится ключом «i:имя»; неизвестный ключ — без значка; прежние эмодзи рисуются значками, незнакомые — точкой */
+  const N7b = await page.evaluate(() => ({ keep: plGlyph('i:music'), bad: plGlyph('i:nope'), fam: plIconKey('👨‍👩‍👧'), unknown: plIconKey('🦄'), key: plIconKey('i:career') }));
+  ok('значки: «i:music» сохраняется, «i:nope» — нет; 👨‍👩‍👧 → «семья», 🦄 → без значка, «i:career» → «работа»',
+    N7b.keep === 'i:music' && N7b.bad === null && N7b.fam === 'family' && N7b.unknown === null && N7b.key === 'career', N7b);
 
   const N8 = await page.evaluate(async () => {
     const r = {};
