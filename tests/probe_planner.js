@@ -784,6 +784,43 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
   await page.evaluate(async () => { __plDB.cats = __plDB.cats.filter(c => !/^kc/.test(c.id)); __plDB.tasks = __plDB.tasks.filter(t => !/^kt/.test(t.id)); __plDB.logs = __plDB.logs.filter(l => !/^kl/.test(l.id));
     await plLoad(true); plSetView('board'); plPaint(); });
 
+  console.log('\n[P] перерисовка без мигания');
+  /* Вход в раздел — плавное появление (общая анимация кабинета). Любая перерисовка внутри раздела (создали, перетащили,
+     отредактировали, убрали из «Моего дня») — без повторного появления: экран не мигает и не прыгает.
+     Прокрутка колонок и доски вбок сохраняется — и при перерисовке, и при поиске. */
+  const PP = await page.evaluate(async () => {
+    const wrap = () => document.querySelector('#content-ag > .pl-wrap'), anim = () => getComputedStyle(wrap()).animationName;
+    agNav('projects'); await new Promise(z => setTimeout(z, 150)); const other = !document.querySelector('#content-ag > .pl-wrap'); agNav('planner'); await new Promise(z => setTimeout(z, 50));
+    const w0 = wrap(), a0 = w0.getAnimations()[0], t0 = a0 ? a0.currentTime : null;
+    const r = { other, enter: anim() };
+    plSetView('board'); r.view = wrap() === w0;
+    /* настоящие действия: быстрая запись (Enter), правка в окне задачи, снятие из «Моего дня» */
+    const q = document.getElementById('pl-qadd'); q.value = 'Проверка без мигания'; plQuickKey({ key: 'Enter', preventDefault() {}, target: q }); await new Promise(z => setTimeout(z, 150));
+    r.add = wrap() === w0;
+    plTaskOpen('t1'); await new Promise(z => setTimeout(z, 100)); document.getElementById('pl-ttl').value = 'Позвонить маме вечером'; await plTaskSave(); await new Promise(z => setTimeout(z, 150));
+    r.edit = wrap() === w0;
+    plSetView('day'); await plDaySet('t1', true); await plDaySet('t1', false); await new Promise(z => setTimeout(z, 100)); r.day = wrap() === w0;
+    await plLoad(true); plPaint(); r.load = wrap() === w0;
+    const a1 = wrap().getAnimations()[0]; r.notRestarted = !a1 || (t0 !== null && a1.currentTime >= t0);   // появление идёт дальше или уже закончилось — не сначала
+    __plDB.tasks.find(t => t.id === 't1').title = 'Позвонить маме'; const nt = __plDB.tasks.find(t => t.title === 'Проверка без мигания'); __plDB.tasks = __plDB.tasks.filter(t => t !== nt);
+    plSetView('board'); await plLoad(true); plPaint();
+    /* открытый выпадающий список фильтра закрывается при перерисовке, не висит в body */
+    window._tbAdvSet(true); ddToggle('plcat'); await new Promise(z => setTimeout(z, 50)); r.ddOpen = document.querySelectorAll('.dd-menu.dd-portal').length;
+    plPaint(); await new Promise(z => setTimeout(z, 50)); r.ddAfter = document.querySelectorAll('.dd-menu.dd-portal').length; window._tbAdvSet(false);
+    return r; });
+  ok('вход в Планёрку — с появлением; запись, правка, «Мой день», смена вида, обновление — экран тот же, без повторного появления', PP.other && PP.enter === 'riseIn' && PP.view && PP.add && PP.edit && PP.day && PP.load && PP.notRestarted, PP);
+  ok('открытый список фильтра не повисает после перерисовки', PP.ddOpen >= 1 && PP.ddAfter === 0, PP);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200);
+  const PS = await page.evaluate(async () => { const b = () => document.getElementById('pl-board'); b().scrollLeft = 250; await new Promise(z => setTimeout(z, 300));   // колонки «защёлкиваются» — ждём, пока доска встанет
+    const r = { set: b().scrollLeft };
+    plPaint(); r.paint = b().scrollLeft; plSetQ('а'); await new Promise(z => setTimeout(z, 250)); r.search = b().scrollLeft; plSetQ(''); await new Promise(z => setTimeout(z, 250)); r.back = b().scrollLeft;
+    return r; });
+  const PF2 = await page.evaluate(async () => { window._tbAdvSet(true); await new Promise(z => setTimeout(z, 100)); plSetDue('overdue'); await new Promise(z => setTimeout(z, 150));
+    const sh = document.querySelector('body > .tb-adv.on'); const r = { open: !!sh, txt: sh ? sh.textContent.replace(/\s+/g, ' ') : '' }; window._tbAdvSet(false); plResetFilters(); await new Promise(z => setTimeout(z, 100)); return r; });
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(200);
+  ok('телефон: доска, пролистанная вбок, остаётся на месте после перерисовки и при поиске', PS.set > 0 && PS.paint === PS.set && PS.search === PS.set && PS.back === PS.set, PS);
+  ok('телефон: выбрали «Просрочено» в шторке фильтров — шторка открыта и показывает новое значение', PF2.open && /Просрочено/.test(PF2.txt), PF2);
+
   console.log('\n[L] чужой html не исполняется');
   const L = await page.evaluate(async () => {
     window.__x = 0;

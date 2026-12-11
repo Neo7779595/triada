@@ -52529,18 +52529,22 @@ function plPaint(){
   const g0=PL.gen||0, u0=plUid();                                               // сменился человек — его набранное не возвращаем
   const card=(ae&&ae.classList&&(ae.classList.contains('pl-card')||ae.classList.contains('pl-drow')))?{tid:ae.dataset.tid,cls:ae.classList.contains('pl-card')?'pl-card':'pl-drow'}:null;
   /* блоки листаются сами — отметили дело, и список не прыгает наверх */
-  const scr={}; document.querySelectorAll('#content-ag [data-plscroll]').forEach(e=>{ if(e.scrollTop) scr[e.dataset.plscroll]=e.scrollTop; });
+  const scr=plScrollSave();
   window._cntPause=1;
   try{ renderPlanner(); }
   finally{ requestAnimationFrame(function(){ requestAnimationFrame(function(){ window._cntPause=0; }); }); }
-  if((PL.gen||0)===g0 && plUid()===u0) document.querySelectorAll('#content-ag [data-plscroll]').forEach(e=>{ const v=scr[e.dataset.plscroll]; if(v) e.scrollTop=v; });
+  if((PL.gen||0)===g0 && plUid()===u0) plScrollRestore(scr);
   const same=(PL.gen||0)===g0 && plUid()===u0 && !!qid && !!document.getElementById(qid);
   if(same && qv){ document.getElementById(qid).value=qv; }
   if(same && (qv || (keep&&keep.id===qid))) PL.qIgnore=qIgn;
   if(keep && (same || !/add$/.test(keep.id))){ const el=document.getElementById(keep.id); if(el){ el.value=keep.v; try{ el.focus(); el.setSelectionRange(keep.a,keep.b); }catch(_){ } } }
   else if(card){ const el=document.querySelector('.'+card.cls+'[data-tid="'+CSS.escape(card.tid)+'"]'); if(el) el.focus(); }
   plQPrev();
+  if(window._tbAdvOpen&&typeof _tbAdvSet==='function') setTimeout(()=>_tbAdvSet(true),0);   // фильтры были открыты — остаются открытыми и с новыми значениями (шторка на телефоне)
 }
+/* прокрутка блоков (колонки, доска вбок, списки «Моего дня» и статистики) переживает перерисовку */
+function plScrollSave(){ const scr={}; document.querySelectorAll('#content-ag [data-plscroll]').forEach(e=>{ if(e.scrollTop||e.scrollLeft) scr[e.dataset.plscroll]={t:e.scrollTop,l:e.scrollLeft}; }); return scr; }
+function plScrollRestore(scr){ document.querySelectorAll('#content-ag [data-plscroll]').forEach(e=>{ const v=scr[e.dataset.plscroll]; if(v){ e.scrollTop=v.t; e.scrollLeft=v.l; } }); }
 /* вход в раздел: показываем, что есть, и тихо подтягиваем свежее (правка с телефона) */
 function plEnter(){
   renderPlanner();
@@ -52548,10 +52552,23 @@ function plEnter(){
 }
 function renderPlanner(){
   const host=document.getElementById('content-ag'); if(!host) return;
+  /* Перерисовка внутри раздела меняет только содержимое обёртки .pl-wrap, сама обёртка остаётся на месте.
+     Общая анимация кабинета (#content-ag>* — подъём и проявление) идёт только при входе в раздел и не
+     перезапускается после каждого действия: раньше экран после создания, переноса, правки задачи мигал и прыгал. */
+  const old=host.firstElementChild, tmp=document.createElement('div');
+  plRenderInto(tmp);
+  const nw=tmp.firstElementChild;
+  if(old&&old.classList.contains('pl-wrap')&&!old.classList.contains('pl-ph')&&host.children.length===1&&nw&&nw.classList.contains('pl-wrap')&&tmp.children.length===1){
+    /* открытые выпадающие списки (меню в body) закрываем, как это делал наблюдатель за #content-ag при смене обёртки */
+    if(document.querySelector('.dd-menu.dd-portal,.dd.open')&&typeof _closePops==='function') _closePops();
+    old.className=nw.className; old.replaceChildren(...nw.childNodes); }
+  else host.replaceChildren(...tmp.childNodes);
+}
+function plRenderInto(host){
   if(PL.loaded && PL.uid!==plUid()) plForget();                               // в этой вкладке вошёл другой человек — чужое не показываем
   if(!plAllowed()){ plForget(); host.innerHTML='<div class="pl-wrap"><div class="modph"><h3>Планёрка — для сотрудников агентства</h3><p>Личные дела ведут сотрудники; в кабинете клиента этого раздела нет.</p></div></div>'; return; }
   if(!PL.loaded){
-    host.innerHTML='<div class="pl-wrap"><div class="modph"><h3>'+(PL.err?'Не удалось загрузить Планёрку':'Загружаем Планёрку…')+'</h3><p>'
+    host.innerHTML='<div class="pl-wrap pl-ph"><div class="modph"><h3>'+(PL.err?'Не удалось загрузить Планёрку':'Загружаем Планёрку…')+'</h3><p>'
       +(PL.err?'Проверьте связь и попробуйте ещё раз. <button type="button" class="btn-ghost pl-retry" onclick="plRetry()">Повторить</button>':'Личные дела, сферы и статистика.')+'</p></div></div>';
     if(!PL.err) plLoad().then(plRerender);
     return;
@@ -52638,7 +52655,7 @@ function plSearchOpen(){ PL.qOpen=true; plPaint(); const e=document.getElementBy
 function plSearchClose(){ clearTimeout(_plQT); PL.q=''; PL.qOpen=false; plPaint(); const b=document.querySelector('.pl-tb .pl-ibtn[aria-label="Поиск по задачам"]'); if(b) b.focus(); }
 let _plQT=null;
 function plSetQ(v){ PL.q=String(v||''); clearTimeout(_plQT); _plQT=setTimeout(()=>{ if(PL.view!=='board'){ plPaint(); return; }   // «Мой день» сужается поиском тоже
-  const b=document.getElementById('pl-board'); if(b) b.outerHTML=plBoardInnerHTML(); },120); }   // быстрая запись — в панели, вне доски: перерисовка её не трогает
+  const b=document.getElementById('pl-board'); if(b){ const x=b.scrollLeft; b.outerHTML=plBoardInnerHTML(); const n=document.getElementById('pl-board'); if(n) n.scrollLeft=x; } },120); }   // доска вбок — на месте, колонки — сверху   // быстрая запись — в панели, вне доски: перерисовка её не трогает
 function plSetCat(v){ PL.fCat=v; plPaint(); }
 function plSetDue(v){ PL.fDue=v; plPaint(); }
 function plSetView(v){ const was=PL.view, fromSeg=plSegFocused(); PL.view=(v==='stats'||v==='day')?v:'board'; PL.viewUid=plUid(); if(!PL.q) PL.qOpen=false;
@@ -52675,7 +52692,7 @@ function plMatch(t,now){
 function plBoardHTML(){ return plBoardInnerHTML(); }
 function plBoardInnerHTML(){
   const now=plNow();
-  return '<div class="pl-board" id="pl-board">'+plColsSorted().map(c=>plColHTML(c,now)).join('')+'</div>';
+  return '<div class="pl-board" id="pl-board" data-plscroll="board">'+plColsSorted().map(c=>plColHTML(c,now)).join('')+'</div>';
 }
 /* подсказка под названием колонки — из того, что известно о ней самой */
 function plColHint(c,all,lim,now){
