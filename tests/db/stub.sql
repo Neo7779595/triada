@@ -237,3 +237,18 @@ alter table public.agencies enable row level security;
 drop policy if exists agencies_member_read on public.agencies;
 create policy agencies_member_read on public.agencies for select using (id = (select my_agency()));
 grant all on public.agencies to anon, authenticated, service_role;
+-- код привязки командной группы — как в боевой базе (сверено 2026-12-11)
+create or replace function public.gen_team_link_code() returns text language plpgsql as $$
+declare code text; chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int;
+begin
+  loop
+    code := 'TEAM-';
+    for i in 1..4 loop code := code || substr(chars, floor(random()*length(chars))::int + 1, 1); end loop;
+    exit when not exists (select 1 from public.agencies where tg_team_code = code);
+  end loop;
+  return code;
+end $$;
+drop policy if exists agencies_owner_update on public.agencies;
+create policy agencies_owner_update on public.agencies for update
+  using ((id = (select my_agency())) and ((select my_role()) = 'agency_owner')) with check ((id = (select my_agency())) and ((select my_role()) = 'agency_owner'));
+alter table public.agencies add column if not exists logo_url text;

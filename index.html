@@ -25462,7 +25462,12 @@ function tgSchedRenderForm(){
 window.tgSchedRenderForm=tgSchedRenderForm;
 async function tgTeamModal(){
   const me=(window.tMe&&window.tMe())||null; if(!me){ toast('Профиль ещё загружается'); return; }
-  const code=me.tg_team_code||''; const uname=window.TG_BOT_USERNAME||'';
+  /* Код привязки командной группы — только владельцу и тем, кто ведёт команду: с ним
+     любую группу можно сделать «командной» и получать сводки агентства. База отдаёт его
+     функцией agency_team_code (колонка кабинету не выдаётся). */
+  let code=me.tg_team_code||'';
+  if(!code){ try{ const r=await (window.SB||SB).rpc('agency_team_code'); code=(r&&!r.error&&r.data)?String(r.data):''; if(code) me.tg_team_code=code; }catch(_){ code=''; } }
+  const uname=window.TG_BOT_USERNAME||'';
   const grpLink=`https://t.me/${uname}?startgroup=${encodeURIComponent(code)}`;
   const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg>';
   // — SVG-глифы вместо эмодзи —
@@ -71637,9 +71642,9 @@ window.tLoadAll = async (role, opts) => {
   let _tariffsDone=false;
   if (role === 'superadmin'){
     const [ag, pr, pf0] = await Promise.all([
-      /* пароль владельца, его логин, токен бота и чат владельца кабинету не выдаются
-         (миграция 20261211050000) — поэтому список колонок, а не «*» */
-      SB.from('agencies').select('id,name,slug,vertical,plan,status,accent,logo_url,owner_name,mrr,created_at,tg_bot_username,tg_team_chat_id,tg_team_code,tg_team_linked_at,tg_banner_url,contract_mrr,paid_until,requisites,modules,is_own').order('created_at'),
+      /* пароль владельца, его логин, токен бота, чат владельца и код командной группы
+         кабинету не выдаются (миграция 20261211050000) — поэтому список колонок, а не «*» */
+      SB.from('agencies').select('id,name,slug,vertical,plan,status,accent,logo_url,owner_name,mrr,created_at,tg_bot_username,tg_team_chat_id,tg_team_linked_at,tg_banner_url,contract_mrr,paid_until,requisites,modules,is_own').order('created_at'),
       SB.from('projects').select('id,agency_id'),
       SB.from('profiles').select('id,agency_id,role,last_seen_at') ]);
     let pf = pf0;
@@ -71874,8 +71879,8 @@ async function routeByProfile(userArg, opts){
   const _jobs=[ window.tLoadAll(ME.role, boot?undefined:{fast:true}) ];               // ядро данных — параллельно с инфо агентства
   if(window.tLoadPlatformSettings) _jobs.push(window.tLoadPlatformSettings().catch(()=>{}));   // pay_url и настройки платформы — доступны всем ролям (RLS: read authenticated)
   if (ME.agency_id){ _jobs.push(
-    SB.from('agencies').select('slug,accent,name,logo_url,plan,paid_until,mrr,modules,tg_team_code,tg_team_chat_id,tg_banner_url').eq('id', ME.agency_id).single()
-      .then(({data:ag})=>{ if (ag){ ME.agencySlug = ag.slug; ME.agencyName = ag.name||''; ME.agencyLogo = ag.logo_url||''; ME.agencyPlan = ag.plan||''; ME.agencyPaidUntil = ag.paid_until||null; ME.agencyMrr = Number(ag.mrr||0); ME.tg_team_code = ag.tg_team_code||''; ME.tg_team_chat_id = ag.tg_team_chat_id||null; ME.tg_banner_url = ag.tg_banner_url||''; ME.agencyModules = ag.modules||{}; } })
+    SB.from('agencies').select('slug,accent,name,logo_url,plan,paid_until,mrr,modules,tg_team_chat_id,tg_banner_url').eq('id', ME.agency_id).single()
+      .then(({data:ag})=>{ if (ag){ ME.agencySlug = ag.slug; ME.agencyName = ag.name||''; ME.agencyLogo = ag.logo_url||''; ME.agencyPlan = ag.plan||''; ME.agencyPaidUntil = ag.paid_until||null; ME.agencyMrr = Number(ag.mrr||0);  ME.tg_team_chat_id = ag.tg_team_chat_id||null; ME.tg_banner_url = ag.tg_banner_url||''; ME.agencyModules = ag.modules||{}; } })
       .catch(()=>{}) );
     /* Точный count активных проектов агентства (обходит RLS — PM/директор видят не все проекты,
        но лимит применяется по всему агентству). Не блокирует загрузку кабинета. */
@@ -71938,14 +71943,14 @@ window.tProvisionAgency = async (a) => {
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
 window.tUpdateAgency = async (id, patch) => {
-  try { const { data, error } = await SB.from('agencies').update(patch).eq('id', id).select();
+  try { const { data, error } = await SB.from('agencies').update(patch).eq('id', id).select('id');   // не «*»: часть колонок кабинету не выдаётся
     if (error) throw error;
     if (!data || !data.length){ toast('Изменения не сохранены: нет прав на правку агентства (RLS-политика agencies_super_all)'); return; }
     toast('Агентство обновлено'); await window.tLoadAll('superadmin'); renderGeneral();
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
 window.tDeleteAgency = async (id) => {
-  try { const { data, error } = await SB.from('agencies').delete().eq('id', id).select();
+  try { const { data, error } = await SB.from('agencies').delete().eq('id', id).select('id');
     if (error) throw error;
     if (!data || !data.length){ toast('Не удалось удалить: нет прав (RLS-политика agencies_super_all)'); return; }
     toast('Агентство удалено'); await window.tLoadAll('superadmin'); renderGeneral();
