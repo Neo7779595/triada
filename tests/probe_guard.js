@@ -146,10 +146,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('срезу по своим проектам MRR агентства не выдаётся', F.mrrScoped === null, F);
   ok('и маржа агентства тоже', F.mrgScoped === null, F);
 
-  console.log('\n[G] месячный снимок пишет только тот, кто видит всё агентство');
+  console.log('\n[G] месячный снимок пишет только тот, кто видит всё агентство и правит финансы');
   const SN = await page.evaluate(async () => {
     window.SB = window.SB || {};
     const F0 = window.FINANCE; F0.ready = true;
+    const _tMe = window.tMe; window.__gme = { id: 'u1', role: 'agency_owner', agency_id: 'AG' }; window.tMe = () => window.__gme;
     F0.scoped = true;  const allowScoped = finSnapshotAllowed();
     /* Проверяем не только правило, но и то, что снимок к нему обращается:
        без этого можно было убрать проверку из tFinAutoSnapshot, и проба
@@ -159,12 +160,25 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const wrote = await tFinAutoSnapshot([]);
     window.finSnapshotAllowed = _real;
     F0.scoped = false; const allowFull = finSnapshotAllowed();
-    return { allowScoped, allowFull, wrote, calls: _calls };
+    /* Писать снимок база даёт только тому, кто правит финансы (миграция 20261212090000) */
+    const as = me => { window.__gme = me; return finSnapshotAllowed(); };
+    const roles = {
+      viewOnly: as({ id: 'u2', role: 'member', agency_id: 'AG', permissions: { finance: { view: true } } }),
+      editor:   as({ id: 'u3', role: 'member', agency_id: 'AG', permissions: { finance: { view: true, edit: true } } }),
+      editOnly: as({ id: 'u5', role: 'member', agency_id: 'AG', permissions: { finance: { edit: true } } }),
+      client:   as({ id: 'u4', role: 'client', agency_id: 'AG', permissions: { finance: { view: true, edit: true } } }),
+      nobody:   as(null) };
+    window.tMe = _tMe;
+    return { allowScoped, allowFull, wrote, calls: _calls, roles };
   });
   ok('со срезом по своим проектам писать снимок нельзя', SN.allowScoped === false, SN);
   ok('с полным доступом — можно', SN.allowFull === true, SN);
   ok('и сама запись со срезом не идёт', SN.wrote === false, SN);
   ok('снимок действительно спрашивает разрешение, а не решает сам', SN.calls >= 1, SN);
+  ok('сотрудник только с просмотром финансов снимок не пишет', SN.roles.viewOnly === false, SN.roles);
+  ok('сотрудник с правом править финансы — пишет', SN.roles.editor === true, SN.roles);
+  ok('правит, но не видит финансы — не пишет: базе нечего сравнить, upsert прошлого месяца упадёт', SN.roles.editOnly === false, SN.roles);
+  ok('клиент — не пишет, даже с флагами в профиле; без входа — тоже', SN.roles.client === false && SN.roles.nobody === false, SN.roles);
 
   console.log(errs.length ? '\nОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('страница не бросила ни одной ошибки', errs.length === 0, errs.slice(0, 3));

@@ -305,3 +305,13 @@ create or replace view public.integration_objects as
           GROUP BY miro_boards.agency_id) m ON m.agency_id = a.id
   WHERE a.id = my_agency_id() OR is_super();
 grant select on public.integration_objects to authenticated, anon;
+-- Месячные снимки финансов агентства — таблица и правила как в боевой базе до 20261212090000 (сверено 2026-12-12)
+create table if not exists public.fin_snapshots (
+  id bigserial primary key, agency_id uuid references public.agencies(id) on delete cascade, period date,
+  mrr numeric, cost numeric, profit numeric, margin_pct integer, clients integer, hours numeric, meta jsonb,
+  created_at timestamptz default now(), updated_at timestamptz default now(), unique (agency_id, period));
+alter table public.fin_snapshots enable row level security;
+create policy fin_snap_read on public.fin_snapshots for select using ((agency_id = (select public.my_agency())) or (select public.is_super()));
+create policy fin_snap_write on public.fin_snapshots for all using (agency_id = (select public.my_agency())) with check (agency_id = (select public.my_agency()));
+grant all on public.fin_snapshots to authenticated, anon;
+grant usage on sequence public.fin_snapshots_id_seq to authenticated;
