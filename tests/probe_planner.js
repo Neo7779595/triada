@@ -299,9 +299,10 @@ const cardsIn = (name) => { const col = [...document.querySelectorAll('.pl-col')
     JSON.stringify(SW2.period) === '["30 дн"]' && SW2.repaint.length === 0 && JSON.stringify(SW2.view) === '["Доска"]', SW2);
   const C0 = await page.evaluate(() => ({ over: [...document.querySelectorAll('.pl-card.over')].map(c => c.dataset.tid).sort(),
     done: [...document.querySelectorAll('.pl-card.done')].map(c => c.dataset.tid).sort(),
-    hidden: (document.querySelector('.pl-more') || {}).textContent || '' }));
+    hidden: (document.querySelector('.pl-old .pl-old-t') || {}).textContent || '' }));   // строка под сделанными — как в макете «Автоматизация по времени»
   ok('просроченные карточки помечены: t3 и t4', JSON.stringify(C0.over) === '["t3","t4"]', C0.over);
-  ok('сделанные зачёркнуты; сделанное раньше 14 дней свёрнуто', JSON.stringify(C0.done) === '["t5","t6","t7","t8"]' && /Показать ещё 1/.test(C0.hidden), C0);
+  /* t9 сделана 25.11; «за 14 дней» — сегодня и 13 до него, с 27.11 → скрыта одна */
+  ok('сделанные зачёркнуты; сделанное раньше 14 дней свёрнуто — «1 сделанная раньше 27 ноября скрыта»', JSON.stringify(C0.done) === '["t5","t6","t7","t8"]' && C0.hidden === '1 сделанная раньше 27 ноября скрыта', C0);
 
   console.log('\n[D] фильтры и поиск');
   const D = await page.evaluate(async () => {
