@@ -28,7 +28,15 @@ function section(head, items, total, line, cap) {
     + (more > 0 ? (list.length ? "\n" : "") + "<i>…и ещё " + more + "</i>" : "") + "</blockquote>";
 }
 
-/* Утренняя сводка: просрочено, сегодня, «Мой день». Пустые разделы не печатаем.
+/* «Застряли»: «Прайс — «Входящие», 9 дн.»; колонку и дни — только если они есть и в порядке */
+function staleLine(x) {
+  const n = Number(x && x.days), days = Number.isInteger(n) && n >= 1 ? n + " дн." : "";
+  const col = String((x && x.col) ?? "").trim() ? "«" + esc(String(x.col).trim()) + "»" : "";
+  const tail = [col, days].filter(Boolean).join(", ");
+  return "•  " + esc(x && x.title) + (tail ? " — <i>" + tail + "</i>" : "");
+}
+
+/* Утренняя сводка: просрочено, сегодня, «Мой день», застряли. Пустые разделы не печатаем.
    Не влезает в 4096 знаков — сокращаем списки, а не обрезаем текст посередине тега. */
 export function digestText(d) {
   for (let cap = 8; cap >= 0; cap--) {
@@ -38,6 +46,7 @@ export function digestText(d) {
       section("Сегодня", d.today, d.today_n,
         (x) => "•  " + (tm(x.time) ? "<b>" + tm(x.time) + "</b>  " : "") + esc(x.title), cap),
       section("Мой день", d.myday, d.myday_n, (x) => "•  " + esc(x.title), cap),
+      section("Застряли", d.stale, d.stale_n, staleLine, cap),
     ].filter(Boolean);
     if (!parts.length) return null;                              // сказать нечего — не пишем
     const s = "<b>Планёрка на сегодня</b>\n" + esc(fmtDay(d.day)) + DIV + "\n" + parts.join("\n\n")
@@ -66,7 +75,7 @@ export function buildText(d) {
    telegram_outbox читает всё агентство. */
 export function logCounts(d) {
   if (!d) return {};
-  if (d.kind === "digest") return { overdue: +d.overdue_n || 0, today: +d.today_n || 0, myday: +d.myday_n || 0 };
+  if (d.kind === "digest") return { overdue: +d.overdue_n || 0, today: +d.today_n || 0, myday: +d.myday_n || 0, stale: +d.stale_n || 0 };
   return { items: 1 };
 }
 

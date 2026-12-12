@@ -14,6 +14,10 @@
    шапка 58, стыки 4, подвал 176, заголовки разделов 34+31+32, хвосты «…и ещё N» и
    </blockquote> по 29. При c пунктах в разделе: 419 + 772·c знаков → c = 4 (3507),
    c = 5 — уже 4279. Значит, по 4 пункта и «…и ещё 4» в каждом разделе.
+   «Застряли» (раздел последний): «Прайс <i>» — «Входящие & Co», 9 дн.; «Отчёт» — «В работе», 4 дн.
+   Огромная сводка с четырьмя разделами: строка «Застряли» с колонкой «Колонка» и 9 дн. — 3+240+6+9+7+4 = 269,
+   заголовок 32, хвост 29, стык 2: ещё 62 знака на раздел и 270 на пункт → 481 + 1042·c; c = 3 — 3607, c = 4 — 4649.
+   Значит, по 3 пункта и «…и ещё 5» в каждом из четырёх разделов.
    Отправка (processItems): дошло — отметка остаётся; сеть, 429, 5xx — отметку снимаем
    (повтор через час); 403 (бот заблокирован) — не снимаем; 400 на баннере — тот же
    текст обычным сообщением. Весь запуск (runAll): сбой у одного не останавливает
@@ -61,6 +65,30 @@ const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
     !!tb && tb.length === 3507 && (tb.match(/•  /g) || []).length === 12 && (tb.match(/<i>…и ещё 4<\/i>/g) || []).length === 3
     && tb.includes('<b>Просрочено · 8</b>') && tb.includes('<b>Сегодня · 8</b>') && tb.includes('<b>Мой день · 8</b>') && tb.endsWith('<i>DETROYD SMART</i>'), tb && tb.length);
 
+  console.log('[S] «Застряли» в сводке');
+  const ds = { kind: 'digest', day: '2026-12-11', overdue: [{ title: 'Счёт', due: '2026-12-09', time: null }], overdue_n: 1, today: [], today_n: 0, myday: [], myday_n: 0,
+    stale: [{ title: 'Прайс <i>', col: 'Входящие & Co', days: 9 }, { title: 'Отчёт', col: 'В работе', days: 4 }], stale_n: 2 };
+  const tS = C.buildText(ds);
+  ok('«Застряли · 2» — последним разделом: название, колонка в «ёлочках» и дни; из базы — текстом',
+    tS === '<b>Планёрка на сегодня</b>\n11 декабря' + DIV + '\n'
+      + '<b>Просрочено · 1</b>\n<blockquote>•  Счёт — <i>9 декабря</i></blockquote>\n\n'
+      + '<b>Застряли · 2</b>\n<blockquote>•  Прайс &lt;i&gt; — <i>«Входящие &amp; Co», 9 дн.</i>\n•  Отчёт — <i>«В работе», 4 дн.</i></blockquote>'
+      + DIV + '<i>Выключить сводку — кнопка «Telegram» в Планёрке.</i>' + FOOT, tS);
+  const tS1 = C.buildText({ kind: 'digest', day: '2026-12-11', stale: [{ title: 'Застряла', col: 'Входящие', days: 7 }], stale_n: 1 });
+  ok('только застрявшие — сводка всё равно есть, один раздел', !!tS1 && tS1.includes('<b>Застряли · 1</b>\n<blockquote>•  Застряла — <i>«Входящие», 7 дн.</i></blockquote>') && !tS1.includes('Просрочено'), tS1);
+  const tS2 = C.buildText({ kind: 'digest', day: '2026-12-11', stale_n: 11,
+    stale: [{ title: 'Без дней', col: 'Входящие', days: 'x' }, { title: 'Без колонки', col: '', days: 3 }, { title: 'Ноль', col: 'А', days: 0 }].concat(Array.from({ length: 5 }, (_, i) => ({ title: 'Дело ' + i, col: 'Б', days: 2 }))) });
+  ok('мусорные дни и пустая колонка — без них; 11 при 8 в списке → «…и ещё 3»',
+    tS2.includes('•  Без дней — <i>«Входящие»</i>') && tS2.includes('•  Без колонки — <i>3 дн.</i>') && tS2.includes('•  Ноль — <i>«А»</i>')
+    && tS2.includes('<b>Застряли · 11</b>') && tS2.includes('<i>…и ещё 3</i></blockquote>'), tS2);
+  const big4 = { kind: 'digest', day: '2026-12-11' };
+  ['overdue', 'today', 'myday'].forEach(k => { big4[k] = Array.from({ length: 8 }, () => ({ title: 'Я&'.repeat(40), due: '2026-12-01', time: '09:00' })); big4[k + '_n'] = 8; });
+  big4.stale = Array.from({ length: 8 }, () => ({ title: 'Я&'.repeat(40), col: 'Колонка', days: 9 })); big4.stale_n = 8;
+  const t4 = C.buildText(big4);
+  ok('огромная сводка с «Застряли»: 3607 знаков, по 3 пункта и «…и ещё 5» в каждом из четырёх разделов',
+    !!t4 && t4.length === 3607 && (t4.match(/•  /g) || []).length === 12 && (t4.match(/<i>…и ещё 5<\/i>/g) || []).length === 4 && t4.includes('<b>Застряли · 8</b>'), t4 && t4.length);
+  ok('в журнал — число застрявших, без названий', JSON.stringify(C.logCounts(ds)) === '{"overdue":1,"today":0,"myday":0,"stale":2}', C.logCounts(ds));
+
   console.log('[B] скоро срок');
   const ts = C.buildText({ kind: 'soon', day: '2026-12-11', task: { title: 'Встреча & <обед>', due: '2026-12-11', time: '15:00' } });
   ok('«скоро срок»: название экранировано, срок — сегодня, 15:00',
@@ -77,7 +105,7 @@ const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
     pl.method === 'sendMessage' && lg.method === 'sendMessage' && lg.body.text === tb && lg.body.disable_web_page_preview === true);
   const lc = C.logCounts(d1);
   ok('в журнал — только числа, без названий личных дел',
-    JSON.stringify(lc) === '{"overdue":2,"today":2,"myday":1}' && JSON.stringify(C.logCounts({ kind: 'soon', task: { title: 'Встреча' } })) === '{"items":1}', lc);
+    JSON.stringify(lc) === '{"overdue":2,"today":2,"myday":1,"stale":0}' && JSON.stringify(C.logCounts({ kind: 'soon', task: { title: 'Встреча' } })) === '{"items":1}', lc);
   ok('даты: «1 января», мусор — пусто', C.fmtDay('2026-01-01') === '1 января' && C.fmtDay('2026-13-01') === '' && C.fmtDay(null) === '');
 
   console.log('[C2] отправка пачки');
