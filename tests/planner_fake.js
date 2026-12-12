@@ -7,31 +7,36 @@ window.__plFake = function(seed){
   const db={cols:[],cats:[],tasks:[],moves:[],logs:[]}; let n=0; const id=()=>'id'+(++n);
   const now=()=>new Date(window.__plNow||Date.now()).toISOString();
   const clone=x=>JSON.parse(JSON.stringify(x));
+  /* ключи объекта — как отдаёт jsonb: короче раньше, при равной длине — по алфавиту ({id,title,done} → {id,done,title}) */
+  const jb=o=>o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).sort((a,b)=>a.length-b.length||(a<b?-1:a>b?1:0)).reduce((r,k)=>(r[k]=o[k],r),{}):o;
+  const jbTask=t=>{ if(Array.isArray(t.subtasks)) t.subtasks=t.subtasks.map(jb); return t; };
   const colOf=cid=>db.cols.find(c=>c.id===cid);
   window.__plDB=db; window.__plCalls=[];
   const io={
-    async load(){ window.__plCalls.push(['load']); return clone({cols:db.cols,cats:db.cats,tasks:db.tasks,logs:db.logs}); },
+    async load(){ window.__plCalls.push(['load']); db.tasks.forEach(jbTask); return clone({cols:db.cols,cats:db.cats,tasks:db.tasks,logs:db.logs}); },
     /* таймер — как planner_timer_start / stop: время ставит «база», один идущий, конец ≤ план и 16 ч */
     async timerStart(tid,kind,planned){ window.__plCalls.push(['timerStart',tid,kind,planned]); const t=db.tasks.find(x=>x.id===tid);
       if(!t) throw new Error('planner_task_not_yours'); if(t.completed_at) throw new Error('planner_task_done');
       const end=l=>{ const s=new Date(l.started_at).getTime(), n=new Date(now()).getTime(); return new Date(Math.min(n,s+(l.planned_min||960)*6e4,s+16*36e5)).toISOString(); };
       db.logs.filter(l=>!l.ended_at).forEach(l=>{ l.ended_at=end(l); });
       const l={id:id(),task_id:tid,kind:kind||'timer',planned_min:planned==null?null:planned,started_at:now(),ended_at:null}; db.logs.push(l); return clone(l); },
+    /* своя запись времени — удалить (planner_time_logs_own_delete) */
+    async delLog(lid){ window.__plCalls.push(['delLog',lid]); db.logs=db.logs.filter(l=>l.id!==lid); },
     async timerStop(lid){ window.__plCalls.push(['timerStop',lid]); const l=db.logs.find(x=>!x.ended_at&&x.id===lid); if(!l) return null;
       const s=new Date(l.started_at).getTime(), n=new Date(now()).getTime(); l.ended_at=new Date(Math.min(n,s+(l.planned_min||960)*6e4,s+16*36e5)).toISOString(); return clone(l); },
     async bootstrap(t){ window.__plCalls.push(['bootstrap',t]);
       if(!db.cols.some(c=>c.kind==='inbox')){
         const names={gtd:['Следующие','Жду','Когда-нибудь','Готово'],time:['Сегодня','На неделе','Позже','Готово']}[t]||['Сегодня','В работе','Готово'];
-        db.cols.push({id:id(),kind:'inbox',name:'Входящие',idx:0,is_done:false,color:'#8A8FFF',icon:null,wip_limit:null,created_at:now()});
-        names.forEach((nm,i)=>db.cols.push({id:id(),kind:'custom',name:nm,idx:i+1,is_done:i===names.length-1,color:i===names.length-1?'#43D88C':null,icon:null,wip_limit:null,created_at:now()}));
+        db.cols.push({id:id(),kind:'inbox',name:'Входящие',idx:0,is_done:false,color:'#8A8FFF',icon:null,wip_limit:null,automations:[],created_at:now()});
+        names.forEach((nm,i)=>db.cols.push({id:id(),kind:'custom',name:nm,idx:i+1,is_done:i===names.length-1,color:i===names.length-1?'#43D88C':null,icon:null,wip_limit:null,automations:[],created_at:now()}));
         if(!db.cats.length) [['Семья','👨‍👩‍👧','#F2785C'],['Карьера','💼','#6AA9FF'],['Здоровье','🏃','#43D88C'],['Финансы','💰','#E3B567'],['Учёба','📚','#8A8FFF'],['Отдых','🌴','#37E6C8']]
           .forEach((c,i)=>db.cats.push({id:id(),name:c[0],emoji:c[1],color:c[2],idx:i,archived_at:null,created_at:now()}));
       } return clone(db.cols); },
     async addTask(r){ window.__plCalls.push(['addTask',clone(r)]); const c=colOf(r.column_id); if(!c) throw new Error('planner_column_not_yours');
       const t=Object.assign({id:id(),category_id:null,description:null,subtasks:[],links:[],due_date:null,due_time:null,priority:null,difficulty:null,pos:0},r,{created_at:now(),column_since:now(),completed_at:c.is_done?now():null});
-      db.tasks.push(t); db.moves.push({task_id:t.id,from_column:null,to_column:t.column_id,at:now()}); return clone(t); },
+      jbTask(t); db.tasks.push(t); db.moves.push({task_id:t.id,from_column:null,to_column:t.column_id,at:now()}); return clone(t); },
     async updTask(i,p){ window.__plCalls.push(['updTask',i,clone(p)]); const t=db.tasks.find(x=>x.id===i); if(!t) throw new Error('not found');
-      const was=colOf(t.column_id); Object.assign(t,p); t._touched=true;        // как updated_at ≠ created_at в базе
+      const was=colOf(t.column_id); Object.assign(t,p); jbTask(t); t._touched=true;        // как updated_at ≠ created_at в базе
       const wasDone=!!t.completed_at;
       if(p.column_id && p.column_id!==was.id){ const c=colOf(t.column_id); t.column_since=now(); t.completed_at=c.is_done?((was.is_done&&t.completed_at)?t.completed_at:now()):null;
         db.moves.push({task_id:t.id,from_column:was.id,to_column:t.column_id,at:now()}); }
@@ -60,7 +65,7 @@ window.__plFake = function(seed){
       return clone(t); },
     async delTask(i){ window.__plCalls.push(['delTask',i]); db.tasks=db.tasks.filter(x=>x.id!==i); },
     async addCol(r){ window.__plCalls.push(['addCol',clone(r)]); if(db.cols.length>=20) throw new Error('planner_too_many_columns');
-      const c=Object.assign({id:id(),kind:'custom',is_done:false,color:null,icon:null,wip_limit:null,created_at:now()},r); db.cols.push(c); return clone(c); },
+      const c=Object.assign({id:id(),kind:'custom',is_done:false,color:null,icon:null,wip_limit:null,automations:[],created_at:now()},r); db.cols.push(c); return clone(c); },
     async updCol(i,p){ window.__plCalls.push(['updCol',i,clone(p)]); const c=colOf(i); Object.assign(c,p);
       if('is_done' in p) db.tasks.filter(t=>t.column_id===i).forEach(t=>{ t.completed_at=c.is_done?(t.completed_at||t.column_since):null; });
       return clone(c); },
