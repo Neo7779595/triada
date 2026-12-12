@@ -27,8 +27,8 @@ window.__plFake = function(seed){
     async bootstrap(t){ window.__plCalls.push(['bootstrap',t]);
       if(!db.cols.some(c=>c.kind==='inbox')){
         const names={gtd:['Следующие','Жду','Когда-нибудь','Готово'],time:['Сегодня','На неделе','Позже','Готово']}[t]||['Сегодня','В работе','Готово'];
-        db.cols.push({id:id(),kind:'inbox',name:'Входящие',idx:0,is_done:false,color:'#8A8FFF',icon:null,wip_limit:null,automations:[],created_at:now()});
-        names.forEach((nm,i)=>db.cols.push({id:id(),kind:'custom',name:nm,idx:i+1,is_done:i===names.length-1,color:i===names.length-1?'#43D88C':null,icon:null,wip_limit:null,automations:[],created_at:now()}));
+        db.cols.push({id:id(),kind:'inbox',name:'Входящие',idx:0,is_done:false,color:'#8A8FFF',icon:null,wip_limit:null,automations:[],gates:[],created_at:now()});
+        names.forEach((nm,i)=>db.cols.push({id:id(),kind:'custom',name:nm,idx:i+1,is_done:i===names.length-1,color:i===names.length-1?'#43D88C':null,icon:null,wip_limit:null,automations:[],gates:[],created_at:now()}));
         if(!db.cats.length) [['Семья','👨‍👩‍👧','#F2785C'],['Карьера','💼','#6AA9FF'],['Здоровье','🏃','#43D88C'],['Финансы','💰','#E3B567'],['Учёба','📚','#8A8FFF'],['Отдых','🌴','#37E6C8']]
           .forEach((c,i)=>db.cats.push({id:id(),name:c[0],emoji:c[1],color:c[2],idx:i,archived_at:null,created_at:now()}));
       } return clone(db.cols); },
@@ -65,7 +65,7 @@ window.__plFake = function(seed){
       return clone(t); },
     async delTask(i){ window.__plCalls.push(['delTask',i]); db.tasks=db.tasks.filter(x=>x.id!==i); },
     async addCol(r){ window.__plCalls.push(['addCol',clone(r)]); if(db.cols.length>=20) throw new Error('planner_too_many_columns');
-      const c=Object.assign({id:id(),kind:'custom',is_done:false,color:null,icon:null,wip_limit:null,automations:[],created_at:now()},r); db.cols.push(c); return clone(c); },
+      const c=Object.assign({id:id(),kind:'custom',is_done:false,color:null,icon:null,wip_limit:null,automations:[],gates:[],created_at:now()},r); db.cols.push(c); return clone(c); },
     async updCol(i,p){ window.__plCalls.push(['updCol',i,clone(p)]); const c=colOf(i); Object.assign(c,p);
       if('is_done' in p) db.tasks.filter(t=>t.column_id===i).forEach(t=>{ t.completed_at=c.is_done?(t.completed_at||t.column_since):null; });
       return clone(c); },
