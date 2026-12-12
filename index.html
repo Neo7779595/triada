@@ -73220,8 +73220,16 @@ window.tLoadFinance = async () => {
    ключом (agency_id, period). Сотрудник со scope='assigned' считает FINANCE по
    своим проектам, и его сумма затирала агентскую историю: график MRR по
    месяцам показывал обвал, которого не было, а прежнее значение восстановить
-   неоткуда. Отдельной функцией — чтобы правило можно было проверить. */
-function finSnapshotAllowed(){ return !((typeof FINANCE!=='undefined'&&FINANCE) ? FINANCE.scoped : false); }
+   неоткуда. Отдельной функцией — чтобы правило можно было проверить.
+   Писать снимок база разрешает только тому, кто правит финансы (can_edit('finance'),
+   миграция 20261212090000): у остальных запрос всё равно отклонялся бы — не шлём его. */
+function finSnapshotAllowed(){
+  if((typeof FINANCE!=='undefined'&&FINANCE) ? FINANCE.scoped : false) return false;
+  const me=(window.tMe&&window.tMe())||null; if(!me) return false;
+  if(me.role==='agency_owner'||me.role==='superadmin') return true;
+  const p=me.permissions||{};
+  return me.role==='member' && !!(p.finance&&p.finance.view&&p.finance.edit);
+}
 window.finSnapshotAllowed = finSnapshotAllowed;
 window.tFinAutoSnapshot = tFinAutoSnapshot;   // проверяется пробой probe_guard
 async function tFinAutoSnapshot(snaps){
