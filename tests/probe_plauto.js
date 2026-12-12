@@ -39,6 +39,7 @@ const strip = rs => (rs || []).map(r => ({ on: r.on, enabled: r.enabled, acts: r
     window.__C = C; window.__w = ms => new Promise(z => setTimeout(z, ms));
     /* правила колонки и поля задачи — сразу и в кабинете, и в «базе»: перезагрузка (plLoad) их не потеряет */
     window.__rules = (cid, rs) => { PL.cols.find(x => x.id === cid).automations = rs; __plDB.cols.find(x => x.id === cid).automations = JSON.parse(JSON.stringify(rs)); };
+    window.__gates = (cid, g) => { PL.cols.find(x => x.id === cid).gates = g.slice(); __plDB.cols.find(x => x.id === cid).gates = g.slice(); };
     window.__task = (id, p) => { Object.assign(__plDB.tasks.find(x => x.id === id), p); const t = PL.tasks.find(x => x.id === id); if (t) Object.assign(t, p); };
   }, NOW);
   const C = n => page.evaluate(n => __C(n), n);
@@ -87,9 +88,9 @@ const strip = rs => (rs || []).map(r => ({ on: r.on, enabled: r.enabled, acts: r
     pres: [...m.querySelectorAll('.pl-au-pre')].map(p => p.querySelector('.pl-au-pn').textContent + '|' + p.querySelector('button').textContent),
     rules: m.querySelectorAll('.pl-au-rule').length, gate: [...m.querySelectorAll('.pl-au-gate input')].map(i => i.disabled), gateTag: m.querySelector('.pl-au-gate .pl-au-gtag').textContent,
     modal: (m.getAttribute('role') || '-') + '|' + document.getElementById('ov-pd2').getAttribute('role') + '|' + document.getElementById('ov-pd2').getAttribute('aria-labelledby') + '|' + document.getElementById('pl-au-h').textContent, focus: document.activeElement.textContent }; });
-  ok('окно (диалог кабинета назван «Автоматизация», без вложенного второго диалога): колонка «В работе», «правил пока нет»; три набора «Применить»; правил нет; «пускать, только если» — этап 2, 3 флажка недоступны',
+  ok('окно (диалог кабинета назван «Автоматизация», без вложенного второго диалога): колонка «В работе», «правил пока нет»; три набора «Применить»; правил нет; «пускать, только если» — 3 флажка, условий нет («выключено»)',
     W1.h === 'Автоматизация' && W1.chip === 'В работе' && W1.sub === 'Колонка В работе · правил пока нет' && JSON.stringify(W1.pres) === '["«В работе»|Применить","«Готово»|Применить","«На проверке»|Применить"]'
-    && W1.rules === 0 && JSON.stringify(W1.gate) === '[true,true,true]' && W1.gateTag === 'этап 2' && W1.modal === '-|dialog|pl-au-h|Автоматизация' && W1.focus === 'Применить', W1);
+    && W1.rules === 0 && JSON.stringify(W1.gate) === '[false,false,false]' && W1.gateTag === 'выключено' && W1.modal === '-|dialog|pl-au-h|Автоматизация' && W1.focus === 'Применить', W1);
   await page.click('#pl-au .pl-au-pre:nth-child(1) button'); await page.waitForTimeout(150);
   const W2 = await page.evaluate((w) => { const m = document.getElementById('pl-au'), last = __plCalls.filter(c => c[0] === 'updCol').pop();
     return { saved: last && last[1] === w ? last[2].automations : null, btn: m.querySelector('.pl-au-pre:nth-child(1) button').textContent, sub: m.querySelector('.pl-au-sub').textContent.replace(/\s+/g, ' ').trim(),
@@ -346,6 +347,106 @@ const strip = rs => (rs || []).map(r => ({ on: r.on, enabled: r.enabled, acts: r
     document.getElementById('toast').classList.remove('on'); const b0 = getComputedStyle(document.getElementById('pl-atoast')).bottom; plAuToastHide(); return { h, n, b0, b1 }; });
   ok('шапки всех колонок одной высоты, названия на одном уровне (подсказка «Входящих» не раздувает шапку)', new Set(O3.h).size === 1 && new Set(O3.n).size === 1, O3);
   ok('обычная подсказка кабинета на экране — подсказка правила поднимается над ней (32 → 96 px)', O3.b0 === '32px' && O3.b1 === '96px', O3);
+
+  console.log('\n[G] «пускать сюда, только если…» — условия входа');
+  /* новые задачи во «Входящих»: g1 «Без срока» (ни срока, ни сферы), g2 «С подзадачами» (срок 12.12, подзадачи 1 из 2 сделана),
+     g3 «Три пункта» (срок, подзадачи 1 из 3). У «Готово» — правила набора «Готово» (стоп таймера + закрыть подзадачи). */
+  const G0 = await page.evaluate(async (a) => { if (plRunning()) await plTimerStop(); plAuToastHide();
+    const T = (id, o) => __plDB.tasks.push(Object.assign({ id, subtasks: [], links: [], description: null, due_date: null, due_time: null, priority: null, difficulty: null, category_id: null, completed_at: null, my_day: null, my_day_pos: 0, created_at: '2026-12-01T10:00:00+05:00', column_since: '2026-12-01T10:00:00+05:00', pos: 50, column_id: a.INBOX }, o));
+    T('g1', { title: 'Без срока' }); T('g2', { title: 'С подзадачами', due_date: '2026-12-12', subtasks: [{ id: 'q1', title: 'А', done: true }, { id: 'q2', title: 'Б', done: false }] });
+    T('g3', { title: 'Три пункта', due_date: '2026-12-12', subtasks: [{ id: 'w1', title: 'А', done: true }, { id: 'w2', title: 'Б', done: false }, { id: 'w3', title: 'В', done: false }] });
+    __rules(a.WORK, []); __rules(a.TODAY, []); plAuOpen(a.DONE); await __w(120); plAuPreset('done'); await __w(60); plAuPreset('done'); await __w(150); pd2Close();
+    await plLoad(true); plPaint(); await __w(80);
+    const keep = PL.cols.map(c => c.gates); PL.cols.forEach(c => { delete c.gates; }); plAuOpen(a.DONE); await __w(120);
+    const r = { dis: [...document.querySelectorAll('#pl-au .pl-au-gate input')].map(i => i.disabled), tag: document.querySelector('#pl-au .pl-au-gtag').textContent };
+    pd2Close(); PL.cols.forEach((c, i) => { c.gates = keep[i]; }); plPaint(); return r; }, { INBOX, TODAY, WORK, DONE });
+  ok('без поля gates в базе: блок «Пускать сюда…» неактивен, метка «скоро»', JSON.stringify(G0.dis) === '[true,true,true]' && G0.tag === 'скоро', G0);
+  const G1 = await page.evaluate(async (a) => { plAuOpen(a.DONE); await __w(120); const m = () => document.getElementById('pl-au');
+    const r = { dis: [...m().querySelectorAll('.pl-au-gate input')].map(i => i.disabled), tag: m().querySelector('.pl-au-gtag').textContent };
+    __plCalls.length = 0; [...m().querySelectorAll('.pl-au-gk')].find(l => /срок/.test(l.textContent)).querySelector('input').click(); await __w(150);
+    const last = __plCalls.filter(c => c[0] === 'updCol').pop(); r.saved = last && last[1] === a.DONE ? last[2] : null; r.tag2 = m().querySelector('.pl-au-gtag').textContent;
+    r.sub = m().querySelector('.pl-au-sub').textContent.replace(/\s+/g, ' ').trim(); r.focus = document.activeElement.dataset.auf; pd2Close(); await __w(50);
+    const b = document.querySelector('.pl-col[data-col="' + a.DONE + '"] .pl-cau'); r.badge = b ? { lock: !!b.querySelector('.pl-cau-l'), num: (b.querySelector('span') || {}).textContent, lbl: b.getAttribute('aria-label') } : null; return r; }, { DONE });
+  ok('у «Готово» условий нет: флажки живые, «выключено»; «Есть срок» → в базе gates [due], «1 условие», фокус на флажке',
+    JSON.stringify(G1.dis) === '[false,false,false]' && G1.tag === 'выключено' && JSON.stringify(G1.saved) === '{"gates":["due"]}' && G1.tag2 === '1 условие' && G1.focus === 'gate:due', G1);
+  /* набор «Готово» — одно правило «попадает сюда» с двумя действиями */
+  ok('подзаголовок «… · вход по условиям»; на колонке ⚡ 1 и замок, подпись для диктора', /1 правило включено · вход по условиям$/.test(G1.sub) && G1.badge && G1.badge.lock && G1.badge.num === '1' && G1.badge.lbl === 'Автоматизация колонки «Готово»: 1 правило, вход по условиям', G1);
+  const G2 = await page.evaluate(async (a) => { __plCalls.length = 0; const r0 = await _plMoveTask('g1', a.DONE, null, null); await __w(50);
+    const ts = document.getElementById('pl-atoast'), col = document.querySelector('.pl-col[data-col="' + a.DONE + '"]');
+    return { r0, col: __plDB.tasks.find(x => x.id === 'g1').column_id === a.INBOX, upd: __plCalls.filter(c => c[0] === 'updTask').length,
+      toast: ts ? ts.querySelector('.pl-at-t b').textContent + ' / ' + ts.querySelector('.pl-at-t span').textContent : null, btns: ts ? [...ts.querySelectorAll('button')].map(x => x.textContent) : [],
+      flash: col.classList.contains('pl-gate-no'), cardHome: !!document.querySelector('.pl-col[data-col="' + a.INBOX + '"] .pl-card[data-tid="g1"]') }; }, { INBOX, DONE });
+  ok('«Без срока» → «Готово» (нужен срок): переноса нет, в базу ничего, карточка во «Входящих», колонка подсвечена',
+    G2.r0 === 'gate' && G2.col && G2.upd === 0 && G2.cardHome && G2.flash, G2);
+  ok('подсказка: «Без срока» не пустили в «Готово» / Не хватает: срок; кнопки «Открыть задачу», «Настроить»',
+    G2.toast === '«Без срока» не пустили в «Готово» / Не хватает: срок' && JSON.stringify(G2.btns) === '["Открыть задачу","Настроить"]', G2);
+  await page.click('#pl-atoast .pl-at-u'); await page.waitForTimeout(150);
+  const G3 = await page.evaluate(() => ({ open: typeof _plEdit !== 'undefined' && _plEdit === 'g1', toast: !!document.getElementById('pl-atoast') }));
+  ok('«Открыть задачу» — окно этой задачи', G3.open && !G3.toast, G3);
+  const G4 = await page.evaluate(async (a) => { pd2Close(); await __w(50); __gates(a.DONE, ['subs_done', 'due']); plAuOpen(a.DONE); await __w(120);
+    const notes = [...document.querySelectorAll('#pl-au .pl-au-gate .pl-au-gn')].map(x => x.textContent); pd2Close();
+    __plCalls.length = 0; await plMoveTask('g2', a.DONE, null, null); await __w(200);
+    const t = __plDB.tasks.find(x => x.id === 'g2'); const r = { notes, col: t.column_id === a.DONE, subs: t.subtasks.map(s => s.done), toast: (document.querySelector('#pl-atoast .pl-at-t b') || {}).textContent }; plAuToastHide();
+    __gates(a.TODAY, ['subs_done']); await plMoveTask('g3', a.TODAY, null, null); await __w(80);
+    r.g3 = (document.querySelector('#pl-atoast .pl-at-t span') || {}).textContent; r.g3col = __plDB.tasks.find(x => x.id === 'g3').column_id === a.INBOX; plAuToastHide();
+    __gates(a.WORK, ['cat']); await plMoveTask('g3', a.WORK, null, null); await __w(80); r.cat = (document.querySelector('#pl-atoast .pl-at-t span') || {}).textContent; plAuToastHide(); return r; }, { INBOX, TODAY, WORK, DONE });
+  ok('«Готово»: подзадачи закроет правило колонки — в окне так и сказано; «С подзадачами» (1 из 2, срок есть) пущена, обе закрыты',
+    G4.notes[0] === 'Правила этой колонки выполнят сами: все подзадачи закрыты — такие задачи пускаем.' && G4.col && JSON.stringify(G4.subs) === '[true,true]' && G4.toast === '«С подзадачами» — подзадачи закрыты', G4);
+  ok('«Сегодня» с условием подзадач: «Три пункта» не пущена — «закрыть подзадачи (1 из 3)»; «В работе» с условием сферы — «сфера»',
+    G4.g3 === 'Не хватает: закрыть подзадачи (1 из 3)' && G4.g3col && G4.cat === 'Не хватает: сфера', G4);
+  const G5 = await page.evaluate(async (a) => { __plCalls.length = 0; window.__toasts.length = 0; plTaskOpen('g1'); await __w(120); document.getElementById('pl-col').value = a.DONE; await plTaskSave(); await __w(80);
+    const r = { msg: window.__toasts.slice(-1)[0], open: !!document.querySelector('#ov-pd2.on') && _plEdit === 'g1', upd: __plCalls.filter(c => c[0] === 'updTask').length };
+    plRecurSetDate('2026-12-20'); document.getElementById('pl-col').value = a.DONE; await plTaskSave(); await __w(200);
+    const t = __plDB.tasks.find(x => x.id === 'g1'); r.col = t.column_id === a.DONE; r.due = t.due_date; r.closed = !document.querySelector('#ov-pd2.on'); plAuToastHide(); return r; }, { DONE });
+  ok('окно задачи: «Готово» без срока — «В «Готово» не пустит: не хватает — срок», окно открыто, ничего не сохранено', G5.msg === 'В «Готово» не пустит: не хватает — срок' && G5.open && G5.upd === 0, G5);
+  ok('дописали срок 20.12 в том же окне — сохранено, задача в «Готово», окно закрыто', G5.col && G5.due === '2026-12-20' && G5.closed, G5);
+  const G6 = await page.evaluate(async (a) => { __gates(a.INBOX, ['cat']); await plDayDone('g1'); await __w(200);    // сняли «сделано»: возврат во «Входящие» — условия не проверяются
+    const r = { back: __plDB.tasks.find(x => x.id === 'g1').column_id === a.INBOX, toast: !!document.getElementById('pl-atoast') };
+    __gates(a.INBOX, []); __task('g1', { due_date: null }); await plDaySet('g1', true); await __w(60); const live0 = (document.getElementById('pl-tlive') || {}).textContent;
+    await plDayDone('g1'); await __w(150);
+    r.done = __plDB.tasks.find(x => x.id === 'g1').column_id === a.DONE; r.toast2 = (document.querySelector('#pl-atoast .pl-at-t b') || {}).textContent; r.live = (document.getElementById('pl-tlive') || {}).textContent; r.live0 = live0;
+    plAuToastHide(); [a.INBOX, a.TODAY, a.WORK, a.DONE].forEach(c => __gates(c, [])); plPaint(); return r; }, { INBOX, TODAY, WORK, DONE });
+  ok('снятие «сделано» возвращает во «Входящие», хоть там и условие «сфера» — возврат не проверяется', G6.back && !G6.toast, G6);
+  ok('«Мой день»: «сделано» задачи без срока не пускают в «Готово» — подсказка и диктор «не пустили … не хватает — срок», «снова в работе» не звучит',
+    !G6.done && G6.toast2 === '«Без срока» не пустили в «Готово»' && G6.live === '«Без срока» не пустили в «Готово»: не хватает — срок', G6);
+
+  console.log('\n[G2] условия: «Отменить», поля из окна, архивная сфера, клавиатура, сохранение');
+  /* «Готово»: набор «Готово» (закрыть подзадачи) + условие «подзадачи закрыты». «Три пункта» (1 из 3) во «Входящих» → пущена (правило закрыло);
+     «Отменить» — подзадачи снова 1 из 3, и без правила в «Готово» нельзя — задача вернулась во «Входящие». */
+  const H1 = await page.evaluate(async (a) => { __gates(a.DONE, ['subs_done']); await plMoveTask('g3', a.INBOX, null, null); await __w(100); plAuToastHide();
+    await plMoveTask('g3', a.DONE, null, null); await __w(200); const r = { inDone: __plDB.tasks.find(x => x.id === 'g3').column_id === a.DONE };
+    document.querySelector('#pl-atoast .pl-at-u').click(); await __w(300);
+    const t = __plDB.tasks.find(x => x.id === 'g3'); r.back = t.column_id === a.INBOX; r.subs = t.subtasks.map(s => s.done); r.done = !!t.completed_at; r.live = (document.getElementById('pl-tlive') || {}).textContent; return r; }, { INBOX, DONE });
+  ok('пустило правило («закрыть подзадачи»), «Отменить» — подзадачи как были (1 из 3) и задача вернулась во «Входящие»: без правила в «Готово» нельзя',
+    H1.inDone && H1.back && JSON.stringify(H1.subs) === '[true,false,false]' && !H1.done && H1.live === 'Правило отменено — «Три пункта» вернулась в «Входящие»: без него в «Готово» не пускают', H1);
+  const H2 = await page.evaluate(async (a) => { __plCalls.length = 0; window.__toasts.length = 0; plTaskOpen('g3'); await __w(120);
+    window._pdSub = (window._pdSub || []).map(x => Object.assign({}, x, { done: false })); if (typeof pdSubRender === 'function') pdSubRender();   // в окне сняли все отметки подзадач
+    document.getElementById('pl-col').value = a.DONE; await plTaskSave(); await __w(100);
+    const r = { msg: window.__toasts.slice(-1)[0], open: !!document.querySelector('#ov-pd2.on'), upd: __plCalls.filter(c => c[0] === 'updTask').length, live: (document.getElementById('pl-tlive') || {}).textContent }; pd2Close(); return r; }, { DONE });
+  ok('в окне сняли отметки подзадач и выбрали «Готово»: правило «закрыть подзадачи» не перебивает руку — «не пустит … (0 из 3)», окно открыто, диктор сказал',
+    H2.msg === 'В «Готово» не пустит: не хватает — закрыть подзадачи (0 из 3)' && H2.open && H2.upd === 0 && H2.live === H2.msg, H2);
+  const H3 = await page.evaluate(async (a) => { const fam = PL.cats[0]; __gates(a.WORK, ['cat']); __task('g3', { category_id: fam.id }); fam.archived_at = '2026-12-01T00:00:00Z';
+    await plMoveTask('g3', a.WORK, null, null); await __w(80); const r = { gate: (document.querySelector('#pl-atoast .pl-at-t span') || {}).textContent }; plAuToastHide();
+    __rules(a.WORK, [{ id: 'h3', on: 'enter', enabled: true, acts: [{ k: 'cat', v: fam.id }] }]); __task('g3', { category_id: null });
+    await plMoveTask('g3', a.WORK, null, null); await __w(80); r.rule = (document.querySelector('#pl-atoast .pl-at-t span') || {}).textContent; plAuToastHide();
+    fam.archived_at = null; __rules(a.WORK, []); __gates(a.WORK, []); return r; }, { WORK });
+  ok('сфера в архиве не считается: ни у задачи, ни в правиле «поставить сферу» — «не хватает: сфера»', H3.gate === 'Не хватает: сфера' && H3.rule === 'Не хватает: сфера', H3);
+  const H4 = await page.evaluate(async (a) => { __gates(a.TODAY, ['due']); __task('g1', { due_date: null }); await plMoveTask('g1', a.INBOX, null, null); await __w(80); plAuToastHide(); plSetView('board'); await __w(80);
+    const card = document.querySelector('.pl-card[data-tid="g1"]'); card.focus(); return true; }, { INBOX, TODAY });
+  await page.keyboard.press('Alt+ArrowRight'); await page.waitForTimeout(200);
+  const H5 = await page.evaluate((a) => ({ col: __plDB.tasks.find(x => x.id === 'g1').column_id === a.INBOX, focus: (document.activeElement.dataset || {}).tid, toast: (document.querySelector('#pl-atoast .pl-at-t b') || {}).textContent }), { INBOX });
+  ok('клавиатура Alt+→ «Без срока» в «Сегодня» (нужен срок): осталась во «Входящих», фокус на карточке, подсказка «не пустили»', H5.col && H5.focus === 'g1' && H5.toast === '«Без срока» не пустили в «Сегодня»', H5);
+  const H6 = await page.evaluate(async (a) => { plAuToastHide(); __gates(a.TODAY, []); __rules(a.DONE, []); __gates(a.DONE, []); await plLoad(true); plPaint();
+    plAuOpen(a.DONE); await __w(120); const io = plIO(), upd = io.updCol;
+    io.updCol = async (i, p) => { const row = await upd.call(io, i, p); if ('automations' in p) await __w(300); return row; };   // база записала сразу, ответ (со старыми gates) — позже
+    plAuPreset('done'); await __w(20); plGateSet('due', true); await __w(700); io.updCol = upd;
+    const r = { gUi: PL.cols.find(x => x.id === a.DONE).gates, gDb: __plDB.cols.find(x => x.id === a.DONE).gates, rUi: PL.cols.find(x => x.id === a.DONE).automations.length, rDb: __plDB.cols.find(x => x.id === a.DONE).automations.length };
+    window.__toasts.length = 0; io.updCol = async () => { throw new Error('planner_gate_bad'); }; plGateSet('cat', true); await __w(150); io.updCol = upd;
+    r.after = PL.cols.find(x => x.id === a.DONE).gates; r.err = window.__toasts.slice(-1)[0]; r.box = [...document.querySelectorAll('#pl-au .pl-au-gate input')].map(i => i.checked); pd2Close(); return r; }, { TODAY, DONE });
+  ok('правила и условия сохраняются разными запросами — ответ на правила (задержан) не затирает условия: на экране и в базе gates [due], 1 правило',
+    JSON.stringify(H6.gUi) === '["due"]' && JSON.stringify(H6.gDb) === '["due"]' && H6.rUi === 1 && H6.rDb === 1, H6);
+  ok('база отказала в условиях — как подтверждено ([due]), ошибка показана, флажки как в базе', JSON.stringify(H6.after) === '["due"]' && !!H6.err && JSON.stringify(H6.box) === '[false,true,false]', H6);
+  await page.evaluate(async (a) => { __gates(a.DONE, []); __rules(a.DONE, []); plPaint(); }, { DONE });
 
   console.log('\n[Ph] телефон 390 px');
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200);
