@@ -91,8 +91,8 @@ create or replace function pg_temp.run(at text, lim int default 50) returns int 
              where (j ->> 'profile_id')::uuid in (select uid from _me) returning 1)
   select count(*)::int from x $$;
 create or replace function pg_temp.got(at_ text) returns text language sql as $$
-  select coalesce(string_agg((select n from _me where uid = (j ->> 'profile_id')::uuid) || ':' || (j ->> 'kind'), ',' order by 1), '∅')
-  from _c where at = at_ $$;
+  select coalesce(string_agg(x, ',' order by x), '∅')                 -- по подписи: порядок строк выдачи не задан
+  from (select (select n from _me where uid = (j ->> 'profile_id')::uuid) || ':' || (j ->> 'kind') as x from _c where at = at_) q $$;
 
 select pg_temp.run('2026-12-11 07:00+05');
 select t17('07:00 — рано: ни сводок, ни «скоро»', pg_temp.got('2026-12-11 07:00+05') = '∅', pg_temp.got('2026-12-11 07:00+05'));
