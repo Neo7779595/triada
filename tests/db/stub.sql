@@ -269,3 +269,8 @@ create policy agencies_owner_update on public.agencies for update
 alter table public.agencies add column if not exists logo_url text;
 drop policy if exists agencies_super_all on public.agencies;
 create policy agencies_super_all on public.agencies for all using ((select is_super())) with check ((select is_super()));
+
+-- Google Календарь: почта Google сотрудника, сроки и материалы этапа — как в боевой базе (сверено 2026-12-12)
+alter table public.profiles add column if not exists google_email text;
+alter table public.project_stages add column if not exists due_date date, add column if not exists due_time text,
+  add column if not exists link text, add column if not exists assignee_id uuid, add column if not exists assignees jsonb;
