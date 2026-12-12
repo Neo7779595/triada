@@ -274,3 +274,34 @@ create policy agencies_super_all on public.agencies for all using ((select is_su
 alter table public.profiles add column if not exists google_email text;
 alter table public.project_stages add column if not exists due_date date, add column if not exists due_time text,
   add column if not exists link text, add column if not exists assignee_id uuid, add column if not exists assignees jsonb;
+-- Связи с Google: правило чтения и помощник — как в боевой базе до 20261212070000 (сверено 2026-12-12)
+create or replace function public.my_agency_id() returns uuid language sql stable security definer set search_path to 'public' as $$
+  select agency_id from public.profiles where id = auth.uid() $$;
+alter table public.google_links enable row level security;
+create policy google_links_read on public.google_links for select to authenticated
+  using ((agency_id = (select public.my_agency_id())) or (select public.is_super()));
+-- Счётчики интеграций для экрана «Интеграции» — как в боевой базе до 20261212070000 (сверено 2026-12-12)
+alter table public.miro_boards add column if not exists agency_id uuid, add column if not exists created_at timestamptz default now();
+create or replace view public.integration_objects as
+ SELECT a.id AS agency_id,
+    COALESCE(g.calendars, 0::bigint)::integer AS calendars,
+    COALESCE(g.events, 0::bigint)::integer AS events,
+    COALESCE(g.folders, 0::bigint)::integer AS folders,
+    COALESCE(g.sheets, 0::bigint)::integer AS sheets,
+    COALESCE(m.boards, 0::bigint)::integer AS boards,
+    m.last_board_at
+   FROM agencies a
+     LEFT JOIN ( SELECT google_links.agency_id,
+            count(*) FILTER (WHERE google_links.kind = 'calendar'::text) AS calendars,
+            count(*) FILTER (WHERE google_links.kind = 'event'::text) AS events,
+            count(*) FILTER (WHERE google_links.kind = 'folder'::text) AS folders,
+            count(*) FILTER (WHERE google_links.kind = 'sheet'::text) AS sheets
+           FROM google_links
+          GROUP BY google_links.agency_id) g ON g.agency_id = a.id
+     LEFT JOIN ( SELECT miro_boards.agency_id,
+            count(*) AS boards,
+            max(miro_boards.created_at) AS last_board_at
+           FROM miro_boards
+          GROUP BY miro_boards.agency_id) m ON m.agency_id = a.id
+  WHERE a.id = my_agency_id() OR is_super();
+grant select on public.integration_objects to authenticated, anon;

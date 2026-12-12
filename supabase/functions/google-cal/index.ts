@@ -267,8 +267,8 @@ async function syncProject(agencyId: string, projectId: string, auth: Auth, dead
     }
   }
 
-  /* Кого звали и когда писали — в закрытой таблице gcal_event_state (google_links читает всё агентство,
-     включая клиентов: там только номер события). Для плана подставляем это состояние вместо meta. */
+  /* Кого звали и когда писали — в закрытой таблице gcal_event_state (google_links читают сотрудники
+     агентства: там только номер события). Для плана подставляем это состояние вместо meta. */
   if (links.length) {
     const st = await readIn((part) => sb.from("gcal_event_state").select("entity_type,entity_id,gids,gh,fz,sa")
       .eq("agency_id", agencyId).in("entity_id", part).order("entity_type"), [...new Set(links.map((l) => String(l.entity_id)))], "entity_id");
