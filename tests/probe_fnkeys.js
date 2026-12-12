@@ -61,6 +61,12 @@ for (const k of keyed) {
     && !/searchParams\.get\(["'](key|publish)["']\)\s*[!=]==/.test(src));
 }
 
+console.log('[G] календарь (google-cal): только секрет из Vault');
+{ const f = path.join(root, 'google-cal', 'index.ts'), src = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+  ok('google-cal: ключа в адресе не читает, расписание сверяет через fn_secret_ok("google-cal") по заголовку x-fn-secret',
+    !!src && !/searchParams\.get\(["']key["']\)/.test(src) && /rpc\(["']fn_secret_ok["'],\s*\{\s*p_name:\s*["']google-cal["']/.test(src)
+    && /headers\.get\(["']x-fn-secret["']\)/.test(src) && !/PUBLISH_KEY/.test(src)); }
+
 console.log('[C] мини-приложение');
 const mini = fs.existsSync(path.join(root, 'mini/index.ts')) ? fs.readFileSync(path.join(root, 'mini/index.ts'), 'utf8') : '';
 ok('mini: без токена бота вход закрыт; подпись без даты или старше суток — не принимается',

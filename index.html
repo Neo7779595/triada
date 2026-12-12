@@ -5466,6 +5466,8 @@ button.pd-time:active{transform:translateY(1px)}
 .tskm-pl{display:flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
 .tskm-pl svg{width:15px;height:15px;flex:none;opacity:.85}
 .tskm-pc{min-width:0}
+.gca-hint{margin:8px 0 0;font-size:var(--fs-1);line-height:1.4;color:var(--warn);overflow-wrap:anywhere}
+.gca-hint b{font-weight:600}
 .tskm .fld{margin:0 0 22px}
 .tskm .fld:last-child{margin-bottom:0}
 .tskm .fld>label{display:flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt-3);font-weight:600;margin-bottom:9px}
@@ -28029,7 +28031,7 @@ function _pdTaskFormHTML(o){
   const isNew=(o.mode==='new');
   const act=isNew?'pdAddTask()':('pdSaveTask(\''+String(o.id||'').replace(/['"\\]/g,'')+'\')');
   const side=_tskmProp('stage','Этап',mqField('pd2-stg',o.stArr,o.stage||''))
-    +_tskmProp('asg','Исполнители',asgField('pd2-asg',o.teamArr,o.assignees||[]))
+    +_tskmProp('asg','Исполнители',asgField('pd2-asg',o.teamArr,o.assignees||[])+gcaHintSlot(o.assignees||[]))
     +_tskmProp('due','Срок','<div class="dl-dt">'+dateField('pd2-tdate',o.due||'')+timeField('pd2-ttime',o.dueTime||'')+'</div>')
     +_tskmProp('diff','Сложность',_diffSegHTML('pd2-diff',o.diff||''))
     +_tskmProp('prio','Приоритет · матрица Эйзенхауэра',_eisenHTML('pd2-prio',o.prio||''));
@@ -28047,6 +28049,41 @@ function _pdTaskFormHTML(o){
     +'<button type="button" class="btn-add" onclick="'+act+'">'+(isNew?'Создать задачу':'Сохранить')+'</button></div></div>'
     +'<button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>';
 }
+/* ═══ Проекты · Google Календарь ответственных ═══
+   Задача со сроком приходит в Google Календарь каждого её ответственного приглашением на «Рабочую почту
+   Google» из карточки сотрудника (функция google-cal; в базе — очередь gcal_sync_queue, в течение минуты).
+   Приглашаем только на подтверждённую почту (google_email_ok): взятую из Google кнопкой «Взять из Google»
+   или вписанную владельцем агентства. Кому не придёт ничего — окно задачи говорит прямо под исполнителями,
+   если у агентства подключён Google. Подсказка, а не запрет: задача сохраняется как обычно. */
+const GCA_MAIL=/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;   // как у сервера (google-cal/events.mjs)
+function gcaWho(ids){
+  const out={none:[],unconf:[]}; if(!window._pdGoogleOn) return out;
+  const team=(typeof TEAM!=='undefined'&&Array.isArray(TEAM))?TEAM:[];
+  [].concat(ids||[]).map(String).filter(Boolean).forEach(function(id){
+    const m=team.find(function(x){ return String(x._id)===id; }); if(!m||m.archived_at) return;   // кого нет в команде (владелец, РП) — не знаем, молчим
+    const e=String(m.google_email||'').trim().toLowerCase(), nm=String(m.name||'Сотрудник');
+    if(!GCA_MAIL.test(e)||e.length>254) out.none.push(nm); else if(m.google_email_ok===false) out.unconf.push(nm);
+  });
+  return out;
+}
+function gcaHintHTML(ids){
+  const w=gcaWho(ids), part=[];
+  if(w.none.length) part.push('<b>'+escH(w.none.join(', '))+'</b> — '+(w.none.length>1?'нет почты Google в карточках сотрудников, в их Google Календарь':'нет почты Google в карточке сотрудника, в Google Календарь')+' задача не придёт.');
+  if(w.unconf.length) part.push('<b>'+escH(w.unconf.join(', '))+'</b> — почта Google не подтверждена (кнопка «Взять из Google» в профиле), в '+(w.unconf.length>1?'их ':'')+'Google Календарь задача не придёт.');
+  return part.join(' ');
+}
+function gcaHintSlot(ids){ const h=gcaHintHTML(ids); if(!window._pdGoogleOn) gcaHintLate(); return '<p class="gca-hint" id="gca-hint" role="note"'+(h?'':' hidden')+'>'+h+'</p>'; }
+/* окно открыли раньше, чем пришёл статус Google (проект только что открыт), — дождаться его до 5 секунд и показать подсказку */
+let _gcaLateT=0;
+function gcaHintLate(){
+  clearTimeout(_gcaLateT); let n=0;
+  const tick=function(){ if(!document.getElementById('gca-hint')) return; if(window._pdGoogleOn){ gcaHintSync(); return; } if(++n<10) _gcaLateT=setTimeout(tick,500); };
+  _gcaLateT=setTimeout(tick,500);
+}
+function gcaHintSync(){ const el=document.getElementById('gca-hint'); if(!el) return; const h=gcaHintHTML(_asgVals('pd2-asg')); el.innerHTML=h; el.hidden=!h; }
+/* выбор исполнителей меняет скрытое поле без событий — подсказку обновляем после любого нажатия в его меню */
+document.addEventListener('click',function(e){ if(e.target&&e.target.closest&&e.target.closest('#cdd-pd2-asg')) setTimeout(gcaHintSync,0); },true);
+
 function _pdTaskFormReady(){
   pdSubRender(); _pdTaskAttRender(); _pdTaskAttWireDrop();
   tdescInit(window._pdDesc||'', function(){ const b=document.querySelector('#ov-pd2 .tskm-fb .btn-add'); if(b) b.click(); });
@@ -67638,7 +67675,7 @@ const mapProject = p => ({ id:p.id, name:p.name, finance:p.finance||{}, logo:p.l
   dyn:p.dyn||'— 0 / 7д', status:p.status||'active', note:p.note||'', mrr:p.mrr||0, cost:p.cost||0, createdAt:p.created_at||null, tariff:p.tariff||null, lead_id:p.lead_id||null, agency_id:p.agency_id||null, tg_chat_id:p.tg_chat_id||null, tg_link_code:p.tg_link_code||null, tg_settings:p.tg_settings||null, tg_linked_at:p.tg_linked_at||null, tg_chat_title:p.tg_chat_title||null, contacts:p.contacts||null, client_id:p.client_id||null, ui:(p.ui_tabs&&typeof p.ui_tabs==='object')?p.ui_tabs:null, kb:(p.kanban&&typeof p.kanban==='object')?p.kanban:null, clv:(p.client_views&&typeof p.client_views==='object'&&!Array.isArray(p.client_views))?p.client_views:{}, dossier:(p.dossier&&typeof p.dossier==='object')?p.dossier:null, cl_hidden:Array.isArray(p.cl_hidden)?p.cl_hidden:(typeof p.cl_hidden==='string'?(function(){try{return JSON.parse(p.cl_hidden)||[];}catch(_){return [];}})():[]), leads:Array.isArray(p.leads)?p.leads:(typeof p.leads==='string'?(function(){try{return JSON.parse(p.leads)||[];}catch(_){return [];}})():[]) });
 const mapMember = m => ({ name:m.full_name, role:m.role_title||'Сотрудник', dept:m.dept||'Продакшн',
   color:m.color||'#37E6C8', avatar:m.avatar_url||null, cycle:'—', inwork:'—', d7:'—', d30:'—', rework:0, eff:null,
-  login:m.login||'', phone:m.phone||'', tg:m.tg_username||'', google_email:m.google_email||'', is_pm:!!m.is_pm, is_director:!!m.is_director, perms:m.permissions||{}, _seenTs:(m.last_seen_at?Date.parse(m.last_seen_at):0), archived_at:m.archived_at||null, _id:m.id,
+  login:m.login||'', phone:m.phone||'', tg:m.tg_username||'', google_email:m.google_email||'', google_email_ok:m.google_email_ok!==false, is_pm:!!m.is_pm, is_director:!!m.is_director, perms:m.permissions||{}, _seenTs:(m.last_seen_at?Date.parse(m.last_seen_at):0), archived_at:m.archived_at||null, _id:m.id,
   /* passport card fields */
   birthday:m.birthday||null, hire_date:m.hire_date||null, created_at:m.created_at||null, tg_user_id:m.tg_user_id||null, tg_link_code:m.tg_link_code||null });
 
