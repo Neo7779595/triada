@@ -3,7 +3,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
 import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, finBotFor, finBotGate, FIN_BOT_TRUST_HINT } from "./context.ts";
-import { isFinanceQ } from "./access.mjs";
+import { isFinanceQ, isMyTasksQ } from "./access.mjs";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
@@ -503,9 +503,11 @@ async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead
   return (bks || []).map((b: any) => ({ ...b, role: map[b.id] || null }));
 }
 
-function renderTasks(tasks: any[]) {
+function renderTasks(tasks: any[], prof: any = null) {
   const STN: Record<string,string> = { wait: "ждёт", active: "в работе", review: "на проверке" };
-  if (!tasks.length) return "<b>Активных задач нет</b>\n" + esc("Всё, что назначено, закрыто.");
+  if (!tasks.length) return "<b>Активных задач нет</b>\n" + esc("На вас не назначено ни одной открытой задачи.")
+    /* руководителю — куда смотреть задачи команды: они не «его», но о них он, скорее всего, и спрашивал */
+    + (prof && accessOf(prof).isManager ? "\n" + esc("Сроки задач команды — спросите: «какие дедлайны у команды на неделе»") : "");
   tasks.sort((a,b)=>{ if(!a.due_date&&!b.due_date) return 0; if(!a.due_date) return 1; if(!b.due_date) return -1; return a.due_date<b.due_date?-1:1; });
   const head = "<b>Мои задачи</b>\nОткрытых: " + tasks.length + DIV;
   const items = tasks.map((t) => {
@@ -1026,6 +1028,12 @@ serve(async (req) => {
         await sendSchedule(chat.id, bks);
         return new Response("ok");
       }
+      /* «какие у меня задачи» голосом — тот же готовый список, что кнопка «📋 Мои задачи», без модели */
+      if (isMyTasksQ(q)) {
+        const tasks = await fetchStaffTasks(prof.id);
+        await tgSend(chat.id, "<i>Распознал:</i> «" + esc(q) + "»\n\n" + renderTasks(tasks, prof), true);
+        return new Response("ok");
+      }
       await handleAIChat(chat, fromId, prof, q, "<i>Распознал:</i> «" + esc(q) + "»");
       return new Response("ok");
     }
@@ -1106,7 +1114,8 @@ serve(async (req) => {
       return new Response("ok");
     }
 
-    const wantsTasks     = /мои задачи|^\/tasks|^📋/i.test(text);
+    /* простой вопрос о своих задачах — готовым списком; с условием («сложные», «на завтра») — модели, она фильтрует */
+    const wantsTasks     = isMyTasksQ(text) || /^\/tasks|^📋/i.test(text);
     const wantsDeadlines = /^дедлайн|^\/deadlines|^⏰/i.test(text);
     const wantsSchedule  = /^расписан|^моё расписан|^события|^\/schedule|^📅/i.test(text);
     const wantsHelp      = /что спросить|^\/help|помощь|^❓/i.test(text);
@@ -1118,7 +1127,7 @@ serve(async (req) => {
       if (wantsHelp) { await tgSend(chat.id, helpText(prof), true); return new Response("ok"); }
       if (wantsSchedule) { const bks = await fetchStaffBookings(prof.id, prof.agency_id); await sendSchedule(chat.id, bks); return new Response("ok"); }
       const tasks = await fetchStaffTasks(prof.id);
-      await tgSend(chat.id, wantsDeadlines ? renderDeadlines(tasks) : renderTasks(tasks), true);
+      await tgSend(chat.id, wantsDeadlines ? renderDeadlines(tasks) : renderTasks(tasks, prof), true);
       return new Response("ok");
     }
 
