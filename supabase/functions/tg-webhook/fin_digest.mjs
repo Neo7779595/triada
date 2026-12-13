@@ -79,10 +79,11 @@ export function finDigest(data, opt = {}) {
     };
     if (e.kind === "account") {
       row.счёт = accName[e.account_id] || null; row.сейчас_на_счёте = acc;
-      /* куда ушло со счёта конверта за всё время: расходы по статьям и переводы с него */
-      const by = {};
+      /* куда ушло со счёта конверта с тех пор, как завели конверт: расходы по статьям и переводы с него */
+      const by = {}, since = F._finEnvDay(e.created_at, "");
       ops.forEach((o) => {
-        if (!o || o.voided_at || o.account_id !== e.account_id || String(o.op_date || "").slice(0, 10) > today) return;
+        const od = String(o && o.op_date || "").slice(0, 10);
+        if (!o || o.voided_at || o.account_id !== e.account_id || od > today || (since && od < since)) return;
         const K = F.FIN_KINDS[o.kind]; if (!K || !(o.kind === "transfer" || K.money < 0)) return;
         const k = o.kind === "transfer" ? "перевод на «" + (accName[o.account_to] || "?") + "»" : (o.category ? clip(o.category, 60) : K.l);
         by[k] = (by[k] || 0) + r0(o.amount);
@@ -102,7 +103,8 @@ export function finDigest(data, opt = {}) {
     const from = F._fn2AddMon(cur.from, -k); if (from < F._fn2Mon(first)) break;
     const P = { from, to: F._fn2MonEnd(from) };
     const m = F.finMonthMath(ops, P, { today });
-    const pr = F.fn2Projects({ ops }, P, projects, today).filter((r) => r.got || r.spent).sort((a, b) => (b.got - a.got) || (b.spent - a.spent))
+    /* проекты помесячно — за последние 12 месяцев; раньше — в «годы» */
+    const pr = k >= 12 ? undefined : F.fn2Projects({ ops }, P, projects, today).filter((r) => r.got || r.spent).sort((a, b) => (b.got - a.got) || (b.spent - a.spent))
       .slice(0, 40).map((r) => ({ проект: clip(r.name, 60), пришло: r.got, из_них_авансы: r.advance || undefined, прямые_затраты: r.spent, прибыль_без_команды: r.profit }));
     const closed = F.finMonthClosed(from), d = closed && closed.distributed;
     let dist = "не распределено";
@@ -136,8 +138,11 @@ export function finDigest(data, opt = {}) {
   const years = {}; per.forEach((_, i) => { years[F._fn2AddMon(cur.from, -i).slice(0, 4)] = 1; });
   out.годы = Object.keys(years).sort().reverse().map((y) => {
     const m = F.finMonthMath(ops, { from: y + "-01-01", to: y + "-12-31" }, { today });
+    const pr = F.fn2Projects({ ops }, { from: y + "-01-01", to: y + "-12-31" }, projects, today).filter((r) => r.got || r.spent)
+      .sort((a, b) => (b.got - a.got) || (b.spent - a.spent)).slice(0, 40)
+      .map((r) => ({ проект: clip(r.name, 60), пришло: r.got, прямые_затраты: r.spent, прибыль_без_команды: r.profit }));
     return { год: y + (y === today.slice(0, 4) ? " (по сегодня)" : ""), приход: m.income, расход: m.expense, прибыль: m.rest,
-      авансы: m.advance, возвраты_клиентам: m.refund, расход_по_статьям: cats(m.catOut) };
+      авансы: m.advance, возвраты_клиентам: m.refund, расход_по_статьям: cats(m.catOut), по_проектам: pr };
   });
 
   /* ── долги клиентов и план ── */
@@ -197,9 +202,11 @@ export function finDigest(data, opt = {}) {
 
 /* Сводка поменьше — для запасной модели с малым лимитом: поля целиком, а не обрывок строки */
 export function finDigestSmall(d) {
-  return Object.assign({}, d, { операции: (d.операции || []).slice(0, 40), операции_показано: "40 последних",
-    месяцы: (d.месяцы || []).slice(0, 3).map((m) => Object.assign({}, m, { по_проектам: (m.по_проектам || []).slice(0, 8) })),
-    годы: (d.годы || []).slice(0, 2) });
+  return Object.assign({}, d, { операции: (d.операции || []).slice(0, 20), операции_показано: "20 последних",
+    месяцы: (d.месяцы || []).slice(0, 2).map((m) => Object.assign({}, m, { по_проектам: (m.по_проектам || []).slice(0, 5),
+      приход_по_статьям: (m.приход_по_статьям || []).slice(0, 5), расход_по_статьям: (m.расход_по_статьям || []).slice(0, 8) })),
+    годы: (d.годы || []).slice(0, 1).map((y) => ({ год: y.год, приход: y.приход, расход: y.расход, прибыль: y.прибыль })),
+    регулярные_платежи: (d.регулярные_платежи || []).slice(0, 15) });
 }
 
 /* Кто из совладельцев и что получил по распределению лежит в отдельных таблицах (миграция 20261213060000) —

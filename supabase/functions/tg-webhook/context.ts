@@ -154,7 +154,8 @@ export async function fetchRecentActivity(profileId: string, agencyId: string) {
 
 // ─── КОНТЕКСТ ПЛАТФОРМЫ ───────────────────────────────────────
 
-export async function buildContext(prof: any) {
+/* finOk — деньги агентства этому Telegram открыты (finBotGate): права, раздел включён, Telegram подтверждён */
+export async function buildContext(prof: any, finOk = false) {
   const ag = prof.agency_id;
   const acc = accessOf(prof);
   const ctx: any = {
@@ -212,7 +213,7 @@ export async function buildContext(prof: any) {
         этапов_список: st.slice(0,8).map((s: any) => ({ имя: s.name, статус: s.status, срок: s.due_date })),
         активных_задач: openTasks,
         ближайший_дедлайн: nextDl ? (nextDl.name + " · " + nextDl.due_date + (nextDl.due_time ? " " + nextDl.due_time : "")) : null,
-        MRR: acc.isFin ? p.mrr : undefined, себестоимость: acc.isFin ? p.cost : undefined, тариф: p.tariff,
+        MRR: finOk ? p.mrr : undefined, себестоимость: finOk ? p.cost : undefined, тариф: p.tariff,
         руководитель: nameById[p.lead_id] || null,
         команда_проекта: tm,
         контракт: contract ? { старт: contract.start_date, окончание: contract.end_date } : null,
@@ -229,7 +230,7 @@ export async function buildContext(prof: any) {
     }));
   }
 
-  if (acc.isFin) {
+  if (finOk) {
     const { data: fin } = await sb.from("fin_snapshots").select("period,mrr,cost,profit,margin_pct,clients,hours").eq("agency_id", ag).order("period",{ascending:false}).limit(6);
     ctx.финансы_по_месяцам = fin || [];
     const totMrr = visibleProjects.reduce((s: number, p: any) => s + Number(p.mrr || 0), 0);
@@ -305,7 +306,7 @@ export async function buildContext(prof: any) {
   if (acc.can("overview")) {
     const { data: aSnap } = await sb.from("agency_snapshots").select("period,plan,status,own_mrr,managed_mrr,projects,clients,employees,active7,health").eq("agency_id", ag).order("period",{ascending:false}).limit(1).maybeSingle();
     /* MRR агентства — деньги: только тем, кому в боте открыты финансы */
-    ctx.обзор_агентства = aSnap ? (acc.isFin ? aSnap : Object.assign({}, aSnap, { own_mrr: undefined, managed_mrr: undefined })) : null;
+    ctx.обзор_агентства = aSnap ? (finOk ? aSnap : Object.assign({}, aSnap, { own_mrr: undefined, managed_mrr: undefined })) : null;
   }
 
   if (visibleProjectIds.length) {
@@ -551,7 +552,6 @@ async function callGemini(system: string, messages: any[], maxTokens = 800): Pro
 
 export async function askAI(question: string, ctx: any, history: {role:string, content:string}[] = [], memory: any = {}, fin: any = null): Promise<string> {
   if (!GROQ_API_KEY && !GEMINI_KEY_CHAT) return "Ассистент выключен — не задан ключ доступа к модели. Сообщите администратору.";
-  if (fin && fin.needTrust) return FIN_BOT_TRUST;
   if (fin && fin.error) return "Не смог загрузить финансы агентства — повторите вопрос через минуту. Считать по памяти не буду: неверная сумма хуже ответа «не знаю».";
   if (fin && fin.digest) return finBotAsk(question, ctx, history, memory, fin.digest);
 
@@ -707,15 +707,26 @@ async function finBotLoad(ag: string): Promise<any> {
     settings: (st && !st.error && st.data && st.data[0]) || {} };
 }
 
-const FIN_BOT_TRUST = "<b>Деньги в Telegram выключены</b>\n" +
-  "О финансах агентства я отвечаю только с Telegram, который вы сами подтвердили в кабинете: код привязки видят коллеги, " +
-  "и так никто другой не прочитает финансы через бота.\n\n" +
-  "<blockquote>Кабинет → Финансы → «Деньги в Telegram» → «Включить»</blockquote>";
+/* Открыты ли деньги этому Telegram: права (accessOf().isFin), раздел «Финансы» включён у агентства, Telegram
+   подтверждён кодом из кабинета (bot_fin_trust). Решает и сводку, и деньги в обычном контексте (buildContext). */
+export async function finBotGate(prof: any, tgId: string): Promise<{ ok: boolean, reason: string }> {
+  if (!accessOf(prof).isFin) return { ok: false, reason: "no_right" };
+  try {
+    const [{ data: agc }, { data: tr }] = await Promise.all([
+      sb.from("agencies").select("modules").eq("id", prof.agency_id).maybeSingle(),
+      sb.from("bot_fin_trust").select("tg_user_id").eq("profile_id", prof.id).maybeSingle(),
+    ]);
+    if (!(agc && agc.modules && agc.modules.finance === true)) return { ok: false, reason: "module_off" };
+    if (!tr || String(tr.tg_user_id) !== String(tgId)) return { ok: false, reason: "no_trust" };
+    return { ok: true, reason: "ok" };
+  } catch (e) { console.log("[fin] доступ не проверился:", String((e as any)?.message || e).slice(0, 200)); return { ok: false, reason: "error" }; }
+}
+export const FIN_BOT_TRUST_HINT = "<i>О деньгах агентства отвечу после подтверждения: Кабинет → Финансы → «Деньги в Telegram» → «Включить», " +
+  "и отправьте мне код. Так финансы не прочитает никто, кроме вас, даже узнав ваш код привязки.</i>";
 
-/* Сводка для вопроса о деньгах: null — не владелец и не директор с финансами, раздел выключен или вопрос не о
-   деньгах; { needTrust } — этот Telegram не подтверждён; { error } — не загрузилось; { digest } — ответ считаем */
-export async function finBotFor(prof: any, question: string, history: any[], tgId: string): Promise<any> {
-  if (!accessOf(prof).isFin) return null;
+/* Сводка для вопроса о деньгах (доступ уже проверил finBotGate): null — вопрос не о деньгах;
+   { error } — не загрузилось; { digest } — ответ считаем */
+export async function finBotFor(prof: any, question: string, history: any[]): Promise<any> {
   const ag = prof.agency_id;
   try {
     let fin = isFinanceQ(question, null, history);
@@ -730,12 +741,6 @@ export async function finBotFor(prof: any, question: string, history: any[], tgI
         categories: (pl.data || []).map((x: any) => x.category).filter(Boolean) }, history);
     }
     if (!fin) return null;
-    const [{ data: agc }, { data: tr }] = await Promise.all([
-      sb.from("agencies").select("modules").eq("id", ag).maybeSingle(),
-      sb.from("bot_fin_trust").select("tg_user_id").eq("profile_id", prof.id).maybeSingle(),
-    ]);
-    if (!(agc && agc.modules && agc.modules.finance === true)) return null;   // раздел выключен — как в кабинете: финансов нет
-    if (!tr || String(tr.tg_user_id) !== String(tgId)) return { needTrust: true };
     const data = await finBotLoad(ag);
     return { digest: finDigest(data, { owners: true }) };
   } catch (e) { console.log("[fin] сводка не собралась:", String((e as any)?.message || e).slice(0, 200)); return { error: true }; }
@@ -782,14 +787,23 @@ const FIN_BOT_SYS = `ФИНАНСЫ АГЕНТСТВА — отвечаешь в
 
 /* Ссылки в ответе о деньгах убираем: текст модели собран из данных, которые пишут люди (заметки, названия) */
 function finBotNoLinks(t: string): string {
-  return String(t || "").replace(/<a\s[^>]*>([\s\S]*?)<\/a>/gi, "$1").replace(/<\/?a\b[^>]*>/gi, "");
+  return String(t || "").replace(/<a\s[^>]*>([\s\S]*?)<\/a>/gi, "$1").replace(/<\/?a\b[^>]*>/gi, "")
+    .replace(/(?:https?:\/\/|www\.)(?!(?:www\.)?detroyd\.com(?:[\/?#]|$))[^\s<]+/gi, "[ссылка убрана]");   // голый адрес Telegram сам делает ссылкой
 }
 async function finBotAsk(question: string, ctx: any, history: any[], memory: any, digest: any): Promise<string> {
   const who = { сотрудник: ctx.сотрудник, должность: ctx.должность, роли: ctx.роли, сейчас: ctx.сейчас };
   /* в остальном контексте — другие «прибыль» и «маржа» (сводки MRR по договорам): рядом с ФИНАНСАМИ они путают */
   const ctx2: any = Object.assign({}, ctx, { финансы_по_месяцам: undefined, финансы_текущие: undefined, обзор_агентства: undefined });
   if (Array.isArray(ctx2.проекты)) ctx2.проекты = ctx2.проекты.map((p: any) => Object.assign({}, p, { MRR: undefined, себестоимость: undefined }));
-  let rest = JSON.stringify(compactContext(ctx2)); if (rest.length > 4000) rest = rest.slice(0, 4000) + "…";
+  const restOf = (n: number) => { const r = JSON.stringify(compactContext(ctx2)); return r.length > n ? r.slice(0, n) + "…" : r; };
+  let rest = restOf(4000);
+  /* сводка — не больше ~60 тыс. знаков: сначала меньше операций, потом меньше месяцев (поля целиком) */
+  let big = digest;
+  for (const cut of [[150, 36], [80, 24], [40, 12]]) {
+    if (JSON.stringify(big).length <= 60000) break;
+    big = Object.assign({}, digest, { операции: (digest.операции || []).slice(0, cut[0]), операции_показано: cut[0] + " последних (из-за объёма)",
+      месяцы: (digest.месяцы || []).slice(0, cut[1]) });
+  }
   const summary = memory?.summary ? String(memory.summary).slice(0, 250) : "";
   const sys = (fin: any) => CHAT_SYS + "\n\n" + FIN_BOT_SYS
     + "\n\n───────── КТО СПРАШИВАЕТ ─────────\n" + JSON.stringify(who)
@@ -804,12 +818,13 @@ async function finBotAsk(question: string, ctx: any, history: any[], memory: any
   /* Gemini держит сводку целиком; Groq с его лимитом токенов в минуту — только запасной, со сводкой поменьше */
   if (GEMINI_KEY_CHAT) {
     for (const model of ["gemini-2.5-flash", GEMINI_MODEL_CHAT]) {
-      const r = await callGeminiOnce(model, sys(digest), messages, 1200 + 2048, 0.1, 2048);
+      const r = await callGeminiOnce(model, sys(big), messages, 1200 + 2048, 0.1, 2048);
       if (r.ok && r.fr !== "MAX_TOKENS") return finBotNoLinks(r.text);   // обрезанный ответ — не ответ: оборванные теги и числа
       console.log("[fin-gemini]", model, r.ok ? "MAX_TOKENS" : String(r.err || "").slice(0, 200));
     }
   }
-  const gm = [{ role: "system", content: sys(finDigestSmall(digest)) }, ...messages];
+  rest = restOf(1500);   // запасной Groq: лимит токенов в минуту мал — всё короче
+  const gm = [{ role: "system", content: sys(finDigestSmall(digest)) }, ...messages.slice(-3)];
   const g = await callGroq(GROQ_MODEL, gm, 900, 0.1);
   if (g.ok) return finBotNoLinks(g.text);
   if (g.retryAfter && g.retryAfter <= 6) {

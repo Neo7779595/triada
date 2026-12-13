@@ -40,12 +40,16 @@
    [R] Деньги в боте: владелец и директор с правом «Финансы» — да; директор без этого права, ПМ, сотрудник с
        правом смотреть финансы, «финансовый директор» без отметки директора, клиент, ушедший, профиль без
        агентства — нет.
-   [Q] Вопрос о деньгах: «сколько в NUR», «кто нам должен», «500 сум куда ушли» — да; «Что насчёт проекта Stella?»,
-       «Кто должен сдать отчёт?», «Какая должность у Ивана?», «Свободна ли Мария завтра?», «Ждём ответа клиента»,
-       «Как дела у Абдурауфа с задачами?», «Офисные задачи» (статья «Офис») — нет; «а в ноябре?» после ответа
-       бота о деньгах — да, после обычного ответа — нет.
+   [Q] Вопрос о деньгах: «сколько в NUR», «кто нам должен», «500 сум куда ушли», «сколько ушло на Офис» — да;
+       «Что насчёт проекта Stella?», «Кто должен сдать отчёт?», «Какая должность у Ивана?», «Свободна ли Мария
+       завтра?», «Ждём ответа клиента», «Как дела у Абдурауфа с задачами?», «Офисные задачи», «сколько осталось
+       задач», «сколько у нас проектов», «сколько пришло заявок», «какой остаток задач», «должна ли Мария прийти»,
+       «Реклама в Instagram — какие идеи?» (статья «Реклама») — нет. После ответа бота о деньгах: «а в ноябре?»,
+       «а за год?» — да; «Спасибо», «Какие задачи у меня на завтра?», «Что с проектом Stella?» — нет; после
+       обычного ответа «а в ноябре?» — нет.
    [T] Кабинет: «Деньги в Telegram» — у того, кому можно: без Telegram — «сначала привяжите», без кнопки;
-       привязан — «Включить», нажали — «Выключить»; кому нельзя — карточки нет. */
+       привязан — номер «…4321» и «Включить»; нажали — код FIN-… для бота; подтверждён — «Выключить»;
+       кому нельзя — карточки нет. */
 const { chromium } = require('playwright');
 const path = require('path');
 const { build, OUT } = require('./botfin_sync');
@@ -206,15 +210,18 @@ function scene() {
     const card = () => { const e = document.getElementById('fn2-tg'); return e ? e.textContent.replace(/\s+/g, ' ') : null; };
     const out = {};
     window.FINTG = { can: true, linked: false, trusted: false }; renderFinance(); out.unlinked = card(); out.unlinkedBtn = !!document.getElementById('fn2-tg-b');
-    window.FINTG = { can: true, linked: true, trusted: false }; renderFinance(); out.off = card();
-    let called = null; window.tFinTgSet = async on => { called = on; return { can: true, linked: true, trusted: !!on }; };
-    document.getElementById('fn2-tg-b').click(); await sleep(80); out.called = called; out.on = card();
+    window.FINTG = { can: true, linked: true, tg_tail: '4321', trusted: false }; renderFinance(); out.off = card();
+    let called = null; window.tFinTgSet = async on => { called = on; return { code: 'FIN-ABCDEF0123', expires_at: new Date(Date.now() + 6e5).toISOString() }; };
+    document.getElementById('fn2-tg-b').click(); await sleep(80); out.called = called; out.code = card();
+    window.FINTG = { can: true, linked: true, tg_tail: '4321', trusted: true }; window.tFinTgSet = async on => { called = on; return { state: { can: true, linked: true, trusted: false } }; };
+    renderFinance(); out.on = card();
     window.FINTG = { can: false, linked: true, trusted: false }; renderFinance(); out.cannot = card();
     return out;
   });
   ok('[T] без Telegram — «сначала привяжите», кнопки нет', /Сначала привяжите Telegram/.test(T.unlinked || '') && T.unlinkedBtn === false, T);
-  ok('[T] привязан — «Включить»; нажали — подтверждено, кнопка «Выключить»',
-    /Включить$/.test((T.off || '').trim()) && T.called === true && /Выключить$/.test((T.on || '').trim()), T);
+  ok('[T] привязан — номер «…4321» и «Включить»; нажали — код FIN-ABCDEF0123 для бота; подтверждён — «Выключить»',
+    /…4321/.test(T.off || '') && /Включить$/.test((T.off || '').trim()) && T.called === true
+    && /Отправьте боту в Telegram код FIN-ABCDEF0123/.test(T.code || '') && /Выключить$/.test((T.on || '').trim()), T);
   ok('[T] кому деньги в Telegram не положены — карточки нет', T.cannot === null, T.cannot);
   ok('кабинет без ошибок на странице', errs.length === 0, errs);
   await b.close();
@@ -229,14 +236,18 @@ function scene() {
     !R({ role: 'client' }) && !R({ role: 'agency_owner', archived_at: '2026-01-01' }) && !AC.accessOf({ role: 'agency_owner' }).isFin);
   ok('[R] и в списке разделов у ПМ финансов нет', AC.accessOf({ role: 'member', is_pm: true, agency_id: 'AG' }).modules.indexOf('finance') < 0);
   console.log('[Q] вопрос о деньгах');
-  const F = { envelopes: [{ name: 'NUR' }], accounts: [{ name: 'Карта' }], categories: ['Офис'] };
-  const yes = ['сколько в NUR', 'кто нам должен', '500 сум куда ушли'], no = ['Что насчёт проекта Stella?', 'Кто должен сдать отчёт?',
-    'Какая должность у Ивана?', 'Свободна ли Мария завтра?', 'Ждём ответа клиента', 'Как дела у Абдурауфа с задачами?', 'Офисные задачи', 'что у меня сегодня'];
+  const F = { envelopes: [{ name: 'NUR' }], accounts: [{ name: 'Карта' }], categories: ['Офис', 'Реклама'] };
+  const yes = ['сколько в NUR', 'кто нам должен', '500 сум куда ушли', 'сколько ушло на Офис'], no = ['Что насчёт проекта Stella?', 'Кто должен сдать отчёт?',
+    'Какая должность у Ивана?', 'Свободна ли Мария завтра?', 'Ждём ответа клиента', 'Как дела у Абдурауфа с задачами?', 'Офисные задачи', 'что у меня сегодня',
+    'сколько осталось задач', 'сколько у нас проектов', 'сколько пришло заявок', 'какой остаток задач', 'должна ли Мария прийти', 'Реклама в Instagram — какие идеи?'];
   ok('[Q] о деньгах: ' + yes.join(' · '), yes.every(q => AC.isFinanceQ(q, F)), yes.filter(q => !AC.isFinanceQ(q, F)));
   ok('[Q] не о деньгах: ' + no.length + ' обычных вопросов', no.every(q => !AC.isFinanceQ(q, F)), no.filter(q => AC.isFinanceQ(q, F)));
-  ok('[Q] «а в ноябре?» после ответа о деньгах — о деньгах, после обычного ответа — нет',
-    AC.isFinanceQ('а в ноябре?', F, [{ role: 'user', content: 'сколько в NUR' }, { role: 'assistant', content: '…', meta: { fin: true } }])
-    && !AC.isFinanceQ('а в ноябре?', F, [{ role: 'user', content: 'что у меня сегодня' }, { role: 'assistant', content: '…', meta: null }]));
+  const HF = [{ role: 'user', content: 'сколько в NUR' }, { role: 'assistant', content: '…', meta: { fin: true } }];
+  ok('[Q] после ответа о деньгах: «а в ноябре?», «а за год?» — о деньгах; «Спасибо», «Какие задачи у меня на завтра?», «Что с проектом Stella?» — нет',
+    AC.isFinanceQ('а в ноябре?', F, HF) && AC.isFinanceQ('а за год?', F, HF)
+    && !AC.isFinanceQ('Спасибо', F, HF) && !AC.isFinanceQ('Какие задачи у меня на завтра?', F, HF) && !AC.isFinanceQ('Что с проектом Stella?', F, HF));
+  ok('[Q] «а в ноябре?» после обычного ответа — не о деньгах',
+    !AC.isFinanceQ('а в ноябре?', F, [{ role: 'user', content: 'что у меня сегодня' }, { role: 'assistant', content: '…', meta: null }]));
   console.log(`\n${pass} ok · ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

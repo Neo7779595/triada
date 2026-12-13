@@ -50122,25 +50122,32 @@ function fn2Wizard(){
 }
 /* ═══ Деньги в Telegram ═══
    Бот отвечает о деньгах агентства владельцу и директору с правом на финансы — только с Telegram, который
-   человек сам подтвердил здесь (bot_fin_trust_me, миграция 20261213080000): код привязки EMP видят коллеги,
-   и без подтверждения чужой Telegram, привязанный к профилю директора, читал бы финансы через бота.
-   Сменили Telegram — подтверждение больше не совпадает, бот снова просит включить. */
+   человек подтвердил одноразовым кодом (bot_fin_trust_code → боту, миграция 20261213080000): код привязки EMP
+   видят коллеги, и без подтверждения чужой Telegram, привязанный к профилю директора, читал бы финансы через
+   бота. Код выдаётся здесь, после входа своим паролем, и бот примет его только от того Telegram, что привязан
+   к профилю. Хвост номера — чтобы человек видел, какой Telegram у него привязан. */
 window.FINTG = window.FINTG || null;
+let _fnTgCode = null, _fnTgBusy = false;
 function fnTgCard(){
   const s = window.FINTG; if(!s || !s.can) return '';
-  const body = !s.linked ? 'Бот в Telegram может отвечать вам о деньгах агентства. Сначала привяжите Telegram в своём профиле, потом включите здесь.'
-    : s.trusted ? 'Бот отвечает вам о деньгах агентства в Telegram — только с вашего подтверждённого Telegram.'
-    : 'Бот в Telegram может отвечать вам о деньгах агентства — приход, расход, счета, конверты, кто должен. Отвечает только с Telegram, который вы подтвердите здесь.';
-  const btn = !s.linked ? '' : (' <button class="fn2-a" id="fn2-tg-b" onclick="fnTgSet('+(s.trusted ? 'false' : 'true')+')">'+(s.trusted ? 'Выключить' : 'Включить')+'</button>');
+  const tail = s.tg_tail ? ' (номер …'+escH(s.tg_tail)+')' : '';
+  const live = _fnTgCode && _fnTgCode.code && !(Date.parse(_fnTgCode.expires_at||'') < Date.now()) ? _fnTgCode : null;
+  let body, btn = '';
+  if(!s.linked) body = 'Бот в Telegram может отвечать вам о деньгах агентства. Сначала привяжите Telegram в своём профиле, потом включите здесь.';
+  else if(s.trusted){ body = 'Бот отвечает вам о деньгах агентства в Telegram'+tail+'.'; btn = ' <button class="fn2-a" id="fn2-tg-b" onclick="fnTgSet(false)">Выключить</button>'; }
+  else if(live) body = 'Отправьте боту в Telegram код <b id="fn2-tg-code">'+escH(live.code)+'</b> — со своего Telegram'+tail+'. Код действует 10 минут. Если номер не ваш — к профилю привязан чужой Telegram: отвяжите его.';
+  else { body = 'Бот в Telegram может отвечать вам о деньгах агентства — приход, расход, счета, конверты, кто должен. Привязан Telegram'+tail+'. Отвечать будет только ему — после кода.';
+    btn = ' <button class="fn2-a" id="fn2-tg-b" onclick="fnTgSet(true)">Включить</button>'; }
   return '<div class="fn2-tip" id="fn2-tg"><b>Деньги в Telegram.</b> '+body+btn+'</div>';
 }
-let _fnTgBusy = false;
 function fnTgSet(on){
   if(_fnTgBusy) return;
   if(typeof window.tFinTgSet !== 'function'){ toast('Нет соединения с базой'); return; }
   _fnTgBusy = true;
-  window.tFinTgSet(!!on).then(st => { window.FINTG = st || window.FINTG;
-      toast(on ? 'Включено: спрашивайте бота о деньгах' : 'Выключено'); if(typeof renderFinance === 'function') renderFinance(); })
+  window.tFinTgSet(!!on).then(r => {
+      if(on) _fnTgCode = r && r.code ? r : null;
+      else { _fnTgCode = null; if(r && r.state) window.FINTG = r.state; toast('Выключено'); }
+      if(typeof renderFinance === 'function') renderFinance(); })
     .catch(e => toast('Не получилось: '+((e && e.message) || e)))
     .finally(() => { _fnTgBusy = false; });
 }
@@ -74532,11 +74539,12 @@ window.tFinSaveOp = async (row) => {
 /* Отмена, а не удаление: DELETE закрыт политикой на сервере, и это
    сознательно — журнал, из которого можно вычистить строку, ничего не стоит.
    Автора отмены и время ставит триггер, клиент их не выбирает. */
-/* Деньги в Telegram: подтвердить свой нынешний Telegram (on) или выключить; возвращает новое состояние */
+/* Деньги в Telegram: on — одноразовый код для бота ({ code, expires_at }); off — выключить (новое состояние) */
 window.tFinTgSet = async (on) => {
-  const q = await SB.rpc(on ? 'bot_fin_trust_me' : 'bot_fin_trust_off'); if (q.error) throw q.error;
+  if (on) { const q = await SB.rpc('bot_fin_trust_code'); if (q.error) throw q.error; return { code: q.data && q.data.code, expires_at: q.data && q.data.expires_at }; }
+  const q = await SB.rpc('bot_fin_trust_off'); if (q.error) throw q.error;
   const r = await SB.rpc('bot_fin_trust_state'); if (r.error) throw r.error;
-  return r.data || null;
+  return { state: r.data || null };
 };
 window.tFinSavePlan = async (row) => {
   const r = Object.assign({}, row), id = r.id; delete r.id;

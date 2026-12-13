@@ -105,7 +105,7 @@ ${parts.join('\n\n')}
 export { FIN_KINDS, finToday, finPlus, _finD, _finS, _fn2Mon, _fn2MonEnd, _fn2AddMon, _fn2D, _fn2Cat, _fn2Cat0, _fn2EnvCat,
   finPlanDates, finPlanBoard, finMath, finIsDistOut, finEnvPaid, finEnvGiven, finMonthMath, finMonthClosed,
   fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, _finEnvPuts, _finEnvFund,
-  finOwnerBoard, finReserveMath, fn2Runway };
+  finOwnerBoard, finReserveMath, fn2Runway, _finEnvDay };
 `;
 }
 

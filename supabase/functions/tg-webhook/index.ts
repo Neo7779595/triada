@@ -2,7 +2,8 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
-import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, finBotFor } from "./context.ts";
+import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, finBotFor, finBotGate, FIN_BOT_TRUST_HINT } from "./context.ts";
+import { isFinanceQ } from "./access.mjs";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
@@ -893,16 +894,18 @@ const RV: RvDeps = {
 // ─── Свободный чат с памятью ───
 async function handleAIChat(chat: any, fromId: number|string, prof: any, question: string, prefix: string = "") {
   const tgId = String(fromId);
+  /* Деньги — владельцу и директору с финансами, при включённом разделе и с подтверждённого Telegram (finBotGate):
+     и сводка, и деньги в обычном контексте. Прошлые ответы о деньгах тому, кому они сейчас закрыты, не подставляем. */
+  const gate = await finBotGate(prof, tgId);
   const [ctx, history, memory] = await Promise.all([
-    buildContext(prof),
+    buildContext(prof, gate.ok),
     fetchHistory(tgId, 20),
     fetchMemory(tgId),
   ]);
-  /* Деньги — только владельцу и директору с финансами, с подтверждённого Telegram (finBotFor). Прошлые ответы
-     о деньгах в историю того, кому финансы больше не открыты, не подставляем. */
-  const hist = accessOf(prof).isFin ? history : history.filter((h: any) => !(h.meta && h.meta.fin));
-  const fin = await finBotFor(prof, question, hist, tgId);
-  const ans = await askAI(question, ctx, hist, memory, fin);
+  const hist = gate.ok ? history : history.filter((h: any) => !(h.meta && h.meta.fin));
+  const fin = gate.ok ? await finBotFor(prof, question, hist) : null;
+  let ans = await askAI(question, ctx, hist, memory, fin);
+  if (gate.reason === "no_trust" && isFinanceQ(question, null, [])) ans += "\n\n" + FIN_BOT_TRUST_HINT;
   const display = prefix ? prefix + "\n\n" + ans : ans;
   await tgSendAnswer(chat.id, display, ans);
   // фиксируем оба сообщения
@@ -1035,6 +1038,22 @@ serve(async (req) => {
 
     /* Ждём комментарий к возврату на доработку — следующее обычное сообщение
        в личном чате и есть он. Команды, кнопки меню и коды привязки идут своим путём. */
+    /* Код «Деньги в Telegram» из кабинета: подтверждает этот Telegram для ответов о деньгах (bot_fin_trust_redeem) —
+       только если именно он привязан к профилю, которому выдан код */
+    const finCode = chat.type === "private" && fromId ? String(text || "").trim().match(/^FIN-[0-9A-F]{10}$/i) : null;
+    if (finCode) {
+      const { data: rd, error: rdErr } = await sb.rpc("bot_fin_trust_redeem", { p_code: finCode[0], p_tg: String(fromId) });
+      const R: Record<string, string> = {
+        ok: "<b>Готово</b>\n" + esc("Спрашивайте о деньгах агентства: «сколько на счетах», «приход за декабрь», «сколько в NUR и куда ушло», «кто нам должен»."),
+        other_tg: "<b>" + esc("Этот Telegram не привязан к вашему профилю") + "</b>\n" + esc("Код выдан профилю, к которому привязан другой Telegram. Если профиль ваш — проверьте привязку в кабинете и скажите руководителю: к профилю мог быть привязан чужой Telegram."),
+        expired: "<b>" + esc("Код устарел") + "</b>\n" + esc("Возьмите новый в кабинете: Финансы → «Деньги в Telegram» → «Включить»."),
+        not_found: "<b>" + esc("Код не найден") + "</b>\n" + esc("Возьмите новый в кабинете: Финансы → «Деньги в Telegram» → «Включить»."),
+        no_right: "<b>" + esc("Нет права на финансы") + "</b>\n" + esc("Деньги в Telegram — владельцу и директору с правом на финансы."),
+      };
+      if (rdErr) console.log("[fin] код не проверился:", String(rdErr.message || "").slice(0, 200));
+      await tgSend(chat.id, rdErr ? esc("Не получилось проверить код — попробуйте через минуту.") : (R[String(rd)] || R.not_found));
+      return new Response("ok");
+    }
     if (trusted && fromId && chat.type === "private" && !isNotComment(text) && !extractCode(text)) {
       const rvW = await reviewWaiting(chat.id, RV);
       if (rvW && await handleReviewReply(chat.id, fromId, text, rvW, RV)) return new Response("ok");
