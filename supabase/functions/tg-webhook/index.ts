@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
-import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText } from "./context.ts";
+import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, financeFor } from "./context.ts";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
@@ -898,7 +898,8 @@ async function handleAIChat(chat: any, fromId: number|string, prof: any, questio
     fetchHistory(tgId, 20),
     fetchMemory(tgId),
   ]);
-  const ans = await askAI(question, ctx, history, memory);
+  const fin = await financeFor(prof, question, history);   // деньги — только владельцу и директору (accessOf().isFin)
+  const ans = await askAI(question, ctx, history, memory, fin);
   const display = prefix ? prefix + "\n\n" + ans : ans;
   await tgSendAnswer(chat.id, display, ans);
   // фиксируем оба сообщения

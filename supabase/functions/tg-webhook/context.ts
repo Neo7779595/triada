@@ -1,5 +1,8 @@
 // TRIADA · tg-webhook context builder — свободный чат с памятью, историей и активностью
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { finDigest, finMergeOwners } from "./fin_digest.mjs";
+import { accessOf, isFinanceQ } from "./access.mjs";
+export { accessOf };
 
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -66,31 +69,6 @@ async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead
   return (bks || []).map((b: any) => ({ ...b, role: map[b.id] || null }));
 }
 
-export function accessOf(prof: any) {
-  const isOwner = prof.role === "agency_owner" || prof.role === "superadmin";
-  const isPM = !!prof.is_pm;
-  const isDirector = !!prof.is_director;
-  const canBypass = isOwner || isPM || isDirector;
-  const perms = prof.permissions || {};
-  const t = ((prof.role_title || "") + " " + (prof.dept || "")).toLowerCase();
-  const roleFin = /финанс|бухгалт|директор|руковод/.test(t);
-  const roleMgr = /директор|руковод|менеджер|pm/.test(t);
-  const can = (mod: string, action: string = "view"): boolean => {
-    if (canBypass) return true;
-    const m = perms[mod];
-    if (m && typeof m === "object" && action in m) return !!m[action];
-    return false;
-  };
-  const projectScope: string = canBypass ? "all" : (perms.projects?.scope || "all");
-  const modules = ["overview","projects","team","finance","cycles","kpi","calendar","deadlines","leaderboard","tools","kb"].filter(m => can(m));
-  return {
-    isOwner, isPM, isDirector, canBypass,
-    isFin: canBypass || perms.finance?.view === true || roleFin,
-    isManager: canBypass || roleMgr,
-    can, projectScope, modules,
-  };
-}
-
 export function helpText(prof: any): string {
   const acc = accessOf(prof);
   let h = "<b>О чём меня спросить</b>" + DIV_LOCAL;
@@ -99,7 +77,7 @@ export function helpText(prof: any): string {
   h += "<blockquote><b>Расписание</b>\n«Когда ближайшая съёмка»\n«Свободен ли Иван 1 августа»\n«Кто свободен завтра»</blockquote>\n\n";
   h += "<blockquote><b>Рост</b>\n«Над чем поработать»\n«Дай план на неделю»\n«Помоги приоритизировать»</blockquote>\n\n";
   if (acc.isManager) h += "<blockquote><b>Команда и проекты</b>\n«Кто перегружен»\n«Покажи эффективность команды»\n«Что не так в Stella»</blockquote>\n\n";
-  if (acc.isFin) h += "<blockquote><b>Финансы</b>\n«Какая маржа в этом месяце»\n«Что с MRR»\n«Почему упала прибыль»</blockquote>\n\n";
+  if (acc.isFin) h += "<blockquote><b>Финансы</b>\n«Сколько денег на счетах»\n«Сколько в NUR и куда ушло»\n«Приход и расход за декабрь»\n«Кто нам должен»</blockquote>\n\n";
   h += "<blockquote><b>Свободный разговор</b>\n«Помоги сформулировать письмо»\n«Что думаешь про X»</blockquote>\n\n";
   h += escLocal("Пишите голосом или текстом. Под ответом — кнопка «Озвучить».");
   return h;
@@ -234,7 +212,7 @@ export async function buildContext(prof: any) {
         этапов_список: st.slice(0,8).map((s: any) => ({ имя: s.name, статус: s.status, срок: s.due_date })),
         активных_задач: openTasks,
         ближайший_дедлайн: nextDl ? (nextDl.name + " · " + nextDl.due_date + (nextDl.due_time ? " " + nextDl.due_time : "")) : null,
-        MRR: p.mrr, себестоимость: p.cost, тариф: p.tariff,
+        MRR: acc.isFin ? p.mrr : undefined, себестоимость: acc.isFin ? p.cost : undefined, тариф: p.tariff,
         руководитель: nameById[p.lead_id] || null,
         команда_проекта: tm,
         контракт: contract ? { старт: contract.start_date, окончание: contract.end_date } : null,
@@ -251,7 +229,7 @@ export async function buildContext(prof: any) {
     }));
   }
 
-  if (acc.can("finance")) {
+  if (acc.isFin) {
     const { data: fin } = await sb.from("fin_snapshots").select("period,mrr,cost,profit,margin_pct,clients,hours").eq("agency_id", ag).order("period",{ascending:false}).limit(6);
     ctx.финансы_по_месяцам = fin || [];
     const totMrr = visibleProjects.reduce((s: number, p: any) => s + Number(p.mrr || 0), 0);
@@ -508,13 +486,13 @@ function compactContext(ctx: any): any {
   return c;
 }
 
-async function callGroq(model: string, messages: any[], maxTokens = 900): Promise<{ok:boolean, text:string, retryAfter?:number, err?:string}> {
+async function callGroq(model: string, messages: any[], maxTokens = 900, temperature = 0.55): Promise<{ok:boolean, text:string, retryAfter?:number, err?:string}> {
   if (!GROQ_API_KEY) return { ok:false, text:"", err:"no groq key" };   // без ключа — сразу к Gemini, не тратим запрос
   try {
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + GROQ_API_KEY },
-      body: JSON.stringify({ model, messages, temperature: 0.55, max_tokens: maxTokens, top_p: 0.9 }),
+      body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, top_p: 0.9 }),
     });
     if (r.status === 429) {
       const j = await r.json().catch(() => ({}));
@@ -530,7 +508,7 @@ async function callGroq(model: string, messages: any[], maxTokens = 900): Promis
   } catch (e) { return { ok:false, text:"", err: String(e) }; }
 }
 
-async function callGeminiOnce(model: string, system: string, messages: any[], maxTokens = 800): Promise<{ok:boolean, text:string, err?:string}> {
+async function callGeminiOnce(model: string, system: string, messages: any[], maxTokens = 800, temperature = 0.6, thinking = -1): Promise<{ok:boolean, text:string, err?:string}> {
   const contents: any[] = [];
   for (const m of messages) {
     if (m.role === "system") continue;
@@ -540,7 +518,9 @@ async function callGeminiOnce(model: string, system: string, messages: any[], ma
   const body: any = {
     systemInstruction: { parts: [{ text: system }] },
     contents,
-    generationConfig: { temperature: 0.6, maxOutputTokens: maxTokens, topP: 0.9 },
+    generationConfig: Object.assign({ temperature, maxOutputTokens: maxTokens, topP: 0.9 },
+      /* у 2.5 размышления входят в maxOutputTokens: без своего бюджета длинное размышление съедало ответ */
+      thinking >= 0 && /^gemini-2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: thinking } } : {}),
   };
   try {
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + GEMINI_KEY_CHAT;
@@ -567,8 +547,9 @@ async function callGemini(system: string, messages: any[], maxTokens = 800): Pro
   return { ok:false, text:"", err: r1.err + " ; " + r2.err };
 }
 
-export async function askAI(question: string, ctx: any, history: {role:string, content:string}[] = [], memory: any = {}): Promise<string> {
+export async function askAI(question: string, ctx: any, history: {role:string, content:string}[] = [], memory: any = {}, fin: any = null): Promise<string> {
   if (!GROQ_API_KEY && !GEMINI_KEY_CHAT) return "Ассистент выключен — не задан ключ доступа к модели. Сообщите администратору.";
+  if (fin) return askFinance(question, ctx, history, memory, fin);
 
   // Определяем это болталка или конкретный запрос по данным
   const q = String(question || "").toLowerCase();
@@ -684,4 +665,112 @@ export async function updateMemory(tgId: string, profileId: string | null, prof:
       last_update: new Date().toISOString(),
     }, { onConflict: "tg_id" });
   } catch (_) {}
+}
+
+/* ═══ Финансы в боте ═══════════════════════════════════════════════════════
+   Владелец и директор спрашивают о деньгах своими словами: сколько на счетах, сколько в NUR и куда ушло,
+   приход и расход за месяц, кто должен, что выплачено совладельцам. Модель не считает сама: числа
+   посчитаны той же арифметикой, что экран «Финансы» (fin_core.mjs — функции кабинета дословно,
+   fin_digest.mjs — сводка). Данные читает ключ службы, поэтому доступ проверяется здесь: только
+   accessOf().isFin (владелец, директор) и только своё агентство. */
+async function finAll(tbl: string, ag: string, order: string[]): Promise<any[]> {
+  const out: any[] = []; const N = 1000;
+  for (let i = 0, from = 0; i < 50; i++, from += N) {
+    let q: any = sb.from(tbl).select("*").eq("agency_id", ag);
+    for (const o of order) q = q.order(o);
+    const { data, error } = await q.range(from, from + N - 1);
+    if (error) { if (/^(42P01|PGRST205)$/.test(String(error.code || ""))) return out; throw error; }
+    for (const x of (data || [])) out.push(x);
+    if (!data || data.length < N) break;
+  }
+  return out;
+}
+export async function loadFinance(prof: any): Promise<any> {
+  if (!accessOf(prof).isFin || !prof.agency_id) return null;
+  const ag = prof.agency_id;
+  const [accounts, ops, plans, months, envelopes, owners, opOwn, mnOwn, pr] = await Promise.all([
+    finAll("fin_accounts", ag, ["sort", "created_at"]), finAll("fin_ops", ag, ["op_date", "id"]),
+    finAll("fin_plans", ag, ["id"]), finAll("fin_months", ag, ["period", "id"]), finAll("fin_envelopes", ag, ["sort", "id"]),
+    finAll("fin_owners", ag, ["sort", "id"]), finAll("fin_op_owner", ag, ["op_id"]), finAll("fin_month_owner", ag, ["month_id"]),
+    sb.from("projects").select("id,name,status,mrr").eq("agency_id", ag),
+  ]);
+  finMergeOwners(ops, months, envelopes, opOwn, mnOwn);
+  return { accounts, ops, plans, months, envelopes, owners: owners.filter((o: any) => !o.archived_at), projects: pr.data || [] };
+}
+
+const FIN_SYS = `ФИНАНСЫ АГЕНТСТВА — отвечаешь владельцу или директору. Ниже, в блоке ФИНАНСЫ, — уже посчитанные числа,
+ровно те же, что на экране «Финансы» кабинета. Суммы — в сумах (UZS), целые.
+
+КАК ОТВЕЧАТЬ
+• Число бери из поля, не пересчитывай: «прибыль», «расход», «остаток», «накоплено» уже посчитаны правильно.
+  Складывать самому — только когда поля нет (например, расход двух статей вместе); тогда покажи слагаемые.
+• Нет в данных — скажи прямо, чего нет. Не угадывай и не выдумывай: неверная сумма хуже ответа «не знаю».
+  Операции в блоке — за последние 120 дней («операции»); старше — только итоги месяцев.
+• Отменённые операции (помечены «ОТМЕНЕНА») не считаются нигде — упоминай, только если спросили про отмены.
+• Сначала прямой ответ одной строкой с числом, потом коротко — из чего оно сложилось. Без воды.
+• Суммы пиши с пробелами: 12 500 000 сум.
+
+СЛОВАРЬ (как это считает кабинет)
+• Приход месяца = оплаты клиентов + авансы − возвраты клиентам. Это деньги, пришедшие за работу.
+• Аванс — деньги вперёд за работу, которой ещё не было: в приходе он есть, но не делится
+  («к_распределению» = прибыль − авансы, не меньше нуля).
+• Расход — затраты агентства. Не расход: переводы между счетами, изъятия и вклады совладельцев, займы
+  (кроме процентов), траты из конвертов (их деньги уже отложены из прибыли), выплаты по распределению.
+• Прибыль месяца = приход − расход. Маржа = прибыль / приход.
+• «Вне прибыли» — вклады и изъятия совладельцев, займы, сверка: двигают деньги, но не прибыль.
+• Счета: «остаток» — сколько на счёте сейчас. Резерв и фонд благотворительности — отложенные деньги,
+  в «оборотные» не входят. «Свободно» — сколько можно тратить до даты «свободно_до», не уйдя в минус по
+  плану платежей и не трогая отложенное в конвертах.
+• Конверты — куда делится прибыль при распределении: «выплата совладельцу», «копится на отдельном счёте»
+  (тогда накоплено = остаток этого счёта), «копится на обороте» (отложено минус потрачено по своей статье),
+  «отдаётся» (садака, подарки). Названия конвертов и счетов у агентства свои (например, NUR).
+• Распределение месяца: «строки» — сколько в какой конверт; «выплачено» — сколько из доли совладельца уже
+  выдали. «не распределено» — месяц ещё не делили.
+• «кто_должен» — плановые оплаты клиентов, срок которых прошёл, а денег нет. «план_этого_месяца» и
+  «ближайшие_платежи_30_дней» — по регулярным платежам.
+• Совладельцы: доля в процентах, сколько вложил и изъял за всё время.`;
+
+async function askFinance(question: string, ctx: any, history: {role:string, content:string}[], memory: any, fin: any): Promise<string> {
+  const finStr = JSON.stringify(fin);
+  const who = { сотрудник: ctx.сотрудник, должность: ctx.должность, роли: ctx.роли, сейчас: ctx.сейчас };
+  let rest = JSON.stringify(compactContext(ctx)); if (rest.length > 4000) rest = rest.slice(0, 4000) + "…";
+  const summary = memory?.summary ? String(memory.summary).slice(0, 250) : "";
+  const sys = (big: string) => CHAT_SYS + "\n\n" + FIN_SYS
+    + "\n\n───────── КТО СПРАШИВАЕТ ─────────\n" + JSON.stringify(who)
+    + "\n\n───────── ФИНАНСЫ ─────────\n" + big
+    + "\n\n───────── ОСТАЛЬНОЕ О РАБОТЕ (коротко) ─────────\n" + rest
+    + (summary ? "\n\nПРЕДЫДУЩИЕ ДИАЛОГИ: " + summary : "");
+  const messages: any[] = [];
+  for (const h of history.slice(-6)) if (h.role === "user" || h.role === "assistant") messages.push({ role: h.role, content: String(h.content || "").slice(0, 600) });
+  messages.push({ role: "user", content: question });
+
+  /* Gemini держит сводку целиком; Groq с его лимитом токенов в минуту — только запасной, со сводкой короче */
+  if (GEMINI_KEY_CHAT) {
+    const system = sys(finStr.length > 120000 ? finStr.slice(0, 120000) + "…" : finStr);
+    for (const model of ["gemini-2.5-flash", GEMINI_MODEL_CHAT]) {
+      const r = await callGeminiOnce(model, system, messages, 1200 + 2048, 0.1, 2048);
+      if (r.ok) return r.text;
+      console.log("[fin-gemini]", r.err);
+    }
+  }
+  const small = JSON.stringify(Object.assign({}, fin, { операции: (fin.операции || []).slice(0, 40), месяцы: (fin.месяцы || []).slice(0, 3) }));
+  const gm = [{ role: "system", content: sys(small.length > 14000 ? small.slice(0, 14000) + "…" : small) }, ...messages];
+  const g = await callGroq(GROQ_MODEL, gm, 900, 0.1);
+  if (g.ok) return g.text;
+  if (g.retryAfter && g.retryAfter <= 6) {
+    await new Promise((res) => setTimeout(res, g.retryAfter! * 1000));
+    const g2 = await callGroq(GROQ_MODEL, gm, 900, 0.1);
+    if (g2.ok) return g2.text;
+  }
+  return "Не получилось посчитать ответ — модель перегружена. Повторите вопрос через минуту.";
+}
+
+/* Сводка для вопроса о деньгах: null — не владелец и не директор или вопрос не о деньгах */
+export async function financeFor(prof: any, question: string, history: {role:string, content:string}[]): Promise<any> {
+  if (!accessOf(prof).isFin) return null;
+  try {
+    const data = await loadFinance(prof);
+    if (!data || !isFinanceQ(question, data, history)) return null;
+    return finDigest(data, { owners: true });
+  } catch (e) { console.log("[fin] сводка не собралась:", String((e as any)?.message || e)); return null; }
 }
