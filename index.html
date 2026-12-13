@@ -48254,11 +48254,14 @@ function finIsDistOut(o){ return !!(o && o.kind==='expense' && o.month_close_id)
    приход и расход — числа на день распределения; трата задним числом может перенести покрытие. */
 const _finEnvDay = (ts, fb) => { const t = ts ? new Date(ts) : null; return (t && !isNaN(t)) ? _finS(t) : fb; };
 const _finEnvSince = e => _finEnvDay(e && e.created_at, '');
-/* Пополнения конверта распределениями: [{ d, a }] — день распределения (по Ташкенту; без даты — конец месяца) */
+/* Пополнения конверта распределениями: [{ d, a }] — с какого дня этими деньгами можно платить: день распределения
+   (по Ташкенту), но не раньше 1-го числа следующего месяца. Прибыль месяца оплачивает траты следующих месяцев:
+   иначе досрочное распределение покрывало бы траты своего же месяца, меняло его прибыль, и «Пересчитать»
+   ходило бы по кругу. Декабрьская доля NUR — на январскую благотворительность. */
 function _finEnvPuts(e, months){
   const out = []; (months||[]).forEach(m => { const d = m && !m.undone_at && m.distributed;
     if(!e || !(d && d.v===2 && Array.isArray(d.rows))) return;
-    const day = _finEnvDay(m.closed_at, m.period ? _fn2MonEnd(m.period) : '');
+    const nx = m.period ? _fn2AddMon(m.period, 1) : '', cd = _finEnvDay(m.closed_at, nx), day = cd > nx ? cd : nx;
     d.rows.forEach(r => { const a = Math.round(Number(r && r.amount)||0); if(r && r.env===e.id && a>0) out.push({ d:day, a }); }); });
   return out;
 }
@@ -48297,7 +48300,7 @@ function finEnvGiven(asOf){
   const gone = e => !!(e && e.kind==='keep' && e.archived_at);
   let s = 0; (window.FINM||[]).forEach(m => { const d = m && !m.undone_at && m.distributed;
     if(!(d && d.v===2 && Array.isArray(d.rows))) return;
-    if(asOf && _finEnvDay(m.closed_at, m.period ? _fn2MonEnd(m.period) : '') > asOf) return;
+    if(asOf && _finEnvDay(m.closed_at, m.period ? _fn2MonEnd(m.period) : '') > asOf) return;   // долю совладельцев уменьшает сразу, в день перевода
     d.rows.forEach(r => { if(r && r.kind!=='owner' && !gone(all[r.env])) s += Math.max(0, Math.round(Number(r.amount)||0)); }); });
   const U = _finEnvFund().used; Object.keys(all).forEach(id => { if(gone(all[id])) s += U[id]||0; });
   return s;
