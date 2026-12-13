@@ -14892,7 +14892,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fn2 .fn2-envadd{display:block;width:100%;padding:14px 18px;text-align:left;font:500 var(--fs-2)/1.2 var(--font);color:var(--accent)}
 .fn2 .fn2-envadd:hover{background:var(--bg-2)}
 .fn2-envempty{margin-bottom:12px} .fn2-envempty .fn2-wz-b{justify-content:flex-start;margin-top:14px}
-.modal.fnx-modal.fn2-distm{max-width:min(690px,94vw)} .fn2-ckx{visibility:hidden} .fn2-mt{margin-top:12px}
+.modal.fnx-modal.fn2-distm{max-width:min(690px,94vw)} .fn2-dsrc{padding:0 22px} .fn2-ckx{visibility:hidden} .fn2-mt{margin-top:12px}
 .fn2-ev-cl{display:flex;gap:8px;flex-wrap:wrap} .fn2-ev-cl button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
 .fn2-ev-cl button.on{border-color:var(--txt-1)}
 .fn2-s2{display:block;margin-top:3px;font:500 var(--t-micro)/1 var(--mono);color:var(--txt-3)}
@@ -47115,6 +47115,7 @@ function finAccSave(id){
   const row={ name:nm, kind:_finV('fnx-a-kd')||'cash', opening_balance:_finAmt('fnx-a-ob'),
     opening_date:_finV('fnx-a-od')||null, purpose:pur||null, is_reserve:pur==='reserve' };
   if(id){ row.id=id; row.archived_at = (_finV('fnx-a-ar')==='1') ? new Date().toISOString() : null; }
+  else row.sort=(_FX().accounts||[]).reduce((m,a)=>Math.max(m,(Number(a&&a.sort)||0)+1),0);   // свой порядок, а не 0 у всех
   if(!window.tFinSaveAcc){ toast('Нет соединения с базой'); return; }
   window.tFinSaveAcc(row).then(()=>{ toast('Сохранено'); _finReload().then(finAccOpen, finAccOpen); })
     .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e)));
@@ -50197,12 +50198,14 @@ function fn2EnvEdit(id){
   if(!_fn2Ed()){ toast('Нет права править финансы'); return; }
   const e = id ? (_FE().filter(x => x.id===id)[0]) : { kind:'keep', pct:5, name:'' };
   if(!e){ toast('Конверт не найден'); return; }
-  const canOwn = typeof finCanOwners==='function' && finCanOwners(), work = _finWorkAcc();
+  const canOwn = typeof finCanOwners==='function' && finCanOwners();
+  /* единственный оставшийся оборотный счёт — с него распределяют, копить на нём нельзя */
+  const srcLeft = fn2DistSrcs(e.id), lastSrc = srcLeft.length===1 ? srcLeft[0].id : '';
   const owners = (_FO()||[]).filter(o => o && !o.archived_at);
-  const accs = (_FX().accounts||[]).filter(a => a && !a.archived_at && !(work && a.id===work.id));
+  const accs = (_FX().accounts||[]).filter(a => a && !a.archived_at && a.id!==lastSrc);
   const used = Math.round(100*fn2EnvList().filter(x => x.id!==e.id).reduce((s,x) => s+(Number(x.pct)||0), 0))/100;
   const idx = _FE().indexOf(e);
-  window._FN2ENV = { id:e.id||'', kind:e.kind, mode: e.fixed!=null ? 'fixed' : 'pct', color: _fn2Hex(e.color) || FN2_ENV_COLORS[(idx>=0 ? idx : _FE().length) % FN2_ENV_COLORS.length], used, work: work ? work.id : '' };
+  window._FN2ENV = { id:e.id||'', kind:e.kind, mode: e.fixed!=null ? 'fixed' : 'pct', color: _fn2Hex(e.color) || FN2_ENV_COLORS[(idx>=0 ? idx : _FE().length) % FN2_ENV_COLORS.length], used, lastSrc };
   const kinds = Object.keys(FN2_ENV_KIND).filter(k => k!=='owner' || canOwn).map(k => [k, FN2_ENV_KIND[k]]);
   _finShow('<div class="modal fnx-modal"><div class="modal-h"><h3>'+(e.id ? 'Конверт' : 'Новый конверт')+'</h3>'
     +'<p>Доля — процент от прибыли месяца к распределению или фиксированная сумма в месяц. Сейчас в других конвертах '+String(used).replace('.',',')+'%.</p></div>'
@@ -50242,7 +50245,7 @@ function fn2EnvRow(f, used){
     if((used||0) + r.pct > 100 + 1e-9) return { err:'Вместе с другими конвертами выходит '+String(Math.round(((used||0)+r.pct)*100)/100).replace('.',',')+'% — больше 100%' }; }
   if(f.kind==='owner'){ if(!f.owner_id) return { err:'Выберите совладельца' }; r.owner_id = f.owner_id; }
   if(f.kind==='account'){ if(!f.account_id) return { err:'Выберите счёт' };
-    if(f.work && f.account_id===f.work) return { err:'Это оборотный счёт — копить на нём нельзя: выберите отдельный счёт или «Копится на обороте»' };
+    if(f.lastSrc && f.account_id===f.lastSrc) return { err:'Это единственный оборотный счёт — с него распределяют, копить на нём нельзя: выберите отдельный счёт или «Копится на обороте»' };
     r.account_id = f.account_id; }
   return { row:r };
 }
@@ -50250,7 +50253,7 @@ async function fn2EnvSave(){
   const S = window._FN2ENV || {};
   if(S.busy) return;
   const res = fn2EnvRow({ name:_finV('fn2-ev-n'), kind:_finV('fn2-ev-k'), mode:_finV('fn2-ev-m') || S.mode, value:_finV('fn2-ev-v'),
-    owner_id:_finV('fn2-ev-ow'), account_id:_finV('fn2-ev-ac'), color:S.color, work:S.work }, S.used||0);
+    owner_id:_finV('fn2-ev-ow'), account_id:_finV('fn2-ev-ac'), color:S.color, lastSrc:S.lastSrc }, S.used||0);
   if(res.err){ toast(res.err); return; }
   const row = res.row; if(S.id) row.id = S.id; else row.sort = (window.FINE||[]).reduce((m,x) => Math.max(m, (Number(x && x.sort)||0)+1), 0);
   S.busy = true;
@@ -50313,16 +50316,38 @@ function fn2DistOpen(){
   const X = _FX(), P = _finMonth(), cur = fn2Month(X, P, finToday()), E = fn2EnvMath(cur.distBase, fn2EnvList());
   if(E.base<=0){ toast(cur.advance>0 ? 'Вся прибыль месяца — авансы, делить нечего' : 'Распределять нечего: прибыль месяца не положительная'); return; }
   if(finMonthClosed(P.from)){ toast('Этот месяц уже распределён'); return; }
-  const work = _finWorkAcc(); if(!work){ toast('Нет оборотного счёта, с которого идут переводы'); return; }
-  const L = fn2DistLines(E, P, X.ops, work, X.accounts, _FO());
-  const on = {}; L.lines.forEach(l => { on[l.k] = l.on; });
-  window._FN2DIST = { P, cur, E, lines:L.lines, keep:L.keep, on, cap:Math.max(0, Math.round(Number((finM()||{}).working)||0)) };
+  const srcs = fn2DistSrcs(); if(!srcs.length){ toast('Нет оборотного счёта, с которого идут переводы'); return; }
+  window._FN2DIST = { P, cur, E, srcs };
+  fn2DistBuild(srcs[0].id);
   _finShow('<div class="modal fnx-modal fn2-distm"><div class="modal-h"><h3>Распределение за '+escH(P.label)+'</h3>'
     +'<p>Прибыль к распределению '+_finNum(E.base)+'. Ниже — что будет записано в журнал; отменить можно одним действием.</p></div>'
+    +'<div class="fnx-f fn2-dsrc"><div class="wide"><label class="fnx-fl">С какого счёта</label>'
+    +_ddSel('fn2-ds-src', srcs.map(a => [a.id, a.name+' · '+_finSig(a.bal)]), srcs[0].id, v => fn2DistSrc(v))+'</div></div>'
     +'<div class="modal-b" id="fn2-dist-b">'+fn2DistBody()+'</div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="finClose()">Отмена</button><button class="btn-primary" onclick="fn2DistGo()">Записать</button></div></div>');
 }
 window.fn2DistOpen = fn2DistOpen;
+/* Откуда идут деньги распределения: оборотные счета (не резерв и не фонд), сначала тот, где больше всего
+   денег. Раньше брался «первый оборотный» вслепую — и перевод уходил с пустых наличных в минус. */
+function fn2DistSrcs(skipEnv){
+  const by = (finM()||{}).byId || {}, target = {};
+  /* счёт, на который копит конверт, — не источник: перевод самому себе молча выпал бы из распределения */
+  _FE().forEach(e => { if(e.kind==='account' && e.account_id && e.id!==skipEnv) target[e.account_id] = 1; });
+  return (_FX().accounts||[]).filter(a => a && !a.archived_at && !a.is_reserve && a.purpose!=='reserve' && a.purpose!=='charity' && !target[a.id])
+    .map(a => ({ id:a.id, name:a.name||'—', bal: Math.round(Number(by[a.id] && by[a.id].bal)||0) }))
+    .sort((a,b) => (b.bal-a.bal) || String(a.name).localeCompare(String(b.name)));
+}
+function fn2DistBuild(srcId){
+  const D = window._FN2DIST; if(!D) return;
+  const X = _FX(), a = (X.accounts||[]).filter(x => x && x.id===srcId)[0], s = (D.srcs||[]).filter(x => x.id===srcId)[0];
+  if(!a || !s){ toast('Счёт не найден — данные обновились, откройте распределение заново'); return; }
+  const L = fn2DistLines(D.E, D.P, X.ops, a, X.accounts, _FO()), prev = D.on;
+  /* смена источника не снимает отметок, поставленных руками */
+  const on = {}; L.lines.forEach(l => { on[l.k] = l.blocked ? false : (prev && (l.k in prev) ? prev[l.k] : l.on); });
+  Object.assign(D, { src:srcId, srcName:s.name, lines:L.lines, keep:L.keep, on, cap:Math.max(0, s.bal) });
+}
+function fn2DistSrc(id){ fn2DistBuild(id); const b = document.getElementById('fn2-dist-b'); if(b) b.innerHTML = fn2DistBody(); }
+window.fn2DistSrc = fn2DistSrc;
 function fn2DistBody(){
   const D = window._FN2DIST; if(!D) return '';
   const ck = on => '<span class="fnx-ck'+(on ? ' on' : '')+'">'+(on ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>' : '')+'</span>';
@@ -50335,7 +50360,7 @@ function fn2DistBody(){
   const sum = (t, s, v) => '<div class="fnx-dl sum"><span class="fnx-ck fn2-ckx"></span><span class="fnx-dl-t">'+t+(s ? '<span>'+s+'</span>' : '')+'</span><span class="fnx-dl-v">'+_finNum(v)+'</span></div>';
   return rows + keep + sum('Уйдёт со счетов сейчас', '', picked) + sum('Отложено на обороте', '', keepSum)
     + sum('Остаётся в работе', 'не попало в конверты', D.E.active)
-    + (picked>D.cap ? '<div class="fnx-warn fn2-mt">На оборотных счетах '+_finNum(D.cap)+' — отмеченного больше, чем есть. Снимите отметки или дождитесь оплат.</div>' : '');
+    + (picked>D.cap ? '<div class="fnx-warn fn2-mt">На счёте «'+escH(D.srcName||'')+'» '+_finNum(D.cap)+' — отмеченного больше, чем есть. Выберите другой счёт, снимите отметки или дождитесь оплат.</div>' : '');
 }
 function fn2DistToggle(k){ const D = window._FN2DIST; if(!D) return; const l = D.lines.filter(x => x.k===k)[0]; if(!l || l.blocked) return;
   D.on[k] = !D.on[k]; const b = document.getElementById('fn2-dist-b'); if(b) b.innerHTML = fn2DistBody(); }
@@ -50344,7 +50369,7 @@ async function fn2DistGo(){
   const D = window._FN2DIST; if(!D){ toast('Нечего записывать'); return; }
   if(D.busy) return;
   const picked = D.lines.filter(l => D.on[l.k] && l.op), sum = picked.reduce((s,l) => s+l.amount, 0);
-  if(sum>D.cap){ toast('Отмечено больше, чем есть на оборотных счетах'); return; }
+  if(sum>D.cap){ toast('На счёте «'+(D.srcName||'')+'» не хватает денег — выберите другой счёт'); return; }
   if(!window.tFinSaveMonth || !window.tFinSaveOp){ toast('Нет соединения с базой'); return; }
   /* имя совладельца в запись месяца не кладём: месяц видят все с правом на финансы, а совладельцев — не все */
   const dist = { v:2, base:D.E.base, given:D.E.given, active:D.E.active,
