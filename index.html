@@ -14871,6 +14871,8 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fn2-pay>span.neg{font:600 var(--fs-3)/1 var(--mono)}
 .fn2-t{font:500 var(--fs-3)/1.2 var(--font)} .fn2-s{display:block;font:400 var(--fs-1)/1.2 var(--font);color:var(--txt-3);margin-top:3px}
 .fn2-done{font:500 var(--fs-1)/1 var(--font);color:var(--pos);padding:0 12px}
+.fn2-s2{display:block;margin-top:3px;font:500 var(--t-micro)/1 var(--mono);color:var(--txt-3)}
+.fn2-team-n div+div{margin-top:6px}
 .fn2-cap{font:400 var(--fs-1)/1.45 var(--font);color:var(--txt-3);margin-top:10px}
 .fn2-tip{margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--bg-1);font:400 var(--fs-1)/1.5 var(--font);color:var(--txt-2)}
 .fn2-tip b{color:var(--txt-1);font-weight:500}
@@ -47260,7 +47262,7 @@ function _finKindHint(k){
     loan_in:'Взяли в долг. Денег больше, дохода нет: их придётся вернуть.',
     owner_in:'Собственник завёл свои деньги в агентство. Это не выручка — агентство остаётся ему должно.',
     adjust_in:'Пересчитали кассу, денег оказалось больше, чем по учёту. Разницу фиксируем, чтобы остаток сошёлся.',
-    expense:'Обычная трата: она уменьшает и деньги, и прибыль.',
+    expense:'Обычная трата: она уменьшает и деньги, и прибыль. Зарплата — в «Кому» сотрудник, проект не указывайте: выплата за прошлый месяц сама разложится по проектам по его часам.',
     refund_out:'Вернули деньги клиенту. Это минус выручка, а не плюс расход — иначе оборот покажет больше, чем было.',
     lend_out:'Дали в долг. Расхода нет: деньги вернутся.',
     loan_repay:'Платёж по займу. Тело долга расходом не является — им является только часть с процентами.',
@@ -47628,7 +47630,13 @@ function finPayPlan(planId,period,leftOverride){
     if(p.account_id) _finFill('fnx-o-ac',p.account_id);
     if(p.category)   _finFill('fnx-o-ct',p.category);
     if(p.project_id) _finFill('fnx-o-pj',String(p.project_id));
-    if(p.counterparty){ const c=document.getElementById('fnx-o-cp'); if(c) c.value=p.counterparty; }
+    /* Сотрудник из плана — и в скрытое поле: иначе зарплата по плану записывалась бы без member_id
+       и не попадала в «Команду» P&L. В плане нет сотрудника — ищем по имени среди команды. */
+    const tm=(typeof TEAM!=='undefined'?TEAM:[]).filter(m=>m&&!m.archived_at&&m._id!=null);
+    const nm=String(p.counterparty||'').trim().toLowerCase();
+    const who=p.member_id?tm.filter(m=>String(m._id)===String(p.member_id))[0]:(nm?tm.filter(m=>String(m.name||'').trim().toLowerCase()===nm)[0]:null);
+    if(p.counterparty||who){ const c=document.getElementById('fnx-o-cp'); if(c) c.value=p.counterparty||(who&&who.name)||''; }
+    if(who){ const mi=document.getElementById('fnx-o-cp-mid'); if(mi) mi.value=String(who._id); }
     const nt=document.getElementById('fnx-o-nt'); if(nt) nt.value=p.title||'';
     finOpAccCheck();
     const b=document.getElementById('fnx-op-b');
@@ -49585,6 +49593,86 @@ function fn2Free(){
   const X = _FX(), t = finToday(), plans = _FP(), A = fn2Alloc(plans, X.ops, fn2Win(_finMonthOff(0), t));
   const f = finFree(X.accounts, A.ops, plans, { today:t, to:finPlus(t,30) }); f.ops2 = A.ops; return f;
 }
+/* ——— Время команды: зарплата по часам таймера ————————————————————
+   Согласовано с владельцем (2026-12-13): ставок не заводим — раскладываем то, что
+   реально выплачено. Оплата работы — расход, где в «Кому» выбран сотрудник, а проект
+   не указан. Зарплату платят за прошлый месяц: выплата в марте — за февраль, и делится
+   она по февральским часам этого человека (месяц часа — по часам Ташкента).
+   Выплаты за месяц ещё нет, а следующий месяц не кончился — оценка по последней выплате,
+   «≈». Выплата без часов — «не разложено» (остаётся общим расходом агентства), часы без
+   выплаты — только часы. Сумма по проектам + не разложено = выплаченное: зарплата
+   переносится в проекты, а не добавляется. Делится в целых сумах без потерь (наибольший остаток). */
+const _fn2LogDay = l => { const d = new Date(l && l.started_at); return isNaN(d) ? '' : _finS(d); };
+function fn2Team(ops, logs, P, today){
+  const t = today||finToday(), nf = _fn2AddMon(P.from, 1), N = { from:nf, to:_fn2MonEnd(nf) };
+  const pay = (from, to) => { const m = {}; (ops||[]).forEach(o => {
+      if(!o || o.voided_at || o.kind!=='expense' || o.member_id==null || o.project_id!=null) return;
+      const d = _fn2D(o), a = Math.round(Number(o.amount)||0); if(d<from || d>to || d>t || !(a>0)) return;   // будущим числом — ещё не выплачено
+      const k = String(o.member_id); m[k] = (m[k]||0) + a; }); return m; };
+  const paidNext = pay(N.from, N.to), open = N.to >= t, paidThis = open ? pay(P.from, P.to) : {};
+  const hrs = {};
+  (logs||[]).forEach(l => { if(!l || l.member_id==null || l.project_id==null || (l.kind && l.kind!=='work')) return;   // перерыв на проект не тратится
+    const d = _fn2LogDay(l), sec = Math.max(0, Math.round(Number(l.seconds)||0)); if(d<P.from || d>P.to || !sec) return;
+    const m = String(l.member_id), pj = String(l.project_id); (hrs[m] || (hrs[m] = {}))[pj] = ((hrs[m]||{})[pj]||0) + sec; });
+  const people = {}; [hrs, paidNext, paidThis].forEach(o => Object.keys(o).forEach(k => { people[k] = 1; }));
+  const byProject = {}, noPay = [], unallocWho = []; let unalloc = 0, est = false;
+  const proj = id => byProject[id] || (byProject[id] = { sec:0, hours:0, cost:0, est:false });
+  const H1 = sec => Math.round(10*sec/3600)/10;
+  Object.keys(people).forEach(m => {
+    const H = hrs[m]||{}, ps = Object.keys(H), tot = ps.reduce((a,k) => a+H[k], 0);
+    const exact = paidNext[m]>0, amt = exact ? paidNext[m] : (open ? (paidThis[m]||0) : 0);
+    ps.forEach(k => { proj(k).sec += H[k]; });
+    if(!tot){ if(exact){ unalloc += amt; unallocWho.push({ id:m, pay:amt }); } return; }
+    if(!amt){ noPay.push({ id:m, hours:H1(tot) }); return; }
+    const parts = ps.map((k,i) => { const v = amt*H[k]/tot; return { k, i, v, f:Math.floor(v) }; });
+    let rest = amt - parts.reduce((a,x) => a+x.f, 0);
+    parts.slice().sort((a,b) => ((b.v-b.f)-(a.v-a.f)) || (a.i-b.i)).forEach(x => { if(rest>0){ x.f++; rest--; } });
+    parts.forEach(x => { const r = proj(x.k); r.cost += x.f; if(!exact){ r.est = true; est = true; } });
+  });
+  Object.keys(byProject).forEach(k => { byProject[k].hours = H1(byProject[k].sec); });   // sec — для отбора строк: 2 минуты — это 0 ч, но не ноль денег
+  return { byProject, unalloc, unallocWho, noPay, est, paidIn:N };
+}
+/* Команда в строках проектов: прибыль = выручка − прямые затраты − команда.
+   Проект, у которого в месяце только часы, тоже попадает в список. */
+function fn2WithTeam(rows, T, projects){
+  if(!T || T.err) return rows;
+  const have = {}, mine = {}; rows.forEach(r => { have[r.id] = r; });
+  (projects||[]).forEach(p => { if(p && p.id!=null) mine[String(p.id)] = p; });
+  Object.keys(T.byProject).forEach(id => { if(have[id] || !mine[id]) return;      // только проекты этого агентства
+    const p = mine[id], r = { id, name:p.name||'Проект', mrr:Math.round(Number(p.mrr)||0), gross:0, refund:0, advance:0, spent:0, n:0, got:0 };
+    rows.push(r); have[id] = r; });
+  rows.forEach(r => { const t = T.byProject[r.id];
+    r.team = t ? t.cost : 0; r.teamSec = t ? t.sec : 0; r.teamEst = !!(t && t.est);
+    r.profit = r.got - r.spent - r.team; r.margin = r.got>0 ? Math.round(100*r.profit/r.got) : null; });
+  return rows;
+}
+/* Часы таймера за месяц — подгружаются, когда экран финансов их попросил, и освежаются раз
+   в пять минут. Кэш — по агентству и месяцу (после смены аккаунта в той же вкладке чужие часы
+   не всплывут), запрос — только по проектам этого агентства, только нужные поля. Права — у
+   самого журнала (RLS time_logs). Ошибка загрузки — это ошибка, а не «часов нет». */
+const FN2H = {};
+function fn2Hours(P){
+  const me = (window.tMe&&window.tMe())||{}, key = (me.agency_id||'')+'|'+P.ym, c = FN2H[key];
+  const fresh = c && c.at && Date.now()-c.at<=300000;
+  if(c && (c.loading || fresh)) return (c.rows || c.error) ? c : null;
+  const sb = window.SB;
+  if(!sb || typeof window._sbPageAll!=='function') return { rows:null, error:true };
+  const ids = (typeof PROJECTS!=='undefined'?PROJECTS:[]).map(p => p && p.id).filter(x => x!=null);
+  if(!ids.length){ FN2H[key] = { rows:[], at:Date.now() }; return FN2H[key]; }
+  FN2H[key] = { loading:true, rows:c&&c.rows, error:c&&c.error };
+  const a = _finD(P.from), b = new Date(a.getFullYear(), a.getMonth()+1, 1), meta = {};
+  const keep = () => ({ rows:(c&&c.rows)||null, error:true, at:Date.now() });
+  Promise.resolve().then(() => window._sbPageAll(() => sb.from('time_logs').select('member_id,project_id,seconds,started_at,kind')
+      .in('project_id', ids).gte('started_at', a.toISOString()).lt('started_at', b.toISOString()).order('started_at'), 30000, meta))
+    .then(rows => { FN2H[key] = meta.error ? keep() : { rows:rows||[], at:Date.now() }; }, () => { FN2H[key] = keep(); })
+    .then(() => { if(window.agModule==='finance' && typeof renderFinance==='function') renderFinance(); });
+  return c && (c.rows || c.error) ? c : null;
+}
+/* null — часы ещё грузятся; { err } — не загрузились; иначе раскладка (stale — показаны прошлые часы) */
+function fn2TeamFor(X, P){
+  const H = fn2Hours(P); if(!H) return null; if(!H.rows) return { err:true };
+  const T = fn2Team(X.ops, H.rows, P, finToday()); if(H.error) T.stale = true; return T;
+}
 /* Расходы по статьям месяца: факт — finMonthMath (по сегодняшний день), план —
    finMonthPlan, разбивка «проекты / агентство» и признак «регулярный» — отсюда. */
 function fn2Cats(X, plans, P, today){
@@ -49690,7 +49778,8 @@ function fn2Dash(X, P){
   const dd = Number(today.slice(8,10)), same = P.isNow ? finPlus(PP.from, dd-1) : null;
   const samePrev = same && same < PP.to, prev = fn2Month(X, PP, samePrev ? same : today);
   const pl = samePrev ? ((dd>1 ? '1–' : '')+dd+' '+PPD_MONF[Number(PP.ym.slice(5,7))-1]) : PP.label;
-  const projects = fn2Projects(X, P, (typeof PROJECTS!=='undefined'?PROJECTS:[]), today);
+  const _PR = (typeof PROJECTS!=='undefined'?PROJECTS:[]);
+  const TT = fn2TeamFor(X, P), projects = fn2WithTeam(fn2Projects(X, P, _PR, today), TT, _PR);   // концентрация — по прибыли с командой
   const items = fn2Plans(plans, X.ops, P, view);
   const debt = fn2Debtors(plans, X.ops, P, view);
   const projName = id => { const r = projects.filter(x => x.id===String(id))[0]; return r ? r.name : ((typeof PROJECTS!=='undefined' ? PROJECTS : []).filter(p => p && String(p.id)===String(id)).map(p => p.name)[0]||''); };
@@ -49717,7 +49806,7 @@ function fn2Dash(X, P){
     + kpi('Приход', _finNum(cur.income), 'pos', pv ? _fn2Delta(cur.income, prev.income, pl) : '')
     + kpi('Расход', _finNum(cur.expense), 'neg', pv ? _fn2Delta(cur.expense, prev.expense, pl) : '')
     + kpi('Чистая прибыль', _finSig(cur.profit), cur.profit<0?'neg':'', pv ? _fn2Delta(cur.profit, prev.profit, pl) : '')
-    + kpi('Маржа', cur.margin==null ? '—' : (cur.margin+'%'), '', '<div class="fn2-dl">'+(cur.margin==null?'нет прихода за месяц':(cur.margin>=30?'здоровая — от 30%':'ниже здоровых 30%'))+'</div>')
+    + kpi('Маржа', cur.margin==null ? '—' : ((cur.margin<0?'−':'')+Math.abs(cur.margin)+'%'), cur.margin<0?'neg':'', '<div class="fn2-dl">'+(cur.margin==null?'нет прихода за месяц':(cur.margin>=30?'здоровая — от 30%':'ниже здоровых 30%'))+'</div>')
     +'</div>'
     +(cur.advance>0 ? '<div class="fn2-note">В приходе есть аванс <b>'+_finNum(cur.advance)+'</b> — деньги за работу, которой ещё не было. Его не делим: к распределению '+_finNum(cur.distBase)+'.</div>' : '')
     +((cur.nonIn||cur.nonOut) ? '<div class="fn2-note">Мимо прибыли — вложения, займы, изъятия: пришло <b>'+_finNum(cur.nonIn)+'</b>, ушло <b>'+_finNum(cur.nonOut)+'</b>. <button class="fn2-a" onclick="finLogOpen()">Журнал</button></div>' : '');
@@ -49732,7 +49821,7 @@ function fn2Dash(X, P){
 
   const C = fn2Conc(projects), top = C.rows[0];
   const conc = '<div class="fn2-card"><div class="fn2-lb">Концентрация прибыли</div>'
-    +(C.rows.length ? ('<div class="fn2-conc">'+C.rows.slice(0,5).map((r,i) => '<div class="fn2-cr"><span>'+escH(r.name)+'</span><span class="tr"><i class="'+(i===0&&r.pct>=40?'warn':'acc')+'" style="width:'+r.pct+'%"></i></span><b>'+r.pct+'%</b></div>').join('')+'</div>'
+    +(!TT ? '<div class="fn2-empty">Считаем с учётом времени команды…</div>' : C.rows.length ? ('<div class="fn2-conc">'+C.rows.slice(0,5).map((r,i) => '<div class="fn2-cr"><span>'+escH(r.name)+'</span><span class="tr"><i class="'+(i===0&&r.pct>=40?'warn':'acc')+'" style="width:'+r.pct+'%"></i></span><b>'+r.pct+'%</b></div>').join('')+'</div>'
       +(top && top.pct>=40 && C.rows.length>1 ? '<div class="fn2-warn">Один проект даёт '+top.pct+'% прибыли проектов. Уйдёт '+escH(top.name)+' — прибыль просядет сильнее всего. Спокойнее, когда у лидера меньше 40%.</div>' : '')
       +(C.rows.length===1 ? '<div class="fn2-warn">Вся прибыль проектов за месяц — от одного проекта.</div>' : ''))
       : '<div class="fn2-empty">Прибыль по проектам появится, когда оплаты клиентов будут привязаны к проектам.</div>')+'</div>';
@@ -49785,17 +49874,37 @@ function fn2In(X, P){
     +'<div class="fn2-tip"><b>Как вносить:</b> клиент заплатил — нажмите «+ Оплата» в его строке: проект и остаток подставятся сами. Срок оплаты и «ждём» берутся из регулярного платежа клиента; где его нет — «≈» по сумме договора. Заведите платёж один раз в «Регулярных платежах», и раздел сам напомнит о просрочке. Неоплаченное за прошлые месяцы — в «Кто должен» на дашборде.</div>';
 }
 function fn2PL(X, P){
-  const rows = fn2Projects(X, P, (typeof PROJECTS!=='undefined'?PROJECTS:[]), finToday()).filter(r => r.n>0)
+  const _PR = (typeof PROJECTS!=='undefined'?PROJECTS:[]), T = fn2TeamFor(X, P), ok = T && !T.err;
+  const rows = fn2WithTeam(fn2Projects(X, P, _PR, finToday()), T, _PR).filter(r => r.n>0 || r.teamSec>0 || r.team>0)
     .sort((a,b) => b.profit-a.profit);
-  const t = rows.reduce((s,r) => ({ got:s.got+r.got, spent:s.spent+r.spent, profit:s.profit+r.profit }), { got:0, spent:0, profit:0 });
-  const pill = m => m==null ? '—' : '<span class="fn2-pill '+(m>=30?'ok':(m>=0?'mid':'bad'))+'">'+m+'%</span>';
-  return rows.length ? ('<div class="fn2-list"><table class="fn2-tb clk"><thead><tr><th>Проект</th><th>Выручка</th><th>Затраты</th><th>Прибыль</th><th>Маржа</th></tr></thead><tbody>'
+  const t = rows.reduce((s,r) => ({ got:s.got+r.got, spent:s.spent+r.spent, team:s.team+(r.team||0), sec:s.sec+(r.teamSec||0), profit:s.profit+r.profit, est:s.est||r.teamEst }), { got:0, spent:0, team:0, sec:0, profit:0, est:false });
+  const pill = m => m==null ? '—' : '<span class="fn2-pill '+(m>=30?'ok':(m>=0?'mid':'bad'))+'">'+(m<0?'−':'')+Math.abs(m)+'%</span>';
+  const hh = sec => { const v = Math.round(10*sec/3600)/10; return (sec>0 && v<0.1) ? '< 0,1 ч' : String(v).replace('.',',')+' ч'; };
+  const ap = e => e ? '≈ ' : '';
+  const wait = '<td class="mut" title="Часы таймера загружаются">…</td>';
+  const team = r => !T ? wait : T.err ? '<td class="mut" title="Часы таймера не загрузились">?</td>'
+    : (!(r.teamSec>0 || r.team>0) ? '<td class="mut">—</td>' : '<td class="neg">'+(r.team ? (ap(r.teamEst)+_finNum(r.team)) : '—')+'<span class="fn2-s2">'+hh(r.teamSec)+'</span></td>');
+  const prof = r => !T ? wait+wait : '<td class="'+(r.profit<0?'neg':'')+'">'+ap(r.teamEst)+_finSig(r.profit)+'</td><td>'+pill(r.margin)+'</td>';
+  const name = id => { const m = typeof _pmMemberById==='function' ? _pmMemberById(id) : null; return (m&&m.name)||'Сотрудник'; };
+  const nx = ok ? T.paidIn : null, nxLbl = nx ? FIN_MON_IN[Number(nx.from.slice(5,7))-1] : '';
+  const notes = !T ? '' : T.err ? '<div>Часы таймера не загрузились — команда не посчитана, прибыль показана без неё. Обновите страницу.</div>' : [
+    'Команда — зарплата за '+escH(P.label)+', выплаченная в '+escH(nxLbl)+' и разложенная по часам таймера каждого человека.'
+      +(T.est ? ' «≈» — выплаты за '+escH(P.label)+' ещё нет: оценка по последней выплате.' : ''),
+    T.stale ? 'Свежие часы не загрузились — показаны загруженные раньше.' : '',
+    T.unalloc ? ('Не разложено '+_finNum(T.unalloc)+' — нет часов по таймеру: '+T.unallocWho.map(x => escH(name(x.id))+' ('+_finNum(x.pay)+')').join(', ')+'. Эти деньги остаются общим расходом агентства.') : '',
+    T.noPay.length ? ('Часы без выплаты: '+T.noPay.map(x => escH(name(x.id))+' '+hh(x.hours*3600)).join(', ')+'. Платите зарплату с сотрудником в поле «Кому» и без проекта — она разложится сама.') : ''
+  ].filter(Boolean).map(x => '<div>'+x+'</div>').join('');
+  return rows.length ? ('<div class="fn2-list"><table class="fn2-tb clk"><thead><tr><th>Проект</th><th>Выручка</th><th>Прямые затраты</th><th>Команда</th><th>Прибыль</th><th>Маржа</th></tr></thead><tbody>'
       + rows.map(r => { const go = 'finProjOpen(\''+_ddJ(r.id)+'\')';
-        return '<tr onclick="if(!event.target.closest(\'button\'))'+go+'"><td><button class="fn2-rb" onclick="'+go+'" title="Разбор проекта">'+escH(r.name)+'</button></td><td>'+_finNum(r.got)+'</td><td class="neg">'+(r.spent?_finNum(r.spent):'—')+'</td>'
-        +'<td class="'+(r.profit<0?'neg':'')+'">'+_finSig(r.profit)+'</td><td>'+pill(r.margin)+'</td></tr>'; }).join('')
-      +'</tbody><tfoot><tr><td>Итого</td><td>'+_finNum(t.got)+'</td><td class="neg">'+_finNum(t.spent)+'</td><td>'+_finSig(t.profit)+'</td><td>'+pill(t.got>0?Math.round(100*t.profit/t.got):null)+'</td></tr></tfoot></table></div>'
-      +'<div class="fn2-cap">Выручка — что пришло от клиента за месяц (с авансом, минус возвраты), затраты — расходы, записанные на проект. Общие расходы агентства (аренда, сервисы) сюда не входят — они в чистой прибыли на дашборде. Название проекта открывает его разбор.</div>')
-    : '<div class="fn2-empty">За '+escH(P.label)+' нет денег, привязанных к проектам. Привяжите оплату или расход к проекту при записи — и здесь появится его P&L.</div>';
+        return '<tr onclick="if(!event.target.closest(\'button\'))'+go+'"><td><button class="fn2-rb" onclick="'+go+'" title="Разбор проекта">'+escH(r.name)+'</button></td><td>'+(r.got?_finNum(r.got):'—')+'</td><td class="neg">'+(r.spent?_finNum(r.spent):'—')+'</td>'
+        +team(r)+prof(r)+'</tr>'; }).join('')
+      +'</tbody><tfoot><tr><td>Итого</td><td>'+_finNum(t.got)+'</td><td class="neg">'+(t.spent?_finNum(t.spent):'—')+'</td>'
+      +(!T ? wait : T.err ? '<td class="mut">?</td>' : '<td class="neg">'+ap(t.est)+_finNum(t.team)+(t.sec?'<span class="fn2-s2">'+hh(t.sec)+'</span>':'')+'</td>')
+      +(!T ? wait+wait : '<td>'+ap(t.est)+_finSig(t.profit)+'</td><td>'+pill(t.got>0?Math.round(100*t.profit/t.got):null)+'</td>')+'</tr></tfoot></table></div>'
+      +(notes ? '<div class="fn2-tip fn2-team-n">'+notes+'</div>' : '')
+      +'<div class="fn2-cap">Выручка — что пришло от клиента за месяц (с авансом, минус возвраты). Прямые затраты — расходы, записанные на проект. Общие расходы агентства (аренда, сервисы) сюда не входят — они в чистой прибыли на дашборде. Название проекта открывает его разбор.</div>')
+    : (!T ? '<div class="fn2-empty">Загружаем часы таймера…</div>'
+      : '<div class="fn2-empty">За '+escH(P.label)+' нет денег и часов, привязанных к проектам. Привяжите оплату или расход к проекту при записи — и здесь появится его P&L.</div>');
 }
 function fn2Out(X, P){
   const today = finToday(), rows = fn2Cats(X, _FP(), P, today), ed = _fn2Ed();
