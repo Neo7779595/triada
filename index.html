@@ -15102,6 +15102,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 
 /* журнал */
 .fnx-log{width:100%;max-width:min(960px,96vw)}
+.fnx-plan-n{margin:0 0 12px}
 #ov-fin.fnx-ovfull{padding:16px;overflow:hidden;align-items:stretch}
 .modal.fnx-log.fnx-logfull{max-width:min(1440px,100%);height:calc(100vh - 32px);height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden}
 .fnx-logfull .modal-h,.fnx-logfull .modal-f{flex:0 0 auto}
@@ -46677,10 +46678,22 @@ function finPlanDates(p,from,to){
 /* Период, который закрывает платёж: у повторяющегося — месяц, у разового —
    он сам. По нему операция и план находят друг друга. */
 function finPlanPeriod(p,date){ return (p.every==='once')?String(p.due_date||'').slice(0,10):(String(date).slice(0,7)+'-01'); }
+/* Чем можно закрыть платёж по плану. Вклад и изъятие собственника, перевод между счетами и сверка — никогда:
+   это не оплата (так вклад владельца уменьшал «ждём» по договору клиента, 2026-12-13). Договор клиента
+   (приход с проектом) — только оплатой или авансом клиента. Другое регулярное поступление — ещё и займом
+   или возвратом нашего долга («Транш займа» — займом). Регулярный платёж — расходом или платежом по займу;
+   возврат клиенту и «дали в долг» план подрядчика или аренды не оплачивают. */
+const _FIN_PAYS={ contract:{income:1, prepay:1}, in:{income:1, prepay:1, loan_in:1, lend_in:1}, out:{expense:1, loan_repay:1} };
+function _finPlanLinkOk(plan,kind){
+  if(!plan || !FIN_KINDS[kind]) return false;
+  const t=plan.flow==='out' ? 'out' : (plan.project_id!=null && plan.project_id!=='' ? 'contract' : 'in');
+  return !!_FIN_PAYS[t][kind];
+}
 function finPlanBoard(plans,ops,opt){
   opt=opt||{}; const from=opt.from||finToday(), to=opt.to||finPlus(from,30);
-  const paid={};
+  const paid={}, planOf={}; (plans||[]).forEach(p=>{ if(p&&p.id) planOf[p.id]=p; });
   (ops||[]).forEach(o=>{ if(!o||o.voided_at||!o.plan_id) return;
+    if(planOf[o.plan_id] && !_finPlanLinkOk(planOf[o.plan_id],o.kind)) return;
     const k=o.plan_id+'|'+String(o.plan_period||'').slice(0,10);
     paid[k]=(paid[k]||0)+Math.round(Number(o.amount)||0); });
   const items=[];
@@ -47314,7 +47327,12 @@ function _finOpBody(){
   f+='<div class="wide"><label class="fnx-fl">Комментарий</label><input class="fnx-in" id="fnx-o-nt" placeholder="Чтобы через полгода понять, что это было"></div>';
   f+='<div class="fnx-hint">'+escH(_finKindHint(k))+'</div>';
   f+='<div class="fnx-warn" id="fnx-o-resw" style="display:none">Это резервный счёт. Тратить из резерва можно, но обычно расход идёт с рабочего — проверьте, что счёт выбран верно.</div>';
-  return '<div class="fnx-grp">'+grp+'</div>'+kinds+'<div class="fnx-f">'+f+'</div>';
+  /* Форма открыта по плану: подсказка, что закроет запись, — или что этот вид план не закрывает */
+  const pl=FIN_OP.plan, plan=pl?('<div class="fnx-warn fnx-plan-n">'+escH(_finPlanLinkOk(pl,k)
+    ? ((pl.part?'Остаток плана «':'Закрывает план «')+(pl.title||'')+'» за '+(pl.period||'')
+      +(pl.part?('. Остальное из '+_finNum(pl.amount)+' уже пришло или оплачено.'):'')+' Если сумма другая — исправьте, план останется частично оплаченным.')
+    : ('«'+K.l+'» план «'+(pl.title||'')+'» не закрывает — запишется без привязки к нему.'))+'</div>'):'';
+  return plan+'<div class="fnx-grp">'+grp+'</div>'+kinds+'<div class="fnx-f">'+f+'</div>';
 }
 function _finKindHint(k){
   const H={
@@ -47344,7 +47362,9 @@ function finOpSave(){
     note:_finV('fnx-o-nt')||null,
     interest: k==='loan_repay' ? _finAmt('fnx-o-it') : 0,
     period_from:_finV('fnx-o-pf')||null, period_to:_finV('fnx-o-pt')||null };
-  if(FIN_OP.plan){ row.plan_id=FIN_OP.plan.id; row.plan_period=FIN_OP.plan.period; }
+  /* Привязка к плану — только если вид операции им закрывается: открыли «+ Оплата» и переключили на «Вклад
+     собственника» — это уже не оплата договора */
+  if(FIN_OP.plan && _finPlanLinkOk(FIN_OP.plan,k)){ row.plan_id=FIN_OP.plan.id; row.plan_period=FIN_OP.plan.period; }
   if(k==='owner_in'||k==='owner_out'){
     row.owner_id=_finV('fnx-o-ow')||null;
     /* Вклад или изъятие без владельца — деньги, о которых через полгода никто
@@ -47692,7 +47712,10 @@ function finPayPlan(planId,period,leftOverride){
   const board=finPlanBoard([p],(_FX().ops||[]),{from:(ps&&ps<t0)?ps:t0,to:finPlus(t0,40)});
   const it=board.items.filter(i=>i.period===period)[0];
   const left=(leftOverride!=null&&leftOverride>0)?Math.round(leftOverride):(it?it.left:Math.round(Number(p.amount)||0));
-  finOpOpen(p.flow==='out'?'expense':'income',{id:planId,period:period});
+  const part=left<Math.round(Number(p.amount)||0);
+  /* подсказка живёт в самой форме (_finOpBody): вставка в DOM пропадала при смене вида */
+  finOpOpen(p.flow==='out'?'expense':'income',{id:planId,period:period,flow:p.flow,project_id:p.project_id!=null?p.project_id:null,
+    title:p.title||'',part,amount:Math.round(Number(p.amount)||0)});
   setTimeout(()=>{
     const el=document.getElementById('fnx-o-am'); if(el) el.value=_finNum(left);
     if(p.account_id) _finFill('fnx-o-ac',p.account_id);
@@ -47707,10 +47730,6 @@ function finPayPlan(planId,period,leftOverride){
     if(who){ const mi=document.getElementById('fnx-o-cp-mid'); if(mi) mi.value=String(who._id); }
     const nt=document.getElementById('fnx-o-nt'); if(nt) nt.value=p.title||'';
     finOpAccCheck();
-    const b=document.getElementById('fnx-op-b');
-    const part=left<Math.round(Number(p.amount)||0);
-    if(b) b.insertAdjacentHTML('afterbegin','<div class="fnx-warn" style="margin:0 0 12px">'+(part?'Остаток плана «':'Закрывает план «')+escH(p.title||'')+'» за '+escH(period)
-      +(part?('. Остальное из '+_finNum(p.amount)+' уже пришло или оплачено.'):'')+' Если сумма другая — исправьте, план останется частично оплаченным.</div>');
   },60);
 }
 /* ——— Совладельцы: лицевой счёт каждого ————————————————————————————
@@ -49609,7 +49628,9 @@ function fn2Alloc(plans, ops, W){
      «закрыли» бы декабрьский план, заведённый в декабре. */
   const born = {}; items.forEach(i => { if(i.key && (!born[i.key] || i.born<born[i.key])) born[i.key] = i.born; });
   const src = [], neg = {}, adv = {};
-  (ops||[]).forEach(o => { if(!o || o.voided_at || o.plan_id || finIsDistOut(o)) return;
+  const pById = {}; (plans||[]).forEach(p => { if(p && p.id) pById[p.id] = p; });
+  (ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return;
+    if(o.plan_id && (!pById[o.plan_id] || _finPlanLinkOk(pById[o.plan_id], o.kind))) return;   // засчитана планом — не раздаём второй раз
     const d = _fn2D(o), a = Math.round(Number(o.amount)||0); if(d<W.from || d>W.opsTo || !(a>0)) return;
     const k = o.kind==='expense' ? 'c:'+_fn2Cat(o.category) : (o.project_id!=null ? 'p:'+o.project_id : null);
     if(!k || !born[k] || d<born[k]) return;
