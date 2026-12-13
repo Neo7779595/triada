@@ -5,28 +5,27 @@
 -- у меня задачи» получил задачи директора, чей это был Telegram. tg-webhook (memory.mjs) теперь читает историю
 -- и портрет по паре Telegram + профиль. Но строки, испорченные раньше, уже помечены новым профилем, а внутри —
 -- портрет и сводка, собранные из переписки прежнего (и, до фильтра meta.fin, иногда со словами о деньгах).
---   bot_memory_forget_mixed() — портрет и сводку стереть у тех Telegram, где в истории есть сообщения другого
---   профиля. История не трогается; счётчик остаётся. Портрет собирается заново через несколько сообщений.
---   Повторный запуск не падает; он снова сотрёт портреты этих Telegram — это дёшево.
+--   bot_memory_forget_all() — стереть портреты и сводки у всех. Отличить испорченные по истории нельзя надёжно:
+--   bot_messages.profile_id удаляется каскадом вместе с профилем (в бою ON DELETE CASCADE), и сообщения
+--   прежнего профиля могли уже пропасть. История не трогается; счётчик остаётся. Портрет бот собирает заново
+--   через несколько сообщений — это дёшево. Повторный запуск не падает (снова сотрёт собранные портреты).
 -- Таблицы бота читает и пишет только ключ службы: RLS включён и без политик, но права anon и authenticated
 -- (по умолчанию Supabase — все, включая TRUNCATE, на который RLS не действует) снимаются.
 -- Откат: supabase/rollback/20261213090000_bot_memory_per_profile.down.sql.
 begin;
 set local lock_timeout = '3s';
 
-create or replace function public.bot_memory_forget_mixed() returns integer
+create or replace function public.bot_memory_forget_all() returns integer
 language sql security definer set search_path to 'public' as $$
   with f as (
     update public.bot_user_memory m set profile = '{}'::jsonb, summary = null
-    where (m.profile <> '{}'::jsonb or m.summary is not null)
-      and exists (select 1 from public.bot_messages b
-                  where b.tg_id = m.tg_id and b.profile_id is not null and b.profile_id is distinct from m.profile_id)
+    where m.profile <> '{}'::jsonb or m.summary is not null
     returning 1)
   select count(*)::integer from f $$;
-revoke all on function public.bot_memory_forget_mixed() from public, anon, authenticated;
-grant execute on function public.bot_memory_forget_mixed() to service_role;
+revoke all on function public.bot_memory_forget_all() from public, anon, authenticated;
+grant execute on function public.bot_memory_forget_all() to service_role;
 
-select public.bot_memory_forget_mixed();
+select public.bot_memory_forget_all();
 
 revoke all on public.bot_messages, public.bot_user_memory, public.tg_last_answer from anon, authenticated;
 

@@ -393,10 +393,10 @@ grant all on public.fin_owners to authenticated, anon;
 -- таблицы бота (tg-webhook, tg-client) — как в боевой базе (сверено 2026-12-13): RLS включён, политик нет,
 -- права anon и authenticated — по умолчанию Supabase (все), пишет и читает только ключ службы
 create table if not exists public.bot_messages (
-  id bigserial primary key, tg_id text not null, profile_id uuid, role text not null, content text not null,
+  id bigserial primary key, tg_id text not null, profile_id uuid references public.profiles(id) on delete cascade, role text not null, content text not null,
   meta jsonb, created_at timestamptz not null default now());
 create table if not exists public.bot_user_memory (
-  tg_id text primary key, profile_id uuid, profile jsonb not null default '{}'::jsonb, summary text,
+  tg_id text primary key, profile_id uuid references public.profiles(id) on delete cascade, profile jsonb not null default '{}'::jsonb, summary text,
   last_update timestamptz not null default now(), msg_count integer not null default 0);
 create table if not exists public.tg_last_answer (chat_id text primary key, text text, created_at timestamptz not null default now());
 alter table public.bot_messages enable row level security;
