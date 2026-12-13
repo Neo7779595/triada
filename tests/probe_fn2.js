@@ -239,8 +239,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('текущий шаг помощника открывает свою вкладку', S.tab === S.want && !!S.on, S);
 
   const PL = await page.evaluate(() => { fn2Tab('pl'); const r = document.getElementById('content-ag');
-    return { rows: r.querySelectorAll('.fn2-tb tbody tr').length, img: r.querySelectorAll('.fn2-tb img').length, x: window.__x,
-      name: (r.querySelectorAll('.fn2-tb tbody td')[0] || {}).textContent }; });
+    return { rows: r.querySelectorAll('.fnv-plt tbody tr[data-n]').length, img: r.querySelectorAll('.fnv-plt img').length, x: window.__x,
+      name: (r.querySelector('.fnv-plt tbody .fnv-pn') || {}).textContent }; });
   ok('P&L: две строки проектов, имя с разметкой — текстом', PL.rows === 2 && PL.img === 0 && PL.x === undefined, PL);
 
   const OUTT = await page.evaluate(() => { fn2Tab('out'); return Array.from(document.querySelectorAll('#content-ag .fn2-tb tbody td:first-child')).map(e => e.textContent); });
@@ -254,9 +254,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   await seed('plan');
   const PAY = await page.evaluate(async () => { fn2Tab('in');
-    const rows = Array.from(document.querySelectorAll('#content-ag .fn2-tb tbody tr'));
+    // новый вид (docs/design/finance-redesign.md 3.2): «Ждём» — четвёртая колонка, сумма — первая строка ячейки
+    const rows = Array.from(document.querySelectorAll('#content-ag .fnv-inc tbody tr[data-n]'));
     const row = rows.find(r => r.textContent.indexOf('APOLO') >= 0);
-    const wait = row ? row.querySelectorAll('td')[3].textContent : null;
+    const wait = row ? row.children[3].querySelector('.fnv-c2').children[0].textContent : null;
     row.querySelector('.fn2-sbtn').click(); await new Promise(z => setTimeout(z, 200));
     const am = (document.getElementById('fnx-o-am') || {}).value; if (typeof finClose === 'function') finClose();
     return { wait, am }; });
@@ -293,7 +294,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const MOB = await page.evaluate(() => { window._FN2TAB = 'in';
     // экран кабинета в пробе не открыт — рисуем вкладку в видимый блок шириной экрана телефона за вычетом полей
     const host = document.createElement('div'); host.id = 'fn2-mob'; host.style.cssText = 'position:fixed;left:16px;top:0;width:358px;z-index:99999;background:var(--bg)';
-    document.body.appendChild(host); host.innerHTML = fn2Render(); const l = host.querySelector('.fn2-list');
+    document.body.appendChild(host); host.innerHTML = fn2Render(); const l = host.querySelector('.fnv-tw');
     const res = { ox: getComputedStyle(l).overflowX, wide: l.scrollWidth > l.clientWidth, w: l.clientWidth, sw: l.scrollWidth, page: host.scrollWidth <= 358 };
     host.remove(); return res; });
   ok('на телефоне (390) таблица прихода прокручивается вбок внутри своей рамки, страница не шире экрана', MOB.ox === 'auto' && MOB.wide && MOB.page, MOB);
@@ -316,7 +317,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const lb = Array.from(document.querySelectorAll('#content-ag .fn2-g3 .fn2-lb')).map(e => e.textContent)[2] || '';
     window._FINOFF = 0; fn2Tab('dash'); return { lb, want: _finMonthOff(1).label }; });
   ok('прогноз на дашборде прошлого месяца — всё равно следующий месяц от сегодня', FC.lb.toLowerCase().indexOf(FC.want) === 0, FC);
-  const PB = await page.evaluate(() => { fn2Tab('pl'); return Array.from(document.querySelectorAll('#content-ag .fn2-tb tbody td:first-child button.fn2-rb')).length; });
+  const PB = await page.evaluate(() => { fn2Tab('pl'); return Array.from(document.querySelectorAll('#content-ag .fnv-plt tbody th:first-child button.fn2-rb')).length; });
   // данные «plan»: деньги в месяце только у APOLO (оплата 4 000 000) — одна строка P&L
   ok('P&L: название проекта — кнопка для клавиатуры в каждой строке', PB === 1, PB);
   const MV = await page.evaluate(() => { fn2Tab('out'); finPerMove(-1); const t = window._FN2TAB, on = (document.querySelector('#content-ag .fn2-tab.on') || {}).textContent;

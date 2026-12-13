@@ -145,9 +145,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.waitForTimeout(300);
   const U = await page.evaluate(() => {
     const r = document.getElementById('content-ag');
-    const head = Array.from(r.querySelectorAll('.fn2-tb thead th')).map(e => e.textContent).join('|');
-    const rows = Array.from(r.querySelectorAll('.fn2-tb tbody tr')).map(tr => Array.from(tr.children).map(td => td.textContent.trim()));
-    const note = (r.querySelector('.fn2-team-n') || {}).textContent || '';
+    // новый вид (docs/design/finance-redesign.md 3.3): строка — [проект, выручка, прямые, команда, прибыль, маржа]
+    const head = Array.from(r.querySelectorAll('.fnv-plt thead th')).map(e => e.textContent).join('|');
+    const rows = Array.from(r.querySelectorAll('.fnv-plt tbody tr[data-n]')).map(tr => { const c = tr.children;
+      const l = (i, k) => { const x = c[i] && c[i].querySelector('.fnv-c2'); return x ? x.children[k].textContent.trim() : ''; };
+      const sp = c[2] ? Array.from(c[2].querySelectorAll('.fnv-sp > span')).map(e => e.textContent.trim()) : [];
+      return [(tr.querySelector('.fnv-pn') || {}).textContent || '', l(1, 0), (sp[0] || '').replace(/^прямые\s*/, ''), (sp[1] || '').replace(/^команда\s*/, ''), l(3, 0).replace(/^\+/, ''), l(3, 1)]; });
+    const note = (r.querySelector('.fnv-plteam') || {}).textContent || '';
     const xss = r.querySelectorAll('#xb, #xs').length;
     window._FN2TAB = 'dash'; renderFinance();
     const conc = Array.from(r.querySelectorAll('.fn2-cr')).map(e => e.textContent);
@@ -158,7 +162,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('пока часы грузятся — «…» вместо команды и прибыли', U.wait === true, U.wait);
   ok('часы запрашиваются из time_logs за месяц по Ташкенту, только по проектам агентства, с видом отрезка — один раз',
     U.req.n === 1 && U.req.t === 'time_logs' && U.req.kind && U.req.inCol === 'project_id' && U.req.in === 'A,B,C' && U.req.gte && U.req.lt, U.req);
-  ok('P&L: колонки Проект · Выручка · Прямые затраты · Команда · Прибыль · Маржа', U.head === 'Проект|Выручка|Прямые затраты|Команда|Прибыль|Маржа', U.head);
+  ok('P&L: колонки Проект · Выручка · Затраты (прямые и команда) · Прибыль и маржа · разбор', U.head === 'Проект|Выручка|Затраты|Прибыль и маржа|Разбор', U.head);
   const ra = U.rows.find(r => r[0] === 'APOLO') || [], rb = U.rows.find(r => /Artel/.test(r[0])) || [];
   const nn = s => String(s || '').replace(/\s/g, '');
   ok('APOLO: выручка 5 000 000, команда 3 000 000 · 35 ч, прибыль 2 000 000, маржа 40%',
@@ -176,7 +180,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const E = await page.evaluate(async () => {
     window.__me = Object.assign({}, window.__me, { agency_id: 'AG2' }); window.__tl.error = { message: 'нет доступа' };
     window._FINOFF = -1; window._FN2TAB = 'pl'; renderFinance(); await new Promise(z => setTimeout(z, 300));
-    const r = document.getElementById('content-ag'), note = (r.querySelector('.fn2-team-n') || {}).textContent || '';
+    const r = document.getElementById('content-ag'), note = (r.querySelector('.fnv-plteam') || {}).textContent || '';
     const err = /не загрузились/.test(note) && !/не разложено/i.test(note);
     window.__tl.error = null; const n0 = window.__tl.calls.length;
     window.__me = { id: 'u5', role: 'member', agency_id: 'AG3', agencyModules: { finance: true }, permissions: { projects: { view: true } } };
