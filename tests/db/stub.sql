@@ -365,3 +365,20 @@ create policy fin_settings_write on public.fin_settings for all using ((agency_i
   with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
 create policy fin_settings_super_all on public.fin_settings for all using ((select is_super())) with check ((select is_super()));
 grant all on public.fin_settings to authenticated, anon;
+-- Совладельцы финансов и колонки назначения счетов — как в боевой базе (сверено 2026-12-13), нужны конвертам распределения
+alter table public.fin_accounts add column if not exists purpose text;
+alter table public.fin_accounts add column if not exists is_reserve boolean default false;
+create table if not exists public.fin_owners (
+  id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id) on delete cascade,
+  name text, share_pct numeric, sort integer default 0, archived_at timestamptz);
+alter table public.fin_owners enable row level security;
+alter table public.fin_accounts add column if not exists sort integer default 0;
+-- кто видит совладельцев — как в боевой базе (сверено 2026-12-13): владелец, директор, право «Расчёты с владельцами»
+create or replace function public.can_see_owners() returns boolean language sql stable security definer set search_path to 'public' as $$
+  select case
+    when (select role from profiles where id = auth.uid()) in ('superadmin','agency_owner') then true
+    when coalesce((select is_director from profiles where id = auth.uid()), false) then true
+    else coalesce(((select permissions from profiles where id = auth.uid()) #>> array['finance','partners'])::boolean, false)
+  end $$;
+create policy fin_owners_read on public.fin_owners for select using ((agency_id = (select my_agency())) and can_see_owners());
+grant all on public.fin_owners to authenticated, anon;
