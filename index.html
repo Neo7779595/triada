@@ -15097,6 +15097,13 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 
 /* журнал */
 .fnx-log{width:100%;max-width:min(960px,96vw)}
+#ov-fin.fnx-ovfull{padding:16px;overflow:hidden;align-items:stretch}
+.modal.fnx-log.fnx-logfull{max-width:min(1440px,100%);height:calc(100vh - 32px);height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden}
+.fnx-logfull .modal-h,.fnx-logfull .modal-f{flex:0 0 auto}
+.fnx-logfull .modal-b{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-top:0}
+/* подтверждение отмены заменяет тело без фильтров — отступ сверху ему нужен */
+.fnx-logfull .modal-b > :first-child:not(.fnx-lf){margin-top:6px}
+.fnx-logfull .fnx-lf{position:sticky;top:0;z-index:2;background:var(--bg-1);padding-top:6px;padding-bottom:10px;margin-bottom:0}
 .fnx-lf{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .fnx-lf .fnx-in{height:34px;font-size:13px;width:auto;min-width:132px}
 .fnx-lf .ddsel{flex:0 0 auto;width:auto;min-width:158px}
@@ -47011,8 +47018,8 @@ function _finEmptyHTML(){
 
 /* ——— общее окно ——— */
 function _finOv(){ return document.getElementById('ov-fin'); }
-function finClose(){ const o=_finOv(); if(o){ o.classList.remove('on'); o.innerHTML=''; } }
-function _finShow(html){ const o=_finOv(); if(!o) return; o.innerHTML=html; o.classList.add('on'); }
+function finClose(){ const o=_finOv(); if(o){ o.classList.remove('on','fnx-ovfull'); o.innerHTML=''; } }
+function _finShow(html){ const o=_finOv(); if(!o) return; o.innerHTML=html; o.classList.remove('fnx-ovfull'); o.classList.add('on'); }
 /* Открыт ли сейчас раздел «Финансы» — как везде в кабинете: по подсвеченному пункту меню. Отдельной
    переменной раздела в кабинете нет (проверка window.agModule никогда не срабатывала, и после любого
    сохранения экран оставался старым до перезагрузки страницы). */
@@ -47368,13 +47375,19 @@ function _finWho(id){ if(!id) return '';
 let FIN_LOG={ acc:'', grp:'', q:'' }; window.FIN_LOG=FIN_LOG;
 function finLogOpen(acc){
   FIN_LOG.acc = (acc&&typeof acc==='string')?acc:'';
-  _finShow('<div class="modal fnx-log"><div class="modal-h"><h3>Журнал операций</h3>'
+  /* Во весь экран: заголовок, фильтры и кнопки стоят на месте, прокручивается только список операций */
+  _finShow('<div class="modal fnx-log fnx-logfull"><div class="modal-h"><h3>Журнал операций</h3>'
     +'<p>Операции не удаляются: ошибочную отменяют с причиной, и обе записи остаются в истории.</p></div>'
     +'<div class="modal-b" id="fnx-log-b">'+_finLogBody()+'</div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="finClose()">Закрыть</button>'
     +'<button class="btn-primary" onclick="finOpOpen()">+ Операция</button></div></div>');
+  const o=_finOv(); if(o) o.classList.add('fnx-ovfull');
 }
-function finLogSet(f,v){ FIN_LOG[f]=v; const b=document.getElementById('fnx-log-b'); if(b) b.innerHTML=_finLogBody(); }
+function finLogSet(f,v){ FIN_LOG[f]=v; const b=document.getElementById('fnx-log-b'); if(!b) return;
+  /* тело журнала рисуется заново вместе с полем поиска: возвращаем полю фокус и курсор, а список — к началу */
+  const q=document.activeElement, inQ=!!q && q.id==='fnx-lf-q', pos=inQ ? q.selectionStart : 0;
+  b.innerHTML=_finLogBody(); b.scrollTop=0;
+  if(inQ){ const n=document.getElementById('fnx-lf-q'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(_){} } } }
 function _finLogBody(){
   const X=_FX(), accs=(X.accounts||[]);
   const nameOf=id=>{ const a=accs.filter(x=>x.id===id)[0]; return a?a.name:'—'; };
@@ -47395,7 +47408,7 @@ function _finLogBody(){
   const filt='<div class="fnx-lf">'
     +_ddSel('fnx-lf-ac',accOptsL,FIN_LOG.acc||'',function(){ _lf('acc',_finV('fnx-lf-ac')); },'Все счета')
     +_ddSel('fnx-lf-gr',grpOptsL,FIN_LOG.grp||'',function(){ _lf('grp',_finV('fnx-lf-gr')); },'Всё')
-    +'<input class="fnx-in" placeholder="Поиск по комментарию" value="'+escH(FIN_LOG.q)+'" oninput="finLogSet(\'q\',this.value)" style="flex:1">'
+    +'<input class="fnx-in" id="fnx-lf-q" placeholder="Поиск по комментарию" value="'+escH(FIN_LOG.q)+'" oninput="finLogSet(\'q\',this.value)" style="flex:1">'
     +'</div>';
   if(!ops.length) return filt+'<div class="fnx-none">Ничего не найдено.</div>';
   const rows=ops.slice(0,300).map(o=>{
