@@ -15097,6 +15097,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
   .fnx-sg{grid-template-columns:24px minmax(0,1fr);row-gap:10px}
   .fnx-sg-d,.fnx-sg-a{grid-column:2;text-align:left;align-items:flex-start;min-width:0}}
 .fnx-hint{font-size:12px;line-height:1.5;color:var(--txt-3);margin-top:9px;grid-column:1/-1}
+.fnx-hint button{background:none;border:none;padding:0;font:inherit;color:var(--accent);cursor:pointer}
 .fnx-warn{grid-column:1/-1;margin-top:10px;padding:10px 12px;border-radius:9px;font-size:12.5px;line-height:1.5;
   background:rgba(227,181,103,.1);border:1px solid rgba(227,181,103,.3);color:var(--warn)}
 
@@ -46661,17 +46662,21 @@ function finPlus(s,days){ const d=_finD(s); d.setDate(d.getDate()+days); return 
 /* 31-е число в феврале — это последний день февраля, а не пропущенный месяц:
    платёж не исчезает оттого, что в месяце меньше дней. */
 function _finMonthDay(y,m,day){ const last=new Date(y,m+1,0).getDate(); return new Date(y,m,Math.min(day,last)); }
+/* Раз в квартал и раз в год — шаг 3 и 12 месяцев от месяца первого платежа (starts_on): налог за квартал с
+   31 января — 31 января, 30 апреля, 31 июля, 31 октября. Последний платёж — не позже ends_on (договор кончился). */
+function finPlanStep(p){ return p && p.every==='quarter' ? 3 : (p && p.every==='year' ? 12 : 1); }
 function finPlanDates(p,from,to){
   const out=[]; if(!p||p.archived_at) return out;
   const f=_finD(from), t=_finD(to); if(!f||!t||f>t) return out;
   if(p.every==='once'){ const d=_finD(p.due_date); if(d&&d>=f&&d<=t) out.push(_finS(d)); return out; }
   const st=p.starts_on?_finD(p.starts_on):null, en=p.ends_on?_finD(p.ends_on):null;
-  let y=f.getFullYear(), m=f.getMonth();
-  for(let i=0;i<60;i++){
-    const d=_finMonthDay(y,m,p.day_of_month||1);
+  const step=finPlanStep(p);
+  let k=f.getFullYear()*12+f.getMonth();
+  if(step>1){ const a0=st ? st.getFullYear()*12+st.getMonth() : k, r=(((k-a0)%step)+step)%step; if(r) k+=step-r; }
+  for(let i=0;i<60;i++, k+=step){
+    const d=_finMonthDay(Math.floor(k/12),k%12,p.day_of_month||1);
     if(d>t) break;
     if(d>=f && (!st||d>=st) && (!en||d<=en)) out.push(_finS(d));
-    m++; if(m>11){ m=0; y++; }
   }
   return out;
 }
@@ -47625,14 +47630,16 @@ function _finFreeCard(){
 function finPlanList(){
   const P=_FP(), accs=(_FX().accounts||[]);
   const line=p=>{
-    const when = p.every==='once' ? _finDay(p.due_date) : (p.day_of_month+'-го числа');
+    const when = p.every==='once' ? _finDay(p.due_date) : ((p.every==='year'||p.every==='quarter') && p.starts_on) ? ('с '+_finDay(p.starts_on)) : (p.day_of_month+'-го числа');
+    const end = (p.every!=='once' && p.ends_on) ? (String(p.ends_on).slice(0,10)<finToday() ? ' · закончился'
+      : (' · до '+_finDay(p.ends_on)+' '+String(p.ends_on).slice(0,4))) : '';
     return '<div class="fnx-row'+(p.archived_at?' void':'')+'"><div class="fnx-r-d">'+escH(when)+'</div>'
       +'<div><div class="fnx-r-t">'+escH(p.title||'—')+'</div>'
       +'<div class="fnx-r-s">'+(p.flow==='out'?'платёж':'поступление')
       +(p.category?(' · '+escH(p.category)):'')+(p.counterparty?(' · '+escH(p.counterparty)):'')
-      +(p.every==='month'?' · каждый месяц':' · разово')+(p.archived_at?' · снят':'')+'</div></div>'
+      +' · '+(_finEveryOk(p.every) ? _FIN_EVERY[p.every] : 'разово')+escH(end)+(p.archived_at?' · снят':'')+'</div></div>'
       +'<div><div class="fnx-r-a '+(p.flow==='out'?'neg':'pos')+'">'+(p.flow==='out'?'−':'+')+_finNum(p.amount)+'</div>'
-      +'<div class="fnx-r-x"><button onclick="finPlanEdit(\''+p.id+'\')">изменить</button></div></div></div>'; };
+      +'<div class="fnx-r-x"><button onclick="finPlanEdit(\''+_ddJ(p.id)+'\')">изменить</button></div></div></div>'; };
   const out=P.filter(p=>p.flow==='out'), inn=P.filter(p=>p.flow==='in');
   _finShow('<div class="modal fnx-log"><div class="modal-h"><h3>Планы платежей</h3>'
     +'<p>Правило, а не список дат: у аренды одна строка с числом месяца. Оплата отмечается проводкой в журнале, а не галочкой здесь.</p></div>'
@@ -47657,9 +47664,9 @@ function finPlanEdit(id){
     +'<div><label class="fnx-fl">Название</label><input class="fnx-in" id="fnx-p-ti" value="'+escH(p.title||'')+'" placeholder="Зарплаты"></div>'
     +'<div><label class="fnx-fl">Сумма</label><input class="fnx-in amt" id="fnx-p-am" inputmode="numeric" value="'+(p.amount?_finNum(p.amount):'')+'" oninput="finAmtFmt(this)"></div>'
     +'<div><label class="fnx-fl">Как часто</label>'
-    +_ddSel('fnx-p-ev',[['month','Каждый месяц'],['once','Один раз']],p.every==='once'?'once':'month',
+    +_ddSel('fnx-p-ev',[['month','Каждый месяц'],['quarter','Раз в квартал'],['year','Раз в год'],['once','Один раз']],_finEveryOk(p.every)?p.every:'month',
       function(v){ finPlanEvery(v); })+'</div>'
-    +'<div id="fnx-p-when">'+_finPlanWhen(p)+'</div>'
+    +'<div id="fnx-p-when" class="wide">'+_finPlanWhen(p)+'</div>'
     +'<div><label class="fnx-fl">Проект</label>'
     +_ddSel('fnx-p-pj',[['','— не привязан']].concat(projects.map(x=>[String(x.id),x.name||'—',
       {img:x.logoUrl||x.logo_url||'',letter:(x.name||'?')[0],color:'#37E6C8'}])),String(p.project_id||''))+'</div>'
@@ -47676,22 +47683,48 @@ function finPlanEdit(id){
     +'<button class="btn-primary" onclick="finPlanSave(\''+(id||'')+'\')">Сохранить</button></div></div>');
   setTimeout(()=>{ const e=document.getElementById('fnx-p-ti'); if(e) e.focus(); },40);
 }
+const _FIN_EVERY={ month:'каждый месяц', quarter:'раз в квартал', year:'раз в год', once:'разово' };
+const _finEveryOk = v => Object.prototype.hasOwnProperty.call(_FIN_EVERY, v);
+/* Когда платить. Каждый месяц — число месяца; раз в квартал и раз в год — дата первого платежа, дальше тем же
+   числом через 3 или 12 месяцев. У повторяющегося — необязательный последний платёж: договор на полгода
+   кончается, и «ждём» после него не висит. */
 function _finPlanWhen(p){
-  if(p.every==='once') return '<label class="fnx-fl">Дата</label>'+dateField('fnx-p-dd',p.due_date||finToday());
+  if(p.every==='once') return '<div class="fnx-f"><div><label class="fnx-fl">Дата</label>'+dateField('fnx-p-dd',p.due_date||finToday())+'</div></div>';
+  const end='<div><label class="fnx-fl">Последний платёж</label><div id="fnx-p-enw">'+dateField('fnx-p-en',p.ends_on?String(p.ends_on).slice(0,10):'','без конца')+'</div></div>'
+    +'<div class="fnx-hint">Без даты — платёж без конца. Договор кончается — укажите последний платёж, и после него платёж не ждём. '
+    +'<button type="button" onclick="finPlanEndClear()">Убрать дату</button></div>';
+  if(p.every==='quarter'||p.every==='year') return '<div class="fnx-f">'
+    +'<div><label class="fnx-fl">Первый платёж</label>'+dateField('fnx-p-st',p.starts_on?String(p.starts_on).slice(0,10):finToday())+'</div>'+end
+    +'<div class="fnx-hint">Дальше — тем же числом '+(p.every==='year'?'каждый год':'каждые три месяца')+'.</div></div>';
   const d=[]; for(let i=1;i<=31;i++) d.push([String(i),i+'-го числа']);
-  return '<label class="fnx-fl">Число месяца</label>'+_ddSel('fnx-p-dm',d,String(p.day_of_month||5));
+  return '<div class="fnx-f"><div><label class="fnx-fl">Число месяца</label>'+_ddSel('fnx-p-dm',d,String(p.day_of_month||5))+'</div>'+end+'</div>';
 }
-function finPlanEvery(v){ const b=document.getElementById('fnx-p-when'); if(b) b.innerHTML=_finPlanWhen({every:v,day_of_month:5,due_date:finToday()}); }
+function finPlanEndClear(){ const w=document.getElementById('fnx-p-enw'); if(w) w.innerHTML=dateField('fnx-p-en','','без конца'); }
+function finPlanEvery(v){ const b=document.getElementById('fnx-p-when'); if(!b) return;
+  const en=_finV('fnx-p-en'); let st=_finV('fnx-p-st');
+  /* С «каждого месяца» на квартал или год: первый платёж — ближайший с выбранным числом, а не сегодня */
+  const dm=Number(_finV('fnx-p-dm'));
+  if(!st && dm && (v==='quarter'||v==='year')) st=(finPlanDates({every:'month',day_of_month:dm},finToday(),finPlus(finToday(),62))[0])||null;
+  /* С квартала или года на «каждый месяц» — то же число, что у первого платежа */
+  b.innerHTML=_finPlanWhen({every:v,day_of_month:dm||(st?Number(st.slice(8,10)):5),due_date:finToday(),starts_on:st||null,ends_on:en||null}); }
+window.finPlanEndClear=finPlanEndClear;
 function finPlanSave(id){
   const ti=_finV('fnx-p-ti'); if(!ti){ toast('У плана должно быть название'); return; }
   const am=_finAmt('fnx-p-am'); if(!(am>0)){ toast('Сумма должна быть больше нуля'); return; }
-  const ev=_finV('fnx-p-ev')||'month';
+  const ev=_finEveryOk(_finV('fnx-p-ev')) ? _finV('fnx-p-ev') : 'month';
+  const st=(ev==='quarter'||ev==='year') ? (_finV('fnx-p-st')||null) : null;
+  if((ev==='quarter'||ev==='year') && !st){ toast('Укажите дату первого платежа'); return; }
+  const en=ev!=='once' ? (_finV('fnx-p-en')||null) : null;
+  if(en && st && en<st){ toast('Последний платёж раньше первого ('+_finDay(st)+')'); return; }
   const row={ flow:_finV('fnx-p-fl')||'out', title:ti, amount:am, every:ev,
-    day_of_month: ev==='month' ? (Number(_finV('fnx-p-dm'))||1) : null,
-    due_date: ev==='once' ? (_finV('fnx-p-dd')||null) : null,
+    day_of_month: ev==='month' ? (Number(_finV('fnx-p-dm'))||1) : (st ? Number(st.slice(8,10)) : null),
+    due_date: ev==='once' ? (_finV('fnx-p-dd')||null) : null, ends_on:en,
     project_id:_finV('fnx-p-pj')||null, category:_finV('fnx-p-ct')||null,
     counterparty:_finV('fnx-p-cp')||null, account_id:_finV('fnx-p-ac')||null };
   if(ev==='once'&&!row.due_date){ toast('У разового платежа нужна дата'); return; }
+  /* Первый платёж — только у квартального и годового. Разовому и месячному прежняя дата не нужна: разовый с
+     ней выпадал из «Прихода» (живёт с starts_on), месячный не начинался раньше неё. */
+  row.starts_on = st || null;
   if(id){ row.id=id; row.archived_at=(_finV('fnx-p-ar')==='1')?new Date().toISOString():null; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
   window.tFinSavePlan(row).then(()=>{ toast('Сохранено'); _finReload().then(finPlanList, finPlanList); })
@@ -48906,7 +48939,10 @@ function finEcoOpen(pid){
   const list=(typeof PROJECTS!=='undefined'?PROJECTS:[])||[];
   const p=list.filter(x=>x&&String(x.id)===String(pid))[0];
   if(!p){ toast('Проект не найден'); return; }
-  const plans=(_FP()||[]).filter(x=>x&&!x.archived_at&&String(x.project_id||'')===String(pid));
+  const all=(_FP()||[]).filter(x=>x&&!x.archived_at&&String(x.project_id||'')===String(pid));
+  /* Мастер правит только ежемесячные правила и пишет их обратно как «каждый месяц». Квартальный, годовой и
+     разовый платёж, попав сюда, после «Сохранить» стал бы ежемесячным — втрое и вдвенадцатеро больше ожидаемого. */
+  const plans=all.filter(x=>(x.every||'month')==='month');
   const inc=plans.filter(x=>x.flow==='in')[0]||null;
   const outs=plans.filter(x=>x.flow==='out');
   /* Суммы предзаполняем из договора и сметы: человек их уже вводил, и
@@ -48920,7 +48956,7 @@ function finEcoOpen(pid){
           day:o.day_of_month?String(o.day_of_month):'10', cat:o.category||'Подрядчики',
           who:o.counterparty||'' }))
       : _finEcoSeed(p),
-    dropped:[] };
+    dropped:[], other:all.length-plans.length };
   finEcoRender();
 }
 /* Первые строки берём из сметы проекта, если она заполнена: пустой список
@@ -48982,6 +49018,8 @@ function finEcoRender(){
       +'<div class="fnx-hint">Из этого получится правило: «каждый месяц такого-то числа ждём столько-то». '
       +'Оно попадёт в «Ближайшие платежи», в план месяца и в расчёт «свободно». '
       +'Если в феврале такого числа нет, платёж встанет на последний день месяца.</div>'
+      +(E.other?('<div class="fnx-hint">Есть ещё '+E.other+' '+_plural(E.other,'платёж','платежа','платежей')
+        +' раз в квартал, раз в год или разово — здесь они не меняются, их правят в «Регулярных платежах».</div>'):'')
       +'</div>';
     foot='<button class="btn-ghost" onclick="finClose()">Отмена</button>'
       +'<button class="btn-primary" onclick="finEcoStep(2)">Дальше · расходы</button>';
@@ -49547,10 +49585,12 @@ window.finStepNext=finStepNext;
 /* ——— окно «что изменится» ——————————————————————————————————————— */
 window._FINNEXT=null;
 function finNextOpen(){
-  const plans=(_FP()||[]).filter(p=>p&&!p.archived_at&&p.every!=='once');
-  if(!plans.length){ toast('Повторяющихся правил нет — заводить нечего'); return; }
+  const NP=_finMonthOff((window._FINOFF||0)+1);
+  /* Только то, что в следующем месяце правда повторится: квартальный налог, у которого месяц не этот, здесь лишний */
+  const plans=(_FP()||[]).filter(p=>p&&!p.archived_at&&p.every!=='once'&&finPlanDates(p,NP.from,NP.to).length);
+  if(!plans.length){ toast('В '+NP.inLabel+' по правилам платежей ничего не повторяется'); return; }
   const names={}; ((typeof PROJECTS!=='undefined'?PROJECTS:[])||[]).forEach(p=>{ if(p&&p.id!=null) names[String(p.id)]=p.name||''; });
-  window._FINNEXT={ P:_finMonthOff((window._FINOFF||0)+1),
+  window._FINNEXT={ P:NP,
     rows:plans.map(p=>({ id:p.id, flow:p.flow, title:p.title||'—',
       sub:(p.project_id&&names[String(p.project_id)])?('проект '+names[String(p.project_id)])
           :(p.category||(p.flow==='in'?'поступление':'расход')),
@@ -50137,15 +50177,22 @@ function fn2Dash(X, P){
 function fn2In(X, P){
   const today = finToday(), rows = fn2Projects(X, P, (typeof PROJECTS!=='undefined'?PROJECTS:[]), today);
   const items = fn2Plans(_FP(), X.ops, P, today).filter(i => i.flow==='in' && i.plan && i.plan.project_id!=null);
+  /* Регулярный платёж у проекта есть, но в этом месяце даты нет (раз в квартал, ещё не начался) — ждём 0 и
+     показываем следующую дату, а не «≈» по сумме договора: клиент ничего не должен. */
+  const rec = (_FP()||[]).filter(p => p && !p.archived_at && p.flow==='in' && (p.every==='quarter' || p.every==='year')
+    && p.project_id!=null && !(p.ends_on && String(p.ends_on).slice(0,10)<P.from) && !finPlanDates(p, P.from, P.to).length);
   rows.forEach(r => { const mine = items.filter(i => String(i.plan.project_id)===r.id);
-    r.byPlan = mine.length>0;
+    const own = rec.filter(p => String(p.project_id)===r.id);
+    r.byPlan = mine.length>0 || own.length>0;
+    r.nextDate = mine.length ? null : own.map(p => finPlanDates(p, finPlus(P.to,1), finPlus(P.to,400))[0]).filter(Boolean).sort()[0] || null;
+    if(r.nextDate && r.nextDate.slice(0,4)!==P.from.slice(0,4)) r.nextYear = true;
     r.wait = r.byPlan ? mine.reduce((s,i) => s+i.left, 0) : (r.mrr>0 ? Math.max(0, r.mrr - r.got) : 0);
     r.next = mine.filter(i => i.left>0)[0] || null; r.last = mine[mine.length-1] || null; });
   const tot = rows.reduce((s,r) => ({ mrr:s.mrr+r.mrr, got:s.got+r.got, wait:s.wait+r.wait }), { mrr:0, got:0, wait:0 });
   const ed = _fn2Ed();
   const line = r => {
     const it = r.next, late = it && it.date<today && P.isNow;
-    const when = it ? _finDay(it.date) : (r.last ? (_finDay(r.last.date)+' · оплачено') : '—');
+    const when = it ? _finDay(it.date) : (r.last ? (_finDay(r.last.date)+' · оплачено') : (r.nextDate ? 'следующий '+_finDay(r.nextDate)+(r.nextYear ? ' '+r.nextDate.slice(0,4) : '') : '—'));
     const btn = !ed ? '' : it ? '<button class="fn2-sbtn pos" onclick="finPayPlan(\''+_ddJ(it.planId)+'\',\''+_ddJ(it.period)+'\','+Math.round(it.left)+')">+ Оплата</button>'
       : '<button class="fn2-sbtn" onclick="fn2PayProject(\''+_ddJ(r.id)+'\')">+ Оплата</button>';
     return '<tr><td><span class="fn2-lg">'+escH((r.name||'?').charAt(0).toUpperCase())+'</span>'+escH(r.name)
