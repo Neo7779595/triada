@@ -8,7 +8,7 @@
    [A2] Оплата клиента прошлого месяца — тоже предупреждает.
    [C] Перевод распределения прошлого месяца (month_close_id, записан сегодня) — «Это часть распределения
        прибыли…», кнопки «Отменить операцию» нет; «Открыть «Распределение»» открывает вкладку на прошлом месяце
-       (тот, что распределяли, а не текущий), и там есть «Отменить».
+       (тот, что распределяли, а не текущий), и там есть «Отменить распределение».
    [D] Распределение уже отменено — перевод отменяется как обычная операция («Отменить операцию»), не тупик.
    [E] В конвертах доли совладельцев, человеку они не видны — «отменить … может владелец или директор», без кнопки.
    [F] Нет права править финансы — «может тот, кто правит финансы», без кнопки.
@@ -51,7 +51,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     finLogOpen(); await sleep(40); finOpVoid('t1'); await sleep(20);
     const go = document.getElementById('fnx-void-go'); if (go) go.click(); await sleep(80);
     out.Cmonth = _finMonth().from; out.Cpm = pm;
-    out.Cundo = Array.from(document.querySelectorAll('#content-ag #fn2-panel button')).map(x => x.textContent.trim()).includes('Отменить');
+    out.Cundo = Array.from(document.querySelectorAll('#content-ag #fn2-panel button')).map(x => x.textContent.trim()).includes('Отменить распределение');   // новый вид (3.5): кнопка называется полностью
     window._FINOFF = 0;
     window.FINEH = { n: 1, pct: 10, fixed: 0, sort: 0 }; const fco = window.finCanOwners; window.finCanOwners = () => false;
     window.__me = { id: 'u2', role: 'member', agency_id: 'AG', permissions: { finance: { view: true, edit: true } }, agencyModules: { finance: true } };
@@ -67,7 +67,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('[B] расход текущего месяца и вклад собственника — без предупреждения', !/уже распределена/.test(U.B1.txt) && !/уже распределена/.test(U.B2.txt), [U.B1.txt, U.B2.txt]);
   ok('[C] перевод распределения поштучно не отменяется: «часть распределения», кнопка «Открыть «Распределение»», без «Отменить операцию»',
     /Это часть распределения прибыли/.test(U.C.txt) && U.C.btns.includes('Открыть «Распределение»') && !U.C.btns.includes('Отменить операцию'), U.C);
-  ok('[C] «Открыть «Распределение»» открывает распределённый (прошлый) месяц, и там есть «Отменить»', U.Cmonth === U.Cpm && U.Cundo === true, [U.Cmonth, U.Cpm, U.Cundo]);
+  ok('[C] «Открыть «Распределение»» открывает распределённый (прошлый) месяц, и там есть «Отменить распределение»', U.Cmonth === U.Cpm && U.Cundo === true, [U.Cmonth, U.Cpm, U.Cundo]);
   ok('[D] распределение уже отменено — перевод отменяется как обычная операция', U.D.btns.includes('Отменить операцию') && !/часть распределения/.test(U.D.txt), U.D);
   ok('[E] нет права на доли совладельцев — «отменить … может владелец или директор», без кнопки перехода',
     /^Распределяет владелец/.test(U.Ecan) && /может владелец или директор: в конвертах есть доли совладельцев/.test(U.E.txt) && !U.E.btns.includes('Открыть «Распределение»'), [U.Ecan, U.E]);

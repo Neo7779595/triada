@@ -71,16 +71,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const out = { nextGen, monName };
     // [A]
     set(base(), []); let p = await tab('dist');
-    out.A = { btn: Array.from(p.querySelectorAll('.fn2-dhead button')).map(x => x.textContent.trim()), txt: T(p.querySelector('.fn2-dhead')) };
+    out.A = { btn: Array.from(p.querySelectorAll('.fnv-dhead button')).map(x => x.textContent.trim()), txt: T(p.querySelector('.fnv-dhead')) };
     // [B]
     fn2DistOpen(); await sleep(60); out.B = T(document.querySelector('.fn2-distm .modal-h')); finClose(); await sleep(30);
     // [C]
     set(base().concat([tr, { id: 'v', op_date: d, kind: 'expense', amount: 4000000, account_id: 'card', category: 'Подрядчики', created_at: d + 'T08:00:00Z' }]), closed);
-    p = await tab('dist'); out.C = { txt: T(p.querySelector('.fn2-dhead')), btn: Array.from(p.querySelectorAll('.fn2-dhead .fn2-warn button')).map(x => x.textContent.trim()) };
+    p = await tab('dist'); out.C = { txt: T(p.querySelector('.fnv-dhead')), btn: Array.from(p.querySelectorAll('.fnv-dhead .fnv-warn button')).map(x => x.textContent.trim()) };
     out.C5 = await step5();
     // [D]
     set(base().concat([tr, { id: 'x', op_date: d, kind: 'income', amount: 1000000, account_id: 'card', project_id: 'MP', created_at: d + 'T08:00:00Z' }]), closed);
-    p = await tab('dist'); out.D = { txt: T(p.querySelector('.fn2-dhead')), btn: Array.from(p.querySelectorAll('.fn2-dhead .fn2-warn button')).map(x => x.textContent.trim()) };
+    p = await tab('dist'); out.D = { txt: T(p.querySelector('.fnv-dhead')), btn: Array.from(p.querySelectorAll('.fnv-dhead .fnv-warn button')).map(x => x.textContent.trim()) };
     let undo = null; window.tFinUndoMonth = async (id, why) => { undo = { id, why }; };
     window._finReload = () => { window.FINM = [Object.assign({}, closed[0], { undone_at: closedAt })];
       window.FINX = Object.assign({}, window.FINX, { ops: window.FINX.ops.map(o => o.month_close_id ? Object.assign({}, o, { voided_at: closedAt }) : o) }); return Promise.resolve(); };
@@ -103,17 +103,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       { id: 'n', op_date: d, kind: 'expense', amount: 100000, account_id: 'nur', category: 'Помощь', created_at: d + 'T06:02:00Z' },
       { id: 't', op_date: d, kind: 'transfer', amount: 265000, account_id: 'card', account_to: 'nur', month_close_id: 'm2', created_at: d + 'T06:03:00Z' }];
     set(g, [Object.assign({}, closed[0], { closed_at: d + 'T06:30:00Z', distributed: { v: 2, base: 2650000, rows: [{ env: 'eN', kind: 'account', name: 'NUR', amount: 265000 }], given: 265000, active: 2385000 } })]);
-    p = await tab('dist'); out.G = T(p.querySelector('.fn2-dhead')); out.G5 = await step5();
+    p = await tab('dist'); out.G = T(p.querySelector('.fnv-dhead')); out.G5 = await step5();
     // [P]
     const pm = _fn2AddMon(m0, -1), pd = pm.slice(0, 8) + '10';
     set([{ id: 'p1', op_date: pd, kind: 'income', amount: 5000000, account_id: 'card', project_id: 'MP', created_at: pd + 'T06:00:00Z' },
       { id: 'p2', op_date: pd, kind: 'expense', amount: 2250000, account_id: 'card', category: 'Софт', created_at: pd + 'T06:01:00Z' }], []);
     window._FINOFF = -1; window._FN2TAB = 'dist'; renderFinance(); await sleep(40); p = document.querySelector('#content-ag #fn2-panel');
-    out.P = { btn: Array.from(p.querySelectorAll('.fn2-dhead button')).map(x => x.textContent.trim()), txt: T(p.querySelector('.fn2-dhead')) }; window._FINOFF = 0;
+    out.P = { btn: Array.from(p.querySelectorAll('.fnv-dhead button')).map(x => x.textContent.trim()), txt: T(p.querySelector('.fnv-dhead')) }; window._FINOFF = 0;
     // [Q]
     const end = _fn2MonEnd(m0); out.Qlast = end === d;
     set(base().concat([{ id: 'q', op_date: end, kind: 'expense', amount: 4000000, account_id: 'card', category: 'Подрядчики', plan_id: 'pV', plan_period: m0, created_at: d + 'T08:00:00Z' }]), []);
-    p = await tab('dist'); out.Q = T(p.querySelector('.fn2-dhead')); fn2DistOpen(); await sleep(60); out.Qm = T(document.querySelector('.fn2-distm .modal-h')); finClose(); await sleep(30);
+    p = await tab('dist'); out.Q = T(p.querySelector('.fnv-dhead')); fn2DistOpen(); await sleep(60); out.Qm = T(document.querySelector('.fn2-distm .modal-h')); finClose(); await sleep(30);
     // [R]
     set(base().concat([tr, { id: 'x', op_date: d, kind: 'income', amount: 1000000, account_id: 'card', project_id: 'MP', created_at: d + 'T08:00:00Z' }]), closed);
     window.FINEH = { n: 1, pct: 10, fixed: 0, sort: 0 }; const fco = window.finCanOwners; window.finCanOwners = () => false;
