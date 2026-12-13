@@ -403,3 +403,69 @@ alter table public.bot_messages enable row level security;
 alter table public.bot_user_memory enable row level security;
 alter table public.tg_last_answer enable row level security;
 grant all on public.bot_messages, public.bot_user_memory, public.tg_last_answer to authenticated, anon;
+-- KPI — как в боевой базе (сверено 2026-12-13): таблицы в нужном объёме, RLS и правила записи «владелец или
+-- выданное право» — до миграции 20261213100000_kpi_directors
+create table if not exists public.kpi_periods (
+  id uuid primary key default gen_random_uuid(), agency_id uuid not null, name text not null, kind text not null,
+  start_date date not null, end_date date not null, status text not null default 'planning', created_by uuid,
+  created_at timestamptz not null default now(), closed_at timestamptz, closed_by uuid);
+create table if not exists public.kpi_permissions (
+  id uuid primary key default gen_random_uuid(), agency_id uuid not null, member_id uuid not null, scope_kind text, scope_id uuid,
+  actions jsonb not null default '{"edit_risks": false, "set_target": false, "close_period": false}'::jsonb, granted_by uuid,
+  created_at timestamptz not null default now(), unique (agency_id, member_id, scope_kind, scope_id));
+create table if not exists public.kpi_targets (
+  id uuid primary key default gen_random_uuid(), agency_id uuid not null, period_id uuid not null references public.kpi_periods(id) on delete cascade,
+  scope_kind text not null, scope_id uuid, metric_key text not null, target numeric, direction text not null default 'up', set_by uuid,
+  updated_at timestamptz not null default now());
+create table if not exists public.kpi_risks (
+  id uuid primary key default gen_random_uuid(), agency_id uuid not null, period_id uuid references public.kpi_periods(id) on delete cascade,
+  scope_kind text not null, scope_id uuid, source text not null default 'manual', title text not null, owner_id uuid,
+  status text not null default 'open', created_by uuid, created_at timestamptz not null default now());
+create table if not exists public.kpi_snapshots (
+  id bigserial primary key, agency_id uuid not null, scope_kind text not null, scope_id uuid, metric_key text not null, value numeric,
+  sample_size integer not null default 0, taken_at timestamptz not null default now());
+create table if not exists public.kpi_alerts (
+  id uuid primary key default gen_random_uuid(), agency_id uuid not null, fingerprint text not null, scope_kind text not null, scope_id uuid,
+  kind text not null, message text not null, first_seen_at timestamptz not null default now(), last_seen_at timestamptz not null default now(),
+  resolved_at timestamptz, acknowledged_by uuid, acknowledged_at timestamptz, unique (agency_id, fingerprint));
+alter table public.kpi_periods enable row level security;
+alter table public.kpi_permissions enable row level security;
+alter table public.kpi_targets enable row level security;
+alter table public.kpi_risks enable row level security;
+alter table public.kpi_snapshots enable row level security;
+alter table public.kpi_alerts enable row level security;
+grant select, insert, update, delete on public.kpi_periods, public.kpi_permissions, public.kpi_targets, public.kpi_risks,
+  public.kpi_snapshots, public.kpi_alerts to authenticated, anon;
+grant usage on sequence public.kpi_snapshots_id_seq to authenticated, anon;
+create policy kper_read on public.kpi_periods for select using ((agency_id = (select my_agency())) or (select is_super()));
+create policy kper_write on public.kpi_periods for all using ((agency_id = (select my_agency())) and (((select my_role()) = 'agency_owner')
+  or exists (select 1 from kpi_permissions p where p.agency_id = (select my_agency()) and p.member_id = (select auth.uid())
+    and (p.scope_kind is null or p.scope_kind = 'agency') and (p.actions ->> 'close_period')::boolean = true)))
+  with check (agency_id = (select my_agency()));
+create policy kperm_read on public.kpi_permissions for select using (((agency_id = (select my_agency())) and (((select my_role()) = 'agency_owner')
+  or (member_id = (select auth.uid())))) or (select is_super()));
+create policy kperm_write on public.kpi_permissions for all using ((agency_id = (select my_agency())) and ((select my_role()) = 'agency_owner'))
+  with check ((agency_id = (select my_agency())) and ((select my_role()) = 'agency_owner'));
+create policy ktgt_read on public.kpi_targets for select using ((agency_id = (select my_agency())) or (select is_super()));
+create policy ktgt_write on public.kpi_targets for all using ((agency_id = (select my_agency())) and (((select my_role()) = 'agency_owner')
+  or exists (select 1 from kpi_permissions p where p.agency_id = (select my_agency()) and p.member_id = (select auth.uid())
+    and (p.scope_kind is null or p.scope_kind = kpi_targets.scope_kind) and (p.scope_id is null or p.scope_id = kpi_targets.scope_id)
+    and (p.actions ->> 'set_target')::boolean = true)
+  or (scope_kind = 'project' and exists (select 1 from projects pr where pr.id = kpi_targets.scope_id and pr.agency_id = (select my_agency())
+    and (pr.lead_id = (select auth.uid()) or pr.leads @> to_jsonb(((select auth.uid()))::text))))))
+  with check (agency_id = (select my_agency()));
+create policy krisk_read on public.kpi_risks for select using ((agency_id = (select my_agency())) or (select is_super()));
+create policy krisk_write on public.kpi_risks for all using ((agency_id = (select my_agency())) and (((select my_role()) = 'agency_owner')
+  or (owner_id = (select auth.uid()))
+  or exists (select 1 from kpi_permissions p where p.agency_id = (select my_agency()) and p.member_id = (select auth.uid())
+    and (p.scope_kind is null or p.scope_kind = kpi_risks.scope_kind) and (p.scope_id is null or p.scope_id = kpi_risks.scope_id)
+    and (p.actions ->> 'edit_risks')::boolean = true)
+  or (scope_kind = 'project' and exists (select 1 from projects pr where pr.id = kpi_risks.scope_id and pr.agency_id = (select my_agency())
+    and (pr.lead_id = (select auth.uid()) or pr.leads @> to_jsonb(((select auth.uid()))::text))))))
+  with check (agency_id = (select my_agency()));
+create policy ksnap_read on public.kpi_snapshots for select using ((agency_id = (select my_agency())) or (select is_super()));
+create policy ksnap_write on public.kpi_snapshots for all using ((agency_id = (select my_agency())) and ((select my_role()) = 'agency_owner'))
+  with check (agency_id = (select my_agency()));
+create policy kalert_read on public.kpi_alerts for select using ((agency_id = (select my_agency())) or (select is_super()));
+create policy kalert_write on public.kpi_alerts for all using ((agency_id = (select my_agency())) and ((select my_role()) = 'agency_owner'))
+  with check (agency_id = (select my_agency()));

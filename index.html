@@ -70915,9 +70915,15 @@ window.kpiFetchTeams = async () => {
 };
 
 /* ═══ Права ═══ */
+/* Владелец или директор своего агентства, не в архиве — управляют KPI агентства одинаково (решение владельца
+   2026-12-13). Как kpi_is_head() в базе: экран — удобство, отсекает RLS. */
+const _kpiMe = () => (typeof window.tMe === 'function' && window.tMe()) || null;   // = ME; пробы подменяют tMe
+window.kpiIsHead = () => { const me = _kpiMe();
+  return !!me && !me.archived_at && !!me.agency_id && (me.role === 'agency_owner' || (me.role === 'member' && !!me.is_director)); };
 window.kpiCan = (action, scopeKind, scopeId) => {
+  const ME = _kpiMe();
   if(!ME) return false;
-  if (ME.role === 'agency_owner') return true;
+  if (kpiIsHead()) return true;
   if (scopeKind === 'project' && scopeId){
     const p = (typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===scopeId);
     if (p && p.lead_id === ME.id) return true;
@@ -72595,7 +72601,8 @@ window._kpiHasSnapshotToday = async (scopeKind, scopeId, metricKey) => {
 
 /* Массовое сохранение снапшотов для всех member scope + agency */
 window.kpiSaveSnapshotsAll = async () => {
-  if(!SB || !ME) return { saved:0, skipped:0 };
+  /* снимки агентства пишут владелец и директор (ksnap_write): у остальных база откажет — и не пытаемся */
+  if(!SB || !kpiIsHead()) return { saved:0, skipped:0 };
   const now = new Date();
   const toISO = now.toISOString();
   const fromISO = new Date(now.getTime() - 7*86400000).toISOString();
@@ -72889,7 +72896,8 @@ window._kpiRenderForecast = (period, grid) => {
 
 /* ── СКАНЕР АЛЕРТОВ ── */
 window.kpiScanAlerts = async (period) => {
-  if(!SB || !ME) return { raised:0 };
+  /* оповещения пишут владелец и директор (kalert_write): у остальных база откажет — и не пытаемся */
+  if(!SB || !kpiIsHead()) return { raised:0 };
   const st = _kpiState;
   const TM = (typeof TEAM!=='undefined'?TEAM:[]).filter(m => (m.role||'member')==='member');
   const metrics = ['cycle_time','ontime_rate','rework_rate','throughput_w','review_response'];
@@ -73715,7 +73723,8 @@ window._kpiRenderStats = (period, grid) => {
 
 /* ── Мониторинг · сканер обновлён для всех scope ── */
 window.kpiScanAlerts = async (period) => {
-  if(!SB || !ME) return { raised:0 };
+  /* оповещения пишут владелец и директор (kalert_write): у остальных база откажет — и не пытаемся */
+  if(!SB || !kpiIsHead()) return { raised:0 };
   const st = _kpiState;
   const scopes = ['member','team','project','agency'];
   let raised = 0;
@@ -73848,7 +73857,7 @@ window._kpiSetRenderPeriods = async () => {
   const cont = document.getElementById('kpi-set-content'); if(!cont) return;
   const st = _kpiState;
   const periods = st.periods.slice().sort((a,b) => a.start_date < b.start_date ? 1 : -1);
-  const canManage = kpiCan('close_period', 'agency', null) || (ME && ME.role === 'agency_owner');
+  const canManage = kpiCan('close_period', 'agency', null);
   const statLabel = { active:['активный','var(--pos)'], planning:['планирование','var(--violet)'], closed:['закрыт','var(--txt-3)'] };
   cont.innerHTML = `
     <div class="kpi-set-head">
@@ -73944,8 +73953,9 @@ window.kpiResetWeights = () => {
 /* ── ПРАВА ── */
 window._kpiSetRenderPermissions = async () => {
   const cont = document.getElementById('kpi-set-content'); if(!cont) return;
-  if (!ME || ME.role !== 'agency_owner'){
-    cont.innerHTML = `<div class="kpi-empty"><h4>Только владелец агентства</h4><p>Раздача KPI-прав доступна только пользователю с ролью owner.</p></div>`;
+  const ME = _kpiMe();
+  if (!kpiIsHead()){
+    cont.innerHTML = `<div class="kpi-empty"><h4>Только владелец или директор</h4><p>Раздавать права на KPI могут владелец агентства и директор.</p></div>`;
     return;
   }
   cont.innerHTML = `<div class="kpi-empty">Загружаем права…</div>`;
@@ -73954,7 +73964,7 @@ window._kpiSetRenderPermissions = async () => {
   (perms||[]).forEach(r => { permMap[r.member_id] = r; });
   const TM = (typeof TEAM!=='undefined'?TEAM:[]).filter(m => (m.role||'member')==='member');
   cont.innerHTML = `
-    <div class="kpi-set-desc">Отметьте, кому доверяете отдельные права по KPI. Владелец и PM проекта имеют полный доступ по умолчанию — здесь только дополнительные роли.</div>
+    <div class="kpi-set-desc">Отметьте, кому доверяете отдельные права по KPI. Владелец, директор и PM проекта имеют полный доступ по умолчанию — здесь только дополнительные роли.</div>
     <div class="kpi-tblwrap">
       <table class="kpi-table">
         <thead><tr>
