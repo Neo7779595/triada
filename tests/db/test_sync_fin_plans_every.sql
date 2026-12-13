@@ -7,7 +7,7 @@
 --   последний платёж раньше первого; переправить годовой так, чтобы конец был раньше начала.
 -- «Правит финансы»: годовой — записывается; переводит квартальный в месячный — можно.
 -- «Смотрит финансы»: квартальный не записывает (отказ или 0 строк).
--- Владелец BA квартальный B9 не видит и не правит (0 строк).
+-- Владелец BA квартальный B9 не видит и не правит (0 строк). Клиент B9 и аноним — тоже: ни чтения, ни записи.
 create or replace function public.t_fe(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
 grant execute on function public.t_fe(text, boolean, text) to authenticated, anon;
@@ -28,7 +28,8 @@ insert into profiles (id, agency_id, role, full_name, permissions, is_director) 
   ('00000000-0000-0000-0000-0000000b90a1', 'b9000000-0000-0000-0000-0000000000a1', 'agency_owner', 'Владелец', '{}', false),
   ('00000000-0000-0000-0000-0000000b90a2', 'b9000000-0000-0000-0000-0000000000a1', 'member', 'Смотрит финансы', '{"finance":{"view":true}}', false),
   ('00000000-0000-0000-0000-0000000b90a3', 'b9000000-0000-0000-0000-0000000000a1', 'member', 'Правит финансы', '{"finance":{"view":true,"edit":true}}', false),
-  ('00000000-0000-0000-0000-0000000ba0a1', 'ba000000-0000-0000-0000-0000000000a2', 'agency_owner', 'Чужой владелец', '{}', false);
+  ('00000000-0000-0000-0000-0000000ba0a1', 'ba000000-0000-0000-0000-0000000000a2', 'agency_owner', 'Чужой владелец', '{}', false),
+  ('00000000-0000-0000-0000-0000000b90c1', 'b9000000-0000-0000-0000-0000000000a1', 'client', 'Клиент', '{}', false);
 
 create or replace function pg_temp.as_user(p uuid) returns void language sql as $$
   select set_config('request.jwt.claim.sub', p::text, false) $$;
@@ -68,6 +69,15 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000ba0a1');
 select t_fe('владелец другого агентства платежи B9 не видит и не правит',
   (select count(*) from public.fin_plans where agency_id = 'b9000000-0000-0000-0000-0000000000a1') = 0
   and t_rows($q$update public.fin_plans set ends_on = null where agency_id = 'b9000000-0000-0000-0000-0000000000a1'$q$) = 0);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000b90c1');
+select t_fe('клиент B9 платежи не видит, не записывает и не правит',
+  (select count(*) from public.fin_plans) = 0 and t_cannot(pg_temp.ins('x', 'quarter', 31, '2027-01-31', null))
+  and t_rows($q$update public.fin_plans set every = 'year' where agency_id = 'b9000000-0000-0000-0000-0000000000a1'$q$) = 0);
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select t_fe('аноним платежи не видит и не записывает',
+  t_cannot($q$select 1 from public.fin_plans$q$) and t_cannot(pg_temp.ins('x', 'quarter', 31, '2027-01-31', null)));
 reset role;
 select t_fe('итог в базе: Налог — месячный, Аренда — месячная 5-го до 05.06.2027, Домен и Лицензия — годовые',
   (select string_agg(title || ':' || every || ':' || coalesce(day_of_month::text, '-') || ':' || coalesce(ends_on::text, '-'), ',' order by title)

@@ -2,7 +2,7 @@
 
    Посчитано на бумаге.
    [A] Раз в квартал, первый платёж 31.01.2027, 31-го: в 2027 году — 31.01, 30.04 (в апреле 30 дней), 31.07, 31.10.
-       До первого платежа (октябрь–декабрь 2026) — ни одной даты.
+       До первого платежа (октябрь–декабрь 2026) — ни одной даты. С 01.02.2027 (не в месяц платежа) — 30.04, 31.07, 31.10.
    [B] Раз в год, первый платёж 15.03.2026, последний не позже 31.12.2028: с 2026 по 2029 — 15.03.2026, 15.03.2027,
        15.03.2028; в 2029-м платежа нет (договор закончился).
    [C] Раз в месяц, 10-го, последний не позже 10.03.2027: январь–июнь 2027 — 10.01, 10.02, 10.03.
@@ -16,7 +16,13 @@
        следующем месяце: в этом месяце платежа по плану нет → ждём 0 (а не «≈ 5 000 000» по договору), в строке —
        дата следующего платежа.
    [I] «Что повторится» на следующий месяц: месячный план «Аренда» есть, квартальный, у которого платёж через
-       два месяца, — нет. */
+       два месяца, — нет.
+   [J] Мастер «Экономика проекта» у проекта с квартальным приходом: квартальный в мастер не берётся (приход
+       мастера — новый, без id), сказано «Есть ещё 1 платёж раз в квартал…»; после «Сохранить» квартальный не
+       переписан — записан один новый приход без id.
+   [K] Правка квартального плана: в «Один раз» — первый платёж (starts_on) стёрт; в «Каждый месяц» — тоже.
+   [L] «Приход» прошлого месяца: месячный договор 5 000 000, правило заведено сегодня (created_at), оплат не было —
+       ждём «≈ 5 000 000» по договору, как до квартальных платежей, а не 0. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -36,6 +42,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const q = { id: 'q', flow: 'in', title: 'Квартал', amount: 15000000, every: 'quarter', day_of_month: 31, starts_on: '2027-01-31' };
     out.A = finPlanDates(q, '2027-01-01', '2027-12-31').join(',');
     out.A0 = finPlanDates(q, '2026-10-01', '2026-12-31').join(',');
+    out.A2 = finPlanDates(q, '2027-02-01', '2027-12-31').join(',');
     out.B = finPlanDates({ id: 'y', flow: 'out', title: 'Домен', amount: 100, every: 'year', day_of_month: 15, starts_on: '2026-03-15', ends_on: '2028-12-31' },
       '2026-01-01', '2029-12-31').join(',');
     out.C = finPlanDates({ id: 'm', flow: 'out', title: 'Аренда', amount: 100, every: 'month', day_of_month: 10, ends_on: '2027-03-10' },
@@ -101,10 +108,39 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     finNextOpen(); await sleep(40);
     out.I = ((window._FINNEXT && window._FINNEXT.rows) || []).map(r => r.title).join(',');
     finClose();
+
+    // [J] мастер «Экономика проекта»
+    window.FINP = [{ id: 'pq', flow: 'in', title: 'Клиент Квартал', amount: 15000000, every: 'quarter', day_of_month: 5, starts_on: n1, project_id: 'P1' }];
+    const sv = []; window.tFinSavePlan = async row => { sv.push(row); };
+    finEcoOpen('P1'); await sleep(40);
+    out.Jinc = window._FINECO && window._FINECO.inc.id; out.Jother = window._FINECO && window._FINECO.other;
+    out.Jtxt = ((document.getElementById('ov-fin') || {}).textContent || '').replace(/\s+/g, ' ');
+    finEcoSave(); await sleep(60);
+    out.J = sv.map(r => (r.id || 'new') + ':' + r.flow + ':' + (r.every || '')).join(',');
+    finClose();
+
+    // [K] правка квартального
+    window.FINP = [{ id: 'k1', flow: 'out', title: 'Налог', amount: 2000000, every: 'quarter', day_of_month: 31, starts_on: '2027-03-31' }];
+    saved = null; window.tFinSavePlan = async row => { saved = row; };
+    finPlanEdit('k1'); await sleep(80); _finFill('fnx-p-ev', 'once'); await sleep(30); setD('fnx-p-dd', '2027-01-15');
+    finPlanSave('k1'); await sleep(50);
+    out.K1 = saved && { every: saved.every, st: saved.starts_on, due: saved.due_date };
+    saved = null;
+    finPlanEdit('k1'); await sleep(80); _finFill('fnx-p-ev', 'month'); await sleep(30);
+    finPlanSave('k1'); await sleep(50);
+    out.K2 = saved && { every: saved.every, st: saved.starts_on, day: saved.day_of_month };
+    finClose();
+
+    // [L] «Приход» прошлого месяца, месячный договор заведён сегодня
+    window.FINP = [{ id: 'pm', flow: 'in', title: 'Клиент Квартал', amount: 5000000, every: 'month', day_of_month: 5, project_id: 'P1', created_at: new Date().toISOString() }];
+    window._FINOFF = -1; window._FN2TAB = 'in'; renderFinance(); await sleep(60);
+    const hl = ((document.querySelector('#content-ag #fn2-panel') || {}).textContent || '').replace(/\s+/g, ' ');
+    const wl = hl.match(/ждём ([\d ]+)/); out.Lwait = wl ? wl[1].trim() : '';
+    window._FINOFF = 0;
     return out;
   });
   ok('[A] раз в квартал с 31.01.2027: 31.01, 30.04, 31.07, 31.10; до первого платежа — ни одной даты',
-    U.A === '2027-01-31,2027-04-30,2027-07-31,2027-10-31' && U.A0 === '', [U.A, U.A0]);
+    U.A === '2027-01-31,2027-04-30,2027-07-31,2027-10-31' && U.A0 === '' && U.A2 === '2027-04-30,2027-07-31,2027-10-31', [U.A, U.A0, U.A2]);
   ok('[B] раз в год с 15.03.2026 до конца 2028: 15.03.2026, 15.03.2027, 15.03.2028 — в 2029-м нет',
     U.B === '2026-03-15,2027-03-15,2028-03-15', U.B);
   ok('[C] каждый месяц 10-го до 10.03.2027: январь, февраль, март', U.C === '2027-01-10,2027-02-10,2027-03-10', U.C);
@@ -117,6 +153,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('[H] «Приход»: квартальный платёж в следующем месяце — в этом ждём 0, в строке — дата следующего платежа',
     U.Hwait === '0' && U.Hrow.includes(U.Hday), [U.Hwait, U.Hrow, U.Hday]);
   ok('[I] «Что повторится» в следующем месяце: аренда — да, квартальный налог через два месяца — нет', U.I === 'Аренда', U.I);
+  ok('[J] мастер «Экономика проекта» квартальный не берёт и не переписывает в ежемесячный, но говорит о нём',
+    U.Jinc === null && U.Jother === 1 && /Есть ещё 1 платёж раз в квартал/.test(U.Jtxt) && U.J === 'new:in:month', [U.Jinc, U.Jother, U.J]);
+  ok('[K] квартальный, переделанный в разовый или месячный, теряет дату первого платежа',
+    U.K1 && U.K1.every === 'once' && U.K1.st === null && U.K1.due === '2027-01-15' && U.K2 && U.K2.every === 'month' && U.K2.st === null && U.K2.day === 31, [U.K1, U.K2]);
+  ok('[L] прошлый месяц, месячный договор заведён позже — ждём ≈ 5 000 000 по договору, а не 0', U.Lwait === '5 000 000', U.Lwait);
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
