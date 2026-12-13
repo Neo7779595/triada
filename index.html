@@ -70915,25 +70915,22 @@ window.kpiFetchTeams = async () => {
 };
 
 /* ═══ Права ═══ */
+/* Владелец или директор своего агентства, не в архиве — управляют KPI агентства одинаково (решение владельца
+   2026-12-13). Как kpi_is_head() в базе: экран — удобство, отсекает RLS. */
+const _kpiMe = () => (typeof window.tMe === 'function' && window.tMe()) || null;   // = ME; пробы подменяют tMe
+const kpiIsHead = () => { const me = _kpiMe();
+  return !!me && !me.archived_at && !!me.agency_id && (me.role === 'agency_owner' || (me.role === 'member' && !!me.is_director)); };
 window.kpiCan = (action, scopeKind, scopeId) => {
-  if(!ME) return false;
-  if (ME.role === 'agency_owner') return true;
+  const me = _kpiMe();
+  if(!me) return false;
+  if (kpiIsHead()) return true;
   if (scopeKind === 'project' && scopeId){
     const p = (typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===scopeId);
-    if (p && p.lead_id === ME.id) return true;
-    if (p && Array.isArray(p.leads) && p.leads.includes(ME.id)) return true;
+    if (p && p.lead_id === me.id) return true;
+    if (p && Array.isArray(p.leads) && p.leads.includes(me.id)) return true;
   }
-  // Тим-лид может ставить цели/риски для своей команды
-  if (scopeKind === 'team' && scopeId){
-    const teams = window._kpiTeams || [];
-    const t = teams.find(x => x.id === scopeId);
-    if (t && Array.isArray(t.team_members)) {
-      const isLead = t.team_members.some(m =>
-        m.member_id === ME.id && !m.left_at && (m.role_in_team === 'lead' || m.role_in_team === 'pm')
-      );
-      if (isLead) return true;
-    }
-  }
+  /* тимлиду отдельной ветки нет: в базе (kpi_targets, kpi_risks) лидер команды прав не получает — только выданное
+     право с областью «команда» */
   const perms = window.MY_KPI_PERMS || [];
   return perms.some(r =>
     (!r.scope_kind || r.scope_kind === scopeKind) &&
@@ -72051,9 +72048,9 @@ window._kpiRenderPeriodBar = () => {
     bar.innerHTML = `<button class="kpi-cta" onclick="kpiCreateDefaultPeriod()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Создать первый KPI-период</button>`;
     return;
   }
-  const statusL = { active:'активный', planning:'планирование', closed:'закрыт' }[cur.status] || cur.status;
+  const statusL = { active:'активный', planning:'планирование', closed:'закрыт' }[cur.status] || escH(cur.status);
   const dc = { active:'var(--pos)', planning:'var(--violet)', closed:'var(--txt-3)' }[cur.status] || 'var(--txt-3)';
-  const opts = st.periods.map(p => [p.id, `${escH(p.name)} · ${{active:'активный',planning:'план.',closed:'закрыт'}[p.status]||p.status}`]);
+  const opts = st.periods.map(p => [p.id, `${escH(p.name)} · ${{active:'активный',planning:'план.',closed:'закрыт'}[p.status]||escH(p.status)}`]);
   opts.push(['__new', '+ Новый период (текущий месяц)']);
   const ddHTML = _ddSel('kpi-period-sel', opts, cur.id, (v) => {
     if (v === '__new') return kpiCreateDefaultPeriod();
@@ -72508,12 +72505,12 @@ window._kpiRenderRMP = (period) => {
               ${canEdit?`<div class="kpi-risk-act"><span class="kpi-help" style="cursor:pointer" title="Открыть меню" onclick="kpiRiskMenu('${r.id}',event)">⋯</span></div>`:''}
             </div>
             ${r.description?`<div class="kpi-risk-desc">${escH(r.description)}</div>`:''}
-            ${r.mitigation?`<div class="kpi-risk-mit"><b>План:</b> ${r.mitigation}</div>`:''}
+            ${r.mitigation?`<div class="kpi-risk-mit"><b>План:</b> ${escH(r.mitigation)}</div>`:''}
             <div class="kpi-risk-meta">
-              ${r.due_date?`<span>до <b>${r.due_date}</b></span>`:''}
-              ${r.owner_id?`<span>ответственный: <b>${_kpiMemberName(r.owner_id)}</b></span>`:''}
-              <span>источник: ${{alert:'алерт',manual:'вручную',trend:'тренд',forecast:'прогноз'}[r.source]||r.source}</span>
-              <span style="color:var(--txt-3)">${(r.scope_kind||'agency')}${r.scope_id?' · '+(r.scope_kind==='member'?_kpiMemberName(r.scope_id):r.scope_id.slice(0,6)):''}</span>
+              ${r.due_date?`<span>до <b>${escH(r.due_date)}</b></span>`:''}
+              ${r.owner_id?`<span>ответственный: <b>${escH(_kpiMemberName(r.owner_id))}</b></span>`:''}
+              <span>источник: ${{alert:'алерт',manual:'вручную',trend:'тренд',forecast:'прогноз'}[r.source]||escH(r.source)}</span>
+              <span style="color:var(--txt-3)">${escH(r.scope_kind||'agency')}${r.scope_id?' · '+escH(r.scope_kind==='member'?_kpiMemberName(r.scope_id):String(r.scope_id).slice(0,6)):''}</span>
             </div>
           </div>`;
       }).join('')}
@@ -72595,7 +72592,8 @@ window._kpiHasSnapshotToday = async (scopeKind, scopeId, metricKey) => {
 
 /* Массовое сохранение снапшотов для всех member scope + agency */
 window.kpiSaveSnapshotsAll = async () => {
-  if(!SB || !ME) return { saved:0, skipped:0 };
+  /* снимки агентства пишут владелец и директор (ksnap_write): у остальных база откажет — и не пытаемся */
+  if(!SB || !kpiIsHead()) return { saved:0, skipped:0 };
   const now = new Date();
   const toISO = now.toISOString();
   const fromISO = new Date(now.getTime() - 7*86400000).toISOString();
@@ -72889,7 +72887,8 @@ window._kpiRenderForecast = (period, grid) => {
 
 /* ── СКАНЕР АЛЕРТОВ ── */
 window.kpiScanAlerts = async (period) => {
-  if(!SB || !ME) return { raised:0 };
+  /* оповещения пишут владелец и директор (kalert_write): у остальных база откажет — и не пытаемся */
+  if(!SB || !kpiIsHead()) return { raised:0 };
   const st = _kpiState;
   const TM = (typeof TEAM!=='undefined'?TEAM:[]).filter(m => (m.role||'member')==='member');
   const metrics = ['cycle_time','ontime_rate','rework_rate','throughput_w','review_response'];
@@ -72944,7 +72943,7 @@ window._kpiBlkMonitor = async (period) => {
     <div class="kpi-body-head">
       <div class="kpi-body-h">Мониторинг · алерты</div>
       <div class="kpi-body-sub">Автоматические сигналы отклонений: ниже минимума, отстаём от темпа, нет данных. Дедуп по scope + метрика — один алерт не размножается.</div>
-      <button class="kpi-cta" style="padding:7px 12px;font-size:12px" onclick="kpiScanNow()">Пересканировать</button>
+      ${kpiIsHead()?`<button class="kpi-cta" style="padding:7px 12px;font-size:12px" onclick="kpiScanNow()">Пересканировать</button>`:''}
     </div>
     <div id="kpi-mon-content" class="kpi-empty">Сканируем…</div>
   `;
@@ -72957,6 +72956,7 @@ window._kpiBlkMonitor = async (period) => {
 
 window.kpiScanNow = async () => {
   const period = _kpiState.periods.find(p=>p.id===_kpiState.periodId); if(!period) return;
+  if (!kpiIsHead()){ if (typeof toast==='function') toast('Сканируют оповещения владелец и директор'); return; }
   const r = await kpiScanAlerts(period);
   if (typeof toast==='function') toast(`Найдено ${r.raised} сигналов`);
   await _kpiRenderMonitor(period);
@@ -72982,12 +72982,12 @@ window._kpiRenderMonitor = async (period) => {
           <div class="kpi-alert">
             <div class="kpi-alert-l"><span class="kpi-risk-sev" style="background:${sc}22;color:${sc};border:1px solid ${sc}44">${sl}</span></div>
             <div class="kpi-alert-b">
-              <div class="kpi-alert-t">${a.message}</div>
-              <div class="kpi-alert-m">${nm} · ${ml} · ${kindL[a.kind]||a.kind} · с ${new Date(a.first_seen_at).toLocaleDateString('ru')}</div>
+              <div class="kpi-alert-t">${escH(a.message)}</div>
+              <div class="kpi-alert-m">${escH(nm)} · ${escH(ml)} · ${kindL[a.kind]||escH(a.kind)} · с ${new Date(a.first_seen_at).toLocaleDateString('ru')}</div>
             </div>
             <div class="kpi-alert-r">
-              <button class="kpi-alert-btn" onclick="kpiAckAlert('${a.id}')">✓ Понял</button>
-              ${a.metric_key ? `<button class="kpi-alert-btn" onclick="kpiAlertToRisk('${a.id}')" title="Создать риск из алерта">↳ В риски</button>` : ''}
+              ${kpiIsHead()?`<button class="kpi-alert-btn" onclick="kpiAckAlert('${a.id}')">✓ Понял</button>`:''}
+              ${a.metric_key && kpiCan('edit_risks', a.scope_kind, a.scope_id) ? `<button class="kpi-alert-btn" onclick="kpiAlertToRisk('${a.id}')" title="Создать риск из алерта">↳ В риски</button>` : ''}
             </div>
           </div>`;
       }).join('')}
@@ -73553,12 +73553,12 @@ window._kpiRenderRMP = (period) => {
               ${canEdit?`<div class="kpi-risk-act"><span class="kpi-help" style="cursor:pointer" title="Меню" onclick="kpiRiskMenu('${r.id}',event)">⋯</span></div>`:''}
             </div>
             ${r.description?`<div class="kpi-risk-desc">${escH(r.description)}</div>`:''}
-            ${r.mitigation?`<div class="kpi-risk-mit"><b>План:</b> ${r.mitigation}</div>`:''}
+            ${r.mitigation?`<div class="kpi-risk-mit"><b>План:</b> ${escH(r.mitigation)}</div>`:''}
             <div class="kpi-risk-meta">
-              ${r.due_date?`<span>до <b>${r.due_date}</b></span>`:''}
-              ${r.owner_id?`<span>ответственный: <b>${_kpiMemberName(r.owner_id)}</b></span>`:''}
-              <span>источник: ${{alert:'алерт',manual:'вручную',trend:'тренд',forecast:'прогноз'}[r.source]||r.source}</span>
-              <span style="color:var(--txt-3)">${r.scope_kind}</span>
+              ${r.due_date?`<span>до <b>${escH(r.due_date)}</b></span>`:''}
+              ${r.owner_id?`<span>ответственный: <b>${escH(_kpiMemberName(r.owner_id))}</b></span>`:''}
+              <span>источник: ${{alert:'алерт',manual:'вручную',trend:'тренд',forecast:'прогноз'}[r.source]||escH(r.source)}</span>
+              <span style="color:var(--txt-3)">${escH(r.scope_kind)}</span>
             </div>
           </div>`;
       }).join('')}
@@ -73715,7 +73715,8 @@ window._kpiRenderStats = (period, grid) => {
 
 /* ── Мониторинг · сканер обновлён для всех scope ── */
 window.kpiScanAlerts = async (period) => {
-  if(!SB || !ME) return { raised:0 };
+  /* оповещения пишут владелец и директор (kalert_write): у остальных база откажет — и не пытаемся */
+  if(!SB || !kpiIsHead()) return { raised:0 };
   const st = _kpiState;
   const scopes = ['member','team','project','agency'];
   let raised = 0;
@@ -73848,7 +73849,7 @@ window._kpiSetRenderPeriods = async () => {
   const cont = document.getElementById('kpi-set-content'); if(!cont) return;
   const st = _kpiState;
   const periods = st.periods.slice().sort((a,b) => a.start_date < b.start_date ? 1 : -1);
-  const canManage = kpiCan('close_period', 'agency', null) || (ME && ME.role === 'agency_owner');
+  const canManage = kpiCan('close_period', 'agency', null);
   const statLabel = { active:['активный','var(--pos)'], planning:['планирование','var(--violet)'], closed:['закрыт','var(--txt-3)'] };
   cont.innerHTML = `
     <div class="kpi-set-head">
@@ -73867,7 +73868,7 @@ window._kpiSetRenderPeriods = async () => {
             return `
               <tr>
                 <td style="font-weight:600">${escH(p.name)}</td>
-                <td><span class="kpi-tag">${{week:'нед.',month:'мес.',quarter:'квартал',custom:'своё'}[p.kind]||p.kind}</span></td>
+                <td><span class="kpi-tag">${{week:'нед.',month:'мес.',quarter:'квартал',custom:'своё'}[p.kind]||escH(p.kind)}</span></td>
                 <td class="num">${p.start_date}</td>
                 <td class="num">${p.end_date}</td>
                 <td class="num">${p.baseline_window_days} дн</td>
@@ -73944,17 +73945,18 @@ window.kpiResetWeights = () => {
 /* ── ПРАВА ── */
 window._kpiSetRenderPermissions = async () => {
   const cont = document.getElementById('kpi-set-content'); if(!cont) return;
-  if (!ME || ME.role !== 'agency_owner'){
-    cont.innerHTML = `<div class="kpi-empty"><h4>Только владелец агентства</h4><p>Раздача KPI-прав доступна только пользователю с ролью owner.</p></div>`;
+  const me = _kpiMe();
+  if (!kpiIsHead()){
+    cont.innerHTML = `<div class="kpi-empty"><h4>Только владелец или директор</h4><p>Раздавать права на KPI могут владелец агентства и директор.</p></div>`;
     return;
   }
   cont.innerHTML = `<div class="kpi-empty">Загружаем права…</div>`;
-  const { data: perms } = await SB.from('kpi_permissions').select('*').eq('agency_id', ME.agency_id);
+  const { data: perms } = await SB.from('kpi_permissions').select('*').eq('agency_id', me.agency_id);
   const permMap = {};
   (perms||[]).forEach(r => { permMap[r.member_id] = r; });
   const TM = (typeof TEAM!=='undefined'?TEAM:[]).filter(m => (m.role||'member')==='member');
   cont.innerHTML = `
-    <div class="kpi-set-desc">Отметьте, кому доверяете отдельные права по KPI. Владелец и PM проекта имеют полный доступ по умолчанию — здесь только дополнительные роли.</div>
+    <div class="kpi-set-desc">Отметьте, кому доверяете отдельные права по KPI. Владелец, директор и PM проекта имеют полный доступ по умолчанию — здесь только дополнительные роли.</div>
     <div class="kpi-tblwrap">
       <table class="kpi-table">
         <thead><tr>
