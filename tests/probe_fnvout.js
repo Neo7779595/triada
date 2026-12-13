@@ -6,10 +6,10 @@
      «Видео · Оператор Умар» 4 000 000 — статья «Подрядчики».
    Декабрь: оплачены Claude и Vercel (1 декабря, по плану); отменённая «Аренда» 2 000 000 не считается.
    Посчитано на бумаге:
-     [С] план 1,35 + 0,9 + 4 = 6 250 000, «2 статьи · из регулярных платежей»;
+     [С] план 1,35 + 0,9 + 4 = 6 250 000, «2 статьи · всё из регулярных платежей»;
          потрачено 2 250 000, 2,25 / 6,25 = 36% → «36% плана · 2 оплаты»;
          осталось оплатить 4 000 000 — «1 платёж до конца месяца»;
-         сегодня к оплате (срок прошёл или сегодня) 4 000 000 — «Видео · Оператор Умар · срок 1 дек».
+         сегодня к оплате (срок прошёл или сегодня) 4 000 000 — «Видео · Оператор Умар · 1 дек».
          Полоса: Claude 1,35 / 6,25 = 21,6%, Vercel 14,4%, не оплачено 64%;
          легенда «Claude · 1 350 000», «Vercel · 900 000», «ещё не оплачено · 4 000 000».
      [Т] статьи по потраченному: «Софт и подписки» | «Подрядчики».
@@ -26,8 +26,20 @@
      [К] «Как вносить» — три шага.
      [$] курс 12 500: 4 000 000 / 12 500 = $320 → «Оплатить $320»; слова «сум» нет.
      [Чт] только просмотр: ни одной кнопки в таблице и в платежах, «+ Статьи» нет; неоплаченный — «не оплачено».
-     [Кв] из конверта «Налоги» потрачено 500 000 расходом его статьи — в расходы не входит, заметка об этом на месте.
-   ОБЩЕЕ: числа — Onest; кругов нет; на 1280 ничего не обрезано — и при суммах ×10. */
+     [Кв] из конверта «Налоги» потрачено 500 000 расходом его статьи — в расходы не входит: «Потрачено» прежние 2 250 000
+          («2 оплаты»), в полосе этих денег нет, заметка об этом на месте.
+     [Б] ещё три траты в декабре: «Такси» 300 000 без плана и без проекта; «Софт и подписки» 100 000 без отметки плана
+         и без проекта; часть «Видео» 1 500 000 по плану. Тогда:
+         статьи по потраченному: Софт 2 350 000 | Подрядчики 1 500 000 | Такси 300 000;
+         Софт — «на проекты и общий», потрачено 2,35 / 2,25 = 104%, осталось 0 «перерасход 100 000», «✓ Всё оплачено»;
+         Подрядчики — потрачено 1,5 / 4 = 37,5 → 38%, осталось 2 500 000 «просрочка 12 дн.», «Оплатить 2,5 млн»;
+         Такси — «общий» · «вне плана», плана нет, осталось «—» «вне плана», кнопки нет;
+         потрачено 2,25 + 0,1 + 1,5 + 0,3 = 4 150 000, 4,15 / 6,25 = 66,4 → «66% плана · 5 оплат»; осталось 2 500 000;
+         легенда «Claude · 1 350 000 | Vercel · 900 000 | Оператор Умар · 1 500 000 | вне плана · 400 000 |
+         ещё не оплачено · 2 500 000»; «Общие» — Софт и Такси; итого «на проекты и общие», к оплате 2 500 000.
+     [Пр] ноябрь: «Не оплачено за месяц» 4 000 000 «без оплаты: 1 платёж»; у «Подрядчиков» — «не оплачено».
+     [Тл] телефон (358): у платежа на название не меньше 150 px, сумма не наезжает на название.
+   ОБЩЕЕ: числа — Onest; кругов нет; на 1280 ничего не обрезано и таблица без прокрутки вбок — и при суммах ×10. */
 const { chromium } = require('playwright');
 const { seed } = require('./_finactions_lib');
 let pass = 0, fail = 0;
@@ -74,8 +86,8 @@ const flat = s => String(s || '').replace(/\s/g, '');
   ok('расходы: сводка, статьи, затем регулярные платежи и «Как вносить»', D && D.order.join('|') === 'fnv-osum|fnv-out|fnv-obot', D && D.order);
   ok('[С] плитки: План на декабрь 6 250 000 · Потрачено 2 250 000 · Осталось оплатить 4 000 000 · Сегодня к оплате 4 000 000',
     D.tiles.map(x => x.l).join('|') === 'План на декабрь|Потрачено|Осталось оплатить|Сегодня к оплате' && D.tiles.map(x => flat(x.v)).join('|') === '6250000|2250000|4000000|4000000', D.tiles);
-  ok('[С] подписи: «2 статьи · из регулярных платежей», «36% плана · 2 оплаты», «1 платёж до конца месяца», «Видео · Оператор Умар · срок 1 дек»',
-    D.tiles.map(x => x.s).join('|') === '2 статьи · из регулярных платежей|36% плана · 2 оплаты|1 платёж до конца месяца|Видео · Оператор Умар · срок 1 дек', D.tiles.map(x => x.s));
+  ok('[С] подписи: «2 статьи · всё из регулярных платежей», «36% плана · 2 оплаты», «1 платёж до конца месяца», «Видео · Оператор Умар · 1 дек»',
+    D.tiles.map(x => x.s).join('|') === '2 статьи · всё из регулярных платежей|36% плана · 2 оплаты|1 платёж до конца месяца|Видео · Оператор Умар · 1 дек', D.tiles.map(x => x.s));
   ok('[С] полоса: Claude 21,6% · Vercel 14,4% · не оплачено 64%',
     D.segs.length === 3 && Math.round(D.segs[0].w * 10) === 216 && Math.round(D.segs[1].w * 10) === 144 && Math.round(D.segs[2].w) === 64 && /unpaid/.test(D.segs[2].c), D.segs);
   ok('[С] легенда: «Claude · 1 350 000», «Vercel · 900 000», «ещё не оплачено · 4 000 000»',
@@ -140,24 +152,82 @@ const flat = s => String(s || '').replace(/\s/g, '');
     FINX.ops = ops0.concat([{ id: 'kv1', op_date: '2026-12-10', kind: 'expense', amount: 500000, account_id: 'card', category: 'Налоги', created_at: '2026-12-10T06:00:00Z' }]);
     window.FINM = m0.concat([{ id: 'mP', period: _fn2AddMon(finToday().slice(0, 8) + '01', -1), income: 16000000, expense: 2250000, rest: 13750000, closed_at: '2026-11-30T20:00:00Z', undone_at: null,
       distributed: { v: 2, base: 12750000, rows: [{ env: 'eT', kind: 'keep', name: 'Налоги', amount: 637500 }], given: 637500, active: 12112500 } }]);
-    renderFinance(); const n = (document.querySelector('#fn2-panel .fnv-out .fnv-envout') || {}).textContent || '';
-    FINX.ops = ops0; window.FINM = m0; renderFinance(); return n.replace(/\s+/g, ' ').trim(); });
-  ok('[Кв] трата из конверта «Налоги» 500 000 — заметка «Из конвертов потрачено 500 000 — в расходы не входит»', /Из конвертов потрачено 500 000/.test(KV) && /в расходы не входит/.test(KV), KV);
+    renderFinance(); const r = document.querySelector('#fn2-panel'), n = (r.querySelector('.fnv-out .fnv-envout') || {}).textContent || '';
+    const sp = Array.from(r.querySelectorAll('.fnv-osum .fnv-kc'))[1], lg = Array.from(r.querySelectorAll('.fnv-osum .fnv-lg2 > span')).map(e => e.textContent.replace(/\s+/g, ' ').trim());
+    const out = { n: n.replace(/\s+/g, ' ').trim(), v: sp ? sp.querySelector('.fn2-big').textContent.trim() : '', s: sp ? sp.querySelector('.fnv-ks').textContent.trim() : '', lg };
+    FINX.ops = ops0; window.FINM = m0; renderFinance(); return out; });
+  ok('[Кв] трата из конверта «Налоги» 500 000 — заметка «Из конвертов потрачено 500 000 — в расходы не входит»', /Из конвертов потрачено 500 000/.test(KV.n) && /в расходы не входит/.test(KV.n), KV);
+  ok('[Кв] «Потрачено» прежние 2 250 000 «36% плана · 2 оплаты», в полосе денег конверта нет',
+    flat(KV.v) === '2250000' && KV.s === '36% плана · 2 оплаты' && !KV.lg.some(x => /500 000|Налог/.test(x)), KV);
 
+  const B = await page.evaluate(() => { const o0 = FINX.ops;
+    FINX.ops = o0.concat([
+      { id: 'b1', op_date: '2026-12-05', kind: 'expense', amount: 300000, account_id: 'cash', category: 'Такси', created_at: '2026-12-05T06:00:00Z' },
+      { id: 'b2', op_date: '2026-12-06', kind: 'expense', amount: 100000, account_id: 'card', category: 'Софт и подписки', created_at: '2026-12-06T06:00:00Z' },
+      { id: 'b3', op_date: '2026-12-07', kind: 'expense', amount: 1500000, account_id: 'card', project_id: 'MP', plan_id: 'pU', plan_period: '2026-12-01', category: 'Подрядчики', created_at: '2026-12-07T06:00:00Z' }]);
+    renderFinance(); const r = document.querySelector('#fn2-panel'); const t = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+    const rows = Array.from(r.querySelectorAll('.fnv-out tbody tr[data-k]')).map(tr => ({ n: t(tr.querySelector('.fnv-pn')), c: Array.from(tr.children).map(td => { const c = td.querySelector('.fnv-c2'); return c ? [t(c.children[0]), t(c.children[1])] : [t(td)]; }), done: t(tr.querySelector('.fnv-done')), b: Array.from(tr.querySelectorAll('button:not(.fn2-rb)')).map(t) }));
+    const tiles = Array.from(r.querySelectorAll('.fnv-osum .fnv-kc')).map(e => [t(e.querySelector('.fn2-big')), t(e.querySelector('.fnv-ks'))]);
+    const lg = Array.from(r.querySelectorAll('.fnv-osum .fnv-lg2 > span')).map(t);
+    fnvOutFilter('ag'); const ag = Array.from(document.querySelectorAll('#fn2-panel .fnv-out tbody tr[data-k]')).filter(x => !x.hidden).map(x => t(x.querySelector('.fnv-pn')));
+    fnvOutFilter('all'); const foot = Array.from(document.querySelectorAll('#fn2-panel .fnv-out tfoot .fnv-c2')).map(c => t(c.children[0]));
+    FINX.ops = o0; renderFinance(); return { rows, tiles, lg, ag, foot }; });
+  const bs = B.rows[0] || { c: [] }, bp = B.rows[1] || { c: [], b: [] }, bt = B.rows[2] || { c: [], b: [] };
+  ok('[Б] статьи: Софт и подписки | Подрядчики | Такси', B.rows.map(x => x.n).join('|') === 'Софт и подписки|Подрядчики|Такси', B.rows.map(x => x.n));
+  ok('[Б] Софт: «на проекты и общий», 104%, осталось 0 «перерасход 100 000», «✓ Всё оплачено»',
+    (bs.c[1] || [])[0] === 'на проекты и общий' && flat((bs.c[3] || [])[0]) === '2350000' && /104%$/.test((bs.c[3] || [])[1] || '') && (bs.c[4] || []).join('|') === '0|перерасход 100 000' && bs.done === '✓ Всё оплачено', bs);
+  ok('[Б] Подрядчики: 1 500 000 · 38%, осталось 2 500 000 «просрочка 12 дн.», «Оплатить 2,5 млн»',
+    flat((bp.c[3] || [])[0]) === '1500000' && /38%$/.test((bp.c[3] || [])[1] || '') && flat((bp.c[4] || [])[0]) === '2500000' && (bp.c[4] || [])[1] === 'просрочка 12 дн.' && bp.b.indexOf('Оплатить 2,5 млн') >= 0, bp);
+  ok('[Б] Такси: «общий» · «вне плана», плана нет, осталось «—» «вне плана», кнопки нет',
+    (bt.c[1] || []).join('|') === 'общий|вне плана' && (bt.c[2] || [])[0] === '—' && (bt.c[4] || []).join('|') === '—|вне плана' && bt.b.length === 0 && !bt.done, bt);
+  ok('[Б] плитки: потрачено 4 150 000 «66% плана · 5 оплат», осталось 2 500 000',
+    flat((B.tiles[1] || [])[0]) === '4150000' && (B.tiles[1] || [])[1] === '66% плана · 5 оплат' && flat((B.tiles[2] || [])[0]) === '2500000', B.tiles);
+  ok('[Б] легенда: Claude · Vercel · Оператор Умар 1 500 000 · вне плана 400 000 · не оплачено 2 500 000',
+    B.lg.join('|') === 'Claude · 1 350 000|Vercel · 900 000|Оператор Умар · 1 500 000|вне плана · 400 000|ещё не оплачено · 2 500 000', B.lg);
+  ok('[Б] «Общие» — Софт и Такси; итого «на проекты и общие», к оплате 2 500 000',
+    B.ag.join('|') === 'Софт и подписки|Такси' && B.foot[1] === 'на проекты и общие' && flat(B.foot[4]) === '2500000', { ag: B.ag, foot: B.foot });
+
+  const NV = await page.evaluate(() => { window._FINOFF = -1; renderFinance(); const r = document.querySelector('#fn2-panel'); const t = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+    const k = Array.from(r.querySelectorAll('.fnv-osum .fnv-kc'))[2], tr = Array.from(r.querySelectorAll('.fnv-out tbody tr[data-k]')).filter(x => /Подрядчики/.test(x.textContent))[0];
+    const out = { l: k ? t(k.querySelector('.fn2-lb')) : '', v: k ? t(k.querySelector('.fn2-big')) : '', s: k ? t(k.querySelector('.fnv-ks')) : '', w: tr ? t(tr.children[4].querySelector('.fnv-c2').children[1]) : '' };
+    window._FINOFF = 0; renderFinance(); return out; });
+  ok('[Пр] ноябрь: «Не оплачено за месяц» 4 000 000 «без оплаты: 1 платёж», у «Подрядчиков» — «не оплачено»',
+    NV.l === 'Не оплачено за месяц' && flat(NV.v) === '4000000' && NV.s === 'без оплаты: 1 платёж' && NV.w === 'не оплачено', NV);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const PH = await page.evaluate(() => { const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:16px;top:0;width:358px;z-index:99999';
+    document.body.appendChild(host); host.innerHTML = fn2Render();
+    const ps = Array.from(host.querySelectorAll('.fnv-pay')).map(p => { const tt = p.querySelector('.fnv-pay-t').getBoundingClientRect(), a = p.querySelector('.fnv-pay-a').getBoundingClientRect();
+      return { w: Math.round(tt.width), over: a.left < tt.right - 1 && a.top < tt.bottom && a.bottom > tt.top }; });
+    const wide = host.scrollWidth; host.remove(); return { ps, wide }; });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  ok('[Тл] телефон: у платежа на название ≥ 150 px, сумма не наезжает, страница не шире экрана',
+    PH.ps.length === 3 && PH.ps.every(x => x.w >= 150 && !x.over) && PH.wide <= 358, PH);
+
+  const XS = await page.evaluate(() => { const p0 = FINP, o0 = FINX.ops;
+    FINP = p0.concat([{ id: "x'1", title: '<img id=xp src=x onerror="window.__x=1">', flow: 'out', amount: 100000, every: 'month', day_of_month: 1,
+      category: '<img id=xc src=x onerror="window.__x=1">', counterparty: 'a\'b"c<img id=xk src=x>', starts_on: p0[0].starts_on }]); window.FINP = FINP;
+    renderFinance(); const r = document.querySelector('#fn2-panel');
+    const btn = Array.from(r.querySelectorAll('.fnv-pays button')).filter(x => /x'1|x\\'1/.test(x.getAttribute('onclick') || ''))[0];
+    let parsed = null; try { new Function(btn.getAttribute('onclick')); parsed = true; } catch (e) { parsed = false; }
+    const out = { img: r.querySelectorAll('#xp, #xc, #xk, img').length, x: window.__x, parsed, txt: /<img id=xc/.test(r.textContent) };
+    window.FINP = p0; FINX.ops = o0; renderFinance(); return out; });
+  ok('разметка в статье, контрагенте и названии платежа — текстом; «Оплатить» с кавычкой в id — рабочий вызов',
+    XS.img === 0 && XS.x === undefined && XS.parsed === true && XS.txt, XS);
   const G = await page.evaluate(() => { const r = document.querySelector('#fn2-panel');
     return Array.from(r.querySelectorAll('*')).filter(e => { const s = getComputedStyle(e), q = e.getBoundingClientRect(), w = q.width;
       return w >= 4 && w < 40 && Math.abs(w - q.height) <= 2 && parseFloat(s.borderTopLeftRadius) >= w / 2 - 0.5 && s.backgroundColor !== 'rgba(0, 0, 0, 0)'; }).map(e => e.tagName + '.' + e.className).slice(0, 4); });
   ok('кругов нет', G.length === 0, G);
   await page.setViewportSize({ width: 1280, height: 900 });
   const CL = await page.evaluate(async () => { const out = {};
-    const cut = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-t .fnv-c2 > *, #fn2-panel .fnv-t .fnv-sp > *, #fn2-panel .fnv-osum .fn2-big, #fn2-panel .fnv-pay-t, #fn2-panel .fnv-pay-a'))
-      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim()).slice(0, 4);
+    const cut = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-t .fnv-c2 > *, #fn2-panel .fnv-t .fnv-sp > *, #fn2-panel .fnv-osum .fn2-big, #fn2-panel .fnv-pay-t, #fn2-panel .fnv-pay-a, #fn2-panel .fnv-tw'))
+      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className === 'fnv-tw' ? 'таблица шире рамки' : e.textContent.trim()).slice(0, 4);
     renderFinance(); await new Promise(z => setTimeout(z, 30)); out.x1 = cut();
     FINX.ops.forEach(o => { o.amount *= 10; }); FINP.forEach(p => { p.amount *= 10; });
     renderFinance(); await new Promise(z => setTimeout(z, 30)); out.x10 = cut();
     FINX.ops.forEach(o => { o.amount /= 10; }); FINP.forEach(p => { p.amount /= 10; }); renderFinance();
     return out; });
-  ok('на 1280 ничего не обрезано — и при суммах ×10', CL.x1.length === 0 && CL.x10.length === 0, CL);
+  ok('на 1280 ничего не обрезано и таблица без прокрутки вбок — и при суммах ×10', CL.x1.length === 0 && CL.x10.length === 0, CL);
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

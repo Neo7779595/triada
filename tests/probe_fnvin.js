@@ -267,14 +267,14 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('кругов нет ни в приходе, ни в P&L', G.in.length === 0 && G.pl.length === 0, G);
   await page.setViewportSize({ width: 1280, height: 900 });
   const CL = await page.evaluate(async () => { const out = {};
-    const cut = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-t .fnv-c2 > *, #fn2-panel .fnv-t .fnv-sp > *, #fn2-panel .fnv-iv, #fn2-panel .fnv-plsum .fn2-big'))
-      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim()).slice(0, 4);
+    const cut = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-t .fnv-c2 > *, #fn2-panel .fnv-t .fnv-sp > *, #fn2-panel .fnv-iv, #fn2-panel .fnv-plsum .fn2-big, #fn2-panel .fnv-tw'))
+      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className === 'fnv-tw' ? 'таблица шире рамки' : e.textContent.trim()).slice(0, 4);
     for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30)); out[t] = cut(); }
     FINX.ops.forEach(o => { o.amount *= 10; }); FINP.forEach(p => { p.amount *= 10; }); PROJECTS.forEach(p => { p.mrr *= 10; });
     for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30)); out[t + '10'] = cut(); }
     FINX.ops.forEach(o => { o.amount /= 10; }); FINP.forEach(p => { p.amount /= 10; }); PROJECTS.forEach(p => { p.mrr /= 10; });
     return out; });
-  ok('на 1280 надписи в таблицах и суммы в плитках не обрезаны — и при суммах ×10', ['in', 'pl', 'in10', 'pl10'].every(k => CL[k].length === 0), CL);
+  ok('на 1280 надписи в таблицах и суммы в плитках не обрезаны, таблица без прокрутки вбок — и при суммах ×10', ['in', 'pl', 'in10', 'pl10'].every(k => CL[k].length === 0), CL);
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
