@@ -315,3 +315,53 @@ create policy fin_snap_read on public.fin_snapshots for select using ((agency_id
 create policy fin_snap_write on public.fin_snapshots for all using (agency_id = (select public.my_agency())) with check (agency_id = (select public.my_agency()));
 grant all on public.fin_snapshots to authenticated, anon;
 grant usage on sequence public.fin_snapshots_id_seq to authenticated;
+-- Операции, планы, счета, закрытые месяцы и настройки финансов — таблицы и правила как в боевой базе до 20261213010000
+-- (сверено 2026-12-13; rls_member_projects и rls_scope_all создаёт миграция 20261210200000_rls_fast)
+create table if not exists public.fin_ops (
+  id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id) on delete cascade,
+  op_date date, kind text, amount bigint, account_id uuid, category text, project_id uuid, member_id uuid,
+  counterparty text, note text, voided_at timestamptz, plan_id uuid, plan_period date);
+alter table public.fin_ops enable row level security;
+create policy fin_ops_read on public.fin_ops for select using ((agency_id = (select my_agency())) and (select can_view('finance')));
+create policy fin_ops_insert on public.fin_ops for insert with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
+create policy fin_ops_update on public.fin_ops for update using ((agency_id = (select my_agency())) and (select can_edit('finance')))
+  with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
+create policy fin_ops_super_all on public.fin_ops for all using ((select is_super())) with check ((select is_super()));
+grant all on public.fin_ops to authenticated, anon;
+create table if not exists public.fin_plans (
+  id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id) on delete cascade,
+  flow text, title text, amount bigint, every text, day_of_month smallint, category text, project_id uuid, member_id uuid,
+  counterparty text, archived_at timestamptz);
+alter table public.fin_plans enable row level security;
+create policy fin_plans_read on public.fin_plans for select using ((agency_id = (select my_agency())) and (select can_view('finance')));
+create policy fin_plans_write on public.fin_plans for all using ((agency_id = (select my_agency())) and (select can_edit('finance')))
+  with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
+create policy fin_plans_super_all on public.fin_plans for all using ((select is_super())) with check ((select is_super()));
+grant all on public.fin_plans to authenticated, anon;
+create table if not exists public.fin_accounts (
+  id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id) on delete cascade,
+  name text, kind text, opening_balance bigint default 0, archived_at timestamptz);
+alter table public.fin_accounts enable row level security;
+create policy fin_accounts_read on public.fin_accounts for select using ((agency_id = (select my_agency())) and (select can_view('finance')));
+create policy fin_accounts_write on public.fin_accounts for all using ((agency_id = (select my_agency())) and (select can_edit('finance')))
+  with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
+create policy fin_accounts_super_all on public.fin_accounts for all using ((select is_super())) with check ((select is_super()));
+grant all on public.fin_accounts to authenticated, anon;
+create table if not exists public.fin_months (
+  id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id) on delete cascade,
+  period date, income bigint, expense bigint, rest bigint, distributed jsonb, note text, closed_at timestamptz default now(), undone_at timestamptz);
+alter table public.fin_months enable row level security;
+create policy fin_months_read on public.fin_months for select using ((agency_id = (select my_agency())) and (select can_view('finance')));
+create policy fin_months_insert on public.fin_months for insert with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
+create policy fin_months_update on public.fin_months for update using ((agency_id = (select my_agency())) and (select can_edit('finance')))
+  with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
+create policy fin_months_super_all on public.fin_months for all using ((select is_super())) with check ((select is_super()));
+grant all on public.fin_months to authenticated, anon;
+create table if not exists public.fin_settings (
+  agency_id uuid primary key references public.agencies(id) on delete cascade, reserve_pct numeric, owners_pct numeric, charity_pct numeric);
+alter table public.fin_settings enable row level security;
+create policy fin_settings_read on public.fin_settings for select using ((agency_id = (select my_agency())) and (select can_view('finance')));
+create policy fin_settings_write on public.fin_settings for all using ((agency_id = (select my_agency())) and (select can_edit('finance')))
+  with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
+create policy fin_settings_super_all on public.fin_settings for all using ((select is_super())) with check ((select is_super()));
+grant all on public.fin_settings to authenticated, anon;
