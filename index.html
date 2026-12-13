@@ -18525,7 +18525,12 @@ function saveSettings(){
     window.tSavePlatformSettings(patch).then(ok=>{ if(ok) toast('Настройки сохранены'); });
   } else { window.PLATFORM_SETTINGS=Object.assign({}, window.PLATFORM_SETTINGS||{}, patch); toast('Настройки сохранены'); }
 }
-function logoFill(url,letter){if(!url)return letter;const u=String(url).replace(/["'<>]/g,'');return `${letter}<img src="${u}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">`;}
+/* Буква-логотип — projects.logo из базы: её пишет тот, кто правит проект, и в разметку она идёт только текстом.
+   Часть из 47 вызовов экранирует букву сама, часть — нет; поэтому приводим к одному виду: снимаем пять сущностей
+   escH и экранируем ровно один раз — сырое безопасно, уже экранированное не превращается в «&amp;amp;». */
+const _LOGO_ENT={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"};
+function _logoLetter(letter){ return escH(String(letter==null?'':letter).replace(/&(?:amp|lt|gt|quot|#39);/g,m=>_LOGO_ENT[m])); }
+function logoFill(url,letter){const L=_logoLetter(letter);if(!url)return L;const u=String(url).replace(/["'<>]/g,'');return `${L}<img src="${u}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">`;}
 function agEnrichMrr(){
   if(typeof AGENCIES==='undefined' || typeof TARIFFS==='undefined' || !TARIFFS.length) return;
   AGENCIES.forEach(a=>{
@@ -28335,11 +28340,11 @@ function _dDateFull(iso){ if(!iso) return '—'; const d=new Date(iso); return d
 function _dTime(t){ if(!t) return ''; const m=String(t).match(/^(\d{1,2}):(\d{2})/); return m?(m[1].padStart(2,'0')+':'+m[2]):''; }
 function avPreview(id,letter){ const inp=document.getElementById(id), pv=document.getElementById(id+'-pv'); if(!inp||!pv)return; const v=(inp.value||'').trim(); pv.innerHTML = v?`<img src="${v.replace(/"/g,'&quot;')}" style="width:100%;height:100%;object-fit:cover">`:(letter||'?'); }
 function avatarField(id,url,letter){
-  letter=letter||'?';
-  const pv = url?`<img src="${(url||'').replace(/"/g,'&quot;')}" style="width:100%;height:100%;object-fit:cover">`:letter;
+  letter=letter||'?';                                   // буква — projects.logo из базы: в разметку текстом, в onchange — JS-строкой
+  const pv = url?`<img src="${(url||'').replace(/"/g,'&quot;')}" style="width:100%;height:100%;object-fit:cover">`:_logoLetter(letter);
   return `<div style="display:flex;align-items:center;gap:14px">
     <input type="hidden" id="${id}" value="${(url||'').replace(/"/g,'&quot;')}">
-    <input type="file" accept="image/*" id="${id}-file" style="display:none" onchange="if(this.files&&this.files[0])window.tUploadLogo(this.files[0],'${id}','${letter}')">
+    <input type="file" accept="image/*" id="${id}-file" style="display:none" onchange="if(this.files&&this.files[0])window.tUploadLogo(this.files[0],'${id}','${_ddJ(letter)}')">
     <div class="avup" title="Нажми, чтобы загрузить фото" onclick="document.getElementById('${id}-file').click()" style="width:64px;height:64px;border-radius:16px;overflow:hidden;flex:none">
       <div id="${id}-pv" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:var(--accent-dim);color:var(--accent);font-weight:800;font-size:24px">${pv}</div>
       <span class="ovl"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
@@ -66399,7 +66404,7 @@ function _sideQuickRender(){
     const idx=((typeof PROJECTS!=='undefined'&&PROJECTS)||window.PROJECTS||[]).indexOf(p);
     const c=p.color||'#37E6C8';
     const ini=String((p.logo||(p.name||'?')[0])).toUpperCase();
-    const logo=p.logoUrl?'<img src="'+String(p.logoUrl).replace(/"/g,'&quot;')+'" alt="">':(ini);
+    const logo=p.logoUrl?'<img src="'+String(p.logoUrl).replace(/"/g,'&quot;')+'" alt="">':_logoLetter(ini);   // буква — из базы, только текстом
     return '<button class="side-quick-i" onclick="openProject('+idx+')" title="'+_ddA(p.name||'')+'"><span class="logo" style="background:'+c+'22;color:'+c+'">'+logo+'</span><span class="nm">'+_ddH(p.name||'—')+'</span></button>';
   }).join('');
   wrap.innerHTML='<div class="side-quick-h">Активные проекты</div>'+items;
@@ -72312,8 +72317,8 @@ window._kpiRowKey = (r) => (r.id == null ? 'agency' : r.id);
 
 /* Отрисовка аватара строки */
 window._kpiRowAvHTML = (r) => {
-  if (r.avatarUrl) return `<div class="kpi-av" style="background:transparent"><img src="${r.avatarUrl}"></div>`;
-  return `<div class="kpi-av" style="color:${r.color||'var(--accent)'}">${r.initials || '?'}</div>`;
+  if (r.avatarUrl) return `<div class="kpi-av" style="background:transparent"><img src="${escH(r.avatarUrl)}"></div>`;   // адрес и буквы — из базы
+  return `<div class="kpi-av" style="color:${escH(r.color||'var(--accent)')}">${escH(r.initials || '?')}</div>`;
 };
 
 /* Именной блок в первой колонке */
@@ -73339,8 +73344,9 @@ window._kpiIsValidUrl = (s) => typeof s === 'string' && /^https?:\/\//i.test(s.t
 /* ── 2. Универсальный аватар с гарантированным fallback ── */
 window._kpiRowAvHTML = (r) => {
   const url = _kpiIsValidUrl(r.avatarUrl) ? r.avatarUrl : null;
-  if (url) return `<div class="kpi-av"><img src="${url}" loading="lazy" onerror="this.style.display='none';this.parentNode.classList.add('kpi-av-fb');this.parentNode.dataset.i='${(r.initials||'?').replace(/'/g,'')}'"></div>`;
-  return `<div class="kpi-av kpi-av-fb" style="color:${r.color||'var(--accent)'}" data-i="${r.initials||'?'}"></div>`;
+  /* адрес логотипа / фото и буквы — из базы: «https://x/" onerror="…» проходит проверку на https, но не выходит из атрибута */
+  if (url) return `<div class="kpi-av"><img src="${escH(url)}" loading="lazy" onerror="this.style.display='none';this.parentNode.classList.add('kpi-av-fb');this.parentNode.dataset.i='${_ddJ(r.initials||'?')}'"></div>`;
+  return `<div class="kpi-av kpi-av-fb" style="color:${escH(r.color||'var(--accent)')}" data-i="${escH(r.initials||'?')}"></div>`;
 };
 
 /* ── 3. Обновлённые scope-rows: members теперь из БД, projects — валидная логика логотипа ── */
