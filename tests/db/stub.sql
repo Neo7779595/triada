@@ -408,6 +408,8 @@ grant all on public.bot_messages, public.bot_user_memory, public.tg_last_answer 
 create table if not exists public.kpi_periods (
   id uuid primary key default gen_random_uuid(), agency_id uuid not null, name text not null, kind text not null,
   start_date date not null, end_date date not null, status text not null default 'planning', created_by uuid,
+  -- в бою: kpi_periods_kind_check, kpi_periods_status_check
+  check (kind in ('week', 'month', 'quarter', 'custom')), check (status in ('planning', 'active', 'closed')),
   created_at timestamptz not null default now(), closed_at timestamptz, closed_by uuid);
 create table if not exists public.kpi_permissions (
   id uuid primary key default gen_random_uuid(), agency_id uuid not null, member_id uuid not null, scope_kind text, scope_id uuid,

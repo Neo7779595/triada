@@ -46,7 +46,7 @@ language sql stable security definer set search_path to 'public' as $$
 $$;
 create or replace function public.kpi_member_ok(mid uuid) returns boolean
 language sql stable security definer set search_path to 'public' as $$
-  select exists (select 1 from public.profiles p where p.id = mid and p.agency_id = public.my_agency()
+  select public.kpi_actor_ok() and exists (select 1 from public.profiles p where p.id = mid and p.agency_id = public.my_agency()
     and p.role = 'member' and p.archived_at is null)
 $$;
 create or replace function public.kpi_period_ok(pid uuid) returns boolean
