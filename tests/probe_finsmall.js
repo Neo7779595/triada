@@ -46,8 +46,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const out = {};
     window._FN2TAB = 'out'; renderFinance(); await sleep(40);
     const panel = document.querySelector('#content-ag #fn2-panel');
-    out.pays = Array.from(panel.querySelectorAll('.fn2-pay .fn2-t')).map(x => x.firstChild.textContent.trim());
-    out.who = Array.from(panel.querySelectorAll('.fn2-tb tbody tr')).map(tr => tr.children[0].textContent.trim() + ':' + tr.children[1].textContent.trim());
+    // новый вид (docs/design/finance-redesign.md 3.4): платежи — .fnv-pay, «чей расход» — метка и «регулярный» во второй колонке
+    out.pays = Array.from(panel.querySelectorAll('.fnv-pay .fnv-pay-t')).map(x => x.textContent.trim());
+    out.who = Array.from(panel.querySelectorAll('.fnv-out tbody tr[data-k]')).map(tr => tr.querySelector('.fnv-pn').textContent.trim() + ':' + Array.from(tr.children[1].querySelectorAll('.fnv-c2 > *')).map(e => e.textContent.trim()).join(' · '));
     // [9]
     const calls = []; const SBo = window.SB.from;
     window.SB.from = t => { const q = {}; const rec = [];
@@ -93,7 +94,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   ok('[7] две «Разработки» различимы: «Разработка · Claude» и «Разработка · Vercel»',
     U.pays.includes('Разработка · Claude') && U.pays.includes('Разработка · Vercel') && U.pays.includes('Видео · Оператор Умар'), U.pays);
-  ok('[8] неоплаченный план на проект — «Подрядчики: проекты · регулярный»', U.who.includes('Подрядчики:проекты · регулярный'), U.who);
+  ok('[8] неоплаченный план на проект — «Подрядчики: на проекты · регулярный»', U.who.includes('Подрядчики:на проекты · регулярный'), U.who);
   ok('[9] счета — по sort, а при равном sort — по дате заведения', JSON.stringify(U.order) === '["sort","created_at"]', [U.order, U.loadErr]);
   ok('[10] вставка в поле: «1 350 000,00» → 1 350 000 (не 135 000 000), «1500,50» → 1 501, «5,000,000» → 5 000 000, «1.5» → 2',
     JSON.stringify(U.typed) === '[1350000,1501,5000000,2]', U.typed);
