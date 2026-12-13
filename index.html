@@ -50145,13 +50145,23 @@ function fnTgSet(on){
   if(typeof window.tFinTgSet !== 'function'){ toast('Нет соединения с базой'); return; }
   _fnTgBusy = true;
   window.tFinTgSet(!!on).then(r => {
-      if(on) _fnTgCode = r && r.code ? r : null;
+      if(on){ _fnTgCode = r && r.code ? r : null; if(_fnTgCode) fnTgWait(); }
       else { _fnTgCode = null; if(r && r.state) window.FINTG = r.state; toast('Выключено'); }
       if(typeof renderFinance === 'function') renderFinance(); })
     .catch(e => toast('Не получилось: '+((e && e.message) || e)))
     .finally(() => { _fnTgBusy = false; });
 }
 window.fnTgSet = fnTgSet;
+/* Пока код жив, раз в 5 секунд спрашиваем, принял ли его бот: карточка сама станет «Выключить» */
+let _fnTgTimer = null;
+function fnTgWait(){
+  clearTimeout(_fnTgTimer);
+  _fnTgTimer = setTimeout(() => {
+    const c = _fnTgCode; if(!c || Date.parse(c.expires_at||'') < Date.now() || !document.getElementById('fn2-tg') || typeof window.tFinTgState !== 'function') return;
+    window.tFinTgState().then(st => { if(st && st.trusted){ window.FINTG = st; _fnTgCode = null; toast('Telegram подтверждён'); if(typeof renderFinance === 'function') renderFinance(); }
+      else fnTgWait(); }, () => fnTgWait());
+  }, 5000);
+}
 
 function fn2Dash(X, P){
   const off = window._FINOFF||0, today = finToday(), view = P.isNow ? today : finPlus(P.to,1);
@@ -74546,6 +74556,7 @@ window.tFinTgSet = async (on) => {
   const r = await SB.rpc('bot_fin_trust_state'); if (r.error) throw r.error;
   return { state: r.data || null };
 };
+window.tFinTgState = async () => { const r = await SB.rpc('bot_fin_trust_state'); if (r.error) throw r.error; return r.data || null; };
 window.tFinSavePlan = async (row) => {
   const r = Object.assign({}, row), id = r.id; delete r.id;
   if (id) { const q = await SB.from('fin_plans').update(r).eq('id', id); if (q.error) throw q.error; return; }

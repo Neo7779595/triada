@@ -896,12 +896,8 @@ async function handleAIChat(chat: any, fromId: number|string, prof: any, questio
   const tgId = String(fromId);
   /* Деньги — владельцу и директору с финансами, при включённом разделе и с подтверждённого Telegram (finBotGate):
      и сводка, и деньги в обычном контексте. Прошлые ответы о деньгах тому, кому они сейчас закрыты, не подставляем. */
-  const gate = await finBotGate(prof, tgId);
-  const [ctx, history, memory] = await Promise.all([
-    buildContext(prof, gate.ok),
-    fetchHistory(tgId, 20),
-    fetchMemory(tgId),
-  ]);
+  const [gate, history, memory] = await Promise.all([finBotGate(prof, tgId), fetchHistory(tgId, 20), fetchMemory(tgId)]);
+  const ctx = await buildContext(prof, gate.ok);
   const hist = gate.ok ? history : history.filter((h: any) => !(h.meta && h.meta.fin));
   const fin = gate.ok ? await finBotFor(prof, question, hist) : null;
   let ans = await askAI(question, ctx, hist, memory, fin);
@@ -1039,7 +1035,9 @@ serve(async (req) => {
     /* Ждём комментарий к возврату на доработку — следующее обычное сообщение
        в личном чате и есть он. Команды, кнопки меню и коды привязки идут своим путём. */
     /* Код «Деньги в Telegram» из кабинета: подтверждает этот Telegram для ответов о деньгах (bot_fin_trust_redeem) —
-       только если именно он привязан к профилю, которому выдан код */
+       только если именно он привязан к профилю, которому выдан код. Секрет вебхука (trusted) здесь не нужен:
+       подделать отправителя мало — нужен сам код (выдаётся после входа в кабинет, 40 бит, 10 минут), а подмену
+       личного чата отсекает privateMismatch выше. */
     const finCode = chat.type === "private" && fromId ? String(text || "").trim().match(/^FIN-[0-9A-F]{10}$/i) : null;
     if (finCode) {
       const { data: rd, error: rdErr } = await sb.rpc("bot_fin_trust_redeem", { p_code: finCode[0], p_tg: String(fromId) });
