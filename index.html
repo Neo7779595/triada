@@ -74336,7 +74336,25 @@ window.tLoadFin = async () => {
       }
       return { ops, capped };
     };
-    const [ac, op, pl, ow, st, mn, ev, eh, fx] = await Promise.all([
+    /* Кто из совладельцев внёс или взял и сколько получил по распределению — в отдельных таблицах, их база
+       отдаёт только тому, кому видны совладельцы (миграция 20261213060000); остальным — пусто. До миграции
+       таблиц нет — тоже пусто, owner_id тогда лежит в самих операциях. */
+    const ownAll = async (tbl, cols, key) => {
+      const out = []; const N = 1000;
+      for (let i = 0, from = 0; i < 50; i++, from += N) {
+        const r = await SB.from(tbl).select(cols).order(key).range(from, from + N - 1);   // по ключу — страницы без пропусков
+        if (r.error) {
+          /* таблицы ещё нет (до миграции) — «кто» лежит в самих операциях; любой другой сбой — не молчим:
+             иначе вклады ушли бы в «не разнесено» без единого сигнала */
+          if (/^(42P01|PGRST205)$/.test(String(r.error.code || ''))) return [];   // только «нет таблицы»: «нет колонки» — тоже сбой
+          throw r.error;
+        }
+        const d = r.data || []; for (const x of d) out.push(x);
+        if (d.length < N) break;
+      }
+      return out;
+    };
+    const [ac, op, pl, ow, st, mn, ev, eh, fx, opOwn, mnOwn] = await Promise.all([
       SB.from('fin_accounts').select('*').order('sort').order('created_at'),   // у одинакового sort — в порядке заведения, а не как вернёт база
       opsAll(),
       SB.from('fin_plans').select('*').order('day_of_month'),
@@ -74345,11 +74363,17 @@ window.tLoadFin = async () => {
       SB.from('fin_months').select('*').order('period', { ascending: false }),
       SB.from('fin_envelopes').select('*').order('sort'),
       (typeof SB.rpc === 'function' ? SB.rpc('fin_env_owner_share') : Promise.resolve({ data: null })),
-      SB.from('fin_fx_rates').select('day,rate').eq('ccy', 'USD').order('day', { ascending: false }).limit(1000)
+      SB.from('fin_fx_rates').select('day,rate').eq('ccy', 'USD').order('day', { ascending: false }).limit(1000),
+      ownAll('fin_op_owner', 'op_id,owner_id,who', 'op_id'),
+      ownAll('fin_month_owner', 'month_id,rows', 'month_id')   // отметки paid кабинет не читает — их не грузим
     ]);
     if (ac.error) throw ac.error;
     if (op.error) throw op.error;
     const ops = op.ops, capped = op.capped;
+    if (opOwn.length) { const w = {}; opOwn.forEach(x => { if (x && x.op_id) w[x.op_id] = x; });
+      ops.forEach(o => { const x = o && w[o.id]; if (!x) return;
+        if (o.owner_id == null && x.owner_id) o.owner_id = x.owner_id;
+        if (!o.counterparty && x.who) o.counterparty = x.who; }); }   // «Кто» вклада без заведённых совладельцев
     if (capped) console.warn('fin_ops: выгружено 50 000 операций, остаток может быть неполным');
     if (pl.error) throw pl.error;
     window.FINP = pl.data || [];
@@ -74361,6 +74385,16 @@ window.tLoadFin = async () => {
        именно операциями. Отменённые закрытия остаются в таблице — их
        отсекает undone_at, а не удаление. */
     window.FINM = (mn && !mn.error && mn.data) ? mn.data : [];
+    /* строка «Совладельцам» (split) → строки по каждому совладельцу — тому, кому они видны */
+    if (mnOwn.length) { const w = {}; mnOwn.forEach(x => { if (x && x.month_id && Array.isArray(x.rows)) w[x.month_id] = x.rows; });
+      const ord = {}; ((ev && !ev.error && ev.data) || []).forEach((e, i) => { if (e && e.id) ord[e.id] = i; });
+      window.FINM.forEach(m => { const d = m && m.distributed, rows = w[m && m.id];
+        if (!rows || !d || !Array.isArray(d.rows)) return;
+        /* на своё место — в порядке конвертов, как их записало распределение */
+        const at = r => (r && ord[r.env] != null) ? ord[r.env] : 1e6;
+        const all = d.rows.filter(r => !(r && r.env === '__own' && r.split)).concat(rows).map((r, i) => ({ r, i }))
+          .sort((a, b) => (at(a.r) - at(b.r)) || (a.i - b.i)).map(x => x.r);
+        m.distributed = Object.assign({}, d, { rows: all }); }); }
     /* Конверты распределения. До миграции таблицы нет — тогда пусто и вкладка «Распределение» говорит, что
        конверты появятся после обновления базы (распределять без них нечем). Общая доля совладельцев без
        имён — тем, кому совладельцы не видны (у остальных совпадает с видимым). */
