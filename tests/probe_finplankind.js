@@ -86,8 +86,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.FINE = []; window.FINM = []; window.FINS = {}; window.FINEH = null; window.FINFX = []; window._FN2CUR = 'uzs';
     window.FINANCE = { ready: true, projects: [], services: [], tariffs: [], snapshots: [] };
     window._FINOFF = 0; window._FN2TAB = 'in'; renderFinance();
-    const head = (document.querySelector('#content-ag #fn2-panel') || {}).textContent || '';
-    const m = head.replace(/\s+/g, ' ').match(/ждём ([\d ]+)/); out.tab = m ? m[1].trim() : '';
+    // «Ждём» — плитка сводки вкладки (новый вид, docs/design/finance-redesign.md 3.2)
+    out.tab = ((document.querySelector('#content-ag #fn2-panel [data-k="wait"] .fnv-iv') || {}).textContent || '').replace(/^≈\s*/, '').trim();
     return out;
   });
   ok('договор 15 000 000: в зачёт только оплата клиента 5 000 000, вклад собственника — нет; ждём 10 000 000',

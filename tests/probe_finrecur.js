@@ -97,7 +97,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     document.querySelectorAll('#app-ag .nav-i').forEach(n => n.classList.toggle('on', n.dataset.m === 'finance'));
     window._FINOFF = 0; window._FN2TAB = 'in'; renderFinance(); await sleep(60);
     const head = ((document.querySelector('#content-ag #fn2-panel') || {}).textContent || '').replace(/\s+/g, ' ');
-    const w = head.match(/ждём ([\d ]+)/); out.Hwait = w ? w[1].trim() : '';
+    out.Hwait = ((document.querySelector('#content-ag #fn2-panel [data-k="wait"] .fnv-iv') || {}).textContent || '').replace(/^≈\s*/, '').trim();   // «Ждём» — плитка сводки вкладки
     out.Hrow = Array.from(document.querySelectorAll('#content-ag #fn2-panel tr')).map(r => r.textContent.replace(/\s+/g, ' '))
       .filter(t => t.includes('Клиент Квартал'))[0] || '';
     out.Hday = _finDay(n1);
@@ -135,7 +135,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.FINP = [{ id: 'pm', flow: 'in', title: 'Клиент Квартал', amount: 5000000, every: 'month', day_of_month: 5, project_id: 'P1', created_at: new Date().toISOString() }];
     window._FINOFF = -1; window._FN2TAB = 'in'; renderFinance(); await sleep(60);
     const hl = ((document.querySelector('#content-ag #fn2-panel') || {}).textContent || '').replace(/\s+/g, ' ');
-    const wl = hl.match(/ждём ([\d ]+)/); out.Lwait = wl ? wl[1].trim() : '';
+    out.Lwait = ((document.querySelector('#content-ag #fn2-panel [data-k="wait"] .fnv-iv') || {}).textContent || '').replace(/^≈\s*/, '').trim(); void hl;
     window._FINOFF = 0;
     return out;
   });
