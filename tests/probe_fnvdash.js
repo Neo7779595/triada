@@ -14,14 +14,21 @@
      [К] куда ушли деньги: одна статья «Софт и подписки» — 2 250 000, 100%.
      [П] проекты декабря по прибыли: Chaqqon 6 000 000 (оплачено 6 из 6 — «Всё оплачено»),
          APOLO 5 000 000 (без регулярного платежа — «≈», «+ Оплата»), MATRAS 2 750 000 (ждём 10 000 000 из 15 —
-         «+ Оплата»); итого прибыль 13 750 000. В каждой строке значения стоят на одной линии: верх первой
+         «+ Оплата»); итого прибыль 13 750 000. В каждой строке значения стоят на одной линии: центр первой
          строки у всех ячеек совпадает с точностью до 1 px.
      [Ш] шаги месяца — пять в один ряд (верх у всех одинаковый), «N из 5».
      [П6] полгода — шесть месяцев и линия прибыли; ближайшие 30 дней — список и ссылка на окно «30 дней».
      [Кв] конверты — плитки NUR 10% и Налоги 5%.
      [Е] прежние блоки на месте: «Кто должен», «Концентрация прибыли», прогноз следующего месяца — в ряду .fn2-g3,
          прогноз третьим.
-     [В] числа набраны Onest; на дашборде нет кругов (нет видимых элементов со скруглением 50%). */
+     [В] числа набраны Onest; на дашборде нет кругов (нет видимых элементов со скруглением 50%).
+     [И+] по плану пришло (21 − 10) / 21 = 52%; по плану оплачено (6,25 − 4) / 6,25 = 36%.
+     [$] курс 12 500: «+ Оплата $800»; ни одной сокращённой суммы без «$», нет слова «сум»; «из каждых $100 прихода».
+     [Пр] прошлый месяц: у срока MATRAS «срок 1 ноя» без «сегодня» и «через N дней».
+     [Ф] «Ждём оплату» — только MATRAS; поиск «apo» — только APOLO, поле не теряет фокус; очистили — три строки.
+     [−] расход ещё 30 000 000: ушло 32 250 000 при 16 000 000, маржа −102% → «расходы больше прихода … ушло 202».
+     [Чт] только просмотр: в таблице проектов нет кнопок и «Всё оплачено», в конвертах нет «Распределить».
+     [Об] на 1280 ни одна надпись в таблице проектов не обрезана. */
 const { chromium } = require('playwright');
 const { seed } = require('./_finactions_lib');
 let pass = 0, fail = 0;
@@ -48,7 +55,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const proj = q('.fnv-proj');
     const rows = proj ? Array.from(proj.querySelectorAll('tbody tr')) : [];
     const rowInfo = rows.map(tr => {
-      const tops = Array.from(tr.children).map(td => { const l1 = td.querySelector('.fnv-c2 > :first-child, .fnv-c2'); return l1 ? Math.round(l1.getBoundingClientRect().top) : null; }).filter(v => v != null);
+      const tops = Array.from(tr.children).map(td => { const l1 = td.querySelector('.fnv-c2 > :first-child'); if (!l1) return null; const q = l1.getBoundingClientRect(); return Math.round(q.top + q.height / 2); }).filter(v => v != null);
       return { name: t(tr.querySelector('.fnv-pn')), txt: t(tr), tops: tops };
     });
     const steps = qa('.fn2-guide .fn2-st').map(s => Math.round(s.getBoundingClientRect().top));
@@ -60,7 +67,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       const hh = e.getBoundingClientRect().height; return w >= 4 && w < 40 && Math.abs(w - hh) <= 2 && (s.borderRadius === '50%' || parseFloat(s.borderTopLeftRadius) >= w / 2 - 0.5) && s.backgroundColor !== 'rgba(0, 0, 0, 0)'; }).map(e => e.tagName + '.' + e.className + ' в ' + (e.parentElement ? e.parentElement.className : '')).slice(0, 5);
     return {
       order, kpi: qa('.fn2-k .fn2-big').map(e => t(e)), lbls: qa('.fn2-k .fn2-lb').map(e => t(e)),
-      share: t(q('.fnv-share')), target: t(q('.fnv-target')),
+      share: t(q('.fnv-share')), target: t(q('.fnv-target')), ks: qa('.fnv-kc .fnv-ks').map(t),
       money: money ? { big: t(money.querySelector('.fn2-big')), delta: t(money.querySelector('.fnv-delta')), chips: Array.from(money.querySelectorAll('.fnv-chip')).map(t), spark: !!money.querySelector('svg path') } : null,
       where: where ? Array.from(where.querySelectorAll('.fnv-wr-row')).map(t) : null,
       rows: rowInfo, foot: proj ? t(proj.querySelector('tfoot')) : '',
@@ -70,7 +77,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       envs, font: big ? getComputedStyle(big).fontFamily : '', circles
     };
   });
-  ok('дашборд нарисован новым видом', !!D && D.order.indexOf('fnv-hero') >= 0, D && D.order);
+  ok('дашборд начинается с карточки «Деньги сейчас»', !!D && D.order[0] === 'fnv-hero' && !!D.money, D && D.order);
   ok('порядок сверху вниз: деньги, итог, шаги, полгода и 30 дней, проекты, конверты, прежние блоки',
     D && D.order.join('|') === 'fnv-hero|fnv-sum|fn2-guide|fnv-row|fnv-proj|fnv-envs|fn2-g3', D && D.order);
 
@@ -79,6 +86,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('подписи: Пришло · Ушло · Чистая прибыль · Маржа', D && D.lbls.join('|') === 'Пришло|Ушло|Чистая прибыль|Маржа', D && D.lbls);
   ok('из каждых 100 сум прихода 14 ушли на расходы, 86 остались прибылью', D && /14 ушли на расходы/.test(D.share) && /86 остались прибылью/.test(D.share), D && D.share);
   ok('на шкале маржи отмечена цель 30%', D && /цель 30%/.test(D.target), D && D.target);
+  ok('по плану пришло (21 − 10) / 21 = 52%, оплачено (6,25 − 4) / 6,25 = 36%', D && /по плану пришло 52%/.test(D.ks.join(' ')) && /по плану оплачено 36%/.test(D.ks.join(' ')), D && D.ks);
 
   console.log('[Д] деньги сейчас');
   ok('карточка «Деньги сейчас»: 37 500 000', D && D.money && D.money.big === '37 500 000', D && D.money);
@@ -96,7 +104,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('APOLO — без регулярного платежа: «≈», «+ Оплата»', D && D.rows[1] && /≈/.test(D.rows[1].txt) && /\+ Оплата/.test(D.rows[1].txt), D && D.rows[1]);
   ok('MATRAS — ждём 10 000 000, «+ Оплата»', D && D.rows[2] && /10 000 000/.test(D.rows[2].txt) && /\+ Оплата/.test(D.rows[2].txt), D && D.rows[2]);
   ok('итого прибыль 13 750 000', D && /13 750 000/.test(D.foot), D && D.foot);
-  ok('в каждой строке значения на одной линии (±1 px)', D && D.rows.length === 3 && D.rows.every(r => r.tops.length >= 4 && Math.max(...r.tops) - Math.min(...r.tops) <= 1), D && D.rows.map(r => r.tops));
+  ok('в каждой строке значения на одной линии: центры первой строки ячеек совпадают (±1 px)', D && D.rows.length === 3 && D.rows.every(r => r.tops.length >= 4 && Math.max(...r.tops) - Math.min(...r.tops) <= 1), D && D.rows.map(r => r.tops));
 
   console.log('[Ш] шаги, полгода, 30 дней, конверты, прежние блоки');
   ok('пять шагов в один ряд', D && D.steps.length === 5 && Math.max(...D.steps) - Math.min(...D.steps) <= 1, D && D.steps);
@@ -105,6 +113,54 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('ближайшие 30 дней — список и ссылка на окно', D && D.soon && D.soon.rows >= 1 && D.soon.link, D && D.soon);
   ok('конверты — плитки NUR и Налоги', D && D.envs.join('|') === 'NUR|Налоги', D && D.envs);
   ok('прежние блоки: Кто должен, Концентрация прибыли, прогноз третьим', D && D.g3.length === 3 && /^Кто должен/.test(D.g3[0]) && /^Концентрация прибыли/.test(D.g3[1]) && /прогноз/.test(D.g3[2]), D && D.g3);
+
+  console.log('[$] режим $ (курс 12 500)');
+  const U = await page.evaluate(() => { window.FINFX = [{ day: '2026-11-30', rate: 12500 }, { day: '2026-12-13', rate: 12500 }]; fn2Cur('usd');
+    const r = document.querySelector('#fn2-panel'), txt = r.textContent.replace(/\s+/g, ' ');
+    const btn = Array.from(r.querySelectorAll('.fnv-proj button')).map(b => b.textContent.replace(/\s+/g, ' ').trim()).filter(x => /Оплата/.test(x));
+    const bare = (txt.match(/(^|[^$\d,])\d+(,\d+)? (млн|млрд|тыс)/g) || []).slice(0, 3);
+    const out = { btn, bare, som: / сум\b|100 сум/.test(txt), share: (r.querySelector('.fnv-share') || {}).textContent || '' };
+    fn2Cur('uzs'); window.FINFX = []; renderFinance(); return out; });
+  ok('кнопка «+ Оплата $800» (10 000 000 / 12 500)', U.btn.indexOf('+ Оплата $800') >= 0, U.btn);
+  ok('в $ нет сокращённых сумм без «$» и слова «сум»', U.bare.length === 0 && !U.som, U);
+  ok('«из каждых $100 прихода»', /\$100 прихода/.test(U.share), U.share);
+
+  console.log('[Пр] прошлый месяц');
+  const PM = await page.evaluate(() => { window._FINOFF = -1; renderFinance(); const r = document.querySelector('#fn2-panel .fnv-proj');
+    const tx = r ? r.textContent.replace(/\s+/g, ' ') : ''; window._FINOFF = 0; renderFinance(); return tx; });
+  ok('в прошлом месяце у срока нет «сегодня» и «через N дней»', PM && !/сегодня|через \d/.test(PM) && /срок 1 ноя/.test(PM), PM.slice(0, 200));
+
+  console.log('[Ф] фильтр и поиск');
+  const FL = await page.evaluate(() => { const vis = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-proj tbody tr')).filter(x => !x.hidden).map(x => (x.querySelector('.fnv-pn') || {}).textContent);
+    const btn = Array.from(document.querySelectorAll('#fn2-panel .fnv-seg2 button')).find(b => /Ждём оплату/.test(b.textContent)); btn.click();
+    const wait = vis(); fnvProjFilter('all');
+    const inp = document.getElementById('fnv-pq'); inp.focus(); inp.value = 'apo'; inp.dispatchEvent(new Event('input'));
+    const q = vis(), focus = document.activeElement === inp; inp.value = ''; inp.dispatchEvent(new Event('input'));
+    return { wait, q, focus, all: vis().length }; });
+  ok('«Ждём оплату» — одна строка, MATRAS PREMIER', FL.wait.join('|') === 'MATRAS PREMIER', FL.wait);
+  ok('поиск «apo» — только APOLO, поле не теряет фокус', FL.q.join('|') === 'APOLO' && FL.focus, FL);
+  ok('поиск очищен — снова три строки', FL.all === 3, FL.all);
+
+  console.log('[−] прибыль ниже нуля');
+  const NG = await page.evaluate(() => { const d = finToday().slice(0, 8) + '01';
+    window.FINX.ops.push({ id: 'big', op_date: d, kind: 'expense', amount: 30000000, account_id: 'card', category: 'Аренда', created_at: d + 'T09:00:00Z' });
+    renderFinance(); const sh = (document.querySelector('#fn2-panel .fnv-share') || {}).textContent || '';
+    window.FINX.ops = window.FINX.ops.filter(o => o.id !== 'big'); renderFinance(); return sh.replace(/\s+/g, ' '); });
+  ok('расход 32 250 000 при приходе 16 000 000: маржа −102% → «на каждые 100 сум прихода ушло 202»', /Расходы больше прихода/.test(NG) && /ушло 202/.test(NG), NG);
+
+  console.log('[Чт] только просмотр');
+  const RO = await page.evaluate(() => { const me = window.__me; window.__me = { id: 'u4', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true } } };
+    window.tMe = () => window.__me; renderFinance(); const r = document.querySelector('#fn2-panel');
+    const out = { pay: r ? r.querySelectorAll('.fnv-proj button.fnv-btn, .fnv-done').length : -1, dist: r ? /Распределить/.test((r.querySelector('.fnv-envs') || {}).textContent || '') : null };
+    window.__me = me; window.tMe = () => window.__me; renderFinance(); return out; });
+  ok('без права правки — в проектах нет кнопок и «Всё оплачено», нет «Распределить»', RO.pay === 0 && RO.dist === false, RO);
+
+  console.log('[Об] на 1280 в ячейках ничего не обрезано');
+  await page.setViewportSize({ width: 1280, height: 900 }); await page.evaluate(() => renderFinance());
+  const CUT = await page.evaluate(() => Array.from(document.querySelectorAll('#fn2-panel .fnv-proj td .fnv-c2 > *, #fn2-panel .fnv-proj td .fnv-sp > *, #fn2-panel .fnv-proj th .fnv-c2 > *'))
+    .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 30)));
+  ok('ни одна надпись в таблице проектов не обрезана', CUT.length === 0, CUT);
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.evaluate(() => renderFinance());
 
   console.log('[В] вид');
   ok('числа набраны Onest', D && /^"?Onest/.test(D.font), D && D.font);
