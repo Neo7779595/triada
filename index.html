@@ -47263,13 +47263,13 @@ function finOpOpen(kind,plan){
 }
 /* Запись в месяц, прибыль которого уже распределена, эту прибыль меняет — говорим до записи, а не после
    (декабрь распределили 13-го, а 4 000 000 за «Видео» записали позже, 2026-12-13) */
-const _FIN_PNL={ income:1, prepay:1, refund_out:1, expense:1 };
+const _FIN_PNL={ income:1, refund_out:1, expense:1 };   // аванс в базу распределения не входит
 function finOpMonthWarn(){
   const w=document.getElementById('fnx-o-mw'); if(!w) return;
   const d=_finV('fnx-o-dt'), c=(d && _FIN_PNL[FIN_OP.kind]) ? finMonthClosed(d.slice(0,8)+'01') : null;
   w.style.display=c?'':'none'; if(!c) return;
-  w.textContent='Прибыль за '+FIN_MON_NAME[Number(d.slice(5,7))-1]+' уже распределена — эта запись её изменит. '
-    +'После записи откройте «Распределение» и пересчитайте.';
+  w.textContent='Прибыль за '+FIN_MON_NAME[Number(d.slice(5,7))-1]+' уже распределена — эта запись её изменит.'
+    +((c.distributed && c.distributed.v===2) ? ' После записи откройте «Распределение» и пересчитайте.' : '');
 }
 window.finOpMonthWarn=finOpMonthWarn;
 /* Предупреждение о резерве появляется по выбору счёта, а не по типу: расход
@@ -49416,6 +49416,7 @@ window.finDistOpen=finDistOpen; window.finDistToggle=finDistToggle; window.finDi
    отметку об отмене с причиной, а сам месяц помечается неразделённым.
    Журнал остаётся честным, а повторить распределение можно заново. */
 function finDistUndo(){
+  const no=(typeof fn2DistCan==='function')?fn2DistCan():''; if(no){ toast(no); return; }
   const P=_finMonth(), c=finMonthClosed(P.from);
   if(!c){ toast('Этот месяц не распределён'); return; }
   _finShow('<div class="modal fnx-modal"><div class="modal-h"><h3>Отменить распределение</h3>'
@@ -49430,6 +49431,7 @@ function finDistUndo(){
   setTimeout(()=>{ const e=document.getElementById('fnx-du-r'); if(e) e.focus(); },40);
 }
 function finDistUndoGo(id){
+  const no=(typeof fn2DistCan==='function')?fn2DistCan():''; if(no){ toast(no); return; }
   const why=_finV('fnx-du-r');
   if(!why){ toast('Без причины отмена не проходит: через месяц её никто не поймёт'); return; }
   if(!window.tFinUndoMonth){ toast('Нет соединения с базой'); return; }
@@ -50283,11 +50285,26 @@ function fn2DistChanged(mc, cur){
   const d = mc && mc.distributed; if(!(d && d.v===2) || !cur) return false;
   return Math.round(Number(d.base)||0) !== Math.round(Number(cur.distBase)||0);
 }
-/* Что в месяце ещё не случилось по плану: до конца месяца уйдёт out и придёт in (просроченное — тоже) */
+/* Что в месяце ещё не вошло в прибыль: неоплаченные регулярные платежи (просроченные — тоже; из поступлений —
+   только договоры клиентов: заём прибыль не меняет) и записи будущими числами этого месяца (расход на 28-е,
+   внесённый заранее, план уже закрыл, а в прибыль по сегодня он ещё не попал). */
 function fn2DistAhead(X, P){
-  const items = fn2Plans(_FP(), X.ops, P, finToday()).filter(i => i.left>0);
+  const t = finToday();
+  const items = fn2Plans(_FP(), X.ops, P, t).filter(i => i.left>0 && (i.flow==='out' || (i.plan && i.plan.project_id!=null && i.plan.project_id!=='')));
+  const fut = { out:0, in:0, n:0 };
+  (X.ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return; const d = _fn2D(o), a = Math.round(Number(o.amount)||0);
+    if(d<=t || d>P.to || !(a>0)) return;
+    if(o.kind==='expense' || o.kind==='refund_out'){ fut.out += a - finEnvPaid(o); fut.n++; }
+    else if(o.kind==='income'){ fut.in += a; fut.n++; } });   // аванс прибыль к распределению не меняет
   const sum = f => items.filter(i => i.flow===f).reduce((s,i) => s+i.left, 0);
-  return { items, out:sum('out'), in:sum('in') };
+  return { items, fut, out:sum('out')+fut.out, in:sum('in')+fut.in };
+}
+/* Можно ли этому человеку распределять сейчас — те же условия, что у кнопки и у fn2DistOpen.
+   Проверяется и до отмены в «Пересчитать»: иначе месяц остался бы отменённым без нового распределения. */
+function fn2DistCan(){
+  if(!_fn2Ed()) return 'Нет права править финансы';
+  if(fn2EnvHidden() && !(typeof finCanOwners==='function' && finCanOwners())) return 'Распределяет владелец или директор: в конвертах есть доли совладельцев';
+  return '';
 }
 function fn2Dist(X, P){
   if(window.FINE_NA) return '<div class="fn2-dist"><div class="fn2-card fn2-envempty"><div class="fn2-gt">Конверты появятся после обновления базы</div>'
@@ -50317,9 +50334,10 @@ function fn2Dist(X, P){
     +(changed ? '<div class="fn2-warn">После распределения прибыль месяца изменилась: распределяли '+_finNum(D.base)+', к распределению сейчас '+_finNum(cur.distBase)+'. '
       +(cur.distBase>0 ? 'Пересчитайте — прежнее распределение отменится, и откроется новое с нынешними суммами.'
         : 'Делить больше нечего — отмените распределение: переводы в конверты вернутся на счета.')
-      +(canUndo ? ' <button class="fn2-a" onclick="'+(cur.distBase>0 ? 'fn2DistRedo()' : 'finDistUndo()')+'">'+(cur.distBase>0 ? 'Пересчитать' : 'Отменить распределение')+'</button>' : '')+'</div>' : '')
+      +(canUndo ? ' <button class="fn2-a" onclick="'+(cur.distBase>0 ? 'fn2DistRedo()' : 'finDistUndo()')+'">'+(cur.distBase>0 ? 'Пересчитать' : 'Отменить распределение')+'</button>'
+        : ' Это может сделать владелец или директор.')+'</div>' : '')
     +(early && D.rows.length ? '<div class="fn2-warn">'+escH(_fn2Cap(P.label))+' ещё идёт'
-      +((A.out||A.in) ? (': по плану ещё '+[A.out ? 'уйдёт '+_finNum(A.out) : '', A.in ? 'придёт '+_finNum(A.in) : ''].filter(Boolean).join(' и ')+' — прибыль изменится') : ': приход и расход ещё могут измениться')
+      +((A.out||A.in) ? (': ещё '+[A.out ? 'уйдёт '+_finNum(A.out) : '', A.in ? 'придёт '+_finNum(A.in) : ''].filter(Boolean).join(' и ')+' — прибыль изменится') : ': приход и расход ещё могут измениться')
       +'. Распределяют после конца месяца — с 1 '+escH(PPD_MONF[Number(_fn2AddMon(P.from,1).slice(5,7))-1])+'.</div>' : '')
     +(!D.closed && D.E.rows.some(r => r.short>0) ? '<div class="fn2-warn">Прибыли не хватает на фиксированные суммы: '+escH(D.E.rows.filter(r => r.short>0).map(r => r.name).join(', '))+' получат меньше.</div>' : '')
     +(!D.closed && ed && hidden && !canOwn && D.E.given>0 ? '<div class="fn2-dl">Распределяет владелец или директор: в конвертах есть доли совладельцев.</div>' : '')
@@ -50478,8 +50496,7 @@ function fn2DistLines(E, P, ops, work, accs, owners){
   return { lines, keep };
 }
 function fn2DistOpen(){
-  if(!_fn2Ed()){ toast('Нет права править финансы'); return; }
-  if(fn2EnvHidden() && !(typeof finCanOwners==='function' && finCanOwners())){ toast('Распределяет владелец или директор: в конвертах есть доли совладельцев'); return; }
+  const no = fn2DistCan(); if(no){ toast(no); return; }
   const X = _FX(), P = _finMonth(), cur = fn2Month(X, P, finToday()), E = fn2EnvMath(cur.distBase, fn2EnvList());
   if(E.base<=0){ toast(cur.advance>0 ? 'Вся прибыль месяца — авансы, делить нечего' : 'Распределять нечего: прибыль месяца не положительная'); return; }
   if(finMonthClosed(P.from)){ toast('Этот месяц уже распределён'); return; }
@@ -50500,13 +50517,16 @@ function fn2DistEarlyNote(X, P){
   return '<div class="fnx-warn">Досрочно: '+escH(P.label)+' ещё не закончился. '
     +(top.length ? ('Ещё не случилось по плану: '+top.map(i => escH(i.title)+' '+(i.flow==='out' ? '−' : '+')+_finNum(i.left)).join(', ')
       +(A.items.length>top.length ? ' и ещё '+(A.items.length-top.length) : '')+'. ') : '')
+    +(A.fut.n ? ('Записано будущими числами: '+[A.fut.out ? '−'+_finNum(A.fut.out) : '', A.fut.in ? '+'+_finNum(A.fut.in) : ''].filter(Boolean).join(', ')+'. ') : '')
     +'Если прибыль изменится, распределение придётся пересчитать.</div>';
 }
 /* Пересчитать: прежнее распределение отменяется (операции остаются в журнале отменёнными) и сразу
    открывается новое — по нынешней прибыли. Причина отмены пишется сама. */
 function fn2DistRedo(){
-  if(!_fn2Ed()){ toast('Нет права править финансы'); return; }
+  const no = fn2DistCan(); if(no){ toast(no); return; }
   const P = _finMonth(), c = finMonthClosed(P.from); if(!c){ toast('Этот месяц не распределён'); return; }
+  if(!(fn2Month(_FX(), P, finToday()).distBase>0)){ finDistUndo(); return; }   // делить нечего — только отмена
+  if(!fn2DistSrcs().length){ toast('Нет оборотного счёта, с которого идут переводы'); return; }
   _finShow('<div class="modal fnx-modal"><div class="modal-h"><h3>Пересчитать распределение</h3>'
     +'<p>За '+escH(P.label)+'. Прежнее распределение отменится — его переводы и выплаты останутся в журнале отменёнными, — '
     +'и сразу откроется новое с нынешними суммами.</p></div>'
@@ -50516,12 +50536,15 @@ function fn2DistRedo(){
 let _fn2RedoBusy = false;
 function fn2DistRedoGo(id){
   if(_fn2RedoBusy) return;
+  const no = fn2DistCan(); if(no){ toast(no); return; }
   if(!window.tFinUndoMonth){ toast('Нет соединения с базой'); return; }
   _fn2RedoBusy = true;
+  let undone = false;
   return window.tFinUndoMonth(id, 'Пересчёт: прибыль месяца изменилась после распределения')
-    .then(() => { finClose(); return _finReload(); })
-    .then(() => { fn2DistOpen(); })
-    .catch(e => toast('Не получилось: '+((e&&e.message)||e)))
+    .then(() => { undone = true; finClose(); return _finReload(); })
+    .then(() => { if(_finOnScreen()) fn2DistOpen(); else toast('Распределение отменено — откройте «Распределение», чтобы распределить заново'); })
+    .catch(e => toast(undone ? 'Распределение отменено, но данные не обновились — откройте «Финансы» заново'
+      : 'Не получилось: '+((e&&e.message)||e)))
     .finally(() => { _fn2RedoBusy = false; });
 }
 window.fn2DistRedo = fn2DistRedo; window.fn2DistRedoGo = fn2DistRedoGo;
