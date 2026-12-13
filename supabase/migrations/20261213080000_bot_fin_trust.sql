@@ -10,7 +10,7 @@
 --   кода не получит (нужен вход в кабинет), а свой при чужой привязке — получит отказ «привязан другой».
 --   bot_fin_trust(profile_id, tg_user_id, confirmed_at) — подтверждённый Telegram;
 --   смена или снятие привязки (/stop, руководитель) — подтверждение и код удаляются (триггер на profiles);
---   bot_fin_trust_off() — выключить; bot_fin_trust_state() — {can, linked, tg_tail, trusted} для кабинета (tg_tail — последние цифры номера: «это вы?»).
+--   bot_fin_trust_off() — выключить; bot_fin_trust_state() — {can, linked, tg_name, tg_tail, trusted} для кабинета (@имя или хвост номера: «это вы?»).
 -- Таблицы читает и пишет только база и бот. Повторный запуск не падает.
 begin;
 set local lock_timeout = '3s';
@@ -61,7 +61,9 @@ begin
   if p.id is null or p.archived_at is not null
      or not (p.role in ('agency_owner', 'superadmin') or (coalesce(p.is_director, false) and coalesce((p.permissions #>> '{finance,view}')::boolean, false)))
   then delete from public.bot_fin_trust_code where profile_id = r.profile_id; return 'no_right'; end if;
-  if p.tg_user_id is null or p.tg_user_id <> btrim(coalesce(p_tg, '')) then return 'other_tg'; end if;
+  if p.tg_user_id is null or p.tg_user_id <> btrim(coalesce(p_tg, '')) then
+    -- код сгорает и здесь: человек, увидевший «привязан другой», может переслать его «за помощью»
+    delete from public.bot_fin_trust_code where profile_id = r.profile_id; return 'other_tg'; end if;
   insert into public.bot_fin_trust (profile_id, tg_user_id, confirmed_at) values (p.id, p.tg_user_id, now())
     on conflict (profile_id) do update set tg_user_id = excluded.tg_user_id, confirmed_at = excluded.confirmed_at;
   delete from public.bot_fin_trust_code where profile_id = p.id;
@@ -85,6 +87,7 @@ set search_path to 'public' as $$
     'can', public.bot_fin_trust_can(),
     'linked', nullif(btrim(coalesce(p.tg_user_id, '')), '') is not null,
     'tg_tail', case when nullif(btrim(coalesce(p.tg_user_id, '')), '') is null then null else right(btrim(p.tg_user_id), 4) end,
+    'tg_name', nullif(btrim(coalesce(to_jsonb(p)->>'tg_username', '')), ''),
     'trusted', exists (select 1 from public.bot_fin_trust b where b.profile_id = p.id and b.tg_user_id = p.tg_user_id))
   from public.profiles p where p.id = auth.uid()
 $$;
@@ -103,8 +106,10 @@ begin
   return null;
 end $$;
 revoke all on function public.bot_fin_trust_tg_changed() from public, anon, authenticated;
+-- без списка колонок: отвязку при архивировании делает BEFORE-триггер (profile_on_archive_revoke_tg), а «after update of
+-- tg_user_id» срабатывает, только если колонка стоит в SET самого запроса
 drop trigger if exists bot_fin_trust_tg_changed_trg on public.profiles;
-create trigger bot_fin_trust_tg_changed_trg after update of tg_user_id on public.profiles
-  for each row execute function public.bot_fin_trust_tg_changed();
+create trigger bot_fin_trust_tg_changed_trg after update on public.profiles
+  for each row when (old.tg_user_id is distinct from new.tg_user_id) execute function public.bot_fin_trust_tg_changed();
 
 commit;

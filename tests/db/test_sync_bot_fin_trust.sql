@@ -5,11 +5,12 @@
 -- клиент (9106).
 -- Код из кабинета: владелец и директор с финансами — получают FIN-XXXXXXXXXX на 10 минут; владелец без Telegram —
 -- «сначала привяжите» (22023); директор без финансов, «Смотрит финансы», ПМ «свои проекты», клиент — отказ (42501).
--- Код у бота (ключ службы): чужой Telegram (9999) с кодом владельца — other_tg, не подтверждён; свой — ok,
+-- Код у бота (ключ службы): чужой Telegram (9999) с кодом владельца — other_tg, код сгорел; с новым кодом свой — ok,
 -- подтверждён, код погашен (второй раз — not_found); просроченный — expired; выдумка — not_found;
 -- директора лишили права на финансы до ввода кода — no_right.
 -- Вошедшие и аноним не читают таблиц и не вызывают погашение; аноним — и остальное.
--- Сменился Telegram у директора — подтверждение удалено. Владелец выключил — записи нет.
+-- Сменился Telegram у директора — подтверждение удалено; снят BEFORE-триггером (как при архивировании) — тоже.
+-- Владелец выключил — записи нет.
 create or replace function public.t_fe(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
 grant execute on function public.t_fe(text, boolean, text) to authenticated, anon, service_role;
@@ -41,7 +42,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000bb0a1');
 select set_config('t.c1', (public.bot_fin_trust_code())->>'code', false);
 select t_fe('владелец получает код FIN- на 10 минут', current_setting('t.c1') ~ '^FIN-[0-9A-F]{10}$', current_setting('t.c1'));
 select t_fe('до ввода кода не подтверждён; видно хвост своего номера',
-  (select public.bot_fin_trust_state()) = '{"can": true, "linked": true, "tg_tail": "9101", "trusted": false}'::jsonb,
+  (select public.bot_fin_trust_state()) = '{"can": true, "linked": true, "tg_name": null, "tg_tail": "9101", "trusted": false}'::jsonb,
   (select public.bot_fin_trust_state())::text);
 select t_fe('таблицы подтверждений и кодов вошедший не читает и не пишет; погасить код сам не может',
   t_denied('select * from public.bot_fin_trust') and t_denied('select * from public.bot_fin_trust_code')
@@ -53,7 +54,7 @@ select t_fe('директор с правом на финансы получае
 select pg_temp.as_user('00000000-0000-0000-0000-0000000bb0a6');
 select t_fe('владелец без Telegram — «сначала привяжите» (22023), состояние: можно, не привязан',
   t_code('select public.bot_fin_trust_code()') = '22023'
-  and (select public.bot_fin_trust_state()) = '{"can": true, "linked": false, "tg_tail": null, "trusted": false}'::jsonb,
+  and (select public.bot_fin_trust_state()) = '{"can": true, "linked": false, "tg_name": null, "tg_tail": null, "trusted": false}'::jsonb,
   (select public.bot_fin_trust_state())::text);
 select pg_temp.as_user('00000000-0000-0000-0000-0000000bb0a3');
 select t_fe('директор без права на финансы — отказ, can=false',
@@ -72,8 +73,16 @@ select t_fe('аноним функции не вызывает', t_denied('selec
 reset role;
 
 set role service_role;
-select t_fe('бот: чужой Telegram с кодом владельца — other_tg', public.bot_fin_trust_redeem(current_setting('t.c1'), '9999') = 'other_tg');
-select t_fe('бот: свой Telegram — ok', public.bot_fin_trust_redeem(lower(current_setting('t.c1')), ' 9101 ') = 'ok');
+select t_fe('бот: чужой Telegram с кодом владельца — other_tg, и код сгорел (свой с ним уже not_found)',
+  public.bot_fin_trust_redeem(current_setting('t.c1'), '9999') = 'other_tg');
+select t_fe('… свой с тем же кодом — not_found', public.bot_fin_trust_redeem(current_setting('t.c1'), '9101') = 'not_found');
+reset role;
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000bb0a1');
+select set_config('t.c1', (public.bot_fin_trust_code())->>'code', false);
+reset role;
+set role service_role;
+select t_fe('бот: свой Telegram с новым кодом — ok', public.bot_fin_trust_redeem(lower(current_setting('t.c1')), ' 9101 ') = 'ok');
 select t_fe('бот: тот же код второй раз — not_found, выдумка — not_found',
   public.bot_fin_trust_redeem(current_setting('t.c1'), '9101') = 'not_found' and public.bot_fin_trust_redeem('FIN-ABCDEF0123', '9101') = 'not_found');
 reset role;
@@ -97,6 +106,20 @@ select t_fe('у директора сменился Telegram — подтвер�
 set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000bb0a1');
 select t_fe('у владельца — подтверждён', (select public.bot_fin_trust_state()->>'trusted') = 'true');
+reset role;
+-- отвязка BEFORE-триггером (как profile_on_archive_revoke_tg при архивировании): Telegram сняли не в SET запроса
+create or replace function pg_temp.revoke_tg() returns trigger language plpgsql as $$
+begin if new.full_name = 'Отвязать' then new.tg_user_id := null; end if; return new; end $$;
+insert into profiles (id, agency_id, role, full_name, permissions, is_director, tg_user_id) values
+  ('00000000-0000-0000-0000-0000000bb0a7', 'bb000000-0000-0000-0000-0000000000a1', 'agency_owner', 'Второй владелец', '{}', false, '9107');
+insert into public.bot_fin_trust values ('00000000-0000-0000-0000-0000000bb0a7', '9107', now());
+create trigger t_revoke_tg before update on profiles for each row execute function pg_temp.revoke_tg();
+update profiles set full_name = 'Отвязать' where id = '00000000-0000-0000-0000-0000000bb0a7';
+drop trigger t_revoke_tg on profiles;
+select t_fe('Telegram снят другим триггером (как при архивировании) — подтверждение удалено',
+  not exists (select 1 from public.bot_fin_trust where profile_id = '00000000-0000-0000-0000-0000000bb0a7'));
+set role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000bb0a1');
 -- запись функции не видна соседнему подзапросу того же оператора — проверяем отдельным
 select set_config('t.off', t_code('select public.bot_fin_trust_off()'), false);
 select t_fe('владелец выключил — записи нет',
