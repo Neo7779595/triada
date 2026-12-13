@@ -118,12 +118,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     return { empty: /Совладельцы не заведены/.test(empty),
       cards: d.querySelectorAll('.fnx-ow').length,
       warn: (d.querySelector('.fnx-ow-w') || {}).textContent || '',
+      s: Array.from(d.querySelectorAll('.fnx-ow-s')).map(e => e.querySelector('span').textContent + ' ' + e.querySelector('b').textContent.trim()),
       pct: Array.from(d.querySelectorAll('.fnx-ow-pct')).map(e => e.textContent) };
   });
   ok('пока совладельцев нет — объяснение, зачем они', V.empty, V.empty);
   ok('на каждого своя карточка с долей', V.cards === 2 && V.pct.join(',') === '50%,50%', V);
-  ok('перекос вынесен предупреждением с именами',
-    /Партнёр взял на/.test(V.warn) && /Нурислам/.test(V.warn), V.warn);
+  // по просьбе владельца (2026-12-13) перекос больше не выносится вторым сравнением («доли изъятий»):
+  // у каждого одно число. Прибыли 0; Нурислам внёс 5 000 000 → «Может ещё взять 5 000 000»;
+  // Партнёр взял 6 000 000 → «Взял сверх доли 6 000 000».
+  ok('у каждого одно понятное число: Нурислам может ещё взять 5 000 000, Партнёр взял сверх доли 6 000 000',
+    V.s.join('|') === 'Может ещё взять 5 000 000|Взял сверх доли 6 000 000' && !/доли изъятий/.test(V.warn), V);
 
   console.log('[E] право на расчёты владельцев отдельное');
   const P = await page.evaluate(() => {
