@@ -78,13 +78,13 @@ async function collect(page, sel) {
     root.querySelectorAll('*').forEach(el => {
       attrs.forEach(a => {
         const code = el.getAttribute(a); if (!code) return;
-        const re = /([A-Za-z_$][\w$]*)\s*\(\s*(?:'([^']{0,60})'|"([^"]{0,60})")?/g; let m;
+        const re = /([A-Za-z_$][\w$]*)\s*\(\s*(?:'([^']{0,60})'|"([^"]{0,60})")?(?:\s*,\s*'([^']{0,60})')?/g; let m;
         while ((m = re.exec(code))) {
           const name = m[1]; if (SKIP.indexOf(name) >= 0) continue;
           const pre = code.slice(Math.max(0, m.index - 1), m.index); if (pre === '.') continue;   // методы объектов
           if (typeof window[name] !== 'function') continue;
-          const arg = m[2] != null ? m[2] : m[3];
-          out.add(name + (arg != null && /^[A-Za-z_][\w-]{1,40}$/.test(arg) ? '(' + arg + ')' : ''));
+          const arg = m[2] != null ? m[2] : m[3], ok = v => v != null && /^[A-Za-z_][\w-]{1,40}$/.test(v);
+          out.add(name + (ok(arg) ? '(' + arg + (ok(m[4]) ? ',' + m[4] : '') + ')' : ''));   // второй аргумент-слово: finOwnerOp(o1,owner_out) ≠ (o1,owner_in)
         }
       });
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.id && el.type !== 'hidden') out.add('#' + el.id);
@@ -101,11 +101,11 @@ async function openers(page, sel) {
     const D = new RegExp(deny), res = [], seen = new Set();
     root.querySelectorAll('[onclick]').forEach(el => {
       const code = el.getAttribute('onclick') || '';
-      const m = /([A-Za-z_$][\w$]*)\s*\(\s*(?:'([^']{0,60})'|"([^"]{0,60})")?/.exec(code.replace(/event\.stopPropagation\(\);?/g, ''));
+      const m = /([A-Za-z_$][\w$]*)\s*\(\s*(?:'([^']{0,60})'|"([^"]{0,60})")?(?:\s*,\s*'([^']{0,60})')?/.exec(code.replace(/event\.stopPropagation\(\);?/g, ''));
       if (!m || SKIP.indexOf(m[1]) >= 0 || typeof window[m[1]] !== 'function' || D.test(m[1])) return;
       if (/^(fn2Tab|finStepMonth|fn2GuideShow)$/.test(m[1])) return;     // переключают экран, а не открывают окно
-      const arg = m[2] != null ? m[2] : m[3];
-      const sig = m[1] + (arg != null && /^[A-Za-z_][\w-]{1,40}$/.test(arg) ? '(' + arg + ')' : '');
+      const arg = m[2] != null ? m[2] : m[3], ok = v => v != null && /^[A-Za-z_][\w-]{1,40}$/.test(v);
+      const sig = m[1] + (ok(arg) ? '(' + arg + (ok(m[4]) ? ',' + m[4] : '') + ')' : '');   // окна «внести» и «взять» — разные окна
       if (seen.has(sig)) return; seen.add(sig); res.push({ sig, code });
     });
     return res;

@@ -88,8 +88,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     out.ls1 = localStorage.getItem('fn2.cur');
     window._FN2TAB = 'dist'; renderFinance();
     const t2 = txt();
-    out.dist = { nur: Array.from(r.querySelectorAll('.fn2-env:not(.fn2-envh)')).map(x => x.querySelectorAll('.num')[0].textContent.trim())[0],
-      mix: /\$\d[\d ]*\s*сум/.test(t2), res: ((r.querySelector('.fnx-rs-v') || {}).textContent || '').trim() };
+    // новый вид (3.5): сумма конверта за месяц — «+N» в .fnv-em, остаток резерва — .fnv-resv
+    out.dist = { nur: Array.from(r.querySelectorAll('.fnv-denv[data-e]')).map(x => ((x.querySelector('.fnv-em b') || {}).textContent || '').trim().replace(/^\+/, ''))[0],
+      mix: /\$\d[\d ]*\s*сум/.test(t2), res: ((r.querySelector('.fnv-resv') || {}).textContent || '').trim() };
     out.after = _finNum(1000);
     fn2EnvEdit('g'); out.form = (document.getElementById('fn2-ev-v') || {}).value; finClose();
     window._FN2TAB = 'dash'; fn2Cur('uzs');

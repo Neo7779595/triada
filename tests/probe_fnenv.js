@@ -167,14 +167,19 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window._finReload = () => {};
     renderFinance();
     const r = document.getElementById('content-ag'), out = {};
-    out.names = Array.from(r.querySelectorAll('.fn2-env:not(.fn2-envh) .fn2-t')).map(e => e.firstChild.textContent).join('|');
-    out.sums = Array.from(r.querySelectorAll('.fn2-env:not(.fn2-envh) .num')).filter((_, i) => i % 2 === 0).map(e => e.textContent.replace(/\s/g, '')).join(',');
-    out.dl = Array.from(r.querySelectorAll('.fn2-dhead .fn2-dl')).map(e => e.textContent.replace(/\s+/g, ' ')).join(' | ');
-    out.big = (r.querySelector('.fn2-dhead .fn2-big') || {}).firstChild.textContent.replace(/\s/g, '');
+    /* новый вид (docs/design/finance-redesign.md 3.5): конверт — плитка .fnv-denv[data-e], сумма за месяц — «+N» в .fnv-em,
+       чистая прибыль — плитка .fnv-kc.res в шапке .fnv-dhead */
+    const tl = () => Array.from(r.querySelectorAll('.fnv-denv[data-e]'));
+    const em = x => ((x.querySelector('.fnv-em b') || {}).textContent || '').replace(/[\s+]/g, '');
+    out.names = tl().map(e => e.querySelector('.fnv-env-t').textContent).join('|');
+    out.sums = tl().map(em).join(',');
+    out.dl = Array.from(r.querySelectorAll('.fnv-dhead .fnv-note')).map(e => e.textContent.replace(/\s+/g, ' ')).join(' | ');
+    out.big = (r.querySelector('.fnv-dhead .fnv-kc.res .fn2-big') || {}).textContent.replace(/\s/g, '');
     out.xss = r.querySelectorAll('#xe').length; out.x = window.__x;
-    out.edit = r.querySelectorAll('.fn2-env .fn2-sbtn').length; out.distBtn = !!Array.from(r.querySelectorAll('.fn2-dhead button')).find(b => /Распределить/.test(b.textContent));
+    out.edit = Array.from(r.querySelectorAll('.fnv-denv[data-e] button')).filter(b => b.textContent.trim() === 'Изменить').length; out.distBtn = !!Array.from(r.querySelectorAll('.fnv-dhead button')).find(b => /Распределить/.test(b.textContent));
     fn2EnvEdit('t'); out.formColor = window._FN2ENV && window._FN2ENV.color === FN2_ENV_COLORS[3]; finClose();
-    out.squares = getComputedStyle(r.querySelector('.fn2-env:not(.fn2-envh) .sw')).borderRadius;
+    const sq = getComputedStyle(r.querySelector('.fnv-denv[data-e] .fnv-ei'));   // экран в пробе может быть скрыт — меряем по стилю
+    out.squares = { w: parseFloat(sq.width), h: parseFloat(sq.height), r: parseFloat(sq.borderTopLeftRadius) };
     // распределить
     const saved = { month: null, ops: [] };
     window.tFinSaveMonth = async row => { saved.month = row; return 'm1'; };
@@ -185,17 +190,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     out.saved = { v: saved.month && saved.month.distributed.v, rows: saved.month && saved.month.distributed.rows.map(x => x.env + ':' + x.amount).join(','),
       ops: saved.ops.map(o => o.kind + ':' + o.amount + ':' + (o.account_to || o.owner_id || o.category || '') + ':' + o.month_close_id).join(',') };
     // закрытый месяц — свои суммы
-    const rows = () => Array.from(r.querySelectorAll('.fn2-env:not(.fn2-envh)'));
-    const sums = () => rows().map(x => x.querySelectorAll('.num')[0].textContent.replace(/\s/g, '')).join(',');
+    const rows = tl;
+    const sums = () => rows().map(em).join(',');
     window.FINM = [{ id: 'm1', period: d1, closed_at: d1 + 'T10:00:00Z', undone_at: null, distributed: { v: 2, base: 1000, given: 116, active: 884,
       rows: [{ env: 'n', kind: 'owner', amount: 111 }, { env: 'zz', name: 'Старый', kind: 'keep', amount: 5 }] } }];
     renderFinance();
-    out.closed = { sums: sums(), names: rows().map(x => x.querySelector('.fn2-t').firstChild.textContent).join('|'),
-      gone: /конверта больше нет/.test(rows()[1].textContent), undo: !!Array.from(r.querySelectorAll('.fn2-dhead button')).find(b => /Отменить/.test(b.textContent)), done: (r.querySelector('.fn2-dhead .fn2-done') || {}).textContent || '',
-      changed: /прибыль месяца изменилась: распределяли 1 000, к распределению сейчас 24 400 000/.test(r.querySelector('.fn2-dhead').textContent.replace(/\s+/g, ' ')) };
+    out.closed = { sums: sums(), names: rows().map(x => x.querySelector('.fnv-env-t').textContent).join('|'),
+      gone: /конверта больше нет/.test(rows()[1].textContent), undo: !!Array.from(r.querySelectorAll('.fnv-dhead button')).find(b => /Отменить/.test(b.textContent)), done: (r.querySelector('.fnv-dhead .fnv-ch .fnv-tag') || {}).textContent || '',
+      changed: /прибыль месяца изменилась: распределяли 1 000, к распределению сейчас 24 400 000/.test(r.querySelector('.fnv-dhead').textContent.replace(/\s+/g, ' ')) };
     window.FINM = [{ id: 'm0', period: d1, closed_at: d1 + 'T10:00:00Z', undone_at: null, distributed: { owners: 5, reserve: 3 } }];
     renderFinance();
-    out.v1 = { sums: sums(), txt: /по прежней схеме/.test(r.textContent), dist: !!Array.from(r.querySelectorAll('.fn2-dhead button')).find(b => /Распределить/.test(b.textContent)) };
+    out.v1 = { sums: sums(), txt: /по прежней схеме/.test(r.textContent), dist: !!Array.from(r.querySelectorAll('.fnv-dhead button')).find(b => /Распределить/.test(b.textContent)) };
     window.FINM = [];
     window.FINE_NA = true; renderFinance();
     out.na = { txt: /Конверты появятся после обновления базы/.test(r.textContent), btn: r.querySelectorAll('.fn2-dist button').length }; window.FINE_NA = false;
@@ -203,12 +208,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const fe = window.FINE; window.FINE = fe.filter(e => e.kind !== 'owner'); window.FINEH = { n: 2, pct: 20, fixed: 0, sort: 0 };
     window.__me = { id: 'u5', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true, edit: true } } };
     renderFinance();
-    out.hid = { first: rows()[0].querySelector('.fn2-t').firstChild.textContent, sum0: sums().split(',')[0], editFirst: !!rows()[0].querySelector('.fn2-sbtn'),
-      dist: !!Array.from(r.querySelectorAll('.fn2-dhead button')).find(b => /Распределить/.test(b.textContent)),
+    out.hid = { first: rows()[0].querySelector('.fnv-env-t').textContent, sum0: sums().split(',')[0], editFirst: !!Array.from(rows()[0].querySelectorAll('button')).find(b => b.textContent.trim() === 'Изменить'),
+      dist: !!Array.from(r.querySelectorAll('.fnv-dhead button')).find(b => /Распределить/.test(b.textContent)),
       who: /Распределяет владелец или директор/.test(r.textContent),
-      dl: /Распределяется 12 078 000/.test(r.querySelector('.fn2-dhead').textContent.replace(/\s+/g, ' ')) };
+      dl: /Распределяется 12 078 000/.test(r.querySelector('.fnv-dhead').textContent.replace(/\s+/g, ' ')) };
     window.FINM = [{ id: 'm1', period: d1, closed_at: d1 + 'T10:00:00Z', undone_at: null, distributed: { v: 2, base: 1000, given: 111, active: 889, rows: [{ env: 'n', kind: 'owner', amount: 111 }] } }];
-    renderFinance(); out.hid.undo = !!Array.from(r.querySelectorAll('.fn2-dhead button')).find(b => /Отменить/.test(b.textContent)); window.FINM = [];
+    renderFinance(); out.hid.undo = !!Array.from(r.querySelectorAll('.fnv-dhead button')).find(b => /Отменить/.test(b.textContent)); window.FINM = [];
     window.FINE = fe; window.FINEH = null;
     // дашборд: отложено и свободно
     window.__me = { id: 'u1', role: 'agency_owner', agency_id: 'AG', agencyModules: { finance: true } };
@@ -222,12 +227,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     // только смотреть
     window.__me = { id: 'u2', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true } } };
     renderFinance();
-    out.ro = { edit: r.querySelectorAll('.fn2-env .fn2-sbtn').length, add: r.querySelectorAll('.fn2-envadd').length,
-      dist: !!Array.from(r.querySelectorAll('.fn2-dhead button')).find(b => /Распределить/.test(b.textContent)) };
+    out.ro = { edit: Array.from(r.querySelectorAll('.fnv-denv button')).filter(b => b.textContent.trim() === 'Изменить').length, add: r.querySelectorAll('.fnv-addt').length,
+      dist: !!Array.from(r.querySelectorAll('.fnv-dhead button')).find(b => /Распределить/.test(b.textContent)) };
     // без конвертов
     window.__me = { id: 'u1', role: 'agency_owner', agency_id: 'AG', agencyModules: { finance: true } };
     window.FINE = []; renderFinance();
-    out.empty = Array.from(r.querySelectorAll('.fn2-envempty button')).map(b => b.textContent).join('|');
+    out.empty = Array.from(r.querySelectorAll('.fnv-denvs .fnv-note button')).map(b => b.textContent).join('|');
     window._FN2TAB = 'dash';
     return out;
   });
@@ -237,12 +242,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('«Распределяется 12 078 000 (49,5%) · остаётся в работе 12 322 000»', /Распределяется 12 078 000 \(49,5%\) · остаётся в работе 12 322 000/.test(U.dl), U.dl);
   ok('расход-«отдаётся» распределения в месяце прибыль не меняет: 24 400 000', U.big === '24400000', U.big);
   ok('форма конверта без своего цвета открывается с тем же цветом, что в списке (четвёртый — четвёртый в палитре)', U.formColor === true, U.formColor);
-  ok('метка конверта — квадрат со скруглением 3px, как в макете', U.squares === '3px', U.squares);
+  ok('значок конверта — квадрат со скруглением, не круг (новый вид, 3.5)', U.squares.w === U.squares.h && U.squares.w > 0 && U.squares.r > 0 && U.squares.r < U.squares.w / 2, U.squares);
   ok('владелец видит «Изменить» у каждого конверта и «Распределить»', U.edit === 6 && U.distBtn, U);
   ok('«Распределить» записывает месяц v2 с суммами по конвертам и отмеченный перевод 2 440 000 на «Резерв» в этот месяц',
     U.saved.v === 2 && U.saved.rows === 'n:2440000,p:2440000,r:2440000,t:2928000,d:1220000,s:610000' && U.saved.ops === 'transfer:2440000:res:m1', U.saved);
   ok('закрытый месяц — записанные строки (NUR 111, «Старый» 5 — конверта больше нет), заведённые позже — «—»; сказано, что прибыль изменилась',
-    U.closed.sums === '111,5,—,—,—,—,—' && U.closed.undo && U.closed.names.split('|').slice(0, 2).join('|') === 'NUR|Старый' && U.closed.gone && /распределено/.test(U.closed.done) && U.closed.changed, U.closed);
+    U.closed.sums === '111,5,—,—,—,—,—' && U.closed.undo && U.closed.names.split('|').slice(0, 2).join('|') === 'NUR|Старый' && U.closed.gone && /распределено/i.test(U.closed.done) && U.closed.changed, U.closed);
   ok('месяц, закрытый по прежней схеме, — без сумм по конвертам и без «Распределить»', U.v1.sums === '—,—,—,—,—,—' && U.v1.txt && !U.v1.dist, U.v1);
   ok('таблицы конвертов ещё нет — «появятся после обновления базы», без кнопок', U.na.txt && U.na.btn === 0, U.na);
   ok('совладельцы не видны: первая строка «Совладельцам» 4 880 000 без «Изменить», «Распределить» нет, сказано, кто распределяет; итог тот же',

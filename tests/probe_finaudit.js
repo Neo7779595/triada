@@ -399,8 +399,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     box.querySelectorAll('details').forEach(d => d.open = true);
     const mono = s2 => { const e = box.querySelector(s2); return e ? /Mono|mono/.test(getComputedStyle(e).fontFamily) : null; };
     const cs = s2 => { const e = box.querySelector(s2); return e ? getComputedStyle(e) : null; };
-    const ow = cs('.fnx-ow');
-    const owN = box.querySelectorAll('.fnx-ow').length;
+    /* новый вид (docs/design/finance-redesign.md 3.5): совладелец — паспорт лицевого счёта, подписи полей капительные */
+    const ow = cs('.fnv-pass');
+    const owN = box.querySelectorAll('.fnv-pass').length;
     window._FN2TAB = null;
     return { owN,
       numLeft: [...new Set(num)], panelLeft: [...new Set(panels)],
@@ -408,7 +409,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       oldBrk: box.querySelectorAll('.brk, .brk-card, .brk-top').length,
       brkMono: mono('.fbr-v'), brkLbl: (cs('.fbr-r.hd') || {}).textTransform,
       owRadius: ow ? ow.borderRadius : null, owBg: ow ? ow.backgroundColor : null,
-      owLbl: (cs('.fnx-ow-g span') || {}).textTransform,
+      owLbl: (cs('.fnv-pass-f span') || {}).textTransform,
       spine: spine,
       overflow: [...box.querySelectorAll('.fnx-pl, .fst-3, .fbr-r, .fnx-ow')]
         .filter(e => e.scrollWidth > e.clientWidth + 1).length };
@@ -421,9 +422,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('старой карточки разбивки на экране нет', D.oldBrk === 0, D.oldBrk);
   ok('разбивка набрана теми же моноширинными числами и капительными подписями',
     D.brkMono === true && D.brkLbl === 'uppercase', [D.brkMono, D.brkLbl]);
-  ok('совладелец — ячейка панели, а не карточка внутри карточки',
-    D.owN === 2 && D.owRadius === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(D.owBg), [D.owRadius, D.owBg]);
-  ok('и его подписи — тот же капительный моноширинный', D.owLbl === 'uppercase', D.owLbl);
+  ok('совладелец — паспорт лицевого счёта: своя карточка со скруглением и фоном (новый вид, 3.5)',
+    D.owN === 2 && D.owRadius !== '0px' && !/rgba\(0, 0, 0, 0\)|transparent/.test(D.owBg), [D.owN, D.owRadius, D.owBg]);
+  ok('и подписи его полей — капительные', D.owLbl === 'uppercase', D.owLbl);
   ok('ничего не вылезает за свои границы', D.overflow === 0, D.overflow);
 
   await page.setViewportSize({ width: 1280, height: 900 });
