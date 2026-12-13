@@ -243,7 +243,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       name: (r.querySelector('.fnv-plt tbody .fnv-pn') || {}).textContent }; });
   ok('P&L: две строки проектов, имя с разметкой — текстом', PL.rows === 2 && PL.img === 0 && PL.x === undefined, PL);
 
-  const OUTT = await page.evaluate(() => { fn2Tab('out'); return Array.from(document.querySelectorAll('#content-ag .fn2-tb tbody td:first-child')).map(e => e.textContent); });
+  const OUTT = await page.evaluate(() => { fn2Tab('out'); return Array.from(document.querySelectorAll('#content-ag .fnv-out tbody tr[data-k] .fnv-pn')).map(e => e.textContent); });   // новый вид, 3.4
   ok('расходы: статья «Зарплаты»', OUTT.join(',') === 'Зарплаты', OUTT);
 
   const OP = await page.evaluate(async () => { fn2Tab('dash');
