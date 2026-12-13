@@ -1,9 +1,10 @@
 /* probe_fnenvspend — отложенное в конверты не делится совладельцам, а трата из конверта не расход (продакшен 2026-12-13).
 
    Посчитано на бумаге. Прошлый месяц: оплата клиента 5 000 000, расходы 1 350 000 и 900 000 → прибыль 2 750 000.
-   Его распределили сегодня: конверт NUR (копится на счёте «Баланс NUR», фонд благотворительности) 10% = 275 000,
+   Его распределили сегодня в 11:30 по Ташкенту (06:30 UTC): конверт NUR (копится на счёте «Баланс NUR», фонд благотворительности) 10% = 275 000,
    перевод с карты. Первое распределение отменено (undone) — его 275 000 не в счёт. Абдурауф внёс 5 000 000.
-   Деньги конверта тратятся с 1-го числа месяца после распределённого: траты ниже — в текущем месяце.
+   Отложенное покрывает траты, сделанные после распределения (в тот же день — по времени записи): траты ниже —
+   сегодня в 12:00 по Ташкенту, в текущем месяце.
    [A] Совладельцам делится 2 750 000 − 275 000 = 2 475 000 → по 1 237 500 (а не по 1 375 000: вместе с
        NUR это было бы 3 025 000 — больше прибыли). Абдурауф может взять 5 000 000 + 1 237 500 = 6 237 500.
        В шапке «прибыль к разделу 2 475 000 · за вычетом конвертов 275 000». Прибыль прошлого месяца — 2 750 000.
@@ -34,9 +35,11 @@
    [M] На счёт фонда NUR записали пожертвование приходом 50 000 — фонд от этого рабочим не становится:
        трата 100 000 с него по-прежнему из конверта. Прибыль текущего месяца 50 000; совладельцам
        2 750 000 + 50 000 − 275 000 = 2 525 000 → по 1 262 500.
-   [N] Трата из конверта в том же месяце, прибыль которого в него отложили (распределили досрочно), — расход
-       этого месяца: текущий месяц 5 000 000 − 2 250 000 − 100 000 = 2 650 000. Иначе распределение меняло бы
-       прибыль своего же месяца. */
+   [N] Текущий месяц распределили досрочно. Трата из NUR 100 000, записанная до распределения, вошла в его базу
+       расходом и расходом остаётся: 5 000 000 − 2 250 000 − 100 000 = 2 650 000 (распределено с этой же базой —
+       иначе распределение меняло бы прибыль своего месяца, и «Пересчитать» ходило бы по кругу).
+       [N2] Та же трата, записанная после распределения (база была 2 750 000), — из конверта: прибыль 2 750 000,
+       совладельцам 2 750 000 − 275 000 = 2 475 000 → по 1 237 500, без двойного вычета. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -54,7 +57,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.tMe = () => window.__me; window.ME = window.__me;
     const today = finToday(), m0 = today.slice(0, 8) + '01', d = today, y = finPlus(today, -1);
     const pm = _fn2AddMon(m0, -1), d9 = pm.slice(0, 8) + '10';   // прошлый месяц и день в нём
-    const closedAt = new Date().toISOString();
+    const closedAt = new Date().toISOString(), closeT = d + 'T06:30:00Z';   // распределено сегодня в 11:30 по Ташкенту
     PROJECTS.length = 0; PROJECTS.push({ id: 'MP', name: 'MATRAS PREMIER', status: 'active', mrr: 15000000 });
     const accounts = [
       { id: 'cash', name: 'Наличные', kind: 'cash', opening_balance: 0 },
@@ -64,7 +67,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const nur = { id: 'eN', name: 'NUR', kind: 'account', pct: 10, account_id: 'nur', category: 'NUR', sort: 0, created_at: pm + 'T00:00:00Z' };
     const dev = { id: 'eD', name: 'Развитие', kind: 'keep', pct: 10, category: 'Развитие', sort: 1, created_at: pm + 'T00:00:00Z' };
     const own = { id: 'eA', name: 'Абдурауф', kind: 'owner', fixed: 500000, owner_id: 'ab', sort: 2, created_at: pm + 'T00:00:00Z' };
-    const month = (id, rows, undone, per) => ({ id, period: per || pm, income: 5000000, expense: 2250000, rest: 2750000, closed_at: closedAt, undone_at: undone ? closedAt : null,
+    const month = (id, rows, undone, per) => ({ id, period: per || pm, income: 5000000, expense: 2250000, rest: 2750000, closed_at: closeT, undone_at: undone ? closedAt : null,
       distributed: { v: 2, base: 2750000, rows, given: rows.reduce((s, r) => s + r.amount, 0), active: 2750000 - rows.reduce((s, r) => s + r.amount, 0) } });
     const rN = { env: 'eN', kind: 'account', name: 'NUR', amount: 275000 }, rD = { env: 'eD', kind: 'keep', name: 'Развитие', amount: 275000 },
       rA = { env: 'eA', kind: 'owner', name: 'Абдурауф', amount: 500000 };
@@ -143,9 +146,15 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     set([{ id: 'q1', op_date: d, kind: 'income', amount: 5000000, account_id: 'card', project_id: 'MP', created_at: d + 'T06:00:00Z' },
       { id: 'q2', op_date: d, kind: 'expense', amount: 2250000, account_id: 'card', category: 'Софт и подписки', created_at: d + 'T06:01:00Z' },
       { id: 'q3', op_date: d, kind: 'transfer', amount: 265000, account_id: 'card', account_to: 'nur', month_close_id: 'mq', created_at: d + 'T06:03:00Z' },
-      { id: 'q4', op_date: d, kind: 'expense', amount: 100000, account_id: 'nur', category: 'Помощь', created_at: d + 'T07:00:00Z' }], [nur],
+      { id: 'q4', op_date: d, kind: 'expense', amount: 100000, account_id: 'nur', category: 'Помощь', created_at: d + 'T06:10:00Z' }], [nur],
       [month('mq', [{ env: 'eN', kind: 'account', name: 'NUR', amount: 265000 }], false, m0)]);
     out.Nprofit = await prof(0);
+    set([{ id: 'q1', op_date: d, kind: 'income', amount: 5000000, account_id: 'card', project_id: 'MP', created_at: d + 'T06:00:00Z' },
+      { id: 'q2', op_date: d, kind: 'expense', amount: 2250000, account_id: 'card', category: 'Софт и подписки', created_at: d + 'T06:01:00Z' },
+      { id: 'q3', op_date: d, kind: 'transfer', amount: 275000, account_id: 'card', account_to: 'nur', month_close_id: 'mq', created_at: d + 'T06:03:00Z' },
+      { id: 'q4', op_date: d, kind: 'expense', amount: 100000, account_id: 'nur', category: 'Помощь', created_at: d + 'T07:00:00Z' }], [nur],
+      [month('mq', [rN], false, m0)]);
+    out.N2profit = await prof(0); out.N2 = owners();
     return out;
   });
 
@@ -176,7 +185,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('[L] конверт на карте, куда приходят оплаты, не прячет обычные расходы: прибыль текущего месяца −100 000', n(U.Lprofit) === '-100000', U.Lprofit);
   ok('[M] приход на счёт фонда не делает его рабочим: трата из NUR — из конверта, прибыль текущего месяца 50 000, по 1 262 500',
     n(U.Mprofit) === '50000' && n(U.M.c[0] && U.M.c[0].due) === '1262500', [U.Mprofit, U.M]);
-  ok('[N] трата из конверта в том же месяце, что и распределение, — расход этого месяца: прибыль 2 650 000', n(U.Nprofit) === '2650000', U.Nprofit);
+  ok('[N] трата из NUR до досрочного распределения — расход, вошедший в его базу: прибыль 2 650 000', n(U.Nprofit) === '2650000', U.Nprofit);
+  ok('[N2] та же трата после распределения — из конверта: прибыль 2 750 000, совладельцам по 1 237 500 (без двойного вычета)',
+    n(U.N2profit) === '2750000' && n(U.N2.c[0] && U.N2.c[0].due) === '1237500', [U.N2profit, U.N2]);
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log(`\nИТОГО ${pass} ok · ${fail} fail`);
   await b.close(); process.exit(fail ? 1 : 0);
