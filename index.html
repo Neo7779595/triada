@@ -22351,6 +22351,7 @@ function svcTotals(list){ const a=list||svcCollect(); let mrr=0,cost=0; a.forEac
 /* ——— create project (mirrors projSettings shape) ——— */
 function openNewProject(){
   if(!agIsPM()){ toast('Создавать проекты могут только PM'); return; }
+  if(!agCanEdit('projects')){ toast('Создавать проекты может тот, у кого есть право править проекты'); return; }   // так же решает функция заведения
   const cats=_tagList('category',[],'');
   const svcs=_tagList('service',['SMM','PROD','DESIGN'],'');
   const _tt=(window.TARIFF_TPL||[]).map(t=>t.name); const tariffs=_tt.length?_tt:_tagList('tariff',['Platinum','Gold','Silver'],'');
@@ -74285,12 +74286,18 @@ window.tDeleteAgency = async (id) => {
     toast('Агентство удалено'); await window.tLoadAll('superadmin'); renderGeneral();
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
+/* Текст отказа функции заведения (provision-*): ответ 4xx приходит ошибкой, а причина — в его теле */
+async function _pvErrMsg(_pv, _pvErr){
+  let msg = _pvErr ? (_pvErr.message||String(_pvErr)) : ((_pv&&_pv.error)?(_pv.error.message||_pv.error):null);
+  if(_pvErr && _pvErr.context){ try{ const raw=await _pvErr.context.clone().text(); if(raw){ try{ const b=JSON.parse(raw); msg=b.error||b.message||b.msg||msg; }catch(_){ msg=raw; } } }catch(_){} }
+  return msg;
+}
 window.tProvisionClient = async (c) => {
+  const _me=(window.tMe&&window.tMe())||ME||{};
   try { const { data:_pv, error:_pvErr } = await SB.functions.invoke('provision-client', { body:{
       email:(c.login||'client')+'@'+(c.slug||'agency')+'.triada.app', password:c.pass,
       login:c.login, full_name:c.full_name, project:c.project }});
-    let _pvMsg = _pvErr ? (_pvErr.message||String(_pvErr)) : ((_pv&&_pv.error)?(_pv.error.message||_pv.error):null);
-    if(_pvErr && _pvErr.context){ try{ const raw=await _pvErr.context.clone().text(); if(raw){ try{ const b=JSON.parse(raw); _pvMsg=b.error||b.message||b.msg||_pvMsg; }catch(_){ _pvMsg=raw; } } }catch(_){} }
+    const _pvMsg = await _pvErrMsg(_pv, _pvErr);
     if(_pvMsg){
       console.error('provision-client failed', _pvErr||_pv);
       /* Триггер БД enforce_project_limit → серверная защита от переполнения даже при рассинхроне UI.
@@ -74303,14 +74310,18 @@ window.tProvisionClient = async (c) => {
       }
       toast('Не удалось создать: '+_pvMsg); return;
     }
-    await window.tLoadAll(ME.role);
-    // найти созданный проект (последний с таким именем); при гонке — одна повторная загрузка
-    let np=(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>p.name===c.project.name).pop();
-    if(!np){ await new Promise(r=>setTimeout(r,700)); await window.tLoadAll(ME.role); np=(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>p.name===c.project.name).pop(); }
+    await window.tLoadAll(_me.role);
+    /* найти созданный проект: по номеру, который вернула функция (два проекта с одним именем — не редкость),
+       а если ответ без номера — последний с таким именем; при гонке — одна повторная загрузка */
+    const _npId=(_pv&&_pv.project&&_pv.project.id!=null)?String(_pv.project.id):null;
+    const _npFind=()=>{ const L=(typeof PROJECTS!=='undefined'?PROJECTS:[]);
+      return _npId ? L.filter(p=>String(p.id)===_npId).pop() : L.filter(p=>p.name===c.project.name).pop(); };
+    let np=_npFind();
+    if(!np){ await new Promise(r=>setTimeout(r,700)); await window.tLoadAll(_me.role); np=_npFind(); }
     // тариф/ответственный edge-функция может не сохранять — дожимаем прямым апдейтом (сбой не глушим)
     if (np && np.id && c.project && (c.project.tariff!==undefined || c.project.lead_id!==undefined || c.project.mrr!==undefined)){
       const patch={}; if(c.project.tariff) patch.tariff=c.project.tariff; if(c.project.lead_id) patch.lead_id=c.project.lead_id; if(c.project.mrr!==undefined && c.project.mrr!==null) patch.mrr=c.project.mrr; if(c.project.cost!==undefined && c.project.cost!==null) patch.cost=c.project.cost;
-      if(Object.keys(patch).length){ try{ const {error}=await SB.from('projects').update(patch).eq('id',np.id); if(error)throw error; await window.tLoadAll(ME.role); }catch(_e){ toast('Проект создан, но тариф/ответственный не сохранились'); } }
+      if(Object.keys(patch).length){ try{ const {error}=await SB.from('projects').update(patch).eq('id',np.id); if(error)throw error; await window.tLoadAll(_me.role); }catch(_e){ toast('Проект создан, но тариф/ответственный не сохранились'); } }
     }
     // засев этапов (путь A): кастомный набор имеет приоритет над дефолтами edge-функции
     if (np && np.id && Array.isArray(c.stages) && c.stages.length){
@@ -74325,7 +74336,8 @@ window.tProvisionClient = async (c) => {
     }
     // команда проекта (Фаза 2.2)
     if (np && np.id && Array.isArray(c.team) && c.team.length){
-      try{ const rows=c.team.map(mid=>({project_id:np.id, member_id:mid})); const {error}=await SB.from('project_members').insert(rows); if(error)throw error; }
+      /* создателя «свои проекты» функция уже добавила в команду — повтор пропускаем, а не роняем всю команду */
+      try{ const rows=c.team.map(mid=>({project_id:np.id, member_id:mid})); const {error}=await SB.from('project_members').upsert(rows,{onConflict:'project_id,member_id',ignoreDuplicates:true}); if(error)throw error; }
       catch(e){ console.error('team insert',e); toast('Проект создан, но команда не сохранилась'); }
     }
     // срок договора (Фаза 3.2)
@@ -74338,26 +74350,28 @@ window.tProvisionClient = async (c) => {
       try{ const rows=c.project.services.map((s,i)=>({project_id:np.id, service:s.service||'Услуга', tariff:s.tariff||null, mrr:s.mrr||0, cost:s.cost||0, status:s.status||'active', sort:i})); const {error}=await SB.from('project_services').insert(rows); if(error)throw error; }
       catch(e){ console.error('services insert',e); toast('Проект создан, но услуги не сохранились'); }
     }
-    await window.tLoadAll(ME.role);
+    await window.tLoadAll(_me.role);
     try{ if(typeof agReloadProjCount==='function') await agReloadProjCount(); }catch(_){}
     toast('Проект и клиентский доступ созданы');
     if (typeof agFilter !== 'undefined') agFilter='active'; renderProjects();
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
 window.tProvisionMember = async (m) => {
-  try { await SB.functions.invoke('provision-member', { body:{
+  const _me=(window.tMe&&window.tMe())||ME||{};
+  try { const { data:_pv, error:_pvErr } = await SB.functions.invoke('provision-member', { body:{
       email:(m.login||'user')+'@'+(m.slug||'agency')+'.triada.app', password:m.pass, login:m.login,
       full_name:m.full_name, role_title:m.role_title, dept:m.dept, color:m.color, phone:m.phone||null, tg_username:m.tg_username||null, is_pm:!!m.is_pm, is_director:!!m.is_director, permissions:m.permissions }});
-    if(m.is_director){ try{ await SB.from('profiles').update({ is_director:true }).eq('login', m.login).eq('agency_id', ME&&ME.agency_id); }catch(_){} }   // подстраховка, если edge-функция не знает поле
-    if(m.google_email){ try{ await SB.from('profiles').update({ google_email:m.google_email }).eq('login', m.login).eq('agency_id', ME&&ME.agency_id); }catch(_){} }   // то же самое: функция создания о поле не знает
-    if(Array.isArray(m._projectIds)){                                                        // scope='assigned' → синхронизируем project_members для только что созданного профиля
-      try{
-        const p=await SB.from('profiles').select('id').eq('login', m.login).eq('agency_id', ME&&ME.agency_id).maybeSingle();
-        const nid=p&&p.data&&p.data.id;
-        if(nid) await _syncMemberProjects(nid, m._projectIds);
-      }catch(e){ console.warn('provision → project_members', e); }
+    /* Отказ функции (нет права на команду, логин занят) — так и говорим. Раньше ответ не читался: на отказе
+       показывалось «Сотрудник создан», а донастройка ниже по логину могла задеть уже существующего сотрудника. */
+    const _pvMsg = await _pvErrMsg(_pv, _pvErr);
+    if(_pvMsg){ console.error('provision-member failed', _pvErr||_pv); toast('Не удалось создать сотрудника: '+_pvMsg); return; }
+    const nid=(_pv&&_pv.member&&_pv.member.id!=null)?String(_pv.member.id):null;   // донастраиваем по номеру нового профиля, не по логину
+    if(nid && m.is_director){ try{ await SB.from('profiles').update({ is_director:true }).eq('id', nid); }catch(_){} }   // функция создания о поле не знает
+    if(nid && m.google_email){ try{ await SB.from('profiles').update({ google_email:m.google_email }).eq('id', nid); }catch(_){} }
+    if(nid && Array.isArray(m._projectIds)){                                                 // scope='assigned' → синхронизируем project_members для только что созданного профиля
+      try{ await _syncMemberProjects(nid, m._projectIds); }catch(e){ console.warn('provision → project_members', e); }
     }
-    toast('Сотрудник создан'); await window.tLoadAll(ME.role); teamTab='employees'; renderTeam();
+    toast('Сотрудник создан'); await window.tLoadAll(_me.role); teamTab='employees'; renderTeam();
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
 async function _syncMemberProjects(memberId, targetPids){                                    // приводит project_members к targetPids для конкретного сотрудника
