@@ -10,9 +10,13 @@ const _FM = () => window.FINM;
 const _FP = () => __P;
 /* День — по Ташкенту, как в кабинете у агентства. Даты-«дни» кабинет строит полночью местного времени
    (_finD) — в часовом поясе сервера (UTC) это тоже этот день по Ташкенту. */
+/* _finD строит «день» местной полночью: верно там, где сервер не восточнее Ташкента (Supabase — UTC) */
+if (new Date(2026, 0, 1).getTimezoneOffset() < -300) throw new Error('fin_core: часовой пояс сервера восточнее Ташкента — дни разъедутся');
 const __TK = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' });
 function _finS(d) { return __TK.format(d); }
 
+/* Состояние — на время одного синхронного расчёта (finDigest). Не добавлять await между finLoad и расчётом:
+   параллельный запрос другого агентства подменил бы данные. */
 export function finLoad(d) {
   __X = { ready: true, accounts: d.accounts || [], ops: d.ops || [] };
   __P = d.plans || [];
@@ -540,6 +544,111 @@ function fn2EnvAside(envs, acc, accounts){
   return { keep, onAcc, total: keep + onAcc };
 }
 
+/* ── finOwnerBoard ── */
+function finOwnerBoard(owners, ops, profit){
+  const list=(owners||[]).filter(o=>o&&o.id&&!o.archived_at).slice()
+    .sort((a,b)=>((a.sort||0)-(b.sort||0))||String(a.name||'').localeCompare(String(b.name||'')));
+  const byId={};
+  list.forEach(o=>{ byId[o.id]={ src:o, id:o.id, name:o.name||'—', role:o.role_title||'Партнёр',
+    color:o.color||'', avatar:o.avatar_url||'', pct:Number(o.share_pct)||0,
+    inSum:0, outSum:0, due:0, fair:0, skew:0, saldo:0, n:0 }; });
+  let lostIn=0, lostOut=0, totalOut=0, totalIn=0;
+  (ops||[]).forEach(op=>{
+    if(!op||op.voided_at) return;
+    if(op.kind!=='owner_in'&&op.kind!=='owner_out') return;
+    const amt=Math.round(Number(op.amount)||0); if(!(amt>0)) return;
+    const r=byId[op.owner_id];
+    if(op.kind==='owner_in') totalIn+=amt; else totalOut+=amt;
+    /* Операция без владельца в лицевые счета не попадает, но и не теряется:
+       она видна отдельной строкой «не разнесено», иначе сумма по партнёрам
+       молча разошлась бы с журналом. */
+    if(!r){ if(op.kind==='owner_in') lostIn+=amt; else lostOut+=amt; return; }
+    if(op.kind==='owner_in') r.inSum+=amt; else r.outSum+=amt;
+    r.n++;
+  });
+  const pctSum=list.reduce((s,o)=>s+(Number(o.share_pct)||0),0);
+  const P=Math.round(Number(profit)||0);
+  list.forEach(o=>{ const r=byId[o.id];
+    r.due  = Math.round(P*r.pct/100);
+    r.fair = Math.round(totalOut*r.pct/100);
+    r.skew = r.outSum-r.fair;
+    r.saldo= r.inSum+r.due-r.outSum; });
+  const rows=list.map(o=>byId[o.id]);
+  const worst=rows.slice().sort((a,b)=>b.skew-a.skew)[0]||null;
+  const best =rows.slice().sort((a,b)=>a.skew-b.skew)[0]||null;
+  return { rows, byId, pctSum, profit:P, totalIn, totalOut, lostIn, lostOut,
+    pctOk: rows.length===0 || Math.abs(pctSum-100)<0.01,
+    skewTop: (worst&&best&&worst.id!==best.id&&worst.skew>0)?{ over:worst, under:best, amount:worst.skew }:null };
+}
+
+/* ── finReserveMath ── */
+function finReserveMath(accounts, ops, cfg, opt){
+  opt=opt||{}; cfg=cfg||{};
+  const from=opt.from||null, to=opt.to||null, today=opt.today||finToday();
+  const pct=Number(cfg.reserve_pct)||0;
+  const targetMonths=(cfg.reserve_target_months==null)?3:Number(cfg.reserve_target_months);
+  const res={}; const resIds=[];
+  (accounts||[]).forEach(a=>{ if(a&&a.id){ res[a.id]=!!a.is_reserve; if(a.is_reserve) resIds.push(a.id); } });
+  const live=(ops||[]).filter(o=>o&&!o.voided_at&&Math.round(Number(o.amount)||0)>0
+    && String(o.op_date||'').slice(0,10)<=today);
+  const m=finMath(accounts,ops,{asOf:today});
+  const balance=m.reserve;
+
+  const inPer=o=>{ const d=String(o.op_date||'').slice(0,10);
+    return (!from||d>=from)&&(!to||d<=to); };
+  let periodIn=0, saved=0, spent=0;
+  live.filter(inPer).forEach(o=>{
+    const amt=Math.round(Number(o.amount)||0);
+    if(o.kind==='income'||o.kind==='prepay') periodIn+=amt;
+    if(o.kind==='transfer'){
+      if(!res[o.account_id] && res[o.account_to]) saved+=amt;
+      if(res[o.account_id] && !res[o.account_to]) spent+=amt;
+    } else if(res[o.account_id] && (FIN_KINDS[o.kind]||{}).money<0) spent+=amt;
+  });
+  /* База отчисления — остаток месяца, тот же, что и в шаге «Распределение»:
+     приход минус расход. Раньше процент брался с поступлений, и получалось
+     два разных правила под одним числом — «отложить 10% с прихода» и
+     «отдать 10% остатка в резерв». В месяц, где потратили всё, первое
+     требовало отложить с денег, которых уже нет. */
+  const per=(from&&to) ? finMonthMath(ops,{from:from,to:to},{today:today})
+                       : { income:periodIn, expense:0, rest:periodIn, distBase:periodIn };
+  const base=Math.max(0,per.distBase);
+  const shouldSave=Math.round(base*pct/100);
+  const owe=Math.max(0,shouldSave-saved);
+
+  /* Средний месячный расход по полным месяцам. Незакрытый месяц выкидываем:
+     первого числа он показал бы расход почти в ноль и «запас на сто лет». */
+  const byMon={}, offWork={};
+  (accounts||[]).forEach(a=>{ if(a&&a.id&&(a.is_reserve||a.purpose==='charity')) offWork[a.id]=1; });
+  live.forEach(o=>{ const K=FIN_KINDS[o.kind]; if(!K) return;
+    const amt=Math.round(Number(o.amount)||0);
+    /* запас — в месяцах трат оборотных денег: трата из конверта на отдельном счёте (фонд, резерв) их не
+       тратит, а из конверта «на обороте» — тратит, она в среднем остаётся */
+    let e=finIsDistOut(o) ? 0 : K.exp*(amt-(offWork[o.account_id] ? finEnvPaid(o) : 0)); if(o.kind==='loan_repay') e+=Math.round(Number(o.interest)||0);
+    if(e<=0) return;
+    const k=String(o.op_date||'').slice(0,7); byMon[k]=(byMon[k]||0)+e; });
+  const curMon=String(today).slice(0,7);
+  const full=Object.keys(byMon).filter(k=>k<curMon).sort();
+  const use=full.slice(-6);
+  const avg=use.length?Math.round(use.reduce((s,k)=>s+byMon[k],0)/use.length):null;
+  const covers=(avg&&avg>0)?Math.round(balance/avg*10)/10:null;
+  const target=(avg&&avg>0)?Math.round(avg*targetMonths):null;
+  const progress=(target&&target>0)?Math.min(999,Math.round(100*balance/target)):null;
+
+  return { pct, targetMonths, balance, accounts:resIds, base, periodOut:per.expense,
+    periodIn, shouldSave, saved, owe, spent,
+    avgExpense:avg, monthsUsed:use.length, covers, target, progress,
+    gap: (target!=null)?Math.max(0,target-balance):null };
+}
+
+/* ── fn2Runway ── */
+function fn2Runway(working, avg){
+  if(!(avg>0)) return null;
+  if(!(working>0)) return { months:0, none:true };
+  return { months: Math.round(10*working/avg)/10, none:false };
+}
+
 export { FIN_KINDS, finToday, finPlus, _finD, _finS, _fn2Mon, _fn2MonEnd, _fn2AddMon, _fn2D, _fn2Cat, _fn2Cat0, _fn2EnvCat,
   finPlanDates, finPlanBoard, finMath, finIsDistOut, finEnvPaid, finEnvGiven, finMonthMath, finMonthClosed,
-  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, _finEnvPuts, _finEnvFund };
+  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, _finEnvPuts, _finEnvFund,
+  finOwnerBoard, finReserveMath, fn2Runway };

@@ -23,7 +23,8 @@ const NAMES = [
   '_finD', 'finToday', 'finPlus', '_finMonthDay', 'finPlanStep', 'finPlanDates', 'finPlanPeriod',
   '_finPlanLinkOk', 'finPlanBoard', 'finMath', 'finIsDistOut', '_finEnvPuts', '_finEnvFund', 'finEnvPaid',
   'finEnvGiven', 'finMonthMath', 'finMonthClosed', 'fn2EnvMath', 'fn2EnvAcc', 'fn2MonthOps', 'fn2Projects',
-  'fn2Win', '_fn2Born', 'fn2Alloc', 'fn2Plans', 'fn2Debtors', 'finRunway', 'finFree', 'fn2EnvAside'
+  'fn2Win', '_fn2Born', 'fn2Alloc', 'fn2Plans', 'fn2Debtors', 'finRunway', 'finFree', 'fn2EnvAside',
+  'finOwnerBoard', 'finReserveMath', 'fn2Runway'
 ];
 
 /* Конец объявления: у function — закрывающая скобка тела; у const/let — «;» или перевод строки на нулевой глубине.
@@ -44,7 +45,12 @@ function cut(src, start, isFn) {
       if (isFn && depth === 0 && c === '}' && seenBody) return src.slice(start, i + 1);
       continue;
     }
-    if (!isFn && depth === 0 && (c === ';' || c === '\n')) return src.slice(start, c === ';' ? i + 1 : i);
+    if (!isFn && depth === 0 && c === ';') return src.slice(start, i + 1);
+    /* перевод строки на нулевой глубине — конец, если следующая строка не продолжает выражение (.sort(…), ? :, && …) */
+    if (!isFn && depth === 0 && c === '\n') {
+      const next = src.slice(i + 1).match(/^[ \t]*(\S{1,2})/);
+      if (!next || !/^(\.|\?|:|\+|-|\*|&&|\|\||\?\?)/.test(next[1])) return src.slice(start, i);
+    }
   }
   throw new Error('не нашёл конец объявления с позиции ' + start);
 }
@@ -60,7 +66,12 @@ function extract(src, name) {
 
 function build() {
   const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const parts = NAMES.map(n => '/* ── ' + n + ' ── */\n' + extract(src, n));
+  const parts = NAMES.map(n => {
+    const code = extract(src, n);
+    /* вырезанное должно быть целым объявлением: синтаксис проверяем здесь, а не на боевом сервере */
+    try { new Function(code); } catch (e) { throw new Error('объявление ' + n + ' вырезано не целиком: ' + e.message); }
+    return '/* ── ' + n + ' ── */\n' + code;
+  });
   return `// СОБРАНО tests/botfin_sync.js из index.html — руками не править: правьте кабинет и пересоберите.
 // Финансовая арифметика кабинета для бота: те же функции, дословно. Проверка — tests/probe_botfin.js.
 /* eslint-disable */
@@ -73,9 +84,13 @@ const _FM = () => window.FINM;
 const _FP = () => __P;
 /* День — по Ташкенту, как в кабинете у агентства. Даты-«дни» кабинет строит полночью местного времени
    (_finD) — в часовом поясе сервера (UTC) это тоже этот день по Ташкенту. */
+/* _finD строит «день» местной полночью: верно там, где сервер не восточнее Ташкента (Supabase — UTC) */
+if (new Date(2026, 0, 1).getTimezoneOffset() < -300) throw new Error('fin_core: часовой пояс сервера восточнее Ташкента — дни разъедутся');
 const __TK = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' });
 function _finS(d) { return __TK.format(d); }
 
+/* Состояние — на время одного синхронного расчёта (finDigest). Не добавлять await между finLoad и расчётом:
+   параллельный запрос другого агентства подменил бы данные. */
 export function finLoad(d) {
   __X = { ready: true, accounts: d.accounts || [], ops: d.ops || [] };
   __P = d.plans || [];
@@ -89,7 +104,8 @@ ${parts.join('\n\n')}
 
 export { FIN_KINDS, finToday, finPlus, _finD, _finS, _fn2Mon, _fn2MonEnd, _fn2AddMon, _fn2D, _fn2Cat, _fn2Cat0, _fn2EnvCat,
   finPlanDates, finPlanBoard, finMath, finIsDistOut, finEnvPaid, finEnvGiven, finMonthMath, finMonthClosed,
-  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, _finEnvPuts, _finEnvFund };
+  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, _finEnvPuts, _finEnvFund,
+  finOwnerBoard, finReserveMath, fn2Runway };
 `;
 }
 

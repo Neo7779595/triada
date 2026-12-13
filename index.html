@@ -50120,6 +50120,32 @@ function fn2Wizard(){
     + step(3,'Распределение прибыли','Сколько процентов владельцам, в резерв, на развитие — вкладка «Распределение».','')
     +'</div>';
 }
+/* ═══ Деньги в Telegram ═══
+   Бот отвечает о деньгах агентства владельцу и директору с правом на финансы — только с Telegram, который
+   человек сам подтвердил здесь (bot_fin_trust_me, миграция 20261213080000): код привязки EMP видят коллеги,
+   и без подтверждения чужой Telegram, привязанный к профилю директора, читал бы финансы через бота.
+   Сменили Telegram — подтверждение больше не совпадает, бот снова просит включить. */
+window.FINTG = window.FINTG || null;
+function fnTgCard(){
+  const s = window.FINTG; if(!s || !s.can) return '';
+  const body = !s.linked ? 'Бот в Telegram может отвечать вам о деньгах агентства. Сначала привяжите Telegram в своём профиле, потом включите здесь.'
+    : s.trusted ? 'Бот отвечает вам о деньгах агентства в Telegram — только с вашего подтверждённого Telegram.'
+    : 'Бот в Telegram может отвечать вам о деньгах агентства — приход, расход, счета, конверты, кто должен. Отвечает только с Telegram, который вы подтвердите здесь.';
+  const btn = !s.linked ? '' : (' <button class="fn2-a" id="fn2-tg-b" onclick="fnTgSet('+(s.trusted ? 'false' : 'true')+')">'+(s.trusted ? 'Выключить' : 'Включить')+'</button>');
+  return '<div class="fn2-tip" id="fn2-tg"><b>Деньги в Telegram.</b> '+body+btn+'</div>';
+}
+let _fnTgBusy = false;
+function fnTgSet(on){
+  if(_fnTgBusy) return;
+  if(typeof window.tFinTgSet !== 'function'){ toast('Нет соединения с базой'); return; }
+  _fnTgBusy = true;
+  window.tFinTgSet(!!on).then(st => { window.FINTG = st || window.FINTG;
+      toast(on ? 'Включено: спрашивайте бота о деньгах' : 'Выключено'); if(typeof renderFinance === 'function') renderFinance(); })
+    .catch(e => toast('Не получилось: '+((e && e.message) || e)))
+    .finally(() => { _fnTgBusy = false; });
+}
+window.fnTgSet = fnTgSet;
+
 function fn2Dash(X, P){
   const off = window._FINOFF||0, today = finToday(), view = P.isNow ? today : finPlus(P.to,1);
   const plans = _FP(), live = plans.filter(p => p && !p.archived_at);
@@ -50206,7 +50232,7 @@ function fn2Dash(X, P){
       +'<div><span>Уйдёт по плану</span><span class="neg">'+_finSig(-Math.abs(nb.openOut))+'</span></div>'
       +'<div><span>Останется</span><span>'+_fn2Pm(nb.openIn-nb.openOut)+'</span></div></div>'
       +(nb.items.length ? '' : '<div class="fn2-dl">Регулярных платежей пока нет'+(_fn2Ed() ? ' — <button class="fn2-a" onclick="finPlanList()">завести</button>' : '')+'</div>')+'</div>');
-  return guide + kpis + '<div class="fn2-g2">'+chart+conc+'</div>' + '<div class="fn2-g3">'+debtCard+money+fc+'</div>';
+  return guide + kpis + '<div class="fn2-g2">'+chart+conc+'</div>' + '<div class="fn2-g3">'+debtCard+money+fc+'</div>' + fnTgCard();
 }
 function fn2In(X, P){
   const today = finToday(), rows = fn2Projects(X, P, (typeof PROJECTS!=='undefined'?PROJECTS:[]), today);
@@ -74435,7 +74461,7 @@ window.tLoadFin = async () => {
       }
       return out;
     };
-    const [ac, op, pl, ow, st, mn, ev, eh, fx, opOwn, mnOwn] = await Promise.all([
+    const [ac, op, pl, ow, st, mn, ev, eh, fx, opOwn, mnOwn, tg] = await Promise.all([
       SB.from('fin_accounts').select('*').order('sort').order('created_at'),   // у одинакового sort — в порядке заведения, а не как вернёт база
       opsAll(),
       SB.from('fin_plans').select('*').order('day_of_month'),
@@ -74446,7 +74472,9 @@ window.tLoadFin = async () => {
       (typeof SB.rpc === 'function' ? SB.rpc('fin_env_owner_share') : Promise.resolve({ data: null })),
       SB.from('fin_fx_rates').select('day,rate').eq('ccy', 'USD').order('day', { ascending: false }).limit(1000),
       ownAll('fin_op_owner', 'op_id,owner_id,who', 'op_id'),
-      ownAll('fin_month_owner', 'month_id,rows', 'month_id')   // отметки paid кабинет не читает — их не грузим
+      ownAll('fin_month_owner', 'month_id,rows', 'month_id'),   // отметки paid кабинет не читает — их не грузим
+      /* «Деньги в Telegram» — подтверждён ли свой Telegram для ответов бота о деньгах; до миграции функции нет — null */
+      (typeof SB.rpc === 'function' ? SB.rpc('bot_fin_trust_state').then(r => r, () => ({ data: null })) : Promise.resolve({ data: null }))
     ]);
     if (ac.error) throw ac.error;
     if (op.error) throw op.error;
@@ -74484,6 +74512,7 @@ window.tLoadFin = async () => {
     window.FINEH = (eh && !eh.error && eh.data && typeof eh.data === 'object') ? eh.data : null;
     /* Курс доллара ЦБ для переключателя СУМ / $ — до миграции справочника нет: тогда пусто, переключатель неактивен */
     window.FINFX = (fx && !fx.error && Array.isArray(fx.data)) ? fx.data : [];
+    window.FINTG = (tg && !tg.error && tg.data && typeof tg.data === 'object') ? tg.data : null;
     window.FINX = { ready: true, accounts: ac.data || [], ops: ops, capped: capped };
   } catch (e) {
     console.warn('fin:', (e && e.message) || e);
@@ -74503,6 +74532,12 @@ window.tFinSaveOp = async (row) => {
 /* Отмена, а не удаление: DELETE закрыт политикой на сервере, и это
    сознательно — журнал, из которого можно вычистить строку, ничего не стоит.
    Автора отмены и время ставит триггер, клиент их не выбирает. */
+/* Деньги в Telegram: подтвердить свой нынешний Telegram (on) или выключить; возвращает новое состояние */
+window.tFinTgSet = async (on) => {
+  const q = await SB.rpc(on ? 'bot_fin_trust_me' : 'bot_fin_trust_off'); if (q.error) throw q.error;
+  const r = await SB.rpc('bot_fin_trust_state'); if (r.error) throw r.error;
+  return r.data || null;
+};
 window.tFinSavePlan = async (row) => {
   const r = Object.assign({}, row), id = r.id; delete r.id;
   if (id) { const q = await SB.from('fin_plans').update(r).eq('id', id); if (q.error) throw q.error; return; }

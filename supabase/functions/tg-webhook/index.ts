@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
-import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, financeFor } from "./context.ts";
+import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, finBotFor } from "./context.ts";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
@@ -898,13 +898,17 @@ async function handleAIChat(chat: any, fromId: number|string, prof: any, questio
     fetchHistory(tgId, 20),
     fetchMemory(tgId),
   ]);
-  const fin = await financeFor(prof, question, history);   // деньги — только владельцу и директору (accessOf().isFin)
-  const ans = await askAI(question, ctx, history, memory, fin);
+  /* Деньги — только владельцу и директору с финансами, с подтверждённого Telegram (finBotFor). Прошлые ответы
+     о деньгах в историю того, кому финансы больше не открыты, не подставляем. */
+  const hist = accessOf(prof).isFin ? history : history.filter((h: any) => !(h.meta && h.meta.fin));
+  const fin = await finBotFor(prof, question, hist, tgId);
+  const ans = await askAI(question, ctx, hist, memory, fin);
   const display = prefix ? prefix + "\n\n" + ans : ans;
   await tgSendAnswer(chat.id, display, ans);
   // фиксируем оба сообщения
-  await saveMessage(tgId, prof.id, "user", question);
-  await saveMessage(tgId, prof.id, "assistant", ans);
+  const meta = fin && fin.digest ? { fin: true } : null;
+  await saveMessage(tgId, prof.id, "user", question, meta);
+  await saveMessage(tgId, prof.id, "assistant", ans, meta);
   // раз в 6 пользовательских сообщений обновляем портрет в фоне
   const cnt = (memory?.msg_count || 0) + 1;
   if (cnt >= 6 && cnt % 6 === 0) {
