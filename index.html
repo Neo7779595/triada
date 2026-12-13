@@ -47720,14 +47720,14 @@ function finPayPlan(planId,period,leftOverride){
    из-за второго.
 
    Три числа на владельца:
-     внесено      — сколько своих денег он завёл в агентство;
-     причитается  — его доля накопленной прибыли;
-     изъято       — сколько уже взял.
-   Сальдо = внесено + причитается − изъято: столько агентство ему должно.
-
-   Отдельно — перекос. Справедливая доля изъятий это общая сумма изъятий,
-   разложенная по долям; перекос — насколько человек от неё отклонился.
-   Сумма перекосов всегда ноль, поэтому спорить можно только о долях. */
+     внёс          — сколько своих денег он завёл в агентство;
+     доля прибыли  — его доля накопленной прибыли (при убытке — со знаком минус);
+     взял          — сколько уже забрал.
+   Остаток = внёс + доля прибыли − взял. На экране — один ответ на карточку (по просьбе владельца
+   2026-12-13, без второго сравнения «доли изъятий», которое путало): «Может ещё взять N», «Взял сверх
+   доли N» или при убытке «Доля убытка N».
+   Перекос (skew/skewTop — отклонение от справедливой доли изъятий) считается для расчётов и проб,
+   на экран не выводится. */
 window.FINO = window.FINO || [];
 const _FO = () => window.FINO || [];
 function finCanOwners(){
@@ -47792,14 +47792,15 @@ function finOwnersBlock(){
   if(!finCanOwners()) return '';
   const O=_FO();
   if(!O.length) return '<div class="fnx-pl-empty"><div><b>Совладельцы не заведены</b>'
-    +'<div>Пока «взял из кассы» — просто строка в журнале. С лицевым счётом это запись: сколько внёс, сколько взял, сколько ещё причитается по доле. Именно из-за второго числа партнёры и ссорятся через год.</div></div>'
+    +'<div>Пока «взял из кассы» — просто строка в журнале. С лицевым счётом это запись: сколько внёс, сколько взял, сколько ещё можно взять по доле. Именно из-за второго числа партнёры и ссорятся через год.</div></div>'
     +'<div class="row"><button class="fnx-btn primary" onclick="finOwnerEdit(\'\')">Завести совладельца</button>'
     +'</div></div>';
   const R=finOwnersNow(), b=R.b;
   const st=_finStartDate();
   const cards=b.rows.map(r=>{
     const ini=((r.name||'?').trim()[0]||'?').toUpperCase();
-    const neg=r.saldo<0;
+    /* «сверх доли» — только от неотрицательной доли: доля убытка не «взятые» деньги */
+    const neg=r.saldo<0, overAmt=r.outSum-r.inSum-Math.max(0,r.due), over=neg && overAmt>0, loss=r.due<0;
     return '<div class="fnx-ow"'+(r.color?(' style="--oc:'+escH(r.color)+'"'):'')+'>'
       +'<div class="fnx-ow-h"><span class="fnx-ow-av">'+logoFill(r.avatar,ini)+'</span>'
       +'<div class="fnx-ow-id"><div class="fnx-ow-nm">'+escH(r.name)+'</div>'
@@ -47807,23 +47808,24 @@ function finOwnersBlock(){
       +'<span class="fnx-ow-pct">'+(Math.round(r.pct*10)/10)+'%</span></div>'
       +'<div class="fnx-ow-g">'
       +'<div><span>Внёс</span><b>'+_finNum(r.inSum)+'</b></div>'
-      +'<div><span>Причитается</span><b>'+_finNum(r.due)+'</b></div>'
+      +'<div><span>Доля прибыли</span><b'+(r.due<0?' class="neg"':'')+'>'+_finSig(r.due)+'</b></div>'
       +'<div><span>Взял</span><b class="neg">'+_finNum(r.outSum)+'</b></div>'
       +'</div>'
-      +'<div class="fnx-ow-s'+(neg?' neg':'')+'"><span>Агентство должно</span><b>'
-        +(neg?'−':'')+_finNum(r.saldo)+'</b></div>'
-      +(r.skew?('<div class="fnx-ow-sk'+(r.skew>0?' over':'')+'">'
-        +(r.skew>0?('взял на '+_finNum(r.skew)+' больше своей доли изъятий')
-                  :('взял на '+_finNum(-r.skew)+' меньше своей доли изъятий'))+'</div>'):'')
+      /* Один ответ на карточку: сколько он ещё может взять — или насколько уже взял сверх доли — или, если
+         он ничего не брал, а прибыль в минусе, — доля убытка. */
+      +'<div class="fnx-ow-s'+(neg?' neg':'')+'"><span>'+(!neg?'Может ещё взять':(over?'Взял сверх доли':'Доля убытка'))+'</span><b>'
+        +_finNum(!neg?r.saldo:(over?overAmt:-r.due))+'</b></div>'
+      +(neg?(over?'<div class="fnx-ow-sk over">Вычтется из его будущей доли прибыли'+(loss?' · доля убытка '+_finNum(-r.due):'')+'</div>'
+                 :'<div class="fnx-ow-sk">Прибыли пока нет — брать нечего</div>')
+        :(r.outSum===0&&r.saldo>0?'<div class="fnx-ow-sk">Своё ещё не забирал</div>'
+        :(r.saldo===0&&r.outSum>0?'<div class="fnx-ow-sk">Забрал всё, что ему положено</div>':'')))
       +'<div class="fnx-ow-x"><button onclick="finOwnerOp(\''+r.id+'\',\'owner_in\')">внести</button>'
       +'<button onclick="finOwnerOp(\''+r.id+'\',\'owner_out\')">взять</button>'
       +'<button onclick="finOwnerEdit(\''+r.id+'\')">изменить</button></div>'
     +'</div>';
   }).join('');
   const warn=[];
-  if(!b.pctOk) warn.push('Доли в сумме дают '+(Math.round(b.pctSum*10)/10)+'%, а не 100% — «причитается» посчитано по тому, что задано.');
-  if(b.skewTop) warn.push(escH(b.skewTop.over.name)+' взял на '+_finNum(b.skewTop.amount)
-    +' больше своей доли изъятий, '+escH(b.skewTop.under.name)+' — на '+_finNum(-b.skewTop.under.skew)+' меньше. Выравнивается следующей выплатой.');
+  if(!b.pctOk) warn.push('Доли в сумме дают '+(Math.round(b.pctSum*10)/10)+'%, а не 100% — «доля прибыли» посчитана по тому, что задано.');
   if(b.lostIn||b.lostOut) warn.push('Не разнесено по владельцам: '
     +(b.lostIn?('вкладов '+_finNum(b.lostIn)):'')+(b.lostIn&&b.lostOut?' · ':'')
     +(b.lostOut?('изъятий '+_finNum(b.lostOut)):'')+'. Откройте журнал и укажите, чьи это деньги.');
@@ -47839,7 +47841,7 @@ function finOwnerEdit(id){
   const o=_FO().filter(x=>x.id===id)[0]||{ name:'', role_title:'Партнёр', share_pct:50, sort:_FO().length+1 };
   const team=((typeof TEAM!=='undefined'?TEAM:[])||[]);
   _finShow('<div class="modal fnx-modal"><div class="modal-h"><h3>'+(id?'Совладелец':'Новый совладелец')+'</h3>'
-    +'<p>Доля решает, сколько человеку причитается прибыли. Взятое считается по операциям, а не задаётся руками.</p></div>'
+    +'<p>Доля решает, какая часть прибыли его. Взятое считается по операциям, а не задаётся руками.</p></div>'
     +'<div class="modal-b"><div class="fnx-f">'
     +'<div><label class="fnx-fl">Имя</label><input class="fnx-in" id="fnx-w-nm" value="'+escH(o.name||'')+'" placeholder="Нурислам"></div>'
     +'<div><label class="fnx-fl">Роль</label><input class="fnx-in" id="fnx-w-rl" value="'+escH(o.role_title||'')+'" placeholder="Партнёр"></div>'
@@ -47849,7 +47851,7 @@ function finOwnerEdit(id){
       {img:t.avatar||'',letter:(t.name||'?')[0],color:t.color||'#37E6C8'}])),String(o.member_id||''))+'</div>'
     +(id?('<div><label class="fnx-fl">Состояние</label>'
       +_ddSel('fnx-w-ar',[['0','Действующий'],['1','Вышел из состава']],o.archived_at?'1':'0')+'</div>'):'')
-    +'<div class="fnx-hint">Доли должны в сумме давать 100%. Если это не так, модуль посчитает «причитается» по заданным числам и скажет об этом прямо.</div>'
+    +'<div class="fnx-hint">Доли должны в сумме давать 100%. Если это не так, модуль посчитает «долю прибыли» по заданным числам и скажет об этом прямо.</div>'
     +'</div></div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="finClose()">Отмена</button>'
     +'<button class="btn-primary" onclick="finOwnerSave(\''+(id||'')+'\')">Сохранить</button></div></div>');
