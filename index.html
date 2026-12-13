@@ -14815,6 +14815,11 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fn2-empty{font:400 var(--fs-2)/1.5 var(--font);color:var(--txt-3);padding:14px 0 2px}
 .fn2-guide{border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);background:linear-gradient(180deg,var(--accent-dim),var(--panel) 70%);border-radius:var(--r-md);padding:18px 20px;margin-bottom:16px}
 .fn2-gh{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:14px}
+.fn2-guide.done{padding:12px 20px}
+.fn2-guide.done .fn2-gh{margin-bottom:0;flex-wrap:wrap}
+.fn2-guide.done .fn2-gt{color:var(--txt-2)}
+.fn2-guide .fn2-a{white-space:nowrap}
+.fn2-prog .fn2-a{margin-right:12px}
 .fn2-gt{font:600 var(--fs-4)/1.2 var(--font)} .fn2-gs{font:400 var(--fs-1)/1.35 var(--font);color:var(--txt-2);margin-top:4px}
 .fn2-prog{display:flex;align-items:center;gap:10px;font:600 var(--fs-1)/1 var(--mono);color:var(--txt-2);white-space:nowrap}
 .fn2-prog .bar{width:7em;height:6px;border-radius:var(--r-xs);background:var(--bg-3);overflow:hidden}
@@ -49755,6 +49760,13 @@ function fn2Cats(X, plans, P, today){
 }
 /* Помощник по шагам. На входе — посчитанное состояние месяца, на выходе — пять шагов
    со статусом done / now / todo / lock и вкладкой, куда ведёт шаг. */
+/* Раскрытый вручную «весь сделанный» месяц — только этот месяц этого человека в этом агентстве */
+let _fn2GuideOpen = '';
+function fn2GuideShow(on){ _fn2GuideOpen = on ? _fn2PlKey(_finMonth()) : ''; renderFinance(); }
+window.fn2GuideShow = fn2GuideShow;
+/* Дата закрытия по местному времени (closed_at хранится в UTC): «13.12», год — если не текущий */
+function _fn2DayLocal(ts){ if(!ts) return ''; const d = new Date(ts); if(isNaN(d)) return '';
+  const s = _finS(d); return s.slice(8,10)+'.'+s.slice(5,7)+(s.slice(0,4)===finToday().slice(0,4) ? '' : '.'+s.slice(2,4)); }
 function fn2Guide(s){
   const st = [
     { k:'in',   t:'Внести приходы', done: s.inOps>0,
@@ -49765,8 +49777,8 @@ function fn2Guide(s){
     { k:'in',   t:'Проверить, кто не заплатил', done: s.debtors===0 && s.inOps>0,
       d: s.debtors>0 ? (s.debtTop+(s.debtors>1?(' и ещё '+(s.debtors-1)):'')) : (s.allIn ? 'Все плановые оплаты пришли' : 'Просроченных оплат нет') },
     { k:'pl',   t:'Посмотреть P&L проектов', done: !!s.plSeen, d:'Какой проект приносит, а какой съедает деньги' },
-    { k:'dist', t:'Распределить прибыль', done: !!s.distDone, lock: !s.monthOver,
-      d: s.monthOver ? (s.distDone ? 'Месяц закрыт' : (s.envNames || 'Владельцам, в резерв и на развитие')) : ('После окончания месяца — с 1 '+s.nextGen+(s.envNames ? ': '+s.envNames : '')) }
+    { k:'dist', t:'Распределить прибыль', done: !!s.distDone, lock: !s.monthOver && !s.distDone,
+      d: s.distDone ? ('Распределено'+(s.distDate ? ' '+s.distDate : '')) : (s.monthOver ? (s.envNames || 'Владельцам, в резерв и на развитие') : ('После окончания месяца — с 1 '+s.nextGen+(s.envNames ? ': '+s.envNames : ''))) }
   ];
   let cur = -1;
   st.forEach((x,i) => { x.n = i+1; x.state = x.done ? 'done' : (x.lock ? 'lock' : 'todo'); if(cur<0 && x.state==='todo') cur = i; });
@@ -49890,14 +49902,20 @@ function fn2Dash(X, P){
   const outDue = items.filter(i => i.flow==='out' && i.left>0 && i.date<=(P.isNow ? today : P.to)).length;
   const ins = items.filter(i => i.flow==='in'), allIn = ins.length>0 && ins.every(i => i.left===0);
   let plSeen = false; try{ plSeen = localStorage.getItem(_fn2PlKey(P))==='1'; }catch(_){}
-  const nx = _fn2AddMon(P.from, 1);
+  const nx = _fn2AddMon(P.from, 1), mc = finMonthClosed(P.from);
   const g = fn2Guide({ inOps, outOps, outDue, debtors:debt.length, allIn,
     debtTop: debt.length ? (dName(debt[0])+' — '+_finNum(debt[0].left)+', '+debt[0].days+' '+_plural(debt[0].days,'день','дня','дней')) : '',
-    plSeen, monthOver: !P.isNow, distDone: !!finMonthClosed(P.from), nextGen: PPD_MONF[Number(nx.slice(5,7))-1],
+    plSeen, monthOver: !P.isNow, distDone: !!mc, nextGen: PPD_MONF[Number(nx.slice(5,7))-1], distDate: _fn2DayLocal(mc && mc.closed_at),
     envNames: _FE().slice(0,4).map(e => e.name).join(', ') + (_FE().length>4 ? '…' : '') });
-  const guide = '<div class="fn2-guide"><div class="fn2-gh"><div><div class="fn2-gt">'+escH(_fn2Cap(P.label))+': что сделать по порядку</div>'
+  /* Месяц весь сделан — список больше не нужен на пол-экрана: одна строка, шаги — по кнопке. В новом месяце
+     список снова раскрыт (это не обучение, а ежемесячный порядок). */
+  const gKey = _fn2PlKey(P), allDone = g.done===5 && _fn2GuideOpen!==gKey;
+  const guide = allDone
+    ? '<div class="fn2-guide done"><div class="fn2-gh"><div class="fn2-gt">✓ '+escH(_fn2Cap(P.label))+': все пять шагов сделаны</div>'
+      +'<button class="fn2-a" aria-expanded="false" onclick="fn2GuideShow(true)">показать шаги</button></div></div>'
+    : '<div class="fn2-guide"><div class="fn2-gh"><div><div class="fn2-gt">'+escH(_fn2Cap(P.label))+': что сделать по порядку</div>'
     +'<div class="fn2-gs">Каждый месяц одни и те же пять шагов. Нажмите на текущий — откроется нужное место.</div></div>'
-    +'<div class="fn2-prog">'+g.done+' из 5<span class="bar"><i style="width:'+(g.done*20)+'%"></i></span></div></div>'
+    +'<div class="fn2-prog">'+(g.done===5 ? '<button class="fn2-a" aria-expanded="true" onclick="fn2GuideShow(false)">скрыть шаги</button>' : '')+g.done+' из 5<span class="bar"><i style="width:'+(g.done*20)+'%"></i></span></div></div>'
     +'<div class="fn2-steps">'+g.steps.map(s => '<button class="fn2-st '+s.state+'"'+(s.state==='lock' ? ' disabled' : ' onclick="fn2Tab(\''+s.k+'\')"')+'>'
       +'<span class="n">'+(s.state==='done'?'✓':s.n)+'</span><span class="tt">'+escH(s.t)+'</span><span class="dd">'+escH(s.d)+'</span>'
       +(s.state==='now'?'<span class="go">Открыть →</span>':'')+'</button>').join('')+'</div></div>';
