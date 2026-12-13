@@ -47333,7 +47333,9 @@ function _finOpBody(){
   const G=[['in','Пришло','↓'],['out','Ушло','↑'],['mv','Перевод','⇄'],['fix','Сверка','⌾']];
   const grp=G.map(g=>'<div class="fnx-g'+(FIN_OP.grp===g[0]?' on':'')+'" onclick="finOpGrp(\''+g[0]+'\')" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'){this.click()}">'
     +'<div class="fnx-g-ic">'+g[2]+'</div><div class="fnx-g-l">'+g[1]+'</div></div>').join('');
-  const ks=Object.keys(FIN_KINDS).filter(k=>FIN_KINDS[k].grp===FIN_OP.grp);
+  /* Вклад и изъятие совладельца — только тем, кому видны совладельцы: база остальным такое не запишет */
+  const own=typeof finCanOwners!=='function'||finCanOwners();
+  const ks=Object.keys(FIN_KINDS).filter(k=>FIN_KINDS[k].grp===FIN_OP.grp && (own || (k!=='owner_in' && k!=='owner_out')));
   const kinds=ks.length>1?('<div class="fnx-kinds">'+ks.map(k=>'<button class="fnx-k'+(FIN_OP.kind===k?' on':'')+'" onclick="finOpKind(\''+k+'\')">'+escH(FIN_KINDS[k].l)+'</button>').join('')+'</div>'):'';
   const K=FIN_KINDS[FIN_OP.kind]||FIN_KINDS.expense, k=FIN_OP.kind;
   const accs=(_FX().accounts||[]).filter(a=>!a.archived_at);

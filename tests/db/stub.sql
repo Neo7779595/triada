@@ -357,6 +357,13 @@ create policy fin_months_update on public.fin_months for update using ((agency_i
   with check ((agency_id = (select my_agency())) and (select can_edit('finance')));
 create policy fin_months_super_all on public.fin_months for all using ((select is_super())) with check ((select is_super()));
 grant all on public.fin_months to authenticated, anon;
+-- колонки распределения и отмены — как в боевой базе (сверено 2026-12-13, information_schema)
+alter table public.fin_ops add column if not exists owner_id uuid;
+alter table public.fin_ops add column if not exists month_close_id uuid;
+alter table public.fin_ops add column if not exists void_reason text;
+alter table public.fin_ops add column if not exists created_at timestamptz default now();
+alter table public.fin_months add column if not exists closed_by uuid;
+alter table public.fin_months add column if not exists undone_by uuid;
 create table if not exists public.fin_settings (
   agency_id uuid primary key references public.agencies(id) on delete cascade, reserve_pct numeric, owners_pct numeric, charity_pct numeric);
 alter table public.fin_settings enable row level security;
