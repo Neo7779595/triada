@@ -10,10 +10,11 @@
    ПРИХОД
      [С] план 15 + 6 + 8 (APOLO — по договору) = 29 000 000 по 3 проектам;
          пришло 5 + 6 + 5 = 16 000 000 — 16/29 = 55,2 → «55% плана», оплат 4 (MATRAS, Chaqqon, APOLO, аванс APOLO);
-         ждём 10 000 000 (MATRAS, срок 1 декабря прошёл — просрочено) + ≈ 3 000 000 (APOLO 8 − 5, без даты) = 13 000 000
-         → «просрочено 10 млн · без даты 3 млн»;
-         просрочено за прошлые месяцы — ноябрь MATRAS 15 − 5 = 10 000 000, один проект.
-         Полоса: пришло 55%, просрочено 34%, без даты 10%.
+         ждём 10 000 000 (MATRAS, срок 1 декабря прошёл — с просрочкой) + ≈ 3 000 000 (APOLO 8 − 5, без даты) = 13 000 000
+         → «с просрочкой 10 млн · без даты 3 млн»;
+         просрочено за прошлые месяцы — в этой пробе ноябрьская оплата MATRAS 7 000 000 (а не 5), долг 15 − 7 = 8 000 000,
+         один проект: суммы плиток «Ждём с просрочкой» и «Просрочено» разные, их нельзя перепутать.
+         Полоса: пришло 55%, с просрочкой 34%, без даты 10%.
      [Т] строки по порядку проектов: MATRAS | Chaqqon | APOLO.
          MATRAS: план 15 000 000 «до 1 числа»; пришло 5 000 000, 5/15 = 33%; ждём 10 000 000 «просрочка 12 дн.»;
                  последняя оплата 5 000 000 «1 дек»; «+ Оплата 10 млн» = finPayPlan('pM','2026-12-01',10000000).
@@ -29,7 +30,10 @@
          MATRAS +5 000 000 «оплата по плану · Операционная карта»; «Весь журнал →» открывает журнал.
      [К] «Как вносить» — три шага и «Регулярные платежи →».
      [$] курс 12 500: 10 000 000 / 12 500 = $800 → «+ Оплата $800»; слова «сум» нет.
-     [Пр] ноябрь: у MATRAS «срок 1 ноя» — без «через» и «сегодня».
+     [Пр] ноябрь: у MATRAS «до 1 ноя» — без «через» и «сегодня».
+     [Кв] квартальный клиент «Квартал» (платёж 5 января 2027, в декабре даты нет, денег нет): метка серая
+          «следующая 5 янв 2027», в «Оплачено» не попадает (Оплачено 1 — только Chaqqon).
+     [∅] поиск, который ничего не нашёл, — «Ничего не найдено».
      [Чт] только просмотр: в таблице нет ни одной кнопки.
    P&L (часы: Абдурауф 10 ч на MATRAS, Вася 2 ч на APOLO; зарплата Абдурауфу за декабрь 1 000 000 выплачена
         5 декабря, январской ещё нет — оценка «≈»; Васе не платили)
@@ -45,7 +49,8 @@
      [Р] в каждой строке «Разбор проекта» и название-кнопка — finProjOpen; поиск «cha» — одна строка.
      [Ч] «Часы команды без выплаты»: 2 ч, Вася 2 ч; пояснения про «≈» и как платить зарплату — на месте.
      [К] «Как считается» — четыре пункта с квадратными метками.
-   ОБЩЕЕ: числа — Onest; кругов нет; на 1280 надписи в таблицах не обрезаны. */
+     [З] пока часы таймера грузятся — прибыль «…», под ней «маржа — после загрузки часов» (а не маржа без команды).
+   ОБЩЕЕ: числа — Onest; кругов нет; на 1280 надписи в таблицах и суммы в плитках не обрезаны — и при суммах ×10. */
 const { chromium } = require('playwright');
 const { seed } = require('./_finactions_lib');
 let pass = 0, fail = 0;
@@ -59,6 +64,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1400);
   await seed(page, 'full');
+  await page.evaluate(() => { FINX.ops.filter(o => o.id === 'p1')[0].amount = 7000000; });   // ноябрь MATRAS: 7 000 000 — долг 8 000 000
   const show = (tab, off) => page.evaluate(({ tab, off }) => { finClose(); window._FINOFF = off || 0; window._FN2TAB = tab; renderFinance(); }, { tab, off });
   await show('in');
   await page.waitForTimeout(100);
@@ -91,11 +97,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       title: t(r.querySelector('.fnv-inc .fnv-ttl')) };
   });
   ok('приход: сводка, таблица «Кто платит», затем поступления и «Как вносить»', S.order.join('|') === 'fnv-isum|fnv-inc|fnv-ibot', S.order);
-  ok('[С] плитки: План на декабрь 29 000 000 · Пришло 16 000 000 · Ждём 13 000 000 · Просрочено 10 000 000',
-    S.tiles.map(x => x.l).join('|') === 'План на декабрь|Пришло|Ждём|Просрочено' && S.tiles.map(x => flat(x.v)).join('|') === '29000000|16000000|13000000|10000000', S.tiles);
-  ok('[С] подписи: «по 3 проектам», «55% плана · 4 оплаты», «просрочено 10 млн · без даты 3 млн», «за прошлые месяцы · 1 проект»',
-    (S.tiles[0] || {}).s === 'по 3 проектам' && (S.tiles[1] || {}).s === '55% плана · 4 оплаты' && (S.tiles[2] || {}).s === 'просрочено 10 млн · без даты 3 млн' && (S.tiles[3] || {}).s === 'за прошлые месяцы · 1 проект', S.tiles.map(x => x.s));
-  ok('[С] полоса: пришло 55%, просрочено 34%, без даты 10%',
+  ok('[С] плитки: План на декабрь 29 000 000 · Пришло 16 000 000 · Ждём 13 000 000 · Просрочено 8 000 000',
+    S.tiles.map(x => x.l).join('|') === 'План на декабрь|Пришло|Ждём|Просрочено' && S.tiles.map(x => flat(x.v)).join('|') === '29000000|16000000|13000000|8000000', S.tiles);
+  ok('[С] подписи: «по 3 проектам», «55% плана · 4 оплаты», «с просрочкой 10 млн · без даты 3 млн», «за прошлые месяцы · 1 проект»',
+    (S.tiles[0] || {}).s === 'по 3 проектам' && (S.tiles[1] || {}).s === '55% плана · 4 оплаты' && (S.tiles[2] || {}).s === 'с просрочкой 10 млн · без даты 3 млн' && (S.tiles[3] || {}).s === 'за прошлые месяцы · 1 проект', S.tiles.map(x => x.s));
+  ok('[С] полоса: пришло 55%, с просрочкой 34%, без даты 10%',
     S.segs.length === 3 && /pos/.test(S.segs[0].c) && Math.round(S.segs[0].w) === 55 && /late/.test(S.segs[1].c) && Math.round(S.segs[1].w) === 34 && /nodate/.test(S.segs[2].c) && Math.round(S.segs[2].w) === 10, S.segs);
   ok('заголовок таблицы — «Кто платит в декабре»', S.title === 'Кто платит в декабре', S.title);
 
@@ -159,9 +165,24 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   await show('in', -1);
   const PR = await TBL('.fnv-inc table');
-  ok('[Пр] ноябрь: у MATRAS «срок 1 ноя», без «через» и «сегодня»', PR && PR.rows[0] && (PR.rows[0].cells[3] || [])[1] === 'срок 1 ноя', PR);
+  ok('[Пр] ноябрь: у MATRAS «до 1 ноя», без «через» и «сегодня»', PR && PR.rows[0] && (PR.rows[0].cells[3] || [])[1] === 'до 1 ноя', PR);
 
   await show('in');
+  const KV = await page.evaluate(() => {
+    PROJECTS.push({ id: 'QQ', name: 'Квартал', status: 'active', mrr: 0 });
+    FINP.push({ id: 'pQ', title: 'Квартал', flow: 'in', amount: 9000000, every: 'quarter', day_of_month: 5, project_id: 'QQ', starts_on: '2027-01-05', category: 'Оплата клиента' });
+    renderFinance();
+    const tr = Array.from(document.querySelectorAll('#fn2-panel .fnv-inc tbody tr[data-n]')).filter(x => /Квартал/.test(x.textContent))[0];
+    const tag = tr && tr.children[3].querySelector('.fnv-tag');
+    const chips = Array.from(document.querySelectorAll('#fn2-panel .fnv-inc .fnv-seg2 button')).map(x => x.textContent.replace(/\s+/g, ' ').trim());
+    const q = document.getElementById('fnv-iq'); q.value = 'zzz'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    const none = document.querySelector('#fn2-panel .fnv-inc tr.fnv-none'), noneShown = !!none && !none.hidden && /Ничего не найдено/.test(none.textContent);
+    q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); const noneHid = !!none && none.hidden;
+    PROJECTS.pop(); FINP.pop(); renderFinance();
+    return { tag: tag ? tag.textContent.trim() : '', cls: tag ? tag.className : '', chips, noneShown, noneHid }; });
+  ok('[Кв] квартальный без даты в декабре: серая метка «следующая 5 янв 2027», не «Оплачено»',
+    KV.tag === 'следующая 5 янв 2027' && /grey/.test(KV.cls) && KV.chips[2] === 'Оплачено 1', KV);
+  ok('[∅] поиск без совпадений — «Ничего не найдено», очистили — строка исчезла', KV.noneShown && KV.noneHid, KV);
   const RO = await page.evaluate(() => { const me = window.__me;
     window.__me = { id: 'u4', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true } } };
     renderFinance(); const n = document.querySelectorAll('#fn2-panel .fnv-inc table button').length; window.__me = me; renderFinance(); return n; });
@@ -232,6 +253,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('[Ч] пояснения на месте: «≈» — оценка по последней выплате; зарплату платить с сотрудником в поле «Кому»',
     L.team && /«≈» — выплаты за декабрь ещё нет: оценка по последней выплате/.test(L.team.note) && /в поле «Кому»/.test(L.team.note), L.team && L.team.note);
   ok('[К] «Как считается» — четыре пункта с квадратными метками', L.how && L.how.n === 4 && L.how.sq === 4, L.how);
+  const LD = await page.evaluate(() => { const k = 'AG|' + _finMonthOff(0).ym, keep = FN2H[k]; FN2H[k] = { loading: true }; renderFinance();
+    const t = Array.from(document.querySelectorAll('#fn2-panel .fnv-plsum .fnv-kc')).map(e => ({ v: e.querySelector('.fn2-big').textContent.trim(), s: e.querySelector('.fnv-ks').textContent.trim() }))[3] || {};
+    FN2H[k] = keep; renderFinance(); return t; });
+  ok('[З] часы грузятся: прибыль «…», «маржа — после загрузки часов»', LD.v === '…' && LD.s === 'маржа — после загрузки часов · общие расходы — на дашборде', LD);
 
   /* ═══ общее ═══ */
   const G = await page.evaluate(async () => { const out = {};
@@ -242,10 +267,14 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('кругов нет ни в приходе, ни в P&L', G.in.length === 0 && G.pl.length === 0, G);
   await page.setViewportSize({ width: 1280, height: 900 });
   const CL = await page.evaluate(async () => { const out = {};
-    for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30));
-      out[t] = Array.from(document.querySelectorAll('#fn2-panel .fnv-t .fnv-c2 > *, #fn2-panel .fnv-t .fnv-sp > *')).filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim()).slice(0, 4); }
+    const cut = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-t .fnv-c2 > *, #fn2-panel .fnv-t .fnv-sp > *, #fn2-panel .fnv-iv, #fn2-panel .fnv-plsum .fn2-big'))
+      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim()).slice(0, 4);
+    for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30)); out[t] = cut(); }
+    FINX.ops.forEach(o => { o.amount *= 10; }); FINP.forEach(p => { p.amount *= 10; }); PROJECTS.forEach(p => { p.mrr *= 10; });
+    for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30)); out[t + '10'] = cut(); }
+    FINX.ops.forEach(o => { o.amount /= 10; }); FINP.forEach(p => { p.amount /= 10; }); PROJECTS.forEach(p => { p.mrr /= 10; });
     return out; });
-  ok('на 1280 надписи в таблицах прихода и P&L не обрезаны', CL.in.length === 0 && CL.pl.length === 0, CL);
+  ok('на 1280 надписи в таблицах и суммы в плитках не обрезаны — и при суммах ×10', ['in', 'pl', 'in10', 'pl10'].every(k => CL[k].length === 0), CL);
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

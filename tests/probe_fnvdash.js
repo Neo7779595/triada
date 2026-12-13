@@ -53,7 +53,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const money = qa('.fn2-card').filter(c => /Деньги сейчас/.test(c.textContent))[0];
     const where = q('.fnv-where');
     const proj = q('.fnv-proj');
-    const rows = proj ? Array.from(proj.querySelectorAll('tbody tr')) : [];
+    const rows = proj ? Array.from(proj.querySelectorAll('tbody tr[data-n]')) : [];
     const rowInfo = rows.map(tr => {
       const tops = Array.from(tr.children).map(td => { const l1 = td.querySelector('.fnv-c2 > :first-child'); if (!l1) return null; const q = l1.getBoundingClientRect(); return Math.round(q.top + q.height / 2); }).filter(v => v != null);
       return { name: t(tr.querySelector('.fnv-pn')), txt: t(tr), tops: tops };
