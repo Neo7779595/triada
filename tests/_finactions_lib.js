@@ -126,6 +126,8 @@ async function showTop(page, variant, off, tab) {
 
 /* Полная опись: { "экран": [подписи], "экран>окно": [...], "экран>окно>окно": [...] } */
 async function inventory(page) {
+  /* страховка: любая запись в базу со стенда отклоняется, даже если обработчик пропустил подмену tFin… */
+  await page.route(/supabase\.co\//, route => /^(POST|PATCH|PUT|DELETE)$/.test(route.request().method()) ? route.abort() : route.continue());
   const screens = [];
   for (const off of [0, -1]) for (const tab of ['dash', 'in', 'pl', 'out', 'dist']) screens.push({ variant: 'full', off, tab, key: (off ? 'прошлый' : 'текущий') + ':' + tab });
   screens.push({ variant: 'closed', off: -1, tab: 'dist', key: 'прошлый:dist:распределён' });
@@ -163,4 +165,4 @@ async function inventory(page) {
   return inv;
 }
 
-module.exports = { inventory };
+module.exports = { inventory, seed };

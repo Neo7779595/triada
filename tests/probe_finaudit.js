@@ -534,15 +534,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('длинное имя не вылезает за карточку', LN.over === 0, LN.over);
   ok('и не растягивает её выше соседней', LN.heights === 1, LN.heights);
 
-  console.log('[W] стрелки месяцев на пределе не притворяются рабочими');
+  console.log('[W] переход по месяцам на пределе не притворяется рабочим');
+  /* С редизайна (docs/design/finance-redesign.md, раздел 2) месяц в шапке — четыре кнопки:
+     позапрошлый, прошлый, текущий, следующий. «Назад» — кнопка прошлого месяца [1], «вперёд» — следующего [3]. */
   const NV = await page.evaluate(() => {
     const read = off => { window._FINOFF = off; renderFinance();
-      const nav = document.querySelector('#content-ag .fst-mon');
+      const nav = document.querySelector('#content-ag .fnv-mon');
       const b = nav ? nav.querySelectorAll('button') : [];
-      return b.length === 2 ? { back: b[0].disabled, fwd: b[1].disabled } : null; };
+      return b.length === 4 ? { back: b[1].disabled, fwd: b[3].disabled } : null; };
     return { now: read(0), mid: read(-1), edge: read(-120) };
   });
-  ok('в текущем месяце вперёд некуда — стрелка отключена, а не молчит',
+  ok('в текущем месяце вперёд некуда — кнопка следующего месяца отключена, а не молчит',
     NV.now && NV.now.fwd === true && NV.now.back === false, NV.now);
   ok('в прошлом месяце работают обе', NV.mid && NV.mid.back === false && NV.mid.fwd === false, NV.mid);
   ok('на пределе истории назад больше нельзя — и это видно',
