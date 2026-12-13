@@ -14783,6 +14783,13 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fn2-eb{font:500 var(--t-micro)/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--txt-3);margin-bottom:10px}
 .fn2-h1{font:600 var(--fs-8)/1.1 var(--font);letter-spacing:-.02em;margin:0}
 .fn2-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fn2-fx{display:flex;align-items:center;gap:10px}
+.fn2-fx-l{font:500 var(--t-micro)/1.35 var(--font);color:var(--txt-3);text-align:right;white-space:nowrap}
+.fn2-cur{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg-1)}
+.fn2 .fn2-cur button{min-width:40px;height:32px;padding:0 10px;border:0;border-radius:calc(var(--r-sm) - 2px);background:none;color:var(--txt-3);font:600 var(--fs-1)/1 var(--mono);cursor:pointer}
+.fn2 .fn2-cur button.on{background:var(--bg-3);color:var(--txt-1)}
+.fn2 .fn2-cur button:disabled{opacity:.4;cursor:default}
+@media(max-width:560px){.fn2-fx{width:100%;justify-content:space-between}.fn2-fx-l{text-align:left}}
 .fn2 .fn2-btn{height:40px;padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--panel);font:500 var(--fs-3)/1 var(--font);display:inline-flex;align-items:center;gap:8px;transition:var(--tr-soft)}
 .fn2 .fn2-btn:hover{border-color:var(--line-2)}
 .fn2 .fn2-btn.in{background:var(--pos-dim);border-color:color-mix(in srgb,var(--pos) 40%,transparent);color:var(--pos)}
@@ -46908,12 +46915,22 @@ function _finShort(n){ const a=Math.abs(n);
   if(a>=1e6) return (n/1e6).toFixed(a>=1e7?0:1).replace('.',',')+' млн';
   if(a>=1e3) return Math.round(n/1e3)+' тыс';
   return String(n); }
-function _finNum(n){ return String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g,' '); }
+/* Курс доллара, пока простой экран «Финансы» рисуется в $ (fn2Render ставит и сам же снимает): суммы
+   печатаются как «$1 899» по курсу ЦБ. Только просмотр — окна ввода, журнал и записи рисуются вне этого
+   отрезка и всегда в сумах. Вне отрисовки — 0.
+   Контракт: изнутри fn2Render нельзя синхронно открывать окна и заполнять поля ввода через _finNum — там
+   оказались бы доллары. Внутри экрана сегодняшние остатки печатаются по сегодняшнему курсу, суммы месяца —
+   по курсу месяца (_fn2At / _fn2Today / _fn2AtMonth). */
+let _FIN_FX = 0;
+const _finGroup = i => String(i).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+/* Сколько будет напечатано (целые сумы или целые доллары) — по этому числу решается и знак */
+const _finRnd = n => { const x = _FIN_FX>0 ? (Number(n)||0)/_FIN_FX : (Number(n)||0); return Math.sign(x)*Math.round(Math.abs(x)); };
+function _finNum(n){ return (_FIN_FX>0 ? '$' : '')+_finGroup(Math.abs(_finRnd(n))); }
 /* Со знаком. _finNum намеренно печатает модуль — знак ставит тот, кто знает,
    что он означает в этом месте. Но там, где сумма может быть любой, знак
    обязателен: «оборотные 600 000» при минус шестистах тысячах — это не
    опечатка, это противоположное утверждение. */
-function _finSig(n){ n=Math.round(Number(n)||0); return (n<0?'−':'')+_finNum(n); }
+function _finSig(n){ return (_finRnd(n)<0 ? '−' : '')+_finNum(n); }
 
 /* ——— верхний ярус модуля: сколько денег и где ——— */
 function finMoneyBlock(){
@@ -47868,7 +47885,7 @@ function finResBlock(){
     +(r.owe>0?'<button class="fnx-btn primary" onclick="finResSave()">Отложить '+_finNum(r.owe)+'</button>':'')
     +'<button class="fnx-btn" onclick="finResCfg()">Цель</button></div>'
     +'<div class="fnx-rs">'
-    +'<div class="fnx-rs-l1"><div class="fnx-rs-v'+(r.balance<0?' neg':'')+'">'+_finSig(r.balance)+'<span>сум</span></div>'+bar+'</div>'
+    +'<div class="fnx-rs-l1"><div class="fnx-rs-v'+(r.balance<0?' neg':'')+'">'+_finSig(r.balance)+'<span>'+(_FIN_FX>0 ? '' : 'сум')+'</span></div>'+bar+'</div>'
     +'<div class="fnx-rs-l2"><div class="fnx-rs-l">'+goal+'</div><div class="fnx-rs-l">'+rule+'</div>'
     +(r.spent>0?('<div class="fnx-rs-w">За '+escH(P.label)+' из резерва ушло '+_finNum(r.spent)
       +' — резерв тратят, это нормально, но это должно быть видно</div>'):'')+'</div>'
@@ -49731,7 +49748,7 @@ function fn2Guide(s){
 }
 
 /* ——— отрисовка ——— */
-const _fn2Pm = n => (Math.round(Number(n)||0)>0 ? '+' : '')+_finSig(n);     // со знаком плюс
+const _fn2Pm = n => (_finRnd(n)>0 ? '+' : '')+_finSig(n);     // со знаком плюс
 function _fn2Delta(cur, prev, lbl){
   const pct = prev!==0 ? Math.round(100*(cur-prev)/Math.abs(prev)) : null;
   return '<div class="fn2-dl">'+escH(lbl)+' <b>'+_finSig(prev)+'</b>'+(pct==null||pct===0?'':(' · '+(pct>0?'+':'−')+Math.abs(pct)+'%'))+'</div>';
@@ -49768,10 +49785,45 @@ window.fn2Upcoming = fn2Upcoming;
 /* Кнопки записи — только тем, кому можно менять финансы. Запись всё равно режет RLS (can_edit('finance')),
    здесь — чтобы человек с правом на просмотр не жал кнопку, которая кончится ошибкой. */
 const _fn2Ed = () => typeof agCanEdit!=='function' || agCanEdit('finance');
+/* ═══ Курс ЦБ: СУМ / $ (этап 4б) ═══
+   Курсы доллара — справочник fin_fx_rates (база сама берёт их у ЦБ каждый день). Месяц показывается по курсу
+   на свой последний день (текущий — по последнему опубликованному): ноябрьский P&L — по ноябрьскому курсу.
+   Выбор СУМ / $ — в браузере (localStorage «fn2.cur»). Курса нет — переключатель неактивен, суммы в сумах. */
+window.FINFX = window.FINFX || [];
+window._FN2CUR = window._FN2CUR || (() => { try{ return localStorage.getItem('fn2.cur')==='usd' ? 'usd' : 'uzs'; }catch(_){ return 'uzs'; } })();
+/* Курс на дату: последний опубликованный не позже неё */
+function fn2FxPick(rows, target){
+  let best = null;
+  (rows||[]).forEach(r => { const d = String((r && r.day)||'').slice(0,10), v = Number(r && r.rate);
+    if(!d || !(v>0) || d>target) return; if(!best || d>best.day) best = { day:d, rate:v }; });
+  return best;
+}
+function fn2Fx(P){ const t = finToday(); return fn2FxPick(window.FINFX, (P.isNow || P.to>t) ? t : P.to); }
+/* Внутри отрисовки в $: напечатать кусок по другому курсу (нет курса — по курсу экрана). В сумах — как есть. */
+function _fn2At(rate, f){ if(!(_FIN_FX>0) || !(rate>0)) return f(); const keep = _FIN_FX; _FIN_FX = rate; try{ return f(); } finally { _FIN_FX = keep; } }
+const _fn2Today = f => { const x = fn2FxPick(window.FINFX, finToday()); return _fn2At(x && x.rate, f); };   // остатки и прогноз — на сегодня
+const _fn2AtMonth = (Q, f) => { const x = fn2Fx(Q); return _fn2At(x && x.rate, f); };                      // суммы другого месяца — по его курсу
+const _fn2FxDay = d => d.slice(8,10)+'.'+d.slice(5,7)+(d.slice(0,4)===finToday().slice(0,4) ? '' : '.'+d.slice(2,4));
+function fn2Cur(c){ window._FN2CUR = c==='usd' ? 'usd' : 'uzs'; try{ localStorage.setItem('fn2.cur', window._FN2CUR); }catch(_){}
+  renderFinance(); }
+window.fn2Cur = fn2Cur;
+/* Курс в сумах — всегда в сумах, даже когда экран в $: «12 850,37» */
+function _fn2Rate(v){ const r = Math.round(Number(v)*100)/100, i = Math.floor(r), f = Math.round((r-i)*100);
+  return _finGroup(i)+(f ? ','+String(f).padStart(2,'0') : ''); }
+function fn2FxBox(P){
+  const fx = fn2Fx(P), usd = !!fx && window._FN2CUR==='usd', now = fn2FxPick(window.FINFX, finToday());
+  const why = !(window.FINFX||[]).length ? 'курс ЦБ ещё<br>не загружен' : 'курса ЦБ<br>за этот месяц нет';
+  const tip = fx && now && now.day!==fx.day ? ' title="Суммы месяца — по курсу на его конец; карточка «Деньги», прогноз, «Накоплено» и лицевые счета совладельцев — по курсу на '+escH(_fn2FxDay(now.day))+'"' : '';
+  return '<div class="fn2-fx"><span class="fn2-fx-l"'+tip+'>'+(fx ? '1 $ = '+_fn2Rate(fx.rate)+' сум<br>курс ЦБ на '+escH(_fn2FxDay(fx.day)) : why)+'</span>'
+    +'<span class="fn2-cur" role="group" aria-label="Валюта сумм"'+(fx ? '' : ' title="'+(why.replace('<br>',' '))+'"')+'>'
+    +'<button type="button" class="'+(usd ? '' : 'on')+'" aria-pressed="'+!usd+'" onclick="fn2Cur(\'uzs\')">СУМ</button>'
+    +'<button type="button" class="'+(usd ? 'on' : '')+'" aria-pressed="'+usd+'"'+(fx ? '' : ' disabled')+' onclick="fn2Cur(\'usd\')">$</button></span></div>';
+}
+
 function fn2Head(P, noTabs){
   const t = window._FN2TAB, rep = (_FP()||[]).some(p => p && !p.archived_at && p.every!=='once');
   return '<div class="fn2-ph"><div><div class="fn2-eb">Агентство · Деньги</div><h1 class="fn2-h1">Финансы</h1></div>'
-    +'<div class="fn2-act">'+_finMonNav()
+    +'<div class="fn2-act">'+(noTabs ? '' : fn2FxBox(P))+_finMonNav()
     +(_fn2Ed() ? '<button class="fn2-btn in" onclick="finOpOpen(\'income\')"><span class="k">+</span>Приход</button>'
       +'<button class="fn2-btn out" onclick="finOpOpen(\'expense\')"><span class="k">−</span>Расход</button>' : '')+'</div></div>'
     +(noTabs ? '' : '<div class="fn2-nav"><div class="fn2-tabs" role="tablist" aria-label="Финансы">'
@@ -49826,9 +49878,9 @@ function fn2Dash(X, P){
   const kpi = (lbl, val, cls, delta) => '<div class="fn2-card fn2-k"><div class="fn2-lb">'+lbl+'</div><div class="fn2-big '+cls+'">'+val+'</div>'+delta+'</div>';
   const pv = !!(prev.income || prev.expense);
   const kpis = '<div class="fn2-kpi">'
-    + kpi('Приход', _finNum(cur.income), 'pos', pv ? _fn2Delta(cur.income, prev.income, pl) : '')
-    + kpi('Расход', _finNum(cur.expense), 'neg', pv ? _fn2Delta(cur.expense, prev.expense, pl) : '')
-    + kpi('Чистая прибыль', _finSig(cur.profit), cur.profit<0?'neg':'', pv ? _fn2Delta(cur.profit, prev.profit, pl) : '')
+    + kpi('Приход', _finNum(cur.income), 'pos', pv ? _fn2AtMonth(PP, () => _fn2Delta(cur.income, prev.income, pl)) : '')
+    + kpi('Расход', _finNum(cur.expense), 'neg', pv ? _fn2AtMonth(PP, () => _fn2Delta(cur.expense, prev.expense, pl)) : '')
+    + kpi('Чистая прибыль', _finSig(cur.profit), cur.profit<0?'neg':'', pv ? _fn2AtMonth(PP, () => _fn2Delta(cur.profit, prev.profit, pl)) : '')
     + kpi('Маржа', cur.margin==null ? '—' : ((cur.margin<0?'−':'')+Math.abs(cur.margin)+'%'), cur.margin<0?'neg':'', '<div class="fn2-dl">'+(cur.margin==null?'нет прихода за месяц':(cur.margin>=30?'здоровая — от 30%':'ниже здоровых 30%'))+'</div>')
     +'</div>'
     +(cur.advance>0 ? '<div class="fn2-note">В приходе есть аванс <b>'+_finNum(cur.advance)+'</b> — деньги за работу, которой ещё не было. Его не делим: к распределению '+_finNum(cur.distBase)+'.</div>' : '')
@@ -49836,10 +49888,10 @@ function fn2Dash(X, P){
 
   const bars = []; let mx = 1;
   for(let k=5; k>=0; k--){ const Q = _finMonthOff(off-k), m = k===0 ? cur : fn2Month(X,Q,today);
-    bars.push({ l:Q.short, inc:m.income, exp:m.expense, pr:Math.max(0,m.profit), now:k===0 }); mx = Math.max(mx, m.income, m.expense, m.profit); }
+    bars.push({ l:Q.short, Q, inc:m.income, exp:m.expense, pr:Math.max(0,m.profit), now:k===0 }); mx = Math.max(mx, m.income, m.expense, m.profit); }
   const h = v => Math.round(100*v/mx);
   const chart = '<div class="fn2-card"><div class="fn2-lb">Полгода<span class="fn2-leg"><span><i class="pos"></i>приход</span><span><i class="neg"></i>расход</span><span><i class="acc"></i>прибыль</span></span></div>'
-    +'<div class="fn2-chart">'+bars.map(b => '<div class="fn2-m'+(b.now?' now':'')+'" title="'+escH(b.l)+': приход '+_finNum(b.inc)+', расход '+_finNum(b.exp)+'"><div class="bars">'
+    +'<div class="fn2-chart">'+bars.map(b => '<div class="fn2-m'+(b.now?' now':'')+'" title="'+escH(b.l)+': '+_fn2AtMonth(b.Q, () => 'приход '+_finNum(b.inc)+', расход '+_finNum(b.exp))+'"><div class="bars">'
       +'<i class="pos" style="height:'+h(b.inc)+'%"></i><i class="neg" style="height:'+h(b.exp)+'%"></i><i class="acc" style="height:'+h(b.pr)+'%"></i></div><span>'+escH(b.l)+'</span></div>').join('')+'</div></div>';
 
   const C = fn2Conc(projects), top = C.rows[0];
@@ -49857,20 +49909,20 @@ function fn2Dash(X, P){
     +(debt.length ? '<div class="fn2-mini">'+debt.slice(0,4).map(d => '<div><span>'+escH(dName(d))+'<span class="fn2-late">'+d.days+' '+_plural(d.days,'день','дня','дней')+'</span></span><span class="neg">'+_finNum(d.left)+'</span></div>').join('')
         +(debt.length>4 ? '<div><span class="mut">и ещё '+(debt.length-4)+'</span><span class="neg">'+_finNum(debt.slice(4).reduce((s,d) => s+d.left, 0))+'</span></div>' : '')+'</div>'
       : '<div class="fn2-mini"><div><span>'+(allIn ? 'Все плановые оплаты пришли' : (ins.length ? 'Просроченных оплат нет' : 'Плановых оплат клиентов нет'))+'</span><span class="pos">'+(allIn?'✓':'')+'</span></div></div>')+'</div>';
-  const money = '<div class="fn2-card"><div class="fn2-lb">Деньги <button class="fn2-a" onclick="finAccOpen()">Счета</button></div>'
+  const money = _fn2Today(() => '<div class="fn2-card"><div class="fn2-lb">Деньги <button class="fn2-a" onclick="finAccOpen()">Счета</button></div>'
     +'<div class="fn2-big'+(F.total<0?' neg':'')+'">'+_finSig(F.total)+'</div>'
     +'<div class="fn2-dl">без резерва <b>'+_finSig(F.working)+'</b>'+(rw ? (rw.none ? ' · на обороте денег нет' : (' · хватит на <b>'+String(rw.months).replace('.',',')+'</b> '+(rw.months%1 ? 'месяца' : _plural(rw.months,'месяц','месяца','месяцев'))+' при расходе '+_finNum(R.avgExpense)+' в месяц')) : '')+'</div>'
     +(keepSum>0 ? '<div class="fn2-dl">отложено в конвертах <b>'+_finNum(keepSum)+'</b></div>' : '')
     +((live.length || keepSum>0) ? '<div class="fn2-dl">свободно до '+escH(_finDay(F.to))+' <b>'+_finNum(Math.max(0, F.free - keepSum))+'</b> — можно тратить, не уйдя в минус по плану платежей'+(keepSum>0 ? ' и не трогая отложенное' : '')+'</div>' : '')
-    +(F.gapDate ? '<div class="fn2-warn">'+escH(_finDay(F.gapDate))+' по плану платежей денег не хватит: −'+_finNum(F.gapAmt)+'. <button class="fn2-a" onclick="fn2Upcoming()">30 дней</button></div>' : '')
+    +(F.gapDate ? '<div class="fn2-warn">'+escH(_finDay(F.gapDate))+' по плану платежей денег не хватит: '+_finSig(-Math.abs(F.gapAmt))+'. <button class="fn2-a" onclick="fn2Upcoming()">30 дней</button></div>' : '')
     +(F.resNeg ? '<div class="fn2-warn">Резерв в минусе — «свободно» ограничено тем, что реально есть на счетах.</div>' : '')
     +(negAcc.length ? '<div class="fn2-warn">Остаток ушёл в минус: '+escH(negAcc.map(a => a.name).join(', '))+' — обычно это операция, записанная не с того счёта.</div>' : '')
-    +(ahead ? '<div class="fn2-dl">'+ahead+' '+_plural(ahead,'операция записана','операции записаны','операций записано')+' будущим числом — в остаток ещё не вошли.</div>' : '')+'</div>';
-  const fc = '<div class="fn2-card"><div class="fn2-lb">'+escH(_fn2Cap(nP.label))+', прогноз</div><div class="fn2-mini">'
+    +(ahead ? '<div class="fn2-dl">'+ahead+' '+_plural(ahead,'операция записана','операции записаны','операций записано')+' будущим числом — в остаток ещё не вошли.</div>' : '')+'</div>');
+  const fc = _fn2Today(() => '<div class="fn2-card"><div class="fn2-lb">'+escH(_fn2Cap(nP.label))+', прогноз</div><div class="fn2-mini">'
       +'<div><span>Придёт по плану</span><span class="pos">'+_fn2Pm(nb.openIn)+'</span></div>'
-      +'<div><span>Уйдёт по плану</span><span class="neg">'+(nb.openOut>0?'−':'')+_finNum(nb.openOut)+'</span></div>'
+      +'<div><span>Уйдёт по плану</span><span class="neg">'+_finSig(-Math.abs(nb.openOut))+'</span></div>'
       +'<div><span>Останется</span><span>'+_fn2Pm(nb.openIn-nb.openOut)+'</span></div></div>'
-      +(nb.items.length ? '' : '<div class="fn2-dl">Регулярных платежей пока нет'+(_fn2Ed() ? ' — <button class="fn2-a" onclick="finPlanList()">завести</button>' : '')+'</div>')+'</div>';
+      +(nb.items.length ? '' : '<div class="fn2-dl">Регулярных платежей пока нет'+(_fn2Ed() ? ' — <button class="fn2-a" onclick="finPlanList()">завести</button>' : '')+'</div>')+'</div>');
   return guide + kpis + '<div class="fn2-g2">'+chart+conc+'</div>' + '<div class="fn2-g3">'+debtCard+money+fc+'</div>';
 }
 function fn2In(X, P){
@@ -50099,13 +50151,14 @@ function fn2Dist(X, P){
           +'<span class="fn2-t">'+escH(e.name)+'<span class="fn2-s">'+escH(e.gone ? 'конверта больше нет' : _fn2EnvSub(e))+'</span></span>'
           +'<span class="pc">'+escH(_fn2EnvAmt(e))+'</span>'
           +'<span class="num">'+(r.amount==null ? '—' : _finNum(r.amount))+'</span>'
-          +'<span class="num '+(ac!=null && ac<0 ? 'neg' : 'mut')+'">'+(ac==null ? '—' : _finSig(ac))+'</span>'
+          +'<span class="num '+(ac!=null && ac<0 ? 'neg' : 'mut')+'">'+(ac==null ? '—' : _fn2Today(() => _finSig(ac)))+'</span>'
           +(edit ? '<button class="fn2-sbtn" onclick="fn2EnvEdit(\''+_ddJ(e.id)+'\')">Изменить</button>' : '<span></span>')+'</div>'; }).join('')
       +(ed ? '<button class="fn2-envadd" onclick="fn2EnvEdit(\'\')">+ Добавить конверт — свой процент или фиксированная сумма</button>' : '')+'</div>'
     : '<div class="fn2-card fn2-envempty"><div class="fn2-gt">Конвертов пока нет</div>'
       +'<div class="fn2-gs">Конверт — куда уходит часть прибыли: доля владельцу, резерв, налоги, развитие, садака. Что не попало в конверты — остаётся в работе.</div>'
       +(ed ? '<div class="fn2-wz-b"><button class="fn2-btn acc" onclick="fn2EnvStarter()">Типовой набор</button><button class="fn2-btn" onclick="fn2EnvEdit(\'\')">Свой конверт</button></div>' : '')+'</div>';
-  const deep = (typeof finResBlock==='function' ? finResBlock() : '') + (canOwn && typeof finOwnersBlock==='function' ? finOwnersBlock() : '');
+  /* резерв — про месяц (сколько отложить с его остатка) — по курсу месяца; лицевые счета — накопленное — по сегодняшнему */
+  const deep = (typeof finResBlock==='function' ? finResBlock() : '') + _fn2Today(() => canOwn && typeof finOwnersBlock==='function' ? finOwnersBlock() : '');
   return '<div class="fn2-dist">' + head + list + '<div class="fn2-tip"><b>Как работают конверты.</b> Проценты считаются от прибыли месяца к распределению, фиксированные суммы — из того, что осталось после процентов. «Копится на обороте» деньги не двигает, но вычитает их из «свободно»; потратить — расходом статьи конверта. «Отдаётся» и выплаты совладельцам — доли прибыли, а не расходы: прибыль месяца они не уменьшают. Распределение записывает переводы и выплаты в журнал и отменяется одним действием.</div>'
     + (deep ? _finMore('Подробно · резерв и лицевые счета совладельцев', deep) : '') + '</div>';
 }
@@ -50301,10 +50354,13 @@ function fn2Render(){
   if((typeof agCanView==='function' && !agCanView('finance')) || finScoped()) return '';   // второй замок: экран агентских денег
   const X = _FX(), P = _finMonth();
   if(!X.accounts.length) return '<div class="fn2">'+fn2Head(P, true)+fn2Wizard()+'</div>';
-  const t = window._FN2TAB;
-  const body = t==='in' ? fn2In(X,P) : t==='pl' ? fn2PL(X,P) : t==='out' ? fn2Out(X,P)
-    : t==='dist' ? fn2Dist(X,P) : fn2Dash(X,P);
-  return '<div class="fn2">'+fn2Head(P)+'<div role="tabpanel" id="fn2-panel" aria-labelledby="fn2-t-'+escH(t)+'">'+body+'</div></div>';
+  const t = window._FN2TAB, fx = fn2Fx(P);
+  _FIN_FX = (window._FN2CUR==='usd' && fx) ? fx.rate : 0;      // только на время отрисовки — см. _finNum
+  try{
+    const body = t==='in' ? fn2In(X,P) : t==='pl' ? fn2PL(X,P) : t==='out' ? fn2Out(X,P)
+      : t==='dist' ? fn2Dist(X,P) : fn2Dash(X,P);
+    return '<div class="fn2">'+fn2Head(P)+'<div role="tabpanel" id="fn2-panel" aria-labelledby="fn2-t-'+escH(t)+'">'+body+'</div></div>';
+  } finally { _FIN_FX = 0; }
 }
 window.fn2Render = fn2Render;
 
@@ -73971,7 +74027,7 @@ window.tLoadFin = async () => {
       }
       return { ops, capped };
     };
-    const [ac, op, pl, ow, st, mn, ev, eh] = await Promise.all([
+    const [ac, op, pl, ow, st, mn, ev, eh, fx] = await Promise.all([
       SB.from('fin_accounts').select('*').order('sort'),
       opsAll(),
       SB.from('fin_plans').select('*').order('day_of_month'),
@@ -73979,7 +74035,8 @@ window.tLoadFin = async () => {
       SB.from('fin_settings').select('*').limit(1),
       SB.from('fin_months').select('*').order('period', { ascending: false }),
       SB.from('fin_envelopes').select('*').order('sort'),
-      (typeof SB.rpc === 'function' ? SB.rpc('fin_env_owner_share') : Promise.resolve({ data: null }))
+      (typeof SB.rpc === 'function' ? SB.rpc('fin_env_owner_share') : Promise.resolve({ data: null })),
+      SB.from('fin_fx_rates').select('day,rate').eq('ccy', 'USD').order('day', { ascending: false }).limit(1000)
     ]);
     if (ac.error) throw ac.error;
     if (op.error) throw op.error;
@@ -74001,6 +74058,8 @@ window.tLoadFin = async () => {
     window.FINE = (ev && !ev.error && ev.data) ? ev.data : [];
     window.FINE_NA = !!(ev && ev.error && (/^(42P01|PGRST205)$/.test(String(ev.error.code || '')) || /does not exist|schema cache/i.test(String(ev.error.message || ''))));
     window.FINEH = (eh && !eh.error && eh.data && typeof eh.data === 'object') ? eh.data : null;
+    /* Курс доллара ЦБ для переключателя СУМ / $ — до миграции справочника нет: тогда пусто, переключатель неактивен */
+    window.FINFX = (fx && !fx.error && Array.isArray(fx.data)) ? fx.data : [];
     window.FINX = { ready: true, accounts: ac.data || [], ops: ops, capped: capped };
   } catch (e) {
     console.warn('fin:', (e && e.message) || e);
