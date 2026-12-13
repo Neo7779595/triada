@@ -15114,6 +15114,9 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fnx-r-x{margin-top:4px;display:flex;gap:8px;justify-content:flex-end}
 .fnx-r-x button{background:none;border:none;color:var(--txt-3);font-size:11.5px;cursor:pointer;padding:0}
 .fnx-r-x button:hover{color:var(--neg)}
+.fnx-r-x.fnx-acc-x{margin-top:6px;flex-wrap:wrap}
+.fnx-r-x.fnx-acc-x button{padding:5px 10px;border:1px solid var(--line);border-radius:var(--r-xs);background:var(--bg-2);color:var(--txt-2);font-size:var(--t-cap)}
+.fnx-r-x.fnx-acc-x button:hover{color:var(--txt);border-color:var(--line-2)}
 .fnx-r-vr{font-size:11px;color:var(--neg);margin-top:3px}
 .fnx-none{padding:26px;text-align:center;color:var(--txt-3);font-size:13.5px}
 @media(max-width:640px){
@@ -47010,19 +47013,26 @@ function _finEmptyHTML(){
 function _finOv(){ return document.getElementById('ov-fin'); }
 function finClose(){ const o=_finOv(); if(o){ o.classList.remove('on'); o.innerHTML=''; } }
 function _finShow(html){ const o=_finOv(); if(!o) return; o.innerHTML=html; o.classList.add('on'); }
-function _finReload(){ if(window.tLoadFin) window.tLoadFin().then(()=>{ if(typeof renderFinance==='function' && window.agModule==='finance') renderFinance(); }); }
+/* Открыт ли сейчас раздел «Финансы» — как везде в кабинете: по подсвеченному пункту меню. Отдельной
+   переменной раздела в кабинете нет (проверка window.agModule никогда не срабатывала, и после любого
+   сохранения экран оставался старым до перезагрузки страницы). */
+function _finOnScreen(){ const ag=document.getElementById('app-ag'), n=document.querySelector('#app-ag .nav-i.on[data-m]');
+  return !!ag && ag.classList.contains('on') && !!n && n.dataset.m==='finance'; }
+/* Возвращает обещание: окно, которое открывается после сохранения, ждёт свежих данных, а не таймера */
+function _finReload(){ if(!window.tLoadFin) return Promise.resolve();
+  return window.tLoadFin().then(()=>{ if(typeof renderFinance==='function' && _finOnScreen()) renderFinance(); }); }
 
 /* ——— счета ——— */
 const FIN_QUICK=[['Наличка','cash'],['Карта','card'],['Расчётный счёт','bank'],['Payme','wallet']];
 function finAccQuick(){
   if(!window.tFinSaveAcc){ toast('Нет соединения с базой'); return; }
   Promise.all(FIN_QUICK.map((q,i)=>window.tFinSaveAcc({ name:q[0], kind:q[1], sort:i+1, opening_balance:0 })))
-    .then(()=>{ toast('Счета созданы — задайте остатки'); _finReload(); setTimeout(finAccOpen,300); })
+    .then(()=>{ toast('Счета созданы — задайте остатки'); _finReload().then(finAccOpen, finAccOpen); })
     .catch(e=>{
       /* Часть счетов могла создаться, а повторное нажатие завело бы их
          вторыми: имена не уникальны, а счёт с операциями уже не удалить. */
       toast('Создались не все: '+((e&&e.message)||e)+'. Список ниже — то, что есть.');
-      _finReload(); setTimeout(finAccOpen,400); });
+      _finReload().then(finAccOpen, finAccOpen); });
 }
 function finAccOpen(){
   const X=_FX(), m=finM();
@@ -47032,15 +47042,18 @@ function finAccOpen(){
       +'<div><div class="fnx-r-t">'+escH(a.name||'—')+(a.purpose||a.is_reserve?(' <span class="fnx-a-tag">'+escH(FIN_FUND_L[a.purpose]||'резерв')+'</span>'):'')+(a.archived_at?' <span class="fnx-a-tag arch">закрыт</span>':'')+'</div>'
       +'<div class="fnx-r-s">начальный остаток '+_finNum(a.opening_balance||0)+(a.opening_date?(' на '+escH(String(a.opening_date))):'')+'</div></div>'
       +'<div><div class="fnx-r-a'+(b<0?' neg':'')+'">'+(b<0?'−':'')+_finNum(b)+'</div>'
-      +'<div class="fnx-r-x"><button onclick="finRecOpen(\''+a.id+'\')">сверить</button>'
-      +'<button onclick="finAccEdit(\''+a.id+'\')">изменить</button></div></div></div>';
+      +'<div class="fnx-r-x fnx-acc-x"><button onclick="finRecOpen(\''+_ddJ(a.id)+'\')" title="Сверить с тем, что реально лежит на счёте">сверить</button>'
+      +'<button onclick="finAccEdit(\''+_ddJ(a.id)+'\')" title="Название, тип, начальный остаток, назначение">изменить</button></div></div></div>';
   }).join('');
   _finShow('<div class="modal fnx-log">'
     +'<div class="modal-h"><h3>Счета</h3><p>Где лежат деньги. Начальный остаток задаётся один раз — дальше остаток считают операции.</p></div>'
     +'<div class="modal-b">'+(rows||'<div class="fnx-none">Счетов пока нет.</div>')
     +'<div style="margin-top:12px"><button class="fnx-btn primary" onclick="finAccEdit(\'\')">+ Новый счёт</button></div></div>'
-    +'<div class="modal-f"><button class="btn-ghost" onclick="finClose()">Закрыть</button></div></div>');
+    +'<div class="modal-f">'+(rows ? '<button class="btn-primary" onclick="finAccDone()">Готово</button>' : '<button class="btn-ghost" onclick="finClose()">Закрыть</button>')+'</div></div>');
 }
+/* «Готово» в окне счетов: закрыть и показать раздел с уже заведёнными счетами — следующий шаг */
+function finAccDone(){ finClose(); if(typeof renderFinance==='function' && _finOnScreen()) renderFinance(); }
+window.finAccDone=finAccDone;
 function finAccEdit(id){
   const a=(_FX().accounts||[]).filter(x=>x.id===id)[0]||{ name:'', kind:'cash', opening_balance:0, is_reserve:false, sort:(_FX().accounts||[]).length+1 };
   const kinds=Object.keys(FIN_ACC_KIND).map(k=>[k,FIN_ACC_KIND[k]]);
@@ -47103,7 +47116,7 @@ function finAccSave(id){
     opening_date:_finV('fnx-a-od')||null, purpose:pur||null, is_reserve:pur==='reserve' };
   if(id){ row.id=id; row.archived_at = (_finV('fnx-a-ar')==='1') ? new Date().toISOString() : null; }
   if(!window.tFinSaveAcc){ toast('Нет соединения с базой'); return; }
-  window.tFinSaveAcc(row).then(()=>{ toast('Сохранено'); _finReload(); setTimeout(finAccOpen,250); })
+  window.tFinSaveAcc(row).then(()=>{ toast('Сохранено'); _finReload().then(finAccOpen, finAccOpen); })
     .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e)));
 }
 
@@ -47582,7 +47595,7 @@ function finPlanSave(id){
   if(ev==='once'&&!row.due_date){ toast('У разового платежа нужна дата'); return; }
   if(id){ row.id=id; row.archived_at=(_finV('fnx-p-ar')==='1')?new Date().toISOString():null; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
-  window.tFinSavePlan(row).then(()=>{ toast('Сохранено'); _finReload(); setTimeout(finPlanList,250); })
+  window.tFinSavePlan(row).then(()=>{ toast('Сохранено'); _finReload().then(finPlanList, finPlanList); })
     .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e)));
 }
 
@@ -47645,7 +47658,7 @@ function finPlanQuickSave(){
   if(!take.length){ toast('Ничего не отмечено'); return; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
   Promise.all(take.map(t=>{ const r=Object.assign({},t); delete r.why; return window.tFinSavePlan(r); }))
-    .then(()=>{ toast('Создано планов: '+take.length); _finReload(); setTimeout(finPlanList,300); })
+    .then(()=>{ toast('Создано планов: '+take.length); _finReload().then(finPlanList, finPlanList); })
     .catch(e=>toast('Не получилось: '+((e&&e.message)||e)));
 }
 
@@ -48057,7 +48070,7 @@ function finRecSave(){
   if(!window.tFinSaveOp){ toast('Нет соединения с базой'); return; }
   window.tFinSaveOp({ kind: d<0?'adjust_out':'adjust_in', amount:Math.abs(d),
     op_date:finToday(), account_id:R.id, note:'Сверка: '+why })
-    .then(()=>{ toast('Остаток сведён'); _finReload(); setTimeout(finAccOpen,250); })
+    .then(()=>{ toast('Остаток сведён'); _finReload().then(finAccOpen, finAccOpen); })
     .catch(e=>toast('Не записалось: '+((e&&e.message)||e)));
 }
 window.finRecOpen=finRecOpen; window.finRecCalc=finRecCalc; window.finRecSave=finRecSave;
@@ -49704,7 +49717,7 @@ function fn2Hours(P){
   Promise.resolve().then(() => window._sbPageAll(() => sb.from('time_logs').select('member_id,project_id,seconds,started_at,kind')
       .in('project_id', ids).gte('started_at', a.toISOString()).lt('started_at', b.toISOString()).order('started_at'), 30000, meta))
     .then(rows => { FN2H[key] = meta.error ? keep() : { rows:rows||[], at:Date.now() }; }, () => { FN2H[key] = keep(); })
-    .then(() => { if(window.agModule==='finance' && typeof renderFinance==='function') renderFinance(); });
+    .then(() => { if(_finOnScreen() && typeof renderFinance==='function') renderFinance(); });
   return c && (c.rows || c.error) ? c : null;
 }
 /* null — часы ещё грузятся; { err } — не загрузились; иначе раскладка (stale — показаны прошлые часы) */

@@ -136,7 +136,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       select: x => { q.sel = x; return b; }, in: (c, v) => { q.inCol = c; q.in = v.slice(); return b; },
       gte: (c, v) => { q.gte = v; return b; }, lt: (c, v) => { q.lt = v; return b; }, order: () => b, eq: () => b,
       range: async () => { window.__tl.calls.push(q); return window.__tl.error ? { data: null, error: window.__tl.error } : { data: window.__tl.rows, error: null }; } }; return b; } };
-    window.agModule = 'finance';
+    // раздел «Финансы» открыт так же, как в кабинете: подсвечен его пункт меню
+    document.getElementById('app-ag').classList.add('on');
+    document.querySelectorAll('#app-ag .nav-i').forEach(n => n.classList.toggle('on', n.dataset.m === 'finance'));
     renderFinance();
     window.__wait = (document.getElementById('content-ag').textContent.indexOf('…') >= 0);
   });
@@ -181,7 +183,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     renderFinance(); await new Promise(z => setTimeout(z, 200));
     const noFin = window.__tl.calls.length === n0;
     window.__me = { id: 'u1', role: 'agency_owner', agency_id: 'AG', agencyModules: { finance: true } };
-    window._FINOFF = 0; window.agModule = '';
+    window._FINOFF = 0; document.querySelectorAll('#app-ag .nav-i').forEach(n => n.classList.remove('on'));
     return { err, note, noFin };
   });
   ok('часы не загрузились — так и написано, а не «нет часов» и не «не разложено»', E.err, E.note);
