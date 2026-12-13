@@ -46594,7 +46594,7 @@ function finMath(accounts, ops, opt){
   live.filter(inPer).forEach(o=>{
     const K=FIN_KINDS[o.kind], amt=Math.round(Number(o.amount)||0);
     if(!(amt>0)) return;
-    revenue += K.rev*amt; expense += (finIsDistOut(o) ? 0 : K.exp*amt); other += K.oth*amt;
+    revenue += K.rev*amt; expense += (finIsDistOut(o) ? 0 : K.exp*(amt-finEnvPaid(o))); other += K.oth*amt;
     if(o.kind==='loan_repay'){ const i=Math.round(Number(o.interest)||0);
       if(i>0){ expense+=i; interest+=i; } }
     if(o.kind==='prepay')     prepaid   += amt;
@@ -46812,10 +46812,13 @@ function finReserveMath(accounts, ops, cfg, opt){
 
   /* Средний месячный расход по полным месяцам. Незакрытый месяц выкидываем:
      первого числа он показал бы расход почти в ноль и «запас на сто лет». */
-  const byMon={};
+  const byMon={}, offWork={};
+  (accounts||[]).forEach(a=>{ if(a&&a.id&&(a.is_reserve||a.purpose==='charity')) offWork[a.id]=1; });
   live.forEach(o=>{ const K=FIN_KINDS[o.kind]; if(!K) return;
     const amt=Math.round(Number(o.amount)||0);
-    let e=finIsDistOut(o) ? 0 : K.exp*amt; if(o.kind==='loan_repay') e+=Math.round(Number(o.interest)||0);
+    /* запас — в месяцах трат оборотных денег: трата из конверта на отдельном счёте (фонд, резерв) их не
+       тратит, а из конверта «на обороте» — тратит, она в среднем остаётся */
+    let e=finIsDistOut(o) ? 0 : K.exp*(amt-(offWork[o.account_id] ? finEnvPaid(o) : 0)); if(o.kind==='loan_repay') e+=Math.round(Number(o.interest)||0);
     if(e<=0) return;
     const k=String(o.op_date||'').slice(0,7); byMon[k]=(byMon[k]||0)+e; });
   const curMon=String(today).slice(0,7);
@@ -47797,8 +47800,11 @@ function finOwnersNow(){
   const X=_FX();
   /* Прибыль за всё время, что есть в системе, но строго по сегодня: запись
      будущим числом не должна на глазах увеличивать долг перед партнёром. */
-  const m=finMath(X.accounts,X.ops,{asOf:finToday()});
-  return { b:finOwnerBoard(_FO(),X.ops,m.profit), m:m };
+  const t=finToday(), m=finMath(X.accounts,X.ops,{asOf:t});
+  /* Делится прибыль за вычетом отложенного в конверты (NUR, резерв, развитие): эти деньги уже не
+     совладельцев. Траты из конвертов прибыль не уменьшают (finEnvPaid) — второй раз не вычитаем. */
+  const given=finEnvGiven(t);
+  return { b:finOwnerBoard(_FO(),X.ops,m.profit-given), m:m, given:given };
 }
 function _finStartDate(){
   const X=_FX(); const d=[];
@@ -47849,7 +47855,8 @@ function finOwnersBlock(){
     +(b.lostIn?('вкладов '+_finNum(b.lostIn)):'')+(b.lostIn&&b.lostOut?' · ':'')
     +(b.lostOut?('изъятий '+_finNum(b.lostOut)):'')+'. Откройте журнал и укажите, чьи это деньги.');
   return '<div class="fnx-pl"><div class="fnx-pl-h"><span class="fnx-pl-l">Совладельцы</span>'
-    +'<span class="fnx-pl-s">прибыль к разделу <b>'+_finNum(b.profit)+'</b>'
+    +'<span class="fnx-pl-s">'+(b.profit<0 ? 'убыток к разделу <b class="neg">'+_finNum(-b.profit)+'</b>' : 'прибыль к разделу <b>'+_finNum(b.profit)+'</b>')
+      +(R.given>0 ? (' · за вычетом конвертов '+_finNum(R.given)) : '')
       +(st?(' · с '+escH(_finDay(st))):'')+'</span></div>'
     +'<div class="fnx-ows">'+cards
     +'<div class="fnx-add ow" onclick="finOwnerEdit(\'\')" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'){this.click()}">+ совладелец</div></div>'
@@ -48230,11 +48237,79 @@ const FIN_OP_OUT = { expense:1 };
 /* Расход, записанный распределением прибыли (конверт «отдаётся»: садака, подарки), — доля прибыли, а не
    затрата: в прибыль и расходы месяца не входит, как и выплата совладельцу. Признак — month_close_id. */
 function finIsDistOut(o){ return !!(o && o.kind==='expense' && o.month_close_id); }
+
+/* ═══ Траты из конвертов ═══════════════════════════════════════════════
+   Конверт копит прибыль, уже вычтенную при распределении. Потратили из него — это не новый расход
+   агентства: второй раз прибыль месяца и доли совладельцев трата не уменьшает (так 100 000 на
+   благотворительность из NUR уменьшали прибыль декабря и доли, 2026-12-13).
+   Из конверта — расход с его счёта («копится на отдельном счёте») или расход его статьи с дня, когда
+   конверт завели, и до архива («на обороте»). Счёт, на который приходят оплаты клиентов, — рабочий: траты
+   с него обычные, даже если к нему привязали конверт. Покрыто — не больше, чем отложено к этому дню
+   распределениями (отменённые не в счёт), один общий проход по времени: трату покрывает сперва конверт её
+   счёта, потом конверт статьи, и ни один сум не покрыт дважды. Перерасход — обычный расход.
+   Чего здесь нет. Регулярный платёж трата из конверта оплачивает как обычно (план — движение денег, не
+   прибыль). P&L проекта считает её расходом проекта: проекту всё равно, из какого кармана заплатили.
+   Конверт на отдельном счёте и в архиве покрывает траты со своего счёта: деньги лежат там же, где лежали.
+   Распределения прежней схемы (v1) конвертов не знают и ничего не покрывают. Записанные в fin_months
+   приход и расход — числа на день распределения; трата задним числом может перенести покрытие. */
+const _finEnvDay = (ts, fb) => { const t = ts ? new Date(ts) : null; return (t && !isNaN(t)) ? _finS(t) : fb; };
+const _finEnvSince = e => _finEnvDay(e && e.created_at, '');
+/* Пополнения конверта распределениями: [{ d, ts, a }] — день (по Ташкенту) и момент распределения. Покрывают
+   только траты, сделанные после него: трата раньше распределения уже вошла в его базу как расход и расходом
+   остаётся. Поэтому база распределения от самого распределения не зависит — и досрочное распределение не
+   «меняет прибыль» своего месяца, и «Пересчитать» не ходит по кругу. В тот же день решает время записи. */
+function _finEnvPuts(e, months){
+  const out = []; (months||[]).forEach(m => { const d = m && !m.undone_at && m.distributed;
+    if(!e || !(d && d.v===2 && Array.isArray(d.rows))) return;
+    const day = _finEnvDay(m.closed_at, m.period ? _fn2MonEnd(m.period) : ''), ts = Date.parse(m.closed_at||'') || 0;
+    d.rows.forEach(r => { const a = Math.round(Number(r && r.amount)||0); if(r && r.env===e.id && a>0) out.push({ d:day, ts, a }); }); });
+  return out;
+}
+let _finEnvFC = null;
+function _finEnvFund(){
+  const X = _FX(), ops = X.ops, A = X.accounts, E = window.FINE, M = window.FINM;
+  if(_finEnvFC && _finEnvFC.ops===ops && _finEnvFC.A===A && _finEnvFC.E===E && _finEnvFC.M===M) return _finEnvFC;
+  const map = new WeakMap(), byAccPaid = new WeakMap(), used = {}, bal = {}, ev = [];
+  const envs = (E||[]).filter(e => e && e.id && (e.kind==='account' || e.kind==='keep'));
+  /* фонд и резерв рабочими не бывают, даже если на них записали приход (пожертвование) */
+  const fund = {}; (A||[]).forEach(a => { if(a && a.id && (a.is_reserve || a.purpose==='charity')) fund[a.id] = 1; });
+  const inAcc = {}; (ops||[]).forEach(o => { if(o && !o.voided_at && (o.kind==='income' || o.kind==='prepay') && !fund[o.account_id]) inAcc[o.account_id] = 1; });
+  envs.forEach(e => { bal[e.id] = 0; used[e.id] = 0; _finEnvPuts(e, M).forEach(p => ev.push({ d:p.d, ts:p.ts, t:0, e, a:p.a })); });
+  const byAcc = envs.filter(e => e.kind==='account' && e.account_id!=null && !inAcc[e.account_id]), byCat = envs.filter(e => e.kind==='keep');
+  if(ev.length) (ops||[]).forEach(o => { if(!o || o.voided_at || o.kind!=='expense' || finIsDistOut(o)) return;
+    const a = Math.round(Number(o.amount)||0), d = String(o.op_date||'').slice(0,10), c = _fn2Cat0(o.category); if(!(a>0)) return;
+    const by = byAcc.filter(e => o.account_id===e.account_id).concat(byCat.filter(e => c && c===_fn2Cat0(_fn2EnvCat(e))
+      && d>=_finEnvSince(e) && (!e.archived_at || d<=_finEnvDay(e.archived_at, d))));
+    if(by.length) ev.push({ d, ts:Date.parse(o.created_at||'')||0, t:1, a, o, by }); });
+  /* по дням, в один день — по времени записи (трата без времени — раньше распределения: не покрыта) */
+  ev.sort((x,y) => x.d.localeCompare(y.d) || (x.ts-y.ts) || (x.t-y.t));
+  ev.forEach(x => { if(!x.t){ bal[x.e.id] += x.a; return; }
+    let rest = x.a, onAcc = 0; x.by.forEach(e => { const g = Math.min(rest, Math.max(0, bal[e.id])); bal[e.id] -= g; used[e.id] += g; rest -= g;
+      if(e.kind==='account') onAcc += g; });
+    if(rest < x.a) map.set(x.o, x.a - rest); if(onAcc>0) byAccPaid.set(x.o, onAcc); });
+  _finEnvFC = { ops, A, E, M, map, byAccPaid, used }; return _finEnvFC;
+}
+/* Сколько из этого расхода оплачено конвертом (0 — обычный расход; не больше самой суммы) */
+function finEnvPaid(o){ if(!o || o.kind!=='expense' || o.voided_at) return 0;
+  return Math.min(Math.round(Number(o.amount)||0), _finEnvFund().map.get(o)||0); }
+/* Сколько прибыли отложено в конверты по день asOf — эти деньги совладельцам уже не делятся. Выплаты
+   совладельцам конвертом — и есть их доля, не вычитаются. Конверт «на обороте» в архиве держит только то,
+   что из него успели потратить: остаток после архива снова общий (как и в «свободно», fn2EnvAside). */
+function finEnvGiven(asOf){
+  const all = {}; (window.FINE||[]).forEach(e => { if(e && e.id) all[e.id] = e; });
+  const gone = e => !!(e && e.kind==='keep' && e.archived_at);
+  let s = 0; (window.FINM||[]).forEach(m => { const d = m && !m.undone_at && m.distributed;
+    if(!(d && d.v===2 && Array.isArray(d.rows))) return;
+    if(asOf && _finEnvDay(m.closed_at, m.period ? _fn2MonEnd(m.period) : '') > asOf) return;   // долю совладельцев уменьшает сразу, в день перевода
+    d.rows.forEach(r => { if(r && r.kind!=='owner' && !gone(all[r.env])) s += Math.max(0, Math.round(Number(r.amount)||0)); }); });
+  const U = _finEnvFund().used; Object.keys(all).forEach(id => { if(gone(all[id])) s += U[id]||0; });
+  return s;
+}
 function finMonthMath(ops,P,opt){
   opt=opt||{};
   const today=opt.today||null;
   const from=P.from, to=P.to;
-  let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, n=0;
+  let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
   const catOut={}, catIn={};
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
@@ -48247,7 +48322,8 @@ function finMonthMath(ops,P,opt){
     const c=String(o.category||'').trim()||'Без категории';
     if(FIN_OP_IN[o.kind]){ gross+=a; catIn[c]=(catIn[c]||0)+a; if(o.kind==='prepay') advance+=a; }
     else if(o.kind==='refund_out'){ refund+=a; }
-    else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ expense+=a; catOut[c]=(catOut[c]||0)+a; }
+    else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
+      if(a-f>0){ expense+=a-f; catOut[c]=(catOut[c]||0)+(a-f); } }
     else if(K.money>0) nonIn+=a;
     else nonOut+=a;
   });
@@ -48261,7 +48337,7 @@ function finMonthMath(ops,P,opt){
   return { from:from, to:to, income:income, gross:gross, refund:refund, expense:expense,
     rest:rest, advance:advance, distBase:distBase, ops:n,
     catIn:sortCat(catIn), catOut:sortCat(catOut),
-    nonIn:nonIn, nonOut:nonOut, nonNet:nonIn-nonOut };
+    nonIn:nonIn, nonOut:nonOut, nonNet:nonIn-nonOut, envOut:envOut };
 }
 window.finMonthMath=finMonthMath;
 
@@ -49553,7 +49629,7 @@ const _fn2MonEnd = s => { const d = _finD(_fn2Mon(s)); return _finS(new Date(d.g
 function fn2Month(X, P, today){
   const M = finMonthMath(X.ops, P, { today: today||finToday() });
   return { income:M.income, advance:M.advance, expense:M.expense, profit:M.rest, distBase:M.distBase,
-    margin: M.income>0 ? Math.round(100*M.rest/M.income) : null, n:M.ops, nonIn:M.nonIn, nonOut:M.nonOut };
+    margin: M.income>0 ? Math.round(100*M.rest/M.income) : null, n:M.ops, nonIn:M.nonIn, nonOut:M.nonOut, envOut:M.envOut };
 }
 /* Операции месяца по сегодняшний день */
 function fn2MonthOps(ops, P, today){
@@ -49776,7 +49852,8 @@ function fn2Cats(X, plans, P, today){
   const row = c => map[c] || (map[c] = { cat:c, plan:0, fact:0, proj:0, ag:0, regular:false });
   M.catOut.forEach(x => { row(x.name).fact = x.amount; });
   Object.keys(MP.byOut).forEach(c => { row(c).plan = MP.byOut[c]; });
-  fn2MonthOps(X.ops, P, today).forEach(o => { if(o.kind!=='expense' || finIsDistOut(o)) return; const r = row(_fn2Cat(o.category)), a = Math.round(Number(o.amount)||0);
+  fn2MonthOps(X.ops, P, today).forEach(o => { if(o.kind!=='expense' || finIsDistOut(o)) return;
+    const a = Math.round(Number(o.amount)||0) - finEnvPaid(o); if(!(a>0)) return; const r = row(_fn2Cat(o.category));   // оплаченное конвертом — не расход
     if(o.project_id!=null) r.proj += a; else r.ag += a; });
   live.forEach(p => { if(p.flow==='out' && p.every!=='once') row(_fn2Cat(p.category)).regular = true; });
   return Object.keys(map).map(k => map[k]).filter(r => r.plan || r.fact).sort((a,b) => (b.fact-a.fact) || (b.plan-a.plan));
@@ -49952,7 +50029,8 @@ function fn2Dash(X, P){
     + kpi('Маржа', cur.margin==null ? '—' : ((cur.margin<0?'−':'')+Math.abs(cur.margin)+'%'), cur.margin<0?'neg':'', '<div class="fn2-dl">'+(cur.margin==null?'нет прихода за месяц':(cur.margin>=30?'здоровая — от 30%':'ниже здоровых 30%'))+'</div>')
     +'</div>'
     +(cur.advance>0 ? '<div class="fn2-note">В приходе есть аванс <b>'+_finNum(cur.advance)+'</b> — деньги за работу, которой ещё не было. Его не делим: к распределению '+_finNum(cur.distBase)+'.</div>' : '')
-    +((cur.nonIn||cur.nonOut) ? '<div class="fn2-note">Мимо прибыли — вложения, займы, изъятия: пришло <b>'+_finNum(cur.nonIn)+'</b>, ушло <b>'+_finNum(cur.nonOut)+'</b>. <button class="fn2-a" onclick="finLogOpen()">Журнал</button></div>' : '');
+    +((cur.nonIn||cur.nonOut) ? '<div class="fn2-note">Мимо прибыли — вложения, займы, изъятия: пришло <b>'+_finNum(cur.nonIn)+'</b>, ушло <b>'+_finNum(cur.nonOut)+'</b>. <button class="fn2-a" onclick="finLogOpen()">Журнал</button></div>' : '')
+    +(cur.envOut>0 ? '<div class="fn2-note">Из конвертов потрачено <b>'+_finNum(cur.envOut)+'</b> — это отложенная прибыль, в расход месяца не входит.</div>' : '');
 
   const bars = []; let mx = 1;
   for(let k=5; k>=0; k--){ const Q = _finMonthOff(off-k), m = k===0 ? cur : fn2Month(X,Q,today);
@@ -49979,7 +50057,7 @@ function fn2Dash(X, P){
       : '<div class="fn2-mini"><div><span>'+(allIn ? 'Все плановые оплаты пришли' : (ins.length ? 'Просроченных оплат нет' : 'Плановых оплат клиентов нет'))+'</span><span class="pos">'+(allIn?'✓':'')+'</span></div></div>')+'</div>';
   const money = _fn2Today(() => '<div class="fn2-card"><div class="fn2-lb">Деньги <button class="fn2-a" onclick="finAccOpen()">Счета</button></div>'
     +'<div class="fn2-big'+(F.total<0?' neg':'')+'">'+_finSig(F.total)+'</div>'
-    +'<div class="fn2-dl">без резерва <b>'+_finSig(F.working)+'</b>'+(rw ? (rw.none ? ' · на обороте денег нет' : (' · хватит на <b>'+String(rw.months).replace('.',',')+'</b> '+(rw.months%1 ? 'месяца' : _plural(rw.months,'месяц','месяца','месяцев'))+' при расходе '+_finNum(R.avgExpense)+' в месяц')) : '')+'</div>'
+    +'<div class="fn2-dl">'+((X.accounts||[]).some(a => a && !a.archived_at && a.purpose==='charity') ? 'без резерва и фондов' : 'без резерва')+' <b>'+_finSig(F.working)+'</b>'+(rw ? (rw.none ? ' · на обороте денег нет' : (' · хватит на <b>'+String(rw.months).replace('.',',')+'</b> '+(rw.months%1 ? 'месяца' : _plural(rw.months,'месяц','месяца','месяцев'))+' при расходе '+_finNum(R.avgExpense)+' в месяц')) : '')+'</div>'
     +(keepSum>0 ? '<div class="fn2-dl">отложено в конвертах <b>'+_finNum(keepSum)+'</b></div>' : '')
     +((live.length || keepSum>0) ? '<div class="fn2-dl">свободно до '+escH(_finDay(F.to))+' <b>'+_finNum(Math.max(0, F.free - keepSum))+'</b> — можно тратить, не уйдя в минус по плану платежей'+(keepSum>0 ? ' и не трогая отложенное' : '')+'</div>' : '')
     +(F.gapDate ? '<div class="fn2-warn">'+escH(_finDay(F.gapDate))+' по плану платежей денег не хватит: '+_finSig(-Math.abs(F.gapAmt))+'. <button class="fn2-a" onclick="fn2Upcoming()">30 дней</button></div>' : '')
@@ -50052,7 +50130,7 @@ function fn2PL(X, P){
       : '<div class="fn2-empty">За '+escH(P.label)+' нет денег и часов, привязанных к проектам. Привяжите оплату или расход к проекту при записи — и здесь появится его P&L.</div>');
 }
 function fn2Out(X, P){
-  const today = finToday(), rows = fn2Cats(X, _FP(), P, today), ed = _fn2Ed();
+  const today = finToday(), rows = fn2Cats(X, _FP(), P, today), ed = _fn2Ed(), envOut = fn2Month(X, P, today).envOut;
   window._FINCAT = rows.map(r => r.cat);                                  // finCatOpen берёт статью по номеру, не текстом в onclick
   const t = rows.reduce((s,r) => ({ plan:s.plan+r.plan, fact:s.fact+r.fact, factPl:s.factPl+(r.plan?r.fact:0) }), { plan:0, fact:0, factPl:0 });
   const who = r => r.proj && r.ag ? 'проекты и агентство' : (r.proj ? 'проекты' : 'агентство');
@@ -50068,6 +50146,7 @@ function fn2Out(X, P){
       + rows.map((r,n) => '<tr><td><button class="fn2-rb" onclick="finCatOpen('+n+')" title="Операции статьи в журнале">'+escH(r.cat)+'</button></td><td class="mut txt">'+who(r)+(r.regular?' · регулярный':'')+'</td><td class="mut">'+(r.plan?_finNum(r.plan):'—')+'</td><td class="neg">'+(r.fact?_finNum(r.fact):'—')+'</td>'+left(r)+'</tr>').join('')
       +'</tbody><tfoot><tr><td>Итого</td><td></td><td>'+_finNum(t.plan)+'</td><td class="neg">'+_finNum(t.fact)+'</td><td title="по статьям с планом">'+(t.plan?_fn2Pm(t.plan-t.factPl):'—')+'</td></tr></tfoot></table></div>')
     : '<div class="fn2-empty">За '+escH(P.label)+' расходов нет.</div>')
+    +(envOut>0 ? '<div class="fn2-note">Из конвертов потрачено <b>'+_finNum(envOut)+'</b> — в расходы не входит: эти деньги отложены из прибыли при распределении.</div>' : '')
     +(pays.length ? ('<div class="fn2-lb fn2-sub">Регулярные платежи · '+escH(P.label)+'</div><div class="fn2-list">'+pays.map(payRow).join('')+'</div>') : '')
     +'<div class="fn2-tip"><b>Регулярные расходы</b> (зарплаты, аренда, подписки) заведите один раз в «Регулярных платежах» — план посчитается сам, а в месяце останется нажать «Оплатить». Расход на проект попадёт в его P&L, общий — только в чистую прибыль агентства. Название статьи открывает её операции в журнале; проценты по займам — там же.</div>';
 }
@@ -50132,11 +50211,11 @@ function fn2EnvAcc(envs, X, months, balById){
   (envs||[]).forEach(e => {
     if(e.kind==='account'){ const b = balById && balById[e.account_id]; out[e.id] = b ? Math.round(Number(b.bal)||0) : 0; return; }
     if(e.kind!=='keep'){ out[e.id] = null; return; }
-    let put = 0; (months||[]).forEach(m => { const d = m && !m.undone_at && m.distributed;
-      if(d && d.v===2 && Array.isArray(d.rows)) d.rows.forEach(r => { if(r && r.env===e.id) put += Math.round(Number(r.amount)||0); }); });
-    const since = String(e.created_at||'').slice(0,10), nm = _fn2Cat0(_fn2EnvCat(e));
+    const put = _finEnvPuts(e, months).reduce((s,p) => s+p.a, 0);
+    const since = _finEnvSince(e), nm = _fn2Cat0(_fn2EnvCat(e));
     let spent = 0; (X.ops||[]).forEach(o => { if(!o || o.voided_at || o.kind!=='expense' || finIsDistOut(o)) return;
-      if(_fn2Cat0(o.category)!==nm || _fn2D(o) < since) return; spent += Math.round(Number(o.amount)||0); });
+      if(_fn2Cat0(o.category)!==nm || _fn2D(o) < since) return;
+      spent += Math.round(Number(o.amount)||0) - (_finEnvFund().byAccPaid.get(o)||0); });   // покрытое конвертом счёта — не отсюда
     out[e.id] = put - spent;
   });
   return out;
