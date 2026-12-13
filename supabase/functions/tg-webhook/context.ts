@@ -627,13 +627,8 @@ export async function updateMemory(tgId: string, profileId: string | null, prof:
       summary = sj?.choices?.[0]?.message?.content ? String(sj.choices[0].message.content).trim().slice(0, 800) : null;
     } catch (_) { summary = null; }
 
-    await sb.from("bot_user_memory").upsert({
-      tg_id: String(tgId),
-      profile_id: profileId,
-      profile: parsed,
-      summary,
-      last_update: new Date().toISOString(),
-    }, { onConflict: "tg_id" });
+    /* только в строку этого профиля: если Telegram успели перепривязать, чужой портрет не перезаписываем */
+    await MEM.saveProfile(tgId, profileId, parsed, summary);
   } catch (_) {}
 }
 

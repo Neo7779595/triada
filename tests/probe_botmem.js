@@ -8,14 +8,17 @@
    Подменяется только дверь наружу — клиент Supabase (таблицы bot_messages и bot_user_memory в памяти).
 
    Сцена на бумаге. Telegram 555 был привязан к профилю N (Нурислам): 3 сообщения от N, портрет
-   { имя: 'Нурислам' }, сводка «обсуждали монтаж», счётчик 7. Рядом — 2 сообщения клиентского бота с тем же
-   tg_id (profile_id пуст) и 1 сообщение другого Telegram 777 от профиля O.
+   { имя: 'Нурислам' }, сводка «обсуждали монтаж», счётчик 7. Рядом — 2 сообщения без профиля с тем же tg_id
+   (страховка: клиентский бот пишет под ключом «c»+чат, но строка без профиля не должна попасть никому)
+   и 1 сообщение другого Telegram 777 от профиля O.
    [A] Пока Telegram у N: история N — 3 сообщения по порядку, память — портрет Нурислама, счётчик 7;
        новое сообщение N: счётчик 8, портрет и сводка остаются.
    [B] Telegram перепривязан к O (владелец): истории нет (0), портрета нет, сводки нет, счётчик 0.
    [C] Первое сообщение O: в памяти профиль O, портрет пуст, сводки нет, счётчик 1; история O — 1 сообщение;
        сообщения N никуда не делись (4 у N, всего у tg 555: 4 + 1 + 2 клиентских = 7).
    [D] 25 сообщений O → в историю идут последние 20 по порядку: с 6-го по 25-е.
+   [F] Портрет N, досчитанный в фоне уже после перепривязки, в строку O не пишется: у O портрет пуст, профиль — O;
+       свой портрет O записывается.
    [E] Профиль не известен — истории и памяти нет. */
 const path = require('path');
 let pass = 0, fail = 0;
@@ -26,11 +29,11 @@ function ok(name, cond, info) {
 
 /* Клиент Supabase в памяти: from().select().eq().order().limit() / maybeSingle() / insert() / upsert(). */
 function fakeSb(tables) {
-  let clock = 0;
+  let clock = 100;   /* новые строки — после начальных сцены (T0001…T0006): метки одного формата */
   return {
     from(t) {
       const rows = tables[t] = tables[t] || [];
-      const q = { f: [], ord: null, lim: null };
+      const q = { f: [], ord: null, lim: null, upd: null };
       const run = () => {
         let r = rows.filter(x => q.f.every(([k, v]) => String(x[k]) === String(v) && x[k] != null));
         if (q.ord) r = r.slice().sort((a, b) => (a[q.ord.k] < b[q.ord.k] ? -1 : a[q.ord.k] > b[q.ord.k] ? 1 : 0) * (q.ord.asc ? 1 : -1));
@@ -43,7 +46,11 @@ function fakeSb(tables) {
         order(k, o) { q.ord = { k, asc: !(o && o.ascending === false) }; return b; },
         limit(n) { q.lim = n; return b; },
         maybeSingle() { const r = run(); return Promise.resolve({ data: r[0] || null, error: null }); },
-        then(res, rej) { return Promise.resolve({ data: run(), error: null }).then(res, rej); },
+        then(res, rej) {
+          if (q.upd) { rows.forEach(x => { if (q.f.every(([k, v]) => x[k] != null && String(x[k]) === String(v))) Object.assign(x, q.upd); }); return Promise.resolve({ data: null, error: null }).then(res, rej); }
+          return Promise.resolve({ data: run(), error: null }).then(res, rej);
+        },
+        update(vals) { q.upd = vals; return b; },
         insert(row) { clock++; rows.push(Object.assign({ created_at: 'T' + String(clock).padStart(4, '0') }, row)); return Promise.resolve({ error: null }); },
         upsert(row, o) {
           const k = (o && o.onConflict) || 'id', i = rows.findIndex(x => String(x[k]) === String(row[k]));
@@ -65,12 +72,12 @@ function fakeSb(tables) {
   const N = 'prof-nur', O = 'prof-own', TG = '555';
   const tables = {
     bot_messages: [
-      { tg_id: TG, profile_id: N, role: 'user', content: 'какие у меня задачи', meta: null, created_at: 'A1' },
-      { tg_id: TG, profile_id: N, role: 'assistant', content: 'Монтаж ролика до пятницы', meta: null, created_at: 'A2' },
-      { tg_id: TG, profile_id: N, role: 'user', content: 'спасибо', meta: null, created_at: 'A3' },
-      { tg_id: TG, profile_id: null, role: 'user', content: 'клиентский бот', meta: { contour: 'client' }, created_at: 'A4' },
-      { tg_id: TG, profile_id: null, role: 'assistant', content: 'клиентский ответ', meta: { contour: 'client' }, created_at: 'A5' },
-      { tg_id: '777', profile_id: O, role: 'user', content: 'другой Telegram', meta: null, created_at: 'A6' },
+      { tg_id: TG, profile_id: N, role: 'user', content: 'какие у меня задачи', meta: null, created_at: 'T0001' },
+      { tg_id: TG, profile_id: N, role: 'assistant', content: 'Монтаж ролика до пятницы', meta: null, created_at: 'T0002' },
+      { tg_id: TG, profile_id: N, role: 'user', content: 'спасибо', meta: null, created_at: 'T0003' },
+      { tg_id: TG, profile_id: null, role: 'user', content: 'клиентский бот', meta: { contour: 'client' }, created_at: 'T0004' },
+      { tg_id: TG, profile_id: null, role: 'assistant', content: 'клиентский ответ', meta: { contour: 'client' }, created_at: 'T0005' },
+      { tg_id: '777', profile_id: O, role: 'user', content: 'другой Telegram', meta: null, created_at: 'T0006' },
     ],
     bot_user_memory: [{ tg_id: TG, profile_id: N, profile: { имя: 'Нурислам' }, summary: 'обсуждали монтаж', msg_count: 7 }],
   };
@@ -107,6 +114,15 @@ function fakeSb(tables) {
   const h20 = await M.fetchHistory(TG, O, 20);
   ok('[D] 25 сообщений → последние 20 по порядку: с 6-го по 25-е',
     h20.length === 20 && h20[0].content === 'm6' && h20[19].content === 'm25', h20.map(h => h.content));
+
+  console.log('[F] портрет из фона после перепривязки');
+  await M.saveProfile(TG, N, { имя: 'Нурислам' }, 'сводка Нурислама');
+  const rF = tables.bot_user_memory.filter(r => r.tg_id === TG)[0] || {};
+  ok('[F] портрет прежнего профиля, досчитанный после перепривязки, к новому не возвращается',
+    rF.profile_id === O && JSON.stringify(rF.profile || {}) === '{}' && rF.summary == null, rF);
+  await M.saveProfile(TG, O, { имя: 'Владелец' }, 'сводка владельца');
+  const mF = await M.fetchMemory(TG, O);
+  ok('[F] свой портрет владельца записывается', mF.profile.имя === 'Владелец' && mF.summary === 'сводка владельца', mF);
 
   console.log('[E] профиль не известен');
   ok('[E] без профиля истории и памяти нет',

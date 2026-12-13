@@ -7,7 +7,10 @@
 // они остаются за своим профилем. Сообщения без профиля (клиентский бот, tg-client) сюда не попадают.
 //
 // Портрет — одна строка на Telegram (bot_user_memory, ключ tg_id). Если она записана для другого профиля,
-// для текущего её нет, а первое же его сообщение начинает портрет заново.
+// для текущего её нет, а первое же его сообщение начинает портрет заново. Сброс необратим: вернут Telegram
+// прежнему профилю — его история вернётся, а портрет и сводка начнутся с нуля. Портрет, посчитанный в фоне
+// (updateMemory), записывается только в строку своего профиля: если Telegram за это время перепривязали,
+// чужую строку он не перезапишет. Счётчик сообщений приблизительный: читается и пишется отдельными запросами.
 //
 // Чистый модуль без Deno: клиент Supabase передаётся снаружи, его подменяет tests/probe_botmem.js.
 
@@ -53,5 +56,14 @@ export function botMemory(sb) {
     } catch (_) { /* история — помощь ответу, а не его условие */ }
   }
 
-  return { fetchHistory, fetchMemory, saveMessage };
+  /* Портрет и сводка — только в строку того же профиля (update с условием, а не upsert по tg_id). */
+  async function saveProfile(tgId, profileId, profile, summary) {
+    if (!profileId) return;
+    await sb.from("bot_user_memory")
+      .update({ profile, summary, last_update: new Date().toISOString() })
+      .eq("tg_id", String(tgId))
+      .eq("profile_id", String(profileId));
+  }
+
+  return { fetchHistory, fetchMemory, saveMessage, saveProfile };
 }
