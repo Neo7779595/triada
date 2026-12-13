@@ -47285,12 +47285,17 @@ function finOpOpen(kind,plan){
 /* Запись в месяц, прибыль которого уже распределена, эту прибыль меняет — говорим до записи, а не после
    (декабрь распределили 13-го, а 4 000 000 за «Видео» записали позже, 2026-12-13) */
 const _FIN_PNL={ income:1, refund_out:1, expense:1 };   // аванс в базу распределения не входит
+/* Текст «прибыль месяца уже распределена» для операции вида kind на дату d — общий для записи и отмены;
+   '' — месяц не распределён или вид прибыль не меняет. act — «записи» / «отмены». */
+function _finMonWarn(d,kind,act){
+  const c=(d && _FIN_PNL[kind]) ? finMonthClosed(String(d).slice(0,8)+'01') : null; if(!c) return '';
+  return 'Прибыль за '+FIN_MON_NAME[Number(String(d).slice(5,7))-1]+' уже распределена — '+(act==='void'?'отмена её изменит.':'эта запись её изменит.')
+    +((c.distributed && c.distributed.v===2) ? (' После '+(act==='void'?'отмены':'записи')+' откройте «Распределение» и пересчитайте.') : '');
+}
 function finOpMonthWarn(){
   const w=document.getElementById('fnx-o-mw'); if(!w) return;
-  const d=_finV('fnx-o-dt'), c=(d && _FIN_PNL[FIN_OP.kind]) ? finMonthClosed(d.slice(0,8)+'01') : null;
-  w.style.display=c?'':'none'; if(!c) return;
-  w.textContent='Прибыль за '+FIN_MON_NAME[Number(d.slice(5,7))-1]+' уже распределена — эта запись её изменит.'
-    +((c.distributed && c.distributed.v===2) ? ' После записи откройте «Распределение» и пересчитайте.' : '');
+  const t=_finMonWarn(_finV('fnx-o-dt'),FIN_OP.kind,'save');
+  w.style.display=t?'':'none'; if(t) w.textContent=t;
 }
 window.finOpMonthWarn=finOpMonthWarn;
 /* Предупреждение о резерве появляется по выбору счёта, а не по типу: расход
@@ -47521,17 +47526,46 @@ function _finLogBody(){
 function finOpVoid(id){
   const o=(_FX().ops||[]).filter(x=>x.id===id)[0]; if(!o) return;
   const K=FIN_KINDS[o.kind]||{l:o.kind};
-  const b=document.getElementById('fnx-log-b'); if(b) b.innerHTML=
-    '<div class="fnx-warn" style="grid-column:auto">Отменяем: <b>'+escH(K.l)+'</b> · '+_finNum(o.amount)
-    +' · '+escH(String(o.op_date||'').slice(0,10))+(o.note?(' · '+escH(o.note)):'')
+  const b=document.getElementById('fnx-log-b'); if(!b) return;
+  const head='<b>'+escH(K.l)+'</b> · '+_finNum(o.amount)+' · '+escH(String(o.op_date||'').slice(0,10))+(o.note?(' · '+escH(o.note)):'');
+  /* Операция распределения — его часть: поштучная отмена оставила бы месяц «распределённым» с дырой в
+     переводах и выплатах. Отменяют распределение целиком — во вкладке того месяца, который распределяли.
+     Распределения уже нет (отменено, не загружено) — обычная отмена, иначе тупик. */
+  const mc=o.month_close_id ? (_FM()||[]).filter(x=>x && x.id===o.month_close_id && !x.undone_at)[0] : null;
+  if(mc){
+    const no=(typeof fn2DistCan==='function') ? fn2DistCan() : '';
+    b.innerHTML='<div class="fnx-warn" style="grid-column:auto">'+head
+      +'<div style="margin-top:10px">Это часть распределения прибыли. Отдельно её не отменяют — '
+      +(no ? (_fn2Ed() ? 'отменить распределение целиком может владелец или директор: в конвертах есть доли совладельцев.'
+                       : 'отменить распределение целиком может тот, кто правит финансы.') : 'отмените распределение целиком: переводы и выплаты отменятся вместе.')+'</div>'
+      +'<div style="display:flex;gap:8px;margin-top:11px">'
+      +(no ? '' : '<button class="fnx-btn primary" id="fnx-void-go" onclick="finOpDistGo(\''+_ddJ(mc.id)+'\')">Открыть «Распределение»</button>')
+      +'<button class="fnx-btn" onclick="finLogSet(\'q\',FIN_LOG.q)">Назад</button></div></div>';
+    setTimeout(()=>{ const e=document.getElementById('fnx-void-go'); if(e) e.focus(); },40);
+    return;
+  }
+  /* Отмена в уже распределённом месяце меняет его прибыль — говорим до отмены, как и при записи */
+  const mt=_finMonWarn(String(o.op_date||'').slice(0,10),o.kind,'void');
+  const mw=mt ? ('<div class="fnx-hint">'+escH(mt)+'</div>') : '';
+  b.innerHTML=
+    '<div class="fnx-warn" style="grid-column:auto">Отменяем: '+head+mw
     +'<div style="margin-top:10px"><label class="fnx-fl">Почему</label>'
     +'<input class="fnx-in" id="fnx-void-r" placeholder="Записана дважды / ошиблись счётом / сумма другая" '
-    +'onkeydown="if(event.key===\'Enter\')finOpVoidGo(\''+id+'\')"></div>'
+    +'onkeydown="if(event.key===\'Enter\')finOpVoidGo(\''+_ddJ(id)+'\')"></div>'
     +'<div style="display:flex;gap:8px;margin-top:11px">'
-    +'<button class="fnx-btn primary" onclick="finOpVoidGo(\''+id+'\')">Отменить операцию</button>'
+    +'<button class="fnx-btn primary" onclick="finOpVoidGo(\''+_ddJ(id)+'\')">Отменить операцию</button>'
     +'<button class="fnx-btn" onclick="finLogSet(\'q\',FIN_LOG.q)">Назад</button></div></div>';
-  setTimeout(()=>{ const e=document.getElementById('fnx-void-r'); if(e) e.focus(); },40);
+  setTimeout(()=>{ const e=document.getElementById('fnx-void-r'); if(e) e.focus(); },40);   // поле — только в обычной отмене
 }
+/* Открыть вкладку «Распределение» на распределённом месяце (а не на текущем: ноябрь распределяют в декабре) */
+function finOpDistGo(id){
+  const mc=(_FM()||[]).filter(x=>x && x.id===id && !x.undone_at)[0];
+  if(!mc){ toast('Распределение уже отменено — операцию можно отменить отдельно'); finClose(); return; }
+  const p=String(mc.period||'').slice(0,7), t=finToday().slice(0,7);
+  window._FINOFF=(Number(p.slice(0,4))*12+Number(p.slice(5,7)))-(Number(t.slice(0,4))*12+Number(t.slice(5,7)));
+  finClose(); fn2Tab('dist');
+}
+window.finOpDistGo=finOpDistGo;
 function finOpVoidGo(id){
   const why=_finV('fnx-void-r');
   if(!why){ toast('Без причины отменять нельзя — иначе журнал ничего не объясняет'); return; }
