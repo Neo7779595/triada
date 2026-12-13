@@ -135,7 +135,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       l: (e.querySelector('.l') || {}).textContent || '',
       v: ((e.querySelector('.v') || {}).textContent || '').replace(/\s/g, '') }));
     const s4 = document.createElement('div'); s4.innerHTML = finStepRest();
-    return { note: t('.fnx-h-note'), hero: t('.fnx-h-v').replace(/\s/g, ''),
+    /* месяц — свой список пробы: проверку писали в августе и вписали «август» буквой */
+    const RU = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+    return { mon: RU[n.getMonth()], note: t('.fnx-h-note'), hero: t('.fnx-h-v').replace(/\s/g, ''),
       rev: m.revenue, prof: m.profit, pre: m.prepaid, nums,
       noPer: !d.querySelector('.fnx-h-per'),
       restNote: (s4.querySelector('.fst-note') || {}).textContent || '' };
@@ -146,7 +148,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
      с остатком на сегодня: при расходе следом за авансом выходило «есть
      2 000 000, из них авансов 20 000 000». Теперь период назван прямо. */
   ok('про аванс сказано прямо и с указанием месяца, а не «из них»',
-    /За август авансами пришло 3 000 000/.test(H.note) && /не делятся/.test(H.note)
+new RegExp('За ' + H.mon + ' авансами пришло 3 000 000').test(H.note) && /не делятся/.test(H.note)
       && !/Из них/.test(H.note), H.note);
   ok('шаг 3: приход 4 000 000 — это деньги, а не выручка',
     H.nums[0] && /Приход/.test(H.nums[0].l) && H.nums[0].v === '+4000000\u0441\u0443\u043c', H.nums[0]);
@@ -366,7 +368,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const NAT = await page.evaluate(() => {
     const n = new Date(), z = v => String(v).padStart(2, '0');
     const td = n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate());
-    window.__me = { id: 'u1', role: 'agency_owner' }; window.tMe = () => window.__me;
+    window.__me = { id: 'u1', role: 'agency_owner', agencyModules: { finance: true } }; window.tMe = () => window.__me;
     window._FINOFF = 0;
     window.FINX = { ready: true, accounts: [
       { id: 'W', name: 'Карта', kind: 'card', opening_balance: 0, sort: 1 },
@@ -459,7 +461,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const td = n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate());
     window._FINOFF = 0; window._aggLoaded = true;
     window.__me = { id: 'u9', role: 'member', is_pm: true, is_director: false,
-      permissions: { projects: { scope: 'assigned' }, finance: { view: true } } };
+      permissions: { projects: { scope: 'assigned' }, finance: { view: true } }, agencyModules: { finance: true } };
     window.tMe = () => window.__me;
     PROJECTS.length = 0;
     PROJECTS.push({ id: 'a', name: 'APOLO', status: 'active', mrr: 12000000, cost: 0,
@@ -617,7 +619,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
      «Свет». Свою статью надо уметь завести и убрать, но убранная статья
      не имеет права переписать журнал — записанное ею остаётся записанным. */
   const CT = await page.evaluate(() => {
-    window.__me = { id: 'u1', role: 'agency_owner' }; window.tMe = () => window.__me;
+    window.__me = { id: 'u1', role: 'agency_owner', agencyModules: { finance: true } }; window.tMe = () => window.__me;
     PROJECT_TAGS.fincat_exp = ['Аренда студии', 'Свет', 'Зарплаты'];
     PROJECT_TAGS.fincat_inc = [];
     window.FINX = { ready: true, accounts: [{ id: 'W', name: 'Карта', kind: 'card', opening_balance: 0, sort: 1 }],
@@ -715,7 +717,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const z = v => String(v).padStart(2, '0');
     const n = new Date(), Y = n.getFullYear(), M = n.getMonth() + 1;
     const d = day => Y + '-' + z(M) + '-' + z(day);
-    window.__me = { id: 'u1', role: 'agency_owner' }; window.tMe = () => window.__me;
+    window.__me = { id: 'u1', role: 'agency_owner', agencyModules: { finance: true } }; window.tMe = () => window.__me;
     window._FINOFF = 0;
     PROJECTS.length = 0;
     PROJECTS.push({ id: 'a', name: 'DTRP1', status: 'active', mrr: 30000000, cost: 0,

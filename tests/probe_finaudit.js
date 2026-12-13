@@ -79,7 +79,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const F = await page.evaluate(() => {
     const z = v => String(v).padStart(2, '0'); const n = new Date();
     const td = n.getFullYear() + '-' + z(n.getMonth() + 1) + '-01';
-    window.__me = { id: 'u1', role: 'agency_owner' }; window.tMe = () => window.__me;
+    window.__me = { id: 'u1', role: 'agency_owner', agencyModules: { finance: true } }; window.tMe = () => window.__me;
     window._FINOFF = 0; PROJECTS.length = 0;
     window.FINX = { ready: true, accounts: [
       { id: 'W', name: 'Карта', kind: 'card', opening_balance: 0, sort: 1 },
@@ -354,13 +354,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
      заголовок без разрядки, цветная полоса, скруглённая карточка внутри
      карточки. Рядом с новыми шагами это читалось как чужой продукт. */
   await page.setViewportSize({ width: 1500, height: 1000 });
+  /* Лента шагов у владельца уступила место простому экрану с вкладками (fn2Render); шагами деньги видит
+     проект-менеджер со своими проектами (renderFinance → finScoped). Геометрия ленты проверяется там. */
   const D = await page.evaluate(() => {
-    window._FINOFF = 0;
-    window.__me = { id: 'u1', role: 'agency_owner' }; window.tMe = () => window.__me;
+    window._FINOFF = 0; window._aggLoaded = true;
+    window.__me = { id: 'u9', role: 'member', is_pm: true, is_director: false,
+      permissions: { projects: { scope: 'assigned' }, finance: { view: true } }, agencyModules: { finance: true } };
+    window.tMe = () => window.__me;
     const z = v => String(v).padStart(2, '0'); const n = new Date();
     const td = n.getFullYear() + '-' + z(n.getMonth() + 1) + '-01';
     PROJECTS.length = 0;
-    PROJECTS.push({ id: 'a', name: 'АЛЬФА', status: 'active', mrr: 45000000, cost: 20000000 });
+    PROJECTS.push({ id: 'a', name: 'АЛЬФА', status: 'active', mrr: 45000000, cost: 20000000, _team: [{ _id: 'u9' }] });
     window.FINX = { ready: true, accounts: [
       { id: 'W', name: 'Карта', kind: 'card', opening_balance: 5000000, sort: 1 },
       { id: 'R', name: 'Резерв', kind: 'bank', opening_balance: 8000000, purpose: 'reserve', is_reserve: true, sort: 2 }],
@@ -388,6 +392,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const cs = s2 => { const e = box.querySelector(s2); return e ? getComputedStyle(e) : null; };
     const ow = cs('.fnx-ow');
     const spine = box.querySelector('.fst') ? getComputedStyle(box.querySelector('.fst'), '::before').width : '';
+    window.__me = { id: 'u1', role: 'agency_owner', agencyModules: { finance: true } }; window._aggLoaded = false;
     return {
       numLeft: [...new Set(num)], panelLeft: [...new Set(panels)],
       headH: [...new Set(heads)],
@@ -418,10 +423,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const CC = await page.evaluate(() => {
     const z = v => String(v).padStart(2, '0'); const n = new Date();
     const td = n.getFullYear() + '-' + z(n.getMonth() + 1) + '-01';
-    window._FINOFF = 0;
+    window._FINOFF = 0; window._aggLoaded = true;
+    /* плитка концентрации — в шаге «Проекты»; шаги видит проект-менеджер (у него оба проекта) */
+    window.__me = { id: 'u9', role: 'member', is_pm: true, is_director: false,
+      permissions: { projects: { scope: 'assigned' }, finance: { view: true } }, agencyModules: { finance: true } };
     PROJECTS.length = 0;
-    PROJECTS.push({ id: 'a', name: 'APOLO COFFEE', status: 'active', mrr: 45000000, cost: 0 });
-    PROJECTS.push({ id: 'b', name: 'Artel',        status: 'active', mrr: 20000000, cost: 0 });
+    PROJECTS.push({ id: 'a', name: 'APOLO COFFEE', status: 'active', mrr: 45000000, cost: 0, _team: [{ _id: 'u9' }] });
+    PROJECTS.push({ id: 'b', name: 'Artel',        status: 'active', mrr: 20000000, cost: 0, _team: [{ _id: 'u9' }] });
     window.FINX = { ready: true, accounts: [{ id: 'W', name: 'Карта', kind: 'card', opening_balance: 0, sort: 1 }],
       ops: [ { id: '1', op_date: td, kind: 'income',     amount: 45000000, account_id: 'W', project_id: 'a' },
              { id: '2', op_date: td, kind: 'income',     amount: 20000000, account_id: 'W', project_id: 'b' },
@@ -434,9 +442,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const root = document.getElementById('content-ag');
     const tile = [...root.querySelectorAll('.fst-c')]
       .find(e => /Концентрация/.test((e.querySelector('.l') || {}).textContent || ''));
-    return { month: finMonthNow().income,
+    const r = { month: finMonthNow().income,
       label: tile ? tile.querySelector('.l').textContent.trim() : null,
       value: tile ? tile.querySelector('.v').textContent.trim() : null };
+    window.__me = { id: 'u1', role: 'agency_owner', agencyModules: { finance: true } }; window._aggLoaded = false;
+    return r;
   });
   ok('приход месяца — 60 000 000: возврат вычтен', CC.month === 60000000, CC.month);
   ok('доля крупнейшего — 75% от прихода, а не 69% от оборота',
