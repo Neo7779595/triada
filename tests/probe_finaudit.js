@@ -411,7 +411,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       owRadius: ow ? ow.borderRadius : null, owBg: ow ? ow.backgroundColor : null,
       owLbl: (cs('.fnv-pass-f span') || {}).textTransform,
       spine: spine,
-      overflow: [...box.querySelectorAll('.fnx-pl, .fst-3, .fbr-r, .fnx-ow')]
+      overflow: [...box.querySelectorAll('.fnx-pl, .fst-3, .fbr-r, .fnx-ow, .fnv-pass')]
         .filter(e => e.scrollWidth > e.clientWidth + 1).length };
   });
   ok('номера шагов стоят на одной вертикали', D.numLeft.length === 1, D.numLeft);

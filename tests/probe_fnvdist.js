@@ -16,9 +16,21 @@
          «Потратить» и «Изменить»), Налоги (5%, накоплено 0, «+637 500»), Резерв («Цель»), «Добавить конверт»;
          «всего в конвертах 0». «Потратить» у NUR открывает расход со счёта «Баланс NUR», у Налогов — со статьёй «Налоги».
      [С] два паспорта: «Лицевой счёт совладельца · DETROYD SYSTEM GROUP», № 001 и № 002, фамилия и имя
-         («Парпиев / Абдурауф»), роль «Партнёр», доля 50%, Внёс · Доля прибыли · Взял и «Может взять» — те же числа,
-         что лицевой счёт finOwnersNow; «Взять» / «Внести» / «Изменить»; машиночитаемая строка
-         «P<DSGPARPIEV<<ABDURAUF<…» и «001<<50<<IN…»; плитка «Новый совладелец».
+         («Парпиев / Абдурауф»), роль «Партнёр», доля 50%. Лицевой счёт — за всё время по сегодня: прибыль ноября и
+         декабря без аванса 12 750 000 + 12 750 000 = 25 500 000, конвертов ещё не распределяли → «прибыль к разделу
+         25 500 000»; каждому 12 750 000; вклады собственника 5 000 000 + 5 000 000 записаны без владельца — Внёс 0,
+         «Не разнесено по владельцам: вкладов 10 000 000»; Взял 0; «Может взять» 12 750 000.
+         «Взять» / «Внести» / «Изменить»; машиночитаемая строка «P<DSGPARPIEV<<ABDURAUF<…» и
+         «001<<50<<IN0<<SH12750000<<OUT0<…»; плитка «Новый совладелец».
+     [Вк] конверт-выплата «Абдурауф доля» 10% (1 275 000): в конверты по-прежнему 1 912 500, совладельцам по
+          5 418 750 — у Абдурауфа «(выплачено конвертом 1 275 000)», справа 10 837 500; ниже «Распределяется 3 187 500 (25%)».
+     [%] доли 60 + 60 (в сумме 120%) — сжимаются до 100%: по 5 418 750, полоса не длиннее 100%.
+     [У] расход ещё 20 000 000: прибыль 13,75 − 20 = −6 250 000 — плитка «Убыток», красная.
+     [$с] курс 30.11 — 12 000, 12.12 — 12 850: доля в паспорте по сегодняшнему курсу 12 750 000 / 12 850 = $992 —
+          и в декабре, и при листании на ноябрь.
+     [Рз] конверт «Резерв» 10% на резервном счёте — одна плитка «Резерв» с 10% и «Цель», без отдельной плитки резерва.
+          Без такого конверта у плитки резерва — «Задать долю».
+     [Тл] телефон: в паспорте суммы не обрезаны, печать доли не лежит на фамилии.
      [Кр] «Как работают конверты» — четыре пункта с квадратными метками.
    НОЯБРЬ (распределён 1 ноября в 20:00 UTC = 2 ноября по Ташкенту; вариант «closed»)
      [Р] «✓ Распределено 2 ноя» и «Отменить распределение»; в конверт NUR записано 1 275 000 (10% от 12 750 000),
@@ -93,7 +105,7 @@ const flat = s => String(s || '').replace(/\s/g, '');
     eN.pct === '10%' && eN.sub === 'копится · счёт «Баланс NUR»' && flat(eN.acc) === '0' && eN.m === 'при распределении +1 275 000', eN);
   ok('[К] NUR: «Потратить» и «Изменить»', eN.btns.map(x => x[0]).join('|') === 'Потратить|Изменить' && eN.btns[0][1] === "fnvEnvSpend('eN')" && eN.btns[1][1] === "fn2EnvEdit('eN')", eN.btns);
   ok('[К] Налоги: 5%, накоплено 0, «+637 500»', eT.pct === '5%' && flat(eT.acc) === '0' && /\+637 500$/.test(eT.m), eT);
-  ok('[К] Резерв: кнопка «Цель»', eR.btns.some(x => x[1] === 'finResCfg()'), eR.btns);
+  ok('[К] Резерв: «Задать долю» и «Цель»', eR.btns.some(x => x[1] === 'fnvResEnv()' && x[0] === 'Задать долю') && eR.btns.some(x => x[1] === 'finResCfg()'), eR.btns);
   const SP = await page.evaluate(async () => { const v = id => (document.getElementById(id) || {}).value; const out = {};
     fnvEnvSpend('eN'); await new Promise(z => setTimeout(z, 200)); out.n = { k: FIN_OP && FIN_OP.kind, ac: v('fnx-o-ac') }; finClose();
     fnvEnvSpend('eT'); await new Promise(z => setTimeout(z, 200)); out.t = { k: FIN_OP && FIN_OP.kind, ct: v('fnx-o-ct') }; finClose(); return out; });
@@ -101,19 +113,54 @@ const flat = s => String(s || '').replace(/\s/g, '');
     SP.n.k === 'expense' && SP.n.ac === 'nur' && SP.t.k === 'expense' && SP.t.ct === 'Налоги', SP);
 
   const PS = (D && D.pass) || [];
-  const OW = await page.evaluate(() => finOwnersNow().b.rows.map(r => ({ id: r.id, inSum: r.inSum, due: r.due, out: r.outSum, saldo: r.saldo })));
-  const n0 = v => String(Math.round(v)).replace('-', '−');
+
   ok('[С] два паспорта, «Лицевой счёт совладельца · DETROYD SYSTEM GROUP», № 001 и № 002',
     PS.length === 2 && /Лицевой счёт совладельца · DETROYD SYSTEM GROUP/.test(PS[0].top) && /№ 001/.test(PS[0].top) && /№ 002/.test(PS[1].top), PS.map(p => p.top));
   ok('[С] фамилия и имя: «Парпиев / Абдурауф», «Алиев / Нур-Ислам»', PS.map(p => p.sur + '/' + p.nm).join('|') === 'Парпиев/Абдурауф|Алиев/Нур-Ислам', PS.map(p => p.sur + '/' + p.nm));
   ok('[С] роль «Партнёр», доля 50%', PS.length === 2 && PS.every(p => p.f.some(f => /Роль ?Партнёр/.test(f)) && p.f.some(f => /Доля прибыли ?50%/.test(f))), PS.map(p => p.f));
-  ok('[С] Внёс · Доля прибыли · Взял и «Может взять» — числа лицевого счёта',
-    PS.length === 2 && PS.every((p, i) => p.st.join('|') === [n0(OW[i].inSum), n0(OW[i].due), n0(OW[i].out)].join('|') && p.can === n0(OW[i].saldo)), { PS: PS.map(p => [p.st, p.can]), OW });
+  ok('[С] Внёс 0 · Доля прибыли 12 750 000 · Взял 0, «Может взять» 12 750 000 — у обоих',
+    PS.length === 2 && PS.every(p => p.st.join('|') === '0|12750000|0' && p.can === '12750000'), PS.map(p => [p.st, p.can]));
+  const OH = await page.evaluate(() => ((document.querySelector('#fn2-panel .fnv-owners') || {}).textContent || '').replace(/\s+/g, ' '));
+  ok('[С] «прибыль к разделу 25 500 000», «Не разнесено по владельцам: вкладов 10 000 000»',
+    /прибыль к разделу 25 500 000/.test(OH) && /Не разнесено по владельцам: вкладов 10 000 000/.test(OH), OH.slice(0, 300));
   ok('[С] «Взять» / «Внести» / «Изменить» — прежние действия лицевого счёта',
     PS.length === 2 && PS[0].btns.map(x => x[0] + '=' + x[1]).join('|') === "Взять=finOwnerOp('o1','owner_out')|Внести=finOwnerOp('o1','owner_in')|Изменить=finOwnerEdit('o1')", PS[0] && PS[0].btns);
   ok('[С] машиночитаемая строка: «P<DSGPARPIEV<<ABDURAUF<…» и «001<<50<<IN…»',
-    PS.length === 2 && /^P<DSGPARPIEV<<ABDURAUF<+$/.test(PS[0].mrz[0] || '') && /^001<<50<<IN\d+<<SH-?\d+<<OUT\d+<*$/.test(PS[0].mrz[1] || '') && /^P<DSGALIEV<<NURISLAM<+$/.test(PS[1].mrz[0] || ''), PS.map(p => p.mrz));
+    PS.length === 2 && /^P<DSGPARPIEV<<ABDURAUF<+$/.test(PS[0].mrz[0] || '') && /^001<<50<<IN0<<SH12750000<<OUT0<*$/.test(PS[0].mrz[1] || '') && /^P<DSGALIEV<<NURISLAM<+$/.test(PS[1].mrz[0] || ''), PS.map(p => p.mrz));
   ok('[С] плитка «Новый совладелец»', D && D.newOwner, D && D.newOwner);
+
+  const VK = await page.evaluate(() => { const fe = window.FINE;
+    window.FINE = fe.concat([{ id: 'eA', name: 'Абдурауф доля', kind: 'owner', pct: 10, fixed: null, owner_id: 'o1', sort: 2, created_at: fe[0].created_at }]); renderFinance();
+    const h = document.querySelector('#fn2-panel .fnv-dhead'), t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
+    const out = { lg: Array.from(h.querySelectorAll('.fnv-lg2 > span')).map(t), r: t(h.querySelector('.fnv-dsplit-r')), note: Array.from(h.querySelectorAll('.fnv-note')).map(t).join(' | ') };
+    window.FINE = fe; renderFinance(); return out; });
+  ok('[Вк] конверт-выплата — внутри доли совладельца: по 5 418 750, «(выплачено конвертом 1 275 000)», к разделу 10 837 500',
+    VK.lg.join('|') === 'В конверты · 1 912 500 · 15%|Абдурауф · 5 418 750 (выплачено конвертом 1 275 000)|Нур-Ислам · 5 418 750' && VK.r === 'к разделу совладельцам 10 837 500'
+      && /Распределяется 3 187 500 \(25%\)/.test(VK.note), VK);
+  const PC = await page.evaluate(() => { const fo = window.FINO; window.FINO = fo.map(o => Object.assign({}, o, { share_pct: 60 })); renderFinance();
+    const h = document.querySelector('#fn2-panel .fnv-dhead');
+    const out = { lg: Array.from(h.querySelectorAll('.fnv-lg2 > span')).map(e => e.textContent.replace(/\s+/g, ' ').trim()), w: Array.from(h.querySelectorAll('.fnv-bt i')).reduce((s, i) => s + parseFloat(i.style.width), 0) };
+    window.FINO = fo; renderFinance(); return out; });
+  ok('[%] доли 60 + 60 сжимаются до 100%: по 5 418 750, полоса не длиннее 100%',
+    PC.lg.join('|') === 'В конверты · 1 912 500 · 15%|Абдурауф · 5 418 750|Нур-Ислам · 5 418 750' && PC.w <= 100.01, PC);
+  const LS = await page.evaluate(() => { const o0 = FINX.ops;
+    FINX.ops = o0.concat([{ id: 'L1', op_date: '2026-12-02', kind: 'expense', amount: 20000000, account_id: 'card', category: 'Аренда', created_at: '2026-12-02T06:00:00Z' }]); renderFinance();
+    const k = document.querySelector('#fn2-panel .fnv-dhead .fnv-kc.res'), out = { l: (k.querySelector('.fn2-lb') || {}).textContent, v: (k.querySelector('.fn2-big') || {}).textContent.replace(/\s/g, ''),
+      neg: k.querySelector('.fn2-big').classList.contains('neg') };
+    FINX.ops = o0; renderFinance(); return out; });
+  ok('[У] убыток: плитка «Убыток» −6 250 000, красная', LS.l === 'Убыток' && LS.v === '−6250000' && LS.neg, LS);
+  const FX = await page.evaluate(() => { window.FINFX = [{ day: '2026-11-30', rate: 12000 }, { day: '2026-12-12', rate: 12850 }]; fn2Cur('usd');
+    const due = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-pass .fnv-pass-st b')).map(b => b.textContent.replace(/\s/g, ''))[1];
+    const dec = due(); window._FINOFF = -1; renderFinance(); const nov = due(); window._FINOFF = 0; fn2Cur('uzs'); window.FINFX = []; renderFinance(); return { dec, nov }; });
+  ok('[$с] доля в паспорте по сегодняшнему курсу: $992 и в декабре, и в ноябре', FX.dec === '$992' && FX.nov === '$992', FX);
+  const RZ = await page.evaluate(() => { const fe = window.FINE;
+    window.FINE = fe.concat([{ id: 'eR', name: 'Резерв', kind: 'account', pct: 10, fixed: null, account_id: 'res', sort: 3, created_at: fe[0].created_at }]); renderFinance();
+    const tiles = Array.from(document.querySelectorAll('#fn2-panel .fnv-denv')), rz = tiles.filter(x => /Резерв/.test((x.querySelector('.fnv-env-t') || {}).textContent));
+    const out = { n: rz.length, pct: rz[0] ? (rz[0].querySelector('.fnv-eh .fnv-tag') || {}).textContent : '', cfg: rz[0] ? !!rz[0].querySelector('[onclick="finResCfg()"]') : false,
+      txt: rz[0] ? rz[0].textContent.replace(/\s+/g, ' ') : '' };
+    window.FINE = fe; renderFinance(); return out; });
+  ok('[Рз] конверт «Резерв» на резервном счёте — одна плитка: 10%, «Цель», «Копится на резервном счёте», без «доля не задана»',
+    RZ.n === 1 && RZ.pct === '10%' && RZ.cfg && /Копится на резервном счёте «Резервный счёт»/.test(RZ.txt) && !/не задана/.test(RZ.txt), RZ);
   ok('[Кр] «Как работают конверты» — четыре пункта с квадратными метками', D && D.how === 4 && D.howSq === 4, D && [D.how, D.howSq]);
 
   const G = await page.evaluate(() => { const r = document.querySelector('#fn2-panel');
@@ -134,7 +181,26 @@ const flat = s => String(s || '').replace(/\s/g, '');
     const out = { bad: bs.filter(x => /Распределить|Изменить|Потратить|Добавить|Взять|Внести|Отменить/.test(x)), pass: r.querySelectorAll('.fnv-pass').length };
     window.__me = me; renderFinance(); return out; });
   ok('[Чт] только просмотр: ни одной кнопки записи, паспортов нет', RO.bad.length === 0 && RO.pass === 0, RO);
+  /* как отдаёт база тому, кому совладельцы не видны: конвертов-выплат нет, есть только общая доля (FINEH) */
+  const HID = await page.evaluate(() => { const me = window.__me, fe = window.FINE, fo = window.FINO;
+    window.FINE = fe.filter(e => e.kind !== 'owner'); window.FINEH = { n: 2, pct: 20, fixed: 0, sort: -1 }; window.FINO = [];
+    window.__me = { id: 'u5', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true, edit: true } } }; renderFinance();
+    const r = document.querySelector('#fn2-panel'), t = r.textContent;
+    const tiles = Array.from(r.querySelectorAll('.fnv-denv[data-e]')).filter(x => /Совладельцам/.test(x.textContent));
+    const out = { names: /Абдурауф|Нур-Ислам|Парпиев|Алиев/.test(t), pass: r.querySelectorAll('.fnv-pass').length, tiles: tiles.length,
+      tag: tiles[0] ? (tiles[0].querySelector('.fnv-eh .fnv-tag') || {}).textContent : '', btns: tiles[0] ? tiles[0].querySelectorAll('button').length : -1 };
+    window.__me = me; window.FINE = fe; window.FINEH = null; window.FINO = fo; renderFinance(); return out; });
+  ok('[Чт] совладельцы не видны: ни одного имени, паспортов нет, одна безымянная плитка «Совладельцам» с «—» и без кнопок',
+    !HID.names && HID.pass === 0 && HID.tiles === 1 && HID.tag === '—' && HID.btns === 0, HID);
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  const PH = await page.evaluate(() => { const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:16px;top:0;width:358px;z-index:99999';
+    document.body.appendChild(host); host.innerHTML = fn2Render();
+    const cut = Array.from(host.querySelectorAll('.fnv-pass-st b, .fnv-pass-can b, .fnv-pass-f b')).filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim());
+    const over = Array.from(host.querySelectorAll('.fnv-pass')).some(p => { const a = p.querySelector('.fnv-pass-stamp').getBoundingClientRect(), b = p.querySelector('.fnv-pass-sn').getBoundingClientRect();
+      return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; });
+    const wide = host.scrollWidth; host.remove(); return { cut, over, wide }; });
+  ok('[Тл] телефон: суммы паспорта не обрезаны, печать не на фамилии, страница не шире экрана', PH.cut.length === 0 && !PH.over && PH.wide <= 358, PH);
   await page.setViewportSize({ width: 1280, height: 900 });
   const CL = await page.evaluate(async () => { renderFinance(); await new Promise(z => setTimeout(z, 40));
     return Array.from(document.querySelectorAll('#fn2-panel .fnv-dhead .fn2-big, #fn2-panel .fnv-ea, #fn2-panel .fnv-env-t, #fn2-panel .fnv-pass-sn, #fn2-panel .fnv-pass-can b, #fn2-panel .fnv-pass-st b'))
@@ -150,6 +216,7 @@ const flat = s => String(s || '').replace(/\s/g, '');
   ok('[Р] легенда: «В конверты · 1 275 000 · 10% | Абдурауф · 5 737 500 | Нур-Ислам · 5 737 500», справа 11 475 000',
     NH.legend.join('|') === 'В конверты · 1 275 000 · 10%|Абдурауф · 5 737 500|Нур-Ислам · 5 737 500' && NH.rest === 'к разделу совладельцам 11 475 000', [NH.legend, NH.rest]);
   const nN = ((N && N.envs) || []).filter(x => x.n === 'NUR')[0] || {}, nT = ((N && N.envs) || []).filter(x => x.n === 'Налоги')[0] || {};
+  ok('[Р] «всего в конвертах 1 275 000» — столько, сколько накоплено в NUR', N && /всего в конвертах 1 275 000/.test(N.envTot), N && N.envTot);
   ok('[Р] NUR: накоплено 1 275 000, «за ноябрь +1 275 000»; Налоги: «—»', flat(nN.acc) === '1275000' && nN.m === 'за ноябрь +1 275 000' && nT.m === 'за ноябрь —', [nN, nT]);
 
   /* ═══ дашборд ═══ */
