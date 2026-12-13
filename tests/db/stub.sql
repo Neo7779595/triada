@@ -373,6 +373,7 @@ create table if not exists public.fin_owners (
   name text, share_pct numeric, sort integer default 0, archived_at timestamptz);
 alter table public.fin_owners enable row level security;
 alter table public.fin_accounts add column if not exists sort integer default 0;
+alter table public.fin_accounts add column if not exists created_at timestamptz default now();   -- в боевой базе есть (проверено 2026-12-13): загрузка сортирует sort, created_at
 -- кто видит совладельцев — как в боевой базе (сверено 2026-12-13): владелец, директор, право «Расчёты с владельцами»
 create or replace function public.can_see_owners() returns boolean language sql stable security definer set search_path to 'public' as $$
   select case
