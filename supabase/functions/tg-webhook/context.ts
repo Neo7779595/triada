@@ -2,6 +2,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { finDigest, finDigestSmall, finMergeOwners } from "./fin_digest.mjs";
 import { accessOf, isFinanceQ } from "./access.mjs";
+import { botMemory } from "./memory.mjs";
 export { accessOf };
 
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -85,44 +86,12 @@ export function helpText(prof: any): string {
 
 // ─── ПАМЯТЬ И ИСТОРИЯ ────────────────────────────────────────
 
-export async function fetchHistory(tgId: string, limit = 20): Promise<{role: string, content: string, meta?: any}[]> {
-  const { data } = await sb.from("bot_messages")
-    .select("role,content,meta,created_at")
-    .eq("tg_id", String(tgId))
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  const rows = (data || []).reverse();
-  return rows.map((r: any) => ({ role: r.role, content: r.content, meta: r.meta || null }));
-}
-
-export async function fetchMemory(tgId: string): Promise<any> {
-  const { data } = await sb.from("bot_user_memory")
-    .select("profile,summary,msg_count,last_update")
-    .eq("tg_id", String(tgId))
-    .maybeSingle();
-  return data || { profile: {}, summary: null, msg_count: 0 };
-}
-
-export async function saveMessage(tgId: string, profileId: string | null, role: string, content: string, meta: any = null) {
-  try {
-    await sb.from("bot_messages").insert({
-      tg_id: String(tgId),
-      profile_id: profileId,
-      role, content, meta,
-    });
-    // инкремент счётчика в памяти
-    if (role === "user") {
-      const cur = await sb.from("bot_user_memory").select("msg_count").eq("tg_id", String(tgId)).maybeSingle();
-      const n = (cur.data?.msg_count || 0) + 1;
-      await sb.from("bot_user_memory").upsert({
-        tg_id: String(tgId),
-        profile_id: profileId,
-        msg_count: n,
-        last_update: new Date().toISOString(),
-      }, { onConflict: "tg_id" });
-    }
-  } catch (_) {}
-}
+/* История и портрет — по профилю, а не по аккаунту Telegram (memory.mjs): после перепривязки Telegram
+   новый профиль не получает переписку и портрет прежнего. */
+const MEM = botMemory(sb);
+export const fetchHistory = (tgId: string, profileId: string | null, limit = 20): Promise<{role: string, content: string, meta?: any}[]> => MEM.fetchHistory(tgId, profileId, limit);
+export const fetchMemory = (tgId: string, profileId: string | null): Promise<any> => MEM.fetchMemory(tgId, profileId);
+export const saveMessage = (tgId: string, profileId: string | null, role: string, content: string, meta: any = null): Promise<void> => MEM.saveMessage(tgId, profileId, role, content, meta);
 
 export async function fetchRecentActivity(profileId: string, agencyId: string) {
   const c7 = new Date(Date.now() - 7*86400000).toISOString();
@@ -613,14 +582,10 @@ export async function askAI(question: string, ctx: any, history: {role:string, c
 export async function updateMemory(tgId: string, profileId: string | null, prof: any): Promise<void> {
   if (!GROQ_API_KEY) return;
   try {
-    const { data: msgs } = await sb.from("bot_messages")
-      .select("role,content,meta,created_at")
-      .eq("tg_id", String(tgId))
-      .order("created_at", { ascending: false })
-      .limit(30);
-    const recent = (msgs || []).reverse();
+    if (!profileId) return;
+    const recent = await fetchHistory(tgId, profileId, 30);
     if (recent.length < 4) return;
-    const cur = await fetchMemory(tgId);
+    const cur = await fetchMemory(tgId, profileId);
     /* ответы о деньгах в портрет не идут: память видна и тогда, когда права на финансы уже сняли */
     const dialog = recent.filter((m: any) => !(m.meta && m.meta.fin)).map((m: any) => "[" + m.role + "] " + String(m.content || "").replace(/<[^>]+>/g, " ").slice(0, 500)).join("\n");
     const userPrompt = "ТЕКУЩИЙ ПОРТРЕТ:\n" + JSON.stringify(cur.profile || {}) + "\n\nИЗВЕСТНАЯ КАРТОЧКА СОТРУДНИКА:\n" + JSON.stringify({
@@ -662,13 +627,8 @@ export async function updateMemory(tgId: string, profileId: string | null, prof:
       summary = sj?.choices?.[0]?.message?.content ? String(sj.choices[0].message.content).trim().slice(0, 800) : null;
     } catch (_) { summary = null; }
 
-    await sb.from("bot_user_memory").upsert({
-      tg_id: String(tgId),
-      profile_id: profileId,
-      profile: parsed,
-      summary,
-      last_update: new Date().toISOString(),
-    }, { onConflict: "tg_id" });
+    /* только в строку этого профиля: если Telegram успели перепривязать, чужой портрет не перезаписываем */
+    await MEM.saveProfile(tgId, profileId, parsed, summary);
   } catch (_) {}
 }
 

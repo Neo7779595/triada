@@ -896,7 +896,7 @@ async function handleAIChat(chat: any, fromId: number|string, prof: any, questio
   const tgId = String(fromId);
   /* Деньги — владельцу и директору с финансами, при включённом разделе и с подтверждённого Telegram (finBotGate):
      и сводка, и деньги в обычном контексте. Прошлые ответы о деньгах тому, кому они сейчас закрыты, не подставляем. */
-  const [gate, history, memory] = await Promise.all([finBotGate(prof, tgId), fetchHistory(tgId, 20), fetchMemory(tgId)]);
+  const [gate, history, memory] = await Promise.all([finBotGate(prof, tgId), fetchHistory(tgId, prof.id, 20), fetchMemory(tgId, prof.id)]);
   const ctx = await buildContext(prof, gate.ok);
   const hist = gate.ok ? history : history.filter((h: any) => !(h.meta && h.meta.fin));
   const fin = gate.ok ? await finBotFor(prof, question, hist) : null;
