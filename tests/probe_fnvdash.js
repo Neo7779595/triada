@@ -28,7 +28,23 @@
      [Ф] «Ждём оплату» — только MATRAS; поиск «apo» — только APOLO, поле не теряет фокус; очистили — три строки.
      [−] расход ещё 30 000 000: ушло 32 250 000 при 16 000 000, маржа −102% → «расходы больше прихода … ушло 202».
      [Чт] только просмотр: в таблице проектов нет кнопок и «Всё оплачено», в конвертах нет «Распределить».
-     [Об] на 1280 ни одна надпись в таблице проектов не обрезана. */
+     [Об] на 1280 ни одна надпись в таблице проектов не обрезана.
+     [И2] итог месяца в новом виде (макет «Дашборд · Маржа», вариант Б): три плитки без знаков «−» и «=» между ними;
+          у каждой — полгода столбиками (6, декабрь выделен) и «1–13 ноября — …» (тот же отрезок, что у стрелки):
+          16 000 000 · 2 250 000 · 13 750 000 (числом целиком, как прежняя строка «1–13 ноября …»). Полоса плана: «52% плана · ждём 10 млн», «36% плана оплачено · осталось 4 млн».
+          У прибыли вместо полосы — «к распределению 12 750 000» (13 750 000 − аванс 1 000 000) и «делим с 1 января».
+          Маржа — полосой во всю ширину: 86% (выше цели — зелёная), «выше цели на 56 п.п.», шкала до 100% (86 > 50),
+          цель отмечена на 30%; полгода маржи: июль–октябрь без прихода «—», ноябрь 86, декабрь 86; «1–13 ноября — 86%».
+          Без прихода (все операции декабря отменены): маржа «—», «в декабре прихода не было — маржу не из чего считать».
+     [И3] прошлый период отличается от текущего: расход 4 000 000 1 ноября → в ноябре ушло 2 250 000 + 4 000 000 = 6 250 000,
+          прибыль 16 000 000 − 6 250 000 = 9 750 000, маржа 9 750 000 / 16 000 000 = 60,9 → 61%; у плиток
+          «1–13 ноября — 16 000 000 | 6 250 000 | 9 750 000», у маржи «↑ 25 п.п.» (86 − 61), полгода «— — — — 61 86», «1–13 ноября — 61%».
+          Ниже цели: расход ещё 10 000 000 в декабре → ушло 12 250 000, прибыль 3 750 000, маржа 23,4 → 23%: жёлтая,
+          «ниже цели на 7 п.п.», шкала до 50%, заполнено 23 / 50 = 46%.
+          Ровно на цели: расход ещё 9 000 000 → прибыль 4 750 000, маржа 29,7 → 30%: «ровно на цели», зелёная.
+          Убыток (расход ещё 30 000 000, см. [−]): прибыль 16 000 000 − 32 250 000 = −16 250 000 — полоса красная,
+          «убыток: расходы больше прихода», столбик декабря у прибыли красный, подсказка «…: −16 250 000», а не «0».
+          На 1180 и 1101 (планшет) подписи шкалы маржи не налезают друг на друга — при 86% и при 30%. */
 const { chromium } = require('playwright');
 const { seed } = require('./_finactions_lib');
 let pass = 0, fail = 0;
@@ -67,7 +83,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       const hh = e.getBoundingClientRect().height; return w >= 4 && w < 40 && Math.abs(w - hh) <= 2 && (s.borderRadius === '50%' || parseFloat(s.borderTopLeftRadius) >= w / 2 - 0.5) && s.backgroundColor !== 'rgba(0, 0, 0, 0)'; }).map(e => e.tagName + '.' + e.className + ' в ' + (e.parentElement ? e.parentElement.className : '')).slice(0, 5);
     return {
       order, kpi: qa('.fn2-k .fn2-big').map(e => t(e)), lbls: qa('.fn2-k .fn2-lb').map(e => t(e)),
-      share: t(q('.fnv-share')), target: t(q('.fnv-target')), ks: qa('.fnv-kc .fnv-ks').map(t),
+      share: t(q('.fnv-share')), target: t(q('.fnv-target')), ks: qa('.fnv-sum .fnv-ks').map(t),
       money: money ? { big: t(money.querySelector('.fn2-big')), delta: t(money.querySelector('.fnv-delta')), chips: Array.from(money.querySelectorAll('.fnv-chip')).map(t), spark: !!money.querySelector('svg path') } : null,
       where: where ? Array.from(where.querySelectorAll('.fnv-wr-row')).map(t) : null,
       rows: rowInfo, foot: proj ? t(proj.querySelector('tfoot')) : '',
@@ -83,10 +99,62 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('[И] итог месяца');
   ok('плитки итога по порядку: 16 000 000 | 2 250 000 | 13 750 000 | 86%', D && D.kpi.join('|') === '16 000 000|2 250 000|13 750 000|86%', D && D.kpi);
-  ok('подписи: Пришло · Ушло · Чистая прибыль · Маржа', D && D.lbls.join('|') === 'Пришло|Ушло|Чистая прибыль|Маржа', D && D.lbls);
+  ok('подписи: Пришло · Ушло · Чистая прибыль · Маржа декабря', D && D.lbls.join('|') === 'Пришло|Ушло|Чистая прибыль|Маржа декабря', D && D.lbls);
   ok('из каждых 100 сум прихода 14 ушли на расходы, 86 остались прибылью', D && /14 ушли на расходы/.test(D.share) && /86 остались прибылью/.test(D.share), D && D.share);
   ok('на шкале маржи отмечена цель 30%', D && /цель 30%/.test(D.target), D && D.target);
-  ok('по плану пришло (21 − 10) / 21 = 52%, оплачено (6,25 − 4) / 6,25 = 36%', D && /по плану пришло 52%/.test(D.ks.join(' ')) && /по плану оплачено 36%/.test(D.ks.join(' ')), D && D.ks);
+  ok('по плану пришло (21 − 10) / 21 = 52%, оплачено (6,25 − 4) / 6,25 = 36%', D && /52% плана/.test(D.ks.join(' ')) && /36% плана оплачено/.test(D.ks.join(' ')), D && D.ks);
+
+  console.log('[И2] итог месяца, новый вид');
+  const S2 = await page.evaluate(() => { const r = document.querySelector('#fn2-panel .fnv-sum'); const t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
+    const tiles = Array.from(r.querySelectorAll('.fnv-sk')).map(k => ({ bars: k.querySelectorAll('.fnv-sb i').length, now: k.querySelectorAll('.fnv-sb i.now').length,
+      prev: t(k.querySelector('.fnv-sk-p')), plan: Array.from(k.querySelectorAll('.fnv-sk-g .fnv-ks')).map(t).join(' · ') }));
+    const m = r.querySelector('.fnv-mgs');
+    return { ops: r.querySelectorAll('.fnv-op').length, tiles,
+      mg: m ? { v: t(m.querySelector('.fn2-big')), cls: m.className, st: t(m.querySelector('.fnv-mgs-st')), max: t(Array.from(m.querySelectorAll('.fnv-mgs-sc .fnv-n')).pop()),
+        tgt: (m.querySelector('.fnv-mgs-tg') || {}).style ? m.querySelector('.fnv-mgs-tg').style.left : '', fill: (m.querySelector('.fnv-mgs-f') || {}).style ? m.querySelector('.fnv-mgs-f').style.width : '',
+        six: Array.from(m.querySelectorAll('.fnv-mgs-ml b')).map(t), prev: t(m.querySelector('.fnv-mgs-p')) } : null }; });
+  ok('[И2] между плитками итога нет знаков «−» и «=»', S2.ops === 0, S2.ops);
+  ok('[И2] у каждой из трёх плиток — шесть месяцев столбиками, текущий выделен', S2.tiles.length === 3 && S2.tiles.every(k => k.bars === 6 && k.now === 1), S2.tiles);
+  ok('[И2] «1–13 ноября — 16 000 000 | 2 250 000 | 13 750 000» (число целиком, как прежняя строка прошлого месяца)', S2.tiles.map(k => k.prev).join('|') === '1–13 ноября — 16 000 000|1–13 ноября — 2 250 000|1–13 ноября — 13 750 000', S2.tiles.map(k => k.prev));
+  ok('[И2] полоса плана: «52% плана · ждём 10 млн», «36% плана оплачено · осталось 4 млн»; у прибыли — «к распределению 12 750 000 · делим с 1 января»',
+    S2.tiles.map(k => k.plan).join('|') === '52% плана · ждём 10 млн|36% плана оплачено · осталось 4 млн|к распределению 12 750 000 · делим с 1 января', S2.tiles.map(k => k.plan));
+  ok('[И2] маржа — полосой: 86%, зелёная, «выше цели на 56 п.п.»', S2.mg && S2.mg.v === '86%' && /\bpos\b/.test(S2.mg.cls) && S2.mg.st === 'выше цели на 56 п.п.', S2.mg);
+  ok('[И2] шкала до 100% (86 > 50): заполнено 86%, цель на 30%', S2.mg && S2.mg.max === '100%' && S2.mg.fill === '86%' && S2.mg.tgt === '30%', S2.mg);
+  ok('[И2] полгода маржи: — — — — 86 86; «1–13 ноября — 86%»', S2.mg && S2.mg.six.join('|') === '—|—|—|—|86|86' && S2.mg.prev === '1–13 ноября — 86%', S2.mg);
+  const NI = await page.evaluate(() => { const o0 = window.FINX.ops, d = finToday().slice(0, 8);
+    window.FINX.ops = o0.map(o => String(o.op_date).slice(0, 8) === d ? Object.assign({}, o, { voided_at: d + '05T00:00:00Z' }) : o); renderFinance();
+    const m = document.querySelector('#fn2-panel .fnv-mgs'), t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
+    const out = { v: t(m && m.querySelector('.fn2-big')), st: t(m && m.querySelector('.fnv-mgs-st')) }; window.FINX.ops = o0; renderFinance(); return out; });
+  ok('[И2] без прихода: маржа «—», «в декабре прихода не было — маржу не из чего считать»', NI.v === '—' && NI.st === 'в декабре прихода не было — маржу не из чего считать', NI);
+
+  console.log('[И3] прошлый период, ниже цели, ровно на цели, ширина планшета');
+  const sumOf = () => { const r = document.querySelector('#fn2-panel .fnv-sum'), t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '', m = r.querySelector('.fnv-mgs');
+    const sc = Array.from(m.querySelectorAll('.fnv-mgs-sc span')).map(e => e.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    return { prev: Array.from(r.querySelectorAll('.fnv-sk-p')).map(t), v: t(m.querySelector('.fn2-big')), cls: m.className, st: t(m.querySelector('.fnv-mgs-st')),
+      chip: t(m.querySelector('.fnv-mgs-n .fnv-dchip')), six: Array.from(m.querySelectorAll('.fnv-mgs-ml b')).map(t), mp: t(m.querySelector('.fnv-mgs-p')),
+      max: t(Array.from(m.querySelectorAll('.fnv-mgs-sc .fnv-n')).pop()), fill: m.querySelector('.fnv-mgs-f').style.width,
+      prBar: (() => { const i = r.querySelector('.fnv-sk.res .fnv-sb i.now'); return i ? { cls: i.className, title: i.title } : null; })(),
+      overlap: sc.some((q, i) => i > 0 && q.left < sc[i - 1].right - 0.5) }; };
+  const withExp = (day, amt, w) => page.evaluate(([day, amt, w, f]) => { const d = finToday().slice(0, 5) + day;
+    window.FINX.ops.push({ id: 'x' + day, op_date: d, kind: 'expense', amount: amt, account_id: 'card', category: 'Аренда', created_at: d + 'T09:00:00Z' });
+    renderFinance(); const out = (0, eval)('(' + f + ')')(); window.FINX.ops = window.FINX.ops.filter(o => o.id !== 'x' + day); renderFinance(); return out; }, [day, amt, w, sumOf.toString()]);
+  const NV = await page.evaluate(f => { const o0 = window.FINX.ops; window.FINX.ops = o0.concat([{ id: 'nov', op_date: '2026-11-01', kind: 'expense', amount: 4000000, account_id: 'card', category: 'Аренда', created_at: '2026-11-01T09:00:00Z' }]);
+    renderFinance(); const out = (0, eval)('(' + f + ')')(); window.FINX.ops = o0; renderFinance(); return out; }, sumOf.toString());
+  ok('[И3] «1–13 ноября — 16 000 000 | 6 250 000 | 9 750 000» — прошлый период, а не текущий', NV.prev.join('|') === '1–13 ноября — 16 000 000|1–13 ноября — 6 250 000|1–13 ноября — 9 750 000', NV.prev);
+  ok('[И3] маржа 86% против 61% в ноябре — «↑ 25 п.п.»; полгода «— — — — 61 86»; «1–13 ноября — 61%»', NV.chip === '↑ 25 п.п.' && NV.six.join('|') === '—|—|—|—|61|86' && NV.mp === '1–13 ноября — 61%', NV);
+  const WR = await withExp('12-01', 10000000);
+  ok('[И3] маржа 23%: жёлтая, «ниже цели на 7 п.п.», шкала до 50%, заполнено 46%', WR.v === '23%' && /\bwarn\b/.test(WR.cls) && WR.st === 'ниже цели на 7 п.п.' && WR.max === '50%' && WR.fill === '46%', WR);
+  const TG = await withExp('12-01', 9000000);
+  ok('[И3] маржа ровно 30%: «ровно на цели», зелёная', TG.v === '30%' && /\bpos\b/.test(TG.cls) && TG.st === 'ровно на цели', TG);
+  const LS = await withExp('12-01', 30000000);
+  ok('[И3] убыток: полоса красная, «убыток: расходы больше прихода»; столбик декабря у прибыли красный, «…: −16 250 000»',
+    /\bneg\b/.test(LS.cls) && LS.st === 'убыток: расходы больше прихода' && LS.prBar && /\bneg\b/.test(LS.prBar.cls) && /: −16 250 000$/.test(LS.prBar.title), LS);
+  const OV = [];
+  for (const w of [1180, 1101]) { await page.setViewportSize({ width: w, height: 1000 }); await page.evaluate(() => renderFinance());
+    const a = await page.evaluate(f => (0, eval)('(' + f + ')')(), sumOf.toString()), b2 = await withExp('12-01', 9000000);
+    OV.push({ w, at86: a.overlap, at30: b2.overlap }); }
+  await page.setViewportSize({ width: 1600, height: 1000 }); await page.evaluate(() => renderFinance());
+  ok('[И3] на 1180 и 1101 подписи шкалы маржи не налезают друг на друга (86% и 30%)', OV.every(o => !o.at86 && !o.at30), OV);
 
   console.log('[Д] деньги сейчас');
   ok('карточка «Деньги сейчас»: 37 500 000', D && D.money && D.money.big === '37 500 000', D && D.money);
