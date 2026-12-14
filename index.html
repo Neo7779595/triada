@@ -9653,7 +9653,15 @@ body:has(#toast.on) .pl-atoast{bottom:calc(var(--pl-y-toast) + var(--pl-h-cabtoa
 .op-wrap .op-lh-m{width:var(--pl-sz-xs);height:var(--pl-sz-xs);border-radius:var(--r-sm);border:1px solid var(--line-2);background:rgba(0,0,0,.2);color:var(--txt-2);cursor:pointer;font-size:var(--fs-4);line-height:1}
 .op-wrap .op-card{display:flex;flex-direction:column;border-radius:var(--pl-r-ctl);background:var(--op-card);border:1px solid var(--line);cursor:grab}
 .op-wrap .op-card:hover{border-color:var(--line-2)} .op-wrap .op-card.over-d{border-color:color-mix(in srgb,var(--neg) 40%,transparent)}
-.op-wrap .op-card.isdone{opacity:.55} .op-wrap .op-card.drag{opacity:.4} .op-wrap .op-card:focus-visible{outline:2px solid var(--pl-acc);outline-offset:2px}
+.op-wrap .op-card.isdone{opacity:.55} .op-wrap .op-card.drag{opacity:.4}
+/* перетаскивание пальцем: поднятая карточка едет за пальцем; долгое нажатие не выделяет текст и не открывает меню.
+   Слой несёт классы .pl-wrap .op-wrap ради токенов и стилей карточки — !important снимает раскладку .pl-wrap; поверх всего, как подсказки */
+.op-td-layer{position:fixed!important;inset:0;margin:0!important;padding:0!important;max-width:none!important;pointer-events:none;z-index:9999;overflow:visible;background:none!important}
+.op-td-layer .op-td-ghost{position:fixed;left:0;top:0;margin:0;opacity:.95;box-shadow:var(--sh-3);will-change:transform}
+html.op-td-on,html.op-td-on body{overscroll-behavior:none}
+.op-wrap .op-card:focus-visible{outline:2px solid var(--pl-acc);outline-offset:2px}
+@media (any-pointer:coarse){.op-wrap .op-card,.op-wrap .op-grip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
+html.op-td-on .op-wrap{-webkit-user-select:none;user-select:none}
 .op-wrap .op-cb{padding:14px 14px 12px;display:flex;flex-direction:column;gap:8px}
 .op-wrap .op-ck{display:flex;align-items:center;gap:8px;font-size:var(--fs-1);color:var(--op-proj)} .op-wrap .op-ck.ag{color:var(--pl-acc)}
 .op-wrap .op-ck>i{width:var(--op-dot);height:var(--op-dot);border-radius:2px;background:currentColor;flex:none}
@@ -58855,6 +58863,7 @@ function opRenderInto(host){
   else if(opDayView()) host.innerHTML='<div class="pl-wrap op-wrap">'+opDayHeadHTML()+opDayHTML()+'</div>';
   else { const c=opCounts(); host.innerHTML='<div class="pl-wrap op-wrap">'+opHeadHTML(c)+opFiltersHTML(c)+opBoardHTML()+'</div>'; }
   if(!OP.tick) OP.tick=setInterval(opTick,1000);
+  opTdBind(host);                                                                /* перенос пальцем: страница не едет, пока несём */
   opMqFit();                                                                     /* после переноса из черновика renderPlanner — на экране */
 }
 /* идущий таймер на карточке тикает раз в секунду без перерисовки доски */
@@ -59723,6 +59732,75 @@ function opStatsHTML(){ opStLoad(); const st=OP.st||{};
   const bars=(h,list,cls)=>{ const m=Math.max(1,...list.map(x=>x.v)); return '<section class="op-box op-st-bars"><h2>'+h+'</h2>'+(list.length?list.map(x=>'<div class="op-st-bar"><span>'+escH(x.n)+'</span><i class="'+cls+'" aria-hidden="true"><b style="width:'+Math.round(100*x.v/m)+'%"></b></i><span class="op-st-n">'+x.v+'</span></div>').join(''):'<div class="op-empty">За '+(per==='all'?'всё время':pl)+' ничего не сделано</div>')+'</section>'; };
   const bottom='<div class="op-st-row">'+(kind!=='proj'?bars('Дела агентства по направлениям',s.dirs,'ag'):'')+(kind!=='ag'?bars('Задачи проектов',s.projs,'pr'):'')+'</div>';
   return tiles+rhythm+table+bottom; }
+
+/* ═══ Планёрка · операционка агентства: перетаскивание пальцем ═══
+   На телефоне и планшете перетаскивания HTML5 нет (или оно своё, у iPad). Палец: подержать ~0,35 с на карточке доски
+   (или на ⋮⋮ строки «Плана на сегодня») — карточка «поднимается» и едет за пальцем; отпустили над колонкой — то же,
+   что мышью (opMove, место — по высоте пальца); над строкой плана — тот же порядок, что ⋮⋮ (opDayOrder). Сдвинули
+   палец раньше — это прокрутка, ничего не поднимаем. У краёв доска листается вбок, раздел — вверх-вниз. Щелчок
+   сразу после переноса окно не открывает. Доска могла перерисоваться посреди переноса — оригинал ищем заново по data-tid. */
+const OP_TD={hold:350,slop:8,edge:56,step:16,eat:600};
+let opTD=null, opTdEat=0;
+const opTdSel=d=>d.kind==='card'?'#content-ag .op-board .op-card[data-tid="'+CSS.escape(d.id)+'"]':'#content-ag .op-day-plan .op-prow[data-tid="'+CSS.escape(d.id)+'"]';
+function opTdEl(d){ if(!d.el||!d.el.isConnected){ const n=document.querySelector(opTdSel(d)); if(n){ d.el=n; if(d.on) n.classList.add('drag');
+  if(d.drg&&n.draggable){ n.draggable=false; d.drg=n; } } } return d.el; }   /* новому узлу — тоже без перетаскивания браузера; вернёт opTdEnd */
+function opTdClear(){ document.querySelectorAll('#content-ag .op-lane.over,#content-ag .op-prow.drop-a,#content-ag .op-prow.drop-b').forEach(x=>x.classList.remove('over','drop-a','drop-b')); }
+function opTdEnd(){ const d=opTD; if(!d) return; opTD=null; clearTimeout(d.timer); cancelAnimationFrame(d.raf||0);
+  if(d.layer) d.layer.remove(); if(d.drg) d.drg.draggable=true;
+  document.querySelectorAll('#content-ag .op-card.drag,#content-ag .op-prow.drag').forEach(x=>x.classList.remove('drag')); opTdClear();
+  document.documentElement.classList.remove('op-td-on'); }
+function opTdStart(){ const d=opTD; if(!d) return; const el=opTdEl(d); if(!el||!el.isConnected){ opTdEnd(); return; }
+  d.on=true; el.classList.add('drag'); document.documentElement.classList.add('op-td-on');
+  const r=el.getBoundingClientRect(), g=el.cloneNode(true); g.removeAttribute('id'); g.classList.remove('drag'); g.classList.add('op-td-ghost');
+  g.style.width=r.width+'px'; d.dx=d.x0-r.left; d.dy=d.y0-r.top;
+  /* слой с классами .pl-wrap .op-wrap — чтобы у копии были токены и стили карточки; inert — копия не для фокуса и чтения */
+  const layer=document.createElement('div'); layer.className='pl-wrap op-wrap op-td-layer'; layer.setAttribute('aria-hidden','true'); layer.inert=true; layer.appendChild(g); document.body.appendChild(layer);
+  d.ghost=g; d.layer=layer; opTdPlace(d.x,d.y); d.raf=requestAnimationFrame(opTdScroll);
+  try{ if(navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive) navigator.vibrate(10); }catch(_){} }
+function opTdPlace(x,y){ const d=opTD; if(!d||!d.ghost) return; d.x=x; d.y=y; opTdEl(d); d.ghost.style.transform='translate('+(x-d.dx)+'px,'+(y-d.dy)+'px)';
+  opTdClear(); const t=opTdTarget(x,y); if(!t) return;
+  if(d.kind==='card') t.classList.add('over');
+  else { const rr=t.getBoundingClientRect(); t.classList.add(y>rr.top+rr.height/2?'drop-a':'drop-b'); } }
+function opTdTarget(x,y){ const d=opTD, el=document.elementFromPoint(x,y); if(!d||!el||!el.closest) return null;
+  if(d.kind==='card') return el.closest('#content-ag .op-lane');
+  const row=el.closest('#content-ag .op-day-plan .op-prow[draggable="true"]'); return row&&row.dataset.tid!==d.id?row:null; }
+/* место в колонке: как opDropIndex у мыши, но саму карточку отсеиваем по id (класса .drag после перерисовки может не быть) */
+function opTdBefore(lane,y,id){ for(const c of lane.querySelectorAll('.op-card')){ if(c.dataset.tid===id) continue; const r=c.getBoundingClientRect(); if(y<r.top+r.height/2) return c.dataset.tid; } return null; }
+/* что листать по вертикали: на широком экране — раздел (#content-ag), на телефоне — окно */
+function opTdScroller(){ const c=document.getElementById('content-ag'); return c&&c.scrollHeight>c.clientHeight+1&&/(auto|scroll)/.test(getComputedStyle(c).overflowY)?c:null; }
+function opTdScroll(){ const d=opTD; if(!d||!d.on) return; const b=document.querySelector('#content-ag .op-board'), W=window.innerWidth, H=window.innerHeight; let moved=false;
+  if(b&&d.kind==='card'){ const l=b.scrollLeft; if(d.x<OP_TD.edge) b.scrollLeft-=OP_TD.step; else if(d.x>W-OP_TD.edge) b.scrollLeft+=OP_TD.step; moved=b.scrollLeft!==l; }
+  const dy=d.y<OP_TD.edge?-OP_TD.step:d.y>H-OP_TD.edge?OP_TD.step:0;
+  if(dy){ const s=opTdScroller(); if(s){ const t=s.scrollTop; s.scrollTop+=dy; moved=moved||s.scrollTop!==t; } else { const t=window.scrollY; window.scrollBy(0,dy); moved=moved||window.scrollY!==t; } }
+  if(moved) opTdPlace(d.x,d.y); d.raf=requestAnimationFrame(opTdScroll); }
+/* пока несём — страница не едет. Слушатель только на Планёрке (opRenderInto): неpassive на всём документе тормозил бы прокрутку везде */
+function opTdBind(host){ const w=host&&host.querySelector('.op-wrap'); if(w) w.addEventListener('touchmove',e=>{ if(opTD&&opTD.on&&e.cancelable) e.preventDefault(); },{passive:false}); }
+document.addEventListener('pointerdown',e=>{ opTdEat=0; if(e.pointerType!=='touch'||opTD) return;            /* новое касание — новый жест: прошлую «съедалку» щелчка забываем */
+  const t=e.target; if(!t||!t.closest) return;
+  const card=t.closest('#content-ag .op-wrap .op-board .op-card'), grip=t.closest('#content-ag .op-wrap .op-day-plan .op-grip');
+  if(!card&&!grip) return; if(typeof opOn!=='function'||!opOn()) return;
+  if(card){ const ctl=t.closest('button,a,input,textarea,select,label'); if(ctl&&ctl!==card) return; }       /* кнопки внутри карточки — свои */
+  const el=card||grip.closest('.op-prow[draggable="true"]'); if(!el) return;
+  opTD={el,kind:card?'card':'row',id:String(el.dataset.tid||''),x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,pid:e.pointerId};
+  if(el.draggable){ el.draggable=false; opTD.drg=el; }                                      /* у iPad своё перетаскивание по долгому нажатию оборвало бы наше */
+  opTD.timer=setTimeout(()=>{ if(opTD&&!opTD.on) opTdStart(); },OP_TD.hold); },true);
+document.addEventListener('pointermove',e=>{ const d=opTD; if(!d||e.pointerId!==d.pid) return;
+  if(!d.on){ if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)>OP_TD.slop) opTdEnd(); else { d.x=e.clientX; d.y=e.clientY; } return; }   /* сдвинули раньше — это прокрутка */
+  opTdPlace(e.clientX,e.clientY); });
+document.addEventListener('contextmenu',e=>{ if(opTD) e.preventDefault(); },true);                    /* долгое нажатие — не меню браузера */
+document.addEventListener('dragstart',e=>{ if(opTD) e.preventDefault(); },true);                      /* своё перетаскивание браузера — один путь, наш */
+document.addEventListener('pointercancel',e=>{ if(opTD&&e.pointerId===opTD.pid) opTdEnd(); });
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) opTdEnd(); });                /* звонок, свернули — без «зависшей» копии */
+window.addEventListener('blur',()=>opTdEnd());
+document.addEventListener('pointerup',e=>{ const d=opTD; if(!d||e.pointerId!==d.pid) return; if(!d.on){ opTdEnd(); return; }
+  const tgt=opTdTarget(e.clientX,e.clientY), id=d.id, kind=d.kind, y=e.clientY;
+  const before=tgt&&kind==='card'?opTdBefore(tgt,y,id):null;                                 /* до opTdEnd: на экране то, что видел палец */
+  opTdEnd(); opTdEat=Date.now()+OP_TD.eat;                                                     /* щелчок от самого переноса — не «открыть» */
+  if(!tgt) return;
+  if(kind==='card') opMove(id,tgt.dataset.cid,before);
+  else { const rr=tgt.getBoundingClientRect(), after=y>rr.top+rr.height/2, ids=opDayOpenIds().filter(x=>x!==id), k=ids.indexOf(tgt.dataset.tid); if(k<0) return;
+    ids.splice(after?k+1:k,0,id); opDayOrder(ids); } });
+document.addEventListener('click',e=>{ if(opTdEat&&Date.now()<opTdEat&&e.target&&e.target.closest&&e.target.closest('#content-ag .op-wrap')){ e.stopPropagation(); e.preventDefault(); } opTdEat=0; },true);
 
 /* ═══ Авто-сводка проекта в Базе знаний (read-only, из Supabase) ═══ */
 let KB_AUTO = {};                       // кеш по project.id
