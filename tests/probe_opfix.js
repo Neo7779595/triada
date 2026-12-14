@@ -1,0 +1,140 @@
+/* probe_opfix — новая Планёрка, этап 6д: фиксированная раскладка, полоска статусов в счётчике, гнездо при переносе мышью,
+   движение (docs/design/planner-ops.md, раздел 6д).
+
+   База — op_fake.js (14.12.2026, Нур-Ислам u1). Окно 1440×900: верхняя панель кабинета 60 px → раздел #content-ag
+   840 px, внутренние отступы 26 + 26 → обёртка Планёрки 840 − 52 = 788 px.
+   Счётчик: Ожидание 5 · В работе 2 · На утверждении 1 · Готово 2 — полоска 72 px, три зазора по 2 px → 66 px на 10 долей:
+   33 · 13,2 · 6,6 · 13,2 → после округления 33 · 13 · 7 · 13, высота каждого отрезка 4 px.
+   Мышь: акт t2 несём в «Сегодня» (c2: съёмка t4 1024, созвон t5 2048) выше съёмки — гнездо встаёт перед t4, высотой с карточку;
+   отпустили — planner_task_place(t2, c2, (1024 − 2048 + 1024) / 2 = 0), порядок «Сегодня» — t2, t4, t5.
+   Отпускание решает гнездо, а не точка: тендер t1 — гнездо перед съёмкой (t2 0, t4 1024, t5 2048), а событие drop — у самого
+   низа колонки (по точке был бы конец, 3072) → место (0 + 1024) / 2 = 512, «Сегодня» — t2, t1, t4, t5.
+   Фильтр «Проекты» уводит с доски дела агентства — t1, t2, t5, t7, t9: пять тающих копий. «Мой день»: план — съёмка и
+   запуск (2), «Можно взять» — тендер (1), «Поставил я — другим» — 7 строк, в его видимую часть (≈ 340 px при строках
+   73–108 px и зазорах 10) попадают 4: лесенкой появляются 2 + 1 + 4 = 7 (невидимые не анимируются).
+   1280×800: обёртка 1280 − 248 − 52 = 980 px < 600 + 380 + 16 = 996 — «Мой день» столбиком, листается целиком, раздел стоит.
+   Телефон 390 px и низкое окно 1440×520 — раскладка прежняя: у колонок своей прокрутки нет. */
+const { chromium } = require('playwright');
+const { NOW, OP_FAKE } = require('./op_fake');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+
+async function open(b, opts) {
+  const ctx = await b.newContext(Object.assign({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Tashkent' }, opts || {}));
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { try { localStorage.removeItem('pl-ops-view:u1'); } catch (_) {} });
+  await page.evaluate(OP_FAKE, NOW);
+  await page.waitForTimeout(700);
+  return { page, errs };
+}
+
+(async () => {
+  const b = await chromium.launch();
+  let { page, errs } = await open(b);
+  const calls = (k) => page.evaluate((k) => __calls.filter(c => c[0] === k), k);
+  const reset = () => page.evaluate(() => { __calls.length = 0; });
+  const order = (c) => page.evaluate((c) => Array.from(document.querySelectorAll('.op-lane[data-cid="' + c + '"] .op-card')).map(x => x.dataset.tid).join(), c);
+
+  console.log('[С] счётчик задач');
+  const bar = await page.evaluate(() => Array.from(document.querySelectorAll('.op-ind .op-sbar i')).map(i => { const r = i.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  ok('под числом — полоска статусов цветами: 33 · 13 · 7 · 13 px, каждый отрезок 4 px высотой', JSON.stringify(bar) === '[[33,4],[13,4],[7,4],[13,4]]', bar);
+
+  console.log('[Ф] доска во всю высоту раздела');
+  let g = await page.evaluate(() => { const c = document.getElementById('content-ag'), w = c.querySelector('.op-wrap');
+    return { wrap: Math.round(w.getBoundingClientRect().height), scroll: c.scrollHeight > c.clientHeight + 1 }; });
+  ok('обёртка Планёрки — 788 px, раздел целиком не листается', g.wrap === 788 && !g.scroll, g);
+  /* в Inbox — ещё 9 карточек: колонка длиннее видимой части */
+  await page.evaluate(() => { const src = OP.tasks.find(t => t.id === 't3'); for (let i = 0; i < 9; i++) { const c = JSON.parse(JSON.stringify(src)); c.id = 'x' + i; c.title = 'Задача ' + (i + 1); c.board_pos = 5000 + i; OP.tasks.push(c); } opPaint(); });
+  await page.waitForTimeout(500);
+  const IN = '.op-lane[data-cid="c1"]';
+  g = await page.evaluate((IN) => { const l = document.querySelector(IN), b = l.querySelector('.op-lane-b'), a = l.querySelector('.op-add');
+    return { over: b.scrollHeight > b.clientHeight + 1, addOut: !!a && !b.contains(a), addH: a && a.offsetHeight, head: Math.round(l.querySelector('.op-lh').getBoundingClientRect().top) }; }, IN);
+  ok('12 карточек Inbox не влезают — листается колонка; «+ Новая задача» под ней, не сжата (44 px)', g.over && g.addOut && g.addH === 44, g);
+  await page.evaluate((IN) => { document.querySelector(IN + ' .op-lane-b').scrollTop = 200; }, IN);
+  const head2 = await page.evaluate((IN) => Math.round(document.querySelector(IN + ' .op-lh').getBoundingClientRect().top), IN);
+  ok('колонку пролистали — её заголовок стоит на месте', head2 === g.head, [g.head, head2]);
+  await page.evaluate(() => opPaint()); await page.waitForTimeout(50);
+  ok('перерисовка доски место в колонке не сбрасывает (200 px)', await page.evaluate((IN) => document.querySelector(IN + ' .op-lane-b').scrollTop === 200 && document.getElementById('content-ag').scrollTop === 0, IN));
+  await page.evaluate(() => { OP.tasks = OP.tasks.filter(t => !/^x\d$/.test(t.id)); opPaint(); }); await page.waitForTimeout(500);
+
+  console.log('[Г] перенос мышью: гнездо');
+  const src = await page.evaluate(() => { const r = document.querySelector('.op-card[data-tid="t2"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 20, h: Math.round(r.height) }; });
+  const t4 = await page.evaluate(() => { const r = document.querySelector('.op-card[data-tid="t4"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 12 }; });
+  await reset();
+  await page.mouse.move(src.x, src.y); await page.mouse.down(); await page.mouse.move(src.x + 10, src.y + 10, { steps: 3 });
+  await page.mouse.move(t4.x, t4.y, { steps: 8 });
+  for (let i = 0; i < 4; i++) { await page.mouse.move(t4.x + 1 + i, t4.y); await page.waitForTimeout(60); }   /* браузер шлёт dragover, пока держат */
+  await page.waitForTimeout(250);
+  const ph = await page.evaluate(() => { const p = document.getElementById('op-ph'); if (!p) return null; const n = p.nextElementSibling;
+    return { lane: p.closest('.op-lane').dataset.cid, next: n && n.dataset.tid, h: Math.round(p.getBoundingClientRect().height), hidden: getComputedStyle(document.querySelector('.op-card[data-tid="t2"]')).display === 'none', lit: p.closest('.op-lane').classList.contains('over') }; });
+  ok('несут акт над съёмкой — в «Сегодня» гнездо перед съёмкой высотой с карточку, сам акт из Inbox убран, колонка подсвечена',
+    !!ph && ph.lane === 'c2' && ph.next === 't4' && ph.h === src.h && ph.hidden && ph.lit, [ph, src.h]);
+  await page.mouse.up(); await page.waitForTimeout(400);
+  ok('отпустили — акт встал туда, где было гнездо: место 0, «Сегодня» — акт, съёмка, созвон', JSON.stringify(await calls('place')) === '[["place","t2","c2",0]]' && (await order('c2')) === 't2,t4,t5', [await calls('place'), await order('c2')]);
+  ok('гнёзд, подсветки и спрятанных карточек не осталось', await page.evaluate(() => !document.querySelector('.op-ph,.op-lane.over,.op-card.drag,.op-card.drag-out')));
+  await reset();
+  const syn = await page.evaluate(async () => { const dt = new DataTransfer(), card = document.querySelector('.op-card[data-tid="t1"]'), lane = document.querySelector('.op-lane[data-cid="c2"]');
+    card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const t4 = lane.querySelector('.op-card[data-tid="t4"]'), r = t4.getBoundingClientRect();
+    t4.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 20, clientY: r.top + 8 }));
+    const next = (document.getElementById('op-ph') || {}).nextElementSibling, b = lane.querySelector('.op-lane-b').getBoundingClientRect();
+    lane.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: b.left + 20, clientY: b.bottom - 2 }));
+    card.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+    await new Promise(z => setTimeout(z, 300)); return next && next.dataset.tid; });
+  ok('отпустили у низа колонки, а гнездо стояло перед съёмкой — кладём по гнезду: место 512, «Сегодня» — акт, тендер, съёмка, созвон',
+    syn === 't4' && JSON.stringify(await calls('place')) === '[["place","t1","c2",512]]' && (await order('c2')) === 't2,t1,t4,t5', [syn, await calls('place'), await order('c2')]);
+
+  console.log('[Д] движение');
+  const mv = await page.evaluate(async () => { await opMove('t5', 'c1', null); await new Promise(r => setTimeout(r, 20));
+    return { card: document.querySelector('.op-card[data-tid="t5"]').getAnimations().length, n: document.querySelector('.op-lane[data-cid="c1"] .op-lh-n').getAnimations().length }; });
+  ok('карточка переехала в другую колонку — едет со старого места, а не прыгает; число колонки откликается', mv.card === 1 && mv.n === 1, mv);
+  await page.waitForTimeout(400);
+  const gone = await page.evaluate(async () => { opScope('proj'); await new Promise(r => setTimeout(r, 0)); return { ghosts: document.querySelectorAll('.op-mo-out .op-mo-ghost').length, attrs: document.querySelectorAll('.op-mo-out [data-tid],.op-mo-out [onclick]').length, thumb: !!document.querySelector('.op-seg .op-thumb') }; });
+  ok('фильтр «Проекты»: пять дел агентства тают на своих местах (копии без data- и onclick), подсветка сегмента переезжает', gone.ghosts === 5 && gone.attrs === 0 && gone.thumb, gone);
+  await page.waitForTimeout(400);
+  ok('через 0,4 с копий и бегунка нет', await page.evaluate(() => !document.querySelector('.op-mo-out,.op-thumb')));
+  await page.evaluate(() => opScope('all')); await page.waitForTimeout(400);
+  const ent = await page.evaluate(async () => { opSetView('day'); await new Promise(r => setTimeout(r, 0));
+    return { rows: Array.from(document.querySelectorAll('.op-prow,.op-trow')).filter(r => r.getAnimations().length).length, thumb: !!document.querySelector('.op-vseg .op-thumb') }; });
+  ok('открыли «Мой день» — 7 видимых строк появляются лесенкой, подсветка «Доска» → «Мой день» переезжает', ent.rows === 7 && ent.thumb, ent);
+  await page.waitForTimeout(600);
+
+  console.log('[М] «Мой день» во всю высоту');
+  g = await page.evaluate(() => { const c = document.getElementById('content-ag'), d = c.querySelector('.op-day').getBoundingClientRect(), p = c.querySelector('.op-day-plan').getBoundingClientRect(),
+    side = c.querySelector('.op-day-side'), sb = side.getBoundingClientRect(), bx = side.querySelectorAll(':scope>.op-box');
+    return { scroll: c.scrollHeight > c.clientHeight + 1, plan: Math.round(d.bottom - p.bottom), given: Math.round(d.bottom - bx[1].getBoundingClientRect().bottom),
+      take: bx[0].getBoundingClientRect().height <= sb.height * 0.46 + 1, list: getComputedStyle(c.querySelector('.op-day-plan .op-box-b')).overflowY }; });
+  ok('раздел не листается; «План на сегодня» и «Поставил я — другим» — до низа, «Можно взять» — не выше 46 % колонки; строки плана листаются внутри',
+    !g.scroll && g.plan === 0 && g.given === 0 && g.take && g.list === 'auto', g);
+  ok('ошибок на странице нет', errs.length === 0, errs);
+  await page.context().close();
+
+  console.log('[Ш] средняя ширина, телефон, низкое окно');
+  ({ page, errs } = await open(b, { viewport: { width: 1280, height: 800 } }));
+  await page.evaluate(() => opSetView('day')); await page.waitForTimeout(600);
+  g = await page.evaluate(() => { const c = document.getElementById('content-ag'), d = c.querySelector('.op-day'), bx = c.querySelectorAll('.op-day-side>.op-box');
+    return { w: c.querySelector('.op-wrap').clientWidth, wrap: getComputedStyle(d).flexWrap, page: c.scrollHeight > c.clientHeight + 1, day: d.scrollHeight > d.clientHeight + 1,
+      row: Math.round(bx[0].getBoundingClientRect().top) === Math.round(bx[1].getBoundingClientRect().top) }; });
+  ok('1280×800: обёртка 980 px — «Мой день» столбиком, листается он, а не раздел; «Можно взять» и «Поставил я» рядом', g.w === 980 && g.wrap === 'wrap' && !g.page && g.day && g.row, g);
+  await page.context().close();
+  for (const [vp, mob, name] of [[{ width: 390, height: 844 }, true, 'телефон 390 px'], [{ width: 1440, height: 520 }, false, 'низкое окно 1440×520']]) {
+    ({ page, errs } = await open(b, { viewport: vp, isMobile: mob, hasTouch: mob }));
+    g = await page.evaluate(() => { const c = document.getElementById('content-ag'), l = document.querySelector('.op-lane-b');
+      return { lane: getComputedStyle(l).overflowY, fix: getComputedStyle(c.querySelector('.op-wrap')).height === c.clientHeight - 52 + 'px' }; });
+    ok(name + ': раскладка прежняя — у колонок своей прокрутки нет, обёртка не прибита к высоте раздела', g.lane === 'visible' && !g.fix, g);
+    await page.context().close();
+  }
+
+  console.log('[Р] «меньше движения»');
+  ({ page, errs } = await open(b, { reducedMotion: 'reduce' }));
+  const still = await page.evaluate(async () => { await opMove('t5', 'c1', null); await new Promise(r => setTimeout(r, 20)); return document.getAnimations().length; });
+  ok('система просит меньше движения — карточки и числа не анимируются', still === 0, still);
+  ok('ошибок на странице нет', errs.length === 0, errs);
+
+  await b.close();
+  console.log(`\n${pass} ok · ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+})();
