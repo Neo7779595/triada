@@ -46,13 +46,23 @@ function OP_FAKE(now) {
       async loadTasks() { __calls.push(['loadTasks']); return db.tasks.map(rowOf); },
       async addAgency(row) { __calls.push(['addAgency', row]); const t = T('n' + db.tasks.length, Object.assign({}, row, { visibility: row.visibility || 'participants' }));
         if (row.board_column_id) t.status = colOf(row.board_column_id).status; db.tasks.push(t); return rowOf(t); },
-      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id); Object.assign(t, patch);
-        if (patch.board_column_id) t.status = colOf(patch.board_column_id).status; return rowOf(t); },
+      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id), had = t.timer_started; Object.assign(t, patch);
+        if (patch.board_column_id) { const was = t.status; t.status = colOf(patch.board_column_id).status;
+          if (t.status === 'done' && was !== 'done') t.completed_at = new Date(OP.nowOverride).toISOString(); else if (t.status !== 'done') t.completed_at = null; }   /* как trg_task_completed */
+        /* как project_tasks_time: таймер — только «В работе», запускает ответственный (timer_by), идущий не перезапускается */
+        const me = String(opMe().id || ''), asg = t.assignee_id === me || (t.assignees || []).map(String).indexOf(me) >= 0;
+        if (t.status !== 'active') t.timer_started = null;
+        if (t.timer_started && had) t.timer_started = had;
+        else if (t.timer_started && !asg) t.timer_started = null;
+        else if (t.timer_started) t.timer_by = me;
+        if (!t.timer_started) t.timer_by = null;
+        return rowOf(t); },
       async place(id, col, pos) { __calls.push(['place', id, col, pos]); if (window.__placeFail) throw new Error('planner_place_forbidden');
         const t = db.tasks.find(x => x.id === id); t.board_column_id = col; t.board_pos = pos; return { id, board_column_id: col, board_pos: pos }; },
       async moveProject(t, status) { __calls.push(['moveProject', t.id, status]); const x = db.tasks.find(y => y.id === t.id); x.status = status;
         x.board_column_id = db.cols.find(c => c.status === status).id; },
-      async dayAdd(taskId, day, pos) { __calls.push(['dayAdd', taskId, day]); const d = { task_id: taskId, day, pos }; db.day.push(d); return d; },
+      async dayAdd(taskId, day, pos) { __calls.push(['dayAdd', taskId, day]); const d = { task_id: taskId, day, pos };   /* ключ (user_id, task_id) — upsert */
+        db.day = db.day.filter(x => x.task_id !== taskId); db.day.push(d); return d; },
       async dayDel(taskId) { __calls.push(['dayDel', taskId]); db.day = db.day.filter(d => d.task_id !== taskId); },
       async colAdd(row) { __calls.push(['colAdd', row]); const c = C('c' + (db.cols.length + 1), row.name, row.status, row.idx); db.cols.push(c); return c; },
       async colUpd(id, patch) { __calls.push(['colUpd', id, patch]); Object.assign(colOf(id), patch); return colOf(id); },
@@ -71,6 +81,12 @@ function OP_FAKE(now) {
       async decide(id, verdict, comment) { __calls.push(['decide', id, verdict, comment]); const t = db.tasks.find(x => x.id === id);
         if (window.__decideNo) return { ok: false, reason: window.__decideNo };
         t.status = verdict === 'approve' ? 'done' : 'active'; t.board_column_id = db.cols.find(c => c.status === t.status).id; t.review_by = null; return { ok: true, status: t.status }; },
+      async projPatch(id, patch) { __calls.push(['projPatch', id, patch]); Object.assign(db.tasks.find(x => x.id === id), patch); },
+      logWork(o) { __calls.push(['logWork', o]); },
+      async taskTime(id) { __calls.push(['taskTime', id]); const t = db.tasks.find(x => x.id === id); return cp({ id, status: t.status, time_spent: t.time_spent || 0, timer_started: t.timer_started || null }); },
+      async lastFrom(id) { __calls.push(['lastFrom', id]); return (window.__moves || {})[id] || null; },
+      async tgState() { __calls.push(['tgState']); return cp(window.__tg || { linked: true, on: false }); },
+      async tgSet(on) { __calls.push(['tgSet', on]); window.__tg = { linked: true, on: !!on }; return cp(window.__tg); },
       async upload(f) { __calls.push(['upload', f.name]); return { type: 'file', path: 'AG/1_' + f.name, name: f.name, size: f.size, mime: f.type }; },
       async fileUrl(path) { __calls.push(['fileUrl', path]); return 'https://signed.example/' + path; },
       async notify(pid, ev, data) { __calls.push(['notify', pid, ev, data]); return (window.__tgOff || []).indexOf(pid) >= 0 ? { ok: false, skipped: 'сотрудник не подключил Telegram' } : { ok: true }; }
