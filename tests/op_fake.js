@@ -94,6 +94,10 @@ function OP_FAKE(now) {
       async tgSet(on) { __calls.push(['tgSet', on]); window.__tg = { linked: true, on: !!on }; return cp(window.__tg); },
       async upload(f) { __calls.push(['upload', f.name]); return { type: 'file', path: 'AG/1_' + f.name, name: f.name, size: f.size, mime: f.type }; },
       async fileUrl(path) { __calls.push(['fileUrl', path]); return 'https://signed.example/' + path; },
+      /* журнал переносов (window.__mvRows) и сколько сделанных спрятано порогом колонки — в __calls не пишем: их зовёт каждая загрузка */
+      async moves(ids) { (window.__mvCalls = window.__mvCalls || []).push(ids.slice().sort()); return cp((window.__mvRows || []).filter(r => ids.indexOf(r.task_id) >= 0)); },
+      async doneOld(col, before) { return db.tasks.filter(t => t.board_column_id === col && t.status === 'done' && !(t.completed_at && new Date(t.completed_at) >= new Date(before))
+        && !(t.project_id && ['done', 'archived', 'closed'].indexOf((P[t.project_id] || {}).status) >= 0)).length; },
       async notify(pid, ev, data) { __calls.push(['notify', pid, ev, data]); return (window.__tgOff || []).indexOf(pid) >= 0 ? { ok: false, skipped: 'сотрудник не подключил Telegram' } : { ok: true }; }
     });
     agNav('planner');

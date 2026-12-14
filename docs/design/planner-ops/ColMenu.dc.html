@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Доска · меню колонки, лимит, «застряла»</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&amp;family=Onest:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#07080A}
+a{color:#C8E57F;text-decoration:none}a:hover{color:#DDF2A6}
+.num{font-family:Onest,Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.02em}
+.av{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;font-size:11px;font-weight:700;color:#07080A}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #07080A; color: #EEF0F3; font-family: Geist, system-ui, sans-serif; font-size: 14px; line-height: 1.45; padding: 32px 40px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 700">Меню колонки «⋯» и что видно на доске</h1>
+<span style="font-size: 13.5px; color: #9AA1AC">Настройки — у каждой колонки свои. Меняют владелец и директор; остальным меню показывает их только для чтения.</span>
+</div>
+
+<div style="display: flex; gap: 18px; align-items: flex-start">
+<sc-for list="{{cols}}" as="c" hint-placeholder-count="3">
+<section aria-label="{{c.name}}" style="flex: 1 0 250px; min-width: 250px; max-width: 340px; display: flex; flex-direction: column; gap: 10px; position: relative">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 16px; border-radius: 16px; background: {{c.dim}}; border: 1px solid {{c.line}}">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 16px; font-weight: 700">{{c.name}}</span>
+<span style="font-size: 12.5px; color: {{c.color}}">{{c.status}}</span>
+</div>
+<span class="num" title="{{c.nTip}}" style="font-size: 28px; font-weight: 700; line-height: 1; color: {{c.nColor}}">{{c.n}}<span style="font-size: 15px; color: #7A828D">{{c.lim}}</span></span>
+<button aria-label="Меню колонки «{{c.name}}»" aria-expanded="{{c.open}}" style="width: 32px; height: 32px; border-radius: 9px; border: 1px solid {{c.menuLine}}; background: {{c.menuBg}}; color: #EEF0F3; cursor: pointer; font-size: 16px; line-height: 1">⋯</button>
+</div>
+<sc-if value="{{c.over}}" hint-placeholder-val="{{false}}">
+<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(242,120,92,.1); border: 1px solid rgba(242,120,92,.3); color: #FF9A80; font-size: 12.5px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>Больше лимита: 6 из 5 — разгрузите колонку</div>
+</sc-if>
+
+<sc-if value="{{c.open}}" hint-placeholder-val="{{false}}">
+<div role="menu" aria-label="Колонка «В работе»" style="position: absolute; top: 64px; right: -8px; z-index: 2; width: 330px; padding: 8px; border-radius: 16px; background: #15181D; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 24px 60px -20px rgba(0,0,0,.9); display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{menu}}" as="m" hint-placeholder-count="5">
+<a href="ColSettings.dc.html" role="menuitem" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: 11px; background: {{m.bg}}; color: #EEF0F3">
+<span style="flex: none; width: 32px; height: 32px; border-radius: 9px; background: {{m.tileBg}}; color: {{m.c}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{m.ic}}"/></svg></span>
+<span style="flex: 1; min-width: 0; font-size: 14px; font-weight: 500">{{m.t}}</span>
+<span class="num" style="flex: none; font-size: 12.5px; color: {{m.vc}}">{{m.v}}</span>
+</a>
+</sc-for>
+<div style="height: 1px; margin: 4px 6px; background: rgba(255,255,255,.07)"></div>
+<a href="Columns.dc.html" role="menuitem" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: 11px; color: #C9CDD3">
+<span style="flex: none; width: 32px; height: 32px; border-radius: 9px; background: rgba(255,255,255,.05); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z"/></svg></span>
+<span style="flex: 1; font-size: 14px">Колонки доски…</span>
+</a>
+</div>
+</sc-if>
+
+<sc-for list="{{c.cards}}" as="t" hint-placeholder-count="2">
+<article style="display: flex; flex-direction: column; border-radius: 14px; background: #121418; border: 1px solid {{t.border}}; opacity: {{t.op}}">
+<div style="padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: {{t.kindFg}}">
+<i style="width: 8px; height: 8px; border-radius: 2px; background: {{t.kindFg}}"></i><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.kind}}</span>
+</div>
+<div style="font-size: 15px; font-weight: 600; line-height: 1.3">{{t.title}}</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.05); font-size: 12.5px">
+<sc-if value="{{t.stale}}" hint-placeholder-val="{{false}}"><span class="num" title="В колонке с {{t.since}} — дольше порога колонки" style="display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 7px; background: rgba(227,181,103,.14); color: #E3B567; font-weight: 600; white-space: nowrap"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2h12M6 22h12M7 2c0 5 5 6 5 10s-5 5-5 10M17 2c0 5-5 6-5 10s5 5 5 10"/></svg>{{t.stale}}</span></sc-if>
+<sc-if value="{{t.due}}" hint-placeholder-val="{{true}}"><span class="num" style="color: #9AA1AC; white-space: nowrap">{{t.due}}</span></sc-if>
+<span style="flex: 1"></span>
+<span class="av" title="{{t.whoN}}" style="background: {{t.whoC}}">{{t.who}}</span>
+</div>
+</article>
+</sc-for>
+
+<sc-if value="{{c.more}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; border: 1px dashed rgba(255,255,255,.12); color: #9AA1AC; font-size: 13px">
+<span>Показаны сделанные за 7 дней · ещё <b class="num" style="color: #C9CDD3">12</b></span>
+<button style="height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: transparent; color: #C9CDD3; font: 500 13px Geist, system-ui, sans-serif; cursor: pointer">Показать</button>
+</div>
+</sc-if>
+</section>
+</sc-for>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 1120px">
+<sc-for list="{{notes}}" as="n" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); font-size: 13px; color: #9AA1AC">
+<b style="color: #EEF0F3; font-size: 13.5px">{{n.h}}</b><span>{{n.t}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+const AC = '#C8E57F';
+const mi = (t, ic, c, v, vc, hover) => ({ t, ic, c, v, vc: vc || '#9AA1AC', bg: hover ? 'rgba(255,255,255,.05)' : 'transparent', tileBg: c + '1F' });
+const card = (title, kind, kindFg, o) => Object.assign({ title, kind, kindFg, border: 'rgba(255,255,255,.07)', op: 1, stale: '', since: '', due: '', who: 'НИ', whoN: 'Нур-Ислам', whoC: '#C8E57F' }, o || {});
+const col = (name, status, color, dim, line, n, o) => Object.assign({ name, status, color, dim, line, n, nColor: color, lim: '', nTip: '', open: false, over: false, more: false,
+  menuLine: 'rgba(255,255,255,.1)', menuBg: 'rgba(0,0,0,.2)', cards: [] }, o || {});
+return {
+  menu: [
+    mi('Автоматизация…', 'M13 2L3 14h9l-1 8 10-12h-9z', AC, '2 правила', AC, true),
+    mi('Лимит задач (WIP)…', 'M4 12h16M4 6h16M4 18h10', '#FF9A80', '5'),
+    mi('Пускать сюда, только если…', 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z', '#A9ADFF', 'есть срок'),
+    mi('Застряла через…', 'M6 2h12M6 22h12M7 2c0 5 5 6 5 10s-5 5-5 10M17 2c0 5-5 6-5 10s5 5 5 10', '#E3B567', '3 дня')
+  ],
+  cols: [
+    col('Сегодня', 'статус «Ожидание»', '#E3B567', 'rgba(227,181,103,.08)', 'rgba(227,181,103,.22)', 3, { cards: [
+      card('Сверить акт с банком', 'Агентство · Банк', AC, { stale: '4 дн. здесь', since: '10 декабря', border: 'rgba(227,181,103,.4)', due: '16 дек', who: 'МИ', whoN: 'Мираншах', whoC: '#C79BFF' }),
+      card('Съёмка рилс — 3 ролика', 'DeTroyd Smart', '#7EEBD8', { due: 'сегодня 15:00' })
+    ] }),
+    col('В работе', 'статус «В работе»', '#37E6C8', 'rgba(55,230,200,.07)', 'rgba(55,230,200,.22)', 6, { nColor: '#FF9A80', lim: ' / 5', nTip: 'Больше лимита колонки (5)', open: true, over: true,
+      menuLine: 'rgba(200,229,127,.5)', menuBg: 'rgba(200,229,127,.14)', cards: [
+      card('Запуск кампании «Новогоднее меню»', 'DeTroyd System', '#7EEBD8', { due: 'сегодня 18:00' })
+    ] }),
+    col('Готово', 'статус «Готово»', '#5BE39E', 'rgba(67,216,140,.07)', 'rgba(67,216,140,.22)', 4, { more: true, cards: [
+      card('Отчёт за ноябрь', 'DTR SYSTEM', '#7EEBD8', { op: .6, who: 'ХУ', whoN: 'Худойберди', whoC: '#F2C46B' })
+    ] })
+  ],
+  notes: [
+    { h: 'Лимит задач (WIP)', t: 'Число в шапке становится «6 / 5», над карточками — красная строка. Перенос не запрещён: лимит подсказывает, а не держит.' },
+    { h: '«N дн. здесь»', t: 'Карточка лежит в колонке дольше её порога — жёлтая рамка и метка. Перенесли в другую колонку — счёт заново. Застрявшие видны и в утренней сводке.' },
+    { h: 'Колонка «Готово»', t: 'Вместо «Застряла через…» в меню — «Показывать сделанные за…». Старые сделанные прячутся с доски, статистика их помнит, внизу — «Показать».' }
+  ]
+};
+}
+}
+</script>
+</body>
+</html>
