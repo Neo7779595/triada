@@ -71163,6 +71163,7 @@ function _ntfTick(pl){ if(pl&&pl.eventType) _ntfRtSeen++; }             // со�
 function _ntfTaskNew(pl){
   _ntfTick(pl);
   const r=pl&&pl.new; if(!r||!r.id) return;
+  if(!r.project_id) return;   // дело агентства — в Планёрке и в Telegram; колокольчик — о проектах (опрос тоже берёт только проекты)
   _ntfTitles[r.id]=r.title||''; _ntfAssign[r.id]=r.assignee_id||null; _ntfStatus[r.id]=r.status||'';
   ntfAdd({ id:'t.new.'+r.id, ts:(r.created_at?new Date(r.created_at).getTime():Date.now()), src:'live', kind:'task', sev:'info',
     title:'Новая задача', obj:r.title||'без названия',
@@ -71173,6 +71174,7 @@ function _ntfTaskNew(pl){
    Поэтому статус ловим из UPDATE (мгновенно, без автора), а история ДОПОЛНЯЕТ ту же запись именем. */
 function _ntfTaskUpd(pl){
   const r=pl&&pl.new; if(!r||!r.id) return;
+  if(!r.project_id) return;   // дело агентства — не в колокольчике (как _ntfTaskNew)
   if(r.title) _ntfTitles[r.id]=r.title;
   if('assignee_id' in r) _ntfAssign[r.id]=r.assignee_id||null;
   /* Задачу отправили на проверку именно мне — это адресное событие, а не
@@ -71217,6 +71219,7 @@ function _ntfApprRt(pl){
 function _ntfTaskHist(pl){
   _ntfTick(pl);
   const r=pl&&pl.new; if(!r||!r.task_id||r.old_status===r.new_status) return;
+  if(!r.project_id) return;   // журнал дела агентства — не в колокольчике
   /* Первая запись в task_history — это создание задачи (old_status пуст).
      Раньше она читалась как «переход в wait» → «возвращена в очередь».
      Событие о создании и так придёт из project_tasks — здесь молчим. */
@@ -72103,7 +72106,7 @@ async function tgTeamSummary(){
   try{
     // ТЕКУЩАЯ ЗАГРУЗКА: только активные задачи активных проектов
     const [{ data:tasks }, { data:_dp }] = await Promise.all([
-      SB.from('project_tasks').select('assignee_id,status,project_id').neq('status','done'),
+      SB.from('project_tasks').select('assignee_id,status,project_id').neq('status','done').not('project_id','is',null),   // как у tg-cron: только проекты
       SB.from('projects').select('id').eq('status','done') ]);
     const _ds=new Set((_dp||[]).map(x=>x.id));
     const by={}; (tasks||[]).filter(t=>!_ds.has(t.project_id)).forEach(t=>{ const a=t.assignee_id||'_none'; (by[a]||(by[a]={active:0,wait:0,review:0,total:0})); by[a].total++;
@@ -72154,7 +72157,7 @@ async function tgTeamDone(){
   const res=document.getElementById('tgt-done-res'); if(res){ res.textContent='Считаем и отправляем…'; res.style.color='var(--txt-3)'; }
   try{
     const cutoff=new Date(Date.now()-7*86400000).toISOString();
-    const { data:tasks } = await SB.from('project_tasks').select('assignee_id,completed_at').eq('status','done').gte('completed_at',cutoff);
+    const { data:tasks } = await SB.from('project_tasks').select('assignee_id,completed_at').eq('status','done').gte('completed_at',cutoff).not('project_id','is',null);   // как у tg-cron
     const by={}; (tasks||[]).forEach(t=>{ const a=t.assignee_id||'_none'; by[a]=(by[a]||0)+1; });
     const team=(typeof TEAM!=='undefined')?TEAM:[];
     const rows=team.map(m=>({name:m.name, n:by[m._id]||0})).filter(r=>r.n>0).sort((a,b)=>b.n-a.n);
@@ -72464,11 +72467,12 @@ window.tLoadDeadlines = async () => {
      каждая по очереди стоила лишнюю дорогу до базы */
   const _soft = p => p.then(v => v, () => null);
   const _sdP = _soft(PG(()=>SB.from('project_stages').select('id,completed_at').not('completed_at','is',null).order('id')));
-  const _tdP = _soft(PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).order('id')));
-  const _tspP = _soft(PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').order('id')));
+  /* дела агентства (задачи без проекта) — в Планёрке, не в «Дедлайнах» проектов (planner-ops.md, раздел 7) */
+  const _tdP = _soft(PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).not('project_id','is',null).order('id')));
+  const _tspP = _soft(PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').not('project_id','is',null).order('id')));
   const [st, tk, hist, thist] = await Promise.all([
     PG(()=>SB.from('project_stages').select('id,name,status,due_date,due_time,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
-    PG(()=>SB.from('project_tasks').select('id,title,status,due_date,due_time,assignee_id,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
+    PG(()=>SB.from('project_tasks').select('id,title,status,due_date,due_time,assignee_id,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).not('project_id','is',null).order('id')),
     SB.from('stage_history').select('stage_name,old_status,new_status,created_at,changed_by,project_id, projects(name)').order('created_at',{ascending:false}).limit(60),
     /* Лента активности показывала только этапы, хотя в фильтре типа стояли и
        задачи: выбрать «Задачи» было можно, а увидеть — нечего.
@@ -72478,6 +72482,7 @@ window.tLoadDeadlines = async () => {
        связку отвечает ошибкой — вся лента задач молча превращалась в пустой
        ответ. Название проекта и так известно по его id. */
     SB.from('task_history').select('task_title,old_status,new_status,created_at,changed_by,project_id')
+      .not('project_id','is',null)               // журнал дел агентства не должен занимать окно в 60 строк ленты проектов
       .order('created_at',{ascending:false}).limit(60)
       .then(r=>r,e=>{ console.warn('task_history:',(e&&e.message)||e); return {data:[]}; })
   ]);
@@ -73338,7 +73343,7 @@ window.tLoadProjectAggregates = async () => {
     .then(v => ({ v }), e => ({ e }));
   const [st,tk,hs,pm,pc]=await Promise.all([
     PG(()=>SB.from('project_stages').select('project_id,status,due_date,due_time').order('id')),
-    PG(()=>SB.from('project_tasks').select('project_id,status,due_date,due_time,assignee_id').order('id')),
+    PG(()=>SB.from('project_tasks').select('project_id,status,due_date,due_time,assignee_id').not('project_id','is',null).order('id')),   // только задачи проектов
     window._sbHist('stage','project_id,changed_by,new_status,created_at'),
     PG(()=>SB.from('project_members').select('project_id,member_id').order('project_id')),
     PG(()=>SB.from('project_contracts').select('project_id,start_date,end_date').order('project_id')) ]);
@@ -73405,7 +73410,7 @@ window.tLoadOverview = async () => {
   const PG=window._sbPageAll;
   const [sr, tr, hr, thr, pmr, pjr, thAll] = await Promise.all([          // постранично: иначе сводка считается по первой тысяче строк
     PG(()=>SB.from('project_stages').select('id,project_id,name,status,due_date,due_time').order('id')),
-    PG(()=>SB.from('project_tasks').select('id,project_id,status,due_date,due_time').order('id')),
+    PG(()=>SB.from('project_tasks').select('id,project_id,status,due_date,due_time').not('project_id','is',null).order('id')),
     window._sbHist('stage','stage_id,project_id,old_status,new_status,created_at'),
     /* журнал задач: существование проверяем дешёвым запросом (постраничный
        помощник ошибку глотает и вернул бы пустоту вместо «таблицы нет»),
@@ -73430,7 +73435,8 @@ window.tLoadOverview = async () => {
     const _s2 = (typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
     if(_s2) _s2.forEach(id => _vis.add(id));
   }
-  const _pf = (arr) => (arr||[]).filter(x => !_vis || _vis.has(x.project_id));         // отсекает записи по невидимым проектам
+  /* отсекает записи по невидимым проектам — и записи без проекта (журнал дел агентства: они в Планёрке, не в «Обзоре») */
+  const _pf = (arr) => (arr||[]).filter(x => x.project_id != null && (!_vis || _vis.has(x.project_id)));
   const stages = _pf(sr), tasks = _pf(tr), hist = _pf(hr);
   const taskHistoryExists = !!(thr && !thr.error);                 // создана ли таблица журнала задач
   const taskHist = taskHistoryExists ? _pf(thAll||[]) : [];
@@ -73567,7 +73573,7 @@ window.tLoadCycles = async () => {
   const [histAll, sr, tasksAll, pmr, pjr, apAll] = await Promise.all([
     window._sbHist('stage','stage_id,project_id,stage_name,old_status,new_status,created_at'),
     _pageAll(() => SB.from('project_stages').select('id,name,project_id').order('id')),
-    _pageAll(() => SB.from('project_tasks').select('id,title,status,stage_id,project_id,time_spent,timer_started,review_spent,review_started,review_by,review_kind,assignee_id,created_at,completed_at').order('created_at',{ascending:true})),
+    _pageAll(() => SB.from('project_tasks').select('id,title,status,stage_id,project_id,time_spent,timer_started,review_spent,review_started,review_by,review_kind,assignee_id,created_at,completed_at').not('project_id','is',null).order('created_at',{ascending:true})),
     _pageAll(() => SB.from('project_members').select('project_id,member_id').order('project_id')),
     _pageAll(() => SB.from('projects').select('id,status').order('id')),
     /* согласования с клиентом: круги и скорость ответа — часть того же вопроса
@@ -73585,7 +73591,7 @@ window.tLoadCycles = async () => {
     const _s2 = (typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
     if(_s2) _s2.forEach(id => _visCy.add(id));
   }
-  const _okCy = pid => !_archCy.has(pid) && (!_visCy || _visCy.has(pid));
+  const _okCy = pid => pid != null && !_archCy.has(pid) && (!_visCy || _visCy.has(pid));   // без проекта — дела агентства, не циклы проектов
   const hist = histAll.filter(h => _okCy(h.project_id));
   const tr = { data: tasksAll.filter(t => _okCy(t.project_id)) };
   const sr2 = { data: (sr||[]).filter(x => _okCy(x.project_id)) };   // чужие и архивные этапы не должны утекать на график
@@ -77755,7 +77761,7 @@ window.tLoadFinance = async () => {
     ]).then(v => ({ v }), e => ({ e }));
   const [res, tt, snapsRes, svcRes] = await Promise.all([
     SB.from('projects').select('id,name,service,status,category,logo,logo_url,mrr,cost,finance,tariff,created_at'),
-    window._sbPageAll(() => SB.from('project_tasks').select('project_id,status,time_spent,timer_started').order('id')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('project_tasks').select('project_id,status,time_spent,timer_started').not('project_id','is',null).order('id')).then(d=>({data:d})),
     SB.from('fin_snapshots').select('*').order('period'),
     SB.from('project_services').select('project_id,service,tariff,mrr,cost,status') ]);
   if (res.error) { FINANCE = { ready:false }; return; }   // поля mrr/cost/finance ещё не добавлены
