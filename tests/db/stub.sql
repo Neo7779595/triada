@@ -416,6 +416,10 @@ alter table public.time_logs enable row level security;
 create policy time_logs_agency_insert on public.time_logs for insert with check (exists (select 1 from public.projects p where p.id = time_logs.project_id and p.agency_id = (select public.my_agency())));
 create policy time_logs_agency_read on public.time_logs for select using (exists (select 1 from public.projects p where p.id = time_logs.project_id and p.agency_id = (select public.my_agency())));
 create policy time_logs_super_all on public.time_logs for all using ((select public.is_super()));
+-- как в боевой базе (сверено 2026-12-14): «только свои проекты» — и для журнала; функции заменит 20261210200000_rls_fast
+create or replace function public.rls_scope_all() returns boolean language sql stable as $$ select true $$;
+create or replace function public.rls_member_projects() returns uuid[] language sql stable as $$ select '{}'::uuid[] $$;
+create policy timelogs_scope_restrict on public.time_logs as restrictive for select using (((select public.rls_scope_all()) or coalesce((project_id = any (((select public.rls_member_projects()))::uuid[])), false)));
 grant all on public.time_logs to authenticated;
 -- журнал отправок в Telegram: как в боевой базе — пишет служба, читает агентство по политике tg_outbox_read
 create table if not exists public.telegram_outbox (id uuid primary key default gen_random_uuid(), project_id uuid, agency_id uuid, chat_id text,

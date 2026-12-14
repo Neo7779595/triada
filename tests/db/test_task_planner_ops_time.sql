@@ -65,15 +65,16 @@ select t35('в журнале на Мираншаха — 3600 с (через п
 update project_tasks set time_spent = 999999, review_spent = 999 where title = 'Сверить акт с банком';
 select t35('накрутить время напрямую нельзя — остаётся 3600', (select time_spent between 3600 and 3603 and review_spent = 0 from t35_task('Сверить акт с банком')));
 
--- журнал дел агентства — только от базы: ни записать, ни поменять, ни прочесть (до этапа 5)
+-- журнал дел агентства — только от базы: ни записать, ни поменять; читать — с этапа 5 (руководитель — все, остальные — свои)
 select t35('Мираншах не может сам записать в журнал отрезок дела агентства (project_id пусто)',
   refused($$insert into time_logs (project_id, task_id, member_id, kind, seconds) values (null, (select id from t35_task('Сверить акт с банком')), '00000000-0000-0000-0000-00000000e802', 'work', 86400)$$));
-select t35('Мираншах не видит отрезков дела агентства в журнале', (select count(*) = 0 from time_logs where project_id is null));
+select t35('Мираншах видит в журнале только свои отрезки дел агентства (статистика «своя», этап 5)',
+  (select count(*) > 0 and count(*) filter (where member_id is distinct from '00000000-0000-0000-0000-00000000e802') = 0 from time_logs where project_id is null));
 select t35('Мираншах не может удалить отрезки дела (0 строк)', affected($$delete from time_logs where project_id is null$$) = 0);
 select pg_temp.as_('00000000-0000-0000-0000-00000000e801');
 select t35('отрезок задачи проекта владелец записывает как раньше (кабинет проекта, _logWork) — 1 строка',
   affected($$insert into time_logs (project_id, member_id, kind, seconds) values ('e8c00000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000e802', 'work', 60)$$) = 1);
-select t35('владелец тоже не видит отрезков дел агентства (KPI по ним — с этапа 5)', (select count(*) = 0 from time_logs where project_id is null));
+select t35('владелец видит отрезки дел своего агентства (статистика «вся команда», этап 5)', (select count(*) > 0 from time_logs where project_id is null));
 select t35('владелец не может перевести отрезок дела в проект (0 строк)',
   affected($$update time_logs set project_id = 'e8c00000-0000-0000-0000-000000000001' where project_id is null$$) = 0);
 select t35('владелец не может удалить отрезки дела (0 строк)', affected($$delete from time_logs where project_id is null$$) = 0);
