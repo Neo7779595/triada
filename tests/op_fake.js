@@ -71,6 +71,8 @@ function OP_FAKE(now) {
       async decide(id, verdict, comment) { __calls.push(['decide', id, verdict, comment]); const t = db.tasks.find(x => x.id === id);
         if (window.__decideNo) return { ok: false, reason: window.__decideNo };
         t.status = verdict === 'approve' ? 'done' : 'active'; t.board_column_id = db.cols.find(c => c.status === t.status).id; t.review_by = null; return { ok: true, status: t.status }; },
+      async upload(f) { __calls.push(['upload', f.name]); return { type: 'file', path: 'AG/1_' + f.name, name: f.name, size: f.size, mime: f.type }; },
+      async fileUrl(path) { __calls.push(['fileUrl', path]); return 'https://signed.example/' + path; },
       async notify(pid, ev, data) { __calls.push(['notify', pid, ev, data]); return (window.__tgOff || []).indexOf(pid) >= 0 ? { ok: false, skipped: 'сотрудник не подключил Telegram' } : { ok: true }; }
     });
     agNav('planner');

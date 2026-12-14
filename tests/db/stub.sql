@@ -406,6 +406,9 @@ create table if not exists public.bot_messages (
 create table if not exists public.bot_user_memory (
   tg_id text primary key, profile_id uuid references public.profiles(id) on delete cascade, profile jsonb not null default '{}'::jsonb, summary text,
   last_update timestamptz not null default now(), msg_count integer not null default 0);
+-- хранилище файлов задач: правила как в боевой базе до миграции 20261214140000 (сверено 2026-12-14) — первая папка = агентство профиля
+create policy taskfiles_select on storage.objects for select using ((bucket_id = 'task-files') and ((storage.foldername(name))[1] = (select p.agency_id::text from public.profiles p where p.id = auth.uid())));
+create policy taskfiles_insert on storage.objects for insert with check ((bucket_id = 'task-files') and ((storage.foldername(name))[1] = (select p.agency_id::text from public.profiles p where p.id = auth.uid())));
 -- журнал отправок в Telegram: как в боевой базе — пишет служба, читает агентство по политике tg_outbox_read
 create table if not exists public.telegram_outbox (id uuid primary key default gen_random_uuid(), project_id uuid, agency_id uuid, chat_id text,
   event_type text, payload jsonb, status text, attempts int, last_error text, sent_at timestamptz, created_at timestamptz not null default now());
