@@ -131,6 +131,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('кнопка «Утренняя сводка · выкл»', d.tg === 'Утренняя сводка · выкл', d.tg);
   await reset(); await page.click('.op-tgb'); await page.waitForTimeout(100); d = await D();
   ok('нажали — включили: «вкл»', JSON.stringify(await calls('tgSet')) === '[["tgSet",true]]' && d.tg === 'Утренняя сводка · вкл', [await calls('tgSet'), d.tg]);
+  /* «скоро срок» с 6б шлёт tg-cron, выключатель им не управляет — подсказка о нём не обещает */
+  const tip = await page.evaluate(() => document.querySelector('.op-tgb').title);
+  ok('подсказка включённой сводки — только об утренней сводке, без «скоро срок»', /^Утренняя сводка приходит в /.test(tip) && !/скоро срок/.test(tip), tip);
 
   console.log('[У] на утверждении и чужой html');
   await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't4'), { status: 'review', timer_started: null, board_column_id: 'c4' });
