@@ -38,6 +38,8 @@ function OP_FAKE(now) {
     };
     window.__calls = []; window.__REAL_IO = Object.assign({}, OP_IO); window.__rt = null;
     const db = window.__db, cp = x => JSON.parse(JSON.stringify(x)), colOf = id => db.cols.find(c => c.id === id);
+    /* как jsonb: ключи объектов внутри (подзадачи) — по длине, потом по алфавиту, а не в порядке записи */
+    const jsonb = p => JSON.parse(JSON.stringify(p, (k, x) => x && typeof x === 'object' && !Array.isArray(x) && k !== '' ? Object.keys(x).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).reduce((o, q) => (o[q] = x[q], o), {}) : x));
     /* строка задачи — только колонки выборки доски (OP_TASK_COLS), как отдала бы база */
     const COLS = OP_TASK_COLS.replace(/\([^)]*\)/g, '').split(',').map(x => x.trim()).filter(Boolean);
     const rowOf = t => { const o = {}; COLS.forEach(k => { if (k in t) o[k] = t[k]; }); return cp(o); };
@@ -46,7 +48,7 @@ function OP_FAKE(now) {
       async loadTasks() { __calls.push(['loadTasks']); return db.tasks.map(rowOf); },
       async addAgency(row) { __calls.push(['addAgency', row]); const t = T('n' + db.tasks.length, Object.assign({}, row, { visibility: row.visibility || 'participants' }));
         if (row.board_column_id) t.status = colOf(row.board_column_id).status; db.tasks.push(t); return rowOf(t); },
-      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id), had = t.timer_started, hadPlan = t.timer_plan_sec || null; Object.assign(t, patch);
+      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id), had = t.timer_started, hadPlan = t.timer_plan_sec || null; Object.assign(t, jsonb(patch));
         if (patch.board_column_id) { const was = t.status; t.status = colOf(patch.board_column_id).status;
           if (t.status === 'done' && was !== 'done') t.completed_at = new Date(OP.nowOverride).toISOString(); else if (t.status !== 'done') t.completed_at = null; }   /* как trg_task_completed */
         /* как project_tasks_time: таймер — только «В работе», запускает ответственный (timer_by), идущий не перезапускается */
@@ -81,7 +83,7 @@ function OP_FAKE(now) {
       async decide(id, verdict, comment) { __calls.push(['decide', id, verdict, comment]); const t = db.tasks.find(x => x.id === id);
         if (window.__decideNo) return { ok: false, reason: window.__decideNo };
         t.status = verdict === 'approve' ? 'done' : 'active'; t.board_column_id = db.cols.find(c => c.status === t.status).id; t.review_by = null; return { ok: true, status: t.status }; },
-      async projPatch(id, patch) { __calls.push(['projPatch', id, patch]); const t = db.tasks.find(x => x.id === id); Object.assign(t, patch); if (!t.timer_started) t.timer_plan_sec = null; },
+      async projPatch(id, patch) { __calls.push(['projPatch', id, patch]); const t = db.tasks.find(x => x.id === id); Object.assign(t, jsonb(patch)); if (!t.timer_started) t.timer_plan_sec = null; },
       logWork(o) { __calls.push(['logWork', o]); },
       async taskTime(id) { __calls.push(['taskTime', id]); const t = db.tasks.find(x => x.id === id); return cp({ id, status: t.status, time_spent: t.time_spent || 0, timer_started: t.timer_started || null, timer_plan_sec: t.timer_plan_sec || null }); },
       async stopIf(t, started) { __calls.push(['stopIf', t.id, started]); const x = db.tasks.find(y => y.id === t.id);

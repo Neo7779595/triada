@@ -84,12 +84,28 @@ const SETUP = () => {
   await reset(); await page.mouse.click(5, 5); await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
   ok('Ctrl+Z — помодоро на паузу (timer_started null), подсказка ушла', JSON.stringify(await page.evaluate(() => __calls.filter(c => c[0] === 'projPatch').map(c => c[2]))) === '[{"timer_started":null}]' && !(await toast()), await calls());
 
-  console.log('[4] нет прав на задачу проекта');
-  await page.evaluate(() => { window.__pp = OP_IO.projPatch; OP_IO.projPatch = async (id, p) => { __calls.push(['projPatch', id, p]); throw new Error('no_edit_permission'); }; });
-  await reset(); await key('t3', 'Alt+ArrowRight');
-  ok('«Контент-план» (проект) в «Сегодня»: перенос остался, правило полей — «не хватило прав на поля задачи»', (await lane('c2')).includes('t3')
-    && (await toast()) === '«Контент-план на январь» — не хватило прав на поля задачи | Правило колонки «Сегодня»', await toast());
-  await page.evaluate(() => { OP_IO.projPatch = __pp; document.getElementById('op-atoast') && opAuToastHide(); });
+  console.log('[3б] помодоро при смене статуса');
+  await page.evaluate(() => { __db.cols.find(c => c.id === 'c3').automations[0].acts[0].mode = 'pomodoro'; return opLoad(true).then(opPaint); });
+  await reset(); await key('t1', 'Alt+ArrowRight'); await page.waitForTimeout(150);
+  const up1 = await page.evaluate(() => __calls.filter(c => c[0] === 'updAgency').map(c => c[2]));
+  ok('«Пакет документов» из «Сегодня» в «В работе»: перенос запустил обычный таймер, правило перевело его в помодоро 1500 с',
+    up1.length === 3 && up1[0].board_column_id === 'c3' && !!up1[0].timer_started && up1[1].timer_started === null && up1[2].timer_plan_sec === 1500 && !!up1[2].timer_started, up1);
+  ok('подсказка: «— запущено помодоро, взята в «Мой день»»', (await toast()) === '«Пакет документов к тендеру» — запущено помодоро, взята в «Мой день» | Правило колонки «В работе»', await toast());
+  await reset(); await page.click('#op-atoast .op-at-u'); await page.waitForTimeout(200);
+  ok('«Отменить»: из «Моего дня» убрали, помодоро на паузу', JSON.stringify(await page.evaluate(() => __calls.map(c => c[0] === 'updAgency' ? ['updAgency', c[2]] : [c[0], c[1]]))) === '[["dayDel","t1"],["updAgency",{"timer_started":null}]]',
+    await page.evaluate(() => __calls));
+
+  console.log('[4] нет прав на поля задачи проекта');
+  await page.evaluate(() => { __db.tasks.find(t => t.id === 't3').due_date = null; window.__pp = OP_IO.projPatch;
+    OP_IO.projPatch = async (id, p) => { if ('due_date' in p || 'priority' in p) { __calls.push(['projPatch!', id, p]); throw new Error('no_edit_permission'); } return __pp(id, p); }; return opLoad(true).then(opPaint); });
+  await reset(); await key('t3', 'Alt+ArrowRight'); await page.waitForTimeout(150);
+  c = await calls();
+  ok('«Контент-план» без срока: в «Сегодня» пустило правило «срок», но срок и приоритет записать нельзя — чек-лист (его можно) записан отдельно, задача вернулась в Inbox',
+    JSON.stringify(c.map(x => x[0] + ':' + (x[2] && x[2].length < 5 ? x[2] : Object.keys(x[2] || {}).join('+')))) === JSON.stringify(['place:c2', 'projPatch!:due_date+priority', 'projPatch:subtasks', 'place:c1'])
+    && (await lane('c1')).includes('t3'), c);
+  ok('подсказка говорит, чего не хватило и куда задача вернулась; «Отменить» нет', (await toast()) === '«Контент-план на январь» — не хватило прав: срок, приоритет, чек-лист: +2, без правила в «Сегодня» не пускают — вернулась в «Inbox» | Правило колонки «Сегодня»'
+    && !(await page.evaluate(() => document.querySelector('#op-atoast .op-at-u'))), await toast());
+  await page.evaluate(() => { OP_IO.projPatch = __pp; opAuToastHide(); });
 
   console.log('[5] окно: раздел «Автоматизация»');
   await page.click('.op-lane[data-cid="c3"] .op-lh-m');
@@ -122,6 +138,10 @@ const SETUP = () => {
   ok('правило «Сегодня» в окне: срок, приоритет, чек-лист — с выбором «Завтра», «Срочно» и пунктами', w.rules[0] === 'Когда задача попадает сюда: Поставить срок, Поставить приоритет, Добавить чек-лист'
     && await page.evaluate(() => document.querySelector('#op-cs .op-au-seg[aria-label="Срок"] .on').textContent === 'Завтра' && document.querySelector('#op-cs .op-au-seg[aria-label="Приоритет"] .on').textContent === 'Срочно'
       && document.querySelector('#op-cs .op-au-in').value === 'Бриф, Смета'), w);
+  await page.fill('#op-cs .op-au-in', 'Бриф, Смета, Счёт'); await page.click('#op-cs .op-btn:has-text("Сохранить")'); await page.waitForTimeout(150);
+  const chk = await page.evaluate(() => __calls.filter(c => c[0] === 'colUpd').pop());
+  ok('пункты чек-листа ввели и сразу «Сохранить» — первым же щелчком записано: Бриф, Смета, Счёт', chk && chk[1] === 'c2' && JSON.stringify(chk[2].automations[0].acts[2].items) === '["Бриф","Смета","Счёт"]' && !(await W()), chk);
+  await page.evaluate(() => opCsOpen('c2', 'auto'));
   await page.click('#op-cs .op-au-seg[aria-label="Срок"] button:has-text("+N")'); await page.click('#op-cs [data-au="dp-0-0"]');
   ok('«+N дн.» — 3 дня, «+» — 4', await page.evaluate(() => document.querySelector('#op-cs .op-au-step span').textContent === '4' && OP.cs.rules[0].acts[0].days === 4));
   await page.click('#op-cs [data-au="sw-0"]');
@@ -131,7 +151,7 @@ const SETUP = () => {
   await page.click('#op-cs [data-au="del-0"]');
   ok('второе нажатие — правила нет', await page.evaluate(() => OP.cs.rules.length === 0));
   await page.click('#op-cs .op-btn:has-text("Отмена")');
-  ok('«Отмена» — в колонке правило как было', await page.evaluate(() => opAuRules(opCol('c2')).length === 1 && opAuRules(opCol('c2'))[0].acts[0].days === 1));
+  ok('«Отмена» — в колонке правило как было (с сохранённым чек-листом)', await page.evaluate(() => opAuRules(opCol('c2')).length === 1 && opAuRules(opCol('c2'))[0].acts[0].days === 1 && opAuRules(opCol('c2'))[0].acts[2].items.length === 3));
 
   console.log('[П] права и безопасность');
   await page.evaluate(() => { __me.role = 'member'; opCsOpen('c3', 'auto'); }); w = await W();
