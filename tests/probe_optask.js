@@ -1,0 +1,256 @@
+/* probe_optask — новая Планёрка, этап 3: окно задачи и быстрый ввод @ # = (docs/design/planner-ops.md, разделы 2.4, 2.6, 3; артборды Task и Quick).
+
+   Та же подмена базы, что у доски (op_fake.js): сегодня понедельник 14.12.2026 12:00 (Ташкент), вошёл владелец Нур-Ислам (u1);
+   Мираншах (u2) — сотрудник, Худойберди (u3) — PM. Направления: Банк, Тендеры, Юридическое. Проекты, где можно ставить задачи:
+   DeTroyd Smart (ведёт Худойберди), DeTroyd System, DTR SYSTEM (в ведущих Мираншах). Этапы DeTroyd Smart: «Бриф» (сдан), «Контент · январь».
+   Посчитано на бумаге:
+     «завтра» = вторник 15 дек; «Сверить акт с банком завтра 15:00 @Мираншах =Банк !!» → название «Сверить акт с банком», 15 дек 15:00,
+       Мираншах, дело агентства · Банк, «Важно», колонка Inbox;
+     в «Ожидании» у DeTroyd Smart 2 задачи (контент-план, съёмка), у DeTroyd System — 0; у Мираншаха на сегодня 1 открытая задача (съёмка);
+       открытых дел в «Банке» — 1 (сверить акт);
+     20 дек 2026 — воскресенье. */
+const { chromium } = require('playwright');
+const { NOW, OP_FAKE } = require('./op_fake');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Tashkent' });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(OP_FAKE, NOW);
+  await page.waitForTimeout(300);
+  const calls = (k) => page.evaluate((k) => __calls.filter(c => c[0] === k), k);
+  const reset = () => page.evaluate(() => { __calls.length = 0; window.__toasts = []; });
+  const toasts = () => page.evaluate(() => window.__toasts || []);
+  const txt = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);
+  const parse = (s, lists) => page.evaluate(([s, lists]) => { const r = opParse(s, lists || undefined); return { title: r.title, due: r.due_date, time: r.due_time, pri: r.priority, who: r.who, proj: r.proj && r.proj.id, dir: r.dir && r.dir.id,
+    miss: r.miss.map(m => m.raw + ':' + m.many.join('/')), notes: r.notes }; }, [s, lists || null]);
+  const as = (me) => page.evaluate((me) => { window.__me = me; OP.loaded = false; return opLoad(true).then(opPaint); }, me);
+  const tw = () => page.evaluate(() => { const m = document.getElementById('op-tw'); if (!m) return null; const t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
+    const pressed = g => t(m.querySelector('[aria-label="' + g + '"] .op-btn[aria-pressed="true"]'));
+    return { label: m.getAttribute('aria-label'), h: t(m.querySelector('.op-tw-h h3')), kind: pressed('Чья задача'), vis: pressed('Кто видит'),
+      who: Array.from(m.querySelectorAll('.op-tw-chip')).map(t), more: !!m.querySelector('.op-tw-more'), notes: Array.from(m.querySelectorAll('.op-tw-note,.op-tw-info')).map(t),
+      col: (m.querySelector('#op-tw-col') || {}).value, colOpts: Array.from(m.querySelectorAll('#op-tw-col option')).map(t), colDis: !!(m.querySelector('#op-tw-col') || {}).disabled,
+      proj: (m.querySelector('#op-tw-proj') || {}).value, projOpts: Array.from(m.querySelectorAll('#op-tw-proj option')).map(t), stageOpts: Array.from(m.querySelectorAll('#op-tw-stage option')).map(t),
+      tg: m.querySelector('#op-tw-tg') ? m.querySelector('#op-tw-tg').checked : null, ok: t(m.querySelector('.op-tw-ok')), btns: Array.from(m.querySelectorAll('.op-tw-foot .op-btn')).map(t),
+      due: t(m.querySelector('#op-tw-due') && m.querySelector('#op-tw-due').parentElement.firstChild), rv: !!m.querySelector('#op-tw-rv'), rvbox: m.querySelector('.op-tw-rvbox') ? Array.from(m.querySelector('.op-tw-rvbox').querySelectorAll('b,span,.op-btn')).map(t).join(' ') : '',
+      titleDis: !!(m.querySelector('#op-tw-title') || {}).disabled, atts: Array.from(m.querySelectorAll('.op-tw-att a')).map(a => t(a) + '→' + a.getAttribute('href')),
+      subs: (Array.from(m.querySelectorAll('.op-tw-main .op-tw-lb')).map(t).find(x => /^Подзадачи/.test(x)) || '') }; });
+
+  console.log('[Р] разбор строки');
+  let r = await parse('Сверить акт с банком завтра 15:00 @Мираншах =Банк !!');
+  ok('«Сверить акт с банком завтра 15:00 @Мираншах =Банк !!» → «Сверить акт с банком», 15 дек 15:00, Мираншах, Банк, «Важно»',
+    r.title === 'Сверить акт с банком' && r.due === '2026-12-15' && r.time === '15:00' && r.who.join() === 'u2' && r.dir === 'd1' && !r.proj && r.pri === 'important' && !r.notes.length && !r.miss.length, r);
+  r = await parse('Съёмка рилс @ми');
+  ok('«@ми» — по началу имени: Мираншах', r.who.join() === 'u2' && r.title === 'Съёмка рилс', r);
+  r = await parse('Контент-план #DeTroyd Smart на январь');
+  ok('название с пробелом целиком: «#DeTroyd Smart» → проект DeTroyd Smart, в названии его нет', r.proj === 'p1' && r.title === 'Контент-план на январь', r);
+  r = await parse('План #detr');
+  ok('«#detr» подходит к двум проектам — не угадываем: остаётся в названии, просим уточнить', !r.proj && r.title === 'План #detr' && r.miss.join() === '#detr:DeTroyd Smart/DeTroyd System', r);
+  r = await parse('Счёт #DTR SYSTEM =Банк');
+  ok('и проект, и направление — задача уходит в проект, под полем: направление не применилось', r.proj === 'p3' && !r.dir && /Направление «Банк» не применилось/.test(r.notes.join()), r);
+  r = await parse('Позвонить @Мираншах', { who: [{ id: 'u2', name: 'Мираншах' }, { id: 'u4', name: 'Мираншах' }], proj: [], dir: [] });
+  ok('два сотрудника с одним именем — не угадываем: никого не ставим, просим уточнить, отметка остаётся в названии',
+    !r.who.length && r.title === 'Позвонить @Мираншах' && r.miss.join() === '@Мираншах:Мираншах/Мираншах', r);
+  r = await parse('Купить 2=3 ручки');
+  ok('«=» внутри слова — не направление', !r.dir && r.title === 'Купить 2=3 ручки' && !r.miss.length, r);
+
+  console.log('[П] подсказка в строке «Задача…»');
+  await page.click('#op-q'); await page.keyboard.type('Контент-план на январь #detr');
+  let qp = await page.evaluate(() => ({ g: (document.querySelector('#op-qp .op-qp-g') || {}).textContent, o: Array.from(document.querySelectorAll('#op-qp [role=option]')).map(o => o.textContent.replace(/\s+/g, ' ').trim() + (o.getAttribute('aria-selected') === 'true' ? '*' : '')),
+    note: (document.querySelector('#op-qp .op-qp-note') || {}).textContent, exp: document.getElementById('op-q').getAttribute('aria-expanded') }));
+  ok('«#detr» — подсказка «Проекты»: DeTroyd Smart (Ожидание · 2) и DeTroyd System (Ожидание · 0), первая выбрана',
+    qp.g === 'Проекты' && qp.o.join('|') === 'DSDeTroyd SmartОжидание · 2*|DSDeTroyd SystemОжидание · 0' && qp.exp === 'true', qp);
+  ok('под подсказкой: «Задача встанет в проекте в «Ожидание». Видны только проекты, где вам можно ставить задачи.»',
+    qp.note === 'Задача встанет в проекте в «Ожидание». Видны только проекты, где вам можно ставить задачи.', qp.note);
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  ok('↓ и Enter — вставлено название целиком: «…#DeTroyd System »', (await page.inputValue('#op-q')) === 'Контент-план на январь #DeTroyd System ', await page.inputValue('#op-q'));
+  await page.fill('#op-q', ''); await page.keyboard.type('Съёмка рилс завтра 15:00 @ми');
+  qp = await page.evaluate(() => Array.from(document.querySelectorAll('#op-qp [role=option]')).map(o => o.textContent.replace(/\s+/g, ' ').trim()));
+  ok('«@ми» — «Сотрудники»: Мираншах, «1 задача сегодня»', qp.join('|') === 'МИМираншах1 задача сегодня', qp);
+  await page.keyboard.press('Tab');
+  ok('Tab вставляет «@Мираншах »', (await page.inputValue('#op-q')) === 'Съёмка рилс завтра 15:00 @Мираншах ', await page.inputValue('#op-q'));
+  await page.fill('#op-q', ''); await page.keyboard.type('Сверить акт =ба');
+  qp = await page.evaluate(() => Array.from(document.querySelectorAll('#op-qp [role=option]')).map(o => o.textContent.replace(/\s+/g, ' ').trim()));
+  ok('«=ба» — «Направления»: Банк, «1 дело»', qp.join('|') === 'ББанк1 дело', qp);
+  await page.keyboard.press('Escape');
+  ok('Esc закрывает подсказку, строка на месте', !(await page.$('#op-qp [role=option]')) && (await page.inputValue('#op-q')).indexOf('Сверить акт =ба') === 0, await page.inputValue('#op-q'));
+  await page.fill('#op-q', ''); await page.keyboard.type('Сверить акт с банком завтра 15:00 @Мираншах =Банк !!');
+  qp = await page.evaluate(() => Array.from(document.querySelectorAll('#op-qp .op-qp-c')).map(o => o.textContent.replace(/\s+/g, ' ').trim()));
+  ok('«что получится»: Название · Срок 15 дек, 15:00 · Мираншах · Дело агентства · Банк · Важно · Inbox · Ожидание',
+    qp.join('|') === 'Название: Сверить акт с банком|Срок: 15 дек, 15:00|Ответственный: Мираншах|Дело агентства · Банк|Приоритет: Важно|Колонка: Inbox · Ожидание', qp);
+  await reset(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  let c = await calls('addAgency'), n = await calls('notify');
+  ok('Enter — дело агентства: Мираншаху, 15 дек 15:00, «Важно», Банк, видят участники, в Inbox',
+    c.length === 1 && ((x) => x.title === 'Сверить акт с банком' && x.assignee_id === 'u2' && x.assignees.join() === 'u2' && x.due_date === '2026-12-15' && x.due_time === '15:00'
+      && x.priority === 'important' && x.direction_id === 'd1' && x.visibility === 'participants' && x.board_column_id === 'c1')(c[0][1]), c);
+  ok('Мираншаху — «Новая задача» в Telegram: «Агентство · Банк»', n.length === 1 && n[0][1] === 'u2' && n[0][2] === 'new_task' && n[0][3].project_name === 'Агентство · Банк' && n[0][3].title === 'Сверить акт с банком', n);
+  ok('строка очищена, новое дело — в Inbox', (await page.inputValue('#op-q')) === '' && !!(await page.$('.op-lane[data-cid="c1"] .op-card:has-text("Сверить акт с банком"):not([data-tid="t2"])')));
+  await reset(); await page.fill('#op-q', 'Контент-план #DeTroyd Smart'); await page.press('#op-q', 'Enter'); await page.waitForTimeout(200);
+  c = await calls('addProject'); n = await calls('notify');
+  ok('«#DeTroyd Smart» — задача проекта на себя, в «Ожидание»; себе в Telegram не пишем',
+    c.length === 1 && c[0][1].project_id === 'p1' && c[0][1].status === 'wait' && c[0][1].assignee_id === 'u1' && c[0][1].title === 'Контент-план' && !n.length, [c, n]);
+  ok('подсказка: «Задача создана в проекте «DeTroyd Smart»»', (await toasts()).indexOf('Задача создана в проекте «DeTroyd Smart»') >= 0, await toasts());
+
+  console.log('[О] окно — новое дело агентства');
+  await page.click('.op-bar .op-btn-big'); await page.waitForTimeout(100);
+  let w = await tw();
+  ok('«+ Задача» открывает окно «Новая задача»: дело агентства, видят участники, на мне, колонка Inbox', w && w.label === 'Новая задача' && w.h === 'Новая задача' && w.kind === 'Дело агентства'
+    && w.vis === 'Только участники' && w.who.join() === 'НИНур-Ислам' && w.col === 'c1' && w.tg === true && w.ok === 'Создать задачу', w);
+  ok('при создании нет колонки «На проверке» — на проверку отправляют из окна задачи', w && w.colOpts.join('|') === 'Inbox|Сегодня|В работе|Готово', w && w.colOpts);
+  ok('пояснения: кто видит и колонка', w && w.notes.indexOf('Участники — вы и ответственные. Владелец и директор видят дела агентства всегда.') >= 0 && w.notes.indexOf('«Inbox» — статус «Ожидание».') >= 0, w && w.notes);
+  await reset(); await page.click('#op-tw .op-tw-ok');
+  ok('без названия не создаём — просим написать', !(await calls('addAgency')).length && (await toasts()).indexOf('Напишите название задачи') >= 0, await toasts());
+  await page.fill('#op-tw-title', 'Сверить акт с банком за ноябрь'); await page.fill('#op-tw-desc', 'Запросить у банка акт сверки');
+  await page.click('#op-tw .op-tw-add'); await page.keyboard.type('Запросить акт у менеджера банка'); await page.keyboard.press('Enter'); await page.keyboard.type('Сравнить с журналом за ноябрь'); await page.keyboard.press('Enter');
+  await page.click('#op-tw .op-tw-attb'); await page.fill('#op-tw-link', 'docs.google.com/spreadsheets/d/x'); await page.press('#op-tw-link', 'Enter');
+  await page.selectOption('#op-tw-dir', 'd1'); await page.click('#op-tw [aria-label="Кто видит"] .op-btn:has-text("Вся команда")');
+  await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Мираншах")');
+  await page.fill('#op-tw-due', '2026-12-20'); await page.fill('#op-tw-time', '17:00');
+  await page.selectOption('#op-tw-pri', 'important'); await page.selectOption('#op-tw-col', 'c2'); await page.selectOption('#op-tw-diff', 'medium'); await page.click('#op-tw-day');
+  w = await tw();
+  ok('заполнено: Нур-Ислам и Мираншах, «20 дек, вс», ссылка «Google Таблица», подзадачи 0 из 3 (третья пустая)', w && w.who.join('|') === 'НИНур-Ислам✕|МИМираншах✕' && w.due === '20 дек, вс'
+    && w.atts.join() === 'Google Таблица→https://docs.google.com/spreadsheets/d/x' && w.subs === 'Подзадачи · 0 из 3' && w.notes.indexOf('«Сегодня» — статус «Ожидание».') >= 0, w);
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(200);
+  c = await calls('addAgency'); n = await calls('notify'); let d = await calls('dayAdd');
+  const want = { direction_id: 'd1', visibility: 'team', title: 'Сверить акт с банком за ноябрь', description: 'Запросить у банка акт сверки',
+    subtasks: [{ title: 'Запросить акт у менеджера банка', done: false }, { title: 'Сравнить с журналом за ноябрь', done: false }],
+    attachments: [{ type: 'link', url: 'https://docs.google.com/spreadsheets/d/x', name: 'Google Таблица' }], assignee_id: 'u1', assignees: ['u1', 'u2'],
+    due_date: '2026-12-20', due_time: '17:00', priority: 'important', difficulty: 'medium', board_column_id: 'c2' };
+  ok('«Создать задачу» — одна запись со всеми полями, пустая подзадача не уходит, таймера нет («Ожидание»)', c.length === 1 && JSON.stringify(c[0][1]) === JSON.stringify(want), c[0] && c[0][1]);
+  ok('в план дня — новое дело на сегодня; в Telegram — только Мираншаху', d.length === 1 && d[0][2] === '2026-12-14' && n.length === 1 && n[0][1] === 'u2'
+    && n[0][3].subtasks.length === 2 && n[0][3].attachments.length === 1 && n[0][3].project_name === 'Агентство · Банк', [d, n]);
+  ok('окно закрылось, дело — в колонке «Сегодня»', !(await tw()) && !!(await page.$('.op-lane[data-cid="c2"] .op-card:has-text("Сверить акт с банком за ноябрь")')));
+  await page.click('.op-add'); await page.fill('#op-tw-title', 'Продлить домен'); await page.click('#op-tw-tg'); await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Худойберди")');
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  ok('«+ Новая задача» в Inbox — то же окно; «Сообщить в Telegram» снят — не пишем', (await calls('addAgency')).length === 1 && !(await calls('notify')).length, await calls('notify'));
+
+  console.log('[О] окно — задача проекта');
+  await page.click('.op-bar .op-btn-big'); await page.click('#op-tw [aria-label="Чья задача"] .op-btn:has-text("Задача проекта")'); await page.waitForTimeout(100);
+  w = await tw();
+  ok('«Задача проекта»: проекты DeTroyd Smart · DeTroyd System · DTR SYSTEM, выбран первый; этапы — без сданного «Брифа»',
+    w && w.kind === 'Задача проекта' && w.projOpts.join('|') === 'DeTroyd Smart|DeTroyd System|DTR SYSTEM' && w.proj === 'p1' && w.stageOpts.join('|') === 'Без этапа|Контент · январь', w);
+  ok('пояснения из макета: где появится задача и как встанет колонка', w && w.notes.indexOf('Задача появится в проекте «DeTroyd Smart» в колонке «Ожидание». Видят её те, кому открыт проект.') >= 0
+    && w.notes.indexOf('«Inbox» — статус «Ожидание»: так задача и встанет в проекте.') >= 0, w && w.notes);
+  await page.fill('#op-tw-title', 'Контент-план на январь'); await page.selectOption('#op-tw-stage', 's1');
+  await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Худойберди")'); await page.click('#op-tw .op-tw-chip:has-text("Нур-Ислам") .op-tw-del');
+  await page.selectOption('#op-tw-col', 'c3'); await page.evaluate(() => { window.__tgOff = ['u3']; });
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(200);
+  c = await calls('addProject'); n = await calls('notify');
+  ok('задача проекта: DeTroyd Smart, этап «Контент · январь», Худойберди, «В работе» — с таймером; переставлять не нужно (первая колонка статуса)',
+    c.length === 1 && ((x) => x.project_id === 'p1' && x.stage_id === 's1' && x.status === 'active' && x.assignee_id === 'u3' && x.assignees.join() === 'u3' && !!x.timer_started)(c[0][1])
+    && !(await calls('place')).length, c);
+  ok('Худойберди — «Новая задача» с проектом и номером задачи', n.length === 1 && n[0][1] === 'u3' && n[0][3].project_id === 'p1' && !!n[0][3].task_id && n[0][3].project_name === 'DeTroyd Smart', n);
+  ok('Telegram не подключён — говорим прямо', (await toasts()).some(t => t === 'Худойберди не подключил Telegram — задача видна в платформе'), await toasts());
+  await page.click('.op-bar .op-btn-big'); await page.click('#op-tw [aria-label="Чья задача"] .op-btn:has-text("Задача проекта")'); await page.waitForTimeout(100);
+  await page.fill('#op-tw-title', 'Сторис к акции'); await page.selectOption('#op-tw-col', 'c2');
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(200);
+  c = await calls('place');
+  ok('выбрана «Сегодня» (не первая колонка «Ожидания») — после создания карточка переставлена туда', c.length === 1 && c[0][2] === 'c2', c);
+  await page.evaluate(() => { window.__addProjectFail = 'no_edit_permission'; });
+  await page.click('.op-bar .op-btn-big'); await page.click('#op-tw [aria-label="Чья задача"] .op-btn:has-text("Задача проекта")'); await page.waitForTimeout(100);
+  await page.fill('#op-tw-title', 'Отказ базы'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  ok('база отказала — окно остаётся, понятная причина', !!(await tw()) && (await toasts()).indexOf('Нет прав на эту задачу') >= 0, await toasts());
+  await page.evaluate(() => { window.__addProjectFail = null; pd2Close(); });
+
+  console.log('[З] открыть задачу');
+  await reset(); await page.click('.op-card[data-tid="t3"]');
+  ok('задача проекта открывается в окне проекта', JSON.stringify(await page.evaluate(() => window.__dl.slice(-1)[0])) === '["p1","task","t3"]' && !(await tw()));
+  await page.click('.op-card[data-tid="t2"]'); w = await tw();
+  ok('дело агентства — окно «Задача»: поля заполнены, «Сохранить», без галки Telegram, «Удалить» есть (владелец)', w && w.h === 'Задача' && w.kind === 'Дело агентства' && w.ok === 'Сохранить'
+    && w.tg === null && w.btns.indexOf('Удалить') >= 0 && w.col === 'c1' && w.colOpts.join('|') === 'Inbox|Сегодня|В работе|На проверке|Готово', w);
+  await page.fill('#op-tw-title', 'Сверить акт с банком (октябрь)'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  c = await calls('updAgency');
+  ok('правка — уходит только изменённое: название', c.length === 1 && JSON.stringify(c[0][2]) === JSON.stringify({ title: 'Сверить акт с банком (октябрь)' }), c);
+  await page.click('.op-card[data-tid="t2"]'); await page.selectOption('#op-tw-col', 'c4'); w = await tw();
+  ok('выбрали «На проверке» — появился выбор проверяющего', w && w.rv, w);
+  await page.selectOption('#op-tw-rv', 'u3'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  c = await calls('updAgency');
+  ok('на проверку: колонка «На проверке», проверяет Худойберди, таймер утверждения пошёл, рабочий — нет', c.length === 1 && ((p) => p.board_column_id === 'c4' && p.review_by === 'u3' && p.review_kind === 'pm'
+    && p.review_started === '2026-12-14T07:00:00.000Z' && p.timer_started === null && !('time_spent' in p) && Object.keys(p).length === 5)(c[0][2]), c);
+  ok('подсказка: «Отправлено на проверку · Худойберди»', (await toasts()).indexOf('Отправлено на проверку · Худойберди') >= 0, await toasts());
+
+  console.log('[Ч] правка не теряет чужого');
+  await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't1'), { description: 'Собрать учредительные документы',
+    attachments: [{ type: 'link', url: 'https://docs.google.com/document/d/a', name: 'Google Документ' }] }); OP.loaded = false; return opLoad(true).then(opPaint); });
+  await page.click('.op-card[data-tid="t1"]'); w = await tw();
+  ok('окно показывает описание и материалы дела из базы', w && (await page.inputValue('#op-tw-desc')) === 'Собрать учредительные документы'
+    && w.atts.join() === 'Google Документ→https://docs.google.com/document/d/a', [w && w.atts, await page.inputValue('#op-tw-desc')]);
+  await page.click('#op-tw .op-tw-attb'); await page.fill('#op-tw-link', 'https://drive.google.com/file/b'); await page.press('#op-tw-link', 'Enter');
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
+  ok('добавили вторую ссылку — уходят обе, описание не тронуто', c.length === 1 && JSON.stringify(c[0][2]) === JSON.stringify({ attachments: [
+    { type: 'link', url: 'https://docs.google.com/document/d/a', name: 'Google Документ' }, { type: 'link', url: 'https://drive.google.com/file/b', name: 'Файл на Диске' }] }), c);
+  await page.click('.op-card[data-tid="t1"]');
+  await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't1'), { title: 'Пакет документов к тендеру — финал', status: 'active', board_column_id: 'c3', timer_started: '2026-12-14T11:00:00+05:00' });
+    return opLoadTasks(); });                                                       // пока окно открыто, Мираншах переименовал дело и взял в работу — пришло в реальном времени
+  await page.selectOption('#op-tw-pri', 'important'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
+  ok('сменили только приоритет — уходит только приоритет: название, колонка и таймер коллеги не откатываются', c.length === 1 && JSON.stringify(c[0][2]) === JSON.stringify({ priority: 'important' }), c);
+  await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't7'), { timer_started: '2026-12-14T11:00:00+05:00', time_spent: 600 }); OP.loaded = false; return opLoad(true).then(opPaint); });
+  await page.click('.op-card[data-tid="t7"]'); await page.selectOption('#op-tw-col', 'c1'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
+  const srt = o => JSON.stringify(Object.keys(o).sort().reduce((a, k) => (a[k] = o[k], a), {}));
+  ok('«В работе» с 11:00 (было 10 мин) → Inbox: время 600 + 3600 = 4200 с, таймер остановлен, проверяющего не трогаем', c.length === 1
+    && srt(c[0][2]) === srt({ board_column_id: 'c1', time_spent: 4200, timer_started: null }), c);
+
+  console.log('[У] утверждение');
+  await page.click('.op-card[data-tid="t2"]'); w = await tw();
+  ok('на утверждении: «Проверяет Худойберди», кнопки решения (владелец), колонки — только «На проверке»', w && /^На утверждении Проверяет Худойберди/.test(w.rvbox) && /Вернуть в работу/.test(w.rvbox)
+    && w.colOpts.join() === 'На проверке', w);
+  await page.evaluate(() => { window.__decideNo = 'forbidden'; });
+  await reset(); await page.click('#op-tw .op-tw-rvbox .op-btn:has-text("Утвердить")'); await page.waitForTimeout(150);
+  ok('база не дала решить — окно на месте, причина словами', !!(await tw()) && (await toasts()).indexOf('Пока задача на утверждении, решает проверяющий, владелец или директор') >= 0, await toasts());
+  await page.evaluate(() => { window.__decideNo = null; });
+  await page.fill('#op-tw-note', 'Нужен акт за ноябрь'); await reset(); await page.click('#op-tw .op-tw-rvbox .op-btn:has-text("Вернуть в работу")'); await page.waitForTimeout(200);
+  c = await calls('decide'); n = await calls('notify');
+  ok('«Вернуть в работу» — review_decide «changes» с комментарием; Мираншаху — вердикт в Telegram', c.length === 1 && c[0][1] === 't2' && c[0][2] === 'changes' && c[0][3] === 'Нужен акт за ноябрь'
+    && n.length === 1 && n[0][1] === 'u2' && n[0][2] === 'review_verdict' && n[0][3].status === 'changes' && n[0][3].comment === 'Нужен акт за ноябрь', [c, n]);
+  ok('окно закрыто, карточка — в «В работе»', !(await tw()) && !!(await page.$('.op-lane[data-cid="c3"] .op-card[data-tid="t2"]')));
+  await page.evaluate(() => { const t = __db.tasks.find(x => x.id === 't7'); Object.assign(t, { status: 'review', review_by: 'u3', board_column_id: 'c4' }); });
+  await as({ id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' });
+  await page.click('.op-card[data-tid="t7"]'); w = await tw();
+  ok('Мираншах открывает чужое командное дело на утверждении — только смотрит: поля закрыты, «Закрыть», без «Сохранить» и «Удалить»',
+    w && w.titleDis && !w.ok && w.btns.join('|') === 'Закрыть' && /Статус меняет проверяющий, владелец или директор/.test(w.rvbox) && w.colDis, w);
+  await page.evaluate(() => pd2Close());
+  await as({ id: 'u3', full_name: 'Худойберди', role: 'member', is_pm: true, agency_id: 'AG' });
+  await page.click('.op-card[data-tid="t7"]'); await reset(); await page.click('#op-tw .op-tw-rvbox .op-btn:has-text("Утвердить")'); await page.waitForTimeout(200);
+  c = await calls('decide');
+  ok('проверяющий Худойберди утверждает своё — review_decide «approve»; себе вердикт не шлём', c.length === 1 && c[0][2] === 'approve' && !(await calls('notify')).length, c);
+
+  console.log('[С] сотрудник');
+  await as({ id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' });
+  await page.click('.op-bar .op-btn-big'); w = await tw();
+  ok('сотрудник ставит дело себе: только он, без «+ ещё», с пояснением', w && w.who.join() === 'МИМираншах' && !w.more
+    && w.notes.indexOf('Ставить дела коллегам могут владелец, директор и PM — дело будет на вас.') >= 0, w);
+  await page.click('#op-tw [aria-label="Чья задача"] .op-btn:has-text("Задача проекта")'); w = await tw();
+  ok('в задачах проекта — только проекты, где ему можно ставить задачи: DTR SYSTEM (он в ведущих)', w && w.projOpts.join('|') === 'DTR SYSTEM', w && w.projOpts);
+  ok('в задаче проекта можно поставить коллегу — права проверяет проект', w && w.more, w);
+  await page.evaluate(() => pd2Close());
+  r = await parse('Тендер завтра @Худойберди');
+  ok('строкой: сотрудник отметил коллегу в деле агентства — дело на себя, с пояснением', r.who.join() === 'u2' && /дело будет на вас/.test(r.notes.join()), r);
+  r = await parse('Пост #DeTroyd Smart');
+  ok('строкой: проект, где ему нельзя ставить задачи, не подставляется', !r.proj && r.miss.join() === '#DeTroyd:', r);
+
+  console.log('[Д] удаление');
+  await as({ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' });
+  await page.click('.op-card[data-tid="t9"]'); await reset(); await page.click('#op-tw .op-tw-rm');
+  ok('первое нажатие «Удалить» — только спрашивает', !(await calls('delAgency')).length && (await txt('#op-tw .op-tw-rm')) === 'Удалить насовсем?');
+  await page.click('#op-tw .op-tw-rm'); await page.waitForTimeout(150);
+  ok('второе — удаляет; карточки нет', (await calls('delAgency')).length === 1 && !(await page.$('.op-card[data-tid="t9"]')) && (await toasts()).indexOf('Дело удалено') >= 0);
+
+  console.log('[X] без исполнения чужого html');
+  await page.evaluate(() => { __db.dirs.push({ id: 'dx', name: 'Офис <img src=x onerror="window.__xss=1">', idx: 9 }); OP.loaded = false; return opLoad(true).then(opPaint); });
+  await page.click('.op-bar .op-btn-big'); await page.selectOption('#op-tw-dir', 'dx');
+  const inWin = await page.evaluate(() => Array.from(document.querySelectorAll('#op-tw-dir option')).some(o => o.textContent === 'Офис <img src=x onerror="window.__xss=1">') && !document.querySelector('#op-tw img'));
+  await page.evaluate(() => pd2Close());
+  await page.click('#op-q'); await page.fill('#op-q', ''); await page.keyboard.type('Ключи =оф'); await page.waitForTimeout(100);
+  const inQ = await page.evaluate(() => Array.from(document.querySelectorAll('#op-qp [role=option] .op-qp-n')).some(o => o.textContent === 'Офис <img src=x onerror="window.__xss=1">') && !document.querySelector('#op-qp img'));
+  ok('название направления с html — в окне и в подсказке видно как текст и не исполняется', inWin && inQ && !(await page.evaluate(() => window.__xss)), [inWin, inQ]);
+
+  ok('без ошибок на странице', errs.length === 0, errs);
+  console.log('\n' + pass + ' ok · ' + fail + ' fail');
+  await b.close();
+  process.exit(fail ? 1 : 0);
+})();

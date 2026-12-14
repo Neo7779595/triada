@@ -15,7 +15,7 @@
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
-const NOW = '2026-12-14T12:00:00+05:00';
+const { NOW, OP_FAKE } = require('./op_fake');
 
 (async () => {
   const b = await chromium.launch();
@@ -24,63 +24,7 @@ const NOW = '2026-12-14T12:00:00+05:00';
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
-  await page.evaluate((now) => {
-    window.LIVE = false;
-    window.toast = t => (window.__toasts = (window.__toasts || [])).push(String(t));
-    window.tMe = () => window.__me; window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.ME = window.tMe();
-    document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
-    document.getElementById('page-login').classList.add('hidden');
-    document.getElementById('app-ag').classList.add('on');
-    applyAgencyPerms();
-    window.__dl = []; window.dlGoto = (pid, type, id) => window.__dl.push([pid, type, id]);
-    OP.nowOverride = now;
-    const C = (id, name, status, idx) => ({ id, agency_id: 'AG', name, status, idx, created_at: '2026-12-01T00:00:00Z' });
-    const P = { p1: { name: 'DeTroyd Smart', status: 'active' }, p2: { name: 'DeTroyd System', status: 'active' }, p3: { name: 'DTR SYSTEM', status: 'active' }, p4: { name: 'DTR SYSTEM', status: 'archived' } };
-    const T = (id, o) => Object.assign({ id, title: '', status: 'wait', project_id: null, agency_id: 'AG', assignee_id: null, assignees: [], created_by: 'u1', review_by: null,
-      due_date: null, due_time: null, priority: null, subtasks: [], visibility: null, direction_id: null, board_column_id: 'c1', board_pos: 1024, timer_started: null, time_spent: 0,
-      completed_at: null, created_at: '2026-12-10T10:00:00Z', projects: null }, o, o.project_id ? { projects: P[o.project_id] } : {});
-    const sub = (n, d) => Array.from({ length: n }, (_, i) => ({ title: 'п' + i, done: i < d }));
-    window.__db = {
-      cols: [C('c1', 'Inbox', 'wait', 0), C('c2', 'Сегодня', 'wait', 1), C('c3', 'В работе', 'active', 2), C('c4', 'На проверке', 'review', 3), C('c5', 'Готово', 'done', 4)],
-      dirs: [{ id: 'd1', name: 'Банк', idx: 0 }, { id: 'd2', name: 'Тендеры', idx: 1 }, { id: 'd3', name: 'Юридическое', idx: 2 }],
-      team: [{ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner' }, { id: 'u2', full_name: 'Мираншах', role: 'member' }, { id: 'u3', full_name: 'Худойберди', role: 'member', is_pm: true }],
-      day: [{ task_id: 't6', day: '2026-12-14', pos: 1024 }, { task_id: 't4', day: '2026-12-13', pos: 1024 }],   // t4 — во вчерашнем плане: сегодня ☀ не горит
-      tasks: [
-        T('t1', { title: 'Пакет документов к тендеру', assignee_id: 'u1', assignees: ['u1'], due_date: '2026-12-18', priority: 'urgent_important', visibility: 'participants', direction_id: 'd2', board_pos: 1024 }),
-        T('t2', { title: 'Сверить акт с банком', assignee_id: 'u2', due_date: '2026-12-16', priority: 'urgent', visibility: 'participants', direction_id: 'd1', board_pos: 2048 }),
-        T('t3', { title: 'Контент-план на январь', project_id: 'p1', assignee_id: 'u3', due_date: '2026-12-20', subtasks: sub(4, 0), board_pos: 3072 }),
-        T('t4', { title: 'Съёмка рилс — 3 ролика', project_id: 'p1', assignee_id: 'u1', assignees: ['u1', 'u2'], due_date: '2026-12-14', due_time: '15:00', subtasks: sub(3, 1), board_column_id: 'c2', board_pos: 1024 }),
-        T('t5', { title: 'Созвон с юристом по договору аренды', assignee_id: 'u2', due_date: '2026-12-13', visibility: 'team', direction_id: 'd3', board_column_id: 'c2', board_pos: 2048 }),
-        T('t6', { title: 'Запуск кампании «Новогоднее меню»', project_id: 'p2', status: 'active', assignee_id: 'u1', due_date: '2026-12-14', due_time: '18:00', priority: 'urgent_important',
-          timer_started: '2026-12-14T10:35:50+05:00', board_column_id: 'c3', board_pos: 1024 }),
-        T('t7', { title: 'Обновить коммерческое предложение', status: 'active', assignee_id: 'u3', due_date: '2026-12-17', priority: 'important', subtasks: sub(5, 2), visibility: 'team', board_column_id: 'c3', board_pos: 2048 }),
-        T('t8', { title: 'Макеты сторис ×6', project_id: 'p1', status: 'review', assignee_id: 'u2', due_date: '2026-12-15', board_column_id: 'c4' }),
-        T('t9', { title: 'Оплатить аренду офиса', status: 'done', assignee_id: 'u2', visibility: 'team', completed_at: '2026-12-12T10:00:00+05:00', board_column_id: 'c5' }),
-        T('t10', { title: 'Отчёт за ноябрь', project_id: 'p3', status: 'done', assignee_id: 'u3', completed_at: '2026-12-13T10:00:00+05:00', board_column_id: 'c5', board_pos: 2048 }),
-        T('t11', { title: 'Задача архивного проекта', project_id: 'p4', assignee_id: 'u1', board_pos: 4096 })]
-    };
-    window.__calls = []; window.__REAL_IO = Object.assign({}, OP_IO); window.__rt = null;
-    const db = window.__db, cp = x => JSON.parse(JSON.stringify(x)), colOf = id => db.cols.find(c => c.id === id);
-    Object.assign(OP_IO, {
-      async load() { __calls.push(['load']); return cp({ cols: db.cols, dirs: db.dirs, tasks: db.tasks, team: db.team, day: db.day }); },
-      async loadTasks() { __calls.push(['loadTasks']); return cp(db.tasks); },
-      async addAgency(row) { __calls.push(['addAgency', row]); const t = T('n' + db.tasks.length, Object.assign({}, row, { visibility: row.visibility || 'participants' }));
-        if (row.board_column_id) t.status = colOf(row.board_column_id).status; db.tasks.push(t); return cp(t); },
-      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id); Object.assign(t, patch);
-        if (patch.board_column_id) t.status = colOf(patch.board_column_id).status; return cp(t); },
-      async place(id, col, pos) { __calls.push(['place', id, col, pos]); if (window.__placeFail) throw new Error('planner_place_forbidden');
-        const t = db.tasks.find(x => x.id === id); t.board_column_id = col; t.board_pos = pos; return { id, board_column_id: col, board_pos: pos }; },
-      async moveProject(t, status) { __calls.push(['moveProject', t.id, status]); const x = db.tasks.find(y => y.id === t.id); x.status = status;
-        x.board_column_id = db.cols.find(c => c.status === status).id; },
-      async dayAdd(taskId, day, pos) { __calls.push(['dayAdd', taskId, day]); const d = { task_id: taskId, day, pos }; db.day.push(d); return d; },
-      async dayDel(taskId) { __calls.push(['dayDel', taskId]); db.day = db.day.filter(d => d.task_id !== taskId); },
-      async colAdd(row) { __calls.push(['colAdd', row]); const c = C('c' + (db.cols.length + 1), row.name, row.status, row.idx); db.cols.push(c); return c; },
-      async colUpd(id, patch) { __calls.push(['colUpd', id, patch]); Object.assign(colOf(id), patch); return colOf(id); },
-      async colDel(id) { __calls.push(['colDel', id]); db.cols = db.cols.filter(c => c.id !== id); },
-      watch(fn) { window.__rt = fn; return 'ch'; }, unwatch() {}
-    });
-    agNav('planner');
-  }, NOW);
+  await page.evaluate(OP_FAKE, NOW);
   await page.waitForTimeout(300);
 
   const S = () => page.evaluate(() => {
@@ -222,7 +166,9 @@ const NOW = '2026-12-14T12:00:00+05:00';
   await page.fill('#op-q', 'Позвонить в банк'); await page.press('#op-q', 'Enter'); await page.waitForTimeout(150);
   cl = await calls();
   ok('«Позвонить в банк» + Enter — дело агентства себе в Inbox, видят участники', cl.length === 1 && cl[0][0] === 'addAgency'
-    && JSON.stringify(cl[0][1]) === JSON.stringify({ title: 'Позвонить в банк', assignee_id: 'u1', assignees: ['u1'], visibility: 'participants', board_column_id: 'c1' }), cl);
+    && ((r) => { const srt = o => JSON.stringify(Object.keys(o).sort().reduce((a, k) => (a[k] = o[k], a), {}));
+      return srt(r) === srt({ title: 'Позвонить в банк', assignee_id: 'u1', assignees: ['u1'], visibility: 'participants', board_column_id: 'c1',
+        description: null, subtasks: [], attachments: [], due_date: null, due_time: null, priority: null, difficulty: null, direction_id: null }); })(cl[0][1]), cl);
   s = await S();
   ok('новое дело сразу на доске (в Inbox: тендер и новое — остальное уже перенесли), поле пустое и в фокусе', s && s.lanes[0].cards.join(',') === 't1,n11' && await page.evaluate(() => document.activeElement.id === 'op-q' && document.activeElement.value === ''), s && s.lanes[0].cards);
 

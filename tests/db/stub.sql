@@ -406,6 +406,12 @@ create table if not exists public.bot_messages (
 create table if not exists public.bot_user_memory (
   tg_id text primary key, profile_id uuid references public.profiles(id) on delete cascade, profile jsonb not null default '{}'::jsonb, summary text,
   last_update timestamptz not null default now(), msg_count integer not null default 0);
+-- журнал отправок в Telegram: как в боевой базе — пишет служба, читает агентство по политике tg_outbox_read
+create table if not exists public.telegram_outbox (id uuid primary key default gen_random_uuid(), project_id uuid, agency_id uuid, chat_id text,
+  event_type text, payload jsonb, status text, attempts int, last_error text, sent_at timestamptz, created_at timestamptz not null default now());
+alter table public.telegram_outbox enable row level security;
+create policy tg_outbox_read on public.telegram_outbox for select using ((agency_id = (select public.my_agency())) or (select public.is_super()));
+grant select on public.telegram_outbox to authenticated, anon;
 create table if not exists public.tg_last_answer (chat_id text primary key, text text, created_at timestamptz not null default now());
 alter table public.bot_messages enable row level security;
 alter table public.bot_user_memory enable row level security;
