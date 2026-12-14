@@ -139,7 +139,7 @@ const SETUP = () => {
   const box = await page.evaluate(() => { const m = document.querySelector('.op-cm').getBoundingClientRect(), b = document.querySelector('.op-lane[data-cid="c5"] .op-lh-m').getBoundingClientRect();
     return { right: Math.abs(m.right - b.right) <= 16, below: m.top >= b.bottom, inView: m.bottom <= innerHeight && m.left >= 0, m: [m.left, m.right], b: [b.left, b.right], vw: document.documentElement.clientWidth }; });
   ok('меню — под ⋯ по её правому краю, целиком на экране', box.right && box.below && box.inView, box);
-  await page.click('.op-foot'); s = await S();
+  await page.click('.op-lane[data-cid="c1"] .op-lh-t'); s = await S();
   ok('щелчок мимо закрывает меню', !L(s, 'c5').menu.length, L(s, 'c5').menu);
   await page.setViewportSize({ width: 1440, height: 420 });
   await page.evaluate(() => { OP.q = 'нет такого'; OP.qRaw = OP.q; opPaint(); });

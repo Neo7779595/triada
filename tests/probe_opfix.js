@@ -13,7 +13,10 @@
    запуск (2), «Можно взять» — тендер (1), «Поставил я — другим» — 7 строк, в его видимую часть (≈ 340 px при строках
    73–108 px и зазорах 10) попадают 4: лесенкой появляются 2 + 1 + 4 = 7 (невидимые не анимируются).
    1280×800: обёртка 1280 − 248 − 52 = 980 px < 600 + 380 + 16 = 996 — «Мой день» столбиком, листается целиком, раздел стоит.
-   Телефон 390 px и низкое окно 1440×520 — раскладка прежняя: у колонок своей прокрутки нет. */
+   Телефон 390 px и низкое окно 1440×520 — раскладка прежняя: у колонок своей прокрутки нет.
+   Прокрутка с центра (6д-2): доска 5 × 250 + 4 × 18 = 1322 px при видимых 1140 — вбок до 182 px. Колёсико на 120 над
+   «На проверке» (одна карточка) — доска на 120; над длинным Inbox — листается Inbox, доска стоит. Схватили пустое место
+   «На проверке» и потянули влево на 100 — доска на 100. */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
 let pass = 0, fail = 0;
@@ -58,6 +61,26 @@ async function open(b, opts) {
   ok('колонку пролистали — её заголовок стоит на месте', head2 === g.head, [g.head, head2]);
   await page.evaluate(() => opPaint()); await page.waitForTimeout(50);
   ok('перерисовка доски место в колонке не сбрасывает (200 px)', await page.evaluate((IN) => document.querySelector(IN + ' .op-lane-b').scrollTop === 200 && document.getElementById('content-ag').scrollTop === 0, IN));
+  console.log('[К] прокрутка с центра');
+  ok('пояснения под доской нет — доска до низа обёртки', await page.evaluate(() => { const w = document.querySelector('#content-ag .op-wrap'), b = w.querySelector('.op-board');
+    return !w.querySelector('.op-foot') && Math.round(w.getBoundingClientRect().bottom) === Math.round(b.getBoundingClientRect().bottom); }));
+  const BL = () => page.evaluate(() => document.querySelector('#content-ag .op-board').scrollLeft);
+  await page.evaluate((IN) => { document.querySelector('#content-ag .op-board').scrollLeft = 0; document.querySelector(IN + ' .op-lane-b').scrollTop = 0; }, IN);
+  const c4 = await page.evaluate(() => { const r = document.querySelector('.op-lane[data-cid="c4"] .op-lane-b').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom - 40) }; });
+  await page.mouse.move(c4.x, c4.y); await page.mouse.wheel(0, 120); await page.waitForTimeout(150);
+  ok('колёсико над короткой колонкой — доска сразу уезжает вбок на 120 px', (await BL()) === 120, await BL());
+  const inb = await page.evaluate((IN) => { const r = document.querySelector(IN + ' .op-lane-b').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 120) }; }, IN);
+  await page.mouse.move(inb.x, inb.y); await page.mouse.wheel(0, 200); await page.waitForTimeout(500);
+  ok('колёсико над длинной колонкой — листается колонка, доска стоит (120)', await page.evaluate((IN) => document.querySelector(IN + ' .op-lane-b').scrollTop > 0, IN) && (await BL()) === 120, await BL());
+  ok('пока колонка листается — карточки не ловят наведение, потом снова ловят', await page.evaluate(async (IN) => { const w = document.querySelector('#content-ag .op-wrap'), b = document.querySelector(IN + ' .op-lane-b');
+    b.scrollTop += 10; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const on = w.classList.contains('op-scr'); await new Promise(r => setTimeout(r, 400)); return on && !w.classList.contains('op-scr'); }, IN));
+  await page.evaluate(() => { document.querySelector('#content-ag .op-board').scrollLeft = 0; });
+  const c4b = await page.evaluate(() => { const r = document.querySelector('.op-lane[data-cid="c4"] .op-lane-b').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom - 40) }; });
+  await page.mouse.move(c4b.x, c4b.y); await page.mouse.down(); await page.mouse.move(c4b.x - 50, c4b.y, { steps: 4 }); await page.mouse.move(c4b.x - 100, c4b.y, { steps: 4 });
+  const panning = await page.evaluate(() => document.documentElement.classList.contains('op-pan'));
+  await page.mouse.up(); await page.waitForTimeout(150);
+  ok('схватили пустое место и потянули влево на 100 px — доска уехала на 100, окно задачи не открылось', panning && (await BL()) === 100 && await page.evaluate(() => !document.getElementById('op-tw') && !document.documentElement.classList.contains('op-pan')), [panning, await BL()]);
+  await page.evaluate(() => { document.querySelector('#content-ag .op-board').scrollLeft = 0; });
   await page.evaluate(() => { OP.tasks = OP.tasks.filter(t => !/^x\d$/.test(t.id)); opPaint(); }); await page.waitForTimeout(500);
 
   console.log('[Г] перенос мышью: гнездо');
