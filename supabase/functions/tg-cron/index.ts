@@ -1,15 +1,18 @@
 // DETROYD SMART · Edge Function: tg-cron
 // 1) Авто-сводки по расписанию в группы (telegram_schedules).
-// 2) Напоминания о дедлайнах в личку (задачи → исполнитель, этапы → ПМ).
+// 2) Напоминания о дедлайнах в личку (задачи → исполнитель, этапы → ПМ). Задачи — и проектов, и дела агентства (Планёрка),
+//    но только тем, кто видит задачу в кабинете (seen.mjs, миграция 20261214190000_planner_ops_bot).
 // 3) Напоминания об оплате подписки владельцу (за 3 и 1 день до paid_until).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { seenPairs } from "./seen.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
 const CRON_SECRET    = Deno.env.get("CRON_SECRET") || "";
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const APP_URL        = "https://triada-phi.vercel.app";
+const PLANNER_URL    = "https://detroyd.com/#planner";   // дело агентства (без проекта) живёт в Планёрке
 let WEBAPP_URL       = "https://dtrcab4-neo7779595s-projects.vercel.app"; // fallback; актуальный адрес берём из platform_settings.mini_app_url
 const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
 
@@ -154,10 +157,23 @@ async function processReminders(): Promise<number> {
   const hour = nowTk.getUTCHours();
   let remind = 0;
 
-  const { data: tasks } = await sb.from("project_tasks").select("id,title,due_date,due_time,assignee_id,project_id,status").not("due_date", "is", null).neq("status", "done");
-  const taskList = tasks || [];
-  const { data: stages } = await sb.from("project_stages").select("id,name,due_date,due_time,project_id,status").not("due_date", "is", null).neq("status", "done");
-  const stageList = stages || [];
+  /* постранично: PostgREST отдаёт не больше 1000 строк за раз — остальные напоминания раньше молча терялись */
+  const taskList: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error } = await sb.from("project_tasks").select("id,title,due_date,due_time,assignee_id,project_id,status")
+      .not("due_date", "is", null).neq("status", "done").order("id").range(from, from + 999);
+    if (error) { console.error("tasks", error.message); break; }
+    taskList.push(...(page || []));
+    if (!page || page.length < 1000) break;
+  }
+  const stageList: any[] = [];
+  for (let from = 0; ; from += 1000) {   // этапы — тоже постранично
+    const { data: page, error } = await sb.from("project_stages").select("id,name,due_date,due_time,project_id,status")
+      .not("due_date", "is", null).neq("status", "done").order("id").range(from, from + 999);
+    if (error) { console.error("stages", error.message); break; }
+    stageList.push(...(page || []));
+    if (!page || page.length < 1000) break;
+  }
 
   const pidSet = new Set<string>();
   taskList.forEach((t: any) => t.project_id && pidSet.add(t.project_id));
@@ -172,7 +188,7 @@ async function processReminders(): Promise<number> {
   Object.values(projById).forEach((p: any) => p.lead_id && profSet.add(p.lead_id));
   const profById: Record<string, any> = {};
   if (profSet.size) {
-    const { data: profs } = await sb.from("profiles").select("id,tg_user_id").in("id", [...profSet]);
+    const { data: profs } = await sb.from("profiles").select("id,tg_user_id").in("id", [...profSet]).is("archived_at", null);   // уволенным — не напоминаем
     (profs || []).forEach((p: any) => { profById[p.id] = p; });
   }
 
@@ -184,7 +200,7 @@ async function processReminders(): Promise<number> {
     if (!ms.length) return;
     const dueKey = due + (dueTime ? ("T" + String(dueTime).slice(0, 5)) : "");
     const projName = projById[projectId || ""]?.name || "";
-    const link = APP_URL + "/?p=" + (projectId || "");
+    const link = projectId ? APP_URL + "/?p=" + projectId : PLANNER_URL;
     for (const m of ms) {
       const { data: ins } = await sb.from("deadline_reminders")
         .upsert({ entity_type: entityType, entity_id: entityId, milestone: m, due_key: dueKey }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true })
@@ -200,7 +216,15 @@ async function processReminders(): Promise<number> {
     }
   }
 
-  for (const t of taskList) await fire("task", t.id, t.assignee_id, t.due_date, t.due_time, t.title || "Задача", t.project_id);
+  /* задача — только тому, кто видит её в кабинете: иначе название задачи и проекта ушло бы мимо прав.
+     Спрашиваем базу только о тех, кому в этот час есть что напомнить (Telegram привязан, есть повод) */
+  const due = taskList.filter((t: any) => t.assignee_id && profById[t.assignee_id]?.tg_user_id
+    && dueMilestones(t.due_date, t.due_time, nowTk, todayStr, hour).length > 0);
+  const seen = await seenPairs(sb, due);
+  for (const t of due) {
+    if (!t.assignee_id || !seen.has(String(t.assignee_id) + ":" + String(t.id))) continue;
+    await fire("task", t.id, t.assignee_id, t.due_date, t.due_time, t.title || "Задача", t.project_id);
+  }
   for (const s of stageList) { const pr = projById[s.project_id]; await fire("stage", s.id, pr?.lead_id || null, s.due_date, s.due_time, s.name || "Этап", s.project_id); }
 
   return remind;
@@ -262,8 +286,18 @@ async function processPaymentReminders(): Promise<number> {
   return sent;
 }
 
+/* секрет cron сравниваем за постоянное время — по хешам одинаковой длины (как в tg-planner) */
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let d = 0;
+  for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i];
+  return d === 0;
+}
+
 serve(async (req) => {
-  if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) {
+  if (!CRON_SECRET || !(await sameSecret(req.headers.get("x-cron-secret") || "", CRON_SECRET))) {
     return new Response("forbidden", { status: 403 });
   }
   try { const { data: _ps } = await sb.from("platform_settings").select("data").eq("id", 1).maybeSingle(); const _mu = (_ps?.data as any)?.mini_app_url; if (_mu) WEBAPP_URL = String(_mu); } catch (_e) { /* fallback остаётся */ }

@@ -45,11 +45,12 @@ insert into profiles (id, agency_id, role, permissions, is_director, archived_at
   ('00000000-0000-0000-0000-0000000b5c0a', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, '-1001234567890', null, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-0000000b5c0b', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{"projects":{"view":true,"scope":"own"}}', false, null, '1111', null, 'Мираншах'),
   ('00000000-0000-0000-0000-0000000b5c0c', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, '1212', null, 'Худойберди'),
-  ('00000000-0000-0000-0000-0000000b5c0d', 'a1000000-0000-0000-0000-0000000000b5', 'agency_owner', '{}', false, null, null, null, 'Нур-Ислам');
+  ('00000000-0000-0000-0000-0000000b5c0d', 'a1000000-0000-0000-0000-0000000000b5', 'agency_owner', '{}', false, null, null, null, 'Нур-Ислам'),
+  ('00000000-0000-0000-0000-0000000b5c0e', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{"deadlines":{"view":true}}', false, null, null, null, 'Мираншах');
 create temp table _me (uid uuid, n text);
 insert into _me select ('00000000-0000-0000-0000-0000000b5c' || x)::uuid,
-  case x when '0a' then 'k10' when '0b' then 'n1' when '0c' then 'n2' when '0d' then 'o1' else 'k' || ltrim(x, '0') end
-  from unnest(array['01','02','03','04','05','06','07','08','09','0a','0b','0c','0d']) x;
+  case x when '0a' then 'k10' when '0b' then 'n1' when '0c' then 'n2' when '0d' then 'o1' when '0e' then 'n3' else 'k' || ltrim(x, '0') end
+  from unnest(array['01','02','03','04','05','06','07','08','09','0a','0b','0c','0d','0e']) x;
 grant select on _me to authenticated;
 update profiles set tg_linked_at = '2026-12-01 09:00+00' where id = '00000000-0000-0000-0000-0000000b5c01';
 
@@ -109,6 +110,8 @@ select pg_temp.task('Проект n2', 'n2', 'Inbox', '2026-12-09', proj => 1);
 select pg_temp.task('Дело n2', 'n2', 'Inbox', '2026-12-09');
 select pg_temp.task('Задача владельца', 'o1', 'Inbox', proj => 3);   -- владелец без Telegram: только для сверки с RLS («видит всё»)
 select pg_temp.task('Скрытое дело владельца', 'o1', 'Inbox', also => 'n1');
+select pg_temp.task('Задача n3', 'n3', 'Inbox', proj => 1);   -- только «Сроки»: в кабинете не видна (проверка проекта под RLS projects)
+select pg_temp.task('Дело n3', 'n3', 'Inbox');
 create or replace function pg_temp.tid(t text) returns uuid language sql as
   $$ select id from public.project_tasks where title = t and agency_id = 'a1000000-0000-0000-0000-0000000000b5' $$;
 -- «Возврат» перенесли в «В работе» 10.12 в 09:00: в колонке он с переноса, а не с создания
@@ -230,6 +233,9 @@ insert into _rls select 'n1', string_agg(id::text, ',' order by id) from project
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0d');
 insert into _rls select 'o1', string_agg(id::text, ',' order by id) from project_tasks t
   where t.status <> 'done' and (t.assignee_id = auth.uid() or t.assignees ? auth.uid()::text) and t.project_id is distinct from 'b5c00000-0000-0000-0000-000000000002';
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0e');
+insert into _rls select 'n3', string_agg(id::text, ',' order by id) from project_tasks t
+  where t.status <> 'done' and (t.assignee_id = auth.uid() or t.assignees ? auth.uid()::text) and t.project_id is distinct from 'b5c00000-0000-0000-0000-000000000002';
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0c');
 insert into _rls select 'n2', string_agg(id::text, ',' order by id) from project_tasks t
   where t.status <> 'done' and (t.assignee_id = auth.uid() or t.assignees ? auth.uid()::text) and t.project_id is distinct from 'b5c00000-0000-0000-0000-000000000002';
@@ -242,8 +248,8 @@ declare v text; begin
   return v; end $$;
 drop policy tasks_read on public.project_tasks; drop policy tasks_super_all on public.project_tasks;
 do $$ begin if not (select on_ from _rls_was) then execute 'alter table public.project_tasks disable row level security'; end if; end $$;
-select t17('выборка сводки совпадает с тем, что k1, n1, n2 и владелец сами читают в кабинете (RLS), — не больше и не меньше',
-  (select bool_and(r.ids is not distinct from pg_temp.mine(r.who)) and count(*) = 4 and bool_and(r.ids is not null) from _rls r),
+select t17('выборка сводки совпадает с тем, что k1, n1, n2, n3 («Сроки») и владелец сами читают в кабинете (RLS), — не больше и не меньше',
+  (select bool_and(r.ids is not distinct from pg_temp.mine(r.who)) and count(*) = 5 and bool_and(r.ids is not null) from _rls r),
   (select string_agg(r.who || ' rls=' || coalesce(r.ids, '∅') || ' tg=' || coalesce(pg_temp.mine(r.who), '∅'), ' | ') from _rls r));
 
 -- не дошло (временный сбой) — tg-planner снимает отметку, и следующий час пробует снова
