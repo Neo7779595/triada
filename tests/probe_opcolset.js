@@ -125,17 +125,17 @@ const SETUP = () => {
 
   console.log('[М] меню «⋯»');
   await page.click('.op-lane[data-cid="c2"] .op-lh-m'); s = await S();
-  ok('меню «Сегодня»: лимит — нет, условие — «все подзадачи закрыты», застряла — 3 дня, «Колонки доски…»',
-    L(s, 'c2').menu.join('|') === 'Лимит задач (WIP)… нет|Пускать сюда, только если… все подзадачи закрыты|Застряла через… 3 дня|Колонки доски…', L(s, 'c2').menu);
+  ok('меню «Сегодня»: автоматизация — нет, лимит — нет, условие — «все подзадачи закрыты», застряла — 3 дня, «Колонки доски…»',
+    L(s, 'c2').menu.join('|') === 'Автоматизация… нет|Лимит задач (WIP)… нет|Пускать сюда, только если… все подзадачи закрыты|Застряла через… 3 дня|Колонки доски…', L(s, 'c2').menu);
   ok('кнопка ⋯ — aria-expanded=true, фокус на первом пункте', await page.evaluate(() => document.querySelector('.op-lane[data-cid="c2"] .op-lh-m').getAttribute('aria-expanded') === 'true'
-    && document.activeElement.classList.contains('op-cm-i') && document.activeElement.textContent.startsWith('Лимит')));
+    && document.activeElement.classList.contains('op-cm-i') && document.activeElement.textContent.startsWith('Автоматизация')));
   await page.keyboard.press('ArrowDown');
-  ok('стрелка вниз — следующий пункт', await page.evaluate(() => document.activeElement.textContent.startsWith('Пускать')));
+  ok('стрелка вниз — следующий пункт', await page.evaluate(() => document.activeElement.textContent.startsWith('Лимит')));
   await page.keyboard.press('Escape'); s = await S();
   ok('Esc закрывает меню и возвращает фокус на ⋯', !L(s, 'c2').menu.length && await page.evaluate(() => document.activeElement.matches('.op-lane[data-cid="c2"] .op-lh-m')));
   await page.click('.op-lane[data-cid="c5"] .op-lh-m'); s = await S();
   ok('меню «Готово» — вместо «Застряла»: «Показывать сделанные за… 1 день»',
-    L(s, 'c5').menu.join('|') === 'Лимит задач (WIP)… нет|Пускать сюда, только если… нет|Показывать сделанные за… 1 день|Колонки доски…', L(s, 'c5').menu);
+    L(s, 'c5').menu.join('|') === 'Автоматизация… нет|Лимит задач (WIP)… нет|Пускать сюда, только если… нет|Показывать сделанные за… 1 день|Колонки доски…', L(s, 'c5').menu);
   const box = await page.evaluate(() => { const m = document.querySelector('.op-cm').getBoundingClientRect(), b = document.querySelector('.op-lane[data-cid="c5"] .op-lh-m').getBoundingClientRect();
     return { right: Math.abs(m.right - b.right) <= 16, below: m.top >= b.bottom, inView: m.bottom <= innerHeight && m.left >= 0, m: [m.left, m.right], b: [b.left, b.right], vw: document.documentElement.clientWidth }; });
   ok('меню — под ⋯ по её правому краю, целиком на экране', box.right && box.below && box.inView, box);
@@ -163,9 +163,9 @@ const SETUP = () => {
       opts: Array.from(m.querySelectorAll('.op-cs-opts .op-btn')).map(x => t(x) + (x.getAttribute('aria-checked') === 'true' ? '*' : '')).join('|'),
       save: !!Array.from(m.querySelectorAll('.op-btn')).find(x => t(x) === 'Сохранить'), dis: m.querySelector('#op-cs-wipn').disabled, focus: document.activeElement && document.activeElement.id } : null; });
   let w = await W();
-  ok('окно «Колонка «Сегодня»»: статус «Ожидание», вкладки Лимит · Условия входа · Застряла, разделы лимит / условия / застряла',
+  ok('окно «Колонка «Сегодня»»: статус «Ожидание», вкладки Автоматизация · Лимит · Условия входа · Застряла, разделы в том же порядке',
     w && w.h === 'Колонка «Сегодня»' && /^статус «Ожидание»Действует для всего агентства\. Меняют владелец и директор\.$/.test(w.sub)
-    && w.tabs.join('|') === 'Лимит нет|Условия входа 1|Застряла 3 дня' && w.secs.join(',') === 'op-cs-wip,op-cs-gates,op-cs-stale', w);
+    && w.tabs.join('|') === 'Автоматизация нет|Лимит нет|Условия входа 1|Застряла 3 дня' && w.secs.join(',') === 'op-cs-auto,op-cs-wip,op-cs-gates,op-cs-stale', w);
   ok('открыто из «Лимит» — фокус в поле лимита; условия: ☑ подзадачи ☐ срок ☐ проект; порог — «3 дня»', w && w.focus === 'op-cs-wipn' && w.gates === '100'
     && w.opts === 'Не отмечать|1 день|3 дня*|7 дней|14 дней|30 дней', w);
   for (let i = 0; i < 3; i++) await page.click('#op-cs .op-btn[aria-label="Больше"]');
@@ -181,7 +181,7 @@ const SETUP = () => {
 
   await page.evaluate(() => opCsOpen('c5', 'done')); await page.waitForTimeout(50); w = await W();
   ok('окно «Готово»: вместо «Застряла» — «Сделанные на доске 1 день», варианты Все · 1 · 7 · 14 · 30, выбран «1 день»',
-    w.tabs[2] === 'Сделанные на доске 1 день' && w.secs[2] === 'op-cs-done' && w.opts === 'Все|1 день*|7 дней|14 дней|30 дней', w);
+    w.tabs[3] === 'Сделанные на доске 1 день' && w.secs[3] === 'op-cs-done' && w.opts === 'Все|1 день*|7 дней|14 дней|30 дней', w);
   await page.evaluate(() => { __calls = []; __since = []; });
   await page.click('#op-cs .op-cs-opts .op-btn:has-text("Все")'); await page.click('#op-cs .op-btn:has-text("Сохранить")'); await page.waitForTimeout(150); s = await S();
   ok('«Все» и «Сохранить»: done_days 0, догрузили все сделанные — аренда и отчёт на доске, строки «Показать» нет',
