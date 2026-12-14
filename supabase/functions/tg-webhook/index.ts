@@ -4,7 +4,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
 import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, finBotFor, finBotGate, FIN_BOT_TRUST_HINT } from "./context.ts";
 import { isFinanceQ, isMyTasksQ, myTasksEmptyText } from "./access.mjs";
-import { seenOnly } from "./seen.mjs";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
@@ -479,10 +478,9 @@ async function linkStaff(chatId: number|string, chatType: string, fromId: number
   await tgSend(chatId, "<b>" + esc("Аккаунт привязан") + "</b>\n" + esc((prof.full_name || "коллега") + " — задачи, дедлайны и расписание приходят сюда.") + "\n" + esc("Нажмите «❓ Что спросить» — покажу примеры вопросов."), true);
 }
 
-/* «📋 Мои задачи» — только задачи, которые человек видит в кабинете (seen.mjs); null — база не ответила */
-async function fetchStaffTasks(profileId: string): Promise<any[] | null> {
-  const { data } = await sb.from("project_tasks").select("id,title,status,due_date,due_time,attachments,project_id, projects(name)").eq("assignee_id", profileId).neq("status", "done").limit(1000);
-  return await seenOnly(sb, profileId, data || []);
+async function fetchStaffTasks(profileId: string) {
+  const { data } = await sb.from("project_tasks").select("id,title,status,due_date,due_time,attachments,project_id, projects(name)").eq("assignee_id", profileId).neq("status", "done");
+  return data || [];
 }
 
 async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead = 21) {
@@ -525,10 +523,8 @@ function renderTasks(tasks: any[], prof: any = null) {
 
 /* «Какие у меня задачи?» — готовым списком (как кнопка «📋 Мои задачи»), без модели. Пара «вопрос — ответ» идёт в
    историю: уточнение следом («а какие из них срочные?») модель поймёт. */
-const TASKS_DOWN = "<b>" + "Не удалось загрузить задачи" + "</b>\n" + "Попробуйте чуть позже.";
 async function sendMyTasks(chatId: any, fromId: any, prof: any, q: string, prefix = "") {
   const tasks = await fetchStaffTasks(prof.id);
-  if (tasks === null) { await tgSend(chatId, prefix ? prefix + "\n\n" + TASKS_DOWN : TASKS_DOWN, true); return; }
   const body = renderTasks(tasks, prof);
   await tgSend(chatId, prefix ? prefix + "\n\n" + body : body, true);
   const brief = tasks.length ? "Показал список твоих открытых задач (" + tasks.length + "): " + tasks.slice(0, 10).map((t: any) => t.title).join("; ") : "Показал: на тебе нет открытых задач.";
@@ -809,15 +805,11 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
     .lt("starts_at", endIso).gt("ends_at", startIso);
   const bks = bksRaw || [];
   let tks: any[] = [];
-  let tksDown = false;   // база не ответила на проверку видимости — задачи не показываем и говорим об этом
   if (pids.length) {
     const { data: tRows } = await sb.from("project_tasks")
       .select("id,title,assignee_id,due_date,status,attachments, projects(name)")
       .eq("due_date", date).neq("status","done").in("project_id", pids);
-    /* задачи коллег — только те, что видит спрашивающий в кабинете (seen.mjs); не ответила база — без задач */
-    const _tv = await seenOnly(sb, prof.id, tRows || []);
-    tksDown = _tv === null;
-    tks = _tv || [];
+    tks = tRows || [];
   }
   /* Только участники: бронь «занимает» того, кого на неё поставили. */
   const bookingsOf = (mid: string) => bks.filter((b: any) => (b.booking_members || []).some((x: any) => String(x.member_id) === String(mid)));
@@ -856,7 +848,7 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
       }
       if (mt.length) {
         s += "\n\n<i>" + esc("Дедлайны задач в этот день — это нагрузка, но не бронь:") + "</i>\n" + taskLines(mt);
-      } else if (tksDown) s += "\n\n<i>" + esc("Задачи сейчас не загрузились — попробуйте чуть позже.") + "</i>";
+      }
       return s;
     });
     await tgSend(chatId, blocks.join(DIV), true);
@@ -1141,7 +1133,7 @@ serve(async (req) => {
       if (wantsSchedule) { const bks = await fetchStaffBookings(prof.id, prof.agency_id); await sendSchedule(chat.id, bks); return new Response("ok"); }
       if (!wantsDeadlines) { await sendMyTasks(chat.id, fromId, prof, text); return new Response("ok"); }
       const tasks = await fetchStaffTasks(prof.id);
-      await tgSend(chat.id, tasks === null ? TASKS_DOWN : renderDeadlines(tasks), true);
+      await tgSend(chat.id, renderDeadlines(tasks), true);
       return new Response("ok");
     }
 
