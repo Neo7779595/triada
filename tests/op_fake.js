@@ -46,16 +46,16 @@ function OP_FAKE(now) {
       async loadTasks() { __calls.push(['loadTasks']); return db.tasks.map(rowOf); },
       async addAgency(row) { __calls.push(['addAgency', row]); const t = T('n' + db.tasks.length, Object.assign({}, row, { visibility: row.visibility || 'participants' }));
         if (row.board_column_id) t.status = colOf(row.board_column_id).status; db.tasks.push(t); return rowOf(t); },
-      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id), had = t.timer_started; Object.assign(t, patch);
+      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id), had = t.timer_started, hadPlan = t.timer_plan_sec || null; Object.assign(t, patch);
         if (patch.board_column_id) { const was = t.status; t.status = colOf(patch.board_column_id).status;
           if (t.status === 'done' && was !== 'done') t.completed_at = new Date(OP.nowOverride).toISOString(); else if (t.status !== 'done') t.completed_at = null; }   /* как trg_task_completed */
         /* как project_tasks_time: таймер — только «В работе», запускает ответственный (timer_by), идущий не перезапускается */
         const me = String(opMe().id || ''), asg = t.assignee_id === me || (t.assignees || []).map(String).indexOf(me) >= 0;
         if (t.status !== 'active') t.timer_started = null;
-        if (t.timer_started && had) t.timer_started = had;
+        if (t.timer_started && had) { t.timer_started = had; t.timer_plan_sec = hadPlan; }
         else if (t.timer_started && !asg) t.timer_started = null;
         else if (t.timer_started) t.timer_by = me;
-        if (!t.timer_started) t.timer_by = null;
+        if (!t.timer_started) { t.timer_by = null; t.timer_plan_sec = null; }
         return rowOf(t); },
       async place(id, col, pos) { __calls.push(['place', id, col, pos]); if (window.__placeFail) throw new Error('planner_place_forbidden');
         const t = db.tasks.find(x => x.id === id); t.board_column_id = col; t.board_pos = pos; return { id, board_column_id: col, board_pos: pos }; },
@@ -81,9 +81,14 @@ function OP_FAKE(now) {
       async decide(id, verdict, comment) { __calls.push(['decide', id, verdict, comment]); const t = db.tasks.find(x => x.id === id);
         if (window.__decideNo) return { ok: false, reason: window.__decideNo };
         t.status = verdict === 'approve' ? 'done' : 'active'; t.board_column_id = db.cols.find(c => c.status === t.status).id; t.review_by = null; return { ok: true, status: t.status }; },
-      async projPatch(id, patch) { __calls.push(['projPatch', id, patch]); Object.assign(db.tasks.find(x => x.id === id), patch); },
+      async projPatch(id, patch) { __calls.push(['projPatch', id, patch]); const t = db.tasks.find(x => x.id === id); Object.assign(t, patch); if (!t.timer_started) t.timer_plan_sec = null; },
       logWork(o) { __calls.push(['logWork', o]); },
-      async taskTime(id) { __calls.push(['taskTime', id]); const t = db.tasks.find(x => x.id === id); return cp({ id, status: t.status, time_spent: t.time_spent || 0, timer_started: t.timer_started || null }); },
+      async taskTime(id) { __calls.push(['taskTime', id]); const t = db.tasks.find(x => x.id === id); return cp({ id, status: t.status, time_spent: t.time_spent || 0, timer_started: t.timer_started || null, timer_plan_sec: t.timer_plan_sec || null }); },
+      async stopIf(t, started) { __calls.push(['stopIf', t.id, started]); const x = db.tasks.find(y => y.id === t.id);
+        if (window.__stopFail) throw new Error('Failed to fetch');
+        if (!x.timer_started || new Date(x.timer_started).getTime() !== new Date(started).getTime()) return null;
+        x.timer_started = null; x.timer_plan_sec = null; x.timer_by = null; return rowOf(x); },
+      async dayPutMany(rows) { __calls.push(['dayPutMany', rows.map(r => [r.task_id, r.pos])]); rows.forEach(r => { db.day = db.day.filter(x => x.task_id !== r.task_id); db.day.push(Object.assign({}, r)); }); return rows; },
       async lastFrom(id) { __calls.push(['lastFrom', id]); return (window.__moves || {})[id] || null; },
       async tgState() { __calls.push(['tgState']); return cp(window.__tg || { linked: true, on: false }); },
       async tgSet(on) { __calls.push(['tgSet', on]); window.__tg = { linked: true, on: !!on }; return cp(window.__tg); },

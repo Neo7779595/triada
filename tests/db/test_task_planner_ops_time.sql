@@ -203,8 +203,9 @@ insert into project_tasks (project_id, title, assignee_id, status, time_spent, t
   ('e8c00000-0000-0000-0000-000000000001', 'Презентация DeTroyd Smart', '00000000-0000-0000-0000-00000000e803', 'active', 500, now() - interval '3 hours');
 select pg_temp.as_('00000000-0000-0000-0000-00000000e801');
 update project_tasks set project_id = null, time_spent = 999999 where title = 'Презентация DeTroyd Smart';
-select t35('задачу проекта перенесли в дела: время прежнее (500 с), таймер — с now(), на Худойберди',
-  (select time_spent = 500 and timer_started > now() - interval '1 minute' and timer_by = '00000000-0000-0000-0000-00000000e803' from t35_task('Презентация DeTroyd Smart')),
+select t35('задачу проекта перенесли в дела: идущие 3 часа закрыты в проект (500 + 10800 = 11300 с), таймер — заново с now(), на Худойберди',
+  (select time_spent between 11300 and 11302 and timer_started > now() - interval '1 minute' and timer_by = '00000000-0000-0000-0000-00000000e803' from t35_task('Презентация DeTroyd Smart'))
+  and (select sum(seconds) between 10800 and 10802 and bool_and(member_id = '00000000-0000-0000-0000-00000000e803') from t35_logs('Презентация DeTroyd Smart')),
   (select time_spent || ' ' || coalesce(timer_started::text, '—') || ' ' || coalesce(timer_by::text, '—') from t35_task('Презентация DeTroyd Smart')));
 
 -- чужое агентство: владелец другого агентства дело не видит и время не трогает
