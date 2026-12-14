@@ -1,0 +1,133 @@
+/* probe_opstats — новая Планёрка, этап 5а: вкладка «Статистика» (docs/design/planner-ops.md, 2.3; артборд Stats).
+
+   База — op_fake.js (понедельник 14.12.2026 12:00, Ташкент; вошёл Нур-Ислам u1, владелец), данные статистики —
+   своя подмена OP_IO.statsLoad. Период 7 дн: с 08.12 00:00, прошлый — 01.12–07.12. Посчитано на бумаге:
+     сделано 6 (проекты 3 · агентство 3): s1 (Мираншах, срок 14.12 — вовремя), s2 (Мираншах, срок 11.12, сделана 12.12 —
+       поздно), s3 (Нур-Ислам, «Банк», срок 13.12 10:00, сделана в 9:00 — вовремя), s4 (Нур-Ислам и Худойберди, «Тендеры», без срока),
+       s11 (Худойберди, «Тендеры», срок 13.12 10:00, сделана в 10:00:30 — поздно), s13 (DeTroyd Smart, без ответственного, без срока);
+     вовремя 2 из 4 = 50%, в прошлые 7 дней 1 из 2 = 50% — «как в прошлые 7 дн»;
+     просрочено сейчас 2 (s7 до 10.12, s9 до 12.12; s12 архивного проекта не считается);
+     время 1,5 ч в проектах + 2 ч в агентстве = 3,5 ч (перерыв и отрезок 05.12 не считаются);
+     создано 8, из них сделано 6; медиана до выполнения (10 ч, 20 ч, 1 д, 1 д 30 с, 3 д 12 ч, 4 д) = 1 д;
+     серия 4 дня (11–14.12), лучшая — 4; по дням недели: Пн 2, Пт 1, Сб 1, Вс 2;
+     по людям: Мираншах 2 · 2 / 0, 50%, 1, 1,5 ч · 1,5 / 0, 1 в работе; Нур-Ислам 2 · 0 / 2, 100%, 0, 1,5 ч · 0 / 1,5;
+       Худойберди 2 · 0 / 2, 0%, 1, 0,5 ч · 0 / 0,5; команда 6 · 3 / 3, 50%, 2, 3,5 ч · 1,5 / 2, 1 (s13 — только в команде);
+     направления: Тендеры 2, Банк 1; проекты: DeTroyd Smart 3. */
+const { chromium } = require('playwright');
+const { NOW, OP_FAKE } = require('./op_fake');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+
+const DATA = () => {
+  const T = (id, o) => Object.assign({ id, title: id, status: 'done', project_id: null, assignee_id: null, assignees: [], due_date: null, due_time: null, completed_at: null, created_at: null, direction_id: null, projects: null }, o);
+  const P1 = { project_id: 'p1', projects: { name: 'DeTroyd Smart' } }, P2 = { project_id: 'p2', projects: { name: 'DeTroyd System' } };
+  window.__st = { tasks: [
+    T('s1', Object.assign({ assignee_id: 'u2', due_date: '2026-12-14', completed_at: '2026-12-14T10:00:00+05:00', created_at: '2026-12-10T10:00:00+05:00' }, P1)),
+    T('s2', Object.assign({ assignee_id: 'u2', due_date: '2026-12-11', completed_at: '2026-12-12T20:00:00+05:00', created_at: '2026-12-09T08:00:00+05:00' }, P1)),
+    T('s3', { assignee_id: 'u1', direction_id: 'd1', due_date: '2026-12-13', due_time: '10:00', completed_at: '2026-12-13T09:00:00+05:00', created_at: '2026-12-12T09:00:00+05:00' }),
+    T('s4', { assignee_id: 'u1', assignees: ['u1', 'u3'], direction_id: 'd2', completed_at: '2026-12-11T18:00:00+05:00', created_at: '2026-12-11T08:00:00+05:00' }),
+    T('s5', Object.assign({ assignee_id: 'u3', due_date: '2026-12-04', completed_at: '2026-12-05T12:00:00+05:00', created_at: '2026-12-01T12:00:00+05:00' }, P2)),
+    T('s6', Object.assign({ assignee_id: 'u3', due_date: '2026-12-03', completed_at: '2026-12-03T12:00:00+05:00', created_at: '2026-12-02T12:00:00+05:00' }, P2)),
+    T('s7', { status: 'active', assignee_id: 'u2', due_date: '2026-12-10', created_at: '2026-12-09T12:00:00+05:00' }),
+    T('s8', Object.assign({ status: 'wait', assignee_id: 'u1', due_date: '2026-12-20', created_at: '2026-12-13T12:00:00+05:00' }, P1)),
+    T('s9', { status: 'wait', assignee_id: 'u3', due_date: '2026-12-12', created_at: '2026-11-20T12:00:00+05:00' }),
+    T('s10', Object.assign({ assignee_id: 'u1', completed_at: '2026-12-07T23:00:00+05:00', created_at: '2026-12-07T10:00:00+05:00' }, P1)),
+    T('s11', { assignee_id: 'u3', direction_id: 'd2', due_date: '2026-12-13', due_time: '10:00', completed_at: '2026-12-13T10:00:30+05:00', created_at: '2026-12-12T10:00:00+05:00' }),
+    T('s12', { status: 'wait', project_id: 'p4', projects: { name: 'DTR SYSTEM', status: 'archived' }, assignee_id: 'u2', due_date: '2026-12-01', created_at: '2026-11-01T12:00:00+05:00' }),
+    T('s13', Object.assign({ completed_at: '2026-12-14T08:00:00+05:00', created_at: '2026-12-13T12:00:00+05:00' }, P1))
+  ], logs: [
+    { id: 'l1', project_id: 'p1', task_id: 's1', member_id: 'u2', seconds: 3600, started_at: '2026-12-12T10:00:00+05:00', kind: 'work' },
+    { id: 'l2', project_id: 'p1', task_id: 's2', member_id: 'u2', seconds: 1800, started_at: '2026-12-14T09:00:00+05:00', kind: 'work' },
+    { id: 'l3', project_id: null, task_id: 's3', member_id: 'u1', seconds: 5400, started_at: '2026-12-13T07:00:00+05:00', kind: 'work' },
+    { id: 'l4', project_id: null, task_id: 's4', member_id: 'u3', seconds: 1800, started_at: '2026-12-11T10:00:00+05:00', kind: 'work' },
+    { id: 'l5', project_id: 'p2', task_id: 's5', member_id: 'u3', seconds: 7200, started_at: '2026-12-05T10:00:00+05:00', kind: 'work' },
+    { id: 'l6', project_id: null, task_id: 's3', member_id: 'u1', seconds: 600, started_at: '2026-12-13T08:00:00+05:00', kind: 'break' }
+  ] };
+  OP_IO.statsLoad = async (from, since, mine) => { __calls.push(['statsLoad', from, since, mine]); const c = JSON.parse(JSON.stringify(window.__st));
+    if (from) c.tasks = c.tasks.filter(t => t.status !== 'done' || new Date(t.completed_at) >= new Date(from) || new Date(t.created_at) >= new Date(from));
+    if (since) c.logs = c.logs.filter(l => new Date(l.started_at) >= new Date(since)); if (mine) c.logs = c.logs.filter(l => l.member_id === mine); return c; };
+};
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 1100 }, timezoneId: 'Asia/Tashkent' });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { try { localStorage.removeItem('pl-ops-view:u1'); } catch (_) {} });
+  await page.evaluate(OP_FAKE, NOW);
+  await page.evaluate(DATA);
+  await page.waitForTimeout(300);
+  const calls = (k) => page.evaluate((k) => __calls.filter(c => c[0] === k), k);
+  const settle = () => page.waitForTimeout(200);
+  const reset = () => page.evaluate(() => { __calls.length = 0; });
+  const S = () => page.evaluate(() => { const w = document.querySelector('#content-ag .op-wrap'); const t = e => { if (!e) return ''; const w2 = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = []; let n; while ((n = w2.nextNode())) { const x = n.textContent.trim(); if (x) out.push(x); } return out.join(' ').replace(/\s+/g, ' '); };
+    return { h1: t(w.querySelector('h1')), tiles: Array.from(w.querySelectorAll('.op-st-tile')).map(t), rt: Array.from(w.querySelectorAll('.op-st-rt:not(.op-st-wd)')).map(t),
+      wd: t(w.querySelector('.op-st-wdl')), wdOn: Array.from(w.querySelectorAll('.op-st-wdb i')).map(i => i.className === 'on' ? 1 : 0).join(''),
+      rows: Array.from(w.querySelectorAll('.op-st-t tbody tr')).map(r => Array.from(r.children).map(t)), foot: Array.from(w.querySelectorAll('.op-st-t tfoot tr > *')).map(t),
+      bars: Array.from(w.querySelectorAll('.op-st-bars')).map(sc => t(sc.querySelector('h2')) + ': ' + Array.from(sc.querySelectorAll('.op-st-bar')).map(x => t(x)).join(', ')),
+      seg: Array.from(w.querySelectorAll('.op-vseg .op-btn')).map(x => t(x) + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')),
+      who: t(w.querySelector('.op-st-head .op-dd .op-btn, .op-st-head .op-st-mine')), board: !!w.querySelector('.op-board') }; });
+
+  console.log('[В] вкладка');
+  await page.click('.op-vseg .op-btn:has-text("Статистика")'); await settle();
+  let d = await S();
+  ok('«Статистика» открывает свой вид: заголовок, «Статистика» нажата, доски нет', d.h1 === 'Статистика' && !d.board && d.seg.join('|') === 'Мой день 2|Доска|Статистика*', [d.h1, d.seg]);
+  await page.click('.op-st-per .op-btn:has-text("7 дн")'); await settle(); d = await S();
+  ok('загрузка — задачи за год (с 14.12.2025), время за 90 дней (с 16.09), у владельца — всё время команды', JSON.stringify((await calls('statsLoad')).slice(-1)[0].slice(1)) === '["2025-12-13T19:00:00.000Z","2026-09-15T19:00:00.000Z",null]', await calls('statsLoad'));
+  ok('смена периода 30 → 7 дн данные заново не грузит', (await calls('statsLoad')).length === 1, await calls('statsLoad'));
+  ok('фокус с клавиатуры остался на «7 дн»', await page.evaluate(() => document.activeElement && document.activeElement.dataset.act === 'st-per-7'));
+
+  console.log('[П] плитки и ритм');
+  ok('«Сделано за 7 дней» — 6, проекты 3 · агентство 3', d.tiles[0] === 'Сделано за 7 дней 6 проекты 3 · агентство 3', d.tiles[0]);
+  ok('«Вовремя» — 50% (сделанная на 30 с позже срока 10:00 — поздно), как в прошлые 7 дней', d.tiles[1] === 'Вовремя 50% из сделанных со сроком · как в прошлые 7 дн', d.tiles[1]);
+  ok('«Просрочено сейчас» — 2 (задача архивного проекта не считается)', d.tiles[2] === 'Просрочено сейчас 2 открытых задач со сроком в прошлом', d.tiles[2]);
+  ok('«Время в работе» — 3,5 ч: проекты 1,5 ч · агентство 2 ч (перерыв не считается; про KPI — с этапа 5б)', d.tiles[3] === 'Время в работе 3,5 ч проекты 1,5 ч · агентство 2 ч', d.tiles[3]);
+  ok('создано 8, из них сделано 6; до выполнения — 1 д; серия 4 дня, лучшая 4', JSON.stringify(d.rt) === JSON.stringify(['Создано 8 из них уже сделано 6', 'До выполнения 1 д медиана: от создания до «Готово»', 'Серия 4 дня подряд хоть одна задача сделана · лучшая — 4']), d.rt);
+  ok('по дням недели: Пн 2 · Пт 1 · Сб 1 · Вс 2, самые высокие — Пн и Вс', d.wd === 'Пн 2 Вт 0 Ср 0 Чт 0 Пт 1 Сб 1 Вс 2' && d.wdOn === '1000001', [d.wd, d.wdOn]);
+
+  console.log('[Л] по людям и полосы');
+  ok('строки по людям — как посчитано', JSON.stringify(d.rows) === JSON.stringify([
+    ['МИ Мираншах', '2 · 2 / 0', '50%', '1', '1,5 ч · 1,5 / 0', '1'],
+    ['НИ Нур-Ислам', '2 · 0 / 2', '100%', '0', '1,5 ч · 0 / 1,5', '0'],
+    ['ХУ Худойберди', '2 · 0 / 2', '0%', '1', '0,5 ч · 0 / 0,5', '0']]), d.rows);
+  ok('итог «Команда»: 6 · 3 / 3 (и задача без ответственного), 50%, 2, 3,5 ч · 1,5 / 2, 1', JSON.stringify(d.foot) === JSON.stringify(['Команда', '6 · 3 / 3', '50%', '2', '3,5 ч · 1,5 / 2', '1']), d.foot);
+  ok('полосы: направления Тендеры 2 и Банк 1, проекты — DeTroyd Smart 3', JSON.stringify(d.bars) === JSON.stringify(['Дела агентства по направлениям: Тендеры 2, Банк 1', 'Задачи проектов: DeTroyd Smart 3']), d.bars);
+
+  console.log('[Ф] фильтры');
+  await page.click('.op-st-head .op-dd .op-btn:has-text("Проекты и агентство")'); await page.click('.op-pop-r:has-text("Только агентство")'); await settle(); d = await S();
+  ok('«Только агентство»: сделано 3, время 2 ч, полос проектов нет', /^Сделано за 7 дней 3 проекты 0 · агентство 3$/.test(d.tiles[0]) && /^Время в работе 2 ч/.test(d.tiles[3]) && d.bars.length === 1 && /^Дела агентства/.test(d.bars[0]), [d.tiles[0], d.tiles[3], d.bars]);
+  await page.click('.op-st-head .op-dd .op-btn:has-text("Только агентство")'); await page.click('.op-pop-r:has-text("Только проекты")'); await settle(); d = await S();
+  ok('«Только проекты»: сделано 3, время 1,5 ч, полос направлений нет', /^Сделано за 7 дней 3 проекты 3 · агентство 0$/.test(d.tiles[0]) && /^Время в работе 1,5 ч/.test(d.tiles[3]) && d.bars.length === 1 && /^Задачи проектов/.test(d.bars[0]), [d.tiles[0], d.bars]);
+  await page.click('.op-st-head .op-dd .op-btn:has-text("Только проекты")'); await page.click('.op-pop-r:has-text("Проекты и агентство")'); await settle();
+  await page.click('.op-st-head .op-dd .op-btn:has-text("Вся команда")'); await page.click('.op-pop-r:has-text("Мираншах")'); await settle(); d = await S();
+  ok('владелец выбрал Мираншаха: одна его строка, без итога; сделано 2, просрочено 1, время 1,5 ч', d.rows.length === 1 && d.rows[0][0] === 'МИ Мираншах' && !d.foot.length
+    && /^Сделано за 7 дней 2 /.test(d.tiles[0]) && /^Просрочено сейчас 1 /.test(d.tiles[2]) && /^Время в работе 1,5 ч/.test(d.tiles[3]), [d.rows, d.tiles]);
+
+  console.log('[Р] права');
+  const as = (o) => page.evaluate((o) => { window.__me = Object.assign({}, window.__me, o); window.tMe = () => window.__me; OP.uid = o.id; OP.view = 'stats'; OP.st = null; OP.stWho = ''; opPaint(); }, o);
+  await as({ id: 'u3', full_name: 'Худойберди', role: 'member', is_director: true, is_pm: false }); await settle(); d = await S();
+  ok('директор видит всю команду: выбор людей, три строки и итог', /^Вся команда/.test(d.who) && d.rows.length === 3 && d.foot[0] === 'Команда', [d.who, d.rows.length]);
+  await reset(); await as({ id: 'u3', full_name: 'Худойберди', role: 'member', is_director: false, is_pm: true }); await settle(); d = await S();
+  ok('PM — только своя: «Моя статистика», строка Худойберди 2 · 0 / 2, время грузит только своё', /^Моя статистика/.test(d.who) && d.rows.length === 1 && d.rows[0][0] === 'ХУ Худойберди' && d.rows[0][1] === '2 · 0 / 2' && !d.foot.length
+    && (await calls('statsLoad')).slice(-1)[0][3] === 'u3', [d.who, d.rows, await calls('statsLoad')]);
+  await as({ id: 'u2', full_name: 'Мираншах', role: 'member', is_director: false, is_pm: false }); await settle(); d = await S();
+  ok('сотрудник видит только свою статистику: одна своя строка, без итога', /^Моя статистика/.test(d.who) && d.rows.length === 1 && d.rows[0][0] === 'МИ Мираншах' && !d.foot.length, [d.who, d.rows]);
+  ok('…и плитки — только по нему: сделано 2, время 1,5 ч', /^Сделано за 7 дней 2 /.test(d.tiles[0]) && /^Время в работе 1,5 ч/.test(d.tiles[3]), d.tiles);
+
+  console.log('[В] «Всё» и ошибки');
+  await page.click('.op-st-per .op-btn:has-text("Всё")'); await settle(); d = await S();
+  ok('«Всё»: загрузка без границ, без сравнения с прошлым', JSON.stringify((await calls('statsLoad')).slice(-1)[0].slice(1, 3)) === '[null,null]' && /^Вовремя \d+% из сделанных со сроком$/.test(d.tiles[1]), [await calls('statsLoad'), d.tiles[1]]);
+  await page.evaluate(() => { OP_IO.statsLoad = async () => { throw new Error('Failed to fetch'); }; OP.st = null; opPaint(); }); await settle();
+  ok('ошибка загрузки — сообщение и «Повторить», без повторов по кругу', (await page.evaluate(() => { let n = 0; const f = OP_IO.statsLoad; OP_IO.statsLoad = async () => { n++; return f(); }; opPaint(); opPaint(); return new Promise(r => setTimeout(() => r(n), 300)); })) === 0 && await page.evaluate(() => /Не удалось посчитать статистику/.test(document.querySelector('#content-ag .op-wrap').textContent) && !!document.querySelector('#content-ag .op-wrap .btn-ghost')));
+  await page.evaluate(DATA);
+  await page.evaluate(() => { window.__st.tasks[0].projects = { name: '<img src=x onerror="window.__xss=1">Проект' }; OP.st = null; opPaint(); }); await settle();
+  ok('название проекта с html — текстом', !(await page.evaluate(() => window.__xss)) && (await page.evaluate(() => /<img/.test(document.querySelector('.op-st-bars:last-child').textContent))));
+
+  await page.setViewportSize({ width: 360, height: 900 }); await page.evaluate(() => { OP.st = null; opPaint(); }); await settle();
+  ok('360 px: страница не шире экрана, таблица «По людям» листается внутри', await page.evaluate(() => document.documentElement.scrollWidth <= 360 && (() => { const w = document.querySelector('.op-st-tw'); return getComputedStyle(w).overflowX === 'auto'; })()));
+  ok('без ошибок на странице', errs.length === 0, errs);
+  console.log('\n' + pass + ' ok · ' + fail + ' fail');
+  await b.close(); process.exit(fail ? 1 : 0);
+})();
