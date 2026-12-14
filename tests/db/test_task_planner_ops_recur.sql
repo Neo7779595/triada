@@ -35,6 +35,46 @@ insert into projects (id, agency_id, name, client_id, lead_id, leads) values
   ('cdc00000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000000cd', 'DTR SYSTEM', null, null, '[]');
 
 alter table public.project_tasks enable row level security;
+-- общий расчёт повтора (planner_recur_next, planner_recur_ok — им пользуются дела агентства): проверки перенесены из
+-- прежнего test_task_planner_recur.sql на этапе 6г; считает служба (от имени базы), клиент их сам не зовёт
+create or replace function pg_temp.nx(r text, due text, today text) returns text language sql as
+  $$ select coalesce(public.planner_recur_next(r::jsonb, due::date, today::date)::text, 'null') $$;
+
+-- ── следующая дата: первая дата графика после max(срок, сегодня)
+select t33('каждый день, сделано в срок 10.12 → 11.12',            pg_temp.nx('{"freq":"daily"}', '2026-12-10', '2026-12-10') = '2026-12-11', pg_temp.nx('{"freq":"daily"}', '2026-12-10', '2026-12-10'));
+select t33('каждый день, срок 08.12, сделано 10.12 → 11.12 (пропущенные не копятся)', pg_temp.nx('{"freq":"daily"}', '2026-12-08', '2026-12-10') = '2026-12-11', pg_temp.nx('{"freq":"daily"}', '2026-12-08', '2026-12-10'));
+select t33('каждые 3 дня от 01.12 (01, 04, 07, 10, 13), сделано 10.12 → 13.12', pg_temp.nx('{"freq":"daily","every":3}', '2026-12-01', '2026-12-10') = '2026-12-13', pg_temp.nx('{"freq":"daily","every":3}', '2026-12-01', '2026-12-10'));
+select t33('каждые 2 дня, срок 15.12, сделано раньше (10.12) → 17.12', pg_temp.nx('{"freq":"daily","every":2}', '2026-12-15', '2026-12-10') = '2026-12-17', pg_temp.nx('{"freq":"daily","every":2}', '2026-12-15', '2026-12-10'));
+select t33('по будням: пт 11.12 → пн 14.12',                         pg_temp.nx('{"freq":"weekdays"}', '2026-12-11', '2026-12-11') = '2026-12-14', pg_temp.nx('{"freq":"weekdays"}', '2026-12-11', '2026-12-11'));
+select t33('по будням: срок ср 09.12, сделано чт 10.12 → пт 11.12', pg_temp.nx('{"freq":"weekdays"}', '2026-12-09', '2026-12-10') = '2026-12-11', pg_temp.nx('{"freq":"weekdays"}', '2026-12-09', '2026-12-10'));
+select t33('по понедельникам: срок пн 07.12, закрыли в ср 09.12 → пн 14.12', pg_temp.nx('{"freq":"weekly","days":[1]}', '2026-12-07', '2026-12-09') = '2026-12-14', pg_temp.nx('{"freq":"weekly","days":[1]}', '2026-12-07', '2026-12-09'));
+select t33('пн и ср: срок пн 14.12, сделано раньше → ср 16.12',     pg_temp.nx('{"freq":"weekly","days":[1,3]}', '2026-12-14', '2026-12-10') = '2026-12-16', pg_temp.nx('{"freq":"weekly","days":[1,3]}', '2026-12-14', '2026-12-10'));
+select t33('пятница раз в 2 недели от пт 11.12 → 25.12, а не 18.12', pg_temp.nx('{"freq":"weekly","every":2,"days":[5]}', '2026-12-11', '2026-12-11') = '2026-12-25', pg_temp.nx('{"freq":"weekly","every":2,"days":[5]}', '2026-12-11', '2026-12-11'));
+select t33('по понедельникам через год: пн 28.12.2026 → пн 04.01.2027', pg_temp.nx('{"freq":"weekly","days":[1]}', '2026-12-28', '2026-12-28') = '2027-01-04', pg_temp.nx('{"freq":"weekly","days":[1]}', '2026-12-28', '2026-12-28'));
+select t33('31-го числа: 31.01.2027 → 28.02.2027 (нет 31-го — последний день)', pg_temp.nx('{"freq":"monthly","day":31}', '2027-01-31', '2027-01-31') = '2027-02-28', pg_temp.nx('{"freq":"monthly","day":31}', '2027-01-31', '2027-01-31'));
+select t33('31-го числа: после 28.02 — снова 31-е: 31.03.2027',     pg_temp.nx('{"freq":"monthly","day":31}', '2027-02-28', '2027-02-28') = '2027-03-31', pg_temp.nx('{"freq":"monthly","day":31}', '2027-02-28', '2027-02-28'));
+select t33('15-го раз в 3 месяца от 15.12.2026, сделано 01.02.2027 → 15.03.2027', pg_temp.nx('{"freq":"monthly","every":3,"day":15}', '2026-12-15', '2027-02-01') = '2027-03-15', pg_temp.nx('{"freq":"monthly","every":3,"day":15}', '2026-12-15', '2027-02-01'));
+select t33('раз в год 29.02: 29.02.2028 → 28.02.2029',              pg_temp.nx('{"freq":"yearly","month":2,"day":29}', '2028-02-29', '2028-02-29') = '2029-02-28', pg_temp.nx('{"freq":"yearly","month":2,"day":29}', '2028-02-29', '2028-02-29'));
+select t33('раз в год 10.12, сделано 01.03.2027 → 10.12.2027',      pg_temp.nx('{"freq":"yearly","month":12,"day":10}', '2026-12-10', '2027-03-01') = '2027-12-10', pg_temp.nx('{"freq":"yearly","month":12,"day":10}', '2026-12-10', '2027-03-01'));
+select t33('по понедельникам раз в 2 недели от пн 02.11, сделано 10.12: 02.11, 16.11, 30.11, 14.12 → 14.12 (07.12 — не та неделя)',
+  pg_temp.nx('{"freq":"weekly","every":2,"days":[1]}', '2026-11-02', '2026-12-10') = '2026-12-14', pg_temp.nx('{"freq":"weekly","every":2,"days":[1]}', '2026-11-02', '2026-12-10'));
+select t33('«до 10.12» и следующая 11.12 — повтор закончился',      pg_temp.nx('{"freq":"daily","until":"2026-12-10"}', '2026-12-10', '2026-12-10') = 'null', pg_temp.nx('{"freq":"daily","until":"2026-12-10"}', '2026-12-10', '2026-12-10'));
+select t33('«до 11.12» — 11.12 ещё можно',                          pg_temp.nx('{"freq":"daily","until":"2026-12-11"}', '2026-12-10', '2026-12-10') = '2026-12-11', pg_temp.nx('{"freq":"daily","until":"2026-12-11"}', '2026-12-10', '2026-12-10'));
+
+-- ── правило: мусор не принимается
+select t33('правила-мусор не проходят: hourly, неделя без дней, день 0, дубли дней, every 0, 400 дней, 32-е, 30.02, лишний ключ, 13-й месяц в until, «;» в tz, будни через 2',
+  not public.planner_recur_ok('{"freq":"hourly"}') and not public.planner_recur_ok('{"freq":"weekly"}')
+  and not public.planner_recur_ok('{"freq":"weekly","days":[0]}') and not public.planner_recur_ok('{"freq":"weekly","days":[1,1]}')
+  and not public.planner_recur_ok('{"freq":"daily","every":0}') and not public.planner_recur_ok('{"freq":"daily","every":400}')
+  and not public.planner_recur_ok('{"freq":"monthly","day":32}') and not public.planner_recur_ok('{"freq":"yearly","month":2,"day":30}')
+  and not public.planner_recur_ok('{"freq":"daily","x":1}') and not public.planner_recur_ok('{"freq":"daily","until":"2026-13-01"}')
+  and not public.planner_recur_ok('{"freq":"daily","tz":"Asia/Tashkent;drop"}') and not public.planner_recur_ok('{"freq":"weekdays","every":2}'));
+select t33('правильные проходят: каждые 2 дня, пн-ср-пт, 31-го, 29.02, до даты, с поясом',
+  public.planner_recur_ok('{"freq":"daily","every":2}') and public.planner_recur_ok('{"freq":"weekly","days":[1,3,5]}')
+  and public.planner_recur_ok('{"freq":"monthly","day":31}') and public.planner_recur_ok('{"freq":"yearly","month":2,"day":29}')
+  and public.planner_recur_ok('{"freq":"daily","until":"2027-01-01","tz":"Asia/Tashkent"}'));
+select t33('функцию расчёта даты клиент сам не вызывает', (select not has_function_privilege('authenticated', 'public.planner_recur_next(jsonb,date,date)', 'execute')));
+
 set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-00000000cd01');
 select count(*) from planner_board_ensure();

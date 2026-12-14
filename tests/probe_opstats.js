@@ -53,7 +53,7 @@ const DATA = () => {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 1100 }, timezoneId: 'Asia/Tashkent' });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   await page.evaluate(() => { try { localStorage.removeItem('pl-ops-view:u1'); } catch (_) {} });
   await page.evaluate(OP_FAKE, NOW);

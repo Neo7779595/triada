@@ -17,7 +17,7 @@ async function open(b, vp, mobile) {
   const ctx = await b.newContext({ viewport: vp, timezoneId: 'Asia/Tashkent', hasTouch: true, isMobile: !!mobile });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   await page.evaluate(() => { try { localStorage.removeItem('pl-ops-view:u1'); } catch (_) {} });
   await page.evaluate(OP_FAKE, NOW);

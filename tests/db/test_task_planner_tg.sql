@@ -19,8 +19,9 @@
 --   Сводка не выносит больше, чем кабинет: n1 видит только свои проекты (команда DeTroyd Smart) — «Мой проект» и «Дело n1»
 --   в сводке, «Не мой проект» (DeTroyd System, он там ответственный, но не в команде) — нет; n2 без права смотреть проекты,
 --   сроки и финансы — в сводке только «Дело n2», задачи проекта нет.
---   Прежняя Планёрка (до 6г) остаётся: у k8 личное «Личный долг» (05.12) — в просроченных рядом с «Встречей» проекта;
---   «Спортзал» (личное, сегодня 17:30) — «скоро» в 16:05; задачи проектов «скоро» отсюда не получают (их шлёт tg-cron).
+--   Личная Планёрка убрана (этап 6г, миграция 20261215000000_planner_ops_retire): даже если в её таблицах что-то есть
+--   (у k8 — «Личный долг» 05.12 и «Спортзал» сегодня 17:30, записаны в обход кабинета), в сводку и «скоро» это не попадает;
+--   кабинету писать туда и звать её функции нельзя. Задачи проектов «скоро» отсюда не получают (их шлёт tg-cron).
 --   07:00 — ничего.  09:05 — сводки k1, k7, k8, n1, n2.  13:05 — «скоро» отсюда больше не шлём (его шлёт tg-cron).
 --   12.12 09:05 (04:05 UTC) — новая сводка k1.   14.12 — шесть сводок; пачками по 3 — три, три, пусто.
 
@@ -136,9 +137,13 @@ select pg_temp.as_('00000000-0000-0000-0000-0000000b5c05'); select planner_tg_se
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c06'); select planner_tg_set(true);
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c07'); select planner_tg_set(true);
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c08'); select planner_tg_set(true);
-select planner_bootstrap('classic');                   -- прежняя Планёрка: личные дела k8
-insert into planner_tasks (column_id, title, due_date) select id, 'Личный долг', '2026-12-05' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Спортзал', '2026-12-11', '17:30' from planner_columns where kind = 'inbox';
+select t17('личная Планёрка закрыта: доску не создать, личное дело не записать',
+  refused($q$select planner_bootstrap('classic')$q$) and refused($q$insert into planner_tasks (column_id, title) values (gen_random_uuid(), 'x')$q$));
+reset role;                                           -- в обход кабинета: личные дела k8 в прежних таблицах
+select planner_bootstrap('classic');
+insert into planner_tasks (column_id, title, due_date) select id, 'Личный долг', '2026-12-05' from planner_columns where kind = 'inbox' and owner_id = '00000000-0000-0000-0000-0000000b5c08';
+insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Спортзал', '2026-12-11', '17:30' from planner_columns where kind = 'inbox' and owner_id = '00000000-0000-0000-0000-0000000b5c08';
+set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0a'); select planner_tg_set(true);
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0b'); select planner_tg_set(true);
 select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0c'); select planner_tg_set(true);
@@ -201,9 +206,9 @@ select t17('k7: 12 просрочек — в списке 8 самых стар�
   (select jsonb_array_length(j -> 'overdue') = 8 and (j ->> 'overdue_n')::int = 12 and j -> 'overdue' -> 0 ->> 'title' = 'Долг 1'
      and j -> 'overdue' -> 7 ->> 'title' = 'Долг 8' and length(j -> 'today' -> 0 ->> 'title') = 80
    from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c07'));
-select t17('k8: прежняя Планёрка не потерялась — личный «Личный долг» в просроченных; сегодня — «Встреча» (проект) 15:00 и личный «Спортзал» 17:30',
-  (select pg_temp.titles(j -> 'overdue') = 'Личный долг'
-     and j -> 'today' = '[{"title":"Встреча","due":"2026-12-11","time":"15:00","proj":"DeTroyd System"},{"title":"Спортзал","due":"2026-12-11","time":"17:30"}]'::jsonb
+select t17('k8: личных дел в сводке нет — просрочек нет, сегодня только «Встреча» (проект) 15:00',
+  (select j -> 'overdue' = '[]'::jsonb and (j ->> 'overdue_n')::int = 0
+     and j -> 'today' = '[{"title":"Встреча","due":"2026-12-11","time":"15:00","proj":"DeTroyd System"}]'::jsonb
    from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c08'),
   (select j::text from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c08'));
 select t17('09:05 ещё раз — ничего: сводка раз в день', pg_temp.run('2026-12-11 09:05+05') = 0);
@@ -273,9 +278,8 @@ select t17('13:05 — до «Встречи» k8 меньше 2 часов, но
   pg_temp.got('2026-12-11 13:05+05') = '∅' and not exists (select 1 from deadline_reminders where entity_type = 'planner_task' and entity_id = pg_temp.tid('Встреча')),
   pg_temp.got('2026-12-11 13:05+05'));
 select pg_temp.run('2026-12-11 16:05+05');
-select t17('16:05 — «скоро» по личному «Спортзалу» k8 (прежняя Планёрка, 17:30) — как раньше',
-  pg_temp.got('2026-12-11 16:05+05') = 'k8:soon'
-  and (select j -> 'task' = '{"title":"Спортзал","due":"2026-12-11","time":"17:30","tomorrow":false}'::jsonb from _c where at = '2026-12-11 16:05+05'),
+select t17('16:05 — «скоро» по личному «Спортзалу» k8 больше не шлём: личной Планёрки нет',
+  pg_temp.got('2026-12-11 16:05+05') = '∅' and not exists (select 1 from deadline_reminders where entity_type = 'planner_task'),
   (select string_agg(j::text, ' ') from _c where at = '2026-12-11 16:05+05'));
 
 -- задачу закрыли — из сводки ушла
@@ -352,6 +356,15 @@ select t17('пустое значение не принимается', refused(
 reset role; set role anon;
 select t17('без входа — нельзя', refused($q$select planner_tg_set(false)$q$) and refused($q$select planner_tg_state()$q$));
 reset role;
+
+-- миграция 6г на живых данных: у k8 личная доска с «Входящими» (их строчный триггер не даёт удалить) и дела — всё уходит
+reset role; select set_config('request.jwt.claim.sub', '', false);
+select t17('перед миграцией у k8 есть личная доска, дела и их переносы', (select count(*) from planner_columns where kind = 'inbox' and owner_id = '00000000-0000-0000-0000-0000000b5c08') = 1
+  and (select count(*) from planner_tasks) = 2 and (select count(*) from planner_task_moves) >= 2);
+\ir ../../supabase/migrations/20261215000000_planner_ops_retire.sql
+select t17('миграция 6г на живых данных проходит: личных дел, колонок, сфер, отрезков и переносов не осталось',
+  (select count(*) from planner_tasks) + (select count(*) from planner_columns) + (select count(*) from planner_categories)
+  + (select count(*) from planner_time_logs) + (select count(*) from planner_task_moves) = 0);
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
