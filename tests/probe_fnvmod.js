@@ -88,7 +88,14 @@ const flat = s => String(s || '').replace(/\s/g, '');
   ok('[Ш] в шапке «Экспорт» и «+ Операция»', JH.map(x => x[0]).join('|') === 'Экспорт|+ Операция' && JH[1][1] === 'finOpOpen()', JH);
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 4000 }).catch(() => null), page.evaluate(() => typeof fnvLogCsv === 'function' && fnvLogCsv())]);
   let csv = ''; if (dl) { const fs = require('fs'); csv = fs.readFileSync(await dl.path(), 'utf8'); }
-  ok('[Ш] «Экспорт» — CSV списка: заголовок, 16 операций, «Аренда» с причиной отмены', /^\uFEFF?Дата;Операция;Счёт;Сумма/.test(csv) && csv.trim().split('\n').length === 17 && /Аренда.*тест/.test(csv), csv.slice(0, 200));
+  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 4000 }).catch(() => null), page.evaluate(() => { const o0 = FINX.ops;
+    FINX.ops = o0.concat([{ id: 'z1', op_date: '2026-12-10', kind: 'expense', amount: 1000, account_id: 'card', category: 'Тест', note: '=1+1', created_at: '2026-12-10T05:00:00Z' },
+      { id: 'z2', op_date: '2026-12-10', kind: 'expense', amount: 1000, account_id: 'card', category: 'Тест', note: 'x,=1+1', created_at: '2026-12-10T05:01:00Z' },
+      { id: 'z3', op_date: '2026-12-10', kind: 'expense', amount: 1000, account_id: 'card', category: 'Тест', note: 'скидка 10%, -500', created_at: '2026-12-10T05:02:00Z' }]);
+    fnvLogCsv(); FINX.ops = o0; })]);
+  let csv2 = ''; if (dl2) { const fs = require('fs'); csv2 = fs.readFileSync(await dl2.path(), 'utf8'); }
+  ok("[Ш] формулы в CSV не исполняются: «=1+1» → «'=1+1», «x,=1+1» → «x,'=1+1», а «скидка 10%, -500» — как есть", /;'=1\+1;/.test(csv2) && /;x,'=1\+1;/.test(csv2) && !/[;,]=1\+1/.test(csv2) && /;скидка 10%, -500;/.test(csv2), csv2.split('\n').filter(l => /1\+1/.test(l)));
+  ok('[Ш] «Экспорт» — CSV списка: заголовок, 16 операций, «Аренда» с причиной отмены', /^\uFEFFДата;Операция;Счёт;Сумма/.test(csv) && csv.trim().split('\n').length === 17 && /Аренда.*тест/.test(csv), csv.slice(0, 200));
 
   /* ═══ счета ═══ */
   await open('finAccOpen()'); await page.waitForTimeout(150);
@@ -108,6 +115,27 @@ const flat = s => String(s || '').replace(/\s/g, '');
   ok('[Т] у каждого «Сверить» и «Изменить»', A.length === 4 && A.every(x => /^Сверить=finRecOpen\('[a-z]+'\)\|Изменить=finAccEdit\('[a-z]+'\)$/.test(x.btn)), A.map(x => x.btn));
   const AH = await head();
   ok('[Т] в шапке «Готово» и «+ Новый счёт»', AH.map(x => x[0] + '=' + x[1]).join('|') === "Готово=finAccDone()|+ Новый счёт=finAccEdit('')", AH);
+  const A2 = await page.evaluate(() => { const a0 = FINX.accounts, o0 = FINX.ops;
+    FINX.accounts = a0.map(a => a.is_reserve ? Object.assign({}, a, { opening_balance: 4000000 }) : a).concat([{ id: 'old', name: 'Старая карта', kind: 'card', opening_balance: 3000000, archived_at: '2026-11-20T00:00:00Z', sort: 9 },
+      { id: 'dev', name: 'Развитие', kind: 'card', purpose: 'active', opening_balance: 2000000, sort: 10 }]);
+    finAccOpen(); const t = Array.from(document.querySelectorAll('#ov-fin .fnv-mk .fn2-big')).map(e => e.textContent.replace(/\s/g, ''));
+    const k = Array.from(document.querySelectorAll('#ov-fin .fnv-arow')).filter(x => /Развитие|Старая/.test(x.textContent)).map(x => x.querySelector('.fnv-ar-k').textContent.replace(/\s+/g, ' ').trim());
+    finClose(); FINX.accounts = a0; FINX.ops = o0; return { t, k }; });
+  ok('[Т] закрытый счёт 3 000 000, «активный баланс» 2 000 000, резерв 4 000 000: всего 37,5 + 3 + 2 + 4 = 46 500 000 (как «Деньги» дашборда), в обороте 46,5 − 4 − 0 = 42 500 000, резерв 4 000 000, фонд 0',
+    A2.t.join('|') === '46500000|42500000|4000000|0' && A2.k.join('|') === 'Карта закрыт|Карта в обороте · на развитие', A2);
+  const AU = await page.evaluate(() => { window.FINFX = [{ day: '2026-12-13', rate: 12500 }]; window._FN2CUR = 'usd'; finAccOpen();
+    const t = Array.from(document.querySelectorAll('#ov-fin .fnv-mk .fn2-big')).map(e => e.textContent.replace(/\s/g, ''))[0];
+    fn2Upcoming(); const u = Array.from(document.querySelectorAll('#ov-fin .fnv-mk .fn2-big')).map(e => e.textContent.replace(/\s/g, ''))[0];
+    finClose(); window._FN2CUR = 'uzs'; window.FINFX = []; return { t, u }; });
+  ok('[$] в долларах по сегодняшнему курсу 12 500: «Всего денег» $3 000, «Сейчас в обороте» $3 000', AU.t === '$3000' && AU.u === '$3000', AU);
+  const JU = await page.evaluate(() => { window.FINFX = [{ day: '2026-12-01', rate: 10000 }, { day: '2026-12-13', rate: 12500 }]; window._FN2CUR = 'usd';
+    FIN_LOG.acc = ''; FIN_LOG.grp = ''; FIN_LOG.q = ''; FIN_LOG.v = true; finLogOpen(); const f = e => e ? e.textContent.replace(/\s/g, '') : '';
+    const t = Array.from(document.querySelectorAll('#ov-fin .fnv-mk .fn2-big')).slice(0, 2).map(f), d = f(document.querySelector('#ov-fin .fnv-lday-s'));
+    const r = Array.from(document.querySelectorAll('#ov-fin .fnv-lrow:not(.void) .fnv-lr-a')).map(f);
+    finClose(); window._FN2CUR = 'uzs'; window.FINFX = []; return { t, d, r }; });
+  ok('[$] журнал: плитки декабря по курсу месяца 12 500 (+21 000 000 → +$1 680, −2 250 000 → −$180), день 1 декабря и его строки по курсу дня 10 000 (+$2 100 · −$225; 1 000 000 → +$100 … 5 000 000 → +$500), ноябрьские — курса за ноябрь нет, по курсу экрана 12 500',
+    JU.t.join('|') === '+$1680|−$180' && JU.d === '+$2100·−$225'
+      && JU.r.join('|') === '+$100|+$500|−$90|−$135|+$400|+$600|+$500|+$80|+$400|−$72|−$108|+$320|+$480|+$400', JU);
 
   /* ═══ 30 дней ═══ */
   await open('fn2Upcoming()'); await page.waitForTimeout(150);
@@ -130,10 +158,10 @@ const flat = s => String(s || '').replace(/\s/g, '');
   const RO = await page.evaluate(() => { const me = window.__me;
     window.__me = { id: 'u4', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true } } };
     const out = {}; const bs = () => Array.from(document.querySelectorAll('#ov-fin .modal-b button')).map(x => x.textContent.trim());
-    finLogOpen(); out.log = bs().filter(x => x === 'Отменить'); finAccOpen(); out.acc = bs().filter(x => /Сверить|Изменить/.test(x)); out.accH = Array.from(document.querySelectorAll('#ov-fin .fnv-mh-a button')).map(x => x.textContent.trim());
-    fn2Upcoming(); out.up = bs().filter(x => /Оплатить|Получено/.test(x)); finClose(); window.__me = me; return out; });
-  ok('[Чт] только просмотр: нет «Отменить», «Сверить/Изменить», «+ Новый счёт», «Оплатить/Получено»',
-    RO.log.length === 0 && RO.acc.length === 0 && RO.accH.indexOf('+ Новый счёт') < 0 && RO.up.length === 0, RO);
+    finLogOpen(); out.log = bs().filter(x => x === 'Отменить'); out.logH = Array.from(document.querySelectorAll('#ov-fin .fnv-mh-a button')).map(x => x.textContent.trim()); finAccOpen(); out.acc = bs().filter(x => /Сверить|Изменить/.test(x)); out.accH = Array.from(document.querySelectorAll('#ov-fin .fnv-mh-a button')).map(x => x.textContent.trim());
+    fn2Upcoming(); out.up = bs().filter(x => /Оплатить|Получено/.test(x)); out.upH = Array.from(document.querySelectorAll('#ov-fin .fnv-mh-a button')).map(x => x.textContent.trim()); finClose(); window.__me = me; return out; });
+  ok('[Чт] только просмотр: нет «Отменить», «+ Операция», «Сверить/Изменить», «+ Новый счёт», «Оплатить/Получено»; «Регулярные платежи» — посмотреть — есть',
+    RO.log.length === 0 && RO.logH.indexOf('+ Операция') < 0 && RO.acc.length === 0 && RO.accH.indexOf('+ Новый счёт') < 0 && RO.up.length === 0 && RO.upH.join('|') === 'Регулярные платежи', RO);
   const G = await page.evaluate(() => { const out = {}; for (const f of ['finLogOpen', 'finAccOpen', 'fn2Upcoming']) { window[f]();
       const r = document.querySelector('#ov-fin .modal');
       out[f] = { circ: Array.from(r.querySelectorAll('*')).filter(e => { const s = getComputedStyle(e), q = e.getBoundingClientRect(), w = q.width;

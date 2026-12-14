@@ -64,7 +64,7 @@ async function seed(page, variant) {
     window.FINS = {}; window.FINEH = null; window.FINFX = []; window._FN2CUR = 'uzs'; window._FINOFF = 0;
     /* Состояние окон — как сразу после загрузки страницы: окно операции помнит последний вид
        (FIN_OP), журнал — фильтры (FIN_LOG). Без сброса опись зависела бы от порядка обхода. */
-    FIN_OP = { grp: 'out', kind: 'expense' }; FIN_LOG.acc = ''; FIN_LOG.grp = ''; FIN_LOG.q = '';
+    FIN_OP = { grp: 'out', kind: 'expense' }; FIN_LOG.acc = ''; FIN_LOG.grp = ''; FIN_LOG.q = ''; FIN_LOG.v = true;
     window.FINANCE = { ready: true, projects: [], services: [], tariffs: [], snapshots: [] };
   }, { variant });
 }
