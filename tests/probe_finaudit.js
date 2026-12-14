@@ -215,7 +215,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const row = [...host.querySelectorAll('.fcat.clk')]
       .filter(e => /Зарплаты/.test(e.textContent))[0];
     row.click();
-    const rows = document.querySelectorAll('#fnx-log-b .fnx-row').length;
+    const rows = document.querySelectorAll('#fnx-log-b .fnv-lrow').length;   // новый вид журнала (раздел 4)
     const q = (window.FIN_LOG || {}).q;
     host.remove(); finClose();
     return { q, rows, onWindow: typeof window.FIN_LOG !== 'undefined' };

@@ -4,7 +4,7 @@
    Открыт раздел «Финансы» (как в кабинете: подсвечен пункт меню, никакой отдельной переменной раздела),
    счетов нет → мастер «Начнём с того, где лежат деньги». Человек заводит счёт «Наличные» с остатком
    5 000 000 → база отвечает, данные перезагружаются → мастер сам исчезает, открыт дашборд, в «Деньгах»
-   5 000 000. В окне счетов «изменить» и «сверить» — заметные кнопки (с рамкой), внизу — «Готово»;
+   5 000 000. В окне счетов «изменить» и «сверить» — заметные кнопки (с рамкой), в шапке — «Готово» (новый вид, раздел 4);
    «Готово» закрывает окно и оставляет на экране дашборд. Перезагрузка после сохранения, когда открыт
    другой раздел, финансы туда не рисует. Загрузка из базы медленная (400 мс): окно счетов после сохранения
    открывается, когда данные пришли, — в нём «Наличные» и «Готово», а не «Счетов пока нет». */
@@ -49,7 +49,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await sleep(500);
     const lg = document.querySelector('.fnx-log');
     out.modal = { open: !!lg, acc: !!lg && /Наличные/.test(lg.textContent), none: !!lg && /Счетов пока нет/.test(lg.textContent),
-      done: !!lg && !!Array.from(lg.querySelectorAll('.modal-f button')).find(x => /Готово/.test(x.textContent)) };
+      done: !!lg && !!Array.from(lg.querySelectorAll('.fnv-mh-a button')).find(x => /Готово/.test(x.textContent)) };   // новый вид: кнопки окна — в шапке
     out.wizard1 = !!r.querySelector('.fn2-wz');
     out.tabs1 = !!r.querySelector('.fn2-tab');
     const money = Array.from(r.querySelectorAll('.fn2-card')).find(c => /Деньги/.test(c.textContent));
@@ -60,8 +60,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const edit = Array.from(ov.querySelectorAll('button')).find(x => /изменить/i.test(x.textContent));
     const cs = edit ? getComputedStyle(edit) : null;
     out.editBtn = cs ? { bw: cs.borderTopWidth, pad: cs.paddingLeft } : null;
-    const done = Array.from(ov.querySelectorAll('.modal-f button')).find(x => /Готово/.test(x.textContent));
-    out.done = !!done && done.classList.contains('btn-primary');
+    const done = Array.from(ov.querySelectorAll('.fnv-mh-a button')).find(x => /Готово/.test(x.textContent));
+    out.done = !!done;   // новый вид (раздел 4): главная кнопка шапки — «+ Новый счёт», «Готово» — рядом, обычная
     // экран спрятан за «финансами»: сначала испортим его, «Готово» должно нарисовать заново
     r.innerHTML = '<p id="stale">старое</p>';
     if (done) done.click();
@@ -80,7 +80,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('окно счетов после сохранения открывается, когда пришли данные: в нём «Наличные» и «Готово», а не «Счетов пока нет»',
     U.early === false && U.modal.open && U.modal.acc && !U.modal.none && U.modal.done, U.modal);
   ok('в окне счетов «изменить» — заметная кнопка с рамкой', !!U.editBtn && U.editBtn.bw !== '0px' && U.editBtn.pad !== '0px', U.editBtn);
-  ok('внизу окна счетов — «Готово»; закрывает окно и оставляет на экране свежий дашборд',
+  ok('в шапке окна счетов — «Готово»; закрывает окно и оставляет на экране свежий дашборд',
     U.done && U.afterDone.closed && U.afterDone.dash && !U.afterDone.stale, U);
   ok('открыт другой раздел — перезагрузка финансов его не перерисовывает', U.other === true, U.other);
   ok('без ошибок на странице', errs.length === 0, errs);
