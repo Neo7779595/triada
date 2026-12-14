@@ -50,7 +50,7 @@ const SETUP = () => {
     return Array.from(document.querySelectorAll('#content-ag .op-lane')).map(l => ({ id: l.dataset.cid, n: t(l.querySelector('.op-lh-n')), over: l.querySelector('.op-lh-n').classList.contains('over'),
       wip: t(l.querySelector('.op-wip')), cards: Array.from(l.querySelectorAll('.op-card')).map(c => c.dataset.tid), old: Array.from(l.querySelectorAll('.op-old>*')).map(t).join(' | '),
       stale: Array.from(l.querySelectorAll('.op-card')).filter(c => c.querySelector('.op-stale')).map(c => c.dataset.tid + ':' + t(c.querySelector('.op-stale')) + ':' + c.querySelector('.op-stale').title + (c.classList.contains('stale') ? ':рамка' : '')),
-      menu: Array.from(l.querySelectorAll('.op-cm .op-cm-i')).map(i => Array.from(i.children).map(t).filter(Boolean).join(' ')) }));
+      menu: OP.cm === l.dataset.cid ? Array.from(document.querySelectorAll('#op-cm-layer .op-cm .op-cm-i')).map(i => Array.from(i.children).map(t).filter(Boolean).join(' ')) : [] }));
   });
   const L = (s, id) => s.find(x => x.id === id);
 
@@ -95,6 +95,34 @@ const SETUP = () => {
     await page.evaluate(() => { const c = { gates: ['scope'] }; return JSON.stringify([opGateMiss({ project_id: null, direction_id: null }, c), opGateMiss({ project_id: 'p1' }, c), opGateMiss({ direction_id: 'd1' }, c)]); })
     === '[["проект или направление"],[],[]]');
 
+  console.log('[Ф] лимит при фильтре');
+  await page.evaluate(() => { opSearch('Запуск'); }); await page.waitForTimeout(250); s = await S();
+  ok('поиск оставил в «В работе» одну карточку, а в шапке с лимитом — все карточки колонки: «2 / 1» и «Больше лимита: 2 из 1»',
+    L(s, 'c3').cards.join(',') === 't6' && L(s, 'c3').n === '2 / 1' && L(s, 'c3').wip === 'Больше лимита: 2 из 1 — разгрузите колонку', L(s, 'c3'));
+  await page.evaluate(() => { opSearch(''); }); await page.waitForTimeout(250);
+
+  console.log('[У2] условия при смене статуса и в окне задачи');
+  await page.evaluate(() => { __db.cols.find(c => c.id === 'c5').gates = ['subs_done']; __db.cols.find(c => c.id === 'c3').gates = ['subs_done']; __db.cols.find(c => c.id === 'c1').gates = ['due'];
+    return opLoad(true).then(opPaint); });
+  await page.evaluate(() => { __calls = []; __toasts = []; return opDone('t4'); }); s = await S();
+  ok('✓ «сделано» у «Съёмки рилс» (1 из 3 подзадач) при условии «Готово» — не пустили: в базу ничего, задача в «Сегодня»',
+    (await page.evaluate(() => __calls.length)) === 0 && L(s, 'c2').cards.includes('t4')
+    && (await page.evaluate(() => __toasts[0])) === '«Съёмка рилс — 3 ролика» не пустили в «Готово» — не хватает: закрыть подзадачи (1 из 3)', await page.evaluate(() => [__calls, __toasts]));
+  await page.evaluate(() => { __calls = []; __toasts = []; return opTimer('t4'); }); s = await S();
+  ok('таймер «в работу» у неё же — условия первой колонки «В работе»: не пустили, проект не трогали',
+    (await page.evaluate(() => __calls.length)) === 0 && L(s, 'c2').cards.includes('t4') && /не пустили в «В работе» — не хватает: закрыть подзадачи \(1 из 3\)$/.test(await page.evaluate(() => __toasts[0])),
+    await page.evaluate(() => [__calls, __toasts]));
+  await page.evaluate(() => { __calls = []; __toasts = []; opTwOpen('t5'); OP.tw.due = ''; OP.tw.col = 'c1'; return opTwSave(); });
+  ok('окно дела «Созвон»: срок стёрли и выбрали Inbox (там «есть срок») — не пустили, ничего не записали, окно открыто',
+    (await page.evaluate(() => __calls.filter(c => c[0] === 'updAgency' || c[0] === 'place').length)) === 0 && !!(await page.evaluate(() => document.getElementById('op-tw')))
+    && (await page.evaluate(() => __toasts[0])) === '«Созвон с юристом по договору аренды» не пустили в «Inbox» — не хватает: срок', await page.evaluate(() => [__calls, __toasts]));
+  await page.evaluate(() => { __calls = []; OP.tw.due = '2026-12-20'; return opTwSave(); }); s = await S();
+  const up = await page.evaluate(() => __calls.map(c => c.slice(0, 4)));
+  ok('поставили срок 20.12 — пустили: срок записан, карточка переставлена в Inbox (тот же статус — место на доске), окно закрыто',
+    JSON.stringify(up) === '[["updAgency","t5",{"due_date":"2026-12-20"}],["place","t5","c1",null]]' && L(s, 'c1').cards.includes('t5') && !(await page.evaluate(() => document.getElementById('op-tw'))), up);
+  await page.evaluate(() => { ['c1', 'c3', 'c5'].forEach(id => { __db.cols.find(c => c.id === id).gates = []; });
+    Object.assign(__db.tasks.find(t => t.id === 't5'), { board_column_id: 'c2', due_date: '2026-12-13' }); return opLoad(true).then(opPaint); });   /* «Созвон» — обратно в «Сегодня» */
+
   console.log('[М] меню «⋯»');
   await page.click('.op-lane[data-cid="c2"] .op-lh-m'); s = await S();
   ok('меню «Сегодня»: лимит — нет, условие — «все подзадачи закрыты», застряла — 3 дня, «Колонки доски…»',
@@ -108,11 +136,27 @@ const SETUP = () => {
   await page.click('.op-lane[data-cid="c5"] .op-lh-m'); s = await S();
   ok('меню «Готово» — вместо «Застряла»: «Показывать сделанные за… 1 день»',
     L(s, 'c5').menu.join('|') === 'Лимит задач (WIP)… нет|Пускать сюда, только если… нет|Показывать сделанные за… 1 день|Колонки доски…', L(s, 'c5').menu);
+  const box = await page.evaluate(() => { const m = document.querySelector('.op-cm').getBoundingClientRect(), b = document.querySelector('.op-lane[data-cid="c5"] .op-lh-m').getBoundingClientRect();
+    return { right: Math.abs(m.right - b.right) <= 16, below: m.top >= b.bottom, inView: m.bottom <= innerHeight && m.left >= 0, m: [m.left, m.right], b: [b.left, b.right], vw: document.documentElement.clientWidth }; });
+  ok('меню — под ⋯ по её правому краю, целиком на экране', box.right && box.below && box.inView, box);
   await page.click('.op-foot'); s = await S();
   ok('щелчок мимо закрывает меню', !L(s, 'c5').menu.length, L(s, 'c5').menu);
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await page.evaluate(() => { OP.q = 'нет такого'; OP.qRaw = OP.q; opPaint(); });
+  await page.click('.op-lane[data-cid="c1"] .op-lh-m');
+  const low = await page.evaluate(() => { const m = document.querySelector('.op-cm'), r = m.getBoundingClientRect(), last = Array.from(m.querySelectorAll('.op-cm-i')).pop().getBoundingClientRect();
+    return { fixed: getComputedStyle(m.parentElement).position === 'fixed', inView: r.top >= 0 && r.bottom <= innerHeight, lastVisible: document.elementFromPoint(last.left + 10, last.top + 10) === m.querySelectorAll('.op-cm-i')[3] || m.contains(document.elementFromPoint(last.left + 10, last.top + 10)) }; });
+  ok('колонки пустые и экран низкий — меню не обрезано доской: целиком на экране, «Колонки доски…» видно', low.fixed && low.inView && low.lastVisible, low);
+  await page.evaluate(() => { const b = document.querySelector('.op-lane[data-cid="c1"] .op-lh-m'); __rt('planner_board_columns'); return new Promise(r => setTimeout(r, 600)); });
+  ok('перерисовка доски (реальное время) — меню на месте, фокус не потерян', await page.evaluate(() => !!document.querySelector('.op-cm') && document.activeElement && document.activeElement.classList.contains('op-cm-i')));
+  await page.click('.op-lane[data-cid="c1"] .op-lh-m');
+  ok('повторное нажатие ⋯ закрывает меню, фокус на ⋯', await page.evaluate(() => !document.querySelector('.op-cm') && document.activeElement.matches('.op-lane[data-cid="c1"] .op-lh-m')));
+  await page.click('.op-lane[data-cid="c1"] .op-lh-m'); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(50);
+  ok('ушли из меню по Tab — меню закрылось', await page.evaluate(() => !document.querySelector('.op-cm')));
+  await page.evaluate(() => { OP.q = ''; OP.qRaw = ''; opPaint(); }); await page.setViewportSize({ width: 1440, height: 1000 });
 
   console.log('[О] окно настроек');
-  await page.click('.op-lane[data-cid="c2"] .op-lh-m'); await page.click('.op-lane[data-cid="c2"] .op-cm-i:has-text("Лимит")'); await page.waitForTimeout(150);
+  await page.click('.op-lane[data-cid="c2"] .op-lh-m'); await page.click('#op-cm-layer .op-cm-i:has-text("Лимит")'); await page.waitForTimeout(150);
   const W = () => page.evaluate(() => { const m = document.getElementById('op-cs'); const t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
     return m ? { h: t(m.querySelector('h3')), sub: t(m.querySelector('.op-cw-sub')), tabs: Array.from(m.querySelectorAll('.op-cs-tab')).map(t), secs: Array.from(m.querySelectorAll('.op-cs-sec')).map(x => x.id),
       wip: m.querySelector('#op-cs-wipn').value, gates: Array.from(m.querySelectorAll('.op-cs-g input')).map(i => i.checked ? 1 : 0).join(''),
@@ -125,8 +169,8 @@ const SETUP = () => {
   ok('открыто из «Лимит» — фокус в поле лимита; условия: ☑ подзадачи ☐ срок ☐ проект; порог — «3 дня»', w && w.focus === 'op-cs-wipn' && w.gates === '100'
     && w.opts === 'Не отмечать|1 день|3 дня*|7 дней|14 дней|30 дней', w);
   for (let i = 0; i < 3; i++) await page.click('#op-cs .op-btn[aria-label="Больше"]');
-  await page.click('#op-cs-g-due'); await page.click('#op-cs .op-cs-opts .op-btn:has-text("7 дней")'); w = await W();
-  ok('«+» трижды — лимит 3; отметили «Есть срок»; порог — «7 дней»', w.wip === '3' && w.gates === '110' && /7 дней\*/.test(w.opts), w);
+  await page.click('#op-cs-g-due'); await page.click('#op-cs .op-cs-opts .op-btn:has-text("3 дня")'); await page.keyboard.press('ArrowRight'); w = await W();
+  ok('«+» трижды — лимит 3; отметили «Есть срок»; порог — стрелкой вправо с «3 дня» на «7 дней»', w.wip === '3' && w.gates === '110' && /7 дней\*/.test(w.opts), w);
   await page.evaluate(() => { __calls = []; __toasts = []; });
   await page.click('#op-cs .op-btn:has-text("Сохранить")'); await page.waitForTimeout(150); s = await S();
   ok('«Сохранить» — в базу одной записью: лимит 3, условия [подзадачи, срок], порог 7',
@@ -197,7 +241,7 @@ const SETUP = () => {
 
   console.log('[Б] безопасность');
   await page.evaluate(() => { __db.cols.find(c => c.id === 'c4').name = '<img src=x onerror="window.__xss=1">'; return opLoad(true).then(opPaint); });
-  await page.click('.op-lane[data-cid="c4"] .op-lh-m'); await page.click('.op-lane[data-cid="c4"] .op-cm-i:has-text("Лимит")'); await page.waitForTimeout(100);
+  await page.click('.op-lane[data-cid="c4"] .op-lh-m'); await page.click('#op-cm-layer .op-cm-i:has-text("Лимит")'); await page.waitForTimeout(100);
   ok('название колонки с разметкой — текстом в шапке и в окне, не выполняется', await page.evaluate(() => document.querySelector('.op-lane[data-cid="c4"] .op-lh-t b').textContent === '<img src=x onerror="window.__xss=1">'
     && document.querySelector('#op-cs h3').textContent === 'Колонка «<img src=x onerror="window.__xss=1">»' && !window.__xss));
   await page.evaluate(() => pd2Close());
