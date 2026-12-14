@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { finDigest, finDigestSmall, finMergeOwners } from "./fin_digest.mjs";
 import { accessOf, isFinanceQ } from "./access.mjs";
 import { botMemory } from "./memory.mjs";
+import { hoursSplit } from "./hours.mjs";
+import { seenIds, keepSeen } from "./seen.mjs";
 export { accessOf };
 
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -99,11 +101,16 @@ export async function fetchRecentActivity(profileId: string, agencyId: string) {
   const [changes, stages, tlogs, myNew, closedRecent] = await Promise.all([
     sb.from("task_history").select("task_title,old_status,new_status,created_at,project_id").eq("changed_by", profileId).gte("created_at", c14).order("created_at",{ascending:false}).limit(15),
     sb.from("stage_history").select("stage_name,old_status,new_status,created_at,project_id").eq("changed_by", profileId).gte("created_at", c14).order("created_at",{ascending:false}).limit(10),
-    sb.from("time_logs").select("seconds,logged_at,project_id,task_id").eq("member_id", profileId).gte("logged_at", c7).order("logged_at",{ascending:false}).limit(20),
-    sb.from("project_tasks").select("title,status,due_date,created_at, projects(name)").eq("assignee_id", profileId).gte("created_at", c7).order("created_at",{ascending:false}).limit(10),
-    sb.from("project_tasks").select("title,completed_at, projects(name)").eq("assignee_id", profileId).eq("status","done").gte("completed_at", c7).order("completed_at",{ascending:false}).limit(10),
+    /* все отрезки за 7 дней (раньше — последние 20: с помидорами и переходом через полночь часов выходило меньше); 1000 — предел выдачи Supabase за запрос, за неделю столько не набирается */
+    sb.from("time_logs").select("seconds,logged_at,project_id,task_id").eq("member_id", profileId).gte("logged_at", c7).order("logged_at",{ascending:false}).limit(1000),
+    sb.from("project_tasks").select("id,title,status,due_date,created_at, projects(name)").eq("assignee_id", profileId).gte("created_at", c7).order("created_at",{ascending:false}).limit(10),
+    sb.from("project_tasks").select("id,title,completed_at, projects(name)").eq("assignee_id", profileId).eq("status","done").gte("completed_at", c7).order("completed_at",{ascending:false}).limit(1000),
   ]);
-  const totalSec = (tlogs.data || []).reduce((s: number, r: any) => s + (r.seconds || 0), 0);
+  const hrs = hoursSplit(tlogs.data || []);
+  /* задачи «на мне» — только те, что я вижу в кабинете (seen.mjs), одним вызовом базы; не ответила — не называем */
+  const _seen = await seenIds(sb, profileId, [...(myNew.data || []), ...(closedRecent.data || [])].map((r: any) => r.id));
+  const myNewSeen = _seen === null ? null : keepSeen(myNew.data || [], _seen);
+  const closedSeen = _seen === null ? null : keepSeen(closedRecent.data || [], _seen);
   const projIds = new Set<string>();
   [changes.data, stages.data, tlogs.data].forEach((rows: any) => (rows || []).forEach((r: any) => r.project_id && projIds.add(r.project_id)));
   const nameById: Record<string,string> = {};
@@ -112,12 +119,14 @@ export async function fetchRecentActivity(profileId: string, agencyId: string) {
     (pn || []).forEach((p: any) => { nameById[p.id] = p.name; });
   }
   return {
-    задач_закрыл_за_неделю: (closedRecent.data || []).length,
-    последние_закрытые: (closedRecent.data || []).slice(0,5).map((t: any) => ({ задача: t.title, дата: String(t.completed_at||"").slice(0,10), проект: t.projects?.name })),
+    задач_закрыл_за_неделю: closedSeen === null ? "сейчас недоступно" : closedSeen.length,
+    последние_закрытые: (closedSeen || []).slice(0,5).map((t: any) => ({ задача: t.title, дата: String(t.completed_at||"").slice(0,10), проект: t.projects?.name })),
     смены_статусов: (changes.data || []).slice(0,8).map((r: any) => ({ задача: r.task_title, было: r.old_status, стало: r.new_status, дата: String(r.created_at||"").slice(0,10), проект: nameById[r.project_id] })),
     смены_этапов: (stages.data || []).slice(0,6).map((r: any) => ({ этап: r.stage_name, было: r.old_status, стало: r.new_status, дата: String(r.created_at||"").slice(0,10), проект: nameById[r.project_id] })),
-    новые_задачи_на_меня: (myNew.data || []).slice(0,6).map((t: any) => ({ задача: t.title, статус: t.status, срок: t.due_date, проект: t.projects?.name, добавлена: String(t.created_at||"").slice(0,10) })),
-    залогировано_часов_7д: Math.round(totalSec / 3600 * 10) / 10,
+    новые_задачи_на_меня: (myNewSeen || []).slice(0,6).map((t: any) => ({ задача: t.title, статус: t.status, срок: t.due_date, проект: t.projects?.name, добавлена: String(t.created_at||"").slice(0,10) })),
+    залогировано_часов_7д: hrs.всего,                 // всё время человека: проекты и дела агентства
+    из_них_часов_в_проектах_7д: hrs.проекты,
+    из_них_часов_на_дела_агентства_7д: hrs.агентство,  // дела агентства — задачи Планёрки без проекта
   };
 }
 
@@ -328,7 +337,18 @@ export async function buildContext(prof: any, finOk = false) {
     ctx.база_знаний = (kb || []).map((m: any) => ({ ...m, проект: projList.find((p:any)=>p.id===m.project_id)?.name || null }));
   }
 
-  const { data: mine, count: mineCount } = await sb.from("project_tasks").select("title,status,due_date,due_time,priority,difficulty,subtasks,attachments, projects(name)", { count: "exact" }).eq("assignee_id", prof.id).neq("status", "done").order("due_date",{ascending:true,nullsFirst:false}).limit(40);
+  /* мои открытые задачи — только видимые мне в кабинете (seen.mjs): сначала id по сроку, отбор, считаем; подробности —
+     только для 40 ближайших (не тянуть подзадачи и вложения сотен задач на каждое сообщение) */
+  const { data: mineIds } = await sb.from("project_tasks").select("id").eq("assignee_id", prof.id).neq("status", "done").order("due_date",{ascending:true,nullsFirst:false}).order("id").limit(1000);
+  const mineSeenIds = await seenIds(sb, prof.id, (mineIds || []).map((r: any) => r.id));
+  const mineOrder = mineSeenIds === null ? [] : keepSeen(mineIds || [], mineSeenIds).map((r: any) => String(r.id));
+  const mineCount = mineSeenIds === null ? null : mineOrder.length;
+  let mine: any[] = [];
+  if (mineOrder.length) {
+    const { data: det } = await sb.from("project_tasks").select("id,title,status,due_date,due_time,priority,difficulty,subtasks,attachments, projects(name)").in("id", mineOrder.slice(0, 40));
+    const byId: Record<string, any> = {}; (det || []).forEach((t: any) => { byId[String(t.id)] = t; });
+    mine = mineOrder.slice(0, 40).map((id) => byId[id]).filter(Boolean);
+  }
   ctx.мои_задачи = (mine || []).map((t: any) => {
     const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
     const links = Array.isArray(t.attachments) ? t.attachments.filter((a: any) => a?.type === "link") : [];
@@ -350,8 +370,10 @@ export async function buildContext(prof: any, finOk = false) {
   });
   /* прямая строка, а не пустой массив: с пустым списком рядом со сроками команды модель выдавала их за задачи
      пользователя (2026-12-13) */
-  ctx.мои_задачи_итог = ctx.мои_задачи.length
-    ? "На тебе открытых задач: " + (mineCount ?? ctx.мои_задачи.length) + " (в «мои_задачи» — ближайшие по сроку)."
+  ctx.мои_задачи_итог = mineCount === null || (mineCount > 0 && !ctx.мои_задачи.length)   // подробности не догрузились — тоже сбой
+    ? "Список твоих задач сейчас недоступен (сбой) — не говори, что задач нет; предложи спросить чуть позже."
+    : mineCount > 0
+    ? "На тебе открытых задач: " + mineCount + " (в «мои_задачи» — ближайшие по сроку)."
     : "На тебе нет открытых задач: ни одна открытая задача не назначена на тебя исполнителем.";
 
   // Активность за последнее время
