@@ -3451,6 +3451,7 @@ button.sched-att{font-family:var(--font);font-size:12.5px;cursor:pointer}
 .wlxq-sub{font-size:13px;color:var(--txt-3);margin-top:3px}
 .wlxq-list{display:flex;flex-direction:column;gap:8px;padding:16px 20px 20px;max-height:min(62vh,560px);overflow-y:auto}
 .wlxq-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 14px;align-items:center;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);background:var(--bg-1);border-radius:12px;font-family:var(--font);cursor:pointer;transition:border-color .16s var(--ease),background .16s var(--ease),transform .16s var(--ease)}
+.wlxq-card.wlxq-ag{cursor:default} .wlxq-card.wlxq-ag:hover{transform:none}   /* дело агентства — без перехода в проект */
 .wlxq-card:hover{background:var(--bg-2);border-color:var(--line-2);transform:translateX(2px)}
 .wlxq-card:focus-visible{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
 .wlxq-proj{grid-column:1;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3484,6 +3485,7 @@ button.sched-att{font-family:var(--font);font-size:12.5px;cursor:pointer}
 .wlx-av{position:relative;overflow:hidden;width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#06140f;font-weight:700;font-size:14px;flex:0 0 auto}
 .wlx-id .nm{font-weight:600;font-size:14px}
 .wlx-id .sl{font-family:var(--mono);font-size:11.5px;color:var(--txt-3);margin-top:1px}
+.wlx-id .sl.wlx-ag{color:var(--accent)}   /* дела агентства — строкой под именем (Планёрка, этап 5б) */
 .wlx-dist{display:flex;gap:3px;height:12px;align-items:center;width:100%;max-width:340px}
 .wlx-dist i{height:100%;border-radius:2px;transform-origin:left;animation:growBar .8s var(--ease-out) both;min-width:4px}
 .wlx-cell{display:inline-block;min-width:34px;padding:5px 9px;border-radius:7px;font-family:var(--mono);font-size:14px;font-weight:600;font-feature-settings:"tnum" 1}
@@ -53149,7 +53151,9 @@ function renderTeam(){
       return out; })();
     const sorted=[...TEAM].sort((a,b)=>((b._wait||0)+(b._active||0)+(b._review||0)+(b._done||0))-((a._wait||0)+(a._active||0)+(a._review||0)+(a._done||0)));
     const {t0:_pwT0,t1:_pwT1}=_tWindow();
-    const _pWork={}; (window._timeLogs||[]).forEach(l=>{ if(!l||(l.kind&&l.kind!=='work')) return; const ts=l.started_at?new Date(l.started_at).getTime():0; if(ts>=_pwT0&&ts<=_pwT1){ const a=_pWork[l.member_id]||(_pWork[l.member_id]={sec:0,cnt:0}); a.sec+=(l.seconds||0); a.cnt++; } });
+    const _pWork={}; (window._timeLogs||[]).forEach(l=>{ if(!l||(l.kind&&l.kind!=='work')) return; const ts=l.started_at?new Date(l.started_at).getTime():0; if(ts>=_pwT0&&ts<=_pwT1){ const a=_pWork[l.member_id]||(_pWork[l.member_id]={sec:0,cnt:0,ag:0}); a.sec+=(l.seconds||0); a.cnt++; if(l.project_id==null) a.ag+=(l.seconds||0); } });
+    /* дела агентства — в цифрах сотрудника и отдельной строкой под именем (решение владельца, этап 5б Планёрки) */
+    const _agLine=e=>{ const n=e._agCnt||0, sec=(_pWork[e._id]||{}).ag||0; return (n||sec)?'<div class="sl wlx-ag">агентство: '+n+(sec>0?' · '+_cycDur(sec*1000):'')+'</div>':''; };
     const _wsec=e=>{ const a=_pWork[e._id]; return a?{sec:a.sec,cnt:a.cnt}:{sec:0,cnt:0}; };
     const _maxWork=Math.max(1,...sorted.map(e=>_wsec(e).sec)), _totWork=sorted.reduce((s,e)=>s+_wsec(e).sec,0);
     const _wcell=e=>{ const wd=_wsec(e); if(wd.sec<=0) return '<span class="wlx-cell z">—</span>'; const wavg=wd.cnt?Math.round(wd.sec/wd.cnt):0; const w=(wd.sec/_maxWork*100).toFixed(1); return '<div class="wlx-tcell"><div class="wlx-tbar"><i style="width:'+w+'%"></i></div><div class="wlx-tinfo"><span class="wlx-tval">'+_cycDur(wd.sec*1000)+'</span><span class="wlx-tavg">ср. '+_cycDur(wavg*1000)+'</span></div></div>'; };
@@ -53168,7 +53172,7 @@ function renderTeam(){
           <tbody>${sorted.length?sorted.map(e=>{const w=e._wait||0,a=e._active||0,r=e._review||0,d=e._done||0,t=w+a+r+d,tt=t||1;
             const dist=[[w,'var(--warn)'],[a,'var(--accent)'],[r,'var(--violet)'],[d,'var(--pos)']].map(([v,c])=>v>0?`<i style="width:${(v/tt*100).toFixed(1)}%;background:${c}"></i>`:'').join('');
             return `<tr class="wlx-click" onclick="openEmpStats('${e._id}')" onkeydown="if(event.key==='Enter')openEmpStats('${e._id}')" tabindex="0" role="button">
-              <td><div class="wlx-id"><span class="wlx-av" style="background:${e.color||'var(--accent)'}">${logoFill(e.avatar,((e.name||'?')[0]||'?').toUpperCase())}</span><div><div class="nm">${escH(e.name)}</div><div class="sl">${t} ${_plural(t,'задача','задачи','задач')}</div></div></div></td>
+              <td><div class="wlx-id"><span class="wlx-av" style="background:${e.color||'var(--accent)'}">${logoFill(e.avatar,((e.name||'?')[0]||'?').toUpperCase())}</span><div><div class="nm">${escH(e.name)}</div><div class="sl">${t} ${_plural(t,'задача','задачи','задач')}</div>${_agLine(e)}</div></div></td>
               <td><div class="wlx-dist">${dist||'<i style="width:100%;background:var(--bg-3)"></i>'}</div></td>
               <td>${cell(w,'var(--warn-dim)','var(--warn)')}</td>
               <td>${cell(a,'var(--accent-dim)','var(--accent)')}</td>
@@ -54580,16 +54584,17 @@ function wlxOpenTasks(st){
     const av=m?('<span class="wlxq-av" style="background:'+(m.color||'var(--accent)')+'">'+((typeof logoFill==='function')?logoFill(m.avatar,escH((nm[0]||'?').toUpperCase())):escH((nm[0]||'?').toUpperCase()))+'</span>')
               :'<span class="wlxq-av" style="background:var(--bg-3);color:var(--txt-3)">—</span>';
     const d=_wlxDue(t.due_date);
-    return '<button type="button" class="wlxq-card" onclick="wlxGoTask(\''+String(t.project_id||'')+'\',\''+String(t.id||'')+'\')">'
-      +'<span class="wlxq-proj">'+escH(pName[String(t.project_id)]||'Без проекта')+'</span>'
+    const _ag=t.project_id==null;                                                  /* дело агентства: проекта нет — открывается в Планёрке */
+    return (_ag?'<div class="wlxq-card wlxq-ag">':'<button type="button" class="wlxq-card" onclick="wlxGoTask(\''+_ddJ(String(t.project_id||''))+'\',\''+_ddJ(String(t.id||''))+'\')">')
+      +'<span class="wlxq-proj">'+escH(_ag?'Дело агентства · в Планёрке':(pName[String(t.project_id)]||'Без проекта'))+'</span>'
       +'<span class="wlxq-t">'+escH(t.title||'Задача')+'</span>'
       +'<span class="wlxq-who">'+av+'<span>'+escH(nm)+'</span>'+((st==='review'&&typeof pkReviewWho==='function'&&pkReviewWho(t))?('<span class="wlxq-rv">→ '+escH(pkReviewWho(t).name)+'</span>'):'')+'</span>'
-      +'<span class="wlxq-due '+d.cls+'">'+escH(d.txt)+'</span></button>';
+      +'<span class="wlxq-due '+d.cls+'">'+escH(d.txt)+'</span>'+(_ag?'</div>':'</button>');
   }).join('');
   const more=sorted.length>MAX?'<div class="wlxq-more">Показаны первые '+MAX+' из '+sorted.length+' — остальные смотрите в проектах.</div>':'';
   const n=sorted.length, plural=(typeof _plural==='function')?_plural(n,'задача','задачи','задач'):'задач';
   pd2Open('<div class="modal wlxq"><button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>'
-    +'<div class="wlxq-h"><span class="wlxq-dot" style="background:'+S.c+'"></span><div><div class="wlxq-ttl">'+S.t+' · '+n+' '+plural+'</div><div class="wlxq-sub">'+S.sub+' · по клику откроется доска проекта</div></div></div>'
+    +'<div class="wlxq-h"><span class="wlxq-dot" style="background:'+S.c+'"></span><div><div class="wlxq-ttl">'+S.t+' · '+n+' '+plural+'</div><div class="wlxq-sub">'+S.sub+' · по клику откроется доска проекта (дела агентства — в Планёрке)</div></div></div>'
     +'<div class="wlxq-list">'+cards+more+'</div></div>');
 }
 /* Карточка ведёт в проект на «Операционку». Задачи проекта грузятся отдельным
@@ -59701,7 +59706,7 @@ function opStatsHTML(){ opStLoad(); const st=OP.st||{};
   const tiles='<div class="op-st-tiles">'+tile('acc','Сделано '+escH(perW),s.done,'проекты '+s.doneP+' · агентство '+s.doneA)
     +tile('','Вовремя',s.ontime==null?'—':s.ontime+'%','из сделанных со сроком'+dlt)
     +tile('','Просрочено сейчас',s.over,'открытых задач со сроком в прошлом',s.over?'over':'')
-    +tile('','Время в работе',opStHrs(s.secP+s.secA),'проекты '+opStHrs(s.secP)+' · агентство '+opStHrs(s.secA))+'</div>';   /* «идёт в KPI отдельными строками» — с этапа 5б */
+    +tile('','Время в работе',opStHrs(s.secP+s.secA),'проекты '+opStHrs(s.secP)+' · агентство '+opStHrs(s.secA)+' — идёт в KPI отдельными строками')+'</div>';
   const mx=Math.max(1,...s.wd), wdH='<section class="op-st-rt op-st-wd"><div class="op-st-k">Когда успеваете · по дням недели</div><div class="op-st-wdb" aria-hidden="true">'
     +s.wd.map(v=>'<i class="'+(v===mx&&v>0?'on':'')+'" style="height:'+Math.max(6,Math.round(OP_STAT_WD_PX*v/mx))+'px"></i>').join('')+'</div><div class="op-st-wdl">'
     +s.wd.map((v,i)=>'<span>'+OP_STAT_WD[i]+' <b class="op-st-n">'+v+'</b></span>').join('')+'</div></section>';
@@ -73196,8 +73201,8 @@ window.tLoadAvailability = async (dayMs) => {
     const mon=new Date(d); mon.setDate(d.getDate()-((d.getDay()+6)%7)); mon.setHours(0,0,0,0);
     const nextMon=new Date(mon.getTime()+7*86400000);
     const [tkR, tlR]=await Promise.all([
-      SB.from('project_tasks').select('id,title,due_date,due_time,assignee_id,status, project:projects(name)').eq('due_date',dISO).neq('status','done').not('project_id','is',null),
-      SB.from('time_logs').select('member_id,seconds').gte('logged_at',mon.toISOString()).lt('logged_at',nextMon.toISOString()).not('project_id','is',null)   /* дела агентства — отдельной строкой с этапа 5 Планёрки */
+      SB.from('project_tasks').select('id,title,due_date,due_time,assignee_id,status, project:projects(name)').eq('due_date',dISO).neq('status','done'),
+      SB.from('time_logs').select('member_id,seconds').gte('logged_at',mon.toISOString()).lt('logged_at',nextMon.toISOString())   /* с делами агентства: это тоже нагрузка (этап 5б) */
     ]);
     const tasks=(tkR.data||[]).filter(function(t){ return t.assignee_id; }).map(function(t){ return { id:t.id, title:t.title||'Задача', assignee:t.assignee_id, due_time:t.due_time||null, proj:(t.project&&t.project.name)||'' }; });
     const load={}; (tlR.data||[]).forEach(function(r){ if(r.member_id) load[r.member_id]=(load[r.member_id]||0)+(r.seconds||0); });
@@ -73684,12 +73689,12 @@ window.tLoadTeam = async (force) => {
   /* Журнал времени фильтруем тем же правилом, что и всё остальное. Без этого
      во вкладке «Нагрузка» счётчики задач были по своим проектам, а колонка
      «Время в работе» — по всему агентству: у сотрудника было видно 74 часа на
-     проектах, которых он не видит. Строк без project_id в журнале нет, кроме отрезков дел агентства —
-     их (и сами дела) KPI и «Нагрузка» покажут отдельной строкой на этапе 5 Планёрки (docs/design/planner-ops.md). */
-  window._timeLogs = _tlRaw.filter(l => l && l.project_id!=null && _okTm(l.project_id));
-  const tasks = (trUse.data||[]).filter(t => t.project_id!=null && _okTm(t.project_id));
+     проектах, которых он не видит. Дела агентства (без проекта) — работа и входят в KPI и «Нагрузку» (решение владельца,
+     этап 5б Планёрки): их задачи и отрезки отдаёт база по своим правилам, у человека они видны отдельной строкой «агентство». */
+  window._timeLogs = _tlRaw.filter(l => l && (l.project_id==null || _okTm(l.project_id)));
+  const tasks = (trUse.data||[]).filter(t => t.project_id==null || _okTm(t.project_id));
   const hist = (hr.data||[]).filter(h => _okTm(h.project_id));
-  const taskHist = ((thr && thr.data) || []).filter(h => _okTm(h.project_id));
+  const taskHist = ((thr && thr.data) || []).filter(h => h.project_id==null || _okTm(h.project_id));
   const taskDue = {}, taskDueT = {}; tasks.forEach(t=>{ if(t.id!=null){ taskDue[t.id]=t.due_date||null; taskDueT[t.id]=t.due_time||null; } });
   const taskDiff = {}; tasks.forEach(t=>{ if(t.id!=null && t.difficulty) taskDiff[t.id]=t.difficulty; });   // сложность по задаче (для взвешивания выработки)
   const taskProj = {}; tasks.forEach(t=>{ if(t.id!=null) taskProj[t.id]=t.project_id; });                   // проект задачи (для эталона скорости)
@@ -73702,9 +73707,9 @@ window.tLoadTeam = async (force) => {
   window._teamRaw = { tasks, hist, taskHist, taskDue, taskDueT, taskDiff, taskProj, stageProj:stageIds, stageDue, stageDueT, loadedAt: now };
   const ms30 = now - 30*86400000;
   const stat = {};
-  const S = id => stat[id] || (stat[id] = { assigned:0,done:0,open:0,wait:0,active:0,review:0,overdue:0, uniq30:0,redo30:0,sUniq30:0,tUniq30:0, rework:0,last:null, worksec:0,workcnt:0 });
+  const S = id => stat[id] || (stat[id] = { assigned:0,done:0,open:0,wait:0,active:0,review:0,overdue:0, uniq30:0,redo30:0,sUniq30:0,tUniq30:0, rework:0,last:null, worksec:0,workcnt:0, ag:0 });
 
-  tasks.forEach(t => { if (!t.assignee_id) return; const a = S(t.assignee_id); a.assigned++;
+  tasks.forEach(t => { if (!t.assignee_id) return; const a = S(t.assignee_id); a.assigned++; if (t.project_id==null) a.ag++;   // ag — из них дел агентства
     /* секунды в работе считает общая функция: своя копия здесь не умела
        обращаться с порченой датой и роняла в NaN и сумму, и карточку задачи */
     const _ws=cycWorkSec(t, now);
@@ -73726,7 +73731,8 @@ window.tLoadTeam = async (force) => {
 
   let tA=0, tO=0, tOv=0, tV=0;
   (typeof TEAM!=='undefined'?TEAM:[]).forEach(m => {
-    const a = stat[m._id] || { assigned:0,done:0,open:0,wait:0,active:0,review:0,overdue:0, uniq30:0,redo30:0,sUniq30:0,tUniq30:0, rework:0,last:null, worksec:0,workcnt:0 };
+    const a = stat[m._id] || { assigned:0,done:0,open:0,wait:0,active:0,review:0,overdue:0, uniq30:0,redo30:0,sUniq30:0,tUniq30:0, rework:0,last:null, worksec:0,workcnt:0, ag:0 };
+    m._agCnt=a.ag;   // дел агентства среди его задач — строка «агентство» в «Нагрузке»
     m._assigned=a.assigned; m._done=a.done; m._open=a.open; m._wait=a.wait; m._active=a.active; m._review=a.review;
     m._workSec=a.worksec; m._workCnt=a.workcnt;
     m._taskStat=_td[m._id]||[];
@@ -73848,7 +73854,7 @@ window.kpiFetchTargets = async (periodId, opts={}) => {
   return data || [];
 };
 window.kpiUpsertTarget = async (row) => {
-  if(!SB || !ME) return null;
+  if(!SB || !ME || (row && row.scope_id === '__agency')) return null;            /* «Дела агентства» (KPI_AG_ROW) — без целей */
   const m = KPI_METRICS[row.metric_key];
   if (!m){ toast('Неизвестная метрика'); return null; }
   const ins = Object.assign({
@@ -73863,7 +73869,7 @@ window.kpiUpsertTarget = async (row) => {
 
 /* ═══ БД: снапшоты ═══ */
 window.kpiSaveSnapshot = async (row) => {
-  if(!SB || !ME) return null;
+  if(!SB || !ME || (row && row.scope_id === KPI_AG_ROW)) return null;              /* «Дела агентства» — без снимков */
   const ins = Object.assign({
     agency_id: ME.agency_id, taken_at:new Date().toISOString(), granularity:'day', source:'auto', sample_size:0
   }, row);
@@ -73872,7 +73878,7 @@ window.kpiSaveSnapshot = async (row) => {
   return data;
 };
 window.kpiFetchSnapshots = async (scopeKind, scopeId, metricKey, fromISO) => {
-  if(!SB) return [];
+  if(!SB || scopeId === KPI_AG_ROW) return [];                                     /* «Дела агентства» — без снимков */
   let q = SB.from('kpi_snapshots').select('taken_at,value,sample_size,granularity')
     .eq('scope_kind', scopeKind).eq('metric_key', metricKey);
   if (scopeId != null) q = q.eq('scope_id', scopeId); else q = q.is('scope_id', null);
@@ -73897,7 +73903,7 @@ window.kpiFetchRisks = async (opts={}) => {
   return data || [];
 };
 window.kpiUpsertRisk = async (row) => {
-  if(!SB || !ME) return null;
+  if(!SB || !ME || (row && row.scope_id === '__agency')) return null;
   const ins = Object.assign({ agency_id: ME.agency_id }, row);
   if (!ins.created_by) ins.created_by = ME.id;
   const q = row.id
@@ -73910,7 +73916,7 @@ window.kpiUpsertRisk = async (row) => {
 
 /* ═══ БД: алерты ═══ */
 window.kpiRaiseAlert = async (row) => {
-  if(!SB || !ME) return null;
+  if(!SB || !ME || (row && row.scope_id === '__agency')) return null;
   const fp = window.kpiFingerprint(row.kind, row.scope_kind, row.scope_id, row.metric_key);
   const now = new Date().toISOString();
   const ins = Object.assign({
@@ -74073,10 +74079,11 @@ window._kpiFilterByScope = async (raw, scopeKind, scopeId) => {
   let out;
   if (scopeKind === 'agency' || !scopeKind) out = { tasks: raw.tasks, taskHist: raw.taskHist, stageHist: raw.stageHist };
   else if (scopeKind === 'project'){
+    const _ag = scopeId === KPI_AG_ROW, _pid = _ag ? null : scopeId;               /* «Дела агентства» — задачи без проекта */
     out = {
-      tasks: raw.tasks.filter(t => t.project_id === scopeId),
-      taskHist: raw.taskHist.filter(h => (raw.byTask[h.task_id]||{}).project_id === scopeId),
-      stageHist: raw.stageHist.filter(h => h.project_id === scopeId),
+      tasks: raw.tasks.filter(t => (t.project_id ?? null) === _pid),
+      taskHist: raw.taskHist.filter(h => ((raw.byTask[h.task_id]||{}).project_id ?? null) === _pid && !!raw.byTask[h.task_id]),
+      stageHist: _ag ? [] : raw.stageHist.filter(h => h.project_id === scopeId),
     };
   }
   else if (scopeKind === 'member'){
@@ -74105,8 +74112,8 @@ window._kpiFilterByScope = async (raw, scopeKind, scopeId) => {
   const _vis = (typeof agVisibleProjectIds === 'function') ? agVisibleProjectIds() : null;
   if (_vis) {
     out = {
-      tasks: out.tasks.filter(t => _vis.has(t.project_id)),
-      taskHist: out.taskHist.filter(h => _vis.has((raw.byTask[h.task_id]||{}).project_id)),
+      tasks: out.tasks.filter(t => t.project_id == null || _vis.has(t.project_id)),          /* дела агентства уже отсекла база по их видимости */
+      taskHist: out.taskHist.filter(h => { const pid = (raw.byTask[h.task_id]||{}).project_id; return pid == null ? !!raw.byTask[h.task_id] : _vis.has(pid); }),
       stageHist: out.stageHist.filter(h => _vis.has(h.project_id)),
     };
   }
@@ -77281,6 +77288,17 @@ window._kpiScopeRows = (scope) => {
   return [];
 };
 
+/* «Дела агентства» в KPI по проектам — отдельной последней строкой (решение владельца, этап 5б Планёрки). Это не проект:
+   в счётчик «Проекты N», агрегат «Все», лидерборд и окно цели не входит (_kpiScopeRows — только проекты); видна в навигации
+   и открывается как строка. Есть, как только такие дела хоть раз встретились (их отдаёт база), — не мигает со сменой окна.
+   Цели и снимки для неё не заводятся: у неё нет записи проекта (scope_id в базе — uuid). */
+const KPI_AG_ROW = '__agency';
+let _kpiAgSeenF = false;
+const _kpiAgSeen = () => { if (_kpiAgSeenF) return true; const raw = _kpiOpsRawCache && _kpiOpsRawCache.data, tl = window._teamRaw && window._teamRaw.tasks;
+  return (_kpiAgSeenF = !!((raw && raw.tasks.some(t => t.project_id == null)) || (tl && tl.some(t => t.project_id == null)))); };
+const KPI_AG_ROW_DEF = { id: KPI_AG_ROW, name: 'Дела агентства', subtitle: 'задачи без проекта · Планёрка', color: 'var(--accent)', initials: 'ДА', agency: true };
+window._kpi3NavRows = (cat) => { const rows = _kpiScopeRows(cat); return cat === 'project' && _kpiAgSeen() ? rows.concat([KPI_AG_ROW_DEF]) : rows; };
+
 /* ── 4. In-flight dedup для тяжёлого _kpiFetchOpsRaw ── */
 window._kpiOpsRawInflight = window._kpiOpsRawInflight || {};
 const _origFetchOpsRaw = window._kpiFetchOpsRaw;
@@ -79158,7 +79176,7 @@ window._kpi3UpdatePaSub = () => {
   const cat = _kpi3.category;
   const rows = _kpiScopeRows(cat);
   if (_kpi3.selectedRowId) {
-    const r = rows.find(x => x.id === _kpi3.selectedRowId);
+    const r = _kpi3NavRows(cat).find(x => x.id === _kpi3.selectedRowId);
     paSub.textContent = r ? `Метрики за 30 дней · ${escH(r.name)}${r.subtitle ? ' · ' + r.subtitle : ''}` : 'Метрики за 30 дней';
   } else {
     paSub.textContent = `Агрегированные метрики за 30 дней · все ${rows.length} ${_kpi3CatLabel(cat)}`;
@@ -79168,7 +79186,7 @@ window._kpi3UpdatePaSub = () => {
 window._kpi3FillRowsNav = () => {
   const nav = document.getElementById('kpi3-rows-nav'); if (!nav) return;
   const cat = _kpi3.category;
-  const rows = _kpiScopeRows(cat);
+  const rows = _kpi3NavRows(cat);                                                  /* с «Делами агентства» последней строкой */
   if (rows.length <= 1) { nav.innerHTML = ''; return; }
   const allOn = _kpi3.selectedRowId == null;
   // Порог: >15 — компактный picker с поиском; ≤15 — чипы как раньше
@@ -79302,7 +79320,7 @@ window._kpi3FillPointA = async () => {
 
   // Если выбран конкретный ряд — считаем только для него, без агрегации
   if (_kpi3.selectedRowId) {
-    const row = rows.find(r => r.id === _kpi3.selectedRowId);
+    const row = _kpi3NavRows(cat).find(r => r.id === _kpi3.selectedRowId);
     if (!row) { _kpi3.selectedRowId = null; return _kpi3FillPointA(); }
     const cacheKey = `${cat}|${row.id}`;
     const rv = _kpi3.rowVals[cacheKey] || await kpiComputeAll(cat, row.id, from, to).catch(() => ({}));
@@ -79314,7 +79332,7 @@ window._kpi3FillPointA = async () => {
     });
     _kpi3.selectedVals = _kpi3.selectedVals || {}; _kpi3.selectedVals[cat] = agg;   // это значения ОДНОЙ строки, агрегат «по всем» их не касается
   const tpi = _kpi3TilesGrid(_kpi3TpiKeys, agg, 'TPI · операционные', _kpi3TpiKeys.length);
-    const smm = cat === 'member' ? '' : _kpi3TilesGrid(_kpi3SmmKeys, agg, 'SMM · соцсети', 5);
+    const smm = cat === 'member' || row.agency ? '' : _kpi3TilesGrid(_kpi3SmmKeys, agg, 'SMM · соцсети', 5);   /* у дел агентства соцсетей нет */
     target.innerHTML = `<div class="kpi3-pa-groups">${tpi}${smm}</div>`;
     return;
   }
@@ -79601,7 +79619,8 @@ window._kpi3FillGoals = async () => {
     _kpi3.rowVals[k] = await kpiComputeAll(cat, j.rid, j.from, j.to).catch(() => ({}));
   }));
   if (!goals.length && _kpi3.selectedRowId) {
-    const row = _kpiScopeRows(_kpi3.category).find(r => r.id === _kpi3.selectedRowId);
+    const row = _kpi3NavRows(_kpi3.category).find(r => r.id === _kpi3.selectedRowId);
+    if (row && row.agency) { target.innerHTML = '<div class="kpi3-empty">Цели ставятся на проекты, людей и команды — у «Дел агентства» их нет.</div>'; return; }
     const nm = row ? row.name : 'выбранного объекта';
     target.innerHTML = `<div class="kpi3-empty"><b>Нет целей для «${_kpi3Esc(nm)}».</b><br/>Добавьте первую — куда идём?<button class="kpi3-btn kpi3-btn-primary" onclick="_kpi3NewGoal()">+ Цель</button></div>`;
     return;
@@ -80297,7 +80316,7 @@ window._kpi3ClearAllGoals = async () => {
   const cat = _kpi3.category;
   const catLabel = _kpi3CatLabelOne(cat).toLowerCase();
   const scope = _kpi3.selectedRowId
-    ? `для «${(_kpiScopeRows(cat).find(r => r.id === _kpi3.selectedRowId) || {}).name || catLabel}»`
+    ? `для «${(_kpi3NavRows(cat).find(r => r.id === _kpi3.selectedRowId) || {}).name || catLabel}»`
     : `по всем ${_kpi3CatLabel(cat)}`;
   const goals = _kpi3.goals || [];
   const ids = _kpi3.selectedRowId
@@ -80425,6 +80444,7 @@ window._kpi3StatsRowHTML = (it, n) => {
 };
 
 window._kpi3NewGoal = () => {
+  if (_kpi3.category === 'project' && _kpi3.selectedRowId === KPI_AG_ROW) { toast('Цели ставятся на проекты, людей и команды — у «Дел агентства» их нет'); return; }
   // Idempotent: удаляем все существующие модалки чтобы не накапливались
   document.querySelectorAll('.kpi3-scrim').forEach(sc => sc.remove());
   _kpi3.newGoalOverride = null;
@@ -80760,6 +80780,7 @@ window._kpi3ModalSetMetric = (btn) => {
 window._kpi3SubmitGoal = async (existingId) => {
   const scrim = document.querySelector('.kpi3-scrim'); if (!scrim) return;
   const scopeId = document.getElementById('kpi3-goal-scope').value;
+  if (scopeId === KPI_AG_ROW) { toast('Цели ставятся на проекты, людей и команды — у «Дел агентства» их нет'); return; }   /* до создания периода */
   const metricBtn = document.querySelector('#kpi3-goal-metrics-wrap .kpi3-mopt.on');
   const metricKey = metricBtn ? metricBtn.dataset.k : null;
   const tgtVal = parseFloat(document.getElementById('kpi3-goal-tgt').value);
