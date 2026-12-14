@@ -8,7 +8,7 @@
 | `tg-client` | нет | вебхук Telegram (секрет вебхука); админ-действия — ключ `PUBLISH_KEY` |
 | `tg-webhook` | нет | апдейты от `tg-client` (тот же секрет вебхука) |
 | `tg-staff` | нет | уведомление сотруднику: ключ service_role (tg-cron, tg-webhook) или токен входа пользователя того же агентства |
-| `tg-cron` | нет | pg_cron, заголовок `x-cron-secret` (исходника в репозитории пока нет; tg-staff зовёт ключом service_role) |
+| `tg-cron` | нет | pg_cron, заголовок `x-cron-secret` (сверка за постоянное время); tg-staff зовёт ключом service_role |
 | `tg-planner` | нет | pg_cron, заголовок `x-cron-secret` |
 | `mini` | нет | мини-приложение; публикация — ключ `PUBLISH_KEY` |
 | `html-upload` | нет | загрузка мини-приложения — ключ `PUBLISH_KEY` |
@@ -49,6 +49,11 @@
   возвращается. Старые сообщения не удаляются (проверяет `probe_botmem`).
   Порядок выката: функция tg-webhook → миграция 20261213090000 (стирает портреты, собранные до правки вперемешку из
   переписки разных профилей, и снимает права anon/authenticated с таблиц бота; проверяет `tests/db/test_sync_bot_memory.sql`).
+- **Напоминания о сроках видят задачи как кабинет** (Планёрка, этап 6в): `tg-cron/seen.mjs` спрашивает базу
+  `tg_seen_task_ids` (проверяет `probe_botseen`, правило — `tests/db/test_task_planner_ops_bot.sql`). Порядок выката:
+  миграция `20261214190000_planner_ops_bot` → функция `tg-cron`. Наоборот — напоминания о задачах молчат, пока миграции
+  нет. Бот (tg-webhook: «мои задачи» через тот же `tg_seen_task_ids`, часы раздельно) — ветка `feat/bot-visible-wip`,
+  ждёт выкладки tg-webhook целиком (≈250 КБ — через `supabase functions deploy`).
 - `rights.mjs` в provision-client и provision-member должны совпадать (проверяет `probe_provision`).
 - **provision-member / provision-client**: сначала слить кабинет и дождаться продакшена, потом разворачивать функции.
   Новый кабинет ищет новый проект по номеру из ответа и сохраняет команду с пропуском повторов; со старой функцией тоже

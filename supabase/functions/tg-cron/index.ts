@@ -1,0 +1,344 @@
+// DETROYD SMART · Edge Function: tg-cron
+// 1) Авто-сводки по расписанию в группы (telegram_schedules).
+// 2) Напоминания о дедлайнах в личку (задачи → исполнитель, этапы → ПМ). Задачи — и проектов, и дела агентства (Планёрка),
+//    но только тем, кто видит задачу в кабинете (seen.mjs, миграция 20261214190000_planner_ops_bot).
+// 3) Напоминания об оплате подписки владельцу (за 3 и 1 день до paid_until).
+import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { seenPairs } from "./seen.mjs";
+
+const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
+const CRON_SECRET    = Deno.env.get("CRON_SECRET") || "";
+const SB_URL         = Deno.env.get("SUPABASE_URL")!;
+const SB_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const APP_URL        = "https://triada-phi.vercel.app";
+const PLANNER_URL    = "https://detroyd.com/#planner";   // дело агентства (без проекта) живёт в Планёрке
+let WEBAPP_URL       = "https://dtrcab4-neo7779595s-projects.vercel.app"; // fallback; актуальный адрес берём из platform_settings.mini_app_url
+const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
+
+const htmlEsc = (x: any) => String(x ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
+const fmtToday = () => new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+const plTasks = (n: number) => (n % 10 === 1 && n % 100 !== 11) ? "задача" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "задачи" : "задач");
+const DIV = "\n──────────────────\n";
+const fmtSum = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+/* Ограничение Telegram: подпись под фото — 1024 знака, обычное сообщение —
+   4096. Сводка по большой команде выходит за лимит подписи легко, а резать
+   её нельзя: список, оборванный на середине сотрудника, хуже сообщения без
+   картинки. Поэтому длинный текст уходит обычным сообщением, без баннера. */
+const TG_CAPTION_LIMIT = 1024;
+
+async function tgSend(chatId: string, text: string, banner?: string | null, replyMarkup?: any) {
+  try {
+    const withPhoto = !!banner && String(text || "").length <= TG_CAPTION_LIMIT;
+    const method = withPhoto ? "sendPhoto" : "sendMessage";
+    const payload: any = withPhoto
+      ? { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML" }
+      : { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
+    let r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + method, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    let j = await r.json();
+    /* Баннер не ушёл (битая ссылка, недоступный файл) — само сообщение
+       обязано дойти: сводка и напоминание важнее оформления. */
+    if (!j.ok && withPhoto) {
+      const fb: any = { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true };
+      if (replyMarkup) fb.reply_markup = replyMarkup;
+      r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/sendMessage", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(fb),
+      });
+      j = await r.json();
+    }
+    return { ok: !!j.ok, err: j.ok ? null : (j.description || "tg error") };
+  } catch (e) { return { ok: false, err: String(e) }; }
+}
+
+async function agencyBanner(agencyId: string): Promise<string | null> {
+  const { data: ag } = await sb.from("agencies").select("tg_banner_url").eq("id", agencyId).maybeSingle();
+  return ag?.tg_banner_url || null;
+}
+
+async function buildLoad(agencyId: string): Promise<string> {
+  const { data: projs } = await sb.from("projects").select("id").eq("agency_id", agencyId);
+  const pids = (projs || []).map((p: any) => p.id);
+  let tasks: any[] = [];
+  if (pids.length) {
+    const { data } = await sb.from("project_tasks").select("assignee_id,status").in("project_id", pids).neq("status", "done");
+    tasks = data || [];
+  }
+  const { data: profs } = await sb.from("profiles").select("id,full_name").eq("agency_id", agencyId);
+  const nameById: Record<string, string> = {}; (profs || []).forEach((p: any) => { nameById[p.id] = p.full_name || "Сотрудник"; });
+
+  const by: Record<string, { active: number; wait: number; review: number; total: number }> = {};
+  for (const t of tasks) {
+    const a = t.assignee_id || "_none";
+    (by[a] || (by[a] = { active: 0, wait: 0, review: 0, total: 0 }));
+    by[a].total++;
+    if (t.status === "active") by[a].active++;
+    else if (t.status === "wait") by[a].wait++;
+    else if (t.status === "review") by[a].review++;
+  }
+  const rows = Object.keys(by).filter((k) => k !== "_none")
+    .map((k) => ({ name: nameById[k] || "Сотрудник", s: by[k] }))
+    .sort((x, y) => y.s.total - x.s.total);
+  const noneCnt = by["_none"]?.total || 0;
+  const grand = rows.reduce((n, r) => n + r.s.total, 0);
+
+  let html = "<b>Загрузка команды</b>\n" + htmlEsc(fmtToday()) + DIV;
+  if (rows.length) {
+    html += rows.map((r) => {
+      const lines: string[] = [];
+      if (r.s.active) lines.push("в работе — <b>" + r.s.active + "</b>");
+      if (r.s.review) lines.push("на проверке — <b>" + r.s.review + "</b>");
+      if (r.s.wait)   lines.push("в очереди — <b>" + r.s.wait + "</b>");
+      return "• " + htmlEsc(r.name) + " — <b>" + r.s.total + " " + plTasks(r.s.total) + "</b>\n" + lines.join(", ");
+    }).join("\n");
+  } else {
+    html += htmlEsc("Активных задач нет.");
+  }
+  html += DIV + "Всего активных — <b>" + (grand + noneCnt) + "</b>" + (noneCnt ? "\nБез исполнителя — <b>" + noneCnt + "</b>" : "");
+  return html;
+}
+
+async function buildDone(agencyId: string): Promise<string> {
+  const { data: projs } = await sb.from("projects").select("id").eq("agency_id", agencyId);
+  const pids = (projs || []).map((p: any) => p.id);
+  const cutoff = new Date(Date.now() - 7 * 86400000).toISOString();
+  let tasks: any[] = [];
+  if (pids.length) {
+    const { data } = await sb.from("project_tasks").select("assignee_id,completed_at").in("project_id", pids).eq("status", "done").gte("completed_at", cutoff);
+    tasks = data || [];
+  }
+  const { data: profs } = await sb.from("profiles").select("id,full_name").eq("agency_id", agencyId);
+  const nameById: Record<string, string> = {}; (profs || []).forEach((p: any) => { nameById[p.id] = p.full_name || "Сотрудник"; });
+  const by: Record<string, number> = {};
+  for (const t of tasks) { const a = t.assignee_id || "_none"; by[a] = (by[a] || 0) + 1; }
+  const rows = Object.keys(by).filter((k) => k !== "_none").map((k) => ({ name: nameById[k] || "Сотрудник", n: by[k] })).sort((a, b) => b.n - a.n);
+  const total = rows.reduce((n, r) => n + r.n, 0); const noneN = by["_none"] || 0;
+  let html = "<b>Сделано за неделю</b>\nна " + htmlEsc(fmtToday()) + DIV;
+  if (rows.length) html += rows.map((r) => "• " + htmlEsc(r.name) + " — <b>" + r.n + "</b>").join("\n");
+  else html += htmlEsc("Завершённых задач за неделю нет.");
+  html += DIV + "Всего закрыто — <b>" + (total + noneN) + "</b>" + (noneN ? "\nБез исполнителя — <b>" + noneN + "</b>" : "");
+  return html;
+}
+
+async function notifyStaff(profileId: string, data: any): Promise<boolean> {
+  try {
+    const r = await fetch(SB_URL + "/functions/v1/tg-staff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + SB_SERVICE_KEY },
+      body: JSON.stringify({ profile_id: profileId, event_type: "deadline_reminder", data }),
+    });
+    const j = await r.json().catch(() => ({}));
+    return !!j.ok;
+  } catch { return false; }
+}
+
+function dueMilestones(due: string, dueTime: string | null, nowTk: Date, todayStr: string, hour: number): string[] {
+  const res: string[] = [];
+  const tmr = new Date(nowTk.getTime() + 86400000).toISOString().slice(0, 10);
+  if (due === tmr && hour === 18) res.push("day_before");
+  if (due === todayStr && hour === 9) res.push("morning");
+  if (dueTime && /^\d{1,2}:\d{2}/.test(dueTime) && due === todayStr) {
+    const dh = parseInt(String(dueTime).slice(0, 2), 10);
+    if (!isNaN(dh) && hour === dh - 2) res.push("soon");
+  }
+  const timePart = (dueTime && /^\d{1,2}:\d{2}/.test(dueTime)) ? String(dueTime).slice(0, 5) : "23:59";
+  const dl = new Date(due + "T" + timePart + ":00Z");
+  if (nowTk.getTime() > dl.getTime()) res.push("overdue");
+  return res;
+}
+
+async function processReminders(): Promise<number> {
+  const nowTk = new Date(Date.now() + 5 * 3600 * 1000);
+  const todayStr = nowTk.toISOString().slice(0, 10);
+  const hour = nowTk.getUTCHours();
+  let remind = 0;
+
+  /* постранично: PostgREST отдаёт не больше 1000 строк за раз — остальные напоминания раньше молча терялись */
+  const taskList: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error } = await sb.from("project_tasks").select("id,title,due_date,due_time,assignee_id,project_id,status")
+      .not("due_date", "is", null).neq("status", "done").order("id").range(from, from + 999);
+    if (error) { console.error("tasks", error.message); break; }
+    taskList.push(...(page || []));
+    if (!page || page.length < 1000) break;
+  }
+  const stageList: any[] = [];
+  for (let from = 0; ; from += 1000) {   // этапы — тоже постранично
+    const { data: page, error } = await sb.from("project_stages").select("id,name,due_date,due_time,project_id,status")
+      .not("due_date", "is", null).neq("status", "done").order("id").range(from, from + 999);
+    if (error) { console.error("stages", error.message); break; }
+    stageList.push(...(page || []));
+    if (!page || page.length < 1000) break;
+  }
+
+  const pidSet = new Set<string>();
+  taskList.forEach((t: any) => t.project_id && pidSet.add(t.project_id));
+  stageList.forEach((s: any) => s.project_id && pidSet.add(s.project_id));
+  const projById: Record<string, any> = {};
+  if (pidSet.size) {
+    const { data: projs } = await sb.from("projects").select("id,name,lead_id").in("id", [...pidSet]);
+    (projs || []).forEach((p: any) => { projById[p.id] = p; });
+  }
+  const profSet = new Set<string>();
+  taskList.forEach((t: any) => t.assignee_id && profSet.add(t.assignee_id));
+  Object.values(projById).forEach((p: any) => p.lead_id && profSet.add(p.lead_id));
+  const profById: Record<string, any> = {};
+  if (profSet.size) {
+    const { data: profs } = await sb.from("profiles").select("id,tg_user_id").in("id", [...profSet]).is("archived_at", null);   // уволенным — не напоминаем
+    (profs || []).forEach((p: any) => { profById[p.id] = p; });
+  }
+
+  async function fire(entityType: string, entityId: string, recipientId: string | null, due: string, dueTime: string | null, title: string, projectId: string | null) {
+    if (!recipientId) return;
+    const prof = profById[recipientId];
+    if (!prof || !prof.tg_user_id) return;
+    const ms = dueMilestones(due, dueTime, nowTk, todayStr, hour);
+    if (!ms.length) return;
+    const dueKey = due + (dueTime ? ("T" + String(dueTime).slice(0, 5)) : "");
+    const projName = projById[projectId || ""]?.name || "";
+    const link = projectId ? APP_URL + "/?p=" + projectId : PLANNER_URL;
+    for (const m of ms) {
+      const { data: ins } = await sb.from("deadline_reminders")
+        .upsert({ entity_type: entityType, entity_id: entityId, milestone: m, due_key: dueKey }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true })
+        .select("id");
+      if (ins && ins.length) {
+        // Пробрасываем task_id / stage_id — tg-staff дотянет сложность/приоритет/подзадачи/ссылки из БД
+        const dataPayload: any = { title, due, due_time: dueTime, project_name: projName, project_id: projectId, link, kind: m, entity: entityType };
+        if (entityType === "task")  dataPayload.task_id  = entityId;
+        if (entityType === "stage") dataPayload.stage_id = entityId;
+        const ok = await notifyStaff(recipientId, dataPayload);
+        if (ok) remind++;
+      }
+    }
+  }
+
+  /* задача — только тому, кто видит её в кабинете: иначе название задачи и проекта ушло бы мимо прав.
+     Спрашиваем базу только о тех, кому в этот час есть что напомнить (Telegram привязан, есть повод) */
+  const due = taskList.filter((t: any) => t.assignee_id && profById[t.assignee_id]?.tg_user_id
+    && dueMilestones(t.due_date, t.due_time, nowTk, todayStr, hour).length > 0);
+  const seen = await seenPairs(sb, due);
+  for (const t of due) {
+    if (!t.assignee_id || !seen.has(String(t.assignee_id) + ":" + String(t.id))) continue;
+    await fire("task", t.id, t.assignee_id, t.due_date, t.due_time, t.title || "Задача", t.project_id);
+  }
+  for (const s of stageList) { const pr = projById[s.project_id]; await fire("stage", s.id, pr?.lead_id || null, s.due_date, s.due_time, s.name || "Этап", s.project_id); }
+
+  return remind;
+}
+
+// Напоминания об оплате подписки владельцу агентства.
+// Запускается раз в день (в 10:00 по Ташкенту), пороги: за 3 и за 1 день до agencies.paid_until.
+// Дедуп через таблицу payment_reminders (agency_id + paid_until + threshold) — по одному напоминанию на порог за цикл.
+async function processPaymentReminders(): Promise<number> {
+  const nowTk = new Date(Date.now() + 5 * 3600 * 1000);
+  const hour = nowTk.getUTCHours();
+  if (hour !== 10) return 0; // одно окно в сутки, чтобы не слать ежечасно
+
+  const d3 = new Date(nowTk.getTime() + 3 * 86400000).toISOString().slice(0, 10);
+  const d1 = new Date(nowTk.getTime() + 1 * 86400000).toISOString().slice(0, 10);
+
+  const { data: tariffRows } = await sb.from("tariffs").select("key,name,price,per");
+  const tmap: Record<string, { name: string; price: number; per: string }> = {};
+  (tariffRows || []).forEach((t: any) => { tmap[t.key] = { name: t.name || t.key, price: Number(t.price) || 0, per: t.per || "мес" }; });
+
+  const { data: ags } = await sb.from("agencies")
+    .select("id,name,slug,plan,paid_until,tg_owner_chat")
+    .in("paid_until", [d3, d1]);
+  const list = ags || [];
+  let sent = 0;
+
+  for (const a of list) {
+    if (!a.tg_owner_chat || !a.paid_until) continue;
+    const threshold = a.paid_until === d1 ? "d1" : "d3";
+    const days = threshold === "d1" ? 1 : 3;
+
+    const { data: ins } = await sb.from("payment_reminders")
+      .upsert({ agency_id: a.id, paid_until: a.paid_until, threshold }, { onConflict: "agency_id,paid_until,threshold", ignoreDuplicates: true })
+      .select("id");
+    if (!ins || !ins.length) continue;
+
+    const tf = tmap[a.plan || ""] || null;
+    const tariffName = tf?.name || a.plan || "—";
+    const priceLine = tf && tf.price ? ("К оплате — <b>" + fmtSum(tf.price) + " сум</b> / " + htmlEsc(tf.per) + "\n") : "";
+
+    const dayWord = days === 1 ? "1 день" : days + " дня";
+    const text =
+      "<b>Подписка истекает через " + dayWord + "</b>\n" +
+      htmlEsc(a.name || "—") + DIV +
+      "Тариф — <b>" + htmlEsc(tariffName) + "</b>\n" +
+      priceLine +
+      "Оплачено до — <b>" + htmlEsc(a.paid_until) + "</b>" + DIV +
+      "Продлите доступ, чтобы кабинет и бот работали без перерыва.";
+    const kb = { inline_keyboard: [[{ text: "Продлить подписку", web_app: { url: WEBAPP_URL + "?renew=" + a.id } }]] };
+
+    /* Раньше сюда явно передавали null, и владелец единственный в боте
+       получал карточку без фирменного баннера — и именно на сообщении
+       о деньгах, где доверие к отправителю важнее всего. */
+    const banner = await agencyBanner(a.id);
+
+    const r = await tgSend(String(a.tg_owner_chat), text, banner, kb);
+    if (r.ok) sent++;
+  }
+  return sent;
+}
+
+/* секрет cron сравниваем за постоянное время — по хешам одинаковой длины (как в tg-planner) */
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(a)), crypto.subtle.digest("SHA-256", enc.encode(b))]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let d = 0;
+  for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i];
+  return d === 0;
+}
+
+serve(async (req) => {
+  if (!CRON_SECRET || !(await sameSecret(req.headers.get("x-cron-secret") || "", CRON_SECRET))) {
+    return new Response("forbidden", { status: 403 });
+  }
+  try { const { data: _ps } = await sb.from("platform_settings").select("data").eq("id", 1).maybeSingle(); const _mu = (_ps?.data as any)?.mini_app_url; if (_mu) WEBAPP_URL = String(_mu); } catch (_e) { /* fallback остаётся */ }
+
+  let reminded = 0;
+  try { reminded = await processReminders(); } catch (e) { console.error("reminders", e); }
+
+  let payReminded = 0;
+  try { payReminded = await processPaymentReminders(); } catch (e) { console.error("payreminders", e); }
+
+  const now = new Date(Date.now() + 5 * 3600 * 1000);
+  const dow = now.getUTCDay() === 0 ? 7 : now.getUTCDay();
+  const hour = now.getUTCHours();
+  const todayStr = now.toISOString().slice(0, 10);
+
+  const { data: schedules } = await sb.from("telegram_schedules").select("*").eq("enabled", true);
+  if (!schedules || !schedules.length) return new Response(JSON.stringify({ ok: true, due: 0, reminded, payReminded }), { headers: { "Content-Type": "application/json" } });
+
+  let fired = 0, sent = 0, failed = 0;
+  for (const sc of schedules) {
+    if (!Array.isArray(sc.days) || !sc.days.includes(dow)) continue;
+    if (sc.hour !== hour) continue;
+    if (sc.last_run_on === todayStr) continue;
+
+    const { data: groups } = await sb.from("telegram_team_groups").select("chat_id").eq("agency_id", sc.agency_id);
+    if (!groups || !groups.length) { await sb.from("telegram_schedules").update({ last_run_on: todayStr }).eq("id", sc.id); continue; }
+
+    const text = sc.kind === "done" ? await buildDone(sc.agency_id) : await buildLoad(sc.agency_id);
+    const banner = await agencyBanner(sc.agency_id);
+    fired++;
+    for (const g of groups) {
+      const r = await tgSend(g.chat_id, text, banner);
+      if (r.ok) sent++; else failed++;
+      await sb.from("telegram_outbox").insert({
+        project_id: null, agency_id: sc.agency_id, chat_id: g.chat_id,
+        event_type: "cron:" + sc.kind, payload: { schedule_id: sc.id },
+        status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err,
+        sent_at: r.ok ? new Date().toISOString() : null,
+      });
+    }
+    await sb.from("telegram_schedules").update({ last_run_on: todayStr }).eq("id", sc.id);
+  }
+  return new Response(JSON.stringify({ ok: true, fired, sent, failed, reminded, payReminded }), { headers: { "Content-Type": "application/json" } });
+});
