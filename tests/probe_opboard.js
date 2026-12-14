@@ -222,7 +222,7 @@ const { NOW, OP_FAKE } = require('./op_fake');
   await page.evaluate(() => { __db.tasks.push(Object.assign({}, __db.tasks[0], { id: 'x1', title: '<img src=x onerror="window.__xss=1">', board_pos: 9999 })); return opLoad(true).then(opPaint); });
   ok('название с разметкой показано текстом и не выполняется', (await card('x1')).title === '<img src=x onerror="window.__xss=1">' && !(await page.evaluate(() => window.__xss)), await card('x1'));
   await page.evaluate(() => { history.replaceState(null, '', location.pathname); localStorage.removeItem('pl-ops'); renderPlanner(); });
-  ok('без флажка — прежняя Планёрка (новой доски нет)', await page.evaluate(() => !document.querySelector('#content-ag .op-wrap') && !!document.querySelector('#content-ag .pl-wrap')));
+  ok('без флажка ?ops=1 — та же новая Планёрка: прежней личной больше нет', await page.evaluate(() => !!document.querySelector('#content-ag .op-wrap .op-board') && typeof plTaskOpen === 'undefined' && typeof PL === 'undefined'));
   ok('ошибок на странице нет', errs.length === 0, errs.slice(0, 3));
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

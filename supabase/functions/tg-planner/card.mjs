@@ -40,7 +40,7 @@ function staleLine(x) {
 }
 
 /* Утренняя сводка: просрочено, сегодня, «Мой день», застряли — задачи, где человек ответственный (проекты и дела агентства,
-   миграция 20261214180000_planner_ops_tg), и личные дела прежней Планёрки (до 6г). Пустые разделы не печатаем.
+   миграции 20261214180000_planner_ops_tg и 20261215000000_planner_ops_retire). Пустые разделы не печатаем.
    Не влезает в 4096 знаков — сокращаем списки, а не обрезаем текст посередине тега. */
 export function digestText(d) {
   for (let cap = 8; cap >= 0; cap--) {
@@ -54,25 +54,16 @@ export function digestText(d) {
     ].filter(Boolean);
     if (!parts.length) return null;                              // сказать нечего — не пишем
     const s = "<b>Планёрка на сегодня</b>\n" + esc(fmtDay(d.day)) + DIV + "\n" + parts.join("\n\n")
-      + DIV + "<i>Выключить сводку — кнопка «Telegram» в Планёрке.</i>" + FOOT;
+      + DIV + "<i>Выключить сводку — кнопка «Утренняя сводка» в «Моём дне» Планёрки.</i>" + FOOT;
     if (s.length <= TG_TEXT_LIMIT) return s;
   }
   return null;
 }
 
-/* Скоро срок личной задачи: сегодня (или сразу после полуночи — «завтра»), со временем.
-   «Скоро» — только по личным делам прежней Планёрки (до 6г); сроки задач проектов и дел агентства напоминает tg-cron. */
-export function soonText(d) {
-  const t = d && d.task;
-  if (!t || !tm(t.time)) return null;
-  return "<b>Скоро срок</b> <i>— личная задача</i>" + DIV + "\n<b>" + esc(t.title || "Без названия") + "</b>\n\n"
-    + "<blockquote>Срок — <b>" + (t.tomorrow === true ? "завтра" : "сегодня") + ", " + tm(t.time) + "</b></blockquote>" + FOOT;
-}
-
+/* «Скоро срок» личного дела больше не шлём (личной Планёрки нет с этапа 6г): сроки задач напоминает tg-cron. */
 export function buildText(d) {
   if (!d || typeof d !== "object") return null;
   if (d.kind === "digest") return digestText(d);
-  if (d.kind === "soon") return soonText(d);
   return null;
 }
 

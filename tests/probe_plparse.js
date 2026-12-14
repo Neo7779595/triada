@@ -1,4 +1,5 @@
-/* probe_plparse — Планёрка: быстрый ввод одной строкой.
+/* probe_plparse — Планёрка: разбор быстрого ввода одной строкой (plParse — на нём стоит opParse новой Планёрки).
+   Экран прежней личной Планёрки убран на этапе 6г — здесь только разбор строки.
 
    «Сейчас» — четверг 10 декабря 2026, 12:00, часы — Ташкент.
    Сферы: шесть из шаблона (Семья, Карьера, Здоровье, Финансы, Учёба, Отдых)
@@ -21,7 +22,6 @@ const path = require('path');
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
-const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
 const NOW = '2026-12-10T12:00:00+05:00';
 
 (async () => {
@@ -31,25 +31,13 @@ const NOW = '2026-12-10T12:00:00+05:00';
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
-  await page.evaluate(FAKE);
-  await page.evaluate(async (now) => {
-    window.LIVE = false;
-    window.toast = t => (window.__toasts = (window.__toasts || [])).push(String(t));
-    window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
-    window.ME = window.tMe();
-    document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
-    document.getElementById('page-login').classList.add('hidden');
-    document.getElementById('app-ag').classList.add('on');
-    applyAgencyPerms();
-    const io = __plFake(); await io.bootstrap('classic');
-    const add = (name, extra) => __plDB.cats.push(Object.assign({ id: 'c-' + name, owner_id: 'u1', name, color: null, emoji: null, idx: __plDB.cats.length, archived_at: null, created_at: now }, extra || {}));
-    add('Личное развитие'); add('Ремонт'); add('Ремесло'); add('Старое', { archived_at: '2026-12-01T10:00:00+05:00' });
-    PL.nowOverride = now; await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 200));
-  }, NOW);
+  /* сферы — как у прежней Планёрки: шесть из шаблона и ещё четыре (одна в архиве); разбор — чистая функция plParse */
+  await page.evaluate(() => { window.__cats = ['Семья', 'Карьера', 'Здоровье', 'Финансы', 'Учёба', 'Отдых', 'Личное развитие', 'Ремонт', 'Ремесло']
+    .map((name, i) => ({ id: 'c-' + i, name, archived_at: null })).concat([{ id: 'c-old', name: 'Старое', archived_at: '2026-12-01T10:00:00+05:00' }]); });
 
-  const P = (s, at) => page.evaluate(([s, at]) => { const r = plParse(s, at ? new Date(at) : plNow(), PL.cats);
-    const cat = r.category_id ? (PL.cats.find(c => c.id === r.category_id) || {}).name : null;
-    return { t: r.title, d: r.due_date, h: r.due_time, c: cat, p: r.priority, miss: r.miss.map(m => m.raw) }; }, [s, at || null]);
+  const P = (s, at) => page.evaluate(([s, at, now]) => { const r = plParse(s, new Date(at || now), __cats);
+    const cat = r.category_id ? (__cats.find(c => c.id === r.category_id) || {}).name : null;
+    return { t: r.title, d: r.due_date, h: r.due_time, c: cat, p: r.priority, miss: r.miss.map(m => m.raw) }; }, [s, at || null, NOW]);
   const eq = (name, got, exp) => {
     const bad = Object.keys(exp).filter(k => JSON.stringify(got[k]) !== JSON.stringify(exp[k]));
     ok(name, bad.length === 0, { got, exp });
@@ -156,120 +144,6 @@ const NOW = '2026-12-10T12:00:00+05:00';
   eq('минус в начале не съеден', await P('-5 кг к лету завтра'), { t: '-5 кг к лету', d: '2026-12-11' });
   eq('текст вне разреза не правится', await P('молоко ; хлеб завтра'), { t: 'молоко ; хлеб', d: '2026-12-11' });
 
-  console.log('\n[E] на экране');
-  const E1 = await page.evaluate(async () => {
-    const inp = document.getElementById('pl-qadd'); inp.focus(); inp.value = 'Позвонить маме завтра 18:00 #семья !!';
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    const chips = [...document.querySelectorAll('#pl-qprev .pl-qchip')].map(c => c.querySelector('.pl-qchip-l').textContent);
-    plPaint();                                                              // перерисовка во время набора
-    const after = [...document.querySelectorAll('#pl-qprev .pl-qchip')].length;
-    return { chips, after, val: document.getElementById('pl-qadd').value };
-  });
-  ok('под полем — что распознано: «Завтра», «18:00», сфера, приоритет', JSON.stringify(E1.chips) === JSON.stringify(['Завтра', '18:00', 'Семья', 'Важно · Несрочно']), E1);
-  ok('перерисовка доски во время набора не теряет ни текст, ни подсказку', E1.after === 4 && E1.val.indexOf('#семья') > 0, E1);
-  const E2 = await page.evaluate(async () => {
-    __plCalls.length = 0; const inp = document.getElementById('pl-qadd');
-    plQuickKey({ key: 'Enter', preventDefault() {}, target: inp }); await new Promise(z => setTimeout(z, 100));
-    const c = __plCalls.find(x => x[0] === 'addTask'); const row = c && c[1];
-    return { row: row && { title: row.title, due_date: row.due_date, due_time: row.due_time, cat: row.category_id, pr: row.priority },
-      fam: (PL.cats.find(x => x.name === 'Семья') || {}).id, prev: document.querySelectorAll('#pl-qprev .pl-qchip').length, val: document.getElementById('pl-qadd').value };
-  });
-  ok('Enter записывает задачу с датой, временем, сферой и приоритетом', E2.row && E2.row.title === 'Позвонить маме' && E2.row.due_date === '2026-12-11'
-    && E2.row.due_time === '18:00' && E2.row.cat === E2.fam && E2.row.pr === 'important', E2);
-  ok('после записи поле и подсказка пустые', E2.prev === 0 && E2.val === '', E2);
-  const E3 = await page.evaluate(async () => {
-    const inp = document.getElementById('pl-qadd'); inp.focus(); inp.value = 'Купить молоко завтра';
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#pl-qprev .pl-qchip').click();                   // «не распознавать»
-    const left = document.querySelectorAll('#pl-qprev .pl-qchip').length, focus = document.activeElement && document.activeElement.id;
-    __plCalls.length = 0; plQuickKey({ key: 'Enter', preventDefault() {}, target: document.getElementById('pl-qadd') });
-    await new Promise(z => setTimeout(z, 100));
-    const row = (__plCalls.find(x => x[0] === 'addTask') || [])[1];
-    const inp2 = document.getElementById('pl-qadd');                         // доска перерисована — поле новое
-    inp2.value = 'Купить хлеб завтра'; inp2.dispatchEvent(new Event('input', { bubbles: true }));
-    return { left, focus, title: row && row.title, due: row && row.due_date, again: document.querySelectorAll('#pl-qprev .pl-qchip').length };
-  });
-  ok('нажали на подсказку — «завтра» больше не дата, остаётся в названии', E3.left === 0 && E3.title === 'Купить молоко завтра' && E3.due == null, E3);
-  ok('после нажатия фокус остаётся в поле', E3.focus === 'pl-qadd', E3);
-  ok('отказ действует только на эту запись: в следующей «завтра» снова дата', E3.again === 1, E3);
-  const E5 = await page.evaluate(async () => {
-    const r = {};
-    let inp = document.getElementById('pl-qadd'); inp.focus(); inp.value = 'Купить молоко завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#pl-qprev .pl-qchip').click();
-    agNav('deadlines'); agNav('planner'); await new Promise(z => setTimeout(z, 100));
-    inp = document.getElementById('pl-qadd'); inp.value = 'Купить хлеб завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    r.afterNav = document.querySelectorAll('#pl-qprev .pl-qchip').length;
-    inp.value = 'Купить сыр завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#pl-qprev .pl-qchip').click();
-    inp.blur(); plPaint();                                                    // фоновая перерисовка без фокуса
-    const el = document.getElementById('pl-qadd'); r.kept = el.value; r.chipsKept = document.querySelectorAll('#pl-qprev .pl-qchip').length;
-    PL.q = ''; plSetQ('мол'); await new Promise(z => setTimeout(z, 250));        // поиск перерисовывает доску
-    r.afterSearch = (document.getElementById('pl-qadd') || {}).value; plSetQ(''); await new Promise(z => setTimeout(z, 250));
-    document.getElementById('pl-qadd').value = ''; plQPrev();
-    return r;
-  });
-  ok('ушли из раздела и вернулись — отказ от подсказки забыт, «завтра» снова дата', E5.afterNav === 1, E5);
-  ok('перерисовка без фокуса не стирает недописанную запись и отказ', E5.kept === 'Купить сыр завтра' && E5.chipsKept === 0, E5);
-  ok('поиск по доске не стирает недописанную запись', E5.afterSearch === 'Купить сыр завтра', E5);
-  const E6 = await page.evaluate(async () => {
-    let fail; const orig = PL_IO.addTask; PL_IO.addTask = () => new Promise((_, rej) => { fail = rej; });
-    const inp = document.getElementById('pl-qadd'); inp.focus(); inp.value = 'Секрет первого завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#pl-qprev .pl-qchip').click();
-    plQuickKey({ key: 'Enter', preventDefault() {}, target: inp });
-    window.tMe = () => ({ id: 'u2', full_name: 'Другой', role: 'member', agency_id: 'AG', permissions: {} });
-    plForget(); agNav('planner'); await new Promise(z => setTimeout(z, 200));
-    fail(new Error('network')); await new Promise(z => setTimeout(z, 50)); PL_IO.addTask = orig;
-    const r = { val: (document.getElementById('pl-qadd') || {}).value || '', ign: (PL.qIgnore || []).length };
-    window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' }); plForget(); await plLoad(true); agNav('planner');
-    await new Promise(z => setTimeout(z, 100));
-    return r;
-  });
-  ok('отказ сети после выхода не отдаёт текст прежнего человека следующему', E6.val === '' && E6.ign === 0, E6);
-  const E7 = await page.evaluate(async () => {
-    const r = {}, me1 = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
-    let inp = document.getElementById('pl-qadd'); inp.value = 'Секрет А завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#pl-qprev .pl-qchip').click(); inp.blur();
-    window.tMe = () => ({ id: 'u2', full_name: 'Б', role: 'member', agency_id: 'AG', permissions: {} });
-    plPaint(); r.ignAfterSwitch = (PL.qIgnore || []).length; r.valAfterSwitch = (document.getElementById('pl-qadd') || {}).value || '';
-    window.tMe = me1; await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100));
-    /* вставка падает уже у другого человека, без выхода */
-    let fail; const orig = PL_IO.addTask; PL_IO.addTask = () => new Promise((_, rej) => { fail = rej; });
-    inp = document.getElementById('pl-qadd'); inp.focus(); inp.value = 'Секрет А второй';
-    plQuickKey({ key: 'Enter', preventDefault() {}, target: inp });
-    window.tMe = () => ({ id: 'u2', full_name: 'Б', role: 'member', agency_id: 'AG', permissions: {} });
-    window.__toasts = []; fail(new Error('network')); await new Promise(z => setTimeout(z, 50)); PL_IO.addTask = orig;
-    r.toast = (window.__toasts || []).join(' | '); r.val2 = (document.getElementById('pl-qadd') || {}).value || '';
-    /* выход: набранное не остаётся в скрытом разделе */
-    window.tMe = me1; plForget(); await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100));
-    inp = document.getElementById('pl-qadd'); inp.value = 'Секрет А третий завтра'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    plForget(); r.domAfterForget = (document.getElementById('pl-qadd') || {}).value || ''; r.prevAfterForget = !!document.querySelector('#pl-qprev .pl-qchip');
-    await plLoad(true); agNav('planner'); await new Promise(z => setTimeout(z, 100));
-    /* одни метки разреза — названия нет, записывать нечего */
-    __plCalls.length = 0; inp = document.getElementById('pl-qadd'); inp.value = '\uE000\uE000';
-    plQuickKey({ key: 'Enter', preventDefault() {}, target: inp }); await new Promise(z => setTimeout(z, 50));
-    r.emptyAdd = __plCalls.filter(c => c[0] === 'addTask').length;
-    document.getElementById('pl-qadd').value = ''; plQPrev();
-    return r;
-  });
-  ok('сменился человек — набранное и отказы прежнего не остаются ни в поле, ни в памяти', E7.ignAfterSwitch === 0 && E7.valAfterSwitch === '', E7);
-  ok('вставка упала после смены человека — его текст не показывается ни тостом, ни в поле', E7.toast.indexOf('Секрет') < 0 && E7.val2.indexOf('Секрет') < 0, E7);
-  ok('после выхода в скрытом разделе нет набранного текста и подсказок', E7.domAfterForget === '' && !E7.prevAfterForget, E7);
-  ok('от названия ничего не осталось — в базу ничего не уходит', E7.emptyAdd === 0, E7);
-  const E4 = await page.evaluate(async () => {
-    __plDB.cats.push({ id: 'c-x', owner_id: 'u1', name: '<img src=x onerror=window.__x1=1>', emoji: '<b>', color: null, idx: 99, archived_at: null, created_at: '2026-12-01' });
-    await plLoad(true); plPaint();
-    const inp = document.getElementById('pl-qadd'); inp.focus(); inp.value = 'тест #imgsrc';      // имя сферы без знаков: imgsrcxonerror…
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    const chip = (document.querySelector('#pl-qprev .pl-qchip-l') || {}).textContent || '';
-    inp.value = 'тест #неттакой'; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    const miss = (document.querySelector('#pl-qprev .pl-qmiss') || {}).textContent || '';
-    await new Promise(z => setTimeout(z, 100));
-    const r = { x1: !!window.__x1, chip, miss, img: !!document.querySelector('#pl-qprev img, #pl-qprev b') };
-    inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true }));
-    return r;
-  });
-  ok('имя сферы в подсказке — только текстом', !E4.x1 && !E4.img && E4.chip === '<img src=x onerror=window.__x1=1>', E4);
-  ok('незнакомая сфера — подсказка, что такой сферы нет', E4.miss.indexOf('#неттакой') >= 0, E4);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
