@@ -26038,25 +26038,35 @@ if(!window._clFsBound){ window._clFsBound=1; document.addEventListener('fullscre
    Где браузер позволяет (Chrome, Edge, Opera — Keyboard Lock API), на время полного экрана Esc забираем себе:
    он закрывает верхнее окно или список, как везде в кабинете; закрывать нечего — выходим из полного экрана.
    Долгое нажатие Esc браузер оставляет за собой: выйти можно всегда. Где API нет (Safari, Firefox) — как было. */
-let _fsEscLocked = false, _fsEscSnap = null;
-const fsEscOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+let _fsEscLocked = false, _fsEscWatch = null;
+const fsEscEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const fsEscOn = () => !!fsEscEl();
+/* запираем только при полном экране всего кабинета: у доски Miro и Google-таблицы (pdBoardFull, cpGSFull) фокус бывает
+   в чужом iframe — туда наш обработчик не дотянется, и короткий Esc должен выводить из полного экрана, как обычно */
 function fsEscSync(){
   const kb = navigator.keyboard;
   if(!kb || typeof kb.lock!=='function'){ _fsEscLocked = false; return; }
-  if(fsEscOn()){ try{ Promise.resolve(kb.lock(['Escape'])).then(() => { _fsEscLocked = fsEscOn(); }, () => { _fsEscLocked = false; }); }catch(_){ _fsEscLocked = false; } }
+  if(fsEscEl()===document.documentElement){ try{ Promise.resolve(kb.lock(['Escape'])).then(() => { _fsEscLocked = fsEscEl()===document.documentElement; }, () => { _fsEscLocked = false; }); }catch(_){ _fsEscLocked = false; } }
   else { _fsEscLocked = false; try{ kb.unlock(); }catch(_){} }
 }
-/* что открыто поверх страницы — окна, списки, всплывашки: по их числу видно, закрыл ли Esc хоть что-то */
-const fsEscLayers = () => document.querySelectorAll('[id^="ov-"].on,#cmdk.on,#drawer.on,.open,.dp-pop,.kbp-pop').length;
 function fsEscExit(){ const ex = document.exitFullscreen || document.webkitExitFullscreen; if(!ex) return;
   try{ const r = ex.call(document); if(r && r.catch) r.catch(() => {}); }catch(_){} }
-if(!window._fsEscBound){ window._fsEscBound = 1;
-  document.addEventListener('fullscreenchange', fsEscSync); document.addEventListener('webkitfullscreenchange', fsEscSync);
-  /* до всех обработчиков — запомнить, что было открыто; после всех — если Esc ничего не закрыл и фокус не сдвинулся, выйти */
-  window.addEventListener('keydown', e => { _fsEscSnap = (e.key==='Escape' && _fsEscLocked && fsEscOn()) ? { n:fsEscLayers(), a:document.activeElement } : null; }, true);
-  window.addEventListener('keydown', e => { const s = _fsEscSnap; _fsEscSnap = null; if(!s || e.key!=='Escape' || e.defaultPrevented) return;
-    setTimeout(() => { if(fsEscOn() && fsEscLayers()>=s.n && document.activeElement===s.a) fsEscExit(); }, 0); });
-}
+document.addEventListener('onfullscreenchange' in document ? 'fullscreenchange' : 'webkitfullscreenchange', fsEscSync);
+/* Esc «ничего не закрыл» — если за время его обработки на странице ничего не изменилось: ни одной правки разметки, классов
+   и стилей (закрылось окно, список, панель, открылся вопрос «закрыть без сохранения?»), фокус на месте, никто не отменил
+   действие по умолчанию. Перечня слоёв нет — он всё равно отставал бы от кода. Посторонняя правка в эту долю секунды
+   только оставит полный экран — Esc нажмут ещё раз. Повтор при удержании и Esc в наборе (IME) не выводят. */
+window.addEventListener('keydown', e => {
+  if(_fsEscWatch){ _fsEscWatch.mo.disconnect(); _fsEscWatch = null; }
+  if(e.key!=='Escape' || e.repeat || e.isComposing || !_fsEscLocked || fsEscEl()!==document.documentElement) return;
+  const w = { moved:false, a:document.activeElement, mo:new MutationObserver(() => { w.moved = true; }) };
+  w.mo.observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:['class','style','hidden','open'] });
+  _fsEscWatch = w;
+}, true);
+window.addEventListener('keydown', e => { const w = _fsEscWatch; if(!w || e.key!=='Escape') return; _fsEscWatch = null;
+  if(e.defaultPrevented){ w.mo.disconnect(); return; }
+  setTimeout(() => { w.mo.takeRecords().length && (w.moved = true); w.mo.disconnect();
+    if(!w.moved && document.activeElement===w.a && fsEscEl()===document.documentElement) fsEscExit(); }, 0); });
 /* ═══════════ Конструктор шапки проекта ═══════════
    Вкладки и кнопки переставляются и скрываются внутри самого проекта.
    Раскладка лежит в projects.ui_tabs: {order:[ключи], hidden:[ключи]};
@@ -41557,14 +41567,16 @@ document.addEventListener('keydown',e=>{
 const _MODALS=['ov-pd2','cmdk','ov-proj','ov-emp','ov-empdel','ov-empclose','ov-npclose','ov-stpldel','ov-agency','ov-del','ov-fin','drawer'];
 let _focusReturn=null,_lastOpen=null;
 function _focusables(el){return [...el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null);}
+/* поле, с которого начинают: окно называет его само (data-autofocus); нет такого — первый элемент окна */
+function _modalFirst(el){ const a=el.querySelector('[data-autofocus]'); if(a&&a.offsetParent!==null){ a.focus(); return; }
+  const f=_focusables(el); if(f.length) f[0].focus(); }
 function _openModalEl(){for(const id of _MODALS){const el=document.getElementById(id);if(el&&el.classList.contains('on'))return el;}return null;}
 _MODALS.forEach(id=>{
   const el=document.getElementById(id); if(!el)return;
   el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
   new MutationObserver(()=>{
     const open=el.classList.contains('on');
-    /* поле, с которого начинают, окно называет само (data-autofocus); нет такого — первый элемент окна */
-    if(open&&_lastOpen!==el){_focusReturn=document.activeElement;_lastOpen=el;setTimeout(()=>{const a=el.querySelector('[data-autofocus]');if(a&&a.offsetParent!==null){a.focus();return;}const f=_focusables(el);if(f.length)f[0].focus();},45);}
+    if(open&&_lastOpen!==el){_focusReturn=document.activeElement;_lastOpen=el;setTimeout(()=>_modalFirst(el),45);}
     else if(!open&&_lastOpen===el){_lastOpen=null;if(_focusReturn&&_focusReturn.focus){try{_focusReturn.focus();}catch(_){}}}
   }).observe(el,{attributes:true,attributeFilter:['class']});
 });
@@ -47891,9 +47903,11 @@ function finOpOpen(kind,plan){
     +'<button class="fnv-btn" onclick="finOpSave(1)">Записать и ещё одну</button>'
     +'<button class="fnv-btn primary" onclick="finOpSave()">Записать</button></span></div></div>');
   finOpAccCheck(); finOpMonthWarn();
-  /* фокус — в сумму сразу. Общий код окон (через 45 мс) по data-autofocus ставит его туда же; сам он срабатывает не всегда:
+  /* фокус — в сумму, микрозадачей: сначала общий код окон (_MODALS) запомнит, откуда окно открыли (туда фокус вернётся
+     при закрытии), потом — сумма. Через 45 мс общий код по data-autofocus ставит его туда же; сам он срабатывает не всегда:
      окно открыто поверх другого или закрыто и открыто заново в одном такте (finClose → finOpOpen) */
-  { const e=document.getElementById('fnx-o-am'); if(e) e.focus(); }
+  Promise.resolve().then(()=>{ const e=document.getElementById('fnx-o-am'); if(e && _finOv().classList.contains('on')) e.focus(); });
+  /* ещё раз после вызывающего: finPayPlan, finOwnerOp и др. дописывают сумму и счёт своим таймером (40 мс) */
   setTimeout(()=>{ finOpAccCheck(); finOpMonthWarn(); },40);
 }
 /* Запись в месяц, прибыль которого уже распределена, эту прибыль меняет — говорим до записи, а не после
