@@ -208,5 +208,9 @@ select t_fe('E5: совладелец без имени — «Совладеле
 select t_fe('повторный перенос — ни одного нового конверта', public.fin_envelopes_seed() = 0);
 select t_fe('вошедший перенос сам не запускает', not has_function_privilege('authenticated', 'public.fin_envelopes_seed()', 'execute'));
 
+-- старые данные E5 убираем и проверку настроек снова делаем проверенной: дальше заглушка — как боевая база
+reset role;
+delete from public.fin_settings where agency_id = 'e5000000-0000-0000-0000-0000000000a5';
+alter table public.fin_settings validate constraint fin_settings_pct_chk;
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
