@@ -10,8 +10,8 @@
    Отпускание решает гнездо, а не точка: тендер t1 — гнездо перед съёмкой (t2 0, t4 1024, t5 2048), а событие drop — у самого
    низа колонки (по точке был бы конец, 3072) → место (0 + 1024) / 2 = 512, «Сегодня» — t2, t1, t4, t5.
    Фильтр «Проекты» уводит с доски дела агентства — t1, t2, t5, t7, t9: пять тающих копий. «Мой день»: план — съёмка и
-   запуск (2), «Можно взять» — тендер (1), «Поставил я — другим» — 7 строк; без подписи под заголовком (6д-3) его видимая часть
-   ≈ 385 px при строках 73–108 px и зазорах 10 — попадают 5: лесенкой появляются 2 + 1 + 5 = 8 (невидимые не анимируются).
+   запуск (2), «Можно взять» — тендер (1), «Поставил я — другим» — 7 строк, всего 10;
+   часть «Поставил я» уходит под прокрутку: видимые появляются лесенкой, скрытые — нет.
    1280×800: обёртка 1280 − 248 − 52 = 980 px < 600 + 380 + 16 = 996 — «Мой день» столбиком, листается целиком, раздел стоит.
    Телефон 390 px и низкое окно 1440×520 — раскладка прежняя: у колонок своей прокрутки нет.
    Прокрутка с центра (6д-2): доска 5 × 250 + 4 × 18 = 1322 px при видимых 1140 — вбок до 182 px. Колёсико на 120 над
@@ -134,8 +134,11 @@ async function open(b, opts) {
   ok('через 0,4 с копий и бегунка нет', await page.evaluate(() => !document.querySelector('.op-mo-out,.op-thumb')));
   await page.evaluate(() => opScope('all')); await page.waitForTimeout(400);
   const ent = await page.evaluate(async () => { opSetView('day'); await new Promise(r => setTimeout(r, 0));
-    return { rows: Array.from(document.querySelectorAll('.op-prow,.op-trow')).filter(r => r.getAnimations().length).length, thumb: !!document.querySelector('.op-vseg .op-thumb') }; });
-  ok('открыли «Мой день» — 8 видимых строк появляются лесенкой, подсветка «Доска» → «Мой день» переезжает', ent.rows === 8 && ent.thumb, ent);
+    const rows = Array.from(document.querySelectorAll('.op-prow,.op-trow')).map(r => { const b = r.getBoundingClientRect(), c = r.closest('.op-box-b').getBoundingClientRect();
+      return { vis: b.bottom > c.top && b.top < c.bottom, an: r.getAnimations().length > 0 }; });
+    return { all: rows.length, vis: rows.filter(r => r.vis).length, bad: rows.filter(r => r.vis !== r.an).length, thumb: !!document.querySelector('.op-vseg .op-thumb') }; });
+  ok('открыли «Мой день» — все 10 строк (план 2 + взять 1 + поставил 7): видимые появляются лесенкой, скрытые прокруткой — нет; подсветка «Доска» → «Мой день» переезжает',
+    ent.all === 10 && ent.vis >= 3 && ent.vis < 10 && ent.bad === 0 && ent.thumb, ent);
   await page.waitForTimeout(600);
 
   console.log('[М] «Мой день» во всю высоту');
@@ -163,6 +166,26 @@ async function open(b, opts) {
     ok(name + ': раскладка прежняя — у колонок своей прокрутки нет, обёртка не прибита к высоте раздела', g.lane === 'visible' && !g.fix, g);
     await page.context().close();
   }
+
+  console.log('[О] мгновенный перенос: смена статуса, проверка, без сети');
+  ({ page, errs } = await open(b));
+  const inCol = (id, c) => page.evaluate(([id, c]) => !!document.querySelector('.op-lane[data-cid="' + c + '"] .op-card[data-tid="' + id + '"]'), [id, c]);
+  let go = await page.evaluate(() => { window.__ioWait = new Promise(z => { window.__ioGo = z; }); window.__mv = opMove('t2', 'c5', null); return true; });
+  await page.waitForTimeout(50);
+  const doneNow = await inCol('t2', 'c5');
+  await page.evaluate(async () => { window.__ioWait = null; window.__ioGo(); await window.__mv; }); await page.waitForTimeout(100);
+  ok('акт бросили в «Готово» — он там сразу (не спрятан как старая сделанная) и после ответа базы', doneNow && await inCol('t2', 'c5'), [doneNow, await inCol('t2', 'c5')]);
+  await page.evaluate(async () => { await opMove('t2', 'c4', null); }); await page.waitForTimeout(100);
+  ok('на проверку перенос не рисуется заранее — акт остался в «Готово»', await inCol('t2', 'c5'));
+  await page.evaluate(async () => { window.__ioFail = 1; window.__loadFail = 1; await opMove('t2', 'c1', null); window.__ioFail = 0; window.__loadFail = 0; }); await page.waitForTimeout(100);
+  ok('без сети: запись и перечитывание не прошли — акт на прежнем месте, в «Готово»', await inCol('t2', 'c5') && !(await inCol('t2', 'c1')));
+  const tm = await page.evaluate(async () => { await opMove('t3', 'c3', null); const t = OP.tasks.find(x => x.id === 't3'); return { st: t.status, timer: !!t.timer_started }; });
+  ok('контент-план (проект) перенесли «В работу» — у карточки сразу идёт таймер (путь проекта пишет его в копию)', tm.st === 'active' && tm.timer, tm);
+  const q = await page.evaluate(async () => { window.__placeWait = new Promise(z => { window.__pGo = z; }); const a = opMove('t1', 'c2', null); const b2 = opMove('t1', 'c1', null);
+    await new Promise(r => setTimeout(r, 0)); window.__placeWait = null; window.__pGo(); await a; await new Promise(r => setTimeout(r, 200)); return __calls.filter(c => c[0] === 'place' && c[1] === 't1').map(c => c[2]).join(); });
+  ok('второй перенос, пока база кладёт первый, не теряется: тендер в «Сегодня», затем обратно в Inbox', q === 'c2,c1', q);
+  ok('ошибок на странице нет', errs.length === 0, errs);
+  await page.context().close();
 
   console.log('[Р] «меньше движения»');
   ({ page, errs } = await open(b, { reducedMotion: 'reduce' }));

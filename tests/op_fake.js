@@ -44,11 +44,11 @@ function OP_FAKE(now) {
     const COLS = OP_TASK_COLS.replace(/\([^)]*\)/g, '').split(',').map(x => x.trim()).filter(Boolean);
     const rowOf = t => { const o = {}; COLS.forEach(k => { if (k in t) o[k] = t[k]; }); return cp(o); };
     Object.assign(OP_IO, {
-      async load() { __calls.push(['load']); return Object.assign(cp({ cols: db.cols, dirs: db.dirs, team: db.team, day: db.day }), { tasks: db.tasks.map(rowOf) }); },
-      async loadTasks() { __calls.push(['loadTasks']); return db.tasks.map(rowOf); },
+      async load() { __calls.push(['load']); if (window.__loadFail) throw new Error('Failed to fetch'); return Object.assign(cp({ cols: db.cols, dirs: db.dirs, team: db.team, day: db.day }), { tasks: db.tasks.map(rowOf) }); },
+      async loadTasks() { __calls.push(['loadTasks']); if (window.__loadFail) throw new Error('Failed to fetch'); return db.tasks.map(rowOf); },
       async addAgency(row) { __calls.push(['addAgency', row]); const t = T('n' + db.tasks.length, Object.assign({}, row, { visibility: row.visibility || 'participants' }));
         if (row.board_column_id) t.status = colOf(row.board_column_id).status; db.tasks.push(t); return rowOf(t); },
-      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); const t = db.tasks.find(x => x.id === id), had = t.timer_started, hadPlan = t.timer_plan_sec || null; Object.assign(t, jsonb(patch));
+      async updAgency(id, patch) { __calls.push(['updAgency', id, patch]); if (window.__ioWait) await window.__ioWait; if (window.__ioFail) throw new Error('Failed to fetch'); const t = db.tasks.find(x => x.id === id), had = t.timer_started, hadPlan = t.timer_plan_sec || null; Object.assign(t, jsonb(patch));
         if (patch.board_column_id) { const was = t.status; t.status = colOf(patch.board_column_id).status;
           if (t.status === 'done' && was !== 'done') t.completed_at = new Date(OP.nowOverride).toISOString(); else if (t.status !== 'done') t.completed_at = null; }   /* как trg_task_completed */
         /* как project_tasks_time: таймер — только «В работе», запускает ответственный (timer_by), идущий не перезапускается */
@@ -61,7 +61,8 @@ function OP_FAKE(now) {
         return rowOf(t); },
       async place(id, col, pos) { __calls.push(['place', id, col, pos]); if (window.__placeWait) await window.__placeWait; if (window.__placeFail) throw new Error('planner_place_forbidden');
         const t = db.tasks.find(x => x.id === id); t.board_column_id = col; t.board_pos = pos; return { id, board_column_id: col, board_pos: pos }; },
-      async moveProject(t, status) { __calls.push(['moveProject', t.id, status]); const x = db.tasks.find(y => y.id === t.id); x.status = status;
+      async moveProject(t, status) { __calls.push(['moveProject', t.id, status]); if (window.__ioWait) await window.__ioWait; const x = db.tasks.find(y => y.id === t.id); x.status = status;
+        if (status === 'active' && !t.timer_started) { t.timer_started = x.timer_started = new Date(OP.nowOverride).toISOString(); }   /* как tTaskMove: таймер пишется в переданную задачу */
         x.board_column_id = db.cols.find(c => c.status === status).id; },
       async dayAdd(taskId, day, pos) { __calls.push(['dayAdd', taskId, day]); const d = { task_id: taskId, day, pos };   /* ключ (user_id, task_id) — upsert */
         db.day = db.day.filter(x => x.task_id !== taskId); db.day.push(d); return d; },
