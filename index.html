@@ -26033,6 +26033,30 @@ function clFsSync(){
   var lb=document.getElementById('cl-fs-lbl'); if(lb) lb.textContent=on?'Свернуть':'Экран';
 }
 if(!window._clFsBound){ window._clFsBound=1; document.addEventListener('fullscreenchange',clFsSync); document.addEventListener('webkitfullscreenchange',clFsSync); }
+/* ═══ Полный экран: Esc сначала закрывает окно ═══
+   В полном экране браузер сам забирает Esc и выходит из него — открытое окно остаётся, и нужен второй Esc.
+   Где браузер позволяет (Chrome, Edge, Opera — Keyboard Lock API), на время полного экрана Esc забираем себе:
+   он закрывает верхнее окно или список, как везде в кабинете; закрывать нечего — выходим из полного экрана.
+   Долгое нажатие Esc браузер оставляет за собой: выйти можно всегда. Где API нет (Safari, Firefox) — как было. */
+let _fsEscLocked = false, _fsEscSnap = null;
+const fsEscOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function fsEscSync(){
+  const kb = navigator.keyboard;
+  if(!kb || typeof kb.lock!=='function'){ _fsEscLocked = false; return; }
+  if(fsEscOn()){ try{ Promise.resolve(kb.lock(['Escape'])).then(() => { _fsEscLocked = fsEscOn(); }, () => { _fsEscLocked = false; }); }catch(_){ _fsEscLocked = false; } }
+  else { _fsEscLocked = false; try{ kb.unlock(); }catch(_){} }
+}
+/* что открыто поверх страницы — окна, списки, всплывашки: по их числу видно, закрыл ли Esc хоть что-то */
+const fsEscLayers = () => document.querySelectorAll('[id^="ov-"].on,#cmdk.on,#drawer.on,.open,.dp-pop,.kbp-pop').length;
+function fsEscExit(){ const ex = document.exitFullscreen || document.webkitExitFullscreen; if(!ex) return;
+  try{ const r = ex.call(document); if(r && r.catch) r.catch(() => {}); }catch(_){} }
+if(!window._fsEscBound){ window._fsEscBound = 1;
+  document.addEventListener('fullscreenchange', fsEscSync); document.addEventListener('webkitfullscreenchange', fsEscSync);
+  /* до всех обработчиков — запомнить, что было открыто; после всех — если Esc ничего не закрыл и фокус не сдвинулся, выйти */
+  window.addEventListener('keydown', e => { _fsEscSnap = (e.key==='Escape' && _fsEscLocked && fsEscOn()) ? { n:fsEscLayers(), a:document.activeElement } : null; }, true);
+  window.addEventListener('keydown', e => { const s = _fsEscSnap; _fsEscSnap = null; if(!s || e.key!=='Escape' || e.defaultPrevented) return;
+    setTimeout(() => { if(fsEscOn() && fsEscLayers()>=s.n && document.activeElement===s.a) fsEscExit(); }, 0); });
+}
 /* ═══════════ Конструктор шапки проекта ═══════════
    Вкладки и кнопки переставляются и скрываются внутри самого проекта.
    Раскладка лежит в projects.ui_tabs: {order:[ключи], hidden:[ключи]};
@@ -41539,7 +41563,8 @@ _MODALS.forEach(id=>{
   el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
   new MutationObserver(()=>{
     const open=el.classList.contains('on');
-    if(open&&_lastOpen!==el){_focusReturn=document.activeElement;_lastOpen=el;setTimeout(()=>{const f=_focusables(el);if(f.length)f[0].focus();},45);}
+    /* поле, с которого начинают, окно называет само (data-autofocus); нет такого — первый элемент окна */
+    if(open&&_lastOpen!==el){_focusReturn=document.activeElement;_lastOpen=el;setTimeout(()=>{const a=el.querySelector('[data-autofocus]');if(a&&a.offsetParent!==null){a.focus();return;}const f=_focusables(el);if(f.length)f[0].focus();},45);}
     else if(!open&&_lastOpen===el){_lastOpen=null;if(_focusReturn&&_focusReturn.focus){try{_focusReturn.focus();}catch(_){}}}
   }).observe(el,{attributes:true,attributeFilter:['class']});
 });
@@ -47866,8 +47891,10 @@ function finOpOpen(kind,plan){
     +'<button class="fnv-btn" onclick="finOpSave(1)">Записать и ещё одну</button>'
     +'<button class="fnv-btn primary" onclick="finOpSave()">Записать</button></span></div></div>');
   finOpAccCheck(); finOpMonthWarn();
-  /* фокус — в сумму: после общего «первый элемент окна» (_MODALS, 45 мс), иначе он уводил фокус на кнопку «Пришло» */
-  setTimeout(()=>{ const e=document.getElementById('fnx-o-am'); if(e) e.focus(); finOpAccCheck(); finOpMonthWarn(); },60);
+  /* фокус — в сумму сразу. Общий код окон (через 45 мс) по data-autofocus ставит его туда же; сам он срабатывает не всегда:
+     окно открыто поверх другого или закрыто и открыто заново в одном такте (finClose → finOpOpen) */
+  { const e=document.getElementById('fnx-o-am'); if(e) e.focus(); }
+  setTimeout(()=>{ finOpAccCheck(); finOpMonthWarn(); },40);
 }
 /* Запись в месяц, прибыль которого уже распределена, эту прибыль меняет — говорим до записи, а не после
    (декабрь распределили 13-го, а 4 000 000 за «Видео» записали позже, 2026-12-13) */
@@ -52131,7 +52158,7 @@ function fnvOpBody(){
   const fl = (l, body, hint, wide) => '<div class="fnv-of'+(wide ? ' wide' : '')+'"><label class="fnx-fl">'+l+'</label>'+body+(hint!=null ? '<div class="fnv-s fnv-of-h" id="'+hint+'"></div>' : '')+'</div>';
   const usd = _fnvOpCur==='usd';
   const am = '<div class="fnv-oam"><label class="fnx-fl" for="fnx-o-am">Сумма</label><div class="fnv-oam-r">'
-    +'<input class="fnv-oam-i amt fnv-n" id="fnx-o-am" inputmode="'+(usd ? 'decimal' : 'numeric')+'" placeholder="0" autocomplete="off" oninput="finAmtFmt(this);fnvOpLive()">'
+    +'<input class="fnv-oam-i amt fnv-n" id="fnx-o-am" data-autofocus inputmode="'+(usd ? 'decimal' : 'numeric')+'" placeholder="0" autocomplete="off" oninput="finAmtFmt(this);fnvOpLive()">'
     +'<span class="fnv-oam-u">'+(usd ? '$' : 'сум')+'</span><span class="fnv-seg2 fnv-ocur"><button type="button" data-c="uzs"'+(usd ? '' : ' class="on"')+' onclick="fnvOpCur(\'uzs\')">сум</button>'
     +'<button type="button" data-c="usd"'+(usd ? ' class="on"' : '')+' onclick="fnvOpCur(\'usd\')">$</button></span></div></div>';
   let f = fl('Дата', dateField('fnx-o-dt', finToday(), null, 'finOpMonthWarn()'));
