@@ -30,7 +30,8 @@
          «Получаем · 2» «+21 000 000 в месяц»: Chaqqon.agency, MATRAS PREMIER. День — «1 · числа».
      [С] следующий — с хвостом долгов (как «Кто должен»): у Видео — «1 ноя · просрочен» (не оплачен ни ноябрь, ни декабрь),
          у MATRAS — «1 ноя · частично» (в ноябре 5 из 15 млн), у остальных — «1 янв · следующий». Разовый платёж со сроком
-         20 ноября без оплаты — «20 ноя · просрочен».
+         20 ноября без оплаты — «20 ноя · просрочен». Месячное правило на 5-е, заведённое 13 декабря (без «с какого»),
+         — «5 дек · просрочен» (действует с декабря; оплат нет). Разовый платёж 2021 года остальных строк не меняет.
      [М] «Каждый месяц»: Приходит +21 000 000, Уходит −6 250 000, Остаётся +14 750 000; календарь «Декабрь ·
          сегодня 13-е»: 1-е — и платим, и получаем, 13-е — сегодня.
      [Ш] в шапке «Собрать из своих данных» и «Новый платёж»; у строк «Изменить». Только просмотр — ничего из этого.
@@ -40,6 +41,7 @@
          и отдельно «20 янв»; подписи меток не пересекаются.
      [С] квартальный налог 3 000 000 с 10 января (в декабре его нет): колонка «Декабрь» — «—», разница +3 000 000,
          Уйдёт −6 250 000 − 3 000 000 = −9 250 000 «на 3 000 000 больше, чем в декабре»; правки правил нет — «Ничего не изменено».
+         Квартальный налог 3 000 000, бывший 10 декабря, в январе не повторяется: Уйдёт −6 250 000 «на 3 000 000 меньше».
      [Чт] только просмотр: поля сумм неактивны, «убрать» нет, внизу одна кнопка «Закрыть».
      [С] «План на январь 2027»; плитки Придёт в январе +21 000 000 «как в декабре», Уйдёт в январе −6 250 000
          «как в декабре», Останется +14 750 000 «как в декабре»; лента: 31 день, выходных 10 (2–3, 9–10, 16–17,
@@ -149,6 +151,12 @@ const flat = s => String(s || '').replace(/\s/g, '');
   ok('[$] центы не теряются: $10,50 → 131 250 сум, «$10,50 по курсу 12 500 на 01.12.2026»',
     !!O3.cent && O3.cent.a === 131250 && O3.cent.n === '$10,50 по курсу 12 500 на 01.12.2026', O3.cent);
   ok('[Н] два Enter подряд, пока запись в пути, — одна строка', O3.dbl === 1, O3.dbl);
+  const TH = await page.evaluate(async () => { let n = 0; window.tFinSaveOp = () => { n++; throw new Error('нет связи'); };
+    finOpOpen('expense'); const e = document.getElementById('fnx-o-am'); e.value = '1 000'; e.dispatchEvent(new Event('input', { bubbles: true }));
+    finOpSave(); await new Promise(r => setTimeout(r, 30));
+    const dis = Array.from(document.querySelectorAll('#ov-fin .modal-f button')).some(b => b.disabled);
+    finOpSave(); await new Promise(r => setTimeout(r, 30)); finClose(); window.tFinSaveOp = async () => ({}); return { n, dis }; });
+  ok('[Н] запись упала сразу (ошибка вызова) — кнопки снова активны, следующая попытка уходит', TH.n === 2 && !TH.dis, TH);
   ok('[Н] Enter в поле суммы записывает: 700 000', O3.enter === 700000, O3.enter);
   ok('[Н] «Записать и ещё одну»: записано 300 000, форма снова открыта — расход, карта, 11.12.2026, сумма пустая',
     O3.again.saved === 300000 && O3.again.open && O3.again.am === '' && O3.again.kind === 'expense' && O3.again.ac === 'card' && O3.again.dt === '2026-12-11', O3.again);
@@ -186,6 +194,16 @@ const flat = s => String(s || '').replace(/\s/g, '');
     const out = { n: tj(r && r.querySelector('.fnv-pr-n')), img: document.querySelectorAll('#ov-fin img[src="x"]').length };
     finClose(); window.FINP = p0; return out; });
   ok('[С] разовый платёж со сроком 20 ноября без оплаты — «20 ноя просрочен»', OV.n === '20 ноя просрочен', OV);
+  const BN = await page.evaluate(() => { const p0 = window.FINP; const tj = e => e ? Array.from(e.querySelectorAll('.fnv-c2 > *')).map(x => x.textContent.trim()).filter(Boolean).join(' ') : '';
+    const rows = () => Array.from(document.querySelectorAll('#ov-fin .fnv-prow')).map(x => x.querySelector('.fnx-r-t').textContent + ':' + tj(x.querySelector('.fnv-pr-n')));
+    finPlanList(); const base = rows(); finClose();
+    window.FINP = p0.concat([{ id: 'pn', flow: 'out', title: 'Новая аренда', amount: 500000, every: 'month', day_of_month: 5, created_at: '2026-12-13T08:00:00Z' },
+      { id: 'pold', flow: 'out', title: 'Старый разовый', amount: 100, every: 'once', due_date: '2021-01-10' }]);
+    finPlanList(); const r = rows(); finClose(); window.FINP = p0;
+    return { nw: r.filter(x => /^Новая аренда/.test(x))[0], same: base.every(b => r.indexOf(b) >= 0), base, r }; });
+  ok('[С] месячное правило, заведённое 13 декабря на 5-е, — «5 дек просрочен» (не сентябрь: правило действует с декабря, как в «Кто должен»)',
+    BN.nw === 'Новая аренда:5 дек просрочен', BN.nw);
+  ok('[С] разовый платёж 2021 года не меняет строки остальных правил', BN.same, BN);
   ok('название из базы не исполняется: <img onerror> — текстом', OV.img === 0 && !(await page.evaluate(() => window.__x)), OV);
 
   /* ═══ следующий месяц ═══ */
@@ -258,6 +276,14 @@ const flat = s => String(s || '').replace(/\s/g, '');
     finClose(); window.FINP = p0; return out; });
   ok('[С] квартальный налог 3 000 000 впервые в январе: в декабре «—», разница +3 000 000; Уйдёт −9 250 000 «на 3 000 000 больше, чем в декабре»; правила не менялись',
     QT.c === '—' && QT.d === '+3 000 000' && !QT.chg && QT.o === '−9250000' && QT.s === 'на 3 000 000 больше, чем в декабре' && /^Ничего не изменено/.test(QT.st), QT);
+  const QD = await page.evaluate(() => { const p0 = window.FINP;
+    window.FINP = p0.concat([{ id: 'pq2', flow: 'out', title: 'Налог декабрьский', amount: 3000000, every: 'quarter', day_of_month: 10, starts_on: '2026-12-10' }]);
+    finNextOpen(); const k = Array.from(document.querySelectorAll('#ov-fin .fnv-mk .fnv-kc'))[1];
+    const out = { o: k.querySelector('.fn2-big').textContent.replace(/\s/g, ''), s: k.querySelector('.fnv-ks').textContent.replace(/\s+/g, ' ').trim(),
+      rows: document.querySelectorAll('#ov-fin .fnv-nrow').length };
+    finClose(); window.FINP = p0; return out; });
+  ok('[С] квартальный налог 3 000 000 был 10 декабря и в январе не повторяется: Уйдёт −6 250 000 «на 3 000 000 меньше, чем в декабре», строк 5',
+    QD.o === '−6250000' && QD.s === 'на 3 000 000 меньше, чем в декабре' && QD.rows === 5, QD);
   const NR = await page.evaluate(() => { const me = window.__me;
     window.__me = { id: 'u4', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true } } };
     finNextOpen(); const out = { dis: Array.from(document.querySelectorAll('#ov-fin .fnv-nrow input')).every(i => i.disabled), x: document.querySelectorAll('#ov-fin .fnv-nr-x').length,

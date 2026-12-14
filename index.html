@@ -16185,7 +16185,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 #ov-fin .fnv-oam-r{display:flex;align-items:baseline;gap:10px;margin-top:6px}
 #ov-fin .fnv-oam-i{flex:0 1 auto;field-sizing:content;min-width:1ch;max-width:100%;width:auto;padding:0;border:0;background:none;outline:none;color:var(--txt-1);font:700 var(--fnv-amt-fs)/1.1 var(--fnv-num);letter-spacing:-.02em}
 #ov-fin .fnv-oam-i:focus,#ov-fin .fnv-oam-i:focus-visible{outline:none;box-shadow:none}
-#ov-fin .fnv-oam-i::placeholder{color:var(--txt-4,var(--txt-3))}
+#ov-fin .fnv-oam-i::placeholder{color:var(--txt-3)}
 #ov-fin .fnv-oam-u{font-size:var(--fs-5);color:var(--txt-3)}
 #ov-fin .fnv-ocur{align-self:center;margin-left:auto}
 /* операция: поля */
@@ -16286,7 +16286,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 #ov-fin .fnv-nr-x svg{width:var(--fnv-ic-s);height:var(--fnv-ic-s)}
 #ov-fin .fnv-nx-st{display:inline-flex;align-items:center;gap:8px;font-size:var(--fnv-fs-m);color:var(--txt-2)}
 #ov-fin .fnv-nx-st .fnv-n{font-weight:600}
-@media(max-width:1100px){ #ov-fin .fnv-opg{grid-template-columns:1fr} #ov-fin .fnv-opa{position:static} }
+@media(max-width:1100px){ #ov-fin .fnv-opg{grid-template-columns:1fr} #ov-fin .fnv-opa{position:static} #ov-fin .fnv-rm-l{display:none} }   /* уже 1100 — на ленте сумма, подпись в title */
 @media(max-width:760px){
   #ov-fin .fnv-ogs{display:grid;grid-template-columns:1fr 1fr} #ov-fin .fnv-ofs{grid-template-columns:1fr}
   #ov-fin .fnv-keys{display:none} #ov-fin .modal.fnv-opm>.modal-f,#ov-fin .modal.fnv-nxm>.modal-f{flex-wrap:wrap}
@@ -47984,7 +47984,9 @@ function finOpSave(again){
   const keep={ k, dt:row.op_date, ac:acc, cur:_fnvOpCur };
   _fnvOpBusy=true;
   const bs=document.querySelectorAll('#ov-fin .fnv-opm .modal-f button'); bs.forEach(b=>{ b.disabled=true; });
-  window.tFinSaveOp(row).then(()=>{ toast('Записано'); finClose();
+  /* синхронная ошибка вызова — тоже отказ записи: замок и кнопки освобождает тот же finally */
+  let sv; try{ sv=Promise.resolve(window.tFinSaveOp(row)); }catch(e){ sv=Promise.reject(e); }
+  sv.then(()=>{ toast('Записано'); finClose();
       const p=_finReload();
       /* заново — только если за это время не открыли другое окно */
       if(again) Promise.resolve(p).catch(()=>{}).then(()=>{ const o=_finOv(); if(o && o.classList.contains('on')) return;
@@ -50091,7 +50093,10 @@ function finNextOpen(){
   const plans=(_FP()||[]).filter(p=>p&&!p.archived_at&&p.every!=='once'&&finPlanDates(p,NP.from,NP.to).length);
   if(!plans.length){ toast('В '+NP.inLabel+' по правилам платежей ничего не повторяется'); return; }
   const names={}; ((typeof PROJECTS!=='undefined'?PROJECTS:[])||[]).forEach(p=>{ if(p&&p.id!=null) names[String(p.id)]=p.name||''; });
-  window._FINNEXT={ P:NP,
+  /* «как в этом месяце» — по всем действующим повторяющимся правилам с датой в этом месяце, а не только по строкам окна */
+  const base={ i:0, o:0 }; (_FP()||[]).filter(p=>p&&!p.archived_at&&p.every!=='once'&&finPlanDates(p,CP.from,CP.to).length)
+    .forEach(p=>{ base[p.flow==='in'?'i':'o']+=Math.round(Number(p.amount)||0); });
+  window._FINNEXT={ P:NP, base:base,
     rows:plans.map(p=>({ id:p.id, flow:p.flow, title:finPlanName({plan:p,title:p.title}),
       sub:[p.category||(p.flow==='in'?'поступление':'расход'), (p.project_id!=null&&names[String(p.project_id)])||''].filter(Boolean).join(' · '),
       date:finPlanDates(p,NP.from,NP.to)[0]||'', who:String(p.counterparty||'').trim()||p.title||'—',
@@ -52045,8 +52050,8 @@ const FNV_IC_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const FNV_IC_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 /* ——— Новая операция ——— */
-let _fnvOpCur = 'uzs';
-let _fnvOpBusy = false;   // запись операции в пути: второй клик или Enter не дают второй строки   // в чём вводят сумму: 'uzs' или 'usd' (пересчёт по курсу ЦБ на дату операции, в базу — сумы)
+let _fnvOpCur = 'uzs';   // в чём вводят сумму: 'uzs' или 'usd' (пересчёт по курсу ЦБ на дату операции, в базу — сумы)
+let _fnvOpBusy = false;   // запись операции в пути: второй клик или Enter не дают второй строки
 const fnvOpFx = d => fn2FxPick(window.FINFX, String(d||finToday()).slice(0,10));   // { day, rate } — последний курс ЦБ не позже даты
 const fnvOpRate = d => { const x = fnvOpFx(d); return x ? x.rate : 0; };
 /* доллары — с центами: «10,50» — это $10.50, а не $11 (округляем только итог в сумах) */
@@ -52057,6 +52062,7 @@ function fnvOpAmt(id){ id = id||'fnx-o-am'; if(_fnvOpCur!=='usd') return _finAmt
 function fnvOpCur(c){ _fnvOpCur = c==='usd' ? 'usd' : 'uzs';
   document.querySelectorAll('#ov-fin .fnv-ocur button').forEach(b => b.classList.toggle('on', b.dataset.c===_fnvOpCur));
   const u = document.querySelector('#ov-fin .fnv-oam-u'); if(u) u.textContent = _fnvOpCur==='usd' ? '$' : 'сум';
+  ['fnx-o-am','fnx-o-it'].forEach(id => { const e = document.getElementById(id); if(e) e.inputMode = _fnvOpCur==='usd' ? 'decimal' : 'numeric'; });   // в $ — с запятой для центов
   fnvOpLive(); const e = document.getElementById('fnx-o-am'); if(e) e.focus(); }
 /* Enter в поле формы — «Записать». Списки и подборщики ловят Enter сами (preventDefault) — их не трогаем. */
 function fnvOpKey(e){
@@ -52125,7 +52131,7 @@ function fnvOpBody(){
   const fl = (l, body, hint, wide) => '<div class="fnv-of'+(wide ? ' wide' : '')+'"><label class="fnx-fl">'+l+'</label>'+body+(hint!=null ? '<div class="fnv-s fnv-of-h" id="'+hint+'"></div>' : '')+'</div>';
   const usd = _fnvOpCur==='usd';
   const am = '<div class="fnv-oam"><label class="fnx-fl" for="fnx-o-am">Сумма</label><div class="fnv-oam-r">'
-    +'<input class="fnv-oam-i amt fnv-n" id="fnx-o-am" inputmode="numeric" placeholder="0" autocomplete="off" oninput="finAmtFmt(this);fnvOpLive()">'
+    +'<input class="fnv-oam-i amt fnv-n" id="fnx-o-am" inputmode="'+(usd ? 'decimal' : 'numeric')+'" placeholder="0" autocomplete="off" oninput="finAmtFmt(this);fnvOpLive()">'
     +'<span class="fnv-oam-u">'+(usd ? '$' : 'сум')+'</span><span class="fnv-seg2 fnv-ocur"><button type="button" data-c="uzs"'+(usd ? '' : ' class="on"')+' onclick="fnvOpCur(\'uzs\')">сум</button>'
     +'<button type="button" data-c="usd"'+(usd ? ' class="on"' : '')+' onclick="fnvOpCur(\'usd\')">$</button></span></div></div>';
   let f = fl('Дата', dateField('fnx-o-dt', finToday(), null, 'finOpMonthWarn()'));
@@ -52140,7 +52146,7 @@ function fnvOpBody(){
       : '<input class="fnx-in" id="fnx-o-cp" placeholder="Нурислам">'); }
   if(k==='expense') f += fl('Кому', finWhoField('fnx-o-cp', '', '', 'Сотрудник, подрядчик, поставщик'));
   if(['loan_in','loan_repay','lend_out','lend_in'].indexOf(k)>=0) f += fl(k==='loan_in'||k==='loan_repay' ? 'Кому должны' : 'Кто должен', '<input class="fnx-in" id="fnx-o-cp" placeholder="Имя или организация">');
-  if(k==='loan_repay') f += fl('Из них проценты<span id="fnv-o-itu">'+(usd ? ', $' : '')+'</span>', '<input class="fnx-in fnv-n" id="fnx-o-it" inputmode="numeric" placeholder="0" oninput="finAmtFmt(this);fnvOpLive()">');
+  if(k==='loan_repay') f += fl('Из них проценты<span id="fnv-o-itu">'+(usd ? ', $' : '')+'</span>', '<input class="fnx-in fnv-n" id="fnx-o-it" inputmode="'+(usd ? 'decimal' : 'numeric')+'" placeholder="0" oninput="finAmtFmt(this);fnvOpLive()">');
   if(k==='prepay'){ f += fl('Период с', dateField('fnx-o-pf', '')); f += fl('по', dateField('fnx-o-pt', '')); }
   /* Форма открыта по плану: что закроет запись — или что этот вид план не закрывает */
   const pl = FIN_OP.plan, plan = pl ? '<div class="fnx-warn fnx-plan-n">'+escH(_finPlanLinkOk(pl, k)
@@ -52163,10 +52169,12 @@ function fnvPlanList(){
   const names = {}; ((typeof PROJECTS!=='undefined' ? PROJECTS : [])||[]).forEach(p => { if(p && p.id!=null) names[String(p.id)] = p.name||''; });
   const live = P.filter(p => !p.archived_at), ended = p => p.every!=='once' && p.ends_on && String(p.ends_on).slice(0,10)<t;
   /* следующий платёж — по той же доске, что «30 дней» и дашборд: оплаты без отметки плана уже разнесены (fn2Alloc) */
-  const A = fn2Alloc(P, X.ops||[], fn2Win(_finMonthOff(0), t));
-  /* с хвостом долгов (fn2Win, как «Кто должен»): неоплаченное прошлых месяцев — «просрочен», а не «не ждём»; разовый — с его даты */
-  const W = fn2Win(_finMonthOff(0), t), dues = live.filter(p => p.every==='once' && p.due_date).map(p => String(p.due_date).slice(0,10)).concat([W.from]).sort();
-  const board = finPlanBoard(live, A.ops, { from:dues[0], to:finPlus(t, 400) }).items;
+  const W = fn2Win(_finMonthOff(0), t), A = fn2Alloc(P, X.ops||[], W);
+  /* повторяющиеся — с хвостом долгов (fn2Win) и не раньше месяца, с которого правило действует (_fn2Born), как «Кто должен»:
+     неоплаченное прошлых месяцев — «просрочен»; разовый — сам по себе, по своей дате (иначе старый разовый растягивал окно всем) */
+  const rec = live.filter(p => p.every!=='once'), one = live.filter(p => p.every==='once' && p.due_date);
+  const board = finPlanBoard(rec, A.ops, { from:W.from, to:finPlus(t, 400) }).items.filter(i => i.date>=_fn2Born(i.plan||{}, W.floor))
+    .concat(...one.map(p => { const d = String(p.due_date).slice(0,10); return finPlanBoard([p], A.ops, { from:d, to:d }).items; }));
   const next = {}; board.slice().sort((a,b) => String(a.date).localeCompare(String(b.date))).forEach(i => { if(i.status!=='done' && !next[i.planId]) next[i.planId] = i; });
   const day = p => p.every==='once' ? String(p.due_date||'').slice(8,10) : p.every==='month' ? String(p.day_of_month||'') : String(p.starts_on||'').slice(8,10)||String(p.day_of_month||'');
   const row = p => { const out = p.flow==='out', n = next[p.id], nd = n ? n.date : '';
@@ -52221,7 +52229,7 @@ function fnvPlanList(){
    Сумма следующего месяца — прямо в поле: отличается от нынешней — правило «change», совпадает — «same»;
    «убрать» — «drop», ещё раз — вернуть. Сохранение — прежнее finNextSave: правило меняется с того месяца и дальше. */
 const FNV_RIB_GAP = 5;   // дней: ближе — одна метка (подпись шириной до --fnv-rm-w не наезжает на соседнюю)
-function _fnvNextT(){ const N = window._FINNEXT; let i0 = 0, o0 = 0; N.rows.forEach(r => { if(r.flow==='in') i0 += r.cur; else o0 += r.cur; });   // база — этот месяц
+function _fnvNextT(){ const N = window._FINNEXT, b = N.base||{ i:0, o:0 }, i0 = b.i, o0 = b.o;   // база — этот месяц по всем правилам (и тем, что в следующем не повторятся)
   const t = _finNextTotals(); return { i0, o0, r0:i0-o0, i1:t.inSum, o1:t.outSum, r1:t.rest }; }
 const _fnvNextA = r => r.mode==='drop' ? 0 : r.mode==='change' ? Math.round(Number(r.neu)||0) : r.amount;
 function _fnvNextTiles(){
