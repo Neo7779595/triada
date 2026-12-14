@@ -10,8 +10,8 @@
    Отпускание решает гнездо, а не точка: тендер t1 — гнездо перед съёмкой (t2 0, t4 1024, t5 2048), а событие drop — у самого
    низа колонки (по точке был бы конец, 3072) → место (0 + 1024) / 2 = 512, «Сегодня» — t2, t1, t4, t5.
    Фильтр «Проекты» уводит с доски дела агентства — t1, t2, t5, t7, t9: пять тающих копий. «Мой день»: план — съёмка и
-   запуск (2), «Можно взять» — тендер (1), «Поставил я — другим» — 7 строк, в его видимую часть (≈ 340 px при строках
-   73–108 px и зазорах 10) попадают 4: лесенкой появляются 2 + 1 + 4 = 7 (невидимые не анимируются).
+   запуск (2), «Можно взять» — тендер (1), «Поставил я — другим» — 7 строк; без подписи под заголовком (6д-3) его видимая часть
+   ≈ 385 px при строках 73–108 px и зазорах 10 — попадают 5: лесенкой появляются 2 + 1 + 5 = 8 (невидимые не анимируются).
    1280×800: обёртка 1280 − 248 − 52 = 980 px < 600 + 380 + 16 = 996 — «Мой день» столбиком, листается целиком, раздел стоит.
    Телефон 390 px и низкое окно 1440×520 — раскладка прежняя: у колонок своей прокрутки нет.
    Прокрутка с центра (6д-2): доска 5 × 250 + 4 × 18 = 1322 px при видимых 1140 — вбок до 182 px. Колёсико на 120 над
@@ -44,6 +44,19 @@ async function open(b, opts) {
   console.log('[С] счётчик задач');
   const bar = await page.evaluate(() => Array.from(document.querySelectorAll('.op-ind .op-sbar i')).map(i => { const r = i.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
   ok('под числом — полоска статусов цветами: 33 · 13 · 7 · 13 px, каждый отрезок 4 px высотой', JSON.stringify(bar) === '[[33,4],[13,4],[7,4],[13,4]]', bar);
+
+  console.log('[Б] перенос — сразу, не дожидаясь базы');
+  const fast = await page.evaluate(async () => { let go; window.__placeWait = new Promise(z => { go = z; }); const p = opMove('t3', 'c2', null);
+    await new Promise(r => setTimeout(r, 0)); const now = !!document.querySelector('.op-lane[data-cid="c2"] .op-card[data-tid="t3"]');
+    window.__placeWait = null; go(); await p; return { now, after: !!document.querySelector('.op-lane[data-cid="c2"] .op-card[data-tid="t3"]') }; });
+  ok('контент-план перенесли в «Сегодня» — он там сразу, пока база ещё не ответила, и остаётся после ответа', fast.now && fast.after, fast);
+  const back = await page.evaluate(async () => { let go; window.__placeWait = new Promise(z => { go = z; }); window.__placeFail = 1; const p = opMove('t3', 'c1', null);
+    await new Promise(r => setTimeout(r, 0)); const now = !!document.querySelector('.op-lane[data-cid="c1"] .op-card[data-tid="t3"]');
+    window.__placeWait = null; go(); await p; window.__placeFail = 0; await new Promise(r => setTimeout(r, 50));
+    return { now, after: !!document.querySelector('.op-lane[data-cid="c2"] .op-card[data-tid="t3"]') }; });
+  ok('база отказала — карточка, сразу вставшая в Inbox, вернулась в «Сегодня»', back.now && back.after, back);
+  await page.evaluate(async () => { await opMove('t3', 'c1', null); }); await page.waitForTimeout(400);
+  ok('вернули контент-план в Inbox последним: тендер, акт, контент-план', (await order('c1')) === 't1,t2,t3', await order('c1'));
 
   console.log('[Ф] доска во всю высоту раздела');
   let g = await page.evaluate(() => { const c = document.getElementById('content-ag'), w = c.querySelector('.op-wrap');
@@ -122,7 +135,7 @@ async function open(b, opts) {
   await page.evaluate(() => opScope('all')); await page.waitForTimeout(400);
   const ent = await page.evaluate(async () => { opSetView('day'); await new Promise(r => setTimeout(r, 0));
     return { rows: Array.from(document.querySelectorAll('.op-prow,.op-trow')).filter(r => r.getAnimations().length).length, thumb: !!document.querySelector('.op-vseg .op-thumb') }; });
-  ok('открыли «Мой день» — 7 видимых строк появляются лесенкой, подсветка «Доска» → «Мой день» переезжает', ent.rows === 7 && ent.thumb, ent);
+  ok('открыли «Мой день» — 8 видимых строк появляются лесенкой, подсветка «Доска» → «Мой день» переезжает', ent.rows === 8 && ent.thumb, ent);
   await page.waitForTimeout(600);
 
   console.log('[М] «Мой день» во всю высоту');

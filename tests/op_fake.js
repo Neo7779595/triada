@@ -59,7 +59,7 @@ function OP_FAKE(now) {
         else if (t.timer_started) t.timer_by = me;
         if (!t.timer_started) { t.timer_by = null; t.timer_plan_sec = null; }
         return rowOf(t); },
-      async place(id, col, pos) { __calls.push(['place', id, col, pos]); if (window.__placeFail) throw new Error('planner_place_forbidden');
+      async place(id, col, pos) { __calls.push(['place', id, col, pos]); if (window.__placeWait) await window.__placeWait; if (window.__placeFail) throw new Error('planner_place_forbidden');
         const t = db.tasks.find(x => x.id === id); t.board_column_id = col; t.board_pos = pos; return { id, board_column_id: col, board_pos: pos }; },
       async moveProject(t, status) { __calls.push(['moveProject', t.id, status]); const x = db.tasks.find(y => y.id === t.id); x.status = status;
         x.board_column_id = db.cols.find(c => c.status === status).id; },

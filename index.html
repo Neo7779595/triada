@@ -55141,7 +55141,7 @@ function opIndHTML(c){
     +'<div class="op-pop-l">'+row('wait','Ожидание',c.wait,'',OP_ST_C.wait)+row('active','В работе',c.active,'',OP_ST_C.active)+row('review','На утверждении',c.review,'',OP_ST_C.review)
     +row('done','Готово за неделю',c.done,'',OP_ST_C.done)+'</div><div class="op-pop-sep"></div>'
     +'<div class="op-pop-l">'+row('over','Просрочено',c.over,'over')+row('today','Срок сегодня',c.today,'today')+row('proj','Задачи проектов',c.proj)+row('ag','Дела агентства',c.ag)+'</div>'
-    +'<span class="op-pop-f">Нажмите строку — на доске останутся только эти задачи. Ещё раз — фильтр снят.</span></div>';
+    +'</div>';
   const fl={wait:'Ожидание',active:'В работе',review:'На утверждении',done:'Готово за неделю',over:'Просрочено',today:'Срок сегодня',proj:'Задачи проектов',ag:'Дела агентства'}[OP.flt];
   return '<div class="op-ind-w"><button type="button" class="op-ind" aria-expanded="'+OP.ind+'" onclick="opIndToggle()" aria-label="Всего '+c.all+' '+_plural(c.all,'задача','задачи','задач')+', '+c.open+' открытых, '+c.over+' просрочено">'
     +'<span class="op-ind-n"><span><b data-pop="ind:'+c.all+'">'+c.all+'</b><small>'+_plural(c.all,'задача','задачи','задач')+'</small></span>'+opSbar(c)+'</span>'
@@ -55259,7 +55259,7 @@ document.addEventListener('click',function(e){ if(!OP.ind&&!OP.dd&&!OP.cm) retur
 document.addEventListener('keydown',function(e){ if(e.key!=='Escape'||!(OP.ind||OP.dd||OP.cm)) return; const ind=OP.ind, dd=OP.dd, cm=OP.cm;
   if(opCloseFloats()){ e.stopPropagation(); const b=cm?document.querySelector('#content-ag .op-lh-m[data-cm="'+CSS.escape(cm)+'"]'):ind?document.querySelector('#content-ag .op-ind'):document.querySelector('#content-ag .op-dd>.op-btn[onclick*="\''+dd+'\'"]'); if(b) b.focus(); } },true);
 function opIndToggle(){ OP.ind=!OP.ind; OP.dd=''; OP.cm=''; opPaint(); }
-function opFlt(k){ OP.flt=OP.flt===k?'':k; opPaint(); }
+function opFlt(k){ OP.flt=OP.flt===k?'':k; OP.ind=false; opPaint(); }               /* выбрали — окошко закрывается, доска уже отфильтрована */
 function opScope(k){ OP.scope=k; opPaint(); }
 function opDd(k){ OP.dd=OP.dd===k?'':k; OP.ind=false; OP.cm=''; opPaint(); }
 function opSet(k,v){ if(['fProj','fWho','fDir','fPri','fDue'].indexOf(k)<0) return; OP[k]=v; OP.dd=''; opPaint(); }
@@ -55288,12 +55288,10 @@ function opDragStart(e,id){ if(e.defaultPrevented) return;                      
   OP.drag=String(id); try{ e.dataTransfer.setData('text/plain',String(id)); e.dataTransfer.effectAllowed='move'; }catch(_){}
   const el=e.target.closest&&e.target.closest('.op-card'); if(!el) return; el.classList.add('drag'); OP.dragH=el.offsetHeight;
   requestAnimationFrame(()=>{ if(OP.drag===String(id)&&el.isConnected) el.classList.add('drag-out'); }); }   /* картинку переноса браузер уже снял — оригинал прячем, место держит гнездо */
-function opDragEnd(e){ document.querySelectorAll('.op-lane.over').forEach(x=>x.classList.remove('over')); OP.drag=null;
-  if(OP.dropping) return;                                                         /* кладём: до ответа базы карточка — в гнезде, не в старой колонке */
-  opDragUnhide(); opPhClear(); }
+function opDragEnd(e){ document.querySelectorAll('.op-lane.over').forEach(x=>x.classList.remove('over')); OP.drag=null; opDragUnhide(); opPhClear(); }
 function opDragUnhide(){ document.querySelectorAll('#content-ag .op-card.drag,#content-ag .op-card.drag-out').forEach(x=>x.classList.remove('drag','drag-out')); }
 /* доска перерисовалась посреди переноса мышью (реальное время) — оригинал снова «ушёл» */
-function opDragKeep(){ const id=OP.dropping||OP.drag; if(!id) return; const c=document.querySelector('#content-ag .op-card[data-tid="'+CSS.escape(id)+'"]'); if(c) c.classList.add('drag','drag-out'); }
+function opDragKeep(){ const id=OP.drag; if(!id) return; const c=document.querySelector('#content-ag .op-card[data-tid="'+CSS.escape(id)+'"]'); if(c) c.classList.add('drag','drag-out'); }
 function opDragOver(e,colId){ if(!OP.drag) return; e.preventDefault(); const l=e.currentTarget; if(!l) return; l.classList.add('over');
   try{ e.dataTransfer.dropEffect='move'; }catch(_){}
   const b=l.querySelector('.op-lane-b'); if(!b) return; opPhPut(b,opDropIndex(l,e.clientY)); opEdgeScroll(b,e.clientY); }
@@ -55326,8 +55324,7 @@ async function opDrop(e,colId){ e.preventDefault(); const lane=e.currentTarget; 
   if(ph&&lane&&lane.contains(ph)){ let n=ph.nextElementSibling; while(n&&!(n.classList.contains('op-card')&&!n.classList.contains('drag'))) n=n.nextElementSibling;   /* куда показало гнездо — туда и кладём */
     before=n?n.dataset.tid:null; OP.moFrom={k:'c:'+id,r:ph.getBoundingClientRect()}; }                              /* и летит карточка оттуда же */
   else before=lane?opDropIndex(lane,e.clientY):null;
-  OP.dropping=String(id);
-  try{ await opMove(id,colId,before); } finally{ OP.dropping=null; opDragUnhide(); opPhClear(); if(OP.moFrom&&OP.moFrom.k==='c:'+id) OP.moFrom=null; } }
+  try{ await opMove(id,colId,before); } finally{ opDragUnhide(); opPhClear(); if(OP.moFrom&&OP.moFrom.k==='c:'+id) OP.moFrom=null; } }
 /* смена статуса дела агентства — время работы и утверждения, как в проекте: рабочий таймер идёт только «В работе» */
 function opStatusPatch(t,st,plan){ const now=opNow(), p={};
   /* дело агентства: время и отметки старта считает база (20261214150000) — шлём только «запустить/остановить» */
@@ -55342,15 +55339,17 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
   const pos=opPosBefore(col.id,beforeId,t.id), same=String(t.board_column_id||'')===String(col.id);
   if(same){ const l=opLaneTasks(col.id), i=l.indexOf(t), nx=l[i+1]; if((nx?String(nx.id):null)===(beforeId==null?null:String(beforeId))){ OP.busy[id]=false; return; } }   /* отпустили на то же место */
   if(!same&&!o.noGate){ const miss=opGateMiss(t,col,null,false,opCol(t.board_column_id)); if(miss.length){ OP.busy[id]=false; opPaint(); opGateSay(t,col,miss); return; } }   /* условия входа — карточка на месте */
-  const was=t.board_column_id;
-  try{
-    if(col.status===t.status){ const r=await OP_IO.place(t.id,col.id,pos); t.board_column_id=r&&r.board_column_id||col.id; t.board_pos=r&&r.board_pos!=null?r.board_pos:pos; }
+  const was=t.board_column_id, t0=Object.assign({},t);
+  /* сразу на месте: карточка встаёт туда, куда её положили, не дожидаясь базы; база отказала — всё как было (перечитываем) */
+  if(col.status===t0.status||(col.status!=='review'&&t0.status!=='review')){ t.board_column_id=col.id; t.board_pos=pos; t.status=col.status; opPaint(); }
+  try{                                                                            /* к базе — с тем, что было до переноса (t0) */
+    if(col.status===t0.status){ const r=await OP_IO.place(t.id,col.id,pos); t.board_column_id=r&&r.board_column_id||col.id; t.board_pos=r&&r.board_pos!=null?r.board_pos:pos; }
     else if(col.status==='review'){ throw new Error('На проверку задача уходит из её окна: там выбирают проверяющего'); }
-    else if(t.status==='review'){ throw new Error('С утверждения задачу снимает решение проверяющего — в её окне или кнопкой в Telegram'); }
-    else if(t.project_id){ await OP_IO.moveProject(t,col.status); t.status=col.status;
+    else if(t0.status==='review'){ throw new Error('С утверждения задачу снимает решение проверяющего — в её окне или кнопкой в Telegram'); }
+    else if(t.project_id){ await OP_IO.moveProject(t0,col.status); t.status=col.status;
       /* статус сменили — база поставила карточку в конец первой колонки статуса; если её бросили в другую колонку или между карточками — ставим, куда бросили */
       const first=OP.cols.find(c=>c.status===col.status); if((first&&String(first.id)!==String(col.id))||beforeId){ const r=await OP_IO.place(t.id,col.id,pos); t.board_column_id=r.board_column_id; t.board_pos=r.board_pos; } else t.board_column_id=first?first.id:col.id; }
-    else { const patch=Object.assign({board_column_id:col.id,board_pos:pos},opStatusPatch(t,col.status));   /* таймер работы — как в проекте (opStatusPatch) */
+    else { const patch=Object.assign({board_column_id:col.id,board_pos:pos},opStatusPatch(t0,col.status));   /* таймер работы — как в проекте (opStatusPatch) */
       const r=await OP_IO.updAgency(t.id,patch); Object.assign(t,r); }
     opMvNote(t,was);
     if(!o.noAuto) await opAuRun(opTaskById(t.id)||t,was,t.board_column_id);      /* правила колонок — после подтверждённого переноса */
@@ -56362,14 +56361,14 @@ function opTgBtnHTML(){ const s=opTgCur();
     +'onclick="opTgToggle()">'+OP_IC_TG+'Утренняя сводка · <b class="'+(on?'on':'')+'">'+(s.err?'?':on?'вкл':'выкл')+'</b></button>'; }
 const OP_IC_TG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>';
 function opDayHTML(){ const plan=opPlan(), tk=opTake(), given=opGiven();
-  const left='<section class="op-box op-day-plan"><div class="op-box-h"><h2>План на сегодня</h2><span class="op-box-r"><span class="op-box-s">только задачи, где ответственный — вы</span>'+opTgBtnHTML()+'</span></div>'
+  const left='<section class="op-box op-day-plan"><div class="op-box-h"><h2>План на сегодня</h2><span class="op-box-r">'+opTgBtnHTML()+'</span></div>'
     +'<div class="op-box-b" data-plscroll="day:plan">'+(plan.length?plan.map((r,i)=>opPlanRowHTML(r,i,plan.filter(x=>x.why!=='done').length)).join(''):'<div class="op-empty">На сегодня пусто: просроченные и со сроком сегодня попадут сюда сами, остальное — «+» справа или ☀ на доске</div>')+'</div></section>';
-  const take='<section class="op-box"><h2>Можно взять</h2><div class="op-box-sub"><span class="op-box-s">вчера не успели и ваши задачи со сроком позже</span>'
+  const take='<section class="op-box"><h2>Можно взять</h2><div class="op-box-sub"><span></span>'
     +(tk.missed.length||tk.later.length?'<button type="button" class="op-btn op-all" onclick="opDayAll()">Добавить всё</button>':'')+'</div><div class="op-box-b" data-plscroll="day:take">'
     +(tk.missed.length?'<div class="op-grp warn">Вчера не успели · '+tk.missed.length+'</div>'+tk.missed.map(x=>opTakeRowHTML(x.t,x.was)).join(''):'')
     +(tk.later.length?'<div class="op-grp">Срок позже · '+tk.laterN+'</div>'+tk.later.map(t=>opTakeRowHTML(t,'')).join(''):'')
     +(!tk.missed.length&&!tk.later.length?'<div class="op-empty">Больше взять нечего</div>':'')+'</div></section>';
-  const giv='<section class="op-box"><h2>Поставил я — другим</h2><div class="op-box-s">статус обновляется сам, когда ответственный работает в проекте</div>'
+  const giv='<section class="op-box"><h2>Поставил я — другим</h2>'
     +'<div class="op-box-b" data-plscroll="day:given">'+(given.length?given.map(opGivenRowHTML).join(''):'<div class="op-empty">Вы пока никому не ставили задач</div>')+'</div></section>';
   return '<div class="op-day">'+left+'<div class="op-day-side">'+take+giv+'</div></div>'; }
 
@@ -56601,20 +56600,20 @@ function opStatsHTML(){ opStLoad(); const st=OP.st||{};
   const dlt=s.ontime==null||s.ontimePrev==null||per==='all'?'':(s.ontime===s.ontimePrev?' · как в прошлые '+per+' дн':' · '+(s.ontime>s.ontimePrev?'↑ ':'↓ ')+Math.abs(s.ontime-s.ontimePrev)+' п.п. к прошлым '+per+' '+_plural(Number(per),'дню','дням','дням'));
   const tile=(cls,k,v,sub,vc)=>'<section class="op-st-tile'+(cls?' '+cls:'')+'"><div class="op-st-k">'+k+'</div><div class="num op-st-v'+(vc?' '+vc:'')+'">'+v+'</div><div class="op-st-s">'+sub+'</div></section>';
   const tiles='<div class="op-st-tiles">'+tile('acc','Сделано '+escH(perW),s.done,'проекты '+s.doneP+' · агентство '+s.doneA)
-    +tile('','Вовремя',s.ontime==null?'—':s.ontime+'%','из сделанных со сроком'+dlt)
-    +tile('','Просрочено сейчас',s.over,'открытых задач со сроком в прошлом',s.over?'over':'')
-    +tile('','Время в работе',opStHrs(s.secP+s.secA),'проекты '+opStHrs(s.secP)+' · агентство '+opStHrs(s.secA)+' — идёт в KPI отдельными строками')+'</div>';
+    +tile('','Вовремя',s.ontime==null?'—':s.ontime+'%',dlt.replace(/^ · /,''))
+    +tile('','Просрочено сейчас',s.over,'',s.over?'over':'')
+    +tile('','Время в работе',opStHrs(s.secP+s.secA),'проекты '+opStHrs(s.secP)+' · агентство '+opStHrs(s.secA))+'</div>';
   const mx=Math.max(1,...s.wd), wdH='<section class="op-st-rt op-st-wd"><div class="op-st-k">Когда успеваете · по дням недели</div><div class="op-st-wdb" aria-hidden="true">'
     +s.wd.map(v=>'<i class="'+(v===mx&&v>0?'on':'')+'" style="height:'+Math.max(6,Math.round(OP_STAT_WD_PX*v/mx))+'px"></i>').join('')+'</div><div class="op-st-wdl">'
     +s.wd.map((v,i)=>'<span>'+OP_STAT_WD[i]+' <b class="op-st-n">'+v+'</b></span>').join('')+'</div></section>';
   const rt=(k,v,sub)=>'<section class="op-st-rt"><div class="op-st-k">'+k+'</div><div class="num op-st-v2">'+v+'</div><div class="op-st-s">'+sub+'</div></section>';
-  const rhythm='<div class="op-st-row">'+rt('Создано',s.created,'из них уже сделано '+s.createdDone)+rt('До выполнения',plFmtDur(s.median),'медиана: от создания до «Готово»')
-    +rt('Серия',s.streak+' '+_plural(s.streak,'день','дня','дней'),'подряд хоть одна задача сделана · лучшая — '+s.best)+wdH+'</div>';
+  const rhythm='<div class="op-st-row">'+rt('Создано',s.created,'из них уже сделано '+s.createdDone)+rt('До выполнения',plFmtDur(s.median),'медиана')
+    +rt('Серия',s.streak+' '+_plural(s.streak,'день','дня','дней'),'лучшая — '+s.best)+wdH+'</div>';
   const pc=(a,b)=>a+b+' <span class="op-st-mut">· '+a+' / '+b+'</span>', ph=(a,b)=>opStHrs(a+b)+' <span class="op-st-mut">· '+opStHrs(a).replace(' ч','')+' / '+opStHrs(b).replace(' ч','')+'</span>';
   const row=p=>'<tr><th scope="row"><div class="op-st-who">'+opAvHTML(p.id)+escH(p.name)+'</div></th><td class="op-st-n">'+pc(p.doneP,p.doneA)+'</td><td class="op-st-n r">'+(p.ontime==null?'—':p.ontime+'%')+'</td>'
     +'<td class="op-st-n r'+(p.over>=OP_STAT_OVER_HOT?' over':'')+'">'+p.over+'</td><td class="op-st-n">'+ph(p.secP,p.secA)+'</td><td class="op-st-n r">'+p.active+'</td></tr>';
   const foot=mgr&&!who?'<tfoot><tr><th scope="row">Команда</th><td class="op-st-n">'+pc(s.doneP,s.doneA)+'</td><td class="op-st-n r">'+(s.ontime==null?'—':s.ontime+'%')+'</td><td class="op-st-n r">'+s.over+'</td><td class="op-st-n">'+ph(s.secP,s.secA)+'</td><td class="op-st-n r">'+s.active+'</td></tr></tfoot>':'';
-  const table='<section class="op-box"><div class="op-box-h"><h2>По людям</h2><span class="op-box-s">сотрудник видит только свою строку; владелец и директор — всю команду</span></div>'
+  const table='<section class="op-box"><div class="op-box-h"><h2>По людям</h2></div>'
     +'<div class="op-st-tw"><table class="op-st-t"><colgroup><col style="width:24%"><col style="width:20%"><col style="width:12%"><col style="width:12%"><col style="width:20%"><col style="width:12%"></colgroup><thead><tr><th scope="col">Сотрудник</th><th scope="col">Сделано · проекты / агентство</th><th scope="col" class="r">Вовремя</th><th scope="col" class="r">Просрочено</th><th scope="col">Время · проекты / агентство</th><th scope="col" class="r">Сейчас в работе</th></tr></thead>'
     +'<tbody>'+(s.ppl.length?s.ppl.map(row).join(''):'<tr><td colspan="6" class="op-empty">Нет сотрудников</td></tr>')+'</tbody>'+foot+'</table></div></section>';
   const bars=(h,list,cls)=>{ const m=Math.max(1,...list.map(x=>x.v)); return '<section class="op-box op-st-bars"><h2>'+h+'</h2>'+(list.length?list.map(x=>'<div class="op-st-bar"><span>'+escH(x.n)+'</span><i class="'+cls+'" aria-hidden="true"><b style="width:'+Math.round(100*x.v/m)+'%"></b></i><span class="op-st-n">'+x.v+'</span></div>').join(''):'<div class="op-empty">За '+(per==='all'?'всё время':pl)+' ничего не сделано</div>')+'</section>'; };
@@ -56642,12 +56641,14 @@ function opMoBox(el){ const c=el.closest('.op-lane-b,.op-box-b,.op-day'); let r=
 function opMoHit(r,v){ return r.bottom>v.top&&r.top<v.bottom&&r.right>v.left&&r.left<v.right; }
 function opMoSnap(host){ const w=host&&host.querySelector(':scope>.op-wrap'); const from=OP.moFrom; OP.moFrom=null;
   if(!w||!opMoOn()) return null;
-  const s={view:w.dataset.opv||'',flip:new Map(),els:new Map(),clip:new Map(),run:new Map(),pop:new Set(),thumb:new Map()};
+  const s={view:w.dataset.opv||'',flip:new Map(),els:new Map(),clip:new Map(),run:new Map(),pop:new Set(),prun:new Map(),thumb:new Map()};
   w.querySelectorAll('[data-flip]').forEach(el=>{ const r=el.getBoundingClientRect(); if(!r.width||!r.height) return; const k=el.dataset.flip; s.flip.set(k,r); s.els.set(k,el); s.clip.set(k,opMoBox(el));
     /* ещё проявляется — новая копия продолжит с того же места (две перерисовки подряд не обрывают появление) */
     const an=el.getAnimations().find(a=>a.playState==='running'&&a.effect&&a.effect.getKeyframes().some(f=>f.opacity!=null));
     if(an) s.run.set(k,{kf:an.effect.getKeyframes().map(f=>({offset:f.offset,opacity:f.opacity,transform:f.transform})),t:an.effect.getTiming(),ct:an.currentTime}); });
-  w.querySelectorAll('[data-pop]').forEach(el=>s.pop.add(el.dataset.pop));
+  w.querySelectorAll('[data-pop]').forEach(el=>{ const k=el.dataset.pop; s.pop.add(k);
+    const an=el.getAnimations().find(a=>a.playState==='running'&&a.effect);              /* ещё «откликается» — продолжит с того же места */
+    if(an) s.prun.set(k,{kf:an.effect.getKeyframes().map(f=>({offset:f.offset,opacity:f.opacity,transform:f.transform})),t:an.effect.getTiming(),ct:an.currentTime}); });
   w.querySelectorAll('[data-thumb]').forEach(el=>{ const t=el.parentElement&&el.parentElement.querySelector(':scope>.op-thumb');   /* бегунок ещё едет — новый поедет оттуда, где он сейчас */
     s.thumb.set(el.dataset.thumb,(t||el).getBoundingClientRect()); });
   if(from) s.flip.set(from.k,from.r);                                              /* карточку опустили мышью — летит от гнезда */
@@ -56682,7 +56683,9 @@ function opMoPlay(s){ const w=document.querySelector('#content-ag>.op-wrap'); if
     g.classList.add('op-mo-ghost'); g.style.cssText='position:fixed;margin:0;left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;clip-path:inset('+ct+'px '+cr+'px '+cb+'px '+cl+'px)';
     layer.appendChild(g); g.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.96)'}],{duration:OP_MO.out,easing:'ease-in',fill:'forwards'}); });
   if(layer){ const l=layer; setTimeout(()=>l.remove(),OP_MO.out+60); }
-  w.querySelectorAll('[data-pop]').forEach(el=>{ if(s.pop.has(el.dataset.pop)) return; const p=el.dataset.pop.split(':')[0];
+  w.querySelectorAll('[data-pop]').forEach(el=>{ const r=s.prun.get(el.dataset.pop);
+    if(r){ const t=r.t, n=el.animate(r.kf,{duration:t.duration,delay:t.delay,easing:t.easing,fill:t.fill}); n.currentTime=r.ct; return; }
+    if(s.pop.has(el.dataset.pop)) return; const p=el.dataset.pop.split(':')[0];
     if(p==='pop') el.animate(OP_MO_FLOAT,{duration:OP_MO.out,easing:E});
     else el.animate([{transform:'scale(.72)'},{transform:'scale(1.14)',offset:.55},{transform:'none'}],{duration:OP_MO.pop,easing:E}); }); }
 
