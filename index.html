@@ -16287,6 +16287,9 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 #ov-fin .fnv-nx-st{display:inline-flex;align-items:center;gap:8px;font-size:var(--fnv-fs-m);color:var(--txt-2)}
 #ov-fin .fnv-nx-st .fnv-n{font-weight:600}
 @media(max-width:1100px){ #ov-fin .fnv-opg{grid-template-columns:1fr} #ov-fin .fnv-opa{position:static} #ov-fin .fnv-rm-l{display:none} }   /* уже 1100 — на ленте сумма, подпись в title */
+/* «Следующий месяц» уже 1100 (планшет): колонки строк уже — иначе 6 колонок с отступами шире листа (на 768 — 777 из 730) */
+@media(max-width:1100px) and (min-width:761px){ #ov-fin .fnv-nxm{--fnv-nr-w:var(--fnv-col-d-ph);--fnv-col-a:var(--fnv-col-d);--fnv-nr-f:var(--fnv-col-ty);--fnv-nr-d:var(--fnv-col-d-ph)}
+  #ov-fin .fnv-nrow,#ov-fin .fnv-nth{gap:12px} }
 @media(max-width:760px){
   #ov-fin .fnv-ogs{display:grid;grid-template-columns:1fr 1fr} #ov-fin .fnv-ofs{grid-template-columns:1fr}
   #ov-fin .fnv-keys{display:none} #ov-fin .modal.fnv-opm>.modal-f,#ov-fin .modal.fnv-nxm>.modal-f{flex-wrap:wrap}
@@ -47895,6 +47898,7 @@ function finOpOpen(kind,plan){
      операция молча закрыла бы чужой план. */
   FIN_OP.plan = plan || null;
   _fnvOpCur='uzs';   // сумма — в сумах; «$» включают в самой форме (fnvOpCur)
+  _fnvOpCid=(window.crypto && crypto.randomUUID) ? crypto.randomUUID() : null;   // одна форма — одна операция
   /* новый вид (раздел 4): слева — что произошло и поля, справа — «Что запишется»; внизу — подсказки и две кнопки записи */
   _finShow('<div class="modal fnx-modal fnv-opm"><div class="modal-h"><h3>Новая операция</h3>'
     +'<p>сначала — что произошло с деньгами, остальное подстроится</p></div>'
@@ -48023,17 +48027,26 @@ function finOpSave(again){
   if(!window.tFinSaveOp){ toast('Нет соединения с базой'); return; }
   /* «Записать и ещё одну» — та же форма заново: вид, дата, счёт и валюта остаются, сумма и остальное — пустые */
   const keep={ k, dt:row.op_date, ac:acc, cur:_fnvOpCur };
-  _fnvOpBusy=true;
+  if(_fnvOpCid) row.id=_fnvOpCid;   // повтор той же формы — тот же id: база не даст второй строки
+  _fnvOpBusy=true; const my=++_fnvOpSeq; let late=false;
   const bs=document.querySelectorAll('#ov-fin .fnv-opm .modal-f button'); bs.forEach(b=>{ b.disabled=true; });
+  /* ответ не пришёл за 20 с — форму не держим запертой до перезагрузки: перечитываем базу (если строка успела записаться,
+     её увидит проверка дублей) и отпускаем кнопки; повтор с тем же id задвоить не может */
+  const hang=setTimeout(()=>{ if(my!==_fnvOpSeq || !_fnvOpBusy) return; late=true; _fnvOpBusy=false; bs.forEach(b=>{ b.disabled=false; });
+    _finReload(); toast('База не отвечает. Проверьте журнал, прежде чем записывать ещё раз'); }, 20000);
   /* синхронная ошибка вызова — тоже отказ записи: замок и кнопки освобождает тот же finally */
   let sv; try{ sv=Promise.resolve(window.tFinSaveOp(row)); }catch(e){ sv=Promise.reject(e); }
-  sv.then(()=>{ toast('Записано'); finClose();
+  sv.then(()=>{
+      /* ответ пришёл после «база не отвечает» — человек мог уйти в журнал: ничего не закрываем и форму заново не открываем */
+      if(late){ toast('Записано — ответ базы пришёл с опозданием'); _finReload(); return; }
+      toast('Записано'); finClose();
       const p=_finReload();
       /* заново — только если за это время не открыли другое окно */
       if(again) Promise.resolve(p).catch(()=>{}).then(()=>{ const o=_finOv(); if(o && o.classList.contains('on')) return;
         finOpOpen(keep.k); dpPick('fnx-o-dt', keep.dt); _finFill('fnx-o-ac', keep.ac); if(keep.cur==='usd') fnvOpCur('usd'); }); })
-    .catch(e=>toast('Не записалось: '+((e&&e.message)||e)))
-    .finally(()=>{ _fnvOpBusy=false; bs.forEach(b=>{ b.disabled=false; }); });
+    .catch(e=>{ if(e && e.code==='23505'){ toast('Эта операция уже записана'); _finReload(); if(!late) finClose(); return; }   // повтор после «не отвечает»
+      toast('Не записалось: '+((e&&e.message)||e)); })
+    .finally(()=>{ clearTimeout(hang); if(my!==_fnvOpSeq) return; _fnvOpBusy=false; bs.forEach(b=>{ b.disabled=false; }); });
 }
 function _finWho(id){ if(!id) return '';
   const me=(window.tMe&&window.tMe())||null; if(me&&me.id===id) return 'вами';
@@ -48043,7 +48056,8 @@ function _finWho(id){ if(!id) return '';
 /* ——— журнал ——— */
 let FIN_LOG={ acc:'', grp:'', q:'', v:true }; window.FIN_LOG=FIN_LOG;   // v — показывать отменённые
 function finLogOpen(acc){
-  FIN_LOG.acc = (acc&&typeof acc==='string')?acc:'';
+  /* «Отменённые» — снова видны при каждом открытии (отмена — часть истории); вид и поиск помнятся, как и до редизайна */
+  FIN_LOG.acc = (acc&&typeof acc==='string')?acc:''; FIN_LOG.v = true;
   /* Во весь экран: заголовок, фильтры и кнопки стоят на месте, прокручивается только список операций */
   /* новый вид (раздел 4): кнопки — в шапке справа; «Закрыть» — «× Esc» слева в шапке */
   _finShow('<div class="modal fnx-log fnx-logfull"><div class="modal-h"><h3>Журнал операций</h3>'
@@ -52093,14 +52107,28 @@ const FNV_IC_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 /* ——— Новая операция ——— */
 let _fnvOpCur = 'uzs';   // в чём вводят сумму: 'uzs' или 'usd' (пересчёт по курсу ЦБ на дату операции, в базу — сумы)
 let _fnvOpBusy = false;   // запись операции в пути: второй клик или Enter не дают второй строки
+let _fnvOpSeq = 0;        // номер попытки записи: замок снимает только своя, а не поздний ответ прежней
+let _fnvOpCid = null;     // id операции, заданный в форме: повтор после «база не отвечает» не задвоит строку (23505)
 const fnvOpFx = d => fn2FxPick(window.FINFX, String(d||finToday()).slice(0,10));   // { day, rate } — последний курс ЦБ не позже даты
 const fnvOpRate = d => { const x = fnvOpFx(d); return x ? x.rate : 0; };
 /* доллары — с центами: «10,50» — это $10.50, а не $11 (округляем только итог в сумах) */
 function fnvOpUsd(id){ const t = _finV(id).replace(/[\s\u00a0\u202f]/g,'').replace(',','.'); return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : 0; }
-const fnvUsdS = v => '$'+_finNum(Math.floor(v))+(Math.round(v*100)%100 ? ','+String(Math.round(v*100)%100).padStart(2,'0') : '');
+const fnvUsdS = v => '$'+_finGroup(Math.floor(v))+(Math.round(v*100)%100 ? ','+String(Math.round(v*100)%100).padStart(2,'0') : '');   // _finGroup: без режима «$» экрана
 /* сумма формы в сумах: в $ — по курсу на дату операции; нет курса — 0 */
 function fnvOpAmt(id){ id = id||'fnx-o-am'; if(_fnvOpCur!=='usd') return _finAmt(id); const r = fnvOpRate(_finV('fnx-o-dt')); return r ? Math.round(fnvOpUsd(id)*r) : 0; }
-function fnvOpCur(c){ _fnvOpCur = c==='usd' ? 'usd' : 'uzs';
+function fnvOpCur(c){ const to = c==='usd' ? 'usd' : 'uzs', from = _fnvOpCur;
+  /* уже набранную (или подставленную планом, резервом) сумму пересчитываем по курсу на дату операции: «10 000 000» сум
+     не становятся «$10 000 000». Нет курса — не переключаем (набранное не теряется). Туда и обратно без правки — ровно
+     то, что было: исходная строка хранится в data-src, пересчёт округлением её не сдвигает */
+  if(to!==from){ const r = fnvOpRate(_finV('fnx-o-dt'));
+    if(!r && ['fnx-o-am','fnx-o-it'].some(id => _finV(id))){ toast('Курса ЦБ на эту дату нет — сумму оставляем в '+(from==='usd' ? 'долларах' : 'сумах')); return; }
+    ['fnx-o-am','fnx-o-it'].forEach(id => { const e = document.getElementById(id); if(!e || !_finV(id)) return;
+      if(e.dataset.srcCur===to && e.dataset.conv===e.value){ e.value = e.dataset.src; delete e.dataset.src; delete e.dataset.srcCur; delete e.dataset.conv; return; }
+      const was = e.value;
+      if(to==='usd'){ const v = Math.round(_finAmt(id)/r*100)/100; e.value = fnvUsdS(v).slice(1); }
+      else { const v = Math.round(fnvOpUsd(id)*r); e.value = _finGroup(v); }
+      e.dataset.src = was; e.dataset.srcCur = from; e.dataset.conv = e.value; }); }
+  _fnvOpCur = to;
   document.querySelectorAll('#ov-fin .fnv-ocur button').forEach(b => b.classList.toggle('on', b.dataset.c===_fnvOpCur));
   const u = document.querySelector('#ov-fin .fnv-oam-u'); if(u) u.textContent = _fnvOpCur==='usd' ? '$' : 'сум';
   ['fnx-o-am','fnx-o-it'].forEach(id => { const e = document.getElementById(id); if(e) e.inputMode = _fnvOpCur==='usd' ? 'decimal' : 'numeric'; });   // в $ — с запятой для центов
@@ -52134,15 +52162,17 @@ function _fnvOpSum(){
   const mv = (id, dlt) => id ? ln(escH(nm(id)), '<span class="fnv-ow-was">'+_finNum(bal(id))+' →</span> '+_finSig(bal(id)+dlt)) : '';
   const g = K.grp, ic = g==='in' ? ['pos', FNV_IC_IN] : g==='out' ? ['neg', FNV_IC_OUT] : g==='mv' ? ['vio', FNV_IC_MV] : ['mut', FNV_IC_FIX];
   const ac = _finV('fnx-o-ac'), it = k==='loan_repay' ? fnvOpAmt('fnx-o-it') : 0;
-  let L = k==='transfer' ? mv(ac, -a)+mv(_finV('fnx-o-a2'), a) : mv(ac, K.money*a);
+  const nr = usd && !rate, dash = '<span class="fnv-s">—</span>';   // в $ без курса суммы в сумах неизвестны
+  let L = nr ? (ac ? ln(escH(nm(ac)), dash) : '')+(k==='transfer' && _finV('fnx-o-a2') ? ln(escH(nm(_finV('fnx-o-a2'))), dash) : '')
+    : k==='transfer' ? mv(ac, -a)+mv(_finV('fnx-o-a2'), a) : mv(ac, K.money*a);
   if(usd) L += rate ? ln(fnvUsdS(raw), _finNum(a)+' сум по курсу '+_fn2Rate(rate)+' на '+escH(_finDay(fx.day))) : ln(fnvUsdS(raw), '<span class="warn">нет курса ЦБ</span>');
   /* прибыль месяца — разница finMath с этой записью и без неё: трата из конверта, проценты займа — как в отчёте */
   const pnl = !!(K.rev || K.exp || K.oth || k==='loan_repay'), dP = pnl ? fnvOpPnl(k, a, d, ac, it) : 0;
-  L += ln('Прибыль '+PPD_MONF[mi], pnl && (dP || !a) ? fnvSg(dP) : '<span class="fnv-s">не меняется</span>');
+  L += ln('Прибыль '+PPD_MONF[mi], nr ? dash : pnl && (dP || !a) ? fnvSg(dP) : '<span class="fnv-s">не меняется</span>');
   const pj = _finV('fnx-o-pj'), pIn = { income:1, prepay:1 }, pOut = { expense:1, refund_out:1 };
   const pn = pj ? (((typeof PROJECTS!=='undefined' ? PROJECTS : [])||[]).filter(p => String(p.id)===pj)[0]||{}).name||'' : '';
   /* строка проекта — у тех видов, где есть поле «Проект» */
-  if(pIn[k] || pOut[k]) L += pj ? ln('P&L проекта · '+escH(pn), fnvSg(pIn[k] ? a : -a)) : ln('P&L проекта', '<span class="fnv-s">не меняется</span>');
+  if(pIn[k] || pOut[k]) L += pj ? ln('P&L проекта · '+escH(pn), nr ? dash : fnvSg(pIn[k] ? a : -a)) : ln('P&L проекта', '<span class="fnv-s">не меняется</span>');
   return '<div class="fnv-lbl">Что запишется</div><div class="fnv-ow-h"><span class="fnv-ai '+ic[0]+'">'+ic[1]+'</span><div><div class="fnv-ow-t">'+escH(K.l)+'</div><div class="fnv-ow-s fnv-s">'+escH(_fnvOpWhat(k, PPD_MONF[mi]))+'</div></div></div>'+L;
 }
 /* «Что запишется» и подсказки под полями — пересчёт на каждое изменение формы */
