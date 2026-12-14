@@ -381,6 +381,14 @@ create table if not exists public.fin_owners (
 alter table public.fin_owners enable row level security;
 alter table public.fin_accounts add column if not exists sort integer default 0;
 alter table public.fin_accounts add column if not exists created_at timestamptz default now();   -- в боевой базе есть (проверено 2026-12-13): загрузка сортирует sort, created_at
+-- колонки как в боевой базе (сверено 2026-12-14): нужны проверкам 20261214010000_fin_checks_sync
+alter table public.fin_ops add column if not exists account_to uuid;
+alter table public.fin_ops add column if not exists interest bigint not null default 0;
+alter table public.fin_settings add column if not exists close_day smallint not null default 1;
+alter table public.fin_settings add column if not exists reserve_target_months numeric not null default 3;
+-- только в заглушке: тесты до 20261214010000 пишут операции без счёта. В боевой базе счёт обязателен (fin_ops_transfer_shape),
+-- поэтому заглушка подставляет счёт-заглушку, а не снимает проверку: правила о переводах и счетах проверяются как в бою.
+alter table public.fin_ops alter column account_id set default '00000000-0000-0000-0000-0000000acc00';
 -- кто видит совладельцев — как в боевой базе (сверено 2026-12-13): владелец, директор, право «Расчёты с владельцами»
 create or replace function public.can_see_owners() returns boolean language sql stable security definer set search_path to 'public' as $$
   select case

@@ -185,9 +185,14 @@ insert into fin_owners (id, agency_id, name, share_pct) values
 insert into fin_accounts (id, agency_id, name, kind, is_reserve, purpose, sort) values
   ('e3000000-0000-0000-0000-0000000000c2', 'e3000000-0000-0000-0000-0000000000a3', 'Резерв', 'card', true, null, 1),
   ('e3000000-0000-0000-0000-0000000000c3', 'e3000000-0000-0000-0000-0000000000a3', 'Фонд резерва', 'card', false, 'reserve', 5);
+-- E5 (60 + 50 + 10 = 120%) — настройки, каких боевая база не примет (fin_settings_pct_chk, 20261214010000): переносу
+-- всё равно нельзя выдать больше 100%. Записываем их как старые данные — без проверки, и возвращаем её (NOT VALID: для новых строк действует).
+alter table public.fin_settings drop constraint if exists fin_settings_pct_chk;
 insert into fin_settings (agency_id, owners_pct, reserve_pct, charity_pct) values
   ('e3000000-0000-0000-0000-0000000000a3', 20, 10, 5), ('e4000000-0000-0000-0000-0000000000a4', 10, 0, 0),
   ('e1000000-0000-0000-0000-0000000000a1', 50, 50, 0), ('e5000000-0000-0000-0000-0000000000a5', 60, 50, 10);
+alter table public.fin_settings add constraint fin_settings_pct_chk check (reserve_pct >= 0 and charity_pct >= 0 and owners_pct >= 0
+  and reserve_pct + charity_pct + owners_pct <= 100) not valid;
 select t_fe('перенос: E3, E4, E5 получают конверты (4 + 3 + 2 = 9), у E1 конверты уже есть — не трогаем', public.fin_envelopes_seed() = 9);
 select t_fe('E3: А 12%, Б 8% (владельцам 20% по долям 60/40), Резерв 10% на счёт с назначением «резерв», Благотворительность 5% на обороте',
   (select string_agg(name || ':' || kind || ':' || pct::text || ':' || coalesce(account_id::text, owner_id::text, '-'), ',' order by sort)
