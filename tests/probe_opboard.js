@@ -77,9 +77,9 @@ const { NOW, OP_FAKE } = require('./op_fake');
   await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Мираншах")'); await page.click('.op-ind'); s = await S();
   ok('счётчик — по включённым фильтрам: у Мираншаха 5 (банк, съёмка, созвон, сторис, аренда) — проекты 2, агентство 3',
     s && /^Всегозадач5/.test(s.pop.replace(/ /g, '')) && /Задачипроектов2Делаагентства3/.test(s.pop.replace(/ /g, '')), s && s.pop);
-  await page.click('.op-foot'); await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Все")');
+  await page.click('.op-lane[data-cid="c4"] .op-lh-t'); await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Все")');
   await page.click('.op-chip'); await page.click('.op-ind'); s = await S();
-  await page.click('.op-foot'); s = await S();
+  await page.click('.op-lane[data-cid="c4"] .op-lh-t'); s = await S();
   ok('щелчок мимо закрывает окошко индикатора', s && !s.pop, s && s.pop);
   ok('плашку сняли — снова 3 · 2 · 2 · 1 · 2', s && s.lanes.map(l => l.cards.length).join('·') === '3·2·2·1·2', s && s.lanes.map(l => l.cards.length));
   await page.click('.op-ind'); await page.keyboard.press('Escape'); s = await S();

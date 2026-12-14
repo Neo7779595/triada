@@ -9105,9 +9105,11 @@ html.op-td-on .op-wrap{-webkit-user-select:none;user-select:none}
 .op-wrap .op-av{display:inline-flex;align-items:center;justify-content:center;width:var(--op-av);height:var(--op-av);border-radius:var(--r-sm);font:700 var(--op-fs-av)/1 var(--font);color:var(--pl-ink)}
 .op-wrap .op-add{display:flex;align-items:center;justify-content:center;height:var(--pl-h-ctl-s);border-radius:var(--pl-r-ctl);border:1px dashed var(--accent-line);background:none;color:var(--pl-acc);font:500 var(--fs-3)/1 var(--font);cursor:pointer}
 .op-wrap .op-empty{padding:18px 12px;text-align:center;color:var(--txt-3);font-size:var(--fs-2)}
-.op-wrap .op-foot{margin:0;color:var(--txt-3);font-size:var(--fs-2)}
 /* ——— колонка и блоки: содержимое — отдельным слоем; на широком экране он и листается ——— */
 .op-wrap .op-lane-b{position:relative;display:flex;flex-direction:column;gap:10px}
+.op-wrap .op-card{contain:layout paint style}                                    /* наведение и таймер перерисовывают только свою карточку */
+.op-wrap.op-scr .op-card,.op-wrap.op-scr .op-prow,.op-wrap.op-scr .op-trow{pointer-events:none}   /* пока листают — карточки под курсором не «загораются» */
+html.op-pan,html.op-pan *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
 .op-wrap .op-box-b{display:flex;flex-direction:column;gap:inherit}
 /* фиксированная раскладка (этап 6д): доска и «Мой день» — во всю высоту раздела; шапка, фильтры, заголовки колонок и блоков стоят,
    карточки и строки листаются внутри. Низкое окно или телефон — как раньше, листается весь раздел.
@@ -9115,7 +9117,8 @@ html.op-td-on .op-wrap{-webkit-user-select:none;user-select:none}
    столбиком и листаются вместе, шапка «Моего дня» при этом стоит */
 @media (min-width:861px) and (min-height:560px){
   .op-wrap.op-fix{height:100%;min-height:0;container:opw / inline-size}
-  .op-wrap.op-fix>.op-board{flex:1 1 0;min-height:0;align-items:stretch}
+  .op-wrap.op-fix>.op-board{flex:1 1 0;min-height:0;align-items:stretch;cursor:grab;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  .op-wrap.op-fix>.op-board .op-lane-b>.op-empty{cursor:inherit}
   .op-wrap.op-fix .op-lane{min-height:0} .op-wrap.op-fix .op-lane>:not(.op-lane-b){flex:none}   /* шапка, предупреждение о лимите и «+ Новая задача» не сжимаются */
   .op-wrap.op-fix .op-lane-b{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;
     margin:0 calc(-1 * var(--op-scr-x));padding:var(--op-scr-top) var(--op-scr-x) var(--op-scr-tail)}   /* место под тень и рамку фокуса карточки; хвост — чтобы последняя не липла к краю */
@@ -54672,7 +54675,7 @@ function renderPlanner(){
     if(document.querySelector('.dd-menu.dd-portal,.dd.open')&&typeof _closePops==='function') _closePops();
     old.className=nw.className; old.dataset.opv=nw.dataset.opv||''; old.replaceChildren(...nw.childNodes); }
   else host.replaceChildren(...tmp.childNodes);
-  opDragKeep();
+  opDragKeep(); opPanBind();
   queueMicrotask(()=>opMoPlay(mo));                                               /* после opPaint: прокрутка колонок и фокус уже на месте */
 }
 /* сообщения для экранного диктора; звук конца помидора — общий звук уведомлений кабинета */
@@ -55207,8 +55210,7 @@ function opLaneHTML(col,i){
     +(ts.length?ts.map(opCardHTML).join(''):'<div class="op-empty">'+(OP.flt||OP.q||OP.fProj||OP.fWho||OP.fDir||OP.fPri||OP.fDue||OP.scope!=='all'?'По фильтрам здесь пусто':'Перетащите задачу сюда')+'</div>')
     +(col.status==='done'?opOldHTML(col):'')+'</div>'
     +(opInbox()===col?'<button type="button" class="op-add" onclick="opNewTask(\''+j+'\')">+ Новая задача</button>':'')+'</section>'; }
-function opBoardHTML(){ return '<div class="op-board" data-plscroll="op-board">'+OP.cols.map(opLaneHTML).join('')+'</div>'
-  +'<p class="op-foot">Колонки — раскладка поверх статусов проекта. Перетащили карточку в колонку другого статуса — в проекте статус меняется тоже; поменяли статус в проекте — карточка сама переезжает в первую колонку этого статуса.</p>'; }
+function opBoardHTML(){ return '<div class="op-board" data-plscroll="op-board">'+OP.cols.map(opLaneHTML).join('')+'</div>'; }
 
 /* выход из кабинета или вход другого человека в этой вкладке: задачи, фильтры, меню, подсказки и подписка — прочь */
 function opForget(){ OP_IO.unwatch(OP.rt); OP.rt=null; OP.gen=(OP.gen||0)+1; OP.loaded=false; OP.loading=null; OP.err=''; OP.tasks=[]; OP.cols=[]; OP.day=[]; OP.team=[]; OP.dirs=[]; OP.uid=''; OP.tg=null; OP.tgLoading=''; OP.view=null; OP.today=''; OP.st=null; OP.stWho=''; OP.stKind=''; OP.stPer='30';
@@ -56683,6 +56685,44 @@ function opMoPlay(s){ const w=document.querySelector('#content-ag>.op-wrap'); if
   w.querySelectorAll('[data-pop]').forEach(el=>{ if(s.pop.has(el.dataset.pop)) return; const p=el.dataset.pop.split(':')[0];
     if(p==='pop') el.animate(OP_MO_FLOAT,{duration:OP_MO.out,easing:E});
     else el.animate([{transform:'scale(.72)'},{transform:'scale(1.14)',offset:.55},{transform:'none'}],{duration:OP_MO.pop,easing:E}); }); }
+
+/* ═══ Планёрка · прокрутка доски с центра ═══
+   Доска шире экрана — листать её вбок можно не только полосой внизу:
+   · колёсико над колонкой, где карточек меньше высоты (или над заголовком, «+ Новая задача») — доска едет вбок, сразу,
+     без плавного догоняния; над длинной колонкой колёсико листает её саму (её не трогаем — прокрутка браузера, без задержки);
+   · мышью схватили пустое место доски (не карточку, не кнопку) и тянут — доска едет вбок, колонка под курсором — вверх-вниз.
+   Слушатели колёсика — только на частях без своей прокрутки: длинные колонки браузер листает сам, не ожидая скрипта.
+   Пока что-то листается, карточки не ловят наведение (.op-scr) — прокрутка не перерисовывает тени и рамки. */
+const OP_PAN={slop:4,idle:140,line:16,fix:'(min-width:861px) and (min-height:560px)'};   /* fix — то же условие, что у фиксированной раскладки в стилях */
+function opPanFix(){ try{ return matchMedia(OP_PAN.fix).matches; }catch(_){ return false; } }
+function opPanBoard(){ const b=document.querySelector('#content-ag .op-wrap.op-fix>.op-board'); return b&&opPanFix()&&b.scrollWidth>b.clientWidth+1?b:null; }
+function opPanWheel(e){ if(e.ctrlKey||e.shiftKey) return; const b=opPanBoard(); if(!b) return;
+  const lb=e.target.closest&&e.target.closest('.op-lane-b'); if(lb&&lb.scrollHeight>lb.clientHeight+1) return;   /* длинная колонка — листается сама */
+  const d=(Math.abs(e.deltaY)>=Math.abs(e.deltaX)?e.deltaY:e.deltaX)*(e.deltaMode===1?OP_PAN.line:e.deltaMode===2?b.clientWidth:1); if(!d) return;
+  const l=b.scrollLeft; b.scrollLeft+=d; if(b.scrollLeft!==l) e.preventDefault(); }
+function opPanBind(){ const b=document.querySelector('#content-ag .op-wrap.op-fix>.op-board'); if(!b||b.dataset.pan) return; b.dataset.pan='1';
+  const on=el=>el.addEventListener('wheel',opPanWheel,{passive:false});
+  b.querySelectorAll(':scope>.op-lane').forEach(l=>{ const lb=l.querySelector('.op-lane-b');
+    if(lb&&lb.scrollHeight>lb.clientHeight+1) Array.from(l.children).forEach(c=>{ if(c!==lb) on(c); }); else on(l); }); }
+let opPanT=0;
+function opScrBusy(){ const w=document.querySelector('#content-ag>.op-wrap'); if(!w) return; w.classList.add('op-scr'); clearTimeout(opPanT); opPanT=setTimeout(()=>w.classList.remove('op-scr'),OP_PAN.idle); }
+document.addEventListener('scroll',e=>{ const t=e.target; if(t&&t.closest&&t.closest('#content-ag .op-wrap')&&!(opTD&&opTD.on)) opScrBusy(); },{capture:true,passive:true});
+let opPan=null, opPanEat=0;
+document.addEventListener('pointerdown',e=>{ if(e.pointerType!=='mouse'||e.button!==0||opPan) return; const t=e.target; if(!t||!t.closest) return;
+  const b=t.closest('#content-ag .op-wrap.op-fix>.op-board'); if(!b||!opPanFix()) return;
+  if(t.closest('.op-card,.op-ph,.op-old,button,a,input,textarea,select,label,[contenteditable]')) return;   /* карточку несут, кнопки жмут */
+  const lb=t.closest('.op-lane')&&t.closest('.op-lane').querySelector('.op-lane-b');
+  opPan={b,lb,x0:e.clientX,y0:e.clientY,l0:b.scrollLeft,t0:lb?lb.scrollTop:0,on:false,pid:e.pointerId}; e.preventDefault(); },true);
+document.addEventListener('pointermove',e=>{ const p=opPan; if(!p||e.pointerId!==p.pid) return; const dx=e.clientX-p.x0, dy=e.clientY-p.y0;
+  if(!p.on){ if(Math.hypot(dx,dy)<OP_PAN.slop) return; p.on=true; document.documentElement.classList.add('op-pan'); try{ p.b.setPointerCapture(p.pid); }catch(_){} }
+  p.b.scrollLeft=p.l0-dx; if(p.lb) p.lb.scrollTop=p.t0-dy; });
+function opPanEnd(e){ const p=opPan; if(!p||(e&&e.pointerId!==p.pid)) return; opPan=null; document.documentElement.classList.remove('op-pan');
+  try{ p.b.releasePointerCapture(p.pid); }catch(_){} if(p.on) opPanEat=Date.now()+300; }
+document.addEventListener('pointerup',opPanEnd); document.addEventListener('pointercancel',opPanEnd); window.addEventListener('blur',()=>opPanEnd());
+document.addEventListener('click',e=>{ if(opPanEat&&Date.now()<opPanEat){ e.stopPropagation(); e.preventDefault(); } opPanEat=0; },true);   /* щелчок после «тащили» — не действие */
+/* окно поменяло размер — какие колонки длинные, могло поменяться: слушателей расставляем заново */
+let opPanRz=0; window.addEventListener('resize',()=>{ clearTimeout(opPanRz); opPanRz=setTimeout(()=>{ const b=document.querySelector('#content-ag .op-wrap.op-fix>.op-board'); if(!b) return;
+  b.querySelectorAll(':scope>.op-lane,:scope>.op-lane>*').forEach(el=>el.removeEventListener('wheel',opPanWheel)); b.removeAttribute('data-pan'); opPanBind(); },200); });
 
 /* ═══ Планёрка · операционка агентства: перетаскивание пальцем ═══
    На телефоне и планшете перетаскивания HTML5 нет (или оно своё, у iPad). Палец: подержать ~0,35 с на карточке доски
