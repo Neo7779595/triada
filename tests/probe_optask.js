@@ -173,8 +173,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('выбрали «На проверке» — появился выбор проверяющего', w && w.rv, w);
   await page.selectOption('#op-tw-rv', 'u3'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
   c = await calls('updAgency');
-  ok('на проверку: колонка «На проверке», проверяет Худойберди, таймер утверждения пошёл, рабочий — нет', c.length === 1 && ((p) => p.board_column_id === 'c4' && p.review_by === 'u3' && p.review_kind === 'pm'
-    && p.review_started === '2026-12-14T07:00:00.000Z' && p.timer_started === null && !('time_spent' in p) && Object.keys(p).length === 5)(c[0][2]), c);
+  /* время дела агентства с этапа 4 считает база (project_tasks_time, tests/db/test_task_planner_ops_time.sql): кабинет шлёт только «остановить» */
+  ok('на проверку: колонка «На проверке», проверяет Худойберди, рабочий таймер остановлен; время и старт утверждения кабинет не шлёт — их ставит база', c.length === 1 && ((p) => p.board_column_id === 'c4' && p.review_by === 'u3' && p.review_kind === 'pm'
+    && p.timer_started === null && !('time_spent' in p) && !('review_started' in p) && Object.keys(p).length === 4)(c[0][2]), c);
   ok('подсказка: «Отправлено на проверку · Худойберди»', (await toasts()).indexOf('Отправлено на проверку · Худойберди') >= 0, await toasts());
   n = await calls('notify');
   ok('Худойберди — «Просят проверить» с номером дела', n.length === 1 && n[0][1] === 'u3' && n[0][2] === 'review_request' && n[0][3].task_id === 't2', n);
@@ -198,8 +199,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't7'), { timer_started: '2026-12-14T11:00:00+05:00', time_spent: 600 }); OP.loaded = false; return opLoad(true).then(opPaint); });
   await page.click('.op-card[data-tid="t7"]'); await page.selectOption('#op-tw-col', 'c1'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
   const srt = o => JSON.stringify(Object.keys(o).sort().reduce((a, k) => (a[k] = o[k], a), {}));
-  ok('«В работе» с 11:00 (было 10 мин) → Inbox: время 600 + 3600 = 4200 с, таймер остановлен, проверяющего не трогаем', c.length === 1
-    && srt(c[0][2]) === srt({ board_column_id: 'c1', time_spent: 4200, timer_started: null }), c);
+  ok('«В работе» → Inbox: одна запись «колонка + таймер остановлен», время (600 + 3600 = 4200 с) досчитает база, проверяющего не трогаем', c.length === 1
+    && srt(c[0][2]) === srt({ board_column_id: 'c1', timer_started: null }), c);
 
   console.log('[У] утверждение');
   await page.click('.op-card[data-tid="t2"]'); w = await tw();

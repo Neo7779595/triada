@@ -409,6 +409,14 @@ create table if not exists public.bot_user_memory (
 -- хранилище файлов задач: правила как в боевой базе до миграции 20261214140000 (сверено 2026-12-14) — первая папка = агентство профиля
 create policy taskfiles_select on storage.objects for select using ((bucket_id = 'task-files') and ((storage.foldername(name))[1] = (select p.agency_id::text from public.profiles p where p.id = auth.uid())));
 create policy taskfiles_insert on storage.objects for insert with check ((bucket_id = 'task-files') and ((storage.foldername(name))[1] = (select p.agency_id::text from public.profiles p where p.id = auth.uid())));
+-- журнал времени (как в боевой базе, сверено 2026-12-14; правила чтения задач проектов здесь не нужны)
+create table if not exists public.time_logs (id uuid primary key default gen_random_uuid(), project_id uuid, task_id uuid, member_id uuid,
+  kind text not null default 'work', seconds integer not null, started_at timestamptz, logged_at timestamptz not null default now());
+alter table public.time_logs enable row level security;
+create policy time_logs_agency_insert on public.time_logs for insert with check (exists (select 1 from public.projects p where p.id = time_logs.project_id and p.agency_id = (select public.my_agency())));
+create policy time_logs_agency_read on public.time_logs for select using (exists (select 1 from public.projects p where p.id = time_logs.project_id and p.agency_id = (select public.my_agency())));
+create policy time_logs_super_all on public.time_logs for all using ((select public.is_super()));
+grant all on public.time_logs to authenticated;
 -- журнал отправок в Telegram: как в боевой базе — пишет служба, читает агентство по политике tg_outbox_read
 create table if not exists public.telegram_outbox (id uuid primary key default gen_random_uuid(), project_id uuid, agency_id uuid, chat_id text,
   event_type text, payload jsonb, status text, attempts int, last_error text, sent_at timestamptz, created_at timestamptz not null default now());
