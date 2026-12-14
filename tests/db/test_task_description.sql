@@ -26,8 +26,10 @@ alter table public.project_tasks enable row level security;
 create policy tasks_read on public.project_tasks for select using (exists (select 1 from projects p
   where p.id = project_tasks.project_id and p.agency_id = (select my_agency())
     and ((select can_view('projects')) or (select can_view('deadlines')) or (select can_view('finance')))));
-create policy tasks_scope_restrict on public.project_tasks as restrictive for select using (
-  (select rls_scope_all()) or coalesce(project_id = any ((select rls_member_projects())::uuid[]), false));
+-- ограничивающее правило создаёт миграция (с 20261214100000 — с делами агентства); здесь — его боевой вид
+drop policy if exists tasks_scope_restrict on public.project_tasks;
+create policy tasks_scope_restrict on public.project_tasks as restrictive for select to authenticated using (
+  (select rls_scope_all()) or coalesce(project_id = any ((select rls_member_projects())::uuid[]), false) or project_id is null);
 create policy tasks_super_all on public.project_tasks for all using ((select is_super()));
 create policy tasks_write on public.project_tasks for all using (exists (select 1 from projects p
   where p.id = project_tasks.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
