@@ -26,7 +26,8 @@
          записывает; «Записать и ещё одну» записывает и открывает форму заново: тот же вид, дата и счёт, сумма пустая.
          Два Enter подряд, пока запись в пути, — одна строка в базе, не две. База молчит 20 с — форма снова доступна.
      [$] сумма, уже набранная в сумах (10 000 000), при «$» пересчитывается — 800 при курсе 12 500, обратно — 10 000 000;
-         без курса на дату поле очищается (та же цифра в другой валюте не остаётся).
+         1 234 567 → 98,77 → снова ровно 1 234 567; проценты займа — тоже ($100); без курса на дату — «—» в счёте и прибыли;
+         курса нет совсем — в $ не переключаем. Поздний ответ базы журнал не закрывает; повтор формы — тот же id, без дубля.
    РЕГУЛЯРНЫЕ ПЛАТЕЖИ
      [Г] «Платим · 3» «−6 250 000 в месяц»: Видео · Оператор Умар, Разработка · Claude, Разработка · Vercel;
          «Получаем · 2» «+21 000 000 в месяц»: Chaqqon.agency, MATRAS PREMIER. День — «1 · числа».
@@ -160,19 +161,36 @@ const flat = s => String(s || '').replace(/\s/g, '');
     finOpSave(); await new Promise(r => setTimeout(r, 30)); finClose(); window.tFinSaveOp = async () => ({}); return { n, dis }; });
   ok('[Н] запись упала сразу (ошибка вызова) — кнопки снова активны, следующая попытка уходит', TH.n === 2 && !TH.dis, TH);
   const CV = await page.evaluate(`(() => { const out = {}; window.FINFX = [{ day: '2026-12-01', rate: 12500 }];
-    finOpOpen('income'); (${setAm})('10 000 000'); const cur = c => document.querySelector('#ov-fin .fnv-ocur button[data-c="' + c + '"]').click();
-    const v = () => document.getElementById('fnx-o-am').value;
-    cur('usd'); out.usd = v(); out.line = (${OW})().l.filter(x => x[0] === '$')[0]; cur('uzs'); out.back = v();
-    window.FINFX = []; cur('usd'); out.norate = v(); finClose(); return out; })()`);
-  ok('[$] уже набранные 10 000 000 сум при переключении на «$» — 800 (по курсу 12 500), обратно — 10 000 000; без курса поле очищается',
-    CV.usd === '800' && CV.line === '$800=10 000 000 сум по курсу 12 500 на 1 дек' && CV.back === '10 000 000' && CV.norate === '', CV);
-  const HG = await page.evaluate(() => { window.tFinSaveOp = () => new Promise(() => {}); window.__said = []; const t0 = window.toast; window.toast = m => window.__said.push(m);
+    const cur = c => document.querySelector('#ov-fin .fnv-ocur button[data-c="' + c + '"]').click(), v = id => document.getElementById(id || 'fnx-o-am').value;
+    finOpOpen('income'); (${setAm})('10 000 000'); cur('usd'); out.usd = v(); out.line = (${OW})().l.filter(x => x[0] === '$')[0]; cur('uzs'); out.back = v();
+    (${setAm})('1 234 567'); cur('usd'); out.u2 = v(); cur('uzs'); out.b2 = v();
+    finOpOpen('loan_repay'); (${setAm})('10 000 000'); const it = document.getElementById('fnx-o-it'); it.value = '1 250 000'; it.dispatchEvent(new Event('input', { bubbles: true }));
+    cur('usd'); out.loan = v() + '/' + v('fnx-o-it');
+    finOpOpen('income'); (${setAm})('5 000'); cur('usd'); dpPick('fnx-o-dt', '2026-11-20'); out.nr = (${OW})().l;
+    window.FINFX = []; finOpOpen('income'); (${setAm})('7 000'); cur('usd'); out.norate = { v: v(), cur: document.querySelector('#ov-fin .fnv-ocur button.on').dataset.c };
+    finClose(); return out; })()`);
+  ok('[$] набранные 10 000 000 сум при «$» — 800 (курс 12 500), обратно — 10 000 000',
+    CV.usd === '800' && CV.line === '$800=10 000 000 сум по курсу 12 500 на 1 дек' && CV.back === '10 000 000', CV);
+  ok('[$] 1 234 567 сум → $98,77 (1 234 567 / 12 500 = 98,765…) → обратно ровно 1 234 567, без сдвига округлением', CV.u2 === '98,77' && CV.b2 === '1 234 567', CV);
+  ok('[$] платёж по займу 10 000 000 с процентами 1 250 000 → $800 и $100', CV.loan === '800/100', CV.loan);
+  ok('[$] 5 000 сум → $0,40; дата без курса (20 ноября): «нет курса ЦБ», счёт и прибыль — «—», а не «+0»',
+    CV.nr.join('|') === 'Наличные=—|$0,40=нет курса ЦБ|Прибыль ноября=—|P&L проекта=не меняется', CV.nr);
+  ok('[$] курса нет вовсе — в $ не переключаем, набранные 7 000 сум остаются', CV.norate.v === '7 000' && CV.norate.cur === 'uzs', CV.norate);
+  const HG = await page.evaluate(() => { let res; window.tFinSaveOp = () => new Promise(r => { res = r; window.__late = r; }); window.__said = []; const t0 = window.toast; window.toast = m => window.__said.push(m);
     finOpOpen('expense'); const e = document.getElementById('fnx-o-am'); e.value = '2 000'; e.dispatchEvent(new Event('input', { bubbles: true })); finOpSave();
     window.__t0 = t0; return Array.from(document.querySelectorAll('#ov-fin .modal-f button')).every(b => b.disabled); });
   await page.clock.runFor(21000);
-  const HG2 = await page.evaluate(() => { const out = { free: Array.from(document.querySelectorAll('#ov-fin .modal-f button')).every(b => !b.disabled), said: window.__said.slice(-1)[0] };
+  const HG2 = await page.evaluate(async () => { const out = { free: Array.from(document.querySelectorAll('#ov-fin .modal-f button')).every(b => !b.disabled), said: window.__said.slice(-1)[0] };
+    finClose(); finLogOpen(); window.__late({}); await new Promise(r => setTimeout(r, 20));
+    out.journal = !!document.querySelector('#ov-fin.on .fnx-log'); out.lateSaid = window.__said.slice(-1)[0];
+    const ids = new Set(); const sent = []; window.tFinSaveOp = async r => { sent.push(r.id); if (ids.has(r.id)) throw { code: '23505', message: 'duplicate key' }; ids.add(r.id); return {}; };
+    finOpOpen('expense'); const e = document.getElementById('fnx-o-am'); e.value = '3 000'; e.dispatchEvent(new Event('input', { bubbles: true }));
+    const id0 = _fnvOpCid; ids.add(id0);   // первая попытка уже записалась, ответ потерян
+    finOpSave(); await new Promise(r => setTimeout(r, 20)); out.dup = window.__said.slice(-1)[0]; out.sameId = sent[0] === id0;
     window.toast = window.__t0; window.tFinSaveOp = async () => ({}); finClose(); return out; });
   ok('[Н] база не ответила за 20 с — кнопки снова активны и сказано проверить журнал', HG && HG2.free && /Проверьте журнал/.test(HG2.said || ''), [HG, HG2]);
+  ok('[Н] поздний ответ базы, пока открыт журнал, — журнал не закрывается, сказано «с опозданием»', HG2.journal && /с опозданием/.test(HG2.lateSaid || ''), HG2);
+  ok('[Н] повтор той же формы после потерянного ответа — тот же id, база отказала дублем, сказано «уже записана»', HG2.sameId && /уже записана/.test(HG2.dup || ''), HG2);
   ok('[Н] Enter в поле суммы записывает: 700 000', O3.enter === 700000, O3.enter);
   ok('[Н] «Записать и ещё одну»: записано 300 000, форма снова открыта — расход, карта, 11.12.2026, сумма пустая',
     O3.again.saved === 300000 && O3.again.open && O3.again.am === '' && O3.again.kind === 'expense' && O3.again.ac === 'card' && O3.again.dt === '2026-12-11', O3.again);
