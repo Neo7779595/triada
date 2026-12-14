@@ -88,8 +88,10 @@ create or replace function pg_temp.as_user(p uuid) returns void language sql as 
 create or replace function pg_temp.op(k text, plan text, proj text default null) returns text language plpgsql as $$
 declare i uuid := gen_random_uuid(); r text;
 begin
-  insert into public.fin_ops (id, agency_id, op_date, kind, amount, plan_id, plan_period, project_id)
-    values (i, 'b7000000-0000-0000-0000-0000000000a1', '2026-12-13', k, 1000, plan::uuid, '2026-12-01', proj::uuid);
+  -- у перевода — второй счёт: без него перевод не записать (fin_ops_transfer_shape, 20261214010000)
+  insert into public.fin_ops (id, agency_id, op_date, kind, amount, plan_id, plan_period, project_id, account_to)
+    values (i, 'b7000000-0000-0000-0000-0000000000a1', '2026-12-13', k, 1000, plan::uuid, '2026-12-01', proj::uuid,
+      case when k = 'transfer' then '00000000-0000-0000-0000-0000000acc01'::uuid end);
   select coalesce(plan_id::text, '—') into r from public.fin_ops where id = i; return r;
 end $$;
 grant execute on function pg_temp.op(text, text, text) to authenticated;
@@ -154,8 +156,8 @@ select t_fe('записанное распределение и приход м�
   t_violates($q$update public.fin_months set distributed = '{"v":2,"base":2750000,"rows":[]}' where id = 'b7000000-0000-0000-0000-0000000000f5'$q$)
   and t_violates($q$update public.fin_months set income = 1 where id = 'b7000000-0000-0000-0000-0000000000f5'$q$));
 select t_fe('заметку к месяцу поправить можно', t_rows($q$update public.fin_months set note = 'проверено' where id = 'b7000000-0000-0000-0000-0000000000f5'$q$) = 1);
-insert into public.fin_ops (id, agency_id, op_date, kind, amount, month_close_id) values
-  ('b7000000-0000-0000-0000-0000000000e2', 'b7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'transfer', 275000, 'b7000000-0000-0000-0000-0000000000f5');
+insert into public.fin_ops (id, agency_id, op_date, kind, amount, month_close_id, account_to) values   -- перевод — со вторым счётом (20261214010000)
+  ('b7000000-0000-0000-0000-0000000000e2', 'b7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'transfer', 275000, 'b7000000-0000-0000-0000-0000000000f5', '00000000-0000-0000-0000-0000000acc01');
 select t_fe('своё распределение без долей совладельцев отменяет: перевод (1) и месяц (1)',
   t_rows($q$update public.fin_ops set voided_at = now(), void_reason = 'Отмена распределения' where month_close_id = 'b7000000-0000-0000-0000-0000000000f5' and voided_at is null$q$) = 1
   and t_rows($q$update public.fin_months set undone_at = '2026-12-13 10:00+05', undone_by = '00000000-0000-0000-0000-0000000b70a1' where id = 'b7000000-0000-0000-0000-0000000000f5'$q$) = 1);
@@ -189,7 +191,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000b70a3');
 select t_fe('«Правит финансы» не отменяет выплату совладельцу, не отменяет месяц и не добавляет в него операцию — отказ',
   t_denied($q$update public.fin_ops set voided_at = now() where id = 'b7000000-0000-0000-0000-0000000000e3'$q$)
   and t_denied($q$update public.fin_months set undone_at = now() where id = 'b7000000-0000-0000-0000-0000000000f6'$q$)
-  and t_denied($q$insert into public.fin_ops (agency_id, op_date, kind, amount, month_close_id) values ('b7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'transfer', 1, 'b7000000-0000-0000-0000-0000000000f6')$q$));
+  and t_denied($q$insert into public.fin_ops (agency_id, op_date, kind, amount, month_close_id, account_to) values ('b7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'transfer', 1, 'b7000000-0000-0000-0000-0000000000f6', '00000000-0000-0000-0000-0000000acc01')$q$));
 select t_fe('«Правит финансы» не записывает и не правит вклады и изъятия совладельцев — отказ',
   t_denied($q$insert into public.fin_ops (agency_id, op_date, kind, amount) values ('b7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'owner_out', 100)$q$)
   and t_denied($q$update public.fin_ops set amount = 1 where id = 'b7000000-0000-0000-0000-0000000000e0'$q$));
