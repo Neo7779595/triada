@@ -171,10 +171,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     finOpKind('loan_repay'); const lr = q();
     finOpKind('prepay'); const pp = q();
     return {
-      groups: (document.querySelectorAll('.fnx-g') || []).length,
+      groups: (document.querySelectorAll('#ov-fin .fnv-og') || []).length,   // новый вид (этап 6): крупные кнопки .fnv-og
       expCat: /fnx-o-ct/.test(exp), expNoTo: !/fnx-o-a2/.test(exp),
       trTo: /fnx-o-a2/.test(tr), trNoCat: !/fnx-o-ct/.test(tr),
-      inFirst: /fnx-k on/.test(inn),
+      inFirst: /fnv-ok on/.test(inn),
       lrInt: /fnx-o-it/.test(lr), ppPer: /fnx-o-pf/.test(pp) && /fnx-o-pt/.test(pp),
       hint: (document.querySelector('.fnx-hint') || {}).textContent || '' };
   });
@@ -559,6 +559,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const warn = (document.querySelector('#fnx-op-b .fnx-warn') || {}).textContent || '';
     window._finDupOk = false; finOpSave();
     const first = sent;
+    /* запись уходит не мгновенно: пока она в пути, форма вторую не отправит (этап 6, защита от двойного нажатия) —
+       ждём, как ждал бы человек, и только потом открываем следующую */
+    await new Promise(r => setTimeout(r, 20));
     /* Следующая операция — обычная: привязка к плану не должна за ней тянуться. */
     finOpOpen('expense');
     const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };

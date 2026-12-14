@@ -23,7 +23,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.FINP = []; window.FINO = []; window.FINE = []; window.FINM = [];
     const kinds = async (me) => { window.__me = me; window.tMe = () => window.__me; window.ME = me;
       const r = {}; for (const g of ['in', 'out']) { finOpOpen(g === 'in' ? 'income' : 'expense'); await sleep(40);
-        r[g] = Array.from(document.querySelectorAll('.fnx-kinds .fnx-k')).map(x => x.textContent.trim()); finClose(); await sleep(20); }
+        r[g] = Array.from(document.querySelectorAll('.fnx-kinds .fnv-ok')).map(x => x.textContent.trim()); finClose(); await sleep(20); }
       return r; };
     return {
       ed: await kinds({ id: 'u3', role: 'member', agency_id: 'AG', permissions: { finance: { view: true, edit: true } } }),
