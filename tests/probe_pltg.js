@@ -111,7 +111,7 @@ const { NOW: NOW_OP, OP_FAKE } = require('./op_fake');
   ok('без баннера и длиннее 1024 знаков — обычным сообщением, без превью ссылок',
     pl.method === 'sendMessage' && lg.method === 'sendMessage' && lg.body.text === tb && lg.body.disable_web_page_preview === true);
   const lc = C.logCounts(d1);
-  ok('в журнал — только числа, без названий личных дел',
+  ok('в журнал — только числа, без названий задач; неизвестный вид — одним числом',
     JSON.stringify(lc) === '{"overdue":2,"today":2,"myday":1,"stale":0}' && JSON.stringify(C.logCounts({ kind: 'spam', task: { title: 'Встреча' } })) === '{"items":1}', lc);
   ok('даты: «1 января», мусор — пусто', C.fmtDay('2026-01-01') === '1 января' && C.fmtDay('2026-13-01') === '' && C.fmtDay(null) === '');
 
@@ -182,7 +182,7 @@ const { NOW: NOW_OP, OP_FAKE } = require('./op_fake');
     /* профиль в памяти говорит «привязан и включено» — кнопка ему не верит, спрашивает базу */
     Object.assign(__me, { tg_user_id: '5550111', tg_username: 'boss', tg_settings: { planner: true } });
     window.__tg = { linked: true, on: false, tail: '111', reason: null };
-    const real = OP_IO.tgSet; OP_IO.tgSet = async (on) => { __calls.push(['tgSet', on]); if (window.__tgWait) await window.__tgWait; if (window.__tgFail) throw new Error(window.__tgFail);
+    OP_IO.tgSet = async (on) => { __calls.push(['tgSet', on]); if (window.__tgWait) await window.__tgWait; if (window.__tgFail) throw new Error(window.__tgFail);
       window.__tg = Object.assign({}, window.__tg, window.__tgNext || { on: !!on }); window.__tgNext = null; return JSON.parse(JSON.stringify(window.__tg)); };
     window.myProfileOpen = k => { window.__prof = k; };
     OP.tg = null; opPaint();

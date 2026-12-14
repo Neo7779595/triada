@@ -37,7 +37,7 @@ const SETUP = () => {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Tashkent' });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   await page.evaluate(OP_FAKE, NOW);
   await page.waitForTimeout(300);

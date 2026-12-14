@@ -19,7 +19,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Tashkent' });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   await page.evaluate(OP_FAKE, NOW);
   await page.waitForTimeout(300);
@@ -306,6 +306,22 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.click('#op-q'); await page.fill('#op-q', ''); await page.keyboard.type('Ключи =оф'); await page.waitForTimeout(100);
   const inQ = await page.evaluate(() => Array.from(document.querySelectorAll('#op-qp [role=option] .op-qp-n')).some(o => o.textContent === 'Офис <img src=x onerror="window.__xss=1">') && !document.querySelector('#op-qp img'));
   ok('название направления с html — в окне и в подсказке видно как текст и не исполняется', inWin && inQ && !(await page.evaluate(() => window.__xss)), [inWin, inQ]);
+
+  console.log('[Вб] правило повтора: подписи и «31-е» в коротком месяце (перенесено из пробы прежней Планёрки)');
+  const L = await page.evaluate(() => [
+    { freq: 'daily' }, { freq: 'daily', every: 3 }, { freq: 'daily', every: 5 }, { freq: 'daily', every: 21 }, { freq: 'weekdays' },
+    { freq: 'weekly', days: [1, 3] }, { freq: 'weekly', every: 2, days: [5] }, { freq: 'monthly', day: 31 }, { freq: 'monthly', every: 3, day: 15 },
+    { freq: 'yearly', month: 2, day: 29 }].map(plRecurLabel));
+  ok('подписи: каждый день · раз в 3 дня · раз в 5 дней · раз в 21 день · по будням · пн, ср · раз в 2 недели: пт · каждое 31-е · раз в 3 месяца: 15-е · каждый год: 29 фев',
+    JSON.stringify(L) === JSON.stringify(['каждый день', 'раз в 3 дня', 'раз в 5 дней', 'раз в 21 день', 'по будням', 'пн, ср', 'раз в 2 недели: пт', 'каждое 31-е', 'раз в 3 месяца: 15-е', 'каждый год: 29 фев']), L);
+  const R = await page.evaluate(() => [
+    opRecurRule('monthly', '2027-02-28', { every: 1 }, { freq: 'monthly', day: 31, tz: 'Asia/Tashkent' }),
+    opRecurRule('yearly', '2029-02-28', { every: 1 }, { freq: 'yearly', month: 2, day: 29, tz: 'Asia/Tashkent' }),
+    opRecurRule('daily', '2026-12-11', { every: 1 }, { freq: 'daily', tz: 'Europe/Moscow' }),
+    opRecurRule('monthly', '2027-02-28', { every: 1 }, null)].map(r => JSON.stringify(r)));
+  ok('копия 28.02 правила «31-го» и копия 28.02.2029 правила «29.02» — правило прежнее; пояс правила не переписывается; новое правило — от срока (28-е)',
+    JSON.stringify(R) === JSON.stringify(['{"freq":"monthly","day":31,"tz":"Asia/Tashkent"}', '{"freq":"yearly","month":2,"day":29,"tz":"Asia/Tashkent"}',
+      '{"freq":"daily","tz":"Europe/Moscow"}', '{"freq":"monthly","day":28,"tz":"Asia/Tashkent"}']), R);
 
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

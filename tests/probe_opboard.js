@@ -1,6 +1,6 @@
 /* probe_opboard — новая Планёрка (операционка агентства), этап 2: доска (docs/design/planner-ops.md, раздел 2.1, артборд Main).
 
-   Включена флажком ?ops=1 (localStorage pl-ops). База подменена: OP_IO — память. Сегодня 14.12.2026 12:00 (Ташкент).
+   С этапа 6г — у всех, без флажка. База подменена: OP_IO — память. Сегодня 14.12.2026 12:00 (Ташкент).
    Вошёл владелец Нур-Ислам (u1); в команде Мираншах (u2) и Худойберди (u3).
    Колонки: Inbox (Ожидание) · Сегодня (Ожидание) · В работе · На проверке (На утверждении) · Готово.
    Задачи (посчитано на бумаге), без задачи архивного проекта:
@@ -22,7 +22,10 @@ const { NOW, OP_FAKE } = require('./op_fake');
   const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Tashkent' });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html?ops=1', { waitUntil: 'domcontentloaded' });
+  /* в браузере остались ключи прежней Планёрки — при загрузке кабинет их убирает, свои ключи новой не трогает */
+  await page.addInitScript(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('pl-ops', '1'); localStorage.setItem('pl.pause.u1', '{"task_id":"old"}'); localStorage.setItem('pl.view.u1', 'day'); localStorage.setItem('pl-ops-view:u1', 'board'); });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   await page.evaluate(OP_FAKE, NOW);
   await page.waitForTimeout(300);
@@ -43,9 +46,11 @@ const { NOW, OP_FAKE } = require('./op_fake');
     const parts = e => e ? Array.from(e.children).map(t).filter(Boolean).join(' ') : '';
     return c ? { kind: parts(c.querySelector('.op-ck')), title: t(c.querySelector('.op-ct')), foot: parts(c.querySelector('.op-cf')), who: Array.from(c.querySelectorAll('.op-av')).map(a => a.textContent + ':' + a.title), cls: c.className } : null; }, id);
 
+  ok('ключи прежней Планёрки (флажок, вид, пауза с номером личного дела) убраны, вид новой — на месте', await page.evaluate(() =>
+    localStorage.getItem('pl-ops') === null && localStorage.getItem('pl.pause.u1') === null && localStorage.getItem('pl.view.u1') === null && localStorage.getItem('pl-ops-view:u1') === 'board'));
   console.log('[Д] доска');
   let s = await S();
-  ok('с флажком ?ops=1 открывается новая доска Планёрки', !!s, s);
+  ok('раздел «Планёрка» открывает доску агентства', !!s, s);
   ok('пять колонок: Inbox · Сегодня · В работе · На проверке · Готово, у каждой подпись статуса', s && s.lanes.map(l => l.name + '/' + l.st).join('|')
     === 'Inbox/статус «Ожидание»|Сегодня/статус «Ожидание»|В работе/статус «В работе»|На проверке/статус «На утверждении»|Готово/статус «Готово»', s && s.lanes);
   ok('в колонках 3 · 2 · 2 · 1 · 2 задачи; задача архивного проекта не показана', s && s.lanes.map(l => l.n).join('·') === '3·2·2·1·2' && s.lanes.map(l => l.cards.length).join('·') === '3·2·2·1·2'
@@ -221,8 +226,29 @@ const { NOW, OP_FAKE } = require('./op_fake');
   console.log('[Б] безопасность и флажок');
   await page.evaluate(() => { __db.tasks.push(Object.assign({}, __db.tasks[0], { id: 'x1', title: '<img src=x onerror="window.__xss=1">', board_pos: 9999 })); return opLoad(true).then(opPaint); });
   ok('название с разметкой показано текстом и не выполняется', (await card('x1')).title === '<img src=x onerror="window.__xss=1">' && !(await page.evaluate(() => window.__xss)), await card('x1'));
-  await page.evaluate(() => { history.replaceState(null, '', location.pathname); localStorage.removeItem('pl-ops'); renderPlanner(); });
-  ok('без флажка ?ops=1 — та же новая Планёрка: прежней личной больше нет', await page.evaluate(() => !!document.querySelector('#content-ag .op-wrap .op-board') && typeof plTaskOpen === 'undefined' && typeof PL === 'undefined'));
+  await page.evaluate(() => { renderPlanner(); });
+  ok('прежней личной Планёрки нет: доска агентства, функций и состояния личной нет', await page.evaluate(() => !!document.querySelector('#content-ag .op-wrap .op-board') && typeof plTaskOpen === 'undefined' && typeof PL === 'undefined'));
+  console.log('[З] загрузка страницами (перенесено из пробы прежней Планёрки)');
+  const pg = await page.evaluate(async () => {
+    /* настоящий OP_IO.loadTasks против выдачи «не больше N строк за запрос», как у Supabase; между страницами задачи переставляют */
+    const rows = Array.from({ length: 2500 }, (_, i) => ({ id: 't' + String(i).padStart(4, '0'), title: 'T' + i, board_pos: i }));
+    let max = 1000; const pages = [];
+    const q = () => { let lim = 1e9, gt = null, ord = null; const api = { select() { return api; }, or() { return api; }, order(f) { ord = f; return api; }, limit(n) { lim = n; return api; },
+      gt(f, v) { gt = v; return api; },
+      then(res, rej) { pages.push(gt); let all = rows.slice(); if (ord === 'id') all.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+        if (gt != null) all = all.filter(x => x.id > gt);
+        if (gt != null) rows.forEach(t => { t.board_pos = -t.board_pos; });                    /* «другое устройство» переставило карточки */
+        return Promise.resolve({ data: all.slice(0, Math.min(lim, max)), error: null }).then(res, rej); } }; return api; };
+    const sb = window.SB, save = sb.from; sb.from = q; let a, b2;
+    try { a = await __REAL_IO.loadTasks(); max = 300; b2 = await __REAL_IO.loadTasks(); } finally { sb.from = save; }
+    return { n: a.length, uniq: new Set(a.map(t => t.id)).size, n300: b2.length, uniq300: new Set(b2.map(t => t.id)).size };
+  });
+  ok('2500 задач приходят все, без повторов, хотя между страницами карточки переставляют; при выдаче по 300 строк — тоже', pg.n === 2500 && pg.uniq === 2500 && pg.n300 === 2500 && pg.uniq300 === 2500, pg);
+
+  console.log('[В] выход из кабинета');
+  const out = await page.evaluate(() => { window.tLogout = () => {}; OP.flt = 'over'; OP.q = 'x'; logout(); return { loaded: OP.loaded, tasks: OP.tasks.length, flt: OP.flt, q: OP.q, rt: OP.rt,
+    board: !!document.querySelector('#content-ag .op-wrap') }; });
+  ok('после выхода задачи, фильтры, подписка и доска прежнего человека не остаются', !out.loaded && out.tasks === 0 && !out.flt && !out.q && !out.rt && !out.board, out);
   ok('ошибок на странице нет', errs.length === 0, errs.slice(0, 3));
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
