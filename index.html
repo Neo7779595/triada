@@ -55012,12 +55012,14 @@ const OP_IO={
 async function opLoad(force){
   const me=opMe(); if(!me.id) return;
   if(OP.loading&&!force) return OP.loading;
+  const gen=OP.gen||0;                                                           /* вышли или вошёл другой, пока грузили, — ответ не применяем */
   OP.loading=(async()=>{ try{ const d=await OP_IO.load(me,opTasksSince());   /* порог «Готово» — по уже известным колонкам */
+      if(gen!==(OP.gen||0)) return;
       OP.cols=(d.cols||[]).slice().sort((a,b)=>(a.idx-b.idx)||String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.id).localeCompare(String(b.id)));
       OP.dirs=d.dirs||[]; OP.tasks=d.tasks||[]; OP.team=d.team||[]; OP.day=d.day||[];
       const need=opTasksSince(), had=d.since;                                     /* первая загрузка: колонки «Готово» показывают больше 7 дней */
-      if(had&&(!need||need<had)) OP.tasks=await OP_IO.loadTasks(need);
-      await opExtrasLoad(true); OP.loaded=true; OP.err=''; OP.uid=String(me.id);
+      if(had&&(!need||need<had)){ const t=await OP_IO.loadTasks(need); if(gen!==(OP.gen||0)) return; OP.tasks=t; }
+      await opExtrasLoad(true); if(gen!==(OP.gen||0)) return; OP.loaded=true; OP.err=''; OP.uid=String(me.id);
     }catch(e){ OP.err=opErr(e); } finally{ OP.loading=null; } })();
   if(!OP.rt){ OP.rt=OP_IO.watch(opRtEvent); }
   return OP.loading;
@@ -55158,9 +55160,10 @@ function opBoardHTML(){ return '<div class="op-board" data-plscroll="op-board">'
   +'<p class="op-foot">Колонки — раскладка поверх статусов проекта. Перетащили карточку в колонку другого статуса — в проекте статус меняется тоже; поменяли статус в проекте — карточка сама переезжает в первую колонку этого статуса.</p>'; }
 
 /* выход из кабинета или вход другого человека в этой вкладке: задачи, фильтры, меню, подсказки и подписка — прочь */
-function opForget(){ OP.loaded=false; OP.loading=null; OP.err=''; OP.tasks=[]; OP.cols=[]; OP.day=[]; OP.team=[]; OP.dirs=[]; OP.uid=''; OP.tg=null; OP.tgLoading=''; OP.view=null; OP.today=''; OP.st=null; OP.stWho=''; OP.stKind=''; OP.stPer='30';
+function opForget(){ OP_IO.unwatch(OP.rt); OP.rt=null; OP.gen=(OP.gen||0)+1; OP.loaded=false; OP.loading=null; OP.err=''; OP.tasks=[]; OP.cols=[]; OP.day=[]; OP.team=[]; OP.dirs=[]; OP.uid=''; OP.tg=null; OP.tgLoading=''; OP.view=null; OP.today=''; OP.st=null; OP.stWho=''; OP.stKind=''; OP.stPer='30';
   OP.cm=''; OP.cs=null; OP.auUndo=null; opAuToastHide(); opCmClose(); OP.mv={}; OP.mvOk=false; OP.oldN={}; OP.oldOpen={}; OP.oldAt=0;
-  Object.assign(OP,OP_FILTERS); OP_IO.unwatch(OP.rt); OP.rt=null; }
+  Object.assign(OP,OP_FILTERS);
+  const h=document.getElementById('content-ag'); if(h&&h.querySelector('.op-wrap')) h.innerHTML='';   /* доска прежнего человека не остаётся в разметке */ }
 function opRenderInto(host){
   const me=opMe();
   if(OP.uid&&OP.uid!==String(me.id||'')) opForget();                              /* в этой вкладке вошёл другой человек — ни чужих задач, ни чужих фильтров */
@@ -55376,18 +55379,18 @@ function opMvNote(t,was){ if(t&&String(t.board_column_id||'')!==String(was||''))
 
 /* ——— журнал переносов и спрятанные сделанные: дополнительно к задачам, сбой не ломает доску ——— */
 const OP_OLD_TTL=60000;                                                         // «ещё N» пересчитываем не чаще раза в минуту (реальное время — на каждый таймер)
-async function opExtrasLoad(force){
+async function opExtrasLoad(force){ const gen=OP.gen||0, same=()=>gen===(OP.gen||0);   /* вышли, пока читали, — не пишем */
   const need=OP.tasks.filter(t=>t.status!=='done'&&opStaleDays(opCol(t.board_column_id))).map(t=>String(t.id));
   const cols=OP.cols.filter(c=>opStaleDays(c)).map(c=>String(c.id));
   try{ const rows=need.length?await OP_IO.moves(need,cols):[], m={}, at={};
     OP.tasks.forEach(t=>{ at[String(t.id)]=String(t.board_column_id||''); });
     (rows||[]).forEach(r=>{ const id=String(r.task_id); if(at[id]!==String(r.to_column||'')) return; if(!m[id]||new Date(r.at)>new Date(m[id])) m[id]=r.at; });
-    OP.mv=m; OP.mvOk=true; }catch(_){ OP.mv={}; OP.mvOk=false; }
+    if(!same()) return; OP.mv=m; OP.mvOk=true; }catch(_){ if(!same()) return; OP.mv={}; OP.mvOk=false; }
   if(!force&&OP.oldAt&&Date.now()-OP.oldAt<OP_OLD_TTL) return;
   OP.oldAt=Date.now(); const old={};
   await Promise.all(OP.cols.filter(c=>c.status==='done').map(async c=>{ const f=opDoneFrom(c); if(!f) return;
     try{ old[String(c.id)]=Number(await OP_IO.doneOld(c.id,f.toISOString()))||0; }catch(_){ old[String(c.id)]=null; } }));
-  OP.oldN=old; }
+  if(same()) OP.oldN=old; }
 
 /* ——— шапка колонки: лимит, меню ——— */
 /* с лимитом в шапке — все карточки колонки («сколько в колонке / лимит»), без лимита — сколько видно по фильтрам */

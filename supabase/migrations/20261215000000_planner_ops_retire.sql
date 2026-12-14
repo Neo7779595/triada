@@ -21,6 +21,7 @@ declare
   sent int := 0;
   was text := current_setting('request.jwt.claim.sub', true);   -- кто был «я» до сборки: вернём после
   was_role text := current_setting('request.jwt.claim.role', true);   -- и в какой роли (служба)
+  was_claims text := current_setting('request.jwt.claims', true);    -- и полные claims: правило может читать и их
 begin
   if p_now is null then return; end if;
   loc := p_now at time zone 'Asia/Tashkent';
@@ -44,6 +45,7 @@ begin
       /* новая модель — «от имени» получателя: правила чтения задач — его (см. _planner_tg_mine) */
       perform set_config('request.jwt.claim.sub', r.id::text, true);
       perform set_config('request.jwt.claim.role', 'authenticated', true);   -- и роль — сотрудника, не службы
+      perform set_config('request.jwt.claims', jsonb_build_object('sub', r.id, 'role', 'authenticated')::text, true);
       insert into pg_temp._pl_tg
       select m.id, m.title, m.due_date, case when m.due_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]' then left(m.due_time, 5) end, m.proj,
              case when m.due_date < today then 'overdue' when m.due_date = today then 'today'
@@ -59,6 +61,7 @@ begin
                                              c.stale_days, false, p_now) end as days) st;
       perform set_config('request.jwt.claim.sub', coalesce(was, ''), true);
       perform set_config('request.jwt.claim.role', coalesce(was_role, ''), true);
+      perform set_config('request.jwt.claims', coalesce(was_claims, ''), true);
       delete from pg_temp._pl_tg where sec is null;
       if not exists (select 1 from pg_temp._pl_tg) then continue; end if;
 
@@ -91,6 +94,7 @@ begin
     end loop;
     perform set_config('request.jwt.claim.sub', coalesce(was, ''), true);
     perform set_config('request.jwt.claim.role', coalesce(was_role, ''), true);
+    perform set_config('request.jwt.claims', coalesce(was_claims, ''), true);
   end if;
 
 end $$;
@@ -98,12 +102,11 @@ revoke all on function public.planner_tg_claim(timestamptz, int) from public, an
 grant execute on function public.planner_tg_claim(timestamptz, int) to service_role;
 
 delete from public.deadline_reminders where entity_type = 'planner_task';
-delete from public.planner_time_logs;
-delete from public.planner_tasks;
-delete from public.planner_columns;
-delete from public.planner_categories;
+-- truncate, а не delete: строчный триггер planner_columns_guard не даёт удалить «Входящие» живого человека (planner_inbox_fixed);
+-- журнал переносов личных дел (planner_task_moves) — тоже их данные
+truncate public.planner_time_logs, public.planner_task_moves, public.planner_tasks, public.planner_columns, public.planner_categories;
 
-revoke insert, update, delete on public.planner_tasks, public.planner_columns, public.planner_categories, public.planner_time_logs from authenticated;
+revoke insert, update, delete on public.planner_tasks, public.planner_columns, public.planner_categories, public.planner_time_logs, public.planner_task_moves from authenticated;
 revoke execute on function public.planner_bootstrap(text), public.planner_categories_reorder(uuid[]), public.planner_column_delete(uuid, uuid),
   public.planner_columns_reorder(uuid[]), public.planner_timer_start(uuid, text, integer), public.planner_timer_stop(uuid) from authenticated;
 
