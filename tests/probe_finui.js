@@ -296,11 +296,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const L = await page.evaluate(() => {
     finLogOpen();
     const b = document.getElementById('fnx-log-b');
-    const rows = b.querySelectorAll('.fnx-row').length;
-    const voided = b.querySelectorAll('.fnx-row.void').length;
+    const rows = b.querySelectorAll('.fnv-lrow').length;   // новый вид журнала (раздел 4)
+    const voided = b.querySelectorAll('.fnv-lrow.void').length;
     const reason = /записана дважды/.test(b.textContent || '');
-    finLogSet('grp', 'out'); const onlyOut = b.querySelectorAll('.fnx-row').length;
-    finLogSet('grp', ''); finLogSet('acc', 'R'); const onlyR = b.querySelectorAll('.fnx-row').length;
+    finLogSet('grp', 'out'); const onlyOut = b.querySelectorAll('.fnv-lrow').length;
+    finLogSet('grp', ''); finLogSet('acc', 'R'); const onlyR = b.querySelectorAll('.fnv-lrow').length;
     finLogSet('acc', '');
     return { rows, voided, reason, onlyOut, onlyR };
   });

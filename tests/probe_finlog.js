@@ -4,7 +4,7 @@
    во всю высоту экрана за вычетом полей 18 + 18 = 864 px (макет, docs/design/finance-redesign.md, раздел 4);
    подложка сама не прокручивается; прокручивается
    список операций. После прокрутки списка на 600 px фильтры (счёт, вид, поиск) остаются наверху окна, а
-   «+ Операция» и «Закрыть» — внизу, в пределах экрана. Открыли из журнала «+ Операция» — по макету тоже лист
+   «+ Операция» — в шапке окна (новый вид, раздел 4), в пределах экрана. Открыли из журнала «+ Операция» — по макету тоже лист
    во весь экран (864 px); закрыли — оверлей сброшен. Поиск: набираем «Ста» по букве — поле не теряет
    фокус, курсор в конце (3). Смена фильтра — список с начала (прокрутка 0).
    Телефон 390×844: окно — нижняя шторка высотой 844 − 32 = 812, нижний край 844; подложка не прокручивается,
@@ -33,8 +33,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       inner: body.scrollHeight > body.clientHeight + 1 };
     body.scrollTop = 600; await sleep(50);
     const lf = ov.querySelector('.fnx-lf').getBoundingClientRect(), br = body.getBoundingClientRect();
-    const add = Array.from(ov.querySelectorAll('.modal-f button')).find(x => /Операция/.test(x.textContent)).getBoundingClientRect();
-    out.after = { scrolled: body.scrollTop > 0, filtersTop: Math.round(lf.top - br.top), addBottom: Math.round(add.bottom), vh: innerHeight };
+    const add = Array.from(ov.querySelectorAll('.fnv-mh-a button')).find(x => /Операция/.test(x.textContent)).getBoundingClientRect();   // новый вид: кнопки окна — в шапке
+    out.after = { scrolled: body.scrollTop > 0, filtersTop: Math.round(lf.top - br.top), addBottom: Math.round(add.bottom), listTop: Math.round(br.top) };   // кнопка — в шапке, выше списка
     const qi = document.getElementById('fnx-lf-q'); qi.focus();
     for (const ch of 'Ста') { const f = document.getElementById('fnx-lf-q'); f.value = (f.value || '') + ch; f.setSelectionRange(f.value.length, f.value.length); f.dispatchEvent(new Event('input', { bubbles: true })); }
     const qn = document.getElementById('fnx-lf-q');
@@ -51,8 +51,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   });
   ok('журнал — во всю высоту экрана: 900 − 36 = 864 px', Math.abs(U.h - 864) <= 1, U.h);
   ok('подложка не прокручивается, прокручивается список операций', U.ovScroll === false && U.inner === true, U);
-  ok('после прокрутки списка фильтры наверху окна, «+ Операция» — внизу в пределах экрана',
-    U.after.scrolled && Math.abs(U.after.filtersTop) <= 1 && U.after.addBottom <= U.after.vh, U.after);
+  ok('после прокрутки списка фильтры наверху окна, «+ Операция» — в шапке в пределах экрана',
+    U.after.scrolled && Math.abs(U.after.filtersTop) <= 1 && U.after.addBottom <= U.after.listTop, U.after);
   ok('«+ Операция» из журнала — тоже лист во весь экран (864 px); после закрытия оверлей сброшен',
     Math.abs(U.op.h - 864) <= 1 && U.closed === false, U);
   ok('поиск: набрали «Ста» — поле не теряет фокус, курсор в конце (3)', U.search.focus && U.search.val === 'Ста' && U.search.caret === 3, U.search);
