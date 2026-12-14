@@ -252,7 +252,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const inp = document.getElementById('fnx-nx-a1');
     inp.value = '18 000 000';
     inp.dispatchEvent(new Event('input', { bubbles: true }));
-    const live = document.querySelector('#fnx-nx-sum .fnx-nx-v').textContent.replace(/\s/g, '');
+    const live = document.querySelectorAll('#ov-fin .fnv-mk .fn2-big')[2].textContent.replace(/\s/g, '');   // итог — плитка «Останется» (этап 6)
     const save = window.tFinSavePlan; delete window.tFinSavePlan;
     let said = ''; window.toast = m => { said = m; };
     let threw = '';

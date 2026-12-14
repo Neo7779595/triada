@@ -114,23 +114,24 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('и сказано, что резать расходы нужно сейчас, а не в конце месяца',
     /закрывается в минус на 23 000 000/.test(M.warn) && /сейчас, а не в конце/.test(M.warn), M.warn);
 
-  console.log('[D] окно: три ответа на строку и один — на всё сразу');
+  /* новый вид (этап 6, раздел 4 макета; замена согласована владельцем 14.12.2026): вместо трёх кнопок на строке —
+     поле суммы следующего месяца (не тронули — «так же», другая — «другая сумма») и «убрать»; итог — плитка «Останется» */
+  console.log('[D] окно: на строке — сумма следующего месяца и «убрать», и одна кнопка — на всё сразу');
   await seed();
   const W = await page.evaluate(() => {
     finNextOpen();
-    const rows = [...document.querySelectorAll('#ov-fin .fnx-nx:not(.sum)')].map(e => ({
-      t: e.querySelector('.fnx-nx-t').firstChild.textContent,
-      v: e.querySelector('.fnx-nx-v').textContent.replace(/\s/g, ''),
-      chips: [...e.querySelectorAll('.fnx-nx-c')].map(c => c.textContent),
-      on: (e.querySelector('.fnx-nx-c.on') || {}).textContent }));
-    const sum = document.querySelector('#ov-fin .fnx-nx.sum .fnx-nx-v').textContent.replace(/\s/g, '');
+    const rows = [...document.querySelectorAll('#ov-fin .fnv-nrow')].map(e => ({
+      t: e.querySelector('.fnv-nr-n').textContent,
+      v: e.querySelector('.fnv-nr-c').textContent.replace(/\s/g, ''),
+      f: (e.querySelector('input') || {}).value, x: !!e.querySelector('.fnv-nr-x'), chg: /\b(chg|off)\b/.test(e.className) }));
+    const sum = document.querySelectorAll('#ov-fin .fnv-mk .fn2-big')[2].textContent.replace(/\s/g, '');
     return { n: rows.length, rows, sum,
-      heads: [...document.querySelectorAll('#ov-fin .fnx-nx-h')].map(e => e.textContent) };
+      heads: [...document.querySelectorAll('#ov-fin .fnv-ng')].map(e => e.textContent) };
   });
   ok('разовое правило в окно не идёт — переспрашивать про него нечего', W.n === 4, W.rows.map(r => r.t));
   ok('поступления и расходы разделены', W.heads.join('|') === 'Поступления|Расходы', W.heads);
-  ok('на каждой строке три ответа и по умолчанию «Так же»',
-    W.rows.every(r => r.chips.length === 3 && r.on === 'Так же'), W.rows[0]);
+  ok('на каждой строке поле суммы — по умолчанию та же сумма, что сейчас, — и «убрать»',
+    W.rows.every(r => r.f && r.f.replace(/\s/g, '') === r.v && r.x && !r.chg), W.rows[0]);
   ok('итог сразу считает, что получится: +32 000 000', W.sum === '+32000000', W.sum);
 
   console.log('[E] правки пересчитывают итог на месте');
@@ -138,8 +139,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     finNextMode(2, 'change');                       // Зарплаты → другая сумма
     document.getElementById('fnx-nx-a2').value = '36 000 000';
     finNextMode(3, 'drop');                          // Аренду убрали
-    const sum = document.querySelector('#ov-fin .fnx-nx.sum .fnx-nx-v').textContent.replace(/\s/g, '');
-    const off = document.querySelectorAll('#ov-fin .fnx-nx.off').length;
+    const sum = document.querySelectorAll('#ov-fin .fnv-mk .fn2-big')[2].textContent.replace(/\s/g, '');
+    const off = document.querySelectorAll('#ov-fin .fnv-nrow.off').length;
     return { sum, off };
   });
   /* 65 000 000 − 36 000 000 = 29 000 000: аренда убрана, зарплаты выросли. */
@@ -162,8 +163,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[G] «всё как в этом месяце» — одно нажатие и ничего не пишется');
   const A = await page.evaluate(async () => {
     finNextOpen(); finNextMode(0, 'drop'); finNextAllSame();
-    const on = [...document.querySelectorAll('#ov-fin .fnx-nx:not(.sum)')]
-      .map(e => (e.querySelector('.fnx-nx-c.on') || {}).textContent);
+    const on = [...document.querySelectorAll('#ov-fin .fnv-nrow')]
+      .map(e => /\b(chg|off)\b/.test(e.className) ? 'изменено' : 'Так же');
     const sent = []; window.tFinSavePlan = async r => { sent.push(r); };
     let said = ''; window.toast = m => { said = m; };
     finNextSave();
