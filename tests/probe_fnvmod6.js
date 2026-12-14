@@ -24,7 +24,9 @@
          $10,50 × 12 500 = 131 250 сум, в комментарии «$10,50 по курсу 12 500 на 01.12.2026».
      [Н] внизу «Записать и ещё одну» и «Записать», подсказки «Enter записать · Esc закрыть»; Enter в поле суммы
          записывает; «Записать и ещё одну» записывает и открывает форму заново: тот же вид, дата и счёт, сумма пустая.
-         Два Enter подряд, пока запись в пути, — одна строка в базе, не две.
+         Два Enter подряд, пока запись в пути, — одна строка в базе, не две. База молчит 20 с — форма снова доступна.
+     [$] сумма, уже набранная в сумах (10 000 000), при «$» пересчитывается — 800 при курсе 12 500, обратно — 10 000 000;
+         без курса на дату поле очищается (та же цифра в другой валюте не остаётся).
    РЕГУЛЯРНЫЕ ПЛАТЕЖИ
      [Г] «Платим · 3» «−6 250 000 в месяц»: Видео · Оператор Умар, Разработка · Claude, Разработка · Vercel;
          «Получаем · 2» «+21 000 000 в месяц»: Chaqqon.agency, MATRAS PREMIER. День — «1 · числа».
@@ -52,7 +54,7 @@
          Убрать Vercel: Уйдёт −4 850 000 «на 1 400 000 меньше»; «Изменено 2 из 5 · расход меньше на 1 400 000».
          «Сохранить план на январь» пишет два правила: Видео — сумма 3 500 000, Vercel — в архив.
          «Сбросить» возвращает всё как в декабре. Стёртое поле — «без изменений», правило не снимается.
-   ОБЩЕЕ: названия из базы экранируются (<img onerror> не исполняется); на телефоне (390) окна не шире экрана;
+   ОБЩЕЕ: названия из базы экранируются (<img onerror> не исполняется); на телефоне (390) и планшете (768, 1024) окна не шире экрана;
    числа — Onest; кругов нет; без ошибок. */
 const { chromium } = require('playwright');
 const { seed } = require('./_finactions_lib');
@@ -157,6 +159,20 @@ const flat = s => String(s || '').replace(/\s/g, '');
     const dis = Array.from(document.querySelectorAll('#ov-fin .modal-f button')).some(b => b.disabled);
     finOpSave(); await new Promise(r => setTimeout(r, 30)); finClose(); window.tFinSaveOp = async () => ({}); return { n, dis }; });
   ok('[Н] запись упала сразу (ошибка вызова) — кнопки снова активны, следующая попытка уходит', TH.n === 2 && !TH.dis, TH);
+  const CV = await page.evaluate(`(() => { const out = {}; window.FINFX = [{ day: '2026-12-01', rate: 12500 }];
+    finOpOpen('income'); (${setAm})('10 000 000'); const cur = c => document.querySelector('#ov-fin .fnv-ocur button[data-c="' + c + '"]').click();
+    const v = () => document.getElementById('fnx-o-am').value;
+    cur('usd'); out.usd = v(); out.line = (${OW})().l.filter(x => x[0] === '$')[0]; cur('uzs'); out.back = v();
+    window.FINFX = []; cur('usd'); out.norate = v(); finClose(); return out; })()`);
+  ok('[$] уже набранные 10 000 000 сум при переключении на «$» — 800 (по курсу 12 500), обратно — 10 000 000; без курса поле очищается',
+    CV.usd === '800' && CV.line === '$800=10 000 000 сум по курсу 12 500 на 1 дек' && CV.back === '10 000 000' && CV.norate === '', CV);
+  const HG = await page.evaluate(() => { window.tFinSaveOp = () => new Promise(() => {}); window.__said = []; const t0 = window.toast; window.toast = m => window.__said.push(m);
+    finOpOpen('expense'); const e = document.getElementById('fnx-o-am'); e.value = '2 000'; e.dispatchEvent(new Event('input', { bubbles: true })); finOpSave();
+    window.__t0 = t0; return Array.from(document.querySelectorAll('#ov-fin .modal-f button')).every(b => b.disabled); });
+  await page.clock.runFor(21000);
+  const HG2 = await page.evaluate(() => { const out = { free: Array.from(document.querySelectorAll('#ov-fin .modal-f button')).every(b => !b.disabled), said: window.__said.slice(-1)[0] };
+    window.toast = window.__t0; window.tFinSaveOp = async () => ({}); finClose(); return out; });
+  ok('[Н] база не ответила за 20 с — кнопки снова активны и сказано проверить журнал', HG && HG2.free && /Проверьте журнал/.test(HG2.said || ''), [HG, HG2]);
   ok('[Н] Enter в поле суммы записывает: 700 000', O3.enter === 700000, O3.enter);
   ok('[Н] «Записать и ещё одну»: записано 300 000, форма снова открыта — расход, карта, 11.12.2026, сумма пустая',
     O3.again.saved === 300000 && O3.again.open && O3.again.am === '' && O3.again.kind === 'expense' && O3.again.ac === 'card' && O3.again.dt === '2026-12-11', O3.again);
@@ -290,12 +306,16 @@ const flat = s => String(s || '').replace(/\s/g, '');
       foot: Array.from(document.querySelectorAll('#ov-fin .modal-f button')).map(b => b.textContent.trim()).join('|'), head: document.querySelectorAll('#ov-fin .modal > .fnv-mh-a button').length };
     finClose(); window.__me = me; return out; });
   ok('[Чт] «Следующий месяц» только просмотр: поля неактивны, «убрать» нет, внизу «Закрыть», в шапке пусто', NR.dis && NR.x === 0 && NR.foot === 'Закрыть' && NR.head === 0, NR);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const PH = await page.evaluate(() => { const out = {}; for (const f of ['finOpOpen', 'finPlanList', 'finNextOpen']) { window[f](); const b = document.querySelector('#ov-fin .modal-b');
-      out[f] = Math.max(...Array.from(document.querySelectorAll('#ov-fin .modal *')).filter(e => e.getClientRects().length && !e.closest('.dd-menu')).map(e => e.getBoundingClientRect().right)) <= 390 + 0.5 && b.scrollWidth <= b.clientWidth; }
-    finClose(); return out; });
+  const PH = {};
+  for (const W of [390, 768, 1024]) {
+    await page.setViewportSize({ width: W, height: 844 });
+    PH[W] = await page.evaluate(W => { const out = {}; for (const f of ['finOpOpen', 'finPlanList', 'finNextOpen']) { window[f](); const b = document.querySelector('#ov-fin .modal-b');
+        out[f] = Math.max(...Array.from(document.querySelectorAll('#ov-fin .modal *')).filter(e => e.getClientRects().length && !e.closest('.dd-menu')).map(e => e.getBoundingClientRect().right)) <= W + 0.5 && b.scrollWidth <= b.clientWidth; }
+      finClose(); return out; }, W);
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
-  ok('телефон 390: «Новая операция», «Регулярные платежи», «Следующий месяц» не шире экрана', Object.values(PH).every(Boolean), PH);
+  ok('телефон 390, планшет 768 и 1024: «Новая операция», «Регулярные платежи», «Следующий месяц» не шире экрана',
+    Object.values(PH).every(x => Object.values(x).every(Boolean)), PH);
 
   /* ═══ общее ═══ */
   const RO = await page.evaluate(() => { const me = window.__me;

@@ -154,6 +154,9 @@ const flat = s => String(s || '').replace(/\s/g, '');
   const UH = await head();
   ok('[Т] в шапке «Регулярные платежи»', UH.map(x => x[0] + '=' + x[1]).join('|') === 'Регулярные платежи=finPlanList()', UH);
 
+  const LV = await page.evaluate(() => { finLogOpen(); finLogSet('v', false); finClose(); finLogOpen(); const c = document.querySelector('#ov-fin .fnv-ltg input');
+    const out = { v: FIN_LOG.v, checked: !!c && c.checked }; finClose(); return out; });
+  ok('[Ф] «Отменённые» сняли и закрыли журнал — при следующем открытии они снова видны', LV.v === true && LV.checked, LV);
   /* ═══ общее ═══ */
   const RO = await page.evaluate(() => { const me = window.__me;
     window.__me = { id: 'u4', role: 'member', agency_id: 'AG', agencyModules: { finance: true }, permissions: { finance: { view: true } } };
