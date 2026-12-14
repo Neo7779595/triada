@@ -202,7 +202,7 @@ const { NOW: NOW_OP, OP_FAKE } = require('./op_fake');
   await reset(); await page.click('#content-ag .op-tgb'); await page.waitForTimeout(100); D = await btn();
   ok('нажали ещё раз — выключено', JSON.stringify(await tg('tgSet')) === '[["tgSet",false]]' && (await page.evaluate(() => __toasts[0])) === 'Сводка в Telegram выключена' && D.pressed === 'false', D);
   await reset(); await page.evaluate(() => { let go; window.__tgWait = new Promise(z => { go = z; }); window.__tgGo = go; });
-  for (let i = 0; i < 3; i++) await page.evaluate(() => opTgToggle());
+  for (let i = 0; i < 3; i++) await page.evaluate(() => { opTgToggle(); });   /* не ждём ответа базы — его держит __tgWait */
   D = await btn(); await page.evaluate(() => { window.__tgWait = null; window.__tgGo(); }); await page.waitForTimeout(100);
   ok('пока база отвечает, кнопка занята: три нажатия — одна запись', (await tg('tgSet')).length === 1 && D.busy === 'true' && (await btn()).pressed === 'true', [await tg('tgSet'), D]);
   await reset(); await page.evaluate(() => { window.__tgFail = 'planner_no_access'; }); await page.click('#content-ag .op-tgb'); await page.waitForTimeout(100); D = await btn();
