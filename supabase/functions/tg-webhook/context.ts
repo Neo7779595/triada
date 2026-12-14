@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { finDigest, finDigestSmall, finMergeOwners } from "./fin_digest.mjs";
 import { accessOf, isFinanceQ } from "./access.mjs";
 import { botMemory } from "./memory.mjs";
+import { hoursSplit } from "./hours.mjs";
 export { accessOf };
 
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -99,11 +100,12 @@ export async function fetchRecentActivity(profileId: string, agencyId: string) {
   const [changes, stages, tlogs, myNew, closedRecent] = await Promise.all([
     sb.from("task_history").select("task_title,old_status,new_status,created_at,project_id").eq("changed_by", profileId).gte("created_at", c14).order("created_at",{ascending:false}).limit(15),
     sb.from("stage_history").select("stage_name,old_status,new_status,created_at,project_id").eq("changed_by", profileId).gte("created_at", c14).order("created_at",{ascending:false}).limit(10),
-    sb.from("time_logs").select("seconds,logged_at,project_id,task_id").eq("member_id", profileId).gte("logged_at", c7).order("logged_at",{ascending:false}).limit(20),
+    /* все отрезки за 7 дней (раньше — последние 20: с помидорами и переходом через полночь часов выходило меньше); 1000 — предел выдачи Supabase за запрос, за неделю столько не набирается */
+    sb.from("time_logs").select("seconds,logged_at,project_id,task_id").eq("member_id", profileId).gte("logged_at", c7).order("logged_at",{ascending:false}).limit(1000),
     sb.from("project_tasks").select("title,status,due_date,created_at, projects(name)").eq("assignee_id", profileId).gte("created_at", c7).order("created_at",{ascending:false}).limit(10),
     sb.from("project_tasks").select("title,completed_at, projects(name)").eq("assignee_id", profileId).eq("status","done").gte("completed_at", c7).order("completed_at",{ascending:false}).limit(10),
   ]);
-  const totalSec = (tlogs.data || []).reduce((s: number, r: any) => s + (r.seconds || 0), 0);
+  const hrs = hoursSplit(tlogs.data || []);
   const projIds = new Set<string>();
   [changes.data, stages.data, tlogs.data].forEach((rows: any) => (rows || []).forEach((r: any) => r.project_id && projIds.add(r.project_id)));
   const nameById: Record<string,string> = {};
@@ -117,7 +119,9 @@ export async function fetchRecentActivity(profileId: string, agencyId: string) {
     смены_статусов: (changes.data || []).slice(0,8).map((r: any) => ({ задача: r.task_title, было: r.old_status, стало: r.new_status, дата: String(r.created_at||"").slice(0,10), проект: nameById[r.project_id] })),
     смены_этапов: (stages.data || []).slice(0,6).map((r: any) => ({ этап: r.stage_name, было: r.old_status, стало: r.new_status, дата: String(r.created_at||"").slice(0,10), проект: nameById[r.project_id] })),
     новые_задачи_на_меня: (myNew.data || []).slice(0,6).map((t: any) => ({ задача: t.title, статус: t.status, срок: t.due_date, проект: t.projects?.name, добавлена: String(t.created_at||"").slice(0,10) })),
-    залогировано_часов_7д: Math.round(totalSec / 3600 * 10) / 10,
+    залогировано_часов_7д: hrs.всего,                 // всё время человека: проекты и дела агентства
+    из_них_часов_в_проектах_7д: hrs.проекты,
+    из_них_часов_на_дела_агентства_7д: hrs.агентство,  // дела агентства — задачи Планёрки без проекта
   };
 }
 

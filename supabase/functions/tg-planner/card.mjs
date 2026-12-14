@@ -28,24 +28,28 @@ function section(head, items, total, line, cap) {
     + (more > 0 ? (list.length ? "\n" : "") + "<i>…и ещё " + more + "</i>" : "") + "</blockquote>";
 }
 
+/* название пункта; у задачи проекта — ещё и проект: «Отчёт · DeTroyd Smart» (дело агентства — без него) */
+const nm = (x) => esc(x && x.title) + (String((x && x.proj) ?? "").trim() ? " <i>· " + esc(String(x.proj).trim()) + "</i>" : "");
+
 /* «Застряли»: «Прайс — «Входящие», 9 дн.»; колонку и дни — только если они есть и в порядке */
 function staleLine(x) {
   const n = Number(x && x.days), days = Number.isInteger(n) && n >= 1 ? n + " дн." : "";
   const col = String((x && x.col) ?? "").trim() ? "«" + esc(String(x.col).trim()) + "»" : "";
   const tail = [col, days].filter(Boolean).join(", ");
-  return "•  " + esc(x && x.title) + (tail ? " — <i>" + tail + "</i>" : "");
+  return "•  " + nm(x) + (tail ? " — <i>" + tail + "</i>" : "");
 }
 
-/* Утренняя сводка: просрочено, сегодня, «Мой день», застряли. Пустые разделы не печатаем.
+/* Утренняя сводка: просрочено, сегодня, «Мой день», застряли — задачи, где человек ответственный (проекты и дела агентства,
+   миграция 20261214180000_planner_ops_tg), и личные дела прежней Планёрки (до 6г). Пустые разделы не печатаем.
    Не влезает в 4096 знаков — сокращаем списки, а не обрезаем текст посередине тега. */
 export function digestText(d) {
   for (let cap = 8; cap >= 0; cap--) {
     const parts = [
       section("Просрочено", d.overdue, d.overdue_n,
-        (x) => "•  " + esc(x.title) + " — <i>" + esc(fmtDay(x.due) + (tm(x.time) ? ", " + tm(x.time) : "")) + "</i>", cap),
+        (x) => "•  " + nm(x) + " — <i>" + esc(fmtDay(x.due) + (tm(x.time) ? ", " + tm(x.time) : "")) + "</i>", cap),
       section("Сегодня", d.today, d.today_n,
-        (x) => "•  " + (tm(x.time) ? "<b>" + tm(x.time) + "</b>  " : "") + esc(x.title), cap),
-      section("Мой день", d.myday, d.myday_n, (x) => "•  " + esc(x.title), cap),
+        (x) => "•  " + (tm(x.time) ? "<b>" + tm(x.time) + "</b>  " : "") + nm(x), cap),
+      section("Мой день", d.myday, d.myday_n, (x) => "•  " + nm(x), cap),
       section("Застряли", d.stale, d.stale_n, staleLine, cap),
     ].filter(Boolean);
     if (!parts.length) return null;                              // сказать нечего — не пишем
@@ -56,7 +60,8 @@ export function digestText(d) {
   return null;
 }
 
-/* Скоро срок личной задачи: сегодня (или сразу после полуночи — «завтра»), со временем. */
+/* Скоро срок личной задачи: сегодня (или сразу после полуночи — «завтра»), со временем.
+   «Скоро» — только по личным делам прежней Планёрки (до 6г); сроки задач проектов и дел агентства напоминает tg-cron. */
 export function soonText(d) {
   const t = d && d.task;
   if (!t || !tm(t.time)) return null;
@@ -71,8 +76,8 @@ export function buildText(d) {
   return null;
 }
 
-/* Сколько пунктов ушло — для журнала. Названия личных дел в журнал не пишем:
-   telegram_outbox читает всё агентство. */
+/* Сколько пунктов ушло — для журнала. Названия задач и проектов в журнал не пишем:
+   в журнале — только числа (раньше telegram_outbox читало всё агентство). */
 export function logCounts(d) {
   if (!d) return {};
   if (d.kind === "digest") return { overdue: +d.overdue_n || 0, today: +d.today_n || 0, myday: +d.myday_n || 0, stale: +d.stale_n || 0 };

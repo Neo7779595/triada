@@ -48,6 +48,17 @@ const FAKE = fs.readFileSync(path.join(__dirname, 'planner_fake.js'), 'utf8');
   const t1 = C.buildText(d1);
   ok('сводка: просрочено, сегодня (со временем — первым), «Мой день», ссылка на Планёрку и как выключить', t1 === want1, t1);
   ok('название из базы не становится разметкой: «Отчёт <b>» приходит текстом', t1.includes('Отчёт &lt;b&gt;') && !t1.includes('Отчёт <b>'));
+  /* новая модель (20261214180000): у задачи проекта — проект после названия, у дела агентства — ничего; из базы — текстом */
+  const dp = { kind: 'digest', day: '2026-12-11',
+    overdue: [{ title: 'Счёт', due: '2026-12-09', time: null }, { title: 'Отчёт', due: '2026-12-10', time: '10:00', proj: 'DeTroyd <Smart>' }], overdue_n: 2,
+    today: [{ title: 'Звонок', due: '2026-12-11', time: '10:30', proj: 'DTR SYSTEM' }], today_n: 1,
+    myday: [{ title: 'Созвон', proj: 'DeTroyd System' }], myday_n: 1,
+    stale: [{ title: 'Прайс', col: 'Inbox', days: 9, proj: '  ' }], stale_n: 1 };
+  const tp = C.buildText(dp);
+  ok('проект — после названия курсивом во всех разделах; у дела агентства и пустого проекта — без него; из базы — текстом',
+    tp.includes('•  Счёт — <i>9 декабря</i>\n•  Отчёт <i>· DeTroyd &lt;Smart&gt;</i> — <i>10 декабря, 10:00</i>')
+    && tp.includes('•  <b>10:30</b>  Звонок <i>· DTR SYSTEM</i>') && tp.includes('•  Созвон <i>· DeTroyd System</i>')
+    && tp.includes('•  Прайс — <i>«Inbox», 9 дн.</i>'), tp);
   const d7 = { kind: 'digest', day: '2026-12-11',
     overdue: Array.from({ length: 8 }, (_, i) => ({ title: 'Долг ' + (i + 1), due: '2026-11-2' + (i + 1), time: null })), overdue_n: 12,
     today: [], today_n: 0, myday: [], myday_n: 0 };

@@ -1,22 +1,28 @@
--- Планёрка · Telegram: кому и что уходит утренней сводкой и «скоро срок».
+-- Планёрка · Telegram: кому и что уходит утренней сводкой — по новой модели (миграция 20261214180000_planner_ops_tg).
 -- «Сейчас» задаём явно; часы — Ташкент (UTC+5). Сегодня — пятница 11.12.2026.
--- Сводка — только тем, кто сам включил её на свой нынешний Telegram (по умолчанию выключена).
--- Посчитано на бумаге:
---   c1 (включил): просрочено «Счёт» 09.12 и «Отчёт <b>» 10.12 10:00; сегодня «Звонок» 10:30
---      и «Купить» без времени (оно же в «Мой день»); «Мой день» без срока — «Спорт»;
---      сделанная просрочка, задача на 20.12 и вчерашний план — не в сводке.
---      → просрочено 2, сегодня 2 (Звонок, Купить), «Мой день» 1 (Спорт).
---   c2 не включал, c3 уволен, c4 без Telegram, c5 клиент, c6 — только сделанное,
---   c10 привязан к группе (-100…): никому.
---   c7: 12 просрочек → в списке 8, числом 12.   c8: «Встреча» сегодня 15:00.
---   07:00 — ничего (сводка с 09:00, до «Звонка» 3,5 ч).
---   09:05 — сводки c1, c7, c8. «Звонок» (через 1 ч 25 мин) назван в сводке c1 —
---           отдельно в этот час не шлём.   09:05 ещё раз — ничего.
---   10:05 — «скоро» по «Звонку» (через 25 мин).   12:00 — сводок нет (окно до 11:59).
---   13:05 — «скоро» по «Встрече» (через 1 ч 55 мин); 13:30 — уже нет. Перенесли на 16:00 → в 14:05 снова.
---   23:05 — «скоро» по «Ночному эфиру» c8 на 12.12 00:30 (через 1 ч 25 мин, уже завтра).
---   12.12 09:05 (04:05 UTC) — новая сводка c1: новый день.
---   14.12 — четыре сводки; пачками по 3 — три, одна, пусто.
+-- Сводка — из задач, где человек ответственный (assignee_id или в assignees): задачи проектов и дела агентства,
+-- кроме сделанных и задач закрытых/архивных проектов. И только тем, кто сам включил её на свой нынешний Telegram.
+-- Агентство B5 (DeTroyd Smart); проекты: DeTroyd Smart и DeTroyd System — идут, DTR SYSTEM — в архиве.
+-- Колонки доски агентства — стандартные; пороги «застряла»: Inbox 7, В работе 3, Готово 1 (у «готово» не действует), Сегодня — нет.
+-- Посчитано на бумаге (k1 включил):
+--   просрочено — «Счёт» (дело, 09.12), «Отчёт <b>» (DeTroyd Smart, 10.12 10:00) → 2;
+--   сегодня     — «Звонок» 10:30, затем без времени по названию (как в «Плане на сегодня»): «Вместе» (ответственный k2,
+--                 k1 — в assignees), «Купить» (оно же в плане дня) → 3;
+--   «Мой день» — «Созвон» (DeTroyd System, место 1024), «Спорт» (2048); «Купить» уже в «сегодня»,
+--                 «Вчерашний план» — в плане на 10.12 → 2;
+--   застряли    — «Прайс» (Inbox с 01.12 10:00 → 9 сут), «Отчёт клиенту» (DeTroyd Smart, В работе с 08.12 09:05 —
+--                 ровно 3 сут) → 2; не застряли: «Письмо» (В работе с 08.12 09:06 — 2 сут 23 ч 59 мин),
+--                 «Возврат» (создан 01.12, но перенесён в «В работе» 10.12 09:00 — 1 сут), «Без порога» (Сегодня);
+--   не в сводке — «Сделано давно» (сделано), «Потом» (20.12), «Архив» (проект в архиве), «Чужая» (ответственный k2).
+--   k2 не включал, k3 уволен, k4 без Telegram, k5 клиент, k6 — только сделанное и свежее, k10 привязан к группе: никому.
+--   k7: 12 просрочек → в списке 8, числом 12; название в 200 знаков обрезано до 80.   k8: «Встреча» сегодня 15:00.
+--   Сводка не выносит больше, чем кабинет: n1 видит только свои проекты (команда DeTroyd Smart) — «Мой проект» и «Дело n1»
+--   в сводке, «Не мой проект» (DeTroyd System, он там ответственный, но не в команде) — нет; n2 без права смотреть проекты,
+--   сроки и финансы — в сводке только «Дело n2», задачи проекта нет.
+--   Прежняя Планёрка (до 6г) остаётся: у k8 личное «Личный долг» (05.12) — в просроченных рядом с «Встречей» проекта;
+--   «Спортзал» (личное, сегодня 17:30) — «скоро» в 16:05; задачи проектов «скоро» отсюда не получают (их шлёт tg-cron).
+--   07:00 — ничего.  09:05 — сводки k1, k7, k8, n1, n2.  13:05 — «скоро» отсюда больше не шлём (его шлёт tg-cron).
+--   12.12 09:05 (04:05 UTC) — новая сводка k1.   14.12 — шесть сводок; пачками по 3 — три, три, пусто.
 
 create or replace function public.t17(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
@@ -25,66 +31,120 @@ truncate public._results;
 create or replace function pg_temp.as_(uid text) returns void language sql as
   $$ select set_config('request.jwt.claim.sub', uid, false) $$;
 
-insert into profiles (id, agency_id, role, permissions, is_director, archived_at, tg_user_id, tg_username) values
-  ('00000000-0000-0000-0000-00000000f0c1', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '5550111', 'dtr'),
-  ('00000000-0000-0000-0000-00000000f0c2', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '222', null),
-  ('00000000-0000-0000-0000-00000000f0c3', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '333', null),
-  ('00000000-0000-0000-0000-00000000f0c4', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, null, null),
-  ('00000000-0000-0000-0000-00000000f0c5', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '555', null),
-  ('00000000-0000-0000-0000-00000000f0c6', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '666', null),
-  ('00000000-0000-0000-0000-00000000f0c7', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '777', null),
-  ('00000000-0000-0000-0000-00000000f0c8', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '888', null),
-  ('00000000-0000-0000-0000-00000000f0c9', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, null, null),
-  ('00000000-0000-0000-0000-00000000f0ca', 'a1000000-0000-0000-0000-0000000000b1', 'member', '{}', false, null, '-1001234567890', null);
-
+insert into agencies (id, name) values ('a1000000-0000-0000-0000-0000000000b5', 'DeTroyd Smart');
+insert into profiles (id, agency_id, role, permissions, is_director, archived_at, tg_user_id, tg_username, full_name) values
+  ('00000000-0000-0000-0000-0000000b5c01', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{"projects":{"view":true}}', false, null, '5550111', 'dtr', 'Нур-Ислам'),
+  ('00000000-0000-0000-0000-0000000b5c02', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{"projects":{"view":true}}', false, null, '222', null, 'Мираншах'),
+  ('00000000-0000-0000-0000-0000000b5c03', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, '333', null, 'Худойберди'),
+  ('00000000-0000-0000-0000-0000000b5c04', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, null, null, 'Нур-Ислам'),
+  ('00000000-0000-0000-0000-0000000b5c05', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, '555', null, 'Мираншах'),
+  ('00000000-0000-0000-0000-0000000b5c06', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, '666', null, 'Худойберди'),
+  ('00000000-0000-0000-0000-0000000b5c07', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{"projects":{"view":true}}', false, null, '777', null, 'Нур-Ислам'),
+  ('00000000-0000-0000-0000-0000000b5c08', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{"projects":{"view":true}}', false, null, '888', null, 'Мираншах'),
+  ('00000000-0000-0000-0000-0000000b5c09', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, null, null, 'Худойберди'),
+  ('00000000-0000-0000-0000-0000000b5c0a', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, '-1001234567890', null, 'Нур-Ислам'),
+  ('00000000-0000-0000-0000-0000000b5c0b', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{"projects":{"view":true,"scope":"own"}}', false, null, '1111', null, 'Мираншах'),
+  ('00000000-0000-0000-0000-0000000b5c0c', 'a1000000-0000-0000-0000-0000000000b5', 'member', '{}', false, null, '1212', null, 'Худойберди'),
+  ('00000000-0000-0000-0000-0000000b5c0d', 'a1000000-0000-0000-0000-0000000000b5', 'agency_owner', '{}', false, null, null, null, 'Нур-Ислам');
 create temp table _me (uid uuid, n text);
-insert into _me select ('00000000-0000-0000-0000-00000000f0' || x)::uuid, case x when 'ca' then 'c10' else x end
-  from unnest(array['c1','c2','c3','c4','c5','c6','c7','c8','c9','ca']) x;
+insert into _me select ('00000000-0000-0000-0000-0000000b5c' || x)::uuid,
+  case x when '0a' then 'k10' when '0b' then 'n1' when '0c' then 'n2' when '0d' then 'o1' else 'k' || ltrim(x, '0') end
+  from unnest(array['01','02','03','04','05','06','07','08','09','0a','0b','0c','0d']) x;
 grant select on _me to authenticated;
+update profiles set tg_linked_at = '2026-12-01 09:00+00' where id = '00000000-0000-0000-0000-0000000b5c01';
 
-update profiles set tg_linked_at = '2026-12-01 09:00+00' where id = '00000000-0000-0000-0000-00000000f0c1';
--- у каждого своя доска; задачи кладёт сам владелец, как в кабинете; сводку включает сам
+insert into projects (id, agency_id, name, status) values
+  ('b5c00000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000000b5', 'DeTroyd Smart', 'active'),
+  ('b5c00000-0000-0000-0000-000000000002', 'a1000000-0000-0000-0000-0000000000b5', 'DTR SYSTEM', 'archived'),
+  ('b5c00000-0000-0000-0000-000000000003', 'a1000000-0000-0000-0000-0000000000b5', 'DeTroyd System', 'active');
+insert into project_members (project_id, member_id) values ('b5c00000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000b5c0b');
+select public._planner_board_seed('a1000000-0000-0000-0000-0000000000b5');
+update planner_board_columns set stale_days = case name when 'Inbox' then 7 when 'В работе' then 3 when 'Готово' then 1 end,
+       created_at = '2026-11-01 00:00+05'             -- доска заведена давно: дни в колонке считаются с задачи
+ where agency_id = 'a1000000-0000-0000-0000-0000000000b5';
+create or replace function pg_temp.col(n text) returns uuid language sql as
+  $$ select id from public.planner_board_columns where agency_id = 'a1000000-0000-0000-0000-0000000000b5' and name = n $$;
+create or replace function pg_temp.u(k text) returns uuid language sql as $$ select uid from _me where n = k $$;
+
+-- задачи кладёт служба (без входа): права на запись здесь не проверяем — их проверяют тесты этапов 1–3
+select set_config('request.jwt.claim.sub', '', false);
+create or replace function pg_temp.task(title text, who text, col text, due date default null, tm text default null,
+                                        proj int default null, made timestamptz default '2026-12-10 10:00+05', also text default null) returns void
+language sql as $$
+  insert into public.project_tasks (agency_id, project_id, title, assignee_id, assignees, created_by, board_column_id, due_date, due_time, created_at)
+  values ('a1000000-0000-0000-0000-0000000000b5',
+          case when proj is null then null else ('b5c00000-0000-0000-0000-00000000000' || proj)::uuid end,
+          title, pg_temp.u(who),
+          to_jsonb(array_remove(array[pg_temp.u(who)::text, pg_temp.u(also)::text], null)),
+          pg_temp.u('k1'), pg_temp.col(col), due, tm, made) $$;
+select pg_temp.task('Счёт', 'k1', 'Inbox', '2026-12-09');
+select pg_temp.task('Отчёт <b>', 'k1', 'Inbox', '2026-12-10', '10:00', 1);
+select pg_temp.task('Звонок', 'k1', 'Inbox', '2026-12-11', '10:30');
+select pg_temp.task('Купить', 'k1', 'Inbox', '2026-12-11');
+select pg_temp.task('Вместе', 'k2', 'Inbox', '2026-12-11', also => 'k1');
+select pg_temp.task('Спорт', 'k1', 'Inbox');
+select pg_temp.task('Созвон', 'k1', 'Inbox', proj => 3);
+select pg_temp.task('Сделано давно', 'k1', 'Готово', '2026-12-01');
+select pg_temp.task('Потом', 'k1', 'Inbox', '2026-12-20');
+select pg_temp.task('Вчерашний план', 'k1', 'Inbox');
+select pg_temp.task('Архив', 'k1', 'Inbox', '2026-12-01', proj => 2);
+select pg_temp.task('Чужая', 'k2', 'Inbox', '2026-12-01');
+select pg_temp.task('Прайс', 'k1', 'Inbox', made => '2026-12-01 10:00+05');
+select pg_temp.task('Письмо', 'k1', 'В работе', made => '2026-12-08 09:06+05');
+select pg_temp.task('Отчёт клиенту', 'k1', 'В работе', proj => 1, made => '2026-12-08 09:05+05');
+select pg_temp.task('Возврат', 'k1', 'Inbox', made => '2026-12-01 10:00+05');
+select pg_temp.task('Без порога', 'k1', 'Сегодня', made => '2026-12-01 10:00+05');
+select pg_temp.task('Тайна k3', 'k3', 'Inbox', '2026-12-01');
+select pg_temp.task('Тайна k5', 'k5', 'Inbox', '2026-12-01');
+select pg_temp.task('Готовое k6', 'k6', 'Готово', '2026-12-01');
+select pg_temp.task('Без срока k6', 'k6', 'Inbox');
+select pg_temp.task('Долг ' || g, 'k7', 'Inbox', (date '2026-11-20' + g)) from generate_series(1, 12) g;
+select pg_temp.task(repeat('Я', 200), 'k7', 'Inbox', '2026-12-11');
+select pg_temp.task('Встреча', 'k8', 'Inbox', '2026-12-11', '15:00', 3);
+select pg_temp.task('Тайна группы', 'k10', 'Inbox', '2026-12-01');
+select pg_temp.task('Мой проект', 'n1', 'Inbox', '2026-12-11', proj => 1);
+select pg_temp.task('Не мой проект', 'n1', 'Inbox', '2026-12-11', proj => 3);
+select pg_temp.task('Дело n1', 'n1', 'Inbox', '2026-12-11');
+select pg_temp.task('Проект n2', 'n2', 'Inbox', '2026-12-09', proj => 1);
+select pg_temp.task('Дело n2', 'n2', 'Inbox', '2026-12-09');
+select pg_temp.task('Задача владельца', 'o1', 'Inbox', proj => 3);   -- владелец без Telegram: только для сверки с RLS («видит всё»)
+select pg_temp.task('Скрытое дело владельца', 'o1', 'Inbox', also => 'n1');
+create or replace function pg_temp.tid(t text) returns uuid language sql as
+  $$ select id from public.project_tasks where title = t and agency_id = 'a1000000-0000-0000-0000-0000000000b5' $$;
+-- «Возврат» перенесли в «В работе» 10.12 в 09:00: в колонке он с переноса, а не с создания
+update project_tasks set board_column_id = pg_temp.col('В работе') where id = pg_temp.tid('Возврат');
+update planner_board_moves set at = '2026-12-10 09:00+05' where task_id = pg_temp.tid('Возврат');
+insert into planner_day_items (user_id, task_id, day, pos) values
+  (pg_temp.u('k1'), pg_temp.tid('Купить'), '2026-12-11', 512),
+  (pg_temp.u('k1'), pg_temp.tid('Спорт'), '2026-12-11', 2048),
+  (pg_temp.u('k1'), pg_temp.tid('Созвон'), '2026-12-11', 1024),
+  (pg_temp.u('k1'), pg_temp.tid('Вчерашний план'), '2026-12-10', 1024);
+
+-- согласия: каждый — сам за себя
 set role authenticated;
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c1'); select planner_bootstrap('classic');
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c01');
 select t17('сводка по умолчанию выключена: привязан, но не включал; куда — последние цифры чата, без @имени и даты из профиля',
   planner_tg_state() = '{"linked": true, "on": false, "tail": "111", "reason": null}'::jsonb, planner_tg_state()::text);
 select t17('включил — сводка включена', planner_tg_set(true) ->> 'on' = 'true');
-insert into planner_tasks (column_id, title, due_date) select id, 'Счёт', '2026-12-09' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Отчёт <b>', '2026-12-10', '10:00' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Звонок', '2026-12-11', '10:30' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, due_date, my_day) select id, 'Купить', '2026-12-11', '2026-12-11' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, my_day) select id, 'Спорт', '2026-12-11' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, due_date) select id, 'Сделано давно', '2026-12-01' from planner_columns where name = 'Готово';
-insert into planner_tasks (column_id, title, due_date) select id, 'Потом', '2026-12-20' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, my_day) select id, 'Вчерашний план', '2026-12-10' from planner_columns where kind = 'inbox';
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c2'); select planner_bootstrap('classic');
-insert into planner_tasks (column_id, title, due_date) select id, 'Тайна c2', '2026-12-01' from planner_columns where kind = 'inbox';
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c3'); select planner_bootstrap('classic'); select planner_tg_set(true);
-insert into planner_tasks (column_id, title, due_date) select id, 'Тайна c3', '2026-12-01' from planner_columns where kind = 'inbox';
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c4'); select planner_bootstrap('classic');
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c03'); select planner_tg_set(true);
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c04');
 select t17('без привязки Telegram включить нельзя', refused($q$select planner_tg_set(true)$q$));
-insert into planner_tasks (column_id, title, due_date) select id, 'Тайна c4', '2026-12-01' from planner_columns where kind = 'inbox';
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c5'); select planner_bootstrap('classic'); select planner_tg_set(true);
-insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Тайна c5', '2026-12-11', '10:30' from planner_columns where kind = 'inbox';
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c6'); select planner_bootstrap('classic'); select planner_tg_set(true);
-insert into planner_tasks (column_id, title, due_date) select id, 'Готовое c6', '2026-12-01' from planner_columns where name = 'Готово';
-insert into planner_tasks (column_id, title) select id, 'Без срока c6' from planner_columns where kind = 'inbox';
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c7'); select planner_bootstrap('classic'); select planner_tg_set(true);
-insert into planner_tasks (column_id, title, due_date) select c.id, 'Долг ' || g, date '2026-11-20' + g from planner_columns c, generate_series(1, 12) g where c.kind = 'inbox';
-insert into planner_tasks (column_id, title) select id, repeat('Я', 200) from planner_columns where kind = 'inbox';
-update planner_tasks set due_date = '2026-12-11' where title = repeat('Я', 200);
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c8'); select planner_bootstrap('classic'); select planner_tg_set(true);
-insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Встреча', '2026-12-11', '15:00' from planner_columns where kind = 'inbox';
-insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Ночной эфир', '2026-12-12', '00:30' from planner_columns where kind = 'inbox';
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0ca'); select planner_bootstrap('classic'); select planner_tg_set(true);
-insert into planner_tasks (column_id, title, due_date) select id, 'Тайна группы', '2026-12-01' from planner_columns where kind = 'inbox';
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c05'); select planner_tg_set(true);
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c06'); select planner_tg_set(true);
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c07'); select planner_tg_set(true);
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c08'); select planner_tg_set(true);
+select planner_bootstrap('classic');                   -- прежняя Планёрка: личные дела k8
+insert into planner_tasks (column_id, title, due_date) select id, 'Личный долг', '2026-12-05' from planner_columns where kind = 'inbox';
+insert into planner_tasks (column_id, title, due_date, due_time) select id, 'Спортзал', '2026-12-11', '17:30' from planner_columns where kind = 'inbox';
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0a'); select planner_tg_set(true);
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0b'); select planner_tg_set(true);
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0c'); select planner_tg_set(true);
 reset role;
-update profiles set archived_at = now() where id = '00000000-0000-0000-0000-00000000f0c3';
-update profiles set role = 'client' where id = '00000000-0000-0000-0000-00000000f0c5';
+select set_config('request.jwt.claim.sub', '', false);
+update profiles set archived_at = now() where id = '00000000-0000-0000-0000-0000000b5c03';
+update profiles set role = 'client' where id = '00000000-0000-0000-0000-0000000b5c05';
 
 -- что отдала база в каждый момент; только наши профили
-create or replace function pg_temp.tid(t text) returns uuid language sql as
-  $$ select id from public.planner_tasks where title = t and owner_id in (select uid from _me) $$;
 create temp table _c (at text, j jsonb);
 create or replace function pg_temp.run(at text, lim int default 50) returns int language sql as $$
   with x as (insert into _c select at, j from public.planner_tg_claim(at::timestamptz, lim) j
@@ -93,132 +153,195 @@ create or replace function pg_temp.run(at text, lim int default 50) returns int 
 create or replace function pg_temp.got(at_ text) returns text language sql as $$
   select coalesce(string_agg(x, ',' order by x), '∅')                 -- по подписи: порядок строк выдачи не задан
   from (select (select n from _me where uid = (j ->> 'profile_id')::uuid) || ':' || (j ->> 'kind') as x from _c where at = at_) q $$;
+create or replace function pg_temp.titles(j jsonb) returns text language sql as
+  $$ select coalesce(string_agg(e ->> 'title', ', ' order by o), '') from jsonb_array_elements(j) with ordinality x(e, o) $$;
 
 select pg_temp.run('2026-12-11 07:00+05');
-select t17('07:00 — рано: ни сводок, ни «скоро»', pg_temp.got('2026-12-11 07:00+05') = '∅', pg_temp.got('2026-12-11 07:00+05'));
+select t17('07:00 — рано: сводок нет', pg_temp.got('2026-12-11 07:00+05') = '∅', pg_temp.got('2026-12-11 07:00+05'));
 
 select pg_temp.run('2026-12-11 09:05+05');
-select t17('09:05 — сводки ровно у c1, c7, c8: не включавший, уволенный, без Telegram, клиент, привязанный к группе и тот, у кого всё сделано, — без сводки; «Звонок» назван в сводке c1 — отдельного «скоро» нет',
-  pg_temp.got('2026-12-11 09:05+05') = 'c1:digest,c7:digest,c8:digest', pg_temp.got('2026-12-11 09:05+05'));
-create temp table _d1 as select j from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-00000000f0c1';
-select t17('сводка c1: просрочено — «Счёт» 09.12, «Отчёт <b>» 10.12 10:00 (по сроку), всего 2',
-  (select (j -> 'overdue') = '[{"title":"Счёт","due":"2026-12-09","time":null},{"title":"Отчёт <b>","due":"2026-12-10","time":"10:00"}]'::jsonb
+select t17('09:05 — сводки ровно у k1, k7, k8, n1, n2: не включавший, уволенный, без Telegram, клиент, привязанный к группе и тот, у кого только сделанное и свежее, — без сводки',
+  pg_temp.got('2026-12-11 09:05+05') = 'k1:digest,k7:digest,k8:digest,n1:digest,n2:digest', pg_temp.got('2026-12-11 09:05+05'));
+select t17('n1 (только свои проекты): сегодня — «Дело n1» и «Мой проект» (он в команде); «Не мой проект» он в кабинете не видит — и в сводке его нет',
+  (select pg_temp.titles(j -> 'today') = 'Дело n1, Мой проект' and (j ->> 'today_n')::int = 2 and not (j::text ~ 'Не мой проект|DeTroyd System')
+   from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c0b'),
+  (select (j -> 'today')::text from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c0b'));
+select t17('n2 (без права смотреть проекты, сроки и финансы): просрочено — только «Дело n2», задачи проекта нет',
+  (select pg_temp.titles(j -> 'overdue') = 'Дело n2' and (j ->> 'overdue_n')::int = 1 and not (j::text ~ 'Проект n2')
+   from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c0c'),
+  (select (j -> 'overdue')::text from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c0c'));
+select t17('после сборки «я» и роль в сеансе службы — прежние (пусто): сводка собиралась от имени получателя только на время',
+  coalesce(current_setting('request.jwt.claim.sub', true), '') = '' and coalesce(current_setting('request.jwt.claim.role', true), '') = '');
+select t17('выборка задач без «от имени» (служба, чужой человек) — пусто: она отвечает только самому человеку',
+  (select count(*) = 0 from public._planner_tg_mine('00000000-0000-0000-0000-0000000b5c01', 'a1000000-0000-0000-0000-0000000000b5')));
+create temp table _d1 as select j from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c01';
+select t17('k1, просрочено: «Счёт» 09.12 (дело — без проекта), «Отчёт <b>» 10.12 10:00 в DeTroyd Smart; всего 2',
+  (select (j -> 'overdue') = '[{"title":"Счёт","due":"2026-12-09","time":null},{"title":"Отчёт <b>","due":"2026-12-10","time":"10:00","proj":"DeTroyd Smart"}]'::jsonb
      and (j ->> 'overdue_n')::int = 2 from _d1), (select (j -> 'overdue')::text from _d1));
-select t17('сводка c1: сегодня — «Звонок» 10:30, затем «Купить» без времени, всего 2',
-  (select (select array_agg(e ->> 'title') from jsonb_array_elements(j -> 'today') e) = array['Звонок','Купить']
-     and (j -> 'today' -> 0 ->> 'time') = '10:30' and (j ->> 'today_n')::int = 2 from _d1), (select (j -> 'today')::text from _d1));
-select t17('сводка c1: «Мой день» — только «Спорт»: «Купить» уже в «сегодня», вчерашний план — не сегодня',
-  (select (select array_agg(e ->> 'title') from jsonb_array_elements(j -> 'myday') e) = array['Спорт'] and (j ->> 'myday_n')::int = 1 from _d1),
+select t17('k1, сегодня: «Звонок» 10:30, затем без времени по названию — «Вместе» (k1 в соисполнителях), «Купить»; всего 3',
+  (select pg_temp.titles(j -> 'today') = 'Звонок, Вместе, Купить' and (j -> 'today' -> 0 ->> 'time') = '10:30' and (j ->> 'today_n')::int = 3 from _d1),
+  (select (j -> 'today')::text from _d1));
+select t17('k1, «Мой день»: как расставил — «Созвон» (DeTroyd System), «Спорт»; «Купить» уже в «сегодня», вчерашний план — не сегодня',
+  (select pg_temp.titles(j -> 'myday') = 'Созвон, Спорт' and j -> 'myday' -> 0 ->> 'proj' = 'DeTroyd System' and (j ->> 'myday_n')::int = 2 from _d1),
   (select (j -> 'myday')::text from _d1));
-select t17('сводка c1: чат 5550111, день 11.12, отметка — planner_digest/morning/2026-12-11',
-  (select j ->> 'chat_id' = '5550111' and j ->> 'day' = '2026-12-11'
-     and j -> 'claim' = '{"entity_type":"planner_digest","entity_id":"00000000-0000-0000-0000-00000000f0c1","milestone":"morning","due_key":"2026-12-11"}'::jsonb from _d1));
-select t17('в сводку не попало ни сделанное, ни будущее, ни чужое',
-  (select not (j::text ~ 'Сделано давно|Потом|Тайна|Готовое|Вчерашний') from _d1));
-select t17('сводка c7: 12 просрочек — в списке 8 самых старых, числом 12; название длиной 200 обрезано до 80',
+select t17('k1, застряли: «Прайс» — Inbox, 9 дн.; «Отчёт клиенту» — В работе, ровно 3 дн. (граница), в DeTroyd Smart; всего 2',
+  (select (j -> 'stale') = '[{"title":"Прайс","col":"Inbox","days":9},{"title":"Отчёт клиенту","proj":"DeTroyd Smart","col":"В работе","days":3}]'::jsonb
+     and (j ->> 'stale_n')::int = 2 from _d1), (select (j -> 'stale')::text from _d1));
+select t17('k1: не застряли «Письмо» (на минуту меньше 3 сут), «Возврат» (в колонке с переноса 10.12 — 1 сут), «Без порога»',
+  (select not (j::text ~ 'Письмо|Возврат|Без порога') from _d1));
+select t17('k1: сделанное, будущее, архивный проект, чужое и чужие тайны — не в сводке',
+  (select not (j::text ~ 'Сделано давно|Потом|Архив|Чужая|Тайна|Готовое|Вчерашний') from _d1));
+select t17('k1: чат 5550111, агентство, день 11.12, отметка — planner_digest/morning/2026-12-11',
+  (select j ->> 'chat_id' = '5550111' and j ->> 'agency_id' = 'a1000000-0000-0000-0000-0000000000b5' and j ->> 'day' = '2026-12-11'
+     and j -> 'claim' = '{"entity_type":"planner_digest","entity_id":"00000000-0000-0000-0000-0000000b5c01","milestone":"morning","due_key":"2026-12-11"}'::jsonb from _d1));
+select t17('k7: 12 просрочек — в списке 8 самых старых, числом 12; название длиной 200 обрезано до 80',
   (select jsonb_array_length(j -> 'overdue') = 8 and (j ->> 'overdue_n')::int = 12 and j -> 'overdue' -> 0 ->> 'title' = 'Долг 1'
-     and length(j -> 'today' -> 0 ->> 'title') = 80
-   from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-00000000f0c7'));
-select t17('«Звонок» в этот час не отмечен: его «скоро» придёт следующим часом',
-  not exists (select 1 from deadline_reminders where entity_id = pg_temp.tid('Звонок')));
-select t17('у клиента «скоро» не отмечен и не отправлен: задача c5 в 10:30 — мимо',
-  not exists (select 1 from deadline_reminders where entity_id = pg_temp.tid('Тайна c5')));
-
-select pg_temp.run('2026-12-11 10:05+05');
-select t17('10:05 — «скоро» по «Звонку» c1 (через 25 мин); сводки второй раз нет',
-  pg_temp.got('2026-12-11 10:05+05') = 'c1:soon'
-  and (select j -> 'task' = '{"title":"Звонок","due":"2026-12-11","time":"10:30","tomorrow":false}'::jsonb from _c where at = '2026-12-11 10:05+05'),
-  (select string_agg(j::text, ' ') from _c where at = '2026-12-11 10:05+05'));
+     and j -> 'overdue' -> 7 ->> 'title' = 'Долг 8' and length(j -> 'today' -> 0 ->> 'title') = 80
+   from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c07'));
+select t17('k8: прежняя Планёрка не потерялась — личный «Личный долг» в просроченных; сегодня — «Встреча» (проект) 15:00 и личный «Спортзал» 17:30',
+  (select pg_temp.titles(j -> 'overdue') = 'Личный долг'
+     and j -> 'today' = '[{"title":"Встреча","due":"2026-12-11","time":"15:00","proj":"DeTroyd System"},{"title":"Спортзал","due":"2026-12-11","time":"17:30"}]'::jsonb
+   from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c08'),
+  (select j::text from _c where at = '2026-12-11 09:05+05' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c08'));
+select t17('09:05 ещё раз — ничего: сводка раз в день', pg_temp.run('2026-12-11 09:05+05') = 0);
+-- сводка видит ровно то, что человек читает в кабинете сам (RLS): сравниваем с его собственным чтением.
+-- Правила чтения project_tasks — как в боевой базе (сверено 2026-12-14: tasks_read, tasks_scope_restrict, tasks_agency_read,
+-- tasks_super_all); после сравнения возвращаем таблицу как была.
+create temp table _rls_was as select relrowsecurity as on_ from pg_class where oid = 'public.project_tasks'::regclass;
+alter table public.project_tasks enable row level security;
+drop policy if exists tasks_read on public.project_tasks;
+create policy tasks_read on public.project_tasks for select using (exists (select 1 from projects p
+  where p.id = project_tasks.project_id and p.agency_id = (select my_agency())
+    and ((select can_view('projects')) or (select can_view('deadlines')) or (select can_view('finance')))));
+drop policy if exists tasks_scope_restrict on public.project_tasks;
+create policy tasks_scope_restrict on public.project_tasks as restrictive for select to authenticated
+  using ((select rls_scope_all()) or coalesce((project_id = any ((select rls_member_projects())::uuid[])), false) or (project_id is null));
+drop policy if exists tasks_super_all on public.project_tasks;
+create policy tasks_super_all on public.project_tasks for all using ((select is_super()));
+create temp table _rls (who text, ids text);
+grant all on _rls to authenticated;
+set role authenticated;
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c01');
+insert into _rls select 'k1', string_agg(id::text, ',' order by id) from project_tasks t
+  where t.status <> 'done' and (t.assignee_id = auth.uid() or t.assignees ? auth.uid()::text) and t.project_id is distinct from 'b5c00000-0000-0000-0000-000000000002';
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0b');
+insert into _rls select 'n1', string_agg(id::text, ',' order by id) from project_tasks t
+  where t.status <> 'done' and (t.assignee_id = auth.uid() or t.assignees ? auth.uid()::text) and t.project_id is distinct from 'b5c00000-0000-0000-0000-000000000002';
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0d');
+insert into _rls select 'o1', string_agg(id::text, ',' order by id) from project_tasks t
+  where t.status <> 'done' and (t.assignee_id = auth.uid() or t.assignees ? auth.uid()::text) and t.project_id is distinct from 'b5c00000-0000-0000-0000-000000000002';
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0c');
+insert into _rls select 'n2', string_agg(id::text, ',' order by id) from project_tasks t
+  where t.status <> 'done' and (t.assignee_id = auth.uid() or t.assignees ? auth.uid()::text) and t.project_id is distinct from 'b5c00000-0000-0000-0000-000000000002';
+reset role;
+create or replace function pg_temp.mine(k text) returns text language plpgsql as $$
+declare v text; begin
+  perform set_config('request.jwt.claim.sub', pg_temp.u(k)::text, false);
+  select string_agg(id::text, ',' order by id) into v from public._planner_tg_mine(pg_temp.u(k), 'a1000000-0000-0000-0000-0000000000b5');
+  perform set_config('request.jwt.claim.sub', '', false);
+  return v; end $$;
+drop policy tasks_read on public.project_tasks; drop policy tasks_super_all on public.project_tasks;
+do $$ begin if not (select on_ from _rls_was) then execute 'alter table public.project_tasks disable row level security'; end if; end $$;
+select t17('выборка сводки совпадает с тем, что k1, n1, n2 и владелец сами читают в кабинете (RLS), — не больше и не меньше',
+  (select bool_and(r.ids is not distinct from pg_temp.mine(r.who)) and count(*) = 4 and bool_and(r.ids is not null) from _rls r),
+  (select string_agg(r.who || ' rls=' || coalesce(r.ids, '∅') || ' tg=' || coalesce(pg_temp.mine(r.who), '∅'), ' | ') from _rls r));
 
 -- не дошло (временный сбой) — tg-planner снимает отметку, и следующий час пробует снова
-delete from deadline_reminders where entity_type = 'planner_digest' and entity_id = '00000000-0000-0000-0000-00000000f0c8' and due_key = '2026-12-11';
+delete from deadline_reminders where entity_type = 'planner_digest' and entity_id = '00000000-0000-0000-0000-0000000b5c08' and due_key = '2026-12-11';
 select pg_temp.run('2026-12-11 10:35+05');
-select t17('отметку сняли (временный сбой) — в следующий запуск сводка c8 уходит снова, остальным — нет',
-  pg_temp.got('2026-12-11 10:35+05') = 'c8:digest', pg_temp.got('2026-12-11 10:35+05'));
+select t17('отметку сняли (временный сбой) — в следующий запуск сводка k8 уходит снова, остальным — нет',
+  pg_temp.got('2026-12-11 10:35+05') = 'k8:digest', pg_temp.got('2026-12-11 10:35+05'));
 
-set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000f0c2'); select planner_tg_set(true); reset role;
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000b5c02'); select planner_tg_set(true); reset role;
+select set_config('request.jwt.claim.sub', '', false);
 select pg_temp.run('2026-12-11 12:00+05');
-select t17('12:00 — окно сводки закрыто: включивший её c2 сегодня уже не получит', pg_temp.got('2026-12-11 12:00+05') = '∅', pg_temp.got('2026-12-11 12:00+05'));
+select t17('12:00 — окно сводки закрыто: включивший её k2 сегодня уже не получит', pg_temp.got('2026-12-11 12:00+05') = '∅', pg_temp.got('2026-12-11 12:00+05'));
 select pg_temp.run('2026-12-11 11:59+05');
-select t17('11:59 — ещё успевает: сводка c2', pg_temp.got('2026-12-11 11:59+05') = 'c2:digest', pg_temp.got('2026-12-11 11:59+05'));
+select t17('11:59 — ещё успевает: сводка k2 — «Чужая» просрочена, «Вместе» сегодня (он ответственный)',
+  pg_temp.got('2026-12-11 11:59+05') = 'k2:digest'
+  and (select pg_temp.titles(j -> 'overdue') = 'Чужая' and pg_temp.titles(j -> 'today') = 'Вместе' from _c where at = '2026-12-11 11:59+05'),
+  (select string_agg(j::text, ' ') from _c where at = '2026-12-11 11:59+05'));
 
-select pg_temp.run('2026-12-11 12:30+05');
-select t17('12:30 — до «Встречи» 2 ч 30 мин: рано', pg_temp.got('2026-12-11 12:30+05') = '∅', pg_temp.got('2026-12-11 12:30+05'));
 select pg_temp.run('2026-12-11 13:05+05');
-select t17('13:05 — «скоро» по «Встрече» c8: срок сегодня 15:00',
-  (select count(*) = 1 and bool_and(j ->> 'kind' = 'soon' and j -> 'task' ->> 'title' = 'Встреча' and j -> 'task' ->> 'time' = '15:00'
-     and j -> 'claim' ->> 'due_key' = '2026-12-11T15:00') from _c where at = '2026-12-11 13:05+05'), pg_temp.got('2026-12-11 13:05+05'));
-select pg_temp.run('2026-12-11 13:30+05');
-select t17('13:30 — второй раз не шлём', pg_temp.got('2026-12-11 13:30+05') = '∅', pg_temp.got('2026-12-11 13:30+05'));
-update planner_tasks set due_time = '16:00' where id = pg_temp.tid('Встреча');
-select pg_temp.run('2026-12-11 14:05+05');
-select t17('срок перенесли на 16:00 — в 14:05 новое «скоро»', pg_temp.got('2026-12-11 14:05+05') = 'c8:soon', pg_temp.got('2026-12-11 14:05+05'));
+select t17('13:05 — до «Встречи» k8 меньше 2 часов, но «скоро срок» по задачам проектов отсюда не идёт: его шлёт tg-cron',
+  pg_temp.got('2026-12-11 13:05+05') = '∅' and not exists (select 1 from deadline_reminders where entity_type = 'planner_task' and entity_id = pg_temp.tid('Встреча')),
+  pg_temp.got('2026-12-11 13:05+05'));
 select pg_temp.run('2026-12-11 16:05+05');
-select t17('срок прошёл — «скоро» не шлём', pg_temp.got('2026-12-11 16:05+05') = '∅', pg_temp.got('2026-12-11 16:05+05'));
-select pg_temp.run('2026-12-11 23:05+05');
-select t17('23:05 — «скоро» через полночь: «Ночной эфир» c8 12.12 в 00:30, помечен «завтра»',
-  (select count(*) = 1 and bool_and(j -> 'task' = '{"title":"Ночной эфир","due":"2026-12-12","time":"00:30","tomorrow":true}'::jsonb
-     and j -> 'claim' ->> 'due_key' = '2026-12-12T00:30') from _c where at = '2026-12-11 23:05+05'), pg_temp.got('2026-12-11 23:05+05'));
+select t17('16:05 — «скоро» по личному «Спортзалу» k8 (прежняя Планёрка, 17:30) — как раньше',
+  pg_temp.got('2026-12-11 16:05+05') = 'k8:soon'
+  and (select j -> 'task' = '{"title":"Спортзал","due":"2026-12-11","time":"17:30","tomorrow":false}'::jsonb from _c where at = '2026-12-11 16:05+05'),
+  (select string_agg(j::text, ' ') from _c where at = '2026-12-11 16:05+05'));
 
+-- задачу закрыли — из сводки ушла
+update project_tasks set board_column_id = pg_temp.col('Готово') where id = pg_temp.tid('Счёт');
 select pg_temp.run('2026-12-12 04:05Z');
-select t17('12.12 в 04:05 по UTC это 09:05 в Ташкенте — новая сводка c1',
-  pg_temp.got('2026-12-12 04:05Z') ~ 'c1:digest' and (select bool_and(j ->> 'day' = '2026-12-12') from _c where at = '2026-12-12 04:05Z'),
-  pg_temp.got('2026-12-12 04:05Z'));
+select t17('12.12 в 04:05 по UTC это 09:05 в Ташкенте — новая сводка k1; «Счёт» сделан — в просроченных только «Отчёт <b>», а вчерашние «сегодня» — уже просрочка',
+  pg_temp.got('2026-12-12 04:05Z') ~ 'k1:digest'
+  and (select pg_temp.titles(j -> 'overdue') = 'Отчёт <b>, Звонок, Вместе, Купить' and j ->> 'day' = '2026-12-12'
+       from _c where at = '2026-12-12 04:05Z' and j ->> 'profile_id' = '00000000-0000-0000-0000-0000000b5c01'),
+  (select string_agg(j -> 'overdue' ->> 0, ' ') from _c where at = '2026-12-12 04:05Z'));
 select t17('пустое «сейчас» — пусто, без ошибки', (select count(*) = 0 from public.planner_tg_claim(null)));
 
 -- перепривязка и общий Telegram гасят сводку
-update profiles set tg_user_id = '999' where id = '00000000-0000-0000-0000-00000000f0c8';
-update profiles set tg_user_id = '777' where id = '00000000-0000-0000-0000-00000000f0c9';
+update profiles set tg_user_id = '999' where id = '00000000-0000-0000-0000-0000000b5c08';
+update profiles set tg_user_id = '777' where id = '00000000-0000-0000-0000-0000000b5c09';
 select pg_temp.run('2026-12-13 09:05+05');
-select t17('13.12: профиль c8 перепривязали к другому Telegram — сводки нет; Telegram c7 привязан ещё и к c9 — у c7 тоже нет; c1 и c2 — есть',
-  pg_temp.got('2026-12-13 09:05+05') = 'c1:digest,c2:digest', pg_temp.got('2026-12-13 09:05+05'));
-set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000f0c8');
-select t17('…и сам c8 видит: выключена, потому что Telegram перепривязали; включил на новый — включена',
+select t17('13.12: профиль k8 перепривязали к другому Telegram — сводки нет; Telegram k7 привязан ещё и к k9 — у k7 тоже нет; k1, k2, n1, n2 — есть',
+  pg_temp.got('2026-12-13 09:05+05') = 'k1:digest,k2:digest,n1:digest,n2:digest', pg_temp.got('2026-12-13 09:05+05'));
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000b5c08');
+select t17('…и сам k8 видит: выключена, потому что Telegram перепривязали; включил на новый — включена',
   (planner_tg_state() ->> 'on') = 'false' and (planner_tg_state() ->> 'reason') = 'relinked' and (planner_tg_set(true) ->> 'on') = 'true');
 select t17('…после включения причины нет', (planner_tg_state() ->> 'reason') is null and (planner_tg_state() ->> 'on') = 'true', planner_tg_state()::text);
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c7');
-select t17('c7 видит причину: этот Telegram привязан ещё к одному профилю', (planner_tg_state() ->> 'reason') = 'shared', planner_tg_state()::text);
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0ca');
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c07');
+select t17('k7 видит причину: этот Telegram привязан ещё к одному профилю', (planner_tg_state() ->> 'reason') = 'shared', planner_tg_state()::text);
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c0a');
 select t17('у привязанного к группе — «не личный чат»', (planner_tg_state() ->> 'reason') = 'not_private' and (planner_tg_state() ->> 'on') = 'false');
 reset role;
-update profiles set archived_at = now() where id = '00000000-0000-0000-0000-00000000f0c9';
-select t17('14.12 по 3 за раз: три сводки, потом четвёртая, потом пусто',
+select set_config('request.jwt.claim.sub', '', false);
+update profiles set archived_at = now() where id = '00000000-0000-0000-0000-0000000b5c09';
+select t17('14.12 по 3 за раз: три сводки, ещё три, потом пусто',
   (select pg_temp.run('2026-12-14 09:05+05', 3)) = 3, pg_temp.got('2026-12-14 09:05+05'));
-select t17('…вторая пачка — одна', (select pg_temp.run('2026-12-14 09:05+05', 3)) = 1);
+select t17('…вторая пачка — тоже три', (select pg_temp.run('2026-12-14 09:05+05', 3)) = 3);
 select t17('…третья — пусто', (select pg_temp.run('2026-12-14 09:05+05', 3)) = 0);
-select t17('14.12: c9 уволен — Telegram у c7 снова только свой, сводка вернулась; c8 включил заново — тоже',
-  pg_temp.got('2026-12-14 09:05+05') = 'c1:digest,c2:digest,c7:digest,c8:digest', pg_temp.got('2026-12-14 09:05+05'));
+select t17('14.12: k9 уволен — Telegram у k7 снова только свой, сводка вернулась; k8 включил заново — тоже',
+  pg_temp.got('2026-12-14 09:05+05') = 'k1:digest,k2:digest,k7:digest,k8:digest,n1:digest,n2:digest', pg_temp.got('2026-12-14 09:05+05'));
 
 -- кто может звать
-select t17('сводки и проверки получателя из кабинета закрыты: claim, ok, item — только служебный доступ',
+select t17('сводки и проверки получателя из кабинета закрыты: claim, ok, item и выборка задач — только служебный доступ',
   not has_function_privilege('authenticated', 'public.planner_tg_claim(timestamptz, int)', 'execute')
   and not has_function_privilege('anon', 'public.planner_tg_claim(timestamptz, int)', 'execute')
   and has_function_privilege('service_role', 'public.planner_tg_claim(timestamptz, int)', 'execute')
   and not has_function_privilege('authenticated', 'public.planner_tg_ok(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.planner_tg_ok(uuid)', 'execute')
-  and not has_function_privilege('authenticated', 'public.planner_tg_item(text, date, text)', 'execute'));
+  and not has_function_privilege('authenticated', 'public.planner_tg_item(text, date, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public._planner_tg_mine(uuid, uuid)', 'execute')
+  and not has_function_privilege('anon', 'public._planner_tg_mine(uuid, uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public._planner_tg_item2(text, date, text, text)', 'execute'));
 select t17('выключатель и состояние — только после входа',
   has_function_privilege('authenticated', 'public.planner_tg_set(boolean)', 'execute') and not has_function_privilege('anon', 'public.planner_tg_set(boolean)', 'execute')
   and has_function_privilege('authenticated', 'public.planner_tg_state()', 'execute') and not has_function_privilege('anon', 'public.planner_tg_state()', 'execute'));
-set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000f0c1');
-select t17('…и вызов claim от сотрудника отклоняется', refused($q$select public.planner_tg_claim('2026-12-15 09:05+05')$q$));
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000b5c01');
+select t17('…и вызов claim и выборки задач коллеги от сотрудника отклоняется',
+  refused($q$select public.planner_tg_claim('2026-12-15 09:05+05')$q$)
+  and refused($q$select * from public._planner_tg_mine('00000000-0000-0000-0000-0000000b5c02', 'a1000000-0000-0000-0000-0000000000b5')$q$));
 select t17('отметки об отправке из кабинета не прочесть и не стереть',
   refused($q$select count(*) from deadline_reminders$q$) and refused($q$delete from deadline_reminders$q$));
 select t17('согласия из кабинета не прочесть и не записать: включить сводку коллеге нельзя',
   refused($q$select count(*) from planner_tg_optin$q$)
-  and refused($q$insert into planner_tg_optin (owner_id, tg_user_id) values ('00000000-0000-0000-0000-00000000f0c6', '111')$q$));
+  and refused($q$insert into planner_tg_optin (owner_id, tg_user_id) values ('00000000-0000-0000-0000-0000000b5c06', '111')$q$));
 
 -- выключатель: только своё согласие
-select t17('c1 выключил — состояние «выключено», без причины', planner_tg_set(false) = '{"linked": true, "on": false, "tail": "111", "reason": null}'::jsonb);
+select t17('k1 выключил — состояние «выключено», без причины', planner_tg_set(false) = '{"linked": true, "on": false, "tail": "111", "reason": null}'::jsonb);
 reset role;
+select set_config('request.jwt.claim.sub', '', false);
 select pg_temp.run('2026-12-15 09:05+05');
-select t17('выключившему c1 сводка 15.12 не приходит, остальным — как прежде',
-  pg_temp.got('2026-12-15 09:05+05') = 'c2:digest,c7:digest,c8:digest', pg_temp.got('2026-12-15 09:05+05'));
-select t17('выключатель c1 не тронул согласия других', (select count(*) = 7 from planner_tg_optin where owner_id in (select uid from _me)),
+select t17('выключившему k1 сводка 15.12 не приходит, остальным — как прежде',
+  pg_temp.got('2026-12-15 09:05+05') = 'k2:digest,k7:digest,k8:digest,n1:digest,n2:digest', pg_temp.got('2026-12-15 09:05+05'));
+select t17('выключатель k1 не тронул согласия других (k2, k3, k5–k8, k10, n1, n2)', (select count(*) = 9 from planner_tg_optin where owner_id in (select uid from _me)),
   (select count(*)::text from planner_tg_optin where owner_id in (select uid from _me)));
-set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-00000000f0c5');
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000b5c05');
 select t17('клиенту выключатель недоступен, состояние — пусто', refused($q$select planner_tg_set(false)$q$) and planner_tg_state() is null);
-select pg_temp.as_('00000000-0000-0000-0000-00000000f0c1');
+select pg_temp.as_('00000000-0000-0000-0000-0000000b5c01');
 select t17('пустое значение не принимается', refused($q$select planner_tg_set(null)$q$));
 reset role; set role anon;
 select t17('без входа — нельзя', refused($q$select planner_tg_set(false)$q$) and refused($q$select planner_tg_state()$q$));
