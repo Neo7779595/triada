@@ -7,6 +7,9 @@
      planner_task_place(t1, c2, (1024 + 2048) / 2 = 1536);
    · в «Моём дне» план — съёмка, запуск; ⋮⋮ запуска пальцем выше съёмки — порядок [t6, t4] → позиции 1024, 2048;
      у запуска сегодня уже 1024 — не пишем, съёмки в сегодняшнем плане нет — одна запись: t4 на 2048.
+   1440×700 (этап 6д, фиксированная раскладка): раздел целиком не листается — шапка и заголовки колонок стоят. После переноса
+   тендера в «Сегодня» там три карточки — съёмка, тендер, созвон (≈128 + 128 + 140 и два промежутка по 10 ≈ 416 px) при
+   видимой части колонки ≈ 320 px — палец у её нижнего края листает колонку.
    Телефон 390 px: палец у правого края — доска листается вбок. */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
@@ -91,14 +94,25 @@ async function open(b, vp, mobile) {
   ok('мышь этим путём не поднимает (у неё обычное перетаскивание)', !(await lifted()));
   await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 8, pointerType: 'mouse' })));
 
-  /* у края: раздел (#content-ag) листается вниз */
-  const sc = await page.evaluate(() => { const c = document.getElementById('content-ag'); return { can: c.scrollHeight > c.clientHeight + 1, top: c.scrollTop }; });
-  ok('на 1440×700 раздел длиннее экрана (иначе проверке края нечего листать)', sc.can, sc);
-  c1 = await R('.op-card[data-tid="t2"]');
-  await P('pointerdown', c1.x, c1.y); await page.waitForTimeout(450); await P('pointermove', c1.x, 700 - 10); await page.waitForTimeout(400);
-  ok('палец у нижнего края — раздел сам листается вниз', await page.evaluate((t) => document.getElementById('content-ag').scrollTop > t, sc.top));
-  await P('pointercancel', c1.x, 690); await page.waitForTimeout(100);
-  await page.evaluate(() => { document.getElementById('content-ag').scrollTop = 0; });
+  /* у края колонки: листается сама колонка, раздел стоит */
+  const IN = '.op-lane[data-cid="c2"] .op-lane-b';
+  const sc = await page.evaluate((IN) => { const c = document.getElementById('content-ag'), b = document.querySelector(IN), r = b.getBoundingClientRect();
+    return { page: c.scrollHeight > c.clientHeight + 1, can: b.scrollHeight > b.clientHeight + 1, top: b.scrollTop, bottom: Math.round(r.bottom) }; }, IN);
+  ok('на 1440×700 раздел целиком не листается, а в «Сегодня» карточек больше, чем видно (проверке края есть что листать)', !sc.page && sc.can, sc);
+  c1 = await R('.op-card[data-tid="t4"]');
+  await P('pointerdown', c1.x, c1.y); await page.waitForTimeout(450); await P('pointermove', c1.x, sc.bottom - 10); await page.waitForTimeout(400);
+  ok('палец у нижнего края колонки — колонка сама листается вниз, раздел стоит', await page.evaluate(([IN, t]) => document.querySelector(IN).scrollTop > t && document.getElementById('content-ag').scrollTop === 0, [IN, sc.top]));
+  await P('pointercancel', c1.x, sc.bottom - 10); await page.waitForTimeout(100);
+  await page.evaluate((IN) => { document.querySelector(IN).scrollTop = 0; }, IN);
+  /* низкое окно (ниже 560 px) — фиксированной раскладки нет: у края листается раздел, как раньше */
+  { const ctx2 = await b.newContext({ viewport: { width: 1440, height: 520 }, timezoneId: 'Asia/Tashkent', hasTouch: true }); const p2 = await ctx2.newPage();
+    await p2.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p2.waitForTimeout(1200); await p2.evaluate(OP_FAKE, NOW); await p2.waitForTimeout(300);
+    const P2 = (type, x, y) => p2.evaluate(([type, x, y]) => { const el = document.elementFromPoint(x, y) || document;
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y })); }, [type, x, y]);
+    const r2 = await p2.evaluate(() => { const r = document.querySelector('.op-card[data-tid="t1"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 20) }; });
+    await P2('pointerdown', r2.x, r2.y); await p2.waitForTimeout(450); await P2('pointermove', r2.x, 520 - 10); await p2.waitForTimeout(400);
+    ok('низкое окно 1440×520: палец у нижнего края — листается раздел (своей прокрутки у колонок нет)', await p2.evaluate(() => document.getElementById('content-ag').scrollTop > 0));
+    await P2('pointercancel', r2.x, 510); await ctx2.close(); }
 
   console.log('[П] «Мой день»');
   await page.click('.op-vseg .op-btn:has-text("Мой день")'); await page.waitForTimeout(300);
