@@ -51,7 +51,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('строка: проект, статус, срок, почему в плане', JSON.stringify(d.plan[0].tags) === JSON.stringify(['DeTroyd Smart', 'Ожидание', '15:00', 'срок сегодня — попала в план сама'])
     && JSON.stringify(d.plan[1].tags) === JSON.stringify(['DeTroyd System', 'В работе', '18:00', 'срок сегодня — попала в план сама']), d.plan.map(r => r.tags));
   ok('прогресс: 0%, «0 из 2 сделано», два деления', d.prog === '0% 0 из 2 сделано' && d.bars === '00' && d.progLbl === 'Сделано 0 из 2 задач, 0%', [d.prog, d.bars, d.progLbl]);
-  ok('идёт таймер: 1:24:10 · «Запуск кампании «Новогоднее меню» · DeTroyd System», в строке — ❚❚', d.tmr === '1:24:10 Запуск кампании «Новогоднее меню» · DeTroyd System ❚❚' && d.plan[1].play === '❚❚' && d.plan[0].play === '▶', [d.tmr, d.plan.map(r => r.play)]);
+  ok('идёт таймер: в шапке только время 1:24:10 и задача (артборд Pomo), для диктора — «Таймер»; в строке — ❚❚', d.tmr === 'Таймер 1:24:10 Запуск кампании «Новогоднее меню» ❚❚' && d.plan[1].play === '❚❚' && d.plan[0].play === '▶', [d.tmr, d.plan.map(r => r.play)]);
 
   console.log('[В] можно взять и поставил другим');
   ok('«Можно взять»: срок позже — тендер, 18 дек; вчерашняя съёмка уже в плане', JSON.stringify(d.take) === JSON.stringify(['Срок позже · 1', 'Пакет документов к тендеру Агентство · Тендеры 18 дек +']), d.take);
@@ -65,7 +65,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     && JSON.stringify((await calls('projPatch'))[0][2]) === '{"time_spent":5050,"timer_started":null}'
     && ((o) => o.project_id === 'p2' && o.task_id === 't6' && o.member_id === 'u1' && o.sec === 5050)((await calls('logWork'))[0][1]), c);
   d = await D();
-  ok('теперь идёт таймер съёмки, у «Запуска» — ▶', /^0:00:00 Съёмка рилс — 3 ролика · DeTroyd Smart/.test(d.tmr) && d.plan.find(r => r.id === 't4').play === '❚❚' && d.plan.find(r => r.id === 't6').play === '▶', [d.tmr, d.plan.map(r => r.play)]);
+  ok('теперь идёт таймер съёмки, у «Запуска» — ▶', d.tmr === 'Таймер 0:00:00 Съёмка рилс — 3 ролика ❚❚' && d.plan.find(r => r.id === 't4').play === '❚❚' && d.plan.find(r => r.id === 't6').play === '▶', [d.tmr, d.plan.map(r => r.play)]);
 
   console.log('[+] в план, сделано');
   await reset(); await page.click('.op-trow:has-text("Пакет документов") .op-plus'); await page.waitForTimeout(100); d = await D();

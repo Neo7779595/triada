@@ -37,6 +37,8 @@ const setup = (NOW) => {
     { id: 't4', project_id: 'p1', title: 'Ждёт — таймера нет', status: 'wait', assignee_id: null, assignees: [], time_spent: 0, timer_started: null },
     { id: 't5', project_id: 'p1', title: 'Исполнитель только в составе', status: 'active', assignee_id: null, assignees: ['m2'], time_spent: 0, timer_started: ago(10) },
     { id: 't6', project_id: 'p1', title: 'Запущена вчера в 23:30, работа до 15:00', status: 'active', assignee_id: 'm1', assignees: ['m1'], time_spent: 0, timer_started: null },
+    { id: 't7', project_id: 'p1', title: 'Помидор 25 мин, пауза через 40', status: 'active', assignee_id: 'm1', assignees: ['m1'], time_spent: 100, timer_started: ago(40), timer_plan_sec: 1500 },
+    { id: 't8', project_id: 'p1', title: 'Помидор 25 мин, «Готово» через 10', status: 'active', assignee_id: 'm1', assignees: ['m1'], time_spent: 0, timer_started: ago(10), timer_plan_sec: 1500 },
   ], _stages: [], _todaySec: 0 });
 };
 
@@ -69,7 +71,13 @@ const setup = (NOW) => {
     /* «Сегодня» читается из журнала: работа без человека в него входит */
     window.__logsDb = [{ member_id: null, seconds: 1800, kind: 'work' }, { member_id: 'm1', seconds: 1200, kind: 'work' }, { member_id: 'm1', seconds: 500, kind: 'break' }];
     const fromDb = await window.tLoadProjectToday('p1');
-    return { logs, t1spent: t1.time_spent, today, logs5, logs6, fromDb, mid: mid.getTime(), now: Date.now() };
+    /* помидор: засчитывается не больше плана, отрезок в журнал пишет база (миграция 20261214160000) */
+    window.__rpc.length = 0; const today0 = PROJECTS[0]._todaySec;
+    await window.tTimerPause('t7'); await window.tTaskMove('t8', 'done');
+    const pomo = { logs: window.__ins.filter(x => x.t === 'time_logs' && (x.row.task_id === 't7' || x.row.task_id === 't8')).length,
+      t7: PROJECTS[0]._tasks.find(t => t.id === 't7').time_spent, t8: PROJECTS[0]._tasks.find(t => t.id === 't8').time_spent,
+      sent: window.__rpc.filter(x => x.fn === 'update_project_task').map(x => x.args.patch.time_spent), today: PROJECTS[0]._todaySec - today0 };
+    return { logs, t1spent: t1.time_spent, today, logs5, logs6, fromDb, mid: mid.getTime(), now: Date.now(), pomo };
   });
   const by = id => R.logs.filter(l => l.task_id === id);
   console.log('[A] задача без исполнителя увели из «В работе»');
@@ -99,6 +107,11 @@ const setup = (NOW) => {
   const hrs = (R.now - R.mid) / 1000;
   ok('отрезок разделён по полуночи: 30 минут — вчера, остальное — сегодня',
     R.logs6.length === 2 && R.logs6.some(l => l.before && l.seconds === 1800) && R.logs6.some(l => !l.before && l.seconds === hrs), R.logs6);
+
+  console.log('\n[H] помидор у задачи проекта');
+  ok('пауза через 40 мин у помидора на 25 — засчитано 25 мин: 100 + 1500 = 1600, «Готово» через 10 мин — 600', R.pomo.t7 === 1600 && R.pomo.t8 === 600 && JSON.stringify(R.pomo.sent) === '[1600,600]', R.pomo);
+  ok('отрезки помидора кабинет в журнал не пишет — их пишет база', R.pomo.logs === 0, R.pomo);
+  ok('«Сегодня» на доске сразу выросло на 25 + 10 мин = 2100 с', R.pomo.today === 2100, R.pomo);
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
