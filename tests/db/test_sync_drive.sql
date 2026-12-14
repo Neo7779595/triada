@@ -99,12 +99,15 @@ select t7('перевод строки из имени убран, расшир�
 
 -- Задачу заводит сотрудник d5 из браузера: прав на очередь у него нет, но триггер работает.
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d5', false);
+-- чужой файл в задачу больше не вписать вовсе (миграция 20261214140000, project_tasks_files_guard) — и в Диск он тоже не уйдёт
+select t7('файл другого агентства во вложения задачи не вписать', refused($q$insert into project_tasks (project_id, title, attachments) values ('d1a00000-0000-0000-0000-0000000000a1', 'Чужое',
+  '[{"type":"file","path":"d2000000-0000-0000-0000-0000000000d2/t2_secret.png","name":"secret.png"}]'::jsonb)$q$));
+select t7('файл коллеги из другого проекта во вложения не вписать', refused($q$insert into project_tasks (project_id, title, attachments) values ('d1a00000-0000-0000-0000-0000000000a1', 'Чужое',
+  '[{"type":"file","path":"d1000000-0000-0000-0000-0000000000d1/t3_other.png","name":"other.png"}]'::jsonb)$q$));
 insert into project_tasks (id, project_id, title, attachments) values ('d1c00000-0000-0000-0000-000000000001', 'd1a00000-0000-0000-0000-0000000000a1', 'Съёмка',
   jsonb_build_array(
     jsonb_build_object('type', 'link', 'url', 'https://example.com', 'name', 'ссылка'),
     jsonb_build_object('type', 'file', 'path', 'd1000000-0000-0000-0000-0000000000d1/t1_scan.png', 'name', 'scan.png'),
-    jsonb_build_object('type', 'file', 'path', 'd2000000-0000-0000-0000-0000000000d2/t2_secret.png', 'name', 'secret.png'),
-    jsonb_build_object('type', 'file', 'path', 'd1000000-0000-0000-0000-0000000000d1/t3_other.png', 'name', 'other.png'),
     jsonb_build_object('type', 'file', 'path', 'd1000000-0000-0000-0000-0000000000d1/photo..jpg', 'name', 'photo..jpg'),
     jsonb_build_object('type', 'file', 'path', 'd1000000-0000-0000-0000-0000000000d1/%2e%2e/x.png', 'name', 'x'),
     jsonb_build_object('type', 'file', 'path', 'd1000000-0000-0000-0000-0000000000d1/../d2000000-0000-0000-0000-0000000000d2/t2_secret.png', 'name', 'x'),

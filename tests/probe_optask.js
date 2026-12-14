@@ -88,7 +88,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('Enter — дело агентства: Мираншаху, 15 дек 15:00, «Важно», Банк, видят участники, в Inbox',
     c.length === 1 && ((x) => x.title === 'Сверить акт с банком' && x.assignee_id === 'u2' && x.assignees.join() === 'u2' && x.due_date === '2026-12-15' && x.due_time === '15:00'
       && x.priority === 'important' && x.direction_id === 'd1' && x.visibility === 'participants' && x.board_column_id === 'c1')(c[0][1]), c);
-  ok('Мираншаху — «Новая задача» в Telegram: «Агентство · Банк»', n.length === 1 && n[0][1] === 'u2' && n[0][2] === 'new_task' && n[0][3].project_name === 'Агентство · Банк' && n[0][3].title === 'Сверить акт с банком', n);
+  ok('Мираншаху — «Новая задача» в Telegram: «Агентство · Банк», с номером дела (карточку бот соберёт из базы)', n.length === 1 && n[0][1] === 'u2' && n[0][2] === 'new_task'
+    && n[0][3].project_name === 'Агентство · Банк' && n[0][3].title === 'Сверить акт с банком'
+    && n[0][3].task_id === (await page.evaluate(() => __db.tasks.find(t => t.title === 'Сверить акт с банком' && t.id !== 't2').id)), n);
   ok('строка очищена, новое дело — в Inbox', (await page.inputValue('#op-q')) === '' && !!(await page.$('.op-lane[data-cid="c1"] .op-card:has-text("Сверить акт с банком"):not([data-tid="t2"])')));
   await reset(); await page.fill('#op-q', 'Контент-план #DeTroyd Smart'); await page.press('#op-q', 'Enter'); await page.waitForTimeout(200);
   c = await calls('addProject'); n = await calls('notify');
@@ -146,6 +148,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     && !(await calls('place')).length, c);
   ok('Худойберди — «Новая задача» с проектом и номером задачи', n.length === 1 && n[0][1] === 'u3' && n[0][3].project_id === 'p1' && !!n[0][3].task_id && n[0][3].project_name === 'DeTroyd Smart', n);
   ok('Telegram не подключён — говорим прямо', (await toasts()).some(t => t === 'Худойберди не подключил Telegram — задача видна в платформе'), await toasts());
+  await page.evaluate(() => { window.__tgOff = []; });                           // дальше у всех Telegram подключён
   await page.click('.op-bar .op-btn-big'); await page.click('#op-tw [aria-label="Чья задача"] .op-btn:has-text("Задача проекта")'); await page.waitForTimeout(100);
   await page.fill('#op-tw-title', 'Сторис к акции'); await page.selectOption('#op-tw-col', 'c2');
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(200);
@@ -173,6 +176,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('на проверку: колонка «На проверке», проверяет Худойберди, таймер утверждения пошёл, рабочий — нет', c.length === 1 && ((p) => p.board_column_id === 'c4' && p.review_by === 'u3' && p.review_kind === 'pm'
     && p.review_started === '2026-12-14T07:00:00.000Z' && p.timer_started === null && !('time_spent' in p) && Object.keys(p).length === 5)(c[0][2]), c);
   ok('подсказка: «Отправлено на проверку · Худойберди»', (await toasts()).indexOf('Отправлено на проверку · Худойберди') >= 0, await toasts());
+  n = await calls('notify');
+  ok('Худойберди — «Просят проверить» с номером дела', n.length === 1 && n[0][1] === 'u3' && n[0][2] === 'review_request' && n[0][3].task_id === 't2', n);
+  ok('Telegram у проверяющего подключён — подсказка одна, без оговорок', JSON.stringify((await toasts()).filter(x => /проверку/.test(x))) === '["Отправлено на проверку · Худойберди"]', await toasts());
 
   console.log('[Ч] правка не теряет чужого');
   await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't1'), { description: 'Собрать учредительные документы',
@@ -239,6 +245,57 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('первое нажатие «Удалить» — только спрашивает', !(await calls('delAgency')).length && (await txt('#op-tw .op-tw-rm')) === 'Удалить насовсем?');
   await page.click('#op-tw .op-tw-rm'); await page.waitForTimeout(150);
   ok('второе — удаляет; карточки нет', (await calls('delAgency')).length === 1 && !(await page.$('.op-card[data-tid="t9"]')) && (await toasts()).indexOf('Дело удалено') >= 0);
+
+  console.log('[В] повтор и файлы');
+  r = await parse('Закрыть кассу каждый день 18:00');
+  ok('«каждый день 18:00» — повтор, первый раз сегодня (14 дек), 18:00', r.title === 'Закрыть кассу' && r.due === '2026-12-14' && r.time === '18:00'
+    && await page.evaluate(() => opParse('Закрыть кассу каждый день 18:00').recur.freq === 'daily'), r);
+  r = await parse('Пост #DeTroyd Smart каждый день');
+  ok('у задачи проекта повтора нет — под полем пояснение', r.proj === 'p1' && /Повтор — только у дел агентства/.test(r.notes.join()), r);
+  await page.click('#op-q'); await page.fill('#op-q', ''); await page.keyboard.type('Закрыть кассу каждый день 18:00');
+  qp = await page.evaluate(() => Array.from(document.querySelectorAll('#op-qp .op-qp-c')).map(o => o.textContent.replace(/\s+/g, ' ').trim()));
+  ok('«что получится» — «Повтор: каждый день»', qp.indexOf('Повтор: каждый день') >= 0, qp);
+  await reset(); await page.keyboard.press('Enter'); await page.waitForTimeout(150); c = await calls('addAgency');
+  ok('строкой — дело с повтором «каждый день» по Ташкенту', c.length === 1 && JSON.stringify(c[0][1].recur) === '{"freq":"daily","tz":"Asia/Tashkent"}' && c[0][1].due_date === '2026-12-14', c[0] && c[0][1]);
+  await page.click('.op-bar .op-btn-big'); await page.fill('#op-tw-title', 'Оплатить аренду офиса'); await page.selectOption('#op-tw-rec', 'weekly');
+  await reset(); await page.click('#op-tw .op-tw-ok');
+  ok('повтор без срока — не создаём, просим срок', !(await calls('addAgency')).length && (await toasts()).indexOf('Для повтора нужен срок — от него считается следующий раз') >= 0, await toasts());
+  await page.fill('#op-tw-due', '2026-12-20'); w = await tw();
+  ok('срок 20 дек (вс) — «следующий раз появится сам: вс»', w && w.notes.indexOf('Отметили «Готово» — следующий раз появится сам: вс.') >= 0, w && w.notes);
+  await page.click('#op-tw .op-tw-attb'); await page.setInputFiles('#op-tw-up', { name: 'Договор.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pdf') }); await page.waitForTimeout(100);
+  await page.evaluate(() => { window.__opened = []; window.open = () => { const w = { location: {}, close() {} }; window.__opened.push(w); return w; }; });
+  await page.click('#op-tw .op-tw-file'); await page.waitForTimeout(50);
+  ok('файл загружен в хранилище задач и открывается подписанной ссылкой (окно — сразу по нажатию)', (await calls('upload')).length === 1
+    && JSON.stringify(await page.evaluate(() => window.__opened.map(w => w.location.href))) === '["https://signed.example/AG/1_Договор.pdf"]', await page.evaluate(() => window.__opened));
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('addAgency');
+  ok('дело: каждую неделю по воскресеньям, с файлом', c.length === 1 && JSON.stringify(c[0][1].recur) === '{"freq":"weekly","days":[7],"tz":"Asia/Tashkent"}'
+    && JSON.stringify(c[0][1].attachments) === JSON.stringify([{ type: 'file', path: 'AG/1_Договор.pdf', name: 'Договор.pdf', size: 3, mime: 'application/pdf' }]), c[0] && c[0][1]);
+  await page.click('.op-bar .op-btn-big'); await page.fill('#op-tw-title', 'Планёрка команды'); await page.fill('#op-tw-due', '2026-12-17');
+  await page.selectOption('#op-tw-rec', 'weekly'); await page.fill('#op-tw-revery', '2'); await page.dispatchEvent('#op-tw-revery', 'change');
+  await page.click('#op-tw .op-tw-rdays .op-btn:has-text("пн")'); await page.fill('#op-tw-until', '2027-01-31'); w = await tw();
+  ok('«раз в 2 недели», пн и чт (чт — день срока), до 31 января — как в окне прежней Планёрки', w && w.notes.indexOf('Отметили «Готово» — следующий раз появится сам: раз в 2 недели: пн, чт до 31 янв.') >= 0, w && w.notes);
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('addAgency');
+  ok('правило: каждые 2 недели по пн и чт, до 31.01.2027, по Ташкенту', c.length === 1
+    && JSON.stringify(c[0][1].recur) === '{"freq":"weekly","every":2,"days":[1,4],"until":"2027-01-31","tz":"Asia/Tashkent"}', c[0] && c[0][1].recur);
+  await page.click('.op-card:has-text("Планёрка команды")'); w = await tw();
+  ok('открыли снова — «раз в 2», пн и чт нажаты, «до 31 янв»', w && (await page.inputValue('#op-tw-revery')) === '2'
+    && JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('#op-tw .op-tw-rdays .op-btn[aria-pressed="true"]')).map(b => b.textContent))) === '["пн","чт"]'
+    && /до 31 янв/.test(await txt('#op-tw .op-tw-runtil')), [await page.inputValue('#op-tw-revery'), await txt('#op-tw .op-tw-runtil')]);
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  ok('ничего не меняли в таком правиле — ничего не ушло', !(await calls('updAgency')).length, await calls('updAgency'));
+  await page.click('.op-card[data-tid="t2"]'); await page.selectOption('#op-tw-rec', 'daily'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
+  ok('правка: поставили повтор «каждый день» — уходит только повтор', c.length === 1 && JSON.stringify(c[0][2]) === '{"recur":{"freq":"daily","tz":"Asia/Tashkent"}}', c);
+  await page.click('.op-card[data-tid="t2"]'); w = await tw();
+  ok('открыли снова — в окне «Каждый день»', w && (await page.inputValue('#op-tw-rec')) === 'daily', await page.inputValue('#op-tw-rec'));
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  ok('ничего не меняли — ничего не ушло', !(await calls('updAgency')).length, await calls('updAgency'));
+
+  await page.evaluate(() => { window.__tgOff = ['u2']; });
+  await page.click('.op-card[data-tid="t5"]'); await page.selectOption('#op-tw-col', 'c4'); await page.selectOption('#op-tw-rv', 'u2');
+  await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  ok('у проверяющего нет Telegram — одна подсказка: отправлено и почему не пришло', JSON.stringify(await toasts())
+    === '["Отправлено на проверку · Мираншах — Telegram не подключён, задача видна в платформе"]', await toasts());
+  await page.evaluate(() => { window.__tgOff = []; });
 
   console.log('[X] без исполнения чужого html');
   await page.evaluate(() => { __db.dirs.push({ id: 'dx', name: 'Офис <img src=x onerror="window.__xss=1">', idx: 9 }); OP.loaded = false; return opLoad(true).then(opPaint); });

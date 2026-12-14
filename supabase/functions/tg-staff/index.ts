@@ -15,7 +15,7 @@
 // служит явной защитой на уровне функции (defense-in-depth).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildText, esc, DIV, tgCall, reviewKeyboard, canDecide, reviewCardData } from "./cards.ts";
+import { buildText, esc, DIV, tgCall, reviewKeyboard, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
 import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -57,6 +57,13 @@ async function enrichData(data: any, prof: any, eventType: string, direct: boole
          запросе не печатаем, чужие файлы не подписываем. Задача — того же
          агентства, что получатель, иначе карточка без деталей и без кнопок. */
       return await enrichReview(data, prof, direct);
+    }
+    /* Дело агентства (задача без проекта) — карточка целиком из базы (agencyCardData). */
+    if ((eventType === "new_task" || eventType === "review_verdict") && data.task_id) {
+      const { data: at } = await sb.from("project_tasks")
+        .select("id,title,project_id,agency_id,visibility,created_by,assignee_id,assignees,review_by,direction_id,due_date,due_time,subtasks,attachments,priority,difficulty")
+        .eq("id", data.task_id).maybeSingle();
+      if (at && !at.project_id) return await agencyCardData(eventType, data, prof, at, dirName);
     }
     /* Задачу и этап по id дотягиваем только из агентства адресата: чужой id в запросе
        не повод печатать в Telegram подзадачи и материалы другого агентства. */
@@ -113,11 +120,13 @@ async function enrichData(data: any, prof: any, eventType: string, direct: boole
   return data;
 }
 
+const dirName = async (id: string) => (await sb.from("planner_directions").select("name").eq("id", id).maybeSingle()).data;
 async function enrichReview(data: any, prof: any, direct: boolean) {
   return await reviewCardData(data, prof, direct, {
     task: async (id) => (await sb.from("project_tasks")
-      .select("id,title,status,review_kind,review_by,attachments,subtasks,difficulty,priority,stage_id,project_id")
+      .select("id,title,status,review_kind,review_by,attachments,subtasks,difficulty,priority,stage_id,project_id,agency_id,visibility,created_by,assignee_id,assignees,direction_id")
       .eq("id", id).maybeSingle()).data,
+    direction: dirName,
     project: async (id) => (await sb.from("projects").select("id,name,agency_id,lead_id,leads").eq("id", id).maybeSingle()).data,
     stage: async (id) => (await sb.from("project_stages").select("name,link").eq("id", id).maybeSingle()).data,
     sign: async (path) => (await sb.storage.from("task-files").createSignedUrl(path, 86400)).data?.signedUrl || null,
@@ -232,6 +241,12 @@ serve(async (req) => {
        решение всё равно должно кого-то догнать. Тогда пишем ведущим проекта,
        а если и у них нет — владельцу или команде, честно объяснив, почему. */
     if (event_type === "review_request") data = await enrichData(data, prof, event_type, false);   // fallback_project — из задачи
+    else if (data.task_id) {
+      /* переадресация — только в проект самой задачи; у дела агентства проекта нет — и переадресации нет:
+         иначе скрытое дело ушло бы ведущим и команде любого присланного проекта */
+      const { data: ft } = await sb.from("project_tasks").select("project_id").eq("id", data.task_id).maybeSingle();
+      data = { ...data, fallback_project: fallbackOf(data, ft) };
+    }
     if (data.fallback_project) {
       const alt = await fallbackTargets(String(data.fallback_project), prof.id);
       if (alt.length) {

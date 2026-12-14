@@ -9,10 +9,12 @@
 //       клиент    — только решение клиента;
 //       тест      — только себе;
 //       напоминание о сроке — только служба;
+//   * адресат вошедшего пользователя — сотрудник (владелец или сотрудник), не клиент;
 //   * уволенный, без роли, без профиля, без входа — отказ.
 
 export const STAFF_EVENTS = new Set(["new_task", "review_request", "review_verdict", "client_decision", "test"]);
 export const CLIENT_EVENTS = new Set(["client_decision"]);
+export const STAFF_ROLES = new Set(["agency_owner", "member", "superadmin"]);
 const KNOWN = new Set(["new_task", "review_request", "review_verdict", "client_decision", "deadline_reminder", "test"]);
 
 /* Сравнение за постоянное время (для ключа службы). */
@@ -43,6 +45,8 @@ export function authorize(caller, recipient, eventType) {
   if (!allowed.has(String(eventType))) return { ok: false, why: "forbidden" };
   const sameAgency = !!caller.agency_id && String(caller.agency_id) === String(recipient.agency_id || "");
   if (role !== "superadmin" && !sameAgency) return { ok: false, why: "forbidden" };
+  /* адресат — сотрудник агентства: клиенту бот сотрудников задач и вердиктов не шлёт (у клиента свой бот, tg-client) */
+  if (!STAFF_ROLES.has(String(recipient.role || ""))) return { ok: false, why: "forbidden" };
   return { ok: true };
 }
 

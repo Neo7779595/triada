@@ -167,6 +167,7 @@ export type ReviewLoaders = {
   project: (id: string) => Promise<any>;
   stage: (id: string) => Promise<any>;
   sign: (path: string) => Promise<string | null>;
+  direction?: (id: string) => Promise<any>;
 };
 export async function reviewCardData(data: any, prof: any, direct: boolean, L: ReviewLoaders): Promise<any> {
   // Из запроса — только срок, «кто отправил» и ссылка (её проверяет safeLink).
@@ -175,11 +176,18 @@ export async function reviewCardData(data: any, prof: any, direct: boolean, L: R
     if (!UUID.test(String(data?.task_id || ""))) return out;
     const t = await L.task(String(data.task_id));
     if (!t) return out;
-    const pj = await L.project(String(t.project_id));
+    /* Дело агентства — без проекта: «проект» карточки — само агентство задачи, ведущих нет; скрытое дело
+       («только участники») не участнику — без деталей. */
+    let pj: any;
+    if (t.project_id) pj = await L.project(String(t.project_id));
+    else {
+      if (!agencyTaskOpen(t, prof)) return out;
+      pj = { id: null, name: await agencyLabel(t, L.direction), agency_id: t.agency_id, lead_id: null, leads: [] };
+    }
     if (!pj || String(pj.agency_id || "") !== String(prof?.agency_id || "")) return out;
     out.task_id = t.id; out.project_id = pj.id; out.title = t.title || "Задача"; out.project_name = pj.name || "";
     out.subtasks = t.subtasks; out.difficulty = t.difficulty; out.priority = t.priority;
-    if (data.fallback_project) out.fallback_project = pj.id;         // переадресация — как просили, но только в проект задачи
+    if (data.fallback_project && pj.id) out.fallback_project = pj.id;  // переадресация — как просили, но только в проект задачи
     out._task_status = t.status; out._review_kind = t.review_kind;
     const st = t.stage_id ? await L.stage(String(t.stage_id)) : null;
     if (st?.name) out.stage_name = st.name;
@@ -194,6 +202,47 @@ export async function reviewCardData(data: any, prof: any, direct: boolean, L: R
     }
     out.attachments = atts.map((a: any) => { const { path: _p, ...rest } = a; return rest; });
   } catch (_e) { /* карточка уйдёт без деталей — лучше, чем никак */ }
+  return out;
+}
+
+/* Кому переадресовать, если у адресата нет Telegram: при номере задачи — только в её проект (задача найдена и с проектом),
+   иначе — никуда. Без номера задачи — как прислали (прежние вызовы кабинета проекта). */
+export function fallbackOf(data: any, taskRow: any): string | null {
+  if (!data?.fallback_project) return null;
+  if (!data?.task_id) return String(data.fallback_project);
+  return taskRow?.project_id ? String(taskRow.project_id) : null;
+}
+
+/* Дело агентства (задача без проекта): видно ли его получателю. «Вся команда» — всем сотрудникам агентства,
+   «только участники» — автору, ответственным и проверяющему; владелец и директор видят дела агентства всегда. */
+export function agencyTaskOpen(t: any, prof: any): boolean {
+  if (!t || !prof || String(t.agency_id || "") !== String(prof.agency_id || "")) return false;
+  if (String(t.visibility || "participants") === "team") return true;
+  if (String(prof.role || "") === "agency_owner" || !!prof.is_director) return true;
+  const me = String(prof.id || "");
+  return String(t.created_by || "") === me || String(t.assignee_id || "") === me || String(t.review_by || "") === me
+    || (Array.isArray(t.assignees) && t.assignees.map(String).includes(me));
+}
+export async function agencyLabel(t: any, dir?: (id: string) => Promise<any>): Promise<string> {
+  let d: any = null;
+  try { if (t?.direction_id && dir) d = await dir(String(t.direction_id)); } catch (_) { d = null; }
+  return "Агентство" + (d?.name ? " · " + String(d.name) : "");
+}
+
+/* «Новая задача» и «вердикт» по делу агентства: о задаче — только то, что в базе (название, направление, срок,
+   подзадачи, материалы, приоритет), присланное в запросе не печатаем — иначе любой сотрудник мог бы прислать коллеге
+   от имени бота карточку со своей ссылкой. Из запроса — подпись «кто» (её ставит auth.mjs по профилю), ссылка
+   на платформу (её проверяет safeLink), а у вердикта — решение и комментарий проверяющего. Файлы — именем, без подписи. */
+export async function agencyCardData(eventType: string, data: any, prof: any, t: any, dir?: (id: string) => Promise<any>): Promise<any> {
+  const out: any = { by: data?.by, link: data?.link, title: "Задача" };
+  if (eventType === "review_verdict") { out.status = data?.status; out.comment = data?.comment; }
+  if (!t || t.project_id || !agencyTaskOpen(t, prof)) return out;
+  out.task_id = t.id; out.title = t.title || "Задача"; out.project_name = await agencyLabel(t, dir);
+  if (eventType === "new_task") {
+    out.due = t.due_date || ""; out.due_time = t.due_time || "";
+    out.subtasks = t.subtasks; out.priority = t.priority; out.difficulty = t.difficulty;
+    out.attachments = (Array.isArray(t.attachments) ? t.attachments : []).map((a: any) => ({ type: a?.type, name: a?.name, url: a?.url }));
+  }
   return out;
 }
 
