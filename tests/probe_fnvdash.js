@@ -225,8 +225,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('[Об] на 1280 в ячейках ничего не обрезано');
   await page.setViewportSize({ width: 1280, height: 900 }); await page.evaluate(() => renderFinance());
-  const CUT = await page.evaluate(() => Array.from(document.querySelectorAll('#fn2-panel .fnv-proj td .fnv-c2 > *, #fn2-panel .fnv-proj td .fnv-sp > *, #fn2-panel .fnv-proj th .fnv-c2 > *'))
-    .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 30)));
+  /* Любая надпись с многоточием, которой не хватило хоть пикселя: многоточие
+     рисуется и при недостаче в долю пикселя, поэтому без допуска. Шрифты —
+     свои (/fonts/v1), те же, что у людей, так что ширина надписей настоящая. */
+  const CUT = await page.evaluate(() => Array.from(document.querySelectorAll('#fn2-panel .fnv-proj .fnv-t *'))
+    .filter(e => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth).map(e => e.textContent.trim().slice(0, 30)));
   ok('ни одна надпись в таблице проектов не обрезана', CUT.length === 0, CUT);
   await page.setViewportSize({ width: 1600, height: 1000 }); await page.evaluate(() => renderFinance());
 
