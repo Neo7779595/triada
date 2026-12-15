@@ -1445,6 +1445,27 @@ tbody tr:hover td{background:var(--bg-2)}
 .ssw-go{width:100%;justify-content:center}
 .ov{position:fixed;inset:0;background:rgba(5,6,8,.66);backdrop-filter:blur(3px);z-index:50;display:none;align-items:flex-start;justify-content:center;padding:48px 20px;overflow-y:auto}
 .ov.on{display:flex}
+/* ═══ Облегчённый режим: затемнение без размытия ═══
+   html.fx-lite ставит ранний скрипт после экрана загрузки (слабое устройство
+   или «меньше прозрачности» в системе). Там же — почему. Здесь затемнения во
+   весь экран (и в карточке проекта): размытие снято, плотность поднята
+   примерно на 0,14 — фон читается так же приглушённым. Стекло самих окон не
+   трогаем. Не покрыты два запасных окна со встроенным стилем (поддержка и
+   ссылка на бота, когда браузер не дал открыть вкладку) — они редкие. */
+html.fx-lite .ov,html.fx-lite .ssw,html.fx-lite .nav-scrim,html.fx-lite .smm-mov,html.fx-lite #ov-cpdoc,html.fx-lite .pd-bdask,
+html.fx-lite .bf-prev-ov,html.fx-lite .hk-ov,html.fx-lite .ntf-scrim,html.fx-lite .kpi3-scrim,html.fx-lite .ag-ro-overlay,
+html.fx-lite .m-more-scrim,html.fx-lite .m-psheet-scrim,html.fx-lite .m-prof-scrim,
+html.fx-lite #ov-pd2.ov-plan,html.fx-lite #ov-pd2:has(.ag-pp-modal){backdrop-filter:none;-webkit-backdrop-filter:none}
+html.fx-lite .ov,html.fx-lite .ssw,html.fx-lite .kpi3-scrim{background:rgba(5,6,8,.8)}
+html.fx-lite #ov-pd2.ov-plan,html.fx-lite #ov-pd2:has(.ag-pp-modal){background:rgba(3,4,6,.86)}
+html.fx-lite .smm-mov{background:rgba(8,10,14,.86)}
+html.fx-lite .bf-prev-ov{background:rgba(6,12,16,.84)}
+html.fx-lite #ov-cpdoc{background:rgba(5,6,8,.92)}
+html.fx-lite .hk-ov{background:rgba(5,6,8,.7)}
+html.fx-lite .ntf-scrim{background:rgba(4,5,7,.7)}
+html.fx-lite .pd-bdask{background:rgba(0,0,0,.7)}
+html.fx-lite .nav-scrim,html.fx-lite .m-more-scrim,html.fx-lite .m-psheet-scrim,html.fx-lite .m-prof-scrim{background:rgba(5,6,8,.76)}
+html.fx-lite .ag-ro-overlay{background:color-mix(in oklab, var(--bg) 96%, transparent)}
 .modal{background:var(--bg-1);border:1px solid var(--line-2);border-radius:14px;width:100%;max-width:460px;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);animation:rise .26s cubic-bezier(.2,.7,.3,1)}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 .modal-h{padding:20px 22px 14px}
@@ -17062,6 +17083,28 @@ body.m-lock{overflow:hidden}
       }
     }
   }catch(_e){}
+})();
+/* ═══ Облегчённый режим для слабых устройств ═══
+   Самое дорогое при открытии окна на слабом телефоне — живое размытие фона
+   под окном (backdrop-filter у затемнения): без него окно часов и окно
+   проекта открываются вдвое-втрое плавнее. На слабом устройстве фон под
+   окном не размываем, а затемняем чуть плотнее; анимации, стекло самих окон
+   и всё остальное — как было. Слабое — когда браузер сообщает 4 ГБ памяти
+   и меньше (navigator.deviceMemory: Chrome и Android; Safari его не сообщает,
+   а у iPhone видеокарта с размытием справляется). Тот же режим — тем, кто в
+   системе попросил меньше прозрачности. Ставим класс здесь, до первой
+   отрисовки. localStorage 'fx-lite' = '1' / '0' — включить или выключить
+   вручную, поверх определения. */
+(function(){
+  var on=false;
+  try{
+    var m=navigator.deviceMemory;
+    on=typeof m==='number'&&m>0&&m<=4;
+    if(!on&&window.matchMedia&&matchMedia('(prefers-reduced-transparency: reduce)').matches) on=true;
+    var f=localStorage.getItem('fx-lite');
+    if(f==='1') on=true; else if(f==='0') on=false;
+  }catch(_e){}
+  if(on) document.documentElement.classList.add('fx-lite');
 })();
 </script>
 
