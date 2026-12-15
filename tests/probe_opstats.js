@@ -81,10 +81,10 @@ const DATA = () => {
 
   console.log('[П] плитки и ритм');
   ok('«Сделано за 7 дней» — 6, проекты 3 · агентство 3', d.tiles[0] === 'Сделано за 7 дней 6 проекты 3 · агентство 3', d.tiles[0]);
-  ok('«Вовремя» — 50% (сделанная на 30 с позже срока 10:00 — поздно), как в прошлые 7 дней', d.tiles[1] === 'Вовремя 50% из сделанных со сроком · как в прошлые 7 дн', d.tiles[1]);
-  ok('«Просрочено сейчас» — 2 (задача архивного проекта не считается)', d.tiles[2] === 'Просрочено сейчас 2 открытых задач со сроком в прошлом', d.tiles[2]);
-  ok('«Время в работе» — 3,5 ч: проекты 1,5 ч · агентство 2 ч (перерыв не считается), идёт в KPI отдельными строками', d.tiles[3] === 'Время в работе 3,5 ч проекты 1,5 ч · агентство 2 ч — идёт в KPI отдельными строками', d.tiles[3]);
-  ok('создано 8, из них сделано 6; до выполнения — 1 д; серия 4 дня, лучшая 4', JSON.stringify(d.rt) === JSON.stringify(['Создано 8 из них уже сделано 6', 'До выполнения 1 д медиана: от создания до «Готово»', 'Серия 4 дня подряд хоть одна задача сделана · лучшая — 4']), d.rt);
+  ok('«Вовремя» — 50% (сделанная на 30 с позже срока 10:00 — поздно), как в прошлые 7 дней', d.tiles[1] === 'Вовремя 50% как в прошлые 7 дн', d.tiles[1]);
+  ok('«Просрочено сейчас» — 2 (задача архивного проекта не считается)', d.tiles[2] === 'Просрочено сейчас 2', d.tiles[2]);
+  ok('«Время в работе» — 3,5 ч: проекты 1,5 ч · агентство 2 ч (перерыв не считается)', d.tiles[3] === 'Время в работе 3,5 ч проекты 1,5 ч · агентство 2 ч', d.tiles[3]);
+  ok('создано 8, из них сделано 6; до выполнения — 1 д; серия 4 дня, лучшая 4', JSON.stringify(d.rt) === JSON.stringify(['Создано 8 из них уже сделано 6', 'До выполнения 1 д медиана', 'Серия 4 дня лучшая — 4']), d.rt);
   ok('по дням недели: Пн 2 · Пт 1 · Сб 1 · Вс 2, самые высокие — Пн и Вс', d.wd === 'Пн 2 Вт 0 Ср 0 Чт 0 Пт 1 Сб 1 Вс 2' && d.wdOn === '1000001', [d.wd, d.wdOn]);
 
   console.log('[Л] по людям и полосы');
@@ -103,7 +103,7 @@ const DATA = () => {
   await page.click('.op-st-head .op-dd .op-btn:has-text("Только проекты")'); await page.click('.op-pop-r:has-text("Проекты и агентство")'); await settle();
   await page.click('.op-st-head .op-dd .op-btn:has-text("Вся команда")'); await page.click('.op-pop-r:has-text("Мираншах")'); await settle(); d = await S();
   ok('владелец выбрал Мираншаха: одна его строка, без итога; сделано 2, просрочено 1, время 1,5 ч', d.rows.length === 1 && d.rows[0][0] === 'МИ Мираншах' && !d.foot.length
-    && /^Сделано за 7 дней 2 /.test(d.tiles[0]) && /^Просрочено сейчас 1 /.test(d.tiles[2]) && /^Время в работе 1,5 ч/.test(d.tiles[3]), [d.rows, d.tiles]);
+    && /^Сделано за 7 дней 2 /.test(d.tiles[0]) && /^Просрочено сейчас 1$/.test(d.tiles[2]) && /^Время в работе 1,5 ч/.test(d.tiles[3]), [d.rows, d.tiles]);
 
   console.log('[Р] права');
   const as = (o) => page.evaluate((o) => { window.__me = Object.assign({}, window.__me, o); window.tMe = () => window.__me; OP.uid = o.id; OP.view = 'stats'; OP.st = null; OP.stWho = ''; opPaint(); }, o);
@@ -118,7 +118,7 @@ const DATA = () => {
 
   console.log('[В] «Всё» и ошибки');
   await page.click('.op-st-per .op-btn:has-text("Всё")'); await settle(); d = await S();
-  ok('«Всё»: загрузка без границ, без сравнения с прошлым', JSON.stringify((await calls('statsLoad')).slice(-1)[0].slice(1, 3)) === '[null,null]' && /^Вовремя \d+% из сделанных со сроком$/.test(d.tiles[1]), [await calls('statsLoad'), d.tiles[1]]);
+  ok('«Всё»: загрузка без границ, без сравнения с прошлым', JSON.stringify((await calls('statsLoad')).slice(-1)[0].slice(1, 3)) === '[null,null]' && /^Вовремя \d+%$/.test(d.tiles[1]), [await calls('statsLoad'), d.tiles[1]]);
   await page.evaluate(() => { OP_IO.statsLoad = async () => { throw new Error('Failed to fetch'); }; OP.st = null; opPaint(); }); await settle();
   ok('ошибка загрузки — сообщение и «Повторить», без повторов по кругу', (await page.evaluate(() => { let n = 0; const f = OP_IO.statsLoad; OP_IO.statsLoad = async () => { n++; return f(); }; opPaint(); opPaint(); return new Promise(r => setTimeout(() => r(n), 300)); })) === 0 && await page.evaluate(() => /Не удалось посчитать статистику/.test(document.querySelector('#content-ag .op-wrap').textContent) && !!document.querySelector('#content-ag .op-wrap .btn-ghost')));
   await page.evaluate(DATA);
