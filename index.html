@@ -23377,7 +23377,7 @@ function selPick(id,v,l,srcBtn){ const h=document.getElementById(id); if(h)h.val
   const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqStop(_mqb);
   if(lbl){ const av=(window._selAvFrom?window._selAvFrom(srcBtn):''); if(av) lbl.innerHTML=av+_ddH(l); else lbl.textContent=l; lbl.style.color=''; lbl.style.fontWeight=''; }
   if(_mqb&&_mqb.classList.contains('mq')) mqTitle(_mqb);
-  if(typeof _closePops==='function'){ _closePops(); setTimeout(_closePops,0); } if(id==='qt-proj'&&typeof _qtOnProject==='function')_qtOnProject(v); }
+  if(typeof _closePops==='function'){ _closePops(); setTimeout(_closePops,0); }  }
 function selSync(id){ const h=document.getElementById(id); if(!h)return; { const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqStop(_mqb); } const lblEl=document.getElementById(id+'-lbl'); if(!lblEl)return; const v=h.value; let lbl=v; const menu=document.getElementById('seldd-'+id); if(menu){ menu.querySelectorAll('.dd-opt').forEach(function(o){ var on=String(o.dataset.v)===String(v); o.classList.toggle('on',on); if(on)lbl=o.dataset.l; }); } lblEl.textContent=lbl; lblEl.style.color=''; lblEl.style.fontWeight=''; { const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqTitle(_mqb); } }
 function _tagList(kind, fallback, cur){
   let arr=((typeof PROJECT_TAGS!=='undefined' && PROJECT_TAGS[kind])?PROJECT_TAGS[kind]:[]).slice();
@@ -27668,46 +27668,15 @@ function _qtEisenPick(id,k){
 }
 function _eisenEmoji(k){ const f=QT_EISEN.find(x=>x[0]===k); return f?f[2]:''; }
 function _eisenTitle(k){ const f=QT_EISEN.find(x=>x[0]===k); return f?f[1]+' · '+f[4]:''; }
+/* «+ Задача» в шапке и клавиша N открывают окно задачи Планёрки (раньше было своё «Добавить задачу»): те же поля и права,
+   и задача появляется там же, где созданная в Планёрке, — на доске, в «Моём дне», в проекте и дедлайнах.
+   Планёрку ещё не открывали — сперва её данные; открыт проект — он и выбран. */
 async function quickTaskOpen(){
-  if(AG_TASKS_DENIED){ agNoEditToast(); return; }
-  if(typeof PROJECTS==='undefined' || !PROJECTS.length){ toast('Сначала создайте проект'); return; }
-  if(typeof agCanView==='function' && !agCanView('projects')){ toast('Нет доступа к проектам'); return; }
-  window._qtSub=[];
-  const projArr=((typeof agActiveProjects==='function')?agActiveProjects():PROJECTS.filter(p=>!agIsArchivedProject(p)))
-    .map(p=>[String(p.id), p.name, _avProj(p)]);
-  pd2Open(`<div class="modal"><div class="modal-h"><h3>Добавить задачу</h3><p>Быстрое создание · выберите проект</p></div>
-    <div class="modal-b">
-      <div class="fld"><label>Проект <span style="color:var(--neg)">*</span></label>${selField('qt-proj', projArr, '')}</div>
-      <div class="fld"><label>Этап</label><div id="qt-stage-wrap"><div class="qt-hint">Сначала выберите проект</div></div></div>
-      <div class="fld"><label>Что сделать <span style="color:var(--neg)">*</span></label><input id="qt-ttl" placeholder="напр. Смонтировать ролик"></div>
-      <div class="fld"><label>Сложность</label>${_diffSegHTML('qt-diff','')}</div>
-      <div class="fld"><label>Приоритет · матрица Эйзенхауэра</label>${_eisenHTML('qt-prio','')}</div>
-      <div class="fld"><label>Исполнитель</label><div id="qt-asg-wrap"><div class="qt-hint">Сначала выберите проект</div></div></div>
-      <div class="fld"><label>Срок (дедлайн)</label><div class="dl-dt">${dateField('qt-tdate','')}${timeField('qt-ttime','')}</div></div>
-      <div class="fld"><label>Подзадачи</label><div class="subwrap"><div id="qt-sub" class="sublist"></div><div class="subadd"><input id="qt-subnew" placeholder="Новая подзадача…" onkeydown="qtSubKey(event)"><button type="button" class="subaddbtn" onclick="qtSubAdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div>
-    </div>
-    <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="quickTaskCreate()">Создать задачу</button></div></div>`);
-  qtSubRender();
-  // реакция на выбор проекта — через хук в selPick('qt-proj', …)
-}
-async function _qtOnProject(idStr){
-  const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(idStr)); if(!p) return;
-  const sw=document.getElementById('qt-stage-wrap'), aw=document.getElementById('qt-asg-wrap');
-  if(sw) sw.innerHTML='<div class="qt-hint">Загрузка этапов…</div>';
-  // догружаем этапы и команду проекта
-  if(p._stages===undefined && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
-  else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});
-  const stages=(p._stages||[]).filter(s=>s.status!=='done');
-  if(sw){
-    /* Этап необязателен: «Без этапа» — первым пунктом; этапов нет — сразу он. */
-    const _stLbl=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
-    const stArr=[['',PK_NO_STAGE]].concat(stages.map(s=>[s.id,_stLbl(s)]));
-    const _def=stages.length?(stages.find(s=>s.status==='active')||stages[0]).id:'';
-    sw.innerHTML=mqField('qt-stg', stArr, _def);
-  }
-  if(aw){
-    aw.innerHTML=_nativeSelect('qt-asg', [['','— не назначен —']].concat(_avTeamOpts()), '');
-  }
+  if(typeof opNewTask!=='function') return;
+  if(!OP.loaded){ await opLoad(); if(!OP.loaded){ toast(OP.err||'Не удалось загрузить Планёрку — попробуйте ещё раз'); return; } }
+  const ov=document.getElementById('ov-proj'), cur=ov&&ov.classList.contains('on')&&typeof pdIdx!=='undefined'&&typeof PROJECTS!=='undefined'?PROJECTS[pdIdx]:null;
+  opNewTask();
+  if(cur&&opProjects().some(p=>p.id===String(cur.id))){ opTwKind('pr'); opTwProj(cur.id); }
 }
 /* Аватар проекта и сотрудника для выпадающих списков. Логотип проекта
    лежит в logoUrl, буква — в logo; у сотрудника фото в avatar и свой цвет. */
@@ -27849,30 +27818,6 @@ function asgNames(o){
   return who(ids[0]).n+' +'+(ids.length-1);
 }
 window.asgStack=asgStack; window.asgNames=asgNames;
-function quickTaskCreate(){
-  const pid=_v('qt-proj');
-  const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(pid));
-  if(!p){ toast('Выберите проект'); return; }
-  const title=_v('qt-ttl'); if(!title){ toast('Введите название задачи'); return; }
-  const stage_id=_v('qt-stg')||null;                                                 // этап необязателен
-  const T=p._tasks||[]; const idx=T.length?Math.max(...T.map(t=>t.idx||0))+1:0;
-  const subtasks=(window._qtSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
-  const _diff=_v('qt-diff-v')||null, _prio=_v('qt-prio-v')||null;
-  const row={title,stage_id,assignee_id:_v('qt-asg')||null,due_date:_v('qt-tdate')||null,due_time:_v('qt-ttime')||null,status:'wait',idx,subtasks};
-  if(_diff)row.difficulty=_diff; if(_prio)row.priority=_prio;
-  if(window.tTaskAdd) window.tTaskAdd(p.id,row);
-  pd2Close();
-  // если открыт этот же проект — обновим доску
-  if(typeof pdIdx!=='undefined' && PROJECTS[pdIdx] && PROJECTS[pdIdx].id===p.id && typeof renderPd==='function' && document.getElementById('ov-proj').classList.contains('on')) renderPd();
-}
-// Подзадачи быстрой модалки (изолированный стейт _qtSub)
-function qtSubRender(){ const box=document.getElementById('qt-sub'); if(!box)return; const arr=window._qtSub||[];
-  box.innerHTML=arr.length?arr.map((s,i)=>`<div class="subrow"><button type="button" class="subchk${s.done?' on':''}" onclick="qtSubToggle(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg></button><span class="subtxt${s.done?' done':''}">${_esc(s.title)}</span><button type="button" class="subdel" onclick="qtSubDel(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>`).join(''):'';
-}
-function qtSubAdd(){ const inp=document.getElementById('qt-subnew'); if(!inp)return; const v=(inp.value||'').trim(); if(!v){inp.focus();return;} (window._qtSub=window._qtSub||[]).push({id:_subUid(),title:v,done:false}); inp.value=''; qtSubRender(); inp.focus(); }
-function qtSubToggle(i){ const a=window._qtSub||[]; if(a[i]){a[i].done=!a[i].done; qtSubRender();} }
-function qtSubDel(i){ const a=window._qtSub||[]; if(a[i]){a.splice(i,1); qtSubRender();} }
-function qtSubKey(e){ if(e.key==='Enter'){e.preventDefault(); qtSubAdd();} }
 async function pdNewTask(st){
   pdNewSt=st||'wait';
   const p=PROJECTS[pdIdx];
@@ -56390,6 +56335,8 @@ async function opCreate(s){
     const t=await OP_IO.addAgency(row); id=t.id; OP.tasks.push(t);
   }
   if(s.kind==='pr') await opLoadTasks();                                         /* строку задачи проекта (с названием проекта) отдаёт выборка доски */
+  if(s.kind==='pr'){ const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(s.proj));   /* у проекта свои данные: открытый проект и дедлайны видят задачу сразу */
+    if(p&&p._tasks!==undefined&&typeof _pwReload==='function') _pwReload(p.id).catch(()=>{}); }
   if(s.inDay&&who.indexOf(me)>=0&&!opInDay(id)){ try{ const d=await OP_IO.dayAdd(id,opToday(),(OP.day.length+1)*1024); OP.day.push(d||{task_id:id,day:opToday()}); }catch(e){ opToast(e); } }
   if(typeof toast==='function') toast(s.kind==='pr'?'Задача создана в проекте «'+where+'»':'Дело агентства создано');
   if(s.tg!==false) opNotifyNew(id,s,base,who.filter(x=>x!==me),where);

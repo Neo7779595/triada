@@ -8,7 +8,7 @@
      update_project_task понимает его как «без этапа»);
    — на доске у такой задачи нет строки этапа, а в фильтре «Этап» есть
      пункт «Без этапа»;
-   — быстрая задача тоже создаётся без этапа.
+   — быстрая задача тоже создаётся без этапа (теперь это окно Планёрки — проверяет probe_opquicktask).
    Подменены только запись задачи (tTaskAdd/tTaskUpdate) — записью. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
@@ -109,22 +109,7 @@ const cur = () => ({ v: (document.getElementById('pd2-stg') || {}).value, l: ((d
   ok('пока фильтр «Без этапа» включён, пункт не пропадает, даже если таких задач не осталось', D.keep, D);
   ok('выключен и задач без этапа нет — пункта нет', D.gone, D);
 
-  console.log('\n[E] быстрая задача');
-  const E = await page.evaluate(async () => {
-    closeProject(); window.__add = [];
-    await quickTaskOpen(); await new Promise(r => setTimeout(r, 100));
-    document.getElementById('qt-proj').value = 'p2'; await _qtOnProject('p2'); await new Promise(r => setTimeout(r, 100));
-    const cur = { v: document.getElementById('qt-stg') && document.getElementById('qt-stg').value, l: ((document.getElementById('qt-stg-lbl') || {}).textContent || '').trim() };
-    const sub = ((document.querySelector('#ov-pd2 .modal-h p') || {}).textContent || '');
-    const req = /Этап\s*\*/.test((document.querySelector('#qt-stage-wrap') || {}).parentElement ? document.querySelector('#qt-stage-wrap').parentElement.textContent : '');
-    document.getElementById('qt-ttl').value = 'Быстрая без этапа';
-    quickTaskCreate(); await new Promise(r => setTimeout(r, 50));
-    return { cur, req, sub, add: window.__add.slice() };
-  });
-  ok('в проекте без этапов быстрая задача — сразу «Без этапа», не «Нет активных этапов»', E.cur.v === '' && E.cur.l === 'Без этапа', E.cur);
-  ok('этап не помечен обязательным', !E.req, E);
-  ok('и в подсказке окна не требуется', !/этап/i.test(E.sub), E.sub);
-  ok('и создаётся без этапа', E.add.length === 1 && E.add[0].row.stage_id === null && E.add[0].pid === 'p2', E.add);
+  /* [E] быстрая задача: старое окно «Добавить задачу» заменено окном Планёрки — «без этапа» для неё проверяет probe_opquicktask ([П]) */
 
   console.log('\n[F] отказ сервера');
   const F = await page.evaluate(async (orig) => {
