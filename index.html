@@ -7688,7 +7688,9 @@ button.pd-time:active{transform:translateY(1px)}
 .cyc-r-s.now{color:#B9BCFF}
 .cyc-r-s.done{color:var(--pos)}
 /* Список: восемь строк и «ещё N». Внутренней прокрутки нет — именно она
-   резала строку пополам, и на экране оставалась половина полосы без имени. */
+   резала строку пополам, и на экране оставалась половина полосы без имени.
+   Списки «Циклов» хвост теперь в разметку не кладут (_cycList, CYC_REST);
+   правило — для списка, переданного готовой строкой. */
 .cyc-rows:not(.all)>.cyc-r:nth-child(n+9){display:none}
 .cyc-more{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:36px;
   margin-top:12px;background:none;border:1px dashed var(--line-2);border-radius:10px;
@@ -45254,9 +45256,23 @@ function _cycRow(o){
 /* Список целиком: строки, а под ними — «ещё N», если строк больше восьми.
    Прежняя внутренняя прокрутка на 440 пикселей не была кратна высоте строки
    и обрезала последнюю пополам: на экране висела половина полосы без имени. */
-function _cycList(rowsHTML, n, cls){
+/* Хвост за «Ещё N» в документ заранее не кладём. Раньше он стоял в списке
+   спрятанным (display:none), но строился всё равно: у большого агентства
+   в «Самых трудоёмких задачах» тысячи строк — 36 тыс. узлов и полсекунды на
+   каждое открытие раздела. Теперь строки ждут разметкой в CYC_REST и
+   вставляются по нажатию — с той же анимацией появления, что и раньше, когда
+   с них снимался display:none. Для массива число строк берётся из него
+   самого, n — только для строки (старый вызов, всё уже в разметке). */
+let CYC_REST={}, cycRestN=0;
+function _cycList(rows, n, cls){
+  let rowsHTML=rows, key='';
+  if(Array.isArray(rows)){
+    n=rows.length;
+    if(rows.length>CYC_CAP){ key=String(++cycRestN); CYC_REST[key]=rows.slice(CYC_CAP).join(''); rowsHTML=rows.slice(0,CYC_CAP).join(''); }
+    else rowsHTML=rows.join('');
+  }
   var more = n>CYC_CAP
-    ? '<button class="cyc-more" onclick="cycMore(this)">'
+    ? '<button class="cyc-more"'+(key?' data-r="'+key+'"':'')+' onclick="cycMore(this)">'
       +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>'
       +'Ещё '+(n-CYC_CAP)+'</button>'
     : '';
@@ -45264,7 +45280,14 @@ function _cycList(rowsHTML, n, cls){
 }
 function cycMore(btn){
   var w=btn.previousElementSibling;
-  if(w&&w.classList.contains('cyc-rows')) w.classList.add('all');
+  if(w&&w.classList.contains('cyc-rows')){
+    const k=btn.dataset.r;
+    /* Хвоста под ключом нет (раздел перерисовывался, а кнопка старая) —
+       не прячем «Ещё» молча с восемью строками, а рисуем раздел заново. */
+    if(k&&CYC_REST[k]==null){ renderCycles(); return; }
+    if(k){ w.insertAdjacentHTML('beforeend',CYC_REST[k]); delete CYC_REST[k]; }
+    w.classList.add('all');
+  }
   btn.remove();
 }
 /* Заголовок списка. Если после фильтров во всех строках один проект, его имя
@@ -45542,6 +45565,7 @@ function cycStageMath(hist, now){
 }
 window.cycStageMath=cycStageMath;
 function renderCycles(){
+  CYC_REST={};   // хвосты прежней отрисовки больше никому не нужны
   const C = CYCLES; window._cycChart = C.chartStages;
   const _revTasksF=_cycFilterTasks(C.reviewTasks,REV_PERIOD,REV_Q,REV_SORT,REV_ASG,REV_PROJ);
   const _revStagesF=_cycStagesFromTasks(_revTasksF,REV_SORT);
@@ -45676,7 +45700,7 @@ function renderCycles(){
               title:_ddH(st.name),
               meta:`${st.count} ${_plural(st.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycDur(st.avg*1000)}`,
               val:_cycDur(st.total*1000), sub:Math.round(sh(st))+'%',
-            })).join(''),_revStagesF.length);})():'<div class="rev-empty">Ничего не найдено</div>'}
+            })),_revStagesF.length);})():'<div class="rev-empty">Ничего не найдено</div>'}
           </div>
           <div>
             ${_cycListHead('Задачи дольше всего на утверждении',_revTasksF.length,_cycOneProj(_revTasksF)?_cycPchip(_cycOneProj(_revTasksF)):'')}
@@ -45686,7 +45710,7 @@ function renderCycles(){
               title:_ddH(t.title),
               meta:_ddH(t.stage)+((t.project&&!one)?'<span class="sep"> · </span>'+_cycPchip(t.project):'')+_cycRvChip(t),
               val:_cycDur(t.sec*1000), sub:t.onReview?'сейчас':'', subCls:'now',
-            })).join(''),_revTasksF.length);})():'<div class="rev-empty">Ничего не найдено</div>'}
+            })),_revTasksF.length);})():'<div class="rev-empty">Ничего не найдено</div>'}
           </div>
         </div>
         ${(()=>{ const G=_cycRvGroups(_revTasksF); if(!G.length) return '';
@@ -45728,7 +45752,7 @@ function renderCycles(){
               title:_ddH(st.name),
               meta:`${st.count} ${_plural(st.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycDur(st.avg*1000)}`,
               val:_cycDur(st.total*1000), sub:st.share+'%',
-            })).join(''),_workStagesF.length):'<div class="rev-empty">Ничего не найдено</div>'}
+            })),_workStagesF.length):'<div class="rev-empty">Ничего не найдено</div>'}
           </div>
           <div>
             ${_cycListHead('Самые трудоёмкие задачи',_workTasksF.length,_cycOneProj(_workTasksF)?_cycPchip(_cycOneProj(_workTasksF)):'')}
@@ -45738,7 +45762,7 @@ function renderCycles(){
               title:_ddH(t.title),
               meta:_ddH(t.stage)+((t.project&&!one)?'<span class="sep"> · </span>'+_cycPchip(t.project):''),
               val:_cycDur(t.sec*1000), sub:t.done?'готово':'в работе', subCls:t.done?'done':'',
-            })).join(''),_workTasksF.length);})():'<div class="rev-empty">Ничего не найдено</div>'}
+            })),_workTasksF.length);})():'<div class="rev-empty">Ничего не найдено</div>'}
           </div>
         </div>
       `:`<div style="padding:34px 0;text-align:center;color:var(--txt-3);font-size:14px;line-height:1.6">Пока нет задач с отработанным временем.<br>Данные появятся, когда команда начнёт работать над задачами в колонке «В работе».</div>`}
