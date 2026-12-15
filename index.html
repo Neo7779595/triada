@@ -27462,9 +27462,12 @@ async function pkClSend(){
      если кабинет клиенту открыт: кнопка, ведущая на форму входа, хуже, чем
      её отсутствие. */
   const cab=(p.client_id && saved && saved.id) ? (location.origin+'/?ap='+encodeURIComponent(saved.id)) : '';
-  if(typeof tgNotify==='function') tgNotify(p.id,'task_review',{ title:title, stage_name:S.stage||'', note:note||'', cab:cab,
-    items:items.map(function(x){ return {name:x.name,url:x.url}; }) });
-  toast(p.tg_chat_id?('На согласование клиенту · '+items.length+(items.length===1?' материал':' материала')):'На согласование клиенту · группа в Telegram не подключена');
+  const tr=(p.tg_chat_id&&typeof tgNotify==='function')?await tgNotify(p.id,'task_review',{ title:title, stage_name:S.stage||'', note:note||'', cab:cab,
+    items:items.map(function(x){ return {name:x.name,url:x.url}; }) }):null;
+  /* в группу не ушло — так и говорим: материал в кабинете клиента есть, сообщения нет */
+  toast(!p.tg_chat_id?'На согласование клиенту · группа в Telegram не подключена'
+    :tr&&tr.ok===false&&!tr.skipped?('На согласование клиенту · в группу Telegram не ушло: '+(tr.error||'ошибка'))
+    :('На согласование клиенту · '+items.length+(items.length===1?' материал':' материала')));
   if(typeof renderPd==='function'&&document.querySelector('#ov-proj.on')) renderPd();   /* открытый проект — если он на экране; из Планёрки — нечего перерисовывать */
 }
 /* Все отправки по задаче, свежая первой. Круги согласования — это она и есть. */
@@ -70179,14 +70182,18 @@ const TG_BOT_USERNAME = 'triadahunterbot';
 window.TG_BOT_USERNAME = TG_BOT_USERNAME;
 /* tg-send проверяет, кто зовёт: токен входа сотрудника, а не публичный ключ сайта —
    иначе любой, кто знает id проекта, писал бы клиенту в группу от имени бота агентства. */
+/* Возвращает ответ функции ({ok, error|skipped}): вызывающий решает, говорить ли «не ушло». */
 async function tgNotify(projectId, eventType, data){
-  if(!projectId || !SB) return;
+  if(!projectId || !SB) return null;
   try{
-    const au=await _tgStaffAuth(); if(!au) return;
-    await fetch(TG_FN+'/tg-send', { method:'POST',
+    const au=await _tgStaffAuth(); if(!au) return {ok:false,error:'войдите в кабинет заново — сообщение не ушло'};
+    const r=await fetch(TG_FN+'/tg-send', { method:'POST',
       headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({project_id:projectId, event_type:eventType, data:data||{}}) });
-  }catch(e){ console.warn('[tg]', e); }
+    let d=null; try{ d=await r.json(); }catch(_e){ d=null; }
+    if(!r.ok) console.warn('[tg]', r.status, d&&d.error);
+    return d||{ok:r.ok};
+  }catch(e){ console.warn('[tg]', e); return {ok:false,error:'нет связи'}; }
 }
 window.tgNotify = tgNotify;
 const _tgCurProj = () => (typeof PROJECTS!=='undefined' && typeof pdIdx!=='undefined') ? PROJECTS[pdIdx] : null;

@@ -6,7 +6,7 @@
 // агентства проекта, который этот проект видит. Публичного ключа сайта мало.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { authorize, bearer, sameStr, denyText, cleanData, LIMIT_HOUR } from "./auth.mjs";
+import { authorize, bearer, sameStr, denyText, cleanData, overLimit } from "./auth.mjs";
 
 const PLATFORM_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -23,7 +23,7 @@ const esc = (s: any) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;"
 const MM = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 function fmtDate(iso: string) { try { const d = new Date(iso); return d.getDate() + " " + MM[d.getMonth()]; } catch { return iso; } }
 function bar(pct: number) { const n = Math.max(0, Math.min(10, Math.round(pct / 10))); return "▰".repeat(n) + "▱".repeat(10 - n); }
-function linkLine(data: any) { return (data.link && /^https?:\/\//i.test(data.link)) ? "\n<a href=\"" + esc(data.link) + "\">Откройте в платформе</a>" : ""; }
+function linkLine(data: any, label = "Откройте в платформе") { return (data.link && /^https?:\/\//i.test(data.link)) ? "\n<a href=\"" + esc(data.link) + "\">" + label + "</a>" : ""; }
 
 /* Ограничение Telegram: подпись под фото — 1024 знака, обычное сообщение —
    4096. Карточка task_review со списком материалов легко пробивает лимит
@@ -45,12 +45,13 @@ function buildText(eventType: string, data: any, projName: string, pct: number, 
   const progressBlock = "Прогресс — <b>" + pct + "%</b> <code>" + bar(pct) + "</code>\nЭтапы — <b>" + esc(done + " из " + total) + "</b>";
   const note = data.note ? "\n\n<blockquote>" + esc(String(data.note)) + "</blockquote>" : "";
   const link = linkLine(data);
+  const matLink = linkLine(data, "Открыть материал");   /* у этапа — ссылка на материал (Drive, Figma, Notion), не на платформу */
 
   switch (eventType) {
     case "stage_start":
-      return "<b>Этап в работе</b>\n" + proj + " · " + stage + DIV + progressBlock + note + link + DIV + sign;
+      return "<b>Этап в работе</b>\n" + proj + " · " + stage + DIV + progressBlock + note + matLink + DIV + sign;
     case "stage_done":
-      return "<b>Этап завершён</b>\n" + proj + " · " + stage + DIV + progressBlock + note + link + DIV + sign;
+      return "<b>Этап завершён</b>\n" + proj + " · " + stage + DIV + progressBlock + note + matLink + DIV + sign;
     case "project_done":
       return "<b>Проект завершён</b>\n" + proj + DIV + esc("Все этапы закрыты, материалы остаются в платформе.") + DIV + sign;
     case "brief_ready":
@@ -113,7 +114,7 @@ serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return J({ ok: false, error: "bad json" }, 400); }
   const { project_id, event_type } = body || {};
-  const data = cleanData(body && "data" in body ? body.data : {});
+  const data = cleanData(body && "data" in body ? body.data : {}, event_type);
   if (!project_id || !event_type || !data) return J({ ok: false, error: "project_id, event_type и data-объект обязательны" }, 400);
 
   /* Кто зовёт: служба по ключу service_role или пользователь по своему токену входа. */
@@ -152,9 +153,9 @@ serve(async (req) => {
   if (!proj.tg_chat_id) return J({ ok: false, skipped: "группа не привязана" });
   /* частота: не больше LIMIT_HOUR сообщений в час от одного человека в группу проекта */
   if (caller.kind === "user") {
-    const { count } = await sb.from("telegram_outbox").select("id", { count: "exact", head: true })
+    const { count, error: cntErr } = await sb.from("telegram_outbox").select("id", { count: "exact", head: true })
       .eq("project_id", project_id).eq("payload->>sent_by", String(caller.id)).gte("created_at", new Date(Date.now() - 3600e3).toISOString());
-    if ((count || 0) >= LIMIT_HOUR) return J({ ok: false, error: denyText("too many") }, 429);
+    if (overLimit(count, cntErr)) return J({ ok: false, error: denyText("too many") }, 429);
   }
 
   const settings = proj.tg_settings || {};

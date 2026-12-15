@@ -11,9 +11,13 @@
 //     которым работает (владелец, директор, право смотреть или править проекты:
 //     одного права на финансы мало), кроме напоминаний о сроке — их шлёт служба;
 //   * клиент, уволенный, без роли, без профиля, без входа — отказ;
-//   * кнопки «Откройте в платформе» / «Посмотреть и согласовать» — только на
-//     адреса самой платформы (fixLink), чтобы бот агентства не вёл на чужой сайт;
-//   * не больше LIMIT_HOUR сообщений в час от одного человека в группу проекта.
+//   * кнопки, которые кабинет строит из своего адреса («Откройте в платформе» у
+//     материалов, брифа, отчёта; «Посмотреть и согласовать»), — только на адреса
+//     самой платформы (cleanData): бот агентства не ведёт под видом платформы на
+//     чужой сайт. Ссылка на материал этапа (Drive, Figma, Notion) — любая https;
+//   * не больше LIMIT_HOUR сообщений в час от одного человека в группу проекта;
+//     подсчёт не удался — отказ (overLimit). Гонку параллельных запросов
+//     принимаем: лимит — от засыпания группы, а не точный счётчик.
 
 export const KNOWN = new Set(["stage_start", "stage_done", "project_done", "brief_ready", "content_ready",
   "deadline_soon", "deadline_overdue", "report_published", "task_review", "test"]);
@@ -25,12 +29,19 @@ const OWN_HOST = /^(?:www\.)?detroyd\.com$|^triada-phi\.vercel\.app$|^triada(?:-
 export function ownLink(u) {
   try { const x = new URL(String(u || "")); return x.protocol === "https:" && OWN_HOST.test(x.hostname) && !x.username && !x.password; } catch { return false; }
 }
-/* data — объект; link и cab — только свои адреса, иначе без кнопки */
-export function cleanData(d) {
+/* поля-кнопки, которые кабинет строит из location.origin, — по событиям */
+export const OWN_LINK_FIELDS = { task_review: ["cab", "link"], content_ready: ["link"], brief_ready: ["link"], report_published: ["link"] };
+/* data — объект; кнопки на платформу — только свои адреса, иначе без кнопки */
+export function cleanData(d, eventType) {
   if (!d || typeof d !== "object" || Array.isArray(d)) return null;
   const out = { ...d };
-  for (const k of ["link", "cab"]) if (k in out && !ownLink(out[k])) delete out[k];
+  for (const k of OWN_LINK_FIELDS[String(eventType)] || []) if (k in out && !ownLink(out[k])) delete out[k];
   return out;
+}
+/* за час уже count сообщений; не посчитали (ошибка) — отказ */
+export function overLimit(count, error) {
+  if (error || typeof count !== "number") return true;
+  return count >= LIMIT_HOUR;
 }
 
 /* Сравнение за постоянное время (для ключа службы). */

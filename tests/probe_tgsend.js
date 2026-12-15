@@ -47,13 +47,22 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('клиент в группу своего проекта не пишет', az(cli, p1, 'task_review', true).why === 'forbidden' && az(cli, p1, 'test', true).why === 'forbidden');
 
   console.log('[D] кнопки ведут только в платформу');
-  const cd = A.cleanData({ title: 'План', link: 'https://detroyd.com/?p=1', cab: 'https://evil.example/login', items: [{ name: 'Макет', url: 'https://www.figma.com/x' }] });
-  ok('link на detroyd.com остаётся, cab на чужой сайт — убран, материалы — как есть', cd.link === 'https://detroyd.com/?p=1' && !('cab' in cd) && cd.items[0].url === 'https://www.figma.com/x', cd);
+  const cd = A.cleanData({ title: 'План', link: 'https://detroyd.com/?p=1', cab: 'https://evil.example/login', items: [{ name: 'Макет', url: 'https://www.figma.com/x' }] }, 'task_review');
+  ok('материалы клиенту: link на detroyd.com остаётся, cab на чужой сайт — убран, материалы — как есть', cd.link === 'https://detroyd.com/?p=1' && !('cab' in cd) && cd.items[0].url === 'https://www.figma.com/x', cd);
+  ok('«Материал готов», бриф, отчёт: кнопка на чужой сайт убрана', ['content_ready', 'brief_ready', 'report_published'].every(e => !('link' in A.cleanData({ link: 'https://evil.example/' }, e))));
+  ok('этап: ссылка на материал в Drive остаётся (кнопка «Открыть материал»)',
+    ['stage_start', 'stage_done'].every(e => A.cleanData({ link: 'https://drive.google.com/x' }, e).link === 'https://drive.google.com/x'));
   ok('свои адреса: detroyd.com, www, triada-phi.vercel.app, превью triada на Vercel; чужие — нет',
     ['https://www.detroyd.com/a', 'https://triada-phi.vercel.app/?p=1', 'https://triada-gycgg95l6-detroydprojects.vercel.app/?ap=1', 'https://triada-detroydprojects.vercel.app/']
       .every(A.ownLink) && !['http://detroyd.com/', 'https://detroyd.com.evil.example/', 'https://evil-detroydprojects.vercel.app/', 'https://x@detroyd.com/', 'javascript:alert(1)'].some(A.ownLink));
   ok('data не объект — null (запрос отклоняется)', A.cleanData(null) === null && A.cleanData(5) === null && A.cleanData([1]) === null && A.cleanData({}) !== null);
-  ok('за час — не больше 30 сообщений от одного человека в группу', A.LIMIT_HOUR === 30);
+  ok('за час 29 сообщений — ещё можно, 30 — уже нет', A.overLimit(29, null) === false && A.overLimit(30, null) === true);
+  ok('подсчёт не удался — не пускаем', A.overLimit(null, { message: 'x' }) === true && A.overLimit(undefined, null) === true);
+  const fs = require('fs'), src = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'tg-send', 'index.ts'), 'utf8');
+  ok('лимит считается по проекту, отправителю и последнему часу, только для пользователя',
+    /if \(caller\.kind === "user"\) \{\s*const \{ count, error: cntErr \}[^;]*\.eq\("project_id", project_id\)\.eq\("payload->>sent_by", String\(caller\.id\)\)\.gte\("created_at", new Date\(Date\.now\(\) - 3600e3\)/.test(src));
+  const fn = (f, n) => { const t = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', f, 'auth.mjs'), 'utf8'); const m = new RegExp('export function ' + n + '\\([^]*?\\n\\}').exec(t); return m && m[0]; };
+  ok('sameStr и bearer — те же, что у tg-staff (копии не разошлись)', ['sameStr', 'bearer'].every(n => fn('tg-send', n) && fn('tg-send', n) === fn('tg-staff', n)));
 
   console.log('[E] разбор ключа');
   ok('Bearer — токен', A.bearer('Bearer abc.def') === 'abc.def' && A.bearer('Basic x') === '' && A.bearer('') === '');
