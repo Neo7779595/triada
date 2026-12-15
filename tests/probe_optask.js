@@ -375,6 +375,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     ok('375 px: «Чья задача» ужалась, крестик «Закрыть» целиком в окне', hx.in, hx);
     const sc = await p2.evaluate(() => { const b = document.querySelector('#op-tw .op-tw-b'); b.scrollTop = 300; const y = b.scrollTop; document.getElementById('op-tw-tg').click(); return { y, after: document.querySelector('#op-tw .op-tw-b').scrollTop }; });
     ok('375 px: окно пролистали — переключатель Telegram (перерисовка окна) не бросает к шапке', sc.y > 0 && sc.after === sc.y, sc);
+    await p2.evaluate(() => { OP.tw.pick = true; opTwPaint(); const b = document.querySelector('#op-tw .op-tw-b'); b.scrollTop = b.scrollHeight; }); await p2.waitForTimeout(150);
+    await p2.tap('#dpw-op-tw-due .dp-trigger'); await p2.waitForTimeout(350);
+    const pk = await p2.evaluate(() => ({ pick: !!document.querySelector('#op-tw .op-tw-pick'), dp: !!document.querySelector('.dp-pop'), y: document.querySelector('#op-tw .op-tw-b').scrollTop }));
+    ok('375 px: список ответственных открыт, окно пролистано вниз — одно нажатие на «Срок» закрывает список и открывает календарь', !pk.pick && pk.dp, pk);
     await ctx2.close(); }
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
