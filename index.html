@@ -9239,6 +9239,7 @@ html.op-td-on .op-wrap{-webkit-user-select:none;user-select:none}
 .op-wrap .op-cc.run>i{width:var(--op-cc-dot);height:var(--op-cc-dot);border-radius:50%;background:currentColor;box-shadow:0 0 0 var(--op-cc-ring) color-mix(in srgb,currentColor 25%,transparent)}
 .op-wrap .op-cc.p-ui{color:var(--op-over)} .op-wrap .op-cc.p-i{color:var(--op-wait)} .op-wrap .op-cc.p-u{color:var(--pl-au-due)}
 .op-wrap .op-rep{display:inline-flex;color:var(--txt-3)} .op-wrap .op-rep svg{width:var(--op-ic-s);height:var(--op-ic-s)}
+.op-wrap .op-cc>.op-rep{color:inherit;opacity:.75}   /* повтор — внутри плашки срока, цветом срока; размер значка — как у остальных в плашке */
 .op-wrap .op-cd{font-size:var(--fs-2);color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .op-wrap .op-ck .op-lock svg{width:var(--op-ic-xs);height:var(--op-ic-xs);display:block}
 /* аватарки — стопкой внахлёст; больше четырёх — «+N» */
@@ -9267,6 +9268,13 @@ html.op-td-on .op-wrap{-webkit-user-select:none;user-select:none}
 /* ——— колонка и блоки: содержимое — отдельным слоем; на широком экране он и листается ——— */
 .op-wrap .op-lane-b{position:relative;display:flex;flex-direction:column;gap:10px}
 .op-wrap .op-card{contain:layout paint style}                                    /* наведение и таймер перерисовывают только свою карточку */
+/* Узкая карточка (≈ колонка --op-lane-w на экране до ~1500 px; порог — по
+   содержимому карточки): приоритет — флажком его цвета, слово — в подсказке и
+   для диктора (скрыто как .pl-sr). Иначе «Срочно и важно» с аватарками не
+   помещались в строку, и люди уезжали отдельной строкой вниз. Только там, где
+   есть наведение (мышь): на планшете подсказку не увидеть — слово остаётся. */
+.op-wrap .op-card{container:op-card/inline-size}
+@media (hover:hover){ @container op-card (max-width:290px){ .op-wrap .op-pri .op-pri-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap} .op-wrap .op-cc.op-pri{gap:0} } }
 .op-wrap.op-scr .op-card,.op-wrap.op-scr .op-prow,.op-wrap.op-scr .op-trow{pointer-events:none}   /* пока листают — карточки под курсором не «загораются» */
 html.op-pan,html.op-pan *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
 .op-wrap .op-box-b{display:flex;flex-direction:column;gap:inherit}
@@ -55696,13 +55704,20 @@ function opCardSubsHTML(t){ const l=(Array.isArray(t.subtasks)?t.subtasks:[]).fi
 function opCardHTML(t){
   const ag=!t.project_id, dir=ag?opDir(t.direction_id):null, kind=ag?'Агентство'+(dir?' · '+dir.name:''):String((t.projects&&t.projects.name)||'Проект');
   const mine=opIsMine(t), inDay=opInDay(t.id), k=opDueKey(t);
-  const pri=OP_PRI[t.priority]&&OP_PRI[t.priority][1]?'<span class="op-cc '+OP_PRI[t.priority][1]+'">'+OP_IC_FLAG+OP_PRI[t.priority][0]+'</span>':'';
+  const pri=OP_PRI[t.priority]&&OP_PRI[t.priority][1]?'<span class="op-cc op-pri '+OP_PRI[t.priority][1]+'" title="'+_attr(OP_PRI[t.priority][0])+'">'+OP_IC_FLAG+'<span class="op-pri-t">'+OP_PRI[t.priority][0]+'</span></span>':'';
   const due=opDueText(t), run=t.timer_started&&t.status==='active', j=_ddJ(String(t.id)), stale=opStaleN(t);
   const s0=run?Math.min(Math.max(0,Math.round((opNow()-new Date(t.timer_started))/1000)),t.timer_plan_sec||Infinity)+(Number(t.time_spent)||0):0;
   const desc=String(t.description||'').trim().split('\n')[0];
-  const foot=(stale?opStaleHTML(t,stale):'')+pri+(due?'<span class="op-cc'+(k==='over'?' over':k==='today'?' today':'')+'">'+OP_IC_CAL+escH(due)+'</span>':'')
+  /* Нижняя строка: срок первым (с ним — значок повтора, он про тот же срок),
+     потом таймер и приоритет, люди — справа. Раньше приоритет шёл первым, и в
+     колонке шириной ~300 px всё рассыпалось на три строки: приоритет один,
+     срок с отбившимся значком повтора, аватарки отдельно внизу. Теперь срок —
+     одна плашка, а приоритет с людьми помещаются следующей строкой. */
+  const rep=t.recur?'<span class="op-rep" title="'+_attr(plRecurTitle(t.recur))+'">'+OP_IC_REP+'<span class="pl-sr">'+escH(plRecurTitle(t.recur))+'</span></span>':'';
+  const foot=(stale?opStaleHTML(t,stale):'')
+    +(due?'<span class="op-cc'+(k==='over'?' over':k==='today'?' today':'')+'">'+OP_IC_CAL+escH(due)+rep+'</span>':rep)
     +(run?'<span class="op-cc run"><i aria-hidden="true"></i><span class="run" data-run="'+_attr(t.timer_started)+'" data-base="'+(Number(t.time_spent)||0)+'" data-plan="'+(Number(t.timer_plan_sec)||'')+'" data-pre="" data-fmt="hm">'+opDurHM(Math.max(1,s0),true)+'</span></span>':'')
-    +(t.recur?'<span class="op-rep" title="'+_attr(plRecurTitle(t.recur))+'">'+OP_IC_REP+'<span class="pl-sr">'+escH(plRecurTitle(t.recur))+'</span></span>':'')+opCardWhoHTML(t);
+    +pri+opCardWhoHTML(t);
   return '<article class="op-card'+(k==='over'?' over-d':'')+(stale?' stale':'')+(t.status==='done'?' isdone':'')+'" data-tid="'+_attr(t.id)+'" data-flip="c:'+_attr(t.id)+'" draggable="'+(OP.csAdd!==String(t.id))+'" tabindex="0"'
     +' ondragstart="opDragStart(event,\''+j+'\')" ondragend="opDragEnd(event)" onclick="opOpen(\''+j+'\')" onkeydown="opCardKey(event,\''+j+'\')"'
     +' aria-label="'+_attr((t.title||'Без названия')+' — '+kind+'. Перенести: Alt и стрелки')+'">'
