@@ -30,14 +30,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const parse = (s, lists) => page.evaluate(([s, lists]) => { const r = opParse(s, lists || undefined); return { title: r.title, due: r.due_date, time: r.due_time, pri: r.priority, who: r.who, proj: r.proj && r.proj.id, dir: r.dir && r.dir.id,
     miss: r.miss.map(m => m.raw + ':' + m.many.join('/')), notes: r.notes }; }, [s, lists || null]);
   const as = (me) => page.evaluate((me) => { window.__me = me; OP.loaded = false; return opLoad(true).then(opPaint); }, me);
+  const pd = (id, v) => page.evaluate(([id, v]) => dpPick(id, v), [id, v]);          /* день в календаре кабинета */
+  const pt = (id, v) => page.evaluate(([id, v]) => _tpSet(id, v), [id, v]);         /* время в часах кабинета */
   const tw = () => page.evaluate(() => { const m = document.getElementById('op-tw'); if (!m) return null; const t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
     const pressed = g => t(m.querySelector('[aria-label="' + g + '"] .op-btn[aria-pressed="true"]'));
     return { label: m.getAttribute('aria-label'), h: t(m.querySelector('.op-tw-h h3')), kind: pressed('Чья задача'), vis: pressed('Кто видит'),
-      who: Array.from(m.querySelectorAll('.op-tw-chip')).map(t), more: !!m.querySelector('.op-tw-more'), notes: Array.from(m.querySelectorAll('.op-tw-note,.op-tw-info')).map(t),
+      who: Array.from(m.querySelectorAll('.op-tw-chip')).map(c => c.title), more: !!m.querySelector('.op-tw-more'), notes: Array.from(m.querySelectorAll('.op-tw-note,.op-tw-info')).map(t),
       col: (m.querySelector('#op-tw-col') || {}).value, colOpts: Array.from(m.querySelectorAll('#op-tw-col option')).map(t), colDis: !!(m.querySelector('#op-tw-col') || {}).disabled,
       proj: (m.querySelector('#op-tw-proj') || {}).value, projOpts: Array.from(m.querySelectorAll('#op-tw-proj option')).map(t), stageOpts: Array.from(m.querySelectorAll('#op-tw-stage option')).map(t),
-      tg: m.querySelector('#op-tw-tg') ? m.querySelector('#op-tw-tg').checked : null, ok: t(m.querySelector('.op-tw-ok')), btns: Array.from(m.querySelectorAll('.op-tw-foot .op-btn')).map(t),
-      due: t(m.querySelector('#op-tw-due') && m.querySelector('#op-tw-due').parentElement.firstChild), rv: !!m.querySelector('#op-tw-rv'), rvbox: m.querySelector('.op-tw-rvbox') ? Array.from(m.querySelector('.op-tw-rvbox').querySelectorAll('b,span,.op-btn')).map(t).join(' ') : '',
+      tg: m.querySelector('#op-tw-tg') ? m.querySelector('#op-tw-tg').getAttribute('aria-checked') === 'true' : null, ok: t(m.querySelector('.op-tw-ok')), btns: Array.from(m.querySelectorAll('.op-tw-foot .op-btn')).map(t),
+      due: t(m.querySelector('#dpw-op-tw-due .dp-val')), rv: !!m.querySelector('#op-tw-rv'), rvbox: m.querySelector('.op-tw-rvbox') ? Array.from(m.querySelector('.op-tw-rvbox').querySelectorAll('b,span,.op-btn')).map(t).join(' ') : '',
       titleDis: !!(m.querySelector('#op-tw-title') || {}).disabled, atts: Array.from(m.querySelectorAll('.op-tw-att a')).map(a => t(a) + '→' + a.getAttribute('href')),
       subs: (Array.from(m.querySelectorAll('.op-tw-main .op-tw-lb')).map(t).find(x => /^Подзадачи/.test(x)) || '') }; });
 
@@ -102,9 +104,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.click('.op-bar .op-btn-big'); await page.waitForTimeout(100);
   let w = await tw();
   ok('«+ Задача» открывает окно «Новая задача»: дело агентства, видят участники, на мне, колонка Inbox', w && w.label === 'Новая задача' && w.h === 'Новая задача' && w.kind === 'Дело агентства'
-    && w.vis === 'Только участники' && w.who.join() === 'НИНур-Ислам' && w.col === 'c1' && w.tg === true && w.ok === 'Создать задачу', w);
+    && w.vis === 'Только участники' && w.who.join() === 'Нур-Ислам' && w.col === 'c1' && w.tg === true && w.ok === 'Создать задачу', w);
   ok('при создании нет колонки «На проверке» — на проверку отправляют из окна задачи', w && w.colOpts.join('|') === 'Inbox|Сегодня|В работе|Готово', w && w.colOpts);
-  ok('пояснения: кто видит и колонка', w && w.notes.indexOf('Участники — вы и ответственные. Владелец и директор видят дела агентства всегда.') >= 0 && w.notes.indexOf('«Inbox» — статус «Ожидание».') >= 0, w && w.notes);
+  ok('без пояснений и заголовка окна на экране (заголовок — для диктора), выбор «Чья задача» — в шапке', w && !w.notes.length && !!(await page.$('#op-tw .op-tw-h .op-tw-kind')), w && w.notes);
   await reset(); await page.click('#op-tw .op-tw-ok');
   ok('без названия не создаём — просим написать', !(await calls('addAgency')).length && (await toasts()).indexOf('Напишите название задачи') >= 0, await toasts());
   await page.fill('#op-tw-title', 'Сверить акт с банком за ноябрь'); await page.fill('#op-tw-desc', 'Запросить у банка акт сверки');
@@ -112,11 +114,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.click('#op-tw .op-tw-attb'); await page.fill('#op-tw-link', 'docs.google.com/spreadsheets/d/x'); await page.press('#op-tw-link', 'Enter');
   await page.selectOption('#op-tw-dir', 'd1'); await page.click('#op-tw [aria-label="Кто видит"] .op-btn:has-text("Вся команда")');
   await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Мираншах")');
-  await page.fill('#op-tw-due', '2026-12-20'); await page.fill('#op-tw-time', '17:00');
+  await pd('op-tw-due', '2026-12-20'); await pt('op-tw-time', '17:00');
   await page.selectOption('#op-tw-pri', 'important'); await page.selectOption('#op-tw-col', 'c2'); await page.selectOption('#op-tw-diff', 'medium'); await page.click('#op-tw-day');
   w = await tw();
-  ok('заполнено: Нур-Ислам и Мираншах, «20 дек, вс», ссылка «Google Таблица», подзадачи 0 из 3 (третья пустая)', w && w.who.join('|') === 'НИНур-Ислам✕|МИМираншах✕' && w.due === '20 дек, вс'
-    && w.atts.join() === 'Google Таблица→https://docs.google.com/spreadsheets/d/x' && w.subs === 'Подзадачи · 0 из 3' && w.notes.indexOf('«Сегодня» — статус «Ожидание».') >= 0, w);
+  ok('заполнено: Нур-Ислам и Мираншах (аватарки стопкой, имена — в подсказке), 20.12.2026, ссылка «Google Таблица», подзадачи 0/3 (третья пустая)', w && w.who.join('|') === 'Нур-Ислам|Мираншах' && w.due === '20.12.2026'
+    && w.atts.join() === 'Google Таблица→https://docs.google.com/spreadsheets/d/x' && w.subs === 'Подзадачи 0/3' && !w.notes.length, w);
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(200);
   c = await calls('addAgency'); n = await calls('notify'); let d = await calls('dayAdd');
   const want = { direction_id: 'd1', visibility: 'team', title: 'Сверить акт с банком за ноябрь', description: 'Запросить у банка акт сверки',
@@ -136,10 +138,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   w = await tw();
   ok('«Задача проекта»: проекты DeTroyd Smart · DeTroyd System · DTR SYSTEM, выбран первый; этапы — без сданного «Брифа»',
     w && w.kind === 'Задача проекта' && w.projOpts.join('|') === 'DeTroyd Smart|DeTroyd System|DTR SYSTEM' && w.proj === 'p1' && w.stageOpts.join('|') === 'Без этапа|Контент · январь', w);
-  ok('пояснения из макета: где появится задача и как встанет колонка', w && w.notes.indexOf('Задача появится в проекте «DeTroyd Smart» в колонке «Ожидание». Видят её те, кому открыт проект.') >= 0
-    && w.notes.indexOf('«Inbox» — статус «Ожидание»: так задача и встанет в проекте.') >= 0, w && w.notes);
+  ok('задача проекта — без пояснений под полями', w && !w.notes.length, w && w.notes);
   await page.fill('#op-tw-title', 'Контент-план на январь'); await page.selectOption('#op-tw-stage', 's1');
-  await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Худойберди")'); await page.click('#op-tw .op-tw-chip:has-text("Нур-Ислам") .op-tw-del');
+  await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Худойберди")'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Нур-Ислам")');   /* в открытом списке — снять галочку */
   await page.selectOption('#op-tw-col', 'c3'); await page.evaluate(() => { window.__tgOff = ['u3']; });
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(200);
   c = await calls('addProject'); n = await calls('notify');
@@ -229,8 +230,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[С] сотрудник');
   await as({ id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' });
   await page.click('.op-bar .op-btn-big'); w = await tw();
-  ok('сотрудник ставит дело себе: только он, без «+ ещё», с пояснением', w && w.who.join() === 'МИМираншах' && !w.more
-    && w.notes.indexOf('Ставить дела коллегам могут владелец, директор и PM — дело будет на вас.') >= 0, w);
+  ok('сотрудник ставит дело себе: только он, без «+», без пояснений', w && w.who.join() === 'Мираншах' && !w.more && !w.notes.length, w);
   await page.click('#op-tw [aria-label="Чья задача"] .op-btn:has-text("Задача проекта")'); w = await tw();
   ok('в задачах проекта — только проекты, где ему можно ставить задачи: DTR SYSTEM (он в ведущих)', w && w.projOpts.join('|') === 'DTR SYSTEM', w && w.projOpts);
   ok('в задаче проекта можно поставить коллегу — права проверяет проект', w && w.more, w);
@@ -261,8 +261,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.click('.op-bar .op-btn-big'); await page.fill('#op-tw-title', 'Оплатить аренду офиса'); await page.selectOption('#op-tw-rec', 'weekly');
   await reset(); await page.click('#op-tw .op-tw-ok');
   ok('повтор без срока — не создаём, просим срок', !(await calls('addAgency')).length && (await toasts()).indexOf('Для повтора нужен срок — от него считается следующий раз') >= 0, await toasts());
-  await page.fill('#op-tw-due', '2026-12-20'); w = await tw();
-  ok('срок 20 дек (вс) — «следующий раз появится сам: вс»', w && w.notes.indexOf('Отметили «Готово» — следующий раз появится сам: вс.') >= 0, w && w.notes);
+  await pd('op-tw-due', '2026-12-20'); w = await tw();
+  ok('срок 20 дек (вс) — коротко: «Повтор: вс»', w && w.notes.indexOf('Повтор: вс') >= 0, w && w.notes);
   await page.click('#op-tw .op-tw-attb'); await page.setInputFiles('#op-tw-up', { name: 'Договор.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pdf') }); await page.waitForTimeout(100);
   await page.evaluate(() => { window.__opened = []; window.open = () => { const w = { location: {}, close() {} }; window.__opened.push(w); return w; }; });
   await page.click('#op-tw .op-tw-file'); await page.waitForTimeout(50);
@@ -271,17 +271,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('addAgency');
   ok('дело: каждую неделю по воскресеньям, с файлом', c.length === 1 && JSON.stringify(c[0][1].recur) === '{"freq":"weekly","days":[7],"tz":"Asia/Tashkent"}'
     && JSON.stringify(c[0][1].attachments) === JSON.stringify([{ type: 'file', path: 'AG/1_Договор.pdf', name: 'Договор.pdf', size: 3, mime: 'application/pdf' }]), c[0] && c[0][1]);
-  await page.click('.op-bar .op-btn-big'); await page.fill('#op-tw-title', 'Планёрка команды'); await page.fill('#op-tw-due', '2026-12-17');
-  await page.selectOption('#op-tw-rec', 'weekly'); await page.fill('#op-tw-revery', '2'); await page.dispatchEvent('#op-tw-revery', 'change');
-  await page.click('#op-tw .op-tw-rdays .op-btn:has-text("пн")'); await page.fill('#op-tw-until', '2027-01-31'); w = await tw();
-  ok('«раз в 2 недели», пн и чт (чт — день срока), до 31 января — как в окне прежней Планёрки', w && w.notes.indexOf('Отметили «Готово» — следующий раз появится сам: раз в 2 недели: пн, чт до 31 янв.') >= 0, w && w.notes);
+  await page.click('.op-bar .op-btn-big'); await page.fill('#op-tw-title', 'Планёрка команды'); await pd('op-tw-due', '2026-12-17');
+  await page.selectOption('#op-tw-rec', 'weekly'); await page.click('#op-tw .op-tw-revery .op-tw-stp[aria-label="Больше"]');
+  await page.click('#op-tw .op-tw-rdays .op-btn:has-text("пн")'); await pd('op-tw-until', '2027-01-31'); w = await tw();
+  ok('«раз в 2 недели», пн и чт (чт — день срока), до 31 января — как в окне прежней Планёрки', w && w.notes.indexOf('Повтор: раз в 2 недели: пн, чт до 31 янв') >= 0, w && w.notes);
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('addAgency');
   ok('правило: каждые 2 недели по пн и чт, до 31.01.2027, по Ташкенту', c.length === 1
     && JSON.stringify(c[0][1].recur) === '{"freq":"weekly","every":2,"days":[1,4],"until":"2027-01-31","tz":"Asia/Tashkent"}', c[0] && c[0][1].recur);
   await page.click('.op-card:has-text("Планёрка команды")'); w = await tw();
-  ok('открыли снова — «раз в 2», пн и чт нажаты, «до 31 янв»', w && (await page.inputValue('#op-tw-revery')) === '2'
+  ok('открыли снова — «раз в 2», пн и чт нажаты, «до 31.01.2027»', w && (await txt('#op-tw-revery')) === '2'
     && JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('#op-tw .op-tw-rdays .op-btn[aria-pressed="true"]')).map(b => b.textContent))) === '["пн","чт"]'
-    && /до 31 янв/.test(await txt('#op-tw .op-tw-runtil')), [await page.inputValue('#op-tw-revery'), await txt('#op-tw .op-tw-runtil')]);
+    && (await txt('#op-tw .op-tw-runtil .dp-val')) === '31.01.2027', [await txt('#op-tw-revery'), await txt('#op-tw .op-tw-runtil')]);
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
   ok('ничего не меняли в таком правиле — ничего не ушло', !(await calls('updAgency')).length, await calls('updAgency'));
   await page.click('.op-card[data-tid="t2"]'); await page.selectOption('#op-tw-rec', 'daily'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
@@ -323,6 +323,32 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     JSON.stringify(R) === JSON.stringify(['{"freq":"monthly","day":31,"tz":"Asia/Tashkent"}', '{"freq":"yearly","month":2,"day":29,"tz":"Asia/Tashkent"}',
       '{"freq":"daily","tz":"Europe/Moscow"}', '{"freq":"monthly","day":28,"tz":"Asia/Tashkent"}']), R);
 
+  console.log('[Э] окно — свои элементы, фиксированное');
+  await as({ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }); await page.waitForTimeout(200);
+  await page.click('.op-bar .op-btn-big'); await page.waitForTimeout(150);
+  let e = await page.evaluate(() => { const m = document.getElementById('op-tw'), r = m.getBoundingClientRect();
+    return { fits: r.top >= 0 && r.bottom <= innerHeight, side: getComputedStyle(m.querySelector('.op-tw-side')).overflowY, main: getComputedStyle(m.querySelector('.op-tw-main')).overflowY,
+      native: m.querySelectorAll('input[type=date],input[type=time],input[type=number],input[type=checkbox]').length }; });
+  ok('окно целиком на экране 1440×1000, левая и правая колонки листаются внутри; системных полей даты, времени, чисел и галочек нет',
+    e.fits && e.side === 'auto' && e.main === 'auto' && e.native === 0, e);
+  await page.click('#dpw-op-tw-due .dp-trigger'); await page.waitForTimeout(100);
+  await page.click('#dpw-op-tw-due .dp-pop button:text-is("18")'); await page.waitForTimeout(100);
+  ok('календарь кабинета: открыли, выбрали 18 — срок 18.12.2026', (await page.evaluate(() => OP.tw.due)) === '2026-12-18' && (await txt('#dpw-op-tw-due .dp-val')) === '18.12.2026', await page.evaluate(() => OP.tw.due));
+  await page.click('#tpw-op-tw-time .dp-trigger'); await page.waitForTimeout(100);
+  await page.click('#tpw-op-tw-time .tp-stp:first-child .tp-arr:first-child'); await page.waitForTimeout(100);
+  const tStep = await page.evaluate(() => ({ t: OP.tw.time, open: !!document.querySelector('#tpw-op-tw-time .tp-pop') }));
+  ok('часы кабинета: стрелка часа — время записано сразу, часы остаются открытыми (окно задачи их не перерисовывает)', /^\d{2}:\d{2}$/.test(tStep.t) && tStep.open, tStep);
+  await page.click('#tpw-op-tw-time .tp-preset:text-is("15:00")'); await page.waitForTimeout(100);
+  ok('быстрый выбор «15:00» — время 15:00, часы закрылись', (await page.evaluate(() => OP.tw.time)) === '15:00' && !(await page.$('#tpw-op-tw-time .tp-pop')), await page.evaluate(() => OP.tw.time));
+  await page.click('#op-tw .op-tw-h'); const tg0 = await page.getAttribute('#op-tw-tg', 'aria-checked'); await page.click('#op-tw-tg');
+  ok('«Сообщить в Telegram» — переключатель: щелчок меняет состояние', tg0 === 'true' && (await page.getAttribute('#op-tw-tg', 'aria-checked')) === 'false' && (await page.evaluate(() => OP.tw.tg)) === false);
+  await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Мираншах")'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Худойберди")');
+  e = await page.evaluate(() => { const c = Array.from(document.querySelectorAll('#op-tw .op-tw-chip')); return { who: c.map(x => x.title), open: !!document.querySelector('#op-tw .op-tw-pick'),
+    over: c.length > 1 && c[1].getBoundingClientRect().left < c[0].getBoundingClientRect().right, names: document.querySelector('#op-tw .op-tw-who').textContent.replace(/\s+/g, '') }; });
+  ok('ответственные: двоих добавили подряд — список не закрывался; аватарки внахлёст, без имён рядом; добавлять больше некого — «+» нет', e.who.join('|') === 'Нур-Ислам|Мираншах|Худойберди' && e.open && e.over && e.names === 'НИМИХУ', e);   /* добавлены все трое — «+» не нужен, список открывает сама стопка */
+  await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Нур-Ислам")');
+  ok('снять галочку в списке — убрать из ответственных', (await page.evaluate(() => OP.tw.who.join())) === 'u2,u3');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
