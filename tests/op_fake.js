@@ -105,6 +105,7 @@ function OP_FAKE(now) {
         if (!x.timer_started || new Date(x.timer_started).getTime() !== new Date(started).getTime()) return null;
         x.timer_started = null; x.timer_plan_sec = null; x.timer_by = null; return rowOf(x); },
       async dayPutMany(rows) { __calls.push(['dayPutMany', rows.map(r => [r.task_id, r.pos])]); rows.forEach(r => { db.day = db.day.filter(x => x.task_id !== r.task_id); db.day.push(Object.assign({}, r)); }); return rows; },
+      async projReload(pid) { __calls.push(['projReload', pid]); },
       async lastFrom(id) { __calls.push(['lastFrom', id]); return (window.__moves || {})[id] || null; },
       async tgState() { __calls.push(['tgState']); return cp(window.__tg || { linked: true, on: false }); },
       async tgSet(on) { __calls.push(['tgSet', on]); window.__tg = { linked: true, on: !!on }; return cp(window.__tg); },

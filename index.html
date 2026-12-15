@@ -1122,7 +1122,6 @@ button{font-family:inherit}
 .fce-name,.fce-rate{background:var(--bg-1);border:1px solid var(--line-2);border-radius:8px;padding:9px 11px;color:var(--txt);font-family:var(--font);font-size:13.5px}
 .fce-rate{text-align:right;font-family:var(--mono)}
 
-.qt-hint{font-size:13px;color:var(--txt-3);padding:9px 12px;background:var(--bg-2);border:1px dashed var(--line-2);border-radius:9px}
 .qt-diff{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .qt-diff-b{display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border-radius:9px;border:1px solid var(--line-2);background:var(--bg-2);color:var(--txt-2);font-size:13px;font-weight:500;cursor:pointer;transition:.14s}
 .qt-diff-b:hover{border-color:var(--dc);color:var(--txt)}
@@ -18804,9 +18803,6 @@ function agDenyTasks(){                                  // сервер отк�
   try{ if(typeof _pkRerender==='function') _pkRerender(); }catch(e){}
 }
 window.agDenyTasks=agDenyTasks;
-function agNoEditToast(){
-  toast('Нет прав на изменение задач. Попросите владельца включить «Проекты → Редактирование» в настройках команды');
-}
 function agCanEditProject(p){
   if(agIsOwner()) return true;
   const me=(window.tMe&&window.tMe())||null;
@@ -23377,7 +23373,7 @@ function selPick(id,v,l,srcBtn){ const h=document.getElementById(id); if(h)h.val
   const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqStop(_mqb);
   if(lbl){ const av=(window._selAvFrom?window._selAvFrom(srcBtn):''); if(av) lbl.innerHTML=av+_ddH(l); else lbl.textContent=l; lbl.style.color=''; lbl.style.fontWeight=''; }
   if(_mqb&&_mqb.classList.contains('mq')) mqTitle(_mqb);
-  if(typeof _closePops==='function'){ _closePops(); setTimeout(_closePops,0); }  }
+  if(typeof _closePops==='function'){ _closePops(); setTimeout(_closePops,0); } }
 function selSync(id){ const h=document.getElementById(id); if(!h)return; { const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqStop(_mqb); } const lblEl=document.getElementById(id+'-lbl'); if(!lblEl)return; const v=h.value; let lbl=v; const menu=document.getElementById('seldd-'+id); if(menu){ menu.querySelectorAll('.dd-opt').forEach(function(o){ var on=String(o.dataset.v)===String(v); o.classList.toggle('on',on); if(on)lbl=o.dataset.l; }); } lblEl.textContent=lbl; lblEl.style.color=''; lblEl.style.fontWeight=''; { const _mqb=document.getElementById('seldd-'+id); if(_mqb&&_mqb.classList.contains('mq')) mqTitle(_mqb); } }
 function _tagList(kind, fallback, cur){
   let arr=((typeof PROJECT_TAGS!=='undefined' && PROJECT_TAGS[kind])?PROJECT_TAGS[kind]:[]).slice();
@@ -27668,19 +27664,9 @@ function _qtEisenPick(id,k){
 }
 function _eisenEmoji(k){ const f=QT_EISEN.find(x=>x[0]===k); return f?f[2]:''; }
 function _eisenTitle(k){ const f=QT_EISEN.find(x=>x[0]===k); return f?f[1]+' · '+f[4]:''; }
-/* «+ Задача» в шапке и клавиша N открывают окно задачи Планёрки (раньше было своё «Добавить задачу»): те же поля и права,
-   и задача появляется там же, где созданная в Планёрке, — на доске, в «Моём дне», в проекте и дедлайнах.
-   Планёрку ещё не открывали — сперва её данные; открыт проект — он и выбран. */
-async function quickTaskOpen(){
-  if(typeof opNewTask!=='function') return;
-  if(!OP.loaded){ await opLoad(); if(!OP.loaded){ toast(OP.err||'Не удалось загрузить Планёрку — попробуйте ещё раз'); return; } }
-  const ov=document.getElementById('ov-proj'), cur=ov&&ov.classList.contains('on')&&typeof pdIdx!=='undefined'&&typeof PROJECTS!=='undefined'?PROJECTS[pdIdx]:null;
-  opNewTask();
-  if(cur&&opProjects().some(p=>p.id===String(cur.id))){ opTwKind('pr'); opTwProj(cur.id); }
-}
-/* Аватар проекта и сотрудника для выпадающих списков. Логотип проекта
-   лежит в logoUrl, буква — в logo; у сотрудника фото в avatar и свой цвет. */
-function _avProj(p){ if(!p) return null; return { img:p.logoUrl||'', letter:(p.logo||(p.name||'?').trim().charAt(0)), color:'#37E6C8' }; }
+/* «+ Задача» в шапке и клавиша N — окно задачи Планёрки (раньше было своё «Добавить задачу»); вход — в блоке Планёрки */
+async function quickTaskOpen(){ if(typeof opQuickOpen==='function') return opQuickOpen(); }
+/* Аватар сотрудника для выпадающих списков: фото в avatar и свой цвет. */
 function _avMember(m){ if(!m) return null; return { img:m.avatar||'', letter:(m.name||'?').trim().charAt(0), color:m.color||'#37E6C8' }; }
 /* Список сотрудников для поля «Исполнитель» — вся команда, кто бы ни заводил
    задачу. Раньше не-PM мог назначить только себя, но задачу как раз и заводят,
@@ -55187,6 +55173,10 @@ const OP_IO={
     const cur=await OP_IO.taskTime(t.id); if(!cur.timer_started||new Date(cur.timer_started).getTime()!==new Date(started).getTime()) return null;
     await OP_IO.projPatch(t.id,{timer_started:null}); return Object.assign({},cur,{timer_started:null,timer_plan_sec:null}); },
   /* статистика: задачи — открытые, сделанные или созданные с from (null — все), время — с since (null — всё) */
+  /* данные проекта в кабинете (его окно, дедлайны) — перечитать, если уже загружены; открыт этот проект — перерисовать */
+  async projReload(pid){ const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(pid));
+    if(!p||p._tasks===undefined||typeof window.tLoadProjectWork!=='function') return; await window.tLoadProjectWork(p.id);
+    const ov=document.getElementById('ov-proj'); if(ov&&ov.classList.contains('on')&&typeof pdIdx!=='undefined'&&PROJECTS[pdIdx]===p&&typeof renderPd==='function') renderPd(); },
   async statsLoad(from,since,mine){ const S=window.SB;                              /* mine — id: не руководитель, только своё время */
     const [tasks,logs]=await Promise.all([
       plFetchAll(()=>{ const q=S.from('project_tasks').select(OP_STAT_COLS); return from?q.or('status.neq.done,completed_at.gte.'+from+',created_at.gte.'+from):q; }),
@@ -55466,7 +55456,19 @@ function opDd(k){ OP.dd=OP.dd===k?'':k; OP.ind=false; OP.cm=''; opPaint(); }
 function opSet(k,v){ if(['fProj','fWho','fDir','fPri','fDue'].indexOf(k)<0) return; OP[k]=v; OP.dd=''; opPaint(); }
 let _opSearchT=0;
 function opSearch(v){ OP.qRaw=String(v||''); OP.q=OP.qRaw.trim(); clearTimeout(_opSearchT); _opSearchT=setTimeout(()=>{ opPaint(); const el=document.getElementById('op-s'); if(el){ el.focus(); const n=el.value.length; try{ el.setSelectionRange(n,n); }catch(_){} } },150); }
-function opNewTask(colId){ opTwOpen(null,colId); }                         /* окно задачи — блок «окно задачи и быстрый ввод» ниже */
+function opNewTask(colId){ opTwOpen(null,colId); }
+/* «+ Задача» в шапке кабинета и клавиша N (не из Планёрки): данные Планёрки — если их ещё нет; двойное нажатие во время
+   загрузки окно не откроет дважды; пока грузили, человек открыл другое окно — не перекрываем его. Не удалось — сказали,
+   и Планёрка при входе грузится заново, а не показывает эту ошибку */
+let opQuickBusy=false;
+async function opQuickOpen(){ if(opQuickBusy||!plAllowed()) return; opQuickBusy=true;
+  try{ const ov=document.getElementById('ov-pd2'), busy=()=>!!(ov&&ov.classList.contains('on'));
+    if(!OP.loaded){ const was=busy(); await opLoad();
+      if(!OP.loaded){ if(typeof toast==='function') toast(OP.err||'Не удалось загрузить Планёрку'); OP.err=''; if(!plOnScreen()&&OP.rt){ OP_IO.unwatch(OP.rt); OP.rt=null; } return; }
+      if(!plOnScreen()) OP.stale=true;                                          /* в Планёрке при входе — перечитать свежее */
+      if(!was&&busy()) return; }
+    opNewTask(); }
+  finally{ opQuickBusy=false; } }                         /* окно задачи — блок «окно задачи и быстрый ввод» ниже */
 function opOpen(id){ opTwOpen(id); }
 async function opDayToggle(id){ const t=OP.tasks.find(x=>String(x.id)===String(id)); if(!t||!opIsMine(t)) return; const on=OP.day.some(d=>String(d.task_id)===String(id));
   try{ if(on){ await OP_IO.dayDel(id); OP.day=OP.day.filter(d=>String(d.task_id)!==String(id)); }
@@ -56335,8 +56337,7 @@ async function opCreate(s){
     const t=await OP_IO.addAgency(row); id=t.id; OP.tasks.push(t);
   }
   if(s.kind==='pr') await opLoadTasks();                                         /* строку задачи проекта (с названием проекта) отдаёт выборка доски */
-  if(s.kind==='pr'){ const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(s.proj));   /* у проекта свои данные: открытый проект и дедлайны видят задачу сразу */
-    if(p&&p._tasks!==undefined&&typeof _pwReload==='function') _pwReload(p.id).catch(()=>{}); }
+  if(s.kind==='pr') Promise.resolve(OP_IO.projReload(s.proj)).catch(()=>{});     /* у проекта свои данные: открытый проект и дедлайны видят задачу сразу */
   if(s.inDay&&who.indexOf(me)>=0&&!opInDay(id)){ try{ const d=await OP_IO.dayAdd(id,opToday(),(OP.day.length+1)*1024); OP.day.push(d||{task_id:id,day:opToday()}); }catch(e){ opToast(e); } }
   if(typeof toast==='function') toast(s.kind==='pr'?'Задача создана в проекте «'+where+'»':'Дело агентства создано');
   if(s.tg!==false) opNotifyNew(id,s,base,who.filter(x=>x!==me),where);
