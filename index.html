@@ -70177,11 +70177,14 @@ window.SUPA_URL = SUPA_URL; window.SUPA_KEY = SUPA_KEY;
 const TG_FN = SUPA_URL + '/functions/v1';
 const TG_BOT_USERNAME = 'triadahunterbot';
 window.TG_BOT_USERNAME = TG_BOT_USERNAME;
+/* tg-send проверяет, кто зовёт: токен входа сотрудника, а не публичный ключ сайта —
+   иначе любой, кто знает id проекта, писал бы клиенту в группу от имени бота агентства. */
 async function tgNotify(projectId, eventType, data){
   if(!projectId || !SB) return;
   try{
+    const au=await _tgStaffAuth(); if(!au) return;
     await fetch(TG_FN+'/tg-send', { method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPA_KEY},
+      headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({project_id:projectId, event_type:eventType, data:data||{}}) });
   }catch(e){ console.warn('[tg]', e); }
 }
@@ -70202,8 +70205,10 @@ async function tgTest(){
   const p=_tgCurProj(); if(!p) return;
   const res=document.getElementById('tg-test-res'); if(res){ res.textContent='Отправляем…'; res.style.color='var(--txt-3)'; }
   try{
+    const au=await _tgStaffAuth();
+    if(!au){ if(res){ res.textContent='✗ Войдите в кабинет заново'; res.style.color='var(--neg)'; } return; }
     const r=await fetch(TG_FN+'/tg-send',{ method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPA_KEY},
+      headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({project_id:p.id,event_type:'test',data:{}}) });
     const d=await r.json();
     if(res){ if(d.ok){ res.textContent='✓ Отправлено — проверьте группу'; res.style.color='var(--pos)'; }
