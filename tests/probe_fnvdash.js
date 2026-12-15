@@ -51,7 +51,7 @@ let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ['--font-render-hinting=full'] });   /* полный хинтинг, как в CI: цифры там шире на ~4 %; знаки из системных шрифтов (≈) на CI могут быть ещё шире */
   const page = await b.newPage({ viewport: { width: 1600, height: 1000 } });
   await page.clock.install({ time: new Date('2026-12-13T12:00:00+05:00') });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
