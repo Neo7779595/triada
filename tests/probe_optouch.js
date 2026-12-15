@@ -99,7 +99,7 @@ async function open(b, vp, mobile) {
   const sc = await page.evaluate((IN) => { const c = document.getElementById('content-ag'), b = document.querySelector(IN), r = b.getBoundingClientRect();
     return { page: c.scrollHeight > c.clientHeight + 1, can: b.scrollHeight > b.clientHeight + 1, top: b.scrollTop, bottom: Math.round(r.bottom) }; }, IN);
   ok('на 1440×700 раздел целиком не листается, а в «Сегодня» карточек больше, чем видно (проверке края есть что листать)', !sc.page && sc.can, sc);
-  c1 = await R('.op-card[data-tid="t4"]');
+  c1 = await R('.op-card[data-tid="t4"]');   /* палец посередине карточки — там строка подзадач: карточку берут и за неё */
   await P('pointerdown', c1.x, c1.y); await page.waitForTimeout(450); await P('pointermove', c1.x, sc.bottom - 10); await page.waitForTimeout(400);
   ok('палец у нижнего края колонки — колонка сама листается вниз, раздел стоит', await page.evaluate(([IN, t]) => document.querySelector(IN).scrollTop > t && document.getElementById('content-ag').scrollTop === 0, [IN, sc.top]));
   await P('pointercancel', c1.x, sc.bottom - 10); await page.waitForTimeout(100);

@@ -162,7 +162,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => { window.__addProjectFail = null; pd2Close(); });
 
   console.log('[З] открыть задачу');
-  await reset(); await page.click('.op-card[data-tid="t3"]');
+  await reset(); await page.click('.op-card[data-tid="t3"] .op-ct');
   ok('задача проекта открывается в окне проекта', JSON.stringify(await page.evaluate(() => window.__dl.slice(-1)[0])) === '["p1","task","t3"]' && !(await tw()));
   await page.click('.op-card[data-tid="t2"]'); w = await tw();
   ok('дело агентства — окно «Задача»: поля заполнены, «Сохранить», без галки Telegram, «Удалить» есть (владелец)', w && w.h === 'Задача' && w.kind === 'Дело агентства' && w.ok === 'Сохранить'
@@ -198,7 +198,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.selectOption('#op-tw-pri', 'important'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
   ok('сменили только приоритет — уходит только приоритет: название, колонка и таймер коллеги не откатываются', c.length === 1 && JSON.stringify(c[0][2]) === JSON.stringify({ priority: 'important' }), c);
   await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't7'), { timer_started: '2026-12-14T11:00:00+05:00', time_spent: 600 }); OP.loaded = false; return opLoad(true).then(opPaint); });
-  await page.click('.op-card[data-tid="t7"]'); await page.selectOption('#op-tw-col', 'c1'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
+  await page.click('.op-card[data-tid="t7"] .op-ct'); await page.selectOption('#op-tw-col', 'c1'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
   const srt = o => JSON.stringify(Object.keys(o).sort().reduce((a, k) => (a[k] = o[k], a), {}));
   ok('«В работе» → Inbox: одна запись «колонка + таймер остановлен», время (600 + 3600 = 4200 с) досчитает база, проверяющего не трогаем', c.length === 1
     && srt(c[0][2]) === srt({ board_column_id: 'c1', timer_started: null }), c);
@@ -218,12 +218,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('окно закрыто, карточка — в «В работе»', !(await tw()) && !!(await page.$('.op-lane[data-cid="c3"] .op-card[data-tid="t2"]')));
   await page.evaluate(() => { const t = __db.tasks.find(x => x.id === 't7'); Object.assign(t, { status: 'review', review_by: 'u3', board_column_id: 'c4' }); });
   await as({ id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' });
-  await page.click('.op-card[data-tid="t7"]'); w = await tw();
+  await page.click('.op-card[data-tid="t7"] .op-ct'); w = await tw();
   ok('Мираншах открывает чужое командное дело на утверждении — только смотрит: поля закрыты, «Закрыть», без «Сохранить» и «Удалить»',
     w && w.titleDis && !w.ok && w.btns.join('|') === 'Закрыть' && /Статус меняет проверяющий, владелец или директор/.test(w.rvbox) && w.colDis, w);
   await page.evaluate(() => pd2Close());
   await as({ id: 'u3', full_name: 'Худойберди', role: 'member', is_pm: true, agency_id: 'AG' });
-  await page.click('.op-card[data-tid="t7"]'); await reset(); await page.click('#op-tw .op-tw-rvbox .op-btn:has-text("Утвердить")'); await page.waitForTimeout(200);
+  await page.click('.op-card[data-tid="t7"] .op-ct'); await reset(); await page.click('#op-tw .op-tw-rvbox .op-btn:has-text("Утвердить")'); await page.waitForTimeout(200);
   c = await calls('decide');
   ok('проверяющий Худойберди утверждает своё — review_decide «approve»; себе вердикт не шлём', c.length === 1 && c[0][2] === 'approve' && !(await calls('notify')).length, c);
 
