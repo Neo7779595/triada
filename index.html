@@ -9350,6 +9350,7 @@ body:has(#toast.on) .op-atoast{bottom:calc(var(--pl-y-toast) + var(--pl-h-cabtoa
 .op-wrap .op-box{min-width:0;padding:22px 24px;display:flex;flex-direction:column;gap:12px;background:var(--bg-1);border:1px solid var(--line);border-radius:var(--op-box-r)} .op-wrap .op-day-side .op-box{gap:10px}
 .op-wrap .op-box h2{font:700 var(--fs-6)/1.2 var(--font);margin:0}
 .op-wrap .op-box-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12px} .op-wrap .op-box-r{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-width:0}
+.op-wrap .op-day-f{display:flex;flex-wrap:wrap;align-items:center;gap:8px} .op-wrap .op-dseg .op-btn{padding:0 12px}
 .op-wrap .op-box-s{font-size:var(--fs-2);color:var(--txt-2)} .op-wrap .op-box-sub{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:-4px}
 .op-wrap .op-box>.op-box-s{margin-top:-4px}
 .op-wrap .op-box .op-tgb,.op-wrap .op-box .op-all{height:var(--pl-sz-mi);padding:0 12px;font-size:var(--fs-2)} .op-wrap .op-tgb b.on{color:var(--op-done-t)} .op-wrap .op-tgb[aria-busy="true"]{opacity:.55;cursor:progress}
@@ -56476,12 +56477,30 @@ function opPlan(){ const td=opToday(), rows=[];
     if(t.status!=='done'){ if(k==='over') rows.push({t,why:'over'}); else if(k==='today') rows.push({t,why:'today'}); else if(opInDay(t.id)) rows.push({t,why:'manual'}); return; }
     const doneToday=t.completed_at&&plDayKey(new Date(t.completed_at))===td;
     if(doneToday&&(opInDay(t.id)||(due&&due<=td))) rows.push({t,why:'done'}); });
-  /* порядок: сначала то, что попало в план само и ещё не расставлено (просроченные, срок сегодня), потом — как расставил
-     человек (запись плана на сегодня, ⋮⋮), сделанные — внизу */
-  const ord={over:0,today:1,manual:2,done:3}, it=id=>OP.day.find(x=>String(x.task_id)===String(id)&&String(x.day||'').slice(0,10)===td);
-  const grp=r=>r.why==='done'?2:(it(r.t.id)?1:0), pos=id=>{ const d=it(id); return d?Number(d.pos)||0:0; };
-  return rows.sort((a,b)=>(grp(a)-grp(b))||(grp(a)===1?(pos(a.t.id)-pos(b.t.id)):0)||(ord[a.why]-ord[b.why])||String(a.t.due_date||'').localeCompare(String(b.t.due_date||''))
-    ||String(a.t.due_time||'99').localeCompare(String(b.t.due_time||'99'))||String(a.t.title||'').localeCompare(String(b.t.title||''),'ru')); }
+  /* порядок — по сроку: просроченные (давние выше), сегодня по времени, дальше по дате, без срока — в конце; при одинаковом
+     сроке — как расставил человек (⋮⋮), потом по названию; сделанные — внизу */
+  const it=id=>OP.day.find(x=>String(x.task_id)===String(id)&&String(x.day||'').slice(0,10)===td), pos=id=>{ const d=it(id); return d?Number(d.pos)||0:0; };
+  const dk=opDueSortKey;
+  return rows.sort((a,b)=>((a.why==='done')-(b.why==='done'))||dk(a.t).localeCompare(dk(b.t))||(pos(a.t.id)-pos(b.t.id))
+    ||String(a.t.title||'').localeCompare(String(b.t.title||''),'ru')); }
+/* срок для порядка: дата и время; без срока — в самом конце */
+function opDueSortKey(t){ return (String(t&&t.due_date||'').slice(0,10)||'9999-12-31')+' '+(String(t&&t.due_time||'').slice(0,5)||'99:99'); }
+/* порядок плана задан сроком — вручную (⋮⋮, перетаскивание) двигаем только среди задач с тем же сроком */
+function opDaySameDue(a,b){ const f=id=>OP.tasks.find(t=>String(t.id)===String(id)); return opDueSortKey(f(a))===opDueSortKey(f(b)); }
+/* фильтры плана: что показать (всё / не сделанное / сделанное) и приоритет; помним для каждого сотрудника */
+const OP_DAYF_KEY='pl-ops-dayf:';
+function opDayF(){ const uid=String(opMe().id||''); if(OP.dfU!==uid){ OP.dfU=uid; let v={}; try{ v=JSON.parse(localStorage.getItem(OP_DAYF_KEY+uid)||'{}')||{}; }catch(_){}
+    OP.dSt=['open','done'].indexOf(v.st)>=0?v.st:''; OP.dPri=opPriKey(v.pri); }
+  return {st:OP.dSt||'',pri:OP.dPri||''}; }
+function opDayReset(){ opDayF(); OP.dSt=''; OP.dPri=''; OP.dd=''; try{ localStorage.setItem(OP_DAYF_KEY+OP.dfU,JSON.stringify({st:'',pri:''})); }catch(_){} opPaint();
+  const b=document.querySelector('#content-ag .op-day-f [data-act="dseg-all"]'); if(b) b.focus({preventScroll:true}); }
+function opPriKey(v){ return Object.prototype.hasOwnProperty.call(OP_PRI,v)?v:''; }
+function opDaySet(k,v){ if(k!=='dSt'&&k!=='dPri') return; opDayF(); v=String(v||'');
+  if(k==='dSt') OP.dSt=['open','done'].indexOf(v)>=0?v:''; else OP.dPri=opPriKey(v);
+  OP.dd=''; try{ localStorage.setItem(OP_DAYF_KEY+OP.dfU,JSON.stringify({st:OP.dSt,pri:OP.dPri})); }catch(_){} opPaint(); }
+function opDayFltHTML(f){ const b=(v,l)=>'<button type="button" class="op-btn'+(f.st===v?' on':'')+'" data-act="dseg-'+(v||'all')+'" aria-pressed="'+(f.st===v)+'" onclick="opDaySet(\'dSt\',\''+v+'\')">'+l+'</button>';
+  return '<div class="op-seg op-dseg" role="group" aria-label="Показать">'+b('','Все')+b('open','Не выполнено')+b('done','Выполнено')+'</div>'
+    +opDdHTML('dPri','Приоритет',f.pri,Object.keys(OP_PRI).map(k=>[k,OP_PRI[k][0]]),{set:'opDaySet'}); }
 /* «Можно взять»: вчера (и раньше) были в плане и не сделаны; ваши задачи со сроком позже */
 function opTake(){ const td=opToday(), inPlan=new Set(opPlan().map(r=>String(r.t.id)));
   const open=OP.tasks.filter(t=>opIsMine(t)&&!opArchived(t)&&t.status!=='done'&&!inPlan.has(String(t.id)));
@@ -56549,12 +56568,12 @@ function opViewSegHTML(){ const day=opDayView(), dayN=opPlan().filter(r=>r.why!=
     +'<button type="button" class="op-btn'+(OP.view==='stats'?' on':'')+'"'+th(OP.view==='stats')+' aria-pressed="'+(OP.view==='stats')+'" onclick="opSetView(\'stats\')">Статистика</button></div>'; }
 function opPlanRowHTML(r,i,n){ const t=r.t, j=_ddJ(String(t.id)), done=r.why==='done', run=t.status==='active'&&!!t.timer_started, rv=t.status==='review', nm=t.title||'Без названия';
   const pomo=run&&!!t.timer_plan_sec, dis=rv?'disabled title="На утверждении таймер не идёт" ':'';
-  const grip=done?'<span class="op-grip" aria-hidden="true"></span>':'<button type="button" class="op-grip" data-tid="'+_attr(t.id)+'" data-act="grip" aria-label="'+_attr('Переместить «'+nm+'», сейчас '+(i+1)+' из '+n)+'" title="Перетащите, чтобы поменять порядок · ↑ ↓ с клавиатуры"'
+  const grip=done||r.solo?'<span class="op-grip" aria-hidden="true"></span>':'<button type="button" class="op-grip" data-tid="'+_attr(t.id)+'" data-act="grip" aria-label="'+_attr('Переместить «'+nm+'», сейчас '+(i+1)+' из '+n+' с этим сроком')+'" title="Перетащите, чтобы поменять порядок · ↑ ↓ с клавиатуры"'
     +' onpointerdown="OP.dayGrip=true" onpointerup="OP.dayGrip=false" onkeydown="opDayGripKey(event,\''+j+'\')">'+PL_GRIP+'</button>';
   const btns=done?'<span class="op-play-gap" aria-hidden="true"></span><span class="op-play-gap" aria-hidden="true"></span>'
     :'<button type="button" class="op-btn op-pomo'+(pomo?' on':'')+'" data-tid="'+_attr(t.id)+'" data-act="pomo" aria-label="'+_attr((pomo?'Пауза помодоро: ':'Помодоро '+OP_POMO.work+' минут: ')+nm)+'" title="'+OP_POMO.work+' минут работы, потом '+OP_POMO.brk+' минут перерыва" '+dis+'onclick="opPomo(\''+j+'\')">'+(pomo?'❚❚':OP_POMO.work)+'</button>'
     +'<button type="button" class="op-btn op-play'+(run&&!pomo?' on':'')+'" data-tid="'+_attr(t.id)+'" data-act="play" aria-label="'+_attr((pomo?'Остановить и записать время: ':run?'Остановить таймер: ':'Запустить таймер: ')+nm)+'" '+dis+'onclick="'+(pomo?'opPomoStop':'opTimer')+'(\''+j+'\')">'+(pomo?'■':run?'❚❚':'▶')+'</button>';
-  return '<div class="op-prow'+(r.why==='over'?' over':'')+(done?' done':'')+'" data-tid="'+_attr(t.id)+'" data-flip="d:'+_attr(t.id)+'"'+(done?'':' draggable="true" ondragstart="opDayDragStart(event,\''+j+'\')" ondragover="opDayDragOver(event,this)" ondragleave="this.classList.remove(\'drop-b\',\'drop-a\')" ondrop="opDayDrop(event,this)" ondragend="opDayDragEnd()"')+'>'
+  return '<div class="op-prow'+(r.why==='over'?' over':'')+(done?' done':'')+'" data-tid="'+_attr(t.id)+'" data-flip="d:'+_attr(t.id)+'"'+(done||r.solo?'':' draggable="true" ondragstart="opDayDragStart(event,\''+j+'\')" ondragover="opDayDragOver(event,this)" ondragleave="this.classList.remove(\'drop-b\',\'drop-a\')" ondrop="opDayDrop(event,this)" ondragend="opDayDragEnd()"')+'>'
     +grip+'<button type="button" class="op-chk'+(done?' on':'')+'" data-tid="'+_attr(t.id)+'" data-act="chk" data-pop="chk:'+_attr(t.id)+':'+done+'" aria-pressed="'+done+'" aria-label="'+_attr((done?'Вернуть в работу: ':'Отметить сделанной: ')+(t.title||'Без названия'))+'" '+(rv?'disabled title="На утверждении — решает проверяющий" ':'')+'onclick="opDone(\''+j+'\')">'+(done?'✓':'')+'</button>'
     +'<div class="op-prow-b"><button type="button" class="op-prow-t" onclick="opOpen(\''+j+'\')">'+escH(t.title||'Без названия')+'</button>'
     +'<div class="op-tags">'+opKindTag(t)+opStTag(t)+opDueTag(t)+(OP_WHY[r.why]?'<span class="op-why">'+OP_WHY[r.why]+'</span>':'')
@@ -56581,9 +56600,12 @@ function opTgBtnHTML(){ const s=opTgCur();
   return '<button type="button" class="op-btn op-tgb" data-act="tg"'+(s.linked&&!s.err?' aria-pressed="'+on+'"':'')+' title="'+_attr(tip)+'" '+(OP.busy.tg?'aria-disabled="true" aria-busy="true" ':'')   /* не disabled: тот снимает фокус, и после ответа базы клавиатура теряет место; повтор отсекает OP.busy.tg */
     +'onclick="opTgToggle()">'+OP_IC_TG+'Утренняя сводка · <b class="'+(on?'on':'')+'">'+(s.err?'?':on?'вкл':'выкл')+'</b></button>'; }
 const OP_IC_TG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>';
-function opDayHTML(){ const plan=opPlan(), tk=opTake(), given=opGiven();
-  const left='<section class="op-box op-day-plan"><div class="op-box-h"><h2>План на сегодня</h2><span class="op-box-r">'+opTgBtnHTML()+'</span></div>'
-    +'<div class="op-box-b" data-plscroll="day:plan">'+(plan.length?plan.map((r,i)=>opPlanRowHTML(r,i,plan.filter(x=>x.why!=='done').length)).join(''):'<div class="op-empty">На сегодня пусто: просроченные и со сроком сегодня попадут сюда сами, остальное — «+» справа или ☀ на доске</div>')+'</div></section>';
+function opDayHTML(){ const all=opPlan(), tk=opTake(), given=opGiven(), f=opDayF();
+  const plan=all.filter(r=>(!f.st||(f.st==='done')===(r.why==='done'))&&(!f.pri||String(r.t.priority||'')===f.pri)), same={};
+  plan.forEach(r=>{ if(r.why!=='done'){ const k=opDueSortKey(r.t); same[k]=(same[k]||0)+1; } }); const gi={}; plan.forEach(r=>{ const k=opDueSortKey(r.t); r.solo=!!f.pri||same[k]<2; if(r.why!=='done'){ gi[k]=(gi[k]||0)+1; r.gi=gi[k]; r.gn=same[k]; } });   /* ⋮⋮ — если есть с кем меняться местами; при фильтре по приоритету часть плана скрыта — порядок не трогаем */
+  const empty=all.length?'По фильтрам пусто <button type="button" class="op-btn op-day-rst" data-act="day-rst" onclick="opDayReset()">Показать всё</button>':'На сегодня пусто: просроченные и со сроком сегодня попадут сюда сами, остальное — «+» справа или ☀ на доске';
+  const left='<section class="op-box op-day-plan"><div class="op-box-h"><h2>План на сегодня</h2><span class="op-box-r">'+opTgBtnHTML()+'</span></div><div class="op-day-f">'+opDayFltHTML(f)+'</div>'
+    +'<div class="op-box-b" data-plscroll="day:plan">'+(plan.length?plan.map(r=>opPlanRowHTML(r,(r.gi||1)-1,r.gn||1)).join(''):'<div class="op-empty">'+empty+'</div>')+'</div></section>';
   const take='<section class="op-box"><div class="op-box-h"><h2>Можно взять</h2>'
     +(tk.missed.length||tk.later.length?'<button type="button" class="op-btn op-all" onclick="opDayAll()">Добавить всё</button>':'')+'</div><div class="op-box-b" data-plscroll="day:take">'
     +(tk.missed.length?'<div class="op-grp warn">Вчера не успели · '+tk.missed.length+'</div>'+tk.missed.map(x=>opTakeRowHTML(x.t,x.was)).join(''):'')
@@ -56608,7 +56630,7 @@ async function opTgToggle(){ const s=opTgCur(); if(!s||OP.busy.tg) return;
   catch(e){ opToast(e); } finally{ OP.busy.tg=false; opPaint(); } }
 /* в план на сегодня: строка (user_id, task_id) одна — прошлый день заменяется, не копится */
 async function opDayPut(id,pos){ const td=opToday();
-  if(pos==null) pos=OP.day.filter(x=>String(x.day||'').slice(0,10)===td).reduce((m,x)=>Math.max(m,Number(x.pos)||0),0)+1024;   /* в конец плана */
+  if(pos==null) pos=OP.day.filter(x=>String(x.day||'').slice(0,10)===td).reduce((m,x)=>Math.max(m,Number(x.pos)||0),0)+1024;   /* после уже расставленных: внутри своего срока — последней */
   const d=await OP_IO.dayAdd(id,td,pos);
   OP.day=OP.day.filter(x=>String(x.task_id)!==String(id)); OP.day.push(d||{task_id:id,day:td,pos}); }
 /* убрать из плана — только добавленную вручную: просроченные и со сроком сегодня попадают в план сами */
@@ -56616,21 +56638,21 @@ async function opDayDel(id){ if(OP.busy['d'+id]) return; OP.busy['d'+id]=true;
   try{ await OP_IO.dayDel(id); OP.day=OP.day.filter(x=>String(x.task_id)!==String(id)); }catch(e){ opToast(e); }
   finally{ OP.busy['d'+id]=false; opPaint(); } }
 /* порядок плана: новая расстановка открытых строк — записью плана на сегодня, по 1024 */
-async function opDayOrder(ids){ const td=opToday(), was=OP.day.slice();
+async function opDayOrder(ids){ const td=opToday(), was=OP.day.slice();   /* ids — одна группа срока: остальной план не трогаем */
   const rows=ids.map((id,i)=>({task_id:id,day:td,pos:(i+1)*1024})).filter(x=>{ const d=OP.day.find(y=>String(y.task_id)===String(x.task_id)&&String(y.day||'').slice(0,10)===td); return !d||Number(d.pos)!==x.pos; });
   if(!rows.length) return;
   OP.day=OP.day.filter(x=>!rows.some(r=>String(r.task_id)===String(x.task_id))).concat(rows); opPaint();   /* сразу на экране, одной записью в базу */
   try{ await OP_IO.dayPutMany(rows); }catch(e){ OP.day=was; opToast(e); opPaint(); } }
 function opDayOpenIds(){ return opPlan().filter(r=>r.why!=='done').map(r=>String(r.t.id)); }
 function opDayGripKey(e,id){ if(e.key!=='ArrowUp'&&e.key!=='ArrowDown') return; e.preventDefault();
-  const ids=opDayOpenIds(), i=ids.indexOf(String(id)), k=i+(e.key==='ArrowUp'?-1:1); if(i<0||k<0||k>=ids.length) return;
+  const ids=opDayOpenIds().filter(x=>opDaySameDue(x,id)), i=ids.indexOf(String(id)), k=i+(e.key==='ArrowUp'?-1:1); if(i<0||k<0||k>=ids.length) return;   /* двигаем и пишем только свою группу срока */
   ids.splice(i,1); ids.splice(k,0,String(id)); opDayOrder(ids); }
 function opDayDragStart(e,id){ if(!OP.dayGrip){ e.preventDefault(); return; } OP.dayDrag=String(id);
   try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',String(id)); }catch(_){} if(e.currentTarget) e.currentTarget.classList.add('drag'); }
-function opDayDragOver(e,el){ if(!OP.dayDrag||el.dataset.tid===OP.dayDrag) return; e.preventDefault();
+function opDayDragOver(e,el){ if(!OP.dayDrag||el.dataset.tid===OP.dayDrag||!opDaySameDue(el.dataset.tid,OP.dayDrag)) return; e.preventDefault();
   const r=el.getBoundingClientRect(), after=e.clientY>r.top+r.height/2; el.classList.toggle('drop-a',after); el.classList.toggle('drop-b',!after); }
-function opDayDrop(e,el){ e.preventDefault(); const id=OP.dayDrag; el.classList.remove('drop-b','drop-a'); if(!id||el.dataset.tid===id) return;
-  const r=el.getBoundingClientRect(), after=e.clientY>r.top+r.height/2, ids=opDayOpenIds().filter(x=>x!==id); let k=ids.indexOf(el.dataset.tid); if(k<0) return;
+function opDayDrop(e,el){ e.preventDefault(); const id=OP.dayDrag; el.classList.remove('drop-b','drop-a'); if(!id||el.dataset.tid===id||!opDaySameDue(el.dataset.tid,id)) return;
+  const r=el.getBoundingClientRect(), after=e.clientY>r.top+r.height/2, ids=opDayOpenIds().filter(x=>x!==id&&opDaySameDue(x,id)); let k=ids.indexOf(el.dataset.tid); if(k<0) return;
   ids.splice(after?k+1:k,0,id); OP.dayDrag=''; OP.dayGrip=false; opDayOrder(ids); }
 function opDayDragEnd(){ OP.dayDrag=''; OP.dayGrip=false; document.querySelectorAll('#content-ag .op-prow.drag,#content-ag .op-prow.drop-a,#content-ag .op-prow.drop-b').forEach(x=>x.classList.remove('drag','drop-a','drop-b')); }
 async function opDayPlus(id){ if(opInDay(id)) return; try{ await opDayPut(id); }catch(e){ opToast(e); } opPaint(); }
@@ -56645,13 +56667,18 @@ async function opSetStatus(t,st,colId,plan){ const was=t.board_column_id;
 async function opDone(id){ const t=OP.tasks.find(x=>String(x.id)===String(id)); if(!t||OP.busy[id]) return;
   if(t.status==='review'){ if(typeof toast==='function') toast('На утверждении — решает проверяющий'); return; }
   if(t.status!=='done'&&!opGateTo(t,'done')) return;                            /* «Готово» с условиями входа — как перенос */
+  const ae=document.activeElement, fromChk=!!(ae&&ae.dataset&&ae.dataset.act==='chk'&&String(ae.dataset.tid)===String(id)), rows=fromChk?Array.from(document.querySelectorAll('#content-ag .op-day-plan .op-prow')).map(r=>r.dataset.tid):[];
   OP.busy[id]=true; const pp=opPomoGet(); if(pp&&String(pp.task_id)===String(id)) opPomoSet(null);   /* сделана — перерыв и пауза помидора не нужны */
   try{ if(t.status!=='done') await opSetStatus(t,'done');
     else { /* сняли ✓ — туда, откуда пришла в «Готово» (журнал переносов), иначе в Inbox */
       let from=null; try{ from=opCol(await OP_IO.lastFrom(t.id)); }catch(_){}
       if(from&&from.status==='done') from=null; await opSetStatus(t,from?from.status:'wait',from&&from.id); } }
   catch(e){ if(String(e&&e.message)!=='op_shown') opToast(e); await opLoad(true); }
-  finally{ OP.busy[id]=false; opPaint(); } }
+  finally{ OP.busy[id]=false; opPaint(); if(fromChk) opDayFocusAfter(id,rows); } }
+/* ✓ при фильтре убрал строку из вида — фокус на соседнюю строку (ниже, иначе выше), нет строк — на фильтр */
+function opDayFocusAfter(id,rows){ const q=x=>document.querySelector('#content-ag .op-day-plan .op-chk[data-tid="'+CSS.escape(String(x))+'"]'); if(q(id)) return;
+  const i=rows.indexOf(String(id)), n=rows.slice(i+1).concat(rows.slice(0,i).reverse()).map(q).find(Boolean)||document.querySelector('#content-ag .op-day-f .op-btn.on');
+  if(n) n.focus({preventScroll:true}); }
 /* таймер: один на человека — запуск другого сначала ставит на паузу идущий */
 async function opTimerPause(t){ if(!t.timer_started) return;
   if(!t.project_id){ const r=await OP_IO.updAgency(t.id,{timer_started:null}); Object.assign(t,r); return; }
@@ -56984,7 +57011,7 @@ function opTdStart(){ const d=opTD; if(!d) return; const el=opTdEl(d); if(!el||!
 function opTdPlace(x,y){ const d=opTD; if(!d||!d.ghost) return; d.x=x; d.y=y; opTdEl(d); d.ghost.style.transform='translate('+(x-d.dx)+'px,'+(y-d.dy)+'px)';
   opTdClear(); const t=opTdTarget(x,y); if(!t) return;
   if(d.kind==='card') t.classList.add('over');
-  else { const rr=t.getBoundingClientRect(); t.classList.add(y>rr.top+rr.height/2?'drop-a':'drop-b'); } }
+  else if(opDaySameDue(t.dataset.tid,d.id)){ const rr=t.getBoundingClientRect(); t.classList.add(y>rr.top+rr.height/2?'drop-a':'drop-b'); } }
 function opTdTarget(x,y){ const d=opTD, el=document.elementFromPoint(x,y); if(!d||!el||!el.closest) return null;
   if(d.kind==='card') return el.closest('#content-ag .op-lane');
   const row=el.closest('#content-ag .op-day-plan .op-prow[draggable="true"]'); return row&&row.dataset.tid!==d.id?row:null; }
@@ -57010,7 +57037,7 @@ function opTdScroll(){ const d=opTD; if(!d||!d.on) return; const b=document.quer
 function opTdBind(host){ const w=host&&host.querySelector('.op-wrap'); if(w) w.addEventListener('touchmove',e=>{ if(opTD&&opTD.on&&e.cancelable) e.preventDefault(); },{passive:false}); }
 document.addEventListener('pointerdown',e=>{ opTdEat=0; if(e.pointerType!=='touch'||opTD) return;            /* новое касание — новый жест: прошлую «съедалку» щелчка забываем */
   const t=e.target; if(!t||!t.closest) return;
-  const card=t.closest('#content-ag .op-wrap .op-board .op-card'), grip=t.closest('#content-ag .op-wrap .op-day-plan .op-grip');
+  const card=t.closest('#content-ag .op-wrap .op-board .op-card'), grip=t.closest('#content-ag .op-wrap .op-day-plan button.op-grip');
   if(!card&&!grip) return;
   if(card){ const ctl=t.closest('button,a,input,textarea,select,label'); if(ctl&&ctl!==card) return; }       /* кнопки внутри карточки — свои */
   const el=card||grip.closest('.op-prow[draggable="true"]'); if(!el) return;
@@ -57031,7 +57058,7 @@ document.addEventListener('pointerup',e=>{ const d=opTD; if(!d||e.pointerId!==d.
   opTdEnd(); opTdEat=Date.now()+OP_TD.eat;                                                     /* щелчок от самого переноса — не «открыть» */
   if(!tgt) return;
   if(kind==='card') opMove(id,tgt.dataset.cid,before);
-  else { const rr=tgt.getBoundingClientRect(), after=y>rr.top+rr.height/2, ids=opDayOpenIds().filter(x=>x!==id), k=ids.indexOf(tgt.dataset.tid); if(k<0) return;
+  else { if(!opDaySameDue(tgt.dataset.tid,id)) return; const rr=tgt.getBoundingClientRect(), after=y>rr.top+rr.height/2, ids=opDayOpenIds().filter(x=>x!==id&&opDaySameDue(x,id)), k=ids.indexOf(tgt.dataset.tid); if(k<0) return;
     ids.splice(after?k+1:k,0,id); opDayOrder(ids); } });
 document.addEventListener('click',e=>{ if(opTdEat&&Date.now()<opTdEat&&e.target&&e.target.closest&&e.target.closest('#content-ag .op-wrap')){ e.stopPropagation(); e.preventDefault(); } opTdEat=0; },true);
 
