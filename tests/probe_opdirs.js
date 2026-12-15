@@ -48,9 +48,15 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('ничего не меняли — «Сохранить» без запросов, окно закрылось', !(await calls('dirUpd')).length && !(await calls('dirAdd')).length && !(await W()));
   await page.click('.op-dd button:has-text("Направление")'); await page.click('.op-pop-set'); await page.waitForTimeout(150);
   await page.fill('#op-dw [data-k="n0"]', 'Банк и бухгалтерия');
-  await page.click('#op-dw [data-k="c0"]'); await page.waitForTimeout(100);
+  await page.waitForFunction(() => document.getElementById('op-dw').getAnimations().length === 0, null, { timeout: 2000 }).catch(() => {});   /* окно доехало */
+  const hd0 = await page.evaluate(() => Math.round(document.querySelector('#op-dw h3').getBoundingClientRect().top));
+  await page.click('#op-dw [data-k="c0"]'); await page.waitForTimeout(250);
   const pal = await page.evaluate(() => Array.from(document.querySelectorAll('#op-dw .op-dw-pal button')).map(x => x.getAttribute('aria-label')).join(','));
-  ok('цвет — свой список из восьми цветов с названиями', pal === 'Бирюзовый,Песочный,Лавандовый,Розовый,Голубой,Зелёный,Коралловый,Салатовый', pal);
+  ok('цвет — свой список из 13 цветов с названиями', pal === 'Бирюзовый,Песочный,Лавандовый,Розовый,Голубой,Зелёный,Коралловый,Салатовый,Фиолетовый,Жёлтый,Циан,Красный,Серый', pal);
+  const pl = await page.evaluate(() => { const p = document.querySelector('#op-dw .op-dw-pal'), b = document.querySelector('#op-dw [data-k="c0"]').getBoundingClientRect(), r = p.getBoundingClientRect();
+    return { rows: new Set(Array.from(p.querySelectorAll('button')).map(x => Math.round(x.getBoundingClientRect().top))).size, gap: Math.round(r.top - b.bottom), left: Math.round(r.left - b.left),
+      head: Math.round(document.querySelector('#op-dw h3').getBoundingClientRect().top), list: document.querySelector('#op-dw .op-cw-list').scrollTop, inside: r.right <= innerWidth && r.bottom <= innerHeight }; });
+  ok('цвета в один ряд, в 6 px под кнопкой, с её левого края; шапка окна и список не сдвинулись', pl.rows === 1 && pl.gap === 6 && pl.left === 0 && pl.head === hd0 && pl.list === 0 && pl.inside, [pl, hd0]);
   await page.keyboard.press('Escape'); await page.waitForTimeout(100);
   ok('Esc закрыл цвета, окно на месте, название сохранилось', !(await page.$('#op-dw .op-dw-pal')) && (await page.inputValue('#op-dw [data-k="n0"]')) === 'Банк и бухгалтерия');
   await page.click('#op-dw [data-k="c0"]'); await page.click('#op-dw .op-dw-pal button[aria-label="Розовый"]');
@@ -120,6 +126,31 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('название с разметкой — просто текст: в фильтре как написано, ничего не выполнилось',
     (await ddOpts()).indexOf('"><img src=x onerror="window.__xss=1">') >= 0 && !(await page.evaluate(() => window.__xss)) && !(await page.$('.op-pop img')), await ddOpts());
   await page.keyboard.press('Escape');
+
+  console.log('[Ц] цвет у нижней строки');
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await openW(); await page.evaluate(() => { for (let k = 0; k < 10; k++) opDwAdd(); }); await page.waitForTimeout(100);
+  const lastI = await page.evaluate(() => OP.dw.rows.length - 1);
+  await page.evaluate((i) => { const l = document.querySelector('#op-dw .op-cw-list'); l.scrollTop = l.scrollHeight; }, lastI); await page.waitForTimeout(100);
+  const st0 = await page.evaluate(() => ({ list: document.querySelector('#op-dw .op-cw-list').scrollTop, head: Math.round(document.querySelector('#op-dw h3').getBoundingClientRect().top) }));
+  await page.click('#op-dw [data-k="c' + lastI + '"]'); await page.waitForTimeout(250);
+  const pu = await page.evaluate((i) => { const p = document.querySelector('#op-dw .op-dw-pal'), b = document.querySelector('#op-dw [data-k="c' + i + '"]').getBoundingClientRect(); if (!p) return null; const r = p.getBoundingClientRect();
+    const L = document.querySelector('#op-dw .op-cw-list').getBoundingClientRect();
+    return { gap: Math.min(Math.abs(Math.round(b.top - r.bottom)), Math.abs(Math.round(r.top - b.bottom))), list: document.querySelector('#op-dw .op-cw-list').scrollTop,
+      head: Math.round(document.querySelector('#op-dw h3').getBoundingClientRect().top), inList: r.top >= L.top && r.bottom <= L.bottom }; }, lastI);
+  ok('1280×640, цвет у нижней строки: цвета в 6 px от кнопки и целиком в видимой части списка, список и шапка на месте', !!pu && pu.gap === 6 && pu.list === st0.list && pu.head === st0.head && pu.inList, [pu, st0]);
+  if (pu) await page.keyboard.press('Escape'); const pre = lastI - 1;   /* палитры нет — Esc закрыл бы само окно */
+  const ys = await page.evaluate((i) => { const l = document.querySelector('#op-dw .op-cw-list'); if (!l) return -1; const b = document.querySelector('#op-dw [data-k="c' + i + '"]').getBoundingClientRect();
+    l.scrollTop += Math.round(b.bottom - l.getBoundingClientRect().bottom); return l.scrollTop; }, pre); await page.waitForTimeout(100);   /* предпоследняя строка — вплотную к низу списка */
+  if (ys >= 0) { await page.click('#op-dw [data-k="c' + pre + '"]'); await page.waitForTimeout(250); }
+  const pu2 = await page.evaluate((i) => { const p = document.querySelector('#op-dw .op-dw-pal'), b = document.querySelector('#op-dw [data-k="c' + i + '"]').getBoundingClientRect(); if (!p) return null; const r = p.getBoundingClientRect();
+    return { above: Math.round(b.top - r.bottom), list: document.querySelector('#op-dw .op-cw-list').scrollTop }; }, pre);
+  ok('строка вплотную к низу списка — цвета открываются над кнопкой (в 6 px), список не сдвинулся', !!pu2 && pu2.above === 6 && pu2.list === ys, [pu2, ys]);
+  await page.evaluate(() => { const l = document.querySelector('#op-dw .op-cw-list'); if (l) l.scrollTop -= 80; }); await page.waitForTimeout(150);
+  ok('список пролистали — цвета закрылись', !(await page.$('#op-dw .op-dw-pal')));
+  await page.evaluate(() => opDwPal(0)); await page.waitForTimeout(100); await page.setViewportSize({ width: 1100, height: 640 }); await page.waitForTimeout(150);
+  ok('окно сменило размер — цвета закрылись, не висят в стороне от кнопки', !(await page.$('#op-dw .op-dw-pal')) && !!(await page.$('#op-dw')));
+  if (await page.$('#op-dw')) await page.click('#op-dw button:has-text("Отмена")'); await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(100);
 
   console.log('[С] сотрудник');
   await page.evaluate(() => { window.__me = { id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' }; OP.loaded = false; return opLoad(true).then(opPaint); });
