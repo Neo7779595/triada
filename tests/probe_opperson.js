@@ -12,7 +12,9 @@
    Календарь — «Период» с 1 по 14 декабря: закрыто 3 — проекты 1 (s10), агентство 2 (s3, s4); со сроком только s3, вовремя → 100%;
      по дням: «Вс, 13 дек · 1» s3 (Агентство · Банк, вовремя, 09:00), «Пт, 11 дек · 1» s4 (Агентство · Тендеры, 18:00),
      «Пн, 7 дек · 1» s10 (DeTroyd Smart, 23:00); 15–31 декабря — будущее, не выбираются; «›» на декабре закрыта.
-     День 11.12 — 1 задача, вовремя «—» (у s4 нет срока); период 7–11 декабря — 2 (s10, s4); месяц — декабрь 3, ноябрь 0.
+     День 11.12 — 1 задача, вовремя «—» (у s4 нет срока); период 7–11 декабря — 2 (s10, s4); месяц — декабрь до сегодня (1–14) 3, ноябрь 0;
+     назад — не дальше декабря 2025: «Статистика» грузит задачи за 365 дней (с 14.12.2025).
+   Список длиннее 100 — частями: 3 + 30 + 1 + 80 = 114 → видно 100 и «Показать ещё 14 из 14».
    Мираншах (u2), 7 дн: s1 (DeTroyd Smart, 14.12, вовремя) и s2 (DeTroyd Smart, 12.12 при сроке 11.12) — сделано 2, проекты 2;
      вовремя 50% (1 из 2); просрочено 1 (s7, срок 10.12); в работе 1 (s7). */
 const { chromium } = require('playwright');
@@ -85,11 +87,21 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('второе нажатие раньше первого (7-е) — период 7–11 декабря, 2 задачи', d.title === '7–11 дек · 2' && !d.hint && d.inR === '7,8,9,10,11', [d.title, d.hint, d.inR]);
   ok('фокус остался на нажатом дне', await page.evaluate(() => document.activeElement && document.activeElement.dataset.k === 'd2026-12-07'));
   await page.click('#op-ps [data-k="mode-month"]'); await settle(); d = await S();
-  ok('«Месяц» — весь декабрь: 3', d.title === '1–31 дек · 3' && d.sum.startsWith('3 задачи закрыты'), [d.title, d.sum]);
+  ok('«Месяц» — декабрь до сегодня: 1–14 дек, 3', d.title === '1–14 дек · 3' && d.sum.startsWith('3 задачи закрыты'), [d.title, d.sum]);
   const h1 = await page.evaluate(() => Math.round(document.getElementById('op-ps').getBoundingClientRect().height));
   await page.click('#op-ps [data-k="prev"]'); await settle(); d = await S();
   ok('‹ — ноябрь: закрытых нет, «За выбранное закрытых задач нет»', d.mon === 'Ноябрь 2026' && d.title === '1–30 ноя · 0' && d.empty === 'За выбранное закрытых задач нет' && d.next === false, [d.mon, d.title, d.empty]);
   ok('окно не меняет высоту, когда список пуст', await page.evaluate(() => Math.round(document.getElementById('op-ps').getBoundingClientRect().height)) === h1);
+  await page.click('#op-ps [data-k="next"]'); await settle(); d = await S();
+  ok('› вернул в декабрь — «›» закрыта, фокус перешёл на «‹», а не пропал', d.mon === 'Декабрь 2026' && d.next === true && await page.evaluate(() => document.activeElement && document.activeElement.dataset.k === 'prev'), d.mon);
+  for (let i = 0; i < 12; i++) await page.click('#op-ps [data-k="prev"]');
+  await settle(); d = await S();
+  ok('назад — до декабря 2025, дальше «‹» закрыта: раньше данных нет', d.mon === 'Декабрь 2025' && await page.evaluate(() => { opPsNav(-1); return document.querySelector('#op-ps [data-k="prev"]').disabled && OP.ps.ym === '2025-12'; }), d.mon);
+  await page.evaluate(() => { OP.ps.ym = '2026-12'; opPsSet('mode', 'period'); });
+  await page.evaluate(() => { OP.st = { key: OP.st.key, err: 'Failed to fetch' }; opPaint(); }); await day('2026-12-07'); await day('2026-12-13'); await settle(); d = await S();
+  ok('фоновое обновление «Статистики» упало — окно работает на своём снимке: 7–13 декабря, 3', d.title === '7–13 дек · 3' && errs.length === 0, [d.title, errs]);
+  await page.evaluate(() => { opPsClose(); window.__stOk = 1; }); await page.evaluate(STATS_DATA); await page.evaluate(() => { OP.st = null; opPaint(); }); await settle();
+  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle();
 
   console.log('[С] список листается внутри');
   await page.evaluate(() => { for (let i = 0; i < 30; i++) window.__st.tasks.push({ id: 'm' + i, title: 'Задача ' + i, status: 'done', project_id: i % 2 ? 'p1' : null, projects: i % 2 ? { name: 'DeTroyd Smart' } : null,
@@ -99,11 +111,20 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle();
   const sc = await page.evaluate(() => { const m = document.getElementById('op-ps'), l = m.querySelector('.op-ps-list'), b0 = m.getBoundingClientRect(), c = m.querySelector('.op-ps-col').getBoundingClientRect();
     l.scrollTop = 400; const b1 = m.getBoundingClientRect(), c1 = m.querySelector('.op-ps-col').getBoundingClientRect();
-    return { h: Math.round(b0.height), more: l.scrollHeight > l.clientHeight + 100, top: l.scrollTop, still: b0.top === b1.top && c.top === c1.top, page: document.scrollingElement.scrollHeight <= innerHeight + 1 }; });
+    return { h: Math.round(b0.height), more: l.scrollHeight > l.clientHeight + 100, top: l.scrollTop, still: b0.top === b1.top && c.top === c1.top }; });
   ok('32 задачи за период: окно той же высоты, список листается внутри, колонки и окно стоят', sc.h === h1 && sc.more && sc.top === 400 && sc.still, sc);
   d = await S();
-  ok('при новом открытии — снова «Период» 1–14 декабря: 3 + 30 + 1 = 34; листание сохраняется при смене фильтра', d.title === '1–14 дек · 34', d.title);
+  ok('при новом открытии — снова «Период» 1–14 декабря: 3 + 30 + 1 = 34', d.title === '1–14 дек · 34', d.title);
   ok('название задачи с html — текстом', !(await page.evaluate(() => window.__xss)) && await page.evaluate(() => /<img/.test(document.querySelector('#op-ps .op-ps-list').textContent)));
+
+  await page.evaluate(() => { for (let i = 0; i < 80; i++) window.__st.tasks.push({ id: 'n' + i, title: 'Дело ' + i, status: 'done', project_id: null, projects: null, assignee_id: 'u1', assignees: [],
+    completed_at: '2026-12-08T09:' + String(i % 60).padStart(2, '0') + ':00+05:00', created_at: '2026-12-08T08:00:00+05:00' }); opPsClose(); OP.st = null; opPaint(); }); await page.waitForTimeout(500);
+  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle();
+  const cnt = () => page.evaluate(() => [document.querySelectorAll('#op-ps .op-ps-it').length, (document.querySelector('#op-ps .op-ps-more') || {}).textContent || '']);
+  let lim = await cnt(); d = await S();
+  ok('114 задач: видно 100, внизу «Показать ещё 14 из 14»', d.title === '1–14 дек · 114' && lim[0] === 100 && lim[1] === 'Показать ещё 14 из 14', [d.title, lim]);
+  await page.click('#op-ps .op-ps-more'); await settle(); lim = await cnt();
+  ok('«Показать ещё» — все 114, кнопки больше нет', lim[0] === 114 && lim[1] === '', lim);
 
   console.log('[Х] закрыть');
   await page.keyboard.press('Escape'); await settle();
@@ -123,14 +144,26 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('Мираншах, 7 дн: сделано 2 (проекты 2), вовремя 50% — 1 из 2, просрочено 1, в работе 1', JSON.stringify(d.kps.slice(0, 4)) === JSON.stringify([
     'Сделано 2 проекты 2 агентство 0', 'Вовремя 50% 1 из 2 со сроком', 'Просрочено 1 открытых сейчас', 'В работе 1 задачи сейчас']), d.kps.slice(0, 4));
   await page.evaluate(() => { opPsClose(); opPsOpen('u1'); }); await settle();
-  ok('чужое окно сотрудник не откроет (в базе это отсекает RLS)', !(await page.evaluate(() => document.getElementById('op-ps'))));
+  ok('экран не открывает сотруднику чужое окно (удобство: данные — те, что «Статистика» уже получила по RLS)', !(await page.evaluate(() => document.getElementById('op-ps'))));
 
   console.log('[М] 900 px');
   await page.evaluate(() => { window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.tMe = () => window.__me; OP.uid = 'u1'; OP.st = null; opPaint(); }); await settle();
   await page.setViewportSize({ width: 900, height: 800 }); await settle();
   await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle();
-  ok('узкий экран: колонки друг под другом, окно не шире экрана', await page.evaluate(() => { const m = document.getElementById('op-ps').getBoundingClientRect(), cs = Array.from(document.querySelectorAll('#op-ps .op-ps-col')).map(c => c.getBoundingClientRect());
-    return m.right <= innerWidth && m.left >= 0 && cs[1].top > cs[0].top && cs[2].top > cs[1].top; }));
+  const stack = () => page.evaluate(() => { const m = document.getElementById('op-ps').getBoundingClientRect(), cols = Array.from(document.querySelectorAll('#op-ps .op-ps-col')), cs = cols.map(c => c.getBoundingClientRect());
+    const fit = cols.slice(0, 2).every(c => c.scrollHeight <= c.clientHeight + 1);   /* эффективность и календарь целиком, без внутреннего листания */
+    return { ok: m.right <= innerWidth && m.left >= 0 && m.bottom <= innerHeight && cs[0].bottom <= cs[1].top && cs[1].bottom <= cs[2].top && fit, cs: cs.map(r => [Math.round(r.top), Math.round(r.bottom)]) }; });
+  let st = await stack();
+  ok('900 px: колонки друг под другом и не налезают, окно в экране', st.ok, st);
+  await page.evaluate(() => opPsClose()); await page.setViewportSize({ width: 390, height: 844 }); await settle();
+  await page.evaluate(() => opPsOpen('u1')); await settle(); st = await stack();
+  ok('телефон 390 px: колонки друг под другом и не налезают, окно в экране', st.ok, st);
+  await page.evaluate(() => opPsClose()); await page.setViewportSize({ width: 1366, height: 768 }); await settle();
+  await page.evaluate(() => opPsOpen('u1')); await settle();
+  ok('ноутбук 1366×768: три колонки в ряд, окно в экране, низ каждой колонки достижим (её можно долистать)', await page.evaluate(() => { const m = document.getElementById('op-ps').getBoundingClientRect(), cols = Array.from(document.querySelectorAll('#op-ps .op-ps-col'));
+    const row = cols.every(c => Math.abs(c.getBoundingClientRect().top - cols[0].getBoundingClientRect().top) < 1);
+    const reach = cols.slice(0, 2).every(c => { c.scrollTop = c.scrollHeight; const last = c.lastElementChild.getBoundingClientRect(), r = c.getBoundingClientRect(); return last.bottom <= r.bottom + 1; });
+    return row && reach && m.bottom <= innerHeight && m.top >= 0; }));
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close(); process.exit(fail ? 1 : 0);
