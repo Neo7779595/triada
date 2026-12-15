@@ -11324,6 +11324,18 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .dlx:hover{border-color:var(--line-2)}
 /* карточка кликабельна — показываем это цветом строки и рамкой, без лишней кнопки */
 .dlx-go{cursor:pointer}
+/* Строка вне экрана не верстается и не рисуется, пока до неё не дошли: у
+   большого агентства их тысячи. Своё переполнение у строки и так обрезано
+   (overflow:hidden), так что сдерживание отрисовки вида не меняет. auto —
+   браузер запоминает настоящую высоту, оценка нужна только до первого показа.
+   Оценка — высота содержимого без полей и рамки (14 + 14 + 1 + 1 = 30):
+   строка 121 px = 91 + 30, на телефоне 213 = 183 + 30. Чем точнее оценка, тем
+   меньше сдвигается прокрутка, когда перерисовка рождает строки над экраном
+   заново и они забывают настоящую высоту. */
+.dlx{content-visibility:auto;contain-intrinsic-block-size:auto 91px}
+/* overflow-anchor: кнопка не должна быть якорем прокрутки — иначе браузер
+   держал бы её на месте, и новые строки появлялись бы над экраном, а не под ним */
+.dl-more{display:block;width:100%;margin:0 0 10px;overflow-anchor:none}
 .dlx-go:hover{border-color:var(--cbd,var(--line-2));background:var(--bg-2)}
 .dlx-go:hover .dlx-tl{color:var(--cc,var(--accent))}
 .dlx-go:focus-visible{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
@@ -11368,7 +11380,7 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .dl-pill.g{color:var(--pos);background:rgba(67,216,140,.1);border-color:rgba(67,216,140,.26)}
 @media(max-width:980px){
   .dl-insight .nums{gap:14px}
-  .dlx{grid-template-columns:58px 58px minmax(0,1fr);gap:12px}
+  .dlx{grid-template-columns:58px 58px minmax(0,1fr);gap:12px;contain-intrinsic-block-size:auto 183px}
   .dlx-stat{grid-column:1/-1}
 }
 .cyc-av{position:relative;width:26px;height:26px;border-radius:7px;background:var(--bg-3);display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;color:var(--accent);overflow:hidden;flex-shrink:0;font-family:var(--font)}
@@ -40924,7 +40936,7 @@ function _dlByUrgency(FILT){
   const order=agDlFilter==='all'?['overdue','today','week','future','none','done']:[agDlFilter];
   return order.map(k=>{ const b=_dlMeta(k), items=FILT.filter(d=>d.bucket===k); if(!items.length) return '';
     items.sort((a,b)=>String(a.due||'').localeCompare(String(b.due||'')));
-    return `<div class="dl-sec"><div class="dl-group-h"><span class="dl-gdot ${b.c}"></span><span class="dl-glbl">${b.l}</span><span class="ct">${items.length}</span><span class="ln"></span></div>${items.map(_dlRow).join('')}</div>`;
+    return `<div class="dl-sec"><div class="dl-group-h"><span class="dl-gdot ${b.c}"></span><span class="dl-glbl">${b.l}</span><span class="ct">${items.length}</span><span class="ln"></span></div>${dlmRows(items,'u:'+k)}</div>`;
   }).join('');
 }
 // статус-сегмент (Просрочены/Сегодня/…) в группировках «по проектам» и «по исполнителям» раньше игнорировался
@@ -40942,7 +40954,7 @@ function _dlByProject(FILT){
     return `<div class="dl-sec"><div class="dl-ghead">
       <span class="dl-av" style="width:34px;height:34px;border-radius:9px;background:var(--bg-3);color:var(--txt-2);font-size:15px">${logoFill(g.url,L)}</span>
       <div><div class="gnm">${escH(nm)}</div><div class="gsub">${its.length} ${_plural(its.length,'дедлайн','дедлайна','дедлайнов')}${prog!=null?' · '+prog+'% прогресс проекта':''}</div></div>
-      <div class="gload">${_loadPills(c)}</div></div>${its.map(_dlRow).join('')}</div>`;
+      <div class="gload">${_loadPills(c)}</div></div>${dlmRows(its,'p:'+key)}</div>`;
   }).join('');
 }
 function _dlByOwner(FILT){
@@ -40955,9 +40967,84 @@ function _dlByOwner(FILT){
     const sub = key==='__none' ? 'задачи без ответственного — назначьте исполнителя' : (its.length+' '+_plural(its.length,'дедлайн','дедлайна','дедлайнов')+' в зоне ответственности');
     return `<div class="dl-sec"><div class="dl-ghead">${av}
       <div><div class="gnm">${escH(o.n)}</div><div class="gsub">${sub}</div></div>
-      <div class="gload">${_loadPills(c)}</div></div>${its.map(_dlRow).join('')}</div>`;
+      <div class="gload">${_loadPills(c)}</div></div>${dlmRows(its,'o:'+key)}</div>`;
   }).join('');
 }
+/* ═══ Дедлайны · длинные списки по частям ═══
+   У большого агентства в «Дедлайнах» тысячи строк, и рисовать их разом —
+   это секунды зависания на телефоне (4400 строк = 114 тыс. узлов, 7,8 с при
+   процессоре ×4). Группа сразу показывает первые DLM_FIRST строк, хвост
+   дорисовывается сам, когда до него остаётся DLM_AHEAD px прокрутки, —
+   глазом это та же прокрутка. Кнопка «Показать ещё N» — для клавиатуры
+   и на случай, если наблюдатель не сработал. Число в заголовке группы —
+   по-прежнему полное. Короткий хвост (до DLM_SLACK) не откладываем:
+   кнопка «ещё 5» хуже, чем пять лишних строк.
+   Перерисовка без смены фильтров (правка коллеги в реальном времени, новая
+   задача) показывает в группе не меньше строк, чем было: иначе список
+   укорачивался бы и прокрутка отскакивала бы на тысячи строк вверх. Новый
+   вход в раздел и другой фильтр начинают с начала. */
+const DLM_FIRST=60, DLM_STEP=120, DLM_SLACK=20, DLM_AHEAD=1200;
+let dlmGen=0, dlmRest={}, dlmIO=null, dlmShown={}, dlmSig='', dlmResizeT=0;
+function dlmReset(){
+  const sig=[agDlView,agDlGroup,agDlFilter,agDlProj,agDlType,agDlResp,agDlSearch,agDlFrom,agDlTo].join('\u0001');
+  const here=!!document.querySelector('#content-ag .dlx, #content-ag .dl-more');   // раздел уже на экране — это перерисовка, а не вход
+  if(!here||sig!==dlmSig) dlmShown={};
+  dlmSig=sig; dlmGen++; dlmRest={};
+  if(dlmIO){ dlmIO.disconnect(); dlmIO=null; }
+}
+function dlmMoreLbl(n){ return 'Показать ещё '+n; }
+/* g — ключ группы (корзина, проект или исполнитель): по нему помним, сколько показано. */
+function dlmRows(items,g){
+  const n=Math.max(DLM_FIRST,dlmShown[g]||0);
+  if(items.length<=n+DLM_SLACK){ dlmShown[g]=Math.max(n,items.length); return items.map(_dlRow).join(''); }   // показана целиком — и после правки коллеги не укоротится
+  const k=dlmGen+'-'+Object.keys(dlmRest).length;
+  dlmRest[k]={g:g,items:items.slice(n)};
+  dlmShown[g]=n;
+  return items.slice(0,n).map(_dlRow).join('')
+    +'<button type="button" class="btn-ghost dl-more" data-k="'+k+'" onclick="dlmMore(this,true)">'+dlmMoreLbl(dlmRest[k].items.length)+'</button>';
+}
+/* byHand — нажали сами (мышь, Enter), или наблюдатель сработал, пока на кнопке
+   стоял фокус: переводим фокус на первую новую строку, иначе он остался бы на
+   кнопке, уехавшей вниз, или пропал бы вместе с ней. */
+function dlmMore(btn,byHand){
+  byHand=byHand||document.activeElement===btn;
+  const r=dlmRest[btn.dataset.k], rest=r&&r.items;
+  if(!rest||!rest.length){ if(dlmIO) dlmIO.unobserve(btn); btn.remove(); return; }
+  const part=rest.splice(0,rest.length<=DLM_STEP+DLM_SLACK?rest.length:DLM_STEP);
+  btn.insertAdjacentHTML('beforebegin',part.map(_dlRow).join(''));
+  dlmShown[r.g]=(dlmShown[r.g]||DLM_FIRST)+part.length;
+  const first=btn.parentNode&&btn.parentNode.children[[].indexOf.call(btn.parentNode.children,btn)-part.length];
+  if(rest.length){
+    btn.textContent=dlmMoreLbl(rest.length);
+    /* Заново под наблюдение: если кнопка так и осталась в зоне подгрузки
+       (листают быстро), наблюдатель сам больше не скажет — он сообщает только
+       о входе и выходе. Новое наблюдение сразу присылает текущее состояние. */
+    if(dlmIO){ dlmIO.unobserve(btn); dlmIO.observe(btn); }
+  }
+  else { if(dlmIO) dlmIO.unobserve(btn); btn.remove(); }
+  if(byHand&&first&&first.focus) first.focus({preventScroll:true});
+}
+function dlmArm(){
+  if(dlmIO){ dlmIO.disconnect(); dlmIO=null; }
+  const btns=document.querySelectorAll('#content-ag .dl-more'); if(!btns.length||typeof IntersectionObserver!=='function') return;
+  /* Наблюдаем относительно того, что прокручивается: у раздела своя прокрутка,
+     и запас снизу у окна браузера её бы не касался. На телефоне у раздела
+     тоже overflow:auto, но он растёт вместе со списком, а листается страница:
+     такой «прокрутчик» не ограничен по высоте, и всё в нём считалось бы
+     видимым. Берём только того, кто ниже окна. */
+  let root=document.getElementById('content-ag');
+  while(root&&!(/(auto|scroll)/.test(getComputedStyle(root).overflowY)&&root.clientHeight<=window.innerHeight)) root=root.parentElement;
+  if(root===document.body||root===document.documentElement) root=null;
+  dlmIO=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting&&e.target.isConnected) dlmMore(e.target,false); }); },
+    {root:root,rootMargin:'0px 0px '+DLM_AHEAD+'px 0px'});
+  btns.forEach(function(b){ dlmIO.observe(b); });
+}
+/* Поворот планшета или окно через границу раскладки: прокручиваться может
+   начать другое (раздел ↔ страница), а наблюдатель смотрит на прежнее. */
+window.addEventListener('resize',function(){
+  clearTimeout(dlmResizeT);
+  dlmResizeT=setTimeout(function(){ if(dlmIO&&document.querySelector('#content-ag .dl-more')) dlmArm(); },200);
+});
 function _dlInsight(over,today,weekN,futureN,done,unassigned){
   const upcoming=weekN+futureN;
   let cls,col,vrd,det,icSvg;
@@ -44418,6 +44505,7 @@ window._mkInFocus=_mkInFocus; window._mkInBlur=_mkInBlur; window._mkTabInd=_mkTa
 window._mkScen=_mkScen; window._mkFactBlock=_mkFactBlock; window._mkCashBlock=_mkCashBlock;
 
 function renderDeadlines(){
+  dlmReset();
   const FILT=_dlFiltered();
   const cnt=b=>FILT.filter(d=>d.bucket===b).length;
   const splitOf=b=>FILT.filter(d=>d.bucket===b&&d.type==='stage').length+' эт. · '+FILT.filter(d=>d.bucket===b&&d.type==='task').length+' зад.';
@@ -44519,6 +44607,7 @@ function renderDeadlines(){
     </div>
 
     <div>${body}</div>`;
+  dlmArm();
 }
 
 /* ——— OVERVIEW module · live data only (no mock) ——— */
