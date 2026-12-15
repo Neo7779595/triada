@@ -189,6 +189,8 @@ async function open(b, opts) {
 
   console.log('[А] аватарки');
   ({ page, errs } = await open(b));
+  const H = () => page.evaluate(() => ['t1', 't2', 't3'].map(id => Math.round(document.querySelector('.op-card[data-tid="' + id + '"]').getBoundingClientRect().height)).join());
+  const h0 = await H();
   await page.evaluate(() => { [OP.team, __db.team].forEach(T => { T.find(p => p.id === 'u2').avatar_url = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#u2'; T.find(p => p.id === 'u3').color = '#8A8FFF'; });
     const me = window.tMe(); me.agencyName = 'DeTroyd Smart'; me.agencyLogo = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#ag'; opPaint(); });
   await page.waitForTimeout(300);
@@ -199,6 +201,16 @@ async function open(b, opts) {
       ag: s1.classList.contains('ag') && s1.dataset.l === 'D' && !!s1.querySelector('img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#ag"]') }; });
   ok('у Мираншаха фото поверх инициалов (их читает диктор), у Худойберди — свой цвет из профиля', av.photo && /138, 143, 255|8A8FFF/i.test(av.color), av);
   ok('у задачи проекта — буква проекта «D», у дела агентства — логотип агентства; название в карточке без лишних букв', av.proj && av.ag && av.kind === 'DeTroyd Smart', av);
+  ok('фото и логотипы не меняют высоту карточек (тендер, акт, контент-план — как без них)', (await H()) === h0, [h0, await H()]);
+  await page.evaluate(() => { const T = OP.team.find(p => p.id === 'u2'); T.avatar_url = 'https://bad.invalid/x.png'; T.color = 'red;background:url(x)';
+    const t3 = OP.tasks.find(t => t.id === 't3'); t3.projects = Object.assign({}, t3.projects, { logo: '<b>', logo_url: 'x" onerror="window.__xss=1' }); opPaint(); });
+  await page.waitForTimeout(600);
+  const junk = await page.evaluate(() => { const a = document.querySelector('.op-card[data-tid="t2"] .op-av'), sv = document.querySelector('.op-card[data-tid="t3"] .op-ck .op-sav'), img = sv.querySelector('img');
+    return { img: !!a.querySelector('img'), bg: a.style.background, l: sv.dataset.l, tags: sv.querySelectorAll('b').length, attrs: img ? Array.from(img.attributes).map(x => x.name).sort().join() : 'нет', xss: !!window.__xss }; });
+  ok('мусор в данных: битое фото убрано (видны инициалы), «цвет» с CSS не принят, буква «<B» — текстом, ссылка с кавычкой не добавляет атрибутов',
+    !junk.img && !/url/.test(junk.bg) && junk.l === '<B' && junk.tags === 0 && (junk.attrs === 'нет' || junk.attrs === 'alt,loading,onerror,src') && !junk.xss, junk);
+  ok('битое фото высоту карточки тоже не меняет', (await H()) === h0, [h0, await H()]);
+  await page.evaluate(() => { const T = OP.team.find(p => p.id === 'u2'); T.avatar_url = __db.team.find(p => p.id === 'u2').avatar_url; T.color = null; opPaint(); });   /* фото назад — дальше проверяем «Мой день» и статистику */
   await page.evaluate(() => opSetView('day')); await page.waitForTimeout(500);
   ok('«Мой день»: в метке задачи — значок проекта', await page.evaluate(() => !!document.querySelector('.op-prow[data-tid="t4"] .op-tag.pr .op-sav.pr[data-l="D"]')));
   await page.evaluate(() => { OP_IO.statsLoad = async () => ({ tasks: [], logs: [] }); opSetView('stats'); }); await page.waitForTimeout(600);   /* цифры здесь не важны — только строки людей */
