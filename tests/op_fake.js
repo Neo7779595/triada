@@ -44,6 +44,12 @@ function OP_FAKE(now) {
     /* строка задачи — только колонки выборки доски (OP_TASK_COLS), как отдала бы база */
     const COLS = OP_TASK_COLS.replace(/\([^)]*\)/g, '').split(',').map(x => x.trim()).filter(Boolean);
     const rowOf = t => { const o = {}; COLS.forEach(k => { if (k in t) o[k] = t[k]; }); return cp(o); };
+    let dirN = 0;
+    const dirGate = async () => { dirN++; const w = window.__dirWait; if (w && dirN === 1) await w;
+      if (window.__dirFail) throw new Error(window.__dirFail); if (window.__dirFailAt === dirN) throw new Error('Failed to fetch'); };
+    window.__dirReset = () => { dirN = 0; };
+    const dirUq = d => { if (!d.archived_at && db.dirs.some(x => x.id !== d.id && !x.archived_at && String(x.name).toLowerCase() === String(d.name).toLowerCase()))
+      throw new Error('duplicate key value violates unique constraint "planner_directions_name_uq"'); };
     Object.assign(OP_IO, {
       async load() { __calls.push(['load']); if (window.__loadFail) throw new Error('Failed to fetch'); return Object.assign(cp({ cols: db.cols, dirs: db.dirs, team: db.team, day: db.day }), { tasks: db.tasks.map(rowOf) }); },
       async loadTasks() { __calls.push(['loadTasks']); if (window.__loadFail) throw new Error('Failed to fetch'); return db.tasks.map(rowOf); },
@@ -62,6 +68,12 @@ function OP_FAKE(now) {
         return rowOf(t); },
       async place(id, col, pos) { __calls.push(['place', id, col, pos]); if (window.__placeWait) await window.__placeWait; if (window.__placeFail) throw new Error('planner_place_forbidden');
         const t = db.tasks.find(x => x.id === id); t.board_column_id = col; t.board_pos = pos; return { id, board_column_id: col, board_pos: pos }; },
+      async dirs() { __calls.push(['dirs']); return cp(db.dirs); },
+      /* как база: название уникально (без учёта регистра) среди действующих, действующих — не больше 50;
+         __dirWait — промис: первая запись ждёт его; __dirFailAt — номер записи (с 1), на которой база откажет */
+      async dirAdd(p) { __calls.push(['dirAdd', p]); await dirGate(); const d = Object.assign({ id: 'd' + (db.dirs.length + 1), archived_at: null }, p);
+        dirUq(d); if (db.dirs.filter(x => !x.archived_at).length >= 50) throw new Error('planner_too_many_directions'); db.dirs.push(d); return cp(d); },
+      async dirUpd(id, p) { __calls.push(['dirUpd', id, p]); await dirGate(); const d = db.dirs.find(x => x.id === id); const n = Object.assign({}, d, p); dirUq(n); Object.assign(d, p); return cp(d); },
       async moveProject(t, status) { __calls.push(['moveProject', t.id, status]); if (window.__ioWait) await window.__ioWait; const x = db.tasks.find(y => y.id === t.id); x.status = status;
         if (status === 'active' && !t.timer_started) { t.timer_started = x.timer_started = new Date(OP.nowOverride).toISOString(); }   /* как tTaskMove: таймер пишется в переданную задачу */
         x.board_column_id = db.cols.find(c => c.status === status).id; },
