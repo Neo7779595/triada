@@ -181,12 +181,23 @@ const { NOW, OP_FAKE } = require('./op_fake');
   await page.click('.op-cols-btn');
   const W = () => page.evaluate(() => { const m = document.getElementById('op-cw'); const t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
     return m ? { cov: Array.from(m.querySelectorAll('.op-cw-cov>div')).map(t), rows: Array.from(m.querySelectorAll('.op-cw-row')).map(r => ({ name: r.querySelector('input').value,
-      sel: r.querySelector('select').disabled, del: r.querySelector('[aria-label="Удалить колонку"]').disabled, n: t(r.querySelector('.op-cw-n')) })), save: !!Array.from(m.querySelectorAll('button')).find(x => /Сохранить/.test(x.textContent)) } : null; });
+      sel: r.querySelector('.op-cw-stb').disabled, del: r.querySelector('[aria-label="Удалить колонку"]').disabled, n: t(r.querySelector('.op-cw-n')) })), save: !!Array.from(m.querySelectorAll('button')).find(x => /Сохранить/.test(x.textContent)) } : null; });
   let w = await W();
   ok('сверху — колонок у каждого статуса: Ожидание 2 · В работе 1 · На утверждении 1 · Готово 1', w && w.cov.join('|') === 'Ожидание2 колонки|В работе1 колонка|На утверждении1 колонка|Готово1 колонка', w && w.cov);
   ok('удалить можно только Inbox и «Сегодня»; статус не сменить ни у одной (все заняты или последние)',
     w && w.rows.map(r => r.del ? 0 : 1).join('') === '11000' && w.rows.every(r => r.sel), w && w.rows);
   await page.evaluate(() => { opCwName(1, 'Сегодня важное'); opCwAdd(); opCwKey({ altKey: true, key: 'ArrowDown', preventDefault() {} }, 0); });
+  const cwx = await page.evaluate(() => { const m = document.getElementById('op-cw'), r = m.getBoundingClientRect();
+    return { native: m.querySelectorAll('select,input[type=checkbox]').length, rules: !!m.querySelector('.op-cw-rules'), list: getComputedStyle(m.querySelector('.op-cw-list')).overflowY, fits: r.bottom <= innerHeight }; });
+  ok('окно колонок: без системных списков и галочек, без правил под списком; список колонок листается внутри, окно — на экране', cwx.native === 0 && !cwx.rules && cwx.list === 'auto' && cwx.fits, cwx);
+  await page.click('#op-cw .op-cw-stb[data-st="5"]'); await page.waitForTimeout(100);
+  const stl = await page.evaluate(() => Array.from(document.querySelectorAll('#ov-pd2 .op-cw-stl .op-cw-sto')).map(x => x.textContent + (x.getAttribute('aria-selected') === 'true' ? '*' : '')).join('|'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  ok('у новой пустой колонки — свой список статусов (Ожидание выбрано); Esc закрыл список, окно на месте', stl === 'Ожидание*|В работе|На утверждении|Готово' && !(await page.$('#ov-pd2 .op-cw-stl')) && !!(await page.$('#op-cw')), stl);
+  await page.click('#op-cw .op-cw-stb[data-st="5"]'); await page.click('#ov-pd2 .op-cw-sto[data-k="done"]'); await page.waitForTimeout(100);
+  const st5 = await page.evaluate(() => OP.cw.rows[5].status + '|' + document.querySelector('#op-cw .op-cw-stb[data-st="5"] span').textContent.trim());
+  ok('выбрали «Готово» — статус колонки «Готово»', st5 === 'done|Готово', st5);
+  await page.click('#op-cw .op-cw-stb[data-st="5"]'); await page.click('#ov-pd2 .op-cw-sto[data-k="wait"]'); await page.waitForTimeout(100);
   await page.click('#op-cw button:has-text("Сохранить")'); await page.waitForTimeout(150);
   cl = await calls();
   ok('сохранили: сначала новая колонка (6-я), потом «Сегодня важное» наверх и Inbox второй', cl.map(c => c[0]).join(',').indexOf('colAdd') === 0
@@ -195,6 +206,46 @@ const { NOW, OP_FAKE } = require('./op_fake');
   s = await S();
   ok('на доске шесть колонок; первая — «Сегодня важное», и «+ Новая задача» теперь в ней (первая колонка «Ожидания»)',
     s && s.lanes.length === 6 && s.lanes[0].name === 'Сегодня важное' && s.lanes[0].add && !s.lanes[1].add, s && s.lanes.map(l => l.name + (l.add ? '+' : '')));
+
+  /* низкий экран и много колонок: окно целиком на экране, список листается, статус меняется и у дальней колонки */
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.click('.op-cols-btn'); await page.waitForTimeout(450);
+  await page.evaluate(() => { for (let k = 0; k < 6; k++) opCwAdd(); const l = document.querySelector('#op-cw .op-cw-list'); l.scrollTop = l.scrollHeight; });
+  await page.waitForTimeout(100);
+  const lo = await page.evaluate(() => { const m = document.getElementById('op-cw'), l = m.querySelector('.op-cw-list');
+    return { rows: m.querySelectorAll('.op-cw-row').length, over: l.scrollHeight > l.clientHeight, top: l.scrollTop > 0, bottom: Math.round(m.getBoundingClientRect().bottom), vh: innerHeight }; });
+  ok('1280×600, 12 колонок: окно целиком на экране, список листается внутри', lo.rows === 12 && lo.over && lo.top && lo.bottom <= lo.vh, lo);
+  await page.click('#op-cw .op-cw-stb[data-st="11"]'); await page.waitForTimeout(250);
+  const far = await page.evaluate(() => { const l = document.querySelector('#ov-pd2 .op-cw-stl'), b = document.querySelector('#op-cw .op-cw-stb[data-st="11"]'); if (!l) return null;
+    const a = l.getBoundingClientRect(), r = b.getBoundingClientRect();
+    return { n: l.querySelectorAll('.op-cw-sto').length, focus: document.activeElement && document.activeElement.dataset.k, exp: b.getAttribute('aria-expanded'),
+      near: Math.round(Math.min(Math.abs(a.top - r.bottom), Math.abs(r.top - a.bottom))), inside: a.top >= 0 && a.bottom <= innerHeight, right: Math.round(a.right - r.right) }; });
+  const look = await page.evaluate(() => { const o = document.querySelector('#ov-pd2 .op-cw-sto[data-k="active"]'), i = o && o.querySelector('i');
+    return o ? { h: Math.round(o.getBoundingClientRect().height), dot: Math.round(i.getBoundingClientRect().width), c: getComputedStyle(i).backgroundColor,
+      font: getComputedStyle(o).fontFamily === getComputedStyle(document.querySelector('#op-cw .op-cw-stb')).fontFamily } : null; });
+  ok('в списке — как на кнопке: пункт 36 px, квадратик статуса 9 px цвета «В работе» (#37E6C8), тот же шрифт',
+    !!look && look.h === 36 && look.dot === 9 && look.c === 'rgb(55, 230, 200)' && look.font, look);
+  ok('у последней колонки в прокрученном списке статус открывается и не закрывается сам: 4 варианта, фокус на «Ожидание», в 6 px от кнопки, правым краем по ней, на экране',
+    !!far && far.n === 4 && far.focus === 'wait' && far.exp === 'true' && far.near === 6 && far.right === 0 && far.inside, far);
+  await page.keyboard.press('End'); const fe = await page.evaluate(() => document.activeElement.dataset.k);
+  await page.keyboard.press('Home'); const fh = await page.evaluate(() => document.activeElement.dataset.k);
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  const kb = await page.evaluate(() => ({ st: OP.cw.rows[11].status, open: !!document.querySelector('#ov-pd2 .op-cw-stl'), focus: document.activeElement && document.activeElement.dataset.st }));
+  ok('клавиши: End — «Готово», Home — «Ожидание», ↑ по кругу и Enter — «Готово» выбрано, список закрыт, фокус на кнопке', fe === 'done' && fh === 'wait' && kb.st === 'done' && !kb.open && kb.focus === '11', { fe, fh, kb });
+  await page.click('#op-cw .op-cw-stb[data-st="11"]'); await page.waitForTimeout(100);
+  await page.evaluate(() => document.querySelector('#op-cw .op-cw-stb[data-st="11"]').focus()); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  const esc2 = await page.evaluate(() => ({ open: !!document.querySelector('#ov-pd2 .op-cw-stl'), win: !!document.getElementById('op-cw'), focus: document.activeElement && document.activeElement.dataset.st }));
+  ok('фокус вернули на кнопку — Esc всё равно закрывает список, а не окно', !esc2.open && esc2.win && esc2.focus === '11', esc2);
+  await page.click('#op-cw .op-cw-stb[data-st="11"]'); await page.waitForTimeout(100);
+  await page.click('#op-cw .op-cw-row[data-i="11"] input'); await page.waitForTimeout(100);
+  const oc = await page.evaluate(() => ({ open: !!document.querySelector('#ov-pd2 .op-cw-stl'), focus: document.activeElement && document.activeElement.tagName + ':' + document.activeElement.value, n: OP.cw.rows.length }));
+  ok('клик в название мимо списка: список закрыт, курсор в поле, правки на месте', !oc.open && oc.focus === 'INPUT:Новая колонка' && oc.n === 12, oc);
+  await page.click('#op-cw .op-cw-stb[data-st="11"]'); await page.waitForTimeout(100);
+  await page.evaluate(() => { document.querySelector('#op-cw .op-cw-list').scrollTop = 0; });
+  ok('прокрутили список колонок — список статуса закрылся',
+    await page.waitForFunction(() => !document.querySelector('#ov-pd2 .op-cw-stl'), null, { timeout: 2000 }).then(() => true, () => false));
+  await page.evaluate(() => pd2Close()); await page.setViewportSize({ width: 1440, height: 1000 }); await page.waitForTimeout(100);
+
   await page.evaluate(() => { window.__me = { id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' }; OP.loaded = false; return opLoad(true).then(opPaint); });
   await page.click('.op-cols-btn'); w = await W();
   ok('у сотрудника окно колонок — только просмотр: без «Сохранить», поля закрыты', w && !w.save && w.rows.every(r => r.del), w);

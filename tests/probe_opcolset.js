@@ -159,12 +159,12 @@ const SETUP = () => {
   await page.click('.op-lane[data-cid="c2"] .op-lh-m'); await page.click('#op-cm-layer .op-cm-i:has-text("Лимит")'); await page.waitForTimeout(150);
   const W = () => page.evaluate(() => { const m = document.getElementById('op-cs'); const t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
     return m ? { h: t(m.querySelector('h3')), sub: t(m.querySelector('.op-cw-sub')), tabs: Array.from(m.querySelectorAll('.op-cs-tab')).map(t), secs: Array.from(m.querySelectorAll('.op-cs-sec')).map(x => x.id),
-      wip: m.querySelector('#op-cs-wipn').value, gates: Array.from(m.querySelectorAll('.op-cs-g input')).map(i => i.checked ? 1 : 0).join(''),
+      wip: m.querySelector('#op-cs-wipn').value, gates: Array.from(m.querySelectorAll('.op-cs-g')).map(i => i.getAttribute('aria-checked') === 'true' ? 1 : 0).join(''),
       opts: Array.from(m.querySelectorAll('.op-cs-opts .op-btn')).map(x => t(x) + (x.getAttribute('aria-checked') === 'true' ? '*' : '')).join('|'),
       save: !!Array.from(m.querySelectorAll('.op-btn')).find(x => t(x) === 'Сохранить'), dis: m.querySelector('#op-cs-wipn').disabled, focus: document.activeElement && document.activeElement.id } : null; });
   let w = await W();
   ok('окно «Колонка «Сегодня»»: статус «Ожидание», вкладки Автоматизация · Лимит · Условия входа · Застряла, разделы в том же порядке',
-    w && w.h === 'Колонка «Сегодня»' && /^статус «Ожидание»Действует для всего агентства\. Меняют владелец и директор\.$/.test(w.sub)
+    w && w.h === 'Колонка «Сегодня»' && w.sub === 'статус «Ожидание»'   /* без пояснений (6е): только статус */
     && w.tabs.join('|') === 'Автоматизация нет|Лимит нет|Условия входа 1|Застряла 3 дня' && w.secs.join(',') === 'op-cs-auto,op-cs-wip,op-cs-gates,op-cs-stale', w);
   ok('открыто из «Лимит» — фокус в поле лимита; условия: ☑ подзадачи ☐ срок ☐ проект; порог — «3 дня»', w && w.focus === 'op-cs-wipn' && w.gates === '100'
     && w.opts === 'Не отмечать|1 день|3 дня*|7 дней|14 дней|30 дней', w);
@@ -199,8 +199,8 @@ const SETUP = () => {
 
   console.log('[П] права: сотрудник');
   await page.evaluate(() => { __me.role = 'member'; __me.is_director = false; opCsOpen('c2', 'gates'); }); w = await W();
-  ok('сотрудник видит настройки, но не меняет: поля выключены, «Сохранить» нет, «у вас только просмотр»',
-    w && w.dis && !w.save && /у вас только просмотр/.test(w.sub) && await page.evaluate(() => Array.from(document.querySelectorAll('#op-cs .op-cs-g input')).every(i => i.disabled)), w);
+  ok('сотрудник видит настройки, но не меняет: поля выключены, «Сохранить» нет, «Только просмотр»',
+    w && w.dis && !w.save && /Только просмотр/.test(w.sub) && await page.evaluate(() => Array.from(document.querySelectorAll('#op-cs .op-cs-g')).every(i => i.disabled)), w);
   await page.evaluate(() => { opCsSet('wip', 9); opCsGate('scope', true); });
   ok('и вызовы мимо экрана ничего не меняют', await page.evaluate(() => OP.cs.wip === 3 && OP.cs.gates.join() === 'subs_done,due'));
   await page.evaluate(() => pd2Close());
@@ -209,6 +209,14 @@ const SETUP = () => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => { __me.role = 'agency_owner'; opCsOpen('c2', 'stale'); }); await page.waitForTimeout(50);
   const fit = await page.evaluate(() => { const m = document.getElementById('op-cs'), r = m.getBoundingClientRect(); return { w: Math.round(r.width), sw: m.scrollWidth <= m.clientWidth + 1, one: getComputedStyle(m.querySelector('.op-cs-grid')).gridTemplateColumns.split(' ').length }; });
   ok('на телефоне окно в ширину экрана, без прокрутки вбок, разделы в один столбец', fit.w <= 390 && fit.sw && fit.one === 1, fit);
+  await page.waitForTimeout(400);
+  const gs = await page.evaluate(() => { const m = document.getElementById('op-cs'), g = m.querySelector('.op-cs-grid'), b = m.querySelector('#op-cs-g-due');
+    g.scrollTop = b.offsetTop - g.offsetTop - 40; const y0 = g.scrollTop, was = b.getAttribute('aria-checked'); b.click(); const g2 = document.querySelector('#op-cs .op-cs-grid'), b2 = document.getElementById('op-cs-g-due');
+    const a = g2.getBoundingClientRect(), r = b2.getBoundingClientRect();
+    return { y0: y0 > 0, same: g2.scrollTop === y0, seen: r.top >= a.top && r.bottom <= a.bottom, flip: b2.getAttribute('aria-checked') !== was, native: m.querySelectorAll('input[type=checkbox],select').length,
+      bottom: Math.round(m.getBoundingClientRect().bottom) <= innerHeight }; });
+  ok('на телефоне нажали галочку «срок» в прокрученном окне: место то же, галочка видна и переключилась; системных галочек и списков нет; окно целиком на экране',
+    gs.y0 && gs.same && gs.seen && gs.flip && gs.native === 0 && gs.bottom, gs);
   await page.evaluate(() => pd2Close());
 
   console.log('[Д] дверь наружу: настоящие запросы OP_IO к клиенту Supabase');
