@@ -55434,7 +55434,21 @@ function opToast(e){ if(typeof toast==='function') toast(opErr(e)); }
 function opMe(){ return (window.tMe&&window.tMe())||{}; }
 function opMgr(){ const m=opMe(); return m.role==='agency_owner'||m.role==='superadmin'||!!m.is_director; }
 function opNow(){ return OP.nowOverride?new Date(OP.nowOverride):new Date(); }
-function opToday(){ return plDayKey(opNow()); }
+/* «Сегодня» и начало недели «Готово» — одни на всю отрисовку. Доска, счётчик
+   и «Мой день» спрашивают их у каждой задачи по нескольку раз: у большого
+   агентства это десятки тысяч new Date за кадр, и сборка мусора съедала
+   четверть открытия Планёрки. Значение живёт до ближайшей проверки
+   микрозадач (сбрасывает queueMicrotask) и пересчитывается, если в пробах
+   сдвинули часы. Граница недели — из opDoneSince, той же, что у загрузки. */
+let opClk=null;
+function opClock(){
+  const ov=OP.nowOverride||0;
+  if(opClk&&opClk.ov===ov) return opClk;
+  const now=opNow();
+  opClk={ ov:ov, today:plDayKey(now), sinceMs:opDoneSince().getTime() };
+  queueMicrotask(function(){ opClk=null; });
+  return opClk; }
+function opToday(){ return opClock().today; }
 function opDoneSince(){ return plAddDays(plDayStart(opNow()),-(OP_DONE_DAYS-1)); }
 
 const OP_IO={
@@ -55572,7 +55586,8 @@ function opKeep(t){ if(!opBase(t)) return false; const f=OP.flt; if(!f) return t
   if(f==='over'||f==='today') return opDueKey(t)===f; if(f==='proj') return !!t.project_id; if(f==='ag') return !t.project_id; return t.status===f; }
 /* счётчик — по всем включённым фильтрам, кроме самой строки индикатора; «Все / Проекты / Агентство» — по фильтрам без этого переключателя */
 /* сделанные — только за 7 дней («Готово за неделю»), даже если колонка «Готово» показывает больше */
-function opWeek(t){ return t.status!=='done'||(!!t.completed_at&&new Date(t.completed_at)>=opDoneSince()); }
+function opWeek(t){ if(t.status!=='done') return true; const c=t.completed_at; if(!c) return false;
+  return (typeof c==='string'?Date.parse(c):+new Date(c))>=opClock().sinceMs; }
 function opCounts(){ const sel=OP.tasks.filter(t=>opBase(t)&&opWeek(t)), c={all:0,wait:0,active:0,review:0,done:0,over:0,today:0,proj:0,ag:0,sAll:0,sProj:0,sAg:0};
   sel.forEach(t=>{ c.all++; c[t.status]=(c[t.status]||0)+1; const k=opDueKey(t); if(k==='over') c.over++; if(k==='today') c.today++; if(t.project_id) c.proj++; else c.ag++; });
   const sc=OP.scope; OP.scope='all'; OP.tasks.forEach(t=>{ if(!opBase(t)||!opWeek(t)) return; c.sAll++; if(t.project_id) c.sProj++; else c.sAg++; }); OP.scope=sc;
