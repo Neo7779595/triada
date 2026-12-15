@@ -2,6 +2,7 @@
    Данные и их подсчёт на бумаге — в шапке probe_opboard.js. Вызывать: await page.evaluate(OP_FAKE, NOW). */
 const NOW = '2026-12-14T12:00:00+05:00';
 function OP_FAKE(now) {
+  try { localStorage.setItem('hk_hint_v1', '1'); } catch (_) {}   /* подсказка кабинета «Нажми ?» через 6 с — не Планёрка; в пробах её подсказки не ждём */
     window.LIVE = false;
     window.toast = t => (window.__toasts = (window.__toasts || [])).push(String(t));
     window.tMe = () => window.__me; window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.ME = window.tMe();
