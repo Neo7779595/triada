@@ -275,6 +275,18 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     FINX.ops.forEach(o => { o.amount /= 10; }); FINP.forEach(p => { p.amount /= 10; }); PROJECTS.forEach(p => { p.mrr /= 10; });
     return out; });
   ok('на 1280 надписи в таблицах и суммы в плитках не обрезаны, таблица без прокрутки вбок — и при суммах ×10', ['in', 'pl', 'in10', 'pl10'].every(k => CL[k].length === 0), CL);
+  /* аватарки: у APOLO есть логотип, у Васи (m2) — фото; у остальных — буква, как было */
+  const AVS = await page.evaluate(async () => { const img = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
+    PROJECTS.find(p => String(p.id) === 'AP').logoUrl = img; TEAM.find(m => m._id === 'm2').avatar = img; const out = {};
+    const av = a => a ? (a.querySelector('img') ? 'img' : a.textContent.trim()) : '?';
+    for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30));
+      out[t] = Array.from(document.querySelectorAll('#fn2-panel .fnv-t tbody tr[data-n]')).map(tr => tr.getAttribute('data-n').split(' ')[0] + ':' + av(tr.querySelector('.fnv-av'))).join('|');
+      if (t === 'in') out.rec = Array.from(document.querySelectorAll('#fn2-panel .fnv-rc-r .fnv-av')).map(av).join('|');
+      if (t === 'pl') out.team = Array.from(document.querySelectorAll('#fn2-panel .fnv-hr .fnv-av')).map(av).join('|'); }
+    return out; });
+  ok('аватарки проектов: «Приход» — MATRAS «M», Chaqqon «C», APOLO — логотип; последние поступления APOLO, APOLO, Chaqqon, MATRAS — логотип, логотип, «C», «M»',
+    AVS.in === 'matras:M|chaqqon.agency:C|apolo:img' && AVS.rec === 'img|img|C|M', AVS);
+  ok('P&L: Chaqqon «C», APOLO — логотип, MATRAS «M»; в «Часах команды» у Васи — фото', AVS.pl === 'chaqqon.agency:C|apolo:img|matras:M' && AVS.team === 'img', AVS);
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

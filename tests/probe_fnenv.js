@@ -233,6 +233,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.__me = { id: 'u1', role: 'agency_owner', agency_id: 'AG', agencyModules: { finance: true } };
     window.FINE = []; renderFinance();
     out.empty = Array.from(r.querySelectorAll('.fnv-denvs .fnv-note button')).map(b => b.textContent).join('|');
+    document.getElementById('app-ag').classList.add('on');   /* измерять можно только на экране: показываем кабинет агентства */
+    { const eb = r.querySelector('.fnv-denvs .fnv-note .fnv-eb'), deg = r.querySelector('.fnv-denvs .fnv-deg'), tx = r.querySelector('.fnv-denvs .fnv-note b'), g = parseFloat(getComputedStyle(deg).rowGap);
+      out.gap = { below: Math.round(deg.getBoundingClientRect().top - eb.getBoundingClientRect().bottom), above: Math.round(eb.getBoundingClientRect().top - tx.getBoundingClientRect().bottom), g }; }
     window._FN2TAB = 'dash';
     return out;
   });
@@ -256,6 +259,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('дашборд: отложено в конвертах 1 928 000, свободно 71 472 000', U.dash.aside && U.dash.free, U.dash);
   ok('сотрудник с правом только смотреть — без «Изменить», «Добавить» и «Распределить»', U.ro.edit === 0 && U.ro.add === 0 && !U.ro.dist, U.ro);
   ok('без конвертов — «Типовой набор» и «Свой конверт»', U.empty === 'Типовой набор|Свой конверт', U.empty);
+  ok('без конвертов кнопки не прилипают: до карточек и до текста над ними — не меньше шага между карточками (14 px)', U.gap && U.gap.below >= 14 && U.gap.above >= 14 && U.gap.g === 14, U.gap);
 
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();
