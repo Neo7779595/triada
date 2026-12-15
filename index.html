@@ -27181,24 +27181,30 @@ function pkReviewPeople(p){
 function _pkRvKey(pid){ return 'triada_rv_'+String(pid||''); }
 function _pkRvLast(pid){ try{ return JSON.parse(localStorage.getItem(_pkRvKey(pid))||'null'); }catch(_e){ return null; } }
 function _pkRvRemember(pid,v){ try{ localStorage.setItem(_pkRvKey(pid), JSON.stringify(v)); }catch(_e){} }
+/* Проект задачи: открытый, если она в нём, иначе тот, где она лежит, — так
+   окна проверки работают и с доски Планёрки, не трогая открытый проект. */
+function pkProjOfTask(taskId){ const L=(typeof PROJECTS!=='undefined')?PROJECTS:[];
+  const has=function(p){ return !!p&&((p._tasks)||[]).some(function(x){ return String(x.id)===String(taskId); }); };
+  return has(L[pdIdx])?L[pdIdx]:(L.find(has)||null); }
 /* o — для Планёрки: свой проект или «агентство» (o.p), своя задача (o.t), свои
-   обработчики выбора (o.go, o.cli — имена функций) и без клиента (o.noClient).
-   Без o — как всегда, открытый проект. */
+   обработчики выбора (o.go, o.cli — имена функций), без клиента (o.noClient)
+   и без себя (o.noSelf — себе дело агентства отправляет только руководитель).
+   Без o — как всегда, проект задачи. */
 function pkAskReview(taskId,o){ o=o||{};
-  const p=o.p||((typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null); if(!p) return;
+  const p=o.p||pkProjOfTask(taskId); if(!p) return;
   const t=o.t||((p._tasks)||[]).find(function(x){ return String(x.id)===String(taskId); });
   if(!t){ toast('Задача не найдена'); return; }
   const me=(window.tMe&&window.tMe())||{};
-  const people=pkReviewPeople(p);
+  const people=pkReviewPeople(p).filter(function(x){ return !o.noSelf||String(x.id)!==String(me.id||''); });
   const last=_pkRvLast(p.id)||{};
-  const tid=String(taskId).replace(/['"\\]/g,'');
+  const tid=_ddJ(String(taskId));
   const go=/^[a-zA-Z_]\w*$/.test(String(o.go||''))?o.go:'pkSendToReview', cli=/^[a-zA-Z_]\w*$/.test(String(o.cli||''))?o.cli:'pkAskReviewClient';
   const av=function(x){ return '<span class="pkrv-av" style="background:'+_ddA(x.color||'var(--accent)')+'">'
     +((typeof logoFill==='function')?logoFill(x.avatar,_ddH((x.name[0]||'?').toUpperCase())):_ddH((x.name[0]||'?').toUpperCase()))+'</span>'; };
   const rows=people.map(function(x){
     const mine=String(x.id)===String(me.id||'');
     const sel=(last.kind==='pm'&&String(last.by)===String(x.id));
-    return '<button type="button" class="pkrv-row'+(sel?' last':'')+'" onclick="'+go+'(\''+tid+'\',\'pm\',\''+_ddA(x.id)+'\')">'
+    return '<button type="button" class="pkrv-row'+(sel?' last':'')+'" onclick="'+go+'(\''+tid+'\',\'pm\',\''+_ddJ(String(x.id))+'\')">'
       +av(x)+'<span class="pkrv-nm">'+_ddH(x.name)+(mine?' <i>· вы</i>':'')+'</span>'
       +(x.tag?'<span class="pkrv-tag">'+_ddH(x.tag)+'</span>':'')
       +(sel?'<span class="pkrv-last">в прошлый раз</span>':'')
@@ -27221,7 +27227,7 @@ function pkAskReview(taskId,o){ o=o||{};
     +'<button type="button" class="btn-ghost sm" onclick="'+go+'(\''+tid+'\',\'\',\'\')">Без проверяющего</button></div></div>');
 }
 async function pkSendToReview(taskId,kind,byId){
-  const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return;
+  const p=pkProjOfTask(taskId); if(!p) return;
   const t=((p._tasks)||[]).find(function(x){ return String(x.id)===String(taskId); });
   pd2Close();
   if(!t) return;
@@ -27320,7 +27326,7 @@ function _pkClTitle(t,stg){
   return 'Материал на согласование';
 }
 function pkAskReviewClient(taskId){
-  const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return;
+  const p=pkProjOfTask(taskId); if(!p) return;
   const t=((p._tasks)||[]).find(function(x){ return String(x.id)===String(taskId); });
   if(!t){ toast('Задача не найдена'); return; }
   const stg=((p._stages)||[]).find(function(s){ return String(s.id)===String(t.stage_id); });
@@ -27404,7 +27410,7 @@ function pkClAddLink(){
 }
 async function pkClSend(){
   const S=window._pkCl; if(!S) return;
-  const p=(typeof PROJECTS!=='undefined')?PROJECTS[pdIdx]:null; if(!p) return;
+  const p=((typeof PROJECTS!=='undefined')?PROJECTS:[]).find(function(x){ return String(x.id)===String(S.pid); })||null; if(!p) return;
   const t=((p._tasks)||[]).find(function(x){ return String(x.id)===String(S.taskId); });
   if(!t){ toast('Задача не найдена'); return; }
   const sel=S.items.filter(function(a){ return a.on; });
@@ -27459,7 +27465,7 @@ async function pkClSend(){
   if(typeof tgNotify==='function') tgNotify(p.id,'task_review',{ title:title, stage_name:S.stage||'', note:note||'', cab:cab,
     items:items.map(function(x){ return {name:x.name,url:x.url}; }) });
   toast(p.tg_chat_id?('На согласование клиенту · '+items.length+(items.length===1?' материал':' материала')):'На согласование клиенту · группа в Telegram не подключена');
-  if(typeof renderPd==='function') renderPd();
+  if(typeof renderPd==='function'&&document.querySelector('#ov-proj.on')) renderPd();   /* открытый проект — если он на экране; из Планёрки — нечего перерисовывать */
 }
 /* Все отправки по задаче, свежая первой. Круги согласования — это она и есть. */
 function pkApprList(p,taskId){
@@ -55931,48 +55937,54 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
    руководители, владелец), для задачи проекта — ещё клиент, и «Без
    проверяющего». Пока не выбрали — карточка на месте, записей нет.
    Задача проекта уходит путём проекта (pkSendToReview / клиентский —
-   pkAskReviewClient: те же уведомления и материалы клиенту); они читают
-   «открытый проект» PROJECTS[pdIdx], поэтому на время окна ставим pdIdx на
-   проект задачи и потом возвращаем. Дело агентства — одной записью колонки и
+   pkAskReviewClient: те же уведомления и материалы клиенту); проект они
+   находят по задаче (pkProjOfTask), открытый проект не трогаем. Дело агентства — одной записью колонки и
    проверяющего, «Просят проверить» — в Telegram, как из окна задачи.
    После — доска перечитывается, и карточка встаёт в ту колонку и на то место,
    куда её бросили. Права решает база; экран только не предлагает лишнего. */
-let opRv=null;   /* {id, col, pos, pid, pdWas} — пока открыто окно выбора */
+let opRv=null;   /* {id, col, pos, pid, was, sent, wait} — пока открыто окно выбора */
 async function opRvAsk(t,col,pos){
+  if(opRv&&document.querySelector('#ov-pd2.on')) return;                         /* окно выбора уже открыто — второй перенос ждёт ответа на первый */
   if(!opCanEdit(t)){ opToast('Отправить на проверку может участник задачи или руководитель'); return; }
-  opRv={id:String(t.id),col:String(col.id),pos:pos,pid:t.project_id?String(t.project_id):'',pdWas:null};
-  if(!t.project_id){ pkAskReview(t.id,{p:{id:'ag',name:'Агентство'},t:t,go:'opRvPick',noClient:true}); opRvWatch(); return; }
-  const P=(typeof PROJECTS!=='undefined'?PROJECTS:[]), i=P.findIndex(p=>String(p.id)===String(t.project_id)), p=P[i];
+  const r={id:String(t.id),col:String(col.id),pos:pos,pid:t.project_id?String(t.project_id):'',was:t.board_column_id||null}; opRv=r;
+  if(!t.project_id){ pkAskReview(t.id,{p:{id:'ag',name:'Агентство'},t:t,go:'opRvPick',noClient:true,noSelf:!opMgr()}); opRvWatch(); return; }
+  const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(t.project_id));
   if(!p){ opRv=null; opToast('Проект этой задачи недоступен'); return; }
   if(p._tasks===undefined&&typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_){} }
+  if(opRv!==r) return;
   if(!(p._tasks||[]).some(x=>String(x.id)===String(t.id))){ opRv=null; opToast('Задача не найдена в проекте — обновите страницу'); return; }
-  opRv.pdWas=pdIdx; pdIdx=i;
   pkAskReview(t.id,{go:'opRvPick',cli:'opRvClient'});
   opRvWatch(); }
-/* окно выбора закрыли (выбрали, отправили клиенту или передумали) — вернуть pdIdx и доску */
+/* окно выбора закрыли (выбрали, отправили клиенту или передумали) — вернуть доску */
 function opRvWatch(){ const ov=document.getElementById('ov-pd2'); if(!ov) return;
   const mo=new MutationObserver(()=>{ if(ov.classList.contains('on')) return; mo.disconnect(); opRvDone(); });
   mo.observe(ov,{attributes:true,attributeFilter:['class']}); }
 async function opRvDone(){ const r=opRv; if(!r) return; opRv=null;
+  if(!r.sent||!r.pid) return;                                                      /* передумали — записей не было; дело агентства доску уже поправило */
   if(r.wait) await r.wait.catch(()=>{});                                          /* путь проекта закрыл окно раньше, чем записал, — ждём запись */
-  if(r.pdWas!=null) pdIdx=r.pdWas;
   await opLoadTasks(); const t=opTaskById(r.id);
-  if(t&&t.status==='review'&&String(t.board_column_id||'')!==r.col){ try{ const q=await OP_IO.place(t.id,r.col,r.pos); t.board_column_id=q&&q.board_column_id||r.col; if(q&&q.board_pos!=null) t.board_pos=q.board_pos; }catch(_){} }
+  if(t&&t.status==='review'){
+    /* база ставит задачу в конец первой колонки статуса — ставим туда и на то место, куда её бросили */
+    if(String(t.board_column_id||'')!==r.col||Number(t.board_pos)!==Number(r.pos)){ try{ const q=await OP_IO.place(t.id,r.col,r.pos); t.board_column_id=q&&q.board_column_id||r.col; if(q&&q.board_pos!=null) t.board_pos=q.board_pos; }catch(_){} }
+    opMvNote(t,r.was); try{ await opAuRun(t,r.was,t.board_column_id); }catch(e){ opToast(e); } }   /* журнал переносов и правила колонки — как у обычного переноса */
   opPaint(); }
-async function opRvPick(tid,kind,by){ const r=opRv; if(!r||r.id!==String(tid)) return;
+/* «Просят проверить» проверяющему; вернёт хвост подсказки, если сообщение не ушло */
+async function opRvNotify(t,rv){ if(!rv||rv===String(opMe().id||'')) return ''; let q=null;
+  try{ q=await OP_IO.notify(rv,'review_request',{task_id:t.id,by:(typeof _tgBy==='function'?_tgBy():''),due:t.due_date||'',due_time:t.due_time||'',link:location.origin+'/'}); }catch(_){ q={ok:false}; }
+  return q&&q.ok===false?(/Telegram/i.test(String(q.skipped||''))?' — Telegram не подключён, задача видна в платформе':' — уведомление в Telegram не ушло'):''; }
+async function opRvPick(tid,kind,by){ const r=opRv; if(!r||r.id!==String(tid)) return; r.sent=true;
   if(r.pid){ r.wait=Promise.resolve(pkSendToReview(tid,kind,by)); return r.wait; }   /* окно закроет сам путь проекта; доску вернёт opRvDone, дождавшись записи */
   pd2Close(); opRv=null;
   const t=opTaskById(tid), col=opCol(r.col); if(!t||!col) return;
-  const me=String(opMe().id||''), rv=kind==='pm'?String(by||''):'';
+  const rv=kind==='pm'?String(by||''):'';
   try{ const row=await OP_IO.updAgency(t.id,Object.assign({board_column_id:col.id,board_pos:r.pos},opStatusPatch(t,'review'),{review_by:rv||null,review_kind:rv?'pm':null}));
     Object.assign(t,row); _pkRvRemember('ag',{kind:kind||'',by:by||''}); }
   catch(e){ opToast(e); await opLoad(true); opPaint(); return; }
-  let quiet='';
-  if(rv&&rv!==me){ let q=null; try{ q=await OP_IO.notify(rv,'review_request',{task_id:t.id,by:(typeof _tgBy==='function'?_tgBy():''),due:t.due_date||'',due_time:t.due_time||'',link:location.origin+'/'}); }catch(_){ q={ok:false}; }
-    if(q&&q.ok===false) quiet=/Telegram/i.test(String(q.skipped||''))?' — Telegram не подключён, задача видна в платформе':' — уведомление в Telegram не ушло'; }
+  opMvNote(t,r.was);
+  const quiet=await opRvNotify(t,rv);
   if(typeof toast==='function') toast('Отправлено на проверку'+(rv?' · '+opName(rv):'')+quiet);
-  opPaint(); }
-function opRvClient(tid){ const r=opRv; if(!r||r.id!==String(tid)||!r.pid) return; pkAskReviewClient(tid); }   /* окно «Что показать клиенту?» — то же, что в проекте */
+  opPaint(); try{ await opAuRun(t,r.was,t.board_column_id); }catch(e){ opToast(e); } opPaint(); }
+function opRvClient(tid){ const r=opRv; if(!r||r.id!==String(tid)||!r.pid) return; r.sent=true; pkAskReviewClient(tid); }   /* окно «Что показать клиенту?» — то же, что в проекте */
 /* ═══ Планёрка · направления дел агентства ═══
    Владелец и директор: добавить, переименовать, цвет, убрать (в архив — у дел привязка остаётся, в списках направления
    больше нет; то же имя можно завести заново). Права — в базе (planner_directions_write: только руководитель). */
@@ -56595,7 +56607,7 @@ async function opAuUndo(){ const u=OP.auUndo; OP.auUndo=null; opAuToastHide(); i
     if(wt&&!opRunning()&&wt.status==='active'&&opIsMine(wt)) await opTimerGo(wt,was.plan);
     const c=opCol(u.col), fromC=u.from&&opCol(u.from);
     if(fromC&&c&&String(t.board_column_id)===u.col&&opGateMiss(t,c,null,true).length){ OP.busy[u.id]=false;
-      if(fromC.status==='review') back2='Правило отменено, но в «'+fromC.name+'» задача уходит только из окна задачи';
+      if(fromC.status==='review') back2='Правило отменено, но в «'+fromC.name+'» задача уходит с выбором проверяющего — перетащите её туда';
       else { await opMove(t.id,u.from,null,{noAuto:true,noGate:true}); back2=String(t.board_column_id)===String(u.from)?'Правило отменено — «'+(t.title||'')+'» вернулась в «'+fromC.name+'»: без него в «'+c.name+'» не пускают':''; } }
     plAnnounce(back2||'Правило колонки отменено'); }
   catch(e){ if(String(e&&e.message)!=='op_shown') opToast(e); await opLoad(true); }
@@ -56977,10 +56989,7 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
     if(w.inDay){ const d=await OP_IO.dayAdd(t.id,opToday(),(OP.day.length+1)*1024); OP.day.push(d||{task_id:t.id,day:opToday()}); }
     else { await OP_IO.dayDel(t.id); OP.day=OP.day.filter(d=>String(d.task_id)!==String(t.id)); } }
   /* проверяющему — «Просят проверить» с кнопками решения; карточку tg-staff собирает из базы по номеру задачи (reviewCardData) */
-  let quiet='';
-  if(moved&&c.status==='review'&&w.rv&&w.rv!==me){ let r=null; try{ r=await OP_IO.notify(w.rv,'review_request',{task_id:t.id,by:(typeof _tgBy==='function'?_tgBy():''),
-      due:t.due_date||'',due_time:t.due_time||'',link:location.origin+'/'}); }catch(_){ r={ok:false}; }
-    if(r&&r.ok===false) quiet=/Telegram/i.test(String(r.skipped||''))?' — Telegram не подключён, задача видна в платформе':' — уведомление в Telegram не ушло'; }
+  const quiet=moved&&c.status==='review'?await opRvNotify(t,w.rv):'';
   /* одна подсказка: окно подсказки одно, вторая перекрыла бы первую */
   if(typeof toast==='function') toast(moved&&c.status==='review'?'Отправлено на проверку'+(w.rv?' · '+opName(w.rv):'')+quiet:'Сохранено'); }
 /* окно закрываем, только если на экране всё ещё оно: за время сохранения его могли закрыть и открыть другое */
