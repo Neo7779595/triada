@@ -12,7 +12,15 @@
      серия 4 дня (11–14.12), лучшая — 4; по дням недели: Пн 2, Пт 1, Сб 1, Вс 2;
      по людям: Мираншах 2 · 2 / 0, 50%, 1, 1 ч 30 мин · 1 ч 30 мин / —, 1 в работе; Нур-Ислам 2 · 0 / 2, 100%, 0, 1 ч 30 мин · — / 1 ч 30 мин;
        Худойберди 2 · 0 / 2, 0%, 1, 30 мин · — / 30 мин; команда 6 · 3 / 3, 50%, 2, 3 ч 30 мин · 1 ч 30 мин / 2 ч, 1 (s13 — только в команде);
-     направления: Тендеры 2, Банк 1; проекты: DeTroyd Smart 3. */
+     направления: Тендеры 2, Банк 1; проекты: DeTroyd Smart 3.
+   Новый вид (артборд «Статистика · новый дизайн»):
+     в прошлые 7 дней сделано 3 (s5, s6, s10) — «↑ 3 к прошлым 7 дн»; со сроком вовремя «2 из 4»;
+     просрочено у Мираншаха 1 (s7) и Худойберди 1 (s9); на доске — фильтр «Просрочено»;
+     по дням 08…14.12: сделано 0 0 0 1 1 2 2, создано 0 2 1 1 2 2 0 — итог «сделано 6, создано 8, разница −2»;
+     по неделям (08–13 и 14.12): сделано 4 и 2, создано 8 и 0;
+     открыто: проект DeTroyd Smart — s8 (s12 — архивный, не считается), агентство без направления — s7 и s9;
+     за 14 дней (01–14.12) закрыли: Мираншах 2, Нур-Ислам 3 (s10 — 07.12), Худойберди 4 (s4, s5, s6, s11);
+     «Вовремя» цветом: 50% — hsl(20 72% 62%) = rgb(228, 135, 88), 100% — rgb(88, 228, 88), 0% — rgb(228, 88, 88). */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
 let pass = 0, fail = 0;
@@ -65,7 +73,10 @@ const DATA = () => {
   const S = () => page.evaluate(() => { const w = document.querySelector('#content-ag .op-wrap'); const t = e => { if (!e) return ''; const w2 = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = []; let n; while ((n = w2.nextNode())) { const x = n.textContent.trim(); if (x) out.push(x); } return out.join(' ').replace(/\s+/g, ' '); };
     return { h1: t(w.querySelector('h1')), tiles: Array.from(w.querySelectorAll('.op-st-tile')).map(t), rt: Array.from(w.querySelectorAll('.op-st-rt:not(.op-st-wd)')).map(t),
       wd: t(w.querySelector('.op-st-wdl')), wdOn: Array.from(w.querySelectorAll('.op-st-wdb i')).map(i => i.className === 'on' ? 1 : 0).join(''),
-      rows: Array.from(w.querySelectorAll('.op-st-t tbody tr')).map(r => Array.from(r.children).map(t)), foot: Array.from(w.querySelectorAll('.op-st-t tfoot tr > *')).map(t),
+      rows: Array.from(w.querySelectorAll('.op-st-t tbody tr')).map(r => Array.from(r.children).slice(1).filter((c, i) => i !== 5).map(t)), foot: Array.from(w.querySelectorAll('.op-st-t tfoot tr > *')).slice(1).filter((c, i) => i !== 5).map(t),
+      num: Array.from(w.querySelectorAll('.op-st-t tbody tr')).map(r => t(r.children[0])).join(), heat: Array.from(w.querySelectorAll('.op-st-t tbody .op-st-heat')).map(h => h.getAttribute('aria-label')),
+      otc: Array.from(w.querySelectorAll('.op-st-t tbody tr')).map(r => { const x = r.children[3].querySelector('.num'); return x ? getComputedStyle(x).color : ''; }),
+      sum: t(w.querySelector('.op-st-sum')), pts: (w.querySelector('.op-st-ch .d') ? (w.querySelector('.op-st-ch .d').getAttribute('d').match(/[MC]/g) || []).length : 0), labs: Array.from(w.querySelectorAll('.op-st-ch text')).map(t).filter(x => !/^\d+$/.test(x)),
       bars: Array.from(w.querySelectorAll('.op-st-bars')).map(sc => t(sc.querySelector('h2')) + ': ' + Array.from(sc.querySelectorAll('.op-st-bar')).map(x => t(x)).join(', ')),
       seg: Array.from(w.querySelectorAll('.op-vseg .op-btn')).map(x => t(x) + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')),
       who: t(w.querySelector('.op-st-head .op-dd .op-btn, .op-st-head .op-st-mine')), board: !!w.querySelector('.op-board') }; });
@@ -80,33 +91,50 @@ const DATA = () => {
   ok('фокус с клавиатуры остался на «7 дн»', await page.evaluate(() => document.activeElement && document.activeElement.dataset.act === 'st-per-7'));
 
   console.log('[П] плитки и ритм');
-  ok('«Сделано за 7 дней» — 6, проекты 3 · агентство 3', d.tiles[0] === 'Сделано за 7 дней 6 проекты 3 · агентство 3', d.tiles[0]);
-  ok('«Вовремя» — 50% (сделанная на 30 с позже срока 10:00 — поздно), как в прошлые 7 дней', d.tiles[1] === 'Вовремя 50% как в прошлые 7 дн', d.tiles[1]);
-  ok('«Просрочено сейчас» — 2 (задача архивного проекта не считается)', d.tiles[2] === 'Просрочено сейчас 2', d.tiles[2]);
+  ok('«Сделано за 7 дней» — 6, на 3 больше прошлых 7 дней, проекты 3 · агентство 3', d.tiles[0] === 'Сделано за 7 дней 6 ↑ 3 к прошлым 7 дн проекты 3 · агентство 3', d.tiles[0]);
+  ok('«Вовремя» — 50% кольцом (сделанная на 30 с позже срока 10:00 — поздно), как в прошлые 7 дней, 2 из 4 со сроком', d.tiles[1] === 'Вовремя 50% как в прошлые 7 дн 2 из 4 со сроком', d.tiles[1]);
+  ok('«Просрочено сейчас» — 2 (архивный проект не считается): у кого — Мираншах 1 · Худойберди 1, и «Показать на доске»', d.tiles[2] === 'Просрочено сейчас 2 МИ ХУ Мираншах 1 · Худойберди 1 · Показать на доске →', d.tiles[2]);
   ok('«Время в работе» — 3 ч 30 мин: проекты 1 ч 30 мин · агентство 2 ч (перерыв не считается)', d.tiles[3] === 'Время в работе 3 ч 30 мин проекты 1 ч 30 мин · агентство 2 ч', d.tiles[3]);
-  const th = await page.evaluate(() => { const ts = Array.from(document.querySelectorAll('.op-st-tile')), v = document.querySelectorAll('.op-st-tile .op-st-v')[3];
+  const th = await page.evaluate(() => { const ts = Array.from(document.querySelectorAll('.op-st-tile')), v = document.querySelector('.op-st-tile:nth-child(4) .op-st-v');   /* плитка «Время в работе» */
     return { h: ts.map(t => Math.round(t.getBoundingClientRect().height)), one: Math.round(v.getBoundingClientRect().height) <= Math.round(parseFloat(getComputedStyle(v).fontSize) * 1.2) }; });
   ok('1440 px: «3 ч 30 мин» одной строкой, все четыре плитки одной высоты', th.one && new Set(th.h).size === 1, th);
   ok('создано 8, из них сделано 6; до выполнения — 1 д; серия 4 дня, лучшая 4', JSON.stringify(d.rt) === JSON.stringify(['Создано 8 из них уже сделано 6', 'До выполнения 1 д медиана', 'Серия 4 дня лучшая — 4']), d.rt);
   ok('по дням недели: Пн 2 · Пт 1 · Сб 1 · Вс 2, самые высокие — Пн и Вс', d.wd === 'Пн 2 Вт 0 Ср 0 Чт 0 Пт 1 Сб 1 Вс 2' && d.wdOn === '1000001', [d.wd, d.wdOn]);
+  console.log('[Д] динамика');
+  ok('«Динамика» за 7 дней: сделано 6, создано 8, разница −2; линия через 7 точек (08…14 дек)', d.sum === 'сделано 6 создано 8 разница −2' && d.pts === 7 && d.labs[0] === '8 дек' && d.labs.slice(-1)[0] === '14 дек', [d.sum, d.pts, d.labs]);
+  const tip = await page.evaluate(() => { const ch = document.querySelector('.op-st-ch'), r = ch.getBoundingClientRect();
+    ch.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.right - 2, clientY: r.top + 40 })); const t = ch.querySelector('.op-st-tip'); return t.hidden ? '' : t.textContent; });
+  ok('навели на правый край — подсказка «14 дек: сделано 2, создано 0»', tip === '14 дексделано 2создано 0', tip);
+  await page.click('.op-st-step .op-btn:has-text("Недели")'); await settle(); d = await S();
+  ok('«Недели»: две точки — неделя с 8 дек и с 14 дек; итог тот же', d.pts === 2 && JSON.stringify(d.labs) === '["8 дек","14 дек"]' && d.sum === 'сделано 6 создано 8 разница −2', [d.pts, d.labs]);
+  const wk = await page.evaluate(() => [OP.stChart.done.join(), OP.stChart.made.join()]);
+  ok('по неделям: сделано 4 и 2, создано 8 и 0', JSON.stringify(wk) === '["4,2","8,0"]', wk);
+  await page.click('.op-st-step .op-btn:has-text("Дни")'); await settle(); d = await S();
 
   console.log('[Л] по людям и полосы');
-  ok('строки по людям — как посчитано', JSON.stringify(d.rows) === JSON.stringify([
+  ok('строки по людям — как посчитано, по «Сделано» (поровну — по имени), номера 1–3', JSON.stringify(d.rows) === JSON.stringify([
     ['МИ Мираншах', '2 · 2 / 0', '50%', '1', '1 ч 30 мин · 1 ч 30 мин / —', '1'],
     ['НИ Нур-Ислам', '2 · 0 / 2', '100%', '0', '1 ч 30 мин · — / 1 ч 30 мин', '0'],
-    ['ХУ Худойберди', '2 · 0 / 2', '0%', '1', '30 мин · — / 30 мин', '0']]), d.rows);
+    ['ХУ Худойберди', '2 · 0 / 2', '0%', '1', '30 мин · — / 30 мин', '0']]) && d.num === '1,2,3', d.rows);
+  ok('«Вовремя» цветом: 50% — оранжевое rgb(228, 135, 88), 100% — зелёное rgb(88, 228, 88), 0% — красное rgb(228, 88, 88)', d.otc.join('|') === 'rgb(228, 135, 88)|rgb(88, 228, 88)|rgb(228, 88, 88)', d.otc);
+  ok('«14 дней»: закрыли Мираншах 2, Нур-Ислам 3, Худойберди 4', d.heat.join('|') === 'За 14 дней закрыто 2|За 14 дней закрыто 3|За 14 дней закрыто 4', d.heat);
   ok('итог «Команда»: 6 · 3 / 3 (и задача без ответственного), 50%, 2, 3 ч 30 мин · 1 ч 30 мин / 2 ч, 1', JSON.stringify(d.foot) === JSON.stringify(['Команда', '6 · 3 / 3', '50%', '2', '3 ч 30 мин · 1 ч 30 мин / 2 ч', '1']), d.foot);
-  ok('полосы: направления Тендеры 2 и Банк 1, проекты — DeTroyd Smart 3', JSON.stringify(d.bars) === JSON.stringify(['Дела агентства по направлениям: Тендеры 2, Банк 1', 'Задачи проектов: DeTroyd Smart 3']), d.bars);
+  ok('полосы «сделано / открыто»: проекты — DeTroyd Smart 3 / 1; направления — Тендеры 2 / 0, Банк 1 / 0, Без направления 0 / 2', JSON.stringify(d.bars) === JSON.stringify(['Проекты: DeTroyd Smart 3 / 1', 'Направления агентства: Тендеры 2 / 0, Банк 1 / 0, Без направления 0 / 2']), d.bars);
+  await page.click('.op-st-sort .op-btn >> text="Вовремя"'); await settle(); d = await S();
+  ok('порядок «Вовремя»: Нур-Ислам 100%, Мираншах 50%, Худойберди 0%', d.rows.map(r => r[0]).join() === 'НИ Нур-Ислам,МИ Мираншах,ХУ Худойберди', d.rows.map(r => r[0]));
+  await page.click('.op-st-sort .op-btn >> text="Время"'); await settle(); d = await S();
+  ok('порядок «Время»: Мираншах и Нур-Ислам по 1 ч 30 мин (по имени), Худойберди 30 мин', d.rows.map(r => r[0]).join() === 'МИ Мираншах,НИ Нур-Ислам,ХУ Худойберди', d.rows.map(r => r[0]));
+  await page.click('.op-st-sort .op-btn >> text="Сделано"'); await settle();
 
   console.log('[Ф] фильтры');
   await page.click('.op-st-head .op-dd .op-btn:has-text("Проекты и агентство")'); await page.click('.op-pop-r:has-text("Только агентство")'); await settle(); d = await S();
-  ok('«Только агентство»: сделано 3, время 2 ч, полос проектов нет', /^Сделано за 7 дней 3 проекты 0 · агентство 3$/.test(d.tiles[0]) && /^Время в работе 2 ч/.test(d.tiles[3]) && d.bars.length === 1 && /^Дела агентства/.test(d.bars[0]), [d.tiles[0], d.tiles[3], d.bars]);
+  ok('«Только агентство»: сделано 3, время 2 ч, полос проектов нет', /^Сделано за 7 дней 3 ↑ 3 к прошлым 7 дн проекты 0 · агентство 3$/.test(d.tiles[0]) && /^Время в работе 2 ч/.test(d.tiles[3]) && d.bars.length === 1 && /^Направления агентства/.test(d.bars[0]), [d.tiles[0], d.tiles[3], d.bars]);
   await page.click('.op-st-head .op-dd .op-btn:has-text("Только агентство")'); await page.click('.op-pop-r:has-text("Только проекты")'); await settle(); d = await S();
-  ok('«Только проекты»: сделано 3, время 1 ч 30 мин, полос направлений нет', /^Сделано за 7 дней 3 проекты 3 · агентство 0$/.test(d.tiles[0]) && /^Время в работе 1 ч 30 мин/.test(d.tiles[3]) && d.bars.length === 1 && /^Задачи проектов/.test(d.bars[0]), [d.tiles[0], d.bars]);
+  ok('«Только проекты»: сделано 3, как в прошлые 7 дней, время 1 ч 30 мин, полос направлений нет', /^Сделано за 7 дней 3 как в прошлые 7 дн проекты 3 · агентство 0$/.test(d.tiles[0]) && /^Время в работе 1 ч 30 мин/.test(d.tiles[3]) && d.bars.length === 1 && /^Проекты/.test(d.bars[0]), [d.tiles[0], d.bars]);
   await page.click('.op-st-head .op-dd .op-btn:has-text("Только проекты")'); await page.click('.op-pop-r:has-text("Проекты и агентство")'); await settle();
   await page.click('.op-st-head .op-dd .op-btn:has-text("Вся команда")'); await page.click('.op-pop-r:has-text("Мираншах")'); await settle(); d = await S();
   ok('владелец выбрал Мираншаха: одна его строка, без итога; сделано 2, просрочено 1, время 1 ч 30 мин', d.rows.length === 1 && d.rows[0][0] === 'МИ Мираншах' && !d.foot.length
-    && /^Сделано за 7 дней 2 /.test(d.tiles[0]) && /^Просрочено сейчас 1$/.test(d.tiles[2]) && /^Время в работе 1 ч 30 мин/.test(d.tiles[3]), [d.rows, d.tiles]);
+    && /^Сделано за 7 дней 2 /.test(d.tiles[0]) && /^Просрочено сейчас 1 МИ Мираншах 1 · Показать на доске →$/.test(d.tiles[2]) && /^Время в работе 1 ч 30 мин/.test(d.tiles[3]), [d.rows, d.tiles]);
 
   console.log('[Р] права');
   const as = (o) => page.evaluate((o) => { window.__me = Object.assign({}, window.__me, o); window.tMe = () => window.__me; OP.uid = o.id; OP.view = 'stats'; OP.st = null; OP.stWho = ''; opPaint(); }, o);
@@ -121,13 +149,16 @@ const DATA = () => {
 
   console.log('[В] «Всё» и ошибки');
   await page.click('.op-st-per .op-btn:has-text("Всё")'); await settle(); d = await S();
-  ok('«Всё»: загрузка без границ, без сравнения с прошлым', JSON.stringify((await calls('statsLoad')).slice(-1)[0].slice(1, 3)) === '[null,null]' && /^Вовремя \d+%$/.test(d.tiles[1]), [await calls('statsLoad'), d.tiles[1]]);
+  ok('«Всё»: загрузка без границ, без сравнения с прошлым', JSON.stringify((await calls('statsLoad')).slice(-1)[0].slice(1, 3)) === '[null,null]' && /^Вовремя \d+% \d+ из \d+ со сроком$/.test(d.tiles[1]), [await calls('statsLoad'), d.tiles[1]]);
   await page.evaluate(() => { OP_IO.statsLoad = async () => { throw new Error('Failed to fetch'); }; OP.st = null; opPaint(); }); await settle();
   ok('ошибка загрузки — сообщение и «Повторить», без повторов по кругу', (await page.evaluate(() => { let n = 0; const f = OP_IO.statsLoad; OP_IO.statsLoad = async () => { n++; return f(); }; opPaint(); opPaint(); return new Promise(r => setTimeout(() => r(n), 300)); })) === 0 && await page.evaluate(() => /Не удалось посчитать статистику/.test(document.querySelector('#content-ag .op-wrap').textContent) && !!document.querySelector('#content-ag .op-wrap .btn-ghost')));
   await page.evaluate(DATA);
   await page.evaluate(() => { window.__st.tasks[0].projects = { name: '<img src=x onerror="window.__xss=1">Проект' }; OP.st = null; opPaint(); }); await settle();
-  ok('название проекта с html — текстом', !(await page.evaluate(() => window.__xss)) && (await page.evaluate(() => /<img/.test(document.querySelector('.op-st-bars:last-child').textContent))));
+  ok('название проекта с html — текстом', !(await page.evaluate(() => window.__xss)) && (await page.evaluate(() => /<img/.test(document.querySelector('.op-st-bars').textContent))));
 
+  await page.click('.op-st-go'); await settle();
+  ok('«Показать на доске» — доска с фильтром «Просрочено»', await page.evaluate(() => !!document.querySelector('#content-ag .op-board') && OP.flt === 'over' && /Просрочено/.test((document.querySelector('#content-ag .op-chip') || {}).textContent || '')));
+  await page.evaluate(() => opSetView('stats')); await settle();
   await page.setViewportSize({ width: 360, height: 900 }); await page.evaluate(() => { OP.st = null; opPaint(); }); await settle();
   ok('360 px: страница не шире экрана, таблица «По людям» листается внутри', await page.evaluate(() => document.documentElement.scrollWidth <= 360 && (() => { const w = document.querySelector('.op-st-tw'); return getComputedStyle(w).overflowX === 'auto'; })()));
   ok('без ошибок на странице', errs.length === 0, errs);
