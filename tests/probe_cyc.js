@@ -103,16 +103,39 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   });
   ok('резать нечем: ни своей прокрутки, ни потолка высоты',
     C.lists.length === 4 && C.lists.every(l => l.ov === 'visible' && l.max === 'none' && l.disp === 'block'), C.lists);
-  ok('видно восемь строк из девяти', C.total === 9 && C.shown === 8, C);
+  /* Девятая строка ждёт за «Ещё 1» и в документ не попадает: у большого
+     агентства таких спрятанных строк были тысячи — 36 тыс. узлов на каждое
+     открытие раздела. */
+  ok('видно восемь строк из девяти, девятая в документ не положена, пока не нажали «Ещё»', C.total === 8 && C.shown === 8, C);
   ok('под списком написано, сколько осталось', /Ещё\s*1/.test(C.more || ''), C.more);
 
   const D = await page.evaluate(() => {
     const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
     g.querySelector('.cyc-more').click();
     const rows = [...g.querySelectorAll('.cyc-r')];
-    return { shown: rows.filter(r => r.offsetParent !== null).length, more: !!g.querySelector('.cyc-more') };
+    return { shown: rows.filter(r => r.offsetParent !== null).length, more: !!g.querySelector('.cyc-more'),
+      nums: rows.map(r => (r.querySelector('.cyc-r-n') || {}).textContent).join(' ') };
   });
   ok('«Ещё» раскрывает список целиком и исчезает', D.shown === 9 && D.more === false, D);
+  ok('строки по порядку: 01 … 09', D.nums === '01 02 03 04 05 06 07 08 09', D.nums);
+  /* Анимация появления та же, что была при снятии display:none: cycRow с
+     задержкой номера строки — у девятой min(8,12)·30 = 240 мс. */
+  const DA = await page.evaluate(() => {
+    const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
+    const r = g.querySelectorAll('.cyc-r')[8], a = r && r.getAnimations()[0];
+    return { name: a && a.animationName, delay: r && r.style.animationDelay };
+  });
+  ok('девятая строка появляется той же анимацией: cycRow, задержка 240 мс', DA.name === 'cycRow' && DA.delay === '240ms', DA);
+  const DR = await page.evaluate(() => {
+    renderCycles();
+    const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
+    const before = g.querySelectorAll('.cyc-r').length;
+    g.querySelector('.cyc-more').click();
+    const rows = [...g.querySelectorAll('.cyc-r')];
+    return { before, after: rows.length, nums: rows.map(r => (r.querySelector('.cyc-r-n') || {}).textContent).join(' ') };
+  });
+  ok('после перерисовки снова 8 и «Ещё» даёт ровно девятую: 01 … 09, без повторов',
+    DR.before === 8 && DR.after === 9 && DR.nums === '01 02 03 04 05 06 07 08 09', DR);
 
   console.log('\n[C] доля показана один раз и считается от суммы списка');
   const E = await page.evaluate(() => {
@@ -167,10 +190,11 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   await page.waitForTimeout(200);
   const I = await page.evaluate(() => {
     const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
+    const more = g.querySelector('.cyc-more'); if (more) more.click();   // девятая строка — за «Ещё»
     return { head: (g.querySelector('.cyc-lh-x') || {}).textContent || '',
       inRows: g.querySelectorAll('.cyc-r .cyc-pchip').length };
   });
-  ok('проектов несколько — метка возвращается в строки, из заголовка уходит',
+  ok('проектов несколько — метка возвращается в строки (все 9), из заголовка уходит',
     I.head === '' && I.inRows === 9, I);
 
   console.log('\n[F] переход по строке остался');
