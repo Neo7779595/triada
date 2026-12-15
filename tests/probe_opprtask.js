@@ -41,7 +41,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       due: t(m.querySelector('#dpw-op-tw-due .dp-val')) || t(m.querySelector('.op-tw-dt .op-tw-fld')), more: !!m.querySelector('.op-tw-more'),
       ok: t(m.querySelector('.op-tw-ok')), rvb: Array.from(m.querySelectorAll('.op-tw-rvbox .op-btn')).map(t), btns: Array.from(m.querySelectorAll('.op-tw-foot .op-btn')).map(t), tg: !!m.querySelector('#op-tw-tg'),
       rec: !!m.querySelector('#op-tw-rec'), vis: !!m.querySelector('[aria-label="Кто видит"]'), dir: !!m.querySelector('#op-tw-dir'),
-      atts: Array.from(m.querySelectorAll('.op-tw-att')).map(t), addAtt: !!m.querySelector('.op-tw-attb'), notes: Array.from(m.querySelectorAll('.op-tw-note')).map(t) }; });
+      addSub: !!m.querySelector('.op-tw-add'), atts: Array.from(m.querySelectorAll('.op-tw-att')).map(t), addAtt: !!m.querySelector('.op-tw-attb'), notes: Array.from(m.querySelectorAll('.op-tw-note')).map(t) }; });
   const toasts = () => page.evaluate(() => (window.__toasts || []).join('|'));
 
   console.log('[A] владелец открыл задачу проекта');
@@ -102,18 +102,33 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(250);
   const g = await calls('projPatch');
   ok('уходит только подзадачи (2 из 3 сделаны) — то, что база разрешает ответственному', g.length === 1 && JSON.stringify(Object.keys(g[0][2])) === '["subtasks"]' && g[0][2].subtasks.filter(x => x.done).length === 2, g);
+  /* база отказала — окно остаётся, понятная причина, на карточке ничего не поменялось */
+  await page.evaluate(() => { window.__pp0 = OP_IO.projPatch; OP_IO.projPatch = async () => { throw new Error('assignee_can_only_change_status_and_timers'); }; });
+  await open('t4'); await page.click('#op-tw .op-tw-ck >> nth=2'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(250);
+  w = await tw();
+  ok('база не приняла — окно открыто, «Сохранить» снова доступна, подсказка «Вам можно менять подзадачи и колонку…»',
+    w && w.ok === 'Сохранить' && !(await page.evaluate(() => document.querySelector('#op-tw .op-tw-ok').disabled)) && (await toasts()) === 'Вам можно менять подзадачи и колонку — остальное правит ведущий проекта', { w, t: await toasts() });
+  ok('в задаче остались 2 из 3 сделанных', (await page.evaluate(() => opTaskById('t4').subtasks.filter(x => x.done).length)) === 2);
+  await page.evaluate(() => { OP_IO.projPatch = window.__pp0; opTwClose(); });
 
   console.log('\n[H] чужая задача — только смотреть');
   /* t6 — DeTroyd System, ответственный Нур-Ислам; Мираншах в ней не участвует (в t3 его добавили в [B]) */
   await open('t6'); w = await tw();
   ok('Мираншах в t6 (не его, проект не ведёт): всё выключено, «Закрыть» вместо «Сохранить», «Открыть в проекте» есть',
-    w && w.titleDis && !w.ok && w.subDis !== false && w.colDis && w.btns.indexOf('Закрыть') >= 0 && w.btns.indexOf('Открыть в проекте') >= 0, w);
+    w && w.titleDis && !w.ok && !w.addSub && w.colDis && w.btns.indexOf('Закрыть') >= 0 && w.btns.indexOf('Открыть в проекте') >= 0, w);
   await page.evaluate(() => opTwClose());
 
   console.log('\n[I] ведущий проекта — всё');
   await as({ id: 'u3', full_name: 'Худойберди', role: 'member', is_pm: true, agency_id: 'AG' });
   await open('t4'); w = await tw();
   ok('Худойберди ведёт DeTroyd Smart — в t4 (не его) правит название, этап, ответственных', w && !w.titleDis && !w.stageDis && w.more && w.ok === 'Сохранить', w);
+  await page.evaluate(() => opTwClose());
+  await open('t8'); w = await tw();
+  ok('Худойберди — PM и ведёт DeTroyd Smart: по t8 на проверке решает сам', w && JSON.stringify(w.rvb) === '["Вернуть в работу","Утвердить"]', w && w.rvb);
+  await page.evaluate(() => opTwClose());
+  await as({ id: 'u3', full_name: 'Худойберди', role: 'member', agency_id: 'AG' });
+  await open('t8'); w = await tw();
+  ok('ведёт проект, но не PM — решения нет (review_decide не пустит), только подсказка', w && w.rvb.length === 0 && w.notes.some(n => /Статус меняет/.test(n)), w);
   await page.evaluate(() => opTwClose());
 
   console.log('\n[J] на утверждении — решение в окне, как у дела агентства');
@@ -122,6 +137,22 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('t8 на проверке (проект): «Утвердить» и «Вернуть в работу» у владельца', w && JSON.stringify(w.rvb) === '["Вернуть в работу","Утвердить"]', w && w.rvb);
   await reset(); await page.click('#op-tw .op-tw-rvbox .op-btn:has-text("Утвердить")'); await page.waitForTimeout(250);
   ok('«Утвердить» — review_decide по t8', JSON.stringify((await calls('decide')).map(c => c.slice(1, 3))) === '[["t8","approve"]]');
+  const nv = (await calls('notify')).map(c => [c[1], c[2], c[3].project_name, c[3].status]);
+  ok('Мираншаху (ответственный t8) — решение с названием проекта «DeTroyd Smart»', JSON.stringify(nv) === '[["u2","review_verdict","DeTroyd Smart","approved"]]', nv);
+
+  console.log('\n[L] право «Проекты · правка» — всё, как у ведущего');
+  await as({ id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' });
+  await page.evaluate(() => { window.agCanEdit = (m) => m === 'projects'; });
+  await open('t6'); w = await tw();
+  ok('Мираншах с правом на проекты — в t6 (DeTroyd System, не его) правит название и ответственных', w && !w.titleDis && w.more && w.ok === 'Сохранить', w);
+  await page.evaluate(() => { opTwClose(); window.agCanEdit = () => false; });
+  await as({ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' });
+
+  console.log('\n[K] завершённый проект — только смотреть');
+  /* t11 — проект p4 в архиве, ответственный Нур-Ислам */
+  await open('t11'); w = await tw();
+  ok('t11 (проект в архиве): у владельца всё выключено, «Закрыть», «Открыть в проекте» есть', w && w.titleDis && !w.ok && w.colDis && w.btns.indexOf('Закрыть') >= 0 && w.btns.indexOf('Открыть в проекте') >= 0, w);
+  await page.evaluate(() => opTwClose());
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

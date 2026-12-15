@@ -55453,7 +55453,7 @@ const OP_ERR={planner_directions_name_uq:'Такое направление уж
   planner_task_not_found:'Задача не найдена — обновите страницу',planner_direction_wrong:'Направление не найдено — обновите страницу',
   project_out_of_scope:'Этот проект вам не доступен',project_not_found:'Проект не найден',wrong_agency:'Проект другого агентства',stage_wrong_project:'Этот этап из другого проекта',
   assignee_wrong_agency:'Исполнитель не из вашей команды',planner_review_done:'По задаче уже решили — обновите страницу',
-  planner_review_client:'Это утверждение у клиента — решает он в своём кабинете',task_file_foreign:'Вложить можно свой файл или файл задачи, которую вы видите',no_edit_permission:'Нет прав на эту задачу',assignee_can_only_change_status_and_timers:'Исполнитель меняет только статус и время'};
+  planner_review_client:'Это утверждение у клиента — решает он в своём кабинете',task_file_foreign:'Вложить можно свой файл или файл задачи, которую вы видите',no_edit_permission:'Нет прав на эту задачу',assignee_can_only_change_status_and_timers:'Вам можно менять подзадачи и колонку — остальное правит ведущий проекта'};
 function opErr(e){ const m=String((e&&(e.message||e.details))||e||''); const k=Object.keys(OP_ERR).find(x=>m.indexOf(x)>=0); return k?OP_ERR[k]:'Не получилось: '+(m.slice(0,140)||'ошибка'); }
 function opToast(e){ if(typeof toast==='function') toast(opErr(e)); }
 function opMe(){ return (window.tMe&&window.tMe())||{}; }
@@ -56626,8 +56626,8 @@ function opStaff(){ return OP.team.filter(p=>!p.archived_at&&(p.role==='agency_o
 function opName(id){ const p=opPerson(id); return String((p&&p.full_name)||'Сотрудник'); }
 /* проекты, где можно ставить задачи, — по тем же правилам, что create_project_task: руководитель, ведущий,
    право «Проекты → Редактирование»; видимость и архив — как в кабинете (agActiveProjects) */
-function opProjects(){ const me=String(opMe().id||''), all=opMgr()||(typeof agCanEdit==='function'&&agCanEdit('projects'));
-  return (OP_IO.projects()||[]).filter(p=>all||String(p.lead_id||'')===me||(Array.isArray(p.leads)&&p.leads.map(String).indexOf(me)>=0))
+function opProjects(){ const all=opMgr()||(typeof agCanEdit==='function'&&agCanEdit('projects'));
+  return (OP_IO.projects()||[]).filter(p=>all||opPrLead({project_id:p.id}))
     .map(p=>({id:String(p.id),name:String(p.name||'Проект')})).sort((a,b)=>a.name.localeCompare(b.name,'ru')); }
 function opDirs(){ return OP.dirs.filter(d=>!d.archived_at).map(d=>({id:String(d.id),name:String(d.name)})); }
 function opDateLbl(d,tm,wd){ if(!d) return ''; const x=new Date(String(d).slice(0,10)+'T12:00:00');
@@ -56792,21 +56792,25 @@ function opTwOpen(id,colId,o){ o=o||{};
     o.host.id='op-tw'; o.host.className='pl-set op-cw op-tw op-tw-in'; o.host.setAttribute('role','region'); o.host.setAttribute('aria-label','Новая задача'); o.host.innerHTML=opTwHTML(); }
   else pd2Open('<div class="modal pl-set op-cw op-tw" id="op-tw" role="dialog" aria-modal="true" aria-label="'+(t?'Задача':'Новая задача')+'">'+opTwHTML()+'</div>');
   if(pr) opTwStages(OP.tw,OP.tw.proj);
-  const f=document.getElementById('op-tw-title'); if(f&&!f.disabled) f.focus(); }
+  const m=document.getElementById('op-tw'), f=m&&m.querySelector('#op-tw-title:not([disabled]),button:not([disabled]):not(.op-tw-x),select:not([disabled])'); if(f) f.focus(); }
 function opTwTask(){ const w=OP.tw; return w&&w.id?OP.tasks.find(x=>String(x.id)===String(w.id))||null:null; }
 /* кто что может в окне — то же, что проверяет база; экран только не предлагает невозможного */
-/* править задачу (окно, подзадачи на карточке): участник, автор, проверяющий, руководитель; на утверждении — только руководитель и проверяющий */
+/* править задачу (окно, подзадачи на карточке). Дело агентства: участник, автор, проверяющий, руководитель; на утверждении — только руководитель и проверяющий.
+   Задача проекта — как update_project_task: руководитель, ведущий, право «Проекты · правка»; ответственный — пока не на утверждении */
 function opCanEdit(t){ const me=String(opMe().id||''), mgr=opMgr(); if(!t) return true;
-  if(t.project_id) return opPrFull(t)||(opWho(t).indexOf(me)>=0&&t.status!=='review');   /* задача проекта — как update_project_task: правка или ответственный */
+  if(t.project_id) return !opArchived(t)&&(opPrFull(t)||(opWho(t).indexOf(me)>=0&&t.status!=='review'));   /* задача проекта — как update_project_task: правка или ответственный; завершённый проект — только смотреть */
   const part=mgr||String(t.created_by||'')===me||opWho(t).indexOf(me)>=0||String(t.review_by||'')===me;
   return part&&(t.status!=='review'||mgr||String(t.review_by||'')===me); }
 /* задачу проекта целиком правят руководитель, ведущий проекта и право «Проекты · правка»; ответственный — подзадачи и колонку */
-function opPrFull(t){ const me=String(opMe().id||''), p=(OP_IO.projects()||[]).find(x=>String(x.id)===String(t.project_id));
-  return opMgr()||(typeof agCanEdit==='function'&&!!agCanEdit('projects'))||(!!p&&(String(p.lead_id||'')===me||(Array.isArray(p.leads)&&p.leads.map(String).indexOf(me)>=0))); }
+function opPrLead(t){ const me=String(opMe().id||''), p=(OP_IO.projects()||[]).find(x=>String(x.id)===String(t.project_id));
+  return !!p&&(String(p.lead_id||'')===me||(Array.isArray(p.leads)&&p.leads.map(String).indexOf(me)>=0)); }
+function opPrFull(t){ return opMgr()||(typeof agCanEdit==='function'&&!!agCanEdit('projects'))||opPrLead(t); }
 function opTwCan(){ const w=OP.tw, t=opTwTask(), me=String(opMe().id||''), mgr=opMgr();
   const inRv=!!t&&t.status==='review';
   if(t&&t.project_id){ const full=opPrFull(t), cli=t.review_kind==='client';
-    return {pr:true,full,edit:opCanEdit(t),who:full,vis:false,del:false,decide:inRv&&!cli&&(full||String(t.review_by||'')===me),inRv,cli}; }
+    /* решает — как review_decide: проверяющий, владелец, директор или PM, который ведёт проект */
+    return {pr:true,full:full&&!opArchived(t),edit:opCanEdit(t),who:full&&!opArchived(t),vis:false,del:false,
+      decide:inRv&&!cli&&!opArchived(t)&&(mgr||String(t.review_by||'')===me||(!!opMe().is_pm&&opPrLead(t))),inRv,cli}; }
   return {full:true,edit:opCanEdit(t),who:w.kind==='pr'||opAsg(),vis:!t||mgr||String(t.created_by||'')===me,
     del:!!t&&(mgr||String(t.created_by||'')===me),decide:inRv&&(mgr||String(t.review_by||'')===me),inRv}; }
 function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
@@ -56847,7 +56851,8 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
   const kindBox=pr
     ?'<div class="op-tw-g">'+(ex||projs.length?opTwSelHTML('op-tw-proj','Проект',w.proj,ex?[[w.proj,String(t.projects&&t.projects.name||'Проект')]]:projs.map(p=>[p.id,p.name]),'opTwProj(this.value)',ex)
         :'<div class="op-tw-note">Нет проектов, где вам можно ставить задачи</div>')
-      +(ex||projs.length?opTwSelHTML('op-tw-stage','Этап · необязательно',w.stage,[['','Без этапа']].concat(w.stages.filter(s=>s.status!=='done'||String(s.id)===String(w.stage)).map(s=>[String(s.id),String(s.name||'Этап')])),'OP.tw.stage=this.value',lim||!w.proj):'')
+      +(ex||projs.length?opTwSelHTML('op-tw-stage','Этап · необязательно',w.stage,[['','Без этапа']].concat(w.stages.filter(s=>s.status!=='done'||String(s.id)===String(w.stage)).map(s=>[String(s.id),String(s.name||'Этап')]),
+        w.stage&&!w.stages.some(s=>String(s.id)===String(w.stage))?[[w.stage,'Этап…']]:[]),'OP.tw.stage=this.value',lim||!w.proj):'')
       +'</div>'
     :'<div class="op-tw-g">'+opTwSelHTML('op-tw-dir','Направление',w.dir,[['','Без направления']].concat(opDirs().map(d=>[d.id,d.name])),'OP.tw.dir=this.value',ro)
       +'<div class="op-tw-f"><span class="op-tw-lb">Кто видит</span><div class="op-seg op-tw-seg" role="group" aria-label="Кто видит">'
@@ -56974,8 +56979,8 @@ async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
     else await opTwUpdate(w,title);
     if(OP.tw===w) opTwClose(); opPaint();
   }catch(e){ if(String(e&&e.message)!=='op_shown') opToast(e); if(OP.tw===w){ w.busy=false; opTwPaint(); } } }
-/* правка дела агентства: уходит только изменённое — чужие правки других полей не затираем */
 const opTwSubsOf=l=>l.filter(x=>String(x.title||'').trim()).map(x=>Object.assign({},x,{title:String(x.title).trim(),done:!!x.done}));   /* id и прочие поля подзадачи — как были */
+/* правка дела агентства: уходит только изменённое — чужие правки других полей не затираем */
 async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) throw new Error('planner_task_not_found');
   if(t.project_id) return opTwUpdPr(w,t,title);
   const me=String(opMe().id||''), p={}, eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b), tx=v=>String(v||'').trim()||null, subsOf=opTwSubsOf;
@@ -57021,9 +57026,10 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status, own=new Set(Object.keys(p));
   if(moved){ const miss=opGateMiss(t,c,{due_date:('due_date' in p?p.due_date:t.due_date)||null,subtasks:opTwSubsOf(w.subs),direction_id:t.direction_id||null},false,opCol(t.board_column_id),own);
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
-  if(own.size){ await OP_IO.projPatch(t.id,p); Object.assign(t,p); opPrSync(t,p); }
+  if(own.size){ await OP_IO.projPatch(t.id,p); Object.assign(t,p); Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{}); }   /* открытый проект видит правку сразу */
   const was=t.board_column_id;
-  if(moved&&c.status==='review'&&t.status!=='review'){ opTwClose(); opPaint(); await opRvAsk(t,c,opPosBefore(c.id,null,t.id)); return; }   /* поля уже сохранены; проверяющего — как переносом */
+  if(moved&&c.status==='review'&&t.status!=='review'){ await opTwDaySave(w,t); if(OP.tw!==w) return;   /* окно закрыли, пока писали, — выбор проверяющего не навязываем */
+    opTwClose(); opPaint(); if(own.size&&typeof toast==='function') toast('Сохранено'); await opRvAsk(t,c,opPosBefore(c.id,null,t.id)); return; }   /* поля сохранены; проверяющего — как переносом */
   let n=t;
   if(moved&&!sameSt){ await OP_IO.moveProject(Object.assign({},t),c.status); await opLoadTasks(); n=opTaskById(t.id)||t;
     const first=OP.cols.find(x=>x.status===c.status); if(first&&String(first.id)!==String(c.id)&&String(n.board_column_id||'')!==String(c.id)){ const r=await OP_IO.place(n.id,c.id,null); n.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) n.board_pos=r.board_pos; } }
@@ -57031,8 +57037,6 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
   opMvNote(n,was); if(moved) await opAuRun(n,was,n.board_column_id,own);
   await opTwDaySave(w,n);
   if(typeof toast==='function') toast('Сохранено'); }
-/* открытый проект держит свою копию задач — правка из Планёрки видна в нём сразу */
-function opPrSync(t,p){ const pj=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(t.project_id)), x=pj&&(pj._tasks||[]).find(y=>String(y.id)===String(t.id)); if(x) Object.assign(x,JSON.parse(JSON.stringify(p))); }
 /* окно закрываем, только если на экране всё ещё оно: за время сохранения его могли закрыть и открыть другое */
 function opTwClose(){ const w=OP.tw, m=document.getElementById('op-tw');
   if(w&&w.mount){ OP.tw=null; if(m){ m.removeAttribute('id'); m.innerHTML=''; } if(typeof w.mount.done==='function') w.mount.done(w.made||null); return; }   /* внутри другого окна — назад к нему */
@@ -57041,7 +57045,7 @@ function opTwClose(){ const w=OP.tw, m=document.getElementById('op-tw');
 async function opTwDay(){ const w=OP.tw; if(!w) return;
   if(w.id&&!opTwCan().edit){ await opDayToggle(w.id); if(OP.tw===w){ w.inDay=opInDay(w.id); w.orig.inDay=w.inDay; opTwPaint(); } return; }
   w.inDay=!w.inDay; opTwPaint(); }
-/* решение по делу на утверждении — review_decide, те же правила, что в проекте и в Telegram */
+/* решение по делу или задаче проекта на утверждении — review_decide, те же правила, что в проекте и в Telegram */
 async function opTwDecide(v){ const w=OP.tw, t=opTwTask(); if(!w||!t||w.busy) return; w.busy=true; opTwPaint();
   try{ const r=await OP_IO.decide(t.id,v,String(w.note||'').trim()||null);
     if(!r||r.ok===false) throw new Error({forbidden:'planner_review_forbidden',not_in_review:'planner_review_done',not_found:'planner_task_not_found',
@@ -57049,7 +57053,8 @@ async function opTwDecide(v){ const w=OP.tw, t=opTwTask(); if(!w||!t||w.busy) re
     if(typeof toast==='function') toast(v==='approve'?'Утверждено — задача в «Готово»':'Вернули в работу');
     const to=opWho(t).filter(x=>x!==String(opMe().id||''));
     for(const aid of to){ try{ await OP_IO.notify(aid,'review_verdict',{by:(typeof _tgBy==='function'?_tgBy():''),task_id:t.id,title:t.title||'Задача',status:v==='approve'?'approved':'changes',
-      comment:String(w.note||'').trim(),project_name:'Агентство'+(opDir(t.direction_id)?' · '+opDir(t.direction_id).name:''),link:location.origin+'/'}); }catch(_){} }
+      comment:String(w.note||'').trim(),project_name:t.project_id?String(t.projects&&t.projects.name||'Проект'):'Агентство'+(opDir(t.direction_id)?' · '+opDir(t.direction_id).name:''),link:location.origin+'/'}); }catch(_){} }
+    if(t.project_id) Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{});
     if(OP.tw===w) opTwClose(); await opLoadTasks(); opPaint();
   }catch(e){ opToast(e); if(OP.tw===w){ w.busy=false; opTwPaint(); } } }
 async function opTwDel(){ const w=OP.tw; if(!w||!w.id||w.busy) return; if(!w.del){ w.del=true; opTwPaint(); return; }
