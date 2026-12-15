@@ -6,7 +6,7 @@
 // агентства проекта, который этот проект видит. Публичного ключа сайта мало.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { authorize, bearer, sameStr, denyText } from "./auth.mjs";
+import { authorize, bearer, sameStr, denyText, cleanData, LIMIT_HOUR } from "./auth.mjs";
 
 const PLATFORM_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -19,7 +19,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const esc = (s: any) => String(s ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
+const esc = (s: any) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]!));   /* кавычка — ради href: с ней Telegram отклонил бы всё сообщение */
 const MM = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 function fmtDate(iso: string) { try { const d = new Date(iso); return d.getDate() + " " + MM[d.getMonth()]; } catch { return iso; } }
 function bar(pct: number) { const n = Math.max(0, Math.min(10, Math.round(pct / 10))); return "▰".repeat(n) + "▱".repeat(10 - n); }
@@ -112,8 +112,9 @@ serve(async (req) => {
 
   let body: any;
   try { body = await req.json(); } catch { return J({ ok: false, error: "bad json" }, 400); }
-  const { project_id, event_type, data = {} } = body;
-  if (!project_id || !event_type) return J({ ok: false, error: "project_id и event_type обязательны" }, 400);
+  const { project_id, event_type } = body || {};
+  const data = cleanData(body && "data" in body ? body.data : {});
+  if (!project_id || !event_type || !data) return J({ ok: false, error: "project_id, event_type и data-объект обязательны" }, 400);
 
   /* Кто зовёт: служба по ключу service_role или пользователь по своему токену входа. */
   const token = bearer(req.headers.get("authorization"));
@@ -123,7 +124,7 @@ serve(async (req) => {
     try {
       const { data: u } = await sb.auth.getUser(token);
       if (u?.user?.id) {
-        const { data: cp } = await sb.from("profiles").select("id,role,agency_id,archived_at").eq("id", u.user.id).maybeSingle();
+        const { data: cp } = await sb.from("profiles").select("id,role,agency_id,archived_at,is_director").eq("id", u.user.id).maybeSingle();
         if (cp) caller = { kind: "user", ...cp };
       }
     } catch (_) { caller = null; }
@@ -131,20 +132,30 @@ serve(async (req) => {
   if (!caller) return J({ ok: false, error: denyText("unauthorized") }, 401);
 
   const { data: proj } = await sb.from("projects").select("id,name,agency_id,tg_chat_id,tg_settings").eq("id", project_id).maybeSingle();
-  /* Видит ли вызывающий этот проект — спрашиваем базу его же правами (RLS projects): область проектов, архив, клиенты. */
-  let seen = caller.kind === "service";
-  if (!seen && proj) {
+  /* Видит ли вызывающий этот проект и работает ли с проектами — спрашиваем базу его же правами
+     (RLS projects — агентство и область проектов; can_view / can_edit). Спрашиваем всегда, есть проект или нет. */
+  let seen = caller.kind === "service", works = seen;
+  if (caller.kind === "user") {
     try {
       const asUser = createClient(SB_URL, SB_ANON_KEY, { auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + token } } });
-      const { data: vis } = await asUser.from("projects").select("id").eq("id", project_id).maybeSingle();
-      seen = !!vis;
-    } catch (_) { seen = false; }
+      const [vis, cv, ce] = await Promise.all([
+        asUser.from("projects").select("id").eq("id", project_id).maybeSingle(),
+        asUser.rpc("can_view", { mod: "projects" }), asUser.rpc("can_edit", { mod: "projects" })]);
+      seen = !!proj && !!vis.data;
+      works = ["agency_owner", "superadmin"].includes(String(caller.role)) || !!caller.is_director || cv.data === true || ce.data === true;
+    } catch (_) { seen = false; works = false; }
   }
   /* Нет проекта и чужой проект — один и тот же отказ: не подсказываем, какие id существуют. */
-  const az = authorize(caller, proj, event_type, seen);
+  const az = authorize(caller, proj, event_type, seen, works);
   if (!az.ok) return J({ ok: false, error: denyText(az.why) }, az.why === "unauthorized" ? 401 : 403);
   if (!proj) return J({ ok: false, error: "project not found" }, 404);
   if (!proj.tg_chat_id) return J({ ok: false, skipped: "группа не привязана" });
+  /* частота: не больше LIMIT_HOUR сообщений в час от одного человека в группу проекта */
+  if (caller.kind === "user") {
+    const { count } = await sb.from("telegram_outbox").select("id", { count: "exact", head: true })
+      .eq("project_id", project_id).eq("payload->>sent_by", String(caller.id)).gte("created_at", new Date(Date.now() - 3600e3).toISOString());
+    if ((count || 0) >= LIMIT_HOUR) return J({ ok: false, error: denyText("too many") }, 429);
+  }
 
   const settings = proj.tg_settings || {};
   if (event_type !== "test" && settings[event_type] === false) return J({ ok: false, skipped: "событие выключено в настройках" });

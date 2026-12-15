@@ -24,7 +24,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const cli = { kind: 'user', id: 'c1', role: 'client', agency_id: 'AG1', archived_at: null };
   const sup = { kind: 'user', id: 's1', role: 'superadmin', agency_id: null, archived_at: null };
   const p1 = { id: 'p1', agency_id: 'AG1' }, p2 = { id: 'p2', agency_id: 'AG2' };
-  const az = (c, p, e, seen) => A.authorize(c, p, e, seen);
+  const az = (c, p, e, seen, works) => A.authorize(c, p, e, seen, works === undefined ? true : works);
   const CAB = ['stage_start', 'stage_done', 'project_done', 'brief_ready', 'content_ready', 'report_published', 'task_review', 'test'];
 
   console.log('[A] служба и вход');
@@ -38,6 +38,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[B] сотрудник и владелец');
   ok('свой видимый проект — все 8 событий кабинета', CAB.every(e => az(mem, p1, e, true).ok && az(own, p1, e, true).ok));
   ok('свой, но не видит (вне области проектов) — отказ', az(mem, p1, 'task_review', false).why === 'forbidden');
+  ok('видит проект, но с проектами не работает (только право на финансы) — отказ', az(mem, p1, 'task_review', true, false).why === 'forbidden');
   ok('проект чужого агентства — отказ, даже если видимость вернулась', az(own, p2, 'task_review', true).why === 'forbidden');
   ok('напоминание о сроке — только служба', az(own, p1, 'deadline_soon', true).why === 'forbidden' && az(own, p1, 'deadline_overdue', true).why === 'forbidden');
   ok('суперадмин — любое агентство', az(sup, p2, 'task_review', true).ok);
@@ -45,11 +46,20 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[C] клиент');
   ok('клиент в группу своего проекта не пишет', az(cli, p1, 'task_review', true).why === 'forbidden' && az(cli, p1, 'test', true).why === 'forbidden');
 
-  console.log('[D] разбор ключа');
+  console.log('[D] кнопки ведут только в платформу');
+  const cd = A.cleanData({ title: 'План', link: 'https://detroyd.com/?p=1', cab: 'https://evil.example/login', items: [{ name: 'Макет', url: 'https://www.figma.com/x' }] });
+  ok('link на detroyd.com остаётся, cab на чужой сайт — убран, материалы — как есть', cd.link === 'https://detroyd.com/?p=1' && !('cab' in cd) && cd.items[0].url === 'https://www.figma.com/x', cd);
+  ok('свои адреса: detroyd.com, www, triada-phi.vercel.app, превью triada на Vercel; чужие — нет',
+    ['https://www.detroyd.com/a', 'https://triada-phi.vercel.app/?p=1', 'https://triada-gycgg95l6-detroydprojects.vercel.app/?ap=1', 'https://triada-detroydprojects.vercel.app/']
+      .every(A.ownLink) && !['http://detroyd.com/', 'https://detroyd.com.evil.example/', 'https://evil-detroydprojects.vercel.app/', 'https://x@detroyd.com/', 'javascript:alert(1)'].some(A.ownLink));
+  ok('data не объект — null (запрос отклоняется)', A.cleanData(null) === null && A.cleanData(5) === null && A.cleanData([1]) === null && A.cleanData({}) !== null);
+  ok('за час — не больше 30 сообщений от одного человека в группу', A.LIMIT_HOUR === 30);
+
+  console.log('[E] разбор ключа');
   ok('Bearer — токен', A.bearer('Bearer abc.def') === 'abc.def' && A.bearer('Basic x') === '' && A.bearer('') === '');
   ok('сравнение ключа — только точное совпадение', A.sameStr('k1', 'k1') && !A.sameStr('k1', 'k2') && !A.sameStr('', '') && !A.sameStr('k1', 'k10'));
 
-  console.log('[E] кабинет зовёт tg-send токеном входа');
+  console.log('[F] кабинет зовёт tg-send токеном входа');
   const b = await chromium.launch();
   const page = await (await b.newContext()).newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));

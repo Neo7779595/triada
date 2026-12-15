@@ -7,14 +7,31 @@
 // агентства. Теперь:
 //   * служба (ключ service_role) — любое известное событие;
 //   * вошедший сотрудник (владелец, сотрудник, суперадмин) — по проекту своего
-//     агентства, который он видит (видимость считает база, RLS projects), кроме
-//     напоминаний о сроке — их шлёт только служба;
-//   * клиент, уволенный, без роли, без профиля, без входа — отказ.
+//     агентства, который он видит (видимость считает база, RLS projects) и с
+//     которым работает (владелец, директор, право смотреть или править проекты:
+//     одного права на финансы мало), кроме напоминаний о сроке — их шлёт служба;
+//   * клиент, уволенный, без роли, без профиля, без входа — отказ;
+//   * кнопки «Откройте в платформе» / «Посмотреть и согласовать» — только на
+//     адреса самой платформы (fixLink), чтобы бот агентства не вёл на чужой сайт;
+//   * не больше LIMIT_HOUR сообщений в час от одного человека в группу проекта.
 
 export const KNOWN = new Set(["stage_start", "stage_done", "project_done", "brief_ready", "content_ready",
   "deadline_soon", "deadline_overdue", "report_published", "task_review", "test"]);
 export const SERVICE_ONLY = new Set(["deadline_soon", "deadline_overdue"]);
 export const STAFF_ROLES = new Set(["agency_owner", "member", "superadmin"]);
+export const LIMIT_HOUR = 30;
+/* адреса платформы: прод и превью этого проекта на Vercel */
+const OWN_HOST = /^(?:www\.)?detroyd\.com$|^triada-phi\.vercel\.app$|^triada(?:-[a-z0-9-]+)?-detroydprojects\.vercel\.app$/i;   /* домены проекта в Vercel */
+export function ownLink(u) {
+  try { const x = new URL(String(u || "")); return x.protocol === "https:" && OWN_HOST.test(x.hostname) && !x.username && !x.password; } catch { return false; }
+}
+/* data — объект; link и cab — только свои адреса, иначе без кнопки */
+export function cleanData(d) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+  const out = { ...d };
+  for (const k of ["link", "cab"]) if (k in out && !ownLink(out[k])) delete out[k];
+  return out;
+}
 
 /* Сравнение за постоянное время (для ключа службы). */
 export function sameStr(a, b) {
@@ -31,8 +48,9 @@ export function bearer(h) {
 }
 
 /* caller: {kind:"service"} | {kind:"user", id, role, agency_id, archived_at} | null
-   project: {id, agency_id} | null; seen — проект виден вызывающему под его правами */
-export function authorize(caller, project, eventType, seen) {
+   project: {id, agency_id} | null; seen — проект виден вызывающему под его правами;
+   works — работает с проектами (владелец, директор, право projects.view/edit) */
+export function authorize(caller, project, eventType, seen, works) {
   if (!KNOWN.has(String(eventType))) return { ok: false, why: "unknown event" };
   if (caller && caller.kind === "service") return { ok: true };
   if (!caller || caller.kind !== "user" || !caller.id) return { ok: false, why: "unauthorized" };
@@ -43,12 +61,13 @@ export function authorize(caller, project, eventType, seen) {
   if (!project || !project.id) return { ok: false, why: "forbidden" };
   const sameAgency = !!caller.agency_id && String(caller.agency_id) === String(project.agency_id || "");
   if (role !== "superadmin" && !sameAgency) return { ok: false, why: "forbidden" };
-  if (!seen) return { ok: false, why: "forbidden" };
+  if (!seen || !works) return { ok: false, why: "forbidden" };
   return { ok: true };
 }
 
 /* Текст отказа — по-русски: его видит человек в кабинете. */
 export function denyText(why) {
   return why === "unauthorized" ? "войдите в кабинет заново — сообщение не ушло"
-       : why === "unknown event" ? "неизвестное событие" : "нет прав писать в группу этого проекта";
+       : why === "unknown event" ? "неизвестное событие"
+       : why === "too many" ? "слишком много сообщений в группу за час — попробуйте позже" : "нет прав писать в группу этого проекта";
 }
