@@ -233,6 +233,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[В] вид');
   ok('числа набраны Onest', D && /^"?Onest/.test(D.font), D && D.font);
   ok('кругов нет', D && D.circles.length === 0, D && D.circles);
+  const AV = await page.evaluate(async () => { const p = PROJECTS.find(x => String(x.id) === 'AP'); if (!p) return 'нет APOLO'; p.logoUrl = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
+    window._FN2TAB = 'dash'; renderFinance(); await new Promise(z => setTimeout(z, 30));
+    return Array.from(document.querySelectorAll('#fn2-panel .fnv-proj tbody tr[data-n]')).map(tr => { const a = tr.querySelector('.fnv-av'); return a ? (a.querySelector('img') ? 'img' : a.textContent.trim()) : '?'; }).join('|'); });
+  ok('[П] у проекта с логотипом — логотип: Chaqqon «C», APOLO — логотип, MATRAS «M»', AV === 'C|img|M', AV);
   ok('ошибок на странице нет', errs.length === 0, errs.slice(0, 3));
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

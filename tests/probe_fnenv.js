@@ -234,7 +234,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.FINE = []; renderFinance();
     out.empty = Array.from(r.querySelectorAll('.fnv-denvs .fnv-note button')).map(b => b.textContent).join('|');
     document.getElementById('app-ag').classList.add('on');   /* измерять можно только на экране: показываем кабинет агентства */
-    { const eb = r.querySelector('.fnv-denvs .fnv-note .fnv-eb'), deg = r.querySelector('.fnv-denvs .fnv-deg'), tx = r.querySelector('.fnv-denvs .fnv-note b'), g = parseFloat(getComputedStyle(deg).rowGap);
+    { const eb = r.querySelector('.fnv-denvs .fnv-note .fnv-eb'), deg = r.querySelector('.fnv-denvs .fnv-deg'), tx = (() => { const rg = document.createRange(), nt = r.querySelector('.fnv-denvs .fnv-note'); rg.setStartBefore(nt.firstChild); rg.setEndBefore(eb); return rg; })(), g = parseFloat(getComputedStyle(deg).rowGap);
       out.gap = { below: Math.round(deg.getBoundingClientRect().top - eb.getBoundingClientRect().bottom), above: Math.round(eb.getBoundingClientRect().top - tx.getBoundingClientRect().bottom), g }; }
     window._FN2TAB = 'dash';
     return out;
