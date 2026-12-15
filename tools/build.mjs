@@ -37,12 +37,12 @@ const EXPECT = { js: 3, css: 1 };
 // (на Vercel этих папок в сборке нет, а при локальной сборке — есть).
 const SKIP = new Set(['dist', 'tools', 'node_modules', 'tests', 'supabase', 'CLAUDE.md']);
 
-if (OUT === ROOT || ROOT.startsWith(OUT + sep)) throw new Error('Папка результата не может быть корнем репозитория или папкой над ним');
+if (OUT === ROOT || ROOT.startsWith(OUT.endsWith(sep) ? OUT : OUT + sep)) throw new Error('Папка результата не может быть корнем репозитория или папкой над ним');
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 for (const name of readdirSync(ROOT)) {
-  // файлы с точкой (.gitignore, .vercelignore, .env…) сайту не нужны
-  if (SKIP.has(name) || name.startsWith('.') || join(ROOT, name) === OUT) continue;
+  // файлы с точкой (.gitignore, .vercelignore, .env…) сайту не нужны; .well-known — нужна
+  if (SKIP.has(name) || (name.startsWith('.') && name !== '.well-known') || join(ROOT, name) === OUT) continue;
   cpSync(join(ROOT, name), join(OUT, name), { recursive: true });
 }
 
