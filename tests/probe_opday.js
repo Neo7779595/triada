@@ -9,6 +9,8 @@
        дальше заведённые 10 дек — по алфавиту: контент-план, макеты сторис, коммерческое предложение, акт с банком, созвон с юристом. */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
+const PLAN_AFTER = 't4,n11,t6,tx,tb,tc,ta';   /* после ✓ у ta, без фильтров: открытые по сроку (tb уже без срока, как tc), сделанная ta — внизу */
+const PLAN_ORDER = 'ta,t4,n11,t6,tx,tb,tc';   /* по сроку: 13.12 · 14.12 15:00 · 14.12 17:00 (n11 — завели в [+]) · 14.12 18:00 · 14.12 без времени · 16.12 · без срока */
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
@@ -143,6 +145,48 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const r4 = d.plan.find(r => r.id === 't4');
   ok('задача на утверждении: ни ✓, ни таймер не нажать', await page.evaluate(() => document.querySelector('.op-prow[data-tid="t4"] .op-chk').disabled && document.querySelector('.op-prow[data-tid="t4"] .op-play').disabled) && r4.tags[1] === 'На утверждении', r4);
   ok('название с html — текстом', d.plan.some(r => r.title === '<img src=x onerror="window.__xss=1">Касса') && !(await page.evaluate(() => window.__xss)));
+
+  console.log('[Ф] фильтры и порядок по сроку');
+  await page.evaluate(() => { const base = __db.tasks.find(x => x.id === 't1');
+    __db.tasks.push(Object.assign({}, base, { id: 'ta', title: 'Отправить счёт', due_date: '2026-12-13', due_time: null, priority: 'urgent', status: 'wait', completed_at: null }),
+      Object.assign({}, base, { id: 'tb', title: 'Бриф для DTR SYSTEM', due_date: '2026-12-16', due_time: null, priority: null, status: 'wait', completed_at: null }),
+      Object.assign({}, base, { id: 'tc', title: 'Идеи для контента', due_date: null, due_time: null, priority: null, status: 'wait', completed_at: null }));
+    __db.day.push({ task_id: 'tb', day: '2026-12-14', pos: 1 }, { task_id: 'tc', day: '2026-12-14', pos: 2 });
+    OP.loaded = false; return opLoad(true).then(opPaint); });
+  d = await D();
+  ok('порядок по сроку: просроченное 13 дек → сегодня 15:00 → 17:00 → 18:00 → сегодня без времени → 16 дек → без срока', d.plan.map(r => r.id).join() === PLAN_ORDER, d.plan.map(r => r.id + ':' + r.tags.join('/')));
+  const fl = () => page.evaluate(() => ({ seg: Array.from(document.querySelectorAll('.op-day-f .op-dseg .op-btn')).map(x => x.textContent + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|'),
+    pri: document.querySelector('.op-day-f .op-dd>.op-btn').textContent.trim() }));
+  ok('над планом — «Все* | Не выполнено | Выполнено» и «Приоритет ▾»', JSON.stringify(await fl()) === JSON.stringify({ seg: 'Все*|Не выполнено|Выполнено', pri: 'Приоритет ▾' }), await fl());
+  await page.click('.op-day-f .op-dseg .op-btn >> text="Выполнено"'); d = await D();
+  ok('«Выполнено» — сделанных сегодня нет: «По фильтрам пусто» и «Показать всё»', !d.plan.length && (await page.evaluate(() => document.querySelector('.op-day-plan .op-empty').textContent)) === 'По фильтрам пусто Показать всё');
+  await page.click('.op-day-f .op-dseg .op-btn >> text="Не выполнено"'); await page.click('.op-day-f .op-dd>.op-btn'); await page.click('.op-day-f .op-pop-r >> text="Срочно"'); d = await D();
+  ok('«Не выполнено» + приоритет «Срочно» — один «Отправить счёт»; выбор запомнен у Нур-Ислама', d.plan.map(r => r.id).join() === 'ta'
+    && (await page.evaluate(() => localStorage.getItem('pl-ops-dayf:u1'))) === '{"st":"open","pri":"urgent"}', [d.plan.map(r => r.id), await page.evaluate(() => localStorage.getItem('pl-ops-dayf:u1'))]);
+  await page.evaluate(() => { OP.dfU = ''; opPaint(); }); d = await D();
+  ok('после перезагрузки фильтры те же', d.plan.map(r => r.id).join() === 'ta' && (await fl()).pri === 'Приоритет: Срочно ▾', await fl());
+  ok('⋮⋮ только там, где есть с кем поменяться: у «Отправить счёт» одного со своим сроком — нет', !(await page.$('.op-prow[data-tid="ta"] button.op-grip')));
+  await page.click('.op-day-f .op-dd>.op-btn'); await page.click('.op-day-f .op-pop-r >> text="Все"'); await page.click('.op-day-f .op-dseg .op-btn >> text="Все"');
+  ok('без фильтров: у всех задач плана разные сроки — ⋮⋮ нет ни у кого', (await page.evaluate(() => document.querySelectorAll('.op-day-plan button.op-grip').length)) === 0);
+  await page.evaluate(() => { __db.tasks.find(x => x.id === 'tb').due_date = null; OP.loaded = false; return opLoad(true).then(opPaint); });
+  ok('«Бриф» без срока, как «Идеи», — у обоих ⋮⋮', (await page.evaluate(() => Array.from(document.querySelectorAll('.op-day-plan button.op-grip')).map(b => b.dataset.tid).join())) === 'tb,tc');
+  await page.click('.op-day-f .op-dd>.op-btn'); await page.click('.op-day-f .op-pop-r >> text="Срочно"');
+  await page.evaluate(() => { __db.tasks.find(x => x.id === 'tc').priority = 'urgent'; __db.tasks.find(x => x.id === 'tb').priority = 'urgent'; OP.loaded = false; return opLoad(true).then(opPaint); });
+  ok('фильтр по приоритету скрывает часть плана — ⋮⋮ нет ни у кого (порядок меняют без фильтра)', (await page.evaluate(() => document.querySelectorAll('.op-day-plan button.op-grip').length)) === 0
+    && (await D()).plan.map(r => r.id).join() === 'ta,tb,tc', (await D()).plan.map(r => r.id));
+  await page.focus('.op-day-f [data-act="dseg-open"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  ok('«Не выполнено» с клавиатуры — фокус остался на кнопке', await page.evaluate(() => document.activeElement && document.activeElement.dataset.act === 'dseg-open'));
+  await page.focus('.op-prow[data-tid="ta"] .op-chk'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); d = await D();
+  ok('✓ у «Отправить счёт» при «Не выполнено» — строка ушла, фокус на ✓ следующей («Бриф»)', d.plan.map(r => r.id).join() === 'tb,tc'
+    && await page.evaluate(() => { const a = document.activeElement; return !!a && a.dataset.act === 'chk' && a.dataset.tid === 'tb'; }), d.plan.map(r => r.id));
+  await page.click('.op-day-f .op-dseg .op-btn >> text="Выполнено"'); d = await D();
+  ok('«Выполнено» — сделанный сегодня «Отправить счёт», с ✓', d.plan.map(r => r.id + ':' + r.chk).join() === 'ta:true', d.plan.map(r => r.id + ':' + r.chk));
+  await page.click('.op-day-f .op-dd>.op-btn'); await page.click('.op-day-f .op-pop-r >> text="Важно"'); d = await D();
+  ok('«Выполнено» + «Важно» — пусто, в пустом плане кнопка «Показать всё»', !d.plan.length && !!(await page.$('.op-day-plan .op-day-rst')));
+  await page.click('.op-day-plan .op-day-rst'); d = await D();
+  ok('«Показать всё» сбросила оба фильтра: весь план, фокус на «Все»', JSON.stringify(await fl()) === JSON.stringify({ seg: 'Все*|Не выполнено|Выполнено', pri: 'Приоритет ▾' })
+    && d.plan.map(r => r.id).join() === PLAN_AFTER && await page.evaluate(() => document.activeElement && document.activeElement.dataset.act === 'dseg-all'), [await fl(), d.plan.map(r => r.id)]);
+  await page.evaluate(() => { __db.tasks = __db.tasks.filter(x => !['ta', 'tb', 'tc'].includes(x.id)); __db.day = __db.day.filter(x => !['tb', 'tc'].includes(x.task_id)); OP.loaded = false; return opLoad(true).then(opPaint); });
 
   await page.evaluate(() => { OP.view = null; opPaint(); }); d = await D();
   ok('после перезагрузки вид — «Мой день», как выбрали', d && !d.board && d.h1 === 'Планёрка — мой день');

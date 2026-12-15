@@ -115,8 +115,9 @@ async function open(b, vp, mobile) {
     await P2('pointercancel', r2.x, 510); await ctx2.close(); }
 
   console.log('[П] «Мой день»');
+  await page.evaluate(() => { __db.tasks.find(x => x.id === 't6').due_time = '15:00'; OP.loaded = false; return opLoad(true).then(opPaint); });   /* один срок — порядок задаёт человек */
   await page.click('.op-vseg .op-btn:has-text("Мой день")'); await page.waitForTimeout(300);
-  ok('в плане: съёмка, запуск', (await page.evaluate(() => Array.from(document.querySelectorAll('.op-day-plan .op-prow')).map(r => r.dataset.tid).join())) === 't4,t6');
+  ok('в плане: съёмка, запуск (оба сегодня 15:00)', (await page.evaluate(() => Array.from(document.querySelectorAll('.op-day-plan .op-prow')).map(r => r.dataset.tid).join())) === 't4,t6');
   const g6 = await R('.op-prow[data-tid="t6"] .op-grip'), r4 = await R('.op-prow[data-tid="t4"]');
   await reset(); await P('pointerdown', g6.x, g6.y); await page.waitForTimeout(450);
   await P('pointermove', r4.x, r4.top + 4); await page.waitForTimeout(50);
@@ -124,6 +125,12 @@ async function open(b, vp, mobile) {
   await P('pointerup', r4.x, r4.top + 4); await page.waitForTimeout(200);
   ok('«Запуск» пальцем выше «Съёмки» — порядок «запуск, съёмка», одна запись: съёмка на 2048', JSON.stringify((await calls('dayPutMany')).map(x => x[1])) === '[[["t4",2048]]]'
     && (await page.evaluate(() => Array.from(document.querySelectorAll('.op-day-plan .op-prow')).map(r => r.dataset.tid).join())) === 't6,t4', await calls('dayPutMany'));
+  await page.evaluate(() => { __db.tasks.find(x => x.id === 't6').due_time = '18:00'; OP.loaded = false; return opLoad(true).then(opPaint); }); await page.waitForTimeout(300);
+  const solo = await R('.op-prow[data-tid="t6"] .op-grip');
+  await P('pointerdown', solo.x, solo.y); await page.waitForTimeout(450);
+  const lifted2 = await page.evaluate(() => !!document.querySelector('.op-td-ghost'));
+  await P('pointerup', solo.x, solo.y); await page.waitForTimeout(150);
+  ok('сроки снова разные — ⋮⋮ нет; долгое нажатие на место ⋮⋮ строку не поднимает', !lifted2 && !(await page.$('.op-prow[data-tid="t6"] button.op-grip')));
   ok('без ошибок на странице (1440)', errs.length === 0, errs);
 
   console.log('[Т] телефон 390 px');

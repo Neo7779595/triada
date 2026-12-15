@@ -42,7 +42,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('[Р] строка плана');
   let d = await P();
-  ok('у открытых строк — ⋮⋮, «25» и ▶; у идущего обычного таймера — «25» и ❚❚', d.plan.map(r => r.id).join() === 't4,t6' && d.plan.every(r => r.grip)
+  ok('у открытых строк — «25» и ▶; у идущего обычного таймера — «25» и ❚❚; ⋮⋮ нет — сроки разные (15:00 и 18:00), порядок задан ими', d.plan.map(r => r.id).join() === 't4,t6' && d.plan.every(r => !r.grip)
     && d.plan[0].pomo === '25' && d.plan[0].play === '▶' && d.plan[1].pomo === '25' && d.plan[1].play === '❚❚', d.plan);
 
   console.log('[П] помидор');
@@ -99,17 +99,25 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('«Сбросить» — помидор на паузе забыт', !(await P()).cls && (await page.evaluate(() => localStorage.getItem('pl-ops-pomo:u1'))) === null);
 
   console.log('[О] порядок и «убрать из плана»');
+  /* запуск — на тот же срок, что съёмка (сегодня 15:00): с одинаковым сроком порядок задаёт человек */
+  await page.evaluate(() => { __db.tasks.find(x => x.id === 't6').due_time = '15:00'; OP.loaded = false; return opLoad(true).then(opPaint); }); await settle();
   d = await P();
-  ok('в плане: съёмка, запуск, тендер; «убрать из плана» — только у добавленного вручную тендера', d.plan.map(r => r.id).join() === 't4,t6,t1' && d.plan.map(r => r.unplan).join() === 'false,false,true', d.plan);
-  await reset(); await page.focus('.op-prow[data-tid="t1"] .op-grip'); await page.keyboard.press('ArrowUp'); await settle(); d = await P();
-  ok('тендер ↑ с клавиатуры: съёмка, тендер, запуск — одной записью позиции съёмки (1024) и запуска (3072)', d.plan.map(r => r.id).join() === 't4,t1,t6'
-    && JSON.stringify((await calls('dayPutMany')).map(x => x[1])) === '[[["t4",1024],["t6",3072]]]' && JSON.stringify(await page.evaluate(() => ['t4', 't1', 't6'].map(id => OP.day.find(x => x.task_id === id).pos))) === '[1024,2048,3072]', [d.plan.map(r => r.id), await calls('dayPutMany')]);
-  ok('фокус остался на ⋮⋮ тендера', await page.evaluate(() => { const a = document.activeElement; return !!a && a.dataset.tid === 't1' && a.dataset.act === 'grip'; }));
-  await page.locator('.op-prow[data-tid="t6"] .op-grip').dragTo(page.locator('.op-prow[data-tid="t4"]'), { targetPosition: { x: 200, y: 4 } }); await settle(); d = await P();
-  ok('запуск перетащили выше съёмки: запуск, съёмка, тендер', d.plan.map(r => r.id).join() === 't6,t4,t1', d.plan.map(r => r.id));
+  ok('в плане: съёмка и запуск (оба сегодня 15:00), тендер (18 дек); ⋮⋮ — у съёмки и запуска, у тендера нет; «убрать из плана» — только у тендера', d.plan.map(r => r.id).join() === 't4,t6,t1'
+    && d.plan.map(r => r.grip).join() === 'true,true,false' && d.plan.map(r => r.unplan).join() === 'false,false,true', d.plan);
+  await reset(); await page.focus('.op-prow[data-tid="t6"] .op-grip'); await page.keyboard.press('ArrowUp'); await settle(); d = await P();
+  ok('запуск ↑ с клавиатуры: запуск, съёмка, тендер — одна запись, только своей группы срока: съёмка 2048 (тендер с другим сроком не трогаем, у него 2048 с «+»)', d.plan.map(r => r.id).join() === 't6,t4,t1'
+    && JSON.stringify((await calls('dayPutMany')).map(x => x[1])) === '[[["t4",2048]]]' && JSON.stringify(await page.evaluate(() => ['t6', 't4', 't1'].map(id => OP.day.find(x => x.task_id === id).pos))) === '[1024,2048,2048]', [d.plan.map(r => r.id), await calls('dayPutMany')]);
+  ok('фокус остался на ⋮⋮ запуска', await page.evaluate(() => { const a = document.activeElement; return !!a && a.dataset.tid === 't6' && a.dataset.act === 'grip'; }));
+  await reset(); await page.focus('.op-prow[data-tid="t4"] .op-grip'); await page.keyboard.press('ArrowDown'); await settle(); d = await P();
+  ok('съёмка ↓ — ниже тендер с другим сроком: ничего не меняется, записей нет', d.plan.map(r => r.id).join() === 't6,t4,t1' && !(await calls('dayPutMany')).length, [d.plan.map(r => r.id), await calls('dayPutMany')]);
+  await reset(); await page.locator('.op-prow[data-tid="t4"] .op-grip').dragTo(page.locator('.op-prow[data-tid="t6"]'), { targetPosition: { x: 200, y: 4 } }); await settle(); d = await P();
+  ok('съёмку перетащили выше запуска: съёмка, запуск, тендер — одной записью (1024, 2048)', d.plan.map(r => r.id).join() === 't4,t6,t1' && JSON.stringify((await calls('dayPutMany')).map(x => x[1])) === '[[["t4",1024],["t6",2048]]]', [d.plan.map(r => r.id), await calls('dayPutMany')]);
+  await reset(); await page.locator('.op-prow[data-tid="t6"] .op-grip').dragTo(page.locator('.op-prow[data-tid="t1"]'), { targetPosition: { x: 200, y: 40 } }); await settle(); d = await P();
+  ok('запуск на тендер (другой срок) — не встаёт, записей нет', d.plan.map(r => r.id).join() === 't4,t6,t1' && !(await calls('dayPutMany')).length, [d.plan.map(r => r.id), await calls('dayPutMany')]);
   await reset(); await page.click('.op-prow[data-tid="t1"] .op-unplan'); await settle(); d = await P();
-  ok('«убрать из плана» — тендер ушёл из плана и вернулся в «Можно взять»', JSON.stringify((await calls('dayDel')).map(x => x[1])) === '["t1"]' && d.plan.map(r => r.id).join() === 't6,t4'
+  ok('«убрать из плана» — тендер ушёл из плана и вернулся в «Можно взять»', JSON.stringify((await calls('dayDel')).map(x => x[1])) === '["t1"]' && d.plan.map(r => r.id).join() === 't4,t6'
     && (await page.evaluate(() => !!Array.from(document.querySelectorAll('.op-day-side .op-trow')).find(r => /Пакет документов/.test(r.textContent)))), [await calls('dayDel'), d.plan.map(r => r.id)]);
+  await page.evaluate(() => { __db.tasks.find(x => x.id === 't6').due_time = '18:00'; OP.loaded = false; return opLoad(true).then(opPaint); }); await settle();
 
   console.log('[Б] бегущая строка');
   await page.evaluate(() => { __db.tasks.find(x => x.id === 't6').title = 'Запуск кампании «Новогоднее меню» для DeTroyd Smart и DTR SYSTEM — второй поток'; OP.loaded = false; return opLoad(true).then(opPaint); });
