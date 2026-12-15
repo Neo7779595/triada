@@ -12,8 +12,9 @@
 -- проверяющий (review_by) — владелец или сотрудник агентства задачи, не в архиве.
 -- Тех, кто уже стоит, не перепроверяем: давний ответственный не мешает сохранить.
 -- Один триггер — для всех путей: update_project_task, create_project_task,
--- прямой запрос. Ошибки — прежние: assignee_wrong_agency / review_by_wrong_agency
--- («не из вашей команды»). Дела агентства и так проверяет project_tasks_agency_guard.
+-- прямой запрос. Ошибки: assignee_wrong_agency / review_by_wrong_agency — кабинет
+-- называет их «только действующего сотрудника» (тексты — в этом же PR: сначала
+-- кабинет в продакшене, потом миграция). Дела агентства и так проверяет project_tasks_agency_guard.
 -- Повторный запуск безопасен.
 
 begin;
@@ -59,14 +60,18 @@ create trigger project_tasks_assignee_guard
 -- только рабочие группы команды): так tg-send писал бы в чужую группу,
 -- в том числе в группу клиента другого агентства. Привязку делает tg-webhook
 -- (ключ службы) по коду из группы; кабинет только отвязывает (null).
--- Пользователю (роль запроса authenticated/anon) — только обнулить.
+-- Привязывать — только службе: роль запроса service_role (edge-функции с ключом
+-- службы) или без роли запроса от postgres/supabase_admin (миграции, pg_cron).
+-- Белым списком: любая другая роль, в том числе authenticated/anon и SECURITY
+-- DEFINER-функции, вызванные пользователем (роль запроса внутри — его), — только обнулить.
 create or replace function public.tg_guard_project_chat() returns trigger
 language plpgsql security definer set search_path to 'public' as $$
 declare g_title text;
 begin
   if new.tg_chat_id is null then return new; end if;
   if tg_op = 'UPDATE' and new.tg_chat_id is not distinct from old.tg_chat_id then return new; end if;
-  if coalesce(current_setting('role', true), '') in ('authenticated', 'anon') then
+  if not (coalesce(current_setting('role', true), '') = 'service_role'
+          or (coalesce(nullif(current_setting('role', true), ''), 'none') = 'none' and session_user in ('postgres', 'supabase_admin'))) then
     raise exception 'project_chat_bind_service_only'
       using errcode = 'check_violation', hint = 'Группу привязывает бот: отправьте код проекта в группу';
   end if;
