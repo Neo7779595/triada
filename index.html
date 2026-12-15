@@ -55438,7 +55438,7 @@ const OP={csOpen:new Set(),csAdd:"",csDraft:"",loaded:false,loading:null,err:'',
 const OP_FILTERS={scope:'all',flt:'',q:'',qRaw:'',fProj:'',fWho:'',fDir:'',fPri:'',fDue:'',ind:false,dd:''};
 const OP_DONE_DAYS=7;                                                          // «Готово» на доске и в счётчике — за 7 дней, включая сегодня (как в прежней Планёрке)
 const OP_TASK_COLS='id,title,status,project_id,agency_id,assignee_id,assignees,created_by,review_by,review_kind,due_date,due_time,priority,'
-  +'difficulty,subtasks,description,attachments,recur,visibility,direction_id,board_column_id,board_pos,timer_started,timer_by,timer_plan_sec,time_spent,review_started,review_spent,completed_at,created_at,projects(name,status,logo,logo_url)';
+  +'difficulty,subtasks,description,attachments,recur,visibility,direction_id,stage_id,board_column_id,board_pos,timer_started,timer_by,timer_plan_sec,time_spent,review_started,review_spent,completed_at,created_at,projects(name,status,logo,logo_url)';
 const OP_ST={wait:'Ожидание',active:'В работе',review:'На утверждении',done:'Готово'};
 const OP_ST_C={wait:'var(--op-wait)',active:'var(--op-act)',review:'var(--op-rev)',done:'color-mix(in srgb,var(--op-done) 55%,transparent)'};
 const OP_PRI={urgent_important:['Срочно и важно','p-ui'],important:['Важно','p-i'],urgent:['Срочно','p-u'],neither:['Не срочно и не важно','']};
@@ -56778,28 +56778,36 @@ async function opNotifyNew(id,s,base,to,where){ if(!to.length) return;
    o.due — срок заранее, o.done(id) — зовётся при закрытии (id созданной задачи или null) вместо закрытия оверлея */
 function opTwOpen(id,colId,o){ o=o||{};
   const me=String(opMe().id||''), t=id?OP.tasks.find(x=>String(x.id)===String(id)):null;
-  if(id&&!t) return; if(t&&t.project_id){ if(typeof dlGoto==='function') dlGoto(t.project_id,'task',t.id); return; }
-  const col=opCol(colId)||opInbox(), cp=x=>JSON.parse(JSON.stringify(x));
+  if(id&&!t) return;
+  const pr=!!(t&&t.project_id), col=opCol(colId)||opInbox(), cp=x=>JSON.parse(JSON.stringify(x));   /* задача проекта правится здесь же; файлы и обсуждение — «Открыть в проекте» */
   /* снимок задачи на момент открытия: сохраняем только то, что человек поменял относительно него, — правки коллег,
      пришедшие в реальном времени, пока окно открыто, не затираются и не выглядят как его собственные */
   const snap=t?{title:t.title||'',desc:t.description||'',subs:(t.subtasks||[]).map(x=>Object.assign({},x,{title:String(x.title||''),done:!!x.done})),atts:cp(t.attachments||[]),
       dir:t.direction_id||'',vis:t.visibility==='team'?'team':'participants',who:opWho(t),due:t.due_date?String(t.due_date).slice(0,10):'',time:t.due_time?String(t.due_time).slice(0,5):'',
-      pri:t.priority||'',diff:t.difficulty||'',col:String(t.board_column_id||''),inDay:opInDay(t.id),rk:(t.recur&&t.recur.freq)||'',re:opRecurRe(t.recur),rcur:t.recur?cp(t.recur):null}
-    :{title:'',desc:'',subs:[],atts:[],dir:'',vis:'participants',who:[me],due:'',time:'',pri:'',diff:'',col:String(col&&col.status!=='review'?col.id:(opInbox()||{}).id||''),inDay:false,rk:'',re:opRecurRe(null),rcur:null};
-  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:'ag',orig:t?snap:null,proj:'',stage:'',stages:[],rv:t?t.review_by||'':'',note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0});
+      pri:t.priority||'',diff:t.difficulty||'',col:String(t.board_column_id||''),inDay:opInDay(t.id),rk:(t.recur&&t.recur.freq)||'',re:opRecurRe(t.recur),rcur:t.recur?cp(t.recur):null,
+      stage:String(t.stage_id||'')}
+    :{title:'',desc:'',subs:[],atts:[],dir:'',vis:'participants',who:[me],due:'',time:'',pri:'',diff:'',col:String(col&&col.status!=='review'?col.id:(opInbox()||{}).id||''),inDay:false,rk:'',re:opRecurRe(null),rcur:null,stage:''};
+  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:pr?'pr':'ag',orig:t?snap:null,proj:pr?String(t.project_id):'',stages:[],rv:t?t.review_by||'':'',note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0});
   if(o.host&&!t){ OP.tw.mount={done:o.done}; if(/^\d{4}-\d{2}-\d{2}$/.test(String(o.due||''))) OP.tw.due=String(o.due);
     o.host.id='op-tw'; o.host.className='pl-set op-cw op-tw op-tw-in'; o.host.setAttribute('role','region'); o.host.setAttribute('aria-label','Новая задача'); o.host.innerHTML=opTwHTML(); }
   else pd2Open('<div class="modal pl-set op-cw op-tw" id="op-tw" role="dialog" aria-modal="true" aria-label="'+(t?'Задача':'Новая задача')+'">'+opTwHTML()+'</div>');
-  const f=document.getElementById('op-tw-title'); if(f) f.focus(); }
+  if(pr) opTwStages(OP.tw,OP.tw.proj);
+  const f=document.getElementById('op-tw-title'); if(f&&!f.disabled) f.focus(); }
 function opTwTask(){ const w=OP.tw; return w&&w.id?OP.tasks.find(x=>String(x.id)===String(w.id))||null:null; }
 /* кто что может в окне — то же, что проверяет база; экран только не предлагает невозможного */
 /* править задачу (окно, подзадачи на карточке): участник, автор, проверяющий, руководитель; на утверждении — только руководитель и проверяющий */
 function opCanEdit(t){ const me=String(opMe().id||''), mgr=opMgr(); if(!t) return true;
+  if(t.project_id) return opPrFull(t)||(opWho(t).indexOf(me)>=0&&t.status!=='review');   /* задача проекта — как update_project_task: правка или ответственный */
   const part=mgr||String(t.created_by||'')===me||opWho(t).indexOf(me)>=0||String(t.review_by||'')===me;
   return part&&(t.status!=='review'||mgr||String(t.review_by||'')===me); }
+/* задачу проекта целиком правят руководитель, ведущий проекта и право «Проекты · правка»; ответственный — подзадачи и колонку */
+function opPrFull(t){ const me=String(opMe().id||''), p=(OP_IO.projects()||[]).find(x=>String(x.id)===String(t.project_id));
+  return opMgr()||(typeof agCanEdit==='function'&&!!agCanEdit('projects'))||(!!p&&(String(p.lead_id||'')===me||(Array.isArray(p.leads)&&p.leads.map(String).indexOf(me)>=0))); }
 function opTwCan(){ const w=OP.tw, t=opTwTask(), me=String(opMe().id||''), mgr=opMgr();
   const inRv=!!t&&t.status==='review';
-  return {edit:opCanEdit(t),who:w.kind==='pr'||opAsg(),vis:!t||mgr||String(t.created_by||'')===me,
+  if(t&&t.project_id){ const full=opPrFull(t), cli=t.review_kind==='client';
+    return {pr:true,full,edit:opCanEdit(t),who:full,vis:false,del:false,decide:inRv&&!cli&&(full||String(t.review_by||'')===me),inRv,cli}; }
+  return {full:true,edit:opCanEdit(t),who:w.kind==='pr'||opAsg(),vis:!t||mgr||String(t.created_by||'')===me,
     del:!!t&&(mgr||String(t.created_by||'')===me),decide:inRv&&(mgr||String(t.review_by||'')===me),inRv}; }
 function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
   const ae=document.activeElement, key=ae&&m.contains(ae)?(ae.id||ae.dataset.k||''):'', sel=ae&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
@@ -56814,7 +56822,7 @@ function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
   if(key){ const el=document.getElementById(key)||m.querySelector('[data-k="'+CSS.escape(key)+'"]'); if(el){ el.focus(); if(sel) try{ el.setSelectionRange(sel[0],sel[1]); }catch(_){} } } }
 function opTwSelHTML(id,lbl,cur,opts,on,dis){ return '<label class="op-tw-f"><span class="op-tw-lb">'+lbl+'</span><span class="op-tw-fld op-tw-sel">'
   +'<select id="'+id+'" '+(dis?'disabled ':'')+'onchange="'+on+'">'+opts.map(o=>'<option value="'+_attr(o[0])+'"'+(String(o[0])===String(cur)?' selected':'')+'>'+escH(o[1])+'</option>').join('')+'</select><span aria-hidden="true">▾</span></span></label>'; }
-function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe().id||''), pr=w.kind==='pr', ro=!can.edit;
+function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe().id||''), pr=w.kind==='pr', ro=!can.edit, lim=ro||!can.full, ex=pr&&!!t;   /* lim — поля задачи, кроме подзадач и колонки; ex — задача проекта уже есть */
   const done=w.subs.filter(x=>x.done).length;
   const subs=w.subs.map((x,i)=>'<div class="op-tw-fld op-tw-sub"><button type="button" class="op-tw-ck'+(x.done?' on':'')+'" aria-pressed="'+x.done+'" aria-label="Сделано" '+(ro?'disabled ':'')+'onclick="opTwSub('+i+',\'done\')"></button>'
     +'<input data-k="sub'+i+'" aria-label="Подзадача" placeholder="Подзадача" maxlength="200" value="'+_attr(x.title)+'" '+(ro?'disabled ':'')+'oninput="OP.tw.subs['+i+'].title=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwSub('+i+',\'next\')}">'
@@ -56822,23 +56830,24 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
   const atts=w.atts.map((a,i)=>{ const u=String(a&&a.url||''), safe=_linkOk(u), file=a&&a.type==='file'&&a.path;
     return '<span class="op-tw-fld op-tw-att">'+(file?'<button type="button" class="op-tw-file" title="Открыть файл" onclick="opTwFile('+i+')">'+escH(a.name||'Файл')+'</button>'
       :safe?'<a href="'+_attr(u)+'" target="_blank" rel="noopener noreferrer">'+escH(a.name||u)+'</a>':escH(a&&a.name||'Материал'))
-      +(ro?'':'<button type="button" class="op-tw-del" aria-label="Убрать материал" onclick="opTwAttDel('+i+')">✕</button>')+'</span>'; }).join('');
-  const left='<div class="op-tw-main" data-twscroll="main"><input id="op-tw-title" class="op-tw-title" aria-label="Название" placeholder="Что сделать" maxlength="300" value="'+_attr(w.title)+'" '+(ro?'disabled ':'')+'oninput="OP.tw.title=this.value">'
-    +'<textarea id="op-tw-desc" class="op-tw-desc" aria-label="Описание" placeholder="Описание" maxlength="5000" '+(ro?'disabled ':'')+'oninput="OP.tw.desc=this.value">'+escH(w.desc)+'</textarea>'
+      +(ro||ex?'':'<button type="button" class="op-tw-del" aria-label="Убрать материал" onclick="opTwAttDel('+i+')">✕</button>')+'</span>'; }).join('');
+  const left='<div class="op-tw-main" data-twscroll="main"><input id="op-tw-title" class="op-tw-title" aria-label="Название" placeholder="Что сделать" maxlength="300" value="'+_attr(w.title)+'" '+(lim?'disabled ':'')+'oninput="OP.tw.title=this.value">'
+    +'<textarea id="op-tw-desc" class="op-tw-desc" aria-label="Описание" placeholder="Описание" maxlength="5000" '+(lim?'disabled ':'')+'oninput="OP.tw.desc=this.value">'+escH(w.desc)+'</textarea>'
     +'<div class="op-tw-f">'+(w.subs.length?'<span class="op-tw-lb">Подзадачи <b class="num">'+done+'/'+w.subs.length+'</b></span>':'')+subs+(ro?'':'<button type="button" class="op-btn op-tw-add" onclick="opTwSub(-1,\'add\')">+ Подзадача</button>')+'</div>'
     +'<div class="op-tw-f"><div class="op-tw-atts">'+atts
     +(w.link!=null?'<span class="op-tw-fld op-tw-att op-tw-lnk"><input id="op-tw-link" aria-label="Ссылка" placeholder="Ссылка https://…" value="'+_attr(w.link)+'" oninput="OP.tw.link=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwAttAdd()}if(event.key===\'Escape\'){event.preventDefault();event.stopPropagation();OP.tw.link=null;opTwPaint()}"><button type="button" class="op-tw-del" aria-label="Добавить ссылку" onclick="opTwAttAdd()">↵</button></span>'
       +'<button type="button" class="op-btn op-tw-attb" onclick="document.getElementById(\'op-tw-up\').click()" '+(w.up?'aria-busy="true"':'')+'>'+(w.up?'Загружаем… '+w.up:'Файл…')+'</button>'
       +'<input type="file" id="op-tw-up" multiple hidden onchange="opTwUpload(this.files)">'
+      :ex?'<span class="op-tw-note">Файлы и ссылки — в проекте</span>'
       :(ro?'':'<button type="button" class="op-btn op-tw-attb" onclick="OP.tw.link=\'\';opTwPaint();const l=document.getElementById(\'op-tw-link\');if(l)l.focus()">+ Ссылка или файл</button>'))+'</div>'
 +'</div></div>';
   /* справа */
   const seg=(k,l)=>'<button type="button" class="op-btn'+(w.kind===k?' on':'')+'" aria-pressed="'+(w.kind===k)+'" '+(t?'disabled ':'')+'onclick="opTwKind(\''+k+'\')">'+l+'</button>';
   const projs=opProjects(), pj=projs.find(p=>p.id===String(w.proj));
   const kindBox=pr
-    ?'<div class="op-tw-g">'+(projs.length?opTwSelHTML('op-tw-proj','Проект',w.proj,projs.map(p=>[p.id,p.name]),'opTwProj(this.value)')
+    ?'<div class="op-tw-g">'+(ex||projs.length?opTwSelHTML('op-tw-proj','Проект',w.proj,ex?[[w.proj,String(t.projects&&t.projects.name||'Проект')]]:projs.map(p=>[p.id,p.name]),'opTwProj(this.value)',ex)
         :'<div class="op-tw-note">Нет проектов, где вам можно ставить задачи</div>')
-      +(projs.length?opTwSelHTML('op-tw-stage','Этап · необязательно',w.stage,[['','Без этапа']].concat(w.stages.filter(s=>s.status!=='done').map(s=>[String(s.id),String(s.name||'Этап')])),'OP.tw.stage=this.value',!w.proj):'')
+      +(ex||projs.length?opTwSelHTML('op-tw-stage','Этап · необязательно',w.stage,[['','Без этапа']].concat(w.stages.filter(s=>s.status!=='done'||String(s.id)===String(w.stage)).map(s=>[String(s.id),String(s.name||'Этап')])),'OP.tw.stage=this.value',lim||!w.proj):'')
       +'</div>'
     :'<div class="op-tw-g">'+opTwSelHTML('op-tw-dir','Направление',w.dir,[['','Без направления']].concat(opDirs().map(d=>[d.id,d.name])),'OP.tw.dir=this.value',ro)
       +'<div class="op-tw-f"><span class="op-tw-lb">Кто видит</span><div class="op-seg op-tw-seg" role="group" aria-label="Кто видит">'
@@ -56854,30 +56863,31 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
         return '<button type="button" role="option" data-k="who-'+_attr(id)+'" aria-selected="'+on+'" class="op-qp-o'+(on?' on':'')+'" '+(lock?'aria-disabled="true" '+(last&&canWho?'title="Хотя бы один ответственный" ':''):'')+(canWho?'onclick="opTwWho(\''+_ddJ(id)+'\')"':'')+'>'+opAvHTML(id)+'<span class="op-qp-n">'+escH(p.full_name||'Сотрудник')+'</span><span class="op-tw-pk-ck" aria-hidden="true"></span></button>'; }).join('')+'</div>':'')
     +'</div>';
   /* календарь и часы — общие кабинетные (dateField/timeField); часы зовут обработчик на каждом шаге — пишем без перерисовки, иначе закрылись бы */
-  const pick=(id,lbl,type,val,txt)=>'<div class="op-tw-f op-tw-dt"><span class="op-tw-lb">'+lbl+'</span>'+(ro?'<span class="op-tw-fld num">'+escH(txt||'—')+'</span>'
+  const pick=(id,lbl,type,val,txt)=>'<div class="op-tw-f op-tw-dt"><span class="op-tw-lb">'+lbl+'</span>'+(lim?'<span class="op-tw-fld num">'+escH(txt||'—')+'</span>'
     :type==='date'?dateField(id,/^\d{4}-\d{2}-\d{2}$/.test(String(val))?val:'','Без срока',"opTwSet('due',v)"):timeField(id,/^\d{2}:\d{2}$/.test(String(val))?val:'',"if(OP.tw)OP.tw.time=String(v||'').slice(0,5)"))+'</div>';
   const c=opCol(w.col), stNow=t?t.status:null;
   /* колонка: при создании — любая, кроме «На утверждении» (туда — из окна задачи, с проверяющим); на утверждении — только колонки утверждения */
   const cols=OP.cols.filter(x=>can.inRv?x.status==='review':(t?true:x.status!=='review'));
   const rvBox=t&&c&&c.status==='review'&&stNow!=='review'
-    ?opTwSelHTML('op-tw-rv','Проверяющий',w.rv,[['','Владелец или директор']].concat(opStaff().filter(p=>String(p.id)!==me||opMgr()).map(p=>[String(p.id),String(p.full_name||'Сотрудник')])),'OP.tw.rv=this.value'):'';
-  const decide=can.inRv?'<div class="op-tw-rvbox"><b>На утверждении</b><span>'+(t.review_by?'Проверяет '+escH(opName(t.review_by)):'Решает владелец или директор')+'</span>'
+    ?ex?'<span class="op-tw-note">Кто проверит — спросим после «Сохранить», как в проекте</span>':opTwSelHTML('op-tw-rv','Проверяющий',w.rv,[['','Владелец или директор']].concat(opStaff().filter(p=>String(p.id)!==me||opMgr()).map(p=>[String(p.id),String(p.full_name||'Сотрудник')])),'OP.tw.rv=this.value'):'';
+  const decide=can.inRv?'<div class="op-tw-rvbox"><b>На утверждении</b><span>'+(can.cli?'Проверяет клиент':t.review_by?'Проверяет '+escH(opName(t.review_by)):'Решает владелец или директор')+'</span>'
     +(can.decide?'<textarea id="op-tw-note" aria-label="Что поправить" placeholder="Что поправить · если возвращаете" maxlength="2000" oninput="OP.tw.note=this.value">'+escH(w.note)+'</textarea>'
       +'<div class="op-tw-row"><button type="button" class="op-btn" '+(w.busy?'disabled aria-busy="true" ':'')+'onclick="opTwDecide(\'changes\')">Вернуть в работу</button><button type="button" class="op-btn op-acc" '+(w.busy?'disabled aria-busy="true" ':'')+'onclick="opTwDecide(\'approve\')">Утвердить</button></div>'
-      :'<span class="op-tw-note">Статус меняет проверяющий, владелец или директор.</span>')+'</div>':'';
+      :'<span class="op-tw-note">'+(can.cli?'Решение — за клиентом, в его кабинете или в группе проекта.':'Статус меняет проверяющий, владелец или директор.')+'</span>')+'</div>':'';
   const mineNow=w.who.indexOf(me)>=0;
   const side='<aside class="op-tw-side" data-twscroll="side">'+kindBox+decide+whoBox
     +'<div class="op-tw-row">'+pick('op-tw-due','Срок','date',w.due,opDateLbl(w.due,'',true))+pick('op-tw-time','Время','time',w.time,w.time)+'</div>'
-    +'<div class="op-tw-row">'+opTwSelHTML('op-tw-pri','Приоритет',w.pri,[['','Без приоритета']].concat(Object.keys(OP_PRI).map(k=>[k,OP_PRI[k][0]])),'OP.tw.pri=this.value',ro)
+    +'<div class="op-tw-row">'+opTwSelHTML('op-tw-pri','Приоритет',w.pri,[['','Без приоритета']].concat(Object.keys(OP_PRI).map(k=>[k,OP_PRI[k][0]])),'OP.tw.pri=this.value',lim)
     +opTwSelHTML('op-tw-col','Колонка доски',w.col,cols.map(x=>[String(x.id),x.name]),'opTwCol(this.value)',ro||(can.inRv&&!can.decide))+'</div>'
     +rvBox
     +'<div class="op-tw-row">'+(pr?'':opTwSelHTML('op-tw-rec','Повтор',w.rk,OP_RECUR,'opTwRec(this.value)',ro))
-    +opTwSelHTML('op-tw-diff','Сложность',w.diff,[['','Не указана']].concat(QT_DIFF.map(d=>[d[0],d[1]])),'OP.tw.diff=this.value',ro)+'</div>'
+    +opTwSelHTML('op-tw-diff','Сложность',w.diff,[['','Не указана']].concat(QT_DIFF.map(d=>[d[0],d[1]])),'OP.tw.diff=this.value',lim)+'</div>'
     +(!pr&&w.rk?opTwRecMoreHTML(w,ro)+'<span class="op-tw-note op-tw-cn'+(w.due?'':' warn')+'">'+(w.due?escH(plRecurTitle(opRecurRule(w.rk,w.due,w.re,w.rcur))):'Для повтора нужен срок')+'</span>':'')
     +'<div class="op-tw-row"><div class="op-tw-f"><span class="op-tw-lb">Мой день</span><button type="button" id="op-tw-day" class="op-btn op-tw-dayb'+(w.inDay&&mineNow?' on':'')+'" aria-pressed="'+(w.inDay&&mineNow)+'" '+(mineNow?'':'disabled title="В план дня — только свои задачи" ')
     +'onclick="opTwDay()">'+OP_IC_SUN+(w.inDay&&mineNow?'В плане дня':'В план дня')+'</button></div></div></aside>';
   const foot='<div class="op-tw-foot">'+(t?'':'<button type="button" id="op-tw-tg" class="op-au-sw op-tw-tg" role="switch" aria-checked="'+!!w.tg+'" onclick="OP.tw.tg=!OP.tw.tg;opTwPaint()"><i aria-hidden="true"></i>Сообщить в Telegram</button>')
     +(can.del?'<button type="button" class="op-btn op-tw-rm'+(w.del?' on':'')+'" onclick="opTwDel()">'+(w.del?'Удалить насовсем?':'Удалить')+'</button>':'')
+    +(ex?'<button type="button" class="op-btn" title="Файлы, комментарии и история задачи" onclick="opTwGo()">Открыть в проекте</button>':'')
     +'<span class="op-tw-sp"></span><button type="button" class="op-btn" onclick="opTwClose()">'+(ro&&t?'Закрыть':'Отмена')+'</button>'
     +(ro&&t?'':'<button type="button" class="op-btn op-acc op-tw-ok" '+(w.busy?'disabled aria-busy="true" ':'')+'onclick="opTwSave()">'+(t?'Сохранить':'Создать задачу')+'</button>')+'</div>';
   return '<div class="op-tw-h"><h3 class="pl-sr">'+(t?'Задача':'Новая задача')+'</h3><div class="op-seg op-tw-seg op-tw-kind" role="group" aria-label="Чья задача">'+seg('ag','Дело агентства')+seg('pr','Задача проекта')+'</div>'
@@ -56895,7 +56905,10 @@ function opTwKind(k){ const w=OP.tw; if(!w||w.id) return; w.kind=k==='pr'?'pr':'
   if(w.kind==='ag'&&!opAsg()) w.who=[String(opMe().id||'')];
   opTwPaint(); }
 async function opTwProj(pid){ const w=OP.tw; if(!w) return; w.proj=String(pid||''); w.stage=''; w.stages=[]; opTwPaint();
-  if(!w.proj) return; try{ const st=await OP_IO.stages(w.proj); if(OP.tw===w&&w.proj===String(pid)){ w.stages=st||[]; opTwPaint(); } }catch(_){} }
+  if(w.proj) await opTwStages(w,w.proj); }
+async function opTwStages(w,pid){ try{ const st=await OP_IO.stages(pid); if(OP.tw===w&&w.proj===String(pid)){ w.stages=st||[]; opTwPaint(); } }catch(_){} }
+/* «Открыть в проекте» — файлы, комментарии, история; несохранённое в окне не переносится */
+function opTwGo(){ const w=OP.tw; if(!w||!w.id||!w.proj) return; const pid=w.proj, id=w.id; opTwClose(); if(typeof dlGoto==='function') dlGoto(pid,'task',id); }
 function opTwCol(id){ const w=OP.tw; if(!w) return; w.col=String(id||''); opTwPaint(); }
 /* список ответственных закрывается нажатием в любое место вне него. Закрываем на «click» до его обработчиков: попадание уже
    определено, и сдвиг вёрстки от закрытого списка не уводит нажатие мимо поля; по фону — закрывается только список, окно остаётся */
@@ -56962,9 +56975,10 @@ async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
     if(OP.tw===w) opTwClose(); opPaint();
   }catch(e){ if(String(e&&e.message)!=='op_shown') opToast(e); if(OP.tw===w){ w.busy=false; opTwPaint(); } } }
 /* правка дела агентства: уходит только изменённое — чужие правки других полей не затираем */
+const opTwSubsOf=l=>l.filter(x=>String(x.title||'').trim()).map(x=>Object.assign({},x,{title:String(x.title).trim(),done:!!x.done}));   /* id и прочие поля подзадачи — как были */
 async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) throw new Error('planner_task_not_found');
-  const me=String(opMe().id||''), p={}, eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b), tx=v=>String(v||'').trim()||null;
-  const subsOf=l=>l.filter(x=>String(x.title||'').trim()).map(x=>Object.assign({},x,{title:String(x.title).trim(),done:!!x.done}));   /* id и прочие поля подзадачи — как были */
+  if(t.project_id) return opTwUpdPr(w,t,title);
+  const me=String(opMe().id||''), p={}, eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b), tx=v=>String(v||'').trim()||null, subsOf=opTwSubsOf;
   if(title!==String(o.title).trim()) p.title=title;
   if(tx(w.desc)!==tx(o.desc)) p.description=tx(w.desc);
   if(!eq(subsOf(w.subs),subsOf(o.subs))) p.subtasks=subsOf(w.subs);
@@ -56985,13 +56999,40 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   if(Object.keys(p).length){ const row=await OP_IO.updAgency(t.id,p); Object.assign(t,row); }
   if(sameSt){ const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
   opMvNote(t,wasCol); if(moved) await opAuRun(t,wasCol,t.board_column_id,own);
-  if(w.who.indexOf(me)>=0&&w.inDay!==o.inDay&&w.inDay!==opInDay(t.id)){
-    if(w.inDay){ const d=await OP_IO.dayAdd(t.id,opToday(),(OP.day.length+1)*1024); OP.day.push(d||{task_id:t.id,day:opToday()}); }
-    else { await OP_IO.dayDel(t.id); OP.day=OP.day.filter(d=>String(d.task_id)!==String(t.id)); } }
+  await opTwDaySave(w,t);
   /* проверяющему — «Просят проверить» с кнопками решения; карточку tg-staff собирает из базы по номеру задачи (reviewCardData) */
   const quiet=moved&&c.status==='review'?await opRvNotify(t,w.rv):'';
   /* одна подсказка: окно подсказки одно, вторая перекрыла бы первую */
   if(typeof toast==='function') toast(moved&&c.status==='review'?'Отправлено на проверку'+(w.rv?' · '+opName(w.rv):'')+quiet:'Сохранено'); }
+/* «Мой день» из окна — своя задача, только если человек его переключил */
+async function opTwDaySave(w,t){ const o=w.orig;
+  if(w.who.indexOf(String(opMe().id||''))>=0&&w.inDay!==o.inDay&&w.inDay!==opInDay(t.id)){
+    if(w.inDay){ const d=await OP_IO.dayAdd(t.id,opToday(),(OP.day.length+1)*1024); OP.day.push(d||{task_id:t.id,day:opToday()}); }
+    else { await OP_IO.dayDel(t.id); OP.day=OP.day.filter(d=>String(d.task_id)!==String(t.id)); } } }
+/* правка задачи проекта: только изменённое, одной записью путём проекта (update_project_task решает, кому что можно);
+   колонка — сменой статуса проекта, «На проверке» — окном «Кто проверит работу?», как переносом */
+async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b), tx=v=>String(v||'').trim()||null;
+  if(can.full){
+    if(title!==String(o.title).trim()) p.title=title;
+    if(tx(w.desc)!==tx(o.desc)) p.description=tx(w.desc);
+    if(!eq(w.who,o.who)){ p.assignee_id=w.who[0]||null; p.assignees=w.who; }
+    [['due','due_date'],['time','due_time'],['pri','priority'],['diff','difficulty'],['stage','stage_id']].forEach(([k,f])=>{ if((w[k]||null)!==(o[k]||null)) p[f]=w[k]||null; }); }
+  if(!eq(opTwSubsOf(w.subs),opTwSubsOf(o.subs))) p.subtasks=opTwSubsOf(w.subs);
+  const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status, own=new Set(Object.keys(p));
+  if(moved){ const miss=opGateMiss(t,c,{due_date:('due_date' in p?p.due_date:t.due_date)||null,subtasks:opTwSubsOf(w.subs),direction_id:t.direction_id||null},false,opCol(t.board_column_id),own);
+    if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
+  if(own.size){ await OP_IO.projPatch(t.id,p); Object.assign(t,p); opPrSync(t,p); }
+  const was=t.board_column_id;
+  if(moved&&c.status==='review'&&t.status!=='review'){ opTwClose(); opPaint(); await opRvAsk(t,c,opPosBefore(c.id,null,t.id)); return; }   /* поля уже сохранены; проверяющего — как переносом */
+  let n=t;
+  if(moved&&!sameSt){ await OP_IO.moveProject(Object.assign({},t),c.status); await opLoadTasks(); n=opTaskById(t.id)||t;
+    const first=OP.cols.find(x=>x.status===c.status); if(first&&String(first.id)!==String(c.id)&&String(n.board_column_id||'')!==String(c.id)){ const r=await OP_IO.place(n.id,c.id,null); n.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) n.board_pos=r.board_pos; } }
+  else if(sameSt){ const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
+  opMvNote(n,was); if(moved) await opAuRun(n,was,n.board_column_id,own);
+  await opTwDaySave(w,n);
+  if(typeof toast==='function') toast('Сохранено'); }
+/* открытый проект держит свою копию задач — правка из Планёрки видна в нём сразу */
+function opPrSync(t,p){ const pj=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(t.project_id)), x=pj&&(pj._tasks||[]).find(y=>String(y.id)===String(t.id)); if(x) Object.assign(x,JSON.parse(JSON.stringify(p))); }
 /* окно закрываем, только если на экране всё ещё оно: за время сохранения его могли закрыть и открыть другое */
 function opTwClose(){ const w=OP.tw, m=document.getElementById('op-tw');
   if(w&&w.mount){ OP.tw=null; if(m){ m.removeAttribute('id'); m.innerHTML=''; } if(typeof w.mount.done==='function') w.mount.done(w.made||null); return; }   /* внутри другого окна — назад к нему */
