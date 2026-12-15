@@ -349,6 +349,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   e = await page.evaluate(() => { const c = Array.from(document.querySelectorAll('#op-tw .op-tw-chip')); return { who: c.map(x => x.title), open: !!document.querySelector('#op-tw .op-tw-pick'),
     over: c.length > 1 && c[1].getBoundingClientRect().left < c[0].getBoundingClientRect().right, more: !!document.querySelector('#op-tw .op-tw-more'), names: document.querySelector('#op-tw .op-tw-who').textContent.replace(/\s+/g, '') }; });
   ok('ответственные: двоих добавили подряд — список не закрывался; аватарки внахлёст, без имён рядом; добавлять больше некого — «+» нет', e.who.join('|') === 'Нур-Ислам|Мираншах|Худойберди' && e.open && e.over && e.names === 'НИМИХУ' && !e.more, e);   /* добавлены все трое — «+» не нужен, список открывает сама стопка */
+  await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('#op-tw .op-tw-chip')).flatMap(c => c.getAnimations()).map(a => a.finished)));   /* только что добавленная ещё появляется */
+  const chip = await page.evaluate(() => Array.from(document.querySelectorAll('#op-tw .op-tw-chip')).map(c => { const z = getComputedStyle(c), r = c.getBoundingClientRect();
+    return Math.round(r.width) + 'x' + Math.round(r.height) + '/' + z.backgroundColor + '/' + z.paddingRight; }).join(' '));
+  ok('у аватарки ответственного нет серой подложки: фишка ровно 30×30, без фона и отступов',
+    chip === '30x30/rgba(0, 0, 0, 0)/0px 30x30/rgba(0, 0, 0, 0)/0px 30x30/rgba(0, 0, 0, 0)/0px', chip);
   await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Нур-Ислам")');
   ok('снять галочку в списке — убрать из ответственных; фокус остаётся в списке', (await page.evaluate(() => OP.tw.who.join())) === 'u2,u3'
     && await page.evaluate(() => !!document.activeElement.closest('#op-tw .op-tw-pick')));
