@@ -15075,7 +15075,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fn2 .fnv-t tbody tr:last-child>*{border-bottom:0}
 .fn2 .fnv-t tfoot>tr>*{border-top:1px solid var(--line-2);border-bottom:0}
 .fn2 .fnv-who{display:flex;align-items:center;gap:14px;min-width:0}
-.fn2 .fnv-av{flex:none;width:var(--fnv-av);height:var(--fnv-av);border-radius:var(--fnv-r-av);display:flex;align-items:center;justify-content:center;font:700 var(--fs-5)/1 var(--font);border:1px solid var(--line);background:var(--fnv-fill)}
+.fn2 .fnv-av{position:relative;overflow:hidden;flex:none;width:var(--fnv-av);height:var(--fnv-av);border-radius:var(--fnv-r-av);display:flex;align-items:center;justify-content:center;font:700 var(--fs-5)/1 var(--font);border:1px solid var(--line);background:var(--fnv-fill)}
 .fn2 .fnv-av.warn{background:var(--warn-dim);color:var(--fnv-warn)} .fn2 .fnv-av.acc{background:var(--accent-dim);color:var(--accent)}
 .fn2 .fnv-av.vio{background:color-mix(in srgb,var(--violet) 14%,transparent);color:var(--fnv-vio)} .fn2 .fnv-av.neg{background:var(--neg-dim);color:var(--fnv-neg)} .fn2 .fnv-av.pos{background:var(--pos-dim);color:var(--pos)}
 .fn2 .fnv-pn{font-size:var(--fs-4);font-weight:600;color:var(--txt-1)}
@@ -15220,6 +15220,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fn2 .fnv-denv .fnv-bt i{background:var(--ec)}
 .fn2 .fnv-et{font-size:var(--fs-1);color:var(--txt-2);line-height:1.5;display:grid;gap:4px}
 .fn2 .fnv-eb{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.fn2 .fnv-denvs{--fnv-env-gap:14px} .fn2 .fnv-denvs>.fnv-note .fnv-eb{margin-top:var(--fnv-env-gap)} .fn2 .fnv-denvs>.fnv-note+.fnv-deg{margin-top:var(--fnv-env-gap)}   /* «Типовой набор» не липнет к тексту и к карточкам — тот же шаг, что между карточками */
 .fn2 .fnv-addt{display:flex;flex-direction:column;border-radius:var(--r-lg);min-height:var(--fnv-tile-h)}
 .fn2 .fnv-addt,.fn2 .fnv-pass-add{align-items:center;justify-content:center;text-align:center;gap:8px;border:1px dashed var(--line-2);background:none;color:var(--txt-1);cursor:pointer;font:inherit;padding:24px}
 .fn2 .fnv-addt:hover,.fn2 .fnv-pass-add:hover{border-color:var(--accent-line)}
@@ -50345,6 +50346,11 @@ function fnvSheet(o){
 /* Аргументы fnvC2 / fnvS / fnvTag — готовая разметка: данные из базы — только через escH. */
 const fnvC2 = (top, bottom, right) => '<div class="fnv-c2'+(right ? ' r' : '')+'">'+top+(bottom || '<span></span>')+'</div>';
 const fnvS = t => '<span class="fnv-s">'+t+'</span>';
+/* аватарка проекта (p) или сотрудника (m): логотип или фото, если есть, иначе первая буква — как было */
+function fnvAv(kind, id, name, cls){ const L = String(name||'?').charAt(0).toUpperCase(); let url = '';
+  if(id!=null){ if(kind==='p'){ const p = (typeof PROJECTS!=='undefined' ? PROJECTS : []).find(x => String(x.id)===String(id)); url = (p && p.logoUrl) || ''; }
+    else { const m = (typeof TEAM!=='undefined' ? TEAM : []).find(x => String(x._id)===String(id)); url = (m && m.avatar) || ''; } }
+  return '<span class="fnv-av '+cls+(url ? ' img' : '')+'">'+logoFill(url, L)+'</span>'; }
 function fnvTag(t, kind){ return '<span class="fnv-tag '+(kind||'grey')+'">'+t+'</span>'; }
 /* полоса из долей: [[доля, класс цвета], …]; с хвостом — подпись справа (процент) */
 function fnvBar(segs, tail, tailCls){
@@ -50514,7 +50520,7 @@ function fnvDash(c){
     const act = !ed ? '' : it ? '<button class="fn2-sbtn pos fnv-btn primary" onclick="finPayPlan(\''+_ddJ(it.planId)+'\',\''+_ddJ(it.period)+'\','+Math.round(it.left)+')">+ Оплата <span class="fnv-n">'+fnvMln(it.left)+'</span></button>'
       : k==='paid' ? '<span class="fnv-done">✓ Всё оплачено</span>'
       : '<button class="fn2-sbtn fnv-btn '+(k==='nodate'?'warn':'')+'" onclick="fn2PayProject(\''+_ddJ(r.id)+'\')">+ Оплата</button>';
-    return '<tr data-n="'+escH(String(r.name||'').toLowerCase())+'"'+(qv && String(r.name||'').toLowerCase().indexOf(qv)<0 ? ' hidden' : '')+'><th scope="row"><div class="fnv-who"><span class="fnv-av '+AV[i%AV.length]+'">'+escH((r.name||'?').charAt(0).toUpperCase())+'</span>'
+    return '<tr data-n="'+escH(String(r.name||'').toLowerCase())+'"'+(qv && String(r.name||'').toLowerCase().indexOf(qv)<0 ? ' hidden' : '')+'><th scope="row"><div class="fnv-who">'+fnvAv('p', r.id, r.name, AV[i%AV.length])
       +fnvC2('<span class="fnv-pn">'+escH(r.name)+'</span>', fnvS(escH(sub)))+'</div></th>'
       +'<td>'+fnvC2('<div class="fnv-sp">'+status+frac+'</div>', tag)+'</td>'
       +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">пришло </span><span class="fnv-n">'+_finNum(r.got)+'</span></span><span><span class="fnv-s0">затраты </span><span class="fnv-n">'+_finNum(r.spent)+'</span></span></div>',
@@ -50661,7 +50667,7 @@ function fnvIn(X, P){
     const act = !ed ? '' : it ? btn('pos primary', 'finPayPlan(\''+_ddJ(it.planId)+'\',\''+_ddJ(it.period)+'\','+Math.round(it.left)+')', '+ Оплата <span class="fnv-n">'+fnvMln(it.left)+'</span>')
       : (!r.byPlan ? btn('warn', 'fnvPlanFor(\''+_ddJ(r.id)+'\')', 'Задать дату') : '')+btn('', 'fn2PayProject(\''+_ddJ(r.id)+'\')', '+ Оплата');
     const nm = String(r.name||'').toLowerCase();
-    return '<tr data-n="'+escH(nm)+'"'+(qv && nm.indexOf(qv)<0 ? ' hidden' : '')+'><th scope="row"><div class="fnv-who"><span class="fnv-av '+FNV_AV[i%FNV_AV.length]+'">'+escH((r.name||'?').charAt(0).toUpperCase())+'</span>'
+    return '<tr data-n="'+escH(nm)+'"'+(qv && nm.indexOf(qv)<0 ? ' hidden' : '')+'><th scope="row"><div class="fnv-who">'+fnvAv('p', r.id, r.name, FNV_AV[i%FNV_AV.length])
       +fnvC2('<span class="fnv-pn">'+escH(r.name)+'</span>', fnvS(escH(sub)))+'</div></th>'
       +'<td class="r">'+plan+'</td><td>'+got+'</td><td>'+wait+'</td><td>'+last+'</td><td class="fnv-act-c">'+act+'</td></tr>';
   };
@@ -50688,7 +50694,7 @@ function fnvIn(X, P){
         const k = o.project_id!=null && pIdx[String(o.project_id)]!=null ? FNV_AV[pIdx[String(o.project_id)]%FNV_AV.length] : 'acc';
         const sub = [o.kind==='prepay' ? 'аванс' : (o.plan_id ? 'оплата по плану' : 'оплата клиента'), accN(o.account_id)].filter(Boolean).join(' · ');
         return '<div class="fnv-rc-r"><div class="fnv-rc-d"><b class="fnv-n">'+Number(d.slice(8,10))+'</b><span>'+escH(_FDM[Number(d.slice(5,7))-1]||'')+'</span></div>'
-          +'<span class="fnv-av sm '+k+'">'+escH(String(nm).charAt(0).toUpperCase())+'</span>'
+          +fnvAv('p', o.project_id, nm, 'sm '+k)
           +'<div class="fnv-rc-t"><span class="fnv-rc-n">'+escH(nm)+'</span>'+fnvS(escH(sub))+'</div><span class="fnv-n fnv-rc-a pos">+'+_finNum(o.amount)+'</span></div>'; }).join('')
       : '<div class="fn2-dl">В '+escH(mIn)+' поступлений пока нет.</div>')+'</div>';
   const steps = ed ? ['Клиент заплатил — нажмите «+ Оплата» в его строке: проект и остаток подставятся сами.',
@@ -50743,7 +50749,7 @@ function fnvPL(X, P){
     const tot = Math.max(1, r.got, r.spent+(r.team||0)), pp = Math.round(100*Math.max(0, r.profit)/tot), sp = Math.min(100-pp, Math.round(100*r.spent/tot)), tq = Math.min(100-pp-sp, Math.round(100*(r.team||0)/tot));
     const mc = mcls(r.margin);
     return '<tr class="clk" data-n="'+escH(nm)+'"'+(qv && nm.indexOf(qv)<0 ? ' hidden' : '')+' onclick="if(!event.target.closest(\'button\'))'+go+'">'
-      +'<th scope="row"><div class="fnv-who"><span class="fnv-av '+FNV_AV[idx[r.id]%FNV_AV.length]+'">'+escH((r.name||'?').charAt(0).toUpperCase())+'</span>'
+      +'<th scope="row"><div class="fnv-who">'+fnvAv('p', r.id, r.name, FNV_AV[idx[r.id]%FNV_AV.length])
       +fnvC2('<button class="fn2-rb fnv-pn" onclick="'+go+'" title="Разбор проекта">'+escH(r.name)+'</button>', fnvS(escH(sub)))+'</div></th>'
       +'<td class="r">'+fnvC2('<span class="fnv-n">'+(r.got ? _finNum(r.got) : '—')+'</span>', r.mrr ? fnvS('из '+fnvMln(r.mrr)) : '', true)+'</td>'
       +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">прямые </span><span class="fnv-n">'+_finNum(r.spent)+'</span></span><span><span class="fnv-s0">команда </span>'+team+'</span></div>',
@@ -50776,7 +50782,7 @@ function fnvPL(X, P){
   const team = '<div class="fnv-card fnv-plteam"><div class="fnv-ch"><span class="fnv-ttl">'+(np.length ? 'Часы команды без выплаты' : 'Команда')+'</span>'
       +(np.length ? '<span class="fnv-n vio fnv-tot">'+hh(npH*3600)+'</span>' : '')+'</div>'
     +np.map((x,i) => { const n = name(x.id);
-      return '<div class="fnv-hr"><span class="fnv-av sm '+['vio','acc','warn','pos','neg'][i%5]+'">'+escH(n.charAt(0).toUpperCase())+'</span>'
+      return '<div class="fnv-hr">'+fnvAv('m', x.id, n, 'sm '+['vio','acc','warn','pos','neg'][i%5])
         +'<div class="fnv-c2"><span class="fnv-hn">'+escH(n)+'</span>'+fnvBar([[Math.round(100*x.hours/npMax), 'vio']])+'</div><span class="fnv-n fnv-hv">'+hh(x.hours*3600)+'</span></div>'; }).join('')
     +(!T && all.length ? '<div class="fn2-dl">Загружаем часы таймера…</div>' : '')   // без строк это уже сказано в таблице
     +(notes.length ? '<div class="fn2-team-n fnv-tn">'+notes.map(x => '<div>'+x+'</div>').join('')+'</div>' : '')+'</div>';
@@ -56520,6 +56526,13 @@ function opTwKind(k){ const w=OP.tw; if(!w||w.id) return; w.kind=k==='pr'?'pr':'
 async function opTwProj(pid){ const w=OP.tw; if(!w) return; w.proj=String(pid||''); w.stage=''; w.stages=[]; opTwPaint();
   if(!w.proj) return; try{ const st=await OP_IO.stages(w.proj); if(OP.tw===w&&w.proj===String(pid)){ w.stages=st||[]; opTwPaint(); } }catch(_){} }
 function opTwCol(id){ const w=OP.tw; if(!w) return; w.col=String(id||''); opTwPaint(); }
+/* список ответственных закрывается нажатием в любое место вне него. Закрываем на «click» до его обработчиков: попадание уже
+   определено, и сдвиг вёрстки от закрытого списка не уводит нажатие мимо поля; по фону — закрывается только список, окно остаётся */
+function opTwPickShut(){ const m=document.getElementById('op-tw'); if(OP.tw) OP.tw.pick=false; if(!m) return; const l=m.querySelector('.op-tw-pick'); if(l) l.remove();
+  m.querySelectorAll('[data-k="who-stack"],[data-k="who-more"]').forEach(b=>b.setAttribute('aria-expanded','false')); }
+document.addEventListener('click',e=>{ if(!OP.tw||!OP.tw.pick||!document.getElementById('op-tw')) return; const t=e.target;
+  if(t&&t.closest&&t.closest('.op-tw-pick,[data-k="who-stack"],[data-k="who-more"]')) return;
+  opTwPickShut(); if(t&&t.id==='ov-pd2') e.stopPropagation(); },true);
 /* список ответственных: стрелки — по людям, Esc — закрыть (ловит opTwEsc) */
 function opTwPickKey(e){ if(e.key!=='ArrowDown'&&e.key!=='ArrowUp') return; const l=Array.from(e.currentTarget.querySelectorAll('.op-qp-o')), k=l.indexOf(document.activeElement);
   e.preventDefault(); const n=l[(k+(e.key==='ArrowDown'?1:-1)+l.length)%l.length]; if(n) n.focus(); }

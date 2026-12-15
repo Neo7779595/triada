@@ -360,6 +360,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   ok('Esc закрыл список ответственных, окно и название на месте, фокус — на стопке', await page.evaluate(() => !document.querySelector('#op-tw .op-tw-pick') && !!document.getElementById('op-tw')
     && document.activeElement && document.activeElement.dataset.k === 'who-stack'));
+  await page.click('#op-tw [data-k="who-stack"]'); await page.click('#op-tw-title'); await page.waitForTimeout(100);
+  ok('список ответственных открыт — нажатие на название закрывает список, и название сразу в фокусе (одно нажатие)', await page.evaluate(() => !document.querySelector('#op-tw .op-tw-pick')
+    && OP.tw.pick === false && document.activeElement && document.activeElement.id === 'op-tw-title'));
+  await page.click('#op-tw [data-k="who-stack"]'); await page.mouse.click(6, 6); await page.waitForTimeout(150);
+  ok('нажатие по фону за окном закрывает только список — окно с введённым на месте', await page.evaluate(() => !document.querySelector('#op-tw .op-tw-pick') && !!document.getElementById('op-tw')
+    && OP.tw.who.join() === 'u2,u3'));
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   console.log('[Т] окно на телефоне 375 px');
   { const ctx2 = await b.newContext({ viewport: { width: 375, height: 760 }, timezoneId: 'Asia/Tashkent', isMobile: true, hasTouch: true }); const p2 = await ctx2.newPage();
