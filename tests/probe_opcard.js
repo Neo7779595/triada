@@ -1,7 +1,7 @@
 /* probe_opcard — новая Планёрка: карточка доски, вариант A «Плашки» (артборд «Карточка задачи · сценарии»).
    База — op_fake.js: 14.12.2026 12:00 (Ташкент), вошёл Нур-Ислам (u1, владелец). Посчитано на бумаге:
    · «Обновить коммерческое предложение» (t7, агентство): подзадачи 2 из 5 — строка «Подзадачи 2/5», 5 делений, 2 закрашены;
-     плашки «Важно» и «17 дек», аватарка ХУ; описания нет — строки описания нет;
+     плашки «17 дек» и «Важно» (срок первым), аватарка ХУ; описания нет — строки описания нет;
    · «Запуск кампании» (t6): таймер с 10:35:50 — к 12:00 идёт 1:24:10, на плашке «1 ч 24 мин»;
    · акт с банком (t2) — 20 исполнителей: на карточке 4 аватарки и «+16», в подсказке «+16» — 16 имён;
    · отметили 3-ю подзадачу t7 — уходит весь список [✓ ✓ ✓ · ·], «Подзадачи 3/5»; добавили «Сверстать» — шестой, не отмечен;
@@ -37,7 +37,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[К] плашки и подзадачи');
   let c = await C('t7');
   ok('подзадачи своей строкой: «Подзадачи 2/5», 5 делений, закрашены 2, свёрнуто', c.subs === 'Подзадачи 2/5' && c.segs === '11000' && !c.open && c.exp === 'false', c);
-  ok('плашки «Важно» и «17 дек», аватарка ХУ, строки описания нет', JSON.stringify(c.chips) === '["Важно","17 дек"]' && c.who.join() === 'ХУ' && !c.desc, c);
+  ok('плашки — срок первым: «17 дек», «Важно»; аватарка ХУ, строки описания нет', JSON.stringify(c.chips) === '["17 дек","Важно"]' && c.who.join() === 'ХУ' && !c.desc, c);
   c = await C('t6');
   ok('идущий таймер — часами и минутами: «1 ч 24 мин»', c.chips.includes('1 ч 24 мин'), c.chips);
 
@@ -101,6 +101,30 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('нажатие — без записи', !(await calls('projPatch')).length);
   await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't7'), { status: 'review', review_by: 'u1', assignee_id: 'u2', assignees: ['u2'] }); OP.csOpen.add('t7'); }); await reload(); c = await C('t7');
   ok('задача на утверждении у Нур-Ислама: ответственный Мираншах подзадачи не меняет — только чтение (как в окне)', c.items.split(',').every(x => /-$/.test(x)) && !(await page.$('.op-card[data-tid="t7"] .op-sb-add')), c.items);
+
+  console.log('\n[Р] раскладка нижней строки');
+  /* Как на снимке владельца: срочно и важно, просрочено, повтор, шесть человек.
+     Срок первым — одной плашкой со значком повтора; люди справа. Колонка на
+     1440 px — карточка 250 px (узкая, ≤ 290): приоритет флажком, слово — в
+     подсказке и для диктора; на 1920 — карточка 310 px: «Срочно и важно» словом
+     и в одной строке с людьми. Нижняя строка — две строки, не три. */
+  await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't1'), { due_date: '2026-12-11', priority: 'urgent_important', recur: { freq: 'daily' },
+    assignee_id: 'u1', assignees: ['u1', 'u2', 'u3', 'u4', 'u5', 'u6'] });
+    __db.team.push({ id: 'u4', full_name: 'Нур-Ислам' }, { id: 'u5', full_name: 'Мираншах' }, { id: 'u6', full_name: 'Худойберди' }); });
+  await reload();
+  const lay = () => page.evaluate(() => { const c = document.querySelector('.op-card[data-tid="t1"]'), f = c.querySelector('.op-cf');
+    const items = [...f.children].filter(e => getComputedStyle(e).display !== 'none'), top = e => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); };   /* строка — по середине: плашка и аватарки разной высоты */
+    const pri = f.querySelector('.op-pri'), pt = pri && pri.querySelector('.op-pri-t');
+    return { w: Math.round(c.getBoundingClientRect().width), order: items.map(e => e.classList.contains('op-who') ? 'люди' : e.textContent.replace(/\s+/g, ' ').trim()),
+      rows: items.map(top).sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 1).length, repInDue: !!f.querySelector('.op-cc.over>.op-rep'), repSr: (f.querySelector('.op-cc.over>.op-rep') || {}).textContent, priWord: pt ? pt.getBoundingClientRect().width > 2 : null,
+      priTitle: pri && pri.title, priSr: pt && pt.textContent, priWho: pri && Math.abs(top(pri) - top(f.querySelector('.op-who'))) <= 1 }; });
+  const N = await lay();
+  ok('узкая карточка (250 px), мышь: срок первым, повтор внутри плашки срока и озвучен «Повтор: каждый день»; приоритет — флажком с подсказкой «Срочно и важно» и словом для диктора; две строки',
+    N.w <= 290 && /^просрочено · 11 дек/.test(N.order[0]) && N.repInDue && N.repSr === 'Повтор: каждый день' && N.priWord === false && N.priTitle === 'Срочно и важно' && N.priSr === 'Срочно и важно' && N.rows === 2, N);
+  await page.setViewportSize({ width: 1920, height: 900 }); await page.waitForTimeout(200);
+  const Wd = await lay();
+  ok('широкая карточка (> 290 px): «Срочно и важно» словом, в одной строке с людьми; всего две строки', Wd.w > 290 && Wd.priWord === true && Wd.priWho && Wd.rows === 2, Wd);
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
