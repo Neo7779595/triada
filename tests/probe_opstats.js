@@ -84,6 +84,9 @@ const DATA = () => {
   ok('«Вовремя» — 50% (сделанная на 30 с позже срока 10:00 — поздно), как в прошлые 7 дней', d.tiles[1] === 'Вовремя 50% как в прошлые 7 дн', d.tiles[1]);
   ok('«Просрочено сейчас» — 2 (задача архивного проекта не считается)', d.tiles[2] === 'Просрочено сейчас 2', d.tiles[2]);
   ok('«Время в работе» — 3 ч 30 мин: проекты 1 ч 30 мин · агентство 2 ч (перерыв не считается)', d.tiles[3] === 'Время в работе 3 ч 30 мин проекты 1 ч 30 мин · агентство 2 ч', d.tiles[3]);
+  const th = await page.evaluate(() => { const ts = Array.from(document.querySelectorAll('.op-st-tile')), v = document.querySelectorAll('.op-st-tile .op-st-v')[3];
+    return { h: ts.map(t => Math.round(t.getBoundingClientRect().height)), one: Math.round(v.getBoundingClientRect().height) <= Math.round(parseFloat(getComputedStyle(v).fontSize) * 1.2) }; });
+  ok('1440 px: «3 ч 30 мин» одной строкой, все четыре плитки одной высоты', th.one && new Set(th.h).size === 1, th);
   ok('создано 8, из них сделано 6; до выполнения — 1 д; серия 4 дня, лучшая 4', JSON.stringify(d.rt) === JSON.stringify(['Создано 8 из них уже сделано 6', 'До выполнения 1 д медиана', 'Серия 4 дня лучшая — 4']), d.rt);
   ok('по дням недели: Пн 2 · Пт 1 · Сб 1 · Вс 2, самые высокие — Пн и Вс', d.wd === 'Пн 2 Вт 0 Ср 0 Чт 0 Пт 1 Сб 1 Вс 2' && d.wdOn === '1000001', [d.wd, d.wdOn]);
 
