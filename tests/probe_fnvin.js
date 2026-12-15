@@ -268,7 +268,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.setViewportSize({ width: 1280, height: 900 });
   const CL = await page.evaluate(async () => { const out = {};
     const cut = () => Array.from(document.querySelectorAll('#fn2-panel .fnv-t .fnv-c2 > *, #fn2-panel .fnv-t .fnv-sp > *, #fn2-panel .fnv-iv, #fn2-panel .fnv-plsum .fn2-big, #fn2-panel .fnv-tw'))
-      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className === 'fnv-tw' ? 'таблица шире рамки' : e.textContent.trim()).slice(0, 4);
+      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => (e.className === 'fnv-tw' ? 'таблица шире рамки' : e.textContent.trim()) + ' (' + e.scrollWidth + '>' + e.clientWidth + ')').slice(0, 4);
     for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30)); out[t] = cut(); }
     FINX.ops.forEach(o => { o.amount *= 10; }); FINP.forEach(p => { p.amount *= 10; }); PROJECTS.forEach(p => { p.mrr *= 10; });
     for (const t of ['in', 'pl']) { window._FN2TAB = t; renderFinance(); await new Promise(z => setTimeout(z, 30)); out[t + '10'] = cut(); }
