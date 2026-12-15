@@ -187,6 +187,26 @@ async function open(b, opts) {
   ok('ошибок на странице нет', errs.length === 0, errs);
   await page.context().close();
 
+  console.log('[А] аватарки');
+  ({ page, errs } = await open(b));
+  await page.evaluate(() => { [OP.team, __db.team].forEach(T => { T.find(p => p.id === 'u2').avatar_url = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#u2'; T.find(p => p.id === 'u3').color = '#8A8FFF'; });
+    const me = window.tMe(); me.agencyName = 'DeTroyd Smart'; me.agencyLogo = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#ag'; opPaint(); });
+  await page.waitForTimeout(300);
+  const av = await page.evaluate(() => { const c = id => document.querySelector('.op-card[data-tid="' + id + '"]'), t = e => e.textContent.replace(/\s+/g, ' ').trim();
+    const a2 = c('t2').querySelector('.op-av'), a3 = c('t3').querySelector('.op-av'), s1 = c('t1').querySelector('.op-ck .op-sav'), s3 = c('t3').querySelector('.op-ck .op-sav');
+    return { photo: !!a2.querySelector('img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#u2"]') && t(a2) === 'МИ', color: a3.style.background,
+      proj: s3.classList.contains('pr') && s3.dataset.l === 'D' && !s3.querySelector('img'), kind: t(c('t3').querySelector('.op-ck')),
+      ag: s1.classList.contains('ag') && s1.dataset.l === 'D' && !!s1.querySelector('img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#ag"]') }; });
+  ok('у Мираншаха фото поверх инициалов (их читает диктор), у Худойберди — свой цвет из профиля', av.photo && /138, 143, 255|8A8FFF/i.test(av.color), av);
+  ok('у задачи проекта — буква проекта «D», у дела агентства — логотип агентства; название в карточке без лишних букв', av.proj && av.ag && av.kind === 'DeTroyd Smart', av);
+  await page.evaluate(() => opSetView('day')); await page.waitForTimeout(500);
+  ok('«Мой день»: в метке задачи — значок проекта', await page.evaluate(() => !!document.querySelector('.op-prow[data-tid="t4"] .op-tag.pr .op-sav.pr[data-l="D"]')));
+  await page.evaluate(() => { OP_IO.statsLoad = async () => ({ tasks: [], logs: [] }); opSetView('stats'); }); await page.waitForTimeout(600);   /* цифры здесь не важны — только строки людей */
+  ok('статистика: в строке сотрудника — его фото', await page.evaluate(() => Array.from(document.querySelectorAll('.op-st-who')).some(w => /Мираншах/.test(w.textContent) && !!w.querySelector('.op-av img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#u2"]'))));
+  ok('ошибок на странице нет', errs.length === 0, errs);
+  await page.evaluate(() => opSetView('board'));
+  await page.context().close();
+
   console.log('[Р] «меньше движения»');
   ({ page, errs } = await open(b, { reducedMotion: 'reduce' }));
   const still = await page.evaluate(async () => { await opMove('t5', 'c1', null); await new Promise(r => setTimeout(r, 20)); return document.getAnimations().length; });
