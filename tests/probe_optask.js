@@ -272,7 +272,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('дело: каждую неделю по воскресеньям, с файлом', c.length === 1 && JSON.stringify(c[0][1].recur) === '{"freq":"weekly","days":[7],"tz":"Asia/Tashkent"}'
     && JSON.stringify(c[0][1].attachments) === JSON.stringify([{ type: 'file', path: 'AG/1_Договор.pdf', name: 'Договор.pdf', size: 3, mime: 'application/pdf' }]), c[0] && c[0][1]);
   await page.click('.op-bar .op-btn-big'); await page.fill('#op-tw-title', 'Планёрка команды'); await pd('op-tw-due', '2026-12-17');
-  await page.selectOption('#op-tw-rec', 'weekly'); await page.click('#op-tw .op-tw-revery .op-tw-stp[aria-label="Больше"]');
+  await page.selectOption('#op-tw-rec', 'weekly'); await page.click('#op-tw .op-tw-revery .op-tw-stp[aria-label="Реже"]');
   await page.click('#op-tw .op-tw-rdays .op-btn:has-text("пн")'); await pd('op-tw-until', '2027-01-31'); w = await tw();
   ok('«раз в 2 недели», пн и чт (чт — день срока), до 31 января — как в окне прежней Планёрки', w && w.notes.indexOf('Повтор: раз в 2 недели: пн, чт до 31 янв') >= 0, w && w.notes);
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('addAgency');
@@ -335,20 +335,36 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.click('#dpw-op-tw-due .dp-pop button:text-is("18")'); await page.waitForTimeout(100);
   ok('календарь кабинета: открыли, выбрали 18 — срок 18.12.2026', (await page.evaluate(() => OP.tw.due)) === '2026-12-18' && (await txt('#dpw-op-tw-due .dp-val')) === '18.12.2026', await page.evaluate(() => OP.tw.due));
   await page.click('#tpw-op-tw-time .dp-trigger'); await page.waitForTimeout(100);
-  await page.click('#tpw-op-tw-time .tp-stp:first-child .tp-arr:first-child'); await page.waitForTimeout(100);
-  const tStep = await page.evaluate(() => ({ t: OP.tw.time, open: !!document.querySelector('#tpw-op-tw-time .tp-pop') }));
-  ok('часы кабинета: стрелка часа — время записано сразу, часы остаются открытыми (окно задачи их не перерисовывает)', /^\d{2}:\d{2}$/.test(tStep.t) && tStep.open, tStep);
   await page.click('#tpw-op-tw-time .tp-preset:text-is("15:00")'); await page.waitForTimeout(100);
   ok('быстрый выбор «15:00» — время 15:00, часы закрылись', (await page.evaluate(() => OP.tw.time)) === '15:00' && !(await page.$('#tpw-op-tw-time .tp-pop')), await page.evaluate(() => OP.tw.time));
+  await page.click('#tpw-op-tw-time .dp-trigger'); await page.waitForTimeout(100);
+  await page.click('#tpw-op-tw-time .tp-stp:first-child .tp-arr:first-child'); await page.waitForTimeout(100);
+  const tStep = await page.evaluate(() => ({ t: OP.tw.time, open: !!document.querySelector('#tpw-op-tw-time .tp-pop') }));
+  ok('стрелка часа: 15:00 → 16:00 сразу, часы остаются открытыми (окно задачи их не перерисовывает)', tStep.t === '16:00' && tStep.open, tStep);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  ok('Esc при открытых часах закрывает часы, окно с введённым на месте', !(await page.$('#tpw-op-tw-time .tp-pop')) && !!(await page.$('#op-tw')));
   await page.click('#op-tw .op-tw-h'); const tg0 = await page.getAttribute('#op-tw-tg', 'aria-checked'); await page.click('#op-tw-tg');
   ok('«Сообщить в Telegram» — переключатель: щелчок меняет состояние', tg0 === 'true' && (await page.getAttribute('#op-tw-tg', 'aria-checked')) === 'false' && (await page.evaluate(() => OP.tw.tg)) === false);
   await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Мираншах")'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Худойберди")');
   e = await page.evaluate(() => { const c = Array.from(document.querySelectorAll('#op-tw .op-tw-chip')); return { who: c.map(x => x.title), open: !!document.querySelector('#op-tw .op-tw-pick'),
-    over: c.length > 1 && c[1].getBoundingClientRect().left < c[0].getBoundingClientRect().right, names: document.querySelector('#op-tw .op-tw-who').textContent.replace(/\s+/g, '') }; });
-  ok('ответственные: двоих добавили подряд — список не закрывался; аватарки внахлёст, без имён рядом; добавлять больше некого — «+» нет', e.who.join('|') === 'Нур-Ислам|Мираншах|Худойберди' && e.open && e.over && e.names === 'НИМИХУ', e);   /* добавлены все трое — «+» не нужен, список открывает сама стопка */
+    over: c.length > 1 && c[1].getBoundingClientRect().left < c[0].getBoundingClientRect().right, more: !!document.querySelector('#op-tw .op-tw-more'), names: document.querySelector('#op-tw .op-tw-who').textContent.replace(/\s+/g, '') }; });
+  ok('ответственные: двоих добавили подряд — список не закрывался; аватарки внахлёст, без имён рядом; добавлять больше некого — «+» нет', e.who.join('|') === 'Нур-Ислам|Мираншах|Худойберди' && e.open && e.over && e.names === 'НИМИХУ' && !e.more, e);   /* добавлены все трое — «+» не нужен, список открывает сама стопка */
   await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Нур-Ислам")');
-  ok('снять галочку в списке — убрать из ответственных', (await page.evaluate(() => OP.tw.who.join())) === 'u2,u3');
+  ok('снять галочку в списке — убрать из ответственных; фокус остаётся в списке', (await page.evaluate(() => OP.tw.who.join())) === 'u2,u3'
+    && await page.evaluate(() => !!document.activeElement.closest('#op-tw .op-tw-pick')));
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  ok('Esc закрыл список ответственных, окно и название на месте, фокус — на стопке', await page.evaluate(() => !document.querySelector('#op-tw .op-tw-pick') && !!document.getElementById('op-tw')
+    && document.activeElement && document.activeElement.dataset.k === 'who-stack'));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  console.log('[Т] окно на телефоне 375 px');
+  { const ctx2 = await b.newContext({ viewport: { width: 375, height: 760 }, timezoneId: 'Asia/Tashkent', isMobile: true, hasTouch: true }); const p2 = await ctx2.newPage();
+    await p2.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p2.waitForTimeout(1200); await p2.evaluate(OP_FAKE, NOW); await p2.waitForTimeout(300);
+    await p2.evaluate(() => opNewTask()); await p2.waitForTimeout(200);
+    const hx = await p2.evaluate(() => { const m = document.getElementById('op-tw').getBoundingClientRect(), x = document.querySelector('#op-tw .op-tw-x').getBoundingClientRect(); return { in: x.right <= m.right && x.left >= m.left }; });
+    ok('375 px: «Чья задача» ужалась, крестик «Закрыть» целиком в окне', hx.in, hx);
+    const sc = await p2.evaluate(() => { const b = document.querySelector('#op-tw .op-tw-b'); b.scrollTop = 300; const y = b.scrollTop; document.getElementById('op-tw-tg').click(); return { y, after: document.querySelector('#op-tw .op-tw-b').scrollTop }; });
+    ok('375 px: окно пролистали — переключатель Telegram (перерисовка окна) не бросает к шапке', sc.y > 0 && sc.after === sc.y, sc);
+    await ctx2.close(); }
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
