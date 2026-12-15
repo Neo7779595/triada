@@ -111,8 +111,8 @@ const { NOW, OP_FAKE } = require('./op_fake');
   await page.focus('#op-s'); await page.keyboard.type('б'); await page.keyboard.press('Backspace');
   await page.waitForFunction(() => document.getElementById('op-s').closest('.op-search').getAnimations().length === 0, null, { timeout: 2000 }).catch(() => {});   /* рамка проявляется плавно */
   const fr = await page.evaluate(() => { const i = document.getElementById('op-s'), l = i.closest('.op-search'), ci = getComputedStyle(i), cl = getComputedStyle(l);
-    return { inner: ci.outlineStyle, ring: cl.boxShadow !== 'none', edge: (() => { const q = document.createElement('i'); q.style.color = 'var(--accent-line)'; l.appendChild(q); const v = getComputedStyle(q).color; q.remove(); return cl.borderTopColor === v && v !== 'rgba(0, 0, 0, 0)'; })() };   /* рамка — общим токеном --accent-line, как у быстрого ввода */ });
-  ok('поиск в фокусе: у текста рамки нет, рамка и свечение — у всего поля', fr.inner === 'none' && fr.ring && fr.edge, fr);
+    return { inner: ci.outlineStyle, innerRing: ci.boxShadow, innerEdge: ci.borderTopStyle === 'none' || ci.borderTopColor === 'rgba(0, 0, 0, 0)', ring: cl.boxShadow !== 'none', edge: (() => { const q = document.createElement('i'); q.style.color = 'var(--accent-line)'; l.appendChild(q); const v = getComputedStyle(q).color; q.remove(); return cl.borderTopColor === v && v !== 'rgba(0, 0, 0, 0)'; })() };   /* рамка — общим токеном --accent-line, как у быстрого ввода */ });
+  ok('поиск в фокусе: у текста ни рамки, ни кольца, ни обводки — рамка и свечение только у всего поля', fr.inner === 'none' && fr.innerRing === 'none' && fr.innerEdge && fr.ring && fr.edge, fr);
   await page.fill('#op-s', 'банк'); await page.waitForTimeout(300); s = await S();
   ok('поиск «банк» — только «Сверить акт с банком», поле не теряет фокус', s && s.lanes.map(l => l.cards.join(',')).join('|') === 't2||||'
     && await page.evaluate(() => document.activeElement && document.activeElement.id === 'op-s'), s && s.lanes.map(l => l.cards));
