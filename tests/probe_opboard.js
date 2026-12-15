@@ -108,6 +108,11 @@ const { NOW, OP_FAKE } = require('./op_fake');
   await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Худойберди")'); s = await S();
   ok('Ответственный: Худойберди — контент-план | — | КП | — | отчёт', s && s.lanes.map(l => l.cards.join(',')).join('|') === 't3||t7||t10', s && s.lanes.map(l => l.cards));
   await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Все")');
+  await page.focus('#op-s'); await page.keyboard.type('б'); await page.keyboard.press('Backspace');
+  await page.waitForFunction(() => document.getElementById('op-s').closest('.op-search').getAnimations().length === 0, null, { timeout: 2000 }).catch(() => {});   /* рамка проявляется плавно */
+  const fr = await page.evaluate(() => { const i = document.getElementById('op-s'), l = i.closest('.op-search'), ci = getComputedStyle(i), cl = getComputedStyle(l);
+    return { inner: ci.outlineStyle, ring: cl.boxShadow !== 'none', edge: cl.borderTopColor === 'rgb(183, 215, 122)' };   /* --pl-acc #B7D77A */ });
+  ok('поиск в фокусе: у текста рамки нет, рамка и свечение — у всего поля', fr.inner === 'none' && fr.ring && fr.edge, fr);
   await page.fill('#op-s', 'банк'); await page.waitForTimeout(300); s = await S();
   ok('поиск «банк» — только «Сверить акт с банком», поле не теряет фокус', s && s.lanes.map(l => l.cards.join(',')).join('|') === 't2||||'
     && await page.evaluate(() => document.activeElement && document.activeElement.id === 'op-s'), s && s.lanes.map(l => l.cards));

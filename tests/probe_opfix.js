@@ -85,6 +85,17 @@ async function open(b, opts) {
   const inb = await page.evaluate((IN) => { const r = document.querySelector(IN + ' .op-lane-b').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 120) }; }, IN);
   await page.mouse.move(inb.x, inb.y); await page.mouse.wheel(0, 200); await page.waitForTimeout(500);
   ok('колёсико над длинной колонкой — листается колонка, доска стоит (120)', await page.evaluate((IN) => document.querySelector(IN + ' .op-lane-b').scrollTop > 0, IN) && (await BL()) === 120, await BL());
+  const lt0 = await page.evaluate((IN) => document.querySelector(IN + ' .op-lane-b').scrollTop, IN);
+  const oncard = await page.evaluate((IN) => { const lb = document.querySelector(IN + ' .op-lane-b'), top = lb.getBoundingClientRect().top;   /* карточка, которую видно */
+    const r = Array.from(lb.querySelectorAll('.op-card')).map(c => c.getBoundingClientRect()).find(r => r.top >= top); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; }, IN);
+  await page.evaluate(() => { document.querySelector('#content-ag .op-board').scrollLeft = 0; });   /* доска шире экрана на 120 px — едем от начала */
+  await page.mouse.move(oncard.x, oncard.y); await page.mouse.wheel(60, 0); await page.waitForTimeout(150);
+  const side = { bl: await BL(), lt: await page.evaluate((IN) => document.querySelector(IN + ' .op-lane-b').scrollTop, IN) };
+  ok('тачпад вбок над карточкой длинной колонки — едет доска (0 → 60), колонка стоит', side.bl === 60 && side.lt === lt0, [side, lt0]);
+  await page.keyboard.down('Shift'); await page.mouse.wheel(0, 40); await page.keyboard.up('Shift'); await page.waitForTimeout(150);
+  ok('Shift+колёсико над длинной колонкой — доска вбок (60 → 100), колонка стоит',
+    (await BL()) === 100 && (await page.evaluate((IN) => document.querySelector(IN + ' .op-lane-b').scrollTop, IN)) === lt0, await BL());
+  await page.evaluate(() => { document.querySelector('#content-ag .op-board').scrollLeft = 120; });
   ok('пока колонка листается — карточки не ловят наведение, потом снова ловят', await page.evaluate(async (IN) => { const w = document.querySelector('#content-ag .op-wrap'), b = document.querySelector(IN + ' .op-lane-b');
     b.scrollTop += 10; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const on = w.classList.contains('op-scr'); await new Promise(r => setTimeout(r, 400)); return on && !w.classList.contains('op-scr'); }, IN));
   await page.evaluate(() => { document.querySelector('#content-ag .op-board').scrollLeft = 0; });
@@ -136,7 +147,11 @@ async function open(b, opts) {
   const ent = await page.evaluate(async () => { opSetView('day'); await new Promise(r => setTimeout(r, 0));
     const rows = Array.from(document.querySelectorAll('.op-prow,.op-trow')).map(r => { const b = r.getBoundingClientRect(), c = r.closest('.op-box-b').getBoundingClientRect();
       return { vis: b.bottom > c.top && b.top < c.bottom, an: r.getAnimations().length > 0 }; });
-    return { all: rows.length, vis: rows.filter(r => r.vis).length, bad: rows.filter(r => r.vis !== r.an).length, thumb: !!document.querySelector('.op-vseg .op-thumb') }; });
+    const vb = document.querySelector('.op-vseg .op-btn.on'), col = vb.getAnimations().filter(a => a.effect.getKeyframes().some(k => k.color)), ca = col[0];
+    return { all: rows.length, vis: rows.filter(r => r.vis).length, bad: rows.filter(r => r.vis !== r.an).length, thumb: !!document.querySelector('.op-vseg .op-thumb'),
+      ink: col.length === 1 && ca ? ca.effect.getKeyframes().map(k => { const i = document.createElement('i'); i.style.color = k.color; document.body.appendChild(i); const v = getComputedStyle(i).color; i.remove(); return v; }).join('→') : col.length + ' анимаций цвета', end: (() => { const c = vb.cloneNode(true); c.classList.remove('op-thumbing'); vb.parentElement.appendChild(c); const v = getComputedStyle(c).color; c.remove(); return v; })() }; });
+  ok('«Мой день»: текст кнопки темнеет вместе с подъездом плашки — от светлого rgb(234, 236, 239) к тёмному rgb(11, 12, 14), без скачка в конце',
+    ent.ink === 'rgb(234, 236, 239)→rgb(11, 12, 14)' && ent.end === 'rgb(11, 12, 14)', ent);
   ok('открыли «Мой день» — все 10 строк (план 2 + взять 1 + поставил 7): видимые появляются лесенкой, скрытые прокруткой — нет; подсветка «Доска» → «Мой день» переезжает',
     ent.all === 10 && ent.vis >= 3 && ent.vis < 10 && ent.bad === 0 && ent.thumb, ent);
   await page.waitForTimeout(600);

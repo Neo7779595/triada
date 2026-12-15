@@ -9062,6 +9062,9 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-left:22px;padding-right:22px;padding-
 /* ряд фильтров — плотнее, чтобы «Колонки доски» встала в ряд и растянулась до «Срока»; не поместилась — переносится строкой ниже */
 .op-wrap .op-fbar{gap:8px} .op-wrap .op-fbar .op-btn{padding:0 10px} .op-wrap .op-fbar .op-seg .op-btn{padding:0 8px}
 .op-wrap .op-fbar .op-search{width:var(--op-search-w)} .op-wrap .op-fbar .op-search input{width:var(--op-search-in)}
+/* поиск в фокусе — рамка вокруг всего поля, не внутри у текста */
+.op-wrap .op-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in oklab,var(--accent) 28%,transparent)}
+.op-wrap .op-search input:focus,.op-wrap .op-search input:focus-visible{outline:none}
 .op-wrap .op-dd{position:relative} .op-wrap .op-dd .op-pop{min-width:var(--op-dd-w);width:auto;max-height:var(--op-dd-h);overflow:auto;gap:2px;padding:8px}
 /* колонки и карточки */
 .op-wrap .op-board{display:flex;gap:18px;overflow-x:auto;padding-bottom:6px;align-items:flex-start}
@@ -9152,7 +9155,7 @@ html.op-pan,html.op-pan *{cursor:grabbing!important;-webkit-user-select:none;use
 .op-wrap .op-sun:active{transform:scale(.9)} .op-wrap .op-chk:not(:disabled):active{transform:scale(.88)}
 .op-wrap .op-seg{position:relative} .op-wrap .op-seg .op-btn{position:relative;z-index:1}
 .op-wrap .op-thumb{position:absolute;z-index:0;pointer-events:none}
-.op-wrap .op-seg .op-btn.on.op-thumbing{background:transparent} .op-wrap .op-vseg .op-btn.on.op-thumbing{background:transparent;color:var(--txt-1)}
+.op-wrap .op-seg .op-btn.on.op-thumbing{background:transparent} .op-wrap .op-vseg .op-btn.on.op-thumbing{background:transparent}
 .op-wrap .op-lh-m.on{color:var(--txt-1);border-color:var(--line-2);background:var(--op-lh-m-on)}
 .op-wrap .op-q:focus-within{border-color:var(--accent-line);box-shadow:var(--op-ring)} .op-wrap .op-ind[aria-expanded="true"]{border-color:var(--line-2)}
 @media (hover:hover){
@@ -9239,7 +9242,7 @@ html.op-pan,html.op-pan *{cursor:grabbing!important;-webkit-user-select:none;use
 #ov-pd2 .op-dw-c{width:var(--pl-h-au-m);height:var(--pl-h-au-m);border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--bg-1);cursor:pointer;display:grid;place-items:center;transition:var(--tr-soft)}
 #ov-pd2 .op-dw-c::after{content:"";width:var(--op-dw-dot);height:var(--op-dw-dot);border-radius:50%;background:var(--dc)}
 #ov-pd2 .op-dw-c:hover,#ov-pd2 .op-dw-c[aria-expanded="true"]{border-color:var(--accent-line)}
-#ov-pd2 .op-dw-pal{position:absolute;z-index:3;top:calc(100% + 6px);left:0;display:grid;grid-template-columns:repeat(4,var(--op-dw-sw));gap:6px;padding:8px;border-radius:var(--r-lg);background:var(--bg-2);border:1px solid var(--line-2);box-shadow:var(--sh-3);animation:op-tw-in .16s var(--ease-out) both}
+#ov-pd2 .op-dw-pal{position:fixed;z-index:60;top:0;left:0;display:flex;flex-wrap:wrap;max-width:calc(100vw - 2 * var(--op-cw-stm));box-sizing:border-box;gap:6px;padding:8px;border-radius:var(--r-lg);background:var(--bg-2);border:1px solid var(--line-2);box-shadow:var(--sh-3);animation:op-tw-in .16s var(--ease-out) both}
 #ov-pd2 .op-dw-pal button{width:var(--op-dw-sw);height:var(--op-dw-sw);border-radius:var(--r-sm);border:2px solid transparent;background:var(--dc);cursor:pointer}
 #ov-pd2 .op-dw-pal button.on,#ov-pd2 .op-dw-pal button:focus-visible{border-color:var(--txt-1);outline:0}
 #ov-pd2 .op-dw-row input{flex:1 1 auto;min-width:0;height:var(--pl-h-au-m);padding:0 12px;border-radius:var(--r-md);background:var(--bg-1);border:1px solid var(--line-2);color:var(--txt-1);font:600 var(--fs-3) var(--font)}
@@ -54963,10 +54966,7 @@ function plPeriodStart(now,days){ return days?plAddDays(plDayStart(now),-(days-1
 function plMedian(arr){ if(!arr.length) return null; const s=arr.slice().sort((a,b)=>a-b); const m=Math.floor(s.length/2); return s.length%2?s[m]:(s[m-1]+s[m])/2; }
 function plFmtDur(ms){
   if(ms==null) return '—';
-  const min=Math.round(ms/6e4);
-  if(min<60) return Math.max(1,min)+' мин';
-  const h1=Math.round(ms/36e5*10)/10;
-  if(h1<24) return String(h1).replace('.',',')+' ч';
+  if(ms<864e5) return opDurHM(ms/1000);                                     /* меньше суток — часы и минуты: «1 ч 05 мин» */
   const hh=Math.round(ms/36e5), dd=Math.floor(hh/24), rest=hh-dd*24;
   return dd+' д'+(rest?' '+rest+' ч':'');
 }
@@ -55449,8 +55449,8 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
    Владелец и директор: добавить, переименовать, цвет, убрать (в архив — у дел привязка остаётся, в списках направления
    больше нет; то же имя можно завести заново). Права — в базе (planner_directions_write: только руководитель). */
 const OP_IC_GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
-const OP_DIR_C=['#37E6C8','#E3B567','#8A8FFF','#F06292','#6AA9FF','#43D88C','#F2785C','#C8E57F'];
-const OP_DIR_CN=['Бирюзовый','Песочный','Лавандовый','Розовый','Голубой','Зелёный','Коралловый','Салатовый'];
+const OP_DIR_C=['#37E6C8','#E3B567','#8A8FFF','#F06292','#6AA9FF','#43D88C','#F2785C','#C8E57F','#B57BFF','#FFD166','#4DD0E1','#EF5350','#A3A9B3'];
+const OP_DIR_CN=['Бирюзовый','Песочный','Лавандовый','Розовый','Голубой','Зелёный','Коралловый','Салатовый','Фиолетовый','Жёлтый','Циан','Красный','Серый'];
 function opDirCount(id){ return OP.tasks.filter(t=>!t.project_id&&String(t.direction_id||'')===String(id)).length; }
 function opDwOpen(){ if(!opMgr()) return;
   OP.dw={rows:OP.dirs.filter(d=>!d.archived_at).slice().sort((a,b)=>(Number(a.idx)||0)-(Number(b.idx)||0)).map(d=>({id:String(d.id),name:String(d.name||''),idx:d.idx,color:/^#[0-9a-f]{6}$/i.test(String(d.color||''))?d.color:'',n:opDirCount(d.id)})).map(r=>Object.assign(r,{o:{name:r.name,color:r.color||null,idx:Number(r.idx)||0}})),gone:[],busy:false,pal:null};
@@ -55469,13 +55469,23 @@ function opDwHTML(){ const w=OP.dw;
     +(w.rows.length<50?'<div><button type="button" class="op-btn op-soft op-dw-add" onclick="opDwAdd()">+ Направление</button></div>':'')+'</div>'
     +'<div class="op-cw-foot"><button type="button" class="op-btn" onclick="pd2Close()">Отмена</button><button type="button" class="op-btn op-acc"'+(w.busy?' disabled aria-busy="true"':'')+' onclick="opDwSave()">'+(w.busy?'Сохраняем…':'Сохранить')+'</button></div>'; }
 function opDwPaint(){ const m=document.getElementById('op-dw'); if(!m||!OP.dw) return; const l=m.querySelector('.op-cw-list'), y=l?l.scrollTop:0, ae=document.activeElement, k=ae&&m.contains(ae)?ae.dataset.k:'';
-  m.innerHTML=opDwHTML(); const n=m.querySelector('.op-cw-list'); if(n) n.scrollTop=y;
-  if(k){ const f=m.querySelector('[data-k="'+CSS.escape(k)+'"]'); if(f) f.focus({preventScroll:true}); } }
+  m.innerHTML=opDwHTML(); const n=m.querySelector('.op-cw-list');
+  if(n){ n.scrollTop=y; const y0=n.scrollTop; n.addEventListener('scroll',()=>{ const w=OP.dw; if(w&&w.pal!=null&&Math.abs(n.scrollTop-y0)>2){ w.pal=null; opDwPaint(); } },{passive:true}); }   /* список поехал — палитра не висит в воздухе */
+  if(k){ const f=m.querySelector('[data-k="'+CSS.escape(k)+'"]'); if(f) f.focus({preventScroll:true}); }
+  opDwPalPlace(); }
+/* палитра — поверх окна, у кнопки цвета: под ней, а если ниже края списка — над ней; список и окно при этом не двигаются */
+function opDwPalPlace(){ const p=document.querySelector('#op-dw .op-dw-pal'), b=p&&p.parentElement.querySelector('.op-dw-c'); if(!p||!b) return;
+  const r=b.getBoundingClientRect(), cs=getComputedStyle(p), gap=parseFloat(cs.getPropertyValue('--op-cw-stg'))||0, pad=parseFloat(cs.getPropertyValue('--op-cw-stm'))||0;
+  p.style.left='0px'; p.style.top='0px'; p.style.animation='none'; const z=p.getBoundingClientRect(); p.style.animation='';
+  const lb=b.closest('.op-cw-list'), lim=Math.min(innerHeight-pad,lb?lb.getBoundingClientRect().bottom:innerHeight);   /* ниже края списка — уже кнопки окна: тогда вверх */
+  let T=r.bottom+gap; if(T+z.height>lim&&r.top-z.height-gap>=pad) T=r.top-z.height-gap;
+  const L=Math.max(pad,Math.min(r.left,innerWidth-z.width-pad));
+  p.style.left=Math.round(L-z.left)+'px'; p.style.top=Math.round(T-z.top)+'px'; }
 function opDwAdd(){ const w=OP.dw; if(!w||w.busy||w.rows.length>=50) return; w.rows.push({id:'',name:'',color:OP_DIR_C[w.rows.length%OP_DIR_C.length],n:0}); w.pal=null; opDwPaint();
   const f=document.querySelector('#op-dw [data-k="n'+(w.rows.length-1)+'"]'); if(f){ f.focus(); f.scrollIntoView({block:'nearest'}); } }
 function opDwDel(i){ const w=OP.dw; if(!w||w.busy||!w.rows[i]) return; const r=w.rows.splice(i,1)[0]; if(r.id) w.gone.push(r.id); w.pal=null; opDwPaint();
   const f=document.querySelector('#op-dw [data-k="d'+Math.min(i,w.rows.length-1)+'"]')||document.querySelector('#op-dw .op-dw-add'); if(f) f.focus(); }
-function opDwPal(i){ const w=OP.dw; if(!w||w.busy) return; w.pal=w.pal===i?null:i; opDwPaint(); const p=document.querySelector('#op-dw .op-dw-pal'); if(p) p.scrollIntoView({block:'nearest'}); }   /* у нижней строки список прокрутится, чтобы цвета не срезало */
+function opDwPal(i){ const w=OP.dw; if(!w||w.busy) return; w.pal=w.pal===i?null:i; opDwPaint(); }   /* у нижней строки список прокрутится, чтобы цвета не срезало */
 function opDwColor(i,c){ const w=OP.dw; if(!w||w.busy||!w.rows[i]||OP_DIR_C.indexOf(c)<0) return; w.rows[i].color=c; w.pal=null; opDwPaint(); const b=document.querySelector('#op-dw [data-k="c'+i+'"]'); if(b) b.focus(); }
 /* сохраняем: сначала убранные (имя освобождается), потом правки, потом новые. Пока сохраняем, список закрыт (inert) — строки не съедут.
    Каждый удачный запрос сразу отмечаем в окне: если что-то не прошло, повтор не задвоит записанное. Имена меняются местами — через
@@ -56759,7 +56769,10 @@ async function opStLoad(){ const per=opStPer(), uid=String(opMe().id||''), all=p
 function opStSet(k,v){ if(k==='stPer') OP.stPer=v; else if(k==='stWho'){ if(!opMgr()) return; OP.stWho=v; } else if(k==='stKind') OP.stKind=v; else return;
   OP.dd=''; opPaint(); }
 function opStOnTime(t){ const d=plDeadline(t); return d&&t.completed_at?new Date(t.completed_at)<=d:null; }   /* как в прежней статистике: без времени — конец дня */
-function opStHrs(sec){ const h=(Number(sec)||0)/3600; return (h>=10||h===0?String(Math.round(h)):String(Math.round(h*10)/10).replace('.',','))+' ч'; }
+/* время — часами и минутами, без дробей: «12 мин», «1 ч 05 мин», «305 ч 12 мин»; нет времени — «—» */
+function opDurHM(sec){ sec=Number(sec)||0; if(sec<=0) return '—'; if(sec<60) return '< 1 мин';
+  const m=Math.round(sec/60), h=Math.floor(m/60), mm=m%60; return h?h+' ч'+(mm?' '+String(mm).padStart(2,'0')+' мин':''):mm+' мин'; }
+function opStHrs(sec){ return opDurHM(sec); }
 function opStPct(a,b){ return b?Math.round(a/b*100):null; }
 /* всё, что показывает вкладка, — одной чистой функцией (проба считает то же самое на бумаге) */
 function opStats(data,o){ const w=opStWin(o.per), tsW=t=>t?new Date(t).getTime():NaN, inW=(t,a,b)=>{ const x=tsW(t); return x>=(a?a.getTime():-Infinity)&&x<(b?b.getTime():Infinity); };
@@ -56817,7 +56830,7 @@ function opStatsHTML(){ opStLoad(); const st=OP.st||{};
   const rt=(k,v,sub)=>'<section class="op-st-rt"><div class="op-st-k">'+k+'</div><div class="num op-st-v2">'+v+'</div><div class="op-st-s">'+sub+'</div></section>';
   const rhythm='<div class="op-st-row">'+rt('Создано',s.created,'из них уже сделано '+s.createdDone)+rt('До выполнения',plFmtDur(s.median),'медиана')
     +rt('Серия',s.streak+' '+_plural(s.streak,'день','дня','дней'),'лучшая — '+s.best)+wdH+'</div>';
-  const pc=(a,b)=>a+b+' <span class="op-st-mut">· '+a+' / '+b+'</span>', ph=(a,b)=>opStHrs(a+b)+' <span class="op-st-mut">· '+opStHrs(a).replace(' ч','')+' / '+opStHrs(b).replace(' ч','')+'</span>';
+  const pc=(a,b)=>a+b+' <span class="op-st-mut">· '+a+' / '+b+'</span>', ph=(a,b)=>opStHrs(a+b)+' <span class="op-st-mut">· '+opStHrs(a)+' / '+opStHrs(b)+'</span>';
   const row=p=>'<tr><th scope="row"><div class="op-st-who">'+opAvHTML(p.id)+escH(p.name)+'</div></th><td class="op-st-n">'+pc(p.doneP,p.doneA)+'</td><td class="op-st-n r">'+(p.ontime==null?'—':p.ontime+'%')+'</td>'
     +'<td class="op-st-n r'+(p.over>=OP_STAT_OVER_HOT?' over':'')+'">'+p.over+'</td><td class="op-st-n">'+ph(p.secP,p.secA)+'</td><td class="op-st-n r">'+p.active+'</td></tr>';
   const foot=mgr&&!who?'<tfoot><tr><th scope="row">Команда</th><td class="op-st-n">'+pc(s.doneP,s.doneA)+'</td><td class="op-st-n r">'+(s.ontime==null?'—':s.ontime+'%')+'</td><td class="op-st-n r">'+s.over+'</td><td class="op-st-n">'+ph(s.secP,s.secA)+'</td><td class="op-st-n r">'+s.active+'</td></tr></tfoot>':'';
@@ -56871,7 +56884,8 @@ function opMoPlay(s){ const w=document.querySelector('#content-ag>.op-wrap'); if
     const b=el.getBoundingClientRect(); if(Math.abs(a.left-b.left)<1&&Math.abs(a.width-b.width)<1) return;
     const gr=g.getBoundingClientRect(), cs=getComputedStyle(el), t=document.createElement('span'); t.className='op-thumb'; t.setAttribute('aria-hidden','true');
     t.style.cssText='left:'+(b.left-gr.left-g.clientLeft)+'px;top:'+(b.top-gr.top-g.clientTop)+'px;width:'+b.width+'px;height:'+b.height+'px;border-radius:'+cs.borderRadius+';background:'+cs.backgroundColor;
-    g.prepend(t); el.classList.add('op-thumbing');
+    const ink=cs.color; g.prepend(t); el.classList.add('op-thumbing');
+    if(el.closest('.op-vseg')) el.animate([{color:cs.getPropertyValue('--txt-1').trim()||ink},{color:ink}],{duration:OP_MO.move,easing:E});   /* текст темнеет вместе с подъездом плашки — без скачка в конце */
     const an=t.animate([{transform:'translateX('+(a.left-b.left)+'px)',width:a.width+'px'},{transform:'none',width:b.width+'px'}],{duration:OP_MO.move,easing:E});
     const end=()=>{ t.remove(); el.classList.remove('op-thumbing'); }; an.onfinish=end; an.oncancel=end; });
   w.querySelectorAll('[data-flip]').forEach(el=>{ const key=el.dataset.flip; now.add(key); const b=el.getBoundingClientRect(); if(!b.width||!b.height||!opMoHit(b,opMoBox(el))) return;
@@ -56899,22 +56913,24 @@ function opMoPlay(s){ const w=document.querySelector('#content-ag>.op-wrap'); if
 
 /* ═══ Планёрка · прокрутка доски с центра ═══
    Доска шире экрана — листать её вбок можно не только полосой внизу:
-   · колёсико над колонкой, где карточек меньше высоты (или над заголовком, «+ Новая задача») — доска едет вбок, сразу,
-     без плавного догоняния; над длинной колонкой колёсико листает её саму (её не трогаем — прокрутка браузера, без задержки);
+   · вбок (тачпад влево-вправо, Shift+колёсико) — где бы ни был курсор, хоть над карточкой длинной колонки, едет доска;
+   · колёсико вниз-вверх над колонкой, где карточек меньше высоты (или над заголовком, «+ Новая задача») — доска едет вбок, сразу,
+     без плавного догоняния; над длинной колонкой — листается сама колонка (браузер, мы не трогаем);
    · мышью схватили пустое место доски (не карточку, не кнопку) и тянут — доска едет вбок, колонка под курсором — вверх-вниз.
-   Слушатели колёсика — только на частях без своей прокрутки: длинные колонки браузер листает сам, не ожидая скрипта.
+   Слушатель колёсика один, на всей доске: вертикаль над длинной колонкой он сразу отпускает браузеру.
    Пока что-то листается, карточки не ловят наведение (.op-scr) — прокрутка не перерисовывает тени и рамки. */
 const OP_PAN={slop:4,idle:140,line:16,fix:'(min-width:861px) and (min-height:560px)'};   /* fix — то же условие, что у фиксированной раскладки в стилях */
 function opPanFix(){ try{ return matchMedia(OP_PAN.fix).matches; }catch(_){ return false; } }
 function opPanBoard(){ const b=document.querySelector('#content-ag .op-wrap.op-fix>.op-board'); return b&&opPanFix()&&b.scrollWidth>b.clientWidth+1?b:null; }
-function opPanWheel(e){ if(e.ctrlKey||e.shiftKey) return; const b=opPanBoard(); if(!b) return;
+function opPanWheel(e){ if(e.ctrlKey) return; const b=opPanBoard(); if(!b) return;
+  const k=e.deltaMode===1?OP_PAN.line:e.deltaMode===2?b.clientWidth:1, side=Math.abs(e.deltaX)>Math.abs(e.deltaY);
+  const h=side?e.deltaX:e.shiftKey?(e.deltaY||e.deltaX):0;                                 /* вбок — всегда доска */
+  if(h){ const l=b.scrollLeft; b.scrollLeft+=h*k; if(b.scrollLeft!==l) e.preventDefault(); return; }
   const lb=e.target.closest&&e.target.closest('.op-lane-b'); if(lb&&lb.scrollHeight>lb.clientHeight+1) return;   /* длинная колонка — листается сама */
-  const d=(Math.abs(e.deltaY)>=Math.abs(e.deltaX)?e.deltaY:e.deltaX)*(e.deltaMode===1?OP_PAN.line:e.deltaMode===2?b.clientWidth:1); if(!d) return;
+  const d=e.deltaY*k; if(!d) return;
   const l=b.scrollLeft; b.scrollLeft+=d; if(b.scrollLeft!==l) e.preventDefault(); }
 function opPanBind(){ const b=document.querySelector('#content-ag .op-wrap.op-fix>.op-board'); if(!b||b.dataset.pan) return; b.dataset.pan='1';
-  const on=el=>el.addEventListener('wheel',opPanWheel,{passive:false});
-  b.querySelectorAll(':scope>.op-lane').forEach(l=>{ const lb=l.querySelector('.op-lane-b');
-    if(lb&&lb.scrollHeight>lb.clientHeight+1) Array.from(l.children).forEach(c=>{ if(c!==lb) on(c); }); else on(l); }); }
+  b.addEventListener('wheel',opPanWheel,{passive:false}); }
 let opPanT=0;
 function opScrBusy(){ const w=document.querySelector('#content-ag>.op-wrap'); if(!w) return; w.classList.add('op-scr'); clearTimeout(opPanT); opPanT=setTimeout(()=>w.classList.remove('op-scr'),OP_PAN.idle); }
 document.addEventListener('scroll',e=>{ const t=e.target; if(t&&t.closest&&t.closest('#content-ag .op-wrap')&&!(opTD&&opTD.on)) opScrBusy(); },{capture:true,passive:true});
@@ -56931,9 +56947,7 @@ function opPanEnd(e){ const p=opPan; if(!p||(e&&e.pointerId!==p.pid)) return; op
   try{ p.b.releasePointerCapture(p.pid); }catch(_){} if(p.on) opPanEat=Date.now()+300; }
 document.addEventListener('pointerup',opPanEnd); document.addEventListener('pointercancel',opPanEnd); window.addEventListener('blur',()=>opPanEnd());
 document.addEventListener('click',e=>{ if(opPanEat&&Date.now()<opPanEat){ e.stopPropagation(); e.preventDefault(); } opPanEat=0; },true);   /* щелчок после «тащили» — не действие */
-/* окно поменяло размер — какие колонки длинные, могло поменяться: слушателей расставляем заново */
-let opPanRz=0; window.addEventListener('resize',()=>{ clearTimeout(opPanRz); opPanRz=setTimeout(()=>{ const b=document.querySelector('#content-ag .op-wrap.op-fix>.op-board'); if(!b) return;
-  b.querySelectorAll(':scope>.op-lane,:scope>.op-lane>*').forEach(el=>el.removeEventListener('wheel',opPanWheel)); b.removeAttribute('data-pan'); opPanBind(); },200); });
+/* слушатель на самой доске — смена размера окна его не трогает: длинная колонка или нет, решается в момент прокрутки */
 
 /* ═══ Планёрка · операционка агентства: перетаскивание пальцем ═══
    На телефоне и планшете перетаскивания HTML5 нет (или оно своё, у iPad). Палец: подержать ~0,35 с на карточке доски
