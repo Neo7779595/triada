@@ -137,8 +137,10 @@ const { NOW, OP_FAKE } = require('./op_fake');
     cl.length === 2 && cl[0].join() === 'moveProject,t3,active' && cl[1][0] === 'place' && cl[1][2] === 'c3' && cl[1][3] === 0, cl);
   await page.evaluate(() => { window.__toasts = []; return opMove('t1', 'c4', null); });
   cl = await calls();
-  ok('в «На проверке» перетаскиванием нельзя — подсказка про окно задачи, записей нет',
-    cl.length === 0 && (await page.evaluate(() => __toasts.join('|'))).indexOf('На проверку задача уходит из её окна') >= 0, await page.evaluate(() => __toasts));
+  /* Подробно — probe_oprv.js; здесь — что без выбора ничего не пишется. */
+  ok('в «На проверке» перетаскиванием — сначала окно «Кто проверит работу?», записей до выбора нет',
+    cl.length === 0 && (await page.evaluate(() => !!document.querySelector('#ov-pd2.on .modal.pkrv'))), await page.evaluate(() => __toasts));
+  await page.evaluate(() => pd2Close()); await page.waitForTimeout(150);
   await page.evaluate(() => { window.__placeFail = true; window.__toasts = []; return opMove('t4', 'c1', null); });
   cl = await calls();
   ok('база не пустила — понятная подсказка и доска перечитана из базы', (await page.evaluate(() => __toasts.join('|'))) === 'Эту карточку переставить нельзя — нет прав на задачу'
