@@ -83,7 +83,13 @@ for f in "${LIST[@]}"; do
   ok=$(grep -c '^\s*✓' "$log"); bad=$(grep -c '^\s*✗' "$log")
   total_ok=$((total_ok+ok)); total_bad=$((total_bad+bad))
   if [ -n "$fresh" ]; then
-    fail=1; printf '✗ %-20s %4s ok · %s fail\n' "$name" "$ok" "$bad"; echo "$fresh" | sed 's/^/    новое: /'
+    fail=1; printf '✗ %-20s %4s ok · %s fail\n' "$name" "$ok" "$bad"
+    # Подробности рядом с именем: в CI логи проб — во вложении, а причину хочется видеть сразу.
+    while IFS= read -r n; do
+      echo "    новое: $n"
+      d="$(grep -F "✗ $n  → " "$log" | head -1 | sed -E 's/^.*  → //' | cut -c1-400)"
+      [ -n "$d" ] && echo "      → $d"
+    done <<< "$fresh"
   else
     note=""; [ "$bad" -gt 0 ] && note=" (известные)"; finished "$log" || note=" (рухнула — известно)"
     printf '  %-20s %4s ok · %s fail%s\n' "$name" "$ok" "$bad" "$note"

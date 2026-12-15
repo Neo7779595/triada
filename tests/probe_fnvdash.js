@@ -229,7 +229,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
      браузер отдаёт округлёнными, поэтому без допуска). Шрифты — свои
      (/fonts/v1), те же, что у людей, так что ширина надписей настоящая. */
   const CUT = await page.evaluate(() => Array.from(document.querySelectorAll('#fn2-panel .fnv-proj .fnv-t *'))
-    .filter(e => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth).map(e => e.textContent.trim().slice(0, 30)));
+    .filter(e => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth).map(e => e.textContent.trim().slice(0, 30) + ' (' + e.scrollWidth + '>' + e.clientWidth + ')'));
   ok('ни одна надпись в таблице проектов не обрезана', CUT.length === 0, CUT);
   await page.setViewportSize({ width: 1600, height: 1000 }); await page.evaluate(() => renderFinance());
 
