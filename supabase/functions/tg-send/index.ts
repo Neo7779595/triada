@@ -1,0 +1,208 @@
+// DETROYD SMART · Edge Function: tg-send (HTML)
+// Клиентские уведомления о событиях проекта в группу клиента.
+// event_type ∈ stage_start | stage_done | project_done | brief_ready | content_ready
+//            | deadline_soon | deadline_overdue | report_published | task_review | test
+// Кто вправе звать — auth.mjs: служба (ключ service_role) или вошедший сотрудник
+// агентства проекта, который этот проект видит. Публичного ключа сайта мало.
+import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { authorize, bearer, sameStr, denyText, cleanData, overLimit } from "./auth.mjs";
+
+const PLATFORM_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
+const SB_URL         = Deno.env.get("SUPABASE_URL")!;
+const SB_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SB_ANON_KEY    = Deno.env.get("SUPABASE_ANON_KEY")!;
+const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const esc = (s: any) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]!));   /* кавычка — ради href: с ней Telegram отклонил бы всё сообщение */
+const MM = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+function fmtDate(iso: string) { try { const d = new Date(iso); return d.getDate() + " " + MM[d.getMonth()]; } catch { return iso; } }
+function bar(pct: number) { const n = Math.max(0, Math.min(10, Math.round(pct / 10))); return "▰".repeat(n) + "▱".repeat(10 - n); }
+function linkLine(data: any, label = "Откройте в платформе") { return (data.link && /^https?:\/\//i.test(data.link)) ? "\n<a href=\"" + esc(data.link) + "\">" + label + "</a>" : ""; }
+
+/* Ограничение Telegram: подпись под фото — 1024 знака, обычное сообщение —
+   4096. Карточка task_review со списком материалов легко пробивает лимит
+   подписи, а резать её нельзя: клиент должен видеть все материалы целиком.
+   Поэтому длинный текст уходит обычным сообщением, без баннера. */
+const TG_CAPTION_LIMIT = 1024;
+function tgCall(chatId: any, text: string, banner: string | null, extra: Record<string, unknown> = {}) {
+  const fits = !!banner && String(text || "").length <= TG_CAPTION_LIMIT;
+  return fits
+    ? { method: "sendPhoto",  body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML", ...extra } }
+    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra } };
+}
+
+function buildText(eventType: string, data: any, projName: string, pct: number, done: number, total: number) {
+  const DIV = "\n──────────────────\n";
+  const sign = "<i>" + esc(fmtDate(new Date().toISOString())) + " · DETROYD SMART</i>";
+  const stage = esc(data.stage_name || "Этап");
+  const proj  = esc(projName);
+  const progressBlock = "Прогресс — <b>" + pct + "%</b> <code>" + bar(pct) + "</code>\nЭтапы — <b>" + esc(done + " из " + total) + "</b>";
+  const note = data.note ? "\n\n<blockquote>" + esc(String(data.note)) + "</blockquote>" : "";
+  const link = linkLine(data);
+  const matLink = linkLine(data, "Открыть материал");   /* у этапа — ссылка на материал (Drive, Figma, Notion), не на платформу */
+
+  switch (eventType) {
+    case "stage_start":
+      return "<b>Этап в работе</b>\n" + proj + " · " + stage + DIV + progressBlock + note + matLink + DIV + sign;
+    case "stage_done":
+      return "<b>Этап завершён</b>\n" + proj + " · " + stage + DIV + progressBlock + note + matLink + DIV + sign;
+    case "project_done":
+      return "<b>Проект завершён</b>\n" + proj + DIV + esc("Все этапы закрыты, материалы остаются в платформе.") + DIV + sign;
+    case "brief_ready":
+      return "<b>Бриф готов к заполнению</b>\n" + proj + link + DIV + sign;
+    case "content_ready":
+      // Заголовком идёт то, что агентство набрало при отправке: этим экраном
+      // уходит не только контент-план, но и конкурентный анализ, медиаплан и
+      // что угодно ещё. Фраза «Контент-план готов» на конкурентном анализе
+      // выглядела ошибкой и заставляла объясняться в переписке.
+      return "<b>" + esc(data.title || "Материалы") + "</b>\n" + proj + DIV + esc("Материал готов — можно посмотреть и согласовать.") + link + DIV + sign;
+    case "deadline_soon":
+      return "<b>Приближается срок</b>\n" + proj + " · " + esc(data.what || "") + DIV + "Срок — <b>до " + esc(fmtDate(data.date)) + "</b>" + (data.days ? "\nОсталось — <b>" + esc(data.days + " дн.") + "</b>" : "") + DIV + sign;
+    case "deadline_overdue":
+      return "<b>Срок пропущен</b>\n" + proj + " · " + esc(data.what || "") + DIV + "Плановый срок — <b>" + esc(fmtDate(data.date)) + "</b>" + DIV + sign;
+    case "report_published":
+      return "<b>Отчёт опубликован</b>\n" + proj + " · " + esc(data.title || "Отчёт") + link + DIV + sign;
+    case "test":
+      return "<b>Бот подключён</b>\n" + proj + DIV + esc("Уведомления о ходе работ будут приходить в этот чат.") + DIV + sign;
+    case "task_review": {
+      /* Платформа отправляет это событие, когда материал ушёл клиенту на
+         согласование. Раньше шаблона под него не было, и сообщение падало
+         в запасную ветку: клиент получал баннер и одну строку «Обновление
+         по проекту» — ни названия, ни материалов, ни кнопки.
+
+         Клиенту показываем только то, что его касается. Кто из сотрудников
+         отправил, какая сложность и какой приоритет — это внутренняя кухня:
+         клиенту эти поля ни о чём не говорят, а вопросы вызывают.
+
+         Ссылку платформа кладёт в cab, а не в link: у неё это адрес самого
+         материала в кабинете, и она пуста, если кабинет клиенту не открыт.
+         Кнопка, ведущая на форму входа, хуже, чем её отсутствие. */
+      const items: any[] = Array.isArray(data.items) ? data.items : [];
+      const head = "<b>Материалы на согласование</b>\n" + esc(data.title || "Материал");
+      const where = proj + (data.stage_name ? " · " + stage : "");
+      const count = items.length
+        ? "\nМатериалов — <b>" + items.length + "</b>"
+        : "";
+      const list = items.length
+        ? "\n\n<b>Материалы</b>\n" + items.map((x: any) => {
+            const nm = esc(x && x.name ? x.name : "Материал");
+            return (x && x.url && /^https?:\/\//i.test(String(x.url)))
+              ? "• <a href=\"" + esc(x.url) + "\">" + nm + "</a>"
+              : "• " + nm;
+          }).join("\n")
+        : "";
+      const cab = (data.cab && /^https?:\/\//i.test(String(data.cab)))
+        ? "\n\n<a href=\"" + esc(data.cab) + "\">Посмотреть и согласовать</a>"
+        : "";
+      return head + "\n" + where + DIV + "Ждём вашего решения" + count + note + list + cab + DIV + sign;
+    }
+    default:
+      return "<b>Обновление по проекту</b>" + DIV + sign;
+  }
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const J = (b: any, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
+
+  let body: any;
+  try { body = await req.json(); } catch { return J({ ok: false, error: "bad json" }, 400); }
+  const { project_id, event_type } = body || {};
+  const data = cleanData(body && "data" in body ? body.data : {}, event_type);
+  if (!project_id || !event_type || !data) return J({ ok: false, error: "project_id, event_type и data-объект обязательны" }, 400);
+
+  /* Кто зовёт: служба по ключу service_role или пользователь по своему токену входа. */
+  const token = bearer(req.headers.get("authorization"));
+  let caller: any = null;
+  if (token && sameStr(token, SB_SERVICE_KEY)) caller = { kind: "service" };
+  else if (token) {
+    try {
+      const { data: u } = await sb.auth.getUser(token);
+      if (u?.user?.id) {
+        const { data: cp } = await sb.from("profiles").select("id,role,agency_id,archived_at,is_director").eq("id", u.user.id).maybeSingle();
+        if (cp) caller = { kind: "user", ...cp };
+      }
+    } catch (_) { caller = null; }
+  }
+  if (!caller) return J({ ok: false, error: denyText("unauthorized") }, 401);
+
+  const { data: proj } = await sb.from("projects").select("id,name,agency_id,tg_chat_id,tg_settings").eq("id", project_id).maybeSingle();
+  /* Видит ли вызывающий этот проект и работает ли с проектами — спрашиваем базу его же правами
+     (RLS projects — агентство и область проектов; can_view / can_edit). Спрашиваем всегда, есть проект или нет. */
+  let seen = caller.kind === "service", works = seen;
+  if (caller.kind === "user") {
+    try {
+      const asUser = createClient(SB_URL, SB_ANON_KEY, { auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + token } } });
+      const [vis, cv, ce] = await Promise.all([
+        asUser.from("projects").select("id").eq("id", project_id).maybeSingle(),
+        asUser.rpc("can_view", { mod: "projects" }), asUser.rpc("can_edit", { mod: "projects" })]);
+      seen = !!proj && !!vis.data;
+      works = ["agency_owner", "superadmin"].includes(String(caller.role)) || !!caller.is_director || cv.data === true || ce.data === true;
+    } catch (_) { seen = false; works = false; }
+  }
+  /* Нет проекта и чужой проект — один и тот же отказ: не подсказываем, какие id существуют. */
+  const az = authorize(caller, proj, event_type, seen, works);
+  if (!az.ok) return J({ ok: false, error: denyText(az.why) }, az.why === "unauthorized" ? 401 : 403);
+  if (!proj) return J({ ok: false, error: "project not found" }, 404);
+  if (!proj.tg_chat_id) return J({ ok: false, skipped: "группа не привязана" });
+  /* частота: не больше LIMIT_HOUR сообщений в час от одного человека в группу проекта */
+  if (caller.kind === "user") {
+    const { count, error: cntErr } = await sb.from("telegram_outbox").select("id", { count: "exact", head: true })
+      .eq("project_id", project_id).eq("payload->>sent_by", String(caller.id)).gte("created_at", new Date(Date.now() - 3600e3).toISOString());
+    if (overLimit(count, cntErr)) return J({ ok: false, error: denyText("too many") }, 429);
+  }
+
+  const settings = proj.tg_settings || {};
+  if (event_type !== "test" && settings[event_type] === false) return J({ ok: false, skipped: "событие выключено в настройках" });
+
+  let done = 0, total = 0;
+  const { data: stages } = await sb.from("project_stages").select("status").eq("project_id", project_id);
+  if (stages) { total = stages.length; done = stages.filter((s: any) => s.status === "done").length; }
+  const pct = total ? Math.round((done / total) * 100) : 0;
+
+  let token2 = PLATFORM_BOT_TOKEN;
+  let banner: string | null = null;
+  if (proj.agency_id) {
+    const { data: ag } = await sb.from("agencies").select("tg_bot_token,tg_banner_url").eq("id", proj.agency_id).maybeSingle();
+    if (ag?.tg_bot_token) token2 = ag.tg_bot_token;
+    if (ag?.tg_banner_url) banner = ag.tg_banner_url;
+  }
+
+  const text = buildText(event_type, data, proj.name, pct, done, total);
+
+  let ok = false, errText: string | null = null;
+  try {
+    const call = tgCall(proj.tg_chat_id, text, banner);
+    let r = await fetch("https://api.telegram.org/bot" + token2 + "/" + call.method, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(call.body),
+    });
+    let jr = await r.json();
+    ok = !!jr.ok;
+    /* Баннер не ушёл (битая ссылка, недоступный файл) — само уведомление
+       обязано дойти до клиента: оформление не повод терять содержание. */
+    if (!ok && call.method === "sendPhoto") {
+      const plain = tgCall(proj.tg_chat_id, text, null);
+      r = await fetch("https://api.telegram.org/bot" + token2 + "/sendMessage", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(plain.body),
+      });
+      jr = await r.json(); ok = !!jr.ok;
+    }
+    if (!ok) errText = jr.description || "telegram error";
+  } catch (e) { errText = String(e); }
+
+  await sb.from("telegram_outbox").insert({
+    project_id, agency_id: proj.agency_id, chat_id: proj.tg_chat_id,
+    event_type, payload: { ...data, sent_by: caller.kind === "user" ? caller.id : "service" },
+    status: ok ? "sent" : "failed", attempts: 1, last_error: errText,
+    sent_at: ok ? new Date().toISOString() : null,
+  });
+
+  return ok ? J({ ok: true }) : J({ ok: false, error: errText }, 502);
+});
