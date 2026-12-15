@@ -44,7 +44,7 @@ const { NOW, OP_FAKE } = require('./op_fake');
   });
   const card = (id) => page.evaluate((id) => { const c = document.querySelector('.op-card[data-tid="' + id + '"]'); const t = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
     const parts = e => e ? Array.from(e.children).map(t).filter(Boolean).join(' ') : '';
-    return c ? { kind: parts(c.querySelector('.op-ck')), title: t(c.querySelector('.op-ct')), foot: parts(c.querySelector('.op-cf')), who: Array.from(c.querySelectorAll('.op-av')).map(a => a.textContent + ':' + a.title), cls: c.className } : null; }, id);
+    return c ? { kind: parts(c.querySelector('.op-ck')), title: t(c.querySelector('.op-ct')), foot: parts(c.querySelector('.op-cf')), subs: t(c.querySelector('.op-sb-t .num')), who: Array.from(c.querySelectorAll('.op-av')).map(a => a.textContent + ':' + a.title), cls: c.className } : null; }, id);
 
   ok('ключи прежней Планёрки (флажок, вид, пауза с номером личного дела) убраны, вид новой — на месте', await page.evaluate(() =>
     localStorage.getItem('pl-ops') === null && localStorage.getItem('pl.pause.u1') === null && localStorage.getItem('pl.view.u1') === null && localStorage.getItem('pl-ops-view:u1') === 'board'));
@@ -88,10 +88,10 @@ const { NOW, OP_FAKE } = require('./op_fake');
   console.log('[К] карточки');
   ok('переключатель: Все 10 · Проекты 5 · Агентство 5', s && s.seg.join('|') === 'Все 10|Проекты 5|Агентство 5', s && s.seg);
   let c6 = await card('t6'), c1 = await card('t1'), c3 = await card('t3'), c5 = await card('t5'), c4 = await card('t4');
-  ok('задача проекта: метка проекта, «Срочно и важно», «сегодня · 18:00», идущий таймер «1:24:10», аватар НИ — Нур-Ислам',
-    c6 && c6.kind === 'DeTroyd System' && /^Срочно и важно сегодня · 18:00 ▶ 1:24:10/.test(c6.foot) && c6.who.join() === 'НИ:Нур-Ислам', c6);
+  ok('задача проекта: метка проекта, «Срочно и важно», «сегодня · 18:00», идущий таймер «1 ч 24 мин» (часы и минуты), аватар НИ — Нур-Ислам',
+    c6 && c6.kind === 'DeTroyd System' && /^Срочно и важно сегодня · 18:00 1 ч 24 мин/.test(c6.foot) && c6.who.join() === 'НИ:Нур-Ислам', c6);
   ok('дело агентства: «Агентство · Тендеры · участники», срок «18 дек»', c1 && c1.kind === 'Агентство · Тендеры · участники' && /18 дек/.test(c1.foot), c1);
-  ok('подзадачи «☑ 0/4», срок «20 дек», без ☀ (не моя)', c3 && /20 дек ☑ 0\/4/.test(c3.foot) && c3.who.join() === 'ХУ:Худойберди', c3);
+  ok('подзадачи — своей строкой «Подзадачи 0/4», срок «20 дек», без ☀ (не моя)', c3 && c3.subs === 'Подзадачи 0/4' && /^20 дек/.test(c3.foot) && c3.who.join() === 'ХУ:Худойберди', c3);
   ok('просроченная: «просрочено · 13 дек», красноватая рамка; командное дело без «участники»',
     c5 && /просрочено · 13 дек/.test(c5.foot) && /over-d/.test(c5.cls) && c5.kind === 'Агентство · Юридическое', c5);
   ok('у задачи двух исполнителей — оба аватара', c4 && c4.who.join() === 'НИ:Нур-Ислам,МИ:Мираншах', c4);
@@ -101,7 +101,7 @@ const { NOW, OP_FAKE } = require('./op_fake');
   await page.click('.op-card[data-tid="t1"] .op-sun'); s = await S();
   ok('положил тендер в план дня — «Мой день 3»', (await dayN()) === '3', await dayN());
   ok('☀ на тендере — в план дня на сегодня, кнопка подсвечена', s && s.suns.includes('t1+') && (await page.evaluate(() => JSON.stringify(__calls.filter(c => c[0] === 'dayAdd')))) === '[["dayAdd","t1","2026-12-14"]]', s && s.suns);
-  await page.click('.op-card[data-tid="t3"]');
+  await page.click('.op-card[data-tid="t3"] .op-ct');   /* по названию: строка подзадач у карточки — своя кнопка */
   ok('нажали задачу проекта — открывается она в проекте', (await page.evaluate(() => JSON.stringify(__dl))) === '[["p1","task","t3"]]', await page.evaluate(() => __dl));
 
   console.log('[Ф] фильтры');
