@@ -114,6 +114,8 @@ const SNAP = () => {
     дата: (m.querySelector('#clk3-date') || {}).textContent,
     дн: (m.querySelector('#clk3-dow') || {}).textContent,
     неделя: (m.querySelector('#clk3-week') || {}).textContent,
+    шапкаДня: (m.querySelector('.clk3-d .w') || {}).textContent,
+    неделяСотр: !!m.querySelector('#clk3-wk'),
     год: (m.querySelector('#clk3-doy') || {}).textContent,
     процентДня: (m.querySelector('#clk3-daypct') || {}).textContent,
     полосаДня: (m.querySelector('#clk3-daybar') || {}).style ? m.querySelector('#clk3-daybar').style.width : '',
@@ -176,8 +178,10 @@ const SNAP = () => {
   ok('часы показывают текущее время', A.время === B.ждём, [A.время, B.ждём]);
   ok('дата на месте', A.дата.indexOf(String(B.день)) === 0 && A.дата.indexOf(String(B.год)) > 0, A.дата);
   ok('день недели назван словом', /[а-я]{5,}/i.test(A.дн || ''), A.дн);
-  ok('номер недели и день года показаны',
-    /Неделя\s*\d+/.test(A.неделя || '') && /\d+\s*\/\s*36[56]/.test((A.год || '').replace(/\s+/g, ' ')), [A.неделя, A.год]);
+  const WN = await page.evaluate(() => { const d = new Date(), x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), w = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - w + 3);
+    const j = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return 1 + Math.floor((x - j) / 864e5 / 7); });   /* ISO-неделя, по-своему */
+  ok('у сотрудника под датой — день недели и номер недели (ISO), а слева — его неделя вместо шкал',
+    new RegExp(' · неделя ' + WN + '$').test((A.шапкаДня || '').replace(/\s+/g, ' ').trim()) && A.неделяСотр && !A.шкалы.some(x => x.w), [A.шапкаДня, WN, A.неделяСотр]);
   /* Ждём смены секунды с запасом: под нагрузкой таймер страницы иногда
      запаздывает, и жёсткие 1200 мс превращали живую проверку в лотерею. */
   const TICK = await page.evaluate(async () => {
@@ -191,11 +195,15 @@ const SNAP = () => {
   });
   ok('секунды идут — часы живые', TICK.s0 !== TICK.s1, TICK);
 
-  console.log('\n[C] четыре шкалы вместо пяти колец');
+  console.log('\n[C] у клиента — четыре шкалы вместо пяти колец');
+  await open({ cl: true, clp: { stages: [] } }); await page.waitForTimeout(300);
+  const A2 = await snap();
+  ok('у клиента номер недели и день года показаны',
+    /Неделя\s*\d+/.test(A2.неделя || '') && /\d+\s*\/\s*36[56]/.test((A2.год || '').replace(/\s+/g, ' ')), [A2.неделя, A2.год]);
   ok('шкал ровно четыре и у каждой своя ширина',
-    A.шкалы.length === 4 && A.шкалы.every(s => /%$/.test(s.w)), A.шкалы);
+    A2.шкалы.length === 4 && A2.шкалы.every(s => /%$/.test(s.w)), A2.шкалы);
   ok('и у каждой сказано, сколько дней осталось',
-    A.шкалы.every(s => /\d+\s*дн/.test(s.l.replace(/\s+/g, ' '))), A.шкалы.map(s => s.l));
+    A2.шкалы.every(s => /\d+\s*дн/.test(s.l.replace(/\s+/g, ' '))), A2.шкалы.map(s => s.l));
   /* Процент и «осталось» обязаны сходиться: иначе шкала врёт про себя же. */
   const C = await page.evaluate(() => {
     const n = new Date(), y = n.getFullYear();
@@ -209,7 +217,8 @@ const SNAP = () => {
   ok('дней до конца года посчитано верно', C.вОкне === C.ждёмОсталось, C);
   ok('и процент сходится с ними', Math.abs(C.вОкнеПроцент - C.ждёмПроцент) <= 1, C);
   ok('день пройден показан и полосой, и числом',
-    /%$/.test(A.процентДня || '') && /%$/.test(A.полосаДня || ''), [A.процентДня, A.полосаДня]);
+    /%$/.test(A2.процентДня || '') && /%$/.test(A2.полосаДня || ''), [A2.процентДня, A2.полосаДня]);
+  await open();
 
   console.log('\n[D] календарь наконец что-то показывает');
   const D = await page.evaluate(() => {
@@ -469,7 +478,7 @@ const SNAP = () => {
   console.log('\n[M] значки и движение');
   ok('ни один значок в окне не больше строки', A.значки.every(w => w <= 40), A.значки.filter(w => w > 40));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open();
+  await open({ cl: true, clp: { stages: [] } });   /* шкалы — у клиента; неделя сотрудника растёт своей анимацией (probe_clkweek) */
   await page.waitForTimeout(700);
   const M = await page.evaluate(() => ({
     полоса: getComputedStyle(document.getElementById('clk3-daybar')).transitionDuration,
