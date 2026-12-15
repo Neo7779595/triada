@@ -163,7 +163,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('[З] открыть задачу');
   await reset(); await page.click('.op-card[data-tid="t3"] .op-ct');
-  ok('задача проекта открывается в окне проекта', JSON.stringify(await page.evaluate(() => window.__dl.slice(-1)[0])) === '["p1","task","t3"]' && !(await tw()));
+  w = await tw();
+  ok('задача проекта открывается в окне Планёрки — «Задача проекта», с «Открыть в проекте»', w && w.h === 'Задача' && w.kind === 'Задача проекта' && w.btns.indexOf('Открыть в проекте') >= 0, w);
+  await page.evaluate(() => opTwClose());
   await page.click('.op-card[data-tid="t2"]'); w = await tw();
   ok('дело агентства — окно «Задача»: поля заполнены, «Сохранить», без галки Telegram, «Удалить» есть (владелец)', w && w.h === 'Задача' && w.kind === 'Дело агентства' && w.ok === 'Сохранить'
     && w.tg === null && w.btns.indexOf('Удалить') >= 0 && w.col === 'c1' && w.colOpts.join('|') === 'Inbox|Сегодня|В работе|На проверке|Готово', w);

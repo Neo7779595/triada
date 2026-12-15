@@ -102,7 +102,9 @@ const { NOW, OP_FAKE } = require('./op_fake');
   ok('положил тендер в план дня — «Мой день 3»', (await dayN()) === '3', await dayN());
   ok('☀ на тендере — в план дня на сегодня, кнопка подсвечена', s && s.suns.includes('t1+') && (await page.evaluate(() => JSON.stringify(__calls.filter(c => c[0] === 'dayAdd')))) === '[["dayAdd","t1","2026-12-14"]]', s && s.suns);
   await page.click('.op-card[data-tid="t3"] .op-ct');   /* по названию: строка подзадач у карточки — своя кнопка */
-  ok('нажали задачу проекта — открывается она в проекте', (await page.evaluate(() => JSON.stringify(__dl))) === '[["p1","task","t3"]]', await page.evaluate(() => __dl));
+  ok('нажали задачу проекта — открывается окно задачи здесь же, в проект не уводит (подробно — probe_opprtask)',
+    (await page.evaluate(() => JSON.stringify(__dl))) === '[]' && (await page.evaluate(() => { const m = document.getElementById('op-tw'); return !!m && m.querySelector('[aria-label="Чья задача"] .op-btn[aria-pressed="true"]').textContent.trim(); })) === 'Задача проекта', await page.evaluate(() => __dl));
+  await page.evaluate(() => opTwClose());
 
   console.log('[Ф] фильтры');
   await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Худойберди")'); s = await S();
