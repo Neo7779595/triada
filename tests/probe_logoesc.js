@@ -38,7 +38,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('«&» сырой и уже экранированный — одинаково, без двойного экранирования', R.amp === '&amp;' && R.ampEsc === '&amp;', [R.amp, R.ampEsc]);
   ok('кавычка сырая и экранированная — одинаково', R.q === '&quot;' && R.qEsc === '&quot;', [R.q, R.qEsc]);
   ok('апостроф сырой и экранированный, «<» экранированная — ровно один раз', R.ap === '&#39;' && R.apEsc === '&#39;' && R.ltEsc === '&lt;', [R.ap, R.apEsc, R.ltEsc]);
-  ok('кавычка в адресе логотипа не выходит из атрибута', !/onload=/.test(R.url.replace(/<img src="[^"]*"/, '')) && (R.url.match(/"/g) || []).length % 2 === 0, R.url);
+  ok('чужой адрес логотипа с кавычкой — только буква, без картинки и без onload (с 2026-12-16, probe_imgown)', R.url === 'A', R.url);
 
   console.log('[B] карточка проекта');
   const S = await page.evaluate(async () => {

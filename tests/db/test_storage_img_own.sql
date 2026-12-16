@@ -2,7 +2,8 @@
 -- Раньше в avatar_url сотрудник мог записать сам себе любой текст: ссылку на свой сервер
 -- (видно, кто и когда открыл экран) или кавычку с кодом — экраны KPI вставляли фото без
 -- экранирования. Теперь база принимает только https://<проект>.supabase.co/storage/v1/object/public/…
--- (или пусто) — от кого бы ни пришла запись: сотрудник, владелец, служба.
+-- (или пусто) — от кого бы ни пришла запись: сотрудник, владелец, служба. Только бакет project-logos,
+-- без «..», «%» и свободного «?»: ссылка не уходит из хранилища на другие адреса Supabase.
 -- Миграция 20261216150000_img_own_storage. Файл назван test_storage_*, чтобы идти после test_presentations. Данные свои; _results — из test_presentations.sql.
 create or replace function public.tio(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
@@ -23,7 +24,7 @@ create or replace function pg_temp.err(q text) returns text language plpgsql as
   $$ begin execute q; return ''; exception when others then return sqlerrm; end $$;
 
 create or replace function pg_temp.own() returns text language sql immutable as
-  $$ select quote_literal('https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000e3/1734.png') $$;
+  $$ select quote_literal('https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000e3/1734-x7.png') $$;
 
 -- сотрудник — сам себе
 set role authenticated;
@@ -41,6 +42,19 @@ select tio('http вместо https — отказ',
   pg_temp.err($q$update profiles set avatar_url = 'http://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/a.png' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) like '%img_own%');
 select tio('data:-картинка в базе — отказ (в базу — только файл в хранилище)',
   pg_temp.err($q$update profiles set avatar_url = 'data:image/png;base64,AAAA' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) like '%img_own%');
+select tio('выход из хранилища через «..» на другие адреса Supabase — отказ',
+  pg_temp.err($q$update profiles set avatar_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/../../../../auth/v1/verify' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) like '%img_own%');
+select tio('то же через %2e%2e — отказ',
+  pg_temp.err($q$update profiles set avatar_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/%2e%2e/%2e%2e/x.png' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) like '%img_own%');
+select tio('хвост ?redirect_to=… — отказ (разрешён только ?v=число)',
+  pg_temp.err($q$update profiles set avatar_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a/b.png?redirect_to=https%3A%2F%2Fevil.example' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) like '%img_own%');
+select tio('другой бакет нашего хранилища (brief-files) — отказ',
+  pg_temp.err($q$update profiles set avatar_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/brief-files/a/b.png' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) like '%img_own%');
+select tio('фото профиля как его кладёт кабинет (avatars/<id>/<время>.jpeg) — сохраняется',
+  pg_temp.err($q$update profiles set avatar_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/avatars/00000000-0000-0000-0000-00000000e3f2/1765876543210.jpeg' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) = '');
+select tio('сотрудник: баннер инструмента чужой ссылкой — отказ, из хранилища — сохраняется',
+  pg_temp.err($q$insert into tools (agency_id, name, banner) values ('a1000000-0000-0000-0000-0000000000e3', 'Figma', 'https://evil.example/b.png')$q$) like '%img_own%'
+  and pg_temp.err($q$insert into tools (agency_id, name, banner) values ('a1000000-0000-0000-0000-0000000000e3', 'Figma', 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000e3/1765-ab.webp')$q$) = '');
 select tio('сотрудник убирает фото (пусто и null) — сохраняется',
   pg_temp.err($q$update profiles set avatar_url = '' where id = '00000000-0000-0000-0000-00000000e3f2'$q$) = ''
   and pg_temp.err($q$update profiles set avatar_url = null where id = '00000000-0000-0000-0000-00000000e3f2'$q$) = '');
@@ -62,6 +76,8 @@ select tio('служба: логотип агентства чужой ссыл�
   pg_temp.err($q$update agencies set logo_url = 'https://evil.example/a.png' where id = 'a1000000-0000-0000-0000-0000000000e3'$q$) like '%img_own%');
 select tio('служба: логотип агентства из хранилища, со ссылкой-версией ?v=2 — сохраняется',
   pg_temp.err($q$update agencies set logo_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000e3/l.png?v=2' where id = 'a1000000-0000-0000-0000-0000000000e3'$q$) = '');
+select tio('служба: баннер Telegram агентства чужой ссылкой — отказ',
+  pg_temp.err($q$update agencies set tg_banner_url = 'https://evil.example/t.png' where id = 'a1000000-0000-0000-0000-0000000000e3'$q$) like '%img_own%');
 select tio('служба: новый сотрудник с чужим фото — отказ',
   pg_temp.err($q$insert into profiles (id, agency_id, role, avatar_url) values ('00000000-0000-0000-0000-00000000e3f9', 'a1000000-0000-0000-0000-0000000000e3', 'member', 'https://evil.example/n.png')$q$) like '%img_own%');
 
