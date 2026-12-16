@@ -33,6 +33,23 @@ const A = (page, sel) => page.evaluate((sel) => Array.from(document.querySelecto
 const N = (page, k) => page.evaluate((k) => { const e = document.querySelector('#op-ps [data-cn="' + k + '"]'); if (!e) return null;
   return { n: getComputedStyle(e).getPropertyValue('--n').trim(), txt: e.textContent.trim(), n0: e.style.getPropertyValue('--n0').trim() }; }, k);
 
+/* число в начале анимации: ставим анимации на паузу и смотрим нулевой кадр (не зависит от скорости машины) */
+const START = (page, k) => page.evaluate((k) => { const e = document.querySelector('#op-ps [data-cn="' + k + '"]'); if (!e) return null;
+  const a = e.getAnimations()[0]; if (!a) return { anim: 'none', n: getComputedStyle(e).getPropertyValue('--n').trim() };
+  a.pause(); a.currentTime = 0; const n = getComputedStyle(e).getPropertyValue('--n').trim(); a.play(); return { anim: a.animationName, n }; }, k);
+/* что прочтёт читалка: текстовые узлы дерева доступности внутри числа */
+async function axText(page, k) {
+  const c = await page.context().newCDPSession(page);
+  const { root } = await c.send('DOM.getDocument', { depth: -1 });
+  const { nodeId } = await c.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#op-ps [data-cn="' + k + '"]' });
+  if (!nodeId) return null;
+  const { node } = await c.send('DOM.describeNode', { nodeId });
+  const { nodes } = await c.send('Accessibility.getFullAXTree');
+  const by = new Map(nodes.map(n => [n.nodeId, n])), top = nodes.find(n => n.backendDOMNodeId === node.backendNodeId);
+  const out = []; const walk = n => { if (!n) return; if (n.role && n.role.value === 'StaticText' && !n.ignored) out.push(n.name.value); (n.childIds || []).forEach(id => walk(by.get(id))); };
+  walk(top); await c.detach(); return out;
+}
+
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Tashkent' });
@@ -42,9 +59,9 @@ const N = (page, k) => page.evaluate((k) => { const e = document.querySelector('
   await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"');
   await page.waitForTimeout(60);
   const modal = await A(page, '#op-ps');
-  ok('окно поднимается с увеличением (opPsIn)', modal[0] && modal[0][0] === 'opPsIn', modal);
+  ok('окно поднимается с лёгким увеличением', modal[0] && modal[0][0] === 'opPsIn', modal);
   const cols = await A(page, '#op-ps .op-ps-col');
-  ok('три колонки — по очереди слева направо (opPsUp, задержки растут)', cols.length === 3 && cols.every(c => c[0] === 'opPsUp') && cols[0][1] < cols[1][1] && cols[1][1] < cols[2][1], cols);
+  ok('три колонки появляются по очереди слева направо', cols.length === 3 && cols.every(c => c[0] === 'opPsUp') && cols[0][1] < cols[1][1] && cols[1][1] < cols[2][1], cols);
   const kps = await A(page, '#op-ps .op-ps-kp');
   ok('плитки эффективности — следом, по одной', kps.length === 6 && kps.every(c => c[0] === 'opPsUp') && kps[5][1] > kps[0][1] && kps[0][1] > cols[0][1], kps);
   let s = await N(page, 'done');
@@ -54,7 +71,9 @@ const N = (page, k) => page.evaluate((k) => { const e = document.querySelector('
   const days = await A(page, '#op-ps .op-ps-d');
   ok('дни календаря — волной (1-е раньше 14-го)', days.length >= 14 && days[0][0] === 'opPsCell' && days[0][1] < days[13][1], [days[0], days[13]]);
   const split = await A(page, '#op-ps .op-ps-sum .op-st-split');
-  ok('полоса «проекты/агентство» проявляется (opPsReveal)', split[0] && split[0][0] === 'opPsReveal', split);
+  ok('полоса «проекты/агентство» проявляется слева направо', split[0] && split[0][0] === 'opPsReveal', split);
+  ok('читалка слышит «Сделано» один раз — 2, «Вовремя» — 100%', JSON.stringify(await axText(page, 'done')) === '["2"]' && JSON.stringify(await axText(page, 'ontime')) === '["100%"]',
+    [await axText(page, 'done'), await axText(page, 'ontime')]);
   await page.waitForTimeout(1900);
   s = await N(page, 'done');
   ok('через 2 с — на экране 2', s && s.n === '2', s);
@@ -65,26 +84,45 @@ const N = (page, k) => page.evaluate((k) => { const e = document.querySelector('
   await page.click('#op-ps [data-k="d2026-12-01"]'); await page.click('#op-ps [data-k="d2026-12-14"]'); await page.waitForTimeout(900);
   s = await N(page, 'sel');
   ok('период 1–14 декабря — 3 закрыто', s && s.txt === '3' && s.n === '3', s);
-  await page.click('#op-ps [data-k="mode-day"]'); await page.waitForTimeout(900);   /* «День» — встаёт на 14 декабря */
-  const was = await N(page, 'sel');
-  ok('«День» 14.12 — 0 закрыто, на экране 0', was && was.txt === '0' && was.n === '0', was);
-  await page.click('#op-ps [data-k="mode-period"]'); await page.waitForTimeout(100);
-  await page.click('#op-ps [data-k="d2026-12-01"]'); await page.click('#op-ps [data-k="d2026-12-14"]'); await page.waitForTimeout(900);
-  await page.click('#op-ps [data-k="mode-day"]'); await page.waitForTimeout(40);
-  s = await N(page, 'sel');
-  ok('с периода (3) на день 14.12 (0): в тексте сразу 0, число идёт от прежних 3 (--n0 = 3, на экране ещё больше 0)', s && s.txt === '0' && s.n0 === '3' && Number(s.n) > 0, s);
+  await page.click('#op-ps [data-k="mode-day"]');   /* «День» — встаёт на 14 декабря: 0 закрыто */
+  let st = await START(page, 'sel'); s = await N(page, 'sel');
+  ok('с периода (3) на день 14.12 (0): в тексте сразу 0, на экране счёт начинается с 3', s && s.txt === '0' && st && st.n === '3', [s, st]);
   await page.waitForTimeout(900);
-  await page.click('#op-ps [data-k="d2026-12-11"]'); await page.waitForTimeout(40);
-  s = await N(page, 'sel');
-  ok('день 11.12 — в тексте 1, число идёт от прежнего 0 (--n0 = 0)', s && s.txt === '1' && s.n0 === '0', s);
+  ok('и приходит к 0', (await N(page, 'sel')).n === '0', await N(page, 'sel'));
+  await page.click('#op-ps [data-k="d2026-12-11"]');
+  st = await START(page, 'sel'); s = await N(page, 'sel');
+  ok('день 11.12 — в тексте 1, на экране счёт начинается с прежнего 0', s && s.txt === '1' && st && st.n === '0', [s, st]);
   const dd = await A(page, '#op-ps .op-ps-d:not(.edge)');
   ok('вход календаря не повторяется', dd.every(c => c[0] === 'none'), dd.slice(0, 3));
   const its = await A(page, '#op-ps .op-ps-it');
-  ok('строки списка выезжают заново (opPsItem)', its.length === 1 && its[0][0] === 'opPsItem', its);
+  ok('строки списка выезжают заново', its.length === 1 && its[0][0] === 'opPsItem', its);
   await page.waitForTimeout(900);
   s = await N(page, 'sel');
   ok('и приходят к 1', s && s.n === '1', s);
+  await page.click('#op-ps [data-k="per-30"]'); await page.waitForTimeout(40);
+  const re = await A(page, '#op-ps .op-ps-it, #op-ps .op-ps-sum .op-st-split');
+  ok('смена «30 дн» в шапке: выбор дней прежний — список и полоса не появляются заново', re.length >= 2 && re.every(c => c[0] === 'none'), re);
   ok('ошибок страницы нет', errs.length === 0, errs);
+  await page.close();
+
+  console.log('\n[Е] «Показать ещё»');
+  ({ page, errs } = await open(ctx));
+  await page.evaluate(() => { for (let i = 0; i < 120; i++) window.__st.tasks.push({ id: 'n' + i, title: 'Дело ' + i, status: 'done', project_id: null, projects: null, assignee_id: 'u1', assignees: [],
+    completed_at: '2026-12-08T09:' + String(i % 60).padStart(2, '0') + ':00+05:00', created_at: '2026-12-08T08:00:00+05:00' }); OP.st = null; opPaint(); }); await page.waitForTimeout(400);
+  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await page.waitForTimeout(1900);
+  await page.click('#op-ps .op-ps-more'); await page.waitForTimeout(40);
+  const mo = await page.evaluate(() => { const r = Array.from(document.querySelectorAll('#op-ps .op-ps-it')); return [r.length, getComputedStyle(r[0]).animationName, getComputedStyle(r[99]).animationName, getComputedStyle(r[100]).animationName]; });
+  ok('«Показать ещё»: первые 100 строк стоят, выезжают только новые с 101-й', mo[1] === 'none' && mo[2] === 'none' && mo[3] === 'opPsItem', mo);
+  ok('ошибок страницы нет', errs.length === 0, errs);
+  await page.close();
+
+  console.log('\n[Л] слабое устройство (fx-lite)');
+  ({ page, errs } = await open(ctx));
+  await page.evaluate(() => document.documentElement.classList.add('fx-lite'));
+  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await page.waitForTimeout(60);
+  const lite = { heat: await A(page, '#op-ps .op-ps-wk i'), days: await A(page, '#op-ps .op-ps-d'), kps: await A(page, '#op-ps .op-ps-kp') };
+  ok('карта и календарь без волн, плитки и счёт остаются', lite.heat.every(c => c[0] === 'none') && lite.days.every(c => c[0] === 'none') && lite.kps.every(c => c[0] === 'opPsUp') && Number((await N(page, 'done')).n) < 2,
+    { heat: lite.heat.slice(0, 2), days: lite.days.slice(0, 2), kps: lite.kps.slice(0, 2) });
   await page.close();
 
   console.log('\n[C] «уменьшить движение»');

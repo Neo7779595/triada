@@ -9627,22 +9627,22 @@ body:has(#toast.on) .op-atoast{bottom:calc(var(--pl-y-toast) + var(--pl-h-cabtoa
 /* узко: колонки друг под другом, листается тело окна; список — своей высоты и листается внутри */
 @media (max-width:1180px){ #ov-pd2 #op-ps>.op-ps-b{grid-template-columns:minmax(0,1fr);overflow-y:auto;overscroll-behavior:contain} #ov-pd2 #op-ps .op-ps-col{min-height:auto;overflow:visible} #ov-pd2 #op-ps .op-ps-lc{height:var(--op-ps-lc-h);overflow:hidden} }
 /* ═══ Окно сотрудника · движение ═══
-   Вход — один раз (класс op-ps-in снимает opPsOpen через OP_PS_IN_MS): окно поднимается, колонки и плитки — по очереди,
+   Вход — один раз (класс op-ps-in opPsOpen снимает, когда вход доиграл): окно поднимается, колонки и плитки — по очереди,
    числа накручиваются с нуля, карта — волной по неделям, календарь — волной по дням, полоса — слева направо, строки — по одной.
-   Перерисовка (op-ps-re): числа идут от прежнего значения (--n0), строки и полоса появляются заново, крайние дни — «щелчок».
+   Перерисовка (op-ps-re): числа идут от прежнего значения (--n0); сменился выбор дней (op-ps-sel) — строки и полоса появляются заново, крайние дни — «щелчок».
    Числа — CSS-счётчик на @property --n: в DOM сразу итог. «Уменьшить движение» — без анимаций. */
 @property --n{syntax:'<integer>';inherits:false;initial-value:0}
 @property --n0{syntax:'<integer>';inherits:false;initial-value:0}
 #ov-pd2 .op-cn{counter-reset:opcn var(--n);font-variant-numeric:tabular-nums}
-#ov-pd2 .op-cn::before{content:counter(opcn) attr(data-suf)}
+#ov-pd2 .op-cn::before{content:counter(opcn) attr(data-suf) / ""}   /* читалкам — только итог из .op-cn-t */
 #ov-pd2 .op-cn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@keyframes opPsIn{from{opacity:0;transform:translateY(18px) scale(.975);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-@keyframes opPsInLite{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes opPsIn{from{opacity:0;transform:translateY(14px) scale(.975);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes opPsInLite{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes opPsUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes opPsDot{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
 @keyframes opPsCell{from{opacity:0;transform:translateY(6px) scale(.92)}to{opacity:1;transform:none}}
 @keyframes opPsReveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
-@keyframes opPsItem{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+@keyframes opPsItem{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
 @keyframes opPsCount{from{--n:0}}
 @keyframes opPsCountFrom{from{--n:var(--n0)}}
 @keyframes opPsPop{0%{transform:scale(.9)}55%{transform:scale(1.06)}100%{transform:none}}
@@ -9662,17 +9662,19 @@ html.fx-lite #ov-pd2 #op-ps.modal{animation-name:opPsInLite}
 #ov-pd2 #op-ps.op-ps-in .op-ps-wk i{animation:opPsDot .45s var(--ease-out) both;animation-delay:calc(.35s + var(--c,0) * 14ms)}
 #ov-pd2 #op-ps.op-ps-in .op-ps-d{animation:opPsCell .45s var(--ease-out) both;animation-delay:calc(.28s + var(--d,0) * 9ms)}
 #ov-pd2 #op-ps.op-ps-in .op-ps-db i{transform-origin:bottom;animation:opPsGrow .4s var(--ease-out) both;animation-delay:.7s}
-#ov-pd2 #op-ps.op-ps-re .op-ps-d.edge .op-ps-db i{transform-origin:bottom;animation:opPsGrow .4s var(--ease-out) both}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-d.edge .op-ps-db i{transform-origin:bottom;animation:opPsGrow .4s var(--ease-out) both}
 #ov-pd2 #op-ps.op-ps-in .op-ps-sum .op-st-split{animation:opPsReveal .8s var(--ease-out) both;animation-delay:.55s}
-#ov-pd2 #op-ps.op-ps-re .op-ps-sum .op-st-split{animation:opPsReveal .8s var(--ease-out) both}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-sum .op-st-split{animation:opPsReveal .8s var(--ease-out) both}
 #ov-pd2 #op-ps.op-ps-in .op-ps-it{animation:opPsItem .45s var(--ease-out) both;animation-delay:calc(.36s + var(--j,0) * 35ms)}
-#ov-pd2 #op-ps.op-ps-re .op-ps-it{animation:opPsItem .45s var(--ease-out) both;animation-delay:calc(var(--j,0) * 35ms)}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-it,#ov-pd2 #op-ps.op-ps-re .op-ps-it.op-ps-new{animation:opPsItem .45s var(--ease-out) both;animation-delay:calc(var(--j,0) * 35ms)}
 #ov-pd2 #op-ps.op-ps-re .op-cn{animation:opPsCountFrom .7s var(--ease-out) both}
-#ov-pd2 #op-ps.op-ps-re .op-ps-d.edge{animation:opPsPop .38s var(--ease-out)}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-d.edge{animation:opPsPop .38s var(--ease-out)}
+/* слабое устройство: без волн карты и календаря — окно, плитки и счёт остаются */
+html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,html.fx-lite #ov-pd2 #op-ps .op-ps-db i{animation:none}
 /* отклик на наведение — мягко */
-#ov-pd2 .op-ps-kp,#ov-pd2 .op-ps-it,#ov-pd2 .op-ps-d{transition:background-color .2s var(--ease),transform .2s var(--ease-out)}
+#ov-pd2 .op-ps-kp,#ov-pd2 .op-ps-it,#ov-pd2 .op-ps-d{transition:var(--tr-soft)}
 @media (hover:hover){ #ov-pd2 .op-ps-kp:hover{background:var(--bg-3);transform:translateY(-2px)} #ov-pd2 .op-ps-it:hover{background:var(--bg-3)} }
-@media (prefers-reduced-motion:reduce){ #ov-pd2 #op-ps,#ov-pd2 #op-ps *,#ov-pd2 #op-ps *::before{animation:none!important;transition:none!important} }
+@media (prefers-reduced-motion:reduce){ #ov-pd2 #op-ps,#ov-pd2 #op-ps *,#ov-pd2 #op-ps *::before{animation:none!important;transition:none!important} #ov-pd2 .op-ps-kp:hover{transform:none} }
 #ov-pd2 .op-ps-col>*{flex:none} #ov-pd2 .op-ps-ch{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:var(--op-h-s)} #ov-pd2 .op-ps-ch h4{margin:0;font:700 var(--fs-5)/1.2 var(--font);color:var(--txt-1)}
 #ov-pd2 .op-ps .op-st-k{font:700 var(--fs-1)/1.2 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--txt-2)} #ov-pd2 .op-ps .op-st-mut{color:var(--txt-3);font-size:var(--fs-2)}
 #ov-pd2 .op-ps-kps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -57622,20 +57624,22 @@ function opStTip(e,off){ const box=e&&e.currentTarget; if(!box) return; const ti
    Проекты и агентство — всегда раздельно. Данные — снимок того, что уже загрузила «Статистика» (задачи за год), новых запросов нет.
    Руководитель открывает любого, остальные — только себя; это удобство экрана, не защита: задачи коллег в общих проектах
    сотрудник и так видит по RLS (как на доске), а чужое время по делам агентства база ему не отдаёт. */
-const OP_PS_LIM=100, OP_PS_IN_MS=1600, OP_PS_WEEKS=26, OP_PS_MON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const OP_PS_LIM=100, OP_PS_WEEKS=26, OP_PS_MON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const OP_PS_MON_S=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 function opPsOpen(id){ id=String(id||''); const me=String(opMe().id||''); if(!id||!(opMgr()||id===me)||!OP.st||!OP.st.data) return;
   const td=opToday(); const per=opStPer(); OP.ps={id,per:opPsPers().some(x=>x[0]===per)?per:'30',mode:'period',ym:td.slice(0,7),a:td.slice(0,8)+'01',b:td,pick:'',kind:'',
     data:OP.st.data,min:opPsMinYm(),lim:OP_PS_LIM,cache:{}};   /* снимок: фоновое обновление «Статистики» (и его ошибка) окно не ломает */
   pd2Open('<div class="modal pl-set op-cw op-ps op-ps-in" id="op-ps" role="dialog" aria-modal="true" aria-label="'+escH(opName(id)+' — статистика')+'">'+opPsHTML()+'</div>');
-  const ps=OP.ps; setTimeout(()=>{ const m=document.getElementById('op-ps'); if(m&&OP.ps===ps) m.classList.remove('op-ps-in'); },OP_PS_IN_MS);   /* вход играется один раз */
+  const ps=OP.ps, m=document.getElementById('op-ps'); ps.sk=ps.a+'|'+ps.b+'|'+ps.kind;
+  if(m) Promise.allSettled(m.getAnimations({subtree:true}).map(a=>a.finished)).then(()=>{ if(OP.ps===ps) m.classList.remove('op-ps-in'); });   /* вход играется один раз: класс снимаем, когда он доиграл */
 }   /* фокус — на «Закрыть» (data-autofocus) */
 function opPsClose(){ const id=OP.ps&&OP.ps.id; OP.ps=null; pd2Close();
   const b=id&&document.querySelector('#content-ag [data-act="st-p-'+CSS.escape(id)+'"]'); if(b) b.focus({preventScroll:true}); }   /* фокус — на сотрудника; общий механизм окон вернул бы его на старую кнопку, а таблицу могли перерисовать */
 function opPsPaint(){ const m=document.getElementById('op-ps'); if(!m||!OP.ps) return; const l=m.querySelector('.op-ps-list'), y=l?l.scrollTop:0, ae=document.activeElement, k=ae&&m.contains(ae)?ae.dataset.k:'';
   const was={}; m.querySelectorAll('[data-cn]').forEach(e=>{ was[e.dataset.cn]=parseInt(getComputedStyle(e).getPropertyValue('--n'),10); });   /* что видно сейчас — с этого и считаем */
   m.innerHTML=opPsHTML(); const n=m.querySelector('.op-ps-list'); if(n) n.scrollTop=y;
-  m.classList.remove('op-ps-in'); m.classList.add('op-ps-re');   /* вход не повторяем; новое — плавно от прежнего */
+  const p=OP.ps, sk=p.a+'|'+p.b+'|'+p.kind;   /* выбор дней или вид списка сменился — список, полоса и крайние дни появляются заново; иначе — только числа */
+  m.classList.remove('op-ps-in'); m.classList.add('op-ps-re'); m.classList.toggle('op-ps-sel',sk!==p.sk); p.sk=sk;
   m.querySelectorAll('[data-cn]').forEach(e=>{ const v=was[e.dataset.cn]; e.style.setProperty('--n0',String(isFinite(v)?v:(parseInt(e.style.getPropertyValue('--n'),10)||0))); });
   if(k){ const f=[m.querySelector('[data-k="'+CSS.escape(k)+'"]'),m.querySelector('[data-k="prev"]'),m.querySelector('.op-ps-x')].find(x=>x&&!x.disabled); if(f) f.focus({preventScroll:true}); } }   /* нажатая стрелка стала недоступна — фокус на соседнюю */
 function opPsSet(k,v){ const p=OP.ps; if(!p) return; v=String(v);
@@ -57656,14 +57660,15 @@ function opPsDay(k){ const p=OP.ps; if(!p||!/^\d{4}-\d{2}-\d{2}$/.test(k)) retur
   if(p.mode==='day'){ p.a=p.b=k; } else if(p.mode==='month'){ p.ym=k.slice(0,7); p.a=p.ym+'-01'; p.b=opPsMonthTo(p.ym); }
   else if(!p.pick){ p.pick=k; p.a=p.b=k; } else { p.a=p.pick<k?p.pick:k; p.b=p.pick<k?k:p.pick; p.pick=''; }   /* период — два нажатия: начало и конец */
   p.lim=OP_PS_LIM; opPsPaint(); }
-function opPsMore(){ const p=OP.ps; if(!p) return; p.lim+=OP_PS_LIM; opPsPaint(); }
+function opPsMore(){ const p=OP.ps; if(!p) return; const n0=p.lim; p.lim+=OP_PS_LIM; opPsPaint();   /* выезжают только новые строки */
+  const m=document.getElementById('op-ps'); if(m) m.querySelectorAll('.op-ps-it').forEach((e,i)=>{ if(i>=n0){ e.classList.add('op-ps-new'); e.style.setProperty('--j',String(Math.min(i-n0,14))); } }); }
 /* закрытые им — один раз на окно: день и время закрытия посчитаны заранее, свежие сверху */
 function opPsDone(p){ const c=p.cache; if(c.done) return c.done;
   c.done=((p.data&&p.data.tasks)||[]).filter(t=>t.status==='done'&&t.completed_at&&opWho(t).indexOf(p.id)>=0).map(t=>{ const d=new Date(t.completed_at); return {t,k:plDayKey(d),ms:d.getTime(),d}; }).sort((a,b)=>b.ms-a.ms);
   c.by={}; c.done.forEach(x=>{ const m=c.by[x.k]||(c.by[x.k]={p:0,a:0}); if(x.t.project_id) m.p++; else m.a++; }); return c.done; }
 /* число, которое «накручивается»: на экране — CSS-счётчик (@property --n), в тексте — сразу итог (читалки, копирование, пробы) */
 function opPsCn(key,v){ const m=/^(\d+)(%?)$/.exec(String(v)); if(!m) return escH(v);
-  return '<span class="op-cn" data-cn="'+key+'" style="--n:'+m[1]+'"'+(m[2]?' data-suf="%"':'')+'><span class="op-cn-t">'+m[1]+m[2]+'</span></span>'; }
+  return '<span class="op-cn" data-cn="'+key+'" style="--n:'+m[1]+';min-width:'+(m[1].length+(m[2]?1:0))+'ch"'+(m[2]?' data-suf="%"':'')+'><span class="op-cn-t">'+m[1]+m[2]+'</span></span>'; }
 function opPsHTML(){ const p=OP.ps; if(!p) return ''; const per=OP_STAT_PER.find(x=>x[0]===p.per)||OP_STAT_PER[1], pr=opPerson(p.id)||{}, mgr=opMgr();
   const c=p.cache, s=c['s'+p.per]||(c['s'+p.per]=opStats(p.data,{per:p.per,who:p.id,kind:'',people:[{id:p.id,full_name:opName(p.id)}]})), done=opPsDone(p), by=c.by, td=opToday();
   const segs=(name,list,cur,lbl)=>'<div class="op-seg" role="group" aria-label="'+lbl+'">'+list.map(x=>'<button type="button" class="op-btn'+(x[0]===cur?' on':'')+'" data-k="'+name+'-'+x[0]+'" aria-pressed="'+(x[0]===cur)+'" onclick="opPsSet(\''+name+'\',\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>';
