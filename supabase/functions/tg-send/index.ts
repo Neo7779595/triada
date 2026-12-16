@@ -6,7 +6,7 @@
 // агентства проекта, который этот проект видит. Публичного ключа сайта мало.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { authorize, bearer, sameStr, denyText, cleanData, overLimit } from "./auth.mjs";
+import { authorize, bearer, sameStr, denyText, cleanData, overLimit, approvalKeyboard } from "./auth.mjs";
 
 const PLATFORM_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -176,9 +176,17 @@ serve(async (req) => {
 
   const text = buildText(event_type, data, proj.name, pct, done, total);
 
+  /* «Материалы на согласование» — с кнопками «Согласовать / Есть правки» (их ведёт tg-client),
+     если запись этого проекта ждёт решения. Чужую или уже решённую запись кнопками не снабжаем. */
+  let extra: Record<string, unknown> = {};
+  if (event_type === "task_review" && approvalKeyboard(data.approval_id)) {
+    const { data: ap } = await sb.from("task_approvals").select("id,project_id,status").eq("id", String(data.approval_id)).maybeSingle();
+    if (ap && String(ap.project_id) === String(proj.id) && ap.status === "pending") extra = { reply_markup: approvalKeyboard(ap.id) };
+  }
+
   let ok = false, errText: string | null = null;
   try {
-    const call = tgCall(proj.tg_chat_id, text, banner);
+    const call = tgCall(proj.tg_chat_id, text, banner, extra);
     let r = await fetch("https://api.telegram.org/bot" + token2 + "/" + call.method, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(call.body),
     });
@@ -187,7 +195,7 @@ serve(async (req) => {
     /* Баннер не ушёл (битая ссылка, недоступный файл) — само уведомление
        обязано дойти до клиента: оформление не повод терять содержание. */
     if (!ok && call.method === "sendPhoto") {
-      const plain = tgCall(proj.tg_chat_id, text, null);
+      const plain = tgCall(proj.tg_chat_id, text, null, extra);
       r = await fetch("https://api.telegram.org/bot" + token2 + "/sendMessage", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(plain.body),

@@ -16,6 +16,7 @@ import {
 } from "./client.ts";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch } from "./gate.mjs";
+import { parseCa, handleApproveCallback, handleApproveReply } from "./approve.mjs";
 
 const TG_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const TG_API = "https://api.telegram.org/bot" + TG_BOT_TOKEN;
@@ -135,6 +136,45 @@ async function tgSend(chatId: number | string, text: string, withMenu: any = fal
     return r2.ok;
   } catch (_) { return false; }
 }
+/* ═══ Согласование в Telegram (approve.mjs) ═══
+   Кнопки «Согласовать / Есть правки» под карточкой материала и ответ на
+   «Что поправить?». Принимаем только из подтверждённого Telegram (секрет вебхука):
+   кто нажал — главное, что здесь проверяется, подделанный апдейт решал бы за клиента. */
+const PLATFORM_URL = "https://detroyd.com";
+async function tgCall(method: string, body: Record<string, unknown>): Promise<any> {
+  try {
+    const r = await fetch(TG_API + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return await r.json().catch(() => null);
+  } catch (_) { return null; }
+}
+const CA_WAITS = "tg_client_review_waits";
+const CA = {
+  rpc: async (fn: string, args: Record<string, unknown>) => await sb.rpc(fn, args),
+  tg: tgCall,
+  waitGet: async (chat: string, user: string) => {
+    const { data } = await sb.from(CA_WAITS).select("*").eq("chat_id", chat).eq("tg_user_id", user).maybeSingle();
+    return data || null;
+  },
+  waitSet: async (row: Record<string, unknown>) => {
+    const { error } = await sb.from(CA_WAITS).upsert({ ...row, created_at: new Date().toISOString() }, { onConflict: "chat_id,tg_user_id" });
+    return !error;
+  },
+  waitDel: async (chat: string, user: string) => { await sb.from(CA_WAITS).delete().eq("chat_id", chat).eq("tg_user_id", user); },
+  /* забрать атомарно (delete … returning): два быстрых сообщения не решают дважды */
+  waitTake: async (chat: string, user: string) => {
+    const { data } = await sb.from(CA_WAITS).delete().eq("chat_id", chat).eq("tg_user_id", user).select().maybeSingle();
+    return data || null;
+  },
+  /* команде — через tg-staff ключом службы, как tg-webhook */
+  notify: async (pid: string, ev: string, data: Record<string, unknown>) => {
+    await fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_KEY },
+      body: JSON.stringify({ profile_id: pid, event_type: ev, data }) });
+  },
+  now: () => Date.now(),
+  platformUrl: PLATFORM_URL,
+};
+
 async function typing(chatId: number | string) {
   try {
     await fetch(TG_API + "/sendChatAction", {
@@ -308,10 +348,16 @@ async function sendDiag(chat: any) {
 // true  — обработали сами, дальше не передаём
 // false — не наше, форвардим без изменений
 // ─────────────────────────────────────────────────────────────
-async function handleClient(update: any): Promise<boolean> {
+async function handleClient(update: any, trusted = false): Promise<boolean> {
   const msg = update?.message || update?.edited_message;
   if (!msg || !msg.chat) return false;
   if (msg.migrate_to_chat_id || msg.new_chat_members || msg.left_chat_member) return false;
+
+  /* Ответ на «Что поправить?» — правки клиента по материалу. Раньше всего прочего:
+     иначе сообщение ушло бы ассистенту. Только новое сообщение в группе и только из подтверждённого Telegram. */
+  if (trusted && update.message && (msg.chat.type === "group" || msg.chat.type === "supergroup")) {
+    if (await handleApproveReply(msg, CA)) return true;
+  }
 
   const chat = msg.chat;
   const fromId = msg.from?.id || null;
@@ -557,8 +603,18 @@ Deno.serve(async (req) => {
   try { update = JSON.parse(raw); } catch { return OK(); }
   if (privateMismatch(update)) { console.log("[tg-client] личный чат не совпадает с отправителем — пропущен"); return OK(); }
 
+  /* Кнопки согласования клиента — наши; в tg-webhook не уходят. */
+  const cq = update?.callback_query;
+  if (cq && parseCa(cq.data)) {
+    let res: any = { ack: "Не получилось, попробуйте ещё раз", alert: true };
+    if (verdict === "ok") { try { res = (await handleApproveCallback(cq, CA)) || res; } catch (e) { console.error("[ca]", e); } }
+    else console.log("[ca] кнопка без секрета вебхука — пропущена");
+    await tgCall("answerCallbackQuery", { callback_query_id: cq.id, text: res.ack, show_alert: !!res.alert });
+    return OK();
+  }
+
   try {
-    if (await handleClient(update)) return OK();
+    if (await handleClient(update, verdict === "ok")) return OK();
   } catch (e) {
     // Клиентская ветка упала — молча отдаём апдейт основному боту.
     console.error("[tg-client]", e);
