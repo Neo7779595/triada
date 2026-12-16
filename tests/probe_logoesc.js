@@ -11,8 +11,8 @@
      апостроф сырой и через escH, «<» через escH → '&#39;' и '&lt;' (ровно один раз);
      в карточке проекта (openProject → #pd-logo) логотип-разметка виден текстом, элемента нет, код не выполнился;
      окно настроек проекта (avatarField): логотип-разметка — текстом; апостроф в букве не выходит из JS-строки onchange;
-     KPI (_kpiRowAvHTML): адрес «https://x/" onerror="…» проходит проверку на https, но не даёт своего onerror,
-       буквы-разметка — текстом. */
+     KPI (_kpiRowAvHTML): адрес «https://x/" onerror="…» не из своего хранилища — фото не рисуется (с 2026-12-16,
+       probe_imgown), своего onerror нет; буквы-разметка — текстом. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -24,15 +24,15 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1400);
   const R = await page.evaluate(() => {
-    const bad = '<img src=x onerror=alert(1)>';
-    return { noUrl: logoFill('', bad), withUrl: logoFill('https://x.uz/a.png', bad), a: logoFill('', 'A'),
+    const bad = '<img src=x onerror=alert(1)>', own = window.SUPA_URL + '/storage/v1/object/public/project-logos/a1/a.png';   /* логотип — файл из своего хранилища (probe_imgown) */
+    return { own, noUrl: logoFill('', bad), withUrl: logoFill(own, bad), a: logoFill('', 'A'),
       amp: logoFill('', '&'), ampEsc: logoFill('', escH('&')), q: logoFill('', '"'), qEsc: logoFill('', _ddH('"')),
       url: logoFill('https://x.uz/a.png" onload="alert(1)', 'A'),
       ap: logoFill('', "'"), apEsc: logoFill('', escH("'")), ltEsc: logoFill('', escH('<')) };
   });
   console.log('[A] logoFill');
   ok('разметка в букве без логотипа — текстом', R.noUrl === '&lt;img src=x onerror=alert(1)&gt;', R.noUrl);
-  ok('разметка в букве с логотипом — текстом, а картинка — одна, своя', R.withUrl.indexOf('&lt;img src=x onerror=alert(1)&gt;<img src="https://x.uz/a.png"') === 0
+  ok('разметка в букве с логотипом — текстом, а картинка — одна, своя', R.withUrl.indexOf('&lt;img src=x onerror=alert(1)&gt;<img src="' + R.own + '"') === 0
     && (R.withUrl.match(/<img/g) || []).length === 1, R.withUrl);
   ok('обычная буква — как есть', R.a === 'A', R.a);
   ok('«&» сырой и уже экранированный — одинаково, без двойного экранирования', R.amp === '&amp;' && R.ampEsc === '&amp;', [R.amp, R.ampEsc]);
@@ -75,7 +75,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   });
   ok('окно настроек проекта: логотип-разметка — текстом, элемента нет', T.av.inj === 0 && T.av.txt === '<img id="xa" src=x onerror="window.__x=2">', T.av);
   ok('окно настроек проекта: апостроф в букве остаётся внутри JS-строки загрузки фото', T.ap.parsed && /'\\'\);window\.__x=3;\/\/'\)$/.test(T.ap.oc) && T.ap.x === 0, T.ap);
-  ok('KPI: адрес фото с кавычкой не приносит свой onerror — остаётся родной', T.kpi.onerr && !/__x=4/.test(T.kpi.onerr) && /__x=4/.test(T.kpi.src || ''), T.kpi);
+  ok('KPI: адрес фото с кавычкой не приносит свой onerror — такое фото не рисуется вовсе, видна буква', T.kpi.src === null && T.kpi.onerr === null, T.kpi);
   ok('KPI: буквы-разметка — текстом, цвет из базы не выходит из style', T.kpi2.inj === 0 && T.kpi2.di === '<b id="xk">' && !T.kpi2.om, T.kpi2);
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();

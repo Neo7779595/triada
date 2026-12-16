@@ -398,6 +398,14 @@ create or replace function public.can_see_owners() returns boolean language sql 
   end $$;
 create policy fin_owners_read on public.fin_owners for select using ((agency_id = (select my_agency())) and can_see_owners());
 grant all on public.fin_owners to authenticated, anon;
+-- колонки и правило записи совладельцев — как в боевой базе (сверено 2026-12-16)
+alter table public.fin_owners add column if not exists avatar_url text, add column if not exists member_id uuid,
+  add column if not exists role_title text, add column if not exists color text;
+create policy fin_owners_write on public.fin_owners for all
+  using ((agency_id = (select my_agency())) and can_see_owners() and (select can_edit('finance')))
+  with check ((agency_id = (select my_agency())) and can_see_owners() and (select can_edit('finance')));
+-- фото сотрудника — как в боевой базе (сверено 2026-12-16)
+alter table public.profiles add column if not exists avatar_url text;
 -- таблицы бота (tg-webhook, tg-client) — как в боевой базе (сверено 2026-12-13): RLS включён, политик нет,
 -- права anon и authenticated — по умолчанию Supabase (все), пишет и читает только ключ службы
 create table if not exists public.bot_messages (

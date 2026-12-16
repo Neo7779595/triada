@@ -18602,7 +18602,14 @@ function saveSettings(){
    escH и экранируем ровно один раз — сырое безопасно, уже экранированное не превращается в «&amp;amp;». */
 const _LOGO_ENT={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"};
 function _logoLetter(letter){ return escH(String(letter==null?'':letter).replace(/&(?:amp|lt|gt|quot|#39);/g,m=>_LOGO_ENT[m])); }
-function logoFill(url,letter){const L=_logoLetter(letter);if(!url)return L;const u=String(url).replace(/["'<>]/g,'');return `${L}<img src="${u}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">`;}
+/* Фото и логотипы — только файл из своего хранилища (то же правило, что img_own_url в базе) или локальное
+   картинка прямо в адресе (blob:, data:image — превью до загрузки; запроса в сеть нет). Чужой сервер не узнает, кто и когда открыл экран, а кавычка
+   с кодом не дойдёт до разметки. Иначе — пусто, и экран показывает букву. */
+function imgOwn(url){ const u=String(url==null?'':url).trim(); if(!u) return '';
+  if(/^(blob:|data:image\/)/i.test(u)) return u;   /* картинка внутри адреса — сети нет, следить нечем; в разметку — через escH */
+  const pre=String(window.SUPA_URL||'')+'/storage/v1/object/public/';
+  return (window.SUPA_URL && u.indexOf(pre)===0 && /^[A-Za-z0-9\/_.~%-]+(\?[A-Za-z0-9=&_.~%-]*)?$/.test(u.slice(pre.length))) ? u : ''; }
+function logoFill(url,letter){const L=_logoLetter(letter);const u=imgOwn(url);if(!u)return L;return `${L}<img src="${escH(u)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">`;}
 function agEnrichMrr(){
   if(typeof AGENCIES==='undefined' || typeof TARIFFS==='undefined' || !TARIFFS.length) return;
   AGENCIES.forEach(a=>{
@@ -73519,8 +73526,8 @@ window._kpiRenderPointATable = (period, baselines) => {
           ${rows.map(r => `
             <tr>
               <td><div class="kpi-nameC">
-                <div class="kpi-av" style="${r.m.avatar_url?'background:transparent':''}">${r.m.avatar_url?`<img src="${r.m.avatar_url}">`:initials(r.m.name||r.m.full_name)}</div>
-                <div><div class="kpi-nm">${r.m.name||r.m.full_name||'—'}</div><div class="kpi-nsub">${r.m.dept||r.m.role_title||'—'}</div></div>
+                <div class="kpi-av" style="${imgOwn(r.m.avatar_url)?'background:transparent':''}">${imgOwn(r.m.avatar_url)?`<img src="${escH(imgOwn(r.m.avatar_url))}" alt="">`:escH(initials(r.m.name||r.m.full_name))}</div>
+                <div><div class="kpi-nm">${escH(r.m.name||r.m.full_name||'—')}</div><div class="kpi-nsub">${escH(r.m.dept||r.m.role_title||'—')}</div></div>
               </div></td>
               ${metrics.map(k => {
                 const v = r.data[k] || {value:null,confidence:null,sample_size:0};
@@ -73620,8 +73627,8 @@ window._kpiRenderTargetLikeTable = (period, mode) => {
     return `
       <tr>
         <td><div class="kpi-nameC">
-          <div class="kpi-av" style="${m.avatar_url?'background:transparent':''}">${m.avatar_url?`<img src="${m.avatar_url}">`:initials(m.name||m.full_name)}</div>
-          <div><div class="kpi-nm">${m.name||m.full_name||'—'}</div><div class="kpi-nsub">${m.dept||m.role_title||'—'}</div></div>
+          <div class="kpi-av" style="${imgOwn(m.avatar_url)?'background:transparent':''}">${imgOwn(m.avatar_url)?`<img src="${escH(imgOwn(m.avatar_url))}" alt="">`:escH(initials(m.name||m.full_name))}</div>
+          <div><div class="kpi-nm">${escH(m.name||m.full_name||'—')}</div><div class="kpi-nsub">${escH(m.dept||m.role_title||'—')}</div></div>
         </div></td>
         ${metrics.map(k => {
           const base = ((baselines[uid]||{})[k]||{}).value;
@@ -73787,8 +73794,8 @@ window._kpiRenderRPM = (period) => {
     return `
       <tr>
         <td><div class="kpi-nameC">
-          <div class="kpi-av" style="${m.avatar_url?'background:transparent':''}">${m.avatar_url?`<img src="${m.avatar_url}">`:initials(m.name||m.full_name)}</div>
-          <div><div class="kpi-nm">${m.name||m.full_name||'—'}</div><div class="kpi-nsub">${m.dept||m.role_title||'—'}</div></div>
+          <div class="kpi-av" style="${imgOwn(m.avatar_url)?'background:transparent':''}">${imgOwn(m.avatar_url)?`<img src="${escH(imgOwn(m.avatar_url))}" alt="">`:escH(initials(m.name||m.full_name))}</div>
+          <div><div class="kpi-nm">${escH(m.name||m.full_name||'—')}</div><div class="kpi-nsub">${escH(m.dept||m.role_title||'—')}</div></div>
         </div></td>
         ${metrics.map(k => {
           const base = ((baselines[uid]||{})[k]||{}).value;
@@ -74069,8 +74076,8 @@ window._kpiRenderRPM = async (period) => {
     return `
       <tr>
         <td><div class="kpi-nameC">
-          <div class="kpi-av" style="${m.avatar_url?'background:transparent':''}">${m.avatar_url?`<img src="${m.avatar_url}">`:initials(m.name||m.full_name)}</div>
-          <div><div class="kpi-nm">${m.name||m.full_name||'—'}</div><div class="kpi-nsub">${m.dept||m.role_title||'—'}</div></div>
+          <div class="kpi-av" style="${imgOwn(m.avatar_url)?'background:transparent':''}">${imgOwn(m.avatar_url)?`<img src="${escH(imgOwn(m.avatar_url))}" alt="">`:escH(initials(m.name||m.full_name))}</div>
+          <div><div class="kpi-nm">${escH(m.name||m.full_name||'—')}</div><div class="kpi-nsub">${escH(m.dept||m.role_title||'—')}</div></div>
         </div></td>
         ${metrics.map(k => {
           const base = ((baselines[uid]||{})[k]||{}).value;
@@ -74214,8 +74221,8 @@ window._kpiRenderForecast = (period, grid) => {
     return `
       <tr>
         <td><div class="kpi-nameC">
-          <div class="kpi-av" style="${m.avatar_url?'background:transparent':''}">${m.avatar_url?`<img src="${m.avatar_url}">`:initials(m.name||m.full_name)}</div>
-          <div><div class="kpi-nm">${m.name||m.full_name||'—'}</div><div class="kpi-nsub">${m.dept||m.role_title||'—'}</div></div>
+          <div class="kpi-av" style="${imgOwn(m.avatar_url)?'background:transparent':''}">${imgOwn(m.avatar_url)?`<img src="${escH(imgOwn(m.avatar_url))}" alt="">`:escH(initials(m.name||m.full_name))}</div>
+          <div><div class="kpi-nm">${escH(m.name||m.full_name||'—')}</div><div class="kpi-nsub">${escH(m.dept||m.role_title||'—')}</div></div>
         </div></td>
         ${metrics.map(k => {
           const pts = (grid[uid]||{})[k] || [];
@@ -74434,8 +74441,8 @@ window._kpiRenderStats = (period, grid) => {
     return `
       <tr>
         <td><div class="kpi-nameC">
-          <div class="kpi-av" style="${m.avatar_url?'background:transparent':''}">${m.avatar_url?`<img src="${m.avatar_url}">`:initials(m.name||m.full_name)}</div>
-          <div><div class="kpi-nm">${m.name||m.full_name||'—'}</div><div class="kpi-nsub">${m.dept||m.role_title||'—'}</div></div>
+          <div class="kpi-av" style="${imgOwn(m.avatar_url)?'background:transparent':''}">${imgOwn(m.avatar_url)?`<img src="${escH(imgOwn(m.avatar_url))}" alt="">`:escH(initials(m.name||m.full_name))}</div>
+          <div><div class="kpi-nm">${escH(m.name||m.full_name||'—')}</div><div class="kpi-nsub">${escH(m.dept||m.role_title||'—')}</div></div>
         </div></td>
         ${metrics.map(k => {
           const pts = (grid[uid]||{})[k] || [];
@@ -74547,7 +74554,7 @@ window._kpiRowAvHTML = (r) => {
 window._kpiRowNameHTML = (r) => `
   <div class="kpi-nameC">
     ${_kpiRowAvHTML(r)}
-    <div><div class="kpi-nm">${escH(r.name)}</div><div class="kpi-nsub">${r.subtitle}</div></div>
+    <div><div class="kpi-nm">${escH(r.name)}</div><div class="kpi-nsub">${escH(r.subtitle)}</div></div>
   </div>`;
 
 /* ═══ ПЕРЕОПРЕДЕЛЁННЫЙ COMPUTE BASELINES: обходит rows scope, зовёт kpiComputeAll ═══ */
@@ -75567,7 +75574,7 @@ window._kpiIsValidUrl = (s) => typeof s === 'string' && /^https?:\/\//i.test(s.t
 
 /* ── 2. Универсальный аватар с гарантированным fallback ── */
 window._kpiRowAvHTML = (r) => {
-  const url = _kpiIsValidUrl(r.avatarUrl) ? r.avatarUrl : null;
+  const url = imgOwn(r.avatarUrl) || null;   /* только своё хранилище: чужой сервер не узнает, кто открыл KPI */
   /* адрес логотипа / фото и буквы — из базы: «https://x/" onerror="…» проходит проверку на https, но не выходит из атрибута */
   if (url) return `<div class="kpi-av"><img src="${escH(url)}" loading="lazy" onerror="this.style.display='none';this.parentNode.classList.add('kpi-av-fb');this.parentNode.dataset.i='${_ddJ(r.initials||'?')}'"></div>`;
   return `<div class="kpi-av kpi-av-fb" style="color:${escH(r.color||'var(--accent)')}" data-i="${escH(r.initials||'?')}"></div>`;
