@@ -47,12 +47,12 @@ select t19('владелец не может вписать себе чат вл
 select t19('владелец не продлевает себе оплату и не меняет тариф',
   refused($q$update agencies set paid_until = '2099-01-01' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$)
   and refused($q$update agencies set plan = 'max' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$)
-  and refused($q$update agencies set slug = 'x', logo_url = 'https://x/0.png' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$));
-update agencies set logo_url = 'https://x/logo.png' where id = 'a1000000-0000-0000-0000-0000000000a9';
-select t19('…а логотип — может', (select logo_url = 'https://x/logo.png' from agencies where id = 'a1000000-0000-0000-0000-0000000000a9'));
+  and refused($q$update agencies set slug = 'x', logo_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000a9/0.png' where id = 'a1000000-0000-0000-0000-0000000000a9'$q$));
+update agencies set logo_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000a9/logo.png' where id = 'a1000000-0000-0000-0000-0000000000a9';
+select t19('…а логотип — может', (select logo_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000a9/logo.png' from agencies where id = 'a1000000-0000-0000-0000-0000000000a9'));
 select t19('правка с возвратом id работает, с возвратом * — отказ (кабинет просит id)',
-  not refused($q$update agencies set logo_url = 'https://x/2.png' where id = 'a1000000-0000-0000-0000-0000000000a9' returning id$q$)
-  and refused($q$update agencies set logo_url = 'https://x/3.png' where id = 'a1000000-0000-0000-0000-0000000000a9' returning *$q$));
+  not refused($q$update agencies set logo_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000a9/2.png' where id = 'a1000000-0000-0000-0000-0000000000a9' returning id$q$)
+  and refused($q$update agencies set logo_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1000000-0000-0000-0000-0000000000a9/3.png' where id = 'a1000000-0000-0000-0000-0000000000a9' returning *$q$));
 reset role;
 set role anon;
 select t19('аноним — тем более', refused($q$select access_pass from agencies$q$));

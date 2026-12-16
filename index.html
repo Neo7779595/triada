@@ -17753,7 +17753,7 @@ body.m-lock{overflow:hidden}
         <div class="fld"><label>Slug</label><input id="f-slug" placeholder="apex-legal"></div>
         <div class="fld"><label>Тариф</label><div class="dd seldd" id="seldd-f-plan"><input type="hidden" id="f-plan" value="trial"><button type="button" class="dd-btn" style="width:100%;justify-content:space-between" onclick="event.stopPropagation();selToggle('f-plan')"><span class="dd-v" id="f-plan-lbl" style="">Trial</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg></button><div class="dd-menu"><button type="button" class="dd-opt on" data-v="trial" data-l="Trial" onclick="selPick('f-plan',this.dataset.v,this.dataset.l)">Trial<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></button><button type="button" class="dd-opt " data-v="basic" data-l="Basic" onclick="selPick('f-plan',this.dataset.v,this.dataset.l)">Basic<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></button><button type="button" class="dd-opt " data-v="pro" data-l="Pro" onclick="selPick('f-plan',this.dataset.v,this.dataset.l)">Pro<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></button><button type="button" class="dd-opt " data-v="enterprise" data-l="Enterprise" onclick="selPick('f-plan',this.dataset.v,this.dataset.l)">Enterprise<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></button></div></div></div>
       </div>
-      <div class="fld"><label>Логотип — URL (необязательно)</label><input id="f-logo" placeholder="https://…/logo.png — иначе буква"></div>
+      <div class="fld"><label>Логотип — ссылка на загруженный файл (необязательно)</label><input id="f-logo" placeholder="ссылка из хранилища платформы — иначе буква"></div>
       <div class="fld"><label>Ниша / отрасль</label><input id="f-vertical" placeholder="например: HoReCa, e-commerce, недвижимость"></div>
       <div class="fld"><label>Владелец — логин</label><input id="f-owner" placeholder="owner"><div class="hint" id="f-email">логин владельца: owner@apex-legal.triada.app</div></div>
       <div class="fld"><label>Пароль владельца</label><input id="f-pass" type="text" placeholder="Минимум 8 символов"></div>
@@ -18602,7 +18602,18 @@ function saveSettings(){
    escH и экранируем ровно один раз — сырое безопасно, уже экранированное не превращается в «&amp;amp;». */
 const _LOGO_ENT={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"};
 function _logoLetter(letter){ return escH(String(letter==null?'':letter).replace(/&(?:amp|lt|gt|quot|#39);/g,m=>_LOGO_ENT[m])); }
-function logoFill(url,letter){const L=_logoLetter(letter);if(!url)return L;const u=String(url).replace(/["'<>]/g,'');return `${L}<img src="${u}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">`;}
+/* Фото и логотипы — только файл из своего хранилища: бакет project-logos проекта Supabase (то же правило, что
+   img_own_url в базе) — или картинка прямо в адресе (blob:, data:image — превью до загрузки, запроса в сеть нет).
+   Чужой сервер не узнает, кто и когда открыл экран. Путь — буквы, цифры, «_», «-» и точки внутри имён: ни «..»,
+   ни «%», ни свободного «?» (только ?v=число) — ссылка не уйдёт из хранилища на другие адреса Supabase.
+   Иначе — пусто, и экран показывает букву. */
+const IMG_OWN_PRE='https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/';
+const IMG_OWN_PATH=/^([A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\/)*[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(\?v=[0-9]+)?$/;
+function imgStored(url){ const u=String(url==null?'':url); return u.indexOf(IMG_OWN_PRE)===0 && IMG_OWN_PATH.test(u.slice(IMG_OWN_PRE.length)); }
+function imgOwn(url){ const u=String(url==null?'':url).trim(); if(!u) return '';
+  if(/^(blob:|data:image\/)/i.test(u)) return u;   /* в разметку — только через escH */
+  return imgStored(u) ? u : ''; }
+function logoFill(url,letter){const L=_logoLetter(letter);const u=imgOwn(url);if(!u)return L;return `${L}<img src="${escH(u)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.remove()">`;}
 function agEnrichMrr(){
   if(typeof AGENCIES==='undefined' || typeof TARIFFS==='undefined' || !TARIFFS.length) return;
   AGENCIES.forEach(a=>{
@@ -18794,6 +18805,8 @@ function saveAgency(){
   const name=f('name').trim(); if(!name){toast('Введи название агентства');return;}
   const slug=(f('slug').trim()||name.toLowerCase().replace(/\s+/g,'-')).replace(/[^a-z0-9-]/g,'');
   const plan=f('plan');
+  /* логотип — только файл из своего хранилища (правило img_own_url в базе): иначе база отклонила бы всю правку */
+  const logo=f('logo').trim(); if(logo && !imgStored(logo)){ toast('Логотип — только загруженный в платформу файл. Чужие ссылки не принимаются: оставь поле пустым или загрузи логотип в настройках агентства'); const el=document.getElementById('f-logo'); if(el) el.focus(); return; }
   if(window.LIVE){ if(_editId){ window.tUpdateAgency(_editId,{name,slug,plan,vertical:f('vertical').trim(),owner_name:f('owner').trim(),accent:_accent,logo_url:f('logo').trim(),modules:agModsValue(),is_own:agOwnValue()}); } else { window.tProvisionAgency({name,slug,plan,owner:f('owner').trim(),pass:f('pass'),accent:_accent,logo:f('logo').trim()}); } closeAgency(); return; }
   if(_editId){
     const a=AGENCIES.find(x=>x.id===_editId);
@@ -70513,7 +70526,7 @@ const _seenLabel = ts => { if(!ts) return '—'; const s=Math.max(0,(Date.now()-
   if(s<300) return 'онлайн'; if(s<3600) return Math.floor(s/60)+' мин назад';
   if(s<86400) return Math.floor(s/3600)+' ч назад'; return Math.floor(s/86400)+' дн назад'; };
 const mapAgency = (a, c) => ({ id:a.id, name:a.name, slug:a.slug, vertical:a.vertical||'—',
-  plan:a.plan, status:a.status, accent:a.accent||'#37E6C8', logoUrl:a.logo_url||'',
+  plan:a.plan, status:a.status, accent:a.accent||'#37E6C8', logoUrl:imgOwn(a.logo_url),
   owner:a.owner_name||'owner', mrr:a.mrr||0, modules:a.modules||{}, isOwn:a.is_own===true,
   employees:c.emp[a.id]||0, clients:c.cl[a.id]||0, projects:c.pr[a.id]||0,
   lastSeenTs:(c.seen&&c.seen[a.id])||0, online:(c.online&&c.online[a.id])||0,
@@ -70522,13 +70535,13 @@ const mapAgency = (a, c) => ({ id:a.id, name:a.name, slug:a.slug, vertical:a.ver
    и журнал часов в шапке. Без него finance везде читался пустым объектом. */
 window.mapAgency = mapAgency;   /* нужен проверкам: признак «наше агентство» едет из базы именно здесь */
 const mapProject = p => ({ id:p.id, name:p.name, finance:p.finance||{}, logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(),
-  logoUrl:p.logo_url||'', cat:p.category||'—', svc:p.service||'SMM', pct:p.pct||0,
+  logoUrl:imgOwn(p.logo_url), cat:p.category||'—', svc:p.service||'SMM', pct:p.pct||0,
   /* «|| 6» выдумывало шесть несуществующих этапов проекту без этапов: средний прогресс
      занижался, а карточка обещала загрузку того, чего нет. Реальные числа приходят из агрегатов. */
   stages:(p.stages_done||0)+' / '+(p.stages_total||0), health:p.health||'В норме',
   dyn:p.dyn||'— 0 / 7д', status:p.status||'active', note:p.note||'', mrr:p.mrr||0, cost:p.cost||0, createdAt:p.created_at||null, tariff:p.tariff||null, lead_id:p.lead_id||null, agency_id:p.agency_id||null, tg_chat_id:p.tg_chat_id||null, tg_link_code:p.tg_link_code||null, tg_settings:p.tg_settings||null, tg_linked_at:p.tg_linked_at||null, tg_chat_title:p.tg_chat_title||null, contacts:p.contacts||null, client_id:p.client_id||null, ui:(p.ui_tabs&&typeof p.ui_tabs==='object')?p.ui_tabs:null, kb:(p.kanban&&typeof p.kanban==='object')?p.kanban:null, clv:(p.client_views&&typeof p.client_views==='object'&&!Array.isArray(p.client_views))?p.client_views:{}, dossier:(p.dossier&&typeof p.dossier==='object')?p.dossier:null, cl_hidden:Array.isArray(p.cl_hidden)?p.cl_hidden:(typeof p.cl_hidden==='string'?(function(){try{return JSON.parse(p.cl_hidden)||[];}catch(_){return [];}})():[]), leads:Array.isArray(p.leads)?p.leads:(typeof p.leads==='string'?(function(){try{return JSON.parse(p.leads)||[];}catch(_){return [];}})():[]) });
 const mapMember = m => ({ name:m.full_name, role:m.role_title||'Сотрудник', dept:m.dept||'Продакшн',
-  color:m.color||'#37E6C8', avatar:m.avatar_url||null, cycle:'—', inwork:'—', d7:'—', d30:'—', rework:0, eff:null,
+  color:m.color||'#37E6C8', avatar:imgOwn(m.avatar_url)||null, cycle:'—', inwork:'—', d7:'—', d30:'—', rework:0, eff:null,
   login:m.login||'', phone:m.phone||'', tg:m.tg_username||'', google_email:m.google_email||'', google_email_ok:m.google_email_ok!==false, is_pm:!!m.is_pm, is_director:!!m.is_director, perms:m.permissions||{}, _seenTs:(m.last_seen_at?Date.parse(m.last_seen_at):0), archived_at:m.archived_at||null, _id:m.id,
   /* passport card fields */
   birthday:m.birthday||null, hire_date:m.hire_date||null, created_at:m.created_at||null, tg_user_id:m.tg_user_id||null, tg_link_code:m.tg_link_code||null });
@@ -74547,7 +74560,7 @@ window._kpiRowAvHTML = (r) => {
 window._kpiRowNameHTML = (r) => `
   <div class="kpi-nameC">
     ${_kpiRowAvHTML(r)}
-    <div><div class="kpi-nm">${escH(r.name)}</div><div class="kpi-nsub">${r.subtitle}</div></div>
+    <div><div class="kpi-nm">${escH(r.name)}</div><div class="kpi-nsub">${escH(r.subtitle)}</div></div>
   </div>`;
 
 /* ═══ ПЕРЕОПРЕДЕЛЁННЫЙ COMPUTE BASELINES: обходит rows scope, зовёт kpiComputeAll ═══ */
@@ -75567,7 +75580,7 @@ window._kpiIsValidUrl = (s) => typeof s === 'string' && /^https?:\/\//i.test(s.t
 
 /* ── 2. Универсальный аватар с гарантированным fallback ── */
 window._kpiRowAvHTML = (r) => {
-  const url = _kpiIsValidUrl(r.avatarUrl) ? r.avatarUrl : null;
+  const url = imgOwn(r.avatarUrl) || null;   /* только своё хранилище: чужой сервер не узнает, кто открыл KPI */
   /* адрес логотипа / фото и буквы — из базы: «https://x/" onerror="…» проходит проверку на https, но не выходит из атрибута */
   if (url) return `<div class="kpi-av"><img src="${escH(url)}" loading="lazy" onerror="this.style.display='none';this.parentNode.classList.add('kpi-av-fb');this.parentNode.dataset.i='${_ddJ(r.initials||'?')}'"></div>`;
   return `<div class="kpi-av kpi-av-fb" style="color:${escH(r.color||'var(--accent)')}" data-i="${escH(r.initials||'?')}"></div>`;
@@ -75581,7 +75594,7 @@ window._kpiScopeRows = (scope) => {
       id: m.id,
       name: m.full_name || '—',
       subtitle: (m.dept || m.role_title || '—') + (m.is_director ? ' · Директор' : (m.is_pm ? ' · PM' : '')),
-      avatarUrl: m.avatar_url,
+      avatarUrl: imgOwn(m.avatar_url) || null,
       color: m.color || 'var(--accent)',
       initials: (m.full_name || '?').split(' ').filter(Boolean).map(x => x[0]).slice(0,2).join('').toUpperCase(),
     }));
@@ -76041,7 +76054,7 @@ window.tLoadFinance = async () => {
   const rows = (res.data||[]).filter(p=>!AG_ARCHIVED_ST[String((p&&p.status)||'')]).map(p => { const f=p.finance||{}; const tsec=trk[p.id]||0; const _mrr=Number(p.mrr)||0;
     return { id:p.id, name:p.name, service:p.service||'Прочее', status:p.status, cat:p.category||'—',
       tariff: p.tariff || (_mrr>=20000000?'Platinum':_mrr>=10000000?'Gold':_mrr>0?'Silver':'—'),
-      logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(), logoUrl:p.logo_url||'',
+      logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(), logoUrl:imgOwn(p.logo_url),
       /* Ручные часы складываются с трекером, а не подменяют его: съёмка и
          дорога в задачах не тикают, но временем проекта быть не перестают. */
       mrr: _mrr, cost: Number(p.cost)||0, trackedSec:tsec, manualHours:(Number(f.hours)||0),
@@ -76259,7 +76272,7 @@ window.tLoadClient = async () => {
     const txt = k==='done'?'Команда завершила этап':k==='start'?'Команда начала работу над этапом':'Команда вернула этап в ожидание';
     return { k, txt, tag:(h.stage_name||'—'), t:tAgo(h.created_at) }; });
   window.CLP = { id:pid, name:p.name||'', logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(),
-    logoUrl:p.logo_url||'', svc:p.service||'', cat:p.category||'', status:p.status||'active',
+    logoUrl:imgOwn(p.logo_url), svc:p.service||'', cat:p.category||'', status:p.status||'active',
     mrr:p.mrr||0, createdAt:p.created_at||null, tgChat:p.tg_chat_id||null, cl_hidden:(Array.isArray(p.cl_hidden)?p.cl_hidden:(typeof p.cl_hidden==='string'?(function(){try{return JSON.parse(p.cl_hidden)||[];}catch(_){return [];}})():[])), allProjects:rows, stages, reports, history, feed,
     documents:((rDc && !rDc.error && rDc.data) || []),
     approvals:((rAp && !rAp.error && rAp.data) || []),
