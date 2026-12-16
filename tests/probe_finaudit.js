@@ -399,7 +399,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     box.querySelectorAll('details').forEach(d => d.open = true);
     const mono = s2 => { const e = box.querySelector(s2); return e ? /Mono|mono/.test(getComputedStyle(e).fontFamily) : null; };
     const cs = s2 => { const e = box.querySelector(s2); return e ? getComputedStyle(e) : null; };
-    /* новый вид (docs/design/finance-redesign.md 3.5): совладелец — паспорт лицевого счёта, подписи полей капительные */
+    /* новый вид (docs/design/finance-redesign.md 3.5): совладелец — карта лицевого счёта, подписи сумм капительные */
     const ow = cs('.fnv-pass');
     const owN = box.querySelectorAll('.fnv-pass').length;
     window._FN2TAB = null;
@@ -422,7 +422,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('старой карточки разбивки на экране нет', D.oldBrk === 0, D.oldBrk);
   ok('разбивка набрана теми же моноширинными числами и капительными подписями',
     D.brkMono === true && D.brkLbl === 'uppercase', [D.brkMono, D.brkLbl]);
-  ok('совладелец — паспорт лицевого счёта: своя карточка со скруглением и фоном (новый вид, 3.5)',
+  ok('совладелец — карта лицевого счёта: своя карточка со скруглением и фоном (новый вид, 3.5)',
     D.owN === 2 && D.owRadius !== '0px' && !/rgba\(0, 0, 0, 0\)|transparent/.test(D.owBg), [D.owN, D.owRadius, D.owBg]);
   ok('и подписи его полей — капительные', D.owLbl === 'uppercase', D.owLbl);
   ok('ничего не вылезает за свои границы', D.overflow === 0, D.overflow);
