@@ -35,7 +35,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.tTaskMove = async (id, status, extra) => { __mv.push([id, status, extra.review_kind, extra.review_by]); await new Promise(r => setTimeout(r, 60));
       const x = __db.tasks.find(y => y.id === id); x.status = status; x.board_column_id = __db.cols.find(c => c.status === status).id; x.board_pos = 9000;
       x.review_kind = extra.review_kind || null; x.review_by = extra.review_by || null; return true; };
-    window.tgNotify = async (pid, ev, d) => { __tg.push(['client', ev, pid, d.items.length]); return { ok: true }; };
+    window.tgNotify = async (pid, ev, d) => { __tg.push(['client', ev, pid, d.items.length, d.approval_id]); return { ok: true }; };
     /* task_approvals — запись материала клиенту */
     window.__SB0 = window.SB; window.SB = { from: () => ({ insert: (row) => { window.__appr = row; return { select: () => ({ maybeSingle: async () => ({ data: Object.assign({ id: 'ap1' }, row), error: null }) }) }; } }),
       rpc: async () => ({ data: null, error: null }) };
@@ -115,8 +115,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.click('#ov-pd2 .pkrv-client'); await settle();
   await page.click('#pkcl-go'); await page.waitForTimeout(600);
   const E = await page.evaluate(() => ({ mv: __mv, tg: __tg, ap: window.__appr && [window.__appr.project_id, window.__appr.task_id, window.__appr.items.length], pd: pdIdx }));
-  ok('«Отправить клиенту» — t3 на проверку клиенту, материал (1) записан для p1, сообщение в группу p1',
-    JSON.stringify(E.mv) === '[["t3","review","client",""]]' && JSON.stringify(E.ap) === '["p1","t3",1]' && JSON.stringify(E.tg) === '[["client","task_review","p1",1]]', E);
+  ok('«Отправить клиенту» — t3 на проверку клиенту, материал (1) записан для p1, сообщение в группу p1 с номером записи (кнопки в Telegram)',
+    JSON.stringify(E.mv) === '[["t3","review","client",""]]' && JSON.stringify(E.ap) === '["p1","t3",1]' && JSON.stringify(E.tg) === '[["client","task_review","p1",1,"ap1"]]', E);
   ok('карточка в «На проверке», «открытый проект» прежний (1)', (await col('t3')) === 'c4' && E.pd === 1, { col: await col('t3'), pd: E.pd });
   await page.evaluate(() => { window.SB = window.__SB0; });
 

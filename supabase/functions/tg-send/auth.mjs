@@ -44,6 +44,18 @@ export function overLimit(count, error) {
   return count >= LIMIT_HOUR;
 }
 
+/* Кнопки клиента под «Материалы на согласование» — те же, что ждёт tg-client (approve.mjs, копия сверяется пробой).
+   callback_data ≤ 64 байт: "ca:a:" + uuid = 41. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function approvalKeyboard(id) {
+  if (!UUID.test(String(id || ""))) return null;
+  const a = String(id).toLowerCase();
+  return { inline_keyboard: [[
+    { text: "✓ Согласовать", callback_data: "ca:a:" + a },
+    { text: "✎ Есть правки", callback_data: "ca:r:" + a },
+  ]] };
+}
+
 /* Сравнение за постоянное время (для ключа службы). */
 export function sameStr(a, b) {
   a = String(a ?? ""); b = String(b ?? "");

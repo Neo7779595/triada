@@ -500,3 +500,67 @@ create policy ksnap_write on public.kpi_snapshots for all using ((agency_id = (s
 create policy kalert_read on public.kpi_alerts for select using ((agency_id = (select my_agency())) or (select is_super()));
 create policy kalert_write on public.kpi_alerts for all using ((agency_id = (select my_agency())) and ((select my_role()) = 'agency_owner'))
   with check (agency_id = (select my_agency()));
+
+-- ─── Согласование материалов клиентом (task_approvals) — как в боевой базе, сверено 2026-12-16 ───
+-- Таблица заведена в боевой базе без миграции; здесь — форма, триггеры tappr_guard и tappr_apply
+-- (решение клиента закрывает задачу или возвращает её в работу). Журнал событий (ev_approval) не нужен тестам.
+create table public.task_approvals (
+  id uuid primary key default gen_random_uuid(), project_id uuid not null, task_id uuid, stage_name text,
+  title text not null default 'Материал', note text, items jsonb not null default '[]'::jsonb,
+  status text not null default 'pending', comment text, round integer not null default 1,
+  sent_by uuid, sent_at timestamptz not null default now(), decided_by uuid, decided_at timestamptz, task_assignee uuid
+);
+alter table public.task_approvals enable row level security;
+grant select, insert, update, delete on public.task_approvals to authenticated, service_role;
+create or replace function public.tappr_guard() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if is_client_of(new.project_id) then
+    new.project_id := old.project_id; new.task_id := old.task_id;
+    new.stage_name := old.stage_name; new.title := old.title; new.note := old.note;
+    new.items := old.items; new.round := old.round;
+    new.sent_by := old.sent_by; new.sent_at := old.sent_at;
+  end if;
+  if new.status is distinct from old.status and new.status in ('approved','changes') then
+    if new.decided_at is null or new.decided_at = old.decided_at then new.decided_at := now(); end if;
+    if new.decided_by is null then new.decided_by := auth.uid(); end if;
+    if new.task_id is not null then
+      new.task_assignee := coalesce((select assignee_id from public.project_tasks where id = new.task_id), new.task_assignee);
+    end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.tappr_apply() returns trigger language plpgsql security definer set search_path to 'public' as $$
+declare v_add bigint;
+begin
+  if new.task_id is null or new.status is not distinct from old.status then return new; end if;
+  if new.status not in ('approved','changes') then return new; end if;
+  select coalesce(review_spent,0) + case when review_started is not null
+           then greatest(0, extract(epoch from (now() - review_started))::bigint) else 0 end
+    into v_add from public.project_tasks where id = new.task_id;
+  update public.project_tasks
+     set status = case when new.status = 'approved' then 'done' else 'active' end,
+         review_spent = coalesce(v_add, review_spent),
+         review_started = null, timer_started = null,
+         review_kind = null, review_by = null
+   where id = new.task_id and status = 'review';
+  return new;
+end $$;
+-- политики — как в боевой базе (сверено 2026-12-16); rls_client_projects — как в бою (её же создаёт 20261210200000_rls_fast)
+create or replace function public.rls_client_projects() returns uuid[] language sql stable security definer set search_path to 'public' as $$
+  select coalesce(array_agg(p.id), '{}'::uuid[]) from public.projects p where p.client_id = auth.uid() $$;
+create policy tappr_super_all on public.task_approvals for all using ((select is_super())) with check ((select is_super()));
+create policy tappr_team_write on public.task_approvals for all
+  using (exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))))
+  with check (exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
+create policy tappr_send on public.task_approvals for insert
+  with check ((exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency())
+    and ((select can_view('projects')) or (select can_edit('projects'))))) and ((sent_by is null) or (sent_by = (select auth.uid()))));
+create policy tappr_read on public.task_approvals for select
+  using ((exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency()) and (select can_view('projects'))))
+    or coalesce(project_id = any ((select rls_client_projects())::uuid[]), false));
+create policy tappr_client_decide on public.task_approvals for update
+  using (coalesce(project_id = any ((select rls_client_projects())::uuid[]), false))
+  with check (coalesce(project_id = any ((select rls_client_projects())::uuid[]), false));
+create policy tappr_own_update on public.task_approvals for update using (sent_by = (select auth.uid())) with check (sent_by = (select auth.uid()));
+create trigger trg_tappr_guard before update on public.task_approvals for each row execute function public.tappr_guard();
+create trigger trg_tappr_apply after update on public.task_approvals for each row execute function public.tappr_apply();
