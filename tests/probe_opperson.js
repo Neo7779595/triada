@@ -36,6 +36,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => { OP.team.find(p => p.id === 'u3').role_title = 'Проджект-менеджер'; });
   await page.waitForTimeout(300);
   const settle = () => page.waitForTimeout(250);
+  /* окно сотрудника играет вход (~1,3 с) — геометрию меряем, когда оно встало */
+  const calm = () => page.waitForFunction(() => { const m = document.getElementById('op-ps'); return m && !m.classList.contains('op-ps-in') && m.getAnimations({ subtree: true }).every(x => x.playState !== 'running'); }, null, { timeout: 5000 });
   /* текст узла: куски текста через пробел (CSS-регистр не влияет) */
   const S = () => page.evaluate(() => { const m = document.getElementById('op-ps'); if (!m) return null;
     const t = e => { if (!e) return ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = []; let n; while ((n = w.nextNode())) { const x = n.textContent.replace(/\s+/g, ' ').trim(); if (x) out.push(x); } return out.join(' '); };
@@ -108,7 +110,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     assignee_id: 'u1', assignees: [], due_date: null, due_time: null, completed_at: '2026-12-10T1' + (i % 10) + ':00:00+05:00', created_at: '2026-12-09T10:00:00+05:00', direction_id: null });
     window.__st.tasks.push({ id: 'x1', title: '<img src=x onerror="window.__xss=1">Отчёт', status: 'done', project_id: null, projects: null, assignee_id: 'u1', assignees: [], completed_at: '2026-12-09T10:00:00+05:00', created_at: '2026-12-09T09:00:00+05:00' });
     opPsClose(); OP.st = null; opPaint(); }); await page.waitForTimeout(500);
-  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle();
+  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle(); await calm();
   const sc = await page.evaluate(() => { const m = document.getElementById('op-ps'), l = m.querySelector('.op-ps-list'), b0 = m.getBoundingClientRect(), c = m.querySelector('.op-ps-col').getBoundingClientRect();
     l.scrollTop = 400; const b1 = m.getBoundingClientRect(), c1 = m.querySelector('.op-ps-col').getBoundingClientRect();
     return { h: Math.round(b0.height), more: l.scrollHeight > l.clientHeight + 100, top: l.scrollTop, still: b0.top === b1.top && c.top === c1.top }; });
@@ -149,17 +151,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[М] 900 px');
   await page.evaluate(() => { window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.tMe = () => window.__me; OP.uid = 'u1'; OP.st = null; opPaint(); }); await settle();
   await page.setViewportSize({ width: 900, height: 800 }); await settle();
-  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle();
+  await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await settle(); await calm();
   const stack = () => page.evaluate(() => { const m = document.getElementById('op-ps').getBoundingClientRect(), cols = Array.from(document.querySelectorAll('#op-ps .op-ps-col')), cs = cols.map(c => c.getBoundingClientRect());
     const fit = cols.slice(0, 2).every(c => c.scrollHeight <= c.clientHeight + 1);   /* эффективность и календарь целиком, без внутреннего листания */
     return { ok: m.right <= innerWidth && m.left >= 0 && m.bottom <= innerHeight && cs[0].bottom <= cs[1].top && cs[1].bottom <= cs[2].top && fit, cs: cs.map(r => [Math.round(r.top), Math.round(r.bottom)]) }; });
   let st = await stack();
   ok('900 px: колонки друг под другом и не налезают, окно в экране', st.ok, st);
   await page.evaluate(() => opPsClose()); await page.setViewportSize({ width: 390, height: 844 }); await settle();
-  await page.evaluate(() => opPsOpen('u1')); await settle(); st = await stack();
+  await page.evaluate(() => opPsOpen('u1')); await settle(); await calm(); st = await stack();
   ok('телефон 390 px: колонки друг под другом и не налезают, окно в экране', st.ok, st);
   await page.evaluate(() => opPsClose()); await page.setViewportSize({ width: 1366, height: 768 }); await settle();
-  await page.evaluate(() => opPsOpen('u1')); await settle();
+  await page.evaluate(() => opPsOpen('u1')); await settle(); await calm();
   ok('ноутбук 1366×768: три колонки в ряд, окно в экране, низ каждой колонки достижим (её можно долистать)', await page.evaluate(() => { const m = document.getElementById('op-ps').getBoundingClientRect(), cols = Array.from(document.querySelectorAll('#op-ps .op-ps-col'));
     const row = cols.every(c => Math.abs(c.getBoundingClientRect().top - cols[0].getBoundingClientRect().top) < 1);
     const reach = cols.slice(0, 2).every(c => { c.scrollTop = c.scrollHeight; const last = c.lastElementChild.getBoundingClientRect(), r = c.getBoundingClientRect(); return last.bottom <= r.bottom + 1; });
