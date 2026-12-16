@@ -9626,6 +9626,55 @@ body:has(#toast.on) .op-atoast{bottom:calc(var(--pl-y-toast) + var(--pl-h-cabtoa
 #ov-pd2 .op-ps-lc{overflow:hidden}   /* у списка листается сам список */
 /* узко: колонки друг под другом, листается тело окна; список — своей высоты и листается внутри */
 @media (max-width:1180px){ #ov-pd2 #op-ps>.op-ps-b{grid-template-columns:minmax(0,1fr);overflow-y:auto;overscroll-behavior:contain} #ov-pd2 #op-ps .op-ps-col{min-height:auto;overflow:visible} #ov-pd2 #op-ps .op-ps-lc{height:var(--op-ps-lc-h);overflow:hidden} }
+/* ═══ Окно сотрудника · движение ═══
+   Вход — один раз (класс op-ps-in opPsOpen снимает, когда вход доиграл): окно поднимается, колонки и плитки — по очереди,
+   числа накручиваются с нуля, карта — волной по неделям, календарь — волной по дням, полоса — слева направо, строки — по одной.
+   Перерисовка (op-ps-re): числа идут от прежнего значения (--n0); сменился выбор дней (op-ps-sel) — строки и полоса появляются заново, крайние дни — «щелчок».
+   Числа — CSS-счётчик на @property --n: в DOM сразу итог. «Уменьшить движение» — без анимаций. */
+@property --n{syntax:'<integer>';inherits:false;initial-value:0}
+@property --n0{syntax:'<integer>';inherits:false;initial-value:0}
+#ov-pd2 .op-cn{counter-reset:opcn var(--n);font-variant-numeric:tabular-nums}
+#ov-pd2 .op-cn::before{content:counter(opcn) attr(data-suf) / ""}   /* читалкам — только итог из .op-cn-t */
+#ov-pd2 .op-cn-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes opPsIn{from{opacity:0;transform:translateY(14px) scale(.975);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes opPsInLite{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes opPsUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes opPsDot{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+@keyframes opPsCell{from{opacity:0;transform:translateY(6px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes opPsReveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes opPsItem{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes opPsCount{from{--n:0}}
+@keyframes opPsCountFrom{from{--n:var(--n0)}}
+@keyframes opPsPop{0%{transform:scale(.9)}55%{transform:scale(1.06)}100%{transform:none}}
+@keyframes opPsGrow{from{transform:scaleY(0)}}
+#ov-pd2 #op-ps.modal{animation:opPsIn .6s var(--ease-out) both}
+html.fx-lite #ov-pd2 #op-ps.modal{animation-name:opPsInLite}
+#ov-pd2 #op-ps.op-ps-in .op-ps-col{animation:opPsUp .6s var(--ease-out) both;animation-delay:.12s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-col:nth-child(2){animation-delay:.2s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-col:nth-child(3){animation-delay:.28s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-kp{animation:opPsUp .5s var(--ease-out) both;animation-delay:.2s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-kp:nth-child(2){animation-delay:.25s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-kp:nth-child(3){animation-delay:.3s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-kp:nth-child(4){animation-delay:.35s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-kp:nth-child(5){animation-delay:.4s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-kp:nth-child(6){animation-delay:.45s}
+#ov-pd2 #op-ps.op-ps-in .op-cn{animation:opPsCount 1s var(--ease-out) both;animation-delay:.32s}
+#ov-pd2 #op-ps.op-ps-in .op-ps-wk i{animation:opPsDot .45s var(--ease-out) both;animation-delay:calc(.35s + var(--c,0) * 14ms)}
+#ov-pd2 #op-ps.op-ps-in .op-ps-d{animation:opPsCell .45s var(--ease-out) both;animation-delay:calc(.28s + var(--d,0) * 9ms)}
+#ov-pd2 #op-ps.op-ps-in .op-ps-db i{transform-origin:bottom;animation:opPsGrow .4s var(--ease-out) both;animation-delay:.7s}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-d.edge .op-ps-db i{transform-origin:bottom;animation:opPsGrow .4s var(--ease-out) both}
+#ov-pd2 #op-ps.op-ps-in .op-ps-sum .op-st-split{animation:opPsReveal .8s var(--ease-out) both;animation-delay:.55s}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-sum .op-st-split{animation:opPsReveal .8s var(--ease-out) both}
+#ov-pd2 #op-ps.op-ps-in .op-ps-it{animation:opPsItem .45s var(--ease-out) both;animation-delay:calc(.36s + var(--j,0) * 35ms)}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-it,#ov-pd2 #op-ps.op-ps-re .op-ps-it.op-ps-new{animation:opPsItem .45s var(--ease-out) both;animation-delay:calc(var(--j,0) * 35ms)}
+#ov-pd2 #op-ps.op-ps-re .op-cn{animation:opPsCountFrom .7s var(--ease-out) both}
+#ov-pd2 #op-ps.op-ps-sel .op-ps-d.edge{animation:opPsPop .38s var(--ease-out)}
+/* слабое устройство: без волн карты и календаря — окно, плитки и счёт остаются */
+html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,html.fx-lite #ov-pd2 #op-ps .op-ps-db i{animation:none}
+/* отклик на наведение — мягко */
+#ov-pd2 .op-ps-kp,#ov-pd2 .op-ps-it,#ov-pd2 .op-ps-d{transition:var(--tr-soft)}
+@media (hover:hover){ #ov-pd2 .op-ps-kp:hover{background:var(--bg-3);transform:translateY(-2px)} #ov-pd2 .op-ps-it:hover{background:var(--bg-3)} }
+@media (prefers-reduced-motion:reduce){ #ov-pd2 #op-ps,#ov-pd2 #op-ps *,#ov-pd2 #op-ps *::before{animation:none!important;transition:none!important} #ov-pd2 .op-ps-kp:hover{transform:none} }
 #ov-pd2 .op-ps-col>*{flex:none} #ov-pd2 .op-ps-ch{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:var(--op-h-s)} #ov-pd2 .op-ps-ch h4{margin:0;font:700 var(--fs-5)/1.2 var(--font);color:var(--txt-1)}
 #ov-pd2 .op-ps .op-st-k{font:700 var(--fs-1)/1.2 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--txt-2)} #ov-pd2 .op-ps .op-st-mut{color:var(--txt-3);font-size:var(--fs-2)}
 #ov-pd2 .op-ps-kps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -57580,12 +57629,18 @@ const OP_PS_MON_S=['янв','фев','мар','апр','май','июн','июл
 function opPsOpen(id){ id=String(id||''); const me=String(opMe().id||''); if(!id||!(opMgr()||id===me)||!OP.st||!OP.st.data) return;
   const td=opToday(); const per=opStPer(); OP.ps={id,per:opPsPers().some(x=>x[0]===per)?per:'30',mode:'period',ym:td.slice(0,7),a:td.slice(0,8)+'01',b:td,pick:'',kind:'',
     data:OP.st.data,min:opPsMinYm(),lim:OP_PS_LIM,cache:{}};   /* снимок: фоновое обновление «Статистики» (и его ошибка) окно не ломает */
-  pd2Open('<div class="modal pl-set op-cw op-ps" id="op-ps" role="dialog" aria-modal="true" aria-label="'+escH(opName(id)+' — статистика')+'">'+opPsHTML()+'</div>');
+  pd2Open('<div class="modal pl-set op-cw op-ps op-ps-in" id="op-ps" role="dialog" aria-modal="true" aria-label="'+escH(opName(id)+' — статистика')+'">'+opPsHTML()+'</div>');
+  const ps=OP.ps, m=document.getElementById('op-ps'); ps.sk=ps.a+'|'+ps.b+'|'+ps.kind;
+  if(m) Promise.allSettled(m.getAnimations({subtree:true}).map(a=>a.finished)).then(()=>{ if(OP.ps===ps) m.classList.remove('op-ps-in'); });   /* вход играется один раз: класс снимаем, когда он доиграл */
 }   /* фокус — на «Закрыть» (data-autofocus) */
 function opPsClose(){ const id=OP.ps&&OP.ps.id; OP.ps=null; pd2Close();
   const b=id&&document.querySelector('#content-ag [data-act="st-p-'+CSS.escape(id)+'"]'); if(b) b.focus({preventScroll:true}); }   /* фокус — на сотрудника; общий механизм окон вернул бы его на старую кнопку, а таблицу могли перерисовать */
 function opPsPaint(){ const m=document.getElementById('op-ps'); if(!m||!OP.ps) return; const l=m.querySelector('.op-ps-list'), y=l?l.scrollTop:0, ae=document.activeElement, k=ae&&m.contains(ae)?ae.dataset.k:'';
+  const was={}; m.querySelectorAll('[data-cn]').forEach(e=>{ was[e.dataset.cn]=parseInt(getComputedStyle(e).getPropertyValue('--n'),10); });   /* что видно сейчас — с этого и считаем */
   m.innerHTML=opPsHTML(); const n=m.querySelector('.op-ps-list'); if(n) n.scrollTop=y;
+  const p=OP.ps, sk=p.a+'|'+p.b+'|'+p.kind;   /* выбор дней или вид списка сменился — список, полоса и крайние дни появляются заново; иначе — только числа */
+  m.classList.remove('op-ps-in'); m.classList.add('op-ps-re'); m.classList.toggle('op-ps-sel',sk!==p.sk); p.sk=sk;
+  m.querySelectorAll('[data-cn]').forEach(e=>{ const v=was[e.dataset.cn]; e.style.setProperty('--n0',String(isFinite(v)?v:(parseInt(e.style.getPropertyValue('--n'),10)||0))); });
   if(k){ const f=[m.querySelector('[data-k="'+CSS.escape(k)+'"]'),m.querySelector('[data-k="prev"]'),m.querySelector('.op-ps-x')].find(x=>x&&!x.disabled); if(f) f.focus({preventScroll:true}); } }   /* нажатая стрелка стала недоступна — фокус на соседнюю */
 function opPsSet(k,v){ const p=OP.ps; if(!p) return; v=String(v);
   if(k==='per'&&opPsPers().some(x=>x[0]===v)) p.per=v; else if(k==='kind'&&['','proj','ag'].indexOf(v)>=0){ p.kind=v; p.lim=OP_PS_LIM; }
@@ -57605,11 +57660,15 @@ function opPsDay(k){ const p=OP.ps; if(!p||!/^\d{4}-\d{2}-\d{2}$/.test(k)) retur
   if(p.mode==='day'){ p.a=p.b=k; } else if(p.mode==='month'){ p.ym=k.slice(0,7); p.a=p.ym+'-01'; p.b=opPsMonthTo(p.ym); }
   else if(!p.pick){ p.pick=k; p.a=p.b=k; } else { p.a=p.pick<k?p.pick:k; p.b=p.pick<k?k:p.pick; p.pick=''; }   /* период — два нажатия: начало и конец */
   p.lim=OP_PS_LIM; opPsPaint(); }
-function opPsMore(){ const p=OP.ps; if(!p) return; p.lim+=OP_PS_LIM; opPsPaint(); }
+function opPsMore(){ const p=OP.ps; if(!p) return; const n0=p.lim; p.lim+=OP_PS_LIM; opPsPaint();   /* выезжают только новые строки */
+  const m=document.getElementById('op-ps'); if(m) m.querySelectorAll('.op-ps-it').forEach((e,i)=>{ if(i>=n0){ e.classList.add('op-ps-new'); e.style.setProperty('--j',String(Math.min(i-n0,14))); } }); }
 /* закрытые им — один раз на окно: день и время закрытия посчитаны заранее, свежие сверху */
 function opPsDone(p){ const c=p.cache; if(c.done) return c.done;
   c.done=((p.data&&p.data.tasks)||[]).filter(t=>t.status==='done'&&t.completed_at&&opWho(t).indexOf(p.id)>=0).map(t=>{ const d=new Date(t.completed_at); return {t,k:plDayKey(d),ms:d.getTime(),d}; }).sort((a,b)=>b.ms-a.ms);
   c.by={}; c.done.forEach(x=>{ const m=c.by[x.k]||(c.by[x.k]={p:0,a:0}); if(x.t.project_id) m.p++; else m.a++; }); return c.done; }
+/* число, которое «накручивается»: на экране — CSS-счётчик (@property --n), в тексте — сразу итог (читалки, копирование, пробы) */
+function opPsCn(key,v){ const m=/^(\d+)(%?)$/.exec(String(v)); if(!m) return escH(v);
+  return '<span class="op-cn" data-cn="'+key+'" style="--n:'+m[1]+';min-width:'+(m[1].length+(m[2]?1:0))+'ch"'+(m[2]?' data-suf="%"':'')+'><span class="op-cn-t">'+m[1]+m[2]+'</span></span>'; }
 function opPsHTML(){ const p=OP.ps; if(!p) return ''; const per=OP_STAT_PER.find(x=>x[0]===p.per)||OP_STAT_PER[1], pr=opPerson(p.id)||{}, mgr=opMgr();
   const c=p.cache, s=c['s'+p.per]||(c['s'+p.per]=opStats(p.data,{per:p.per,who:p.id,kind:'',people:[{id:p.id,full_name:opName(p.id)}]})), done=opPsDone(p), by=c.by, td=opToday();
   const segs=(name,list,cur,lbl)=>'<div class="op-seg" role="group" aria-label="'+lbl+'">'+list.map(x=>'<button type="button" class="op-btn'+(x[0]===cur?' on':'')+'" data-k="'+name+'-'+x[0]+'" aria-pressed="'+(x[0]===cur)+'" onclick="opPsSet(\''+name+'\',\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>';
@@ -57618,9 +57677,9 @@ function opPsHTML(){ const p=OP.ps; if(!p) return ''; const per=OP_STAT_PER.find
     +(tag?'<span class="op-ps-tag">'+tag+'</span>':'')+'</div></div>'+segs('per',opPsPers(),p.per,'Период')+'<button type="button" class="op-btn op-ps-x" data-k="x" data-autofocus aria-label="Закрыть" onclick="opPsClose()">✕</button></div>';
   /* эффективность за период */
   const kp=(k,v,sub,cls,sty)=>'<div class="op-ps-kp"><span class="op-st-k">'+k+'</span><span class="num op-ps-v'+(cls?' '+cls:'')+'"'+(sty?' style="'+sty+'"':'')+'>'+v+'</span><span class="op-ps-s">'+sub+'</span></div>';
-  const kps='<div class="op-ps-kps">'+kp('Сделано',s.done,'<span class="pr">проекты '+s.doneP+'</span><span class="ag">агентство '+s.doneA+'</span>')
-    +kp('Вовремя',s.ontime==null?'—':s.ontime+'%',s.otN?s.otOk+' из '+s.otN+' со сроком':'нет задач со сроком','',s.ontime==null?'':'color:'+opStOtColor(s.ontime))
-    +kp('Просрочено',s.over,'открытых сейчас',s.over?'over':'')+kp('В работе',s.active,'задачи сейчас')
+  const kps='<div class="op-ps-kps">'+kp('Сделано',opPsCn('done',s.done),'<span class="pr">проекты '+s.doneP+'</span><span class="ag">агентство '+s.doneA+'</span>')
+    +kp('Вовремя',s.ontime==null?'—':opPsCn('ontime',s.ontime+'%'),s.otN?s.otOk+' из '+s.otN+' со сроком':'нет задач со сроком','',s.ontime==null?'':'color:'+opStOtColor(s.ontime))
+    +kp('Просрочено',opPsCn('over',s.over),'открытых сейчас',s.over?'over':'')+kp('В работе',opPsCn('active',s.active),'задачи сейчас')
     +kp('Время',opDurBig(opDurHM(opDurSum(s.secP,s.secA))),'<span>проекты '+opDurHM(s.secP)+'</span><span>агентство '+opDurHM(s.secA)+'</span>')+kp('До выполнения',opDurBig(plFmtDur(s.median)),'медиана')+'</div>';
   const eff='<section class="op-ps-col"><div class="op-ps-ch"><h4>Эффективность</h4><span class="op-st-mut">'+(p.per==='all'?'за всё время':'за '+per[1])+'</span></div>'+kps
     +'<div class="op-ps-hm"><span class="op-st-k">Карта закрытых · полгода</span>'+opPsHeat(by,td)+'</div></section>';
@@ -57629,13 +57688,13 @@ function opPsHTML(){ const p=OP.ps; if(!p) return ''; const per=OP_STAT_PER.find
   let cells=''; for(let i=0;i<shift;i++) cells+='<span></span>';
   for(let d=1;d<=last;d++){ const k=p.ym+'-'+String(d).padStart(2,'0'), x=by[k]||{p:0,a:0}, n=x.p+x.a, fut=k>td, inR=k>=p.a&&k<=p.b, edge=k===p.a||k===p.b;
     const bar=n?'<span class="op-ps-db" aria-hidden="true">'+'<i class="pr"></i>'.repeat(Math.min(x.p,5))+'<i class="ag"></i>'.repeat(Math.min(x.a,Math.max(0,5-Math.min(x.p,5))))+'</span>':'<span class="op-ps-db" aria-hidden="true"></span>';
-    cells+='<button type="button" class="op-ps-d'+(inR?' in':'')+(edge?' edge':'')+(k===td?' td':'')+(fut?' fut':'')+'" data-k="d'+k+'" aria-pressed="'+inR+'" aria-label="'+escH(d+' '+PPD_MONF[mo]+', закрыто '+n)+'"'+(fut?' disabled':'')
+    cells+='<button type="button" class="op-ps-d'+(inR?' in':'')+(edge?' edge':'')+(k===td?' td':'')+(fut?' fut':'')+'" style="--d:'+(shift+d)+'" data-k="d'+k+'" aria-pressed="'+inR+'" aria-label="'+escH(d+' '+PPD_MONF[mo]+', закрыто '+n)+'"'+(fut?' disabled':'')
       +' onclick="opPsDay(\''+k+'\')"><span class="num">'+d+'</span>'+bar+'</button>'; }
   const sel=done.filter(x=>x.k>=p.a&&x.k<=p.b), sp=sel.filter(x=>x.t.project_id).length, sa=sel.length-sp;
   const ot=sel.filter(x=>x.t.due_date), ok=ot.filter(x=>opStOnTime(x.t)).length, pct=ot.length?Math.round(ok/ot.length*100):null;
-  const sum='<div class="op-ps-sum" aria-live="polite"><span class="op-ps-big"><b class="num">'+sel.length+'</b><span>'+_plural(sel.length,'задача закрыта','задачи закрыты','задач закрыто')+'</span></span>'
+  const sum='<div class="op-ps-sum" aria-live="polite"><span class="op-ps-big"><b class="num">'+opPsCn('sel',sel.length)+'</b><span>'+_plural(sel.length,'задача закрыта','задачи закрыты','задач закрыто')+'</span></span>'
     +'<span class="op-ps-sp"><span class="op-st-split" aria-hidden="true"><i class="pr" style="flex:'+sp+'"></i><i class="ag" style="flex:'+sa+'"></i></span><span class="op-ps-spl"><span class="pr">проекты '+sp+'</span><span class="ag">агентство '+sa+'</span></span></span>'
-    +'<span class="op-ps-ot"><b class="num"'+(pct==null?'':' style="color:'+opStOtColor(pct)+'"')+'>'+(pct==null?'—':pct+'%')+'</b><span>вовремя</span></span></div>';
+    +'<span class="op-ps-ot"><b class="num"'+(pct==null?'':' style="color:'+opStOtColor(pct)+'"')+'>'+(pct==null?'—':opPsCn('selot',pct+'%'))+'</b><span>вовремя</span></span></div>';
   const cal='<section class="op-ps-col"><div class="op-ps-ch"><h4>Календарь</h4>'+segs('mode',[['day','День'],['month','Месяц'],['period','Период']],p.mode,'Что выбрать')+'</div>'
     +'<div class="op-ps-nav"><button type="button" class="op-btn" data-k="prev" aria-label="Предыдущий месяц"'+(p.min&&p.ym<=p.min?' disabled':'')+' onclick="opPsNav(-1)">‹</button><span>'+OP_PS_MON[mo]+' '+y+'</span>'
     +'<button type="button" class="op-btn" data-k="next" aria-label="Следующий месяц"'+(p.ym>=td.slice(0,7)?' disabled':'')+' onclick="opPsNav(1)">›</button></div>'
@@ -57644,9 +57703,10 @@ function opPsHTML(){ const p=OP.ps; if(!p) return ''; const per=OP_STAT_PER.find
   /* закрытые за выбранное — по дням, свежие сверху */
   const kn=p.kind, all=sel.filter(x=>!kn||(kn==='proj'?!!x.t.project_id:!x.t.project_id)), lst=all.slice(0,p.lim);   /* уже по свежести; длинный список — частями */
   const grp={}; lst.forEach(x=>{ (grp[x.k]=grp[x.k]||[]).push(x); });
+  let j=0;   /* порядок строки — для волны появления (до 14-й) */
   const item=x=>{ const t=x.t, ag=!t.project_id, dir=ag?opDir(t.direction_id):null, src=ag?'Агентство'+(dir?' · '+dir.name:''):String((t.projects&&t.projects.name)||'Проект'), o=opStOnTime(t);
     const c=x.d, hm=String(c.getHours()).padStart(2,'0')+':'+String(c.getMinutes()).padStart(2,'0');
-    return '<div class="op-ps-it"><div class="op-ps-itb"><span class="op-ps-itt">'+escH(t.title||'Без названия')+'</span><span class="op-ps-src '+(ag?'ag':'pr')+'">'+opSrcAvHTML(t)+escH(src)+'</span></div>'
+    return '<div class="op-ps-it" style="--j:'+Math.min(j++,14)+'"><div class="op-ps-itb"><span class="op-ps-itt">'+escH(t.title||'Без названия')+'</span><span class="op-ps-src '+(ag?'ag':'pr')+'">'+opSrcAvHTML(t)+escH(src)+'</span></div>'
       +(o==null?'':'<span class="op-ps-ok'+(o?'':' late')+'">'+(o?'вовремя':'позже срока')+'</span>')+'<span class="num op-ps-hm2">'+hm+'</span></div>'; };
   const days=Object.keys(grp).sort().reverse().map(k=>'<div class="op-ps-g"><span class="op-st-k">'+escH(opPsDayLbl(k))+' · '+grp[k].length+'</span>'+grp[k].map(item).join('')+'</div>').join('');
   const range=p.a===p.b?opPsDayLbl(p.a):opPsRangeLbl(p.a,p.b);
@@ -57665,7 +57725,7 @@ function opPsHeat(by,td){ const end=new Date(td+'T12:00:00'), mon=plAddDays(end,
   for(let w=0;w<OP_PS_WEEKS;w++){ let col='';
     for(let d=0;d<7;d++){ const dt=plAddDays(start,w*7+d), k=plDayKey(dt), x=by[k], n=x?x.p+x.a:0; total+=n;
       col+=k>td?'<i class="fut"></i>':'<i title="'+escH(opPsDayLbl(k)+': '+n)+'" style="--a:'+(n?(OP_STAT_HEAT_MIN+(1-OP_STAT_HEAT_MIN)*n/mx).toFixed(2):0)+'"></i>'; }
-    const wd0=plAddDays(start,w*7), m=wd0.getMonth(); months+='<span>'+(m!==lastM&&(w||wd0.getDate()<=14)?OP_PS_MON_S[m]:'')+'</span>'; lastM=m;   /* хвост месяца в первой неделе не подписываем — налезет на следующий */ cols+='<span class="op-ps-wk">'+col+'</span>'; }
+    const wd0=plAddDays(start,w*7), m=wd0.getMonth(); months+='<span>'+(m!==lastM&&(w||wd0.getDate()<=14)?OP_PS_MON_S[m]:'')+'</span>'; lastM=m;   /* хвост месяца в первой неделе не подписываем — налезет на следующий */ cols+='<span class="op-ps-wk" style="--c:'+w+'">'+col+'</span>'; }
   return '<div class="op-ps-heat" role="img" aria-label="'+escH('За полгода закрыто '+total)+'"><div class="op-ps-mo" aria-hidden="true">'+months+'</div><div class="op-ps-cols" aria-hidden="true">'+cols+'</div></div>'; }
 window.addEventListener('keydown',e=>{ if(e.key!=='Escape'||!OP.ps||!document.getElementById('op-ps')) return; e.preventDefault(); e.stopImmediatePropagation(); opPsClose(); },true);   /* Esc — закрыть */
 
