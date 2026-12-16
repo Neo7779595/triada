@@ -48,12 +48,14 @@ function world() {
     waitSet: async (row) => { W.waits.set(key(row.chat_id, row.tg_user_id), { ...row, created_at: new Date(W.t).toISOString() }); return true; },
     waitDel: async (c, u) => { W.waits.delete(key(c, u)); },
     waitTake: async (c, u) => { const w = W.waits.get(key(c, u)) || null; W.waits.delete(key(c, u)); return w; },
-    notify: async (pid, ev, d) => { W.notes.push([pid, ev, d.status, d.comment, d.project_name, d.link]); },
+    notify: async (pid, ev, d) => { W.notes.push([pid, ev, d.status, d.comment, d.project_name, d.link, d.by]); },
     now: () => W.t,
     platformUrl: 'https://detroyd.com',
   };
   return W;
 }
+/* как tg-client: ответ на нажатие, потом сообщения (after) */
+async function press(A, W, c) { const r = await A.handleApproveCallback(c, W.deps); W.acks = (W.acks || []).concat([[r.ack, r.alert, W.sent.length]]); if (r.after) await r.after(); return r; }
 const cq = (op, id, from, msgId = 100) => ({ id: 'cb', data: 'ca:' + op + ':' + id, from, message: { message_id: msgId, chat: { id: CHAT, type: 'supergroup' } } });
 const msg = (text, from, extra = {}) => ({ message_id: 900, text, from, chat: { id: CHAT, type: 'supergroup' }, ...extra });
 
@@ -72,35 +74,37 @@ const msg = (text, from, extra = {}) => ({ message_id: 900, text, from, chat: { 
 
   console.log('\n[B] «Согласовать»');
   let W = world();
-  let r = await A.handleApproveCallback(cq('a', AP, CLIENT), W.deps);
-  ok('согласовал клиент — «Согласовано», без окна', r.ack === 'Согласовано' && r.alert === false, r);
+  let r = await press(A, W, cq('a', AP, CLIENT));
+  ok('согласовал клиент — «Согласовано», без окна, и ответ на нажатие раньше сообщений в группу', r.ack === 'Согласовано' && r.alert === false && W.acks[0][2] === 0, W.acks);
   ok('база решила approved от имени нажавшего', JSON.stringify(W.rpc) === JSON.stringify([['client_approval_decide_tg', 'approved', '7003', null, 'Клиент DTR SYSTEM']]), W.rpc);
   ok('кнопки карточки сняты, в группе «Согласовано», «Контент-план на январь», подпись',
     JSON.stringify(W.edits) === '[100]' && /Согласовано/.test(W.sent[0].text) && /Контент-план на январь/.test(W.sent[0].text) && /Клиент DTR SYSTEM/.test(W.sent[0].text), { e: W.edits, s: W.sent });
-  ok('команде: отправившему (u1) и ответственному (u2) — «Клиент согласовал», ссылка на задачу в платформе',
+  ok('команде: отправившему (u1) и ответственному (u2) — «Клиент согласовал», кто нажал, ссылка на задачу в платформе',
     JSON.stringify(W.notes.map(n => n.slice(0, 3))) === '[["u1","client_decision","approved"],["u2","client_decision","approved"]]'
-      && W.notes[0][5] === 'https://detroyd.com/?p=p1&t=kanban&task=t1', W.notes);
-  r = await A.handleApproveCallback(cq('a', AP, CLIENT), W.deps);
+      && W.notes[0][5] === 'https://detroyd.com/?p=p1&t=kanban&task=t1' && W.notes[0][6] === 'Клиент DTR SYSTEM · в Telegram', W.notes);
+  r = await press(A, W, cq('a', AP, CLIENT));
   ok('второе нажатие — «Материал уже согласован» во всплывающем окне, в группе тишина', r.ack === 'Материал уже согласован' && r.alert === true && W.sent.length === 1, r);
 
   console.log('\n[C] сотрудник и чужая группа');
   W = world();
-  r = await A.handleApproveCallback(cq('a', AP, { id: 7001, first_name: 'Нур-Ислам' }), W.deps);
+  r = await press(A, W, cq('a', AP, { id: 7001, first_name: 'Нур-Ислам' }));
   ok('сотрудник агентства — отказ в окне, кнопки остаются клиенту', /Согласует клиент/.test(r.ack) && r.alert && W.edits.length === 0 && W.sent.length === 0 && W.notes.length === 0, r);
   const far = cq('a', AP, CLIENT); far.message.chat.id = -100555;
-  r = await A.handleApproveCallback(far, W.deps);
+  r = await press(A, W, far);
   ok('кнопку переслали в другой чат — «только в группе проекта»', /только в группе проекта/.test(r.ack) && r.alert, r);
 
   console.log('\n[D] «Есть правки» — вопрос и ответ');
   W = world();
-  r = await A.handleApproveCallback(cq('r', AP, CLIENT), W.deps);
-  ok('спросили «Что поправить?» ответом на карточку, с «Отмена»; база только проверила (check)',
-    /Что поправить\?/.test(W.sent[0].text) && W.sent[0].reply_to_message_id === 100 && W.sent[0].reply_markup.inline_keyboard[0][0].callback_data === 'ca:c:' + AP
-      && JSON.stringify(W.rpc.map(x => x[1])) === '["check"]' && r.ack === 'Напишите, что поправить', { r, s: W.sent[0] });
+  r = await press(A, W, cq('r', AP, CLIENT));
+  ok('спросили «Что поправить?» ответом на карточку — запрос ответа только у нажавшего (force_reply, selective, упоминание), срок 10 минут; база только проверила',
+    /Что поправить\?/.test(W.sent[0].text) && W.sent[0].reply_to_message_id === 100 && W.sent[0].reply_markup.force_reply === true && W.sent[0].reply_markup.selective === true
+      && W.sent[0].text.includes('<a href="tg://user?id=7003">Клиент DTR SYSTEM</a>') && /10 минут/.test(W.sent[0].text)
+      && JSON.stringify(W.rpc.map(x => x[1])) === '["check"]' && /Ответьте на вопрос бота/.test(r.ack), { r, s: W.sent[0] });
+  ok('ожидание записано до вопроса и знает номер вопроса (501)', W.waits.get(CHAT + '|7003').prompt_msg_id === 501);
   ok('гость в группе пишет своё — это не правки клиента', (await A.handleApproveReply(msg('Добрый день всем', OTHER), W.deps)) === false && W.rpc.length === 1);
   ok('команда и кнопка меню — тоже не правки', (await A.handleApproveReply(msg('/status', CLIENT), W.deps)) === false && (await A.handleApproveReply(msg('📊 Статус', CLIENT), W.deps)) === false);
-  ok('голос — «напишите текстом», вопрос остаётся', (await A.handleApproveReply(msg('', CLIENT, { voice: { file_id: 'v' } }), W.deps)) === true && /текстом/.test(W.sent[1].text) && W.waits.size === 1);
-  ok('ответ клиента — правки', (await A.handleApproveReply(msg('Замените обложку на светлую', CLIENT), W.deps)) === true);
+  ok('голос без подписи — подсказка «текстом», сам голос идёт дальше как раньше, вопрос остаётся', (await A.handleApproveReply(msg('', CLIENT, { voice: { file_id: 'v' } }), W.deps)) === false && /текстом/.test(W.sent[1].text) && W.waits.size === 1);
+  ok('ответ клиента на вопрос — правки', (await A.handleApproveReply(msg('Замените обложку на светлую', CLIENT, { reply_to_message: { message_id: 501 } }), W.deps)) === true);
   ok('база решила changes с этим текстом', JSON.stringify(W.rpc[1].slice(1, 4)) === '["changes","7003","Замените обложку на светлую"]', W.rpc);
   ok('сняты кнопки вопроса (501) и карточки (100); в группе «Правки переданы команде» с текстом',
     JSON.stringify(W.edits) === '[501,100]' && /Правки переданы команде/.test(W.sent[2].text) && /Замените обложку на светлую/.test(W.sent[2].text), { e: W.edits, s: W.sent[2] });
@@ -109,36 +113,56 @@ const msg = (text, from, extra = {}) => ({ message_id: 900, text, from, chat: { 
 
   console.log('\n[E] «Отмена», срок вопроса, сбой базы');
   W = world();
-  await A.handleApproveCallback(cq('r', AP2, CLIENT, 200), W.deps);
-  r = await A.handleApproveCallback(cq('c', AP2, OTHER, 501), W.deps);
+  await press(A, W, cq('r', AP2, CLIENT, 200));
+  r = await press(A, W, cq('c', AP2, OTHER, 501));
   ok('чужую «Отмена» не принимаем', /тот, кто начал/.test(r.ack) && r.alert && W.waits.size === 1, r);
-  r = await A.handleApproveCallback(cq('c', AP2, CLIENT, 501), W.deps);
+  r = await press(A, W, cq('c', AP2, CLIENT, 501));
   ok('«Отмена» клиента — вопрос снят, материал ждёт решения', r.ack === 'Отменено' && W.waits.size === 0 && W.ap[AP2].status === 'pending' && W.edits.includes(501), r);
-  await A.handleApproveCallback(cq('r', AP2, CLIENT, 200), W.deps);
+  await press(A, W, cq('r', AP2, CLIENT, 200));
   W.t += 10 * 60000;
-  ok('через 10 минут ответ — уже не правки, вопрос убран', (await A.handleApproveReply(msg('Поменяйте шрифт', CLIENT), W.deps)) === false && W.waits.size === 0 && W.ap[AP2].status === 'pending');
-  await A.handleApproveCallback(cq('r', AP2, CLIENT, 200), W.deps);
+  const nSent = W.sent.length;
+  ok('через 10 минут ответ на вопрос — «время вышло, нажмите ещё раз», правки не ушли',
+    (await A.handleApproveReply(msg('Поменяйте шрифт', CLIENT, { reply_to_message: { message_id: W.waits.get(CHAT + '|7003').prompt_msg_id } }), W.deps)) === true
+      && /Время на ответ вышло/.test(W.sent[nSent].text) && W.waits.size === 0 && W.ap[AP2].status === 'pending');
+  await press(A, W, cq('r', AP2, CLIENT, 200));
+  W.t += 10 * 60000;
+  ok('а просто сообщение о другом после срока — не трогаем', (await A.handleApproveReply(msg('Как дела с отчётом?', CLIENT), W.deps)) === false && W.waits.size === 0);
+  await press(A, W, cq('r', AP2, CLIENT, 200));
   W.dbDown = true;
   ok('сбой базы — «отправьте ещё раз», вопрос жив', (await A.handleApproveReply(msg('Поменяйте шрифт', CLIENT), W.deps)) === true && W.waits.size === 1 && /ещё раз/.test(W.sent.slice(-1)[0].text));
   W.dbDown = false;
   ok('повтор доходит', (await A.handleApproveReply(msg('Поменяйте шрифт', CLIENT), W.deps)) === true && W.ap[AP2].status === 'changes');
   W = world();
-  await A.handleApproveCallback(cq('r', AP, CLIENT), W.deps);
-  await A.handleApproveCallback(cq('a', AP, CLIENT), W.deps);
+  await press(A, W, cq('r', AP, CLIENT));
+  ok('скриншот с подписью — правки (подпись)', (await A.handleApproveReply(msg('', CLIENT, { photo: [{ file_id: 'p' }], caption: 'Логотип крупнее' }), W.deps)) === true && W.rpc.slice(-1)[0][3] === 'Логотип крупнее');
+  W = world(); W.deps.waitSet = async () => false;
+  r = await press(A, W, cq('r', AP, CLIENT));
+  ok('ожидание не записалось — вопрос не задаём, «не получилось» в окне', r.alert === true && W.sent.length === 0, { r, s: W.sent });
+  W = world();
+  await press(A, W, cq('r', AP, CLIENT));
+  await press(A, W, cq('a', AP, CLIENT));
   ok('передумал и согласовал — вопрос снят вместе с кнопками', W.waits.size === 0 && W.ap[AP].status === 'approved' && W.edits.includes(501));
 
   console.log('\n[F] связки в функциях и кабинете');
   const cli = fs.readFileSync(path.join(FN, 'tg-client', 'index.ts'), 'utf8');
-  ok('tg-client: кнопки ca:* решает только с секретом вебхука, иначе «Не получилось»',
-    /if \(cq && parseCa\(cq\.data\)\) \{[^]*?if \(verdict === "ok"\) \{ try \{ res = \(await handleApproveCallback\(cq, CA\)\)/.test(cli) && /return OK\(\);\s*\}\s*try \{\s*if \(await handleClient\(update, verdict === "ok"\)\)/.test(cli));
+  ok('tg-client: кнопки ca:* решает только с секретом вебхука, иначе «кнопка сейчас не работает»; ответ на нажатие — до сообщений',
+    /if \(cq && parseCa\(cq\.data\)\) \{[^]*?if \(verdict === "ok"\) \{ try \{ res = \(await handleApproveCallback\(cq, CA\)\)[^]*?refuseText\(\{ reason: "untrusted" \}\)[^]*?answerCallbackQuery[^]*?if \(res\.after\)/.test(cli)
+      && /return OK\(\);\s*\}\s*try \{\s*if \(await handleClient\(update, verdict === "ok"\)\)/.test(cli) && /кнопка сейчас не работает/i.test(A.refuseText({ reason: 'untrusted' })));
   ok('tg-client: ответ «Что поправить?» — только новое сообщение в группе и только с секретом',
     /if \(trusted && update\.message && \(msg\.chat\.type === "group" \|\| msg\.chat\.type === "supergroup"\)\) \{\s*if \(await handleApproveReply\(msg, CA\)\) return true;/.test(cli));
   const snd = fs.readFileSync(path.join(FN, 'tg-send', 'index.ts'), 'utf8');
-  ok('tg-send: кнопки — только task_review, только запись этого проекта и только ждущая решения',
-    /event_type === "task_review" && approvalKeyboard\(data\.approval_id\)[^]*?String\(ap\.project_id\) === String\(proj\.id\) && ap\.status === "pending"\) extra = \{ reply_markup: approvalKeyboard\(ap\.id\) \}/.test(snd)
+  ok('tg-send: кнопки — только task_review, только ботом платформы, только запись этого проекта и только ждущая решения',
+    /event_type === "task_review" && token2 === PLATFORM_BOT_TOKEN && approvalKeyboard\(data\.approval_id\)[^]*?String\(ap\.project_id\) === String\(proj\.id\) && ap\.status === "pending"\) extra = \{ reply_markup: approvalKeyboard\(ap\.id\) \}/.test(snd)
       && /tgCall\(proj\.tg_chat_id, text, banner, extra\)/.test(snd) && /tgCall\(proj\.tg_chat_id, text, null, extra\)/.test(snd));
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   ok('кабинет передаёт номер записи согласования в tg-send', /tgNotify\(p\.id,'task_review',\{[^}]*approval_id:\(saved&&saved\.id\)\|\|''/.test(html));
+
+  const C = await import(pathToFileURL(path.join(FN, 'tg-staff', 'cards.ts')).href);
+  const card = C.buildText('client_decision', { status: 'changes', title: 'Съёмка рилс', project_name: 'DeTroyd Smart', comment: 'Свет теплее', by: 'Клиент <DTR> · в Telegram' }, 'Мираншах');
+  ok('карточка команде «Клиент просит правки»: кто решил (экранировано) и что поправить',
+    /Клиент просит правки/.test(card) && card.includes('Решил — <b>Клиент &lt;DTR&gt; · в Telegram</b>') && /Свет теплее/.test(card), card);
+  ok('решение в кабинете (без «кто») — карточка как раньше, без строки «Решил»',
+    !/Решил/.test(C.buildText('client_decision', { status: 'approved', title: 'Логотип', project_name: 'DeTroyd Smart' }, 'Мираншах')));
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   process.exit(fail ? 1 : 0);

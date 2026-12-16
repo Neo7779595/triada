@@ -16,7 +16,7 @@ import {
 } from "./client.ts";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch } from "./gate.mjs";
-import { parseCa, handleApproveCallback, handleApproveReply } from "./approve.mjs";
+import { parseCa, handleApproveCallback, handleApproveReply, refuseText } from "./approve.mjs";
 
 const TG_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const TG_API = "https://api.telegram.org/bot" + TG_BOT_TOKEN;
@@ -606,10 +606,12 @@ Deno.serve(async (req) => {
   /* Кнопки согласования клиента — наши; в tg-webhook не уходят. */
   const cq = update?.callback_query;
   if (cq && parseCa(cq.data)) {
-    let res: any = { ack: "Не получилось, попробуйте ещё раз", alert: true };
+    let res: any = { ack: refuseText({}), alert: true };
     if (verdict === "ok") { try { res = (await handleApproveCallback(cq, CA)) || res; } catch (e) { console.error("[ca]", e); } }
-    else console.log("[ca] кнопка без секрета вебхука — пропущена");
+    else { console.log("[ca] кнопка без секрета вебхука — пропущена"); res = { ack: refuseText({ reason: "untrusted" }), alert: true }; }
+    /* ответ на нажатие — сразу после решения базы; сообщения в группу и команде — следом */
     await tgCall("answerCallbackQuery", { callback_query_id: cq.id, text: res.ack, show_alert: !!res.alert });
+    if (res.after) { try { await res.after(); } catch (e) { console.error("[ca] after", e); } }
     return OK();
   }
 

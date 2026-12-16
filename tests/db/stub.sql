@@ -545,5 +545,22 @@ begin
    where id = new.task_id and status = 'review';
   return new;
 end $$;
+-- политики — как в боевой базе (сверено 2026-12-16); rls_client_projects — как в бою (её же создаёт 20261210200000_rls_fast)
+create or replace function public.rls_client_projects() returns uuid[] language sql stable security definer set search_path to 'public' as $$
+  select coalesce(array_agg(p.id), '{}'::uuid[]) from public.projects p where p.client_id = auth.uid() $$;
+create policy tappr_super_all on public.task_approvals for all using ((select is_super())) with check ((select is_super()));
+create policy tappr_team_write on public.task_approvals for all
+  using (exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))))
+  with check (exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
+create policy tappr_send on public.task_approvals for insert
+  with check ((exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency())
+    and ((select can_view('projects')) or (select can_edit('projects'))))) and ((sent_by is null) or (sent_by = (select auth.uid()))));
+create policy tappr_read on public.task_approvals for select
+  using ((exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency()) and (select can_view('projects'))))
+    or coalesce(project_id = any ((select rls_client_projects())::uuid[]), false));
+create policy tappr_client_decide on public.task_approvals for update
+  using (coalesce(project_id = any ((select rls_client_projects())::uuid[]), false))
+  with check (coalesce(project_id = any ((select rls_client_projects())::uuid[]), false));
+create policy tappr_own_update on public.task_approvals for update using (sent_by = (select auth.uid())) with check (sent_by = (select auth.uid()));
 create trigger trg_tappr_guard before update on public.task_approvals for each row execute function public.tappr_guard();
 create trigger trg_tappr_apply after update on public.task_approvals for each row execute function public.tappr_apply();

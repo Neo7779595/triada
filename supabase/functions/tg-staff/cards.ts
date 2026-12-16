@@ -294,6 +294,7 @@ export function buildText(eventType: string, data: any, name: string) {
       const rows: string[] = [];
       if (data.project_name) rows.push("Проект — <b>" + esc(String(data.project_name)) + "</b>");
       if (data.stage_name) rows.push("Этап — <b>" + esc(String(data.stage_name)) + "</b>");
+      if (data.by) rows.push("Решил — <b>" + esc(String(data.by)) + "</b>");   /* из Telegram-группы: кто нажал */
       if (rows.length) s += "\n\n<blockquote>" + rows.join("\n") + "</blockquote>";
       const cm = String(data.comment || "").trim();
       if (fix) s += "\n\n<b>Что поправить</b>\n<blockquote><i>" + esc(cm ? cm.slice(0, 700) : "клиент не уточнил — спросите в чате") + "</i></blockquote>";
