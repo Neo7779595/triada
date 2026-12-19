@@ -8,6 +8,7 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin; end if;
+  alter role service_role bypassrls;   -- как в Supabase: ключ службы проходит мимо политик RLS
 end $$;
 
 create schema if not exists auth;
@@ -661,8 +662,6 @@ begin
     if not found then amount := a; tail := t; return next; return; end if;
   end loop;
 end $$;
--- курсы ЦБ — как в боевой базе (миграция 20261213040000_fin_fx)
-create table if not exists public.platform_settings (id smallint primary key default 1 check (id = 1), data jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now());
 create or replace function public.billing_classify(p_agency_id uuid, p_target_tariff_key text) returns text
 language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
 declare v_cur_plan text; v_cur_limit int; v_cur_is_unlim boolean; v_tgt_limit int; v_tgt_is_unlim boolean;

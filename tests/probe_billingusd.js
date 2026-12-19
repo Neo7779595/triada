@@ -1,0 +1,73 @@
+/* probe_billingusd — оплата подписки в долларах рядом с оплатой в сумах (tg-pay/money.mjs).
+
+   Узбекистан платит как раньше: сумы, карта Humo/Uzcard, «хвост» в сумах, проверка чека до сума,
+   текст счёта — слово в слово прежний. Казахстан, Кыргызстан, Таджикистан, другие страны — доллары на Visa:
+   «хвост» в центах, рядом «≈ в вашей валюте» по курсу ЦБ, инструкция для банка, имя получателя латиницей.
+   Чек: в долларах — до цента; в местной валюте — по курсу ЦБ ±3% (решает человек).
+   Долларовая касса включена, только когда в настройках есть Visa и у тарифов есть цены в долларах.
+
+   На бумаге: CORE — 249 000 сум / 498 000 за квартал; $20 / $40. Курс: $1 = 500 ₸ = 87,5 сом = 10 смн = 12 000 сум.
+   Заказ $20.37 (хвост 37 ¢): 20,37 × 500 = 10 185 ₸. Чек 10 300 ₸ = $20.60 — 1,1% от $20.37, в допуске;
+   чек 11 000 ₸ = $22.00 — 8%, не в допуске. Заказ 249 437 сум (хвост 437). */
+const path = require('path');
+const { pathToFileURL } = require('url');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+
+(async () => {
+  const M = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-pay', 'money.mjs')).href);
+  const CORE = { key: 'dtr_core', name: 'DTR CORE', price: 249000, quarterly_price: 498000, price_usd: 20, quarterly_price_usd: 40 };
+  const PRO = { key: 'dtr_pro', name: 'DTR PRO', price: 299000, quarterly_price: 598000, price_usd: null, quarterly_price_usd: null };
+  const FX = { UZS: 12000, KZT: 500, KGS: 87.5, TJS: 10 };
+  const S = { pay_card: '8600 1234 5678 9012', pay_holder: 'ISMOILOV A.', pay_card_usd: '4169 5858 0000 7777', pay_holder_usd: 'NUR-ISLAM ISMOILOV' };
+  const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  console.log('[Ц] цены и суммы');
+  ok('CORE: 249 000 сум за месяц и 498 000 за квартал (плати за 2 — получи 3)', M.tariffPrice(CORE, 'UZS', 1) === 249000 && M.tariffPrice(CORE, 'UZS', 3) === 498000);
+  ok('CORE: $20 за месяц и $40 за квартал', M.tariffPrice(CORE, 'USD', 1) === 20 && M.tariffPrice(CORE, 'USD', 3) === 40);
+  ok('PRO без цены в долларах в долларах не продаётся', M.tariffPrice(PRO, 'USD', 1) === null && M.tariffPrice(PRO, 'UZS', 1) === 299000);
+  ok('суммы читаются: «249 437 сум», «$20.37», «$20»', M.fmtMoney(249437, 'UZS') === '249 437 сум' && M.fmtMoney(20.37, 'USD') === '$20.37' && M.fmtMoney(20, 'USD') === '$20',
+    [M.fmtMoney(249437, 'UZS'), M.fmtMoney(20.37, 'USD'), M.fmtMoney(20, 'USD')]);
+  ok('сумма для копирования в банк: «20.37» и «249437»', M.plainAmount(20.37, 'USD') === '20.37' && M.plainAmount(249437, 'UZS') === '249437');
+  ok('≈ в местной валюте: $20.37 → «≈ 10 185 ₸», «≈ 1 782 сом», «≈ 204 смн»; Узбекистан и «другая страна» — без подсказки',
+    M.approxLocal(20.37, 'KZ', FX) === '≈ 10 185 ₸' && M.approxLocal(20.37, 'KG', FX) === '≈ 1 782 сом' && M.approxLocal(20.37, 'TJ', FX) === '≈ 204 смн'
+      && M.approxLocal(20.37, 'UZ', FX) === '' && M.approxLocal(20.37, 'XX', FX) === '',
+    [M.approxLocal(20.37, 'KZ', FX), M.approxLocal(20.37, 'KG', FX), M.approxLocal(20.37, 'TJ', FX)]);
+  ok('нет курса — подсказки нет (а не «≈ NaN»)', M.approxLocal(20.37, 'KZ', {}) === '');
+  ok('страна → валюта: UZ — UZS, KZ/KG/TJ/другая — USD; неизвестная страна — Узбекистан',
+    M.currencyOf('UZ') === 'UZS' && ['KZ', 'kg', 'TJ', 'XX'].every(c => M.currencyOf(c) === 'USD') && M.countryOf('RU') === 'UZ');
+
+  console.log('\n[К] касса');
+  ok('без Visa долларовой кассы нет — всё как раньше', M.payCard({ pay_card: S.pay_card }, 'USD') === null && !M.usdEnabled({ pay_card: S.pay_card }, [CORE]));
+  ok('без цен в долларах долларовой кассы нет, даже с Visa', !M.usdEnabled(S, [PRO]));
+  ok('Visa и цена в долларах — касса включена', M.usdEnabled(S, [PRO, CORE]));
+  const uz = M.payLines({ amount: 249437, tail: 437, currency: 'UZS' }, S, {}, esc);
+  ok('счёт в сумах — слово в слово прежний', uz === 'Сумма — <code>249 437</code> сум\nКарта — <code>8600 1234 5678 9012</code>\nПолучатель — ISMOILOV A.\nПоследние цифры — <b>437</b>, по ним платёж найдётся автоматически', uz);
+  const kz = M.payLines({ amount: 20.37, tail: 37, currency: 'USD', country: 'KZ' }, S, FX, esc);
+  ok('счёт в долларах для Казахстана: $20.37 ≈ 10 185 ₸, Visa, имя латиницей, «37 ¢», как перевести из Kaspi',
+    kz.startsWith('Сумма — <code>$20.37</code> ≈ 10 185 ₸\nКарта Visa — <code>4169 5858 0000 7777</code>\nПолучатель — <code>NUR-ISLAM ISMOILOV</code>\nПоследние цифры — <b>37 ¢</b>')
+      && /Kaspi: Переводы → Международные переводы → на карту Visa/.test(kz) && /Переведите ровно \$20\.37/.test(kz), kz);
+  const tj = M.payLines({ amount: 9.05, tail: 5, currency: 'USD', country: 'TJ' }, S, FX, esc);
+  ok('Таджикистан: «≈ 91 смн», «05 ¢», Alif', /\$9\.05<\/code> ≈ 91 смн/.test(tj) && /<b>05 ¢<\/b>/.test(tj) && /Alif/.test(tj), tj);
+  ok('имя получателя в HTML экранируется', /&lt;b&gt;/.test(M.payLines({ amount: 20.37, tail: 37, currency: 'USD', country: 'KZ' }, { ...S, pay_holder_usd: '<b>X' }, FX, esc)));
+
+  console.log('\n[Ч] чек');
+  const U = { amount: 249437, currency: 'UZS' }, D = { amount: 20.37, currency: 'USD', country: 'KZ' };
+  ok('сумы: 249 437 в чеке — сходится, 249 436 — нет (до сума, как раньше)',
+    M.amountCheck(U, { amount: 249437 }, {}).ok && !M.amountCheck(U, { amount: 249436 }, {}).ok);
+  ok('доллары: в чеке $20.37 — сходится точно', (r => r.ok && r.how === 'exact')(M.amountCheck(D, { amount: 20.37, currency: 'USD' }, FX)));
+  ok('доллары: в чеке списано 10 300 ₸, зачислено $20.37 — сходится точно (по зачислению)',
+    (r => r.ok && r.how === 'exact')(M.amountCheck(D, { amount: 10300, currency: 'KZT', credited: 20.37, credited_currency: 'USD' }, FX)));
+  ok('доллары: в чеке 10 300 ₸ = $20.60 (1,1%) — сходится примерно, решает человек',
+    (r => r.ok && r.how === 'approx' && r.usd === 20.6)(M.amountCheck(D, { amount: 10300, currency: 'KZT' }, FX)), M.amountCheck(D, { amount: 10300, currency: 'KZT' }, FX));
+  ok('доллары: в чеке 11 000 ₸ = $22.00 (8%) — не сходится', (r => !r.ok && r.how === 'approx')(M.amountCheck(D, { amount: 11000, currency: 'KZT' }, FX)));
+  ok('доллары: $20.36 в чеке — не сходится (до цента)', !M.amountCheck(D, { amount: 20.36, currency: 'USD' }, FX).ok);
+  ok('доллары: валюта в чеке не распознана — сумма не проверена', (r => !r.ok && r.how === 'none')(M.amountCheck(D, { amount: 20.37 }, FX)));
+  ok('админу: «10 300 ₸», «$20.37», «249 437 сум»',
+    M.receiptAmountText({ amount: 10300, currency: 'KZT' }) === '10 300 ₸' && M.receiptAmountText({ amount: 20.37, currency: 'USD' }) === '$20.37' && M.receiptAmountText({ amount: 249437 }) === '249 437 сум');
+  ok('распознавание чека в сумах — прежняя подсказка (Payme, Uzum, банк Узбекистана); в долларах — Kaspi, MBANK, Alif и валюта суммы',
+    /Payme, Uzum или банк Узбекистана/.test(M.receiptPrompt('UZS')) && /Kaspi, MBANK/.test(M.receiptPrompt('USD')) && /"currency"/.test(M.receiptPrompt('USD')));
+
+  console.log('\n' + pass + ' ok · ' + fail + ' fail');
+  process.exit(fail ? 1 : 0);
+})();
