@@ -6,6 +6,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { seenPairs } from "./seen.mjs";
+import { fmtMoney } from "../tg-pay/money.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
 const CRON_SECRET    = Deno.env.get("CRON_SECRET") || "";
@@ -241,13 +242,17 @@ async function processPaymentReminders(): Promise<number> {
   const d3 = new Date(nowTk.getTime() + 3 * 86400000).toISOString().slice(0, 10);
   const d1 = new Date(nowTk.getTime() + 1 * 86400000).toISOString().slice(0, 10);
 
-  const { data: tariffRows } = await sb.from("tariffs").select("key,name,price,per");
-  const tmap: Record<string, { name: string; price: number; per: string }> = {};
-  (tariffRows || []).forEach((t: any) => { tmap[t.key] = { name: t.name || t.key, price: Number(t.price) || 0, per: t.per || "мес" }; });
+  // цена в долларах — для агентств, которые платят в долларах (Казахстан, Кыргызстан, Таджикистан…);
+  // до миграции billing_usd колонок нет — читаем как раньше
+  let { data: tariffRows, error: tErr } = await sb.from("tariffs").select("key,name,price,per,price_usd");
+  if (tErr) ({ data: tariffRows } = await sb.from("tariffs").select("key,name,price,per"));
+  const tmap: Record<string, { name: string; price: number; price_usd: number | null; per: string }> = {};
+  (tariffRows || []).forEach((t: any) => { tmap[t.key] = { name: t.name || t.key, price: Number(t.price) || 0, price_usd: t.price_usd != null ? Number(t.price_usd) : null, per: t.per || "мес" }; });
 
-  const { data: ags } = await sb.from("agencies")
-    .select("id,name,slug,plan,paid_until,tg_owner_chat")
+  let { data: ags, error: aErr } = await sb.from("agencies")
+    .select("id,name,slug,plan,paid_until,tg_owner_chat,billing_currency")
     .in("paid_until", [d3, d1]);
+  if (aErr) ({ data: ags } = await sb.from("agencies").select("id,name,slug,plan,paid_until,tg_owner_chat").in("paid_until", [d3, d1]));
   const list = ags || [];
   let sent = 0;
 
@@ -263,7 +268,10 @@ async function processPaymentReminders(): Promise<number> {
 
     const tf = tmap[a.plan || ""] || null;
     const tariffName = tf?.name || a.plan || "—";
-    const priceLine = tf && tf.price ? ("К оплате — <b>" + fmtSum(tf.price) + " сум</b> / " + htmlEsc(tf.per) + "\n") : "";
+    const usd = (a as { billing_currency?: string }).billing_currency === "USD";
+    const priceLine = usd
+      ? (tf && tf.price_usd ? ("К оплате — <b>" + fmtMoney(tf.price_usd, "USD") + "</b> / " + htmlEsc(tf.per) + "\n") : "")
+      : (tf && tf.price ? ("К оплате — <b>" + fmtSum(tf.price) + " сум</b> / " + htmlEsc(tf.per) + "\n") : "");
 
     const dayWord = days === 1 ? "1 день" : days + " дня";
     const text =

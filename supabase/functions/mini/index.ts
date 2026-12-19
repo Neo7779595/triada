@@ -1,4 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// Деньги: сумы для Узбекистана, доллары на Visa для остальных стран — те же правила, что у бота (tg-pay/money.mjs).
+import { countryOf, currencyOf, tariffPrice, payCard, usdEnabled, receiptPrompt, amountCheck, approxLocal,
+  fmtMoney, receiptAmountText, COUNTRIES } from "../tg-pay/money.mjs";
+import { withUsdScript } from "./inject.mjs";
 
 // ===== TPI · тот же алгоритм, что в веб-платформе (index.html · computeTeamMetrics) =====
 const TPI_W = { output: 0.35, speed: 0.25, quality: 0.25, reliability: 0.15 };
@@ -180,6 +184,45 @@ async function getHtml(): Promise<string> {
   return _html;
 }
 
+/* Долларовая касса в мини-приложении: страница живёт в хранилище (app/mini.html), а выбор страны и цены
+   в долларах — скрипт mini-usd.js из репозитория, который дописывается перед </body>. Не загрузился —
+   страница отдаётся как раньше (сумы работают). */
+let _usdJs: string | null = null;
+async function getUsdScript(): Promise<string> {
+  if (_usdJs !== null) return _usdJs;
+  // не загрузился — не запоминаем, попробуем на следующем открытии
+  try { const r = await fetch(new URL("./mini-usd.js", import.meta.url)); if (r.ok) _usdJs = await r.text(); else await r.body?.cancel(); } catch (_e) { /* страница — как раньше */ }
+  return _usdJs ?? "";
+}
+async function getFx(): Promise<Record<string, number>> {
+  try { const { data } = await db.rpc("billing_fx"); return (data ?? {}) as Record<string, number>; } catch (_e) { return {}; }
+}
+/* Ответ «реквизиты для оплаты» в валюте заказа. */
+function payInfo(order: Record<string, any>, S: Record<string, any>, fx: Record<string, number>) {
+  const ccy = order.currency === "USD" ? "USD" : "UZS";
+  const pc = payCard(S, ccy) || { card: "", holder: "" };
+  const country = ccy === "USD" ? countryOf(order.country || "XX") : "UZ";
+  return { currency: ccy, country, card: pc.card, holder: pc.holder,
+    approx: ccy === "USD" ? approxLocal(order.amount, country, fx) : "",
+    how: ccy === "USD" ? (COUNTRIES[country].how || "") : "" };
+}
+
+/* Заказ с уникальной суммой: одна сумма не ждёт оплаты дважды (orders_active_amount_uniq) — при совпадении
+   берём новую, до трёх попыток. Как в боте tg-pay. */
+async function insertOrderUnique(row: Record<string, unknown>, base: number, ccy: string): Promise<{ order: any; noAmount?: boolean; error?: unknown }> {
+  let last: unknown = null;
+  for (let i = 0; i < 3; i++) {
+    const { data: amt, error: amtErr } = await db.rpc("next_pay_amount_ccy", { p_base: base, p_currency: ccy });
+    if (amtErr || !amt?.[0]) return { order: null, noAmount: true, error: amtErr };
+    const { amount, tail } = amt[0];
+    const { data: order, error } = await db.from("orders").insert({ ...row, base_amount: base, amount, tail, currency: ccy }).select().single();
+    if (!error && order) return { order };
+    last = error;
+    if (String((error as { code?: string })?.code) !== "23505") break;
+  }
+  return { order: null, error: last };
+}
+
 async function publishToStorage(): Promise<string> {
   _html = null;
   let html = await getHtml();
@@ -270,10 +313,10 @@ async function verifyInitData(initData: string): Promise<TgUser | null> {
   } catch { return null; }
 }
 
-async function readReceipt(b64: string, mime: string) {
-  const prompt = "На изображении — чек о переводе денег (Payme, Uzum или банк Узбекистана). " + "Извлеки поля и верни ТОЛЬКО JSON, без пояснений и markdown:\n" + '{"amount": число сум без пробелов или null, ' + '"receipt_no": "номер чека/транзакции" или null, ' + '"paid_at": "ISO 8601 дата-время" или null, ' + '"card_last4": "последние 4 цифры карты ПОЛУЧАТЕЛЯ" или null, ' + '"provider": "payme"|"uzum"|"other"|null}';
+async function readReceipt(b64: string, mime: string, ccy = "UZS") {
+  const prompt = receiptPrompt(ccy);
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": AI_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: VISION_MODEL, max_tokens: 400, messages: [{ role: "user", content: [ { type: "image", source: { type: "base64", media_type: mime, data: b64 } }, { type: "text", text: prompt } ] }] }) }).then(x => x.json());
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": AI_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: VISION_MODEL, max_tokens: 500, messages: [{ role: "user", content: [ { type: "image", source: { type: "base64", media_type: mime, data: b64 } }, { type: "text", text: prompt } ] }] }) }).then(x => x.json());
     const txt = (r?.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("").replace(/```json|```/g, "").trim();
     return JSON.parse(txt);
   } catch (_e) { return { amount: null, receipt_no: null, paid_at: null, card_last4: null, provider: null, _error: true }; }
@@ -286,7 +329,8 @@ async function bankMatched(amount: number, orderId: string) {
   return true;
 }
 
-async function notifyAdmin(order: Record<string, any>, v: Record<string, any>, checks: Record<string, boolean>, S: Record<string, any>, imgB64?: string, imgMime?: string) {
+async function notifyAdmin(order: Record<string, any>, v: Record<string, any>, checks: Record<string, boolean>, S: Record<string, any>, imgB64?: string, imgMime?: string,
+  am: { ok: boolean; how: string; usd?: number } = { ok: false, how: "none" }, fx: Record<string, number> = {}) {
   const admin = Number(S.pay_admin_chat ?? 0);
   if (!admin) return;
   const ok = (b: boolean) => b ? "🟢" : "🔴";
@@ -301,10 +345,13 @@ async function notifyAdmin(order: Record<string, any>, v: Record<string, any>, c
     `👤 ${order.owner_name}${order.owner_phone ? " · " + order.owner_phone : ""}\n` +
     `📦 Тариф: <b>${order.tariff_name}</b>\n\n` +
     `💰 <b>Сумма</b>\n` +
-    `   Ожидали: <b>${money(Number(order.amount))}</b> сум\n` +
-    `   В чеке:  <b>${v.amount ? money(Number(v.amount)) : "—"}</b> сум\n\n` +
+    (order.currency === "USD"
+      ? `   Ожидали: <b>${fmtMoney(order.amount, "USD")}</b> ${approxLocal(order.amount, String(order.country || ""), fx)} · ${COUNTRIES[countryOf(String(order.country || "XX"))].name}\n` +
+        `   В чеке:  <b>${receiptAmountText(v).replace(/</g, "&lt;")}</b>${am.how === "approx" && am.usd != null ? " ≈ " + fmtMoney(am.usd, "USD") + " по курсу ЦБ" : ""}\n\n`
+      : `   Ожидали: <b>${money(Number(order.amount))}</b> сум\n` +
+        `   В чеке:  <b>${v.amount ? money(Number(v.amount)) : "—"}</b> сум\n\n`) +
     `🔍 <b>Проверка чека</b>\n` +
-    `${ok(checks.amount)}  сумма\n` +
+    `${am.how === "approx" ? (am.ok ? "🟡" : "🔴") : ok(checks.amount)}  сумма${am.how === "approx" ? " (по курсу, сверьте поступление в $)" : ""}\n` +
     `${ok(checks.receipt)}  № чека <code>${v.receipt_no ?? "—"}</code>\n` +
     `${ok(checks.card)}  карта получателя\n` +
     `${ok(checks.fresh)}  свежий чек\n` +
@@ -362,7 +409,9 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<{ inv
   const { data: ag } = await db.from("agencies").select("id").eq("slug", order.ag_slug).maybeSingle();
   const { data: pf } = await db.from("profiles").select("id").eq("agency_id", ag?.id).eq("role", "agency_owner").limit(1).maybeSingle();
   const paidUntil = new Date(Date.now() + SUB_DAYS * 86400e3).toISOString().slice(0, 10);
-  await db.from("agencies").update({ status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, access_login: email, access_pass: tmp }).eq("id", ag?.id);
+  const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";   // продления — в той же валюте
+  await db.from("agencies").update({ status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, access_login: email, access_pass: tmp,
+    billing_country: oc, billing_currency: currencyOf(oc) }).eq("id", ag?.id);
   const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 8);
   await db.from("agency_invites").insert({ token, agency_id: ag?.id, user_id: pf?.id, login, order_id: order.id, expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() });
   await db.from("orders").update({ status: "provisioned", agency_id: ag?.id, confirmed_by: by, confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", order.id);
@@ -469,13 +518,15 @@ async function renewFulfill(order: Record<string, any>, by = "auto"): Promise<{ 
 async function actInit(u: TgUser) {
   const S = await settings();
   const { data: tariffs } = await db.from("tariffs").select("*").order("sort");
-  const payable = (tariffs ?? []).filter((t: any) => typeof t.price === "number" && t.price > 0).map((t: any) => ({ key: t.key, name: t.name, price: t.price, per: t.per || "мес", popular: !!t.popular, desc: descFromFeatures(t.features), projects_limit: Number(t.limits?.projects || 0) || null }));
+  const payable = (tariffs ?? []).filter((t: any) => typeof t.price === "number" && t.price > 0).map((t: any) => ({ key: t.key, name: t.name, price: t.price,
+    price_usd: t.price_usd ?? null, quarterly_price_usd: t.quarterly_price_usd ?? null, per: t.per || "мес", popular: !!t.popular, desc: descFromFeatures(t.features), projects_limit: Number(t.limits?.projects || 0) || null }));
   const { data: last } = await db.from("orders").select("*").eq("tg_chat_id", u.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   let resume: Record<string, unknown> | null = null;
   if (last && (last.status === "pending" || last.status === "receipt") && new Date(last.expires_at) > new Date()) {
-    resume = { order_id: last.id, amount: last.amount, tail: last.tail, card: S.pay_card, holder: S.pay_holder, slug: last.ag_slug, tariff_name: last.tariff_name, tariff_key: last.tariff_key, base_amount: last.base_amount, status: last.status };
+    resume = { order_id: last.id, amount: last.amount, tail: last.tail, slug: last.ag_slug, tariff_name: last.tariff_name, tariff_key: last.tariff_key, base_amount: last.base_amount, status: last.status,
+      ...payInfo(last, S, last.currency === "USD" ? await getFx() : {}) };
   }
-  const { data: ags } = await db.from("agencies").select("id,name,slug,status,plan,paid_until,mrr,logo_url,created_at,access_login,access_pass").eq("tg_owner_chat", u.id).order("created_at", { ascending: false });
+  const { data: ags } = await db.from("agencies").select("id,name,slug,status,plan,paid_until,mrr,logo_url,created_at,access_login,access_pass,billing_country").eq("tg_owner_chat", u.id).order("created_at", { ascending: false });
   let agencies: unknown[] = [];
   if (ags?.length) {
     const ids = ags.map((a: any) => a.id);
@@ -498,10 +549,13 @@ async function actInit(u: TgUser) {
       tariff_name: tmap[a.plan] || a.plan, paid_until: a.paid_until, days_left: daysLeft(a.paid_until),
       projects_count: pc[a.id] || 0, team_count: tc[a.id] || 0, mrr: mc[a.id] || 0,
       logo_url: a.logo_url || "", access_login: a.access_login || `${a.slug}@${a.slug}.triada.app`, access_pass: a.access_pass || "",
-      plan_options: planOpts[a.id] || [],
+      plan_options: planOpts[a.id] || [], billing_country: a.billing_country || "UZ",
     }));
   }
-  return json({ tariffs: payable, pay: { card: S.pay_card ?? "", holder: S.pay_holder ?? "", host: S.pay_host ?? "", domain: S.domain ?? "detroyd.app" }, user: { name: u.name, username: u.username ?? null }, agencies, resume });
+  const usd = usdEnabled(S, tariffs ?? []);
+  // долларовая касса — внутри pay: страница хранит его в ST.pay, и скрипт mini-usd.js берёт оттуда
+  const billing = { usd, fx: usd ? await getFx() : {}, countries: Object.fromEntries(Object.entries(COUNTRIES).map(([k, c]) => [k, { name: c.name, flag: c.flag, ccy: c.ccy, local: c.local, how: c.how || "" }])) };
+  return json({ tariffs: payable, pay: { card: S.pay_card ?? "", holder: S.pay_holder ?? "", host: S.pay_host ?? "", domain: S.domain ?? "detroyd.app", billing }, user: { name: u.name, username: u.username ?? null }, agencies, resume });
 }
 
 async function actAgency(u: TgUser, body: Record<string, any>) {
@@ -511,10 +565,12 @@ async function actAgency(u: TgUser, body: Record<string, any>) {
     db.from("projects").select("id,name,category,service,health,pct,status,mrr,stages_done,stages_total,logo_url").eq("agency_id", a.id).order("created_at", { ascending: false }),
     db.from("profiles").select("id,full_name,role,role_title,dept,phone,is_pm,avatar_url,color,tg_user_id,tg_username").eq("agency_id", a.id).neq("role", "client").order("is_pm", { ascending: false }),
     db.from("tariffs").select("name").eq("key", a.plan).maybeSingle(),
-    db.from("orders").select("created_at,confirmed_at,tariff_name,amount,status,renew_agency_id").eq("agency_id", a.id).order("created_at", { ascending: false }).limit(20),
+    db.from("orders").select("created_at,confirmed_at,tariff_name,amount,currency,status,renew_agency_id").eq("agency_id", a.id).order("created_at", { ascending: false }).limit(20),
     db.rpc("billing_options", { p_agency_id: a.id }),
   ]);
-  const payments = (pays ?? []).map((o: any) => ({ date: String(o.confirmed_at || o.created_at || "").slice(0, 10), tariff_name: o.tariff_name, amount: o.amount, status: o.status, kind: o.renew_agency_id ? "renew" : "new" }));
+  const payments = (pays ?? []).map((o: any) => ({ date: String(o.confirmed_at || o.created_at || "").slice(0, 10), tariff_name: o.tariff_name,
+    // страница подписывает сумму «сум»; долларовый платёж показываем в названии, а сумму не дублируем
+    ...(o.currency === "USD" ? { amount: null, tariff_name: `${o.tariff_name} · ${fmtMoney(o.amount, "USD")}` } : { amount: o.amount }), status: o.status, kind: o.renew_agency_id ? "renew" : "new" }));
   const sumMrr = (projects ?? []).reduce((s: number, p: any) => s + Number(p.mrr || 0), 0);
   return json({ agency: { id: a.id, name: a.name, login: a.slug, status: a.status, plan: a.plan, tariff_name: t?.name || a.plan, paid_until: a.paid_until, days_left: daysLeft(a.paid_until), mrr: sumMrr, created_at: a.created_at, logo_url: a.logo_url || "", access_login: a.access_login || `${a.slug}@${a.slug}.triada.app`, access_pass: a.access_pass || "", plan_options: planOpts || [] }, projects: projects ?? [], team: team ?? [], payments });
 }
@@ -558,15 +614,19 @@ async function actOrder(u: TgUser, body: Record<string, any>) {
   const slug = await uniqueSlug(base);
   const oname = (String(body.owner_name ?? "").trim().slice(0, 60)) || "Владелец";
   const ophone = String(body.owner_phone ?? "").trim().slice(0, 30);
-  const basePrice = Number(t.price);
-  const { data: amt, error: amtErr } = await db.rpc("next_pay_amount", { p_base: basePrice });
-  if (amtErr || !amt?.[0]) return json({ error: "Не удалось сформировать счёт. Попробуйте через минуту." }, 500);
-  const { amount, tail } = amt[0];
-  const { data: order, error } = await db.from("orders").insert({ tg_chat_id: u.id, tg_user_id: u.id, tg_username: u.username ?? null, tariff_key: t.key, tariff_name: t.name, base_amount: basePrice, amount, tail, ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone, status: "pending", expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString() }).select().single();
-  if (error) return json({ error: "Не удалось создать заказ" }, 500);
+  // страна оплаты: Узбекистан — сумы; остальные — доллары, если долларовая касса включена
+  const S0 = await settings();
+  const usd = usdEnabled(S0, [t]) && payCard(S0, "USD") != null;
+  const country = usd ? countryOf(body.country) : "UZ";
+  const ccy = currencyOf(country);
+  const basePrice = tariffPrice(t, ccy, 1);
+  if (basePrice == null) return json({ error: "Этот тариф пока не продаётся в долларах. Выберите другой." }, 400);
+  const ins = await insertOrderUnique({ tg_chat_id: u.id, tg_user_id: u.id, tg_username: u.username ?? null, tariff_key: t.key, tariff_name: t.name, country,
+    ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone, status: "pending", expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString() }, basePrice, ccy);
+  if (!ins.order) return json({ error: ins.noAmount ? "Не удалось сформировать счёт. Попробуйте через минуту." : "Не удалось создать заказ" }, 500);
+  const order = ins.order, amount = order.amount, tail = order.tail;
   await db.from("tg_sessions").upsert({ chat_id: u.id, step: "wait_pay", order_id: order.id, updated_at: new Date().toISOString(), data: { tariff_key: t.key, tariff_name: t.name, base_amount: basePrice, ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone } });
-  const S = await settings();
-  return json({ order_id: order.id, amount, tail, card: S.pay_card ?? "", holder: S.pay_holder ?? "", slug, tariff_name: t.name });
+  return json({ order_id: order.id, amount, tail, slug, tariff_name: t.name, ...payInfo(order, S0, ccy === "USD" ? await getFx() : {}) });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -596,6 +656,15 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
   const { data: a } = await db.from("agencies").select("*").eq("id", body.agency_id).maybeSingle();
   if (!a || Number(a.tg_owner_chat) !== u.id) return json({ error: "Нет доступа к агентству" }, 403);
 
+  // страна оплаты: владелец может сменить её здесь же (Узбекистан — сумы, остальные — доллары)
+  const S0 = await settings();
+  if (body.country && countryOf(body.country) !== (a.billing_country || "UZ") && (countryOf(body.country) === "UZ" || payCard(S0, "USD"))) {
+    const cc = countryOf(body.country);
+    await db.from("agencies").update({ billing_country: cc, billing_currency: currencyOf(cc) }).eq("id", a.id);
+    a.billing_country = cc; a.billing_currency = currencyOf(cc);
+  }
+  const ccy = a.billing_currency === "USD" && payCard(S0, "USD") ? "USD" : "UZS";
+
   const targetKey = String(body.tariff_key || a.plan);
   const { data: t } = await db.from("tariffs").select("*").eq("key", targetKey).maybeSingle();
   if (!t || typeof t.price !== "number" || t.price <= 0) return json({ error: "Тариф не найден или требует индивидуального договора. Свяжитесь с DETROYD." }, 400);
@@ -619,11 +688,8 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
   // Разрешаем месяц (1) или квартал (3). Другие значения приводим к 1.
   const rawMonths = Number(body.months) || 1;
   const months = (rawMonths === 3) ? 3 : 1;
-  const isQuarter = (months === 3 && t.quarterly_price != null);
-  const basePrice = isQuarter ? Number(t.quarterly_price) : (Number(t.price) * months);
-  const { data: amt, error: amtErr } = await db.rpc("next_pay_amount", { p_base: basePrice });
-  if (amtErr || !amt?.[0]) return json({ error: "Не удалось сформировать счёт. Попробуйте через минуту." }, 500);
-  const { amount, tail } = amt[0];
+  const basePrice = tariffPrice(t, ccy, months);
+  if (basePrice == null) return json({ error: "Этот тариф пока не продаётся в долларах. Выберите другой или напишите в DETROYD." }, 400);
 
   // 4. Создаём pay_intent (триггер валидатора применится ещё раз — двойная защита)
   let intentId: string | null = null;
@@ -631,7 +697,7 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
     const { data: intent, error: intentErr } = await db.from("pay_intents").insert({
       code: nano10(), agency_id: a.id, kind,
       from_tariff_key: a.plan, target_tariff_key: targetKey,
-      months, amount_expected: basePrice, status: "claimed", claimed_at: new Date().toISOString(),
+      months, amount_expected: basePrice, currency: ccy, status: "claimed", claimed_at: new Date().toISOString(),
     }).select().single();
     if (intentErr) throw intentErr;
     intentId = intent.id;
@@ -640,14 +706,16 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
   }
 
   // 5. Order → линкуем с pay_intent
-  const { data: order, error } = await db.from("orders").insert({
+  const ins = await insertOrderUnique({
     tg_chat_id: u.id, tg_user_id: u.id, tg_username: u.username ?? null,
-    tariff_key: t.key, tariff_name: t.name, base_amount: basePrice, amount, tail,
+    tariff_key: t.key, tariff_name: t.name,
     ag_name: a.name, ag_slug: a.slug, owner_name: a.owner_name ?? "Владелец", owner_phone: "",
     status: "pending", renew_agency_id: a.id, agency_id: a.id, pay_intent_id: intentId,
+    country: ccy === "USD" ? countryOf(a.billing_country || "XX") : "UZ",
     expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString(),
-  }).select().single();
-  if (error) return json({ error: "Не удалось создать заказ: " + error.message }, 500);
+  }, basePrice, ccy);
+  if (!ins.order) return json({ error: ins.noAmount ? "Не удалось сформировать счёт. Попробуйте через минуту." : "Не удалось создать заказ" }, 500);
+  const order = ins.order, amount = order.amount, tail = order.tail;
 
   // 6. Линкуем order с intent
   if (intentId) await db.from("pay_intents").update({ order_id: order.id }).eq("id", intentId);
@@ -657,7 +725,8 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
   // days_reset — сколько дней текущего тарифа сгорит при смене (для честного предупреждения в UI).
   const dLeft = daysLeft(a.paid_until);
   const daysReset = (kind !== "renew" && dLeft != null && dLeft > 0) ? dLeft : 0;
-  return json({ order_id: order.id, amount, tail, card: S.pay_card ?? "", holder: S.pay_holder ?? "", slug: a.slug, tariff_name: t.name, renew: true, kind, months, days_reset: daysReset });
+  return json({ order_id: order.id, amount, tail, slug: a.slug, tariff_name: t.name, renew: true, kind, months, days_reset: daysReset,
+    ...payInfo(order, S, ccy === "USD" ? await getFx() : {}) });
 }
 
 async function actReceipt(u: TgUser, body: Record<string, any>) {
@@ -673,23 +742,27 @@ async function actReceipt(u: TgUser, body: Record<string, any>) {
   const m = raw.match(/^data:(image\/(?:jpeg|png|webp|gif))/i);
   if (m) mime = m[1].toLowerCase();
   else if (body.mime && /^image\/(jpeg|png|webp|gif)$/i.test(body.mime)) mime = String(body.mime).toLowerCase();
-  const vision = await readReceipt(b64, mime);
+  const ccy = order.currency === "USD" ? "USD" : "UZS";
+  const vision = await readReceipt(b64, mime, ccy);
   const S = await settings();
-  const wantLast4 = String(S.pay_card ?? "").replace(/\D/g, "").slice(-4);
-  const checks = { amount: vision.amount != null && Math.abs(Number(vision.amount) - Number(order.amount)) < 1, receipt: !!vision.receipt_no, card: !wantLast4 || !vision.card_last4 || vision.card_last4 === wantLast4, fresh: !vision.paid_at || (Date.now() - new Date(vision.paid_at).getTime()) < RECEIPT_MAX_AGE_H * 3600e3, after: !vision.paid_at || new Date(vision.paid_at) >= new Date(new Date(order.created_at).getTime() - 3600e3) };
+  const fx = ccy === "USD" ? await getFx() : {};
+  const am = amountCheck(order, vision, fx);   // сумы — до сума; доллары — до цента или по курсу ЦБ ±3% (решает человек)
+  const wantLast4 = String((payCard(S, ccy) || { card: "" }).card).replace(/\D/g, "").slice(-4);
+  const checks = { amount: am.ok && am.how === "exact", receipt: !!vision.receipt_no, card: !wantLast4 || !vision.card_last4 || vision.card_last4 === wantLast4, fresh: !vision.paid_at || (Date.now() - new Date(vision.paid_at).getTime()) < RECEIPT_MAX_AGE_H * 3600e3, after: !vision.paid_at || new Date(vision.paid_at) >= new Date(new Date(order.created_at).getTime() - 3600e3) };
   let dup = false;
   if (vision.receipt_no) { const { data: seen } = await db.from("payment_receipts").select("id").eq("receipt_no", vision.receipt_no).maybeSingle(); dup = !!seen; }
   const allOk = checks.amount && checks.receipt && checks.card && checks.fresh && checks.after && !dup;
   const verdict = dup ? "rejected" : allOk ? "auto_ok" : "needs_review";
-  await db.from("payment_receipts").insert({ order_id: order.id, receipt_no: vision.receipt_no ?? null, amount: vision.amount ?? null, paid_at: vision.paid_at ?? null, card_last4: vision.card_last4 ?? null, provider: vision.provider ?? null, tg_file_id: null, raw: { ...vision, source: "miniapp" }, checks: { ...checks, duplicate: dup }, verdict });
+  await db.from("payment_receipts").insert({ order_id: order.id, receipt_no: vision.receipt_no ?? null, amount: vision.amount ?? null, currency: vision.currency ?? null, paid_at: vision.paid_at ?? null, card_last4: vision.card_last4 ?? null, provider: vision.provider ?? null, tg_file_id: null, raw: { ...vision, source: "miniapp" }, checks: { ...checks, amount_how: am.how, amount_usd: am.usd ?? null, duplicate: dup }, verdict });
   if (dup) return json({ verdict: "rejected", message: "Этот чек уже был использован. Если это ошибка — напишите в поддержку." });
   await db.from("orders").update({ status: "receipt", updated_at: new Date().toISOString() }).eq("id", order.id);
-  const bankConfirmed = allOk && await bankMatched(Number(order.amount), order.id);
+  // SMS банка приходят только по карте в сумах — долларовый платёж всегда подтверждает человек
+  const bankConfirmed = allOk && ccy === "UZS" && await bankMatched(Number(order.amount), order.id);
   if (allOk && bankConfirmed) {
     if (order.renew_agency_id) { const rn = await renewFulfill(order, "auto"); if (rn) return json({ verdict: "renewed", ...rn }); return json({ verdict: "error", message: "Оплата принята, но продление не выполнилось. Мы уже разбираемся." }); }
     const prov = await provision(order, "auto"); if (prov) return json({ verdict: "provisioned", ...prov }); return json({ verdict: "error", message: "Оплата принята, но кабинет не создался. Мы уже разбираемся." });
   }
-  await notifyAdmin(order, vision, checks, S, b64, mime);
+  await notifyAdmin(order, vision, checks, S, b64, mime, am, fx);
   return allOk ? json({ verdict: "auto_ok", message: "Чек принят и сходится. Проверяем поступление — доступ придёт в течение нескольких минут прямо в этот чат." }) : json({ verdict: "needs_review", message: "Чек принят и передан на проверку. Мы свяжемся с вами, доступ придёт в этот чат." });
 }
 
@@ -726,7 +799,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET") {
     const url = new URL(req.url);
     if (keyOk(url.searchParams.get("publish"))) return new Response(await publishToStorage(), { headers: JSON_H });
-    const html = await getHtml();
+    const html = withUsdScript(await getHtml(), await getUsdScript());
     return new Response(html, { headers: { "Content-Type": "text/HTML; charset=utf-8", "Cache-Control": "public, max-age=60", "Access-Control-Allow-Origin": "*" } });
   }
   if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
