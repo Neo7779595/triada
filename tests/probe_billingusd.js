@@ -19,7 +19,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const CORE = { key: 'dtr_core', name: 'DTR CORE', price: 249000, quarterly_price: 498000, price_usd: 20, quarterly_price_usd: 40 };
   const PRO = { key: 'dtr_pro', name: 'DTR PRO', price: 299000, quarterly_price: 598000, price_usd: null, quarterly_price_usd: null };
   const FX = { UZS: 12000, KZT: 500, KGS: 87.5, TJS: 10 };
-  const S = { pay_card: '8600 1234 5678 9012', pay_holder: 'ISMOILOV A.', pay_card_usd: '4169 5858 0000 7777', pay_holder_usd: 'NUR-ISLAM ISMOILOV' };
+  const S = { pay_card: '8600 1234 5678 9012', pay_holder: 'MIRANSHAH', pay_card_usd: '4169 5858 0000 7777', pay_holder_usd: 'NUR-ISLAM' };
   const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   console.log('[Ц] цены и суммы');
@@ -42,10 +42,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('без цен в долларах долларовой кассы нет, даже с Visa', !M.usdEnabled(S, [PRO]));
   ok('Visa и цена в долларах — касса включена', M.usdEnabled(S, [PRO, CORE]));
   const uz = M.payLines({ amount: 249437, tail: 437, currency: 'UZS' }, S, {}, esc);
-  ok('счёт в сумах — слово в слово прежний', uz === 'Сумма — <code>249 437</code> сум\nКарта — <code>8600 1234 5678 9012</code>\nПолучатель — ISMOILOV A.\nПоследние цифры — <b>437</b>, по ним платёж найдётся автоматически', uz);
+  ok('счёт в сумах — слово в слово прежний', uz === 'Сумма — <code>249 437</code> сум\nКарта — <code>8600 1234 5678 9012</code>\nПолучатель — MIRANSHAH\nПоследние цифры — <b>437</b>, по ним платёж найдётся автоматически', uz);
   const kz = M.payLines({ amount: 20.37, tail: 37, currency: 'USD', country: 'KZ' }, S, FX, esc);
   ok('счёт в долларах для Казахстана: $20.37 ≈ 10 185 ₸, Visa, имя латиницей, «37 ¢», как перевести из Kaspi',
-    kz.startsWith('Сумма — <code>$20.37</code> ≈ 10 185 ₸\nКарта Visa — <code>4169 5858 0000 7777</code>\nПолучатель — <code>NUR-ISLAM ISMOILOV</code>\nПоследние цифры — <b>37 ¢</b>')
+    kz.startsWith('Сумма — <code>$20.37</code> ≈ 10 185 ₸\nКарта Visa — <code>4169 5858 0000 7777</code>\nПолучатель — <code>NUR-ISLAM</code>\nПоследние цифры — <b>37 ¢</b>')
       && /Kaspi: Переводы → Международные переводы → на карту Visa/.test(kz) && /Переведите ровно \$20\.37/.test(kz), kz);
   const tj = M.payLines({ amount: 9.05, tail: 5, currency: 'USD', country: 'TJ' }, S, FX, esc);
   ok('Таджикистан: «≈ 91 смн», «05 ¢», Alif', /\$9\.05<\/code> ≈ 91 смн/.test(tj) && /<b>05 ¢<\/b>/.test(tj) && /Alif/.test(tj), tj);
@@ -67,6 +67,24 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     M.receiptAmountText({ amount: 10300, currency: 'KZT' }) === '10 300 ₸' && M.receiptAmountText({ amount: 20.37, currency: 'USD' }) === '$20.37' && M.receiptAmountText({ amount: 249437 }) === '249 437 сум');
   ok('распознавание чека в сумах — прежняя подсказка (Payme, Uzum, банк Узбекистана); в долларах — Kaspi, MBANK, Alif и валюта суммы',
     /Payme, Uzum или банк Узбекистана/.test(M.receiptPrompt('UZS')) && /Kaspi, MBANK/.test(M.receiptPrompt('USD')) && /"currency"/.test(M.receiptPrompt('USD')));
+
+  console.log('\n[З] заказ с уникальной суммой (orders.mjs)');
+  ok('долларовая касса не включается от цены в $ только у скрытого тарифа (sort ≥ 99)',
+    !M.usdEnabled(S, [{ ...CORE, price_usd: null, quarterly_price_usd: null }, { key: 'x', price: 1, price_usd: 5, quarterly_price_usd: 10, sort: 120 }])
+      && M.usdEnabled(S, [{ ...CORE, sort: 4 }]));
+  const O = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-pay', 'orders.mjs')).href);
+  const log = []; let busy = 1;
+  const fakeDb = {
+    rpc: async (fn, a) => { log.push(['rpc', fn, a.p_currency]); return { data: [{ amount: busy > 0 ? 20.37 : 20.81, tail: busy > 0 ? 37 : 81 }], error: null }; },
+    from: () => { const st = {}; const api = {
+      update(r) { st.op = 'update'; st.row = r; return api; }, insert(r) { st.op = 'insert'; st.row = r; return api; },
+      eq(k, v) { (st.f = st.f || []).push(k + '=' + v); return api; }, select() { return api; },
+      single: async () => { log.push(['insert', st.row.amount]); if (busy-- > 0) return { data: null, error: { code: '23505' } }; return { data: { id: 'o1', ...st.row }, error: null }; },
+      then(res) { log.push(['update', st.row.status, (st.f || []).join('&')]); return Promise.resolve({ error: null }).then(res); } }; return api; } };
+  const r = await O.insertOrderUnique(fakeDb, { tg_user_id: 7, tariff_key: 'dtr_core' }, 20, 'USD');
+  ok('прежний неоплаченный счёт того же человека закрыт до выдачи суммы', JSON.stringify(log[0]) === JSON.stringify(['update', 'expired', 'tg_user_id=7&status=pending']), log[0]);
+  ok('сумма $20.37 уже ждёт оплаты (23505) — вторая попытка берёт $20.81; база $20, валюта USD',
+    r.order && r.order.amount === 20.81 && r.order.base_amount === 20 && r.order.currency === 'USD' && log.filter(x => x[0] === 'insert').length === 2, { r, log });
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   process.exit(fail ? 1 : 0);

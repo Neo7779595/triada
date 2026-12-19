@@ -1,10 +1,10 @@
 /* ═══ Долларовая касса мини-приложения ═══
    Страница мини-приложения живёт в хранилище (app/mini.html); функция mini дописывает этот скрипт
-   перед </body>. Он ничего не меняет, пока владелец не включил доллары (карта Visa и цены в $ в админке):
+   перед </body> (MINI_USD_JS — исходный текст функции ниже; модуль импортируется, поэтому едет вместе с функцией). Он ничего не меняет, пока владелец не включил доллары (карта Visa и цены в $ в админке):
    тогда над тарифами появляется выбор страны, а для Казахстана, Кыргызстана, Таджикистана и других стран
    цены, счёт и подсказка «как перевести» — в долларах, с «≈ в вашей валюте» по курсу ЦБ.
    Узбекистан платит в сумах ровно как раньше. Сумму счёта считает сервер — здесь только показ. */
-(function () {
+function miniUsd() {
   "use strict";
   if (typeof ST === "undefined" || typeof renderTariffs !== "function" || typeof renderPay !== "function") return;
 
@@ -130,4 +130,27 @@
     if (first) first.nodeValue = "USD · " + (d.approx ? d.approx + " · " : "");
     if (mini) mini.textContent = (d.how ? d.how + " " : "") + "Переведите ровно $" + amt + " — центы помогают узнать ваш платёж. Сфотографируйте чек — остальное сделаем мы.";
   };
-})();
+
+  /* История платежей агентства: страница подписывает сумму «сум», поэтому долларовый платёж сервер
+     отдаёт без amount, а с amount_text («$20.37») — его и ставим в начало строки. */
+  if (typeof renderAgency === "function") {
+    orig.renderAgency = renderAgency;
+    renderAgency = function (d) {
+      orig.renderAgency.apply(this, arguments);
+      var pms = (d && d.payments) || [];
+      if (!pms.some(function (p) { return p && p.amount_text; })) return;
+      var card = null;
+      Array.prototype.forEach.call(document.querySelectorAll("#agencyBody .sec"), function (sec) {
+        if (/^История платежей/.test(sec.textContent)) card = sec.nextElementSibling;
+      });
+      if (!card) return;
+      var rows = card.querySelectorAll(".kv");
+      pms.forEach(function (p, i) {
+        var v = p && p.amount_text && rows[i] ? rows[i].querySelector(".v") : null;
+        if (v) v.insertBefore(document.createTextNode(p.amount_text + " "), v.firstChild);
+      });
+    };
+  }
+}
+
+export const MINI_USD_JS = "(" + miniUsd.toString() + ")();";

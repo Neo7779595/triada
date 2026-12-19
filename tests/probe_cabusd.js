@@ -32,13 +32,18 @@ const OPTS = (ccy, cc) => [opt(TARIFFS[0], 'renew', true, ccy, cc), opt(TARIFFS[
   await page.evaluate((T) => {
     window.__calls = [];
     window.__fx = { day: '2026-12-19', UZS: 12000, KZT: 500, KGS: 87.5, TJS: 10, usd: true };
+    window.__intents = []; window.__opts = [];
     const q = (table) => { const st = { table, op: 'select', filters: [] };
+      const out = () => st.op === 'insert' ? { ...st.row, id: 'new', currency: window.__agCcy || 'UZS', amount_expected: 0 }
+        : (st.op === 'select' && table === 'tariffs') ? window.__tariffs : (st.op === 'select' && table === 'pay_intents') ? window.__intents : null;
       const api = { select() { return api; }, eq(k, v) { st.filters.push([k, v]); return api; }, lt() { return api; }, order() { return api; },
-        update(r) { st.op = 'update'; st.row = r; return api; },
-        then(res, rej) { window.__calls.push(st); return Promise.resolve({ data: table === 'tariffs' && st.op === 'select' ? window.__tariffs : null, error: null }).then(res, rej); } };
+        in() { return api; }, gt() { return api; }, single() { return api; },
+        update(r) { st.op = 'update'; st.row = r; return api; }, insert(r) { st.op = 'insert'; st.row = r; return api; },
+        then(res, rej) { window.__calls.push(st); return Promise.resolve({ data: out(), error: null }).then(res, rej); } };
       return api; };
     window.SB = { from: q, rpc: (fn, args) => { window.__calls.push({ rpc: fn, args });
-      return Promise.resolve(fn === 'billing_fx' ? { data: window.__fx, error: null } : { data: null, error: null }); } };
+      const data = fn === 'billing_fx' ? window.__fx : fn === 'billing_options' ? window.__opts : null;
+      return Promise.resolve({ data, error: null }); } };
     window.__tariffs = T;
     window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG', agencyPlan: 'dtr_core', agencyPaidUntil: null };
     window.tMe = () => window.__me; window.toast = m => { window.__toast = m; };
@@ -111,11 +116,11 @@ const OPTS = (ccy, cc) => [opt(TARIFFS[0], 'renew', true, ccy, cc), opt(TARIFFS[
   {
     const m = await page.evaluate(() => {
       const cur = TARIFFS.find(t => t.key === 'dtr_core'), pro = TARIFFS.find(t => t.key === 'dtr_pro');
-      _agShowRenewModal(cur, { code: 'abc1234567', id: 'i1', months: 3, currency: 'USD', amount_expected: 40.37 }, 3);
+      _agShowRenewModal(cur, { code: 'abc1234567', id: 'i1', months: 3, currency: 'USD', amount_expected: 40 }, 3);
       const rn = { pr: document.querySelector('#ov-pd2 .ag-rn-pr').textContent, btn: document.querySelector('#ov-pd2 .modal-f .btn-add').textContent,
         save: (document.querySelector('#ov-pd2 .ag-up-save') || {}).textContent };
       pd2Close();
-      _agShowUpgradeModal(cur, pro, { code: 'abc1234568', id: 'i2', months: 1, currency: 'USD', amount_expected: 25.12 }, { reason: 'upgrade', months: 1 });
+      _agShowUpgradeModal(cur, pro, { code: 'abc1234568', id: 'i2', months: 1, currency: 'USD', amount_expected: 25 }, { reason: 'upgrade', months: 1 });
       const up = { prs: Array.from(document.querySelectorAll('#ov-pd2 .ag-up-pr')).map(x => x.textContent), btn: document.querySelector('#ov-pd2 .modal-f .btn-add').textContent };
       pd2Close();
       _agShowRenewModal(cur, { code: 'abc1234569', id: 'i3', months: 1, currency: 'UZS', amount_expected: 249000 }, 1);
@@ -127,16 +132,38 @@ const OPTS = (ccy, cc) => [opt(TARIFFS[0], 'renew', true, ccy, cc), opt(TARIFFS[
       pd2Close();
       return { rn, up, old };
     });
-    ok('продление на квартал в долларах: «$40.37 · квартал», кнопка «Оплатить в боте · $40.37», экономия $20',
-      sp(m.rn.pr) === '$40.37 · квартал · 3 мес' && sp(m.rn.btn) === 'Оплатить в боте · $40.37' && /экономия \$20$/.test(sp(m.rn.save)), m.rn);
-    ok('переход на PRO в долларах: «$20 /мес» → «$25 /мес», к оплате ровно $25.12',
-      sp(m.up.prs[0]) === '$20 /мес' && sp(m.up.prs[1]) === '$25 /мес' && sp(m.up.btn) === 'Оплатить в боте · $25.12 · 1 мес', m.up);
+    ok('продление на квартал в долларах (код на $40 от базы): «$40 · квартал», кнопка «Оплатить в боте · $40», экономия $20',
+      sp(m.rn.pr) === '$40 · квартал · 3 мес' && sp(m.rn.btn) === 'Оплатить в боте · $40' && /экономия \$20$/.test(sp(m.rn.save)), m.rn);
+    ok('переход на PRO в долларах: «$20 /мес» → «$25 /мес», к оплате $25',
+      sp(m.up.prs[0]) === '$20 /мес' && sp(m.up.prs[1]) === '$25 /мес' && sp(m.up.btn) === 'Оплатить в боте · $25 · 1 мес', m.up);
     ok('счёт в сумах: «Оплатить в боте · 249 000 сум»; квартал PRO — «598 000 сум /квартал», «Оплатить в боте · 598 000 сум · квартал (3 мес)»',
       sp(m.old.btn) === 'Оплатить в боте · 249 000 сум' && sp(m.old.up[1]) === '598 000 сум /квартал' && sp(m.old.upBtn) === 'Оплатить в боте · 598 000 сум · квартал (3 мес)', m.old);
     ok('в окнах оплаты «сум» не повторяется дважды (раньше было «249 000 сум сум/мес»)', !/сум\s+сум/.test(sp(m.old.all)), sp(m.old.all).match(/.{20}сум\s+сум.{10}/));
     const e = await page.evaluate(() => [_agFriendlyBillingError('BILLING_NO_PRICE: тариф dtr_studio не продаётся в USD'),
       _agFriendlyBillingError('BILLING_TARIFF_UNAVAILABLE: тариф недоступен для оплаты'), _agFriendlyBillingError('BILLING_FORBIDDEN')]);
     ok('ошибки базы — человеческими словами', /не продаётся в вашей валюте/.test(e[0]) && /недоступен для покупки/.test(e[1]) && /Нет доступа к оплате/.test(e[2]), e);
+  }
+
+  console.log('\n[Д] повторный код оплаты — только в валюте агентства');
+  {
+    const d = await page.evaluate(async (o) => {
+      window.__opts = o; window.__agCcy = 'USD';
+      delete window['__agPO_AG']; window._agPPOpts = null;                   // витрину не открывали — как по кнопке «Продлить»
+      window.__intents = [{ id: 'old', code: 'olduzs0001', kind: 'renew', target_tariff_key: 'dtr_core', months: 1, currency: 'UZS', status: 'created' }];
+      window.__calls.length = 0;
+      const a = await _agCreatePayIntent('renew', null, 1);
+      const ins1 = window.__calls.filter(c => c.op === 'insert').length;
+      window.__intents = [{ id: 'oldusd', code: 'oldusd0001', kind: 'renew', target_tariff_key: 'dtr_core', months: 1, currency: 'USD', status: 'created' }];
+      window.__calls.length = 0;
+      const b = await _agCreatePayIntent('renew', null, 1);
+      const ins2 = window.__calls.filter(c => c.op === 'insert').length;
+      return { a: a && a.id, ins1, b: b && b.id, ins2 };
+    }, OPTS('USD', 'KZ'));
+    ok('агентство платит в долларах: старый код в сумах не берём — создаём новый', d.ins1 === 1 && d.a === 'new', d);
+    ok('код в долларах на тот же тариф и срок — берём его, новый не создаём', d.ins2 === 0 && d.b === 'oldusd', d);
+    const am = await page.evaluate(() => ({ o: buOrderAmt({ currency: 'USD', amount: 20.37 }), uz: buOrderAmt({ currency: 'UZS', amount: 249437 }),
+      r1: buReceiptAmt({ amount: 10300, currency: 'KZT' }), r2: buReceiptAmt({ amount: 20.37, currency: 'USD' }), r3: buReceiptAmt({ amount: 249437, currency: 'UZS' }) }));
+    ok('админка: заказ «$20.37», чек «10 300 ₸» и «$20.37»; сумы — прежним форматом', am.o === '$20.37' && am.uz === null && am.r1 === '10 300 ₸' && am.r2 === '$20.37' && am.r3 === null, am);
   }
 
   console.log('\n[А] админка · цены в долларах');
@@ -152,13 +179,21 @@ const OPTS = (ccy, cc) => [opt(TARIFFS[0], 'renew', true, ccy, cc), opt(TARIFFS[
     ok('две продаваемые строки (скрытый тариф не показан), имя тарифа — текстом, CORE: $20 / $40',
       a.rows === 2 && !a.img && a.m === '20' && a.q === '40' && sp(a.d) === '249 000 сум · квартал 498 000 сум', a);
     const bad = await page.evaluate(async () => { window.__calls.length = 0;
-      document.querySelector('input[data-bu-key="dtr_pro"][data-bu-f="m"]').value = '25.555';
-      await buAdminSavePrices(); return { toast: window.__toast, writes: window.__calls.filter(c => c.op === 'update').length }; });
+      document.querySelector('#__bu input[data-bu-key="dtr_pro"][data-bu-f="m"]').value = '25.555';
+      await buAdminSavePrices(document.querySelector('#__bu .bu-adm-save')); return { toast: window.__toast, writes: window.__calls.filter(c => c.op === 'update').length }; });
     ok('«25.555» — не цена: ничего не пишем, объясняем', bad.writes === 0 && /до центов/.test(bad.toast || ''), bad);
+    const cents = await page.evaluate(async () => { window.__calls.length = 0;
+      document.querySelector('#__bu input[data-bu-key="dtr_pro"][data-bu-f="m"]').value = '19.99';
+      document.querySelector('#__bu input[data-bu-key="dtr_pro"][data-bu-f="q"]').value = '39,95';
+      await buAdminSavePrices(document.querySelector('#__bu .bu-adm-save'));
+      return { toast: window.__toast, row: (window.__calls.find(c => c.op === 'update' && c.filters[0][1] === 'dtr_pro') || {}).row }; });
+    ok('цена с центами: $19.99 в месяц и «39,95» за квартал сохраняются как 19.99 и 39.95',
+      cents.row && cents.row.price_usd === 19.99 && cents.row.quarterly_price_usd === 39.95, cents);
     const good = await page.evaluate(async () => { window.__calls.length = 0;
-      document.querySelector('input[data-bu-key="dtr_pro"][data-bu-f="m"]').value = '25';
-      document.querySelector('input[data-bu-key="dtr_core"][data-bu-f="m"]').value = '';
-      await buAdminSavePrices();
+      document.querySelector('#__bu input[data-bu-key="dtr_pro"][data-bu-f="m"]').value = '25';
+      document.querySelector('#__bu input[data-bu-key="dtr_pro"][data-bu-f="q"]').value = '';
+      document.querySelector('#__bu input[data-bu-key="dtr_core"][data-bu-f="m"]').value = '';
+      await buAdminSavePrices(document.querySelector('#__bu .bu-adm-save'));
       return window.__calls.filter(c => c.op === 'update').map(c => ({ key: c.filters[0][1], row: c.row })); });
     const g = Object.fromEntries(good.map(x => [x.key, x.row]));
     ok('PRO $25 без квартала → квартал $50 (2 месяца, как в сумах); CORE очищен → не продаётся в $ (и квартал тоже)',

@@ -74,9 +74,10 @@ export function payCard(S, ccy) {
   }
   return { card: String(s.pay_card || "").trim() || "карта не настроена", holder: String(s.pay_holder || "").trim() };
 }
-/* Доллары доступны: есть Visa и хотя бы один тариф с ценой в долларах. */
+/* Доллары доступны: есть Visa и хотя бы один продаваемый тариф (sort < 99) с ценой в долларах —
+   то же правило, что billing_usd_on() в базе. */
 export function usdEnabled(S, tariffs) {
-  return !!payCard(S, "USD") && (tariffs || []).some((t) => tariffPrice(t, "USD") != null);
+  return !!payCard(S, "USD") && (tariffs || []).some((t) => (t.sort == null || Number(t.sort) < 99) && tariffPrice(t, "USD") != null);
 }
 
 /* Строки «Сумма / Карта / Получатель / как перевести» для счёта в боте (HTML Telegram). */

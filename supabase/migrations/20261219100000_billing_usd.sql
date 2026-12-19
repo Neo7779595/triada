@@ -26,13 +26,17 @@ alter table public.tariffs add column if not exists price_usd numeric(10,2), add
 alter table public.tariffs drop constraint if exists tariffs_usd_positive;
 alter table public.tariffs add constraint tariffs_usd_positive
   check ((price_usd is null or price_usd > 0) and (quarterly_price_usd is null or quarterly_price_usd > 0));
+-- Цена в $ — всегда парой «месяц + квартал»: иначе экран (квартал = 2 месяца) и счёт (3 месяца) разошлись бы.
+alter table public.tariffs drop constraint if exists tariffs_usd_quarter;
+alter table public.tariffs add constraint tariffs_usd_quarter check (price_usd is null or quarterly_price_usd is not null);
 
 -- ── 2. Страна и валюта оплаты агентства: Узбекистан — сумы, остальные — доллары ──
 alter table public.agencies add column if not exists billing_country text not null default 'UZ',
   add column if not exists billing_currency text not null default 'UZS';
 grant select (billing_country, billing_currency), update (billing_country, billing_currency) on public.agencies to anon, authenticated;   -- как остальные колонки (20261211050000)
 -- Охранник агентства (20261211050000) пускает владельца только к логотипу, реквизитам, баннеру и цвету.
--- Страну оплаты владелец выбирает сам — добавляем её; пару страна–валюта держит check ниже.
+-- Страну оплаты меняют только через billing_set_country (там проверка права и того, что доллары включены):
+-- функция ставит на время своей правки метку billing.country_change, и охранник пропускает эти две колонки.
 create or replace function public.agencies_owner_guard() returns trigger
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare
@@ -45,7 +49,8 @@ begin
   select string_agg(n.key, ', ' order by n.key) into bad
   from jsonb_each(to_jsonb(new)) n join jsonb_each(to_jsonb(old)) o using (key)
   where n.value is distinct from o.value
-    and n.key not in ('logo_url', 'requisites', 'tg_banner_url', 'accent', 'billing_country', 'billing_currency');
+    and n.key not in ('logo_url', 'requisites', 'tg_banner_url', 'accent')
+    and not (n.key in ('billing_country', 'billing_currency') and coalesce(current_setting('billing.country_change', true), '') = 'on');
   if bad is not null then
     raise exception 'agency_field_locked: %', bad using errcode = '42501';
   end if;
@@ -90,9 +95,23 @@ language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare
   v_price numeric; v_status text; a record; t record;
 begin
-  if public.billing_is_service() or coalesce(public.is_super(), false) then
-    -- служба (бот) и владелец платформы пишут как раньше; валюту без суммы досчитываем
+  if coalesce(public.is_super(), false) then
     NEW.currency := coalesce(NEW.currency, 'UZS');
+    if NEW.amount_expected is null and NEW.target_tariff_key is not null then
+      NEW.amount_expected := public.billing_price(NEW.target_tariff_key, NEW.months, NEW.currency);
+    end if;
+    return NEW;
+  end if;
+  if public.billing_is_service() then
+    -- служба (бот, мини-приложение) пишет как раньше; валюту без суммы досчитываем.
+    -- Скрытый (sort ≥ 99) или пробный тариф — только тот, что уже стоит у агентства.
+    NEW.currency := coalesce(NEW.currency, 'UZS');
+    if tg_op = 'INSERT' and NEW.target_tariff_key is not null and exists (
+         select 1 from public.tariffs tt where tt.key = NEW.target_tariff_key
+            and (coalesce(tt.sort, 0) >= 99 or coalesce((tt.limits->>'is_trial')::boolean, false))
+            and tt.key is distinct from (select ag.plan from public.agencies ag where ag.id = NEW.agency_id)) then
+      raise exception 'BILLING_TARIFF_UNAVAILABLE: тариф недоступен для оплаты' using errcode = 'check_violation';
+    end if;
     if NEW.amount_expected is null and NEW.target_tariff_key is not null then
       NEW.amount_expected := public.billing_price(NEW.target_tariff_key, NEW.months, NEW.currency);
     end if;
@@ -168,8 +187,14 @@ begin
   if not public.can_manage_billing() then
     raise exception 'BILLING_FORBIDDEN: страну оплаты меняет владелец или сотрудник с правом на оплату' using errcode = 'insufficient_privilege';
   end if;
+  -- в доллары — только когда долларовая касса включена (Visa и цены в $), иначе платить было бы нечем
+  if c <> 'UZ' and not public.billing_usd_on() then
+    raise exception 'BILLING_COUNTRY: оплата в долларах пока недоступна' using errcode = 'check_violation';
+  end if;
+  perform set_config('billing.country_change', 'on', true);
   update public.agencies set billing_country = c, billing_currency = case when c = 'UZ' then 'UZS' else 'USD' end
    where id = public.my_agency();
+  perform set_config('billing.country_change', '', true);
   return case when c = 'UZ' then 'UZS' else 'USD' end;
 end $$;
 revoke all on function public.billing_set_country(text) from public, anon;
@@ -230,7 +255,8 @@ language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare v_active int; v_cur_plan text; v_country text; v_ccy text;
 begin
   -- чужое агентство не показываем: раньше по любому id отдавались его тариф и число проектов
-  if not (public.billing_is_service() or coalesce(public.is_super(), false) or coalesce(p_agency_id = public.my_agency(), false)) then
+  if not (public.billing_is_service() or coalesce(public.is_super(), false)
+          or (coalesce(p_agency_id = public.my_agency(), false) and public.can_manage_billing())) then
     raise exception 'BILLING_FORBIDDEN: варианты тарифа — только для своего агентства' using errcode = 'insufficient_privilege';
   end if;
   select a.plan, a.billing_country, a.billing_currency into v_cur_plan, v_country, v_ccy from public.agencies a where a.id = p_agency_id;
@@ -261,9 +287,22 @@ begin
     t.quarterly_price, t.quarterly_bonus_months, coalesce((t.limits->>'is_trial')::boolean, false), t.features,
     t.price_usd, t.quarterly_price_usd, coalesce(v_country, 'UZ'), coalesce(v_ccy, 'UZS')
   from public.tariffs t
+  where coalesce(t.sort, 0) < 99 or t.key = v_cur_plan          -- скрытые тарифы видит только тот, у кого такой стоит
   order by t.sort nulls last, t.price nulls last;
 end $$;
 revoke all on function public.billing_options(uuid) from public, anon;
 grant execute on function public.billing_options(uuid) to authenticated, service_role;
+
+-- ── 10. Коды оплаты видит тот, кто оплачивает: владелец, директор, сотрудник с правом на оплату ──
+-- Раньше код с суммой видел любой профиль агентства, включая клиента.
+drop policy if exists pay_intents_agency_read on public.pay_intents;
+create policy pay_intents_agency_read on public.pay_intents for select
+  using (((agency_id = (select public.my_agency())) and public.can_manage_billing()) or (select public.is_super()));
+
+-- ── 11. Коды, созданные до этой миграции, кабинет мог записать с любой суммой — неоплаченные с суммой
+-- не по тарифу закрываем (бот теперь всё равно выставляет счёт по цене тарифа). ──
+update public.pay_intents pi set status = 'expired'
+ where pi.status = 'created'
+   and pi.amount_expected is distinct from public.billing_price(pi.target_tariff_key, pi.months, pi.currency);
 
 commit;

@@ -755,10 +755,9 @@ button{font-family:inherit}
 .bu-cc button.on span{color:var(--accent)}
 #rg-country{margin:0 0 14px}
 .rg-tf.bu-off{opacity:.45;cursor:not-allowed}
-.bu-row{margin-top:-6px}
-.bu-note{margin:-4px 0 14px;font-size:var(--fs-1);color:var(--txt-3)}
-.bu-adm-in{display:flex;gap:6px}
-.bu-adm-in .set-inp{width:92px}
+.bu-note{margin:0 0 14px;font-size:var(--fs-1);color:var(--txt-3)}
+.bu-adm-in{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:190px}
+.bu-adm-in .set-inp{width:100%;min-width:0}
 .bu-adm-save{margin-top:14px;width:100%}
 .bu-adm-note{margin-top:12px;font-size:var(--fs-1);color:var(--txt-3);line-height:1.5}
 .rg-per-thumb{position:absolute;left:0;top:4px;bottom:4px;width:0;border-radius:8px;z-index:0;pointer-events:none;
@@ -19536,9 +19535,9 @@ function buApprox(usd, country, fx){
 }
 /* Строка выбора страны. fn — имя глобальной функции, которой уйдёт код страны (литерал из кода). */
 function buPickerHTML(cur, fn){
-  return '<div class="bu-cc" role="radiogroup" aria-label="Страна оплаты">'+Object.keys(BU_COUNTRIES).map(k => {
+  return '<div class="bu-cc" role="group" aria-label="Страна оплаты">'+Object.keys(BU_COUNTRIES).map(k => {
     const c = BU_COUNTRIES[k];
-    return '<button type="button" role="radio" aria-checked="'+(k===cur)+'" class="'+(k===cur?'on':'')+'" onclick="'+fn+'(\''+k+'\')">'
+    return '<button type="button" aria-pressed="'+(k===cur)+'" class="'+(k===cur?'on':'')+'" onclick="'+fn+'(\''+k+'\')">'
       +c.flag+' '+escH(c.name)+'<span>'+(c.ccy==='USD'?'$':'сум')+'</span></button>';
   }).join('')+'</div>';
 }
@@ -19593,18 +19592,20 @@ function buAdminCardHTML(tariffs){
       +'<div class="d">'+buNum(t.price,'UZS')+' сум · квартал '+buNum(t.quarterly_price!=null?t.quarterly_price:t.price*2,'UZS')+' сум</div></div>'
       +'<div class="bu-adm-in"><input class="set-inp" inputmode="decimal" data-bu-key="'+escH(t.key)+'" data-bu-f="m" value="'+escH(t.price_usd!=null?t.price_usd:'')+'" placeholder="$ / мес">'
       +'<input class="set-inp" inputmode="decimal" data-bu-key="'+escH(t.key)+'" data-bu-f="q" value="'+escH(t.quarterly_price_usd!=null?t.quarterly_price_usd:'')+'" placeholder="$ / квартал"></div></div>').join('')
-    +'<button class="btn-add bu-adm-save" onclick="buAdminSavePrices()">Сохранить цены в долларах</button>'
+    +'<button class="btn-add bu-adm-save" onclick="buAdminSavePrices(this)">Сохранить цены в долларах</button>'
     +'<div class="bu-adm-note">Пусто — тариф в долларах не продаётся. Держите цену близкой к цене в сумах по курсу: страну агентство выбирает само. '
     +'Касса в долларах включится, когда заданы карта Visa (в «Реквизитах») и хотя бы одна цена.</div>'
     +'</div></div>';
 }
-async function buAdminSavePrices(){
-  const ins = Array.from(document.querySelectorAll('input[data-bu-key]'));
+async function buAdminSavePrices(btn){
+  const box = (btn && btn.closest && btn.closest('.card')) || document;        // только поля этой карточки
+  const ins = Array.from(box.querySelectorAll('input[data-bu-key]'));
   const by = {};
   for(const el of ins){
     const raw = el.value.trim().replace(',', '.');
+    /* проверяем сам ввод, а не v*100: 19.99*100 в плавающей точке — не целое */
+    if(raw!=='' && !(/^\d{1,5}(\.\d{1,2})?$/.test(raw) && Number(raw)>0)){ toast('Цена в долларах — число больше нуля, до центов: '+raw); el.focus(); return; }
     const v = raw==='' ? null : Number(raw);
-    if(v!==null && !(v>0 && v<100000 && Math.round(v*100)===v*100)){ toast('Цена в долларах — число больше нуля, до центов: '+raw); el.focus(); return; }
     const k = el.dataset.buKey; by[k] = by[k] || {};
     by[k][el.dataset.buF==='q' ? 'quarterly_price_usd' : 'price_usd'] = v;
   }
@@ -19643,7 +19644,7 @@ function _agFriendlyBillingError(msg){
   if(/BILLING_NO_PRICE/.test(s)) return 'Этот тариф пока не продаётся в вашей валюте. Выберите другой или напишите в DETROYD.';
   if(/BILLING_TARIFF_UNAVAILABLE/.test(s)) return 'Этот тариф сейчас недоступен для покупки. Выберите другой.';
   if(/BILLING_FORBIDDEN/.test(s)) return 'Нет доступа к оплате. Владелец может включить галочку «Оплаты и тарифы» в вашей карточке сотрудника.';
-  if(/BILLING_COUNTRY/.test(s)) return 'Не удалось сменить страну оплаты. Попробуйте ещё раз.';
+  if(/BILLING_COUNTRY/.test(s)) return /недоступна/.test(s) ? 'Оплата в долларах пока недоступна — платите в сумах или напишите в DETROYD.' : 'Эта страна оплаты не поддерживается.';
   return s;
 }
 async function _agCreatePayIntent(kind, targetKey, months){
@@ -19670,8 +19671,9 @@ async function _agCreatePayIntent(kind, targetKey, months){
       .in('status',['created','claimed'])
       .gt('expires_at',new Date().toISOString());
     if(existing && existing.length){
-      /* та же валюта: агентство могло сменить страну оплаты, старый счёт в другой валюте не годится */
-      const ccy = buAgencyCcy();
+      /* та же валюта: агентство могло сменить страну оплаты (здесь, в боте или мини-приложении) —
+         старый счёт в другой валюте не годится. Валюта — из billing_options (кэш 60 с), не из витрины. */
+      const ccy = buAgencyCcy(await _agLoadPlanOptions());
       const match=existing.find(x => x.target_tariff_key===targetFinal && (x.months||1)===months && (x.currency||'UZS')===ccy);
       if(match) return match;
     }
@@ -20044,7 +20046,8 @@ function _regShowBotLinkFallback(url){
    (её теперь никто не открывает, но на всякий случай). */
 function _regRedirectBot(tariffKey){
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
-  const url = bot + '?start=' + buStartArg(tariffKey);
+  /* витрина цены показывает в сумах и страну не спрашивает — страну спросит бот */
+  const url = bot + '?start=t_' + encodeURIComponent(tariffKey);
   window.open(url, '_blank', 'noopener');
 }
 /* Экспорт для inline onclick */
@@ -20220,7 +20223,7 @@ function _agShowTariffsPage(opts){
           <button role="tab" class="${isQ?'on':''}" onclick="_agSetPPPeriod('quarter')">Квартал<span class="tf-tog-bonus">+1 МЕС</span></button>
         </div>
       </div>
-      ${(!isPublic && (buState.usd || usd)) ? `<div class="tf-tog-row bu-row"><span class="tf-tog-lbl">Страна оплаты:</span>${buPickerHTML(buAgencyCountry(window._agPPOpts), 'buAgencySetCountry')}</div>
+      ${(!isPublic && (buState.usd || usd)) ? `<div class="tf-tog-row"><span class="tf-tog-lbl">Страна оплаты:</span>${buPickerHTML(buAgencyCountry(window._agPPOpts), 'buAgencySetCountry')}</div>
         ${usd ? `<div class="bu-note">Оплата в долларах на карту Visa${buApprox(1, buAgencyCountry(window._agPPOpts)) ? ' · $1 '+escH(buApprox(1, buAgencyCountry(window._agPPOpts))) : ''}. Реквизиты и чек — в боте.</div>` : ''}` : ''}
 
       ${(!isPublic && dLeft!=null && dLeft>0) ? `
@@ -20409,7 +20412,7 @@ function _agShowUpgradeModal(cur, tgt, intent, ctx){
   const tgtShown = (isQuarter && tgt && tgt.quarterly_price!=null) ? _agFmtMoney(tgt.quarterly_price)
                  : _agFmtMoney(tgt.price);
   let totalStr = tgtTotal!=null ? _agFmtMoney(tgtTotal) : '—';
-  /* счёт в долларах: суммы — из цен в $, итог — ровно тот, что посчитала база для этого счёта */
+  /* счёт в долларах: суммы — из цен в $, итог — цена из кода оплаты (её считает база); центы-«хвост» добавит бот */
   const usd = intent && intent.currency==='USD';
   let unitShown = unit, curShownX = curShown, tgtShownX = tgtShown;
   if(usd){
@@ -20487,7 +20490,7 @@ function _agShowRenewModal(cur, intent, months){
   const totalAmount = (isQuarter && cur && cur.quarterly_price!=null) ? Number(cur.quarterly_price)
                      : (cur && cur.price!=null ? Number(cur.price)*months : null);
   const usd = intent && intent.currency==='USD';
-  /* счёт в долларах — ровно та сумма, что посчитала база */
+  /* счёт в долларах — цена из кода оплаты (её считает база); центы-«хвост» добавит бот */
   const pr = usd ? buNum(intent.amount_expected!=null ? intent.amount_expected : buPrice(cur, months, 'USD'), 'USD')
                  : (totalAmount!=null ? _agFmtMoney(totalAmount) : '—');
   const periodLbl = isQuarter ? 'квартал · 3 мес' : (months===1?'1 мес':months+' мес');
@@ -68173,7 +68176,7 @@ function renderPayments(){
           <input class="set-inp" id="pr-card-usd" style="width:190px" value="${esc(S.pay_card_usd||'')}" placeholder="4169 0000 0000 0000"></div>
         <div class="set-row"><div class="si"><div class="t">Получатель Visa латиницей</div>
           <div class="d">Как на карте — Kaspi и банки требуют имя латиницей</div></div>
-          <input class="set-inp" id="pr-holder-usd" style="width:190px" value="${esc(S.pay_holder_usd||'')}" placeholder="NUR-ISLAM ISMOILOV"></div>
+          <input class="set-inp" id="pr-holder-usd" style="width:190px" value="${esc(S.pay_holder_usd||'')}" placeholder="NUR-ISLAM"></div>
         <div class="set-row"><div class="si"><div class="t">Chat ID для модерации</div>
           <div class="d">Куда бот шлёт чеки на подтверждение. Узнать: @userinfobot</div></div>
           <input class="set-inp" id="pr-admin" style="width:190px" value="${esc(S.pay_admin_chat||'')}" placeholder="123456789"></div>

@@ -17,6 +17,7 @@ const BOT     = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const AI_KEY  = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
+import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
 import { COUNTRIES, countryOf, currencyOf, fmtMoney, approxLocal, tariffPrice, payCard, usdEnabled,
   payLines, receiptPrompt, amountCheck, receiptAmountText } from "./money.mjs";
 const VISION_MODEL = Deno.env.get("VISION_MODEL") || "claude-sonnet-5";
@@ -170,21 +171,8 @@ async function askCountry(chat_id: number, tariffKey = "") {
   await send(chat_id, "<b>Где вы платите?</b>\nУзбекистан — в сумах на карту Humo/Uzcard. Остальные страны — в долларах на карту Visa, ваш банк сам пересчитает.", kb(rows));
 }
 
-// Заказ с уникальной суммой. Одна сумма не может ждать оплаты дважды (индекс orders_active_amount_uniq):
-// если два счёта в одну секунду получили одну сумму, второй берёт новую — до трёх попыток.
-async function insertOrderUnique(row: Record<string, unknown>, base: number, ccy: string) {
-  let last: unknown = null;
-  for (let i = 0; i < 3; i++) {
-    const { data: amt, error: amtErr } = await db.rpc("next_pay_amount_ccy", { p_base: base, p_currency: ccy });
-    if (amtErr || !amt?.[0]) return { order: null, error: amtErr ?? "no amount" };
-    const { amount, tail } = amt[0];
-    const { data: order, error } = await db.from("orders").insert({ ...row, base_amount: base, amount, tail, currency: ccy }).select().single();
-    if (!error && order) return { order, error: null };
-    last = error;
-    if (String((error as { code?: string })?.code) !== "23505") break;
-  }
-  return { order: null, error: last };
-}
+// Заказ с уникальной суммой — общий с мини-приложением (orders.mjs).
+const insertOrderUnique = (row: Record<string, unknown>, base: number, ccy: string) => insertOrderUniqueDb(db, row, base, ccy);
 
 // ───────────────────────── Сессия диалога ─────────────────────────
 async function getSess(chat_id: number) {
@@ -363,8 +351,9 @@ async function start(chat_id: number) {
 }
 
 async function pickTariff(chat_id: number, key: string, country?: string) {
-  const { data: t } = await db.from("tariffs").select("*").eq("key", key).maybeSingle();
-  if (!t || typeof t.price !== "number" || t.price <= 0) {
+  // продаются только видимые (sort < 99) и не пробные тарифы: callback_data от Telegram может быть любым
+  const { data: t } = await db.from("tariffs").select("*").eq("key", key).lt("sort", 99).maybeSingle();
+  if (!t || typeof t.price !== "number" || t.price <= 0 || t.limits?.is_trial) {
     await send(chat_id, "<b>Тариф не найден</b>\n\nНаберите /start, чтобы выбрать тариф заново.");
     return;
   }
@@ -372,7 +361,7 @@ async function pickTariff(chat_id: number, key: string, country?: string) {
   let cc = country;
   if (!cc) { const s0 = await getSess(chat_id); cc = (s0.data as Record<string, string> | null)?.country || ""; }
   const S0 = await settings();
-  const { data: all } = await db.from("tariffs").select("price_usd").not("price_usd", "is", null).limit(1);
+  const { data: all } = await db.from("tariffs").select("price_usd,sort").not("price_usd", "is", null).lt("sort", 99).limit(1);
   const usd = usdEnabled(S0, all ?? []);
   if (usd && !cc) { await askCountry(chat_id, t.key); return; }
   cc = usd ? countryOf(cc) : "UZ";
@@ -546,17 +535,22 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
     return true;
   }
 
-  // 4. Order с уникальным tail'ом (тот же next_pay_amount RPC, что и makeOrder)
+  // скрытый (sort ≥ 99) или пробный тариф — только продление того, что уже стоит у агентства
+  if ((Number(t.sort ?? 0) >= 99 || t.limits?.is_trial) && t.key !== ag.plan) {
+    await send(chat_id, "<b>Тариф недоступен</b>\nЭтот тариф не продаётся. Откройте «Изменить тариф» в кабинете и выберите другой.");
+    return true;
+  }
+
+  // 4. Order с уникальным «хвостом». Сумма — цена тарифа по правилу базы (billing_price: месяц × месяцы,
+  //    квартал — квартальная цена) в валюте кода. Число из кода не берём: коды, созданные до миграции
+  //    billing_usd, кабинет мог записать с любой суммой — счёт по ним был бы дешевле тарифа.
   const months = Math.max(1, Math.min(12, Number(intent.months) || 1));
-  // ★ Правильная база: приоритет — amount_expected из intent (кабинет уже посчитал квартальный
-  //   бонус, скидки за upgrade и т.п.). Fallback на t.price * months — только для legacy intent-ов
-  //   без amount_expected. Иначе бот выставляет счёт на 3×monthly, а кабинет обещал 2×monthly (bug).
-  const rawExpected = Number(intent.amount_expected);
-  const base = (Number.isFinite(rawExpected) && rawExpected > 0)
-    ? rawExpected
-    : Number(t.price) * months;
-  // сумму кода посчитала база (триггер trg_pay_intents_amount), валюта — там же
   const ccy = intent.currency === "USD" ? "USD" : "UZS";
+  const base = tariffPrice(t, ccy, months);
+  if (base == null) {
+    await send(chat_id, "<b>Тариф недоступен</b>\nЭтот тариф пока не продаётся в долларах. Выберите другой в кабинете или напишите в DETROYD.");
+    return true;
+  }
   if (ccy === "USD" && !payCard(await settings(), "USD")) {
     await send(chat_id, "<b>Оплата в долларах пока недоступна</b>\nКарта для оплаты из-за рубежа ещё не настроена.\n\nНапишите в DETROYD — поможем оплатить.");
     return true;
@@ -768,12 +762,12 @@ async function notifyAdmin(order: Record<string, unknown>, v: Record<string, unk
   const amountMark = am.how === "approx" ? (am.ok ? "≈" : "✗") : mark(checks.amount);
   await send(admin,
     `<b>Платёж на проверку</b>\n` +
-    `Агентство «${order.ag_name}» (<code>${order.ag_slug}</code>) — тариф ${order.tariff_name}` + HR +
-    `Владелец — ${order.owner_name}, ${order.owner_phone}\n` +
+    `Агентство «${escH(order.ag_name)}» (<code>${escH(order.ag_slug)}</code>) — тариф ${escH(order.tariff_name)}` + HR +
+    `Владелец — ${escH(order.owner_name)}, ${escH(order.owner_phone)}\n` +
     `Ожидаем — ${want}\n` +
     `В чеке — ${got}\n` +
-    `Чек № — <code>${v.receipt_no ?? "—"}</code>\n` +
-    `Время — ${v.paid_at ?? "—"}\n` +
+    `Чек № — <code>${escH(v.receipt_no ?? "—")}</code>\n` +
+    `Время — ${escH(v.paid_at ?? "—")}\n` +
     `Проверки — ${amountMark} сумма, ${mark(checks.receipt)} номер чека, ${mark(checks.card)} карта, ${mark(checks.fresh)} свежесть` + HR +
     (isUsd ? `Сверьте поступление на Visa в долларах и подтвердите.` : `Сверьте поступление в банке и подтвердите.`),
     kb([[

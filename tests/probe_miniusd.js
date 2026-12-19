@@ -1,7 +1,8 @@
-/* probe_miniusd — мини-приложение Telegram: выбор страны и цены в долларах (supabase/functions/mini/mini-usd.js).
+/* probe_miniusd — мини-приложение Telegram: выбор страны и цены в долларах (supabase/functions/mini/mini-usd.mjs).
 
    Страница мини-приложения живёт в хранилище; ниже — её кусок, переписанный с боевой страницы
-   слово в слово (тарифы, форма, экран оплаты, call). Функция mini дописывает скрипт перед </body> (inject.mjs).
+   слово в слово (тарифы, форма, экран оплаты, call, история платежей в renderAgency); у renewFor и renderAgency
+   оставлено только то, что касается денег (выбор тарифа продления, строки истории). Функция mini дописывает скрипт перед </body> (inject.mjs).
 
    На бумаге: CORE — 249 000 сум или $20; PRO — 299 000 сум, цены в долларах нет. Курс: $1 = 500 ₸.
    $20 × 500 = 10 000 ₸. Счёт $20.37: хвост — 37 центов, «≈ 10 185 ₸» считает сервер.
@@ -22,6 +23,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"></head><body>
 <div class="card amt"><div class="lbl">К оплате</div><div class="big" id="amtBig">0</div><div class="cur">сум · <span id="tariffLbl"></span></div><div class="warn">⚠️ Сумма уникальна — по ней система опознаёт ваш платёж. Не округляйте.</div></div>
 <div id="amtPlain"></div><button id="copyAmt"></button><div id="cardNo"></div><button id="copyCard"></button><div id="cardHolder"></div>
 <div class="mini">Оплатите через Payme, Uzum или банк, сфотографируйте чек — остальное сделаем мы.</div></section>
+<section id="s-agency"><div id="agencyBody"></div></section>
 <script>
 const tg = null;
 const ICONS=['◆'];
@@ -30,6 +32,14 @@ const ST = { tariffs:[], pay:{}, user:null, agencies:[], sel:null, order:null, r
 const SENT=[];
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function money(n){ return Math.round(+n).toLocaleString('ru-RU').replace(/,/g,' '); }
+function fmtDMY(d){ return String(d||'').split('-').reverse().join('.'); }
+function payStatus(s){ const m={provisioned:['ok','оплачено'],receipt:['warn','на проверке'],pending:['mut','ожидает'],rejected:['bad','отклонён']}; const x=m[s]||['mut',s||'—']; return \`<span class="pill \${x[0]}">\${esc(x[1])}</span>\`; }
+function renewFor(id){ ST.renew=id; ST.sel=null; renderTariffs(); }
+function renderAgency(d){ const a=d.agency; const body=$('#agencyBody'); let h='';
+  const pms=d.payments||[];
+  if(pms.length){ h+='<div class="sec">История платежей · '+pms.length+'</div><div class="card">'; pms.forEach(pm=>{ h+=\`<div class="kv"><span class="k">\${fmtDMY(pm.date)} · \${pm.kind==='renew'?'Продление':'Оформление'}</span><span class="v">\${pm.amount?money(pm.amount)+' сум ':''}\${payStatus(pm.status)}</span></div>\`; }); h+='</div>'; }
+  h+='<div class="foot">DETROYD · '+esc(a.name)+'</div>';
+  body.innerHTML=h; }
 function selectTariff(key,el){ ST.sel=ST.tariffs.find(t=>t.key===key); }
 async function call(action, extra={}){ SENT.push({action, ...extra}); return {}; }
 function renderTariffs(){ const box=$('#tariffList'); box.innerHTML='';
@@ -52,7 +62,7 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, price_usd: 
 (async () => {
   const dir = path.join(__dirname, '..', 'supabase', 'functions', 'mini');
   const { withUsdScript } = await import(pathToFileURL(path.join(dir, 'inject.mjs')).href);
-  const JS = fs.readFileSync(path.join(dir, 'mini-usd.js'), 'utf8');
+  const { MINI_USD_JS: JS } = await import(pathToFileURL(path.join(dir, 'mini-usd.mjs')).href);
 
   console.log('[В] скрипт в страницу');
   const inj = withUsdScript('<html><body><p>x</p></body></html>', 'var a="</script>";');
@@ -65,7 +75,7 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, price_usd: 
     const p = await b.newPage();
     const errs = []; p.on('pageerror', e => errs.push(String(e)));
     await p.setContent(withJs ? withUsdScript(PAGE, JS) : PAGE);
-    await p.evaluate(([t, bl, ag]) => { ST.tariffs = t; ST.pay = { card: '8600 1234 5678 9012', holder: 'ISMOILOV A.', billing: bl }; ST.agencies = ag || []; renderTariffs(); }, [TARIFFS, billing, agencies]);
+    await p.evaluate(([t, bl, ag]) => { ST.tariffs = t; ST.pay = { card: '8600 1234 5678 9012', holder: 'MIRANSHAH', billing: bl }; ST.agencies = ag || []; renderTariffs(); }, [TARIFFS, billing, agencies]);
     return { p, errs };
   };
   const OFF = { usd: false, fx: {}, countries: COUNTRIES };
@@ -82,7 +92,7 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, price_usd: 
     await on.p.evaluate(() => { ST.sel = ST.tariffs[0]; afterFormShow(); call('order', { tariff_key: 'dtr_core' }); });
     ok('заказ из Узбекистана: в форме «249 000 сум/мес», серверу уходит страна UZ',
       sp(await on.p.$eval('#formSub', e => e.textContent)) === 'Тариф «DTR CORE» · 249 000 сум/мес' && (await on.p.evaluate(() => SENT[0].country)) === 'UZ');
-    await on.p.evaluate(() => renderPay({ amount: 249437, tail: 437, card: '8600 1234 5678 9012', holder: 'ISMOILOV A.', slug: 'detroyd', currency: 'UZS' }));
+    await on.p.evaluate(() => renderPay({ amount: 249437, tail: 437, card: '8600 1234 5678 9012', holder: 'MIRANSHAH', slug: 'detroyd', currency: 'UZS' }));
     const pay = await on.p.evaluate(() => ({ big: $('#amtBig').innerHTML, cur: $('#s-pay .cur').firstChild.nodeValue, mini: $('#s-pay .mini').textContent }));
     ok('счёт в сумах как раньше: «249 <хвост>437</хвост>», «сум · », подсказка про Payme и Uzum',
       sp(pay.big) === '249 <span class="tail">437</span>' && pay.cur === 'сум · ' && pay.mini.startsWith('Оплатите через Payme, Uzum'), pay);
@@ -104,14 +114,14 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, price_usd: 
     ok('форма: «Тариф «DTR CORE» · $20/мес ≈ 10 000 ₸», серверу уходит страна KZ',
       (await p.$eval('#formSub', e => e.textContent)) === 'Тариф «DTR CORE» · $20/мес ≈ 10 000 ₸' && (await p.evaluate(() => SENT[SENT.length - 1].country)) === 'KZ',
       await p.$eval('#formSub', e => e.textContent));
-    await p.evaluate(() => renderPay({ amount: 20.37, tail: 37, card: '4169 5858 0000 7777', holder: 'NUR-ISLAM ISMOILOV', slug: 'detroyd', currency: 'USD', country: 'KZ',
+    await p.evaluate(() => renderPay({ amount: 20.37, tail: 37, card: '4169 5858 0000 7777', holder: 'NUR-ISLAM', slug: 'detroyd', currency: 'USD', country: 'KZ',
       approx: '≈ 10 185 ₸', how: 'Kaspi: Переводы → Международные переводы → на карту Visa.' }));
     const pay = await p.evaluate(() => ({ big: $('#amtBig').innerHTML, plain: $('#amtPlain').textContent, copy: $('#copyAmt').dataset.copy,
       cur: $('#s-pay .cur').firstChild.nodeValue, mini: $('#s-pay .mini').textContent, card: $('#cardNo').textContent, holder: $('#cardHolder').textContent }));
     ok('счёт: «$20.<хвост>37</хвост>», к копированию «20.37», рядом «USD · ≈ 10 185 ₸ · »',
       pay.big === '$20.<span class="tail">37</span>' && pay.plain === '$20.37' && pay.copy === '20.37' && pay.cur === 'USD · ≈ 10 185 ₸ · ', pay);
     ok('карта Visa и имя латиницей — от сервера; подсказка Kaspi и «ровно $20.37»',
-      pay.card === '4169 5858 0000 7777' && pay.holder === 'Получатель · NUR-ISLAM ISMOILOV' && pay.mini.startsWith('Kaspi:') && pay.mini.includes('ровно $20.37'), pay);
+      pay.card === '4169 5858 0000 7777' && pay.holder === 'Получатель · NUR-ISLAM' && pay.mini.startsWith('Kaspi:') && pay.mini.includes('ровно $20.37'), pay);
     await p.evaluate(() => renderPay({ amount: 249437, tail: 437, card: '8600', currency: 'UZS' }));
     ok('следующий счёт в сумах — снова «сум · » и подсказка про Payme',
       (await p.evaluate(() => $('#s-pay .cur').firstChild.nodeValue === 'сум · ' && $('#s-pay .mini').textContent.startsWith('Оплатите через Payme'))));
@@ -123,12 +133,17 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, price_usd: 
   console.log('\n[П] продление агентства');
   {
     const { p, errs } = await open(true, ON, [{ id: 'a-1', name: 'DeTroyd Smart', billing_country: 'KZ' }]);
-    await p.evaluate(() => { ST.renew = 'a-1'; renderTariffs(); call('renew', { agency_id: 'a-1', tariff_key: 'dtr_core' }); });
+    await p.evaluate(() => { renewFor('a-1'); call('renew', { agency_id: 'a-1', tariff_key: 'dtr_core' }); });
     const r1 = await p.evaluate(() => ({ pr: $('#tariffList .pr').textContent, sent: SENT[SENT.length - 1] }));
     ok('агентство платит из Казахстана: цены в $, серверу страну не навязываем (он знает её сам)', r1.pr === '$20/ мес · ≈ 10 000 ₸' && !('country' in r1.sent), r1);
     await p.click('#usdCountry button[data-cc="TJ"]');
     await p.evaluate(() => call('renew', { agency_id: 'a-1', tariff_key: 'dtr_core' }));
     ok('сменили страну на Таджикистан — она уходит с продлением', (await p.evaluate(() => SENT[SENT.length - 1].country)) === 'TJ');
+    const hist = await p.evaluate(() => { renderAgency({ agency: { name: 'DeTroyd Smart' }, payments: [
+      { date: '2026-12-19', kind: 'renew', amount: null, amount_text: '$20.37', status: 'provisioned' },
+      { date: '2026-11-19', kind: 'renew', amount: 249437, status: 'provisioned' }] });
+      return Array.from(document.querySelectorAll('#agencyBody .kv .v')).map(v => v.textContent); });
+    ok('история платежей: «$20.37 оплачено» и прежнее «249 437 сум оплачено»', hist[0] === '$20.37 оплачено' && sp(hist[1]) === '249 437 сум оплачено', hist);
     ok('страница без ошибок', !errs.length, errs);
   }
   await b.close();

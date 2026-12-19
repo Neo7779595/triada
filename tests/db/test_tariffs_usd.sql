@@ -81,8 +81,17 @@ select tbu('сотрудник без права на оплату код не �
 select tbu('сотрудник без права на оплату страну не меняет',
   pg_temp.err($q$select billing_set_country('KZ')$q$) like '%BILLING_FORBIDDEN%');
 
--- страна оплаты — от лица кабинета, через охранника агентства
+select tbu('сотрудник без права на оплату варианты тарифа не получает',
+  pg_temp.err($q$select * from billing_options('a1000000-0000-0000-0000-0000000000e7')$q$) like '%BILLING_FORBIDDEN%');
+select tbu('сотрудник без права на оплату коды оплаты агентства не видит', (select count(*) = 0 from pay_intents));
+
+-- страна оплаты — от лица кабинета, через billing_set_country
 select pg_temp.as_('00000000-0000-0000-0000-00000000e7f3');
+select tbu('пока долларовая касса выключена (нет карты Visa) — перейти на доллары нельзя',
+  pg_temp.err($q$select billing_set_country('KZ')$q$) like '%BILLING_COUNTRY%');
+reset role;
+update platform_settings set data = data || '{"pay_card_usd":"4169 5858 0000 7777"}' where id = 1;
+set role authenticated;
 select tbu('сотрудник с правом на оплату выбирает Казахстан — валюта агентства USD', billing_set_country('kz') = 'USD');
 select pg_temp.as_('00000000-0000-0000-0000-00000000e7f1');
 select tbu('у агентства теперь KZ / USD', (select billing_country = 'KZ' and billing_currency = 'USD' from agencies where id = 'a1000000-0000-0000-0000-0000000000e7'));
@@ -99,11 +108,16 @@ select tbu('варианты тарифа своего агентства — CO
      from billing_options('a1000000-0000-0000-0000-0000000000e7') where key in ('dtr_core', 'dtr_pro')));
 select tbu('варианты тарифа чужого агентства — отказ',
   pg_temp.err($q$select * from billing_options('a1000000-0000-0000-0000-0000000000e9')$q$) like '%BILLING_FORBIDDEN%');
-update agencies set billing_country = 'UZ', billing_currency = 'UZS' where id = 'a1000000-0000-0000-0000-0000000000e7';
-select tbu('владелец сам возвращает Узбекистан правкой агентства — охранник пускает', (select billing_currency = 'UZS' from agencies where id = 'a1000000-0000-0000-0000-0000000000e7'));
+select tbu('скрытый тариф в вариантах не показан', (select count(*) = 0 from billing_options('a1000000-0000-0000-0000-0000000000e7') where key = 'dtr_hidden'));
+select tbu('правкой агентства страну не поменять — только через billing_set_country (там проверки)',
+  pg_temp.err($q$update agencies set billing_country = 'UZ', billing_currency = 'UZS' where id = 'a1000000-0000-0000-0000-0000000000e7'$q$) like '%agency_field_locked%');
+select billing_set_country('UZ') \gset
+select tbu('владелец возвращает Узбекистан — у агентства снова сумы',
+  (select billing_country = 'UZ' and billing_currency = 'UZS' from agencies where id = 'a1000000-0000-0000-0000-0000000000e7'));
 select tbu('а название агентства охранник по-прежнему не даёт',
   pg_temp.err($q$update agencies set name = 'X' where id = 'a1000000-0000-0000-0000-0000000000e7'$q$) like '%agency_field_locked%');
 reset role;
+select set_config('request.jwt.claims', '', false);
 select tbu('страна и валюта всегда в паре: KZ с сумами база не примет',
   pg_temp.err($q$update agencies set billing_country = 'KZ', billing_currency = 'UZS' where id = 'a1000000-0000-0000-0000-0000000000e9'$q$) like '%agencies_billing_country_ok%');
 
@@ -118,6 +132,8 @@ reset role;
 -- бот (service_role) пишет код как раньше: свою сумму и статус
 select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 set role service_role;
+select tbu('и бот не продаст скрытый тариф агентству, у которого он не стоит',
+  pg_temp.err($q$insert into pay_intents (code, agency_id, kind, target_tariff_key, status) values ('e7bot00009', 'a1000000-0000-0000-0000-0000000000e9', 'upgrade', 'dtr_hidden', 'claimed')$q$) like '%BILLING_TARIFF_UNAVAILABLE%');
 insert into pay_intents (code, agency_id, kind, target_tariff_key, amount_expected, months, status)
   values ('e7bot00001', 'a1000000-0000-0000-0000-0000000000e9', 'renew', 'dtr_core', 498000, 3, 'claimed');
 update pay_intents set status = 'paid', paid_at = now() where code = 'e7bot00001';
@@ -132,6 +148,9 @@ set role anon;
 select tbu('курсы видны и до входа: $1 = 12 000 сум = 500 ₸ = 87,2727 сом = 10 смн',
   (select (j->>'UZS')::numeric = 12000 and (j->>'KZT')::numeric = 500 and (j->>'KGS')::numeric = 87.2727 and (j->>'TJS')::numeric = 10 from (select billing_fx() j) x),
   (select billing_fx()::text));
+reset role;
+update platform_settings set data = data - 'pay_card_usd' where id = 1;
+set role anon;
 select tbu('долларовая касса выключена, пока в настройках нет карты Visa (цены в $ уже есть)',
   (select (billing_fx()->>'usd')::boolean = false), (select billing_fx()::text));
 reset role;
@@ -146,6 +165,8 @@ set role anon;
 select tbu('карта есть, но ни у одного тарифа нет цены в $ — касса выключена', (select (billing_fx()->>'usd')::boolean = false));
 reset role;
 update tariffs set price_usd = 20, quarterly_price_usd = 40 where key = 'dtr_core';
+select tbu('цена в $ без квартальной не сохраняется — экран и счёт не разойдутся',
+  pg_temp.err($q$update tariffs set price_usd = 25 where key = 'dtr_pro'$q$) like '%tariffs_usd_quarter%');
 select set_config('request.jwt.claims', '', false);
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
