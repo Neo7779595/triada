@@ -8,6 +8,7 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin; end if;
+  alter role service_role bypassrls;   -- как в Supabase: ключ службы проходит мимо политик RLS
 end $$;
 
 create schema if not exists auth;
@@ -575,3 +576,117 @@ create policy tappr_client_decide on public.task_approvals for update
 create policy tappr_own_update on public.task_approvals for update using (sent_by = (select auth.uid())) with check (sent_by = (select auth.uid()));
 create trigger trg_tappr_guard before update on public.task_approvals for each row execute function public.tappr_guard();
 create trigger trg_tappr_apply after update on public.task_approvals for each row execute function public.tappr_apply();
+-- ─── Биллинг — как в боевой базе (сверено 2026-12-19): тарифы, заказы бота, коды оплаты из кабинета ───
+alter table public.projects add column if not exists status text;
+alter table public.agencies add column if not exists owner_name text, add column if not exists status text;
+create or replace function public.project_is_active(p_status text) returns boolean language sql immutable parallel safe
+  set search_path to 'pg_catalog', 'public' as $$ select coalesce($1,'') not in ('done','archived','closed') $$;
+-- настройки платформы (карта для оплаты и др.): как в боевой базе 2026-12-19 — одна строка id=1
+create table if not exists public.platform_settings (id smallint primary key default 1, data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now());
+alter table public.platform_settings enable row level security;
+drop policy if exists ps_read on public.platform_settings;
+create policy ps_read on public.platform_settings for select to authenticated using (true);
+grant select on public.platform_settings to authenticated;
+insert into public.platform_settings (id, data) values (1, '{"pay_card":"8600 1234 5678 9012"}') on conflict (id) do nothing;
+
+create table if not exists public.tariffs (id uuid primary key default gen_random_uuid(), key text not null unique, name text not null,
+  price bigint, per text default 'мес', popular boolean default false, features jsonb not null default '[]'::jsonb, sort integer default 0,
+  limits jsonb not null default '{}'::jsonb, annual_price bigint, annual_savings_pct integer, quarterly_price bigint, quarterly_bonus_months integer default 1);
+alter table public.tariffs enable row level security;
+create policy tariffs_public_read on public.tariffs for select to anon, authenticated using (sort < 99);
+create policy tariffs_super_write on public.tariffs for all using ((select is_super())) with check ((select is_super()));
+grant all on public.tariffs to anon, authenticated;
+create table if not exists public.orders (id uuid primary key default gen_random_uuid(), tg_chat_id bigint not null, tg_user_id bigint, tg_username text,
+  tariff_key text not null, tariff_name text, base_amount numeric not null, amount numeric not null, tail integer not null, ag_name text, ag_slug text,
+  owner_name text, owner_phone text, status text not null default 'pending', agency_id uuid, confirmed_by text, confirmed_at timestamptz, reject_reason text,
+  expires_at timestamptz not null, created_at timestamptz default now(), updated_at timestamptz default now(), renew_agency_id uuid, pay_intent_id uuid);
+alter table public.orders enable row level security;
+create policy orders_super_all on public.orders for all using ((select is_super())) with check ((select is_super()));
+grant all on public.orders to anon, authenticated;
+create table if not exists public.pay_intents (id uuid primary key default gen_random_uuid(), code text not null unique, agency_id uuid not null,
+  kind text not null check (kind in ('renew','upgrade','downgrade')), from_tariff_key text, target_tariff_key text, amount_expected numeric,
+  months integer not null default 1, status text not null default 'created' check (status in ('created','claimed','paid','expired','cancelled')),
+  order_id uuid, created_by uuid, claimed_at timestamptz, paid_at timestamptz, meta jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(), expires_at timestamptz not null default (now() + interval '24 hours'));
+alter table public.pay_intents enable row level security;
+create table if not exists public.payment_receipts (id uuid primary key default gen_random_uuid(), order_id uuid, receipt_no text, amount numeric,
+  paid_at timestamptz, card_last4 text, provider text, tg_file_id text, raw jsonb, checks jsonb, verdict text, created_at timestamptz default now());
+create or replace function public.can_manage_billing() returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from public.profiles p where p.id = auth.uid() and p.archived_at is null and p.agency_id = public.my_agency()
+    and (p.role::text = 'agency_owner' or (p.role::text = 'member' and (coalesce(p.is_director, false)
+      or coalesce((p.permissions #>> '{billing,view}')::boolean, false))))) $$;
+create policy pay_intents_agency_read on public.pay_intents for select using ((agency_id = (select my_agency())) or (select is_super()));
+create policy pay_intents_agency_insert on public.pay_intents for insert with check ((agency_id = (select my_agency())) and can_manage_billing());
+create policy pay_intents_agency_cancel on public.pay_intents for update
+  using ((agency_id = (select my_agency())) and can_manage_billing() and status = 'created')
+  with check ((agency_id = (select my_agency())) and status = any (array['created','cancelled']));
+create policy pay_intents_super_all on public.pay_intents for all using ((select is_super())) with check ((select is_super()));
+grant all on public.pay_intents to anon, authenticated;
+create or replace function public.validate_billing_change(p_agency_id uuid, p_kind text, p_target_tariff_key text) returns void
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare v_cur_plan text; v_cur_limit int; v_cur_is_unlim boolean; v_tgt_limit int; v_tgt_is_unlim boolean; v_active int; v_tgt_exists boolean;
+begin
+  if p_agency_id is null then raise exception 'BILLING_INVALID: agency_id null' using errcode='check_violation'; end if;
+  if p_kind is null or p_kind not in ('renew','upgrade','downgrade') then raise exception 'BILLING_INVALID: kind must be renew|upgrade|downgrade, got %', p_kind using errcode='check_violation'; end if;
+  if p_target_tariff_key is null then raise exception 'BILLING_INVALID: target_tariff_key null' using errcode='check_violation'; end if;
+  select a.plan into v_cur_plan from public.agencies a where a.id = p_agency_id;
+  if v_cur_plan is null then raise exception 'BILLING_INVALID: agency % has no plan', p_agency_id using errcode='check_violation'; end if;
+  select nullif(t.limits->>'projects','')::int, (t.limits->>'projects') is null or (t.limits->>'projects')='' or (t.limits->>'projects')::int <= 0
+    into v_cur_limit, v_cur_is_unlim from public.tariffs t where t.key = v_cur_plan;
+  select exists(select 1 from public.tariffs t where t.key = p_target_tariff_key) into v_tgt_exists;
+  if not v_tgt_exists then raise exception 'BILLING_INVALID: target tariff % not found', p_target_tariff_key using errcode='check_violation'; end if;
+  select nullif(t.limits->>'projects','')::int, (t.limits->>'projects') is null or (t.limits->>'projects')='' or (t.limits->>'projects')::int <= 0
+    into v_tgt_limit, v_tgt_is_unlim from public.tariffs t where t.key = p_target_tariff_key;
+  if p_kind = 'renew' then
+    if p_target_tariff_key <> v_cur_plan then raise exception 'BILLING_RENEW_TARIFF_MISMATCH: продление возможно только на текущем тарифе (%), выбран %', v_cur_plan, p_target_tariff_key using errcode='check_violation'; end if;
+    return;
+  end if;
+  if p_target_tariff_key = v_cur_plan then raise exception 'BILLING_SAME_TARIFF: тариф уже %; для продления используйте kind=renew', v_cur_plan using errcode='check_violation'; end if;
+  if p_kind = 'upgrade' then
+    if not v_tgt_is_unlim and not v_cur_is_unlim and v_tgt_limit <= v_cur_limit then raise exception 'BILLING_NOT_UPGRADE: тариф % не больше текущего', p_target_tariff_key using errcode='check_violation'; end if;
+    if v_cur_is_unlim and not v_tgt_is_unlim then raise exception 'BILLING_NOT_UPGRADE: это downgrade' using errcode='check_violation'; end if;
+    return;
+  end if;
+  if v_tgt_is_unlim then raise exception 'BILLING_NOT_DOWNGRADE: target % безлимитный — это upgrade', p_target_tariff_key using errcode='check_violation'; end if;
+  if not v_cur_is_unlim and v_tgt_limit >= v_cur_limit then raise exception 'BILLING_NOT_DOWNGRADE: тариф % не меньше текущего', p_target_tariff_key using errcode='check_violation'; end if;
+  select count(*) into v_active from public.projects p where p.agency_id = p_agency_id and public.project_is_active(p.status);
+  if v_active > v_tgt_limit then raise exception 'BILLING_DOWNGRADE_LIMIT: активных проектов % — превышает лимит тарифа % (%)', v_active, p_target_tariff_key, v_tgt_limit using errcode='check_violation'; end if;
+end $$;
+create or replace function public.trg_pay_intents_validate() returns trigger language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+begin perform public.validate_billing_change(NEW.agency_id, NEW.kind, NEW.target_tariff_key); return NEW; end $$;
+create trigger trg_pay_intents_validate before insert on public.pay_intents for each row execute function public.trg_pay_intents_validate();
+create or replace function public.expire_orders() returns void language sql security definer set search_path to 'public', 'pg_temp' as $$
+  update public.orders set status = 'expired', updated_at = now() where status = 'pending' and expires_at < now() $$;
+create or replace function public.next_pay_amount(p_base numeric) returns table(amount numeric, tail integer)
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare t int; a numeric; i int := 0;
+begin
+  perform public.expire_orders();
+  loop
+    i := i + 1;
+    if i > 200 then raise exception 'нет свободных сумм для базы % — слишком много активных заявок', p_base; end if;
+    t := 1 + floor(random() * 999)::int; a := p_base + t;
+    perform 1 from public.orders o where o.amount = a and o.status in ('pending','receipt');
+    if not found then amount := a; tail := t; return next; return; end if;
+  end loop;
+end $$;
+create or replace function public.billing_classify(p_agency_id uuid, p_target_tariff_key text) returns text
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+declare v_cur_plan text; v_cur_limit int; v_cur_is_unlim boolean; v_tgt_limit int; v_tgt_is_unlim boolean;
+begin
+  select a.plan into v_cur_plan from public.agencies a where a.id = p_agency_id;
+  if v_cur_plan is null then return 'invalid'; end if;
+  if p_target_tariff_key is null then return 'invalid'; end if;
+  if v_cur_plan = p_target_tariff_key then return 'renew'; end if;
+  select nullif(t.limits->>'projects','')::int, (t.limits->>'projects') is null or (t.limits->>'projects')='' or (t.limits->>'projects')::int <= 0
+    into v_cur_limit, v_cur_is_unlim from public.tariffs t where t.key = v_cur_plan;
+  select nullif(t.limits->>'projects','')::int, (t.limits->>'projects') is null or (t.limits->>'projects')='' or (t.limits->>'projects')::int <= 0
+    into v_tgt_limit, v_tgt_is_unlim from public.tariffs t where t.key = p_target_tariff_key;
+  if v_tgt_is_unlim and not v_cur_is_unlim then return 'upgrade'; end if;
+  if v_cur_is_unlim and not v_tgt_is_unlim then return 'downgrade'; end if;
+  if v_cur_is_unlim and v_tgt_is_unlim then return 'renew'; end if;
+  if v_tgt_limit > v_cur_limit then return 'upgrade'; end if;
+  if v_tgt_limit < v_cur_limit then return 'downgrade'; end if;
+  return 'renew';
+end $$;
