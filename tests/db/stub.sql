@@ -581,6 +581,15 @@ alter table public.projects add column if not exists status text;
 alter table public.agencies add column if not exists owner_name text, add column if not exists status text;
 create or replace function public.project_is_active(p_status text) returns boolean language sql immutable parallel safe
   set search_path to 'pg_catalog', 'public' as $$ select coalesce($1,'') not in ('done','archived','closed') $$;
+-- настройки платформы (карта для оплаты и др.): как в боевой базе 2026-12-19 — одна строка id=1
+create table if not exists public.platform_settings (id smallint primary key default 1, data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now());
+alter table public.platform_settings enable row level security;
+drop policy if exists ps_read on public.platform_settings;
+create policy ps_read on public.platform_settings for select to authenticated using (true);
+grant select on public.platform_settings to authenticated;
+insert into public.platform_settings (id, data) values (1, '{"pay_card":"8600 1234 5678 9012"}') on conflict (id) do nothing;
+
 create table if not exists public.tariffs (id uuid primary key default gen_random_uuid(), key text not null unique, name text not null,
   price bigint, per text default 'мес', popular boolean default false, features jsonb not null default '[]'::jsonb, sort integer default 0,
   limits jsonb not null default '{}'::jsonb, annual_price bigint, annual_savings_pct integer, quarterly_price bigint, quarterly_bonus_months integer default 1);

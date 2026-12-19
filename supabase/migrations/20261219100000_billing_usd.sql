@@ -198,12 +198,24 @@ end $$;
 
 -- сколько единиц местной валюты за доллар — по последним курсам ЦБ Узбекистана (оба в сумах за единицу).
 -- Открыто всем, включая страницу тарифов до входа: это публичные курсы, ничего о клиентах.
+-- Долларовая касса включена: в настройках есть карта Visa и хотя бы у одного продаваемого тарифа есть цена в $.
+-- Сама карта наружу не выходит — только «да/нет» (страница регистрации открыта и до входа).
+create or replace function public.billing_usd_on() returns boolean
+language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
+begin
+  return coalesce((select nullif(btrim(ps.data->>'pay_card_usd'), '') is not null from public.platform_settings ps where ps.id = 1), false)
+     and exists (select 1 from public.tariffs t where t.price_usd is not null and coalesce(t.sort, 0) < 99);
+end $$;
+revoke all on function public.billing_usd_on() from public;
+grant execute on function public.billing_usd_on() to anon, authenticated;
+
 create or replace function public.billing_fx() returns jsonb
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   with last as (select distinct on (ccy) ccy, rate, day from public.fin_fx_rates where ccy in ('USD','KZT','KGS','TJS') order by ccy, day desc),
        usd as (select rate, day from last where ccy = 'USD')
   select coalesce(jsonb_build_object('day', (select day from usd), 'UZS', (select rate from usd))
     || coalesce((select jsonb_object_agg(l.ccy, round((select rate from usd) / l.rate, 4)) from last l where l.ccy <> 'USD' and l.rate > 0), '{}'::jsonb), '{}'::jsonb)
+    || jsonb_build_object('usd', public.billing_usd_on())
 $$;
 revoke all on function public.billing_fx() from public;
 grant execute on function public.billing_fx() to anon, authenticated;

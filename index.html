@@ -746,6 +746,21 @@ button{font-family:inherit}
    рывком. Ширина и сдвиг считаются по активной кнопке — «Квартал» шире
    из-за бейджа, и полоска подстраивается под неё. */
 .rg-period{position:relative;display:inline-flex;padding:4px;background:color-mix(in oklab,var(--bg-2) 60%,transparent);border:1px solid var(--line-2);border-radius:11px;gap:3px}
+/* ═══ Оплата в долларах: выбор страны, тариф «нет в $», цены в админке ═══ */
+.bu-cc{display:flex;flex-wrap:wrap;gap:6px}
+.bu-cc button{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:transparent;color:var(--txt-2);font:inherit;font-size:var(--fs-1);cursor:pointer;transition:border-color .14s,background .14s,color .14s}
+.bu-cc button span{color:var(--txt-3);font-weight:600}
+.bu-cc button:hover{color:var(--txt)}
+.bu-cc button.on{color:var(--txt);border-color:color-mix(in oklab,var(--accent) 55%,var(--line-2));background:color-mix(in oklab,var(--accent) 12%,transparent)}
+.bu-cc button.on span{color:var(--accent)}
+#rg-country{margin:0 0 14px}
+.rg-tf.bu-off{opacity:.45;cursor:not-allowed}
+.bu-row{margin-top:-6px}
+.bu-note{margin:-4px 0 14px;font-size:var(--fs-1);color:var(--txt-3)}
+.bu-adm-in{display:flex;gap:6px}
+.bu-adm-in .set-inp{width:92px}
+.bu-adm-save{margin-top:14px;width:100%}
+.bu-adm-note{margin-top:12px;font-size:var(--fs-1);color:var(--txt-3);line-height:1.5}
 .rg-per-thumb{position:absolute;left:0;top:4px;bottom:4px;width:0;border-radius:8px;z-index:0;pointer-events:none;
   background:linear-gradient(180deg,color-mix(in oklab,var(--accent) 88%,#fff),var(--accent));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 16px -12px rgba(0,0,0,.9);
@@ -19454,6 +19469,159 @@ window.tLoadLoginLinks = async function(){
   _lgApplyLinks();
 };
 window.lgDemo=lgDemo; window.lgConsult=lgConsult; window._lgApplyLinks=_lgApplyLinks; window._lgSupportUrl=_lgSupportUrl;
+/* ═══ Оплата в долларах ═══
+   Узбекистан платит в сумах ровно как раньше. Казахстан, Кыргызстан, Таджикистан и другие страны —
+   в долларах на карту Visa, рядом «≈ в вашей валюте» по курсу ЦБ Узбекистана. Касса в долларах
+   включена, только когда в админке есть карта Visa и у тарифа есть цена в $ (billing_fx().usd).
+   Сумму счёта считает база (billing_price / pay_intents), здесь — только показ и выбор страны.
+   Те же правила — в боте и мини-приложении: supabase/functions/tg-pay/money.mjs. */
+const BU_COUNTRIES = {
+  UZ:{ name:'Узбекистан',    flag:'🇺🇿', ccy:'UZS', local:null  },
+  KZ:{ name:'Казахстан',     flag:'🇰🇿', ccy:'USD', local:'KZT' },
+  KG:{ name:'Кыргызстан',    flag:'🇰🇬', ccy:'USD', local:'KGS' },
+  TJ:{ name:'Таджикистан',   flag:'🇹🇯', ccy:'USD', local:'TJS' },
+  XX:{ name:'Другая страна', flag:'🌍', ccy:'USD', local:null  }
+};
+const BU_SIGN = { KZT:'₸', KGS:'сом', TJS:'смн' };
+const buState = { usd:false, fx:{}, country:null };
+/* Курсы и «включены ли доллары» — открыто и до входа (страница регистрации). */
+async function buLoad(sb){
+  try{
+    const { data, error } = await sb.rpc('billing_fx');
+    if(error) throw error;
+    buState.fx = (data && typeof data==='object') ? data : {};
+    buState.usd = buState.fx.usd === true;
+  }catch(_e){ buState.usd = false; buState.fx = {}; }       // нет функции (миграция не применена) — всё в сумах
+  return buState;
+}
+function buCountryOf(c){ const k=String(c||'').toUpperCase(); return BU_COUNTRIES[k] ? k : 'UZ'; }
+function buCcyOf(c){ return BU_COUNTRIES[buCountryOf(c)].ccy; }
+/* Страна посетителя: выбранная, иначе — по языку браузера (казахский, кыргызский, таджикский). */
+function buGuessCountry(){
+  const l=String((navigator.language||'')).slice(0,2).toLowerCase();
+  return ({ kk:'KZ', ky:'KG', tg:'TJ' })[l] || 'UZ';
+}
+function buRegCountry(){
+  if(!buState.usd) return 'UZ';
+  if(!buState.country) buState.country = buGuessCountry();
+  return buCountryOf(buState.country);
+}
+/* Цена тарифа — как billing_price() в базе: месяц — цена × месяцы, 3 месяца — квартальная цена. */
+function buPrice(t, months, ccy){
+  if(!t) return null;
+  const m = Math.max(1, Math.min(12, Number(months)||1));
+  if(ccy==='USD'){
+    if(t.price_usd==null) return null;
+    if(m===3 && t.quarterly_price_usd!=null) return Number(t.quarterly_price_usd);
+    return Math.round(Number(t.price_usd)*m*100)/100;
+  }
+  if(t.price==null) return null;
+  if(m===3 && t.quarterly_price!=null) return Number(t.quarterly_price);
+  return Number(t.price)*m;
+}
+/* «$20» · «$20.37» · «249 000» (без «сум» — подпись ставит место показа) */
+function buNum(n, ccy){
+  if(n==null || n==='' || !isFinite(Number(n))) return '—';
+  if(ccy==='USD') return '$'+Number(n).toFixed(2).replace(/\.00$/,'');
+  return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+}
+/* «$20» · «249 000 сум» */
+function buMoney(n, ccy){ return ccy==='USD' ? buNum(n,'USD') : (buNum(n,'UZS')+(n==null||n===''?'':' сум')); }
+/* «≈ 10 000 ₸» — подсказка в местной валюте по курсу ЦБ; нет курса — пусто */
+function buApprox(usd, country, fx){
+  const c = BU_COUNTRIES[buCountryOf(country)], f = fx || buState.fx || {};
+  const rate = c.local ? Number(f[c.local]) : NaN;
+  if(!c.local || !(rate>0) || !isFinite(Number(usd))) return '';
+  return '≈ '+String(Math.round(Number(usd)*rate)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' '+BU_SIGN[c.local];
+}
+/* Строка выбора страны. fn — имя глобальной функции, которой уйдёт код страны (литерал из кода). */
+function buPickerHTML(cur, fn){
+  return '<div class="bu-cc" role="radiogroup" aria-label="Страна оплаты">'+Object.keys(BU_COUNTRIES).map(k => {
+    const c = BU_COUNTRIES[k];
+    return '<button type="button" role="radio" aria-checked="'+(k===cur)+'" class="'+(k===cur?'on':'')+'" onclick="'+fn+'(\''+k+'\')">'
+      +c.flag+' '+escH(c.name)+'<span>'+(c.ccy==='USD'?'$':'сум')+'</span></button>';
+  }).join('')+'</div>';
+}
+/* Регистрация: сменили страну — перерисовали тарифы и итог. */
+function buRegSetCountry(c){
+  buState.country = buCountryOf(c);
+  if(typeof _regRenderTariffs==='function') _regRenderTariffs(true);
+  if(typeof _regRenderSummary==='function') _regRenderSummary();
+}
+/* Ссылка в бот с тарифом и страной: t_dtr_core-kz. Доллары выключены — как раньше, без страны. */
+function buStartArg(key){
+  return 't_'+encodeURIComponent(key)+(buState.usd ? '-'+buRegCountry().toLowerCase() : '');
+}
+/* Кабинет: валюта агентства — из billing_options (база знает её точно). */
+function buAgencyCcy(opts){
+  const o = (opts||window._agPPOpts||[]).find(x => x && x.billing_currency);
+  return (o && o.billing_currency==='USD') ? 'USD' : 'UZS';
+}
+function buAgencyCountry(opts){
+  const o = (opts||window._agPPOpts||[]).find(x => x && x.billing_country);
+  return buCountryOf(o && o.billing_country);
+}
+/* Кабинет: страна оплаты агентства. Меняет владелец или тот, кому доступны оплаты; база проверяет право сама. */
+async function buAgencySetCountry(c){
+  const cc = buCountryOf(c);
+  if(cc === buAgencyCountry()) return;
+  try{
+    const { error } = await SB.rpc('billing_set_country', { p_country: cc });
+    if(error) throw error;
+    const me=(window.tMe&&window.tMe())||{};
+    if(me.agency_id) delete window['__agPO_'+me.agency_id];          // кэш вариантов тарифа — заново из базы
+    const opts = await _agLoadPlanOptions();
+    if(opts.length) _agShowTariffsPage(opts);
+    toast(BU_COUNTRIES[cc].ccy==='USD' ? 'Оплата в долларах · '+BU_COUNTRIES[cc].name : 'Оплата в сумах · Узбекистан');
+  }catch(e){ toast(_agFriendlyBillingError((e&&e.message)||e)); }
+}
+/* Админка: сумма заказа и сумма в чеке в своей валюте. */
+function buOrderAmt(o){ return o && o.currency==='USD' ? buNum(o.amount,'USD') : null; }
+function buReceiptAmt(rc){
+  if(!rc || rc.amount==null) return '—';
+  const c = String(rc.currency||'').toUpperCase();
+  if(c==='USD') return buNum(rc.amount,'USD');
+  if(BU_SIGN[c]) return buNum(rc.amount,'UZS')+' '+BU_SIGN[c];
+  return null;                                                        // сумы — показывает старый код
+}
+/* Админка: цены в долларах по тарифам. */
+function buAdminCardHTML(tariffs){
+  const list = (tariffs||[]).filter(t => t && t.price!=null && (t.sort||0) < 99);
+  return '<div class="card"><div class="card-h"><div class="t">Цены в долларах</div><div class="c">Казахстан · Кыргызстан · Таджикистан</div></div>'
+    +'<div class="card-body">'
+    +list.map(t => '<div class="set-row"><div class="si"><div class="t">'+escH(t.name||t.key)+'</div>'
+      +'<div class="d">'+buNum(t.price,'UZS')+' сум · квартал '+buNum(t.quarterly_price!=null?t.quarterly_price:t.price*2,'UZS')+' сум</div></div>'
+      +'<div class="bu-adm-in"><input class="set-inp" inputmode="decimal" data-bu-key="'+escH(t.key)+'" data-bu-f="m" value="'+escH(t.price_usd!=null?t.price_usd:'')+'" placeholder="$ / мес">'
+      +'<input class="set-inp" inputmode="decimal" data-bu-key="'+escH(t.key)+'" data-bu-f="q" value="'+escH(t.quarterly_price_usd!=null?t.quarterly_price_usd:'')+'" placeholder="$ / квартал"></div></div>').join('')
+    +'<button class="btn-add bu-adm-save" onclick="buAdminSavePrices()">Сохранить цены в долларах</button>'
+    +'<div class="bu-adm-note">Пусто — тариф в долларах не продаётся. Держите цену близкой к цене в сумах по курсу: страну агентство выбирает само. '
+    +'Касса в долларах включится, когда заданы карта Visa (в «Реквизитах») и хотя бы одна цена.</div>'
+    +'</div></div>';
+}
+async function buAdminSavePrices(){
+  const ins = Array.from(document.querySelectorAll('input[data-bu-key]'));
+  const by = {};
+  for(const el of ins){
+    const raw = el.value.trim().replace(',', '.');
+    const v = raw==='' ? null : Number(raw);
+    if(v!==null && !(v>0 && v<100000 && Math.round(v*100)===v*100)){ toast('Цена в долларах — число больше нуля, до центов: '+raw); el.focus(); return; }
+    const k = el.dataset.buKey; by[k] = by[k] || {};
+    by[k][el.dataset.buF==='q' ? 'quarterly_price_usd' : 'price_usd'] = v;
+  }
+  try{
+    for(const k of Object.keys(by)){
+      const r = by[k];
+      if(r.price_usd==null) r.quarterly_price_usd = null;              // без цены за месяц квартал не продаём
+      else if(r.quarterly_price_usd==null) r.quarterly_price_usd = Math.round(r.price_usd*2*100)/100;   // как в сумах: квартал = 2 месяца
+      const { error } = await SB.from('tariffs').update(r).eq('key', k);
+      if(error) throw error;
+    }
+    if(typeof loadTariffs==='function') await loadTariffs();
+    toast('Цены в долларах сохранены');
+    if(typeof window.renderPayments==='function') window.renderPayments();
+  }catch(e){ toast('Не удалось сохранить: '+((e&&e.message)||e)); }
+}
+
 function _agIntentCode(){
   const alph='0123456789abcdefghjkmnpqrstuvwxyz';
   let s=''; for(let i=0;i<10;i++) s+=alph.charAt((Math.random()*alph.length)|0);
@@ -19472,6 +19640,10 @@ function _agFriendlyBillingError(msg){
   if(/BILLING_NOT_DOWNGRADE/.test(s)) return 'Это не downgrade: у выбранного тарифа лимит проектов не ниже текущего.';
   if(/BILLING_SAME_TARIFF/.test(s)) return 'Это тот же тариф — используйте «Продлить».';
   if(/BILLING_INVALID/.test(s)) return 'Неверные параметры смены тарифа.';
+  if(/BILLING_NO_PRICE/.test(s)) return 'Этот тариф пока не продаётся в вашей валюте. Выберите другой или напишите в DETROYD.';
+  if(/BILLING_TARIFF_UNAVAILABLE/.test(s)) return 'Этот тариф сейчас недоступен для покупки. Выберите другой.';
+  if(/BILLING_FORBIDDEN/.test(s)) return 'Нет доступа к оплате. Владелец может включить галочку «Оплаты и тарифы» в вашей карточке сотрудника.';
+  if(/BILLING_COUNTRY/.test(s)) return 'Не удалось сменить страну оплаты. Попробуйте ещё раз.';
   return s;
 }
 async function _agCreatePayIntent(kind, targetKey, months){
@@ -19498,7 +19670,9 @@ async function _agCreatePayIntent(kind, targetKey, months){
       .in('status',['created','claimed'])
       .gt('expires_at',new Date().toISOString());
     if(existing && existing.length){
-      const match=existing.find(x => x.target_tariff_key===targetFinal && (x.months||1)===months);
+      /* та же валюта: агентство могло сменить страну оплаты, старый счёт в другой валюте не годится */
+      const ccy = buAgencyCcy();
+      const match=existing.find(x => x.target_tariff_key===targetFinal && (x.months||1)===months && (x.currency||'UZS')===ccy);
       if(match) return match;
     }
     const row={
@@ -19540,7 +19714,7 @@ async function _agLoadPlanOptions(){
    и открывает бот. Для смены на current тариф — предлагает «Продлить». */
 async function agChangePlanFlow(){
   if(!agIsPayViewer()){ toast('Нет доступа к биллингу. Владелец может включить галочку «Оплаты и тарифы» в вашей карточке сотрудника.'); return; }
-  const opts=await _agLoadPlanOptions();
+  const [opts] = await Promise.all([_agLoadPlanOptions(), buLoad(SB)]);   // вместе с курсами и «включены ли доллары»
   if(!opts.length){ toast('Не удалось загрузить список тарифов'); return; }
   _agShowPlanPickerModal(opts);
 }
@@ -19650,7 +19824,8 @@ async function _regLoadTariffs(){
     return;
   }
   try{
-    const {data,error}=await sb.from('tariffs').select('*').lt('sort',99).order('sort');
+    /* вместе с тарифами — курсы и «включены ли доллары» (для Казахстана, Кыргызстана, Таджикистана) */
+    const [{data,error}] = await Promise.all([sb.from('tariffs').select('*').lt('sort',99).order('sort'), buLoad(sb)]);
     if(error) throw error;
     /* Фильтруем только платные видимые тарифы (Enterprise/trial отдельно, тут не показываем) */
     st.tariffs = (data||[]).filter(t => t.price!=null && !(t.limits&&t.limits.is_trial));
@@ -19702,16 +19877,27 @@ function _regRenderTariffs(swap){
   const st = window._regState;
   if(!st.tariffs.length){ host.innerHTML = '<div class="rg-empty">Тарифы не найдены</div>'; return; }
   const isQ = (st.period==='quarter');
+  /* страна оплаты: строка выбора над тарифами — только когда доллары включены */
+  let pick = document.getElementById('rg-country');
+  if(buState.usd){
+    if(!pick){ pick=document.createElement('div'); pick.id='rg-country'; host.parentNode.insertBefore(pick, host); }
+    pick.innerHTML = buPickerHTML(buRegCountry(), 'buRegSetCountry');
+  } else if(pick) pick.remove();
+  const ctry = buRegCountry(), usd = buCcyOf(ctry)==='USD';
+  if(usd && st.picked && !st.tariffs.some(t => t.key===st.picked && t.price_usd!=null)){
+    st.picked = null; const cont=document.getElementById('rg-continue-btn'); if(cont) cont.disabled = true;   // в долларах этот тариф не продаётся
+  }
   const numFmt = n => (n==null?'—':String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g,' '));
-  const priceHTML = _regPriceHTML;
+  const priceHTML = usd ? (n => escH(buNum(n,'USD'))) : _regPriceHTML;
   const _findPop = st.tariffs.find(t => t.popular) || null;
   const _pluralProj = (n) => { const m10=n%10, m100=n%100; if(m10===1&&m100!==11) return 'проект'; if(m10>=2&&m10<=4&&(m100<10||m100>=20)) return 'проекта'; return 'проектов'; };
   host.innerHTML = st.tariffs.map((t,i) => {
     const limit = (t.limits && t.limits.projects) || null;
     const isUnlim = !limit;
-    const monthly = Number(t.price)||0;
+    const noUsd = usd && t.price_usd==null;                                         // в долларах не продаётся
+    const monthly = usd ? (Number(t.price_usd)||0) : (Number(t.price)||0);
     /* Квартал: платят за 2 мес → 3-й в подарок (quarterly_price = 2×monthly) */
-    const qPrice = Number(t.quarterly_price)||(monthly*2);
+    const qPrice = usd ? (t.quarterly_price_usd!=null ? Number(t.quarterly_price_usd) : monthly*2) : (Number(t.quarterly_price)||(monthly*2));
     const bonusMon = t.quarterly_bonus_months||1;
     /* АКЦЕНТ на цене, которую пользователь РЕАЛЬНО платит:
        – помесячно: сумма/мес (списывается каждый месяц)
@@ -19719,10 +19905,11 @@ function _regRenderTariffs(swap){
     const mainPrice = isQ ? qPrice : monthly;
     const mainPeriod = isQ ? 'квартал' : 'мес';
     /* Для контекста: во сколько выходит 1 проект в месяц (единая база для сравнения тарифов). */
-    const perMonthPerProject = limit ? Math.round(monthly/limit) : monthly;
+    const perMonthPerProject = limit ? (usd ? Math.round(monthly/limit*100)/100 : Math.round(monthly/limit)) : monthly;
     const isPop = t===_findPop;
     const isPicked = st.picked === t.key;
-    return `<button class="rg-tf ${isPop?'is-pop':''} ${isPicked?'is-picked':''}" onclick="_regPickTariff('${t.key.replace(/'/g,"\\'")}')" type="button">
+    const apx = usd ? buApprox(mainPrice, ctry) : '';
+    return `<button class="rg-tf ${isPop?'is-pop':''} ${isPicked?'is-picked':''}${noUsd?' bu-off':''}" ${noUsd?'disabled title="В долларах этот тариф пока не продаётся"':''} onclick="_regPickTariff('${t.key.replace(/'/g,"\\'")}')" type="button">
       ${isPop?`<span class="rg-tf-pop" title="Популярный тариф"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6z"/></svg></span>`:''}
       <span class="rg-tf-check" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
@@ -19735,9 +19922,9 @@ function _regRenderTariffs(swap){
       </div>
       <div class="rg-tf-price-box${swap?' rg-swap':''}"${swap?` style="animation-delay:${Math.min(i,9)*38}ms"`:''}>
         <div class="rg-tf-price">
-          <b>${priceHTML(mainPrice)}</b><span>сум/${mainPeriod}</span>
+          <b>${noUsd?'—':priceHTML(mainPrice)}</b><span>${usd?'':'сум'}/${mainPeriod}</span>
         </div>
-        <div class="rg-tf-per">${isUnlim?'без ограничений по количеству проектов':`&#8776; ${numFmt(perMonthPerProject)} сум за проект в месяц`}</div>
+        <div class="rg-tf-per">${noUsd?'в долларах пока не продаётся':usd?(apx?escH(apx)+(isQ?' за квартал':' в месяц'):(isUnlim?'без ограничений по количеству проектов':'&#8776; '+escH(buNum(perMonthPerProject,'USD'))+' за проект в месяц')):isUnlim?'без ограничений по количеству проектов':`&#8776; ${numFmt(perMonthPerProject)} сум за проект в месяц`}</div>
         ${isQ?`<div class="rg-tf-bonus">+${bonusMon} ${bonusMon===1?'месяц':(bonusMon<5?'месяца':'месяцев')} в подарок</div>`:''}
       </div>
     </button>`;
@@ -19756,10 +19943,11 @@ function _regRenderSummary(){
   const t = st.tariffs.find(x => x.key===st.picked); if(!t){ host.innerHTML=''; return; }
   const isQ = (st.period==='quarter');
   const limit = (t.limits && t.limits.projects) || null;
-  const monthly = Number(t.price)||0;
+  const ctry = buRegCountry(), ccy = buCcyOf(ctry), usd = ccy==='USD';
+  const monthly = usd ? (Number(t.price_usd)||0) : (Number(t.price)||0);
   /* Fallback синхронно с _regRenderTariffs: платит за 2 мес, получает 3 (бонус +1).
      Раньше был monthly*3 — цена в summary не совпадала с ценой в карточке тарифа. */
-  const qPrice = Number(t.quarterly_price)||(monthly*2);
+  const qPrice = usd ? (t.quarterly_price_usd!=null ? Number(t.quarterly_price_usd) : monthly*2) : (Number(t.quarterly_price)||(monthly*2));
   const total = isQ ? qPrice : monthly;
   const bonusMon = t.quarterly_bonus_months||1;
   const numFmt = n => (n==null?'—':String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g,' '));
@@ -19770,7 +19958,7 @@ function _regRenderSummary(){
     'Все функции без ограничений',
     'Тариф меняется в любой момент',
     isQ ? ('+' + bonusMon + ' ' + (bonusMon===1?'месяц':(bonusMon<5?'месяца':'месяцев')) + ' в подарок')
-        : ('дальше ' + numFmt(monthly) + ' сум в месяц')
+        : usd ? ('дальше ' + buNum(monthly,'USD') + ' в месяц') : ('дальше ' + numFmt(monthly) + ' сум в месяц')
   ];
   host.innerHTML = `
     <div class="rg-summary-top">
@@ -19780,8 +19968,8 @@ function _regRenderSummary(){
         <div class="rg-summary-desc">${limit?`до ${limit} ${limit===1?'проекта':'проектов'}`:'безлимит проектов'}</div>
       </div>
       <div class="rg-summary-r">
-        <div class="rg-summary-price">${_regPriceHTML(total)}<sup>сум</sup></div>
-        <div class="rg-summary-per">за ${isQ?'квартал':'месяц'}</div>
+        <div class="rg-summary-price">${usd?escH(buNum(total,'USD')):_regPriceHTML(total)}${usd?'':'<sup>сум</sup>'}</div>
+        <div class="rg-summary-per">за ${isQ?'квартал':'месяц'}${usd&&buApprox(total,ctry)?' · '+escH(buApprox(total,ctry)):''}</div>
       </div>
     </div>
     <div class="rg-summary-facts">${facts.map(f=>`<span class="rg-fact"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>${f}</span>`).join('')}</div>`;
@@ -19791,7 +19979,7 @@ function _regRenderSummary(){
 function _regCopyBotLink(btn){
   const st = window._regState;
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
-  const url = bot + ((st && st.picked) ? ('?start=t_' + encodeURIComponent(st.picked)) : '');
+  const url = bot + ((st && st.picked) ? ('?start=' + buStartArg(st.picked)) : '');
   const ok = () => {
     if(btn){ const s=btn.querySelector('span'); if(s){ const o=s.textContent; s.textContent='Ссылка скопирована'; setTimeout(()=>{ s.textContent=o; },1800); } }
     else if(typeof toast==='function') toast('Ссылка скопирована');
@@ -19819,7 +20007,7 @@ function _regOpenBot(){
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
   /* Тариф прокидываем через deep-link. Период (месяц/квартал) бот спросит на этапе оплаты —
      формат /start t_<key> уже поддерживается tg-pay. Незачем плодить варианты в бот-парсере. */
-  const url = bot + '?start=t_' + encodeURIComponent(st.picked);
+  const url = bot + '?start=' + buStartArg(st.picked);   // страна — в ссылке: t_dtr_core-kz
   /* Popup-blocker fallback: если window.open вернул null (Safari / iOS / строгая политика),
      показываем модалку со ссылкой, которую пользователь может открыть вручную —
      иначе клик по «Открыть Telegram-бот» просто ничего не делает, юзер застревает. */
@@ -19856,7 +20044,7 @@ function _regShowBotLinkFallback(url){
    (её теперь никто не открывает, но на всякий случай). */
 function _regRedirectBot(tariffKey){
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
-  const url = bot + '?start=t_' + encodeURIComponent(tariffKey);
+  const url = bot + '?start=' + buStartArg(tariffKey);
   window.open(url, '_blank', 'noopener');
 }
 /* Экспорт для inline onclick */
@@ -19884,12 +20072,20 @@ function _agShowTariffsPage(opts){
   const me=(window.tMe&&window.tMe())||{};
   const cur = isPublic ? null : _agTariffByKey(me.agencyPlan||'');
   const curName=(cur&&cur.name)||'—';
-  const curPriceN=(cur&&cur.price!=null)?Number(cur.price):null;
+  /* Агентство платит в долларах — цены те же карточки, только в $ (база уже пометила, что в $ не продаётся). */
+  const usd = !isPublic && buAgencyCcy(opts)==='USD';
+  const U = usd ? '' : ' сум';
+  if(usd) opts = opts.map(o => Object.assign({}, o, { price: o.price==null ? null : (o.price_usd!=null ? Number(o.price_usd) : 0),
+    quarterly_price: o.price==null ? null : (o.quarterly_price_usd!=null ? Number(o.quarterly_price_usd) : (o.price_usd!=null ? Math.round(o.price_usd*200)/100 : 0)) }));
+  const _rnd = usd ? (x => Math.round(x*100)/100) : Math.round;
+  const _curOpt0 = usd && cur ? opts.find(o => o.key===cur.key) : null;
+  const curPriceN = usd ? ((_curOpt0 && _curOpt0.price>0) ? _curOpt0.price : null) : ((cur&&cur.price!=null)?Number(cur.price):null);
   const curLimN=(cur&&cur.limits&&cur.limits.projects)?Number(cur.limits.projects):null;
   const used=(typeof agProjUsed==='function')?agProjUsed():0;
   const dLeft=_agDaysLeft(me.agencyPaidUntil);
   const paidUntilStr=_agFmtDate(me.agencyPaidUntil);
-  const _numFmt = n => (n==null?'—':String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g,' '));
+  const _numFmt = usd ? (n => (n==null || !(Number(n)>0)) ? '—' : buNum(n,'USD'))
+                      : (n => (n==null?'—':String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g,' ')));
 
   /* Готовим списки: платные тарифы разбиваем по kind. Demo/Enterprise — отдельно. */
   const paidList = opts.filter(o => o.price!=null && !o.is_trial);
@@ -19917,7 +20113,7 @@ function _agShowTariffsPage(opts){
       <div class="tf-hc-l">
         <div class="tf-hc-eye">Ваш тариф</div>
         <div class="tf-hc-name">${_ddH(curName)}</div>
-        <div class="tf-hc-tag">${_ddH(_agTagFor(cur.key))}${curPriceN?' · '+_numFmt(curPriceN)+' сум/мес':''}</div>
+        <div class="tf-hc-tag">${_ddH(_agTagFor(cur.key))}${curPriceN?' · '+_numFmt(curPriceN)+U+'/мес':''}</div>
         ${curLimN?`
           <div class="tf-hc-meter ${usedCls}">
             <div class="tf-hc-mh"><span>Использовано проектов</span><span><b>${used}</b> / ${curLimN}</span></div>
@@ -19930,14 +20126,14 @@ function _agShowTariffsPage(opts){
         <div class="tf-hc-cta-grid">
           <button class="tf-hc-cta ${!isQ?'on':''}" onclick="_agPickPlan('renew','${_ddJ(cur.key)}','month')">
             <div class="tf-hc-cta-t">Месяц</div>
-            <div class="tf-hc-cta-p">${curPriceN?_numFmt(curPriceN)+' сум':'—'}</div>
+            <div class="tf-hc-cta-p">${curPriceN?_numFmt(curPriceN)+U:'—'}</div>
             <div class="tf-hc-cta-s">на 30 дней</div>
           </button>
           <button class="tf-hc-cta tf-hc-cta-q ${isQ?'on':''}" onclick="_agPickPlan('renew','${_ddJ(cur.key)}','quarter')">
             <div class="tf-hc-cta-b">+1 МЕСЯЦ БЕСПЛАТНО</div>
             <div class="tf-hc-cta-t">Квартал</div>
-            <div class="tf-hc-cta-p">${curOpt&&curOpt.quarterly_price?_numFmt(curOpt.quarterly_price)+' сум':(curPriceN?_numFmt(curPriceN*2)+' сум':'—')}</div>
-            <div class="tf-hc-cta-s">на 90 дней · экономия ${curPriceN?_numFmt(curPriceN):'—'} сум</div>
+            <div class="tf-hc-cta-p">${curOpt&&curOpt.quarterly_price?_numFmt(curOpt.quarterly_price)+U:(curPriceN?_numFmt(curPriceN*2)+U:'—')}</div>
+            <div class="tf-hc-cta-s">на 90 дней · экономия ${curPriceN?_numFmt(curPriceN):'—'}${U}</div>
           </button>
         </div>
       </div>
@@ -19948,7 +20144,7 @@ function _agShowTariffsPage(opts){
     const monthsCovered = (isQ && o.quarterly_price!=null) ? 3 : 1;
     const totalPrice = (isQ && o.quarterly_price!=null) ? Number(o.quarterly_price) : Number(o.price);
     const projN = o.projects_limit || 1;
-    const perProj = Math.round(totalPrice / monthsCovered / projN);
+    const perProj = _rnd(totalPrice / monthsCovered / projN);
     const blocked = !o.allowed;
     const isPop = (o.key === 'dtr_core');
     /* Дельты относительно текущего тарифа (только для upgrade — «+N проектов, +K сум») */
@@ -19972,8 +20168,8 @@ function _agShowTariffsPage(opts){
       ${badge}
       <div class="tf-name">${_ddH(o.name)}</div>
       <div class="tf-lim-h">до <b>${projN}</b> ${_plural(projN,'проекта','проектов','проектов')}${projDelta?`<span class="tf-delta">+${projDelta}</span>`:''}</div>
-      <div class="tf-hero-p"><span class="v">${_numFmt(totalPrice)}</span><span class="u">сум/${isQ?'квартал':'мес'}</span></div>
-      <div class="tf-hero-c">&#8776; <b>${_numFmt(perProj)}</b> сум за проект${isQ?' в квартал':' в месяц'}${priceDelta?` <span class="tf-delta">+${_numFmt(priceDelta)}</span>`:''}</div>
+      <div class="tf-hero-p"><span class="v">${_numFmt(totalPrice)}</span><span class="u">${usd?'':'сум'}/${isQ?'квартал':'мес'}</span></div>
+      <div class="tf-hero-c">&#8776; <b>${_numFmt(perProj)}</b>${U} за проект${isQ?' в квартал':' в месяц'}${priceDelta?` <span class="tf-delta">+${_numFmt(priceDelta)}</span>`:''}</div>
       ${isQ?`<div class="tf-bonus-pill">+1 месяц в подарок</div>`:''}
       ${cta}
     </div>`;
@@ -19983,14 +20179,14 @@ function _agShowTariffsPage(opts){
   const downgradeRowHtml = (o) => {
     const totalPrice = (isQ && o.quarterly_price!=null) ? Number(o.quarterly_price) : Number(o.price);
     const monthsCovered = (isQ && o.quarterly_price!=null) ? 3 : 1;
-    const perProj = Math.round(totalPrice / monthsCovered / (o.projects_limit||1));
+    const perProj = _rnd(totalPrice / monthsCovered / (o.projects_limit||1));
     const blocked = !o.allowed;
     return `<div class="tf-drow ${blocked?'is-blocked':''}">
       <div class="tf-drow-l">
         <div class="tf-drow-n">${_ddH(o.name)}</div>
-        <div class="tf-drow-s">до ${o.projects_limit} ${_plural(o.projects_limit,'проекта','проектов','проектов')} · ${_numFmt(perProj)} сум/проект</div>
+        <div class="tf-drow-s">до ${o.projects_limit} ${_plural(o.projects_limit,'проекта','проектов','проектов')} · ${_numFmt(perProj)}${U}/проект</div>
       </div>
-      <div class="tf-drow-p">${_numFmt(totalPrice)} сум ${isQ?'/квартал':'/мес'}</div>
+      <div class="tf-drow-p">${_numFmt(totalPrice)}${U} ${isQ?'/квартал':'/мес'}</div>
       <div class="tf-drow-cta">
         ${blocked
           ? `<span class="tf-drow-blocked" title="${_ddA(o.reason||'')}">${_ddH(o.reason?o.reason.split('.')[0]:'Недоступно')}</span>`
@@ -20024,6 +20220,8 @@ function _agShowTariffsPage(opts){
           <button role="tab" class="${isQ?'on':''}" onclick="_agSetPPPeriod('quarter')">Квартал<span class="tf-tog-bonus">+1 МЕС</span></button>
         </div>
       </div>
+      ${(!isPublic && (buState.usd || usd)) ? `<div class="tf-tog-row bu-row"><span class="tf-tog-lbl">Страна оплаты:</span>${buPickerHTML(buAgencyCountry(window._agPPOpts), 'buAgencySetCountry')}</div>
+        ${usd ? `<div class="bu-note">Оплата в долларах на карту Visa${buApprox(1, buAgencyCountry(window._agPPOpts)) ? ' · $1 '+escH(buApprox(1, buAgencyCountry(window._agPPOpts))) : ''}. Реквизиты и чек — в боте.</div>` : ''}` : ''}
 
       ${(!isPublic && dLeft!=null && dLeft>0) ? `
       <div class="tf-reset-note">
@@ -20198,7 +20396,8 @@ function _agShowUpgradeModal(cur, tgt, intent, ctx){
   ctx=ctx||{};
   const months = ctx.months || (intent&&intent.months) || 1;
   const isQuarter = (months===3);
-  const unit = isQuarter ? 'сум/квартал' : 'сум/мес';
+  /* _agFmtMoney уже пишет «сум» — в подписи только период (раньше выходило «249 000 сум сум/мес») */
+  const unit = isQuarter ? '/квартал' : '/мес';
   const periodLbl = isQuarter ? 'квартал (3 мес)' : (months===1?'1 мес':months+' мес');
   const curName=(cur&&cur.name)||'—';
   /* Итоговая сумма: квартал → quarterly_price (=price×2, +1 месяц бонус); иначе price×months */
@@ -20209,14 +20408,25 @@ function _agShowUpgradeModal(cur, tgt, intent, ctx){
                  : (cur ? _agFmtMoney(cur.price) : '—');
   const tgtShown = (isQuarter && tgt && tgt.quarterly_price!=null) ? _agFmtMoney(tgt.quarterly_price)
                  : _agFmtMoney(tgt.price);
-  const totalStr = tgtTotal!=null ? _agFmtMoney(tgtTotal) : '—';
+  let totalStr = tgtTotal!=null ? _agFmtMoney(tgtTotal) : '—';
+  /* счёт в долларах: суммы — из цен в $, итог — ровно тот, что посчитала база для этого счёта */
+  const usd = intent && intent.currency==='USD';
+  let unitShown = unit, curShownX = curShown, tgtShownX = tgtShown;
+  if(usd){
+    const m = isQuarter ? 3 : 1;
+    curShownX = buNum(buPrice(cur, m, 'USD'), 'USD');
+    tgtShownX = buNum(buPrice(tgt, m, 'USD'), 'USD');
+    totalStr = buNum(intent.amount_expected!=null ? intent.amount_expected : buPrice(tgt, months, 'USD'), 'USD');
+  }
   const curLim=(cur&&cur.limits&&cur.limits.projects)?cur.limits.projects:'∞';
   const tgtName=tgt.name, tgtLim=(tgt.limits&&tgt.limits.projects)?tgt.limits.projects:'∞';
   const used=(typeof agProjUsed==='function')?agProjUsed():'';
   const feats=(tgt.feats||[]).filter(f=>f&&f[0]).slice(0,6).map(f=>'<li>'+_ddH(f[1]||'')+'</li>').join('');
   /* Бонус-строка для квартала: считаем стоимость одного месяца из quarterly_price/3 vs из price — экономия */
-  const bonusHtml = (isQuarter && tgt && tgt.price!=null && tgt.quarterly_price!=null)
-    ? `<div class="ag-up-save-row">+1 месяц бонусом · экономия ${_agFmtMoney(Number(tgt.price)*3 - Number(tgt.quarterly_price))} сум за квартал</div>` : '';
+  const bonusHtml = usd
+    ? ((isQuarter && tgt && tgt.price_usd!=null && tgt.quarterly_price_usd!=null) ? `<div class="ag-up-save-row">+1 месяц бонусом · экономия ${buNum(Math.round((tgt.price_usd*3 - tgt.quarterly_price_usd)*100)/100,'USD')} за квартал</div>` : '')
+    : (isQuarter && tgt && tgt.price!=null && tgt.quarterly_price!=null)
+    ? `<div class="ag-up-save-row">+1 месяц бонусом · экономия ${_agFmtMoney(Number(tgt.price)*3 - Number(tgt.quarterly_price))} за квартал</div>` : '';
   /* Честное предупреждение о сбросе срока. Сервер (billing_apply_payment) при смене
      тарифа начинает отсчёт с сегодня — остаток старого тарифа не переносится.
      Клиент должен узнать об этом ДО оплаты, а не из сообщения бота после. */
@@ -20245,14 +20455,14 @@ function _agShowUpgradeModal(cur, tgt, intent, ctx){
         <div class="ag-up-col ag-up-cur">
           <div class="ag-up-ey">Сейчас</div>
           <div class="ag-up-nm">${_ddH(curName)}</div>
-          <div class="ag-up-pr">${curShown}<span> ${unit}</span></div>
+          <div class="ag-up-pr">${curShownX}<span> ${unitShown}</span></div>
           <div class="ag-up-lim">${curLim} проектов</div>
         </div>
         <div class="ag-up-arr">→</div>
         <div class="ag-up-col ag-up-tgt">
           <div class="ag-up-ey">Новый</div>
           <div class="ag-up-nm">${_ddH(tgtName)}</div>
-          <div class="ag-up-pr">${tgtShown}<span> ${unit}</span></div>
+          <div class="ag-up-pr">${tgtShownX}<span> ${unitShown}</span></div>
           <div class="ag-up-lim">${tgtLim} проектов</div>
         </div>
       </div>
@@ -20263,7 +20473,7 @@ function _agShowUpgradeModal(cur, tgt, intent, ctx){
     </div>
     <div class="modal-f">
       <button class="btn-ghost" onclick="pd2Close()">Позже</button>
-      <button class="btn-add" onclick="_agAfterOpenBot('${_ddJ(intent.code)}','${_ddJ(intent.id)}')">Оплатить в боте · ${totalStr} сум · ${periodLbl}</button>
+      <button class="btn-add" onclick="_agAfterOpenBot('${_ddJ(intent.code)}','${_ddJ(intent.id)}')">Оплатить в боте · ${totalStr} · ${periodLbl}</button>
     </div>
   </div>`);
 }
@@ -20276,10 +20486,15 @@ function _agShowRenewModal(cur, intent, months){
   /* Квартал: quarterly_price (= price × 2, +1 месяц бонус); иначе price*months */
   const totalAmount = (isQuarter && cur && cur.quarterly_price!=null) ? Number(cur.quarterly_price)
                      : (cur && cur.price!=null ? Number(cur.price)*months : null);
-  const pr = totalAmount!=null ? _agFmtMoney(totalAmount) : '—';
+  const usd = intent && intent.currency==='USD';
+  /* счёт в долларах — ровно та сумма, что посчитала база */
+  const pr = usd ? buNum(intent.amount_expected!=null ? intent.amount_expected : buPrice(cur, months, 'USD'), 'USD')
+                 : (totalAmount!=null ? _agFmtMoney(totalAmount) : '—');
   const periodLbl = isQuarter ? 'квартал · 3 мес' : (months===1?'1 мес':months+' мес');
-  const savingsHtml = (isQuarter && cur && cur.price!=null && cur.quarterly_price!=null)
-    ? ` <span class="ag-up-save">+1 месяц бонусом · экономия ${_agFmtMoney(Number(cur.price)*3 - Number(cur.quarterly_price))} сум</span>` : '';
+  const savingsHtml = usd
+    ? ((isQuarter && cur && cur.price_usd!=null && cur.quarterly_price_usd!=null) ? ` <span class="ag-up-save">+1 месяц бонусом · экономия ${buNum(Math.round((cur.price_usd*3 - cur.quarterly_price_usd)*100)/100,'USD')}</span>` : '')
+    : (isQuarter && cur && cur.price!=null && cur.quarterly_price!=null)
+    ? ` <span class="ag-up-save">+1 месяц бонусом · экономия ${_agFmtMoney(Number(cur.price)*3 - Number(cur.quarterly_price))}</span>` : '';
   const dLeft=_agDaysLeft(me.agencyPaidUntil);
   const paidUntil=_agFmtDate(me.agencyPaidUntil);
   const paidLbl = dLeft==null ? 'Тариф активен'
@@ -20290,13 +20505,13 @@ function _agShowRenewModal(cur, intent, months){
     <div class="modal-b">
       <div class="ag-rn">
         <div><div class="ag-up-ey">Тариф</div><div class="ag-rn-nm">${_ddH(nm)}${savingsHtml}</div></div>
-        <div class="ag-rn-pr">${pr}<span> сум · ${periodLbl}</span></div>
+        <div class="ag-rn-pr">${pr}<span> · ${periodLbl}</span></div>
       </div>
       <div class="ag-up-note">Оплата через бот <b>@DeTroyd_system_bot</b>. Тариф и <code>paid_until</code> обновятся автоматически.</div>
     </div>
     <div class="modal-f">
       <button class="btn-ghost" onclick="pd2Close()">Позже</button>
-      <button class="btn-add" onclick="_agAfterOpenBot('${_ddJ(intent.code)}','${_ddJ(intent.id)}')">Оплатить в боте · ${pr} сум</button>
+      <button class="btn-add" onclick="_agAfterOpenBot('${_ddJ(intent.code)}','${_ddJ(intent.id)}')">Оплатить в боте · ${pr}</button>
     </div>
   </div>`);
 }
@@ -67821,6 +68036,8 @@ window.paySaveReq = async () => {
   const patch = {
     pay_card:       g('pr-card'),
     pay_holder:     g('pr-holder'),
+    pay_card_usd:   g('pr-card-usd'),
+    pay_holder_usd: g('pr-holder-usd').toUpperCase(),
     pay_admin_chat: g('pr-admin'),
     pay_host:       g('pr-host') || location.origin
   };
@@ -67908,8 +68125,10 @@ function renderPayments(){
           <td><div class="ag-name"><span class="ag-dot" style="background:var(--accent)"></span>
             <div><div class="nm">${esc(o.ag_name)}</div><div class="sl">${esc(o.ag_slug)} · ${esc(o.owner_name||'')} · ${esc(o.owner_phone||'')}</div></div></div></td>
           <td>${esc(o.tariff_name||o.tariff_key)}</td>
-          <td class="pay-amt"><b>${M(o.amount)}</b></td>
-          <td class="pay-amt">${got==null?'—':(same?M(got):`<s>${M(got)}</s>`)}</td>
+          <td class="pay-amt"><b>${buOrderAmt(o)||M(o.amount)}</b>${o.currency==='USD'&&o.country?`<div class="sl">${esc(o.country)}</div>`:''}</td>
+          <td class="pay-amt">${o.currency==='USD'||(rc&&rc.currency&&rc.currency!=='UZS')
+            ? (esc(buReceiptAmt(rc)||((rc&&rc.amount!=null)?rc.amount+' '+(rc.currency||''):'—'))+(rc&&rc.checks&&rc.checks.amount_how==='approx'?'<div class="sl">по курсу — сверьте поступление</div>':''))
+            : (got==null?'—':(same?M(got):`<s>${M(got)}</s>`))}</td>
           <td>${checksCell(rc)}</td>
           <td style="font-family:var(--mono);font-size:12px;color:var(--txt-3)">${esc((rc&&rc.receipt_no)||'—')}</td>
           <td onclick="event.stopPropagation()"><div class="cc-acts">
@@ -67932,7 +68151,7 @@ function renderPayments(){
         <thead><tr><th>Агентство</th><th>Сумма</th><th>Статус</th><th>Кто подтвердил</th><th>Дата</th></tr></thead>
         <tbody>${P.orders.slice(0,20).map(o=>`<tr>
           <td>${esc(o.ag_name||'—')}<div class="sl" style="font-size:11.5px;color:var(--txt-3)">${esc(o.ag_slug||'')}</div></td>
-          <td class="pay-amt">${M(o.amount)}</td>
+          <td class="pay-amt">${buOrderAmt(o)||M(o.amount)}</td>
           <td><span style="color:${(ST[o.status]||['','var(--txt-3)'])[1]}">${(ST[o.status]||[o.status])[0]}</span></td>
           <td style="color:var(--txt-3);font-size:12.5px">${o.confirmed_by==='bank'?'банк (авто)':o.confirmed_by==='manual'?'вручную':o.confirmed_by==='auto'?'авто':'—'}</td>
           <td style="color:var(--txt-3);font-size:12.5px">${new Date(o.created_at).toLocaleDateString('ru-RU')}</td>
@@ -67949,6 +68168,12 @@ function renderPayments(){
         <div class="set-row"><div class="si"><div class="t">Получатель</div>
           <div class="d">Имя на карте — чтобы клиент не ошибся</div></div>
           <input class="set-inp" id="pr-holder" style="width:190px" value="${esc(S.pay_holder||'')}" placeholder="ISMOILOV A."></div>
+        <div class="set-row"><div class="si"><div class="t">Карта Visa для долларов</div>
+          <div class="d">Для Казахстана, Кыргызстана, Таджикистана и других стран. Пусто — все платят в сумах</div></div>
+          <input class="set-inp" id="pr-card-usd" style="width:190px" value="${esc(S.pay_card_usd||'')}" placeholder="4169 0000 0000 0000"></div>
+        <div class="set-row"><div class="si"><div class="t">Получатель Visa латиницей</div>
+          <div class="d">Как на карте — Kaspi и банки требуют имя латиницей</div></div>
+          <input class="set-inp" id="pr-holder-usd" style="width:190px" value="${esc(S.pay_holder_usd||'')}" placeholder="NUR-ISLAM ISMOILOV"></div>
         <div class="set-row"><div class="si"><div class="t">Chat ID для модерации</div>
           <div class="d">Куда бот шлёт чеки на подтверждение. Узнать: @userinfobot</div></div>
           <input class="set-inp" id="pr-admin" style="width:190px" value="${esc(S.pay_admin_chat||'')}" placeholder="123456789"></div>
@@ -67961,6 +68186,7 @@ function renderPayments(){
         </div>
       </div>
     </div>
+  <div class="row2" style="margin-top:16px">${buAdminCardHTML(typeof TARIFFS!=='undefined'?TARIFFS:[])}</div>
   </div>`;
 }
 window.renderPayments = renderPayments;
@@ -70551,7 +70777,8 @@ async function loadTariffs(){
   if (data && typeof TARIFFS !== 'undefined'){ TARIFFS.length = 0;
     data.forEach(t => TARIFFS.push({ id:t.id, key:t.key, name:t.name, price:t.price, per:t.per, sort:t.sort,
       pop:t.popular, limits:t.limits||{}, feats:(t.features||[]).map(x => [x[0], x[1]]),
-      quarterly_price:t.quarterly_price||null, quarterly_bonus_months:t.quarterly_bonus_months||null })); }
+      quarterly_price:t.quarterly_price||null, quarterly_bonus_months:t.quarterly_bonus_months||null,
+      price_usd:t.price_usd!=null?Number(t.price_usd):null, quarterly_price_usd:t.quarterly_price_usd!=null?Number(t.quarterly_price_usd):null })); }
 }
 
 /* ===== DETROYD · генеральный кабинет: живые тарифы / настройки / история ===== */

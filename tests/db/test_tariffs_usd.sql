@@ -132,7 +132,20 @@ set role anon;
 select tbu('курсы видны и до входа: $1 = 12 000 сум = 500 ₸ = 87,2727 сом = 10 смн',
   (select (j->>'UZS')::numeric = 12000 and (j->>'KZT')::numeric = 500 and (j->>'KGS')::numeric = 87.2727 and (j->>'TJS')::numeric = 10 from (select billing_fx() j) x),
   (select billing_fx()::text));
+select tbu('долларовая касса выключена, пока в настройках нет карты Visa (цены в $ уже есть)',
+  (select (billing_fx()->>'usd')::boolean = false), (select billing_fx()::text));
 reset role;
+update platform_settings set data = data || '{"pay_card_usd":"4169 5858 0000 7777"}' where id = 1;
+set role anon;
+select tbu('карта Visa есть и у CORE цена $20 — касса включена; номер карты до входа не виден',
+  (select (billing_fx()->>'usd')::boolean = true and billing_fx()::text not like '%4169%'), (select billing_fx()::text));
+select tbu('до входа настройки платформы не видны (0 строк)', (select count(*) = 0 from platform_settings));
+reset role;
+update tariffs set price_usd = null, quarterly_price_usd = null where key = 'dtr_core';
+set role anon;
+select tbu('карта есть, но ни у одного тарифа нет цены в $ — касса выключена', (select (billing_fx()->>'usd')::boolean = false));
+reset role;
+update tariffs set price_usd = 20, quarterly_price_usd = 40 where key = 'dtr_core';
 select set_config('request.jwt.claims', '', false);
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
