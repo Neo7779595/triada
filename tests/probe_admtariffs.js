@@ -8,11 +8,12 @@
    CORE: 249 000 / 498 000 / $21 / $42, агентств 2; OLD — «Скрыт»; DEMO — «Триал».
    У SOLO квартал 40 000 при месяце 29 000: 40 000 ≤ 29 000 × 1,5 = 43 500 — предупреждение; у CORE (498 000 > 373 500) — нет.
    Название «<img src=x onerror=…>» показано текстом.
-   Редактор CORE: поля квартал в сумах 498 000 (задан в базе), квартал в $ пустой (в базе пусто — показан ×2).
-   Меняем месяц в $ на 22, квартал в $ оставляем пустым, снимаем «В продаже» → в базу:
-     price_usd 22, quarterly_price_usd null (×2 считает база), quarterly_price 498000, sort 100 + 4 = 104.
+   Редактор CORE: квартал в сумах 498 000, месяц $21, квартал $42 (в базе цена в $ — всегда парой, tariffs_usd_quarter).
+   Меняем месяц в $ на 22, квартал в $ стираем, снимаем «В продаже» → в базу:
+     price_usd 22, quarterly_price_usd 44 (пустой квартал — 2 месяца, база пустой не примет), quarterly_price 498000, sort 100 + 4 = 104.
+   Ошибка базы при сохранении — окно не закрывается, введённое остаётся.
    Редактор DEMO: «пробный период» 14 → 21 дней; limits сохраняет is_trial и projects 1, trial_days 21.
-   Ошибки: квартал 0 и «12а» в цене — в базу не уходят. */
+   Ошибки: квартал 0, месяц в $ 0 и «12а» в цене — в базу не уходят. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -20,7 +21,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 const DB = [
   { id: 't0', key: 'dtr_demo', name: 'DTR DEMO', price: 0, per: 'бесплатно', sort: 0, popular: false, limits: { is_trial: true, projects: 1, trial_days: 14 }, features: [[1, '14 дней бесплатно']] },
   { id: 't1', key: 'dtr_solo', name: 'DTR SOLO', price: 29000, quarterly_price: 40000, price_usd: '3.00', quarterly_price_usd: '6.00', per: 'мес', sort: 1, popular: false, limits: { projects: 1 }, features: [[1, '1 проект']] },
-  { id: 't2', key: 'dtr_core', name: 'DTR CORE', price: 249000, quarterly_price: 498000, price_usd: '21.00', quarterly_price_usd: null, per: 'мес', sort: 4, popular: true, limits: { projects: 10 }, features: [[1, 'До 10 проектов'], [1, 'Все модули']] },
+  { id: 't2', key: 'dtr_core', name: 'DTR CORE', price: 249000, quarterly_price: 498000, price_usd: '21.00', quarterly_price_usd: '42.00', per: 'мес', sort: 4, popular: true, limits: { projects: 10 }, features: [[1, 'До 10 проектов'], [1, 'Все модули']] },
   { id: 't3', key: 'dtr_old', name: '<img src=x onerror="window.__xss=1">', price: 1000, per: 'мес', sort: 120, popular: false, limits: {}, features: [] }
 ];
 
@@ -28,10 +29,12 @@ const DB = [
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
-  const writes = [];
+  const writes = []; let failNext = false;
   await page.route(/\/rest\/v1\/tariffs/, async (r) => {
     const m = r.request().method();
-    if (m === 'PATCH' || m === 'POST') { writes.push({ m, url: r.request().url(), body: r.request().postDataJSON() }); return r.fulfill({ status: 204, body: '' }); }
+    if (m === 'PATCH' || m === 'POST') { writes.push({ m, url: r.request().url(), body: r.request().postDataJSON() });
+      if (failNext) { failNext = false; return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '23514', message: 'new row violates check constraint "tariffs_usd_quarter"' }) }); }
+      return r.fulfill({ status: 204, body: '' }); }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(DB) });
   });
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
@@ -68,15 +71,15 @@ const DB = [
     window.LIVE = true;
     const i = TARIFFS.findIndex(t => t.key === 'dtr_core'); tariffEdit(i);
     const shown = { q: document.getElementById('tf-q').value, qusd: document.getElementById('tf-qusd').value, usd: document.getElementById('tf-usd').value, sell: document.getElementById('tf-sell').checked };
-    document.getElementById('tf-usd').value = '22'; document.getElementById('tf-sell').checked = false;
+    document.getElementById('tf-usd').value = '22'; document.getElementById('tf-qusd').value = ''; document.getElementById('tf-sell').checked = false;
     await tariffSave(i); await new Promise(r => setTimeout(r, 400));
     return shown;
   });
   const w1 = (writes.find(x => x.m === 'PATCH' && /id=eq\.t2/.test(x.url)) || {}).body || null;
-  ok('в окне CORE: квартал 498 000 (задан), квартал в $ пустой (×2 досчитан, в базе не задан), месяц $21, в продаже',
-    E.q.replace(/[\s\u00a0\u202f]/g, '') === '498000' && E.qusd === '' && E.usd === '21' && E.sell === true, E);
-  ok('в базу: price_usd 22, quarterly_price_usd null (×2 считает база), quarterly_price 498 000, скрыт — порядок 104',
-    w1 && w1.price_usd === 22 && w1.quarterly_price_usd === null && w1.quarterly_price === 498000 && w1.sort === 104 && w1.popular === true, w1);
+  ok('в окне CORE: квартал 498 000, месяц $21, квартал $42, в продаже',
+    E.q.replace(/[\s\u00a0\u202f]/g, '') === '498000' && E.qusd === '42' && E.usd === '21' && E.sell === true, E);
+  ok('в базу: price_usd 22, quarterly_price_usd 44 (пустой — 2 месяца), quarterly_price 498 000, скрыт — порядок 104',
+    w1 && w1.price_usd === 22 && w1.quarterly_price_usd === 44 && w1.quarterly_price === 498000 && w1.sort === 104 && w1.popular === true, w1);
   const n0 = writes.length;
   const E2 = await page.evaluate(async () => {
     const i = TARIFFS.findIndex(t => t.key === 'dtr_demo'); tariffEdit(i);
@@ -88,10 +91,18 @@ const DB = [
   const E3 = await page.evaluate(async () => {
     const i = TARIFFS.findIndex(t => t.key === 'dtr_solo'), T = [];
     tariffEdit(i); document.getElementById('tf-q').value = '0'; await tariffSave(i); T.push(window.__toast);
-    document.getElementById('tf-q').value = ''; document.getElementById('tf-price').value = '12а'; await tariffSave(i); T.push(window.__toast);
+    document.getElementById('tf-q').value = ''; document.getElementById('tf-usd').value = '0'; await tariffSave(i); T.push(window.__toast);
+    document.getElementById('tf-usd').value = '3'; document.getElementById('tf-price').value = '12а'; await tariffSave(i); T.push(window.__toast);
     pd2Close(); return T;
   });
-  ok('квартал 0 и «12а» в цене в базу не уходят', writes.length === n1 && /не может стоить 0/.test(E3[0]) && /только цифры/.test(E3[1]), E3);
+  ok('квартал 0, месяц в $ 0 и «12а» в цене в базу не уходят', writes.length === n1 && /не может стоить 0/.test(E3[0]) && /не может быть 0/.test(E3[1]) && /только цифры/.test(E3[2]), E3);
+  failNext = true;
+  const E4 = await page.evaluate(async () => {
+    const i = TARIFFS.findIndex(t => t.key === 'dtr_solo'); tariffEdit(i); document.getElementById('tf-name').value = 'DTR SOLO+';
+    await tariffSave(i); await new Promise(r => setTimeout(r, 300));
+    return { open: document.getElementById('ov-pd2').classList.contains('on'), name: (document.getElementById('tf-name') || {}).value, go: (document.getElementById('tf-go') || {}).disabled, toast: window.__toast };
+  });
+  ok('ошибка базы — окно открыто, введённое на месте, кнопка снова активна', E4.open && E4.name === 'DTR SOLO+' && E4.go === false && /Ошибка тарифа/.test(E4.toast || ''), E4);
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log(`\n${pass} ok · ${fail} fail`);

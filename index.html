@@ -18483,7 +18483,7 @@ function tariffEdit(i){
     <div class="modal-b">
       <div class="tt-g3"><div class="fld"><label for="tf-name">Название</label><input id="tf-name" value="${_ddA(p.name||'')}" placeholder="DTR CORE"></div>
         <div class="fld"><label for="tf-limit-proj">Проектов</label><input id="tf-limit-proj" inputmode="numeric" value="${_ddA(qv(L.projects))}" placeholder="без лимита"></div>
-        <div class="fld"><label for="tf-sort">Порядок</label><input id="tf-sort" inputmode="numeric" value="${_ddA(qv(p.sort!=null?(hidden?p.sort-100:p.sort):''))}" placeholder="в конец"></div></div>
+        <div class="fld"><label for="tf-sort">Порядок</label><input id="tf-sort" inputmode="numeric" value="${_ddA(qv(p.sort!=null?(hidden?Math.max(0,p.sort-100):p.sort):''))}" placeholder="в конец"></div></div>
       ${trial?`<div class="fld"><label for="tf-trial">Пробный период, дней</label><input id="tf-trial" inputmode="numeric" value="${_ddA(qv(L.trial_days))}"></div>`:''}
       <div class="tt-h">Цены · пусто в квартале — 3 месяца по цене двух</div>
       <div class="tt-g2"><div class="fld"><label for="tf-price">Месяц, сум</label><input id="tf-price" inputmode="numeric" value="${_ddA(tariffPriceInput(p.price))}" placeholder="пусто — по договору, 0 — бесплатно"></div>
@@ -18503,7 +18503,7 @@ function tariffEdit(i){
   </div>`);
 }
 function ttFeatRow(f){ return `<div class="tf-row"><input type="checkbox" aria-label="Пункт включён" ${f[0]?'checked':''}><input class="tf-lbl" value="${_ddA(f[1]||'')}" placeholder="Что входит в тариф" aria-label="Текст пункта"><button type="button" class="tt-x" aria-label="Убрать пункт" onclick="this.parentElement.remove()">×</button></div>`; }
-function ttCount(key){ const n=(typeof AGENCIES!=='undefined'?AGENCIES:[]).filter(a=>a.plan===key).length; return n+' '+(n%10===1&&n%100!==11?'агентство':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'агентства':'агентств'); }
+function ttCount(key){ const n=(typeof AGENCIES!=='undefined'?AGENCIES:[]).filter(a=>a.plan===key).length; return n+' '+_plural(n,'агентство','агентства','агентств'); }
 /* число из поля: «249 000» → 249000, «21,5» → 21.5; пусто → null; мусор → NaN */
 function ttNum(raw,dec){ const t=String(raw==null?'':raw).trim(); if(!t) return null; const c=t.replace(/[\s\u00a0\u202f]/g,'').replace(',','.'); return (dec?/^\d+(\.\d{1,2})?$/:/^\d+$/).test(c)?Number(c):NaN; }
 async function tariffSave(i){
@@ -18516,21 +18516,29 @@ async function tariffSave(i){
   const bad=[[price,'Цена в сумах'],[q,'Квартал в сумах'],[usd,'Цена в $'],[qusd,'Квартал в $'],[proj,'Проектов'],[ord,'Порядок'],[tdays,'Пробный период']].find(x=>Number.isNaN(x[0]));
   if(bad){ toast(bad[1]+' — только цифры'); return; }
   if(q===0||qusd===0){ toast('Квартал не может стоить 0 — оставьте пустым, будет ×2'); return; }
+  if(usd===0){ toast('Цена в $ не может быть 0 — оставьте пустым, если за доллары не продаётся'); return; }
+  if((usd!=null && usd>=1e5) || (qusd!=null && qusd>=1e5)){ toast('Цена в $ — до 99 999'); return; }
   if(qusd!=null && usd==null){ toast('Сначала цена за месяц в $'); return; }
+  /* в базе цена в $ — всегда парой «месяц + квартал» (tariffs_usd_quarter): пустой квартал пишем как 2 месяца, как «Цены в $» в Платежах */
+  const qusdW = usd==null ? null : (qusd!=null ? qusd : Math.round(usd*200)/100);
   /* limits: меняем только «проектов» и пробные дни, остальное (is_trial и др.) — как было */
   const limits=Object.assign({}, (cur&&cur.limits)||{});
   if(proj==null) delete limits.projects; else limits.projects=proj;
   if(tdays!==undefined){ if(tdays==null) delete limits.trial_days; else limits.trial_days=tdays; }
-  const base=ord!=null?ord:(cur&&cur.sort!=null?((cur.sort>=99)?cur.sort-100:cur.sort):null);
-  const sort=base==null?null:(sell?Math.min(base,98):100+Math.min(base,98));
+  /* порядок не задан — следующий свободный среди продаваемых; скрытый — тот же номер +100 (бот и сайт показывают только < 99) */
+  const nextFree=TARIFFS.filter(x=>(x.sort||0)<99 && x!==cur).reduce((m,x)=>Math.max(m,x.sort||0),0)+1;
+  const base=ord!=null?ord:(cur&&cur.sort!=null?((cur.sort>=99)?Math.max(0,cur.sort-100):cur.sort):Math.min(nextFree,98));
+  const sort=sell?Math.min(base,98):100+Math.min(base,98);
   const go=document.getElementById('tf-go'); if(go) go.disabled=true;
   if(window.LIVE && window.tPlatTariffSave){
-    await window.tPlatTariffSave({ id:cur&&cur.id, name, price, per:_v('tf-per')||'мес', popular:pop, feats, limits,
-      quarterly_price:q, price_usd:usd, quarterly_price_usd:qusd, sort });
+    const okSaved=await window.tPlatTariffSave({ id:cur&&cur.id, name, price, per:_v('tf-per')||'мес', popular:pop, feats, limits,
+      quarterly_price:q, price_usd:usd, quarterly_price_usd:qusdW, sort });
+    if(okSaved===false){ if(go) go.disabled=false; return; }              // ошибка базы: окно и введённое остаются
     pd2Close(); return;
   }
-  const t={key:cur?cur.key:name.toLowerCase().replace(/\s+/g,'_'),name,price,per:_v('tf-per')||'мес',pop,feats,limits,quarterly_price:q,price_usd:usd,quarterly_price_usd:qusd,sort:sort==null?(cur?cur.sort:TARIFFS.length):sort};
-  if(i==null) TARIFFS.push(buFillQuarter(Object.assign({},t))); else TARIFFS[i]=buFillQuarter(Object.assign({},cur,t));
+  const t={key:cur?cur.key:name.toLowerCase().replace(/\s+/g,'_'),name,price,per:_v('tf-per')||'мес',pop,feats,limits,quarterly_price:q,price_usd:usd,quarterly_price_usd:qusdW,sort};
+  const o=Object.assign({},cur||{},t); delete o._qAuto; delete o._qUsdAuto;
+  if(i==null) TARIFFS.push(buFillQuarter(o)); else TARIFFS[i]=buFillQuarter(o);
   pd2Close(); renderTariffs(); toast('Тариф сохранён');
 }
 function tariffPriceInput(p){
@@ -18556,12 +18564,12 @@ function renderTariffs(){
   const L=TARIFFS.map((t,i)=>({t,i})).sort((x,y)=>(x.t.sort||0)-(y.t.sort||0));
   const sum=(n,ccy)=>n==null||n===''?'—':buNum(n,ccy);
   const state=t=>{ if(t.limits&&t.limits.is_trial) return ['Триал','var(--txt-3)'];
-    if(t.price==null) return ['По заявке','var(--txt-3)']; if((t.sort||0)>=99) return ['Скрыт','var(--warn)'];
+    if((t.sort||0)>=99) return ['Скрыт','var(--warn)']; if(t.price==null) return ['По заявке','var(--txt-3)'];
     return Number(t.price)>0?['Да','var(--pos)']:['Бесплатно','var(--txt-2)']; };
   /* квартал дешевле полутора месяцев — почти наверняка опечатка (скидка за квартал обычно — месяц в подарок) */
   const odd=L.filter(({t})=>Number(t.price)>0 && !t._qAuto && Number(t.quarterly_price)>0 && Number(t.quarterly_price)<=Number(t.price)*1.5);
   const row=({t,i})=>{ const [st,stc]=state(t), n=cnt[t.key]||0, o=own[t.key]||0, warn=odd.some(x=>x.t===t);
-    return `<tr class="tt-tr" tabindex="0" onclick="tariffEdit(${i})" onkeydown="if(event.key==='Enter'){tariffEdit(${i})}">
+    return `<tr class="tt-tr" tabindex="0" role="button" aria-label="Изменить тариф ${_ddA(t.name||t.key)}" onclick="tariffEdit(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tariffEdit(${i})}">
       <th scope="row"><span class="tt-nm">${escH(t.name||t.key)}</span>${t.pop?'<span class="tt-pop">популярный</span>':''}${t.limits&&t.limits.is_trial&&t.limits.trial_days?`<span class="tt-sub">${Number(t.limits.trial_days)} дн.</span>`:''}</th>
       <td class="num">${t.limits&&t.limits.projects!=null?Number(t.limits.projects):(t.limits&&t.limits.custom?'свой':'∞')}</td>
       <td class="num">${t.price==null?'<span class="tt-dim">по договору</span>':Number(t.price)===0?'<span class="tt-dim">бесплатно</span>':sum(t.price,'UZS')}</td>
@@ -71028,12 +71036,12 @@ window.tPlatTariffSave = async (t) => {
       const res2=await _write(r2); if(res2.error) throw res2.error;
       await loadTariffs(); if(typeof renderTariffs==='function') renderTariffs();
       toast('Тариф сохранён, но лимит не записан: нужна колонка tariffs.limits (примени миграцию)');
-      return;
+      return true;
     }
     if (error) throw error;
     await loadTariffs(); if(typeof renderTariffs==='function') renderTariffs();
-    toast('Тариф сохранён');
-  }catch(e){ toast('Ошибка тарифа: '+(e.message||e)); }
+    toast('Тариф сохранён'); return true;
+  }catch(e){ toast('Ошибка тарифа: '+(e.message||e)); return false; }
 };
 window.tPlatTariffDel = async (id, key) => {
   try{
