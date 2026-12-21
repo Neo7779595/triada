@@ -603,6 +603,13 @@ create table if not exists public.orders (id uuid primary key default gen_random
   expires_at timestamptz not null, created_at timestamptz default now(), updated_at timestamptz default now(), renew_agency_id uuid, pay_intent_id uuid);
 alter table public.orders enable row level security;
 create policy orders_super_all on public.orders for all using ((select is_super())) with check ((select is_super()));
+-- сессии бота оплаты (анкета, выбранный тариф, срок и сумма): как в боевой базе 2026-12-21 — только суперадмин
+create table if not exists public.tg_sessions (chat_id bigint primary key, step text, data jsonb default '{}'::jsonb, order_id uuid,
+  updated_at timestamptz default now());
+alter table public.tg_sessions enable row level security;
+drop policy if exists tg_sessions_super_all on public.tg_sessions;
+create policy tg_sessions_super_all on public.tg_sessions for all using ((select is_super())) with check ((select is_super()));
+grant all on public.tg_sessions to anon, authenticated;
 grant all on public.orders to anon, authenticated;
 create table if not exists public.pay_intents (id uuid primary key default gen_random_uuid(), code text not null unique, agency_id uuid not null,
   kind text not null check (kind in ('renew','upgrade','downgrade')), from_tariff_key text, target_tariff_key text, amount_expected numeric,

@@ -105,10 +105,11 @@ const T = [{ key: 'dtr_demo', name: 'DTR DEMO', price: 0, sort: 0, limits: { pro
     window.__upd.length = 0;
     await buAdminSavePrices(document.querySelector('.bu-adm .bu-adm-save'));
     return { before, after: mark(), core: (window.__upd.find(u => u[0] === 'dtr_core') || [])[1], reqVal: document.querySelector('#pr-admin').value,
+      shown: document.querySelector('.bu-adm input[data-bu-key="dtr_core"][data-bu-f="m"]').value + '/' + document.querySelector('.bu-adm input[data-bu-key="dtr_core"][data-bu-f="q"]').value,
       reqDirty: document.querySelector('.pay-req').classList.contains('is-dirty') };
   });
-  ok('цены: правка — «Не сохранено», сохранили — метка снята, CORE $21, квартал пустой → $42 (2 месяца)',
-    keep.before && !keep.after && keep.core && keep.core.price_usd === 21 && keep.core.quarterly_price_usd === 42, keep);
+  ok('цены: правка — «Не сохранено», сохранили — метка снята, CORE $21, квартал пустой → $42 (2 месяца), в карточке уже новые цены',
+    keep.before && !keep.after && keep.core && keep.core.price_usd === 21 && keep.core.quarterly_price_usd === 42 && keep.shown === '21/42', keep);
   ok('сохранение цен не стирает несохранённую правку в «Реквизитах» (Chat ID 999 и метка на месте)', keep.reqVal === '999' && keep.reqDirty, keep);
   ok('страница без ошибок', !errs.length, errs);
   await b.close();

@@ -169,5 +169,38 @@ select tbu('цена в $ без квартальной не сохраняет�
   pg_temp.err($q$update tariffs set price_usd = 25 where key = 'dtr_pro'$q$) like '%tariffs_usd_quarter%');
 select set_config('request.jwt.claims', '', false);
 
+-- срок заказа: месяц по умолчанию, квартал — 3, не больше года
+reset role;
+insert into orders (id, tg_chat_id, tariff_key, tariff_name, base_amount, amount, tail, ag_name, ag_slug, status, expires_at)
+values ('0e7e7e7e-0000-0000-0000-0000000000a1', 7, 'dtr_core', 'DTR CORE', 249000, 249101, 101, 'DeTroyd Smart', 'detroyd-smart-m1', 'expired', now());
+select tbu('заказ без срока — на месяц', (select months = 1 from orders where id = '0e7e7e7e-0000-0000-0000-0000000000a1'));
+update orders set months = 3 where id = '0e7e7e7e-0000-0000-0000-0000000000a1';
+select tbu('квартальный заказ хранит 3 месяца', (select months = 3 from orders where id = '0e7e7e7e-0000-0000-0000-0000000000a1'));
+select tbu('срок 0 месяцев база не примет', pg_temp.err($q$update orders set months = 0 where id = '0e7e7e7e-0000-0000-0000-0000000000a1'$q$) like '%orders_months_ok%');
+-- квартал без квартальной цены — 2 месяца (плати за 2 — получи 3), как на сайте; «за 0» не продаётся
+update tariffs set quarterly_price = null where key = 'dtr_pro';
+select tbu('квартал PRO без квартальной цены — 299 000 × 2 = 598 000', billing_price('dtr_pro', 3, 'UZS') = 598000);
+update tariffs set quarterly_price = 598000 where key = 'dtr_pro';
+select tbu('квартальная цена 0 не сохраняется', pg_temp.err($q$update tariffs set quarterly_price = 0 where key = 'dtr_pro'$q$) like '%tariffs_quarterly_positive%');
+-- срок и сумму заказа, анкету бота меняет только служба и владелец платформы: агентство и аноним — нет
+select pg_temp.as_('00000000-0000-0000-0000-00000000e7f1');
+set role authenticated;
+select tbu('владелец агентства не ставит заказу 3 месяца и не пишет сессию бота',
+  (select count(*) = 0 from orders)
+  and pg_temp.err($q$insert into orders (tg_chat_id, tariff_key, tariff_name, base_amount, amount, tail, ag_name, ag_slug, status, expires_at, months) values (7, 'dtr_core', 'DTR CORE', 1, 2, 1, 'x', 'x-m3', 'pending', now(), 3)$q$) <> ''
+  and pg_temp.err($q$insert into tg_sessions (chat_id, step, data) values (7, 'ag_name', '{"base_amount":1,"months":3}')$q$) <> '');
+reset role;
+update orders set months = 1 where id = '0e7e7e7e-0000-0000-0000-0000000000a1';
+select pg_temp.as_('00000000-0000-0000-0000-00000000e7f1');
+set role authenticated;
+update orders set months = 3 where id = '0e7e7e7e-0000-0000-0000-0000000000a1';
+reset role;
+select tbu('правка срока чужим заказом от лица агентства ничего не меняет', (select months = 1 from orders where id = '0e7e7e7e-0000-0000-0000-0000000000a1'));
+set role anon;
+select tbu('аноним не пишет сессию бота', pg_temp.err($q$insert into tg_sessions (chat_id, step, data) values (8, 'ag_name', '{}')$q$) <> '');
+reset role;
+select set_config('request.jwt.claims', '', false);
+select tbu('срок 13 месяцев база не примет', pg_temp.err($q$update orders set months = 13 where id = '0e7e7e7e-0000-0000-0000-0000000000a1'$q$) like '%orders_months_ok%');
+
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';

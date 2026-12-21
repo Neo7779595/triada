@@ -57,12 +57,15 @@ export function approxLocal(usd, country, fx) {
 export function tariffPrice(t, ccy, months = 1) {
   if (!t) return null;
   const m = Math.max(1, Math.min(12, Number(months) || 1));
+  // квартал: квартальная цена, а если её нет — 2 месяца (плати за 2 — получи 3), как на сайте и в базе
   if (ccy === "USD") {
-    if (m === 3 && t.quarterly_price_usd != null) return Number(t.quarterly_price_usd);
-    return t.price_usd == null || !(Number(t.price_usd) > 0) ? null : Number(t.price_usd) * m;
+    if (t.price_usd == null || !(Number(t.price_usd) > 0)) return null;
+    if (m === 3) return Number(t.quarterly_price_usd) > 0 ? Number(t.quarterly_price_usd) : Math.round(Number(t.price_usd) * 200) / 100;
+    return Math.round(Number(t.price_usd) * m * 100) / 100;
   }
-  if (m === 3 && t.quarterly_price != null) return Number(t.quarterly_price);
-  return typeof t.price !== "number" || t.price <= 0 ? null : t.price * m;
+  if (typeof t.price !== "number" || t.price <= 0) return null;
+  if (m === 3) return Number(t.quarterly_price) > 0 ? Number(t.quarterly_price) : t.price * 2;
+  return t.price * m;
 }
 
 /* Карта и получатель для валюты. Долларовая касса работает, только когда задана Visa. */
@@ -152,4 +155,32 @@ export function receiptAmountText(v) {
   if (c === "USD") return fmtMoney(v.amount, "USD");
   if (!c || c === "UZS") return fmtMoney(v.amount, "UZS");
   return groups(Math.round(Number(v.amount))) + " " + (LOCAL_SIGN[c] || c);
+}
+
+/* ── Срок: месяц или квартал (плати за 2 — получи 3 месяца) ── */
+/** @param {unknown} m @returns {1|3} */
+export function monthsOf(m) { return Number(m) === 3 ? 3 : 1; }
+/* До какого дня доступ: месяц — 30 дней, квартал — 90 (от «сегодня», в датах UTC). «2026-12-21» + 3 → «2027-03-21». */
+export function paidUntilFor(months, now = Date.now()) {
+  return new Date(Number(now) + 30 * monthsOf(months) * 86400e3).toISOString().slice(0, 10);
+}
+/* Цена без срока: «249 000 сум», «$21 ≈ 9 743 ₸» — для кнопок, где срок уже написан. */
+export function priceOnlyText(t, ccy, months, country, fx) {
+  const p = tariffPrice(t, ccy, monthsOf(months));
+  if (p == null) return "";
+  return fmtMoney(p, ccy) + (ccy === "USD" && approxLocal(p, country, fx) ? " " + approxLocal(p, country, fx) : "");
+}
+/* «за месяц» · «за 3 месяца» */
+export function periodText(m) { return monthsOf(m) === 3 ? "за 3 месяца" : "за месяц"; }
+/* Цена тарифа за срок, текстом: «249 000 сум за месяц», «$42 за 3 месяца ≈ 3 674 сом». */
+export function priceForText(t, ccy, months, country, fx) {
+  const p = tariffPrice(t, ccy, monthsOf(months));
+  if (p == null) return "";
+  return `${fmtMoney(p, ccy)} ${periodText(months)}` + (ccy === "USD" ? (approxLocal(p, country, fx) ? " " + approxLocal(p, country, fx) : "") : "");
+}
+/* Ссылка с сайта: t_<тариф>[-<страна>][-m3] → { key, country, months }; не наша ссылка — null. */
+export function parseStartArg(arg) {
+  const m = /^t_([a-z0-9_]{2,40}?)(?:-(uz|kz|kg|tj|xx))?(?:-m(1|3))?$/i.exec(String(arg || ""));
+  if (!m) return null;
+  return { key: m[1].toLowerCase(), country: m[2] ? m[2].toUpperCase() : undefined, months: m[3] ? monthsOf(m[3]) : undefined };
 }

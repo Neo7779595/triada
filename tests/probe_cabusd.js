@@ -64,20 +64,28 @@ const OPTS = (ccy, cc) => [opt(TARIFFS[0], 'renew', true, ccy, cc), opt(TARIFFS[
   }, [usdOn, country, period]);
   {
     const r = await reg(false, 'KZ', 'month');
-    ok('доллары выключены: выбора страны нет, CORE — «249 000 сум/мес», ссылка в бот без страны',
-      !r.picker && sp(r.cards[0].price) === '249 000сум/мес' && (await page.evaluate(() => buStartArg('dtr_core'))) === 't_dtr_core', r);
+    ok('доллары выключены: выбора страны нет, CORE — «249 000 сум/мес», ссылка в бот без страны, со сроком «-m1»',
+      !r.picker && sp(r.cards[0].price) === '249 000сум/мес' && (await page.evaluate(() => buStartArg('dtr_core', 1))) === 't_dtr_core-m1', r);
     const u = await reg(true, 'UZ', 'month');
-    ok('доллары включены, Узбекистан: те же цены в сумах, строка из 5 стран, ссылка «t_dtr_core-uz»',
+    ok('доллары включены, Узбекистан: те же цены в сумах, строка из 5 стран, ссылка «t_dtr_core-uz-m1»',
       u.picker && sp(u.cards[0].price) === '249 000сум/мес' && (await page.evaluate(() => document.querySelectorAll('#rg-country button').length)) === 5
-        && (await page.evaluate(() => buStartArg('dtr_core'))) === 't_dtr_core-uz', u);
+        && (await page.evaluate(() => buStartArg('dtr_core', 1))) === 't_dtr_core-uz-m1', u);
     const k = await reg(true, 'KZ', 'month');
     ok('Казахстан: CORE — «$20/мес», под ценой «≈ 10 000 ₸ в месяц»', sp(k.cards[0].price) === '$20/мес' && sp(k.cards[0].per) === '≈ 10 000 ₸ в месяц', k.cards[0]);
     ok('STUDIO без цены в $ — «в долларах пока не продаётся», кнопка выключена', k.cards[2].off === true && /в долларах пока не продаётся/.test(k.cards[2].per), k.cards[2]);
     const kq = await reg(true, 'KZ', 'quarter');
     ok('квартал: CORE — «$40/квартал», «≈ 20 000 ₸ за квартал»', sp(kq.cards[0].price) === '$40/квартал' && sp(kq.cards[0].per) === '≈ 20 000 ₸ за квартал', kq.cards[0]);
     const sum = await page.evaluate(() => { _regPickTariff('dtr_core'); _regRenderSummary();
-      return { price: document.querySelector('#rg-summary .rg-summary-price').textContent, per: document.querySelector('#rg-summary .rg-summary-per').textContent, arg: buStartArg('dtr_core') }; });
-    ok('итог: «$40» за квартал · ≈ 20 000 ₸; ссылка в бот «t_dtr_core-kz»', sp(sum.price) === '$40' && sp(sum.per) === 'за квартал · ≈ 20 000 ₸' && sum.arg === 't_dtr_core-kz', sum);
+      let opened = ''; const wo = window.open; window.open = (u) => { opened = String(u); return {}; }; _regOpenBot(); window.open = wo;
+      return { price: document.querySelector('#rg-summary .rg-summary-price').textContent, per: document.querySelector('#rg-summary .rg-summary-per').textContent,
+        arg: (opened.split('?start=')[1] || '') }; });
+    ok('итог: «$40» за квартал · ≈ 20 000 ₸; ссылка в бот «t_dtr_core-kz-m3» — бот выставит квартал', sp(sum.price) === '$40' && sp(sum.per) === 'за квартал · ≈ 20 000 ₸' && sum.arg === 't_dtr_core-kz-m3', sum);
+    const vit = await page.evaluate(() => { const out = []; const wo = window.open; window.open = (u) => { out.push(String(u).split('?start=')[1]); return {}; };
+      window._agPPPeriod = 'quarter'; _regRedirectBot('dtr_core'); window._agPPPeriod = 'month'; _regRedirectBot('dtr_core'); window.open = wo; return out; });
+    ok('витрина: квартал — «t_dtr_core-m3», месяц — «t_dtr_core-m1» (страну спросит бот)', vit.join(',') === 't_dtr_core-m3,t_dtr_core-m1', vit);
+    const nq = await page.evaluate(() => { const t = buFillQuarter({ key: 'x', price: 299000, quarterly_price: null, price_usd: 25, quarterly_price_usd: null });
+      return [t.quarterly_price, t.quarterly_price_usd, buPrice({ price: 299000 }, 3, 'UZS'), buPrice({ price_usd: 0 }, 1, 'USD')]; });
+    ok('тариф без квартальной цены: квартал — 2 месяца (598 000 сум, $50), как в боте и базе; цена $0 не продаётся', JSON.stringify(nq) === '[598000,50,598000,null]', nq);
     const sw = await page.evaluate(() => { _regState.period = 'month'; buRegSetCountry('UZ'); _regPickTariff('dtr_studio'); buRegSetCountry('TJ');
       return { picked: _regState.picked, btn: document.getElementById('rg-continue-btn') ? document.getElementById('rg-continue-btn').disabled : null }; });
     ok('выбрали STUDIO в сумах и переключились на Таджикистан — выбор снят (в долларах не продаётся)', sw.picked === null && sw.btn !== false, sw);

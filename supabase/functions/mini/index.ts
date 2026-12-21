@@ -1,9 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран — те же правила, что у бота (tg-pay/money.mjs).
 import { countryOf, currencyOf, tariffPrice, payCard, usdEnabled, receiptPrompt, amountCheck, approxLocal,
-  fmtMoney, receiptAmountText, COUNTRIES } from "../tg-pay/money.mjs";
+  fmtMoney, receiptAmountText, COUNTRIES, monthsOf, paidUntilFor } from "../tg-pay/money.mjs";
 import { withUsdScript } from "./inject.mjs";
-import { MINI_USD_JS } from "./mini-usd.mjs";
+import { MINI_PAY_JS } from "./mini-pay.mjs";
 import { insertOrderUnique as insertOrderUniqueDb } from "../tg-pay/orders.mjs";
 
 // ===== TPI · тот же алгоритм, что в веб-платформе (index.html · computeTeamMetrics) =====
@@ -187,7 +187,7 @@ async function getHtml(): Promise<string> {
 }
 
 /* Долларовая касса в мини-приложении: страница живёт в хранилище (app/mini.html), а выбор страны и цены
-   в долларах — скрипт из mini-usd.mjs (импортом, едет вместе с функцией), дописывается перед </body>. */
+   в долларах — скрипт из mini-pay.mjs (импортом, едет вместе с функцией), дописывается перед </body>. */
 async function getFx(): Promise<Record<string, number>> {
   try { const { data } = await db.rpc("billing_fx"); return (data ?? {}) as Record<string, number>; } catch (_e) { return {}; }
 }
@@ -334,7 +334,7 @@ async function notifyAdmin(order: Record<string, any>, v: Record<string, any>, c
     `🏢 <b>${escT(order.ag_name)}</b>\n` +
     `🔗 <code>${escT(order.ag_slug)}</code>\n` +
     `👤 ${escT(order.owner_name)}${order.owner_phone ? " · " + escT(order.owner_phone) : ""}\n` +
-    `📦 Тариф: <b>${escT(order.tariff_name)}</b>\n\n` +
+    `📦 Тариф: <b>${escT(order.tariff_name)}</b>${Number(order.months) > 1 ? ` · <b>${Number(order.months)} мес</b>` : ""}\n\n` +
     `💰 <b>Сумма</b>\n` +
     (order.currency === "USD"
       ? `   Ожидали: <b>${fmtMoney(order.amount, "USD")}</b> ${escT(approxLocal(order.amount, String(order.country || ""), fx))} · ${escT(COUNTRIES[countryOf(String(order.country || "XX"))].name)}\n` +
@@ -399,7 +399,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<{ inv
   }
   const { data: ag } = await db.from("agencies").select("id").eq("slug", order.ag_slug).maybeSingle();
   const { data: pf } = await db.from("profiles").select("id").eq("agency_id", ag?.id).eq("role", "agency_owner").limit(1).maybeSingle();
-  const paidUntil = new Date(Date.now() + SUB_DAYS * 86400e3).toISOString().slice(0, 10);
+  const paidUntil = paidUntilFor(order.months);   // квартал — 90 дней
   const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";   // продления — в той же валюте
   await db.from("agencies").update({ status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, access_login: email, access_pass: tmp,
     billing_country: oc, billing_currency: currencyOf(oc) }).eq("id", ag?.id);
@@ -433,7 +433,7 @@ async function renewFulfill(order: Record<string, any>, by = "auto"): Promise<{ 
   if (order.pay_intent_id) {
     const { data: pi } = await db.from("pay_intents").select("*").eq("id", order.pay_intent_id).maybeSingle();
     intent = pi ?? null;
-    if (pi?.months && pi.months > 0) months = Number(pi.months);
+    if (pi?.months && pi.months > 0) months = Math.max(1, Math.min(12, Math.round(Number(pi.months))));   // как в цене счёта: 1..12
   }
 
   // 2. Определяем kind: приоритет — pay_intent, fallback — сравнение order.tariff_key vs ag.plan
@@ -510,11 +510,11 @@ async function actInit(u: TgUser) {
   const S = await settings();
   const { data: tariffs } = await db.from("tariffs").select("*").order("sort");
   const payable = (tariffs ?? []).filter((t: any) => typeof t.price === "number" && t.price > 0 && Number(t.sort ?? 0) < 99 && !t.limits?.is_trial).map((t: any) => ({ key: t.key, name: t.name, price: t.price,
-    price_usd: t.price_usd ?? null, quarterly_price_usd: t.quarterly_price_usd ?? null, per: t.per || "мес", popular: !!t.popular, desc: descFromFeatures(t.features), projects_limit: Number(t.limits?.projects || 0) || null }));
+    quarterly_price: t.quarterly_price ?? null, price_usd: t.price_usd ?? null, quarterly_price_usd: t.quarterly_price_usd ?? null, per: t.per || "мес", popular: !!t.popular, desc: descFromFeatures(t.features), projects_limit: Number(t.limits?.projects || 0) || null }));
   const { data: last } = await db.from("orders").select("*").eq("tg_chat_id", u.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   let resume: Record<string, unknown> | null = null;
   if (last && (last.status === "pending" || last.status === "receipt") && new Date(last.expires_at) > new Date()) {
-    resume = { order_id: last.id, amount: last.amount, tail: last.tail, slug: last.ag_slug, tariff_name: last.tariff_name, tariff_key: last.tariff_key, base_amount: last.base_amount, status: last.status,
+    resume = { order_id: last.id, amount: last.amount, tail: last.tail, months: monthsOf(last.months), slug: last.ag_slug, tariff_name: last.tariff_name, tariff_key: last.tariff_key, base_amount: last.base_amount, status: last.status,
       ...payInfo(last, S, last.currency === "USD" ? await getFx() : {}) };
   }
   const { data: ags } = await db.from("agencies").select("id,name,slug,status,plan,paid_until,mrr,logo_url,created_at,access_login,access_pass,billing_country").eq("tg_owner_chat", u.id).order("created_at", { ascending: false });
@@ -544,7 +544,7 @@ async function actInit(u: TgUser) {
     }));
   }
   const usd = usdEnabled(S, (tariffs ?? []).filter((t: any) => Number(t.sort ?? 0) < 99));
-  // долларовая касса — внутри pay: страница хранит его в ST.pay, и скрипт mini-usd.mjs берёт оттуда
+  // долларовая касса — внутри pay: страница хранит его в ST.pay, и скрипт mini-pay.mjs берёт оттуда
   const billing = { usd, fx: usd ? await getFx() : {}, countries: Object.fromEntries(Object.entries(COUNTRIES).map(([k, c]) => [k, { name: c.name, flag: c.flag, ccy: c.ccy, local: c.local, how: c.how || "" }])) };
   return json({ tariffs: payable, pay: { card: S.pay_card ?? "", holder: S.pay_holder ?? "", host: S.pay_host ?? "", domain: S.domain ?? "detroyd.app", billing }, user: { name: u.name, username: u.username ?? null }, agencies, resume });
 }
@@ -560,7 +560,7 @@ async function actAgency(u: TgUser, body: Record<string, any>) {
     db.rpc("billing_options", { p_agency_id: a.id }),
   ]);
   const payments = (pays ?? []).map((o: any) => ({ date: String(o.confirmed_at || o.created_at || "").slice(0, 10), tariff_name: o.tariff_name,
-    // страница подписывает сумму «сум» — долларовый платёж отдаём без amount, а текстом (его ставит mini-usd)
+    // страница подписывает сумму «сум» — долларовый платёж отдаём без amount, а текстом (его ставит mini-pay)
     ...(o.currency === "USD" ? { amount: null, amount_text: fmtMoney(o.amount, "USD") } : { amount: o.amount }), status: o.status, kind: o.renew_agency_id ? "renew" : "new" }));
   const sumMrr = (projects ?? []).reduce((s: number, p: any) => s + Number(p.mrr || 0), 0);
   return json({ agency: { id: a.id, name: a.name, login: a.slug, status: a.status, plan: a.plan, tariff_name: t?.name || a.plan, paid_until: a.paid_until, days_left: daysLeft(a.paid_until), mrr: sumMrr, created_at: a.created_at, logo_url: a.logo_url || "", access_login: a.access_login || `${a.slug}@${a.slug}.triada.app`, access_pass: a.access_pass || "", plan_options: planOpts || [] }, projects: projects ?? [], team: team ?? [], payments });
@@ -611,14 +611,15 @@ async function actOrder(u: TgUser, body: Record<string, any>) {
   const usd = await usdOn(S0);
   const country = usd ? countryOf(body.country) : "UZ";
   const ccy = currencyOf(country);
-  const basePrice = tariffPrice(t, ccy, 1);
+  const months = monthsOf(body.months);          // месяц или квартал (плати за 2 — получи 3 месяца)
+  const basePrice = tariffPrice(t, ccy, months);
   if (basePrice == null) return json({ error: "Этот тариф пока не продаётся в долларах. Выберите другой." }, 400);
-  const ins = await insertOrderUnique({ tg_chat_id: u.id, tg_user_id: u.id, tg_username: u.username ?? null, tariff_key: t.key, tariff_name: t.name, country,
+  const ins = await insertOrderUnique({ tg_chat_id: u.id, tg_user_id: u.id, tg_username: u.username ?? null, tariff_key: t.key, tariff_name: t.name, country, months,
     ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone, status: "pending", expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString() }, basePrice, ccy);
   if (!ins.order) return json({ error: ins.noAmount ? "Не удалось сформировать счёт. Попробуйте через минуту." : "Не удалось создать заказ" }, 500);
   const order = ins.order, amount = order.amount, tail = order.tail;
-  await db.from("tg_sessions").upsert({ chat_id: u.id, step: "wait_pay", order_id: order.id, updated_at: new Date().toISOString(), data: { tariff_key: t.key, tariff_name: t.name, base_amount: basePrice, ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone } });
-  return json({ order_id: order.id, amount, tail, slug, tariff_name: t.name, ...payInfo(order, S0, ccy === "USD" ? await getFx() : {}) });
+  await db.from("tg_sessions").upsert({ chat_id: u.id, step: "wait_pay", order_id: order.id, updated_at: new Date().toISOString(), data: { tariff_key: t.key, tariff_name: t.name, base_amount: basePrice, months, ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone } });
+  return json({ order_id: order.id, amount, tail, slug, tariff_name: t.name, months, ...payInfo(order, S0, ccy === "USD" ? await getFx() : {}) });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -704,7 +705,7 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
     tg_chat_id: u.id, tg_user_id: u.id, tg_username: u.username ?? null,
     tariff_key: t.key, tariff_name: t.name,
     ag_name: a.name, ag_slug: a.slug, owner_name: a.owner_name ?? "Владелец", owner_phone: "",
-    status: "pending", renew_agency_id: a.id, agency_id: a.id, pay_intent_id: intentId,
+    status: "pending", renew_agency_id: a.id, agency_id: a.id, pay_intent_id: intentId, months,
     country: payCc,
     expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString(),
   }, basePrice, ccy);
@@ -797,7 +798,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET") {
     const url = new URL(req.url);
     if (keyOk(url.searchParams.get("publish"))) return new Response(await publishToStorage(), { headers: JSON_H });
-    const html = withUsdScript(await getHtml(), MINI_USD_JS);
+    const html = withUsdScript(await getHtml(), MINI_PAY_JS);
     return new Response(html, { headers: { "Content-Type": "text/HTML; charset=utf-8", "Cache-Control": "public, max-age=60", "Access-Control-Allow-Origin": "*" } });
   }
   if (req.method !== "POST") return new Response("method not allowed", { status: 405 });

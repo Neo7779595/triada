@@ -1,4 +1,4 @@
-/* probe_miniusd — мини-приложение Telegram: выбор страны и цены в долларах (supabase/functions/mini/mini-usd.mjs).
+/* probe_miniusd — мини-приложение Telegram: срок (месяц/квартал), выбор страны и цены в долларах (supabase/functions/mini/mini-pay.mjs).
 
    Страница мини-приложения живёт в хранилище; ниже — её кусок, переписанный с боевой страницы
    слово в слово (тарифы, форма, экран оплаты, call, история платежей в renderAgency); у renewFor и renderAgency
@@ -57,12 +57,12 @@ function renderPay(d){ const amount=money(d.amount); const tail=String(d.tail??'
 const COUNTRIES = { UZ: { name: 'Узбекистан', flag: '🇺🇿', ccy: 'UZS', local: null }, KZ: { name: 'Казахстан', flag: '🇰🇿', ccy: 'USD', local: 'KZT' },
   KG: { name: 'Кыргызстан', flag: '🇰🇬', ccy: 'USD', local: 'KGS' }, TJ: { name: 'Таджикистан', flag: '🇹🇯', ccy: 'USD', local: 'TJS' },
   XX: { name: 'Другая страна', flag: '🌍', ccy: 'USD', local: null } };
-const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, price_usd: 20, per: 'мес' }, { key: 'dtr_pro', name: 'DTR PRO', price: 299000, price_usd: null, per: 'мес' }];
+const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, quarterly_price: 498000, price_usd: 20, quarterly_price_usd: 40, per: 'мес' }, { key: 'dtr_pro', name: 'DTR PRO', price: 299000, price_usd: null, per: 'мес' }];
 
 (async () => {
   const dir = path.join(__dirname, '..', 'supabase', 'functions', 'mini');
   const { withUsdScript } = await import(pathToFileURL(path.join(dir, 'inject.mjs')).href);
-  const { MINI_USD_JS: JS } = await import(pathToFileURL(path.join(dir, 'mini-usd.mjs')).href);
+  const { MINI_PAY_JS: JS } = await import(pathToFileURL(path.join(dir, 'mini-pay.mjs')).href);
 
   console.log('[В] скрипт в страницу');
   const inj = withUsdScript('<html><body><p>x</p></body></html>', 'var a="</script>";');
@@ -97,6 +97,39 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, price_usd: 
     ok('счёт в сумах как раньше: «249 <хвост>437</хвост>», «сум · », подсказка про Payme и Uzum',
       sp(pay.big) === '249 <span class="tail">437</span>' && pay.cur === 'сум · ' && pay.mini.startsWith('Оплатите через Payme, Uzum'), pay);
     ok('страница без ошибок', !plain.errs.length && !off.errs.length && !on.errs.length, [plain.errs, off.errs, on.errs]);
+  }
+
+  console.log('\n[К] квартал (плати за 2 — получи 3 месяца)');
+  {
+    const { p, errs } = await open(true, OFF);
+    ok('над тарифами — «1 месяц» и «3 месяца · +1 мес в подарок», выбран месяц',
+      (await p.$$eval('#payPeriod button', xs => xs.map(x => x.textContent))).join('|') === '1 месяц|3 месяца +1 мес в подарок'
+        && (await p.$eval('#payPeriod button[data-m="1"]', b => b.style.borderColor)) === 'currentcolor');
+    await p.click('#payPeriod button[data-m="3"]');
+    const q = await p.$$eval('#tariffList .pr', xs => xs.map(x => x.textContent));
+    ok('квартал в сумах: CORE — «498 000 сум / 3 мес» (квартальная цена), PRO без квартальной — 2 месяца: 299 000 × 2 = «598 000 сум / 3 мес»',
+      sp(q[0]) === '498 000сум / 3 мес' && sp(q[1]) === '598 000сум / 3 мес', q);
+    await p.evaluate(() => { call('changePlan', { agency_id: 'a-1', tariff_key: 'dtr_pro' }); call('order', { tariff_key: 'dtr_core', months: 1 }); });
+    ok('смена тарифа тоже уходит с выбранным сроком (3); срок, переданный самой страницей (1), не перезаписан',
+      (await p.evaluate(() => SENT.slice(-2).map(x => x.months).join(','))) === '3,1', await p.evaluate(() => SENT.slice(-2)));
+    await p.evaluate(() => { ST.sel = ST.tariffs[0]; afterFormShow(); call('order', { tariff_key: 'dtr_core' }); call('renew', { agency_id: 'a-1', tariff_key: 'dtr_core' }); });
+    ok('форма: «Тариф «DTR CORE» · 498 000 сум за 3 месяца»; в заказ и продление уходит срок 3',
+      sp(await p.$eval('#formSub', e => e.textContent)) === 'Тариф «DTR CORE» · 498 000 сум за 3 месяца'
+        && (await p.evaluate(() => SENT.slice(-2).map(x => x.months).join(','))) === '3,3', await p.evaluate(() => SENT.slice(-2)));
+    await p.evaluate(() => { ST.sel = ST.tariffs[0]; renderPay({ amount: 498437, tail: 437, card: '8600', currency: 'UZS', months: 3, tariff_name: 'DTR CORE' }); });
+    ok('счёт за квартал подписан «DTR CORE · 3 месяца»', (await p.$eval('#tariffLbl', e => e.textContent)) === 'DTR CORE · 3 месяца');
+    await p.click('#payPeriod button[data-m="1"]');
+    await p.evaluate(() => call('order', { tariff_key: 'dtr_core' }));
+    ok('вернули месяц — цены страницы, в заказ уходит срок 1',
+      sp(await p.$eval('#tariffList .pr', e => e.textContent)) === '249 000сум / мес' && (await p.evaluate(() => SENT[SENT.length - 1].months)) === 1);
+    const d = await open(true, ON);
+    await d.p.click('#usdCountry button[data-cc="KZ"]');
+    await d.p.click('#payPeriod button[data-m="3"]');
+    await d.p.evaluate(() => { ST.sel = ST.tariffs[0]; afterFormShow(); });
+    ok('квартал в долларах, Казахстан: «$40 / 3 мес · ≈ 20 000 ₸», форма «$40 за 3 месяца ≈ 20 000 ₸»',
+      sp(await d.p.$eval('#tariffList .pr', e => e.textContent)) === '$40/ 3 мес · ≈ 20 000 ₸'
+        && (await d.p.$eval('#formSub', e => e.textContent)) === 'Тариф «DTR CORE» · $40 за 3 месяца ≈ 20 000 ₸', await d.p.$eval('#formSub', e => e.textContent));
+    ok('страница без ошибок', !errs.length && !d.errs.length, [errs, d.errs]);
   }
 
   console.log('\n[Д] доллары');
