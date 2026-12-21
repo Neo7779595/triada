@@ -9752,7 +9752,7 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-tw-atts{display:flex;flex-wrap:wrap;gap:8px}
 #ov-pd2 .op-tw-att,#ov-pd2 .op-tw .op-tw-attb{min-height:var(--pl-sz-act);height:auto}
 #ov-pd2 .op-tw .op-tw-attb{height:var(--pl-sz-act)}
-#ov-pd2 .op-tw-att a,#ov-pd2 .op-tw-file{color:var(--pl-acc)} #ov-pd2 .op-tw-file{border:0;background:none;padding:0;cursor:pointer;font:var(--fs-3) var(--font)} #ov-pd2 .op-tw-lnk{flex:1 1 var(--op-tw-side)} #ov-pd2 .op-tw-lnk input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt-1);font:var(--fs-3) var(--font)}
+#ov-pd2 .op-tw-att a,#ov-pd2 .op-tw-file{color:var(--pl-acc)} #ov-pd2 .op-tw-file{border:0;background:none;padding:0;cursor:pointer;font:var(--fs-3) var(--font);min-width:0;max-width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #ov-pd2 .op-tw-att{max-width:100%} #ov-pd2 .op-tw-lnk{flex:1 1 var(--op-tw-side)} #ov-pd2 .op-tw-lnk input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt-1);font:var(--fs-3) var(--font)}
 #ov-pd2 .op-tw-hint,#ov-pd2 .op-tw-note{font-size:var(--fs-1);color:var(--txt-3)} #ov-pd2 .op-tw-cn{margin-top:-6px}
 #ov-pd2 .op-tw-seg{display:flex;gap:4px;padding:4px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2)}
 #ov-pd2 .op-tw-seg .op-btn{flex:1;height:var(--op-tw-seg);border:0;background:none}
@@ -9770,7 +9770,7 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-tw .op-av{width:var(--op-tw-av);height:var(--op-tw-av);border-radius:var(--r-xs);font:700 var(--fs-1)/1 var(--font);color:var(--pl-ink);display:inline-flex;align-items:center;justify-content:center;flex:none}
 #ov-pd2 .op-tw-more{border:0;background:none;color:var(--txt-3);cursor:pointer;font:var(--fs-3) var(--font)} #ov-pd2 .op-tw-more:hover{color:var(--txt-1)}
 #ov-pd2 .op-tw-pick{display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:var(--r-lg);background:var(--bg-2);border:1px solid var(--line-2);max-height:var(--op-dd-h);overflow:auto}
-#ov-pd2 .op-tw-row{display:flex;gap:10px} #ov-pd2 .op-tw-row>.op-tw-f{flex:1}
+#ov-pd2 .op-tw-row{display:flex;flex-wrap:wrap;gap:10px} #ov-pd2 .op-tw-row>.op-tw-f{flex:1 1 auto}   /* пара встаёт по одному в ряд, только когда подписи не помещаются рядом */
 #ov-pd2 .op-tw-rmore{display:flex;flex-wrap:wrap;gap:8px} #ov-pd2 .op-tw-revery{color:var(--txt-2)} #ov-pd2 .op-tw-revery input{width:var(--pl-sz-act);background:none;color:var(--txt-1);font:600 var(--fs-3) var(--font);text-align:center}
 #ov-pd2 .op-tw-rdays{flex:1 1 100%} #ov-pd2 .op-tw-rdays .op-btn{padding:0} #ov-pd2 .op-tw-runtil{flex:1}
 #ov-pd2 .op-tw .op-tw-dayb{height:var(--op-tw-fld);justify-content:flex-start} #ov-pd2 .op-tw .op-tw-dayb.on{background:var(--accent-dim);border-color:var(--accent-line);color:var(--pl-acc)}
@@ -29810,11 +29810,30 @@ function _popFit(wrap, pop){
    прокруткой — в боковой колонке формы задачи, в узком окне, — предок режет
    всплывашку по своему краю: видна половина, и кажется, что выбор сломан.
    В таком случае переводим её в координаты экрана: обрезать нечему. */
+/* Где всплывашку видно. У fixed точкой отсчёта и рамкой становится ближайший предок с transform
+   (filter, backdrop-filter, contain…), а режут её он и те, кто выше него, со своим overflow.
+   Например, форма задачи в окне часов: панель формы с transform, а окно с overflow:hidden. */
+function _popClips(o){ return /(auto|hidden|scroll|clip)/.test(o.overflowX)||/(auto|hidden|scroll|clip)/.test(o.overflowY); }
+function _popBox(wrap,vw,vh){
+  const B={l:0,t:0,r:vw,b:vh};
+  let c=wrap;                                                         /* всплывашка — прямой ребёнок поля: начинаем с него */
+  const cb=function(o){ return o.transform!=='none'||o.filter!=='none'||o.perspective!=='none'||(o.backdropFilter&&o.backdropFilter!=='none')
+    ||/paint|layout|strict|content/.test(o.contain||'')||(o.containerType&&o.containerType!=='normal')||o.contentVisibility==='auto'
+    ||/transform|filter|perspective|contain/.test(o.willChange||''); };
+  while(c && c!==document.body && c!==document.documentElement && !cb(getComputedStyle(c))) c=c.parentElement;
+  for(let el=c; el && el!==document.body && el!==document.documentElement; el=el.parentElement){
+    const o=getComputedStyle(el);
+    if(_popClips(o)){ const q=el.getBoundingClientRect();
+      if(q.width>0&&q.height>0){ B.l=Math.max(B.l,q.left); B.t=Math.max(B.t,q.top); B.r=Math.min(B.r,q.right); B.b=Math.min(B.b,q.bottom); } }
+    if(o.position==='fixed') break;                                   /* выше закреплённого блока его уже никто не режет */
+  }
+  return B;
+}
 function _popEscape(wrap, pop){
   let el=wrap.parentElement, clip=false;
   while(el && el!==document.body && el!==document.documentElement){
     const o=getComputedStyle(el);
-    if(/(auto|hidden|scroll)/.test(o.overflowY)||/(auto|hidden|scroll)/.test(o.overflowX)){ clip=true; break; }
+    if(_popClips(o)){ clip=true; break; }
     el=el.parentElement;
   }
   if(!clip) return false;
@@ -29828,9 +29847,11 @@ function _popEscape(wrap, pop){
      ставим в ноль, смотрим, где оказались, и сдвигаем на разницу. */
   const z=pop.getBoundingClientRect();
   const w=z.width||280, h=z.height||320;
-  let L=Math.max(8,Math.min(t.left, vw-w-8));
+  /* Кладём в пределах того, что её не режет: экран, а если окно с transform — и рамка окна. */
+  const B=_popBox(wrap,vw,vh);
+  let L=Math.max(B.l+8,Math.min(t.left, B.r-w-8));
   let T=t.bottom+8;
-  if(T+h>vh-8) T=Math.max(8, t.top-h-8);
+  if(T+h>B.b-8) T=(t.top-h-8>=B.t+8)?t.top-h-8:Math.max(B.t+8,B.b-h-8);
   pop.style.left=Math.round(L-z.left)+'px';
   pop.style.top=Math.round(T-z.top)+'px';
   /* Вынесенная всплывашка больше не едет вместе с содержимым: если под ней
@@ -57810,7 +57831,7 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
     +'<input data-k="sub'+i+'" aria-label="Подзадача" placeholder="Подзадача" maxlength="200" value="'+_attr(x.title)+'" '+(ro?'disabled ':'')+'oninput="OP.tw.subs['+i+'].title=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwSub('+i+',\'next\')}">'
     +(ro?'':'<button type="button" class="op-tw-del" aria-label="Удалить подзадачу" onclick="opTwSub('+i+',\'del\')">✕</button>')+'</div>').join('');
   const atts=w.atts.map((a,i)=>{ const u=String(a&&a.url||''), safe=_linkOk(u), file=a&&a.type==='file'&&a.path;
-    return '<span class="op-tw-fld op-tw-att">'+(file?'<button type="button" class="op-tw-file" title="Открыть файл" onclick="opTwFile('+i+')">'+escH(a.name||'Файл')+'</button>'
+    return '<span class="op-tw-fld op-tw-att">'+(file?'<button type="button" class="op-tw-file" title="'+_attr('Открыть: '+(a.name||'Файл'))+'" onclick="opTwFile('+i+')">'+escH(a.name||'Файл')+'</button>'
       :safe?'<a href="'+_attr(u)+'" target="_blank" rel="noopener noreferrer">'+escH(a.name||u)+'</a>':escH(a&&a.name||'Материал'))
       +(ro||ex?'':'<button type="button" class="op-tw-del" aria-label="Убрать материал" onclick="opTwAttDel('+i+')">✕</button>')+'</span>'; }).join('');
   const left='<div class="op-tw-main" data-twscroll="main"><input id="op-tw-title" class="op-tw-title" aria-label="Название" placeholder="Что сделать" maxlength="300" value="'+_attr(w.title)+'" '+(lim?'disabled ':'')+'oninput="OP.tw.title=this.value">'
