@@ -6,7 +6,7 @@
    На бумаге:
    правка a1 — «Редактировать агентство», вкладки Основное · Владелец · Разделы, видна одна панель; поля пароля нет
    (правка его не пишет), есть пояснение; окно целиком на экране (не выше 800 − 2·48 = 704 px);
-   новое агентство — вкладки «Разделы» нет, поле пароля есть, «Придумать» даёт пароль из 12 знаков;
+   новое агентство — вкладки «Разделы» нет, тариф по умолчанию — первый продаваемый (DTR STARTER), а не «пробный», поле пароля есть, «Придумать» даёт пароль из 12 знаков;
    в шапке — первая буква названия и выбранный цвет;
    удаление a0 — кнопка «Удалить навсегда» неактивна, пока не введён адрес «detroyd-0»; «Заморозить вместо» есть;
    у замороженного a1 его нет; неверный адрес — удаления нет; верный — агентств 3 − 1 = 2;
@@ -62,6 +62,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('\n[Н] новое агентство');
   await page.evaluate(() => openAgency()); await page.waitForTimeout(300);
   ok('вкладки «Разделы» нет', !(await vis('#agx-tab-mods')));
+  /* бесплатного тарифа нет — по умолчанию первый продаваемый: DTR STARTER (sort 0, 159 000) */
+  ok('тариф по умолчанию — DTR STARTER, а не «пробный»', (await page.evaluate(() => document.getElementById('f-plan').value)) === 'dtr_starter',
+    await page.evaluate(() => document.getElementById('f-plan').value));
   await page.fill('#f-name', 'Мираншах'); await page.click('#f-swatches .sw:nth-child(2)'); await page.waitForTimeout(400);   /* цвет шапки меняется плавно, 0,2 с */
   const A = await page.evaluate(() => { const av = document.getElementById('agx-av'), sw = document.querySelector('#f-swatches .sw:nth-child(2)');
     return { letter: av.textContent.trim(), same: getComputedStyle(av).backgroundColor === getComputedStyle(sw).backgroundColor }; });
