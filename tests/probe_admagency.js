@@ -40,8 +40,8 @@ const ddmm = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
       agency_billing_log: [{ at: Tm2 + 'T09:00:00Z', kind: 'extend', old_until: Tm2, new_until: T3, amount: null, currency: null, reason: '<img src=x onerror="window.__xss=1">' }]
     };
     const q = (table) => { const st = { or: null }; const api = { select() { return api; }, eq() { return api; }, or(v) { st.or = v; return api; }, lt() { return api; }, order() { return api; }, in() { return api; }, limit() { return api; },
-      gt() { return api; }, gte() { return api; }, single() { st.one = 1; return api; }, maybeSingle() { st.one = 1; return api; }, update() { return api; },
-      then(res) { if (table === 'orders') window.__or = st.or; const d = D[table]; return Promise.resolve({ data: st.one ? (Array.isArray(d) ? d[0] : d) : (Array.isArray(d) ? d : []), error: null }).then(res); } }; return api; };
+      gt() { return api; }, gte() { return api; }, single() { st.one = 1; return api; }, maybeSingle() { st.one = 1; return api; }, update(v) { st.upd = v; return api; },
+      then(res) { if (table === 'orders') window.__or = st.or; if (st.upd) (window.__upd = window.__upd || []).push([table, st.upd]); const d = D[table]; return Promise.resolve({ data: st.one ? (Array.isArray(d) ? d[0] : d) : (Array.isArray(d) ? d : []), error: null }).then(res); } }; return api; };
     const fake = { from: q, rpc: async (fn, args) => { window.__rpc.push([fn, args]); if (fn === 'admin_agency_status') D.agencies.status = args.p_status;   /* как база: статус в строке меняется */ return { data: fn === 'admin_agency_extend' ? (args.p_until || 'ok') : args.p_status || args.p_country, error: null }; },
       channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {}, functions: { invoke: async () => ({ data: null, error: null }) },
       auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } };
@@ -128,6 +128,14 @@ const ddmm = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
   const g = await page.evaluate(() => { const keep = window.tMe, me = { agencyPaidUntil: '2099-01-01', agencyStatus: 'active' };
     window.tMe = () => me; const a = agSubActive(); me.agencyStatus = 'suspended'; const b = agSubActive(); window.tMe = keep; return [a, b]; });
   ok('кабинет агентства: оплачено, но заморожен — только чтение', JSON.stringify(g) === '[true,false]', g);
+  const fb = await page.evaluate(async () => {
+    const orig = window.SB.rpc; window.__upd = [];
+    window.SB.rpc = async (fn) => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.' + fn + ' in the schema cache' } });
+    abExtendOpen(30); await abExtendGo(); await new Promise(r => setTimeout(r, 200));
+    window.SB.rpc = orig; return { upd: window.__upd, toast: window.__toast };
+  });
+  ok('функций в базе ещё нет (миграция не применена) — продление пишется прямо в строку агентства: оплачено до T+33',
+    fb.upd.length === 1 && fb.upd[0][0] === 'agencies' && fb.upd[0][1].paid_until === add(33) && /Оплачено до/.test(fb.toast || ''), fb);
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log(`\n${pass} ok · ${fail} fail`);
