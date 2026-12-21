@@ -135,6 +135,34 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => opMove('t5', 'c4', null)); await settle();
   ok('чужое дело — подсказка, окна и записей нет', !(await modal()) && (await calls('updAgency')).length === 0 && /участник задачи или руководитель/.test(await page.evaluate(() => __toasts.join('|'))), await page.evaluate(() => __toasts));
 
+  console.log('\n[H] дело агентства уносят с «На проверке» — это решение проверяющего, а не запрет');
+  /* t1 — дело агентства Нур-Ислама (владелец, руководитель) на утверждении у Мираншаха */
+  const inReview = () => page.evaluate(() => { const x = __db.tasks.find(y => y.id === 't1'); x.status = 'review'; x.board_column_id = 'c4'; x.review_by = 'u2'; x.review_kind = 'team';
+    window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.__decideNo = null; return opLoad(true).then(opPaint); });
+  const toasts = () => page.evaluate(() => (window.__toasts || []).join('|'));
+  await inReview(); await reset();
+  await page.evaluate(() => opMove('t1', 'c5', null)); await settle();
+  let H = await page.evaluate(() => __calls.filter(c => c[0] === 'decide' || c[0] === 'place' || c[0] === 'updAgency').map(c => c.slice(0, 3)));
+  ok('в «Готово» — утверждение (review_decide approve), карточка в «Готово» (c5), предупреждения нет',
+    JSON.stringify(H) === '[["decide","t1","approve"],["place","t1","c5"]]' && (await col('t1')) === 'c5' && !/снимает решение/.test(await toasts()), [H, await toasts()]);
+  await inReview(); await reset();
+  await page.evaluate(() => opMove('t1', 'c3', null)); await settle();
+  H = await page.evaluate(() => __calls.filter(c => c[0] === 'decide' || c[0] === 'place' || c[0] === 'updAgency').map(c => c.slice(0, 3)));
+  ok('в «В работе» — «вернуть в работу» (changes), карточка в c3, статус active',
+    JSON.stringify(H) === '[["decide","t1","changes"],["place","t1","c3"]]' && (await col('t1')) === 'c3'
+    && (await page.evaluate(() => __db.tasks.find(y => y.id === 't1').status)) === 'active', H);
+  await inReview(); await reset();
+  await page.evaluate(() => opMove('t1', 'c1', null)); await settle();
+  H = await page.evaluate(() => __calls.filter(c => c[0] === 'decide' || c[0] === 'place' || c[0] === 'updAgency').map(c => [c[0], c[1], c[0] === 'updAgency' ? c[2].status : c[2]]));
+  ok('в Inbox («Ожидание») — вернуть в работу, затем статус wait, карточка в c1',
+    JSON.stringify(H) === '[["decide","t1","changes"],["updAgency","t1","wait"],["place","t1","c1"]]' && (await col('t1')) === 'c1', H);
+  await inReview(); await reset();
+  await page.evaluate(() => { window.__decideNo = 'forbidden'; return opMove('t1', 'c5', null); }); await settle();
+  H = await page.evaluate(() => __calls.filter(c => c[0] === 'place' || c[0] === 'updAgency').length);
+  ok('база не пустила (не проверяющий и не руководитель) — подсказка, карточка на «На проверке», мест не пишем',
+    H === 0 && (await col('t1')) === 'c4' && (await toasts()).length > 0, [H, await toasts()]);
+  await page.evaluate(() => { window.__decideNo = null; });
+
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();

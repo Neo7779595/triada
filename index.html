@@ -56624,7 +56624,8 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
   const keep=()=>{ const n=opTaskById(t.id); if(n&&n!==t) OP_MV_F.forEach(k=>{ n[k]=t[k]; }); };   /* доску перечитали, пока ждали базу — новые объекты получают результат переноса */
   try{                                                                            /* к базе — с тем, что было до переноса (t0) */
     if(col.status===t0.status){ const r=await OP_IO.place(t.id,col.id,pos); t.board_column_id=r&&r.board_column_id||col.id; t.board_pos=r&&r.board_pos!=null?r.board_pos:pos; }
-    else if(t0.status==='review'){ throw new Error('С утверждения задачу снимает решение проверяющего — в её окне или кнопкой в Telegram'); }
+    else if(t0.status==='review'&&t.project_id){ throw new Error('С утверждения задачу снимает решение проверяющего — в её окне или кнопкой в Telegram'); }
+    else if(t0.status==='review'){ await opRvLeave(t,t0,col,pos); }
     else if(t.project_id){ await OP_IO.moveProject(t0,col.status); t.status=col.status;
       ['time_spent','timer_started','timer_plan_sec','review_started','review_spent','review_kind','review_by','completed_at'].forEach(k=>{ if(k in t0) t[k]=t0[k]; });   /* путь проекта пишет таймер в переданную копию */
       /* статус сменили — база поставила карточку в конец первой колонки статуса; если её бросили в другую колонку или между карточками — ставим, куда бросили */
@@ -56636,6 +56637,16 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
   }catch(e){ OP_MV_F.forEach(k=>{ t[k]=t0[k]; }); const n=opTaskById(t.id); if(n&&n!==t) OP_MV_F.forEach(k=>{ n[k]=t0[k]; });   /* база не приняла — карточка на прежнем месте, даже если и перечитать не выйдет */
     if(String(e&&e.message)!=='op_shown') opToast(e); await opLoad(true); }
   finally{ OP.busy[id]=false; opPaint(); const q=OP.mvQ&&OP.mvQ[id]; if(q){ delete OP.mvQ[id]; opMove(id,q[0],q[1],q[2]); } } }
+
+/* дело агентства унесли с «На проверке» — это решение проверяющего: в «Готово» — утвердить, в другую колонку — вернуть.
+   Решает база (review_decide): проверяющий или руководитель, остальным — отказ, карточка на месте. Затем — нужный статус
+   (вернули в «Ожидание» — после «вернуть в работу») и место, куда бросили; исполнителю — уведомление, как из окна задачи. */
+async function opRvLeave(t,t0,col,pos){ const v=col.status==='done'?'approve':'changes';
+  const r=await opDecideCall(t0,v,null); let st=r.status||(v==='approve'?'done':'active');
+  if(col.status!==st){ const x=await OP_IO.updAgency(t.id,Object.assign({status:col.status},opStatusPatch(Object.assign({},t0,{status:st}),col.status))); Object.assign(t,x); st=col.status; }
+  const p=await OP_IO.place(t.id,col.id,pos); t.status=st; t.board_column_id=p&&p.board_column_id||col.id; if(p&&p.board_pos!=null) t.board_pos=p.board_pos;
+  t.review_by=null; t.review_kind=null; t.completed_at=st==='done'?(t.completed_at||opNow().toISOString()):null;
+  await opVerdictNotify(t0,v,''); if(typeof toast==='function') toast(v==='approve'?'Утверждено — задача в «Готово»':'Вернули в работу'); }
 
 /* ═══ Планёрка · на проверку переносом ═══
    Задачу бросили в колонку «На проверке» — спрашиваем, кто проверит, тем же
@@ -57753,14 +57764,18 @@ async function opTwDay(){ const w=OP.tw; if(!w) return;
   if(w.id&&!opTwCan().edit){ await opDayToggle(w.id); if(OP.tw===w){ w.inDay=opInDay(w.id); w.orig.inDay=w.inDay; opTwPaint(); } return; }
   w.inDay=!w.inDay; opTwPaint(); }
 /* решение по делу или задаче проекта на утверждении — review_decide, те же правила, что в проекте и в Telegram */
+/* решение через review_decide: отказ базы — понятной ошибкой; исполнителям — уведомление о решении */
+async function opDecideCall(t,v,note){ const r=await OP_IO.decide(t.id,v,note||null);
+  if(!r||r.ok===false) throw new Error({forbidden:'planner_review_forbidden',not_in_review:'planner_review_done',not_found:'planner_task_not_found',
+    client_review:'planner_review_client',no_actor:'planner_no_access'}[r&&r.reason]||'planner_review_forbidden');
+  return r; }
+async function opVerdictNotify(t,v,note){ const to=opWho(t).filter(x=>x!==String(opMe().id||''));
+  for(const aid of to){ try{ await OP_IO.notify(aid,'review_verdict',{by:(typeof _tgBy==='function'?_tgBy():''),task_id:t.id,title:t.title||'Задача',status:v==='approve'?'approved':'changes',
+    comment:note||'',project_name:t.project_id?String(t.projects&&t.projects.name||'Проект'):'Агентство'+(opDir(t.direction_id)?' · '+opDir(t.direction_id).name:''),link:location.origin+'/'}); }catch(_){} } }
 async function opTwDecide(v){ const w=OP.tw, t=opTwTask(); if(!w||!t||w.busy) return; w.busy=true; opTwPaint();
-  try{ const r=await OP_IO.decide(t.id,v,String(w.note||'').trim()||null);
-    if(!r||r.ok===false) throw new Error({forbidden:'planner_review_forbidden',not_in_review:'planner_review_done',not_found:'planner_task_not_found',
-      client_review:'planner_review_client',no_actor:'planner_no_access'}[r&&r.reason]||'planner_review_forbidden');
+  try{ const note=String(w.note||'').trim(); await opDecideCall(t,v,note);
     if(typeof toast==='function') toast(v==='approve'?'Утверждено — задача в «Готово»':'Вернули в работу');
-    const to=opWho(t).filter(x=>x!==String(opMe().id||''));
-    for(const aid of to){ try{ await OP_IO.notify(aid,'review_verdict',{by:(typeof _tgBy==='function'?_tgBy():''),task_id:t.id,title:t.title||'Задача',status:v==='approve'?'approved':'changes',
-      comment:String(w.note||'').trim(),project_name:t.project_id?String(t.projects&&t.projects.name||'Проект'):'Агентство'+(opDir(t.direction_id)?' · '+opDir(t.direction_id).name:''),link:location.origin+'/'}); }catch(_){} }
+    await opVerdictNotify(t,v,note);
     if(t.project_id) Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{});
     if(OP.tw===w) opTwClose(); await opLoadTasks(); opPaint();
   }catch(e){ opToast(e); if(OP.tw===w){ w.busy=false; opTwPaint(); } } }
