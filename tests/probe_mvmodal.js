@@ -11,6 +11,9 @@
    закрыли — сразу: окно закрыто и убрано (#ov-pd2 без on и без окна), фокус вернулся, а гаснет его копия в теневом
    слое — непрозрачность 1 → 0 за 180 мс, в том же оформлении, нажать в ней нельзя; через 600 мс копии нет;
    закрыли и тут же открыли другое — в #ov-pd2 одно окно, новое;
+   закрытие укладывается в 30 мс (без затухания было 8–15 мс): стили копии собраны заранее, пока окно открыто;
+   pd2Open поверх открытого — смена содержимого (mv-swap), а не новый «выезд»;
+   в окне iframe (просмотрщик) — без копии; слабое устройство (fx-lite) — без копии;
    человек попросил меньше движения (prefers-reduced-motion) — закрытие без гаснущей копии. */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
@@ -59,7 +62,26 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const J = await page.evaluate(() => ({ title: document.querySelector('#ov-pd2 .pl-set-h h3')?.textContent, n: document.querySelectorAll('#ov-pd2 .modal').length,
     on: document.getElementById('ov-pd2').classList.contains('on') }));
   ok('в окне одно окно — новое «Колонка «В работе»»', J.title === 'Колонка «В работе»' && J.n === 1 && J.on, J);
+  const top = await page.evaluate(() => { const r = document.querySelector('#ov-pd2 .modal').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + 30);
+    return !!(e && e.closest('#ov-pd2')); });
+  ok('новое окно — поверх гаснущей копии прежнего', top === true);
   await page.evaluate(() => pd2Close()); await page.waitForTimeout(400);
+
+  console.log('\n[Б] быстрое закрытие, смена содержимого, просмотрщик, слабое устройство');
+  await page.evaluate(() => opTwOpen('t5')); await page.waitForTimeout(900);
+  const ms = await page.evaluate(() => { const t0 = performance.now(); pd2Close(); return Math.round(performance.now() - t0); });
+  ok('закрытие окна задачи — не дольше 30 мс', ms <= 30, ms);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { opCsOpen('c1', 'wip'); }); await page.waitForTimeout(400);
+  const sw = await page.evaluate(() => { pd2Open('<div class="modal" id="mv-probe-2"><h3>Второе</h3></div>'); return document.getElementById('mv-probe-2').classList.contains('mv-swap'); });
+  ok('pd2Open поверх открытого — смена содержимого (mv-swap)', sw === true);
+  await page.evaluate(() => pd2Close()); await page.waitForTimeout(400);
+  await page.evaluate(() => pd2Open('<div class="modal"><iframe src="about:blank"></iframe></div>')); await page.waitForTimeout(800);
+  ok('в окне просмотрщик (iframe) — закрытие без копии', await page.evaluate(() => { pd2Close(); return !document.querySelector('.mv-ghost'); }));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { document.documentElement.classList.add('fx-lite'); opCsOpen('c2', 'wip'); }); await page.waitForTimeout(800);
+  ok('слабое устройство (fx-lite) — закрытие без копии', await page.evaluate(() => { pd2Close(); const r = !document.querySelector('.mv-ghost'); document.documentElement.classList.remove('fx-lite'); return r; }));
+  await page.waitForTimeout(300);
 
   console.log('\n[Т] окно задачи: поле с курсором переживает перерисовку');
   await page.evaluate(() => opTwOpen('t5')); await page.waitForTimeout(400);
