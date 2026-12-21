@@ -24,8 +24,8 @@ alter table public.pay_intents add constraint t_pi_order_fk foreign key (order_i
 
 insert into tariffs (key, name, price, sort, limits) values ('dtr_dl', 'DTR CORE', 249000, 4, '{"projects":10}') on conflict (key) do nothing;
 insert into agencies (id, name, plan, status) values
-  ('a1000000-0000-0000-0000-0000000002d1', 'DTR SYSTEM', 'dtr_dl', 'suspended'),
-  ('a1000000-0000-0000-0000-0000000002d2', 'DeTroyd System', 'dtr_dl', 'suspended'),
+  ('a1000000-0000-0000-0000-0000000002d1', 'DTR SYSTEM', 'dtr_dl', 'active'),
+  ('a1000000-0000-0000-0000-0000000002d2', 'DeTroyd System', 'dtr_dl', 'active'),
   ('a1000000-0000-0000-0000-0000000002d3', 'DeTroyd Smart', 'dtr_dl', 'active');
 insert into profiles (id, agency_id, role, permissions, is_director, full_name) values
   ('00000000-0000-0000-0000-0000000002d0', null, 'superadmin', '{}', false, 'Нур-Ислам'),
@@ -39,6 +39,8 @@ create function pg_temp.seed(ag uuid, pi uuid, o uuid) returns void language plp
 end $$;
 select pg_temp.seed('a1000000-0000-0000-0000-0000000002d1', '0e000000-0000-0000-0000-0000000002e1', '0f000000-0000-0000-0000-0000000002f1');
 select pg_temp.seed('a1000000-0000-0000-0000-0000000002d2', '0e000000-0000-0000-0000-0000000002e2', '0f000000-0000-0000-0000-0000000002f2');
+-- замораживаем после того, как завели людей (в замороженное агентство профиль не завести — 20261222130000)
+update agencies set status = 'suspended' where id in ('a1000000-0000-0000-0000-0000000002d1', 'a1000000-0000-0000-0000-0000000002d2');
 
 set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-0000000002d1');
