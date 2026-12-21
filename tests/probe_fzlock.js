@@ -65,6 +65,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const g = await page.evaluate(() => agGateWrite());
   ok('agGateWrite() в замороженном — false и экран заморозки', g === false && (await state()).on);
   await page.evaluate(() => toast('Сохранено'));
+  await page.waitForTimeout(500);   /* у подсказки плавные переходы, в том числе слоя */
+  ok('подсказка — над экраном заморозки', await page.evaluate(() => +getComputedStyle(document.getElementById('toast')).zIndex > +getComputedStyle(document.getElementById('fz-lock')).zIndex));
   ok('обычные подсказки не меняются', (await state()).toast === 'Сохранено');
 
   ok('страница без ошибок', !errs.length, errs);

@@ -16566,6 +16566,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fz-b>*{flex:1;justify-content:center;white-space:nowrap}
 .fz-b>.fz-go{flex:1.6}
 @media(max-width:420px){ .fz-b{flex-direction:column} }
+body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет заморожен…» — над экраном, а не под размытием */
 /* ═══ Генеральный кабинет · обзор ═══ */
 .gv-note{margin:0 0 14px;padding:10px 14px;border-radius:var(--r-md);background:var(--bg-2);color:var(--txt-2);font-size:var(--fs-2)}
 .gv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
@@ -19348,8 +19349,10 @@ function agGateWrite(){
 function fzOn(){ const me=(window.tMe&&window.tMe())||{}; return me.agencyStatus==='suspended'&&me.role!=='superadmin'; }
 function fzSync(){
   let el=document.getElementById('fz-lock');
-  const shut=on=>document.querySelectorAll('body > *').forEach(n=>{ if(n.id==='fz-lock'||n.id==='ag-support-fallback'||n.id==='toast') return; if(on) n.setAttribute('inert',''); else n.removeAttribute('inert'); });
-  if(!fzOn()){ if(el){ el.remove(); shut(false); } return; }
+  /* inert снимаем только с того, на что поставили сами: чужие окна могли поставить свой */
+  const shut=on=>{ if(on) document.querySelectorAll('body > *:not([inert])').forEach(n=>{ if(n.id==='fz-lock'||n.id==='ag-support-fallback'||n.id==='toast') return; n.setAttribute('inert',''); n.dataset.fzInert='1'; });
+    else document.querySelectorAll('body > [data-fz-inert]').forEach(n=>{ n.removeAttribute('inert'); delete n.dataset.fzInert; }); };
+  if(!fzOn()){ if(el){ el.remove(); document.body.classList.remove('fz-on'); shut(false); } return; }
   if(el) return;
   const me=(window.tMe&&window.tMe())||{};
   el=document.createElement('div'); el.id='fz-lock'; el.className='fz-lock';
@@ -19359,10 +19362,10 @@ function fzSync(){
     +'<p class="fz-d" id="fz-d">Администратор платформы приостановил работу кабинета '+(me.agencyName?'«'+escH(me.agencyName)+'»':'агентства')+'. Данные сохранены, но пока заморозку не снимут, здесь ничего нельзя создавать и менять.</p>'
     +'<p class="fz-s">Чтобы узнать причину и вернуть доступ, напишите в поддержку.</p>'
     +'<div class="fz-b"><button type="button" class="btn-add fz-go" onclick="_agSupportOpen()">Написать в поддержку</button><button type="button" class="btn-ghost" onclick="fzOut()">Выйти</button></div></div>';
-  document.body.appendChild(el); shut(true);
+  document.body.appendChild(el); document.body.classList.add('fz-on'); shut(true);
   const go=el.querySelector('.fz-go'); if(go) go.focus();
 }
-function fzOut(){ const el=document.getElementById('fz-lock'); if(el) el.remove(); document.querySelectorAll('body > [inert]').forEach(n=>n.removeAttribute('inert')); logout(); }
+function fzOut(){ const el=document.getElementById('fz-lock'); if(el) el.remove(); document.body.classList.remove('fz-on'); document.querySelectorAll('body > [data-fz-inert]').forEach(n=>{ n.removeAttribute('inert'); delete n.dataset.fzInert; }); logout(); }
 /* база ответила agency_frozen (заморозили, пока человек был в кабинете) — понятные слова и экран заморозки */
 const _fzToast=window.toast;
 window.toast=function(m){
