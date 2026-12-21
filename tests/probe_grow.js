@@ -10,20 +10,26 @@
      путь: 3 (100%), 2 (67%, −1), 1 (33%, −1), 1 (33%, −0), 0 (0%, −1); дошли до продления 0%; больше всего теряем до оплаты: 1 из 3;
      тарифы: 159 000 + 249 000 = 408 000 сум в месяц; у каждого по 50% новых;
      «Недели» → период с понедельника 11 недель назад по сегодня, шаг week; «7 дней» в выборе периода → сегодня − 6 … сегодня;
-     блоки среднего ряда — 420 px, нижнего — 560 px; 10 последних регистраций не помещаются — список листается внутри блока. */
+     блоки среднего ряда — 420 px, нижнего — 560 px; 10 последних регистраций не помещаются — список листается внутри блока.
+   Часы закреплены: 2026-12-21 19:30 UTC — это уже 00:30 22 декабря по Ташкенту (по UTC ещё 21-е). Отсюда числами:
+     30 дней — 2026-11-23 … 2026-12-22; 7 дней — 2026-12-16 … 2026-12-22;
+     12 недель — 22.12 − 77 = вторник 06.10, с понедельника 2026-10-05; «Прошлый месяц» 10 января 2027 — 2026-12-01 … 2026-12-31.
+   Последний шаг пути считается от тех, у кого кончился первый срок (eligible):
+     путь 3 → 3 → 2 → 2 → 0, сроков не кончилось — «—», «срок не кончился», теряем «до первого проекта: 1 из 3» (не «до продления»);
+     путь 3 → 3 → 3 → 3 → 1, срок кончился у 3 — «33%», строка «1 · 33% из 3 · −2», теряем «до продления: 2 из 3». */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
 const tz = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const add = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const TODAY = tz(new Date());
-const mon = iso => { const d = new Date(iso + 'T00:00:00Z'); return add(iso, -((d.getUTCDay() + 6) % 7)); };
+const TODAY = '2026-12-22';
 
 (async () => {
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1440, height: 1000 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await page.clock.install({ time: new Date('2026-12-21T19:30:00Z') });
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   await page.evaluate((TODAY) => {
@@ -37,7 +43,7 @@ const mon = iso => { const d = new Date(iso + 'T00:00:00Z'); return add(iso, -((
         buckets: step === 'day' ? B : [{ start: from, end: to, n: 2, prev: 1 }],
         kpi: { new: 2, prev: 1, total: 4, before: 2, renew: 1, eligible: 2, renew_prev: 0, eligible_prev: 1, act: 1, act_base: 2, act_prev: 0, act_base_prev: 1, best: { d: B[3] ? B[3].start : from, n: 1 } },
         monthly: Array.from({ length: 12 }, (_, i) => ({ m: '2026-' + String(i + 1).padStart(2, '0') + '-01', new: i === 11 ? 2 : i % 3, total: 2 + i, renew: i > 8 ? 1 : 0, eligible: i > 8 ? 2 : 0, act: 0, base: 0 })),
-        funnel: { started: 3, paid: 2, project: 1, team: 1, renew: 0, eligible: 0 },
+        funnel: window.__fun || { started: 3, paid: 2, project: 1, team: 1, renew: 0, eligible: 0 },
         tariffs: [{ key: 'dtr_starter', name: 'DTR STARTER', price: 159000, n: 1 }, { key: 'dtr_core', name: 'DTR CORE', price: 249000, n: 1 }],
         countries: [{ cc: 'KZ', n: 1 }, { cc: 'UZ', n: 1 }],
         heat: [{ dow: 3, part: 1, n: 1 }, { dow: 3, part: 3, n: 1 }, { dow: 7, part: 1, n: 1 }, { dow: 4, part: 2, n: 1 }],
@@ -63,7 +69,7 @@ const mon = iso => { const d = new Date(iso + 'T00:00:00Z'); return add(iso, -((
   ok('в меню «Рост» стоит сразу после «Обзора»', nav.indexOf('growth') === nav.indexOf('pulse') + 1, nav);
   await page.click('#nav-general [data-gm="growth"]'); await page.waitForTimeout(1500);
   let call = await page.evaluate(() => window.__rpc.filter(c => c[0] === 'admin_growth').pop());
-  ok('открылось за последние 30 дней по дням: admin_growth(сегодня − 29, сегодня, day)', call && call[1].p_from === add(TODAY, -29) && call[1].p_to === TODAY && call[1].p_step === 'day', call);
+  ok('в 00:30 по Ташкенту открылось за 30 дней по дням: admin_growth(2026-11-23, 2026-12-22, day)', call && call[1].p_from === '2026-11-23' && call[1].p_to === '2026-12-22' && call[1].p_step === 'day', call);
   const H = await page.evaluate(() => ({ title: document.getElementById('tb-title').textContent, on: document.querySelector('#nav-general [data-gm="growth"]').classList.contains('on'),
     badge: document.getElementById('nav-gr-ct').textContent }));
   ok('заголовок «Рост агентств», пункт подсвечен, рядом «+2»', H.title === 'Рост агентств' && H.on && H.badge === '+2', H);
@@ -93,8 +99,8 @@ const mon = iso => { const d = new Date(iso + 'T00:00:00Z'); return add(iso, -((
   console.log('[П] путь, тарифы, страны, «когда»');
   const F = await page.evaluate(() => ({ rows: [...document.querySelectorAll('.gr-fun-s > div')].map(d => d.querySelector('.n').textContent.replace(/\s+/g, ' ').trim()),
     tot: document.querySelector('.gr-fun').closest('.gr-card').querySelector('.gr-tot b').textContent, foot: document.querySelector('.gr-fun').closest('.gr-card').querySelector('.gr-foot').textContent }));
-  ok('путь 3 · 2 · 1 · 1 · 0 с долями и потерями', JSON.stringify(F.rows) === JSON.stringify(['3100%', '267%−1', '133%−1', '133%−0', '00%−1']), F.rows);
-  ok('«0% дошли до продления» и «больше всего теряем до оплаты: 1 из 3»', F.tot === '0%' && F.foot === 'Больше всего теряем до оплаты: 1 из 3', F);
+  ok('путь 3 · 2 · 1 · 1 · 0 с долями и потерями; у продления — «срок не кончился»', JSON.stringify(F.rows) === JSON.stringify(['3100%', '267%−1', '133%−1', '133%−0', '0срок не кончился']), F.rows);
+  ok('сроков не кончилось — «—» вместо процента продлений; «больше всего теряем до оплаты: 1 из 3»', F.tot === '—' && F.foot === 'Больше всего теряем до оплаты: 1 из 3', F);
   const P = await page.evaluate(() => { const c = document.querySelector('.gr-plans').closest('.gr-card');
     return { tot: c.querySelector('.gr-tot b').textContent, rows: [...c.querySelectorAll('.gr-plan')].map(r => r.querySelector('.nm b').textContent + '|' + r.querySelector('.nm span').textContent + '|' + r.querySelector('.q').textContent.replace(/\s+/g, '')) }; });
   ok('тарифы: 408 000 сум в месяц; DTR STARTER 159 000 · 1 · 50%, DTR CORE 249 000 · 1 · 50%', P.tot === '408 000'
@@ -125,13 +131,13 @@ const mon = iso => { const d = new Date(iso + 'T00:00:00Z'); return add(iso, -((
   console.log('[Ш] шаг и период');
   await page.click('.gr-seg [data-gr="step"][data-v="week"]'); await page.waitForTimeout(500);
   call = await page.evaluate(() => window.__rpc.filter(c => c[0] === 'admin_growth').pop());
-  ok('«Недели» — 12 недель с понедельника, шаг week', call[1].p_step === 'week' && call[1].p_from === mon(add(TODAY, -77)) && call[1].p_to === TODAY, call[1]);
+  ok('«Недели» — с понедельника 2026-10-05 по 2026-12-22, шаг week', call[1].p_step === 'week' && call[1].p_from === '2026-10-05' && call[1].p_to === '2026-12-22', call[1]);
   await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(250);
   const pop = await page.evaluate(() => ({ open: !!document.querySelector('.gr-pop'), pres: [...document.querySelectorAll('.gr-pop nav button')].map(b => b.textContent), days: document.querySelectorAll('.gr-cal .g button').length }));
   ok('выбор периода: 8 быстрых вариантов и два месяца', pop.open && pop.pres.length === 8 && pop.days >= 56, pop);
   await page.click('.gr-pop nav button[data-v="7d"]'); await page.click('.gr-pop [data-gr="papply"]'); await page.waitForTimeout(500);
   call = await page.evaluate(() => window.__rpc.filter(c => c[0] === 'admin_growth').pop());
-  ok('«7 дней» → сегодня − 6 … сегодня, по дням; окно закрылось', call[1].p_from === add(TODAY, -6) && call[1].p_to === TODAY && call[1].p_step === 'day' && !(await page.$('.gr-pop')), call[1]);
+  ok('«7 дней» → 2026-12-16 … 2026-12-22, по дням; окно закрылось', call[1].p_from === '2026-12-16' && call[1].p_to === '2026-12-22' && call[1].p_step === 'day' && !(await page.$('.gr-pop')), call[1]);
 
   console.log('[Ф] выгрузка и ошибки');
   await page.click('.gr-btn[data-gr="csv"]'); await page.waitForTimeout(100);
@@ -143,8 +149,62 @@ const mon = iso => { const d = new Date(iso + 'T00:00:00Z'); return add(iso, -((
   ok('функции в базе нет — сказано прямо и есть «Повторить»', /ещё не добавлена в базу/.test(ER) && /Повторить/.test(ER), ER);
   await page.evaluate(() => { window.__fail = null; }); await page.click('[data-gr="retry"]'); await page.waitForTimeout(500);
   ok('«Повторить» загрузил экран', await page.evaluate(() => document.querySelectorAll('.gr-k').length === 4));
+  console.log('[В] своё время, обновление, длинный период');
+  const funnel = () => page.evaluate(() => { const c = document.querySelector('.gr-fun').closest('.gr-card');
+    return { rows: [...c.querySelectorAll('.gr-fun-s > div')].map(d => d.querySelector('.n').textContent.replace(/\s+/g, ' ').trim()), tot: c.querySelector('.gr-tot b').textContent, foot: c.querySelector('.gr-foot').textContent }; });
+  const growthCalls = () => page.evaluate(() => window.__rpc.filter(c => c[0] === 'admin_growth').length);
+  await page.evaluate(() => { window.__fun = { started: 3, paid: 3, project: 2, team: 2, renew: 0, eligible: 0 }; });
+  await page.evaluate(() => window.genNav('growth')); await page.waitForTimeout(400);
+  let FN = await funnel();
+  ok('путь 3 → 3 → 2 → 2 → 0 без кончившихся сроков: теряем «до первого проекта: 1 из 3», не «до продления»', FN.foot === 'Больше всего теряем до первого проекта: 1 из 3' && FN.tot === '—', FN);
+  await page.evaluate(() => { window.__fun = { started: 3, paid: 3, project: 3, team: 3, renew: 1, eligible: 3 }; });
+  await page.evaluate(() => window.genNav('growth')); await page.waitForTimeout(400);
+  FN = await funnel();
+  ok('путь 3 → 3 → 3 → 3 → 1, срок кончился у 3: «33%», «1 · 33% из 3 · −2», теряем «до продления: 2 из 3»',
+    FN.tot === '33%' && FN.rows[4] === '133% из 3−2' && FN.foot === 'Больше всего теряем до продления: 2 из 3', FN);
+  await page.evaluate(() => { window.__fun = null; });
+  await page.evaluate(() => { document.querySelector('.gr-rec').scrollTop = 200; });
+  await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(200);
+  let n0 = await growthCalls();
+  await page.evaluate(() => window.genNav('growth')); await page.waitForTimeout(400);
+  let ST = await page.evaluate(() => ({ pop: !!document.querySelector('.gr-pop'), top: document.querySelector('.gr-rec').scrollTop }));
+  ok('повторный вход на открытый «Рост» (обновление из базы) не закрыл выбор периода и не сбросил прокрутку списка', ST.pop && ST.top === 200 && await growthCalls() === n0 + 1, ST);
+  await page.click('.gr-pop [data-gr="pcancel"]'); await page.waitForTimeout(150);
+  await page.clock.runFor(121000); await page.waitForTimeout(300);
+  ST = await page.evaluate(() => ({ top: document.querySelector('.gr-rec').scrollTop }));
+  ok('тихое обновление раз в 2 минуты сходило в базу и оставило список на месте', await growthCalls() === n0 + 2 && ST.top === 200, ST);
+  await page.evaluate(() => document.getElementById('app').classList.remove('on'));
+  n0 = await growthCalls(); await page.clock.runFor(121000); await page.waitForTimeout(200);
+  ok('вышли из кабинета — таймер в базу не ходит', await growthCalls() === n0);
+  await page.evaluate(() => document.getElementById('app').classList.add('on'));
+  await page.evaluate(() => { window.__fail = { code: 'P0001', message: 'bad_period' }; }); await page.click('[data-gr="step"][data-v="day"]'); await page.waitForTimeout(400);
+  const BP = await page.evaluate(() => (document.querySelector('.gr-err') || {}).textContent || '');
+  ok('длинный период — по-человечески: «не больше 3 лет», без «bad_period»', /не больше 3 лет/.test(BP) && !/bad_period/.test(BP), BP);
+  await page.evaluate(() => { window.__fail = { code: '42501', message: 'not_allowed' }; }); await page.click('[data-gr="retry"]'); await page.waitForTimeout(400);
+  n0 = await growthCalls(); await page.clock.runFor(121000); await page.waitForTimeout(200);
+  const NA = await page.evaluate(() => (document.querySelector('.gr-err') || {}).textContent || '');
+  ok('нет прав — «только владелец платформы», и таймер больше не спрашивает', /только владелец платформы/.test(NA) && await growthCalls() === n0, NA);
+  await page.evaluate(() => { window.__fail = null; }); await page.click('[data-gr="retry"]'); await page.waitForTimeout(400);
+  await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(150);
+  await page.click('.gr-cal .g button[data-v="2026-12-01"]'); await page.waitForTimeout(100);
+  const DIS = await page.evaluate(() => { const b = v => document.querySelector('.gr-cal .g button[data-v="' + v + '"]'); return [b('2026-12-02') && b('2026-12-02').disabled, b('2026-12-23') && b('2026-12-23').disabled]; });
+  await page.click('.gr-pop [data-gr="pcancel"]');
+  ok('в календаре нельзя выбрать завтра (23.12), а 02.12 — можно', DIS[0] === false && DIS[1] === true, DIS);
+  await page.clock.setFixedTime(new Date('2027-01-10T07:00:00Z'));
+  await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(150);
+  await page.click('.gr-pop nav button[data-v="pmonth"]'); await page.click('.gr-pop [data-gr="papply"]'); await page.waitForTimeout(400);
+  call = await page.evaluate(() => window.__rpc.filter(c => c[0] === 'admin_growth').pop());
+  ok('10 января «Прошлый месяц» — 2026-12-01 … 2026-12-31', call[1].p_from === '2026-12-01' && call[1].p_to === '2026-12-31', call[1]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(200);
+  const MB = await page.evaluate(() => { const r = document.querySelector('.gr-pop').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), document.querySelectorAll('.gr-cal > div').length, [...document.querySelectorAll('.gr-cal > div')].filter(d => d.offsetParent).length]; });
+  ok('на телефоне (390) выбор периода целиком на экране и показывает один месяц', MB[0] >= 0 && MB[1] <= 390 && MB[3] === 1, MB);
+  await page.click('.gr-pop [data-gr="pcancel"]'); await page.setViewportSize({ width: 1440, height: 1000 });
+
   await page.evaluate(() => window.genNav('agencies')); await page.waitForTimeout(300);
-  ok('ушли в «Агентства» — «Рост» больше не рисуется поверх', await page.evaluate(() => !document.querySelector('#content .gr')));
+  ok('ушли в «Агентства» — «Рост» больше не рисуется поверх', await page.evaluate(() => !document.querySelector('#content .gr-page')));
+  const n1 = await growthCalls(); await page.clock.runFor(121000); await page.waitForTimeout(200);
+  ok('после ухода с экрана таймер в базу не ходит', await growthCalls() === n1);
 
   ok('без ошибок в консоли', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
