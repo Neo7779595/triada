@@ -697,3 +697,9 @@ begin
   if v_tgt_limit < v_cur_limit then return 'downgrade'; end if;
   return 'renew';
 end $$;
+
+-- Модуль «Рост» и окно активности (миграция 20261222160000_admin_growth): колонки как в боевой базе (сверено 2026-12-22)
+alter table public.agencies add column if not exists is_own boolean default false, add column if not exists vertical text,
+  add column if not exists accent text;
+alter table public.profiles add column if not exists created_at timestamptz default now(),
+  add column if not exists last_seen_at timestamptz;
