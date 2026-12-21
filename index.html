@@ -19637,7 +19637,8 @@ async function buAdminSavePrices(btn){
       const { error } = await SB.from('tariffs').update(r).eq('key', k);
       if(error) throw error;
     }
-    if(typeof loadTariffs==='function') await loadTariffs();
+    /* список тарифов кабинета (TARIFFS) — сразу с новыми ценами: его загрузчик живёт в модуле и отсюда не виден */
+    if(typeof TARIFFS!=='undefined' && Array.isArray(TARIFFS)) Object.keys(by).forEach(k => { const t = TARIFFS.find(x => x && x.key===k); if(t) Object.assign(t, by[k]); });
     toast('Цены в долларах сохранены');
     /* перерисовываем только эту карточку: несохранённые «Реквизиты» рядом не трогаем */
     if(box !== document && box.isConnected && typeof TARIFFS!=='undefined') box.outerHTML = buAdminCardHTML(TARIFFS);
@@ -70817,10 +70818,10 @@ const mapMember = m => ({ name:m.full_name, role:m.role_title||'Сотрудни
 async function loadTariffs(){
   const { data } = await SB.from('tariffs').select('*').order('sort');
   if (data && typeof TARIFFS !== 'undefined'){ TARIFFS.length = 0;
-    data.forEach(t => TARIFFS.push({ id:t.id, key:t.key, name:t.name, price:t.price, per:t.per, sort:t.sort,
+    data.forEach(t => TARIFFS.push(buFillQuarter({ id:t.id, key:t.key, name:t.name, price:t.price, per:t.per, sort:t.sort,
       pop:t.popular, limits:t.limits||{}, feats:(t.features||[]).map(x => [x[0], x[1]]),
       quarterly_price:t.quarterly_price||null, quarterly_bonus_months:t.quarterly_bonus_months||null,
-      price_usd:t.price_usd!=null?Number(t.price_usd):null, quarterly_price_usd:t.quarterly_price_usd!=null?Number(t.quarterly_price_usd):null })).map(buFillQuarter); }
+      price_usd:t.price_usd!=null?Number(t.price_usd):null, quarterly_price_usd:t.quarterly_price_usd!=null?Number(t.quarterly_price_usd):null }))); }   /* квартал без квартальной цены — 2 месяца */
 }
 
 /* ===== DETROYD · генеральный кабинет: живые тарифы / настройки / история ===== */
