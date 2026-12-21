@@ -4,7 +4,7 @@
    «Сохранить реквизиты» уходила под обрез карточки и её не было видно (после полей Visa — тем более).
    Подменяется только дверь наружу: клиент Supabase (window.SB).
 
-   На бумаге: окно 1440×900. Кнопка сохранения целиком внутри видимой части карточки.
+   На бумаге: окно ноутбука 1366×760 — карточка не выше 760 − 240 = 520 px; кнопка сохранения целиком внутри неё.
    Карта Visa — 16 цифр и начинается с 4: «4169 5858 0000 777» (15 цифр) не сохраняется, «4169 5858 0000 7777» — да.
    В «Ценах в долларах» 10 продаваемых тарифов: DEMO (пробный, 0 сум) и скрытый (sort 120) не показаны. */
 const { chromium } = require('playwright');
@@ -18,7 +18,7 @@ const T = [{ key: 'dtr_demo', name: 'DTR DEMO', price: 0, sort: 0, limits: { pro
 
 (async () => {
   const b = await chromium.launch();
-  const page = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await b.newPage({ viewport: { width: 1366, height: 760 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
