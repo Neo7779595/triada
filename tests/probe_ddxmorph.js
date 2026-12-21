@@ -56,10 +56,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => pd2Close()); await page.waitForTimeout(400);
 
   console.log('\n[К] окно колонки');
-  await page.evaluate(() => opCsOpen('c2', 'auto')); await page.waitForTimeout(400);
+  /* правило с действием «направление» — в нём выпадающий список (id направления — uuid, иначе действие отбрасывается) */
+  await page.evaluate(() => { opCsOpen('c2', 'auto'); OP.cs.rules = [{ id: 'r1', on: 'enter', enabled: true, acts: [{ k: 'cat', v: '0d000000-0000-4000-8000-000000000001' }] }]; opCsPaint(); });
+  await page.waitForTimeout(400);
   await page.evaluate(() => opCsPaint()); await page.waitForTimeout(150);
   S = await state('#op-cs');
-  ok('окно колонки «Сегодня» после перерисовки — списки правил наши', S && (S.n === 0 || good(S)), S);
+  ok('окно колонки «Сегодня»: правило «направление» — его список (1) после перерисовки наш', good(S) && S.n === 1, S);
   await page.evaluate(() => pd2Close()); await page.waitForTimeout(300);
 
   ok('страница без ошибок', !errs.length, errs);

@@ -30083,7 +30083,7 @@ function mvMorph(el,html){ const t=document.createElement('template'); t.innerHT
 function mvKey(n){ return n.nodeType===1?(n.getAttribute('id')||n.getAttribute('data-k')||''):''; }
 /* узлы, которые вставил не шаблон, а сам кабинет поверх него (кнопка списка ddx рядом со скрытым <select>), перерисовка
    не трогает: иначе список терял свою кнопку и снова раскрывался системным */
-function mvForeign(n){ return n.nodeType===1&&n.classList.contains('ddx-btn'); }
+function mvForeign(n){ return n.nodeType===1&&(n.classList.contains('ddx-btn')||n.classList.contains('dp-pop')); }   /* и открытый календарь */
 function mvPatch(a,b){ const an=Array.from(a.childNodes).filter(n=>!mvForeign(n)), bn=Array.from(b.childNodes), ae=document.activeElement;
   bn.forEach((y,i)=>{ const x=an[i];
     if(!x){ a.appendChild(document.importNode(y,true)); return; }
@@ -30097,10 +30097,10 @@ function mvPatch(a,b){ const an=Array.from(a.childNodes).filter(n=>!mvForeign(n)
       else if(x!==ae){ const v=y.getAttribute('value')||''; if(x.value!==v) x.value=v; } return; }
     mvPatch(x,y);
     if(tag==='SELECT'&&x!==ae){ const o=Array.from(y.querySelectorAll('option')).find(o=>o.hasAttribute('selected')); if(o) x.value=o.getAttribute('value')!=null?o.getAttribute('value'):o.textContent; }
-    if(tag==='SELECT'&&x.__ddx){ x.classList.add('ddx-native'); if(typeof ddxSync==='function') ddxSync(x); }   /* список остаётся нашим, подпись кнопки — по новому значению */
+    if(tag==='SELECT'&&x.__ddx){ x.classList.add('ddx-native'); if(typeof ddxSync==='function') ddxSync(x); if(typeof _ddxOpen!=='undefined'&&_ddxOpen===x&&typeof ddxPaint==='function') ddxPaint(); }   /* список остаётся нашим, подпись кнопки — по новому значению */
   });
   for(let i=an.length-1;i>=bn.length;i--) if(an[i].parentNode===a) a.removeChild(an[i]);
-  Array.from(a.children).forEach(n=>{ if(mvForeign(n)&&(!n.__sel||n.__sel.parentNode!==a)) n.remove(); }); }   /* кнопка списка, чей <select> заменён, — лишняя */
+  Array.from(a.children).forEach(n=>{ if(n.classList.contains('ddx-btn')&&(!n.__sel||n.__sel.parentNode!==a)) n.remove(); }); }   /* кнопка списка, чей <select> заменён, — лишняя */
 
 /* ===================== КОНТЕНТ-ПЛАН (v1) ===================== */
 const CP_TYPES=[['text','Текст'],['long','Текст +'],['num','Число'],['money','Деньги'],['date','Дата'],['select','Статус'],['check','Чек'],['link','Ссылка'],['doc','Сценарий']];
