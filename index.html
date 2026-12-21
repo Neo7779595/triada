@@ -16514,7 +16514,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .gv-row .card{margin:0}
 .gv-it{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .gv-it:first-child{border-top:0;padding-top:2px}
-.gv-it>i{width:9px;height:9px;border-radius:3px;flex:none}
+.gv-it>i{width:9px;height:9px;border-radius:var(--r-xs);flex:none}
 .gv-tx{flex:1;min-width:0}
 .gv-h{font-size:var(--fs-3);font-weight:500;color:var(--txt)}
 .gv-sub{font-size:var(--fs-1);color:var(--txt-3);margin-top:2px}
@@ -16522,7 +16522,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .gv-empty{color:var(--txt-3);font-size:var(--fs-2);padding:6px 0}
 .gv-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-items:end;height:200px;padding-top:6px}
 .gv-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;min-width:0}
-.gv-col i{display:block;width:100%;max-width:52px;min-height:2px;border-radius:6px 6px 0 0;background:color-mix(in srgb,var(--accent) 38%,transparent)}
+.gv-col i{display:block;width:100%;max-width:52px;min-height:2px;border-radius:var(--r-xs) var(--r-xs) 0 0;background:color-mix(in srgb,var(--accent) 38%,transparent)}
 .gv-v{font:500 var(--fs-1) var(--mono);color:var(--txt)}
 .gv-m{font:500 var(--fs-1) var(--mono);color:var(--txt-3)}
 .gv-u{font:500 var(--fs-1) var(--mono);color:var(--violet)}
@@ -25955,10 +25955,8 @@ async function abRpc(fn,args,done){
    Раньше здесь были NRR, Quick Ratio, HHI и матрица портфеля по ручным срезам — при трёх клиентах они ничего не значили. */
 const GV = { ag:null, orders:null, at:0 };
 const GV_MON=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
-function gvToday(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
-function gvDay(ts){ return ts ? new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts)) : ''; }
-function gvDiff(iso,today){ return Math.round((Date.parse(iso+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/864e5); }
-function gvSum(n,ccy){ return typeof buNum==='function' ? (ccy==='USD'?buNum(n,'USD'):buNum(n,'UZS')) : String(Math.round(n)); }
+/* дни и суммы — общие помощники раздела «оплата агентства» (abToday, abDay, abDiff — по Ташкенту) и buNum */
+const gvSum=(n,ccy)=>buNum(n,ccy==='USD'?'USD':'UZS');
 async function gvLoad(force){
   if(!force && GV.ag && Date.now()-GV.at<60000) return;
   const SB=window.SB, since=new Date(Date.now()-200*864e5).toISOString();
@@ -25974,42 +25972,46 @@ async function gvLoad(force){
   }catch(_){ GV.ag=null; GV.orders=[]; }
 }
 function gvModel(){
-  const today=gvToday(), ym=today.slice(0,7);
+  const today=abToday(), ym=today.slice(0,7);
   const rows={}; (GV.ag||[]).forEach(r=>{ rows[r.id]=r; });
   const AG=(typeof AGENCIES!=='undefined'?AGENCIES:[]).map(a=>{ const r=rows[a.id]||{};
     return { id:a.id, name:a.name, plan:a.plan, status:r.status||a.status, own:r.is_own!=null?!!r.is_own:!!a.isOwn, until:r.paid_until||null }; });
   const byId={}; AG.forEach(a=>{ byId[a.id]=a; });
   const ownO=o=>{ const a=byId[o.renew_agency_id||o.agency_id]; return !!(a&&a.own); };
   const cl=AG.filter(a=>!a.own), clPaid=cl.filter(a=>a.status!=='trial');
-  const paying=cl.filter(a=>a.status==='active' && a.until && gvDiff(a.until,today)>=0);
-  const soon=cl.filter(a=>a.status==='active' && a.until && gvDiff(a.until,today)>=0 && gvDiff(a.until,today)<=7).sort((x,y)=>x.until.localeCompare(y.until));
-  const late=cl.filter(a=>a.status==='active' && a.until && gvDiff(a.until,today)<0);
+  const paying=cl.filter(a=>a.status==='active' && a.until && abDiff(a.until)>=0);
+  const soon=cl.filter(a=>a.status==='active' && a.until && abDiff(a.until)>=0 && abDiff(a.until)<=7).sort((x,y)=>x.until.localeCompare(y.until));
+  const late=cl.filter(a=>a.status==='active' && a.until && abDiff(a.until)<0);
   const frozen=cl.filter(a=>a.status==='suspended');
   const trial=cl.filter(a=>a.status==='trial');
+  const noTerm=cl.filter(a=>a.status==='active' && !a.until);           // работает, а срок оплаты не задан — не «платит» и не «просрочено»
   const done=(GV.orders||[]).filter(o=>o.status==='provisioned' && !ownO(o));
   const wait=(GV.orders||[]).filter(o=>o.status==='receipt');
   const sum=(L,c)=>L.filter(o=>(o.currency||'UZS')===c).reduce((s,o)=>s+Number(o.base_amount||0),0);
-  const inMonth=done.filter(o=>gvDay(o.confirmed_at||o.created_at).slice(0,7)===ym);
+  const inMonth=done.filter(o=>abDay(o.confirmed_at||o.created_at).slice(0,7)===ym);
   /* последние 6 месяцев, включая текущий */
   const months=[]; { const [y,m]=ym.split('-').map(Number); for(let i=5;i>=0;i--){ const d=new Date(Date.UTC(y,m-1-i,1)); months.push(d.toISOString().slice(0,7)); } }
-  const series=months.map(k=>{ const L=done.filter(o=>gvDay(o.confirmed_at||o.created_at).slice(0,7)===k); return { k, uzs:sum(L,'UZS'), usd:sum(L,'USD') }; });
-  return { today, AG, cl, clPaid, paying, soon, late, frozen, trial, wait, own:AG.filter(a=>a.own),
+  const series=months.map(k=>{ const L=done.filter(o=>abDay(o.confirmed_at||o.created_at).slice(0,7)===k); return { k, uzs:sum(L,'UZS'), usd:sum(L,'USD') }; });
+  return { today, AG, cl, clPaid, paying, soon, late, frozen, trial, noTerm, wait, own:AG.filter(a=>a.own),
     uzs:sum(inMonth,'UZS'), usd:sum(inMonth,'USD'), nMonth:inMonth.length, waitUsd:sum(wait,'USD'), waitUzs:sum(wait,'UZS'), series, live:!!GV.ag };
 }
 async function gvRender(){
   const host=document.getElementById('content'); if(!host) return;
   if(!GV.ag) host.innerHTML='<div class="cc-empty"><div class="ttl">Загружаем обзор…</div></div>';
   await gvLoad();
+  const on=document.querySelector('#nav-general .nav-i.on');
+  if(on && on.dataset.gm!=='pulse') return;                              // пока грузили, открыли другой раздел
   const M=gvModel();
   const pl=(n,a,b,c)=>{ const k=n%10,h=n%100; return n+' '+(k===1&&h!==11?a:k>=2&&k<=4&&(h<12||h>14)?b:c); };
   const todo=[];
   M.wait.forEach(o=>todo.push({t:'warn', h:'Подтвердить оплату '+(o.ag_name||'агентства'), s:gvSum(o.base_amount,o.currency||'UZS')+((o.currency||'UZS')==='USD'?'':' сум')+' · '+(o.tariff_name||o.tariff_key||'')+' · '+(Number(o.months)||1)+' мес', b:'Проверить', go:"genNav('payments')", pri:1}));
-  M.soon.forEach(a=>{ const d=gvDiff(a.until,M.today); todo.push({t:'acc', h:a.name+' — оплата заканчивается '+(d===0?'сегодня':'через '+pl(d,'день','дня','дней')), s:'оплачено до '+a.until.slice(8,10)+'.'+a.until.slice(5,7), b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}); });
-  M.late.forEach(a=>todo.push({t:'neg', h:a.name+' — оплата просрочена на '+pl(-gvDiff(a.until,M.today),'день','дня','дней'), s:'работает без оплаты: продлите или заморозьте', b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}));
+  M.soon.forEach(a=>{ const d=abDiff(a.until); todo.push({t:'acc', h:a.name+' — оплата заканчивается '+(d===0?'сегодня':'через '+pl(d,'день','дня','дней')), s:'оплачено до '+a.until.slice(8,10)+'.'+a.until.slice(5,7), b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}); });
+  M.late.forEach(a=>todo.push({t:'neg', h:a.name+' — оплата просрочена на '+pl(-abDiff(a.until),'день','дня','дней'), s:'работает без оплаты: продлите или заморозьте', b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}));
+  M.noTerm.forEach(a=>todo.push({t:'mut', h:a.name+' — срок оплаты не задан', s:'работает, но не видно, до какого дня оплачено: поставьте дату', b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}));
   M.frozen.forEach(a=>todo.push({t:'mut', h:a.name+' заморожен'+(a.until?' · оплата кончилась '+a.until.slice(8,10)+'.'+a.until.slice(5,7):''), s:'разморозится сам, когда подтвердите оплату', b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}));
   const TC={warn:'var(--warn)',acc:'var(--accent)',neg:'var(--neg)',mut:'var(--txt-3)'};
   const max=Math.max(1,...M.series.map(x=>x.uzs));
-  const bar=(x,i)=>`<div class="gv-col"><span class="gv-v">${x.uzs?escH(gvSum(x.uzs/1000,'UZS')):'0'}</span><i style="height:${Math.round(x.uzs/max*120)}px;${i===5?'background:var(--accent)':''}"></i><span class="gv-m">${GV_MON[Number(x.k.slice(5,7))-1]}</span>${x.usd?`<span class="gv-u">${escH(gvSum(x.usd,'USD'))}</span>`:''}</div>`;
+  const bar=(x,i)=>`<div class="gv-col"><span class="gv-v">${x.uzs?escH(gvSum(x.uzs/1000,'UZS')):'0'}</span><i style="height:${Math.round(x.uzs/max*70)}%;${i===5?'background:var(--accent)':''}"></i><span class="gv-m">${GV_MON[Number(x.k.slice(5,7))-1]}</span>${x.usd?`<span class="gv-u">${escH(gvSum(x.usd,'USD'))}</span>`:''}</div>`;
   const seg=(n,c,l)=>n?`<span style="flex:${n};background:${c}" title="${l}: ${n}"></span>`:'';
   host.innerHTML=`
   <div class="ph"><div><div class="eyebrow">Платформа · обзор</div><h1>Обзор</h1></div></div>
@@ -26026,15 +26028,15 @@ async function gvRender(){
   </div>
   <div class="gv-row">
     <section class="card gv-todo"><div class="card-h"><div class="t">Сделать сегодня</div><div class="c">${todo.length}</div></div><div class="card-body">
-      ${todo.length?todo.slice(0,8).map(x=>`<div class="gv-it"><i style="background:${TC[x.t]}"></i><div class="gv-tx"><div class="gv-h">${escH(x.h)}</div><div class="gv-sub">${escH(x.s)}</div></div><button class="${x.pri?'btn-add':'btn-ghost'} gv-b" onclick="${x.go}">${x.b}</button></div>`).join(''):'<div class="gv-empty">Всё спокойно: чеков нет, продлений на этой неделе нет.</div>'}
+      ${todo.length?todo.slice(0,8).map(x=>`<div class="gv-it"><i style="background:${TC[x.t]}"></i><div class="gv-tx"><div class="gv-h">${escH(x.h)}</div><div class="gv-sub">${escH(x.s)}</div></div><button class="${x.pri?'btn-add':'btn-ghost'} gv-b" onclick="${x.go}">${x.b}</button></div>`).join('')+(todo.length>8?`<div class="gv-empty">и ещё ${todo.length-8} — в «Агентствах» и «Платежах»</div>`:''):'<div class="gv-empty">Всё спокойно: чеков нет, продлений на этой неделе нет.</div>'}
     </div></section>
     <section class="card"><div class="card-h"><div class="t">Поступления по месяцам</div><div class="c">тыс. сум · доллары отдельно</div></div><div class="card-body">
       <div class="gv-chart">${M.series.map(bar).join('')}</div>
     </div></section>
   </div>
   <section class="card" style="margin-top:16px"><div class="card-h"><div class="t">Агентства</div><div class="c"><a href="#" onclick="event.preventDefault();genNav('agencies')">все агентства →</a></div></div><div class="card-body">
-    <div class="gv-split">${seg(M.paying.length,'var(--pos)','платят')}${seg(M.late.length,'var(--warn)','просрочено')}${seg(M.frozen.length,'var(--neg)','заморожено')}${seg(M.trial.length,'var(--violet)','триал')}${seg(M.own.length,'var(--bg-3)','свои')}</div>
-    <div class="gv-leg"><span><b style="color:var(--pos)">${M.paying.length}</b> платят</span><span><b style="color:var(--warn)">${M.late.length}</b> просрочено</span><span><b style="color:var(--neg)">${M.frozen.length}</b> заморожено</span><span><b style="color:var(--violet)">${M.trial.length}</b> на триале</span><span><b>${M.own.length}</b> свои кабинеты</span></div>
+    <div class="gv-split">${seg(M.paying.length,'var(--pos)','платят')}${seg(M.late.length,'var(--warn)','просрочено')}${seg(M.frozen.length,'var(--neg)','заморожено')}${seg(M.trial.length,'var(--violet)','триал')}${seg(M.noTerm.length,'var(--txt-3)','без срока оплаты')}${seg(M.own.length,'var(--bg-3)','свои')}</div>
+    <div class="gv-leg"><span><b style="color:var(--pos)">${M.paying.length}</b> платят</span><span><b style="color:var(--warn)">${M.late.length}</b> просрочено</span><span><b style="color:var(--neg)">${M.frozen.length}</b> заморожено</span><span><b style="color:var(--violet)">${M.trial.length}</b> на триале</span>${M.noTerm.length?`<span><b>${M.noTerm.length}</b> без срока оплаты</span>`:''}<span><b>${M.own.length}</b> свои кабинеты</span></div>
   </div></section>`;
 }
 
@@ -67956,7 +67958,7 @@ window.renderGeneral = function(){
 /* ─────────────────────────── 14. Аналитика — экономика без вранья ─────────────────────────── */
 
 /* ─────────────────────────── 15. Роутер ─────────────────────────── */
-const TITLES = { pulse:'Обзор', agencies:'Агентства', analytics:'Экономика', tariffs:'Тарифы', settings:'Настройки' };
+const TITLES = { pulse:'Обзор', agencies:'Агентства', tariffs:'Тарифы', settings:'Настройки' };
 
 function ensureNavItem(){
   const nav=document.getElementById('nav-general'); if(!nav) return;
@@ -68235,10 +68237,7 @@ function renderPayments(){
      Сумы и доллары — разные деньги: каждая валюта считается своей суммой, без пересчёта. */
   const agOf = o => { const id=o.renew_agency_id||o.agency_id; return id ? (typeof AGENCIES!=='undefined'?AGENCIES:[]).find(a=>a.id===id)||null : null; };
   const doneCl = done.filter(o=>{ const a=agOf(o); return !(a&&a.isOwn); });
-  const month = doneCl.filter(o=>{
-    const d=new Date(o.confirmed_at||o.created_at);
-    return d.getMonth()===new Date().getMonth() && d.getFullYear()===new Date().getFullYear();
-  });
+  const month = doneCl.filter(o=>abDay(o.confirmed_at||o.created_at).slice(0,7)===abToday().slice(0,7));   // месяц — по Ташкенту, как на Обзоре
   const sumOf = L => L.reduce((s,o)=>s+Number(o.base_amount||0),0);
   const revenue = sumOf(month.filter(o=>o.currency!=='USD'));
   const revenueUsd = sumOf(month.filter(o=>o.currency==='USD'));
