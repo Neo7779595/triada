@@ -20,7 +20,11 @@
      у A в карточке: 12 · 6 · 3, «Задачи» 12, «Проекты» 0, 4 последних действия; CSV — заголовок и 8 строк;
      на 390 px шапка не вылезает, крестик на экране; выбранное агентство — карточкой вместо списка, с кнопками;
      «Открыть» у E (его нет в кабинете) — окно остаётся, сказано обновить страницу; у A — уходим в «Агентства» и открываем A;
-     после выхода и входа без прав окно не показывает прошлую выгрузку; пока окно открыто — новый запрос раз в 2 минуты. */
+     после выхода и входа без прав окно не показывает прошлую выгрузку; пока окно открыто — новый запрос раз в 2 минуты;
+     логотип A — файл своего хранилища (картинка), B — чужой сервер (буква «D», картинки нет);
+     в CSV у A «Когда (Ташкент)» — 2026-12-22 14:40 (10:00 UTC − 20 мин = 14:40 по Ташкенту);
+     в ленте событие 23,5 часа назад — «23 ч назад», не «24»;
+     на 390 px Enter на строке — фокус на «‹ К списку», Enter на ней — фокус снова на строке A. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -39,10 +43,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.__fail = null; window.__x = 0;
     const rows = [
       { id: 'A', name: 'DeTroyd Smart', owner: 'Нур-Ислам', cc: 'UZ', plan: 'dtr_starter', plan_name: 'DTR STARTER', team: 6, done7: 3, act: 12, spark: [0, 1, 0, 2, 1, 0, 0, 1, 2, 0, 1, 1, 1, 2],
-        seen: iso(now - 10 * M), paid_until: day(now + 60 * Dd), created_at: iso(now - 90 * Dd), last: { at: iso(now - 20 * M), kind: 'task', what: 'Контент-план' },
+        seen: iso(now - 10 * M), paid_until: day(now + 60 * Dd), created_at: iso(now - 90 * Dd), last: { at: iso(now - 20 * M), kind: 'task', what: 'Контент-план' }, logo_url: 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1/logo-1.png',
         kinds: { done: 3, task: 5, new_task: 4 }, events: [1, 2, 3, 4].map(i => ({ at: iso(now - i * 20 * M), kind: 'task', what: 'Задача ' + i, who: 'Мираншах' })) },
       { id: 'B', name: 'DTR SYSTEM', owner: 'Мираншах', cc: 'KZ', plan: 'dtr_core', plan_name: 'DTR CORE', team: 2, done7: 0, act: 2, spark: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0],
-        seen: null, paid_until: day(now + 40 * Dd), created_at: iso(now - 60 * Dd), last: { at: iso(now - 5 * Dd), kind: 'done', what: 'Съёмка' }, kinds: { done: 2 }, events: [] },
+        seen: null, paid_until: day(now + 40 * Dd), created_at: iso(now - 60 * Dd), last: { at: iso(now - 5 * Dd), kind: 'done', what: 'Съёмка' }, logo_url: 'https://evil.example/l.png', kinds: { done: 2 }, events: [] },
       { id: 'C', name: 'DeTroyd System', owner: 'Нур-Ислам', cc: 'UZ', plan: 'dtr_starter', plan_name: 'DTR STARTER', team: 3, done7: 0, act: 0, spark: Array(14).fill(0),
         seen: iso(now - 10 * Dd), paid_until: day(now + 5 * Dd), created_at: iso(now - 40 * Dd), last: null, kinds: {}, events: [] },
       { id: 'D', name: '<b>x</b>', owner: 'Мираншах', cc: 'TJ', plan: 'dtr_core', plan_name: 'DTR CORE', team: 1, done7: 0, act: 0, spark: Array(14).fill(0),
@@ -57,7 +61,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       { id: 'H', name: 'DTR SYSTEM', owner: 'Нур-Ислам', cc: 'UZ', plan: 'dtr_core', plan_name: 'DTR CORE', team: 1, done7: 0, act: 0, spark: Array(14).fill(0), status: 'suspended',
         seen: iso(now - 30 * Dd), paid_until: day(now + 60 * Dd), created_at: iso(now - 90 * Dd), last: null, kinds: {}, events: [] }];
     const feed = [{ agency: 'DeTroyd Smart', who: 'Мираншах', kind: 'task', what: 'Контент-план', at: iso(now - 20 * M) },
-      { agency: 'DTR SYSTEM', who: null, kind: 'done', what: 'Съёмка', at: iso(now - 5 * Dd) }, { agency: '<b>x</b>', who: null, kind: 'pay', what: 'DTR CORE', at: iso(now - Dd) }];
+      { agency: 'DTR SYSTEM', who: null, kind: 'done', what: 'Съёмка', at: iso(now - 5 * Dd) }, { agency: '<b>x</b>', who: null, kind: 'pay', what: 'DTR CORE', at: iso(now - Dd) }, { agency: 'DTR SYSTEM', who: null, kind: 'done', what: 'Монтаж', at: iso(now - 23.5 * 60 * M) }];
     const q = () => { const api = { select() { return api; }, eq() { return api; }, in() { return api; }, gte() { return api; }, order() { return api; }, limit() { return api; }, or() { return api; }, lt() { return api; }, gt() { return api; }, not() { return api; }, is() { return api; },
       maybeSingle() { return api; }, single() { return api; }, then(res) { return Promise.resolve({ data: [], error: null }).then(res); } }; return api; };
     window.__calls = 0;
@@ -89,7 +93,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('последнее действие: «Двигает задачу «Контент-план»», у C — «Тишина · оплачено ещё на 6 дн.», у E — «Пока ничего не делали», у D — оплата, у G — «Оплата кончилась 9 дней назад», у H — «Приостановлено»',
     la.A === 'Двигает задачу «Контент-план»' && la.C === 'Тишина · оплачено ещё на 6 дн.' && la.E === 'Пока ничего не делали' && /^Оплатил тариф/.test(la.D) && la.G === 'Оплата кончилась 9 дней назад' && la.H === 'Приостановлено', la);
   ok('имя с тегами — текстом, в строке и в ленте', s.bold === 0 && s.rows.some(r => r.name === '<b>x</b>'), s.bold);
-  ok('справа лента: 3 события', s.side === 'Что происходит сейчас' && s.ev === 3, s);
+  ok('справа лента: 4 события', s.side === 'Что происходит сейчас' && s.ev === 4, s);
+  const LG = await page.evaluate(() => { const lg = id => { const r = document.querySelector('.ga-row[data-id="' + id + '"] .gr-logo'); const i = r.querySelector('img'); return i ? i.getAttribute('src') : r.textContent.trim(); };
+    return { A: lg('A'), B: lg('B'), last: [...document.querySelectorAll('.ga-s .ga-ev em')].pop().textContent }; });
+  ok('логотип A — файл своего хранилища, у B (чужой сервер) — буква «D» без картинки', LG.A === 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1/logo-1.png' && LG.B === 'D', LG);
+  ok('событие 23,5 часа назад — «23 ч назад»', LG.last === '23 ч назад', LG.last);
 
   console.log('[Ф] фильтр, поиск, сортировка');
   await page.click('.ga-f [data-v="risk"]'); await page.waitForTimeout(150); s = await S();
@@ -110,7 +118,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[В] выгрузка, ошибки, закрытие');
   await page.click('[data-ga="csv"]'); await page.waitForTimeout(100);
   const CSV = await page.evaluate(() => window.__csv);
-  ok('CSV: заголовок и 8 строк', CSV && /Агентство;Владелец;Страна;Тариф/.test(CSV[1]) && CSV[1].trim().split('\r\n').length === 9, CSV && CSV[1].slice(0, 100));
+  ok('CSV: заголовок и 8 строк; у A «Когда (Ташкент)» — 2026-12-22 14:40', CSV && /Агентство;Владелец;Страна;Тариф/.test(CSV[1]) && CSV[1].trim().split('\r\n').length === 9 && /DeTroyd Smart;[^\r\n]*;2026-12-22 14:40;Активно/.test(CSV[1]), CSV && CSV[1].slice(0, 100));
   console.log('[Д] кнопки, клавиатура, автообновление');
   await page.focus('.ga-row[data-id="A"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   ok('с клавиатуры: Enter на строке A открывает её карточку', (await S()).side === 'DeTroyd Smart');
@@ -139,6 +147,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('выбрали агентство — вместо списка его карточка с «Открыть агентство»', NW2.side && !NW2.table && NW2.open, NW2);
   await page.click('[data-ga="back"]'); await page.waitForTimeout(150);
   ok('«‹ К списку» — снова таблица', await page.evaluate(() => !!document.querySelector('.ga-t').offsetParent));
+  await page.focus('.ga-row[data-id="A"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  const F1 = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-ga'));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  const F2 = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-id'));
+  ok('с клавиатуры на 390 px: фокус на «‹ К списку», потом снова на строке A', F1 === 'back' && F2 === 'A', [F1, F2]);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await page.click('[data-ga="close"]'); await page.waitForTimeout(500);

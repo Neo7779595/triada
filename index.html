@@ -16830,7 +16830,7 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
    Окно «Все агентства» из «Роста»: кто работает, кто остывает, кто может уйти; справа — лента или карточка агентства.
    Цвета состояний — токены --pos / --warn / --neg / --txt-3 (в светлой теме свои значения). */
 #ov-pd2 .modal.ga{--ga-w:1340px;--ga-h:860px;--ga-side:340px;--ga-logo:36px;--ga-ctl:38px;--ga-cols:minmax(0,1.6fr) 92px 64px 64px 124px minmax(0,1.7fr) 108px;
-  max-width:none;width:min(var(--ga-w),calc(100vw - 40px));height:min(var(--ga-h),calc(100vh - 96px));padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--r-l)}
+  max-width:none;width:min(var(--ga-w),calc(100vw - 40px));height:min(var(--ga-h),calc(100vh - 96px));padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--r-lg)}
 .ga-h{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px 22px;border-bottom:1px solid var(--line)}
 .ga-h h3{font:600 var(--fs-5) var(--font)} .ga-h .s{font-size:var(--fs-1);color:var(--txt-2)}
 .ga-hd{flex:1;min-width:0}
@@ -16842,7 +16842,7 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .ga-x svg{width:16px;height:16px}
 .ga-ic{width:var(--ga-ctl);height:var(--ga-ctl);flex:none;display:grid;place-items:center;border-radius:var(--r-md);color:var(--accent);background:var(--accent-dim)} .ga-ic svg{width:18px;height:18px}
 .ga-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px 22px 0}
-.ga-tile{--c:var(--accent);display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:var(--r-m);background:var(--bg-side);border:1px solid var(--line);animation:grRise .4s var(--ease-out) both}
+.ga-tile{--c:var(--accent);display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:var(--r-md);background:var(--bg-side);border:1px solid var(--line);animation:grRise .4s var(--ease-out) both}
 .ga-tile .k{display:flex;align-items:center;gap:8px;font-size:var(--fs-1);color:var(--txt-2)} .ga-tile .k i{width:8px;height:8px;border-radius:50%;background:var(--c)}
 .ga-tile .v{display:flex;align-items:baseline;gap:8px;min-width:0} .ga-tile .v b{font:600 var(--fs-7) var(--font);font-variant-numeric:tabular-nums} .ga-tile .v span{font-size:var(--fs-1);color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ga-tile .bar{height:4px;border-radius:var(--r-full);background:var(--bg-3);overflow:hidden} .ga-tile .bar i{display:block;height:100%;border-radius:var(--r-full);background:var(--c)}
@@ -16890,6 +16890,7 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .ga-acts{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)} .ga-acts button{flex:1;height:36px;border-radius:var(--r-md);font:500 var(--fs-2) var(--font);cursor:pointer;background:var(--bg-2);border:1px solid var(--line-2);color:var(--txt-2)}
 .ga-acts button.ac{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .ga-sh .bk{display:none}
+.ga-retry{justify-content:center;border:0} .ga-retry .gr-btn{flex:none}
 .ga-empty{padding:40px 16px;text-align:center;color:var(--txt-3);font-size:var(--fs-2)}
 .modal.ga.quiet *{animation:none!important}
 /* планшет: таблица или карточка выбранного агентства по очереди; телефон: плитки в две колонки, в строке — агентство и статус */
@@ -69453,7 +69454,7 @@ grNavItem();
      срок кончился раньше или агентство приостановлено — «Спит» с подписью, почему.
    Модуль слушает событие gr:activity от «Роста»; глобальных имён не заводит. */
 (function(){
-const GA = { data:null, err:'', busy:false, f:'all', sort:'act', q:'', sel:null, req:0, at:0, timer:null };
+const GA = { data:null, err:'', busy:false, f:'all', sort:'act', q:'', sel:null, req:0, at:0, timer:null, fx:null };
 const TZ = 'Asia/Tashkent', D = 864e5;
 /* состояния и виды событий: цвет — токен темы */
 const ST = { hot:['Активно','var(--pos)'], cool:['Остывает','var(--warn)'], sleep:['Спит','var(--txt-3)'], risk:['Риск ухода','var(--neg)'] };
@@ -69558,11 +69559,11 @@ function gaHTML(){
   const R = gaRows(), cnt = { all: R.length, hot: 0, cool: 0, sleep: 0, risk: 0 }; R.forEach(r => { cnt[r.st]++; });
   const L = gaList(R);
   const head = '<div class="ga-h"><span class="ga-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>'
-    + '<div class="ga-hd"><h3>Активность агентств</h3><div class="s">' + R.length + ' ' + plural(R.length, 'агентство', 'агентства', 'агентств') + ' · данные за 14 дней · ' + (GA.busy && !GA.at ? 'загружаем…' : GA.at ? 'обновлено ' + escH(ago(GA.at)) + ', само раз в 2 минуты' : '') + '</div></div>'
+    + '<div class="ga-hd"><h3>Активность агентств</h3><div class="s">' + R.length + ' ' + plural(R.length, 'агентство', 'агентства', 'агентств') + ' · данные за 14 дней · ' + (GA.busy && !GA.at ? 'загружаем…' : GA.at ? 'обновлено в ' + hm(GA.at) + ', само раз в 2 минуты' : '') + '</div></div>'
     + '<label class="ga-q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><input id="ga-q" aria-label="Поиск агентства" placeholder="Агентство, владелец, страна" value="' + escH(GA.q) + '"></label>'
     + '<button type="button" class="gr-btn" data-ga="csv" title="Все агентства, без фильтра и поиска"' + (GA.data ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>CSV</button>'
     + '<button type="button" class="ga-x" data-ga="close" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
-  if (!GA.data) return head + '<div class="gr-err"><b>' + (GA.busy ? 'Собираем активность…' : 'Не удалось загрузить активность') + '</b>' + (GA.busy ? 'Считаем действия за 14 дней' : escH(GA.err) + '<div class="ga-acts" style="border:0;justify-content:center"><button type="button" class="gr-btn" data-ga="retry" style="flex:none">Повторить</button></div>') + '</div>';
+  if (!GA.data) return head + '<div class="gr-err"><b>' + (GA.busy ? 'Собираем активность…' : 'Не удалось загрузить активность') + '</b>' + (GA.busy ? 'Считаем действия за 14 дней' : escH(GA.err) + '<div class="ga-acts ga-retry"><button type="button" class="gr-btn" data-ga="retry">Повторить</button></div>') + '</div>';
   const F = [['all','Все',null],['hot','Активные',ST.hot[1]],['cool','Остывают',ST.cool[1]],['sleep','Спят',ST.sleep[1]],['risk','Риск ухода',ST.risk[1]]];
   return head + gaTiles(R) + '<div class="ga-b"><section class="ga-t" aria-label="Агентства"><div class="ga-f">'
     + F.map(f => '<button type="button" data-ga="f" data-v="' + f[0] + '" class="' + (GA.f === f[0] ? 'on' : '') + '" aria-pressed="' + (GA.f === f[0]) + '"' + (f[2] ? ' style="--c:' + f[2] + '"' : '') + '>' + (f[2] ? '<i></i>' : '') + f[1] + '<em>' + cnt[f[0]] + '</em></button>').join('')
@@ -69582,7 +69583,10 @@ function gaPaint(){ const m = document.querySelector('#ov-pd2 .modal.ga'); if (!
   const sc2 = m.querySelector('.ga-rows'); if (sc2) sc2.scrollTop = top;
   const sb2 = m.querySelector('.ga-sb'); if (sb2 && stop) sb2.scrollTop = stop;
   if (sel){ const i = m.querySelector('#ga-q'); if (i){ i.focus(); try { i.setSelectionRange(sel[0], sel[1]); } catch (_) {} } }
-  else if (rid){ const r = [...m.querySelectorAll('.ga-row')].find(x => x.getAttribute('data-id') === rid); if (r) r.focus(); } }
+  else if (rid || GA.fx){ /* фокус не теряем: строка видна — на неё; на узком экране вместо списка карточка — на «‹ К списку» */
+    const id = GA.fx || rid, r = [...m.querySelectorAll('.ga-row')].find(x => x.getAttribute('data-id') === id), b = m.querySelector('[data-ga="back"]');
+    if (r && r.offsetParent) r.focus(); else if (b && b.offsetParent) b.focus(); }
+  GA.fx = null; }
 /* поиск — перерисовать только список и подвал: поле ввода остаётся тем же узлом (курсор, выделение, набор с подсказками) */
 function gaSearch(){ const m = document.querySelector('#ov-pd2 .modal.ga'); if (!m || !GA.data) return;
   const R = gaRows(), L = gaList(R), rows = m.querySelector('.ga-rows'), tf = m.querySelector('.ga-tf');
@@ -69598,7 +69602,8 @@ function gaOpen(){
   clearInterval(GA.timer);
   GA.timer = setInterval(() => { const app = document.getElementById('app');
     if (!document.querySelector('#ov-pd2 .modal.ga') || !(app && app.classList.contains('on'))){ clearInterval(GA.timer); GA.timer = null; return; }
-    if (!GA.busy && document.visibilityState === 'visible') gaLoad(true); }, 120000);
+    const qf = document.activeElement && document.activeElement.id === 'ga-q';   /* набор в поиске не прерываем — обновим в следующий раз */
+    if (!GA.busy && !qf && document.visibilityState === 'visible') gaLoad(true); }, 120000);
   gaLoad();
 }
 async function gaAgency(id, edit){
@@ -69615,8 +69620,8 @@ function gaClick(e){ const t = e.target.closest('[data-ga]'); if (!t) return; co
   if (k === 'f'){ GA.f = t.getAttribute('data-v'); }
   else if (k === 'sort'){ GA.sort = GA.sort === 'act' ? 'risk' : 'act'; }
   else if (k === 'row'){ const id = t.getAttribute('data-id'); GA.sel = GA.sel === id ? null : id; }
-  else if (k === 'back'){ GA.sel = null; }
-  else if (k === 'open' || k === 'edit'){ gaAgency(GA.sel, k === 'edit'); return; }
+  else if (k === 'back'){ GA.fx = GA.sel; GA.sel = null; }
+  else if (k === 'open' || k === 'edit'){ gaAgency(GA.sel, k === 'edit').catch(err => { if (typeof toast === 'function') toast('Не открылось: ' + (err && err.message || err)); }); return; }
   else if (k === 'csv'){ const R = gaRows();
     const when = ms => isFinite(ms) ? dayOf(ms) + ' ' + hm(ms) : '';
     const rows = [['Агентство', 'Владелец', 'Страна', 'Тариф', 'Команда', 'Закрыто за 7 дней', 'Действий за 14 дней', 'Последнее действие', 'Когда (Ташкент)', 'Состояние']]
