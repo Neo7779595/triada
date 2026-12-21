@@ -79,8 +79,8 @@ async function boot(page, T, AG) {
 
   console.log('\n[Т] тарифы');
   const tr = await page.evaluate(async () => { await window.genNav('tariffs'); await new Promise(r => setTimeout(r, 200));
-    return { cmp: /Сравнение тарифов/.test(document.getElementById('content').textContent), btn: Array.from(document.querySelectorAll('#content .pl-btn')).map(x => x.textContent.trim()) }; });
-  ok('нет таблицы «Сравнение тарифов» со старыми Trial/Basic/Pro/Enterprise; на карточках «Изменить»', !tr.cmp && tr.btn.length === 2 && tr.btn.every(x => x === 'Изменить'), tr);
+    return { cmp: /Сравнение тарифов|Enterprise/.test(document.getElementById('content').textContent), rows: document.querySelectorAll('#content .tt-t tbody tr[onclick^="tariffEdit("]').length }; });
+  ok('нет таблицы «Сравнение тарифов» со старыми Trial/Basic/Pro/Enterprise; каждая строка тарифа открывает редактор', !tr.cmp && tr.rows === 2, tr);
 
   console.log('\n[П] панель');
   const w0 = await page.evaluate(() => Math.round(document.querySelector('#app .side').getBoundingClientRect().width));

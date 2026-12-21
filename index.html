@@ -16497,6 +16497,38 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
   #app.gx-fs .content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 }
 @media(max-width:860px){ #gx-fs-btn,#gx-side-btn{display:none !important} }
+/* ═══ Генеральный кабинет · тарифы ═══ */
+.tt-lead{font-size:var(--fs-2);color:var(--txt-2);margin:0 0 14px;max-width:880px}
+.tt-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-1)}
+.tt-t{width:100%;min-width:900px;border-collapse:separate;border-spacing:0;font-size:var(--fs-2)}
+.tt-t th,.tt-t td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.tt-t thead th{font:600 var(--fs-1) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--txt-2);background:var(--bg-side)}
+.tt-t tbody tr:last-child th,.tt-t tbody tr:last-child td{border-bottom:0}
+.tt-t td.num{font-family:var(--mono)}
+.tt-tr{cursor:pointer;transition:var(--tr-soft)}
+.tt-tr:hover,.tt-tr:focus-visible{background:var(--bg-2);outline:none}
+.tt-nm{font-weight:600;color:var(--txt)}
+.tt-pop{margin-left:8px;font-size:var(--fs-1);padding:2px 8px;border-radius:var(--r-full);background:var(--accent-dim);color:var(--accent)}
+.tt-sub{margin-left:6px;font-size:var(--fs-1);color:var(--txt-3);font-family:var(--font)}
+.tt-dim{color:var(--txt-3)}
+.tt-warn{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:var(--r-md);border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));background:var(--warn-dim);color:var(--txt);font-size:var(--fs-2)}
+.tt-warn svg{color:var(--warn);flex:none;margin-top:1px}
+.tt-modal{max-width:640px}
+.tt-g3{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
+.tt-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tt-h{font:600 var(--fs-1) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);margin:14px 0 8px}
+.tt-feats{display:flex;flex-direction:column;gap:6px}
+.tt-feats .tf-row{display:flex;align-items:center;gap:10px;padding:4px 6px 4px 12px;border-radius:var(--r-sm);background:var(--bg-2)}
+.tt-feats .tf-row input[type="checkbox"]{width:16px;height:16px;flex:none;accent-color:var(--accent);margin:0}
+.tt-feats .tf-lbl{flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:var(--fs-2);padding:8px 0}
+.tt-feats .tf-lbl:focus{outline:none}
+.tt-x{width:30px;height:30px;border:0;border-radius:var(--r-xs);background:transparent;color:var(--txt-3);cursor:pointer;font-size:var(--fs-5)}
+.tt-x:hover{color:var(--neg);background:var(--neg-dim)}
+.tt-add{width:100%;margin-top:6px;border-style:dashed}
+.tt-flags{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:14px;font-size:var(--fs-2)}
+.tt-flags label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.tt-flags input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+@media(max-width:640px){ .tt-g3,.tt-g2{grid-template-columns:1fr} }
 /* ═══ Генеральный кабинет · обзор ═══ */
 .gv-note{margin:0 0 14px;padding:10px 14px;border-radius:var(--r-md);background:var(--bg-2);color:var(--txt-2);font-size:var(--fs-2)}
 .gv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
@@ -18434,28 +18466,72 @@ let TARIFFS=[
     {key:'pro',name:'Pro',price:'3 900 000',per:'сум / мес',pop:true,feats:[[1,'До 20 клиентов'],[1,'Все модули + BI'],[1,'White-label бренд'],[1,'API и вебхуки'],[1,'Приоритетная поддержка'],[0,'Выделенный менеджер']]},
     {key:'enterprise',name:'Enterprise',price:'Индивид.',per:'по договору',feats:[[1,'Безлимит клиентов'],[1,'Все возможности Pro'],[1,'SSO / SAML'],[1,'SLA 99.9%'],[1,'Выделенный менеджер'],[1,'On-premise опция']]},
 ];
+/* Редактор тарифа — все поля, которые читают бот, мини-приложение и сайт: цена в сумах и в долларах, квартал
+   (пусто — 2 месяца, как в базе billing_price), лимит проектов, порядок, «популярный», в продаже или скрыт
+   (скрытый — порядок 100 и больше, так его не показывают бот и сайт). Остальные ключи limits (пробный период,
+   is_trial) не стираются: раньше сохранение пересобирало limits из одного «проектов» и DEMO терял «пробный». */
 function tariffEdit(i){
   const isNew=(i==null);
-  const p=isNew?{name:'',price:'',per:'мес',pop:false,limits:{},feats:[[1,'До 10 клиентов'],[1,'Все 8 модулей'],[1,'Командные роли'],[0,'White-label бренд'],[0,'API и вебхуки'],[0,'Приоритетная поддержка']]}:TARIFFS[i];
-  const feats=p.feats.map((f,fi)=>`<label class="tf-row"><input type="checkbox" ${f[0]?'checked':''}><input class="tf-lbl" value="${(f[1]||'').replace(/"/g,'&quot;')}"></label>`).join('');
-  pd2Open(`<div class="modal" style="max-width:560px">
-    <div class="modal-h"><h3>${isNew?'Новый тариф':'Тариф · '+p.name}</h3><p>Название, цена и состав возможностей</p></div>
+  const p=isNew?{name:'',price:'',per:'мес',pop:false,sort:null,limits:{},feats:[[1,'Все модули']]}:TARIFFS[i];
+  if(!p) return;
+  const L=p.limits||{}, trial=!!L.is_trial, hidden=(p.sort||0)>=99;
+  const qv=v=>v==null||v===''?'':String(v);
+  const qUzs=(p.quarterly_price!=null && !(p._qAuto))?p.quarterly_price:null;
+  const feats=(p.feats||[]).map(f=>ttFeatRow(f)).join('');
+  pd2Open(`<div class="modal tt-modal" role="dialog" aria-modal="true" aria-label="${isNew?'Новый тариф':'Тариф '+escH(p.name)}">
+    <div class="modal-h"><h3>${isNew?'Новый тариф':escH(p.name)}</h3><p>${isNew?'Ключ создастся из названия':`<span class="num">${escH(p.key)}</span> · ${ttCount(p.key)}`}</p></div>
     <div class="modal-b">
-      <div class="fld2"><div class="fld"><label>Название</label><input id="tf-name" value="${(p.name||'').replace(/"/g,'&quot;')}" placeholder="Pro"></div><div class="fld"><label>Цена, сум</label><input id="tf-price" value="${tariffPriceInput(p.price)}" placeholder="3 900 000" inputmode="numeric"></div></div>
-      <div class="fld" style="margin-top:-6px"><div style="font-size:12px;color:var(--txt-3)">пусто = «по договору» · 0 = «Бесплатно»</div></div>
-      <div class="fld2"><div class="fld"><label>Период</label><input id="tf-per" value="${(p.per||'').replace(/"/g,'&quot;')}" placeholder="мес"></div>
-      <div class="fld"><label>Популярный</label><div style="display:flex;align-items:center;gap:10px;height:38px"><span class="tgl ${p.pop?'on':''}" id="tf-pop" onclick="this.classList.toggle('on')"><i></i></span><span style="font-size:13px;color:var(--txt-3)">бейдж «Популярный»</span></div></div></div>
-      <div class="fld"><label>Лимит проектов</label><input id="tf-limit-proj" value="${(p.limits&&p.limits.projects)||''}" placeholder="напр. 5 · пусто = безлимит" inputmode="numeric"></div>
-      <div class="fld"><label>Возможности — галочка включает, текст редактируется</label><div id="tf-feats">${feats}</div></div>
+      <div class="tt-g3"><div class="fld"><label for="tf-name">Название</label><input id="tf-name" value="${_ddA(p.name||'')}" placeholder="DTR CORE"></div>
+        <div class="fld"><label for="tf-limit-proj">Проектов</label><input id="tf-limit-proj" inputmode="numeric" value="${_ddA(qv(L.projects))}" placeholder="без лимита"></div>
+        <div class="fld"><label for="tf-sort">Порядок</label><input id="tf-sort" inputmode="numeric" value="${_ddA(qv(p.sort!=null?(hidden?p.sort-100:p.sort):''))}" placeholder="в конец"></div></div>
+      ${trial?`<div class="fld"><label for="tf-trial">Пробный период, дней</label><input id="tf-trial" inputmode="numeric" value="${_ddA(qv(L.trial_days))}"></div>`:''}
+      <div class="tt-h">Цены · пусто в квартале — 3 месяца по цене двух</div>
+      <div class="tt-g2"><div class="fld"><label for="tf-price">Месяц, сум</label><input id="tf-price" inputmode="numeric" value="${_ddA(tariffPriceInput(p.price))}" placeholder="пусто — по договору, 0 — бесплатно"></div>
+        <div class="fld"><label for="tf-q">Квартал, сум</label><input id="tf-q" inputmode="numeric" value="${_ddA(qUzs!=null?fmt(qUzs):'')}" placeholder="×2"></div>
+        <div class="fld"><label for="tf-usd">Месяц, $</label><input id="tf-usd" inputmode="decimal" value="${_ddA(qv(p.price_usd))}" placeholder="не продаётся за $"></div>
+        <div class="fld"><label for="tf-qusd">Квартал, $</label><input id="tf-qusd" inputmode="decimal" value="${_ddA(p._qUsdAuto?'':qv(p.quarterly_price_usd))}" placeholder="×2"></div></div>
+      <div class="tt-h">Что входит</div>
+      <div id="tf-feats" class="tt-feats">${feats}</div>
+      <button type="button" class="btn-ghost tt-add" onclick="document.getElementById('tf-feats').insertAdjacentHTML('beforeend',ttFeatRow([1,'']));document.querySelector('#tf-feats .tf-row:last-child .tf-lbl').focus()">+ Добавить пункт</button>
+      <div class="tt-flags">
+        <label><input type="checkbox" id="tf-pop" ${p.pop?'checked':''}> Метка «популярный»</label>
+        <label><input type="checkbox" id="tf-sell" ${hidden?'':'checked'}> В продаже: бот, мини-приложение, сайт</label>
+      </div>
+      <input type="hidden" id="tf-per" value="${_ddA(p.per||'мес')}">
     </div>
-    <div class="modal-f">${isNew?'':`<button class="btn-ghost" style="color:var(--neg);margin-right:auto" onclick="tariffDel(${i})">Удалить</button>`}<button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="tariffSave(${isNew?'null':i})">${isNew?'Создать тариф':'Сохранить'}</button></div>
+    <div class="modal-f">${isNew?'':`<button class="btn-ghost" style="color:var(--neg);margin-right:auto" onclick="tariffDel(${i})">Удалить</button>`}<button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" id="tf-go" onclick="tariffSave(${isNew?'null':i})">Сохранить</button></div>
   </div>`);
 }
-function tariffPriceFmt(p){
-  if(p===null||p===undefined||p==='') return 'Индивид.';
-  if(typeof p==='string'){ const s=p.trim(); return s||'Индивид.'; }
-  if(typeof p==='number'){ return p===0?'Бесплатно':fmt(p); }
-  return String(p);
+function ttFeatRow(f){ return `<div class="tf-row"><input type="checkbox" aria-label="Пункт включён" ${f[0]?'checked':''}><input class="tf-lbl" value="${_ddA(f[1]||'')}" placeholder="Что входит в тариф" aria-label="Текст пункта"><button type="button" class="tt-x" aria-label="Убрать пункт" onclick="this.parentElement.remove()">×</button></div>`; }
+function ttCount(key){ const n=(typeof AGENCIES!=='undefined'?AGENCIES:[]).filter(a=>a.plan===key).length; return n+' '+(n%10===1&&n%100!==11?'агентство':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'агентства':'агентств'); }
+/* число из поля: «249 000» → 249000, «21,5» → 21.5; пусто → null; мусор → NaN */
+function ttNum(raw,dec){ const t=String(raw==null?'':raw).trim(); if(!t) return null; const c=t.replace(/[\s\u00a0\u202f]/g,'').replace(',','.'); return (dec?/^\d+(\.\d{1,2})?$/:/^\d+$/).test(c)?Number(c):NaN; }
+async function tariffSave(i){
+  const name=_v('tf-name'); if(!name){toast('Введите название тарифа');return;}
+  const cur=(i==null)?null:TARIFFS[i];
+  const feats=[...document.querySelectorAll('#tf-feats .tf-row')].map(l=>[l.querySelector('input[type=checkbox]').checked?1:0, l.querySelector('.tf-lbl').value.trim()]).filter(f=>f[1]);
+  const pop=!!(document.getElementById('tf-pop')||{}).checked, sell=!!(document.getElementById('tf-sell')||{}).checked;
+  const price=ttNum(_v('tf-price')), q=ttNum(_v('tf-q')), usd=ttNum(_v('tf-usd'),true), qusd=ttNum(_v('tf-qusd'),true);
+  const proj=ttNum(_v('tf-limit-proj')), ord=ttNum(_v('tf-sort')), tdays=document.getElementById('tf-trial')?ttNum(_v('tf-trial')):undefined;
+  const bad=[[price,'Цена в сумах'],[q,'Квартал в сумах'],[usd,'Цена в $'],[qusd,'Квартал в $'],[proj,'Проектов'],[ord,'Порядок'],[tdays,'Пробный период']].find(x=>Number.isNaN(x[0]));
+  if(bad){ toast(bad[1]+' — только цифры'); return; }
+  if(q===0||qusd===0){ toast('Квартал не может стоить 0 — оставьте пустым, будет ×2'); return; }
+  if(qusd!=null && usd==null){ toast('Сначала цена за месяц в $'); return; }
+  /* limits: меняем только «проектов» и пробные дни, остальное (is_trial и др.) — как было */
+  const limits=Object.assign({}, (cur&&cur.limits)||{});
+  if(proj==null) delete limits.projects; else limits.projects=proj;
+  if(tdays!==undefined){ if(tdays==null) delete limits.trial_days; else limits.trial_days=tdays; }
+  const base=ord!=null?ord:(cur&&cur.sort!=null?((cur.sort>=99)?cur.sort-100:cur.sort):null);
+  const sort=base==null?null:(sell?Math.min(base,98):100+Math.min(base,98));
+  const go=document.getElementById('tf-go'); if(go) go.disabled=true;
+  if(window.LIVE && window.tPlatTariffSave){
+    await window.tPlatTariffSave({ id:cur&&cur.id, name, price, per:_v('tf-per')||'мес', popular:pop, feats, limits,
+      quarterly_price:q, price_usd:usd, quarterly_price_usd:qusd, sort });
+    pd2Close(); return;
+  }
+  const t={key:cur?cur.key:name.toLowerCase().replace(/\s+/g,'_'),name,price,per:_v('tf-per')||'мес',pop,feats,limits,quarterly_price:q,price_usd:usd,quarterly_price_usd:qusd,sort:sort==null?(cur?cur.sort:TARIFFS.length):sort};
+  if(i==null) TARIFFS.push(buFillQuarter(Object.assign({},t))); else TARIFFS[i]=buFillQuarter(Object.assign({},cur,t));
+  pd2Close(); renderTariffs(); toast('Тариф сохранён');
 }
 function tariffPriceInput(p){
   if(p===null||p===undefined) return '';
@@ -18465,24 +18541,6 @@ function tariffPriceInput(p){
   if(s==='Бесплатно') return '0';
   return s;
 }
-async function tariffSave(i){
-  const name=_v('tf-name'); if(!name){toast('Введи название тарифа');return;}
-  const per=_v('tf-per')||'';
-  const feats=[...document.querySelectorAll('#tf-feats .tf-row')].map(l=>[l.querySelector('input[type=checkbox]').checked?1:0, l.querySelector('.tf-lbl').value.trim()||'—']);
-  const pop=!!(document.getElementById('tf-pop')&&document.getElementById('tf-pop').classList.contains('on'));
-  const _limP=(_v('tf-limit-proj')||'').replace(/[^\d]/g,''); const limits={}; if(_limP) limits.projects=Number(_limP);
-  const raw=_v('tf-price'); const digits=(raw||'').replace(/[^\d]/g,'');
-  const price=(raw||'').trim()===''?null:(digits===''?null:Number(digits));
-  if(window.LIVE && window.tPlatTariffSave){
-    const cur=(i==null)?null:TARIFFS[i];
-    await window.tPlatTariffSave({ id:cur&&cur.id, name, price, per, popular:pop, feats, limits });
-    pd2Close(); return;
-  }
-  const priceMem=price===null?'Индивид.':(price===0?'Бесплатно':fmt(price));
-  if(i==null){TARIFFS.push({key:name.toLowerCase().replace(/\s+/g,'_'),name,price:priceMem,per,pop,feats,limits});}
-  else{Object.assign(TARIFFS[i],{name,price:priceMem,per,pop,feats,limits});}
-  pd2Close(); renderTariffs(); toast(i==null?`Тариф «${name}» создан`:`Тариф «${name}» обновлён`);
-}
 async function tariffDel(i){
   const t=TARIFFS[i]; if(!t) return; const n=t.name;
   const cnt=(typeof AGENCIES!=='undefined')?AGENCIES.filter(a=>a.plan===t.key).length:0;
@@ -18491,39 +18549,36 @@ async function tariffDel(i){
   TARIFFS.splice(i,1); pd2Close(); renderTariffs(); toast(`Тариф «${n}» удалён`);
 }
 function renderTariffs(){
-  const A=AGENCIES, M=v=>Number(Math.round(v)||0).toLocaleString('ru-RU');
-  /* Агентства считаются по настоящему ключу тарифа (agencies.plan = tariffs.key). Раньше счётчики искали
-     старые ключи basic/pro/enterprise и показывали 0 на каждой карточке и «популярный Pro», которого нет.
-     Доход — та же мерка, что на Пульсе (CC): свои кабинеты, заморозка и триал выручкой не бывают. */
-  const E=window.CC.economics(), totMrr=E.own, paying=E.paying, medMrr=window.CC.ownMedian();
-  const cnt={}, payCnt={}, payRev={};
-  A.forEach(a=>{ cnt[a.plan]=(cnt[a.plan]||0)+1; const m=window.CC.ownMrr(a);
-    if(m>0){ payCnt[a.plan]=(payCnt[a.plan]||0)+1; payRev[a.plan]=(payRev[a.plan]||0)+m; } });
-  const trialN=A.filter(a=>a.status==='trial').length;
-  const topKey=Object.keys(payCnt).sort((x,y)=>payCnt[y]-payCnt[x]||payRev[y]-payRev[x])[0];
-  const topT=topKey ? TARIFFS.find(t=>t.key===topKey) : null;
-  const topName=topT ? topT.name : (topKey||'—');
-  const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
-  const xk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-  const PLANS=TARIFFS;
+  /* Тарифы таблицей: как их видит клиент в боте, мини-приложении и на сайте, и сколько агентств на каждом.
+     Агентства считаются по настоящему ключу тарифа (agencies.plan = tariffs.key). Строка открывает редактор. */
+  const A=(typeof AGENCIES!=='undefined'?AGENCIES:[]);
+  const cnt={}, own={}; A.forEach(a=>{ cnt[a.plan]=(cnt[a.plan]||0)+1; if(a.isOwn) own[a.plan]=(own[a.plan]||0)+1; });
+  const L=TARIFFS.map((t,i)=>({t,i})).sort((x,y)=>(x.t.sort||0)-(y.t.sort||0));
+  const sum=(n,ccy)=>n==null||n===''?'—':buNum(n,ccy);
+  const state=t=>{ if(t.limits&&t.limits.is_trial) return ['Триал','var(--txt-3)'];
+    if(t.price==null) return ['По заявке','var(--txt-3)']; if((t.sort||0)>=99) return ['Скрыт','var(--warn)'];
+    return Number(t.price)>0?['Да','var(--pos)']:['Бесплатно','var(--txt-2)']; };
+  /* квартал дешевле полутора месяцев — почти наверняка опечатка (скидка за квартал обычно — месяц в подарок) */
+  const odd=L.filter(({t})=>Number(t.price)>0 && !t._qAuto && Number(t.quarterly_price)>0 && Number(t.quarterly_price)<=Number(t.price)*1.5);
+  const row=({t,i})=>{ const [st,stc]=state(t), n=cnt[t.key]||0, o=own[t.key]||0, warn=odd.some(x=>x.t===t);
+    return `<tr class="tt-tr" tabindex="0" onclick="tariffEdit(${i})" onkeydown="if(event.key==='Enter'){tariffEdit(${i})}">
+      <th scope="row"><span class="tt-nm">${escH(t.name||t.key)}</span>${t.pop?'<span class="tt-pop">популярный</span>':''}${t.limits&&t.limits.is_trial&&t.limits.trial_days?`<span class="tt-sub">${Number(t.limits.trial_days)} дн.</span>`:''}</th>
+      <td class="num">${t.limits&&t.limits.projects!=null?Number(t.limits.projects):(t.limits&&t.limits.custom?'свой':'∞')}</td>
+      <td class="num">${t.price==null?'<span class="tt-dim">по договору</span>':Number(t.price)===0?'<span class="tt-dim">бесплатно</span>':sum(t.price,'UZS')}</td>
+      <td class="num"${warn?' style="color:var(--warn)"':''}>${Number(t.price)>0?sum(t.quarterly_price,'UZS'):'—'}${t._qAuto&&Number(t.price)>0?'<span class="tt-sub">×2</span>':''}</td>
+      <td class="num">${t.price_usd!=null?sum(t.price_usd,'USD'):'—'}</td>
+      <td class="num">${t.price_usd!=null?sum(t.quarterly_price_usd,'USD'):'—'}</td>
+      <td class="num">${n}${o?`<span class="tt-sub">${o===n?'свой':'из них '+o+' свой'}</span>`:''}</td>
+      <td style="color:${stc}">${st}</td></tr>`; };
   document.getElementById('content').innerHTML=`
   <div class="ph"><div><div class="eyebrow">Платформа · тарифы</div><h1>Тарифы</h1></div>
     <button class="btn-add" onclick="tariffEdit(null)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Новый тариф</button></div>
-  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
-    <div class="kpi"><div class="l">MRR платформы</div><div class="v num" style="color:var(--accent)">${M(totMrr)}<span class="u">сум</span></div><div class="sub">клиенты, без своих кабинетов</div><div class="kfoot">${paying} платящих</div></div>
-    <div class="kpi"><div class="l">Платящих агентств</div><div class="v num">${paying}</div><div class="sub">на оплате</div><div class="kfoot">${trialN} на триале</div></div>
-    <div class="kpi"><div class="l">Средний чек</div><div class="v num">${M(paying?totMrr/paying:0)}<span class="u">сум</span></div><div class="sub">ARPA платящих</div><div class="kfoot">медиана: ${M(medMrr)}</div></div>
-    <div class="kpi"><div class="l">Популярный тариф</div><div class="v num" style="font-size:var(--fs-6)">${escH(topName)}</div><div class="sub">${topKey?payCnt[topKey]+' платящих':'нет платящих'}</div><div class="kfoot pos">${totMrr&&topKey?Math.round(payRev[topKey]/totMrr*100):0}% MRR</div></div>
-  </div>
-  <div class="price-grid">${PLANS.map((p,i)=>`<div class="price-card ${p.pop?'pop':''}">
-    ${p.pop?'<span class="pop-rib">Популярный</span>':''}
-    <div class="pl-name">${escH(p.name)}</div>
-    <div class="pl-price">${tariffPriceFmt(p.price)}</div>
-    <div class="pl-per">${escH(p.per||'')}</div>
-    <div class="pl-meta"><span class="d"></span>${cnt[p.key]||0} ${cnt[p.key]===1?'агентство':'агентств'} на тарифе</div>
-    <div class="feat-list">${p.feats.map(f=>`<div class="feat ${f[0]?'':'off'}">${f[0]?ck:xk}<span>${escH(f[1])}</span></div>`).join('')}</div>
-    <button class="pl-btn" onclick="tariffEdit(${i})">Изменить</button>
-  </div>`).join('')}</div>`;
+  <div class="tt-lead">Цены — как их видит клиент в боте, мини-приложении и на сайте. Квартал — 3 месяца по цене двух, если своя цена не задана. Нажмите на строку, чтобы изменить тариф.</div>
+  <div class="tt-wrap"><table class="tt-t">
+    <thead><tr><th scope="col">Тариф</th><th scope="col">Проектов</th><th scope="col">Месяц, сум</th><th scope="col">Квартал, сум</th><th scope="col">Месяц, $</th><th scope="col">Квартал, $</th><th scope="col">Агентств</th><th scope="col">В продаже</th></tr></thead>
+    <tbody>${L.map(row).join('')}</tbody></table></div>
+  ${odd.map(({t})=>`<div class="tt-warn" role="note"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+    <span>У ${escH(t.name||t.key)} квартал за ${escH(buNum(t.quarterly_price,'UZS'))} сум дешевле полутора месяцев (${escH(buNum(Number(t.price)*1.5,'UZS'))}). Проверьте, так задумано или опечатка.</span></div>`).join('')}`;
 }
 /* Ссылки на обучение — по одной на раздел, и разделы берутся из общего
    списка, а не переписываются рядом. Раньше список был вписан руками и
@@ -19500,8 +19555,9 @@ function buPrice(t, months, ccy){
 function buFillQuarter(t){
   if(!t || typeof t!=='object') return t;
   const o = Object.assign({}, t);
-  if(!(Number(o.quarterly_price) > 0) && Number(o.price) > 0) o.quarterly_price = Number(o.price)*2;
-  if(!(Number(o.quarterly_price_usd) > 0) && Number(o.price_usd) > 0) o.quarterly_price_usd = Math.round(Number(o.price_usd)*200)/100;
+  /* _qAuto/_qUsdAuto — квартал не задан в базе, а досчитан: редактор тарифа показывает такое поле пустым («×2») */
+  if(!(Number(o.quarterly_price) > 0) && Number(o.price) > 0){ o.quarterly_price = Number(o.price)*2; o._qAuto = true; }
+  if(!(Number(o.quarterly_price_usd) > 0) && Number(o.price_usd) > 0){ o.quarterly_price_usd = Math.round(Number(o.price_usd)*200)/100; o._qUsdAuto = true; }
   return o;
 }
 /* «$20» · «$20.37» · «249 000» (без «сум» — подпись ставит место показа) */
@@ -70953,12 +71009,15 @@ window.tPlatTariffSave = async (t) => {
     const row = { name:t.name, price:(t.price===''||t.price===undefined)?null:t.price,
                   per:(t.per&&String(t.per).trim())||'мес', popular:!!t.popular, features:feats,
                   limits:(t.limits&&typeof t.limits==='object')?t.limits:{} };
+    /* квартал, доллары и порядок — только если редактор их прислал (null = «пусто, ×2» / «не продаётся за $») */
+    ['quarterly_price','price_usd','quarterly_price_usd'].forEach(k=>{ if(t[k]!==undefined) row[k]=t[k]; });
+    if(t.sort!=null && t.id) row.sort=t.sort;
     let insertKey=null, insertSort=null;
     if(!t.id){
       let base=(t.name||'tariff').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'tariff';
       const used=new Set((typeof TARIFFS!=='undefined'?TARIFFS:[]).map(x=>x.key));
       let key=base, n=2; while(used.has(key)){ key=base+'_'+n; n++; }
-      insertKey=key; insertSort=(typeof TARIFFS!=='undefined'?TARIFFS:[]).reduce((m,x)=>Math.max(m,x.sort||0),0)+1;
+      insertKey=key; insertSort=t.sort!=null?t.sort:(typeof TARIFFS!=='undefined'?TARIFFS:[]).filter(x=>(x.sort||0)<99).reduce((m,x)=>Math.max(m,x.sort||0),0)+1;
     }
     const _write = (r) => t.id
       ? SB.from('tariffs').update(r).eq('id', t.id)

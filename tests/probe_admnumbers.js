@@ -14,8 +14,8 @@
      159 000 сум (a5) + $21 (продление a5) + 50 000 сум заказа без агентства (новый кабинет ещё не создан) — считаются;
      $54.92 и 649 000 сум от своего a1 — нет; 100 000 сум прошлого месяца — нет.
    Плитка «Оплачено в этом месяце»: 159 000 + 50 000 = 209 000 сум и отдельно $21. Старый код складывал всё.
-   Страница тарифов: на CORE 2 агентства (a5 и триал a7), на STARTER 1, на ELITE 1; MRR платформы 249 000; платящих 1;
-   популярный тариф среди платящих — DTR CORE.
+   Страница тарифов (таблица; MRR и платящих показывает Обзор): на CORE 2 агентства (a5 и триал a7), на STARTER 1, на ELITE 1, на SOLO 1, на TEAM 0;
+   медиана дохода с платящего — 249 000.
    Карточка замороженного a4: вместо «MRR 29 000» — «заморожен»; у своего a1 — «свой кабинет». */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
@@ -81,17 +81,13 @@ const AG = [
 
   console.log('\n[Т] тарифы');
   const R = await page.evaluate(async () => {
-    await window.genNav('tariffs'); await new Promise(r => setTimeout(r, 2000));
-    const cards = {}; document.querySelectorAll('#content .price-card').forEach(c => { cards[c.querySelector('.pl-name').textContent.trim()] = (c.querySelector('.pl-meta').textContent.match(/\d+/) || [''])[0]; });
-    const kpis = Array.from(document.querySelectorAll('#content .kpi')).map(k => k.textContent.replace(/\s+/g, ' ').trim());
-    return { cards, kpis };
+    await window.genNav('tariffs'); await new Promise(r => setTimeout(r, 300));
+    const cnt = {}; document.querySelectorAll('#content .tt-t tbody tr').forEach(tr => { cnt[tr.querySelector('.tt-nm').textContent.trim()] = (tr.children[6].textContent.match(/^\d+/) || [''])[0]; });
+    return { cnt, med: window.CC.ownMedian() };
   });
-  ok('на карточках тарифов настоящие счётчики: CORE 2, STARTER 1, ELITE 1, SOLO 1, TEAM 0',
-    R.cards['DTR CORE'] === '2' && R.cards['DTR STARTER'] === '1' && R.cards['DTR ELITE'] === '1' && R.cards['DTR SOLO'] === '1' && R.cards['DTR TEAM'] === '0', R.cards);
-  const k = R.kpis;
-  ok('MRR платформы 249 000, платящих 1', k[0] && digits(k[0]).startsWith('249000') && k[1] && /Платящих агентств\s*1(?!\d)/.test(k[1]), k);
-  ok('средний чек 249 000 и медиана 249 000 (триал на платном тарифе не в счёт)', k[2] && /Средний чек\s*249\s?000/.test(k[2].replace(/\u202F|\u00A0/g, ' ')) && /медиана:\s*249\s?000/.test(k[2].replace(/\u202F|\u00A0/g, ' ')), k[2]);
-  ok('популярный тариф среди платящих — DTR CORE, а не несуществующий Pro', k[3] && /DTR CORE/.test(k[3]) && !/\bPro\b/.test(k[3]), k[3]);
+  ok('в таблице тарифов настоящие счётчики: CORE 2, STARTER 1, ELITE 1, SOLO 1, TEAM 0',
+    R.cnt['DTR CORE'] === '2' && R.cnt['DTR STARTER'] === '1' && R.cnt['DTR ELITE'] === '1' && R.cnt['DTR SOLO'] === '1' && R.cnt['DTR TEAM'] === '0', R.cnt);
+  ok('медиана дохода с платящего — 249 000 (триал на платном тарифе не в счёт)', R.med === 249000, R.med);
 
   console.log('\n[К] карточка агентства');
   const D = await page.evaluate(() => {
