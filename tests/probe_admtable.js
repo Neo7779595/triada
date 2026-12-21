@@ -1,0 +1,70 @@
+/* probe_admtable — в кабинете администратора таблицы не обрезаются, кнопки строки агентства всегда видны.
+
+   Было: на экране уже ~1500 px таблица «Все агентства» шире своей рамки, а рамка (.card{overflow:hidden})
+   обрезала столбец с кнопками «Открыть / Редактировать / Удалить» — удалить агентство было нечем.
+   Подменяется только дверь наружу: клиент Supabase (window.SB).
+
+   На бумаге, экран 1280×800, обычный режим и полный экран:
+   в «Агентствах» 3 строки → 3 кнопки «Удалить», каждая целиком внутри рамки таблицы и сверху (не под чем-то) —
+   без прокрутки; во всех пяти разделах таблица шире рамки только там, где рамку можно прокрутить по горизонтали. */
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+
+(async () => {
+  const b = await chromium.launch();
+  const page = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    const q = () => { const api = { select() { return api; }, eq() { return api; }, in() { return api; }, gte() { return api; }, order() { return api; }, limit() { return api; }, or() { return api; }, lt() { return api; }, gt() { return api; },
+      maybeSingle() { return api; }, single() { return api; }, then(res) { return Promise.resolve({ data: [], error: null }).then(res); } }; return api; };
+    const fake = { from: q, rpc: async () => ({ data: null }), channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {}, functions: { invoke: async () => ({}) },
+      auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } };
+    Object.defineProperty(window, 'SB', { get: () => fake, set: () => {}, configurable: true });
+    window.PLATFORM_SETTINGS = { pay_card: '8600 1234 5678 9012' };
+    TARIFFS.length = 0; [['STARTER', 159000], ['CORE', 249000], ['EMPIRE', 749000]].forEach(([n, p], i) => TARIFFS.push(buFillQuarter({ key: 'dtr_' + n.toLowerCase(), name: 'DTR ' + n, price: p, price_usd: 20, per: 'мес', sort: i, pop: false, limits: { projects: 5 }, feats: [[1, 'Все модули']] })));
+    AGENCIES.length = 0;
+    [['DeTroyd Smart', 'dtr_starter', 'active', false], ['DTR SYSTEM', 'dtr_core', 'suspended', false], ['DeTroyd System', 'dtr_empire', 'active', true]].forEach(([name, plan, status, own], i) =>
+      AGENCIES.push({ id: 'a' + i, name, slug: 'detroyd-' + i, plan, status, isOwn: own, mrr: 0, vertical: 'SMM и контент', accent: '#37E6C8', owner: 'Нур-Ислам', employees: 6, clients: 2, projects: 4, modules: {}, active: 'сегодня', lastSeenTs: Date.now() }));
+    document.getElementById('page-login')?.classList.add('hidden'); document.getElementById('app').classList.add('on');
+  });
+
+
+  for (const fs of [false, true]) {
+    const tag = fs ? 'полный экран' : 'обычный режим';
+    const R = await page.evaluate(async (fs) => {
+      document.getElementById('app').classList.toggle('gx-fs', fs);
+      const clipped = [];
+      for (const m of ['pulse', 'agencies', 'payments', 'tariffs', 'settings']) {
+        await window.genNav(m); await new Promise(r => setTimeout(r, 400));
+        document.querySelectorAll('#content table').forEach(t => {
+          let p = t.parentElement;
+          while (p && p.id !== 'content') {
+            const cs = getComputedStyle(p);
+            if (cs.overflowX !== 'visible') {
+              if (t.getBoundingClientRect().width > p.clientWidth + 1 && !/auto|scroll/.test(cs.overflowX)) clipped.push(m + ': ' + Math.round(t.getBoundingClientRect().width) + ' > ' + p.clientWidth);
+              break;
+            }
+            p = p.parentElement;
+          }
+        });
+      }
+      await window.genNav('agencies'); await new Promise(r => setTimeout(r, 400));
+      const card = document.querySelector('#content table').closest('.card').getBoundingClientRect();
+      const btns = [...document.querySelectorAll('#content table .act.del')].map(b => {
+        const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { inside: r.left >= card.left && r.right <= card.right, onTop: !!(top && top.closest('.act.del') === b) };
+      });
+      return { clipped, n: btns.length, shown: btns.filter(x => x.inside && x.onTop).length };
+    }, fs);
+    console.log('[' + tag + ']');
+    ok(tag + ': у каждого из 3 агентств кнопка «Удалить» видна без прокрутки', R.n === 3 && R.shown === 3, R);
+    ok(tag + ': ни одна таблица не обрезана — шире рамки только там, где рамка прокручивается', R.clipped.length === 0, R.clipped);
+  }
+  ok('страница без ошибок', !errs.length, errs);
+  await b.close();
+  console.log(`\n${pass} ok · ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
