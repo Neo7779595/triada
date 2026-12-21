@@ -16497,6 +16497,37 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
   #app.gx-fs .content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 }
 @media(max-width:860px){ #gx-fs-btn,#gx-side-btn{display:none !important} }
+/* ═══ Генеральный кабинет · оплата агентства ═══ */
+.ab-card{border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-2);padding:14px;display:flex;flex-direction:column;gap:12px}
+.ab-until{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:var(--fs-2)}
+.ab-until b{font-size:var(--fs-6);font-family:var(--mono);color:var(--txt)}
+.ab-k{color:var(--txt-3)}
+.ab-acts{display:flex;gap:8px;flex-wrap:wrap}
+.ab-acts .btn-add,.ab-acts .btn-ghost{padding:8px 13px;font-size:var(--fs-2)}
+.ab-line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:var(--fs-3)}
+.ab-line>span:first-child{color:var(--txt-2)}
+.ab-sm{padding:5px 10px;font-size:var(--fs-1);margin-left:6px}
+.ab-sel{background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:6px 10px;color:var(--txt);font:inherit;font-size:var(--fs-2)}
+.ab-hist{display:flex;flex-direction:column}
+.ab-h{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:var(--fs-2)}
+.ab-h:last-child{border-bottom:0}
+.ab-d{font-family:var(--mono);color:var(--txt-3)}
+.ab-w{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ab-m{font-family:var(--mono);white-space:nowrap}
+.ab-s{font-size:var(--fs-1);white-space:nowrap}
+.ab-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ab-opts.ab-col{grid-template-columns:1fr}
+.ab-opt{display:flex;flex-direction:column;gap:2px;padding:11px 12px;border:1px solid var(--line-2);border-radius:var(--r-md);cursor:pointer;font-size:var(--fs-2)}
+.ab-col .ab-opt{flex-direction:row;align-items:center;gap:10px}
+.ab-opt span{color:var(--txt-3);font-size:var(--fs-1)}
+#ov-pd2 .ab-opt input[type="radio"]{width:16px;height:16px;min-height:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;accent-color:var(--accent);margin:0 0 4px;flex:none}
+#ov-pd2 .ab-opt input[type="radio"]:focus{box-shadow:none;outline:none}
+.ab-opt:focus-within{outline:2px solid var(--accent-line);outline-offset:1px}
+.ab-inp{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:11px 12px;color:var(--txt);font:inherit;font-size:var(--fs-3)}
+.ab-inp:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
+.ab-opt:has(input:checked){border-color:var(--accent-line);background:var(--accent-dim)}
+.ab-prev{display:flex;justify-content:center;align-items:center;gap:14px;margin:14px 0;padding:12px;border-radius:var(--r-md);background:var(--bg-2);font-family:var(--mono);color:var(--txt-3)}
+.ab-prev b{color:var(--txt);font-size:var(--fs-5)}
 .side.side-compact{width:68px !important}
 .side.side-compact .side-top{padding:14px 8px 6px}
 .side.side-compact .side-badge-r{justify-content:center}
@@ -18836,6 +18867,7 @@ function openDrawer(id){
       <div style="margin-top:9px;display:flex;gap:8px;align-items:center">${statusBadge(a.status)}<span class="plan" style="text-transform:none">${(window.planLabel?planLabel(a):a.plan)}</span></div></div>
       <button class="x" onclick="closeDrawer()">×</button>
     </div>
+    <div class="dr-sec" id="ab-sec"><div class="sh">Оплата</div>${_agDrawerSkel()}</div>
     <div class="dr-sec">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:13px"><div class="sh" style="margin:0">Использование</div><span class="read-tag"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>только чтение</span></div>
       <div class="dr-stats">
@@ -18861,6 +18893,7 @@ function openDrawer(id){
   document.getElementById('drawer').classList.add('on');
   document.getElementById('ov-bg').classList.add('on');
   _agDrawerLoad(a);
+  abRender(a);
 }
 function _agDrawerSkel(){ return '<div style="color:var(--txt-3);font-size:13px;padding:4px 0">Загрузка…</div>'; }
 async function _agDrawerLoad(a){
@@ -25769,6 +25802,142 @@ async function gxExportCsv(kind){
     } else return;
     toast('Файл CSV скачан');
   }catch(e){ toast('Не удалось выгрузить: '+(e.message||e)); }
+}
+
+/* ═══ Генеральный кабинет · оплата агентства ═══
+   В карточке агентства: до какого дня оплачено, продление (+1, +3 месяца или до даты), заморозка с причиной,
+   страна оплаты и история — заказы из бота вместе с ручными продлениями. Меняют это только функции базы
+   admin_agency_* (их пускает лишь владелец платформы), каждое действие ложится в журнал agency_billing_log. */
+const AB = { id:null, row:null, hist:[] };
+const AB_MON=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const AB_CC={UZ:'Узбекистан · сумы',KZ:'Казахстан · $',KG:'Кыргызстан · $',TJ:'Таджикистан · $'};
+const AB_FREEZE=['Не оплатил вовремя','Просьба владельца','Нарушение правил','Другое'];
+const AB_WHY=['Оплатил наличными или переводом','Подарок','Компенсация за сбой','Другое'];
+function abToday(){ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); return p; }
+function abAddDays(iso,n){ const d=new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function abDiff(iso){ return Math.round((Date.parse(iso+'T00:00:00Z')-Date.parse(abToday()+'T00:00:00Z'))/864e5); }
+function abLong(iso){ const [y,m,d]=iso.split('-').map(Number); return d+' '+AB_MON[m-1]+(y!==Number(abToday().slice(0,4))?' '+y:''); }
+function abShort(iso){ return iso ? iso.slice(8,10)+'.'+iso.slice(5,7) : '—'; }
+/* та же формула, что в базе: от даты оплаты, а если она прошла или пуста — от сегодня */
+function abNewUntil(days){ const t=abToday(), u=AB.row&&AB.row.paid_until; return abAddDays(u&&u>t?u:t, days); }
+function abMoney(n,ccy){ return typeof buNum==='function' ? (ccy==='USD'?buNum(n,'USD'):buNum(n,'UZS')+' сум') : String(n); }
+function abSay(m){ if(typeof toast==='function') toast(m); }
+async function abRender(a){
+  AB.id=a.id; AB.row=null; AB.hist=[];
+  const box=document.getElementById('ab-sec'); if(!box) return;
+  const SB=window.SB;
+  if(SB && SB.from){
+    try{
+      const [r,o,l]=await Promise.all([
+        SB.from('agencies').select('paid_until,status,billing_country,billing_currency,is_own').eq('id',a.id).maybeSingle(),
+        SB.from('orders').select('id,created_at,confirmed_at,tariff_key,tariff_name,months,currency,base_amount,status,reject_reason')
+          .or('agency_id.eq.'+a.id+',renew_agency_id.eq.'+a.id).order('created_at',{ascending:false}).limit(20),
+        SB.from('agency_billing_log').select('at,kind,old_until,new_until,amount,currency,reason').eq('agency_id',a.id).order('at',{ascending:false}).limit(20)
+      ]);
+      if(AB.id!==a.id) return;                                     // пока грузили, открыли другое агентство
+      AB.row=(r&&r.data)||null;
+      const H=[];
+      ((o&&o.data)||[]).filter(x=>['provisioned','rejected','receipt'].includes(x.status)).forEach(x=>H.push({at:x.confirmed_at||x.created_at, kind:'order', o:x}));
+      ((l&&l.data)||[]).forEach(x=>H.push({at:x.at, kind:x.kind, l:x}));
+      AB.hist=H.sort((p,q)=>String(q.at).localeCompare(String(p.at))).slice(0,12);
+    }catch(_){}
+  }
+  abPaint(a);
+}
+function abPaint(a){
+  const box=document.getElementById('ab-sec'); if(!box || AB.id!==a.id) return;
+  const R=AB.row||{}, st=R.status||a.status, own=R.is_own!=null?R.is_own:a.isOwn;
+  const u=R.paid_until||null, d=u!=null?abDiff(u):null;
+  const tone=d==null?'var(--txt-3)':d<0?'var(--neg)':d<=7?'var(--warn)':'var(--pos)';
+  const left=d==null?'не задано':d<0?'просрочено '+(-d)+' дн.':d===0?'сегодня последний день':'через '+d+' дн.';
+  const cc=R.billing_country||'UZ';
+  const row=(x)=>{
+    const t=String(x.at||'').slice(0,10), dd=t?abShort(t):'—';
+    if(x.kind==='order'){ const o=x.o, ok=o.status==='provisioned';
+      return `<div class="ab-h"><span class="ab-d">${dd}</span><span class="ab-w">${escH(o.tariff_name||o.tariff_key||'')} · ${Number(o.months)||1} мес</span><span class="ab-m">${escH(abMoney(o.base_amount,o.currency))}</span><span class="ab-s" style="color:${ok?'var(--pos)':o.status==='receipt'?'var(--warn)':'var(--neg)'}">${ok?'подтверждён':o.status==='receipt'?'на проверке':'отклонён'}</span></div>`; }
+    const l=x.l, K={extend:'продлено вручную',freeze:'заморожено',unfreeze:'разморожено',country:'страна оплаты'};
+    const what=l.kind==='extend'?('до '+abShort(l.new_until)):escH(l.reason||'');
+    return `<div class="ab-h"><span class="ab-d">${dd}</span><span class="ab-w">${escH(K[l.kind]||l.kind)} ${what}${l.kind==='extend'&&l.reason?' · '+escH(l.reason):''}</span><span class="ab-m">${l.amount?escH(abMoney(l.amount,l.currency)):''}</span><span class="ab-s" style="color:var(--txt-3)">вручную</span></div>`;
+  };
+  box.innerHTML=`
+    <div class="sh">Оплата${own?' · свой кабинет':''}</div>
+    <div class="ab-card" style="border-color:${d!=null&&d<=7?'color-mix(in srgb,'+tone+' 40%,var(--line))':'var(--line)'}">
+      <div class="ab-until"><span class="ab-k">Оплачено до</span><b class="num">${u?escH(abLong(u)):'—'}</b><span style="color:${tone}">${left}</span></div>
+      <div class="ab-acts">
+        <button class="btn-add" onclick="abExtendOpen(30)">+1 месяц</button>
+        <button class="btn-ghost" onclick="abExtendOpen(90)">+3 месяца</button>
+        <button class="btn-ghost" onclick="abExtendOpen(0)">Поставить дату</button>
+      </div>
+    </div>
+    <div class="ab-line"><span>Статус</span><span>${st==='suspended'?'<span style="color:var(--neg)">заморожен</span> <button class="btn-ghost ab-sm" onclick="abUnfreeze()">Разморозить</button>':st==='trial'?'триал <button class="btn-ghost ab-sm" onclick="abFreezeOpen()">Заморозить</button>':'работает <button class="btn-ghost ab-sm" onclick="abFreezeOpen()">Заморозить</button>'}</span></div>
+    <label class="ab-line"><span>Страна оплаты</span><select class="ab-sel" onchange="abCountry(this.value)" aria-label="Страна оплаты">${Object.keys(AB_CC).map(k=>`<option value="${k}"${k===cc?' selected':''}>${AB_CC[k]}</option>`).join('')}</select></label>
+    <div class="sh" style="margin-top:16px">История оплат</div>
+    <div class="ab-hist">${AB.hist.length?AB.hist.map(row).join(''):'<div style="color:var(--txt-3);font-size:var(--fs-2)">Оплат пока не было</div>'}</div>`;
+}
+function abAgency(){ return (typeof AGENCIES!=='undefined'?AGENCIES:[]).find(x=>String(x.id)===String(AB.id))||null; }
+function abExtendOpen(days){
+  const a=abAgency(); if(!a) return;
+  const ccy=(AB.row&&AB.row.billing_currency)||'UZS';
+  const opt=(v,t,s)=>`<label class="ab-opt"><input type="radio" name="ab-p" value="${v}"${v===days?' checked':''} onchange="abExtendPreview()"><b>${t}</b><span>${s}</span></label>`;
+  pd2Open(`<div class="modal" style="max-width:480px" role="dialog" aria-label="Продлить оплату">
+    <div class="modal-h"><h3>Продлить ${escH(a.name)}</h3><p>Сейчас оплачено до ${AB.row&&AB.row.paid_until?escH(abLong(AB.row.paid_until)):'— (не задано)'}</p></div>
+    <div class="modal-b">
+      <div class="ab-opts">${opt(30,'+1 месяц','30 дней')}${opt(90,'+3 месяца','90 дней')}${opt(0,'Своя дата','календарь')}</div>
+      <div class="fld" id="ab-date-f" style="margin-top:12px;${days?'display:none':''}"><label for="ab-date">Оплачено до</label><input type="date" class="ab-inp" id="ab-date" min="${abToday()}" max="${abAddDays(abToday(),800)}" value="${abAddDays(abToday(),30)}" oninput="abExtendPreview()"></div>
+      <div class="ab-prev" id="ab-prev"></div>
+      <div class="fld"><label for="ab-why">Причина</label><select class="ab-inp" id="ab-why">${AB_WHY.map(w=>`<option>${w}</option>`).join('')}</select></div>
+      <div class="fld" style="margin-top:12px"><label for="ab-amt">Сумма, если была оплата · ${ccy==='USD'?'$':'сум'}</label><input class="ab-inp" id="ab-amt" inputmode="decimal" placeholder="необязательно"></div>
+      <div style="font-size:var(--fs-1);color:var(--txt-3);margin-top:10px">Попадёт в историю оплат с пометкой «вручную». Замороженное агентство разморозится.</div>
+    </div>
+    <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" id="ab-go" onclick="abExtendGo()">Продлить</button></div></div>`);
+  abExtendPreview();
+}
+function abExtendPick(){
+  const v=Number((document.querySelector('input[name="ab-p"]:checked')||{}).value||0);
+  const di=document.getElementById('ab-date'); const df=document.getElementById('ab-date-f'); if(df) df.style.display=v?'none':'';
+  return v ? { days:v, until:abNewUntil(v) } : { days:null, until:(di&&di.value)||'' };
+}
+function abExtendPreview(){
+  const p=abExtendPick(), el=document.getElementById('ab-prev'), go=document.getElementById('ab-go'); if(!el) return;
+  const from=AB.row&&AB.row.paid_until;
+  el.innerHTML=`<span>${from?escH(abShort(from)):'—'}</span><span aria-hidden="true">→</span><b class="num">${p.until?escH(abShort(p.until)):'—'}</b>`;
+  if(go) go.textContent=p.until?'Продлить до '+abShort(p.until):'Продлить';
+}
+async function abExtendGo(){
+  const p=abExtendPick(); if(!p.until){ abSay('Выберите дату'); return; }
+  if(!p.days && (p.until<abToday() || p.until>abAddDays(abToday(),800))){ abSay('Дата — от сегодня и не дальше двух лет'); return; }
+  const raw=(document.getElementById('ab-amt')||{}).value||'', amt=raw.trim()?Number(raw.replace(/\s/g,'').replace(',','.')):null;
+  if(amt!=null && !(amt>0)){ abSay('Сумма — положительное число'); return; }
+  const args={ p_agency:AB.id, p_days:p.days, p_until:p.days?null:p.until, p_reason:(document.getElementById('ab-why')||{}).value||null,
+    p_amount:amt, p_currency:amt?((AB.row&&AB.row.billing_currency)||'UZS'):null };
+  await abRpc('admin_agency_extend', args, r=>{ const a=abAgency(); if(a&&a.status==='suspended') a.status='active';
+    pd2Close(); abSay('Оплачено до '+abLong(String(r||p.until).slice(0,10))); });
+}
+function abFreezeOpen(){
+  const a=abAgency(); if(!a) return;
+  pd2Open(`<div class="modal" style="max-width:480px" role="dialog" aria-label="Заморозить агентство">
+    <div class="modal-h"><h3>Заморозить ${escH(a.name)}?</h3><p>Команда не сможет войти, данные сохранятся. Разморозить можно в любой момент — здесь или продлением оплаты.</p></div>
+    <div class="modal-b"><div class="ab-opts ab-col">${AB_FREEZE.map((w,i)=>`<label class="ab-opt"><input type="radio" name="ab-fr" value="${escH(w)}"${i?'':' checked'}><b>${w}</b></label>`).join('')}</div></div>
+    <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" style="background:var(--warn);color:var(--bg)" onclick="abFreezeGo()">Заморозить</button></div></div>`);
+}
+async function abFreezeGo(){
+  const why=(document.querySelector('input[name="ab-fr"]:checked')||{}).value||null;
+  await abRpc('admin_agency_status', { p_agency:AB.id, p_status:'suspended', p_reason:why }, ()=>{ const a=abAgency(); if(a) a.status='suspended'; pd2Close(); abSay('Агентство заморожено'); });
+}
+async function abUnfreeze(){
+  await abRpc('admin_agency_status', { p_agency:AB.id, p_status:'active', p_reason:null }, ()=>{ const a=abAgency(); if(a) a.status='active'; abSay('Агентство разморожено'); });
+}
+async function abCountry(cc){
+  await abRpc('admin_agency_country', { p_agency:AB.id, p_country:cc }, ()=>abSay('Страна оплаты: '+(AB_CC[cc]||cc)));
+}
+async function abRpc(fn,args,done){
+  const SB=window.SB;
+  if(!SB || !SB.rpc){ abSay('Доступно в рабочем кабинете'); return; }
+  const { data, error } = await SB.rpc(fn,args);
+  if(error){ abSay('Не получилось: '+(error.message||error)); return; }
+  done(data);
+  const a=abAgency(); if(a){ await abRender(a);
+    const on=document.querySelector('#nav-general .nav-i.on'); if(on && on.dataset.gm==='agencies' && typeof window.genNav==='function'){ const sy=window.scrollY; await window.genNav('agencies'); window.scrollTo(0,sy); } }
 }
 
 /* ═══ Полный экран: Esc сначала закрывает окно ═══
