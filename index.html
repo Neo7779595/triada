@@ -77078,9 +77078,15 @@ window.tUpdateAgency = async (id, patch) => {
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
 window.tDeleteAgency = async (id) => {
-  try { const { data, error } = await SB.from('agencies').delete().eq('id', id).select('id');
+  /* Удаляет функция базы admin_agency_delete: она сначала отвязывает заказы от кодов оплаты агентства.
+     Прямое «delete from agencies» падало на orders_pay_intent_id_fkey, когда заказ ссылался и на агентство,
+     и на его код оплаты. Если функции в базе ещё нет (миграция не применена) — удаляем как раньше. */
+  try { let { error } = await SB.rpc('admin_agency_delete', { p_agency:id });
+    if (error && /PGRST202|Could not find the function/i.test((error.code||'')+' '+(error.message||''))){
+      const r = await SB.from('agencies').delete().eq('id', id).select('id'); error = r.error;
+      if (!error && (!r.data || !r.data.length)){ toast('Не удалось удалить: нет прав (RLS-политика agencies_super_all)'); return; }
+    }
     if (error) throw error;
-    if (!data || !data.length){ toast('Не удалось удалить: нет прав (RLS-политика agencies_super_all)'); return; }
     toast('Агентство удалено'); await window.tLoadAll('superadmin'); renderGeneral();
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
