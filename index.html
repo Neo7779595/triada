@@ -19509,18 +19509,28 @@ function buRegCountry(){
   if(!buState.country) buState.country = buGuessCountry();
   return buCountryOf(buState.country);
 }
-/* Цена тарифа — как billing_price() в базе: месяц — цена × месяцы, 3 месяца — квартальная цена. */
+/* Цена тарифа — как billing_price() в базе: месяц — цена × месяцы, 3 месяца — квартальная цена,
+   а если её нет — 2 месяца (плати за 2 — получи 3). */
 function buPrice(t, months, ccy){
   if(!t) return null;
   const m = Math.max(1, Math.min(12, Number(months)||1));
   if(ccy==='USD'){
-    if(t.price_usd==null) return null;
-    if(m===3 && t.quarterly_price_usd!=null) return Number(t.quarterly_price_usd);
+    if(!(Number(t.price_usd) > 0)) return null;
+    if(m===3) return Number(t.quarterly_price_usd) > 0 ? Number(t.quarterly_price_usd) : Math.round(Number(t.price_usd)*200)/100;
     return Math.round(Number(t.price_usd)*m*100)/100;
   }
-  if(t.price==null) return null;
-  if(m===3 && t.quarterly_price!=null) return Number(t.quarterly_price);
+  if(!(Number(t.price) > 0)) return null;
+  if(m===3) return Number(t.quarterly_price) > 0 ? Number(t.quarterly_price) : Number(t.price)*2;
   return Number(t.price)*m;
+}
+/* Тариф без квартальной цены продаётся на квартал за 2 месяца — дописываем её сразу при загрузке,
+   чтобы все экраны (витрина, «Изменить тариф», окна оплаты) показывали ту же сумму, что выставит бот и база. */
+function buFillQuarter(t){
+  if(!t || typeof t!=='object') return t;
+  const o = Object.assign({}, t);
+  if(!(Number(o.quarterly_price) > 0) && Number(o.price) > 0) o.quarterly_price = Number(o.price)*2;
+  if(!(Number(o.quarterly_price_usd) > 0) && Number(o.price_usd) > 0) o.quarterly_price_usd = Math.round(Number(o.price_usd)*200)/100;
+  return o;
 }
 /* «$20» · «$20.37» · «249 000» (без «сум» — подпись ставит место показа) */
 function buNum(n, ccy){
@@ -19551,10 +19561,12 @@ function buRegSetCountry(c){
   if(typeof _regRenderTariffs==='function') _regRenderTariffs(true);
   if(typeof _regRenderSummary==='function') _regRenderSummary();
 }
-/* Ссылка в бот с тарифом, страной и сроком: t_dtr_core-kz-m3. Доллары выключены — без страны;
-   квартал — «-m3» (бот выставит квартальную цену и даст 90 дней). Месяц — как раньше, без срока. */
+/* Ссылка в бот с тарифом, страной и сроком: t_dtr_core-kz-m3. Доллары выключены — без страны.
+   Срок всегда в ссылке («-m1» или «-m3»): бот выставит счёт на него сразу и не будет переспрашивать.
+   Без срока (старые ссылки) бот спросит его сам. */
 function buStartArg(key, months){
-  return 't_'+encodeURIComponent(key)+(buState.usd ? '-'+buRegCountry().toLowerCase() : '')+(Number(months)===3 ? '-m3' : '');
+  const m = Number(months)===3 ? 3 : (Number(months)===1 ? 1 : 0);
+  return 't_'+encodeURIComponent(key)+(buState.usd ? '-'+buRegCountry().toLowerCase() : '')+(m ? '-m'+m : '');
 }
 /* Кабинет: валюта агентства — из billing_options (база знает её точно). */
 function buAgencyCcy(opts){
@@ -19717,8 +19729,9 @@ async function _agLoadPlanOptions(){
   try{
     const {data,error}=await SB.rpc('billing_options',{p_agency_id:me.agency_id});
     if(error) throw error;
-    window[key]={ts:Date.now(), opts:data||[]};
-    return data||[];
+    const opts = (data||[]).map(buFillQuarter);
+    window[key]={ts:Date.now(), opts};
+    return opts;
   }catch(e){ console.warn('billing_options', e); return []; }
 }
 /* Изменить тариф — модалка со списком доступных планов (upgrade/downgrade),
@@ -19840,7 +19853,7 @@ async function _regLoadTariffs(){
     const [{data,error}] = await Promise.all([sb.from('tariffs').select('*').lt('sort',99).order('sort'), buLoad(sb)]);
     if(error) throw error;
     /* Фильтруем только платные видимые тарифы (Enterprise/trial отдельно, тут не показываем) */
-    st.tariffs = (data||[]).filter(t => t.price!=null && !(t.limits&&t.limits.is_trial));
+    st.tariffs = (data||[]).filter(t => t.price!=null && !(t.limits&&t.limits.is_trial)).map(buFillQuarter);
     if(!st.tariffs.length){
       host.innerHTML = `<div class="rg-empty" style="grid-column:1/-1"><div style="color:var(--txt-3)">Тарифы пока не настроены. Мы уже в курсе — попробуйте позже.</div></div>`;
       return;
@@ -20057,7 +20070,7 @@ function _regShowBotLinkFallback(url){
 function _regRedirectBot(tariffKey){
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
   /* витрина цены показывает в сумах и страну не спрашивает — страну спросит бот; срок — тот, что выбран на витрине */
-  const url = bot + '?start=t_' + encodeURIComponent(tariffKey) + (window._agPPPeriod==='quarter' ? '-m3' : '');
+  const url = bot + '?start=t_' + encodeURIComponent(tariffKey) + (window._agPPPeriod==='quarter' ? '-m3' : '-m1');
   window.open(url, '_blank', 'noopener');
 }
 /* Экспорт для inline onclick */
@@ -68036,7 +68049,7 @@ async function loadPay(){
 
 window.payConfirm = async (id) => {
   const o = P.orders.find(x=>x.id===id); if(!o) return;
-  if(!confirm(`Подтвердить платёж «${o.ag_name}» на ${buOrderAmt(o)||(M(o.amount)+' сум')}${Number(o.months)===3?' за 3 месяца':''}?\n\nАгентство будет создано, клиенту уйдёт ссылка на пароль.`)) return;
+  if(!confirm(`Подтвердить платёж «${o.ag_name}» на ${buOrderAmt(o)||(M(o.amount)+' сум')}${Number(o.months)>1?' за '+Number(o.months)+' мес':''}?\n\nАгентство будет создано, клиенту уйдёт ссылка на пароль.`)) return;
   try{
     const { data, error } = await window.SB.functions.invoke('tg-pay', { body:{ task:'confirm', order_id:id } });
     if(error || (data && data.ok===false)) throw new Error((error&&error.message) || (data&&data.error) || 'ошибка');
@@ -68154,7 +68167,7 @@ function renderPayments(){
           <td><div class="ag-name"><span class="ag-dot" style="background:var(--accent)"></span>
             <div><div class="nm">${esc(o.ag_name)}</div><div class="sl">${esc(o.ag_slug)} · ${esc(o.owner_name||'')} · ${esc(o.owner_phone||'')}</div></div></div></td>
           <td>${esc(o.tariff_name||o.tariff_key)}</td>
-          <td class="pay-amt"><b>${buOrderAmt(o)||M(o.amount)}</b>${o.currency==='USD'&&o.country?`<div class="sl">${esc(o.country)}</div>`:''}${Number(o.months)===3?'<div class="sl">3 месяца</div>':''}</td>
+          <td class="pay-amt"><b>${buOrderAmt(o)||M(o.amount)}</b>${o.currency==='USD'&&o.country?`<div class="sl">${esc(o.country)}</div>`:''}${Number(o.months)>1?'<div class="sl">'+Number(o.months)+' мес</div>':''}</td>
           <td class="pay-amt">${o.currency==='USD'||(rc&&rc.currency&&rc.currency!=='UZS')
             ? (esc(buReceiptAmt(rc)||((rc&&rc.amount!=null)?rc.amount+' '+(rc.currency||''):'—'))+(rc&&rc.checks&&rc.checks.amount_how==='approx'?'<div class="sl">по курсу — сверьте поступление</div>':''))
             : (got==null?'—':(same?M(got):`<s>${M(got)}</s>`))}</td>
@@ -68180,7 +68193,7 @@ function renderPayments(){
         <thead><tr><th>Агентство</th><th>Сумма</th><th>Статус</th><th>Кто подтвердил</th><th>Дата</th></tr></thead>
         <tbody>${P.orders.slice(0,20).map(o=>`<tr>
           <td>${esc(o.ag_name||'—')}<div class="sl" style="font-size:11.5px;color:var(--txt-3)">${esc(o.ag_slug||'')}</div></td>
-          <td class="pay-amt">${buOrderAmt(o)||M(o.amount)}${Number(o.months)===3?'<div class="sl" style="font-size:11.5px;color:var(--txt-3)">3 месяца</div>':''}</td>
+          <td class="pay-amt">${buOrderAmt(o)||M(o.amount)}${Number(o.months)>1?'<div class="sl" style="font-size:11.5px;color:var(--txt-3)">'+Number(o.months)+' мес</div>':''}</td>
           <td><span style="color:${(ST[o.status]||['','var(--txt-3)'])[1]}">${(ST[o.status]||[o.status])[0]}</span></td>
           <td style="color:var(--txt-3);font-size:12.5px">${o.confirmed_by==='bank'?'банк (авто)':o.confirmed_by==='manual'?'вручную':o.confirmed_by==='auto'?'авто':'—'}</td>
           <td style="color:var(--txt-3);font-size:12.5px">${new Date(o.created_at).toLocaleDateString('ru-RU')}</td>
@@ -70807,7 +70820,7 @@ async function loadTariffs(){
     data.forEach(t => TARIFFS.push({ id:t.id, key:t.key, name:t.name, price:t.price, per:t.per, sort:t.sort,
       pop:t.popular, limits:t.limits||{}, feats:(t.features||[]).map(x => [x[0], x[1]]),
       quarterly_price:t.quarterly_price||null, quarterly_bonus_months:t.quarterly_bonus_months||null,
-      price_usd:t.price_usd!=null?Number(t.price_usd):null, quarterly_price_usd:t.quarterly_price_usd!=null?Number(t.quarterly_price_usd):null })); }
+      price_usd:t.price_usd!=null?Number(t.price_usd):null, quarterly_price_usd:t.quarterly_price_usd!=null?Number(t.quarterly_price_usd):null })).map(buFillQuarter); }
 }
 
 /* ===== DETROYD · генеральный кабинет: живые тарифы / настройки / история ===== */

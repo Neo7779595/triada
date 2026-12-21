@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран — те же правила, что у бота (tg-pay/money.mjs).
 import { countryOf, currencyOf, tariffPrice, payCard, usdEnabled, receiptPrompt, amountCheck, approxLocal,
-  fmtMoney, receiptAmountText, COUNTRIES, monthsOf } from "../tg-pay/money.mjs";
+  fmtMoney, receiptAmountText, COUNTRIES, monthsOf, paidUntilFor } from "../tg-pay/money.mjs";
 import { withUsdScript } from "./inject.mjs";
 import { MINI_PAY_JS } from "./mini-pay.mjs";
 import { insertOrderUnique as insertOrderUniqueDb } from "../tg-pay/orders.mjs";
@@ -334,7 +334,7 @@ async function notifyAdmin(order: Record<string, any>, v: Record<string, any>, c
     `🏢 <b>${escT(order.ag_name)}</b>\n` +
     `🔗 <code>${escT(order.ag_slug)}</code>\n` +
     `👤 ${escT(order.owner_name)}${order.owner_phone ? " · " + escT(order.owner_phone) : ""}\n` +
-    `📦 Тариф: <b>${escT(order.tariff_name)}</b>${monthsOf(order.months) === 3 ? " · <b>3 месяца</b>" : ""}\n\n` +
+    `📦 Тариф: <b>${escT(order.tariff_name)}</b>${Number(order.months) > 1 ? ` · <b>${Number(order.months)} мес</b>` : ""}\n\n` +
     `💰 <b>Сумма</b>\n` +
     (order.currency === "USD"
       ? `   Ожидали: <b>${fmtMoney(order.amount, "USD")}</b> ${escT(approxLocal(order.amount, String(order.country || ""), fx))} · ${escT(COUNTRIES[countryOf(String(order.country || "XX"))].name)}\n` +
@@ -399,7 +399,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<{ inv
   }
   const { data: ag } = await db.from("agencies").select("id").eq("slug", order.ag_slug).maybeSingle();
   const { data: pf } = await db.from("profiles").select("id").eq("agency_id", ag?.id).eq("role", "agency_owner").limit(1).maybeSingle();
-  const paidUntil = new Date(Date.now() + SUB_DAYS * monthsOf(order.months) * 86400e3).toISOString().slice(0, 10);   // квартал — 90 дней
+  const paidUntil = paidUntilFor(order.months);   // квартал — 90 дней
   const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";   // продления — в той же валюте
   await db.from("agencies").update({ status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, access_login: email, access_pass: tmp,
     billing_country: oc, billing_currency: currencyOf(oc) }).eq("id", ag?.id);
@@ -433,7 +433,7 @@ async function renewFulfill(order: Record<string, any>, by = "auto"): Promise<{ 
   if (order.pay_intent_id) {
     const { data: pi } = await db.from("pay_intents").select("*").eq("id", order.pay_intent_id).maybeSingle();
     intent = pi ?? null;
-    if (pi?.months && pi.months > 0) months = Number(pi.months);
+    if (pi?.months && pi.months > 0) months = Math.max(1, Math.min(12, Math.round(Number(pi.months))));   // как в цене счёта: 1..12
   }
 
   // 2. Определяем kind: приоритет — pay_intent, fallback — сравнение order.tariff_key vs ag.plan

@@ -107,8 +107,11 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, quarterly_p
         && (await p.$eval('#payPeriod button[data-m="1"]', b => b.style.borderColor)) === 'currentcolor');
     await p.click('#payPeriod button[data-m="3"]');
     const q = await p.$$eval('#tariffList .pr', xs => xs.map(x => x.textContent));
-    ok('квартал в сумах: CORE — «498 000 сум / 3 мес» (квартальная цена), PRO без квартальной — 299 000 × 3 = «897 000 сум / 3 мес»',
-      sp(q[0]) === '498 000сум / 3 мес' && sp(q[1]) === '897 000сум / 3 мес', q);
+    ok('квартал в сумах: CORE — «498 000 сум / 3 мес» (квартальная цена), PRO без квартальной — 2 месяца: 299 000 × 2 = «598 000 сум / 3 мес»',
+      sp(q[0]) === '498 000сум / 3 мес' && sp(q[1]) === '598 000сум / 3 мес', q);
+    await p.evaluate(() => { call('changePlan', { agency_id: 'a-1', tariff_key: 'dtr_pro' }); call('order', { tariff_key: 'dtr_core', months: 1 }); });
+    ok('смена тарифа тоже уходит с выбранным сроком (3); срок, переданный самой страницей (1), не перезаписан',
+      (await p.evaluate(() => SENT.slice(-2).map(x => x.months).join(','))) === '3,1', await p.evaluate(() => SENT.slice(-2)));
     await p.evaluate(() => { ST.sel = ST.tariffs[0]; afterFormShow(); call('order', { tariff_key: 'dtr_core' }); call('renew', { agency_id: 'a-1', tariff_key: 'dtr_core' }); });
     ok('форма: «Тариф «DTR CORE» · 498 000 сум за 3 месяца»; в заказ и продление уходит срок 3',
       sp(await p.$eval('#formSub', e => e.textContent)) === 'Тариф «DTR CORE» · 498 000 сум за 3 месяца'

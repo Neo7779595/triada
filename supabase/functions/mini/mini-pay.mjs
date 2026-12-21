@@ -48,13 +48,15 @@ function miniPay() {
   }
   /* срок: 1 или 3 месяца; цена за срок — то же правило, что tariffPrice() на сервере */
   function months() { return ST.months === 3 ? 3 : 1; }
-  function priceOf(t, ccy, m) {
+  function priceOf(t, ccy, m) {                         // квартал без квартальной цены — 2 месяца, как на сервере
     if (ccy === "USD") {
-      if (m === 3 && t.quarterly_price_usd != null) return Number(t.quarterly_price_usd);
-      return t.price_usd == null ? null : Math.round(Number(t.price_usd) * m * 100) / 100;
+      if (!(Number(t.price_usd) > 0)) return null;
+      if (m === 3) return Number(t.quarterly_price_usd) > 0 ? Number(t.quarterly_price_usd) : Math.round(Number(t.price_usd) * 200) / 100;
+      return Math.round(Number(t.price_usd) * m * 100) / 100;
     }
-    if (m === 3 && t.quarterly_price != null) return Number(t.quarterly_price);
-    return t.price > 0 ? Number(t.price) * m : null;
+    if (!(Number(t.price) > 0)) return null;
+    if (m === 3) return Number(t.quarterly_price) > 0 ? Number(t.quarterly_price) : Number(t.price) * 2;
+    return Number(t.price) * m;
   }
   function sum(n) { return typeof money === "function" ? money(n) : groups(Math.round(Number(n))); }
   function isUsd() { var c = country(); var cs = bill() && bill().countries; return !!(cs && cs[c] && cs[c].ccy === "USD"); }
@@ -147,8 +149,8 @@ function miniPay() {
   /* Срок и страну — серверу: он сам выберет валюту, карту и сумму. Без выбора страны сервер берёт страну агентства. */
   if (orig.call) {
     call = function (action, extra) {
-      if ((action === "order" || action === "renew") && extra && typeof extra === "object") {
-        extra = Object.assign({}, extra, { months: months() });
+      if ((action === "order" || action === "renew" || action === "changePlan") && extra && typeof extra === "object" && extra.months == null) {
+        extra = Object.assign({}, extra, { months: months() });   // срок, переданный самой страницей, не трогаем
       }
       if (on() && (action === "order" || ((action === "renew" || action === "changePlan") && picked)) && extra && typeof extra === "object") {
         extra = Object.assign({}, extra, { country: country() });

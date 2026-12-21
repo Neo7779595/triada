@@ -18,7 +18,7 @@ const AI_KEY  = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
 import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
-import { monthsOf, periodText, priceForText, parseStartArg } from "./money.mjs";
+import { monthsOf, periodText, priceForText, priceOnlyText, parseStartArg, paidUntilFor } from "./money.mjs";
 import { COUNTRIES, countryOf, currencyOf, fmtMoney, approxLocal, tariffPrice, payCard, usdEnabled,
   payLines, receiptPrompt, amountCheck, receiptAmountText } from "./money.mjs";
 const VISION_MODEL = Deno.env.get("VISION_MODEL") || "claude-sonnet-5";
@@ -297,7 +297,7 @@ async function start(chat_id: number) {
       const paidStr = ag.paid_until ? `\nОплачено до — <b>${ag.paid_until}</b>` : "";
       await send(chat_id,
         `<b>С возвращением</b>` + HR +
-        `Агентство — <b>${ag.name}</b>\nЛогин — <code>${ag.slug}</code>\nВход — ${host}` + paidStr + HR +
+        `Агентство — <b>${escH(ag.name)}</b>\nЛогин — <code>${escH(ag.slug)}</code>\nВход — ${escH(host)}` + paidStr + HR +
         `Откройте приложение: клиенты, задачи, отчёты, команда и продление подписки.`,
         kbApp());
       return;
@@ -376,8 +376,8 @@ async function pickTariff(chat_id: number, key: string, country?: string, months
   // срок: месяц или квартал (плати за 2 — получи 3). Не выбран (кнопка тарифа в боте) — спрашиваем.
   if (!months) {
     await send(chat_id, `<b>${escH(t.name)}</b>\nНа какой срок оформить?`, kb([
-      [{ text: `1 месяц · ${priceForText(t, ccy, 1, cc, fx)}`, callback_data: `per:${t.key}:1:${cc}` }],
-      [{ text: `3 месяца · ${priceForText(t, ccy, 3, cc, fx)} · +1 мес в подарок`, callback_data: `per:${t.key}:3:${cc}` }],
+      [{ text: `1 месяц · ${priceOnlyText(t, ccy, 1, cc, fx)}`, callback_data: `per:${t.key}:1:${cc}` }],
+      [{ text: `3 месяца · ${priceOnlyText(t, ccy, 3, cc, fx)} · +1 мес в подарок`, callback_data: `per:${t.key}:3:${cc}` }],
     ]));
     return;
   }
@@ -603,14 +603,14 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
   const kindRu = intent.kind === "renew" ? "Продление подписки" : "Переход на тариф";
   const fromKey = intent.from_tariff_key || ag.plan;
   const arrow = (intent.kind === "upgrade" && fromKey && fromKey !== targetKey)
-    ? `\nПереход — <b>${String(fromKey).toUpperCase()}</b> → <b>${t.name}</b>`
+    ? `\nПереход — <b>${escH(String(fromKey).toUpperCase())}</b> → <b>${escH(t.name)}</b>`
     : "";
 
   await send(chat_id,
     `<b>${kindRu}</b>\n` +
-    `Агентство «${ag.name}» (<code>${ag.slug}</code>)` + arrow + HR +
-    `Тариф — <b>${t.name}</b>\n` +
-    `Период — <b>${months} мес</b>\n` +
+    `Агентство «${escH(ag.name)}» (<code>${escH(ag.slug)}</code>)` + arrow + HR +
+    `Тариф — <b>${escH(t.name)}</b>\n` +
+    `Период — <b>${months} мес</b>` + (months === 3 ? " (третий месяц — в подарок)" : "") + `\n` +
     payLines(order, S, ccy === "USD" ? await getFx() : {}, escH) + HR +
     `Переведите сумму точно до последней цифры и пришлите фото чека сюда — счёт действует ${ORDER_TTL} мин.`,
     kbApp());
@@ -773,7 +773,7 @@ async function notifyAdmin(order: Record<string, unknown>, v: Record<string, unk
   await send(admin,
     `<b>Платёж на проверку</b>\n` +
     `Агентство «${escH(order.ag_name)}» (<code>${escH(order.ag_slug)}</code>) — тариф ${escH(order.tariff_name)}` +
-    (monthsOf(order.months) === 3 ? " · <b>3 месяца</b>" : "") + HR +
+    (Number(order.months) > 1 ? ` · <b>${Number(order.months)} мес</b>` : "") + HR +
     `Владелец — ${escH(order.owner_name)}, ${escH(order.owner_phone)}\n` +
     `Ожидаем — ${want}\n` +
     `В чеке — ${got}\n` +
@@ -809,7 +809,7 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
     const { data: pi } = await db.from("pay_intents").select("months,kind,target_tariff_key,from_tariff_key")
       .eq("id", order.pay_intent_id).maybeSingle();
     intent = pi ?? null;
-    if (pi?.months && pi.months > 0) months = Number(pi.months);
+    if (pi?.months && pi.months > 0) months = Math.max(1, Math.min(12, Math.round(Number(pi.months))));   // как в цене счёта: 1..12
   }
 
   // Целевой тариф: intent — источник правды (кабинет уже классифицировал операцию),
@@ -895,7 +895,7 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
   const kindRu = planChanged
     ? (intent?.kind === "downgrade" ? "Тариф понижен" : "Тариф изменён")
     : "Подписка продлена";
-  const planLine = planChanged ? `\nНовый тариф — <b>${order.tariff_name || newPlan}</b>` : "";
+  const planLine = planChanged ? `\nНовый тариф — <b>${escH(order.tariff_name || newPlan)}</b>` : "";
   // Честно проговариваем сброс срока: при смене тарифа остаток старого не переносится.
   const dropped = Number(res.days_dropped || 0);
   const dropLine = (planChanged && dropped > 0)
@@ -904,8 +904,8 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
   await send(Number(order.tg_chat_id),
     `<b>${kindRu}</b>\n` +
     `Доступ активен` + HR +
-    `Агентство — <b>${ag.name}</b>\n` +
-    `Логин — <code>${ag.slug}</code>` + planLine + `\n` +
+    `Агентство — <b>${escH(ag.name)}</b>\n` +
+    `Логин — <code>${escH(ag.slug)}</code>` + planLine + `\n` +
     `Оплачено до — <b>${paidUntil}</b>` + dropLine);
   return true;
 }
@@ -956,7 +956,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<boole
     .eq("agency_id", ag?.id).eq("role", "agency_owner").limit(1).maybeSingle();
 
   // квартал — 90 дней (плати за 2 — получи 3), месяц — 30
-  const paidUntil = new Date(Date.now() + SUB_DAYS * monthsOf(order.months) * 86400e3).toISOString().slice(0, 10);
+  const paidUntil = paidUntilFor(order.months);
   // Пароль задаём напрямую (service_role admin) и храним логин+пароль для показа в чате и в приложении.
   if (pf?.id) { try { await db.auth.admin.updateUserById(pf.id, { password: tmp }); } catch (_e) { /* пароль уже задан provision-agency */ } }
   // Для новосозданного агентства order.tg_chat_id ЯВЛЯЕТСЯ владельцем
@@ -988,7 +988,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<boole
   const host = String(S.pay_host ?? "https://detroyd.com");
 
   await send(Number(order.tg_chat_id),
-    `<b>Кабинет «${order.ag_name}» создан</b>\n` +
+    `<b>Кабинет «${escH(order.ag_name)}» создан</b>\n` +
     `Данные для входа — нажмите на значение, чтобы скопировать` + HR +
     credsBlock(host, email, tmp) + `\n` +
     `Оплачено до — <b>${paidUntil}</b>` + HR +
