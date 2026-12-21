@@ -16497,6 +16497,39 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
   #app.gx-fs .content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 }
 @media(max-width:860px){ #gx-fs-btn,#gx-side-btn{display:none !important} }
+/* ═══ Генеральный кабинет · обзор ═══ */
+.gv-note{margin:0 0 14px;padding:10px 14px;border-radius:var(--r-md);background:var(--bg-2);color:var(--txt-2);font-size:var(--fs-2)}
+.gv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
+.gv-tile{background:var(--bg-1);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.gv-tile.is-warn{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.gv-tile.is-acc{border-color:var(--accent-line)}
+.gv-l{font:600 var(--fs-1) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--txt-2)}
+.gv-tile.is-warn .gv-l{color:var(--warn)}
+.gv-n{font:600 var(--fs-7) var(--mono);letter-spacing:-.03em;color:var(--txt);line-height:1.1}
+.gv-n span{font:500 var(--fs-3) var(--font);color:var(--txt-2);letter-spacing:0;margin-left:6px}
+.gv-s{font-size:var(--fs-3);color:var(--txt-2)}
+.gv-s b{color:var(--txt);font-weight:600}
+.gv-f{font-size:var(--fs-1);color:var(--txt-3)}
+.gv-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:14px;margin-top:16px}
+.gv-row .card{margin:0}
+.gv-it{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.gv-it:first-child{border-top:0;padding-top:2px}
+.gv-it>i{width:9px;height:9px;border-radius:var(--r-xs);flex:none}
+.gv-tx{flex:1;min-width:0}
+.gv-h{font-size:var(--fs-3);font-weight:500;color:var(--txt)}
+.gv-sub{font-size:var(--fs-1);color:var(--txt-3);margin-top:2px}
+.gv-b{padding:7px 13px;font-size:var(--fs-2);white-space:nowrap}
+.gv-empty{color:var(--txt-3);font-size:var(--fs-2);padding:6px 0}
+.gv-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-items:end;height:200px;padding-top:6px}
+.gv-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;min-width:0}
+.gv-col i{display:block;width:100%;max-width:52px;min-height:2px;border-radius:var(--r-xs) var(--r-xs) 0 0;background:color-mix(in srgb,var(--accent) 38%,transparent)}
+.gv-v{font:500 var(--fs-1) var(--mono);color:var(--txt)}
+.gv-m{font:500 var(--fs-1) var(--mono);color:var(--txt-3)}
+.gv-u{font:500 var(--fs-1) var(--mono);color:var(--violet)}
+.gv-split{display:flex;gap:3px;height:10px;border-radius:var(--r-full);overflow:hidden;background:var(--bg-2)}
+.gv-split span{display:block}
+.gv-leg{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;font-size:var(--fs-2);color:var(--txt-2)}
+.gv-leg b{font-family:var(--mono);color:var(--txt)}
 /* ═══ Генеральный кабинет · оплата агентства ═══ */
 .ab-card{border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-2);padding:14px;display:flex;flex-direction:column;gap:12px}
 .ab-until{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:var(--fs-2)}
@@ -18308,10 +18341,9 @@ function soon(w){ toast(w+' — строим следующим шагом'); }
 /* ——— GENERAL CABINET ——— */
 function genNav(m){
   document.querySelectorAll('#nav-general .nav-i').forEach(n=>n.classList.toggle('on',n.dataset.gm===m));
-  const T={agencies:'Агентства',analytics:'Аналитика',tariffs:'Тарифы',settings:'Настройки'};
+  const T={agencies:'Агентства',tariffs:'Тарифы',settings:'Настройки'};
   document.getElementById('tb-title').textContent=T[m]||'Агентства';
-  if(m==='analytics') renderAnalytics();
-  else if(m==='tariffs') renderTariffs();
+  if(m==='tariffs') renderTariffs();
   else if(m==='settings') renderSettings();
   else { document.getElementById('nav-ag-ct').textContent=AGENCIES.length; renderGeneral(); }
 }
@@ -18320,83 +18352,6 @@ function statusBadge(s){
   if(s==='active') return '<span class="badge b-active"><span class="bd"></span>Активно</span>';
   if(s==='trial')  return '<span class="badge b-trial"><span class="bd"></span>Триал</span>';
   return '<span class="badge b-susp"><span class="bd"></span>Заморожено</span>';
-}
-function renderAnalytics(){
-  if(typeof agEnrichMrr==='function') agEnrichMrr();
-  const A=AGENCIES, M=v=>Number(Math.round(v)||0).toLocaleString('ru-RU');
-  const totMrr=platMrr(A);
-  const paying=payingCount(A);
-  const trial=A.filter(a=>a.status==='trial').length;
-  const susp=A.filter(a=>a.status==='suspended').length;
-  const clients=A.reduce((s,a)=>s+a.clients,0);
-  const projects=A.reduce((s,a)=>s+a.projects,0);
-  const arpa=paying?totMrr/paying:0;
-  const medMrr=mrrMedian(A);
-  const _planRevMap={}; A.forEach(a=>{ if(a.status!=='suspended') _planRevMap[a.plan]=(_planRevMap[a.plan]||0)+(a.mrr||0); });
-  const _palette=['#37E6C8','#8A8FFF','#43D88C','#6AA9FF','#E3B567','#F0785C','#C77DFF','#FF9E64'];
-  let _plans=(typeof TARIFFS!=='undefined'&&TARIFFS.length)? TARIFFS.map(t=>({key:t.key,name:t.name||t.key})) : [];
-  A.forEach(a=>{ if(a.plan && !_plans.some(p=>p.key===a.plan)) _plans.push({key:a.plan,name:a.plan}); });
-  const _planRev=_plans.map((p,i)=>({name:p.name,key:p.key,rev:_planRevMap[p.key]||0,color:_palette[i%_palette.length]})).sort((x,y)=>y.rev-x.rev);
-  const _planMax=Math.max(..._planRev.map(x=>x.rev),1);
-  const _topPlan=_planRev[0]||null;
-  const leaders=[...A].sort((x,y)=>y.mrr-x.mrr);
-  const verts={}; A.forEach(a=>{verts[a.vertical]=(verts[a.vertical]||0)+a.mrr;});
-  const vMax=Math.max(...Object.values(verts),1);
-  const _S=(window.PLATFORM_SETTINGS)||{};
-  const _MON3=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
-  const _snaps=(window.PLATFORM_SNAPSHOTS)||[];
-  let trendV, trendL, trendReal=false;
-  if(_snaps.length>=2){ trendReal=true; trendV=_snaps.map(s=>Math.round((s.mrr||0)/1e5)/10); trendL=_snaps.map(s=>{ const d=new Date(s.period); return _MON3[d.getMonth()]||''; }); }
-  else { trendV=[Math.round(totMrr/1e5)/10]; trendL=['сейчас']; }
-  document.getElementById('content').innerHTML=`
-  <div class="ph"><div><div class="eyebrow">Платформа · аналитика</div><h1>Аналитика платформы</h1></div>
-    <button class="btn-add" onclick="exportAgencies()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Экспорт</button></div>
-  <div style="margin:-2px 0 14px;font-size:13.5px;color:var(--txt-3);line-height:1.5;max-width:980px">Операционные суммы — <b style="color:var(--txt-2)">MRR, ARPA, медиана, доли тарифов</b> — считаются из ваших агентств (замороженные исключены). «MRR платформы» здесь — регулярный доход <b style="color:var(--txt-2)">под управлением</b> агентств, а не выручка DETROYD по подпискам. Метрики динамики (рост, конверсия, NRR, прогноз, воронка) помечены <b style="color:var(--txt-2)">«план»</b> — это ориентиры, для них нужна история.</div>
-  <div class="kpis" style="grid-template-columns:repeat(6,1fr)">
-    <div class="kpi"><div class="l">MRR платформы</div><div class="v num" style="color:var(--accent)">${M(totMrr)}<span class="u">сум</span></div><div class="sub">${(function(){ if(_snaps.length>=2){ const a=_snaps[_snaps.length-2].mrr||0,b=totMrr; if(a>0){ const d=Math.round((b/a-1)*100); return (d>=0?'+':'')+d+'% м/м'; } } return 'под управлением'; })()}</div><div class="kfoot">${paying} платящих · ${trial} триал</div></div>
-    <div class="kpi"><div class="l">ARPA</div><div class="v num">${M(arpa)}<span class="u">сум</span></div><div class="sub">на платящее агентство</div><div class="kfoot">медиана: ${M(medMrr)}</div></div>
-    <div class="kpi"><div class="l">Платящих</div><div class="v num">${paying}<span class="u">/${A.length}</span></div><div class="sub">${A.length?Math.round(paying/A.length*100):0}% базы</div><div class="kfoot">${trial} триал · ${susp} заморож.</div></div>
-    <div class="kpi"><div class="l">Клиентов всего</div><div class="v num">${clients}</div><div class="sub">по агентствам</div><div class="kfoot">${projects} проектов</div></div>
-    <div class="kpi"><div class="l">Конверсия триала</div><div class="v num" style="color:var(--pos)">${(_S.trial_conv_target!=null?_S.trial_conv_target:50)}<span class="u">%</span></div><div class="sub">цель · задаётся в настройках</div><div class="kfoot">факт: ${trial} на триале</div></div>
-    <div class="kpi"><div class="l">NRR</div><div class="v num" style="color:var(--pos)">${(_S.nrr_target!=null?_S.nrr_target:108)}<span class="u">%</span></div><div class="sub">цель · задаётся в настройках</div><div class="kfoot pos">расширение > отток</div></div>
-  </div>
-  <div class="row2" style="margin-top:16px">
-    <div class="card"><div class="card-h"><div class="t">Рост MRR платформы</div><div class="c">сум${trendReal?' · '+trendV.length+' мес':' · история копится'}</div></div><div class="card-body">${trendReal?svgLine(trendV,trendL)+`<div style="text-align:center;font-size:13px;color:var(--pos);margin-top:6px">↑ +${Math.round((trendV[trendV.length-1]/trendV[0]-1)*100)}% за период</div>`:`<div style="text-align:center;padding:26px 0"><div class="num" style="font-size:30px;color:var(--accent)">${M(totMrr)} <span style="font-size:15px;color:var(--txt-3)">сум</span></div><div style="font-size:12.5px;color:var(--txt-3);margin-top:8px">Тренд появится со второго месячного снимка</div></div>`}</div></div>
-    <div class="card"><div class="card-h"><div class="t">MRR по тарифам</div></div><div class="card-body">
-      ${_planRev.map(p=>`<div style="margin-top:14px">
-        <div style="display:flex;justify-content:space-between;font-size:14px"><span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:2px;background:${p.color}"></span>${_ddH(p.name)}</span><span class="num">${p.rev?M(p.rev)+' сум':'0 сум'}</span></div>
-        <div style="height:7px;background:var(--bg-3);border-radius:4px;overflow:hidden;margin-top:7px"><div class="bf" style="width:${p.rev/_planMax*100}%;height:100%;background:${p.color};border-radius:4px"></div></div>
-      </div>`).join('')}
-      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-size:13.5px"><span style="color:var(--txt-3)">${_topPlan?_ddH(_topPlan.name)+' даёт':'Ведущий тариф'}</span><span class="num" style="color:var(--accent)">${(_topPlan&&totMrr)?Math.round(_topPlan.rev/totMrr*100):0}% выручки</span></div>
-    </div></div>
-  </div>
-  <div class="card" style="margin-top:16px"><div class="card-h"><div class="t">Лидеры по выручке</div><div class="c">${A.length} агентств</div></div>
-    <table><thead><tr><th style="width:42px">#</th><th>Агентство</th><th>Ниша</th><th>Тариф</th><th>MRR</th><th>Проекты</th><th>Доля</th></tr></thead>
-    <tbody>${leaders.map((a,i)=>`<tr>
-      <td><div class="lead-rank ${i<3?'top':''}">${i+1}</div></td>
-      <td><div class="ag-name"><span class="ag-dot" style="background:${a.accent}"></span><div><div class="nm">${escH(a.name)}</div><div class="sl" style="font-family:var(--font)">${escH(a.slug)}.triada.app</div></div></div></td>
-      <td style="color:var(--txt-3)">${escH(a.vertical)}</td>
-      <td><span class="badge b-mut" style="text-transform:uppercase;font-size:11.5px">${a.plan}</span></td>
-      <td class="num">${a.mrr?M(a.mrr)+' сум':'—'}</td>
-      <td class="num">${a.projects}</td>
-      <td><div class="eff"><span style="color:var(--txt-2)">${totMrr?Math.round(a.mrr/totMrr*100):0}%</span><div class="bar"><i style="width:${totMrr?a.mrr/totMrr*100:0}%;background:${a.accent}"></i></div></div></td>
-    </tr>`).join('')}</tbody></table>
-  </div>
-  <div class="row2" style="margin-top:16px;grid-template-columns:1fr 1fr">
-    <div class="card"><div class="card-h"><div class="t">Выручка по вертикалям</div></div><div class="card-body">
-      ${Object.entries(verts).sort((a,b)=>b[1]-a[1]).map(([v,m])=>`<div style="margin-top:13px">
-        <div style="display:flex;justify-content:space-between;font-size:14px"><span>${v}</span><span class="num">${m?M(m)+' сум':'—'}</span></div>
-        <div style="height:6px;background:var(--bg-3);border-radius:4px;overflow:hidden;margin-top:6px"><div class="bf" style="width:${m/vMax*100}%;height:100%;background:var(--accent);border-radius:4px"></div></div>
-      </div>`).join('')}
-    </div></div>
-    <div class="card"><div class="card-h"><div class="t">Воронка платформы <span class="c" style="color:var(--txt-3)">иллюстрация</span></div></div><div class="card-body">
-      ${[{l:'Демо-запросы · цель',v:(_S.demo_month!=null?_S.demo_month:48),c:'var(--txt-2)'},{l:'Активировано · цель',v:(_S.activated_month!=null?_S.activated_month:12),c:'#8A8FFF'},{l:'На триале · факт',v:trial,c:'var(--warn)'},{l:'Платящих · факт',v:paying,c:'var(--accent)'},{l:'Расширение (апсейл)',v:0,c:'var(--pos)'}].map((s,i,arr)=>`<div style="margin-top:12px">
-        <div style="display:flex;justify-content:space-between;font-size:14px"><span>${s.l}</span><span class="num">${s.v}</span></div>
-        <div style="height:8px;background:var(--bg-3);border-radius:4px;overflow:hidden;margin-top:6px"><div class="bf" style="width:${s.v/arr[0].v*100}%;height:100%;background:${s.c};border-radius:4px"></div></div>
-      </div>`).join('')}
-      <div style="margin-top:16px;padding-top:13px;border-top:1px solid var(--line);font-size:13px;color:var(--txt-3)">Демо → платящий: <b style="color:var(--accent)">${(_S.demo_month?Math.round(paying/_S.demo_month*100):Math.round(paying/48*100))}%</b> · демо — цель из настроек</div>
-    </div></div>
-  </div>`;
 }
 /* ═══════════ СПРАВОЧНИКИ РАСХОДОВ (уровень агентства, настраиваются раз) ═══════════
    Роли сотрудников со ставками и единицами расчёта + категории прочих расходов.
@@ -18601,9 +18556,6 @@ function renderSettings(){
   <div class="card" style="margin-top:16px"><div class="card-h"><div class="t">Обучение · ссылки по модулям</div><div class="c">кнопка «Обучение» в кабинете агентства ведёт сюда</div></div><div class="card-body">
     <div class="tl-grid">${_tlKeys().map(k=>`<label class="tl-row"><span class="tl-nm">${escH(AG_MODULES[k])}</span><input class="set-inp tl-inp" id="set-tl-${k}" value="${_ddA((S.training_links&&S.training_links[k])||'')}" placeholder="https://…"></label>`).join('')}</div>
   </div></div>
-  <div class="card" style="margin-top:16px"><div class="card-h"><div class="t">Цели</div><div class="c">ориентир для блока «Удержание» на Обзоре</div></div><div class="card-body">
-    <div class="set-row"><div class="si"><div class="t">Цель NRR, %</div><div class="d">Сколько выручки от прошлых клиентов должно сохраниться через месяц</div></div><input class="set-inp" id="set-nrr" style="width:120px" inputmode="numeric" value="${_ddA(S.nrr_target!=null?S.nrr_target:108)}"></div>
-  </div></div>
   <div class="card" style="margin-top:16px"><div class="card-h"><div class="t">Данные</div></div><div class="card-body">
     <div class="set-row"><div class="si"><div class="t">Выгрузка в CSV</div><div class="d">Открывается в Excel и Google Таблицах</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn-ghost" style="padding:7px 13px;font-size:var(--fs-2)" onclick="gxExportCsv('agencies')">Агентства</button>
@@ -18621,7 +18573,6 @@ function saveSettings(){
     support_url:(_v('set-supporturl')||'').trim(),
     login_demo_enabled:tg('set-logindemo')
   };
-  { const n=Number(String(_v('set-nrr')||'').replace(/[^\d]/g,'')); if(n>0 && n<=500) patch.nrr_target=n; }
   { const _tl={}; _tlKeys().forEach(function(k){ const v=(_v('set-tl-'+k)||'').trim(); if(v)_tl[k]=v; }); patch.training_links=_tl; }
   // страница входа читает LOGIN_LINKS — обновляем сразу, чтобы не ждать перезагрузки
   window.LOGIN_LINKS=Object.assign({}, window.LOGIN_LINKS||{}, {about_url:patch.about_url||null, support_url:patch.support_url||null, demo_enabled:patch.login_demo_enabled!==false});
@@ -25995,6 +25946,98 @@ async function abRpc(fn,args,done){
   if(a){ await abRender(a);
     const on=document.querySelector('#nav-general .nav-i.on');           // экран под карточкой — тот, где её открыли
     if(on && on.dataset.gm && typeof window.genNav==='function'){ const sy=window.scrollY; await window.genNav(on.dataset.gm); window.scrollTo(0,sy); } }
+}
+
+/* ═══ Генеральный кабинет · обзор ═══
+   Главная администратора — на настоящих деньгах, а не на оценках: поступления берутся из подтверждённых заказов,
+   сумы и доллары считаются отдельно, свои кабинеты (is_own) в выручку не идут. «Платит» — работает и оплачено
+   хотя бы по сегодня. Ниже — что сделать сегодня: чеки на проверке, продления в ближайшие 7 дней, просрочка, заморозка.
+   Раньше здесь были NRR, Quick Ratio, HHI и матрица портфеля по ручным срезам — при трёх клиентах они ничего не значили. */
+const GV = { ag:null, orders:null, at:0 };
+const GV_MON=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+/* дни и суммы — общие помощники раздела «оплата агентства» (abToday, abDay, abDiff — по Ташкенту) и buNum */
+const gvSum=(n,ccy)=>buNum(n,ccy==='USD'?'USD':'UZS');
+async function gvLoad(force){
+  if(!force && GV.ag && Date.now()-GV.at<60000) return;
+  const SB=window.SB, since=new Date(Date.now()-200*864e5).toISOString();
+  GV.at=Date.now();
+  if(!(window.LIVE && SB && SB.from)){ GV.ag=null; GV.orders=[]; return; }
+  try{
+    const [a,o]=await Promise.all([
+      SB.from('agencies').select('id,paid_until,is_own,status'),
+      SB.from('orders').select('id,created_at,confirmed_at,agency_id,renew_agency_id,ag_name,tariff_key,tariff_name,months,currency,base_amount,status')
+        .in('status',['provisioned','receipt']).gte('created_at',since).order('created_at',{ascending:false}).limit(2000)
+    ]);
+    GV.ag=(a&&!a.error&&a.data)||null; GV.orders=(o&&!o.error&&o.data)||[];
+  }catch(_){ GV.ag=null; GV.orders=[]; }
+}
+function gvModel(){
+  const today=abToday(), ym=today.slice(0,7);
+  const rows={}; (GV.ag||[]).forEach(r=>{ rows[r.id]=r; });
+  const AG=(typeof AGENCIES!=='undefined'?AGENCIES:[]).map(a=>{ const r=rows[a.id]||{};
+    return { id:a.id, name:a.name, plan:a.plan, status:r.status||a.status, own:r.is_own!=null?!!r.is_own:!!a.isOwn, until:r.paid_until||null }; });
+  const byId={}; AG.forEach(a=>{ byId[a.id]=a; });
+  const ownO=o=>{ const a=byId[o.renew_agency_id||o.agency_id]; return !!(a&&a.own); };
+  const cl=AG.filter(a=>!a.own), clPaid=cl.filter(a=>a.status!=='trial');
+  const paying=cl.filter(a=>a.status==='active' && a.until && abDiff(a.until)>=0);
+  const soon=cl.filter(a=>a.status==='active' && a.until && abDiff(a.until)>=0 && abDiff(a.until)<=7).sort((x,y)=>x.until.localeCompare(y.until));
+  const late=cl.filter(a=>a.status==='active' && a.until && abDiff(a.until)<0);
+  const frozen=cl.filter(a=>a.status==='suspended');
+  const trial=cl.filter(a=>a.status==='trial');
+  const noTerm=cl.filter(a=>a.status==='active' && !a.until);           // работает, а срок оплаты не задан — не «платит» и не «просрочено»
+  const done=(GV.orders||[]).filter(o=>o.status==='provisioned' && !ownO(o));
+  const wait=(GV.orders||[]).filter(o=>o.status==='receipt');
+  const sum=(L,c)=>L.filter(o=>(o.currency||'UZS')===c).reduce((s,o)=>s+Number(o.base_amount||0),0);
+  const inMonth=done.filter(o=>abDay(o.confirmed_at||o.created_at).slice(0,7)===ym);
+  /* последние 6 месяцев, включая текущий */
+  const months=[]; { const [y,m]=ym.split('-').map(Number); for(let i=5;i>=0;i--){ const d=new Date(Date.UTC(y,m-1-i,1)); months.push(d.toISOString().slice(0,7)); } }
+  const series=months.map(k=>{ const L=done.filter(o=>abDay(o.confirmed_at||o.created_at).slice(0,7)===k); return { k, uzs:sum(L,'UZS'), usd:sum(L,'USD') }; });
+  return { today, AG, cl, clPaid, paying, soon, late, frozen, trial, noTerm, wait, own:AG.filter(a=>a.own),
+    uzs:sum(inMonth,'UZS'), usd:sum(inMonth,'USD'), nMonth:inMonth.length, waitUsd:sum(wait,'USD'), waitUzs:sum(wait,'UZS'), series, live:!!GV.ag };
+}
+async function gvRender(){
+  const host=document.getElementById('content'); if(!host) return;
+  if(!GV.ag) host.innerHTML='<div class="cc-empty"><div class="ttl">Загружаем обзор…</div></div>';
+  await gvLoad();
+  const on=document.querySelector('#nav-general .nav-i.on');
+  if(on && on.dataset.gm!=='pulse') return;                              // пока грузили, открыли другой раздел
+  const M=gvModel();
+  const pl=(n,a,b,c)=>{ const k=n%10,h=n%100; return n+' '+(k===1&&h!==11?a:k>=2&&k<=4&&(h<12||h>14)?b:c); };
+  const todo=[];
+  M.wait.forEach(o=>todo.push({t:'warn', h:'Подтвердить оплату '+(o.ag_name||'агентства'), s:gvSum(o.base_amount,o.currency||'UZS')+((o.currency||'UZS')==='USD'?'':' сум')+' · '+(o.tariff_name||o.tariff_key||'')+' · '+(Number(o.months)||1)+' мес', b:'Проверить', go:"genNav('payments')", pri:1}));
+  M.soon.forEach(a=>{ const d=abDiff(a.until); todo.push({t:'acc', h:a.name+' — оплата заканчивается '+(d===0?'сегодня':'через '+pl(d,'день','дня','дней')), s:'оплачено до '+a.until.slice(8,10)+'.'+a.until.slice(5,7), b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}); });
+  M.late.forEach(a=>todo.push({t:'neg', h:a.name+' — оплата просрочена на '+pl(-abDiff(a.until),'день','дня','дней'), s:'работает без оплаты: продлите или заморозьте', b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}));
+  M.noTerm.forEach(a=>todo.push({t:'mut', h:a.name+' — срок оплаты не задан', s:'работает, но не видно, до какого дня оплачено: поставьте дату', b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}));
+  M.frozen.forEach(a=>todo.push({t:'mut', h:a.name+' заморожен'+(a.until?' · оплата кончилась '+a.until.slice(8,10)+'.'+a.until.slice(5,7):''), s:'разморозится сам, когда подтвердите оплату', b:'Открыть', go:"openDrawer('"+_ddJ(String(a.id))+"')"}));
+  const TC={warn:'var(--warn)',acc:'var(--accent)',neg:'var(--neg)',mut:'var(--txt-3)'};
+  const max=Math.max(1,...M.series.map(x=>x.uzs));
+  const bar=(x,i)=>`<div class="gv-col"><span class="gv-v">${x.uzs?escH(gvSum(x.uzs/1000,'UZS')):'0'}</span><i style="height:${Math.round(x.uzs/max*70)}%;${i===5?'background:var(--accent)':''}"></i><span class="gv-m">${GV_MON[Number(x.k.slice(5,7))-1]}</span>${x.usd?`<span class="gv-u">${escH(gvSum(x.usd,'USD'))}</span>`:''}</div>`;
+  const seg=(n,c,l)=>n?`<span style="flex:${n};background:${c}" title="${l}: ${n}"></span>`:'';
+  host.innerHTML=`
+  <div class="ph"><div><div class="eyebrow">Платформа · обзор</div><h1>Обзор</h1></div></div>
+  ${M.live?'':'<div class="gv-note">Демо-режим: деньги и сроки оплаты видны в рабочем кабинете.</div>'}
+  <div class="gv-tiles">
+    <div class="gv-tile"><div class="gv-l">Поступило в этом месяце</div><div class="gv-n num">${escH(gvSum(M.uzs,'UZS'))}<span>сум</span></div>
+      <div class="gv-s"><b class="num">${escH(gvSum(M.usd,'USD'))}</b> · ${pl(M.nMonth,'оплата','оплаты','оплат')}</div><div class="gv-f">только клиенты, без своих кабинетов</div></div>
+    <div class="gv-tile"><div class="gv-l">Платят сейчас</div><div class="gv-n num">${M.paying.length}<span>из ${M.clPaid.length}</span></div>
+      <div class="gv-f">${M.own.length?pl(M.own.length,'свой кабинет','своих кабинета','своих кабинетов')+' · ':''}${M.frozen.length} заморожено · ${M.trial.length} на триале</div></div>
+    <div class="gv-tile${M.soon.length?' is-acc':''}"><div class="gv-l">Продления за 7 дней</div><div class="gv-n num">${M.soon.length}</div>
+      <div class="gv-f">${M.soon.length?escH(M.soon.slice(0,2).map(a=>a.name).join(', ')):'никто не заканчивается'}</div></div>
+    <div class="gv-tile${M.wait.length?' is-warn':''}"><div class="gv-l">Ждут подтверждения</div><div class="gv-n num">${M.wait.length}</div>
+      <div class="gv-f">${M.wait.length?[M.waitUzs?escH(gvSum(M.waitUzs,'UZS'))+' сум':'',M.waitUsd?escH(gvSum(M.waitUsd,'USD')):''].filter(Boolean).join(' · '):'чеков нет'}</div></div>
+  </div>
+  <div class="gv-row">
+    <section class="card gv-todo"><div class="card-h"><div class="t">Сделать сегодня</div><div class="c">${todo.length}</div></div><div class="card-body">
+      ${todo.length?todo.slice(0,8).map(x=>`<div class="gv-it"><i style="background:${TC[x.t]}"></i><div class="gv-tx"><div class="gv-h">${escH(x.h)}</div><div class="gv-sub">${escH(x.s)}</div></div><button class="${x.pri?'btn-add':'btn-ghost'} gv-b" onclick="${x.go}">${x.b}</button></div>`).join('')+(todo.length>8?`<div class="gv-empty">и ещё ${todo.length-8} — в «Агентствах» и «Платежах»</div>`:''):'<div class="gv-empty">Всё спокойно: чеков нет, продлений на этой неделе нет.</div>'}
+    </div></section>
+    <section class="card"><div class="card-h"><div class="t">Поступления по месяцам</div><div class="c">тыс. сум · доллары отдельно</div></div><div class="card-body">
+      <div class="gv-chart">${M.series.map(bar).join('')}</div>
+    </div></section>
+  </div>
+  <section class="card" style="margin-top:16px"><div class="card-h"><div class="t">Агентства</div><div class="c"><a href="#" onclick="event.preventDefault();genNav('agencies')">все агентства →</a></div></div><div class="card-body">
+    <div class="gv-split">${seg(M.paying.length,'var(--pos)','платят')}${seg(M.late.length,'var(--warn)','просрочено')}${seg(M.frozen.length,'var(--neg)','заморожено')}${seg(M.trial.length,'var(--violet)','триал')}${seg(M.noTerm.length,'var(--txt-3)','без срока оплаты')}${seg(M.own.length,'var(--bg-3)','свои')}</div>
+    <div class="gv-leg"><span><b style="color:var(--pos)">${M.paying.length}</b> платят</span><span><b style="color:var(--warn)">${M.late.length}</b> просрочено</span><span><b style="color:var(--neg)">${M.frozen.length}</b> заморожено</span><span><b style="color:var(--violet)">${M.trial.length}</b> на триале</span>${M.noTerm.length?`<span><b>${M.noTerm.length}</b> без срока оплаты</span>`:''}<span><b>${M.own.length}</b> свои кабинеты</span></div>
+  </div></section>`;
 }
 
 /* ═══ Полный экран: Esc сначала закрывает окно ═══
@@ -67557,7 +67600,8 @@ window.ccUpgrade = async (id, key) => {
   if(window.tUpdateAgency) await window.tUpdateAgency(id, {plan:key});
   ccRefresh();
 };
-function ccRefresh(){ S.loaded=false; _medPC=null; if(typeof pd2Close==='function') pd2Close(); renderPulse(); }
+function ccRefresh(){ S.loaded=false; _medPC=null; GV.at=0; if(typeof pd2Close==='function') pd2Close();
+  const on=document.querySelector('#nav-general .nav-i.on'); window.genNav(on&&on.dataset.gm?on.dataset.gm:'pulse'); }
 
 /* ─────────────────────────── 10. Drill-down ───────────────────────────
    Ни одна цифра не должна быть тупиком: клик → список → действие */
@@ -67645,109 +67689,6 @@ window.ccDrillBridge = k => {
 };
 
 /* ─────────────────────────── 11. ПУЛЬС — главный экран ─────────────────────────── */
-function renderPulse(){
-  const host = document.getElementById('content');
-  if(!host) return;
-  keepRaw(); _medPC=null;
-
-  const E   = economics();
-  const R   = risk();
-  const U   = upsell();
-  const P   = portfolio();
-  const B   = bridge();
-  const RET = retention();
-  const CN  = concentration();
-  const ST  = staleTrials();
-  const DK  = dark();
-  const ZB  = zombies();
-
-  const onlineAg = A_().filter(a=>N(a.online)>0).length;
-  const onlineUs = A_().reduce((s,a)=>s+N(a.online),0);
-
-  /* тренд собственной выручки — из agency_snapshots, иначе не рисуем */
-  let trend=[];
-  if(S.snaps && S.snaps.length){
-    trend = periods().map(p=>Object.values(byPeriod(p)).reduce((s,r)=>s+N(r.own_mrr),0));
-  }
-  const netCol = B.ok ? (B.net>=0?'var(--pos)':'var(--neg)') : 'var(--txt)';
-
-  host.innerHTML = `
-  <div class="ph">
-    <div><div class="eyebrow">Платформа · командный центр</div><h1>Обзор DETROYD</h1>
-      <div class="s">Слева направо: сколько зарабатываю · куда движется · что теряю · где следующий рубль.</div></div>
-    <button class="btn-add" onclick="ccSnapshot()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Снять срез</button>
-  </div>
-
-  <div class="cc-sub">
-    <b>Выручка DETROYD</b> — сумма цен тарифов активных агентств. Это ваши деньги.
-    <b>MRR под управлением</b> — деньги клиентов агентств; они проходят мимо вас и показаны отдельно.
-    Всё, что нельзя посчитать по данным, помечено ${TAG.none} — а не выдумано.
-  </div>
-  <div class="cc-tiles">
-
-    <div class="cc-tile gold mute">
-      <div class="l"><span class="cc-dot" style="background:var(--accent)"></span>Выручка платформы</div>
-      <div class="v num" style="color:var(--accent)">${K(E.arr)}<span class="u">сум / год</span></div>
-      <div class="s">${K(E.own)} сум в месяц</div>
-      <div class="f">${E.paying} платящих · ARPA ${K(E.arpa)}${E.unknown?` · <span style="color:var(--warn)">${E.unknown} без суммы договора</span>`:''}</div>
-      ${trend.length>1?sparkline(trend,'#37E6C8'):''}
-    </div>
-
-    <div class="cc-tile ${B.ok?'':'mute'}" ${B.ok?'onclick="ccDrillBridge(\'neu\')"':''}>
-      <div class="l">Net New MRR ${B.ok?'':TAG.none}</div>
-      ${B.ok
-        ? `<div class="v num" style="color:${netCol}">${B.net>=0?'+':''}${K(B.net)}<span class="u">сум/мес</span></div>
-           <div class="s">${B.prv} → ${B.cur}</div>
-           <div class="f">Quick Ratio: ${B.qr===null?'<span style="color:var(--pos)">потерь нет</span>':`<b style="color:${B.qr>=4?'var(--pos)':B.qr>=1?'var(--warn)':'var(--neg)'}">${B.qr.toFixed(1)}</b> ${B.qr>=4?'· здорово':B.qr>=1?'· растём медленно':'· теряем быстрее, чем растём'}`}</div>`
-        : `<div class="v num" style="color:var(--txt-3)">—</div>
-           <div class="s">нужна история по агентствам</div>
-           <div class="f">${S.snapsState==='no_table'?'применить 01_migrations.sql':'копится: '+(B.have||0)+' из 2 снимков'}</div>`}
-    </div>
-
-    <div class="cc-tile ${R.total?'alarm':''}" onclick="ccDrillRisk()">
-      <div class="l"><span class="cc-dot" style="background:var(--neg)"></span>Деньги под угрозой</div>
-      <div class="v num" style="color:${R.total?'var(--neg)':'var(--txt-3)'}">${R.total?K(R.total):'0'}<span class="u">сум/мес</span></div>
-      <div class="s">${R.list.length} агентств · Health &lt; ${RISK_TH}</div>
-      <div class="f">${DK.length} молчат &gt;14 дн · ${ZB.length} без проектов</div>
-    </div>
-
-    <div class="cc-tile ${U.total?'gold':''}" onclick="ccDrillUpsell()">
-      <div class="l"><span class="cc-dot" style="background:var(--accent)"></span>Потенциал апгрейда</div>
-      <div class="v num" style="color:${U.total?'var(--accent)':'var(--txt-3)'}">${U.total?'+'+K(U.total):'0'}<span class="u">сум/мес</span></div>
-      <div class="s">${U.list.length} упёрлись в лимит тарифа</div>
-      <div class="f">${U.total&&E.own?'+'+pctOf(U.total,E.own)+'% к выручке':'кандидатов нет'}${U.contractCnt?` · <span style="color:var(--warn)">${U.contractCnt} по договору</span>`:''}</div>
-    </div>
-
-    <div class="cc-tile mute">
-      <div class="l"><span class="cc-dot" style="background:${onlineUs?'var(--pos)':'var(--txt-3)'}"></span>Живёт сейчас</div>
-      <div class="v num">${onlineAg}<span class="u">/ ${E.total}</span></div>
-      <div class="s">${onlineUs?onlineUs+' человек в системе':'никого онлайн'}</div>
-      <div class="f">${E.trial} триал · ${E.susp} заморожено</div>
-    </div>
-  </div>
-  <div class="row2">
-    <div class="card">
-      <div class="card-h"><div class="t">MRR-мост ${TAG.fact}</div><div class="c">${B.ok?B.prv+' → '+B.cur:'—'}</div></div>
-      <div class="card-body">${B.ok ? waterfall(B) : emptyBlock(B.why, 'отток, расширение и Net New MRR', B.have)}</div>
-    </div>
-    <div class="card">
-      <div class="card-h"><div class="t">Матрица портфеля</div><div class="c">${P.pts.length} агентств</div></div>
-      <div class="card-body" style="padding-top:4px">${matrix(P)}</div>
-    </div>
-  </div>
-  ${actionTable(R, ST, U, DK)}
-  <div class="row2" style="margin-top:16px">
-    <div class="card">
-      <div class="card-h"><div class="t">Удержание выручки</div><div class="c">${RET.ok?'когорта '+RET.prv:'—'}</div></div>
-      <div class="card-body">${RET.ok ? retentionBlock(RET) : emptyBlock(RET.why, 'NRR, GRR и отток', RET.have)}</div>
-    </div>
-    <div class="card">
-      <div class="card-h"><div class="t">Концентрация и монетизация ${TAG.fact}</div></div>
-      <div class="card-body">${concBlock(CN, E)}</div>
-    </div>
-  </div>`;
-}
 
 /* ── Водопад MRR ── */
 function waterfall(b){
@@ -67934,7 +67875,7 @@ window.ccSnapshot = async () => {
     /* и собственную выручку — в общий снимок */
     try{ await SB.from('platform_snapshots').update({ own_mrr: economics().own }).eq('period', period); }catch(_){}
     say('Срез за '+period+' сохранён · '+rows.length+' агентств');
-    S.loaded=false; await loadExtra(true); renderPulse();
+    S.loaded=false; await loadExtra(true); ccRefresh();
   }catch(e){
     say(/relation|does not exist|schema cache/i.test(e.message||'')
       ? 'Нужна таблица agency_snapshots — примени 01_migrations.sql'
@@ -68015,105 +67956,9 @@ window.renderGeneral = function(){
 };
 
 /* ─────────────────────────── 14. Аналитика — экономика без вранья ─────────────────────────── */
-window.renderAnalytics = function(){
-  const host=document.getElementById('content'); if(!host) return;
-  if(typeof agEnrichMrr==='function') agEnrichMrr();
-  keepRaw(); _medPC=null;
-
-  const E=economics(), B=bridge(), RET=retention(), CN=concentration(), U=upsell(), DS=downsell();
-  const A=A_();
-
-  /* выручка по тарифам — по СОБСТВЕННЫМ деньгам */
-  const pal=['#37E6C8','#8A8FFF','#43D88C','#6AA9FF','#E3B567','#F0785C'];
-  const byPlan={};
-  A.forEach(a=>{ const o=ownMrr(a); if(o>0) byPlan[a.plan]=(byPlan[a.plan]||0)+o; });
-  const plans=Object.entries(byPlan).map(([k,v],i)=>{
-    const t=T_().find(x=>x.key===k);
-    return {k, name:t?t.name:k, v, c:pal[i%pal.length]};
-  }).sort((x,y)=>y.v-x.v);
-  const pMax=Math.max(...plans.map(p=>p.v),1);
-
-  /* вертикали — тоже по нашим деньгам */
-  const verts={};
-  A.forEach(a=>{ const o=ownMrr(a); if(o>0) verts[a.vertical||'—']=(verts[a.vertical||'—']||0)+o; });
-  const vList=Object.entries(verts).sort((x,y)=>y[1]-x[1]);
-  const vMax=Math.max(...vList.map(v=>v[1]),1);
-
-  host.innerHTML=`
-  <div class="ph"><div><div class="eyebrow">Платформа · экономика</div><h1>Экономика платформы</h1></div>
-    <button class="btn-add" onclick="exportAgencies()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Экспорт</button></div>
-
-  <div class="cc-sub">
-    Здесь только собственные деньги DETROYD — сумма цен тарифов активных агентств.
-    <b>MRR под управлением</b> (${K(E.managed)} сум) — это выручка агентств от их клиентов, она не ваша и вынесена в take rate.
-    ${E.unknown?`<b style="color:var(--warn)">${E.unknown} агентств на тарифе «по договору» без суммы</b> — их выручка не учтена. Задайте <code>agencies.contract_mrr</code>.`:''}
-  </div>
-
-  <div class="cc-tiles" style="grid-template-columns:repeat(4,1fr)">
-    <div class="cc-tile gold mute"><div class="l">ARR ${TAG.fact}</div>
-      <div class="v num" style="color:var(--accent)">${K(E.arr)}<span class="u">сум</span></div>
-      <div class="s">${K(E.own)} сум/мес</div><div class="f">${E.paying} платящих агентств</div></div>
-    <div class="cc-tile mute"><div class="l">ARPA ${TAG.fact}</div>
-      <div class="v num">${K(E.arpa)}<span class="u">сум</span></div>
-      <div class="s">на платящее агентство</div><div class="f">${E.total?pctOf(E.paying,E.total):0}% базы платит</div></div>
-    <div class="cc-tile mute"><div class="l">Take rate ${TAG.fact}</div>
-      <div class="v num">${E.takeRate===null?'—':E.takeRate.toFixed(1).replace('.',',')}<span class="u">%</span></div>
-      <div class="s">от денег под управлением</div><div class="f">рычаг ценообразования</div></div>
-    <div class="cc-tile ${B.ok?'':'mute'}"><div class="l">Quick Ratio ${B.ok?TAG.fact:TAG.none}</div>
-      <div class="v num" style="color:${B.ok&&B.qr!==null?(B.qr>=4?'var(--pos)':B.qr>=1?'var(--warn)':'var(--neg)'):'var(--txt-3)'}">${B.ok?(B.qr===null?'∞':B.qr.toFixed(1)):'—'}</div>
-      <div class="s">${B.ok?'рост ÷ потери':'нужна история'}</div><div class="f">здоровый SaaS &gt; 4</div></div>
-  </div>
-
-  <div class="row2" style="margin-top:16px">
-    <div class="card"><div class="card-h"><div class="t">MRR-мост ${TAG.fact}</div><div class="c">${B.ok?B.prv+' → '+B.cur:'—'}</div></div>
-      <div class="card-body">${B.ok?waterfall(B):emptyBlock(B.why,'отток и расширение',B.have)}</div></div>
-    <div class="card"><div class="card-h"><div class="t">Удержание</div></div>
-      <div class="card-body">${RET.ok?retentionBlock(RET):emptyBlock(RET.why,'NRR и GRR',RET.have)}</div></div>
-  </div>
-
-  <div class="row2" style="margin-top:16px">
-    <div class="card"><div class="card-h"><div class="t">Наша выручка по тарифам ${TAG.fact}</div></div><div class="card-body">
-      ${plans.length?plans.map(p=>`<div style="margin-top:13px">
-        <div style="display:flex;justify-content:space-between;font-size:14px">
-          <span style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:2px;background:${p.c}"></span>${esc(p.name)}</span>
-          <span class="num">${money(p.v)}</span></div>
-        <div style="height:7px;background:var(--bg-3);border-radius:4px;overflow:hidden;margin-top:7px">
-          <div class="bf" style="width:${p.v/pMax*100}%;height:100%;background:${p.c};border-radius:4px"></div></div>
-      </div>`).join('')+`<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-size:13.5px">
-        <span style="color:var(--txt-3)">${esc(plans[0].name)} даёт</span>
-        <span class="num" style="color:var(--accent)">${pctOf(plans[0].v,E.own)}% выручки</span></div>`
-      :'<div class="cc-empty"><div class="ttl">Платящих агентств нет</div><div class="sub">Все на триале или заморожены.</div></div>'}
-    </div></div>
-    <div class="card"><div class="card-h"><div class="t">Концентрация ${TAG.fact}</div></div>
-      <div class="card-body">${concBlock(CN,E)}</div></div>
-  </div>
-
-  <div class="row2" style="margin-top:16px">
-    <div class="card"><div class="card-h"><div class="t">Наша выручка по вертикалям ${TAG.fact}</div></div><div class="card-body">
-      ${vList.length?vList.map(([v,m])=>`<div style="margin-top:13px">
-        <div style="display:flex;justify-content:space-between;font-size:14px"><span>${esc(v)}</span><span class="num">${money(m)}</span></div>
-        <div style="height:6px;background:var(--bg-3);border-radius:4px;overflow:hidden;margin-top:6px">
-          <div class="bf" style="width:${m/vMax*100}%;height:100%;background:var(--accent);border-radius:4px"></div></div>
-      </div>`).join(''):'<div class="cc-empty"><div class="ttl">Нет данных</div></div>'}
-    </div></div>
-    <div class="card"><div class="card-h"><div class="t">Ценовое давление ${TAG.fact}</div><div class="c">апсейл и переплата</div></div><div class="card-body">
-      <div class="cc-kv"><span class="k"><span class="cc-dot" style="background:var(--accent)"></span>Упёрлись в лимит (≥80%)</span>
-        <span class="vv" style="color:var(--accent)">${U.list.length} · +${K(U.total)} сум/мес${U.contractCnt?' + '+U.contractCnt+' догов.':''}</span></div>
-      <div class="cc-kv"><span class="k"><span class="cc-dot" style="background:var(--warn)"></span>Переплачивают (&lt;20% лимита)</span>
-        <span class="vv" style="color:var(--warn)">${DS.length} · ${K(DS.reduce((s,x)=>s+x.own,0))} сум/мес в риске</span></div>
-      <div class="cc-kv"><span class="k">Тариф «по договору» без суммы</span>
-        <span class="vv" style="color:${E.unknown?'var(--warn)':'var(--txt)'}">${E.unknown}</span></div>
-      <div style="margin-top:14px;display:flex;gap:8px">
-        <button class="cc-btn up" onclick="ccDrillUpsell()">Кандидаты на апгрейд</button>
-        <button class="cc-btn" onclick="ccDrillRisk()">Деньги под угрозой</button></div>
-      <div style="margin-top:12px;font-size:12px;color:var(--txt-3);line-height:1.5">
-        Апсейл — единственный рост, который не требует новых логотипов. Переплата — самый дешёвый способ потерять клиента при первом ревью бюджета.</div>
-    </div></div>
-  </div>`;
-};
 
 /* ─────────────────────────── 15. Роутер ─────────────────────────── */
-const TITLES = { pulse:'Обзор', agencies:'Агентства', analytics:'Экономика', tariffs:'Тарифы', settings:'Настройки' };
+const TITLES = { pulse:'Обзор', agencies:'Агентства', tariffs:'Тарифы', settings:'Настройки' };
 
 function ensureNavItem(){
   const nav=document.getElementById('nav-general'); if(!nav) return;
@@ -68137,12 +67982,10 @@ window.genNav = async function(m){
   await loadExtra();               // догрузка активности/истории — один раз
   autoSnapshot();                  // тихий срез раз в сутки
 
-  if(m==='analytics') window.renderAnalytics();
-  else if(m==='agencies') window.renderGeneral();
-  else renderPulse();
+  if(m==='agencies') window.renderGeneral();
+  else { await gvRender(); }          // «Обзор»; старая «Экономика» (analytics) ведёт сюда же
 };
 window.goGeneral = () => window.genNav('pulse');       // приземляемся на Пульс, а не на список
-window.renderPulse = renderPulse;
 window.CC = { economics, health, risk, upsell, bridge, retention, concentration, portfolio, ownMrr, ownMedian, managedMrr, S };
 
 ensureNavItem();
@@ -68394,10 +68237,7 @@ function renderPayments(){
      Сумы и доллары — разные деньги: каждая валюта считается своей суммой, без пересчёта. */
   const agOf = o => { const id=o.renew_agency_id||o.agency_id; return id ? (typeof AGENCIES!=='undefined'?AGENCIES:[]).find(a=>a.id===id)||null : null; };
   const doneCl = done.filter(o=>{ const a=agOf(o); return !(a&&a.isOwn); });
-  const month = doneCl.filter(o=>{
-    const d=new Date(o.confirmed_at||o.created_at);
-    return d.getMonth()===new Date().getMonth() && d.getFullYear()===new Date().getFullYear();
-  });
+  const month = doneCl.filter(o=>abDay(o.confirmed_at||o.created_at).slice(0,7)===abToday().slice(0,7));   // месяц — по Ташкенту, как на Обзоре
   const sumOf = L => L.reduce((s,o)=>s+Number(o.base_amount||0),0);
   const revenue = sumOf(month.filter(o=>o.currency!=='USD'));
   const revenueUsd = sumOf(month.filter(o=>o.currency==='USD'));
