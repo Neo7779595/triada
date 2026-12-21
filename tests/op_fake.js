@@ -94,6 +94,13 @@ function OP_FAKE(now) {
       async addProject(payload) { __calls.push(['addProject', payload]); if (window.__addProjectFail) throw new Error(window.__addProjectFail);
         const st = payload.status || 'wait', t = T('n' + db.tasks.length, Object.assign({}, payload, { board_column_id: db.cols.find(c => c.status === st).id, board_pos: 9000 })); db.tasks.push(t); return cp(t); },
       async delAgency(id) { __calls.push(['delAgency', id]); db.tasks = db.tasks.filter(x => x.id !== id); },
+      /* planner_review_drop: права — как у решения (проверяющий, владелец, директор); решение, статус колонки и место — разом */
+      async reviewDrop(id, col, pos) { __calls.push(['reviewDrop', id, col, pos]);
+        if (window.__rdMissing) { const e = new Error('Could not find the function public.planner_review_drop(p_column, p_pos, p_task) in the schema cache'); e.code = 'PGRST202'; throw e; }
+        const t = db.tasks.find(x => x.id === id), me = window.__me, c = colOf(col);
+        if (!(me.role === 'agency_owner' || me.is_director || t.review_by === me.id)) return { ok: false, reason: 'forbidden' };
+        t.status = c.status; t.board_column_id = c.id; t.board_pos = pos == null ? 9000 : pos; t.review_by = null; t.review_kind = null;
+        return { ok: true, verdict: c.status === 'done' ? 'approve' : 'changes', status: c.status, board_column_id: c.id, board_pos: t.board_pos }; },
       async decide(id, verdict, comment) { __calls.push(['decide', id, verdict, comment]); const t = db.tasks.find(x => x.id === id);
         if (window.__decideNo) return { ok: false, reason: window.__decideNo };
         t.status = verdict === 'approve' ? 'done' : 'active'; t.board_column_id = db.cols.find(c => c.status === t.status).id; t.review_by = null; return { ok: true, status: t.status }; },
