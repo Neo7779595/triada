@@ -17,7 +17,7 @@
    название «=HYPERLINK("x")» выгружено как «'=HYPERLINK(""x"")» в кавычках — Excel не выполнит его как формулу;
    «@…» и «+…» — тоже с «'»; название с «;» и переводом строки — в кавычках целиком.
    На телефоне (390 px) кнопок «Экран» и «Свернуть панель» нет: там панель выезжает, а полный экран спрятал бы содержимое.
-   Цель NRR сохраняется вместе с настройками: 115. */
+   Цели NRR в настройках нет: Обзор считает настоящие деньги, без NRR (этап 4). */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -74,8 +74,8 @@ async function boot(page, T, AG) {
   const left = junk.filter(w => st.t.includes(w));
   ok('на странице нет переключателей, которые ни на что не влияют', left.length === 0, left);
   ok('остались рабочие разделы: Страница входа, Оплата, Обучение, Данные', ['Страница входа', 'Оплата', 'Обучение · ссылки по модулям', 'Данные'].every(c => st.cards.includes(c)), st.cards);
-  const sv = await page.evaluate(async () => { window.LIVE = true; document.getElementById('set-abouturl').value = 'https://detroyd.com'; document.getElementById('set-nrr').value = '115'; saveSettings(); await new Promise(r => setTimeout(r, 400)); window.LIVE = false; return true; });
-  ok('сохранение пишет «О нас» и цель NRR 115 и не стирает реквизиты pay_card', sv && saved.length === 1 && saved[0].about_url === 'https://detroyd.com' && saved[0].nrr_target === 115 && saved[0].pay_card === '8600 1234 5678 9012', saved);
+  const sv = await page.evaluate(async () => { window.LIVE = true; document.getElementById('set-abouturl').value = 'https://detroyd.com'; saveSettings(); await new Promise(r => setTimeout(r, 400)); window.LIVE = false; return true; });
+  ok('сохранение пишет «О нас» и не стирает реквизиты pay_card; цели NRR больше нет', sv && saved.length === 1 && saved[0].about_url === 'https://detroyd.com' && !('nrr_target' in saved[0]) && saved[0].pay_card === '8600 1234 5678 9012', saved);
 
   console.log('\n[Т] тарифы');
   const tr = await page.evaluate(async () => { await window.genNav('tariffs'); await new Promise(r => setTimeout(r, 200));
