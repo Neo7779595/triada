@@ -13,15 +13,19 @@
    после перезагрузки страницы — снова 68 px. Ctrl+B в поле ввода панель не трогает.
    Полный экран: кнопка «Экран» просит полный экран у всего документа; когда браузер в нём —
    у кабинета класс gx-fs, на кнопке «Свернуть».
-   CSV агентств: 3 строки (заголовок + 2 агентства), разделитель «;», в начале метка UTF-8;
-   название «=HYPERLINK("x")» выгружено как «'=HYPERLINK(""x"")» в кавычках — Excel не выполнит его как формулу. */
+   CSV агентств: 6 записей (заголовок + 5 агентств), разделитель «;», в начале метка UTF-8;
+   название «=HYPERLINK("x")» выгружено как «'=HYPERLINK(""x"")» в кавычках — Excel не выполнит его как формулу;
+   «@…» и «+…» — тоже с «'»; название с «;» и переводом строки — в кавычках целиком.
+   На телефоне (390 px) кнопок «Экран» и «Свернуть панель» нет: там панель выезжает, а полный экран спрятал бы содержимое.
+   Цель NRR сохраняется вместе с настройками: 115. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
 const T = [['STARTER', 159000], ['CORE', 249000]].map(([n, p], i) => ({ key: 'dtr_' + n.toLowerCase(), name: 'DTR ' + n, price: p, per: 'мес', sort: i, pop: false,
   limits: { projects: 5 }, feats: [[1, 'Все модули']] }));
-const AG = [['a1', 'DeTroyd Smart', 'dtr_starter', 'active', false], ['a2', '=HYPERLINK("x")', 'dtr_core', 'active', false]]
+const AG = [['a1', 'DeTroyd Smart', 'dtr_starter', 'active', false], ['a2', '=HYPERLINK("x")', 'dtr_core', 'active', false],
+  ['a3', 'DTR SYSTEM; отдел\nпродаж', 'dtr_core', 'active', false], ['a4', '@DeTroyd System', 'dtr_core', 'active', false], ['a5', '+DTR', 'dtr_core', 'active', false]]
   .map(([id, name, plan, status, own]) => ({ id, name, slug: id, plan, status, isOwn: own, mrr: 0, vertical: '—', accent: '#37E6C8', owner: 'Нур-Ислам',
     employees: 2, clients: 1, projects: 1, modules: {}, active: 'сегодня', lastSeenTs: Date.now() }));
 
@@ -47,7 +51,7 @@ async function boot(page, T, AG) {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
-  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  const errs = []; page.on('pageerror', e => errs.push(String(e) + (process.env.DBG ? ' ' + e.stack : '')));
   const saved = [];
   await page.route(/\/rest\/v1\/platform_settings/, async (r) => {
     if (r.request().method() === 'POST') { const x = r.request().postDataJSON(); saved.push((Array.isArray(x) ? x[0] : x).data); }
@@ -70,8 +74,8 @@ async function boot(page, T, AG) {
   const left = junk.filter(w => st.t.includes(w));
   ok('на странице нет переключателей, которые ни на что не влияют', left.length === 0, left);
   ok('остались рабочие разделы: Страница входа, Оплата, Обучение, Данные', ['Страница входа', 'Оплата', 'Обучение · ссылки по модулям', 'Данные'].every(c => st.cards.includes(c)), st.cards);
-  const sv = await page.evaluate(async () => { window.LIVE = true; document.getElementById('set-abouturl').value = 'https://detroyd.com'; saveSettings(); await new Promise(r => setTimeout(r, 400)); return true; });
-  ok('сохранение пишет «О нас» и не стирает реквизиты pay_card', sv && saved.length === 1 && saved[0].about_url === 'https://detroyd.com' && saved[0].pay_card === '8600 1234 5678 9012', saved);
+  const sv = await page.evaluate(async () => { window.LIVE = true; document.getElementById('set-abouturl').value = 'https://detroyd.com'; document.getElementById('set-nrr').value = '115'; saveSettings(); await new Promise(r => setTimeout(r, 400)); window.LIVE = false; return true; });
+  ok('сохранение пишет «О нас» и цель NRR 115 и не стирает реквизиты pay_card', sv && saved.length === 1 && saved[0].about_url === 'https://detroyd.com' && saved[0].nrr_target === 115 && saved[0].pay_card === '8600 1234 5678 9012', saved);
 
   console.log('\n[Т] тарифы');
   const tr = await page.evaluate(async () => { await window.genNav('tariffs'); await new Promise(r => setTimeout(r, 200));
@@ -122,15 +126,21 @@ async function boot(page, T, AG) {
     URL.createObjectURL = blob => { blob.arrayBuffer().then(buf => { txt = new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf); }); return origCreate.call(URL, blob); };   /* text() снял бы метку UTF-8 */
     const origClick = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () { name = this.download; };
-    await gxExportCsv('agencies');
+    window.LIVE = false; await gxExportCsv('agencies');
     await new Promise(r => setTimeout(r, 200));
     HTMLAnchorElement.prototype.click = origClick;
     return { txt, name };
   });
   const lines = (csv.txt || '').split('\r\n');
-  ok('CSV агентств: метка UTF-8, 3 строки, разделитель «;», имя файла detroyd_agencies_…csv',
-    csv.txt && csv.txt.charCodeAt(0) === 0xFEFF && lines.length === 3 && lines[0].split(';')[0] === '\ufeffАгентство' && /^detroyd_agencies_\d{4}-\d\d-\d\d\.csv$/.test(csv.name), { lines, name: csv.name });
+  ok('CSV агентств: метка UTF-8, 6 записей, разделитель «;», имя файла detroyd_agencies_…csv',
+    csv.txt && csv.txt.charCodeAt(0) === 0xFEFF && lines.length === 6 && lines[0].split(';')[0] === '\ufeffАгентство' && /^detroyd_agencies_\d{4}-\d\d-\d\d\.csv$/.test(csv.name), { lines, name: csv.name });
   ok('название «=HYPERLINK("x")» выгружено как текст, а не формула', lines[2] && lines[2].startsWith('"\'=HYPERLINK(""x"")"'), lines[2]);
+  ok('«;» и перевод строки — внутри кавычек одной ячейки; «@…» и «+…» — с «\'»',
+    lines[3].startsWith('"DTR SYSTEM; отдел\nпродаж";a3;') && lines[4].startsWith("'@DeTroyd System;") && lines[5].startsWith("'+DTR;"), lines.slice(3));
+  const ph = await page.evaluate(async () => { await new Promise(r => setTimeout(r, 50)); return 1; });
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  const mob = await page.evaluate(() => ['gx-fs-btn', 'gx-side-btn'].map(id => getComputedStyle(document.getElementById(id)).display));
+  ok('на телефоне нет кнопок «Экран» и «Свернуть панель», и страница не падает', ph && mob.every(d => d === 'none'), mob);
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log(`\n${pass} ok · ${fail} fail`);

@@ -16489,11 +16489,14 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 #app .side.side-compact .gx-side-btn{justify-content:center;padding:0}
 #app .side.side-compact .gx-side-btn .lbl{display:none}
 #app .side.side-compact .gx-chev{transform:rotate(180deg);transform-box:fill-box;transform-origin:center}
-#app.gx-fs{height:100vh;min-height:100vh;overflow:hidden}
-#app.gx-fs .side{position:relative;top:auto;height:100vh}
-#app.gx-fs .main{height:100vh;overflow:hidden;display:flex;flex-direction:column;min-width:0}
-#app.gx-fs .topbar2{flex:0 0 auto;position:relative;top:auto}
-#app.gx-fs .content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+@media(min-width:861px){
+  #app.gx-fs{height:100vh;min-height:100vh;overflow:hidden}
+  #app.gx-fs .side{position:relative;top:auto;height:100vh}
+  #app.gx-fs .main{height:100vh;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+  #app.gx-fs .topbar2{flex:0 0 auto;position:relative;top:auto}
+  #app.gx-fs .content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+}
+@media(max-width:860px){ #gx-fs-btn,#gx-side-btn{display:none !important} }
 .side.side-compact{width:68px !important}
 .side.side-compact .side-top{padding:14px 8px 6px}
 .side.side-compact .side-badge-r{justify-content:center}
@@ -18566,6 +18569,9 @@ function renderSettings(){
   <div class="card" style="margin-top:16px"><div class="card-h"><div class="t">Обучение · ссылки по модулям</div><div class="c">кнопка «Обучение» в кабинете агентства ведёт сюда</div></div><div class="card-body">
     <div class="tl-grid">${_tlKeys().map(k=>`<label class="tl-row"><span class="tl-nm">${escH(AG_MODULES[k])}</span><input class="set-inp tl-inp" id="set-tl-${k}" value="${_ddA((S.training_links&&S.training_links[k])||'')}" placeholder="https://…"></label>`).join('')}</div>
   </div></div>
+  <div class="card" style="margin-top:16px"><div class="card-h"><div class="t">Цели</div><div class="c">ориентир для блока «Удержание» на Обзоре</div></div><div class="card-body">
+    <div class="set-row"><div class="si"><div class="t">Цель NRR, %</div><div class="d">Сколько выручки от прошлых клиентов должно сохраниться через месяц</div></div><input class="set-inp" id="set-nrr" style="width:120px" inputmode="numeric" value="${_ddA(S.nrr_target!=null?S.nrr_target:108)}"></div>
+  </div></div>
   <div class="card" style="margin-top:16px"><div class="card-h"><div class="t">Данные</div></div><div class="card-body">
     <div class="set-row"><div class="si"><div class="t">Выгрузка в CSV</div><div class="d">Открывается в Excel и Google Таблицах</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn-ghost" style="padding:7px 13px;font-size:var(--fs-2)" onclick="gxExportCsv('agencies')">Агентства</button>
@@ -18583,6 +18589,7 @@ function saveSettings(){
     support_url:(_v('set-supporturl')||'').trim(),
     login_demo_enabled:tg('set-logindemo')
   };
+  { const n=Number(String(_v('set-nrr')||'').replace(/[^\d]/g,'')); if(n>0 && n<=500) patch.nrr_target=n; }
   { const _tl={}; _tlKeys().forEach(function(k){ const v=(_v('set-tl-'+k)||'').trim(); if(v)_tl[k]=v; }); patch.training_links=_tl; }
   // страница входа читает LOGIN_LINKS — обновляем сразу, чтобы не ждать перезагрузки
   window.LOGIN_LINKS=Object.assign({}, window.LOGIN_LINKS||{}, {about_url:patch.about_url||null, support_url:patch.support_url||null, demo_enabled:patch.login_demo_enabled!==false});
@@ -25715,6 +25722,7 @@ function gxSideApply(){ let on=false; try{ on=localStorage.getItem('genSideCompa
 window.addEventListener('keydown',e=>{
   if(!(e.ctrlKey||e.metaKey) || e.altKey || e.shiftKey || e.code!=='KeyB') return;
   const app=document.getElementById('app'); if(!app || !app.classList.contains('on')) return;
+  if(document.querySelector('#ov-pd2.on, #drawer.on')) return;              // под открытым окном панель не дёргаем
   const t=e.target; if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||''))) return;
   e.preventDefault(); gxSideToggle();
 });
@@ -25742,13 +25750,14 @@ async function gxExportCsv(kind){
   try{
     if(kind==='agencies'){
       let rows=null;
-      if(SB){ const r=await SB.from('agencies').select('name,slug,plan,status,is_own,paid_until,billing_country,billing_currency,owner_name,created_at').order('created_at'); if(!r.error&&Array.isArray(r.data)&&r.data.length) rows=r.data; }
+      if(window.LIVE && SB){ const r=await SB.from('agencies').select('name,slug,plan,status,is_own,paid_until,billing_country,billing_currency,owner_name,created_at').order('created_at');
+        if(r.error) throw r.error; rows=r.data||[]; }
       if(!rows) rows=AGENCIES.map(a=>({name:a.name,slug:a.slug,plan:a.plan,status:a.status,is_own:a.isOwn,owner_name:a.owner}));
       const ST={active:'работает',trial:'триал',suspended:'заморожен'};
       gxDownload('detroyd_agencies_'+day+'.csv', gxCsv([['Агентство','Адрес','Тариф','Статус','Свой кабинет','Оплачено до','Страна оплаты','Валюта','Владелец','Создано']]
         .concat(rows.map(a=>[a.name,a.slug,tn(a.plan),ST[a.status]||a.status,a.is_own?'да':'нет',String(a.paid_until||'').slice(0,10),a.billing_country||'',a.billing_currency||'',a.owner_name||'',String(a.created_at||'').slice(0,10)]))));
     } else if(kind==='orders'){
-      if(!SB) return;
+      if(!window.LIVE || !SB){ toast('Платежи выгружаются в рабочем кабинете'); return; }
       const r=await SB.from('orders').select('created_at,confirmed_at,ag_name,ag_slug,tariff_key,tariff_name,months,currency,base_amount,status,reject_reason').order('created_at',{ascending:false}).limit(5000);
       if(r.error) throw r.error;
       const ST={pending:'ждёт оплаты',receipt:'на проверке',paid:'оплачен',provisioned:'подтверждён',expired:'истёк',rejected:'отклонён'};
@@ -41051,7 +41060,7 @@ function cmdkIndex(cab){
   const add=(o)=>{ o.key=o.key||(o.g+'|'+o.t+'|'+(o.sub||'')); L.push(o); };
   if(cab==='gen'){
     AGENCIES.forEach(a=>add({g:'Агентства',ic:CMDK_IC.agency,t:a.name,s:a.vertical||'Агентство',badge:a.name[0],kind:'agency',run:()=>{genNav('agencies');openDrawer(a.id);}}));
-    [['agencies','Агентства'],['analytics','Аналитика'],['tariffs','Тарифы'],['settings','Настройки']].forEach(([k,l])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:'Генеральный кабинет',badge:l[0],kind:'module',run:()=>genNav(k)}));
+    [['pulse','Обзор'],['agencies','Агентства'],['payments','Платежи'],['tariffs','Тарифы'],['settings','Настройки']].forEach(([k,l])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:'Генеральный кабинет',badge:l[0],kind:'module',run:()=>genNav(k)}));
   } else if(cab==='ag'){
     const PJ=(typeof agVisibleProjects==='function')?agVisibleProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]);   // scope=member → палитра ищет только по видимым проектам, этапам и командам
     // Проекты
@@ -67434,7 +67443,7 @@ function renderPulse(){
 
   host.innerHTML = `
   <div class="ph">
-    <div><div class="eyebrow">Платформа · командный центр</div><h1>Пульс DETROYD</h1>
+    <div><div class="eyebrow">Платформа · командный центр</div><h1>Обзор DETROYD</h1>
       <div class="s">Слева направо: сколько зарабатываю · куда движется · что теряю · где следующий рубль.</div></div>
     <button class="btn-add" onclick="ccSnapshot()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Снять срез</button>
@@ -80097,7 +80106,8 @@ try{ console.info('доска задач:', (typeof agCanEditTasks==='function' 
 
   function sync(){
     var shell=shellEl();
-    var on=!!shell&&window.innerWidth<=MQ;
+    /* у кабинета без пунктов нижней панели (генеральный — data-gm) её нет; иначе build и sync звали друг друга без конца */
+    var on=!!shell&&window.innerWidth<=MQ&&navItems(shell).length>0;
     var agApp=on&&shell.id==='app-ag';
     document.body.classList.toggle('has-mtab',on);
     document.body.classList.toggle('m-app',agApp);
