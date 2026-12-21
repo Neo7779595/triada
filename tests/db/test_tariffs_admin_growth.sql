@@ -97,6 +97,9 @@ insert into task_history (task_id, project_id, task_title, old_status, new_statu
 
 -- агентства других тестов на время этого файла (транзакции) считаем «своими», чтобы видеть только свои строки
 update agencies set is_own = true where id::text not like 'a1000000-0000-0000-0000-0000000006a_';
+-- входы в кабинет у DeTroyd Smart: сотрудник — 5 часов назад, клиент — 10 минут назад (клиент «работой агентства» не считается)
+update profiles set last_seen_at = now() - interval '5 hours' where id = '00000000-0000-0000-0000-0000000006b1';
+update profiles set last_seen_at = now() - interval '10 minutes' where id = '00000000-0000-0000-0000-0000000006c1';
 
 -- права
 select pg_temp.as_('00000000-0000-0000-0000-0000000006a1');
@@ -209,6 +212,16 @@ select tgr('граница 14 дней по Ташкенту: событие в 
 insert into agencies (id, name, plan, status, billing_country, billing_currency, is_own, created_at) values
   ('a1000000-0000-0000-0000-0000000006a6', 'DTR SYSTEM', 'dtr_gr_s', 'active', 'UZ', 'UZS', false, now() - interval '2 days');
 create temp table gn as select public.admin_growth(((now() at time zone 'Asia/Tashkent')::date - 6), (now() at time zone 'Asia/Tashkent')::date, 'day') j;
+select tgr('последний вход у DeTroyd Smart — сотрудника 5 часов назад, а не клиента 10 минут назад',
+  (select abs(extract(epoch from (r->>'seen')::timestamptz - (now() - interval '5 hours'))) < 1 from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a1'),
+  (select r->>'seen' from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a1'));
+select tgr('последняя работа: у DeTroyd Smart — «Контент-план» 2 часа назад; у DeTroyd System (только оплата) — пусто, оплата работу не подменяет',
+  (select abs(extract(epoch from (r->>'work')::timestamptz - (now() - interval '2 hours'))) < 1 from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a1')
+  and (select r->'work' = 'null'::jsonb from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a3'),
+  (select string_agg((r->>'id') || ':' || coalesce(r->>'work', '∅'), ' ') from ac, jsonb_array_elements(ac.j->'rows') r));
+select pg_temp.as_('00000000-0000-0000-0000-0000000006c1');
+select tgr('клиент агентства «Активность агентств» не видит', pg_temp.err($q$ select public.admin_activity() $q$) like '%not_allowed%');
+select pg_temp.as_('00000000-0000-0000-0000-0000000006a0');
 select tgr('открыто 2 дня назад без проекта: в новых есть, в «начали работать» ни в числителе, ни в базе',
   (select (j->'kpi'->>'new')::int = 1 and (j->'kpi'->>'act')::int = 0 and (j->'kpi'->>'act_base')::int = 0 from gn), (select (j->'kpi')::text from gn));
 
