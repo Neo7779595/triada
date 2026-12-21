@@ -10,6 +10,7 @@
      путь: 3 (100%), 2 (67%, −1), 1 (33%, −1), 1 (33%, −0), 0 (0%, −1); дошли до продления 0%; больше всего теряем до оплаты: 1 из 3;
      тарифы: 159 000 + 249 000 = 408 000 сум в месяц; у каждого по 50% новых;
      «Недели» → период с понедельника 11 недель назад по сегодня, шаг week; «7 дней» в выборе периода → сегодня − 6 … сегодня;
+     логотипы в последних регистрациях: своё хранилище — картинка, чужой сервер — буква;
      блоки среднего ряда — 420 px, нижнего — 560 px; 10 последних регистраций не помещаются — список листается внутри блока.
    Часы закреплены: 2026-12-21 19:30 UTC — это уже 00:30 22 декабря по Ташкенту (по UTC ещё 21-е). Отсюда числами:
      30 дней — 2026-11-23 … 2026-12-22; 7 дней — 2026-12-16 … 2026-12-22;
@@ -47,7 +48,7 @@ const TODAY = '2026-12-22';
         tariffs: [{ key: 'dtr_starter', name: 'DTR STARTER', price: 159000, n: 1 }, { key: 'dtr_core', name: 'DTR CORE', price: 249000, n: 1 }],
         countries: [{ cc: 'KZ', n: 1 }, { cc: 'UZ', n: 1 }],
         heat: [{ dow: 3, part: 1, n: 1 }, { dow: 3, part: 3, n: 1 }, { dow: 7, part: 1, n: 1 }, { dow: 4, part: 2, n: 1 }],
-        recent: names.map((nm, i) => ({ id: 'a' + i, name: nm, owner: i % 2 ? 'Мираншах' : 'Нур-Ислам', cc: i % 2 ? 'KZ' : 'UZ', vertical: 'SMM и контент', logo_url: null, accent: i ? '#8A8FFF' : 'red;background:url(x)',
+        recent: names.map((nm, i) => ({ id: 'a' + i, name: nm, owner: i % 2 ? 'Мираншах' : 'Нур-Ислам', cc: i % 2 ? 'KZ' : 'UZ', vertical: 'SMM и контент', logo_url: i === 1 ? 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1/logo-1.png' : i === 2 ? 'https://evil.example/l.png' : null, accent: i ? '#8A8FFF' : 'red;background:url(x)',
           plan: 'dtr_starter', plan_name: 'DTR STARTER', at: new Date(Date.now() - (i * 26 + 1) * 3600e3).toISOString(), step: [2, 4, 5, 3, 2, 2, 3, 4, 5, 2][i] })) };
     };
     const q = () => { const api = { select() { return api; }, eq() { return api; }, in() { return api; }, gte() { return api; }, order() { return api; }, limit() { return api; }, or() { return api; }, lt() { return api; }, gt() { return api; }, not() { return api; }, is() { return api; },
@@ -122,6 +123,8 @@ const TODAY = '2026-12-22';
       scroll: c.scrollHeight > c.clientHeight + 10, all: document.querySelector('.gr-all').textContent }; });
   ok('10 строк; имя с тегами показано текстом, ничего не выполнилось', R.n === 10 && R.name === '<img src=x onerror="window.__x=1">DeTroyd Smart' && R.imgs === 0 && R.x === 0, R);
   ok('цвет агентства не из палитры (CSS) не попадает в стиль — берётся бирюзовый', /background:#37E6C8/.test(R.logoBg) && !/url\(/.test(R.logoBg), R.logoBg);
+  const LG = await page.evaluate(() => [...document.querySelectorAll('.gr-rec .gr-r')].slice(1, 3).map(r => { const i = r.querySelector('.gr-logo img'); return i ? i.getAttribute('src') : r.querySelector('.gr-logo').textContent.trim(); }));
+  ok('логотип второй строки — файл своего хранилища; у третьей (чужой сервер) — буква «D», картинки нет', LG[0] === 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/a1/logo-1.png' && LG[1] === 'D', LG);
   ok('свежая (час назад) — «НОВОЕ», «Шаг 2 из 5 · оплатил тариф»', R.isNew && R.step === 'Шаг 2 из 5 · оплатил тариф', R);
   ok('список не помещается и листается внутри блока; внизу «Все агентства · 4 →»', R.scroll && R.all === 'Все агентства · 4 →', R);
   const SZ = await page.evaluate(() => ({ mid: [...document.querySelectorAll('.gr-mid > .gr-card')].map(c => Math.round(c.getBoundingClientRect().height)),
