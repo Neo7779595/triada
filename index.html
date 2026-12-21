@@ -25961,6 +25961,21 @@ function abOpen(html){
   setTimeout(()=>{ const f=document.querySelector('#ov-pd2 .ab-modal input:checked, #ov-pd2 .ab-modal input, #ov-pd2 .ab-modal select, #ov-pd2 .ab-modal button'); if(f) f.focus(); },30);
 }
 function abClose(){ pd2Close(); const b=AB.back; AB.back=null; if(b && b.isConnected && b.focus) b.focus(); }
+/* Пока миграция 20261222090000_admin_agency_billing не применена в базе, функций admin_agency_* нет (PGRST202).
+   Тогда кабинет делает то же прямой правкой строки агентства — владельцу платформы её разрешают правила, как и раньше, —
+   только без записи в журнал. После миграции эта ветка не срабатывает. */
+const abNoFn=e=>/PGRST202|Could not find the function/i.test(String((e&&(e.code||''))+' '+((e&&e.message)||e||'')));
+async function abDirect(fn,args){
+  const SB=window.SB, id=args.p_agency;
+  if(fn==='admin_agency_status') return SB.from('agencies').update({status:args.p_status}).eq('id',id);
+  if(fn==='admin_agency_country') return SB.from('agencies').update({billing_country:args.p_country, billing_currency:args.p_country==='UZ'?'UZS':'USD'}).eq('id',id);
+  if(fn==='admin_agency_extend'){
+    const until=args.p_days?abNewUntil(args.p_days):args.p_until;
+    const patch={paid_until:until}; const a=abAgency(); if(a&&a.status==='suspended') patch.status='active';
+    const r=await SB.from('agencies').update(patch).eq('id',id); return r&&r.error?r:{ data:until, error:null };
+  }
+  return { error:{ message:'unknown' } };
+}
 /* один запрос за раз: двойной клик по «Продлить» иначе продлил бы дважды */
 async function abRpc(fn,args,done){
   const SB=window.SB;
@@ -25969,7 +25984,7 @@ async function abRpc(fn,args,done){
   AB.busy=true;
   const btns=Array.from(document.querySelectorAll('#ab-sec button, #ab-sec select, #ov-pd2 .ab-modal button')); btns.forEach(b=>{ b.disabled=true; });
   let res=null;
-  try{ res=await SB.rpc(fn,args); }catch(e){ res={ error:e }; }
+  try{ res=await SB.rpc(fn,args); if(res && res.error && abNoFn(res.error)) res=await abDirect(fn,args); }catch(e){ res={ error:e }; }
   finally{ AB.busy=false; btns.forEach(b=>{ if(b.isConnected) b.disabled=false; }); }
   const a=abAgency();
   if(!res || res.error){ const m=String((res&&res.error&&(res.error.message||res.error))||'');
@@ -67523,13 +67538,15 @@ window.ccEdit = id => { if(typeof openAgency==='function') openAgency(id); };
 window.ccFreeze = async id => {
   const a = A_().find(x=>String(x.id)===String(id)); if(!a) return;
   if(!confirm(`Заморозить «${a.name}»? Кабинет перейдёт в режим «только чтение», выручка перестанет учитываться.`)) return;
-  const { error } = await window.SB.rpc('admin_agency_status', { p_agency:id, p_status:'suspended', p_reason:'из списка агентств' });   // с записью в журнал
+  let { error } = await window.SB.rpc('admin_agency_status', { p_agency:id, p_status:'suspended', p_reason:'из списка агентств' });   // с записью в журнал
+  if(error && abNoFn(error)) ({ error } = await window.SB.from('agencies').update({status:'suspended'}).eq('id',id));   // функции ещё нет в базе
   if(error){ say('Не получилось заморозить'); return; }
   a.status='suspended'; ccRefresh();
 };
 window.ccActivate = async id => {
   const a = A_().find(x=>String(x.id)===String(id)); if(!a) return;
-  const { error } = await window.SB.rpc('admin_agency_status', { p_agency:id, p_status:'active', p_reason:'из списка агентств' });
+  let { error } = await window.SB.rpc('admin_agency_status', { p_agency:id, p_status:'active', p_reason:'из списка агентств' });
+  if(error && abNoFn(error)) ({ error } = await window.SB.from('agencies').update({status:'active'}).eq('id',id));
   if(error){ say('Не получилось разморозить'); return; }
   a.status='active'; ccRefresh();
 };
