@@ -178,6 +178,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
        и проверка на размер переключателя проверяла бы саму себя. */
     document.getElementById('ov-agency').classList.add('on');
     document.getElementById('f-mods-fld').style.display = '';
+    if (typeof agxTab === 'function') agxTab('mods');   /* разделы — на своей вкладке окна */
     agModsRender({ finance: false });
     const r = document.querySelector('#f-mods .agmod-r');
     const cs = getComputedStyle(r);
@@ -204,6 +205,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const W = await page.evaluate(() => {
     const ov = document.getElementById('ov-agency');
     document.getElementById('f-mods-fld').style.display = '';
+    if (typeof agxTab === 'function') agxTab('mods');
     agModsRender({ finance: true });
     ov.classList.add('on');
     const m = ov.querySelector('.modal'), b = m.querySelector('.modal-b'), f = m.querySelector('.modal-f');
