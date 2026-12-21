@@ -46,28 +46,42 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('ни один раздел не шире 390 px', wide.length === 0, W);
 
   console.log('\n[М] меню на телефоне');
-  const M = await page.evaluate(async () => {
+  /* настоящие касания, а не click(): click() не замечает, что поверх пункта лежит затемнение */
+  const M0 = await page.evaluate(async () => {
     await window.genNav('pulse'); await new Promise(r => setTimeout(r, 300));
     const btn = document.querySelector('#app .topbar2 .nav-toggle'), side = document.querySelector('#app .side');
-    const vis = !!btn && getComputedStyle(btn).display !== 'none' && btn.getBoundingClientRect().width > 0;
-    const closedRight = Math.round(side.getBoundingClientRect().right);
-    const contentTop = Math.round(document.getElementById('content').getBoundingClientRect().top);
-    if (btn) btn.click(); await new Promise(r => setTimeout(r, 400));
-    const openLeft = Math.round(side.getBoundingClientRect().left);
-    side.querySelector('.nav-i[data-gm="tariffs"]').click(); await new Promise(r => setTimeout(r, 500));
-    return { vis, closedRight, contentTop, openLeft, closed: !side.classList.contains('open'), title: document.getElementById('tb-title').textContent };
+    return { vis: !!btn && getComputedStyle(btn).display !== 'none' && btn.getBoundingClientRect().width > 0,
+      closedRight: Math.round(side.getBoundingClientRect().right), contentTop: Math.round(document.getElementById('content').getBoundingClientRect().top) };
   });
-  ok('в шапке есть кнопка «Открыть меню»', M.vis, M);
+  let tapErr = null;
+  try { await page.tap('#app .topbar2 .nav-toggle', { timeout: 3000 }); } catch (e) { tapErr = String(e).slice(0, 120); }
+  await page.waitForTimeout(400);
+  const pt = await page.evaluate(() => { const side = document.querySelector('#app .side'), r = side.querySelector('.nav-i[data-gm="tariffs"]').getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
+    return { left: Math.round(side.getBoundingClientRect().left), x, y, onItem: !!(top && top.closest('.nav-i[data-gm="tariffs"]')) }; });
+  await page.touchscreen.tap(pt.x, pt.y); await page.waitForTimeout(600);
+  const M1 = await page.evaluate(() => ({ closed: !document.querySelector('#app .side').classList.contains('open'), title: document.getElementById('tb-title').textContent }));
+  const M = { ...M0, tapErr, openLeft: pt.left, onItem: pt.onItem, ...M1 };
+  ok('в шапке есть кнопка «Открыть меню»', M.vis && !M.tapErr, M);
   ok('панель закрыта за краем, содержимое начинается сверху (не ниже 200 px)', M.closedRight <= 0 && M.contentTop < 200, M);
-  ok('по кнопке панель выезжает, выбор раздела её закрывает и открывает «Тарифы»', M.openLeft === 0 && M.closed && M.title === 'Тарифы', M);
+  ok('касание кнопки — панель выезжает, пункт «Тарифы» сверху (не под затемнением); касание пункта — «Тарифы», панель закрыта',
+    M.openLeft === 0 && M.onItem && M.closed && M.title === 'Тарифы', M);
 
   console.log('\n[K] Ctrl+K');
   const K = await page.evaluate(async () => {
     cmdkOpen(); await new Promise(r => setTimeout(r, 300));
     const txt = cmdkList.map(x => x.t).join(' | '); cmdkClose();   /* всё, что находит поиск в генеральном кабинете */
-    return { agency: /DTR SYSTEM/.test(txt), over: /Обзор/.test(txt), pay: /Платежи/.test(txt), add: /Новое агентство/.test(txt) };
+    const run = t => { const it = cmdkList.find(x => x.t === t); if (it) it.run(); };
+    run('Новое агентство'); await new Promise(r => setTimeout(r, 300));
+    const agOv = document.getElementById('ov-agency'), agOpen = !!agOv && agOv.classList.contains('on') && /Новое агентство/.test(agOv.textContent);
+    if (typeof closeAgency === 'function') closeAgency(); else if (agOv) agOv.classList.remove('on');
+    run('Новый тариф'); await new Promise(r => setTimeout(r, 300));
+    const tfOpen = document.getElementById('ov-pd2').classList.contains('on') && !!document.getElementById('tf-name') && document.getElementById('tb-title').textContent === 'Тарифы';
+    pd2Close();
+    return { agency: /DTR SYSTEM/.test(txt), over: /Обзор/.test(txt), pay: /Платежи/.test(txt), add: /Новое агентство/.test(txt), agOpen, tfOpen };
   });
   ok('в поиске: агентство DTR SYSTEM, разделы «Обзор» и «Платежи», действие «Новое агентство»', K.agency && K.over && K.pay && K.add, K);
+  ok('«Новое агентство» открывает окно создания, «Новый тариф» — редактор на странице «Тарифы»', K.agOpen && K.tfOpen, K);
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log(`\n${pass} ok · ${fail} fail`);
