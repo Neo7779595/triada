@@ -16551,6 +16551,21 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .gx-tw{overflow-x:auto;overscroll-behavior-x:contain}
 #app .gx-agt td:last-child,#app .gx-agt th:last-child{position:sticky;right:0;background:var(--bg-1);box-shadow:inset 1px 0 0 var(--line)}
 #app .gx-agt tbody tr:hover td:last-child{background:var(--bg-2)}
+/* ═══ Заморозка агентства ═══ */
+.fz-lock{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.fz-card{width:min(460px,100%);background:var(--bg-1);border:1px solid var(--line-2);border-radius:var(--r-lg);padding:28px;
+  box-shadow:var(--sh-3);text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.fz-ic{width:52px;height:52px;border-radius:var(--r-md);display:grid;place-items:center;color:var(--neg);
+  background:color-mix(in srgb,var(--neg) 14%,transparent);border:1px solid color-mix(in srgb,var(--neg) 35%,transparent)}
+.fz-ic svg{width:24px;height:24px}
+.fz-t{margin:4px 0 0;font-size:var(--fs-6);font-weight:600;color:var(--txt)}
+.fz-d{margin:0;font-size:var(--fs-3);line-height:1.55;color:var(--txt-2)}
+.fz-s{margin:0;font-size:var(--fs-2);color:var(--txt-3)}
+.fz-b{display:flex;gap:10px;margin-top:8px;width:100%}
+.fz-b>*{flex:1;justify-content:center;white-space:nowrap}
+.fz-b>.fz-go{flex:1.6}
+@media(max-width:420px){ .fz-b{flex-direction:column} }
 /* ═══ Генеральный кабинет · обзор ═══ */
 .gv-note{margin:0 0 14px;padding:10px 14px;border-radius:var(--r-md);background:var(--bg-2);color:var(--txt-2);font-size:var(--fs-2)}
 .gv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
@@ -19315,7 +19330,7 @@ function agSubActive(){
 function agGateWrite(){
   if(agSubActive()) return true;
   const _me=(window.tMe&&window.tMe())||{};
-  if(_me.agencyStatus==='suspended'){ toast('Кабинет заморожен администратором платформы · режим только чтения'); return false; }
+  if(_me.agencyStatus==='suspended'){ toast('Кабинет заморожен — напишите в поддержку'); fzSync(); return false; }
   if(agIsPayViewer()){
     toast('Подписка истекла · режим только чтения');
     agRenewFlow();
@@ -19324,6 +19339,36 @@ function agGateWrite(){
   }
   return false;
 }
+/* ═══ Заморозка агентства ═══
+   Агентство заморожено администратором платформы (agencies.status = 'suspended') — в кабинете ничего нельзя делать,
+   кроме как написать в поддержку: экран закрывает весь кабинет (агентский и клиентский), остальное недоступно и с
+   клавиатуры (inert). Настоящий запрет — в базе (миграция 20261222130000_agency_frozen_lock): любая запись от человека
+   из замороженного агентства — ошибка agency_frozen. Заморозили, пока человек в кабинете, — первая же запись получит
+   эту ошибку, и кабинет закроется этим экраном. */
+function fzOn(){ const me=(window.tMe&&window.tMe())||{}; return me.agencyStatus==='suspended'&&me.role!=='superadmin'; }
+function fzSync(){
+  let el=document.getElementById('fz-lock');
+  const shut=on=>document.querySelectorAll('body > *').forEach(n=>{ if(n.id==='fz-lock'||n.id==='ag-support-fallback'||n.id==='toast') return; if(on) n.setAttribute('inert',''); else n.removeAttribute('inert'); });
+  if(!fzOn()){ if(el){ el.remove(); shut(false); } return; }
+  if(el) return;
+  const me=(window.tMe&&window.tMe())||{};
+  el=document.createElement('div'); el.id='fz-lock'; el.className='fz-lock';
+  el.setAttribute('role','alertdialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-labelledby','fz-t'); el.setAttribute('aria-describedby','fz-d');
+  el.innerHTML='<div class="fz-card"><div class="fz-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>'
+    +'<h2 class="fz-t" id="fz-t">Кабинет заморожен</h2>'
+    +'<p class="fz-d" id="fz-d">Администратор платформы приостановил работу кабинета '+(me.agencyName?'«'+escH(me.agencyName)+'»':'агентства')+'. Данные сохранены, но пока заморозку не снимут, здесь ничего нельзя создавать и менять.</p>'
+    +'<p class="fz-s">Чтобы узнать причину и вернуть доступ, напишите в поддержку.</p>'
+    +'<div class="fz-b"><button type="button" class="btn-add fz-go" onclick="_agSupportOpen()">Написать в поддержку</button><button type="button" class="btn-ghost" onclick="fzOut()">Выйти</button></div></div>';
+  document.body.appendChild(el); shut(true);
+  const go=el.querySelector('.fz-go'); if(go) go.focus();
+}
+function fzOut(){ const el=document.getElementById('fz-lock'); if(el) el.remove(); document.querySelectorAll('body > [inert]').forEach(n=>n.removeAttribute('inert')); logout(); }
+/* база ответила agency_frozen (заморозили, пока человек был в кабинете) — понятные слова и экран заморозки */
+const _fzToast=window.toast;
+window.toast=function(m){
+  if(/agency_frozen/.test(String(m))){ const me=(window.tMe&&window.tMe())||{}; me.agencyStatus='suspended'; fzSync(); return _fzToast('Кабинет заморожен — напишите в поддержку'); }
+  return _fzToast.apply(this,arguments);
+};
 /* Deeplink → бот. Базовый URL из PLATFORM_SETTINGS.pay_url; поддерживаем legacy-заготовку в виде голой ссылки. */
 function _agBotUrl(){
   const S=(window.PLATFORM_SETTINGS)||{};
@@ -20668,6 +20713,7 @@ async function _agRefreshMe(){
       me.agencyPaidUntil = ag.paid_until||null;
       me.agencyStatus = ag.status||null;
       me.agencyMrr = Number(ag.mrr||0);
+      fzSync();
     }
     /* Сбрасываем кэш plan_options — при следующем открытии plan-picker'а получим свежий список.
        Актуально после смены плана или изменения active_projects. */
@@ -77032,6 +77078,7 @@ async function routeByProfile(userArg, opts){
   if (ME.role === 'superadmin') enter('general');
   else if (ME.role === 'client') enterClient();
   else enterAgency();
+  fzSync();
   /* Прячем заставку не в тот же кадр, что и отрисовку кабинета: даём экрану
      нарисоваться под ней, иначе первый кадр всё равно получается рваным. */
   if(boot && typeof bootHide==='function') requestAnimationFrame(()=>requestAnimationFrame(bootHide));
