@@ -10,6 +10,7 @@
        в превью и скрытом поле — ссылка своего хранилища на этот файл; «Сохранить» → в базу avatar_url = эта ссылка;
        список перечитан — у DTR CORE новая картинка;
      «Убрать» → превью — буква «C» (DTR CORE без «DTR»), «Сохранить» → avatar_url = null;
+     в базе нет колонки avatar_url, аватарку не трогали → один запрос без avatar_url и обычное «Тариф сохранён»;
      в базе нет колонки avatar_url → тариф всё равно сохранён вторым запросом без avatar_url, сказано прямо про колонку;
      файл аватарки DTR PRO пропал из хранилища (404) — в списке у него нет картинки, в окне — буква «P», а не «битая картинка». */
 const { chromium } = require('playwright');
@@ -98,7 +99,12 @@ const OLD = PRE + 'tariffs/dtr_core-1.png';
   ok('«Сохранить» — в базу avatar_url = null', 'avatar_url' in W && W.avatar_url === null, W);
 
   console.log('[К] в базе ещё нет колонки');
-  db.mode = 'nocol'; const n0 = db.writes.length;
+  db.mode = 'nocol'; let n0 = db.writes.length;
+  await page.click('.tt-tr >> nth=0'); await page.waitForTimeout(300);
+  await page.click('#tf-go'); await page.waitForTimeout(600);
+  const W1 = db.writes.slice(n0);
+  ok('колонки нет, аватарку не трогали — один запрос без avatar_url и «Тариф сохранён»', W1.length === 1 && !('avatar_url' in W1[0]) && (await toast()) === 'Тариф сохранён', { W1, t: await toast() });
+  n0 = db.writes.length;
   await page.click('.tt-tr >> nth=0'); await page.waitForTimeout(300);
   await page.setInputFiles('#tf-ava-file', { name: 'b.webp', mimeType: 'image/webp', buffer: Buffer.alloc(512) }); await page.waitForTimeout(300);
   await page.click('#tf-go'); await page.waitForTimeout(800);

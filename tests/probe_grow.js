@@ -11,6 +11,7 @@
      тарифы: 159 000 + 249 000 = 408 000 сум в месяц; у каждого по 50% новых;
      «Недели» → период с понедельника 11 недель назад по сегодня, шаг week; «7 дней» в выборе периода → сегодня − 6 … сегодня;
      логотипы в последних регистрациях: своё хранилище — картинка, чужой сервер — буква;
+     аватарки тарифов: своё хранилище — картинка, чужой сервер и пропавший файл — эмблема тарифа;
      блоки среднего ряда — 420 px, нижнего — 560 px; 10 последних регистраций не помещаются — список листается внутри блока.
    Часы закреплены: 2026-12-21 19:30 UTC — это уже 00:30 22 декабря по Ташкенту (по UTC ещё 21-е). Отсюда числами:
      30 дней — 2026-11-23 … 2026-12-22; 7 дней — 2026-12-16 … 2026-12-22;
@@ -30,6 +31,9 @@ const TODAY = '2026-12-22';
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1440, height: 1000 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  /* файлы хранилища: PNG 1×1, «missing» — 404 */
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await page.route('**/storage/v1/object/public/**', route => /missing/.test(route.request().url()) ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await page.clock.install({ time: new Date('2026-12-21T19:30:00Z') });
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
@@ -61,6 +65,9 @@ const TODAY = '2026-12-22';
     Object.defineProperty(window, 'SB', { get: () => fake, set: () => {}, configurable: true });
     window.gxDownload = (fn, text) => { window.__csv = [fn, text]; };
     AGENCIES.length = 0;
+    TARIFFS.length = 0;
+    TARIFFS.push({ key: 'dtr_starter', name: 'DTR STARTER', price: 159000, sort: 1, limits: {}, feats: [], avatar_url: 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/tariffs/dtr_starter-1.png' },
+                 { key: 'dtr_core', name: 'DTR CORE', price: 249000, sort: 2, limits: {}, feats: [], avatar_url: 'https://evil.example/core.png' });
     document.getElementById('page-login')?.classList.add('hidden'); document.getElementById('app').classList.add('on');
   }, TODAY);
 
@@ -106,6 +113,14 @@ const TODAY = '2026-12-22';
     return { tot: c.querySelector('.gr-tot b').textContent, rows: [...c.querySelectorAll('.gr-plan')].map(r => r.querySelector('.nm b').textContent + '|' + r.querySelector('.nm span').textContent + '|' + r.querySelector('.q').textContent.replace(/\s+/g, '')) }; });
   ok('тарифы: 408 000 сум в месяц; DTR STARTER 159 000 · 1 · 50%, DTR CORE 249 000 · 1 · 50%', P.tot === '408 000'
     && P.rows[0] === 'DTR STARTER|159 000 сум в месяц|150%новых' && P.rows[1] === 'DTR CORE|249 000 сум в месяц|150%новых', P);
+  const AV = () => page.evaluate(() => [...document.querySelectorAll('.gr-plan .gr-ava')].map(a => { const i = a.querySelector('img'), g = a.querySelector('svg'); return [i ? i.getAttribute('src') : null, !!(g && !g.hasAttribute('hidden'))]; }));
+  let av = await AV();
+  ok('аватарки тарифов: у STARTER — файл своего хранилища, у CORE (чужой сервер) — эмблема, без картинки',
+    av.length === 2 && av[0][0] === 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/tariffs/dtr_starter-1.png' && !av[0][1] && av[1][0] === null && av[1][1], av);
+  await page.evaluate(() => { TARIFFS[0].avatar_url = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/tariffs/missing.png'; });
+  await page.evaluate(() => window.genNav('growth')); await page.waitForTimeout(800);
+  av = await AV();
+  ok('файл аватарки STARTER пропал (404) — вместо «битой картинки» эмблема тарифа', av[0][0] === null && av[0][1], av);
   await page.waitForTimeout(600);
   const C = await page.evaluate(() => { const c = document.querySelector('.gr-map').closest('.gr-card');
     return { leg: [...c.querySelectorAll('.gr-ctry > div')].map(d => d.textContent.replace(/\s+/g, '')), paths: c.querySelectorAll('.box svg path').length, foot: c.querySelector('.gr-foot').textContent }; });

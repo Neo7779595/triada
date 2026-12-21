@@ -3,7 +3,8 @@
 -- На бумаге: своё хранилище — https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/tariffs/dtr_ava-1.png
 --   владелец платформы ставит и убирает; владелец агентства, сотрудник, клиент и аноним — нет (тариф не меняется);
 --   чужой сервер, другой адрес Supabase, «..» и кавычка — база не принимает даже от владельца платформы;
---   аноним видит аватарку продаваемого тарифа (витрина бота и сайта).
+--   аноним видит аватарку продаваемого тарифа (витрина бота и сайта);
+--   бакет project-logos — только PNG, JPEG, WebP, GIF и не больше 5 МБ.
 -- Файл назван test_tariffs_*, чтобы идти после test_presentations (_results — оттуда). Всё — в транзакции и откатывается.
 begin;
 create or replace function public.tav(name text, ok boolean, got text default null) returns void
@@ -68,6 +69,14 @@ update tariffs set avatar_url = null where key = 'dtr_ava';
 select tav('владелец платформы убирает аватарку — пусто', pg_temp.ava() = '∅', pg_temp.ava());
 reset role;
 select set_config('request.jwt.claims', '', false), set_config('request.jwt.claim.sub', '', false);
+
+-- бакет картинок: хранилище само держит тип и размер (миграция 20261222171000_logos_bucket_images)
+select tav('бакет project-logos принимает только PNG, JPEG, WebP и GIF',
+  (select allowed_mime_types::text[] @> array['image/png','image/jpeg','image/webp','image/gif'] and cardinality(allowed_mime_types) = 4
+     and not ('image/svg+xml' = any(allowed_mime_types)) from storage.buckets where id = 'project-logos'),
+  (select allowed_mime_types::text from storage.buckets where id = 'project-logos'));
+select tav('и не больше 5 МБ (5 242 880 байт)', (select file_size_limit = 5242880 from storage.buckets where id = 'project-logos'),
+  (select file_size_limit::text from storage.buckets where id = 'project-logos'));
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';

@@ -16515,7 +16515,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .tt-warn svg{color:var(--warn);flex:none;margin-top:1px}
 .tt-modal{max-width:640px}
 /* ═══ Тарифы · аватарка ═══ картинка тарифа: окно тарифа, строка списка, «Рост агентств» */
-.tt-ava{--tt-ava:56px;display:flex;align-items:center;gap:14px;padding:12px;margin-bottom:14px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line)}
+.tt-ava{--tt-ava:56px;flex-wrap:wrap;display:flex;align-items:center;gap:14px;padding:12px;margin-bottom:14px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line)}
 .tt-ava-pv{width:var(--tt-ava);height:var(--tt-ava);flex:none;border-radius:50%;display:grid;place-items:center;overflow:hidden;font:700 var(--fs-6) var(--font);color:var(--accent-ink);background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.45),transparent 55%),var(--accent)}
 .tt-ava-pv img{width:100%;height:100%;object-fit:cover}
 .tt-ava-i{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -16524,7 +16524,8 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .tt-ava-b label{cursor:pointer}
 .tt-ava-b input[type="file"]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .tt-ava-b label:focus-within{outline:2px solid var(--accent-line);outline-offset:2px}
-.tt-ava-sm{width:24px;height:24px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px;background:var(--bg-3)}
+.tt-ava-sm{--tt-ava-sm:24px;width:var(--tt-ava-sm);height:var(--tt-ava-sm);border-radius:50%;object-fit:cover;vertical-align:middle;margin-inline-end:var(--r-sm);background:var(--bg-3)}
+@media (max-width:640px){.tt-ava-i{flex-basis:calc(100% - var(--tt-ava) - 14px)} .tt-ava-b{margin-inline-start:calc(var(--tt-ava) + 14px)}}
 .tt-g3{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
 .tt-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tt-h{font:600 var(--fs-1) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);margin:14px 0 8px}
@@ -18885,7 +18886,7 @@ function tariffEdit(i){
 /* ═══ Тарифы · аватарка ═══
    Картинка тарифа: загружается в своё хранилище (project-logos/tariffs/…), в базе — tariffs.avatar_url,
    и база принимает только такую ссылку (img_own_url). Здесь — блок в окне тарифа; ссылка едет в tariffSave
-   через скрытое поле #tf-ava. Кнопки окна слушает один делегированный обработчик ниже, без глобальных имён. */
+   через скрытое поле #tf-ava. Функции — с префиксом tt, как у всего окна тарифа; кнопки слушает один делегированный обработчик ниже. */
 const TT_AVA_MAX = 2 * 1024 * 1024, TT_AVA_EXT = { 'image/png':'png', 'image/jpeg':'jpg', 'image/webp':'webp' };
 function ttAvaPv(url, name){ const u = imgOwn(url), l = String(name || '?').replace(/^DTR\s+/i, '').trim().charAt(0).toUpperCase() || '?';
   /* файл не открылся — вместо значка «битой картинки» буква тарифа */
@@ -18903,16 +18904,16 @@ async function ttAvaUpload(file){
   if (!file) return;
   const ext = TT_AVA_EXT[file.type]; if (!ext){ toast('Аватарка — только PNG, JPG или WebP'); return; }
   if (file.size > TT_AVA_MAX){ toast('Файл больше 2 МБ — сожмите картинку'); return; }
-  if (!window.LIVE || !window.SB || !SB.storage){ ttAvaSet(URL.createObjectURL(file)); return; }   /* демо: только показать */
+  if (!window.LIVE || !window.SB || !SB.storage){ const old = (document.getElementById('tf-ava') || {}).value; if (/^blob:/.test(old || '')) URL.revokeObjectURL(old); ttAvaSet(URL.createObjectURL(file)); return; }   /* демо: только показать */
   const key = String((_v('tf-name') || 'tariff')).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'tariff';
-  const path = 'tariffs/' + key + '-' + Date.now() + '.' + ext;
+  const path = 'tariffs/' + key + '-' + Date.now() + '.' + ext, box = document.getElementById('tf-ava');   /* окно, для которого грузим */
   toast('Загрузка аватарки…');
   try {
     const { error } = await SB.storage.from('project-logos').upload(path, file, { upsert:false, contentType:file.type });
     if (error) throw error;
     const { data } = SB.storage.from('project-logos').getPublicUrl(path);
     if (!data || !imgStored(data.publicUrl)) throw new Error('хранилище вернуло чужую ссылку');
-    if (document.getElementById('tf-ava')){ ttAvaSet(data.publicUrl); toast('Аватарка загружена — нажмите «Сохранить»'); }
+    if (box && box.isConnected){ ttAvaSet(data.publicUrl); toast('Аватарка загружена — нажмите «Сохранить»'); }   /* окно закрыли или открыли другой тариф — в чужое не подставляем */
   } catch (e) { toast('Аватарка не загрузилась: ' + (e.message || e)); }
 }
 document.addEventListener('change', e => { if (e.target && e.target.id === 'tf-ava-file'){ ttAvaUpload(e.target.files && e.target.files[0]); e.target.value = ''; } });
@@ -18928,7 +18929,7 @@ async function tariffSave(i){
   const feats=[...document.querySelectorAll('#tf-feats .tf-row')].map(l=>[l.querySelector('input[type=checkbox]').checked?1:0, l.querySelector('.tf-lbl').value.trim()]).filter(f=>f[1]);
   const pop=!!(document.getElementById('tf-pop')||{}).checked, sell=!!(document.getElementById('tf-sell')||{}).checked;
   const price=ttNum(_v('tf-price')), q=ttNum(_v('tf-q')), usd=ttNum(_v('tf-usd'),true), qusd=ttNum(_v('tf-qusd'),true);
-  const ava=(document.getElementById('tf-ava')||{}).value||null;
+  const ava=(document.getElementById('tf-ava')||{}).value||null, avaChanged = ava !== ((cur&&cur.avatar_url)||null);   /* не трогали — в базу не шлём: база без колонки сохранит тариф одним запросом */
   const proj=ttNum(_v('tf-limit-proj')), ord=ttNum(_v('tf-sort')), tdays=document.getElementById('tf-trial')?ttNum(_v('tf-trial')):undefined;
   const bad=[[price,'Цена в сумах'],[q,'Квартал в сумах'],[usd,'Цена в $'],[qusd,'Квартал в $'],[proj,'Проектов'],[ord,'Порядок'],[tdays,'Пробный период']].find(x=>Number.isNaN(x[0]));
   if(bad){ toast(bad[1]+' — только цифры'); return; }
@@ -18949,7 +18950,7 @@ async function tariffSave(i){
   const go=document.getElementById('tf-go'); if(go) go.disabled=true;
   if(window.LIVE && window.tPlatTariffSave){
     const okSaved=await window.tPlatTariffSave({ id:cur&&cur.id, name, price, per:_v('tf-per')||'мес', popular:pop, feats, limits,
-      quarterly_price:q, price_usd:usd, quarterly_price_usd:qusdW, sort, avatar_url:ava });
+      quarterly_price:q, price_usd:usd, quarterly_price_usd:qusdW, sort, avatar_url:avaChanged?ava:undefined });
     if(okSaved===false){ if(go) go.disabled=false; return; }              // ошибка базы: окно и введённое остаются
     pd2Close(); return;
   }
@@ -69304,7 +69305,7 @@ function grTariffs(d){
       + '<span class="gr-ring"><svg viewBox="0 0 52 52" width="52" height="52" aria-hidden="true"><circle cx="26" cy="26" r="23" fill="none" stroke="var(--bg-3)" stroke-width="3"/>'
       + '<circle class="arc" cx="26" cy="26" r="23" fill="none" stroke="' + c + '" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + (C * n / max * .92).toFixed(1) + ' ' + C + '" style="animation-delay:' + (200 + i * 120) + 'ms"/></svg>'
       + '<span class="gr-ava" role="img" aria-label="' + escH('Аватарка тарифа ' + (t.name || t.key)) + '" style="background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.45),transparent 55%),' + c + ';box-shadow:0 4px 14px -4px ' + c + '">'
-      + (ava ? '<img src="' + escH(ava) + '" alt="">' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + grPlanIc(t.key) + '"/></svg>') + '</span></span>'
+      + (ava ? '<img src="' + escH(ava) + '" alt="" onerror="this.nextElementSibling.removeAttribute(\'hidden\');this.remove()">' : '') + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' + (ava ? ' hidden' : '') + '><path d="' + grPlanIc(t.key) + '"/></svg>' + '</span></span>'
       + '<span class="nm"><b>' + escH(t.name || t.key || 'Без тарифа') + '</b><span>' + (t.price ? money(n * t.price) + ' сум в месяц' : 'цена не задана') + '</span></span>'
       + '<span class="q"><b>' + n + '</b><span>' + Math.round(n / nNew * 100) + '% новых</span></span></div>'; }).join('');
   return '<section class="gr-card" aria-label="Тарифы новых агентств" style="animation-delay:70ms">'
