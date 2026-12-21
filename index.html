@@ -758,7 +758,10 @@ button{font-family:inherit}
 .bu-note{margin:0 0 14px;font-size:var(--fs-1);color:var(--txt-3)}
 .bu-adm-in{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:190px}
 .bu-adm-in .set-inp{width:100%;min-width:0}
-.bu-adm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));column-gap:28px}
+.bu-adm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));column-gap:28px}
+.bu-adm-dirty{display:none;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:600;color:var(--warn)}
+.bu-adm-dirty::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.bu-adm.is-dirty .bu-adm-dirty{display:inline-flex}
 .bu-adm-save{margin-top:14px;width:100%;justify-content:center}
 .bu-adm-note{margin-top:12px;font-size:var(--fs-1);color:var(--txt-3);line-height:1.5}
 .rg-per-thumb{position:absolute;left:0;top:4px;bottom:4px;width:0;border-radius:8px;z-index:0;pointer-events:none;
@@ -19586,12 +19589,14 @@ function buReceiptAmt(rc){
 }
 /* Админка: цены в долларах по тарифам. */
 function buAdminCardHTML(tariffs){
-  /* продаваемые тарифы: с ценой, не скрытые и не пробные (DEMO в долларах не продаётся) */
-  const list = (tariffs||[]).filter(t => t && Number(t.price) > 0 && (t.sort||0) < 99 && !(t.limits && t.limits.is_trial));
-  return '<div class="card bu-adm" oninput="this.classList.add(\'is-dirty\')"><div class="card-h"><div class="t">Цены в долларах <span class="c">Казахстан · Кыргызстан · Таджикистан</span></div><span class="pay-req-dirty">Не сохранено</span></div>'
+  /* продаваемые тарифы: с ценой, не скрытые и не пробные (DEMO в долларах не продаётся).
+     Тариф вне продажи, у которого цена в $ всё же есть, тоже показываем — чтобы её можно было стереть. */
+  const sellable = t => Number(t.price) > 0 && (t.sort||0) < 99 && !(t.limits && t.limits.is_trial);
+  const list = (tariffs||[]).filter(t => t && (sellable(t) || t.price_usd != null));
+  return '<div class="card bu-adm" oninput="this.classList.add(\'is-dirty\')"><div class="card-h"><div class="t">Цены в долларах <span class="c">Казахстан · Кыргызстан · Таджикистан</span></div><span class="bu-adm-dirty">Не сохранено</span></div>'
     +'<div class="card-body"><div class="bu-adm-grid">'
     +list.map(t => '<div class="set-row"><div class="si"><div class="t">'+escH(t.name||t.key)+'</div>'
-      +'<div class="d">'+buNum(t.price,'UZS')+' сум · квартал '+buNum(t.quarterly_price!=null?t.quarterly_price:t.price*2,'UZS')+' сум</div></div>'
+      +'<div class="d">'+(sellable(t) ? '' : 'не продаётся — сотрите цену в $ · ')+buNum(t.price,'UZS')+' сум · квартал '+buNum(t.quarterly_price!=null?t.quarterly_price:t.price*2,'UZS')+' сум</div></div>'
       +'<div class="bu-adm-in"><input class="set-inp" inputmode="decimal" data-bu-key="'+escH(t.key)+'" data-bu-f="m" value="'+escH(t.price_usd!=null?t.price_usd:'')+'" placeholder="$ / мес">'
       +'<input class="set-inp" inputmode="decimal" data-bu-key="'+escH(t.key)+'" data-bu-f="q" value="'+escH(t.quarterly_price_usd!=null?t.quarterly_price_usd:'')+'" placeholder="$ / квартал"></div></div>').join('')
     +'</div><button class="btn-add bu-adm-save" onclick="buAdminSavePrices(this)">Сохранить цены в долларах</button>'
@@ -19621,8 +19626,9 @@ async function buAdminSavePrices(btn){
     }
     if(typeof loadTariffs==='function') await loadTariffs();
     toast('Цены в долларах сохранены');
-    if(box.classList) box.classList.remove('is-dirty');
-    if(typeof window.renderPayments==='function') window.renderPayments();
+    /* перерисовываем только эту карточку: несохранённые «Реквизиты» рядом не трогаем */
+    if(box !== document && box.isConnected && typeof TARIFFS!=='undefined') box.outerHTML = buAdminCardHTML(TARIFFS);
+    else if(box.classList) box.classList.remove('is-dirty');
   }catch(e){ toast('Не удалось сохранить: '+((e&&e.message)||e)); }
 }
 
@@ -67898,13 +67904,12 @@ const CSS = `
 /* Реквизиты: карточка ограничена по высоте (как соседняя «История») — поля прокручиваются,
    кнопка «Сохранить» всегда видна внизу; изменили поле — видно, что есть что сохранять */
 .row2>.card.pay-req>.card-body{flex:1;min-height:0;overflow:auto}
-.pay-req-dirty{display:none;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--warn)}
+.pay-req-dirty{display:none;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:600;color:var(--warn)}
 .pay-req-dirty::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.is-dirty>.card-h .pay-req-dirty{display:inline-flex}
+.pay-req.is-dirty .pay-req-dirty{display:inline-flex}
 .pay-req-foot{flex:none;padding:14px 18px;border-top:1px solid var(--line);background:var(--bg-1)}
 .pay-req-foot .btn-add{width:100%;justify-content:center}
-.pay-req:not(.is-dirty) .pay-req-foot .btn-add{background:var(--bg-2);color:var(--txt-2);box-shadow:none}
-.pay-req-note{margin-top:10px;font-size:12px;color:var(--txt-3);line-height:1.5}
+.pay-req-note{margin-top:10px;font-size:var(--fs-1);color:var(--txt-3);line-height:1.5}
 .pay-usd{margin-top:16px}
 `;
 if(!document.getElementById('pay-css')){ const s=document.createElement('style'); s.id='pay-css'; s.textContent=CSS; document.head.appendChild(s); }
@@ -68060,7 +68065,8 @@ window.paySaveReq = async () => {
   };
   /* Visa: 16 цифр и начинается с 4 — иначе клиент из Казахстана переведёт «в никуда» */
   const visa = patch.pay_card_usd.replace(/[\s-]/g, '');
-  if(visa && !/^4\d{15}$/.test(visa)){ say('Карта Visa — 16 цифр и начинается с 4'); document.getElementById('pr-card-usd')?.focus(); return; }
+  const luhn = n => { let sum = 0; for(let i = 0; i < n.length; i++){ let d = +n[n.length-1-i]; if(i % 2){ d *= 2; if(d > 9) d -= 9; } sum += d; } return sum % 10 === 0; };
+  if(visa && !(/^4\d{15}$/.test(visa) && luhn(visa))){ say(/^4\d{15}$/.test(visa) ? 'В номере карты Visa опечатка — проверьте цифры' : 'Карта Visa — 16 цифр и начинается с 4'); document.getElementById('pr-card-usd')?.focus(); return; }
   if(patch.pay_holder_usd && !/^[A-Z][A-Z .'-]*$/.test(patch.pay_holder_usd)){ say('Получатель Visa — латиницей, как на карте'); document.getElementById('pr-holder-usd')?.focus(); return; }
   if(visa && !patch.pay_holder_usd){ say('Укажите получателя Visa латиницей — Kaspi и банки без него не переводят'); document.getElementById('pr-holder-usd')?.focus(); return; }
   if(window.tSavePlatformSettings){
