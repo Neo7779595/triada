@@ -68,6 +68,19 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('распознавание чека в сумах — прежняя подсказка (Payme, Uzum, банк Узбекистана); в долларах — Kaspi, MBANK, Alif и валюта суммы',
     /Payme, Uzum или банк Узбекистана/.test(M.receiptPrompt('UZS')) && /Kaspi, MBANK/.test(M.receiptPrompt('USD')) && /"currency"/.test(M.receiptPrompt('USD')));
 
+  console.log('\n[С] срок: месяц или квартал');
+  const P = (x) => JSON.stringify(M.parseStartArg(x));
+  ok('ссылка с сайта: «t_dtr_core» — без страны и срока; «t_dtr_core-kz-m3» — Казахстан, квартал; «t_dtr_core-m3» — квартал',
+    P('t_dtr_core') === JSON.stringify({ key: 'dtr_core' }) && P('t_dtr_core-kz-m3') === JSON.stringify({ key: 'dtr_core', country: 'KZ', months: 3 })
+      && P('t_dtr_core-m3') === JSON.stringify({ key: 'dtr_core', months: 3 }) && P('t_dtr_core-uz') === JSON.stringify({ key: 'dtr_core', country: 'UZ' }),
+    [P('t_dtr_core'), P('t_dtr_core-kz-m3'), P('t_dtr_core-m3')]);
+  ok('чужие ссылки не наши: «TRD-abc», «t_dtr_core-kz-m2», «t_dtr_core-ru»', M.parseStartArg('TRD-abc') === null && M.parseStartArg('t_dtr_core-kz-m2') === null && M.parseStartArg('t_dtr_core-ru') === null);
+  ok('цена за срок: «249 000 сум за месяц», «498 000 сум за 3 месяца», «$40 за 3 месяца ≈ 20 000 ₸»',
+    M.priceForText(CORE, 'UZS', 1, 'UZ', FX) === '249 000 сум за месяц' && M.priceForText(CORE, 'UZS', 3, 'UZ', FX) === '498 000 сум за 3 месяца'
+      && M.priceForText(CORE, 'USD', 3, 'KZ', FX) === '$40 за 3 месяца ≈ 20 000 ₸',
+    [M.priceForText(CORE, 'UZS', 1, 'UZ', FX), M.priceForText(CORE, 'UZS', 3, 'UZ', FX), M.priceForText(CORE, 'USD', 3, 'KZ', FX)]);
+  ok('срок — только 1 или 3: «3» → 3, 12 / «abc» / пусто → 1', M.monthsOf('3') === 3 && M.monthsOf(12) === 1 && M.monthsOf('abc') === 1 && M.monthsOf() === 1);
+
   console.log('\n[З] заказ с уникальной суммой (orders.mjs)');
   ok('долларовая касса не включается от цены в $ только у скрытого тарифа (sort ≥ 99)',
     !M.usdEnabled(S, [{ ...CORE, price_usd: null, quarterly_price_usd: null }, { key: 'x', price: 1, price_usd: 5, quarterly_price_usd: 10, sort: 120 }])

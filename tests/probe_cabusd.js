@@ -76,8 +76,10 @@ const OPTS = (ccy, cc) => [opt(TARIFFS[0], 'renew', true, ccy, cc), opt(TARIFFS[
     const kq = await reg(true, 'KZ', 'quarter');
     ok('квартал: CORE — «$40/квартал», «≈ 20 000 ₸ за квартал»', sp(kq.cards[0].price) === '$40/квартал' && sp(kq.cards[0].per) === '≈ 20 000 ₸ за квартал', kq.cards[0]);
     const sum = await page.evaluate(() => { _regPickTariff('dtr_core'); _regRenderSummary();
-      return { price: document.querySelector('#rg-summary .rg-summary-price').textContent, per: document.querySelector('#rg-summary .rg-summary-per').textContent, arg: buStartArg('dtr_core') }; });
-    ok('итог: «$40» за квартал · ≈ 20 000 ₸; ссылка в бот «t_dtr_core-kz»', sp(sum.price) === '$40' && sp(sum.per) === 'за квартал · ≈ 20 000 ₸' && sum.arg === 't_dtr_core-kz', sum);
+      let opened = ''; const wo = window.open; window.open = (u) => { opened = String(u); return {}; }; _regOpenBot(); window.open = wo;
+      return { price: document.querySelector('#rg-summary .rg-summary-price').textContent, per: document.querySelector('#rg-summary .rg-summary-per').textContent,
+        arg: (opened.split('?start=')[1] || '') }; });
+    ok('итог: «$40» за квартал · ≈ 20 000 ₸; ссылка в бот «t_dtr_core-kz-m3» — бот выставит квартал', sp(sum.price) === '$40' && sp(sum.per) === 'за квартал · ≈ 20 000 ₸' && sum.arg === 't_dtr_core-kz-m3', sum);
     const sw = await page.evaluate(() => { _regState.period = 'month'; buRegSetCountry('UZ'); _regPickTariff('dtr_studio'); buRegSetCountry('TJ');
       return { picked: _regState.picked, btn: document.getElementById('rg-continue-btn') ? document.getElementById('rg-continue-btn').disabled : null }; });
     ok('выбрали STUDIO в сумах и переключились на Таджикистан — выбор снят (в долларах не продаётся)', sw.picked === null && sw.btn !== false, sw);

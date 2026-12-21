@@ -18,6 +18,7 @@ const AI_KEY  = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
 import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
+import { monthsOf, periodText, priceForText, parseStartArg } from "./money.mjs";
 import { COUNTRIES, countryOf, currencyOf, fmtMoney, approxLocal, tariffPrice, payCard, usdEnabled,
   payLines, receiptPrompt, amountCheck, receiptAmountText } from "./money.mjs";
 const VISION_MODEL = Deno.env.get("VISION_MODEL") || "claude-sonnet-5";
@@ -77,7 +78,7 @@ async function forward(update: unknown) {
 //   даже если LEGACY_URL задан. Кабинет генерирует такие коды в agUpgradeFlow/agRenewFlow.
 async function isOurs(u: Record<string, any>): Promise<boolean> {
   const cq = u.callback_query;
-  if (cq) return /^(tariff|cc|ok|no|acc|rp):/.test(String(cq.data ?? ""));
+  if (cq) return /^(tariff|per|cc|ok|no|acc|rp):/.test(String(cq.data ?? ""));
 
   const msg = u.message;
   if (!msg) return false;                            // my_chat_member, вступление в группу и т.п.
@@ -92,7 +93,7 @@ async function isOurs(u: Record<string, any>): Promise<boolean> {
   const startArg = text.match(/^\/start\s+(\S+)/i)?.[1] ?? "";
   if (startArg) {
     const isPayIntent = /^[a-z0-9]{10}$/i.test(startArg) && !/^(EMP|TEAM|TRD)/i.test(startArg);
-    const isRegDeepLink = /^t_[a-z0-9_]{2,40}(-(uz|kz|kg|tj|xx))?$/i.test(startArg);
+    const isRegDeepLink = parseStartArg(startArg) != null;   // t_<тариф>[-<страна>][-m3]
     if (!isPayIntent && !isRegDeepLink && LEGACY_URL) return false;
   }
 
@@ -163,10 +164,10 @@ const escH = (x: unknown) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g
 
 // Где платят: Узбекистан — сумы, остальные — доллары. Спрашиваем, только когда долларовая касса включена
 // (в настройках есть Visa и у тарифов есть цены в долларах) — иначе всё как раньше.
-async function askCountry(chat_id: number, tariffKey = "") {
+async function askCountry(chat_id: number, tariffKey = "", months?: number) {
   const rows = Object.entries(COUNTRIES).map(([code, c]) => [{
     text: `${c.flag} ${c.name} · ${c.ccy === "UZS" ? "сум" : "$"}`,
-    callback_data: `cc:${code}` + (tariffKey ? `:${tariffKey}` : ""),
+    callback_data: `cc:${code}` + (tariffKey ? `:${tariffKey}` + (months ? `:${monthsOf(months)}` : "") : ""),
   }]);
   await send(chat_id, "<b>Где вы платите?</b>\nУзбекистан — в сумах на карту Humo/Uzcard. Остальные страны — в долларах на карту Visa, ваш банк сам пересчитает.", kb(rows));
 }
@@ -265,7 +266,7 @@ async function start(chat_id: number) {
       return;
     }
     await setSess(chat_id, "wait_pay", {
-      tariff_key: pending.tariff_key, tariff_name: pending.tariff_name, base_amount: pending.base_amount,
+      tariff_key: pending.tariff_key, tariff_name: pending.tariff_name, base_amount: pending.base_amount, months: monthsOf(pending.months),
       ag_name: pending.ag_name, ag_slug: pending.ag_slug, owner_name: pending.owner_name, owner_phone: pending.owner_phone,
       currency: pending.currency || "UZS", country: pending.country || "",
     }, pending.id);
@@ -350,7 +351,7 @@ async function start(chat_id: number) {
   await showTariffs(chat_id);
 }
 
-async function pickTariff(chat_id: number, key: string, country?: string) {
+async function pickTariff(chat_id: number, key: string, country?: string, months?: number) {
   // продаются только видимые (sort < 99) и не пробные тарифы: callback_data от Telegram может быть любым
   const { data: t } = await db.from("tariffs").select("*").eq("key", key).lt("sort", 99).maybeSingle();
   if (!t || typeof t.price !== "number" || t.price <= 0 || t.limits?.is_trial) {
@@ -363,19 +364,28 @@ async function pickTariff(chat_id: number, key: string, country?: string) {
   const S0 = await settings();
   const { data: all } = await db.from("tariffs").select("price_usd,sort").not("price_usd", "is", null).lt("sort", 99).limit(1);
   const usd = usdEnabled(S0, all ?? []);
-  if (usd && !cc) { await askCountry(chat_id, t.key); return; }
+  if (usd && !cc) { await askCountry(chat_id, t.key, months); return; }
   cc = usd ? countryOf(cc) : "UZ";
   const ccy = currencyOf(cc);
-  const price = tariffPrice(t, ccy);
-  if (price == null) {
+  if (tariffPrice(t, ccy) == null) {
     await send(chat_id, `<b>${escH(t.name)} пока не продаётся в долларах</b>\n\nВыберите другой тариф.`);
     await showTariffs(chat_id, undefined, cc);
     return;
   }
-  await setSess(chat_id, "ag_name", { tariff_key: t.key, tariff_name: t.name, base_amount: price, currency: ccy, country: cc });
   const fx = ccy === "USD" ? await getFx() : {};
-  const priceTxt = ccy === "USD" ? `${fmtMoney(price, "USD")}/мес ${approxLocal(price, cc, fx)}`.trim() : `${money(t.price)} сум/мес`;
-  await send(chat_id, `<b>Тариф выбран</b>\n${t.name} — ${priceTxt}\n\nНапишите название агентства.`);
+  // срок: месяц или квартал (плати за 2 — получи 3). Не выбран (кнопка тарифа в боте) — спрашиваем.
+  if (!months) {
+    await send(chat_id, `<b>${escH(t.name)}</b>\nНа какой срок оформить?`, kb([
+      [{ text: `1 месяц · ${priceForText(t, ccy, 1, cc, fx)}`, callback_data: `per:${t.key}:1:${cc}` }],
+      [{ text: `3 месяца · ${priceForText(t, ccy, 3, cc, fx)} · +1 мес в подарок`, callback_data: `per:${t.key}:3:${cc}` }],
+    ]));
+    return;
+  }
+  const m = monthsOf(months);
+  const price = tariffPrice(t, ccy, m) as number;
+  await setSess(chat_id, "ag_name", { tariff_key: t.key, tariff_name: t.name, base_amount: price, currency: ccy, country: cc, months: m });
+  await send(chat_id, `<b>Тариф выбран</b>\n${escH(t.name)} — ${priceForText(t, ccy, m, cc, fx)}` +
+    (m === 3 ? "\nДоступ на 90 дней: третий месяц — в подарок." : "") + `\n\nНапишите название агентства.`);
 }
 
 // Анкета: название → адрес → владелец → телефон
@@ -452,7 +462,7 @@ async function makeOrder(chat_id: number, d: Record<string, string | number>, tg
     tg_username: tg?.username ?? null,
     tariff_key: d.tariff_key, tariff_name: d.tariff_name,
     ag_name: d.ag_name, ag_slug: d.ag_slug,
-    owner_name: d.owner_name, owner_phone: d.owner_phone,
+    owner_name: d.owner_name, owner_phone: d.owner_phone, months: monthsOf(d.months),
     status: "pending", country: ccy === "USD" ? countryOf(String(d.country || "XX")) : "UZ",
     expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString(),
   }, base, ccy);
@@ -468,8 +478,8 @@ async function makeOrder(chat_id: number, d: Record<string, string | number>, tg
 
   await send(chat_id,
     `<b>Счёт на оплату</b>\n` +
-    `Агентство «${d.ag_name}» (<code>${d.ag_slug}</code>)` + HR +
-    `Тариф — <b>${d.tariff_name}</b>\n` +
+    `Агентство «${escH(d.ag_name)}» (<code>${escH(d.ag_slug)}</code>)` + HR +
+    `Тариф — <b>${escH(d.tariff_name)}</b> · ${periodText(d.months)}` + (monthsOf(d.months) === 3 ? " (доступ на 90 дней)" : "") + `\n` +
     payLines(order, S, ccy === "USD" ? await getFx() : {}, escH) + HR +
     `Переведите сумму точно до последней цифры и пришлите фото чека сюда — счёт действует ${ORDER_TTL} мин.`,
     kbApp(),
@@ -565,7 +575,7 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
     owner_name: ag.owner_name ?? null,
     agency_id: ag.id,
     renew_agency_id: ag.id,        // всегда — существующее агентство → provision пойдёт renewProvision
-    pay_intent_id: intent.id,
+    pay_intent_id: intent.id, months,
     status: "pending", country: ccy === "USD" ? countryOf(ag.billing_country || "XX") : "UZ",
     expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString(),
   }, base, ccy);
@@ -583,7 +593,7 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
   }).eq("id", intent.id);
 
   await setSess(chat_id, "wait_pay", {
-    tariff_key: t.key, tariff_name: t.name, base_amount: base,
+    tariff_key: t.key, tariff_name: t.name, base_amount: base, months,
     ag_name: ag.name, ag_slug: ag.slug,
     owner_name: ag.owner_name ?? "", owner_phone: "", currency: ccy, country: order.country,
   }, order.id);
@@ -762,7 +772,8 @@ async function notifyAdmin(order: Record<string, unknown>, v: Record<string, unk
   const amountMark = am.how === "approx" ? (am.ok ? "≈" : "✗") : mark(checks.amount);
   await send(admin,
     `<b>Платёж на проверку</b>\n` +
-    `Агентство «${escH(order.ag_name)}» (<code>${escH(order.ag_slug)}</code>) — тариф ${escH(order.tariff_name)}` + HR +
+    `Агентство «${escH(order.ag_name)}» (<code>${escH(order.ag_slug)}</code>) — тариф ${escH(order.tariff_name)}` +
+    (monthsOf(order.months) === 3 ? " · <b>3 месяца</b>" : "") + HR +
     `Владелец — ${escH(order.owner_name)}, ${escH(order.owner_phone)}\n` +
     `Ожидаем — ${want}\n` +
     `В чеке — ${got}\n` +
@@ -944,7 +955,8 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<boole
   const { data: pf } = await db.from("profiles").select("id")
     .eq("agency_id", ag?.id).eq("role", "agency_owner").limit(1).maybeSingle();
 
-  const paidUntil = new Date(Date.now() + SUB_DAYS * 86400e3).toISOString().slice(0, 10);
+  // квартал — 90 дней (плати за 2 — получи 3), месяц — 30
+  const paidUntil = new Date(Date.now() + SUB_DAYS * monthsOf(order.months) * 86400e3).toISOString().slice(0, 10);
   // Пароль задаём напрямую (service_role admin) и храним логин+пароль для показа в чате и в приложении.
   if (pf?.id) { try { await db.auth.admin.updateUserById(pf.id, { password: tmp }); } catch (_e) { /* пароль уже задан provision-agency */ } }
   // Для новосозданного агентства order.tg_chat_id ЯВЛЯЕТСЯ владельцем
@@ -1205,11 +1217,18 @@ Deno.serve(async (req) => {
 
       if (act === "tariff") { await pickTariff(chat, arg); await answerCb(cq.id); }
 
-      if (act === "cc") {                                          // выбрали страну оплаты
-        const third = String(cq.data ?? "").split(":")[2] || "";
+      if (act === "per") {                                         // выбрали срок: per:<тариф>:<1|3>:<страна>
+        const [, , m, cc] = String(cq.data ?? "").split(":");
+        await answerCb(cq.id, monthsOf(m) === 3 ? "3 месяца" : "1 месяц");
+        await pickTariff(chat, arg, cc ? countryOf(cc) : undefined, monthsOf(m));
+        return new Response("ok");
+      }
+
+      if (act === "cc") {                                          // выбрали страну оплаты: cc:<страна>[:<тариф>[:<срок>]]
+        const [, , third = "", fourth = ""] = String(cq.data ?? "").split(":");
         const cc = countryOf(arg);
         await answerCb(cq.id, COUNTRIES[cc].name);
-        if (third) await pickTariff(chat, third, cc); else await showTariffs(chat, undefined, cc);
+        if (third) await pickTariff(chat, third, cc, fourth ? monthsOf(fourth) : undefined); else await showTariffs(chat, undefined, cc);
         return new Response("ok");
       }
 
@@ -1285,10 +1304,11 @@ Deno.serve(async (req) => {
     // /start t_<tariff_key> — deep-link из публичной витрины detroyd.com (кнопка «Открыть агентство»).
     // Незалогиненный пользователь выбрал тариф на сайте → бот сразу открывает форму регистрации
     // с pre-selected тарифом. Безопасность: реального provision не будет без оплаты — здесь только UX preselect.
-    const regMatch = text.match(/^\/start\s+t_([a-z0-9_]{2,40}?)(?:-(uz|kz|kg|tj|xx))?$/i);
+    const regMatch = parseStartArg(text.match(/^\/start\s+(\S+)$/i)?.[1] ?? "");   // t_<тариф>[-<страна>][-m3]
     if (regMatch) {
-      const tariffKey = regMatch[1].toLowerCase();
-      const regCountry = regMatch[2] ? regMatch[2].toUpperCase() : undefined;   // страна, выбранная на сайте
+      const tariffKey = regMatch.key;
+      const regCountry = regMatch.country;                     // страна, выбранная на сайте
+      const regMonths = regMatch.months;                       // срок, выбранный на сайте (месяц или квартал)
 
       // ★ Существующий владелец агентства (или связанный сотрудник) ошибочно нажал
       //   «Открыть агентство» на сайте? Не начинаем новый flow — показываем
@@ -1310,7 +1330,7 @@ Deno.serve(async (req) => {
       // Проверим что такой тариф существует, платный и не legacy — иначе безопасный fallback
       const { data: t } = await db.from("tariffs").select("*").eq("key", tariffKey).lt("sort", 99).maybeSingle();
       if (t && typeof t.price === "number" && t.price > 0) {
-        await pickTariff(chat, tariffKey, regCountry);
+        await pickTariff(chat, tariffKey, regCountry, regMonths);
       } else {
         await start(chat);   // тарифа нет / demo / enterprise → обычный welcome с полным списком
       }

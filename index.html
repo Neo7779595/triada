@@ -19551,9 +19551,10 @@ function buRegSetCountry(c){
   if(typeof _regRenderTariffs==='function') _regRenderTariffs(true);
   if(typeof _regRenderSummary==='function') _regRenderSummary();
 }
-/* Ссылка в бот с тарифом и страной: t_dtr_core-kz. Доллары выключены — как раньше, без страны. */
-function buStartArg(key){
-  return 't_'+encodeURIComponent(key)+(buState.usd ? '-'+buRegCountry().toLowerCase() : '');
+/* Ссылка в бот с тарифом, страной и сроком: t_dtr_core-kz-m3. Доллары выключены — без страны;
+   квартал — «-m3» (бот выставит квартальную цену и даст 90 дней). Месяц — как раньше, без срока. */
+function buStartArg(key, months){
+  return 't_'+encodeURIComponent(key)+(buState.usd ? '-'+buRegCountry().toLowerCase() : '')+(Number(months)===3 ? '-m3' : '');
 }
 /* Кабинет: валюта агентства — из billing_options (база знает её точно). */
 function buAgencyCcy(opts){
@@ -19990,7 +19991,7 @@ function _regRenderSummary(){
 function _regCopyBotLink(btn){
   const st = window._regState;
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
-  const url = bot + ((st && st.picked) ? ('?start=' + buStartArg(st.picked)) : '');
+  const url = bot + ((st && st.picked) ? ('?start=' + buStartArg(st.picked, st.period==='quarter' ? 3 : 1)) : '');
   const ok = () => {
     if(btn){ const s=btn.querySelector('span'); if(s){ const o=s.textContent; s.textContent='Ссылка скопирована'; setTimeout(()=>{ s.textContent=o; },1800); } }
     else if(typeof toast==='function') toast('Ссылка скопирована');
@@ -20016,9 +20017,9 @@ window._regCopyBotLink=_regCopyBotLink;
 function _regOpenBot(){
   const st = window._regState; if(!st || !st.picked){ if(typeof toast==='function') toast('Тариф не выбран'); return; }
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
-  /* Тариф прокидываем через deep-link. Период (месяц/квартал) бот спросит на этапе оплаты —
-     формат /start t_<key> уже поддерживается tg-pay. Незачем плодить варианты в бот-парсере. */
-  const url = bot + '?start=' + buStartArg(st.picked);   // страна — в ссылке: t_dtr_core-kz
+  /* Тариф, страну и срок прокидываем через deep-link (/start t_<тариф>[-<страна>][-m3]): бот сразу
+     выставит счёт на выбранный здесь срок — раньше квартал на сайте превращался в боте в месяц. */
+  const url = bot + '?start=' + buStartArg(st.picked, st.period==='quarter' ? 3 : 1);   // страна и срок — в ссылке: t_dtr_core-kz-m3
   /* Popup-blocker fallback: если window.open вернул null (Safari / iOS / строгая политика),
      показываем модалку со ссылкой, которую пользователь может открыть вручную —
      иначе клик по «Открыть Telegram-бот» просто ничего не делает, юзер застревает. */
@@ -20055,8 +20056,8 @@ function _regShowBotLinkFallback(url){
    (её теперь никто не открывает, но на всякий случай). */
 function _regRedirectBot(tariffKey){
   const bot = (typeof _agBotUrl==='function') ? _agBotUrl() : 'https://t.me/DeTroyd_system_bot';
-  /* витрина цены показывает в сумах и страну не спрашивает — страну спросит бот */
-  const url = bot + '?start=t_' + encodeURIComponent(tariffKey);
+  /* витрина цены показывает в сумах и страну не спрашивает — страну спросит бот; срок — тот, что выбран на витрине */
+  const url = bot + '?start=t_' + encodeURIComponent(tariffKey) + (window._agPPPeriod==='quarter' ? '-m3' : '');
   window.open(url, '_blank', 'noopener');
 }
 /* Экспорт для inline onclick */
@@ -68035,7 +68036,7 @@ async function loadPay(){
 
 window.payConfirm = async (id) => {
   const o = P.orders.find(x=>x.id===id); if(!o) return;
-  if(!confirm(`Подтвердить платёж «${o.ag_name}» на ${M(o.amount)} сум?\n\nАгентство будет создано, клиенту уйдёт ссылка на пароль.`)) return;
+  if(!confirm(`Подтвердить платёж «${o.ag_name}» на ${buOrderAmt(o)||(M(o.amount)+' сум')}${Number(o.months)===3?' за 3 месяца':''}?\n\nАгентство будет создано, клиенту уйдёт ссылка на пароль.`)) return;
   try{
     const { data, error } = await window.SB.functions.invoke('tg-pay', { body:{ task:'confirm', order_id:id } });
     if(error || (data && data.ok===false)) throw new Error((error&&error.message) || (data&&data.error) || 'ошибка');
@@ -68153,7 +68154,7 @@ function renderPayments(){
           <td><div class="ag-name"><span class="ag-dot" style="background:var(--accent)"></span>
             <div><div class="nm">${esc(o.ag_name)}</div><div class="sl">${esc(o.ag_slug)} · ${esc(o.owner_name||'')} · ${esc(o.owner_phone||'')}</div></div></div></td>
           <td>${esc(o.tariff_name||o.tariff_key)}</td>
-          <td class="pay-amt"><b>${buOrderAmt(o)||M(o.amount)}</b>${o.currency==='USD'&&o.country?`<div class="sl">${esc(o.country)}</div>`:''}</td>
+          <td class="pay-amt"><b>${buOrderAmt(o)||M(o.amount)}</b>${o.currency==='USD'&&o.country?`<div class="sl">${esc(o.country)}</div>`:''}${Number(o.months)===3?'<div class="sl">3 месяца</div>':''}</td>
           <td class="pay-amt">${o.currency==='USD'||(rc&&rc.currency&&rc.currency!=='UZS')
             ? (esc(buReceiptAmt(rc)||((rc&&rc.amount!=null)?rc.amount+' '+(rc.currency||''):'—'))+(rc&&rc.checks&&rc.checks.amount_how==='approx'?'<div class="sl">по курсу — сверьте поступление</div>':''))
             : (got==null?'—':(same?M(got):`<s>${M(got)}</s>`))}</td>
@@ -68179,7 +68180,7 @@ function renderPayments(){
         <thead><tr><th>Агентство</th><th>Сумма</th><th>Статус</th><th>Кто подтвердил</th><th>Дата</th></tr></thead>
         <tbody>${P.orders.slice(0,20).map(o=>`<tr>
           <td>${esc(o.ag_name||'—')}<div class="sl" style="font-size:11.5px;color:var(--txt-3)">${esc(o.ag_slug||'')}</div></td>
-          <td class="pay-amt">${buOrderAmt(o)||M(o.amount)}</td>
+          <td class="pay-amt">${buOrderAmt(o)||M(o.amount)}${Number(o.months)===3?'<div class="sl" style="font-size:11.5px;color:var(--txt-3)">3 месяца</div>':''}</td>
           <td><span style="color:${(ST[o.status]||['','var(--txt-3)'])[1]}">${(ST[o.status]||[o.status])[0]}</span></td>
           <td style="color:var(--txt-3);font-size:12.5px">${o.confirmed_by==='bank'?'банк (авто)':o.confirmed_by==='manual'?'вручную':o.confirmed_by==='auto'?'авто':'—'}</td>
           <td style="color:var(--txt-3);font-size:12.5px">${new Date(o.created_at).toLocaleDateString('ru-RU')}</td>

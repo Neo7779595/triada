@@ -153,3 +153,21 @@ export function receiptAmountText(v) {
   if (!c || c === "UZS") return fmtMoney(v.amount, "UZS");
   return groups(Math.round(Number(v.amount))) + " " + (LOCAL_SIGN[c] || c);
 }
+
+/* ── Срок: месяц или квартал (плати за 2 — получи 3 месяца) ── */
+/** @param {unknown} m @returns {1|3} */
+export function monthsOf(m) { return Number(m) === 3 ? 3 : 1; }
+/* «за месяц» · «за 3 месяца» */
+export function periodText(m) { return monthsOf(m) === 3 ? "за 3 месяца" : "за месяц"; }
+/* Цена тарифа за срок, текстом: «249 000 сум за месяц», «$42 за 3 месяца ≈ 3 674 сом». */
+export function priceForText(t, ccy, months, country, fx) {
+  const p = tariffPrice(t, ccy, monthsOf(months));
+  if (p == null) return "";
+  return `${fmtMoney(p, ccy)} ${periodText(months)}` + (ccy === "USD" ? (approxLocal(p, country, fx) ? " " + approxLocal(p, country, fx) : "") : "");
+}
+/* Ссылка с сайта: t_<тариф>[-<страна>][-m3] → { key, country, months }; не наша ссылка — null. */
+export function parseStartArg(arg) {
+  const m = /^t_([a-z0-9_]{2,40}?)(?:-(uz|kz|kg|tj|xx))?(?:-m(1|3))?$/i.exec(String(arg || ""));
+  if (!m) return null;
+  return { key: m[1].toLowerCase(), country: m[2] ? m[2].toUpperCase() : undefined, months: m[3] ? monthsOf(m[3]) : undefined };
+}

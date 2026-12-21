@@ -1,10 +1,12 @@
-/* ═══ Долларовая касса мини-приложения ═══
+/* ═══ Оплата в мини-приложении: срок и страна ═══
    Страница мини-приложения живёт в хранилище (app/mini.html); функция mini дописывает этот скрипт
-   перед </body> (MINI_USD_JS — исходный текст функции ниже; модуль импортируется, поэтому едет вместе с функцией). Он ничего не меняет, пока владелец не включил доллары (карта Visa и цены в $ в админке):
-   тогда над тарифами появляется выбор страны, а для Казахстана, Кыргызстана, Таджикистана и других стран
-   цены, счёт и подсказка «как перевести» — в долларах, с «≈ в вашей валюте» по курсу ЦБ.
-   Узбекистан платит в сумах ровно как раньше. Сумму счёта считает сервер — здесь только показ. */
-function miniUsd() {
+   перед </body> (MINI_PAY_JS — исходный текст функции ниже; модуль импортируется, поэтому едет вместе с функцией).
+   • Срок: над тарифами «1 месяц / 3 месяца» — квартал по квартальной цене (плати за 2 — получи 3), как в кабинете.
+   • Страна: пока владелец не включил доллары (карта Visa и цены в $ в админке), выбора нет. Включил — над тарифами
+     появляется выбор страны, а для Казахстана, Кыргызстана, Таджикистана и других стран цены, счёт и подсказка
+     «как перевести» — в долларах, с «≈ в вашей валюте» по курсу ЦБ. Узбекистан платит в сумах как раньше.
+   Сумму счёта считает сервер (tariffPrice в money.mjs) — здесь только показ того же правила. */
+function miniPay() {
   "use strict";
   if (typeof ST === "undefined" || typeof renderTariffs !== "function" || typeof renderPay !== "function") return;
 
@@ -44,6 +46,17 @@ function miniUsd() {
     var cs = bill().countries || {};
     return cs[ST.country] ? ST.country : "UZ";
   }
+  /* срок: 1 или 3 месяца; цена за срок — то же правило, что tariffPrice() на сервере */
+  function months() { return ST.months === 3 ? 3 : 1; }
+  function priceOf(t, ccy, m) {
+    if (ccy === "USD") {
+      if (m === 3 && t.quarterly_price_usd != null) return Number(t.quarterly_price_usd);
+      return t.price_usd == null ? null : Math.round(Number(t.price_usd) * m * 100) / 100;
+    }
+    if (m === 3 && t.quarterly_price != null) return Number(t.quarterly_price);
+    return t.price > 0 ? Number(t.price) * m : null;
+  }
+  function sum(n) { return typeof money === "function" ? money(n) : groups(Math.round(Number(n))); }
   function isUsd() { var c = country(); var cs = bill() && bill().countries; return !!(cs && cs[c] && cs[c].ccy === "USD"); }
   function say(msg) { try { Telegram.WebApp.showAlert(msg); } catch (_e) { window.alert(msg); } }
 
@@ -71,24 +84,50 @@ function miniUsd() {
     });
   }
 
+  /* Срок — две кнопки над тарифами (под выбором страны). */
+  function periodPicker(box) {
+    var wrap = document.getElementById("payPeriod");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "payPeriod";
+      wrap.style.cssText = "display:flex;gap:6px;margin:0 0 12px";
+      box.parentNode.insertBefore(wrap, box);
+    }
+    var m = months(), html = "";
+    [[1, "1 месяц", ""], [3, "3 месяца", "+1 мес в подарок"]].forEach(function (p) {
+      var act = p[0] === m;
+      html += '<button type="button" data-m="' + p[0] + '" style="flex:1;font:inherit;font-size:14px;font-weight:600;padding:9px 10px;border-radius:12px;cursor:pointer;' +
+        "border:1px solid " + (act ? "currentColor" : "rgba(127,127,127,.35)") + ";background:" + (act ? "rgba(127,127,127,.16)" : "transparent") + ';color:inherit">' +
+        p[1] + (p[2] ? ' <span style="font-size:11px;font-weight:700;color:#f5b342">' + p[2] + "</span>" : "") + "</button>";
+    });
+    wrap.innerHTML = html;
+    Array.prototype.forEach.call(wrap.querySelectorAll("button[data-m]"), function (b) {
+      b.onclick = function () { ST.months = Number(b.getAttribute("data-m")) === 3 ? 3 : 1; renderTariffs(); };
+    });
+  }
+
   renderTariffs = function () {
     orig.renderTariffs.apply(this, arguments);
     var box = document.getElementById("tariffList");
     if (!box) return;
     picker(box);
-    if (!on() || !isUsd()) return;
+    periodPicker(box);
+    var dollars = on() && isUsd(), m = months();
+    if (!dollars && m === 1) return;                      // сумы помесячно — как на странице
     var c = country(), list = ST.tariffs || [];
     Array.prototype.forEach.call(box.children, function (el, i) {
       var t = list[i], pr = el.querySelector(".pr");
       if (!t || !pr) return;
+      var per = m === 3 ? "3 мес" : (t.per || "мес");
+      if (!dollars) { pr.innerHTML = "<b>" + e(sum(priceOf(t, "UZS", m))) + "</b><span>сум / " + e(per) + "</span>"; return; }
       if (t.price_usd == null) {
         pr.innerHTML = "<b>—</b><span>нет в $</span>";
         el.style.opacity = ".45";
         el.onclick = function () { say("Тариф «" + t.name + "» пока не продаётся в долларах. Выберите другой или напишите в DETROYD."); };
         return;
       }
-      var ap = approx(t.price_usd, c);
-      pr.innerHTML = "<b>" + e(usd(t.price_usd)) + "</b><span>/ " + e(t.per || "мес") + (ap ? " · " + e(ap) : "") + "</span>";
+      var p = priceOf(t, "USD", m), ap = approx(p, c);
+      pr.innerHTML = "<b>" + e(usd(p)) + "</b><span>/ " + e(per) + (ap ? " · " + e(ap) : "") + "</span>";
     });
   };
 
@@ -96,15 +135,21 @@ function miniUsd() {
     afterFormShow = function () {
       orig.afterFormShow.apply(this, arguments);
       var sub = document.getElementById("formSub");
-      if (!sub || !ST.sel || !on() || !isUsd() || ST.sel.price_usd == null) return;
-      var ap = approx(ST.sel.price_usd, country());
-      sub.textContent = "Тариф «" + ST.sel.name + "» · " + usd(ST.sel.price_usd) + "/мес" + (ap ? " " + ap : "");
+      if (!sub || !ST.sel) return;
+      var dollars = on() && isUsd(), m = months();
+      if (!dollars && m === 1) return;                    // сумы помесячно — текст страницы
+      if (dollars && ST.sel.price_usd == null) return;
+      var p = priceOf(ST.sel, dollars ? "USD" : "UZS", m), ap = dollars ? approx(p, country()) : "";
+      sub.textContent = "Тариф «" + ST.sel.name + "» · " + (dollars ? usd(p) : sum(p) + " сум") + (m === 3 ? " за 3 месяца" : "/мес") + (ap ? " " + ap : "");
     };
   }
 
-  /* Страну — серверу: он сам выберет валюту, карту и сумму. Без выбора сервер берёт страну агентства. */
+  /* Срок и страну — серверу: он сам выберет валюту, карту и сумму. Без выбора страны сервер берёт страну агентства. */
   if (orig.call) {
     call = function (action, extra) {
+      if ((action === "order" || action === "renew") && extra && typeof extra === "object") {
+        extra = Object.assign({}, extra, { months: months() });
+      }
       if (on() && (action === "order" || ((action === "renew" || action === "changePlan") && picked)) && extra && typeof extra === "object") {
         extra = Object.assign({}, extra, { country: country() });
       }
@@ -114,6 +159,8 @@ function miniUsd() {
 
   renderPay = function (d) {
     orig.renderPay.apply(this, arguments);
+    var lbl = document.getElementById("tariffLbl");
+    if (lbl && d && Number(d.months) === 3) lbl.textContent = lbl.textContent + " · 3 месяца";
     var cur = document.querySelector("#s-pay .cur"), mini = document.querySelector("#s-pay .mini");
     if (mini && origMini === null) origMini = mini.textContent;
     var first = cur && cur.firstChild && cur.firstChild.nodeType === 3 ? cur.firstChild : null;
@@ -153,4 +200,4 @@ function miniUsd() {
   }
 }
 
-export const MINI_USD_JS = "(" + miniUsd.toString() + ")();";
+export const MINI_PAY_JS = "(" + miniPay.toString() + ")();";
