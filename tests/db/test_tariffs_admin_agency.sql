@@ -66,8 +66,13 @@ select tad('0 и 401 день, вчерашняя дата, дата через 
   and pg_temp.err(format('select admin_agency_extend(%L, null, %L)', 'a1000000-0000-0000-0000-0000000001a1', pg_temp.t0() - 1)) like '%until_out_of_range%'
   and pg_temp.err(format('select admin_agency_extend(%L, null, %L)', 'a1000000-0000-0000-0000-0000000001a1', pg_temp.t0() + 801)) like '%until_out_of_range%'
   and pg_temp.err(format('select admin_agency_extend(%L, 30, %L)', 'a1000000-0000-0000-0000-0000000001a1', pg_temp.t0() + 5)) like '%days_or_until%');
-select tad('сумма с неверной валютой не пишется',
-  pg_temp.err($q$select admin_agency_extend('a1000000-0000-0000-0000-0000000001a1', 1, null, null, 5, 'EUR')$q$) <> '');
+select tad('валюта суммы — валюта агентства: браузер прислал EUR, записано UZS; NaN и 10¹² — отказ',
+  admin_agency_extend('a1000000-0000-0000-0000-0000000001a3', 1, null, null, 5, 'EUR') = pg_temp.t0() + 21
+  and pg_temp.err($q$select admin_agency_extend('a1000000-0000-0000-0000-0000000001a1', 1, null, null, 'NaN'::numeric)$q$) like '%agency_billing_log_money_ok%'
+  and pg_temp.err($q$select admin_agency_extend('a1000000-0000-0000-0000-0000000001a1', 1, null, null, 1e12)$q$) like '%agency_billing_log_money_ok%');
+select tad('«до даты» не раньше уже оплаченной: T+40 → T+30 — отказ, T+40 — отказ',
+  pg_temp.err(format('select admin_agency_extend(%L, null, %L)', 'a1000000-0000-0000-0000-0000000001a1', pg_temp.t0() + 30)) like '%until_before_paid%'
+  and pg_temp.err(format('select admin_agency_extend(%L, null, %L)', 'a1000000-0000-0000-0000-0000000001a1', pg_temp.t0() + 40)) like '%until_before_paid%');
 select tad('заморозка с причиной; повторная заморозка — тот же ответ',
   admin_agency_status('a1000000-0000-0000-0000-0000000001a1', 'suspended', 'Не оплатил вовремя') = 'suspended'
   and admin_agency_status('a1000000-0000-0000-0000-0000000001a1', 'suspended', 'ещё раз') = 'suspended');
@@ -76,9 +81,11 @@ select tad('статус «trial» или произвольный — отка�
 select tad('страна KZ принята; неизвестная страна — отказ',
   admin_agency_country('a1000000-0000-0000-0000-0000000001a1', 'KZ') = 'KZ'
   and pg_temp.err($q$select admin_agency_country('a1000000-0000-0000-0000-0000000001a1', 'RU')$q$) like '%bad_country%');
-select tad('журнал: 3 продления, 1 заморозка, 1 смена страны — 5 записей; у первой сумма 249 000 UZS и прежняя дата T+10',
-  (select count(*) = 5 from agency_billing_log)
-  and (select count(*) = 3 from agency_billing_log where kind = 'extend')
+select tad('журнал: 4 продления, разморозка при продлении, 1 заморозка, 1 смена страны — 7 записей; у первой сумма 249 000 UZS и прежняя дата T+10',
+  (select count(*) = 7 from agency_billing_log)
+  and (select count(*) = 4 from agency_billing_log where kind = 'extend')
+  and (select count(*) = 1 from agency_billing_log where kind = 'unfreeze' and agency_id = 'a1000000-0000-0000-0000-0000000001a2')
+  and (select currency = 'UZS' and amount = 5 from agency_billing_log where agency_id = 'a1000000-0000-0000-0000-0000000001a3' and amount is not null)
   and (select amount = 249000 and currency = 'UZS' and old_until = pg_temp.t0() + 10 and new_until = pg_temp.t0() + 40 and reason = 'Оплатил наличными'
        from agency_billing_log where agency_id = 'a1000000-0000-0000-0000-0000000001a1' and kind = 'extend'),
   (select count(*)::text from agency_billing_log));
