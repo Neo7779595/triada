@@ -18074,11 +18074,9 @@ let AGENCIES = [
 /* ——— единые определения платформенных метрик (один источник истины) ———
    замороженные (suspended) не приносят регулярного дохода → исключаются из MRR и из «платящих».
    trial — это статус, а не платный план: в выручку по тарифам не попадает. */
-const agActiveMrr = a => (a && a.status!=='suspended') ? (a.mrr||0) : 0;
+const agActiveMrr = a => (a && a.status!=='suspended' && a.status!=='trial' && !a.isOwn) ? (a.mrr||0) : 0;
 const platMrr     = L => L.reduce((s,a)=>s+agActiveMrr(a),0);
 const payingCount = L => L.filter(a=>agActiveMrr(a)>0).length;
-const planRevenue = L => { const r={basic:0,pro:0,enterprise:0};
-  L.forEach(a=>{ if(a.status!=='suspended' && r[a.plan]!==undefined) r[a.plan]+=(a.mrr||0); }); return r; };
 const mrrMedian   = L => { const v=L.filter(a=>agActiveMrr(a)>0).map(a=>a.mrr).sort((x,y)=>x-y);
   if(!v.length) return 0; const m=Math.floor(v.length/2); return v.length%2 ? v[m] : (v[m-1]+v[m])/2; };
 
@@ -18479,9 +18477,17 @@ async function tariffDel(i){
 }
 function renderTariffs(){
   const A=AGENCIES, M=v=>Number(Math.round(v)||0).toLocaleString('ru-RU');
-  const cnt={trial:A.filter(a=>a.status==='trial').length,basic:A.filter(a=>a.plan==='basic').length,pro:A.filter(a=>a.plan==='pro').length,enterprise:A.filter(a=>a.plan==='enterprise').length};
-  const planRev=planRevenue(A);
-  const totMrr=platMrr(A), paying=payingCount(A), medMrr=mrrMedian(A);
+  /* Агентства считаются по настоящему ключу тарифа (agencies.plan = tariffs.key). Раньше счётчики искали
+     старые ключи basic/pro/enterprise и показывали 0 на каждой карточке и «популярный Pro», которого нет.
+     Доход — та же мерка, что на Пульсе (CC): свои кабинеты, заморозка и триал выручкой не бывают. */
+  const E=window.CC.economics(), totMrr=E.own, paying=E.paying, medMrr=window.CC.ownMedian();
+  const cnt={}, payCnt={}, payRev={};
+  A.forEach(a=>{ cnt[a.plan]=(cnt[a.plan]||0)+1; const m=window.CC.ownMrr(a);
+    if(m>0){ payCnt[a.plan]=(payCnt[a.plan]||0)+1; payRev[a.plan]=(payRev[a.plan]||0)+m; } });
+  const trialN=A.filter(a=>a.status==='trial').length;
+  const topKey=Object.keys(payCnt).sort((x,y)=>payCnt[y]-payCnt[x]||payRev[y]-payRev[x])[0];
+  const topT=topKey ? TARIFFS.find(t=>t.key===topKey) : null;
+  const topName=topT ? topT.name : (topKey||'—');
   const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
   const xk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
   const PLANS=TARIFFS;
@@ -18489,10 +18495,10 @@ function renderTariffs(){
   <div class="ph"><div><div class="eyebrow">Платформа · тарифы</div><h1>Тарифы</h1></div>
     <button class="btn-add" onclick="tariffEdit(null)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Новый тариф</button></div>
   <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
-    <div class="kpi"><div class="l">MRR платформы</div><div class="v num" style="color:var(--accent)">${M(totMrr)}<span class="u">сум</span></div><div class="sub">MRR под управлением</div><div class="kfoot">${paying} платящих</div></div>
-    <div class="kpi"><div class="l">Платящих агентств</div><div class="v num">${paying}</div><div class="sub">на оплате</div><div class="kfoot">${cnt.trial} на триале</div></div>
+    <div class="kpi"><div class="l">MRR платформы</div><div class="v num" style="color:var(--accent)">${M(totMrr)}<span class="u">сум</span></div><div class="sub">клиенты, без своих кабинетов</div><div class="kfoot">${paying} платящих</div></div>
+    <div class="kpi"><div class="l">Платящих агентств</div><div class="v num">${paying}</div><div class="sub">на оплате</div><div class="kfoot">${trialN} на триале</div></div>
     <div class="kpi"><div class="l">Средний чек</div><div class="v num">${M(paying?totMrr/paying:0)}<span class="u">сум</span></div><div class="sub">ARPA платящих</div><div class="kfoot">медиана: ${M(medMrr)}</div></div>
-    <div class="kpi"><div class="l">Популярный тариф</div><div class="v num">Pro</div><div class="sub">${cnt.pro} агентства</div><div class="kfoot pos">${totMrr?Math.round(planRev.pro/totMrr*100):0}% MRR</div></div>
+    <div class="kpi"><div class="l">Популярный тариф</div><div class="v num" style="font-size:var(--fs-6)">${escH(topName)}</div><div class="sub">${topKey?payCnt[topKey]+' платящих':'нет платящих'}</div><div class="kfoot pos">${totMrr&&topKey?Math.round(payRev[topKey]/totMrr*100):0}% MRR</div></div>
   </div>
   <div class="price-grid">${PLANS.map((p,i)=>`<div class="price-card ${p.pop?'pop':''}">
     ${p.pop?'<span class="pop-rib">Популярный</span>':''}
@@ -18860,7 +18866,7 @@ function openDrawer(id){
         <div class="st"><div class="v">${a.projects}</div><div class="l">Проекты</div></div>
         <div class="st"><div class="v">${a.clients}</div><div class="l">Клиенты</div></div>
       </div>
-      <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:14px"><span style="color:var(--txt-2)">MRR</span><span class="num" style="color:var(--txt)">${a.mrr?money(a.mrr):'—'}</span></div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:14px"><span style="color:var(--txt-2)">MRR</span><span class="num" style="color:${a.isOwn||a.status!=='active'?'var(--txt-3)':'var(--txt)'}">${a.isOwn?'свой кабинет':a.status==='suspended'?'заморожен':a.status==='trial'?'триал':((window.CC&&window.CC.ownMrr(a))?money(window.CC.ownMrr(a)):'—')}</span></div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:14px"><span style="color:var(--txt-2)">Ниша</span><span>${escH(a.vertical)}</span></div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:14px"><span style="color:var(--txt-2)">Последняя активность</span><span style="color:var(--txt-3)" class="num">${a.active}</span></div>
     </div>
@@ -66961,6 +66967,7 @@ function priceOf(t){
 
 /* ⬤ СОБСТВЕННАЯ ВЫРУЧКА DETROYD с агентства — то, чего на экране не было. */
 function ownMrr(a){
+  if(a.isOwn) return 0;                                         // свой кабинет владельца платформы — не клиент и не выручка
   if(a.status==='suspended' || a.status==='trial') return 0;   // триал не платит; заморозка не приносит
   const p = priceOf(tariffOf(a));
   if(p === null) return S.contract[a.id]!=null ? S.contract[a.id] : 0;   // «по договору»
@@ -67216,10 +67223,14 @@ function retention(){
 /* ─────────────────────────── 7. Матрица портфеля ───────────────────────────
    Чемпионы · Растить · Спасать · Отпустить — язык управления, не список строк */
 const H_TH = 55;
+/* медиана собственного дохода с платящего агентства — одна на весь кабинет (матрица портфеля, страница тарифов) */
+function ownMedian(){
+  const owns = A_().map(a=>ownMrr(a)).filter(v=>v>0).sort((x,y)=>x-y);
+  return owns.length ? (owns.length%2 ? owns[(owns.length-1)/2] : (owns[owns.length/2-1]+owns[owns.length/2])/2) : 0;
+}
 function portfolio(){
   const A = A_().filter(a=>a.status!=='suspended');
-  const owns = A.map(a=>ownMrr(a)).filter(v=>v>0).sort((x,y)=>x-y);
-  const m = owns.length ? (owns.length%2 ? owns[(owns.length-1)/2] : (owns[owns.length/2-1]+owns[owns.length/2])/2) : 0;
+  const m = ownMedian();
   const mid = m || 1;
   const pts = A.map(a=>{
     const h=health(a), own=ownMrr(a);
@@ -67867,7 +67878,7 @@ window.genNav = async function(m){
 };
 window.goGeneral = () => window.genNav('pulse');       // приземляемся на Пульс, а не на список
 window.renderPulse = renderPulse;
-window.CC = { economics, health, risk, upsell, bridge, retention, concentration, portfolio, ownMrr, managedMrr, S };
+window.CC = { economics, health, risk, upsell, bridge, retention, concentration, portfolio, ownMrr, ownMedian, managedMrr, S };
 
 ensureNavItem();
 })();
@@ -68114,11 +68125,17 @@ function renderPayments(){
 
   const queue = P.orders.filter(o=>o.status==='receipt');
   const done  = P.orders.filter(o=>o.status==='provisioned');
-  const month = done.filter(o=>{
+  /* Свои кабинеты (is_own) — не клиенты: их оплаты, в том числе проверочные, в выручку не идут.
+     Сумы и доллары — разные деньги: каждая валюта считается своей суммой, без пересчёта. */
+  const agOf = o => { const id=o.renew_agency_id||o.agency_id; return id ? (typeof AGENCIES!=='undefined'?AGENCIES:[]).find(a=>a.id===id)||null : null; };
+  const doneCl = done.filter(o=>{ const a=agOf(o); return !(a&&a.isOwn); });
+  const month = doneCl.filter(o=>{
     const d=new Date(o.confirmed_at||o.created_at);
     return d.getMonth()===new Date().getMonth() && d.getFullYear()===new Date().getFullYear();
   });
-  const revenue = month.reduce((s,o)=>s+Number(o.base_amount||0),0);
+  const sumOf = L => L.reduce((s,o)=>s+Number(o.base_amount||0),0);
+  const revenue = sumOf(month.filter(o=>o.currency!=='USD'));
+  const revenueUsd = sumOf(month.filter(o=>o.currency==='USD'));
   const waiting = P.orders.filter(o=>o.status==='pending').length;
 
   const S = window.PLATFORM_SETTINGS || {};
@@ -68137,10 +68154,10 @@ function renderPayments(){
       <div class="f">${waiting} ждут оплаты</div>
     </div>
     <div class="cc-tile gold mute">
-      <div class="l">Оплачено в этом месяце</div>
+      <div class="l">Оплачено в этом месяце · клиенты</div>
       <div class="v num" style="color:var(--accent)">${M(revenue)}<span class="u">сум</span></div>
-      <div class="s">${month.length} подписок</div>
-      <div class="f">за всё время: ${done.length}</div>
+      <div class="s"><span class="num">${buNum(revenueUsd,'USD')}</span> · ${month.length} подписок</div>
+      <div class="f">без своих кабинетов · из последних 100 заказов: ${doneCl.length}</div>
     </div>
     <div class="cc-tile mute">
       <div class="l">Всего заказов</div>
