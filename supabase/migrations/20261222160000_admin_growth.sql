@@ -188,7 +188,10 @@ begin
                   left join (select e.d, count(*) n from pg_temp._ac_ev e where e.agency_id = a.id and e.kind <> 'pay' group by e.d) c on c.d = v_today - k),
       'act', (select count(*) from pg_temp._ac_ev e where e.agency_id = a.id and e.kind <> 'pay'),
       'seen', (select max(pr.last_seen_at) from profiles pr where pr.agency_id = a.id),
-      'last', (select jsonb_build_object('at', e.at, 'kind', e.kind, 'what', e.what) from pg_temp._ac_ev e where e.agency_id = a.id order by e.at desc limit 1)
+      'last', (select jsonb_build_object('at', e.at, 'kind', e.kind, 'what', e.what) from pg_temp._ac_ev e where e.agency_id = a.id order by e.at desc limit 1),
+      'kinds', coalesce((select jsonb_object_agg(k.kind, k.n) from (select e.kind, count(*) n from pg_temp._ac_ev e where e.agency_id = a.id group by e.kind) k), '{}'::jsonb),
+      'events', coalesce((select jsonb_agg(jsonb_build_object('at', e.at, 'kind', e.kind, 'what', e.what, 'who', (select pr.full_name from profiles pr where pr.id = e.who)) order by e.at desc)
+                  from (select * from pg_temp._ac_ev e where e.agency_id = a.id order by e.at desc limit 8) e), '[]'::jsonb)
     ) r
     from agencies a left join tariffs t on t.key = a.plan
     where not coalesce(a.is_own, false)) x;

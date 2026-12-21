@@ -169,6 +169,10 @@ select tgr('у DeTroyd Smart: команда 2, закрыто за 7 дней 1
       and r->'last'->>'kind' = 'task' and r->'last'->>'what' = 'Контент-план'
      from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a1'),
   (select r::text from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a1'));
+select tgr('у DeTroyd Smart по видам: закрыто 2, движение 1, новая задача 1; в его ленте первым — «Контент-план» (Нур-Ислам)',
+  (select r->'kinds' = '{"done":2,"task":1,"new_task":1}'::jsonb and r->'events'->0->>'what' = 'Контент-план' and r->'events'->0->>'who' = 'Нур-Ислам' and jsonb_array_length(r->'events') = 4
+     from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a1'),
+  (select (r->'kinds')::text || ' ' || (r->'events')::text from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a1'));
 select tgr('у DTR SYSTEM ни действий, ни оплат за 14 дней: 0, пустой график, последнего события нет',
   (select (r->>'act')::int = 0 and (select sum(x::int) from jsonb_array_elements_text(r->'spark') x) = 0
       and r->'last' = 'null'::jsonb from ac, jsonb_array_elements(ac.j->'rows') r where r->>'id' = 'a1000000-0000-0000-0000-0000000006a2'),
