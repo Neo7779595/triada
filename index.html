@@ -56207,6 +56207,7 @@ const OP_IO={
     return {cols:c.data||[],dirs:d.data||[],tasks:t||[],team:p.data||[],day:day.data||[],since:since===undefined?opDoneSince():since}; },
   async addAgency(row){ const r=await window.SB.from('project_tasks').insert(row).select(OP_TASK_COLS).single(); if(r.error) throw r.error; return r.data; },
   async updAgency(id,patch){ const r=await window.SB.from('project_tasks').update(patch).eq('id',id).is('project_id',null).select(OP_TASK_COLS).single(); if(r.error) throw r.error; return r.data; },
+  async reviewDrop(id,col,pos){ const r=await window.SB.rpc('planner_review_drop',{p_task:id,p_column:col,p_pos:pos==null?null:pos}); if(r.error) throw r.error; return r.data; },
   async place(id,col,pos){ const r=await window.SB.rpc('planner_task_place',{p_task:id,p_column:col,p_pos:pos==null?null:pos}); if(r.error) throw r.error; return r.data; },
   async moveProject(t,status){ if(typeof window.tTaskMove!=='function') throw new Error('no_edit_permission');
     if(await window.tTaskMove(t.id,status,{_t:t})!==true) throw new Error('op_shown'); },   /* путь проекта сам сказал, почему нет */
@@ -56639,13 +56640,15 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
   finally{ OP.busy[id]=false; opPaint(); const q=OP.mvQ&&OP.mvQ[id]; if(q){ delete OP.mvQ[id]; opMove(id,q[0],q[1],q[2]); } } }
 
 /* дело агентства унесли с «На проверке» — это решение проверяющего: в «Готово» — утвердить, в другую колонку — вернуть.
-   Решает база (review_decide): проверяющий или руководитель, остальным — отказ, карточка на месте. Затем — нужный статус
-   (вернули в «Ожидание» — после «вернуть в работу») и место, куда бросили; исполнителю — уведомление, как из окна задачи. */
-async function opRvLeave(t,t0,col,pos){ const v=col.status==='done'?'approve':'changes';
-  const r=await opDecideCall(t0,v,null); let st=r.status||(v==='approve'?'done':'active');
-  if(col.status!==st){ const x=await OP_IO.updAgency(t.id,Object.assign({status:col.status},opStatusPatch(Object.assign({},t0,{status:st}),col.status))); Object.assign(t,x); st=col.status; }
-  const p=await OP_IO.place(t.id,col.id,pos); t.status=st; t.board_column_id=p&&p.board_column_id||col.id; if(p&&p.board_pos!=null) t.board_pos=p.board_pos;
-  t.review_by=null; t.review_kind=null; t.completed_at=st==='done'?(t.completed_at||opNow().toISOString()):null;
+   Решение, статус колонки и место — одной записью базы (planner_review_drop): после решения проверяющий уже не участник
+   дела, и отдельная перестановка ему отказала бы. Кто вправе — решает база (проверяющий, владелец, директор), остальным —
+   отказ, карточка на месте. Исполнителю — уведомление, как из окна задачи. Пока функции в базе нет — прежний запрет. */
+async function opRvLeave(t,t0,col,pos){ const v=col.status==='done'?'approve':'changes'; let r;
+  try{ r=await OP_IO.reviewDrop(t.id,col.id,pos); }
+  catch(e){ if(/PGRST202|Could not find the function/i.test(String(e&&(e.code||'')+' '+(e.message||'')))) throw new Error('С утверждения задачу снимает решение проверяющего — в её окне или кнопкой в Telegram'); throw e; }
+  opDecideOk(r);
+  t.status=r.status||col.status; t.board_column_id=r.board_column_id||col.id; if(r.board_pos!=null) t.board_pos=r.board_pos;
+  t.review_by=null; t.review_kind=null; t.completed_at=t.status==='done'?(t.completed_at||opNow().toISOString()):null;
   await opVerdictNotify(t0,v,''); if(typeof toast==='function') toast(v==='approve'?'Утверждено — задача в «Готово»':'Вернули в работу'); }
 
 /* ═══ Планёрка · на проверку переносом ═══
@@ -57763,15 +57766,15 @@ function opTwClose(){ const w=OP.tw, m=document.getElementById('op-tw');
 async function opTwDay(){ const w=OP.tw; if(!w) return;
   if(w.id&&!opTwCan().edit){ await opDayToggle(w.id); if(OP.tw===w){ w.inDay=opInDay(w.id); w.orig.inDay=w.inDay; opTwPaint(); } return; }
   w.inDay=!w.inDay; opTwPaint(); }
-/* решение по делу или задаче проекта на утверждении — review_decide, те же правила, что в проекте и в Telegram */
 /* решение через review_decide: отказ базы — понятной ошибкой; исполнителям — уведомление о решении */
-async function opDecideCall(t,v,note){ const r=await OP_IO.decide(t.id,v,note||null);
-  if(!r||r.ok===false) throw new Error({forbidden:'planner_review_forbidden',not_in_review:'planner_review_done',not_found:'planner_task_not_found',
+function opDecideOk(r){ if(!r||r.ok===false) throw new Error({forbidden:'planner_review_forbidden',not_in_review:'planner_review_done',not_found:'planner_task_not_found',
     client_review:'planner_review_client',no_actor:'planner_no_access'}[r&&r.reason]||'planner_review_forbidden');
   return r; }
+async function opDecideCall(t,v,note){ return opDecideOk(await OP_IO.decide(t.id,v,note||null)); }
 async function opVerdictNotify(t,v,note){ const to=opWho(t).filter(x=>x!==String(opMe().id||''));
   for(const aid of to){ try{ await OP_IO.notify(aid,'review_verdict',{by:(typeof _tgBy==='function'?_tgBy():''),task_id:t.id,title:t.title||'Задача',status:v==='approve'?'approved':'changes',
     comment:note||'',project_name:t.project_id?String(t.projects&&t.projects.name||'Проект'):'Агентство'+(opDir(t.direction_id)?' · '+opDir(t.direction_id).name:''),link:location.origin+'/'}); }catch(_){} } }
+/* решение по делу или задаче проекта на утверждении — review_decide, те же правила, что в проекте и в Telegram */
 async function opTwDecide(v){ const w=OP.tw, t=opTwTask(); if(!w||!t||w.busy) return; w.busy=true; opTwPaint();
   try{ const note=String(w.note||'').trim(); await opDecideCall(t,v,note);
     if(typeof toast==='function') toast(v==='approve'?'Утверждено — задача в «Готово»':'Вернули в работу');

@@ -136,32 +136,41 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('чужое дело — подсказка, окна и записей нет', !(await modal()) && (await calls('updAgency')).length === 0 && /участник задачи или руководитель/.test(await page.evaluate(() => __toasts.join('|'))), await page.evaluate(() => __toasts));
 
   console.log('\n[H] дело агентства уносят с «На проверке» — это решение проверяющего, а не запрет');
-  /* t1 — дело агентства Нур-Ислама (владелец, руководитель) на утверждении у Мираншаха */
-  const inReview = () => page.evaluate(() => { const x = __db.tasks.find(y => y.id === 't1'); x.status = 'review'; x.board_column_id = 'c4'; x.review_by = 'u2'; x.review_kind = 'team';
-    window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.__decideNo = null; return opLoad(true).then(opPaint); });
+  /* t1 — дело агентства Нур-Ислама (u1, исполнитель) на утверждении у Мираншаха (u2). Решение, статус и место — один
+     вызов planner_review_drop: после решения проверяющий уже не участник, отдельная перестановка ему отказала бы. */
+  const inReview = (me) => page.evaluate((me) => { const x = __db.tasks.find(y => y.id === 't1'); x.status = 'review'; x.board_column_id = 'c4'; x.review_by = 'u2'; x.review_kind = 'pm';
+    window.__me = me; window.__rdMissing = false; return opLoad(true).then(opPaint); }, me);
+  const OWNER = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }, RV = { id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' },
+    OTHER = { id: 'u3', full_name: 'Худойберди', role: 'member', agency_id: 'AG' };
   const toasts = () => page.evaluate(() => (window.__toasts || []).join('|'));
-  await inReview(); await reset();
+  const writes = () => page.evaluate(() => __calls.filter(c => ['reviewDrop', 'decide', 'place', 'updAgency'].includes(c[0])).map(c => c.slice(0, 3)));
+  await inReview(OWNER); await reset();
   await page.evaluate(() => opMove('t1', 'c5', null)); await settle();
-  let H = await page.evaluate(() => __calls.filter(c => c[0] === 'decide' || c[0] === 'place' || c[0] === 'updAgency').map(c => c.slice(0, 3)));
-  ok('в «Готово» — утверждение (review_decide approve), карточка в «Готово» (c5), предупреждения нет',
-    JSON.stringify(H) === '[["decide","t1","approve"],["place","t1","c5"]]' && (await col('t1')) === 'c5' && !/снимает решение/.test(await toasts()), [H, await toasts()]);
-  await inReview(); await reset();
-  await page.evaluate(() => opMove('t1', 'c3', null)); await settle();
-  H = await page.evaluate(() => __calls.filter(c => c[0] === 'decide' || c[0] === 'place' || c[0] === 'updAgency').map(c => c.slice(0, 3)));
-  ok('в «В работе» — «вернуть в работу» (changes), карточка в c3, статус active',
-    JSON.stringify(H) === '[["decide","t1","changes"],["place","t1","c3"]]' && (await col('t1')) === 'c3'
-    && (await page.evaluate(() => __db.tasks.find(y => y.id === 't1').status)) === 'active', H);
-  await inReview(); await reset();
+  let H = await writes();
+  ok('владелец — в «Готово»: один вызов planner_review_drop (t1 → c5), карточка в «Готово», «Утверждено»',
+    JSON.stringify(H) === '[["reviewDrop","t1","c5"]]' && (await col('t1')) === 'c5' && /Утверждено/.test(await toasts()), [H, await toasts()]);
+  await inReview(OWNER); await reset();
   await page.evaluate(() => opMove('t1', 'c1', null)); await settle();
-  H = await page.evaluate(() => __calls.filter(c => c[0] === 'decide' || c[0] === 'place' || c[0] === 'updAgency').map(c => [c[0], c[1], c[0] === 'updAgency' ? c[2].status : c[2]]));
-  ok('в Inbox («Ожидание») — вернуть в работу, затем статус wait, карточка в c1',
-    JSON.stringify(H) === '[["decide","t1","changes"],["updAgency","t1","wait"],["place","t1","c1"]]' && (await col('t1')) === 'c1', H);
-  await inReview(); await reset();
-  await page.evaluate(() => { window.__decideNo = 'forbidden'; return opMove('t1', 'c5', null); }); await settle();
-  H = await page.evaluate(() => __calls.filter(c => c[0] === 'place' || c[0] === 'updAgency').length);
-  ok('база не пустила (не проверяющий и не руководитель) — подсказка, карточка на «На проверке», мест не пишем',
-    H === 0 && (await col('t1')) === 'c4' && (await toasts()).length > 0, [H, await toasts()]);
-  await page.evaluate(() => { window.__decideNo = null; });
+  H = await writes();
+  ok('в Inbox («Ожидание») — тот же один вызов, статус wait, карточка в c1, «Вернули в работу»',
+    JSON.stringify(H) === '[["reviewDrop","t1","c1"]]' && (await col('t1')) === 'c1' && (await page.evaluate(() => __db.tasks.find(y => y.id === 't1').status)) === 'wait'
+    && /Вернули в работу/.test(await toasts()), [H, await toasts()]);
+  await inReview(RV); await reset();
+  await page.evaluate(() => opMove('t1', 'c5', null)); await settle();
+  H = { w: await writes(), tg: await page.evaluate(() => __calls.filter(c => c[0] === 'notify').map(c => [c[1], c[2], c[3].task_id, c[3].status])), col: await col('t1'), t: await toasts() };
+  ok('проверяющий-сотрудник (не участник дела) — в «Готово»: дело в c5, исполнителю Нур-Исламу (u1) — «решение по проверке»',
+    JSON.stringify(H.w) === '[["reviewDrop","t1","c5"]]' && H.col === 'c5' && JSON.stringify(H.tg) === '[["u1","review_verdict","t1","approved"]]' && !/не найдена/.test(H.t), H);
+  await inReview(OTHER); await reset();
+  await page.evaluate(() => opMove('t1', 'c5', null)); await settle();
+  H = { w: await writes(), col: await col('t1'), t: await toasts() };
+  ok('не проверяющий и не руководитель — база отказала: подсказка, карточка на «На проверке» (c4), других записей нет',
+    JSON.stringify(H.w) === '[["reviewDrop","t1","c5"]]' && H.col === 'c4' && H.t.length > 0 && !/Утверждено/.test(H.t), H);
+  await inReview(OWNER); await reset();
+  await page.evaluate(() => { window.__rdMissing = true; return opMove('t1', 'c5', null); }); await settle();
+  H = { w: await writes(), col: await col('t1'), t: await toasts() };
+  ok('функции в базе ещё нет — прежняя подсказка, карточка на месте, решения нет',
+    JSON.stringify(H.w) === '[["reviewDrop","t1","c5"]]' && H.col === 'c4' && /снимает решение проверяющего/.test(H.t), H);
+  await page.evaluate(() => { window.__rdMissing = false; window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; });
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
