@@ -16551,6 +16551,14 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .gx-tw{overflow-x:auto;overscroll-behavior-x:contain}
 #app .gx-agt td:last-child,#app .gx-agt th:last-child{position:sticky;right:0;background:var(--bg-1);box-shadow:inset 1px 0 0 var(--line)}
 #app .gx-agt tbody tr:hover td:last-child{background:var(--bg-2)}
+/* ═══ Окна · плавное появление, закрытие и перерисовка ═══ */
+@keyframes mvIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes mvSwap{from{opacity:.35}to{opacity:1}}
+#ov-pd2.on .modal{animation:mvIn .3s cubic-bezier(.2,.8,.2,1) backwards}
+#ov-pd2.on .modal.mv-swap{animation:mvSwap .2s var(--ease-out) backwards}
+.mv-ghost{position:fixed;inset:0;pointer-events:none}
+#ov-pd2 .op-cs-tab,#ov-pd2 .op-btn,#ov-pd2 .op-au-seg button,#ov-pd2 .op-tw-seg button{transition:background-color .18s var(--ease-out),color .18s var(--ease-out),border-color .18s var(--ease-out),box-shadow .18s var(--ease-out)}
+@media (prefers-reduced-motion:reduce){ #ov-pd2.on .modal,#ov-pd2.on .modal.mv-swap{animation:none} }
 /* ═══ Генеральный кабинет · окно агентства ═══ */
 .modal.agx{max-width:640px}
 .agx-h,.agx-dh{display:flex;align-items:center;gap:14px;padding:20px 22px 14px}
@@ -30017,6 +30025,70 @@ function pd2Close(){const ov=document.getElementById('ov-pd2');const _prsWin=!!o
   if(typeof CLDOC!=='undefined') CLDOC.open=null;   /* окно закрыли — поздний ответ рисовать некуда */
   /* плеер PDF из окна: освобождаем документ сразу, а не до следующего открытия */
   if(_prsWin && typeof PRS_VIEW!=='undefined'){ PRS_VIEW.open=(PRS_VIEW.open|0)+1; if(PRS_VIEW.deck && !PRS_VIEW.deck.el.isConnected) prsDeckDrop(); }}
+
+/* ═══ Окна · плавное появление, закрытие и перерисовка ═══
+   Общее окно (#ov-pd2: колонка доски, задача, тарифы, оплата…) появлялось рывком и исчезало мгновенно, а каждое нажатие
+   внутри (вкладка, переключатель, галочка) перерисовывало окно целиком: переходы в стилях не успевали сработать, анимации
+   вставки проигрывались заново, окно мигало.
+   · Закрытие: окно закрывается и убирается сразу, как раньше (фокус вернулся, код видит «закрыто»), а 180 мс плавно
+     гаснет его копия в теневом слое (mvGhost) — невидимая для кода страницы и для нажатий.
+   · Смена содержимого открытого окна (pd2Open поверх открытого) — мягкая смена, без повторного «выезда».
+   · mvMorph — перерисовка без замены узлов: меняются только отличающиеся атрибуты и тексты, поэтому переключатели
+     переезжают, галочки и вкладки меняют цвет плавно, а поле, где стоит курсор, не теряет его.
+   Движение выключено, если человек попросил меньше анимации (prefers-reduced-motion). */
+const MV={out:180,cache:new Map()};
+function mvOn(){ try{ return !(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)&&typeof Element.prototype.animate==='function'&&!!document.body.attachShadow; }catch(_){ return false; } }
+/* стили для теневого слоя — только правила, которые могут попасть в это окно (по его классам и id): вся таблица страницы
+   (1,5 МБ) в теневом слое давала кадр в 100 мс — затухание начиналось рывком. Набор для одного и того же окна — из кэша. */
+function mvSheet(root){
+  const toks=new Set(['#'+root.id]); root.classList.forEach(c=>toks.add('.'+c));
+  root.querySelectorAll('*').forEach(e=>{ e.classList.forEach(c=>toks.add('.'+c)); if(e.id) toks.add('#'+e.id); });
+  const key=Array.from(toks).sort().join(' '); if(MV.cache.has(key)) return MV.cache.get(key);
+  const fits=sel=>String(sel).split(',').some(part=>{ const t=part.replace(/:(not|has|is|where)\([^)]*\)/g,'').match(/[.#][\w-]+/g); return !t||t.every(x=>toks.has(x)); });
+  const take=list=>{ let out=''; Array.from(list).forEach(r=>{
+    if(r.type===1){ if(fits(r.selectorText)) out+=r.cssText+'\n'; }
+    else if(r.cssRules&&(r.type===4||r.type===12)){ const inner=take(r.cssRules); if(inner) out+=(r.type===4?'@media '+r.conditionText:'@supports '+r.conditionText)+'{'+inner+'}\n'; } }); return out; };
+  let sh=false;
+  try{ const css=Array.from(document.styleSheets).map(x=>{ try{ return take(x.cssRules); }catch(_){ return ''; } }).join(''); sh=new CSSStyleSheet(); sh.replaceSync(css); }catch(_){ sh=false; }
+  if(MV.cache.size>24) MV.cache.clear(); MV.cache.set(key,sh); return sh; }
+/* закрытие: окно закрыто и убрано сразу (код и проверки видят «закрыто»), а гаснет его копия в теневом слое —
+   её не находят ни getElementById, ни querySelector страницы, и нажать в ней ничего нельзя */
+function mvGhost(ov){ const m=ov.querySelector('.modal'), sh=m&&mvSheet(ov); if(!sh) return;
+  const host=document.createElement('div'); host.className='mv-ghost'; host.setAttribute('aria-hidden','true'); host.inert=true;
+  host.style.zIndex=getComputedStyle(ov).zIndex;
+  const root=host.attachShadow({mode:'open'}); root.adoptedStyleSheets=[sh];
+  const c=ov.cloneNode(true); root.appendChild(c); document.body.appendChild(host);
+  const src=[ov].concat(Array.from(ov.querySelectorAll('*'))), dst=[c].concat(Array.from(c.querySelectorAll('*')));
+  src.forEach((e,i)=>{ const d=dst[i]; if(!d) return; if(e.scrollTop||e.scrollLeft){ d.scrollTop=e.scrollTop; d.scrollLeft=e.scrollLeft; }
+    if(e.tagName==='INPUT'||e.tagName==='TEXTAREA'||e.tagName==='SELECT'){ try{ d.value=e.value; d.checked=e.checked; }catch(_){} } });
+  const cm=c.querySelector('.modal'); c.style.animation='none'; if(cm) cm.style.animation='none';
+  c.animate([{opacity:1},{opacity:0}],{duration:MV.out,easing:'ease-in',fill:'forwards'});
+  const a=cm?cm.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(10px) scale(.97)'}],{duration:MV.out,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}):null;
+  const done=()=>host.remove(); if(a) a.onfinish=done; setTimeout(done,MV.out+120); }
+const _mvPd2Open=pd2Open, _mvPd2Close=pd2Close;
+pd2Open=function(html){ const ov=document.getElementById('ov-pd2'), swap=ov.classList.contains('on'); _mvPd2Open(html);
+  const m=ov.querySelector('.modal'); if(m&&swap) m.classList.add('mv-swap'); };
+pd2Close=function(){ const ov=document.getElementById('ov-pd2');
+  if(ov&&ov.classList.contains('on')&&!ov.querySelector('.prs-viewer')&&mvOn()){ try{ mvGhost(ov); }catch(_){} }
+  return _mvPd2Close(); };
+window.pd2Open=pd2Open; window.pd2Close=pd2Close;
+function mvMorph(el,html){ const t=document.createElement('template'); t.innerHTML=html; mvPatch(el,t.content); }
+function mvKey(n){ return n.nodeType===1?(n.getAttribute('id')||n.getAttribute('data-k')||''):''; }
+function mvPatch(a,b){ const an=Array.from(a.childNodes), bn=Array.from(b.childNodes), ae=document.activeElement;
+  bn.forEach((y,i)=>{ const x=an[i];
+    if(!x){ a.appendChild(document.importNode(y,true)); return; }
+    if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName||mvKey(x)!==mvKey(y)){ a.replaceChild(document.importNode(y,true),x); return; }
+    if(x.nodeType!==1){ if(x.nodeValue!==y.nodeValue) x.nodeValue=y.nodeValue; return; }
+    Array.from(x.attributes).forEach(at=>{ if(!y.hasAttribute(at.name)) x.removeAttribute(at.name); });
+    Array.from(y.attributes).forEach(at=>{ if(x.getAttribute(at.name)!==at.value) x.setAttribute(at.name,at.value); });
+    const tag=x.nodeName;
+    if(tag==='TEXTAREA'){ const v=y.textContent; if(x!==ae&&x.value!==v) x.value=v; return; }
+    if(tag==='INPUT'){ if(x.type==='checkbox'||x.type==='radio') x.checked=y.hasAttribute('checked');
+      else if(x!==ae){ const v=y.getAttribute('value')||''; if(x.value!==v) x.value=v; } return; }
+    mvPatch(x,y);
+    if(tag==='SELECT'&&x!==ae){ const o=Array.from(y.querySelectorAll('option')).find(o=>o.hasAttribute('selected')); if(o) x.value=o.getAttribute('value')!=null?o.getAttribute('value'):o.textContent; }
+  });
+  for(let i=an.length-1;i>=bn.length;i--) if(an[i].parentNode===a) a.removeChild(an[i]); }
 
 /* ===================== КОНТЕНТ-ПЛАН (v1) ===================== */
 const CP_TYPES=[['text','Текст'],['long','Текст +'],['num','Число'],['money','Деньги'],['date','Дата'],['select','Статус'],['check','Чек'],['link','Ссылка'],['doc','Сценарий']];
@@ -57220,12 +57292,12 @@ function opCsBodyHTML(){ const w=OP.cs, c=opCol(w.id); if(!c) return ''; const m
     +(mgr?'<div class="op-cw-foot"><button type="button" class="op-btn" onclick="pd2Close()">Отмена</button><button type="button" class="op-btn op-acc"'+(w.busy?' disabled':'')+' onclick="opCsSave()">'+(w.busy?'Сохраняем…':'Сохранить')+'</button></div>':''); }
 function opCsPaint(){ const m=document.getElementById('op-cs'); if(!m||!OP.cs) return; const ae=document.activeElement, keep=ae&&m.contains(ae)?(ae.id||ae.getAttribute('onclick')||''):'';
   const g=m.querySelector('.op-cs-grid'), y=g?g.scrollTop:0;   /* листается раздел, не окно — место переживает перерисовку */
-  m.innerHTML=opCsBodyHTML(); const g2=m.querySelector('.op-cs-grid'); if(g2) g2.scrollTop=y;
+  mvMorph(m,opCsBodyHTML()); const g2=m.querySelector('.op-cs-grid'); if(g2) g2.scrollTop=y;
   if(keep){ const el=document.getElementById(keep)||Array.from(m.querySelectorAll('[onclick]')).find(x=>x.getAttribute('onclick')===keep); if(el){ try{ el.focus({preventScroll:true}); }catch(_){} } } }
 /* вкладка — прокрутить к разделу; first — при открытии: первый элемент раздела получит фокус.
    'auto' — окно только открылось: фокус ставит само окно (_modalFirst, data-autofocus), запомнив, куда его вернуть (⋯ колонки) */
 function opCsGo(k,first){ if(!OP.cs) return; OP.cs.sec=k; opCsPaint(); const s=document.getElementById('op-cs-'+k); if(!s) return;
-  try{ s.scrollIntoView({block:'nearest'}); }catch(_){}
+  try{ s.scrollIntoView({block:'nearest',behavior:!first&&mvOn()?'smooth':'auto'}); }catch(_){}   /* вкладка — плавно к разделу */
   if(first){ const f=s.querySelector('input:not([disabled])')||s.querySelector('button:not([disabled])')||document.querySelector('#op-cs .pm2-x');
     if(f){ f.setAttribute('data-autofocus',''); if(first!=='auto') f.focus(); } } }
 function opCsSet(f,n){ const w=OP.cs; if(!w||!opMgr()||['wip','stale','done'].indexOf(f)<0) return; n=Math.floor(Number(n))||0;
@@ -57709,7 +57781,7 @@ function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
   const ae=document.activeElement, key=ae&&m.contains(ae)?(ae.id||ae.dataset.k||''):'', sel=ae&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
   const had=new Set(Array.from(m.querySelectorAll('[data-who]')).map(e=>e.dataset.who)), first=!m.querySelector('.op-tw-h');
   const scr=Array.from(m.querySelectorAll('[data-twscroll]')).map(e=>[e.dataset.twscroll,e.scrollTop]);   /* колонки окна листаются сами — место переживает перерисовку */
-  m.innerHTML=opTwHTML();
+  mvMorph(m,opTwHTML());
   scr.forEach(([k,v])=>{ const e=m.querySelector('[data-twscroll="'+k+'"]'); if(e) e.scrollTop=v; });
   if(opMoOn()&&!first){ const E=opMoEase();
     m.querySelectorAll('[data-who]').forEach(e=>{ if(!had.has(e.dataset.who)) e.animate([{opacity:0,transform:'translateX(-10px) scale(.5)'},{opacity:1,transform:'none'}],{duration:OP_MO.pop,easing:E}); });   /* карточка ложится в стопку */
