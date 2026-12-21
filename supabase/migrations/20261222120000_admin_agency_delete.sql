@@ -13,6 +13,10 @@ begin
   if not coalesce(public.is_super(), false) then raise exception 'not_allowed' using errcode = '42501'; end if;
   perform 1 from public.agencies where id = p_agency for update;
   if not found then raise exception 'agency_not_found' using errcode = 'P0002'; end if;
+  -- профиль владельца платформы удалился бы каскадом вместе с агентством — и доступ к админке пропал бы
+  if exists (select 1 from public.profiles where agency_id = p_agency and role::text = 'superadmin') then
+    raise exception 'has_superadmin' using errcode = '42501';
+  end if;
   update public.orders set pay_intent_id = null
     where pay_intent_id in (select id from public.pay_intents where agency_id = p_agency);
   update public.pay_intents set order_id = null where agency_id = p_agency and order_id is not null;

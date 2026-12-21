@@ -25,10 +25,12 @@ alter table public.pay_intents add constraint t_pi_order_fk foreign key (order_i
 insert into tariffs (key, name, price, sort, limits) values ('dtr_dl', 'DTR CORE', 249000, 4, '{"projects":10}') on conflict (key) do nothing;
 insert into agencies (id, name, plan, status) values
   ('a1000000-0000-0000-0000-0000000002d1', 'DTR SYSTEM', 'dtr_dl', 'suspended'),
-  ('a1000000-0000-0000-0000-0000000002d2', 'DeTroyd System', 'dtr_dl', 'suspended');
+  ('a1000000-0000-0000-0000-0000000002d2', 'DeTroyd System', 'dtr_dl', 'suspended'),
+  ('a1000000-0000-0000-0000-0000000002d3', 'DeTroyd Smart', 'dtr_dl', 'active');
 insert into profiles (id, agency_id, role, permissions, is_director, full_name) values
   ('00000000-0000-0000-0000-0000000002d0', null, 'superadmin', '{}', false, 'Нур-Ислам'),
-  ('00000000-0000-0000-0000-0000000002d1', 'a1000000-0000-0000-0000-0000000002d1', 'agency_owner', '{}', false, 'Мираншах');
+  ('00000000-0000-0000-0000-0000000002d1', 'a1000000-0000-0000-0000-0000000002d1', 'agency_owner', '{}', false, 'Мираншах'),
+  ('00000000-0000-0000-0000-0000000002d3', 'a1000000-0000-0000-0000-0000000002d3', 'superadmin', '{}', false, 'Худойберди');
 create function pg_temp.seed(ag uuid, pi uuid, o uuid) returns void language plpgsql as $$ begin
   insert into pay_intents (id, code, agency_id, kind, target_tariff_key, months) values (pi, 'dl' || right(pi::text, 8), ag, 'renew', 'dtr_dl', 1);
   insert into orders (id, tg_chat_id, tariff_key, base_amount, amount, tail, status, expires_at, agency_id, renew_agency_id, pay_intent_id)
@@ -57,6 +59,8 @@ select tdl('прямое удаление агентства с заказом �
 set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-0000000002d0');
 select tdl('владелец платформы удаляет агентство', pg_temp.err($q$select admin_agency_delete('a1000000-0000-0000-0000-0000000002d1')$q$) = '');
+select tdl('агентство, к которому привязан профиль владельца платформы, не удаляется (иначе пропал бы доступ к админке)',
+  pg_temp.err($q$select admin_agency_delete('a1000000-0000-0000-0000-0000000002d3')$q$) like '%has_superadmin%');
 select tdl('несуществующее агентство — agency_not_found', pg_temp.err($q$select admin_agency_delete('a1000000-0000-0000-0000-0000000002d1')$q$) like '%agency_not_found%');
 reset role;
 select set_config('request.jwt.claims', '', false);
@@ -74,7 +78,8 @@ select (select count(*) from _results where ok) || ' ok · ' || (select count(*)
 -- уборка: связи и строки этого файла — следующим тестам они не нужны
 delete from orders where id in ('0f000000-0000-0000-0000-0000000002f1', '0f000000-0000-0000-0000-0000000002f2');
 delete from pay_intents where id = '0e000000-0000-0000-0000-0000000002e2';
-delete from agencies where id = 'a1000000-0000-0000-0000-0000000002d2';
+delete from profiles where id = '00000000-0000-0000-0000-0000000002d3';
+delete from agencies where id in ('a1000000-0000-0000-0000-0000000002d2', 'a1000000-0000-0000-0000-0000000002d3');
 delete from tariffs where key = 'dtr_dl';
 alter table public.orders drop constraint t_orders_agency_fk, drop constraint t_orders_renew_fk, drop constraint orders_pay_intent_id_fkey;
 alter table public.pay_intents drop constraint t_pi_agency_fk, drop constraint t_pi_order_fk;
