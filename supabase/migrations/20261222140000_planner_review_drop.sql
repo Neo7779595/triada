@@ -16,7 +16,7 @@ declare
   r   jsonb;
 begin
   if uid is null then raise exception 'not_authenticated'; end if;
-  select * into t from public.project_tasks where id = p_task;
+  select * into t from public.project_tasks where id = p_task for update;
   if t.id is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
   -- права и видимость — сначала, тем же решением без записи: посторонний не узнает ни статуса, ни колонок
   r := public._review_decide(p_task, uid, 'check', null, 'board');
