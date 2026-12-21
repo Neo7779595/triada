@@ -14,7 +14,7 @@ insert into agencies (id, name, plan) values ('a1000000-0000-0000-0000-000000000
 insert into profiles (id, agency_id, role, permissions, is_director, full_name) values
   ('00000000-0000-0000-0000-00000000e7f1', 'a1000000-0000-0000-0000-0000000000e7', 'agency_owner', '{}', false, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-00000000e7f2', 'a1000000-0000-0000-0000-0000000000e7', 'member', '{}', false, 'Мираншах'),
-  ('00000000-0000-0000-0000-00000000e7f3', 'a1000000-0000-0000-0000-0000000000e7', 'member', '{"billing":{"view":true}}', false, 'Худойберди');
+  ('00000000-0000-0000-0000-00000000e7f3', 'a1000000-0000-0000-0000-0000000000e7', 'member', '{"billing":{"view":true}}', false, 'Стажёр');
 insert into tariffs (key, name, price, quarterly_price, sort, limits) values
   ('dtr_core', 'DTR CORE', 249000, 498000, 4, '{"projects":10}'),
   ('dtr_pro',  'DTR PRO',  299000, 598000, 5, '{"projects":15}'),

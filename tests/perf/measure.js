@@ -28,7 +28,7 @@ const setup = (N) => {
   window.ME = window.tMe(); window.agIsOwner = () => true;
   const D = n => new Date(Date.now() - n * 86400000).toISOString();
   const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-  const names = ['Нур-Ислам', 'Мираншах', 'Худойберди'];
+  const names = ['Нур-Ислам', 'Мираншах', 'Стажёр'];
   const comp = ['DeTroyd Smart', 'DeTroyd System', 'DTR SYSTEM'];
   const T = { projects: [], profiles: [], stage_templates: [], project_stages: [], project_tasks: [], stage_history: [], task_history: [],
     project_members: [], project_contracts: [], project_cycles: [], fin_accounts: [{ id: 'a1', name: 'Касса', sort: 1 }, { id: 'a2', name: 'Банк', sort: 2 }],

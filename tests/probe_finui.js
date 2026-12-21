@@ -377,7 +377,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
              { id: 'e', op_date: td, kind: 'expense', amount: 8000000, account_id: 'W', category: 'Зарплаты' } ] };
     window.FINP = [{ id: 'p1', flow: 'out', title: 'Аренда', amount: 1000000, every: 'month',
       day_of_month: 10, category: 'Аренда' }];
-    window.FINO = [{ id: 'o1', name: 'Нурислам', share_pct: 100, sort: 1 }];
+    window.FINO = [{ id: 'o1', name: 'Нур-Ислам', share_pct: 100, sort: 1 }];
     window.FINS = { owners_pct: 40, reserve_pct: 20, charity_pct: 0 }; window.FINM = [];
     const count = () => document.querySelectorAll('#ov-fin select, #ov-fin input[type=date]').length;
     const out = {};
@@ -664,9 +664,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
      вопрос «сколько мы заплатили этому человеку» ответить было нечем. */
   const WH = await page.evaluate(() => {
     TEAM.length = 0;
-    TEAM.push({ _id: 'm1', name: 'Абдурауф Каримов', role: 'Дизайнер', color: '#37E6C8' });
-    TEAM.push({ _id: 'm2', name: 'Нурислам Холмирзаев', role: 'Монтажёр', color: '#8A8FFF' });
-    TEAM.push({ _id: 'm3', name: 'Мира Юсупова', role: 'Копирайтер', color: '#E3B567' });
+    TEAM.push({ _id: 'm1', name: 'Мираншах', role: 'Дизайнер', color: '#37E6C8' });
+    TEAM.push({ _id: 'm2', name: 'Нур-Ислам Мираншах', role: 'Монтажёр', color: '#8A8FFF' });
+    TEAM.push({ _id: 'm3', name: 'Медиабайер', role: 'Копирайтер', color: '#E3B567' });
     TEAM.push({ _id: 'm4', name: 'Уволенный', role: 'Дизайнер', color: '#888', archived_at: '2026-01-01' });
     finOpOpen('expense');
     const cp = document.getElementById('fnx-o-cp'), mid = document.getElementById('fnx-o-cp-mid');
@@ -677,7 +677,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const аватар = document.querySelectorAll('#fnx-o-cp-list .fnw-o .sel-av').length;
     finWhoPick('fnx-o-cp', document.querySelector('#fnx-o-cp-list .fnw-o').dataset.v);
     const выбрано = { имя: cp.value, связь: mid.value };
-    cp.value = 'Нурислам Х'; finWhoType('fnx-o-cp');
+    cp.value = 'Нур-Ислам Х'; finWhoType('fnx-o-cp');
     const после_правки = mid.value;
     cp.value = 'ООО Свет и Звук'; finWhoType('fnx-o-cp');
     const чужой = ((document.querySelector('#fnx-o-cp-list .fnw-free') || {}).textContent || '').replace(/\s+/g, ' ').trim();
@@ -690,11 +690,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('подсказки рисует модуль, а не браузер — автозаполнение выключено',
     WH.автозаполнение === 'off', WH.автозаполнение);
   ok('набрал часть имени — вышел один человек, а не весь список',
-    WH.найдено.length === 1 && /Нурислам Холмирзаев/.test(WH.найдено[0]), WH.найдено);
+    WH.найдено.length === 1 && /Нур-Ислам Мираншах/.test(WH.найдено[0]), WH.найдено);
   ok('и он назван должностью и показан лицом, а не одной строкой',
     /Монтажёр/.test(WH.найдено[0]) && WH.аватар === 1, WH);
   ok('выбор связывает операцию с человеком, а не только вписывает имя',
-    WH.выбрано.имя === 'Нурислам Холмирзаев' && WH.выбрано.связь === 'm2', WH.выбрано);
+    WH.выбрано.имя === 'Нур-Ислам Мираншах' && WH.выбрано.связь === 'm2', WH.выбрано);
   ok('правка имени после выбора рвёт связь: к человеку не привязано чужое имя',
     WH.после_правки === '', WH.после_правки);
   ok('чужого можно вписать как есть — и сказано, что он не из команды',

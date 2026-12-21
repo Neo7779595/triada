@@ -16,7 +16,7 @@ const setup = (place) => {
   window.giEnsureStatus = async () => ({ status: 'inactive' });
   window.tLoadProjectWork = null; window.tLoadProjectToday = null;
   PROJECTS = [{ id: 'p1', name: 'Qushbegi Milliy Taomlar', status: 'active', _stages: [], _tasks: [], _appr: [], _reports: [],
-    contacts: { person: { name: 'Анвар', role: 'Директор', phone: '+998903714445', tg: '' },
+    contacts: { person: { name: 'Акустик', role: 'Директор', phone: '+998903714445', tg: '' },
       place: place, channels: { instagram: '@qushbegi.uz', telegram: '', youtube: '', other: [] } } }];
   window.PROJECTS = PROJECTS;
   openProject(0);
@@ -115,7 +115,7 @@ const read = () => {
   ok('локация ушла в базу вместе с контактами', saved.upd.length === 1 && saved.upd[0].t === 'projects'
     && saved.upd[0].patch.contacts.place.name === 'Новое место', saved.upd);
   ok('ссылка сохранена рядом с названием', saved.place.url === 'https://yandex.uz/maps/?ll=1%2C2&z=15', saved.place);
-  ok('остальные контакты не пострадали', saved.person === 'Анвар', saved.person);
+  ok('остальные контакты не пострадали', saved.person === 'Акустик', saved.person);
   ok('после сохранения карта перерисована по новой ссылке', /ll=1%2C2/.test(saved.map || ''), saved.map);
   ok('пользователю сказали, что сохранили', /сохранен/i.test(saved.toast || ''), saved.toast);
 

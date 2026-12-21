@@ -15,9 +15,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.tMe = () => window.__me; window.ME = window.__me; window.toast = m => { window.__toast = m; };
     window.LIVE = false; window.agIsOwner = () => true; window.agCanEditProject = () => true;
     TEAM = [
-      { _id: 'm1', name: 'Худойберди', role: 'Оператор',   color: '#37E6C8', avatar: null },
-      { _id: 'm2', name: 'Азиз',       role: 'Монтажёр',   color: '#F5C542', avatar: null },
-      { _id: 'm3', name: 'Азиз',       role: 'Мобилограф', color: '#7C9CFF', avatar: null },
+      { _id: 'm1', name: 'Стажёр', role: 'Оператор',   color: '#37E6C8', avatar: null },
+      { _id: 'm2', name: 'Агроном',       role: 'Монтажёр',   color: '#F5C542', avatar: null },
+      { _id: 'm3', name: 'Агроном',       role: 'Мобилограф', color: '#7C9CFF', avatar: null },
       { _id: 'm4', name: 'Уволенный',  role: 'Монтажёр',   color: '#888',    avatar: null, archived_at: '2026-01-01' },
     ];
     FINANCE = { ready: true, projects: [{
@@ -56,38 +56,38 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('\n[C] человек остаётся при смене роли');
   const c = await page.evaluate(() => {
-    _ddSelPick('pfs-salaries-0', 'm2', 'Азиз · Монтажёр', document.querySelector('#seldd-pfs-salaries-0 .dd-opt[data-v="m2"]'));
+    _ddSelPick('pfs-salaries-0', 'm2', 'Агроном · Монтажёр', document.querySelector('#seldd-pfs-salaries-0 .dd-opt[data-v="m2"]'));
     const before = { id: PFIN.salaries[0].staffId, nm: PFIN.salaries[0].staffName };
     pfPickCat('salaries', 0, 'Оператор');
     const r = PFIN.salaries[0];
     return { before, after: { id: r.staffId, nm: r.staffName, name: r.name } };
   });
   console.log('    ' + JSON.stringify(c));
-  ok('человек записался', c.before.id === 'm2' && c.before.nm === 'Азиз', c);
-  ok('смена роли его не стирает', c.after.id === 'm2' && c.after.nm === 'Азиз' && c.after.name === 'Оператор', c);
+  ok('человек записался', c.before.id === 'm2' && c.before.nm === 'Агроном', c);
+  ok('смена роли его не стирает', c.after.id === 'm2' && c.after.nm === 'Агроном' && c.after.name === 'Оператор', c);
 
   console.log('\n[D] выбрал человека, роль не выбрал — роль подставляется из должности');
   const d = await page.evaluate(() => {
     pfAdd('salaries');
-    _ddSelPick('pfs-salaries-1', 'm1', 'Худойберди · Оператор', document.querySelector('#seldd-pfs-salaries-1 .dd-opt[data-v="m1"]'));
+    _ddSelPick('pfs-salaries-1', 'm1', 'Стажёр · Оператор', document.querySelector('#seldd-pfs-salaries-1 .dd-opt[data-v="m1"]'));
     const r = PFIN.salaries[1];
     return { name: r.name, role: r.role, nm: r.staffName, lbl: _pfRowLbl(r) };
   });
   console.log('    ' + JSON.stringify(d));
   ok('роль взялась из карточки сотрудника', d.name === 'Оператор' && d.role === 'Оператор', d);
-  ok('в P&L строка не безымянная', /Оператор · Худойберди/.test(d.lbl || ''), d.lbl);
+  ok('в P&L строка не безымянная', /Оператор · Стажёр/.test(d.lbl || ''), d.lbl);
 
   console.log('\n[E] расходы — сотрудник на месте, категория его не сбрасывает');
   const e = await page.evaluate(() => {
     pfAdd('opex'); pfPickCat('opex', 0, 'Такси'); pfSetAmt('opex', 0, 300000);
-    _ddSelPick('pfs-opex-0', 'm3', 'Азиз · Мобилограф', document.querySelector('#seldd-pfs-opex-0 .dd-opt[data-v="m3"]'));
+    _ddSelPick('pfs-opex-0', 'm3', 'Агроном · Мобилограф', document.querySelector('#seldd-pfs-opex-0 .dd-opt[data-v="m3"]'));
     const mid = { id: PFIN.opex[0].staffId, nm: PFIN.opex[0].staffName };
     pfPickCat('opex', 0, 'Подписки');
     const r = PFIN.opex[0];
     return { mid, after: { id: r.staffId, nm: r.staffName, name: r.name } };
   });
   console.log('    ' + JSON.stringify(e));
-  ok('в расходе сотрудник выбирается', e.mid.id === 'm3' && e.mid.nm === 'Азиз', e);
+  ok('в расходе сотрудник выбирается', e.mid.id === 'm3' && e.mid.nm === 'Агроном', e);
   ok('смена категории его не сбрасывает', e.after.id === 'm3' && e.after.name === 'Подписки', e);
 
   console.log('\n[F] сворачивание секций');
@@ -177,7 +177,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('\n[K] P&L: доли от дохода и плашка рентабельности');
   const k = await page.evaluate(() => {
-    PFIN.salaries = [{ name: 'Оператор', role: 'Оператор', unit: 'month', rate: 1500000, qty: 1, amount: 1500000, manual: false, staffId: 'm1', staffName: 'Худойберди' }];
+    PFIN.salaries = [{ name: 'Оператор', role: 'Оператор', unit: 'month', rate: 1500000, qty: 1, amount: 1500000, manual: false, staffId: 'm1', staffName: 'Стажёр' }];
     PFIN.opex = [{ name: 'Такси', role: 'Такси', unit: 'month', rate: 300000, qty: 1, amount: 300000, manual: false, staffId: null, staffName: null }];
     PFIN.projex = []; pfRender();
     const pl = document.getElementById('pf-pl');
@@ -190,7 +190,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('доля зарплат от дохода — 23%', k.pcts.includes('23%'), k.pcts);
   ok('доля расходов итого — 27%', k.pcts.includes('27%'), k.pcts);
   ok('рентабельность плашкой', k.pill === '73%' && /is-hi/.test(k.pillCls || ''), k);
-  ok('строки с людьми на месте', /Оператор · Худойберди/.test(k.txt), k.txt.slice(0, 120));
+  ok('строки с людьми на месте', /Оператор · Стажёр/.test(k.txt), k.txt.slice(0, 120));
 
   console.log('\n[L] сохранение не изменилось');
   const l = await page.evaluate(() => {

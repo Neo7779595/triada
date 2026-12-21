@@ -22,8 +22,8 @@ const D = 86400000;
     window.LIVE = false; window.agIsOwner = () => true; window.agCanEditProject = () => true; window.agCanDocs = () => true;
     window.giEnsureStatus = async () => ({ status: 'inactive' }); window.ctBadge = () => '';
     window.tLoadProjectWork = null; window.tLoadProjectToday = null;
-    TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null },
-            { _id: 'm2', name: 'Азиз', color: '#F5C542', avatar: null }];
+    TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null },
+            { _id: 'm2', name: 'Агроном', color: '#F5C542', avatar: null }];
     PROJECTS = [{ id: 'p1', name: 'Artel', logo: 'A', logoUrl: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2264%22 height=%2264%22%3E%3Crect width=%2264%22 height=%2264%22 fill=%22%2337E6C8%22/%3E%3C/svg%3E', cat: 'IT', svc: 'SMM', pct: 0, stages: '1 / 2',
       status: 'active', mrr: 0, cost: 0, tg_chat_id: null, client_id: null, contacts: null, ui: null, kb: null,
       leads: ['m1'], lead_id: 'm1', _appr: [],
@@ -170,8 +170,8 @@ const D = 86400000;
     return { who: rd(who), stage: rd(stg) };
   });
   console.log('    ' + JSON.stringify(f));
-  ok('по людям: Худойберди 2, Азиз 2, без исполнителя 1',
-     f.who.includes('Худойберди=2') && f.who.includes('Азиз=2') && f.who.includes('Без исполнителя=1'), f.who);
+  ok('по людям: Стажёр 2, Агроном 2, без исполнителя 1',
+     f.who.includes('Стажёр=2') && f.who.includes('Агроном=2') && f.who.includes('Без исполнителя=1'), f.who);
   ok('по этапам: ПРОДАКШН 2, БРИФИНГ 2, без этапа 1',
      f.stage.includes('ПРОДАКШН=2') && f.stage.includes('БРИФИНГ=2') && f.stage.includes('Без этапа=1'), f.stage);
 

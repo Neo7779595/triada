@@ -12,7 +12,7 @@ const setup = () => {
   window.tLoadProjectWork = null; window.tLoadProjectToday = null;
   window.__added = []; window.tTaskAdd = (pid, row) => { window.__added.push({ pid, row }); pd2Close(); return Promise.resolve(true); };
   window.__upd = []; window.tTaskUpdate = (id, patch) => { window.__upd.push({ id, patch }); pd2Close(); return Promise.resolve(true); };
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null, is_pm: true }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null, is_pm: true }];
   PROJECTS = [{ id: 'p1', name: 'Artel', logo: 'A', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0, stages: '1 / 2',
     status: 'active', mrr: 0, cost: 0, tg_chat_id: null, client_id: null, contacts: null, ui: null, kb: null,
     leads: ['m1'], lead_id: 'm1', _appr: [],

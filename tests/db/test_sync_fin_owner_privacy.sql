@@ -1,14 +1,14 @@
 -- Доли совладельцев видит только тот, кому видны совладельцы (миграция 20261213060000_fin_owner_privacy).
 --
--- Агентство D7: совладелец «Абдурауф», конверты NUR (на счёте «Баланс NUR») и «Абдурауф» (совладелец).
+-- Агентство D7: совладелец «Мираншах», конверты NUR (на счёте «Баланс NUR») и «Мираншах» (совладелец).
 -- Роли D7: владелец, директор, «Правит и видит совладельцев», «Правит финансы» и «Смотрит финансы» (обоим
 -- совладельцы не видны); у D8 — свой владелец.
--- Перенос: старая операция с owner_id и старое распределение со строкой «Абдурауф» 500 000 (до миграции) —
+-- Перенос: старая операция с owner_id и старое распределение со строкой «Мираншах» 500 000 (до миграции) —
 --   fin_owner_privacy_move() переносит 2 записи: в операции owner_id пуст, «кто» — в fin_op_owner; в
---   распределении строки «Абдурауф» нет, вместо неё «Совладельцам» 500 000 (split), строки — в fin_month_owner.
--- Запись: «Правит и видит» вносит вклад Абдурауфа 100 — в fin_ops owner_id пуст, в fin_op_owner — Абдурауф;
---   распределяет: NUR 275 000 и Абдурауф 500 000 → в распределении NUR и «Совладельцам» 500 000, в
---   отметках «выплачено» — NUR 275 000 и env:__own 500 000; в fin_month_owner — строка и отметка Абдурауфа;
+--   распределении строки «Мираншах» нет, вместо неё «Совладельцам» 500 000 (split), строки — в fin_month_owner.
+-- Запись: «Правит и видит» вносит вклад Мираншаха 100 — в fin_ops owner_id пуст, в fin_op_owner — Мираншах;
+--   распределяет: NUR 275 000 и Мираншах 500 000 → в распределении NUR и «Совладельцам» 500 000, в
+--   отметках «выплачено» — NUR 275 000 и env:__own 500 000; в fin_month_owner — строка и отметка Мираншаха;
 --   отменить его может (1).
 -- Чтение: «кто» (2 операции, 2 распределения) видят владелец, директор, «Правит и видит» — 2/2; «Правит
 --   финансы», «Смотрит финансы», «свои проекты» с правом на совладельцев, владелец D8 — 0/0; сами операции и
@@ -16,7 +16,7 @@
 --   таблицы напрямую не может никто.
 -- Подмена: владелец D8 пишет операцию и месяц с id записей D7 (on conflict do nothing) — отказ, «кто» D7 не
 --   меняется. Имя в «Кто» вклада (совладельцы не заведены) — тоже в fin_op_owner, в операции его нет; вклад
---   переправили в расход — «кто» убран. Старое распределение с отметкой paid Абдурауфа переносится:
+--   переправили в расход — «кто» убран. Старое распределение с отметкой paid Мираншаха переносится:
 --   в записи env:__own 500 000. Прежняя схема и отметка paid не числом — нарушение.
 create or replace function public.t_fp(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
@@ -45,11 +45,11 @@ insert into profiles (id, agency_id, role, full_name, permissions, is_director) 
   ('00000000-0000-0000-0000-0000000d70a6', 'd7000000-0000-0000-0000-0000000000a1', 'member', 'Свои проекты и совладельцы', '{"finance":{"view":true,"partners":true},"projects":{"view":true,"scope":"assigned"}}', false),
   ('00000000-0000-0000-0000-0000000d80b1', 'd8000000-0000-0000-0000-0000000000a2', 'agency_owner', 'Чужой владелец', '{}', false);
 insert into fin_owners (id, agency_id, name, share_pct) values ('d8000000-0000-0000-0000-0000000000b1', 'd8000000-0000-0000-0000-0000000000a2', 'Чужой', 100);
-insert into fin_owners (id, agency_id, name, share_pct) values ('d7000000-0000-0000-0000-0000000000b1', 'd7000000-0000-0000-0000-0000000000a1', 'Абдурауф', 50);
+insert into fin_owners (id, agency_id, name, share_pct) values ('d7000000-0000-0000-0000-0000000000b1', 'd7000000-0000-0000-0000-0000000000a1', 'Мираншах', 50);
 insert into fin_accounts (id, agency_id, name, kind, purpose) values ('d7000000-0000-0000-0000-0000000000a9', 'd7000000-0000-0000-0000-0000000000a1', 'Баланс NUR', 'card', 'charity');
 insert into fin_envelopes (id, agency_id, name, kind, pct, account_id, owner_id) values
   ('d7000000-0000-0000-0000-0000000000d7', 'd7000000-0000-0000-0000-0000000000a1', 'NUR', 'account', 10, 'd7000000-0000-0000-0000-0000000000a9', null),
-  ('d7000000-0000-0000-0000-0000000000d9', 'd7000000-0000-0000-0000-0000000000a1', 'Абдурауф', 'owner', 10, null, 'd7000000-0000-0000-0000-0000000000b1');
+  ('d7000000-0000-0000-0000-0000000000d9', 'd7000000-0000-0000-0000-0000000000a1', 'Мираншах', 'owner', 10, null, 'd7000000-0000-0000-0000-0000000000b1');
 
 -- записано до миграции: owner_id в операции, строка совладельца в распределении
 alter table public.fin_ops disable trigger fin_ops_owner_split_trg;
@@ -57,7 +57,7 @@ alter table public.fin_months disable trigger fin_months_owner_split_trg;
 insert into fin_ops (id, agency_id, op_date, kind, amount, owner_id) values
   ('d7000000-0000-0000-0000-0000000000e0', 'd7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'owner_in', 5000000, 'd7000000-0000-0000-0000-0000000000b1');
 insert into fin_months (id, agency_id, period, rest, distributed) values ('d7000000-0000-0000-0000-0000000000f0', 'd7000000-0000-0000-0000-0000000000a1', '2026-11-01', 2750000,
-  '{"v":2,"base":2750000,"rows":[{"env":"d7000000-0000-0000-0000-0000000000d7","kind":"account","name":"NUR","amount":275000},{"env":"d7000000-0000-0000-0000-0000000000d9","kind":"owner","name":"Абдурауф","amount":500000}],"paid":[{"k":"env:d7000000-0000-0000-0000-0000000000d9","amount":500000}]}');
+  '{"v":2,"base":2750000,"rows":[{"env":"d7000000-0000-0000-0000-0000000000d7","kind":"account","name":"NUR","amount":275000},{"env":"d7000000-0000-0000-0000-0000000000d9","kind":"owner","name":"Мираншах","amount":500000}],"paid":[{"k":"env:d7000000-0000-0000-0000-0000000000d9","amount":500000}]}');
 alter table public.fin_ops enable trigger fin_ops_owner_split_trg;
 alter table public.fin_months enable trigger fin_months_owner_split_trg;
 select set_config('t.n', public.fin_owner_privacy_move()::text, false);   -- записанное функцией видно со следующего запроса
@@ -65,12 +65,12 @@ select t_fp('перенос записанного раньше: 2 записи 
 select t_fp('в старой операции owner_id пуст, «кто» — в fin_op_owner',
   (select owner_id is null from fin_ops where id = 'd7000000-0000-0000-0000-0000000000e0')
   and (select owner_id from fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e0') = 'd7000000-0000-0000-0000-0000000000b1');
-select t_fp('в старом распределении — NUR и «Совладельцам» 500 000, строка Абдурауфа — в fin_month_owner',
+select t_fp('в старом распределении — NUR и «Совладельцам» 500 000, строка Мираншаха — в fin_month_owner',
   (select string_agg(coalesce(r->>'name','?') || ':' || (r->>'amount'), ',' order by r->>'name') from fin_months m, jsonb_array_elements(m.distributed->'rows') r where m.id = 'd7000000-0000-0000-0000-0000000000f0')
     = 'NUR:275000,Совладельцам:500000'
   and (select rows->0->>'env' from fin_month_owner where month_id = 'd7000000-0000-0000-0000-0000000000f0') = 'd7000000-0000-0000-0000-0000000000d9',
   (select string_agg(coalesce(r->>'name','?') || ':' || (r->>'amount'), ',' order by r->>'name') from fin_months m, jsonb_array_elements(m.distributed->'rows') r where m.id = 'd7000000-0000-0000-0000-0000000000f0'));
-select t_fp('старая отметка paid Абдурауфа перенесена: в записи env:__own 500 000',
+select t_fp('старая отметка paid Мираншаха перенесена: в записи env:__own 500 000',
   (select distributed->'paid'->0->>'k' || ':' || (distributed->'paid'->0->>'amount') from fin_months where id = 'd7000000-0000-0000-0000-0000000000f0') = 'env:__own:500000'
   and (select paid->0->>'k' from fin_month_owner where month_id = 'd7000000-0000-0000-0000-0000000000f0') = 'env:d7000000-0000-0000-0000-0000000000d9');
 select t_fp('повторный перенос ничего не меняет', public.fin_owner_privacy_move() = 0);
@@ -87,18 +87,18 @@ set role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000d70a7');
 insert into public.fin_ops (id, agency_id, op_date, kind, amount, owner_id) values
   ('d7000000-0000-0000-0000-0000000000e1', 'd7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'owner_in', 100, 'd7000000-0000-0000-0000-0000000000b1');
-select t_fp('вклад Абдурауфа: в операции owner_id пуст, «кто» — в fin_op_owner',
+select t_fp('вклад Мираншаха: в операции owner_id пуст, «кто» — в fin_op_owner',
   (select owner_id is null from public.fin_ops where id = 'd7000000-0000-0000-0000-0000000000e1')
   and (select owner_id from public.fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e1') = 'd7000000-0000-0000-0000-0000000000b1');
 insert into public.fin_months (id, agency_id, period, rest, distributed) values ('d7000000-0000-0000-0000-0000000000f1', 'd7000000-0000-0000-0000-0000000000a1', '2026-12-01', 2750000,
   '{"v":2,"base":2750000,"rows":[{"env":"d7000000-0000-0000-0000-0000000000d7","kind":"account","name":"NUR","amount":275000},{"env":"d7000000-0000-0000-0000-0000000000d9","kind":"owner","amount":500000}],"given":775000,"active":1975000,
     "paid":[{"k":"env:d7000000-0000-0000-0000-0000000000d7","amount":275000},{"k":"env:d7000000-0000-0000-0000-0000000000d9","amount":500000}]}');
-select t_fp('отметки «выплачено»: NUR 275 000 и общая env:__own 500 000; отметка Абдурауфа — в fin_month_owner',
+select t_fp('отметки «выплачено»: NUR 275 000 и общая env:__own 500 000; отметка Мираншаха — в fin_month_owner',
   (select string_agg((p->>'k') || ':' || (p->>'amount'), ',' order by p->>'k') from public.fin_months m, jsonb_array_elements(m.distributed->'paid') p where m.id = 'd7000000-0000-0000-0000-0000000000f1')
     = 'env:__own:500000,env:d7000000-0000-0000-0000-0000000000d7:275000'
   and (select paid->0->>'k' from public.fin_month_owner where month_id = 'd7000000-0000-0000-0000-0000000000f1') = 'env:d7000000-0000-0000-0000-0000000000d9',
   (select string_agg((p->>'k') || ':' || (p->>'amount'), ',' order by p->>'k') from public.fin_months m, jsonb_array_elements(m.distributed->'paid') p where m.id = 'd7000000-0000-0000-0000-0000000000f1'));
-select t_fp('распределение: в записи NUR 275 000 и «Совладельцам» 500 000, строка Абдурауфа — в fin_month_owner',
+select t_fp('распределение: в записи NUR 275 000 и «Совладельцам» 500 000, строка Мираншаха — в fin_month_owner',
   (select string_agg(coalesce(r->>'name','?') || ':' || (r->>'amount'), ',' order by r->>'name') from public.fin_months m, jsonb_array_elements(m.distributed->'rows') r where m.id = 'd7000000-0000-0000-0000-0000000000f1')
     = 'NUR:275000,Совладельцам:500000'
   and (select (rows->0->>'amount') from public.fin_month_owner where month_id = 'd7000000-0000-0000-0000-0000000000f1') = '500000');
@@ -127,7 +127,7 @@ select t_fp('владелец D8 не подменяет «кто» D7 опер�
   not public.t_ok($q$insert into public.fin_ops (id, agency_id, op_date, kind, amount, owner_id) values ('d7000000-0000-0000-0000-0000000000e1', 'd8000000-0000-0000-0000-0000000000a2', '2026-12-13', 'owner_in', 1, 'd8000000-0000-0000-0000-0000000000b1') on conflict do nothing$q$)
   and not public.t_ok($q$insert into public.fin_months (id, agency_id, period, rest, distributed) values ('d7000000-0000-0000-0000-0000000000f1', 'd8000000-0000-0000-0000-0000000000a2', '2026-12-01', 10, '{"v":2,"base":10,"rows":[{"env":"__own","kind":"owner","amount":5}]}') on conflict do nothing$q$));
 reset role;
-select t_fp('«кто» D7 после попытки подмены прежний: Абдурауф, строка Абдурауфа 500 000',
+select t_fp('«кто» D7 после попытки подмены прежний: Мираншах, строка Мираншаха 500 000',
   (select owner_id::text || ' ' || agency_id::text from fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e1')
     = 'd7000000-0000-0000-0000-0000000000b1 d7000000-0000-0000-0000-0000000000a1'
   and (select rows->0->>'amount' from fin_month_owner where month_id = 'd7000000-0000-0000-0000-0000000000f1') = '500000');
@@ -135,12 +135,12 @@ set role authenticated;
 -- имя в «Кто», когда совладельцы не заведены (агентство D8 без их выбора в форме): база кладёт его к «кто»
 select pg_temp.as_user('00000000-0000-0000-0000-0000000d70a1');
 insert into public.fin_ops (id, agency_id, op_date, kind, amount, counterparty) values
-  ('d7000000-0000-0000-0000-0000000000e5', 'd7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'owner_out', 300, 'Нурислам');
+  ('d7000000-0000-0000-0000-0000000000e5', 'd7000000-0000-0000-0000-0000000000a1', '2026-12-13', 'owner_out', 300, 'Нур-Ислам');
 select t_fp('имя в «Кто» вклада/изъятия — в fin_op_owner, в операции его нет',
   (select counterparty is null from public.fin_ops where id = 'd7000000-0000-0000-0000-0000000000e5')
-  and (select who from public.fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e5') = 'Нурислам');
+  and (select who from public.fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e5') = 'Нур-Ислам');
 update public.fin_ops set kind = 'owner_in' where id = 'd7000000-0000-0000-0000-0000000000e5';
-select t_fp('изъятие переправили во вклад — «кто» на месте', (select who from public.fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e5') = 'Нурислам');
+select t_fp('изъятие переправили во вклад — «кто» на месте', (select who from public.fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e5') = 'Нур-Ислам');
 update public.fin_ops set kind = 'expense', counterparty = null where id = 'd7000000-0000-0000-0000-0000000000e5';
 select t_fp('изъятие переправили в расход — «кто» убран', not exists (select 1 from public.fin_op_owner where op_id = 'd7000000-0000-0000-0000-0000000000e5'));
 select t_fp('прежняя схема распределения, отметка paid не числом и отрицательная отметка совладельца — нарушение',

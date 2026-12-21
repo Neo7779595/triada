@@ -35,8 +35,8 @@
           «следующая 5 янв 2027», в «Оплачено» не попадает (Оплачено 1 — только Chaqqon).
      [∅] поиск, который ничего не нашёл, — «Ничего не найдено».
      [Чт] только просмотр: в таблице нет ни одной кнопки.
-   P&L (часы: Абдурауф 10 ч на MATRAS, Вася 2 ч на APOLO; зарплата Абдурауфу за декабрь 1 000 000 выплачена
-        5 декабря, январской ещё нет — оценка «≈»; Васе не платили)
+   P&L (часы: Мираншах 10 ч на MATRAS, Видеограф 2 ч на APOLO; зарплата Мираншаху за декабрь 1 000 000 выплачена
+        5 декабря, январской ещё нет — оценка «≈»; Видеографу не платили)
      [Ф] выручка 16 000 000; прямые затраты 2 250 000; команда ≈ 1 000 000, «12 ч»;
          прибыль 16 − 2,25 − 1 = ≈ 12 750 000 (команда — оценка, значит и прибыль), маржа 12,75/16 = 79,7 → «маржа 80%».
      [Т] по марже: Chaqqon 100% (6 000 000), APOLO 100% (5 000 000), MATRAS 35% — при равной марже выше большая прибыль.
@@ -47,7 +47,7 @@
          Итого: 16 000 000 «из 29 млн»; прямые 2 250 000; команда ≈ 1 000 000 · 12 ч; ≈ +12 750 000, 80%.
      [С] «По затратам»: MATRAS (3 250 000), APOLO, Chaqqon (по 0 — по имени).
      [Р] в каждой строке «Разбор проекта» и название-кнопка — finProjOpen; поиск «cha» — одна строка.
-     [Ч] «Часы команды без выплаты»: 2 ч, Вася 2 ч; пояснения про «≈» и как платить зарплату — на месте.
+     [Ч] «Часы команды без выплаты»: 2 ч, Видеограф 2 ч; пояснения про «≈» и как платить зарплату — на месте.
      [К] «Как считается» — четыре пункта с квадратными метками.
      [З] пока часы таймера грузятся — прибыль «…», под ней «маржа — после загрузки часов» (а не маржа без команды).
    ОБЩЕЕ: числа — Onest; кругов нет; на 1280 надписи в таблицах и суммы в плитках не обрезаны — и при суммах ×10. */
@@ -190,7 +190,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   /* ═══ P&L ═══ */
   await page.evaluate(() => {
-    TEAM.push({ _id: 'm1', name: 'Абдурауф' }, { _id: 'm2', name: 'Вася' });
+    TEAM.push({ _id: 'm1', name: 'Мираншах' }, { _id: 'm2', name: 'Видеограф' });
     FINX.ops.push({ id: 's1', op_date: '2026-12-05', kind: 'expense', amount: 1000000, account_id: 'card', member_id: 'm1', category: 'Зарплаты', created_at: '2026-12-05T06:00:00Z' });
     FN2H['AG|' + _finMonthOff(0).ym] = { at: Date.now(), rows: [
       { member_id: 'm1', project_id: 'MP', seconds: 36000, started_at: '2026-12-03T05:00:00Z', kind: 'work' },
@@ -249,7 +249,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('[С] «По затратам»: MATRAS PREMIER | APOLO | Chaqqon.agency', String(SO.cost) === 'MATRAS PREMIER,APOLO,Chaqqon.agency' && SO.lbl, SO);
   ok('[Р] поиск «cha» — только Chaqqon, поле не теряет фокус', String(SO.q) === 'Chaqqon.agency' && SO.focus, SO);
 
-  ok('[Ч] «Часы команды без выплаты»: всего 2 ч, Вася 2 ч', L.team && L.team.ttl === 'Часы команды без выплаты' && L.team.tot === '2 ч' && L.team.rows.length === 1 && /^В\s*Вася\s*2 ч$/.test(L.team.rows[0]), L.team);
+  ok('[Ч] «Часы команды без выплаты»: всего 2 ч, Видеограф 2 ч', L.team && L.team.ttl === 'Часы команды без выплаты' && L.team.tot === '2 ч' && L.team.rows.length === 1 && /^В\s*Видеограф\s*2 ч$/.test(L.team.rows[0]), L.team);
   ok('[Ч] пояснения на месте: «≈» — оценка по последней выплате; зарплату платить с сотрудником в поле «Кому»',
     L.team && /«≈» — выплаты за декабрь ещё нет: оценка по последней выплате/.test(L.team.note) && /в поле «Кому»/.test(L.team.note), L.team && L.team.note);
   ok('[К] «Как считается» — четыре пункта с квадратными метками', L.how && L.how.n === 4 && L.how.sq === 4, L.how);
@@ -275,7 +275,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     FINX.ops.forEach(o => { o.amount /= 10; }); FINP.forEach(p => { p.amount /= 10; }); PROJECTS.forEach(p => { p.mrr /= 10; });
     return out; });
   ok('на 1280 надписи в таблицах и суммы в плитках не обрезаны, таблица без прокрутки вбок — и при суммах ×10', ['in', 'pl', 'in10', 'pl10'].every(k => CL[k].length === 0), CL);
-  /* аватарки: у APOLO есть логотип, у Васи (m2) — фото; у остальных — буква, как было */
+  /* аватарки: у APOLO есть логотип, у Видеографа (m2) — фото; у остальных — буква, как было */
   const AVS = await page.evaluate(async () => { const img = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
     PROJECTS.find(p => String(p.id) === 'AP').logoUrl = img; TEAM.find(m => m._id === 'm2').avatar = img; const out = {};
     const av = a => a ? (a.querySelector('img') ? 'img' : a.textContent.trim()) : '?';
@@ -286,7 +286,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     return out; });
   ok('аватарки проектов: «Приход» — MATRAS «M», Chaqqon «C», APOLO — логотип; последние поступления APOLO, APOLO, Chaqqon, MATRAS — логотип, логотип, «C», «M»',
     AVS.in === 'matras:M|chaqqon.agency:C|apolo:img' && AVS.rec === 'img|img|C|M', AVS);
-  ok('P&L: Chaqqon «C», APOLO — логотип, MATRAS «M»; в «Часах команды» у Васи — фото', AVS.pl === 'chaqqon.agency:C|apolo:img|matras:M' && AVS.team === 'img', AVS);
+  ok('P&L: Chaqqon «C», APOLO — логотип, MATRAS «M»; в «Часах команды» у Видеографа — фото', AVS.pl === 'chaqqon.agency:C|apolo:img|matras:M' && AVS.team === 'img', AVS);
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

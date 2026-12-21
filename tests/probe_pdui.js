@@ -26,13 +26,13 @@ let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
 const TEAM5 = [
-  { _id: 't1', name: 'ivan', role: 'Сотрудник', color: '#8A8FFF', avatar: null, is_pm: false, is_director: false },
+  { _id: 't1', name: 'nurislam', role: 'Сотрудник', color: '#8A8FFF', avatar: null, is_pm: false, is_director: false },
   { _id: 't2', name: 'Мираншах', role: 'Менеджер', color: '#37E6C8',
     avatar: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
     is_pm: true, is_director: false },
   { _id: 't3', name: 'DTR HUNTER', role: 'Менеджер', color: '#F0785C', avatar: null, is_pm: true, is_director: false },
-  { _id: 't4', name: 'Шахзод', role: 'Сотрудник', color: '#E3B567', avatar: null, is_pm: false, is_director: false },
-  { _id: 't5', name: 'Дилшод', role: 'Директор', color: '#43D88C', avatar: null, is_pm: false, is_director: true },
+  { _id: 't4', name: 'Шеф', role: 'Сотрудник', color: '#E3B567', avatar: null, is_pm: false, is_director: false },
+  { _id: 't5', name: 'Декоратор', role: 'Директор', color: '#43D88C', avatar: null, is_pm: false, is_director: true },
 ];
 
 const SETUP = async (o) => {
@@ -156,29 +156,29 @@ const SNAP = () => {
   console.log('\n[D] личное исключение сильнее правила и подписано');
   await act(() => pdu2Person('t1', 'board'));
   const D = await snap(); const uiD = await ui();
-  const ivan = D.люди.filter(x => x.имя === 'ivan')[0];
-  ok('одному из должности можно открыть вопреки правилу', ivan && ivan.вкл === true, D.люди);
-  ok('и это подписано исключением', /лично/.test((ivan || {}).статус || ''), ivan);
+  const nurislam = D.люди.filter(x => x.имя === 'nurislam')[0];
+  ok('одному из должности можно открыть вопреки правилу', nurislam && nurislam.вкл === true, D.люди);
+  ok('и это подписано исключением', /лично/.test((nurislam || {}).статус || ''), nurislam);
   ok('в раскладке это исключение, а не переписанное правило',
     uiD.roles.member.hidden.indexOf('board') >= 0 && uiD.staff.t1.open.indexOf('board') >= 0, uiD);
   ok('у второго сотрудника раздел так и закрыт',
-    D.люди.filter(x => /Шахзод/.test(x.имя))[0].вкл === false, D.люди);
+    D.люди.filter(x => /Шеф/.test(x.имя))[0].вкл === false, D.люди);
   ok('должность помечена как «с исключениями»', D.полосы[1].микс === true, D.полосы);
   /* Личное «закрыть» поверх открытого правила — вторая половина того же
      механизма, и ломается она отдельно от первой. */
   await act(() => pdu2Person('t4', 'content'));
   const D2 = await page.evaluate(() => ({
-    шахзод: pduiStaffHidden(PROJECTS[0], 't4'), иван: pduiStaffHidden(PROJECTS[0], 't1') }));
+    шеф: pduiStaffHidden(PROJECTS[0], 't4'), нур_ислам: pduiStaffHidden(PROJECTS[0], 't1') }));
   ok('закрыть можно и одному вопреки открытому правилу',
-    D2.шахзод.indexOf('content') >= 0 && D2.иван.indexOf('content') < 0, D2);
+    D2.шеф.indexOf('content') >= 0 && D2.нур_ислам.indexOf('content') < 0, D2);
   /* Переключатель должности должен быть решающим: если он оставляет чужие
      личные исключения, на глаз он «не сработал» у половины людей. */
   await act(() => { pdu2Sel('board'); pdu2Role('member', false); });
   const D3 = await page.evaluate(() => ({
-    иван: pduiStaffHidden(PROJECTS[0], 't1'),
+    нур_ислам: pduiStaffHidden(PROJECTS[0], 't1'),
     остаток: (PROJECTS[0].ui.staff && PROJECTS[0].ui.staff.t1) || null }));
   ok('правило должности снимает личное исключение по тому же разделу',
-    D3.иван.indexOf('board') >= 0 && !(D3.остаток && (D3.остаток.open || []).indexOf('board') >= 0), D3);
+    D3.нур_ислам.indexOf('board') >= 0 && !(D3.остаток && (D3.остаток.open || []).indexOf('board') >= 0), D3);
 
   console.log('\n[D2] лицо сотрудника — фотографией, если она есть');
   const F0 = await snap();
@@ -188,7 +188,7 @@ const SNAP = () => {
   await act(() => pdu2Axis('ppl'));
   await act(() => pdu2Sel('t1'));
   const E0 = await snap();
-  ok('ось перевернулась: слева люди', /Что видит ivan/.test(E0.заголовок || ''), E0.заголовок);
+  ok('ось перевернулась: слева люди', /Что видит nurislam/.test(E0.заголовок || ''), E0.заголовок);
   ok('видно, что правило должности что-то закрывает',
     /правило должности: закрыто/.test(E0.подзаголовок || ''), E0.подзаголовок);
   await act(() => pdu2ApplyRole('t1'));
@@ -233,7 +233,7 @@ const SNAP = () => {
   const I = await page.evaluate(() => {
     /* Смотрим глазами обычного сотрудника: у него нет права настраивать,
        поэтому скрытия действуют — на них и держится весь смысл. */
-    window.__me = { id: 't1', full_name: 'ivan', role: 'member', agency_id: 'AG', is_director: false, is_pm: false };
+    window.__me = { id: 't1', full_name: 'nurislam', role: 'member', agency_id: 'AG', is_director: false, is_pm: false };
     const p = PROJECTS[0];
     const закрыт = pduiStaffHidden(p, 't1');
     const кОткрыт = закрыт.map(k => pduiIsOn(p, k));
@@ -257,11 +257,11 @@ const SNAP = () => {
   await open({ team: TEAM5 });
   await act(() => pdu2Axis('ppl'));
   const J = await snap();
-  ok('директор в списке есть, но помечен', J.слева.indexOf('Дилшод') >= 0, J.слева);
+  ok('директор в списке есть, но помечен', J.слева.indexOf('Декоратор') >= 0, J.слева);
   ok('и закрыть ему нечего',
-    /видит всё/.test(J.ярлыки[J.слева.indexOf('Дилшод')] || ''), J.ярлыки);
+    /видит всё/.test(J.ярлыки[J.слева.indexOf('Декоратор')] || ''), J.ярлыки);
   const J2 = await page.evaluate(() => {
-    window.__me = { id: 't5', full_name: 'Дилшод', role: 'member', agency_id: 'AG', is_director: true, is_pm: false };
+    window.__me = { id: 't5', full_name: 'Декоратор', role: 'member', agency_id: 'AG', is_director: true, is_pm: false };
     PROJECTS[0].ui = { order: [], hidden: [], roles: { member: { hidden: ['board'] } }, staff: { t5: { hidden: ['smm'] } } };
     return { видит: pduiVisible(PROJECTS[0], 'tab').map(x => x.k) };
   });

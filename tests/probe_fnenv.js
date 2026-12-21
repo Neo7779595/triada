@@ -84,7 +84,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const lops = [{ kind: 'transfer', account_id: 'work', account_to: 'res', amount: 1000000, op_date: '2025-12-03' },
       { kind: 'transfer', account_id: 'work', account_to: 'res', amount: 700000, op_date: '2025-12-04', month_close_id: 'mNov' },
       { kind: 'transfer', account_id: 'work', account_to: 'res', amount: 300000, op_date: '2026-01-02' }];
-    const L = fn2DistLines(M, P, lops, { id: 'work' }, accs, [{ id: 'o1', name: 'Нурислам' }, { id: 'o2', name: 'Партнёр' }]);
+    const L = fn2DistLines(M, P, lops, { id: 'work' }, accs, [{ id: 'o1', name: 'Нур-Ислам' }, { id: 'o2', name: 'Партнёр' }]);
     out.L = { lines: L.lines.map(l => l.k + ':' + l.amount + ':' + (l.on ? 1 : 0) + ':' + (l.op ? l.op.kind : '-')).join(','), keep: L.keep.map(k => k.name + ':' + k.amount).join(',') };
     const Lc = fn2DistLines(M, P, [], { id: 'work' }, [{ id: 'work', name: 'Карта' }, { id: 'res', name: 'Резерв', archived_at: '2025-12-01' }], []);
     const rl = Lc.lines.filter(l => l.k === 'env:r')[0] || {}; out.Lc = { blocked: rl.blocked, on: rl.on, op: rl.op };
@@ -158,7 +158,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       { id: '2', op_date: d1, kind: 'expense', amount: 24600000, account_id: 'work', category: 'Зарплаты' },
       { id: '3', op_date: d1, kind: 'expense', amount: 610000, account_id: 'work', category: 'Садака', month_close_id: 'mPrev' } ] };
     window.FINP = []; window.FINS = {}; window.FINM = [];
-    window.FINO = [{ id: 'o1', name: 'Нурислам', share_pct: 50 }, { id: 'o2', name: 'Партнёр', share_pct: 50 }];
+    window.FINO = [{ id: 'o1', name: 'Нур-Ислам', share_pct: 50 }, { id: 'o2', name: 'Партнёр', share_pct: 50 }];
     const env = (id, name, kind, pct, sort, x) => Object.assign({ id, name, kind, pct, fixed: null, sort, created_at: '2025-01-01T00:00:00Z' }, x || {});
     window.FINE = [env('n', 'NUR', 'owner', 10, 0, { owner_id: 'o1' }), env('p', 'Партнёр', 'owner', 10, 1, { owner_id: 'o2' }),
       env('r', 'Резерв', 'account', 10, 2, { account_id: 'res' }), env('t', 'Налоги', 'keep', 12, 3), env('d', 'Развитие', 'keep', 5, 4),

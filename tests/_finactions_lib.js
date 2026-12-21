@@ -57,7 +57,7 @@ async function seed(page, variant) {
     if (variant === 'closed') ops.push({ id: 'pT', op_date: p0, kind: 'transfer', amount: 1275000, account_id: 'card', account_to: 'nur', month_close_id: 'mP', created_at: p0 + 'T20:00:00Z' });
     window.FINX = { ready: true, accounts: variant === 'empty' ? [] : accounts, ops };
     window.FINP = variant === 'empty' ? [] : plans;
-    window.FINO = [{ id: 'o1', name: 'Абдурауф Парпиев', share_pct: 50, sort: 1 }, { id: 'o2', name: 'Нур-Ислам Алиев', share_pct: 50, sort: 2 }];
+    window.FINO = [{ id: 'o1', name: 'Мираншах Нур-Ислам', share_pct: 50, sort: 1 }, { id: 'o2', name: 'Нур-Ислам Мираншах', share_pct: 50, sort: 2 }];
     window.FINE = [{ id: 'eN', name: 'NUR', kind: 'account', pct: 10, fixed: null, account_id: 'nur', category: 'NUR', sort: 0, created_at: p0 + 'T00:00:00Z' },
       { id: 'eT', name: 'Налоги', kind: 'keep', pct: 5, fixed: null, sort: 1, created_at: p0 + 'T00:00:00Z' }];
     window.FINM = variant === 'closed' ? [closedPrev] : [];

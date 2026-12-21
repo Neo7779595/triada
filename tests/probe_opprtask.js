@@ -10,8 +10,8 @@
    «Проекты · правка» — всё; ответственный — подзадачи и колонку; остальные —
    только смотрят. Удалять задачу проекта из Планёрки нельзя.
    База — op_fake.js: 14.12.2026, вошёл Нур-Ислам (владелец, u1). DeTroyd Smart
-   (p1) ведёт Худойберди (u3); его этапы — «Контент · январь» (идёт) и «Бриф» (сдан).
-   t3 «Контент-план на январь» — p1, Худойберди, срок 20.12, 4 подзадачи, Inbox;
+   (p1) ведёт Стажёр (u3); его этапы — «Контент · январь» (идёт) и «Бриф» (сдан).
+   t3 «Контент-план на январь» — p1, Стажёр, срок 20.12, 4 подзадачи, Inbox;
    t4 «Съёмка рилс — 3 ролика» — p1, Нур-Ислам и Мираншах, «Сегодня». */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
@@ -64,7 +64,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const pp = await calls('projPatch'), ua = await calls('updAgency');
   const P = pp[0] && pp[0][2];
   ok('одна запись projPatch по t3, в дела агентства — ничего', pp.length === 1 && pp[0][1] === 't3' && ua.length === 0, { pp, ua });
-  ok('в записи ровно: название, подзадачи, ответственные (Худойберди, Мираншах), срок 22.12, приоритет, этап s1',
+  ok('в записи ровно: название, подзадачи, ответственные (Стажёр, Мираншах), срок 22.12, приоритет, этап s1',
     P && JSON.stringify(Object.keys(P).sort()) === '["assignee_id","assignees","due_date","priority","stage_id","subtasks","title"]'
     && P.title === 'Контент-план на январь и февраль' && P.assignee_id === 'u3' && JSON.stringify(P.assignees) === '["u3","u2"]' && P.due_date === '2026-12-22'
     && P.priority === 'urgent_important' && P.stage_id === 's1' && P.subtasks.length === 4 && P.subtasks[0].done === true && P.subtasks.filter(x => x.done).length === 1, P);
@@ -119,14 +119,14 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => opTwClose());
 
   console.log('\n[I] ведущий проекта — всё');
-  await as({ id: 'u3', full_name: 'Худойберди', role: 'member', is_pm: true, agency_id: 'AG' });
+  await as({ id: 'u3', full_name: 'Стажёр', role: 'member', is_pm: true, agency_id: 'AG' });
   await open('t4'); w = await tw();
-  ok('Худойберди ведёт DeTroyd Smart — в t4 (не его) правит название, этап, ответственных', w && !w.titleDis && !w.stageDis && w.more && w.ok === 'Сохранить', w);
+  ok('Стажёр ведёт DeTroyd Smart — в t4 (не его) правит название, этап, ответственных', w && !w.titleDis && !w.stageDis && w.more && w.ok === 'Сохранить', w);
   await page.evaluate(() => opTwClose());
   await open('t8'); w = await tw();
-  ok('Худойберди — PM и ведёт DeTroyd Smart: по t8 на проверке решает сам', w && JSON.stringify(w.rvb) === '["Вернуть в работу","Утвердить"]', w && w.rvb);
+  ok('Стажёр — PM и ведёт DeTroyd Smart: по t8 на проверке решает сам', w && JSON.stringify(w.rvb) === '["Вернуть в работу","Утвердить"]', w && w.rvb);
   await page.evaluate(() => opTwClose());
-  await as({ id: 'u3', full_name: 'Худойберди', role: 'member', agency_id: 'AG' });
+  await as({ id: 'u3', full_name: 'Стажёр', role: 'member', agency_id: 'AG' });
   await open('t8'); w = await tw();
   ok('ведёт проект, но не PM — решения нет (review_decide не пустит), только подсказка', w && w.rvb.length === 0 && w.notes.some(n => /Статус меняет/.test(n)), w);
   await page.evaluate(() => opTwClose());

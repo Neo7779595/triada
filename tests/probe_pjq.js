@@ -32,7 +32,7 @@ const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLo
 const W = w => { const d = new Date(); d.setDate(d.getDate() - w * 7 - 1); return d.toISOString(); };
 
 const TEAM3 = [
-  { _id: 't1', name: 'Худойберди', role: 'PM', role_title: 'Проджект', dept: 'Продакшн', color: '#8A8FFF', avatar: null },
+  { _id: 't1', name: 'Стажёр', role: 'PM', role_title: 'Проджект', dept: 'Продакшн', color: '#8A8FFF', avatar: null },
   { _id: 't2', name: 'Мираншах', role: 'Менеджер', role_title: 'Менеджер', dept: 'Администрация', color: '#37E6C8', avatar: null },
   { _id: 't3', name: 'DTR HUNTER', role: 'Менеджер', role_title: 'Менеджер', dept: 'HoReCa', color: '#F0785C', avatar: null },
 ];

@@ -66,7 +66,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       { id: '2', op_date: d1, kind: 'expense', amount: 24600000, account_id: 'work', category: 'Зарплаты' },
       { id: '0', op_date: prevEnd.slice(0, 8) + '01', kind: 'income', amount: 12000000, account_id: 'work', category: 'Оплата' }] };
     window.FINP = []; window.FINS = {}; window.FINM = []; window.FINEH = null;
-    window.FINO = [{ id: 'o1', name: 'Нурислам', share_pct: 100 }];
+    window.FINO = [{ id: 'o1', name: 'Нур-Ислам', share_pct: 100 }];
     window.FINE = [{ id: 'n', name: 'NUR', kind: 'owner', pct: 10, fixed: null, owner_id: 'o1', sort: 0 },
       { id: 'g', name: 'Подарки', kind: 'give', pct: null, fixed: 500000, sort: 1 }];
     window.FINANCE = { ready: true, projects: [], services: [], tariffs: [], snapshots: [] };

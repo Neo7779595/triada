@@ -9,7 +9,7 @@
    клиенту — окном «Что показать клиенту?». Потом карточка стоит в колонке
    «На проверке», а «открытый проект» (pdIdx) не трогали вовсе.
    База — op_fake.js: понедельник 14.12.2026 12:00, вошёл Нур-Ислам (владелец, u1).
-   Команда для окна: Мираншах (u2) — PM, Худойберди (u3) — руководитель. */
+   Команда для окна: Мираншах (u2) — PM, Стажёр (u3) — руководитель. */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
 let pass = 0, fail = 0;
@@ -25,7 +25,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(OP_FAKE, NOW);
   /* Проект p1 с задачей t3 — как у открытого проекта; путь проекта и Telegram — подмена с записью вызовов. */
   await page.evaluate(() => {
-    TEAM.length = 0; TEAM.push({ _id: 'u2', name: 'Мираншах', is_pm: true, color: '#37E6C8' }, { _id: 'u3', name: 'Худойберди', is_director: true, color: '#8A8FFF' });
+    TEAM.length = 0; TEAM.push({ _id: 'u2', name: 'Мираншах', is_pm: true, color: '#37E6C8' }, { _id: 'u3', name: 'Стажёр', is_director: true, color: '#8A8FFF' });
     PROJECTS.length = 0; PROJECTS.push({ id: 'p1', name: 'DeTroyd Smart', leads: [], _stages: [], _tasks: [{ id: 't3', project_id: 'p1', title: 'Контент-план на январь', status: 'wait', stage_id: null,
       attachments: [{ type: 'link', url: 'https://example.com/plan', name: 'План на январь' }] }] },
       { id: 'p2', name: 'DeTroyd System', leads: [], _stages: [], _tasks: [] });
@@ -56,8 +56,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => opMove('t1', 'c4', null)); await settle();
   const A = await modal();
   ok('открылось «Кто проверит работу?» с названием задачи и «Агентство»', A && A.title === 'Кто проверит работу?' && A.sub === 'Пакет документов к тендеру · Агентство', A);
-  ok('у дела агентства клиента нет; команда — Мираншах (PM), Худойберди (руководитель), Нур-Ислам · вы (владелец); есть «Без проверяющего»',
-    A && !A.client && JSON.stringify(A.people) === '["Мираншах","Худойберди","Нур-Ислам · вы"]' && A.none, A);
+  ok('у дела агентства клиента нет; команда — Мираншах (PM), Стажёр (руководитель), Нур-Ислам · вы (владелец); есть «Без проверяющего»',
+    A && !A.client && JSON.stringify(A.people) === '["Мираншах","Стажёр","Нур-Ислам · вы"]' && A.none, A);
   ok('пока не выбрали — записей нет, карточка в Inbox', (await calls('updAgency')).length === 0 && (await col('t1')) === 'c1');
   await page.evaluate(() => opMove('t2', 'c4', null)); await settle();
   const A2 = await modal();
@@ -89,13 +89,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await reset();
   await page.evaluate(() => opMove('t3', 'c4', null)); await settle();
   const D = await modal();
-  ok('окно проекта: «… · DeTroyd Smart», есть клиент и та же команда', D && D.sub === 'Контент-план на январь · DeTroyd Smart' && D.client && JSON.stringify(D.people) === '["Мираншах","Худойберди","Нур-Ислам · вы"]', D);
+  ok('окно проекта: «… · DeTroyd Smart», есть клиент и та же команда', D && D.sub === 'Контент-план на январь · DeTroyd Smart' && D.client && JSON.stringify(D.people) === '["Мираншах","Стажёр","Нур-Ислам · вы"]', D);
   ok('пока не выбрали — путь проекта не звали, карточку не ставили', (await page.evaluate(() => __mv.length)) === 0 && (await calls('place')).length === 0 && (await col('t3')) === 'c1');
   ok('пока окно открыто — «открытый проект» прежний (1)', (await page.evaluate(() => pdIdx)) === 1);
-  await page.click('#ov-pd2 .pkrv-row:has-text("Худойберди")'); await page.waitForTimeout(500);
+  await page.click('#ov-pd2 .pkrv-row:has-text("Стажёр")'); await page.waitForTimeout(500);
   const mv = await page.evaluate(() => __mv), tg = await page.evaluate(() => __tg);
   ok('перенос путём проекта: t3 → review, проверяющий u3 (pm)', JSON.stringify(mv) === '[["t3","review","pm","u3"]]', mv);
-  ok('Худойберди — «Просят проверить» из проекта p1', tg.length === 1 && tg[0][0] === 'u3' && tg[0][1] === 'review_request' && tg[0][2] === 't3' && tg[0][3] === 'p1', tg);
+  ok('Стажёр — «Просят проверить» из проекта p1', tg.length === 1 && tg[0][0] === 'u3' && tg[0][1] === 'review_request' && tg[0][2] === 't3' && tg[0][3] === 'p1', tg);
   /* бросили в конец c4: там t8 (1024), t1 (2048), t2 (3072) → 3072 + 1024 = 4096; база поставила на 9000 — переставляем */
   const pl = await calls('place');
   ok('карточка встала, куда бросили: c4, место 4096', JSON.stringify(pl.map(c => c.slice(1))) === '[["t3","c4",4096]]' && (await col('t3')) === 'c4', pl);
@@ -125,13 +125,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await reset();
   await page.evaluate(() => opMove('t5', 'c4', null)); await settle();
   const F = await modal();
-  ok('Мираншах (PM) переносит своё дело — в списке Худойберди, без «Мираншах · вы»', F && JSON.stringify(F.people) === '["Худойберди"]', F);
+  ok('Мираншах (PM) переносит своё дело — в списке Стажёра, без «Мираншах · вы»', F && JSON.stringify(F.people) === '["Стажёр"]', F);
   await page.evaluate(() => pd2Close()); await settle();
 
   console.log('\n[G] без права на задачу — окна нет');
-  await page.evaluate(() => { window.__me = { id: 'u3', full_name: 'Худойберди', role: 'member', agency_id: 'AG' }; return opLoad(true).then(opPaint); });
+  await page.evaluate(() => { window.__me = { id: 'u3', full_name: 'Стажёр', role: 'member', agency_id: 'AG' }; return opLoad(true).then(opPaint); });
   await reset();
-  /* t5 — дело Мираншаха (Inbox → «Сегодня»): Худойберди не участник и не руководитель */
+  /* t5 — дело Мираншаха (Inbox → «Сегодня»): Стажёр не участник и не руководитель */
   await page.evaluate(() => opMove('t5', 'c4', null)); await settle();
   ok('чужое дело — подсказка, окна и записей нет', !(await modal()) && (await calls('updAgency')).length === 0 && /участник задачи или руководитель/.test(await page.evaluate(() => __toasts.join('|'))), await page.evaluate(() => __toasts));
 
@@ -141,7 +141,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const inReview = (me) => page.evaluate((me) => { const x = __db.tasks.find(y => y.id === 't1'); x.status = 'review'; x.board_column_id = 'c4'; x.review_by = 'u2'; x.review_kind = 'pm';
     window.__me = me; window.__rdMissing = false; return opLoad(true).then(opPaint); }, me);
   const OWNER = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }, RV = { id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' },
-    OTHER = { id: 'u3', full_name: 'Худойберди', role: 'member', agency_id: 'AG' };
+    OTHER = { id: 'u3', full_name: 'Стажёр', role: 'member', agency_id: 'AG' };
   const toasts = () => page.evaluate(() => (window.__toasts || []).join('|'));
   const writes = () => page.evaluate(() => __calls.filter(c => ['reviewDrop', 'decide', 'place', 'updAgency'].includes(c[0])).map(c => c.slice(0, 3)));
   await inReview(OWNER); await reset();

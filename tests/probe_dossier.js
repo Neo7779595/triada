@@ -13,7 +13,7 @@ const setup = () => {
     mrr: 0, cost: 0, lead_id: 'm1', _overdue: false, _overdueAll: 0, _lastActDays: 1, _nextDue: null,
     createdAt: '2026-06-01', logo: name[0], logoUrl: null, _stages: [], _tasks: [], _team: [], dossier: null,
     _contract: { start: '2026-06-01', end: '2026-12-01' } }, o || {});
-  PROJECTS = [P('p1', 'Stella Coffee'), P('p2', 'Ресто Групп', { dossier: { html: '<p>Есть записи</p>', font: 'Manrope', updated_at: '2026-07-30T10:00:00Z', updated_by: 'Аня' } })];
+  PROJECTS = [P('p1', 'Stella Coffee'), P('p2', 'Ресто Групп', { dossier: { html: '<p>Есть записи</p>', font: 'Manrope', updated_at: '2026-07-30T10:00:00Z', updated_by: 'Аниматор' } })];
   TEAM = [{ _id: 'm1', name: 'DTR HUNTER', role: 'PM', color: '#37E6C8', is_pm: true }];
   window._teamRaw = { tasks: [] }; window._timeLogs = []; window.tLoadTeam = async () => {};
   window._pjAggFallback = true;

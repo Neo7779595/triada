@@ -28,8 +28,8 @@ const SETUP = () => {
   window.tMe = () => ({ id:'u1', full_name:'DTR', role:'agency_owner', agency_id:'AG' });
   window.ME = window.tMe(); window.agIsOwner = () => true;
   window.agCanView = () => true; window.agModuleOff = () => false;
-  TEAM = [{ _id:'m1', name:'Худойберди', color:'#37E6C8', avatar:null },
-          { _id:'m2', name:'Азиз', color:'#8A8FFF', avatar:null }];
+  TEAM = [{ _id:'m1', name:'Стажёр', color:'#37E6C8', avatar:null },
+          { _id:'m2', name:'Агроном', color:'#8A8FFF', avatar:null }];
   window.TEAM = TEAM;
   PROJECTS = [{ id:'p1', name:'Qushbegi', logo:'Q', logoUrl:null, status:'active', _tasks:[], _stages:[] }];
   window.PROJECTS = PROJECTS;

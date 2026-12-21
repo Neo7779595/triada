@@ -26,7 +26,7 @@ insert into agencies (id, name, status) values
   ('a1000000-0000-0000-0000-0000000003f2', 'DeTroyd Smart', 'active');
 insert into profiles (id, agency_id, role, permissions, is_director, full_name) values
   ('00000000-0000-0000-0000-0000000003f1', 'a1000000-0000-0000-0000-0000000003f1', 'agency_owner', '{}', false, 'Мираншах'),
-  ('00000000-0000-0000-0000-0000000003f2', 'a1000000-0000-0000-0000-0000000003f1', 'client', '{}', false, 'Худойберди'),
+  ('00000000-0000-0000-0000-0000000003f2', 'a1000000-0000-0000-0000-0000000003f1', 'client', '{}', false, 'Стажёр'),
   ('00000000-0000-0000-0000-0000000003f3', 'a1000000-0000-0000-0000-0000000003f2', 'agency_owner', '{}', false, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-0000000003f0', null, 'superadmin', '{}', false, 'Нур-Ислам');
 insert into projects (id, agency_id, name) values ('0c000000-0000-0000-0000-0000000003f1', 'a1000000-0000-0000-0000-0000000003f1', 'DeTroyd System');
@@ -62,7 +62,7 @@ select tfz('владелец замороженного агентства не 
   pg_temp.err($q$update profiles set full_name = 'x' where id = '00000000-0000-0000-0000-0000000003f2'$q$) like '%agency_frozen%');
 select pg_temp.as_('00000000-0000-0000-0000-0000000003f0');
 select tfz('владелец платформы правит профиль в замороженном агентстве',
-  pg_temp.err($q$update profiles set full_name = 'Худойберди' where id = '00000000-0000-0000-0000-0000000003f2'$q$) = '');
+  pg_temp.err($q$update profiles set full_name = 'Стажёр' where id = '00000000-0000-0000-0000-0000000003f2'$q$) = '');
 select pg_temp.nobody();
 select tfz('служебный ключ: новый проект в замороженном агентстве — agency_frozen (provision-client)',
   pg_temp.err($q$insert into projects (id, agency_id, name) values ('0c000000-0000-0000-0000-0000000003f4', 'a1000000-0000-0000-0000-0000000003f1', 'DTR SYSTEM')$q$) like '%agency_frozen%');

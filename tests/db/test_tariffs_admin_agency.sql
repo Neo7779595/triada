@@ -23,7 +23,7 @@ insert into agencies (id, name, plan, status, paid_until) values
 insert into profiles (id, agency_id, role, permissions, is_director, full_name) values
   ('00000000-0000-0000-0000-0000000001a0', null, 'superadmin', '{}', false, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-0000000001a1', 'a1000000-0000-0000-0000-0000000001a1', 'agency_owner', '{}', false, 'Мираншах'),
-  ('00000000-0000-0000-0000-0000000001a2', 'a1000000-0000-0000-0000-0000000001a1', 'member', '{"billing":{"view":true}}', false, 'Худойберди');
+  ('00000000-0000-0000-0000-0000000001a2', 'a1000000-0000-0000-0000-0000000001a1', 'member', '{"billing":{"view":true}}', false, 'Стажёр');
 
 -- ── владелец агентства, сотрудник, аноним: ничего ──
 set role authenticated;

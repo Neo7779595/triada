@@ -1,5 +1,5 @@
 -- Планёрка — повтор у дел агентства (миграция 20261214130000_planner_ops_recur).
--- Агентство CD (DeTroyd Smart): владелец Нур-Ислам (cd01), PM Худойберди (cd02), сотрудник Мираншах (cd03), сотрудник Худойберди (cd04).
+-- Агентство CD (DeTroyd Smart): владелец Нур-Ислам (cd01), PM Стажёр (cd02), сотрудник Мираншах (cd03), сотрудник Стажёр (cd04).
 -- Посчитано на бумаге: 7 января 2030 — понедельник; «каждую неделю по понедельникам» → следующий раз 14 января 2030;
 -- «каждый день до 1 февраля», срок 1 февраля → следующего раза нет (2 февраля позже «до»).
 -- Берёт _results и refused из test_presentations.sql. Правила доступа к делам агентства (tasks_agency_*) — из миграции 20261214100000;
@@ -26,9 +26,9 @@ grant execute on function public.t33_err(text) to authenticated;
 insert into agencies (id, name) values ('a1000000-0000-0000-0000-0000000000cd', 'DeTroyd Smart');
 insert into profiles (id, agency_id, role, permissions, is_director, is_pm, archived_at, full_name) values
   ('00000000-0000-0000-0000-00000000cd01', 'a1000000-0000-0000-0000-0000000000cd', 'agency_owner', '{}', false, false, null, 'Нур-Ислам'),
-  ('00000000-0000-0000-0000-00000000cd02', 'a1000000-0000-0000-0000-0000000000cd', 'member', '{}', false, true, null, 'Худойберди'),
+  ('00000000-0000-0000-0000-00000000cd02', 'a1000000-0000-0000-0000-0000000000cd', 'member', '{}', false, true, null, 'Стажёр'),
   ('00000000-0000-0000-0000-00000000cd03', 'a1000000-0000-0000-0000-0000000000cd', 'member', '{}', false, false, null, 'Мираншах'),
-  ('00000000-0000-0000-0000-00000000cd04', 'a1000000-0000-0000-0000-0000000000cd', 'member', '{}', false, false, null, 'Худойберди'),
+  ('00000000-0000-0000-0000-00000000cd04', 'a1000000-0000-0000-0000-0000000000cd', 'member', '{}', false, false, null, 'Стажёр'),
   ('00000000-0000-0000-0000-00000000cd05', 'a1000000-0000-0000-0000-0000000000cd', 'member', '{}', true, false, null, 'Мираншах'),
   ('00000000-0000-0000-0000-00000000cd06', 'a1000000-0000-0000-0000-0000000000cd', 'client', '{}', false, false, null, 'Нур-Ислам');
 insert into projects (id, agency_id, name, client_id, lead_id, leads) values
@@ -93,7 +93,7 @@ select t33('повтор у дела агентства записан', (select
 select pg_temp.as_('00000000-0000-0000-0000-00000000cd06');
 select t33('клиент закрыть дело не может', affected($q$update project_tasks set status = 'done' where title = 'Сверить акт с банком'$q$) = 0);
 select pg_temp.as_('00000000-0000-0000-0000-00000000cd04');
-select t33('Худойберди (не участник) закрыть скрытое дело не может', affected($q$update project_tasks set status = 'done' where title = 'Сверить акт с банком'$q$) = 0
+select t33('Стажёр (не участник) закрыть скрытое дело не может', affected($q$update project_tasks set status = 'done' where title = 'Сверить акт с банком'$q$) = 0
   and t33_n('Сверить акт с банком') = 1);
 
 -- 2. Мираншах (исполнитель) закрывает — следующий раз появился сам
@@ -113,7 +113,7 @@ select t33('подзадачи в следующем разе — не отме�
 select t33('исходное дело — в «Готово» и знает свой следующий раз',
   (select o.status = 'done' and o.recur_next = n.id and n.recur_auto from t33_task('Сверить акт с банком', '2030-01-07') o, t33_task('Сверить акт с банком', '2030-01-14') n));
 select pg_temp.as_('00000000-0000-0000-0000-00000000cd04');
-select t33('Худойберди (не участник) следующий раз скрытого дела не видит', (select count(*) = 0 from project_tasks where title = 'Сверить акт с банком'),
+select t33('Стажёр (не участник) следующий раз скрытого дела не видит', (select count(*) = 0 from project_tasks where title = 'Сверить акт с банком'),
   (select count(*)::text from project_tasks where title = 'Сверить акт с банком'));
 select pg_temp.as_('00000000-0000-0000-0000-00000000cd03');
 select t33('Мираншах (исполнитель) видит и исходное, и следующий раз', (select count(*) = 2 from project_tasks where title = 'Сверить акт с банком'),

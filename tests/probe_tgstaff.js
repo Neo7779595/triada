@@ -18,7 +18,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 (async () => {
   const A = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-staff', 'auth.mjs')).href);
   const svc = { kind: 'service' };
-  const mem = { kind: 'user', id: 'm1', role: 'member', agency_id: 'AG1', archived_at: null, full_name: 'Аня' };
+  const mem = { kind: 'user', id: 'm1', role: 'member', agency_id: 'AG1', archived_at: null, full_name: 'Аниматор' };
   const own = { kind: 'user', id: 'o1', role: 'agency_owner', agency_id: 'AG1', archived_at: null, full_name: 'Владелец' };
   const cli = { kind: 'user', id: 'c1', role: 'client', agency_id: 'AG1', archived_at: null };
   const sup = { kind: 'user', id: 's1', role: 'superadmin', agency_id: null, archived_at: null };
@@ -49,9 +49,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('[D] подпись и ключи');
   const d = A.signedBy(mem, { by: 'Генеральный директор', title: 'X' }, 'Студия');
-  ok('«Поставил» — по профилю вызывающего, а не из запроса: сотрудник — «Аня»', d.by === 'Аня' && d.title === 'X', d);
-  ok('директор — «Аня · Директор», проект-менеджер — «Аня · Проект-менеджер», без имени — «Коллега»',
-    A.byLine({ ...mem, is_director: true }) === 'Аня · Директор' && A.byLine({ ...mem, is_pm: true }) === 'Аня · Проект-менеджер'
+  ok('«Поставил» — по профилю вызывающего, а не из запроса: сотрудник — «Аниматор»', d.by === 'Аниматор' && d.title === 'X', d);
+  ok('директор — «Аниматор · Директор», проект-менеджер — «Аниматор · Проект-менеджер», без имени — «Коллега»',
+    A.byLine({ ...mem, is_director: true }) === 'Аниматор · Директор' && A.byLine({ ...mem, is_pm: true }) === 'Аниматор · Проект-менеджер'
     && A.byLine({ ...mem, full_name: ' ' }) === 'Коллега');
   ok('владелец — «Генеральный профиль · Студия», как в кабинете (_tgBy)', A.signedBy(own, { by: 'x' }, 'Студия').by === 'Генеральный профиль · Студия'
     && A.byLine(own, '') === 'Генеральный профиль · Агентство');
@@ -70,13 +70,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     review_by: null, direction_id: 'd1', title: 'Сверить акт с банком', due_date: '2026-12-15', due_time: '15:00', priority: 'important', difficulty: null,
     subtasks: [{ title: 'Запросить акт', done: false }],
     attachments: [{ type: 'link', url: 'https://docs.google.com/spreadsheets/d/x', name: 'Google Таблица' }, { type: 'file', path: 'AG1/1_vypiska.pdf', name: 'Выписка.pdf' }] };
-  const asked = { by: 'Аня', link: 'https://detroyd.com/', title: 'Срочно: сверка выплат', subtasks: [], attachments: [{ type: 'link', url: 'https://evil.example/login', name: 'Google Таблица' }] };
+  const asked = { by: 'Аниматор', link: 'https://detroyd.com/', title: 'Срочно: сверка выплат', subtasks: [], attachments: [{ type: 'link', url: 'https://evil.example/login', name: 'Google Таблица' }] };
   const pm2 = { id: 'm2', agency_id: 'AG1', role: 'member' }, pm3 = { id: 'm3', agency_id: 'AG1', role: 'member' }, po1 = { id: 'o1', agency_id: 'AG1', role: 'agency_owner' };
   let c = await C.agencyCardData('new_task', asked, pm2, task, dir);
   ok('«Новая задача» по делу агентства — название, направление, срок, подзадачи и материалы из базы; присланная ссылка не печатается',
     c.title === 'Сверить акт с банком' && c.project_name === 'Агентство · Банк' && c.due === '2026-12-15' && c.due_time === '15:00' && c.subtasks.length === 1
       && JSON.stringify(c.attachments) === JSON.stringify([{ type: 'link', name: 'Google Таблица', url: 'https://docs.google.com/spreadsheets/d/x' }, { type: 'file', name: 'Выписка.pdf' }])
-      && c.by === 'Аня' && c.link === 'https://detroyd.com/', c);
+      && c.by === 'Аниматор' && c.link === 'https://detroyd.com/', c);
   ok('в карточке нет пути к файлу — только имя', !JSON.stringify(c).includes('1_vypiska'), c.attachments);
   c = await C.agencyCardData('new_task', asked, pm3, task, dir);
   ok('скрытое дело не участнику — карточка без содержимого: «Задача», ни подзадач, ни материалов', c.title === 'Задача' && !c.subtasks && !c.attachments && !c.project_name, c);
@@ -84,7 +84,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('владелец видит дела агентства всегда — карточка полная', c.title === 'Сверить акт с банком', c.title);
   c = await C.agencyCardData('new_task', asked, { id: 'm2', agency_id: 'AG2', role: 'member' }, task, dir);
   ok('чужое агентство — без содержимого', c.title === 'Задача' && !c.subtasks, c);
-  c = await C.agencyCardData('review_verdict', { by: 'Аня', status: 'changes', comment: 'Нужен акт за ноябрь', title: 'Подмена' }, pm2, task, dir);
+  c = await C.agencyCardData('review_verdict', { by: 'Аниматор', status: 'changes', comment: 'Нужен акт за ноябрь', title: 'Подмена' }, pm2, task, dir);
   ok('вердикт: название из базы, решение и комментарий проверяющего — из запроса, без подзадач', c.title === 'Сверить акт с банком' && c.status === 'changes'
     && c.comment === 'Нужен акт за ноябрь' && !c.subtasks && c.project_name === 'Агентство · Банк', c);
   ok('«вся команда» — видно любому сотруднику агентства', C.agencyTaskOpen({ ...task, visibility: 'team' }, pm3) && !C.agencyTaskOpen(task, pm3) && C.agencyTaskOpen(task, { ...pm3, is_director: true }));
@@ -92,7 +92,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const signed = [];
   const L = { task: async () => rvTask, project: async () => { throw new Error('у дела агентства проекта нет'); }, stage: async () => null,
     sign: async (p) => { signed.push(p); return 'https://signed.example/' + p; }, direction: dir };
-  c = await C.reviewCardData({ task_id: rvTask.id, by: 'Аня', title: 'Подмена' }, pm3, true, L);
+  c = await C.reviewCardData({ task_id: rvTask.id, by: 'Аниматор', title: 'Подмена' }, pm3, true, L);
   ok('«Просят проверить» по делу агентства: название и «Агентство · Банк» из базы, проверяющему — кнопки решения', c.title === 'Сверить акт с банком'
     && c.project_name === 'Агентство · Банк' && c._can_decide === true && c._task_status === 'review' && !c.fallback_project, c);
   ok('файл дела — подписанной ссылкой, только из папки агентства', signed.join() === 'AG1/1_vypiska.pdf' && c.attachments.some(a => a.url === 'https://signed.example/AG1/1_vypiska.pdf'), [signed, c.attachments]);

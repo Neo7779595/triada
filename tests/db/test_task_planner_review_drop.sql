@@ -1,10 +1,10 @@
 -- Планёрка: дело агентства уносят с «На проверке» — planner_review_drop (миграция 20261222140000).
--- Агентство 4A1: владелец Нур-Ислам (c801), сотрудник Мираншах (c802) — проверяющий, не участник, сотрудник Худойберди
+-- Агентство 4A1: владелец Нур-Ислам (c801), сотрудник Мираншах (c802) — проверяющий, не участник, сотрудник Стажёр
 -- (c803) — исполнитель. Агентство 4A2: владелец c805. Дела: «Сверить акт с банком» (команда) и «Пакет документов» (скрытое).
 -- На бумаге:
 --   Мираншах (проверяющий, не участник) — в «Готово»: статус done, колонка «Готово», review_by пуст; это и было сломано;
 --   в «Сегодня» (Ожидание): статус wait, колонка «Сегодня», место 512 — как прислали;
---   Худойберди (исполнитель, не проверяющий) — forbidden, дело на месте; владелец чужого агентства — не найдено/forbidden;
+--   Стажёр (исполнитель, не проверяющий) — forbidden, дело на месте; владелец чужого агентства — не найдено/forbidden;
 --   колонка чужого агентства — planner_column_wrong; колонка «На проверке» — planner_place_status; задача проекта — project_task.
 create or replace function public.t32(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
@@ -31,8 +31,8 @@ insert into agencies (id, name) values ('a1000000-0000-0000-0000-0000000004a1', 
 insert into profiles (id, agency_id, role, permissions, is_director, is_pm, archived_at, full_name) values
   ('00000000-0000-0000-0000-0000000004b1', 'a1000000-0000-0000-0000-0000000004a1', 'agency_owner', '{}', false, false, null, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-0000000004b2', 'a1000000-0000-0000-0000-0000000004a1', 'member', '{}', false, false, null, 'Мираншах'),
-  ('00000000-0000-0000-0000-0000000004b3', 'a1000000-0000-0000-0000-0000000004a1', 'member', '{}', false, false, null, 'Худойберди'),
-  ('00000000-0000-0000-0000-0000000004b5', 'a1000000-0000-0000-0000-0000000004a2', 'agency_owner', '{}', false, false, null, 'Худойберди');
+  ('00000000-0000-0000-0000-0000000004b3', 'a1000000-0000-0000-0000-0000000004a1', 'member', '{}', false, false, null, 'Стажёр'),
+  ('00000000-0000-0000-0000-0000000004b5', 'a1000000-0000-0000-0000-0000000004a2', 'agency_owner', '{}', false, false, null, 'Стажёр');
 insert into projects (id, agency_id, name) values ('4ac00000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000004a1', 'DeTroyd Smart');
 set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000004b1'); select count(*) from planner_board_ensure();
 select pg_temp.as_('00000000-0000-0000-0000-0000000004b5'); select count(*) from planner_board_ensure();

@@ -6,7 +6,7 @@
    вовремя, а не предупреждением внизу экрана.
 
    ── Расклад ─────────────────────────────────────────────────────────
-   APOLO: договор 45 000 000, смета — зарплаты 18 000 000 (Абдурауф),
+   APOLO: договор 45 000 000, смета — зарплаты 18 000 000 (Мираншах),
           подряд 7 000 000. Правил платежей ещё нет.
    QUSHBEGI: договор 20 000 000, правило прихода уже заведено.
 
@@ -35,7 +35,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.__me = { id: 'u1', role: 'agency_owner' }; window.tMe = () => window.__me;
     PROJECTS.length = 0;
     PROJECTS.push({ id: 'a', name: 'APOLO', status: 'active', mrr: 45000000, cost: 25000000,
-      finance: { salaries: [{ name: 'SMM', staffName: 'Абдурауф', amount: 18000000 }],
+      finance: { salaries: [{ name: 'SMM', staffName: 'Мираншах', amount: 18000000 }],
                  projex: [{ name: 'Подряд', amount: 7000000 }] } });
     PROJECTS.push({ id: 'q', name: 'QUSHBEGI', status: 'active', mrr: 20000000, cost: 0 });
     window.FINX = { ready: true, accounts: [{ id: 'W', name: 'Карта', kind: 'card', opening_balance: 0, sort: 1 }],
@@ -90,7 +90,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   });
   ok('две строки из сметы: зарплата и подряд', S2.n === 2, S2.rows);
   ok('суммы и исполнитель подставлены', S2.rows[0].a === '18 000 000'
-    && /Абдурауф/.test(S2.rows[0].w) && S2.rows[1].a === '7 000 000', S2.rows);
+    && /Мираншах/.test(S2.rows[0].w) && S2.rows[1].a === '7 000 000', S2.rows);
   ok('в окне нет ни одного системного списка и календаря', S2.native === 0, S2.native);
 
   console.log('[D] шаг 3 — что из этого получается');
@@ -122,7 +122,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('все три привязаны к проекту и помечены источником',
     SV.every(r => r.project_id === 'a' && r.auto_src === 'eco'), SV.map(r => [r.project_id, r.auto_src]));
   ok('в расходе сохранено, кому платим',
-    SV[1].flow === 'out' && SV[1].counterparty === 'Абдурауф' && SV[1].amount === 18000000, SV[1]);
+    SV[1].flow === 'out' && SV[1].counterparty === 'Мираншах' && SV[1].amount === 18000000, SV[1]);
 
   console.log('[F] повторный вход правит то же, а не заводит второе');
   const RE = await page.evaluate(async () => {
@@ -130,7 +130,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       { id: 'x1', flow: 'in',  title: 'APOLO', amount: 45000000, every: 'month', day_of_month: 5,
         category: 'Оплата клиента', project_id: 'a', auto_src: 'eco' },
       { id: 'x2', flow: 'out', title: 'SMM', amount: 18000000, every: 'month', day_of_month: 10,
-        category: 'Зарплаты', counterparty: 'Абдурауф', project_id: 'a', auto_src: 'eco' }]);
+        category: 'Зарплаты', counterparty: 'Мираншах', project_id: 'a', auto_src: 'eco' }]);
     finEcoOpen('a');
     const loaded = { amount: window._FINECO.inc.amount, incId: window._FINECO.inc.id,
       rows: window._FINECO.rows.map(r => [r.id, r.amount]) };

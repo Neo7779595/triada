@@ -13,8 +13,8 @@ const setup = () => {
   /* у первого — настоящее фото: именно на нём ловится «фото на весь экран» */
   const PIC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   TEAM = [
-    { _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: PIC, _wait: 1, _active: 2, _review: 1, _done: 4, _taskStat: [] },
-    { _id: 'm2', name: 'Шахзод Курбонов', color: '#8A8FFF', avatar: null, _wait: 1, _active: 0, _review: 1, _done: 0, _taskStat: [] },
+    { _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: PIC, _wait: 1, _active: 2, _review: 1, _done: 4, _taskStat: [] },
+    { _id: 'm2', name: 'Шеф', color: '#8A8FFF', avatar: null, _wait: 1, _active: 0, _review: 1, _done: 0, _taskStat: [] },
   ];
   const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
   window._teamRaw = { tasks: [

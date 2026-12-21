@@ -14,7 +14,7 @@ const setup = () => {
   window.tTaskMove = async (id, st, extra) => { window.__moved.push({ id, st, extra });
     const t = (PROJECTS[pdIdx]._tasks || []).find(x => x.id === id);
     if (t) { t.status = st; } if (typeof renderPd === 'function') renderPd(); return true; };
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null, is_pm: true }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null, is_pm: true }];
   const mk = (id, title, st, extra) => Object.assign({ id, title, status: st, assignee_id: 'm1', stage_id: 's1',
     due_date: null, due_time: null, time_spent: 600, review_spent: 0, subtasks: [], attachments: [] }, extra || {});
   PROJECTS = [{ id: 'p1', name: 'TRIA SMART CORP', logo: 'T', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0,

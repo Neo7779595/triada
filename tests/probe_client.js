@@ -38,7 +38,7 @@ const setup = (TASK_TITLE) => {
     }; },
     rpc(fn, args) { window.__sb.rpcs.push({ fn, args }); return Promise.resolve({ data: null, error: null }); },
   };
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null, is_pm: true }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null, is_pm: true }];
   PROJECTS = [{ id: 'p1', name: 'TRIA SMART CORP', logo: 'T', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0,
     stages: '1 / 3', status: 'active', mrr: 0, cost: 0, tg_chat_id: '-100500', client_id: 'cl1', contacts: null, ui: null, kb: null,
     leads: ['m1'], lead_id: 'm1', _todaySec: 0,

@@ -12,8 +12,8 @@ truncate public._results;
 
 insert into agencies values ('ca100000-0000-0000-0000-0000000000c1', 'C1'), ('ca200000-0000-0000-0000-0000000000c2', 'C2');
 insert into profiles (id, agency_id, role, full_name) values
-  ('00000000-0000-0000-0000-00000000ca01', 'ca100000-0000-0000-0000-0000000000c1', 'member', 'Азиз'),
-  ('00000000-0000-0000-0000-00000000ca02', 'ca100000-0000-0000-0000-0000000000c1', 'member', 'Лола');
+  ('00000000-0000-0000-0000-00000000ca01', 'ca100000-0000-0000-0000-0000000000c1', 'member', 'Агроном'),
+  ('00000000-0000-0000-0000-00000000ca02', 'ca100000-0000-0000-0000-0000000000c1', 'member', 'Логист');
 insert into projects (id, agency_id, name, status) values
   ('ca1a0000-0000-0000-0000-0000000000a1', 'ca100000-0000-0000-0000-0000000000c1', 'P1', 'active'),
   ('ca1a0000-0000-0000-0000-0000000000a2', 'ca100000-0000-0000-0000-0000000000c1', 'P2', 'active'),
@@ -66,14 +66,14 @@ select pg_temp.clear();
 update projects set name = 'P1 Stella' where id = 'ca1a0000-0000-0000-0000-0000000000a1';
 select t_gq('переименовали проект — он в очереди', pg_temp.q() = 'P1 Stella', pg_temp.q());
 
-/* профиль: у Азиза задача со сроком в P1 (через assignees), у Лолы задач нет */
+/* профиль: у Агронома задача со сроком в P1 (через assignees), у Логиста задач нет */
 insert into project_tasks (id, project_id, title, due_date, assignees) values
   ('ca7a0000-0000-0000-0000-000000000004', 'ca1a0000-0000-0000-0000-0000000000a1', 'Монтаж', '2026-12-21', '["00000000-0000-0000-0000-00000000ca01"]');
 select pg_temp.clear();
-update profiles set google_email = 'aziz@gmail.com' where id = '00000000-0000-0000-0000-00000000ca01';
-select t_gq('Азиз указал почту Google — его проект P1 в очереди (пригласить)', pg_temp.q() = 'P1 Stella', pg_temp.q());
+update profiles set google_email = 'agronom@gmail.com' where id = '00000000-0000-0000-0000-00000000ca01';
+select t_gq('Агроном указал почту Google — его проект P1 в очереди (пригласить)', pg_temp.q() = 'P1 Stella', pg_temp.q());
 select pg_temp.clear();
-update profiles set google_email = 'lola@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
+update profiles set google_email = 'logist@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
 update profiles set role = 'member' where id = '00000000-0000-0000-0000-00000000ca01';
 select t_gq('почта у человека без задач и правка, не видная в календаре, — очередь пуста', pg_temp.q() = '∅', pg_temp.q());
 
@@ -87,50 +87,50 @@ insert into profiles (id, agency_id, role, full_name, is_director) values ('0000
 create or replace function pg_temp.as_api(p_role text, p_sub text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('role', p_role, 'sub', p_sub)::text, false),
          set_config('request.jwt.claim.sub', coalesce(p_sub, ''), false) $$;
-create or replace function pg_temp.lola() returns text language sql as $$
+create or replace function pg_temp.logist() returns text language sql as $$
   select coalesce(google_email, '∅') || ' ' || case when google_email_ok then 'ok' else 'нет' end from profiles where id = '00000000-0000-0000-0000-00000000ca02' $$;
 
 select pg_temp.as_api('authenticated', '00000000-0000-0000-0000-00000000ca02');
-update profiles set google_email = '  Lola.New@Gmail.com ' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('сотрудник вписал себе почту — сохранена в нижнем регистре, но не подтверждена (приглашений не будет)', pg_temp.lola() = 'lola.new@gmail.com нет', pg_temp.lola());
+update profiles set google_email = '  Logist.New@Gmail.com ' where id = '00000000-0000-0000-0000-00000000ca02';
+select t_gq('сотрудник вписал себе почту — сохранена в нижнем регистре, но не подтверждена (приглашений не будет)', pg_temp.logist() = 'logist.new@gmail.com нет', pg_temp.logist());
 update profiles set google_email_ok = true where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('флаг подтверждения сам себе не поставить', pg_temp.lola() = 'lola.new@gmail.com нет', pg_temp.lola());
+select t_gq('флаг подтверждения сам себе не поставить', pg_temp.logist() = 'logist.new@gmail.com нет', pg_temp.logist());
 select pg_temp.as_api('service_role', null);
-update profiles set full_name = 'Лола' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('служба правит у профиля другое (бот привязал Telegram) — вписанный сотрудником адрес не подтверждается', pg_temp.lola() = 'lola.new@gmail.com нет', pg_temp.lola());
-update profiles set google_email = 'lola.new@gmail.com', google_email_ok = true where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('тот же адрес пришёл из Google («Взять из Google»: служба явно ставит подтверждение) — подтверждён', pg_temp.lola() = 'lola.new@gmail.com ok', pg_temp.lola());
+update profiles set full_name = 'Логист' where id = '00000000-0000-0000-0000-00000000ca02';
+select t_gq('служба правит у профиля другое (бот привязал Telegram) — вписанный сотрудником адрес не подтверждается', pg_temp.logist() = 'logist.new@gmail.com нет', pg_temp.logist());
+update profiles set google_email = 'logist.new@gmail.com', google_email_ok = true where id = '00000000-0000-0000-0000-00000000ca02';
+select t_gq('тот же адрес пришёл из Google («Взять из Google»: служба явно ставит подтверждение) — подтверждён', pg_temp.logist() = 'logist.new@gmail.com ok', pg_temp.logist());
 select pg_temp.as_api('authenticated', '00000000-0000-0000-0000-00000000ca02');
-update profiles set full_name = 'Лола Т.' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('правка имени подтверждение не снимает', pg_temp.lola() = 'lola.new@gmail.com ok', pg_temp.lola());
+update profiles set full_name = 'Логист Т.' where id = '00000000-0000-0000-0000-00000000ca02';
+select t_gq('правка имени подтверждение не снимает', pg_temp.logist() = 'logist.new@gmail.com ok', pg_temp.logist());
 update profiles set google_email = null where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('почту стёрли — подтверждения нет', pg_temp.lola() = '∅ нет', pg_temp.lola());
+select t_gq('почту стёрли — подтверждения нет', pg_temp.logist() = '∅ нет', pg_temp.logist());
 select pg_temp.as_api('authenticated', '00000000-0000-0000-0000-00000000ca04');
-update profiles set google_email = 'lola@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('директор вписал почту сотруднику — сохранена, но не подтверждена', pg_temp.lola() = 'lola@gmail.com нет', pg_temp.lola());
+update profiles set google_email = 'logist@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
+select t_gq('директор вписал почту сотруднику — сохранена, но не подтверждена', pg_temp.logist() = 'logist@gmail.com нет', pg_temp.logist());
 select pg_temp.as_api('authenticated', '00000000-0000-0000-0000-00000000ca03');
-update profiles set google_email = 'Lola@gmail.com', permissions = '{"x":1}' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('владелец сохранил карточку с тем же адресом (права, телефон) — адрес так и не подтверждён', pg_temp.lola() = 'lola@gmail.com нет', pg_temp.lola());
+update profiles set google_email = 'Logist@gmail.com', permissions = '{"x":1}' where id = '00000000-0000-0000-0000-00000000ca02';
+select t_gq('владелец сохранил карточку с тем же адресом (права, телефон) — адрес так и не подтверждён', pg_temp.logist() = 'logist@gmail.com нет', pg_temp.logist());
 update profiles set google_email_ok = true where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('владелец явно подтвердил этот адрес — подтверждён', pg_temp.lola() = 'lola@gmail.com ok', pg_temp.lola());
+select t_gq('владелец явно подтвердил этот адрес — подтверждён', pg_temp.logist() = 'logist@gmail.com ok', pg_temp.logist());
 select pg_temp.as_api('anon', null);
 update profiles set google_email = 'x@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('анонимный запрос сменил адрес — не подтверждён', pg_temp.lola() = 'x@gmail.com нет', pg_temp.lola());
+select t_gq('анонимный запрос сменил адрес — не подтверждён', pg_temp.logist() = 'x@gmail.com нет', pg_temp.logist());
 select pg_temp.as_api('authenticated', null);
 update profiles set google_email = 'y@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('вошедший без номера сменил адрес — не подтверждён', pg_temp.lola() = 'y@gmail.com нет', pg_temp.lola());
+select t_gq('вошедший без номера сменил адрес — не подтверждён', pg_temp.logist() = 'y@gmail.com нет', pg_temp.logist());
 select set_config('request.jwt.claims', '', false), set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false);
-update profiles set google_email = 'lola@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('прямое подключение к базе (миграция, консоль) — подтверждена', pg_temp.lola() = 'lola@gmail.com ok', pg_temp.lola());
+update profiles set google_email = 'logist@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
+select t_gq('прямое подключение к базе (миграция, консоль) — подтверждена', pg_temp.logist() = 'logist@gmail.com ok', pg_temp.logist());
 select pg_temp.as_api('authenticated', '00000000-0000-0000-0000-00000000ca01');
 update profiles set agency_id = 'ca200000-0000-0000-0000-0000000000c2' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('перевод в другое агентство не владельцем — подтверждение снято', pg_temp.lola() = 'lola@gmail.com нет', pg_temp.lola());
+select t_gq('перевод в другое агентство не владельцем — подтверждение снято', pg_temp.logist() = 'logist@gmail.com нет', pg_temp.logist());
 select pg_temp.as_api('service_role', null);
 update profiles set agency_id = 'ca100000-0000-0000-0000-0000000000c1' where id = '00000000-0000-0000-0000-00000000ca02';
-select t_gq('перевод в другое агентство даже службой — подтверждение снято (подтверждать заново)', pg_temp.lola() = 'lola@gmail.com нет', pg_temp.lola());
+select t_gq('перевод в другое агентство даже службой — подтверждение снято (подтверждать заново)', pg_temp.logist() = 'logist@gmail.com нет', pg_temp.logist());
 select set_config('request.jwt.claims', '', false), set_config('request.jwt.claim.sub', '', false);
 update profiles set google_email = null where id = '00000000-0000-0000-0000-00000000ca02';
-update profiles set google_email = 'lola@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
+update profiles set google_email = 'logist@gmail.com' where id = '00000000-0000-0000-0000-00000000ca02';
 select t_gq('подтверждение ставит последний BEFORE-триггер профиля (trg_zz_gcal_mail_trust, прежнего имени нет)',
   (select max(tgname) from pg_trigger where tgrelid = 'public.profiles'::regclass and not tgisinternal and tgtype & 2 = 2) = 'trg_zz_gcal_mail_trust'
   and not exists (select 1 from pg_trigger where tgname = 'trg_gcal_mail_trust'));
@@ -138,7 +138,7 @@ select t_gq('подтверждение ставит последний BEFORE-�
 /* профиль: стал клиентом или уволен — его проекты в очередь (снять из гостей); то же у агентства без Google — нет */
 select pg_temp.clear();
 update profiles set archived_at = now() where id = '00000000-0000-0000-0000-00000000ca01';
-select t_gq('Азиза уволили — его проект в очереди (снять приглашения)', pg_temp.q() = 'P1 Stella', pg_temp.q());
+select t_gq('Агронома уволили — его проект в очереди (снять приглашения)', pg_temp.q() = 'P1 Stella', pg_temp.q());
 update profiles set archived_at = null where id = '00000000-0000-0000-0000-00000000ca01';
 
 /* аренда: один проект — один вызов */

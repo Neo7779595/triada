@@ -64,10 +64,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     finClose();
     // конверт на оборотный счёт, выплата совладельцу и «отдаётся»
     window.FINX.accounts.push({ id: 'sav', name: 'Копилка', kind: 'card', opening_balance: 5000000, sort: 0 });
-    window.FINO = [{ id: 'own1', name: 'Нурислам', share_pct: 100 }];
+    window.FINO = [{ id: 'own1', name: 'Нур-Ислам', share_pct: 100 }];
     window.FINE = [{ id: 'e', name: 'NUR', kind: 'account', pct: 10, fixed: null, account_id: 'nur', sort: 0 },
       { id: 'k', name: 'Копилка', kind: 'account', pct: 10, fixed: null, account_id: 'sav', sort: 1 },
-      { id: 'o', name: 'Нурислам', kind: 'owner', pct: 20, fixed: null, owner_id: 'own1', sort: 2 },
+      { id: 'o', name: 'Нур-Ислам', kind: 'owner', pct: 20, fixed: null, owner_id: 'own1', sort: 2 },
       { id: 'g', name: 'Садака', kind: 'give', pct: 5, fixed: null, sort: 3 }];
     saved.ops = []; saved.month = null;
     fn2DistOpen(); await sleep(50);

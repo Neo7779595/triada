@@ -27,7 +27,7 @@ const setup = (DELAY) => {
     projects: [
       { id: 'p1', name: 'Artel', status: 'active', agency_id: 'AG', created_at: D(60), closed_at: null, mrr: 9000000, cost: 2000000, service: 'SMM', category: 'Ритейл', tariff: 'pro' },
       { id: 'p2', name: 'Qushbegi', status: 'active', agency_id: 'AG', created_at: D(40), closed_at: null, mrr: 5000000, cost: 1000000, service: 'Ads', category: 'HoReCa', tariff: 'base' }],
-    profiles: [{ id: 'm1', role: 'member', full_name: 'Худойберди', agency_id: 'AG', created_at: D(90), permissions: {} }, { id: 'm2', role: 'member', full_name: 'Шахзод', agency_id: 'AG', created_at: D(80), permissions: {} }],
+    profiles: [{ id: 'm1', role: 'member', full_name: 'Стажёр', agency_id: 'AG', created_at: D(90), permissions: {} }, { id: 'm2', role: 'member', full_name: 'Шеф', agency_id: 'AG', created_at: D(80), permissions: {} }],
     stage_templates: [],
     project_stages: [
       { id: 's1', project_id: 'p1', name: 'Бриф', status: 'done', due_date: day(-20), due_time: null, completed_at: D(21) },

@@ -11,7 +11,7 @@
    [Л] logoFill: своё хранилище (и ?v=2) и data:image — фото; чужой сервер, кавычка с кодом, чужой проект Supabase,
        похожий домен, http, javascript:, data:text, «..», «%2e%2e», «?redirect_to=», другой бакет — только буква.
    [К] KPI, строка сотрудника (_kpiRowNameHTML): фото с чужого сервера — буква; из хранилища — фото;
-       имя «<b>Худойберди» и подпись (отдел, категория проекта) «<i>DTR SYSTEM» — текстом, без тегов.
+       имя «<b>Стажёр» и подпись (отдел, категория проекта) «<i>DTR SYSTEM» — текстом, без тегов.
    [А] форма агентства у суперадмина: логотип чужой ссылкой — ничего не отправлено, понятное сообщение
        «Логотип — только загруженный в платформу файл…»; ссылка из хранилища — уходит в правку агентства. */
 const { chromium } = require('playwright');
@@ -53,10 +53,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const row = r => { d.innerHTML = _kpiRowNameHTML(r); const i = d.querySelector('img'); return { img: i ? i.getAttribute('src') : null, nm: d.querySelector('.kpi-nm').textContent, sub: d.querySelector('.kpi-nsub').textContent, tags: d.querySelectorAll('.kpi-nameC b, .kpi-nameC i').length }; };
     return { own, a: row({ name: 'Нур-Ислам', subtitle: 'Продакшн', avatarUrl: 'https://x/a.png', initials: 'Н' }),
       b: row({ name: 'Мираншах', subtitle: 'Продакшн', avatarUrl: own, initials: 'М' }),
-      c: row({ name: '<b>Худойберди', subtitle: '<i>DTR SYSTEM', avatarUrl: '', initials: 'Х' }) }; });
+      c: row({ name: '<b>Стажёр', subtitle: '<i>DTR SYSTEM', avatarUrl: '', initials: 'Х' }) }; });
   ok('Нур-Ислам с фото на чужом сервере — без картинки (буква)', K.a.img === null, K.a);
   ok('Мираншах — фото из хранилища', K.b.img === K.own, K.b);
-  ok('имя «<b>Худойберди» и подпись «<i>DTR SYSTEM» — текстом, без тегов', K.c.nm === '<b>Худойберди' && K.c.sub === '<i>DTR SYSTEM' && K.c.tags === 0, K.c);
+  ok('имя «<b>Стажёр» и подпись «<i>DTR SYSTEM» — текстом, без тегов', K.c.nm === '<b>Стажёр' && K.c.sub === '<i>DTR SYSTEM' && K.c.tags === 0, K.c);
 
   console.log('\n[А] форма агентства у суперадмина');
   const A = await page.evaluate(() => {
