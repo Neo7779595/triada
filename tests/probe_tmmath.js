@@ -32,38 +32,38 @@ const D = 86400000;
     const e = (id, who, from, to, at, extra) => Object.assign(
       { task_id: id, project_id: 'p1', changed_by: who, old_status: from, new_status: to, created_at: new Date(at).toISOString() }, extra || {});
     const rows = [
-      e('t1', 'ann', 'active', 'review', now - 5 * D),
-      e('t1', 'bob', 'review', 'active', now - 4 * D),   // вернул Боб — возврат его
-      e('t1', 'ann', 'active', 'done', now - 3 * D),     // закрыла Аня — выработка её
-      e('t2', 'ann', 'active', 'done', now - 2 * D),
-      e('t2', 'bob', 'done', 'active', now - 1.5 * D),   // переоткрыл Боб — возврат его
-      e('t2', 'ann', 'active', 'done', now - 1 * D),     // повторное закрытие — redo Ани
+      e('t1', 'anim', 'active', 'review', now - 5 * D),
+      e('t1', 'brig', 'review', 'active', now - 4 * D),   // вернул Бригадир — возврат его
+      e('t1', 'anim', 'active', 'done', now - 3 * D),     // закрыла Аниматор — выработка её
+      e('t2', 'anim', 'active', 'done', now - 2 * D),
+      e('t2', 'brig', 'done', 'active', now - 1.5 * D),   // переоткрыл Бригадир — возврат его
+      e('t2', 'anim', 'active', 'done', now - 1 * D),     // повторное закрытие — redo Аниматора
       e('t3', 'cid', 'active', 'wait', now - 1 * D, { __bulkReset: true }),   // продление — не возврат
       e('t4', null, 'active', 'done', now - 1 * D)       // без автора — не кредитуется никому
     ];
     const c = tmCredit(rows, 'task_id', since);
-    return { ann: c.ann, bob: c.bob, cid: c.cid || null, keys: Object.keys(c).sort() };
+    return { anim: c.anim, brig: c.brig, cid: c.cid || null, keys: Object.keys(c).sort() };
   }, { D });
-  ok('кредит получают только авторы переходов', A.keys.join() === 'ann,bob,cid', A.keys);
-  ok('закрытия засчитаны закрывшему', A.ann.uniq === 2 && A.ann.redo === 1, A.ann);
-  ok('возвраты засчитаны вернувшему, а не автору работы', A.bob.rework === 2 && A.ann.rework === 0, [A.bob, A.ann]);
-  ok('вернувший не получает чужую выработку', A.bob.uniq === 0 && A.bob.redo === 0, A.bob);
+  ok('кредит получают только авторы переходов', A.keys.join() === 'anim,brig,cid', A.keys);
+  ok('закрытия засчитаны закрывшему', A.anim.uniq === 2 && A.anim.redo === 1, A.anim);
+  ok('возвраты засчитаны вернувшему, а не автору работы', A.brig.rework === 2 && A.anim.rework === 0, [A.brig, A.anim]);
+  ok('вернувший не получает чужую выработку', A.brig.uniq === 0 && A.brig.redo === 0, A.brig);
   ok('продление договора возвратом не считается', A.cid && A.cid.rework === 0, A.cid);
-  ok('последнее событие человека запомнено', A.ann.last === Date.parse('2026-06-19T12:00:00Z'), A.ann.last);
+  ok('последнее событие человека запомнено', A.anim.last === Date.parse('2026-06-19T12:00:00Z'), A.anim.last);
 
   /* ═════════ B. окно и правило «первое за всю историю» ═════════ */
   console.log('\n[B] окно и повторные закрытия');
   const B = await page.evaluate(({ D }) => {
     const now = Date.parse('2026-06-20T12:00:00Z');
     const since = now - 30 * D;
-    const e = (id, at) => ({ task_id: id, project_id: 'p1', changed_by: 'ann', old_status: 'active', new_status: 'done', created_at: new Date(at).toISOString() });
+    const e = (id, at) => ({ task_id: id, project_id: 'p1', changed_by: 'anim', old_status: 'active', new_status: 'done', created_at: new Date(at).toISOString() });
     const rows = [
       e('old', now - 200 * D),   // закрыто задолго до окна — в окно не идёт
       e('old', now - 10 * D),    // повторное закрытие внутри окна → redo
       e('new', now - 5 * D)      // первое закрытие внутри окна → uniq
     ];
     const c = tmCredit(rows, 'task_id', since);
-    return c.ann;
+    return c.anim;
   }, { D });
   ok('закрытие вне окна в счёт не идёт', B.uniq + B.redo === 2, B);
   ok('первое закрытие внутри окна — уникальное', B.uniq === 1, B);
@@ -73,14 +73,14 @@ const D = 86400000;
   console.log('\n[C] что считается возвратом');
   const C = await page.evaluate(({ D }) => {
     const now = Date.parse('2026-06-20T12:00:00Z');
-    const e = (from, to, i) => ({ task_id: 't' + i, project_id: 'p1', changed_by: 'ann', old_status: from, new_status: to, created_at: new Date(now - i * 1000).toISOString() });
+    const e = (from, to, i) => ({ task_id: 't' + i, project_id: 'p1', changed_by: 'anim', old_status: from, new_status: to, created_at: new Date(now - i * 1000).toISOString() });
     const back = [['review', 'active'], ['active', 'wait'], ['done', 'active'], ['done', 'wait'], ['review', 'wait']];
     const fwd = [['wait', 'active'], ['active', 'review'], ['review', 'done'], ['wait', 'hold'], ['hold', 'wait'], ['hold', 'active']];
     const cb = tmCredit(back.map((x, i) => e(x[0], x[1], i)), 'task_id', 0);
     const cf = tmCredit(fwd.map((x, i) => e(x[0], x[1], i)), 'task_id', 0);
     const same = tmCredit([e('active', 'active', 1)], 'task_id', 0);
     const created = tmCredit([e(null, 'wait', 1)], 'task_id', 0);
-    return { back: cb.ann.rework, fwd: cf.ann.rework, same: same.ann.rework, created: created.ann.rework,
+    return { back: cb.anim.rework, fwd: cf.anim.rework, same: same.anim.rework, created: created.anim.rework,
       rank: (typeof OV_RANK !== 'undefined') ? OV_RANK : null };
   }, { D });
   ok('все пять движений назад — возвраты', C.back === 5, C.back);
@@ -162,22 +162,22 @@ const D = 86400000;
     const now = Date.parse('2026-06-20T12:00:00Z');
     const empty = tmCredit([], 'task_id', 0);
     const nul = tmCredit(null, 'task_id', 0);
-    const junk = tmCredit([{ task_id: 'x', changed_by: 'ann', old_status: 'active', new_status: 'done', created_at: 'не-дата' }], 'task_id', now - 30 * 86400000);
+    const junk = tmCredit([{ task_id: 'x', changed_by: 'anim', old_status: 'active', new_status: 'done', created_at: 'не-дата' }], 'task_id', now - 30 * 86400000);
     /* порядок решает, какое «готово» первое: метки приходят в разной записи */
     const mixed = tmCredit([
-      { task_id: 'y', changed_by: 'ann', old_status: 'active', new_status: 'done', created_at: '2026-06-10T12:00:00+03:00' },
-      { task_id: 'y', changed_by: 'bob', old_status: 'active', new_status: 'done', created_at: '2026-06-10T10:00:00Z' }
+      { task_id: 'y', changed_by: 'anim', old_status: 'active', new_status: 'done', created_at: '2026-06-10T12:00:00+03:00' },
+      { task_id: 'y', changed_by: 'brig', old_status: 'active', new_status: 'done', created_at: '2026-06-10T10:00:00Z' }
     ], 'task_id', 0);
     return { empty: Object.keys(empty).length, nul: Object.keys(nul).length,
-      junkUniq: junk.ann.uniq, junkLast: junk.ann.last,
-      annUniq: mixed.ann.uniq, annRedo: mixed.ann.redo, bobUniq: mixed.bob.uniq, bobRedo: mixed.bob.redo };
+      junkUniq: junk.anim.uniq, junkLast: junk.anim.last,
+      animUniq: mixed.anim.uniq, animRedo: mixed.anim.redo, brigUniq: mixed.brig.uniq, brigRedo: mixed.brig.redo };
   });
   ok('пустой журнал даёт пустой результат', G.empty === 0, G.empty);
   ok('отсутствие журнала не роняет расчёт', G.nul === 0, G.nul);
   ok('битая дата в окно не попадает', G.junkUniq === 0, G);
   ok('и не становится последней активностью', G.junkLast === null, G.junkLast);
   ok('первым считается более раннее по времени, а не по написанию метки',
-    G.annUniq === 1 && G.bobRedo === 1 && G.bobUniq === 0, G);
+    G.animUniq === 1 && G.brigRedo === 1 && G.brigUniq === 0, G);
 
   console.log(errs.length ? 'ОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('страница не бросила ни одной ошибки', errs.length === 0, errs.slice(0, 3));

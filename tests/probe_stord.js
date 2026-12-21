@@ -22,7 +22,7 @@ const setup = () => {
   window._pkRerender = () => { if (typeof renderPd === 'function') renderPd(); };
   window._pwReload = async () => {};
 
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null, is_pm: true }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null, is_pm: true }];
   const st = (id, name, idx, status) => ({ id, name, idx, status: status || 'wait', project_id: 'p1', due_date: null, due_time: null, assignee_id: null });
   PROJECTS = [{
     id: 'p1', name: 'APOLO COFFEE', logo: 'A', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0,

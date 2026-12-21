@@ -77,7 +77,7 @@ const setup = (NOW) => {
   window.SB.rpc = () => Promise.resolve({ data: null, error: null });
   PROJECTS = T.projects.map(p => ({ id: p.id, name: p.name, status: p.status, logo: p.name[0], _stages: [], _tasks: [] }));
   window.PROJECTS = PROJECTS;
-  TEAM = [{ _id: 'm1', id: 'm1', name: 'Худойберди', color: '#37E6C8' }, { _id: 'm2', id: 'm2', name: 'Шахзод', color: '#8A8FFF' }];
+  TEAM = [{ _id: 'm1', id: 'm1', name: 'Стажёр', color: '#37E6C8' }, { _id: 'm2', id: 'm2', name: 'Шеф', color: '#8A8FFF' }];
   document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
   document.getElementById('app-ag').classList.add('on');
 };

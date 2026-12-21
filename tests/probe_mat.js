@@ -18,7 +18,7 @@ const setup = () => {
   window.__signed = [];
   window.tTaskSignedUrl = async (p, ttl) => { window.__signed.push({ p, ttl }); return 'https://signed.example/' + encodeURIComponent(p); };
   window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null; };
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null, is_pm: true }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null, is_pm: true }];
   PROJECTS = [{ id: 'p1', name: 'Artel', logo: 'A', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0, stages: '1 / 3',
     status: 'active', mrr: 0, cost: 0, tg_chat_id: '-100', client_id: 'cl1', contacts: null, ui: null, kb: null,
     leads: ['m1'], lead_id: 'm1', _appr: [{ id: 'ap1', task_id: 't1', title: 'Сценарий Reels', status: 'changes',
@@ -86,7 +86,7 @@ const setup = () => {
   });
   console.log('    ' + JSON.stringify(mat));
   ok('окно открылось с названием задачи', mat && mat.ttl === 'Дать ТЗ дизайнеру', mat && mat.ttl);
-  ok('в подзаголовке проект, этап и исполнитель', /Artel/.test(mat.sub) && /КОНТЕНТ ПЛАНА/.test(mat.sub) && /Худойберди/.test(mat.sub), mat.sub);
+  ok('в подзаголовке проект, этап и исполнитель', /Artel/.test(mat.sub) && /КОНТЕНТ ПЛАНА/.test(mat.sub) && /Стажёр/.test(mat.sub), mat.sub);
   ok('видно, что задача на утверждении у клиента', /Клиент/.test(mat.badge), mat.badge);
   ok('все три материала на месте', mat.tiles.length === 3, mat.tiles);
   ok('типы распознаны — ссылка, картинка, PDF', mat.tiles[0].k === 'k-link' && mat.tiles[1].k === 'k-img' && mat.tiles[2].k === 'k-pdf', mat.tiles.map(t => t.k));

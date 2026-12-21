@@ -2,7 +2,7 @@
 
    База — op_fake.js (понедельник 14.12.2026 12:00, Ташкент; вошёл Нур-Ислам u1, владелец), данные — op_stats_data.js.
    Посчитано на бумаге для Нур-Ислама (u1): его задачи — s3 (агентство, «Банк», срок 13.12 10:00, закрыта 13.12 9:00, создана 12.12 9:00),
-   s4 (агентство, «Тендеры», вместе с Худойберди, без срока, закрыта 11.12 18:00, создана 11.12 8:00),
+   s4 (агентство, «Тендеры», вместе со Стажёром, без срока, закрыта 11.12 18:00, создана 11.12 8:00),
    s10 (DeTroyd Smart, без срока, закрыта 07.12 23:00, создана 07.12 10:00), s8 (DeTroyd Smart, ждёт, срок 20.12);
    время — отрезок l3 1 ч 30 мин в агентстве (l6 — перерыв, не считается).
      7 дн (с 08.12): сделано 2 — проекты 0, агентство 2; вовремя 100%, 1 из 1 со сроком; просрочено 0; в работе 0;
@@ -136,8 +136,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[Р] права и должность');
   await page.evaluate(STATS_DATA);
   await page.evaluate(() => { OP.st = null; opPaint(); }); await settle();
-  await page.click('.op-st-t tbody .op-st-pb >> text="Худойберди"'); await settle(); d = await S();
-  ok('у Худойберди — должность «Проджект-менеджер» и метка «PM»', d.head === 'Худойберди Проджект-менеджер PM', d.head);
+  await page.click('.op-st-t tbody .op-st-pb >> text="Стажёр"'); await settle(); d = await S();
+  ok('у Стажёра — должность «Проджект-менеджер» и метка «PM»', d.head === 'Стажёр Проджект-менеджер PM', d.head);
   await page.evaluate(() => opPsClose()); await settle();
   await page.evaluate(() => { window.__me = { id: 'u2', full_name: 'Мираншах', role: 'member', agency_id: 'AG' }; window.tMe = () => window.__me; OP.uid = 'u2'; OP.st = null; opPaint(); }); await settle();
   const own = await page.evaluate(() => Array.from(document.querySelectorAll('.op-st-t tbody .op-st-pb')).map(x => x.textContent));

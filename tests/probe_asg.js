@@ -14,10 +14,10 @@ const setup = () => {
   window.__added = []; window.tTaskAdd = (pid, row) => { window.__added.push({ pid, row }); pd2Close(); return Promise.resolve(true); };
   window.__upd = []; window.tTaskUpdate = (id, patch) => { window.__upd.push({ id, patch }); pd2Close(); return Promise.resolve(true); };
   window.__st = []; window.tStageSave = (id, patch) => { window.__st.push({ id, patch }); pd2Close(); return Promise.resolve(true); };
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null },
-          { _id: 'm2', name: 'Шахзод', color: '#8A8FFF', avatar: null },
-          { _id: 'm3', name: 'Азиза', color: '#FFC454', avatar: null },
-          { _id: 'm4', name: 'Рустам', color: '#FF6B6B', avatar: null }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null },
+          { _id: 'm2', name: 'Шеф', color: '#8A8FFF', avatar: null },
+          { _id: 'm3', name: 'Ассистент', color: '#FFC454', avatar: null },
+          { _id: 'm4', name: 'Режиссёр', color: '#FF6B6B', avatar: null }];
   PROJECTS = [{ id: 'p1', name: 'Artel', logo: 'A', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0, stages: '1 / 2',
     status: 'active', mrr: 0, cost: 0, tg_chat_id: null, client_id: null, contacts: null, ui: null, kb: null,
     leads: ['m1'], lead_id: 'm1', _appr: [],
@@ -49,7 +49,7 @@ const setup = () => {
   ok('старая запись с одним исполнителем понимается', read.single.length === 1 && read.single[0] === 'm2', read.single);
   ok('без исполнителя — пусто', read.none.length === 0, read.none);
   ok('основной всегда первый', read.mixed[0] === 'm4' && read.mixed.length === 2, read.mixed);
-  ok('подпись — имя и сколько ещё', /Худойберди \+3/.test(read.names), read.names);
+  ok('подпись — имя и сколько ещё', /Стажёр \+3/.test(read.names), read.names);
 
   console.log('\n[B] карточка задачи');
   const card = await page.evaluate(() => {
@@ -61,7 +61,7 @@ const setup = () => {
   ok('на карточке стопка аватарок', card.stack === 4, card);
   ok('четвёртый — «+N», а не лицо', card.more === '+1', card.more);
   ok('подпись сжата до «имя +N»', /\+3/.test(card.who1), card.who1);
-  ok('у одиночной задачи всё как было', card.single && card.who2 === 'Шахзод', card);
+  ok('у одиночной задачи всё как было', card.single && card.who2 === 'Шеф', card);
 
   console.log('\n[C] форма задачи');
   await page.evaluate(async () => { await pdTaskEdit('t1'); });
@@ -79,7 +79,7 @@ const setup = () => {
   console.log('    ' + JSON.stringify(form));
   ok('поле стало множественным', form.multi && form.val === 'm1,m2,m3,m4', form);
   ok('когда исполнителей несколько — в поле только лица', form.faces === 4 && form.chips === 0, form);
-  ok('имя каждого — в подсказке к лицу', form.titles.join(',') === 'Худойберди,Шахзод,Азиза,Рустам', form.titles);
+  ok('имя каждого — в подсказке к лицу', form.titles.join(',') === 'Стажёр,Шеф,Ассистент,Режиссёр', form.titles);
   ok('в списке отмечены все выбранные', form.on === 4, form.on);
   ok('внизу списка сказано, сколько выбрано', form.cnt === 'выбрано 4', form.cnt);
   ok('и есть кнопка «Готово»', form.done === true, form);
@@ -114,7 +114,7 @@ const setup = () => {
       faces: w.querySelectorAll('.cdd-lbl .asg-face').length,
       name: chip ? chip.querySelector('.asg-nm').textContent : null, x: !!(chip && chip.querySelector('.asg-x')) };
   });
-  ok('когда исполнитель один — видно имя', one.chips === 1 && one.faces === 0 && one.name === 'Худойберди', one);
+  ok('когда исполнитель один — видно имя', one.chips === 1 && one.faces === 0 && one.name === 'Стажёр', one);
   ok('и его можно снять прямо из поля, не открывая список', one.x === true, one);
   await page.evaluate(() => {
     const x = document.querySelector('#cdd-pd2-asg .cdd-lbl .asg-x'); if (x) x.click();

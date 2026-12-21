@@ -21,7 +21,7 @@ function OP_FAKE(now) {
     window.__db = {
       cols: [C('c1', 'Inbox', 'wait', 0), C('c2', 'Сегодня', 'wait', 1), C('c3', 'В работе', 'active', 2), C('c4', 'На проверке', 'review', 3), C('c5', 'Готово', 'done', 4)],
       dirs: [{ id: 'd1', name: 'Банк', idx: 0 }, { id: 'd2', name: 'Тендеры', idx: 1 }, { id: 'd3', name: 'Юридическое', idx: 2 }],
-      team: [{ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner' }, { id: 'u2', full_name: 'Мираншах', role: 'member' }, { id: 'u3', full_name: 'Худойберди', role: 'member', is_pm: true }],
+      team: [{ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner' }, { id: 'u2', full_name: 'Мираншах', role: 'member' }, { id: 'u3', full_name: 'Стажёр', role: 'member', is_pm: true }],
       day: [{ task_id: 't6', day: '2026-12-14', pos: 1024 }, { task_id: 't4', day: '2026-12-13', pos: 1024 }],   // t4 — во вчерашнем плане: сегодня ☀ не горит
       tasks: [
         T('t1', { title: 'Пакет документов к тендеру', assignee_id: 'u1', assignees: ['u1'], due_date: '2026-12-18', priority: 'urgent_important', visibility: 'participants', direction_id: 'd2', board_pos: 1024 }),

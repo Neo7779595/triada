@@ -1,5 +1,5 @@
 -- Время дел агентства считает база (миграция 20261214150000_planner_ops_time).
--- Агентство E8 (DeTroyd System): владелец Нур-Ислам (e801), сотрудники Мираншах (e802) и Худойберди (e803), клиент (e804).
+-- Агентство E8 (DeTroyd System): владелец Нур-Ислам (e801), сотрудники Мираншах (e802) и Стажёр (e803), клиент (e804).
 -- Посчитано на бумаге:
 --   * таймер шёл час — +3600 с (секунда-другая на выполнение — допуск 3 с);
 --   * отрезок 23:30 → 00:45 по Ташкенту — в журнале 1800 с до полуночи и 2700 с с полуночи;
@@ -33,7 +33,7 @@ insert into agencies (id, name) values ('a1000000-0000-0000-0000-0000000000e8', 
 insert into profiles (id, agency_id, role, permissions, is_director, is_pm, archived_at, full_name) values
   ('00000000-0000-0000-0000-00000000e801', 'a1000000-0000-0000-0000-0000000000e8', 'agency_owner', '{}', false, false, null, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-00000000e802', 'a1000000-0000-0000-0000-0000000000e8', 'member', '{}', false, false, null, 'Мираншах'),
-  ('00000000-0000-0000-0000-00000000e803', 'a1000000-0000-0000-0000-0000000000e8', 'member', '{}', false, false, null, 'Худойберди'),
+  ('00000000-0000-0000-0000-00000000e803', 'a1000000-0000-0000-0000-0000000000e8', 'member', '{}', false, false, null, 'Стажёр'),
   ('00000000-0000-0000-0000-00000000e804', 'a1000000-0000-0000-0000-0000000000e8', 'client', '{}', false, false, null, 'Мираншах');
 insert into projects (id, agency_id, name, client_id, lead_id, leads) values
   ('e8c00000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000000e8', 'DTR SYSTEM', null, null, '[]');
@@ -102,7 +102,7 @@ select t35('паузу нажал владелец — 16 ч в журнале �
   (select sum(seconds) = 61200 and bool_and(member_id = '00000000-0000-0000-0000-00000000e802') from t35_logs('Сверить акт с банком')),
   (select string_agg(seconds::text || '/' || right(member_id::text, 3), ',') from t35_logs('Сверить акт с банком')));
 
--- совместное дело: запустил Мираншах, паузу нажал Худойберди — отрезок Мираншаха
+-- совместное дело: запустил Мираншах, паузу нажал Стажёр — отрезок Мираншаха
 select pg_temp.as_('00000000-0000-0000-0000-00000000e801');
 insert into project_tasks (title, visibility, assignees) values ('Отчёт для DeTroyd Smart', 'participants', '["00000000-0000-0000-0000-00000000e802","00000000-0000-0000-0000-00000000e803"]');
 select pg_temp.as_('00000000-0000-0000-0000-00000000e802');
@@ -110,7 +110,7 @@ update project_tasks set status = 'active', timer_started = now() where title = 
 reset role; select pg_temp.started('Отчёт для DeTroyd Smart', now() - interval '1 hour'); set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-00000000e803');
 update project_tasks set timer_started = null where title = 'Отчёт для DeTroyd Smart';
-select t35('паузу нажал соисполнитель Худойберди — 3600 с всё равно Мираншаху',
+select t35('паузу нажал соисполнитель Стажёр — 3600 с всё равно Мираншаху',
   (select sum(seconds) between 3600 and 3603 and bool_and(member_id = '00000000-0000-0000-0000-00000000e802') from t35_logs('Отчёт для DeTroyd Smart')),
   (select string_agg(seconds::text || '/' || right(member_id::text, 3), ',') from t35_logs('Отчёт для DeTroyd Smart')));
 
@@ -171,7 +171,7 @@ select pg_temp.as_('00000000-0000-0000-0000-00000000e801');
 insert into project_tasks (title, visibility, assignee_id, assignees, status, timer_started, board_column_id)
 values ('Планёрка по DTR SYSTEM', 'participants', '00000000-0000-0000-0000-00000000e803', '["00000000-0000-0000-0000-00000000e803"]', 'active', now(),
   (select id from planner_board_columns where agency_id = 'a1000000-0000-0000-0000-0000000000e8' and status = 'active' order by idx limit 1));
-select t35('владелец поставил дело Худойберди сразу «В работе» — таймер не идёт, пока Худойберди не запустит',
+select t35('владелец поставил дело Стажёр сразу «В работе» — таймер не идёт, пока Стажёр не запустит',
   (select status = 'active' and timer_started is null from t35_task('Планёрка по DTR SYSTEM')));
 
 -- перенос дела в проект с идущим таймером — отрезок закрыт и записан как дело
@@ -204,7 +204,7 @@ insert into project_tasks (project_id, title, assignee_id, status, time_spent, t
   ('e8c00000-0000-0000-0000-000000000001', 'Презентация DeTroyd Smart', '00000000-0000-0000-0000-00000000e803', 'active', 500, now() - interval '3 hours');
 select pg_temp.as_('00000000-0000-0000-0000-00000000e801');
 update project_tasks set project_id = null, time_spent = 999999 where title = 'Презентация DeTroyd Smart';
-select t35('задачу проекта перенесли в дела: идущие 3 часа закрыты в проект (500 + 10800 = 11300 с), таймер — заново с now(), на Худойберди',
+select t35('задачу проекта перенесли в дела: идущие 3 часа закрыты в проект (500 + 10800 = 11300 с), таймер — заново с now(), на Стажёра',
   (select time_spent between 11300 and 11302 and timer_started > now() - interval '1 minute' and timer_by = '00000000-0000-0000-0000-00000000e803' from t35_task('Презентация DeTroyd Smart'))
   and (select sum(seconds) between 10800 and 10802 and bool_and(member_id = '00000000-0000-0000-0000-00000000e803') from t35_logs('Презентация DeTroyd Smart')),
   (select time_spent || ' ' || coalesce(timer_started::text, '—') || ' ' || coalesce(timer_by::text, '—') from t35_task('Презентация DeTroyd Smart')));
@@ -212,7 +212,7 @@ select t35('задачу проекта перенесли в дела: идущ
 -- чужое агентство: владелец другого агентства дело не видит и время не трогает
 insert into agencies (id, name) values ('a1000000-0000-0000-0000-0000000000e9', 'DTR SYSTEM') on conflict do nothing;
 insert into profiles (id, agency_id, role, permissions, is_director, is_pm, archived_at, full_name) values
-  ('00000000-0000-0000-0000-00000000e901', 'a1000000-0000-0000-0000-0000000000e9', 'agency_owner', '{}', false, false, null, 'Худойберди');
+  ('00000000-0000-0000-0000-00000000e901', 'a1000000-0000-0000-0000-0000000000e9', 'agency_owner', '{}', false, false, null, 'Стажёр');
 alter table public.project_tasks enable row level security; set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-00000000e901');
 select t35('владелец чужого агентства не останавливает и не меняет время дела (0 строк)',

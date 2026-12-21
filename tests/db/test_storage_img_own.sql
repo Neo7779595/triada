@@ -15,7 +15,7 @@ insert into profiles (id, agency_id, role, permissions, is_director, full_name) 
   ('00000000-0000-0000-0000-00000000e3f1', 'a1000000-0000-0000-0000-0000000000e3', 'agency_owner', '{}', false, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-00000000e3f2', 'a1000000-0000-0000-0000-0000000000e3', 'member', '{}', false, 'Мираншах');
 insert into projects (id, agency_id, name) values ('e3100000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000000e3', 'DTR SYSTEM');
-insert into fin_owners (id, agency_id, name, share_pct) values ('e3200000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000000e3', 'Худойберди', 100);
+insert into fin_owners (id, agency_id, name, share_pct) values ('e3200000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-0000000000e3', 'Стажёр', 100);
 
 create or replace function pg_temp.as_(uid text) returns void language sql as
   $$ select set_config('request.jwt.claim.sub', uid, false) $$;

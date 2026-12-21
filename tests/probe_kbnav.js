@@ -35,7 +35,7 @@ const setup = () => {
     svc: 'PROD', cat: 'IT компания', tariff: 'DeGold', status: 'active', pct: 25, stages: '2/8',
     mrr: 45000000, note: 'Клиент просит больше вертикального видео.', createdAt: '2026-06-15',
     tg_chat_id: -1001234567890, tg_settings: {},
-    contacts: { person: { name: 'Шохрух Каримов', role: 'Директор', phone: '+998901234567', tg: '@shohruh' } } };
+    contacts: { person: { name: 'Продюсер', role: 'Директор', phone: '+998901234567', tg: '@producer' } } };
   /* Второй проект пустой — на нём видно, как выглядит блок без содержимого. */
   const P2 = { id: 'p2', key: 'p2', name: 'Artel', logo: 'A', st: 'active', status: 'active', pct: 0, stages: '0/5', mrr: 20000000 };
   /* Ещё два проекта — чтобы бенчмарку было с чем сравнивать: меньше трёх
@@ -59,7 +59,7 @@ const setup = () => {
   KB_AUTO['p1'] = { _loaded: 1, _at: Date.now(),
     contract: { start_date: day(-9), end_date: day(51) },
     services: [{ service: 'PROD', tariff: 'DeGold', mrr: 25000000, status: 'active' }],
-    members: [{ role_in_project: 'Оператор', prof: { id: 'm2', full_name: 'Худойберди', role_title: 'Оператор', phone: '', tg_username: '@h', avatar_url: FACE } }],
+    members: [{ role_in_project: 'Оператор', prof: { id: 'm2', full_name: 'Стажёр', role_title: 'Оператор', phone: '', tg_username: '@h', avatar_url: FACE } }],
     lead: { id: 'm1', full_name: 'DTR Hunter', role_title: 'Проект-менеджер', phone: '+998907770011', tg_username: '@dtr', avatar_url: FACE },
     client: null,
     content: [{ id: 'c1', data: { sheets: [{ rows: [] }] }, updated_at: new Date().toISOString() }],

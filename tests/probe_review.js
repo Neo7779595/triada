@@ -21,9 +21,9 @@ const setup = () => {
     return true;
   };
   TEAM = [
-    { _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null, is_pm: false, is_director: false },
-    { _id: 'm2', name: 'Шахзод Курбонов', color: '#8A8FFF', avatar: null, is_pm: true, is_director: false },
-    { _id: 'm3', name: 'Ирина Ли', color: '#F0785C', avatar: null, is_pm: false, is_director: true },
+    { _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null, is_pm: false, is_director: false },
+    { _id: 'm2', name: 'Шеф', color: '#8A8FFF', avatar: null, is_pm: true, is_director: false },
+    { _id: 'm3', name: 'Продюсер', color: '#F0785C', avatar: null, is_pm: false, is_director: true },
     { _id: 'u1', name: 'DTR HUNTER', color: '#E3B567', avatar: null, is_pm: false, is_director: false },
   ];
   PROJECTS = [{ id: 'p1', name: 'APOLO COFFEE', logo: 'A', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0,
@@ -62,14 +62,14 @@ const setup = () => {
   ok('задача сама пока не двинулась', await page.evaluate(() => window.__moved.length === 0));
   ok('первым — клиент', /Клиент/.test(ask.rows[0].nm) && /pkAskReviewClient/.test(ask.rows[0].on), ask.rows[0]);
   ok('сказано, что дальше спросим про материал', /материал/.test(ask.rows[0].nm), ask.rows[0].nm);
-  ok('ведущий проекта — первым в команде', /Худойберди/.test(ask.rows[1].nm) && ask.rows[1].tag === 'ведёт проект', ask.rows[1]);
-  ok('проект-менеджер в списке', ask.rows.some(r => /Шахзод/.test(r.nm) && r.tag === 'проект-менеджер'), ask.rows.map(r => [r.nm, r.tag]));
-  ok('руководитель тоже', ask.rows.some(r => /Ирина/.test(r.nm) && r.tag === 'руководитель'), ask.rows.map(r => r.tag));
+  ok('ведущий проекта — первым в команде', /Стажёр/.test(ask.rows[1].nm) && ask.rows[1].tag === 'ведёт проект', ask.rows[1]);
+  ok('проект-менеджер в списке', ask.rows.some(r => /Шеф/.test(r.nm) && r.tag === 'проект-менеджер'), ask.rows.map(r => [r.nm, r.tag]));
+  ok('руководитель тоже', ask.rows.some(r => /Продюсер/.test(r.nm) && r.tag === 'руководитель'), ask.rows.map(r => r.tag));
   ok('себя видно и подписано «вы»', ask.rows.some(r => /DTR HUNTER · вы/.test(r.nm)), ask.rows.map(r => r.nm));
   ok('есть выход без проверяющего', ask.skip, ask);
 
   console.log('\n[B] выбрали проект-менеджера');
-  await page.evaluate(() => { const r = [...document.querySelectorAll('#ov-pd2 .pkrv-row')].find(x => /Шахзод/.test(x.textContent)); r.click(); });
+  await page.evaluate(() => { const r = [...document.querySelectorAll('#ov-pd2 .pkrv-row')].find(x => /Шеф/.test(x.textContent)); r.click(); });
   await page.waitForTimeout(300);
   const pm = await page.evaluate(() => ({ moved: window.__moved, staff: window.__staff, cli: window.__cli,
     toast: window.__toast, closed: !document.querySelector('#ov-pd2 .modal.pkrv'),
@@ -81,7 +81,7 @@ const setup = () => {
   ok('в сообщении — ссылка на саму задачу', /\?p=p1&t=kanban&task=t1$/.test(pm.staff[0].d.link || ''), pm.staff[0].d.link);
   ok('и контекст: проект, этап, срок, кто отправил', pm.staff[0].d.project_name === 'APOLO COFFEE' && pm.staff[0].d.stage_name === 'БРИФ' && pm.staff[0].d.due === '2026-08-05' && !!pm.staff[0].d.task_id, pm.staff[0].d);
   ok('клиенту при этом ничего не ушло', pm.cli.length === 0, pm.cli);
-  ok('сказали, кому отправили', /Шахзод/.test(pm.toast), pm.toast);
+  ok('сказали, кому отправили', /Шеф/.test(pm.toast), pm.toast);
   ok('окно закрылось', pm.closed, pm);
 
   console.log('\n[B2] проверяющий — я сам');
@@ -104,7 +104,7 @@ const setup = () => {
     return t;
   });
   console.log('    ' + JSON.stringify(off));
-  ok('сказали, что в Telegram не ушло', /не подключил Telegram/.test(off) && /Шахзод/.test(off), off);
+  ok('сказали, что в Telegram не ушло', /не подключил Telegram/.test(off) && /Шеф/.test(off), off);
 
   console.log('\n[C] на карточке видно, кто проверяет');
   await page.evaluate(() => renderPd());          /* боевой tTaskMove делает это сам через _pkRerender */
@@ -116,14 +116,14 @@ const setup = () => {
       : ('DBG card=' + !!c + ' tab=' + pdTabCur + ' st=' + (PROJECTS[0]._tasks[0].status) + ' by=' + PROJECTS[0]._tasks[0].review_by + ' timer=' + !!(c && c.querySelector('.pk-timer.review')));
   });
   console.log('    ' + JSON.stringify(card));
-  ok('имя проверяющего на карточке', /Шахзод/.test(card || ''), card);
+  ok('имя проверяющего на карточке', /Шеф/.test(card || ''), card);
 
   console.log('\n[D] выбрали клиента');
   await page.evaluate(() => { window.__moved = []; window.__staff = []; window.__cli = [];
     PROJECTS[0]._tasks[0].status = 'active'; pkAdvance('t1', 'active'); });
   await page.waitForTimeout(220);
   const lastMark = await page.evaluate(() => [...document.querySelectorAll('#ov-pd2 .pkrv-row')].filter(r => r.classList.contains('last')).map(r => r.textContent.replace(/\s+/g, ' ').trim().slice(0, 20)));
-  ok('прошлый выбор подсвечен', lastMark.some(s => /Шахзод/.test(s)), lastMark);
+  ok('прошлый выбор подсвечен', lastMark.some(s => /Шеф/.test(s)), lastMark);
   await page.evaluate(() => document.querySelector('#ov-pd2 .pkrv-client').click());
   await page.waitForTimeout(300);
   /* клиенту уходит не задача, а материал: между выбором и отправкой стоит
@@ -202,9 +202,9 @@ const setup = () => {
     return { chips, who };
   });
   console.log('    ' + JSON.stringify(cyc, null, 1).slice(0, 800));
-  ok('в строке задачи написано, кто проверяет', cyc.chips.some(s => /проверяет Шахзод/.test(s)) && cyc.chips.some(s => /проверяет клиент/.test(s)), cyc.chips);
+  ok('в строке задачи написано, кто проверяет', cyc.chips.some(s => /проверяет Шеф/.test(s)) && cyc.chips.some(s => /проверяет клиент/.test(s)), cyc.chips);
   ok('появился разбор «кто держит»', cyc.who.length === 3, cyc.who.map(w => w.nm));
-  ok('дольше всех — Шахзод', /Шахзод/.test(cyc.who[0].nm), cyc.who[0]);
+  ok('дольше всех — Шеф', /Шеф/.test(cyc.who[0].nm), cyc.who[0]);
   ok('клиент отдельной строкой', cyc.who.some(w => w.nm === 'Клиент'), cyc.who.map(w => w.nm));
   ok('без проверяющего — честная подпись', cyc.who.some(w => /не указан/.test(w.nm)), cyc.who.map(w => w.nm));
   ok('видно, сколько у него сейчас', /сейчас у него 1/.test(cyc.who[0].meta), cyc.who[0].meta);

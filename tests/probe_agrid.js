@@ -30,8 +30,8 @@ const setup = () => {
   window.agCanView = () => true; window.agCanEdit = () => true; window.agCanEditProject = () => true;
   window.giEnsureStatus = async () => ({ status: 'active' });
   const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('sv-SE');
-  TEAM = [{ _id: 'm1', name: 'Худойберди', role: 'Оператор', color: '#37E6C8', avatar: null },
-          { _id: 'm2', name: 'Азиз', role: 'Монтажёр', color: '#F5C542', avatar: null }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', role: 'Оператор', color: '#37E6C8', avatar: null },
+          { _id: 'm2', name: 'Агроном', role: 'Монтажёр', color: '#F5C542', avatar: null }];
   const P = (id, name, st) => ({ id, name, logo: name[0], logoUrl: null, cat: 'IT компания', svc: 'SMM',
     pct: 30, stages: '2 / 6', status: st, mrr: 6000000, cost: 3000000, tg_chat_id: null, contacts: null, ui: null,
     lead_id: 'm1', cl_hidden: [], _stages: [], _tasks: [], _reports: [], _team: TEAM,

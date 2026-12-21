@@ -30,7 +30,7 @@ insert into agencies (id, name, plan, status) values
 insert into profiles (id, agency_id, role, permissions, is_director, full_name) values
   ('00000000-0000-0000-0000-0000000002d0', null, 'superadmin', '{}', false, 'Нур-Ислам'),
   ('00000000-0000-0000-0000-0000000002d1', 'a1000000-0000-0000-0000-0000000002d1', 'agency_owner', '{}', false, 'Мираншах'),
-  ('00000000-0000-0000-0000-0000000002d3', 'a1000000-0000-0000-0000-0000000002d3', 'superadmin', '{}', false, 'Худойберди');
+  ('00000000-0000-0000-0000-0000000002d3', 'a1000000-0000-0000-0000-0000000002d3', 'superadmin', '{}', false, 'Стажёр');
 create function pg_temp.seed(ag uuid, pi uuid, o uuid) returns void language plpgsql as $$ begin
   insert into pay_intents (id, code, agency_id, kind, target_tariff_key, months) values (pi, 'dl' || right(pi::text, 8), ag, 'renew', 'dtr_dl', 1);
   insert into orders (id, tg_chat_id, tariff_key, base_amount, amount, tail, status, expires_at, agency_id, renew_agency_id, pay_intent_id)

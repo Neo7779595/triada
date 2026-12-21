@@ -46,9 +46,9 @@ const setup = () => {
   } };
 
   TEAM = [
-    { _id: 'm1', name: 'Пётр Смирнов', role: 'Проект-менеджер', color: '#8A8FFF', dept: 'Продакшн', is_pm: true },
-    { _id: 'm2', name: 'Аня Ким', role: 'Дизайнер', color: '#E3B567', dept: 'Дизайн' },
-    { _id: 'm3', name: 'Игорь Лу', role: 'Таргетолог', color: '#5CC8F0', dept: 'Трафик' },
+    { _id: 'm1', name: 'Пиарщик', role: 'Проект-менеджер', color: '#8A8FFF', dept: 'Продакшн', is_pm: true },
+    { _id: 'm2', name: 'Аниматор', role: 'Дизайнер', color: '#E3B567', dept: 'Дизайн' },
+    { _id: 'm3', name: 'Видеограф', role: 'Таргетолог', color: '#5CC8F0', dept: 'Трафик' },
   ];
 };
 
@@ -58,7 +58,7 @@ const mkProj = () => {
     svc: 'SMM', tariff: 'Gold', mrr: 12000000, cost: 3000000, status: 'active',
     note: 'Отчёты по понедельникам', leads: ['m1', 'm3'], lead_id: 'm1',
     cl_hidden: ['board'], createdAt: '2026-04-12T10:00:00Z',
-    _team: [{ _id: 'm2', name: 'Аня Ким', color: '#E3B567' }],
+    _team: [{ _id: 'm2', name: 'Аниматор', color: '#E3B567' }],
     _svcs: [{ service: 'SMM', tariff: 'Gold', mrr: 12000000, cost: 3000000, status: 'active' }],
     _contract: { start: '2026-05-01', end: '2026-08-01' },
   }];
@@ -172,7 +172,7 @@ const mkProj = () => {
   ok('доход в шапке = 12 000 000', await money() === '12000000', await money());
   ok('имя проекта в шапке', await page.evaluate(() => document.getElementById('npw-name').textContent) === 'APOLO COFFEE');
   ok('под именем категория и главный ответственный',
-    await page.evaluate(() => document.getElementById('npw-sub').textContent) === 'Кофейня · Пётр Смирнов',
+    await page.evaluate(() => document.getElementById('npw-sub').textContent) === 'Кофейня · Пиарщик',
     await page.evaluate(() => document.getElementById('npw-sub').textContent));
   ok('чип состояния — «В работе»', await page.evaluate(() => document.getElementById('pj-hchip').textContent) === 'В работе');
   ok('рядом написано, с какого дня живёт проект',
@@ -211,7 +211,7 @@ const mkProj = () => {
   await page.waitForTimeout(250);
   ok('«сделать главным» ставит чип первым', await page.evaluate(() => (window.NP_LEADS || []).join(',')) === 'm3,m1');
   ok('и шапка называет нового главного',
-    await page.evaluate(() => document.getElementById('npw-sub').textContent) === 'Кофейня · Игорь Лу',
+    await page.evaluate(() => document.getElementById('npw-sub').textContent) === 'Кофейня · Видеограф',
     await page.evaluate(() => document.getElementById('npw-sub').textContent));
   ok('счётчик людей = ответственные + команда', await page.evaluate(() => document.getElementById('npw-c-team').textContent) === '3');
   await page.evaluate(() => pjLeadRemove('m1'));

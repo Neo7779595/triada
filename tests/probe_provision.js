@@ -123,12 +123,12 @@ const rd = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
     calls.length = 0; toasts.length = 0;
     reply = { data: null, error: { message: 'Edge Function returned a non-2xx status code',
       context: new Response(JSON.stringify({ error: 'Нет права заводить сотрудников: нужно право «править» в разделе «Команда»' }), { status: 403 }) } };
-    await window.tProvisionMember({ login: 'ivan', pass: 'x', full_name: 'Иван', slug: 'ag', is_director: true, google_email: 'i@x.uz', permissions: {}, _projectIds: ['p1'] });
+    await window.tProvisionMember({ login: 'nurislam', pass: 'x', full_name: 'Инженер', slug: 'ag', is_director: true, google_email: 'i@x.uz', permissions: {}, _projectIds: ['p1'] });
     out.denied = { toasts: toasts.slice(), writes: calls.filter(c => c.op !== 'select').map(c => c.t + ':' + c.op) };
     // сотрудник: успех
     calls.length = 0; toasts.length = 0;
-    reply = { data: { member: { id: 'nm1' }, login_email: 'ivan@ag.triada.app' }, error: null };
-    await window.tProvisionMember({ login: 'ivan', pass: 'x', full_name: 'Иван', slug: 'ag', is_director: true, permissions: {} });
+    reply = { data: { member: { id: 'nm1' }, login_email: 'nurislam@ag.triada.app' }, error: null };
+    await window.tProvisionMember({ login: 'nurislam', pass: 'x', full_name: 'Инженер', slug: 'ag', is_director: true, permissions: {} });
     const dir = calls.find(c => c.t === 'profiles' && c.op === 'update') || {};
     out.ok = { dirBy: dir.eq, dirV: dir.v, toast: toasts.slice(-1)[0] };
     // мастер нового проекта: PM без права править проекты

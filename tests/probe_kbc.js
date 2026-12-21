@@ -12,7 +12,7 @@ const setup = () => {
   window.ME = window.tMe(); window.agIsOwner = () => true; window.agCanView = () => true; window.agCanEdit = () => true;
   PROJECTS = [{ id: 'p1', name: 'Qushbegi Milliy Taomlar', logo: 'Q', logoUrl: null, status: 'active', _tasks: [], _stages: [],
     contacts: {
-      person: { name: 'Анвар', role: 'Директор', phone: '+998903714445', tg: 'не указан' },
+      person: { name: 'Акустик', role: 'Директор', phone: '+998900000003', tg: 'не указан' },
       place: { url: 'https://maps.google.com/maps?q=41.267841,69.245895&ll=41.267841,69.245895&z=16', name: 'Qushbegi Milliy Taomlar' },
       channels: { telegram: 'https://t.me/qushbegi', instagram: 'https://instagram.com/qushbegi.uz', youtube: '' },
       warehouse: { city: 'Ташкент', street: 'Chimrobod 1' } } }];
@@ -23,10 +23,10 @@ const setup = () => {
   kbAutoEnsure = function () {};
   KB_AUTO['p1'] = { _loaded: true, services: [], contract: null, client: null,
     _full: { briefs: [], briefAt: '' },
-    lead: { id: 'm1', full_name: 'Abdurauf Parpiyev', role_title: 'Арт директор', phone: '+998993323312', tg_username: '@parpiyevxon' },
-    members: [{ role_in_project: 'Арт директор', prof: { id: 'm1', full_name: 'Abdurauf Parpiyev', role_title: 'Арт директор', phone: '+998993323312', tg_username: '@parpiyevxon' } },
-              { role_in_project: 'Монтаж', prof: { id: 'm2', full_name: 'Nurislam Aliyev', role_title: 'CEO', phone: '+998950503655', tg_username: 'DeTroyd_System_Group' } },
-              { role_in_project: '', prof: { id: 'm3', full_name: 'Мадина', role_title: '', phone: '', tg_username: '' } }] };
+    lead: { id: 'm1', full_name: 'Miranshah', role_title: 'Арт директор', phone: '+998900000001', tg_username: '@miranshah' },
+    members: [{ role_in_project: 'Арт директор', prof: { id: 'm1', full_name: 'Miranshah', role_title: 'Арт директор', phone: '+998900000001', tg_username: '@miranshah' } },
+              { role_in_project: 'Монтаж', prof: { id: 'm2', full_name: 'Nur-Islam', role_title: 'CEO', phone: '+998900000002', tg_username: 'DeTroyd_System_Group' } },
+              { role_in_project: '', prof: { id: 'm3', full_name: 'Маркетолог', role_title: '', phone: '', tg_username: '' } }] };
   document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
   document.getElementById('app-ag').classList.add('on');
   /* Досье открывается витриной; контакты — отдельный блок, и его надо
@@ -90,10 +90,10 @@ const setup = () => {
     sep.rows.indexOf('Телефон') >= 0 && sep.rows.indexOf('Telegram') >= 0 && sep.rows.indexOf('Адрес') >= 0, sep.rows);
 
   console.log('\n[B] клиент');
-  const anvar = d.cards.find(c => /Анвар/.test(c.nm));
-  ok('контактное лицо на месте', !!anvar && /Директор/.test(anvar.role), anvar);
+  const akustik = d.cards.find(c => /Акустик/.test(c.nm));
+  ok('контактное лицо на месте', !!akustik && /Директор/.test(akustik.role), akustik);
   ok('пустой телеграм не притворяется контактом',
-    !!anvar && anvar.chips.length === 1 && /\+998903714445/.test(anvar.chips[0]), anvar);
+    !!akustik && akustik.chips.length === 1 && /\+998900000003/.test(akustik.chips[0]), akustik);
   ok('«не указан» не встречается нигде в разделе', !/не указан/i.test(d.txt), d.txt.slice(0, 120));
   ok('каналы клиента остались отдельным блоком', d.subs.indexOf('Каналы клиента') >= 0, d.subs);
 
@@ -105,16 +105,16 @@ const setup = () => {
   ok('JSON на экран больше не попадает', !/\{"url"|"name":|\}\s*$/.test(d.txt.trim()) && d.txt.indexOf('{"') < 0, d.txt.slice(-160));
 
   console.log('\n[D] агентство');
-  const lead = d.cards.filter(c => /Abdurauf/.test(c.nm));
+  const lead = d.cards.filter(c => /Miranshah/.test(c.nm));
   ok('проект-менеджер один, а не двое', lead.length === 1, d.cards.map(c => c.nm));
   ok('и помечен, что ведёт проект', lead[0] && lead[0].badge === 'ведёт проект', lead);
-  ok('остальная команда на месте', d.cards.some(c => /Nurislam/.test(c.nm)) && d.cards.some(c => /Мадина/.test(c.nm)), d.cards.map(c => c.nm));
+  ok('остальная команда на месте', d.cards.some(c => /Nur-Islam/.test(c.nm)) && d.cards.some(c => /Маркетолог/.test(c.nm)), d.cards.map(c => c.nm));
   ok('роль в проекте показана, когда отличается от должности',
-    (d.cards.find(c => /Nurislam/.test(c.nm)) || {}).badge === 'Монтаж', d.cards.find(c => /Nurislam/.test(c.nm)));
-  ok('у кого нет телефона — так и написано', (d.cards.find(c => /Мадина/.test(c.nm)) || {}).no === true, d.cards.find(c => /Мадина/.test(c.nm)));
+    (d.cards.find(c => /Nur-Islam/.test(c.nm)) || {}).badge === 'Монтаж', d.cards.find(c => /Nur-Islam/.test(c.nm)));
+  ok('у кого нет телефона — так и написано', (d.cards.find(c => /Маркетолог/.test(c.nm)) || {}).no === true, d.cards.find(c => /Маркетолог/.test(c.nm)));
 
   console.log('\n[E] счётчик и прочие поля');
-  /* Анвар + проект-менеджер + двое из команды. Локация — не человек и в
+  /* Акустик + проект-менеджер + двое из команды. Локация — не человек и в
      счётчик не идёт, дубль менеджера — тем более. */
   const people = d.cards.filter(c => !/Локация/.test(c.role)).length;
   ok('счётчик считает живых людей, а не карточки', d.cnt === String(people) && people === 4, { cnt: d.cnt, people: people });

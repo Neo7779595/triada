@@ -733,7 +733,7 @@ function computeFree(bks: any[]): string {
 const KIND_RU: Record<string,string> = { shoot:"Съёмка", meeting:"Встреча", call:"Звонок", montage:"Монтаж", task:"Работа", other:"Бронь" };
 function bkTimeRange(b: any): string { if (b.all_day) return "весь день"; return fmtMin(tashMin(b.starts_at)) + "–" + fmtMin(tashMin(b.ends_at)); }
 /* Кто есть кто в вопросе. Имена в базе бывают и кириллицей, и латиницей
-   («ivan», «detroyd»), а спрашивают обычно в падеже: «свободен ли Шахзода».
+   («nurislam», «detroyd»), а спрашивают обычно в падеже: «что у Мираншаха завтра».
    Поэтому сравниваем и по подстроке, и по огрублённой основе, и через
    транслитерацию — иначе бот отвечал «не понял, о ком речь» на живую речь. */
 const RU2LAT: Record<string,string> = { а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"h",ц:"c",ч:"ch",ш:"sh",щ:"sch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya" };
@@ -869,7 +869,7 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
     const names = mem.map((m: any) => m.full_name).slice(0, 20).join(", ");
     await tgSend(chatId, "<b>" + esc("Не понял, о ком речь") + "</b>" + DIV
       + esc("В команде: ") + "<i>" + esc(names || "никого") + "</i>\n"
-      + esc("Спросите так: «свободен ли Иван завтра». Ниже — занятость на " + fmtDate(date) + "."), true);
+      + esc("Спросите так: «свободен ли Мираншах завтра». Ниже — занятость на " + fmtDate(date) + "."), true);
   }
 
   const freeNames: string[] = []; const busyLines: string[] = [];

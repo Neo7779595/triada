@@ -31,7 +31,7 @@ const setup = (D) => {
   window.agIsOwner = () => true; window.agCanEditProject = () => true; window.agIsPM = () => true;
   window.giEnsureStatus = async () => ({ status: 'inactive' });
   window.tLoadProjectWork = null; window.tLoadProjectToday = null;
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null }];
   PROJECTS = [{ id: 'p1', name: 'Qushbegi Milliy Taomlar', logo: 'Q', logoUrl: null, status: 'active', mrr: 6600000, cost: 700000,
     _stages: [], _appr: [], _reports: [],
     _tasks: [{ id: 't1', title: 'Сценарии Reels', status: 'done', assignee_id: 'm1', time_spent: 5400, review_spent: 600, subtasks: [], attachments: [] },

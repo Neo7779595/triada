@@ -13,8 +13,8 @@ const seed = (multi) => {
   const H = 3600, M = 60;
   const day = n => new Date(Date.now() + n * 86400000).toISOString();
   const A = 'Qushbegi Milliy Taomla', B = 'APOLO COFFEE';
-  TEAM = [{ _id: 'm1', name: 'Nurislam Aliyev', color: '#37E6C8', avatar: null },
-          { _id: 'm2', name: 'Abdurauf Parpiyev', color: '#8A8FFF', avatar: null }];
+  TEAM = [{ _id: 'm1', name: 'Nur-Islam', color: '#37E6C8', avatar: null },
+          { _id: 'm2', name: 'Miranshah', color: '#8A8FFF', avatar: null }];
   window.TEAM = TEAM; window.TEAM_ARCHIVED = [];
   const t = (title, sec, stage, tid, sid, done, prj) =>
     ({ title, sec, stage, project: prj || A, pid: 'p1', tid, sid, done, date: day(-2), asg: 'm1' });
@@ -59,7 +59,7 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   await page.waitForTimeout(1300);
   await page.evaluate(() => {
     window.LIVE = false;
-    window.tMe = () => ({ id: 'u1', full_name: 'Nurislam Aliyev', role: 'agency_owner', agency_id: 'AG' });
+    window.tMe = () => ({ id: 'u1', full_name: 'Nur-Islam', role: 'agency_owner', agency_id: 'AG' });
     window.ME = window.tMe(); window.toast = t => { window.__toast = String(t); };
     window.agIsOwner = () => true; window.agCanEditProject = () => true; window.agIsPM = () => true;
     PROJECTS = [{ id: 'p1', name: 'Qushbegi Milliy Taomla', status: 'active', _stages: [], _tasks: [] }];

@@ -48,7 +48,7 @@ const setup = () => {
     { id: 'L2', agency_id: 'AG', project_id: 'p1', rule_key: 'cpl', kind: 'risk',
       title: 'Лид дороже предельной цены', body: 'Держим CPL под предельной ценой из калькулятора, иначе объём только увеличивает убыток.',
       math: [{ k: 'фактическая цена лида', l: [['потрачено ', { n: '9 300 000 сум' }, ' ÷ лидов ', { n: '150' }, ' = ', { b: '62 000 сум' }]] }],
-      facts: { by: 'Худойберди', project: 'APOLO COFFEE', tags: ['Калькулятор'] },
+      facts: { by: 'Стажёр', project: 'APOLO COFFEE', tags: ['Калькулятор'] },
       status: 'checking', status_note: '', checked_at: null, created_by: 'u2', created_at: ts(-3) },
     { id: 'L3', agency_id: 'AG', project_id: 'p1', rule_key: 'er', kind: 'find',
       title: 'Вовлечённость выше цели', body: 'Публикации по вторникам собирают больше сохранений.',

@@ -171,7 +171,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.FINX = { ready: true, accounts: [{ id: 'W', name: 'Карта', kind: 'card', opening_balance: 0, sort: 1 }],
       ops: [ { id: '1', op_date: d(0), kind: 'income', amount: 10000000, account_id: 'W' },
              { id: '2', op_date: d(3), kind: 'income', amount: 5000000,  account_id: 'W' } ] };
-    window.FINO = [{ id: 'o', name: 'Нурислам', share_pct: 100 }];
+    window.FINO = [{ id: 'o', name: 'Нур-Ислам', share_pct: 100 }];
     return { profit: finOwnersNow().m.profit, bal: finM().total };
   });
   ok('прибыль к разделу 10 000 000 — как и деньги на счетах',
@@ -373,7 +373,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
              { id: '2', op_date: td, kind: 'expense', amount: 22000000, account_id: 'W', category: 'Зарплаты' } ] };
     window.FINP = [{ id: 'p', flow: 'out', title: 'Зарплаты', amount: 22000000, every: 'month',
       day_of_month: 5, category: 'Зарплаты' }];
-    window.FINO = [{ id: 'o1', name: 'Нурислам', role_title: 'CEO', share_pct: 60, sort: 1 },
+    window.FINO = [{ id: 'o1', name: 'Нур-Ислам', role_title: 'CEO', share_pct: 60, sort: 1 },
                    { id: 'o2', name: 'Партнёр', role_title: 'Совладелец', share_pct: 40, sort: 2 }];
     window.FINS = { owners_pct: 40, reserve_pct: 15, charity_pct: 5, reserve_target_months: 3 };
     window.FINM = [];

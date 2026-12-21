@@ -220,7 +220,7 @@ async function open(b, opts) {
     return { photo: !!a2.querySelector('img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#u2"]') && t(a2) === 'МИ', color: a3.style.background,
       proj: s3.classList.contains('pr') && s3.dataset.l === 'D' && !s3.querySelector('img'), kind: t(c('t3').querySelector('.op-ck')),
       ag: s1.classList.contains('ag') && s1.dataset.l === 'D' && !!s1.querySelector('img[src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#ag"]') }; });
-  ok('у Мираншаха фото поверх инициалов (их читает диктор), у Худойберди — свой цвет из профиля', av.photo && /138, 143, 255|8A8FFF/i.test(av.color), av);
+  ok('у Мираншаха фото поверх инициалов (их читает диктор), у Стажёра — свой цвет из профиля', av.photo && /138, 143, 255|8A8FFF/i.test(av.color), av);
   ok('у задачи проекта — буква проекта «D», у дела агентства — логотип агентства; название в карточке без лишних букв', av.proj && av.ag && av.kind === 'DeTroyd Smart', av);
   ok('фото и логотипы не меняют высоту карточек (тендер, акт, контент-план — как без них)', (await H()) === h0, [h0, await H()]);
   await page.evaluate(() => { const T = OP.team.find(p => p.id === 'u2'); T.avatar_url = 'https://bad.invalid/x.png'; T.color = 'red;background:url(x)';

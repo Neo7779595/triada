@@ -11,8 +11,8 @@ const setup = () => {
   window.renderTeam = () => {};
   PROJECTS = ['Стелла', 'Ресто', 'Барбер', 'Кофейня', 'Клиника', 'Автосервис', 'Пекарня', 'Цветы', 'Фитнес', 'Отель']
     .map((n, i) => ({ id: 'p' + i, name: n, logo: n[0], logoUrl: null, status: 'active', _team: [] }));
-  TEAM = [{ _id: 'm1', name: 'Пётр Смирнов', role: 'Монтажёр', dept: 'Продакшн', color: '#8A8FFF',
-    login: 'petr', phone: '+998901112233', tg: '@petr', google_email: 'petr@gmail.com',
+  TEAM = [{ _id: 'm1', name: 'Пиарщик', role: 'Монтажёр', dept: 'Продакшн', color: '#8A8FFF',
+    login: 'miranshah', phone: '+998901112233', tg: '@miranshah', google_email: 'miranshah@gmail.com',
     is_pm: false, is_director: false, perms: null }];
 };
 
@@ -44,11 +44,11 @@ const setup = () => {
 
   /* ——— B. шапка живая ——— */
   console.log('\n[B] шапка и превью');
-  await page.fill('#e-name', 'Иван Иванов');
+  await page.fill('#e-name', 'Мираншах Нур-Ислам');
   await page.fill('#e-role', 'Дизайнер');
   await page.waitForTimeout(80);
-  ok('буква в аватаре шапки', await page.evaluate(() => document.getElementById('empw-av').textContent) === 'И');
-  ok('имя в карточке превью', await page.evaluate(() => document.getElementById('empw-card-nm').textContent) === 'Иван Иванов');
+  ok('буква в аватаре шапки', await page.evaluate(() => document.getElementById('empw-av').textContent) === 'М');
+  ok('имя в карточке превью', await page.evaluate(() => document.getElementById('empw-card-nm').textContent) === 'Мираншах Нур-Ислам');
   const sub = await page.evaluate(() => document.getElementById('empw-sub').textContent);
   ok('под заголовком роль и команда', /Дизайнер/.test(sub) && /Продакшн/.test(sub), sub);
   ok('бейдж «Сотрудник»', await page.evaluate(() => document.getElementById('empw-badge').textContent) === 'Сотрудник');
@@ -201,9 +201,9 @@ const setup = () => {
 
   /* ——— G. вход ——— */
   console.log('\n[G] вход в систему');
-  await page.fill('#e-login', 'ivan');
+  await page.fill('#e-login', 'nurislam');
   await page.waitForTimeout(60);
-  ok('почта пересобирается на лету', await page.evaluate(() => document.getElementById('e-email').textContent) === 'ivan@detroyd.triada.app');
+  ok('почта пересобирается на лету', await page.evaluate(() => document.getElementById('e-email').textContent) === 'nurislam@detroyd.triada.app');
   ok('пароль по умолчанию скрыт', await page.evaluate(() => document.getElementById('e-pass').type) === 'password');
   await page.evaluate(() => empwPassGen());
   await page.waitForTimeout(60);
@@ -217,13 +217,13 @@ const setup = () => {
 
   /* ——— H. валидация ——— */
   console.log('\n[H] валидация');
-  await page.fill('#e-gmail', 'ivan@detroyd.triada.app');
+  await page.fill('#e-gmail', 'nurislam@detroyd.triada.app');
   await page.evaluate(() => { window.__toasts = []; saveEmp(); });
   await page.waitForTimeout(400);
   ok('логин вместо почты Google не проходит', await page.evaluate(() => window.__toasts[0]) === 'Это логин в системе, а не почта Google — нужен настоящий адрес');
   ok('поле подсвечено ошибкой', await page.evaluate(() => document.getElementById('e-gmail').closest('.fld').classList.contains('err')));
   ok('окно осталось открытым', await page.evaluate(() => document.getElementById('ov-emp').classList.contains('on')));
-  await page.fill('#e-gmail', 'ivan@gmail.com');
+  await page.fill('#e-gmail', 'nurislam@gmail.com');
   await page.waitForTimeout(60);
   ok('ошибка гаснет при вводе', await page.evaluate(() => !document.getElementById('e-gmail').closest('.fld').classList.contains('err')));
   await page.fill('#e-name', '');
@@ -232,7 +232,7 @@ const setup = () => {
   ok('пустое имя не проходит', await page.evaluate(() => window.__toasts[0]) === 'Введи имя сотрудника');
   ok('точка тревоги в навигации', await page.evaluate(() => document.getElementById('empw-c-prof').classList.contains('bad')));
   ok('увело к разделу «Профиль»', await page.evaluate(() => document.querySelector('#empw-nav .empw-nav-i.on').dataset.sec) === 'prof');
-  await page.fill('#e-name', 'Иван Иванов');
+  await page.fill('#e-name', 'Мираншах Нур-Ислам');
 
   /* ——— I. навигация и скролл ——— */
   console.log('\n[I] навигация');
@@ -333,12 +333,12 @@ const setup = () => {
   ok('заголовок «Редактировать сотрудника»', await page.evaluate(() => document.getElementById('emp-title').textContent.trim()) === 'Редактировать сотрудника');
   ok('кнопка «Сохранить изменения»', await page.evaluate(() => document.getElementById('emp-save').textContent.trim()) === 'Сохранить изменения');
   ok('«Удалить сотрудника» видна', await page.evaluate(() => document.getElementById('emp-del').style.display) === '');
-  ok('поля заполнены из карточки', await page.evaluate(() => document.getElementById('e-name').value) === 'Пётр Смирнов');
+  ok('поля заполнены из карточки', await page.evaluate(() => document.getElementById('e-name').value) === 'Пиарщик');
   ok('логин только для чтения', await page.evaluate(() => document.getElementById('e-login').readOnly === true));
   ok('и об этом написано', await page.evaluate(() => document.getElementById('e-login-note').style.display) === '');
   ok('пароль пуст', await page.evaluate(() => document.getElementById('e-pass').value) === '');
   ok('и сказано, что менять не обязательно', /Оставьте пустым/.test(await page.evaluate(() => document.getElementById('e-pass-hint').textContent)));
-  ok('шапка показывает того, кого правим', await page.evaluate(() => document.getElementById('empw-card-nm').textContent) === 'Пётр Смирнов');
+  ok('шапка показывает того, кого правим', await page.evaluate(() => document.getElementById('empw-card-nm').textContent) === 'Пиарщик');
 
   /* ——— L. адаптив ——— */
   console.log('\n[L] раскладка на разных экранах');

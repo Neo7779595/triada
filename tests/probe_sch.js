@@ -26,10 +26,10 @@ const setup = () => {
   window.toast = () => {}; window.LIVE = false; window.tLoadBookings = null;
   window.tMe = () => ({ id: 'u1', full_name: 'DTR', role: 'agency_owner', agency_id: 'AG' });
   window.ME = window.tMe(); window.agIsOwner = () => true;
-  TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null },
-          { _id: 'm2', name: 'Азиз', color: '#8A8FFF', avatar: null },
-          { _id: 'm3', name: 'Мадина', color: '#E3B567', avatar: null },
-          { _id: 'm4', name: 'Отабек', color: '#43D88C', avatar: null }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null },
+          { _id: 'm2', name: 'Агроном', color: '#8A8FFF', avatar: null },
+          { _id: 'm3', name: 'Маркетолог', color: '#E3B567', avatar: null },
+          { _id: 'm4', name: 'Оформитель', color: '#43D88C', avatar: null }];
   window.TEAM = TEAM;
   PROJECTS = [{ id: 'p1', name: 'Qushbegi', logo: 'Q', logoUrl: null, status: 'active', _tasks: [], _stages: [] }];
   window.PROJECTS = PROJECTS;

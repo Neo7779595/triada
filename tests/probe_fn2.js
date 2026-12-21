@@ -108,9 +108,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const W = fn2Win(P2, '2025-03-20'), A = fn2Alloc(q, qo, W);
     out.A = { feb: finPlanBoard(q, A.ops, { from: '2025-02-01', to: '2025-02-28' }).items.map(i => i.left),
       sum: A.ops.reduce((t, o) => t + o.amount, 0), n: A.ops.length };
-    // [D4] два плана в статье «Зарплаты»: Иван 5 000 000 пятого, Пётр 3 000 000 десятого; без отметки 3 000 000 двенадцатого
-    const sal = [{ id: 'iv', flow: 'out', title: 'Иван', amount: 5000000, every: 'month', day_of_month: 5, category: 'Зарплаты' },
-                 { id: 'pt', flow: 'out', title: 'Пётр', amount: 3000000, every: 'month', day_of_month: 10, category: 'Зарплаты' }];
+    // [D4] два плана в статье «Зарплаты»: Инженер 5 000 000 пятого, Пиарщик 3 000 000 десятого; без отметки 3 000 000 двенадцатого
+    const sal = [{ id: 'iv', flow: 'out', title: 'Инженер', amount: 5000000, every: 'month', day_of_month: 5, category: 'Зарплаты' },
+                 { id: 'pt', flow: 'out', title: 'Пиарщик', amount: 3000000, every: 'month', day_of_month: 10, category: 'Зарплаты' }];
     out.D4 = fn2Plans(sal, [{ id: 'z', op_date: '2025-03-12', kind: 'expense', amount: 3000000, category: 'Зарплаты', account_id: 'B' }], P2, '2025-03-31').map(i => i.title + ':' + i.left);
     out.D2b = fn2Plans(two, [{ id: 'y', op_date: '2025-03-04', kind: 'income', amount: 1200, project_id: 'q' }], P2, '2025-03-25').map(i => i.title + ':' + i.left);
     out.C = fn2Conc(out.P);
@@ -171,7 +171,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('дата заведения плана — по Ташкенту: заведён 1 марта в 01:00 — февраля нет, должен март', R.D8.map(d => d.date).join(',') === '2025-03-05', R.D8);
   ok('оплаты без отметки привязаны к закрытым планам: февраль закрыт и для прежнего расчёта планов; сумма денег та же — 2 000',
     R.A.feb.join(',') === '0' && R.A.sum === 2000, R.A);
-  ok('3 000 000 в «Зарплатах» закрывают план Петра на ту же сумму, а не половину Ивана', R.D4.join(',') === 'Иван:5000000,Пётр:0', R.D4);
+  ok('3 000 000 в «Зарплатах» закрывают план Пиарщика на ту же сумму, а не половину Инженера', R.D4.join(',') === 'Инженер:5000000,Пиарщик:0', R.D4);
 
   console.log('[E] расходы по статьям');
   ok('порядок по факту: Реклама, Аренда, Сервисы, Зарплаты', R.E.map(r => r.cat).join(',') === 'Реклама,Аренда,Сервисы,Зарплаты', R.E.map(r => r.cat));

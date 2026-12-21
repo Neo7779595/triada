@@ -1,7 +1,7 @@
 /* probe_opcard — новая Планёрка: карточка доски, вариант A «Плашки» (артборд «Карточка задачи · сценарии»).
    База — op_fake.js: 14.12.2026 12:00 (Ташкент), вошёл Нур-Ислам (u1, владелец). Посчитано на бумаге:
    · «Обновить коммерческое предложение» (t7, агентство): подзадачи 2 из 5 — строка «Подзадачи 2/5», 5 делений, 2 закрашены;
-     плашки «17 дек» и «Важно» (срок первым), аватарка ХУ; описания нет — строки описания нет;
+     плашки «17 дек» и «Важно» (срок первым), аватарка СТ; описания нет — строки описания нет;
    · «Запуск кампании» (t6): таймер с 10:35:50 — к 12:00 идёт 1:24:10, на плашке «1 ч 24 мин»;
    · акт с банком (t2) — 20 исполнителей: на карточке 4 аватарки и «+16», в подсказке «+16» — 16 имён;
    · отметили 3-ю подзадачу t7 — уходит весь список [✓ ✓ ✓ · ·], «Подзадачи 3/5»; добавили «Сверстать» — шестой, не отмечен;
@@ -37,11 +37,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[К] плашки и подзадачи');
   let c = await C('t7');
   ok('подзадачи своей строкой: «Подзадачи 2/5», 5 делений, закрашены 2, свёрнуто', c.subs === 'Подзадачи 2/5' && c.segs === '11000' && !c.open && c.exp === 'false', c);
-  ok('плашки — срок первым: «17 дек», «Важно»; аватарка ХУ, строки описания нет', JSON.stringify(c.chips) === '["17 дек","Важно"]' && c.who.join() === 'ХУ' && !c.desc, c);
+  ok('плашки — срок первым: «17 дек», «Важно»; аватарка СТ, строки описания нет', JSON.stringify(c.chips) === '["17 дек","Важно"]' && c.who.join() === 'СТ' && !c.desc, c);
   c = await C('t6');
   ok('идущий таймер — часами и минутами: «1 ч 24 мин»', c.chips.includes('1 ч 24 мин'), c.chips);
 
-  await page.evaluate(() => { const ids = []; for (let i = 0; i < 17; i++) { const id = 'm' + i; ids.push(id); __db.team.push({ id, full_name: ['Нур-Ислам', 'Мираншах', 'Худойберди'][i % 3] + ' ' + (i + 2), role: 'member' }); }
+  await page.evaluate(() => { const ids = []; for (let i = 0; i < 17; i++) { const id = 'm' + i; ids.push(id); __db.team.push({ id, full_name: ['Нур-Ислам', 'Мираншах', 'Стажёр'][i % 3] + ' ' + (i + 2), role: 'member' }); }
     Object.assign(__db.tasks.find(x => x.id === 't2'), { assignee_id: 'u1', assignees: ['u1', 'u2', 'u3'].concat(ids) }); });
   await reload(); c = await C('t2');
   ok('20 исполнителей — 4 аватарки и «+16», в подсказке 16 имён', c.who.length === 4 && c.more === '+16' && c.moreT.split(', ').length === 16, [c.who, c.more, c.moreT]);
@@ -110,7 +110,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
      и в одной строке с людьми. Нижняя строка — две строки, не три. */
   await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't1'), { due_date: '2026-12-11', priority: 'urgent_important', recur: { freq: 'daily' },
     assignee_id: 'u1', assignees: ['u1', 'u2', 'u3', 'u4', 'u5', 'u6'] });
-    __db.team.push({ id: 'u4', full_name: 'Нур-Ислам' }, { id: 'u5', full_name: 'Мираншах' }, { id: 'u6', full_name: 'Худойберди' }); });
+    __db.team.push({ id: 'u4', full_name: 'Нур-Ислам' }, { id: 'u5', full_name: 'Мираншах' }, { id: 'u6', full_name: 'Стажёр' }); });
   await reload();
   const lay = () => page.evaluate(() => { const c = document.querySelector('.op-card[data-tid="t1"]'), f = c.querySelector('.op-cf');
     const items = [...f.children].filter(e => getComputedStyle(e).display !== 'none'), top = e => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); };   /* строка — по середине: плашка и аватарки разной высоты */

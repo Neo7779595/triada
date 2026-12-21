@@ -61,7 +61,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     out.alloc = L.map(i => i.title + ':' + i.left).sort().join(',');
     // форма из «+ Оплата»
     window.FINX = { ready: true, accounts: [{ id: 'card', name: 'Карта', kind: 'card', opening_balance: 0 }], ops: [] };
-    window.FINP = [pin, pout]; window.FINO = [{ id: 'a', name: 'Абдурауф', share_pct: 100 }];
+    window.FINP = [pin, pout]; window.FINO = [{ id: 'a', name: 'Мираншах', share_pct: 100 }];
     let saved = null; window.tFinSaveOp = async row => { saved = row; };
     window._finReload = () => Promise.resolve();
     finPayPlan('pm', per); await sleep(200);

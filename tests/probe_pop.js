@@ -15,7 +15,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window.LIVE = false; window.agIsOwner = () => true; window.agCanEditProject = () => true; window.agCanDocs = () => true;
     window.giEnsureStatus = async () => ({ status: 'inactive' }); window.ctBadge = () => '';
     window.tLoadProjectWork = null; window.tLoadProjectToday = null;
-    TEAM = [{ _id: 'm1', name: 'Худойберди', color: '#37E6C8', avatar: null }];
+    TEAM = [{ _id: 'm1', name: 'Стажёр', color: '#37E6C8', avatar: null }];
     PROJECTS = [{ id: 'p1', name: 'Artel', logo: 'A', logoUrl: null, cat: 'IT', svc: 'SMM', pct: 0, stages: '1 / 2',
       status: 'active', mrr: 0, cost: 0, tg_chat_id: null, client_id: null, contacts: null, ui: null, kb: null,
       leads: ['m1'], lead_id: 'm1', _appr: [], _stages: [{ id: 's1', name: 'ПРОДАКШН', status: 'active' }], _tasks: [], _reports: [] }];

@@ -16,7 +16,7 @@ const setup = () => {
   window.ME = window.tMe();
   window.agIsOwner = () => true; window.agCanEditProject = () => true;
   const iso = d => new Date(Date.now() - d * 86400000).toISOString();
-  TEAM = [{ _id: 'm1', name: 'Худойберди', role: 'Монтажёр', color: '#37E6C8', avatar: null }];
+  TEAM = [{ _id: 'm1', name: 'Стажёр', role: 'Монтажёр', color: '#37E6C8', avatar: null }];
   PROJECTS = [{ id: 'p1', name: 'Qushbegi', logo: 'Q', logoUrl: null, status: 'active', pct: 33, stages: '1 / 3',
     _tasks: [], _stages: [], mrr: 0, cost: 0 }];
   window.PROJECTS = PROJECTS;

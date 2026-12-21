@@ -13,8 +13,8 @@ const setup = () => {
   window.tProvisionClient = o => { window.__prov = o; };
   PROJECTS = [];
   TEAM = [
-    { _id: 'm1', name: 'Пётр Смирнов', role: 'Монтажёр', color: '#8A8FFF' },
-    { _id: 'm2', name: 'Аня Ким', role: 'Дизайнер', color: '#E3B567' },
+    { _id: 'm1', name: 'Пиарщик', role: 'Монтажёр', color: '#8A8FFF' },
+    { _id: 'm2', name: 'Аниматор', role: 'Дизайнер', color: '#E3B567' },
   ];
 };
 
@@ -68,7 +68,7 @@ const setup = () => {
   await page.evaluate(() => { document.getElementById('np-cat').value = 'Кофейня'; document.getElementById('np-lead').value = 'm1'; npwPreview(); });
   await page.waitForTimeout(80);
   const sub = await page.evaluate(() => document.getElementById('npw-sub').textContent);
-  ok('под названием категория и ответственный', /Кофейня/.test(sub) && /Пётр/.test(sub), sub);
+  ok('под названием категория и ответственный', /Кофейня/.test(sub) && /Пиарщик/.test(sub), sub);
 
   /* ——— D. деньги ——— */
   console.log('\n[D] услуги и деньги');

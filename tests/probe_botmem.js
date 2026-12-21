@@ -7,11 +7,11 @@
 
    Подменяется только дверь наружу — клиент Supabase (таблицы bot_messages и bot_user_memory в памяти).
 
-   Сцена на бумаге. Telegram 555 был привязан к профилю N (Нурислам): 3 сообщения от N, портрет
-   { имя: 'Нурислам' }, сводка «обсуждали монтаж», счётчик 7. Рядом — 2 сообщения без профиля с тем же tg_id
+   Сцена на бумаге. Telegram 555 был привязан к профилю N (Нур-Ислам): 3 сообщения от N, портрет
+   { имя: 'Нур-Ислам' }, сводка «обсуждали монтаж», счётчик 7. Рядом — 2 сообщения без профиля с тем же tg_id
    (страховка: клиентский бот пишет под ключом «c»+чат, но строка без профиля не должна попасть никому)
    и 1 сообщение другого Telegram 777 от профиля O.
-   [A] Пока Telegram у N: история N — 3 сообщения по порядку, память — портрет Нурислама, счётчик 7;
+   [A] Пока Telegram у N: история N — 3 сообщения по порядку, память — портрет Нур-Ислама, счётчик 7;
        новое сообщение N: счётчик 8, портрет и сводка остаются.
    [B] Telegram перепривязан к O (владелец): истории нет (0), портрета нет, сводки нет, счётчик 0.
    [C] Первое сообщение O: в памяти профиль O, портрет пуст, сводки нет, счётчик 1; история O — 1 сообщение;
@@ -79,18 +79,18 @@ function fakeSb(tables) {
       { tg_id: TG, profile_id: null, role: 'assistant', content: 'клиентский ответ', meta: { contour: 'client' }, created_at: 'T0005' },
       { tg_id: '777', profile_id: O, role: 'user', content: 'другой Telegram', meta: null, created_at: 'T0006' },
     ],
-    bot_user_memory: [{ tg_id: TG, profile_id: N, profile: { имя: 'Нурислам' }, summary: 'обсуждали монтаж', msg_count: 7 }],
+    bot_user_memory: [{ tg_id: TG, profile_id: N, profile: { имя: 'Нур-Ислам' }, summary: 'обсуждали монтаж', msg_count: 7 }],
   };
   const M = MM.botMemory(fakeSb(tables));
 
-  console.log('[A] пока Telegram у Нурислама');
+  console.log('[A] пока Telegram у Нур-Ислама');
   const hN = await M.fetchHistory(TG, N, 20);
-  ok('[A] история Нурислама — 3 его сообщения по порядку', hN.length === 3 && hN.map(h => h.content).join('|') === 'какие у меня задачи|Монтаж ролика до пятницы|спасибо', hN);
+  ok('[A] история Нур-Ислама — 3 его сообщения по порядку', hN.length === 3 && hN.map(h => h.content).join('|') === 'какие у меня задачи|Монтаж ролика до пятницы|спасибо', hN);
   const mN = await M.fetchMemory(TG, N);
-  ok('[A] память — портрет Нурислама, сводка, счётчик 7', mN.profile && mN.profile.имя === 'Нурислам' && mN.summary === 'обсуждали монтаж' && mN.msg_count === 7, mN);
+  ok('[A] память — портрет Нур-Ислама, сводка, счётчик 7', mN.profile && mN.profile.имя === 'Нур-Ислам' && mN.summary === 'обсуждали монтаж' && mN.msg_count === 7, mN);
   await M.saveMessage(TG, N, 'user', 'а что завтра?');
   const mN2 = await M.fetchMemory(TG, N);
-  ok('[A] новое сообщение Нурислама: счётчик 8, портрет и сводка на месте', mN2.msg_count === 8 && mN2.profile.имя === 'Нурислам' && mN2.summary === 'обсуждали монтаж', mN2);
+  ok('[A] новое сообщение Нур-Ислама: счётчик 8, портрет и сводка на месте', mN2.msg_count === 8 && mN2.profile.имя === 'Нур-Ислам' && mN2.summary === 'обсуждали монтаж', mN2);
 
   console.log('[B] Telegram перепривязан к владельцу');
   const hO = await M.fetchHistory(TG, O, 20);
@@ -106,7 +106,7 @@ function fakeSb(tables) {
     row.profile_id === O && JSON.stringify(row.profile || {}) === '{}' && row.summary == null && row.msg_count === 1, row);
   const hO2 = await M.fetchHistory(TG, O, 20);
   ok('[C] история владельца — только его 1 сообщение', hO2.length === 1 && hO2[0].content === 'какие у меня задачи', hO2.map(h => h.content));
-  ok('[C] сообщения Нурислама не удалены: у него 4, всего у Telegram 7',
+  ok('[C] сообщения Нур-Ислама не удалены: у него 4, всего у Telegram 7',
     tables.bot_messages.filter(r => r.profile_id === N).length === 4 && tables.bot_messages.filter(r => r.tg_id === TG).length === 7);
 
   console.log('[D] длинная переписка');
@@ -116,7 +116,7 @@ function fakeSb(tables) {
     h20.length === 20 && h20[0].content === 'm6' && h20[19].content === 'm25', h20.map(h => h.content));
 
   console.log('[F] портрет из фона после перепривязки');
-  await M.saveProfile(TG, N, { имя: 'Нурислам' }, 'сводка Нурислама');
+  await M.saveProfile(TG, N, { имя: 'Нур-Ислам' }, 'сводка Нур-Ислама');
   const rF = tables.bot_user_memory.filter(r => r.tg_id === TG)[0] || {};
   ok('[F] портрет прежнего профиля, досчитанный после перепривязки, к новому не возвращается',
     rF.profile_id === O && JSON.stringify(rF.profile || {}) === '{}' && rF.summary == null, rF);

@@ -18,7 +18,7 @@ const setup = () => {
     P('p5', 'Минус маржа', { mrr: 1000000, cost: 1400000 }),
     P('p6', 'Завершённый', { status: 'done', pct: 100 }),
   ];
-  TEAM = [{ _id: 'm1', name: 'Иван', color: '#37E6C8' }];
+  TEAM = [{ _id: 'm1', name: 'Инженер', color: '#37E6C8' }];
   window._teamRaw = { tasks: [] }; window._timeLogs = []; window.tLoadTeam = async () => {};
   window._pjAggFallback = true;   /* агрегаты приходят с сервера — на стенде рисуем сразу */
   agFilter = 'all';

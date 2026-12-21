@@ -18,13 +18,13 @@ const setup = () => {
   window.LIVE = false;
   window.agIsOwner = () => true; window.agCanEditProject = () => true; window.agCanSeeProject = () => true;
   try { localStorage.removeItem('pjh_smmcard_v1_AG'); } catch (_e) {}
-  TEAM = [{ _id: 'm1', name: 'Пётр Смирнов', role: 'PM', dept: 'Аккаунтинг', color: '#37E6C8', avatar: null }];
+  TEAM = [{ _id: 'm1', name: 'Пиарщик', role: 'PM', dept: 'Аккаунтинг', color: '#37E6C8', avatar: null }];
   const P = (id, name, extra) => Object.assign({
     id, name, logo: name[0], logoUrl: null, cat: 'IT компания', svc: 'PROD', pct: 40,
     stages: '1 / 7', status: 'active', mrr: 6000000, cost: 3000000, lead_id: 'm1',
-    _stages: [], _tasks: [], _reports: [], _team: [{ name: 'Пётр Смирнов', color: '#37E6C8', avatar: null, _id: 'm1' }],
+    _stages: [], _tasks: [], _reports: [], _team: [{ name: 'Пиарщик', color: '#37E6C8', avatar: null, _id: 'm1' }],
     _pipeline: { done: 1, active: 1, wait: 5, total: 7 }, _taskAgg: { done: 0, total: 0 },
-    _lead: { name: 'Пётр Смирнов', color: '#37E6C8', avatar: null, _id: 'm1' }
+    _lead: { name: 'Пиарщик', color: '#37E6C8', avatar: null, _id: 'm1' }
   }, extra || {});
   PROJECTS = [P('p1', 'Artel'), P('p2', 'Без замеров'), P('p3', 'Мало замеров'), P('p4', 'Полупустой отчёт')];
 

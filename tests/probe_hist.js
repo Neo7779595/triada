@@ -13,7 +13,7 @@
    один вопрос, ради которого в историю заходят.
 
    Второе — отбор считается в базе. По загруженной странице фильтр показал бы
-   «за неделю Иван ничего не делал» просто потому, что его записи не попали
+   «за неделю Инженер ничего не делал» просто потому, что его записи не попали
    в первую сотню.
 
    Третье — правка раскладки расшифрована поимённо: кто, когда и какую
@@ -28,11 +28,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
 const T0 = '2026-08-09T14:20:00.000Z';
 const ROWS = [
-  { src:'event', entity:'task', action:'rename', title:'Снять рилс', actor_id:'t1', actor_name:'Иван',
+  { src:'event', entity:'task', action:'rename', title:'Снять рилс', actor_id:'t1', actor_name:'Инженер',
     details:{ from:'Снять сторис', to:'Снять рилс' }, created_at:T0 },
-  { src:'task', entity:'task', action:'status', title:'Снять рилс', actor_id:'t1', actor_name:'Иван',
+  { src:'task', entity:'task', action:'status', title:'Снять рилс', actor_id:'t1', actor_name:'Инженер',
     details:{ from:'wait', to:'active' }, created_at:'2026-08-09T14:10:00.000Z' },
-  { src:'task', entity:'task', action:'create', title:'Снять рилс', actor_id:'t1', actor_name:'Иван',
+  { src:'task', entity:'task', action:'create', title:'Снять рилс', actor_id:'t1', actor_name:'Инженер',
     details:{ from:null, to:'wait' }, created_at:'2026-08-09T14:00:00.000Z' },
   { src:'event', entity:'task', action:'assign', title:'Снять рилс', actor_id:'u1', actor_name:'detroyd',
     details:{ from:'t1', to:'t2' }, created_at:'2026-08-09T13:50:00.000Z' },
@@ -44,13 +44,13 @@ const ROWS = [
     details:{ status:'wait' }, created_at:'2026-08-09T13:20:00.000Z' },
   { src:'event', entity:'stage', action:'delete', title:'АУДИТ', actor_id:'u1', actor_name:'detroyd',
     details:{ idx:2 }, created_at:'2026-08-09T13:10:00.000Z' },
-  { src:'event', entity:'report', action:'publish', title:'SMM · Июль', actor_id:'t2', actor_name:'Мадина',
+  { src:'event', entity:'report', action:'publish', title:'SMM · Июль', actor_id:'t2', actor_name:'Маркетолог',
     details:{ kind:'SMM' }, created_at:'2026-08-09T13:00:00.000Z' },
   { src:'event', entity:'document', action:'share', title:'Договор №1', actor_id:'u1', actor_name:'detroyd',
     details:{ kind:'contract' }, created_at:'2026-08-09T12:50:00.000Z' },
   { src:'event', entity:'document', action:'create', title:'ДОГОВОР docx', actor_id:'u1', actor_name:'detroyd',
     details:{ kind:'upload', uploaded:true }, created_at:'2026-08-09T12:40:00.000Z' },
-  { src:'event', entity:'content', action:'update', title:null, actor_id:'t2', actor_name:'Мадина',
+  { src:'event', entity:'content', action:'update', title:null, actor_id:'t2', actor_name:'Маркетолог',
     details:{ from:12, to:18 }, created_at:'2026-08-09T12:30:00.000Z' },
   { src:'event', entity:'approval', action:'decide', title:'Обложки', actor_id:null, actor_name:null,
     details:{ from:'sent', to:'rejected', comment:'поправьте шрифт' }, created_at:'2026-08-09T12:20:00.000Z' },
@@ -65,9 +65,9 @@ const ROWS = [
 ];
 /* Хвост, чтобы страница была полной и появилась кнопка «Показать ещё». */
 for (let i = 0; i < 55; i++) ROWS.push({ src:'task', entity:'task', action:'status', title:'Задача ' + i,
-  actor_id:'t2', actor_name:'Мадина', details:{ from:'active', to:'done' },
+  actor_id:'t2', actor_name:'Маркетолог', details:{ from:'active', to:'done' },
   created_at:new Date(Date.parse('2026-08-09T11:00:00.000Z') - i * 60000).toISOString() });
-ROWS.push({ src:'event', entity:'stage', action:'rename', title:'ПРОДАКШН', actor_id:'t1', actor_name:'Иван',
+ROWS.push({ src:'event', entity:'stage', action:'rename', title:'ПРОДАКШН', actor_id:'t1', actor_name:'Инженер',
   details:{ from:'СЪЁМКИ', to:'ПРОДАКШН' }, created_at:'2026-08-09T09:00:00.000Z' });
 
 const SETUP = (ROWS) => {
@@ -79,8 +79,8 @@ const SETUP = (ROWS) => {
   window.giEnsureStatus = async () => ({ status:'inactive' });
   window.ctBadge = () => ''; window.tLoadProjectWork = null; window.tLoadProjectToday = null;
   TEAM = [
-    { _id:'t1', name:'Иван',   role:'Дизайнер', dept:'Продакшн', color:'#E3B567', avatar:null },
-    { _id:'t2', name:'Мадина', role:'SMM',      dept:'Продакшн', color:'#37E6C8', avatar:null },
+    { _id:'t1', name:'Инженер',   role:'Дизайнер', dept:'Продакшн', color:'#E3B567', avatar:null },
+    { _id:'t2', name:'Маркетолог', role:'SMM',      dept:'Продакшн', color:'#37E6C8', avatar:null },
   ];
   PROJECTS = [{ id:'p1', name:'APOLO COFFEE', logo:'A', logoUrl:null, cat:'IT', svc:'SMM', pct:0,
     stages:'0 / 3', status:'active', mrr:0, cost:0, tg_chat_id:null, contacts:null, ui:null,
@@ -168,14 +168,14 @@ const SNAP = () => {
   const sub = (n) => A.подписи[A.тексты.findIndex(t => t.indexOf(n) === 0)] || '';
   ok('у переименования показано прежнее имя', /было: Снять сторис/.test(sub('Задача переименована')), sub('Задача переименована'));
   ok('у смены исполнителя — имена людей, а не их номера',
-    /Иван → Мадина/.test(sub('Исполнитель задачи изменён')), sub('Исполнитель задачи изменён'));
+    /Инженер → Маркетолог/.test(sub('Исполнитель задачи изменён')), sub('Исполнитель задачи изменён'));
   ok('у срока — даты, а не строка из базы',
     /12 авг/.test(sub('Срок задачи изменён')) && /15 авг/.test(sub('Срок задачи изменён')), sub('Срок задачи изменён'));
   ok('у переноса — названия этапов', /Брифинг → Продакшн/.test(sub('Задача перенесена')), sub('Задача перенесена'));
   ok('у контент-плана — сколько было публикаций и сколько стало',
     /12 → 18/.test(sub('Контент-план изменён')), sub('Контент-план изменён'));
   ok('у решения клиента — его комментарий', /поправьте шрифт/.test(sub('Клиент вернул')), sub('Клиент вернул'));
-  ok('автор подписан именем', /Иван/.test(sub('Задача переименована')), sub('Задача переименована'));
+  ok('автор подписан именем', /Инженер/.test(sub('Задача переименована')), sub('Задача переименована'));
   ok('а событие без автора названо системой', /Система/.test(sub('Клиент вернул')), sub('Клиент вернул'));
   ok('у каждой записи есть точное время', A.время.every(t => /\d{1,2}:\d{2}/.test(t)), A.время.slice(0,4));
 
@@ -189,7 +189,7 @@ const SNAP = () => {
   console.log('\n[F] правка вида расшифрована поимённо');
   const view = sub('Раскладка вкладок изменена');
   ok('видно, что закрыли для всех', /скрыл для всех: Реклама/.test(view), view);
-  ok('и кому именно закрыли разделы', /закрыл «Иван»/.test(view), view);
+  ok('и кому именно закрыли разделы', /закрыл «Инженер»/.test(view), view);
   ok('с названиями вкладок, а не ключами', /SMM отчёт/.test(view) && /Контент план/.test(view), view);
 
   console.log('\n[G] отбор уезжает на сервер, а не режет загруженное');
@@ -304,7 +304,7 @@ const SNAP = () => {
   const J5 = await page.evaluate(async () => {
     document.querySelector('#pev-root .pev-whob').click(); await new Promise(r => setTimeout(r, 60));
     const items = [...document.querySelectorAll('.cp-pop .pev-whoi')].map(e => e.querySelector('span:not(.act-who-av)').textContent.trim());
-    [...document.querySelectorAll('.cp-pop .pev-whoi')].find(e => /Иван/.test(e.textContent)).click();
+    [...document.querySelectorAll('.cp-pop .pev-whoi')].find(e => /Инженер/.test(e.textContent)).click();
     await new Promise(r => setTimeout(r, 250));
     const r = { items, меню: !!document.querySelector('.cp-pop'), кто: PROJECTS[0]._feed.actor, кнопка: document.querySelector('#pev-root .pev-whob').textContent.trim(), строк: window.__SNAP().строк };
     pevActor(''); await new Promise(res => setTimeout(res, 250));
@@ -321,8 +321,8 @@ const SNAP = () => {
   });
   ok('фокус на «Кто угодно» переживает обновление ленты — кнопка та же', J6.фокус && J6.тотЖе, J6);
   ok('меню «кто» открывается и закрывается той же кнопкой, aria-expanded честный', J6.открыто === 'true' && J6.закрыто === 'false' && !J6.меню, J6);
-  ok('«Кто угодно» — своё меню со всей командой', JSON.stringify(J5.items) === '["Кто угодно","Иван","Мадина"]', J5.items);
-  ok('выбор человека закрывает меню, подписывает кнопку и отбирает его действия', !J5.меню && J5.кто === 't1' && /Иван/.test(J5.кнопка) && J5.строк === 4, J5);
+  ok('«Кто угодно» — своё меню со всей командой', JSON.stringify(J5.items) === '["Кто угодно","Инженер","Маркетолог"]', J5.items);
+  ok('выбор человека закрывает меню, подписывает кнопку и отбирает его действия', !J5.меню && J5.кто === 't1' && /Инженер/.test(J5.кнопка) && J5.строк === 4, J5);
 
   const J7 = await page.evaluate(async () => {
     PROJECTS[0]._feed = null; renderPd(); await new Promise(r => setTimeout(r, 300));

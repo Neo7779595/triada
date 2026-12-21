@@ -22,7 +22,7 @@ const seed = () => {
     mk(2, 'Google <no-reply@accounts.google.com>', 'Оповещение системы безопасности', 'У приложения есть доступ', 0),
     mk(3, 'Vercel <n@vercel.com>', 'Weekly Usage Summary', 'Weekly Usage Summary', 0),
     mk(4, 'Dreamstime <blog@dreamstime.com>', 'Emotionally creative work', 'See our stories', 0, 1),
-    mk(5, 'Abdurauf Parpiyev <ap@gmail.com>', 'Запрос доступа к файлу', 'Предоставить доступ?', 1),
+    mk(5, 'Miranshah <ap@gmail.com>', 'Запрос доступа к файлу', 'Предоставить доступ?', 1),
   ];
   renderMail();
 };
