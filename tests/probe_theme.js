@@ -174,6 +174,20 @@ const URL = 'http://127.0.0.1:8897/index.html';
   await page.setViewportSize({ width: 1280, height: 800 });
   ok('светлая тема: во всех разделах, вкладках проекта и финансов, окнах и на телефоне нет нечитаемого текста и тёмных островов', Object.keys(AU).length === 0, AU);
 
+  console.log('[10] клиентский кабинет в светлой теме читаем');
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.evaluate(() => {
+    window.__me = { id: 'cl1', full_name: 'Нур-Ислам', role: 'client', agency_id: 'AG' }; window.tMe = () => window.__me; window.ME = window.__me; window.LIVE = false;
+    const q = { then: (r) => Promise.resolve({ data: [], error: null }).then(r) }; const ch = () => new Proxy(q, { get: (t, k) => k === 'then' ? t.then : () => ch() });
+    window.SB.from = () => ch(); window.SB.rpc = () => Promise.resolve({ data: null, error: null });
+    window.CLP = { id: 'p1', name: 'DeTroyd Smart', logo: 'D', logoUrl: null, cl_hidden: [] }; window.PROJECTS = [window.CLP];
+    document.getElementById('page-login').classList.add('hidden'); document.getElementById('app-cl').classList.add('on'); });
+  const CA = {};
+  for (const m of ['overview', 'stages', 'reports', 'updates', 'passport', 'documents', 'content', 'board']) {
+    await page.evaluate(m => { try { clNav(m); } catch (e) {} }, m); await page.waitForTimeout(500);
+    const r = await page.evaluate(auditDom, {}); if (r.text.length || r.islands.length) CA[m] = r.text.map(x => x.ratio + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»').concat(r.islands.map(x => 'остров ' + x.el)).slice(0, 4); }
+  ok('клиентский кабинет: 8 разделов без нечитаемого текста и тёмных островов', Object.keys(CA).length === 0, CA);
+
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();

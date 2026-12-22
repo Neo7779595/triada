@@ -68,6 +68,18 @@ const PORT = process.argv[2] || '8899', THEME = process.argv[3] === 'dark' ? 'da
     /* узкий экран — телефон */
     await page.setViewportSize({ width: 390, height: 844 });
     for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(800); await shot('телефон · ' + m); }
+    /* клиентский кабинет: свой вход, данных нет — проверяем каркас, меню и пустые состояния */
+    await page.setViewportSize({ width: 1440, height: 2000 });
+    await page.goto(`http://127.0.0.1:${PORT}/index.html?theme=${THEME}`, { waitUntil: 'load' }); await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      window.__me = { id: 'cl1', full_name: 'Нур-Ислам', role: 'client', agency_id: 'AG' }; window.tMe = () => window.__me; window.ME = window.__me; window.LIVE = false;
+      const q = { then: (r) => Promise.resolve({ data: [], error: null }).then(r) }; const ch = () => new Proxy(q, { get: (t, k) => k === 'then' ? t.then : () => ch() });
+      window.SB.from = () => ch(); window.SB.rpc = () => Promise.resolve({ data: null, error: null });
+      window.CLP = { id: 'p1', name: 'DeTroyd Smart', logo: 'D', logoUrl: null, cl_hidden: [] }; window.PROJECTS = [window.CLP];
+      document.getElementById('page-login').classList.add('hidden'); document.getElementById('app-cl').classList.add('on'); });
+    for (const m of ['overview', 'stages', 'reports', 'updates', 'passport', 'documents', 'content', 'board']) {
+      const e = await page.evaluate(m => { try { clNav(m); return null; } catch (x) { return String(x).slice(0, 100); } }, m); await page.waitForTimeout(700);
+      R.screens['клиент · ' + m] = e ? { err: e } : await page.evaluate(auditDom, {}); }
     R.errs = errs.slice(0, 8);
   } finally { await b.close(); }
   fs.writeFileSync(`/tmp/theme-audit-${THEME}.json`, JSON.stringify(R, null, 1));
