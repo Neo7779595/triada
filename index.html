@@ -7641,18 +7641,21 @@ button.pd-time:active{transform:translateY(1px)}
 .cdoc-read{background:#eef0f2}
 @media(prefers-reduced-motion:reduce){.cdoc-sk{animation:none}}
 /* листы PDF на телефоне */
-@media(max-width:768px){.cdocv:has(.cdoc-read) .cdocv-body{flex:1;min-height:0;max-height:none;overflow:hidden;padding-bottom:16px}.cdocv-xl .cdoc-read{height:100%}
-.cdocv:has(.cdoc-read){display:flex;flex-direction:column;height:calc(100dvh - 24px);max-height:none;overflow:hidden}}
-.cdocv:has(.clpg){display:flex;flex-direction:column;height:calc(100dvh - 24px);max-height:none;overflow:hidden}
-.cdocv .cdocv-body.clpg-on{flex:1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* Окно во всю высоту экрана: класс ставит код — старые iPhone не знают :has(), а без высоты рисовались бы сразу все листы. */
+#ov-pd2 .modal.cdocv-tall{display:flex;flex-direction:column;height:calc(100vh - 96px);height:calc(100dvh - 96px);max-height:none;overflow:hidden}
+.cdocv-tall .cdocv-body{flex:1;min-height:0;max-height:none}
+.cdocv-tall .cdoc-read{height:100%}
+.cdocv-body.clpg-on{overflow:auto;overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(max-height:500px){#ov-pd2:has(.cdocv-tall){padding:8px 20px}#ov-pd2 .modal.cdocv-tall{height:calc(100vh - 16px);height:calc(100dvh - 16px)}}
+@media(max-width:768px){#ov-pd2 .modal.cdocv-tall{height:calc(100vh - 24px);height:calc(100dvh - 24px)}.cdocv-tall .cdocv-body:not(.clpg-on){overflow:hidden;padding-bottom:16px}}
 .clpg{display:grid;gap:10px;width:100%}
 .clpg.big{width:160%}
-.clpg-p{background:#fff;border-radius:6px;overflow:hidden}
+.clpg-p{background:#fff;border-radius:var(--r-xs);overflow:hidden}
 .clpg-p canvas{display:block;width:100%;height:100%}
 .clpg-p .cdoc-note{color:#444}
 .clpg-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
-.clpg-n{font-size:14px;color:var(--txt-2);font-variant-numeric:tabular-nums}
-.clpg-z{height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--bg-3);color:var(--txt);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.clpg-n{font-size:var(--fs-3);color:var(--txt-2);font-variant-numeric:tabular-nums}
+.clpg-z{height:44px;padding:0 18px;border:0;border-radius:var(--r-md);background:var(--bg-3);color:var(--txt);font:inherit;font-size:var(--fs-3);font-weight:600;cursor:pointer}
 @media(max-width:768px){.cdoc-grid{grid-template-columns:1fr}.cdoc-hero{padding:15px}.cdoc-hero h2{font-size:17px}.cdocv-body{padding:10px}}
 .pd-newbtn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(0,0,0,.05)),var(--accent);color:var(--accent-ink);font-weight:600;font-size:14px;letter-spacing:.01em;border:0;border-radius:9px;padding:9px 16px;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 0 rgba(0,0,0,.18),0 6px 18px -8px rgba(55,230,200,.55);transition:transform .16s var(--ease),box-shadow .16s var(--ease),filter .16s var(--ease)}
 .pd-newbtn:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 1px 0 rgb(var(--sh-rgb) / calc(.2 * var(--sh-k))),0 10px 26px -8px rgb(var(--accent-rgb) / .7);filter:saturate(1.04)}
@@ -31509,7 +31512,7 @@ function _drGrid(){
 }
 function pd2Close(){const ov=document.getElementById('ov-pd2');const _prsWin=!!ov.querySelector('.prs-viewer');ov.classList.remove('on','ov-plan');ov.innerHTML='';
   if(typeof clPgDrop==='function') clPgDrop();
-  if(typeof CLDOC!=='undefined') CLDOC.open=null;   /* окно закрыли — поздний ответ рисовать некуда */
+  if(typeof CLDOC!=='undefined') { CLDOC.open=null; CLDOC.seq++; }   /* окно закрыли — поздний ответ рисовать некуда */
   /* плеер PDF из окна: освобождаем документ сразу, а не до следующего открытия */
   if(_prsWin && typeof PRS_VIEW!=='undefined'){ PRS_VIEW.open=(PRS_VIEW.open|0)+1; if(PRS_VIEW.deck && !PRS_VIEW.deck.el.isConnected) prsDeckDrop(); }}
 
@@ -43234,7 +43237,7 @@ function cmdkIndex(cab){
     // Модули
     Object.entries(AG_MODULES).filter(([k])=>agCanView(k)).forEach(([k,l])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:'Агентский кабинет',badge:l[0],kind:'module',prio:4,run:()=>agNav(k)}));
   } else if(cab==='cl'){
-    [['overview','Обзор','Сводка по проекту'],['stages','Этапы','Прогресс этапов'],['reports','Отчёты','SMM и рекламные отчёты'],['content','Контент-план','График публикаций'],['brief','Бриф','Анкета проекта'],['updates','Обновления','Лента активности']].forEach(([k,l,d])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:d,badge:l[0],kind:'module',run:()=>clNav(k)}));
+    [['overview','Обзор','Сводка по проекту'],['stages','Этапы','Прогресс этапов'],['reports','Отчёты','Отчёты по проекту'],['content','Контент-план','График публикаций'],['brief','Бриф','Анкета проекта'],['updates','Обновления','Лента активности']].forEach(([k,l,d])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:d,badge:l[0],kind:'module',run:()=>clNav(k)}));
   }
   return L;
 }
@@ -67672,7 +67675,7 @@ window.clOpenReport=function(id){
    Клиент видит только те договоры и акты, которые агентство ему открыло,
    и только как PDF-снимок: сам файл лежит в закрытой папке на Диске
    агентства, наружу уходит копия страниц. Изменить её нельзя. */
-const CLDOC = { cache:{}, open:null };
+const CLDOC = { cache:{}, open:null, seq:0 };   /* seq — номер открытия окна, общий с окном сценария: поздний ответ чужого окна не рисуется */
 const _clDocKind = k => ({contract:'Договор', act:'Акт', invoice:'Счёт', upload:'Файл'}[k] || 'Документ');
 const _clDocIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M9 13h6M9 17h4"/></svg>';
 const _clCalIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
@@ -67825,6 +67828,7 @@ function _clShowDoc(view, title){
   f.setAttribute('title', String(title||'Документ'));
   f.srcdoc=view;
   v.appendChild(f);
+  if(window.innerWidth<=768) v.closest('.modal').classList.add('cdocv-tall');
 }
 
 function renderClDocs(){
@@ -67907,7 +67911,10 @@ function renderClBoard(){
    тип объекта задаёт загрузивший, и HTML или SVG «под видом PDF» в рамке с адреса кабинета выполнил бы свой код
    в чужой сессии. Переупакованный blob с типом PDF откроется как сломанный PDF, а не как страница. */
 function _clTyped(blob, mime){ try{ return new Blob([blob], { type: mime||'application/octet-stream' }); }catch(_e){ return blob; } }
-function _clDocRelease(){ const c=CLDOC.cache; Object.keys(c).forEach(k=>{ try{ URL.revokeObjectURL(c[k].url); }catch(_e){} }); CLDOC.cache={}; }
+function _clDocRelease(){
+  clPgDrop(); CLDOC.seq++;
+  [CLDOC,CLCPDOC].forEach(D=>{ const c=D.cache; Object.keys(c).forEach(k=>{ try{ URL.revokeObjectURL(c[k].url); }catch(_e){} }); D.cache={}; });
+}
 
 function _clDocShell(d){
   /* Договоры и акты читаются в том же крупном окне, что и сценарии:
@@ -67943,7 +67950,8 @@ function _clDocShell(d){
    рисуем сами, той же библиотекой, что презентации. Рисуются только листы рядом с экраном: память под холсты у
    телефонов маленькая. Не вышло — остаётся кнопка «Открыть» системным просмотрщиком. */
 const CLPG = { n:0, cur:null };
-function clPgWant(){ return window.innerWidth<=768 || matchMedia('(hover:none) and (pointer:coarse)').matches; }
+const CLPG_MAX = 300;                       /* число листов пишет сам файл: подделанное повесило бы вкладку */
+function clPgWant(){ return window.innerWidth<=768 || matchMedia('(pointer:coarse)').matches; }
 function clPgDrop(){
   const c=CLPG.cur; CLPG.cur=null; CLPG.n++;
   if(!c) return;
@@ -67951,45 +67959,56 @@ function clPgDrop(){
   if(c.ro) c.ro.disconnect();
   if(c.job) try{ c.job.cancel(); }catch(_e){}
   c.pages.forEach(p => prsZap(p.cv));
+  if(c.bar) c.bar.remove();
+  if(c.v){ c.v.classList.remove('clpg-on'); c.v.closest('.modal').classList.remove('cdocv-tall'); }
   try{ c.task.destroy(); }catch(_e){}
 }
+function clPgLate(ms){ let t; const p=new Promise((_,rej)=>{ t=setTimeout(()=>rej(new Error('timeout')), ms); }); p.catch(()=>{}); return { p, off:()=>clearTimeout(t) }; }
 async function clPgShow(url, openBtn){
   clPgDrop();
   const my=CLPG.n, v=document.getElementById('cdoc-view'); if(!v) return;
-  const alive=()=>CLPG.n===my && v.isConnected;
-  let doc, first, timer;
+  const alive=()=>CLPG.n===my && v.isConnected, late=clPgLate(30000);
+  let doc, first;
   try{
-    const late=new Promise((_,rej)=>{ timer=setTimeout(()=>rej(new Error('timeout')), 30000); });
-    const lib=await Promise.race([prsPdfLib(), late]);
+    const lib=await Promise.race([prsPdfLib(), late.p]);
     if(!alive()) return;
     const task=lib.getDocument({ url, isEvalSupported:false });
     CLPG.cur={ task, pages:[] };
-    doc=await Promise.race([task.promise, late]);
-    first=(await doc.getPage(1)).getViewport({ scale:1 });
+    doc=await Promise.race([task.promise, late.p]);
+    first=(await Promise.race([doc.getPage(1), late.p])).getViewport({ scale:1 });
   }catch(e){
     if(alive()){ clPgDrop(); v.innerHTML=`<div class="cdoc-note">Не получилось показать документ здесь.<div style="margin-top:14px">${openBtn}</div></div>`; }
     return;
-  }finally{ clearTimeout(timer); }
+  }finally{ late.off(); }
   if(!alive()) return;
-  const n=doc.numPages, c=CLPG.cur;
-  v.classList.add('clpg-on');
-  v.innerHTML=`<div class="clpg">${Array.from({ length:n },(_,i)=>`<div class="clpg-p" role="img" aria-label="Страница ${i+1} из ${n}" style="aspect-ratio:${first.width}/${first.height}"></div>`).join('')}</div>`;
-  v.insertAdjacentHTML('afterend',`<div class="clpg-bar"><span class="clpg-n" aria-live="polite">1 из ${n}</span><button type="button" class="clpg-z" aria-pressed="false" onclick="clPgZoom()">Крупнее</button></div>`);
-  c.v=v; c.doc=doc;
+  const all=doc.numPages, n=Math.min(all,CLPG_MAX), c=CLPG.cur;
+  v.classList.add('clpg-on'); v.closest('.modal').classList.add('cdocv-tall');
+  v.innerHTML=`<div class="clpg">${Array.from({ length:n },(_,i)=>`<div class="clpg-p" role="img" aria-label="Страница ${i+1} из ${all}" style="aspect-ratio:${first.width}/${first.height}"></div>`).join('')}${all>n?`<div class="cdoc-note">Показаны первые ${n} страниц. Остальные — в файле.<div style="margin-top:14px">${openBtn}</div></div>`:''}</div>`;
+  v.insertAdjacentHTML('afterend',`<div class="clpg-bar"><span class="clpg-n">1 из ${all}</span><button type="button" class="clpg-z" aria-pressed="false" onclick="clPgZoom()">Крупнее</button></div>`);
+  c.v=v; c.bar=v.nextElementSibling; c.doc=doc; c.pos={ i:0, k:0 };
   c.pages=[...v.querySelectorAll('.clpg-p')].map((el,i)=>({ el, i, near:false, w:0, cv:null, bad:false }));
+  const list=v.firstElementChild; c.w=list.clientWidth;
   c.io=new IntersectionObserver(es=>{
     es.forEach(e=>{ const p=c.pages[+e.target.dataset.i]; p.near=e.isIntersecting; if(!p.near && p.cv){ prsZap(p.cv); p.cv.remove(); p.cv=null; p.w=0; } });
     clPgDraw(c);
   },{ root:v, rootMargin:'60% 0px' });
   c.pages.forEach(p=>{ p.el.dataset.i=p.i; c.io.observe(p.el); });
-  c.ro=new ResizeObserver(()=>clPgDraw(c)); c.ro.observe(v.firstElementChild);
-  v.addEventListener('scroll',()=>{
-    if(CLPG.cur!==c) return;
-    const y=v.getBoundingClientRect().top+v.clientHeight/2;
-    let k=0; c.pages.forEach(p=>{ if(p.el.getBoundingClientRect().top<=y) k=p.i; });
-    const t=v.parentElement.querySelector('.clpg-n'), s=(k+1)+' из '+n;
-    if(t && t.textContent!==s) t.textContent=s;
-  },{ passive:true });
+  /* Повернули телефон — листы стали другой ширины; человек остаётся на том же месте документа. */
+  c.ro=new ResizeObserver(()=>{ if(CLPG.cur!==c || list.clientWidth===c.w) return; c.w=list.clientWidth; clPgGo(c); clPgDraw(c); }); c.ro.observe(list);
+  v.addEventListener('scroll',()=>{ if(CLPG.cur===c && list.clientWidth===c.w) clPgMark(c); },{ passive:true });
+}
+/* Где сейчас середина экрана: номер листа и доля его высоты. */
+function clPgMark(c){
+  const y=c.v.getBoundingClientRect().top+c.v.clientHeight/2;
+  let p=c.pages[0], q=p.el.getBoundingClientRect();
+  for(const x of c.pages){ const b=x.el.getBoundingClientRect(); if(b.top>y) break; p=x; q=b; }
+  c.pos={ i:p.i, k:Math.max(0,Math.min(1,(y-q.top)/q.height)) };
+  const t=c.bar.querySelector('.clpg-n'), s=(p.i+1)+' из '+c.doc.numPages;
+  if(t.textContent!==s) t.textContent=s;
+}
+function clPgGo(c){
+  const b=c.pages[c.pos.i].el.getBoundingClientRect(), top=c.v.getBoundingClientRect().top;
+  c.v.scrollTop+=b.top-top+b.height*c.pos.k-c.v.clientHeight/2;
 }
 /* По одному листу за раз; готовый лист заменяет прежний целиком, без белой вспышки. */
 async function clPgDraw(c){
@@ -68011,7 +68030,8 @@ async function clPgDraw(c){
         cv.width=Math.round(vp.width); cv.height=Math.round(vp.height);
         p.el.style.aspectRatio=a.width+'/'+a.height;
         c.job=pg.render({ canvasContext:cv.getContext('2d'), viewport:vp });
-        await c.job.promise;
+        const late=clPgLate(30000);
+        try{ await Promise.race([c.job.promise, late.p]); }catch(e){ try{ c.job.cancel(); }catch(_e){} throw e; }finally{ late.off(); }
         if(CLPG.cur!==c || !p.near){ prsZap(cv); continue; }
         if(p.cv){ prsZap(p.cv); p.cv.remove(); }
         p.el.appendChild(cv); p.cv=cv; p.w=want;
@@ -68026,10 +68046,11 @@ async function clPgDraw(c){
 /* Договор мелкий: «Крупнее» растягивает листы в 1,6 раза и отводит пустое левое поле; место на странице остаётся перед глазами. */
 function clPgZoom(){
   const c=CLPG.cur; if(!c || !c.v) return;
-  const v=c.v, el=v.firstElementChild, b=v.parentElement.querySelector('.clpg-z');
-  const h0=el.offsetHeight, mid=v.scrollTop+v.clientHeight/2, on=el.classList.toggle('big');
+  const v=c.v, el=v.firstElementChild, b=c.bar.querySelector('.clpg-z');
+  clPgMark(c);
+  const on=el.classList.toggle('big');
   b.textContent=on?'Мельче':'Крупнее'; b.setAttribute('aria-pressed',on);
-  v.scrollTop=mid*el.offsetHeight/h0-v.clientHeight/2; v.scrollLeft=on?el.offsetWidth*.08:0;
+  c.w=el.clientWidth; clPgGo(c); v.scrollLeft=on?el.offsetWidth*.08:0; clPgDraw(c);
 }
 
 /* src — открытие из кабинета агентства: свой документ и свой способ достать файл (там нет функции doc-file,
@@ -68040,20 +68061,21 @@ async function clDocOpen(id, src){
   const again=(src&&src.again)||'clDocOpen';
   /* Метка «что открыто сейчас» вместо флага занятости: если человек закрыл окно
      или выбрал другой документ, поздний ответ просто не попадёт на экран. */
-  CLDOC.open=id;
   pd2Open(_clDocShell(d));
+  CLDOC.open=id;
+  const my=++CLDOC.seq, cache=CLDOC.cache, mine=()=>CLDOC.seq===my;   /* вышли из кабинета — поздний файл ляжет в брошенный запас, а не следующему */
 
   /* Загруженный файл и собранный документ приходят разными путями, но клиенту
      об этом знать незачем: окно, кнопка и поведение одни и те же. */
   const own=!!d.mime || !!src;                       /* у агентства — всегда загруженный файл (собранные идут в Google) */
-  const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
+  const show=(html)=>{ const v=mine()&&document.getElementById('cdoc-view'); if(v) v.innerHTML=html; }
   const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="${again}('${_ddJ(id)}')">Попробовать снова</button></div>`:''}</div>`);
 
   try{
-    let hit=CLDOC.cache[id];
+    let hit=cache[id];
     if(!hit && src){
       hit = await Promise.race([ src.fetch(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), 60000)) ]);
-      CLDOC.cache[id]=hit;
+      cache[id]=hit;
     }
     if(!hit){
       /* Ждём не бесконечно: если сервер задумался, честно скажем об этом,
@@ -68086,9 +68108,9 @@ async function clDocOpen(id, src){
         hit={ url:URL.createObjectURL(new Blob([arr],{type:'application/pdf'})), mime:'application/pdf',
               name:(d.title||'Документ').replace(/[\\/:*?"<>|]/g,'-')+'.pdf' };
       }
-      CLDOC.cache[id]=hit;
+      cache[id]=hit;
     }
-    if(CLDOC.open!==id) return;                       // окно уже закрыли или открыли другое
+    if(!mine()) return;                       // окно уже закрыли или открыли другое
 
     const dlIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>';
     /* Показываем по типу файла. PDF читается прямо в окне, картинка целиком,
@@ -68096,7 +68118,7 @@ async function clDocOpen(id, src){
        нельзя — архив, презентацию, старый .doc — честно предлагаем скачать:
        рамка с ними внутри всё равно осталась бы белым прямоугольником. */
     const kind=hit.kind||(hit.kind=_clViewKind(hit.mime));
-    const скачать=(текст)=>show(`<div class="cdoc-note">${escH(текст)}<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}')">${dlIcon}Скачать файл</button></div></div>`);
+    const скачать=(текст)=>show(`<div class="cdoc-note">${escH(текст)}<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${_ddJ(id)}')">${dlIcon}Скачать файл</button></div></div>`);
     if(kind==='pdf'){
       if(clPgWant()) clPgShow(hit.url, `<button class="cdoc-dl" onclick="clDocSave('${_ddJ(id)}',1)">Открыть документ</button>`);
       else show(`<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(d.title||'Документ')}"></iframe>`);
@@ -68109,7 +68131,7 @@ async function clDocOpen(id, src){
         hit.view = r && r.html ? _clDocPage(r.html) : null;
         hit.why  = (r && r.err) || null;
       }
-      if(CLDOC.open!==id) return;
+      if(!mine()) return;
       if(hit.view) _clShowDoc(hit.view, d.title);
       else скачать(hit.why==='lib'
         ? 'Просмотрщик не загрузился — похоже, сеть его не пропустила. Файл можно скачать и открыть у себя.'
@@ -68120,7 +68142,7 @@ async function clDocOpen(id, src){
     const act=document.getElementById('cdoc-act');
     /* Кнопка, а не ссылка: у ссылок в кабинете свои состояния наведения,
        и на белом фоне текст пропадал. Скачивание запускаем сами. */
-    if(act) act.innerHTML=`<button class="cdoc-dl" onclick="clDocSave('${id}')">${dlIcon}Скачать</button>`
+    if(act) act.innerHTML=`<button class="cdoc-dl" onclick="clDocSave('${_ddJ(id)}')">${dlIcon}Скачать</button>`
       +`<button class="tg-x" onclick="pd2Close()">×</button>`;
   }catch(e){
     const msg=String((e&&e.message)||e);
@@ -68146,7 +68168,7 @@ window.renderClDocs=renderClDocs; window.clDocOpen=clDocOpen; window.clDocSave=c
    и листать его в маленьком окне неудобно. Живой документ Google клиенту
    не показываем — доступа к Диску у него нет и не должно быть, поэтому
    собираем PDF-снимок на стороне сервера. */
-const CLCPDOC={ cache:{}, open:null };
+const CLCPDOC={ cache:{} };
 function _clCpDocShell(title){
   return `<div class="modal glass cdocv cdocv-xl">
     <div class="cdocv-head">
@@ -68169,12 +68191,12 @@ async function clCpDoc(el){
   const fileId=el&&el.getAttribute?el.getAttribute('data-file'):String(el||'');
   if(!fileId) return;
   const title=(el&&el.getAttribute&&el.getAttribute('data-topic'))||'Сценарий публикации';
-  CLCPDOC.open=fileId;
   pd2Open(_clCpDocShell(title));
-  const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
+  const my=++CLDOC.seq, cache=CLCPDOC.cache, mine=()=>CLDOC.seq===my;
+  const show=(html)=>{ const v=mine()&&document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
   const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="clCpDoc('${_ddJ(fileId)}')">Попробовать снова</button></div>`:''}</div>`);
   try{
-    let hit=CLCPDOC.cache[fileId];
+    let hit=cache[fileId];
     if(!hit){
       const answer = await Promise.race([
         _giFetch('google-docs', { action:'script_pdf' }, { file_id:fileId, project_id:P.id }),
@@ -68188,9 +68210,9 @@ async function clCpDoc(el){
       for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
       hit={ url:URL.createObjectURL(new Blob([arr],{type:'application/pdf'})),
             name:String(title).replace(/[\\/:*?"<>|]/g,'-')+'.pdf' };
-      CLCPDOC.cache[fileId]=hit;
+      cache[fileId]=hit;
     }
-    if(CLCPDOC.open!==fileId) return;
+    if(!mine()) return;
     const dlIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>';
     if(clPgWant()) clPgShow(hit.url, `<button class="cdoc-dl" onclick="clCpDocSave('${_ddJ(fileId)}',1)">Открыть сценарий</button>`);
     else show(`<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(title)}"></iframe>`);
@@ -74798,7 +74820,7 @@ window.tReportAdd = async (projectId,row) => {
   if(_had){ const _i=_p._reports.indexOf(_tmp);                                       // подмена временного отчёта реальной строкой
     if(data){ if(_i>=0)_p._reports[_i]=data; else if(!_p._reports.some(x=>x.id===data.id))_p._reports.unshift(data); } else if(_i>=0)_p._reports.splice(_i,1);
     _pkRerender(); }
-  tgNotify(projectId,'report_published',{title: (row&&row.title) || (row&&row.kind==='SMM'?'SMM отчёт':'Facebook Ads отчёт'), link:location.origin+'/?p='+projectId+'&t='+((row&&row.kind==='SMM')?'smm':'reports')});
+  tgNotify(projectId,'report_published',{title: prsClRepTitle(row), link:location.origin+'/?p='+projectId+'&t='+((row&&row.kind==='SMM')?'smm':'reports')});
   toast('Отчёт опубликован'); if(!_had){ await _pwReload(projectId); if(typeof renderPd==='function') renderPd(); }
   return data||null; } catch(e){
     if(_had){ const _i=_p._reports.indexOf(_tmp); if(_i>=0)_p._reports.splice(_i,1); _pkRerender(); }           // откат
