@@ -31,7 +31,13 @@ function auditDom(opts) {
      раскладываем на его цвета и берём худший случай; картинку посчитать нельзя. */
   const stops = (img) => (img.match(/rgba?\([^)]+\)|oklab\([^)]+\)|color\([^)]+\)/g) || []).map(x => /^rgb/.test(x) ? parse(x) : null);
   const bgUnder = (el) => { const layers = []; let img = false, grads = null;
-    for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); const bi = s.backgroundImage || 'none';
+    for (let e = el; e; e = e.parentElement) {
+      /* подложка-стекло на ::before/::after во весь блок (так рисуются окна .modal.glass) — слой над фоном самого блока */
+      if (e !== el) for (const pe of ['::after', '::before']) { const q = getComputedStyle(e, pe);
+        if (q.content === 'none' || q.position !== 'absolute' || parseFloat(q.width) < e.clientWidth * .9 || parseFloat(q.height) < e.clientHeight * .9 || +q.zIndex > 0) continue;
+        const qb = q.backgroundImage || 'none'; if (qb !== 'none' && !grads && !/url\(/.test(qb)) { const st = stops(qb); if (!st.some(x => !x)) grads = { at: layers.length, st }; }
+        const qc = parse(q.backgroundColor); if (qc && qc.a > 0) layers.push(qc); }
+      const s = getComputedStyle(e); const bi = s.backgroundImage || 'none';
       if (bi !== 'none') { if (/url\(/.test(bi)) img = true; else if (!grads) { const st = stops(bi); if (st.some(x => !x)) img = true; else grads = { at: layers.length, st }; } }
       const c = parse(s.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
     let base = parse(getComputedStyle(document.documentElement).backgroundColor); if (!base || base.a < 1) base = parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };

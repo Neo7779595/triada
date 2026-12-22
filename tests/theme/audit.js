@@ -37,14 +37,37 @@ const PORT = process.argv[2] || '8899', THEME = process.argv[3] === 'dark' ? 'da
       await page.waitForTimeout(900);
       R.screens['раздел ' + m] = err ? { err } : await page.evaluate(auditDom, {});
     }
+    /* закрыть всё, что открыто: окна, панели, всплывающие списки */
+    const closeAll = () => page.evaluate(() => { try { if (typeof pd2Close === 'function') pd2Close(); } catch (e) {}
+      document.querySelectorAll('.ov.on,.ov.show,[id^="ov-"].on').forEach(o => o.classList.remove('on', 'show'));
+      try { if (typeof _closePops === 'function') _closePops(); } catch (e) {} });
+    const shot = async (name) => { R.screens[name] = await page.evaluate(auditDom, {}); };
+    /* вкладки раздела: role="tab" и вкладки карточки проекта */
+    const tabs = async (prefix) => { const n = await page.evaluate(() => document.querySelectorAll('[role="tab"]:not([aria-selected="true"]),[onclick^="pdTab("]').length);
+      for (let i = 0; i < n; i++) { const lbl = await page.evaluate((i) => { const b = document.querySelectorAll('[role="tab"]:not([aria-selected="true"]),[onclick^="pdTab("]')[i];
+          if (!b || !b.offsetParent) return null; const t = (b.textContent || '').trim().slice(0, 24); try { b.click(); } catch (e) {} return t; }, i);
+        if (!lbl) continue; await page.waitForTimeout(700); await shot(prefix + ' · ' + lbl); } };
+    for (const m of ['finance', 'kpi', 'team', 'content', 'calendar']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(800); await tabs('раздел ' + m); }
     await page.evaluate(() => agNav('projects')); await page.waitForTimeout(600);
     const pj = await page.evaluate(() => { try { openProject(0); return null; } catch (e) { return String(e).slice(0, 120); } });
     await page.waitForTimeout(900);
-    R.screens['карточка проекта'] = pj ? { err: pj } : await page.evaluate(auditDom, {});
-    await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-    const ck = await page.evaluate(() => { try { _clk3Open(); return null; } catch (e) { return String(e).slice(0, 120); } });
-    await page.waitForTimeout(900);
-    R.screens['окно часов'] = ck ? { err: ck } : await page.evaluate(auditDom, {});
+    if (pj) R.screens['карточка проекта'] = { err: pj }; else { await shot('карточка проекта'); await tabs('карточка проекта'); }
+    await closeAll(); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+    /* окна, которые открываются без параметров */
+    const MODALS = ['_clk3Open', 'openNewProject', 'openTemplatesSettings', 'openFinCatalog', 'openTplModal', 'openLb', 'cmdkOpen', 'ntfOpen', 'myProfileOpen',
+      'quickTaskOpen', 'opTwOpen', 'opColsOpen', 'openDrawer', 'agOpenLearning', '_hkModalOpen', 'finAccOpen', 'finCatOpen', 'finDistOpen', 'finEcoOpen', 'finLogOpen',
+      'finNextOpen', 'kpiOpenNewPeriodForm', 'kpiOpenNewRisk', 'openCyclesModal', 'openTeamCompose', 'pkStatsOpen', 'gaOpen', 'grOpen', 'mkOpen', 'abOpen', 'ovOpen'];
+    for (const f of MODALS) {
+      await page.evaluate(() => agNav('projects')); await page.waitForTimeout(300);
+      const e = await page.evaluate(async (f) => { if (typeof window[f] !== 'function') return 'нет функции'; try { await window[f](); return null; } catch (x) { return String(x).slice(0, 100); } }, f);
+      await page.waitForTimeout(800);
+      if (e === 'нет функции') continue;
+      R.screens['окно ' + f] = e ? { err: e } : await page.evaluate(auditDom, {});
+      await closeAll(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    }
+    /* узкий экран — телефон */
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(800); await shot('телефон · ' + m); }
     R.errs = errs.slice(0, 8);
   } finally { await b.close(); }
   fs.writeFileSync(`/tmp/theme-audit-${THEME}.json`, JSON.stringify(R, null, 1));
