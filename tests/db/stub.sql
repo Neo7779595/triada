@@ -703,3 +703,34 @@ alter table public.agencies add column if not exists is_own boolean default fals
   add column if not exists accent text;
 alter table public.profiles add column if not exists created_at timestamptz default now(),
   add column if not exists last_seen_at timestamptz;
+
+-- ── Служебные функции (миграция 20261222190000_service_only_functions) ──
+-- subscription_sweep — тело как в боевой базе (tg_owner_chat в заглушке text, отсюда ::bigint); seed_academy_guides — с одним гайдом вместо academy_guides().
+alter table public.tools add column if not exists category text, add column if not exists kind text,
+  add column if not exists url text, add column if not exists created_at timestamptz default now();
+create or replace function public.subscription_sweep(p_grace integer default 3)
+returns table(agency_id uuid, chat_id bigint, kind text, days integer, paid_until date, threshold text)
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+begin
+  update public.agencies a set status = 'suspended'
+   where a.paid_until is not null and a.status <> 'suspended' and a.paid_until + p_grace < current_date;
+  return query
+  select a.id, a.tg_owner_chat::bigint,
+    (case when (a.paid_until - current_date) > 0 then 'soon' when (a.paid_until - current_date) = 0 then 'today' else 'grace' end)::text,
+    (a.paid_until - current_date)::int, a.paid_until,
+    (case (a.paid_until - current_date) when 7 then 'D-7' when 3 then 'D-3' when 1 then 'D-1' when 0 then 'D0'
+      else 'G' || (current_date - a.paid_until)::text end)::text
+  from public.agencies a
+  where a.paid_until is not null and a.tg_owner_chat is not null and a.status <> 'suspended'
+    and ((a.paid_until - current_date) in (7, 3, 1, 0) or ((a.paid_until - current_date) between (-p_grace) and -1));
+end $$;
+create or replace function public.seed_academy_guides(p_agency uuid) returns integer
+language plpgsql security definer set search_path to 'public' as $$
+declare n int;
+begin
+  insert into public.tools (agency_id, category, name, kind, url)
+  select p_agency, 'Академия', 'Старт', 'Гайд', '/guides/start.html'
+  where not exists (select 1 from public.tools t where t.agency_id = p_agency and t.url = '/guides/start.html');
+  get diagnostics n = row_count;
+  return n;
+end $$;
