@@ -7568,6 +7568,68 @@ button.pd-time:active{transform:translateY(1px)}
 .pd-bd-sw.busy{opacity:.5;pointer-events:none}
 .pd-bdwrap iframe{flex:1 1 auto;width:100%;min-height:0;border:0;display:block}
 @media(max-width:820px){.pd-bdbar{padding:10px 16px;gap:10px}}
+/* ═══ Документы и PDF проекта · карточки ═══
+   Документы («Документы») и PDF («Стратегии», «SMM отчёт», паспорт) — сеткой карточек, а не строками во всю ширину:
+   на широком экране строка растягивалась на 1800 px, а глаз бегал от названия к кнопкам через пустоту.
+   Карточка: цветная полоса вида сверху, значок с форматом файла, название до двух строк, сведения, внизу — состояние
+   «клиенту» и кнопки. При входе во вкладку появляются каскадом (тот же признак входа, что у всего окна: .pd-inner без
+   .norise), при перерисовке внутри вкладки — нажали «глаз», пришли данные — не двигаются. При наведении поднимаются и
+   подсвечиваются цветом своего вида. */
+@keyframes pcardIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+#pd-body .pdoc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+#pd-body .pdoc-card{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic vis" "b b" "act act";
+  align-items:start;align-content:start;gap:14px 12px;padding:18px 18px 12px;border-radius:var(--r-lg);border:1px solid var(--line);
+  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--k,var(--accent)) 9%,transparent),transparent 60%),var(--bg-1);
+  transition:transform .32s var(--ease-out),border-color .25s var(--ease),box-shadow .32s var(--ease-out),background-color .25s var(--ease)}
+#pd-body .pdoc-card::after{left:18px;right:18px;top:0;bottom:auto;width:auto;height:2px;border-radius:0 0 var(--r-full) var(--r-full);opacity:.7;
+  transition:opacity .26s var(--ease),left .26s var(--ease),right .26s var(--ease)}
+#pd-body .pdoc-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--k,var(--accent)) 38%,var(--line-2));
+  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--k,var(--accent)) 14%,transparent),transparent 62%),var(--bg-2);
+  box-shadow:0 18px 40px -24px color-mix(in srgb,var(--k,var(--accent)) 55%,transparent),0 2px 0 rgba(255,255,255,.03) inset}
+#pd-body .pdoc-card:hover::after{opacity:1;left:12px;right:12px;top:0;bottom:auto}
+#pd-body .pdoc-card:focus-visible{outline:none;border-color:var(--k,var(--accent));box-shadow:0 0 0 3px color-mix(in srgb,var(--k,var(--accent)) 22%,transparent)}
+#pd-body .pdoc-ic{grid-area:ic;position:relative;width:46px;height:46px;border-radius:var(--r-md);transition:transform .32s var(--spring)}
+#pd-body .pdoc-card:hover .pdoc-ic{transform:scale(1.06) rotate(-3deg)}
+.pdoc-ext{position:absolute;left:50%;bottom:-7px;padding:1px 5px;border-radius:var(--r-xs);background:var(--bg);border:1px solid var(--line-2);
+  font-family:var(--mono);font-size:var(--fs-1);transform:translateX(-50%) scale(.72);transform-origin:50% 100%;font-weight:700;letter-spacing:.06em;color:var(--txt-2);line-height:1.4;white-space:nowrap}
+#pd-body .pdoc-vis{grid-area:vis;justify-self:end;align-self:start}
+#pd-body .pdoc-b{grid-area:b;min-height:58px}
+#pd-body .pdoc-nm{font-size:var(--fs-4);white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+#pd-body .pdoc-meta{margin-top:7px}
+#pd-body .pdoc-actions{grid-area:act;justify-content:flex-end;gap:2px;margin:0 -6px 0;padding-top:10px;border-top:1px solid var(--line);opacity:.72}
+#pd-body .pdoc-card:hover .pdoc-actions,#pd-body .pdoc-card:focus-within .pdoc-actions{opacity:1}
+@media(max-width:760px),(hover:none){#pd-body .pdoc-actions{opacity:1}}   /* наведения нет — кнопки не тусклые */
+#pd-body .pdoc-act{transition:color .18s var(--ease),border-color .18s var(--ease),background-color .18s var(--ease),transform .18s var(--spring)}
+#pd-body .pdoc-act:hover{transform:translateY(-1px)}
+#pd-body .pdoc-act:active{transform:scale(.92)}
+#pd-body .pdoc-vis i{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}
+/* PDF: месяц — заголовок на всю ширину, файлы под ним сеткой */
+#pd-body .prs-month{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+#pd-body .prs-month-h{grid-column:1/-1}
+#pd-body .prs-item{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic ic" "b b" "act act";gap:12px;
+  align-content:start;padding:18px 18px 12px;border-radius:var(--r-lg);overflow:hidden;
+  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--neg) 8%,transparent),transparent 60%),var(--bg-1);
+  transition:transform .32s var(--ease-out),border-color .25s var(--ease),box-shadow .32s var(--ease-out),background-color .25s var(--ease)}
+#pd-body .prs-item::after{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;border-radius:0 0 var(--r-full) var(--r-full);background:var(--neg);opacity:.55;transition:left .26s var(--ease),right .26s var(--ease),opacity .26s var(--ease)}
+#pd-body .prs-item:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--neg) 32%,var(--line-2));background-color:var(--bg-2);
+  box-shadow:0 18px 40px -24px color-mix(in srgb,var(--neg) 50%,transparent)}
+#pd-body .prs-item:hover::after{left:12px;right:12px;opacity:1}
+#pd-body .prs-ic{grid-area:ic;width:46px;height:46px;border-radius:var(--r-md);transition:transform .32s var(--spring)}
+#pd-body .prs-item:hover .prs-ic{transform:scale(1.06) rotate(-3deg)}
+#pd-body .prs-ic svg{width:20px;height:20px}
+#pd-body .prs-body{grid-area:b;min-height:52px}
+#pd-body .prs-t{font-size:var(--fs-4);white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+#pd-body .prs-m{margin-top:6px}
+#pd-body .prs-acts{grid-area:act;display:flex;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
+#pd-body .prs-acts .prs-vis{margin:0 auto 0 0}   /* и на телефоне: общее правило сдвигало её на 48 px под значок */
+#pd-body .prs-vis{transition:color .18s var(--ease),border-color .18s var(--ease),background-color .18s var(--ease),transform .18s var(--spring)}
+#pd-body .prs-vis:active{transform:scale(.95)}
+/* вход во вкладку: карточки каскадом; перерисовка той же вкладки (.norise) — без движения */
+#pd-body .pd-inner:not(.norise) .pdoc-card,#pd-body .pd-inner:not(.norise) .prs-item{animation:pcardIn .45s var(--ease-out) backwards;animation-delay:calc(min(var(--i,0),12) * 45ms + 60ms)}
+html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!important}
+@media (prefers-reduced-motion:reduce){#pd-body .pdoc-card,#pd-body .prs-item,#pd-body .pd-inner .pdoc-card,#pd-body .pd-inner .prs-item{animation:none;transition:none}
+  #pd-body .pdoc-card:hover,#pd-body .prs-item:hover,#pd-body .pdoc-act:hover,#pd-body .pdoc-act:active,#pd-body .prs-vis:active{transform:none}
+  #pd-body .pdoc-card::after,#pd-body .prs-item::after{transition:none}#pd-body .pdoc-card:hover .pdoc-ic,#pd-body .prs-item:hover .prs-ic{transform:none}}
 /* ═══ PDF-презентации: «Стратегия» и «SMM отчёт» ═══ */
 .prs-tab{display:flex;flex-direction:column;min-height:0}
 #pd-body.pd-bd-full .prs-tab{flex:1 1 auto}
@@ -7638,66 +7700,6 @@ button.pd-time:active{transform:translateY(1px)}
 .prs-dr{display:flex;justify-content:flex-end;gap:6px}
 .prs-db{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--bg-2);color:var(--txt-2);cursor:pointer;text-decoration:none;font-size:var(--fs-5);line-height:1;transition:var(--tr-soft)}
 @media(pointer:coarse){.prs-dbar .prs-prev,.prs-dbar .prs-next{width:44px;height:44px}}
-/* ═══ Документы и PDF проекта · карточки ═══
-   Документы («Документы») и PDF («Стратегии», «SMM отчёт», паспорт) — сеткой карточек, а не строками во всю ширину:
-   на широком экране строка растягивалась на 1800 px, а глаз бегал от названия к кнопкам через пустоту.
-   Карточка: цветная полоса вида сверху, значок с форматом файла, название до двух строк, сведения, внизу — состояние
-   «клиенту» и кнопки. Появляются каскадом, при наведении поднимаются и подсвечиваются цветом своего вида. */
-@keyframes pcardIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
-#pd-body .pdoc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
-#pd-body .pdoc-card{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic vis" "b b" "act act";
-  align-items:start;gap:14px 12px;padding:18px 18px 12px;border-radius:var(--r-lg);border:1px solid var(--line);
-  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--k,var(--accent)) 9%,transparent),transparent 60%),var(--bg-1);
-  transition:transform .32s var(--ease-out),border-color .25s var(--ease),box-shadow .32s var(--ease-out),background-color .25s var(--ease)}
-#pd-body .pdoc-card::after{left:18px;right:18px;top:0;bottom:auto;width:auto;height:2px;border-radius:0 0 var(--r-full) var(--r-full);opacity:.7}
-#pd-body .pdoc-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--k,var(--accent)) 38%,var(--line-2));
-  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--k,var(--accent)) 14%,transparent),transparent 62%),var(--bg-2);
-  box-shadow:0 18px 40px -24px color-mix(in srgb,var(--k,var(--accent)) 55%,transparent),0 2px 0 rgba(255,255,255,.03) inset}
-#pd-body .pdoc-card:hover::after{opacity:1;left:12px;right:12px;top:0;bottom:auto}
-#pd-body .pdoc-card:focus-visible{outline:none;border-color:var(--k,var(--accent));box-shadow:0 0 0 3px color-mix(in srgb,var(--k,var(--accent)) 22%,transparent)}
-#pd-body .pdoc-ic{grid-area:ic;position:relative;width:46px;height:46px;border-radius:var(--r-md);transition:transform .32s var(--spring)}
-#pd-body .pdoc-card:hover .pdoc-ic{transform:scale(1.06) rotate(-3deg)}
-.pdoc-ext{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);padding:1px 5px;border-radius:var(--r-xs);background:var(--bg);border:1px solid var(--line-2);
-  font-family:var(--mono);font-size:8.5px;font-weight:700;letter-spacing:.06em;color:var(--txt-2);line-height:1.4;white-space:nowrap}
-#pd-body .pdoc-vis{grid-area:vis;justify-self:end;align-self:start}
-#pd-body .pdoc-b{grid-area:b;min-height:58px}
-#pd-body .pdoc-nm{font-size:15px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
-#pd-body .pdoc-meta{margin-top:7px}
-#pd-body .pdoc-actions{grid-area:act;justify-content:flex-end;gap:2px;margin:0 -6px 0;padding-top:10px;border-top:1px solid var(--line);opacity:.72}
-#pd-body .pdoc-card:hover .pdoc-actions,#pd-body .pdoc-card:focus-within .pdoc-actions{opacity:1}
-#pd-body .pdoc-act{transition:color .18s var(--ease),border-color .18s var(--ease),background-color .18s var(--ease),transform .18s var(--spring)}
-#pd-body .pdoc-act:hover{transform:translateY(-1px)}
-#pd-body .pdoc-act:active{transform:scale(.92)}
-#pd-body .pdoc-vis i{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}
-#pd-body .pdoc-vis.on i{animation:pdocLive 2.4s ease-in-out infinite}
-@keyframes pdocLive{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,currentColor 6%,transparent)}}
-/* PDF: месяц — заголовок на всю ширину, файлы под ним сеткой */
-#pd-body .prs-month{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
-#pd-body .prs-month-h{grid-column:1/-1}
-#pd-body .prs-item{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic ic" "b b" "act act";gap:12px;
-  padding:18px 18px 12px;border-radius:var(--r-lg);overflow:hidden;
-  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--neg) 8%,transparent),transparent 60%),var(--bg-1);
-  transition:transform .32s var(--ease-out),border-color .25s var(--ease),box-shadow .32s var(--ease-out),background-color .25s var(--ease)}
-#pd-body .prs-item::after{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;border-radius:0 0 var(--r-full) var(--r-full);background:var(--neg);opacity:.55;transition:left .26s var(--ease),right .26s var(--ease),opacity .26s var(--ease)}
-#pd-body .prs-item:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--neg) 32%,var(--line-2));background-color:var(--bg-2);
-  box-shadow:0 18px 40px -24px color-mix(in srgb,var(--neg) 50%,transparent)}
-#pd-body .prs-item:hover::after{left:12px;right:12px;opacity:1}
-#pd-body .prs-ic{grid-area:ic;width:46px;height:46px;border-radius:var(--r-md);transition:transform .32s var(--spring)}
-#pd-body .prs-item:hover .prs-ic{transform:scale(1.06) rotate(-3deg)}
-#pd-body .prs-ic svg{width:20px;height:20px}
-#pd-body .prs-body{grid-area:b;min-height:52px}
-#pd-body .prs-t{font-size:15px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
-#pd-body .prs-m{margin-top:6px}
-#pd-body .prs-acts{grid-area:act;display:flex;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
-#pd-body .prs-acts .prs-vis{margin:0 auto 0 0}   /* и на телефоне: общее правило сдвигало её на 48 px под значок */
-#pd-body .prs-vis{transition:color .18s var(--ease),border-color .18s var(--ease),background-color .18s var(--ease),transform .18s var(--spring)}
-#pd-body .prs-vis:active{transform:scale(.95)}
-/* вход во вкладку (pdTabFx): содержимое проявляется, карточки — каскадом; обычная перерисовка — без движения */
-@keyframes pdTabIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-#pd-body.pd-tabin{animation:pdTabIn .32s var(--ease-out) backwards}
-#pd-body.pd-tabin .pdoc-card,#pd-body.pd-tabin .prs-item{animation:pcardIn .45s var(--ease-out) backwards;animation-delay:calc(min(var(--i,0),12) * 45ms + 60ms)}
-@media (prefers-reduced-motion:reduce){#pd-body .pdoc-card,#pd-body .prs-item{animation:none;transition:none}#pd-body.pd-tabin,#pd-body.pd-tabin .pdoc-card,#pd-body.pd-tabin .prs-item{animation:none}#pd-body .pdoc-card:hover,#pd-body .prs-item:hover{transform:none}
-  #pd-body .pdoc-vis.on i{animation:none}#pd-body .pdoc-card:hover .pdoc-ic,#pd-body .prs-item:hover .prs-ic{transform:none}}
 .prs-db.busy{opacity:.55;cursor:progress}
 .prs-db svg{width:17px;height:17px}
 .prs-db:hover{color:var(--txt);background:var(--bg-3)}
@@ -27967,14 +27969,6 @@ function openProject(i){
   if(typeof pkZenRestore==='function') pkZenRestore();
 }
 function closeProject(){ if(typeof _closePops==='function')_closePops(); document.getElementById('ov-proj').classList.remove('on'); if(typeof pkZenSync==='function') pkZenSync(); }
-/* Вход во вкладку проекта: содержимое мягко проявляется, карточки — каскадом. Только при переходе между вкладками:
-   перерисовка внутри вкладки (нажали «глаз», пришли данные) ничего не проигрывает заново — соседи не шевелятся. */
-function pdTabFx(){
-  const b=document.getElementById('pd-body'); if(!b) return;
-  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  b.classList.remove('pd-tabin'); void b.offsetWidth; b.classList.add('pd-tabin');
-  clearTimeout(pdTabFx.t); pdTabFx.t=setTimeout(()=>b.classList.remove('pd-tabin'), 900);
-}
 function pdTab(t){if(typeof _closePops==='function')_closePops();/* Скрытый модуль не открыть и в обход панели — ни ссылкой, ни старым состоянием. */if(t==='ads'&&!adsOn())t='stages';
   { /* Закрытый лично этому сотруднику раздел не открывается и по старой ссылке:
        иначе «скрыл» означало бы только «убрал кнопку». */
@@ -27984,7 +27978,7 @@ function pdTab(t){if(typeof _closePops==='function')_closePops();/* Скрыты
       t=_f?_f.k:'stages';
       if(typeof toast==='function') toast('Этот раздел вам закрыт');
     }
-  }pdTabCur=t;document.querySelectorAll('#pd-tabbar [data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===t));var _hr=document.getElementById('pd-hdr-rep');if(_hr)_hr.style.display=(t==='smm'||t==='reports')?'':'none';if(typeof pkZenSync==='function')pkZenSync();renderPd();pdTabFx();if(t==='content'){const _p=PROJECTS[pdIdx];if(_p&&window.LIVE&&window.SB){ if(!_p._cpLoad){_p._cpLoad=1;cpLoadServer(_p);} else if(typeof cpRefreshAppr==='function')cpRefreshAppr(_p); }}
+  }pdTabCur=t;document.querySelectorAll('#pd-tabbar [data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===t));var _hr=document.getElementById('pd-hdr-rep');if(_hr)_hr.style.display=(t==='smm'||t==='reports')?'':'none';if(typeof pkZenSync==='function')pkZenSync();renderPd();if(t==='content'){const _p=PROJECTS[pdIdx];if(_p&&window.LIVE&&window.SB){ if(!_p._cpLoad){_p._cpLoad=1;cpLoadServer(_p);} else if(typeof cpRefreshAppr==='function')cpRefreshAppr(_p); }}
  if(t==='ads'){const _a=PROJECTS[pdIdx];if(_a&&window.LIVE&&window.SB&&!_a._adsLoad){_a._adsLoad=1;tAdsLoad(_a).then(function(){ if(pdTabCur==='ads')renderPd(); });}}}
 /* ═══════════ Канбан: полный экран и WIP-лимиты ═══════════
    Настройки доски — командные, поэтому лежат в проекте (projects.kanban),
@@ -63762,6 +63756,10 @@ async function pdDocsLoad(p){
   finally{ p._docsLoading=false; if(pdTabCur==='docs'&&typeof renderPd==='function') renderPd(); }
 }
 
+/* формат загруженного файла для значка: по расширению имени в хранилище (тип мог прийти пустым — «octet-stream»),
+   иначе по типу; не распознали — значка нет */
+function _pdocExt(d){ const m=/\.([a-z0-9]{2,5})$/i.exec(String((d&&d.storage_path)||''));
+  if(m) return m[1].toUpperCase(); const t=String((d&&d.mime)||''); return /octet-stream/.test(t)||!t?'':_clFmt(t); }
 function _pdDocsHTML(p){
   /* Видеть документы может владелец, директор и сотрудник с включённым доступом.
      Заводить шаблоны и реквизиты — только владелец: это настройки всего агентства. */
@@ -63792,9 +63790,9 @@ function _pdDocsHTML(p){
     const dt=escH(_dDateFull?_dDateFull(d.created_at):String(d.created_at).slice(0,10));
     const up=!!d.storage_path;                       // загружен нами, а не собран из шаблона
     return `<div class="pdoc-card" style="--k:${k};--i:${_i}" role="button" tabindex="0" onclick="pdDocOpenAny('${_ddJ(d.id)}')" onkeydown="if(event.key==='Enter'){pdDocOpenAny('${_ddJ(d.id)}')}" title="${up?'Открыть файл':'Открыть в Google Документах'}">
-      <span class="pdoc-ic">${_pdocKindIcon(d.kind)}${up&&d.mime?`<b class="pdoc-ext">${escH(_clFmt(d.mime))}</b>`:''}</span>
+      <span class="pdoc-ic">${_pdocKindIcon(d.kind)}${up?((_x)=>_x?`<b class="pdoc-ext">${escH(_x)}</b>`:'')(_pdocExt(d)):''}</span>
       <div class="pdoc-b">
-        <div class="pdoc-nm">${escH(d.title)}</div>
+        <div class="pdoc-nm" title="${escH(d.title)}">${escH(d.title)}</div>
         <div class="pdoc-meta"><span>${escH(_pdocKindName(d.kind))}</span><span class="num">${up?escH(_pdocSize(d.size_bytes)||'файл'):'№ '+escH(d.number||'—')}</span><span class="dt"></span><span>${dt}</span></div>
       </div>
       <span class="pdoc-vis${d.client_visible?' on':''}"><i></i>${d.client_visible?'виден клиенту':'только агентство'}</span>
@@ -64050,7 +64048,7 @@ function prsListHTML(p, sec){
     const date = typeof _dDateFull==='function' ? _dDateFull(x.created_at) : String(x.created_at||'').slice(0,10);
     return `<div class="prs-item" data-id="${escH(x.id)}" style="--i:${i|0}">
       <button type="button" class="prs-ic" onclick="prsOpenId('${id}')" title="Открыть">${PRS_IC.pdf}</button>
-      <div class="prs-body" onclick="prsOpenId('${id}')"><div class="prs-t">${escH(x.title||'PDF')}</div><div class="prs-m">PDF · ${escH(prsSize(x.size_bytes))} · загружен ${escH(date)}</div></div>
+      <div class="prs-body" onclick="prsOpenId('${id}')"><div class="prs-t" title="${escH(x.title||'PDF')}">${escH(x.title||'PDF')}</div><div class="prs-m">PDF · ${escH(prsSize(x.size_bytes))} · загружен ${escH(date)}</div></div>
       ${can ? `<div class="prs-acts"><button type="button" class="prs-vis${on?' on':''}" onclick="prsVisible('${id}',${on?'false':'true'})" title="${on?'Клиент видит этот файл — нажмите, чтобы скрыть':'Показать файл клиенту'}">${PRS_IC.eye}Клиенту</button>
         <button type="button" class="pd-bdic" onclick="prsEdit('${id}')" title="${S.noMonth?'Название':'Название и месяц'}">${PRS_IC.pen}</button>
         <button type="button" class="pd-bdic pd-bdic-x" onclick="prsDel('${id}')" title="Удалить файл">${PRS_IC.del}</button></div>`
