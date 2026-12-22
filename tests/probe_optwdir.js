@@ -105,7 +105,19 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   });
   ok('«Создать задачу», пока направление записывается, — задача ждёт и это сказано', R.during === 0 && /ещё записывается/.test(R.t), R);
   ok('и после записи у задачи выбрано новое направление', R.dir === 'd6', R);
-  await page.evaluate(async () => { pd2Close(); await new Promise(r => setTimeout(r, 100)); opTwOpen(); }); await page.waitForTimeout(300);
+  /* база отказала (имя только что занял кто-то другой), а в свежем списке оно уже есть — выбираем его */
+  const F = await page.evaluate(async () => {
+    pd2Close(); await new Promise(r => setTimeout(r, 100)); opTwOpen(); await new Promise(r => setTimeout(r, 200)); window.__toasts = [];
+    const oa = OP_IO.dirAdd, od = OP_IO.dirs, list = await od.call(OP_IO);
+    OP_IO.dirAdd = async () => { throw new Error('duplicate key value violates unique constraint "planner_directions_name_uq"'); };
+    OP_IO.dirs = async () => list.concat([{ id: 'dX', name: 'Экспорт', color: '#888', idx: list.length, archived_at: null }]);
+    const s = document.getElementById('op-tw-dir'); s.value = '__new'; s.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 80)); document.getElementById('op-tw-dirname').value = 'экспорт'; await opTwDirAdd();
+    OP_IO.dirAdd = oa; OP_IO.dirs = od;
+    return { dir: OP.tw && OP.tw.dir, input: !!document.getElementById('op-tw-dirname'), t: (window.__toasts || []).join(' | ') };
+  });
+  ok('база отказала, а такое имя уже есть в свежем списке — оно выбрано, поле закрыто, сказано «уже есть»', F.dir === 'dX' && !F.input && /уже есть/.test(F.t), F);
+  await page.evaluate(async () => { pd2Close(); OP.dirs = await OP_IO.dirs(); await new Promise(r => setTimeout(r, 100)); opTwOpen(); }); await page.waitForTimeout(300);
 
   console.log('[В] «Кто видит» в своих границах');
   const G = await seg();
@@ -133,6 +145,15 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const role = async (me) => { await page.evaluate((me) => { pd2Close(); window.__me = me; window.ME = me; opTwOpen(); }, me); await page.waitForTimeout(300); return opts(); };
   const DIR = await role({ id: 'u2', full_name: 'Мираншах', role: 'member', is_director: true, agency_id: 'AG' });
   ok('у директора пункт есть', DIR && DIR.indexOf('+ Новое направление…') >= 0, DIR);
+  /* лимит базы — 50 действующих; архивные не в счёт */
+  const lim = async (n) => { await page.evaluate((n) => { pd2Close(); const a = [];
+      for (let i = 0; i < n; i++) a.push({ id: 'L' + i, name: 'Отдел ' + i, color: '#888', idx: i, archived_at: null });
+      a.push({ id: 'LA', name: 'Старый отдел', color: '#888', idx: n, archived_at: '2026-01-01' }); OP.dirs = a; opTwOpen(); }, n);
+    await page.waitForTimeout(300); return opts(); };
+  const L49 = await lim(49), L50 = await lim(50);
+  ok('49 действующих + 1 в архиве — пункт есть (место ещё одно)', L49 && L49.indexOf('+ Новое направление…') >= 0, L49 && L49.length);
+  ok('50 действующих + 1 в архиве — пункта нет: база больше не примет', L50 && L50.indexOf('+ Новое направление…') < 0, L50 && L50.length);
+  await page.evaluate(async () => { pd2Close(); OP.dirs = await OP_IO.dirs(); });
   const PM = await role({ id: 'u3', full_name: 'Стажёр', role: 'member', is_pm: true, agency_id: 'AG' });
   ok('у PM пункта нет (база пускает только владельца и директора)', PM && PM.indexOf('+ Новое направление…') < 0, PM);
 

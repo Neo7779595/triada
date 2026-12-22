@@ -9834,7 +9834,7 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-ps-ok.late{background:color-mix(in srgb,var(--op-over) 14%,transparent);color:var(--op-over)} #ov-pd2 .op-ps-hm2{font-size:var(--fs-2);color:var(--txt-3)}
 #ov-pd2 .op-ps-more{align-self:center;flex:none}
 /* ═══ Планёрка · операционка агентства: окно задачи и быстрый ввод (артборды Task и Quick) ═══ */
-.op-wrap,#ov-pd2 .op-tw{--op-tw-w:1080px;--op-tw-main:520px;--op-tw-side:340px;--op-tw-fld:46px;--op-tw-seg:38px;--op-tw-av:24px;--op-tw-ck:18px;--op-tw-ta:96px;--op-qp-w:420px;
+.op-wrap,#ov-pd2 .op-tw{--op-tw-w:1080px;--op-tw-main:520px;--op-tw-side:340px;--op-tw-fld:46px;--op-tw-seg:38px;--op-tw-segpad:10px;--op-tw-dirmin:140px;--op-tw-av:24px;--op-tw-ck:18px;--op-tw-ta:96px;--op-qp-w:420px;
   --op-tw-pr:var(--op-act-t);--op-tw-gap:48px;--op-tw-pad:28px;--op-tw-pad-s:18px;--op-tw-pad-v:14px;--op-tw-pad-m:18px;--op-tw-av-st:30px;--op-tw-av-ov:9px;--op-tw-stp:28px;--op-tw-pick-w:300px}
 #ov-pd2 .modal.pl-set.op-tw{max-width:var(--op-tw-w);width:min(var(--op-tw-w),calc(100vw - 32px));padding:0;gap:0;border-radius:calc(var(--r-lg) + var(--r-sm))}
 #ov-pd2 .op-tw-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 28px;border-bottom:1px solid var(--line)}
@@ -9863,9 +9863,9 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-tw-att a,#ov-pd2 .op-tw-file{color:var(--pl-acc)} #ov-pd2 .op-tw-file{border:0;background:none;padding:0;cursor:pointer;font:var(--fs-3) var(--font);min-width:0;max-width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #ov-pd2 .op-tw-att{max-width:100%} #ov-pd2 .op-tw-lnk{flex:1 1 var(--op-tw-side)} #ov-pd2 .op-tw-lnk input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt-1);font:var(--fs-3) var(--font)}
 #ov-pd2 .op-tw-hint,#ov-pd2 .op-tw-note{font-size:var(--fs-1);color:var(--txt-3)} #ov-pd2 .op-tw-cn{margin-top:-6px}
 #ov-pd2 .op-tw-seg{display:flex;gap:4px;padding:4px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2);min-width:0}
-#ov-pd2 .op-tw-seg .op-btn{flex:1 1 0;min-width:0;height:var(--op-tw-seg);border:0;background:none;padding:0 .6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* делят ширину поровну и не выталкивают соседку за край */
+#ov-pd2 .op-tw-seg .op-btn{flex:1 1 0;min-width:0;height:var(--op-tw-seg);border:0;background:none;padding:0 var(--op-tw-segpad);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* делят ширину поровну и не выталкивают соседку за край */
 #ov-pd2 .op-tw-dirrow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;min-width:0}
-#ov-pd2 .op-tw-dirrow .op-tw-fld{flex:1 1 10em;min-width:0}   /* узко — кнопки уходят второй строкой, поле не сжимается в щёлку */
+#ov-pd2 .op-tw-dirrow .op-tw-fld{flex:1 1 var(--op-tw-dirmin);min-width:0}   /* узко — кнопки уходят второй строкой, поле не сжимается в щёлку */
 #ov-pd2 .op-tw-dirrow .op-tw-fld input{width:100%;height:100%;min-height:calc(var(--op-tw-fld) - 2px);background:none;border:0;outline:0;color:var(--txt-1);font:var(--fs-3) var(--font)}
 #ov-pd2 .op-tw-dirrow .op-btn{flex:none;height:var(--op-tw-fld)}
 #ov-pd2 .op-tw-dirrow .op-tw-dirok{background:var(--pl-acc,var(--accent));color:var(--pl-ink,var(--accent-ink));border-color:transparent;font-weight:600}
@@ -58386,7 +58386,7 @@ async function opTwDirAdd(){ const w=OP.tw; if(!w||w.dirBusy) return;
     OP.dirs=await OP_IO.dirs();
     if(OP.tw===w){ w.dir=String(d.id); w.dirNew=false; w.dirName=''; w.dirBusy=false; opTwPaint(); }
     opPaint(); if(typeof toast==='function') toast('Направление «'+name+'» добавлено'); }
-  catch(e){ w.dirBusy=false; try{ OP.dirs=await OP_IO.dirs(); }catch(_){}   /* направление могли только что создать в другом окне — список свежий */
+  catch(e){ try{ OP.dirs=await OP_IO.dirs(); }catch(_){} w.dirBusy=false;   /* «занято» снимаем после перечитывания: иначе второй клик успеет записать то же имя */   /* направление могли только что создать в другом окне — список свежий */
     const got=OP.dirs.find(d=>!d.archived_at&&String(d.name).trim().toLowerCase()===name.toLowerCase());
     if(got&&OP.tw===w){ w.dir=String(got.id); w.dirNew=false; w.dirName=''; opTwPaint(); opPaint(); if(typeof toast==='function') toast('Такое направление уже есть — выбрано «'+got.name+'»'); return; }
     if(OP.tw===w){ opTwPaint(); const f=document.getElementById('op-tw-dirname'); if(f) f.focus(); } opToast(e); } }
@@ -58542,7 +58542,7 @@ async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
   /* новое направление ещё пишется или введено, но не добавлено — не теряем его молча: дописываем и сохраняем с ним */
   if(w.kind!=='pr'&&w.dirBusy){ if(typeof toast==='function') toast('Секунду — направление ещё записывается'); return; }
   if(w.kind!=='pr'&&w.dirNew){ const _dn=document.getElementById('op-tw-dirname'), _nm=String((_dn?_dn.value:w.dirName)||'').trim();
-    if(_nm){ await opTwDirAdd(); if(OP.tw!==w||w.dirNew) return; } else opTwDirCancel(); }
+    if(_nm){ await opTwDirAdd(); if(OP.tw!==w||w.dirNew) return; return opTwSave(); } else opTwDirCancel(); }   /* заново с начала: пока писалось направление, могли поменять название или прикрепить файл */
   w.busy=true; opTwPaint();
   try{
     if(!w.id){ w.made=await opCreate({kind:w.kind,title,description:w.desc,subtasks:w.subs,attachments:w.atts,who:w.who,due_date:w.due||null,due_time:w.time||null,priority:w.pri||null,difficulty:w.diff||null,
