@@ -63665,7 +63665,7 @@ function _pdDocsHTML(p){
       <div class="pdoc-actions">
         <button class="pdoc-act eye${d.client_visible?' on':''}" type="button" title="${d.client_visible?'Клиент видит этот документ в своём кабинете. Нажмите, чтобы скрыть':'Показать документ клиенту в его кабинете — только на просмотр'}" onclick="event.stopPropagation();pdDocShare('${d.id}',${d.client_visible?'false':'true'})">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>${d.client_visible?'':'<path d="M2 2l20 20"/>'}</svg></button>
-        <button class="pdoc-act" type="button" title="${up?'Открыть файл в новой вкладке':'Открыть в Google Документах'}" onclick="event.stopPropagation();${up?`pdDocOpenAny('${_ddJ(d.id)}')`:`pdDocOpen('${_ddJ(d.url)}')`}">
+        <button class="pdoc-act" type="button" title="${up?'Открыть файл':'Открыть в Google Документах'}" onclick="event.stopPropagation();${up?`pdDocOpenAny('${_ddJ(d.id)}')`:`pdDocOpen('${_ddJ(d.url)}')`}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
         <button class="pdoc-act del" type="button" title="Убрать из списка" onclick="event.stopPropagation();pdDocDel('${d.id}')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -65028,17 +65028,27 @@ async function _pdDocPut(p, file){
 }
 
 /* Открыть документ из карточки проекта. У созданных из шаблона есть ссылка на
-   Google, у загруженных её нет и быть не должно — им подписываем временную. */
+   Google, у загруженных её нет и быть не должно — им подписываем временную.
+   Загруженный файл показываем в окне платформы тем же просмотрщиком, что у клиента:
+   PDF и картинка как есть, Word, Excel и текст — листом, остальное — «Скачать».
+   Раньше ссылка открывалась новой вкладкой: .docx браузер не показывает (пустая
+   вкладка или молча скачанный файл), а вкладку, открытую после ожидания ссылки,
+   браузер ещё и блокирует. */
 async function pdDocOpenAny(id){
   const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
   const d=((p&&p._docs)||[]).find(x=>String(x.id)===String(id));
   if(!d) return;
   if(!d.storage_path){ pdDocOpen(d.url); return; }
-  try{
+  return clDocOpen(id, { doc:d, again:'pdDocOpenAny', fetch: async()=>{
     const { data, error } = await SB.storage.from('project-docs').createSignedUrl(d.storage_path, 120);
     if(error) throw error;
-    window.open(data.signedUrl,'_blank','noopener');
-  }catch(e){ toast('Файл недоступен: '+String((e&&e.message)||e)); }
+    const r=await fetch(data.signedUrl);
+    if(!r.ok) throw new Error('Файл не отдался ('+r.status+'). Попробуйте ещё раз.');
+    const blob=await r.blob();
+    const mime=_clMime(d.mime||blob.type)||'application/octet-stream';
+    return { url:URL.createObjectURL(blob), mime:mime, blob:blob,
+             name:String(d.title||'Файл').replace(/[\\/:*?"<>|]/g,'-')+'.'+_clExt(mime) };
+  } });
 }
 window.pdDocUpload=pdDocUpload; window.pdDocOpenAny=pdDocOpenAny;
 
@@ -66743,9 +66753,12 @@ function _clDocShell(d){
   </div>`;
 }
 
-async function clDocOpen(id){
-  const P=window.CLP; if(!P) return;
-  const d=(P.documents||[]).find(x=>String(x.id)===String(id)); if(!d) return;
+/* src — открытие из кабинета агентства: свой документ и свой способ достать файл (там нет функции doc-file,
+   агентство само подписывает ссылку в хранилище). Показ, окно и кнопки — общие. */
+async function clDocOpen(id, src){
+  const P=window.CLP; if(!src && !P) return;
+  const d=src ? src.doc : (P.documents||[]).find(x=>String(x.id)===String(id)); if(!d) return;
+  const again=(src&&src.again)||'clDocOpen';
   /* Метка «что открыто сейчас» вместо флага занятости: если человек закрыл окно
      или выбрал другой документ, поздний ответ просто не попадёт на экран. */
   CLDOC.open=id;
@@ -66755,10 +66768,14 @@ async function clDocOpen(id){
      об этом знать незачем: окно, кнопка и поведение одни и те же. */
   const own=!!d.mime;
   const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
-  const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="clDocOpen('${id}')">Попробовать снова</button></div>`:''}</div>`);
+  const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="${again}('${_ddJ(id)}')">Попробовать снова</button></div>`:''}</div>`);
 
   try{
     let hit=CLDOC.cache[id];
+    if(!hit && src){
+      hit = await Promise.race([ src.fetch(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), 60000)) ]);
+      CLDOC.cache[id]=hit;
+    }
     if(!hit){
       /* Ждём не бесконечно: если сервер задумался, честно скажем об этом,
          а не оставим человека смотреть на скелет документа. */
