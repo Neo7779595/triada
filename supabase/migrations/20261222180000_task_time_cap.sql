@@ -3,36 +3,128 @@
 --
 -- Было: у задачи проекта таймер запускается сам, когда задачу переносят в «В работе», и останавливается, когда
 -- уносят. Всё время в статусе — ночи, выходные, недели — ложилось в time_spent и в журнал time_logs как работа.
--- На 22.12.2026 у 22 задач было 1 834 ч «работы», из них 1 813 ч — у 13 задач с отрезками длиннее 16 ч; с правилом
--- 16 ч по журналу — 339 ч. Эти часы читают «Циклы» (трудозатраты), «Финансы» (часы проекта, выручка и прибыль на час),
--- KPI «Время задачи», команда и карточка проекта.
--- Стало (кабинет — с этого же выпуска, здесь — прошлые данные):
---   * отрезок журнала работы задачи проекта длиннее 16 ч урезается до 16 ч;
---   * накопленное time_spent задачи пересчитывается по журналу — только вниз (где журнал неполный, больше не станет);
---   * прежние значения — в _bak_task_time_20261222 (kind 'log' / 'task', id, val): вернуть можно одним запросом.
+-- На 22.12.2026 у 22 задач было 1 834 ч «работы», из них 1 813 ч — у 13 задач с отрезками длиннее 16 ч.
+-- Эти часы читают «Циклы» (трудозатраты), «Финансы» (часы проекта, выручка и прибыль на час), KPI, карточка проекта.
+--
+-- Что делает миграция.
+--  1. Прошлое. Кабинет режет отрезок в полночь на две строки журнала, поэтому строки склеиваются обратно в отрезки:
+--     та же задача, тот же человек, следующая строка начинается там, где кончилась предыдущая (±1 с). Отрезок длиннее
+--     16 ч урезается: строки по порядку получают время, пока сумма не дойдёт до 16 ч, остальное — 0.
+--     У задачи из time_spent вычитается ровно срезанное. Часы, которых нет в журнале (набежали до журнала, не дошли
+--     из-за сбоя, перенесены из дел агентства), остаются как были. Всё — под блокировкой таблиц, одной командой.
+--  2. Дальше — правило держит база, а не только кабинет:
+--     * строка журнала работы задачи проекта — не больше 16 ч вместе с примыкающей к ней строкой того же отрезка;
+--     * у задачи проекта время прибавляется только при остановке таймера и не больше, чем он шёл (и не больше 16 ч
+--       или плана помидора); пока таймер стоит или идёт, кабинет время не прибавляет — вкладка со старым кодом
+--       не вернёт раздутые часы;
+--     * отрезок в журнал пишется только на задачу этого же проекта и только на себя или на исполнителя задачи.
+-- Прежние значения — в _bak_task_time_20261222 (kind 'log' / 'task', id, val — до, after — после).
+-- Вернуть, не затирая работу после миграции:
+--   update time_logs l set seconds = l.seconds + (b.val - b.after) from _bak_task_time_20261222 b where b.kind = 'log' and b.id = l.id;
+--   update project_tasks t set time_spent = t.time_spent + (b.val - b.after) from _bak_task_time_20261222 b where b.kind = 'task' and b.id = t.id;
 -- Дела агентства (project_id пусто) не трогаем: их время уже считает база по этому правилу.
--- Повторный запуск безопасен: второй раз урезать и пересчитывать нечего, резерв не перезаписывается.
+-- Повторный запуск безопасен: урезать второй раз нечего, резерв не перезаписывается.
 
-create table if not exists public._bak_task_time_20261222 (kind text not null, id uuid not null, val integer, primary key (kind, id));
+create table if not exists public._bak_task_time_20261222 (kind text not null, id uuid not null, val integer, after integer, primary key (kind, id));
+alter table public._bak_task_time_20261222 add column if not exists after integer;
 alter table public._bak_task_time_20261222 enable row level security;   -- политик нет: читает только сервис
-revoke all on public._bak_task_time_20261222 from anon, authenticated;
+revoke all on public._bak_task_time_20261222 from public, anon, authenticated;
 
-insert into public._bak_task_time_20261222 (kind, id, val)
-  select 'log', l.id, l.seconds from public.time_logs l
-   where l.kind = 'work' and l.project_id is not null and l.seconds > 57600
+do $$
+begin
+  perform set_config('lock_timeout', '5s', true);
+  lock table public.time_logs, public.project_tasks in share row exclusive mode;
+  drop table if exists pg_temp._ttc_rows;   -- второй запуск в той же транзакции
+
+  create temp table _ttc_rows on commit drop as
+  with r as (
+    select l.id, l.task_id, l.member_id, l.seconds, l.started_at,
+           lag(l.started_at + make_interval(secs => l.seconds)) over w as prev_end
+      from public.time_logs l
+     where l.kind = 'work' and l.project_id is not null and l.task_id is not null and l.seconds > 0
+    window w as (partition by l.task_id, l.member_id order by l.started_at nulls last, l.id)
+  ), g as (
+    select r.*, sum(case when r.started_at is null or r.prev_end is null
+                          or abs(extract(epoch from (r.started_at - r.prev_end))) > 1 then 1 else 0 end)
+                over (partition by r.task_id, r.member_id order by r.started_at nulls last, r.id) as run_no
+      from r
+  ), c as (
+    select g.*, coalesce(sum(g.seconds) over (partition by g.task_id, g.member_id, g.run_no order by g.started_at nulls last, g.id
+                                              rows between unbounded preceding and 1 preceding), 0) as before
+      from g
+  )
+  select id, task_id, seconds as val, greatest(0, least(seconds, 57600 - before))::int as after
+    from c where seconds > greatest(0, least(seconds, 57600 - before));
+
+  insert into public._bak_task_time_20261222 (kind, id, val, after)
+    select 'log', id, val, after from _ttc_rows
   on conflict do nothing;
 
-insert into public._bak_task_time_20261222 (kind, id, val)
-  select 'task', t.id, t.time_spent from public.project_tasks t
-    join (select task_id, sum(least(seconds, 57600)) s from public.time_logs
-           where kind = 'work' and project_id is not null and task_id is not null group by task_id) l on l.task_id = t.id
-   where t.project_id is not null and coalesce(t.time_spent, 0) > l.s
+  insert into public._bak_task_time_20261222 (kind, id, val, after)
+    select 'task', t.id, t.time_spent, greatest(0, coalesce(t.time_spent, 0) - x.cut)
+      from public.project_tasks t
+      join (select task_id, sum(val - after) cut from _ttc_rows group by task_id) x on x.task_id = t.id
+     where t.project_id is not null
   on conflict do nothing;
 
-update public.time_logs set seconds = 57600
- where kind = 'work' and project_id is not null and seconds > 57600;
+  update public.time_logs l set seconds = r.after from _ttc_rows r where r.id = l.id;
 
-update public.project_tasks t set time_spent = l.s
-  from (select task_id, sum(seconds) s from public.time_logs
-         where kind = 'work' and project_id is not null and task_id is not null group by task_id) l
- where l.task_id = t.id and t.project_id is not null and coalesce(t.time_spent, 0) > l.s;
+  update public.project_tasks t set time_spent = greatest(0, coalesce(t.time_spent, 0) - x.cut)
+    from (select task_id, sum(val - after) cut from _ttc_rows group by task_id) x
+   where x.task_id = t.id and t.project_id is not null;
+end $$;
+
+-- ── дальше правило держит база ──
+
+-- строка журнала работы задачи проекта: не больше 16 ч вместе с примыкающими строками того же отрезка (полночь режет его надвое)
+create or replace function public.time_logs_work_cap() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare prev int;
+begin
+  if new.kind is distinct from 'work' or new.project_id is null then return new; end if;
+  new.seconds := greatest(0, least(coalesce(new.seconds, 0), 57600));
+  if new.started_at is not null and new.task_id is not null then
+    select coalesce(sum(l.seconds), 0) into prev from public.time_logs l
+     where l.kind = 'work' and l.task_id = new.task_id and l.member_id is not distinct from new.member_id
+       and l.id is distinct from new.id and l.started_at is not null
+       and abs(extract(epoch from (l.started_at + make_interval(secs => l.seconds) - new.started_at))) <= 1;
+    new.seconds := greatest(0, least(new.seconds, 57600 - prev));
+  end if;
+  return new;
+end $$;
+revoke all on function public.time_logs_work_cap() from public, anon, authenticated;
+drop trigger if exists time_logs_work_cap on public.time_logs;
+create trigger time_logs_work_cap before insert or update of seconds, started_at on public.time_logs
+  for each row execute function public.time_logs_work_cap();
+
+-- время задачи проекта: прибавляется только при остановке таймера и не больше, чем он шёл (≤ 16 ч или план помидора).
+-- После project_tasks_time по алфавиту: помидор он уже посчитал сам, здесь сходится с ним.
+-- Служебные правки (без пользователя — миграции, сервис) не ограничиваем.
+create or replace function public.project_tasks_time_cap() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+declare lim int;
+begin
+  if new.project_id is null or old.project_id is null or auth.uid() is null then return new; end if;
+  if coalesce(new.time_spent, 0) <= coalesce(old.time_spent, 0) then return new; end if;
+  if old.timer_started is not null and new.timer_started is distinct from old.timer_started then
+    lim := coalesce(old.time_spent, 0) + least(greatest(0, ceil(extract(epoch from (clock_timestamp() - old.timer_started))))::int,
+                                               coalesce(old.timer_plan_sec, 57600));
+    if new.time_spent > lim then new.time_spent := lim; end if;
+  else
+    new.time_spent := old.time_spent;                                     -- таймер не останавливали — время не растёт
+  end if;
+  return new;
+end $$;
+drop trigger if exists project_tasks_time_cap on public.project_tasks;
+create trigger project_tasks_time_cap before update on public.project_tasks
+  for each row execute function public.project_tasks_time_cap();
+
+-- отрезок в журнал — только на задачу этого же проекта и на себя или на исполнителя задачи
+do $$ begin
+  execute 'drop policy if exists time_logs_task_member on public.time_logs';
+  execute 'create policy time_logs_task_member on public.time_logs as restrictive for insert to authenticated
+    with check (task_id is null or exists (select 1 from public.project_tasks t
+      where t.id = time_logs.task_id and t.project_id is not distinct from time_logs.project_id
+        and (time_logs.member_id is null or time_logs.member_id = (select auth.uid()) or t.assignee_id = time_logs.member_id
+             or coalesce(t.assignees @> to_jsonb(time_logs.member_id::text), false))))';
+end $$;

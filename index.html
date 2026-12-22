@@ -29983,7 +29983,8 @@ function renderPd(){
       let todaySec=(p._todaySec||0);
       T.forEach(function(t){ if(t.timer_started && t.status==='active'){
         const st=new Date(t.timer_started).getTime();
-        if(isFinite(st)) todaySec+=Math.min(taskRunSec(t,Date.now()),Math.max(0,Math.round((Date.now()-Math.max(st,_dayMs))/1000))); } });
+        /* отрезок кончается не позже st + taskRunSec (≤ 16 ч): в «Сегодня» — только его часть после полуночи */
+        if(isFinite(st)) todaySec+=Math.max(0,Math.round((Math.min(Date.now(),st+taskRunSec(t,Date.now())*1000)-Math.max(st,_dayMs))/1000)); } });
       const _now=Date.now();
       const overdueN=T.filter(t=>(typeof ovOverMoment==='function')
         ? ovOverMoment(t.status,t.due_date,t.due_time,_now)
@@ -46921,7 +46922,9 @@ function _cycByAsg(tasks){
    Живая цифра тикает только пока задача действительно в этом статусе:
    иначе счётчик у закрытой задачи рос бы вечно. */
 function _cycFinite(v){ v=Number(v); return isFinite(v)&&v>0?v:0; }
-/* Один отрезок работы — не длиннее 16 часов: то же правило, что база держит для дел агентства
+/* ═══ Время задачи · отрезок не больше 16 ч ═══
+   Общие для всего кабинета: Циклы, Финансы, KPI, карточка проекта, Планёрка.
+   Один отрезок работы — не длиннее 16 часов: то же правило, что база держит для дел агентства
    (20261214150000). Таймер задачи проекта запускается сам при переносе в «В работе» — без потолка
    ночи и выходные в статусе ложились в трудозатраты («16 дн» на задачу, часы проекта в «Финансах»).
    Помидор — не больше своего плана. Прошлые отрезки урезаны миграцией 20261222180000. */
@@ -46932,7 +46935,6 @@ function taskRunSec(t, now){
   const s=Math.max(0, Math.round(((now||Date.now())-st)/1000));
   return Math.min(s, Number(t.timer_plan_sec)>0 ? Number(t.timer_plan_sec) : TASK_SEG_CAP_SEC);
 }
-window.taskRunSec=taskRunSec;
 function _cycRunSec(startedAt, now){
   if(!startedAt) return 0;
   const t=new Date(startedAt).getTime(); if(!isFinite(t)) return 0;
@@ -57039,7 +57041,7 @@ function opSrcAvHTML(t){ if(t.project_id){ const pr=t.projects||{}; return opSav
 function opDueText(t){ if(!t.due_date) return ''; const k=opDueKey(t), d=String(t.due_date).slice(0,10), tm=t.due_time?String(t.due_time).slice(0,5):'';
   const dd=(typeof _finDay==='function')?_finDay(d):d.slice(8,10)+'.'+d.slice(5,7);
   return k==='over'?'просрочено · '+dd:k==='today'?'сегодня'+(tm?' · '+tm:''):dd+(tm?' · '+tm:''); }
-function opFmtRun(t){ if(!t.timer_started||t.status!=='active') return ''; const s=Math.min(Math.max(0,Math.round((opNow()-new Date(t.timer_started))/1000)),t.timer_plan_sec||Infinity)+(Number(t.time_spent)||0);
+function opFmtRun(t){ if(!t.timer_started||t.status!=='active') return ''; const s=Math.min(Math.max(0,Math.round((opNow()-new Date(t.timer_started))/1000)),t.timer_plan_sec||TASK_SEG_CAP_SEC)+(Number(t.time_spent)||0);
   return Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
 /* ═══ Планёрка · карточка доски (вариант A, «Плашки») ═══
    Сверху — откуда задача, ☀; название; первая строка описания; подзадачи — строкой с полоской, раскрываются прямо на карточке
@@ -57070,7 +57072,7 @@ function opCardHTML(t){
   const mine=opIsMine(t), inDay=opInDay(t.id), k=opDueKey(t);
   const pri=OP_PRI[t.priority]&&OP_PRI[t.priority][1]?'<span class="op-cc op-pri '+OP_PRI[t.priority][1]+'" title="'+_attr(OP_PRI[t.priority][0])+'">'+OP_IC_FLAG+'<span class="op-pri-t">'+OP_PRI[t.priority][0]+'</span></span>':'';
   const due=opDueText(t), run=t.timer_started&&t.status==='active', j=_ddJ(String(t.id)), stale=opStaleN(t);
-  const s0=run?Math.min(Math.max(0,Math.round((opNow()-new Date(t.timer_started))/1000)),t.timer_plan_sec||Infinity)+(Number(t.time_spent)||0):0;
+  const s0=run?Math.min(Math.max(0,Math.round((opNow()-new Date(t.timer_started))/1000)),t.timer_plan_sec||TASK_SEG_CAP_SEC)+(Number(t.time_spent)||0):0;
   const desc=String(t.description||'').trim().split('\n')[0];
   /* Нижняя строка: срок первым (с ним — значок повтора, он про тот же срок),
      потом таймер и приоритет, люди — справа. Раньше приоритет шёл первым, и в
@@ -57080,7 +57082,7 @@ function opCardHTML(t){
   const rep=t.recur?'<span class="op-rep" title="'+_attr(plRecurTitle(t.recur))+'">'+OP_IC_REP+'<span class="pl-sr">'+escH(plRecurTitle(t.recur))+'</span></span>':'';
   const foot=(stale?opStaleHTML(t,stale):'')
     +(due?'<span class="op-cc'+(k==='over'?' over':k==='today'?' today':'')+'">'+OP_IC_CAL+escH(due)+rep+'</span>':rep)
-    +(run?'<span class="op-cc run"><i aria-hidden="true"></i><span class="run" data-run="'+_attr(t.timer_started)+'" data-base="'+(Number(t.time_spent)||0)+'" data-plan="'+(Number(t.timer_plan_sec)||'')+'" data-pre="" data-fmt="hm">'+opDurHM(Math.max(1,s0),true)+'</span></span>':'')
+    +(run?'<span class="op-cc run"><i aria-hidden="true"></i><span class="run" data-run="'+_attr(t.timer_started)+'" data-base="'+(Number(t.time_spent)||0)+'" data-plan="'+(Number(t.timer_plan_sec)||TASK_SEG_CAP_SEC)+'" data-pre="" data-fmt="hm">'+opDurHM(Math.max(1,s0),true)+'</span></span>':'')
     +pri+opCardWhoHTML(t);
   return '<article class="op-card'+(k==='over'?' over-d':'')+(stale?' stale':'')+(t.status==='done'?' isdone':'')+'" data-tid="'+_attr(t.id)+'" data-flip="c:'+_attr(t.id)+'" draggable="'+(OP.csAdd!==String(t.id))+'" tabindex="0"'
     +' ondragstart="opDragStart(event,\''+j+'\')" ondragend="opDragEnd(event)" onclick="opOpen(\''+j+'\')" onkeydown="opCardKey(event,\''+j+'\')"'
@@ -57149,8 +57151,9 @@ function opTick(){ if(OP.loaded) opPomoTick();                             /* п
   if(OP.loaded&&OP.today&&OP.today!==opToday()){ opPaint(); opExtrasLoad(true).then(opPaint); return; }   /* полночь: «Мой день», сроки, «застряла», «ещё N» — на новый день */
   document.querySelectorAll('#content-ag .op-wrap [data-end]').forEach(el=>{ el.textContent=opFmtLeft((new Date(el.dataset.end)-opNow())/1000); });
   document.querySelectorAll('#content-ag .op-wrap .run[data-run]').forEach(el=>{
-  const s=Math.max(0,Math.round((opNow()-new Date(el.dataset.run))/1000))+(Number(el.dataset.base)||0);
-  el.textContent=(el.dataset.pre!=null?el.dataset.pre:'▶ ')+(el.dataset.fmt==='hm'?opDurHM(Math.max(1,Math.min(s,el.dataset.plan?Number(el.dataset.plan)+(Number(el.dataset.base)||0):Infinity)),true):Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')); }); }
+  /* идущий отрезок — не больше плана помидора или 16 ч (TASK_SEG_CAP_SEC): столько и запишет пауза */
+  const s=Math.min(Math.max(0,Math.round((opNow()-new Date(el.dataset.run))/1000)),Number(el.dataset.plan)||TASK_SEG_CAP_SEC)+(Number(el.dataset.base)||0);
+  el.textContent=(el.dataset.pre!=null?el.dataset.pre:'▶ ')+(el.dataset.fmt==='hm'?opDurHM(Math.max(1,s),true):Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')); }); }
 
 /* ——— действия ——— */
 /* окошко индикатора и выпадающие списки закрываются щелчком мимо и Esc — без перерисовки доски,
@@ -60035,7 +60038,7 @@ async function kbLoadAuto(pid){
       SB.from('reports').select('id,title,kind,published_at,payload').eq('project_id',pid).order('published_at',{ascending:false,nullsFirst:false}),
       SB.from('project_contracts').select('start_date,end_date').eq('project_id',pid).maybeSingle(),
       SB.from('project_services').select('service,tariff,mrr,cost,status,start_date,end_date,sort').eq('project_id',pid).order('sort'),
-      SB.from('project_tasks').select('status,time_spent,timer_started,difficulty,completed_at,created_at').eq('project_id',pid),
+      SB.from('project_tasks').select('status,time_spent,timer_started,timer_plan_sec,difficulty,completed_at,created_at').eq('project_id',pid),
       SB.from('project_stages').select('status,completed_at').eq('project_id',pid),
       new Promise(function(r){ try{ briefLoad(pid, r); }catch(e){ r(); } }),
       SB.from('project_briefs').select('updated_at').eq('project_id',pid).maybeSingle(),
@@ -72598,7 +72601,7 @@ window.tLoadDeadlines = async () => {
   const _sdP = _soft(PG(()=>SB.from('project_stages').select('id,completed_at').not('completed_at','is',null).order('id')));
   /* дела агентства (задачи без проекта) — в Планёрке, не в «Дедлайнах» проектов (planner-ops.md, раздел 7) */
   const _tdP = _soft(PG(()=>SB.from('project_tasks').select('id,completed_at').not('completed_at','is',null).not('project_id','is',null).order('id')));
-  const _tspP = _soft(PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,status').not('project_id','is',null).order('id')));
+  const _tspP = _soft(PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,timer_plan_sec,status').not('project_id','is',null).order('id')));
   const [st, tk, hist, thist] = await Promise.all([
     PG(()=>SB.from('project_stages').select('id,name,status,due_date,due_time,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
     PG(()=>SB.from('project_tasks').select('id,title,status,due_date,due_time,assignee_id,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).not('project_id','is',null).order('id')),
@@ -72728,7 +72731,7 @@ window.tProjectRenew = async (pid, ns, ne, _projName) => { try {
   // 1. снимок текущего цикла + старый период договора + номер следующего цикла
   const [stRes, tkRes, ctRes, cyRes] = await Promise.all([
     SB.from('project_stages').select('id,name,status,idx').eq('project_id',pid).order('idx',{ascending:true}),
-    SB.from('project_tasks').select('title,status,stage_id,assignee_id,time_spent,timer_started,review_spent,review_started,due_date,completed_at').eq('project_id',pid),
+    SB.from('project_tasks').select('title,status,stage_id,assignee_id,time_spent,timer_started,timer_plan_sec,review_spent,review_started,due_date,completed_at').eq('project_id',pid),
     SB.from('project_contracts').select('start_date,end_date').eq('project_id',pid).maybeSingle(),
     SB.from('project_cycles').select('cycle_no').eq('project_id',pid).order('cycle_no',{ascending:false}).limit(1)
   ]);
@@ -73702,14 +73705,14 @@ window.tLoadCycles = async () => {
   const [histAll, sr, tasksAll, pmr, pjr, apAll, wlAll] = await Promise.all([
     window._sbHist('stage','stage_id,project_id,stage_name,old_status,new_status,created_at'),
     _pageAll(() => SB.from('project_stages').select('id,name,project_id').order('id')),
-    _pageAll(() => SB.from('project_tasks').select('id,title,status,stage_id,project_id,time_spent,timer_started,review_spent,review_started,review_by,review_kind,assignee_id,created_at,completed_at').not('project_id','is',null).order('created_at',{ascending:true})),
+    _pageAll(() => SB.from('project_tasks').select('id,title,status,stage_id,project_id,time_spent,timer_started,timer_plan_sec,review_spent,review_started,review_by,review_kind,assignee_id,assignees,created_at,completed_at').not('project_id','is',null).order('created_at',{ascending:true})),
     _pageAll(() => SB.from('project_members').select('project_id,member_id').order('project_id')),
     _pageAll(() => SB.from('projects').select('id,status').order('id')),
     /* согласования с клиентом: круги и скорость ответа — часть того же вопроса
        «сколько работа ждёт утверждения», только по ту сторону */
     _pageAll(() => SB.from('task_approvals').select('id,project_id,task_id,title,status,round,sent_at,decided_at').order('sent_at',{ascending:true})).catch(()=>[]),
     /* журнал отрезков работы: кто и когда реально работал — для «за период» и «кто сколько работал» */
-    _pageAll(() => SB.from('time_logs').select('id,task_id,member_id,seconds,started_at').eq('kind','work').not('task_id','is',null).order('id')).catch(()=>[])
+    _pageAll(() => SB.from('time_logs').select('id,task_id,member_id,seconds,started_at').eq('kind','work').not('task_id','is',null).not('project_id','is',null).order('id')).catch(()=>[])
   ]);
   /* завершённые проекты в аналитику циклов не идут — метрики должны описывать живой портфель */
   const _archCy = new Set(); (pjr||[]).forEach(r => { if(AG_ARCHIVED_ST[String(r.status||'')]) _archCy.add(r.id); });
@@ -73836,13 +73839,16 @@ window.tLoadCycles = async () => {
   /* Отрезки работы задачи: из журнала (каждый — не больше 16 ч), плюс идущий сейчас; кто работал — тот,
      кто вёл таймер (member_id отрезка), а не нынешний ответственный. Задача без журнала (старая) — одним
      отрезком на дату события и на ответственного. Сумма отрезков — трудозатраты задачи. */
-  const _wl={}; (wlAll||[]).forEach(l=>{ if(!l||!l.task_id) return; const sec=Math.min(_cycFinite(l.seconds),TASK_SEG_CAP_SEC); if(!sec) return;
+  const _wl={}, _wraw={}; (wlAll||[]).forEach(l=>{ if(!l||!l.task_id) return; const raw=_cycFinite(l.seconds), sec=Math.min(raw,TASK_SEG_CAP_SEC); if(!sec) return;
+    _wraw[l.task_id]=(_wraw[l.task_id]||0)+raw;
     (_wl[l.task_id]||(_wl[l.task_id]=[])).push({at:l.started_at||null,sec:sec,who:l.member_id||null}); });
   const _wsegs={};
+  const _wWho=(t)=>t.assignee_id||(Array.isArray(t.assignees)&&t.assignees[0])||null;   /* как пишет пауза (_workMember) */
   const _workSegs=(t)=>{ if(_wsegs[t.id]) return _wsegs[t.id];
-    let sg=(_wl[t.id]||[]).slice();
-    if(!sg.length){ const base=_cycFinite(t.time_spent); if(base) sg.push({at:_evDate(t),sec:base,who:t.assignee_id||null}); }
-    const run=taskRunSec(t,now); if(run) sg.push({at:t.timer_started,sec:run,who:t.assignee_id||null});
+    const sg=(_wl[t.id]||[]).map(x=>Object.assign({},x,{at:x.at||_evDate(t)}));             /* без даты — по дате события, как раньше */
+    /* часы сверх журнала (набежали до журнала, не дошли из-за сбоя, перенесены из дел агентства) — одним отрезком на исполнителя */
+    const rest=_cycFinite(t.time_spent)-(_wraw[t.id]||0); if(rest>0) sg.push({at:_evDate(t),sec:rest,who:_wWho(t)});
+    const run=taskRunSec(t,now); if(run) sg.push({at:t.timer_started,sec:run,who:_wWho(t)});
     return (_wsegs[t.id]=sg); };
   const _workEl=(t)=>_workSegs(t).reduce((a,x)=>a+x.sec,0);
   const _wsecs=_rtasks.map(_workEl).filter(v=>v>0).sort((a,b)=>a-b);
@@ -73882,10 +73888,10 @@ window.tLoadTeam = async (force) => {
   const iso30 = new Date(now - 30*86400000).toISOString();
   const iso365 = new Date(now - 365*86400000).toISOString();
   /* задачи с уровнем и приоритетом — тем же залпом (колонок может не быть — тогда берём tr) */
-  const _tr2P = window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started,difficulty,priority,review_by,review_kind').order('id'))
+  const _tr2P = window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started,timer_plan_sec,difficulty,priority,review_by,review_kind').order('id'))
     .then(d => ({ data: d }), () => null);
   const [tr, hr, thr, pr, sgr, tl, pmr] = await Promise.all([
-    window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started').order('id')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('project_tasks').select('id,title,assignee_id,project_id,status,due_date,due_time,time_spent,timer_started,timer_plan_sec').order('id')).then(d=>({data:d})),
     window._sbHist('stage','stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').then(d=>({data:d})),
     window._sbHist('task','task_id,project_id,changed_by,old_status,new_status,created_at').then(d=>({data:d})).catch(()=>({data:[],error:1})),
     SB.from('projects').select('id,status,name'),
@@ -77907,7 +77913,7 @@ window.tLoadFinance = async () => {
     ]).then(v => ({ v }), e => ({ e }));
   const [res, tt, snapsRes, svcRes] = await Promise.all([
     SB.from('projects').select('id,name,service,status,category,logo,logo_url,mrr,cost,finance,tariff,created_at'),
-    window._sbPageAll(() => SB.from('project_tasks').select('project_id,status,time_spent,timer_started').not('project_id','is',null).order('id')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('project_tasks').select('project_id,status,time_spent,timer_started,timer_plan_sec').not('project_id','is',null).order('id')).then(d=>({data:d})),
     SB.from('fin_snapshots').select('*').order('period'),
     SB.from('project_services').select('project_id,service,tariff,mrr,cost,status') ]);
   if (res.error) { FINANCE = { ready:false }; return; }   // поля mrr/cost/finance ещё не добавлены
