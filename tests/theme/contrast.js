@@ -1,6 +1,7 @@
 /* Аудит читаемости в странице — выполняется через page.evaluate(auditDom, opts).
    Ищет на видимой части кабинета:
-   — текст, контраст которого к фону под ним ниже нормы WCAG AA
+   — текст, контраст которого к фону под ним ниже нормы WCAG AA (и текст,
+     закрашенный градиентом, — по каждому цвету градиента)
      (4,5:1; для крупного — от 24 px или от 18,7 px жирным — 3:1);
    — «тёмные острова» в светлой теме: непрозрачный тёмный серый фон площадью
      больше 400 px², который остался от тёмной темы (насыщенные заливки —
@@ -61,15 +62,17 @@ function auditDom(opts) {
     if (light) { const c = parse(s.backgroundColor); if (c && c.a >= .5 && lum(c) < .2 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 40 && visible(el)) { const r = el.getBoundingClientRect();
       if (r.width * r.height > 400 && Math.min(r.width, r.height) >= 16 && !el.closest('[data-th-dark]'))   /* полоса графика — не поверхность */ islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
     if (!own || !visible(el)) continue;
-    /* текст закрашен градиентом (марка DETROYD и т. п.): каждый цвет градиента должен читаться на фоне под элементом */
+    /* текст закрашен градиентом (марка DETROYD и т. п.): каждый цвет градиента — на каждом цвете фона под надписью */
     if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || '')) {
-      const st = stops(s.backgroundImage || ''); if (!st.length || st.some(x => !x) || !visible(el)) continue;
-      const under = bgUnder(el.parentElement).all[0], fs2 = parseFloat(s.fontSize), fw2 = +s.fontWeight || 400, need2 = fs2 >= 24 || (fs2 >= 18.66 && fw2 >= 700) ? 3 : 4.5;
-      let worst = 99, wc = null; for (const c of st) { if (c.a < .5) continue; const r = ratio(over(c, under), under); if (r < worst) { worst = r; wc = c; } }
-      const t2 = (el.textContent || '').trim().slice(0, 30), k2 = name(el) + '|grad';
-      if (wc && worst < need2 && !seen.has(k2)) { seen.add(k2); text.push({ el: name(el), text: t2, fg: hex(wc), bg: hex(under), ratio: Math.round(worst * 100) / 100, need: need2, grad: true }); }
+      if (!visible(el)) continue;
+      const st = stops(s.backgroundImage || ''), t2 = (el.textContent || '').trim().slice(0, 30), k2 = name(el) + '|grad';
+      if (seen.has(k2)) continue; seen.add(k2);
+      if (!st.length || st.some(x => !x)) { unsure.push({ el: name(el), text: t2, fg: '—', bg: '—', ratio: 0, need: 0, grad: true }); continue; }   /* oklab/color-mix — не посчитать */
+      const { all: U, img: im } = bgUnder(el.parentElement), fs2 = parseFloat(s.fontSize), fw2 = +s.fontWeight || 400, need2 = fs2 >= 24 || (fs2 >= 18.66 && fw2 >= 700) ? 3 : 4.5;
+      let worst = 99, wc = null, wb = null; for (const c of st) { if (!(c.a > 0)) continue; for (const u of U) { const r = ratio(over(c, u), u); if (r < worst) { worst = r; wc = over(c, u); wb = u; } } }
+      if (wc && worst < need2) (im ? unsure : text).push({ el: name(el), text: t2, fg: hex(wc), bg: hex(wb), ratio: Math.round(worst * 100) / 100, need: need2, grad: true });
       continue; }
-    if (parseFloat(s.fontSize) < 1) continue;   /* текст спрятан нулевым кеглем */   /* текст закрашен градиентом фона — его цвет и есть фон */
+    if (parseFloat(s.fontSize) < 1) continue;   /* текст спрятан нулевым кеглем */
     const fg0 = parse(s.color); if (!fg0) continue;
     const { all, img } = bgUnder(el);
     let bg = all[0], cr = 99; for (const b of all) { const r = ratio(over(fg0, b), b); if (r < cr) { cr = r; bg = b; } }

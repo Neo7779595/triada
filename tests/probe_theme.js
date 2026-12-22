@@ -63,9 +63,11 @@ const URL = 'http://127.0.0.1:8897/index.html';
   ok('цвет строки браузера светлый (#F5F4F0)', L.meta === '#F5F4F0', L.meta);
   ok('выбор запомнен, параметр из адреса убран, якорь остался', L.stored === 'light' && L.url === '' && (await page.evaluate(() => location.hash)) === '#x', [L.stored, L.url]);
   /* экран входа: марка DETROYD и подписи градиентом — каждый цвет градиента читается на карточке */
-  await page.waitForTimeout(1200);   /* буквы марки въезжают анимацией */
+  /* буквы марки въезжают анимацией (до ~1,4 с): пока буква прозрачна, аудит её не видит — ждём конца въезда */
+  await page.evaluate(() => Promise.all([...document.querySelectorAll('.lc-word b')].flatMap(b => b.getAnimations().filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))));
   const LG = await page.evaluate(auditDom, {});
-  ok('экран входа в светлой теме читаем — и марка DETROYD, и «SMART SYSTEM», и подвал', LG.text.length === 0, LG.text.map(x => x.ratio + ' ' + x.fg + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»'));
+  const LGn = await page.evaluate(() => document.querySelectorAll('.lc-word b').length);
+  ok('экран входа в светлой теме читаем — и марка DETROYD (' + 7 + ' букв), и «SMART SYSTEM», и подвал', LGn === 7 && LG.text.length === 0, LG.text.map(x => x.ratio + ' ' + x.fg + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»'));
   /* значения — из утверждённого макета «Фарфор» */
   const T = L.tok;
   ok('токены «Фарфор»: фон, карточка, подложка', T.bg === '#F5F4F0' && T.bg1 === '#FFFFFF' && T.bg2 === '#EFEEE9', T);
