@@ -131,6 +131,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await p.click('#kt-pan [data-t=shop]'); await p.click('#kt-pan [data-c=food]');
   const M = await p.evaluate(() => { const f = id => { const e = document.querySelector(`#kt-pan [data-id=${id}]`); return [e.textContent, e.disabled]; }; return { dry: f('dry'), pate: f('pate'), salmon: f('salmon') }; });
   ok('45 рыбок: паштет за 40 доступен, лосось за 80 — нет, выбранный корм отмечен', M.pate.join() === '40,false' && M.salmon.join() === '80,true' && M.dry[0] === 'Выбрано', M);
+  ok('пять разделов маркета — в одну строку', await p.evaluate(() => new Set([...document.querySelectorAll('#kt-pan .kt-ch button')].map(b => b.offsetTop)).size === 1));
   await p.evaluate(() => { __rpc.length = 0; }); await p.click('#kt-pan [data-try=salmon]'); await p.waitForTimeout(200);
   ok('примерка бесплатна: в базу ничего не уходит, в шапке лосось', await p.evaluate(() => __rpc.length === 0 && document.querySelector('.kt-bowl').dataset.i === 'salmon'));
   await p.click('#kt-pan [data-id=pate]'); await p.waitForTimeout(400);
@@ -165,6 +166,10 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
     const o = {}; KT.live().forEach(n => (o[n.m] = o[n.m] || []).push(n.say)); return o; });
   ok('две брони одного человека на одно время — новость в Календаре, имя экранировано', !!NW.calendar && NW.calendar.length === 1 && NW.calendar[0].includes('&lt;b&gt;Стажёр&lt;/b&gt;') && !NW.calendar[0].includes('<b>'), NW.calendar);
   ok('застрявший этап, новый урок, отключённый Google и лидер рейтинга — каждая в своём разделе', !!NW.cycles && !!NW.kb && !!NW.integrations && !!NW.leaderboard, Object.keys(NW));
+  await p.evaluate(() => { window.agVisibleProjects = () => [{ id: 'p9', name: 'DTR SYSTEM', status: 'active', mrr: 1000, finance: { salaries: [{ manual: true, amount: 920 }], opex: [], projex: [] } }]; agNav('calc'); KT.scan(); KT.visit(KT.live().find(n => n.m === 'calc').id); });
+  await p.waitForFunction(() => document.querySelector('.kt-peek.in'), null, { timeout: 9000 }).catch(() => {}); await p.waitForTimeout(700);
+  const CL = await p.evaluate(() => { const w = document.querySelector('.kt-peek'), r = w && w.getBoundingClientRect(); return { say: w && w.textContent, top: r && Math.round(r.top), bot: r && Math.round(r.bottom), h: innerHeight }; });
+  ok('рентабельность (1000 − 920) ÷ 1000 = 8% — новость в Калькуляторе, и по клику из панели она на экране, хотя сетка выше экрана', /рентабельность 8%/.test(CL.say || '') && CL.top >= 60 && CL.bot <= CL.h, CL);
   const noFin = await p.evaluate(() => { const o = window.agCanView; window.agCanView = m => m !== 'finance' && m !== 'calc' && o(m); const l = KT.scan(); const r = [l.finance.length, l.calc.length]; window.agCanView = o; return r; });
   ok('нет доступа к Финансам — нет новостей о деньгах', noFin.join() === '0,0', noFin);
 
