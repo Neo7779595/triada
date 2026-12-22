@@ -19,6 +19,8 @@
 --
 -- Уровень — от опыта (0, 10, 40, 90, 170, 300), купить его нельзя. Цены и наборы — _kitten_goods(), _kitten_sets();
 -- те же числа в index.html сверяет проба probe_kitten.
+-- Осознанно допущено: срок берётся на момент начисления (его можно сдвинуть до утра), «поел», «поиграл» и «новость» —
+-- со слов браузера, цель команды — два числа по всему агентству. Рыбки не деньги, предел 5 в день держится в базе.
 -- Повторный запуск безопасен.
 begin;
 
@@ -155,8 +157,9 @@ language plpgsql stable security definer set search_path to 'public', 'pg_temp' 
 declare td date := public._kitten_today(); a timestamptz := td::timestamp at time zone 'Asia/Tashkent'; q public.kitten_days; c int; w int; nn int;
 begin
   select * into q from public.kitten_days where user_id = p_user and day = td;
-  select count(*), count(*) filter (where x.due >= td and x.done_at - x.born >= interval '30 minutes') into c, w
-    from public._kitten_done(p_user, greatest(a, (select since from public.kitten_pets where user_id = p_user))) x where x.kind = 'task';
+  select count(*), count(*) filter (where x.due >= td) into c, w
+    from public._kitten_done(p_user, greatest(a, (select since from public.kitten_pets where user_id = p_user))) x
+   where x.kind = 'task' and x.done_at - x.born >= interval '30 minutes';
   nn := coalesce(cardinality(q.news), 0);
   return jsonb_build_object('closed', c, 'wait', least(5, w), 'cap', 5, 'news', nn, 'news_ok', nn >= 3 or coalesce(q.news_clear, false),
     'feed', coalesce(q.feed, false), 'play', coalesce(q.play, false),

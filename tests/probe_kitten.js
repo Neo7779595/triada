@@ -93,6 +93,33 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(() => { const s = document.createElement('div'); s.id = 'pad'; s.style.height = '3000px'; const c = document.getElementById('content-ag'); c.prepend(s); window.__t = c.scrollTop; }); await q.waitForTimeout(9000);
   ok('карточка не на экране — страницу не прокручивает, говорит из шапки', await q.evaluate(() => document.getElementById('content-ag').scrollTop === __t && !document.querySelector('.kt-peek') && !!document.querySelector('.kt-talk'))); await q.context().close();
 
+  q = await open({ st: { level: 1 } }); await board(q); await q.waitForFunction(() => document.querySelector('.kt-peek.in'), null, { timeout: 12000 }).catch(() => {});
+  const RF = await q.evaluate(async () => { let n = 0; const o = window.requestAnimationFrame; window.requestAnimationFrame = f => { n++; return o.call(window, f); }; await new Promise(r => setTimeout(r, 1000)); window.requestAnimationFrame = o; return n; });
+  ok('стоит за карточкой — кадры впустую не считаются (меньше 10 за секунду, а не 60)', RF < 10, RF);
+  const from = await q.locator('.op-card[data-tid="t4"]').boundingBox(), to = await q.locator('.op-lane-b').nth(2).boundingBox();
+  await q.mouse.move(from.x + from.width / 2, from.y + 20); await q.mouse.down(); await q.mouse.move(from.x + from.width / 2 + 10, from.y + 30, { steps: 3 }); await q.mouse.move(to.x + to.width / 2, to.y + 12, { steps: 8 });
+  for (let i = 0; i < 4; i++) { await q.mouse.move(to.x + to.width / 2 + 1 + i, to.y + 12); await q.waitForTimeout(60); } await q.waitForTimeout(250); await q.mouse.up(); await q.waitForTimeout(600);
+  const DG = await q.evaluate(() => ({ col: OP.tasks.find(t => t.id === 't4').board_column_id, peek: document.querySelectorAll('.kt-peek').length, n: document.querySelectorAll('.op-card[data-tid="t4"]').length }));
+  ok('карточку, за которой стоит Нусайба, мышью перенесли в «В работе» — перенос удался', DG.col === 'c3' && DG.n === 1, DG);
+  await q.context().close();
+  q = await open({ st: { level: 1 } }); await board(q);
+  const SC = await q.evaluate(async () => { const o = window.agCanView; let kb = 0, pl = 0; window.agCanView = m => { if (m === 'kb') kb++; if (m === 'planner') pl++; return o(m); };
+    const run = document.createElement('span'); run.className = 'run'; document.querySelector('.op-card').append(run); await new Promise(r => setTimeout(r, 5500)); kb = pl = 0;
+    for (let i = 0; i < 40; i++) { run.textContent = String(i); await new Promise(r => setTimeout(r, 200)); } window.agCanView = o; return { kb, pl }; });
+  ok('таймер на карточке тикает 8 секунд — новости других разделов не пересчитываются, свой раздел не чаще раза в 4 с', SC.kb <= 1 && SC.pl <= 2, SC);
+  await q.context().close();
+  [q, n0] = await fresh(() => { const d = document.createElement('div'); d.className = 'cdd open'; d.style.cssText = 'width:20px;height:20px'; d.id = 'zz'; document.getElementById('app-ag').append(d); });
+  ok('открыт выпадающий список — не появляется', n0 === 0, n0); await q.context().close();
+  q = await open({ st: { level: 1 } }); await board(q);
+  const HD = await q.evaluate(async () => { const x = () => Math.round(document.getElementById('ag-uchip').getBoundingClientRect().right); const a = x(); KT.panel('news'); document.querySelector('#kt-pan [data-f=hid]').click(); await new Promise(r => setTimeout(r, 300)); return { a, b: x(), den: document.getElementById('kt-den').getClientRects().length, btn: document.getElementById('kt-btn').getClientRects().length }; });
+  ok('«Спрятать» убирает её из шапки, кнопка остаётся, профиль стоит на прежнем месте', HD.a === HD.b && HD.den === 0 && HD.btn === 1, HD);
+  await q.context().close();
+  q = await open(); await board(q);
+  await q.evaluate(() => { OP.day = [{ task_id: 't4', day: '2026-12-13', pos: 1 }]; KT.skill(5); }); await q.waitForFunction(() => document.querySelector('.kt-talk button'), null, { timeout: 9000 }).catch(() => {});
+  await q.click('.kt-talk button'); await q.waitForTimeout(500);
+  const PD = await q.evaluate(() => OP.day.filter(d => d.task_id === 't4').map(d => d.day));
+  ok('план дня: задача из вчерашнего плана переезжает на сегодня, а не пропадает', PD.join() === '2026-12-14', PD); await q.context().close();
+
   console.log('[Д] панель');
   await p.click('#kt-btn'); await p.waitForTimeout(300);
   const T = await p.evaluate(() => [...document.querySelectorAll('#kt-pan [role=tab]')].map(e => e.textContent));
@@ -136,7 +163,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
     window.BOOKINGS = [bk('b1', now + 20 * H, now + 22 * H), bk('b2', now + 21 * H, now + 23 * H)];
     agNav('leaderboard'); await new Promise(r => setTimeout(r, 400)); document.querySelector('#content-ag').insertAdjacentHTML('beforeend', '<div class="lb-oplist"><div class="lb-oprow lb-opgo"><span class="lb-opnm">DeTroyd Smart</span></div></div>'); KT.scan();
     const o = {}; KT.live().forEach(n => (o[n.m] = o[n.m] || []).push(n.say)); return o; });
-  ok('две брони одного человека на одно время — новость в Календаре, имя экранировано', !!NW.calendar && NW.calendar[0].includes('&lt;b&gt;Стажёр') || /&#60;b/.test(String(NW.calendar)), NW.calendar);
+  ok('две брони одного человека на одно время — новость в Календаре, имя экранировано', !!NW.calendar && NW.calendar.length === 1 && NW.calendar[0].includes('&lt;b&gt;Стажёр&lt;/b&gt;') && !NW.calendar[0].includes('<b>'), NW.calendar);
   ok('застрявший этап, новый урок, отключённый Google и лидер рейтинга — каждая в своём разделе', !!NW.cycles && !!NW.kb && !!NW.integrations && !!NW.leaderboard, Object.keys(NW));
   const noFin = await p.evaluate(() => { const o = window.agCanView; window.agCanView = m => m !== 'finance' && m !== 'calc' && o(m); const l = KT.scan(); const r = [l.finance.length, l.calc.length]; window.agCanView = o; return r; });
   ok('нет доступа к Финансам — нет новостей о деньгах', noFin.join() === '0,0', noFin);
