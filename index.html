@@ -18838,7 +18838,7 @@ async function doLogin(){
   };
   if(document.body)init(); else document.addEventListener('DOMContentLoaded',init);
 })();
-function logout(){ CAB_INTRO.arm(''); gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
+function logout(){ CAB_INTRO.arm(''); try{ _clDocRelease(); }catch(_){} gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
   kbProj=''; Object.keys(KB_DATA).forEach(function(k){ delete KB_DATA[k]; }); KB_PROJECTS.length=0;   // данные прошлого агентства не должны жить до первой загрузки нового
   if(typeof smmLbReset==='function') smmLbReset(); if(typeof ctReset==='function') ctReset(); if(typeof ntfReset==='function') ntfReset(); window._ntfBooted=false; }catch(_e){} document.getElementById('app').classList.remove('on'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.remove('on'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-dim'); document.documentElement.style.removeProperty('--accent-line'); document.documentElement.style.removeProperty('--accent-ink'); document.getElementById('page-login').classList.remove('hidden'); document.getElementById('lg-login').value=''; document.getElementById('lg-pass').value=''; }
 function soon(w){ toast(w+' — строим следующим шагом'); }
@@ -65046,7 +65046,7 @@ async function pdDocOpenAny(id){
     if(!r.ok) throw new Error('Файл не отдался ('+r.status+'). Попробуйте ещё раз.');
     const blob=await r.blob();
     const mime=_clMime(d.mime||blob.type)||'application/octet-stream';
-    return { url:URL.createObjectURL(blob), mime:mime, blob:blob,
+    return { url:URL.createObjectURL(_clTyped(blob,mime)), mime:mime, blob:blob,
              name:String(d.title||'Файл').replace(/[\\/:*?"<>|]/g,'-')+'.'+_clExt(mime) };
   } });
 }
@@ -66595,6 +66595,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;margin:0;font:13px/1.65 ui-monospa
 
 function _clDocPage(body){
   return '<!doctype html><html lang="ru"><head><meta charset="utf-8">'
+    + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:">'   /* внешние картинки и стили выдали бы адрес читающего */
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<style>'+_CL_PAPER+'</style></head><body>'+body+'</body></html>';
 }
@@ -66722,6 +66723,10 @@ function renderClBoard(){
 
 /* Собранный PDF держим в памяти вкладки: повторное открытие мгновенное.
    Ссылки не копим — старый blob отзываем, иначе браузер держит память. */
+/* Файл показываем по типу, который выбрали мы (из базы, через _clMime), а не по тому, что прислало хранилище:
+   тип объекта задаёт загрузивший, и HTML или SVG «под видом PDF» в рамке с адреса кабинета выполнил бы свой код
+   в чужой сессии. Переупакованный blob с типом PDF откроется как сломанный PDF, а не как страница. */
+function _clTyped(blob, mime){ try{ return new Blob([blob], { type: mime||'application/octet-stream' }); }catch(_e){ return blob; } }
 function _clDocRelease(){ const c=CLDOC.cache; Object.keys(c).forEach(k=>{ try{ URL.revokeObjectURL(c[k].url); }catch(_e){} }); CLDOC.cache={}; }
 
 function _clDocShell(d){
@@ -66766,7 +66771,7 @@ async function clDocOpen(id, src){
 
   /* Загруженный файл и собранный документ приходят разными путями, но клиенту
      об этом знать незачем: окно, кнопка и поведение одни и те же. */
-  const own=!!d.mime;
+  const own=!!d.mime || !!src;                       /* у агентства — всегда загруженный файл (собранные идут в Google) */
   const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
   const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="${again}('${_ddJ(id)}')">Попробовать снова</button></div>`:''}</div>`);
 
@@ -66798,7 +66803,7 @@ async function clDocOpen(id, src){
         const mime=_clMime(data.mime||d.mime||blob.type)||'application/octet-stream';
         /* Держим и сам файл: разбор идёт из него, а не из адреса. Память он
            всё равно занимает — за него держится созданная ссылка. */
-        hit={ url:URL.createObjectURL(blob), mime:mime, blob:blob,
+        hit={ url:URL.createObjectURL(_clTyped(blob,mime)), mime:mime, blob:blob,
               name:String(d.title||'Файл').replace(/[\\/:*?"<>|]/g,'-')+'.'+_clExt(mime) };
       }else{
         if(!data || data.ok===false || !data.pdf){ fail((data&&(data.error||data.message))||'Не удалось получить документ.',true); return; }
