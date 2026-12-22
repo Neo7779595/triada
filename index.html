@@ -13960,6 +13960,8 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .clk3-h .ln{flex:1;height:1px;background:var(--line)}
 .clk3-h button{border:0;background:none;color:var(--accent);font:600 11px var(--font);cursor:pointer;padding:0}
 .clk3-h button:hover{text-decoration:underline}
+.clk3-day-h .clk3-go{border:0;background:none;color:var(--accent);font:600 11px var(--font);letter-spacing:0;text-transform:none;cursor:pointer;padding:0}
+.clk3-day-h .clk3-go:hover{text-decoration:underline}
 .clk3-list{display:flex;flex-direction:column;gap:7px;flex:none}
 .clk3-list>*{animation:clk3Rise .4s cubic-bezier(.2,.85,.28,1) both;animation-delay:calc(var(--j,0)*45ms)}
 @keyframes clk3Rise{from{opacity:0;transform:translateY(9px)}}
@@ -70676,10 +70678,19 @@ function _clkModalTick(skipBars){
   set('week', d.wFrac, 7-(d.dow+1), _CLK_WDS[d.n.getDay()]+' · '+(d.dow+1)+' из 7');
 }
 /* События сотрудника на сегодня: дедлайны своих задач + дедлайны этапов в видимых проектах + брони, где он участник */
-/* Что у человека в эти дни: дедлайны его задач, сроки этапов в видимых
-   проектах и брони, где он участник. Один источник и для календаря, и для
-   «сегодня», и для «дальше» — разойтись в счёте им негде. */
+/* Что в эти дни: сроки всех задач, которые человек видит (задачи проектов из дедлайнов и дела агентства
+   из Планёрки — решение владельца, декабрь 2026: «пусть отображает все задачи в календаре»; раньше только
+   назначенные лично, и календарь был пуст при задачах в Планёрке), сроки этапов в видимых проектах и брони,
+   где он участник. У чужой задачи подписан ответственный. Один источник и для календаря, и для «сегодня»,
+   и для «дальше» — разойтись в счёте им негде. */
 function _clkIsoDay(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+/* имя ответственного для подписи чужой задачи: «Мираншах», «Мираншах +1»; своя — без подписи */
+function _clkWho(ids, uid){
+  ids=(ids||[]).map(String).filter(Boolean); if(!ids.length) return 'без ответственного'; if(ids.indexOf(uid)>=0) return '';
+  const all=[].concat((typeof TEAM!=='undefined'?TEAM:[]),(typeof TEAM_ARCHIVED!=='undefined'?TEAM_ARCHIVED:[]));
+  const m=all.find(function(x){ return String(x._id||x.id)===ids[0]; });
+  return ((m&&m.name)||'сотрудник')+(ids.length>1?(' +'+(ids.length-1)):'');
+}
 function _clkItemsRange(fromMs,toMs){
   const me=(window.tMe&&window.tMe())||{};
   const uid=String(me.id||me._id||'');
@@ -70694,8 +70705,8 @@ function _clkItemsRange(fromMs,toMs){
     if(isNaN(t)||t<fromMs||t>toMs) return;
     const late=day<todayISO;
     if(d.type==='task'){
-      if(!d.assignee || String(d.assignee)!==uid) return;                             // «на что назначен» — только назначенные лично
-      out.push({ kind:'task', day:day, title:d.stage||'Задача', project:d.project||'',
+      const who=_clkWho(d.assignee?[d.assignee]:[], uid);
+      out.push({ kind:'task', day:day, title:d.stage||'Задача', project:(d.project||'')+(who?((d.project?' · ':'')+who):''), mine:!who,
         urgency:late?'neg':(day===todayISO?'warn':'mut'), tag:d.dueTime||(late?'ПРОСРОЧЕН':'СРОК'),
         time:d.dueTime||'', sort:_clkTimeSort(d.dueTime), pid:d.pid, refId:d._id });
     } else if(d.type==='stage'){
@@ -70705,12 +70716,13 @@ function _clkItemsRange(fromMs,toMs){
         time:d.dueTime||'', sort:_clkTimeSort(d.dueTime), pid:d.pid, refId:d._id });
     }
   });
-  /* дела агентства из Планёрки: на мне, со сроком, не сделаны (задачи проектов уже пришли из дедлайнов) */
+  /* дела агентства из Планёрки: все видимые, со сроком, не сделаны (задачи проектов уже пришли из дедлайнов) */
   if(typeof OP!=='undefined'&&OP.loaded) OP.tasks.forEach(function(t){
-    if(t.project_id||t.status==='done'||!t.due_date||opWho(t).indexOf(uid)<0) return;
+    if(t.project_id||t.status==='done'||!t.due_date) return;
+    const who=_clkWho(opWho(t), uid);
     const day=String(t.due_date).slice(0,10), ms=new Date(day+'T00:00:00').getTime(); if(isNaN(ms)||ms<fromMs||ms>toMs) return;
     const late=day<todayISO, tm=t.due_time?String(t.due_time).slice(0,5):'';
-    out.push({ kind:'task', day:day, title:t.title||'Задача', project:'Агентство', urgency:late?'neg':(day===todayISO?'warn':'mut'),
+    out.push({ kind:'task', day:day, title:t.title||'Задача', project:'Агентство'+(who?(' · '+who):''), mine:!who, urgency:late?'neg':(day===todayISO?'warn':'mut'),
       tag:tm||(late?'ПРОСРОЧЕН':'СРОК'), time:tm, sort:_clkTimeSort(tm), tid:String(t.id) }); });
   const BK=(typeof BOOKINGS!=='undefined'?window.BOOKINGS:[]);
   (BK||[]).forEach(function(b){
@@ -70864,7 +70876,17 @@ function _clkTodayRefresh(anim){
       html+='<div class="clk3-day-h">'+_clk3Esc(_clk3DayName(g.k))+'<span class="ln"></span></div>'
         +'<div class="clk3-list">'+g.l.map(_clk3RowHTML).join('')+'</div>';
     });
-    if(!rest.length) html+='<div class="clk3-day-h">Ближайшая неделя<span class="ln"></span></div>'
+    if(!rest.length){
+      /* неделя пуста — показываем ближайший день со сроками дальше (до четырёх месяцев) и даём перейти к нему:
+         задачи на начало следующего месяца не должны выглядеть как «ничего нет» */
+      const later=_clk3Items(t.getTime()+8*86400000, t.getTime()+120*86400000), nk=later.length?later[0].day:'';
+      html+='<div class="clk3-day-h">Ближайшая неделя<span class="ln"></span></div>';
+      if(nk){ const g=later.filter(function(x){ return x.day===nk; });
+        html+='<div class="clk3-day-h">Дальше · '+_clk3Esc(_clk3DayName(nk))+'<span class="ln"></span>'
+          +'<button type="button" class="clk3-go" onclick="clk3Go(\''+_clk3Esc(nk)+'\')">Открыть день</button></div>'
+          +'<div class="clk3-list">'+g.map(_clk3RowHTML).join('')+'</div>';
+      } else html+='<div class="clk3-empty"><b>На семь дней вперёд пусто</b>Ни одного срока и ни одной брони. Если это неожиданно — возможно, сроки просто не проставлены.</div>';
+    }
       +'<div class="clk3-empty"><b>На семь дней вперёд пусто</b>Ни одного срока и ни одной брони. Если это неожиданно — возможно, сроки просто не проставлены.</div>';
     host.innerHTML=html;
   }
@@ -70929,7 +70951,13 @@ function clk3Today(){
   const n=new Date(); S.y=n.getFullYear(); S.mo=n.getMonth(); S.sel=null;
   _clk3Cal(true); _clkTodayRefresh(true);
 }
-window.clk3Mon=clk3Mon; window.clk3Day=clk3Day; window.clk3Today=clk3Today;
+/* перейти к дню: календарь — на его месяц, день выбран */
+function clk3Go(iso){
+  const S=window._CLK3; if(!S||!/^\d{4}-\d{2}-\d{2}$/.test(String(iso||''))) return;
+  const d=new Date(iso+'T00:00:00'); S.y=d.getFullYear(); S.mo=d.getMonth(); S.sel=iso;
+  _clk3Cal(true); _clkTodayRefresh(true);
+}
+window.clk3Mon=clk3Mon; window.clk3Day=clk3Day; window.clk3Today=clk3Today; window.clk3Go=clk3Go;
 /* Данные пришли живыми — календарь и правая колонка догоняют. */
 function clk3Live(){
   if(!document.getElementById('clk3-grid')) return;

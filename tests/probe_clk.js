@@ -237,12 +237,13 @@ const SNAP = () => {
   const gm = A.нагрузка.filter(x => x.d === минус2)[0];
   ok('день с просрочкой помечен красным', gm && gm.k === '3' && gm.красных >= 1, gm);
   ok('и подсказка про просрочку не молчит', gm && /просрочено/.test(gm.t || ''), gm);
-  /* Чужая задача и закрытый этап в календарь попадать не должны. */
+  /* Решение владельца (декабрь 2026): в календаре все видимые задачи, не только назначенные лично —
+     чужая задача попадает, с подписью ответственного. Закрытый этап и чужая бронь — по-прежнему нет. */
   const плюс1 = await page.evaluate(() => new Date(new Date().getTime() + 86400000).getDate());
   const плюс2 = await page.evaluate(() => new Date(new Date().getTime() + 2 * 86400000).getDate());
   const g1 = A.нагрузка.filter(x => x.d === плюс1)[0];
-  ok('чужая задача в мой календарь не попала — но бронь попала',
-    g1 && g1.точки === 1, g1);
+  ok('чужая задача теперь в календаре (все видимые задачи) — вместе с бронью в этом дне две точки',
+    g1 && g1.точки === 2, g1);
   ok('и закрытый этап тоже не попал',
     !A.нагрузка.some(x => x.d === плюс2), A.нагрузка.map(x => x.d));
   const плюс5 = await page.evaluate(() => new Date(new Date().getTime() + 5 * 86400000).getDate());
@@ -311,7 +312,7 @@ const SNAP = () => {
     G.строки.some(r => /Съёмка в студии/.test(r.n || '') && /12:00/.test(r.t || '')), G.строки);
   ok('время не повторяется дважды в одной строке',
     G.строки.every(r => !r.tag || r.tag !== r.t), G.строки);
-  ok('чужой задачи в списке нет', !G.строки.some(r => /Чужая/.test(r.n || '')), G.строки.map(r => r.n));
+  ok('чужая задача в списке есть — с подписью, чья она (не «я»)', G.строки.some(r => /Чужая/.test(r.n || '') && /сотрудник|без ответственного/.test(r.s || r.n || '')), G.строки);
 
   console.log('\n[P] проведённое видно как проведённое');
   /* Статус встречи переключили на «Проведено», а окно показывало её обычной
@@ -504,6 +505,26 @@ const SNAP = () => {
   });
   ok('при выключенном движении месяц меняется сразу',
     M3.вПути === false && M3.сразу === true, M3);
+
+  console.log('\n[Д] неделя пуста — видно ближайшее дальше; дела Планёрки на других');
+  /* Задача на +12 дней (за пределами недели), броней нет; в Планёрке — дело агентства на Мираншахе через 12 дней. */
+  await open({ dl: [{ type: 'task', stage: 'Запустить таргет', project: 'DeTroyd Smart', at: 12, dueTime: '21:00', bucket: 'later', assignee: 'u1', pid: 'p2', _id: 'k12' }], bk: null });
+  const DF = await page.evaluate(async () => {
+    TEAM = [{ _id: 'u2', name: 'Мираншах' }];
+    window.OP = window.OP || {}; OP.loaded = true;
+    OP.tasks = [{ id: 'o1', title: 'Задокументировать SOSTAC', status: 'wait', project_id: null, due_date: window.__d(12), due_time: '21:00', assignee_id: 'u2', assignees: ['u2'] }];
+    clk3Live(); await new Promise(r => setTimeout(r, 200));
+    const m = document.getElementById('ov-pd2');
+    const hs = [...m.querySelectorAll('#clk3-next .clk3-day-h')].map(h => h.textContent.trim());
+    const rows = [...m.querySelectorAll('#clk3-next .clk3-r')].map(r => (r.querySelector('.tx b') || {}).textContent + ' | ' + (r.querySelector('.tx span') || {}).textContent);
+    const go = m.querySelector('#clk3-next .clk3-go'); if (go) go.click(); await new Promise(r => setTimeout(r, 400));
+    const S = window._CLK3, t = new Date(window.__d(12) + 'T00:00:00');
+    return { hs, rows, go: !!go, mo: S.mo === t.getMonth() && S.y === t.getFullYear(), sel: S.sel === window.__d(12) };
+  });
+  ok('неделя пуста — показан ближайший день со сроками дальше, а не «пусто»', DF.hs.some(h => /^Дальше/.test(h)) && DF.rows.length === 2, DF);
+  ok('дело Планёрки на другом человеке в календаре — с подписью «Агентство · Мираншах»', DF.rows.some(r => /SOSTAC/.test(r) && /Агентство · Мираншах/.test(r)), DF.rows);
+  ok('своя задача — без подписи ответственного', DF.rows.some(r => /Запустить таргет/.test(r) && !/·\s*(Мираншах|сотрудник)/.test(r)), DF.rows);
+  ok('«Открыть день» переводит календарь на месяц этого дня и выбирает его', DF.go && DF.mo && DF.sel, DF);
 
   console.log(errs.length ? '\nОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('ни один экран не бросил ошибку', errs.length === 0, errs.slice(0, 3));
