@@ -624,6 +624,27 @@ button{font-family:inherit}
   .bootld-ti .c,.bootld-ti .s{animation-duration:1.2s}
   .bootld-in,.bootld-mark{animation:none}
 }
+/* та же заставка внутри раздела (загрузка «Планёрки»): знак, прыгающие точки, строка, бегущая полоса */
+.bootld-emb{min-height:min(70vh,560px);display:grid;place-items:center;text-align:center;padding:24px}
+.bootld-bar-run>i{width:34%;animation:bootRun 1.5s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes bootRun{from{transform:translateX(-110%)}to{transform:translateX(310%)}}
+@media(prefers-reduced-motion:reduce){.bootld-bar-run>i{animation:none;width:100%;opacity:.5}}
+
+/* ═══ Кабинет · стартовая анимация ═══
+   При входе в кабинет первый раздел («Рост» у владельца платформы, «Планёрка» у агентства) собирается
+   на глазах: блоки по очереди проявляются из лёгкой дымки снизу, по верху проходит световая линия,
+   под ней — мягкое свечение. Один раз за вход; дальше разделы открываются как обычно. */
+.cab-wait{opacity:0}
+.cab-in{position:relative}
+.cab-in .cab-ci{animation:cabIn .85s cubic-bezier(.22,1,.36,1) both!important;animation-delay:calc(var(--ci, 0) * 60ms + 80ms)!important}
+.cab-in::after{content:'';position:absolute;left:0;right:0;top:0;height:2px;border-radius:2px;pointer-events:none;z-index:6;transform-origin:left;
+  background:linear-gradient(90deg,transparent,var(--accent),var(--violet),transparent);animation:cabSweep 1.3s cubic-bezier(.22,1,.36,1) both}
+.cab-in::before{content:'';position:absolute;left:0;right:0;top:-48px;height:340px;pointer-events:none;z-index:0;
+  background:radial-gradient(60% 100% at 50% 0%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 70%);animation:cabGlow 1.8s ease-out both}
+@keyframes cabIn{0%{opacity:0;transform:translateY(18px) scale(.985);filter:blur(8px)}55%{filter:blur(0)}100%{opacity:1;transform:none;filter:none}}
+@keyframes cabSweep{0%{transform:scaleX(0);opacity:0}25%{opacity:1}100%{transform:scaleX(1);opacity:0}}
+@keyframes cabGlow{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.cab-wait{opacity:1}.cab-in .cab-ci,.cab-in::after,.cab-in::before{animation:none!important}.cab-in::after,.cab-in::before{display:none}}
 
 /* ══════════════════════════════════════════════════════════════════
    ОКНО РЕГИСТРАЦИИ АГЕНТСТВА — мастер в стиле входа, 3 шага.
@@ -18725,6 +18746,35 @@ function bootHide(){
   }, wait);
 }
 window.bootShow=bootShow; window.bootStep=bootStep; window.bootHide=bootHide;
+/* Та же заставка внутри раздела — пока он загружается (сейчас — «Планёрка»). Текст — только из кода. */
+function bootInline(t, sub){
+  return '<div class="bootld-emb" role="status" aria-live="polite"><div class="bootld-in">'
+    +'<div class="bootld-mark" aria-hidden="true"><b>D</b><b>E</b><b>T</b><b>R</b><b>O</b><b>Y</b><b>D</b></div><div class="bootld-sub" aria-hidden="true">SMART SYSTEM</div>'
+    +'<div class="bootld-ld" aria-hidden="true"><div class="bootld-ti"><span class="c"></span><span class="c"></span><span class="c"></span><span class="s"></span><span class="s"></span><span class="s"></span></div></div>'
+    +'<div class="bootld-t">'+escH(t)+'</div><div class="bootld-s">'+escH(sub||'')+'</div><div class="bootld-bar bootld-bar-run"><i></i></div></div></div>';
+}
+/* ═══ Кабинет · стартовая анимация ═══
+   cabIntroArm(раздел) — при входе: этот раздел покажется с заставкой, когда в нём будут данные.
+   cabIntroWant(раздел) — ждёт ли раздел заставку (тогда он до данных прозрачный: .cab-wait).
+   cabIntro(раздел, корень, селекторы) — сыграть один раз: блоки по очереди, световая линия, свечение.
+   Пока видна заставка загрузки платформы, ждём, чтобы анимация не прошла под ней. */
+const CAB_INTRO={ want:'' };
+function cabIntroArm(m){ CAB_INTRO.want=String(m||''); }
+function cabIntroWant(m){ return !!m && CAB_INTRO.want===m; }
+function cabIntro(m, root, sel){
+  if(!cabIntroWant(m) || !root) return false;
+  CAB_INTRO.want='';
+  const run=()=>{
+    root.classList.remove('cab-wait');
+    if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const els=[...root.querySelectorAll(sel)];
+    els.forEach((e,i)=>{ e.classList.add('cab-ci'); e.style.setProperty('--ci', Math.min(i,16)); });
+    root.classList.add('cab-in');
+    setTimeout(()=>{ root.classList.remove('cab-in'); els.forEach(e=>{ e.classList.remove('cab-ci'); e.style.removeProperty('--ci'); }); }, 2200);
+  };
+  let n=0; const wait=()=>{ const b=document.getElementById('bootld'); if(b && b.classList.contains('on') && n++<40){ setTimeout(wait, 60); return; } run(); };
+  wait(); return true;
+}
 /* Страховка. Заставка включается синхронно, ещё до того как поднимется
    Supabase, — и если тот вообще не поднимется, висеть ей было бы вечно.
    Двадцати секунд хватает даже на медленной связи; дальше показываем вход. */
@@ -19508,7 +19558,11 @@ function enterAgency(){
      Хэш проверяем по общему списку разделов: чужое значение просто игнорируем,
      а недоступный сотруднику раздел отсеет сам agNav. */
   const _first=applyAgencyPerms();
-  agNav(agHashModule()||_first||'projects');   // меню по правам сотрудника
+  /* Первым — «Планёрка» (если сотруднику она доступна) со стартовой анимацией; раздел из адреса
+     (возврат из академии) — по-прежнему главнее. */
+  const _hash=agHashModule(), _start=_hash||(agCanView('planner')?'planner':_first)||'projects';
+  if(_start==='planner') cabIntroArm('planner');
+  agNav(_start);   // меню по правам сотрудника
   try{agRenderPlanChip();}catch(_){}
   try{ if(typeof _agBannerRender==='function') _agBannerRender(); }catch(_){}
   if(!window._agBannerTick){ window._agBannerTick=setInterval(function(){ try{ if(typeof _agBannerRender==='function') _agBannerRender(); }catch(_){} }, 30000); }
@@ -56471,6 +56525,7 @@ function renderPlanner(){
   else host.replaceChildren(...tmp.childNodes);
   opDragKeep(); opPanBind();
   queueMicrotask(()=>opMoPlay(mo));                                               /* после opPaint: прокрутка колонок и фокус уже на месте */
+  if(OP.loaded && typeof cabIntro==='function') cabIntro('planner', host.querySelector('.op-wrap:not(.pl-ph)'), '.op-wrap > *:not(.op-board), .op-board > *');   /* первый показ после входа */
 }
 /* сообщения для экранного диктора; звук конца помидора — общий звук уведомлений кабинета */
 function plAnnounce(t){ let el=document.getElementById('pl-tlive');
@@ -57103,8 +57158,9 @@ function opRenderInto(host){
   const me=opMe();
   if(OP.uid&&OP.uid!==String(me.id||'')) opForget();                              /* в этой вкладке вошёл другой человек — ни чужих задач, ни чужих фильтров */
   if(!plAllowed()){ host.innerHTML='<div class="pl-wrap op-wrap"><div class="modph"><h3>Планёрка — для сотрудников агентства</h3><p>Клиентский кабинет Планёрку не показывает.</p></div></div>'; return; }
-  if(!OP.loaded){ host.innerHTML='<div class="pl-wrap op-wrap pl-ph"><div class="modph"><h3>'+(OP.err?'Не удалось загрузить Планёрку':'Загружаем Планёрку…')+'</h3><p>'
-      +(OP.err?escH(OP.err)+' <button type="button" class="btn-ghost" onclick="opLoad(true).then(opPaint)">Повторить</button>':'Задачи проектов и дела агентства.')+'</p></div></div>';
+  if(!OP.loaded){ host.innerHTML='<div class="pl-wrap op-wrap pl-ph">'+(OP.err
+      ? '<div class="modph"><h3>Не удалось загрузить Планёрку</h3><p>'+escH(OP.err)+' <button type="button" class="btn-ghost" onclick="opLoad(true).then(opPaint)">Повторить</button></p></div>'
+      : bootInline('Загружаем Планёрку…', 'Задачи проектов и дела агентства'))+'</div>';   /* та же заставка, что при загрузке платформы */
     if(!OP.err&&!OP.loading) opLoad().then(opPaint); return; }
   if(OP.stale&&!OP.loading){ OP.stale=false; opLoad(true).then(opPaint); }      /* пока были в другом разделе, что-то поменялось — показываем, что есть, и перечитываем */
   if(OP.view==null){ try{ const v=localStorage.getItem(opViewKey()); OP.view=v==='day'||v==='stats'?v:'board'; }catch(_){ OP.view='board'; } }
@@ -68712,7 +68768,7 @@ window.genNav = async function(m){
   if(m==='agencies') window.renderGeneral();
   else { await gvRender(); }          // «Обзор»; старая «Экономика» (analytics) ведёт сюда же
 };
-window.goGeneral = () => window.genNav('pulse');       // приземляемся на Пульс, а не на список
+window.goGeneral = () => { cabIntroArm('growth'); return window.genNav('growth'); };   // при входе — «Рост» со стартовой анимацией
 window.CC = { economics, health, risk, upsell, bridge, retention, concentration, portfolio, ownMrr, ownMedian, managedMrr, S };
 
 ensureNavItem();
@@ -69512,6 +69568,7 @@ function grStepFor(a, b){ const n = grDays(a, b); return n <= 62 ? 'day' : n <= 
 /* ——— экран ———
    Шапка рисуется один раз и дальше только обновляется на месте (переключатели едут, а не мигают);
    тело перерисовывается, когда пришли новые данные: при первом показе — с появлением карточек, потом — мягкой сменой. */
+const GR_INTRO = '.gr-head > *, .gr-k, .gr-chart, .gr-mid > .gr-card, .gr-low > .gr-card, .gr-err';   /* что по очереди проявляет стартовая анимация */
 function grHeadHTML(){
   return '<div class="gr-head"><div><h1>Рост агентств<span class="gr-live"><i></i>LIVE</span></h1><div class="s"></div></div><span class="gr-sp"></span>'
     + '<span class="gr-seg" role="group" aria-label="Шаг графика"><i class="gr-thumb" aria-hidden="true"></i>' + [['day','Дни'],['week','Недели'],['month','Месяцы']].map(s => '<button type="button" data-gr="step" data-v="' + s[0] + '">' + s[1] + '</button>').join('')
@@ -69541,6 +69598,10 @@ function grPaint(){
   if (!page){   /* первый показ экрана */
     el.innerHTML = '<div class="gr-page" style="position:relative">' + grHeadHTML() + '<div class="gr-body"></div><div class="gr-popw"></div></div>';
     page = el.querySelector(':scope > .gr-page'); GR.drawn = undefined; GR.shown = false; grHeadSync(true);
+    /* первый раздел после входа: до данных экран прозрачный, потом собирается стартовой анимацией;
+       данные задержались — через 2,5 с показываем как есть (с той же анимацией) */
+    if (typeof cabIntroWant === 'function' && cabIntroWant('growth')){ page.classList.add('cab-wait');
+      setTimeout(() => { if (page.isConnected && page.classList.contains('cab-wait') && !cabIntro('growth', page, GR_INTRO)) page.classList.remove('cab-wait'); }, 2500); }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => grHeadSync(true));
   } else grHeadSync();
   const body = page.querySelector('.gr-body'), key = GR.data || (GR.busy ? 'busy' : 'err:' + GR.err);
@@ -69554,6 +69615,7 @@ function grPaint(){
     if (GR.data) GR.shown = true; GR.drawn = key;
   }
   body.classList.toggle('busy', !!(GR.busy && GR.data));
+  if (page.classList.contains('cab-wait') && !GR.busy && !(typeof cabIntro === 'function' && cabIntro('growth', page, GR_INTRO))) page.classList.remove('cab-wait');   /* данные (или ошибка) пришли; заставки нет — просто показать */
   grPickPaint();
   GR.quiet = false;
 }
