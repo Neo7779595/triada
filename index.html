@@ -70789,7 +70789,7 @@ function _hkTyping(e){
   return tag==='input'||tag==='textarea'||tag==='select';
 }
 function _hkModalOpen(){
-  return ['cmdk','ov-pd2','ov-proj','ov-emp','ov-empdel','ov-agency','ov-estats','ov-drill','ntf-panel'].some(function(id){
+  return ['cmdk','ov-pd2','ov-proj','ov-emp','ov-empdel','ov-agency','ov-estats','ov-drill','ntf-panel','kt-pan'].some(function(id){
     var e=document.getElementById(id); return !!(e&&e.classList.contains('on'));
   });
 }
@@ -85606,7 +85606,7 @@ const mob=()=>{const h=Q('#m-head .m-head-r');if(!den||!h||G('kt-mbtn'))return;c
 const BTN=()=>[G('kt-btn'),G('kt-mbtn')].filter(Boolean);
 function unmount(){run++;clear();panel(null);cancelAnimationFrame(raf);raf=0;[G('kt-den'),G('kt-btn'),G('kt-mbtn'),G('kt-pan'),G('kt-scrim')].forEach(e=>e&&e.remove());den=kit=front=rig=null;P.el=P.sc=null;P.last=P.mod='';P.cog=false}
 const fit=()=>{if(!den)return;const w=W();den.classList.toggle('sm',w<300);den.classList.toggle('xs',w<130);bowl.style.transform=`translateX(${bowlX()}px)`;if(!to&&!fly&&kit.dataset.v==='front')X=restX();if(!T.on)T.x=toyX();const d=Q('.kt-deco',den);d.style.left=Math.min(W()*.56,320)+'px';place()};
-function paint(){if(!den)return;document.querySelectorAll('.kt').forEach(e=>e.dataset.coat=use('coat'));den.hidden=freq()==='hid';den.style.display=freq()==='hid'?'none':'';
+function paint(){if(!den)return;document.querySelectorAll('.kt:not(.pic)').forEach(e=>e.dataset.coat=use('coat'));den.hidden=freq()==='hid';den.style.display=freq()==='hid'?'none':'';
  for(const[k,e]of[['house',Q('.kt-house',den)],['food',bowl],['toy',toyE]]){const it=find(k,use(k));if(e.dataset.i!==it[0]){e.dataset.i=it[0];e.innerHTML=it[3]}}T.kind=find('toy',use('toy'))[5];dress(front,use('wear'));dress(rig.svg,use('wear'));
  const d=Q('.kt-deco',den),g=S&&S.goal&&S.goal.n>=S.goal.target;d.hidden=!g;if(g&&!d.firstChild)d.innerHTML=winter()?TREE:POT;
  mob();BTN().forEach(b=>{const f=Q('.kt-face',b);if(f.dataset.w!==use('wear')){f.dataset.w=use('wear');f.innerHTML=face(use('wear'))}const n=Q('b',b);if(n){n.innerHTML=S?fishI+S.fish:'';n.style.display=S?'':'none'}});badge();
@@ -85729,15 +85729,17 @@ const DOMONLY={finance:1,leaderboard:1,content:1};
 const scan=one=>{(one?[one]:Object.keys(FIND)).forEach(m=>{if(!FIND[m])return;try{if(!agCanView(m)){CACHE[m]=[];return}if(DOMONLY[m]&&cur!==m)return;CACHE[m]=FIND[m]().map(n=>Object.assign(n,{m,host0:n.host}))}catch(e){CACHE[m]=CACHE[m]||[]}});badge();return CACHE};
 /* срочное своё и разделов — первым, чужая просрочка — следом, остальное — потом */
 const rank=n=>n.u?(n.own===0?1:2):0;
-const live=()=>{const o=[];Object.keys(FIND).forEach(m=>(CACHE[m]||[]).forEach(n=>{if(!mem.off[n.id])o.push(n)}));const s={};
+/* задача в Планёрке и она же в Дедлайнах — одно дело: отложили одну, ушла и вторая */
+const offK=id=>id.replace(/^(due|over|dl):/,'t:');
+const live=()=>{const o=[];Object.keys(FIND).forEach(m=>(CACHE[m]||[]).forEach(n=>{if(!mem.off[offK(n.id)])o.push(n)}));const s={};
  /* одна и та же задача видна и в Планёрке, и в Дедлайнах — в списке она одна */
- return o.filter(n=>{const k=n.id.replace(/^(due|over|dl):/,'t:');if(s[k])return false;s[k]=1;return true}).sort((a,b)=>rank(b)-rank(a))};
+ return o.filter(n=>{const k=offK(n.id);if(s[k])return false;s[k]=1;return true}).sort((a,b)=>rank(b)-rank(a))};
 /* «новостей нет» — правда только когда задачи и проекты уже загрузились */
 const loaded=()=>typeof OP!=='undefined'&&OP.loaded&&!!window._aggLoaded;
 const badge=()=>{mob();const n=live().length;BTN().forEach(b=>{const t=n?(n>99?'99+':String(n)):'',e=Q('.kt-n',b);if(e.textContent!==t)e.textContent=t;b.setAttribute('aria-label','Нусайба: '+(n?pl(n,'новость','новости','новостей'):'новостей нет')+(S?', '+pl(S.fish,'рыбка','рыбки','рыбок'):''))});
- if(S&&!n&&!Object.values(mem.off).includes(2)&&!S.today.news_ok&&!badge.sent&&scan.ready&&loaded()){badge.sent=1;act2('news_clear')}};
+ if(S&&!n&&!Object.keys(CACHE).some(m=>(CACHE[m]||[]).some(x=>mem.off[offK(x.id)]===2))&&!S.today.news_ok&&!badge.sent&&scan.ready&&loaded()){badge.sent=1;act2('news_clear')}};
 /* 1 — открыл, 2 — отложил: отложенное не считается разобранным */
-const offNow=(n,v)=>{mem.off[n.id]=v||1;memSave();badge();paintPanel()};
+const offNow=(n,v)=>{mem.off[offK(n.id)]=v||1;memSave();badge();paintPanel()};
 const leaveNow=()=>{if(kit&&kit.classList.contains('away'))start('back');else{clear();if(den){view('front');X=restX();place()}}};
 const openNews=n=>{offNow(n);act2('news',n.id.slice(0,80));leaveNow();try{n.go()}catch(e){console.warn('[kt]',e)}};
 const later=n=>{offNow(n,2);leaveNow()};
@@ -85750,7 +85752,7 @@ let hush=0,autoT=0;
 const auto=()=>{clearTimeout(autoT);if(!on||!den||den.offsetParent===null)return;
  const v=visit,try1=k=>{autoT=setTimeout(()=>{const f=freq();if(!on||v!==visit||P.on||f==='off'||f==='hid')return;if(busy()||Date.now()<hush||peekNow||joyOn||JQ.length||kit.classList.contains('away')){if(k<8)try1(k+1);return}
   scan(cur);if(cur==='planner'&&f!=='low'&&level()>=4&&!mem.seen['sum']){mem.seen['sum']=1;memSave();skill(4);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},14000);return}
-  const L=(CACHE[cur]||[]).filter(x=>!mem.seen[x.id]&&!mem.off[x.id]&&(f!=='low'||x.u));let n=L.find(x=>seenOn(x.host()));if(!n&&k>=2&&L[0])n=Object.assign({},L[0],{host:()=>null});if(n){mem.seen[n.id]=1;memSave();start('news',n)}else if(k<3)try1(k+1)},k?2500:1400)};try1(0)};
+  const L=(CACHE[cur]||[]).filter(x=>!mem.seen[x.id]&&!mem.off[offK(x.id)]&&(f!=='low'||x.u));let n=L.find(x=>seenOn(x.host()));if(!n&&k>=2&&L[0])n=Object.assign({},L[0],{host:()=>null});if(n){mem.seen[n.id]=1;memSave();start('news',n)}else if(k<3)try1(k+1)},k?2500:1400)};try1(0)};
 
 // ── за что рыбка, а за что нет: начисляет база, здесь — только объяснение теми же правилами ──
 const FAST=5;   // минут: столько же в _kitten_settle и _kitten_today_state
@@ -85857,12 +85859,12 @@ const tab=t=>{const B=Q('.kt-pb',P.el);P.tab=P.last=t;P.cog=false;paintPanel();B
 const smart=()=>live().length||!S?'news':(S.today.done&&!S.today.gift)||S.week.ready?'quests':P.last||'news';
 const glad=()=>{const c=P.on&&Q('.av .kt-cat',P.el);if(!c)return;pose('happy',c);fx(Q('.av',P.el),'♥',2);setTimeout(()=>pose('',c),1800)};
 function panelMake(){P.sc=document.createElement('div');P.sc.className='kt-scrim';P.sc.id='kt-scrim';P.sc.onclick=()=>panel(null);
- const e=P.el=document.createElement('aside');e.id='kt-pan';e.className='kt-pan';e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');e.setAttribute('aria-label','Нусайба');
+ const e=P.el=document.createElement('aside');e.id='kt-pan';e.className='kt-pan';e.tabIndex=-1;e.setAttribute('role','dialog');e.setAttribute('aria-modal','true');e.setAttribute('aria-label','Нусайба');
  e.innerHTML=`<div class="kt-hd"><div class="av kt" aria-hidden="true"></div><div><h3>Нусайба</h3><small class="kt-sub"></small></div><span class="fi"></span><div class="kt-ha"><button type="button" class="kt-cog" data-cog="1" aria-label="Как часто приходить" title="Настройки">${IC.cog}</button><button type="button" class="kt-x" data-x="1" aria-label="Закрыть" title="Закрыть (Esc)">${IC.x}</button></div></div><div class="kt-set"><div></div></div><div class="kt-xp"></div><div class="kt-tabs" role="tablist">${TABS.map(([k,t])=>`<button type="button" role="tab" data-t="${k}">${t}</button>`).join('')}</div><div class="kt-hint"></div><div class="kt-pb" role="tabpanel"><div class="kt"></div></div><div class="kt-undo" role="status"><span></span><button type="button" data-undo="1">Вернуть</button></div>`;
  document.body.append(P.sc,e);e.onclick=click;e.addEventListener('keydown',keys);
  /* на телефоне закрывается и смахиванием вправо */
  let x0=0,y0=0;e.addEventListener('touchstart',v=>{x0=v.touches[0].clientX;y0=v.touches[0].clientY},{passive:true});e.addEventListener('touchend',v=>{const d=v.changedTouches[0];if(d.clientX-x0>80&&Math.abs(d.clientY-y0)<50)panel(null)},{passive:true});e.offsetWidth}
-function panel(t){if(!t){if(!P.on)return;P.on=false;P.cog=false;const h=P.el.contains(document.activeElement);P.el.classList.remove('on');P.sc.classList.remove('on','kt-see');undo(null);if(h){const b=BTN().find(b=>b.offsetParent);if(b)b.focus({preventScroll:true})}last=Date.now();if(trial){trial=null;paint()}return}
+function panel(t){if(!t){if(!P.on)return;P.on=false;P.cog=false;const h=document.activeElement===document.body||P.el.contains(document.activeElement);P.el.classList.remove('on');P.sc.classList.remove('on','kt-see');undo(null);if(h){const b=BTN().find(b=>b.offsetParent);if(b)b.focus({preventScroll:true})}last=Date.now();if(trial){trial=null;paint()}return}
  if(!P.el)panelMake();P.on=true;P.tab=P.last=t;scan();paintPanel();Q('.kt-pb',P.el).scrollTop=0;P.sc.classList.add('on');P.el.classList.add('on');Q('.kt-x',P.el).focus({preventScroll:true});if(t==='quests')tasksFor();if(S&&Date.now()-homeAt>6e4)home()}
 /* клавиши: ↑↓ или J K — по новостям, Enter — открыть, S — отложить, ←→ — вкладки. Горячие клавиши кабинета под панелью молчат */
 function keys(e){if(e.ctrlKey||e.metaKey||e.altKey)return;const c=e.code,k=e.key,a=document.activeElement;
@@ -85871,28 +85873,28 @@ function keys(e){if(e.ctrlKey||e.metaKey||e.altKey)return;const c=e.code,k=e.key
  if((k==='ArrowLeft'||k==='ArrowRight')&&S&&a&&a.dataset.t){e.preventDefault();const i=(TABS.findIndex(t=>t[0]===P.tab)+(k==='ArrowRight'?1:3))%4;tab(TABS[i][0]);Q(`[data-t="${TABS[i][0]}"]`,P.el).focus();return}
  if(P.tab!=='news')return;const l=[...P.el.querySelectorAll('.kt-nw')],cd=a&&a.closest?a.closest('.kt-nc'):null,i=cd?l.indexOf(Q('.kt-nw',cd)):-1;
  if(l.length&&(k==='ArrowDown'||c==='KeyJ'||k==='ArrowUp'||c==='KeyK')){e.preventDefault();const j=k==='ArrowDown'||c==='KeyJ'?Math.min(l.length-1,i+1):Math.max(0,i-1);l[j].focus({preventScroll:true});l[j].parentNode.scrollIntoView({block:'nearest'})}
- else if(c==='KeyS'&&cd){e.preventDefault();lateCard([cd.dataset.nid],i)}}
+ else if(c==='KeyS'&&cd){e.preventDefault();if(!e.repeat&&!cd.classList.contains('kt-out'))lateCard([cd.dataset.nid],i)}}
 /* отложить до завтра — с плавным уходом и возвратом */
-let undoT=0,undoL=[];const undo=l=>{clearTimeout(undoT);undoL=l||[];const u=P.el&&Q('.kt-undo',P.el);if(!u)return;u.classList.toggle('on',!!undoL.length);if(undoL.length){u.firstChild.textContent=undoL.length>1?`Отложено до завтра: ${undoL.length}`:'Отложено до завтра';undoT=setTimeout(()=>undo(null),7000)}};
+let undoT=0,undoL=[];const undo=l=>{clearTimeout(undoT);undoL=l?[...new Set([...undoL,...l])]:[];const u=P.el&&Q('.kt-undo',P.el);if(!u)return;u.classList.toggle('on',!!undoL.length);if(undoL.length){u.firstChild.textContent=undoL.length>1?`Отложено до завтра: ${undoL.length}`:'Отложено до завтра';undoT=setTimeout(()=>undo(null),7000)}};
 const lateCard=(ids,at)=>{const n=still()?[]:[...P.el.querySelectorAll('.kt-nc')].filter(c=>ids.includes(c.dataset.nid));n.forEach(c=>c.style.height=c.offsetHeight+'px');if(n.length)n[0].offsetWidth;n.forEach(c=>{c.classList.add('kt-out');c.style.height='0px'});const u=uid0;
- setTimeout(()=>{if(u!==uid0)return;ids.forEach(i=>mem.off[i]=2);memSave();badge();paintPanel();undo(ids);if(at!=null){const l=P.el.querySelectorAll('.kt-nw');if(l.length)l[Math.min(at,l.length-1)].focus({preventScroll:true})}},n.length?240:0)};
+ setTimeout(()=>{if(u!==uid0)return;ids.forEach(i=>mem.off[offK(i)]=2);memSave();badge();if(!P.on)return;paintPanel();undo(ids);if(at!=null){const l=P.el.querySelectorAll('.kt-nw');if(l.length)l[Math.min(at,l.length-1)].focus({preventScroll:true})}},n.length?240:0)};
 const shown=()=>den&&den.offsetParent!==null;
 function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
  if(d.x)return panel(null);if(d.cog){P.cog=!P.cog;return paintPanel()}if(d.t)return tab(d.t);if(d.c){P.cat=d.c;return paintPanel()}if(d.mod!=null){P.mod=d.mod;return paintPanel()}if(d.shop){P.cat=d.shop;return tab('shop')}
- if(d.do){const a=d.do;panel(null);return start(a)}if(d.lt)return lateCard([d.lt]);if(d.lta){const k=+d.lta,mf=Q('[data-mod][aria-pressed="true"]',P.el),m=mf?mf.dataset.mod:'';return lateCard(live().filter(n=>rank(n)===k&&(!m||n.m===m)).map(n=>n.id))}
- if(d.undo){undoL.forEach(i=>{delete mem.off[i]});memSave();undo(null);badge();return paintPanel()}
+ if(d.do){const a=d.do;if(!shown()){b.disabled=true;act2(a).then(()=>{b.disabled=false;glad()});return}panel(null);return start(a)}   /* на телефоне и когда спрятана показать негде — засчитываем сразу */if(d.lt)return lateCard([d.lt]);if(d.lta){const k=+d.lta,mf=Q('[data-mod][aria-pressed="true"]',P.el),m=mf?mf.dataset.mod:'';return lateCard(live().filter(n=>rank(n)===k&&(!m||n.m===m)).map(n=>n.id))}
+ if(d.undo){const l=undoL;l.forEach(i=>{delete mem.off[offK(i)]});memSave();undo(null);badge();paintPanel();const c=Q(`[data-go="${cs(l[0]||'')}"]`,P.el)||Q('.kt-x',P.el);return c.focus({preventScroll:true})}
  if(d.go){const n=live().find(x=>x.id===d.go);return n?visit2(n):paintPanel()}
  if(d.f){const f=d.f,u=uid0;mem.freq=LF=f;memSave();if(S){S.freq=f;rpc('kitten_freq',{p_freq:f}).then(r=>take(r,u))}if(f==='hid'){run++;clear()}return paint()}
  if(d.s){return skill(+d.s)}
- if(d.claim){b.disabled=true;const u=uid0,k=d.claim;return rpc('kitten_claim',{p_kind:k}).then(r=>{if(take(r,u)){glad();if(shown())start('pet')}else paintPanel()})}
+ if(d.claim){b.disabled=true;const u=uid0,k=d.claim;return rpc('kitten_claim',{p_kind:k}).then(r=>{if(take(r,u)){glad();if(shown())start('pet')}else{b.disabled=false;paintPanel()}})}
  const k=P.cat;if(d.try){const t=trial={k,id:d.try};paint();foodLeft(5);if(shown())start(k==='food'?'feed0':k==='toy'?'play0':'pet');setTimeout(()=>{if(trial===t){trial=null;paint();foodLeft(5)}},k==='food'||k==='toy'?14000:7000);return}
- if(d.id){b.disabled=true;const it=find(k,d.id),own=it[2]===0||S.items.includes(it[0]),had=S.items.length,u=uid0;trial=null;rpc(own?'kitten_use':'kitten_buy',{p_item:it[0]}).then(r=>{if(!take(r,u))return paintPanel();glad();foodLeft(5);if(shown())start(k==='food'?'feed0':k==='toy'?'play0':'pet');if(r.items.length>had+1){const s=SETS.find(x=>r.look.coat===x[2]);if(s){if(shown())say1(`<b>Набор «${s[1]}» собран!</b><br>Награда: ${s[3].toLowerCase()}.`);else toast(`Набор «${s[1]}» собран`)}}})}}
+ if(d.id){b.disabled=true;const it=find(k,d.id),own=it[2]===0||S.items.includes(it[0]),had=S.items.length,u=uid0;trial=null;rpc(own?'kitten_use':'kitten_buy',{p_item:it[0]}).then(r=>{if(!take(r,u)){b.disabled=false;return paintPanel()}glad();foodLeft(5);if(shown())start(k==='food'?'feed0':k==='toy'?'play0':'pet');if(r.items.length>had+1){const s=SETS.find(x=>r.look.coat===x[2]);if(s){if(shown())say1(`<b>Набор «${s[1]}» собран!</b><br>Награда: ${s[3].toLowerCase()}.`);else toast(`Набор «${s[1]}» собран`)}}})}}
 /* примерка и покупка — это не «покормил» и «поиграл» из заданий: засчитываем только клик по миске и игрушке */
 act.feed0=ok=>quiet(()=>act.feed(ok));act.play0=ok=>quiet(()=>act.play(ok));
 let mute=0;const quiet=async f=>{mute++;try{await f()}finally{mute--}};
 
 // ── жизнь: появиться со входом в кабинет агентства, уйти с выходом ──
-const enterMod=()=>{const m=_agCurModule();if(m!==cur||!enterMod.did){enterMod.did=1;cur=m;visit++;if(kit&&(peekNow||kit.classList.contains('away')||Q('#kt-den .kt-talk')))start('back');auto();if(m==='kpi'&&window.kpiFetchAlerts&&Date.now()-KA.at>3e5&&window.SB){KA.at=Date.now();const u=uid0;kpiFetchAlerts().then(l=>{if(u===uid0){KA.l=l;scan()}}).catch(()=>{})}}};
+const enterMod=()=>{const m=_agCurModule();if(m!==cur||!enterMod.did){enterMod.did=1;if(P.on&&cur&&m!==cur)panel(null);cur=m;visit++;if(kit&&(peekNow||kit.classList.contains('away')||Q('#kt-den .kt-talk')))start('back');auto();if(m==='kpi'&&window.kpiFetchAlerts&&Date.now()-KA.at>3e5&&window.SB){KA.at=Date.now();const u=uid0;kpiFetchAlerts().then(l=>{if(u===uid0){KA.l=l;scan()}}).catch(()=>{})}}};
 /* таймеры на карточках пишут текст каждую секунду, буквы «z» и реплики — наши: это не перерисовка раздела.
    Раздел пересчитываем после тишины и не чаще раза в 5 с, остальные — раз в минуту и при открытии панели */
 const mine=n=>n.nodeType!==1||/(^|\s)kt(-|\s|$)/.test(n.getAttribute('class')||''),real=l=>l.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>!mine(n)));
@@ -85904,12 +85906,12 @@ function up(){on=true;uid0=String(me().id);mem={day:'',seen:{},off:{}};memLoad()
  clearInterval(idle);clearInterval(full);full=setInterval(()=>{if(on&&!document.hidden)(window.requestIdleCallback||setTimeout)(()=>{if(on)scan()})},60000);idle=setInterval(()=>{if(!on||!den||document.hidden)return;if(!staff()||uid0!==String(me().id)){down();return sync()}joyCheck();if(Date.now()-homeAt>6e5)home();if(mem.day!==day()){memLoad();badge.sent=0;home();scan()}
   const f=freq();if(peekNow||den.offsetParent===null||f==='hid'||front.classList.contains('sleep')||Q('.kt-nap')||to||fly||busy()||Date.now()-last<(f==='play'?25000:60000))return;
   if(f==='play'&&!still()){last=Date.now();return start(Math.random()<.6?'play0':'feed0')}
-  if(f==='off')return start('sleep');const l=cur==='planner'&&!still()&&Q('#content-ag .op-lane-b>.op-empty');start(l&&!(CACHE.planner||[]).some(n=>!mem.off[n.id])?'nap':'sleep',l&&l.parentNode)},5000)}
+  if(f==='off')return start('sleep');const l=cur==='planner'&&!still()&&Q('#content-ag .op-lane-b>.op-empty');start(l&&!(CACHE.planner||[]).some(n=>!mem.off[offK(n.id)])?'nap':'sleep',l&&l.parentNode)},5000)}
 function down(){on=false;clearInterval(idle);clearInterval(full);clearTimeout(scT);clearTimeout(joT);clearTimeout(autoT);if(obs)obs.disconnect();obs=null;unmount();S=null;uid0='';cur='';CACHE={};JQ=[]}
 const sync=()=>{const a=G('app-ag'),w=!!(KT.ON&&a&&a.classList.contains('on')&&staff()&&!Q('.ag-ro-overlay'));if(w&&on&&uid0!==String(me().id))down();if(w&&!on)up();else if(!w&&on)down()};
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;last=peekNow?last:Math.max(last,Date.now()-30000);if(!on||still()||eyes.q)return;eyes.q=requestAnimationFrame(eyes)},{passive:true});
 const eyes=()=>{eyes.q=0;[...document.querySelectorAll('.kt .kt-cat')].map(s=>[s,s.getBoundingClientRect()]).forEach(([s,r])=>{if(!r.width)return;const dx=mx-r.left-r.width/2,dy=my-r.top-r.height*.44,d=Math.hypot(dx,dy)||1,k=Math.min(3.4,d/25);s.querySelectorAll('.kt-pup').forEach(p=>p.setAttribute('transform',`translate(${(dx/d*k).toFixed(1)} ${(dy/d*k).toFixed(1)})`))})};
-addEventListener('keydown',e=>{typeAt=Date.now();if(e.key==='Escape'&&P.on&&!Q('.ov.on,.ntf-panel.on')&&!menu()){e.stopPropagation();panel(null)}},true);
+addEventListener('keydown',e=>{typeAt=Date.now();if(P.on&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK')panel(null);if(e.key==='Escape'&&P.on&&!Q('.ov.on,.ntf-panel.on')&&!menu()){e.stopPropagation();panel(null)}},true);
 /* убираем в следующем кадре: если сдвинуть доску прямо в dragstart, Chrome обрывает перенос */
 document.addEventListener('dragstart',()=>{if(peekNow||Q('.kt-nap'))requestAnimationFrame(()=>start('back'))},true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on){wake();if(S&&Date.now()-homeAt>6e4)home()}});
