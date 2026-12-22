@@ -7855,20 +7855,27 @@ button.pd-time:active{transform:translateY(1px)}
    Строки дальше сорока кладутся в документ по мере прокрутки (_cycList, cycScroll): у большого
    агентства в «Самых трудоёмких задачах» тысячи строк. */
 #content-ag{--cyc-rh:64px}
-.cyc-sc{overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:thin;scrollbar-gutter:stable;
+.cyc-sc{overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:thin;
   padding:0 9px;margin:0 -9px}
-.cyc-sc:not(.sc-end){-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - var(--cyc-rh) / 2),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - var(--cyc-rh) / 2),transparent)}
-.cyc-sc.sc-top:not(.sc-end){-webkit-mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 3),#000 calc(100% - var(--cyc-rh) / 2),transparent);mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 3),#000 calc(100% - var(--cyc-rh) / 2),transparent)}
-.cyc-sc.sc-top.sc-end{-webkit-mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 3));mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 3))}
+.cyc-sc:not(.sc-end){-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - var(--cyc-rh) / 4),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - var(--cyc-rh) / 4),transparent)}
+.cyc-sc.sc-top:not(.sc-end){-webkit-mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 4),#000 calc(100% - var(--cyc-rh) / 4),transparent);mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 4),#000 calc(100% - var(--cyc-rh) / 4),transparent)}
+.cyc-sc.sc-top.sc-end{-webkit-mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 4));mask-image:linear-gradient(180deg,transparent,#000 calc(var(--cyc-rh) / 4))}
+.cyc-sc:focus-within{-webkit-mask-image:none;mask-image:none}   /* строка в фокусе с клавиатуры не уходит под затухание */
+.cyc-sc.cyc-intro{scroll-snap-type:none}                            /* пока строки въезжают, прилипание не дёргает список */
+.cyc-sc .cyc-r.cyc-go:focus-visible,.cyc-sc .cyc-stuck.cyc-go:focus-visible{box-shadow:inset 0 0 0 2px color-mix(in oklab,var(--cyc-c,var(--accent)) 26%,transparent)}
 .cyc-rows{height:calc(var(--cyc-rh) * 8)}
 .cyc-rows>.cyc-r:nth-child(n+41){animation:none}   /* догруженные при прокрутке — сразу, без задержки появления */
 .rev-grid .rev-empty{height:calc(var(--cyc-rh) * 8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--r-xs);text-align:center;padding:0 var(--r-lg)}
 .rev-empty small{font-size:12px;color:var(--txt-3);opacity:.8}
 .cyc-asg-grid.cyc-sc{max-height:calc(var(--cyc-rh) * 4);align-content:start}   /* людей мало — блок не пустеет; много — листается внутри */
 .cyc-rvgrid.cyc-sc{max-height:calc(var(--cyc-rh) * 3);align-content:start}
-.cyc-stuckl.cyc-sc{max-height:calc(var(--cyc-rh) * 5 + var(--r-sm) * 4);scroll-snap-type:none}
-.cyc-tsc{max-height:calc(var(--cyc-rh) * 6);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.cyc-stuckl.cyc-sc{max-height:calc(var(--cyc-rh) * 5.6);scroll-snap-type:none}   /* пять карточек и край шестой — видно, что есть ещё */
+.cyc-tsc{max-height:calc(var(--cyc-rh) * 6);overflow:auto;scrollbar-width:thin;scroll-snap-type:y mandatory;scroll-padding-top:var(--cyc-rh)}
+.cyc-tsc tbody tr{scroll-snap-align:start}
 .cyc-tsc thead th{position:sticky;top:0;z-index:1;background:var(--bg-1)}
+/* телефон: списки по пять строк — между ними остаётся страница; таблица листается в своей обёртке, шапка закреплена */
+@media(max-width:760px){.cyc-rows,.rev-grid .rev-empty{height:calc(var(--cyc-rh) * 5)}
+  .cyc-tsc .ctbl{display:table;overflow:visible;max-width:none}}
 .cyc-hint{display:flex;align-items:flex-start;gap:var(--r-xs);margin:var(--r-md) 0 var(--r-md);font-size:12.5px;line-height:1.5;color:var(--txt-3)}
 .cyc-hint svg{width:14px;height:14px;flex:none;margin-top:2px;color:var(--accent)}
 /* Заголовок списка: название, счётчик и — если после фильтров остался один
@@ -46830,10 +46837,10 @@ function _cycRow(o){
 /* Список целиком — в блоке фиксированной высоты со своей прокруткой (см. «Циклы · блоки фиксированной высоты»).
    Хвост дальше сорока строк в документ заранее не кладём: у большого агентства в «Самых трудоёмких
    задачах» тысячи строк — 36 тыс. узлов и полсекунды на каждое открытие раздела. Хвост ждёт в CYC_REST
-   и добавляется кусками по мере прокрутки (cycScroll). n — для старого вызова строкой. */
+   и добавляется кусками по мере прокрутки (cycScroll). */
 let CYC_REST={}, cycRestN=0;
 const CYC_CHUNK=40;
-function _cycList(rows, n, cls){
+function _cycList(rows, cls){
   let rowsHTML=rows, key='';
   if(Array.isArray(rows)){
     if(rows.length>CYC_CHUNK){ key=String(++cycRestN); CYC_REST[key]=rows.slice(CYC_CHUNK); rowsHTML=rows.slice(0,CYC_CHUNK).join(''); }
@@ -46843,6 +46850,7 @@ function _cycList(rows, n, cls){
 }
 /* прокрутка блока: догрузить хвост, когда до конца меньше экрана; затухание сверху и снизу — только пока есть куда листать */
 function cycScroll(w){
+  if(!w.isConnected || !w.clientHeight) return;                     /* раздел скрыт — раскладки нет, ничего не считаем */
   const k=w.dataset.r;
   if(k && w.scrollTop+w.clientHeight*2>=w.scrollHeight){
     const rest=CYC_REST[k];
@@ -47154,7 +47162,12 @@ function cycStageMath(hist, now){
            coverageDone:measurableUnique, coverageTotal:completedUnique, coveragePct };
 }
 window.cycStageMath=cycStageMath;
+const CYC_SC={ key:'', rz:false };
 function renderCycles(){
+  /* фоновая перерисовка с теми же фильтрами не сбрасывает прокрутку блоков */
+  const _scKey=[REV_PERIOD,REV_Q,REV_SORT,REV_ASG,REV_PROJ,WORK_PERIOD,WORK_Q,WORK_SORT,WORK_ASG,WORK_PROJ].join('|');
+  const _scPrev=CYC_SC.key===_scKey?[...document.querySelectorAll('#content-ag .cyc-sc, #content-ag .cyc-tsc')].map(w=>w.scrollTop):[];
+  CYC_SC.key=_scKey;
   CYC_REST={};   // хвосты прежней отрисовки больше никому не нужны
   const C = CYCLES; window._cycChart = C.chartStages;
   const _revTasksF=_cycFilterTasks(C.reviewTasks,REV_PERIOD,REV_Q,REV_SORT,REV_ASG,REV_PROJ);
@@ -47201,7 +47214,7 @@ function renderCycles(){
     ${aging.length?`<div class="card" style="margin-top:16px;border-color:var(--accent-line)">
       <div class="card-h"><div class="t" style="color:var(--neg)">Застрявшие этапы <span class="c">дольше своего p85</span>${_perTag('сейчас')}</div></div>
       <div class="card-body"><div class="cyc-stuckl cyc-sc" onscroll="cycScroll(this)" style="display:flex;flex-direction:column;gap:8px">
-        ${aging.map((a,i)=>`<div${_cycGo(a.pid,'stage',a.sid,'этап')} class="cyc-stuck${(a.pid&&a.sid)?' cyc-go':''}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;background:var(--neg-dim);border:1px solid var(--neg-dim);border-radius:10px;animation:cycRow .4s var(--ease-out) both;animation-delay:${i*55}ms">
+        ${aging.map((a,i)=>`<div${_cycGo(a.pid,'stage',a.sid,'этап')} class="cyc-stuck${(a.pid&&a.sid)?' cyc-go':''}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;background:var(--neg-dim);border:1px solid var(--neg-dim);border-radius:10px;animation:cycRow .4s var(--ease-out) both;animation-delay:${Math.min(i,12)*55}ms">
           <div style="min-width:0"><div style="font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escH(a.client)}</div><div style="font-size:12.5px;color:var(--txt-2);font-family:var(--mono);margin-top:2px">${escH(a.stage)}</div></div>
           <div style="text-align:right;flex-shrink:0"><div class="num" style="font-weight:800;font-size:16px;color:var(--neg)">${_cycDur(a.startMs?(Date.now()-a.startMs):a.sinceMs)}</div><div style="font-size:11.5px;color:var(--warn);font-family:var(--mono);margin-top:2px">+${a.overPct}% к норме${a.byOwn?'':' (общая)'}${a.frozen!=null?' · ~'+money(a.frozen)+' заморож.':''}</div></div>
         </div>`).join('')}
@@ -47224,7 +47237,7 @@ function renderCycles(){
 
     <div class="card" style="margin-top:16px">
       <div class="card-h"><div class="t">Детализация по этапам${_perTag('всё время')}</div></div>
-      <div class="cyc-tsc"><table class="ctbl">
+      <div class="cyc-tsc" tabindex="0" role="region" aria-label="Детализация по этапам"><table class="ctbl">
         <thead><tr><th>Этап</th><th>N</th>
           <th title="Календарный срок этапа: от первого перехода в «В работе» до «Завершён». Ночь, выходные и возврат на доработку входят сюда же">Цикл p50</th>
           <th title="Сколько из этого срока этап реально стоял в статусе «В работе»">В работе</th>
@@ -47252,7 +47265,7 @@ function renderCycles(){
 
     ${C.clients.length?`<div class="card" style="margin-top:16px">
       <div class="card-h"><div class="t">Бенчмарк по клиентам <span class="c">средний цикл завершённого этапа</span>${_perTag('всё время')}</div></div>
-      <div class="cyc-tsc"><table class="ctbl">
+      <div class="cyc-tsc" tabindex="0" role="region" aria-label="Бенчмарк по клиентам"><table class="ctbl">
         <thead><tr><th>Клиент</th><th>Этапов</th><th>Медиана</th><th>Среднее</th><th>% возвратов</th></tr></thead>
         <tbody>${C.clients.map((c,i)=>`<tr style="animation-delay:${i*45}ms">
           <td><div class="ag-name" style="gap:11px"><span class="cyc-av">${logoFill(c.logoUrl,escH(c.logo))}</span><div class="nm">${escH(c.client)}</div></div></td>
@@ -47289,7 +47302,7 @@ function renderCycles(){
               title:_ddH(st.name),
               meta:`${st.count} ${_plural(st.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycDur(st.avg*1000)}`,
               val:_cycDur(st.total*1000), sub:Math.round(sh(st))+'%',
-            })),_revStagesF.length);})():_cycEmpty(_revFiltered)}
+            })));})():_cycEmpty(_revFiltered)}
           </div>
           <div>
             ${_cycListHead('Задачи дольше всего на утверждении',_revTasksF.length,_cycOneProj(_revTasksF)?_cycPchip(_cycOneProj(_revTasksF)):'')}
@@ -47299,14 +47312,14 @@ function renderCycles(){
               title:_ddH(t.title),
               meta:_ddH(t.stage)+((t.project&&!one)?'<span class="sep"> · </span>'+_cycPchip(t.project):'')+_cycRvChip(t),
               val:_cycDur(t.sec*1000), sub:t.onReview?'сейчас':'', subCls:'now',
-            })),_revTasksF.length);})():_cycEmpty(_revFiltered)}
+            })));})():_cycEmpty(_revFiltered)}
           </div>
         </div>
         ${(()=>{ const G=_cycRvGroups(_revTasksF); if(!G.length) return '';
           const mx=Math.max(1,...G.map(x=>x.total));
           return `<div class="cyc-rvwho" style="margin-top:20px">
             ${_cycListHead('Кто дольше держит на проверке',G.length,'')}
-            <div class="cyc-rvgrid cyc-sc" onscroll="cycScroll(this)">${G.map((x,i)=>_cycRow({
+            <div class="cyc-rvgrid cyc-sc" onscroll="cycScroll(this)" tabindex="0" role="region" aria-label="Кто дольше держит на проверке">${G.map((x,i)=>_cycRow({
               i, tone:'violet', share:x.share,
               title:_ddH(x.name),
               meta:`${x.count} ${_plural(x.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycDur(x.avg*1000)}${x.now?('<span class="sep"> · </span><span class="cyc-rv now">сейчас у него '+x.now+'</span>'):''}`,
@@ -47342,7 +47355,7 @@ function renderCycles(){
               title:_ddH(st.name),
               meta:`${st.count} ${_plural(st.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycHrs(st.avg*1000)}`,
               val:_cycHrs(st.total*1000), sub:st.share+'%',
-            })),_workStagesF.length):_cycEmpty(_workFiltered)}
+            }))):_cycEmpty(_workFiltered)}
           </div>
           <div>
             ${_cycListHead('Самые трудоёмкие задачи',_workTasksF.length,_cycOneProj(_workTasksF)?_cycPchip(_cycOneProj(_workTasksF)):'')}
@@ -47352,7 +47365,7 @@ function renderCycles(){
               title:_ddH(t.title),
               meta:_ddH(t.stage)+((t.project&&!one)?'<span class="sep"> · </span>'+_cycPchip(t.project):''),
               val:_cycHrs(t.sec*1000), sub:t.done?'готово':'в работе', subCls:t.done?'done':'',
-            })),_workTasksF.length);})():_cycEmpty(_workFiltered)}
+            })));})():_cycEmpty(_workFiltered)}
           </div>
         </div>
       `:`<div style="padding:34px 0;text-align:center;color:var(--txt-3);font-size:14px;line-height:1.6">Пока нет задач с отработанным временем.<br>Данные появятся, когда команда начнёт работать над задачами в колонке «В работе».</div>`}
@@ -47364,7 +47377,7 @@ function renderCycles(){
         <div class="m" style="font-size:12.5px;color:var(--txt-3)">${_workAsgF.length} ${_plural(_workAsgF.length,'исполнитель','исполнителя','исполнителей')} · ${_cycHrs(_workA.total*1000)}</div>
       </div>
       <div class="card-body">
-        <div class="cyc-asg-grid cyc-sc" onscroll="cycScroll(this)">
+        <div class="cyc-asg-grid cyc-sc" onscroll="cycScroll(this)" tabindex="0" role="region" aria-label="Кто сколько работал">
         ${_workAsgF.map((a,i)=>_cycRow({
           i, share:a.share,
           title:escH(a.name),
@@ -47375,7 +47388,14 @@ function renderCycles(){
       </div>
     </div>`:''}
 `;
-  document.querySelectorAll('#content-ag .cyc-sc').forEach(cycScroll);
+  /* прилипание включаем после въезда строк; прокрутку возвращаем, догружая хвост сколько нужно; пересчёт при смене размера */
+  const _sc=[...document.querySelectorAll('#content-ag .cyc-sc, #content-ag .cyc-tsc')];
+  _sc.forEach((w,i)=>{ const top=_scPrev[i]||0, isSc=w.classList.contains('cyc-sc'); if(isSc) w.classList.add('cyc-intro');
+    if(top){ let n=0; while(w.dataset.r && w.scrollHeight-w.clientHeight<top && n++<100){ w.scrollTop=w.scrollHeight; cycScroll(w); } }
+    w.scrollTop=top;                                                  /* въезд строк сдвигом мог прокрутить список на пару пикселей */
+    if(isSc) cycScroll(w); });
+  setTimeout(()=>_sc.forEach(w=>{ if(!w.isConnected) return; w.classList.remove('cyc-intro'); if(w.classList.contains('cyc-sc')) cycScroll(w); }), 900);
+  if(!CYC_SC.rz){ CYC_SC.rz=true; let t=0; window.addEventListener('resize',()=>{ clearTimeout(t); t=setTimeout(()=>document.querySelectorAll('#content-ag .cyc-sc').forEach(cycScroll),150); }); }
 }
 
 /* ——— FINANCE module ——— */

@@ -89,10 +89,11 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
     B.l.length >= 6 && B.l.slice(0, 6).every((v, i) => Math.abs(v - B.r[i]) <= 1), B);
 
   console.log('\n[B] блоки фиксированной высоты, данные листаются внутри');
+  await page.waitForTimeout(1000);   /* прилипание строк включается после их въезда (0,9 с) */
   const C = await page.evaluate(() => {
     const out = [];
     document.querySelectorAll('#content-ag .cyc-rows').forEach(l => { const cs = getComputedStyle(l);
-      out.push({ ov: cs.overflowY, h: Math.round(l.getBoundingClientRect().height), snap: cs.scrollSnapType }); });
+      out.push({ ov: cs.overflowY, h: Math.round(l.getBoundingClientRect().height), snap: cs.scrollSnapType, chain: cs.overscrollBehaviorY }); });
     const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
     const w = g.querySelector('.cyc-rows'), rows = [...w.querySelectorAll('.cyc-r')];
     return { lists: out, total: rows.length, more: !!document.querySelector('#content-ag .cyc-more'),
@@ -102,6 +103,7 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   /* восемь строк по 64 = 512 пикселей — высота кратна строке; строки прилипают к краю прокрутки */
   ok('у каждого из четырёх списков своя прокрутка и высота ровно восемь строк: 8 × 64 = 512 пикселей',
     C.lists.length === 4 && C.lists.every(l => l.ov === 'auto' && l.h === 512 && /y mandatory/.test(l.snap)), C.lists);
+  ok('долистали список до конца — колесо дальше листает страницу (прокрутка не запирается в блоке)', C.lists.every(l => l.chain === 'auto'), C.lists.map(l => l.chain));
   ok('все девять задач в списке, кнопки «Ещё» нет: 01 … 09', C.total === 9 && !C.more && C.nums === '01 02 03 04 05 06 07 08 09', C);
   ok('внизу есть куда листать — список мягко затухает снизу, сверху нет', !C.fadeTop && !C.end && /gradient/.test(C.mask), C);
   const D = await page.evaluate(async () => {
@@ -112,7 +114,8 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
     return { top, max: w.scrollHeight - w.clientHeight, end: w.classList.contains('sc-end'), fadeTop: w.classList.contains('sc-top') };
   });
   /* девять строк: 9 × 64 = 576, видно 512, листать есть на 64 — ровно одну строку */
-  ok('пролистали на 40 пикселей — список встал на целую строку (0 или 64), половины строки нет', D.max === 64 && (D.top === 0 || D.top === 64), D);
+  /* 40 из 64 — ближе к следующей строке: список встаёт на 64 */
+  ok('пролистали на 40 пикселей — список встал на целую строку (64), половины строки нет', D.max === 64 && D.top === 64, D);
   ok('долистали до конца — снизу затухания нет, сверху появилось', D.end && D.fadeTop, D);
   const DH = await page.evaluate(() => {
     const card = document.querySelector('#content-ag .cyc-card--work'), h0 = Math.round(card.getBoundingClientRect().height);
@@ -122,6 +125,14 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
     const txt = (c2.querySelector('.rev-empty small') || {}).textContent || '';
     WORK_Q = ''; renderCycles(); return { h0, h1, e, txt };
   });
+  const DK = await page.evaluate(async () => {
+    const w = () => [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1].querySelector('.cyc-rows');
+    await new Promise(r => setTimeout(r, 1000)); w().scrollTop = 64; w().dispatchEvent(new Event('scroll'));
+    renderCycles(); const kept = w().scrollTop;
+    WORK_SORT = 'asc'; renderCycles(); const other = w().scrollTop; WORK_SORT = 'desc'; renderCycles();
+    return { kept, other };
+  });
+  ok('фоновая перерисовка с теми же фильтрами не сбрасывает прокрутку (64), смена сортировки — начинает сверху (0)', DK.kept === 64 && DK.other === 0, DK);
   ok('поиск ничего не нашёл — блок той же высоты, пустые списки тоже по 512 пикселей, подсказка про фильтры',
     DH.h0 === DH.h1 && DH.e.join() === '512,512' && /сбросьте фильтры/.test(DH.txt), DH);
   /* Большое агентство: 100 задач. В документ сразу кладём 40 строк, дальше — по 40 при прокрутке:
@@ -140,6 +151,15 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   });
   ok('100 задач: сразу 40 строк, при прокрутке 80, потом все 100; номера 1…100 без пропусков', DL.n.join() === '40,80,100,100' && DL.seq && DL.last === 100, DL);
   ok('догруженные строки появляются сразу, без задержки анимации', DL.anim === 'none', DL.anim);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { const c = document.getElementById('content-ag'); c.style.width = '390px'; renderCycles(); });
+  await page.waitForTimeout(300);
+  const DM = await page.evaluate(() => ({ h: [...document.querySelectorAll('#content-ag .cyc-rows')].map(l => Math.round(l.getBoundingClientRect().height)) }));
+  /* 5 × 64 = 320: между списками остаётся место листать страницу */
+  ok('на телефоне (390) списки по пять строк: 5 × 64 = 320 пикселей', DM.h.length === 4 && DM.h.every(h => h === 320), DM);
+  await page.setViewportSize({ width: 1600, height: 1050 });
+  await page.evaluate(() => { const c = document.getElementById('content-ag'); c.style.width = '1560px'; renderCycles(); });
+  await page.waitForTimeout(1000);
 
   console.log('\n[C] доля показана один раз и считается от суммы списка');
   const E = await page.evaluate(() => {
