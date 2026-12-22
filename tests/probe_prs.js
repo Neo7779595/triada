@@ -867,27 +867,39 @@ const SNAP = () => {
      Было: выбор справа перещёлкивал и левый (агентство смотрело доску — выбрали клиенту PDF — экран сам ушёл на PDF,
      бегунок левого переключателя ехал). Стало: каждый двигается только от своей кнопки. */
   console.log('\n[T] переключатели независимы');
-  const SW = async (tab, left, right) => {
+  /* Смотрим то, что видит человек: положение левого бегунка на каждом кадре (вычисленный transform), пока
+     правый переключатель сохраняет режим и раздел перерисовывается. Должно быть одно значение на всём окне. */
+  const SW = async (tab, left, right, hide) => {
     await AGENCY(page, { clv: {}, boardVisible: true, tab });
-    return page.evaluate(async ({ tab, left, right }) => {
+    return page.evaluate(async ({ tab, left, right, hide }) => {
       const sec = tab === 'smm' ? 'smm' : 'strategy';
-      document.querySelector('#pd-body .prs-sub button[data-k="' + left + '"]').click();
-      await new Promise(r => setTimeout(r, 600));
-      const th = () => { const t = document.querySelector('#pd-body .prs-sub .segm-thumb'); return t ? t.style.transform : ''; };
+      if (hide) { (PROJECTS[0]._prs || []).forEach(x => { if (x.section === sec) x.client_visible = false; }); renderPd(); }
+      if (!document.querySelector('#pd-body .prs-sub button[data-k="' + left + '"].on')) document.querySelector('#pd-body .prs-sub button[data-k="' + left + '"]').click();
+      await new Promise(r => setTimeout(r, 700));
+      const x = () => { const t = document.querySelector('#pd-body .prs-sub .segm-thumb'); return t ? Math.round(new DOMMatrix(getComputedStyle(t).transform).m41) : null; };
       const on = () => [...document.querySelectorAll('#pd-body .prs-sub button.on')].map(e => e.dataset.k).join();
-      const before = { on: on(), th: th() };
-      let moved = false; const t = document.querySelector('#pd-body .prs-sub .segm-thumb');
+      const x0 = x(), seen = new Set([x0]);
       document.querySelector('#pd-body .prs-cl button[data-k="' + right + '"]').click();
-      for (let i = 0; i < 12; i++){ await new Promise(r => setTimeout(r, 40)); if (th() !== before.th) moved = true; }
-      return { before, after: { on: on(), th: th() }, moved, cl: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.dataset.k).join(), sub: PRS_SUB['p1:' + sec] };
-    }, { tab, left, right });
+      const t0 = performance.now();
+      while (performance.now() - t0 < 700) { await new Promise(r => requestAnimationFrame(r)); seen.add(x()); }
+      return { x0, frames: [...seen], on: on(), cl: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.dataset.k).join(), toast: (window.__toasts || []).join(' | ') };
+    }, { tab, left, right, hide: !!hide });
   };
   let T = await SW('board', 'miro', 'pdf');
-  ok('«Стратегия»: смотрю доску, клиенту выбрал PDF — у меня по-прежнему доска, левый бегунок не сдвинулся', T.cl === 'pdf' && T.after.on === 'miro' && !T.moved && T.after.th === T.before.th, T);
-  T = await SW('board', 'pdf', 'miro');
-  ok('«Стратегия»: смотрю PDF, клиенту выбрал доску — у меня по-прежнему PDF', T.cl === 'miro' && T.after.on === 'pdf' && !T.moved, T);
+  ok('«Стратегия»: смотрю доску, клиенту выбрал PDF — у меня по-прежнему доска, левый бегунок не шелохнулся', T.cl === 'pdf' && T.on === 'miro' && T.frames.length === 1, T);
+  T = await SW('board', 'pdf', 'pdf');
+  ok('«Стратегия»: смотрю PDF, клиенту выбрал PDF — левый бегунок стоит на месте все кадры', T.cl === 'pdf' && T.on === 'pdf' && T.frames.length === 1, T);
+  T = await SW('board', 'pdf', 'both');
+  ok('«Стратегия»: смотрю PDF, клиенту — «Доску и PDF» — левый бегунок стоит', T.cl === 'both' && T.on === 'pdf' && T.frames.length === 1, T);
+  T = await SW('board', 'pdf', 'none');
+  ok('«Стратегия»: смотрю PDF, клиенту — «Ничего» — левый бегунок стоит', T.cl === 'none' && T.on === 'pdf' && T.frames.length === 1, T);
   T = await SW('smm', 'report', 'pdf');
-  ok('«SMM отчёт»: смотрю отчёты платформы, клиенту выбрал PDF — у меня по-прежнему отчёты платформы, бегунок на месте', T.cl === 'pdf' && T.after.on === 'report' && !T.moved, T);
+  ok('«SMM отчёт»: смотрю отчёты платформы, клиенту выбрал PDF — у меня по-прежнему отчёты, бегунок стоит', T.cl === 'pdf' && T.on === 'report' && T.frames.length === 1, T);
+  T = await SW('smm', 'pdf', 'pdf');
+  ok('«SMM отчёт»: смотрю PDF-отчёты, клиенту выбрал PDF — бегунок стоит', T.cl === 'pdf' && T.on === 'pdf' && T.frames.length === 1, T);
+  T = await SW('smm', 'report', 'pdf', true);
+  ok('клиенту выбрали PDF, а файлов «Клиенту» нет — подсказка говорит, где их отметить («PDF-отчёты»), вид не перещёлкнут',
+    /«PDF-отчёты»/.test(T.toast) && /отметьте/.test(T.toast) && T.on === 'report' && T.frames.length === 1, T);
 
   ok('ни одна разметка из названий не исполнилась', await page.evaluate(() => !window.__xss));
   ok('без ошибок на странице', errs.length === 0, errs);
