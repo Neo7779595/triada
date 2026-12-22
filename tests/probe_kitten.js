@@ -90,7 +90,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await p.evaluate(() => KT.visit('due:t6')); await p.waitForFunction(() => document.querySelector('.kt-peek.in'), null, { timeout: 9000 }).catch(() => {});
   k = await peek(p); const cardClicks = await p.evaluate(() => __opened.length);
   await p.click('.kt-say button.g'); await p.waitForTimeout(200);
-  ok('клик по новости в панели ведёт к карточке t6; «Позже» убирает её до завтра и карточку не открывает', k.tid === 't6' && await p.evaluate(n => !KT.live().some(x => x.id === 'due:t6') && __opened.length === n && JSON.parse(localStorage.getItem('kt:u1')).off['due:t6'] === 1, cardClicks), k);
+  ok('клик по новости в панели ведёт к карточке t6; «Позже» убирает её до завтра и карточку не открывает', k.tid === 't6' && await p.evaluate(n => !KT.live().some(x => x.id === 'due:t6') && __opened.length === n && JSON.parse(localStorage.getItem('kt:u1')).off['t:t6'] === 2, cardClicks), k);
 
   console.log('[Г] не мешает работать');
   const fresh = async (before) => { const q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(before); await q.waitForTimeout(6500); const n = await q.evaluate(() => document.querySelectorAll('.kt-peek,.kt-talk').length); return [q, n]; };
@@ -114,7 +114,8 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await q.waitForTimeout(800);   /* доска под Нусайбой раздвинулась — берём карточку там, где она стоит */
   const from = await q.locator('.op-card[data-tid="t4"]').boundingBox(), to = await q.locator('.op-lane-b').nth(2).boundingBox();
   await q.mouse.move(from.x + from.width / 2, from.y + 20); await q.mouse.down(); await q.mouse.move(from.x + from.width / 2 + 10, from.y + 30, { steps: 3 }); await q.mouse.move(to.x + to.width / 2, to.y + 12, { steps: 8 });
-  for (let i = 0; i < 4; i++) { await q.mouse.move(to.x + to.width / 2 + 1 + i, to.y + 12); await q.waitForTimeout(60); } await q.waitForTimeout(250); await q.mouse.up(); await q.waitForTimeout(600);
+  /* отпускаем, как человек, — когда колонка показала место под карточку */
+  for (let i = 0; i < 40; i++) { await q.mouse.move(to.x + to.width / 2 + 1 + i % 4, to.y + 12); await q.waitForTimeout(80); if (i > 3 && await q.evaluate(() => { const h = document.getElementById('op-ph'), l = h && h.closest('.op-lane'); return !!l && l.dataset.cid === 'c3'; })) break; } await q.mouse.up(); await q.waitForTimeout(600);
   const DG = await q.evaluate(() => ({ col: OP.tasks.find(t => t.id === 't4').board_column_id, peek: document.querySelectorAll('.kt-peek').length, n: document.querySelectorAll('.op-card[data-tid="t4"]').length }));
   ok('карточку, за которой стоит Нусайба, мышью перенесли в «В работе» — перенос удался', DG.col === 'c3' && DG.n === 1, DG);
   await q.context().close();
@@ -127,7 +128,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   [q, n0] = await fresh(() => { const d = document.createElement('div'); d.className = 'cdd open'; d.style.cssText = 'width:20px;height:20px'; d.id = 'zz'; document.getElementById('app-ag').append(d); });
   ok('открыт выпадающий список — не появляется', n0 === 0, n0); await q.context().close();
   q = await open({ st: { level: 1 } }); await board(q);
-  const HD = await q.evaluate(async () => { const x = () => Math.round(document.getElementById('ag-uchip').getBoundingClientRect().right); const a = x(); KT.panel('news'); document.querySelector('#kt-pan [data-f=hid]').click(); await new Promise(r => setTimeout(r, 300)); return { a, b: x(), den: document.getElementById('kt-den').getClientRects().length, btn: document.getElementById('kt-btn').getClientRects().length }; });
+  const HD = await q.evaluate(async () => { const x = () => Math.round(document.getElementById('ag-uchip').getBoundingClientRect().right); const a = x(); KT.panel('news'); document.querySelector('#kt-pan .kt-cog').click(); document.querySelector('#kt-pan [data-f=hid]').click(); await new Promise(r => setTimeout(r, 300)); return { a, b: x(), den: document.getElementById('kt-den').getClientRects().length, btn: document.getElementById('kt-btn').getClientRects().length }; });
   ok('«Спрятать» убирает её из шапки, кнопка остаётся, профиль стоит на прежнем месте', HD.a === HD.b && HD.den === 0 && HD.btn === 1, HD);
   await q.context().close();
   q = await open(); await board(q);
@@ -147,7 +148,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await p.click('#kt-pan [data-t=shop]'); await p.click('#kt-pan [data-c=food]');
   const M = await p.evaluate(() => { const f = id => { const e = document.querySelector(`#kt-pan [data-id=${id}]`); return [e.textContent, e.disabled]; }; return { dry: f('dry'), pate: f('pate'), salmon: f('salmon') }; });
   ok('45 рыбок: паштет за 40 доступен, лосось за 80 — нет, выбранный корм отмечен', M.pate.join() === '40,false' && M.salmon.join() === '80,true' && M.dry[0] === 'Выбрано', M);
-  ok('пять разделов маркета — в одну строку', await p.evaluate(() => new Set([...document.querySelectorAll('#kt-pan .kt-ch button')].map(b => b.offsetTop)).size === 1));
+  ok('пять разделов маркета — в одну строку', await p.evaluate(() => new Set([...document.querySelectorAll('#kt-pan .kt-pb .kt-ch button')].map(b => b.offsetTop)).size === 1));
   await p.evaluate(() => { __rpc.length = 0; }); await p.click('#kt-pan [data-try=salmon]'); await p.waitForTimeout(200);
   ok('примерка бесплатна: в базу ничего не уходит, в шапке лосось', await p.evaluate(() => __rpc.length === 0 && document.querySelector('.kt-bowl').dataset.i === 'salmon'));
   await p.click('#kt-pan [data-id=pate]'); await p.waitForTimeout(400);
@@ -157,6 +158,47 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('навыков шесть; на 3-м уровне открыто три', await p.evaluate(() => document.querySelectorAll('#kt-pan .kt-sk').length === 6 && document.querySelectorAll('#kt-pan .kt-sk.on').length === 3));
   await p.keyboard.press('Escape'); await p.waitForTimeout(350);
   ok('Esc закрывает панель, фокус вернулся на кнопку', await p.evaluate(() => !document.querySelector('#kt-pan.on') && document.activeElement.id === 'kt-btn'));
+
+
+  console.log('[Д2] панель — как центр уведомлений');
+  q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(() => { KT.panel(null); localStorage.clear(); KT.start('home'); }); await q.click('#kt-btn'); await q.waitForTimeout(600);
+  const PN = await q.evaluate(() => { const g = e => getComputedStyle(e), a = document.getElementById('kt-pan'), n = document.getElementById('ntf-panel'), r = a.getBoundingClientRect(); return { r: [innerWidth - r.right, r.top, innerHeight - r.bottom, r.width], role: a.getAttribute('role') + a.getAttribute('aria-modal'), scrim: g(document.getElementById('kt-scrim')).opacity, tr: g(a).transitionDuration.split(',')[0], z: +g(a).zIndex, zn: n ? +g(n).zIndex : 110, f: a.contains(document.activeElement) }; });
+  ok('панель парит: 10 px от краёв, ширина 452, выезжает за 0,34 с, фон затемнён, уведомления — выше неё', PN.r.map(Math.round).join() === '10,10,10,452' && PN.role === 'dialogtrue' && PN.scrim === '1' && PN.tr === '0.34s' && PN.z < PN.zn && PN.f, PN);
+  await q.mouse.click(400, 500); await q.waitForTimeout(400);
+  ok('щелчок мимо сворачивает панель и ничего под ней не нажимает, фокус — на кнопке', await q.evaluate(() => !document.querySelector('#kt-pan.on,#kt-scrim.on,.ov.on') && document.activeElement.id === 'kt-btn'));
+  await q.click('#kt-btn'); await q.waitForTimeout(400);
+  const ids = () => q.evaluate(() => [...document.querySelectorAll('#kt-pan .kt-nc')].map(e => e.dataset.nid));
+  const L0 = await ids(); await q.evaluate(() => { document.querySelector('#kt-pan .kt-pb').firstChild.dataset.mark = 1; window.__opened = []; window.opOpen = id => __opened.push(id); });
+  await q.click('#kt-pan .kt-lt'); await q.waitForTimeout(500); const L1 = await ids();
+  ok('«Отложить» у первой карточки убирает её, задачу не открывает, снизу — «Вернуть»', L0[0] === 'due:t4' && !L1.includes('due:t4') && L1.length === L0.length - 1 && await q.evaluate(() => __opened.length === 0 && /Отложено до завтра/.test(document.querySelector('.kt-undo.on').textContent)), [L0, L1]);
+  await q.click('#kt-pan .kt-lt'); await q.waitForTimeout(500);
+  ok('отложили две подряд — «Вернуть» вернёт обе', await q.evaluate(() => /Отложено до завтра: 2/.test(document.querySelector('.kt-undo.on').textContent)));
+  await q.click('.kt-undo button'); await q.waitForTimeout(100);
+  ok('«Вернуть» возвращает на то же место; оболочка панели не пересобирается', (await ids()).join() === L0.join() && await q.evaluate(() => document.querySelector('#kt-pan .kt-pb').firstChild.dataset.mark === '1'));
+  await q.keyboard.press('ArrowUp'); await q.keyboard.press('j'); const KF = await q.evaluate(() => document.activeElement.dataset.go); await q.keyboard.press('s'); await q.waitForFunction(i => !document.querySelector(`#kt-pan [data-nid="${i}"]`), L0[1], { timeout: 4000 }).catch(() => {});
+  ok('клавиши: ↑ — на первой остаёмся, J — на вторую новость, S — отложить её, окно задачи не открылось', KF === L0[1] && !(await ids()).includes(L0[1]) && await q.evaluate(() => !document.querySelector('.ov.on')), [KF, L0]);
+  await q.click('#kt-pan h3'); await q.keyboard.press('n'); await q.waitForTimeout(200);
+  ok('щёлкнули по тексту панели и нажали N — окно новой задачи под панелью не открылось', await q.evaluate(() => !document.querySelector('.ov.on') && !!document.querySelector('#kt-pan.on')));
+  await q.keyboard.press('Control+k'); await q.waitForTimeout(400);
+  ok('Ctrl+K — панель уступает место поиску', await q.evaluate(() => !document.querySelector('#kt-pan.on') && document.getElementById('cmdk').classList.contains('on')));
+  await q.keyboard.press('Escape'); await q.waitForTimeout(200); await q.click('#kt-btn'); await q.waitForTimeout(400);
+  const TW = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), has = () => KT.live().filter(n => /:t6$/.test(n.id)).length; const t = OP.tasks.find(t => t.id === 't6'), td = new Date(+opNow()); DEADLINES.push({ _id: 't6', pid: 'p2', type: 'task', stage: t.title, project: 'DeTroyd System', assignee: 'u1', status: 'active', due: '2026-12-22', date: td, bucket: 'today' });
+    const sb = window.dlSyncBuckets; window.dlSyncBuckets = () => DEADLINES; KT.scan(); const raw = KT.scan().deadlines.some(n => n.id === 'dl:t6'), a = has(); KT.panel('news'); document.querySelector('[data-lt$=":t6"]').click(); await w(400); const z = has(); window.dlSyncBuckets = sb; DEADLINES.pop(); return { raw, a, z }; });
+  ok('задача и в Планёрке, и в Дедлайнах — одна новость, и «Отложить» убирает её целиком', TW.raw && TW.a === 1 && TW.z === 0, TW);
+  const tabTo = await q.evaluate(() => { const f = [...document.querySelectorAll('#kt-pan button')].filter(b => b.getClientRects().length && b.tabIndex >= 0 && !b.disabled && getComputedStyle(b).visibility !== 'hidden'); f[f.length - 1].focus(); return f.length; });
+  await q.keyboard.press('Tab');
+  ok('Tab не уходит из панели на страницу под ней', tabTo > 3 && await q.evaluate(() => document.getElementById('kt-pan').contains(document.activeElement)));
+  await q.evaluate(() => { document.querySelectorAll('#kt-pan [data-lta]').forEach(() => { const b = document.querySelector('#kt-pan [data-lta]'); if (b) b.click(); }); }); await q.waitForTimeout(400); for (let i = 0; i < 3; i++) { await q.evaluate(() => { const b = document.querySelector('#kt-pan [data-lta]'); if (b) b.click(); }); await q.waitForTimeout(400); }
+  ok('отложили все — «Пока тихо», но задание «разобрать новости» само не засчитано', await q.evaluate(() => /Пока тихо/.test(document.querySelector('#kt-pan').textContent) && !__rpc.some(r => r[1].p_kind === 'news_clear')));
+  await q.click('#kt-pan [data-t=shop]'); await q.waitForTimeout(400);
+  ok('в Маркете фон прозрачнее и без размытия — видно, как она примеряет', await q.evaluate(() => { const c = getComputedStyle(document.getElementById('kt-scrim')); return c.backdropFilter === 'none'; }));
+  await q.click('#kt-pan [data-c=coat]'); await q.click('#kt-pan [data-try=ginger]'); await q.waitForTimeout(200);
+  ok('примерили рыжий окрас — остальные картинки остались своего цвета', await q.evaluate(() => [...document.querySelectorAll('#kt-pan .pic')].map(e => e.dataset.coat).join() === 'auto,ginger,smoke,sand,gold' && document.querySelector('#kt-den').dataset.coat === 'ginger'));
+  await q.click('#kt-pan [data-c=food]'); const BF = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), o = SB.rpc; let n = 0; SB.rpc = async f => { n++; return { data: null, error: { message: 'network' } }; }; const b = () => document.querySelector('#kt-pan [data-id=pate]'); b().click(); await w(150); const d = b().disabled; b().click(); await w(150); SB.rpc = o; return { n, d }; });
+  ok('покупка сорвалась из-за сети — кнопка снова живая, второй клик уходит в базу', BF.n === 2 && BF.d === false, BF);
+  await q.evaluate(() => { KT.panel(null); __S.today = Object.assign({}, __S.today, { done: true, gift: false, play: true }); return KT.home(); }); await q.click('#kt-btn'); await q.waitForTimeout(400);
+  ok('подарок готов, новостей нет — кнопка сразу открывает «Задания» с «Забрать подарок»', await q.evaluate(() => document.querySelector('#kt-pan [aria-selected=true]').dataset.t === 'quests' && /Забрать подарок/.test(document.querySelector('.kt-hint').textContent)));
+  await q.context().close();
 
   console.log('[Е] еда, игра, радость');
   await p.evaluate(() => { __rpc.length = 0; }); await p.click('.kt-bowl'); await p.waitForTimeout(3600);
@@ -262,7 +304,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
 
   console.log('[И] без базы, без анимаций, на телефоне');
   q = await open({ base: false }); await board(q); await q.evaluate(() => KT.panel('news')); await q.waitForTimeout(300);
-  ok('база не ответила: котёнок и новости есть, рыбок и маркета нет, ошибок человеку не показано', await q.evaluate(() => !!document.querySelector('#kt-den .kt-kit') && KT.live().length > 0 && !document.querySelector('#kt-pan [data-t=shop]') && document.querySelector('#kt-btn b').textContent === ''));
+  ok('база не ответила: котёнок и новости есть, рыбок и маркета нет, ошибок человеку не показано', await q.evaluate(() => !!document.querySelector('#kt-den .kt-kit') && KT.live().length > 0 && !document.querySelector('#kt-pan [data-t=shop]').offsetParent && document.querySelector('#kt-btn b').textContent === ''));
   await q.context().close();
   q = await open({ still: true, st: { level: 1 } }); await board(q); await q.click('.kt-bowl'); await q.waitForTimeout(500);
   ok('анимации выключены в системе — у Нусайбы ничего не движется', await q.evaluate(() => document.querySelector('#kt-den').getAnimations({ subtree: true }).filter(a => a.playState === 'running' && a.animationName).length === 0));
