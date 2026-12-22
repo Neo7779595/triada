@@ -152,7 +152,25 @@ const LOOK = () => {
   ok('отчёт — просто отчёт: ни SMM, ни Performance в списке', (await words()).length === 0, await words());
   ok('оба отчёта в одном списке «Отчёты платформы»', await page.evaluate(() => document.querySelectorAll('#content-cl .rep-group-h').length === 1 && /Отчёты платформы\s*2 отчёта/.test(document.querySelector('#content-cl .rep-group-h').innerText.replace(/\s+/g, ' ')) && document.querySelectorAll('#content-cl .crep').length === 2), await text('#content-cl'));
   await page.evaluate(() => clNav('overview')); await wait(200);
-  ok('на главной тоже просто отчёты', (await words()).length === 0 && /Отчёт · ноябрь\s*Из платформы/i.test(await text('#content-cl')), await text('#content-cl'));
+  ok('на главной тоже просто отчёты', (await words()).length === 0, await words());
+  /* Пять отчётов платформы и три PDF: на сводке три и один, подписи считают все. */
+  const Bl = await page.evaluate(() => { const rep = CLP.reports, pr = CLP.presentations;
+    CLP.reports = rep.concat([1, 2, 3].map(i => Object.assign({}, rep[0], { id: 'x' + i, title: 'SMM · копия ' + i }))); CLP.reports[4].title = 'SMM · копия';
+    CLP.presentations = pr.concat([1, 2, 3].map(i => ({ id: 'z' + i, section: 'smm', title: i === 1 ? 'Отчёт <b>для</b> руководства' : 'Файл ' + i, period: '2026-11-01', storage_path: 'AG/p1/smm/' + i + '.pdf', created_at: new Date(Date.now() - i * 1e6).toISOString() })));
+    CLP.views.smm = 'both'; clNav('overview'); const c = document.querySelector('.cl-repcard'), rows = [...c.querySelectorAll('.cl-rep-row')], box = rows.map(e => e.getBoundingClientRect());
+    return { подписи: [...c.querySelectorAll('.cl-rep-g')].map(e => e.innerText.replace(/\s+/g, ' ').trim()), порядок: [...c.querySelector('.cl-rep-list').children].map(e => e.className.replace('cl-rep-', '')).join(' '),
+      зазор: Math.min(...box.slice(1).map((b, i) => b.top - box[i].bottom)), фон: rows.map(e => getComputedStyle(e).backgroundColor).every(x => x !== 'rgba(0, 0, 0, 0)'), подложка: getComputedStyle(c).backgroundColor, жирный: !!c.querySelector('.rt b'), _b: [rep.length, pr.length] }; });
+  ok('отчёты разделены на два блока — «Из платформы» и «PDF»', Bl.подписи.join('|') === 'Из платформы 5|PDF 3' && Bl.порядок === 'g row row row g row', Bl);
+  ok('каждый отчёт — отдельная карточка с промежутком, общей подложки нет', Bl.зазор >= 10 && Bl.фон && Bl.подложка === 'rgba(0, 0, 0, 0)', Bl);
+  ok('название файла выводится текстом', !Bl.жирный, Bl); await look('обзор, отчёты');
+  await page.evaluate(() => document.querySelector('.cl-repcard').scrollIntoView({ block: 'start' })); await wait(400); await shot('blocks'); await page.evaluate(() => document.querySelector('.cl-rep-g:nth-of-type(n+2)').scrollIntoView({ block: 'center' })); await wait(300); await shot('blocks2');
+  await page.setViewportSize({ width: 1280, height: 900 }); await wait(500); await page.evaluate(() => document.querySelector('.cl-repcard').scrollIntoView({ block: 'center' })); await wait(300);
+  ok('на компьютере те же два блока, ничего не вылезает', await page.evaluate(() => { const c = document.querySelector('.cl-repcard'), b = c.querySelector('.card-body'); return c.querySelectorAll('.cl-rep-g').length === 2 && b.scrollWidth <= b.clientWidth; })); await shot('blocks-pc');
+  await page.setViewportSize({ width: 390, height: 844 }); await wait(400);
+  await page.evaluate(() => document.querySelector('.cl-rep-list').lastElementChild.click()); await wait(200);
+  ok('с карточки PDF попадаем на PDF, а не на отчёты платформы', await page.evaluate(() => (document.querySelector('.prs-smmsw button.on') || {}).dataset?.k === 'pdf' && !!document.querySelector('.prs-crep')));
+  await page.evaluate(n => { CLP.reports = CLP.reports.slice(0, n[0]); CLP.presentations = CLP.presentations.slice(0, n[1]); delete CLP.views.smm; clNav('overview'); }, Bl._b); await wait(150);
+  ok('PDF нет — блока «PDF» тоже нет', await page.evaluate(() => document.querySelectorAll('.cl-rep-g').length === 1 && /Из платформы\s*2/.test(document.querySelector('.cl-rep-g').innerText)));
   await page.evaluate(() => clNav('reports')); await wait(200);
   await page.evaluate(() => { [...document.querySelectorAll('.crep')].find(c => /Отчёт · ноябрь/.test(c.innerText)).querySelector('.crep-open').click(); }); await wait(700);
   const parts = await page.evaluate(() => ({ n: document.querySelectorAll('.clm-parts button').length, vis: [...document.querySelectorAll('#ov-smm .smm-rsec')].filter(s => !s.hidden).length }));
