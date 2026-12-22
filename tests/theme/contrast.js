@@ -27,14 +27,30 @@ function auditDom(opts) {
     if (r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) return false;
     for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) return false; }
     return true; };
-  /* фон под элементом: от него вверх до корня, слои снизу вверх */
-  const bgUnder = (el) => { const layers = []; let img = false;
-    for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e);
-      if (s.backgroundImage && s.backgroundImage !== 'none') img = true;   /* градиент или картинка — точный фон не посчитать */
+  /* фон под элементом: от него вверх до корня, слои снизу вверх. Градиент
+     раскладываем на его цвета и берём худший случай; картинку посчитать нельзя. */
+  const stops = (img) => (img.match(/rgba?\([^)]+\)|oklab\([^)]+\)|color\([^)]+\)/g) || []).map(x => /^rgb/.test(x) ? parse(x) : null);
+  const bgUnder = (el) => { const layers = []; let img = false, grads = null;
+    /* «бегунок» переключателя — соседний абсолютный слой под кнопкой: если он под центром элемента, это его фон */
+    { const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      for (const sib of (el.parentElement ? el.parentElement.children : [])) { if (sib === el) break; const ss = getComputedStyle(sib);
+        if (ss.position !== 'absolute') continue; const q = sib.getBoundingClientRect(); const c = parse(ss.backgroundColor);
+        if (c && c.a > 0 && cx >= q.left && cx <= q.right && cy >= q.top && cy <= q.bottom) layers.push(c); } }
+    for (let e = el; e; e = e.parentElement) {
+      /* подложка-стекло на ::before/::after во весь блок (так рисуются окна .modal.glass) — слой над фоном самого блока */
+      if (e !== el) for (const pe of ['::after', '::before']) { const q = getComputedStyle(e, pe);
+        if (q.content === 'none' || q.position !== 'absolute' || parseFloat(q.width) < e.clientWidth * .9 || parseFloat(q.height) < e.clientHeight * .9 || +q.zIndex > 0) continue;
+        const qb = q.backgroundImage || 'none'; if (qb !== 'none' && !grads && !/url\(/.test(qb)) { const st = stops(qb); if (!st.some(x => !x)) grads = { at: layers.length, st }; }
+        const qc = parse(q.backgroundColor); if (qc && qc.a > 0) layers.push(qc); }
+      const s = getComputedStyle(e); const bi = s.backgroundImage || 'none';
+      if (bi !== 'none') { if (/url\(/.test(bi)) img = true; else if (!grads) { const st = stops(bi); if (st.some(x => !x)) img = true; else grads = { at: layers.length, st }; } }
       const c = parse(s.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
     let base = parse(getComputedStyle(document.documentElement).backgroundColor); if (!base || base.a < 1) base = parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
     if (base.a < 1) base = light ? { r: 245, g: 244, b: 240, a: 1 } : { r: 10, g: 11, b: 13, a: 1 };
-    let c = base; for (let i = layers.length - 1; i >= 0; i--) c = over(layers[i], c); return { c, img }; };
+    const build = (extra) => { let c = base; for (let i = layers.length - 1; i >= 0; i--) { c = over(layers[i], c); if (extra && i === extra.at) c = over(extra.c, c); }
+      if (extra && extra.at >= layers.length) c = over(extra.c, c); return c; };
+    const all = grads ? grads.st.map(c => build({ at: grads.at, c })) : [build(null)];
+    return { all, img }; };
   const text = [], unsure = [], islands = [];
   const seen = new Set();
   for (const el of root.querySelectorAll('*')) {
@@ -43,11 +59,14 @@ function auditDom(opts) {
     const own = Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim().length);
     const s = getComputedStyle(el);
     if (light) { const c = parse(s.backgroundColor); if (c && c.a >= .5 && lum(c) < .2 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 40 && visible(el)) { const r = el.getBoundingClientRect();
-      if (r.width * r.height > 400 && !el.closest('[data-th-dark]')) islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
+      if (r.width * r.height > 400 && Math.min(r.width, r.height) >= 16 && !el.closest('[data-th-dark]'))   /* полоса графика — не поверхность */ islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
     if (!own || !visible(el)) continue;
+    if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || '')) continue;
+    if (parseFloat(s.fontSize) < 1) continue;   /* текст спрятан нулевым кеглем */   /* текст закрашен градиентом фона — его цвет и есть фон */
     const fg0 = parse(s.color); if (!fg0) continue;
-    const { c: bg, img } = bgUnder(el);
-    const fg = over(fg0, bg); const cr = ratio(fg, bg);
+    const { all, img } = bgUnder(el);
+    let bg = all[0], cr = 99; for (const b of all) { const r = ratio(over(fg0, b), b); if (r < cr) { cr = r; bg = b; } }
+    const fg = over(fg0, bg);
     const fs = parseFloat(s.fontSize), fw = +s.fontWeight || 400, big = fs >= 24 || (fs >= 18.66 && fw >= 700);
     const need = big ? 3 : 4.5;
     const t = Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').slice(0, 30);

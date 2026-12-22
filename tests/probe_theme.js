@@ -9,12 +9,16 @@
    — смена темы пускает плавную перекраску сотен элементов (рывок) и не сообщает
      графикам, что пора перерисоваться;
    — бумажные документы (PDF паспорта проекта) перекрашиваются вместе с темой;
+   — где-то в кабинете остался текст, нечитаемый на светлом (ниже 4,5:1 по WCAG,
+     для крупного — 3:1), или тёмный «остров» от тёмной темы: разделы, вкладки
+     карточки проекта и финансов, окна и телефон проверяются целиком;
    — подсветки, рамки и заливки, нарисованные полупрозрачным белым (на тёмном —
      «чуть светлее фона»), на светлом исчезают, а мятные и чёрные — режут глаз:
      в светлой теме их не должно остаться ни в одном разделе.
    Наружу ничего не уходит: все запросы не к 127.0.0.1 обрываются. */
 const { chromium } = require('playwright');
 const { setup } = require('./_fake_agency');
+const { auditDom } = require('./theme/contrast');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 const URL = 'http://127.0.0.1:8897/index.html';
@@ -146,6 +150,54 @@ const URL = 'http://127.0.0.1:8897/index.html';
     f.remove(); return r; });
   ok('лист договора отбрасывает тень (не none)', /rgba?\(/.test(SD.sheet) && SD.sheet !== 'none', SD);
   ok('точки заставки вкладки закрашены (не прозрачные)', SD.dot !== 'rgba(0, 0, 0, 0)' && /rgb/.test(SD.dot), SD);
+
+  console.log('[9] весь кабинет в светлой теме читаем');
+  await page.evaluate(() => thSet('light'));
+  const AU = {};
+  /* цвет-токен, склеенный с hex-прозрачностью («var(--accent)22»), — недействительный CSS: заливка пропадает в обеих темах */
+  const BADV = {};
+  const glued = () => page.evaluate(() => [...document.querySelectorAll('[style*="var(--"]')].map(e => e.getAttribute('style')).filter(st => /var\(--[\w-]+(?:,[^)]*\))?\)[0-9a-f]{2}\b/i.test(st)).slice(0, 3));
+  const au = async (name) => { const g = await glued(); if (g.length) BADV[name] = g;
+    const r = await page.evaluate(auditDom, {}); if (r.text.length || r.islands.length)
+    AU[name] = r.text.map(x => x.ratio + ' ' + x.fg + '/' + x.bg + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»').concat(r.islands.map(x => 'остров ' + x.bg + ' ' + x.el.split(' > ').pop())).slice(0, 4); };
+  const closeAll = () => page.evaluate(() => { try { pd2Close(); } catch (e) {} document.querySelectorAll('.ov.on').forEach(o => o.classList.remove('on')); });
+  for (const m of await page.evaluate(() => Object.keys(AG_MODULES))) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(500); await au('раздел ' + m); }
+  await page.evaluate(() => agNav('finance')); await page.waitForTimeout(500);
+  for (const t of await page.evaluate(() => [...document.querySelectorAll('#app-ag [role="tab"]')].map(b => b.id))) {
+    await page.evaluate(id => document.getElementById(id).click(), t); await page.waitForTimeout(400); await au('финансы · ' + t); }
+  await page.evaluate(() => { agNav('projects'); openProject(0); }); await page.waitForTimeout(700);
+  for (const t of await page.evaluate(() => [...document.querySelectorAll('[onclick^="pdTab("]')].map(b => b.getAttribute('onclick')))) {
+    await page.evaluate(js => (0, eval)(js), t); await page.waitForTimeout(500); await au('проект · ' + t); }
+  await closeAll();
+  for (const f of ['_clk3Open', 'openNewProject', 'openTemplatesSettings', 'cmdkOpen', 'ntfOpen', 'myProfileOpen', 'opTwOpen', 'finAccOpen', 'finLogOpen', 'finNextOpen', 'openTeamCompose']) {
+    await page.evaluate(() => agNav('projects')); await page.waitForTimeout(250);
+    await page.evaluate(async f => { try { await window[f](); } catch (e) {} }, f); await page.waitForTimeout(600); await au('окно ' + f);
+    await closeAll(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(500); await au('телефон · ' + m); }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  ok('светлая тема: во всех разделах, вкладках проекта и финансов, окнах и на телефоне нет нечитаемого текста и тёмных островов', Object.keys(AU).length === 0, AU);
+  /* два места, где цвет из данных JS склеивают с альфой: люди в блоке Telegram базы знаний проекта и знак проекта в списках Финансов */
+  const KB = await page.evaluate(() => { const out = [];
+    try { out.push(_kbSecTg({ id: 'p1', name: 'DeTroyd Smart' }, { client: { full_name: 'Нур-Ислам' }, lead: { full_name: 'Мираншах' }, team: [] }, 1)); } catch (e) { out.push('ошибка ' + e); }
+    return out.join(''); });
+  const kbGl = (KB.match(/(?:background|color):\s*var\(--[\w-]+(?:,[^)]*\))?\)[0-9a-f]{2}\b/gi) || []);
+  ok('люди в блоке Telegram базы знаний: подложка аватара — действительный цвет, не «var(--…)22»', !/^ошибка/.test(KB) && /kb-tgp/.test(KB) && kbGl.length === 0, kbGl.length ? kbGl : KB.slice(0, 120));
+  ok('нигде цвет-токен не склеен с hex-прозрачностью (заливки не пропадают)', Object.keys(BADV).length === 0, BADV);
+
+  console.log('[10] клиентский кабинет в светлой теме читаем');
+  await page.goto(URL, { waitUntil: 'load' });
+  await page.evaluate(() => {
+    window.__me = { id: 'cl1', full_name: 'Нур-Ислам', role: 'client', agency_id: 'AG' }; window.tMe = () => window.__me; window.ME = window.__me; window.LIVE = false;
+    const q = { then: (r) => Promise.resolve({ data: [], error: null }).then(r) }; const ch = () => new Proxy(q, { get: (t, k) => k === 'then' ? t.then : () => ch() });
+    window.SB.from = () => ch(); window.SB.rpc = () => Promise.resolve({ data: null, error: null });
+    window.CLP = { id: 'p1', name: 'DeTroyd Smart', logo: 'D', logoUrl: null, cl_hidden: [] }; window.PROJECTS = [window.CLP];
+    document.getElementById('page-login').classList.add('hidden'); document.getElementById('app-cl').classList.add('on'); });
+  const CA = {};
+  for (const m of ['overview', 'stages', 'reports', 'updates', 'passport', 'documents', 'content', 'board']) {
+    await page.evaluate(m => { try { clNav(m); } catch (e) {} }, m); await page.waitForTimeout(500);
+    const r = await page.evaluate(auditDom, {}); if (r.text.length || r.islands.length) CA[m] = r.text.map(x => x.ratio + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»').concat(r.islands.map(x => 'остров ' + x.el)).slice(0, 4); }
+  ok('клиентский кабинет: 8 разделов без нечитаемого текста и тёмных островов', Object.keys(CA).length === 0, CA);
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
