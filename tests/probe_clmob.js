@@ -279,7 +279,7 @@ const LOOK = () => {
   await page.setViewportSize({ width: 320, height: 640 }); await wait(400); await look('экран 320px');
   await page.setViewportSize({ width: 1440, height: 900 }); await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await wait(500);
   const PC = await page.evaluate(() => ({ cl: document.body.classList.contains('m-cl'), bar: getComputedStyle(document.querySelector('#m-tabbar')).display, id: getComputedStyle(document.querySelector('#clm-id')).display, bg: getComputedStyle(document.body).getPropertyValue('--bg').trim().toLowerCase() }));
-  ok('на компьютере телефонного вида нет', !PC.cl && PC.bar === 'none' && PC.id === 'none' && PC.bg === '#f5f4f0', PC);
+  ok('на компьютере те же цвета, но без телефонной шапки и нижней панели', !PC.cl && PC.bar === 'none' && PC.id === 'none' && PC.bg === '#e3ecee', PC);
   ok('ошибок на странице нет', !errs.length, errs);
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
