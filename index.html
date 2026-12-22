@@ -16771,6 +16771,7 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .gr-fun-s .n{display:flex;align-items:baseline;gap:8px;font-variant-numeric:tabular-nums}
 .gr-fun-s .n b{font:600 18px var(--font)} .gr-fun-s .n span{font-size:12.5px;color:var(--txt-2)} .gr-fun-s .n em{margin-left:auto;font-style:normal;font-size:12px;color:var(--neg)}
 .gr-fl{transform-box:fill-box;transform-origin:center;animation:grFun .7s var(--ease-out) both}
+.gr-fun-s>div.empty .t,.gr-fun-s>div.empty .n b{color:var(--txt-3)}   /* пустой шаг — приглушён */
 .gr-plans{flex:1;display:flex;flex-direction:column;gap:8px}
 .gr-plan{flex:none;height:var(--gr-row);display:flex;align-items:center;gap:14px;padding:0 12px 0 8px;border-radius:14px;border:1px solid var(--line);animation:grRise .4s var(--ease-out) both}
 .gr-ring{position:relative;width:var(--gr-ring);height:var(--gr-ring);flex:none}
@@ -69318,15 +69319,19 @@ function grFunnel(d){
   const drops = [v[0] - v[1], v[1] - v[2], v[2] - v[3], el ? el - v[4] : -1], di = drops.indexOf(Math.max(...drops));
   const where = ['до оплаты', 'до первого проекта', 'до команды', 'до продления'][di];
   const foot = !v[0] ? 'За период заказов в боте не было' : drops[di] > 0 ? 'Больше всего теряем ' + where + ': ' + drops[di] + ' из ' + (di === 3 ? el : v[di]) : 'На каждом шаге без потерь';
-  const dots = v[0] ? [1, 2, 3, 4, 5, 5].map((st, k) => '<circle class="gr-drop" cx="62" cy="0" r="2.4" fill="#fff" style="--gr-dy:' + (st * FH - 10) + 'px;--gr-dur:' + (2.2 + st * .35).toFixed(2) + 's;animation-delay:' + (k * .55).toFixed(2) + 's"/>').join('') : '';
+  /* капли падают только по шагам, где кто-то есть: по пустым «ножкам» им течь нечему */
+  const dots = v[0] ? [1, 2, 3, 4, 5, 5].filter(st => v[st - 1] > 0).map((st, k) => '<circle class="gr-drop" cx="62" cy="0" r="2.4" fill="#fff" style="--gr-dy:' + (st * FH - 10) + 'px;--gr-dur:' + (2.2 + st * .35).toFixed(2) + 's;animation-delay:' + (k * .55).toFixed(2) + 's"/>').join('') : '';
   return '<section class="gr-card" aria-label="Путь агентства" style="animation-delay:0ms">'
     + '<div class="gr-ch"><span class="gr-ico" style="color:var(--accent);background:var(--accent-dim)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg></span>'
     + '<h2>Путь агентства</h2><div class="gr-tot"><b>' + (rr === null ? '—' : rr + '%') + '</b><span>' + (rr === null ? 'срок ещё ни у кого не кончился' : 'продлили, у кого кончился срок') + '</span></div></div>'
     + '<div class="gr-fun"><svg viewBox="0 0 124 260" role="img" aria-label="' + escH('Воронка: ' + L.map((l, i) => l + ' ' + v[i]).join(', ')) + '">'
-    + v.map((x, i) => '<path class="gr-fl" d="' + band(i, w[i], i < 4 ? w[i + 1] : w[i] * .82) + '" fill="' + FUN_C[i] + '" fill-opacity=".88" stroke="' + FUN_C[i] + '" style="animation-delay:' + i * 110 + 'ms"/>').join('')
-    + dots + '</svg><div class="gr-fun-s">' + v.map((x, i) => '<div style="border-color:' + FUN_C[i] + ';animation-delay:' + (150 + i * 110) + 'ms"><span class="t">' + L[i] + '</span><span class="n"><b>' + fmt(x) + '</b>'
-      + (i < 4 ? '<span>' + Math.round(x / base * 100) + '%</span>' + (i ? '<em>−' + Math.max(0, v[i - 1] - x) + '</em>' : '')
-        : el ? '<span>' + rr + '% из ' + fmt(el) + '</span><em>−' + Math.max(0, el - x) + '</em>' : '<span>срок не кончился</span>') + '</span></div>').join('') + '</div></div>'
+    /* пустой шаг (0) — блёклая пунктирная полоса: видно, что шаг есть, но на нём пока никого */
+    + v.map((x, i) => '<path class="gr-fl' + (x ? '' : ' empty') + '" d="' + band(i, w[i], i < 4 ? w[i + 1] : w[i] * .82) + '" fill="' + FUN_C[i] + '" fill-opacity="' + (x ? '.88' : '.1') + '" stroke="' + FUN_C[i] + '"' + (x ? '' : ' stroke-opacity=".45" stroke-dasharray="3 3"') + ' style="animation-delay:' + i * 110 + 'ms"/>').join('')
+    + dots + '</svg><div class="gr-fun-s">' + v.map((x, i) => { const lost = i < 4 ? (i ? Math.max(0, v[i - 1] - x) : 0) : (el ? Math.max(0, el - x) : 0);   /* «−0» не пишем: потерь нет — нечего и показывать */
+      return '<div class="' + (x ? '' : 'empty') + '" style="border-color:' + (x ? FUN_C[i] : 'var(--line-2)') + ';animation-delay:' + (150 + i * 110) + 'ms"><span class="t">' + L[i] + '</span><span class="n"><b>' + fmt(x) + '</b>'
+      + (i < 4 ? '<span>' + (x || !i ? Math.round(x / base * 100) + '%' : '—') + '</span>'
+        : el ? '<span>' + rr + '% из ' + fmt(el) + '</span>' : '<span>срок не кончился</span>')
+      + (lost ? '<em>−' + lost + '</em>' : '') + '</span></div>'; }).join('') + '</div></div>'
     + '<div class="gr-foot">' + escH(foot) + '</div></section>';
 }
 

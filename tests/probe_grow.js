@@ -7,7 +7,7 @@
      «когда регистрируются»: ср·утро, ср·вечер, вс·утро, чт·день — по 1; последние — 10 агентств, у первого имя с тегами.
    На бумаге:
      плитки: «2 · ▲ 100% · было 1»; «4 · ▲ 100% · было 2»; «50% · ▲ 50 п. · было 0%»; «50% · ▲ 50 п. · было 0%»;
-     путь: 3 (100%), 2 (67%, −1), 1 (33%, −1), 1 (33%, −0), 0 (0%, −1); дошли до продления 0%; больше всего теряем до оплаты: 1 из 3;
+     путь: 3 (100%), 2 (67%, −1), 1 (33%, −1), 1 (33%, потерь нет — «−0» не пишем), 0 (срок не кончился); дошли до продления 0%; больше всего теряем до оплаты: 1 из 3;
      тарифы: 159 000 + 249 000 = 408 000 сум в месяц; у каждого по 50% новых;
      «Недели» → период с понедельника 11 недель назад по сегодня, шаг week; «7 дней» в выборе периода → сегодня − 6 … сегодня;
      логотипы в последних регистрациях: своё хранилище — картинка, чужой сервер — буква;
@@ -22,7 +22,8 @@
      12 недель — 22.12 − 77 = вторник 06.10, с понедельника 2026-10-05; «Прошлый месяц» 10 января 2027 — 2026-12-01 … 2026-12-31.
    Последний шаг пути считается от тех, у кого кончился первый срок (eligible):
      путь 3 → 3 → 2 → 2 → 0, сроков не кончилось — «—», «срок не кончился», теряем «до первого проекта: 1 из 3» (не «до продления»);
-     путь 3 → 3 → 3 → 3 → 1, срок кончился у 3 — «33%», строка «1 · 33% из 3 · −2», теряем «до продления: 2 из 3». */
+     путь 3 → 3 → 3 → 3 → 1, срок кончился у 3 — «33%», строка «1 · 33% из 3 · −2», теряем «до продления: 2 из 3»;
+     путь 2 → 0 → 0 → 0 → 0 (как в бою сейчас) — 4 пустых шага блёклые, пунктиром, «—» вместо «0%», одна потеря «−2», капли (52 − 10 = 42 px) только в первом шаге. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -115,7 +116,7 @@ const TODAY = '2026-12-22';
   console.log('[П] путь, тарифы, страны, «когда»');
   const F = await page.evaluate(() => ({ rows: [...document.querySelectorAll('.gr-fun-s > div')].map(d => d.querySelector('.n').textContent.replace(/\s+/g, ' ').trim()),
     tot: document.querySelector('.gr-fun').closest('.gr-card').querySelector('.gr-tot b').textContent, foot: document.querySelector('.gr-fun').closest('.gr-card').querySelector('.gr-foot').textContent }));
-  ok('путь 3 · 2 · 1 · 1 · 0 с долями и потерями; у продления — «срок не кончился»', JSON.stringify(F.rows) === JSON.stringify(['3100%', '267%−1', '133%−1', '133%−0', '0срок не кончился']), F.rows);
+  ok('путь 3 · 2 · 1 · 1 · 0 с долями и потерями; у продления — «срок не кончился»', JSON.stringify(F.rows) === JSON.stringify(['3100%', '267%−1', '133%−1', '133%', '0срок не кончился']), F.rows);
   ok('сроков не кончилось — «—» вместо процента продлений; «больше всего теряем до оплаты: 1 из 3»', F.tot === '—' && F.foot === 'Больше всего теряем до оплаты: 1 из 3', F);
   const P = await page.evaluate(() => { const c = document.querySelector('.gr-plans').closest('.gr-card');
     return { tot: c.querySelector('.gr-tot b').textContent, rows: [...c.querySelectorAll('.gr-plan')].map(r => r.querySelector('.nm b').textContent + '|' + r.querySelector('.nm span').textContent + '|' + r.querySelector('.q').textContent.replace(/\s+/g, '')) }; });
@@ -220,6 +221,15 @@ const TODAY = '2026-12-22';
   FN = await funnel();
   ok('путь 3 → 3 → 3 → 3 → 1, срок кончился у 3: «33%», «1 · 33% из 3 · −2», теряем «до продления: 2 из 3»',
     FN.tot === '33%' && FN.rows[4] === '133% из 3−2' && FN.foot === 'Больше всего теряем до продления: 2 из 3', FN);
+  await page.evaluate(() => { window.__fun = { started: 2, paid: 0, project: 0, team: 0, renew: 0, eligible: 0 }; });
+  await page.evaluate(() => window.genNav('growth')); await page.waitForTimeout(400);
+  FN = await funnel();
+  const EM = await page.evaluate(() => { const c = document.querySelector('.gr-fun').closest('.gr-card');
+    return { emptyBands: c.querySelectorAll('.gr-fl.empty').length, emptyRows: c.querySelectorAll('.gr-fun-s > div.empty').length, ems: c.querySelectorAll('.gr-fun-s em').length,
+      dash: c.querySelector('.gr-fl.empty') && c.querySelector('.gr-fl.empty').getAttribute('stroke-dasharray'), drops: [...c.querySelectorAll('.gr-drop')].map(x => x.style.getPropertyValue('--gr-dy')) }; });
+  ok('2 начали в боте, никто не оплатил: 4 пустых шага блёклые и пунктиром, вместо «0%» — «—», красных «−0» нет; потеря одна: «−2» у оплаты',
+    JSON.stringify(FN.rows) === JSON.stringify(['2100%', '0—−2', '0—', '0—', '0срок не кончился']) && EM.emptyBands === 4 && EM.emptyRows === 4 && EM.ems === 1 && EM.dash === '3 3', { FN, EM });
+  ok('капли падают только по первому шагу (там 2 человека), не по пустым', EM.drops.length === 1 && EM.drops[0] === '42px', EM.drops);
   await page.evaluate(() => { window.__fun = null; });
   await page.evaluate(() => { document.querySelector('.gr-rec').scrollTop = 200; });
   await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(200);
