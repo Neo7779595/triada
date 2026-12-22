@@ -19139,6 +19139,8 @@ body.d-cl :is(.cp-pop,.smm-dd-menu){padding:7px;border-radius:18px}
 body.d-cl :is(.cp-popi,.smm-dd-opt){min-height:40px;border-radius:12px;font-size:var(--clm-f3);letter-spacing:0;text-transform:none}
 body.d-cl .ov :is(.tg-x,.pm2-x){width:40px;height:40px;border:0;border-radius:14px;background:var(--bg-3);color:var(--txt)}
 body.d-cl .drawer:not(.on){box-shadow:none}   /* тень закрытой панели ложилась полосой по правому краю */
+body.d-cl #ov-cmdk>*,body.d-cl .cmdk-box,body.d-cl .cmdk{background:var(--clm-solid);border:0;border-radius:24px;box-shadow:var(--clm-edge),0 40px 90px -40px rgba(0,0,0,.8)}
+body.d-cl #app-cl .topbar2>.nav-toggle{order:-2;width:44px;height:44px;border:0;border-radius:var(--clm-rb);background:var(--bg-1);box-shadow:var(--clm-edge)}
 body.d-cl .toast{border:0;background:var(--clm-solid);box-shadow:var(--clm-edge),0 24px 60px -30px rgba(0,0,0,.8);color:var(--txt)}
 body.d-cl #ov-pd2 .modal.cdocv{background:var(--clm-solid)}
 body.d-cl .cdocv::before,body.d-cl .cdocv::after{content:none}
@@ -80245,7 +80247,7 @@ async function clLiveSync(){
   _clDirty=false;
   const m=window.CL_M||'overview', hid=_clApplyVisibility(); renderClShell();
   if(hid.indexOf(m)>=0) return clNav('overview');
-  if(m==='content') return renderClContent(true);
+  if(m==='content'){ clFxStop(); return renderClContent(true); }
   if(m==='board'&&CLB_SIG===clBoardSig()) return;
   clNav(m);
 }
@@ -83496,10 +83498,12 @@ function clFx(){
     _clFxM=m;
     const num=function(l){ Array.prototype.forEach.call(l,function(e,i){ e.style.setProperty('--i',i); }); };
     num(box.children); box.querySelectorAll('.kpis,.act-feed,.cl-rep-list,.cdoc-grid,.smm-strip,.cl-nodes,.bpass-tbl,.bfc-form,.clcp-grid').forEach(function(x){ num(x.children); });
-    box.classList.add('cl-enter'); clearTimeout(_clFxT); _clFxT=setTimeout(function(){ box.classList.remove('cl-enter'); },1500);
-  }
+    box.classList.add('cl-enter'); clearTimeout(_clFxT); _clFxT=setTimeout(clFxStop,1500);
+  } else clFxStop();
   clFxPill();
 }
+/* Тот же раздел нарисовали заново, пока он ещё собирался, — показываем сразу, а не прячем и собираем ещё раз. */
+function clFxStop(){ clearTimeout(_clFxT); const b=document.getElementById('content-cl'); if(b) b.classList.remove('cl-enter'); }
 function clFxPill(){
   const nav=document.querySelector('#app-cl .nav'), on=nav&&nav.querySelector('.nav-i.on'); if(!on) return;
   let p=nav.querySelector('.cl-pill'); if(!p){ p=document.createElement('i'); p.className='cl-pill'; nav.insertBefore(p,nav.firstChild); }
@@ -83513,7 +83517,7 @@ function clmReportTo(i){
 }
 (function(){
   const after=function(fn,add){ const o=window[fn]; if(typeof o==='function') window[fn]=function(){ const r=o.apply(this,arguments); try{ add(); }catch(e){ console.warn('clm',fn,e); } return r; }; };
-  after('clNav',function(){ clmHead(); clFx(); }); after('renderClShell',clmHead); after('_clPaintAvatar',clmPaintAvatar); after('smmRender',clmReport);
+  after('clNav',function(){ clmHead(); clFx(); }); after('renderClShell',function(){ clmHead(); clFxPill(); }); after('_clPaintAvatar',clmPaintAvatar); after('smmRender',clmReport);
 })();
 
 /* ═══════════ MOBILE APP LAYER · таб-бар + sheet «Ещё» + жесты ═══════════ */
@@ -83749,6 +83753,7 @@ function clmReportTo(i){
     var cl=on&&shell.id==='app-cl', was=document.body.classList.contains('m-cl');
     document.body.classList.toggle('m-cl',cl);
     document.body.classList.toggle('d-cl',!!shell&&shell.id==='app-cl'&&!cl);
+    if(shell&&shell.id==='app-cl') clFxPill();
     if(was!==cl) clmReport();                                            // телефон повернули при открытом отчёте
     if(!on){ if(more) more.classList.remove('on'); return; }
     if(shell.id==='app-cl'){                                             // агентство скрыло или открыло раздел — панель собираем заново

@@ -78,6 +78,18 @@ const LOOK = () => {
   ok('новые данные приходят сами: 3 из 6 этапов — 50%, без повторной сборки экрана', Lv.v === '50%' && !Lv.enter, Lv);
   const Pi = await page.evaluate(async () => { clNav('documents'); await new Promise(x => setTimeout(x, 700)); const p = document.querySelector('.cl-pill').getBoundingClientRect(), n = document.querySelector('#app-cl .nav-i.on').getBoundingClientRect(); return [p.top - n.top, p.height - n.height].map(Math.round); });
   ok('подсветка меню стоит ровно под выбранным разделом', Pi[0] === 0 && Math.abs(Pi[1]) <= 1, Pi);
+  const pill = () => page.evaluate(() => { const n = document.querySelector('#app-cl .nav-i.on'); return parseFloat(document.querySelector('.cl-pill').style.getPropertyValue('--y')) - n.offsetTop; });
+  await page.evaluate(() => { window.tLoadClient = async () => { CLP.cl_hidden = ['documents', 'stages', 'passport']; }; clNav('content'); }); await wait(900); await page.evaluate(() => { window._rtSubscribedAt = 0; onClLive(); }); await wait(1500);
+  const Ph = await page.evaluate(() => getComputedStyle(document.querySelector('#app-cl .nav-i[data-cm="stages"]')).display); const dP = await pill();
+  ok('агентство скрыло разделы выше — подсветка меню осталась под открытым', Ph === 'none' && dP === 0, { Ph, dP });
+  await page.evaluate(() => { CLP.cl_hidden = []; });
+  ok('перерисовка, пока раздел ещё собирается, его не прячет', await page.evaluate(async () => { clNav('overview'); clNav('stages'); await new Promise(x => setTimeout(x, 700)); clNav('stages'); const c = document.getElementById('content-cl'); return !c.classList.contains('cl-enter') && [...c.querySelectorAll('.cls-row')].every(e => getComputedStyle(e).opacity === '1'); }));
+  await page.setViewportSize({ width: 390, height: 844 }); await wait(500); await page.setViewportSize({ width: 1180, height: 820 }); await wait(500);
+  const dR = await pill(); ok('планшет повернули — подсветка на месте', dR === 0, dR);
+  await page.setViewportSize({ width: 800, height: 1100 }); await wait(400);
+  const Hb = await page.evaluate(() => { const g = () => document.querySelector('#app-cl .nav-toggle').getBoundingClientRect().left; clNav('overview'); const a = g(); clNav('stages'); return [Math.round(a), Math.round(g()), document.querySelector('#clm-t').getBoundingClientRect().left > g()]; });
+  ok('на 800px кнопка меню всегда слева от названия', Hb[0] === Hb[1] && Hb[2], Hb);
+  const L8 = await page.evaluate(() => { clNav('reports'); return true; }) && (await wait(300), await page.evaluate(LOOK)); ok('800 · отчёты: ничего не вылезает и не мельче 12px', !L8.out.length && !L8.tiny.length && !L8.cut.length, L8);
   ok('на компьютере без ошибок на странице', page.errs.length === 0, page.errs);
   await page.context().close();
 
