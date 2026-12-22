@@ -7640,6 +7640,22 @@ button.pd-time:active{transform:translateY(1px)}
    отступ — переключение между договором и файлом не должно дёргать окно. */
 .cdoc-read{background:#eef0f2}
 @media(prefers-reduced-motion:reduce){.cdoc-sk{animation:none}}
+/* листы PDF на телефоне */
+/* Окно во всю высоту экрана: класс ставит код — старые iPhone не знают :has(), а без высоты рисовались бы сразу все листы. */
+#ov-pd2 .modal.cdocv-tall{display:flex;flex-direction:column;height:calc(100vh - 96px);height:calc(100dvh - 96px);max-height:none;overflow:hidden}
+.cdocv-tall .cdocv-body{flex:1;min-height:0;max-height:none}
+.cdocv-tall .cdoc-read{height:100%}
+.cdocv-body.clpg-on{overflow:auto;overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(max-height:500px){#ov-pd2:has(.cdocv-tall){padding:8px 20px}#ov-pd2 .modal.cdocv-tall{height:calc(100vh - 16px);height:calc(100dvh - 16px)}}
+@media(max-width:768px){#ov-pd2 .modal.cdocv-tall{height:calc(100vh - 24px);height:calc(100dvh - 24px)}.cdocv-tall .cdocv-body:not(.clpg-on){overflow:hidden;padding-bottom:16px}}
+.clpg{display:grid;gap:10px;width:100%}
+.clpg.big{width:160%}
+.clpg-p{background:#fff;border-radius:var(--r-xs);overflow:hidden}
+.clpg-p canvas{display:block;width:100%;height:100%}
+.clpg-p .cdoc-note{color:#444}
+.clpg-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.clpg-n{font-size:var(--fs-3);color:var(--txt-2);font-variant-numeric:tabular-nums}
+.clpg-z{height:44px;padding:0 18px;border:0;border-radius:var(--r-md);background:var(--bg-3);color:var(--txt);font:inherit;font-size:var(--fs-3);font-weight:600;cursor:pointer}
 @media(max-width:768px){.cdoc-grid{grid-template-columns:1fr}.cdoc-hero{padding:15px}.cdoc-hero h2{font-size:17px}.cdocv-body{padding:10px}}
 .pd-newbtn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(0,0,0,.05)),var(--accent);color:var(--accent-ink);font-weight:600;font-size:14px;letter-spacing:.01em;border:0;border-radius:9px;padding:9px 16px;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 0 rgba(0,0,0,.18),0 6px 18px -8px rgba(55,230,200,.55);transition:transform .16s var(--ease),box-shadow .16s var(--ease),filter .16s var(--ease)}
 .pd-newbtn:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 1px 0 rgb(var(--sh-rgb) / calc(.2 * var(--sh-k))),0 10px 26px -8px rgb(var(--accent-rgb) / .7);filter:saturate(1.04)}
@@ -31495,7 +31511,8 @@ function _drGrid(){
     +`<div class="dr-foot"><div class="dr-presets"><button type="button" onclick="drPreset('today')">Сегодня</button><button type="button" onclick="drPreset('week')">7 дней</button><button type="button" onclick="drPreset('month')">Месяц</button></div><button type="button" class="clr" onclick="drClear()">Очистить</button></div>`;
 }
 function pd2Close(){const ov=document.getElementById('ov-pd2');const _prsWin=!!ov.querySelector('.prs-viewer');ov.classList.remove('on','ov-plan');ov.innerHTML='';
-  if(typeof CLDOC!=='undefined') CLDOC.open=null;   /* окно закрыли — поздний ответ рисовать некуда */
+  if(typeof clPgDrop==='function') clPgDrop();
+  if(typeof CLDOC!=='undefined') { CLDOC.open=null; CLDOC.seq++; }   /* окно закрыли — поздний ответ рисовать некуда */
   /* плеер PDF из окна: освобождаем документ сразу, а не до следующего открытия */
   if(_prsWin && typeof PRS_VIEW!=='undefined'){ PRS_VIEW.open=(PRS_VIEW.open|0)+1; if(PRS_VIEW.deck && !PRS_VIEW.deck.el.isConnected) prsDeckDrop(); }}
 
@@ -40617,7 +40634,7 @@ function smmRender(){
     +'<div class="smm-top">'
     +'<div class="ic"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></div>'
     +'<div><h2>'+_ddH(_smmMeta.title)+'</h2><p>'+(_smmCur.period?_ddH(_smmCur.period):'период не указан')+' · опубликован '+_smmMeta.date+'</p></div>'
-    +'<div class="sp"></div><span class="smm-badge">SMM</span>'
+    +'<div class="sp"></div>'+(_smmRO?'':'<span class="smm-badge">SMM</span>')
     +(_smmRO?'':'<button class="smm-mini-btn" style="border-color:var(--accent-line);color:var(--accent)" onclick="smmSave(true)">Сохранить</button>')
     +'<button class="smm-mini-btn" onclick="smmClose()">Закрыть</button></div>'
     +(_smmRO?'':'<div class="smm-tabs">'+tabs.map(t=>'<button class="'+(_smmTab===t[0]?'on':'')+'" onclick="smmTab(\''+t[0]+'\')">'+t[1]+'</button>').join('')+'</div>')
@@ -43127,7 +43144,7 @@ function openReport(ty,d){
     <div class="modal-h" style="display:flex;align-items:flex-start;gap:13px">
       <div class="rv-ic" style="background:${col}22;color:${col}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icon}</svg></div>
       <div style="flex:1"><h3>${escH(d.t||(isP?'Performance-отчёт':'SMM-отчёт'))}</h3><p>Опубликован · ${escH(d.date||'—')}</p></div>
-      <span class="badge" style="background:${col}22;color:${col}">${isP?'PERFORMANCE':'SMM'}</span>
+      ${d._cl?'':`<span class="badge" style="background:${col}22;color:${col}">${isP?'PERFORMANCE':'SMM'}</span>`}
     </div>
     <div class="modal-b" style="max-height:70vh;overflow:auto">
       <div class="rv-grid">${grid.map(([l,v,c])=>`<div class="rv-kpi"><div class="l">${l}</div><div class="v" style="color:${c}">${escH(v)}</div></div>`).join('')}</div>
@@ -43220,7 +43237,7 @@ function cmdkIndex(cab){
     // Модули
     Object.entries(AG_MODULES).filter(([k])=>agCanView(k)).forEach(([k,l])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:'Агентский кабинет',badge:l[0],kind:'module',prio:4,run:()=>agNav(k)}));
   } else if(cab==='cl'){
-    [['overview','Обзор','Сводка по проекту'],['stages','Этапы','Прогресс этапов'],['reports','Отчёты','SMM и рекламные отчёты'],['content','Контент-план','График публикаций'],['brief','Бриф','Анкета проекта'],['updates','Обновления','Лента активности']].forEach(([k,l,d])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:d,badge:l[0],kind:'module',run:()=>clNav(k)}));
+    [['overview','Обзор','Сводка по проекту'],['stages','Этапы','Прогресс этапов'],['reports','Отчёты','Отчёты по проекту'],['content','Контент-план','График публикаций'],['brief','Бриф','Анкета проекта'],['updates','Обновления','Лента активности']].forEach(([k,l,d])=>add({g:'Разделы',ic:CMDK_IC.module,t:l,s:d,badge:l[0],kind:'module',run:()=>clNav(k)}));
   }
   return L;
 }
@@ -66092,14 +66109,16 @@ function prsClOpen(id){
   const x = ((window.CLP && window.CLP.presentations) || []).find(r => String(r.id)===String(id));
   if(x) prsOpen(x, null, { list:prsClList(x.section) });
 }
+/* Клиенту отчёт — просто отчёт: из платформы или PDF. Имя «SMM · Декабрь» платформа ставит сама, если агентство своё не вписало. */
+function prsClRepTitle(r){ return String((r && r.title) || 'Отчёт').replace(/^(SMM|Performance)([- ]отч[её]т)?(?=\s*(·|$)|\s+за\s)/i, 'Отчёт'); }
 /* Строка PDF-отчёта в сводке клиента — тем же видом, что готовые отчёты. */
 function prsClRepRow(x){
   return `<div class="cl-rep-row" onclick="clNav('reports')"><div class="rep-top"><div class="ric" style="background:rgb(var(--violet-rgb) / .13);color:var(--violet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2.5h8l5 5v14H6z"/><path d="M14 2.5v5h5"/></svg></div><div class="rbody"><div class="rt">${escH(x.title||'Отчёт')}</div><span class="rtag" style="color:var(--violet);background:rgb(var(--violet-rgb) / .13)">PDF</span></div><div class="rmeta"><span class="rd">${escH(prsMonthName(x.period))}</span><svg class="rchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div></div></div>`;
 }
-function prsClSmmHead(n, extra){
-  return `<div class="rep-group-h"><span class="gbar" style="background:var(--violet)"></span>SMM — социальные медиа<span class="ln"></span><span class="ct">${n} ${_plural(n,'отчёт','отчёта','отчётов')}</span></div>${extra||''}`;
+function prsClSmmHead(label, n){
+  return `<div class="rep-group-h"><span class="gbar" style="background:var(--violet)"></span>${label}<span class="ln"></span><span class="ct">${n} ${_plural(n,'отчёт','отчёта','отчётов')}</span></div>`;
 }
-function prsClSmmBlock(list){ return prsClSmmHead(list.length) + prsClSmmCards(list); }
+function prsClSmmBlock(list){ return prsClSmmHead('PDF', list.length) + prsClSmmCards(list); }
 /* «Отчёты и PDF»: клиент сам переключается между отчётами платформы и PDF.
    Первыми — отчёты платформы (живая статистика в кабинете); дальше помним выбор. */
 function prsClPid(){ return (window.CLP && window.CLP.id) || ''; }
@@ -66113,7 +66132,7 @@ function prsClSmmBoth(repHTML, nRep, list){
   const k = prsClSmmWant(prsClPid());
   const tabs = [['report','Отчёты платформы',nRep],['pdf','PDF',list.length]].map(([v,l,n]) =>
     `<button type="button" role="tab" data-k="${v}" id="prs-smm-t-${v}" aria-selected="${v===k}" aria-controls="prs-smm-panel" class="${v===k?'on':''}" onclick="prsClSmmTab('${v}')">${l} <span class="ct">${n}</span></button>`).join('');
-  return prsClSmmHead(nRep + list.length, `<div class="prs-smmsw"><div class="segm" role="tablist" aria-label="Вид SMM-отчётов">${tabs}</div></div>`)
+  return `<div class="prs-smmsw"><div class="segm" role="tablist" aria-label="Вид отчётов">${tabs}</div></div>`
     + `<div id="prs-smm-panel" role="tabpanel" aria-labelledby="prs-smm-t-${k}">${k==='pdf' ? prsClSmmCards(list) : repHTML}</div>`;
 }
 function prsClSmmTab(k){
@@ -67292,11 +67311,11 @@ function renderClOverview(){
     ];
   } else {
     const rem=Math.max(0,total-done);
-    const perfN=reports.filter(r=>r.kind!=='SMM').length, _pdfN=prsClList('smm').length, smmN=reports.length-perfN+_pdfN, _repN=reports.length+_pdfN;
+    const _pdfN=prsClList('smm').length, _repN=reports.length+_pdfN;
     kpis=[
       {l:'Прогресс', v:pct+'%', s:done+' из '+total+' '+pl(total,'этапа','этапов','этапов'), c:'var(--accent)', f:tasksTotal>0?(tasksDone+' из '+tasksTotal+' '+pl(tasksTotal,'задача','задачи','задач')):(total?(rem>0?'осталось '+rem+' '+pl(rem,'этап','этапа','этапов'):'проект завершён'):''), fp:total>0&&rem===0},
       {l:'Завершено', v:String(done), s:'этапов закрыто', c:'var(--txt)', f:total?('из '+total+' этапов'+(tasksTotal>0?(' · '+tasksDone+'/'+tasksTotal+' задач'):'')):''},
-      {l:'Отчётов', v:String(_repN), s:'опубликовано', c:'var(--txt)', f:_repN?(perfN+' PERF · '+smmN+' SMM'):''},
+      {l:'Отчётов', v:String(_repN), s:'опубликовано', c:'var(--txt)', f:[reports.length?'из платформы '+reports.length:'', _pdfN?'PDF '+_pdfN:''].filter(Boolean).join(' · ')},
       {l:'Обновлений', v:String(feed.length), s:'событий по проекту', c:'var(--txt)', f:feed.length?'последнее · '+feed[0].t:''},
     ];
   }
@@ -67346,7 +67365,7 @@ function renderClOverview(){
   const _fmtN=v=>Number(v||0).toLocaleString('ru-RU');
   const _dcM=v=>(typeof dCol==='function'?dCol(v):'');
   const repBody = reports.length
-    ? reports.slice(0,4).map((r,ri)=>{ const isSmm=r.kind==='SMM'; const col=isSmm?'#8A8FFF':'#37E6C8'; const tint=isSmm?'rgb(var(--violet-rgb) / .13)':'var(--accent-dim)';
+    ? reports.slice(0,4).map((r,ri)=>{ const isSmm=r.kind==='SMM', col='var(--violet)', tint='rgb(var(--violet-rgb) / .13)';
         let mets=[];
         if(isSmm){ const sm=(typeof smmNormalize==='function'?smmNormalize(r.payload||{}):{metrics:{}}); const m=sm.metrics||{};
           /* фолбэки: общие/сторис-цифры, если рилс-поля пустые */
@@ -67374,7 +67393,7 @@ function renderClOverview(){
         }
         mets=mets.slice(0,3);
         const metHtml=mets.length?`<div class="rep-metrics">${mets.map(x=>`<div class="rm"><span class="rm-l">${x[0]}</span><span class="rm-v"${x[2]?` style="color:${x[2]}"`:''}>${x[1]}</span></div>`).join('')}</div>`:'';
-        return `<div class="cl-rep-row" onclick="clNav('reports')"><div class="rep-top"><div class="ric" style="background:${tint};color:${col}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2.5h8l5 5v14H6z"/><path d="M14 2.5v5h5"/></svg></div><div class="rbody"><div class="rt">${_ddH(r.title||'Отчёт')}</div><span class="rtag" style="color:${col};background:${tint}">${_ddH(r.kind||'')}</span></div><div class="rmeta"><span class="rd">${_dDateFull(r.published_at)}</span><svg class="rchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div></div>${metHtml}</div>`;
+        return `<div class="cl-rep-row" onclick="clNav('reports')"><div class="rep-top"><div class="ric" style="background:${tint};color:${col}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2.5h8l5 5v14H6z"/><path d="M14 2.5v5h5"/></svg></div><div class="rbody"><div class="rt">${escH(prsClRepTitle(r))}</div><span class="rtag" style="color:${col};background:${tint}">Из платформы</span></div><div class="rmeta"><span class="rd">${_dDateFull(r.published_at)}</span><svg class="rchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div></div>${metHtml}</div>`;
       }).join('')+prsClList('smm').slice(0,Math.max(0,4-reports.length)).map(prsClRepRow).join('')
     : prsClList('smm').length ? prsClList('smm').slice(0,4).map(prsClRepRow).join('')
     : `<div style="padding:18px 4px;color:var(--txt-3);font-size:14px">Отчёты скоро появятся здесь.</div>`;
@@ -67390,7 +67409,7 @@ function renderClOverview(){
     const cells=[['ER',mm.er],['LR',mm.lr],['C/R',mm.tr],['SH/R',mm.shr],['SR',mm.sr]].filter(c=>c[1]!=null);
     if(cells.length){
       const per=sm.period||_dDateFull(latestSmm.published_at);
-      smmStrip=`<div style="margin-top:18px"><div class="eyebrow" style="margin-bottom:2px">SMM показатели${per?' · '+_ddH(per):''}</div><div class="smm-strip">${cells.map(c=>`<div class="m"><div class="l">${c[0]}</div><div class="v">${fp(c[1])}</div></div>`).join('')}</div></div>`;
+      smmStrip=`<div style="margin-top:18px"><div class="eyebrow" style="margin-bottom:2px">Показатели отчёта${per?' · '+_ddH(per):''}</div><div class="smm-strip">${cells.map(c=>`<div class="m"><div class="l">${c[0]}</div><div class="v">${fp(c[1])}</div></div>`).join('')}</div></div>`;
     }
   }
   document.getElementById('content-cl').innerHTML=`
@@ -67559,24 +67578,23 @@ function renderClReports(){
       <div style="text-align:center;padding:56px 24px;color:var(--txt-3)">
         <div style="width:46px;height:46px;margin:0 auto 16px;border-radius:12px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--txt-2)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg></div>
         <div style="font-size:16px;font-weight:600;color:var(--txt-2)">Отчёты скоро будут здесь</div>
-        <div style="font-size:14px;margin-top:5px">Мы поделимся Performance- и SMM-отчётами, как только они будут готовы.</div>
+        <div style="font-size:14px;margin-top:5px">Мы поделимся отчётами, как только они будут готовы.</div>
       </div>
       `;
     return;
   }
-  const perf=reports.filter(r=>r.kind!=='SMM'), smm=reports.filter(r=>r.kind==='SMM');
+  const smm=reports.filter(r=>r.kind==='SMM');
   const fnum=v=>(v==null||v==='')?'—':Number(v).toLocaleString('ru-RU');
   const fpc=v=>(v==null||v==='')?'—':(+v).toFixed(2)+'%';
   const pl=(n,a,b,c)=>typeof _plural==='function'?_plural(n,a,b,c):c;
   const fdt=ts=>{ if(!ts) return '—'; const d=new Date(ts); if(isNaN(d)) return _ddH(String(ts)); const hh=String(d.getHours()).padStart(2,'0'), mi=String(d.getMinutes()).padStart(2,'0'); return d.getDate()+' '+(PD_MON[d.getMonth()]||'')+' '+d.getFullYear()+' г. · '+hh+':'+mi; };
   const cal='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4.5" width="18" height="17" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>';
   const arrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>';
-  const PERF_IC='<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/>';
-  const SMM_IC='<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>';
+  const REP_IC='<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/>';
   const card=(r,col,icon,statsHtml,per)=>`<div class="crep" style="border-left:3px solid ${col}">
       <div class="crep-h"><div class="crep-ic" style="background:${col}22;color:${col}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icon}</svg></div>
         <div class="crep-body">
-          <div class="crep-t">${_ddH(r.title||'Отчёт')}</div>
+          <div class="crep-t">${escH(prsClRepTitle(r))}</div>
           <div class="crep-tags"><span class="crep-badge" style="background:${col}1f;color:${col}">Опубликован</span>${per?`<span class="crep-per">${_ddH(per)}</span>`:''}</div>
           <div class="crep-date">${cal}${fdt(r.published_at)}</div>
         </div>
@@ -67588,7 +67606,7 @@ function renderClReports(){
       +`<div class="st"><div class="l">Ср. чек Δ</div><div class="v" style="color:${p.chek&&String(p.chek).includes('↓')?'var(--neg)':'var(--pos)'}">${_ddH(p.chek||'—')}</div></div>`
       +`<div class="st"><div class="l">Выручка факт</div><div class="v">${_ddH(p.fakt||'—')}</div></div>`
       +`<div class="st"><div class="l">База</div><div class="v" style="color:var(--txt-3)">${_ddH(p.baza||'—')}</div></div>`;
-    return card(r,'#37E6C8',PERF_IC,stats,p.period||'');
+    return card(r,'#8A8FFF',REP_IC,stats,p.period||'');
   };
   const smmCard=r=>{ const sm=(typeof smmNormalize==='function'?smmNormalize(r.payload||{}):{metrics:{},period:''}); const m=sm.metrics||{};
     /* фолбэки: показываем общие/сторис-цифры, если рилс-поля пустые */
@@ -67602,14 +67620,14 @@ function renderClReports(){
          Знак берём из самого числа. */
       +`<div class="st"><div class="l">Подписчики${m.followers!=null?' Δ':''}</div><div class="v" style="color:${(m.followers!=null&&+m.followers<0)?'var(--neg)':'var(--pos)'}">${_subs}</div></div>`
       +`<div class="st"><div class="l">Публикаций</div><div class="v">${fnum(_cnt)}</div></div>`;
-    return card(r,'#8A8FFF',SMM_IC,stats,sm.period||'');
+    return card(r,'#8A8FFF',REP_IC,stats,sm.period||'');
   };
-  const perfBlock = perf.length ? `<div class="rep-group-h"><span class="gbar" style="background:var(--accent)"></span>Performance — анализ эффективности<span class="ln"></span><span class="ct">${perf.length} ${pl(perf.length,'отчёт','отчёта','отчётов')}</span></div>${perf.map(perfCard).join('')}` : '';
-  /* «Отчёты и PDF»: есть и то и другое — переключатель, иначе что есть.
-     В режиме «PDF» готовые SMM-отчёты база клиенту не отдаёт вовсе. */
-  const smmBlock = (_prsSmm.length && smm.length) ? prsClSmmBoth(smm.map(smmCard).join(''), smm.length, _prsSmm)
+  /* Отчёт для клиента один — просто «Отчёт»; отличается только источник: из платформы или PDF.
+     Есть и то и другое — переключатель, иначе что есть. */
+  const repHTML=reports.map(r=>r.kind==='SMM'?smmCard(r):perfCard(r)).join('');
+  const listBlock = (_prsSmm.length && reports.length) ? prsClSmmBoth(repHTML, reports.length, _prsSmm)
     : _prsSmm.length ? prsClSmmBlock(_prsSmm)
-    : smm.length ? prsClSmmHead(smm.length)+smm.map(smmCard).join('') : '';
+    : prsClSmmHead('Отчёты платформы', reports.length)+repHTML;
   // верхний счётчик ключевых SMM-метрик из последнего SMM-отчёта (только реальные поля)
   const smmSorted=smm.slice().sort((a,b)=>new Date(b.published_at||0)-new Date(a.published_at||0));
   const latestSmm=smmSorted[0]||null;
@@ -67636,29 +67654,28 @@ function renderClReports(){
         {l:'ER', v:er!=null?fpc(er):'—', s:'на охват', c:'var(--accent)'},
         {l:'ERR', v:err!=null?fpc(err):'—', s:'на подписчика', c:'var(--accent)'}
       ];
-      smmKpiRow=`<div class="eyebrow" style="margin:22px 0 12px">Ключевые показатели · последний SMM-отчёт</div><div class="kpis kpis-smm" style="grid-template-columns:repeat(4,1fr)">`+cells.map(k=>`<div class="kpi"><div class="l">${k.l}</div><div class="v num" style="color:${k.c}">${k.v}</div><div class="sub">${k.s}</div><div class="kfoot">${foot}</div></div>`).join('')+`</div>`;
+      smmKpiRow=`<div class="eyebrow" style="margin:22px 0 12px">Ключевые показатели · последний отчёт</div><div class="kpis kpis-smm" style="grid-template-columns:repeat(4,1fr)">`+cells.map(k=>`<div class="kpi"><div class="l">${k.l}</div><div class="v num" style="color:${k.c}">${k.v}</div><div class="sub">${k.s}</div><div class="kfoot">${foot}</div></div>`).join('')+`</div>`;
       listEyebrow=`<div class="eyebrow" style="margin:24px 0 14px">Отчёты по проекту</div>`;
     }
   }
   document.getElementById('content-cl').innerHTML=`
     <div class="ph"><div><div class="eyebrow">Документация</div><h1>Отчёты</h1><div class="s">Опубликованные отчёты по проекту · ${reports.length+_prsSmm.length} готово</div></div></div>
     ${smmKpiRow}
-    ${listEyebrow}
-    ${perfBlock}
-    ${smmBlock}
+    ${_prsSmm.length && reports.length ? listEyebrow : ''}
+    ${listBlock}
     `;
 }
 window.clOpenReport=function(id){
   const P=window.CLP; if(!P) return;
   const r=(P.reports||[]).find(x=>String(x.id)===String(id)); if(!r) return;
-  if(r.kind==='SMM'){ openSMM(Object.assign({project_id:P.id}, r), true); return; }
-  openReport(r.kind, Object.assign({t:r.title, date:_dDateFull(r.published_at), _real:true}, r.payload||{}));
+  if(r.kind==='SMM'){ openSMM(Object.assign({project_id:P.id}, r, {title:prsClRepTitle(r)}), true); return; }
+  openReport(r.kind, Object.assign({_cl:true, t:prsClRepTitle(r), date:_dDateFull(r.published_at), _real:true}, r.payload||{}));
 };
 /* ═══════════════ ДОКУМЕНТЫ У КЛИЕНТА ═══════════════
    Клиент видит только те договоры и акты, которые агентство ему открыло,
    и только как PDF-снимок: сам файл лежит в закрытой папке на Диске
    агентства, наружу уходит копия страниц. Изменить её нельзя. */
-const CLDOC = { cache:{}, open:null };
+const CLDOC = { cache:{}, open:null, seq:0 };   /* seq — номер открытия окна, общий с окном сценария: поздний ответ чужого окна не рисуется */
 const _clDocKind = k => ({contract:'Договор', act:'Акт', invoice:'Счёт', upload:'Файл'}[k] || 'Документ');
 const _clDocIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M9 13h6M9 17h4"/></svg>';
 const _clCalIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>';
@@ -67811,6 +67828,7 @@ function _clShowDoc(view, title){
   f.setAttribute('title', String(title||'Документ'));
   f.srcdoc=view;
   v.appendChild(f);
+  if(window.innerWidth<=768) v.closest('.modal').classList.add('cdocv-tall');
 }
 
 function renderClDocs(){
@@ -67893,7 +67911,10 @@ function renderClBoard(){
    тип объекта задаёт загрузивший, и HTML или SVG «под видом PDF» в рамке с адреса кабинета выполнил бы свой код
    в чужой сессии. Переупакованный blob с типом PDF откроется как сломанный PDF, а не как страница. */
 function _clTyped(blob, mime){ try{ return new Blob([blob], { type: mime||'application/octet-stream' }); }catch(_e){ return blob; } }
-function _clDocRelease(){ const c=CLDOC.cache; Object.keys(c).forEach(k=>{ try{ URL.revokeObjectURL(c[k].url); }catch(_e){} }); CLDOC.cache={}; }
+function _clDocRelease(){
+  clPgDrop(); CLDOC.seq++;
+  [CLDOC,CLCPDOC].forEach(D=>{ const c=D.cache; Object.keys(c).forEach(k=>{ try{ URL.revokeObjectURL(c[k].url); }catch(_e){} }); D.cache={}; });
+}
 
 function _clDocShell(d){
   /* Договоры и акты читаются в том же крупном окне, что и сценарии:
@@ -67924,6 +67945,114 @@ function _clDocShell(d){
   </div>`;
 }
 
+/* ═══ PDF на телефоне · листы прямо в окне ═══
+   Встроенный просмотр PDF на телефонах и планшетах показывает пустую рамку или только первую страницу, поэтому листы
+   рисуем сами, той же библиотекой, что презентации. Рисуются только листы рядом с экраном: память под холсты у
+   телефонов маленькая. Не вышло — остаётся кнопка «Открыть» системным просмотрщиком. */
+const CLPG = { n:0, cur:null };
+const CLPG_MAX = 300;                       /* число листов пишет сам файл: подделанное повесило бы вкладку */
+function clPgWant(){ return window.innerWidth<=768 || matchMedia('(pointer:coarse)').matches; }
+function clPgDrop(){
+  const c=CLPG.cur; CLPG.cur=null; CLPG.n++;
+  if(!c) return;
+  if(c.io) c.io.disconnect();
+  if(c.ro) c.ro.disconnect();
+  if(c.job) try{ c.job.cancel(); }catch(_e){}
+  c.pages.forEach(p => prsZap(p.cv));
+  if(c.bar) c.bar.remove();
+  if(c.v){ c.v.classList.remove('clpg-on'); c.v.closest('.modal').classList.remove('cdocv-tall'); }
+  try{ c.task.destroy(); }catch(_e){}
+}
+function clPgLate(ms){ let t; const p=new Promise((_,rej)=>{ t=setTimeout(()=>rej(new Error('timeout')), ms); }); p.catch(()=>{}); return { p, off:()=>clearTimeout(t) }; }
+async function clPgShow(url, openBtn){
+  clPgDrop();
+  const my=CLPG.n, v=document.getElementById('cdoc-view'); if(!v) return;
+  const alive=()=>CLPG.n===my && v.isConnected, late=clPgLate(30000);
+  let doc, first;
+  try{
+    const lib=await Promise.race([prsPdfLib(), late.p]);
+    if(!alive()) return;
+    const task=lib.getDocument({ url, isEvalSupported:false });
+    CLPG.cur={ task, pages:[] };
+    doc=await Promise.race([task.promise, late.p]);
+    first=(await Promise.race([doc.getPage(1), late.p])).getViewport({ scale:1 });
+  }catch(e){
+    if(alive()){ clPgDrop(); v.innerHTML=`<div class="cdoc-note">Не получилось показать документ здесь.<div style="margin-top:14px">${openBtn}</div></div>`; }
+    return;
+  }finally{ late.off(); }
+  if(!alive()) return;
+  const all=doc.numPages, n=Math.min(all,CLPG_MAX), c=CLPG.cur;
+  v.classList.add('clpg-on'); v.closest('.modal').classList.add('cdocv-tall');
+  v.innerHTML=`<div class="clpg">${Array.from({ length:n },(_,i)=>`<div class="clpg-p" role="img" aria-label="Страница ${i+1} из ${all}" style="aspect-ratio:${first.width}/${first.height}"></div>`).join('')}${all>n?`<div class="cdoc-note">Показаны первые ${n} страниц. Остальные — в файле.<div style="margin-top:14px">${openBtn}</div></div>`:''}</div>`;
+  v.insertAdjacentHTML('afterend',`<div class="clpg-bar"><span class="clpg-n">1 из ${all}</span><button type="button" class="clpg-z" aria-pressed="false" onclick="clPgZoom()">Крупнее</button></div>`);
+  c.v=v; c.bar=v.nextElementSibling; c.doc=doc; c.pos={ i:0, k:0 };
+  c.pages=[...v.querySelectorAll('.clpg-p')].map((el,i)=>({ el, i, near:false, w:0, cv:null, bad:false }));
+  const list=v.firstElementChild; c.w=list.clientWidth;
+  c.io=new IntersectionObserver(es=>{
+    es.forEach(e=>{ const p=c.pages[+e.target.dataset.i]; p.near=e.isIntersecting; if(!p.near && p.cv){ prsZap(p.cv); p.cv.remove(); p.cv=null; p.w=0; } });
+    clPgDraw(c);
+  },{ root:v, rootMargin:'60% 0px' });
+  c.pages.forEach(p=>{ p.el.dataset.i=p.i; c.io.observe(p.el); });
+  /* Повернули телефон — листы стали другой ширины; человек остаётся на том же месте документа. */
+  c.ro=new ResizeObserver(()=>{ if(CLPG.cur!==c || list.clientWidth===c.w) return; c.w=list.clientWidth; clPgGo(c); clPgDraw(c); }); c.ro.observe(list);
+  v.addEventListener('scroll',()=>{ if(CLPG.cur===c && list.clientWidth===c.w) clPgMark(c); },{ passive:true });
+}
+/* Где сейчас середина экрана: номер листа и доля его высоты. */
+function clPgMark(c){
+  const y=c.v.getBoundingClientRect().top+c.v.clientHeight/2;
+  let p=c.pages[0], q=p.el.getBoundingClientRect();
+  for(const x of c.pages){ const b=x.el.getBoundingClientRect(); if(b.top>y) break; p=x; q=b; }
+  c.pos={ i:p.i, k:Math.max(0,Math.min(1,(y-q.top)/q.height)) };
+  const t=c.bar.querySelector('.clpg-n'), s=(p.i+1)+' из '+c.doc.numPages;
+  if(t.textContent!==s) t.textContent=s;
+}
+function clPgGo(c){
+  const b=c.pages[c.pos.i].el.getBoundingClientRect(), top=c.v.getBoundingClientRect().top;
+  c.v.scrollTop+=b.top-top+b.height*c.pos.k-c.v.clientHeight/2;
+}
+/* По одному листу за раз; готовый лист заменяет прежний целиком, без белой вспышки. */
+async function clPgDraw(c){
+  if(c.busy) return;
+  c.busy=true;
+  try{
+    for(;;){
+      if(CLPG.cur!==c) return;
+      if(!c.v.isConnected){ clPgDrop(); return; }
+      const want=Math.round(c.v.firstElementChild.clientWidth*Math.min(window.devicePixelRatio||1,3));
+      const p=c.pages.find(x=>x.near && !x.bad && x.w!==want);
+      if(!p || !want) return;
+      const cv=document.createElement('canvas');
+      try{
+        const pg=await c.doc.getPage(p.i+1), a=pg.getViewport({ scale:1 });
+        if(CLPG.cur!==c) return;
+        /* Больше 12 млн точек iPhone под один холст не даёт. */
+        const vp=pg.getViewport({ scale:Math.min(want/a.width, Math.sqrt(12e6/(a.width*a.height))) });
+        cv.width=Math.round(vp.width); cv.height=Math.round(vp.height);
+        p.el.style.aspectRatio=a.width+'/'+a.height;
+        c.job=pg.render({ canvasContext:cv.getContext('2d'), viewport:vp });
+        const late=clPgLate(30000);
+        try{ await Promise.race([c.job.promise, late.p]); }catch(e){ try{ c.job.cancel(); }catch(_e){} throw e; }finally{ late.off(); }
+        if(CLPG.cur!==c || !p.near){ prsZap(cv); continue; }
+        if(p.cv){ prsZap(p.cv); p.cv.remove(); }
+        p.el.appendChild(cv); p.cv=cv; p.w=want;
+      }catch(e){
+        prsZap(cv);
+        if(CLPG.cur!==c) return;
+        p.bad=true; if(!p.cv) p.el.innerHTML='<div class="cdoc-note">Страница не открылась. Скачайте документ — в файле она есть.</div>';
+      }finally{ c.job=null; }
+    }
+  }finally{ c.busy=false; }
+}
+/* Договор мелкий: «Крупнее» растягивает листы в 1,6 раза и отводит пустое левое поле; место на странице остаётся перед глазами. */
+function clPgZoom(){
+  const c=CLPG.cur; if(!c || !c.v) return;
+  const v=c.v, el=v.firstElementChild, b=c.bar.querySelector('.clpg-z');
+  clPgMark(c);
+  const on=el.classList.toggle('big');
+  b.textContent=on?'Мельче':'Крупнее'; b.setAttribute('aria-pressed',on);
+  c.w=el.clientWidth; clPgGo(c); v.scrollLeft=on?el.offsetWidth*.08:0; clPgDraw(c);
+}
+
 /* src — открытие из кабинета агентства: свой документ и свой способ достать файл (там нет функции doc-file,
    агентство само подписывает ссылку в хранилище). Показ, окно и кнопки — общие. */
 async function clDocOpen(id, src){
@@ -67932,20 +68061,21 @@ async function clDocOpen(id, src){
   const again=(src&&src.again)||'clDocOpen';
   /* Метка «что открыто сейчас» вместо флага занятости: если человек закрыл окно
      или выбрал другой документ, поздний ответ просто не попадёт на экран. */
-  CLDOC.open=id;
   pd2Open(_clDocShell(d));
+  CLDOC.open=id;
+  const my=++CLDOC.seq, cache=CLDOC.cache, mine=()=>CLDOC.seq===my;   /* вышли из кабинета — поздний файл ляжет в брошенный запас, а не следующему */
 
   /* Загруженный файл и собранный документ приходят разными путями, но клиенту
      об этом знать незачем: окно, кнопка и поведение одни и те же. */
   const own=!!d.mime || !!src;                       /* у агентства — всегда загруженный файл (собранные идут в Google) */
-  const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
+  const show=(html)=>{ const v=mine()&&document.getElementById('cdoc-view'); if(v) v.innerHTML=html; }
   const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="${again}('${_ddJ(id)}')">Попробовать снова</button></div>`:''}</div>`);
 
   try{
-    let hit=CLDOC.cache[id];
+    let hit=cache[id];
     if(!hit && src){
       hit = await Promise.race([ src.fetch(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), 60000)) ]);
-      CLDOC.cache[id]=hit;
+      cache[id]=hit;
     }
     if(!hit){
       /* Ждём не бесконечно: если сервер задумался, честно скажем об этом,
@@ -67978,24 +68108,20 @@ async function clDocOpen(id, src){
         hit={ url:URL.createObjectURL(new Blob([arr],{type:'application/pdf'})), mime:'application/pdf',
               name:(d.title||'Документ').replace(/[\\/:*?"<>|]/g,'-')+'.pdf' };
       }
-      CLDOC.cache[id]=hit;
+      cache[id]=hit;
     }
-    if(CLDOC.open!==id) return;                       // окно уже закрыли или открыли другое
+    if(!mine()) return;                       // окно уже закрыли или открыли другое
 
-    /* На телефонах встроенный просмотр PDF работает через раз — там открываем
-       файл системным просмотрщиком, а не пустой рамкой. */
-    const narrow=window.innerWidth<=768;
     const dlIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>';
     /* Показываем по типу файла. PDF читается прямо в окне, картинка целиком,
        Word и таблицы разбираем во вкладке и рисуем на белом листе. Что разобрать
        нельзя — архив, презентацию, старый .doc — честно предлагаем скачать:
        рамка с ними внутри всё равно осталась бы белым прямоугольником. */
     const kind=hit.kind||(hit.kind=_clViewKind(hit.mime));
-    const скачать=(текст)=>show(`<div class="cdoc-note">${escH(текст)}<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}')">${dlIcon}Скачать файл</button></div></div>`);
+    const скачать=(текст)=>show(`<div class="cdoc-note">${escH(текст)}<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${_ddJ(id)}')">${dlIcon}Скачать файл</button></div></div>`);
     if(kind==='pdf'){
-      show(narrow
-        ? `<div class="cdoc-note">Документ готов.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clDocSave('${id}',1)">Открыть документ</button></div></div>`
-        : `<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(d.title||'Документ')}"></iframe>`);
+      if(clPgWant()) clPgShow(hit.url, `<button class="cdoc-dl" onclick="clDocSave('${_ddJ(id)}',1)">Открыть документ</button>`);
+      else show(`<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(d.title||'Документ')}"></iframe>`);
     }else if(kind==='img'){
       show(`<img class="cdoc-img" src="${hit.url}" alt="${escH(d.title||'Документ')}">`);
     }else if(kind){
@@ -68005,7 +68131,7 @@ async function clDocOpen(id, src){
         hit.view = r && r.html ? _clDocPage(r.html) : null;
         hit.why  = (r && r.err) || null;
       }
-      if(CLDOC.open!==id) return;
+      if(!mine()) return;
       if(hit.view) _clShowDoc(hit.view, d.title);
       else скачать(hit.why==='lib'
         ? 'Просмотрщик не загрузился — похоже, сеть его не пропустила. Файл можно скачать и открыть у себя.'
@@ -68016,7 +68142,7 @@ async function clDocOpen(id, src){
     const act=document.getElementById('cdoc-act');
     /* Кнопка, а не ссылка: у ссылок в кабинете свои состояния наведения,
        и на белом фоне текст пропадал. Скачивание запускаем сами. */
-    if(act) act.innerHTML=`<button class="cdoc-dl" onclick="clDocSave('${id}')">${dlIcon}Скачать</button>`
+    if(act) act.innerHTML=`<button class="cdoc-dl" onclick="clDocSave('${_ddJ(id)}')">${dlIcon}Скачать</button>`
       +`<button class="tg-x" onclick="pd2Close()">×</button>`;
   }catch(e){
     const msg=String((e&&e.message)||e);
@@ -68042,7 +68168,7 @@ window.renderClDocs=renderClDocs; window.clDocOpen=clDocOpen; window.clDocSave=c
    и листать его в маленьком окне неудобно. Живой документ Google клиенту
    не показываем — доступа к Диску у него нет и не должно быть, поэтому
    собираем PDF-снимок на стороне сервера. */
-const CLCPDOC={ cache:{}, open:null };
+const CLCPDOC={ cache:{} };
 function _clCpDocShell(title){
   return `<div class="modal glass cdocv cdocv-xl">
     <div class="cdocv-head">
@@ -68065,12 +68191,12 @@ async function clCpDoc(el){
   const fileId=el&&el.getAttribute?el.getAttribute('data-file'):String(el||'');
   if(!fileId) return;
   const title=(el&&el.getAttribute&&el.getAttribute('data-topic'))||'Сценарий публикации';
-  CLCPDOC.open=fileId;
   pd2Open(_clCpDocShell(title));
-  const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
+  const my=++CLDOC.seq, cache=CLCPDOC.cache, mine=()=>CLDOC.seq===my;
+  const show=(html)=>{ const v=mine()&&document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
   const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="clCpDoc('${_ddJ(fileId)}')">Попробовать снова</button></div>`:''}</div>`);
   try{
-    let hit=CLCPDOC.cache[fileId];
+    let hit=cache[fileId];
     if(!hit){
       const answer = await Promise.race([
         _giFetch('google-docs', { action:'script_pdf' }, { file_id:fileId, project_id:P.id }),
@@ -68084,14 +68210,12 @@ async function clCpDoc(el){
       for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
       hit={ url:URL.createObjectURL(new Blob([arr],{type:'application/pdf'})),
             name:String(title).replace(/[\\/:*?"<>|]/g,'-')+'.pdf' };
-      CLCPDOC.cache[fileId]=hit;
+      cache[fileId]=hit;
     }
-    if(CLCPDOC.open!==fileId) return;
-    const narrow=window.innerWidth<=768;
+    if(!mine()) return;
     const dlIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>';
-    show(narrow
-      ? `<div class="cdoc-note">Сценарий готов.<div style="margin-top:14px"><button class="cdoc-dl" onclick="clCpDocSave('${_ddJ(fileId)}',1)">Открыть сценарий</button></div></div>`
-      : `<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(title)}"></iframe>`);
+    if(clPgWant()) clPgShow(hit.url, `<button class="cdoc-dl" onclick="clCpDocSave('${_ddJ(fileId)}',1)">Открыть сценарий</button>`);
+    else show(`<iframe class="cdoc-frame" src="${hit.url}#toolbar=0&navpanes=0&view=FitH" title="${escH(title)}"></iframe>`);
     const act=document.getElementById('cdoc-act');
     if(act) act.innerHTML=`<button class="cdoc-dl" onclick="clCpDocSave('${_ddJ(fileId)}')">${dlIcon}Скачать</button>`
       +`<button class="tg-x" onclick="pd2Close()">×</button>`;
@@ -74696,7 +74820,7 @@ window.tReportAdd = async (projectId,row) => {
   if(_had){ const _i=_p._reports.indexOf(_tmp);                                       // подмена временного отчёта реальной строкой
     if(data){ if(_i>=0)_p._reports[_i]=data; else if(!_p._reports.some(x=>x.id===data.id))_p._reports.unshift(data); } else if(_i>=0)_p._reports.splice(_i,1);
     _pkRerender(); }
-  tgNotify(projectId,'report_published',{title: (row&&row.title) || (row&&row.kind==='SMM'?'SMM отчёт':'Facebook Ads отчёт'), link:location.origin+'/?p='+projectId+'&t='+((row&&row.kind==='SMM')?'smm':'reports')});
+  tgNotify(projectId,'report_published',{title: prsClRepTitle(row), link:location.origin+'/?p='+projectId+'&t='+((row&&row.kind==='SMM')?'smm':'reports')});
   toast('Отчёт опубликован'); if(!_had){ await _pwReload(projectId); if(typeof renderPd==='function') renderPd(); }
   return data||null; } catch(e){
     if(_had){ const _i=_p._reports.indexOf(_tmp); if(_i>=0)_p._reports.splice(_i,1); _pkRerender(); }           // откат
