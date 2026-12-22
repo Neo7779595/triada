@@ -12,6 +12,9 @@
      «Недели» → период с понедельника 11 недель назад по сегодня, шаг week; «7 дней» в выборе периода → сегодня − 6 … сегодня;
      логотипы в последних регистрациях: своё хранилище — картинка, чужой сервер — буква;
      аватарки тарифов: своё хранилище — картинка, чужой сервер и пропавший файл — эмблема тарифа;
+     шапка не перерисовывается: «Недели» — бегунок переезжает под кнопку; «Сравнить с прошлым» — тумблер (role=switch);
+     окно периода: надписи в кнопках не вылезают, половинки «Сравнить с» и кнопки «Отмена»/«Показать» равные;
+     быстрый выбор — бегунок, окно не перерисовано; клик мимо и Esc закрывают окно, сначала оно гаснет (out);
      блоки среднего ряда — 420 px, нижнего — 560 px; 10 последних регистраций не помещаются — список листается внутри блока.
    Часы закреплены: 2026-12-21 19:30 UTC — это уже 00:30 22 декабря по Ташкенту (по UTC ещё 21-е). Отсюда числами:
      30 дней — 2026-11-23 … 2026-12-22; 7 дней — 2026-12-16 … 2026-12-22;
@@ -99,7 +102,11 @@ const TODAY = '2026-12-22';
   await page.mouse.move(box.x + box.width * (3.5 / 30), box.y + box.height / 2); await page.waitForTimeout(150);
   const T = await page.evaluate(() => { const t = document.querySelector('.gr-tip'); return { hidden: t.hidden, txt: t.textContent.replace(/\s+/g, ' ').trim() }; });
   ok('наведение на 4-й день: «Новых 1 · Всего 3 · Прошлый 0»', !T.hidden && /Новых1Всего3Прошлый0/.test(T.txt.replace(/ /g, '')), T);
+  await page.evaluate(() => { window.__head = document.querySelector('.gr-head'); });
   await page.click('.gr-btn.cmp'); await page.waitForTimeout(200);
+  const SW = await page.evaluate(() => { const c = document.querySelector('.gr-btn.cmp'), k = c.querySelector('.gr-sw i');
+    return { same: document.querySelector('.gr-head') === window.__head, role: c.getAttribute('role'), checked: c.getAttribute('aria-checked'), tr: getComputedStyle(k).transitionProperty }; });
+  ok('«Сравнить с прошлым» — тумблер: выключился на месте (шапка та же), ручка едет плавно', SW.same && SW.role === 'switch' && SW.checked === 'false' && /transform/.test(SW.tr), SW);
   const G2 = await page.evaluate(() => ({ ghost: document.querySelectorAll('.gr-chart svg path[stroke-dasharray]').length, legend: /прошлый период/.test(document.querySelector('.gr-chart').textContent) }));
   ok('«Сравнить с прошлым» выключили — пунктирных столбиков и подписи нет', G2.ghost === 0 && !G2.legend, G2);
   await page.click('.gr-btn.cmp'); await page.waitForTimeout(200);
@@ -147,12 +154,35 @@ const TODAY = '2026-12-22';
   ok('блоки постоянной высоты: средний ряд 420, нижний 560', SZ.mid.length === 3 && SZ.mid.every(h => h === 420) && SZ.low.length === 2 && SZ.low.every(h => h === 560), SZ);
 
   console.log('[Ш] шаг и период');
+  await page.evaluate(() => { window.__head = document.querySelector('.gr-head'); });
   await page.click('.gr-seg [data-gr="step"][data-v="week"]'); await page.waitForTimeout(500);
+  const HT = await page.evaluate(() => { const h = document.querySelector('.gr-head'), seg = h.querySelector('.gr-seg'), t = seg.querySelector(':scope > .gr-thumb'), on = seg.querySelector('button.on');
+    return { same: h === window.__head, on: on && on.getAttribute('data-v'), t: t && t.style.transform, w: t && t.style.width, want: on && 'translate(' + on.offsetLeft + 'px, ' + on.offsetTop + 'px)', ww: on && on.offsetWidth + 'px', tr: t && getComputedStyle(t).transitionProperty }; });
+  ok('«Недели»: шапка не перерисована, бегунок переехал под «Недели» и едет плавно (transform, width)', HT.same && HT.on === 'week' && HT.t === HT.want && HT.w === HT.ww && /transform/.test(HT.tr) && /width/.test(HT.tr), HT);
   call = await page.evaluate(() => window.__rpc.filter(c => c[0] === 'admin_growth').pop());
   ok('«Недели» — с понедельника 2026-10-05 по 2026-12-22, шаг week', call[1].p_step === 'week' && call[1].p_from === '2026-10-05' && call[1].p_to === '2026-12-22', call[1]);
   await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(250);
   const pop = await page.evaluate(() => ({ open: !!document.querySelector('.gr-pop'), pres: [...document.querySelectorAll('.gr-pop nav button')].map(b => b.textContent), days: document.querySelectorAll('.gr-cal .g button').length }));
   ok('выбор периода: 8 быстрых вариантов и два месяца', pop.open && pop.pres.length === 8 && pop.days >= 56, pop);
+  const FIT = await page.evaluate(() => { const p = document.querySelector('.gr-pop');
+    const over = [...p.querySelectorAll('button')].filter(b => b.offsetWidth && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)).map(b => b.textContent.trim());
+    const half = [...p.querySelectorAll('.gr-cmp .gr-seg > button')].map(b => b.offsetWidth), ft = [...p.querySelectorAll('.ft .gr-btn')].map(b => b.offsetWidth);
+    const lb = p.querySelector('.gr-cmp .lb'); return { over, half, ft, lbLines: Math.round(lb.getBoundingClientRect().height / parseFloat(getComputedStyle(lb).lineHeight || 18)) }; });
+  ok('в окне периода надписи не вылезают за кнопки, «Сравнить с» в одну строку, половинки «Прошлым периодом | Без сравнения» равные, «Отмена» и «Показать» одной ширины',
+    FIT.over.length === 0 && FIT.lbLines <= 1 && FIT.half.length === 2 && Math.abs(FIT.half[0] - FIT.half[1]) <= 1 && FIT.ft.length === 2 && FIT.ft[0] === FIT.ft[1], FIT);
+  await page.evaluate(() => { window.__navEl = document.querySelector('.gr-pop nav'); });
+  await page.click('.gr-pop nav button[data-v="quarter"]'); await page.waitForTimeout(450);
+  const NT = await page.evaluate(() => { const n = document.querySelector('.gr-pop nav'), t = n.querySelector(':scope > .gr-thumb'), on = n.querySelector('button.on');
+    return { same: n === window.__navEl, on: on && on.getAttribute('data-v'), t: t && t.style.transform, want: on && 'translate(' + on.offsetLeft + 'px, ' + on.offsetTop + 'px)' }; });
+  ok('быстрый выбор: окно не перерисовано, подсветка переехала бегунком на «Квартал»', NT.same && NT.on === 'quarter' && NT.t === NT.want, NT);
+  await page.click('.gr-head h1'); await page.waitForTimeout(40);
+  const OUT = await page.evaluate(() => { const p = document.querySelector('.gr-pop'); return p ? p.className : null; });
+  await page.waitForTimeout(400);
+  ok('клик мимо окна закрывает его плавно: сначала гаснет (out), потом исчезает', OUT && /\bout\b/.test(OUT) && !(await page.$('.gr-pop')), OUT);
+  await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(300);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  ok('Esc закрывает окно периода', !(await page.$('.gr-pop')));
+  await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(300);
   await page.click('.gr-pop nav button[data-v="7d"]'); await page.click('.gr-pop [data-gr="papply"]'); await page.waitForTimeout(500);
   call = await page.evaluate(() => window.__rpc.filter(c => c[0] === 'admin_growth').pop());
   ok('«7 дней» → 2026-12-16 … 2026-12-22, по дням; окно закрылось', call[1].p_from === '2026-12-16' && call[1].p_to === '2026-12-22' && call[1].p_step === 'day' && !(await page.$('.gr-pop')), call[1]);
