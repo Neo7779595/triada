@@ -4,6 +4,28 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0A0B0D">
+<script>
+/* ═══ Тема оформления · до первой отрисовки ═══
+   Тема ставится атрибутом на <html> раньше любого стиля: иначе страница на
+   миг рисуется тёмной и «мигает» в светлую. Выбор хранится на устройстве
+   (localStorage 'dt-theme'); ?theme=light|dark в адресе — сохранить и открыть
+   так (ссылка для проверки), сам параметр из адреса убираем. */
+(function(){
+  /* ключ 'dt-theme' и цвета строки браузера — те же, что TH_KEY/TH_META в блоке
+     «Тема оформления»: менять в двух местах */
+  var t='dark', q=null;
+  try{ var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark') t=v; }catch(_e){}
+  try{
+    q=/[?&]theme=(light|dark)(?:&|$)/.exec(location.search);
+    if(q){ t=q[1];
+      var u=location.search.replace(/([?&])theme=(?:light|dark)(&|$)/g,function(_,a,b){return b?a:'';}).replace(/[?&]$/,'');
+      history.replaceState(history.state,'',location.pathname+u+location.hash); }
+  }catch(_e){}
+  if(q){ try{ localStorage.setItem('dt-theme',t); }catch(_e){} }   /* хранилище запрещено — тема всё равно включится на этот заход */
+  document.documentElement.setAttribute('data-theme',t);
+  var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',t==='light'?'#F5F4F0':'#0A0B0D');
+})();
+</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -153,7 +175,46 @@
   /* единая шкала теней */
   --sh-1:0 1px 2px rgba(0,0,0,.35); --sh-2:0 10px 30px -14px rgba(0,0,0,.55); --sh-3:0 30px 80px -20px rgba(0,0,0,.7);
   --ease:cubic-bezier(.4,0,.2,1);--ease-out:cubic-bezier(.16,1,.3,1);--spring:cubic-bezier(.34,1.4,.5,1);
+  /* Тема: схема для встроенных элементов браузера (календарь, полосы прокрутки,
+     выпадающие списки) и каналы цветов «без прозрачности» — из них модули
+     собирают полупрозрачные оттенки: rgb(var(--fg-rgb) / .05) — лёгкая
+     подсветка поверх фона в любой теме, rgb(var(--sh-rgb) / calc(.5 * var(--sh-k)))
+     — тень и затемнение (в светлой теме тени мягче). --cs — схема полей с
+     календарём и выпадающим списком; у корня схемы нет намеренно: остальные
+     системные элементы кабинет рисует сам, и тёмная тема не должна меняться. */
+  --cs:dark;
+  --fg-rgb:255 255 255; --sh-rgb:0 0 0; --sh-k:1;
+  --accent-rgb:55 230 200; --pos-rgb:67 216 140; --neg-rgb:240 120 92; --warn-rgb:227 181 103; --violet-rgb:138 143 255;
+  --tip-bg:#1C212A; --tip-txt:#EAECEF;
 }
+/* ═══ Светлая тема · «Фарфор» ═══
+   Те же роли, другие значения. Тёплый светлый фон и белые карточки; фирменная
+   мята (#37E6C8) на белом нечитаема (контраст 1,6), поэтому текст, ссылки и
+   главная кнопка — глубокий бирюзовый того же оттенка, а мята остаётся там, где
+   она заливка. Цвета текста — не ниже 4,5:1 (WCAG AA) не только к белой карточке, но и к
+   тонированным подложкам: боковому меню, --bg-3 и собственной «-dim» заливке —
+   поэтому они на ступень темнее макета.
+   Глубину дают мягкие тени, а не рамки: на светлом рамка шумит сильнее тени. */
+html[data-theme="light"]{
+  --bg:#F5F4F0; --bg-1:#FFFFFF; --bg-2:#EFEEE9; --bg-3:#E6E4DE; --bg-side:#EDEBE5;
+  --panel:#FFFFFF; --panel-2:#EFEEE9; --panel-3:#E6E4DE;
+  --line:rgba(28,25,20,.09); --line-2:rgba(28,25,20,.16);
+  --txt:#17181B; --txt-1:#17181B; --txt-2:#51565F; --txt-3:#5D626B;
+  --accent:#076A5A; --accent-dim:rgba(7,106,90,.10); --accent-line:rgba(7,106,90,.38); --accent-ink:#FFFFFF;
+  --tab-nav:#3F5A8A; --tab-act:#3A3F47;
+  --pos:#106B3E; --pos-dim:rgba(16,107,62,.10);
+  --neg:#A9381F; --neg-dim:rgba(169,56,31,.09);
+  --warn:#7E520A; --warn-dim:rgba(215,154,43,.15);
+  --violet:#4D51C2;
+  --sh-1:0 1px 2px rgba(28,25,20,.06); --sh-2:0 10px 28px -14px rgba(28,25,20,.22); --sh-3:0 28px 70px -24px rgba(28,25,20,.32);
+  --cs:light;
+  --fg-rgb:28 25 20; --sh-rgb:28 25 20; --sh-k:.45;
+  /* --warn-rgb — канал заливок и рамок (янтарный); для текста — только var(--warn) */
+  --accent-rgb:7 106 90; --pos-rgb:16 107 62; --neg-rgb:169 56 31; --warn-rgb:196 140 40; --violet-rgb:77 81 194;
+  --tip-bg:#23252A; --tip-txt:#F3F3F1;
+}
+/* Смена темы — разом, без сотен плавных перекрасок: класс держится два кадра. */
+html.th-swap,html.th-swap *,html.th-swap *::before,html.th-swap *::after{transition:none!important}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--txt);font-family:var(--font);font-size:15px;line-height:1.45;letter-spacing:-.005em;-webkit-font-smoothing:antialiased;min-height:100vh}
 
@@ -3046,7 +3107,7 @@ tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .sched-form-b::-webkit-scrollbar-thumb:hover{background:var(--txt-3)}
 .sched-form-b .fld{display:flex;flex-direction:column;gap:7px}
 .sched-form-b .fld label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
-.sch-inp{background:var(--bg-1);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--txt);font-family:var(--font);font-size:13.5px;width:100%;box-sizing:border-box;outline:none;color-scheme:dark;transition:.14s}
+.sch-inp{background:var(--bg-1);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--txt);font-family:var(--font);font-size:13.5px;width:100%;box-sizing:border-box;outline:none;color-scheme:var(--cs);transition:.14s}
 .sch-inp:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
 textarea.sch-inp{min-height:62px;resize:vertical}
 .sch-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -3656,7 +3717,7 @@ button.sched-att{font-family:var(--font);font-size:12.5px;cursor:pointer}
 .ti-bar .sp{flex:1 1 8px}
 .ti-bar .vr{width:1px;height:22px;background:var(--line)}
 .ti-date{display:flex;align-items:center;gap:6px}
-.ti-date input{background:var(--bg-2);border:1px solid var(--line-2);border-radius:7px;color:var(--txt-2);font-family:var(--mono);font-size:12.5px;padding:7px 8px;color-scheme:dark}
+.ti-date input{background:var(--bg-2);border:1px solid var(--line-2);border-radius:7px;color:var(--txt-2);font-family:var(--mono);font-size:12.5px;padding:7px 8px;color-scheme:var(--cs)}
 .ti-date span{color:var(--txt-3);font-size:12.5px}
 .ti-sel{position:relative}
 .ti-sel select{appearance:none;-webkit-appearance:none;background:var(--bg-2);border:1px solid var(--line-2);border-radius:8px;color:var(--txt-2);font-family:var(--font);font-size:13.5px;font-weight:600;padding:8px 28px 8px 11px;cursor:pointer;transition:.14s}
@@ -4263,7 +4324,7 @@ button.sched-att{font-family:var(--font);font-size:12.5px;cursor:pointer}
   #app-cl .cl-node{scroll-snap-align:center}
   #app-cl .cl-seg{flex:0 0 38px}
 }
-.dinp{background:var(--bg);border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;color:var(--txt-2);font-family:var(--mono);font-size:12.5px;color-scheme:dark}
+.dinp{background:var(--bg);border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;color:var(--txt-2);font-family:var(--mono);font-size:12.5px;color-scheme:var(--cs)}
 .dinp:focus{outline:none;border-color:var(--accent-line)}
 .icseg button{display:flex;align-items:center;justify-content:center;padding:8px 10px!important}
 .icseg svg{width:15px;height:15px}
@@ -7669,7 +7730,7 @@ html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!
 .prs-vis.ro{cursor:default}
 .prs-f{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .prs-f span{font-size:var(--fs-1);color:var(--txt-3)}
-.prs-f input{background:var(--bg-1);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--txt);font-family:var(--font);font-size:var(--fs-3);padding:10px 12px;color-scheme:dark}
+.prs-f input{background:var(--bg-1);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--txt);font-family:var(--font);font-size:var(--fs-3);padding:10px 12px;color-scheme:var(--cs)}
 .prs-note{padding:40px 20px;text-align:center;color:var(--txt-3);font-size:var(--fs-2);line-height:1.6;margin:auto}
 .prs-note .btn-add{margin-top:14px;display:inline-flex;text-decoration:none}
 .prs-frame{flex:1 1 auto;width:100%;min-height:0;border:0;background:var(--bg-2)}
@@ -7712,7 +7773,7 @@ html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!
 .prs-dname{display:flex;align-items:baseline;gap:8px;min-width:0}
 .prs-dname b{font-size:var(--fs-3);font-weight:600;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prs-dname span{font-size:var(--fs-1);color:var(--txt-3);white-space:nowrap}
-.prs-dsel{max-width:100%;background:var(--bg-2);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--txt);font-family:var(--font);font-size:var(--fs-2);padding:7px 10px;color-scheme:dark}
+.prs-dsel{max-width:100%;background:var(--bg-2);border:1px solid var(--line-2);border-radius:var(--r-sm);color:var(--txt);font-family:var(--font);font-size:var(--fs-2);padding:7px 10px;color-scheme:var(--cs)}
 .prs-thumbs{flex:0 0 auto;width:190px;overflow-y:auto;padding:12px;border-right:1px solid var(--line);background:var(--bg-1);display:flex;flex-direction:column;gap:8px}
 .prs-thumbs[hidden]{display:none}
 .prs-th{display:flex;flex-direction:column;gap:5px;padding:6px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;cursor:pointer;color:var(--txt-3);font-family:var(--mono);font-size:var(--fs-1);text-align:center}
@@ -10413,7 +10474,7 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 .np-ct-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .np-ct-d{display:flex;flex-direction:column;gap:4px}
 .np-ct-d span{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--txt-3)}
-.np-ct-d input{background:var(--bg-2);border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:8px 11px;font:inherit;outline:none;color-scheme:dark}
+.np-ct-d input{background:var(--bg-2);border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:8px 11px;font:inherit;outline:none;color-scheme:var(--cs)}
 .np-ct-d input:focus{border-color:var(--accent-line)}
 .np-ct-presets{display:flex;gap:6px}
 .np-ct-p{padding:5px 12px;border:1px solid var(--line);border-radius:16px;background:transparent;color:var(--txt-3);cursor:pointer;font:inherit;font-size:13.5px}
@@ -18717,6 +18778,22 @@ body.m-lock{overflow:hidden}
 <div class="toast" id="toast"><span class="ti">⟐</span><span id="toast-msg"></span></div>
 
 <script>
+/* ═══ Тема оформления ═══
+   thGet() — какая сейчас; thSet('light'|'dark') — выбрать и запомнить на этом
+   устройстве. Другие вкладки подхватывают выбор сами (событие storage).
+   Кто рисует цвета скриптом (графики на canvas), слушает событие
+   'themechange' на document и перерисовывается. */
+const TH_KEY='dt-theme', TH_META={dark:'#0A0B0D',light:'#F5F4F0'};   // те же, что в скрипте в <head>: менять в двух местах
+function thGet(){ return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'; }
+function thApply(t){
+  t=t==='light'?'light':'dark'; if(thGet()===t) return;
+  const d=document.documentElement; d.classList.add('th-swap'); d.setAttribute('data-theme',t);
+  const m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',TH_META[t]);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.remove('th-swap')));
+  document.dispatchEvent(new CustomEvent('themechange',{detail:{theme:t}}));
+}
+function thSet(t){ t=t==='light'?'light':'dark'; try{ localStorage.setItem(TH_KEY,t); }catch(_){} thApply(t); }
+window.addEventListener('storage',e=>{ if(e.key===TH_KEY&&(e.newValue==='light'||e.newValue==='dark')) thApply(e.newValue); });
 window.escH=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 /* ============================================================
    TRIADA · единый SPA. Шаг 1: вход + генеральный кабинет.

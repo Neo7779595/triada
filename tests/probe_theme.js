@@ -1,0 +1,116 @@
+/* probe_theme — светлая тема включается целиком, сразу и без вспышки.
+
+   Что здесь ломается:
+   — тема ставится после первого стиля: страница на миг тёмная и «мигает» в светлую;
+   — выбор не запоминается или не доходит до другой открытой вкладки;
+   — по умолчанию у всех включается не та тема (до открытия переключателя — тёмная);
+   — токены светлой темы разъезжаются с утверждённым макетом «Фарфор»;
+   — встроенные элементы браузера (календарь, прокрутка) остаются тёмными на светлом;
+   — смена темы пускает плавную перекраску сотен элементов (рывок) и не сообщает
+     графикам, что пора перерисоваться;
+   — бумажные документы (PDF паспорта проекта) перекрашиваются вместе с темой.
+   Наружу ничего не уходит: все запросы не к 127.0.0.1 обрываются. */
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+const URL = 'http://127.0.0.1:8897/index.html';
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.route(u => !/^http:\/\/127\.0\.0\.1[:/]/.test(String(u)), r => r.abort());
+  /* В каждый документ до его кода: запомнить тему на момент появления первого <style> */
+  await ctx.addInitScript(() => {
+    window.__thAtStyle = undefined;
+    new MutationObserver((ms, o) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeName === 'STYLE' && window.__thAtStyle === undefined) {
+      window.__thAtStyle = document.documentElement.getAttribute('data-theme'); o.disconnect(); return; } })
+      .observe(document, { childList: true, subtree: true });
+  });
+  const errs = [];
+  const page = await ctx.newPage(); page.on('pageerror', e => errs.push(String(e).slice(0, 160)));
+  const look = (p) => p.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement), bs = getComputedStyle(document.body);
+    const v = k => cs.getPropertyValue(k).trim();
+    return { th: document.documentElement.getAttribute('data-theme'), atStyle: window.__thAtStyle, body: bs.backgroundColor, txt: bs.color, scheme: cs.colorScheme,
+      meta: document.querySelector('meta[name="theme-color"]').getAttribute('content'), url: location.search, stored: localStorage.getItem('dt-theme'),
+      tok: { bg: v('--bg'), bg1: v('--bg-1'), bg2: v('--bg-2'), txt2: v('--txt-2'), txt3: v('--txt-3'), acc: v('--accent'), ink: v('--accent-ink'), pos: v('--pos'), neg: v('--neg'), warn: v('--warn'), fg: v('--fg-rgb'), shk: v('--sh-k') } };
+  });
+
+  console.log('[1] по умолчанию — тёмная, как сейчас у всех');
+  await page.goto(URL, { waitUntil: 'load' });
+  const D = await look(page);
+  ok('без выбора тема тёмная: фон #0A0B0D, текст #EAECEF; схема документа прежняя (normal) — системные кнопки и поля не перекрашены', D.th === 'dark' && D.body === 'rgb(10, 11, 13)' && D.txt === 'rgb(234, 236, 239)' && D.scheme === 'normal', D);
+  const DF = await page.evaluate(() => { const r = {}; for (const c of ['sch-inp', 'dinp', 'prs-dsel']) { const e = document.createElement(c === 'prs-dsel' ? 'select' : 'input'); e.className = c; document.body.appendChild(e); r[c] = getComputedStyle(e).colorScheme; e.remove(); } return r; });
+  ok('поля с календарём и списком в тёмной теме — тёмные, как были', Object.values(DF).every(x => x === 'dark'), DF);
+  ok('цвет строки браузера тёмный (#0A0B0D)', D.meta === '#0A0B0D', D.meta);
+
+  console.log('[2] ссылка ?theme=light — светлая с первого кадра');
+  await page.goto(URL + '?theme=light#x', { waitUntil: 'load' });
+  const L = await look(page);
+  ok('тема светлая уже к первому <style> — страница не мигает тёмной', L.atStyle === 'light', L.atStyle);
+  ok('фон страницы #F5F4F0, текст #17181B', L.th === 'light' && L.body === 'rgb(245, 244, 240)' && L.txt === 'rgb(23, 24, 27)', L);
+  ok('цвет строки браузера светлый (#F5F4F0)', L.meta === '#F5F4F0', L.meta);
+  ok('выбор запомнен, параметр из адреса убран, якорь остался', L.stored === 'light' && L.url === '' && (await page.evaluate(() => location.hash)) === '#x', [L.stored, L.url]);
+  /* значения — из утверждённого макета «Фарфор» */
+  const T = L.tok;
+  ok('токены «Фарфор»: фон, карточка, подложка', T.bg === '#F5F4F0' && T.bg1 === '#FFFFFF' && T.bg2 === '#EFEEE9', T);
+  ok('токены «Фарфор»: второй текст #51565F, подписи #5D626B', T.txt2 === '#51565F' && T.txt3 === '#5D626B', T);
+  ok('акцент — глубокий бирюзовый #076A5A, текст на нём белый', T.acc === '#076A5A' && T.ink === '#FFFFFF', T);
+  ok('успех #106B3E, ошибка #A9381F, предупреждение #7E520A — читаемы и на своей тонированной заливке', T.pos === '#106B3E' && T.neg === '#A9381F' && T.warn === '#7E520A', T);
+  ok('подсветка поверх фона — тёмными чернилами, тени мягче (0,45)', T.fg === '28 25 20' && T.shk === '.45', T);
+
+  /* контраст считаем здесь же, по формуле WCAG: текст к белому, к подложкам и к своей «-dim» заливке */
+  const CR = await page.evaluate(() => { const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const lum = c => c.map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0);
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    const mix = (f, b, a) => f.map((x, i) => x * a + b[i] * (1 - a));
+    const out = {}; for (const t of ['--txt-2', '--txt-3', '--accent', '--pos', '--neg', '--warn', '--violet']) { const c = rgb(v(t)); let m = 99;
+      for (const bg of ['--bg-1', '--bg', '--bg-2', '--bg-3', '--bg-side']) m = Math.min(m, cr(c, rgb(v(bg))));
+      if (t !== '--txt-2' && t !== '--txt-3') m = Math.min(m, cr(c, mix(c, rgb(v('--bg-1')), .10)));
+      out[t] = Math.round(m * 100) / 100; } return out; });
+  ok('каждый цвет текста ≥ 4,5:1 к карточке, фону, подложкам, меню и своей заливке 10%', Object.values(CR).every(x => x >= 4.5), CR);
+
+  /* соседние параметры адреса остаются */
+  const Q = {};
+  for (const [q, want] of [['?a=1&theme=light&b=2', '?a=1&b=2'], ['?theme=light&a=1', '?a=1'], ['?a=1&theme=dark', '?a=1']]) {
+    await page.goto(URL + q, { waitUntil: 'load' }); Q[q] = [await page.evaluate(() => location.search), await page.evaluate(() => thGet())]; Q[q].push(Q[q][0] === want); }
+  ok('из адреса убирается только theme=…, остальные параметры на месте', Object.values(Q).every(x => x[2]), Q);
+  ok('?…&theme=dark включает тёмную', Q['?a=1&theme=dark'][1] === 'dark', Q);
+  await page.goto(URL + '?theme=light', { waitUntil: 'load' });
+
+  console.log('[3] поля даты и выбора — в схеме темы');
+  const F = await page.evaluate(() => { const r = {}; for (const c of ['sch-inp', 'dinp', 'prs-dsel']) { const e = document.createElement(c === 'prs-dsel' ? 'select' : 'input'); e.className = c; document.body.appendChild(e); r[c] = getComputedStyle(e).colorScheme; e.remove(); } return r; });
+  ok('поля .sch-inp, .dinp, .prs-dsel рисуются светлыми, а не тёмными на светлом', Object.values(F).every(x => x === 'light'), F);
+
+  console.log('[4] перезагрузка и переключение');
+  await page.goto(URL, { waitUntil: 'load' });
+  ok('после перезагрузки без параметра — снова светлая', (await look(page)).th === 'light');
+  const S = await page.evaluate(async () => {
+    let ev = 0; document.addEventListener('themechange', e => { ev++; window.__evTh = e.detail.theme; });
+    thSet('dark'); const swapNow = document.documentElement.classList.contains('th-swap');
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const swapAfter = document.documentElement.classList.contains('th-swap');
+    thSet('dark');   // повтор — ничего не делает
+    return { th: thGet(), ev, evTh: window.__evTh, swapNow, swapAfter, stored: localStorage.getItem('dt-theme'), body: getComputedStyle(document.body).backgroundColor,
+      meta: document.querySelector('meta[name="theme-color"]').getAttribute('content') };
+  });
+  ok('thSet("dark") — тёмная сразу, выбор сохранён, строка браузера тёмная', S.th === 'dark' && S.stored === 'dark' && S.body === 'rgb(10, 11, 13)' && S.meta === '#0A0B0D', S);
+  ok('графикам сообщено ровно один раз (themechange, detail.theme = dark)', S.ev === 1 && S.evTh === 'dark', S);
+  ok('на время смены плавные перекраски выключены и через два кадра включены обратно', S.swapNow && !S.swapAfter, S);
+
+  console.log('[5] вторая вкладка подхватывает выбор');
+  const p2 = await ctx.newPage(); await p2.goto(URL, { waitUntil: 'load' });
+  await page.evaluate(() => thSet('light')); await p2.waitForTimeout(300);
+  ok('выбрали светлую в одной вкладке — вторая тоже светлая', (await p2.evaluate(() => thGet())) === 'light');
+  await p2.close();
+
+  console.log('[6] бумага не перекрашивается');
+  const P = await page.evaluate(() => { const h = document.createElement('div'); h.className = 'ppd-host'; document.body.appendChild(h);
+    const r = [getComputedStyle(h).backgroundColor, getComputedStyle(h).color]; thSet('dark'); const r2 = [getComputedStyle(h).backgroundColor, getComputedStyle(h).color]; h.remove(); return [r, r2]; });
+  ok('PDF паспорта проекта — белый лист с тёмным текстом в обеих темах', P[0][0] === 'rgb(255, 255, 255)' && P[0][0] === P[1][0] && P[0][1] === P[1][1], P);
+
+  ok('ошибок страницы нет', errs.length === 0, errs);
+  console.log('\n' + pass + ' ok · ' + fail + ' fail');
+  await b.close();
+  process.exit(fail ? 1 : 0);
+})();
