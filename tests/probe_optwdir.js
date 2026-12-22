@@ -29,7 +29,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(OP_FAKE, NOW);
   await page.waitForTimeout(500);
   const opts = () => page.evaluate(() => { const s = document.getElementById('op-tw-dir'); return s ? [...s.options].map(o => o.textContent) : null; });
-  const seg = () => page.evaluate(() => { const g = document.querySelector('#ov-pd2 .op-tw-seg'); if (!g) return null; const r = g.getBoundingClientRect();
+  const seg = () => page.evaluate(() => { const g = document.querySelector('#ov-pd2 .op-tw-seg[aria-label="Кто видит"]'); if (!g) return null; const r = g.getBoundingClientRect();
     return { over: [...g.querySelectorAll('.op-btn')].map(x => Math.round(x.getBoundingClientRect().right - r.right)), cut: [...g.querySelectorAll('.op-btn')].map(x => x.scrollWidth > x.clientWidth + 1) }; });
 
   console.log('[Н] новое направление из окна задачи');
@@ -70,6 +70,42 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     return { dir: OP.tw.dir, sel: !!document.getElementById('op-tw-dir'), input: !!document.getElementById('op-tw-dirname') };
   });
   ok('«Отмена» — снова список, у задачи прежнее направление (Банк)', C.dir === 'd1' && C.sel && !C.input, C);
+  await page.evaluate(() => { const s = document.getElementById('op-tw-dir'); s.value = '__new'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(80); await page.keyboard.press('Escape'); await page.waitForTimeout(120);
+  const E = await page.evaluate(() => ({ open: !!document.getElementById('op-tw'), input: !!document.getElementById('op-tw-dirname'), dir: OP.tw && OP.tw.dir }));
+  ok('Esc в поле — отменяет только ввод: окно задачи открыто, направление прежнее', E.open && !E.input && E.dir === 'd1', E);
+
+  console.log('[З] задача уходит с новым направлением');
+  /* закрыть окно без сохранения и начать новую задачу: название, «Склад», «Создать задачу» */
+  const Z = await page.evaluate(async () => {
+    pd2Close(); await new Promise(r => setTimeout(r, 100)); __calls.length = 0;
+    opTwOpen(); await new Promise(r => setTimeout(r, 200));
+    OP.tw.title = 'Сверить остатки';
+    const s = document.getElementById('op-tw-dir'); s.value = '__new'; s.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 80));
+    document.getElementById('op-tw-dirname').value = 'Склад';   /* «Добавить» не нажали — сразу «Создать задачу» */
+    await opTwSave(); await new Promise(r => setTimeout(r, 200));
+    const add = __calls.filter(c => c[0] === 'addAgency').map(c => c[1].direction_id), dir = __calls.filter(c => c[0] === 'dirAdd').map(c => c[1].name);
+    return { add, dir };
+  });
+  ok('название введено, «Добавить» не нажали, сразу «Создать задачу» — направление «Склад» создано, и задача ушла с ним',
+    Z.dir.join() === 'Склад' && Z.add.length === 1 && Z.add[0] === 'd5', Z);
+  const R = await page.evaluate(async () => {
+    __calls.length = 0; window.__toasts = [];
+    opTwOpen(); await new Promise(r => setTimeout(r, 200)); OP.tw.title = 'Позвонить в банк';
+    /* запись направления висит, пока не отпустим: подменяем дверь в базу на время проверки */
+    let open; const gate = new Promise(r => { open = r; }), orig = OP_IO.dirAdd; OP_IO.dirAdd = async (p) => { await gate; return orig.call(OP_IO, p); };
+    const s = document.getElementById('op-tw-dir'); s.value = '__new'; s.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 80));
+    document.getElementById('op-tw-dirname').value = 'Логистика'; const p = opTwDirAdd();   /* запись идёт */
+    await new Promise(r => setTimeout(r, 30)); await opTwSave();
+    const during = __calls.filter(c => c[0] === 'addAgency').length, t = (window.__toasts || []).join(' | ');
+    open(); await p; OP_IO.dirAdd = orig; await new Promise(r => setTimeout(r, 100));
+    return { during, t, dir: OP.tw && OP.tw.dir };
+  });
+  ok('«Создать задачу», пока направление записывается, — задача ждёт и это сказано', R.during === 0 && /ещё записывается/.test(R.t), R);
+  ok('и после записи у задачи выбрано новое направление', R.dir === 'd6', R);
+  await page.evaluate(async () => { pd2Close(); await new Promise(r => setTimeout(r, 100)); opTwOpen(); }); await page.waitForTimeout(300);
 
   console.log('[В] «Кто видит» в своих границах');
   const G = await seg();
@@ -77,9 +113,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
   const G2 = await seg();
   ok('на телефоне (390) — тоже в границах блока', G2 && G2.over.every(x => x <= 0), G2);
+  const FW = await page.evaluate(async () => { const s = document.getElementById('op-tw-dir'); s.value = '__new'; s.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 80)); const w = Math.round(document.getElementById('op-tw-dirname').getBoundingClientRect().width); opTwDirCancel(); return w; });
+  /* 10em при шрифте 14 px — не меньше 140 px: поле не сжимается в щёлку, кнопки уходят второй строкой */
+  ok('на телефоне поле нового направления не сжато в щёлку: не уже 140 px', FW >= 140, FW);
   /* шрифт Windows шире нашего: блок 220 px — две подписи не помещаются; кнопки делят ширину и не выходят за край */
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(200);
-  await page.evaluate(() => { const g = document.querySelector('#ov-pd2 .op-tw-seg'); g.style.width = '220px'; g.style.alignSelf = 'flex-start'; });
+  await page.evaluate(() => { const g = document.querySelector('#ov-pd2 .op-tw-seg[aria-label="Кто видит"]'); g.style.width = '220px'; g.style.alignSelf = 'flex-start'; });
   const G3 = await seg();
   ok('узкий блок (220 px, широкий шрифт): ни одна кнопка не выходит за край', G3 && G3.over.every(x => x <= 0), G3);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -90,6 +130,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.waitForTimeout(400);
   const M = await opts();
   ok('у сотрудника (не директора) пункта «+ Новое направление…» нет — база ему не разрешит', M && M.indexOf('+ Новое направление…') < 0, M);
+  const role = async (me) => { await page.evaluate((me) => { pd2Close(); window.__me = me; window.ME = me; opTwOpen(); }, me); await page.waitForTimeout(300); return opts(); };
+  const DIR = await role({ id: 'u2', full_name: 'Мираншах', role: 'member', is_director: true, agency_id: 'AG' });
+  ok('у директора пункт есть', DIR && DIR.indexOf('+ Новое направление…') >= 0, DIR);
+  const PM = await role({ id: 'u3', full_name: 'Стажёр', role: 'member', is_pm: true, agency_id: 'AG' });
+  ok('у PM пункта нет (база пускает только владельца и директора)', PM && PM.indexOf('+ Новое направление…') < 0, PM);
 
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

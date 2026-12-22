@@ -9862,11 +9862,10 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-tw .op-tw-attb{height:var(--pl-sz-act)}
 #ov-pd2 .op-tw-att a,#ov-pd2 .op-tw-file{color:var(--pl-acc)} #ov-pd2 .op-tw-file{border:0;background:none;padding:0;cursor:pointer;font:var(--fs-3) var(--font);min-width:0;max-width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #ov-pd2 .op-tw-att{max-width:100%} #ov-pd2 .op-tw-lnk{flex:1 1 var(--op-tw-side)} #ov-pd2 .op-tw-lnk input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--txt-1);font:var(--fs-3) var(--font)}
 #ov-pd2 .op-tw-hint,#ov-pd2 .op-tw-note{font-size:var(--fs-1);color:var(--txt-3)} #ov-pd2 .op-tw-cn{margin-top:-6px}
-#ov-pd2 .op-tw-seg{display:flex;gap:4px;padding:4px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2)}
-#ov-pd2 .op-tw-seg .op-btn{flex:1 1 0;min-width:0;height:var(--op-tw-seg);border:0;background:none;padding:0 var(--r-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* делят ширину поровну и не выталкивают соседку за край */
-#ov-pd2 .op-tw-seg{min-width:0}
-#ov-pd2 .op-tw-dirrow{display:flex;gap:6px;align-items:stretch;min-width:0}
-#ov-pd2 .op-tw-dirrow .op-tw-fld{flex:1 1 auto;min-width:0}
+#ov-pd2 .op-tw-seg{display:flex;gap:4px;padding:4px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2);min-width:0}
+#ov-pd2 .op-tw-seg .op-btn{flex:1 1 0;min-width:0;height:var(--op-tw-seg);border:0;background:none;padding:0 .6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* делят ширину поровну и не выталкивают соседку за край */
+#ov-pd2 .op-tw-dirrow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;min-width:0}
+#ov-pd2 .op-tw-dirrow .op-tw-fld{flex:1 1 10em;min-width:0}   /* узко — кнопки уходят второй строкой, поле не сжимается в щёлку */
 #ov-pd2 .op-tw-dirrow .op-tw-fld input{width:100%;height:100%;min-height:calc(var(--op-tw-fld) - 2px);background:none;border:0;outline:0;color:var(--txt-1);font:var(--fs-3) var(--font)}
 #ov-pd2 .op-tw-dirrow .op-btn{flex:none;height:var(--op-tw-fld)}
 #ov-pd2 .op-tw-dirrow .op-tw-dirok{background:var(--pl-acc,var(--accent));color:var(--pl-ink,var(--accent-ink));border-color:transparent;font-weight:600}
@@ -58365,15 +58364,18 @@ function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
    Нужного направления нет — «+ Новое направление…» в списке: поле на месте списка, Enter или «Добавить» — создано
    и выбрано у задачи; Esc или «Отмена» — назад к списку. Только руководителю: так разрешает база (planner_manager).
    Цвет и порядок — как у добавленного в окне «Направления»: следующий по палитре, в конец списка. */
+/* как planner_manager() в базе: владелец или директор агентства (суперадмина база не пустит); и не больше 50 действующих */
+function opTwDirCan(){ const m=opMe(); return (m.role==='agency_owner'||(m.role==='member'&&!!m.is_director))&&opDirs().length<50; }
 function opTwDir(v){ const w=OP.tw; if(!w) return;
   if(v==='__new'){ w.dirNew=true; w.dirName=''; opTwPaint(); const i=document.getElementById('op-tw-dirname'); if(i) i.focus(); return; }
   w.dir=v; }
 function opTwDirNewHTML(w){ return '<div class="op-tw-f op-tw-dirnew"><span class="op-tw-lb">Новое направление</span><div class="op-tw-dirrow">'
-  +'<span class="op-tw-fld"><input id="op-tw-dirname" maxlength="40" placeholder="Название направления" value="'+_attr(w.dirName||'')+'"'+(w.dirBusy?' disabled':'')
+  +'<span class="op-tw-fld"><input id="op-tw-dirname" maxlength="40" aria-label="Название направления" placeholder="Название направления" value="'+_attr(w.dirName||'')+'"'+(w.dirBusy?' disabled':'')
   +' oninput="OP.tw.dirName=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwDirAdd()}else if(event.key===\'Escape\'){event.preventDefault();event.stopPropagation();opTwDirCancel()}"></span>'
   +'<button type="button" class="op-btn op-tw-dirok" id="op-tw-diradd"'+(w.dirBusy?' disabled':'')+' onclick="opTwDirAdd()">Добавить</button>'
   +'<button type="button" class="op-btn" id="op-tw-dircancel"'+(w.dirBusy?' disabled':'')+' onclick="opTwDirCancel()">Отмена</button></div></div>'; }
-function opTwDirCancel(){ const w=OP.tw; if(!w) return; w.dirNew=false; w.dirName=''; opTwPaint(); const s=document.getElementById('op-tw-dir'); if(s) s.focus(); }
+function opTwDirCancel(){ const w=OP.tw; if(!w) return; w.dirNew=false; w.dirName=''; opTwPaint();
+  const s=document.getElementById('op-tw-dir'), b=s&&(s.__btn||s); if(b) b.focus(); }   /* список рисуется своим (ddx): фокус — на его кнопку, а не на скрытый select */
 async function opTwDirAdd(){ const w=OP.tw; if(!w||w.dirBusy) return;
   const i=document.getElementById('op-tw-dirname'), name=String((i?i.value:w.dirName)||'').trim();
   if(!name){ if(typeof toast==='function') toast('Назовите направление'); if(i) i.focus(); return; }
@@ -58384,7 +58386,10 @@ async function opTwDirAdd(){ const w=OP.tw; if(!w||w.dirBusy) return;
     OP.dirs=await OP_IO.dirs();
     if(OP.tw===w){ w.dir=String(d.id); w.dirNew=false; w.dirName=''; w.dirBusy=false; opTwPaint(); }
     opPaint(); if(typeof toast==='function') toast('Направление «'+name+'» добавлено'); }
-  catch(e){ w.dirBusy=false; if(OP.tw===w){ opTwPaint(); const f=document.getElementById('op-tw-dirname'); if(f) f.focus(); } opToast(e); } }
+  catch(e){ w.dirBusy=false; try{ OP.dirs=await OP_IO.dirs(); }catch(_){}   /* направление могли только что создать в другом окне — список свежий */
+    const got=OP.dirs.find(d=>!d.archived_at&&String(d.name).trim().toLowerCase()===name.toLowerCase());
+    if(got&&OP.tw===w){ w.dir=String(got.id); w.dirNew=false; w.dirName=''; opTwPaint(); opPaint(); if(typeof toast==='function') toast('Такое направление уже есть — выбрано «'+got.name+'»'); return; }
+    if(OP.tw===w){ opTwPaint(); const f=document.getElementById('op-tw-dirname'); if(f) f.focus(); } opToast(e); } }
 function opTwSelHTML(id,lbl,cur,opts,on,dis){ return '<label class="op-tw-f"><span class="op-tw-lb">'+lbl+'</span><span class="op-tw-fld op-tw-sel">'
   +'<select id="'+id+'" '+(dis?'disabled ':'')+'onchange="'+on+'">'+opts.map(o=>'<option value="'+_attr(o[0])+'"'+(String(o[0])===String(cur)?' selected':'')+'>'+escH(o[1])+'</option>').join('')+'</select><span aria-hidden="true">▾</span></span></label>'; }
 function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe().id||''), pr=w.kind==='pr', ro=!can.edit, lim=ro||!can.full, ex=pr&&!!t;   /* lim — поля задачи, кроме подзадач и колонки; ex — задача проекта уже есть */
@@ -58416,9 +58421,9 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
         w.stage&&!w.stages.some(s=>String(s.id)===String(w.stage))?[[w.stage,'Этап…']]:[]),'OP.tw.stage=this.value',lim||!w.proj):'')
       +'</div>'
     :'<div class="op-tw-g">'+(w.dirNew&&!ro?opTwDirNewHTML(w)
-        :opTwSelHTML('op-tw-dir','Направление',w.dir,[['','Без направления']].concat(opDirs().map(d=>[d.id,d.name])).concat(opMgr()&&!ro?[['__new','+ Новое направление…']]:[]),'opTwDir(this.value)',ro))
+        :opTwSelHTML('op-tw-dir','Направление',w.dir,[['','Без направления']].concat(opDirs().map(d=>[d.id,d.name])).concat(opTwDirCan()&&!ro?[['__new','+ Новое направление…']]:[]),'opTwDir(this.value)',ro))
       +'<div class="op-tw-f"><span class="op-tw-lb">Кто видит</span><div class="op-seg op-tw-seg" role="group" aria-label="Кто видит">'
-      +[['participants','Только участники'],['team','Вся команда']].map(v=>'<button type="button" class="op-btn'+(w.vis===v[0]?' on':'')+'" aria-pressed="'+(w.vis===v[0])+'" '+(ro||!can.vis?'disabled ':'')+'onclick="OP.tw.vis=\''+v[0]+'\';opTwPaint()">'+v[1]+'</button>').join('')
+      +[['participants','Только участники'],['team','Вся команда']].map(v=>'<button type="button" class="op-btn'+(w.vis===v[0]?' on':'')+'" aria-pressed="'+(w.vis===v[0])+'" '+(ro||!can.vis?'disabled ':'')+'title="'+v[1]+'" onclick="OP.tw.vis=\''+v[0]+'\';opTwPaint()">'+v[1]+'</button>').join('')
       +'</div></div></div>';
   const names=w.who.map(opName).join(', '), canWho=can.who&&!ro;
   const chips=w.who.map((id,i)=>'<span class="op-tw-chip" data-who="'+_attr(id)+'" title="'+_attr(opName(id))+'" style="z-index:'+(w.who.length-i)+'">'+opAvHTML(id)+'</span>').join('');
@@ -58534,6 +58539,10 @@ async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
   if(w.kind==='pr'&&!w.proj){ if(typeof toast==='function') toast('Выберите проект'); return; }
   if(w.kind!=='pr'&&w.rk&&!w.due){ if(typeof toast==='function') toast('Для повтора нужен срок — от него считается следующий раз'); return; }
   if(w.up){ if(typeof toast==='function') toast('Секунду — файл ещё загружается'); return; }
+  /* новое направление ещё пишется или введено, но не добавлено — не теряем его молча: дописываем и сохраняем с ним */
+  if(w.kind!=='pr'&&w.dirBusy){ if(typeof toast==='function') toast('Секунду — направление ещё записывается'); return; }
+  if(w.kind!=='pr'&&w.dirNew){ const _dn=document.getElementById('op-tw-dirname'), _nm=String((_dn?_dn.value:w.dirName)||'').trim();
+    if(_nm){ await opTwDirAdd(); if(OP.tw!==w||w.dirNew) return; } else opTwDirCancel(); }
   w.busy=true; opTwPaint();
   try{
     if(!w.id){ w.made=await opCreate({kind:w.kind,title,description:w.desc,subtasks:w.subs,attachments:w.atts,who:w.who,due_date:w.due||null,due_time:w.time||null,priority:w.pri||null,difficulty:w.diff||null,
