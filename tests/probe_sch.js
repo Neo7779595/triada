@@ -106,7 +106,9 @@ const setup = () => {
       for (const r of rs) if (r.selectorText === '.sched-chip:hover') rule = r.style; }
     /* background задан сокращённой записью с var() — в CSSOM отдельные
        свойства такой записи пустые, читаем сокращение целиком */
-    return rule ? { bg: rule.backgroundColor || rule.background, shadow: rule.boxShadow, transform: rule.transform } : null;
+    /* в тени цвета идут через токены темы (var(--sh-rgb)) — цвет читаем вычисленным, как его видит браузер */
+    let shadow = rule && rule.boxShadow; if (shadow) { const t = document.createElement('div'); t.style.boxShadow = shadow; document.body.appendChild(t); shadow = getComputedStyle(t).boxShadow; t.remove(); }
+    return rule ? { bg: rule.backgroundColor || rule.background, shadow, transform: rule.transform } : null;
   });
   ok('под курсором карточка просто светлеет', hov && /var\(--bg-3\)/.test(hov.bg || ''), hov);
   ok('подъём под курсором — ровно один пиксель, без прыжка',

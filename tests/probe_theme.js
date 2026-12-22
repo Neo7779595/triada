@@ -8,9 +8,13 @@
    — встроенные элементы браузера (календарь, прокрутка) остаются тёмными на светлом;
    — смена темы пускает плавную перекраску сотен элементов (рывок) и не сообщает
      графикам, что пора перерисоваться;
-   — бумажные документы (PDF паспорта проекта) перекрашиваются вместе с темой.
+   — бумажные документы (PDF паспорта проекта) перекрашиваются вместе с темой;
+   — подсветки, рамки и заливки, нарисованные полупрозрачным белым (на тёмном —
+     «чуть светлее фона»), на светлом исчезают, а мятные и чёрные — режут глаз:
+     в светлой теме их не должно остаться ни в одном разделе.
    Наружу ничего не уходит: все запросы не к 127.0.0.1 обрываются. */
 const { chromium } = require('playwright');
+const { setup } = require('./_fake_agency');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 const URL = 'http://127.0.0.1:8897/index.html';
@@ -108,6 +112,40 @@ const URL = 'http://127.0.0.1:8897/index.html';
   const P = await page.evaluate(() => { const h = document.createElement('div'); h.className = 'ppd-host'; document.body.appendChild(h);
     const r = [getComputedStyle(h).backgroundColor, getComputedStyle(h).color]; thSet('dark'); const r2 = [getComputedStyle(h).backgroundColor, getComputedStyle(h).color]; h.remove(); return [r, r2]; });
   ok('PDF паспорта проекта — белый лист с тёмным текстом в обеих темах', P[0][0] === 'rgb(255, 255, 255)' && P[0][0] === P[1][0] && P[0][1] === P[1][1], P);
+
+  console.log('[7] полупрозрачные белый, чёрный и мята — переведены на каналы темы');
+  /* кабинет владельца с агентством в памяти; обходим разделы в светлой теме */
+  await page.evaluate(() => thSet('light'));
+  await page.evaluate(setup, { projects: 4, tasks: 2, ops: 60 });
+  await page.evaluate(() => { document.getElementById('page-login').classList.add('hidden'); return window.tLoadAll('agency_owner'); });
+  const scan = () => { const bad = { white: [], black: [], mint: [] }; const P = ['backgroundColor', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderRightColor'];
+    const nm = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : '');
+    for (const el of document.querySelectorAll('#app-ag *')) { const s = getComputedStyle(el); if (s.display === 'none') continue;
+      if (/rgba\(0, 0, 0, [\d.]+\)/.test(s.boxShadow) && !/inset/.test(s.boxShadow)) bad.black.push(nm(el) + '(тень)');
+      for (const p of P) { if (p !== 'backgroundColor' && parseFloat(s[p.replace('Color', 'Width')]) === 0) continue;
+        const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(s[p]); if (!m || +m[4] === 0) continue; const c = m.slice(1, 4).join(',');
+        if (c === '255,255,255' && +m[4] < .5) bad.white.push(nm(el)); else if (c === '0,0,0') bad.black.push(nm(el)); else if (c === '55,230,200') bad.mint.push(nm(el)); } }
+    for (const k in bad) bad[k] = [...new Set(bad[k])].slice(0, 6); return bad; };
+  const SC = {};
+  for (const m of ['overview', 'projects', 'planner', 'finance', 'deadlines', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(700); SC[m] = await page.evaluate(scan); }
+  const flat = k => Object.entries(SC).filter(([, v]) => v[k].length).map(([m, v]) => m + ': ' + v[k].join(' '));
+  ok('в светлой теме нет заливок и рамок полупрозрачным белым — на светлом они не видны (6 разделов)', flat('white').length === 0, flat('white'));
+  ok('нет полупрозрачного чёрного — тени и затемнения тёплыми чернилами и мягче', flat('black').length === 0, flat('black'));
+  ok('нет полупрозрачной мяты — оттенки акцента из глубокого бирюзового', flat('mint').length === 0, flat('mint'));
+
+  console.log('[8] отдельные документы — без токенов кабинета, цвета свои');
+  /* лист договора (srcdoc) и заставка вкладки собираются отдельными документами: там нет :root
+     кабинета, и цвет «из канала темы» стал бы пустым — пропали бы тени листа и свечение заставки */
+  const SD = await page.evaluate(async () => {
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:0;top:0;width:800px;height:400px'; document.body.appendChild(f);
+    f.srcdoc = _clDocPage('<div class="sheet"><p>Договор DTR SYSTEM</p></div>');   /* лист — как его отдаёт разбор docx */ await new Promise(r => f.onload = r);
+    const sh = f.contentDocument.querySelector('.sheet'); const r = { sheet: sh ? f.contentWindow.getComputedStyle(sh).boxShadow : 'нет листа' };
+    const t = { document: f.contentDocument };   /* заставка пишет в «вкладку» — даём ей пустой документ рамки */
+    f.contentDocument.open(); f.contentDocument.close(); _pdTabLoader(t, 'Отчёт', 'Готовим'); await new Promise(r => setTimeout(r, 150));
+    const dot = f.contentDocument.querySelector('.s'); r.dot = dot ? f.contentWindow.getComputedStyle(dot).backgroundColor : 'нет точки';
+    f.remove(); return r; });
+  ok('лист договора отбрасывает тень (не none)', /rgba?\(/.test(SD.sheet) && SD.sheet !== 'none', SD);
+  ok('точки заставки вкладки закрашены (не прозрачные)', SD.dot !== 'rgba(0, 0, 0, 0)' && /rgb/.test(SD.dot), SD);
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
