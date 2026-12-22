@@ -94,8 +94,11 @@ select t36('в журнал проекта отрезок записала ба�
   (select count(*) >= 1 and sum(seconds) = 1500 and bool_and(member_id = '00000000-0000-0000-0000-00000000f102' and project_id = 'f1c00000-0000-0000-0000-000000000001') from t36_logs('Монтаж ролика')),
   (select string_agg(seconds::text, ',') from t36_logs('Монтаж ролика')));
 select count(*) from update_project_task((select id from t36_task('Обложка для DeTroyd System')), jsonb_build_object('status', 'active', 'timer_started', now()));
+reset role; select pg_temp.started('Обложка для DeTroyd System', now() - interval '2 hours'); set role authenticated;
+select pg_temp.as_('00000000-0000-0000-0000-00000000f102');
 select count(*) from update_project_task((select id from t36_task('Обложка для DeTroyd System')), '{"time_spent": 5000, "timer_started": ""}');
-select t36('обычный таймер задачи проекта — как раньше: время пишет кабинет (5000), база журнал не пишет',
+-- с 20261222180000_task_time_cap кабинет пишет время задачи проекта не больше, чем шёл таймер: 5000 с ≤ 2 ч (7200 с)
+select t36('обычный таймер задачи проекта (шёл 2 ч): время пишет кабинет — 5000 с (не больше 7200), база журнал не пишет',
   (select time_spent = 5000 from t36_task('Обложка для DeTroyd System')) and (select count(*) = 0 from t36_logs('Обложка для DeTroyd System')));
 select count(*) from update_project_task((select id from t36_task('Обложка для DeTroyd System')), jsonb_build_object('timer_started', now(), 'timer_plan_sec', 1500));
 reset role; select pg_temp.started('Обложка для DeTroyd System', now() - interval '26 minutes'); select set_config('request.jwt.claim.sub', '', false);

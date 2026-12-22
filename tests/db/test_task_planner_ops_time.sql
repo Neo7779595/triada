@@ -219,11 +219,18 @@ select t35('владелец чужого агентства не останав
   affected($$update project_tasks set timer_started = null, time_spent = 1 where agency_id = 'a1000000-0000-0000-0000-0000000000e8'$$) = 0);
 reset role; alter table public.project_tasks disable row level security;
 
--- задача проекта — как в проекте: время пишет кабинет
+-- задача проекта: время пишет кабинет при остановке таймера (не больше, чем он шёл — 20261222180000_task_time_cap);
+-- без остановки таймера кабинет время не прибавляет; служебная правка (без пользователя) — как прислали
 reset role; alter table public.project_tasks disable row level security;
 insert into project_tasks (project_id, title, time_spent) values ('e8c00000-0000-0000-0000-000000000001', 'Монтаж ролика', 120);
+select set_config('request.jwt.claim.sub', '', false);
 update project_tasks set time_spent = 300 where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001';
-select t35('у задачи проекта время по-прежнему пишет кабинет', (select time_spent = 300 from project_tasks where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001'));
+select t35('служебная правка времени задачи проекта — как прислали: 300', (select time_spent = 300 from project_tasks where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001'));
+select pg_temp.as_('00000000-0000-0000-0000-00000000e801'); select set_config('request.jwt.claims', '{"role":"authenticated"}', false);   -- как запрос кабинета
+update project_tasks set time_spent = 900 where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001';
+select set_config('request.jwt.claims', '', false);
+select t35('кабинет без остановки таймера время задачи проекта не прибавляет: остаётся 300', (select time_spent = 300 from project_tasks where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001'),
+  (select time_spent::text from project_tasks where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001'));
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
