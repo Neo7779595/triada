@@ -15,7 +15,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 const prsSrc = fs.readFileSync(path.join(__dirname, 'probe_prs.js'), 'utf8');
 const FAKE_SRC = prsSrc.slice(prsSrc.indexOf('const FAKE = (seed) => {') + 'const FAKE = '.length, prsSrc.indexOf('\n};\n\nconst AGENCY') + 2);
 
-/* Готовит кабинет: 6 этапов (2 готовы, третий в работе), два SMM-отчёта, один Performance, три документа. */
+/* Готовит кабинет: 6 этапов (2 готовы, третий в работе), два отчёта, договор. */
 const SETUP = ({ FAKE_SRC, b64 }) => {
   eval('(' + FAKE_SRC + ')')({}); window.__pdf = b64;
   const day = n => new Date(Date.now() + n * 864e5).toISOString(), d = n => day(n).slice(0, 10);
@@ -37,7 +37,7 @@ const SETUP = ({ FAKE_SRC, b64 }) => {
   window.LIVE = true; window.tMe = () => ({ id: 'c1', role: 'client', full_name: 'Нур-Ислам' });
   window.CLP = { id: 'p1', name: 'DTR SYSTEM <i>', cl_hidden: ['documents'], views: { strategy: 'pdf' }, tgChat: '-1001234567890',
     stages: [['Аудит', 'done', 4, 4], ['Стратегия', 'done', 5, 5], ['Контент-план', 'active', 8, 5, 4], ['Съёмка', 'wait', 6, 0], ['Запуск', 'wait', 3, 0], ['Отчёт', 'wait', 2, 0]].map((s, i) => ({ id: i, name: s[0], status: s[1], taskTotal: s[2], taskDone: s[3], due_date: s[4] ? d(s[4]) : null, completed_at: s[1] === 'done' ? day(-9) : null })),
-    reports: [{ id: 'm1', kind: 'SMM', title: 'SMM-отчёт за ноябрь', published_at: day(-14), payload: smm }, { id: 'f1', kind: 'PERF', title: 'Performance за ноябрь', published_at: day(-12), payload: { period: '1–30 ноября', rost: '↑ 12%', traf: '↑ 9%', chek: '↓ 2%', fakt: '412 млн сум', baza: '368 млн сум' } }],
+    reports: [{ id: 'm1', kind: 'SMM', title: 'SMM · ноябрь', published_at: day(-14), payload: smm }, { id: 'f1', kind: 'PERF', title: 'Performance за ноябрь', published_at: day(-12), payload: { period: '1–30 ноября', rost: '↑ 12%', traf: '↑ 9%', chek: '↓ 2%', fakt: '412 млн сум', baza: '368 млн сум' } }],
     documents: [{ id: 'd1', kind: 'contract', number: '14', title: 'Договор', created_at: day(-40) }], board: null,
     presentations: [{ id: 's1', section: 'strategy', title: 'Стратегия, зима', period: '2026-12-01', storage_path: 'AG/p1/strategy/1.pdf', created_at: day(-9) }],
     history: [1], feed: [{ k: 'start', txt: 'Команда начала работу над этапом', t: '8 дн назад', tag: 'Контент-план' }],
@@ -66,7 +66,9 @@ const LOOK = () => {
   const b = await chromium.launch();
   const gen = await b.newPage();
   await gen.setContent('<style>@page{size:1600px 900px;margin:0}body{margin:0}div{height:900px;font:120px sans-serif;page-break-after:always}</style><div>1</div><div>2</div><div>3</div>');
-  const PDF = (await gen.pdf({ width: '1600px', height: '900px' })).toString('base64'); await gen.close();
+  const PDF = (await gen.pdf({ width: '1600px', height: '900px' })).toString('base64');
+  await gen.setContent('<style>@page{size:A4;margin:20mm}p{font:11pt serif}section{page-break-after:always}section:last-child{page-break-after:auto}</style>' + Array.from({ length: 12 }, (_, i) => '<section><h3>Договор, лист ' + (i + 1) + '</h3>' + '<p>Исполнитель DeTroyd Smart обязуется оказать услуги, а Заказчик DTR SYSTEM — принять их и оплатить в срок, указанный в приложении к договору.</p>'.repeat(9) + '</section>').join(''));
+  const DOC = (await gen.pdf({ format: 'A4' })).toString('base64'); await gen.close();
   const page = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<body>SHEET</body>' }));
@@ -146,9 +148,16 @@ const LOOK = () => {
 
   console.log('\n[E] отчёты');
   await page.tap('.m-tab[data-m="reports"]'); await wait(300); await look('отчёты'); await shot('reports');
-  await page.evaluate(() => { [...document.querySelectorAll('.crep')].find(c => /SMM/.test(c.innerText)).querySelector('.crep-open').click(); }); await wait(700);
+  const words = () => page.evaluate(() => ((document.querySelector('.ov.on') || document.querySelector('#content-cl')).innerText.match(/SMM|СММ|PERF\w*|Перформанс/gi) || []));
+  ok('отчёт — просто отчёт: ни SMM, ни Performance в списке', (await words()).length === 0, await words());
+  ok('оба отчёта в одном списке «Отчёты платформы»', await page.evaluate(() => document.querySelectorAll('#content-cl .rep-group-h').length === 1 && /Отчёты платформы\s*2 отчёта/.test(document.querySelector('#content-cl .rep-group-h').innerText.replace(/\s+/g, ' ')) && document.querySelectorAll('#content-cl .crep').length === 2), await text('#content-cl'));
+  await page.evaluate(() => clNav('overview')); await wait(200);
+  ok('на главной тоже просто отчёты', (await words()).length === 0 && /Отчёт · ноябрь\s*Из платформы/i.test(await text('#content-cl')), await text('#content-cl'));
+  await page.evaluate(() => clNav('reports')); await wait(200);
+  await page.evaluate(() => { [...document.querySelectorAll('.crep')].find(c => /Отчёт · ноябрь/.test(c.innerText)).querySelector('.crep-open').click(); }); await wait(700);
   const parts = await page.evaluate(() => ({ n: document.querySelectorAll('.clm-parts button').length, vis: [...document.querySelectorAll('#ov-smm .smm-rsec')].filter(s => !s.hidden).length }));
-  ok('SMM-отчёт открывается целиком: пять частей, на экране одна', parts.n === 5 && parts.vis === 1, parts);
+  ok('в открытом отчёте подпись «SMM» не показывается', await page.evaluate(() => !document.querySelector('#ov-smm .smm-badge') && !/SMM/.test(document.querySelector('#ov-smm .smm-top').textContent)));
+  ok('отчёт открывается целиком: пять частей, на экране одна', parts.n === 5 && parts.vis === 1, parts);
   for (let i = 1; i <= 5; i++) { await page.tap('.clm-parts button:nth-child(' + i + ')'); await wait(1300); await shot('smm' + i); const L = await page.evaluate(LOOK); ok('часть ' + i + ': влезает и читается', !L.out.length && !L.tiny.length && !L.low.length, L); }
   const cn = await page.evaluate(() => { const c = [...document.querySelectorAll('.smm-cn')]; const s = c.filter(x => x.classList.contains('shut')).length; c[2].click(); return { n: c.length, s, open: !c[2].classList.contains('shut') }; });
   ok('первые два вывода раскрыты, остальные — по нажатию', cn.n > 2 && cn.s === cn.n - 2 && cn.open, cn);
@@ -159,11 +168,44 @@ const LOOK = () => {
   await page.evaluate(() => smmClose()); await wait(200);
   await page.evaluate(() => { CLP.reports[1].payload.baza = '<img src=x onerror=window.__xss=4>'; clOpenReport('f1'); }); await wait(400);
   ok('разметка в цифрах отчёта не выполняется', await page.evaluate(() => !window.__xss && !document.querySelector('#ov-pd2 .rv-grid img')));
-  ok('Performance-отчёт открывается', /412 млн сум/.test(await text('#ov-pd2'))); await look('Performance'); await shot('perf');
+  ok('отчёт с выручкой открывается', /412 млн сум/.test(await text('#ov-pd2')) && !/performance/i.test(await text('#ov-pd2')), await text('#ov-pd2')); await look('отчёт с выручкой'); await shot('perf');
   ok('кнопки без файла за ней нет', await page.evaluate(() => ![...document.querySelectorAll('#ov-pd2 button')].some(x => /PDF/.test(x.innerText) && x.offsetHeight))); await page.evaluate(() => pd2Close());
 
   console.log('\n[F] документы, стратегия, паспорт');
   await page.evaluate(() => clNav('documents')); await wait(200); ok('договор виден', /Договор/.test(await text('#content-cl'))); await look('документы');
+  /* Договор на 12 листов А4: 595×842 пункта. Окно 390 пикселей, экран одинарной плотности. */
+  await page.evaluate(b64 => { window.__gi = []; window._giFetch = async (fn, q, body) => { __gi.push([fn, (q || {}).action, body.doc_id || body.file_id]);
+    window.__pdf = b64; return fn === 'doc-file' ? { status: 200, data: { ok: true, url: 'data:application/pdf;base64,' + b64, mime: 'application/pdf' } } : { status: 200, data: { ok: true, pdf: b64 } }; }; }, DOC);
+  const paper = async () => { await page.waitForFunction(() => document.querySelector('#cdoc-view .clpg-p canvas'), null, { timeout: 15000 }).catch(() => { }); await wait(500);
+    return page.evaluate(() => { const v = document.getElementById('cdoc-view'), c = v.querySelector('.clpg-p canvas'), m = v.closest('.modal').getBoundingClientRect();
+      const ink = c ? [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data].filter((x, i) => i % 4 === 0 && x < 90).length : 0;
+      return { листов: v.querySelectorAll('.clpg-p').length, холстов: v.querySelectorAll('canvas').length, ширина: c && Math.round(c.getBoundingClientRect().width), доля: c && +(c.getBoundingClientRect().height / c.getBoundingClientRect().width).toFixed(2), чернила: ink > 200, счёт: (document.querySelector('.clpg-n') || {}).textContent, верх: m.top >= 0, низ: m.bottom <= innerHeight, кнопка: /Открыть документ|Открыть сценарий/.test(v.innerText) }; }); };
+  await page.tap('#content-cl .cdoc'); const K = await paper();
+  ok('договор читается прямо в окне: 12 листов, текст нарисован', K.листов === 12 && K.чернила && !K.кнопка, K);
+  ok('лист во всю ширину и в своих пропорциях', K.ширина > 330 && K.доля >= 1.41 && K.доля <= 1.42, K);
+  ok('в памяти только листы рядом с экраном', K.холстов >= 1 && K.холстов <= 4, K);
+  ok('окно договора целиком на экране', K.верх && K.низ, K); await look('договор'); await shot('contract');
+  await page.evaluate(() => { const v = document.getElementById('cdoc-view'); v.scrollTop = v.scrollHeight; }); await wait(700);
+  const K2 = await page.evaluate(() => ({ счёт: document.querySelector('.clpg-n').textContent, последний: !!document.querySelector('.clpg-p:last-child canvas'), первый: !!document.querySelector('.clpg-p canvas') && !!document.querySelector('.clpg-p:first-child canvas') }));
+  ok('долистали до конца — «12 из 12», последний лист нарисован, первый отпущен', K2.счёт === '12 из 12' && K2.последний && !K2.первый, K2);
+  const wide = () => page.evaluate(() => { const v = document.getElementById('cdoc-view'), c = v.querySelector('.clpg-p:last-child canvas'); return { w: Math.round(v.querySelector('.clpg').offsetWidth), cv: c && c.width, vis: v.clientWidth, n: document.querySelector('.clpg-n').textContent }; });
+  const w1 = await wide(); await page.tap('.clpg-z'); await wait(900); const w2 = await wide();
+  ok('«Крупнее» — лист в 1,6 раза шире, перерисован чётко, страница та же', Math.abs(w2.w - w1.w * 1.6) <= 1 && Math.abs(w2.cv - w1.cv * 1.6) <= 1 && w2.n === '12 из 12', { w1, w2 }); await shot('contract-big');
+  await page.tap('.clpg-z'); await wait(300);
+  ok('«Скачать» отдаёт сам файл', await page.evaluate(() => { let n = ''; const f = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { n = this.download; }; document.querySelector('#cdoc-act .cdoc-dl').click(); HTMLAnchorElement.prototype.click = f; return n; }) === 'Договор.pdf');
+  ok('закрыли — память освобождена', await page.evaluate(() => { const c = CLPG.cur.pages.map(p => p.cv).filter(Boolean); pd2Close(); return CLPG.cur === null && c.length > 0 && c.every(x => x.width === 0); }));
+  await page.evaluate(() => { CLP.documents.push({ id: 'd2', kind: 'upload', title: 'Счёт', mime: 'application/pdf', created_at: new Date().toISOString() }); clDocOpen('d2'); });
+  const U = await paper(); ok('загруженный PDF открывается так же', U.листов === 12 && U.чернила && (await page.evaluate(() => __gi[__gi.length - 1][0])) === 'doc-file', U);
+  await page.addScriptTag({ path: require.resolve('mammoth/mammoth.browser.min.js') });
+  await page.evaluate(b64 => { window.__pdf = b64; CLP.documents.push({ id: 'd3', kind: 'upload', title: 'Договор Word', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', created_at: new Date().toISOString() });
+    const f = window._giFetch; window._giFetch = async (n, q, b) => b.doc_id === 'd3' ? { status: 200, data: { ok: true, url: 'data:,x', mime: CLP.documents.find(d => d.id === 'd3').mime } } : f(n, q, b); clDocOpen('d3'); }, fs.readFileSync(path.join(__dirname, 'fixtures', 'doc_sample.docx')).toString('base64')); await wait(1500);
+  const Wd = await page.evaluate(() => { const f = document.querySelector('#cdoc-view iframe.cdoc-read'), r = f && f.getBoundingClientRect(); return { есть: !!f, w: r && Math.round(r.width), h: r && Math.round(r.height), низ: r && r.bottom <= innerHeight, текст: f && f.srcdoc.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').trim().length }; });
+  ok('договор в Word читается в окне во всю ширину', Wd.есть && Wd.w > 330 && Wd.h > 400 && Wd.низ && Wd.текст > 50, Wd); await shot('word');
+  await page.evaluate(() => clCpDoc('f1')); const Sc = await paper(); ok('сценарий из контент-плана открывается так же', Sc.листов === 12 && Sc.чернила, Sc);
+  await page.evaluate(() => { clDocOpen('d1'); pd2Close(); clDocOpen('d2'); }); const Q = await paper(); ok('быстро открыли другой документ — листы одного, без наложения', Q.листов === 12 && await page.evaluate(() => document.querySelectorAll('.clpg').length === 1 && document.querySelectorAll('.clpg-bar').length === 1), Q);
+  await page.evaluate(() => { pd2Close(); CLDOC.cache = {}; window._giFetch = async () => ({ status: 200, data: { ok: true, pdf: btoa('не PDF'.replace(/[^ -~]/g, 'x')) } }); clDocOpen('d1'); }); await wait(1500);
+  ok('битый файл — честные слова и кнопка «Открыть документ»', /Не получилось показать документ здесь/.test(await text('#cdoc-view')) && /Открыть документ/.test(await text('#cdoc-view')), await text('#cdoc-view')); await look('битый PDF');
+  await page.evaluate(b64 => { pd2Close(); window.__pdf = b64; }, PDF);
   await page.evaluate(() => clNav('board'));
   await page.waitForFunction(() => document.querySelector('#content-cl .prs-deck .prs-cv'), null, { timeout: 15000 }).catch(() => { }); await wait(400);
   const D = await page.evaluate(() => { const c = document.querySelector('.prs-cv').getBoundingClientRect(), bar = document.querySelector('.prs-dbar').getBoundingClientRect(), t = document.querySelector('#m-tabbar').getBoundingClientRect(); return { w: c.width, bar: bar.bottom <= t.top, }; });
