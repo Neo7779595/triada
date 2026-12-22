@@ -271,7 +271,10 @@ const ВСЕГО = ГАЙДЫ.length;                          // материа
       чужое: пробa('zzz'),
       пусто: пробa(''),
       сПараметром: (function(){ history.replaceState(null,'',location.pathname+'#tools?x=1'); return agHashModule(); })(),
-      вызовВходе: /agNav\(agHashModule\(\)/.test(document.documentElement.outerHTML),
+      /* по поведению, а не по тексту исходника: адрес #tools → вход в кабинет открывает «Инструменты» */
+      вызовВходе: (() => { const was = window.agNav, h = location.href; let to = null; window.agNav = m => { to = m; };
+        try { history.replaceState(null, '', location.pathname + '#tools'); enterAgency(); } catch (e) { to = 'ошибка: ' + e.message; }
+        finally { window.agNav = was; history.replaceState(null, '', h); } return to; })(),
     };
     history.replaceState(null, '', location.pathname + был);
     return res;
@@ -283,7 +286,7 @@ const ВСЕГО = ГАЙДЫ.length;                          // материа
   ok('хвост после раздела не мешает', H.сПараметром === 'tools', H.сПараметром);
   ok('хэш убирается после применения', H.инструменты.хэшПосле === '', H.инструменты.хэшПосле);
   ok('чужой хэш не стирается', H.чужое.хэшПосле === '#zzz', H.чужое.хэшПосле);
-  ok('вход в кабинет пользуется разбором хэша', H.вызовВходе);
+  ok('вход в кабинет пользуется разбором хэша: #tools → «Инструменты» (раздел из адреса главнее «Планёрки»)', H.вызовВходе === 'tools', H.вызовВходе);
 
   console.log('[G] порядок из базы фиксирован');
   const O = await page.evaluate(() => {
