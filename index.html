@@ -70289,16 +70289,18 @@ function _sideRefreshBadges(){
      не было прихода — маржу не из чего считать, значка тоже нет (раздел пишет то же). */
   let marginPct=null, mon='';
   try{
-    const X=(typeof _FX==='function')?_FX():null, scoped=(typeof agVisibleProjectIds==='function')&&!!agVisibleProjectIds();
-    if(canSee('finance') && !scoped && X && X.ready && typeof fn2Month==='function'){
+    const X=(typeof _FX==='function')?_FX():null, scoped=(typeof finScoped==='function')?finScoped():true;   /* то же решение, что у самого раздела */
+    const me=(window.tMe&&window.tMe())||{}, permsYet=!(me.role==='member' && !me.permissions);              /* права сотрудника ещё не пришли — не гадаем */
+    if(permsYet && canSee('finance') && !scoped && X && X.ready && typeof fn2Month==='function'){
       const P=_finMonthOff(0), M=fn2Month(X, P, finToday());
       if(M.margin!=null && isFinite(M.margin)){ marginPct=M.margin; mon=(typeof PPD_MONF!=='undefined'&&PPD_MONF[Number(P.from.slice(5,7))-1])||''; }
     }
   }catch(e){}
-  const _tg=(typeof FIN_MARGIN_TARGET!=='undefined')?FIN_MARGIN_TARGET:30;
-  setPct(document.getElementById('ag-fin-ct'), marginPct,
+  const _tg=FIN_MARGIN_TARGET, finEl=document.getElementById('ag-fin-ct');
+  setPct(finEl, marginPct,
     marginPct==null?'':(marginPct<0?'alert-neg':marginPct<_tg?'alert-warn':''),
-    marginPct==null?'':'Маржа '+mon+' по деньгам'+(marginPct<0?' — расходы больше прихода':marginPct<_tg?' — ниже цели '+_tg+'%':''));
+    marginPct==null?'':'Маржа '+mon+' по деньгам — '+(marginPct<0?'−'+Math.abs(marginPct):marginPct)+'%'+(marginPct<0?', расходы больше прихода':marginPct<_tg?', ниже цели '+_tg+'%':''));
+  if(finEl && marginPct!=null && marginPct<-99) finEl.textContent='<−99%';   /* крошечный приход в начале месяца — точное число в подсказке, значок не раздувается */
 
   let healthPct=null;
   try{
@@ -77779,7 +77781,9 @@ window.tLoadFin = async () => {
     console.warn('fin:', (e && e.message) || e);
     window.FINX = { ready: false, accounts: [], ops: [], err: (e && e.message) || String(e) };
   }
-  try { if (typeof _sideRefreshBadges === 'function') _sideRefreshBadges(); } catch (_) {}   // значок маржи «Финансов» считается из этих денег
+  /* значок маржи «Финансов» считается из этих денег. Прямой вызов: обёртки над загрузчиками в меню (_sideRefreshBadges)
+     ставятся раньше, чем этот модуль объявляет загрузчики, и до них не дотягиваются */
+  try { if (typeof _sideRefreshBadges === 'function') _sideRefreshBadges(); } catch (_) {}
 };
 window.tFinSaveAcc = async (row) => {
   const r = Object.assign({}, row), id = r.id; delete r.id;
