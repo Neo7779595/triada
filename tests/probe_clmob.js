@@ -186,6 +186,8 @@ const LOOK = () => {
   await page.setViewportSize({ width: 390, height: 844 }); await wait(400);
   ok('повернули обратно — снова по частям', await page.evaluate(() => document.querySelectorAll('.clm-parts').length === 1 && [...document.querySelectorAll('#ov-smm .smm-rsec')].filter(x => !x.hidden).length === 1));
   await page.evaluate(() => smmClose()); await wait(200);
+  await page.evaluate(() => { const p = CLP.reports[0].payload; window.__rub = p.rubrics; p.rubrics = [{ name: 'Польза', reach: 1000, views: 2000, er: 4, posts: '<img src=x onerror=window.__xss=5>' }]; clOpenReport('m1'); clmReportTo(4); }); await wait(500);
+  ok('разметка в числе постов рубрики не выполняется', await page.evaluate(() => { const r = !window.__xss && !document.querySelector('#smm-rub-grid-sec img') && document.querySelectorAll('.smm-rc3').length === 1; CLP.reports[0].payload.rubrics = window.__rub; smmClose(); return r; }), await text('#smm-rub-grid-sec').catch(() => ''));
   await page.evaluate(() => { CLP.reports[1].payload.baza = '<img src=x onerror=window.__xss=4>'; clOpenReport('f1'); }); await wait(400);
   ok('разметка в цифрах отчёта не выполняется', await page.evaluate(() => !window.__xss && !document.querySelector('#ov-pd2 .rv-grid img')));
   ok('отчёт с выручкой открывается', /412 млн сум/.test(await text('#ov-pd2')) && !/performance/i.test(await text('#ov-pd2')), await text('#ov-pd2')); await look('отчёт с выручкой'); await shot('perf');
