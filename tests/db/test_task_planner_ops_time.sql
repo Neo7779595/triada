@@ -226,8 +226,9 @@ insert into project_tasks (project_id, title, time_spent) values ('e8c00000-0000
 select set_config('request.jwt.claim.sub', '', false);
 update project_tasks set time_spent = 300 where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001';
 select t35('служебная правка времени задачи проекта — как прислали: 300', (select time_spent = 300 from project_tasks where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001'));
-select pg_temp.as_('00000000-0000-0000-0000-00000000e801');
+select pg_temp.as_('00000000-0000-0000-0000-00000000e801'); select set_config('request.jwt.claims', '{"role":"authenticated"}', false);   -- как запрос кабинета
 update project_tasks set time_spent = 900 where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001';
+select set_config('request.jwt.claims', '', false);
 select t35('кабинет без остановки таймера время задачи проекта не прибавляет: остаётся 300', (select time_spent = 300 from project_tasks where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001'),
   (select time_spent::text from project_tasks where title = 'Монтаж ролика' and project_id = 'e8c00000-0000-0000-0000-000000000001'));
 

@@ -8,12 +8,15 @@
 --       time_spent 20 − 4 = 16 ч;
 --   F — перенесена из дел агентства: строка 5 ч без проекта + 3 ч в проекте, time_spent 8 ч → 8 ч (строку дела не трогаем);
 --   G — две строки по 10 ч подряд, но у разных людей → это два отрезка, не урезаем, time_spent 20 ч;
---   резерв: строки 60→16 и 10→6, задачи 65→21 и 20→16. Повторный запуск ничего не меняет.
+--   H — одна и та же строка 4 ч записана дважды (пауза из двух вкладок) → вторая обнуляется, журнал 4 ч, time_spent 4 ч;
+--   резерв: строки 60→16, 10→6 и повтор 4→0, задачи 65→21 и 20→16. Повторный запуск ничего не меняет.
 -- Дальше (база держит правило сама):
 --   строка 60 ч на задачу проекта → 16 ч; две строки 10 + 10 ч одного отрезка одной командой → 10 + 6 ч;
 --   отрезок на чужого человека (не себя и не исполнителя задачи) — отказ; на исполнителя задачи — можно;
 --   таймер шёл 72 ч, кабинет присылает +72 ч → +16 ч; таймер шёл 2 ч, прислано +5 ч → +2 ч;
 --   таймер не останавливали, прислано +5 ч → время не меняется; служебная правка без пользователя — как прислали;
+--   запуск таймера «16 ч назад» или «через 10 минут» (часы устройства) → время старта — часы базы;
+--   отрезок без человека (у задачи нет исполнителя) — можно; та же строка второй раз — отказ;
 --   резерв: аноним и сотрудник не могут ни прочитать, ни записать, ни удалить.
 -- Имя test_tariffs_* — чтобы идти после test_presentations (_results — оттуда).
 begin;
@@ -38,10 +41,12 @@ insert into project_tasks (id, project_id, title, status, time_spent) values
   ('0c000000-0000-0000-0000-0000000000c2', '0b000000-0000-0000-0000-0000000000c1', 'C', 'done', 40*3600),
   ('0c000000-0000-0000-0000-0000000000e1', '0b000000-0000-0000-0000-0000000000c1', 'E', 'done', 20*3600),
   ('0c000000-0000-0000-0000-0000000000f1', '0b000000-0000-0000-0000-0000000000c1', 'F', 'done', 8*3600),
-  ('0c000000-0000-0000-0000-0000000000a7', '0b000000-0000-0000-0000-0000000000c1', 'G', 'done', 20*3600);
+  ('0c000000-0000-0000-0000-0000000000a7', '0b000000-0000-0000-0000-0000000000c1', 'G', 'done', 20*3600),
+  ('0c000000-0000-0000-0000-0000000000a5', '0b000000-0000-0000-0000-0000000000c1', 'H', 'done', 4*3600);
 insert into project_tasks (id, agency_id, title, status, time_spent) values
   ('0c000000-0000-0000-0000-0000000000d1', 'a1000000-0000-0000-0000-0000000000c1', 'D', 'done', 20*3600);
--- журнал «до» — без триггера: так он выглядел в боевой базе
+-- журнал «до»: в боевой базе до миграции нет ни триггера, ни запрета повтора — как и здесь до первого запуска
+drop trigger if exists time_logs_work_cap on time_logs; drop index if exists time_logs_work_once;
 alter table time_logs disable trigger user;
 insert into time_logs (id, project_id, task_id, member_id, kind, seconds, started_at) values
   ('1f000000-0000-0000-0000-0000000000a1', '0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000a1', null, 'work', 3*3600, '2026-12-01 10:00+05'),
@@ -54,7 +59,9 @@ insert into time_logs (id, project_id, task_id, member_id, kind, seconds, starte
   ('1f000000-0000-0000-0000-0000000000f1', null, '0c000000-0000-0000-0000-0000000000f1', null, 'work', 5*3600, '2026-12-04 10:00+05'),
   ('1f000000-0000-0000-0000-0000000000f2', '0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000f1', null, 'work', 3*3600, '2026-12-06 10:00+05'),
   ('1f000000-0000-0000-0000-0000000000a8', '0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000a7', '00000000-0000-0000-0000-0000000000c2', 'work', 10*3600, '2026-12-12 08:00+05'),
-  ('1f000000-0000-0000-0000-0000000000a9', '0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000a7', '00000000-0000-0000-0000-0000000000c3', 'work', 10*3600, '2026-12-12 18:00+05');
+  ('1f000000-0000-0000-0000-0000000000a9', '0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000a7', '00000000-0000-0000-0000-0000000000c3', 'work', 10*3600, '2026-12-12 18:00+05'),
+  ('1f000000-0000-0000-0000-0000000000a5', '0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000a5', '00000000-0000-0000-0000-0000000000c2', 'work', 4*3600, '2026-12-13 10:00+05'),
+  ('1f000000-0000-0000-0000-0000000000a6', '0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000a5', '00000000-0000-0000-0000-0000000000c2', 'work', 4*3600, '2026-12-13 10:00+05');
 alter table time_logs enable trigger user;
 delete from public._bak_task_time_20261222;
 create temp table d0 as select (select time_spent from project_tasks where id = '0c000000-0000-0000-0000-0000000000d1') ts;
@@ -79,9 +86,11 @@ select ttc('F: перенесена из дел агентства — стро�
   pg_temp.h('0c000000-0000-0000-0000-0000000000f1') = 8 and (select seconds from time_logs where id = '1f000000-0000-0000-0000-0000000000f1') = 5*3600);
 select ttc('G: 10 + 10 ч подряд, но у разных людей — два отрезка, не урезаем, 20 ч',
   pg_temp.h('0c000000-0000-0000-0000-0000000000a7') = 20 and (select sum(seconds) from time_logs where task_id = '0c000000-0000-0000-0000-0000000000a7') = 20*3600);
-select ttc('в резерве до и после: строки 60→16 и 10→6, задачи 65→21 и 20→16',
-  (select string_agg(kind || ':' || (val/3600) || '>' || (after/3600), ',' order by kind, val desc) = 'log:60>16,log:10>6,task:65>21,task:20>16' from public._bak_task_time_20261222),
-  (select string_agg(kind || ':' || (val/3600) || '>' || (after/3600), ',' order by kind, val desc) from public._bak_task_time_20261222));
+select ttc('H: повтор строки (две вкладки) обнулён — журнал 4 ч, время задачи 4 ч',
+  (select sum(seconds) = 4*3600 from time_logs where task_id = '0c000000-0000-0000-0000-0000000000a5') and pg_temp.h('0c000000-0000-0000-0000-0000000000a5') = 4);
+select ttc('в резерве до и после: строки 60→16, 10→6 и повтор 4→0, задачи 65→21 и 20→16',
+  (select string_agg(kind || ':' || (val/3600) || '>' || (after/3600), ',' order by kind, val desc, after) = 'log:60>16,log:10>6,log:4>0,task:65>21,task:20>16' from public._bak_task_time_20261222),
+  (select string_agg(kind || ':' || (val/3600) || '>' || (after/3600), ',' order by kind, val desc, after) from public._bak_task_time_20261222));
 select ttc('повторный запуск ничего не меняет',
   not exists (select 1 from r1 join project_tasks t using (id) where t.time_spent is distinct from r1.time_spent)
   and not exists (select 1 from r2 join time_logs l using (id) where l.seconds is distinct from r2.seconds));
@@ -100,9 +109,15 @@ update project_tasks set assignee_id = '00000000-0000-0000-0000-0000000000c2' wh
 set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000000c1');
 select ttc('отрезок на чужого человека (Стажёр — не я и не исполнитель задачи) — отказ',
   pg_temp.err($q$insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) values ('0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c3', 'work', 3600, now())$q$) <> '');
+select ttc('отрезок без человека — можно (часы не приписываются тому, кто нажал паузу)',
+  pg_temp.err($q$insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) values ('0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000b1', null, 'work', 3600, now())$q$) = '');
+select ttc('отрезок на задачу другого проекта — отказ',
+  pg_temp.err($q$insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) values ('0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000d1', null, 'work', 3600, now())$q$) <> '');
 select ttc('отрезок на исполнителя задачи (Мираншах) — можно',
   pg_temp.err($q$insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) values ('0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c2', 'work', 3600, now())$q$) = '',
   pg_temp.err($q$insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) values ('0b000000-0000-0000-0000-0000000000c1', '0c000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c2', 'work', 3600, now())$q$));
+select ttc('та же строка второй раз (пауза из двух вкладок) — отказ',
+  pg_temp.err($q$insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) select project_id, task_id, member_id, kind, seconds, started_at from time_logs where task_id = '0c000000-0000-0000-0000-0000000000b1' and member_id = '00000000-0000-0000-0000-0000000000c2' and seconds = 3600 limit 1$q$) <> '');
 select ttc('резерв: сотрудник не может прочитать', pg_temp.err('select * from public._bak_task_time_20261222') <> '');
 select ttc('резерв: сотрудник не может записать и удалить',
   pg_temp.err($q$insert into public._bak_task_time_20261222 (kind, id, val) values ('x', gen_random_uuid(), 1)$q$) <> ''
@@ -129,6 +144,15 @@ select ttc('таймер не останавливали, прислано +5 ч
 select set_config('request.jwt.claims', '', false); select set_config('request.jwt.claim.sub', '', false);
 update project_tasks set time_spent = 30*3600 where id = '0c000000-0000-0000-0000-0000000000a7';
 select ttc('служебная правка без пользователя — как прислали (30 ч)', pg_temp.h('0c000000-0000-0000-0000-0000000000a7') = 30, pg_temp.h('0c000000-0000-0000-0000-0000000000a7')::text);
+-- старт таймера — по часам базы: ни «16 ч назад», ни «через 10 минут» (часы устройства) не проходят
+select pg_temp.as_('00000000-0000-0000-0000-0000000000c1');
+update project_tasks set status = 'active', timer_started = now() - interval '16 hours' where id = '0c000000-0000-0000-0000-0000000000b1';
+update project_tasks set status = 'active', timer_started = now() + interval '10 minutes' where id = '0c000000-0000-0000-0000-0000000000c2';
+select ttc('таймер запущен «16 ч назад» — время старта по часам базы (сейчас)',
+  (select abs(extract(epoch from (timer_started - now()))) < 2 from project_tasks where id = '0c000000-0000-0000-0000-0000000000b1'));
+select ttc('таймер запущен «через 10 минут» (часы спешат) — время старта по часам базы (сейчас)',
+  (select abs(extract(epoch from (timer_started - now()))) < 2 from project_tasks where id = '0c000000-0000-0000-0000-0000000000c2'));
+select set_config('request.jwt.claims', '', false); select set_config('request.jwt.claim.sub', '', false);
 
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
