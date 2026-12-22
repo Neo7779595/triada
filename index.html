@@ -18838,7 +18838,7 @@ async function doLogin(){
   };
   if(document.body)init(); else document.addEventListener('DOMContentLoaded',init);
 })();
-function logout(){ CAB_INTRO.arm(''); gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
+function logout(){ CAB_INTRO.arm(''); try{ _clDocRelease(); }catch(_){} gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
   kbProj=''; Object.keys(KB_DATA).forEach(function(k){ delete KB_DATA[k]; }); KB_PROJECTS.length=0;   // данные прошлого агентства не должны жить до первой загрузки нового
   if(typeof smmLbReset==='function') smmLbReset(); if(typeof ctReset==='function') ctReset(); if(typeof ntfReset==='function') ntfReset(); window._ntfBooted=false; }catch(_e){} document.getElementById('app').classList.remove('on'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.remove('on'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-dim'); document.documentElement.style.removeProperty('--accent-line'); document.documentElement.style.removeProperty('--accent-ink'); document.getElementById('page-login').classList.remove('hidden'); document.getElementById('lg-login').value=''; document.getElementById('lg-pass').value=''; }
 function soon(w){ toast(w+' — строим следующим шагом'); }
@@ -63709,7 +63709,7 @@ function _pdDocsHTML(p){
       <div class="pdoc-actions">
         <button class="pdoc-act eye${d.client_visible?' on':''}" type="button" title="${d.client_visible?'Клиент видит этот документ в своём кабинете. Нажмите, чтобы скрыть':'Показать документ клиенту в его кабинете — только на просмотр'}" onclick="event.stopPropagation();pdDocShare('${d.id}',${d.client_visible?'false':'true'})">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>${d.client_visible?'':'<path d="M2 2l20 20"/>'}</svg></button>
-        <button class="pdoc-act" type="button" title="${up?'Открыть файл в новой вкладке':'Открыть в Google Документах'}" onclick="event.stopPropagation();${up?`pdDocOpenAny('${_ddJ(d.id)}')`:`pdDocOpen('${_ddJ(d.url)}')`}">
+        <button class="pdoc-act" type="button" title="${up?'Открыть файл':'Открыть в Google Документах'}" onclick="event.stopPropagation();${up?`pdDocOpenAny('${_ddJ(d.id)}')`:`pdDocOpen('${_ddJ(d.url)}')`}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
         <button class="pdoc-act del" type="button" title="Убрать из списка" onclick="event.stopPropagation();pdDocDel('${d.id}')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
@@ -65074,17 +65074,27 @@ async function _pdDocPut(p, file){
 }
 
 /* Открыть документ из карточки проекта. У созданных из шаблона есть ссылка на
-   Google, у загруженных её нет и быть не должно — им подписываем временную. */
+   Google, у загруженных её нет и быть не должно — им подписываем временную.
+   Загруженный файл показываем в окне платформы тем же просмотрщиком, что у клиента:
+   PDF и картинка как есть, Word, Excel и текст — листом, остальное — «Скачать».
+   Раньше ссылка открывалась новой вкладкой: .docx браузер не показывает (пустая
+   вкладка или молча скачанный файл), а вкладку, открытую после ожидания ссылки,
+   браузер ещё и блокирует. */
 async function pdDocOpenAny(id){
   const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null;
   const d=((p&&p._docs)||[]).find(x=>String(x.id)===String(id));
   if(!d) return;
   if(!d.storage_path){ pdDocOpen(d.url); return; }
-  try{
+  return clDocOpen(id, { doc:d, again:'pdDocOpenAny', fetch: async()=>{
     const { data, error } = await SB.storage.from('project-docs').createSignedUrl(d.storage_path, 120);
     if(error) throw error;
-    window.open(data.signedUrl,'_blank','noopener');
-  }catch(e){ toast('Файл недоступен: '+String((e&&e.message)||e)); }
+    const r=await fetch(data.signedUrl);
+    if(!r.ok) throw new Error('Файл не отдался ('+r.status+'). Попробуйте ещё раз.');
+    const blob=await r.blob();
+    const mime=_clMime(d.mime||blob.type)||'application/octet-stream';
+    return { url:URL.createObjectURL(_clTyped(blob,mime)), mime:mime, blob:blob,
+             name:String(d.title||'Файл').replace(/[\\/:*?"<>|]/g,'-')+'.'+_clExt(mime) };
+  } });
 }
 window.pdDocUpload=pdDocUpload; window.pdDocOpenAny=pdDocOpenAny;
 
@@ -66631,6 +66641,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;margin:0;font:13px/1.65 ui-monospa
 
 function _clDocPage(body){
   return '<!doctype html><html lang="ru"><head><meta charset="utf-8">'
+    + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:">'   /* внешние картинки и стили выдали бы адрес читающего */
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<style>'+_CL_PAPER+'</style></head><body>'+body+'</body></html>';
 }
@@ -66758,6 +66769,10 @@ function renderClBoard(){
 
 /* Собранный PDF держим в памяти вкладки: повторное открытие мгновенное.
    Ссылки не копим — старый blob отзываем, иначе браузер держит память. */
+/* Файл показываем по типу, который выбрали мы (из базы, через _clMime), а не по тому, что прислало хранилище:
+   тип объекта задаёт загрузивший, и HTML или SVG «под видом PDF» в рамке с адреса кабинета выполнил бы свой код
+   в чужой сессии. Переупакованный blob с типом PDF откроется как сломанный PDF, а не как страница. */
+function _clTyped(blob, mime){ try{ return new Blob([blob], { type: mime||'application/octet-stream' }); }catch(_e){ return blob; } }
 function _clDocRelease(){ const c=CLDOC.cache; Object.keys(c).forEach(k=>{ try{ URL.revokeObjectURL(c[k].url); }catch(_e){} }); CLDOC.cache={}; }
 
 function _clDocShell(d){
@@ -66789,9 +66804,12 @@ function _clDocShell(d){
   </div>`;
 }
 
-async function clDocOpen(id){
-  const P=window.CLP; if(!P) return;
-  const d=(P.documents||[]).find(x=>String(x.id)===String(id)); if(!d) return;
+/* src — открытие из кабинета агентства: свой документ и свой способ достать файл (там нет функции doc-file,
+   агентство само подписывает ссылку в хранилище). Показ, окно и кнопки — общие. */
+async function clDocOpen(id, src){
+  const P=window.CLP; if(!src && !P) return;
+  const d=src ? src.doc : (P.documents||[]).find(x=>String(x.id)===String(id)); if(!d) return;
+  const again=(src&&src.again)||'clDocOpen';
   /* Метка «что открыто сейчас» вместо флага занятости: если человек закрыл окно
      или выбрал другой документ, поздний ответ просто не попадёт на экран. */
   CLDOC.open=id;
@@ -66799,12 +66817,16 @@ async function clDocOpen(id){
 
   /* Загруженный файл и собранный документ приходят разными путями, но клиенту
      об этом знать незачем: окно, кнопка и поведение одни и те же. */
-  const own=!!d.mime;
+  const own=!!d.mime || !!src;                       /* у агентства — всегда загруженный файл (собранные идут в Google) */
   const show=(html)=>{ const v=document.getElementById('cdoc-view'); if(v) v.innerHTML=html; };
-  const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="clDocOpen('${id}')">Попробовать снова</button></div>`:''}</div>`);
+  const fail=(msg,retry)=>show(`<div class="cdoc-note">${escH(msg)}${retry?`<div style="margin-top:16px"><button class="btn-add" onclick="${again}('${_ddJ(id)}')">Попробовать снова</button></div>`:''}</div>`);
 
   try{
     let hit=CLDOC.cache[id];
+    if(!hit && src){
+      hit = await Promise.race([ src.fetch(), new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), 60000)) ]);
+      CLDOC.cache[id]=hit;
+    }
     if(!hit){
       /* Ждём не бесконечно: если сервер задумался, честно скажем об этом,
          а не оставим человека смотреть на скелет документа. */
@@ -66827,7 +66849,7 @@ async function clDocOpen(id){
         const mime=_clMime(data.mime||d.mime||blob.type)||'application/octet-stream';
         /* Держим и сам файл: разбор идёт из него, а не из адреса. Память он
            всё равно занимает — за него держится созданная ссылка. */
-        hit={ url:URL.createObjectURL(blob), mime:mime, blob:blob,
+        hit={ url:URL.createObjectURL(_clTyped(blob,mime)), mime:mime, blob:blob,
               name:String(d.title||'Файл').replace(/[\\/:*?"<>|]/g,'-')+'.'+_clExt(mime) };
       }else{
         if(!data || data.ok===false || !data.pdf){ fail((data&&(data.error||data.message))||'Не удалось получить документ.',true); return; }

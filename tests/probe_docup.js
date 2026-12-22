@@ -60,7 +60,7 @@ const SETUP = ({ DOCS, BYTES }) => {
   document.getElementById('page-login').classList.add('hidden');
   document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
   const cl = document.getElementById('app-cl'); if (cl) cl.classList.add('on');
-  window.CLP = { id: 'p1', name: 'TRIA SMART CORP', documents: DOCS.slice() };
+  window.CLP = { id: 'p1', name: 'DeTroyd Smart', documents: DOCS.slice() };
 
   window.__blob = (id) => {
     const d = (window.CLP.documents || []).find(x => String(x.id) === String(id)) || {};
@@ -130,8 +130,9 @@ const installView = p => p.evaluate(s => { window.__VIEW = eval('(' + s + ')'); 
   /* Разборщики форматов кладём на страницу заранее — теми же файлами, что
      приходят с CDN. Проба не должна зависеть от сети, а проверять надо на
      настоящей библиотеке: подделка проверила бы только наш переходник. */
-  await page.addScriptTag({ path: FX + 'mammoth.browser.min.js' });
-  await page.addScriptTag({ path: FX + 'xlsx.full.min.js' });
+  /* те же версии, что грузит кабинет (_CL_LIB), — из зависимостей тестов, с их лицензиями */
+  await page.addScriptTag({ path: require.resolve('mammoth/mammoth.browser.min.js') });
+  await page.addScriptTag({ path: require.resolve('xlsx/dist/xlsx.full.min.js') });
   await page.evaluate(SETUP, { DOCS, BYTES });
   await installView(page);
 
@@ -321,7 +322,7 @@ const installView = p => p.evaluate(s => { window.__VIEW = eval('(' + s + ')'); 
     window.agCanDocs = () => true; window.agIsOwner = () => true;
     window.__me = { id: 'u1', role: 'agency_owner', agency_id: 'AG' }; window.tMe = () => window.__me;
     PDOC.tpl = [{ id: 't1', kind: 'contract', name: 'Договор', sort: 1 }];
-    const p = { id: 'p1', name: 'TRIA', _docs: [
+    const p = { id: 'p1', name: 'DeTroyd Smart', _docs: [
       { id: 'd1', kind: 'contract', number: '01', title: 'Договор', url: 'https://docs.google.com/x', created_at: '2026-07-01T10:00:00Z', client_visible: true, storage_path: null, mime: null, size_bytes: null },
       { id: 'd4', kind: 'upload', number: null, title: 'Смета', url: null, created_at: '2026-07-12T10:00:00Z', client_visible: false, storage_path: 'AG/p1/1_x.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size_bytes: 1258291 },
     ] };
@@ -343,6 +344,51 @@ const installView = p => p.evaluate(s => { window.__VIEW = eval('(' + s + ')'); 
   ok('вместо пустого номера у файла показан вес', /1[.,]2 МБ/.test(G.сведения[1]), G.сведения);
   ok('и он назван файлом, а не документом', /^Файл/.test(G.сведения[1]), G.сведения);
   ok('у собранного документа номер остался', /№ 01/.test(G.сведения[0]), G.сведения);
+
+  /* Владелец загрузил договор в Word и нажал на карточку. Было: ссылка на файл открывалась новой вкладкой —
+     .docx браузер не показывает (вкладка пустая или файл просто скачивается), а вкладка, открытая после ожидания
+     ссылки, ещё и блокируется. Стало: тот же просмотрщик, что у клиента, — окно платформы, Word листом. */
+  console.log('\n[J2] в агентстве загруженный файл открывается в окне платформы');
+  const AG = await page.evaluate(async ({ BYTES }) => {
+    window.__opened = []; const _wo = window.open, _wf = window.fetch, _sb = Object.getOwnPropertyDescriptor(window, 'SB');
+    window.open = (u) => { window.__opened.push(String(u)); return null; };
+    const mk = (id, mime) => { const bin = atob(BYTES[id]), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); return new Blob([arr], { type: mime }); };
+    window.__signed = [];
+    const fake = { storage: { from: (bk) => ({ createSignedUrl: async (path) => { window.__signed.push(bk + ':' + path); return { data: { signedUrl: 'https://signed.example/' + path.split('/').pop().split('.')[0] }, error: null }; } }) } };
+    Object.defineProperty(window, 'SB', { get: () => fake, set: () => {}, configurable: true });
+    window.fetch = async (u) => { const k = String(u).split('/').pop(); return { ok: true, status: 200, blob: async () => k === 'w5' ? mk('d5', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') : mk('d4', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') }; };
+    PROJECTS = [{ id: 'p1', name: 'DeTroyd Smart', _docs: [
+      { id: 'a5', kind: 'upload', number: null, title: 'Договор_оказания_услуг', url: null, created_at: '2026-12-22T01:44:54Z', client_visible: false, storage_path: 'AG/p1/w5.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size_bytes: 13567 },
+      { id: 'a4', kind: 'upload', number: null, title: 'Смета', url: null, created_at: '2026-12-21T10:00:00Z', client_visible: false, storage_path: 'AG/p1/x4.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size_bytes: 5545 }] }];
+    window.PROJECTS = PROJECTS; window.pdIdx = 0; try { pdIdx = 0; } catch (_) {}
+    CLDOC.cache = {};
+    await pdDocOpenAny('a5'); await new Promise(t => setTimeout(t, 900));
+    const word = window.__VIEW ? (document.getElementById('cdoc-view') ? window.__VIEW() : null) : null;
+    const head = (document.querySelector('.cdocv-t') || {}).textContent || '';
+    await pdDocOpenAny('a4'); await new Promise(t => setTimeout(t, 900));
+    const sheet = document.getElementById('cdoc-view') ? window.__VIEW() : null;
+    if (typeof pd2Close === 'function') pd2Close();
+    /* Файл с типом text/html в хранилище, а в базе он «PDF». Тип объекта задаёт загрузивший — показывать по нему
+       значит дать его коду работать с адреса кабинета. Ожидаем: код не выполнился ни у агентства, ни у клиента. */
+    const evil = () => new Blob(['<script>parent.__x=(parent.__x||0)+1<\/script><img src=x onerror="parent.__x=(parent.__x||0)+1">'], { type: 'text/html' });
+    window.__x = undefined; window.fetch = async () => ({ ok: true, status: 200, blob: async () => evil() });
+    PROJECTS[0]._docs.push({ id: 'a9', kind: 'upload', title: 'Скан', url: null, created_at: '2026-12-22T01:00:00Z', client_visible: true, storage_path: 'AG/p1/e9.pdf', mime: 'application/pdf', size_bytes: 100 });
+    CLDOC.cache = {}; await pdDocOpenAny('a9'); await new Promise(t => setTimeout(t, 900));
+    const agX = window.__x; if (typeof pd2Close === 'function') pd2Close();
+    window.CLP.documents.push({ id: 'c9', kind: 'upload', number: null, title: 'Скан', created_at: '2026-12-22T01:00:00Z', mime: 'application/pdf' });
+    CLDOC.cache = {}; await clDocOpen('c9'); await new Promise(t => setTimeout(t, 900));
+    const clX = window.__x; if (typeof pd2Close === 'function') pd2Close();
+    window.CLP.documents = window.CLP.documents.filter(x => x.id !== 'c9'); CLDOC.cache = {};
+    window.open = _wo; window.fetch = _wf; if (_sb) Object.defineProperty(window, 'SB', _sb); else delete window.SB;
+    return { opened: window.__opened, signed: window.__signed, word, sheet, head: head.replace(/\s+/g, ' ').trim(), agX, clX };
+  }, { BYTES });
+  ok('файл не уходит в новую вкладку — открывается окно платформы', AG.opened.length === 0 && !!AG.word, AG.opened);
+  ok('ссылку подписываем в закрытом хранилище документов, на этот файл', AG.signed[0] === 'project-docs:AG/p1/w5.docx', AG.signed);
+  ok('договор в Word показан листом с текстом из файла', !!AG.word && AG.word.чтение === true && /ДОГОВОР № 14/.test(AG.word.лист), AG.word && AG.word.текст);
+  ok('в шапке окна — название файла', /Договор_оказания_услуг/.test(AG.head), AG.head);
+  ok('файл «PDF», который хранилище отдаёт как HTML со скриптом, у агентства код не выполняет', AG.agX === undefined, AG.agX);
+  ok('и у клиента — тоже', AG.clX === undefined, AG.clX);
+  ok('таблица Excel тоже открывается листом, со всеми листами', !!AG.sheet && AG.sheet.чтение === true && /Второй лист/.test(AG.sheet.лист), AG.sheet && AG.sheet.текст);
   ok('подсказка карточки не обещает Google там, где его нет',
     !/Google/.test(G.подсказки[1] || '') && /Google/.test(G.подсказки[0] || ''), G.подсказки);
   ok('подпись под списком объясняет оба хранилища',
