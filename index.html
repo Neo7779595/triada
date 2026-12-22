@@ -11,14 +11,17 @@
    (localStorage 'dt-theme'); ?theme=light|dark в адресе — сохранить и открыть
    так (ссылка для проверки), сам параметр из адреса убираем. */
 (function(){
-  var t='dark';
+  /* ключ 'dt-theme' и цвета строки браузера — те же, что TH_KEY/TH_META в блоке
+     «Тема оформления»: менять в двух местах */
+  var t='dark', q=null;
+  try{ var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark') t=v; }catch(_e){}
   try{
-    var q=/[?&]theme=(light|dark)(?:&|$)/.exec(location.search);
-    if(q){ localStorage.setItem('dt-theme',q[1]);
-      var u=location.search.replace(/([?&])theme=(?:light|dark)(&|$)/,function(_,a,b){return b?a:'';}).replace(/[?&]$/,'');
+    q=/[?&]theme=(light|dark)(?:&|$)/.exec(location.search);
+    if(q){ t=q[1];
+      var u=location.search.replace(/([?&])theme=(?:light|dark)(&|$)/g,function(_,a,b){return b?a:'';}).replace(/[?&]$/,'');
       history.replaceState(history.state,'',location.pathname+u+location.hash); }
-    var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark') t=v;
   }catch(_e){}
+  if(q){ try{ localStorage.setItem('dt-theme',t); }catch(_e){} }   /* хранилище запрещено — тема всё равно включится на этот заход */
   document.documentElement.setAttribute('data-theme',t);
   var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',t==='light'?'#F5F4F0':'#0A0B0D');
 })();
@@ -176,12 +179,13 @@
      выпадающие списки) и каналы цветов «без прозрачности» — из них модули
      собирают полупрозрачные оттенки: rgb(var(--fg-rgb) / .05) — лёгкая
      подсветка поверх фона в любой теме, rgb(var(--sh-rgb) / calc(.5 * var(--sh-k)))
-     — тень и затемнение (в светлой теме тени мягче). */
+     — тень и затемнение (в светлой теме тени мягче). --cs — схема полей с
+     календарём и выпадающим списком; у корня схемы нет намеренно: остальные
+     системные элементы кабинет рисует сам, и тёмная тема не должна меняться. */
   --cs:dark;
   --fg-rgb:255 255 255; --sh-rgb:0 0 0; --sh-k:1;
   --accent-rgb:55 230 200; --pos-rgb:67 216 140; --neg-rgb:240 120 92; --warn-rgb:227 181 103; --violet-rgb:138 143 255;
   --tip-bg:#1C212A; --tip-txt:#EAECEF;
-  color-scheme:var(--cs);
 }
 /* ═══ Светлая тема · «Фарфор» ═══
    Те же роли, другие значения. Тёплый светлый фон и белые карточки; фирменная
@@ -205,6 +209,7 @@ html[data-theme="light"]{
   --sh-1:0 1px 2px rgba(28,25,20,.06); --sh-2:0 10px 28px -14px rgba(28,25,20,.22); --sh-3:0 28px 70px -24px rgba(28,25,20,.32);
   --cs:light;
   --fg-rgb:28 25 20; --sh-rgb:28 25 20; --sh-k:.45;
+  /* --warn-rgb — канал заливок и рамок (янтарный); для текста — только var(--warn) */
   --accent-rgb:7 106 90; --pos-rgb:16 107 62; --neg-rgb:169 56 31; --warn-rgb:196 140 40; --violet-rgb:77 81 194;
   --tip-bg:#23252A; --tip-txt:#F3F3F1;
 }
@@ -18778,7 +18783,7 @@ body.m-lock{overflow:hidden}
    устройстве. Другие вкладки подхватывают выбор сами (событие storage).
    Кто рисует цвета скриптом (графики на canvas), слушает событие
    'themechange' на document и перерисовывается. */
-const TH_KEY='dt-theme', TH_META={dark:'#0A0B0D',light:'#F5F4F0'};
+const TH_KEY='dt-theme', TH_META={dark:'#0A0B0D',light:'#F5F4F0'};   // те же, что в скрипте в <head>: менять в двух местах
 function thGet(){ return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'; }
 function thApply(t){
   t=t==='light'?'light':'dark'; if(thGet()===t) return;

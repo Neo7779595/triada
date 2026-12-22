@@ -39,14 +39,16 @@ const URL = 'http://127.0.0.1:8897/index.html';
   console.log('[1] по умолчанию — тёмная, как сейчас у всех');
   await page.goto(URL, { waitUntil: 'load' });
   const D = await look(page);
-  ok('без выбора тема тёмная: фон #0A0B0D, текст #EAECEF, схема браузера тёмная', D.th === 'dark' && D.body === 'rgb(10, 11, 13)' && D.txt === 'rgb(234, 236, 239)' && D.scheme === 'dark', D);
+  ok('без выбора тема тёмная: фон #0A0B0D, текст #EAECEF; схема документа прежняя (normal) — системные кнопки и поля не перекрашены', D.th === 'dark' && D.body === 'rgb(10, 11, 13)' && D.txt === 'rgb(234, 236, 239)' && D.scheme === 'normal', D);
+  const DF = await page.evaluate(() => { const r = {}; for (const c of ['sch-inp', 'dinp', 'prs-dsel']) { const e = document.createElement(c === 'prs-dsel' ? 'select' : 'input'); e.className = c; document.body.appendChild(e); r[c] = getComputedStyle(e).colorScheme; e.remove(); } return r; });
+  ok('поля с календарём и списком в тёмной теме — тёмные, как были', Object.values(DF).every(x => x === 'dark'), DF);
   ok('цвет строки браузера тёмный (#0A0B0D)', D.meta === '#0A0B0D', D.meta);
 
   console.log('[2] ссылка ?theme=light — светлая с первого кадра');
   await page.goto(URL + '?theme=light#x', { waitUntil: 'load' });
   const L = await look(page);
   ok('тема светлая уже к первому <style> — страница не мигает тёмной', L.atStyle === 'light', L.atStyle);
-  ok('фон страницы #F5F4F0, текст #17181B, схема браузера светлая', L.th === 'light' && L.body === 'rgb(245, 244, 240)' && L.txt === 'rgb(23, 24, 27)' && L.scheme === 'light', L);
+  ok('фон страницы #F5F4F0, текст #17181B', L.th === 'light' && L.body === 'rgb(245, 244, 240)' && L.txt === 'rgb(23, 24, 27)', L);
   ok('цвет строки браузера светлый (#F5F4F0)', L.meta === '#F5F4F0', L.meta);
   ok('выбор запомнен, параметр из адреса убран, якорь остался', L.stored === 'light' && L.url === '' && (await page.evaluate(() => location.hash)) === '#x', [L.stored, L.url]);
   /* значения — из утверждённого макета «Фарфор» */
@@ -67,6 +69,14 @@ const URL = 'http://127.0.0.1:8897/index.html';
       if (t !== '--txt-2' && t !== '--txt-3') m = Math.min(m, cr(c, mix(c, rgb(v('--bg-1')), .10)));
       out[t] = Math.round(m * 100) / 100; } return out; });
   ok('каждый цвет текста ≥ 4,5:1 к карточке, фону, подложкам, меню и своей заливке 10%', Object.values(CR).every(x => x >= 4.5), CR);
+
+  /* соседние параметры адреса остаются */
+  const Q = {};
+  for (const [q, want] of [['?a=1&theme=light&b=2', '?a=1&b=2'], ['?theme=light&a=1', '?a=1'], ['?a=1&theme=dark', '?a=1']]) {
+    await page.goto(URL + q, { waitUntil: 'load' }); Q[q] = [await page.evaluate(() => location.search), await page.evaluate(() => thGet())]; Q[q].push(Q[q][0] === want); }
+  ok('из адреса убирается только theme=…, остальные параметры на месте', Object.values(Q).every(x => x[2]), Q);
+  ok('?…&theme=dark включает тёмную', Q['?a=1&theme=dark'][1] === 'dark', Q);
+  await page.goto(URL + '?theme=light', { waitUntil: 'load' });
 
   console.log('[3] поля даты и выбора — в схеме темы');
   const F = await page.evaluate(() => { const r = {}; for (const c of ['sch-inp', 'dinp', 'prs-dsel']) { const e = document.createElement(c === 'prs-dsel' ? 'select' : 'input'); e.className = c; document.body.appendChild(e); r[c] = getComputedStyle(e).colorScheme; e.remove(); } return r; });
