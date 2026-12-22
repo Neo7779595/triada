@@ -73857,7 +73857,8 @@ window.tLoadCycles = async () => {
   const _wstg={}; _rtasks.forEach(t=>{ const v=_workEl(t); if(v<=0)return; const nm=_stNm[t.stage_id]||'Без этапа'; (_wstg[nm]||(_wstg[nm]={name:nm,total:0,count:0})); _wstg[nm].total+=v; _wstg[nm].count++; });
   const workStages=Object.values(_wstg).map(x=>({name:x.name,total:x.total,count:x.count,avg:Math.round(x.total/x.count),share:workTotalSec?Math.round(100*x.total/workTotalSec):0})).sort((a,b)=>b.total-a.total);
   const workTopTasks=_rtasks.map(t=>({title:t.title||'Задача',sec:_workEl(t),segs:_workSegs(t),stage:_stNm[t.stage_id]||'—',project:nameById[t.project_id]||'',pid:t.project_id||null,tid:t.id||null,sid:t.stage_id||null,done:t.status==='done',date:_evDate(t),asg:t.assignee_id})).filter(x=>x.sec>0).sort((a,b)=>b.sec-a.sec);
-  const _wasg={}; _rtasks.forEach(t=>{ const v=_workEl(t); if(v<=0)return; const aid=t.assignee_id||'__none'; (_wasg[aid]||(_wasg[aid]={id:aid,total:0,count:0})); _wasg[aid].total+=v; _wasg[aid].count++; });
+  /* кто сколько работал — по отрезкам: время тому, кто вёл таймер; задача считается у каждого, кто над ней работал */
+  const _wasg={}; _rtasks.forEach(t=>{ const seen={}; _workSegs(t).forEach(x=>{ const aid=x.who||'__none'; (_wasg[aid]||(_wasg[aid]={id:aid,total:0,count:0})); _wasg[aid].total+=x.sec; if(!seen[aid]){ seen[aid]=1; _wasg[aid].count++; } }); });
   const _tmName=(id)=>{ if(id==='__none')return 'Не назначен';
     const _all=[].concat((typeof TEAM!=='undefined'?TEAM:[]),(typeof TEAM_ARCHIVED!=='undefined'?TEAM_ARCHIVED:[]));
     const m=_all.find(x=>String(x._id)===String(id)); return m?m.name:'—'; };
