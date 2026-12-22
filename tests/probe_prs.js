@@ -863,6 +863,32 @@ const SNAP = () => {
     && !/select\('id,name[^']*client_views/.test(loader));
   ok('и каждый из них обёрнут: ошибка не роняет кабинет', /_safe\(SB\.from\('project_presentations'\)/.test(loader) && /_safe\(SB\.from\('client_projects'\)\.select\('client_views'\)/.test(loader));
 
+  /* Два переключателя в шапке вкладки — разные вещи: слева «что смотрю я», справа «что видит клиент».
+     Было: выбор справа перещёлкивал и левый (агентство смотрело доску — выбрали клиенту PDF — экран сам ушёл на PDF,
+     бегунок левого переключателя ехал). Стало: каждый двигается только от своей кнопки. */
+  console.log('\n[T] переключатели независимы');
+  const SW = async (tab, left, right) => {
+    await AGENCY(page, { clv: {}, boardVisible: true, tab });
+    return page.evaluate(async ({ tab, left, right }) => {
+      const sec = tab === 'smm' ? 'smm' : 'strategy';
+      document.querySelector('#pd-body .prs-sub button[data-k="' + left + '"]').click();
+      await new Promise(r => setTimeout(r, 600));
+      const th = () => { const t = document.querySelector('#pd-body .prs-sub .segm-thumb'); return t ? t.style.transform : ''; };
+      const on = () => [...document.querySelectorAll('#pd-body .prs-sub button.on')].map(e => e.dataset.k).join();
+      const before = { on: on(), th: th() };
+      let moved = false; const t = document.querySelector('#pd-body .prs-sub .segm-thumb');
+      document.querySelector('#pd-body .prs-cl button[data-k="' + right + '"]').click();
+      for (let i = 0; i < 12; i++){ await new Promise(r => setTimeout(r, 40)); if (th() !== before.th) moved = true; }
+      return { before, after: { on: on(), th: th() }, moved, cl: [...document.querySelectorAll('#pd-body .prs-cl button.on')].map(e => e.dataset.k).join(), sub: PRS_SUB['p1:' + sec] };
+    }, { tab, left, right });
+  };
+  let T = await SW('board', 'miro', 'pdf');
+  ok('«Стратегия»: смотрю доску, клиенту выбрал PDF — у меня по-прежнему доска, левый бегунок не сдвинулся', T.cl === 'pdf' && T.after.on === 'miro' && !T.moved && T.after.th === T.before.th, T);
+  T = await SW('board', 'pdf', 'miro');
+  ok('«Стратегия»: смотрю PDF, клиенту выбрал доску — у меня по-прежнему PDF', T.cl === 'miro' && T.after.on === 'pdf' && !T.moved, T);
+  T = await SW('smm', 'report', 'pdf');
+  ok('«SMM отчёт»: смотрю отчёты платформы, клиенту выбрал PDF — у меня по-прежнему отчёты платформы, бегунок на месте', T.cl === 'pdf' && T.after.on === 'report' && !T.moved, T);
+
   ok('ни одна разметка из названий не исполнилась', await page.evaluate(() => !window.__xss));
   ok('без ошибок на странице', errs.length === 0, errs);
   await b.close();

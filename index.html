@@ -23194,7 +23194,9 @@ function segmSyncAll(){ try{ document.querySelectorAll('.segm').forEach(function
     return false;
   };
   function go(){
-    try{ new MutationObserver(function(muts){ for(var i=0;i<muts.length;i++){ if(rel(muts[i])){ kick(); return; } } }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']}); }catch(_e){}
+    /* Переключатель перерисовали — бегунок ставим сразу, до отрисовки кадра (наблюдатель срабатывает раньше неё).
+       Через requestAnimationFrame новый переключатель кадр стоял без бегунка: соседний мигал, хотя нажимали другой. */
+    try{ new MutationObserver(function(muts){ for(var i=0;i<muts.length;i++){ if(rel(muts[i])){ segmSyncAll(); return; } } }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']}); }catch(_e){}
     window.addEventListener('resize',kick); kick(); setTimeout(kick,250);
   }
   if(document.body)go(); else document.addEventListener('DOMContentLoaded',go);
@@ -64071,6 +64073,7 @@ async function prsSetMode(sec, mode){
      закрытой доске видно как PDF): тогда записываем, иначе ничего не делаем. */
   if(PRS_BUSY[sec] || (prsEff(p, sec)===mode && prsMode(p, sec)===mode)) return;
   if(!(window.LIVE && window.SB)){ toast('Работает только в онлайн-режиме'); return; }
+  prsSubOf(p, sec);   /* вид агентства запоминаем до смены режима — дальше он меняется только своей кнопкой */
   PRS_BUSY[sec] = 1; prsRerender(p);
   try{
     const isStrat = sec==='strategy';
@@ -64095,7 +64098,8 @@ async function prsSetMode(sec, mode){
       }catch(_){}
       if(!!(p._miro && p._miro.client_visible)!==board) toast('Режим сохранён, но доступ к самой доске Miro изменить не удалось');
     }
-    PRS_SUB[p.id + ':' + sec] = prsPdfOn(mode) ? 'pdf' : (mode==='none' ? (PRS_SUB[p.id + ':' + sec] || PRS_SEC[sec].subs[0][0]) : PRS_SEC[sec].subs[0][0]);
+    /* Что смотрит агентство (левый переключатель), здесь не трогаем: выбор «что видит клиент» двигает только свой.
+       Раньше вид агентства перещёлкивался вслед за режимом клиента — бегунок соседнего переключателя ехал сам. */
     const none = prsPdfOn(mode) && !prsOf(p, sec).some(x => x.client_visible);
     toast(PRS_MODE_MSG[sec][mode] + (none ? ' — отметьте файлы «Клиенту»' : ''));
   }catch(e){ toast('Не удалось сохранить: ' + String((e && e.message) || e)); }
