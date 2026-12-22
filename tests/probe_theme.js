@@ -9,6 +9,9 @@
    — смена темы пускает плавную перекраску сотен элементов (рывок) и не сообщает
      графикам, что пора перерисоваться;
    — бумажные документы (PDF паспорта проекта) перекрашиваются вместе с темой;
+   — переключатель не находится: кнопка в шапке кабинета агентства, клиента,
+     основателя и на экране входа, «Оформление» в профиле, выбор в листе профиля
+     на телефоне; «как в системе» не следует за настройкой устройства;
    — где-то в кабинете остался текст, нечитаемый на светлом (ниже 4,5:1 по WCAG,
      для крупного — 3:1), или тёмный «остров» от тёмной темы: разделы, вкладки
      карточки проекта и финансов, окна и телефон проверяются целиком;
@@ -198,6 +201,46 @@ const URL = 'http://127.0.0.1:8897/index.html';
     await page.evaluate(m => { try { clNav(m); } catch (e) {} }, m); await page.waitForTimeout(500);
     const r = await page.evaluate(auditDom, {}); if (r.text.length || r.islands.length) CA[m] = r.text.map(x => x.ratio + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»').concat(r.islands.map(x => 'остров ' + x.el)).slice(0, 4); }
   ok('клиентский кабинет: 8 разделов без нечитаемого текста и тёмных островов', Object.keys(CA).length === 0, CA);
+
+  console.log('[11] переключатель темы');
+  const sw = await ctx.newPage(); sw.on('pageerror', e => errs.push(String(e).slice(0, 160)));
+  await sw.goto(URL + '?theme=dark', { waitUntil: 'load' });
+  const B0 = await sw.evaluate(() => [...document.querySelectorAll('[data-th-btn]')].map(b => ({ in: (b.closest('#app,#app-ag,#app-cl,#page-login') || {}).id, p: b.getAttribute('aria-pressed'), l: b.getAttribute('aria-label') })));
+  ok('кнопка темы есть в шапке кабинета агентства, клиента, основателя и на экране входа', ['app', 'app-ag', 'app-cl', 'page-login'].every(id => B0.some(b => b.in === id)), B0);
+  ok('на тёмной кнопка предлагает светлую (aria-pressed=false, «Включить светлую тему»)', B0.every(b => b.p === 'false' && b.l === 'Включить светлую тему'), B0);
+  await sw.click('#page-login [data-th-btn]'); await sw.waitForTimeout(150);
+  const B1 = await sw.evaluate(() => ({ th: thGet(), st: localStorage.getItem('dt-theme'), sb: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
+    btn: [...document.querySelectorAll('[data-th-btn]')].map(b => b.getAttribute('aria-pressed') + '|' + b.getAttribute('aria-label')) }));
+  ok('нажатие на экране входа — светлая, выбор запомнен, все кнопки предлагают тёмную', B1.th === 'light' && B1.st === 'light' && B1.btn.every(x => x === 'true|Включить тёмную тему'), B1);
+  ok('на светлой строка состояния iPhone — тёмным текстом (default), на тёмной — black-translucent', B1.sb === 'default' && (await sw.evaluate(() => { thToggle(); return document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content + '|' + thGet(); })) === 'black-translucent|dark');
+  /* «как в системе» — следует за устройством и меняется вместе с ним */
+  await sw.emulateMedia({ colorScheme: 'light' }); await sw.evaluate(() => thSet('auto')); await sw.waitForTimeout(100);
+  const A1 = await sw.evaluate(() => thGet()); await sw.emulateMedia({ colorScheme: 'dark' }); await sw.waitForTimeout(200);
+  const A2 = await sw.evaluate(() => thGet());
+  await sw.reload({ waitUntil: 'load' }); const A3 = await sw.evaluate(() => [thGet(), localStorage.getItem('dt-theme'), window.__thAtStyle]);
+  await sw.emulateMedia({ colorScheme: 'light' }); await sw.reload({ waitUntil: 'load' }); const A4 = await sw.evaluate(() => [thGet(), window.__thAtStyle]);
+  ok('«как в системе»: светлая при светлой системе, тёмная — когда система стала тёмной, без перезагрузки', A1 === 'light' && A2 === 'dark', [A1, A2]);
+  ok('«как в системе» сохраняется и с первого кадра берёт тему устройства', A3[0] === 'dark' && A3[1] === 'auto' && A3[2] === 'dark' && A4[0] === 'light' && A4[1] === 'light', [A3, A4]);
+  /* профиль: раздел «Оформление» */
+  await sw.evaluate(() => thSet('dark'));
+  await sw.evaluate(setup, { projects: 2, tasks: 1, ops: 10 });
+  await sw.evaluate(() => { document.getElementById('page-login').classList.add('hidden'); return window.tLoadAll('agency_owner'); });
+  await sw.evaluate(() => { myProfileOpen(); pm3Go('th'); }); await sw.waitForTimeout(600);
+  const P0 = await sw.evaluate(() => [...document.querySelectorAll('#ov-pd2 [data-th-opt]')].map(b => b.getAttribute('data-th-opt') + (b.getAttribute('aria-checked') === 'true' ? '*' : '')));
+  ok('в профиле «Оформление»: Тёмная (выбрана), Светлая, Как в системе', P0.join() === 'dark*,light,auto', P0);
+  await sw.click('#ov-pd2 [data-th-opt="light"]'); await sw.waitForTimeout(200);
+  const P1 = await sw.evaluate(() => [thGet(), [...document.querySelectorAll('#ov-pd2 [data-th-opt]')].map(b => b.getAttribute('aria-checked')).join()]);
+  ok('выбор «Светлая» в профиле — тема светлая, отмечен именно он', P1[0] === 'light' && P1[1] === 'false,true,false', P1);
+  const PA = await sw.evaluate(auditDom, {});
+  ok('раздел «Оформление» в светлой теме читаем', PA.text.length === 0, PA.text.slice(0, 3));
+  await sw.evaluate(() => pd2Close());
+  /* телефон: лист профиля */
+  await sw.setViewportSize({ width: 390, height: 844 }); await sw.evaluate(() => mProfileSheet()); await sw.waitForTimeout(500);
+  const M0 = await sw.evaluate(() => [...document.querySelectorAll('#m-prof [data-th-opt]')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')));
+  ok('в листе профиля на телефоне: Тёмная · Светлая* · Как в системе', M0.join() === 'Тёмная,Светлая*,Как в системе', M0);
+  await sw.click('#m-prof [data-th-opt="dark"]'); await sw.waitForTimeout(200);
+  ok('выбор «Тёмная» на телефоне — тёмная', (await sw.evaluate(() => thGet())) === 'dark');
+  await sw.close();
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
