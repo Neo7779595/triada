@@ -1,6 +1,6 @@
 -- Котёнок кабинета (миграция 20261223100000_kitten): кому положен, за что рыбки, покупки, задания.
 -- На бумаге. Знакомство Нур-Ислама (u1) — 10 дней назад, у него 10 рыбок. Закрыто им:
---   3 дня назад: a — в срок; b — без срока; c — позже срока; f — через 10 минут после создания; пять d1…d5 в срок
+--   3 дня назад: a — в срок; b — без срока; c — позже срока; f — через 4 минуты после создания; пять d1…d5 в срок
 --     → a и d1…d4 платные (5 — предел дня), d5 — предел, b, c, f — 0: 5 рыбок, 5 опыта;
 --   2 дня назад: этап на троих (u1, u2, u3) в срок → 3 / 3 = 1; задача e — на двоих (u1, u2), в срок → 1 каждому;
 --   сегодня: g (в срок) и h (без срока) — рыбки завтра: ждёт 1;
@@ -64,7 +64,7 @@ update kitten_pets set since = now() - interval '10 days' where user_id in ('000
 select pg_temp.mk('a', array[:'u1'], pg_temp.d(-3), pg_temp.at_(-5, '10:00'), pg_temp.at_(-3, '09:00')),
   pg_temp.mk('b', array[:'u1'], null, pg_temp.at_(-5, '10:00'), pg_temp.at_(-3, '09:10')),
   pg_temp.mk('c', array[:'u1'], pg_temp.d(-4), pg_temp.at_(-5, '10:00'), pg_temp.at_(-3, '09:20')),
-  pg_temp.mk('f', array[:'u1'], pg_temp.d(-3), pg_temp.at_(-3, '09:25'), pg_temp.at_(-3, '09:35'));
+  pg_temp.mk('f', array[:'u1'], pg_temp.d(-3), pg_temp.at_(-3, '09:25'), pg_temp.at_(-3, '09:29'));
 select pg_temp.mk('d' || n, array[:'u1'], pg_temp.d(5), pg_temp.at_(-5, '10:00'), pg_temp.at_(-3, '1' || n || ':00')) from generate_series(1, 5) n;
 select pg_temp.mk('e', array[:'u1', :'u2'], pg_temp.d(-2), pg_temp.at_(-5, '10:00'), pg_temp.at_(-2, '23:30'));
 select pg_temp.mk('old', array[:'u1'], pg_temp.d(5), pg_temp.at_(-30, '10:00'), pg_temp.at_(-20, '10:00'));
@@ -85,7 +85,7 @@ select tk('стало 17 рыбок и 7 опыта', (select r->>'fish' = '17' 
 select tk('сегодня закрыто 2, завтра придёт 1 (вторая без срока)', (select r->'today'->>'closed' = '2' and r->'today'->>'wait' = '1' from s1), (select r->>'today' from s1));
 select tk('дней с закрытой задачей — 2 из 5, забирать рано', (select r->'week'->>'n' = '2' and r->'week'->>'ready' = 'false' from s1), (select r->>'week' from s1));
 select tk('повторный вход рыбок не добавляет', (select r->>'fish' = '17' and r->>'got' = '0' from kitten_home() r));
-select tk('почему ноль: без срока, позже срока, быстрее 30 минут, предел дня',
+select tk('почему ноль: без срока, позже срока, быстрее 5 минут, предел дня',
   (select string_agg(why, ',' order by why) = 'fast,late,limit,no_due' from kitten_awards where kind = 'task' and fish = 0),
   (select string_agg(why, ',' order by why) from kitten_awards where kind = 'task' and fish = 0));
 select pg_temp.as_(:'u2');
@@ -136,6 +136,20 @@ select tk('шесть дней с задачей, хоть и не подряд:
   (select r::text from kitten_home() r));
 select tk('частота: сохраняется, чужое слово — отказ', (select r->>'freq' = 'low' from kitten_freq('low') r) and pg_temp.err($q$select public.kitten_freq('x')$q$) = 'kitten_wrong');
 select tk('цель агентства: 3 действующих сотрудника × 8 = 24', (select r->'goal'->>'target' = '24' from kitten_home() r), (select r->>'goal' from kitten_home() r));
+
+-- короткая работа (20261223110000): ровно 5 минут — рыбка, 4:59 — нет; и вчерашняя, и сегодняшняя.
+-- Стажёр (u3), знакомство 10 дней назад: 10 + 1 (треть этапа) + 1 (k, 5:00) = 12; m (4:59) — 0. Сегодня n (5:00) засчитана, o (4:59) — нет.
+select pg_temp.as_(:'u3');
+select tk('у Стажёра свой котёнок', (select r->>'fish' = '10' from kitten_home() r));
+reset role;
+update kitten_pets set since = now() - interval '10 days' where user_id = :'u3';
+select pg_temp.mk('k', array[:'u3'], pg_temp.d(-4), pg_temp.at_(-4, '10:00:00'), pg_temp.at_(-4, '10:05:00')), pg_temp.mk('m', array[:'u3'], pg_temp.d(-4), pg_temp.at_(-4, '11:00:00'), pg_temp.at_(-4, '11:04:59')),
+  pg_temp.mk('n', array[:'u3'], pg_temp.d(0), now() - interval '5 minutes', now()), pg_temp.mk('o', array[:'u3'], pg_temp.d(0), now() - interval '4 minutes 59 seconds', now());
+set role authenticated;
+select pg_temp.as_(:'u3');
+create temp table s3 as select kitten_home() r;
+select tk('задача ровно на 5 минут — рыбка, на 4:59 — нет: стало 12', (select r->>'fish' = '12' from s3) and (select why = 'fast' and fish = 0 from kitten_awards where kind = 'task' and fish = 0), (select r::text from s3));
+select tk('сегодня: пятиминутная засчитана и ждёт рыбку, быстрая — нет', (select r->'today'->>'closed' = '1' and r->'today'->>'wait' = '1' from s3), (select r->>'today' from s3));
 
 -- замороженное агентство и аноним
 select pg_temp.as_('00000000-0000-0000-0000-00000000c0a6');   -- замораживает владелец платформы
