@@ -207,15 +207,18 @@ const URL = 'http://127.0.0.1:8897/index.html';
   await sw.goto(URL + '?theme=dark', { waitUntil: 'load' });
   const B0 = await sw.evaluate(() => [...document.querySelectorAll('[data-th-btn]')].map(b => ({ in: (b.closest('#app,#app-ag,#app-cl,#page-login') || {}).id, p: b.getAttribute('aria-pressed'), l: b.getAttribute('aria-label') })));
   ok('кнопка темы есть в шапке кабинета агентства, клиента, основателя и на экране входа', ['app', 'app-ag', 'app-cl', 'page-login'].every(id => B0.some(b => b.in === id)), B0);
-  ok('на тёмной кнопка предлагает светлую (aria-pressed=false, «Включить светлую тему»)', B0.every(b => b.p === 'false' && b.l === 'Включить светлую тему'), B0);
+  ok('кнопка — переключатель «Светлая тема»: подпись постоянная, на тёмной не нажат', B0.every(b => b.p === 'false' && b.l === 'Светлая тема'), B0);
   await sw.click('#page-login [data-th-btn]'); await sw.waitForTimeout(150);
   const B1 = await sw.evaluate(() => ({ th: thGet(), st: localStorage.getItem('dt-theme'), sb: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
-    btn: [...document.querySelectorAll('[data-th-btn]')].map(b => b.getAttribute('aria-pressed') + '|' + b.getAttribute('aria-label')) }));
-  ok('нажатие на экране входа — светлая, выбор запомнен, все кнопки предлагают тёмную', B1.th === 'light' && B1.st === 'light' && B1.btn.every(x => x === 'true|Включить тёмную тему'), B1);
+    btn: [...document.querySelectorAll('[data-th-btn]')].map(b => b.getAttribute('aria-pressed') + '|' + b.getAttribute('aria-label') + '|' + b.title) }));
+  ok('нажатие на экране входа — светлая, выбор запомнен, все кнопки нажаты, подсказка «Включить тёмную тему»', B1.th === 'light' && B1.st === 'light' && B1.btn.every(x => x === 'true|Светлая тема|Включить тёмную тему'), B1);
   ok('на светлой строка состояния iPhone — тёмным текстом (default), на тёмной — black-translucent', B1.sb === 'default' && (await sw.evaluate(() => { thToggle(); return document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content + '|' + thGet(); })) === 'black-translucent|dark');
   /* «как в системе» — следует за устройством и меняется вместе с ним */
-  await sw.emulateMedia({ colorScheme: 'light' }); await sw.evaluate(() => thSet('auto')); await sw.waitForTimeout(100);
-  const A1 = await sw.evaluate(() => thGet()); await sw.emulateMedia({ colorScheme: 'dark' }); await sw.waitForTimeout(200);
+  /* событие смены системной темы приходит с задержкой (до ~0,4 с под нагрузкой) — ждём состояние, а не время */
+  await sw.emulateMedia({ colorScheme: 'light' }); await sw.evaluate(() => thSet('auto'));
+  await sw.waitForFunction(() => thGet() === 'light', null, { timeout: 3000 }).catch(() => {});
+  const A1 = await sw.evaluate(() => thGet()); await sw.emulateMedia({ colorScheme: 'dark' });
+  await sw.waitForFunction(() => thGet() === 'dark', null, { timeout: 3000 }).catch(() => {});
   const A2 = await sw.evaluate(() => thGet());
   await sw.reload({ waitUntil: 'load' }); const A3 = await sw.evaluate(() => [thGet(), localStorage.getItem('dt-theme'), window.__thAtStyle]);
   await sw.emulateMedia({ colorScheme: 'light' }); await sw.reload({ waitUntil: 'load' }); const A4 = await sw.evaluate(() => [thGet(), window.__thAtStyle]);
@@ -228,12 +231,25 @@ const URL = 'http://127.0.0.1:8897/index.html';
   await sw.evaluate(() => { myProfileOpen(); pm3Go('th'); }); await sw.waitForTimeout(600);
   const P0 = await sw.evaluate(() => [...document.querySelectorAll('#ov-pd2 [data-th-opt]')].map(b => b.getAttribute('data-th-opt') + (b.getAttribute('aria-checked') === 'true' ? '*' : '')));
   ok('в профиле «Оформление»: Тёмная (выбрана), Светлая, Как в системе', P0.join() === 'dark*,light,auto', P0);
+  /* с клавиатуры: в группе один Tab-стоп (выбранный), стрелка вправо — следующий вариант */
+  const KT = await sw.evaluate(() => [...document.querySelectorAll('#ov-pd2 [data-th-opt]')].map(b => b.tabIndex).join());
+  await sw.focus('#ov-pd2 [data-th-opt="dark"]'); await sw.keyboard.press('ArrowRight'); await sw.waitForTimeout(150);
+  const KR = await sw.evaluate(() => [thGet(), document.activeElement && document.activeElement.getAttribute('data-th-opt')]);
+  ok('выбор темы с клавиатуры: Tab — только на выбранный, стрелка → «Светлая» и фокус на ней', KT === '0,-1,-1' && KR[0] === 'light' && KR[1] === 'light', [KT, KR]);
+  await sw.keyboard.press('ArrowLeft'); await sw.waitForTimeout(150);
   await sw.click('#ov-pd2 [data-th-opt="light"]'); await sw.waitForTimeout(200);
   const P1 = await sw.evaluate(() => [thGet(), [...document.querySelectorAll('#ov-pd2 [data-th-opt]')].map(b => b.getAttribute('aria-checked')).join()]);
   ok('выбор «Светлая» в профиле — тема светлая, отмечен именно он', P1[0] === 'light' && P1[1] === 'false,true,false', P1);
   const PA = await sw.evaluate(auditDom, {});
   ok('раздел «Оформление» в светлой теме читаем', PA.text.length === 0, PA.text.slice(0, 3));
   await sw.evaluate(() => pd2Close());
+  /* шапка владельца со всеми кнопками («Шаблоны», «Telegram») на 1180 px помещается целиком */
+  await sw.setViewportSize({ width: 1180, height: 800 });
+  const TB = await sw.evaluate(async () => { agNav('team'); await new Promise(r => setTimeout(r, 300));
+    ['ag-stpl-btn', 'ag-tg-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = ''; });
+    const h = document.querySelector('#app-ag .topbar2'), u = document.getElementById('ag-uchip').getBoundingClientRect();
+    return { sw: h.scrollWidth, cw: h.clientWidth, chip: Math.round(u.right), win: innerWidth }; });
+  ok('шапка кабинета на 1180 px со всеми кнопками не вылезает за край (чип профиля виден целиком)', TB.sw <= TB.cw && TB.chip <= TB.win, TB);
   /* телефон: лист профиля */
   await sw.setViewportSize({ width: 390, height: 844 }); await sw.evaluate(() => mProfileSheet()); await sw.waitForTimeout(500);
   const M0 = await sw.evaluate(() => [...document.querySelectorAll('#m-prof [data-th-opt]')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')));
@@ -241,6 +257,12 @@ const URL = 'http://127.0.0.1:8897/index.html';
   await sw.click('#m-prof [data-th-opt="dark"]'); await sw.waitForTimeout(200);
   ok('выбор «Тёмная» на телефоне — тёмная', (await sw.evaluate(() => thGet())) === 'dark');
   await sw.close();
+  /* экран входа на телефоне: кнопка темы не лежит на карточке */
+  const lp = await ctx.newPage(); await lp.setViewportSize({ width: 390, height: 844 }); await lp.goto(URL, { waitUntil: 'load' }); await lp.waitForTimeout(400);
+  const LO = await lp.evaluate(() => { const a = document.querySelector('#page-login .th-btn-fl').getBoundingClientRect(), c = document.querySelector('.login-card').getBoundingClientRect();
+    return { btnBottom: Math.round(a.bottom), cardTop: Math.round(c.top) }; });
+  ok('вход на телефоне: кнопка темы над карточкой, а не на ней', LO.btnBottom <= LO.cardTop, LO);
+  await lp.close();
 
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
