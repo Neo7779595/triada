@@ -29589,7 +29589,7 @@ function _who(id){
   return {n:(m.name||'—')+(arc?' · в архиве':''),c:m.color||'var(--txt-3)',avatar:m.avatar||null};
 }
 function pkFmtDur(sec){ sec=Math.max(0,Math.floor(sec||0)); const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),ss=sec%60; return h>0?(h+'ч '+String(m).padStart(2,'0')+'м'):(m+':'+String(ss).padStart(2,'0')); }
-function _taskElapsed(t){ let s=(t&&t.time_spent)||0; if(t&&t.timer_started&&t.status==='active'){ s+=Math.min(Math.max(0,Math.round((Date.now()-new Date(t.timer_started).getTime())/1000)),t.timer_plan_sec||Infinity); } return s; }   // помидор — не больше плана
+function _taskElapsed(t){ return ((t&&t.time_spent)||0)+taskRunSec(t,Date.now()); }   /* идущий отрезок — не больше 16 ч (TASK_SEG_CAP_SEC) */
 function _taskReviewElapsed(t){ let s=(t&&t.review_spent)||0; if(t&&t.review_started&&t.status==='review'){ s+=Math.max(0,Math.round((Date.now()-new Date(t.review_started).getTime())/1000)); } return s; }
 function pkProjTotal(){ const p=(typeof PROJECTS!=='undefined'&&pdIdx!=null)?PROJECTS[pdIdx]:null; if(!p||!p._tasks) return 0; return p._tasks.reduce((a,t)=>a+_taskElapsed(t),0); }
 /* Ручные часы из «Финансов проекта» — в секундах, чтобы складываться с трекером */
@@ -29983,7 +29983,7 @@ function renderPd(){
       let todaySec=(p._todaySec||0);
       T.forEach(function(t){ if(t.timer_started && t.status==='active'){
         const st=new Date(t.timer_started).getTime();
-        if(isFinite(st)) todaySec+=Math.max(0,Math.round((Date.now()-Math.max(st,_dayMs))/1000)); } });
+        if(isFinite(st)) todaySec+=Math.min(taskRunSec(t,Date.now()),Math.max(0,Math.round((Date.now()-Math.max(st,_dayMs))/1000))); } });
       const _now=Date.now();
       const overdueN=T.filter(t=>(typeof ovOverMoment==='function')
         ? ovOverMoment(t.status,t.due_date,t.due_time,_now)
@@ -46594,6 +46594,9 @@ function _cycRvGroups(tasks){
 }
 /* Единицу выбираем ПОСЛЕ округления. Иначе 59,98 минуты печатались как
    «60 мин», а 23,99 часа — как «24 ч»: формально верно, читается как ошибка. */
+/* Трудозатраты — рабочие часы, а не календарь: «38 ч», а не «1.6 дн» (сутки работы читались как сутки в статусе) */
+function _cycHrs(ms){ if(ms==null) return '—'; if(ms<3600000) return _cycDur(ms);
+  const h=ms/3600000, hr=h<10?+h.toFixed(1):Math.round(h); return String(hr).replace(/\.0$/,'')+' ч'; }
 function _cycDur(ms){ if(ms==null) return '—'; if(ms<=0) return '0';
   if(ms<60000){ const s=Math.round(ms/1000); if(s<60) return s+' с'; ms=60000; }
   { const m=Math.round(ms/60000); if(m<60) return m+' мин'; }
@@ -46821,9 +46824,18 @@ function _cycShares(list, get){
 function _cycMetaJoin(){ var a=[]; for(var i=0;i<arguments.length;i++){ var x=arguments[i]; if(x!=null&&x!=='') a.push(x); } return a.join('<span class="sep"> · </span>'); }
 function _cycFilterTasks(list,period,q,sort,asg,proj){
   const now=Date.now(); const cut=(period&&period!=='all')?(now-parseInt(period)*86400000):0;
-  let r=(list||[]).filter(t=>{
+  /* Трудозатраты (у задачи есть отрезки работы): «за 7 дней» — работа, сделанная за эти дни; исполнитель —
+     его собственные отрезки. Время задачи пересчитываем по подходящим отрезкам, пустые задачи уходят. */
+  list=(list||[]).map(t=>{ if(!t||!Array.isArray(t.segs)) return t;
+    const sg=t.segs.filter(x=>(!cut || (x.at && new Date(x.at).getTime()>=cut))
+      && (!asg || asg==='all' || (asg==='__none' ? !x.who : String(x.who||'')===String(asg))));
+    const sec=sg.reduce((a,x)=>a+x.sec,0); return sec>0 ? Object.assign({},t,{sec:sec,segs:sg,_segF:1}) : null; }).filter(Boolean);
+  let r=list.filter(t=>{
+    if(t._segF){ /* период и исполнитель уже учтены по отрезкам */ }
+    else {
     if(cut && t.date && new Date(t.date).getTime()<cut) return false;
     if(asg && asg!=='all'){ if(asg==='__none'){ if(t.asg) return false; } else if(String(t.asg||'')!==String(asg)) return false; }
+    }
     if(proj && proj!=='all'){ if(String(t.pid||'')!==String(proj) && String(t.project||'')!==String(proj)) return false; }
     if(q){ const s=q.toLowerCase().trim(); if(s && !(((t.title||'')+' '+(t.stage||'')+' '+(t.project||'')).toLowerCase().includes(s))) return false; }
     return true;
@@ -46885,7 +46897,9 @@ function _cycByAsg(tasks){
   const g={}, tot=(tasks||[]).reduce((a,t)=>a+t.sec,0);
   const _all=[].concat((typeof TEAM!=='undefined'?TEAM:[]),(typeof TEAM_ARCHIVED!=='undefined'?TEAM_ARCHIVED:[]));
   const nm=id=>{ if(!id) return 'Не назначен'; const m=_all.find(x=>String(x._id)===String(id)); return m?m.name:'—'; };
-  (tasks||[]).forEach(t=>{ const k=t.asg||'__none'; (g[k]||(g[k]={id:k,name:nm(t.asg),total:0,count:0})); g[k].total+=t.sec; g[k].count++; });
+  /* по отрезкам работы: время — тому, кто вёл таймер; задача считается у каждого, кто над ней работал */
+  (tasks||[]).forEach(t=>{ const sg=Array.isArray(t.segs)?t.segs:[{sec:t.sec,who:t.asg}], seen={};
+    sg.forEach(x=>{ const k=x.who||'__none'; (g[k]||(g[k]={id:k,name:nm(x.who),total:0,count:0})); g[k].total+=x.sec; if(!seen[k]){ seen[k]=1; g[k].count++; } }); });
   return Object.values(g).map(x=>({name:x.name,total:x.total,count:x.count,avg:Math.round(x.total/x.count),share:tot?Math.round(100*x.total/tot):0}))
     .sort((a,b)=>b.total-a.total);
 }
@@ -46907,6 +46921,18 @@ function _cycByAsg(tasks){
    Живая цифра тикает только пока задача действительно в этом статусе:
    иначе счётчик у закрытой задачи рос бы вечно. */
 function _cycFinite(v){ v=Number(v); return isFinite(v)&&v>0?v:0; }
+/* Один отрезок работы — не длиннее 16 часов: то же правило, что база держит для дел агентства
+   (20261214150000). Таймер задачи проекта запускается сам при переносе в «В работе» — без потолка
+   ночи и выходные в статусе ложились в трудозатраты («16 дн» на задачу, часы проекта в «Финансах»).
+   Помидор — не больше своего плана. Прошлые отрезки урезаны миграцией 20261222180000. */
+const TASK_SEG_CAP_SEC=16*3600;
+function taskRunSec(t, now){
+  if(!t || !t.timer_started || t.status!=='active') return 0;
+  const st=new Date(t.timer_started).getTime(); if(!isFinite(st)) return 0;
+  const s=Math.max(0, Math.round(((now||Date.now())-st)/1000));
+  return Math.min(s, Number(t.timer_plan_sec)>0 ? Number(t.timer_plan_sec) : TASK_SEG_CAP_SEC);
+}
+window.taskRunSec=taskRunSec;
 function _cycRunSec(startedAt, now){
   if(!startedAt) return 0;
   const t=new Date(startedAt).getTime(); if(!isFinite(t)) return 0;
@@ -46915,7 +46941,7 @@ function _cycRunSec(startedAt, now){
 function cycReviewSec(t,now){ if(!t) return 0;
   return _cycFinite(t.review_spent) + (t.status==='review' ? _cycRunSec(t.review_started,now) : 0); }
 function cycWorkSec(t,now){ if(!t) return 0;
-  return _cycFinite(t.time_spent) + (t.status==='active' ? _cycRunSec(t.timer_started,now) : 0); }
+  return _cycFinite(t.time_spent) + taskRunSec(t,now); }
 window.cycReviewSec=cycReviewSec; window.cycWorkSec=cycWorkSec;
 function _cycPctl(arr,p){ if(!arr.length) return null; const a=arr.slice().sort((x,y)=>x-y); if(a.length===1) return a[0]; const idx=(a.length-1)*p, lo=Math.floor(idx), hi=Math.ceil(idx); return lo===hi?a[lo]:a[lo]+(a[hi]-a[lo])*(idx-lo); }
 function _cycMedian(a){ return _cycPctl(a,0.5); }
@@ -47238,10 +47264,10 @@ function renderCycles(){
       <div class="card-body">
       ${C.workCount?`
         <div class="px-ov cyc-hero-strip" style="margin-bottom:14px">
-          <div class="px-ov-cell"><div class="px-ov-l">Медиана на задачу${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v">${_cycDur(_workA.median*1000)}</div><div class="px-ov-ctx">типичная задача · p50 · вкл. незавершённые</div></div>
-          <div class="px-ov-cell"><div class="px-ov-l">Среднее на задачу${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v">${_cycDur(_workA.avg*1000)}</div><div class="px-ov-ctx">${_workA.count} задач с трекингом${_workFiltered?(' из '+C.workCount):''}</div></div>
-          <div class="px-ov-cell"><div class="px-ov-l">Худшие 10% · p90${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v" style="color:var(--warn)">${_cycDur(_workA.p90*1000)}</div><div class="px-ov-ctx">самые долгие задачи</div></div>
-          <div class="px-ov-cell"><div class="px-ov-l">Средняя завершённая${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v" style="color:var(--pos)">${_workA.doneCount?_cycDur(_workA.doneAvg*1000):'—'}</div><div class="px-ov-ctx">${_workA.doneCount} завершено · бенчмарк</div></div>
+          <div class="px-ov-cell"><div class="px-ov-l">Медиана на задачу${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v">${_cycHrs(_workA.median*1000)}</div><div class="px-ov-ctx">типичная задача · p50 · вкл. незавершённые</div></div>
+          <div class="px-ov-cell"><div class="px-ov-l">Среднее на задачу${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v">${_cycHrs(_workA.avg*1000)}</div><div class="px-ov-ctx">${_workA.count} задач с трекингом${_workFiltered?(' из '+C.workCount):''}</div></div>
+          <div class="px-ov-cell"><div class="px-ov-l">Худшие 10% · p90${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v" style="color:var(--warn)">${_cycHrs(_workA.p90*1000)}</div><div class="px-ov-ctx">самые долгие задачи</div></div>
+          <div class="px-ov-cell"><div class="px-ov-l">Средняя завершённая${_cycPerTag(WORK_PERIOD)}</div><div class="px-ov-v" style="color:var(--pos)">${_workA.doneCount?_cycHrs(_workA.doneAvg*1000):'—'}</div><div class="px-ov-ctx">${_workA.doneCount} завершено · бенчмарк</div></div>
         </div>
         <div class="cyc-insight">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
@@ -47255,8 +47281,8 @@ function renderCycles(){
               i, go:1, share:st.share,
               attr:` role="button" tabindex="0" title="Открыть этап «${escH(st.name)}»" onclick="cycStageOpen('work',this.dataset.st)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" data-st="${escH(st.name)}"`,
               title:_ddH(st.name),
-              meta:`${st.count} ${_plural(st.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycDur(st.avg*1000)}`,
-              val:_cycDur(st.total*1000), sub:st.share+'%',
+              meta:`${st.count} ${_plural(st.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycHrs(st.avg*1000)}`,
+              val:_cycHrs(st.total*1000), sub:st.share+'%',
             })),_workStagesF.length):'<div class="rev-empty">Ничего не найдено</div>'}
           </div>
           <div>
@@ -47266,7 +47292,7 @@ function renderCycles(){
               attr:_cycGo(t.pid,'task',t.tid,'задачу на доске'),
               title:_ddH(t.title),
               meta:_ddH(t.stage)+((t.project&&!one)?'<span class="sep"> · </span>'+_cycPchip(t.project):''),
-              val:_cycDur(t.sec*1000), sub:t.done?'готово':'в работе', subCls:t.done?'done':'',
+              val:_cycHrs(t.sec*1000), sub:t.done?'готово':'в работе', subCls:t.done?'done':'',
             })),_workTasksF.length);})():'<div class="rev-empty">Ничего не найдено</div>'}
           </div>
         </div>
@@ -47276,15 +47302,15 @@ function renderCycles(){
 
     ${_workAsgF.length?`<div class="card cyc-card" style="margin-top:16px">
       <div class="card-h"><div class="t" style="display:flex;align-items:center;gap:8px"><span style="width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 7px -1px var(--accent)"></span>Кто сколько работал <span class="c">распределение рабочего времени по исполнителям</span>${_cycPerTag(WORK_PERIOD)}</div>
-        <div class="m" style="font-size:12.5px;color:var(--txt-3)">${_workAsgF.length} ${_plural(_workAsgF.length,'исполнитель','исполнителя','исполнителей')} · ${_cycDur(_workA.total*1000)}</div>
+        <div class="m" style="font-size:12.5px;color:var(--txt-3)">${_workAsgF.length} ${_plural(_workAsgF.length,'исполнитель','исполнителя','исполнителей')} · ${_cycHrs(_workA.total*1000)}</div>
       </div>
       <div class="card-body">
         <div class="cyc-asg-grid">
         ${_workAsgF.map((a,i)=>_cycRow({
           i, share:a.share,
           title:escH(a.name),
-          meta:`${a.count} ${_plural(a.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycDur(a.avg*1000)}`,
-          val:_cycDur(a.total*1000), sub:a.share+'%',
+          meta:`${a.count} ${_plural(a.count,'задача','задачи','задач')}<span class="sep"> · </span>среднее ${_cycHrs(a.avg*1000)}`,
+          val:_cycHrs(a.total*1000), sub:a.share+'%',
         })).join('')}
         </div>
       </div>
@@ -57225,7 +57251,7 @@ async function opDrop(e,colId){ e.preventDefault(); const lane=e.currentTarget; 
 function opStatusPatch(t,st,plan){ const now=opNow(), p={};
   /* дело агентства: время и отметки старта считает база (20261214150000) — шлём только «запустить/остановить» */
   if(!t.project_id){ p.timer_started=st==='active'?now.toISOString():null; if(p.timer_started&&plan) p.timer_plan_sec=plan; return p; }
-  if(t.status==='active'&&t.timer_started) p.time_spent=(Number(t.time_spent)||0)+Math.max(0,Math.round((now-new Date(t.timer_started))/1000));
+  if(t.status==='active'&&t.timer_started) p.time_spent=(Number(t.time_spent)||0)+taskRunSec(t,now.getTime());   /* отрезок — не больше 16 ч */
   p.timer_started=st==='active'?now.toISOString():null;
   if(st==='review') p.review_started=now.toISOString();
   return p; }
@@ -58636,7 +58662,7 @@ async function opTimerPause(t){ if(!t.timer_started) return;
   if(cur.timer_plan_sec){ await OP_IO.projPatch(t.id,{timer_started:null});              /* помидор: время и журнал засчитывает база, не больше плана */
     const sec=Math.min(run,cur.timer_plan_sec); t.time_spent=(Number(cur.time_spent)||0)+sec; t.timer_started=null; t.timer_plan_sec=null;
     OP_IO.logWork({project_id:t.project_id,task_id:t.id,member_id:(typeof _workMember==='function'?_workMember(t):t.assignee_id)||null,started_at:st,sec,noInsert:true}); return; }
-  const sec=run, spent=(Number(cur.time_spent)||0)+sec;
+  const sec=Math.min(run,TASK_SEG_CAP_SEC), spent=(Number(cur.time_spent)||0)+sec;   /* отрезок — не больше 16 ч, как у дел агентства */
   await OP_IO.projPatch(t.id,{time_spent:spent,timer_started:null});
   OP_IO.logWork({project_id:t.project_id,task_id:t.id,member_id:(typeof _workMember==='function'?_workMember(t):t.assignee_id)||null,started_at:st,sec});
   t.time_spent=spent; t.timer_started=null; }
@@ -60553,7 +60579,7 @@ function _kbSecOps(p,A,bare){
   var now=Date.now();
   var spent=function(list){ return list.reduce(function(s,t){
     var v=Number(t.time_spent)||0;
-    if(t.timer_started&&t.status==='active') v+=Math.max(0,Math.round((now-new Date(t.timer_started).getTime())/1000));
+    v+=taskRunSec(t,now);
     return s+v; },0); };
   var tile=function(v,l,sub){ return '<div class="m"><div class="v">'+escH(String(v))+'</div><div class="l">'+escH(l)+'</div>'+(sub?'<div class="g" style="color:var(--txt-3)">'+escH(sub)+'</div>':'')+'</div>'; };
   var body;
@@ -72710,7 +72736,7 @@ window.tProjectRenew = async (pid, ns, ne, _projName) => { try {
   const stages=(stRes.data||[]);
   const stName={}; stages.forEach(s=>{ stName[s.id]=s.name; });
   const _nowMs=Date.now();
-  const _spent=(t)=>{ let v=t.time_spent||0; if(t.timer_started&&t.status==='active') v+=Math.max(0,Math.round((_nowMs-new Date(t.timer_started).getTime())/1000)); return v; };
+  const _spent=(t)=>(t.time_spent||0)+taskRunSec(t,_nowMs);
   const _rev=(t)=>{ let v=t.review_spent||0; if(t.review_started&&t.status==='review') v+=Math.max(0,Math.round((_nowMs-new Date(t.review_started).getTime())/1000)); return v; };
   /* в снимок кладём id этапа, время утверждения и добираем незакрытые таймеры — иначе они пропадали навсегда */
   const tasks=(tkRes.data||[]).map(t=>({title:t.title, status:t.status, stage:stName[t.stage_id]||'—', stage_id:t.stage_id||null, assignee_id:t.assignee_id||null, time_spent:_spent(t), review_spent:_rev(t), due_date:t.due_date||null, completed_at:t.completed_at||null}));
@@ -73022,7 +73048,7 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
       if(t){ t.review_kind=null; t.review_by=null; } }
     if(t){ const nowMs=Date.now();
       /* помидор (timer_plan_sec): засчитывается не больше плана, отрезок в журнал пишет база */
-      const _run=(t.timer_started && t.status==='active')?Math.min(Math.max(0,Math.round((nowMs-new Date(t.timer_started).getTime())/1000)),t.timer_plan_sec?t.timer_plan_sec:Infinity):0;
+      const _run=taskRunSec(t,nowMs);   /* помидор — не больше плана, обычный отрезок — не больше 16 ч */
       if(_run>0) _wlog={project_id:t.project_id,task_id:t.id,member_id:_workMember(t),started_at:t.timer_started,sec:_run,noInsert:!!t.timer_plan_sec};
       let spent=(t.time_spent||0)+_run; t.timer_plan_sec=null;
       let rspent=t.review_spent||0; if(t.review_started && t.status==='review') rspent+=Math.max(0,Math.round((nowMs-new Date(t.review_started).getTime())/1000));
@@ -73139,7 +73165,7 @@ function _logWork(o){
   if(p && todayPart>0) p._todaySec=(p._todaySec||0)+todayPart;
 }
 window.tTimerPause = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id); try { const _wst=(t&&t.timer_started)||null; const _pomo=!!(t&&t.timer_plan_sec);
-  const _wsecLog=_wst?Math.min(Math.max(0,Math.round((Date.now()-new Date(_wst).getTime())/1000)),_pomo?t.timer_plan_sec:Infinity):0; let spent=(t&&t.time_spent)||0; if(_wst) spent+=_wsecLog;   // помидор — не больше плана
+  const _wsecLog=_wst?Math.min(Math.max(0,Math.round((Date.now()-new Date(_wst).getTime())/1000)),_pomo?t.timer_plan_sec:TASK_SEG_CAP_SEC):0; let spent=(t&&t.time_spent)||0; if(_wst) spent+=_wsecLog;   // помидор — не больше плана
   if(t){ t.time_spent=spent; t.timer_started=null; t.timer_plan_sec=null; t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); _pkRerender(); }  // мгновенная пауза
   await window.tTaskPatch(id, {time_spent:spent, timer_started:null});                 // пауза таймера — через RPC, иначе у сотрудника RLS-отказ
   if(t && _wsecLog>0) _logWork({project_id:t.project_id,task_id:t.id,member_id:_workMember(t),started_at:_wst,sec:_wsecLog,noInsert:_pomo});   // отрезок помидора пишет база, «Сегодня» — сразу
@@ -73673,7 +73699,7 @@ window.tLoadCycles = async () => {
   if (!SB) return;
   const now = Date.now();
   const _pageAll = window._sbPageAll;
-  const [histAll, sr, tasksAll, pmr, pjr, apAll] = await Promise.all([
+  const [histAll, sr, tasksAll, pmr, pjr, apAll, wlAll] = await Promise.all([
     window._sbHist('stage','stage_id,project_id,stage_name,old_status,new_status,created_at'),
     _pageAll(() => SB.from('project_stages').select('id,name,project_id').order('id')),
     _pageAll(() => SB.from('project_tasks').select('id,title,status,stage_id,project_id,time_spent,timer_started,review_spent,review_started,review_by,review_kind,assignee_id,created_at,completed_at').not('project_id','is',null).order('created_at',{ascending:true})),
@@ -73681,7 +73707,9 @@ window.tLoadCycles = async () => {
     _pageAll(() => SB.from('projects').select('id,status').order('id')),
     /* согласования с клиентом: круги и скорость ответа — часть того же вопроса
        «сколько работа ждёт утверждения», только по ту сторону */
-    _pageAll(() => SB.from('task_approvals').select('id,project_id,task_id,title,status,round,sent_at,decided_at').order('sent_at',{ascending:true})).catch(()=>[])
+    _pageAll(() => SB.from('task_approvals').select('id,project_id,task_id,title,status,round,sent_at,decided_at').order('sent_at',{ascending:true})).catch(()=>[]),
+    /* журнал отрезков работы: кто и когда реально работал — для «за период» и «кто сколько работал» */
+    _pageAll(() => SB.from('time_logs').select('id,task_id,member_id,seconds,started_at').eq('kind','work').not('task_id','is',null).order('id')).catch(()=>[])
   ]);
   /* завершённые проекты в аналитику циклов не идут — метрики должны описывать живой портфель */
   const _archCy = new Set(); (pjr||[]).forEach(r => { if(AG_ARCHIVED_ST[String(r.status||'')]) _archCy.add(r.id); });
@@ -73805,7 +73833,18 @@ window.tLoadCycles = async () => {
       .sort((a,b)=>b.avg-a.avg||b.rounds-a.rounds).slice(0,8)
   };
   // ——— трудозатраты по задачам (рабочее время из «В работе») ———
-  const _workEl=(t)=>cycWorkSec(t,now);
+  /* Отрезки работы задачи: из журнала (каждый — не больше 16 ч), плюс идущий сейчас; кто работал — тот,
+     кто вёл таймер (member_id отрезка), а не нынешний ответственный. Задача без журнала (старая) — одним
+     отрезком на дату события и на ответственного. Сумма отрезков — трудозатраты задачи. */
+  const _wl={}; (wlAll||[]).forEach(l=>{ if(!l||!l.task_id) return; const sec=Math.min(_cycFinite(l.seconds),TASK_SEG_CAP_SEC); if(!sec) return;
+    (_wl[l.task_id]||(_wl[l.task_id]=[])).push({at:l.started_at||null,sec:sec,who:l.member_id||null}); });
+  const _wsegs={};
+  const _workSegs=(t)=>{ if(_wsegs[t.id]) return _wsegs[t.id];
+    let sg=(_wl[t.id]||[]).slice();
+    if(!sg.length){ const base=_cycFinite(t.time_spent); if(base) sg.push({at:_evDate(t),sec:base,who:t.assignee_id||null}); }
+    const run=taskRunSec(t,now); if(run) sg.push({at:t.timer_started,sec:run,who:t.assignee_id||null});
+    return (_wsegs[t.id]=sg); };
+  const _workEl=(t)=>_workSegs(t).reduce((a,x)=>a+x.sec,0);
   const _wsecs=_rtasks.map(_workEl).filter(v=>v>0).sort((a,b)=>a-b);
   const workCount=_wsecs.length;
   const workTotalSec=_wsecs.reduce((a,b)=>a+b,0);
@@ -73817,7 +73856,7 @@ window.tLoadCycles = async () => {
   const workDoneAvgSec=workDoneCount?Math.round(_wdone.reduce((a,t)=>a+_workEl(t),0)/workDoneCount):0;
   const _wstg={}; _rtasks.forEach(t=>{ const v=_workEl(t); if(v<=0)return; const nm=_stNm[t.stage_id]||'Без этапа'; (_wstg[nm]||(_wstg[nm]={name:nm,total:0,count:0})); _wstg[nm].total+=v; _wstg[nm].count++; });
   const workStages=Object.values(_wstg).map(x=>({name:x.name,total:x.total,count:x.count,avg:Math.round(x.total/x.count),share:workTotalSec?Math.round(100*x.total/workTotalSec):0})).sort((a,b)=>b.total-a.total);
-  const workTopTasks=_rtasks.map(t=>({title:t.title||'Задача',sec:_workEl(t),stage:_stNm[t.stage_id]||'—',project:nameById[t.project_id]||'',pid:t.project_id||null,tid:t.id||null,sid:t.stage_id||null,done:t.status==='done',date:_evDate(t),asg:t.assignee_id})).filter(x=>x.sec>0).sort((a,b)=>b.sec-a.sec);
+  const workTopTasks=_rtasks.map(t=>({title:t.title||'Задача',sec:_workEl(t),segs:_workSegs(t),stage:_stNm[t.stage_id]||'—',project:nameById[t.project_id]||'',pid:t.project_id||null,tid:t.id||null,sid:t.stage_id||null,done:t.status==='done',date:_evDate(t),asg:t.assignee_id})).filter(x=>x.sec>0).sort((a,b)=>b.sec-a.sec);
   const _wasg={}; _rtasks.forEach(t=>{ const v=_workEl(t); if(v<=0)return; const aid=t.assignee_id||'__none'; (_wasg[aid]||(_wasg[aid]={id:aid,total:0,count:0})); _wasg[aid].total+=v; _wasg[aid].count++; });
   const _tmName=(id)=>{ if(id==='__none')return 'Не назначен';
     const _all=[].concat((typeof TEAM!=='undefined'?TEAM:[]),(typeof TEAM_ARCHIVED!=='undefined'?TEAM_ARCHIVED:[]));
