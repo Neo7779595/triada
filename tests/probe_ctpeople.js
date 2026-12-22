@@ -73,8 +73,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[С] сводка проекта');
   const K = await page.evaluate(() => _kbPeople(PROJECTS[0], {}).map(x => x.n));
   ok('сводка проекта видит всех контактных лиц клиента: Нур-Ислам и Ассистент', K.join() === 'Нур-Ислам,Ассистент', K);
-  const KS = await page.evaluate(() => { const h = _kbSecContacts(PROJECTS[0], {}, true); const d = document.createElement('div'); d.innerHTML = typeof h === 'string' ? h : ''; return d.textContent; });
-  ok('и в блоке «Контакты» сводки — оба', /Нур-Ислам/.test(KS) && /Ассистент/.test(KS), KS.slice(0, 200));
+  const KS = await page.evaluate(() => { const h = _kbSecContacts(PROJECTS[0], {}, true); const d = document.createElement('div'); d.innerHTML = typeof h === 'string' ? h : '';
+    const kv = [...d.querySelectorAll('.kb-kv')].map(e => e.textContent).join(' | ');
+    return { all: d.textContent, kv, cards: (d.textContent.match(/Нур-Ислам/g) || []).length + (d.textContent.match(/Ассистент/g) || []).length }; });
+  /* по одному разу каждое имя: карточкой, а не ещё и строкой «people name: …» в «Прочем» */
+  ok('в блоке «Контакты» сводки — оба, каждый ровно один раз (карточкой)', KS.cards === 2, KS.all.slice(0, 300));
+  ok('сводка не выводит список лиц сырым текстом в «Прочем»', !/people|name:/.test(KS.kv), KS.kv);
 
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

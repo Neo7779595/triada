@@ -11986,8 +11986,7 @@ a.ct-row-go:hover{color:var(--accent)}
 .ct-sec-h .ct-cnt{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--txt-2);letter-spacing:0;padding:1px 7px;border-radius:var(--r-full);border:1px solid var(--line-2)}
 .ct-pers-ed{padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-2);margin-bottom:10px}
 .ct-pers-ed.ct-new{animation:ctIn .3s var(--ease-out) both}
-.ct-pers-ed-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
-.ct-pers-ed-h .ct-del{width:30px;height:30px}
+.ct-pers-ed-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:var(--fs-1);letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
 .ct-other-row{display:grid;grid-template-columns:1fr 1.5fr auto;gap:8px;margin-top:8px;align-items:center}
 .ct-other-row input{width:100%;background:var(--bg-1);border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;color:var(--txt);font-family:var(--font);font-size:14px;transition:.16s}
 .ct-other-row input:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
@@ -39076,6 +39075,7 @@ function _ctGet(){ return (typeof PROJECTS!=='undefined'&&typeof pdIdx!=='undefi
    оно читается как список из одного. person при сохранении остаётся равным первому — его читают и старые места. */
 function _ctPerson(x){ x=(x&&typeof x==='object')?x:{}; return { name:String(x.name||''), role:String(x.role||''), phone:String(x.phone||''), tg:String(x.tg||'') }; }
 function _ctFilled(x){ return !!(x&&(String(x.name||'').trim()||String(x.role||'').trim()||String(x.phone||'').trim()||String(x.tg||'').trim())); }
+/* people — главный источник; person пишется только вместе с ним (= первый) и читается, лишь пока people нет */
 function ctPeopleOf(p){ const c=(p&&p.contacts&&typeof p.contacts==='object'&&!Array.isArray(p.contacts))?p.contacts:{};
   const arr=Array.isArray(c.people)?c.people:(c.person?[c.person]:[]); return arr.map(_ctPerson).filter(_ctFilled); }
 function _ctData(p){ const c=(p&&p.contacts)||{}; const pn=c.person||{}; const ch=c.channels||{}; const pl=c.place||{};
@@ -39164,7 +39164,7 @@ window.contactsAddOther=contactsAddOther; window.contactsDelOther=contactsDelOth
 const CT_ED={ people:[] };
 function _ctPeopleRows(){
   return CT_ED.people.map((x,i)=>`<div class="ct-pers-ed">
-      <div class="ct-pers-ed-h"><span>Контактное лицо ${i+1}</span>${CT_ED.people.length>1?`<button type="button" class="ct-del" title="Убрать это лицо" onclick="contactsDelPerson(${i})">×</button>`:''}</div>
+      <div class="ct-pers-ed-h"><span>Контактное лицо ${i+1}</span>${CT_ED.people.length>1?`<button type="button" class="ct-del" title="Убрать это лицо" onclick="contactsDelPerson(${i})">${CT_ICN.trash}</button>`:''}</div>
       <div class="ct-fld-2">
         <div class="ct-fld"><label>Имя Фамилия</label><input data-f="name" value="${_ddA(x.name)}" placeholder="Мираншах"></div>
         <div class="ct-fld"><label>Роль</label><input data-f="role" value="${_ddA(x.role)}" placeholder="Директор / Основатель"></div>
@@ -39212,7 +39212,7 @@ function contactsEdit(){
     </div>
   </div>`);
 }
-window.contactsEdit=contactsEdit;
+window.contactsEdit=contactsEdit; window.contactsAddPerson=contactsAddPerson; window.contactsDelPerson=contactsDelPerson;
 
 async function contactsSave(){
   const p=_ctGet(); if(!p) return;
@@ -60628,7 +60628,7 @@ function _kbSecContacts(p,A,bare){
   /* остальные поля contacts — только те, что не разобраны выше */
   var rest='';
   Object.keys(pc).forEach(function(k){
-    if(k==='person'||k==='channels'||k==='place') return;
+    if(k==='person'||k==='people'||k==='channels'||k==='place') return;   /* люди — карточками выше, не сырым текстом */
     var t=_kbFlat(pc[k]); if(!t) return;
     rest+=_kbKV(k,t);
   });
