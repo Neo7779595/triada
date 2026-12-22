@@ -53,6 +53,11 @@ const PORT = process.argv[2] || '8899', THEME = process.argv[3] === 'dark' ? 'da
     const pj = await page.evaluate(() => { try { openProject(0); return null; } catch (e) { return String(e).slice(0, 120); } });
     await page.waitForTimeout(900);
     if (pj) R.screens['карточка проекта'] = { err: pj }; else { await shot('карточка проекта'); await tabs('карточка проекта'); }
+    /* окна карточки проекта: контакты, Telegram, вид */
+    for (const f of ['contactsOpen', 'tgOpenModal', 'pdUiOpen', 'pkStatsOpen']) {
+      await closeAll(); await page.evaluate(() => { agNav('projects'); try { openProject(0); } catch (e) {} }); await page.waitForTimeout(700);
+      const e = await page.evaluate(async (f) => { if (typeof window[f] !== 'function') return 'нет функции'; try { await window[f](); return null; } catch (x) { return String(x).slice(0, 100); } }, f);
+      await page.waitForTimeout(700); if (e !== 'нет функции') R.screens['проект · окно ' + f] = e ? { err: e } : await page.evaluate(auditDom, {}); }
     await closeAll(); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
     /* окна, которые открываются без параметров */
     const MODALS = ['_clk3Open', 'openNewProject', 'openTemplatesSettings', 'openFinCatalog', 'openTplModal', 'openLb', 'cmdkOpen', 'ntfOpen', 'myProfileOpen',
