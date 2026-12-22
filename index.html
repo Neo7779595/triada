@@ -23163,8 +23163,8 @@ function _segmKey(seg){
   return (fn||seg.className)+'::'+labels;
 }
 function segmSyncOne(seg,solid){
-  var th=seg.querySelector('.segm-thumb');
-  if(!th || th.parentNode!==seg){ th=document.createElement('span'); th.className='segm-thumb'+(solid?' solid':''); seg.insertBefore(th, seg.firstChild); }
+  var th=seg.querySelector('.segm-thumb'), fresh=false;
+  if(!th || th.parentNode!==seg){ th=document.createElement('span'); th.className='segm-thumb'+(solid?' solid':''); seg.insertBefore(th, seg.firstChild); fresh=true; }
   var act=seg.querySelector('button.on')||seg.querySelector('.stpl-tab.on');
   if(!act){ th.style.opacity='0'; return; }
   var l=act.offsetLeft, t=act.offsetTop, w=act.offsetWidth, hh=act.offsetHeight;
@@ -23176,9 +23176,12 @@ function segmSyncOne(seg,solid){
     void th.offsetWidth; th.style.transition='';
     th.style.transform='translateX('+l+'px)'; th.style.width=w+'px';
   } else {
-    if(!prev)th.style.transition='none';
+    /* на прежнем месте или впервые — ставим сразу. Новый бегунок (переключатель перерисовали целиком, нажата
+       соседняя кнопка) иначе ехал бы от левого края к своему же месту: «нажал справа — шевелится слева». */
+    var snap=!prev||fresh;
+    if(snap)th.style.transition='none';
     th.style.transform='translateX('+l+'px)'; th.style.width=w+'px'; th.style.opacity='1';
-    if(!prev){ void th.offsetWidth; th.style.transition=''; }
+    if(snap){ void th.offsetWidth; th.style.transition=''; }
   }
   window._segmPos[key]={l:l,w:w};
 }
@@ -23194,7 +23197,19 @@ function segmSyncAll(){ try{ document.querySelectorAll('.segm').forEach(function
     return false;
   };
   function go(){
-    try{ new MutationObserver(function(muts){ for(var i=0;i<muts.length;i++){ if(rel(muts[i])){ kick(); return; } } }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']}); }catch(_e){}
+    /* Переключатель перерисовали — бегунок ставим сразу, до отрисовки кадра (наблюдатель срабатывает раньше неё).
+       Через requestAnimationFrame новый переключатель кадр стоял без бегунка: соседний мигал, хотя нажимали другой. */
+    try{ new MutationObserver(function(muts){
+      var fresh=[], any=false;
+      for(var i=0;i<muts.length;i++){ var m=muts[i];
+        if(m.addedNodes&&m.addedNodes.length&&[].every.call(m.addedNodes,function(n){ return n.nodeType===1&&n.classList&&n.classList.contains('segm-thumb'); })) continue;   /* это мы вставили бегунок */
+        if(!rel(m)) continue; any=true;
+        [].forEach.call(m.addedNodes||[],function(n){ if(n.nodeType!==1||!n.querySelectorAll) return;
+          if(n.matches&&n.matches('.segm')) fresh.push(n); [].push.apply(fresh,n.querySelectorAll('.segm')); });
+      }
+      fresh.forEach(function(s){ if(!s.querySelector(':scope > .segm-thumb')) try{ segmSyncOne(s,false); }catch(_e){} });
+      if(any) kick();
+    }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']}); }catch(_e){}
     window.addEventListener('resize',kick); kick(); setTimeout(kick,250);
   }
   if(document.body)go(); else document.addEventListener('DOMContentLoaded',go);
@@ -64100,6 +64115,7 @@ async function prsSetMode(sec, mode){
      закрытой доске видно как PDF): тогда записываем, иначе ничего не делаем. */
   if(PRS_BUSY[sec] || (prsEff(p, sec)===mode && prsMode(p, sec)===mode)) return;
   if(!(window.LIVE && window.SB)){ toast('Работает только в онлайн-режиме'); return; }
+  prsSubOf(p, sec);   /* страховка: вид агентства обычно уже запомнен prsBar; дальше он меняется только своей кнопкой */
   PRS_BUSY[sec] = 1; prsRerender(p);
   try{
     const isStrat = sec==='strategy';
@@ -64124,9 +64140,10 @@ async function prsSetMode(sec, mode){
       }catch(_){}
       if(!!(p._miro && p._miro.client_visible)!==board) toast('Режим сохранён, но доступ к самой доске Miro изменить не удалось');
     }
-    PRS_SUB[p.id + ':' + sec] = prsPdfOn(mode) ? 'pdf' : (mode==='none' ? (PRS_SUB[p.id + ':' + sec] || PRS_SEC[sec].subs[0][0]) : PRS_SEC[sec].subs[0][0]);
+    /* Что смотрит агентство (левый переключатель), здесь не трогаем: выбор «что видит клиент» двигает только свой.
+       Раньше вид агентства перещёлкивался вслед за режимом клиента — бегунок соседнего переключателя ехал сам. */
     const none = prsPdfOn(mode) && !prsOf(p, sec).some(x => x.client_visible);
-    toast(PRS_MODE_MSG[sec][mode] + (none ? ' — отметьте файлы «Клиенту»' : ''));
+    toast(PRS_MODE_MSG[sec][mode] + (none ? ' — откройте «' + ((PRS_SEC[sec].subs.find(x => x[0]==='pdf')||[])[1]||'PDF') + '» и отметьте файлы «Клиенту»' : ''));
   }catch(e){ toast('Не удалось сохранить: ' + String((e && e.message) || e)); }
   finally{ PRS_BUSY[sec] = 0; prsRerender(p); }
 }
