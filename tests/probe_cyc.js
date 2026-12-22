@@ -1,4 +1,6 @@
 /* probe_cyc — рейтинги модуля «Циклы».
+   Блоки фиксированной высоты (решение владельца, декабрь 2026): список — ровно восемь строк со своей прокруткой,
+   строки прилипают к краю, кнопки «Ещё» нет; хвост длинного списка догружается при прокрутке.
    Семь списков в модуле говорят об одном: что дольше всего. Проверяем не
    «строка отрисовалась», а те правила, ради которых блок переделан: одна
    высота строки во всех списках, доля показана один раз и считается от
@@ -12,9 +14,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 const seed = (multi) => {
   const H = 3600, M = 60;
   const day = n => new Date(Date.now() + n * 86400000).toISOString();
-  const A = 'Qushbegi Milliy Taomla', B = 'APOLO COFFEE';
-  TEAM = [{ _id: 'm1', name: 'Nur-Islam', color: '#37E6C8', avatar: null },
-          { _id: 'm2', name: 'Miranshah', color: '#8A8FFF', avatar: null }];
+  const A = 'DeTroyd Smart', B = 'DeTroyd System';
+  TEAM = [{ _id: 'm1', name: 'Нур-Ислам', color: '#37E6C8', avatar: null },
+          { _id: 'm2', name: 'Мираншах', color: '#8A8FFF', avatar: null }];
   window.TEAM = TEAM; window.TEAM_ARCHIVED = [];
   const t = (title, sec, stage, tid, sid, done, prj) =>
     ({ title, sec, stage, project: prj || A, pid: 'p1', tid, sid, done, date: day(-2), asg: 'm1' });
@@ -59,10 +61,10 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   await page.waitForTimeout(1300);
   await page.evaluate(() => {
     window.LIVE = false;
-    window.tMe = () => ({ id: 'u1', full_name: 'Nur-Islam', role: 'agency_owner', agency_id: 'AG' });
+    window.tMe = () => ({ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' });
     window.ME = window.tMe(); window.toast = t => { window.__toast = String(t); };
     window.agIsOwner = () => true; window.agCanEditProject = () => true; window.agIsPM = () => true;
-    PROJECTS = [{ id: 'p1', name: 'Qushbegi Milliy Taomla', status: 'active', _stages: [], _tasks: [] }];
+    PROJECTS = [{ id: 'p1', name: 'DeTroyd Smart', status: 'active', _stages: [], _tasks: [] }];
     window.PROJECTS = PROJECTS;
   });
   await page.evaluate(seed, false);
@@ -86,56 +88,78 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   ok('числа в левой и правой колонке стоят на одной высоте',
     B.l.length >= 6 && B.l.slice(0, 6).every((v, i) => Math.abs(v - B.r[i]) <= 1), B);
 
-  console.log('\n[B] список не режется посередине');
+  console.log('\n[B] блоки фиксированной высоты, данные листаются внутри');
+  await page.waitForTimeout(1000);   /* прилипание строк включается после их въезда (0,9 с) */
   const C = await page.evaluate(() => {
-    /* «Не режется» — это не про то, сколько строк влезло, а про то, что резать
-       нечем: ни своей прокрутки, ни потолка высоты у списка нет. */
     const out = [];
-    document.querySelectorAll('#content-ag .cyc-rows').forEach(l => {
-      const cs = getComputedStyle(l);
-      out.push({ ov: cs.overflowY, max: cs.maxHeight, disp: cs.display });
-    });
+    document.querySelectorAll('#content-ag .cyc-rows').forEach(l => { const cs = getComputedStyle(l);
+      out.push({ ov: cs.overflowY, h: Math.round(l.getBoundingClientRect().height), snap: cs.scrollSnapType, chain: cs.overscrollBehaviorY }); });
     const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
-    const rows = [...g.querySelectorAll('.cyc-r')];
-    return { lists: out, total: rows.length,
-      shown: rows.filter(r => r.offsetParent !== null).length,
-      more: (g.querySelector('.cyc-more') || {}).textContent };
+    const w = g.querySelector('.cyc-rows'), rows = [...w.querySelectorAll('.cyc-r')];
+    return { lists: out, total: rows.length, more: !!document.querySelector('#content-ag .cyc-more'),
+      nums: rows.map(r => (r.querySelector('.cyc-r-n') || {}).textContent).join(' '),
+      fadeTop: w.classList.contains('sc-top'), end: w.classList.contains('sc-end'), mask: getComputedStyle(w).maskImage };
   });
-  ok('резать нечем: ни своей прокрутки, ни потолка высоты',
-    C.lists.length === 4 && C.lists.every(l => l.ov === 'visible' && l.max === 'none' && l.disp === 'block'), C.lists);
-  /* Девятая строка ждёт за «Ещё 1» и в документ не попадает: у большого
-     агентства таких спрятанных строк были тысячи — 36 тыс. узлов на каждое
-     открытие раздела. */
-  ok('видно восемь строк из девяти, девятая в документ не положена, пока не нажали «Ещё»', C.total === 8 && C.shown === 8, C);
-  ok('под списком написано, сколько осталось', /Ещё\s*1/.test(C.more || ''), C.more);
-
-  const D = await page.evaluate(() => {
-    const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
-    g.querySelector('.cyc-more').click();
-    const rows = [...g.querySelectorAll('.cyc-r')];
-    return { shown: rows.filter(r => r.offsetParent !== null).length, more: !!g.querySelector('.cyc-more'),
-      nums: rows.map(r => (r.querySelector('.cyc-r-n') || {}).textContent).join(' ') };
+  /* восемь строк по 64 = 512 пикселей — высота кратна строке; строки прилипают к краю прокрутки */
+  ok('у каждого из четырёх списков своя прокрутка и высота ровно восемь строк: 8 × 64 = 512 пикселей',
+    C.lists.length === 4 && C.lists.every(l => l.ov === 'auto' && l.h === 512 && /y mandatory/.test(l.snap)), C.lists);
+  ok('долистали список до конца — колесо дальше листает страницу (прокрутка не запирается в блоке)', C.lists.every(l => l.chain === 'auto'), C.lists.map(l => l.chain));
+  ok('все девять задач в списке, кнопки «Ещё» нет: 01 … 09', C.total === 9 && !C.more && C.nums === '01 02 03 04 05 06 07 08 09', C);
+  ok('внизу есть куда листать — список мягко затухает снизу, сверху нет', !C.fadeTop && !C.end && /gradient/.test(C.mask), C);
+  const D = await page.evaluate(async () => {
+    const w = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1].querySelector('.cyc-rows');
+    w.scrollTop = 40; w.dispatchEvent(new Event('scroll')); await new Promise(r => setTimeout(r, 400));
+    const top = w.scrollTop;
+    w.scrollTop = w.scrollHeight; w.dispatchEvent(new Event('scroll')); await new Promise(r => setTimeout(r, 300));
+    return { top, max: w.scrollHeight - w.clientHeight, end: w.classList.contains('sc-end'), fadeTop: w.classList.contains('sc-top') };
   });
-  ok('«Ещё» раскрывает список целиком и исчезает', D.shown === 9 && D.more === false, D);
-  ok('строки по порядку: 01 … 09', D.nums === '01 02 03 04 05 06 07 08 09', D.nums);
-  /* Анимация появления та же, что была при снятии display:none: cycRow с
-     задержкой номера строки — у девятой min(8,12)·30 = 240 мс. */
-  const DA = await page.evaluate(() => {
-    const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
-    const r = g.querySelectorAll('.cyc-r')[8], a = r && r.getAnimations()[0];
-    return { name: a && a.animationName, delay: r && r.style.animationDelay };
+  /* девять строк: 9 × 64 = 576, видно 512, листать есть на 64 — ровно одну строку */
+  /* 40 из 64 — ближе к следующей строке: список встаёт на 64 */
+  ok('пролистали на 40 пикселей — список встал на целую строку (64), половины строки нет', D.max === 64 && D.top === 64, D);
+  ok('долистали до конца — снизу затухания нет, сверху появилось', D.end && D.fadeTop, D);
+  const DH = await page.evaluate(() => {
+    const card = document.querySelector('#content-ag .cyc-card--work'), h0 = Math.round(card.getBoundingClientRect().height);
+    WORK_Q = 'нет такой задачи'; renderCycles();
+    const c2 = document.querySelector('#content-ag .cyc-card--work'), h1 = Math.round(c2.getBoundingClientRect().height);
+    const e = [...c2.querySelectorAll('.rev-grid .rev-empty')].map(x => Math.round(x.getBoundingClientRect().height));
+    const txt = (c2.querySelector('.rev-empty small') || {}).textContent || '';
+    WORK_Q = ''; renderCycles(); return { h0, h1, e, txt };
   });
-  ok('девятая строка появляется той же анимацией: cycRow, задержка 240 мс', DA.name === 'cycRow' && DA.delay === '240ms', DA);
-  const DR = await page.evaluate(() => {
+  const DK = await page.evaluate(async () => {
+    const w = () => [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1].querySelector('.cyc-rows');
+    await new Promise(r => setTimeout(r, 1000)); w().scrollTop = 64; w().dispatchEvent(new Event('scroll'));
+    renderCycles(); const kept = w().scrollTop;
+    WORK_SORT = 'asc'; renderCycles(); const other = w().scrollTop; WORK_SORT = 'desc'; renderCycles();
+    return { kept, other };
+  });
+  ok('фоновая перерисовка с теми же фильтрами не сбрасывает прокрутку (64), смена сортировки — начинает сверху (0)', DK.kept === 64 && DK.other === 0, DK);
+  ok('поиск ничего не нашёл — блок той же высоты, пустые списки тоже по 512 пикселей, подсказка про фильтры',
+    DH.h0 === DH.h1 && DH.e.join() === '512,512' && /сбросьте фильтры/.test(DH.txt), DH);
+  /* Большое агентство: 100 задач. В документ сразу кладём 40 строк, дальше — по 40 при прокрутке:
+     40 → 80 → 100, номера без пропусков и повторов. */
+  const DL = await page.evaluate(async () => {
+    const save = CYCLES.workTopTasks;
+    CYCLES.workTopTasks = Array.from({ length: 100 }, (_, i) => ({ title: 'Задача ' + (i + 1), sec: (200 - i) * 60, stage: 'БРИФИНГ', project: 'DeTroyd Smart', pid: 'p1', tid: 'z' + i, sid: 'sc', done: true, date: new Date().toISOString(), asg: 'm1' }));
     renderCycles();
-    const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
-    const before = g.querySelectorAll('.cyc-r').length;
-    g.querySelector('.cyc-more').click();
-    const rows = [...g.querySelectorAll('.cyc-r')];
-    return { before, after: rows.length, nums: rows.map(r => (r.querySelector('.cyc-r-n') || {}).textContent).join(' ') };
+    const w = () => [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1].querySelector('.cyc-rows');
+    const n = [w().querySelectorAll('.cyc-r').length];
+    for (let k = 0; k < 3; k++){ const x = w(); x.scrollTop = x.scrollHeight; x.dispatchEvent(new Event('scroll')); await new Promise(r => setTimeout(r, 120)); n.push(x.querySelectorAll('.cyc-r').length); }
+    const nums = [...w().querySelectorAll('.cyc-r-n')].map(e => +e.textContent), seq = nums.every((v, i) => v === i + 1);
+    const late = w().querySelectorAll('.cyc-r')[60], anim = late && getComputedStyle(late).animationName;
+    CYCLES.workTopTasks = save; renderCycles();
+    return { n, seq, last: nums[nums.length - 1], anim };
   });
-  ok('после перерисовки снова 8 и «Ещё» даёт ровно девятую: 01 … 09, без повторов',
-    DR.before === 8 && DR.after === 9 && DR.nums === '01 02 03 04 05 06 07 08 09', DR);
+  ok('100 задач: сразу 40 строк, при прокрутке 80, потом все 100; номера 1…100 без пропусков', DL.n.join() === '40,80,100,100' && DL.seq && DL.last === 100, DL);
+  ok('догруженные строки появляются сразу, без задержки анимации', DL.anim === 'none', DL.anim);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { const c = document.getElementById('content-ag'); c.style.width = '390px'; renderCycles(); });
+  await page.waitForTimeout(300);
+  const DM = await page.evaluate(() => ({ h: [...document.querySelectorAll('#content-ag .cyc-rows')].map(l => Math.round(l.getBoundingClientRect().height)) }));
+  /* 5 × 64 = 320: между списками остаётся место листать страницу */
+  ok('на телефоне (390) списки по пять строк: 5 × 64 = 320 пикселей', DM.h.length === 4 && DM.h.every(h => h === 320), DM);
+  await page.setViewportSize({ width: 1600, height: 1050 });
+  await page.evaluate(() => { const c = document.getElementById('content-ag'); c.style.width = '1560px'; renderCycles(); });
+  await page.waitForTimeout(1000);
 
   console.log('\n[C] доля показана один раз и считается от суммы списка');
   const E = await page.evaluate(() => {
@@ -184,13 +208,12 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
       inRows: g.querySelectorAll('.cyc-r .cyc-pchip').length };
   });
   ok('один проект на весь список — его имя написано в заголовке один раз',
-    /Qushbegi/.test(H.head) && H.inRows === 0, H);
+    /DeTroyd Smart/.test(H.head) && H.inRows === 0, H);
 
   await page.evaluate(seed, true);
   await page.waitForTimeout(200);
   const I = await page.evaluate(() => {
     const g = [...document.querySelectorAll('#content-ag .cyc-card--work .rev-grid > div')][1];
-    const more = g.querySelector('.cyc-more'); if (more) more.click();   // девятая строка — за «Ещё»
     return { head: (g.querySelector('.cyc-lh-x') || {}).textContent || '',
       inRows: g.querySelectorAll('.cyc-r .cyc-pchip').length };
   });
