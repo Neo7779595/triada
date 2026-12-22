@@ -67,6 +67,11 @@ const SETUP = (tab) => {
   ok('номер документа — обычным шрифтом («№», а не «⁋» моноширинного)', A.numFont.indexOf(A.mono.split(',')[0].replace(/['"]/g, '').trim()) < 0, A);
   ok('длинное имя файла без пробелов переносится, а не режется; полное имя — в подсказке', A.wrap && /подписанный$/.test(A.title || ''), A);
   ok('кнопки карточки на месте и в прежнем порядке: «глаз», открыть, убрать', A.acts.every(x => x === 'eye,open,del'), A.acts);
+  const IC = await page.evaluate(() => [...document.querySelectorAll('#pd-body .pdoc-card .pdoc-ic')].map(i => {
+    const sv = i.querySelector('svg.pdoc-solid'); return sv ? getComputedStyle(sv.querySelector('path')).fill : null; }));
+  /* договор — бирюзовый #37E6C8 (55,230,200), акт — фиолетовый #8A8FFF (138,143,255), файл — нейтральный #8C93A0 (140,147,160) */
+  ok('у всех документов один значок — сплошной лист с загнутым углом, цвет вида из палитры платформы',
+    IC.length === 5 && IC.every(Boolean) && IC[1] === 'rgb(55, 230, 200)' && IC[2] === 'rgb(138, 143, 255)' && IC[0] === 'rgb(140, 147, 160)', IC);
 
   console.log('[Д] движение: вход во вкладку — да, перерисовка — нет');
   const M = await page.evaluate(async () => {
