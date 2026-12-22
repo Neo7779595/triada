@@ -11981,6 +11981,13 @@ a.ct-row-go:hover{color:var(--accent)}
 .ct-fld input::placeholder{color:var(--txt-3)}
 .ct-fld input:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
 .ct-fld-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* несколько контактных лиц: в окне — стопкой, в редакторе — карточкой на каждого */
+.ct-people{display:flex;flex-direction:column;gap:10px}
+.ct-sec-h .ct-cnt{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--txt-2);letter-spacing:0;padding:1px 7px;border-radius:var(--r-full);border:1px solid var(--line-2)}
+.ct-pers-ed{padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-2);margin-bottom:10px}
+.ct-pers-ed.ct-new{animation:ctIn .3s var(--ease-out) both}
+.ct-pers-ed-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
+.ct-pers-ed-h .ct-del{width:30px;height:30px}
 .ct-other-row{display:grid;grid-template-columns:1fr 1.5fr auto;gap:8px;margin-top:8px;align-items:center}
 .ct-other-row input{width:100%;background:var(--bg-1);border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;color:var(--txt);font-family:var(--font);font-size:14px;transition:.16s}
 .ct-other-row input:focus{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-dim)}
@@ -39065,8 +39072,14 @@ function _ctChUrl(key,raw){ if(key==='instagram')return _ctIG(raw); if(key==='te
 function _ctShort(u){ try{ return decodeURIComponent(String(u).replace(/^https?:\/\/(www\.)?/i,'').replace(/\/+$/,'')); }catch(_){ return u; } }
 function _ctCopy(v){ if(!v)return; try{ navigator.clipboard.writeText(v); if(typeof toast==='function')toast('Скопировано'); }catch(_){ } }
 function _ctGet(){ return (typeof PROJECTS!=='undefined'&&typeof pdIdx!=='undefined')?PROJECTS[pdIdx]:null; }
+/* Контактные лица клиента — списком (contacts.people). Старые проекты хранили одно лицо в contacts.person:
+   оно читается как список из одного. person при сохранении остаётся равным первому — его читают и старые места. */
+function _ctPerson(x){ x=(x&&typeof x==='object')?x:{}; return { name:String(x.name||''), role:String(x.role||''), phone:String(x.phone||''), tg:String(x.tg||'') }; }
+function _ctFilled(x){ return !!(x&&(String(x.name||'').trim()||String(x.role||'').trim()||String(x.phone||'').trim()||String(x.tg||'').trim())); }
+function ctPeopleOf(p){ const c=(p&&p.contacts&&typeof p.contacts==='object'&&!Array.isArray(p.contacts))?p.contacts:{};
+  const arr=Array.isArray(c.people)?c.people:(c.person?[c.person]:[]); return arr.map(_ctPerson).filter(_ctFilled); }
 function _ctData(p){ const c=(p&&p.contacts)||{}; const pn=c.person||{}; const ch=c.channels||{}; const pl=c.place||{};
-  return { person:{ name:pn.name||'', role:pn.role||'', phone:pn.phone||'', tg:pn.tg||'' },
+  return { people:ctPeopleOf(p), person:{ name:pn.name||'', role:pn.role||'', phone:pn.phone||'', tg:pn.tg||'' },
     place:{ name:pl.name||'', url:pl.url||'' },
     channels:{ instagram:ch.instagram||'', telegram:ch.telegram||'', youtube:ch.youtube||'', other:Array.isArray(ch.other)?ch.other:[] } }; }
 function ctBadge(p){ const d=_ctData(p); let n=0; if(d.channels.instagram)n++; if(d.channels.telegram)n++; if(d.channels.youtube)n++; n+=d.channels.other.filter(o=>o&&o.url).length; return n?`<span class="ct-badge">${n}</span>`:''; }
@@ -39074,25 +39087,26 @@ function ctBadge(p){ const d=_ctData(p); let n=0; if(d.channels.instagram)n++; i
 function contactsOpen(){
   const p=_ctGet(); if(!p){ if(typeof toast==='function')toast('Сначала откройте проект'); return; }
   const d=_ctData(p);
-  const hasPerson=!!(d.person.name||d.person.role||d.person.phone||d.person.tg);
-  const phoneU=(typeof _phoneUrl==='function')?_phoneUrl(d.person.phone):'';
-  const tgU=(typeof _tgUrl==='function')?_tgUrl(d.person.tg):'';
-  const av=((d.person.name||p.name||'?').trim()[0]||'?').toUpperCase();
-  const phoneRow=d.person.phone?`<a class="ct-row" href="${phoneU||'#'}">
+  const hasPerson=d.people.length>0;
+  const personCard=d.people.map(pr=>{
+    const phoneU=(typeof _phoneUrl==='function')?_phoneUrl(pr.phone):'';
+    const tgU=(typeof _tgUrl==='function')?_tgUrl(pr.tg):'';
+    const av=((pr.name||p.name||'?').trim()[0]||'?').toUpperCase();
+    const phoneRow=pr.phone?`<a class="ct-row" href="${_ddA(phoneU||'#')}">
       <span class="ct-row-ic">${CT_ICN.phone}</span>
-      <span class="ct-row-tx"><span class="ct-row-l">Телефон</span><span class="ct-row-v">${_ddH(d.person.phone)}</span></span>
-      <button class="ct-copy" title="Скопировать" data-v="${_ddA(d.person.phone)}" onclick="event.preventDefault();event.stopPropagation();_ctCopy(this.dataset.v)">${CT_ICN.copy}</button>
+      <span class="ct-row-tx"><span class="ct-row-l">Телефон</span><span class="ct-row-v">${_ddH(pr.phone)}</span></span>
+      <button class="ct-copy" title="Скопировать" data-v="${_ddA(pr.phone)}" onclick="event.preventDefault();event.stopPropagation();_ctCopy(this.dataset.v)">${CT_ICN.copy}</button>
     </a>`:'';
-  const tgRow=d.person.tg?`<a class="ct-row" href="${tgU||'#'}" target="_blank" rel="noopener">
+    const tgRow=pr.tg?`<a class="ct-row" href="${_ddA(tgU||'#')}" target="_blank" rel="noopener">
       <span class="ct-row-ic" style="color:#2AABEE">${CT_ICN.telegram}</span>
-      <span class="ct-row-tx"><span class="ct-row-l">Личный Telegram</span><span class="ct-row-v">${_ddH(d.person.tg)}</span></span>
+      <span class="ct-row-tx"><span class="ct-row-l">Личный Telegram</span><span class="ct-row-v">${_ddH(pr.tg)}</span></span>
       <span class="ct-row-go">${CT_ICN.go}</span>
     </a>`:'';
-  const personCard=`<div class="ct-person">
+    return `<div class="ct-person">
       <div class="ct-pp"><div class="ct-pp-av">${_ddH(av)}</div>
-        <div style="min-width:0"><div class="ct-pp-nm">${_ddH(d.person.name||'Без имени')}</div>${d.person.role?`<div class="ct-pp-rl">${_ddH(d.person.role)}</div>`:''}</div></div>
+        <div style="min-width:0"><div class="ct-pp-nm">${_ddH(pr.name||'Без имени')}</div>${pr.role?`<div class="ct-pp-rl">${_ddH(pr.role)}</div>`:''}</div></div>
       ${phoneRow}${tgRow}
-    </div>`;
+    </div>`; }).join('');
   const chCards=CT_CH.map(def=>{ const raw=d.channels[def.key]; if(!raw)return ''; const url=_ctChUrl(def.key,raw); if(!url)return '';
       return `<a class="ct-ch" style="--ch:${def.color}" href="${url}" target="_blank" rel="noopener">
         <span class="ct-ch-ic">${CT_ICN[def.key]}</span>
@@ -39118,8 +39132,8 @@ function contactsOpen(){
       </${placeUrl?'a':'div'}>
     </div>`:'';
   const body=(hasPerson||hasCh||hasPlace)?`
-      <div class="ct-sec-h">Контактное лицо<button class="ct-edit-toggle" onclick="contactsEdit()">${CT_ICN.edit}Изменить</button></div>
-      ${hasPerson?personCard:'<div class="ct-empty">Контактное лицо не указано</div>'}
+      <div class="ct-sec-h">${d.people.length>1?'Контактные лица <span class="ct-cnt">'+d.people.length+'</span>':'Контактное лицо'}<button class="ct-edit-toggle" onclick="contactsEdit()">${CT_ICN.edit}Изменить</button></div>
+      ${hasPerson?`<div class="ct-people">${personCard}</div>`:'<div class="ct-empty">Контактное лицо не указано</div>'}
       <div class="ct-sec-h">Локация</div>
       ${hasPlace?placeCard:'<div class="ct-empty">Локация не указана</div>'}
       <div class="ct-sec-h">Активные каналы продвижения</div>
@@ -39146,25 +39160,43 @@ function contactsAddOther(){ _ctCaptureOther(); (window._ctOther||(window._ctOth
 function contactsDelOther(i){ _ctCaptureOther(); (window._ctOther||[]).splice(i,1); const el=document.getElementById('ct-other-list'); if(el)el.innerHTML=_ctOtherRows(); }
 window.contactsAddOther=contactsAddOther; window.contactsDelOther=contactsDelOther;
 
+/* ── редактор контактных лиц: карточка на каждого, «+ Добавить контактное лицо», удалить ── */
+const CT_ED={ people:[] };
+function _ctPeopleRows(){
+  return CT_ED.people.map((x,i)=>`<div class="ct-pers-ed">
+      <div class="ct-pers-ed-h"><span>Контактное лицо ${i+1}</span>${CT_ED.people.length>1?`<button type="button" class="ct-del" title="Убрать это лицо" onclick="contactsDelPerson(${i})">×</button>`:''}</div>
+      <div class="ct-fld-2">
+        <div class="ct-fld"><label>Имя Фамилия</label><input data-f="name" value="${_ddA(x.name)}" placeholder="Мираншах"></div>
+        <div class="ct-fld"><label>Роль</label><input data-f="role" value="${_ddA(x.role)}" placeholder="Директор / Основатель"></div>
+      </div>
+      <div class="ct-fld-2">
+        <div class="ct-fld"><label>Телефон</label><input data-f="phone" value="${_ddA(x.phone)}" placeholder="+998 90 123 45 67"></div>
+        <div class="ct-fld"><label>Личный Telegram</label><input data-f="tg" value="${_ddA(x.tg)}" placeholder="@username"></div>
+      </div>
+    </div>`).join('');
+}
+function _ctCapturePeople(){ const rows=document.querySelectorAll('#ct-people .ct-pers-ed'); if(!rows.length) return;
+  CT_ED.people=[...rows].map(r=>{ const g=k=>{ const el=r.querySelector('[data-f="'+k+'"]'); return el?el.value:''; };
+    return { name:g('name'), role:g('role'), phone:g('phone'), tg:g('tg') }; }); }
+function _ctPeoplePaint(focus){ const el=document.getElementById('ct-people'); if(!el) return; el.innerHTML=_ctPeopleRows();
+  if(focus){ const last=el.querySelector('.ct-pers-ed:last-child'); if(last){ last.classList.add('ct-new'); const i=last.querySelector('input'); if(i) i.focus(); } } }
+function contactsAddPerson(){ _ctCapturePeople(); CT_ED.people.push(_ctPerson({})); _ctPeoplePaint(true); }
+function contactsDelPerson(i){ _ctCapturePeople(); CT_ED.people.splice(i,1); if(!CT_ED.people.length) CT_ED.people.push(_ctPerson({})); _ctPeoplePaint(false); }
+
 function contactsEdit(){
   const p=_ctGet(); if(!p) return; const d=_ctData(p);
+  CT_ED.people=d.people.length?d.people.map(_ctPerson):[_ctPerson({})];
   window._ctOther=d.channels.other.map(o=>({label:(o&&o.label)||'',url:(o&&o.url)||''}));
   pd2Open(`<div class="modal ct-modal">
     <div class="tg-head"><div class="tg-hic">${CT_ICN.edit}</div>
       <div style="flex:1;min-width:0"><div class="tg-title">Контакты · редактирование</div><div class="tg-sub">${_ddH(p.name||'')}</div></div>
       <button class="tg-x" onclick="contactsOpen()">✕</button></div>
     <div class="ct-body">
-      <div class="ct-sec-h">Контактное лицо</div>
-      <div class="ct-fld-2">
-        <div class="ct-fld"><label>Имя Фамилия</label><input id="ct-name" value="${_ddA(d.person.name)}" placeholder="Мираншах"></div>
-        <div class="ct-fld"><label>Роль</label><input id="ct-role" value="${_ddA(d.person.role)}" placeholder="Директор / Основатель"></div>
-      </div>
-      <div class="ct-fld-2">
-        <div class="ct-fld"><label>Телефон</label><input id="ct-phone" value="${_ddA(d.person.phone)}" placeholder="+998 90 123 45 67"></div>
-        <div class="ct-fld"><label>Личный Telegram</label><input id="ct-tg" value="${_ddA(d.person.tg)}" placeholder="@username"></div>
-      </div>
+      <div class="ct-sec-h">Контактные лица</div>
+      <div id="ct-people">${_ctPeopleRows()}</div>
+      <button type="button" class="ct-add-other" onclick="contactsAddPerson()">+ Добавить контактное лицо</button>
       <div class="ct-sec-h">Локация · Яндекс.Карты</div>
-      <div class="ct-fld"><label>Название или адрес</label><input id="ct-place-name" value="${_ddA(d.place.name)}" placeholder="Qushbegi Milliy Taomlar, Ташкент"></div>
+      <div class="ct-fld"><label>Название или адрес</label><input id="ct-place-name" value="${_ddA(d.place.name)}" placeholder="DeTroyd Smart, Ташкент"></div>
       <div class="ct-fld"><label>Ссылка на карту <span class="ct-hint-i">необязательно</span></label><input id="ct-place-url" value="${_ddA(d.place.url)}" placeholder="https://yandex.uz/maps/…"></div>
       <div class="ct-hint">Достаточно названия — карта найдёт его сама. Ссылку вставляйте, когда важна точная метка: откройте место в Яндекс.Картах и скопируйте адрес из строки браузера.</div>
       <div class="ct-sec-h">Каналы продвижения</div>
@@ -39185,11 +39217,15 @@ window.contactsEdit=contactsEdit;
 async function contactsSave(){
   const p=_ctGet(); if(!p) return;
   const gv=id=>{ const el=document.getElementById(id); return el?el.value.trim():''; };
-  _ctCaptureOther();
+  _ctCaptureOther(); _ctCapturePeople();
   const other=(window._ctOther||[]).map(o=>({label:(o.label||'').trim(),url:(o.url||'').trim()})).filter(o=>o.label||o.url);
-  const contacts={ person:{ name:gv('ct-name'), role:gv('ct-role'), phone:gv('ct-phone'), tg:gv('ct-tg') },
+  const people=CT_ED.people.map(x=>({ name:String(x.name||'').trim(), role:String(x.role||'').trim(), phone:String(x.phone||'').trim(), tg:String(x.tg||'').trim() })).filter(_ctFilled);
+  /* остальные поля контактов (реквизиты клиента legal и всё, что добавят позже) не трогаем:
+     раньше сохранение перезаписывало объект целиком и стирало реквизиты из «Документов» */
+  const prev=(p.contacts&&typeof p.contacts==='object'&&!Array.isArray(p.contacts))?p.contacts:{};
+  const contacts=Object.assign({},prev,{ people, person:people[0]||{ name:'', role:'', phone:'', tg:'' },
     place:{ name:gv('ct-place-name'), url:gv('ct-place-url') },
-    channels:{ instagram:gv('ct-instagram'), telegram:gv('ct-telegram'), youtube:gv('ct-youtube'), other } };
+    channels:Object.assign({},prev.channels||{},{ instagram:gv('ct-instagram'), telegram:gv('ct-telegram'), youtube:gv('ct-youtube'), other }) });
   if(window.SB){
     try{ const { error } = await window.SB.from('projects').update({ contacts }).eq('id', p.id); if(error) throw error;
       p.contacts=contacts; if(typeof toast==='function')toast('Контакты сохранены');
@@ -60543,11 +60579,9 @@ function _kbSecContacts(p,A,bare){
 
   /* ── сторона клиента ── */
   var cl='';
-  var person=pc.person;
-  if(person&&typeof person==='object'&&(_kbVal(person.name)||_kbVal(person.phone)||_kbVal(person.tg))){
+  ctPeopleOf(p).forEach(function(person){ if(!(_kbVal(person.name)||_kbVal(person.phone)||_kbVal(person.tg))) return;
     cl+=_kbContactCard(person.name,_kbVal(person.role)||'Контактное лицо',person.phone,person.tg,'#37E6C8','');
-    cnt++;
-  }
+    cnt++; });
   cl+=_kbPlaceCard(pc.place);
   if(A.client&&A.client.full_name){
     cl+=_kbContactCard(A.client.full_name,A.client.role_title||'Доступ в кабинет клиента',A.client.phone,A.client.tg_username,'#37E6C8','кабинет',A.client.avatar_url);
@@ -60686,8 +60720,7 @@ function _kbSecTg(p,A,bare){
     if(seen[k]) return; seen[k]=1; people.push(o);
   };
   try{
-    var pers=(p.contacts&&typeof p.contacts==='object'&&!Array.isArray(p.contacts))?p.contacts.person:null;
-    if(pers&&typeof pers==='object') add({name:pers.name, role:pers.role||'Контактное лицо клиента', tg:pers.tg||'', phone:pers.phone||'', color:'#37E6C8', bot:null});
+    ctPeopleOf(p).forEach(function(pers){ add({name:pers.name, role:pers.role||'Контактное лицо клиента', tg:pers.tg||'', phone:pers.phone||'', color:'#37E6C8', bot:null}); });
   }catch(e){}
   if(A.client) add({name:A.client.full_name, role:A.client.role_title||'Клиент', tg:A.client.tg_username||'', phone:A.client.phone||'', color:'#37E6C8', bot:_kbBotFlag(A.client), av:A.client.avatar_url});
   if(A.lead)   add({name:A.lead.full_name,   role:A.lead.role_title||'Проект-менеджер', tg:A.lead.tg_username||'', phone:A.lead.phone||'', color:'#E3B567', bot:_kbBotFlag(A.lead), av:A.lead.avatar_url});
@@ -61850,7 +61883,7 @@ function _kbMatsHTML(){
    Порядок тот же, что в блоке «Контакты» — сначала клиент, потом мы. */
 function _kbPeople(p,A){
   var out=[], seen={}, pc=(p&&p.contacts&&typeof p.contacts==='object')?p.contacts:{};
-  if(pc.person&&_kbVal(pc.person.name)) out.push({n:pc.person.name,av:'',c:'#37E6C8'});
+  ctPeopleOf(p).forEach(function(x){ if(_kbVal(x.name)) out.push({n:x.name,av:'',c:'#37E6C8'}); });
   if(A.client&&A.client.full_name) out.push({n:A.client.full_name,av:A.client.avatar_url,c:'#37E6C8'});
   if(A.lead&&A.lead.full_name){ if(A.lead.id) seen[String(A.lead.id)]=1; out.push({n:A.lead.full_name,av:A.lead.avatar_url,c:'#E3B567'}); }
   (A.members||[]).forEach(function(m){ if(!m.prof) return; var id=String(m.prof.id||m.prof.full_name||'');
