@@ -51007,6 +51007,8 @@ const _fn2MonEnd = s => { const d = _finD(_fn2Mon(s)); return _finS(new Date(d.g
 /* Месяц кассой, по день cut: приход (с авансом, минус возвраты), аванс отдельно,
    расход, чистая прибыль = приход − расход (её и делит распределение, за вычетом
    аванса), маржа; мимо прибыли — вложения, займы, изъятия (nonIn / nonOut). */
+/* Цель по марже месяца: одна на раздел «Финансы» и значок в меню — иначе цвета расходились бы */
+const FIN_MARGIN_TARGET = 30;
 function fn2Month(X, P, today){
   const M = finMonthMath(X.ops, P, { today: today||finToday() });
   return { income:M.income, advance:M.advance, expense:M.expense, profit:M.rest, distBase:M.distBase,
@@ -52054,7 +52056,7 @@ function fnvDash(c){
       '<div class="fnv-sk-g fnv-sk-n"><span class="fnv-ks">к распределению <span class="fnv-n">'+_finSig(Math.max(0, cur.distBase))+'</span></span><span class="fnv-ks">делим с 1 '+escH(PPD_MONF[Number(nx.slice(5,7))-1]||'')+'</span></div>', 'pr', prev.profit)
     +'</div>';
   /* маржа: зелёная от цели, жёлтая ниже, красная при убытке; шкала 0–50%, выше 50 — до 100% */
-  const mg = cur.margin, TARGET = 30, mgv = mg==null ? 0 : Math.max(0, mg), MAX = mg!=null && mg>50 ? 100 : 50;
+  const mg = cur.margin, TARGET = FIN_MARGIN_TARGET, mgv = mg==null ? 0 : Math.max(0, mg), MAX = mg!=null && mg>50 ? 100 : 50;
   const tone = mg==null ? 'none' : mg<0 ? 'neg' : mg>=TARGET ? 'pos' : 'warn';
   const pmg = prev.margin, dpp = (mg!=null && pmg!=null && pv) ? mg-pmg : null;
   const ppChip = dpp ? '<span class="fnv-dchip '+(dpp>0 ? 'pos' : 'neg')+'">'+(dpp>0 ? '↑ ' : '↓ ')+Math.abs(dpp)+' п.п.</span>' : '';
@@ -70279,18 +70281,26 @@ function _sideRefreshBadges(){
     el.className='ct'+(cls?' '+cls:''); el.title=tip||''; el.style.display='';
   };
 
-  let marginPct=null;
+  /* Значок «Финансов» — та же маржа, что крупно в самом разделе: текущий месяц по деньгам
+     (пришло − ушло) ÷ пришло, формула fn2Month. Раньше он брал плановую маржу проектов
+     (MRR − «расход» в карточке проекта): у кого расходы проектов не заполнены, всегда
+     горело 100%, хотя в разделе стояла настоящая маржа месяца.
+     Не агентское число (сотрудник видит только свои проекты) — значка нет. В месяце ещё
+     не было прихода — маржу не из чего считать, значка тоже нет (раздел пишет то же). */
+  let marginPct=null, mon='';
   try{
-    const F=(typeof FINANCE!=='undefined'?FINANCE:null);
-    /* Значок показывает АГЕНТСКУЮ маржу. У сотрудника со scope='assigned'
-       FINANCE посчитан по его проектам — раздел «Финансы» об этом честно
-       предупреждает баннером и прячет агентские плитки, а значок молча
-       выдавал срез за итог агентства. Раз число не агентское — значка нет. */
-    if(canSee('finance') && F && F.ready && !F.scoped && F.marginPct!=null && isFinite(F.marginPct)) marginPct=Math.round(F.marginPct);
+    const X=(typeof _FX==='function')?_FX():null, scoped=(typeof finScoped==='function')?finScoped():true;   /* то же решение, что у самого раздела */
+    const me=(window.tMe&&window.tMe())||{}, permsYet=!(me.role==='member' && !me.permissions);              /* права сотрудника ещё не пришли — не гадаем */
+    if(permsYet && canSee('finance') && !scoped && X && X.ready && typeof fn2Month==='function'){
+      const P=_finMonthOff(0), M=fn2Month(X, P, finToday());
+      if(M.margin!=null && isFinite(M.margin)){ marginPct=M.margin; mon=(typeof PPD_MONF!=='undefined'&&PPD_MONF[Number(P.from.slice(5,7))-1])||''; }
+    }
   }catch(e){}
-  setPct(document.getElementById('ag-fin-ct'), marginPct,
-    marginPct==null?'':(marginPct<0?'alert-neg':marginPct<25?'alert-warn':''),
-    marginPct==null?'':'Маржа агентства'+(marginPct<0?' — расходы выше выручки':marginPct<25?' — ниже здорового коридора':''));
+  const _tg=FIN_MARGIN_TARGET, finEl=document.getElementById('ag-fin-ct');
+  setPct(finEl, marginPct,
+    marginPct==null?'':(marginPct<0?'alert-neg':marginPct<_tg?'alert-warn':''),
+    marginPct==null?'':'Маржа '+mon+' по деньгам — '+(marginPct<0?'−'+Math.abs(marginPct):marginPct)+'%'+(marginPct<0?', расходы больше прихода':marginPct<_tg?', ниже цели '+_tg+'%':''));
+  if(finEl && marginPct!=null && marginPct<-99) finEl.textContent='<−99%';   /* крошечный приход в начале месяца — точное число в подсказке, значок не раздувается */
 
   let healthPct=null;
   try{
@@ -77771,6 +77781,9 @@ window.tLoadFin = async () => {
     console.warn('fin:', (e && e.message) || e);
     window.FINX = { ready: false, accounts: [], ops: [], err: (e && e.message) || String(e) };
   }
+  /* значок маржи «Финансов» считается из этих денег. Прямой вызов: обёртки над загрузчиками в меню (_sideRefreshBadges)
+     ставятся раньше, чем этот модуль объявляет загрузчики, и до них не дотягиваются */
+  try { if (typeof _sideRefreshBadges === 'function') _sideRefreshBadges(); } catch (_) {}
 };
 window.tFinSaveAcc = async (row) => {
   const r = Object.assign({}, row), id = r.id; delete r.id;
@@ -77991,7 +78004,7 @@ window.tLoadFinance = async () => {
     margin: d(marginPct, Number(prevSnap.margin_pct)),
   } : null;
 
-  FINANCE = { ready:true, totalMrr, totalCost, profit, marginPct, costPct,
+  FINANCE = { ready:true, scoped:!!_visFi, totalMrr, totalCost, profit, marginPct, costPct,   /* scoped — тут же: объект пересоздаётся, флаг выше пропадал */
     paying, total:rows.length, avgMrr, avgCost, avgProfit, concentrationPct, concentrationTop, profConcPct, profConcTop, profConcAmt,
     totalHours, avgHours, revPerHour, profitPerHour, services, tariffs, projects, breakdown,
     snapshots:snaps, prevSnap, deltas, newMrr, newCount, churnMrr, churnCount, netNew };
