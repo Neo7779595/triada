@@ -2,8 +2,9 @@
    Ищет на видимой части кабинета:
    — текст, контраст которого к фону под ним ниже нормы WCAG AA
      (4,5:1; для крупного — от 24 px или от 18,7 px жирным — 3:1);
-   — «тёмные острова» в светлой теме: непрозрачный тёмный фон площадью
-     больше 400 px², который остался от тёмной темы.
+   — «тёмные острова» в светлой теме: непрозрачный тёмный серый фон площадью
+     больше 400 px², который остался от тёмной темы (насыщенные заливки —
+     кнопка акцента, метка ошибки — островами не считаются).
    Фон под текстом — смешение фонов предков снизу вверх с учётом прозрачности.
    Где фон — картинка или градиент, контраст не посчитать: такое место
    попадает в отдельный список «проверить глазами», а не в ошибки.
@@ -41,7 +42,7 @@ function auditDom(opts) {
     if (el.closest('[disabled],[aria-disabled="true"],.ppd-host,[data-th-skip]')) continue;
     const own = Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim().length);
     const s = getComputedStyle(el);
-    if (light) { const c = parse(s.backgroundColor); if (c && c.a >= .5 && lum(c) < .2 && visible(el)) { const r = el.getBoundingClientRect();
+    if (light) { const c = parse(s.backgroundColor); if (c && c.a >= .5 && lum(c) < .2 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 40 && visible(el)) { const r = el.getBoundingClientRect();
       if (r.width * r.height > 400 && !el.closest('[data-th-dark]')) islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
     if (!own || !visible(el)) continue;
     const fg0 = parse(s.color); if (!fg0) continue;

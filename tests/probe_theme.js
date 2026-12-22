@@ -52,10 +52,21 @@ const URL = 'http://127.0.0.1:8897/index.html';
   /* значения — из утверждённого макета «Фарфор» */
   const T = L.tok;
   ok('токены «Фарфор»: фон, карточка, подложка', T.bg === '#F5F4F0' && T.bg1 === '#FFFFFF' && T.bg2 === '#EFEEE9', T);
-  ok('токены «Фарфор»: второй текст #51565F, подписи #646973', T.txt2 === '#51565F' && T.txt3 === '#646973', T);
-  ok('акцент — глубокий бирюзовый #0A7D6C, текст на нём белый', T.acc === '#0A7D6C' && T.ink === '#FFFFFF', T);
-  ok('успех #16804C, ошибка #BE4329, предупреждение #93600C', T.pos === '#16804C' && T.neg === '#BE4329' && T.warn === '#93600C', T);
+  ok('токены «Фарфор»: второй текст #51565F, подписи #5D626B', T.txt2 === '#51565F' && T.txt3 === '#5D626B', T);
+  ok('акцент — глубокий бирюзовый #076A5A, текст на нём белый', T.acc === '#076A5A' && T.ink === '#FFFFFF', T);
+  ok('успех #106B3E, ошибка #A9381F, предупреждение #7E520A — читаемы и на своей тонированной заливке', T.pos === '#106B3E' && T.neg === '#A9381F' && T.warn === '#7E520A', T);
   ok('подсветка поверх фона — тёмными чернилами, тени мягче (0,45)', T.fg === '28 25 20' && T.shk === '.45', T);
+
+  /* контраст считаем здесь же, по формуле WCAG: текст к белому, к подложкам и к своей «-dim» заливке */
+  const CR = await page.evaluate(() => { const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const lum = c => c.map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0);
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    const mix = (f, b, a) => f.map((x, i) => x * a + b[i] * (1 - a));
+    const out = {}; for (const t of ['--txt-2', '--txt-3', '--accent', '--pos', '--neg', '--warn', '--violet']) { const c = rgb(v(t)); let m = 99;
+      for (const bg of ['--bg-1', '--bg', '--bg-2', '--bg-3', '--bg-side']) m = Math.min(m, cr(c, rgb(v(bg))));
+      if (t !== '--txt-2' && t !== '--txt-3') m = Math.min(m, cr(c, mix(c, rgb(v('--bg-1')), .10)));
+      out[t] = Math.round(m * 100) / 100; } return out; });
+  ok('каждый цвет текста ≥ 4,5:1 к карточке, фону, подложкам, меню и своей заливке 10%', Object.values(CR).every(x => x >= 4.5), CR);
 
   console.log('[3] поля даты и выбора — в схеме темы');
   const F = await page.evaluate(() => { const r = {}; for (const c of ['sch-inp', 'dinp', 'prs-dsel']) { const e = document.createElement(c === 'prs-dsel' ? 'select' : 'input'); e.className = c; document.body.appendChild(e); r[c] = getComputedStyle(e).colorScheme; e.remove(); } return r; });
