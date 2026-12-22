@@ -222,6 +222,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 }
 /* Инпуты внутри поисковых обёрток и других контейнеров с рамкой — фокус на обёртке */
 .search input:focus-visible,.tools-search input:focus-visible,.np-pick-q:focus-visible,.fce-name:focus-visible,.pf-amt-wrap input:focus-visible,.cyc-search-wrap input:focus-visible{outline:none}
+/* Любое поле, у которого иконка и ввод лежат в одной обёртке с рамкой (поиск): обводка — только у обёртки (её :focus-within),
+   внутри поля квадрата нет. Общее правило фокуса для полей сильнее обычного «outline:none» — отсюда !important.
+   Не трогаем: вход (.field) и поля, где рамка нарисована на самом поле, а иконка лежит поверх
+   (.tpl-search, .empw-prjq, .smg-inp) — там «кнопка» и есть поле, у них своё кольцо. */
+:where(label,div,span):not(.field):not(.tpl-search):not(.empw-prjq):not(.smg-inp):has(> svg):has(> input) > input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):is(:focus,:focus-visible){outline:none!important;box-shadow:none!important}
 /* Поле глобального поиска занимает всю ширину окна поиска — прямоугольная
    обводка вокруг него читалась как лишняя рамка внутри рамки. Фокус там
    и так очевиден: окно открылось именно ради ввода. */
@@ -5986,6 +5991,7 @@ button.pd-time:active{transform:translateY(1px)}
 .cp-fmenu-sort-b svg{opacity:.7}
 .cp-fmenu-search{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg-2);border-bottom:1px solid var(--line-2);flex:0 0 auto}
 .cp-fmenu-search svg{color:var(--txt-3);flex-shrink:0}
+.cp-fmenu-search{transition:border-color .2s} .cp-fmenu-search:focus-within{border-bottom-color:var(--accent-line)}
 .cp-fmenu-q{flex:1;background:transparent;border:0;outline:none;color:var(--txt);font-family:var(--font);font-size:13px;min-width:0}
 .cp-fmenu-q::placeholder{color:var(--txt-3)}
 .cp-fmenu-tools{display:flex;align-items:center;gap:4px;padding:5px 12px;border-bottom:1px solid var(--line-2);flex:0 0 auto}
@@ -14182,6 +14188,7 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
   animation:ddx-in .14s var(--ease-out)}
 @keyframes ddx-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 .ddx-q{display:flex;align-items:center;gap:7px;padding:6px 9px;margin-bottom:4px;border-radius:9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:var(--txt-3)}
+.ddx-q{transition:border-color .2s} .ddx-q:focus-within{border-color:var(--accent-line)}
 .ddx-q input{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--txt);font-family:inherit;font-size:12.5px}
 .ddx-list{max-height:min(300px,52vh);overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .ddx-o{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:none;border:0;border-radius:9px;padding:8px 10px;cursor:pointer;text-align:left;color:var(--txt-2);font-family:inherit;font-size:13px;transition:background .1s var(--ease-out)}
@@ -16676,15 +16683,32 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .gr-live i{position:relative;width:7px;height:7px;border-radius:50%;background:var(--pos)}
 .gr-live i::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--pos);animation:grPulse 1.8s ease-out infinite}
 .gr-sp{flex:1}
-.gr-seg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--r-md);background:var(--bg-1);border:1px solid var(--line)}
-.gr-seg button{height:32px;padding:0 14px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--txt-2);font:500 var(--fs-2) var(--font);cursor:pointer;transition:var(--tr-soft)}
+.gr-seg{position:relative;display:inline-flex;gap:2px;padding:3px;border-radius:var(--r-md);background:var(--bg-1);border:1px solid var(--line)}
+.gr-seg button{position:relative;z-index:1;height:32px;padding:0 14px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--txt-2);font:500 var(--fs-2) var(--font);white-space:nowrap;cursor:pointer;transition:color .25s var(--ease-out)}
+.gr-seg button:hover{color:var(--txt)}
 .gr-seg button.on{background:var(--bg-3);color:var(--txt);box-shadow:inset 0 0 0 1px var(--line-2)}
+/* бегунок: подсветка выбранной кнопки переезжает к новой (кнопки при этом не перерисовываются) */
+.gr-thumb{position:absolute;left:0;top:0;z-index:0;border-radius:var(--r-sm);background:var(--bg-3);box-shadow:inset 0 0 0 1px var(--line-2);pointer-events:none;
+  transition:transform .34s var(--ease-out),width .34s var(--ease-out),height .34s var(--ease-out),opacity .2s}
+.gr-th > button.on{background:transparent!important;box-shadow:none!important}
 .gr-btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt);font:500 var(--fs-2) var(--font);cursor:pointer;transition:var(--tr-soft)}
 .gr-btn:hover{border-color:var(--accent-line)}
 .gr-btn svg{width:16px;height:16px;flex:none}
-.gr-btn.cmp{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent);background:var(--warn-dim)}
+.gr-btn.cmp{--gr-sw-w:28px;--gr-sw-h:16px;color:var(--txt);border-color:color-mix(in srgb,var(--warn) 40%,transparent);background:var(--warn-dim);transition:background-color .3s var(--ease-out),border-color .3s var(--ease-out),color .3s}
 .gr-btn.cmp.off{color:var(--txt-2);border-color:var(--line-2);background:var(--bg-1)}
-.gr-btn.cmp i{width:8px;height:8px;border-radius:50%;background:currentColor}
+/* тумблер «Сравнить с прошлым»: ручка едет, дорожка меняет цвет */
+.gr-sw{position:relative;width:var(--gr-sw-w);height:var(--gr-sw-h);flex:none;border-radius:var(--r-full);background:var(--warn);transition:background-color .3s var(--ease-out)}
+.gr-sw i{position:absolute;top:2px;left:2px;width:calc(var(--gr-sw-h) - 4px);height:calc(var(--gr-sw-h) - 4px);border-radius:50%;background:var(--bg);transform:translateX(calc(var(--gr-sw-w) - var(--gr-sw-h)));transition:transform .34s var(--ease-out),background-color .3s}
+.gr-btn.cmp.off .gr-sw{background:var(--bg-3)} .gr-btn.cmp.off .gr-sw i{transform:none;background:var(--txt-3)}
+.gr-btn.ac{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.gr-btn.ac:hover{filter:brightness(1.06)}
+.gr-body{display:flex;flex-direction:column;gap:var(--gr-gap);transition:opacity .3s var(--ease-out)}
+.gr-popw{display:contents}   /* место окна периода: не занимает строку в колонке экрана */
+.gr-body.busy{opacity:.55}
+.gr-body.swap{animation:grSwap .38s var(--ease-out)}
+.gr-body.quiet *{animation:none!important}
+.gr-body .gr-chart.gr-in{animation:grSwap .32s var(--ease-out)!important}   /* и в «тихом» теле: это ответ на нажатие тумблера */
+@keyframes grSwap{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
 .gr-card{background:var(--bg-1);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px 16px;display:flex;flex-direction:column;gap:16px;min-width:0;animation:grRise .5s var(--ease-out) both}
 .gr-ch{display:flex;align-items:center;gap:10px}
 .gr-ch h2{flex:1;min-width:0;font:600 var(--fs-4) var(--font)}
@@ -16805,26 +16829,39 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .gr-all{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;height:36px;border-radius:10px;background:var(--bg-2);border:1px solid var(--line);color:var(--accent);font:500 13px var(--font);cursor:pointer}
 .gr-all:hover{border-color:var(--accent-line)}
 .gr-err{padding:40px;text-align:center;color:var(--txt-2)} .gr-err b{display:block;color:var(--txt);font-size:var(--fs-5);margin-bottom:8px}
-.gr-pop{position:absolute;z-index:70;width:var(--gr-pop-w);display:flex;border-radius:var(--r-lg);background:var(--bg-2);border:1px solid var(--line-2);box-shadow:var(--sh-3);overflow:hidden;animation:grPopIn .18s var(--ease-out) both}
-.gr-pop nav{width:172px;flex:none;padding:14px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
-.gr-pop nav button{height:36px;padding:0 12px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--txt-2);font:500 var(--fs-2) var(--font);text-align:left;cursor:pointer}
+.gr-pop{position:absolute;z-index:70;width:var(--gr-pop-w);display:flex;border-radius:var(--r-lg);background:var(--bg-2);border:1px solid var(--line-2);box-shadow:var(--sh-3);overflow:hidden;transform-origin:top right;animation:grPopIn .26s var(--ease-out) both}
+.gr-pop.out{animation:grPopOut .17s var(--ease) both;pointer-events:none}
+.gr-pop nav{position:relative;width:172px;flex:none;padding:14px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.gr-pop nav button{position:relative;z-index:1;height:36px;padding:0 12px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--txt-2);font:500 var(--fs-2) var(--font);text-align:left;white-space:nowrap;cursor:pointer;transition:color .25s var(--ease-out)}
+.gr-pop nav button:hover{color:var(--txt)}
 .gr-pop nav button.on{background:var(--accent-dim);color:var(--accent)}
+.gr-pop nav .gr-thumb{background:var(--accent-dim);box-shadow:none}
 .gr-pop .bd{flex:1;min-width:0;display:flex;flex-direction:column}
 .gr-pop .rg{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
-.gr-pop .rg span.f{height:34px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-2);display:inline-flex;align-items:center;font-size:var(--fs-2)} .gr-pop .rg span.f.on{border-color:var(--accent)}
-.gr-pop .rg em{margin-left:auto;font:500 12.5px var(--mono);color:var(--txt-2);font-style:normal}
+.gr-pop .rg span.f{height:34px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-2);display:inline-flex;align-items:center;font-size:var(--fs-2);white-space:nowrap;transition:border-color .25s var(--ease-out),box-shadow .25s var(--ease-out)} .gr-pop .rg span.f.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+.gr-pop .rg em{margin-left:auto;font:500 var(--fs-1) var(--mono);color:var(--txt-2);font-style:normal;white-space:nowrap}
 .gr-cal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;padding:14px 18px}
 .gr-cal .mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px} .gr-cal .mh b{font:600 var(--fs-3) var(--font)}
-.gr-cal .mh button{width:28px;height:28px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt-2);cursor:pointer}
+.gr-cal .mh button{width:28px;height:28px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt-2);cursor:pointer;transition:border-color .2s,color .2s} .gr-cal .mh button:hover{border-color:var(--accent-line);color:var(--txt)}
+.gr-cal.sl>div{animation:grSlideL .3s var(--ease-out)} .gr-cal.sr>div{animation:grSlideR .3s var(--ease-out)}
 .gr-cal .g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .gr-cal .g span{text-align:center;font:500 11px var(--mono);color:var(--txt-3);padding:4px 0}
-.gr-cal .g button{height:30px;border:0;border-radius:var(--r-xs);background:transparent;color:var(--txt-2);font:500 13px var(--font);cursor:pointer}
+.gr-cal .g button{height:30px;border:0;border-radius:var(--r-xs);background:transparent;color:var(--txt-2);font:500 var(--fs-2) var(--font);cursor:pointer;transition:background-color .2s var(--ease-out),color .2s,border-radius .2s}
+.gr-cal .g button:not(:disabled):not(.end):hover{background:var(--bg-3);color:var(--txt)}
 .gr-cal .g button.in{background:var(--accent-dim);color:var(--txt);border-radius:0} .gr-cal .g button.end{background:var(--accent);color:var(--accent-ink);border-radius:var(--r-xs)}
 .gr-cal .g button:disabled{opacity:.3;cursor:default}
 .gr-cal .mh .gr-mob{visibility:hidden}
-.gr-pop .ft{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
+.gr-pop .gr-cmp{display:flex;align-items:center;gap:12px;padding:12px 18px;border-top:1px solid var(--line)}
+.gr-pop .gr-cmp .lb{font-size:var(--fs-2);color:var(--txt-2);white-space:nowrap}
+.gr-pop .gr-cmp .gr-seg{flex:1;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.gr-pop .gr-cmp .gr-seg button{padding:0 10px;text-align:center}
+.gr-pop .gr-cmp em{font:500 var(--fs-1) var(--mono);font-style:normal;color:var(--txt-3);white-space:nowrap;min-width:13ch;text-align:right;transition:opacity .25s}
+.gr-pop .gr-cmp em.off{opacity:0}
+.gr-pop .ft{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
+.gr-pop .ft .hint{margin-right:auto;font-size:var(--fs-1);color:var(--txt-3)}
+.gr-pop .ft .gr-btn{min-width:112px;justify-content:center}
 .gr-pop{max-width:calc(100vw - 2 * var(--gr-gap))}
-@media (max-width:760px){.gr-pop{position:fixed;inset:72px var(--gr-gap) auto!important;width:auto;max-height:calc(100vh - 96px);overflow-y:auto;flex-direction:column}.gr-pop nav{width:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.gr-cal{grid-template-columns:minmax(0,1fr)}.gr-cal>div+div{display:none}.gr-cal .mh .gr-mob{visibility:visible}.gr-pop .ft{flex-wrap:wrap}}
+@media (max-width:760px){.gr-pop{position:fixed;inset:72px var(--gr-gap) auto!important;width:auto;max-height:calc(100vh - 96px);overflow-y:auto;flex-direction:column}.gr-pop nav{width:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.gr-cal{grid-template-columns:minmax(0,1fr)}.gr-cal>div+div{display:none}.gr-cal .mh .gr-mob{visibility:visible}.gr-pop .ft{flex-wrap:wrap}.gr-pop .ft .hint{display:none}.gr-pop .ft .gr-btn{flex:1}.gr-pop .gr-cmp{flex-wrap:wrap}.gr-pop .gr-cmp .gr-seg{flex:1 1 100%;order:3}}
 @keyframes grRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes grBar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes grReveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
@@ -16832,12 +16869,14 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 @keyframes grFun{from{transform:scaleX(0);opacity:0}to{transform:none;opacity:1}}
 @keyframes grRing{from{stroke-dashoffset:144.5}}
 @keyframes grPop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-@keyframes grPopIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes grPopIn{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes grPopOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-6px) scale(.98)}}
+@keyframes grSlideL{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@keyframes grSlideR{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 @keyframes grDrop{0%{opacity:0;transform:translateY(-6px)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(var(--gr-dy))}}
 .gr-drop{animation:grDrop var(--gr-dur) linear infinite}
 @media (max-width:1200px){.gr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gr-mid{grid-template-columns:minmax(0,1fr)}.gr-low{grid-template-columns:minmax(0,1fr)}}
-@media (prefers-reduced-motion:reduce){.gr-page *,.gr-pop{animation:none!important}}
-.gr-page.quiet *{animation:none!important}   /* тихое обновление раз в 2 минуты — без повторной анимации */
+@media (prefers-reduced-motion:reduce){.gr-page *,.gr-pop{animation:none!important;transition:none!important}}
 /* ═══ Генеральный кабинет · активность агентств ═══
    Окно «Все агентства» из «Роста»: кто работает, кто остывает, кто может уйти; справа — лента или карточка агентства.
    Цвета состояний — токены --pos / --warn / --neg / --txt-3 (в светлой теме свои значения). */
@@ -16859,9 +16898,11 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .ga-tile .v{display:flex;align-items:baseline;gap:8px;min-width:0} .ga-tile .v b{font:600 var(--fs-7) var(--font);font-variant-numeric:tabular-nums} .ga-tile .v span{font-size:var(--fs-1);color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ga-tile .bar{height:4px;border-radius:var(--r-full);background:var(--bg-3);overflow:hidden} .ga-tile .bar i{display:block;height:100%;border-radius:var(--r-full);background:var(--c)}
 .ga-b{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--ga-side);gap:16px;padding:16px 22px 18px}
+.ga-s{transition:opacity .22s var(--ease-out)}
 .ga-t,.ga-s{min-height:0;display:flex;flex-direction:column;border-radius:var(--r-lg);background:var(--bg-side);border:1px solid var(--line);overflow:hidden}
 .ga-f{display:flex;align-items:center;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.ga-f button{--c:var(--txt-3);display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:var(--r-sm);cursor:pointer;font:500 var(--fs-1) var(--font);border:1px solid transparent;background:transparent;color:var(--txt-2)}
+.ga-f button{--c:var(--txt-3);display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:var(--r-sm);cursor:pointer;font:500 var(--fs-1) var(--font);border:1px solid transparent;background:transparent;color:var(--txt-2);white-space:nowrap;transition:background-color .25s var(--ease-out),border-color .25s var(--ease-out),color .25s}
+.ga-f button:hover{color:var(--txt)}
 .ga-f button.on{border-color:var(--line-2);background:var(--bg-3);color:var(--txt)}
 .ga-f button i{width:7px;height:7px;border-radius:50%;background:var(--c)} .ga-f button em{font:600 var(--fs-1) var(--mono);font-style:normal;color:var(--txt-3)} .ga-f button.on em{color:var(--txt-2)}
 .ga-f .sort{height:30px;padding:0 10px;border-radius:var(--r-sm);background:var(--bg-2);border:1px solid var(--line-2);color:var(--txt-2)}
@@ -16869,8 +16910,9 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .ga-hr,.ga-row{display:grid;grid-template-columns:var(--ga-cols);gap:12px;align-items:center;padding:10px 16px}
 .ga-hr{font:500 var(--fs-1) var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--txt-3);border-bottom:1px solid var(--line)}
 .ga-hr .r{text-align:right}
+.ga-rows{transition:opacity .22s var(--ease-out)}
 .ga-rows{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
-.ga-row{cursor:pointer;border-bottom:1px solid var(--line);transition:background-color .15s;animation:grRise .4s var(--ease-out) both}
+.ga-row{cursor:pointer;border-bottom:1px solid var(--line);transition:background-color .2s var(--ease-out),box-shadow .2s var(--ease-out);animation:grRise .4s var(--ease-out) both}
 .ga-row:hover{background:var(--bg-2)} .ga-row:focus-visible{outline:2px solid var(--accent-line);outline-offset:-2px} .ga-row.on{background:var(--accent-dim);box-shadow:inset 3px 0 0 var(--accent)}
 .ga-row .ag{display:flex;align-items:center;gap:10px;min-width:0}
 .ga-row .ag .gr-logo{width:var(--ga-logo);height:var(--ga-logo)} .ga-row .ag .gr-logo .l{border-radius:var(--r-md);font-size:var(--fs-4)}
@@ -69390,43 +69432,122 @@ function grRecent(d){
 }
 
 /* ——— выбор периода ——— */
-function grPickHTML(){
-  const P = GR.pick; if (!P) return '';
-  const lo = P.b && P.b < P.a ? P.b : P.a, hi = P.b ? (P.b < P.a ? P.a : P.b) : P.a, today = grToday();
-  const cal = [0, 1].map(k => { const d = new Date(Date.UTC(P.y, P.m + k, 1)), y = d.getUTCFullYear(), m = d.getUTCMonth(), len = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), first = (d.getUTCDay() + 6) % 7;
+/* ——— выбор периода ———
+   Окно собирается из частей: быстрый выбор, «с … по …», два месяца, «Сравнить с», кнопки. При выборе дня, месяца
+   или быстрого варианта перерисовываются только нужные части, а подсветка в быстром выборе и в «Сравнить с»
+   переезжает бегунком. Открывается и закрывается плавно; закрыть — Esc, «Отмена» или клик мимо окна. */
+function grPickRange(P){ const lo = P.b && P.b < P.a ? P.b : P.a, hi = P.b ? (P.b < P.a ? P.a : P.b) : P.a; return [lo, hi]; }
+function grPickNav(P){ return '<i class="gr-thumb" aria-hidden="true"></i>' + PRESETS.map(p => '<button type="button" data-gr="pre" data-v="' + p[0] + '" class="' + (P.preset === p[0] ? 'on' : '') + '" aria-pressed="' + (P.preset === p[0]) + '">' + p[1] + '</button>').join(''); }
+function grPickRg(P){ const [lo, hi] = grPickRange(P), n = grDays(lo, hi);
+  return '<span class="f' + (P.next === 'a' ? ' on' : '') + '">' + grLab(lo) + ' ' + lo.slice(0, 4) + '</span><span style="color:var(--txt-3)" aria-hidden="true">→</span><span class="f' + (P.next === 'b' ? ' on' : '') + '">' + (P.b ? grLab(hi) + ' ' + hi.slice(0, 4) : 'конец?') + '</span>'
+    + '<em>' + n + ' ' + plural(n, 'день', 'дня', 'дней') + '</em>'; }
+function grPickCal(P){ const [lo, hi] = grPickRange(P), today = grToday();
+  return [0, 1].map(k => { const d = new Date(Date.UTC(P.y, P.m + k, 1)), y = d.getUTCFullYear(), m = d.getUTCMonth(), len = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), first = (d.getUTCDay() + 6) % 7;
     let cells = ['пн','вт','ср','чт','пт','сб','вс'].map(w => '<span>' + w + '</span>').join('') + '<span></span>'.repeat(first);
     for (let i = 1; i <= len; i++){ const iso = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(i).padStart(2, '0'), end = iso === lo || iso === hi, inn = iso > lo && iso < hi;
       cells += '<button type="button" data-gr="day" data-v="' + iso + '" aria-label="' + i + ' ' + MON[m] + ' ' + y + '" class="' + (end ? 'end' : inn ? 'in' : '') + '"' + (iso > today || (P.next === 'b' && Math.abs(grDays(P.a, iso)) > 1100) ? ' disabled' : '') + '>' + i + '</button>'; }
     return '<div><div class="mh">' + (k ? '<span></span>' : '<button type="button" data-gr="mprev" aria-label="Предыдущий месяц">‹</button>') + '<b>' + MONF[m] + ' ' + y + '</b>'
-      + (k ? '<button type="button" data-gr="mnext" aria-label="Следующий месяц">›</button>' : '<button type="button" data-gr="mnext" class="gr-mob" aria-label="Следующий месяц">›</button>') + '</div><div class="g">' + cells + '</div></div>'; }).join('');
-  return '<div class="gr-pop" role="dialog" aria-label="Выбор периода" style="top:72px;right:0"><nav aria-label="Быстрый выбор">'
-    + PRESETS.map(p => '<button type="button" data-gr="pre" data-v="' + p[0] + '" class="' + (P.preset === p[0] ? 'on' : '') + '">' + p[1] + '</button>').join('') + '</nav>'
-    + '<div class="bd"><div class="rg"><span class="f' + (P.next === 'a' ? ' on' : '') + '">' + grLab(lo) + ' ' + lo.slice(0, 4) + '</span><span style="color:var(--txt-3)">→</span><span class="f' + (P.next === 'b' ? ' on' : '') + '">' + (P.b ? grLab(hi) + ' ' + hi.slice(0, 4) : '…') + '</span>'
-    + '<em>' + grDays(lo, hi) + ' ' + plural(grDays(lo, hi), 'день', 'дня', 'дней') + '</em></div><div class="gr-cal">' + cal + '</div>'
-    + '<div class="ft"><span style="font-size:var(--fs-2);color:var(--txt-2)">Сравнить с</span><span class="gr-seg"><button type="button" data-gr="pcmp" data-v="1" class="' + (P.cmp ? 'on' : '') + '">Прошлым периодом</button><button type="button" data-gr="pcmp" data-v="0" class="' + (P.cmp ? '' : 'on') + '">Ни с чем</button></span>'
-    + '<span class="gr-sp"></span><button type="button" class="gr-btn" data-gr="pcancel">Отмена</button><button type="button" class="gr-btn" data-gr="papply" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent)">Показать</button></div></div></div>';
+      + (k ? '<button type="button" data-gr="mnext" aria-label="Следующий месяц">›</button>' : '<button type="button" data-gr="mnext" class="gr-mob" aria-label="Следующий месяц">›</button>') + '</div><div class="g">' + cells + '</div></div>'; }).join(''); }
+function grPickPrevText(P){ const [lo, hi] = grPickRange(P), n = grDays(lo, hi); return grLab(grAdd(lo, -n)) + ' — ' + grLab(grAdd(lo, -1)); }
+function grPickHTML(){
+  const P = GR.pick; if (!P) return '';
+  return '<div class="gr-pop" role="dialog" aria-label="Выбор периода" style="top:72px;right:0"><nav aria-label="Быстрый выбор">' + grPickNav(P) + '</nav>'
+    + '<div class="bd"><div class="rg">' + grPickRg(P) + '</div><div class="gr-cal">' + grPickCal(P) + '</div>'
+    + '<div class="gr-cmp"><span class="lb">Сравнить с</span><span class="gr-seg" role="group" aria-label="Сравнить с"><i class="gr-thumb" aria-hidden="true"></i>'
+    + '<button type="button" data-gr="pcmp" data-v="1" class="' + (P.cmp ? 'on' : '') + '" aria-pressed="' + !!P.cmp + '">Прошлым периодом</button>'
+    + '<button type="button" data-gr="pcmp" data-v="0" class="' + (P.cmp ? '' : 'on') + '" aria-pressed="' + !P.cmp + '">Без сравнения</button></span>'
+    + '<em class="' + (P.cmp ? '' : 'off') + '" title="Прошлый период той же длины">' + escH(grPickPrevText(P)) + '</em></div>'
+    + '<div class="ft"><span class="hint">Esc или клик мимо — закрыть</span><button type="button" class="gr-btn" data-gr="pcancel">Отмена</button><button type="button" class="gr-btn ac" data-gr="papply">Показать</button></div></div></div>';
 }
+/* бегунок: ставим под выбранную кнопку; instant — без поездки (первый показ, смена размера окна) */
+function grThumb(box, instant){
+  if (!box) return; let t = box.querySelector(':scope > .gr-thumb');
+  if (!t){ t = document.createElement('i'); t.className = 'gr-thumb'; t.setAttribute('aria-hidden', 'true'); box.prepend(t); instant = true; }
+  const on = box.querySelector(':scope > button.on'); box.classList.add('gr-th');
+  if (!on || !on.offsetWidth){ t.style.opacity = '0'; return; }
+  if (instant || t.style.opacity !== '1') t.style.transition = 'none';
+  t.style.width = on.offsetWidth + 'px'; t.style.height = on.offsetHeight + 'px';
+  t.style.transform = 'translate(' + on.offsetLeft + 'px,' + on.offsetTop + 'px)'; t.style.opacity = '1';
+  if (t.style.transition === 'none'){ void t.offsetWidth; t.style.transition = ''; }
+}
+function grPop(){ return document.querySelector('#content .gr-page .gr-popw .gr-pop'); }
+/* окно периода по состоянию: нет — закрыть плавно; есть — открыть или обновить нужные части */
+function grPickPaint(part){
+  const w = document.querySelector('#content .gr-page .gr-popw'); if (!w) return;
+  document.querySelectorAll('#content .gr-page .gr-head [data-gr="period"]').forEach(b => b.setAttribute('aria-expanded', !!GR.pick));
+  const P = GR.pick; let pop = w.querySelector('.gr-pop:not(.out)');
+  if (!P){ if (pop) grPickHide(pop); return; }
+  if (!pop){ w.querySelectorAll('.gr-pop.out').forEach(x => x.remove()); w.innerHTML = grPickHTML(); pop = w.querySelector('.gr-pop');
+    pop.querySelectorAll('nav, .gr-seg').forEach(b => grThumb(b, true)); return; }
+  pop.querySelectorAll('nav [data-gr="pre"]').forEach(b => { const on = b.getAttribute('data-v') === P.preset; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  pop.querySelectorAll('[data-gr="pcmp"]').forEach(b => { const on = (b.getAttribute('data-v') === '1') === !!P.cmp; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  pop.querySelector('.rg').innerHTML = grPickRg(P);
+  const fa = document.activeElement, fk = fa && pop.contains(fa) && fa.closest('.gr-cal') ? [fa.getAttribute('data-gr'), fa.getAttribute('data-v')] : null;   /* фокус на дне или стрелке — удержать */
+  const cal = pop.querySelector('.gr-cal'); cal.innerHTML = grPickCal(P);
+  if (fk){ const n = cal.querySelector('[data-gr="' + fk[0] + '"]' + (fk[1] ? '[data-v="' + fk[1] + '"]' : ':not(.gr-mob)')) || cal.querySelector('[data-gr="' + fk[0] + '"]'); if (n && !n.disabled) n.focus(); }
+  cal.classList.remove('sl', 'sr'); if (part === 'sl' || part === 'sr'){ void cal.offsetWidth; cal.classList.add(part); }
+  const em = pop.querySelector('.gr-cmp em'); em.textContent = grPickPrevText(P); em.classList.toggle('off', !P.cmp);
+  pop.querySelectorAll('nav, .gr-seg').forEach(b => grThumb(b));
+}
+function grPickHide(pop){
+  if (!pop || pop.classList.contains('out')) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches){ pop.remove(); return; }
+  pop.classList.add('out'); setTimeout(() => { if (pop.isConnected) pop.remove(); }, 180);
+}
+function grPickClose(){ if (!GR.pick) return;
+  const pop = grPop(), back = pop && pop.contains(document.activeElement);   /* фокус был в окне — вернуть на кнопку дат, а не в никуда */
+  GR.pick = null; grPickPaint();
+  if (back){ const b = document.querySelector('#content .gr-page .gr-btn[data-gr="period"]'); if (b) b.focus(); } }
 function grPickOpen(){ const d = grD(GR.from); d.setUTCMonth(d.getUTCMonth() - (GR.from.slice(0, 7) === GR.to.slice(0, 7) ? 1 : 0));
-  GR.pick = { a: GR.from, b: GR.to, next: 'a', y: d.getUTCFullYear(), m: d.getUTCMonth(), preset: GR.preset, cmp: GR.cmp }; grPaint(); }
+  GR.pick = { a: GR.from, b: GR.to, next: 'a', y: d.getUTCFullYear(), m: d.getUTCMonth(), preset: GR.preset, cmp: GR.cmp }; grPickPaint(); }
 function grStepFor(a, b){ const n = grDays(a, b); return n <= 62 ? 'day' : n <= 182 ? 'week' : 'month'; }
 
-/* ——— экран ——— */
+/* ——— экран ———
+   Шапка рисуется один раз и дальше только обновляется на месте (переключатели едут, а не мигают);
+   тело перерисовывается, когда пришли новые данные: при первом показе — с появлением карточек, потом — мягкой сменой. */
+function grHeadHTML(){
+  return '<div class="gr-head"><div><h1>Рост агентств<span class="gr-live"><i></i>LIVE</span></h1><div class="s"></div></div><span class="gr-sp"></span>'
+    + '<span class="gr-seg" role="group" aria-label="Шаг графика"><i class="gr-thumb" aria-hidden="true"></i>' + [['day','Дни'],['week','Недели'],['month','Месяцы']].map(s => '<button type="button" data-gr="step" data-v="' + s[0] + '">' + s[1] + '</button>').join('')
+    + '<button type="button" data-gr="period" data-v="custom">Период</button></span>'
+    + '<button type="button" class="gr-btn" data-gr="period" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span class="gr-dt"></span></button>'
+    + '<button type="button" class="gr-btn cmp" data-gr="cmp" role="switch"><span class="gr-sw" aria-hidden="true"><i></i></span>Сравнить с прошлым</button>'
+    + '<button type="button" class="gr-btn" data-gr="csv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>CSV</button></div>';
+}
+function grHeadSync(instant){
+  const h = document.querySelector('#content .gr-page .gr-head'); if (!h) return;
+  h.querySelector('.s').textContent = 'Новые регистрации на платформе · ' + grRangeText();
+  h.querySelectorAll('.gr-seg > button').forEach(b => { const v = b.getAttribute('data-v'), on = v === 'custom' ? GR.preset === 'custom' : (GR.step === v && GR.preset !== 'custom');
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  h.querySelector('.gr-dt').textContent = grLab(GR.from) + ' — ' + grLab(GR.to);
+  h.querySelectorAll('[data-gr="period"]').forEach(b => b.setAttribute('aria-expanded', !!GR.pick));
+  const c = h.querySelector('[data-gr="cmp"]'); c.classList.toggle('off', !GR.cmp); c.setAttribute('aria-checked', !!GR.cmp);
+  h.querySelector('[data-gr="csv"]').disabled = !GR.data;
+  grThumb(h.querySelector('.gr-seg'), instant);
+}
+function grBodyHTML(){ const d = GR.data;
+  if (!d && GR.busy) return '<div class="gr-err"><b>Считаем рост…</b>Собираем регистрации за период</div>';
+  if (!d) return '<div class="gr-err"><b>Не удалось загрузить «Рост»</b>' + escH(GR.err || 'Попробуйте ещё раз') + '<div style="margin-top:14px"><button type="button" class="gr-btn" data-gr="retry">Повторить</button></div></div>';
+  return grKpis(d) + grChart(d) + '<div class="gr-mid">' + grFunnel(d) + grTariffs(d) + grCountries(d) + '</div><div class="gr-low">' + grHeat(d) + grRecent(d) + '</div>'; }
 function grPaint(){
   const el = document.getElementById('content'); if (!el || !GR.on) return;
-  const d = GR.data;
-  const head = '<div class="gr-head"><div><h1>Рост агентств<span class="gr-live"><i></i>LIVE</span></h1><div class="s">Новые регистрации на платформе · ' + escH(grRangeText()) + '</div></div><span class="gr-sp"></span>'
-    + '<span class="gr-seg" role="group" aria-label="Шаг графика">' + [['day','Дни'],['week','Недели'],['month','Месяцы']].map(s => '<button type="button" data-gr="step" data-v="' + s[0] + '" class="' + (GR.step === s[0] && GR.preset !== 'custom' ? 'on' : '') + '" aria-pressed="' + (GR.step === s[0] && GR.preset !== 'custom') + '">' + s[1] + '</button>').join('')
-    + '<button type="button" data-gr="period" class="' + (GR.preset === 'custom' ? 'on' : '') + '">Период</button></span>'
-    + '<button type="button" class="gr-btn" data-gr="period" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>' + escH(grLab(GR.from) + ' — ' + grLab(GR.to)) + '</button>'
-    + '<button type="button" class="gr-btn cmp' + (GR.cmp ? '' : ' off') + '" data-gr="cmp" aria-pressed="' + GR.cmp + '"><i></i>Сравнить с прошлым</button>'
-    + '<button type="button" class="gr-btn" data-gr="csv"' + (d ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>CSV</button></div>';
-  let body;
-  if (!d && GR.busy) body = '<div class="gr-err"><b>Считаем рост…</b>Собираем регистрации за период</div>';
-  else if (!d) body = '<div class="gr-err"><b>Не удалось загрузить «Рост»</b>' + escH(GR.err || 'Попробуйте ещё раз') + '<div style="margin-top:14px"><button type="button" class="gr-btn" data-gr="retry">Повторить</button></div></div>';
-  else body = grKpis(d) + grChart(d) + '<div class="gr-mid">' + grFunnel(d) + grTariffs(d) + grCountries(d) + '</div><div class="gr-low">' + grHeat(d) + grRecent(d) + '</div>';
-  const sc = [...el.querySelectorAll('.gr-scroll')].map(x => x.scrollTop);   /* данные листаются внутри блоков — после перерисовки место не теряем */
-  el.innerHTML = '<div class="gr-page' + (GR.quiet ? ' quiet' : '') + '" style="position:relative">' + head + body + grPickHTML() + '</div>';
-  el.querySelectorAll('.gr-scroll').forEach((x, i) => { if (sc[i]) x.scrollTop = sc[i]; });
+  let page = el.querySelector(':scope > .gr-page');
+  if (!page){   /* первый показ экрана */
+    el.innerHTML = '<div class="gr-page" style="position:relative">' + grHeadHTML() + '<div class="gr-body"></div><div class="gr-popw"></div></div>';
+    page = el.querySelector(':scope > .gr-page'); GR.drawn = undefined; GR.shown = false; grHeadSync(true);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => grHeadSync(true));
+  } else grHeadSync();
+  const body = page.querySelector('.gr-body'), key = GR.data || (GR.busy ? 'busy' : 'err:' + GR.err);
+  if (key !== GR.drawn){
+    const sc = [...body.querySelectorAll('.gr-scroll')].map(x => x.scrollTop);   /* данные листаются внутри блоков — место не теряем */
+    const first = !!GR.data && !GR.shown;
+    body.classList.toggle('quiet', !first); body.innerHTML = grBodyHTML();
+    body.querySelectorAll('.gr-scroll').forEach((x, i) => { if (sc[i]) x.scrollTop = sc[i]; });
+    if (GR.data && !first && !GR.quiet){ body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap'); }   /* тихое обновление раз в 2 минуты — без мягкой смены, просто новые цифры */
+    else body.classList.remove('swap');
+    if (GR.data) GR.shown = true; GR.drawn = key;
+  }
+  body.classList.toggle('busy', !!(GR.busy && GR.data));
+  grPickPaint();
   GR.quiet = false;
 }
 function grCsv(){
@@ -69440,20 +69561,22 @@ function grClick(e){
   if (!GR.on) return; const t = e.target.closest('[data-gr]'); if (!t || !t.closest('.gr-page')) return;
   const k = t.getAttribute('data-gr'), v = t.getAttribute('data-v');
   if (k === 'step'){ const p = { day:'30d', week:'12w', month:'12m' }[v], r = grPreset(p); grSet(r[0], r[1], v, p); }
-  else if (k === 'period'){ if (GR.pick){ GR.pick = null; grPaint(); } else grPickOpen(); }
-  else if (k === 'cmp'){ GR.cmp = !GR.cmp; grPaint(); }
+  else if (k === 'period'){ if (GR.pick) grPickClose(); else grPickOpen(); }
+  else if (k === 'cmp'){ GR.cmp = !GR.cmp; grHeadSync();
+    const ch = document.querySelector('#content .gr-page .gr-chart');   /* меняется только график: прошлый период появляется или уходит */
+    if (ch && GR.data){ const box = document.createElement('div'); box.innerHTML = grChart(GR.data); const nc = box.firstElementChild; nc.classList.add('gr-in'); ch.replaceWith(nc); } }
   else if (k === 'csv') grCsv();
   else if (k === 'retry') grLoad();
   else if (k === 'all') document.dispatchEvent(new CustomEvent('gr:activity'));   /* окно «Активность агентств» */
   else if (GR.pick){
-    const P = GR.pick;
+    const P = GR.pick; let part = '';
     if (k === 'pre'){ P.preset = v; if (v !== 'custom'){ const r = grPreset(v); P.a = r[0]; P.b = r[1]; const d = grD(r[1]); d.setUTCMonth(d.getUTCMonth() - 1); P.y = d.getUTCFullYear(); P.m = d.getUTCMonth(); } P.next = 'a'; }
     else if (k === 'day'){ P.preset = 'custom'; if (P.next === 'a'){ P.a = v; P.b = null; P.next = 'b'; } else { P.b = v; P.next = 'a'; } }
-    else if (k === 'mprev' || k === 'mnext'){ const d = new Date(Date.UTC(P.y, P.m + (k === 'mprev' ? -1 : 1), 1)); P.y = d.getUTCFullYear(); P.m = d.getUTCMonth(); }
+    else if (k === 'mprev' || k === 'mnext'){ const d = new Date(Date.UTC(P.y, P.m + (k === 'mprev' ? -1 : 1), 1)); P.y = d.getUTCFullYear(); P.m = d.getUTCMonth(); part = k === 'mprev' ? 'sr' : 'sl'; }
     else if (k === 'pcmp') P.cmp = v === '1';
-    else if (k === 'pcancel') GR.pick = null;
-    else if (k === 'papply'){ const a = P.b && P.b < P.a ? P.b : P.a, b = P.b ? (P.b < P.a ? P.a : P.b) : P.a; GR.cmp = P.cmp; grSet(a, b, grStepFor(a, b), P.preset); return; }
-    grPaint();
+    else if (k === 'pcancel'){ grPickClose(); return; }
+    else if (k === 'papply'){ const [a, b] = grPickRange(P); GR.cmp = P.cmp; grSet(a, b, grStepFor(a, b), P.preset); return; }
+    grPickPaint(part);
   }
 }
 function grMove(e){ if (!GR.on || !GR.data) return; const a = e.target.closest && e.target.closest('[data-gr-area]');
@@ -69470,7 +69593,11 @@ async function grOpen(){
   if (!GR.timer) GR.timer = setInterval(() => { const app = document.getElementById('app'); if (GR.on && !GR.denied && !GR.pick && !GR.busy && document.visibilityState === 'visible' && app && app.classList.contains('on')) grLoad(true); }, 120000);
   await grLoad();
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && GR.on && GR.pick){ GR.pick = null; grPaint(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && GR.on && GR.pick) grPickClose(); });
+/* клик в любом месте мимо окна периода закрывает его (кнопки «Период» и дат открывают и закрывают сами) */
+document.addEventListener('pointerdown', e => { if (GR.on && GR.pick && e.target.closest && !e.target.closest('.gr-pop') && !e.target.closest('[data-gr="period"]')) grPickClose(); }, true);
+/* окно браузера поменяло размер — бегунки встают под свои кнопки сразу */
+window.addEventListener('resize', () => { if (!GR.on) return; grHeadSync(true); const p = grPop(); if (p) p.querySelectorAll('nav, .gr-seg').forEach(b => grThumb(b, true)); });
 
 /* пункт меню «Рост» — после «Обзора»; маршрут — поверх всех прежних обёрток genNav */
 function grNavItem(){
@@ -69637,6 +69764,23 @@ function gaPaint(){ const m = document.querySelector('#ov-pd2 .modal.ga'); if (!
     const id = GA.fx || rid, r = [...m.querySelectorAll('.ga-row')].find(x => x.getAttribute('data-id') === id), b = m.querySelector('[data-ga="back"]');
     if (r && r.offsetParent) r.focus(); else if (b && b.offsetParent) b.focus(); }
   GA.fx = null; }
+/* плавная смена содержимого: погасить, заменить, проявить (переходы, а не анимации — им не мешает «тихий» режим окна) */
+function gaFade(el, fill){ if (!el) return; el.style.transition = 'none'; el.style.opacity = '.25'; fill(); void el.offsetWidth; el.style.transition = ''; el.style.opacity = ''; }
+/* фильтр и сортировка — список и подвал меняются на месте, кнопки фильтра плавно переключаются */
+function gaRefresh(){ const m = document.querySelector('#ov-pd2 .modal.ga'); if (!m || !GA.data) return;
+  m.querySelectorAll('.ga-f [data-ga="f"]').forEach(b => { const on = b.getAttribute('data-v') === GA.f; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const so = m.querySelector('.ga-f .sort'); if (so) so.textContent = (GA.sort === 'act' ? 'по активности' : 'сначала риск') + ' ↓';
+  const R = gaRows(), L = gaList(R), rows = m.querySelector('.ga-rows'), tf = m.querySelector('.ga-tf');
+  m.classList.add('quiet'); gaFade(rows, () => { rows.innerHTML = gaRowsHTML(L, R); rows.scrollTop = 0; }); if (tf) tf.innerHTML = gaFoot(L, R); }
+/* выбор агентства — подсветка строки и правая панель меняются на месте */
+function gaSelect(){ const m = document.querySelector('#ov-pd2 .modal.ga'); if (!m || !GA.data) return;
+  m.querySelectorAll('.ga-row').forEach(r => { const on = r.getAttribute('data-id') === GA.sel; r.classList.toggle('on', on); r.setAttribute('aria-pressed', on); });
+  m.classList.add('quiet'); m.classList.toggle('pick', !!GA.sel);
+  const side = m.querySelector('.ga-s'); if (side){ const box = document.createElement('div'); box.innerHTML = gaSide(gaRows()); const ns = box.firstElementChild;
+    gaFade(ns, () => side.replaceWith(ns)); }
+  const id = GA.fx || GA.sel, r = id && [...m.querySelectorAll('.ga-row')].find(x => x.getAttribute('data-id') === id), b = m.querySelector('[data-ga="back"]');
+  if (GA.fx || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.ga-row'))){ if (r && r.offsetParent) r.focus(); else if (b && b.offsetParent) b.focus(); }
+  GA.fx = null; }
 /* поиск — перерисовать только список и подвал: поле ввода остаётся тем же узлом (курсор, выделение, набор с подсказками) */
 function gaSearch(){ const m = document.querySelector('#ov-pd2 .modal.ga'); if (!m || !GA.data) return;
   const R = gaRows(), L = gaList(R), rows = m.querySelector('.ga-rows'), tf = m.querySelector('.ga-tf');
@@ -69667,10 +69811,10 @@ async function gaAgency(id, edit){
 function gaClick(e){ const t = e.target.closest('[data-ga]'); if (!t) return; const k = t.getAttribute('data-ga');
   if (k === 'close'){ if (typeof pd2Close === 'function') pd2Close(); return; }
   if (k === 'retry'){ gaLoad(); return; }
-  if (k === 'f'){ GA.f = t.getAttribute('data-v'); }
-  else if (k === 'sort'){ GA.sort = GA.sort === 'act' ? 'risk' : 'act'; }
-  else if (k === 'row'){ const id = t.getAttribute('data-id'); GA.sel = GA.sel === id ? null : id; }
-  else if (k === 'back'){ GA.fx = GA.sel; GA.sel = null; }
+  if (k === 'f'){ GA.f = t.getAttribute('data-v'); gaRefresh(); return; }
+  else if (k === 'sort'){ GA.sort = GA.sort === 'act' ? 'risk' : 'act'; gaRefresh(); return; }
+  else if (k === 'row'){ const id = t.getAttribute('data-id'); GA.sel = GA.sel === id ? null : id; gaSelect(); return; }
+  else if (k === 'back'){ GA.fx = GA.sel; GA.sel = null; gaSelect(); return; }
   else if (k === 'open' || k === 'edit'){ gaAgency(GA.sel, k === 'edit').catch(err => { if (typeof toast === 'function') toast('Не открылось: ' + (err && err.message || err)); }); return; }
   else if (k === 'csv'){ const R = gaRows();
     const when = ms => isFinite(ms) ? dayOf(ms) + ' ' + hm(ms) : '';

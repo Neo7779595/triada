@@ -24,7 +24,8 @@
      логотип A — файл своего хранилища (картинка), B — чужой сервер (буква «D», картинки нет);
      в CSV у A «Когда (Ташкент)» — 2026-12-22 14:40 (10:00 UTC − 20 мин = 14:40 по Ташкенту);
      в ленте событие 23,5 часа назад — «23 ч назад», не «24»;
-     на 390 px Enter на строке — фокус на «‹ К списку», Enter на ней — фокус снова на строке A. */
+     на 390 px Enter на строке — фокус на «‹ К списку», Enter на ней — фокус снова на строке A;
+     в поиске нет квадратной обводки внутри поля — подсвечена рамка самого поля; фильтр переключается на месте, плавно. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -100,7 +101,19 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('событие 23,5 часа назад — «23 ч назад»', LG.last === '23 ч назад', LG.last);
 
   console.log('[Ф] фильтр, поиск, сортировка');
+  await page.focus('#ga-q'); await page.keyboard.press('a'); await page.keyboard.press('Backspace'); await page.waitForTimeout(150);
+  const FQ = await page.evaluate(() => { const i = document.getElementById('ga-q'), w = i.closest('.ga-q'), ci = getComputedStyle(i), cw = getComputedStyle(w);
+    const acc = getComputedStyle(document.querySelector('.modal.ga')).getPropertyValue('--accent-line').trim(); const d = document.createElement('i'); d.style.color = acc; document.body.appendChild(d); const accRgb = getComputedStyle(d).color; d.remove();
+    return { inOutline: ci.outlineStyle, inShadow: ci.boxShadow, wrapBorder: cw.borderTopColor, acc: accRgb }; });
+  ok('поиск: внутри поля нет квадратной обводки и тени, подсвечена рамка самого поля', FQ.inOutline === 'none' && FQ.inShadow === 'none' && FQ.wrapBorder === FQ.acc, FQ);
+  const OW = await page.evaluate(async () => { const box = document.createElement('div'); box.innerHTML = '<div class="ddx-q"><svg></svg><input id="t-ddx"></div><div class="cp-fmenu-search"><svg></svg><input id="t-cpf"></div>';
+    document.body.appendChild(box); const r = {}; for (const id of ['t-ddx', 't-cpf']){ const i = document.getElementById(id), w = i.parentElement, before = getComputedStyle(w).borderBottomColor; i.focus(); await new Promise(z => setTimeout(z, 300));
+      r[id] = { changed: getComputedStyle(w).borderBottomColor !== before, inner: getComputedStyle(i).outlineStyle }; i.blur(); } box.remove(); return r; });
+  ok('другие поля поиска (.ddx-q, .cp-fmenu-search): в фокусе подсвечена рамка обёртки, внутри поля квадрата нет',
+    OW['t-ddx'].changed && OW['t-ddx'].inner === 'none' && OW['t-cpf'].changed && OW['t-cpf'].inner === 'none', OW);
+  await page.evaluate(() => { window.__mod = document.querySelector('.ga-f'); window.__side = document.querySelector('.ga-s'); });
   await page.click('.ga-f [data-v="risk"]'); await page.waitForTimeout(150); s = await S();
+  ok('фильтр меняется на месте: панель фильтров та же, кнопка переключается плавно', await page.evaluate(() => document.querySelector('.ga-f') === window.__mod && /background-color/.test(getComputedStyle(document.querySelector('.ga-f [data-v="risk"]')).transitionProperty)));
   ok('«Риск ухода» — только C, «Показано 1 из 8»', s.rows.map(r => r.id).join() === 'C' && s.foot === 'Показано 1 из 8', s.rows.map(r => r.id));
   await page.click('.ga-f [data-v="all"]'); await page.fill('#ga-q', 'detroyd'); await page.waitForTimeout(150); s = await S();
   ok('поиск «detroyd» — A и C, поле не теряет фокус', s.rows.map(r => r.id).sort().join() === 'A,C' && await page.evaluate(() => document.activeElement && document.activeElement.id === 'ga-q'), s.rows.map(r => r.id));
