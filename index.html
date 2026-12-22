@@ -4,31 +4,34 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0A0B0D">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
 /* ═══ Тема оформления · до первой отрисовки ═══
    Тема ставится атрибутом на <html> раньше любого стиля: иначе страница на
    миг рисуется тёмной и «мигает» в светлую. Выбор хранится на устройстве
-   (localStorage 'dt-theme'); ?theme=light|dark в адресе — сохранить и открыть
-   так (ссылка для проверки), сам параметр из адреса убираем. */
+   (localStorage 'dt-theme': light, dark или auto — «как в системе»);
+   ?theme=light|dark|auto в адресе — сохранить и открыть так, сам параметр из
+   адреса убираем. На светлой строка состояния iPhone — тёмным текстом. */
 (function(){
   /* ключ 'dt-theme' и цвета строки браузера — те же, что TH_KEY/TH_META в блоке
      «Тема оформления»: менять в двух местах */
-  var t='dark', q=null;
-  try{ var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark') t=v; }catch(_e){}
+  var p='dark', q=null, t;
+  try{ var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark'||v==='auto') p=v; }catch(_e){}
   try{
-    q=/[?&]theme=(light|dark)(?:&|$)/.exec(location.search);
-    if(q){ t=q[1];
-      var u=location.search.replace(/([?&])theme=(?:light|dark)(&|$)/g,function(_,a,b){return b?a:'';}).replace(/[?&]$/,'');
+    q=/[?&]theme=(light|dark|auto)(?:&|$)/.exec(location.search);
+    if(q){ p=q[1];
+      var u=location.search.replace(/([?&])theme=(?:light|dark|auto)(&|$)/g,function(_,a,b){return b?a:'';}).replace(/[?&]$/,'');
       history.replaceState(history.state,'',location.pathname+u+location.hash); }
   }catch(_e){}
-  if(q){ try{ localStorage.setItem('dt-theme',t); }catch(_e){} }   /* хранилище запрещено — тема всё равно включится на этот заход */
+  if(q){ try{ localStorage.setItem('dt-theme',p); }catch(_e){} }   /* хранилище запрещено — тема всё равно включится на этот заход */
+  t=p==='auto'?((window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'):p;
   document.documentElement.setAttribute('data-theme',t);
   var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',t==='light'?'#F5F4F0':'#0A0B0D');
+  var sb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'); if(sb) sb.setAttribute('content',t==='light'?'default':'black-translucent');
 })();
 </script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="DETROYD">
 <link rel="modulepreload" href="./vendor/supabase-js-2.110.8.min.js">
 <link rel="preload" href="/fonts/v1/geist-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -239,6 +242,44 @@ html[data-theme="light"]{
 }
 /* Смена темы — разом, без сотен плавных перекрасок: класс держится два кадра. */
 html.th-swap,html.th-swap *,html.th-swap *::before,html.th-swap *::after{transition:none!important}
+/* ═══ Тема оформления · переключатель ═══
+   Кнопка в шапке: на тёмной — солнце (включить светлую), на светлой — луна. */
+.th-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+.tb-search.th-btn{padding:0;width:38px;justify-content:center}
+#app-ag .topbar2 .tb-search.th-btn{width:36px;padding:0}
+.th-btn svg{flex:none}
+.th-btn .th-moon,html[data-theme="light"] .th-btn .th-sun{display:none}
+html[data-theme="light"] .th-btn .th-moon{display:block}
+.th-btn-fl{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));z-index:5;width:40px;height:40px;
+  border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--bg-1);color:var(--txt-2);box-shadow:var(--sh-1);transition:var(--tr-soft)}
+.th-btn-fl:hover{color:var(--txt);border-color:var(--accent-line)}
+/* телефон: кнопка не висит над карточкой входа — стоит над ней и уезжает с прокруткой */
+@media (max-width:560px){
+  .th-btn-fl{position:absolute;top:max(12px,env(safe-area-inset-top));right:14px;width:36px;height:36px}
+  html #page-login{padding-top:calc(max(12px,env(safe-area-inset-top)) + 46px)} }
+/* шапка владельца со всеми кнопками на 1180–1360 px не помещалась бы: у «Экран» остаётся значок, подпись — в подсказке */
+@media (max-width:1360px){ #ag-fs-lbl{display:none} #app-ag .topbar2 #ag-fs-btn{width:36px;padding:0;justify-content:center} }
+/* Выбор в профиле: три карточки с миниатюрой темы. Миниатюры нарисованы
+   литералами нарочно — это картинка каждой темы, а не цвета текущей. */
+.th-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.th-opt{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:10px 10px 12px;border-radius:var(--r-lg);border:1px solid var(--line-2);
+  background:var(--bg-1);color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:var(--tr-soft)}
+.th-opt:hover{border-color:var(--accent-line)}
+.th-opt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--sh-1)}
+.th-opt b{font-size:var(--fs-3);font-weight:600} .th-opt-sub{font-size:var(--fs-1);color:var(--txt-3);line-height:1.35}
+.th-pv{position:relative;display:grid;grid-template-columns:22% 1fr;gap:5px;padding:7px;height:72px;border-radius:var(--r-sm);overflow:hidden}
+.th-pv i{display:block;border-radius:4px} .th-pv i:nth-child(2){display:grid}
+.th-pv-dark{background:#0A0B0D} .th-pv-dark i{background:#151920} .th-pv-dark i:nth-child(2){background:#0F1116;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.th-pv-dark i:nth-child(3){position:absolute;left:34%;top:16px;width:30%;height:6px;background:#37E6C8}
+.th-pv-light{background:#F5F4F0} .th-pv-light i{background:#EDEBE5} .th-pv-light i:nth-child(2){background:#FFFFFF;box-shadow:0 1px 2px rgba(28,25,20,.08)}
+.th-pv-light i:nth-child(3){position:absolute;left:34%;top:16px;width:30%;height:6px;background:#076A5A}
+.th-pv-auto{background:linear-gradient(115deg,#F5F4F0 50%,#0A0B0D 50%)}
+.th-pv-auto i{background:rgba(127,127,127,.22)} .th-pv-auto i:nth-child(3){position:absolute;left:34%;top:16px;width:30%;height:6px;background:#0A8F7A}
+@media (max-width:560px){.th-opts{grid-template-columns:1fr}.th-pv{height:56px}}
+/* В листе профиля на телефоне — тот же выбор переключателем в три положения. */
+.m-prof-th{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin:14px 0 6px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line)}
+.m-prof-th button{min-height:40px;border:0;border-radius:var(--r-sm);background:none;color:var(--txt-2);font:500 var(--fs-2) var(--font);cursor:pointer}
+.m-prof-th button.on{background:var(--bg-1);color:var(--txt);font-weight:600;box-shadow:var(--sh-1)}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--txt);font-family:var(--font);font-size:15px;line-height:1.45;letter-spacing:-.005em;-webkit-font-smoothing:antialiased;min-height:100vh}
 
@@ -18051,6 +18092,7 @@ body.m-lock{overflow:hidden}
 
 <!-- ============ ОКНО 1 · ВХОД ============ -->
 <section id="page-login">
+  <button type="button" class="th-btn th-btn-fl" data-th-btn onclick="thToggle()" aria-pressed="false" aria-label="Светлая тема" title="Включить светлую тему"><svg class="th-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="th-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
   <div class="lg-bg" aria-hidden="true"></div>
   <div class="lg-shell">
   <aside class="lg-stage">
@@ -18361,6 +18403,7 @@ body.m-lock{overflow:hidden}
       <div class="pg">Кабинет<b id="tb-title">Агентства</b></div>
       <div class="flex1"></div>
       <button class="tb-search" onclick="cmdkOpen()" title="Глобальный поиск (⌘K)"><span>Глобальный поиск</span><kbd>⌘K</kbd></button>
+      <button type="button" class="tb-search th-btn" data-th-btn onclick="thToggle()" aria-pressed="false" aria-label="Светлая тема" title="Включить светлую тему"><svg class="th-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="th-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
       <button class="tb-search ag-fs-btn" id="gx-fs-btn" onclick="agFullscreen()" title="Полный экран · Esc чтобы выйти"><svg id="gx-fs-ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span id="gx-fs-lbl">Экран</span></button>
       <div class="u-chip"><span class="d"></span>Главный администратор</div>
     </header>
@@ -18447,6 +18490,7 @@ body.m-lock{overflow:hidden}
       <button class="tb-search tb-learn" id="ag-learn-btn" onclick="agOpenLearning()" title="Обучение по этому разделу"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/><path d="M22 10v5"/></svg><span>Обучение</span></button>
       <button class="tb-search" onclick="cmdkOpen()" title="Глобальный поиск (⌘K)"><span>Поиск</span><kbd>⌘K</kbd></button>
       <button class="tb-search" onclick="quickTaskOpen()" title="Добавить задачу"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M12 5v14M5 12h14"/></svg><span>Задача</span></button>
+      <button type="button" class="tb-search th-btn" data-th-btn onclick="thToggle()" aria-pressed="false" aria-label="Светлая тема" title="Включить светлую тему"><svg class="th-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="th-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
       <button class="tb-search ag-fs-btn" id="ag-fs-btn" onclick="agFullscreen()" title="Полный экран · Esc чтобы выйти"><svg id="ag-fs-ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span id="ag-fs-lbl">Экран</span></button>
       <button class="tb-search" id="ag-stpl-btn" onclick="openTemplatesSettings()" title="Настройки шаблонов" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span>Шаблоны</span></button>
       <button class="tb-search" id="ag-tg-btn" onclick="tgTeamModal()" title="Telegram-группа команды" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="flex:none"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg><span>Telegram</span></button>
@@ -18513,6 +18557,7 @@ body.m-lock{overflow:hidden}
     <header class="topbar2">
       <div class="pg">Добрый день<b>DETROYD SMART</b></div>
       <div class="flex1"></div>
+      <button type="button" class="tb-search th-btn" data-th-btn onclick="thToggle()" aria-pressed="false" aria-label="Светлая тема" title="Включить светлую тему"><svg class="th-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="th-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
       <button class="tb-search cl-fs-btn" id="cl-fs-btn" onclick="clFullscreen()" title="Полный экран · Esc чтобы выйти"><svg id="cl-fs-ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span id="cl-fs-lbl">Экран</span></button>
       <button class="clkbtn" id="cl-clock-btn" onclick="clClockModal()" title="Время, календарь и события по проекту">
         <span class="clkbtn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.2v5l3.2 1.9"/></svg></span>
@@ -18849,16 +18894,46 @@ body.m-lock{overflow:hidden}
    Кто рисует цвета скриптом (графики на canvas), слушает событие
    'themechange' на document и перерисовывается. */
 const TH_KEY='dt-theme', TH_META={dark:'#0A0B0D',light:'#F5F4F0'};   // те же, что в скрипте в <head>: менять в двух местах
+const _thMQ=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
+/* выбор человека: light, dark или auto («как в системе»); по умолчанию — тёмная */
+let _thP=null;   /* выбор на этот заход — если хранилище запрещено */
+function thPref(){ try{ const v=localStorage.getItem(TH_KEY); if(v==='light'||v==='dark'||v==='auto') return v; }catch(_){} return _thP||'dark'; }
+function thResolve(p){ return p==='auto'?((_thMQ&&_thMQ.matches)?'light':'dark'):(p==='light'?'light':'dark'); }
 function thGet(){ return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'; }
-function thApply(t){
-  t=t==='light'?'light':'dark'; if(thGet()===t) return;
-  const d=document.documentElement; d.classList.add('th-swap'); d.setAttribute('data-theme',t);
-  const m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',TH_META[t]);
-  requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.remove('th-swap')));
-  document.dispatchEvent(new CustomEvent('themechange',{detail:{theme:t}}));
+/* кнопки и пункты выбора темы на экране — в соответствие с текущей темой */
+function thSync(){
+  const t=thGet(), p=thPref();
+  /* кнопка-переключатель: подпись постоянная («Светлая тема»), состояние — aria-pressed; подсказка говорит, что будет по нажатию */
+  document.querySelectorAll('[data-th-btn]').forEach(b=>{ b.setAttribute('aria-pressed',t==='light'?'true':'false'); b.title=t==='light'?'Включить тёмную тему':'Включить светлую тему'; });
+  /* выбор из трёх: отмечен один, и только он в порядке Tab — по группе ходят стрелками */
+  document.querySelectorAll('[data-th-opt]').forEach(b=>{ const on=b.getAttribute('data-th-opt')===p; b.classList.toggle('on',on); b.setAttribute('aria-checked',on?'true':'false'); b.tabIndex=on?0:-1; });
 }
-function thSet(t){ t=t==='light'?'light':'dark'; try{ localStorage.setItem(TH_KEY,t); }catch(_){} thApply(t); }
-window.addEventListener('storage',e=>{ if(e.key===TH_KEY&&(e.newValue==='light'||e.newValue==='dark')) thApply(e.newValue); });
+function thApply(t){
+  t=t==='light'?'light':'dark';
+  if(thGet()!==t){
+    const d=document.documentElement; d.classList.add('th-swap'); d.setAttribute('data-theme',t);
+    const m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',TH_META[t]);
+    const sb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'); if(sb) sb.setAttribute('content',t==='light'?'default':'black-translucent');
+    requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.remove('th-swap')));
+    document.dispatchEvent(new CustomEvent('themechange',{detail:{theme:t}}));
+  }
+  thSync();
+}
+function thSet(p){ p=(p==='light'||p==='auto')?p:'dark'; _thP=p; try{ localStorage.setItem(TH_KEY,p); }catch(_){} thApply(thResolve(p)); }
+/* стрелки в группе выбора темы: соседний вариант выбирается и получает фокус */
+function thKey(e){
+  const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key]; if(!d) return;
+  const g=e.currentTarget, os=[...g.querySelectorAll('[data-th-opt]')]; if(!os.length) return;
+  let i=os.findIndex(b=>b.getAttribute('aria-checked')==='true'); i=(i+d+os.length)%os.length;
+  e.preventDefault(); thSet(os[i].getAttribute('data-th-opt')); os[i].focus();
+}
+/* быстрая кнопка в шапке: на противоположную видимой (и «как в системе» снимается) */
+function thToggle(){ thSet(thGet()==='light'?'dark':'light'); }
+window.addEventListener('storage',e=>{ if(e.key===TH_KEY) thApply(thResolve(thPref())); });
+if(_thMQ){ const f=()=>{ if(thPref()==='auto') thApply(thResolve('auto')); }; if(_thMQ.addEventListener) _thMQ.addEventListener('change',f); else if(_thMQ.addListener) _thMQ.addListener(f); }
+document.addEventListener('DOMContentLoaded',thSync);
+/* страница из кэша «назад/вперёд»: пока она спала, тему могли сменить в другой вкладке */
+window.addEventListener('pageshow',e=>{ if(e.persisted) thApply(thResolve(thPref())); });
 window.escH=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 /* ============================================================
    TRIADA · единый SPA. Шаг 1: вход + генеральный кабинет.
@@ -22213,6 +22288,7 @@ const _PM3_IC = {
   ac:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>',
   pl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17l-2-9 5.5 4L12 5l3.5 7L21 8l-2 9"/></svg>',
   tg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg>',
+  th:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>',
 };
 const _PM3_ROLES = {agency_owner:'Владелец агентства',member:'Сотрудник',superadmin:'Администратор',client:'Клиент'};
 
@@ -22258,6 +22334,7 @@ function _pm3Secs(){
     s:c.isMember?'Почта для доступов и пароль от кабинета':'Пароль от кабинета'});
   if(c.plan) S.push({k:'pl',l:'Тариф',t:'Тариф',s:'Сколько проектов открыто на текущем тарифе'});
   S.push({k:'tg',l:'Telegram',t:'Telegram',s:'Задачи, дедлайны и сводки приходят в бота'});
+  S.push({k:'th',l:'Оформление',t:'Оформление',s:'Тёмная, светлая или как в системе — выбор хранится на этом устройстве'});
   return S;
 }
 /* Лицо — оно же кнопка «сменить фото». Стоит и в рельсе, и в «Обзоре»:
@@ -22412,6 +22489,21 @@ function _pm3Body(k){
       +'<button class="pm2-up" onclick="agChangePlanFlow()"'+(full?'':' style="background:transparent;color:var(--txt-2);border:1px solid var(--line);box-shadow:none"')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M4 6h16M4 18h10"/></svg>'+(over?'Лимит превышен — сменить тариф':'Изменить тариф')+'</button>'
       +'</section>'
       +'<div class="pm3-note">Считаются активные проекты всего агентства, а не только ваши.</div></div>';
+  }
+
+  if(k==='th'){
+    const cur=thPref();
+    const opt=function(v,name,sub){ const on=v===cur;
+      return '<button type="button" class="th-opt'+(on?' on':'')+'" role="radio" aria-checked="'+(on?'true':'false')+'" tabindex="'+(on?0:-1)+'" data-th-opt="'+v+'" onclick="thSet(\''+v+'\')">'
+        +'<span class="th-pv th-pv-'+v+'" aria-hidden="true"><i></i><i></i><i></i></span><b>'+name+'</b><span class="th-opt-sub">'+sub+'</span></button>'; };
+    return '<div class="pm3-sec">'
+      +'<div class="th-opts" role="radiogroup" aria-label="Тема оформления" onkeydown="thKey(event)">'
+      +opt('dark','Тёмная','Глубокий графит — привычный вид кабинета')
+      +opt('light','Светлая','«Фарфор»: тёплый светлый фон, белые карточки')
+      +opt('auto','Как в системе','Светлая или тёмная — как настроено на устройстве')
+      +'</div>'
+      +'<div class="pm3-note">Тему видите только вы и только на этом устройстве: клиенты и команда выбирают её сами.</div>'
+      +'</div>';
   }
 
   if(k==='tg'){
@@ -82000,6 +82092,11 @@ try{ console.info('доска задач:', (typeof agCanEditTasks==='function' 
       +'<div class="m-prof-av" style="background:'+(me.color||'var(--av-def, var(--accent))')+'">'+avHTML+'</div>'
       +'<div class="m-prof-nm">'+esc(nm)+'</div>'
       +'<div class="m-prof-sub">'+esc(role)+' · '+esc(me.agencyName||'DETROYD')+'</div>'
+      +(function(){ var cur=(typeof thPref==='function')?thPref():'dark';
+          return '<div class="m-prof-th" role="radiogroup" aria-label="Тема оформления" onkeydown="thKey(event)">'
+            +[['dark','Тёмная'],['light','Светлая'],['auto','Как в системе']].map(function(o){ var on=o[0]===cur;
+              return '<button type="button" role="radio" data-th-opt="'+o[0]+'" aria-checked="'+(on?'true':'false')+'" tabindex="'+(on?0:-1)+'" class="'+(on?'on':'')+'" onclick="thSet(\''+o[0]+'\')">'+o[1]+'</button>'; }).join('')
+            +'</div>'; })()
       +'<button type="button" class="m-prof-exit"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H9"/></svg>Выйти из аккаунта</button>'
       +'</div>';
     document.body.appendChild(s);
