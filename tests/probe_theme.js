@@ -177,6 +177,12 @@ const URL = 'http://127.0.0.1:8897/index.html';
   for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(500); await au('телефон · ' + m); }
   await page.setViewportSize({ width: 1280, height: 800 });
   ok('светлая тема: во всех разделах, вкладках проекта и финансов, окнах и на телефоне нет нечитаемого текста и тёмных островов', Object.keys(AU).length === 0, AU);
+  /* два места, где цвет из данных JS склеивают с альфой: люди в блоке Telegram базы знаний проекта и знак проекта в списках Финансов */
+  const KB = await page.evaluate(() => { const out = [];
+    try { out.push(_kbSecTg({ id: 'p1', name: 'DeTroyd Smart' }, { client: { full_name: 'Нур-Ислам' }, lead: { full_name: 'Мираншах' }, team: [] }, 1)); } catch (e) { out.push('ошибка ' + e); }
+    return out.join(''); });
+  const kbGl = (KB.match(/(?:background|color):\s*var\(--[\w-]+(?:,[^)]*\))?\)[0-9a-f]{2}\b/gi) || []);
+  ok('люди в блоке Telegram базы знаний: подложка аватара — действительный цвет, не «var(--…)22»', !/^ошибка/.test(KB) && /kb-tgp/.test(KB) && kbGl.length === 0, kbGl.length ? kbGl : KB.slice(0, 120));
   ok('нигде цвет-токен не склеен с hex-прозрачностью (заливки не пропадают)', Object.keys(BADV).length === 0, BADV);
 
   console.log('[10] клиентский кабинет в светлой теме читаем');

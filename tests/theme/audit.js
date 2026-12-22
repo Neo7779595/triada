@@ -80,6 +80,11 @@ const PORT = process.argv[2] || '8899', THEME = process.argv[3] === 'dark' ? 'da
     /* узкий экран — телефон */
     await page.setViewportSize({ width: 390, height: 844 });
     for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(800); await shot('телефон · ' + m); }
+    await page.evaluate(() => { try { mMoreToggle(true); } catch (e) {} }); await page.waitForTimeout(600); await shot('телефон · меню «Ещё»');
+    await page.evaluate(() => { try { mMoreToggle(false); mProfileSheet(); } catch (e) {} }); await page.waitForTimeout(600); await shot('телефон · профиль');
+    await page.evaluate(() => { try { mProfClose(); } catch (e) {} }); await page.waitForTimeout(300);
+    await page.evaluate(() => { agNav('projects'); try { openProject(0); } catch (e) {} }); await page.waitForTimeout(800); await shot('телефон · карточка проекта');
+    await closeAll();
     /* регистрация агентства — три шага мастера */
     await page.setViewportSize({ width: 1440, height: 2000 });
     await page.goto(`http://127.0.0.1:${PORT}/index.html?theme=${THEME}`, { waitUntil: 'load' }); await page.waitForTimeout(600);
