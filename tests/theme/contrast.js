@@ -50,6 +50,7 @@ function auditDom(opts) {
     if (light) { const c = parse(s.backgroundColor); if (c && c.a >= .5 && lum(c) < .2 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 40 && visible(el)) { const r = el.getBoundingClientRect();
       if (r.width * r.height > 400 && !el.closest('[data-th-dark]')) islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
     if (!own || !visible(el)) continue;
+    if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || '')) continue;   /* текст закрашен градиентом фона — его цвет и есть фон */
     const fg0 = parse(s.color); if (!fg0) continue;
     const { all, img } = bgUnder(el);
     let bg = all[0], cr = 99; for (const b of all) { const r = ratio(over(fg0, b), b); if (r < cr) { cr = r; bg = b; } }
