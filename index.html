@@ -85544,14 +85544,14 @@ const me=()=>(window.tMe&&window.tMe())||window.ME||{},staff=()=>{const m=me();r
 const day=()=>new Date((typeof opNow==='function'?+opNow():Date.now())+5*36e5).toISOString().slice(0,10);
 /* пометки этого браузера: что уже показано и отложено сегодня — у каждого человека свои */
 const MK='kt:'; let mem={day:'',seen:{},off:{}};
-const memLoad=()=>{try{mem=JSON.parse(localStorage.getItem(MK+uid0))||{}}catch(_){mem={}}if(mem.day!==day())mem={day:day(),lv:mem.lv,freq:mem.freq,seen:{},off:{}};LF=FREQ[mem.freq]?mem.freq:'mid'};
+const memLoad=()=>{try{mem=JSON.parse(localStorage.getItem(MK+uid0))||{}}catch(_){mem={}}if(mem.day!==day())mem={day:day(),lv:mem.lv,since:mem.since,freq:mem.freq,seen:{},off:{}};LF=FREQ[mem.freq]?mem.freq:'mid'};
 const memSave=()=>{try{localStorage.setItem(MK+uid0,JSON.stringify(mem))}catch(_){}};
 const ERR={kitten_poor:'Не хватает рыбок',kitten_level:'Этот товар открывается с уровнем',kitten_not_yet:'Ещё не всё сделано'};
 async function rpc(fn,args){if(!window.SB||!SB.rpc)return null;try{const r=await SB.rpc(fn,args||{});if(r.error)throw r.error;return r.data&&typeof r.data==='object'&&'fish'in r.data?r.data:null}
  catch(e){const m=String((e&&e.message)||''),k=Object.keys(ERR).find(x=>m.indexOf(x)>=0);if(k&&typeof toast==='function')toast(ERR[k]);return null}}
 const take=(r,u)=>{if(r&&u===uid0){S=r;paint()}return r};
 const act2=(k,ref)=>S&&!mute?rpc('kitten_act',ref?{p_kind:k,p_ref:ref}:{p_kind:k}).then((u=>r=>take(r,u))(uid0)):Promise.resolve();
-let homeAt=0;const home=async()=>{const u=uid0;homeAt=Date.now();const r=await rpc('kitten_home');if(!r||u!==uid0)return null;const was=mem.lv;take(r,u);mem.lv=r.level;memSave();
+let homeAt=0;const home=async()=>{const u=uid0;homeAt=Date.now();const r=await rpc('kitten_home');if(!r||u!==uid0)return null;const was=mem.lv;take(r,u);mem.lv=r.level;memSave();if(!mem.since&&SB.from)try{const q=await SB.from('kitten_pets').select('since').eq('user_id',u).limit(1);if(u===uid0&&q&&q.data&&q.data[0]){mem.since=q.data[0].since;memSave();paintPanel()}}catch(_){}
  if(r.got>0)say1(`<b>+${pl(r.got,'рыбка','рыбки','рыбок')}</b> за сделанные задачи`);if(was&&r.level>was)start('grow');return r};
 
 // ── шапка ──
@@ -85621,7 +85621,7 @@ const act={
  async nap(ok,lane){await act.leave(ok);if(!ok()||!lane.isConnected)return act.back(ok);const n=wrap('kt-nap',cat('sleep'),'button');n.type='button';n.setAttribute('aria-label','Разбудить Нусайбу');n.onclick=()=>start('back');lane.append(n);for(let i=0;i<400&&ok()&&n.isConnected;i++){fx(n,'z',2,'z');await wait(2600)}if(ok())await act.back(ok)},
  async grow(ok){view('front');pose('happy');kit.classList.add('jump');const n=level();say1(`<b>Новый уровень ${n}: ${SK[n-1][0]}</b><br>${SK[n-1][1]}`);await wait(1100);if(kit)kit.classList.remove('jump');await wait(3600);if(ok())await act.home(ok)},
  async joy(ok,n){if(!n.host()){view('front');pose('happy');fx(kit,'♥',3);say1(n.say,null,5000);await wait(2600);if(ok())await act.home(ok);return}await act.leave(ok);if(!ok())return;await peek(ok,n,1)},
- async news(ok,n){if(!n.host()){view('front');X=restX();place();pose('');const b=btns([[n.btn,()=>openNews(n)],['Позже',()=>later(n),1]]);say1(n.say,b,20000);return}
+ async news(ok,n){if(!n.host()){view('front');X=restX();place();pose('');const b=btns([[n.btn,()=>openNews(n)],['Позже',()=>later(n),1]]);say1((n.name?`<b>${esc(n.name)}</b><br>`:'')+n.say,b,20000);return}
   await act.leave(ok);if(!ok())return;await peek(ok,n)}
 };
 const start=(a,...x)=>{if(!den)return;last=Date.now();const id=++run,out=kit.classList.contains('away');clear();if(out){X=0;view('side');if(a==='news'||a==='joy'||a==='nap')kit.classList.add('away')}Promise.resolve(act[a](()=>id===run&&!!den,...x)).catch(e=>console.warn('[kt]',e))};
@@ -85655,14 +85655,16 @@ const cut=(s,n)=>{s=String(s||'Без названия').trim();n=n||60;return s
 const mgr=()=>{const m=me();return m.role==='agency_owner'||!!m.is_director};
 const daysAgo=t=>Math.floor((Date.now()-new Date(t).getTime())/D1);
 const FIND={
- planner(){if(typeof OP==='undefined'||!OP.loaded)return[];const u=String(me().id),o=[],td=opToday(),open=OP.tasks.filter(t=>t.status!=='done'&&!opArchived(t));
-  const mk=(t,k,u1,say)=>o.push({id:k+':'+t.id,u:u1,name:cut(t.title),say,btn:'Открыть задачу',go:()=>opOpen(String(t.id)),host:host(`.op-card[data-tid="${cs(t.id)}"]`),mode:'card',due:(t.due_date||'9')+(t.due_time||'99')});
+ planner(){if(typeof OP==='undefined'||!OP.loaded)return[];const u=String(me().id),o=[],td=opToday(),open=OP.tasks.filter(t=>t.status!=='done'&&!opArchived(t)),late=t=>pl(Math.max(1,Math.round((new Date(td)-new Date(String(t.due_date).slice(0,10)))/D1)),'день','дня','дней');
+  const mk=(t,k,u1,say)=>o.push({id:k+':'+t.id,u:u1,name:cut(t.title),say,btn:'Открыть задачу',go:()=>opOpen(String(t.id)),host:host(`.op-card[data-tid="${cs(t.id)}"]`),mode:'card',own:opIsMine(t)?1:0,due:(t.due_date||'9')+(t.due_time||'99')});
   open.filter(opIsMine).forEach(t=>{const k=opDueKey(t),l=(Array.isArray(t.subtasks)?t.subtasks:[]).filter(Boolean),left=l.filter(x=>!x.done).length,sub=left?`, ${_plural(left,'осталась','осталось','осталось')} ${pl(left,'подзадача','подзадачи','подзадач')}`:'';
    if(k==='today')mk(t,'due',1,`Срок сегодня${t.due_time?' в '+esc(String(t.due_time).slice(0,5)):''}${sub}.`);
-   else if(k==='over')mk(t,'over',1,`Просрочена на ${pl(Math.max(1,Math.round((new Date(td)-new Date(String(t.due_date).slice(0,10)))/D1)),'день','дня','дней')}${sub}.`);
+   else if(k==='over')mk(t,'over',1,`Просрочена на ${late(t)}${sub}.`);
    else{const n=opStaleN(t);if(n&&t.status!=='review')mk(t,'stale',0,`Стоит без движения ${pl(n,'день','дня','дней')}.`)}});
   open.filter(t=>t.status==='review'&&t.review_started&&(String(t.review_by||'')===u||(!t.review_by&&(String(t.created_by||'')===u||opMgr())))).forEach(t=>{const n=daysAgo(t.review_started);if(n>=2)mk(t,'rev',0,`Ждёт проверки уже ${pl(n,'день','дня','дней')}.`)});
-  return o.sort((a,b)=>b.u-a.u||(a.due<b.due?-1:1))},
+  /* чужая просрочка — тому, кто за неё отвечает: руководителю и PM — любая с доски, остальным — та, что поставили сами */
+  const lead=mgr()||!!me().is_pm;open.filter(t=>opDueKey(t)==='over'&&!opIsMine(t)&&(lead||String(t.created_by||'')===u)&&!o.some(n=>n.id==='rev:'+t.id)).forEach(t=>{const w=opWho(t).map(id=>esc(cut(opName(id),30)));mk(t,'over',1,`Просрочена на ${late(t)}. ${w.length?(w.length>1?'Ответственные: ':'Ответственный: ')+w.slice(0,3).join(', ')+(w.length>3?' и ещё '+(w.length-3):'')+'.':'Ответственного нет.'}`)});
+  return o.sort((a,b)=>b.u-a.u||b.own-a.own||(a.due<b.due?-1:1))},
  projects(){const o=[];agVisibleProjects().filter(p=>!agIsArchivedProject(p)).forEach(p=>{const i=PROJECTS.indexOf(p);if(i<0)return;const mk=(k,say)=>o.push({id:k+':'+p.id,u:0,name:cut(p.name),say,btn:'Открыть проект',go:()=>openProject(PROJECTS.indexOf(p)),host:host(`.pjh[onclick="openProject(${PROJECTS.indexOf(p)})"]`)});
    if(p._overdue)mk('pover','В проекте есть просроченный срок. Посмотрим?');else if(p._lastActDays!=null&&p._lastActDays>=7)mk('pstale',`Проект стоит без движения ${pl(p._lastActDays,'день','дня','дней')}.`)});return o},
  deadlines(){const u=String(me().id),mine=d=>String(d.assignee||'')===u,td=day();return dlSyncBuckets().filter(d=>d&&d.status!=='done'&&d.pid&&(d.bucket==='overdue'||d.bucket==='today')&&(mine(d)||(d.type==='stage'&&(mgr()||!!me().is_pm))))
@@ -85688,9 +85690,11 @@ const KA={l:null,at:0};
 let CACHE={};   // раздел → новости: у разделов вне экрана остаётся то, что видели в последний раз (Финансы, Лидерборд, Контент — только с экрана: сборка отчётов дорогая)
 const DOMONLY={finance:1,leaderboard:1,content:1};
 const scan=one=>{(one?[one]:Object.keys(FIND)).forEach(m=>{if(!FIND[m])return;try{if(!agCanView(m)){CACHE[m]=[];return}if(DOMONLY[m]&&cur!==m)return;CACHE[m]=FIND[m]().map(n=>Object.assign(n,{m,host0:n.host}))}catch(e){CACHE[m]=CACHE[m]||[]}});badge();return CACHE};
+/* срочное своё и разделов — первым, чужая просрочка — следом, остальное — потом */
+const rank=n=>n.u?(n.own===0?1:2):0;
 const live=()=>{const o=[];Object.keys(FIND).forEach(m=>(CACHE[m]||[]).forEach(n=>{if(!mem.off[n.id])o.push(n)}));const s={};
  /* одна и та же задача видна и в Планёрке, и в Дедлайнах — в списке она одна */
- return o.filter(n=>{const k=n.id.replace(/^(due|over|dl):/,'t:');if(s[k])return false;s[k]=1;return true}).sort((a,b)=>b.u-a.u)};
+ return o.filter(n=>{const k=n.id.replace(/^(due|over|dl):/,'t:');if(s[k])return false;s[k]=1;return true}).sort((a,b)=>rank(b)-rank(a))};
 /* «новостей нет» — правда только когда задачи и проекты уже загрузились */
 const loaded=()=>typeof OP!=='undefined'&&OP.loaded&&!!window._aggLoaded;
 const badge=()=>{mob();const n=live().length;BTN().forEach(b=>{const t=n?(n>99?'99+':String(n)):'',e=Q('.kt-n',b);if(e.textContent!==t)e.textContent=t;b.setAttribute('aria-label','Нусайба: '+(n?pl(n,'новость','новости','новостей'):'новостей нет')+(S?', '+pl(S.fish,'рыбка','рыбки','рыбок'):''))});
@@ -85710,10 +85714,16 @@ const auto=()=>{clearTimeout(autoT);if(!on||!den||den.offsetParent===null)return
   scan(cur);if(cur==='planner'&&f!=='low'&&level()>=4&&!mem.seen['sum']){mem.seen['sum']=1;memSave();skill(4);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},14000);return}
   const L=(CACHE[cur]||[]).filter(x=>!mem.seen[x.id]&&!mem.off[x.id]&&(f!=='low'||x.u));let n=L.find(x=>seenOn(x.host()));if(!n&&k>=2&&L[0])n=Object.assign({},L[0],{host:()=>null});if(n){mem.seen[n.id]=1;memSave();start('news',n)}else if(k<3)try1(k+1)},k?2500:1400)};try1(0)};
 
+// ── за что рыбка, а за что нет: начисляет база, здесь — только объяснение теми же правилами ──
+const NOFISH={fast:'закрыта быстрее 30 минут после создания',no_due:'у неё не было срока',late:'закрыта после срока',before:'закрыта до знакомства с Нусайбой',limit:'сегодня уже '+CAP+' из '+CAP};
+const dayT=t=>new Date(+new Date(t)+5*36e5).toISOString().slice(0,10),doneT=t=>new Date(t.completed_at||opNow());
+const fishWhy=t=>{const d=doneT(t);return mem.since&&d<new Date(mem.since)?'before':t.created_at&&d-new Date(t.created_at)<18e5?'fast':!t.due_date?'no_due':dayT(d)>String(t.due_date).slice(0,10)?'late':''};
+const doneToday=()=>{if(typeof OP==='undefined'||!OP.loaded)return[];let n=0;return OP.tasks.filter(t=>t.status==='done'&&t.completed_at&&opIsMine(t)&&dayT(t.completed_at)===day()).sort((a,b)=>doneT(a)-doneT(b)).map(t=>{let w=fishWhy(t);if(!w&&++n>CAP)w='limit';return[t,w]})};
+
 // ── закрытая задача: порадоваться у карточки ──
 let doneMap=null;const joyCheck=()=>{if(typeof OP==='undefined'||!OP.loaded)return;const m={};let hit=null;OP.tasks.forEach(t=>{m[t.id]=t.status;if(doneMap&&t.status==='done'&&doneMap[t.id]&&doneMap[t.id]!=='done'&&opIsMine(t))hit=t});doneMap=m;if(!hit)return;const t=hit,f=freq();
  setTimeout(home,1500);if(f==='off'||f==='hid'||!den||den.offsetParent===null||P.on)return;
- const pay=S&&t.due_date&&String(t.due_date).slice(0,10)>=day()&&S.today.wait<CAP;setTimeout(()=>{if(!on||cur!=='planner'||busy())return;const h=host(`.op-card[data-tid="${cs(t.id)}"]`);start('joy',{id:'joy:'+t.id,btn:'',say:pay?'Готово! Завтра принесу рыбку, если задачу не вернут.':'Готово! Так держать.',host:()=>{const e=h();return peekNow||seenOn(e)?e:null},mode:'card'})},700)};
+ const why=S?fishWhy(t)||(S.today.wait>=CAP?'limit':''):'-';setTimeout(()=>{if(!on||cur!=='planner'||busy())return;const h=host(`.op-card[data-tid="${cs(t.id)}"]`);start('joy',{id:'joy:'+t.id,btn:'',say:why==='-'?'Готово! Так держать.':why?`Готово! Рыбки за неё не будет: ${NOFISH[why]}.`:'Готово! Завтра принесу рыбку, если задачу не вернут.',host:()=>{const e=h();return peekNow||seenOn(e)?e:null},mode:'card'})},700)};
 
 // ── навыки ──
 const tasksReady=async()=>{if(cur!=='planner'){agNav('planner');cur='planner'}for(let i=0;i<20;i++){if(typeof OP!=='undefined'&&OP.loaded&&Q('#content-ag .op-wrap'))return true;await wait(250)}return false};
@@ -85736,9 +85746,9 @@ const PANES={
  news(){const l=live(),f=freq();return`<p class="kt-note">${l.length?'Нажмите на новость: Нусайба сама придёт на нужное место.':'Новостей нет. Нусайба довольна.'}</p>`+l.slice(0,30).map(n=>`<button type="button" class="kt-nw" data-go="${esc(n.id)}"><i>${esc(AG_MODULES[n.m])}</i>${n.u?' <em>срочно</em>':''}<b>${esc(n.name)}</b>${n.say}</button>`).join('')
   +`<h4>Как часто приходить</h4><div class="kt-ch">${['off','low','mid','play'].map(k=>`<button type="button" data-f="${k}" aria-pressed="${f===k}">${FREQ[k]}</button>`).join('')}</div><p class="kt-note">${{hid:'Нусайба спрятана: новости только здесь.',off:'Сидит в шапке, сама не приходит.',low:'Приходит только к срочному.',mid:'Одна новость на раздел, без повторов за день.',play:'Ещё сама играет и ест, когда вы не заняты.'}[f]}</p>${f==='hid'?'':'<button type="button" class="kt-hide" data-f="hid">Спрятать Нусайбу</button>'}`},
  quests(){const q=S.today,w=S.week,g=S.goal,r=(t,v,m,ok)=>`<div class="kt-q"><b>${t}</b><span>${ok?'✓ Готово':Math.min(v,m)+' из '+m}</span>${bar(ok?100:v/m*100)}</div>`;
-  return`<h4>За задачи</h4><div class="kt-q"><b>Сегодня заработано</b><span>${q.wait} из ${q.cap}</span>${bar(q.wait/q.cap*100)}</div><p class="kt-note">${q.wait?`Завтра ${_plural(q.wait,'придёт','придут','придёт')} ${pl(q.wait,'рыбка','рыбки','рыбок')}, если задачи не вернут.`:'Рыбки приходят на следующий день, если задачу не вернули.'}</p>
+  return`<h4>За задачи</h4><div class="kt-q"><b>Сегодня заработано</b><span>${q.wait} из ${q.cap}</span>${bar(q.wait/q.cap*100)}</div><p class="kt-note">${q.wait?`Завтра ${_plural(q.wait,'придёт','придут','придёт')} ${pl(q.wait,'рыбка','рыбки','рыбок')}, если задачи не вернут.`:'Рыбка приходит на следующий день за свою задачу, закрытую в срок.'}</p>${doneToday().map(([t,y])=>`<div class="kt-q"><b>${esc(cut(t.title,44))}</b><span>${y?'0':'+1 завтра'}</span>${y?`<small>Без рыбки: ${NOFISH[y]}.</small>`:''}</div>`).join('')}
   <details><summary>Как считаются рыбки</summary><dl>${[['Ваша задача, закрытая в срок','1'],['Этап в срок','3 на всех'],['Опоздание или нет срока','0'],['Закрыта быстрее 30 минут','0'],['Вернули в работу','0'],['Предел за день',CAP]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></details>
-  <h4>На сегодня</h4>${r('Закрыть 2 задачи',q.closed,2,q.closed>=2)}${r('Разобрать новости Нусайбы',q.news,3,q.news_ok)}${r('Покормить и поиграть',(q.feed?1:0)+(q.play?1:0),2,q.feed&&q.play)}
+  <h4>На сегодня</h4>${r('Закрыть 2 задачи',q.closed,2,q.closed>=2)}<p class="kt-note">Не считаются задачи, закрытые быстрее 30 минут после создания.</p>${r('Разобрать новости Нусайбы',q.news,3,q.news_ok)}${r('Покормить и поиграть',(q.feed?1:0)+(q.play?1:0),2,q.feed&&q.play)}
   <div class="kt-gift"><svg viewBox="0 0 60 56" aria-hidden="true"><path d="M6 24h48v30H6z" fill="#D9573F"/><path d="M2 14h56v12H2z" fill="#E8705A"/><path d="M25 14h10v40H25z" fill="#F2C14B"/><path d="M30 14Q14 14 14 5q8-6 16 9 8-15 16-9 0 9-16 9z" fill="none" stroke="#F2C14B" stroke-width="4"/></svg><div><b>Подарок Нусайбы</b><span>За все три задания, каждый день</span></div><button type="button" class="kt-pr${q.done&&!q.gift?' buy':''}" data-claim="gift"${q.done&&!q.gift?'':' disabled'}>${q.gift?'Получено':fishI+'1'}</button></div>
   <h4>Пять рабочих дней</h4><div class="kt-wk" role="img" aria-label="${w.ready?5:w.n} из 5">${[1,2,3,4,5].map(i=>`<span class="${w.ready||i<=w.n?'on':''}">${i}</span>`).join('')}</div>${w.ready?`<button type="button" class="kt-pr buy" style="width:100%;margin-top:10px" data-claim="week">Забрать ${fishI}5</button>`:''}<p class="kt-note">Каждые пять дней с закрытой задачей дают 5 рыбок. Выходные, отпуск и больничный ничего не сбивают.</p>
   <h4>Цель команды на месяц</h4><div class="kt-q"><b>Закрыть ${pl(g.target,'задачу','задачи','задач')}</b><span>${Math.min(g.n,g.target)} из ${g.target}</span>${bar(g.n/g.target*100)}</div><p class="kt-note">${g.n>=g.target?`Готово! ${winter()?'Ёлка стоит':'Цветок стоит'} в шапке у всей команды.`:`${winter()?'Ёлка':'Цветок'} появится в шапке у всей команды.`}</p>
