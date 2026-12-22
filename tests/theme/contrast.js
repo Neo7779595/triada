@@ -54,14 +54,21 @@ function auditDom(opts) {
   const text = [], unsure = [], islands = [];
   const seen = new Set();
   for (const el of root.querySelectorAll('*')) {
-    if (/^(SCRIPT|STYLE|svg|path|OPTION|NOSCRIPT|TEMPLATE)$/.test(el.tagName)) continue;
+    if (/^(SCRIPT|STYLE|OPTION|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || el.closest('svg')) continue;   /* у SVG цвет текста — fill, не color */
     if (el.closest('[disabled],[aria-disabled="true"],.ppd-host,[data-th-skip]')) continue;
     const own = Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim().length);
     const s = getComputedStyle(el);
     if (light) { const c = parse(s.backgroundColor); if (c && c.a >= .5 && lum(c) < .2 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 40 && visible(el)) { const r = el.getBoundingClientRect();
       if (r.width * r.height > 400 && Math.min(r.width, r.height) >= 16 && !el.closest('[data-th-dark]'))   /* полоса графика — не поверхность */ islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
     if (!own || !visible(el)) continue;
-    if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || '')) continue;
+    /* текст закрашен градиентом (марка DETROYD и т. п.): каждый цвет градиента должен читаться на фоне под элементом */
+    if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || '')) {
+      const st = stops(s.backgroundImage || ''); if (!st.length || st.some(x => !x) || !visible(el)) continue;
+      const under = bgUnder(el.parentElement).all[0], fs2 = parseFloat(s.fontSize), fw2 = +s.fontWeight || 400, need2 = fs2 >= 24 || (fs2 >= 18.66 && fw2 >= 700) ? 3 : 4.5;
+      let worst = 99, wc = null; for (const c of st) { if (c.a < .5) continue; const r = ratio(over(c, under), under); if (r < worst) { worst = r; wc = c; } }
+      const t2 = (el.textContent || '').trim().slice(0, 30), k2 = name(el) + '|grad';
+      if (wc && worst < need2 && !seen.has(k2)) { seen.add(k2); text.push({ el: name(el), text: t2, fg: hex(wc), bg: hex(under), ratio: Math.round(worst * 100) / 100, need: need2, grad: true }); }
+      continue; }
     if (parseFloat(s.fontSize) < 1) continue;   /* текст спрятан нулевым кеглем */   /* текст закрашен градиентом фона — его цвет и есть фон */
     const fg0 = parse(s.color); if (!fg0) continue;
     const { all, img } = bgUnder(el);

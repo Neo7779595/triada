@@ -62,6 +62,10 @@ const URL = 'http://127.0.0.1:8897/index.html';
   ok('фон страницы #F5F4F0, текст #17181B', L.th === 'light' && L.body === 'rgb(245, 244, 240)' && L.txt === 'rgb(23, 24, 27)', L);
   ok('цвет строки браузера светлый (#F5F4F0)', L.meta === '#F5F4F0', L.meta);
   ok('выбор запомнен, параметр из адреса убран, якорь остался', L.stored === 'light' && L.url === '' && (await page.evaluate(() => location.hash)) === '#x', [L.stored, L.url]);
+  /* экран входа: марка DETROYD и подписи градиентом — каждый цвет градиента читается на карточке */
+  await page.waitForTimeout(1200);   /* буквы марки въезжают анимацией */
+  const LG = await page.evaluate(auditDom, {});
+  ok('экран входа в светлой теме читаем — и марка DETROYD, и «SMART SYSTEM», и подвал', LG.text.length === 0, LG.text.map(x => x.ratio + ' ' + x.fg + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»'));
   /* значения — из утверждённого макета «Фарфор» */
   const T = L.tok;
   ok('токены «Фарфор»: фон, карточка, подложка', T.bg === '#F5F4F0' && T.bg1 === '#FFFFFF' && T.bg2 === '#EFEEE9', T);
