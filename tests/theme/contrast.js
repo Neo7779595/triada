@@ -59,7 +59,7 @@ function auditDom(opts) {
     const own = Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim().length);
     const s = getComputedStyle(el);
     if (light) { const c = parse(s.backgroundColor); if (c && c.a >= .5 && lum(c) < .2 && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 40 && visible(el)) { const r = el.getBoundingClientRect();
-      if (r.width * r.height > 400 && !el.closest('[data-th-dark]')) islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
+      if (r.width * r.height > 400 && Math.min(r.width, r.height) >= 16 && !el.closest('[data-th-dark]'))   /* полоса графика — не поверхность */ islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
     if (!own || !visible(el)) continue;
     if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || '')) continue;
     if (parseFloat(s.fontSize) < 1) continue;   /* текст спрятан нулевым кеглем */   /* текст закрашен градиентом фона — его цвет и есть фон */

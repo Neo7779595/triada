@@ -68,6 +68,17 @@ const PORT = process.argv[2] || '8899', THEME = process.argv[3] === 'dark' ? 'da
     /* узкий экран — телефон */
     await page.setViewportSize({ width: 390, height: 844 });
     for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(800); await shot('телефон · ' + m); }
+    /* регистрация агентства — три шага мастера */
+    await page.setViewportSize({ width: 1440, height: 2000 });
+    await page.goto(`http://127.0.0.1:${PORT}/index.html?theme=${THEME}`, { waitUntil: 'load' }); await page.waitForTimeout(600);
+    for (const n of [1, 2, 3]) { const e = await page.evaluate(async n => { try { if (n === 1) await _regShowPublicTariffs(); else { window._regState.picked = window._regState.picked || 'x'; _regGoStep(n); } return null; } catch (x) { return String(x).slice(0, 100); } }, n);
+      await page.waitForTimeout(700); R.screens['регистрация · шаг ' + n] = e ? { err: e } : await page.evaluate(auditDom, {}); }
+    /* кабинет основателя платформы: агентства в памяти (AGENCIES) */
+    await page.goto(`http://127.0.0.1:${PORT}/index.html?theme=${THEME}`, { waitUntil: 'load' }); await page.waitForTimeout(600);
+    await page.evaluate(() => { window.LIVE = false; try { enter('superadmin'); } catch (e) {} }); await page.waitForTimeout(700);
+    for (const m of ['agencies', 'growth', 'payments', 'pulse', 'tariffs', 'settings']) {
+      const e = await page.evaluate(m => { try { genNav(m); return null; } catch (x) { return String(x).slice(0, 100); } }, m); await page.waitForTimeout(700);
+      R.screens['основатель · ' + m] = e ? { err: e } : await page.evaluate(auditDom, {}); }
     /* клиентский кабинет: свой вход, данных нет — проверяем каркас, меню и пустые состояния */
     await page.setViewportSize({ width: 1440, height: 2000 });
     await page.goto(`http://127.0.0.1:${PORT}/index.html?theme=${THEME}`, { waitUntil: 'load' }); await page.waitForTimeout(600);
