@@ -51,6 +51,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.waitForFunction(() => document.getElementById('op-dw').getAnimations().length === 0, null, { timeout: 2000 }).catch(() => {});   /* окно доехало */
   const hd0 = await page.evaluate(() => Math.round(document.querySelector('#op-dw h3').getBoundingClientRect().top));
   await page.click('#op-dw [data-k="c0"]'); await page.waitForTimeout(250);
+  /* палитра въезжает анимацией: на медленной машине за 250 мс она ещё в пути — меряем, когда доехала */
+  await page.waitForFunction(() => { const p = document.querySelector('#op-dw .op-dw-pal'); return p && p.getAnimations().length === 0; }, null, { timeout: 2000 }).catch(() => {});
   const pal = await page.evaluate(() => Array.from(document.querySelectorAll('#op-dw .op-dw-pal button')).map(x => x.getAttribute('aria-label')).join(','));
   ok('цвет — свой список из 13 цветов с названиями', pal === 'Бирюзовый,Песочный,Лавандовый,Розовый,Голубой,Зелёный,Коралловый,Салатовый,Фиолетовый,Жёлтый,Циан,Красный,Серый', pal);
   const pl = await page.evaluate(() => { const p = document.querySelector('#op-dw .op-dw-pal'), b = document.querySelector('#op-dw [data-k="c0"]').getBoundingClientRect(), r = p.getBoundingClientRect();
