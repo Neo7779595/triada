@@ -27,14 +27,19 @@ function auditDom(opts) {
     if (r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) return false;
     for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) return false; }
     return true; };
-  /* фон под элементом: от него вверх до корня, слои снизу вверх */
-  const bgUnder = (el) => { const layers = []; let img = false;
-    for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e);
-      if (s.backgroundImage && s.backgroundImage !== 'none') img = true;   /* градиент или картинка — точный фон не посчитать */
+  /* фон под элементом: от него вверх до корня, слои снизу вверх. Градиент
+     раскладываем на его цвета и берём худший случай; картинку посчитать нельзя. */
+  const stops = (img) => (img.match(/rgba?\([^)]+\)|oklab\([^)]+\)|color\([^)]+\)/g) || []).map(x => /^rgb/.test(x) ? parse(x) : null);
+  const bgUnder = (el) => { const layers = []; let img = false, grads = null;
+    for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); const bi = s.backgroundImage || 'none';
+      if (bi !== 'none') { if (/url\(/.test(bi)) img = true; else if (!grads) { const st = stops(bi); if (st.some(x => !x)) img = true; else grads = { at: layers.length, st }; } }
       const c = parse(s.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
     let base = parse(getComputedStyle(document.documentElement).backgroundColor); if (!base || base.a < 1) base = parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
     if (base.a < 1) base = light ? { r: 245, g: 244, b: 240, a: 1 } : { r: 10, g: 11, b: 13, a: 1 };
-    let c = base; for (let i = layers.length - 1; i >= 0; i--) c = over(layers[i], c); return { c, img }; };
+    const build = (extra) => { let c = base; for (let i = layers.length - 1; i >= 0; i--) { c = over(layers[i], c); if (extra && i === extra.at) c = over(extra.c, c); }
+      if (extra && extra.at >= layers.length) c = over(extra.c, c); return c; };
+    const all = grads ? grads.st.map(c => build({ at: grads.at, c })) : [build(null)];
+    return { all, img }; };
   const text = [], unsure = [], islands = [];
   const seen = new Set();
   for (const el of root.querySelectorAll('*')) {
@@ -46,8 +51,9 @@ function auditDom(opts) {
       if (r.width * r.height > 400 && !el.closest('[data-th-dark]')) islands.push({ el: name(el), bg: hex(c), size: Math.round(r.width) + '×' + Math.round(r.height) }); } }
     if (!own || !visible(el)) continue;
     const fg0 = parse(s.color); if (!fg0) continue;
-    const { c: bg, img } = bgUnder(el);
-    const fg = over(fg0, bg); const cr = ratio(fg, bg);
+    const { all, img } = bgUnder(el);
+    let bg = all[0], cr = 99; for (const b of all) { const r = ratio(over(fg0, b), b); if (r < cr) { cr = r; bg = b; } }
+    const fg = over(fg0, bg);
     const fs = parseFloat(s.fontSize), fw = +s.fontWeight || 400, big = fs >= 24 || (fs >= 18.66 && fw >= 700);
     const need = big ? 3 : 4.5;
     const t = Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').slice(0, 30);
