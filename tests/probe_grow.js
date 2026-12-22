@@ -23,7 +23,9 @@
    Последний шаг пути считается от тех, у кого кончился первый срок (eligible):
      путь 3 → 3 → 2 → 2 → 0, сроков не кончилось — «—», «срок не кончился», теряем «до первого проекта: 1 из 3» (не «до продления»);
      путь 3 → 3 → 3 → 3 → 1, срок кончился у 3 — «33%», строка «1 · 33% из 3 · −2», теряем «до продления: 2 из 3»;
-     путь 2 → 0 → 0 → 0 → 0 (как в бою сейчас) — 4 пустых шага блёклые, пунктиром, «—» вместо «0%», одна потеря «−2», капли (52 − 10 = 42 px) только в первом шаге. */
+     путь 2 → 0 → 0 → 0 → 0 (как в бою сейчас) — 4 пустых шага блёклые, пунктиром, «—» вместо «0%», одна потеря «−2», капли (52 − 10 = 42 px) только в первом шаге;
+     2 → 2 → 0 → 0 → 1 (eligible 1) — капли только до первого пустого шага: 42 и 104 − 10 = 94 px;
+     3 → 3 → 3 → 3 → 0 (eligible 3) — «0 · 0% из 3 · −3», шаг пустой, итог «0%», теряем «до продления: 3 из 3». */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -230,6 +232,17 @@ const TODAY = '2026-12-22';
   ok('2 начали в боте, никто не оплатил: 4 пустых шага блёклые и пунктиром, вместо «0%» — «—», красных «−0» нет; потеря одна: «−2» у оплаты',
     JSON.stringify(FN.rows) === JSON.stringify(['2100%', '0—−2', '0—', '0—', '0срок не кончился']) && EM.emptyBands === 4 && EM.emptyRows === 4 && EM.ems === 1 && EM.dash === '3 3', { FN, EM });
   ok('капли падают только по первому шагу (там 2 человека), не по пустым', EM.drops.length === 1 && EM.drops[0] === '42px', EM.drops);
+  ok('пустой шаг блёклый: заливка .1 вместо .88', await page.evaluate(() => document.querySelector('.gr-fl.empty').getAttribute('fill-opacity') === '.1'));
+  await page.evaluate(() => { window.__fun = { started: 2, paid: 2, project: 0, team: 0, renew: 1, eligible: 1 }; });
+  await page.evaluate(() => window.genNav('growth')); await page.waitForTimeout(400);
+  const D2 = await page.evaluate(() => [...document.querySelectorAll('.gr-drop')].map(x => x.style.getPropertyValue('--gr-dy')));
+  ok('«рваные» данные 2 → 2 → 0 → 0 → 1: капли только до первого пустого шага — 42 и 94 px', JSON.stringify(D2) === JSON.stringify(['42px', '94px']), D2);
+  await page.evaluate(() => { window.__fun = { started: 3, paid: 3, project: 3, team: 3, renew: 0, eligible: 3 }; });
+  await page.evaluate(() => window.genNav('growth')); await page.waitForTimeout(400);
+  FN = await funnel();
+  const RW = await page.evaluate(() => document.querySelectorAll('.gr-fun-s > div')[4].classList.contains('empty'));
+  ok('срок кончился у 3, никто не продлил: «0 · 0% из 3 · −3», шаг пустой, итог «0%», теряем «до продления: 3 из 3»',
+    FN.rows[4] === '00% из 3−3' && RW && FN.tot === '0%' && FN.foot === 'Больше всего теряем до продления: 3 из 3', { FN, RW });
   await page.evaluate(() => { window.__fun = null; });
   await page.evaluate(() => { document.querySelector('.gr-rec').scrollTop = 200; });
   await page.click('.gr-btn[data-gr="period"]'); await page.waitForTimeout(200);
