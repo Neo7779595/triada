@@ -27,6 +27,7 @@ const PORT = process.argv[2] || '8899', THEME = process.argv[3] === 'dark' ? 'da
     const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 160)));
     await page.goto(`http://127.0.0.1:${PORT}/index.html?theme=${THEME}`, { waitUntil: 'load' });
     await page.waitForTimeout(800);
+    await page.evaluate(() => { window.__toast0 = window.toast; });   /* настоящее сообщение — до подмены в setup */
     R.screens['вход'] = await page.evaluate(auditDom, {});
     await page.evaluate(setup, { projects: 6, tasks: 2, ops: 120 });
     await page.evaluate(() => { document.getElementById('page-login').classList.add('hidden'); return window.tLoadAll('agency_owner'); });   /* как при входе: экран входа уходит */
@@ -65,6 +66,17 @@ const PORT = process.argv[2] || '8899', THEME = process.argv[3] === 'dark' ? 'da
       R.screens['окно ' + f] = e ? { err: e } : await page.evaluate(auditDom, {});
       await closeAll(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
     }
+    /* состояния: всплывающее сообщение, открытый выпадающий список, календарь срока в окне задачи */
+    await page.evaluate(() => agNav('projects')); await page.waitForTimeout(300);
+    await page.evaluate(() => { try { (window.__toast0 || toast)('Задача создана — «Сверить остатки»'); } catch (e) {} }); await page.waitForTimeout(400);
+    await shot('всплывающее сообщение');
+    await page.evaluate(() => { try { opTwOpen(); } catch (e) {} }); await page.waitForTimeout(700);
+    await page.evaluate(() => { const s = document.getElementById('op-tw-dir'); try { if (s) ddxOpen(s); } catch (e) {} }); await page.waitForTimeout(500);
+    await shot('окно задачи · список направлений');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await page.evaluate(() => { const b = document.querySelector('#op-tw-due, [data-k="due"], .op-tw .dp-trigger, .op-tw [onclick*="op-tw-due"]'); if (b) b.click(); }); await page.waitForTimeout(500);
+    await shot('окно задачи · календарь срока');
+    await closeAll(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     /* узкий экран — телефон */
     await page.setViewportSize({ width: 390, height: 844 });
     for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(800); await shot('телефон · ' + m); }

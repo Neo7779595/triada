@@ -154,7 +154,11 @@ const URL = 'http://127.0.0.1:8897/index.html';
   console.log('[9] весь кабинет в светлой теме читаем');
   await page.evaluate(() => thSet('light'));
   const AU = {};
-  const au = async (name) => { const r = await page.evaluate(auditDom, {}); if (r.text.length || r.islands.length)
+  /* цвет-токен, склеенный с hex-прозрачностью («var(--accent)22»), — недействительный CSS: заливка пропадает в обеих темах */
+  const BADV = {};
+  const glued = () => page.evaluate(() => [...document.querySelectorAll('[style*="var(--"]')].map(e => e.getAttribute('style')).filter(st => /var\(--[\w-]+(?:,[^)]*\))?\)[0-9a-f]{2}\b/i.test(st)).slice(0, 3));
+  const au = async (name) => { const g = await glued(); if (g.length) BADV[name] = g;
+    const r = await page.evaluate(auditDom, {}); if (r.text.length || r.islands.length)
     AU[name] = r.text.map(x => x.ratio + ' ' + x.fg + '/' + x.bg + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»').concat(r.islands.map(x => 'остров ' + x.bg + ' ' + x.el.split(' > ').pop())).slice(0, 4); };
   const closeAll = () => page.evaluate(() => { try { pd2Close(); } catch (e) {} document.querySelectorAll('.ov.on').forEach(o => o.classList.remove('on')); });
   for (const m of await page.evaluate(() => Object.keys(AG_MODULES))) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(500); await au('раздел ' + m); }
@@ -173,6 +177,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
   for (const m of ['projects', 'planner', 'finance', 'overview', 'team']) { await page.evaluate(m => agNav(m), m); await page.waitForTimeout(500); await au('телефон · ' + m); }
   await page.setViewportSize({ width: 1280, height: 800 });
   ok('светлая тема: во всех разделах, вкладках проекта и финансов, окнах и на телефоне нет нечитаемого текста и тёмных островов', Object.keys(AU).length === 0, AU);
+  ok('нигде цвет-токен не склеен с hex-прозрачностью (заливки не пропадают)', Object.keys(BADV).length === 0, BADV);
 
   console.log('[10] клиентский кабинет в светлой теме читаем');
   await page.goto(URL, { waitUntil: 'load' });
