@@ -312,7 +312,7 @@ const SNAP = () => {
     G.строки.some(r => /Съёмка в студии/.test(r.n || '') && /12:00/.test(r.t || '')), G.строки);
   ok('время не повторяется дважды в одной строке',
     G.строки.every(r => !r.tag || r.tag !== r.t), G.строки);
-  ok('чужая задача в списке есть — с подписью, чья она (не «я»)', G.строки.some(r => /Чужая/.test(r.n || '') && /сотрудник|без ответственного/.test(r.s || r.n || '')), G.строки);
+  ok('чужая задача в списке есть — с подписью, чья она (не «я»)', G.строки.some(r => /Чужая/.test(r.n || '') && /Сотрудник|без ответственного/.test(r.s || r.n || '')), G.строки);
 
   console.log('\n[P] проведённое видно как проведённое');
   /* Статус встречи переключили на «Проведено», а окно показывало её обычной
@@ -521,10 +521,37 @@ const SNAP = () => {
     const S = window._CLK3, t = new Date(window.__d(12) + 'T00:00:00');
     return { hs, rows, go: !!go, mo: S.mo === t.getMonth() && S.y === t.getFullYear(), sel: S.sel === window.__d(12) };
   });
-  ok('неделя пуста — показан ближайший день со сроками дальше, а не «пусто»', DF.hs.some(h => /^Дальше/.test(h)) && DF.rows.length === 2, DF);
+  ok('неделя пуста — показан ближайший день со сроками дальше, а не «пусто»', DF.hs.some(h => /ближайшее — /.test(h)) && DF.rows.length === 2, DF);
   ok('дело Планёрки на другом человеке в календаре — с подписью «Агентство · Мираншах»', DF.rows.some(r => /SOSTAC/.test(r) && /Агентство · Мираншах/.test(r)), DF.rows);
-  ok('своя задача — без подписи ответственного', DF.rows.some(r => /Запустить таргет/.test(r) && !/·\s*(Мираншах|сотрудник)/.test(r)), DF.rows);
+  ok('своя задача — без подписи ответственного', DF.rows.some(r => /Запустить таргет/.test(r) && !/·\s*(Мираншах|Сотрудник)/.test(r)), DF.rows);
   ok('«Открыть день» переводит календарь на месяц этого дня и выбирает его', DF.go && DF.mo && DF.sel, DF);
+  ok('пустая неделя сказана одной строкой: «На неделе сроков нет · ближайшее — …»', DF.hs.some(h => /^На неделе сроков нет · ближайшее/.test(h)), DF.hs);
+
+  console.log('\n[В] чьи и какие задачи');
+  /* +2: соисполнитель я (assignee u2, assignees [u2,u1]); +2: задача без ответственного; +2: задача невидимого проекта p9;
+     +3: одна и та же задача проекта и в дедлайнах, и в Планёрке (с project_id) — одна строка;
+     +4: девять задач в одном дне — шесть строк и «ещё 3 — открыть день». */
+  const nine = Array.from({ length: 9 }, (_, i) => ({ type: 'task', stage: 'Пост ' + (i + 1), project: 'DeTroyd Smart', at: 4, dueTime: '1' + i + ':00', bucket: 'week', assignee: 'u1', pid: 'p2', _id: 'n' + i }));
+  await open({ bk: null, dl: [
+    { type: 'task', stage: 'Совместная', project: 'DeTroyd Smart', at: 2, dueTime: '11:00', bucket: 'week', assignee: 'u2', assignees: ['u2', 'u1'], pid: 'p2', _id: 'c1' },
+    { type: 'task', stage: 'Ничья', project: 'DeTroyd Smart', at: 2, dueTime: '12:00', bucket: 'week', assignee: null, pid: 'p2', _id: 'c2' },
+    { type: 'task', stage: 'Скрытая', project: 'DTR SYSTEM', at: 2, dueTime: '13:00', bucket: 'week', assignee: 'u2', pid: 'p9', _id: 'c3' },
+    { type: 'task', stage: 'Одна задача', project: 'DeTroyd Smart', at: 3, dueTime: '10:00', bucket: 'week', assignee: 'u1', pid: 'p2', _id: 'c4' }].concat(nine) });
+  const W = await page.evaluate(async () => {
+    window.agVisibleProjectIds = () => new Set(['p2']);
+    OP.loaded = true; OP.tasks = [{ id: 'c4', title: 'Одна задача', status: 'wait', project_id: 'p2', due_date: window.__d(3), due_time: '10:00', assignee_id: 'u1', assignees: ['u1'] }];
+    clk3Live(); await new Promise(r => setTimeout(r, 200));
+    const rows = [...document.querySelectorAll('#clk3-next .clk3-r')].map(r => (r.querySelector('.tx b') || {}).textContent + ' | ' + (r.querySelector('.tx span') || {}).textContent);
+    const more = [...document.querySelectorAll('#clk3-next .clk3-more')].map(x => x.textContent);
+    return { rows, more };
+  });
+  ok('задача, где я соисполнитель, — моя: без подписи ответственного', W.rows.some(r => /^Совместная \| Задача · DeTroyd Smart$/.test(r)), W.rows);
+  ok('задача без ответственного подписана «без ответственного»', W.rows.some(r => /^Ничья .*без ответственного/.test(r)), W.rows);
+  ok('задачи проекта, который мне не виден, в календаре нет — как в «Дедлайнах»', !W.rows.some(r => /Скрытая/.test(r)), W.rows);
+  ok('задача, что есть и в дедлайнах, и в Планёрке, — одной строкой', W.rows.filter(r => /^Одна задача/.test(r)).length === 1, W.rows);
+  ok('в дне не больше шести строк, остальное — «ещё 3 — открыть день»', W.rows.filter(r => /^Пост /.test(r)).length === 6 && W.more.some(m => /ещё 3/.test(m)), W);
+  await page.evaluate(() => { delete window.agVisibleProjectIds; });
+
 
   console.log(errs.length ? '\nОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('ни один экран не бросил ошибку', errs.length === 0, errs.slice(0, 3));

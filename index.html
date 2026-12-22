@@ -13958,14 +13958,13 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .clk3-h .c{font-family:var(--mono);font-size:10.5px;color:var(--txt-2);border:1px solid var(--line);
   border-radius:6px;padding:2px 7px;white-space:nowrap}
 .clk3-h .ln{flex:1;height:1px;background:var(--line)}
-.clk3-h button{border:0;background:none;color:var(--accent);font:600 11px var(--font);cursor:pointer;padding:0}
-.clk3-h button:hover{text-decoration:underline}
-.clk3-day-h .clk3-go{border:0;background:none;color:var(--accent);font:600 11px var(--font);letter-spacing:0;text-transform:none;cursor:pointer;padding:0}
-.clk3-day-h .clk3-go:hover{text-decoration:underline}
+.clk3-h button,.clk3-day-h .clk3-go,.clk3-more{border:0;background:none;color:var(--accent);font:600 11px var(--font);letter-spacing:0;text-transform:none;cursor:pointer;padding:0;white-space:nowrap;flex:none}
+.clk3-h button:hover,.clk3-day-h .clk3-go:hover,.clk3-more:hover{text-decoration:underline}
+.clk3-more{align-self:flex-start;padding:2px 2px 0}
 .clk3-list{display:flex;flex-direction:column;gap:7px;flex:none}
-.clk3-list>*{animation:clk3Rise .4s cubic-bezier(.2,.85,.28,1) both;animation-delay:calc(var(--j,0)*45ms)}
+.clk3-list>*{animation:clk3Rise .4s cubic-bezier(.2,.85,.28,1) both;animation-delay:calc(min(var(--j,0),10)*45ms)}
 @keyframes clk3Rise{from{opacity:0;transform:translateY(9px)}}
-.clk3-next.calm .clk3-list>*{animation:none;opacity:1}
+#clk3-next.calm .clk3-list>*{animation:none;opacity:1}
 .clk3-r{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--line);
   border-radius:12px;background:rgba(255,255,255,.016);border-left:2px solid var(--line-2);
   width:100%;text-align:left;font-family:var(--font);color:var(--txt);cursor:pointer;
@@ -70677,23 +70676,26 @@ function _clkModalTick(skipBars){
   set('month', d.mFrac, d.mDays-d.da, d.da+' из '+d.mDays);
   set('week', d.wFrac, 7-(d.dow+1), _CLK_WDS[d.n.getDay()]+' · '+(d.dow+1)+' из 7');
 }
-/* События сотрудника на сегодня: дедлайны своих задач + дедлайны этапов в видимых проектах + брони, где он участник */
 /* Что в эти дни: сроки всех задач, которые человек видит (задачи проектов из дедлайнов и дела агентства
    из Планёрки — решение владельца, декабрь 2026: «пусть отображает все задачи в календаре»; раньше только
    назначенные лично, и календарь был пуст при задачах в Планёрке), сроки этапов в видимых проектах и брони,
    где он участник. У чужой задачи подписан ответственный. Один источник и для календаря, и для «сегодня»,
    и для «дальше» — разойтись в счёте им негде. */
 function _clkIsoDay(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-/* имя ответственного для подписи чужой задачи: «Мираншах», «Мираншах +1»; своя — без подписи */
-function _clkWho(ids, uid){
+/* имя ответственного для подписи чужой задачи: «Мираншах», «Мираншах +1»; своя (я среди исполнителей) — без подписи.
+   names — карта id→имя, строится один раз за подсчёт (_clkNames): на большом агентстве задач тысячи */
+function _clkNames(){ const m=new Map();
+  [].concat((typeof TEAM!=='undefined'?TEAM:[]),(typeof TEAM_ARCHIVED!=='undefined'?TEAM_ARCHIVED:[])).forEach(function(x){ if(x) m.set(String(x._id||x.id),x.name); });
+  return m; }
+function _clkWho(ids, uid, names){
   ids=(ids||[]).map(String).filter(Boolean); if(!ids.length) return 'без ответственного'; if(ids.indexOf(uid)>=0) return '';
-  const all=[].concat((typeof TEAM!=='undefined'?TEAM:[]),(typeof TEAM_ARCHIVED!=='undefined'?TEAM_ARCHIVED:[]));
-  const m=all.find(function(x){ return String(x._id||x.id)===ids[0]; });
-  return ((m&&m.name)||'сотрудник')+(ids.length>1?(' +'+(ids.length-1)):'');
+  return ((names&&names.get(ids[0]))||'Сотрудник')+(ids.length>1?(' +'+(ids.length-1)):'');
 }
 function _clkItemsRange(fromMs,toMs){
   const me=(window.tMe&&window.tMe())||{};
-  const uid=String(me.id||me._id||'');
+  const uid=String(me.id||me._id||''), names=_clkNames();
+  /* видимость проектов — как в «Дедлайнах» (_dlFiltered): сотрудник «только свои проекты» не видит чужие и здесь */
+  const _vis=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
   const now=new Date(); const todayISO=_clkIsoDay(now);
   const out=[];
   const DL=(typeof dlSyncBuckets==='function')?dlSyncBuckets():(typeof DEADLINES!=='undefined'?DEADLINES:[]);
@@ -70703,10 +70705,11 @@ function _clkItemsRange(fromMs,toMs){
     const day=String(d.due).slice(0,10);
     const t=new Date(day+'T00:00:00').getTime();
     if(isNaN(t)||t<fromMs||t>toMs) return;
+    if(_vis && d.pid && !_vis.has(d.pid)) return;
     const late=day<todayISO;
     if(d.type==='task'){
-      const who=_clkWho(d.assignee?[d.assignee]:[], uid);
-      out.push({ kind:'task', day:day, title:d.stage||'Задача', project:(d.project||'')+(who?((d.project?' · ':'')+who):''), mine:!who,
+      const who=_clkWho([d.assignee].concat(Array.isArray(d.assignees)?d.assignees:[]).filter(Boolean), uid, names);
+      out.push({ kind:'task', day:day, title:d.stage||'Задача', project:(d.project||'')+(who?((d.project?' · ':'')+who):''),
         urgency:late?'neg':(day===todayISO?'warn':'mut'), tag:d.dueTime||(late?'ПРОСРОЧЕН':'СРОК'),
         time:d.dueTime||'', sort:_clkTimeSort(d.dueTime), pid:d.pid, refId:d._id });
     } else if(d.type==='stage'){
@@ -70719,10 +70722,10 @@ function _clkItemsRange(fromMs,toMs){
   /* дела агентства из Планёрки: все видимые, со сроком, не сделаны (задачи проектов уже пришли из дедлайнов) */
   if(typeof OP!=='undefined'&&OP.loaded) OP.tasks.forEach(function(t){
     if(t.project_id||t.status==='done'||!t.due_date) return;
-    const who=_clkWho(opWho(t), uid);
     const day=String(t.due_date).slice(0,10), ms=new Date(day+'T00:00:00').getTime(); if(isNaN(ms)||ms<fromMs||ms>toMs) return;
+    const who=_clkWho(opWho(t), uid, names);
     const late=day<todayISO, tm=t.due_time?String(t.due_time).slice(0,5):'';
-    out.push({ kind:'task', day:day, title:t.title||'Задача', project:'Агентство'+(who?(' · '+who):''), mine:!who, urgency:late?'neg':(day===todayISO?'warn':'mut'),
+    out.push({ kind:'task', day:day, title:t.title||'Задача', project:'Агентство'+(who?(' · '+who):''), urgency:late?'neg':(day===todayISO?'warn':'mut'),
       tag:tm||(late?'ПРОСРОЧЕН':'СРОК'), time:tm, sort:_clkTimeSort(tm), tid:String(t.id) }); });
   const BK=(typeof BOOKINGS!=='undefined'?window.BOOKINGS:[]);
   (BK||[]).forEach(function(b){
@@ -70873,21 +70876,21 @@ function _clkTodayRefresh(anim){
     const days=[];
     rest.forEach(function(x){ if(!days.length||days[days.length-1].k!==x.day) days.push({k:x.day,l:[]}); days[days.length-1].l.push(x); });
     days.forEach(function(g){
+      /* в дне не больше шести строк: всё остальное — «ещё K», открывает день целиком */
       html+='<div class="clk3-day-h">'+_clk3Esc(_clk3DayName(g.k))+'<span class="ln"></span></div>'
-        +'<div class="clk3-list">'+g.l.map(_clk3RowHTML).join('')+'</div>';
+        +'<div class="clk3-list">'+g.l.slice(0,CLK3_DAY_MAX).map(_clk3RowHTML).join('')
+        +(g.l.length>CLK3_DAY_MAX?'<button type="button" class="clk3-more" onclick="clk3Go(\''+_ddJ(g.k)+'\')">ещё '+(g.l.length-CLK3_DAY_MAX)+' — открыть день</button>':'')+'</div>';
     });
     if(!rest.length){
       /* неделя пуста — показываем ближайший день со сроками дальше (до четырёх месяцев) и даём перейти к нему:
          задачи на начало следующего месяца не должны выглядеть как «ничего нет» */
-      const later=_clk3Items(t.getTime()+8*86400000, t.getTime()+120*86400000), nk=later.length?later[0].day:'';
-      html+='<div class="clk3-day-h">Ближайшая неделя<span class="ln"></span></div>';
+      const later=_clk3Items(new Date(t.getFullYear(),t.getMonth(),t.getDate()+8).getTime(), new Date(t.getFullYear(),t.getMonth(),t.getDate()+120).getTime()), nk=later.length?later[0].day:'';
       if(nk){ const g=later.filter(function(x){ return x.day===nk; });
-        html+='<div class="clk3-day-h">Дальше · '+_clk3Esc(_clk3DayName(nk))+'<span class="ln"></span>'
-          +'<button type="button" class="clk3-go" onclick="clk3Go(\''+_clk3Esc(nk)+'\')">Открыть день</button></div>'
-          +'<div class="clk3-list">'+g.map(_clk3RowHTML).join('')+'</div>';
-      } else html+='<div class="clk3-empty"><b>На семь дней вперёд пусто</b>Ни одного срока и ни одной брони. Если это неожиданно — возможно, сроки просто не проставлены.</div>';
+        html+='<div class="clk3-day-h">На неделе сроков нет · ближайшее — '+_clk3Esc(_clk3DayName(nk))+'<span class="ln"></span>'
+          +'<button type="button" class="clk3-go" onclick="clk3Go(\''+_ddJ(nk)+'\')">Открыть день</button></div>'
+          +'<div class="clk3-list">'+g.slice(0,CLK3_DAY_MAX).map(_clk3RowHTML).join('')+'</div>';
+      } else html+='<div class="clk3-day-h">Ближайшая неделя<span class="ln"></span></div><div class="clk3-empty"><b>На семь дней вперёд пусто</b>Ни одного срока и ни одной брони. Если это неожиданно — возможно, сроки просто не проставлены.</div>';
     }
-      +'<div class="clk3-empty"><b>На семь дней вперёд пусто</b>Ни одного срока и ни одной брони. Если это неожиданно — возможно, сроки просто не проставлены.</div>';
     host.innerHTML=html;
   }
   if(fk){ const f=host.querySelector('[data-k="'+fk+'"]'); if(f) f.focus({preventScroll:true}); }
@@ -71058,6 +71061,7 @@ window._clk3Open=_clk3Open;
    (цель своя, по умолчанию 15, меняется нажатием на «9 / 15»). Справа у дня — «+ Задача» (окно Планёрки) и
    «+ Событие» (форма брони): создаются прямо здесь, окно часов не закрывается, новое подсвечивается в дне.
    Клиент — как было: шкалы и календарь только для просмотра. */
+const CLK3_DAY_MAX=6;   /* строк в дне в правой колонке; остальное — «ещё K» */
 const CLK3_GOAL=15, CLK3_FLASH=2400, CLK3_WD=['пн','вт','ср','чт','пт','сб','вс'], CLK3_WK_TTL=300000;
 function clk3Staff(){ const S=window._CLK3; return !!S&&S.src==='ag'&&typeof plAllowed==='function'&&plAllowed(); }
 function clk3Uid(){ const me=(window.tMe&&window.tMe())||{}; return String(me.id||''); }
@@ -72830,7 +72834,7 @@ window.tLoadDeadlines = async () => {
   const _tspP = _soft(PG(()=>SB.from('project_tasks').select('id,stage_id,time_spent,timer_started,timer_plan_sec,status').not('project_id','is',null).order('id')));
   const [st, tk, hist, thist] = await Promise.all([
     PG(()=>SB.from('project_stages').select('id,name,status,due_date,due_time,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).order('id')),
-    PG(()=>SB.from('project_tasks').select('id,title,status,due_date,due_time,assignee_id,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).not('project_id','is',null).order('id')),
+    PG(()=>SB.from('project_tasks').select('id,title,status,due_date,due_time,assignee_id,assignees,project_id, projects(name,logo,logo_url,status)').not('due_date','is',null).not('project_id','is',null).order('id')),
     SB.from('stage_history').select('stage_name,old_status,new_status,created_at,changed_by,project_id, projects(name)').order('created_at',{ascending:false}).limit(60),
     /* Лента активности показывала только этапы, хотя в фильтре типа стояли и
        задачи: выбрать «Задачи» было можно, а увидеть — нечего.
@@ -72867,7 +72871,8 @@ window.tLoadDeadlines = async () => {
     try { const _tsp = await _tspP; const _nw=Date.now(); (_tsp||[]).forEach(r=>{ const sec=cycWorkSec(r,_nw); _tkSpent[r.id]=sec; if(r.stage_id) _stSpent[r.stage_id]=(_stSpent[r.stage_id]||0)+sec; }); } catch(_){}
     const _liveP = r => !(r && r.projects && AG_ARCHIVED_ST[String(r.projects.status||'')]);   // дедлайны завершённых проектов не нужны
     (st||[]).filter(_liveP).forEach(r => _push(r.name, r.status, r.due_date, r.projects, r.id, 'stage', null, r.due_time, _stDone[r.id], r.project_id, _stSpent[r.id]||0));
-    (tk||[]).filter(_liveP).forEach(r => _push(r.title, r.status, r.due_date, r.projects, r.id, 'task', r.assignee_id, r.due_time, _tkDone[r.id], r.project_id, _tkSpent[r.id]||0));
+    (tk||[]).filter(_liveP).forEach(r => { _push(r.title, r.status, r.due_date, r.projects, r.id, 'task', r.assignee_id, r.due_time, _tkDone[r.id], r.project_id, _tkSpent[r.id]||0);
+      DEADLINES[DEADLINES.length-1].assignees = Array.isArray(r.assignees) ? r.assignees.map(String) : []; });   /* соисполнители — для часов: «моя» задача и у соисполнителя */
   }
   if (typeof DL_ACT !== 'undefined'){
     DL_ACT.length = 0;
