@@ -83503,10 +83503,12 @@ function clmReport(){
    тексты по словарю lang/cl-uz.js до того, как браузер успеет их показать. Словарь качают только те, кто выбрал узбекский.
    То, чего в словаре нет, — имена, темы, комментарии, вопросы анкеты — остаётся как написано. Работает только в кабинете клиента. */
 const CLL={ on:false, U:null, low:null, rx:null, was:new WeakMap(), rich:new WeakMap(), attr:new WeakMap(), obs:null };
-const CLL_RU=/[А-Яа-яЁё]/, CLL_ATTR=['title','placeholder','aria-label','alt','data-l','data-tip'], CLL_SKIP='script,style,textarea,iframe,[contenteditable="true"],[data-nt]';
+const CLL_RU=/[А-Яа-яЁё]/, CLL_MAX=600, CLL_ATTR=['title','placeholder','aria-label','alt','data-l','data-tip'], CLL_SKIP='script,style,textarea,iframe,[contenteditable="true"],[data-nt]';
 /* Вопросы, варианты и ответы анкеты написаны людьми — слово «Дата» или «Видео» там не подпись кабинета. Переводим только то, что платформа ставит сама. */
-const CLL_OWN='.bfc-q,.bfc-help,.bfc-ot,.bfc-sec,.bfc-stepsec-t,.bfc-secnm,.bfc-formdesc,.bfc-filelink span,.bfc-scale-edge,.bfc-grid th,.bfc-grid-rh,.bxfield-val,.bxsel-list .cp-popi,.bpass-toc-t,.bpass-sh-t,.bpass-lbl,.bpass-val,.bpass-long,.bpass-chip,.bpass-link,.bpass-nofill,.bpass-tbl td,.bpass-tbl th,.bpass-rich *,.clap-note,.ppd-q,.ppd-q2,.ppd-v,.ppd-link,.ppd-chip,.ppd-grk,.ppd-grv,.ppd-toc-t,.ppd-sec-t,.ppd-sec-cont,.ppd-empty,.ppd-rich *';
-const CLL_AUTO=/^(?:Другое:|Раздел(?: \d+)?|Вопрос|Ответы|— [а-я ]+ —|.+ — продолжение|\d{1,2} [а-я]+\.?(?: \d{4})?)$/;
+const CLL_OWN='.bfc-q,.bfc-help,.bfc-ot,.bfc-sec,.bfc-stepsec-t,.bfc-secnm,.bfc-formdesc,.bfc-filelink span,.bfc-scale-edge,.bfc-grid th,.bfc-grid-rh,.bxfield-val,.bxsel-list .cp-popi,.bpass-toc-t,.bpass-sh-t,.bpass-lbl,.bpass-val,.bpass-long,.bpass-chip,.bpass-link,.bpass-nofill,.bpass-tbl td,.bpass-tbl th,.bpass-rich *,.clap-t,.clap-note,.cl-read,.cl-read *,.cl-readm-topic,.cl-readm-body,.cl-readm-body :not([style]),.ppd-q,.ppd-q2,.ppd-v,.ppd-link,.ppd-chip,.ppd-grk,.ppd-grv,.ppd-toc-t,.ppd-sec-t,.ppd-sec-cont,.ppd-empty,.ppd-rich *';
+/* Короткие названия — этап, файл, лист, значение из списка плана: знакомые («Съёмка», «Декабрь») переводим целиком, остальные не трогаем. */
+const CLL_NAME='.clap-stg,.clap-it .nm,.clcp-tab,.cp-cell:not(.clcp-appcell),.cp-cell:not(.clcp-appcell) *';
+const CLL_AUTO=/^(?:Другое:|Материал|Раздел(?: \d+)?|Вопрос|Ответы|— [а-я ]+ —|.+ — продолжение|\d{1,2} [а-я]+\.?(?: \d{4})?)$/;
 function clLang(){ let v=null; try{ v=localStorage.getItem('triada-cl-lang'); }catch(_e){} return v==='uz'||v==='ru' ? v : (/^uz/i.test(navigator.language||'')?'uz':'ru'); }
 function clLangSet(l){ try{ localStorage.setItem('triada-cl-lang',l); }catch(_e){} clLangSync(); clLangBtn(); }
 function _clLangReady(){
@@ -83517,7 +83519,7 @@ function _clLangReady(){
 function clLangSync(){
   const cl=document.getElementById('app-cl'), want=clLang()==='uz' && !!cl && cl.classList.contains('on');
   if(want && !_clLangReady()){
-    if(!CLL.load){ CLL.load=document.createElement('script'); CLL.load.src='lang/cl-uz.js'; CLL.load.onload=clLangSync; CLL.load.onerror=function(){ CLL.load.remove(); CLL.load=null; }; document.head.appendChild(CLL.load); }
+    if(!CLL.load){ CLL.load=document.createElement('script'); CLL.load.src='/lang/cl-uz.js'; CLL.load.onload=clLangSync; CLL.load.onerror=function(){ CLL.load.remove(); CLL.load=null; }; document.head.appendChild(CLL.load); }
     return;
   }
   if(want===CLL.on) return;
@@ -83526,7 +83528,7 @@ function clLangSync(){
     CLL.obs=new MutationObserver(function(ms){
       const seen=new Set();
       ms.forEach(function(m){ if(m.type==='attributes') _clTrAttr(m.target); else if(m.type==='characterData'){ if(m.target.parentElement) seen.add(m.target.parentElement); } else { seen.add(m.target); m.addedNodes.forEach(function(n){ if(n.nodeType===1) _clTrTree(n); }); } });
-      seen.forEach(function(e){ if(e.isConnected) _clTrEl(e); });
+      seen.forEach(function(e){ if(e.isConnected) _clTrSafe(e); });
       CLL.obs.takeRecords();
     });
     _clTrTree(document.body);
@@ -83537,8 +83539,9 @@ function clLangSync(){
   }
 }
 /* Одна фраза: сначала целиком, затем по образцам, по кускам через « · » и по предложениям. null — перевода нет. */
-function clTr(src){
-  const s=String(src).replace(/\s+/g,' ').trim(), U=CLL.U; if(!s || !U) return null;
+function clTr(src,whole,deep){
+  const s=String(src).replace(/\s+/g,' ').trim(), U=CLL.U; if(!s || !U || s.length>CLL_MAX) return null;
+  deep=deep||0; if(deep>3) return null;   // подстановка внутри подстановки: длинная цепочка из чужого текста не должна вешать вкладку
   if(!CLL_RU.test(s)) return s;
   const own=Object.prototype.hasOwnProperty, up=/^[^A-Za-zА-Яа-яЁё]*[A-ZА-ЯЁ]/.test(s), caps=s.length>2 && s===s.toUpperCase();
   const fit=function(t){ if(caps) return t.replace(/[^<>]+(?![^<]*>)/g,x=>x.toUpperCase()); return t.replace(/^((?:<\d>|[^\p{L}<])*)(\p{L})/u,(a,b,c)=>/\d/.test(b.replace(/<\d>/g,''))?a:b+(up?c.toUpperCase():c)); };
@@ -83549,21 +83552,24 @@ function clTr(src){
   for(const [re,out] of CLL.rx){
     const m=re.exec(s); if(!m) continue;
     let bad=false;
-    const t=out.replace(/([$#@])(\d)/g,function(_,k,n){ const v=m[n]||''; if(k==='$' || !CLL_RU.test(v)) return v; const q=clTr(v); if(q==null && k==='@') bad=true; return q==null?v:(/^\s/.test(v)?' ':'')+q; });
+    const t=out.replace(/([$#@])(\d)/g,function(_,k,n){ const v=m[n]||''; if(k==='$' || !CLL_RU.test(v)) return v; const q=clTr(v,true,deep+1); if(q==null && k==='@') bad=true; return q==null?v:(/^\s/.test(v)?' ':'')+q; });
     if(!bad) return fit(t);
   }
+  if(whole && !/^[;,] | · /.test(s)) return null;
   for(const sep of [' · ',/(?<=[.!?])\s+(?=(?:<\d>)?(?:[A-ZА-ЯЁ«]|рост |снижение |цель ))/]){
     const p=s.split(sep); if(p.length<2) continue;
     /* Через « · » стоят подписи и имена вперемешку — переводим что знаем. Предложения — только все сразу: половина текста по-русски хуже, чем весь. */
-    let hit=false, all=true; const t=p.map(function(x){ if(!CLL_RU.test(x)) return x; const q=clTr(x); if(q!=null) hit=true; else all=false; return q==null?x:q; });
+    let hit=false, all=true; const t=p.map(function(x){ if(!CLL_RU.test(x)) return x; const q=clTr(x,true,deep+1); if(q!=null) hit=true; else all=false; return q==null?x:q; });
     if(hit && (all || (typeof sep==='string' && s.indexOf('<0>')<0))) return t.join(typeof sep==='string'?sep:' ');
   }
   return null;
 }
 function _clTrTree(root){
   if(root.closest && root.closest(CLL_SKIP)) return;
-  _clTrEl(root); root.querySelectorAll('*').forEach(function(e){ if(!e.closest(CLL_SKIP)) _clTrEl(e); else if(e.matches('textarea')) _clTrAttr(e); });
+  [root,...root.querySelectorAll('*')].forEach(_clTrSafe);
 }
+/* Одно неудачное место не должно оставить без перевода всё остальное. */
+function _clTrSafe(e){ try{ _clTrEl(e); }catch(_e){ try{ console.warn('clTr',_e); }catch(_){} } }
 function _clTrAttr(e){
   CLL_ATTR.forEach(function(a){
     const v=e.getAttribute && e.getAttribute(a); if(!v || !CLL_RU.test(v)) return;
@@ -83575,21 +83581,22 @@ function _clTrEl(e){
   if(e.nodeType!==1 || e.namespaceURI!=='http://www.w3.org/1999/xhtml') return;
   _clTrAttr(e);
   if(e.closest(CLL_SKIP)) return;
-  const foreign=e.matches(CLL_OWN), kids=[...e.childNodes], own=kids.filter(n=>n.nodeType===3 && CLL_RU.test(n.data) && (!foreign || CLL_AUTO.test(n.data.trim())));
+  const foreign=e.matches(CLL_OWN), name=e.matches(CLL_NAME), kids=[...e.childNodes], own=kids.filter(n=>n.nodeType===3 && CLL_RU.test(n.data) && (!foreign || CLL_AUTO.test(n.data.trim())));
   if(!own.length) return;
   /* Фраза с выделенными внутри числами: собираем целиком, чтобы в узбекском встали на свои места. */
   const inner=kids.filter(n=>n.nodeType===1);
-  if(!foreign && inner.length && inner.length<8 && inner.every(x=>/^(B|STRONG|EM|I|SMALL|SPAN)$/.test(x.tagName) && !x.children.length)){
+  /* «<» в самих данных спутался бы с метками кусков — такие фразы оставляем как есть */
+  if(!foreign && inner.length && inner.length<8 && e.textContent.indexOf('<')<0 && inner.every(x=>/^(B|STRONG|EM|I|SMALL|SPAN)$/.test(x.tagName) && !x.children.length)){
     let i=0; const list=[], src=kids.map(function(n){ if(n.nodeType===3) return n.data; if(n.nodeType!==1) return ''; list.push(n); return '<'+i+'>'+n.textContent+'</'+(i++)+'>'; }).join('');
     const t=clTr(src);
     if(t!=null && t.indexOf('<')>=0 && !list.some((_,k)=>t.indexOf('<'+k+'>')<0)){
       const keep={ kids:kids, txt:kids.map(n=>n.nodeType===3?n.data:n.textContent) }, out=[];
       t.replace(/<(\d)>([\s\S]*?)<\/\1>|([^<]+)/g,function(_,k,x,p){ if(p!=null) out.push(document.createTextNode(p)); else { const el=list[+k]; if(el.textContent!==x) el.textContent=x; out.push(el); } return ''; });
-      CLL.rich.set(e,keep); e.replaceChildren(...out); return;
+      keep.now=list.map(x=>x.textContent); keep.els=list; CLL.rich.set(e,keep); e.replaceChildren(...out); return;
     }
   }
   own.forEach(function(n){
-    const v=n.data, t=clTr(v); if(t==null) return;
+    const v=n.data, t=clTr(v,name); if(t==null) return;
     if(e.tagName==='OPTION' && !e.hasAttribute('value')) e.setAttribute('value',e.value);   // в ответе анкеты сохраняется то, что написало агентство
     const x=(v.match(/^\s*/)||[''])[0]+t+(v.match(/\s*$/)||[''])[0]; if(x===v) return;
     CLL.was.set(n,[v,x]); n.data=x;
@@ -83599,7 +83606,7 @@ function _clTrEl(e){
 function _clTrBack(root){
   [root,...root.querySelectorAll('*')].forEach(function(e){
     const a=CLL.attr.get(e); if(a) for(const k in a) if(e.getAttribute(k)===a[k][1]) e.setAttribute(k,a[k][0]);
-    const q=CLL.rich.get(e); if(q){ CLL.rich.delete(e); q.kids.forEach(function(n,i){ if(n.nodeType===3) n.data=q.txt[i]; else if(n.nodeType===1 && n.textContent!==q.txt[i]) n.textContent=q.txt[i]; }); e.replaceChildren(...q.kids); }
+    const q=CLL.rich.get(e); if(q){ CLL.rich.delete(e); q.kids.forEach(function(n,i){ if(n.nodeType===3) n.data=q.txt[i]; else if(n.nodeType===1){ const k=q.els.indexOf(n); if(n.textContent===q.now[k] && n.textContent!==q.txt[i]) n.textContent=q.txt[i]; } }); e.replaceChildren(...q.kids); }
     e.childNodes.forEach(function(n){ if(n.nodeType!==3) return; const w=CLL.was.get(n); if(w && n.data===w[1]) n.data=w[0]; });
   });
 }
