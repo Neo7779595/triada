@@ -93,6 +93,29 @@ const setup = () => {
   ok('задачу создал коллега — звучит', C.other === 'dtr7,dtr7', C);
   ok('база отказала — записи о переносе в ленте нет', C.gone, C);
   ok('звук выключен целиком или для задач — тишина', C.off === 0 && C.kind === 0, C);
+
+  console.log('\n[C2] отказы, гонки, перезагрузка');
+  await page.evaluate(setup); await page.evaluate(() => { TMV.mk = []; TMV.last = {}; __snd.length = 0; });
+  const F = await page.evaluate(async () => { const out = {}, take = () => { const x = __snd.join(); __snd.length = 0; _ntfLastSnd = 0; return x; }; __lag = 0;
+    const T = PROJECTS[0]._tasks[0], ev = () => NTF.find(e => e.id === 't.st.t1.done');
+    __rtH('t1', 'active', 'done', 'u2'); ntfRead('t.st.t1.done'); T.status = 'active'; take();
+    __deny = true; await window.tTaskMove('t1', 'done'); __deny = false; out.kept = !!ev() && ev().actor === 'u2' && !!NTF_READ['t.st.t1.done']; take();
+    T.status = 'wait'; await window.tTaskMove('t1', 'active'); TMV.mk = []; TMV.last = {}; ntfSave(); NTF = []; ntfLoad(); take(); __rtH('t1', 'wait', 'active', 'u1'); out.f5 = take();
+    _ntfStatus = {}; T.status = 'wait'; await window.tTaskMove('t1', 'active'); take(); __rtU('t1', 'active'); __rtU('t1', 'wait'); take(); __rtU('t1', 'active'); out.old = take();
+    const old = SB.rpc; SB.rpc = async () => { __rtU('t2', 'active'); return { data: { ok: true }, error: null }; };
+    TMV.mk = []; TMV.last = {}; PROJECTS[0]._tasks[1].status = 'review'; _ntfStatus.t2 = 'review'; await pkReturnGo('t2', false); out.race = take(); SB.rpc = old;
+    const mk = (id) => ({ id, title: id, project_id: 'p1', status: 'wait', created_by: 'u1', created_at: new Date().toISOString() });
+    const a = tmvSay('', 'new'), b = tmvSay('', 'new'); take(); _ntfTaskNew({ eventType: 'INSERT', new: mk('A') }); tmvBorn(a, mk('A')); _ntfTaskNew({ eventType: 'INSERT', new: mk('B') }); tmvBorn(b, mk('B')); out.two = take();
+    tmvSay('t1', 'wait', { force: true, project_id: 'p1' }); __snd.length = 0; ntfSound({ kind: 'task', sev: 'crit' }); out.crit = take();
+    const h = (o, n, at) => _ntfTaskHist({ new: { task_id: 't9', project_id: 'p1', old_status: o, new_status: n, changed_by: 'u2', created_at: new Date(at).toISOString() } }), t0 = Date.now();
+    _ntfStatus.t9 = 'wait'; __rtU('t9', 'active'); h('wait', 'active', t0); __rtU('t9', 'wait'); __rtU('t9', 'active'); take(); h('wait', 'active', t0); h('wait', 'active', t0 + 5); out.overlap = take(); return out; });
+  ok('база отказала — прежнее событие коллеги на месте, с автором и прочитанное', F.kept, F);
+  ok('перенёс и перезагрузил страницу — история не звучит второй раз', F.f5 === '', F);
+  ok('старая задача: своё эхо молчит, следующий перенос коллеги звучит', F.old === 'dtr1', F);
+  ok('вернул с утверждения, эхо обогнало ответ базы — один звук', F.race === 'dtr1', F);
+  ok('две задачи созданы подряд — эхо обеих молчит', F.two === '', F);
+  ok('«Вас просят проверить» звучит и сразу после моего переноса', F.crit === 'dtr2', F);
+  ok('старая строка истории, прочитанная опросом повторно, лишнего звука не даёт', F.overlap === '', F);
   await page.close();
 
   console.log('\n[D] Планёрка');
@@ -105,7 +128,9 @@ const setup = () => {
     __ioWait = __placeWait = null; __snd.length = 0; opRv = { id: 't2', col: 'c4', pos: 1, pid: '', was: 'c1' }; const p = opRvPick('t2', 'pm', 'u3'); out.review = __snd.join(); await p;
     __snd.length = 0; await opCreate({ kind: 'ag', title: 'Дело', col: 'c2', who: ['u1'] }); out.make = __snd.join();
     __snd.length = 0; await opCreate({ kind: 'pr', proj: 'p1', title: 'Задача', col: 'c1', who: ['u1'] }); out.makeP = __snd.join();
-    __snd.length = 0; await opMove('t8', 'c1', null); out.no = __snd.join(); return out; });
+    __snd.length = 0; await opMove('t8', 'c1', null); out.no = __snd.join();
+    _ntfTaskHist({ new: { task_id: 't4', project_id: 'p1', old_status: 'active', new_status: 'wait', changed_by: 'u2', created_at: new Date().toISOString() } }); __db.tasks.find(x => x.id === 't4').status = 'active'; await opLoad(true); __snd.length = 0;
+    window.__placeFail = true; await opMove('t4', 'c2', null); window.__placeFail = false; out.half = [__snd.join(), NTF.some(e => e.id === 't.st.t4.wait')]; return out; });
   ok('дело агентства «В работе» — DTR SONG 1, до ответа базы и один раз', D.active[0] === 'dtr1' && D.active[1] === 'dtr1', D.active);
   ok('подсказка — имя колонки и дело: «В работе · Пакет документов к тендеру»', D.active[2] === 'В работе · Пакет документов к тендеру', D.active);
   ok('«Готово» — DTR SONG 3, ожидание — 7', D.done[0] === 'dtr3' && D.wait[0] === 'dtr7', D);
@@ -115,6 +140,7 @@ const setup = () => {
   ok('поставили карточку на то же место — тишина', D.stay[1] === '', D.stay);
   ok('на проверку — DTR SONG 6', D.review === 'dtr6', D.review);
   ok('создали дело или задачу проекта — DTR SONG 7, один раз', D.make === 'dtr7' && D.makeP === 'dtr7', D);
+  ok('статус база приняла, место — нет: уведомление остаётся', D.half[0] === 'dtr7' && D.half[1], D.half);
   ok('перенос не разрешён — звука нет', D.no === '', D.no);
 
   const S = await page.evaluate(() => { ntfMount(); ntfOpen(); ntfView('set'); return [...document.querySelectorAll('.ntf-tmv .ntf-semi')].map(x => x.querySelector('b').textContent + ' — ' + x.querySelector('span').textContent); });
