@@ -13,7 +13,7 @@ const ST = { fish: 45, xp: 172, level: 3, look: { house: 'felt', food: 'dry', to
   const b = await chromium.launch(), errs = [];
   const open = async () => { const c = await b.newContext({ viewport: { width: 1800, height: 900 }, timezoneId: 'Asia/Tashkent' }), p = await c.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
     await p.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(900); await p.evaluate(setup, { projects: 3, tasks: 2, ops: 10 });
-    await p.evaluate(st => { localStorage.clear(); window.__S = st; window.__rpc = []; SB.rpc = async (f, a) => { if (/^kitten/.test(f)) __rpc.push(a && a.p_kind || f); return { data: /^kitten/.test(f) ? JSON.parse(JSON.stringify(__S)) : null, error: null }; }; document.getElementById('page-login').classList.add('hidden'); }, ST);
+    await p.evaluate(st => { localStorage.clear(); window.__S = st; window.__rpc = []; SB.rpc = async (f, a) => { if (/^kitten/.test(f)) __rpc.push(a && a.p_kind || f); if (f === 'kitten_freq') __S.freq = a.p_freq; return { data: /^kitten/.test(f) ? JSON.parse(JSON.stringify(__S)) : null, error: null }; }; document.getElementById('page-login').classList.add('hidden'); }, ST);
     await p.evaluate(OP_FAKE, NOW); await p.evaluate(() => { OP.loaded = false; const me = window.ME; window.tMe = () => me; agNav('planner'); KT.home(); }); await p.waitForTimeout(1000);
     /* новости о сроках в этой пробе ни к чему: задачи без сроков */
     await p.evaluate(() => { OP.tasks.forEach(t => { t.created_at = '2026-12-10T10:00:00Z'; t.due_date = null; t.review_started = null; }); __db.tasks.forEach(t => { t.due_date = null; }); KT.scan();
@@ -52,11 +52,28 @@ const ST = { fish: 45, xp: 172, level: 3, look: { house: 'felt', food: 'dry', to
   await p.evaluate(() => { pdTab('kanban'); renderPd(); }); await p.waitForTimeout(700); await p.evaluate(() => { PROJECTS[0]._tasks[0].status = 'done'; PROJECTS[0]._tasks[0].completed_at = new Date().toISOString(); renderPd(); setTimeout(() => renderPd(), 2500); });
   await p.waitForTimeout(3300); const at = await p.evaluate(() => { const h = document.querySelector('.kt-hot'); return h ? h.dataset.tkid + '|' + !!h.closest('#ov-proj') : ''; }); await p.waitForTimeout(4500); t = await T(p);
   ok('закрыли на доске проекта — радуется там же, у этой карточки, и не ждёт, пока проект закроют', at === 'k1|true' && t.glad >= 4400 && t.sad < 120, [at, t]); await p.context().close();
+  /* доска проекта: пять карточек, закрываем по номерам */
+  const proj = async () => { const p = await open(); await p.evaluate(() => { PROJECTS.length = 0; PROJECTS.push({ id: 'pz', name: 'DTR SYSTEM', status: 'active', _stages: [] }); window.tLoadProjectWork = async () => {}; PROJECTS[0]._tasks = ['k0', 'k1', 'k2', 'k3', 'k4'].map(id => ({ id, project_id: 'pz', title: 'Ролик ' + id, status: 'active', assignee_id: 'u1', assignees: ['u1'], time_spent: 0, created_at: '2026-12-10T10:00:00Z' })); openProject(0); }); await p.waitForTimeout(600);
+    await p.evaluate(() => { pdTab('kanban'); renderPd(); window.shut = ids => { PROJECTS[0]._tasks.forEach(t => { if (ids.includes(t.id)) { t.status = 'done'; t.completed_at = new Date().toISOString(); } }); renderPd(); }; }); await p.waitForTimeout(700); return p; };
+  p = await proj(); await p.evaluate(async () => { shut(['k0']); await W(2600); document.querySelector('.pk-card[data-tkid="k4"]').classList.add('dragging'); document.dispatchEvent(new Event('dragstart')); await W(400); }); const y0 = await p.evaluate(() => document.querySelector('.pk-card[data-tkid="k4"]').getBoundingClientRect().top); await p.waitForTimeout(3500);
+  const y1 = await p.evaluate(() => { const c = document.querySelector('.pk-card[data-tkid="k4"]'), r = [c.getBoundingClientRect().top, document.querySelectorAll('.kt-peek').length]; c.classList.remove('dragging'); return r; }); await p.waitForTimeout(7000); t = await T(p);
+  ok('на доске проекта несут карточку — доска не двигается и Нусайба ждёт; опустили — порадовалась полностью', Math.abs(y1[0] - y0) < 1 && y1[1] === 0 && t.glad >= 4800, [y0, y1, t]); await p.context().close();
+  p = await proj(); await p.evaluate(() => shut(['k0', 'k1', 'k2'])); await p.waitForTimeout(3500); const pack = await p.evaluate(() => { const h = document.querySelector('.kt-hot'); return h ? h.textContent : ''; }); await p.waitForTimeout(4000); t = await T(p);
+  ok('в проекте закрыли три разом — одна реплика у карточки, а не под окном', /Закрыто сразу 3 задачи!/.test(pack) && t.glad >= 4400, [pack.slice(0, 80), t]); await p.context().close();
+  p = await proj(); await p.evaluate(async () => { document.querySelector('#kt-btn').click(); const b = document.querySelector('#kt-pan [data-f="off"]') || (document.querySelector('#kt-pan [data-cog]').click(), document.querySelector('#kt-pan [data-f="off"]')); b.click(); KT.panel(null); __T.head = 0; shut(['k0']); await W(4000); }); const h0 = (await T(p)).head;
+  await p.evaluate(() => { document.getElementById('ov-proj').classList.remove('on'); }); await p.waitForTimeout(7000); t = await T(p);
+  ok('«Сидит дома» и открыт проект — ждёт, пока его закроют, и радуется на виду', h0 < 200 && t.head >= 4400, [h0, t]); await p.context().close();
+  p = await open(); await p.evaluate(async () => { KT.start('feed'); await W(1500); agNav('kb'); }); await p.waitForFunction(() => __rpc.includes('feed'), null, { timeout: 15000 }).catch(() => {});
+  ok('ушли в другой раздел, пока она ест, — доела, засчитано', await p.evaluate(() => __rpc.includes('feed'))); await p.context().close();
+  p = await open(); await p.evaluate(async () => { opMove('t1', 'c5', null); await W(2500); Object.defineProperty(document, 'hidden', { get: () => window.__hid, configurable: true }); window.__hid = true; await W(12000); window.__hid = false; }); await p.waitForTimeout(8000); t = await T(p);
+  ok('вкладку сворачивали посреди радости — дорадовалась один раз, без повтора', t.visits === 1 && t.hearts === 9, t); await p.context().close();
   p = await open(); await p.evaluate(async () => { opMove('t1', 'c5', null); await W(100); agNav('kb'); }); await p.waitForTimeout(7500); t = await T(p);
   ok('ушли в другой раздел — порадовалась в шапке не меньше 4,4 секунды', t.head >= 4400, t); await p.context().close();
   p = await open(); await p.evaluate(async () => { document.querySelectorAll('.op-lane').length; OP.tasks = OP.tasks.filter(x => x.board_column_id !== 'c4'); opPaint(); await W(200); const l = [...document.querySelectorAll('.op-lane-b')].find(x => x.querySelector('.op-empty')); KT.start('nap', l); }); await p.waitForTimeout(2500);
   const n1 = await p.evaluate(() => document.querySelectorAll('.kt-nap').length); await p.evaluate(() => opPaint()); await p.waitForTimeout(300); const n2 = await p.evaluate(() => document.querySelectorAll('.kt-nap').length);
-  ok('спит в пустой колонке — перерисовка доски её не будит', n1 === 1 && n2 === 1, [n1, n2]); await p.context().close();
+  ok('спит в пустой колонке — перерисовка доски её не будит', n1 === 1 && n2 === 1, [n1, n2]);
+  await p.evaluate(async () => { const t = OP.tasks.find(x => x.id === 't1'), c = t.board_column_id; t.board_column_id = 'c4'; opPaint(); await W(5500); t.board_column_id = c; opPaint(); await W(600); });
+  ok('в колонку положили задачу — ушла домой; убрали — второй котёнок там не появляется', await p.evaluate(() => document.querySelectorAll('.kt-nap').length === 0 && !document.querySelector('.kt-kit').classList.contains('away'))); await p.context().close();
   ok('ошибок на странице нет', errs.length === 0, errs);
   await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
