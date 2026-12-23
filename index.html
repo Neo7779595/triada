@@ -59100,7 +59100,7 @@ function opPick(t){ const f={}; OP_MV_F.forEach(k=>{ f[k]=t[k]; }); return f; }
 function opWant(id,f){ OP.want=OP.want||{}; if(f) OP.want[id]=f; else delete OP.want[id]; }
 function opSeq(){ return OP.sq=(OP.sq||0)+1; }                                 /* порядок записей и чтений — счётчиком, не часами */
 function opWr(id,busy){ (OP.wr=OP.wr||{})[id]={n:busy?Infinity:opSeq(),t:busy?Infinity:Date.now()}; }
-function opWantOn(){ const w=OP.want||{}, was=[]; Object.keys(w).forEach(id=>{ const t=opTaskById(id); if(t){ was.push([t,Object.assign({},t)]); Object.assign(t,w[id]); } });
+function opWantOn(){ const w=OP.want||{}, was=[]; Object.keys(w).forEach(id=>{ const t=opTaskById(id); if(t&&(!w[id].board_column_id||opCol(w[id].board_column_id))){ was.push([t,Object.assign({},t)]); Object.assign(t,w[id]); } });
   return ()=>was.forEach(([t,o])=>Object.keys(o).concat(OP_MV_F).forEach(k=>{ if(k in o) t[k]=o[k]; else delete t[k]; })); }
 function opTasksSet(rows,at){ if(at<(OP.ldAt||0)) return; OP.ldAt=at; const wr=OP.wr||{};
   rows.forEach(r=>{ const w=wr[r.id]; if(!w) return; if(w.n<at){ delete wr[r.id]; return; } const o=opTaskById(r.id); if(o) Object.assign(r,opPick(o)); });
@@ -59300,7 +59300,7 @@ function opBoardHTML(){ return '<div class="op-board" data-plscroll="op-board">'
 
 /* выход из кабинета или вход другого человека в этой вкладке: задачи, фильтры, меню, подсказки и подписка — прочь */
 function opForget(){ OP_IO.unwatch(OP.rt); OP.rt=null; OP.gen=(OP.gen||0)+1; OP.loaded=false; OP.loading=null; OP.err=''; OP.tasks=[]; OP.cols=[]; OP.day=[]; OP.team=[]; OP.dirs=[]; OP.uid=''; OP.tg=null; OP.tgLoading=''; OP.view=null; OP.today=''; OP.st=null; OP.stWho=''; OP.stKind=''; OP.stPer='30';
-  OP.cm=''; OP.cs=null; OP.auUndo=null; opAuToastHide(); opCmClose(); OP.mv={}; OP.mvOk=false; OP.oldN={}; OP.oldOpen={}; OP.oldAt=0; OP.want={}; OP.wr={}; OP.mvQ={};
+  OP.cm=''; OP.cs=null; OP.auUndo=null; opAuToastHide(); opCmClose(); OP.mv={}; OP.mvOk=false; OP.oldN={}; OP.oldOpen={}; OP.oldAt=0; OP.want={}; OP.wr={}; OP.wrN={}; OP.mvQ={};
   Object.assign(OP,OP_FILTERS);
   const h=document.getElementById('content-ag'); if(h&&h.querySelector('.op-wrap')) h.innerHTML='';   /* доска прежнего человека не остаётся в разметке */ }
 function opRenderInto(host){ const off=opWantOn(); try{ return opRenderBody(host); }finally{ off(); } }
@@ -59380,11 +59380,11 @@ function opCardKey(e,id){ if(e.target!==e.currentTarget) return;
   if(e.key==='Enter'){ e.preventDefault(); opOpen(id); return; }
   if(!e.altKey||['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(e.key)<0) return;
   e.preventDefault(); const t=OP.tasks.find(x=>String(x.id)===String(id)); if(!t) return;
-  const ci=OP.cols.findIndex(c=>String(c.id)===String(t.board_column_id));
+  const off=opWantOn(), at=t.board_column_id, list=opLaneTasks(at), i=list.indexOf(t); off();   /* считаем от того места, которое видно */
+  const ci=OP.cols.findIndex(c=>String(c.id)===String(at));
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ const nc=OP.cols[ci+(e.key==='ArrowLeft'?-1:1)]; if(nc) opMove(id,nc.id,null); return; }
-  const list=opLaneTasks(t.board_column_id), i=list.indexOf(t);
-  if(e.key==='ArrowUp'&&i>0) opMove(id,t.board_column_id,list[i-1].id);
-  if(e.key==='ArrowDown'&&i>=0&&i<list.length-1) opMove(id,t.board_column_id,list[i+2]?list[i+2].id:null); }
+  if(e.key==='ArrowUp'&&i>0) opMove(id,at,list[i-1].id);
+  if(e.key==='ArrowDown'&&i>=0&&i<list.length-1) opMove(id,at,list[i+2]?list[i+2].id:null); }
 
 /* ——— перетаскивание ——— */
 function opDragStart(e,id){ if(e.defaultPrevented) return;                                  /* перенос пальцем отменил перетаскивание браузера — ничего не начинаем */
@@ -59439,16 +59439,17 @@ function opStatusPatch(t,st,plan){ const now=opNow(), p={};
 /* звук переноса — сразу, как карточка встала в колонку (TMV — «Звук карточки») */
 function opTmv(t,col,quiet){ return tmvSay(t.id,col.status,{title:t.title,project_id:t.project_id,col:col.name,force:true,same:col.status===t.status,quiet:!!quiet}); }
 /* карточку переносят снова, пока база кладёт первый перенос: на экране она переезжает сразу, запись — следом. Из очереди
-   остаётся последний: промежуточного места в базе не будет, и его уведомление снимаем */
-function opMoveNext(t,col,beforeId,o){ const id=String(t.id), Q=OP.mvQ||(OP.mvQ={}), now=Object.assign({},t,(OP.want||{})[id]||{});
-  const old=Q[id]&&Q[id][2].mv; if(old) tmvUndo(old);
-  let mv=null; const same=String(now.board_column_id||'')===String(col.id);
-  if(col.status!=='review'&&now.status!=='review'&&(same||o.noGate||!opGateMiss(t,col,null,false,opCol(now.board_column_id)).length)){
-    opWant(id,Object.assign(opPick(now),{board_column_id:col.id,board_pos:opPosBefore(col.id,beforeId,t.id),status:col.status},col.status===now.status?{}:{completed_at:col.status==='done'?opNow().toISOString():null}));
-    opPaint(); if(!same) mv=opTmv(now,col,true); }
+   остаётся последний: промежуточного места в базе не будет, и его уведомление снимаем. Новое место не подошло (условия
+   входа) — показанный перенос остаётся в силе. «На проверке» спрашивает проверяющего — после показанного переноса */
+function opMoveNext(t,col,beforeId,o){ const id=String(t.id), Q=OP.mvQ||(OP.mvQ={}), old=Q[id], now=Object.assign({},t,(OP.want||{})[id]||{});
+  if(col.status==='review'||now.status==='review'){ if(old) old[3]=[col.id,beforeId,o]; else Q[id]=[col.id,beforeId,o]; return; }
+  const same=String(now.board_column_id||'')===String(col.id);
+  if(!same&&!o.noGate){ const miss=opGateMiss(t,col,null,false,opCol(now.board_column_id)); if(miss.length){ opPaint(); opGateSay(t,col,miss); return; } }
+  opWant(id,Object.assign(opPick(now),{board_column_id:col.id,board_pos:opPosBefore(col.id,beforeId,t.id),status:col.status},col.status===now.status?{}:{completed_at:col.status==='done'?opNow().toISOString():null}));
+  opPaint(); let mv=old&&old[2].mv||null; if(!same){ tmvUndo(mv); mv=opTmv(now,col,true); }
   Q[id]=[col.id,beforeId,Object.assign({},o,{mv:mv})]; }
 async function opMove(id,colId,beforeId,o){ o=o||{};
-  const t=OP.tasks.find(x=>String(x.id)===String(id)), col=opCol(colId); if(!t||!col) return;
+  const t=OP.tasks.find(x=>String(x.id)===String(id)), col=opCol(colId); if(!t||!col){ if(o.mv) tmvUndo(o.mv); if(!OP.busy[id]){ opWant(id,null); opPaint(); } return; }   /* пока ждали, колонку или задачу убрали */
   if(OP.busy[id]) return opMoveNext(t,col,beforeId,o);
   OP.busy[id]=true; opWant(id,null);
   const pos=opPosBefore(col.id,beforeId,t.id), same=String(t.board_column_id||'')===String(col.id);
@@ -59480,7 +59481,8 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
     if(String(e&&e.message)!=='op_shown') opToast(e); await opLoad(true); }
   finally{ opMvDone(id); } }
 /* запись закончилась: рисуем и берём следующий перенос этой карточки, если его уже ждут */
-function opMvDone(id){ OP.busy[id]=false; const q=OP.mvQ&&OP.mvQ[id]; if(!q){ opPaint(); return; } delete OP.mvQ[id]; return opMove(id,q[0],q[1],q[2]); }
+function opMvDone(id){ OP.busy[id]=false; const q=OP.mvQ&&OP.mvQ[id]; if(!q){ opPaint(); return; } delete OP.mvQ[id];
+  const p=opMove(id,q[0],q[1],q[2]), nx=q[3]; if(nx){ if(OP.busy[id]) (OP.mvQ||(OP.mvQ={}))[id]=nx; else return Promise.resolve(p).then(()=>opMove(id,nx[0],nx[1],nx[2])); } return p; }
 
 /* дело агентства унесли с «На проверке» — это решение проверяющего: в «Готово» — утвердить, в другую колонку — вернуть.
    Решение, статус колонки и место — одной записью базы (planner_review_drop): после решения проверяющий уже не участник
@@ -59542,12 +59544,12 @@ async function opRvPick(tid,kind,by){ const r=opRv; if(!r||r.id!==String(tid)) r
   const rv=kind==='pm'?String(by||''):''; const f0=opPick(t);
   Object.assign(t,{status:'review',board_column_id:col.id,board_pos:r.pos,review_by:rv||null,completed_at:null}); OP.busy[tid]=true; opWant(tid,opPick(t)); opPaint(); opTmv(Object.assign({},t,f0),col,true);   /* выбрали — карточка уже на месте */
   try{ const row=await OP_IO.updAgency(t.id,Object.assign({board_column_id:col.id,board_pos:r.pos},opStatusPatch(Object.assign({},t,f0),'review'),{review_by:rv||null,review_kind:rv?'pm':null}));
-    Object.assign(t,row); opWr(tid); const n=opTaskById(tid); if(n&&n!==t) Object.assign(n,opPick(t)); opWant(tid,null); opMvDone(tid); _pkRvRemember('ag',{kind:kind||'',by:by||''}); }
-  catch(e){ Object.assign(t,f0); const n=opTaskById(tid); if(n&&n!==t) Object.assign(n,f0); opWant(tid,null); opToast(e); await opLoad(true); opMvDone(tid); return; }
-  opMvNote(t,r.was);
+    Object.assign(t,row); opWr(tid); const n=opTaskById(tid); if(n&&n!==t) Object.assign(n,opPick(t)); if(!(OP.mvQ&&OP.mvQ[tid])) opWant(tid,null); _pkRvRemember('ag',{kind:kind||'',by:by||''}); }
+  catch(e){ Object.assign(t,f0); const n=opTaskById(tid); if(n&&n!==t) Object.assign(n,f0); if(!(OP.mvQ&&OP.mvQ[tid])) opWant(tid,null); opToast(e); await opLoad(true); opMvDone(tid); return; }
+  try{ opMvNote(t,r.was);                                                          /* следующий перенос этой карточки — после правил «На проверке» */
   const quiet=await opRvNotify(t,rv);
   if(typeof toast==='function') toast('Отправлено на проверку'+(rv?' · '+opName(rv):'')+quiet);
-  opPaint(); try{ await opAuRun(t,r.was,t.board_column_id); }catch(e){ opToast(e); } opPaint(); }
+  opPaint(); try{ await opAuRun(t,r.was,t.board_column_id); }catch(e){ opToast(e); } }finally{ opMvDone(tid); } }
 function opRvClient(tid){ const r=opRv; if(!r||r.id!==String(tid)||!r.pid) return; r.sent=true; pkAskReviewClient(tid); }   /* окно «Что показать клиенту?» — то же, что в проекте */
 /* ═══ Планёрка · направления дел агентства ═══
    Владелец и директор: добавить, переименовать, цвет, убрать (в архив — у дел привязка остаётся, в списках направления
@@ -60312,9 +60314,10 @@ async function opCreate(s){
   const mv=tmvSay('','new',{quiet:true});                                                 /* звук — сразу; подсказка — когда создано */
   try{
   if(s.kind==='pr'){
-    const row=await OP_IO.addProject(Object.assign({project_id:s.proj,stage_id:s.stage||null,status:st},base)); id=row&&row.id; if(!id) throw new Error('no_edit_permission'); tmvBorn(mv,row); tskBorn(row);
+    const row=await OP_IO.addProject(Object.assign({project_id:s.proj,stage_id:s.stage||null,status:st},base)); id=row&&row.id; if(!id) throw new Error('no_edit_permission'); tmvBorn(mv,row);
     /* база ставит новую задачу в первую колонку статуса; выбрали другую — переставляем */
     const first=OP.cols.find(c=>c.status===st); if(col&&first&&String(first.id)!==String(col.id)){ try{ await OP_IO.place(id,col.id,null); }catch(e){ opToast(e); } }
+    tskBorn(Object.assign({},row,col?{board_column_id:col.id}:{}));
     where=(opProjects().find(p=>p.id===String(s.proj))||{}).name||'';
   } else {
     const row=Object.assign({direction_id:s.dir||null,visibility:s.vis==='team'?'team':'participants'},base); if(col) row.board_column_id=col.id;
@@ -60870,13 +60873,15 @@ async function opDayAll(){ const tk=opTake(), ids=tk.missed.map(x=>x.t.id).conca
   opPaint(); }
 /* статус задачи из «Моего дня»: дело агентства — своей записью (время считает база), задача проекта — путём проекта */
 async function opSetStatus(t,st,colId,plan){ const was=t.board_column_id, id=String(t.id), col=(!t.project_id&&colId&&opCol(colId))||OP.cols.find(c=>c.status===st);
+  const own=!OP.busy[id]; if(own) OP.busy[id]=true;                             /* пока пишем — перенос этой карточки встанет в очередь */
   opWant(id,Object.assign(col?{board_column_id:col.id}:{},{status:st,completed_at:st==='done'?opNow().toISOString():null},st==='active'?{}:{timer_started:null})); opPaint();   /* на экране — сразу */
+  const free=()=>{ if(!(OP.mvQ&&OP.mvQ[id])) opWant(id,null); };
   try{
-    if(t.project_id){ await OP_IO.moveProject(t,st); opWr(id); await opLoadTasks(); const n=opTaskById(id); opWant(id,null); if(n){ opMvNote(n,was); await opAuRun(n,was,n.board_column_id); } return; }
+    if(t.project_id){ await OP_IO.moveProject(t,st); opWr(id); await opLoadTasks(); const n=opTaskById(id); free(); if(n){ opMvNote(n,was); await opAuRun(n,was,n.board_column_id); } return; }
     if(col) opTmv(t,col); const r=await OP_IO.updAgency(t.id,Object.assign({board_column_id:col&&col.id},opStatusPatch(t,st,plan))); Object.assign(t,r); opWr(id);
-    const n=opTaskById(id); if(n&&n!==t) Object.assign(n,opPick(t)); opWant(id,null); opMvNote(t,was);
+    const n=opTaskById(id); if(n&&n!==t) Object.assign(n,opPick(t)); free(); opMvNote(t,was);
     await opAuRun(t,was,t.board_column_id);
-  }finally{ opWant(id,null); } }
+  }finally{ free(); if(own) opMvDone(id); } }
 async function opDone(id){ const t=OP.tasks.find(x=>String(x.id)===String(id)); if(!t||OP.busy[id]) return;
   if(t.status==='review'){ if(typeof toast==='function') toast('На утверждении — решает проверяющий'); return; }
   if(t.status!=='done'&&!opGateTo(t,'done')) return;                            /* «Готово» с условиями входа — как перенос */
@@ -60887,7 +60892,7 @@ async function opDone(id){ const t=OP.tasks.find(x=>String(x.id)===String(id)); 
       let from=null; try{ from=opCol(await OP_IO.lastFrom(t.id)); }catch(_){}
       if(from&&from.status==='done') from=null; await opSetStatus(t,from?from.status:'wait',from&&from.id); } }
   catch(e){ if(String(e&&e.message)!=='op_shown') opToast(e); await opLoad(true); }
-  finally{ OP.busy[id]=false; opPaint(); if(fromChk) opDayFocusAfter(id,rows); } }
+  finally{ opMvDone(id); if(fromChk) opDayFocusAfter(id,rows); } }
 /* ✓ при фильтре убрал строку из вида — фокус на соседнюю строку (ниже, иначе выше), нет строк — на фильтр */
 function opDayFocusAfter(id,rows){ const q=x=>document.querySelector('#content-ag .op-day-plan .op-chk[data-tid="'+CSS.escape(String(x))+'"]'); if(q(id)) return;
   const i=rows.indexOf(String(id)), n=rows.slice(i+1).concat(rows.slice(0,i).reverse()).map(q).find(Boolean)||document.querySelector('#content-ag .op-day-f .op-btn.on');
@@ -73735,14 +73740,17 @@ function tskPaint(){ if(_tskRaf) return; _tskRaf=requestAnimationFrame(function(
 function _tskIn(id){ const ps=(typeof PROJECTS!=='undefined'?PROJECTS:[]); for(let i=0;i<ps.length;i++){ const t=(ps[i]._tasks||[]).find(function(x){ return String(x.id)===id; }); if(t) return t; } return null; }
 function tskSync(id,f){ id=String(id); const back=[], done=f.status==='done';
   f=Object.assign({}, tskPick(f,TSK_F.concat('board_column_id','board_pos')), f.status&&f.completed_at===undefined?{completed_at:done?new Date().toISOString():null}:{});
-  const put=function(t,x){ const was={}; Object.keys(x).forEach(function(k){ was[k]=t[k]; }); back.push(function(){ Object.assign(t,was); }); Object.assign(t,x); };
-  const p=_tskIn(id); if(p) put(p,f);
-  const o=(typeof OP!=='undefined'&&OP.loaded)?opTaskById(id):null, own=!!(o&&OP.busy[id]);   /* Планёрка переносит сама — её карточку не трогаем */
-  if(o&&!own){ put(o,Object.assign({},f,!f.board_column_id&&f.status&&f.status!==o.status?opStSpot(f.status):{})); opWr(id,true); }
-  (typeof DEADLINES!=='undefined'?DEADLINES:[]).forEach(function(d){ if(d.type!=='task'||String(d._id)!==id||!f.status) return;
-    put(d,{status:f.status,bucket:dlBucket(d.due,f.status,d.dueTime),done_at:done?(f.completed_at||new Date().toISOString()):null}); });
-  tskPaint();
-  return { ok:function(){ if(o&&!own) opWr(id); }, undo:function(){ back.forEach(function(b){ b(); }); if(o&&!own){ const n=opTaskById(id); if(n&&n!==o) Object.assign(n,opPick(o)); opWr(id); } tskPaint(); } }; }
+  /* find — та же задача в разделе: пока ждали базу, раздел мог перечитаться, и объект в нём уже другой */
+  const put=function(find,x){ const t=find(); if(!t) return; const was={}; Object.keys(x).forEach(function(k){ was[k]=t[k]; }); back.push(function(){ const n=find(); if(n) Object.assign(n,was); }); Object.assign(t,x); };
+  put(function(){ return _tskIn(id); },f);
+  const inOp=function(){ return (typeof OP!=='undefined'&&OP.loaded)?opTaskById(id):null; }, o=inOp(), own=!!(o&&OP.busy[id]);   /* Планёрка переносит сама — её карточку не трогаем */
+  if(o&&!own){ put(inOp,Object.assign({},f,!f.board_column_id&&f.status&&f.status!==o.status?opStSpot(f.status):{})); OP.wrN=OP.wrN||{}; OP.wrN[id]=(OP.wrN[id]||0)+1; opWr(id,true); }
+  put(function(){ return (typeof DEADLINES!=='undefined'?DEADLINES:[]).find(function(d){ return d.type==='task'&&String(d._id)===id; }); },
+    f.status?{status:f.status,done_at:done?(f.completed_at||new Date().toISOString()):null}:{});
+  const fix=function(){ (typeof DEADLINES!=='undefined'?DEADLINES:[]).forEach(function(d){ if(d.type==='task'&&String(d._id)===id) d.bucket=dlBucket(d.due,d.status,d.dueTime); }); tskPaint(); }; fix();
+  /* запись закончилась; номер ставим, когда закончились все записи этой задачи: раньше чтение могло бы застать половину */
+  let end=false; const off=function(){ if(end||!o||own) return; end=true; const n=(OP.wrN&&OP.wrN[id]||1)-1; if(n>0){ OP.wrN[id]=n; return; } if(OP.wrN) delete OP.wrN[id]; opWr(id); };
+  return { ok:off, off:off, undo:function(){ back.forEach(function(b){ b(); }); off(); fix(); } }; }
 /* задачу создали в проекте — она сразу в Планёрке, и наоборот */
 function tskBorn(row){ if(!row||!row.id||!row.project_id) return; const id=String(row.id), p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(function(x){ return String(x.id)===String(row.project_id); });
   if(p&&p._tasks&&!_tskIn(id)) p._tasks.push(Object.assign({},row));
@@ -75756,7 +75764,11 @@ const TASK_ERR={stage_wrong_project:'Этот этап из другого пр�
 function _taskErrText(e){ const m=String((e&&e.message)||e||''); const k=Object.keys(TASK_ERR).find(x=>m.indexOf(x)>=0); return k?TASK_ERR[k]:m; }
 let _pkRaf=0;
 function _pkRerender(){ if(_pkRaf) return; _pkRaf=requestAnimationFrame(()=>{ _pkRaf=0; try{ const el=document.getElementById('ov-proj'); if(typeof renderPd==='function' && el && el.classList.contains('on')) renderPd(); }catch(_){} }); }
-window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id)||(extra&&extra._t)||null; /* _t — задача с доски Планёрки, её проекта нет в открытых */ const _pp=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===(t&&t.project_id)); if(_pp&&_pp.status==='done'){ toast('Проект завершён — изменения запрещены'); return; } let _mv=null, _sy=null; const _t0=t?Object.assign({},t):null; try {
+/* переносы одной задачи: на экране — сразу, в базу — строго по очереди (иначе порядок ответов решал бы, где она окажется).
+   Отказ отменяет только свой перенос: если после него был ещё один, экран уже показывает тот; а если отказали и ему —
+   снимаем по цепочке все отказанные подряд, до последнего принятого состояния */
+const _tmQ={};
+window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id)||(extra&&extra._t)||null; /* _t — задача с доски Планёрки, её проекта нет в открытых */ const _pp=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===(t&&t.project_id)); if(_pp&&_pp.status==='done'){ toast('Проект завершён — изменения запрещены'); return; } let _mv=null; const _t0=t?Object.assign({},t):null, _xt=extra&&extra._t&&extra._t!==t?extra._t:null, _x0=_xt?Object.assign({},_xt):null, _step={prev:_tmQ[id]||null,run:null,bad:false,undo:null}; _tmQ[id]=_step; try {
     const _prevSt=t?t.status:null;                                  // с чего ушли — нужно для вердикта проверяющего
     const patch={status}; const now=new Date().toISOString(); let _wlog=null;
     /* кто проверяет — приходит вместе со сменой статуса, одной записью:
@@ -75779,16 +75791,19 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
       patch.timer_started=(status==='active')?now:null;       // рабочий таймер — только в «В работе»
       patch.review_started=(status==='review')?now:null;      // таймер утверждения — только в «На утверждении»
       t.status=status; t.time_spent=spent; t.review_spent=rspent; t.timer_started=patch.timer_started; t.review_started=patch.review_started; if(status!==_prevSt) t.completed_at=status==='done'?now:null; t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); _pkRerender();
-      if(extra&&extra._t&&extra._t!==t) Object.assign(extra._t,tskPick(t,TSK_F)); }
-    _sy=tskSync(id,t?tskPick(t,TSK_F):{status});                     // Планёрка, «Дедлайны» — вместе с доской проекта
+      }
+    const _sy=tskSync(id,t?tskPick(t,TSK_F):{status});                     // Планёрка, «Дедлайны» — вместе с доской проекта
+    if(_xt&&t) Object.assign(_xt,tskPick(t,TSK_F));
+    _step.undo=()=>{ _sy.undo(); const n=_findTask(id)||t; if(n&&_t0){ TSK_F.forEach(k=>{ n[k]=_t0[k]; }); n._mvTs=0; } }; _step.off=_sy.off;
     if(status!==_prevSt) _mv=tmvSay(id,status,{title:t&&t.title,project_id:t?t.project_id||(_tgCurProj()||{}).id:null});   // звук — вместе с карточкой, не дожидаясь базы
     // Всегда через SECURITY DEFINER RPC — обходит RLS, работает для всех ролей.
-    const rc = await SB.rpc('update_project_task', { task_id: id, patch });
+    _step.run=(async()=>{ if(_step.prev&&_step.prev.run){ try{ await _step.prev.run; }catch(_){} } return SB.rpc('update_project_task', { task_id: id, patch }); })();
+    const rc = await _step.run;
     if (rc.error) {
       console.error('update_project_task rpc error:', rc.error);
       throw new Error(rc.error.message || 'Не удалось изменить задачу');
     }
-    _mv=null; _sy.ok();                                             // база приняла — отменять уже нечего
+    _mv=null; _step.prev=null; if(_tmQ[id]===_step) delete _tmQ[id]; _sy.ok();                                             // база приняла — отменять уже нечего
     if(_wlog) _logWork(_wlog);
     /* Задачу увели с утверждения руками — материал у клиента больше не ждёт
        ответа (в базе это делает триггер). Гасим и локально, чтобы карточка не
@@ -75818,7 +75833,12 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
     }
     if(t){ t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); }   // запись подтверждена — держим локальное состояние; реалтайм-эхо не перезагружаем (без гонки)
     return true;
-  } catch(e){ tmvUndo(_mv); if(_sy) _sy.undo(); toast('Ошибка: '+(e.message||e)); if(t){ Object.assign(t,_t0); t._mvTs=0; _pkRerender(); } await _pwReload(curProjId()); return false; } };
+  } catch(e){ tmvUndo(_mv); toast('Ошибка: '+(e.message||e)); _step.bad=true;
+    if(_tmQ[id]===_step){ let q=_step; while(q&&q.bad){ if(q.undo) q.undo(); q=q.prev; } delete _tmQ[id]; _pkRerender(); }
+    else if(_step.off) _step.off();                                  // после него есть ещё перенос — на экране уже он
+    /* переданную копию (или карточку, которую Планёрка ведёт сама) возвращаем как была; остальное вернул undo */
+    if(_xt&&(OP.busy[id]||_xt!==opTaskById(id))) TSK_F.forEach(k=>{ _xt[k]=_x0[k]; });
+     await _pwReload(curProjId()); return false; } };
 window.tTaskDel = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; }
   // оптимистичное удаление: карточка исчезает мгновенно, при ошибке возвращается на место
   const _t=_findTask(id); let _p=null,_ix=-1;
