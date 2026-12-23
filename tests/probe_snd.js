@@ -116,7 +116,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const names = [...p.querySelectorAll('.ntf-tone .tx b')].map(e => e.textContent);
     return { uniq: [...new Set(names)].join(','), lists: names.length,
       on: [...p.querySelectorAll('.ntf-tone.on .tx b')].map(e => e.textContent),
-      semis: [...p.querySelectorAll('.ntf-semi span')].map(e => e.textContent),
+      semis: [...p.querySelectorAll('.ntf-semis:not(.ntf-tmv) .ntf-semi span')].map(e => e.textContent),
       note: ([...p.querySelectorAll('.ntf-note')].pop() || {}).textContent || '' };
   });
   ok('в списках только свои мелодии', ui.uniq === 'DTR SONG 1,DTR SONG 2,DTR SONG 3,DTR SONG 4,DTR SONG 5,DTR SONG 6,DTR SONG 7', ui.uniq);
