@@ -28433,7 +28433,7 @@ async function abRpc(fn,args,done){
     const k=Object.keys(AB_ERR).find(x=>m.includes(x)); abSay('Не получилось: '+(k?AB_ERR[k]:'попробуйте ещё раз'));
     if(fn==='admin_agency_country'){ abClose(); if(a) abPaint(a); }      // список вернётся к стране из базы
     return; }
-  done(res.data); CB.at=0;                                              // срок или статус изменились — «Клиенты» перечитают базу
+  done(res.data); admStale();                                           // срок или статус изменились — «Клиенты» перечитают базу
   if(a){ await abRender(a);
     const on=document.querySelector('#nav-general .nav-i.on');           // экран под карточкой — тот, где её открыли
     if(on && on.dataset.gm && typeof window.genNav==='function'){ const sy=window.scrollY; await window.genNav(on.dataset.gm); window.scrollTo(0,sy); } }
@@ -28448,19 +28448,29 @@ const GV = { ag:null, orders:null, at:0 };
 const GV_MON=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 /* дни и суммы — общие помощники раздела «оплата агентства» (abToday, abDay, abDiff — по Ташкенту) и buNum */
 const gvSum=(n,ccy)=>buNum(n,ccy==='USD'?'USD':'UZS');
-async function gvLoad(force){
-  if(!force && GV.ag && Date.now()-GV.at<60000) return;
-  const SB=window.SB, since=new Date(Date.now()-200*864e5).toISOString();
-  GV.at=Date.now();
-  if(!(window.LIVE && SB && SB.from)){ GV.ag=null; GV.orders=[]; return; }
-  try{
-    const [a,o]=await Promise.all([
-      SB.from('agencies').select('id,paid_until,is_own,status'),
-      SB.from('orders').select('id,created_at,confirmed_at,agency_id,renew_agency_id,ag_name,tariff_key,tariff_name,months,currency,base_amount,status')
-        .in('status',['provisioned','receipt']).gte('created_at',since).order('created_at',{ascending:false}).limit(2000)
-    ]);
+function gvLoad(force){
+  if(!force && GV.ag && Date.now()-GV.at<60000) return Promise.resolve();
+  if(!force && GV.job) return GV.job;
+  const SB=window.SB, since=new Date(Date.now()-200*864e5).toISOString(), my=GV.req=(GV.req||0)+1;
+  if(!(window.LIVE && SB && SB.from)){ GV.ag=null; GV.orders=[]; return Promise.resolve(); }
+  const job=GV.job=(async()=>{
+    let a,o; try{
+      [a,o]=await Promise.all([
+        SB.from('agencies').select('id,paid_until,is_own,status'),
+        SB.from('orders').select('id,created_at,confirmed_at,agency_id,renew_agency_id,ag_name,tariff_key,tariff_name,months,currency,base_amount,status')
+          .in('status',['provisioned','receipt']).gte('created_at',since).order('created_at',{ascending:false}).limit(2000)
+      ]);
+    }catch(_){}
+    if(my!==GV.req) return GV.job;                                        // пока грузили, что-то изменили — ждём ответ на новый запрос
+    GV.job=null; GV.at=Date.now();
     GV.ag=(a&&!a.error&&a.data)||null; GV.orders=(o&&!o.error&&o.data)||[];
-  }catch(_){ GV.ag=null; GV.orders=[]; }
+  })();
+  return job;
+}
+/* Администратор подтвердил оплату, продлил, заморозил: прежние данные «Обзора» и «Клиентов» неверны, свежие берём сразу, не дожидаясь захода в раздел. */
+function admStale(){
+  GV.at=0; GV.req=(GV.req||0)+1; GV.job=null; CB.at=0; CB.gen++; CB.busy=null;
+  if(GV.ag) gvLoad(true); if(CB.rows) cbLoad(true);
 }
 function gvModel(){
   const today=abToday(), ym=today.slice(0,7);
@@ -70524,7 +70534,7 @@ window.ccUpgrade = async (id, key) => {
   if(window.tUpdateAgency) await window.tUpdateAgency(id, {plan:key});
   ccRefresh();
 };
-function ccRefresh(){ S.loaded=false; _medPC=null; GV.at=0; CB.at=0; if(typeof pd2Close==='function') pd2Close();
+function ccRefresh(){ S.loaded=false; S.ready=false; _medPC=null; admStale(); if(typeof pd2Close==='function') pd2Close();
   const on=document.querySelector('#nav-general .nav-i.on'); window.genNav(on&&on.dataset.gm?on.dataset.gm:'pulse'); }
 
 /* ─────────────────────────── 10. Drill-down ───────────────────────────
@@ -70906,7 +70916,7 @@ window.genNav = async function(m){
   /* раздел открывается сразу; активность и история (один раз) догружаются следом и дорисовываются */
   const had = S.ready, extra = loadExtra().then(() => { S.ready = true; autoSnapshot(); });      // срез — тихо, раз в сутки
   if(m==='agencies'){ window.renderGeneral(); await extra;
-    const on=document.querySelector('#nav-general .nav-i.on'); if(!had && on && on.dataset.gm===m && !document.querySelector('.ov.on')) window.renderGeneral(); }
+    const on=document.querySelector('#nav-general .nav-i.on'); if(!had && on && on.dataset.gm===m) window.renderGeneral(); }
   else { await gvRender(); await extra; }          // «Обзор»; старая «Экономика» (analytics) ведёт сюда же
 };
 window.goGeneral = () => { CAB_INTRO.arm('growth'); const r = window.genNav('growth');
@@ -71100,7 +71110,7 @@ window.payConfirm = async (id) => {
     const { data, error } = await window.SB.functions.invoke('tg-pay', { body:{ task:'confirm', order_id:id } });
     if(error || (data && data.ok===false)) throw new Error((error&&error.message) || (data&&data.error) || 'ошибка');
     say('Подтверждено — кабинет создан, ссылка отправлена');
-    P.loaded=false; await loadPay(); renderPayments();
+    admStale(); P.loaded=false; await loadPay(); renderPayments();
   }catch(e){ say('Не удалось: '+(e.message||e)); }
 };
 window.payReject = async (id) => {
@@ -71110,7 +71120,7 @@ window.payReject = async (id) => {
     const { error } = await window.SB.functions.invoke('tg-pay', { body:{ task:'reject', order_id:id } });
     if(error) throw error;
     say('Отклонено');
-    P.loaded=false; await loadPay(); renderPayments();
+    admStale(); P.loaded=false; await loadPay(); renderPayments();
   }catch(e){ say('Не удалось: '+(e.message||e)); }
 };
 window.paySaveReq = async () => {
@@ -71383,7 +71393,8 @@ async function grLoad(quiet){
     if (r.error){ const m = String(r.error.message || r.error.code || '');
       if (/not_allowed|42501/.test(m + r.error.code)){ GR.denied = true; GR.data = null; throw new Error('«Рост» видит только владелец платформы'); }   /* вышли или вошли другим — чужие данные не держим, таймер молчит */
       throw new Error(/admin_growth|PGRST202|does not exist/i.test(m) ? 'функция «Роста» ещё не добавлена в базу' : /bad_period/.test(m) ? 'период слишком длинный — выберите не больше 3 лет' : (r.error.message || 'ошибка базы')); }
-    if (!GR.data || JSON.stringify(GR.data) !== JSON.stringify(r.data)) GR.data = r.data;   /* ничего нового — экран не трогаем */
+    const sig = JSON.stringify(r.data) + (r.data && r.data.recent || []).map(x => grAgo(x.at) + (Date.now() - Date.parse(x.at) < 864e5));   /* ничего нового, даже «5 мин назад» — экран не трогаем */
+    if (!GR.data || GR.sig !== sig){ GR.data = r.data; GR.sig = sig; }
     GR.err = ''; GR.denied = false;
   } catch (e) { if (my !== GR.req) return; GR.err = String(e && e.message || e); if (!quiet) GR.data = null; }
   GR.busy = false;
@@ -84030,11 +84041,11 @@ function cbRender(){
 async function cbOpen(force){
   const on=()=>{ const n=document.querySelector('#nav-general .nav-i.on'); return n&&n.dataset.gm==='clients'; };
   if(!CB.rows){ document.getElementById('content').innerHTML='<div class="cb-page"><div class="cb-tiles">'+'<div class="cb-tile cb-sk"></div>'.repeat(4)+'</div><div class="card cb-card cb-sk big"></div></div>'; }
+  if(!CB.timer) CB.timer=setInterval(()=>{ const app=document.getElementById('app'); if(on()&&app&&app.classList.contains('on')&&document.visibilityState==='visible') { const was=JSON.stringify(CB.rows); cbLoad(true).then(()=>{ if(on()&&!CB.err&&JSON.stringify(CB.rows)!==was) cbPaint(document.activeElement&&document.activeElement.dataset.cbsel?'list':undefined); }); }; },60000);
   if(CB.rows&&!force&&Date.now()-CB.at>=60000){ const was=JSON.stringify(CB.rows); cbRender(); await cbLoad(); if(on()&&JSON.stringify(CB.rows)!==was) cbPaint(); return; }   // список уже есть — сразу он, свежее следом
   await cbLoad(force); if(!on()) return;
   const h=document.querySelector('#content>.cb-page'); if(h&&h.querySelector('.cb-sk')) h.remove();
   cbRender();
-  if(!CB.timer) CB.timer=setInterval(()=>{ const app=document.getElementById('app'); if(on()&&app&&app.classList.contains('on')&&document.visibilityState==='visible') { const was=JSON.stringify(CB.rows); cbLoad(true).then(()=>{ if(on()&&!CB.err&&JSON.stringify(CB.rows)!==was) cbPaint(document.activeElement&&document.activeElement.dataset.cbsel?'list':undefined); }); }; },60000);
 }
 /* Карточка клиента — в той же боковой панели, что карточка агентства. */
 function cbCard(id){
@@ -84061,8 +84072,8 @@ function cbCsv(){
 (function(){
   const prev=window.genNav;
   window.genNav=async function(m){
-    const p=prev(m); adgHead(); const r=await p;
-    const on=document.querySelector('#nav-general .nav-i.on'); if(on&&on.dataset.gm===m){ adgHead(); adgTop(m); }
+    const p=prev(m); adgHead(); adgTop(m); const r=await p;
+    const on=document.querySelector('#nav-general .nav-i.on'); if(on&&on.dataset.gm===m)adgHead();
     return r;
   };
 })();
