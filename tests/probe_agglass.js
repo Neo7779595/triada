@@ -48,7 +48,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
   const look = async (n, sec) => { const a = await p.evaluate(auditDom, {}); a.text.filter(x => x.ratio < 4.2).forEach(x => bad.text.push(n + ' ' + x.ratio + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»'));
     const r = await p.evaluate(sec => { const vis = e => { const q = e.getBoundingClientRect(); return q.width > 24 && q.height > 8 && q.bottom > 0 && q.top < innerHeight; }, o = { isl: [], caps: [] };
       document.querySelectorAll('#content-ag *, .ov.on .modal *').forEach(e => { if (!vis(e) || e.closest('.cp-scroll,.pjh-tile,svg')) return; const s = getComputedStyle(e), m = s.backgroundColor.match(/[\d.]+/g).map(Number), al = m.length > 3 ? m[3] : 1;
-        if (/^rgb/.test(s.backgroundColor) && al > .8 && m[0] + m[1] + m[2] < 100 && !(m[0] === 27 && m[1] === 36)) o.isl.push(e.className);
+        if (/^rgb/.test(s.backgroundColor) && al > .8 && m[0] + m[1] + m[2] < 100 && !(m[0] === 20 && m[1] === 28) && !(m[0] === 11 && m[1] === 17)) o.isl.push(e.className);
         if (s.textTransform === 'uppercase' && [...e.childNodes].some(t => t.nodeType === 3 && /[а-яa-z]{4}/.test(t.nodeValue))) o.caps.push(String(e.className) + ' «' + e.textContent.trim().slice(0, 20) + '»'); });
       if (sec) { const c = document.getElementById('content-ag'), f = [...c.children].find(x => x.offsetHeight > 0), cr = c.getBoundingClientRect(); o.grid = [getComputedStyle(c).paddingLeft, document.querySelector('#app-ag .topbar2').offsetHeight, document.documentElement.scrollWidth - innerWidth]; } return o; }, sec);
     r.isl.forEach(x => bad.islands.push(n + ' ' + x)); r.caps.forEach(x => bad.caps.push(n + ' ' + x)); return r.grid; };
@@ -70,7 +70,12 @@ const URL = 'http://127.0.0.1:8897/index.html';
   ok('подписи обычным шрифтом, не заглавными', !bad.caps.length, [...new Set(bad.caps)].slice(0, 8));
   /* закрытие: гаснет копия окна в теневом слое — она того же вида, а не прежней темы */
   const gh = await p.evaluate(async () => { opTwOpen(); await new Promise(r => setTimeout(r, 1500)); const m = document.querySelector('#ov-pd2 .modal'), a = getComputedStyle(m).backgroundColor, x = getComputedStyle(m).getPropertyValue('--pl-acc').trim(); pd2Close(); const g = document.querySelector('.mv-ghost'), q = g && g.shadowRoot.querySelector('.modal'); return q ? [a === getComputedStyle(q).backgroundColor, x === getComputedStyle(q).getPropertyValue('--pl-acc').trim(), a, x] : null; });
-  ok('гаснущее окно — тоже в «Стекле»: фон и акцент те же', !!gh && gh[0] && gh[1] && gh[2] === 'rgb(27, 36, 56)' && gh[3] === '#5fe6cb', gh);
+  ok('гаснущее окно — тоже в «Стекле»: фон и акцент те же', !!gh && gh[0] && gh[1] && gh[2] === 'rgb(11, 17, 31)' && gh[3] === '#5fe6cb', gh);
+  /* окно — тот же живой фон, что под страницей: свечение на плотной подложке; шапка, меню и низ не заливаются вторым слоем, заголовок блока без серой полосы */
+  const WN = await p.evaluate(async () => { const o = {}; for (const [k, f, pre] of [['проект', () => openNewProject(), 'npw'], ['шаблоны', () => openTemplatesSettings(), 'npw'], ['сотрудник', () => openEmp(), 'empw']]) { f(); await new Promise(r => setTimeout(r, 900)); const m = [...document.querySelectorAll('.ov.on .modal')].find(e => e.offsetWidth), cs = e => getComputedStyle(e);
+      const clear = ['-top', '-nav', '-foot', '-sec-h'].every(x => { const e = m.querySelector('.' + pre + x); return e && cs(e).backgroundColor === 'rgba(0, 0, 0, 0)'; }), i = m.querySelector('input:not([type=checkbox])'); i.focus(); await new Promise(r => setTimeout(r, 350));
+      o[k] = [/gradient/.test(cs(m).backgroundImage), cs(m).backgroundColor === 'rgb(11, 17, 31)', clear, cs(i).outlineStyle === 'none']; try { pd2Close(); } catch (e) {} document.querySelectorAll('.ov.on').forEach(x => x.classList.remove('on')); await new Promise(r => setTimeout(r, 300)); } return o; });
+  ok('окна проекта, шаблонов и сотрудника: живой фон, без серых слоёв, у поля в работе одна рамка, а не две', Object.keys(WN).length === 3 && Object.values(WN).every(a => a.every(Boolean)), WN);
   ok('окна, поиск и список тем плотные — страница сквозь них не читается', Object.keys(solid).length === 12 && Object.values(solid).every(a => a >= .95), solid);
   const nav = await p.evaluate(() => [...document.querySelectorAll('#app-ag .nav-i .lbl')].filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)); ok('названия разделов в меню помещаются целиком', !nav.length, nav);
   /* состояния: выбранное и «перетащили сюда» залиты иначе, чем обычное, — как в тёмной */
