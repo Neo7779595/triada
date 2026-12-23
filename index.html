@@ -20803,7 +20803,7 @@ async function doLogin(){
   };
   if(document.body)init(); else document.addEventListener('DOMContentLoaded',init);
 })();
-function logout(){ try{ sideProjCount(false); }catch(_){} window.CLP=null; window.CL_CP=null; CAB_INTRO.arm(''); try{ _clDocRelease(); }catch(_){} gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ cbForget(); }catch(_){} try{ adkForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
+function logout(){ window._pmVisIds=null; window._teamRaw=null; try{ sideProjCount(false); }catch(_){} window.CLP=null; window.CL_CP=null; CAB_INTRO.arm(''); try{ _clDocRelease(); }catch(_){} gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ cbForget(); }catch(_){} try{ adkForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
   kbProj=''; Object.keys(KB_DATA).forEach(function(k){ delete KB_DATA[k]; }); KB_PROJECTS.length=0;   // данные прошлого агентства не должны жить до первой загрузки нового
   if(typeof smmLbReset==='function') smmLbReset(); if(typeof ctReset==='function') ctReset(); if(typeof ntfReset==='function') ntfReset(); window._ntfBooted=false; }catch(_e){} document.getElementById('app').classList.remove('on'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.remove('on'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-dim'); document.documentElement.style.removeProperty('--accent-line'); document.documentElement.style.removeProperty('--accent-ink'); document.getElementById('page-login').classList.remove('hidden'); document.getElementById('lg-login').value=''; document.getElementById('lg-pass').value=''; }
 function soon(w){ toast(w+' — строим следующим шагом'); }
@@ -28181,7 +28181,7 @@ function renderProjects(){
   const _maxMo=_monthsList.length?Math.max.apply(null,_monthsList):0;
   const _minMo=_monthsList.length?Math.min.apply(null,_monthsList):0;
   // сайдбар — всегда полный счёт
-  sideProjCount(true);
+  sideProjCount();
   const _mA=document.getElementById('m-proj-act'); if(_mA)_mA.textContent=_actAll.length;
   const _mD=document.getElementById('m-proj-done'); if(_mD)_mD.textContent=_doneAll.length;
   const _mT=document.getElementById('m-proj-all'); if(_mT)_mT.textContent=_visPS.length;
@@ -76445,7 +76445,7 @@ window.tLoadTeam = async (force) => {
     ((pmr&&pmr.data)||[]).forEach(r => { if(String(r.member_id)===_mid && r.project_id) _visLB.add(r.project_id); });
     /* Тот же набор кладём глобально: им пользуется agVisibleProjectIds, пока
        агрегаты проектов ещё не построены. */
-    window._pmVisIds = new Set(_visLB); sideProjCount();
+    if(pmr && !pmr.error){ window._pmVisIds = new Set(_visLB); sideProjCount(); }   // запрос не прошёл — «пока не знаем», а не «проектов нет»
     const _s2=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
     if(_s2) _s2.forEach(id => _visLB.add(id));
   }
@@ -80763,7 +80763,7 @@ window.tLoadAll = async (role, opts) => {
          TEAM_ARCHIVED = архивированные (для вкладки «Архив» с кнопкой «Восстановить»). */
       SB.from('profiles').select('*').eq('role','member').order('created_at'),
       SB.from('stage_templates').select('service,tariff,stages') ]);
-    { // слияние по id: сохраняем загруженные _tasks/_stages/_reports/_cp и identity объектов —
+    if(!pr.error || !_sideProjReady){ // сбой сети при обновлении не стирает уже показанный список и число в меню; дальше — слияние по id: сохраняем загруженные _tasks/_stages/_reports/_cp и identity объектов —
       // иначе каждая фоновая перезагрузка «ослепляла» открытый канбан (карточки переставали двигаться)
       const _prev={}; PROJECTS.forEach(p=>{ if(p&&p.id!=null) _prev[p.id]=p; });
       PROJECTS.length = 0;

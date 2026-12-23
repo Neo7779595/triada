@@ -28,11 +28,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const c = await S(); ok('открыта «Планёрка», проекты пришли — в меню 6 (7 − 1 завершённый), раздел «Проекты» не открывали', c.t === '6' && !c.skel && await p.evaluate(() => window.__rp) === 0, [c, await p.evaluate(() => window.__rp)]);
   await p.evaluate(() => { window.__T.projects[5].status = 'done'; return window.tLoadAll('agency_owner'); }); await p.waitForTimeout(300);
   ok('коллега завершил проект — число сменилось на 5', (await S()).t === '5', await S());
+  /* сбой сети при обновлении: число и список остаются, а не превращаются в 0 */
+  const E = await p.evaluate(async () => { const o = SB.from; SB.from = t => t === 'projects' ? (() => { const q = {}; ['select', 'order', 'eq', 'in', 'neq', 'is', 'limit', 'range', 'gte', 'lte', 'or', 'not'].forEach(k => q[k] = () => q); q.then = (a, z) => Promise.resolve({ data: null, error: { message: 'сеть' } }).then(a, z); return q; })() : o.call(SB, t);
+    try { await window.tLoadAll('agency_owner'); } catch (e) {} _sideRefreshBadges(); SB.from = o; return [document.getElementById('ag-proj-ct').textContent, PROJECTS.length]; });
+  ok('обновление не прошло — в меню по-прежнему 5, все 7 проектов на месте', E.join() === '5,7', E);
   await p.evaluate(() => agNav('projects')); await p.waitForTimeout(400); ok('в самом разделе «Проекты» — то же число', (await S()).t === '5', await S());
   const M = await p.evaluate(() => { const me = { id: 'm77', role: 'member', agency_id: 'AG', permissions: { projects: { scope: 'assigned' } } }; window.tMe = () => me; const g = () => { const e = document.getElementById('ag-proj-ct'); return e.classList.contains('skel') ? 'skel' : e.textContent; };
     window._aggLoaded = 0; window._pmVisIds = null; sideProjCount(true); const x = g(); window._pmVisIds = new Set([PROJECTS[0].id, PROJECTS[1].id]); sideProjCount(); return [x, g()]; });
   ok('сотрудник «только свои»: пока не известно, какие его, — заглушка; потом 2, а не 5', M.join() === 'skel,2', M);
   await p.evaluate(() => { try { logout(); } catch (e) {} }); ok('вышли — чужое число не остаётся', (await S()).skel, await S());
+  const N = await p.evaluate(() => { window.tMe = () => ({ id: 'm88', role: 'member', agency_id: 'AG', permissions: { projects: { scope: 'assigned' } } }); window._aggLoaded = 0; sideProjCount(true); return document.getElementById('ag-proj-ct').classList.contains('skel') && !window._pmVisIds; });
+  ok('следом вошёл другой сотрудник — чужие проекты к нему не попадают: заглушка, пока не известны его', N);
   ok('страница без ошибок', !errs.length, errs);
   await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
