@@ -1,0 +1,89 @@
+/* probe_agglass — третья тема «Стекло» в кабинете агентства.
+
+   Что здесь может сломаться:
+   — тёмная и светлая темы изменились вместе с новой (их вид обязан остаться прежним);
+   — тема не выбирается, не запоминается, приходит со вспышкой или не доходит до другой вкладки;
+   — «Стекло» просочилось в кабинеты клиента и администратора — у них свой вид;
+   — окно, список или поиск остались прозрачными, и сквозь них читается страница;
+   — на стекле остался тёмный «остров» от тёмной темы, нечитаемый текст или подпись заглавными буквами;
+   — сетка разделов поехала: поля страницы 26 px, шапка 60 px, вбок ничего не вылезает.
+   Наружу ничего не уходит: все запросы не к 127.0.0.1 обрываются. */
+const { chromium } = require('playwright');
+const { setup } = require('./_fake_agency');
+const { auditDom } = require('./theme/contrast');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+const URL = 'http://127.0.0.1:8897/index.html';
+
+(async () => {
+  const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Tashkent' });
+  await ctx.route(u => !/^http:\/\/127\.0\.0\.1[:/]/.test(String(u)), r => r.abort());
+  await ctx.addInitScript(() => { new MutationObserver((ms, o) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeName === 'STYLE') { window.__skinAtStyle = document.documentElement.getAttribute('data-skin'); o.disconnect(); return; } }).observe(document, { childList: true, subtree: true }); });
+  const errs = [], open = async q => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 160))); await p.goto(URL + (q || ''), { waitUntil: 'load' }); return p; };
+  const enter = async (p, N) => { await p.evaluate(setup, N || { projects: 4, tasks: 2, ops: 60 }); await p.evaluate(() => { document.getElementById('page-login').classList.add('hidden'); return window.tLoadAll('agency_owner'); }); await p.waitForTimeout(700); };
+  const st = p => p.evaluate(() => { const c = getComputedStyle(document.body), v = k => c.getPropertyValue(k).trim(); return { th: thGet(), pref: thPref(), glass: document.body.classList.contains('ag-cl'), bg: v('--bg'), bg1: v('--bg-1'), txt: v('--txt'), accent: v('--accent'), r: v('--r'), font: v('--font').slice(0, 7) }; });
+  const p = await open('?theme=dark'); await enter(p);
+
+  console.log('[1] выбор темы');
+  const D = await st(p); ok('тёмная — прежняя: фон #0A0B0D, карточка #0F1116, мята #37E6C8, скругление 12 px', !D.glass && D.bg === '#0A0B0D' && D.bg1 === '#0F1116' && D.accent === '#37E6C8' && D.r === '12px', D);
+  await p.click('#ag-th-btn'); await p.waitForTimeout(250);
+  const M = await p.evaluate(() => ({ items: [...document.querySelectorAll('#th-menu [data-th-opt]')].map(x => x.textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? '*' : '')), exp: document.getElementById('ag-th-btn').getAttribute('aria-expanded'), foc: document.activeElement.getAttribute('data-th-opt') }));
+  ok('кнопка в шапке открывает список: Тёмная (выбрана) · Светлая · Стекло · Как в системе; фокус на выбранной', M.items.join() === 'Тёмная*,Светлая,Стекло,Как в системе' && M.exp === 'true' && M.foc === 'dark', M);
+  await p.keyboard.press('Escape'); ok('Esc закрывает список и возвращает фокус на кнопку', await p.evaluate(() => !document.getElementById('th-menu') && document.activeElement.id === 'ag-th-btn'));
+  await p.click('#ag-th-btn'); await p.click('#th-menu [data-th-opt="light"]'); const L = await st(p);
+  ok('светлая — прежний «Фарфор»: фон #F5F4F0, карточка #FFFFFF, акцент #076A5A', L.th === 'light' && !L.glass && L.bg === '#F5F4F0' && L.bg1 === '#FFFFFF' && L.accent === '#076A5A', L);
+  const p2 = await open(); await enter(p2, { projects: 2, tasks: 1, ops: 10 });
+  await p.click('#ag-th-btn'); await p.click('#th-menu [data-th-opt="glass"]'); await p.waitForTimeout(350); const G = await st(p);
+  ok('«Стекло» — цвета кабинетов клиента и администратора: фон #070a12, карточка белая на 8,5 %, мята #5fe6cb; выбор запомнен', G.glass && G.pref === 'glass' && G.th === 'dark' && G.bg === '#070a12' && G.bg1 === 'rgba(255,255,255,.085)' && G.accent === '#5fe6cb' && await p.evaluate(() => localStorage.getItem('dt-theme')) === 'glass' && await p.evaluate(() => !document.getElementById('th-menu')), G);
+  ok('другая открытая вкладка переключилась сама', (await st(p2)).glass); await p2.close();
+  const p3 = await open(); ok('после перезагрузки «Стекло» — с первого кадра', await p3.evaluate(() => window.__skinAtStyle === 'glass' && thPref() === 'glass'));
+  const O = await p3.evaluate(async () => { const r = {}; for (const id of ['app', 'app-cl', 'app-ag']) { document.querySelectorAll('.app').forEach(a => a.classList.remove('on')); document.getElementById('page-login').classList.add('hidden'); document.getElementById(id).classList.add('on'); await new Promise(r => setTimeout(r, 120)); r[id] = [...document.body.classList].filter(c => /^(ag|d|g|m)-cl$/.test(c)).sort().join(); } return r; });
+  ok('в кабинетах клиента и администратора — их собственный вид, «Стекло» агентства к ним не примешивается', O.app === 'd-cl,g-cl' && O['app-cl'] === 'd-cl' && O['app-ag'] === 'ag-cl', O); await p3.close();
+  const q = await open('?theme=light'); await enter(q, { projects: 2, tasks: 1, ops: 10 }); await q.evaluate(() => thSet('glass')); await q.waitForTimeout(250); const s1 = await st(q); await q.evaluate(() => thSet('dark')); await q.waitForTimeout(250); const s2 = await st(q);
+  ok('переключение туда и обратно без перезагрузки не оставляет следов: тёмная снова #0F1116', s1.glass && !s2.glass && s2.bg1 === '#0F1116' && s2.r === '12px', [s1.glass, s2]); await q.evaluate(() => thSet('glass')); await q.close();
+
+  console.log('[2] все разделы, вкладки проекта и окна');
+  await p.evaluate(() => thSet('glass'));
+  const bad = { text: [], islands: [], caps: [], grid: [], side: [] };
+  const look = async (n, sec) => { const a = await p.evaluate(auditDom, {}); a.text.filter(x => x.ratio < 4.2).forEach(x => bad.text.push(n + ' ' + x.ratio + ' ' + x.el.split(' > ').pop() + ' «' + x.text + '»'));
+    const r = await p.evaluate(sec => { const vis = e => { const q = e.getBoundingClientRect(); return q.width > 24 && q.height > 8 && q.bottom > 0 && q.top < innerHeight; }, o = { isl: [], caps: [] };
+      document.querySelectorAll('#content-ag *, .ov.on .modal *').forEach(e => { if (!vis(e) || e.closest('.cp-scroll,.pjh-tile,svg')) return; const s = getComputedStyle(e), m = s.backgroundColor.match(/[\d.]+/g).map(Number), al = m.length > 3 ? m[3] : 1;
+        if (/^rgb/.test(s.backgroundColor) && al > .8 && m[0] + m[1] + m[2] < 100 && !(m[0] === 27 && m[1] === 36)) o.isl.push(e.className);
+        if (s.textTransform === 'uppercase' && [...e.childNodes].some(t => t.nodeType === 3 && /[а-яa-z]{4}/.test(t.nodeValue))) o.caps.push(String(e.className) + ' «' + e.textContent.trim().slice(0, 20) + '»'); });
+      if (sec) { const c = document.getElementById('content-ag'), f = [...c.children].find(x => x.offsetHeight > 0), cr = c.getBoundingClientRect(); o.grid = [getComputedStyle(c).paddingLeft, document.querySelector('#app-ag .topbar2').offsetHeight, document.documentElement.scrollWidth - innerWidth]; } return o; }, sec);
+    r.isl.forEach(x => bad.islands.push(n + ' ' + x)); r.caps.forEach(x => bad.caps.push(n + ' ' + x)); return r.grid; };
+  const mods = await p.evaluate(() => Object.keys(AG_MODULES)), G2 = {};
+  for (const m of mods) { await p.evaluate(m => agNav(m), m); await p.waitForTimeout(450); G2[m] = await look('раздел ' + m, true); }
+  await p.evaluate(() => agNav('finance')); await p.waitForTimeout(500);
+  for (const t of await p.evaluate(() => [...document.querySelectorAll('#app-ag [role="tab"]')].map(x => x.id))) { await p.evaluate(id => document.getElementById(id).click(), t); await p.waitForTimeout(350); await look('финансы ' + t); }
+  await p.evaluate(() => { agNav('projects'); openProject(0); }); await p.waitForTimeout(700);
+  for (const t of await p.evaluate(() => [...document.querySelectorAll('[onclick^="pdTab("]')].map(x => x.getAttribute('onclick')))) { await p.evaluate(js => (0, eval)(js), t); await p.waitForTimeout(400); await look('проект ' + t); }
+  const close = () => p.evaluate(() => { try { pd2Close(); } catch (e) {} document.querySelectorAll('.ov.on').forEach(o => o.classList.remove('on')); });
+  const solid = {}; await close();
+  for (const f of ['_clk3Open', 'openNewProject', 'openTemplatesSettings', 'cmdkOpen', 'myProfileOpen', 'opTwOpen', 'finAccOpen', 'finLogOpen', 'finNextOpen', 'openTeamCompose', 'tgTeamModal']) {
+    await p.evaluate(() => agNav('projects')); await p.waitForTimeout(200); await p.evaluate(async f => { try { await window[f](); } catch (e) {} }, f); await p.waitForTimeout(550); await look('окно ' + f);
+    solid[f] = await p.evaluate(() => { const m = [...document.querySelectorAll('.ov.on .modal, .ov.on .cmdk-box, #ov-fin.on')].filter(e => e.offsetWidth).map(e => { const v = getComputedStyle(e).backgroundColor.match(/[\d.]+/g).map(Number); return v.length > 3 ? v[3] : 1; }); return Math.max(0, ...m); }); await close(); }
+  await p.evaluate(() => thMenu(document.getElementById('ag-th-btn'))); solid.menu = await p.evaluate(() => { const v = getComputedStyle(document.getElementById('th-menu')).backgroundColor.match(/[\d.]+/g).map(Number); return v.length > 3 ? v[3] : 1; }); await p.evaluate(() => thMenuClose());
+  ok('сетка прежняя: поля 26 px, шапка 60 px, страница вбок не едет — во всех ' + mods.length + ' разделах', mods.length >= 13 && mods.every(m => G2[m] && G2[m][2] <= 0 && G2[m][1] === 60 && (G2[m][0] === '26px')), G2);
+  ok('нечитаемого текста нет даже там, где свечение ярче всего', !bad.text.length, bad.text.slice(0, 8));
+  ok('тёмных «островов» прежней темы на стекле нет', !bad.islands.length, [...new Set(bad.islands)].slice(0, 8));
+  ok('подписи обычным шрифтом, не заглавными', !bad.caps.length, [...new Set(bad.caps)].slice(0, 8));
+  /* закрытие: гаснет копия окна в теневом слое — она того же вида, а не прежней темы */
+  const gh = await p.evaluate(async () => { opTwOpen(); await new Promise(r => setTimeout(r, 1500)); const m = document.querySelector('#ov-pd2 .modal'), a = getComputedStyle(m).backgroundColor, x = getComputedStyle(m).getPropertyValue('--pl-acc').trim(); pd2Close(); const g = document.querySelector('.mv-ghost'), q = g && g.shadowRoot.querySelector('.modal'); return q ? [a === getComputedStyle(q).backgroundColor, x === getComputedStyle(q).getPropertyValue('--pl-acc').trim(), a, x] : null; });
+  ok('гаснущее окно — тоже в «Стекле»: фон и акцент те же', !!gh && gh[0] && gh[1] && gh[2] === 'rgb(27, 36, 56)' && gh[3] === '#5fe6cb', gh);
+  ok('окна, поиск и список тем плотные — страница сквозь них не читается', Object.keys(solid).length === 12 && Object.values(solid).every(a => a >= .95), solid);
+  const nav = await p.evaluate(() => [...document.querySelectorAll('#app-ag .nav-i .lbl')].filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)); ok('названия разделов в меню помещаются целиком', !nav.length, nav);
+  await p.close();
+
+  console.log('[3] телефон');
+  const c4 = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Tashkent' }); await c4.route(u => !/^http:\/\/127\.0\.0\.1[:/]/.test(String(u)), r => r.abort());
+  const m = await c4.newPage(); m.on('pageerror', e => errs.push(String(e).slice(0, 160))); await m.goto(URL + '?theme=glass', { waitUntil: 'load' }); await enter(m, { projects: 4, tasks: 2, ops: 20 });
+  const T = {}; for (const s of ['projects', 'planner', 'deadlines', 'calendar', 'kpi']) { await m.evaluate(s => agNav(s), s); await m.waitForTimeout(450); T[s] = await m.evaluate(() => document.documentElement.scrollWidth - innerWidth); }
+  const tb = await m.evaluate(() => { const r = document.getElementById('m-tabbar').getBoundingClientRect(); return [r.left, innerWidth - r.right, Math.round(innerHeight - r.bottom), r.height]; });
+  ok('пять разделов телефона: вбок ничего не вылезает', Object.values(T).every(x => x <= 0), T);
+  ok('панель вкладок парит, как у клиента: по 16 px от краёв и снизу, высота 66 px', tb.join() === '16,16,16,66', tb);
+  await m.evaluate(() => mProfileSheet()); await m.waitForTimeout(400); const pf = await m.evaluate(() => [...document.querySelectorAll('#m-prof [data-th-opt]')].map(x => x.textContent + (x.classList.contains('on') ? '*' : '')));
+  ok('в профиле на телефоне тот же выбор: Тёмная · Светлая · Стекло* · Как в системе', pf.join() === 'Тёмная,Светлая,Стекло*,Как в системе', pf);
+  ok('страницы без ошибок', !errs.length, errs.slice(0, 4));
+  await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

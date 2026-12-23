@@ -16,16 +16,17 @@
   /* ключ 'dt-theme' и цвета строки браузера — те же, что TH_KEY/TH_META в блоке
      «Тема оформления»: менять в двух местах */
   var p='dark', q=null, t;
-  try{ var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark'||v==='auto') p=v; }catch(_e){}
+  try{ var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark'||v==='auto'||v==='glass') p=v; }catch(_e){}
   try{
-    q=/[?&]theme=(light|dark|auto)(?:&|$)/.exec(location.search);
+    q=/[?&]theme=(light|dark|auto|glass)(?:&|$)/.exec(location.search);
     if(q){ p=q[1];
-      var u=location.search.replace(/([?&])theme=(?:light|dark|auto)(&|$)/g,function(_,a,b){return b?a:'';}).replace(/[?&]$/,'');
+      var u=location.search.replace(/([?&])theme=(?:light|dark|auto|glass)(&|$)/g,function(_,a,b){return b?a:'';}).replace(/[?&]$/,'');
       history.replaceState(history.state,'',location.pathname+u+location.hash); }
   }catch(_e){}
   if(q){ try{ localStorage.setItem('dt-theme',p); }catch(_e){} }   /* хранилище запрещено — тема всё равно включится на этот заход */
-  t=p==='auto'?((window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'):p;
+  t=p==='auto'?((window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'):p==='light'?p:'dark';
   document.documentElement.setAttribute('data-theme',t);
+  if(p==='glass') document.documentElement.setAttribute('data-skin','glass');   /* «Стекло» — тёмная основа плюс вид стекла в кабинете агентства */
   var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',t==='light'?'#F5F4F0':'#0A0B0D');
   var sb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'); if(sb) sb.setAttribute('content',t==='light'?'default':'black-translucent');
 })();
@@ -261,7 +262,7 @@ html[data-theme="light"] .th-btn .th-moon{display:block}
 @media (max-width:1360px){ #ag-fs-lbl{display:none} #app-ag .topbar2 #ag-fs-btn{width:36px;padding:0;justify-content:center} }
 /* Выбор в профиле: три карточки с миниатюрой темы. Миниатюры нарисованы
    литералами нарочно — это картинка каждой темы, а не цвета текущей. */
-.th-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.th-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .th-opt{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:10px 10px 12px;border-radius:var(--r-lg);border:1px solid var(--line-2);
   background:var(--bg-1);color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:var(--tr-soft)}
 .th-opt:hover{border-color:var(--accent-line)}
@@ -275,9 +276,17 @@ html[data-theme="light"] .th-btn .th-moon{display:block}
 .th-pv-light i:nth-child(3){position:absolute;left:34%;top:16px;width:30%;height:6px;background:#076A5A}
 .th-pv-auto{background:linear-gradient(115deg,#F5F4F0 50%,#0A0B0D 50%)}
 .th-pv-auto i{background:rgba(127,127,127,.22)} .th-pv-auto i:nth-child(3){position:absolute;left:34%;top:16px;width:30%;height:6px;background:#0A8F7A}
+.th-pv-glass{background:radial-gradient(70% 90% at 95% 0,#0a5547,transparent),radial-gradient(70% 100% at 15% 90%,#26408f,transparent),#070a12} .th-pv-glass i{background:rgba(255,255,255,.12)} .th-pv-glass i:nth-child(2){background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.th-pv-glass i:nth-child(3){position:absolute;left:34%;top:16px;width:30%;height:6px;background:#5fe6cb}
 @media (max-width:560px){.th-opts{grid-template-columns:1fr}.th-pv{height:56px}}
-/* В листе профиля на телефоне — тот же выбор переключателем в три положения. */
-.m-prof-th{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin:14px 0 6px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line)}
+/* Список тем у кнопки в шапке кабинета агентства */
+.th-menu{position:fixed;z-index:140;display:grid;gap:4px;width:232px;padding:8px;border-radius:var(--r-lg);border:1px solid var(--line-2);background:var(--th-menu,var(--bg-1));box-shadow:var(--sh-3);animation:thMenuIn .16s var(--ease-out)}
+.th-menu button{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 10px 6px 6px;border:0;border-radius:var(--r-md);background:none;color:var(--txt-2);font:500 var(--fs-3) var(--font);text-align:left;cursor:pointer}
+.th-menu button:hover{background:var(--bg-2);color:var(--txt)} .th-menu button.on{background:var(--accent-dim);color:var(--txt)} .th-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.th-menu .th-pv{flex:none;width:60px;height:40px;padding:4px;gap:3px} .th-menu .th-pv i:nth-child(3){top:9px;height:4px} .th-menu b{font-weight:inherit}
+@keyframes thMenuIn{from{opacity:0;transform:translateY(-6px)}} @media (prefers-reduced-motion:reduce){.th-menu{animation:none}}
+/* В листе профиля на телефоне — тот же выбор, две кнопки в ряд. */
+.m-prof-th{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:14px 0 6px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line)}
 .m-prof-th button{min-height:40px;border:0;border-radius:var(--r-sm);background:none;color:var(--txt-2);font:500 var(--fs-2) var(--font);cursor:pointer}
 .m-prof-th button.on{background:var(--bg-1);color:var(--txt);font-weight:600;box-shadow:var(--sh-1)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -18231,7 +18240,7 @@ body.m-lock{overflow:hidden}
    меняются вместе с разделами. Фон с цветными пятнами неподвижен и уже размыт, так что
    карточкам хватает прозрачной заливки: настоящее размытие — только у панелей поверх текста. */
 #clm-id,#clm-t{display:none}
-body:is(.m-cl,.d-cl){
+body:is(.m-cl,.d-cl,.ag-cl){
   --bg:#070a12; --bg-1:rgba(255,255,255,.085); --bg-2:rgba(255,255,255,.09); --bg-3:rgba(255,255,255,.15);
   --line:rgba(255,255,255,.12); --line-2:rgba(255,255,255,.17);
   --txt:#f3f6fc; --txt-1:#f3f6fc; --txt-2:#e2e8f4; --txt-3:#d5dcec;
@@ -18784,7 +18793,7 @@ body.d-cl{
   --clm-r:24px; --clm-rb:18px; --clm-rs:14px; --cl-gap:14px; --cl-tile:16px;
 }
 body.m-cl{--cl-gap:12px;--cl-tile:16px}
-body:is(.m-cl,.d-cl){--cl-well:rgba(255,255,255,.06);--cl-ease:cubic-bezier(.22,1,.36,1)}
+body:is(.m-cl,.d-cl,.ag-cl){--cl-well:rgba(255,255,255,.06);--cl-ease:cubic-bezier(.22,1,.36,1)}
 html[data-theme="light"] body:is(.m-cl,.d-cl){--cl-well:rgba(15,31,40,.05)}
 
 /* ── плитка показателя: общая для всех разделов ── */
@@ -19526,6 +19535,112 @@ body.m-cl #m-tabbar .m-tab.on{background:none}
   body.d-cl :is(#app,#app-cl) .nav .cl-pill,body.m-cl #m-tabbar::before,body:is(.m-cl,.d-cl) :is(.cl-rep-row,.crep,.cdoc){transition:none !important}
 }
 html.fx-lite .cl-enter :is(.kpi .v,.rm-v,.crep-stats .v,.smm-strip .v,.cdoc-stat b,.cl-track-pct,.bpass-fact-v){animation:none}
+/* ═══ Кабинет агентства · «Стекло» ═══
+   Третья тема (html[data-skin="glass"]); класс ag-cl на body ставит sync(). Цвета — те же токены, что у кабинетов клиента и
+   администратора (общий блок body:is(.m-cl,.d-cl,.ag-cl)). Тёмная и светлая темы этот блок не трогает: всё — под body.ag-cl.
+   Полупрозрачная карточка лежит на живом фоне; всё, что поверх текста (окна, списки, закреплённые шапки), — на плотной подложке. */
+body.ag-cl{
+  --panel:var(--bg-1); --panel-2:var(--bg-2); --panel-3:var(--bg-3); --bg-side:#131b2c; --bg-0:#070a12; --bg-4:rgba(255,255,255,.2);
+  --gl-bar:16 23 38; --gl-card:27 36 56; --gl-hi:38 49 74; --gl-lo:27 36 56; --gl-well:18 25 41; --gl-acc:20 58 66; --gl-k:1; --scrim-rgb:4 7 15;
+  --r-xs:8px; --r-sm:12px; --r-md:16px; --r-lg:22px; --r:22px; --fs-1:13px; --fs-2:14px; --fs-3:14.5px;
+  --sh-1:var(--clm-edge); --sh-2:var(--clm-edge),0 24px 50px -34px rgba(0,0,0,.8); --sh-3:var(--clm-edge),0 40px 90px -40px rgba(0,0,0,.85);
+  --tab-nav:#b9c9ec; --tab-act:#e2e8f4; --tip-bg:#2a3652; --tip-txt:#f3f6fc; --th-menu:var(--clm-solid);
+  --neg:#ffb1b6; --neg-rgb:255 163 169; --pos:#8ff0ae; --pos-rgb:143 240 174; --pos-dim:rgba(120,235,160,.16); --clm-o1:#0a4a3f; --clm-o2:#21397f; --clm-o3:#0a5057;
+}
+/* живой фон — неподвижный, под всем кабинетом */
+body.ag-cl::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(760px 620px at 92% -6%,var(--clm-o1),transparent 76%),radial-gradient(680px 640px at 24% 62%,var(--clm-o2),transparent 76%),radial-gradient(640px 560px at 100% 104%,var(--clm-o3),transparent 76%),var(--bg)}
+html:is(:fullscreen,:-webkit-full-screen):has(>body.ag-cl){background:none}
+body.ag-cl #app-ag,body.ag-cl #app-ag .main{background:none}
+
+/* боковое меню — парящая стеклянная панель */
+@media(min-width:769px){
+  body.ag-cl #app-ag .side{padding:14px 0 14px 14px;background:none;border:0;isolation:isolate;-webkit-backdrop-filter:none;backdrop-filter:none}
+  body.ag-cl #app-ag .side::before{content:'';position:absolute;inset:14px 0 14px 14px;z-index:-1;border-radius:28px;background:var(--bg-1);box-shadow:var(--clm-edge),0 24px 60px -40px rgba(0,0,0,.7)}
+  body.ag-cl #app-ag .topbar2{padding:0 26px;background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+body.ag-cl #app-ag .side-badge-r .av{border-radius:14px;background:var(--accent);box-shadow:none}
+body.ag-cl #app-ag .side-badge-r .nm{font-weight:700;letter-spacing:-.01em}
+body.ag-cl #app-ag .side-badge-r .rl,body.ag-cl #app-ag .side-profile .rl{font:400 var(--clm-f1)/1.25 var(--font);letter-spacing:0;text-transform:none}
+body.ag-cl #app-ag :is(.nav-gh,.side-quick-h){font:500 12.5px/1.3 var(--font) !important;letter-spacing:0 !important;text-transform:none !important;color:var(--txt-3) !important}
+body.ag-cl #app-ag :is(.nav-gh,.side-quick-h) i,body.ag-cl #app-ag :is(.nav-gh,.side-quick-h)::after{display:none}
+body.ag-cl #app-ag .nav-i{border-radius:14px;color:var(--txt-2)} body.ag-cl #app-ag .nav-i svg{color:var(--txt-3)}
+body.ag-cl #app-ag .nav-i.on{color:var(--txt)} body.ag-cl #app-ag .nav-i.on svg{color:var(--accent)}
+body.ag-cl #app-ag .nav-thumb{border-radius:14px;background:var(--bg-3);box-shadow:var(--clm-edge)}
+body.ag-cl #app-ag .nav-i:not(.on):hover{background:var(--cl-well) !important;transform:none}
+body.ag-cl #app-ag .nav-i .ct{background:var(--cl-well);box-shadow:none;font:600 12px/1.3 var(--font)}
+body.ag-cl #app-ag :is(.metrics-rail,.side-foot,.side-top){border-color:var(--line)}
+body.ag-cl #app-ag .clockw{border:0;border-radius:18px;background:var(--cl-well);box-shadow:none} body.ag-cl #app-ag .clockw:hover{background:var(--bg-2)} body.ag-cl #app-ag .clockw::before{content:none}
+body.ag-cl #app-ag .clockw-ic{border:0;border-radius:10px} body.ag-cl #app-ag .clockw-foot{font-size:11.5px}
+body.ag-cl #app-ag .side-profile,body.ag-cl #app-ag .side-profile:hover{border:0;border-radius:18px;background:var(--cl-well);box-shadow:none}
+body.ag-cl #app-ag .side-profile .av{border-radius:12px}
+body.ag-cl #app-ag .side-toggle{border:0;border-radius:10px;background:var(--bg-3)}
+
+/* шапка: стеклянные кнопки */
+body.ag-cl #app-ag .topbar2 :is(.tb-search,.u-chip){height:42px;border-radius:21px;padding:0 16px;background:var(--bg-1);box-shadow:var(--clm-edge);color:var(--txt)}
+body.ag-cl #app-ag .topbar2 .u-chip{padding:0 16px 0 9px} body.ag-cl #app-ag .topbar2 .u-chip [id$="uchip-av"]{border-radius:50%}
+body.ag-cl #app-ag .topbar2 :is(.th-btn,.ntf-bell){width:42px;padding:0}
+body.ag-cl #app-ag .topbar2 :is(.tb-search,.u-chip)::before,body.ag-cl #app-ag .topbar2 :is(.tb-search,.u-chip)::after{content:none}
+body.ag-cl #app-ag .topbar2 :is(.tb-search,.u-chip):hover{background:var(--bg-3);transform:none;box-shadow:var(--clm-edge)}
+body.ag-cl #app-ag .topbar2 .tb-search kbd{border-radius:8px;background:var(--cl-well)}
+
+/* карточки, кнопки, поля */
+body.ag-cl .card{border:0;border-radius:var(--clm-r);background:var(--bg-1);box-shadow:var(--clm-edge)} body.ag-cl .card:hover{transform:none;box-shadow:var(--clm-edge)}
+body.ag-cl :is(.btn-add,.btn-primary){border-radius:16px;box-shadow:none} body.ag-cl :is(.btn-add,.btn-primary):hover{filter:brightness(1.07);box-shadow:none}
+body.ag-cl .btn-ghost{border:0;border-radius:16px;background:var(--bg-3);color:var(--txt)}
+
+/* окна, списки, подсказки: плотная подложка, внутри — те же стеклянные плитки */
+body.ag-cl .ov .modal{border:0;border-radius:var(--clm-r);background:var(--clm-solid);box-shadow:var(--clm-edge),0 40px 90px -40px rgba(0,0,0,.8)}
+body.ag-cl #cmdk .cmdk-box{border:0;border-radius:24px;background:var(--clm-solid) !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;box-shadow:var(--clm-edge),0 40px 90px -40px rgba(0,0,0,.8)}
+body.ag-cl :is(.drawer,.m-more-panel,.m-psheet-panel,.m-prof-panel){background:var(--clm-solid)}
+/* список, меню, подсказка поверх страницы */
+body.ag-cl :is(.kpi3-rowdd-menu,.pm2-dp,.pk-fpop,.cdd-menu,.dp-pop,.sched-filt-dd,.dd-menu,.smm-dd-menu,.bf-typop,.bfc-csel-pop,.svc-sel-pop,.lbx-menu,.smm-csel-pop,.op-wrap .op-pop,#ov-pd2 .op-au-menu,.op-cm-layer .op-cm,.op-wrap .op-st-tip,.kpi3-dp-pop,.cp-tplpick-banner,.cp-pop,.cp-cm-hover,.cp-autoc,#ov-pd2 .op-cw-stl,#ov-pd2 .op-dw-pal,.op-atoast,.brk .tip,.bcol .ctip,.kt-undo,.ddx-menu,.ntf-panel,.kt-pan,.toast,#cyc-tip,.gr-tip){background:var(--clm-solid);border:0;box-shadow:var(--clm-edge),0 30px 70px -30px rgba(0,0,0,.75)}
+body.ag-cl :is(.kpi3-rowdd-menu,.pm2-dp,.pk-fpop,.cdd-menu,.dp-pop,.sched-filt-dd,.dd-menu,.smm-dd-menu,.bf-typop,.bfc-csel-pop,.svc-sel-pop,.lbx-menu,.smm-csel-pop,.op-wrap .op-pop,#ov-pd2 .op-au-menu,.op-cm-layer .op-cm,.kpi3-dp-pop,.cp-pop,.cp-autoc,.ddx-menu){border-radius:18px}
+body.ag-cl :is(.tb-adv,.op-wrap .op-qp){background:var(--clm-solid)}
+/* закреплённые шапки и столбцы: стекло с размытием вместо закрашенной полосы */
+body.ag-cl :is(.kpi-bar,.kpi-blocks,.pev-day-h,.pnl-table thead th,.pnl-foot td,.pdt-th,.fnx-logfull .fnx-lf,.lbx-mx th:first-child,.lbx-mx td:first-child,.cyc-tsc thead th,.kpi-table thead th,#stpl-body.stpl-split .stpl-col-top,#stpl-body.stpl-split .stpl-col-rtop,#stpl-body.stpl-split .stpl-col-r .stpl-stage-acts,#ov-pd2 .modal.npw .svc-head,#ov-pd2 .dsr-tools){background:rgba(20,28,46,.5);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+/* поля и вложенные плитки: светлый колодец вместо цвета страницы */
+body.ag-cl :is(.modal.pfin .pf-pl,.fld input,.fld select,.fld textarea,.swatches,.prj-scope-list,.pm-toggle,#ov-emp .empw-card,#ov-emp .empw-prjq input,#ov-pd2 .npw-card,#ov-pd2 .modal.npw #svc-list,#ov-pd2 .modal.npw .np-st-i,#ov-pd2 .modal.npw .npw-vis-r,#ov-pd2 .modal.npw textarea,#ov-pd2 .stpl-tsel,#ov-pd2 .modal.npw-tpl .stpl-item,#ov-pd2 .modal.npw-tpl .stpl-svc-row,#ov-pd2 .tpl-search input,#ov-pd2 .tplw-row,#ov-pd2 .modal.npw-tpl .tpl-newst input,#ov-pd2 .modal.npw-tpl .tpl-ed-g :is(input,select),#ov-pd2 .modal.npw-tpl .tpl-rn input,.dr-stats .st,.pstat,.dl-date,.dept-stats .st,.perm-grid,.tl-bn-pv,.dinp,.set-inp,.agmod .agmod-r,.tc-row,.stpl-add input,.stpl-stage input,.stpl-tform .fld input,.smm-in input,.smm-rates input,.smm-mc-sub .cell input,.smm-reels input,.smm-paste,.pf-h-num input,.pf-h-other input,.pf-h-note input,.pdt-tile,.pdt-kinds,.pdt-tbl,.cp-newopt input,.cp-fsearch,.cp-filt .lk button,.pd-task,#ov-pd2 .op-ps-col,#ov-pd2 .op-tw-side,.bf-ans-pdf,.bpass-meta-chip,.bpass-edit,.bpass-facts,.bpass-toc,.bpass-c,.st-seg button,.dp-trigger,.cyc-it,.mat-box,.rv-kpi,.rv-chart,.tf-lbl,.pe-pct,.pt-note,.pt-cnt,.pt-act button,.ads-drop,.ads-in,.ab-sel,.ab-inp,.kpi-tblwrap,.kpi-tgt-input,.kpi3-rpm-textarea){background:var(--cl-well)}
+body.ag-cl :is(#ov-pd2 .modal.npw .npw-vis-r.on){background:var(--accent-dim)}
+body.ag-cl .dlx-pav{background:var(--bg-3)}
+body.ag-cl .mk-wrap{background:none}
+body.ag-cl :is(.mk-qhead,.bf-addbar){background:none;-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px)}
+/* карточка проекта, доска, отчёт во весь экран — тот же живой фон */
+body.ag-cl #ov-proj{--clm-o1:#093f36;--clm-o2:#1b2f6b;--clm-o3:#09454b} body.ag-cl #ov-proj .modal{background:none}
+body.ag-cl :is(#ov-proj,#ov-smm,#ov-lb,#app-ag.ag-fs,.pd-bdwrap:fullscreen){background:radial-gradient(760px 620px at 92% -6%,var(--clm-o1),transparent 76%),radial-gradient(680px 640px at 24% 62%,var(--clm-o2),transparent 76%),radial-gradient(640px 560px at 100% 104%,var(--clm-o3),transparent 76%),var(--bg)}
+body.ag-cl #app-ag.ag-fs .main{background:none} body.ag-cl #ov-proj .modal{border-radius:0;box-shadow:none}
+/* таблица контент-плана листается в обе стороны: внутри — плотные тона той же гаммы */
+body.ag-cl .cp-scroll{--bg:#111a2d;--bg-1:#17213a;--bg-2:#1d2943;--bg-3:#2a3856;--panel:#17213a;border-radius:var(--r-lg)}
+/* мелкие подписи: обычным шрифтом, как в кабинетах клиента и администратора, а не заглавными вразрядку */
+body.ag-cl :is(.ov-hero-eyebrow,.ov-hero-cell .l,.ov-quick-item .l,.eyebrow,.side-badge .rl,.nav-h,.nav-i .soon,.topbar2 .pg,.pnl-tot-i span,.pnl-th,.pf-fx-l,.pf-amt-suf,.modal.pfin .pf-sec-t label,.pf-sec-hint,.fce-head,.smm-tab-sub,.smm-cmp-eyebrow,.smm-cmp-l,.smm-cmp-foot,.smm-rep-badge,.smm-rep-m-l,.kpi .l,thead th,.badge,.plan,.fld label,.emp-sec-h,.prj-scope-st,#ov-emp .empw-prev-l,#ov-emp .empw-sec-h,#ov-emp .empw-card-l,#ov-emp .empw-presets-l,#ov-emp .perm-gh,#ov-pd2 .npw-money .l,#ov-pd2 .npw-tot-l,#ov-pd2 .npw-sec-h,#ov-pd2 .npw-ct-d span,#ov-pd2 .npw-sub,#ov-pd2 .stpl-cp-h,#ov-pd2 .modal.npw-tpl .tpl-ed-g label,#ov-pd2 .tpl-grp,.dsr-tile-k,#ov-pd2 .dsr-sh-t .k,.dr-sec .sh,.dr-stats .st .l,.metric .l,.clkm-daypct .l,.clkm-dow,.clkm-chip,.clkm-today-h .t,.clkm-today-tag,.clkm-cal-h,.clkm-wd,.sched-wk-hero-wn,.sched-wk-stat .l,.sched-col-h .wd,.sched-mwd,.sched-daytile em,.sched-drow .kd,.sched-kbadge,.sched-det-r .vv .lb,.sched-form-b .fld label,.sch-sw em,.sch-tsub,.sch-wd,.sch-tcap,.sch-mact button,.sch-attitem .as,.avail-name-col,.avail-name .nm .st,.sav-header-sub,.sav-stat span,.sav-tbl-name,.sav-p-status,.tagx,.pstat .l,.dl-group-h,.dl-date .m,.team-tab,.arch-tag,.dept-name,.dts-axl,.dept-stats .st .l,.wl-summary .s .l,.wlx-kicker,.wlx-s .l,.wlxq-proj,.wlx-tbl thead th,.ti-bar .ti-lbl,.ti-tbl thead th,.perm-head span,.perm-presets-l,.perm-colall,.kb-stat .s .l,.kb-mi .ty-badge,.tc-gd-lvl,.tool-add,.clu-in i,.clap-stg,.smm-strip .m .l,.crep-badge,.crep-stats .st .l,.rep-group-h,.price-card .pl-name,.price-card .pop-rib,.agmod .agmod-s,.tc-sec-h,.stpl-sec-h,.stpl-per,.stpl-col-h,.stpl-stages-h,.stpl-tform .fld label,.smm-badge,.smm-sec-h .auto-badge,.smm-in label,.smm-rates th,.smm-es-h .tt,.smm-fc label,.smm-sub-h,.smm-fc label .smm-fc-badge,.smm-mc-top .smm-mc-auto,.smm-mc-sub .cell label,.smm-es-note,.smm-rtag,.smm-ftag,.smm-fdef,.smm-rubr .rnm,.smm-rubr .rauto,.smm-es-h .rauto,.smm-mod-drop .t2,.smm-mod-l,.smm-reels th,.smm-hero .hs .l,.smm-strip2 .c .l,.mc-label,.rl-sub,.rl-head-l,.rl-m-l,.rb-badge,.rb-er-l,.rb-share-l,.rb-c-l,.cn-tag,.rp-eyebrow,.rp-nm,.lb-cur,.lbx-ey,.lbx-mh,.lbx-kpi .l,.lbx-h2,.lbx-pn .cur,.lbx-mx th,.lbx-mx .avg td:first-child,.lb-ophead,.lb-opv,.pd-id .ds,.pdt-tile-l,.pdt-th,.pdt-st,.bth-lbl,.pd-tab,.pd-tabact .pd-chip,.pkrv-sep,.pkcl-fld label,.pkcl-lbl,.tskm-eyebrow,.tskm-pl,.tskm .fld>label,.apph-rd,.pdui-grp-h .t,.cp-head,.cp-pubpop-eyebrow,.cp-fmenu-h,.cp-cpal-h,.cp-func-t-sub,.cp-func-sec,.cp-popi.cp-popi-hdr,.cp-cf-t-sub,.cp-cf-sec,.cp-cf-lb,.cp-cm-msg-role,.cp-cm-editor-role,.cp-cm-panel-t-sub,.cp-sbar-lb,.cp-mpick-eyebrow,.cp-bkpop-h,.cp-aprpop-h,.dtld p,.cp-addmenu-h,.cp-pop .ttl,.cp-plane-l,.cp-tple-l,.cpm-label,.clcp-prog-l,.clcp-pub-ti,.ptm-frozen,.cp-lnk,.cp-lkm-l,.pdl-kpi .l,.pdl-ghead,.intg-sc .k,.intg-panel-h,.intg-badge,.intg-mi .l,.pdoc-vis,.cpdoc-t .k,.cdoc-stat span,.cdoc-sec span,.cdoc-kind,.cdocv-t .k,.pd-bigsub,.pd-seglbl,.pd-stat .l,.pd-sec-h .t,.pd-st-status,.pd-edit,.pd-tc,.pd-tasks-h,.cyc-lh-t,.pk-zen-sub,.mk-tab,.mk-grp-t,.mk-tile-l,.mk-block-t,.mk-qc-s b,.mkg-nav-s,.mkg-note b,.mkg-fm-w,.mkg-fig-h,.mkg-res dt,.mkg-t th,.pks-hd p,.pks-sec-h h3,.pks-card-k,.pks-tk,.pks-b th,.pks-t th,.pk-col-h,#ov-pd2 .op-au-mgl,.op-wrap .op-grp,.op-wrap .op-st-k,#ov-pd2 .op-ps .op-st-k,.pk-tlabel,.pk-mx .l,.tg-bh,.sched-manual-t,.pt-team-lbl,.pt-team-name,.np-team-dept,.np-team-deptn,.np-ct-d span,.pt-blk-lbl,.bf-add-lbl,.bf2-frame-h,.bf-grid-lbl,.bxtime-lbl span,.bf-addbar-lbl,.bf-tymenu-g,.bfc-side-h,.bfc-sec,.bpass-eyebrow,.bpass-lbl,.bpass-fact-l,.bpass-toc-h,.cm-renew-h,.dp-dow span,.tp-stl,.tp-eyebrow,.fnx-prj-hd,.fnw-r,.cyc-it .md .l,.rv-kpi .l,.rv-chart .ch,.rv-insight .h,.cmdk-g,.cmdk-kind,.fc-title span,.fc-l,.dl-insight .nums .k,.dlx-date .mo,.dlx-type,.dlx-bt .l2,.pt-lead-r,.pt-pipe-h,.pt-gauge-l,.ptm .l,.px-ov-fchip,.px-ov-l,.px-ov-ctx-mm .mm-i b,.ue-hero .l,.es-eyebrow,.es-ch,.ct-sec-h,.ct-pp-rl,.ct-row-l,.ct-fld label,.ct-pers-ed-h,.pjh-ctb .k,.pjh-pill-s,.pjh-tag,.pjh-k,.pjh-prog-l .pjh-prog-k,.pjh-lbl,.pjh-tg,.tcx-axl,.lbx .lbn-h2,.lbn-hero .nm .eb,.lbn-hero .lbn-sm .k,.lbn-ctx .c .k,.lbn-rk .pn .cur,.lbn-mx th,.lbn-mx .avg .lbl,.pjh-smm-eb,.pjh-smm-cfg,.smb-cap,.smb-box h5,.pjd-tr.h,.pjh-mblk .mk,.pjq-stc .k,.pjq-gh,.pjq-rd small,.pjq-tag,.pjh-smm-hd .eyebrow,.pjh-smm-k .kk,.act-x-t .act-type,.pdui-staff-h .st,.pdui-scg .cap,.smm1-hero-top .k,.smm1-cell .top .k,.ads-tile-l,.ads-chart-h,.ads-block-h,.ads-r-hd,.ads-map-r>span i,.ads-prev-h,.ads-prev-g dt,.pm2-me-h,.pm2-fld > span,.pm2-dp-wd span,.pm2-me-lbl,.ag-cp-l,.ag-cp-inp-lbl,.pm2-plan-ey,.pm2-plan-nm,.pm3-c .k .lbl,.pdu2-lb .c,.pdu2-quick .cap,.pdu2-band .nm,.pdu2-pv-c,.pjq-lens .cap,.pjq-rb .k,.clk3-d .w,.clk3-day .k,.clk3-cal-h .t,.clk3-wd,.clk3-h .t,.clk3-r .tag,.clk3-day-h,.hk-ct,.ntf-st span,.ntf-sp-l,.ntf-water span,.ntf-day span,.ntf-grp-c .gl,.ntf-grp b,.ntf-sp.none,.ntf-c .t,.ntf-c .rl .r i,.ntf-cta,.ntf-sect,.ntf-semi span,.fnx-h-pl,.fnx-h-l,.fnx-a-nm,.fnx-a-tag,.fnx-a-f .res,.fnx-a-f .arch,.fnx-add,.fnx-sep span,.fnx-pl-l,.fnx-pr.hd,.fnx-pr-tag,.pf-fact span,.fnx-fc.hd,.fst-mon .lbl,.fst-c .l,.fst-more>summary,.fcat.hd,.fdi-c .l,.fcmp.hd,.fcmp.grp,.fnx-eco-dots span,.fnx-eco-h,.fnx-nx-h,.fnx-nx-c,.fnx-pt .l,.fnx-fc.tot .fnx-fc-p,.fn2-eb,.fn2-lb,.fn2-m span,.fn2-tb th,.fn2-envh,.fbr-r.hd,.fnx-ow-rl,.fnx-ow-g span,.fnx-ow-s span,.fnx-ow-x button,.fnx-add.ow,.fnx-fl,.fnx-sg-w,.fnx-sg-d,.fn2 .fnv-pass-k,.fn2 .fnv-pass-holo span,.fn2 .fnv-pass-f span,.side.side-v2 .side-badge-r .rl,.side.side-v2 .side-quick-h,.side.side-v2 .nav-gh,.side.side-v2 .side-profile .rl,.tt-t thead th,.tt-h,.ga-hr,.ga-cap,.m-more-gh,.pjm-mi span,.m-ps-sec,.m-ps-stage .s,#content-ag .ovc-dlabel,p,.clkm-ring-lbl,.sched-col-h .today-lb,.sched-chip-now,.sched-chip-kind,.sched-chip.allday .sched-chip-tm,.tc-gd-kick,.tcx-eqb .eql,.smb-tag,.smb-k,.smb-off,.ntf-solve span,.ntf-c .mt .sg,.ntf-kpi-h,[class^="cfx-"],[style*="text-transform:uppercase"]){text-transform:none !important;letter-spacing:0 !important;font-family:var(--font) !important}
+body.ag-cl :is(.ov-hero-eyebrow,.ov-hero-cell .l,.ov-quick-item .l,.eyebrow,.side-badge .rl,.nav-h,.nav-i .soon,.topbar2 .pg,.pnl-tot-i span,.pnl-th,.pf-fx-l,.pf-amt-suf,.modal.pfin .pf-sec-t label,.pf-sec-hint,.fce-head,.smm-tab-sub,.smm-cmp-eyebrow,.smm-cmp-l,.smm-cmp-foot,.smm-rep-badge,.smm-rep-m-l,.kpi .l,thead th,.badge,.plan,.fld label,.emp-sec-h,.prj-scope-st,#ov-emp .empw-prev-l,#ov-emp .empw-sec-h,#ov-emp .empw-card-l,#ov-emp .empw-presets-l,#ov-emp .perm-gh,#ov-pd2 .npw-money .l,#ov-pd2 .npw-tot-l,#ov-pd2 .npw-sec-h,#ov-pd2 .npw-ct-d span,#ov-pd2 .npw-sub,#ov-pd2 .stpl-cp-h,#ov-pd2 .modal.npw-tpl .tpl-ed-g label,#ov-pd2 .tpl-grp,.dsr-tile-k,#ov-pd2 .dsr-sh-t .k,.dr-sec .sh,.dr-stats .st .l,.metric .l,.clkm-daypct .l,.clkm-dow,.clkm-chip,.clkm-today-h .t,.clkm-today-tag,.clkm-cal-h,.clkm-wd,.sched-wk-hero-wn,.sched-wk-stat .l,.sched-col-h .wd,.sched-mwd,.sched-daytile em,.sched-drow .kd,.sched-kbadge,.sched-det-r .vv .lb,.sched-form-b .fld label,.sch-sw em,.sch-tsub,.sch-wd,.sch-tcap,.sch-mact button,.sch-attitem .as,.avail-name-col,.avail-name .nm .st,.sav-header-sub,.sav-stat span,.sav-tbl-name,.sav-p-status,.tagx,.pstat .l,.dl-group-h,.dl-date .m,.team-tab,.arch-tag,.dept-name,.dts-axl,.dept-stats .st .l,.wl-summary .s .l,.wlx-kicker,.wlx-s .l,.wlxq-proj,.wlx-tbl thead th,.ti-bar .ti-lbl,.ti-tbl thead th,.perm-head span,.perm-presets-l,.perm-colall,.kb-stat .s .l,.kb-mi .ty-badge,.tc-gd-lvl,.tool-add,.clu-in i,.clap-stg,.smm-strip .m .l,.crep-badge,.crep-stats .st .l,.rep-group-h,.price-card .pl-name,.price-card .pop-rib,.agmod .agmod-s,.tc-sec-h,.stpl-sec-h,.stpl-per,.stpl-col-h,.stpl-stages-h,.stpl-tform .fld label,.smm-badge,.smm-sec-h .auto-badge,.smm-in label,.smm-rates th,.smm-es-h .tt,.smm-fc label,.smm-sub-h,.smm-fc label .smm-fc-badge,.smm-mc-top .smm-mc-auto,.smm-mc-sub .cell label,.smm-es-note,.smm-rtag,.smm-ftag,.smm-fdef,.smm-rubr .rnm,.smm-rubr .rauto,.smm-es-h .rauto,.smm-mod-drop .t2,.smm-mod-l,.smm-reels th,.smm-hero .hs .l,.smm-strip2 .c .l,.mc-label,.rl-sub,.rl-head-l,.rl-m-l,.rb-badge,.rb-er-l,.rb-share-l,.rb-c-l,.cn-tag,.rp-eyebrow,.rp-nm,.lb-cur,.lbx-ey,.lbx-mh,.lbx-kpi .l,.lbx-h2,.lbx-pn .cur,.lbx-mx th,.lbx-mx .avg td:first-child,.lb-ophead,.lb-opv,.pd-id .ds,.pdt-tile-l,.pdt-th,.pdt-st,.bth-lbl,.pd-tab,.pd-tabact .pd-chip,.pkrv-sep,.pkcl-fld label,.pkcl-lbl,.tskm-eyebrow,.tskm-pl,.tskm .fld>label,.apph-rd,.pdui-grp-h .t,.cp-head,.cp-pubpop-eyebrow,.cp-fmenu-h,.cp-cpal-h,.cp-func-t-sub,.cp-func-sec,.cp-popi.cp-popi-hdr,.cp-cf-t-sub,.cp-cf-sec,.cp-cf-lb,.cp-cm-msg-role,.cp-cm-editor-role,.cp-cm-panel-t-sub,.cp-sbar-lb,.cp-mpick-eyebrow,.cp-bkpop-h,.cp-aprpop-h,.dtld p,.cp-addmenu-h,.cp-pop .ttl,.cp-plane-l,.cp-tple-l,.cpm-label,.clcp-prog-l,.clcp-pub-ti,.ptm-frozen,.cp-lnk,.cp-lkm-l,.pdl-kpi .l,.pdl-ghead,.intg-sc .k,.intg-panel-h,.intg-badge,.intg-mi .l,.pdoc-vis,.cpdoc-t .k,.cdoc-stat span,.cdoc-sec span,.cdoc-kind,.cdocv-t .k,.pd-bigsub,.pd-seglbl,.pd-stat .l,.pd-sec-h .t,.pd-st-status,.pd-edit,.pd-tc,.pd-tasks-h,.cyc-lh-t,.pk-zen-sub,.mk-tab,.mk-grp-t,.mk-tile-l,.mk-block-t,.mk-qc-s b,.mkg-nav-s,.mkg-note b,.mkg-fm-w,.mkg-fig-h,.mkg-res dt,.mkg-t th,.pks-hd p,.pks-sec-h h3,.pks-card-k,.pks-tk,.pks-b th,.pks-t th,.pk-col-h,#ov-pd2 .op-au-mgl,.op-wrap .op-grp,.op-wrap .op-st-k,#ov-pd2 .op-ps .op-st-k,.pk-tlabel,.pk-mx .l,.tg-bh,.sched-manual-t,.pt-team-lbl,.pt-team-name,.np-team-dept,.np-team-deptn,.np-ct-d span,.pt-blk-lbl,.bf-add-lbl,.bf2-frame-h,.bf-grid-lbl,.bxtime-lbl span,.bf-addbar-lbl,.bf-tymenu-g,.bfc-side-h,.bfc-sec,.bpass-eyebrow,.bpass-lbl,.bpass-fact-l,.bpass-toc-h,.cm-renew-h,.dp-dow span,.tp-stl,.tp-eyebrow,.fnx-prj-hd,.fnw-r,.cyc-it .md .l,.rv-kpi .l,.rv-chart .ch,.rv-insight .h,.cmdk-g,.cmdk-kind,.fc-title span,.fc-l,.dl-insight .nums .k,.dlx-date .mo,.dlx-type,.dlx-bt .l2,.pt-lead-r,.pt-pipe-h,.pt-gauge-l,.ptm .l,.px-ov-fchip,.px-ov-l,.px-ov-ctx-mm .mm-i b,.ue-hero .l,.es-eyebrow,.es-ch,.ct-sec-h,.ct-pp-rl,.ct-row-l,.ct-fld label,.ct-pers-ed-h,.pjh-ctb .k,.pjh-pill-s,.pjh-tag,.pjh-k,.pjh-prog-l .pjh-prog-k,.pjh-lbl,.pjh-tg,.tcx-axl,.lbx .lbn-h2,.lbn-hero .nm .eb,.lbn-hero .lbn-sm .k,.lbn-ctx .c .k,.lbn-rk .pn .cur,.lbn-mx th,.lbn-mx .avg .lbl,.pjh-smm-eb,.pjh-smm-cfg,.smb-cap,.smb-box h5,.pjd-tr.h,.pjh-mblk .mk,.pjq-stc .k,.pjq-gh,.pjq-rd small,.pjq-tag,.pjh-smm-hd .eyebrow,.pjh-smm-k .kk,.act-x-t .act-type,.pdui-staff-h .st,.pdui-scg .cap,.smm1-hero-top .k,.smm1-cell .top .k,.ads-tile-l,.ads-chart-h,.ads-block-h,.ads-r-hd,.ads-map-r>span i,.ads-prev-h,.ads-prev-g dt,.pm2-me-h,.pm2-fld > span,.pm2-dp-wd span,.pm2-me-lbl,.ag-cp-l,.ag-cp-inp-lbl,.pm2-plan-ey,.pm2-plan-nm,.pm3-c .k .lbl,.pdu2-lb .c,.pdu2-quick .cap,.pdu2-band .nm,.pdu2-pv-c,.pjq-lens .cap,.pjq-rb .k,.clk3-d .w,.clk3-day .k,.clk3-cal-h .t,.clk3-wd,.clk3-h .t,.clk3-r .tag,.clk3-day-h,.hk-ct,.ntf-st span,.ntf-sp-l,.ntf-water span,.ntf-day span,.ntf-grp-c .gl,.ntf-grp b,.ntf-sp.none,.ntf-c .t,.ntf-c .rl .r i,.ntf-cta,.ntf-sect,.ntf-semi span,.fnx-h-pl,.fnx-h-l,.fnx-a-nm,.fnx-a-tag,.fnx-a-f .res,.fnx-a-f .arch,.fnx-add,.fnx-sep span,.fnx-pl-l,.fnx-pr.hd,.fnx-pr-tag,.pf-fact span,.fnx-fc.hd,.fst-mon .lbl,.fst-c .l,.fst-more>summary,.fcat.hd,.fdi-c .l,.fcmp.hd,.fcmp.grp,.fnx-eco-dots span,.fnx-eco-h,.fnx-nx-h,.fnx-nx-c,.fnx-pt .l,.fnx-fc.tot .fnx-fc-p,.fn2-eb,.fn2-lb,.fn2-m span,.fn2-tb th,.fn2-envh,.fbr-r.hd,.fnx-ow-rl,.fnx-ow-g span,.fnx-ow-s span,.fnx-ow-x button,.fnx-add.ow,.fnx-fl,.fnx-sg-w,.fnx-sg-d,.fn2 .fnv-pass-k,.fn2 .fnv-pass-holo span,.fn2 .fnv-pass-f span,.side.side-v2 .side-badge-r .rl,.side.side-v2 .side-quick-h,.side.side-v2 .nav-gh,.side.side-v2 .side-profile .rl,.tt-t thead th,.tt-h,.ga-hr,.ga-cap,.m-more-gh,.pjm-mi span,.m-ps-sec,.m-ps-stage .s,#content-ag .ovc-dlabel,p){font-size:12.5px;font-weight:500}
+body.ag-cl :is(.clkm-ring-lbl,.sched-col-h .today-lb,.sched-chip-now,.sched-chip-kind,.sched-chip.allday .sched-chip-tm,.tc-gd-kick,.tcx-eqb .eql,.smb-tag,.smb-k,.smb-off,.ntf-solve span,.ntf-c .mt .sg,.ntf-kpi-h){font-size:11.5px;font-weight:500}
+/* Планёрка: те же приёмы — акцент кабинета вместо «авокадо», карточки и колонки прозрачные */
+body.ag-cl :is(.pl-wrap,#ov-pd2 .pl-set,#ov-pd2 .op-cw-stl,.op-cm-layer,.op-atoast){--pl-acc:#5fe6cb;--pl-ink:#06211b;--pl-org:#ffb38a;--pl-disp:var(--font);--mono:-apple-system,BlinkMacSystemFont,'Geist',system-ui,sans-serif}
+body.ag-cl :is(.op-wrap,#ov-pd2 .op-cw,#ov-pd2 .op-cw-stl,.op-cm-layer,.op-atoast){--op-card:rgba(255,255,255,.1);--op-over:#ffb1b6;--op-proj:#5fe6cb}
+/* полосы плиток: линии-разделители были просветом светлой подложки — на стекле она высветляла всю полосу */
+body.ag-cl :is(.ov-hero-dist,.kpis,.smm-cmp-strip,.dr-stats,.dept-stats,.wl-summary,.wlx-sum,.smm-strip,.smm-hero .hero-stats,.smm-strip2,.smm-mgrid,.lbx-kpis,.pk-strip,.rv-grid,.px-ov,[class~="cfx-plfs"],[class~="cfx-pstiles"],.pjm-track){background:none}
+body.ag-cl .cp{background:none} body.ag-cl .bf-brief-tab.on .bf-brief-qn{color:var(--txt)}
+/* Финансы */
+body.ag-cl :is(.fn2,#ov-fin){--fnv-neg:var(--neg);--fnv-warn:var(--warn);--fnv-glass:rgb(20 28 46 / .96)}
+body.ag-cl .fn2 .fnv-card{border:0;border-radius:var(--clm-r);box-shadow:var(--clm-edge)}
+/* боковое меню: длинные названия помещаются целиком */
+body.ag-cl #app-ag .nav{padding-left:8px;padding-right:8px} body.ag-cl #app-ag .nav-i{gap:10px;padding:9px;font-size:14px} body.ag-cl #app-ag .nav-thumb{left:8px;right:8px}
+body.ag-cl .px-ov-ctx-mm .mm-i b,body.ag-cl .px-ov-ctx-mm{font-size:11.5px} @media(min-width:769px){ body.ag-cl .px-ov-ctx-mm .mm-i{white-space:nowrap} }
+body.ag-cl :is(.svc-head,#content-ag .cr,.ag-pp-card .ag-pp-pr em,.ag-pp-eyebrow,.ag-pp-sec-t,.ag-pp-tag,.ag-rlim-vs,.ag-up-ey,.kpi-hero-eb,.kpi-mset-title,.kpi-ovtile-eb,.kpi-ovtile-vl,.kpi-risk-sev,.kpi-table thead th,.kpi-tgt-base,.kpi3-dd-lbl,.kpi3-dp-dow span,.kpi3-field-l,.kpi3-goals-group-h,.kpi3-goals-sel label,.kpi3-mgroup-t,.kpi3-mopt-cat,.kpi3-pa-group-t,.kpi3-panel-h-t,.kpi3-row-picker-count,.kpi3-rpm-card-lbl,.kpi3-rpm-note-lbl,.kpi3-rpm-path-lbl,.kpi3-rpm-path-legend,.kpi3-rpm-summary-days .l,.kpi3-rpm-summary-lbl,.kpi3-tbl th,.kpi3-tile-l,.pm-a-p-l,.pm-a-tile-l,.pm-a-tile-out .pm-a-tile-v em,.pm-a-tpi-l,.pm-pp-footer,.pm-pp-hdr,.pm-pp-ml,.pm-pp-proj-mrr em,.pm-pp-proj-t,.pm-s-h,.smg-cap,.smg-kpi span,.smm-wz-stat .l,.tf-eye,.tf-faq-eye,.tf-hc-cta-h,.tf-hc-cta-t,.tf-hc-eye,.tf-sec-t){text-transform:none !important;letter-spacing:0 !important;font-family:var(--font) !important;font-weight:500;font-size:12.5px}
+/* телефон: та же парящая панель вкладок и мягкая шапка, что у клиента; размеры подписей — под узкие плитки */
+@media(max-width:768px){
+  body.ag-cl::before{background:radial-gradient(330px 300px at 88% 2%,var(--clm-o1),transparent 78%),radial-gradient(290px 300px at -2% 52%,var(--clm-o2),transparent 78%),radial-gradient(260px 260px at 100% 92%,var(--clm-o3),transparent 78%),var(--bg)}
+  body.ag-cl #m-tabbar{left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));height:66px;padding:5px;gap:0;border:0;border-radius:33px;background:var(--clm-bar);box-shadow:var(--clm-edge),0 16px 36px -18px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%)}
+  body.ag-cl .m-tab{height:56px;padding:0 2px;border-radius:28px;color:var(--txt)} body.ag-cl .m-tab span{font-size:11px;font-weight:500;letter-spacing:0}
+  body.ag-cl .m-tab.on{background:var(--bg-3);color:var(--accent)} body.ag-cl .m-tab.on span{color:var(--accent);font-weight:600}
+  body.ag-cl #m-head{border:0;background:rgba(7,12,22,.45);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+  body.ag-cl :is(.ov-hero-eyebrow,.ov-hero-cell .l,.ov-quick-item .l,.eyebrow,.side-badge .rl,.nav-h,.nav-i .soon,.topbar2 .pg,.pnl-tot-i span,.pnl-th,.pf-fx-l,.pf-amt-suf,.modal.pfin .pf-sec-t label,.pf-sec-hint,.fce-head,.smm-tab-sub,.smm-cmp-eyebrow,.smm-cmp-l,.smm-cmp-foot,.smm-rep-badge,.smm-rep-m-l,.kpi .l,thead th,.badge,.plan,.fld label,.emp-sec-h,.prj-scope-st,#ov-emp .empw-prev-l,#ov-emp .empw-sec-h,#ov-emp .empw-card-l,#ov-emp .empw-presets-l,#ov-emp .perm-gh,#ov-pd2 .npw-money .l,#ov-pd2 .npw-tot-l,#ov-pd2 .npw-sec-h,#ov-pd2 .npw-ct-d span,#ov-pd2 .npw-sub,#ov-pd2 .stpl-cp-h,#ov-pd2 .modal.npw-tpl .tpl-ed-g label,#ov-pd2 .tpl-grp,.dsr-tile-k,#ov-pd2 .dsr-sh-t .k,.dr-sec .sh,.dr-stats .st .l,.metric .l,.clkm-daypct .l,.clkm-dow,.clkm-chip,.clkm-today-h .t,.clkm-today-tag,.clkm-cal-h,.clkm-wd,.sched-wk-hero-wn,.sched-wk-stat .l,.sched-col-h .wd,.sched-mwd,.sched-daytile em,.sched-drow .kd,.sched-kbadge,.sched-det-r .vv .lb,.sched-form-b .fld label,.sch-sw em,.sch-tsub,.sch-wd,.sch-tcap,.sch-mact button,.sch-attitem .as,.avail-name-col,.avail-name .nm .st,.sav-header-sub,.sav-stat span,.sav-tbl-name,.sav-p-status,.tagx,.pstat .l,.dl-group-h,.dl-date .m,.team-tab,.arch-tag,.dept-name,.dts-axl,.dept-stats .st .l,.wl-summary .s .l,.wlx-kicker,.wlx-s .l,.wlxq-proj,.wlx-tbl thead th,.ti-bar .ti-lbl,.ti-tbl thead th,.perm-head span,.perm-presets-l,.perm-colall,.kb-stat .s .l,.kb-mi .ty-badge,.tc-gd-lvl,.tool-add,.clu-in i,.clap-stg,.smm-strip .m .l,.crep-badge,.crep-stats .st .l,.rep-group-h,.price-card .pl-name,.price-card .pop-rib,.agmod .agmod-s,.tc-sec-h,.stpl-sec-h,.stpl-per,.stpl-col-h,.stpl-stages-h,.stpl-tform .fld label,.smm-badge,.smm-sec-h .auto-badge,.smm-in label,.smm-rates th,.smm-es-h .tt,.smm-fc label,.smm-sub-h,.smm-fc label .smm-fc-badge,.smm-mc-top .smm-mc-auto,.smm-mc-sub .cell label,.smm-es-note,.smm-rtag,.smm-ftag,.smm-fdef,.smm-rubr .rnm,.smm-rubr .rauto,.smm-es-h .rauto,.smm-mod-drop .t2,.smm-mod-l,.smm-reels th,.smm-hero .hs .l,.smm-strip2 .c .l,.mc-label,.rl-sub,.rl-head-l,.rl-m-l,.rb-badge,.rb-er-l,.rb-share-l,.rb-c-l,.cn-tag,.rp-eyebrow,.rp-nm,.lb-cur,.lbx-ey,.lbx-mh,.lbx-kpi .l,.lbx-h2,.lbx-pn .cur,.lbx-mx th,.lbx-mx .avg td:first-child,.lb-ophead,.lb-opv,.pd-id .ds,.pdt-tile-l,.pdt-th,.pdt-st,.bth-lbl,.pd-tab,.pd-tabact .pd-chip,.pkrv-sep,.pkcl-fld label,.pkcl-lbl,.tskm-eyebrow,.tskm-pl,.tskm .fld>label,.apph-rd,.pdui-grp-h .t,.cp-head,.cp-pubpop-eyebrow,.cp-fmenu-h,.cp-cpal-h,.cp-func-t-sub,.cp-func-sec,.cp-popi.cp-popi-hdr,.cp-cf-t-sub,.cp-cf-sec,.cp-cf-lb,.cp-cm-msg-role,.cp-cm-editor-role,.cp-cm-panel-t-sub,.cp-sbar-lb,.cp-mpick-eyebrow,.cp-bkpop-h,.cp-aprpop-h,.dtld p,.cp-addmenu-h,.cp-pop .ttl,.cp-plane-l,.cp-tple-l,.cpm-label,.clcp-prog-l,.clcp-pub-ti,.ptm-frozen,.cp-lnk,.cp-lkm-l,.pdl-kpi .l,.pdl-ghead,.intg-sc .k,.intg-panel-h,.intg-badge,.intg-mi .l,.pdoc-vis,.cpdoc-t .k,.cdoc-stat span,.cdoc-sec span,.cdoc-kind,.cdocv-t .k,.pd-bigsub,.pd-seglbl,.pd-stat .l,.pd-sec-h .t,.pd-st-status,.pd-edit,.pd-tc,.pd-tasks-h,.cyc-lh-t,.pk-zen-sub,.mk-tab,.mk-grp-t,.mk-tile-l,.mk-block-t,.mk-qc-s b,.mkg-nav-s,.mkg-note b,.mkg-fm-w,.mkg-fig-h,.mkg-res dt,.mkg-t th,.pks-hd p,.pks-sec-h h3,.pks-card-k,.pks-tk,.pks-b th,.pks-t th,.pk-col-h,#ov-pd2 .op-au-mgl,.op-wrap .op-grp,.op-wrap .op-st-k,#ov-pd2 .op-ps .op-st-k,.pk-tlabel,.pk-mx .l,.tg-bh,.sched-manual-t,.pt-team-lbl,.pt-team-name,.np-team-dept,.np-team-deptn,.np-ct-d span,.pt-blk-lbl,.bf-add-lbl,.bf2-frame-h,.bf-grid-lbl,.bxtime-lbl span,.bf-addbar-lbl,.bf-tymenu-g,.bfc-side-h,.bfc-sec,.bpass-eyebrow,.bpass-lbl,.bpass-fact-l,.bpass-toc-h,.cm-renew-h,.dp-dow span,.tp-stl,.tp-eyebrow,.fnx-prj-hd,.fnw-r,.cyc-it .md .l,.rv-kpi .l,.rv-chart .ch,.rv-insight .h,.cmdk-g,.cmdk-kind,.fc-title span,.fc-l,.dl-insight .nums .k,.dlx-date .mo,.dlx-type,.dlx-bt .l2,.pt-lead-r,.pt-pipe-h,.pt-gauge-l,.ptm .l,.px-ov-fchip,.px-ov-l,.px-ov-ctx-mm .mm-i b,.ue-hero .l,.es-eyebrow,.es-ch,.ct-sec-h,.ct-pp-rl,.ct-row-l,.ct-fld label,.ct-pers-ed-h,.pjh-ctb .k,.pjh-pill-s,.pjh-tag,.pjh-k,.pjh-prog-l .pjh-prog-k,.pjh-lbl,.pjh-tg,.tcx-axl,.lbx .lbn-h2,.lbn-hero .nm .eb,.lbn-hero .lbn-sm .k,.lbn-ctx .c .k,.lbn-rk .pn .cur,.lbn-mx th,.lbn-mx .avg .lbl,.pjh-smm-eb,.pjh-smm-cfg,.smb-cap,.smb-box h5,.pjd-tr.h,.pjh-mblk .mk,.pjq-stc .k,.pjq-gh,.pjq-rd small,.pjq-tag,.pjh-smm-hd .eyebrow,.pjh-smm-k .kk,.act-x-t .act-type,.pdui-staff-h .st,.pdui-scg .cap,.smm1-hero-top .k,.smm1-cell .top .k,.ads-tile-l,.ads-chart-h,.ads-block-h,.ads-r-hd,.ads-map-r>span i,.ads-prev-h,.ads-prev-g dt,.pm2-me-h,.pm2-fld > span,.pm2-dp-wd span,.pm2-me-lbl,.ag-cp-l,.ag-cp-inp-lbl,.pm2-plan-ey,.pm2-plan-nm,.pm3-c .k .lbl,.pdu2-lb .c,.pdu2-quick .cap,.pdu2-band .nm,.pdu2-pv-c,.pjq-lens .cap,.pjq-rb .k,.clk3-d .w,.clk3-day .k,.clk3-cal-h .t,.clk3-wd,.clk3-h .t,.clk3-r .tag,.clk3-day-h,.hk-ct,.ntf-st span,.ntf-sp-l,.ntf-water span,.ntf-day span,.ntf-grp-c .gl,.ntf-grp b,.ntf-sp.none,.ntf-c .t,.ntf-c .rl .r i,.ntf-cta,.ntf-sect,.ntf-semi span,.fnx-h-pl,.fnx-h-l,.fnx-a-nm,.fnx-a-tag,.fnx-a-f .res,.fnx-a-f .arch,.fnx-add,.fnx-sep span,.fnx-pl-l,.fnx-pr.hd,.fnx-pr-tag,.pf-fact span,.fnx-fc.hd,.fst-mon .lbl,.fst-c .l,.fst-more>summary,.fcat.hd,.fdi-c .l,.fcmp.hd,.fcmp.grp,.fnx-eco-dots span,.fnx-eco-h,.fnx-nx-h,.fnx-nx-c,.fnx-pt .l,.fnx-fc.tot .fnx-fc-p,.fn2-eb,.fn2-lb,.fn2-m span,.fn2-tb th,.fn2-envh,.fbr-r.hd,.fnx-ow-rl,.fnx-ow-g span,.fnx-ow-s span,.fnx-ow-x button,.fnx-add.ow,.fnx-fl,.fnx-sg-w,.fnx-sg-d,.fn2 .fnv-pass-k,.fn2 .fnv-pass-holo span,.fn2 .fnv-pass-f span,.side.side-v2 .side-badge-r .rl,.side.side-v2 .side-quick-h,.side.side-v2 .nav-gh,.side.side-v2 .side-profile .rl,.tt-t thead th,.tt-h,.ga-hr,.ga-cap,.m-more-gh,.pjm-mi span,.m-ps-sec,.m-ps-stage .s,#content-ag .ovc-dlabel,p,.clkm-ring-lbl,.sched-col-h .today-lb,.sched-chip-now,.sched-chip-kind,.sched-chip.allday .sched-chip-tm,.tc-gd-kick,.tcx-eqb .eql,.smb-tag,.smb-k,.smb-off,.ntf-solve span,.ntf-c .mt .sg,.ntf-kpi-h){font-size:11.5px}
+}
+/* переключатели: выбранное — светлая плитка, как у клиента */
+body.ag-cl :is(.segm button.on,#ov-proj .segm .pev-chip.on){background:var(--bg-3);color:var(--txt);border-color:transparent;box-shadow:var(--clm-edge)}
+body.ag-cl .tools-filt .tf.on .tf-ct,body.ag-cl :is(#ov-pd2 .modal .npw-sec-h>.n,#ov-pd2 .modal .npw-sec-h>.tpl-cnt,#ov-proj .segm .pev-chip.on,.bf-addbar-btn .sq,.bf-addbar-btn>span){color:var(--txt)}
+/* ═══ конец «Стекла» агентства ═══ */
 </style>
 </head>
 <body>
@@ -19991,7 +20106,7 @@ html.fx-lite .cl-enter :is(.kpi .v,.rm-v,.crep-stats .v,.smm-strip .v,.cdoc-stat
       <button class="tb-search tb-learn" id="ag-learn-btn" onclick="agOpenLearning()" title="Обучение по этому разделу"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/><path d="M22 10v5"/></svg><span>Обучение</span></button>
       <button class="tb-search" onclick="cmdkOpen()" title="Глобальный поиск (⌘K)"><span>Поиск</span><kbd>⌘K</kbd></button>
       <button class="tb-search" onclick="quickTaskOpen()" title="Добавить задачу"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M12 5v14M5 12h14"/></svg><span>Задача</span></button>
-      <button type="button" class="tb-search th-btn" data-th-btn onclick="thToggle()" aria-pressed="false" aria-label="Светлая тема" title="Включить светлую тему"><svg class="th-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="th-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <button type="button" class="tb-search th-btn" id="ag-th-btn" onclick="thMenu(this)" aria-haspopup="true" aria-expanded="false" aria-label="Тема оформления" title="Тема оформления"><svg class="th-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="th-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
       <button class="tb-search ag-fs-btn" id="ag-fs-btn" onclick="agFullscreen()" title="Полный экран · Esc чтобы выйти"><svg id="ag-fs-ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span id="ag-fs-lbl">Экран</span></button>
       <button class="tb-search" id="ag-stpl-btn" onclick="openTemplatesSettings()" title="Настройки шаблонов" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span>Шаблоны</span></button>
       <button class="tb-search" id="ag-tg-btn" onclick="tgTeamModal()" title="Telegram-группа команды" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="flex:none"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg><span>Telegram</span></button>
@@ -20391,15 +20506,17 @@ html.fx-lite .cl-enter :is(.kpi .v,.rm-v,.crep-stats .v,.smm-strip .v,.cdoc-stat
 
 <script>
 /* ═══ Тема оформления ═══
-   thGet() — какая сейчас; thSet('light'|'dark') — выбрать и запомнить на этом
+   Три темы: тёмная, светлая и «Стекло» (data-skin="glass" поверх тёмной: вид кабинетов клиента и администратора
+   в кабинете агентства). thGet() — светлая или тёмная основа; thSet('light'|'dark'|'glass'|'auto') — выбрать и запомнить на этом
    устройстве. Другие вкладки подхватывают выбор сами (событие storage).
    Кто рисует цвета скриптом (графики на canvas), слушает событие
    'themechange' на document и перерисовывается. */
 const TH_KEY='dt-theme', TH_META={dark:'#0A0B0D',light:'#F5F4F0'};   // те же, что в скрипте в <head>: менять в двух местах
 const _thMQ=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
-/* выбор человека: light, dark или auto («как в системе»); по умолчанию — тёмная */
+/* выбор человека: light, dark, glass («Стекло») или auto («как в системе»); по умолчанию — тёмная */
 let _thP=null;   /* выбор на этот заход — если хранилище запрещено */
-function thPref(){ try{ const v=localStorage.getItem(TH_KEY); if(v==='light'||v==='dark'||v==='auto') return v; }catch(_){} return _thP||'dark'; }
+function thPref(){ try{ const v=localStorage.getItem(TH_KEY); if(v==='light'||v==='dark'||v==='auto'||v==='glass') return v; }catch(_){} return _thP||'dark'; }
+function thSkin(){ return document.documentElement.getAttribute('data-skin')==='glass'?'glass':''; }
 function thResolve(p){ return p==='auto'?((_thMQ&&_thMQ.matches)?'light':'dark'):(p==='light'?'light':'dark'); }
 function thGet(){ return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'; }
 /* кнопки и пункты выбора темы на экране — в соответствие с текущей темой */
@@ -20411,23 +20528,38 @@ function thSync(){
   document.querySelectorAll('[data-th-opt]').forEach(b=>{ const on=b.getAttribute('data-th-opt')===p; b.classList.toggle('on',on); b.setAttribute('aria-checked',on?'true':'false'); b.tabIndex=on?0:-1; });
 }
 function thApply(t){
-  t=t==='light'?'light':'dark';
-  if(thGet()!==t){
-    const d=document.documentElement; d.classList.add('th-swap'); d.setAttribute('data-theme',t);
+  t=t==='light'?'light':'dark'; const skin=thPref()==='glass'?'glass':'';
+  if(thGet()!==t||thSkin()!==skin){
+    const d=document.documentElement; d.classList.add('th-swap'); d.setAttribute('data-theme',t); if(skin) d.setAttribute('data-skin',skin); else d.removeAttribute('data-skin');
     const m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',TH_META[t]);
     const sb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'); if(sb) sb.setAttribute('content',t==='light'?'default':'black-translucent');
     requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.remove('th-swap')));
-    document.dispatchEvent(new CustomEvent('themechange',{detail:{theme:t}}));
+    document.dispatchEvent(new CustomEvent('themechange',{detail:{theme:t,skin:skin}}));
   }
   thSync();
 }
-function thSet(p){ p=(p==='light'||p==='auto')?p:'dark'; _thP=p; try{ localStorage.setItem(TH_KEY,p); }catch(_){} thApply(thResolve(p)); }
+function thSet(p){ p=(p==='light'||p==='auto'||p==='glass')?p:'dark'; _thP=p; try{ localStorage.setItem(TH_KEY,p); }catch(_){} thApply(thResolve(p)); }
 /* стрелки в группе выбора темы: соседний вариант выбирается и получает фокус */
 function thKey(e){
   const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key]; if(!d) return;
   const g=e.currentTarget, os=[...g.querySelectorAll('[data-th-opt]')]; if(!os.length) return;
   let i=os.findIndex(b=>b.getAttribute('aria-checked')==='true'); i=(i+d+os.length)%os.length;
   e.preventDefault(); thSet(os[i].getAttribute('data-th-opt')); os[i].focus();
+}
+/* кнопка в шапке кабинета агентства: список тем. Закрывается выбором, Esc, щелчком мимо */
+const TH_LIST=[['dark','Тёмная'],['light','Светлая'],['glass','Стекло'],['auto','Как в системе']];
+function thMenuClose(back){ const m=document.getElementById('th-menu'); if(!m) return; const b=m._btn; m.remove(); document.removeEventListener('pointerdown',m._out,true); document.removeEventListener('keydown',m._esc,true); window.removeEventListener('resize',m._rs);
+  if(b){ b.setAttribute('aria-expanded','false'); if(back) b.focus(); } }
+function thMenu(btn){
+  if(document.getElementById('th-menu')){ thMenuClose(); return; }
+  const m=document.createElement('div'), p=thPref(); m.id='th-menu'; m.className='th-menu'; m._btn=btn; m.setAttribute('role','radiogroup'); m.setAttribute('aria-label','Тема оформления');
+  m.innerHTML=TH_LIST.map(o=>'<button type="button" role="radio" class="'+(o[0]===p?'on':'')+'" aria-checked="'+(o[0]===p)+'" tabindex="'+(o[0]===p?0:-1)+'" data-th-opt="'+o[0]+'"><span class="th-pv th-pv-'+o[0]+'" aria-hidden="true"><i></i><i></i><i></i></span><b>'+o[1]+'</b></button>').join('');
+  m.addEventListener('click',e=>{ const b=e.target.closest('[data-th-opt]'); if(b){ thSet(b.getAttribute('data-th-opt')); thMenuClose(true); } });
+  m.addEventListener('keydown',thKey);
+  m._out=e=>{ if(!m.contains(e.target)&&!btn.contains(e.target)) thMenuClose(); }; m._esc=e=>{ if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault(); thMenuClose(true); } else if(e.key==='Tab') thMenuClose(true); }; m._rs=()=>thMenuClose();
+  document.body.appendChild(m); const q=btn.getBoundingClientRect(); m.style.top=Math.round(q.bottom+8)+'px'; m.style.left=Math.round(Math.max(12,Math.min(innerWidth-m.offsetWidth-12,q.right-m.offsetWidth)))+'px';
+  btn.setAttribute('aria-expanded','true'); document.addEventListener('pointerdown',m._out,true); document.addEventListener('keydown',m._esc,true); window.addEventListener('resize',m._rs);
+  (m.querySelector('[aria-checked="true"]')||m.firstChild).focus({preventScroll:true});
 }
 /* быстрая кнопка в шапке: на противоположную видимой (и «как в системе» снимается) */
 function thToggle(){ thSet(thGet()==='light'?'dark':'light'); }
@@ -23838,7 +23970,7 @@ function _pm3Secs(){
     s:c.isMember?'Почта для доступов и пароль от кабинета':'Пароль от кабинета'});
   if(c.plan) S.push({k:'pl',l:'Тариф',t:'Тариф',s:'Сколько проектов открыто на текущем тарифе'});
   S.push({k:'tg',l:'Telegram',t:'Telegram',s:'Задачи, дедлайны и сводки приходят в бота'});
-  S.push({k:'th',l:'Оформление',t:'Оформление',s:'Тёмная, светлая или как в системе — выбор хранится на этом устройстве'});
+  S.push({k:'th',l:'Оформление',t:'Оформление',s:'Три темы на выбор или как в системе — выбор хранится на этом устройстве'});
   return S;
 }
 /* Лицо — оно же кнопка «сменить фото». Стоит и в рельсе, и в «Обзоре»:
@@ -24004,6 +24136,7 @@ function _pm3Body(k){
       +'<div class="th-opts" role="radiogroup" aria-label="Тема оформления" onkeydown="thKey(event)">'
       +opt('dark','Тёмная','Глубокий графит — привычный вид кабинета')
       +opt('light','Светлая','«Фарфор»: тёплый светлый фон, белые карточки')
+      +opt('glass','Стекло','Живой фон с цветным свечением и прозрачные карточки')
       +opt('auto','Как в системе','Светлая или тёмная — как настроено на устройстве')
       +'</div>'
       +'<div class="pm3-note">Тему видите только вы и только на этом устройстве: клиенты и команда выбирают её сами.</div>'
@@ -32330,13 +32463,15 @@ function mvOn(){ try{ return !document.documentElement.classList.contains('fx-li
 /* стили для теневого слоя — только правила, которые могут попасть в окно (по классам и id внутри него): вся таблица
    страницы (1,5 МБ) в теневом слое давала длинный кадр. Собираются в простое, пока окно открыто (mvPrep), по виду
    окна (классы .modal) — к закрытию готовы, и закрытие не ждёт перебора правил. */
-function mvKind(ov){ const m=ov.querySelector('.modal'); return m?m.className.replace(/\bmv-swap\b/,'').trim():''; }
+/* «Стекло»: его правила начинаются с body.ag-cl, а в теневом слое body нет — там тот же признак ставим на корень слоя */
+function mvGlass(){ return document.body.classList.contains('ag-cl'); }
+function mvKind(ov){ const m=ov.querySelector('.modal'); return m?m.className.replace(/\bmv-swap\b/,'').trim()+(mvGlass()?' ag-cl':''):''; }
 function mvSheet(ov){ const key=mvKind(ov); if(!key) return false; if(MV.cache.has(key)) return MV.cache.get(key);
-  const toks=new Set(['#'+ov.id,'.on','.ov']);
+  const toks=new Set(['#'+ov.id,'.on','.ov']); if(mvGlass()) toks.add('.ag-cl');
   ov.querySelectorAll('*').forEach(e=>{ e.classList.forEach(c=>toks.add('.'+c)); if(e.id) toks.add('#'+e.id); });
   const fits=sel=>String(sel).split(',').some(part=>{ const t=part.replace(/\[[^\]]*\]/g,'').replace(/:(not|has|is|where)\((?:[^()]|\([^()]*\))*\)/g,'').match(/[.#][A-Za-z_][\w-]*/g); return !t||t.every(x=>toks.has(x)); });
   const take=list=>{ let out=''; Array.from(list).forEach(r=>{
-    if(r.type===1){ if(fits(r.selectorText)) out+=r.cssText+'\n'; }
+    if(r.type===1){ if(fits(r.selectorText)) out+=r.cssText.replace(/\bbody\.ag-cl(?![\w-])/g,':host(.ag-cl)')+'\n'; }
     else if(r.cssRules&&(r.type===4||r.type===12)){ const inner=take(r.cssRules); if(inner) out+=(r.type===4?'@media '+r.conditionText:'@supports '+r.conditionText)+'{'+inner+'}\n'; } }); return out; };
   let sh=false;
   try{ const css=Array.from(document.styleSheets).map(x=>{ try{ return take(x.cssRules); }catch(_){ return ''; } }).join(''); sh=new CSSStyleSheet(); sh.replaceSync(css); }catch(_){ sh=false; }
@@ -32348,7 +32483,7 @@ function mvPrep(){ if(!mvOn()) return; const run=()=>{ const ov=document.getElem
    раньше, чем собрались), в окне просмотрщик (iframe, видео, холст) — закрываем без затухания, как раньше. */
 function mvGhost(ov){ const m=ov.querySelector('.modal'); if(!m||ov.querySelector('iframe,video,embed,object,canvas,.prs-viewer')) return;
   const sh=MV.cache.get(mvKind(ov)); if(!sh) return;
-  const host=document.createElement('div'); host.className='mv-ghost'; host.setAttribute('aria-hidden','true'); host.inert=true; if(MV.z) host.style.zIndex=MV.z;
+  const host=document.createElement('div'); host.className='mv-ghost'+(mvGlass()?' ag-cl':''); host.setAttribute('aria-hidden','true'); host.inert=true; if(MV.z) host.style.zIndex=MV.z;
   const root=host.attachShadow({mode:'open'}); root.adoptedStyleSheets=[sh];
   const c=ov.cloneNode(true); root.appendChild(c);
   /* копия — под окном: если следом откроют новое, оно сразу сверху */
@@ -84447,7 +84582,7 @@ function clmReportTo(i){
       +'<div class="m-prof-sub">'+esc(role)+' · '+esc(me.agencyName||'DETROYD')+'</div>'
       +(function(){ var cur=(typeof thPref==='function')?thPref():'dark';
           return '<div class="m-prof-th" role="radiogroup" aria-label="Тема оформления" onkeydown="thKey(event)">'
-            +[['dark','Тёмная'],['light','Светлая'],['auto','Как в системе']].map(function(o){ var on=o[0]===cur;
+            +TH_LIST.map(function(o){ var on=o[0]===cur;
               return '<button type="button" role="radio" data-th-opt="'+o[0]+'" aria-checked="'+(on?'true':'false')+'" tabindex="'+(on?0:-1)+'" class="'+(on?'on':'')+'" onclick="thSet(\''+o[0]+'\')">'+o[1]+'</button>'; }).join('')
             +'</div>'; })()
       +'<button type="button" class="m-prof-exit"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H9"/></svg>Выйти из аккаунта</button>'
@@ -84609,6 +84744,7 @@ function clmReportTo(i){
     document.body.classList.toggle('m-cl',cl);
     document.body.classList.toggle('d-cl',glass&&!cl);
     document.body.classList.toggle('g-cl',!!shell&&shell.id==='app');
+    document.body.classList.toggle('ag-cl',!!shell&&shell.id==='app-ag'&&document.documentElement.getAttribute('data-skin')==='glass');   // «Стекло» в кабинете агентства
     if(shell&&shell.id==='app') adgPill();
     if(shell&&shell.id==='app-cl'){ clFxPill(); clLangBtn(); }
     clLangSync();
@@ -84883,7 +85019,7 @@ function clmReportTo(i){
     },{passive:true});
   })();
 
-  function init(){ ensureNodes(); build(); watch(); sync(); }
+  function init(){ ensureNodes(); build(); watch(); sync(); document.addEventListener('themechange',sync); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();
 
