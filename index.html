@@ -17512,6 +17512,7 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 .side.side-compact .nav-thumb{left:8px;right:8px}
 .side.side-compact .nav-i{justify-content:center;padding:11px 0;gap:0}
 .side.side-compact .nav-i .ct{position:absolute;top:3px;right:5px;font-size:8.5px;padding:1.5px 5px;min-width:0;margin:0;line-height:1}
+.side.side-compact .nav-i .ct.skel{position:absolute;min-width:20px;min-height:11px}   /* заглушка не сдвигает значок */
 .side.side-compact .nav-i .live{position:absolute;top:8px;right:9px;margin:0;width:5px;height:5px}
 .side.side-compact .side-foot{padding:6px 8px 10px;gap:8px;border-top:0 !important;display:flex;flex-direction:column;align-items:center}
 .side.side-compact .side-new-proj{padding:0;width:44px;height:44px;margin:0;border-radius:11px}
@@ -20802,7 +20803,7 @@ async function doLogin(){
   };
   if(document.body)init(); else document.addEventListener('DOMContentLoaded',init);
 })();
-function logout(){ window.CLP=null; window.CL_CP=null; CAB_INTRO.arm(''); try{ _clDocRelease(); }catch(_){} gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ cbForget(); }catch(_){} try{ adkForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
+function logout(){ window._pmVisIds=null; window._teamRaw=null; try{ sideProjCount(false); }catch(_){} window.CLP=null; window.CL_CP=null; CAB_INTRO.arm(''); try{ _clDocRelease(); }catch(_){} gfClear(); try{ prsForget(); }catch(_){} try{ opForget(); }catch(_){} try{ cbForget(); }catch(_){} try{ adkForget(); }catch(_){} try{ smgForget(); }catch(_){} if(window.tLogout)window.tLogout(); try{ if(typeof kbAutoInvalidate==='function') kbAutoInvalidate(); KB_Q=''; _kbCatsLoaded=false; _kbPeriodLoaded=false; KB_PERIOD={mode:'all',v:''}; KB_ARCH_OPEN=false; window._aggLoaded=0;
   kbProj=''; Object.keys(KB_DATA).forEach(function(k){ delete KB_DATA[k]; }); KB_PROJECTS.length=0;   // данные прошлого агентства не должны жить до первой загрузки нового
   if(typeof smmLbReset==='function') smmLbReset(); if(typeof ctReset==='function') ctReset(); if(typeof ntfReset==='function') ntfReset(); window._ntfBooted=false; }catch(_e){} document.getElementById('app').classList.remove('on'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.remove('on'); document.documentElement.style.removeProperty('--accent'); document.documentElement.style.removeProperty('--accent-dim'); document.documentElement.style.removeProperty('--accent-line'); document.documentElement.style.removeProperty('--accent-ink'); document.getElementById('page-login').classList.remove('hidden'); document.getElementById('lg-login').value=''; document.getElementById('lg-pass').value=''; }
 function soon(w){ toast(w+' — строим следующим шагом'); }
@@ -28180,7 +28181,7 @@ function renderProjects(){
   const _maxMo=_monthsList.length?Math.max.apply(null,_monthsList):0;
   const _minMo=_monthsList.length?Math.min.apply(null,_monthsList):0;
   // сайдбар — всегда полный счёт
-  const _nb=document.getElementById('ag-proj-ct'); if(_nb){ _nb.classList.remove('skel'); _nb.textContent=_actAll.length; }
+  sideProjCount();
   const _mA=document.getElementById('m-proj-act'); if(_mA)_mA.textContent=_actAll.length;
   const _mD=document.getElementById('m-proj-done'); if(_mD)_mD.textContent=_doneAll.length;
   const _mT=document.getElementById('m-proj-all'); if(_mT)_mT.textContent=_visPS.length;
@@ -72746,8 +72747,19 @@ function agScheduleTodayCount(){
 }
 window.agScheduleTodayCount=agScheduleTodayCount;
 
+/* Число проектов в меню — активные из видимых человеку, как в самом разделе. Раньше его ставил только раздел «Проекты»:
+   кабинет открывался на другом разделе — и вместо числа висела заглушка. Теперь — сразу, как проекты пришли из базы.
+   Сотруднику с доступом «только свои» — когда известно, какие проекты его: до этого заглушка, а не чужое или нулевое число. */
+let _sideProjReady=false;
+function sideProjCount(loaded){
+  if(loaded!==undefined) _sideProjReady=!!loaded;
+  const el=document.getElementById('ag-proj-ct'); if(!el) return;
+  if(!_sideProjReady || (agVisibleProjectIds() && !window._aggLoaded && !window._pmVisIds)){ el.textContent=''; el.classList.add('skel'); return; }
+  el.textContent=agVisibleProjects().filter(p=>p.status==='active').length; el.classList.remove('skel');
+}
 /* Семантические счётчики */
 function _sideRefreshBadges(){
+  sideProjCount();
   /* Дедлайны */
   let dlOver=0;
   /* Правило просрочки здесь было своё: без часа дедлайна и с одним лишь
@@ -76039,6 +76051,7 @@ window.tLoadProjectAggregates = async () => {
     p._contract=_pc[p.id]||null; p._closedAt=_closed[p.id]||null; p._lastArch=_lastArch[p.id]||null;
   });
   window._aggLoaded=1;                       // до этого момента зона доступа сотрудника ещё не построена
+  sideProjCount();
   try{ if(typeof paintProjList==='function' && document.getElementById('pj-list')) paintProjList(); }catch(_e){}
 };
 
@@ -76432,7 +76445,7 @@ window.tLoadTeam = async (force) => {
     ((pmr&&pmr.data)||[]).forEach(r => { if(String(r.member_id)===_mid && r.project_id) _visLB.add(r.project_id); });
     /* Тот же набор кладём глобально: им пользуется agVisibleProjectIds, пока
        агрегаты проектов ещё не построены. */
-    window._pmVisIds = new Set(_visLB);
+    if(pmr && !pmr.error){ window._pmVisIds = new Set(_visLB); sideProjCount(); }   // запрос не прошёл — «пока не знаем», а не «проектов нет»
     const _s2=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
     if(_s2) _s2.forEach(id => _visLB.add(id));
   }
@@ -80750,13 +80763,14 @@ window.tLoadAll = async (role, opts) => {
          TEAM_ARCHIVED = архивированные (для вкладки «Архив» с кнопкой «Восстановить»). */
       SB.from('profiles').select('*').eq('role','member').order('created_at'),
       SB.from('stage_templates').select('service,tariff,stages') ]);
-    { // слияние по id: сохраняем загруженные _tasks/_stages/_reports/_cp и identity объектов —
+    if(!pr.error || !_sideProjReady){ // сбой сети при обновлении не стирает уже показанный список и число в меню; дальше — слияние по id: сохраняем загруженные _tasks/_stages/_reports/_cp и identity объектов —
       // иначе каждая фоновая перезагрузка «ослепляла» открытый канбан (карточки переставали двигаться)
       const _prev={}; PROJECTS.forEach(p=>{ if(p&&p.id!=null) _prev[p.id]=p; });
       PROJECTS.length = 0;
       (pr.data||[]).forEach(p => { const np=mapProject(p), old=_prev[np.id];
         if(old){ Object.assign(old,np); PROJECTS.push(old); } else PROJECTS.push(np); });
       if (typeof pdIdx!=='undefined' && window._pdProj){ const _i=PROJECTS.findIndex(x=>x.id===window._pdProj); if(_i>=0) pdIdx=_i; }   // открытая модалка смотрит на тот же проект
+      if(!pr.error) sideProjCount(true);                                  // число в меню — сразу, не дожидаясь захода в раздел
     }
     /* Разбиваем на активных и архивированных. TEAM используется во всех рабочих экранах
        (рейтинг/нагрузка/команды) — там архивные не нужны. window.TEAM_ARCHIVED — только
