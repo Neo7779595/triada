@@ -59442,7 +59442,8 @@ function opTmv(t,col,quiet){ return tmvSay(t.id,col.status,{title:t.title,projec
    остаётся последний: промежуточного места в базе не будет, и его уведомление снимаем. Новое место не подошло (условия
    входа) — показанный перенос остаётся в силе. «На проверке» спрашивает проверяющего — после показанного переноса */
 function opMoveNext(t,col,beforeId,o){ const id=String(t.id), Q=OP.mvQ||(OP.mvQ={}), old=Q[id], now=Object.assign({},t,(OP.want||{})[id]||{});
-  if(col.status==='review'||now.status==='review'){ if(old) old[3]=[col.id,beforeId,o]; else Q[id]=[col.id,beforeId,o]; return; }
+  if(now.status==='review'){ if(old) tmvUndo(old[2].mv); Q[id]=[col.id,beforeId,o]; return; }   /* решение проверяющего — одно, последнее: лишнее «Утверждено» исполнителю не уйдёт */
+  if(col.status==='review'){ if(old) old[3]=[col.id,beforeId,o]; else Q[id]=[col.id,beforeId,o]; return; }
   const same=String(now.board_column_id||'')===String(col.id);
   if(!same&&!o.noGate){ const miss=opGateMiss(t,col,null,false,opCol(now.board_column_id)); if(miss.length){ opPaint(); opGateSay(t,col,miss); return; } }
   opWant(id,Object.assign(opPick(now),{board_column_id:col.id,board_pos:opPosBefore(col.id,beforeId,t.id),status:col.status},col.status===now.status?{}:{completed_at:col.status==='done'?opNow().toISOString():null}));
@@ -59546,10 +59547,10 @@ async function opRvPick(tid,kind,by){ const r=opRv; if(!r||r.id!==String(tid)) r
   try{ const row=await OP_IO.updAgency(t.id,Object.assign({board_column_id:col.id,board_pos:r.pos},opStatusPatch(Object.assign({},t,f0),'review'),{review_by:rv||null,review_kind:rv?'pm':null}));
     Object.assign(t,row); opWr(tid); const n=opTaskById(tid); if(n&&n!==t) Object.assign(n,opPick(t)); if(!(OP.mvQ&&OP.mvQ[tid])) opWant(tid,null); _pkRvRemember('ag',{kind:kind||'',by:by||''}); }
   catch(e){ Object.assign(t,f0); const n=opTaskById(tid); if(n&&n!==t) Object.assign(n,f0); if(!(OP.mvQ&&OP.mvQ[tid])) opWant(tid,null); opToast(e); await opLoad(true); opMvDone(tid); return; }
-  try{ opMvNote(t,r.was);                                                          /* следующий перенос этой карточки — после правил «На проверке» */
+  /* сначала правила «На проверке», потом следующий перенос этой карточки; уведомления в Telegram карточка не ждёт */
+  opMvNote(t,r.was); opPaint(); try{ await opAuRun(t,r.was,t.board_column_id); }catch(e){ opToast(e); }finally{ opMvDone(tid); }
   const quiet=await opRvNotify(t,rv);
-  if(typeof toast==='function') toast('Отправлено на проверку'+(rv?' · '+opName(rv):'')+quiet);
-  opPaint(); try{ await opAuRun(t,r.was,t.board_column_id); }catch(e){ opToast(e); } }finally{ opMvDone(tid); } }
+  if(typeof toast==='function') toast('Отправлено на проверку'+(rv?' · '+opName(rv):'')+quiet); }
 function opRvClient(tid){ const r=opRv; if(!r||r.id!==String(tid)||!r.pid) return; r.sent=true; pkAskReviewClient(tid); }   /* окно «Что показать клиенту?» — то же, что в проекте */
 /* ═══ Планёрка · направления дел агентства ═══
    Владелец и директор: добавить, переименовать, цвет, убрать (в архив — у дел привязка остаётся, в списках направления
@@ -73689,7 +73690,7 @@ function ntfSound(e){
 const TMV_TONE={ 'new':'dtr7', wait:'dtr7', active:'dtr1', review:'dtr6', done:'dtr3' };
 const TMV_NAME={ 'new':'Задача создана', wait:'Ожидание', active:'В работе', review:'На утверждении', done:'Готово' };
 const TMV_MK=60000, TMV_SAME=10000;      // сколько ждём эхо; за сколько второй вызов о том же переносе — повтор, а не новый перенос
-const TMV={ mk:[], last:{}, off:{} };      // off — отменённые переносы этой вкладки
+const TMV={ mk:[], last:{}, off:{}, q:{}, wait:20000 };   // off — отменённые переносы этой вкладки; q — переносы, которые ещё пишутся; wait — сколько ждём базу, мс
 function _tmvMe(){ return String((((window.tMe&&window.tMe())||{}).id)||''); }
 /* o: title — название, project_id, col — имя колонки, force — перенос точно новый, same — статус не менялся (переставили
    между колонками одного статуса), quiet — подсказку на экране скажет вызвавший */
@@ -73761,7 +73762,7 @@ function tskBorn(row){ if(!row||!row.id||!row.project_id) return; const id=Strin
 const TSK_MINE=3000;
 function tskRemote(pl){ const r=pl&&pl.new; if(!r||!r.id||pl.eventType!=='UPDATE'||pl.table!=='project_tasks'||!r.status) return;
   const id=String(r.id), now=Date.now(), p=_tskIn(id), o=(typeof OP!=='undefined'&&OP.loaded)?opTaskById(id):null, w=o&&OP.wr&&OP.wr[id];
-  if((p&&p._mvTs&&now-p._mvTs<TSK_MINE)||(o&&(OP.busy[id]||(w&&now-w.t<TSK_MINE)))) return;
+  if(TMV.q[id]||(p&&p._mvTs&&now-p._mvTs<TSK_MINE)||(o&&(OP.busy[id]||(w&&now-w.t<TSK_MINE)))) return;
   const moved=function(t){ return !!t&&(t.status!==r.status||(t===o&&r.board_column_id&&(String(t.board_column_id||'')!==String(r.board_column_id)||Number(t.board_pos)!==Number(r.board_pos)))); };
   if(moved(p)||moved(o)) tskSync(id,Object.assign(tskPick(r,TSK_F.concat('board_column_id','board_pos')),{completed_at:r.completed_at||null})).ok(); }
 function _ntfK(s){ return 'ntf_'+s+'_'+((((window.tMe&&window.tMe())||{}).agency_id)||'x'); }
@@ -75767,7 +75768,10 @@ function _pkRerender(){ if(_pkRaf) return; _pkRaf=requestAnimationFrame(()=>{ _p
 /* переносы одной задачи: на экране — сразу, в базу — строго по очереди (иначе порядок ответов решал бы, где она окажется).
    Отказ отменяет только свой перенос: если после него был ещё один, экран уже показывает тот; а если отказали и ему —
    снимаем по цепочке все отказанные подряд, до последнего принятого состояния */
-const _tmQ={};
+const _tmQ=TMV.q;
+/* зависший запрос не держит следующие: не ответила за TMV.wait — это обычный отказ */
+function _tmCall(id,patch){ const c=new AbortController(), q=SB.rpc('update_project_task',{ task_id:id, patch }); if(q&&typeof q.abortSignal==='function') q.abortSignal(c.signal);
+  let tm; return Promise.race([Promise.resolve(q), new Promise((_,no)=>{ tm=setTimeout(()=>{ c.abort(); no(new Error('База не ответила — проверьте связь и повторите')); },TMV.wait); })]).finally(()=>clearTimeout(tm)); }
 window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id)||(extra&&extra._t)||null; /* _t — задача с доски Планёрки, её проекта нет в открытых */ const _pp=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===(t&&t.project_id)); if(_pp&&_pp.status==='done'){ toast('Проект завершён — изменения запрещены'); return; } let _mv=null; const _t0=t?Object.assign({},t):null, _xt=extra&&extra._t&&extra._t!==t?extra._t:null, _x0=_xt?Object.assign({},_xt):null, _step={prev:_tmQ[id]||null,run:null,bad:false,undo:null}; _tmQ[id]=_step; try {
     const _prevSt=t?t.status:null;                                  // с чего ушли — нужно для вердикта проверяющего
     const patch={status}; const now=new Date().toISOString(); let _wlog=null;
@@ -75797,7 +75801,7 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
     _step.undo=()=>{ _sy.undo(); const n=_findTask(id)||t; if(n&&_t0){ TSK_F.forEach(k=>{ n[k]=_t0[k]; }); n._mvTs=0; } }; _step.off=_sy.off;
     if(status!==_prevSt) _mv=tmvSay(id,status,{title:t&&t.title,project_id:t?t.project_id||(_tgCurProj()||{}).id:null});   // звук — вместе с карточкой, не дожидаясь базы
     // Всегда через SECURITY DEFINER RPC — обходит RLS, работает для всех ролей.
-    _step.run=(async()=>{ if(_step.prev&&_step.prev.run){ try{ await _step.prev.run; }catch(_){} } return SB.rpc('update_project_task', { task_id: id, patch }); })();
+    _step.run=(async()=>{ if(_step.prev&&_step.prev.run){ try{ await _step.prev.run; }catch(_){} } return _tmCall(id,patch); })();
     const rc = await _step.run;
     if (rc.error) {
       console.error('update_project_task rpc error:', rc.error);
