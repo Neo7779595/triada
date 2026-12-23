@@ -21068,7 +21068,7 @@ async function _agDrawerLoad(a){
     if(eEl){
       eEl.innerHTML = d.emps.length ? d.emps.map(m=>{
         const ini=((m.full_name||'?').trim()[0]||'?').toUpperCase();
-        return `<div class="dr-li"><span class="ic" style="background:${m.color||'var(--av-def, var(--accent))'}">${logoFill(m.avatar_url,ini)}</span>${esc(m.full_name||'—')}<span class="meta">${esc(m.role_title||'сотрудник')}</span></div>`;
+        return `<div class="dr-li"><span class="ic" style="background:${/^#[0-9a-f]{3,8}$/i.test(m.color||'')?m.color:'var(--av-def, var(--accent))'}">${logoFill(m.avatar_url,ini)}</span>${esc(m.full_name||'—')}<span class="meta">${esc(m.role_title||'сотрудник')}</span></div>`;
       }).join('') : '<div style="color:var(--txt-3);font-size:14px">Пока нет сотрудников</div>';
     }
     if(pEl){
@@ -74355,8 +74355,10 @@ let ME = null; window.tMe = () => ME;
 const _seenLabel = ts => { if(!ts) return '—'; const s=Math.max(0,(Date.now()-ts)/1000);
   if(s<300) return 'онлайн'; if(s<3600) return Math.floor(s/60)+' мин назад';
   if(s<86400) return Math.floor(s/3600)+' ч назад'; return Math.floor(s/86400)+' дн назад'; };
+/* Цвет из базы попадает в style="…" десятков экранов: пропускаем только «#» и шестнадцатеричные знаки. */
+const hexOwn = v => /^#[0-9a-f]{3,8}$/i.test(v||'') ? v : '#37E6C8';
 const mapAgency = (a, c) => ({ id:a.id, name:a.name, slug:a.slug, vertical:a.vertical||'—',
-  plan:a.plan, status:a.status, accent:a.accent||'#37E6C8', logoUrl:imgOwn(a.logo_url),
+  plan:a.plan, status:a.status, accent:hexOwn(a.accent), logoUrl:imgOwn(a.logo_url),
   owner:a.owner_name||'owner', mrr:a.mrr||0, modules:a.modules||{}, isOwn:a.is_own===true,
   employees:c.emp[a.id]||0, clients:c.cl[a.id]||0, projects:c.pr[a.id]||0,
   lastSeenTs:(c.seen&&c.seen[a.id])||0, online:(c.online&&c.online[a.id])||0,
@@ -74371,7 +74373,7 @@ const mapProject = p => ({ id:p.id, name:p.name, finance:p.finance||{}, logo:p.l
   stages:(p.stages_done||0)+' / '+(p.stages_total||0), health:p.health||'В норме',
   dyn:p.dyn||'— 0 / 7д', status:p.status||'active', note:p.note||'', mrr:p.mrr||0, cost:p.cost||0, createdAt:p.created_at||null, tariff:p.tariff||null, lead_id:p.lead_id||null, agency_id:p.agency_id||null, tg_chat_id:p.tg_chat_id||null, tg_link_code:p.tg_link_code||null, tg_settings:p.tg_settings||null, tg_linked_at:p.tg_linked_at||null, tg_chat_title:p.tg_chat_title||null, contacts:p.contacts||null, client_id:p.client_id||null, ui:(p.ui_tabs&&typeof p.ui_tabs==='object')?p.ui_tabs:null, kb:(p.kanban&&typeof p.kanban==='object')?p.kanban:null, clv:(p.client_views&&typeof p.client_views==='object'&&!Array.isArray(p.client_views))?p.client_views:{}, dossier:(p.dossier&&typeof p.dossier==='object')?p.dossier:null, cl_hidden:Array.isArray(p.cl_hidden)?p.cl_hidden:(typeof p.cl_hidden==='string'?(function(){try{return JSON.parse(p.cl_hidden)||[];}catch(_){return [];}})():[]), leads:Array.isArray(p.leads)?p.leads:(typeof p.leads==='string'?(function(){try{return JSON.parse(p.leads)||[];}catch(_){return [];}})():[]) });
 const mapMember = m => ({ name:m.full_name, role:m.role_title||'Сотрудник', dept:m.dept||'Продакшн',
-  color:m.color||'#37E6C8', avatar:imgOwn(m.avatar_url)||null, cycle:'—', inwork:'—', d7:'—', d30:'—', rework:0, eff:null,
+  color:hexOwn(m.color), avatar:imgOwn(m.avatar_url)||null, cycle:'—', inwork:'—', d7:'—', d30:'—', rework:0, eff:null,
   login:m.login||'', phone:m.phone||'', tg:m.tg_username||'', google_email:m.google_email||'', google_email_ok:m.google_email_ok!==false, is_pm:!!m.is_pm, is_director:!!m.is_director, perms:m.permissions||{}, _seenTs:(m.last_seen_at?Date.parse(m.last_seen_at):0), archived_at:m.archived_at||null, _id:m.id,
   /* passport card fields */
   birthday:m.birthday||null, hire_date:m.hire_date||null, created_at:m.created_at||null, tg_user_id:m.tg_user_id||null, tg_link_code:m.tg_link_code||null });

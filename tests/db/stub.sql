@@ -734,3 +734,6 @@ begin
   get diagnostics n = row_count;
   return n;
 end $$;
+
+-- Цвет сотрудника (в боевой базе — колонка profiles.color).
+alter table public.profiles add column if not exists color text;
