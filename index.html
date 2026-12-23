@@ -31034,7 +31034,7 @@ async function pkReturnGo(taskId, withNote){
     t.status='active'; t.review_spent=rs; t.review_started=null; t.timer_started=nowIso; t.review_by=null; t.review_kind=null;
     t._mvTs=nowMs; window._localTaskWriteTs=nowMs;
     if(Array.isArray(p._appr)) p._appr.forEach(function(a){ if(String(a.task_id||'')===String(taskId)&&a.status==='pending') a.status='withdrawn'; });
-    pd2Close();
+    pd2Close(); tmvSay(taskId,'active',{title:t.title,project_id:p.id,quiet:true});
     toast(note?'Вернули в работу с комментарием':'Вернули в работу');
     if(typeof _pkRerender==='function') _pkRerender(); else if(typeof renderPd==='function') renderPd();
     const me=(window.tMe&&window.tMe())||{};
@@ -59412,6 +59412,8 @@ function opStatusPatch(t,st,plan){ const now=opNow(), p={};
   p.timer_started=st==='active'?now.toISOString():null;
   if(st==='review') p.review_started=now.toISOString();
   return p; }
+/* звук переноса — сразу, как карточка встала в колонку (TMV — «Звук карточки») */
+function opTmv(t,col,quiet){ tmvSay(t.id,col.status,{title:t.title,project_id:t.project_id,col:col.name,force:true,same:col.status===t.status,quiet:!!quiet}); }
 async function opMove(id,colId,beforeId,o){ o=o||{};
   const t=OP.tasks.find(x=>String(x.id)===String(id)), col=opCol(colId); if(!t||!col) return;
   if(OP.busy[id]){ (OP.mvQ||(OP.mvQ={}))[id]=[colId,beforeId,o]; return; }        /* второй Alt+→, пока база кладёт первый: выполним следом, не теряем */
@@ -59420,11 +59422,11 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
   if(same){ const l=opLaneTasks(col.id), i=l.indexOf(t), nx=l[i+1]; if((nx?String(nx.id):null)===(beforeId==null?null:String(beforeId))){ OP.busy[id]=false; return; } }   /* отпустили на то же место */
   if(!same&&!o.noGate){ const miss=opGateMiss(t,col,null,false,opCol(t.board_column_id)); if(miss.length){ OP.busy[id]=false; opPaint(); opGateSay(t,col,miss); return; } }   /* условия входа — карточка на месте */
   if(col.status==='review'&&t.status!=='review'){ OP.busy[id]=false; opPaint(); return opRvAsk(t,col,pos); }   /* на проверку — сначала «кто проверит», как в проекте */
-  const was=t.board_column_id, t0=Object.assign({},t);
+  const was=t.board_column_id, t0=Object.assign({},t); let said=false;
   /* сразу на месте: карточка встаёт туда, куда её положили, не дожидаясь базы; база отказала — всё как было (перечитываем) */
   if(col.status===t0.status||(col.status!=='review'&&t0.status!=='review')){ t.board_column_id=col.id; t.board_pos=pos; t.status=col.status;
     if(col.status!==t0.status) t.completed_at=col.status==='done'?opNow().toISOString():null;   /* «Готово» без отметки — старая сделанная: спряталась бы до ответа базы */
-    opPaint(); }
+    opPaint(); if(!same){ opTmv(t0,col,true); said=true; } }
   const OP_MV_F=['board_column_id','board_pos','status','completed_at','timer_started','timer_plan_sec','time_spent','review_started','review_spent','review_kind','review_by'];
   const keep=()=>{ const n=opTaskById(t.id); if(n&&n!==t) OP_MV_F.forEach(k=>{ n[k]=t[k]; }); };   /* доску перечитали, пока ждали базу — новые объекты получают результат переноса */
   try{                                                                            /* к базе — с тем, что было до переноса (t0) */
@@ -59438,8 +59440,10 @@ async function opMove(id,colId,beforeId,o){ o=o||{};
     else { const patch=Object.assign({board_column_id:col.id,board_pos:pos},opStatusPatch(t0,col.status));   /* таймер работы — как в проекте (opStatusPatch) */
       const r=await OP_IO.updAgency(t.id,patch); Object.assign(t,r); }
     keep(); opMvNote(t,was);
+    if(!same&&!said) opTmv(t0,col,true);                                          /* решение проверяющего: звук — когда база приняла, подсказка уже есть */
+    else if(!same&&typeof toast==='function') toast(col.name+(t.title?' · '+t.title:''));   /* звук был сразу, подсказка — когда база приняла: отказ скажет своё */
     if(!o.noAuto) await opAuRun(opTaskById(t.id)||t,was,t.board_column_id);      /* правила колонок — после подтверждённого переноса */
-  }catch(e){ OP_MV_F.forEach(k=>{ t[k]=t0[k]; }); const n=opTaskById(t.id); if(n&&n!==t) OP_MV_F.forEach(k=>{ n[k]=t0[k]; });   /* база не приняла — карточка на прежнем месте, даже если и перечитать не выйдет */
+  }catch(e){ tmvUndo(id,col.status); OP_MV_F.forEach(k=>{ t[k]=t0[k]; }); const n=opTaskById(t.id); if(n&&n!==t) OP_MV_F.forEach(k=>{ n[k]=t0[k]; });   /* база не приняла — карточка на прежнем месте, даже если и перечитать не выйдет */
     if(String(e&&e.message)!=='op_shown') opToast(e); await opLoad(true); }
   finally{ OP.busy[id]=false; opPaint(); const q=OP.mvQ&&OP.mvQ[id]; if(q){ delete OP.mvQ[id]; opMove(id,q[0],q[1],q[2]); } } }
 
@@ -59500,7 +59504,7 @@ async function opRvPick(tid,kind,by){ const r=opRv; if(!r||r.id!==String(tid)) r
   if(r.pid){ r.wait=Promise.resolve(pkSendToReview(tid,kind,by)); return r.wait; }   /* окно закроет сам путь проекта; доску вернёт opRvDone, дождавшись записи */
   pd2Close(); opRv=null;
   const t=opTaskById(tid), col=opCol(r.col); if(!t||!col) return;
-  const rv=kind==='pm'?String(by||''):'';
+  const rv=kind==='pm'?String(by||''):''; opTmv(t,col,true);
   try{ const row=await OP_IO.updAgency(t.id,Object.assign({board_column_id:col.id,board_pos:r.pos},opStatusPatch(t,'review'),{review_by:rv||null,review_kind:rv?'pm':null}));
     Object.assign(t,row); _pkRvRemember('ag',{kind:kind||'',by:by||''}); }
   catch(e){ opToast(e); await opLoad(true); opPaint(); return; }
@@ -60269,16 +60273,19 @@ async function opCreate(s){
     attachments:(s.attachments||[]).slice(),assignee_id:who[0],assignees:who,due_date:s.due_date||null,due_time:s.due_time||null,priority:s.priority||null,difficulty:s.difficulty||null};
   if(st==='active') base.timer_started=opNow().toISOString();
   let id, where;
+  tmvSay('','new',{quiet:true});                                                 /* звук — сразу; подсказка — когда создано */
+  try{
   if(s.kind==='pr'){
-    const row=await OP_IO.addProject(Object.assign({project_id:s.proj,stage_id:s.stage||null,status:st},base)); id=row&&row.id; if(!id) throw new Error('no_edit_permission');
+    const row=await OP_IO.addProject(Object.assign({project_id:s.proj,stage_id:s.stage||null,status:st},base)); id=row&&row.id; if(!id) throw new Error('no_edit_permission'); tmvBorn(row);
     /* база ставит новую задачу в первую колонку статуса; выбрали другую — переставляем */
     const first=OP.cols.find(c=>c.status===st); if(col&&first&&String(first.id)!==String(col.id)){ try{ await OP_IO.place(id,col.id,null); }catch(e){ opToast(e); } }
     where=(opProjects().find(p=>p.id===String(s.proj))||{}).name||'';
   } else {
     const row=Object.assign({direction_id:s.dir||null,visibility:s.vis==='team'?'team':'participants'},base); if(col) row.board_column_id=col.id;
     if(s.recur) row.recur=s.recur;
-    const t=await OP_IO.addAgency(row); id=t.id; OP.tasks.push(t);
+    const t=await OP_IO.addAgency(row); id=t.id; tmvBorn(t); OP.tasks.push(t);
   }
+  }catch(e){ tmvUndo('','new'); throw e; }
   if(s.kind==='pr') await opLoadTasks();                                         /* строку задачи проекта (с названием проекта) отдаёт выборка доски */
   if(s.kind==='pr') Promise.resolve(OP_IO.projReload(s.proj)).catch(()=>{});     /* у проекта свои данные: открытый проект и дедлайны видят задачу сразу */
   if(s.inDay&&who.indexOf(me)>=0&&!opInDay(id)){ try{ const d=await OP_IO.dayAdd(id,opToday(),(OP.day.length+1)*1024); OP.day.push(d||{task_id:id,day:opToday()}); }catch(e){ opToast(e); } }
@@ -60561,8 +60568,8 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   const wasCol=t.board_column_id;
   if(moved&&!sameSt){ Object.assign(p,opStatusPatch(t,c.status),{board_column_id:c.id});
     if(c.status==='review'){ p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; } else if(t.review_by!=null||t.review_kind!=null){ p.review_by=null; p.review_kind=null; } }
-  if(Object.keys(p).length){ const row=await OP_IO.updAgency(t.id,p); Object.assign(t,row); }
-  if(sameSt){ const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
+  if(Object.keys(p).length){ const row=await OP_IO.updAgency(t.id,p); if(moved&&!sameSt) opTmv(t,c,true); Object.assign(t,row); }
+  if(sameSt){ opTmv(t,c,true); const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
   opMvNote(t,wasCol); if(moved) await opAuRun(t,wasCol,t.board_column_id,own);
   await opTwDaySave(w,t);
   /* проверяющему — «Просят проверить» с кнопками решения; карточку tg-staff собирает из базы по номеру задачи (reviewCardData) */
@@ -60593,7 +60600,7 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
   let n=t;
   if(moved&&!sameSt){ await OP_IO.moveProject(Object.assign({},t),c.status); await opLoadTasks(); n=opTaskById(t.id)||t;
     const first=OP.cols.find(x=>x.status===c.status); if(first&&String(first.id)!==String(c.id)&&String(n.board_column_id||'')!==String(c.id)){ const r=await OP_IO.place(n.id,c.id,null); n.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) n.board_pos=r.board_pos; } }
-  else if(sameSt){ const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
+  else if(sameSt){ opTmv(t,c,true); const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
   opMvNote(n,was); if(moved) await opAuRun(n,was,n.board_column_id,own);
   await opTwDaySave(w,n);
   if(typeof toast==='function') toast('Сохранено'); }
@@ -60616,6 +60623,7 @@ async function opVerdictNotify(t,v,note){ const to=opWho(t).filter(x=>x!==String
 /* решение по делу или задаче проекта на утверждении — review_decide, те же правила, что в проекте и в Telegram */
 async function opTwDecide(v){ const w=OP.tw, t=opTwTask(); if(!w||!t||w.busy) return; w.busy=true; opTwPaint();
   try{ const note=String(w.note||'').trim(); await opDecideCall(t,v,note);
+    tmvSay(t.id,v==='approve'?'done':'active',{title:t.title,project_id:t.project_id,quiet:true});
     if(typeof toast==='function') toast(v==='approve'?'Утверждено — задача в «Готово»':'Вернули в работу');
     await opVerdictNotify(t,v,note);
     if(t.project_id) Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{});
@@ -60827,7 +60835,7 @@ async function opDayAll(){ const tk=opTake(), ids=tk.missed.map(x=>x.t.id).conca
 /* статус задачи из «Моего дня»: дело агентства — своей записью (время считает база), задача проекта — путём проекта */
 async function opSetStatus(t,st,colId,plan){ const was=t.board_column_id;
   if(t.project_id){ await OP_IO.moveProject(t,st); await opLoadTasks(); const n=opTaskById(t.id); if(n){ opMvNote(n,was); await opAuRun(n,was,n.board_column_id); } return; }
-  const col=(colId&&opCol(colId))||OP.cols.find(c=>c.status===st); const r=await OP_IO.updAgency(t.id,Object.assign({board_column_id:col&&col.id},opStatusPatch(t,st,plan))); Object.assign(t,r); opMvNote(t,was);
+  const col=(colId&&opCol(colId))||OP.cols.find(c=>c.status===st); if(col) opTmv(t,col); const r=await OP_IO.updAgency(t.id,Object.assign({board_column_id:col&&col.id},opStatusPatch(t,st,plan))); Object.assign(t,r); opMvNote(t,was);
   await opAuRun(t,was,t.board_column_id); }
 async function opDone(id){ const t=OP.tasks.find(x=>String(x.id)===String(id)); if(!t||OP.busy[id]) return;
   if(t.status==='review'){ if(typeof toast==='function') toast('На утверждении — решает проверяющий'); return; }
@@ -73586,14 +73594,14 @@ function _ntfEl(key){
 /* Браузер не отдаёт звук до первого жеста, а первое проигрывание ещё и
    ждёт загрузки файла. Поэтому после первого касания молча подтягиваем
    те мелодии, которые реально могут прозвучать. */
-(function _ntfWarm(){
-  const go=function(){
-    document.removeEventListener('pointerdown',go); document.removeEventListener('keydown',go);
-    try{
-      const keys=[NTF_SND.tone, NTF_SND.critTone].concat(Object.keys(NTF_SEMI).map(function(k){ return NTF_SEMI[k]; }));
-      keys.filter(function(k,i,a){ return k && a.indexOf(k)===i; }).forEach(function(k){ const a=_ntfEl(k); if(a) a.load(); });
-    }catch(_e){}
-  };
+function ntfWarm(){
+  try{
+    [NTF_SND.tone, NTF_SND.critTone].concat(Object.values(NTF_SEMI), Object.values(TMV_TONE))
+      .filter(function(k,i,a){ return k && a.indexOf(k)===i; }).forEach(function(k){ const a=_ntfEl(k); if(a&&a.networkState!==2&&a.readyState<4) a.load(); });
+  }catch(_e){}
+}
+(function(){
+  const go=function(){ document.removeEventListener('pointerdown',go); document.removeEventListener('keydown',go); ntfWarm(); };
   document.addEventListener('pointerdown',go); document.addEventListener('keydown',go);
 })();
 function ntfPlay(key, vol){
@@ -73601,9 +73609,11 @@ function ntfPlay(key, vol){
   const v=Math.max(0, Math.min(1, vol!=null?vol:NTF_SND.vol));
   if(!v) return;
   try{
+    /* новая мелодия сменяет прежнюю, а не звучит поверх неё */
+    Object.keys(_ntfEls).forEach(function(k){ if(k!==key&&!_ntfEls[k].paused) _ntfEls[k].pause(); });
     a.pause(); a.currentTime=0; a.volume=v;
     const p=a.play();
-    if(p&&p.catch) p.catch(function(e){ console.warn('[ntf] звук заблокирован браузером', e); });
+    if(p&&p.catch) p.catch(function(e){ if(e&&e.name==='AbortError') return; console.warn('[ntf] звук заблокирован браузером', e); });
   }catch(e){ console.warn('[ntf] звук не проигрался', e); }
 }
 /* У события есть смысл, и звук это отражает: создание — выбранная мелодия,
@@ -73611,19 +73621,53 @@ function ntfPlay(key, vol){
    произошло, ещё до взгляда на экран. */
 function _ntfToneFor(e){
   if(e.sev==='crit') return NTF_SND.critTone;
+  if(e.kind==='task'&&TMV_TONE[e.st]) return TMV_TONE[e.st];
   if(NTF_SEMI[e.evt]) return NTF_SEMI[e.evt];
   return NTF_SND.tone;
 }
 /* Три независимых рубильника: общий, «только важные», по блокам. */
+function ntfSndAllowed(e){ return !!NTF_SND.on && !(NTF_SND.critOnly && e.sev!=='crit') && !(e.kind && NTF_SND.kinds[e.kind]===false); }
 function ntfSound(e){
-  if(!NTF_SND.on) return;
-  if(NTF_SND.critOnly && e.sev!=='crit') return;
-  if(e.kind && NTF_SND.kinds[e.kind]===false) return;
+  if(!ntfSndAllowed(e)) return;
   const now=Date.now();
   if(now-_ntfLastSnd<1200) return;                       // пачка событий — один звук, а не очередь
   _ntfLastSnd=now;
   ntfPlay(_ntfToneFor(e));
 }
+/* ═══ Звук карточки ═══
+   Карточку задачи перенесли или создали — в проекте или в Планёрке — уведомление звучит в ту же секунду, что карточка
+   встала в колонку: не ждём ни ответа базы, ни realtime. У колонок свои мелодии: ожидание и новая задача, в работе,
+   на утверждении, готово. Потом сервер присылает о том же переносе до двух событий (сама задача и её история) —
+   метки TMV.mk узнают в них своё эхо, и второй раз оно не звучит. Чужие переносы метки не касаются. */
+const TMV_TONE={ 'new':'dtr7', wait:'dtr7', active:'dtr1', review:'dtr6', done:'dtr3' };
+const TMV_NAME={ 'new':'Задача создана', wait:'Ожидание', active:'В работе', review:'На утверждении', done:'Готово' };
+const TMV_MK=60000, TMV_SAME=10000;      // сколько ждём эхо; за сколько второй вызов о том же переносе — повтор, а не новый перенос
+const TMV={ mk:[], last:{} };
+function _tmvMe(){ return String((((window.tMe&&window.tMe())||{}).id)||''); }
+/* o: title — название, project_id, col — имя колонки, force — перенос точно новый, same — статус не менялся (переставили
+   между колонками одного статуса), quiet — подсказку на экране скажет вызвавший */
+function tmvSay(id,st,o){ o=o||{}; id=String(id||''); if(!TMV_TONE[st]) return;
+  const now=Date.now(), l=TMV.last[id];
+  if(id&&!o.force&&l&&l.st===st&&now-l.at<TMV_SAME) return;                      // Планёрка уже сказала, следом пришёл путь проекта
+  if(id) TMV.last[id]={st:st,at:now};
+  if(ntfSndAllowed({kind:'task',sev:'info'})){ _ntfLastSnd=now; ntfPlay(TMV_TONE[st]); }
+  if(!o.quiet&&typeof toast==='function') toast((o.col||TMV_NAME[st])+(o.title?' · '+o.title:''));
+  if(o.same) return;
+  TMV.mk=TMV.mk.filter(function(m){ return now-m.at<TMV_MK; });
+  if(st==='new'){ TMV.mk.push({id:id,st:st,by:'c',at:now}); return; }
+  if(!id||!o.project_id) return;                                                 // дело агентства — в Планёрке; лента — о проектах
+  TMV.mk.push({id:id,st:st,by:'u',at:now},{id:id,st:st,by:'h',at:now});
+  _ntfRenew(_ntfStEvent({ id:id, title:o.title, project_id:o.project_id, status:st }, _tmvMe()), true); }
+/* своё ли это эхо: каждая метка узнаёт одно событие */
+function _tmvTake(id,st,by){ const now=Date.now();
+  const i=TMV.mk.findIndex(function(m){ return m.st===st&&m.by===by&&(m.id===String(id)||(st==='new'&&!m.id))&&now-m.at<TMV_MK; });
+  if(i<0) return false; TMV.mk.splice(i,1); return true; }
+/* база не приняла перенос — из ленты он уходит, эхо не ждём */
+function tmvUndo(id,st){ id=String(id||''); TMV.mk=TMV.mk.filter(function(m){ return !(m.id===id&&m.st===st); }); delete TMV.last[id];
+  if(!id) return; const e='t.st.'+id+'.'+st; if(NTF.some(function(x){ return x.id===e; })){ NTF=NTF.filter(function(x){ return x.id!==e; }); ntfSave(); ntfBadge(); if(NTF_OPEN) ntfRender(); } }
+/* созданная мной задача получила номер — в ленту сразу, без звука: он уже был */
+function tmvBorn(row){ if(!row||!row.id) return; const m=TMV.mk.find(function(x){ return x.st==='new'&&!x.id; }); if(m) m.id=String(row.id);
+  if(row.project_id) _ntfTaskNew({new:row}); }
 function _ntfK(s){ return 'ntf_'+s+'_'+((((window.tMe&&window.tMe())||{}).agency_id)||'x'); }
 function ntfSndLoad(){
   try{ const r=JSON.parse(localStorage.getItem(_ntfK('snd'))||'null');
@@ -73685,7 +73729,7 @@ function ntfSave(){
     localStorage.setItem(_ntfK('seen'), String(NTF_SEEN));
   }catch(e){}
 }
-function ntfReset(){ NTF=[]; NTF_READ={}; NTF_SEEN=0; _ntfStatus={}; _ntfPStatus={}; NTF_OPEN=false; NTF_VIEW='list'; NTF_EXP={}; _ntfSince=null; _ntfRtSeen=0; clearInterval(_ntfPollT); ntfClose(); }
+function ntfReset(){ NTF=[]; NTF_READ={}; NTF_SEEN=0; _ntfStatus={}; _ntfPStatus={}; TMV.mk=[]; TMV.last={}; NTF_OPEN=false; NTF_VIEW='list'; NTF_EXP={}; _ntfSince=null; _ntfRtSeen=0; clearInterval(_ntfPollT); ntfClose(); }
 /* Карточка не должна исчезать рывком: помечаем .leaving, ждём CSS-переход, потом
    применяем состояние и перерисовываем. Если панель закрыта — сразу. */
 function _ntfLeave(id, done){
@@ -73754,6 +73798,17 @@ function ntfAdd(e, silent){
     if(e.sev==='crit'){ if(typeof toast==='function') toast(e.title); ntfPush(e); }
   }
 }
+/* Событие «задача перешла в статус» — одно на задачу и статус. Перешла туда снова — это новый факт: прежнюю запись
+   меняем на свежую, непрочитанную, и она звучит (раньше повтор молчал: «такая запись уже есть»). */
+function _ntfRenew(e, silent){ const i=NTF.findIndex(function(x){ return x.id===e.id; });
+  if(i>=0){ e.h=e.h||NTF[i].h||NTF[i].ts||0; NTF.splice(i,1); delete NTF_READ[e.id]; }
+  ntfAdd(e, silent); }
+function _ntfStEvent(r, by){ const st=r.status||'', asg=r.assignee_id!==undefined?r.assignee_id:_ntfAssign[r.id];
+  return { id:'t.st.'+r.id+'.'+st, ts:Date.now(), src:'live', kind:'task', sev:'info', st:st,
+    title:(st==='done'?'Задача выполнена':('Задача · '+(_NTF_ST[st]||('статус: '+(st||'?'))))),
+    obj:r.title||_ntfTitles[r.id]||'Задача',
+    roles:(by?[{k:'Изменил', v:_ntfWho(by)}]:[]).concat(_ntfRoles(null, asg)), actor:by||null,
+    ent:r.id, evt:(st==='done'?'done':'status'), projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.task, _rt:1 }; }
 function ntfBadge(){
   const b=document.getElementById('ntf-bell'); if(!b) return;
   const n=ntfUnread();                                        // бейдж = непрочитанные события
@@ -73838,8 +73893,9 @@ function _ntfTaskNew(pl){
   _ntfTitles[r.id]=r.title||''; _ntfAssign[r.id]=r.assignee_id||null; _ntfStatus[r.id]=r.status||'';
   ntfAdd({ id:'t.new.'+r.id, ts:(r.created_at?new Date(r.created_at).getTime():Date.now()), src:'live', kind:'task', sev:'info',
     title:'Новая задача', obj:r.title||'без названия',
-    roles:_ntfRoles(r.created_by, r.assignee_id), actor:r.created_by||null, ent:r.id, evt:'create',
-    projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.task, _rt:1 });
+    roles:_ntfRoles(r.created_by, r.assignee_id), actor:r.created_by||null, ent:r.id, evt:'create', st:'new',
+    projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.task, _rt:1 },
+    !NTF.some(function(x){ return x.id==='t.new.'+r.id; })&&(!r.created_by||String(r.created_by)===_tmvMe())&&_tmvTake(r.id,'new','c'));
 }
 /* project_tasks.UPDATE публикуется точно, task_history — только если таблица в publication.
    Поэтому статус ловим из UPDATE (мгновенно, без автора), а история ДОПОЛНЯЕТ ту же запись именем. */
@@ -73863,14 +73919,10 @@ function _ntfTaskUpd(pl){
   const prev=_ntfStatus[r.id];
   _ntfStatus[r.id]=r.status||'';
   if(prev===undefined||prev===r.status) return;
-  const id='t.st.'+r.id+'.'+(r.status||'');
-  const has=NTF.find(function(x){ return x.id===id; });
-  if(has&&has.actor) return;
-  ntfAdd({ id:id, ts:Date.now(), src:'live', kind:'task', sev:'info',
-    title:(r.status==='done'?'Задача выполнена':('Задача · '+(_NTF_ST[r.status]||('статус: '+(r.status||'?'))))),
-    obj:r.title||_ntfTitles[r.id]||'Задача',
-    roles:_ntfRoles(null, r.assignee_id!==undefined?r.assignee_id:_ntfAssign[r.id]),
-    ent:r.id, evt:(r.status==='done'?'done':'status'), projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.task, _rt:1 });
+  const e=_ntfStEvent(r,null), has=NTF.find(function(x){ return x.id===e.id; });
+  if(_tmvTake(r.id,r.status,'u')) return;                                        // моё эхо: уже прозвучало и уже в ленте
+  if(has&&has.hw&&Date.now()-has.hw<TMV_SAME){ has.hw=0; return; }               // история этого переноса пришла раньше — с именем
+  e.u=((has&&has.u)||0)+1; _ntfRenew(e);
 }
 /* Решение клиента по материалу. Правки — это событие, ради которого человек
    бросает текущее дело, поэтому они приходят как критичные, а согласование —
@@ -73905,13 +73957,14 @@ function _ntfTaskHist(pl){
     return;
   }
   const ts=r.created_at?new Date(r.created_at).getTime():Date.now();
-  const asg=_ntfAssign[r.task_id];
-  ntfAdd({ id:'t.st.'+r.task_id+'.'+(r.new_status||''), ts:ts, src:'live', kind:'task', sev:'info',
-    title:(r.new_status==='done'?'Задача выполнена':('Задача · '+(_NTF_ST[r.new_status]||('статус: '+(r.new_status||'?'))))),
-    obj:_ntfTitles[r.task_id]||'Задача',
-    roles:[{k:'Изменил', v:_ntfWho(r.changed_by)}].concat(_ntfRoles(null, asg)),
-    actor:r.changed_by, ent:r.task_id, evt:(r.new_status==='done'?'done':'status'),
-    projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.task, _rt:1 });
+  const e=_ntfStEvent({ id:r.task_id, project_id:r.project_id, status:r.new_status }, r.changed_by);
+  const has=NTF.find(function(x){ return x.id===e.id; });
+  e.ts=ts; e.h=ts;
+  if(has&&!has.u&&ts<=(has.h||has.ts||0)) return;                  // эту строку уже читали (опрос идёт с нахлёстом)
+  const mine=String(r.changed_by||'')===_tmvMe()&&_tmvTake(r.task_id,r.new_status,'h');
+  if(has&&(mine||has.u)){                                                        // тот же перенос, теперь с автором
+    e.obj=_ntfTitles[r.task_id]||has.obj; e.ts=Math.max(ts,has.ts||0); e.u=mine?(has.u||0):has.u-1; ntfAdd(e, true); return; }
+  e.hw=Date.now(); e.u=0; _ntfRenew(e, mine);
 }
 /* ЭТАПЫ: stage_history знает и старый статус, и новый, и кто менял */
 function _ntfStageHist(pl){
@@ -74388,7 +74441,7 @@ function _ntfSettings(){
      раньше имя мелодии было вписано в разметку руками и легко расходилось
      с тем, что реально играло. */
   const semi=function(evt,lbl,sub){
-    const k=NTF_SEMI[evt], T=NTF_TONES[k]||{};
+    const k=TMV_TONE[evt]||NTF_SEMI[evt], T=NTF_TONES[k]||{};
     return '<button class="ntf-semi" onclick="ntfPlay(\''+k+'\')"><b>'+escH(lbl)+'</b><i>'+escH(sub)+'</i>'
       +'<span>'+escH(T.l||'—')+'</span></button>';
   };
@@ -74420,12 +74473,20 @@ function _ntfSettings(){
     +'<div class="ntf-body'+(off?' dim':'')+'">'
       +'<div class="ntf-vol"><span>Громкость</span><input type="range" min="0" max="100" value="'+Math.round(NTF_SND.vol*100)+'" oninput="ntfSndVol(this.value)" '+(off?'disabled':'')+'><b>'+Math.round(NTF_SND.vol*100)+'%</b></div>'
       +'<div class="ntf-sect">Основная мелодия</div>'
-      +'<div class="ntf-note sub">Звучит на создание задач, этапов и проектов, а также на смену статуса.</div>'
+      +'<div class="ntf-note sub">Звучит на создание этапов и проектов и на смену их статуса. У карточек задач — свои мелодии, ниже.</div>'
       +tones(NTF_SND.tone,'ntfSndTone')
       +'<div class="ntf-sect">Мелодия важных событий</div>'+tones(NTF_SND.critTone,'ntfSndCrit')
+      +'<div class="ntf-sect">Карточки задач</div>'
+      +'<div class="ntf-note sub">Звучат сразу, как карточка встала в колонку, — в проекте и в Планёрке.</div>'
+      +'<div class="ntf-semis ntf-tmv">'
+        +semi('new','Ожидание','новая задача и колонки ожидания')
+        +semi('active','В работе','задачу взяли в работу')
+        +semi('review','На утверждении','задачу отправили на проверку')
+        +semi('done','Готово','задача выполнена')
+      +'</div>'
       +'<div class="ntf-sect">Смысловые отклики</div>'
       +'<div class="ntf-semis">'
-        +semi('done','Завершение','задача, этап или проект закрыт')
+        +semi('done','Завершение','этап или проект закрыт')
         +semi('publish','Публикация','отчёт, контент-план, бриф')
         +semi('person','Человек','новый сотрудник в команде')
       +'</div>'
@@ -74458,6 +74519,7 @@ function ntfBoot(){
   ntfLoad(); ntfSndLoad(); _ntfDensLoad(); _ntfSinceLoad(); ntfMount(); ntfBadge(); ntfSubscribe();
   ntfScan();                                               // одноразовая чистка сигналов от прошлых версий
   ntfScan(); ntfPoll(true);
+  setTimeout(ntfWarm, 2500);                               // мелодии — заранее, чтобы первый же перенос прозвучал без ожидания файла
   clearInterval(_ntfPollT);
   _ntfPollT=setInterval(ntfPoll, 15000);                     // лента активности — раз в 15 секунд (страховка к realtime)
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) ntfPoll(true); });
@@ -75489,6 +75551,7 @@ window.tTaskAdd = async (projectId,row) => {
   const _tmp=Object.assign({id:'tmp_'+Math.random().toString(36).slice(2,10),project_id:projectId,time_spent:0,review_spent:0,_mvTs:Date.now()},row);
   if(_p&&_p._tasks){ _p._tasks.push(_tmp); window._localTaskWriteTs=Date.now(); _pkRerender(); }
   if(typeof pd2Close==='function')pd2Close();
+  tmvSay('','new',{title:row&&row.title});
   try {
   // Определяем: если пользователь не agency_owner — прямой INSERT почти всегда упадёт RLS.
   // Идём сразу через RPC (не засоряем консоль 403 ошибками).
@@ -75545,6 +75608,7 @@ window.tTaskAdd = async (projectId,row) => {
     error = null;
   }
   if(error)throw error;
+  tmvBorn(data);
   if(_p&&_p._tasks){ const _i=_p._tasks.indexOf(_tmp);                               // подменяем временную карточку реальной строкой из БД
     if(data){ const _real=Object.assign({},data,{_mvTs:Date.now()}); if(_i>=0)_p._tasks[_i]=_real; else if(!_p._tasks.some(x=>x.id===data.id))_p._tasks.push(_real); }
     else if(_i>=0)_p._tasks.splice(_i,1);
@@ -75589,6 +75653,7 @@ window.tTaskAdd = async (projectId,row) => {
     } catch(_){}
   }, 400);
   } catch(e){
+    tmvUndo('','new');
     if(_p&&_p._tasks){ const _i=_p._tasks.indexOf(_tmp); if(_i>=0)_p._tasks.splice(_i,1); _pkRerender(); }   // откат временной карточки
     toast('Ошибка: '+_taskErrText(e)); } };
 /* коды отказов RPC задач — человеческими словами */
@@ -75622,6 +75687,7 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
       patch.timer_started=(status==='active')?now:null;       // рабочий таймер — только в «В работе»
       patch.review_started=(status==='review')?now:null;      // таймер утверждения — только в «На утверждении»
       t.status=status; t.time_spent=spent; t.review_spent=rspent; t.timer_started=patch.timer_started; t.review_started=patch.review_started; t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); _pkRerender(); }
+    if(status!==_prevSt) tmvSay(id,status,{title:t&&t.title,project_id:t?t.project_id||(_tgCurProj()||{}).id:null});   // звук — вместе с карточкой, не дожидаясь базы
     // Всегда через SECURITY DEFINER RPC — обходит RLS, работает для всех ролей.
     const rc = await SB.rpc('update_project_task', { task_id: id, patch });
     if (rc.error) {
@@ -75657,7 +75723,7 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
     }
     if(t){ t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); }   // запись подтверждена — держим локальное состояние; реалтайм-эхо не перезагружаем (без гонки)
     return true;
-  } catch(e){ toast('Ошибка: '+(e.message||e)); if(t) t._mvTs=0; await _pwReload(curProjId()); return false; } };
+  } catch(e){ tmvUndo(id,status); toast('Ошибка: '+(e.message||e)); if(t) t._mvTs=0; await _pwReload(curProjId()); return false; } };
 window.tTaskDel = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; }
   // оптимистичное удаление: карточка исчезает мгновенно, при ошибке возвращается на место
   const _t=_findTask(id); let _p=null,_ix=-1;
