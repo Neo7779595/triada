@@ -16785,8 +16785,11 @@ html .kt[data-coat="gold"]{--kt-fur:#E8B43A;--kt-fur2:#FFE08A;--kt-hair:#B07D12;
 .kt-peek .win{width:80px;height:58px;overflow:hidden;flex:none;position:relative;border:0;background:none;padding:0;cursor:pointer}
 .kt-peek .win .kt-cat{width:80px;height:80px;position:absolute;left:0;top:1px;transform:translateY(62px);transition:transform .5s cubic-bezier(.3,1.3,.5,1)}
 .kt-peek.in .win .kt-cat{transform:none}
-.kt-paws{position:absolute;right:27px;bottom:-7px;width:54px;display:flex;justify-content:space-between;z-index:5;pointer-events:none;opacity:0;transition:opacity .2s .2s}.kt-paws svg{width:15px;height:auto;display:block}
-.kt-peek.in .kt-paws{opacity:1}
+.kt-paws{position:absolute;right:27px;bottom:-7px;width:54px;display:flex;justify-content:space-between;z-index:5;pointer-events:none;opacity:0;transition:opacity .1s}.kt-paws svg{width:15px;height:auto;display:block}
+.kt-peek.in .kt-paws{opacity:1;transition:opacity .2s .25s}
+.kt-peek .win.cheer{animation:ktCheer .55s ease-out 2}
+@keyframes ktCheer{35%{transform:translateY(-7px)}75%{transform:scaleY(.95)}}
+.kt-peek .win.cheer{overflow:visible;clip-path:inset(-40px -20px 0)}
 .kt-peek.nw{padding-right:4px}.kt-peek.nw .kt-paws{right:17px}
 .kt-hot{outline:2px solid var(--accent)!important;outline-offset:1px}
 .kt-nap{display:block;position:relative;width:104px;margin:10px auto 4px;border:0;background:none;padding:0;cursor:pointer;flex:none}.kt-nap .kt-cat{width:104px;height:104px}
@@ -88156,6 +88159,7 @@ const G=id=>document.getElementById(id),Q=(s,r)=>(r||document).querySelector(s),
 const pl=(n,a,b,c)=>n+' '+_plural(n,a,b,c);
 const CAP=5,NEED=[0,10,40,90,170,300],LOOK={house:'felt',food:'dry',toy:'ball',wear:'none',coat:'auto'},FREQ={hid:'Спрятать',off:'Сидит дома',low:'Срочное',mid:'Обычно',play:'Игриво'};
 const SK=[['Малышка','Радуется закрытым задачам'],['Напоминалка','Находит вашу задачу с ближайшим сроком и выглядывает из-за неё'],['Сторож','Замечает задачи, которые застряли'],['Секретарь','Утром коротко рассказывает, что ждёт сегодня'],['Планировщик','Предлагает план дня и сама складывает его в «Мой день»'],['Наставник','Видит, у кого в команде задач больше всех']];
+let napNow=null,talkNow=null;   // napNow — спит в пустой колонке; talkNow — новость, которую говорит из шапки
 let S=null,uid0='',on=false,run=0,last=Date.now(),cur='',visit=0,trial=null,LF='mid',busyN=0,peekNow=null;   // S — состояние из базы; null — базы нет: только шапка и новости
 const still=()=>document.documentElement.classList.contains('fx-lite')||(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 const find=(k,id)=>shop[k].find(i=>i[0]===id)||shop[k][0],use=k=>trial&&trial.k===k?trial.id:((S&&S.look&&S.look[k])||LOOK[k]),freq=()=>S?S.freq:LF,level=()=>S?S.level:1;
@@ -88172,7 +88176,7 @@ async function rpc(fn,args){if(!window.SB||!SB.rpc)return null;try{const r=await
 const take=(r,u)=>{if(r&&u===uid0){S=r;paint()}return r};
 const act2=(k,ref)=>S&&!mute?rpc('kitten_act',ref?{p_kind:k,p_ref:ref}:{p_kind:k}).then((u=>r=>take(r,u))(uid0)):Promise.resolve();
 let homeAt=0;const home=async()=>{const u=uid0;homeAt=Date.now();const r=await rpc('kitten_home');if(!r||u!==uid0)return null;const was=mem.lv;take(r,u);mem.lv=r.level;memSave();if(!mem.since&&SB.from)try{const q=await SB.from('kitten_pets').select('since').eq('user_id',u).limit(1);if(u===uid0&&q&&q.data&&q.data[0]){mem.since=q.data[0].since;memSave();paintPanel()}}catch(_){}
- if(r.got>0)say1(`<b>+${pl(r.got,'рыбка','рыбки','рыбок')}</b> за сделанные задачи`);if(was&&r.level>was)start('grow');paid();return r};
+ if(r.got>0)say1(`<b>+${pl(r.got,'рыбка','рыбки','рыбок')}</b> за сделанные задачи`);if(was&&r.level>was){if(engaged()||joyOn||JQ.length)growQ=1;else start('grow')}paid();return r};
 
 // ── шапка ──
 let den,kit,bowl,toyE,dot,front,rig,X=0,Y=0,to=null,fly=null,swing=0,las=0,dotX=0,raf=0,was=0,mx=-1,my=-1;const T={x:0,vx:0,ret:true,r:0,kind:'roll',on:0};
@@ -88187,7 +88191,7 @@ function mount(){const bar=Q('#app-ag .topbar2'),fl=bar&&Q('.flex1',bar);if(!bar
 /* на телефоне своя шапка (#m-head): кнопка встаёт перед колокольчиком */
 const mob=()=>{const h=Q('#m-head .m-head-r');if(!den||!h||G('kt-mbtn'))return;const b=wrap('m-head-bell kt-btn','<i class="kt-face"></i><span class="kt-n"></span>','button');b.type='button';b.id='kt-mbtn';b.onclick=()=>panel(P.on?null:smart());h.prepend(b)};
 const BTN=()=>[G('kt-btn'),G('kt-mbtn')].filter(Boolean);
-function unmount(){run++;clear();panel(null);cancelAnimationFrame(raf);raf=0;[G('kt-den'),G('kt-btn'),G('kt-mbtn'),G('kt-pan'),G('kt-scrim')].forEach(e=>e&&e.remove());den=kit=front=rig=null;P.el=P.sc=null;P.last=P.mod='';P.cog=false}
+function unmount(){stop();panel(null);cancelAnimationFrame(raf);raf=0;[G('kt-den'),G('kt-btn'),G('kt-mbtn'),G('kt-pan'),G('kt-scrim')].forEach(e=>e&&e.remove());den=kit=front=rig=null;P.el=P.sc=null;P.last=P.mod='';P.cog=false}
 const fit=()=>{if(!den)return;const w=W();den.classList.toggle('sm',w<300);den.classList.toggle('xs',w<130);bowl.style.transform=`translateX(${bowlX()}px)`;if(!to&&!fly&&kit.dataset.v==='front')X=restX();if(!T.on)T.x=toyX();const d=Q('.kt-deco',den);d.style.left=Math.min(W()*.56,320)+'px';place()};
 function paint(){if(!den)return;document.querySelectorAll('.kt:not(.pic)').forEach(e=>e.dataset.coat=use('coat'));den.hidden=freq()==='hid';den.style.display=freq()==='hid'?'none':'';
  for(const[k,e]of[['house',Q('.kt-house',den)],['food',bowl],['toy',toyE]]){const it=find(k,use(k));if(e.dataset.i!==it[0]){e.dataset.i=it[0];e.innerHTML=it[3]}}T.kind=find('toy',use('toy'))[5];dress(front,use('wear'));dress(rig.svg,use('wear'));
@@ -88213,7 +88217,7 @@ const wake=()=>{if(raf||!den||document.hidden||den.offsetParent===null)return;if
 const pose=(p,e)=>{const c=e||front;if(c)c.setAttribute('class','kt-cat '+(p||''))},view=v=>{if(kit)kit.dataset.v=v;wake()};
 const walk=(x,v)=>new Promise(res=>{if(to)to.res();const f=typeof x==='function'?x:()=>x;if(!den||still()||den.offsetParent===null){X=den?cap(f()):0;place();return res()}v=(v||80)*.8;view('side');rig.v=v*1.6/K;rig.set('walk');to={x:f,v,res,t:0};wake()});
 const leap=(x,ms,h)=>new Promise(res=>{if(still()){X=cap(x);place();return res()}rig.set('fly');fly={a:X,b:cap(x),t:0,ms:(ms||430)/1000,h:(h||24)*.55,res};wake()});
-const fx=(host,t,n,c)=>{if(still())return;for(let i=0;i<(n||1);i++)setTimeout(()=>{if(!host||!host.isConnected)return;const e=document.createElement('span');e.className='kt-fx '+(c||'');e.textContent=t;e.style.setProperty('--kt-dx',(i%2?14:-14)+'px');host.append(e);setTimeout(()=>e.remove(),1500)},i*320)};
+const fx=(host,t,n,c)=>{if(still())return;for(let i=0;i<(n||1);i++)setTimeout(()=>{const at=typeof host==='function'?host():host;if(!at||!at.isConnected)return;const e=document.createElement('span');e.className='kt-fx '+(c||'');e.textContent=t;e.style.setProperty('--kt-dx',(i%2?14:-14)+'px');at.append(e);setTimeout(()=>e.remove(),1500)},i*320)};
 const clear=()=>{document.querySelectorAll('.kt-peek,.kt-say,.kt-nap').forEach(e=>e.remove());document.querySelectorAll('.kt-hot').forEach(e=>e.classList.remove('kt-hot'));peekNow=null;if(to){to.res();to=null}if(fly){fly.res();fly=null}Y=0;las=0;T.ret=true;if(den){dot.style.display='none';toyE.style.zIndex='';kit.classList.remove('away','jump');pose('');wake()}};
 const foodLeft=n=>{const f=bowl&&Q('.kt-food',bowl);if(!f)return;if(use('food')==='dry')[...f.children].forEach((e,i)=>e.style.opacity=i>=5-n?1:0);else f.setAttribute('transform',`translate(0 ${(5-n)*2.9})`)};
 /* реплика под шапкой — когда говорить не у карточки */
@@ -88225,8 +88229,9 @@ const act={
  async home(ok){await walk(restX);if(!ok())return;if(rig)rig.dir=1;view('front');pose('')},
  async pet(ok){view('front');pose('happy');fx(kit,'♥',3);await wait(1900);if(ok()){pose('');if(Math.abs(X-restX())>4)await act.home(ok)}},
  async feed(ok){foodLeft(5);await walk(()=>bowlX()-49);if(!ok())return;rig.dir=1;view('side');rig.set('eat');for(let i=4;i>=0;i--){await wait(800);if(!ok())return;foodLeft(i);await wait(700);if(!ok())return}
-  rig.set('lick');act2('feed');await wait(1300);if(!ok())return;rig.set('wash');await wait(2600);if(!ok())return;await act.home(ok);if(!ok())return;pose('happy');await wait(1200);if(ok())pose('');foodLeft(5)},
- async play(ok){T.ret=false;T.on=1;T.vx=0;const k=T.kind,done=()=>{T.ret=true;act2('play')};wake();
+  rig.set('lick');act2('feed');await wait(1300);if(!ok())return;rig.set('wash');await wait(2600);if(!ok())return;doing='home';await act.home(ok);if(!ok())return;pose('happy');await wait(1200);if(ok())pose('');foodLeft(5)},
+ async play(ok){T.ret=false;T.on=1;T.vx=0;const k=T.kind,done=()=>{T.ret=true;act2('play');if(ok())doing='home'};   /* поймала и засчитано — дальше только дорога домой, её можно прервать */
+ wake();
   if(still()){await wait(300);done();return act.home(ok)}
   if(k==='laser'){las=1+Math.random()*6;dotX=X+50;dot.style.display='block';for(let i=0;i<6;i++){await walk(()=>rig.dir>0?dotX-z(74):dotX-z(20),230);if(!ok())return;rig.set('bat');await wait(480);if(!ok())return}rig.set('crouch');await wait(700);if(!ok())return;rig.dir=1;await leap(dotX-z(70),360,22);if(!ok())return;las=0;rig.set('hold');await wait(1300);if(!ok())return;dot.style.display='none';rig.set('watch');done();await wait(900);if(ok())await act.home(ok);return}
   if(k==='hang'||k==='fly'){await walk(()=>toyX()-z(66),120);if(!ok())return;rig.dir=1;rig.set('crouch');await wait(900);if(!ok())return;rig.set('rear');for(let i=0;i<7;i++){swing=24;await wait(500);if(!ok())return}rig.set('watch');done();await wait(1300);if(ok())await act.home(ok);return}
@@ -88236,30 +88241,47 @@ const act={
    if(!ok())return;await walk(()=>T.x-z(78),130);if(!ok())return;rig.dir=1;T.vx=0;await leap(T.x-z(68),340,16);if(!ok())return;toyE.style.zIndex=1;rig.set('hug');await wait(1900);if(!ok())return}
   toyE.style.zIndex='';rig.set('watch');done();await wait(1100);if(ok())await act.home(ok)},
  async sleep(ok){await act.home(ok);if(!ok())return;pose('sleep');for(let i=0;i<400&&ok();i++){fx(kit,'z',2,'z');await wait(2600)}},
- async leave(ok){while(menu()&&ok())await wait(400);if(!ok())return;if(kit&&kit.classList.contains('away'))return;await walk(0,130);if(!ok()||!kit)return;kit.classList.add('away');await wait(200)},
+ async leave(ok,v){while(menu()&&ok())await wait(400);if(!ok())return;if(kit&&kit.classList.contains('away'))return;await walk(0,v||130);if(!ok()||!kit)return;kit.classList.add('away');await wait(200)},
  async back(ok){if(!ok())return;clear();X=0;await act.home(ok)},
- async nap(ok,lane){await act.leave(ok);if(!ok()||!lane.isConnected)return act.back(ok);const n=wrap('kt-nap',cat('sleep'),'button');n.type='button';n.setAttribute('aria-label','Разбудить Нусайбу');n.onclick=()=>start('back');lane.append(n);for(let i=0;i<400&&ok()&&n.isConnected;i++){fx(n,'z',2,'z');await wait(2600)}if(ok())await act.back(ok)},
+ async nap(ok,lane){await act.leave(ok);if(!ok()||!lane.isConnected)return act.back(ok);const n=wrap('kt-nap',cat('sleep'),'button');n.type='button';n.setAttribute('aria-label','Разбудить Нусайбу');n.onclick=()=>start('back');lane.append(n);const col=lane.closest('.op-lane');napNow={n,q:col?col.getAttribute('ondrop'):''};for(let i=0;i<400&&ok()&&n.isConnected;i++){fx(n,'z',2,'z');await wait(2600)}if(ok())await act.back(ok)},
  async grow(ok){view('front');pose('happy');kit.classList.add('jump');const n=level();say1(`<b>Новый уровень ${n}: ${SK[n-1][0]}</b><br>${SK[n-1][1]}`);await wait(1100);if(kit)kit.classList.remove('jump');await wait(3600);if(ok())await act.home(ok)},
- async joy(ok,n){joyOn++;try{if(!n.host()){view('front');pose('happy');kit.classList.add('jump');fx(kit,'♥',3);say1((n.name?`<b>${esc(n.name)}</b><br>`:'')+n.say,null,6000);await wait(1100);if(kit)kit.classList.remove('jump');await wait(1900);if(ok())await act.home(ok);return}await act.leave(ok);if(!ok())return;await peek(ok,n,1)}finally{joyOn--}},
- async news(ok,n){if(!n.host()){view('front');X=restX();place();pose('');const b=btns([[n.btn,()=>openNews(n)],['Позже',()=>later(n),1]]);say1((n.name?`<b>${esc(n.name)}</b><br>`:'')+n.say,b,20000);return}
+ /* n.full — порадовалась до конца; не вышло (карточку понесли, раздел сменили) — joyGo повторит */
+ async joy(ok,n){joyOn++;try{if(n.host()){await act.leave(ok,240);if(!ok())return;if(n.host()){await peek(ok,n,1);return}kit.classList.remove('away');X=restX()}
+  view('front');place();pose('happy');kit.classList.add('jump');say1((n.name?`<b>${esc(n.name)}</b><br>`:'')+n.say,null,JOYMS+1500);
+  for(let t=0,h=0;t<JOYMS;t+=250){if(t>=h*1500){fx(kit,'♥',3);h++}await wait(250);if(!ok())return;if(t===1000)kit.classList.remove('jump')}n.full=1;await wait(400);if(ok())await act.home(ok)}finally{joyOn--}},
+ async news(ok,n){if(!n.host()){view('front');X=restX();place();pose('');const b=btns([[n.btn,()=>openNews(n)],['Позже',()=>later(n),1]]);say1((n.name?`<b>${esc(n.name)}</b><br>`:'')+n.say,b,20000);talkNow=n;return}
   await act.leave(ok);if(!ok())return;await peek(ok,n)}
 };
-const start=(a,...x)=>{if(!den)return;last=Date.now();const id=++run,out=kit.classList.contains('away');clear();if(out){X=0;view('side');if(a==='news'||a==='joy'||a==='nap')kit.classList.add('away')}Promise.resolve(act[a](()=>id===run&&!!den,...x)).catch(e=>console.warn('[kt]',e))};
+/* что она делает сейчас. Поел, поиграл, порадовался — доводит до конца: новости, радость и сон ждут своей очереди.
+   Перебивает только человек; дом, сон и то, что затеяла сама от скуки, уступают сразу */
+let doing='',growQ=0;const CALM={home:1,back:1,sleep:1,nap:1,feed0:1,play0:1},engaged=()=>!!doing&&!CALM[doing];
+const stop=()=>{run++;doing='';growQ=0;napNow=talkNow=null;clear()};
+const start=(a,...x)=>{if(!den)return;if(a===doing&&(a==='feed'||a==='play'))return;last=Date.now();doing=a;napNow=talkNow=null;const id=++run,out=kit.classList.contains('away');clear();if(out){X=0;view('side');if(a==='news'||a==='joy'||a==='nap')kit.classList.add('away')}Promise.resolve(act[a](()=>id===run&&!!den,...x)).catch(e=>console.warn('[kt]',e)).then(()=>{if(id!==run)return;doing='';if(growQ&&!JQ.length&&!joyOn){growQ=0;start('grow')}})};
 
 // ── выглянуть из-за карточки ──
 /* сама она страницу не прокручивает: приходит к тому, что уже на экране. Прокрутка — только по клику человека (n.jump) */
-const seenOn=h=>{if(!h)return false;const r=h.getBoundingClientRect();return r.width>0&&r.top>100&&r.top<innerHeight-90&&r.left>=0&&r.left<innerWidth-120&&r.right<=innerWidth+60};
+const seenOn=h=>{if(!h)return false;const r=h.getBoundingClientRect();return r.width>0&&r.top>100&&r.top<innerHeight-90&&r.left>=0&&r.left<innerWidth-120&&r.right<=innerWidth+60&&inLane(h,r)};
+/* колонка листается сама: карточка за её краем на экране не видна, хотя координаты в пределах окна */
+const inLane=(h,r)=>{const b=h.closest('.op-lane-b,.pk-body');if(!b)return true;const q=b.getBoundingClientRect();return r.top>=q.top-2&&r.top<q.bottom-50};
 function put(n,joy,inst){const h=n.host();if(!h||!h.parentNode)return null;const mode=n.mode||'row',nw=mode==='un'||h.clientWidth<260;
  const w=wrap('kt-peek'+(nw?' nw':''),`<button type="button" class="win" aria-label="${esc(joy?'Погладить Нусайбу':n.btn)}">${face(n.acc||use('wear'))}</button><span class="kt-paws" aria-hidden="true">${paw()+paw()}</span>`);
  const s=document.createElement('div');s.className='kt-say'+(mode==='card'?' in':mode==='un'?' un':'')+' kt';s.setAttribute('role','status');s.dataset.coat=use('coat');s.innerHTML=`<span>${n.say}</span>`;if(!joy)s.append(btns([[n.btn,()=>openNews(n)],['Позже',()=>later(n),1]]));
  ['click','keydown','pointerdown','dragstart'].forEach(t=>{s.addEventListener(t,e=>e.stopPropagation());w.addEventListener(t,e=>e.stopPropagation())});
  Q('.win',w).onclick=()=>{if(!joy)return openNews(n);const c=Q('.kt-cat',w);pose('happy',c);fx(w,'♥',3)};
  if(inst)w.style.transition='none';h.parentNode.insertBefore(w,h);if(mode==='card')h.append(s);else if(mode==='un')h.after(s);else w.prepend(s);h.classList.add('kt-hot');if(inst){w.classList.add('on','in')}return{w,s,h}}
-async function peek(ok,n,joy){let p=put(n,joy);if(!p)return act.back(ok);peekNow={n,joy,p};p.w.offsetWidth;p.w.classList.add('on');if(n.jump)(p.h.offsetHeight>innerHeight*.6?p.w:p.h).scrollIntoView({block:'center',inline:'nearest',behavior:still()?'auto':'smooth'});await wait(still()?0:380);if(!ok())return;p.w.classList.add('in');if(joy)Q('.win',p.w).click();
- const end=Date.now()+(joy?3600:20000);while((Date.now()<end||menu())&&ok()){await wait(250);if(!ok())return;note();if(menu())continue;if(!joy&&busy(1))break}if(!ok())return;p=peekNow&&peekNow.p;if(p){p.w.classList.remove('in');p.s.remove();p.h.classList.remove('kt-hot');await wait(300);if(!ok())return;p.w.classList.remove('on');await wait(400)}await act.back(ok)}
+/* радость у карточки: улыбка на всё время, прыжок в начале, сердечки каждые полторы секунды */
+const JOYMS=4500;
+const cheer=(p,first)=>{const w=Q('.win',p.w),c=Q('.kt-cat',p.w);if(!c)return;pose('happy',c);if(first&&!still()){w.classList.add('cheer');setTimeout(()=>w.classList.remove('cheer'),1150)}};
+async function peek(ok,n,joy){let p=put(n,joy);if(!p)return act.back(ok);peekNow={n,joy,p};if(joy)cheer(p);p.w.offsetWidth;p.w.classList.add('on');if(n.jump)(p.h.offsetHeight>innerHeight*.6?p.w:p.h).scrollIntoView({block:'center',inline:'nearest',behavior:still()?'auto':'smooth'});await wait(still()?0:joy?260:380);if(!ok())return;p=peekNow&&peekNow.p||p;p.w.classList.add('in');
+ if(joy){await wait(still()?0:380);if(!ok())return;let t=0,h=0;while(t<JOYMS){const k=peekNow;if(!k)break;if(!document.hidden&&k.p.w.isConnected){if(!t)cheer(k.p,1);if(t>=h*1500){fx(()=>peekNow&&peekNow.p.w,'♥',3);h++}t+=250}await wait(250);if(!ok())return;note()}if(peekNow)n.full=1}
+ const end=Date.now()+(joy?0:20000);while((Date.now()<end||menu())&&ok()){await wait(250);if(!ok())return;note();if(menu())continue;if(!joy&&busy(1))break}if(!ok())return;p=peekNow&&peekNow.p;if(p){p.w.classList.remove('in');p.s.remove();p.h.classList.remove('kt-hot');await wait(300);if(!ok())return;p.w.classList.remove('on');await wait(400)}await act.back(ok)}
 /* раздел перерисовали под котёнком (реальное время, фильтр) — встаёт на то же место до следующего кадра */
 const note=()=>{const k=peekNow;if(!k||!k.p.h.isConnected)return;const c=k.p.h.closest('[data-plscroll]');k.c=c&&{q:c.dataset.plscroll,y:c.scrollTop};k.f=[...k.p.s.querySelectorAll('button')].indexOf(document.activeElement)};
-const keep=()=>{const k=peekNow;if(!k||k.p.w.isConnected&&k.p.h.isConnected)return;k.p.w.remove();k.p.s.remove();const p=put(k.n,k.joy,1);if(!p){peekNow=null;return start('back')}k.p=p;
+const keepNap=()=>{const k=napNow;if(!k||k.n.isConnected||!k.q)return;const l=[...document.querySelectorAll('#content-ag .op-lane')].find(e=>e.getAttribute('ondrop')===k.q),b=l&&Q('.op-empty',l);if(b)b.parentNode.append(k.n)};
+const keep=()=>{keepNap();const k=peekNow;if(!k||k.p.w.isConnected&&k.p.h.isConnected)return;const was=k.p.w.classList.contains('in');k.p.w.remove();k.p.s.remove();const p=put(k.n,k.joy,1);
+ /* карточки нет: доску могли перерисовать в два приёма — даём полсекунды, прежде чем уйти */
+ if(!p){if(!k.miss)k.miss=setTimeout(()=>{k.miss=0;if(peekNow!==k)return;keep();if(!k.p.w.isConnected){peekNow=null;start('back')}},500);return}
+ clearTimeout(k.miss);k.miss=0;k.p=p;if(!was)p.w.classList.remove('in');if(k.joy)cheer(p);
  if(k.c){const c=p.h.closest('[data-plscroll]');if(c&&c.dataset.plscroll===k.c.q)c.scrollTop=k.c.y}const b=k.f>=0&&p.s.querySelectorAll('button')[k.f];if(b)b.focus({preventScroll:true})};
 
 /* человек занят: печатает, тянет карточку, открыл окно — не лезем */
@@ -88333,7 +88355,7 @@ async function visit2(n){panel(null);if(cur!==n.m){agNav(n.m);cur=n.m}const id=n
 // ── сама приходит ──
 let hush=0,autoT=0;
 const auto=()=>{clearTimeout(autoT);if(!on||!den||den.offsetParent===null)return;
- const v=visit,try1=k=>{autoT=setTimeout(()=>{const f=freq();if(!on||v!==visit||P.on||f==='off'||f==='hid')return;if(busy()||Date.now()<hush||peekNow||joyOn||JQ.length||kit.classList.contains('away')){if(k<8)try1(k+1);return}
+ const v=visit,try1=k=>{autoT=setTimeout(()=>{const f=freq();if(!on||v!==visit||P.on||f==='off'||f==='hid')return;if(busy()||engaged()||Date.now()<hush||peekNow||joyOn||JQ.length||kit.classList.contains('away')){if(k<8)try1(k+1);return}
   scan(cur);if(cur==='planner'&&f!=='low'&&level()>=4&&!mem.seen['sum']){mem.seen['sum']=1;memSave();skill(4);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},14000);return}
   const L=(CACHE[cur]||[]).filter(x=>!mem.seen[x.id]&&!mem.off[offK(x.id)]&&(f!=='low'||x.u));let n=L.find(x=>seenOn(x.host()));if(!n&&k>=2&&L[0])n=Object.assign({},L[0],{host:()=>null});if(n){mem.seen[n.id]=1;memSave();start('news',n)}else if(k<3)try1(k+1)},k?2500:1400)};try1(0)};
 
@@ -88365,17 +88387,21 @@ const joyCheck=()=>{const m={},hit=[];joyLists().forEach(([k,l])=>{const was=don
   if(!s0){const c=t.status==='done'&&doneMap&&t.completed_at?+new Date(t.completed_at):0;if(!(c>upAt&&Date.now()-c<6e4))return}
   if(s0==='done')delete JOYED[t.id];else if(t.status==='done'&&!JOYED[t.id]){JOYED[t.id]=1;JUST[t.id]=opNow().toISOString();hit.push(t)}})});doneMap=m;if(!hit.length)return;
  setTimeout(()=>{if(on)home()},1500);if(freq()==='hid')return;const w=S?S.today.wait:0;hit.forEach(t=>JQ.push({t,w,at:Date.now()}));if(!joyRun)joyGo()};
-const joyBusy=()=>{try{if(OP.drag||OP.qp)return true}catch(_){}return P.on||document.hidden||typed()||menu()||!!Q('.ov.on,.kpi3-scrim,.ntf-panel.on,.smm-mov')||(!!Q('.kt-talk .kt-bs')&&JQ.length>0&&Date.now()-JQ[0].at<25000)};
+const joyBusy=()=>{try{if(OP.drag||OP.qp)return true}catch(_){}return P.on||document.hidden||typed()||menu()||(engaged()&&doing!=='news')||[...document.querySelectorAll('.ov.on,.kpi3-scrim,.ntf-panel.on,.smm-mov')].some(e=>!(e.id==='ov-proj'&&pkOn()))||(!!Q('.kt-talk .kt-bs')&&!talkNow&&JQ.length>0&&Date.now()-JQ[0].at<25000)};
+/* открыт проект на доске «Операционка»: радуется там же, у карточки */
+const pkOn=()=>typeof pdTabCur!=='undefined'&&pdTabCur==='kanban'&&!!Q('#ov-proj.on .pk-board');
 const joyWho=t=>opWho(t).map(id=>{const p=opPerson(id)||(typeof TEAM!=='undefined'?TEAM:[]).find(m=>m&&String(m._id)===id);return p?esc(cut(p.full_name||p.name||'Сотрудник',30)):''}).filter(Boolean);
 const joySay=(t,wt)=>{if(!opIsMine(t)){const w=joyWho(t);return'Ура, закрыта! '+(opWho(t).length&&!w.length?'':w.length?(w.length>1?'Ответственные: ':'Ответственный: ')+w.slice(0,3).join(', ')+(w.length>3?' и ещё '+(w.length-3):'')+'.':'Ответственного нет, рыбка за неё никому не придёт.')}
  /* предел — по порядку закрытия сегодня; нет списка — по счёту на момент закрытия, а не после */
  const d=doneToday().find(x=>x[0].id===t.id),y=S?(d?d[1]:fishWhy(t)||(wt>=CAP?'limit':'')):'-';return y==='-'?'Готово! Так держать.':y?`Готово! Рыбки за неё не будет: ${NOFISH[y]}.`:'Готово! Завтра принесу рыбку, если задачу не вернут.'};
-async function joyGo(){joyRun=1;try{await wait(700);while(on&&JQ.length){JQ=JQ.filter(x=>joyLists().some(([,l])=>l.some(y=>y&&y.id===x.t.id&&y.status==='done')));if(!JQ.length)break;if(joyBusy()||!shown()){await wait(400);continue}
-  const l=JQ.length>2?JQ.splice(0):[JQ.shift()],t=l[0].t,t0=Date.now(),n={id:'joy:'+t.id,btn:'',mode:'card',name:cut(t.title),say:joySay(t,l[0].w),host:()=>null};
+async function joyGo(){joyRun=1;try{await wait(250);while(on&&JQ.length){JQ=JQ.filter(x=>joyLists().some(([,l])=>l.some(y=>y&&y.id===x.t.id&&y.status==='done')));if(!JQ.length)break;if(joyBusy()||!shown()){await wait(400);continue}
+  const l=JQ.length>2?JQ.splice(0):[JQ.shift()],t=l[0].t,n={id:'joy:'+t.id,btn:'',mode:'card',name:cut(t.title),say:joySay(t,l[0].w),host:()=>null};
   if(l.length>1){n.name='';n.say=`<b>Закрыто сразу ${pl(l.length,'задача','задачи','задач')}!</b><br>${l.slice(0,4).map(x=>esc(cut(x.t.title,34))).join(', ')}${l.length>4?' и ещё '+(l.length-4):''}. Ура!`}
-  else if(cur==='planner'&&!P.on&&freq()!=='off'){const h=host(`.op-card[data-tid="${cs(t.id)}"]`);n.host=()=>{const e=h();return peekNow||seenOn(e)?e:null}}
-  if(peekNow&&!peekNow.joy){delete mem.seen[peekNow.n.id];memSave()}   /* новость уступает радости, но сегодня ещё вернётся */
-  start('joy',n);for(let i=0;i<60&&joyOn&&on;i++)await wait(200);if(on&&Date.now()-t0<1500&&!l[0].r){l[0].r=1;JQ.unshift(...l)}}}finally{joyRun=0}}
+  else if(freq()!=='off'&&(pkOn()||(cur==='planner'&&!P.on))){const pk=pkOn(),h=()=>pk?Q(`#ov-proj .pk-card[data-tkid="${cs(t.id)}"]`):Q(`#content-ag .op-card[data-tid="${cs(t.id)}"]`);n.host=()=>{const e=h();return peekNow||seenOn(e)?e:null};
+   /* в проекте шапки не видно: карточка за краем колонки — ждём, пока проект закроют или её покажут */
+   if(pk&&!n.host()){JQ.unshift(...l);await wait(400);continue}}
+  if(talkNow){delete mem.seen[talkNow.id];memSave()}if(peekNow&&!peekNow.joy){delete mem.seen[peekNow.n.id];memSave()}   /* новость уступает радости, но сегодня ещё вернётся */
+  start('joy',n);for(let i=0;i<150&&joyOn&&on;i++)await wait(200);if(on&&!n.full&&(l[0].r=(l[0].r||0)+1)<4){JQ.unshift(...l);await wait(600)}}}finally{joyRun=0;if(growQ&&!engaged()){growQ=0;start('grow')}}}
 
 // ── навыки ──
 const tasksReady=async()=>{if(cur!=='planner'){agNav('planner');cur='planner'}for(let i=0;i<20;i++){if(typeof OP!=='undefined'&&OP.loaded&&Q('#content-ag .op-wrap'))return true;await wait(250)}return false};
@@ -88467,7 +88493,7 @@ function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;co
  if(d.do){const a=d.do;if(!shown()){b.disabled=true;act2(a).then(()=>{b.disabled=false;glad()});return}panel(null);return start(a)}   /* на телефоне и когда спрятана показать негде — засчитываем сразу */if(d.lt)return lateCard([d.lt]);if(d.lta){const k=+d.lta,mf=Q('[data-mod][aria-pressed="true"]',P.el),m=mf?mf.dataset.mod:'';return lateCard(live().filter(n=>rank(n)===k&&(!m||n.m===m)).map(n=>n.id))}
  if(d.undo){const l=undoL;l.forEach(i=>{delete mem.off[offK(i)]});memSave();undo(null);badge();paintPanel();const c=Q(`[data-go="${cs(l[0]||'')}"]`,P.el)||Q('.kt-x',P.el);return c.focus({preventScroll:true})}
  if(d.go){const n=live().find(x=>x.id===d.go);return n?visit2(n):paintPanel()}
- if(d.f){const f=d.f,u=uid0;mem.freq=LF=f;memSave();if(S){S.freq=f;rpc('kitten_freq',{p_freq:f}).then(r=>take(r,u))}if(f==='hid'){run++;clear()}return paint()}
+ if(d.f){const f=d.f,u=uid0;mem.freq=LF=f;memSave();if(S){S.freq=f;rpc('kitten_freq',{p_freq:f}).then(r=>take(r,u))}if(f==='hid')stop();return paint()}
  if(d.s){return skill(+d.s)}
  if(d.claim){b.disabled=true;const u=uid0,k=d.claim;return rpc('kitten_claim',{p_kind:k}).then(r=>{if(take(r,u)){glad();if(shown())start('pet')}else{b.disabled=false;paintPanel()}})}
  const k=P.cat;if(d.try){const t=trial={k,id:d.try};paint();foodLeft(5);if(shown())start(k==='food'?'feed0':k==='toy'?'play0':'pet');setTimeout(()=>{if(trial===t){trial=null;paint();foodLeft(5)}},k==='food'||k==='toy'?14000:7000);return}
@@ -88485,7 +88511,7 @@ let scT=0,joT=0,scAt=0;const changed=l=>{if(!on)return;keep();if(!real(l))return
  clearTimeout(scT);scT=setTimeout(()=>{if(on){scAt=Date.now();scan(cur)}},Math.max(900,scAt+5000-Date.now()))};
 let obs=null,idle=0,full=0;
 function up(){on=true;uid0=String(me().id);mem={day:'',seen:{},off:{}};memLoad();S=null;CACHE={};KA.l=null;KA.at=0;doneMap=null;JUST={};PAID={};JOYED={};JQ=[];upAt=Date.now();tfAt=0;tfErr=0;badge.sent=0;scan.ready=0;enterMod.did=0;hush=Date.now()+2500;mount();
- const c=G('content-ag');obs=new MutationObserver(changed);obs.observe(c,{childList:true,subtree:true});home().then(r=>{if(r&&r.got>0)hush=Date.now()+8000});enterMod();setTimeout(()=>{if(on){scan.ready=1;scan()}},9000);
+ const c=G('content-ag');obs=new MutationObserver(changed);obs.observe(c,{childList:true,subtree:true});const pb=G('pd-body');if(pb)obs.observe(pb,{childList:true,subtree:true});home().then(r=>{if(r&&r.got>0)hush=Date.now()+8000});enterMod();setTimeout(()=>{if(on){scan.ready=1;scan()}},9000);
  clearInterval(idle);clearInterval(full);full=setInterval(()=>{if(on&&!document.hidden)(window.requestIdleCallback||setTimeout)(()=>{if(on)scan()})},60000);idle=setInterval(()=>{if(!on||!den||document.hidden)return;if(!staff()||uid0!==String(me().id)){down();return sync()}joyCheck();if(Date.now()-homeAt>6e5)home();if(mem.day!==day()){memLoad();badge.sent=0;home();scan()}
   const f=freq();if(peekNow||den.offsetParent===null||f==='hid'||front.classList.contains('sleep')||Q('.kt-nap')||to||fly||busy()||Date.now()-last<(f==='play'?25000:60000))return;
   if(f==='play'&&!still()){last=Date.now();return start(Math.random()<.6?'play0':'feed0')}

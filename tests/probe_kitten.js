@@ -223,7 +223,9 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('закрыта через 22 секунды после создания — 0 и причина словами, название экранировано', WY['Быстрая <b>'] === '0|Без рыбки: закрыта быстрее 5 минут после создания.', WY);
   ok('без срока, после срока и до знакомства — 0, у каждой своя причина', /не было срока/.test(WY['Без срока']) && /после срока/.test(WY['Поздняя']) && /до знакомства/.test(WY['До знакомства']), WY);
   await p.evaluate(() => { const t = OP.tasks.find(t => t.id === 't1'); t.created_at = new Date(+opNow() - 60000).toISOString(); t.completed_at = null; t.due_date = '2026-12-14'; t.status = 'wait'; opPaint(); }); await p.waitForTimeout(400);
-  await p.evaluate(() => { const t = OP.tasks.find(t => t.id === 't1'); t.status = 'done'; t.board_column_id = 'c5'; t.completed_at = opNow().toISOString(); opPaint(); }); await p.waitForTimeout(3200);
+  await p.evaluate(() => { const t = OP.tasks.find(t => t.id === 't1'); t.status = 'done'; t.board_column_id = 'c5'; t.completed_at = opNow().toISOString(); opPaint(); });
+  /* прошлой задаче она радуется до конца — эта ждёт своей очереди */
+  await p.waitForFunction(() => /Рыбки за неё/.test([...document.querySelectorAll('.kt-say')].map(e => e.textContent).join()), null, { timeout: 12000 }).catch(() => {});
   const JF = await p.evaluate(() => [...document.querySelectorAll('.kt-say')].map(e => e.textContent).join());
   ok('закрыл минутную задачу — сразу говорит, что рыбки не будет и почему', /Рыбки за неё не будет: закрыта быстрее 5 минут/.test(JF), JF);
 
