@@ -8,10 +8,10 @@ create or replace function pg_temp.as_(uid text) returns void language sql as
 create or replace function pg_temp.try_(q text) returns text language plpgsql as
   $$ begin execute q; return 'ok'; exception when others then return sqlstate; end $$;
 
-insert into agencies (id, name, slug) values ('a1000000-0000-0000-0000-0000000000c7', 'DTR SYSTEM', 'colour');
+insert into agencies (id, name, slug) values ('a1000000-0000-0000-0000-0000000c0107', 'DTR SYSTEM', 'colour');
 insert into profiles (id, agency_id, role) values
-  ('00000000-0000-0000-0000-00000000c7a1', 'a1000000-0000-0000-0000-0000000000c7', 'agency_owner'),
-  ('00000000-0000-0000-0000-00000000c7e1', 'a1000000-0000-0000-0000-0000000000c7', 'member');
+  ('00000000-0000-0000-0000-00000000c7a1', 'a1000000-0000-0000-0000-0000000c0107', 'agency_owner'),
+  ('00000000-0000-0000-0000-00000000c7e1', 'a1000000-0000-0000-0000-0000000c0107', 'member');
 
 set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-00000000c7a1');

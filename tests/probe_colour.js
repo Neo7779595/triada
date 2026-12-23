@@ -17,5 +17,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   });
   ok('строка с кодом вместо цвета заменена обычным цветом, настоящий цвет сохранён', r.bad === '#37E6C8' && r.good === '#8A8FFF', r);
   ok('таблица агентств и карточка открылись, чужой код не выполнился', r.open && !r.xss && !r.img, r);
+  const cm = await p.evaluate(() => { const d = document.createElement('div'); d.innerHTML = _cpCmAvatarHTML({ name: 'Нур-Ислам', color: '"><img src=y>' }) + _cpCmRoleLabel('<img src=y>') + _cpCmAvatarHTML({ name: 'Мираншах', color: '#8A8FFF' }); return { img: d.querySelectorAll('img').length, c: d.querySelectorAll('.cp-cm-avatar')[1].style.background }; });
+  ok('комментарий в контент-плане: цвет и роль автора кода не приносят, настоящий цвет на месте', cm.img === 0 && cm.c === 'rgb(138, 143, 255)', cm);
   await b.close(); console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
