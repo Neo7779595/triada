@@ -73,6 +73,19 @@ const URL = 'http://127.0.0.1:8897/index.html';
   ok('гаснущее окно — тоже в «Стекле»: фон и акцент те же', !!gh && gh[0] && gh[1] && gh[2] === 'rgb(27, 36, 56)' && gh[3] === '#5fe6cb', gh);
   ok('окна, поиск и список тем плотные — страница сквозь них не читается', Object.keys(solid).length === 12 && Object.values(solid).every(a => a >= .95), solid);
   const nav = await p.evaluate(() => [...document.querySelectorAll('#app-ag .nav-i .lbl')].filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)); ok('названия разделов в меню помещаются целиком', !nav.length, nav);
+  /* состояния: выбранное и «перетащили сюда» залиты иначе, чем обычное, — как в тёмной */
+  const S = await p.evaluate(() => { const h = document.createElement('div'), r = {}; document.body.appendChild(h); const t = (n, html, q, on) => { h.innerHTML = html; const e = h.querySelector(q); e.style.transition = 'none'; const f = () => getComputedStyle(e).backgroundColor + getComputedStyle(e).backgroundImage, a = f(); e.classList.add(on); r[n] = a !== f(); };
+    t('статус', '<div class="st-seg"><button>a</button></div>', 'button', 'on'); t('право', '<div class="pm-toggle">a</div>', '.pm-toggle', 'on'); t('файл', '<div class="ads-drop">a</div>', '.ads-drop', 'over'); t('итог', '<div class="pdt-tile">a</div>', '.pdt-tile', 'is-total'); h.remove(); return r; });
+  ok('выбранный статус, включённое право, перетаскивание файла и плитка итога залиты — видно, что выбрано', Object.values(S).length === 4 && Object.values(S).every(Boolean), S);
+  /* правый край последней кнопки шапки: на 1100 и шире — внутри экрана, уже — не дальше, чем в тёмной */
+  const edge = async th => { await p.evaluate(t => { thSet(t); agNav('team'); }, th); const o = {}; for (const w of [800, 900, 1024, 1100, 1280]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(250); o[w] = await p.evaluate(() => Math.round(Math.max(...[...document.querySelectorAll('#app-ag .topbar2 > *')].filter(e => e.offsetWidth && !e.classList.contains('flex1')).map(e => e.getBoundingClientRect().right)) - innerWidth)); } return o; };
+  const eD = await edge('dark'), eG = await edge('glass'); ok('шапка помещается не хуже, чем в тёмной, на ширинах 800–1280', Object.keys(eG).every(w => eG[w] <= 0 || eG[w] <= eD[w]), { тёмная: eD, стекло: eG });
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.evaluate(() => _sideToggleCompact()); await p.waitForTimeout(500);
+  const cw = await p.evaluate(() => { const s = document.querySelector('#app-ag .side'), i = [...s.querySelectorAll('.nav-i')].filter(e => e.offsetHeight).map(e => Math.round(e.getBoundingClientRect().width)); return [s.offsetWidth, Math.min(...i)]; });
+  ok('свёрнутое меню: панель 82 px, пункты не уже прежних 51 px', cw[0] === 82 && cw[1] >= 51, cw);
+  /* быстрая кнопка на экране входа и у клиента: со «Стекла» на светлую и обратно — снова «Стекло» */
+  const TG = await p.evaluate(() => { thSet('glass'); thToggle(); const a = thPref(); thToggle(); const b = thPref(); thSet('dark'); thToggle(); thToggle(); return [a, b, thPref()]; });
+  ok('быстрая кнопка солнце/луна не стирает выбор «Стекло»; без него возвращает обычную тёмную', TG.join() === 'light,glass,dark', TG);
   await p.close();
 
   console.log('[3] телефон');
