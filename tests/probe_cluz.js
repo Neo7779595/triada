@@ -88,6 +88,13 @@ const FORM = ans => { const F = [{ id: 's1', type: 'section', label: 'Конте
       document.getElementById('content-cl').appendChild(h); await new Promise(r => setTimeout(r, 60)); const t = [...h.children].map(e => e.textContent); h.remove(); return { ms, t }; });
     ok('текст с цепочкой «до …, 10:00» не подвешивает вкладку', Q.ms < 200, Q.ms);
     ok('метка в данных не ломает перевод соседей, слова агентства в названии и ячейке целы', Q.t[0].includes('<9>z</9>') && Q.t[1] === 'Tayyor' && Q.t[2] === 'Согласовано · не публиковать' && Q.t[3] === 'Правки' && Q.t[4] === 'Nashr qilindi', Q.t);
+    ok('имя проекта и файла не переводится, даже если это слово из словаря', await p.evaluate(async () => { const n = CLP.name; CLP.name = 'Маркетинг'; clNav('stages'); renderClShell(); window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 300));
+      const t = [document.querySelector('.cl-brand .nm'), document.querySelector('#clm-id b')].map(e => e && e.textContent); CLP.name = n; renderClShell(); return t.every(x => !x || x === 'Маркетинг'); }));
+    if (mob) { const bar = () => p.evaluate(() => document.querySelector('#m-tabbar').innerText.replace(/\s+/g, ' ').trim());
+      ok('нижняя панель — на узбекском', await bar() === 'Asosiy Bosqichlar Reja Hisobotlar Yana', await bar());
+      await p.evaluate(() => mMoreToggle(true)); await wait(200); await p.evaluate(() => clLangSet('ru')); await wait(300);
+      ok('переключили на русский в «Ещё» — панель и лист целиком русские', await bar() === 'Обзор Этапы План Отчёты Ещё' && !(await p.evaluate(() => /[a-z]{3}/i.test(document.querySelector('#m-more .clm-tiles').innerText))), [await bar(), await p.evaluate(() => document.querySelector('#m-more .clm-tiles').innerText)]);
+      await p.evaluate(() => { clLangSet('uz'); mMoreToggle(false); }); await wait(300); }
     ok('живое обновление рисует экран сразу на узбекском', await p.evaluate(async () => { clNav('stages'); CLP.stages[2].status = 'done'; renderClStages(); await Promise.resolve(); await new Promise(r => requestAnimationFrame(r)); return /Yakunlandi/.test(document.querySelector('#content-cl').innerText) && !/Завершён|Ожидает/.test(document.querySelector('#content-cl').innerText); }));
     ok('уведомления — на узбекском', await p.evaluate(async () => { toast('Паспорт проекта сохранён'); await new Promise(r => setTimeout(r, 50)); return document.querySelector('#toast-msg').textContent; }) === 'Loyiha pasporti saqlandi');
     await p.evaluate(() => { const d = briefDoc('p1'); d.briefs = []; d.cur = null; Object.assign(CLP, { stages: [], reports: [], documents: [], presentations: [], feed: [], approvals: [], history: [] }); __T.content_shares.length = 0; });
