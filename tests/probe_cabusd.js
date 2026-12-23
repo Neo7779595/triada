@@ -70,6 +70,8 @@ const OPTS = (ccy, cc) => [opt(TARIFFS[0], 'renew', true, ccy, cc), opt(TARIFFS[
     ok('доллары включены, Узбекистан: те же цены в сумах, строка из 5 стран, ссылка «t_dtr_core-uz-m1»',
       u.picker && sp(u.cards[0].price) === '249 000сум/мес' && (await page.evaluate(() => document.querySelectorAll('#rg-country button').length)) === 5
         && (await page.evaluate(() => buStartArg('dtr_core', 1))) === 't_dtr_core-uz-m1', u);
+    const fl = await page.evaluate(async () => { const im = [...document.querySelectorAll('#rg-country img')]; await Promise.all(im.map(i => i.decode().catch(() => {}))); return { src: im.map(i => i.getAttribute('src')), ok: im.every(i => i.naturalWidth > 0), txt: document.querySelector('#rg-country').textContent }; });
+    ok('флаги — картинками, а не эмодзи: на Windows они видны', fl.src.join() === '/flags/uz.svg,/flags/kz.svg,/flags/kg.svg,/flags/tj.svg' && fl.ok && !/[\u{1F1E6}-\u{1F1FF}]/u.test(fl.txt), fl);
     const k = await reg(true, 'KZ', 'month');
     ok('Казахстан: CORE — «$20/мес», под ценой «≈ 10 000 ₸ в месяц»', sp(k.cards[0].price) === '$20/мес' && sp(k.cards[0].per) === '≈ 10 000 ₸ в месяц', k.cards[0]);
     ok('STUDIO без цены в $ — «в долларах пока не продаётся», кнопка выключена', k.cards[2].off === true && /в долларах пока не продаётся/.test(k.cards[2].per), k.cards[2]);
