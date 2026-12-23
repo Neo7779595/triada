@@ -5,6 +5,7 @@ import { countryOf, currencyOf, tariffPrice, payCard, usdEnabled, receiptPrompt,
 import { withUsdScript } from "./inject.mjs";
 import { MINI_PAY_JS } from "./mini-pay.mjs";
 import { insertOrderUnique as insertOrderUniqueDb } from "../tg-pay/orders.mjs";
+import { createOnce, renewOnce, receiptOnce, takeBankEvent, agencyIdFrom } from "../tg-pay/pay-once.mjs";   // один заказ проводится один раз — решает база
 
 // ===== TPI · тот же алгоритм, что в веб-платформе (index.html · computeTeamMetrics) =====
 const TPI_W = { output: 0.35, speed: 0.25, quality: 0.25, reliability: 0.15 };
@@ -313,13 +314,6 @@ async function readReceipt(b64: string, mime: string, ccy = "UZS") {
   } catch (_e) { return { amount: null, receipt_no: null, paid_at: null, card_last4: null, provider: null, _error: true }; }
 }
 
-async function bankMatched(amount: number, orderId: string) {
-  const { data } = await db.from("bank_events").select("id").eq("amount", amount).eq("matched", false).limit(1);
-  if (!data?.length) return false;
-  await db.from("bank_events").update({ matched: true, order_id: orderId }).eq("id", data[0].id);
-  return true;
-}
-
 async function notifyAdmin(order: Record<string, any>, v: Record<string, any>, checks: Record<string, boolean>, S: Record<string, any>, imgB64?: string, imgMime?: string,
   am: { ok: boolean; how: string; usd?: number } = { ok: false, how: "none" }, fx: Record<string, number> = {}) {
   const admin = Number(S.pay_admin_chat ?? 0);
@@ -380,32 +374,34 @@ function credsBlock(host: string, login: string, pass: string): string {
 }
 
 async function provision(order: Record<string, any>, by = "auto"): Promise<{ invite_url: string; login: string; ag_name: string; paid_until: string; access_login: string; access_pass: string } | null> {
-  if (order.status === "provisioned") return null;
   const login = String(order.ag_slug);
   const email = `${login}@${order.ag_slug}.triada.app`;
   const tmp = genPass();
-  let pErr: string | null = null;
-  try {
-    const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const r = await fetch(`${SB_URL}/functions/v1/provision-agency`, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${SRK}`, "apikey": SRK }, body: JSON.stringify({ email, password: tmp, login, agency: { name: order.ag_name, slug: order.ag_slug, plan: order.tariff_key, accent: "#37E6C8", logo_url: "", owner_name: order.owner_name } }) });
-    if (!r.ok) { const t = await r.text().catch(() => ""); pErr = `HTTP ${r.status} ${t}`.slice(0, 300); }
-  } catch (e) { pErr = String(e); }
-  if (pErr) {
+  const paidUntil = paidUntilFor(order.months);   // квартал — 90 дней
+  const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  const out = await createOnce(db, order.id, by, {
+    create: async (mark: string) => {
+      const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      return await agencyIdFrom(await fetch(`${SB_URL}/functions/v1/provision-agency`, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${SRK}`, "apikey": SRK }, body: JSON.stringify({ email, password: tmp, login, agency: { name: order.ag_name, slug: order.ag_slug, plan: order.tariff_key, accent: "#37E6C8", logo_url: "", owner_name: order.owner_name, vertical: mark } }) }));
+    },
+    setup: async (id: string, resumed: boolean) => {
+      const { data: pf } = await db.from("profiles").select("id").eq("agency_id", id).eq("role", "agency_owner").limit(1).maybeSingle();
+      if (!pf?.id) throw new Error("у кабинета нет владельца");
+      if (resumed) { const { error } = await db.auth.admin.updateUserById(pf.id, { password: tmp }); if (error) throw new Error(error.message); }   // прошлая попытка сорвалась — у кабинета другой пароль
+      const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";   // продления — в той же валюте
+      const { error } = await db.from("agencies").update({ status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, vertical: null, access_login: email, access_pass: tmp,
+        billing_country: oc, billing_currency: currencyOf(oc) }).eq("id", id);
+      if (error) throw new Error(error.message);
+      await db.from("agency_invites").insert({ token, agency_id: id, user_id: pf.id, login, order_id: order.id, expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() });
+    },
+  });
+  if (out.state === "error") {
     const S = await settings();
     const admin = Number(S.pay_admin_chat ?? 0);
-    if (admin) await send(admin, `⚠️ Не удалось создать агентство <b>${order.ag_slug}</b>: ${pErr}`);
-    await send(Number(order.tg_chat_id), "Оплата принята, но при создании кабинета возникла ошибка. Мы уже разбираемся.");
-    return null;
+    if (admin) await send(admin, `⚠️ Не удалось создать агентство <b>${escT(order.ag_slug)}</b>: ${escT(out.error)}`);
+    if (out.started) await send(Number(order.tg_chat_id), "Оплата принята, но при создании кабинета возникла ошибка. Мы уже разбираемся.");
   }
-  const { data: ag } = await db.from("agencies").select("id").eq("slug", order.ag_slug).maybeSingle();
-  const { data: pf } = await db.from("profiles").select("id").eq("agency_id", ag?.id).eq("role", "agency_owner").limit(1).maybeSingle();
-  const paidUntil = paidUntilFor(order.months);   // квартал — 90 дней
-  const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";   // продления — в той же валюте
-  await db.from("agencies").update({ status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, access_login: email, access_pass: tmp,
-    billing_country: oc, billing_currency: currencyOf(oc) }).eq("id", ag?.id);
-  const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-  await db.from("agency_invites").insert({ token, agency_id: ag?.id, user_id: pf?.id, login, order_id: order.id, expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() });
-  await db.from("orders").update({ status: "provisioned", agency_id: ag?.id, confirmed_by: by, confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", order.id);
+  if (out.state !== "ok") return null;
   await db.from("tg_sessions").upsert({ chat_id: Number(order.tg_chat_id), step: null, data: {}, order_id: null, updated_at: new Date().toISOString() });
   const S = await settings();
   const host = String(S.pay_host ?? "https://detroyd.com");
@@ -429,11 +425,9 @@ async function renewFulfill(order: Record<string, any>, by = "auto"): Promise<{ 
 
   // 1. Читаем pay_intent (источник правды: kind + target)
   let intent: Record<string, any> | null = null;
-  let months = 1;
   if (order.pay_intent_id) {
     const { data: pi } = await db.from("pay_intents").select("*").eq("id", order.pay_intent_id).maybeSingle();
     intent = pi ?? null;
-    if (pi?.months && pi.months > 0) months = Math.max(1, Math.min(12, Math.round(Number(pi.months))));   // как в цене счёта: 1..12
   }
 
   // 2. Определяем kind: приоритет — pay_intent, fallback — сравнение order.tariff_key vs ag.plan
@@ -457,29 +451,14 @@ async function renewFulfill(order: Record<string, any>, by = "auto"): Promise<{ 
     }
   }
 
-  // 4. ★ АТОМАРНОСТЬ: сначала «захватываем» order — переводим в provisioned только если
-  //    он ещё НЕ provisioned. Защита от двойного применения (админ нажал дважды,
-  //    bank-hook пришёл повторно, ретрай сети) — иначе срок сдвинулся бы дважды.
-  const nowIso = new Date().toISOString();
-  const { data: claimed, error: claimErr } = await db.from("orders").update({
-    status: "provisioned", agency_id: ag.id, confirmed_by: by, confirmed_at: nowIso, updated_at: nowIso,
-  }).eq("id", order.id).neq("status", "provisioned").select("id").maybeSingle();
-  if (claimErr) { console.error("renewFulfill: claim failed", order.id, claimErr); return null; }
-  if (!claimed) {
-    // Уже обработан другим процессом — идемпотентно отдаём текущее состояние, без второго сдвига срока.
-    console.warn("renewFulfill: order already provisioned, skipping apply", order.id);
+  // 4. Заказ, тариф и срок — одной транзакцией в базе (order_renew): второй раз по той же оплате срок не сдвинется.
+  const res: Record<string, any> = await renewOnce(db, order.id, by);
+  if (res.state === "done" || res.state === "used") {
     const { data: agNow } = await db.from("agencies").select("plan,paid_until").eq("id", ag.id).maybeSingle();
     return { renewed: true, ag_name: String(ag.name), login: String(ag.slug), paid_until: String(agNow?.paid_until ?? ag.paid_until ?? ""), plan_changed: false };
   }
-
-  // 5. Тариф + срок — одной транзакцией в БД (SELECT ... FOR UPDATE внутри)
-  const { data: applied, error: applyErr } = await db.rpc("billing_apply_payment", {
-    p_agency_id: ag.id, p_target_tariff_key: targetKey, p_months: months,
-  });
-  const res: Record<string, any> | null = Array.isArray(applied) ? (applied[0] ?? null) : (applied ?? null);
-  if (applyErr || !res) {
-    console.error("renewFulfill: billing_apply_payment failed after claim, rolling back", order.id, applyErr);
-    await db.from("orders").update({ status: "receipt", confirmed_by: null, confirmed_at: null, updated_at: new Date().toISOString() }).eq("id", order.id);
+  if (res.state !== "ok") {
+    console.error("renewFulfill", order.id, res.state, res.error);
     await send(Number(order.tg_chat_id), "Оплата принята, но продление не применилось. Мы уже разбираемся — доступ включим вручную.");
     return null;
   }
@@ -488,9 +467,6 @@ async function renewFulfill(order: Record<string, any>, by = "auto"): Promise<{ 
   const planChanged = !!res.plan_changed;
   const dropped = Number(res.days_dropped || 0);
 
-  if (order.pay_intent_id) {
-    await db.from("pay_intents").update({ status: "paid", paid_at: new Date().toISOString() }).eq("id", order.pay_intent_id);
-  }
   await db.from("tg_sessions").upsert({ chat_id: Number(order.tg_chat_id), step: null, data: {}, order_id: null, updated_at: new Date().toISOString() });
 
   const label = kind === "upgrade" ? "Тариф повышен" : kind === "downgrade" ? "Тариф понижен" : "Подписка продлена";
@@ -753,12 +729,17 @@ async function actReceipt(u: TgUser, body: Record<string, any>) {
   const verdict = dup ? "rejected" : allOk ? "auto_ok" : "needs_review";
   await db.from("payment_receipts").insert({ order_id: order.id, receipt_no: vision.receipt_no ?? null, amount: vision.amount ?? null, currency: vision.currency ?? null, paid_at: vision.paid_at ?? null, card_last4: vision.card_last4 ?? null, provider: vision.provider ?? null, tg_file_id: null, raw: { ...vision, source: "miniapp" }, checks: { ...checks, amount_how: am.how, amount_usd: am.usd ?? null, duplicate: dup }, verdict });
   if (dup) return json({ verdict: "rejected", message: "Этот чек уже был использован. Если это ошибка — напишите в поддержку." });
-  await db.from("orders").update({ status: "receipt", updated_at: new Date().toISOString() }).eq("id", order.id);
+  const got = await receiptOnce(db, order.id);
+  if (got === "settled") return json({ verdict: "provisioned", message: "Этот заказ уже оплачен." });   // подтвердили, пока распознавали чек
   // SMS банка приходят только по карте в сумах — долларовый платёж всегда подтверждает человек
-  const bankConfirmed = allOk && ccy === "UZS" && await bankMatched(Number(order.amount), order.id);
+  const bankConfirmed = allOk && got === "ok" && ccy === "UZS" && await takeBankEvent(db, order);
   if (allOk && bankConfirmed) {
     if (order.renew_agency_id) { const rn = await renewFulfill(order, "auto"); if (rn) return json({ verdict: "renewed", ...rn }); return json({ verdict: "error", message: "Оплата принята, но продление не выполнилось. Мы уже разбираемся." }); }
-    const prov = await provision(order, "auto"); if (prov) return json({ verdict: "provisioned", ...prov }); return json({ verdict: "error", message: "Оплата принята, но кабинет не создался. Мы уже разбираемся." });
+    const prov = await provision(order, "auto"); if (prov) return json({ verdict: "provisioned", ...prov });
+    const { data: now } = await db.from("orders").select("status,work_at").eq("id", order.id).maybeSingle();
+    if (now?.work_at) return json({ verdict: "auto_ok", message: "Оплата принята, кабинет создаётся. Доступы придут прямо в этот чат." });
+    if (now?.status === "provisioned") return json({ verdict: "provisioned", message: "Этот заказ уже оплачен." });   // подтвердили в ту же секунду
+    return json({ verdict: "error", message: "Оплата принята, но кабинет не создался. Мы уже разбираемся." });
   }
   await notifyAdmin(order, vision, checks, S, b64, mime, am, fx);
   if (allOk && ccy === "USD") return json({ verdict: "auto_ok", message: "Чек принят и сходится. Платёж в долларах сверяем вручную по поступлению на карту — доступ придёт прямо в этот чат, как только деньги зачислятся." });

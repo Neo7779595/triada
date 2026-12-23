@@ -737,3 +737,25 @@ end $$;
 
 -- Цвет сотрудника (в боевой базе — колонка profiles.color).
 alter table public.profiles add column if not exists color text;
+
+-- Оплата подписки: колонки и формула срока как в боевой базе (сверено 2026-12-23).
+alter table public.orders add column if not exists currency text not null default 'UZS', add column if not exists country text, add column if not exists months smallint not null default 1;
+alter table public.pay_intents add column if not exists currency text not null default 'UZS';
+create or replace function public.billing_apply_payment(p_agency_id uuid, p_target_tariff_key text default null, p_months integer default 1)
+returns table(plan text, paid_until date, prev_plan text, prev_paid_until date, plan_changed boolean, days_dropped integer, months_applied integer, warn text)
+language plpgsql security definer set search_path to 'public' as $$
+declare v_prev_plan text; v_prev_until date; v_target text; v_months int; v_base date; v_new date; v_changed boolean; v_warn text := null; v_today date := current_date;
+begin
+  select a.plan, a.paid_until into v_prev_plan, v_prev_until from agencies a where a.id = p_agency_id for update;
+  if not found then raise exception 'BILLING_AGENCY_NOT_FOUND: %', p_agency_id; end if;
+  v_months := greatest(1, least(12, coalesce(p_months, 1))); v_target := nullif(btrim(coalesce(p_target_tariff_key, '')), '');
+  if v_target is null then v_target := v_prev_plan; end if;
+  if v_target is distinct from v_prev_plan and not exists (select 1 from tariffs t where t.key = v_target) then v_warn := 'UNKNOWN_TARIFF_KEY:' || v_target; v_target := v_prev_plan; end if;
+  v_changed := (v_target is distinct from v_prev_plan);
+  if v_changed then v_base := v_today; else v_base := greatest(v_today, coalesce(v_prev_until, v_today)); end if;
+  v_new := v_base + (v_months * 30);
+  update agencies set plan = v_target, paid_until = v_new, status = 'active' where id = p_agency_id;
+  plan := v_target; paid_until := v_new; prev_plan := v_prev_plan; prev_paid_until := v_prev_until; plan_changed := v_changed;
+  days_dropped := case when v_changed and v_prev_until is not null and v_prev_until > v_today then (v_prev_until - v_today) else 0 end; months_applied := v_months; warn := v_warn;
+  return next;
+end $$;

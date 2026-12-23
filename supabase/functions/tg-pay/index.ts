@@ -18,6 +18,8 @@ const AI_KEY  = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
 import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
+// Один заказ проводится один раз: решает база (см. pay-once.mjs).
+import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, takeBankEvent, agencyIdFrom } from "./pay-once.mjs";
 import { monthsOf, periodText, priceForText, priceOnlyText, parseStartArg, paidUntilFor } from "./money.mjs";
 import { COUNTRIES, countryOf, currencyOf, fmtMoney, approxLocal, tariffPrice, payCard, usdEnabled,
   payLines, receiptPrompt, amountCheck, receiptAmountText } from "./money.mjs";
@@ -686,13 +688,15 @@ async function onPhoto(chat_id: number, fileId: string) {
     return;
   }
 
-  await db.from("orders").update({ status: "receipt", updated_at: new Date().toISOString() }).eq("id", order.id);
+  // пока распознавали чек, заказ могли подтвердить: проведённый обратно «на проверку» не возвращаем
+  const got = await receiptOnce(db, order.id);
+  if (got === "settled") return void send(chat_id, "<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
 
   // ⬤ ВАЖНО: скрин — не доказательство оплаты, его можно подделать.
   //   Поэтому даже при auto_ok мы уведомляем админа: он сверяет с банком.
   //   Если подключён SMS-форвардер (bank-hook) — подтверждение придёт автоматом.
   // SMS банка приходят только по карте в сумах — долларовый платёж всегда подтверждает человек
-  const bankConfirmed = ccy === "UZS" ? await bankMatched(Number(order.amount), order.id) : false;
+  const bankConfirmed = ccy === "UZS" && allOk && got === "ok" ? await takeBankEvent(db, order) : false;   // Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → решает админ.
 
   if (allOk && bankConfirmed) {
     await provision(order);                                    // деньги реально пришли — выдаём сразу
@@ -744,15 +748,6 @@ async function readReceipt(b64: string, ccy = "UZS") {
   }
 }
 
-// Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → всегда false, решает админ.
-async function bankMatched(amount: number, orderId: string) {
-  const { data } = await db.from("bank_events")
-    .select("id").eq("amount", amount).eq("matched", false).limit(1);
-  if (!data?.length) return false;
-  await db.from("bank_events").update({ matched: true, order_id: orderId }).eq("id", data[0].id);
-  return true;
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // МОДЕРАЦИЯ: админу — чек и две кнопки
 // ═══════════════════════════════════════════════════════════════════════════
@@ -791,76 +786,29 @@ async function notifyAdmin(order: Record<string, unknown>, v: Record<string, unk
 // ═══════════════════════════════════════════════════════════════════════════
 // ВЫДАЧА: создаём агентство и одноразовую ссылку на пароль
 // ═══════════════════════════════════════════════════════════════════════════
-async function renewProvision(order: Record<string, any>, by = "auto"): Promise<boolean> {
-  if (order.status === "provisioned") return true;
-  const { data: ag } = await db.from("agencies").select("id,name,slug,plan,paid_until,tg_owner_chat").eq("id", order.renew_agency_id).maybeSingle();
-  if (!ag) {
+async function renewProvision(order: Record<string, any>, by = "auto"): Promise<Outcome> {
+  // Тариф, срок и статус заказа меняет база одной транзакцией (order_renew → billing_apply_payment):
+  //   • продление того же тарифа → срок продлевается от max(сегодня, paid_until)
+  //   • переход на другой тариф  → остаток старого тарифа сгорает, отсчёт с сегодня
+  const res: Record<string, any> = await renewOnce(db, order.id, by);
+  if (res.state === "no_agency") {
     const S = await settings();
     const admin = Number(S.pay_admin_chat ?? 0);
     if (admin) await send(admin, `<b>Продление без агентства</b>\nЗаказ <code>${order.id}</code> — агентство не найдено.\n\nРазберите заказ вручную.`);
     await send(Number(order.tg_chat_id), "<b>Оплата принята, продление задержано</b>\nАгентство для продления не найдено, оплата зафиксирована.\n\nПодождите — разбираемся и вернёмся в этот чат.");
-    return false;
+    return { state: "no_agency" };
   }
-
-  // Кол-во месяцев — из pay_intent (upgrade/renew из кабинета), иначе legacy 1 месяц
-  let months = 1;
-  let intent: Record<string, any> | null = null;
-  if (order.pay_intent_id) {
-    const { data: pi } = await db.from("pay_intents").select("months,kind,target_tariff_key,from_tariff_key")
-      .eq("id", order.pay_intent_id).maybeSingle();
-    intent = pi ?? null;
-    if (pi?.months && pi.months > 0) months = Math.max(1, Math.min(12, Math.round(Number(pi.months))));   // как в цене счёта: 1..12
-  }
-
-  // Целевой тариф: intent — источник правды (кабинет уже классифицировал операцию),
-  // order.tariff_key — то, за что реально выставлен счёт, ag.plan — последний фолбэк.
-  const targetPlan = String(intent?.target_tariff_key || order.tariff_key || ag.plan || "");
-
-  // ★ АТОМАРНОСТЬ: сначала «захватываем» order (переводим в provisioned) — только если
-  //   он ещё НЕ provisioned. Это гарантирует, что при двойном подтверждении (админ дважды
-  //   нажал «ok:», bank-hook пришёл повторно, ретрай сети) второй вызов увидит уже занятый
-  //   заказ и НЕ сдвинет paid_until ещё раз (иначе — бесплатный месяц бонусом).
-  const nowIso = new Date().toISOString();
-  const { data: claimed, error: claimErr } = await db.from("orders").update({
-    status: "provisioned",
-    agency_id: ag.id,
-    confirmed_by: by,
-    confirmed_at: nowIso,
-    updated_at: nowIso,
-  }).eq("id", order.id).neq("status", "provisioned").select("id").maybeSingle();
-
-  if (claimErr) {
-    console.error("renewProvision: failed to claim order", order.id, claimErr);
-    return false;
-  }
-  if (!claimed) {
-    // Уже provisioned другим процессом. Идемпотентно возвращаем success без второго списания.
-    console.warn("renewProvision: order already provisioned, skipping paid_until extend", order.id);
-    return true;
-  }
-
-  // ★ Тариф и срок применяет БД — RPC billing_apply_payment. Одна формула на бот,
-  //   мини-апп и кабинет, всё внутри одной транзакции с SELECT ... FOR UPDATE:
-  //     • продление того же тарифа → срок продлевается от max(сегодня, paid_until)
-  //     • переход на другой тариф  → остаток старого тарифа сгорает, отсчёт с сегодня
-  const { data: applied, error: agErr } = await db.rpc("billing_apply_payment", {
-    p_agency_id: ag.id,
-    p_target_tariff_key: targetPlan,
-    p_months: months,
-  });
-  const res: Record<string, any> | null = Array.isArray(applied) ? (applied[0] ?? null) : (applied ?? null);
-  if (agErr || !res) {
-    // Rollback: возвращаем order в состояние receipt чтобы можно было повторить.
-    console.error("renewProvision: billing_apply_payment failed after order claim, rolling back", order.id, agErr);
-    await db.from("orders").update({
-      status: "receipt",
-      confirmed_by: null,
-      confirmed_at: null,
-      updated_at: new Date().toISOString(),
-    }).eq("id", order.id);
-    return false;
+  if (res.state !== "ok") {
+    if (res.state === "error") {
+      console.error("renewProvision", order.id, res.error);
+      const admin = Number((await settings()).pay_admin_chat ?? 0);                 // оплату по SMS подтверждает не человек — сбой должен кто-то увидеть
+      if (admin) await send(admin, `<b>Продление не прошло</b>\n<code>${escH(order.ag_slug)}</code> — срок не изменён.\n\nОшибка: ${escH(res.error)}`);
+    }
+    return { state: res.state, error: res.error };
   }
   if (res.warn) console.error("renewProvision: billing warn", order.id, res.warn);
+  const { data: agRow } = await db.from("agencies").select("id,name,slug,tg_owner_chat").eq("id", order.renew_agency_id).maybeSingle();
+  const ag: Record<string, any> = agRow ?? { id: order.renew_agency_id, name: order.ag_name, slug: order.ag_slug, tg_owner_chat: 1 };
   const paidUntil = String(res.paid_until);
   const newPlan = String(res.plan);
   const planChanged = !!res.plan_changed;
@@ -882,18 +830,10 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
     } catch (_) {}
   }
 
-  // pay_intent → paid (кабинет получит realtime UPDATE и закроет модалку ожидания)
-  if (order.pay_intent_id) {
-    await db.from("pay_intents").update({
-      status: "paid",
-      paid_at: new Date().toISOString(),
-    }).eq("id", order.pay_intent_id);
-  }
-
   await setSess(Number(order.tg_chat_id), null, {}, null);
 
   const kindRu = planChanged
-    ? (intent?.kind === "downgrade" ? "Тариф понижен" : "Тариф изменён")
+    ? (res.kind === "downgrade" ? "Тариф понижен" : "Тариф изменён")
     : "Подписка продлена";
   const planLine = planChanged ? `\nНовый тариф — <b>${escH(order.tariff_name || newPlan)}</b>` : "";
   // Честно проговариваем сброс срока: при смене тарифа остаток старого не переносится.
@@ -907,80 +847,62 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
     `Агентство — <b>${escH(ag.name)}</b>\n` +
     `Логин — <code>${escH(ag.slug)}</code>` + planLine + `\n` +
     `Оплачено до — <b>${paidUntil}</b>` + dropLine);
-  return true;
+  return { state: "ok" };
 }
 
-async function provision(order: Record<string, any>, by = "auto"): Promise<boolean> {
-  if (order.status === "provisioned") return true;
-  if (order.renew_agency_id) { return await renewProvision(order, by); }
+type Outcome = { state: string; error?: string; started?: boolean };
+async function provision(order: Record<string, any>, by = "auto"): Promise<Outcome> {
+  if (order.renew_agency_id) return await renewProvision(order, by);
 
   const login = String(order.ag_slug);
   const email = `${login}@${order.ag_slug}.triada.app`;              // логин для входа
   const tmp   = genPass();                                          // готовый пароль — сразу выдаём клиенту
+  const paidUntil = paidUntilFor(order.months);                     // квартал — 90 дней (плати за 2 — получи 3), месяц — 30
 
-  // Используем существующую, отлаженную функцию платформы — не дублируем логику.
-  // Вызываем напрямую через fetch с явным service_role в Authorization:
-  // functions.invoke не всегда прокидывает ключ в заголовок → provision-agency отдавал 401.
-  let pErr: string | null = null;
-  try {
-    const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const r = await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/provision-agency`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${SRK}`, "apikey": SRK },
-      body: JSON.stringify({
-        email, password: tmp, login,
-        agency: {
-          name: order.ag_name, slug: order.ag_slug, plan: order.tariff_key,
-          accent: "#37E6C8", logo_url: "", owner_name: order.owner_name,
-        },
-      }),
-    });
-    if (!r.ok) {
-      const t = await r.text().catch(() => "");
-      pErr = `HTTP ${r.status} ${t}`.slice(0, 300);
-    }
-  } catch (e) {
-    pErr = String(e);
-  }
-  if (pErr) {
+  const out = await createOnce(db, order.id, by, {
+    // Используем существующую, отлаженную функцию платформы — не дублируем логику.
+    // Вызываем напрямую через fetch с явным service_role в Authorization:
+    // functions.invoke не всегда прокидывает ключ в заголовок → provision-agency отдавал 401.
+    create: async (mark: string) => {
+      const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      return await agencyIdFrom(await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/provision-agency`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${SRK}`, "apikey": SRK },
+        body: JSON.stringify({
+          email, password: tmp, login,
+          agency: {
+            name: order.ag_name, slug: order.ag_slug, plan: order.tariff_key,
+            accent: "#37E6C8", logo_url: "", owner_name: order.owner_name, vertical: mark,
+          },
+        }),
+      }));
+    },
+    setup: async (id: string, resumed: boolean) => {
+      // Прошлая попытка создала кабинет, но не дошла до конца — у него другой пароль, ставим новый.
+      if (resumed) {
+        const { data: pf } = await db.from("profiles").select("id").eq("agency_id", id).eq("role", "agency_owner").limit(1).maybeSingle();
+        if (!pf?.id) throw new Error("у кабинета нет владельца");
+        const { error } = await db.auth.admin.updateUserById(pf.id, { password: tmp });
+        if (error) throw new Error(error.message);
+      }
+      // Для новосозданного агентства order.tg_chat_id ЯВЛЯЕТСЯ владельцем
+      // (это его /start → анкета → оплата). Здесь безопасно привязать tg_owner_chat.
+      const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";
+      const { error } = await db.from("agencies").update({
+        status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, vertical: null,
+        access_login: email, access_pass: tmp,          // готовые доступы — показываем в чате и в приложении
+        billing_country: oc, billing_currency: currencyOf(oc),   // продления — в той же валюте
+      }).eq("id", id);
+      if (error) throw new Error(error.message);
+    },
+  });
+  if (out.state === "error") {
     const S = await settings();
     const admin = Number(S.pay_admin_chat ?? 0);
-    if (admin) await send(admin, `<b>Кабинет не создан</b>\nАгентство <code>${order.ag_slug}</code>\n\nОшибка: ${pErr}`);
-    await send(Number(order.tg_chat_id), "<b>Оплата принята, кабинет ещё не создан</b>\nСоздание сорвалось на нашей стороне, оплата зафиксирована.\n\nПодождите — доступы придут в этот чат.");
-    return false;
+    if (admin) await send(admin, `<b>Кабинет не создан</b>\nАгентство <code>${escH(order.ag_slug)}</code>\n\nОшибка: ${escH(out.error)}`);
+    if (out.started) await send(Number(order.tg_chat_id), "<b>Оплата принята, кабинет ещё не создан</b>\nСоздание сорвалось на нашей стороне, оплата зафиксирована.\n\nПодождите — доступы придут в этот чат.");
   }
-
-  // дочитываем созданное
-  const { data: ag } = await db.from("agencies").select("id").eq("slug", order.ag_slug).maybeSingle();
-  const { data: pf } = await db.from("profiles").select("id")
-    .eq("agency_id", ag?.id).eq("role", "agency_owner").limit(1).maybeSingle();
-
-  // квартал — 90 дней (плати за 2 — получи 3), месяц — 30
-  const paidUntil = paidUntilFor(order.months);
-  // Пароль задаём напрямую (service_role admin) и храним логин+пароль для показа в чате и в приложении.
-  if (pf?.id) { try { await db.auth.admin.updateUserById(pf.id, { password: tmp }); } catch (_e) { /* пароль уже задан provision-agency */ } }
-  // Для новосозданного агентства order.tg_chat_id ЯВЛЯЕТСЯ владельцем
-  // (это его /start → анкета → оплата). Здесь безопасно привязать tg_owner_chat.
-  const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";
-  await db.from("agencies").update({
-    status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id,
-    access_login: email, access_pass: tmp,          // готовые доступы — показываем в чате и в приложении
-    billing_country: oc, billing_currency: currencyOf(oc),   // продления — в той же валюте
-  }).eq("id", ag?.id);
-
-  await db.from("orders").update({
-    status: "provisioned", agency_id: ag?.id,
-    confirmed_by: by, confirmed_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }).eq("id", order.id);
-
-  // pay_intent → paid (для new-agency-flow редко, но защитимся)
-  if (order.pay_intent_id) {
-    await db.from("pay_intents").update({
-      status: "paid",
-      paid_at: new Date().toISOString(),
-    }).eq("id", order.pay_intent_id);
-  }
+  if (out.state !== "ok") return out;                                // уже выдан или выдаётся — второй раз клиенту не пишем
 
   await setSess(Number(order.tg_chat_id), null, {}, null);
 
@@ -995,7 +917,15 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<boole
     `Откройте доступы в любой момент — команда /dostup или кнопка ниже.`,
     kbApp([[{ text: "Мои доступы", callback_data: "acc:me" }]]),
   );
-  return true;
+  return { state: "ok" };
+}
+
+const NOT_CONFIRMED = "<b>Платёж не подтверждён</b>\nОплата по заказу не найдена, доступ не выдан.\n\nПроверьте сумму, пришлите чек ещё раз или напишите в поддержку.";
+/** Отказ: клиенту пишем, только если отказ действительно состоялся. */
+async function reject(order: Record<string, any>, reason = "manual"): Promise<string> {
+  const st = await rejectOnce(db, order.id, reason);
+  if (st === "ok") await send(Number(order.tg_chat_id), NOT_CONFIRMED);
+  return st;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1161,6 +1091,7 @@ Deno.serve(async (req) => {
 
   // ежедневная задача (pg_cron дёргает /functions/v1/tg-pay?task=sweep)
   if (url.searchParams.get("task") === "sweep") {
+    if ((await whoIs(req)) !== "service") return new Response(JSON.stringify({ ok: false, error: "forbidden" }), { status: 403, headers: JSON_H });
     const s = await sweep();
     return new Response(JSON.stringify({ ok: true, ...s }), { headers: JSON_H });
   }
@@ -1178,20 +1109,10 @@ Deno.serve(async (req) => {
     const { data: o } = await db.from("orders").select("*").eq("id", u.order_id).maybeSingle();
     if (!o) return new Response(JSON.stringify({ ok: false, error: "заказ не найден" }), { status: 404, headers: JSON_H });
 
-    if (u.task === "confirm") {
-      await provision(o, u.by ?? (who === "service" ? "bank" : "manual"));
-    } else {
-      await db.from("orders").update({
-        status: "rejected", reject_reason: u.reason ?? "manual", updated_at: new Date().toISOString(),
-      }).eq("id", o.id);
-      // pay_intent → cancelled (кабинет закроет ожидание)
-      if (o.pay_intent_id) {
-        await db.from("pay_intents").update({ status: "cancelled" }).eq("id", o.pay_intent_id);
-      }
-      await send(Number(o.tg_chat_id),
-        "<b>Платёж не подтверждён</b>\nОплата по заказу не найдена, доступ не выдан.\n\nПроверьте сумму, пришлите чек ещё раз или напишите в поддержку.");
-    }
-    return new Response(JSON.stringify({ ok: true }), { headers: JSON_H });
+    // Отвечаем то, что вышло на самом деле: «готово» — только если заказ проведён (или отклонён) в базе.
+    const out: Outcome = u.task === "confirm" ? await provision(o, u.by ?? (who === "service" ? "bank" : "manual")) : { state: await reject(o, String(u.reason ?? "manual")) };
+    const good = out.state === "ok" || out.state === (u.task === "confirm" ? "done" : "already");
+    return new Response(JSON.stringify(good ? { ok: true, state: out.state } : { ok: false, state: out.state, error: STATE_RU[out.state as keyof typeof STATE_RU] ?? out.error ?? "не получилось, попробуйте ещё раз" }), { headers: JSON_H });
   }
 
   // ── дальше только Telegram webhook
@@ -1248,22 +1169,21 @@ Deno.serve(async (req) => {
         const { data: order } = await db.from("orders").select("*").eq("id", arg).maybeSingle();
         if (!order) { await answerCb(cq.id, "Заказ не найден"); return new Response("ok"); }
 
-        if (act === "ok") {
-          const okProv = await provision(order, "manual");
-          await answerCb(cq.id, okProv ? "Подтверждено" : "Ошибка выдачи");
-          if (okProv) {
-            await send(chat, `<b>Заказ подтверждён</b>\n<code>${order.ag_slug}</code> — ${order.renew_agency_id ? "подписка продлена" : "кабинет создан, доступы отправлены клиенту"}`);
-          } else {
-            await send(chat, `<b>Выдача не прошла</b>\n<code>${order.ag_slug}</code> — оплата подтверждена, кабинет не выдан.\n\nПроверьте и нажмите «Подтвердить» ещё раз: заказ не помечен выполненным.`);
-          }
+        const out: Outcome = act === "ok" ? await provision(order, "manual") : { state: await reject(order) };
+        const said = STATE_RU[out.state as keyof typeof STATE_RU];
+        await answerCb(cq.id, out.state === "ok" ? (act === "ok" ? "Подтверждено" : "Отклонено") : said ?? "Не получилось");
+        // заявка решена — кнопки под ней убираем, чтобы старое сообщение не нажали снова
+        if (isFinal(out.state) && cq.message?.message_id) try { await api("editMessageReplyMarkup", { chat_id: chat, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch (_) { /* кнопки — не главное */ }
+        if (out.state === "ok") {
+          await send(chat, act === "ok"
+            ? `<b>Заказ подтверждён</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "подписка продлена" : "кабинет создан, доступы отправлены клиенту"}`
+            : `<b>Заказ отклонён</b>\n<code>${escH(order.ag_slug)}</code>`);
+        } else if (said) {
+          await send(chat, `<b>${escH(said)}</b>\n<code>${escH(order.ag_slug)}</code>`);
         } else {
-          await db.from("orders").update({ status: "rejected", reject_reason: "manual", updated_at: new Date().toISOString() }).eq("id", arg);
-          if (order.pay_intent_id) {
-            await db.from("pay_intents").update({ status: "cancelled" }).eq("id", order.pay_intent_id);
-          }
-          await send(Number(order.tg_chat_id), "<b>Платёж не подтверждён</b>\nОплата по заказу не найдена, доступ не выдан.\n\nПроверьте сумму, пришлите чек ещё раз или напишите в поддержку.");
-          await answerCb(cq.id, "Отклонено");
-          await send(chat, `<b>Заказ отклонён</b>\n<code>${order.ag_slug}</code>`);
+          await send(chat, act === "ok"
+            ? `<b>Выдача не прошла</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "срок не изменён" : "кабинет не выдан"}.\n\nПроверьте и нажмите «Подтвердить» ещё раз: заказ не помечен выполненным.`
+            : `<b>Отказ не записан</b>\n<code>${escH(order.ag_slug)}</code>\n\nНажмите ещё раз.`);
         }
       }
       return new Response("ok");
