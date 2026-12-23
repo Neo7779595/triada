@@ -63,6 +63,34 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     ok(tag + ': у каждого из 3 агентств кнопка «Удалить» видна без прокрутки', R.n === 3 && R.shown === 3, R);
     ok(tag + ': ни одна таблица не обрезана — шире рамки только там, где рамка прокручивается', R.clipped.length === 0, R.clipped);
   }
+  /* Новый вид: кнопки лежат на том же стекле, что и строка, — без закрашенной подложки. Без неё таблица обязана поместиться целиком:
+     лишней ширины 0 px на каждом экране, даже с длинными названием, адресом и тарифом без пробелов; короткое слово («DeTroyd») посреди не рвётся; 9 агентств → 9 кнопок «Удалить» внутри рамки. */
+  console.log('[новый вид]');
+  for (const theme of ['dark', 'light']) {
+    const p2 = await b.newPage({ viewport: { width: 1440, height: 900 } }); p2.on('pageerror', e => errs.push(String(e)));
+    await p2.goto('http://127.0.0.1:8897/index.html?theme=' + theme, { waitUntil: 'domcontentloaded' }); await p2.waitForTimeout(1000);
+    await p2.evaluate(require('./_fake_admin.js').ADMIN_FAKE); await p2.waitForTimeout(500);
+    const bad = [];
+    for (const w of [1024, 1281, 1300, 1366, 1381, 1439, 1440, 1536, 1920]) {
+      await p2.setViewportSize({ width: w, height: 900 });
+      const r = await p2.evaluate(async () => {
+        AGENCIES[1].name = 'DETROYD SYSTEM GROUP'; AGENCIES[2].name = 'DetroydSystemMarketingGroupTashkent'; AGENCIES[2].slug = 'detroydsystemmarketinggroup';
+        const tf = TARIFFS.find(t => t.key === AGENCIES[2].plan); if (tf) tf.name = 'DTR STARTER PROFESSIONAL';
+        await window.genNav('agencies'); await new Promise(r => setTimeout(r, 500));
+        const tw = document.querySelector('#content .gx-tw'), box = tw.getBoundingClientRect(), cells = [...tw.querySelectorAll('tr > :last-child')];
+        const short = [...tw.querySelectorAll('.nm')].filter(e => e.textContent === 'DeTroyd Smart').some(e => { const c = document.createRange(), t = e.firstChild; c.setStart(t, 0); c.setEnd(t, 7); return c.getClientRects().length > 1; });
+        return { short, long: !!tf && /PROFESSIONAL/.test(tw.textContent), over: tw.scrollWidth - tw.clientWidth, painted: cells.filter(c => { const s = getComputedStyle(c); return s.backgroundImage !== 'none' || !/rgba\(.*, 0\)|transparent/.test(s.backgroundColor); }).length,
+          del: [...tw.querySelectorAll('.act.del')].filter(x => { const q = x.getBoundingClientRect(); return q.width > 0 && q.left >= box.left && q.right <= box.right; }).length };
+      });
+      if (r.short || !r.long || r.over > 0 || r.painted || r.del !== 9) bad.push({ w, ...r });
+    }
+    ok(theme + ': под кнопками нет закрашенной области, таблица помещается на всех экранах от 1024 до 1920, 9 кнопок «Удалить» внутри рамки', !bad.length, bad);
+    await p2.setViewportSize({ width: 1440, height: 900 });
+    const map = await p2.evaluate(async () => { await window.genNav('growth'); await new Promise(r => setTimeout(r, 1500)); const bx = document.querySelector('.gr-map .box'); const al = c => { const m = c.match(/[\d.]+/g).map(Number); return m.length > 3 ? m[3] : 1; };
+      return bx && { box: al(getComputedStyle(bx).backgroundColor), rects: [...bx.querySelectorAll('svg > rect')].map(x => getComputedStyle(x).fill) }; });
+    ok(theme + ': карта стран лежит на стекле — своего сплошного фона нет', !!map && map.box < .5 && map.rects.length === 2 && map.rects.every(f => f === 'none'), map);
+    await p2.close();
+  }
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log(`\n${pass} ok · ${fail} fail`);
