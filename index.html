@@ -899,6 +899,7 @@ button{font-family:inherit}
 /* ═══ Оплата в долларах: выбор страны, тариф «нет в $», цены в админке ═══ */
 .bu-cc{display:flex;flex-wrap:wrap;gap:6px}
 .bu-cc button{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:transparent;color:var(--txt-2);font:inherit;font-size:var(--fs-1);cursor:pointer;transition:border-color .14s,background .14s,color .14s}
+.bu-cc img{display:block;flex:none;border-radius:3px;box-shadow:0 0 0 1px rgb(var(--fg-rgb) / .14)}
 .bu-cc button span{color:var(--txt-3);font-weight:600}
 .bu-cc button:hover{color:var(--txt)}
 .bu-cc button.on{color:var(--txt);border-color:color-mix(in oklab,var(--accent) 55%,var(--line-2));background:color-mix(in oklab,var(--accent) 12%,transparent)}
@@ -21681,11 +21682,12 @@ window.lgDemo=lgDemo; window.lgConsult=lgConsult; window._lgApplyLinks=_lgApplyL
    включена, только когда в админке есть карта Visa и у тарифа есть цена в $ (billing_fx().usd).
    Сумму счёта считает база (billing_price / pay_intents), здесь — только показ и выбор страны.
    Те же правила — в боте и мини-приложении (money.mjs функции tg-pay). */
+/* Флаги — картинки из flags/ (набор flag-icons, MIT): флаг-эмодзи Windows показывает буквами «UZ». */
 const BU_COUNTRIES = {
-  UZ:{ name:'Узбекистан',    flag:'🇺🇿', ccy:'UZS', local:null  },
-  KZ:{ name:'Казахстан',     flag:'🇰🇿', ccy:'USD', local:'KZT' },
-  KG:{ name:'Кыргызстан',    flag:'🇰🇬', ccy:'USD', local:'KGS' },
-  TJ:{ name:'Таджикистан',   flag:'🇹🇯', ccy:'USD', local:'TJS' },
+  UZ:{ name:'Узбекистан',    flag:'uz', ccy:'UZS', local:null  },
+  KZ:{ name:'Казахстан',     flag:'kz', ccy:'USD', local:'KZT' },
+  KG:{ name:'Кыргызстан',    flag:'kg', ccy:'USD', local:'KGS' },
+  TJ:{ name:'Таджикистан',   flag:'tj', ccy:'USD', local:'TJS' },
   XX:{ name:'Другая страна', flag:'🌍', ccy:'USD', local:null  }
 };
 const BU_SIGN = { KZT:'₸', KGS:'сом', TJS:'смн' };
@@ -21756,7 +21758,7 @@ function buPickerHTML(cur, fn){
   return '<div class="bu-cc" role="group" aria-label="Страна оплаты">'+Object.keys(BU_COUNTRIES).map(k => {
     const c = BU_COUNTRIES[k];
     return '<button type="button" aria-pressed="'+(k===cur)+'" class="'+(k===cur?'on':'')+'" onclick="'+fn+'(\''+k+'\')">'
-      +c.flag+' '+escH(c.name)+'<span>'+(c.ccy==='USD'?'$':'сум')+'</span></button>';
+      +(k==='XX'?c.flag+' ':'<img src="/flags/'+c.flag+'.svg" alt="" width="20" height="15">')+escH(c.name)+'<span>'+(c.ccy==='USD'?'$':'сум')+'</span></button>';
   }).join('')+'</div>';
 }
 /* Регистрация: сменили страну — перерисовали тарифы и итог. */
