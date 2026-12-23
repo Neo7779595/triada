@@ -1,6 +1,6 @@
 // bank-hook/sms.mjs · разбор SMS банка и проверка секрета. Без обращений к базе — проверяется пробой.
 
-/** Секрет не задан — закрыто для всех; сравнение не выдаёт время по совпавшему началу. */
+/** Секрет не задан или короткий — закрыто для всех; сравнение не выдаёт время по совпавшему началу. */
 export function hookAllowed(secret, got) {
   const a = String(secret || ""), b = String(got || "");
   if (a.length < 16) return false;
@@ -9,15 +9,20 @@ export function hookAllowed(secret, got) {
   return d === 0;
 }
 
-// Из SMS вытаскиваем ВСЕ числа, похожие на сумму: «1 900 137», «1.900.137», «1900137,00» — нормализуем.
-export function amounts(text) {
-  const out = [], re = /(\d[\d\s.,]{3,})/g; let m;
-  while ((m = re.exec(text))) {
-    const n = Number(m[1].replace(/[\s.]/g, "").replace(/,\d{1,2}$/, "").replace(/,/g, ""));
-    if (Number.isFinite(n) && n > 1000) out.push(n);
-  }
-  return [...new Set(out)];
-}
+const IN = /(попол|поступ|зачисл|приход|popoln|postup|zachisl|prihod|kirim|tushum|received)/i;
+const OUT = /(спис|расход|покупк|перевод|оплат|возврат|spis|rasx?od|rashod|chiqim|pokupk|perevod|oplat|otpravl|vozvrat|to.?lov|purchase|sent)/i;
+const REST = /(баланс|остат|доступн|balans|balance|ostat|dostupn|qoldi)/i;
 
-/** Списание, а не поступление. */
-export const isOutgoing = (text) => !/попол|postup|prihod|kirim|received|\+/i.test(text) && /spisan|rasxod|chiqim|otpravl/i.test(text);
+/**
+ * Сумма поступления или null. Разрешительный список: только SMS, где прямо сказано о поступлении и ничего о списании;
+ * сумма — первая после этого слова и до остатка на карте. Сомневаемся — null: подтвердит человек.
+ */
+export function incomeAmount(text) {
+  const t = String(text || "").replace(/[\u00a0\u202f]/g, " "), at = t.search(IN);
+  if (at < 0 || OUT.test(t)) return null;
+  let s = t.slice(at); const r = s.search(REST); if (r >= 0) s = s.slice(0, r);
+  s = s.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/g, " | ").replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, " | ").replace(/[*x•]+ ?\d{4}\b/gi, " | ");   // дата, время, хвост карты
+  const m = /(\d{1,3}(?:[ .,]\d{3})+|\d{4,})(?:[.,]\d{2})?(?!\d)/.exec(s);
+  const n = m ? Number(m[1].replace(/[ .,]/g, "")) : NaN;
+  return Number.isFinite(n) && n > 1000 ? n : null;
+}

@@ -12,6 +12,9 @@ create or replace function public.order_settled(o public.orders) returns text
 language sql stable set search_path to 'public', 'pg_temp' as $$
   select case when o.status = 'provisioned' then 'done' when o.confirmed_at is not null then 'used' end $$;
 
+-- Чек вдогонку раньше возвращал проведённый заказ «на проверку» — возвращаем такие на место, иначе они застряли бы в очереди.
+update public.orders set status = 'provisioned' where status = 'receipt' and confirmed_at is not null;
+
 -- Новый кабинет: занять заказ на время создания. ok → токен; agency_id — кабинет уже создан, осталось доделать.
 create or replace function public.order_claim(p_order uuid) returns jsonb
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
@@ -83,7 +86,7 @@ begin
   if o.status = 'rejected' then return 'already'; end if;
   if o.work_at > now() - interval '3 minutes' then return 'busy'; end if;
   -- кабинет уже создан, но выдача не дошла до конца: отказ оставил бы работающий кабинет без оплаты
-  if o.renew_agency_id is null and o.agency_id is not null then return 'half'; end if;
+  if o.renew_agency_id is null and (o.agency_id is not null or exists (select 1 from public.agencies a where a.slug = o.ag_slug and a.vertical = 'order:' || o.id::text)) then return 'half'; end if;
   update public.orders set status = 'rejected', reject_reason = coalesce(nullif(p_reason, ''), 'manual'), updated_at = now() where id = p_order;
   if o.pay_intent_id is not null then update public.pay_intents set status = 'cancelled' where id = o.pay_intent_id and status <> 'paid'; end if;
   return 'ok';

@@ -25,29 +25,37 @@ const msg = (e) => String((e && e.message) || e).slice(0, 300);
 
 /**
  * Новый кабинет ровно один раз.
- * step.create() → id созданного агентства; step.setup(id, resumed) → то, что понадобится для сообщения клиенту.
- * Сорвалось после создания — повтор пропустит create и доделает setup.
- * @returns {Promise<{state: string, error?: string, info?: any}>}
+ * step.create(mark) → id созданного агентства; step.setup(id, resumed) доводит его до рабочего вида.
+ * mark — метка «order:<id заказа>» в поле vertical нового агентства (setup её стирает). Ответ потерялся или функция умерла,
+ * не записав id, — по метке повтор найдёт СВОЙ кабинет и доделает его. По одному адресу искать нельзя: он может быть чужим.
+ * started: false — до создания дело не дошло, клиенту писать не о чем.
+ * @returns {Promise<{state: string, error?: string, started?: boolean}>}
  */
 export async function createOnce(db, orderId, by, step) {
   let c;
-  try { c = await call(db, "order_claim", { p_order: orderId }); } catch (e) { return { state: "error", error: msg(e) }; }
+  try { c = await call(db, "order_claim", { p_order: orderId }); } catch (e) { return { state: "error", error: msg(e), started: false }; }
   if (!c || c.state !== "ok") return { state: (c && c.state) || "error" };
   const p = { p_order: orderId, p_token: c.token };
   try {
-    let id = c.agency_id || null; const resumed = !!id;
+    let id = c.agency_id || null, resumed = !!id;
     if (!id) {
-      id = await step.create();
+      const mark = "order:" + orderId;
+      id = await findMarked(db, mark); resumed = !!id;
+      if (!id) try { id = await step.create(mark); } catch (e) { id = await findMarked(db, mark); if (!id) throw e; resumed = true; }
       if (!id) throw new Error("кабинет не создан");
       if (!(await call(db, "order_link", { ...p, p_agency: id }))) return { state: "busy" };
     }
-    const info = await step.setup(id, resumed);
+    await step.setup(id, resumed);
     if (!(await call(db, "order_finish", { ...p, p_by: by }))) return { state: "busy" };   // бронь истекла, доделывает другой
-    return { state: "ok", info };
+    return { state: "ok" };
   } catch (e) {
     try { await call(db, "order_release", p); } catch (_) { /* бронь снимется сама через 3 минуты */ }
-    return { state: "error", error: msg(e) };
+    return { state: "error", error: msg(e), started: true };
   }
+}
+async function findMarked(db, mark) {
+  const { data } = await db.from("agencies").select("id").eq("vertical", mark).limit(1).maybeSingle();
+  return data?.id ?? null;
 }
 
 /** Продление: заказ и срок меняются в одной транзакции базы. */
@@ -62,10 +70,21 @@ export async function rejectOnce(db, orderId, reason) {
   catch (e) { console.error("order_reject", orderId, e); return "error"; }
 }
 
-/** Чек пришёл. false — заказ уже проведён, чек ничего не меняет. Ошибка базы не прячет чек от администратора. */
+/** Чек пришёл: 'ok' — заказ на проверке; 'settled' — уже проведён, чек ничего не меняет; 'error' — показать администратору, но сам кабинет не выдавать. */
 export async function receiptOnce(db, orderId) {
-  try { return !!(await call(db, "order_receipt", { p_order: orderId })); }
-  catch (e) { console.error("order_receipt", orderId, e); return true; }
+  try { return (await call(db, "order_receipt", { p_order: orderId })) ? "ok" : "settled"; }
+  catch (e) { console.error("order_receipt", orderId, e); return "error"; }
+}
+
+/** Поступление из SMS банка под этот заказ. Одно SMS — один заказ: занимаем его условной записью. Старые поступления не годятся. */
+export async function takeBankEvent(db, order) {
+  const { data } = await db.from("bank_events").select("id,order_id").eq("amount", Number(order.amount)).eq("matched", false).gte("created_at", order.created_at).limit(5);
+  for (const e of data ?? []) {
+    if (e.order_id && e.order_id !== order.id) continue;
+    const { data: got } = await db.from("bank_events").update({ matched: true, order_id: order.id }).eq("id", e.id).eq("matched", false).select("id");
+    if (got?.length) return true;
+  }
+  return false;
 }
 
 /** Ответ provision-agency → id агентства. */

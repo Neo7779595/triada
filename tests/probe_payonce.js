@@ -27,20 +27,20 @@ const RPC = {
   order_release: a => { const o = ord(a.p_order); if (o.work_token === a.p_token) { o.work_at = o.work_token = null; } return true; },
   order_finish: a => { const o = ord(a.p_order); if (o.work_token !== a.p_token || o.status === 'provisioned') return false; Object.assign(o, { status: 'provisioned', confirmed_at: 'now', confirmed_by: a.p_by, work_at: null, work_token: null }); return true; },
   order_renew: a => { const o = ord(a.p_order); if (!o) return { state: 'missing' }; if (settled(o)) return { state: settled(o) }; const g = W.t.agencies.find(x => x.id === o.renew_agency_id); if (!g) return { state: 'no_agency' }; g.days += 30 * (o.months || 1); Object.assign(o, { status: 'provisioned', confirmed_at: 'now' }); return { state: 'ok', plan: g.plan, paid_until: '2027-01-22', plan_changed: false, days_dropped: 0 }; },
-  order_reject: a => { const o = ord(a.p_order); if (settled(o)) return settled(o); if (o.status === 'rejected') return 'already'; if (o.work_at) return 'busy'; o.status = 'rejected'; return 'ok'; },
+  order_reject: a => { const o = ord(a.p_order); if (settled(o)) return settled(o); if (!o.renew_agency_id && (o.agency_id || W.t.agencies.some(x => x.vertical === 'order:' + o.id))) return 'half'; if (o.status === 'rejected') return 'already'; if (o.work_at) return 'busy'; o.status = 'rejected'; return 'ok'; },
   order_receipt: a => { const o = ord(a.p_order); if (settled(o)) return false; o.status = 'receipt'; return true; } };
 const db = { from: t => { const f = []; let up = null, ins = null, del = false, one = false, lim = 1e9; const q = {};
   ['select', 'order', 'limit', 'is', 'not', 'gt', 'lt', 'or'].forEach(k => q[k] = (...a) => { if (k === 'limit') lim = a[0]; return q; });
-  q.eq = (k, v) => { f.push(r => String(r[k]) === String(v)); return q; }; q.neq = (k, v) => { f.push(r => String(r[k]) !== String(v)); return q; }; q.in = (k, v) => { f.push(r => v.includes(r[k])); return q; };
+  q.eq = (k, v) => { f.push(r => String(r[k]) === String(v)); return q; }; q.neq = (k, v) => { f.push(r => String(r[k]) !== String(v)); return q; }; q.gte = (k, v) => { f.push(r => String(r[k] || '') >= String(v)); return q; }; q.in = (k, v) => { f.push(r => v.includes(r[k])); return q; };
   q.update = p => { up = p; return q; }; q.insert = p => { ins = p; return q; }; q.upsert = p => { ins = p; return q; }; q.delete = () => { del = true; return q; }; q.single = q.maybeSingle = () => { one = true; return q; };
-  q.then = (a, b) => (async () => { await z(1); const T = W.t[t] = W.t[t] || []; if (ins) { T.push({ ...ins }); return { data: ins, error: null }; } const L = T.filter(r => f.every(x => x(r))).slice(0, lim);
+  q.then = (a, b) => (async () => { await z(1); const T = W.t[t] = W.t[t] || []; if (ins) { const row = { id: t + T.length, created_at: new Date().toISOString(), ...ins }; T.push(row); return { data: row, error: null }; } const L = T.filter(r => f.every(x => x(r))).slice(0, lim);
     if (up) { if (W.fail[t]) return { data: null, error: { message: W.fail[t] } }; L.forEach(r => Object.assign(r, up)); } return { data: one ? (L[0] ? { ...L[0] } : null) : L.map(r => ({ ...r })), error: null }; })().then(a, b); return q; },
   rpc: async (n, a) => { await z(1); if (W.fail[n]) return { data: null, error: { message: W.fail[n] } }; return RPC[n] ? { data: RPC[n](a), error: null } : { data: null, error: null }; },
   auth: { getUser: async t => ({ data: { user: { 'jwt-super': { id: 'super' }, 'jwt-mem': { id: 'mem' } }[t] || null } }), admin: { updateUserById: async () => { W.users++; return { error: null }; } } } };
 globalThis.__db = db;
 const J = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
 globalThis.fetch = async (u, o = {}) => { u = String(u);
-  if (u.includes('/provision-agency')) { W.prov++; const n = W.prov; await z(W.slow || 5); if (W.fail.prov) return J({ error: W.fail.prov }, 400); const id = 'n' + n; W.t.agencies.push({ id, slug: 'dtr', name: 'DTR SYSTEM', days: 0 }); W.t.profiles.push({ id: 'own' + n, role: 'agency_owner', agency_id: id }); return J({ agency: { id } }, 201); }
+  if (u.includes('/provision-agency')) { W.prov++; const n = W.prov; await z(W.slow || 5); if (W.fail.prov) return J({ error: W.fail.prov }, 400); const id = 'n' + n; W.t.agencies.push({ id, slug: 'dtr', name: 'DTR SYSTEM', days: 0, vertical: JSON.parse(o.body).agency.vertical }); W.t.profiles.push({ id: 'own' + n, role: 'agency_owner', agency_id: id }); if (W.fail.lost) { delete W.fail.lost; throw new Error('соединение оборвалось'); } return J({ agency: { id } }, 201); }
   if (u.includes('/functions/v1/tg-pay')) return H.pay(new Request('https://x/tg-pay', { method: 'POST', headers: o.headers, body: o.body }));
   if (u.includes('api.anthropic.com')) { if (W.onVision) await W.onVision(); return J({ content: [{ type: 'text', text: JSON.stringify({ amount: 249014, currency: 'UZS', receipt_no: 'R1', paid_at: null, card_last4: null }) }] }); }
   if (u.includes('/getFile')) return J({ ok: true, result: { file_path: 'x.jpg' } }); if (u.includes('/file/bot')) return new Response(new Uint8Array([1, 2]));
@@ -82,6 +82,11 @@ const to = c => W.sent.filter(m => Number(m.chat_id) === c).map(m => m.text), a1
   ok('«Отклонить», пока кабинет создаётся, — отказа нет', !r.ok && r.state === 'busy' && ord('new1').status === 'provisioned' && !to(501).some(t => /не подтверждён/.test(t)), r);
   reset(); W.fail.agencies = 'обрыв'; r = await task('confirm', 'new1'); const st = ord('new1').status, half = W.prov; delete W.fail.agencies; const again = await task('confirm', 'new1');
   ok('сорвалось после создания — ok:false; повтор доделывает тот же кабинет с новым паролем, второго не создаёт', !r.ok && st === 'receipt' && half === 1 && again.ok && W.prov === 1 && W.users === 1 && W.t.agencies.filter(a => a.slug === 'dtr').length === 1, { r, again, p: W.prov, u: W.users });
+  reset(); W.fail.lost = 1; r = await task('confirm', 'new1');
+  ok('ответ о создании потерялся — свой кабинет найден по метке заказа и доделан; метка стёрта', r.ok && W.prov === 1 && W.users === 1 && to(501).length === 1 && !W.t.agencies.some(a => a.vertical), { r, p: W.prov, a: W.t.agencies });
+  reset(); W.t.agencies.push({ id: 'чужой', slug: 'dtr', name: 'DTR SYSTEM', days: 7, vertical: 'SMM' }); W.fail.prov = 'already been registered'; r = await task('confirm', 'new1');
+  ok('адрес занят чужим кабинетом — его не трогаем: пароль и срок прежние', !r.ok && W.users === 0 && !W.t.agencies[1].access_pass && !W.t.agencies[1].paid_until, r);
+  reset(); W.fail.order_claim = 'функции нет'; r = await task('confirm', 'new1'); ok('до создания не дошло — клиента не пугаем', !r.ok && to(501).length === 0, to(501));
   reset(); W.fail.prov = 'A user with this email address has already been registered'; r = await task('confirm', 'new1');
   ok('адрес занят — понятная причина, заказ не помечен выданным', !r.ok && /уже занят/.test(r.error) && ord('new1').status === 'receipt', r);
 
@@ -96,7 +101,16 @@ const to = c => W.sent.filter(m => Number(m.chat_id) === c).map(m => m.text), a1
   const T = 'Popolnenie: 249 014 sum. Balans: 1 000'; ok('приёмник SMS без заданного секрета закрыт для всех', (await sms('', T)).status === 403 && a1() === 0);
   const M = await import(pathToFileURL(path.join(FN, 'bank-hook', 'sms.mjs')).href);
   ok('секрет: верный пускает, неверный, пустой и короткий — нет', M.hookAllowed('0123456789abcdef', '0123456789abcdef') && !M.hookAllowed('0123456789abcdef', '0123456789abcdeX') && !M.hookAllowed('', '') && !M.hookAllowed('abc', 'abc') && !M.hookAllowed('0123456789abcdef', null));
-  ok('сумма из SMS: 249 014; списание — не поступление', M.amounts(T).includes(249014) && M.isOutgoing('Spisanie: spisan 249 014') && !M.isOutgoing(T), M.amounts(T));
+  const A = M.incomeAmount, yes = ['Popolnenie: 249 014 sum. Karta *1234. Balans: 1 900 000', 'Popolnenie 23.12.2026 14:05 249 014 sum', 'Пополнение 249 014.00 сум', 'Поступление 249.014,00 UZS Остаток 5 000 000', 'Kirim: 249014 som'], no = ['Списание: 249 014 сум', 'Oplata: 249 014 sum', 'Spisanie 249 014 sum. Tel +998901112233', 'Возврат: поступление 249 014', 'Balans: 249 014 sum', 'Popolnenie: Balans 249 014', '249 014'];
+  ok('SMS: сумма берётся только из явного поступления, остаток, дата и копейки не путают; списание, оплата, возврат — мимо', yes.every(t => A(t) === 249014) && no.every(t => A(t) === null) && A('Popolnenie: 50 000 sum. Balans: 249 014 sum') === 50000, [yes.map(A), no.map(A)]);
+  const S = 'probe-0123456789abc', load2 = async () => { ENV.BANK_HOOK_SECRET = S; await load('bank-hook', 'bank2'); }; await load2(); const sms2 = t => H.bank2(new Request('https://x/bank', { method: 'POST', headers: { 'x-hook-secret': S }, body: JSON.stringify({ text: t }) }));
+  reset(); await sms2(T); await sms2(T); ok('SMS о поступлении проводит заказ; повтор того же SMS ничего не добавляет', a1() === 30 && W.t.bank_events.length === 1 && W.t.bank_events[0].matched, W.t.bank_events);
+  reset(); await task('confirm', 'ren1'); await sms2(T); Object.assign(ord('new1'), { amount: 249014 }); const free = W.t.bank_events.some(e => !e.matched);
+  ok('подтвердил человек, SMS пришла позже — поступление закреплено за тем же заказом, другой им не оплатить', a1() === 30 && !free, W.t.bank_events);
+  reset(); W.fail.order_renew = 'сбой'; const bad = await sms2(T); ok('не провелось — форвардер получает 502 и повторит, администратору написали', bad.status === 502 && !W.t.bank_events[0].matched && to(900).some(t => /Продление не прошло/.test(t)), { s: bad.status, a: to(900) });
+  delete W.fail.order_renew; await sms2(T); ok('повтор после сбоя — проведено, событие одно', a1() === 30 && W.t.bank_events.length === 1 && W.t.bank_events[0].matched, W.t.bank_events);
+  reset(); W.t.bank_events.push({ id: 'old', amount: 249014, matched: false, order_id: null, created_at: '2026-01-01T00:00:00Z' }); await tg({ message: { chat: { id: 502, type: 'private' }, from: { id: 502 }, photo: [{ file_id: 'f' }] } });
+  ok('старое ничьё поступление новый заказ не оплачивает — решает человек', a1() === 0 && to(900).some(t => /на проверку/.test(t)), a1());
   console.error = warn; fs.rmSync(TMP, { recursive: true, force: true });
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log(e); process.exit(1); });

@@ -34,6 +34,12 @@ select pg_temp.c('заказ выдан, бронь снята, третий р�
 select order_claim('00000000-0000-0000-0000-0000000d0014'); update orders set work_at = now() - interval '4 minutes' where id = '00000000-0000-0000-0000-0000000d0014';
 select pg_temp.c('функция умерла посреди работы — через 3 минуты заказ снова можно взять', (order_claim('00000000-0000-0000-0000-0000000d0014') ->> 'state') = 'ok');
 
+update orders set ag_slug = 'po-mark', work_at = null, work_token = null where id = '00000000-0000-0000-0000-0000000d0014';
+insert into agencies (id, name, slug, status, plan, vertical) values ('a1000000-0000-0000-0000-0000000d0003', 'DTR SYSTEM', 'po-mark', 'active', 'po_core', 'order:00000000-0000-0000-0000-0000000d0014');
+select pg_temp.c('кабинет создан, но заказ о нём не знает — по метке видно, отказать нельзя (half)', order_reject('00000000-0000-0000-0000-0000000d0014', '') = 'half');
+update agencies set vertical = null where id = 'a1000000-0000-0000-0000-0000000d0003';
+select pg_temp.c('адрес занят чужим кабинетом (метки нет) — отказать можно', order_reject('00000000-0000-0000-0000-0000000d0014', '') = 'ok');
+
 select pg_temp.c('аноним и вошедший эти функции не вызывают, служба — вызывает', (select bool_and(not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute') and has_function_privilege('service_role', p.oid, 'execute')) and count(*) = 8
   from pg_proc p where pronamespace = 'public'::regnamespace and proname in ('order_settled', 'order_claim', 'order_link', 'order_release', 'order_finish', 'order_renew', 'order_reject', 'order_receipt')));
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _po order by n;

@@ -19,7 +19,7 @@ const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
 import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
 // Один заказ проводится один раз: решает база (см. pay-once.mjs).
-import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, agencyIdFrom } from "./pay-once.mjs";
+import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, takeBankEvent, agencyIdFrom } from "./pay-once.mjs";
 import { monthsOf, periodText, priceForText, priceOnlyText, parseStartArg, paidUntilFor } from "./money.mjs";
 import { COUNTRIES, countryOf, currencyOf, fmtMoney, approxLocal, tariffPrice, payCard, usdEnabled,
   payLines, receiptPrompt, amountCheck, receiptAmountText } from "./money.mjs";
@@ -689,13 +689,14 @@ async function onPhoto(chat_id: number, fileId: string) {
   }
 
   // пока распознавали чек, заказ могли подтвердить: проведённый обратно «на проверку» не возвращаем
-  if (!(await receiptOnce(db, order.id))) return void send(chat_id, "<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
+  const got = await receiptOnce(db, order.id);
+  if (got === "settled") return void send(chat_id, "<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
 
   // ⬤ ВАЖНО: скрин — не доказательство оплаты, его можно подделать.
   //   Поэтому даже при auto_ok мы уведомляем админа: он сверяет с банком.
   //   Если подключён SMS-форвардер (bank-hook) — подтверждение придёт автоматом.
   // SMS банка приходят только по карте в сумах — долларовый платёж всегда подтверждает человек
-  const bankConfirmed = ccy === "UZS" ? await bankMatched(Number(order.amount), order.id) : false;
+  const bankConfirmed = ccy === "UZS" && allOk && got === "ok" ? await takeBankEvent(db, order) : false;   // Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → решает админ.
 
   if (allOk && bankConfirmed) {
     await provision(order);                                    // деньги реально пришли — выдаём сразу
@@ -745,15 +746,6 @@ async function readReceipt(b64: string, ccy = "UZS") {
   } catch (_e) {
     return { amount: null, receipt_no: null, paid_at: null, card_last4: null, provider: null, _error: true };
   }
-}
-
-// Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → всегда false, решает админ.
-async function bankMatched(amount: number, orderId: string) {
-  const { data } = await db.from("bank_events")
-    .select("id").eq("amount", amount).eq("matched", false).limit(1);
-  if (!data?.length) return false;
-  await db.from("bank_events").update({ matched: true, order_id: orderId }).eq("id", data[0].id);
-  return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -807,7 +799,11 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
     return { state: "no_agency" };
   }
   if (res.state !== "ok") {
-    if (res.state === "error") console.error("renewProvision", order.id, res.error);
+    if (res.state === "error") {
+      console.error("renewProvision", order.id, res.error);
+      const admin = Number((await settings()).pay_admin_chat ?? 0);                 // оплату по SMS подтверждает не человек — сбой должен кто-то увидеть
+      if (admin) await send(admin, `<b>Продление не прошло</b>\n<code>${escH(order.ag_slug)}</code> — срок не изменён.\n\nОшибка: ${escH(res.error)}`);
+    }
     return { state: res.state, error: res.error };
   }
   if (res.warn) console.error("renewProvision: billing warn", order.id, res.warn);
@@ -854,7 +850,7 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
   return { state: "ok" };
 }
 
-type Outcome = { state: string; error?: string };
+type Outcome = { state: string; error?: string; started?: boolean };
 async function provision(order: Record<string, any>, by = "auto"): Promise<Outcome> {
   if (order.renew_agency_id) return await renewProvision(order, by);
 
@@ -867,7 +863,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<Outco
     // Используем существующую, отлаженную функцию платформы — не дублируем логику.
     // Вызываем напрямую через fetch с явным service_role в Authorization:
     // functions.invoke не всегда прокидывает ключ в заголовок → provision-agency отдавал 401.
-    create: async () => {
+    create: async (mark: string) => {
       const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       return await agencyIdFrom(await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/provision-agency`, {
         method: "POST",
@@ -876,7 +872,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<Outco
           email, password: tmp, login,
           agency: {
             name: order.ag_name, slug: order.ag_slug, plan: order.tariff_key,
-            accent: "#37E6C8", logo_url: "", owner_name: order.owner_name,
+            accent: "#37E6C8", logo_url: "", owner_name: order.owner_name, vertical: mark,
           },
         }),
       }));
@@ -893,7 +889,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<Outco
       // (это его /start → анкета → оплата). Здесь безопасно привязать tg_owner_chat.
       const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";
       const { error } = await db.from("agencies").update({
-        status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id,
+        status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, vertical: null,
         access_login: email, access_pass: tmp,          // готовые доступы — показываем в чате и в приложении
         billing_country: oc, billing_currency: currencyOf(oc),   // продления — в той же валюте
       }).eq("id", id);
@@ -904,7 +900,7 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<Outco
     const S = await settings();
     const admin = Number(S.pay_admin_chat ?? 0);
     if (admin) await send(admin, `<b>Кабинет не создан</b>\nАгентство <code>${escH(order.ag_slug)}</code>\n\nОшибка: ${escH(out.error)}`);
-    await send(Number(order.tg_chat_id), "<b>Оплата принята, кабинет ещё не создан</b>\nСоздание сорвалось на нашей стороне, оплата зафиксирована.\n\nПодождите — доступы придут в этот чат.");
+    if (out.started) await send(Number(order.tg_chat_id), "<b>Оплата принята, кабинет ещё не создан</b>\nСоздание сорвалось на нашей стороне, оплата зафиксирована.\n\nПодождите — доступы придут в этот чат.");
   }
   if (out.state !== "ok") return out;                                // уже выдан или выдаётся — второй раз клиенту не пишем
 
