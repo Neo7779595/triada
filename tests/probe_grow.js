@@ -179,7 +179,7 @@ const TODAY = '2026-12-22';
   const NT = await page.evaluate(() => { const n = document.querySelector('.gr-pop nav'), t = n.querySelector(':scope > .gr-thumb'), on = n.querySelector('button.on');
     return { same: n === window.__navEl, on: on && on.getAttribute('data-v'), t: t && t.style.transform, want: on && 'translate(' + on.offsetLeft + 'px, ' + on.offsetTop + 'px)' }; });
   ok('быстрый выбор: окно не перерисовано, подсветка переехала бегунком на «Квартал»', NT.same && NT.on === 'quarter' && NT.t === NT.want, NT);
-  await page.click('.gr-head h1'); await page.waitForTimeout(40);
+  await page.click('#app .topbar2 .pg b'); await page.waitForTimeout(40);
   const OUT = await page.evaluate(() => { const p = document.querySelector('.gr-pop'); return p ? p.className : null; });
   await page.waitForTimeout(400);
   ok('клик мимо окна закрывает его плавно: сначала гаснет (out), потом исчезает', OUT && /\bout\b/.test(OUT) && !(await page.$('.gr-pop')), OUT);

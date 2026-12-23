@@ -5,9 +5,9 @@
    На бумаге.
    На 390 px ни один из пяти разделов (Обзор, Агентства, Платежи, Тарифы, Настройки) не шире экрана:
    ширина документа ≤ 390 px (широкие таблицы прокручиваются в своей рамке).
-   Меню: кнопка «Открыть меню» в шапке видна; панель разделов сначала за левым краем (правее 0 её нет),
-   по кнопке выезжает (левый край = 0) и закрывается выбором раздела; содержимое раздела начинается сверху
-   экрана (не ниже 200 px), а не под панелью высотой в экран.
+   Меню: внизу экрана панель из пяти кнопок — Рост, Клиенты, Агентства, Платежи, Ещё; боковой панели на телефоне нет.
+   «Ещё» открывает все семь разделов плитками; касание плитки «Тарифы» открывает «Тарифы» и закрывает «Ещё».
+   Содержимое раздела начинается сверху экрана (не ниже 200 px).
    Ctrl+K в генеральном кабинете: есть агентство «DTR SYSTEM», разделы «Обзор» и «Платежи», действие «Новое агентство». */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
@@ -49,23 +49,21 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   /* настоящие касания, а не click(): click() не замечает, что поверх пункта лежит затемнение */
   const M0 = await page.evaluate(async () => {
     await window.genNav('pulse'); await new Promise(r => setTimeout(r, 300));
-    const btn = document.querySelector('#app .topbar2 .nav-toggle'), side = document.querySelector('#app .side');
-    return { vis: !!btn && getComputedStyle(btn).display !== 'none' && btn.getBoundingClientRect().width > 0,
-      closedRight: Math.round(side.getBoundingClientRect().right), contentTop: Math.round(document.getElementById('content').getBoundingClientRect().top) };
+    const bar = [...document.querySelectorAll('.m-tab')].filter(x => x.getBoundingClientRect().width > 0), last = bar[bar.length - 1].getBoundingClientRect();
+    return { tabs: bar.map(x => x.textContent.trim()), inView: last.bottom <= innerHeight && last.right <= 390, side: getComputedStyle(document.querySelector('#app .side')).display,
+      contentTop: Math.round(document.getElementById('content').getBoundingClientRect().top) };
   });
   let tapErr = null;
-  try { await page.tap('#app .topbar2 .nav-toggle', { timeout: 3000 }); } catch (e) { tapErr = String(e).slice(0, 120); }
-  await page.waitForTimeout(400);
-  const pt = await page.evaluate(() => { const side = document.querySelector('#app .side'), r = side.querySelector('.nav-i[data-gm="tariffs"]').getBoundingClientRect();
-    const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
-    return { left: Math.round(side.getBoundingClientRect().left), x, y, onItem: !!(top && top.closest('.nav-i[data-gm="tariffs"]')) }; });
-  await page.touchscreen.tap(pt.x, pt.y); await page.waitForTimeout(600);
-  const M1 = await page.evaluate(() => ({ closed: !document.querySelector('#app .side').classList.contains('open'), title: document.getElementById('tb-title').textContent }));
-  const M = { ...M0, tapErr, openLeft: pt.left, onItem: pt.onItem, ...M1 };
-  ok('в шапке есть кнопка «Открыть меню»', M.vis && !M.tapErr, M);
-  ok('панель закрыта за краем, содержимое начинается сверху (не ниже 200 px)', M.closedRight <= 0 && M.contentTop < 200, M);
-  ok('касание кнопки — панель выезжает, пункт «Тарифы» сверху (не под затемнением); касание пункта — «Тарифы», панель закрыта',
-    M.openLeft === 0 && M.onItem && M.closed && M.title === 'Тарифы', M);
+  try { await page.tap('.m-tab-more', { timeout: 3000 }); } catch (e) { tapErr = String(e).slice(0, 120); }
+  await page.waitForTimeout(500);
+  const pt = await page.evaluate(() => { const r = document.querySelector('#m-more-body [data-m="tariffs"]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
+    return { x, y, n: document.querySelectorAll('#m-more-body .m-more-it').length, onItem: !!(top && top.closest('[data-m="tariffs"]')) }; });
+  await page.touchscreen.tap(pt.x, pt.y); await page.waitForTimeout(700);
+  const M1 = await page.evaluate(() => { const r = document.querySelector('#m-more-body').getBoundingClientRect(); return { closed: !(document.elementFromPoint(195, 300) || document.body).closest('#m-more-body') || r.height === 0, title: document.getElementById('tb-title').textContent }; });
+  const M = { ...M0, tapErr, n: pt.n, onItem: pt.onItem, ...M1 };
+  ok('внизу панель: Рост, Клиенты, Агентства, Платежи, Ещё — на экране целиком, боковой панели нет', JSON.stringify(M.tabs) === JSON.stringify(['Рост', 'Клиенты', 'Агентства', 'Платежи', 'Ещё']) && M.inView && M.side === 'none', M);
+  ok('содержимое начинается сверху (не ниже 200 px)', M.contentTop < 200, M);
+  ok('«Ещё» — 7 разделов; касание «Тарифы» попадает в плитку, открывает «Тарифы» и закрывает «Ещё»', !M.tapErr && M.n === 7 && M.onItem && M.closed && M.title === 'Тарифы', M);
 
   console.log('\n[K] Ctrl+K');
   const K = await page.evaluate(async () => {
