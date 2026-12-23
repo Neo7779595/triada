@@ -22,7 +22,7 @@ t: {
 'Ход проекта':'Loyihaning borishi','Производственный цикл':'Ish jarayoni','Все этапы завершены':'Barcha bosqichlar yakunlandi','Нет этапа в работе':'Hozir faol bosqich yo‘q',
 'Сейчас работаем над этим этапом для вас':'Ayni paytda jamoamiz shu bosqich ustida ishlayapti','Следующий этап в плане работ':'Navbatdagi bosqich','Дедлайн':'Muddat','В работе':'Jarayonda','Скоро':'Tez orada','Ожидает':'Navbatda','Готово':'Tayyor','Завершён':'Yakunlandi',
 'Спасибо за доверие — проект полностью выполнен':'Ishonchingiz uchun rahmat — loyiha to‘liq yakunlandi','готово':'tayyor',
-'Из платформы':'Platformadan','Отчёты скоро появятся здесь.':'Hisobotlar tez orada shu yerda paydo bo‘ladi.','Здесь появятся события по вашему проекту.':'Loyihangizdagi yangiliklar shu yerda ko‘rinib turadi.',
+'Платформа':'Platforma','Отчёты скоро появятся здесь.':'Hisobotlar tez orada shu yerda paydo bo‘ladi.','Здесь появятся события по вашему проекту.':'Loyihangizdagi yangiliklar shu yerda ko‘rinib turadi.',
 'Активность команды':'Jamoa ishlari','Показатели отчёта':'Hisobot ko‘rsatkichlari',
 'Команда завершила этап':'Jamoa bosqichni yakunladi','Команда начала работу над этапом':'Jamoa yangi bosqichga kirishdi','Команда вернула этап в ожидание':'Bosqich vaqtincha to‘xtatildi',
 'только что':'hozirgina','последний отчёт':'oxirgi hisobot','последний':'oxirgisi',
