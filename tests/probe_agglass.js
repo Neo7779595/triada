@@ -106,6 +106,22 @@ const URL = 'http://127.0.0.1:8897/index.html';
   ok('панель вкладок парит, как у клиента: по 16 px от краёв и снизу, высота 66 px', tb.join() === '16,16,16,66', tb);
   await m.evaluate(() => mProfileSheet()); await m.waitForTimeout(400); const pf = await m.evaluate(() => [...document.querySelectorAll('#m-prof [data-th-opt]')].map(x => x.textContent + (x.classList.contains('on') ? '*' : '')));
   ok('в профиле на телефоне тот же выбор: Тёмная · Светлая · Стекло* · Как в системе', pf.join() === 'Тёмная,Светлая,Стекло*,Как в системе', pf);
+  /* все плавающие панели стилей (position absolute/fixed, слой от 5): каждую собираем из её же селектора и смотрим фон.
+     Прозрачными вправе быть затемнения страницы, полоска вкладок и кнопки-кружки — они перечислены */
+  const pf2 = await open('?theme=glass'); await enter(pf2);
+  const FL = await pf2.evaluate(() => { const out = [], seen = new Set();
+    const may = /scrim|^\.(ssw|ov|smm-mov|pd-bdask(\.fx)?|bf-prev-ov|hk-ov|th-btn-fl)$|^#(ov-cpdoc|cmdk-fab)$|side-toggle$/;
+    const split = x => { const o = []; let d = 0, c = ''; for (const h of x) { if ('(['.includes(h)) d++; if (')]'.includes(h)) d--; if (h === ',' && !d) { o.push(c.trim()); c = ''; } else c += h; } return o.concat(c.trim()); };
+    const walk = rs => { for (const r of rs) { if (!r.selectorText) { if (r.cssRules && !(r.media && !matchMedia(r.media.mediaText).matches)) walk(r.cssRules); continue; }
+      if (!/absolute|fixed/.test(r.style.position) || !(+r.style.zIndex >= 5)) continue;
+      for (const s of split(r.selectorText)) { if (/::|:before|:after|#app-cl|#app-ad|:is|:where|:not|:has/.test(s) || seen.has(s) || may.test(s)) continue; seen.add(s);
+        let par = document.getElementById('content-ag'), root = null, el = null;
+        for (const q of s.replace(/:[\w-]+(\([^)]*\))?/g, '').replace(/[>+~]/g, ' ').trim().split(/\s+/)) { if (/^(html|body)/.test(q)) continue;
+          el = document.createElement((q.match(/^[a-z]\w*/) || ['div'])[0]); const id = q.match(/#([\w-]+)/); if (id) el.id = id[1]; (q.match(/\.[\w-]+/g) || []).forEach(c => el.classList.add(c.slice(1))); par.appendChild(el); root = root || el; par = el; }
+        if (!el) continue; const c = getComputedStyle(el), m = c.backgroundColor.match(/[\d.]+/g).map(Number), a = m[3] === undefined ? 1 : m[3];
+        if (a < .97 && (a > 0 || c.backgroundImage !== 'none')) out.push(s + ' ' + a); root.remove(); } } };
+    for (const s of document.styleSheets) { try { walk(s.cssRules); } catch (_) {} } return { out, n: seen.size, adv: seen.has('#app-ag .toolbar .tb-adv') }; });
+  ok('ни одна плавающая панель не просвечивает: фильтры, меню графиков и KPI, списки', FL.n > 60 && FL.adv && !FL.out.length, FL);
   ok('страницы без ошибок', !errs.length, errs.slice(0, 4));
   await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
