@@ -19278,9 +19278,13 @@ body.g-cl #app .gx-side-btn kbd{background:var(--cl-well);font:400 12px var(--fo
 body.g-cl #app .side.side-compact .nav{padding:6px 8px} body.g-cl #app .side.side-compact .nav-i{justify-content:center;padding:0} body.g-cl #app .side.side-compact .side-top{padding:18px 8px 12px}
 body.g-cl #app .side.side-compact .cl-pill{left:8px;right:8px;height:52px}
 /* свёрнутая панель: число — под значком, а не поверх него */
-body.g-cl #app .side.side-compact .nav{overflow-x:hidden;scrollbar-width:none} body.g-cl #app .side.side-compact .nav::-webkit-scrollbar{display:none}
+body.g-cl #app .side.side-compact .nav{overflow-x:hidden}
+@media(max-height:640px){ body.g-cl #app .side.side-compact :is(.nav-i,.cl-pill){height:44px;min-height:44px} body.g-cl #app .side.side-compact .nav-i{gap:1px;margin-bottom:0} }
 body.g-cl #app .side.side-compact .nav-i{flex-direction:column;gap:4px;height:52px} body.g-cl #app .side.side-compact .nav-i .ct{position:static;margin:0;padding:0;min-width:0;background:none !important;font:600 12px/1 var(--font)} body.g-cl #app .side.side-compact .nav-i .ct[hidden]{display:none}
 body.d-cl.g-cl #app.side-compact-on{grid-template-columns:82px 1fr}
+/* администратор ходит по разделам весь день: раздел виден сразу и целиком, без выезда карточек по очереди */
+body.g-cl #app #content,body.g-cl #app #content>*,body.g-cl #app #content :is(.card,.kpi,.kpis,.gv-tile,.cc-tile,.row2,.bar>i){animation:none !important}
+body.g-cl #app .nav .cl-pill{transition-duration:.2s}
 body.g-cl #app .topbar2 .pg{display:flex;flex-direction:column;min-width:0;font-size:0}
 body.g-cl #app .topbar2 .pg b{display:block;margin:0;font-size:27px;line-height:1.15;font-weight:700;letter-spacing:-.028em;color:var(--txt);text-transform:none}
 body.g-cl #app .topbar2 .adg-sub{margin-top:2px;font:400 var(--clm-f2)/1.3 var(--font);letter-spacing:0;color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -28482,10 +28486,14 @@ function gvModel(){
   return { today, AG, cl, clPaid, paying, soon, late, frozen, trial, noTerm, wait, own:AG.filter(a=>a.own),
     uzs:sum(inMonth,'UZS'), usd:sum(inMonth,'USD'), nMonth:inMonth.length, waitUsd:sum(wait,'USD'), waitUzs:sum(wait,'UZS'), series, live:!!GV.ag };
 }
-async function gvRender(){
+async function gvRender(fresh){
   const host=document.getElementById('content'); if(!host) return;
+  if(!fresh && GV.ag && Date.now()-GV.at>=60000){                        // данные есть, но не новые: показываем сразу, обновляем следом
+    const was=JSON.stringify([GV.ag,GV.orders]); await gvRender(true); await gvLoad();
+    if(JSON.stringify([GV.ag,GV.orders])!==was && host.querySelector(':scope>.gv-tiles')) await gvRender(true);
+    return; }
   if(!GV.ag) host.innerHTML='<div class="cc-empty"><div class="ttl">Загружаем обзор…</div></div>';
-  await gvLoad();
+  if(!fresh) await gvLoad();
   const on=document.querySelector('#nav-general .nav-i.on');
   if(on && on.dataset.gm!=='pulse') return;                              // пока грузили, открыли другой раздел
   const M=gvModel();
@@ -70118,11 +70126,12 @@ const S = { loaded:false, created:{}, active7:{}, active30:{}, contract:{}, snap
 async function loadExtra(force){
   const SB = window.SB;
   if(!SB) return;
-  if(S.loaded && !force) return;
+  if(S.loaded && !force) return S.job;
   S.loaded = true;
+  return S.job = Promise.all([
 
   /* активность людей: 7 и 30 дней — из profiles.last_seen_at */
-  try{
+  (async()=>{ try{
     const { data, error } = await SB.from('profiles').select('agency_id,last_seen_at');
     if(!error && data){
       const now=Date.now(); S.active7={}; S.active30={};
@@ -70133,26 +70142,27 @@ async function loadExtra(force){
         if(d < 30*D) S.active30[p.agency_id] = (S.active30[p.agency_id]||0)+1;
       });
     }
-  }catch(_){}
+  }catch(_){} })(),
 
   /* дата создания (когорты, возраст триала) + сумма договора Enterprise */
-  try{
+  (async()=>{ try{
     let r = await SB.from('agencies').select('id,created_at,contract_mrr');
     if(r.error) r = await SB.from('agencies').select('id,created_at');       // колонки ещё нет — мягкий откат
     (r.data||[]).forEach(a=>{
       if(a.created_at) S.created[a.id] = new Date(a.created_at).getTime();
       if(a.contract_mrr!=null) S.contract[a.id] = N(a.contract_mrr);
     });
-  }catch(_){}
+  }catch(_){} })(),
 
   /* история по агентствам — без неё нет моста, NRR и оттока */
-  try{
+  (async()=>{ try{
     const { data, error } = await SB.from('agency_snapshots')
       .select('period,agency_id,plan,status,own_mrr,managed_mrr,projects,health').order('period');
     if(error) throw error;
     S.snaps = data||[];
     S.snapsState = S.snaps.length ? 'ok' : 'empty';
-  }catch(e){ S.snaps=null; S.snapsState='no_table'; }
+  }catch(e){ S.snaps=null; S.snapsState='no_table'; } })()
+  ]);
 }
 
 /* ─────────────────────────── 3. Экономика ───────────────────────────
@@ -70893,14 +70903,15 @@ window.genNav = async function(m){
   if(m==='tariffs'){ renderTariffs(); return; }
   if(m==='settings'){ renderSettings(); return; }
 
-  await loadExtra();               // догрузка активности/истории — один раз
-  autoSnapshot();                  // тихий срез раз в сутки
-  { const on=document.querySelector('#nav-general .nav-i.on'); if(on && on.dataset.gm!==m) return; }   // пока грузилось, открыли другой раздел
-
-  if(m==='agencies') window.renderGeneral();
-  else { await gvRender(); }          // «Обзор»; старая «Экономика» (analytics) ведёт сюда же
+  /* раздел открывается сразу; активность и история (один раз) догружаются следом и дорисовываются */
+  const had = S.ready, extra = loadExtra().then(() => { S.ready = true; autoSnapshot(); });      // срез — тихо, раз в сутки
+  if(m==='agencies'){ window.renderGeneral(); await extra;
+    const on=document.querySelector('#nav-general .nav-i.on'); if(!had && on && on.dataset.gm===m && !document.querySelector('.ov.on')) window.renderGeneral(); }
+  else { await gvRender(); await extra; }          // «Обзор»; старая «Экономика» (analytics) ведёт сюда же
 };
-window.goGeneral = () => { CAB_INTRO.arm('growth'); return window.genNav('growth'); };   // при входе — «Рост» со стартовой анимацией
+window.goGeneral = () => { CAB_INTRO.arm('growth'); const r = window.genNav('growth');
+  Promise.resolve(r).then(() => setTimeout(() => { if(document.getElementById('app').classList.contains('on')) Promise.all([loadExtra(), gvLoad(), cbLoad()]).then(() => { S.ready = true; }).catch(() => {}); }, 300));   // остальные разделы готовим заранее
+  return r; };   // при входе — «Рост» со стартовой анимацией
 window.CC = { economics, health, risk, upsell, bridge, retention, concentration, portfolio, ownMrr, ownMedian, managedMrr, S };
 
 ensureNavItem();
@@ -71372,7 +71383,8 @@ async function grLoad(quiet){
     if (r.error){ const m = String(r.error.message || r.error.code || '');
       if (/not_allowed|42501/.test(m + r.error.code)){ GR.denied = true; GR.data = null; throw new Error('«Рост» видит только владелец платформы'); }   /* вышли или вошли другим — чужие данные не держим, таймер молчит */
       throw new Error(/admin_growth|PGRST202|does not exist/i.test(m) ? 'функция «Роста» ещё не добавлена в базу' : /bad_period/.test(m) ? 'период слишком длинный — выберите не больше 3 лет' : (r.error.message || 'ошибка базы')); }
-    GR.data = r.data; GR.err = ''; GR.denied = false;
+    if (!GR.data || JSON.stringify(GR.data) !== JSON.stringify(r.data)) GR.data = r.data;   /* ничего нового — экран не трогаем */
+    GR.err = ''; GR.denied = false;
   } catch (e) { if (my !== GR.req) return; GR.err = String(e && e.message || e); if (!quiet) GR.data = null; }
   GR.busy = false;
   if (!GR.geo) { try { const g = await fetch('geo/central-asia.json'); if (g.ok) GR.geo = await g.json(); } catch (_) {} }
@@ -71740,12 +71752,12 @@ function grPaint(){
   const body = page.querySelector('.gr-body'), key = GR.data || (GR.busy ? 'busy' : 'err:' + GR.err);
   if (key !== GR.drawn){
     const sc = [...body.querySelectorAll('.gr-scroll')].map(x => x.scrollTop);   /* данные листаются внутри блоков — место не теряем */
-    const first = !!GR.data && !GR.shown;
+    const first = !!GR.data && !GR.shown && !GR.seen;   /* собирается анимацией только при первом показе после входа */
     body.classList.toggle('quiet', !first); body.innerHTML = grBodyHTML();
     body.querySelectorAll('.gr-scroll').forEach((x, i) => { if (sc[i]) x.scrollTop = sc[i]; });
     if (GR.data && !first && !GR.quiet){ body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap'); }   /* тихое обновление раз в 2 минуты — без мягкой смены, просто новые цифры */
     else body.classList.remove('swap');
-    if (GR.data) GR.shown = true; GR.drawn = key;
+    if (GR.data) GR.shown = GR.seen = true; GR.drawn = key;
   }
   body.classList.toggle('busy', !!(GR.busy && GR.data));
   if (page.classList.contains('cab-wait') && !GR.busy && !CAB_INTRO.play('growth', page, GR_INTRO)) page.classList.remove('cab-wait');   /* данные (или ошибка) пришли; заставки нет — просто показать */
@@ -71786,7 +71798,7 @@ function grMove(e){ if (!GR.on || !GR.data) return; const a = e.target.closest &
   const r = a.getBoundingClientRect(), N = (GR.data.buckets || []).length, i = Math.floor((e.clientX - r.left) / Math.max(1, r.width) * N);
   if (i !== GR.hi){ GR.hi = i; grTip(i); } }
 async function grOpen(){
-  if (CAB_INTRO.wants('growth')){ const o = document.querySelector('#content > .gr-page'); if (o) o.remove(); GR.on = false; GR.drawn = undefined; }   /* вход заново — экран собирается со стартовой анимацией */
+  if (CAB_INTRO.wants('growth')){ const o = document.querySelector('#content > .gr-page'); if (o) o.remove(); GR.on = false; GR.seen = false; GR.drawn = undefined; }   /* вход заново — экран собирается со стартовой анимацией */
   if (GR.on && GR.data){ grNavBadge(); await grLoad(true); return; }   /* экран уже открыт — только обновить данные */
   GR.on = true; GR.pick = null; GR.denied = false;
   if (!GR.from){ const r = grPreset('30d'); GR.from = r[0]; GR.to = r[1]; GR.step = 'day'; GR.preset = '30d'; }
@@ -71794,7 +71806,8 @@ async function grOpen(){
   if (el && !el.dataset.grBound){ el.dataset.grBound = '1'; el.addEventListener('click', grClick); el.addEventListener('mousemove', grMove);
     el.addEventListener('mouseleave', () => { if (GR.hi !== null){ GR.hi = null; grTip(null); } }); }
   if (!GR.timer) GR.timer = setInterval(() => { const app = document.getElementById('app'); if (GR.on && !GR.denied && !GR.pick && !GR.busy && document.visibilityState === 'visible' && app && app.classList.contains('on')) grLoad(true); }, 120000);
-  await grLoad();
+  if (GR.data && GR.seen){ GR.quiet = true; grPaint(); await grLoad(true); }   /* возврат в раздел — сразу прежние цифры, свежие следом */
+  else await grLoad();
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && GR.on && GR.pick) grPickClose(); });
 /* клик в любом месте мимо окна периода закрывает его (кнопки «Период» и дат открывают и закрывают сами) */
@@ -83830,11 +83843,11 @@ function clmReport(){
   clmReportTo(1);
 }
 /* ═══ Кабинет администратора · стекло ═══
-   Тот же каркас, что у клиента: подсветка меню едет к выбранному разделу, раздел собирается по карточкам один раз,
+   Тот же каркас, что у клиента: подсветка меню едет к выбранному разделу, сам раздел открывается сразу,
    на телефоне — нижняя панель и «Ещё». */
 const ADG_SUB={ growth:'Новые регистрации на платформе', pulse:'Деньги, сроки оплаты и что сделать сегодня', clients:'Владельцы агентств и те, кто начал регистрацию',
   agencies:'Сверху те, кем нужно заняться', payments:'Чеки на проверке, история и реквизиты', tariffs:'Цены, как их видит клиент в боте и на сайте', settings:'Вход, оплата, обучение и выгрузки' };
-let _adgM='', _adgT;
+let _adgM='';
 function adgPill(){
   const nav=document.getElementById('nav-general'), on=nav&&nav.querySelector('.nav-i.on'); if(!on) return;
   let p=nav.querySelector('.cl-pill'); if(!p){ p=document.createElement('i'); p.className='cl-pill'; nav.insertBefore(p,nav.firstChild); }
@@ -83856,15 +83869,8 @@ function adgAct(){
   if(b||box._of!==key) box._of=key;
 }
 (function(){ const c=document.getElementById('content'); if(c) new MutationObserver(adgAct).observe(c,{childList:true}); })();
-/* Раздел открыли — карточки собираются по очереди; обновление того же раздела ничего не проигрывает. */
-function adgFx(m){
-  const c=document.getElementById('content'); if(!c) return;
-  clearTimeout(_adgT); c.classList.remove('cl-enter');
-  if(m===_adgM || m==='growth'){ _adgM=m; return; }      /* у «Роста» своё появление */
-  _adgM=m; c.scrollTop=0;
-  let i=0; c.querySelectorAll('.gv-tile,.kpi,.cc-tile,.card,.gv-it,.tt-c,.cb-row').forEach(e=>e.style.setProperty('--i',Math.min(i++,9)));
-  void c.offsetWidth; c.classList.add('cl-enter'); _adgT=setTimeout(()=>c.classList.remove('cl-enter'),1400);
-}
+/* Другой раздел — с начала страницы; обновление того же раздела место не сбивает. */
+function adgTop(m){ const c=document.getElementById('content'); if(c&&m!==_adgM){ c.scrollTop=0; document.scrollingElement.scrollTop=0; } _adgM=m; }
 function adgMoreHTML(items){
   const light=typeof thGet==='function'&&thGet()==='light';
   const mark=it=>{ const c=it.el.querySelector('.ct'); return c&&!c.hidden&&c.textContent.trim()&&c.textContent.trim()!=='0'?'<em>'+escH(c.textContent.trim())+'</em>':''; };
@@ -84024,6 +84030,7 @@ function cbRender(){
 async function cbOpen(force){
   const on=()=>{ const n=document.querySelector('#nav-general .nav-i.on'); return n&&n.dataset.gm==='clients'; };
   if(!CB.rows){ document.getElementById('content').innerHTML='<div class="cb-page"><div class="cb-tiles">'+'<div class="cb-tile cb-sk"></div>'.repeat(4)+'</div><div class="card cb-card cb-sk big"></div></div>'; }
+  if(CB.rows&&!force&&Date.now()-CB.at>=60000){ const was=JSON.stringify(CB.rows); cbRender(); await cbLoad(); if(on()&&JSON.stringify(CB.rows)!==was) cbPaint(); return; }   // список уже есть — сразу он, свежее следом
   await cbLoad(force); if(!on()) return;
   const h=document.querySelector('#content>.cb-page'); if(h&&h.querySelector('.cb-sk')) h.remove();
   cbRender();
@@ -84055,7 +84062,7 @@ function cbCsv(){
   const prev=window.genNav;
   window.genNav=async function(m){
     const p=prev(m); adgHead(); const r=await p;
-    const on=document.querySelector('#nav-general .nav-i.on'); if(on&&on.dataset.gm===m){ adgHead(); adgFx(m); }
+    const on=document.querySelector('#nav-general .nav-i.on'); if(on&&on.dataset.gm===m){ adgHead(); adgTop(m); }
     return r;
   };
 })();
