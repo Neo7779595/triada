@@ -45,6 +45,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   /* Чистый оттенок: 6% своего цвета на белом. Зелёный 16,107,62 → 241,246,243; бирюзовый 7,106,90 → 240,246,245. */
   const near = (a, w) => a.every((v, i) => Math.abs(v - w[i]) <= 1);
   ok('«+ Задача» и «+ Событие» — светлая чистая заливка', near(C.task, [241, 246, 243]) && near(C.ev, [240, 246, 245]), C);
+  const T = await l.evaluate(() => ['', 'l1', 'l2', 'l3', 'past l3'].map(k => { const e = document.createElement('button'); e.className = 'clk3-c today ' + k; e.style.transition = e.style.animation = 'none'; e.textContent = '23'; document.querySelector('.clk3-grid7').appendChild(e); const c = getComputedStyle(e), v = c.backgroundColor + ' ' + c.color; e.remove(); return v; }));
+  ok('«сегодня» — бирюзовый с белой цифрой, даже если на день есть дела или просрочка', T.every(x => x === 'rgb(7, 106, 90) rgb(255, 255, 255)'), T);
+  const K = (await l.evaluate(auditDom, {})).text.filter(x => /clk3-/.test(JSON.stringify(x)));
+  ok('весь текст в окне часов читается (4,5:1)', !K.length, K.slice(0, 5));
+  await l.evaluate(() => pd2Close()); await l.waitForTimeout(400);
+  const G = await l.evaluate(async () => { const c = document.querySelector('.pk-card'); c.style.transition = 'none'; const a = getComputedStyle(c).boxShadow; c.classList.add('dragging'); const d = getComputedStyle(c).boxShadow; c.classList.remove('dragging'); return [a, d]; });
+  ok('карточка в руке приподнята: тень глубже', G[0] !== G[1], G);
   ok('без ошибок на странице', !l.errs.length, l.errs);
   const d = await open('dark'), D = await d.evaluate(LOOK);
   ok('в тёмной теме карточка прежняя: пластина с объёмом', /gradient/.test(D.diff.img) && /inset/.test(D.diff.sh), D.diff);
