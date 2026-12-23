@@ -73646,14 +73646,14 @@ function ntfSound(e){
 const TMV_TONE={ 'new':'dtr7', wait:'dtr7', active:'dtr1', review:'dtr6', done:'dtr3' };
 const TMV_NAME={ 'new':'Задача создана', wait:'Ожидание', active:'В работе', review:'На утверждении', done:'Готово' };
 const TMV_MK=60000, TMV_SAME=10000;      // сколько ждём эхо; за сколько второй вызов о том же переносе — повтор, а не новый перенос
-const TMV={ mk:[], last:{} };
+const TMV={ mk:[], last:{}, off:{} };      // off — отменённые переносы этой вкладки
 function _tmvMe(){ return String((((window.tMe&&window.tMe())||{}).id)||''); }
 /* o: title — название, project_id, col — имя колонки, force — перенос точно новый, same — статус не менялся (переставили
    между колонками одного статуса), quiet — подсказку на экране скажет вызвавший */
 function tmvSay(id,st,o){ o=o||{}; id=String(id||''); if(!TMV_TONE[st]) return null;
   const now=Date.now(), l=TMV.last[id];
   if(id&&!o.force&&l&&l.st===st&&now-l.at<TMV_SAME) return l;                    // Планёрка уже сказала, следом пришёл путь проекта
-  const mv={id:id,st:st,at:now}; if(id) TMV.last[id]=mv;
+  const mv={id:id,st:st,at:now,n:now+'.'+Math.random().toString(36).slice(2,8)}; if(id) TMV.last[id]=mv;
   if(ntfSndAllowed({kind:'task',sev:'info'})){ _ntfLastSnd=now; ntfPlay(TMV_TONE[st]); }
   if(!o.quiet&&typeof toast==='function') toast((o.col||TMV_NAME[st])+(o.title?' · '+o.title:''));
   if(o.same) return mv;
@@ -73662,7 +73662,7 @@ function tmvSay(id,st,o){ o=o||{}; id=String(id||''); if(!TMV_TONE[st]) return n
   TMV.mk.push(mv); if(st==='new') return mv;
   const e=_ntfStEvent({ id:id, title:o.title, project_id:o.project_id, status:st }, _tmvMe());
   const was=NTF.find(function(x){ return x.id===e.id; }); mv.ev=e.id; mv.was=was?Object.assign({},was):null; mv.read=!!NTF_READ[e.id];
-  e.own=((was&&was.own)||0)+1; _ntfRenew(e, true); return mv; }
+  e.own=((was&&was.own)||0)+1; e.mv=mv.n; _ntfRenew(e, true); return mv; }
 /* своё ли это эхо: каждая метка узнаёт одно событие */
 function _tmvTake(id,st){ const now=Date.now();
   const i=TMV.mk.findIndex(function(m){ return m.st===st&&(m.id===String(id)||(st==='new'&&!m.id))&&now-m.at<TMV_MK; });
@@ -73670,8 +73670,12 @@ function _tmvTake(id,st){ const now=Date.now();
 /* база не приняла — снимаем этот перенос: метку и его запись; что было в ленте до него — возвращаем */
 function tmvUndo(mv){ if(!mv||mv.off) return; mv.off=true; TMV.mk=TMV.mk.filter(function(m){ return m!==mv; });
   if(TMV.last[mv.id]===mv) delete TMV.last[mv.id];
-  if(!mv.ev) return; NTF=NTF.filter(function(x){ return x.id!==mv.ev; });
-  if(mv.was){ NTF.push(mv.was); NTF.sort(function(a,b){ return (b.ts||0)-(a.ts||0); }); if(mv.read) NTF_READ[mv.ev]=1; }
+  if(!mv.ev) return; TMV.off[mv.n]=mv;
+  const cur=NTF.find(function(x){ return x.id===mv.ev; });
+  if(cur&&cur.mv!==mv.n){ if(cur.own) cur.own--; ntfSave(); return; }             // запись уже от более позднего события — её не трогаем
+  let was=mv.was, read=mv.read; while(was&&TMV.off[was.mv]){ const m=TMV.off[was.mv]; was=m.was; read=m.read; }   // «прежнее» тоже отменено — берём то, что до него
+  NTF=NTF.filter(function(x){ return x.id!==mv.ev; });
+  if(was){ NTF.push(was); NTF.sort(function(a,b){ return (b.ts||0)-(a.ts||0); }); if(read) NTF_READ[mv.ev]=1; }
   ntfSave(); ntfBadge(); if(NTF_OPEN) ntfRender(); }
 /* созданная мной задача получила номер — в ленту сразу, без звука: он уже был */
 function tmvBorn(mv,row){ if(!row||!row.id) return;
@@ -73811,7 +73815,8 @@ function ntfAdd(e, silent){
 /* Событие «задача перешла в статус» — одно на задачу и статус. Перешла туда снова — это новый факт: прежнюю запись
    меняем на свежую, непрочитанную, и она звучит (раньше повтор молчал: «такая запись уже есть»). */
 function _ntfRenew(e, silent){ const i=NTF.findIndex(function(x){ return x.id===e.id; });
-  if(i>=0){ e.h=e.h||NTF[i].h||NTF[i].ts||0; NTF.splice(i,1); delete NTF_READ[e.id]; }
+  if(i>=0){ const w=NTF[i]; e.h=e.h||w.h||(w.u||w.own?0:w.ts)||0;                  /* h — только время сервера: часы компьютера могут спешить */
+    NTF.splice(i,1); delete NTF_READ[e.id]; }
   ntfAdd(e, silent); }
 function _ntfStEvent(r, by){ const st=r.status||'', asg=r.assignee_id!==undefined?r.assignee_id:_ntfAssign[r.id];
   return { id:'t.st.'+r.id+'.'+st, ts:Date.now(), src:'live', kind:'task', sev:'info', st:st,

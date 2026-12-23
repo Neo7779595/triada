@@ -108,7 +108,14 @@ const setup = () => {
     const a = tmvSay('', 'new'), b = tmvSay('', 'new'); take(); _ntfTaskNew({ eventType: 'INSERT', new: mk('A') }); tmvBorn(a, mk('A')); _ntfTaskNew({ eventType: 'INSERT', new: mk('B') }); tmvBorn(b, mk('B')); out.two = take();
     tmvSay('t1', 'wait', { force: true, project_id: 'p1' }); __snd.length = 0; ntfSound({ kind: 'task', sev: 'crit' }); out.crit = take();
     const h = (o, n, at) => _ntfTaskHist({ new: { task_id: 't9', project_id: 'p1', old_status: o, new_status: n, changed_by: 'u2', created_at: new Date(at).toISOString() } }), t0 = Date.now();
-    _ntfStatus.t9 = 'wait'; __rtU('t9', 'active'); h('wait', 'active', t0); __rtU('t9', 'wait'); __rtU('t9', 'active'); take(); h('wait', 'active', t0); h('wait', 'active', t0 + 5); out.overlap = take(); return out; });
+    _ntfStatus.t9 = 'wait'; __rtU('t9', 'active'); h('wait', 'active', t0); __rtU('t9', 'wait'); __rtU('t9', 'active'); take(); h('wait', 'active', t0); h('wait', 'active', t0 + 5); out.overlap = take();
+    const three = async (deny) => { NTF = []; NTF_READ = {}; TMV.mk = []; TMV.last = {}; T.status = 'wait'; let n = 0; const o = SB.rpc;
+      SB.rpc = async () => { const no = deny.indexOf(++n) >= 0; await new Promise(r => setTimeout(r, 20)); return no ? { data: null, error: { message: 'no_edit_permission' } } : { data: [], error: null }; };
+      await Promise.all([window.tTaskMove('t1', 'active'), window.tTaskMove('t1', 'wait'), window.tTaskMove('t1', 'active')]); SB.rpc = o; take(); };
+    await three([1]); __rtH('t1', 'wait', 'active', 'u1'); out.first = [take(), NTF.length]; await three([1, 2, 3]); out.none = NTF.length;
+    const real = Date.now; NTF = []; Date.now = () => real() + 5000; await window.tTaskMove('t1', 'done'); await window.tTaskMove('t1', 'wait'); await window.tTaskMove('t1', 'done'); take();
+    const h2 = (at, by) => _ntfTaskHist({ new: { task_id: 't1', project_id: 'p1', old_status: 'wait', new_status: 'done', changed_by: by, created_at: new Date(at).toISOString() } });
+    h2(real(), 'u1'); h2(real() + 1, 'u1'); take(); h2(real() + 1000, 'u2'); out.skew = take(); Date.now = real; return out; });
   ok('база отказала — прежнее событие коллеги на месте, с автором и прочитанное', F.kept, F);
   ok('перенёс и перезагрузил страницу — история не звучит второй раз', F.f5 === '', F);
   ok('старая задача: своё эхо молчит, следующий перенос коллеги звучит', F.old === 'dtr1', F);
@@ -116,6 +123,9 @@ const setup = () => {
   ok('две задачи созданы подряд — эхо обеих молчит', F.two === '', F);
   ok('«Вас просят проверить» звучит и сразу после моего переноса', F.crit === 'dtr2', F);
   ok('старая строка истории, прочитанная опросом повторно, лишнего звука не даёт', F.overlap === '', F);
+  ok('из трёх быстрых переносов база отвергла первый — запись третьего цела, его история молчит', F.first[0] === '' && F.first[1] === 2, F);
+  ok('база отвергла все три — лента пуста', F.none === 0, F);
+  ok('часы компьютера спешат на 5 с — перенос коллеги всё равно звучит', F.skew === 'dtr3', F);
   await page.close();
 
   console.log('\n[D] Планёрка');
