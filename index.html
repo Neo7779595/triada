@@ -19442,13 +19442,13 @@ body.g-cl .set-row .si{min-width:0;overflow-wrap:anywhere} body.g-cl .tl-row{min
 @media(max-width:360px){ body.g-cl .cb-c.who{padding-right:0} body.g-cl .cb-c.st{position:static;grid-column:1/-1} body.g-cl .cb-act{gap:8px} body.g-cl .cb-act>*{padding:0 10px !important;min-width:0} body.g-cl .gr-seg{display:flex} body.g-cl .gr-seg button{flex:1;padding:0 4px} body.g-cl .gr-plan .q span{display:none} body.g-cl .gr-ch h2{flex:1 1 60%} }
 /* окно «Подтвердить?» */
 .adk{width:min(440px,100%);padding:26px 24px 22px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;overflow:auto;max-height:min(92vh,720px)}
-.adk-h{display:grid;justify-items:center;text-align:center;gap:6px} .adk-ic{width:56px;height:56px;margin-bottom:6px;border-radius:20px;display:grid;place-items:center;background:var(--accent-dim);color:var(--accent)} .adk-ic .cic{width:28px;height:28px} .adk.bad .adk-ic{background:var(--neg-dim);color:var(--neg)}
+.adk-h{display:grid;justify-items:center;text-align:center;gap:6px} .adk-ic{width:56px;height:56px;margin-bottom:6px;border-radius:20px;display:grid;place-items:center;background:var(--accent-dim);color:var(--accent)} .adk-ic .cic{width:28px;height:28px} .adk[data-tone="bad"] .adk-ic{background:var(--neg-dim);color:var(--neg)}
 .adk-h h3{margin:0;font:700 var(--clm-f7)/1.25 var(--font);letter-spacing:-.02em;color:var(--txt);overflow-wrap:anywhere} .adk-h p{margin:0;font:400 var(--clm-f3)/1.45 var(--font);color:var(--txt-2)}
 .adk-l{margin:0;padding:4px 16px;border-radius:var(--cl-tile);background:var(--cl-well)} .adk-l>div{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:11px 0} .adk-l>div+div{border-top:.5px solid var(--line)}
 .adk-l dt{flex:none;font:400 var(--clm-f2) var(--font);color:var(--txt-3)} .adk-l dd{margin:0;min-width:0;text-align:right;overflow-wrap:anywhere;font:600 var(--clm-f3)/1.35 var(--font);color:var(--txt);font-variant-numeric:tabular-nums} .adk-l .big dd{font-size:var(--clm-f6);color:var(--accent)} .adk-l .warn dd{color:var(--warn)}
 .adk-n{display:flex;gap:10px;margin:0;font:400 var(--clm-f2)/1.45 var(--font);color:var(--txt-3)} .adk-n .cic{flex:none;width:18px;height:18px;margin-top:1px;color:var(--warn)}
 .adk-e{margin:0;padding:12px 14px;border-radius:var(--clm-rs);background:var(--neg-dim);color:var(--neg);font:500 var(--clm-f2)/1.4 var(--font);overflow-wrap:anywhere} .adk-e[hidden]{display:none}
-.adk-f{display:grid;grid-template-columns:1fr 1fr;gap:10px} body.g-cl .ov .adk-f button{min-height:48px;justify-content:center;padding:0 12px} .adk-f button:disabled{opacity:.6;cursor:default} .adk-f .is-busy{opacity:1 !important;animation:adkBusy 1.1s ease-in-out infinite alternate}
+.adk-f{display:grid;grid-template-columns:1fr 1fr;gap:10px} body.g-cl .ov .adk-f button{min-height:48px;justify-content:center;padding:0 12px} .adk:focus{outline:none} .adk-f button[aria-disabled="true"]{opacity:.6;cursor:default} .adk-f .is-busy{opacity:1 !important;animation:adkBusy 1.1s ease-in-out infinite alternate}
 @keyframes adkBusy{to{filter:brightness(.82)}}
 body.g-cl #ov-ask .modal .btn-add.agx-danger{background:var(--neg);color:var(--bg)}
 /* только что пришло */
@@ -28478,8 +28478,9 @@ function gvLoad(force){
       ]);
     }catch(_){}
     if(my!==GV.req) return GV.job;                                        // пока грузили, что-то изменили — ждём ответ на новый запрос
-    GV.job=null; GV.at=Date.now();
-    GV.ag=(a&&!a.error&&a.data)||null; GV.orders=(o&&!o.error&&o.data)||[];
+    GV.job=null;
+    if(!a||a.error||!a.data||!o||o.error||!o.data) return;                    // связь моргнула — прежние цифры лучше нулей
+    GV.at=Date.now(); GV.ag=a.data; GV.orders=o.data;
   })();
   return job;
 }
@@ -71135,14 +71136,15 @@ function payAct(id, task){
     note: yes ? 'Сначала сверьте поступление в приложении банка: скрин чека можно подделать.' : '',
     ok: yes?'Подтвердить':'Отклонить', busy: yes?'Подтверждаем…':'Отклоняем…',
     run: async () => {
-      P.mine[id] = 1;
-      try{
-        const { data, error } = await window.SB.functions.invoke('tg-pay', { body:{ task, order_id:id } });
-        if(error || (data && data.ok===false)) throw new Error((data&&data.error) || (error&&error.message) || 'ошибка');
-      }catch(e){                                    // ответ потерялся по дороге, а дело сделано? Второй раз не нажимаем — сверяемся с базой
-        await loadPay(); const n = P.orders.find(x=>x.id===id);
-        if(!n || n.status !== (yes?'provisioned':'rejected')){ delete P.mine[id]; throw e; }
-      }
+      /* верим не ответу, а базе: сервер мог ответить «готово», не создав кабинет, или сделать дело, а ответ — потеряться */
+      const want = yes?'provisioned':'rejected', done = async()=>{ await loadPay(); const n=P.orders.find(x=>x.id===id); return !!n && n.status===want; };
+      P.mine[id] = 1; let err='', lost=false;
+      try{ const { data, error } = await window.SB.functions.invoke('tg-pay', { body:{ task, order_id:id } });
+        if(data && data.ok===false) err=data.error||'сервер отказал'; else if(error){ err=error.message||'ошибка'; lost=!error.context; }
+      }catch(e){ err=(e&&e.message)||String(e); lost=true; }
+      let ok = await done();
+      for(let k=0; !ok && lost && k<5; k++){ await new Promise(z=>setTimeout(z,1500)); ok=await done(); }                 // сервер ещё может работать — не торопим повторять
+      if(!ok){ delete P.mine[id]; throw new Error(err || (yes?'сервер ответил, но заказ не проведён. Посмотрите сообщение бота, прежде чем повторять':'заказ остался в очереди')); }
       say(yes ? (o.renew_agency_id ? 'Оплата подтверждена — срок продлён' : 'Подтверждено — кабинет создан, ссылка отправлена') : 'Оплата отклонена');
       admStale(); await adkSync(true);
     } });
@@ -71336,7 +71338,10 @@ function adkPayPaint(){
     const y=(a.querySelector('table')||a).scrollTop, f=a.contains(document.activeElement); a.replaceWith(b); const t=b.querySelector('table')||b; t.scrollTop=y; if(f){ const x=b.querySelector('button'); if(x) x.focus({preventScroll:true}); } });
 }
 /* в разделе печатают (поле изменено или в фокусе) — его не перерисовываем */
+let _adkDirty=null;
+['input','click'].forEach(ev=>document.addEventListener(ev,e=>{ const c=document.getElementById('content'); if(c && c.contains(e.target) && (ev==='input' || e.target.closest('.tgl,.ddx-btn'))) _adkDirty=c.firstElementChild; },true));
 function adkTyping(){ const c=document.getElementById('content'), a=document.activeElement; if(!c) return false;
+  if(_adkDirty && _adkDirty===c.firstElementChild) return true;
   if(a && c.contains(a) && a.matches('input,textarea,select')) return true;
   return [...c.querySelectorAll('input,textarea')].some(i=>i.type==='checkbox'||i.type==='radio'?i.checked!==i.defaultChecked:i.value!==i.defaultValue); }
 async function adkPaint(){
@@ -71385,32 +71390,36 @@ function adkWatch(){
 document.addEventListener('visibilitychange',()=>{ if(ADK.on) adkPoll(); }); window.addEventListener('online',()=>{ if(ADK.on) adkPoll(); });
 /* Вышли: канал закрыт, заказы с именами и телефонами из памяти вкладки убраны. */
 window.adkForget=()=>{ clearInterval(ADK.poll); clearTimeout(ADK.t); try{ if(ADK.ch && window.SB.removeChannel) window.SB.removeChannel(ADK.ch); }catch(_){} ADK.ch=null; ADK.on=false; ADK.sig=''; ADK.again=false;
-  P.req=(P.req||0)+1; P.orders=[]; P.receipts={}; P.loaded=false; P.mine={}; P.fresh={}; adkClose(false); };
-window.adkRefresh=adkPaint;
+  P.req=(P.req||0)+1; P.orders=[]; P.receipts={}; P.loaded=false; P.mine={}; P.fresh={}; P.job=null; GV.ag=null; GV.orders=[]; GV.at=0; GV.req=(GV.req||0)+1; GV.job=null;
+  adkClose(false,true); const w=document.getElementById('ov-ask'); if(w) w.replaceChildren(); };
+/* изменилось агентство или команда (общие живые обновления платформы) */
+window.adkRefresh=async()=>{ if(adkOpen()){ const m=adkSec(); if(m==='pulse') await gvLoad(true); else { GV.at=0; if(m==='clients') await cbLoad(true); else CB.at=0; } } await adkPaint(); };
+window.adkStart=()=>{ if(adkOpen()) badge(); };
 
 /* ═══ Кабинет администратора · окно «Подтвердить?» ═══
    Вместо системного окна браузера: видно, что именно подтверждаем; пока идёт запрос, кнопка занята; ошибка — здесь же.
    Возвращает true, если дело сделано. */
 let _adk=null;
 function adkAsk(o){
+  if(_adk && _adk.busy) return Promise.resolve(false);                  // запрос ещё идёт — второе окно не открываем
   adkClose(false); const ov=document.getElementById('ov-ask'); if(!ov) return Promise.resolve(false);
-  ov.innerHTML='<div class="modal adk '+(o.tone==='bad'?'bad':'')+'"><div class="adk-h"><span class="adk-ic">'+clIc(o.icon||'warn')+'</span><h3 id="adk-t">'+escH(o.title)+'</h3>'+(o.text?'<p id="adk-d">'+escH(o.text)+'</p>':'')+'</div>'
+  ov.innerHTML='<div class="modal adk" tabindex="-1" data-tone="'+(o.tone==='bad'?'bad':'')+'"><div class="adk-h"><span class="adk-ic">'+clIc(o.icon||'warn')+'</span><h3 id="adk-t">'+escH(o.title)+'</h3>'+(o.text?'<p id="adk-d">'+escH(o.text)+'</p>':'')+'</div>'
     +(o.rows?'<dl class="adk-l">'+o.rows.map(x=>'<div class="'+(x[2]||'')+'"><dt>'+escH(x[0])+'</dt><dd>'+escH(x[1])+'</dd></div>').join('')+'</dl>':'')
     +(o.note?'<p class="adk-n">'+clIc('warn')+'<span>'+escH(o.note)+'</span></p>':'')+'<p class="adk-e" role="alert" hidden></p>'
     +'<div class="adk-f"><button type="button" class="btn-ghost" data-adk="no"'+(o.tone==='bad'?' data-autofocus':'')+'>Отмена</button><button type="button" class="btn-add'+(o.tone==='bad'?' agx-danger':'')+'" data-adk="yes"'+(o.tone==='bad'?'':' data-autofocus')+'>'+escH(o.ok||'Да')+'</button></div></div>';
   ov.setAttribute('role','alertdialog'); ov.setAttribute('aria-labelledby','adk-t'); if(o.text) ov.setAttribute('aria-describedby','adk-d'); else ov.removeAttribute('aria-describedby');
-  return new Promise(res=>{ const me=_adk={ o, res, busy:false }, yes=ov.querySelector('[data-adk="yes"]'), no=ov.querySelector('[data-adk="no"]'), er=ov.querySelector('.adk-e');
+  return new Promise(res=>{ const me=_adk={ o, res, busy:false }, yes=ov.querySelector('[data-adk="yes"]'), no=ov.querySelector('[data-adk="no"]'), er=ov.querySelector('.adk-e'), lock=v=>[yes,no].forEach(b=>b.setAttribute('aria-disabled',v));   // не disabled: иначе фокус уходит на страницу под окном
     ov.onclick=e=>{ if(e.target===ov || e.target.closest('[data-adk="no"]')) adkClose(false); };
     yes.onclick=async()=>{ if(me.busy) return; if(!o.run){ adkClose(true); return; }
-      me.busy=true; yes.disabled=no.disabled=true; yes.textContent=o.busy||'Секунду…'; yes.classList.add('is-busy'); er.hidden=true;
+      me.busy=true; lock(true); yes.textContent=o.busy||'Секунду…'; yes.classList.add('is-busy'); er.hidden=true;
       try{ await o.run(); me.busy=false; if(_adk===me) adkClose(true); }
-      catch(e){ me.busy=false; if(_adk!==me) return; yes.disabled=no.disabled=false; yes.classList.remove('is-busy'); yes.textContent='Повторить'; er.textContent='Не получилось: '+((e&&e.message)||e); er.hidden=false; yes.focus(); } };
+      catch(e){ me.busy=false; if(_adk!==me) return; lock(false); yes.classList.remove('is-busy'); yes.textContent='Повторить'; er.textContent='Не получилось: '+((e&&e.message)||e); er.hidden=false; yes.focus(); } };
     ov.classList.add('on'); });
 }
-function adkClose(v){ const m=_adk; if(m && m.busy) return; _adk=null; const ov=document.getElementById('ov-ask'); if(ov) ov.classList.remove('on'); if(m) m.res(!!v); }
+function adkClose(v,force){ const m=_adk; if(m && m.busy && !force) return; _adk=null; const ov=document.getElementById('ov-ask'); if(ov) ov.classList.remove('on'); if(m) m.res(!!v); }
 /* пока окно открыто, эту оплату уже разобрали в Telegram или на другом устройстве */
 function adkAskCheck(){ const m=_adk; if(!m || m.busy || !m.o.id) return; const o=P.orders.find(x=>x.id===m.o.id); if(o && o.status==='receipt') return; adkClose(false); say('Эту оплату уже разобрали'); }
-window.adkAsk=adkAsk; window.adkClose=adkClose;
+window.adkAsk=adkAsk; window.adkClose=()=>adkClose(false);
 
 /* ── пункт меню + роутер ── */
 function addNav(){
@@ -71443,7 +71452,7 @@ window.genNav = async function(m){
 
 /* счётчик «ждут проверки» в меню — чтобы не пропустить платёж */
 async function badge(){
-  if(!P.loaded) await loadPay(); adkWatch();
+  if(!P.loaded) await (P.job || (P.job=loadPay().finally(()=>{ P.job=null; }))); adkWatch();
   const n = P.orders.filter(o=>o.status==='receipt').length;
   const b = document.getElementById('nav-pay-ct');
   if(b){ b.textContent = n; b.style.background = n?'var(--warn-dim)':'var(--bg-3)'; b.style.color = n?'var(--warn)':'var(--txt-2)'; }
@@ -84192,7 +84201,7 @@ function cbCsv(){
 (function(){
   const prev=window.genNav;
   window.genNav=async function(m){
-    const p=prev(m); adgHead(); adgTop(m); const r=await p;
+    const p=prev(m); adgHead(); adgTop(m); if(window.adkStart) adkStart(); const r=await p;
     const on=document.querySelector('#nav-general .nav-i.on'); if(on&&on.dataset.gm===m)adgHead();
     return r;
   };

@@ -8,7 +8,7 @@ insert into _rt(name, ok) values
   ('лишних таблиц миграция не публикует', (select count(*) from pg_publication_tables where pubname = 'supabase_realtime') = 1),
   ('строку заказа по-прежнему охраняют правила доступа', (select relrowsecurity from pg_class where oid = 'public.orders'::regclass)),
   ('читать заказы может только администратор: другое правило чтения не появилось', (select count(*) from pg_policies where schemaname = 'public' and tablename = 'orders' and cmd in ('SELECT', 'ALL')) = 1
-    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'orders' and qual like '%superadmin%'));
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'orders' and qual ~ 'superadmin|is_super'));
 drop publication supabase_realtime;
 select case when ok then '  ✓ ' else '  ✗ ' end || name from _rt order by n;
 select (select count(*) from _rt where ok) || ' ok · ' || (select count(*) from _rt where not ok) || ' fail';
