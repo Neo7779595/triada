@@ -83867,7 +83867,7 @@ function adgMoreHTML(items){
 
 /* ═══ Клиентская база ═══
    Клиент — это человек, а не кабинет: владельцы агентств и те, кто начал регистрацию в боте. Один и тот же человек узнаётся
-   по Telegram или телефону, поэтому два агентства одного владельца — одна строка «2 агентства».
+   по подтверждённому Telegram, поэтому два агентства одного владельца — одна строка «2 агентства».
    Продление мог оплатить кто угодно, поэтому человека определяют только профиль владельца и первый заказ.
    Данные читает владелец платформы (политики *_super_all); остальным база ничего не отдаст. */
 const CB={ rows:null, at:0, busy:null, err:'', q:'', st:'all', cc:'all', sort:'new', n:60, gen:0 };
@@ -83899,7 +83899,8 @@ function cbBuild(ag,owners,orders,today){
   ag.forEach(a=>{ if(!host[a.id]) host[a.id]=[[put({ a }),'']]; });                                   // кабинет без профиля владельца
   orders.forEach(o=>{ if(o.renew_agency_id) return; const chat=o.tg_chat_id&&String(o.tg_chat_id), H=o.agency_id&&host[o.agency_id];
     if(!H){ put({ o },chat); return; }
-    const i=put({ o, own:1 },chat), h=H.find(x=>x[1]&&x[1]===chat)||H[0], a=find(i), b=find(h[0]); if(a!==b) par[Math.max(a,b)]=Math.min(a,b); });   // заказ, по которому открыт кабинет, — его владельца
+    const h=H.find(x=>x[1]&&x[1]===chat)||H.find(x=>!x[1]); if(!h) return;                              // оформил помощник из своего Telegram: оплата видна у агентства, но это другой человек
+    const i=put({ o, own:1 },chat), a=find(i), b=find(h[0]); if(a!==b) par[Math.max(a,b)]=Math.min(a,b); });   // заказ, по которому открыт кабинет, — его владельца
   Object.keys(host).forEach(id=>{ const seen={}; host[id].forEach(h=>{ const g=find(h[0]); if(!seen[g]){ seen[g]=1; (agOf[g]=agOf[g]||[]).push(agBy[id]); } }); });
   const G={}; src.forEach((x,i)=>{ const k=find(i); (G[k]=G[k]||[]).push(x); });
   const paid={}; orders.forEach(o=>{ const id=o.renew_agency_id||o.agency_id; if(id) (paid[id]=paid[id]||[]).push(o); });

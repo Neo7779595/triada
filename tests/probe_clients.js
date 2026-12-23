@@ -62,11 +62,13 @@ const LOOK = () => { const W = innerWidth, out = [], tiny = [], over = [];
       spoof: v(cbBuild([ag('a1')], [pr('p1', 'a1', { full_name: 'Шеф' })], [or('o2', { status: 'pending', owner_name: 'Чужой', owner_phone: '+998901234567', tg_username: 'attacker_x', tg_chat_id: 666 }), or('o1', { agency_id: 'a1', owner_name: 'Шеф', owner_phone: '+998901234567', tg_username: 'real_shef', tg_chat_id: 5 })], T)),
       two: v(cbBuild([ag('a1'), ag('a2')], [pr('p1', 'a1', { full_name: 'Шеф', phone: '901112233' }), pr('p2', 'a2', { full_name: 'Стажёр', phone: '901112233' })], [or('o1', { agency_id: 'a1', tg_chat_id: 5 }), or('o2', { agency_id: 'a2', tg_chat_id: 6, base_amount: 200 })], T)),
       pair: v(cbBuild([ag('a1')], [pr('p1', 'a1', { full_name: 'Шеф' }), pr('p2', 'a1', { full_name: 'Стажёр' }), pr('p3', 'a1', { full_name: 'Ушёл', archived_at: '2026-02-02' })], [], T)),
+      helper: v(cbBuild([ag('a1'), ag('a2')], [pr('p1', 'a1', { full_name: 'Шеф', tg_user_id: '11' }), pr('p2', 'a2', { full_name: 'Стажёр', tg_user_id: '22' })], [or('o1', { agency_id: 'a1', tg_chat_id: 99 }), or('o2', { agency_id: 'a2', tg_chat_id: 99, base_amount: 200 })], T)),
       gone: v(cbBuild([], [], [or('o1', { owner_name: 'Шеф', tg_chat_id: 5 })], T)),
       tel: [cbDigits('555 010 203', 'KG'), cbDigits('90 111 22 33', 'TJ'), cbDigits('8 701 000 00 00', 'KZ'), cbDigits('90 111 22 33', ''), cbDigits('+998 90 111 22 33', '')] }; });
   ok('чужая заявка с телефоном клиента контактов не подменяет: у Шефа свой @real_shef, чужой — отдельной заявкой', U.spoof.length === 2 && U.spoof[1].tg === 'real_shef' && U.spoof[1].uzs === 100 && U.spoof[0].n === 'Чужой' && U.spoof[0].st === 'wait', U.spoof);
   ok('одинаковый телефон в анкетах двух разных клиентов их не склеивает: 100 и 200 сум раздельно', U.two.length === 2 && same(U.two.map(x => x.uzs).sort(), [100, 200]), U.two);
   ok('два владельца одного кабинета — две строки; уволенный не показан', same(U.pair.map(x => x.n), ['Стажёр', 'Шеф']) && U.pair.every(x => x.ag === 1), U.pair);
+  ok('помощник оформил кабинеты двум людям из своего Telegram — это по-прежнему два клиента со своими 100 и 200 сум', same(U.helper.map(x => [x.n, x.ag, x.uzs]), [['Стажёр', 1, 200], ['Шеф', 1, 100]]), U.helper);
   ok('платил, а кабинет удалили — «Бывший», а не «Не оплатил»', U.gone[0].st === 'gone' && U.gone[0].uzs === 100, U.gone);
   ok('телефон без кода читается по стране: KG → 996, TJ → 992, KZ «8 701» → 7701; страна неизвестна — звонка нет', same(U.tel, ['996555010203', '992901112233', '77010000000', '', '998901112233']), U.tel);
 
