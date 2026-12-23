@@ -7591,7 +7591,7 @@ button.pd-time:active{transform:translateY(1px)}
 .cdoc-row{display:flex;align-items:center;gap:8px}
 .cdoc-kind{font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:6px;
   background:rgb(var(--accent-rgb) / .11);color:var(--accent);border:1px solid rgb(var(--accent-rgb) / .22)}
-.cdoc-kind.act{background:rgba(140,170,255,.11);color:var(--ink-b, #8caaff);border-color:rgba(140,170,255,.22)}
+.cdoc-kind.act{width:auto;height:auto;display:inline-block;background:rgba(140,170,255,.11);color:var(--ink-b, #8caaff);border-color:rgba(140,170,255,.22)}
 .cdoc-kind.invoice{background:rgb(var(--warn-rgb) / .11);color:var(--warn);border-color:rgb(var(--warn-rgb) / .22)}
 .cdoc-num{font-family:var(--mono);font-size:10.5px;color:var(--txt-3)}
 .cdoc-title{font-size:13px;font-weight:600;line-height:1.4;color:var(--txt);margin:0;
@@ -19219,6 +19219,14 @@ body.m-cl :is(.clap-ok,.clap-fix,.crep-open,.clcp-opt,.clcp-abtn,.clm-back,.m-ta
 }
 body.d-cl #app-cl :is(button,a,.nav-i):active{transform:scale(.97)}
 body.d-cl #app-cl :is(button,a,.nav-i,.cdoc,.cl-rep-row):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* язык: кнопка в шапке и выбор в «Ещё»; на телефоне тема меняется в «Ещё», а в шапке — язык */
+body.d-cl #app-cl .topbar2 #cl-lang,body.m-cl #app-cl .topbar2 #cl-lang{flex:none;display:grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:var(--clm-rb);background:var(--bg-1);box-shadow:var(--clm-edge);color:var(--txt);font:700 var(--clm-f2) var(--font)}
+body.m-cl #app-cl .topbar2 #cl-lang{order:2}
+body.m-cl #app-cl .topbar2 .th-btn{display:none}
+.clm-lang{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:12px;padding:4px;border-radius:var(--clm-rb);background:var(--cl-well)}
+.clm-lang button{height:44px;border:0;border-radius:var(--clm-rs);background:none;color:var(--txt-2);font:600 var(--clm-f4) var(--font);cursor:pointer}
+.clm-lang button[aria-pressed="true"]{background:var(--bg-3);box-shadow:var(--clm-edge);color:var(--txt)}
+html[lang="uz"] body.m-cl .clcp-appcell::before{content:'Sizning qaroringiz' !important}
 /* нижняя панель: подсветка переезжает к выбранному разделу */
 body.m-cl #m-tabbar::before{content:'';position:absolute;left:5px;top:5px;width:calc((100% - 10px)/var(--mt-n,5));height:56px;border-radius:var(--clm-r);background:var(--bg-3);transform:translateX(calc(var(--mt-i,0)*100%));transition:transform .48s var(--cl-ease);pointer-events:none}
 body.m-cl #m-tabbar .m-tab{position:relative;z-index:1}
@@ -38158,6 +38166,7 @@ function passportPdf(pid, brief){
   const P=(window.CLP&&window.CLP.id===pid)?window.CLP:((typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===pid)||null);
   /* Chrome берёт имя файла из заголовка документа — иначе получится «detroyd.com.pdf» */
   document.title='Паспорт проекта — '+(((P&&P.name)||b.title||'Проект').replace(/[\\/:*?"<>|]/g,' ').trim());
+  if(CLL.on) document.title=clTr(document.title)||document.title;
   document.body.classList.add('ppd-printing');
   let cleaned=false;
   const done=()=>{ if(cleaned)return; cleaned=true; document.body.classList.remove('ppd-printing'); document.title=prevTitle; if(host)host.remove(); };
@@ -83454,6 +83463,7 @@ function clmMoreHTML(items){
       +'<button type="button" class="clm-pr m-more-it" data-m="'+(items.some(function(it){ return it.key==='stages'; })?'stages':'overview')+'"><span class="ring" style="--p:'+pct+'"><b>'+pct+'%</b></span><span class="tx"><b>Прогресс проекта</b><i>'
         +(st.length?done+' из '+st.length+' '+_plural(st.length,'этапа','этапов','этапов'):'нет данных')+'</i></span>'+CLM_GO+'</button></section>'
     +'<div class="clm-tiles">'+items.map(function(it){ return '<button type="button" class="m-more-it clm-tile'+(it.el.classList.contains('on')?' on':'')+'" data-m="'+escH(it.key)+'"><span class="tp">'+it.icon+mark(it)+'</span><span>'+escH((CLM_TITLE[it.key]||[it.label])[0])+'</span></button>'; }).join('')+'</div>'
+    +'<div class="clm-lang" data-nt>'+[['ru','Русский'],['uz','O‘zbekcha']].map(function(l){ return '<button type="button" data-l="'+l[0]+'" lang="'+l[0]+'" aria-pressed="'+(clLang()===l[0])+'" onclick="clLangSet(\''+l[0]+'\')">'+l[1]+'</button>'; }).join('')+'</div>'
     +'<div class="clm-foot"><button type="button" onclick="clmTheme(this)">'+(light?'Тёмная тема':'Светлая тема')+'</button><button type="button" onclick="mMoreToggle(false);logout()">Выйти</button></div>';
 }
 function clmTheme(b){ thToggle(); b.textContent=thGet()==='light'?'Тёмная тема':'Светлая тема'; }
@@ -83487,6 +83497,119 @@ function clmReport(){
     c.addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); set(!c.classList.contains('shut')); } });
   });
   clmReportTo(1);
+}
+/* ═══ Кабинет клиента · язык ═══
+   Экраны собираются по-русски, как и раньше; узбекский ставится поверх готового: слой ниже следит за страницей и меняет
+   тексты по словарю lang/cl-uz.js до того, как браузер успеет их показать. Словарь качают только те, кто выбрал узбекский.
+   То, чего в словаре нет, — имена, темы, комментарии, вопросы анкеты — остаётся как написано. Работает только в кабинете клиента. */
+const CLL={ on:false, U:null, low:null, rx:null, was:new WeakMap(), rich:new WeakMap(), attr:new WeakMap(), obs:null };
+const CLL_RU=/[А-Яа-яЁё]/, CLL_ATTR=['title','placeholder','aria-label','alt','data-l','data-tip'], CLL_SKIP='script,style,textarea,iframe,[contenteditable="true"],[data-nt]';
+/* Вопросы, варианты и ответы анкеты написаны людьми — слово «Дата» или «Видео» там не подпись кабинета. Переводим только то, что платформа ставит сама. */
+const CLL_OWN='.bfc-q,.bfc-help,.bfc-ot,.bfc-sec,.bfc-stepsec-t,.bfc-secnm,.bfc-formdesc,.bfc-filelink span,.bfc-scale-edge,.bfc-grid th,.bfc-grid-rh,.bxfield-val,.bxsel-list .cp-popi,.bpass-toc-t,.bpass-sh-t,.bpass-lbl,.bpass-val,.bpass-long,.bpass-chip,.bpass-link,.bpass-nofill,.bpass-tbl td,.bpass-tbl th,.bpass-rich *,.clap-note,.ppd-q,.ppd-q2,.ppd-v,.ppd-link,.ppd-chip,.ppd-grk,.ppd-grv,.ppd-toc-t,.ppd-sec-t,.ppd-sec-cont,.ppd-empty,.ppd-rich *';
+const CLL_AUTO=/^(?:Другое:|Раздел(?: \d+)?|Вопрос|Ответы|— [а-я ]+ —|.+ — продолжение|\d{1,2} [а-я]+\.?(?: \d{4})?)$/;
+function clLang(){ let v=null; try{ v=localStorage.getItem('triada-cl-lang'); }catch(_e){} return v==='uz'||v==='ru' ? v : (/^uz/i.test(navigator.language||'')?'uz':'ru'); }
+function clLangSet(l){ try{ localStorage.setItem('triada-cl-lang',l); }catch(_e){} clLangSync(); clLangBtn(); }
+function _clLangReady(){
+  const U=window.CL_UZ; if(!U) return false;
+  if(CLL.U!==U){ CLL.U=U; CLL.low={}; for(const k in U.t){ const l=k.toLowerCase(); if(!CLL.low[l]) CLL.low[l]=U.t[k]; } CLL.rx=U.r.map(x=>[new RegExp('^'+x[0]+'$'),x[1]]); }
+  return true;
+}
+function clLangSync(){
+  const cl=document.getElementById('app-cl'), want=clLang()==='uz' && !!cl && cl.classList.contains('on');
+  if(want && !_clLangReady()){
+    if(!CLL.load){ CLL.load=document.createElement('script'); CLL.load.src='lang/cl-uz.js'; CLL.load.onload=clLangSync; CLL.load.onerror=function(){ CLL.load.remove(); CLL.load=null; }; document.head.appendChild(CLL.load); }
+    return;
+  }
+  if(want===CLL.on) return;
+  CLL.on=want; document.documentElement.lang=want?'uz':'ru';
+  if(want){
+    CLL.obs=new MutationObserver(function(ms){
+      const seen=new Set();
+      ms.forEach(function(m){ if(m.type==='attributes') _clTrAttr(m.target); else if(m.type==='characterData'){ if(m.target.parentElement) seen.add(m.target.parentElement); } else { seen.add(m.target); m.addedNodes.forEach(function(n){ if(n.nodeType===1) _clTrTree(n); }); } });
+      seen.forEach(function(e){ if(e.isConnected) _clTrEl(e); });
+      CLL.obs.takeRecords();
+    });
+    _clTrTree(document.body);
+    CLL.obs.observe(document.body,{ subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:CLL_ATTR });
+  } else {
+    if(CLL.obs) CLL.obs.disconnect();
+    _clTrBack(document.body);
+  }
+}
+/* Одна фраза: сначала целиком, затем по образцам, по кускам через « · » и по предложениям. null — перевода нет. */
+function clTr(src){
+  const s=String(src).replace(/\s+/g,' ').trim(), U=CLL.U; if(!s || !U) return null;
+  if(!CLL_RU.test(s)) return s;
+  const own=Object.prototype.hasOwnProperty, up=/^[^A-Za-zА-Яа-яЁё]*[A-ZА-ЯЁ]/.test(s), caps=s.length>2 && s===s.toUpperCase();
+  const fit=function(t){ if(caps) return t.replace(/[^<>]+(?![^<]*>)/g,x=>x.toUpperCase()); return t.replace(/^((?:<\d>|[^\p{L}<])*)(\p{L})/u,(a,b,c)=>/\d/.test(b.replace(/<\d>/g,''))?a:b+(up?c.toUpperCase():c)); };
+  if(own.call(U.t,s)) return U.t[s];
+  const l=s.toLowerCase();
+  if(own.call(CLL.low,l)){ const t=CLL.low[l]; return caps||up?fit(t):t.charAt(0).toLowerCase()+t.slice(1); }
+  if(own.call(U.w,l)) return fit(U.w[l]);
+  for(const [re,out] of CLL.rx){
+    const m=re.exec(s); if(!m) continue;
+    let bad=false;
+    const t=out.replace(/([$#@])(\d)/g,function(_,k,n){ const v=m[n]||''; if(k==='$' || !CLL_RU.test(v)) return v; const q=clTr(v); if(q==null && k==='@') bad=true; return q==null?v:(/^\s/.test(v)?' ':'')+q; });
+    if(!bad) return fit(t);
+  }
+  for(const sep of [' · ',/(?<=[.!?])\s+(?=(?:<\d>)?(?:[A-ZА-ЯЁ«]|рост |снижение |цель ))/]){
+    const p=s.split(sep); if(p.length<2) continue;
+    /* Через « · » стоят подписи и имена вперемешку — переводим что знаем. Предложения — только все сразу: половина текста по-русски хуже, чем весь. */
+    let hit=false, all=true; const t=p.map(function(x){ if(!CLL_RU.test(x)) return x; const q=clTr(x); if(q!=null) hit=true; else all=false; return q==null?x:q; });
+    if(hit && (all || (typeof sep==='string' && s.indexOf('<0>')<0))) return t.join(typeof sep==='string'?sep:' ');
+  }
+  return null;
+}
+function _clTrTree(root){
+  if(root.closest && root.closest(CLL_SKIP)) return;
+  _clTrEl(root); root.querySelectorAll('*').forEach(function(e){ if(!e.closest(CLL_SKIP)) _clTrEl(e); else if(e.matches('textarea')) _clTrAttr(e); });
+}
+function _clTrAttr(e){
+  CLL_ATTR.forEach(function(a){
+    const v=e.getAttribute && e.getAttribute(a); if(!v || !CLL_RU.test(v)) return;
+    const t=clTr(v); if(t==null || t===v) return;
+    let o=CLL.attr.get(e); if(!o) CLL.attr.set(e,o={}); o[a]=[v,t]; e.setAttribute(a,t);
+  });
+}
+function _clTrEl(e){
+  if(e.nodeType!==1 || e.namespaceURI!=='http://www.w3.org/1999/xhtml') return;
+  _clTrAttr(e);
+  if(e.closest(CLL_SKIP)) return;
+  const foreign=e.matches(CLL_OWN), kids=[...e.childNodes], own=kids.filter(n=>n.nodeType===3 && CLL_RU.test(n.data) && (!foreign || CLL_AUTO.test(n.data.trim())));
+  if(!own.length) return;
+  /* Фраза с выделенными внутри числами: собираем целиком, чтобы в узбекском встали на свои места. */
+  const inner=kids.filter(n=>n.nodeType===1);
+  if(!foreign && inner.length && inner.length<8 && inner.every(x=>/^(B|STRONG|EM|I|SMALL|SPAN)$/.test(x.tagName) && !x.children.length)){
+    let i=0; const list=[], src=kids.map(function(n){ if(n.nodeType===3) return n.data; if(n.nodeType!==1) return ''; list.push(n); return '<'+i+'>'+n.textContent+'</'+(i++)+'>'; }).join('');
+    const t=clTr(src);
+    if(t!=null && t.indexOf('<')>=0 && !list.some((_,k)=>t.indexOf('<'+k+'>')<0)){
+      const keep={ kids:kids, txt:kids.map(n=>n.nodeType===3?n.data:n.textContent) }, out=[];
+      t.replace(/<(\d)>([\s\S]*?)<\/\1>|([^<]+)/g,function(_,k,x,p){ if(p!=null) out.push(document.createTextNode(p)); else { const el=list[+k]; if(el.textContent!==x) el.textContent=x; out.push(el); } return ''; });
+      CLL.rich.set(e,keep); e.replaceChildren(...out); return;
+    }
+  }
+  own.forEach(function(n){
+    const v=n.data, t=clTr(v); if(t==null) return;
+    if(e.tagName==='OPTION' && !e.hasAttribute('value')) e.setAttribute('value',e.value);   // в ответе анкеты сохраняется то, что написало агентство
+    const x=(v.match(/^\s*/)||[''])[0]+t+(v.match(/\s*$/)||[''])[0]; if(x===v) return;
+    CLL.was.set(n,[v,x]); n.data=x;
+  });
+}
+/* Обратно на русский: возвращаем то, что стояло до перевода, если с тех пор это никто не менял. */
+function _clTrBack(root){
+  [root,...root.querySelectorAll('*')].forEach(function(e){
+    const a=CLL.attr.get(e); if(a) for(const k in a) if(e.getAttribute(k)===a[k][1]) e.setAttribute(k,a[k][0]);
+    const q=CLL.rich.get(e); if(q){ CLL.rich.delete(e); q.kids.forEach(function(n,i){ if(n.nodeType===3) n.data=q.txt[i]; else if(n.nodeType===1 && n.textContent!==q.txt[i]) n.textContent=q.txt[i]; }); e.replaceChildren(...q.kids); }
+    e.childNodes.forEach(function(n){ if(n.nodeType!==3) return; const w=CLL.was.get(n); if(w && n.data===w[1]) n.data=w[0]; });
+  });
+}
+/* Кнопка в шапке: показывает язык, на который переключит. */
+function clLangBtn(){
+  const tb=document.querySelector('#app-cl .topbar2'), th=tb&&tb.querySelector('.th-btn'); if(!th) return;
+  let b=document.getElementById('cl-lang');
+  if(!b){ b=document.createElement('button'); b.type='button'; b.id='cl-lang'; b.className='tb-search'; b.dataset.nt=''; b.onclick=function(){ clLangSet(clLang()==='uz'?'ru':'uz'); }; th.parentNode.insertBefore(b,th); }
+  const uz=clLang()==='uz'; b.textContent=uz?'RU':'UZ'; b.lang=uz?'ru':'uz'; b.title=uz?'Русский язык':'O‘zbek tili'; b.setAttribute('aria-label',b.title);
+  document.querySelectorAll('.clm-lang button').forEach(function(x){ x.setAttribute('aria-pressed',x.dataset.l===clLang()); });
 }
 /* Движение: раздел собирается по карточкам, только когда его открыли; живое обновление того же раздела ничего
    не проигрывает заново. Подсветка пункта меню переезжает к выбранному. */
@@ -83753,7 +83876,8 @@ function clmReportTo(i){
     var cl=on&&shell.id==='app-cl', was=document.body.classList.contains('m-cl');
     document.body.classList.toggle('m-cl',cl);
     document.body.classList.toggle('d-cl',!!shell&&shell.id==='app-cl'&&!cl);
-    if(shell&&shell.id==='app-cl') clFxPill();
+    if(shell&&shell.id==='app-cl'){ clFxPill(); clLangBtn(); }
+    clLangSync();
     if(was!==cl) clmReport();                                            // телефон повернули при открытом отчёте
     if(!on){ if(more) more.classList.remove('on'); return; }
     if(shell.id==='app-cl'){                                             // агентство скрыло или открыло раздел — панель собираем заново
