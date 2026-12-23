@@ -122,6 +122,12 @@ const LOOK = () => { const W = innerWidth, out = [], tiny = [], over = [];
   ok('кнопка раздела — в шапке и только своя: «Новое агентство», «Новый тариф», «Сохранить», у «Обзора» её нет', same(act, { agencies: ['Новое агентство'], tariffs: ['Новый тариф'], settings: ['Сохранить'], pulse: [] }), act);
   await p.evaluate(() => genNav('agencies')); await wait(1600);
   ok('повторная отрисовка того же раздела анимацию не проигрывает', await p.evaluate(async () => { await genNav('agencies'); return !document.getElementById('content').classList.contains('cl-enter'); }));
+  const glow = async () => { await p.mouse.move(700, 890); await wait(900); const b64 = (await p.screenshot({ clip: { x: 260, y: 520, width: 60, height: 60 } })).toString('base64'); return p.evaluate(async u => { const i = new Image(); i.src = 'data:image/png;base64,' + u; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 60; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(5, 5, 1, 1).data].slice(0, 3); }, b64); };
+  await p.evaluate(() => genNav('tariffs')); await wait(1500); const g0 = await glow(); await p.click('#gx-fs-btn'); await wait(600); const fs = await p.evaluate(() => !!document.fullscreenElement), g1 = await glow(); await p.evaluate(() => document.exitFullscreen()); await wait(400);
+  ok('полный экран: фон с тем же цветным свечением, что и в окне', fs && g0[2] > 60 && g0.every((v, i) => Math.abs(v - g1[i]) <= 4), { fs, g0, g1 });
+  await p.evaluate(() => document.getElementById('gx-side-btn').click()); await wait(700);
+  const cmp = await p.evaluate(() => { const n = document.getElementById('nav-general'); return { bar: n.offsetHeight - n.clientHeight, hit: [...n.querySelectorAll('.nav-i')].filter(i => { const c = i.querySelector('.ct'), s = i.querySelector('svg'); if (!c || c.hidden || !c.offsetWidth) return false; const a = c.getBoundingClientRect(), b = s.getBoundingClientRect(); return a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left; }).map(i => i.dataset.gm) }; });
+  await p.evaluate(() => document.getElementById('gx-side-btn').click()); ok('свёрнутое меню: числа не налезают на значки, полосы прокрутки нет', !cmp.bar && !cmp.hit.length, cmp);
   ok('ошибок JavaScript нет', p.errs.length === 0, p.errs);
   await p.context().close();
 
