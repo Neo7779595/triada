@@ -153,7 +153,7 @@ const LOOK = () => {
   ok('оба отчёта в одном списке «Отчёты платформы»', await page.evaluate(() => document.querySelectorAll('#content-cl .rep-group-h').length === 1 && /Отчёты платформы\s*2 отчёта/.test(document.querySelector('#content-cl .rep-group-h').innerText.replace(/\s+/g, ' ')) && document.querySelectorAll('#content-cl .crep').length === 2), await text('#content-cl'));
   await page.evaluate(() => clNav('overview')); await wait(200);
   ok('на главной тоже просто отчёты', (await words()).length === 0, await words());
-  /* Пять отчётов платформы и три PDF: на сводке три и один, подписи считают все. */
+  /* Пять отчётов платформы и три PDF: на сводке три и один. */
   const Bl = await page.evaluate(() => { const rep = CLP.reports, pr = CLP.presentations;
     CLP.reports = rep.concat([1, 2, 3].map(i => Object.assign({}, rep[0], { id: 'x' + i, title: 'SMM · копия ' + i }))); CLP.reports[4].title = 'SMM · копия';
     CLP.presentations = pr.concat([1, 2, 3].map(i => ({ id: 'z' + i, section: 'smm', title: i === 1 ? 'Отчёт <b>для</b> руководства' : 'Файл ' + i, period: '2026-11-01', storage_path: 'AG/p1/smm/' + i + '.pdf', created_at: new Date(Date.now() - i * 1e6).toISOString() })));
