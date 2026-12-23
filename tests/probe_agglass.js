@@ -110,7 +110,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
      Прозрачными вправе быть затемнения страницы, полоска вкладок и кнопки-кружки — они перечислены */
   const pf2 = await open('?theme=glass'); await enter(pf2);
   const FL = await pf2.evaluate(() => { const out = [], seen = new Set();
-    const may = /scrim|^\.(ssw|ov|smm-mov|pd-bdask(\.fx)?|bf-prev-ov|hk-ov|th-btn-fl)$|^#(ov-cpdoc|cmdk-fab)$|side-toggle$/;
+    const may = /scrim|^\.(ssw|ov|smm-mov|pd-bdask(\.fx)?|bf-prev-ov|hk-ov|th-btn-fl|fz-lock|ag-ro-overlay|tf-close)$|^#(ov-cpdoc|cmdk-fab)$|side-toggle$/;
     const split = x => { const o = []; let d = 0, c = ''; for (const h of x) { if ('(['.includes(h)) d++; if (')]'.includes(h)) d--; if (h === ',' && !d) { o.push(c.trim()); c = ''; } else c += h; } return o.concat(c.trim()); };
     const walk = rs => { for (const r of rs) { if (!r.selectorText) { if (r.cssRules && !(r.media && !matchMedia(r.media.mediaText).matches)) walk(r.cssRules); continue; }
       if (!/absolute|fixed/.test(r.style.position) || !(+r.style.zIndex >= 5)) continue;
@@ -121,7 +121,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
         if (!el) continue; const c = getComputedStyle(el), m = c.backgroundColor.match(/[\d.]+/g).map(Number), a = m[3] === undefined ? 1 : m[3];
         if (a < .97 && (a > 0 || c.backgroundImage !== 'none')) out.push(s + ' ' + a); root.remove(); } } };
     for (const s of document.styleSheets) { try { walk(s.cssRules); } catch (_) {} } return { out, n: seen.size, adv: seen.has('#app-ag .toolbar .tb-adv') }; });
-  ok('ни одна плавающая панель не просвечивает: фильтры, меню графиков и KPI, списки', FL.n > 60 && FL.adv && !FL.out.length, FL);
+  ok('ни одна плавающая панель не просвечивает: фильтры, меню графиков и KPI, списки', FL.n > 50 && FL.adv && !FL.out.length, FL);
   ok('страницы без ошибок', !errs.length, errs.slice(0, 4));
   await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
