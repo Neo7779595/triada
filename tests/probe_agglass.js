@@ -110,7 +110,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
      Прозрачными вправе быть затемнения страницы, полоска вкладок и кнопки-кружки — они перечислены */
   const pf2 = await open('?theme=glass'); await enter(pf2);
   const FL = await pf2.evaluate(() => { const out = [], seen = new Set();
-    const may = /scrim|^\.(ssw|ov|smm-mov|pd-bdask(\.fx)?|bf-prev-ov|hk-ov|th-btn-fl|fz-lock|ag-ro-overlay|tf-close)$|^#(ov-cpdoc|cmdk-fab)$|side-toggle$/;
+    const may = /scrim|^\.(ssw|ov|smm-mov|pd-bdask(\.fx)?|bf-prev-ov|hk-ov|th-btn-fl|fz-lock|ag-ro-overlay|tf-close)$|^#(ov-cpdoc|cmdk-fab|tgx-dlg)$|side-toggle$/;
     const split = x => { const o = []; let d = 0, c = ''; for (const h of x) { if ('(['.includes(h)) d++; if (')]'.includes(h)) d--; if (h === ',' && !d) { o.push(c.trim()); c = ''; } else c += h; } return o.concat(c.trim()); };
     const walk = rs => { for (const r of rs) { if (!r.selectorText) { if (r.cssRules && !(r.media && !matchMedia(r.media.mediaText).matches)) walk(r.cssRules); continue; }
       if (!/absolute|fixed/.test(r.style.position) || !(+r.style.zIndex >= 5)) continue;

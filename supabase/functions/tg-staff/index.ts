@@ -15,7 +15,7 @@
 // служит явной защитой на уровне функции (defense-in-depth).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildText, esc, DIV, tgCall, reviewKeyboard, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
+import { buildText, esc, DIV, tgCall, reviewKeyboard, openButton, withOpen, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
 import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -118,6 +118,27 @@ async function enrichData(data: any, prof: any, eventType: string, direct: boole
     }
   } catch (_) {}
   return data;
+}
+
+/* Куда ведёт кнопка «Открыть»: задача и этап — только агентства получателя. */
+async function openTarget(raw: any, prof: any) {
+  if (!prof?.agency_id) return null;
+  try {
+    if (raw?.task_id) {
+      const { data: t } = await sb.from("project_tasks").select("id,project_id,agency_id, projects(agency_id)").eq("id", raw.task_id).maybeSingle();
+      const ag = (t as any)?.projects?.agency_id || (t as any)?.agency_id;
+      return t && String(ag || "") === String(prof.agency_id || "") ? { task_id: (t as any).id, project_id: (t as any).project_id } : null;
+    }
+    if (raw?.stage_id) {
+      const { data: s } = await sb.from("project_stages").select("id,project_id, projects(agency_id)").eq("id", raw.stage_id).maybeSingle();
+      return s && String((s as any).projects?.agency_id || "") === String(prof.agency_id || "") ? { stage_id: (s as any).id, project_id: (s as any).project_id } : null;
+    }
+    if (raw?.project_id) {
+      const { data: p } = await sb.from("projects").select("id,agency_id").eq("id", raw.project_id).maybeSingle();
+      return p && String((p as any).agency_id || "") === String(prof.agency_id || "") ? { project_id: (p as any).id } : null;
+    }
+  } catch (_) { /* кнопка не повод терять сообщение */ }
+  return null;
 }
 
 const dirName = async (id: string) => (await sb.from("planner_directions").select("name").eq("id", id).maybeSingle()).data;
@@ -250,6 +271,7 @@ serve(async (req) => {
     if (data.fallback_project) {
       const alt = await fallbackTargets(String(data.fallback_project), prof.id);
       if (alt.length) {
+        const open = { reply_markup: withOpen(null, openButton(await openTarget(data, prof))) };
         if (event_type !== "review_request") data = await enrichData(data, prof, event_type, false);
         const base = buildText(event_type, data, prof.full_name);
         const head = "<i>" + esc("Пришло вам: у " + (prof.full_name || "сотрудника") + " не подключён Telegram") + "</i>" + DIV;
@@ -261,7 +283,7 @@ serve(async (req) => {
         let anyOk = false;
         for (const t of alt.slice(0, 2)) {
           const full = head + base;
-          const call = tgCall(t.tg_user_id, full, fbBanner);
+          const call = tgCall(t.tg_user_id, full, fbBanner, open);
           let r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + call.method, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify(call.body),
@@ -270,7 +292,7 @@ serve(async (req) => {
           /* Картинка не ушла — само сообщение обязано дойти: это уже вторая
              попытка доставить одно и то же решение, третьей не будет. */
           if (!jr.ok && call.method === "sendPhoto") {
-            const plain = tgCall(t.tg_user_id, full, null);
+            const plain = tgCall(t.tg_user_id, full, null, open);
             r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/sendMessage", {
               method: "POST", headers: { "Content-Type": "application/json" },
               body: JSON.stringify(plain.body),
@@ -289,6 +311,7 @@ serve(async (req) => {
     return J({ ok: false, skipped: "сотрудник не подключил Telegram" });
   }
 
+  const target = await openTarget(data, prof);
   // Дотягиваем данные из БД (по id или по title+assignee)
   data = await enrichData(data, prof, event_type, true);
 
@@ -300,7 +323,7 @@ serve(async (req) => {
   const kb = (event_type === "review_request" && REVIEW_BUTTONS) ? reviewKeyboard(data) : null;
   data._kb = !!kb;
   const text = buildText(event_type, data, prof.full_name);
-  const extra: Record<string, unknown> = kb ? { reply_markup: kb } : {};
+  const extra: Record<string, unknown> = { reply_markup: withOpen(kb, openButton(target)) };
 
   let ok = false, errText: string | null = null;
   try {

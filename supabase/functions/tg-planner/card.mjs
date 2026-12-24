@@ -13,11 +13,12 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const tm = (v) => (TIME.test(String(v || "")) ? String(v) : "");
 
 export const DIV = "\n──────────────────\n";
-export const PLANNER_LINK = "https://detroyd.com/#planner";
 export const TG_TEXT_LIMIT = 4096;     // обычное сообщение
 export const TG_CAPTION_LIMIT = 1024;  // подпись под баннером
 
-const FOOT = DIV + "<a href=\"" + PLANNER_LINK + "\">Открыть Планёрку</a>\n\n<i>DETROYD SMART</i>";
+/* сводка уходит в личный чат — кнопка открывает Планёрку прямо в Telegram */
+export const OPEN_KB = { inline_keyboard: [[{ text: "Открыть Планёрку", web_app: { url: "https://detroyd.com/?section=planner" } }]] };
+const FOOT = DIV + "<i>DETROYD SMART</i>";
 
 function section(head, items, total, line, cap) {
   const list = Array.isArray(items) ? items.slice(0, cap) : [];
@@ -152,6 +153,6 @@ export async function runAll(io, { batch = 50, budgetMs = 100000, maxBatches = 2
 export function tgCall(chatId, text, banner) {
   const photo = !!banner && String(text || "").length <= TG_CAPTION_LIMIT;
   return photo
-    ? { method: "sendPhoto", body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML" } }
-    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true } };
+    ? { method: "sendPhoto", body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML", reply_markup: OPEN_KB } }
+    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: OPEN_KB } };
 }

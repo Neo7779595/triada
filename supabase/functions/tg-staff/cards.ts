@@ -141,6 +141,21 @@ export function canDecide(prof: any, task: any, project: any): boolean {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/* «Открыть …» — кабинет внутри Telegram, сразу на нужном месте. Кнопка web_app есть только в личных чатах, а tg-staff
+   пишет именно туда. Проект — из базы (задача того же агентства); ничего не нашли — просто кабинет. */
+export const CABINET = "https://detroyd.com/";
+export function openButton(row: { task_id?: any; stage_id?: any; project_id?: any } | null): any {
+  const id = (v: any) => UUID.test(String(v || "")) ? String(v) : "";
+  const t = id(row?.task_id), p = id(row?.project_id), s = id(row?.stage_id);
+  if (t && p) return { text: "Открыть задачу", web_app: { url: CABINET + "?p=" + p + "&task=" + t } };
+  if (t) return { text: "Открыть задачу", web_app: { url: CABINET + "?op=" + t } };
+  if (p) return { text: s ? "Открыть этап" : "Открыть проект", web_app: { url: CABINET + "?p=" + p + (s ? "&t=stages" : "") } };
+  return { text: "Открыть кабинет", web_app: { url: CABINET } };
+}
+export function withOpen(kb: any | null, btn: any): any {
+  return { inline_keyboard: [...(kb?.inline_keyboard || []), [btn]] };
+}
+
 /* Кнопки решения. callback_data ≤ 64 байт: "rv:a:" + uuid = 41. Только для
    задачи, которую сейчас ждёт команда (не клиент): иначе кнопки обещали бы
    то, что сделать нельзя. */
