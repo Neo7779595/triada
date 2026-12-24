@@ -67,9 +67,27 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   p = await open(390, 844, { id: 'u2', full_name: 'Мираншах', role: 'member' }); D = await day();
   ok('сотрудник видит свой день: просрочено 1 (t5), на сегодня 1 (t4), решать нечего; строк о команде нет', D.n.join() === '1,1,0' && !D.rows.some(x => /команды|Проекты/.test(x)) && !D.h.includes('Ждёт вашего решения'), D);
   p = await open(360, 740); const bad = [];
-  for (const [k, go] of [['сегодня', () => mbToday(true)], ['доска', () => agNav('planner')], ['фильтры', () => { MB.flt = true; opPaint(); }], ['окно', () => { MB.flt = false; opOpen('t4'); }]]) { await p.evaluate(go); await p.waitForTimeout(500);
+  for (const [k, go] of [['сегодня', () => mbToday(true)], ['доска', () => agNav('planner')], ['фильтры', () => mbSheet('f')], ['окно', () => { mbSheetClose(true); opOpen('t4'); }]]) { await p.evaluate(go); await p.waitForTimeout(500);
     bad.push(...await p.evaluate(k => { const o = []; if (document.documentElement.scrollWidth > innerWidth) o.push(k + ': страница вбок'); document.querySelectorAll('#mb-today .mb-n span,#mb-today .mb-b,#mb-today h2,.mb-bar .op-btn,.mb-tw .mb-b,#m-tabbar span').forEach(e => { if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') o.push(k + ': ' + e.textContent); }); return o; }, k)); }
   ok('на ширине 360 ничего не обрезано и страница не ездит вбок', !bad.length, bad);
+
+  console.log('[5] фильтры: одна строка и лист снизу');
+  p = await open(); await p.evaluate(() => agNav('planner')); await p.waitForTimeout(500);
+  const F = () => p.evaluate(() => ({ sheet: !!document.querySelector('#mb-fs .op-fbar'), n: document.querySelectorAll('.op-fbar').length, cards: [...document.querySelectorAll('#content-ag .op-card')].map(x => x.dataset.tid).join() }));
+  ok('в Задачах фильтров на экране нет, пока их не открыли', await p.evaluate(() => document.querySelector('.op-fbar').getClientRects().length === 0));
+  await p.click('.mb-bar .mb-ib'); await p.waitForTimeout(400); await p.fill('#op-s', 'кампан'); await p.waitForTimeout(500);
+  ok('поиск в листе: набрали «кампан» — на доске t6, лист открыт, курсор в поле, ряд фильтров один', JSON.stringify(await F()) === JSON.stringify({ sheet: true, n: 1, cards: 't6' }) && await p.evaluate(() => document.activeElement.id === 'op-s' && !!document.activeElement.closest('#mb-fs')), await F());
+  await p.click('.mb-fsd'); await p.waitForTimeout(400);
+  ok('«Готово» закрывает лист; на кнопке фильтров — «1»', await p.evaluate(() => !document.querySelector('#mb-fs') && document.querySelector('.mb-bar .mb-ib i').textContent === '1'));
+  await p.evaluate(() => { mbClear(); }); const rows = {};
+  for (const m of ['team', 'tools', 'kb', 'calc', 'finance', 'leaderboard', 'calendar', 'content']) { await p.evaluate(m => { window.__me.agencyModules = { finance: true }; agNav(m); }, m); await p.waitForTimeout(900);
+    rows[m] = await p.evaluate(m => { const g = mbTbGet(m), h = g.box ? Math.round(g.box.getBoundingClientRect().height) : 0, vis = g.nodes.filter(e => e.getClientRects().length).length, X = document.getElementById('content-ag').getBoundingClientRect(); mbSheet('f'); const s = document.querySelectorAll('#mb-fs .mb-f').length; mbSheetClose(true); return [h, vis, s === g.nodes.length && s > 0, mbTbGet(m).nodes.length === g.nodes.length, document.documentElement.scrollWidth <= innerWidth]; }, m); }
+  ok('восемь разделов: панель не выше двух строк (120 px), поля не на экране, все уходят в лист и возвращаются', Object.values(rows).every(r => r[0] > 0 && r[0] <= 120 && r[1] === 0 && r[2] && r[3] && r[4]), rows);
+  await p.evaluate(() => agNav('team')); await p.waitForTimeout(700); await p.click('.ti-bar .mb-fb'); await p.waitForTimeout(400);
+  await p.evaluate(() => [...document.querySelectorAll('#mb-fs .segm button')].find(x => /^7 дней/.test(x.textContent.trim())).click()); await p.waitForTimeout(500);
+  ok('Команда: выбрали «7 дней» — раздел пересчитан, лист открыт, на кнопке «7 дней»', await p.evaluate(() => !!document.querySelector('#mb-fs .segm') && /7 дней/.test(document.querySelector('#mb-fs .segm .on').textContent) && /7 дней/.test(document.querySelector('.ti-bar .mb-fb').textContent)));
+  await p.evaluate(() => { mbSheetClose(true); agNav('tools'); }); await p.waitForTimeout(700); await p.click('#mb-fab'); await p.waitForTimeout(400);
+  ok('Инструменты: «+» предлагает «Категория» и «Добавить»', await p.evaluate(() => [...document.querySelectorAll('#mb-fs.add .mb-fsb button')].map(x => x.textContent.trim()).join() === 'Категория,Добавить'));
   p = await open(1440, 900);
   ok('на компьютере всё прежнее: «Сегодня» и «+» нет, доска со всеми 5 колонками', await p.evaluate(() => !MB.on && document.querySelectorAll('#content-ag .op-lane').length === 5 && getComputedStyle(document.getElementById('content-ag')).display !== 'none' && !(document.getElementById('mb-fab') && document.getElementById('mb-fab').getClientRects().length)));
   ok('ошибок в консоли нет', !errs.length, errs);
