@@ -35,7 +35,7 @@ begin
       order by p.id
     loop
       exit when sent >= lim;
-      delete from pg_temp._pl_tg;
+      delete from pg_temp._pl_tg where true;
       /* новая модель — «от имени» получателя: правила чтения задач — его (см. _planner_tg_mine) */
       perform set_config('request.jwt.claim.sub', r.id::text, true);
       perform set_config('request.jwt.claim.role', 'authenticated', true);   -- и роль — сотрудника, не службы
