@@ -357,11 +357,19 @@ reset role; set role anon;
 select t17('без входа — нельзя', refused($q$select planner_tg_set(false)$q$) and refused($q$select planner_tg_state()$q$));
 reset role;
 
+-- Боевая база не принимает от веб-запросов DELETE и UPDATE без WHERE (расширение safeupdate у роли authenticator), даже во
+-- временной таблице; здесь его нет, поэтому смотрим на текст функции. Из-за этого сводка не уходила с 15.12.2026.
+select t17('сводка собирается и в боевой базе: в функции нет DELETE и UPDATE без WHERE',
+  (select count(*) > 0 and bool_and(m.x[1] ~* '\mwhere\M')
+     from pg_proc p, regexp_matches(regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g'), '\m((?:delete\s+from|update)\s[^;]*)', 'gi') m(x)
+    where p.oid = 'public.planner_tg_claim(timestamptz, int)'::regprocedure));
+
 -- миграция 6г на живых данных: у k8 личная доска с «Входящими» (их строчный триггер не даёт удалить) и дела — всё уходит
 reset role; select set_config('request.jwt.claim.sub', '', false);
 select t17('перед миграцией у k8 есть личная доска, дела и их переносы', (select count(*) from planner_columns where kind = 'inbox' and owner_id = '00000000-0000-0000-0000-0000000b5c08') = 1
   and (select count(*) from planner_tasks) = 2 and (select count(*) from planner_task_moves) >= 2);
 \ir ../../supabase/migrations/20261215000000_planner_ops_retire.sql
+\ir ../../supabase/migrations/20261225040000_planner_digest_where.sql
 select t17('миграция 6г на живых данных проходит: личных дел, колонок, сфер, отрезков и переносов не осталось',
   (select count(*) from planner_tasks) + (select count(*) from planner_columns) + (select count(*) from planner_categories)
   + (select count(*) from planner_time_logs) + (select count(*) from planner_task_moves) = 0);
