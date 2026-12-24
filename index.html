@@ -81612,7 +81612,8 @@ window.tLogin = async () => {
 };
 window.tLogout = async () => {
   try{ window.ME = null; }catch(_e){} if (!SB) return;
-  const out=async()=>{ if(typeof tgxForget==='function') try{ await tgxForget(); }catch(_e){} await SB.auth.signOut(); };
+  /* сначала сессия, потом связь: связь снимается по подписи Telegram и сессии не требует, а запоздавший выход погасил бы новый вход */
+  const out=async()=>{ await SB.auth.signOut(); if(typeof tgxForget==='function') try{ await tgxForget(); }catch(_e){} };
   if(typeof tgxForget!=='function' || !TGX.on){ await out(); return; }
   const w=TGX.leave=out(); try{ await w; }finally{ if(TGX.leave===w) TGX.leave=null; } };
 
@@ -85136,9 +85137,15 @@ async function tgxEnter(ses){ const S=window.SB, k=tgxKeyGet(), u=ses&&ses.user;
   if(u&&k&&k.uid===u.id){ if(!k.linked) return u; try{ const r=await tgxWait(S.from('_tg_logins').select('tg_user_id').eq('tg_user_id',TGX.uid),6000); if(!r||r.error||r.data.length) return u; }catch(_){ return u; } }
   let out=false; try{ out=sessionStorage.getItem('tgx_out')==='1'; }catch(_){}   /* в этом окне нажали «Выйти» — сами не входим */
   for(let i=0;i<2&&!out;i++){ const r=await tgxCall('login');
-    if(r.state==='ok'&&r.token_hash){ const {data,error}=(await tgxWait(S.auth.verifyOtp({token_hash:r.token_hash,type:'magiclink'}),10000))||{error:1}; if(!error&&data&&data.user){ tgxKey(data.user.id,true); return data.user; } if(i===0) continue; }   /* пропуск перебил второй запуск — ещё раз */
+    if(r.state==='ok'&&r.token_hash){ if(u&&!(k&&k.uid===u.id)&&!i&&!(await tgxSwitch())) break; const {data,error}=(await tgxWait(S.auth.verifyOtp({token_hash:r.token_hash,type:'magiclink'}),10000))||{error:1}; if(!error&&data&&data.user){ tgxKey(data.user.id,true); return data.user; } if(i===0) continue; }   /* пропуск перебил второй запуск — ещё раз */
     tgxNote(r.state==='password'?'Пароль изменился — войдите с новым.':r.state==='none'?'Войдите один раз — дальше Telegram будет открывать кабинет сам.':'Автоматический вход сейчас не сработал — войдите по паролю.'); break; }
-  tgxKey(''); if(u) await tgxOut(); return null; }
+  if(u&&k&&k.uid===u.id){ tgxKey(''); await tgxOut(); }                       /* связь сняли с другого устройства. Чужую сессию не трогаем: её хозяин откроет кабинет из своего Telegram */
+  return null; }
+/* на устройстве открыт другой вход — молча не меняем: страницу могла открыть чужая кнопка */
+function tgxSwitch(){ return new Promise(done=>{ if(typeof bootHide==='function') bootHide(); tgxDlgOpen(); tgxDlg('<h2>Открыть другой кабинет?</h2><p>На этом устройстве уже открыт кабинет другого человека. Продолжайте, только если вы сами открыли DETROYD кнопкой в нашем боте'+tgxBot()+'.</p><button type="button" class="on" data-y>Открыть кабинет этого Telegram</button><button type="button" data-n>Отмена</button>');
+    TGX.el.onclick=e=>{ const y=!!e.target.closest('[data-y]'); if(!y&&!e.target.closest('[data-n]')) return; tgxDlgClose(); if(y&&typeof bootShow==='function') bootShow('Открываем кабинет','Меняем вход'); done(y); }; }); }
+const tgxBot=()=>window.TG_BOT_USERNAME?' @'+escH(String(window.TG_BOT_USERNAME).replace(/^@/,'')):'';
+function tgxDlgOpen(){ tgxDlgClose(); const e=document.createElement('div'); e.id='tgx-dlg'; e.innerHTML='<div class="tgx-p" role="dialog" aria-modal="true" aria-label="Вход через Telegram" tabindex="-1"></div>'; document.body.appendChild(e); TGX.el=e; }
 /* пароль введён в этом окне — сессия принадлежит этому Telegram, даже если запоминать вход человек не стал */
 function tgxIn(uid){ if(!TGX.on||!uid) return; tgxNote(''); tgxKey(uid,false); try{ sessionStorage.removeItem('tgx_out'); }catch(_){} }
 const tgxLS=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k)||''; if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(_){} return ''; };
@@ -85148,11 +85155,10 @@ async function tgxOffer(force){ if(!TGX.on||TGX.el) return; const me=(window.tMe
   const wait=tgxLS('tgx_code').split(':'), code=wait[0]===me.id&&Number(wait[1])>Date.now(); let fresh=false, no=false;
   try{ no=sessionStorage.getItem('tgx_no')==='1'; const c=JSON.parse(atob(ses.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))); fresh=(c.amr||[]).some(x=>x.method==='password'&&Date.now()/1000-x.timestamp<840); }catch(_){}
   if(!force&&!code&&(!fresh||no)) return;
-  const e=document.createElement('div'); e.id='tgx-dlg'; e.innerHTML='<div class="tgx-p" role="dialog" aria-modal="true" aria-label="Вход через Telegram" tabindex="-1"></div>'; document.body.appendChild(e); TGX.el=e;
-  if(code) return tgxCodeForm();
+  tgxDlgOpen(); if(code) return tgxCodeForm();
   tgxDlg('<h2>Открывать кабинет без пароля?</h2><p>Бот пришлёт в этот Telegram код — введите его, и дальше кабинет будет открываться сам. Отключить можно в профиле или кнопкой «Выйти».</p><button type="button" class="on" onclick="tgxAsk()">Получить код</button>'+TGX_NO); }
 const TGX_NO='<button type="button" onclick="tgxDlgClose(true)">Не сейчас</button>';
-function tgxCodeForm(){ tgxDlg('<h2>Введите код</h2><p>Он пришёл в чат с ботом в этом Telegram. Можно закрыть кабинет, посмотреть код и открыть снова — поле останется. Если код вам прислал другой человек — не вводите: так открывают доступ к своему кабинету чужим.</p><input id="tgx-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 цифр" aria-label="Код из Telegram" oninput="if(this.value.replace(/\\D/g,\'\').length===6) tgxLink()"><em id="tgx-err" role="alert"></em><button type="button" class="on" onclick="tgxLink()">Готово</button>'+TGX_NO); }
+function tgxCodeForm(){ tgxDlg('<h2>Введите код</h2><p>Он пришёл в чат с ботом'+tgxBot()+' в этом Telegram. Можно закрыть кабинет, посмотреть код и открыть снова — поле останется. Если код вам прислал другой человек или другой бот — не вводите: так открывают доступ к своему кабинету чужим.</p><input id="tgx-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 цифр" aria-label="Код из Telegram" oninput="if(this.value.replace(/\\D/g,\'\').length===6) tgxLink()"><em id="tgx-err" role="alert"></em><button type="button" class="on" onclick="tgxLink()">Готово</button>'+TGX_NO); }
 function tgxDlg(h){ const p=TGX.el&&TGX.el.firstChild; if(!p) return; p.innerHTML=h; const i=p.querySelector('input'); (i||p).focus({preventScroll:true}); }
 function tgxDlgClose(no){ if(TGX.el) TGX.el.remove(); TGX.el=null; if(no){ tgxLS('tgx_code',null); try{ sessionStorage.setItem('tgx_no','1'); }catch(_){} } }
 async function tgxTok(){ try{ return (await window.SB.auth.getSession()).data.session.access_token; }catch(_){ return ''; } }
@@ -85166,8 +85172,7 @@ async function tgxLink(){ const el=TGX.el, i=document.getElementById('tgx-code')
   if(r.state==='code'){ i.value=''; i.focus(); er('Код не подошёл — проверьте цифры'); return; } er(r.state==='expired'?'Код больше не действует — войдите ещё раз и получите новый':'Не получилось — попробуйте ещё раз'); }
 /* «Выйти» внутри Telegram: иначе следующий запуск вошёл бы снова. Снимает функция — по подписи, даже если сессия уже отозвана */
 async function tgxForget(){ if(!TGX.on) return; tgxDlgClose(); tgxKey(''); tgxLS('tgx_code',null); try{ sessionStorage.setItem('tgx_out','1'); sessionStorage.removeItem('tgx_no'); }catch(_){}
-  let ok=(await tgxCall('forget')).state==='ok'; if(!ok) try{ const {error}=await window.SB.from('_tg_logins').delete().eq('tg_user_id',TGX.uid); ok=!error; }catch(_){}
-  if(!ok) toast('Вы вышли, но Telegram пока помнит вход. Отключите его в профиле: раздел «Telegram»'); }
+  if((await tgxCall('forget')).state!=='ok') toast('Вы вышли, но Telegram пока помнит вход. Отключите его в профиле: раздел «Telegram»'); }
 /* профиль: какие Telegram открывают этот кабинет */
 async function tgxList(){ const e=document.getElementById('tgx-list'); if(!e||!window.SB) return; let l=null; try{ const {data,error}=await window.SB.from('_tg_logins').select('tg_user_id,tg_name,last_at').order('created_at'); if(!error) l=data||[]; }catch(_){}
   if(!e.isConnected) return; e.innerHTML=!l?'<span>Не удалось загрузить</span>':l.length?l.map(x=>'<div class="tgx-r"><span><b>'+escH(x.tg_name||'Telegram')+'</b><small>последний вход '+escH(new Date(x.last_at).toLocaleDateString('ru',{day:'numeric',month:'long'}))+'</small></span><button type="button" class="pm2-tg-act off" onclick="tgxDrop(\''+_ddJ(String(x.tg_user_id))+'\')">Отключить</button></div>').join('')

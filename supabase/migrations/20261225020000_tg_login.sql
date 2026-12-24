@@ -54,8 +54,8 @@ language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare n int;
 begin
   if p_code !~ '^[0-9]{6}$' or not exists (select 1 from public._tg_login_user(p_profile)) then return 'denied'; end if;
-  perform pg_advisory_xact_lock(hashtext('tg_login'), hashtext(p_profile::text));
-  delete from public._tg_login_codes where sent_from < now() - interval '10 minutes';
+  perform pg_advisory_xact_lock(hashtext('tg_login'));             -- одна очередь на всех: запрос короткий и редкий, а счёт общий для входа и Telegram
+  delete from public._tg_login_codes where sent_from < now() - interval '10 minutes' and expires_at < now();
   select coalesce(max(sent), 0) into n from public._tg_login_codes where tg_user_id = p_tg or profile_id = p_profile;
   if n >= 3 then return 'wait'; end if;
   insert into public._tg_login_codes (tg_user_id, profile_id, code_hash, sent, expires_at)
@@ -77,7 +77,7 @@ begin
   end if;
   select * into u from public._tg_login_user(p_profile);
   if not found then return 'denied'; end if;
-  delete from public._tg_login_codes where tg_user_id = p_tg;
+  update public._tg_login_codes set code_hash = '', expires_at = now() - interval '1 second' where tg_user_id = p_tg;   -- гасим код, счётчик отправок остаётся
   insert into public._tg_logins (tg_user_id, profile_id, tg_name, pw_mark) values (p_tg, p_profile, left(nullif(trim(p_name), ''), 80), u.pw_mark)
   on conflict (tg_user_id) do update set profile_id = excluded.profile_id, tg_name = excluded.tg_name, pw_mark = excluded.pw_mark, last_at = now(),
     created_at = case when public._tg_logins.profile_id = excluded.profile_id then public._tg_logins.created_at else now() end;
@@ -87,7 +87,7 @@ end $$;
 -- «Выйти» внутри Telegram: связь этого Telegram снимается, к кому бы она ни вела.
 create or replace function public.tg_login_forget(p_tg text) returns void
 language sql security definer set search_path to 'public', 'pg_temp' as $$
-  delete from public._tg_login_codes where tg_user_id = p_tg;
+  update public._tg_login_codes set code_hash = '', expires_at = now() - interval '1 second' where tg_user_id = p_tg;   -- не удаляем: иначе «Выйти» обнуляло бы предел отправок
   delete from public._tg_logins where tg_user_id = p_tg;
 $$;
 

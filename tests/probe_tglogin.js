@@ -102,7 +102,7 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   W.ask = 'start'; await p.click('#tgx-dlg .on'); await p.waitForTimeout(400);
   ok('бот ещё не может писать — просим разрешение в самом Telegram', await p.evaluate(() => __tg.some(x => x[0] === 'web_app_request_write_access') && /Разрешите боту/.test(document.getElementById('tgx-dlg').innerText)));
   W.ask = 'sent'; await p.evaluate(() => window.Telegram.WebView.receiveEvent('write_access_requested', { status: 'allowed' })); await p.waitForTimeout(500);
-  ok('разрешили — код отправлен, окно предупреждает: чужой код не вводить', await p.evaluate(() => /прислал другой человек — не вводите/.test(document.getElementById('tgx-dlg').innerText)));
+  ok('разрешили — код отправлен, окно предупреждает: чужой код не вводить', await p.evaluate(() => /прислал другой человек или другой бот — не вводите/.test(document.getElementById('tgx-dlg').innerText)));
   await p.close(); p = await open(); await p.waitForTimeout(900);
   ok('закрыли окно, чтобы прочитать код, и открыли снова — поле для кода на месте', await p.evaluate(() => !!document.getElementById('tgx-code')));
   await p.fill('#tgx-code', '111111'); await p.waitForTimeout(500);
@@ -131,6 +131,12 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   ok('связь есть, сессии нет — пропуск меняется на сессию, кабинет открыт без пароля', await on(p) && W.calls.slice(0, 2).join() === 'login+,verify:TH', W.calls);
   await p.evaluate(() => localStorage.setItem('tgx_uid', '888:u1:1')); await p.close(); W.calls.length = 0; W.state = 'none'; p = await open();
   ok('на устройстве осталась сессия другого Telegram — её не показываем, спрашиваем пароль', !await on(p) && W.calls[0] === 'login+', W.calls); await p.close();
+  W.state = 'ok'; W.calls.length = 0; p = await open();
+  ok('и к этому Telegram привязан вход — молча не меняем, а спрашиваем', !await on(p) && await p.evaluate(() => /Открыть другой кабинет/.test((document.getElementById('tgx-dlg') || {}).innerText || '')) && !W.calls.some(c => /^verify/.test(c)), W.calls);
+  await p.click('#tgx-dlg [data-n]'); await p.waitForTimeout(500);
+  ok('«Отмена» — форма входа, прежняя сессия на устройстве цела', !await on(p) && await p.evaluate(() => Object.keys(localStorage).some(k => /auth-token$/.test(k)) && localStorage.getItem('tgx_uid') === '888:u1:1')); await p.close();
+  p = await open(); await p.click('#tgx-dlg [data-y]'); await p.waitForTimeout(2500);
+  ok('согласились — открыт кабинет этого Telegram', await on(p) && await p.evaluate(() => localStorage.getItem('tgx_uid') === '777:u1:1')); await p.close();
   W.state = 'ok'; p = await open(); await p.close(); W.gone = 1; W.state = 'none'; p = await open();
   ok('связь сняли с другого устройства — этот Telegram снова спрашивает пароль', !await on(p), W.calls); await p.close(); W.gone = 0;
   W.state = 'ok'; p = await open(); await p.close(); W.calls.length = 0; const evil = '#tgWebAppData=' + encodeURIComponent(sign({ auth_date: at, user: user(666) }));
