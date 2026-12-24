@@ -1,12 +1,8 @@
-/* probe_mob — мобильное приложение агентства.
+/* probe_mob — нижняя панель телефона в кабинете агентства.
 
-   На телефоне агентский кабинет — это не «та же платформа, только уже», а
-   отдельное приложение из нескольких модулей. Финансов среди них нет: экран
-   построен на широких таблицах P&L, на узком экране он не читается, а цифры
-   оттуда — те, которые нельзя смотреть мельком.
-
-   Проверяем не CSS, а три вещи: чего нет в нижней панели, чего нет в «Ещё»
-   и куда уводит попытка открыть скрытый модуль. */
+   С 24.12.2026 на телефоне доступны все разделы, как на компьютере (решение владельца): внизу «Сегодня», Задачи, Проекты
+   и Календарь, остальные — в «Ещё», каждому по его правам. Раньше на телефоне было только пять разделов, без Финансов.
+   Сам экран «Сегодня», доска и окно задачи — probe_mbday. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -22,6 +18,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   /* Показываем агентский кабинет: мобильный слой строится по .app.on */
   await page.evaluate(() => {
     const ag = document.getElementById('app-ag');
+    window.tMe = () => ({ id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG', agencyModules: { finance: true } }); window.ME = window.tMe();
     if (ag) { document.querySelectorAll('.app').forEach(a => a.classList.remove('on')); ag.classList.add('on'); }
     window.dispatchEvent(new Event('resize'));
   });
@@ -35,11 +32,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     return { shown: !!bar && getComputedStyle(bar).display !== 'none', tabs };
   });
   ok('панель показана на узком экране', T.shown, T);
-  ok('в панели нет модуля «Финансы»',
-    !T.tabs.some(t => t.key === 'finance' || /Финанс/i.test(t.label)), T.tabs);
-  ok('проекты, дедлайны, расписание и KPI на месте',
-    ['projects', 'deadlines', 'calendar', 'kpi'].every(k => T.tabs.some(t => t.key === k)), T.tabs);
-  ok('Планёрка — первой вкладкой, всего вкладок пять', T.tabs.length === 5 && T.tabs[0].key === 'planner' && T.tabs[0].label === 'Планёрка', T.tabs);
+  ok('внизу Сегодня, Задачи, Проекты, Календарь и Ещё', T.tabs.map(t => t.label).join() === 'Сегодня,Задачи,Проекты,Календарь,Ещё', T.tabs);
 
   console.log('\n[B] лист «Ещё»');
   const M = await page.evaluate(() => {
@@ -55,26 +48,21 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const empty = body ? [...body.querySelectorAll('.m-more-grid')].filter(g => !g.children.length).length : 0;
     return { hasMore: !!btn, items, heads, grids, empty };
   });
-  if (M.hasMore) {
-    ok('в «Ещё» тоже нет финансов',
-      !M.items.some(x => x.key === 'finance' || /Финанс/i.test(x.label)), M.items.slice(0, 12));
-    ok('пустых групп без плиток не осталось', M.empty === 0, M);
-  } else {
-    ok('кнопки «Ещё» нет — все модули уместились в панель', true, M);
-    ok('пустых групп нет по построению', true, M);
-  }
+  ok('в «Ещё» все остальные 12 разделов: вместе с нижней панелью доступны все 15',
+    M.items.map(x => x.key).sort().join() === 'calc,content,cycles,deadlines,finance,integrations,kb,kpi,leaderboard,overview,team,tools', M.items);
 
-  console.log('\n[C] прямой заход в скрытый модуль');
+  console.log('\n[C] Финансы на телефоне');
   const R = await page.evaluate(async () => {
     if (typeof agNav !== 'function') return { skip: true };
-    agNav('finance');
+    mMoreToggle(false); agNav('finance');
     await new Promise(r => setTimeout(r, 700));
     const on = [...document.querySelectorAll('#app-ag .nav .nav-i')].filter(i => i.classList.contains('on'))
       .map(i => i.getAttribute('data-m'));
-    return { on };
+    return { on, head: document.getElementById('m-head-ag').textContent };
   });
-  ok('открыть «Финансы» с телефона не получается — уводит в проекты',
-    R.skip || (R.on.indexOf('finance') < 0 && R.on.indexOf('projects') >= 0), R);
+  ok('«Финансы» открываются и остаются открытыми, в шапке — название раздела', R.on.join() === 'finance' && R.head === 'Финансы', R);
+  const N = await page.evaluate(async () => { const o = window.agCanViewRaw; window.agCanViewRaw = m => m !== 'finance' && o(m); window.dispatchEvent(new Event('resize')); document.querySelector('.m-tab-more').click(); await new Promise(r => setTimeout(r, 200)); const l = [...document.querySelectorAll('.m-more-it')].map(x => x.dataset.m); window.agCanViewRaw = o; mMoreToggle(false); return l; });
+  ok('у кого нет доступа к финансам — плитки «Финансы» нет', N.length === 11 && N.indexOf('finance') < 0, N);
 
   console.log('\n[D] на широком экране финансы на месте');
   const W = await b.newPage({ viewport: { width: 1440, height: 900 } });
