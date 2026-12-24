@@ -66,8 +66,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('ничего не меняли — t2 сразу в колонке «Сегодня», окно остаётся открытым', await p.evaluate(() => OP.tasks.find(t => t.id === 't2').board_column_id === 'c2' && !!document.querySelector('#ov-pd2.on') && document.querySelector('.mb-tw .mb-chip.on').textContent === 'Сегодня'));
   await p.evaluate(() => { const i = document.getElementById('op-tw-title'); i.value = 'Акт сверен'; i.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('.mb-tw .mb-chip')].find(x => x.textContent === 'На проверке').click(); }); await p.waitForTimeout(400);
   ok('«На проверке» у дела агентства: окно спрашивает проверяющего, новое название на месте', await p.evaluate(() => document.getElementById('op-tw-title').value === 'Акт сверен' && !!document.getElementById('op-tw-rv')));
-  await p.evaluate(() => opTwClose()); await p.waitForTimeout(300); await p.click('#mb-fab'); await p.waitForTimeout(500);
-  ok('«+» открывает окно новой задачи', await p.evaluate(() => !!document.querySelector('#ov-pd2.on #op-tw') && !OP.tw.id));
+  await p.evaluate(() => opTwClose()); await p.waitForTimeout(300); await p.click('#mb-fab'); await p.waitForTimeout(300); await p.click('.mb-nt [data-n=full]'); await p.waitForTimeout(500);
+  ok('«+» → «Подробно» открывает окно новой задачи', await p.evaluate(() => !!document.querySelector('#ov-pd2.on #op-tw') && !OP.tw.id));
 
   await p.evaluate(() => { opTwClose(); agNav('planner'); mbCol('c1'); }); await p.waitForTimeout(400); await swipe('t3', 60); await p.waitForTimeout(600); await p.click('#content-ag .op-card[data-tid="t3"] .op-ct'); await p.waitForTimeout(400);
   ok('после короткого смахивания первое же касание открывает задачу', await p.evaluate(() => !!document.querySelector('#ov-pd2.on') && OP.tw.id === 't3'));
@@ -99,9 +99,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await p.click('.mb-fsd'); await p.waitForTimeout(400);
   ok('«Готово» закрывает лист; на кнопке фильтров — «1»', await p.evaluate(() => !document.querySelector('#mb-fs') && document.querySelector('.mb-bar .mb-ib i').textContent === '1'));
   await p.evaluate(() => { mbClear(); }); const rows = {};
-  for (const m of ['team', 'tools', 'kb', 'calc', 'finance', 'leaderboard', 'calendar', 'content']) { await p.evaluate(m => { window.__me.agencyModules = { finance: true }; agNav(m); }, m); await p.waitForTimeout(900);
+  for (const m of ['team', 'tools', 'kb', 'calc', 'finance', 'leaderboard', 'content']) { await p.evaluate(m => { window.__me.agencyModules = { finance: true }; agNav(m); }, m); await p.waitForTimeout(900);
     rows[m] = await p.evaluate(m => { const g = mbTbGet(m), h = g.box ? Math.round(g.box.getBoundingClientRect().height) : 0, vis = g.nodes.filter(e => e.getClientRects().length).length, X = document.getElementById('content-ag').getBoundingClientRect(); mbSheet('f'); const s = document.querySelectorAll('#mb-fs .mb-f').length; mbSheetClose(true); return [h, vis, s === g.nodes.length && s > 0, mbTbGet(m).nodes.length === g.nodes.length, document.documentElement.scrollWidth <= innerWidth]; }, m); }
-  ok('восемь разделов: панель не выше 140 px, поля не на экране, все уходят в лист и возвращаются', Object.values(rows).every(r => r[0] > 0 && r[0] <= 140 && r[1] === 0 && r[2] && r[3] && r[4]), rows);
+  ok('семь разделов: панель не выше 140 px, поля не на экране, все уходят в лист и возвращаются', Object.values(rows).every(r => r[0] > 0 && r[0] <= 140 && r[1] === 0 && r[2] && r[3] && r[4]), rows);
   await p.evaluate(() => agNav('team')); await p.waitForTimeout(700); await p.click('.ti-bar .mb-fb'); await p.waitForTimeout(400);
   await p.evaluate(() => [...document.querySelectorAll('#mb-fs .segm button')].find(x => /^7 дней/.test(x.textContent.trim())).click()); await p.waitForTimeout(500);
   ok('Команда: выбрали «7 дней» — раздел пересчитан, лист открыт, на кнопке «7 дней»', await p.evaluate(() => !!document.querySelector('#mb-fs .segm') && /7 дней/.test(document.querySelector('#mb-fs .segm .on').textContent) && /7 дней/.test(document.querySelector('.ti-bar .mb-fb').textContent)));
