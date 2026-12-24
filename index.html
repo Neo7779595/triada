@@ -49230,7 +49230,7 @@ function taskRunSec(t, now){
   return Math.min(s, Number(t.timer_plan_sec)>0 ? Number(t.timer_plan_sec) : TASK_SEG_CAP_SEC);
 }
 /* Запись журнала: секунды работы. Перерыв — 0; не больше 16 ч, как и отрезок таймера: летом 2026-го, до потолка,
-   в журнал легли записи на 21–45 часов, и «Циклы» их уже резали, а «Финансы» и «Команда» — нет */
+   в журнал легли записи на 21–45 часов, и «Циклы» их уже резали, а часы проекта, «Команда» и статистика — нет */
 function logSec(l){ return !l||(l.kind&&l.kind!=='work')?0:Math.min(_cycFinite(l.seconds),TASK_SEG_CAP_SEC); }
 function logWorkSec(rows){ return (rows||[]).reduce((s,l)=>s+logSec(l),0); }
 function _cycRunSec(startedAt, now){
@@ -53504,7 +53504,7 @@ function fn2Team(ops, logs, P, today){
   const paidNext = pay(N.from, N.to), open = N.to >= t, paidThis = open ? pay(P.from, P.to) : {};
   const hrs = {};
   (logs||[]).forEach(l => { if(!l || l.member_id==null || l.project_id==null || (l.kind && l.kind!=='work')) return;   // перерыв на проект не тратится
-    const d = _fn2LogDay(l), sec = Math.round(logSec(l)); if(d<P.from || d>P.to || !sec) return;
+    const d = _fn2LogDay(l), sec = Math.max(0, Math.round(Number(l.seconds)||0)); if(d<P.from || d>P.to || !sec) return;
     const m = String(l.member_id), pj = String(l.project_id); (hrs[m] || (hrs[m] = {}))[pj] = ((hrs[m]||{})[pj]||0) + sec; });
   const people = {}; [hrs, paidNext, paidThis].forEach(o => Object.keys(o).forEach(k => { people[k] = 1; }));
   const byProject = {}, noPay = [], unallocWho = []; let unalloc = 0, est = false;
