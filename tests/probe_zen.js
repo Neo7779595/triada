@@ -56,7 +56,8 @@ const setup = () => {
     window._cntPause = 1; renderPd();
     const v = document.querySelector('.pk-strip .pk-mx .v').textContent;
     PROJECTS[0]._tasks[1].timer_started = null; renderPd(); window._cntPause = 0;
-    const sinceMidnight = Math.round((Date.now() - y.getTime()) / 1000);
+    /* отрезок таймера — не длиннее 16 ч: от вчерашних 21:00 он кончается сегодня в 13:00, после этого «сегодня» не растёт */
+    const sinceMidnight = Math.min(Math.round((Date.now() - y.getTime()) / 1000), 13 * 3600);
     const expect = 3720 + sinceMidnight;                 // журнал + сегодняшняя часть таймера
     const wrong = 3720 + sinceMidnight + 3 * 3600;       // если бы вчерашние часы посчитались
     const fmt = s => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -64,7 +65,7 @@ const setup = () => {
     return { v, expect: fmt(expect), wrong: fmt(wrong) };
   });
   console.log('    вчерашний таймер: ' + JSON.stringify(live));
-  ok('в «сегодня» — только часть после полуночи', live.v === live.expect, live);
+  ok('в «сегодня» — только часть после полуночи, и отрезок не длиннее 16 часов', live.v === live.expect, live);
   ok('вчерашние часы не приплюсовались', live.v !== live.wrong, live);
 
   console.log('\n[B] кнопки режима');
