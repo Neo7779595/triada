@@ -20,7 +20,7 @@
 | `tg-cron` | нет | pg_cron, заголовок `x-cron-secret` (сверка за постоянное время); tg-staff зовёт ключом service_role |
 | `tg-planner` | нет | pg_cron, заголовок `x-cron-secret` |
 | `mini` | нет | мини-приложение; публикация — ключ `PUBLISH_KEY` |
-| `tg-login` | нет | кабинет внутри Telegram: подпись Telegram (`initData`, не старше часа, `core.mjs`); запомнить вход — ещё и токен входа; кнопка меню бота — заголовок `x-fn-secret`, секрет `fn:tg-login` в Vault |
+| `tg-login` | нет | кабинет внутри Telegram: подпись Telegram (`initData`; для входа — не старше 10 минут, `core.mjs`); запомнить вход — ещё токен входа с паролем не старше 15 минут и код, который бот прислал в этот Telegram; кнопка меню бота — заголовок `x-fn-secret`, секрет `fn:tg-login` в Vault |
 | `html-upload` | нет | загрузка мини-приложения — ключ `PUBLISH_KEY` |
 | `bot-config` | нет | настройка меню бота — ключ `PUBLISH_KEY` |
 | `booking-notify` | нет | триггер брони; заголовок `x-fn-secret`, секрет `fn:booking-notify` в Vault, сверяет `fn_secret_ok` |

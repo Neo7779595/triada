@@ -19676,7 +19676,8 @@ body.ag-cl .px-ov-ctx-mm .mm-i b,body.ag-cl .px-ov-ctx-mm{font-size:11.5px} @med
   body:has(.ov.on) #mb-fab,body:has(.ov[style*="flex"]) #mb-fab,body:has(.kpi3-scrim) #mb-fab,body:has(.ntf-panel.on) #mb-fab,body:has(.kt-pan.on) #mb-fab,body.m-lock #mb-fab,body.kb-open #mb-fab{display:none !important}
 }
 /* ═══ конец мобильного кабинета ═══ */
-.lg-tg{margin:0 0 14px;padding:12px 14px;border-radius:var(--r-md);background:var(--accent-dim);color:var(--txt);font-size:14px;line-height:1.45;text-align:center} .lg-tg[hidden]{display:none}
+.lg-tg{margin:14px 0;padding:12px 14px;border-radius:var(--r-md);background:var(--accent-dim);color:var(--txt);font-size:14px;line-height:1.45;text-align:center} .lg-tg[hidden]{display:none}
+#tgw-dlg{position:fixed;inset:0;z-index:950;display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));background:rgb(var(--scrim-rgb, 5 6 8) / calc(.62 * var(--scrim-k, 1)))} .tgw-p{width:100%;max-width:440px;box-sizing:border-box;padding:22px 20px;border-radius:var(--r-lg);background:var(--bg-1);border:1px solid var(--line-2);color:var(--txt);display:flex;flex-direction:column;gap:12px;outline:none} body.ag-cl .tgw-p{background:var(--clm-solid)} .tgw-p h2{margin:0;font-size:20px;font-weight:700;line-height:1.25} .tgw-p p{margin:0;font-size:15px;line-height:1.5;color:var(--txt-2)} .tgw-p input{height:54px;border:1.5px solid var(--accent);border-radius:var(--r-md);background:var(--bg-2);color:var(--txt);font:600 24px/1 var(--font);letter-spacing:.24em;text-align:center;outline:none} .tgw-p input::placeholder{font-size:16px;letter-spacing:0;font-weight:500;color:var(--txt-3)} .tgw-p em{font-style:normal;font-size:14px;color:var(--neg)} .tgw-p em:empty{display:none} .tgw-p button{min-height:50px;border:0;border-radius:var(--r-md);background:none;color:var(--txt-2);font:600 16px/1 var(--font);cursor:pointer} .tgw-p button.on{background:var(--accent);color:var(--accent-ink)}
 .tgw-box{margin-top:12px} .tgw-h{font-weight:600;font-size:14px;margin-bottom:8px;color:var(--txt)} #tgw-list>span{font-size:13px;line-height:1.5;color:var(--txt-2)} .tgw-r{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0} .tgw-r b,.tgw-r small{display:block} .tgw-r b{font-size:14px;font-weight:600;color:var(--txt);overflow-wrap:anywhere} .tgw-r small{font-size:12px;color:var(--txt-3)}
 /* телефон: та же парящая панель вкладок и мягкая шапка, что у клиента; размеры подписей — под узкие плитки */
 @media(max-width:768px){
@@ -81592,6 +81593,7 @@ window.tLogin = async () => {
   if(typeof bootShow==='function') bootShow('Открываем кабинет','Проверяем логин и пароль');
   // ⬤ Чистим сессию перед логином — фикс интермиттент "Invalid login credentials",
   //   когда старый истёкший/битый токен в localStorage конфликтует с новым sign-in.
+  if(TGW.leave) await TGW.leave;                                                       // «Выйти» ещё не дошло — не дать ему погасить новый вход
   try{ await SB.auth.signOut({ scope: 'local' }); }catch(_e){}
   const tryLogin = async () => await SB.auth.signInWithPassword({ email, password: pass });
   try{
@@ -81603,11 +81605,11 @@ window.tLogin = async () => {
     }
     if (error){ _fail('Вход не удался: ' + error.message); return; }
     await routeByProfile(data && data.user, { boot:true });                           // user уже в ответе — без лишнего запроса getUser
-    _btnBack(); tgwLink(data && data.session);
+    _btnBack(); tgwOffer(data && data.session);
   }catch(e){ _fail('Вход не удался: '+(e.message||e)); }
 };
 window.tLogout = async () => {
-  try{ window.ME = null; }catch(_e){} if (SB){ await tgwForget(); await SB.auth.signOut(); } };
+  try{ window.ME = null; }catch(_e){} if (SB){ TGW.leave=(async()=>{ await tgwForget(); await SB.auth.signOut(); })(); try{ await TGW.leave; }finally{ TGW.leave=null; } } };
 
 window.tProvisionAgency = async (a) => {
   try { await SB.functions.invoke('provision-agency', { body:{
@@ -85063,23 +85065,25 @@ function clmReportTo(i){
 
 /* ═══ Telegram ═══
    detroyd.com внутри Telegram (кнопка «Кабинет» в боте). Кто открыл — подтверждает подпись Telegram, её проверяет функция
-   tg-login; здесь только пронести её туда. Пароль человек вводит один раз: после входа этот Telegram запоминается за ним,
-   дальше кабинет открывается сам. «Выйти» внутри Telegram снимает и это. Чужой скрипт Telegram не подключаем: события
+   tg-login; здесь только пронести её туда. Пароль человек вводит один раз и подтверждает кодом, который бот прислал в этот
+   же Telegram (подпись одна не доказывает, что за экраном её хозяин), дальше кабинет открывается сам. «Выйти» снимает и это. Чужой скрипт Telegram не подключаем: события
    окну шлём сами (tgwPost) — их протокол открыт, а лишний код с чужого адреса кабинету ни к чему. */
-const TGW={on:false,data:'',uid:'',back:null,t:0};
-const TGW_KEY='tgw_uid';                                   /* чей Telegram держит сохранённую сессию на этом устройстве */
+const TGW={on:false,data:'',uid:'',back:null,t:0,leave:null,el:null};
+const TGW_KEY='tgw_uid';                                   /* чья сессия сохранена на этом устройстве: «Telegram:профиль:запомнен» */
+const TGW_WEB='https://web.telegram.org';
+function tgwBridge(){ try{ return !!(window.TelegramWebviewProxy&&window.TelegramWebviewProxy.postEvent)||!!(window.external&&'notify' in window.external)||(window.parent!==window&&new URL(document.referrer||'about:blank').origin===TGW_WEB); }catch(_){ return false; } }   /* мы правда внутри Telegram, а не по ссылке в браузере */
 function tgwPost(type,data){ const d=data||{}; try{
     if(window.TelegramWebviewProxy&&window.TelegramWebviewProxy.postEvent) window.TelegramWebviewProxy.postEvent(type,JSON.stringify(d));
     else if(window.external&&'notify' in window.external) window.external.notify(JSON.stringify({eventType:type,eventData:d}));
-    else if(window.parent!==window) window.parent.postMessage(JSON.stringify({eventType:type,eventData:d}),'https://web.telegram.org');
+    else if(window.parent!==window) window.parent.postMessage(JSON.stringify({eventType:type,eventData:d}),TGW_WEB);
   }catch(_){} }
-function tgwStart(){ let d=''; try{ const h=String(location.hash||'').replace(/^#/,''); d=/(^|&)tgWebAppData=/.test(h)?new URLSearchParams(h).get('tgWebAppData')||'':'';
-    if(d){ sessionStorage.setItem('tgw',d); history.replaceState(history.state,'',location.pathname+location.search); } else d=sessionStorage.getItem('tgw')||''; }catch(_){}   /* подпись в адресе не оставляем: адрес копируют и пересылают */
+function tgwStart(){ let d=''; try{ const h=String(location.hash||'').replace(/^#/,''); const l=/(^|&)tgWebAppData=/.test(h)?new URLSearchParams(h).getAll('tgWebAppData'):[]; d=l.length===1&&tgwBridge()?l[0]:'';   /* два поля — адрес подделан */
+    if(l.length){ if(d) sessionStorage.setItem('tgw',d); else sessionStorage.removeItem('tgw'); history.replaceState(history.state,'',location.pathname+location.search); } else d=tgwBridge()?sessionStorage.getItem('tgw')||'':''; }catch(_){}   /* подпись в адресе не оставляем: адрес копируют и пересылают */
   let u=null; try{ u=JSON.parse(new URLSearchParams(d).get('user')||'null'); }catch(_){} if(!u||!/^\d{1,20}$/.test(String(u.id))) return;
   TGW.on=true; TGW.data=d; TGW.uid=String(u.id); document.documentElement.classList.add('in-tg');
-  const got=(type)=>{ if(type==='back_button_pressed') tgwBack(); };
+  const got=(type,d)=>{ if(type==='back_button_pressed') tgwBack(); else if(type==='write_access_requested'&&TGW.el){ let v=d; try{ if(typeof v==='string') v=JSON.parse(v); }catch(_){} if(v&&v.status==='allowed') tgwAsk(); } };
   window.Telegram=window.Telegram||{}; window.Telegram.WebView={receiveEvent:got}; window.TelegramGameProxy={receiveEvent:got}; window.TelegramGameProxy_receiveEvent=got;
-  window.addEventListener('message',e=>{ if(e.source!==window.parent||e.origin!=='https://web.telegram.org') return; try{ got(JSON.parse(e.data).eventType); }catch(_){} });
+  window.addEventListener('message',e=>{ if(e.source!==window.parent||e.origin!==TGW_WEB) return; try{ const m=JSON.parse(e.data); got(m.eventType,m.eventData); }catch(_){} });
   tgwPost('web_app_ready'); tgwPost('web_app_expand'); tgwPost('web_app_setup_swipe_behavior',{allow_vertical_swipe:false});   /* прокрутка списка не сворачивает окно */
   tgwColor(); document.addEventListener('themechange',tgwColor);
   document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closest('a[target=_blank][href]'); if(a&&tgwOpen(a.href)) e.preventDefault(); tgwSoon(); });
@@ -85091,31 +85095,55 @@ function tgwColor(){ const c=document.createElement('canvas').getContext('2d'); 
   tgwPost('web_app_set_header_color',{color:v}); tgwPost('web_app_set_background_color',{color:v}); }
 /* «Назад» в шапке Telegram: закрывает верхнее окно, из раздела возвращает на «Сегодня» */
 const tgwTop=()=>[...document.querySelectorAll('.ov.on')].pop()||null;
-function tgwCan(){ return !!MB.sheet||!!tgwTop()||!!document.querySelector('#m-more.on')||(mbPhone()&&!mbOn()&&agCanView('planner')&&document.getElementById('app-ag').classList.contains('on')); }
-function tgwBack(){ const o=tgwTop(); if(MB.sheet) mbSheetClose(); else if(document.querySelector('#m-more.on')&&!o) mMoreToggle(false);
+function tgwCan(){ return !!TGW.el||!!MB.sheet||!!tgwTop()||!!document.querySelector('#m-more.on')||(mbPhone()&&!mbOn()&&agCanView('planner')&&document.getElementById('app-ag').classList.contains('on')); }
+function tgwBack(){ const o=tgwTop(); if(TGW.el) tgwDlgClose(); else if(MB.sheet) mbSheetClose(); else if(document.querySelector('#m-more.on')&&!o) mMoreToggle(false);
   else if(o&&o.id==='ov-proj') closeProject(); else if(o) document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); else if(mbPhone()&&!mbOn()) mbToday(true); tgwSoon(); }
 function tgwSync(){ const v=tgwCan(); if(v!==TGW.back){ TGW.back=v; tgwPost('web_app_setup_back_button',{is_visible:v}); } }
 function tgwSoon(){ clearTimeout(TGW.t); TGW.t=setTimeout(tgwSync,350); }
 /* разговор с функцией входа; не ответила за 10 секунд — обычный вход по паролю */
-async function tgwCall(action,token){ const c=new AbortController(), t=setTimeout(()=>c.abort(),10000);
-  try{ const r=await fetch(window.SUPA_URL+'/functions/v1/tg-login',{method:'POST',signal:c.signal,headers:Object.assign({'Content-Type':'application/json',apikey:window.SUPA_KEY},token?{Authorization:'Bearer '+token}:{}),body:JSON.stringify({action,initData:TGW.data})}); return await r.json(); }
+async function tgwCall(action,token,code){ const c=new AbortController(), t=setTimeout(()=>c.abort(),10000);
+  try{ const r=await fetch(window.SUPA_URL+'/functions/v1/tg-login',{method:'POST',signal:c.signal,headers:Object.assign({'Content-Type':'application/json',apikey:window.SUPA_KEY},token?{Authorization:'Bearer '+token}:{}),body:JSON.stringify({action,initData:TGW.data,code})}); return await r.json(); }
   catch(_){ return {error:'net'}; } finally{ clearTimeout(t); } }
 function tgwNote(t){ const e=document.getElementById('lg-tg'); if(e){ e.textContent=t; e.hidden=!t; } }
-/* открыли страницу в Telegram: сессия — только того, чей это Telegram; нет её — входим по подписи */
-async function tgwEnter(ses){ const st=k=>{ try{ return localStorage.getItem(k)||''; }catch(_){ return ''; } };
-  if(ses&&st(TGW_KEY)===TGW.uid) return ses.user; if(ses) try{ await window.SB.auth.signOut({scope:'local'}); }catch(_){}
-  const r=await tgwCall('login'); if(r.state==='ok'&&r.token_hash){ const {data,error}=await window.SB.auth.verifyOtp({token_hash:r.token_hash,type:'magiclink'}); if(!error&&data&&data.user){ tgwMine(true); return data.user; } }
-  tgwNote(r.state==='password'?'Пароль изменился — войдите с новым, и Telegram снова запомнит вход.':r.state==='none'?'Войдите один раз — дальше Telegram будет открывать кабинет сам.':'Автоматический вход сейчас не сработал — войдите по паролю.'); return null; }
-function tgwMine(on){ try{ if(on) localStorage.setItem(TGW_KEY,TGW.uid); else localStorage.removeItem(TGW_KEY); }catch(_){} }
-/* вошли по паролю внутри Telegram — запоминаем */
-async function tgwLink(ses){ if(!TGW.on||!ses||!ses.access_token) return; const r=await tgwCall('link',ses.access_token); if(r.state!=='ok') return; tgwMine(true); tgwNote(''); toast('Telegram запомнил вход: дальше кабинет откроется сам'); }
-/* «Выйти» внутри Telegram: иначе следующий запуск вошёл бы снова */
-async function tgwForget(){ if(!TGW.on) return; tgwMine(false); try{ await Promise.race([window.SB.from('_tg_logins').delete().eq('tg_user_id',TGW.uid),new Promise(r=>setTimeout(r,2500))]); }catch(_){} }
+function tgwKey(uid,linked){ try{ if(uid) localStorage.setItem(TGW_KEY,[TGW.uid,uid,linked?1:0].join(':')); else localStorage.removeItem(TGW_KEY); }catch(_){} }
+function tgwKeyGet(){ try{ const a=String(localStorage.getItem(TGW_KEY)||'').split(':'); return a[0]===TGW.uid?{uid:a[1],linked:a[2]==='1'}:null; }catch(_){ return null; } }
+/* открыли страницу в Telegram: сохранённая сессия годится, только если её держит этот же Telegram, а связь не сняли с другого
+   устройства; иначе входим по подписи */
+async function tgwEnter(ses){ const S=window.SB, k=tgwKeyGet(), u=ses&&ses.user;
+  if(u&&u.email===_DEMO_EMAIL) return u;
+  if(u&&k&&k.uid===u.id){ if(!k.linked) return u; try{ const {data,error}=await S.from('_tg_logins').select('tg_user_id').eq('tg_user_id',TGW.uid); if(error||data.length) return u; }catch(_){ return u; } }
+  for(let i=0;i<2;i++){ const r=await tgwCall('login');
+    if(r.state==='ok'&&r.token_hash){ const {data,error}=await S.auth.verifyOtp({token_hash:r.token_hash,type:'magiclink'}); if(!error&&data&&data.user){ tgwKey(data.user.id,true); return data.user; } if(i===0) continue; }   /* пропуск перебил второй запуск — ещё раз */
+    tgwNote(r.state==='password'?'Пароль изменился — войдите с новым.':r.state==='none'?'Войдите один раз — дальше Telegram будет открывать кабинет сам.':'Автоматический вход сейчас не сработал — войдите по паролю.'); break; }
+  tgwKey(''); if(u) try{ await S.auth.signOut({scope:'local'}); }catch(_){} return null; }
+/* вошли по паролю внутри Telegram — предлагаем запомнить */
+function tgwOffer(ses){ if(!TGW.on||!ses||!ses.user) return; tgwNote(''); tgwKey(ses.user.id,false); if(ses.user.email===_DEMO_EMAIL||(window.ME&&window.ME.role==='superadmin')) return;
+  tgwDlgClose(); const e=document.createElement('div'); e.id='tgw-dlg'; e.innerHTML='<div class="tgw-p" role="dialog" aria-modal="true" aria-label="Вход через Telegram" tabindex="-1"></div>'; document.body.appendChild(e); TGW.el=e;
+  tgwDlg('<h2>Открывать кабинет без пароля?</h2><p>Бот пришлёт в этот Telegram код — введите его, и дальше кабинет будет открываться сам. Отключить можно в профиле или кнопкой «Выйти».</p><button type="button" class="on" onclick="tgwAsk()">Получить код</button><button type="button" onclick="tgwDlgClose()">Не сейчас</button>'); }
+function tgwDlg(h){ const p=TGW.el&&TGW.el.firstChild; if(!p) return; p.innerHTML=h; const i=p.querySelector('input'); (i||p).focus({preventScroll:true}); }
+function tgwDlgClose(){ if(TGW.el) TGW.el.remove(); TGW.el=null; tgwSoon(); }
+async function tgwTok(){ try{ return (await window.SB.auth.getSession()).data.session.access_token; }catch(_){ return ''; } }
+async function tgwAsk(){ const el=TGW.el; if(!el||el._b) return; el._b=1; const r=await tgwCall('ask',await tgwTok()); el._b=0; if(TGW.el!==el) return;
+  const no='<button type="button" onclick="tgwDlgClose()">Не сейчас</button>';
+  if(r.state==='sent') tgwDlg('<h2>Введите код</h2><p>Он пришёл в чат с ботом в этом Telegram. Если код вам прислал другой человек — не вводите: так открывают доступ к своему кабинету чужим.</p><input id="tgw-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 цифр" aria-label="Код из Telegram" oninput="if(this.value.replace(/\\D/g,\'\').length===6) tgwLink()"><em id="tgw-err" role="alert"></em><button type="button" class="on" onclick="tgwLink()">Готово</button>'+no);
+  else if(r.state==='start'){ tgwPost('web_app_request_write_access'); tgwDlg('<h2>Разрешите боту написать вам</h2><p>Код приходит сообщением, а бот пока не может вам писать. Разрешите в окне Telegram или нажмите «Запустить» в чате с ботом.</p><button type="button" class="on" onclick="tgwAsk()">Прислать код</button>'+no); }
+  else tgwDlg('<h2>'+(r.state==='wait'?'Код уже отправляли несколько раз':r.error==='password'?'Нужно войти заново':'Не получилось')+'</h2><p>'+(r.state==='wait'?'Подождите десять минут и войдите ещё раз.':r.error==='password'?'После пароля прошло больше 15 минут. Выйдите и войдите ещё раз — тогда можно будет запомнить вход.':'Кабинет работает как обычно. Предложим запомнить вход в следующий раз, когда вы введёте пароль.')+'</p><button type="button" class="on" onclick="tgwDlgClose()">Понятно</button>'); }
+async function tgwLink(){ const el=TGW.el, i=document.getElementById('tgw-code'); if(!el||!i||el._b) return; const v=i.value.replace(/\D/g,''), er=t=>{ const e=document.getElementById('tgw-err'); if(e) e.textContent=t; }; if(v.length!==6){ er('В коде шесть цифр'); return; }
+  el._b=1; const t=await tgwTok(), r=await tgwCall('link',t,v); el._b=0; if(TGW.el!==el) return;
+  if(r.state==='ok'){ tgwKey(((window.tMe&&window.tMe())||{}).id,true); tgwDlgClose(); toast('Готово: дальше кабинет откроется без пароля'); return; }
+  if(r.state==='code'){ i.value=''; i.focus(); er('Код не подошёл — проверьте цифры'); return; } er(r.state==='expired'?'Код больше не действует — войдите ещё раз и получите новый':'Не получилось — попробуйте ещё раз'); }
+/* «Выйти» внутри Telegram: иначе следующий запуск вошёл бы снова. Снимает функция — по подписи, даже если сессия уже отозвана */
+async function tgwForget(){ if(!TGW.on) return; tgwDlgClose(); tgwKey(''); try{ sessionStorage.removeItem('tgw'); }catch(_){}
+  let ok=(await tgwCall('forget')).state==='ok'; if(!ok) try{ const {error}=await window.SB.from('_tg_logins').delete().eq('tg_user_id',TGW.uid); ok=!error; }catch(_){}
+  if(!ok) toast('Вы вышли, но Telegram пока помнит вход. Отключите его в профиле: раздел «Telegram»'); }
 /* профиль: какие Telegram открывают этот кабинет */
 async function tgwList(){ const e=document.getElementById('tgw-list'); if(!e||!window.SB) return; let l=null; try{ const {data,error}=await window.SB.from('_tg_logins').select('tg_user_id,tg_name,last_at').order('created_at'); if(!error) l=data||[]; }catch(_){}
   if(!e.isConnected) return; e.innerHTML=!l?'<span>Не удалось загрузить</span>':l.length?l.map(x=>'<div class="tgw-r"><span><b>'+escH(x.tg_name||'Telegram')+'</b><small>последний вход '+escH(new Date(x.last_at).toLocaleDateString('ru',{day:'numeric',month:'long'}))+'</small></span><button type="button" class="pm2-tg-act off" onclick="tgwDrop(\''+_ddJ(String(x.tg_user_id))+'\')">Отключить</button></div>').join('')
-    :'<span>Пока ни один. Откройте кабинет кнопкой в боте и войдите по паролю — дальше он будет открываться сам.</span>'; }
-async function tgwDrop(id){ const {data,error}=await window.SB.from('_tg_logins').delete().eq('tg_user_id',id).select('tg_user_id'); if(error||!data||!data.length){ toast('Не удалось отключить — попробуйте ещё раз'); return; } if(TGW.uid===id) tgwMine(false); toast('Отключено: этот Telegram снова спросит пароль'); tgwList(); }
+    :'<span>Пока ни один. Откройте кабинет кнопкой в боте, войдите по паролю и введите код — дальше он будет открываться сам.</span>'; }
+async function tgwDrop(id){ const {data,error}=await window.SB.from('_tg_logins').delete().eq('tg_user_id',id).select('tg_user_id'); if(error||!data||!data.length){ toast('Не удалось отключить — попробуйте ещё раз'); return; }
+  if(TGW.uid===id) tgwKey(((window.tMe&&window.tMe())||{}).id,false);
+  let out=true; try{ out=!(await window.SB.auth.signOut({scope:'others'})).error; }catch(_){ out=false; }   /* потерянный телефон: закрываем и уже открытые кабинеты */
+  toast(out?'Отключено. На остальных устройствах кабинет закроется в течение часа':'Отключено, но открытые кабинеты закрыть не удалось — смените пароль, если телефон потерян'); tgwList(); }
 tgwStart();
 
 /* ═══ Мобильный кабинет ═══

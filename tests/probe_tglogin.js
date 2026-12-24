@@ -4,9 +4,9 @@
        (HMAC-SHA256: ключ = HMAC("WebAppData", токен), строка — поля по алфавиту), выдуманным токеном.
    [B] кнопки «Открыть …» в уведомлениях: tg-staff (cards.ts), Планёрка (card.mjs), кнопка меню бота.
    [C] кабинет живьём: подменяется только сеть (ответы Supabase и функции tg-login). На бумаге:
-       первый запуск — «none» → форма входа с подсказкой; пароль → запрос «link» с токеном входа; следующий запуск — «ok» →
+       первый запуск — «none» → форма входа с подсказкой; пароль → окно с кодом из бота (ask, link — с токеном входа); следующий запуск — «ok» →
        одноразовый пропуск меняется на сессию, кабинет открыт без пароля; чужая сессия на том же устройстве не показывается;
-       «Выйти» удаляет связь этого Telegram; подпись из адреса убрана сразу; ссылка ?op= открывает дело агентства. */
+       «Выйти» снимает связь этого Telegram через функцию, по подписи; ссылка с чужой подписью в обычном браузере и два поля подписи в адресе — ничего не делают; подпись из адреса убрана сразу; ссылка ?op= открывает дело агентства. */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { pathToFileURL } = require('url');
@@ -27,14 +27,16 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   const no = async (n, d, t = TOKEN) => ok(n, await M.verify(d, t, now) === null);
   await no('подменили номер — отказ', good.replace('777', '778'));
   await no('подписано токеном другого бота — отказ', sign({ auth_date: at, user: user(777) }, '1:чужой'));
-  await no('подписи больше часа — отказ', sign({ auth_date: String(now / 1000 - 3601), user: user(777) }));
+  await no('войти подписью старше 10 минут нельзя', sign({ auth_date: String(now / 1000 - 601), user: user(777) }));
+  ok('запомнить — до часа, пока набирают пароль; забыть — до суток', M.AGE.link === 3600 && M.AGE.forget === 86400 && (await M.verify(sign({ auth_date: String(now / 1000 - 3599), user: user(777) }), TOKEN, now, M.AGE.link) || {}).id === '777');
   await no('подпись из будущего — отказ', sign({ auth_date: String(now / 1000 + 400), user: user(777) }));
   await no('без даты — отказ', sign({ user: user(777) }));
   await no('бот вместо человека — отказ', sign({ auth_date: at, user: user(777, { is_bot: true }) }));
   await no('повтор поля — отказ', good + '&user=' + encodeURIComponent(user(778)));
   await no('без токена бота не пускаем никого', good, '');
-  const log = [], deps = { token: TOKEN, now: () => now, take: async id => { log.push('take' + id); return id === '777' ? { state: 'ok', email: 'o@t' } : id === '5' ? { state: 'password' } : { state: 'none' }; },
-    ticket: async e => 'T:' + e, user: async j => j === 'J' ? 'u1' : null, link: async (u, t) => { log.push('link' + u + t); return u === 'u1' ? 'ok' : 'denied'; }, menu: async c => { log.push('menu' + c); return true; }, secretOk: async s => s === 'S' };
+  const J = (sec, m = 'password') => ['{}', JSON.stringify({ amr: [{ method: m, timestamp: now / 1000 - sec }] }), 's'].map(x => Buffer.from(x).toString('base64url')).join('.'), S64 = 's'.repeat(64);
+  const log = [], deps = { token: TOKEN, now: () => now, take: async id => { log.push('take' + id); return id === '777' ? { state: 'ok', email: 'o@t' } : id === '5' ? { state: 'password' } : { state: 'none' }; }, forget: async id => { log.push('forget' + id); }, code: () => '012345', say: async (c, t) => { log.push('say' + c); deps.said = t; return !deps.mute; },
+    ticket: async e => 'T:' + e, user: async j => j ? 'u1' : null, ask: async (u, t, c) => { log.push('ask' + u + t + c); return 'ok'; }, link: async (u, t, n, c) => { log.push('link' + u + t); return c === '012345' ? 'ok' : 'code'; }, menu: async c => { log.push('menu' + c); return true; }, secretOk: async s => { log.push('secret'); return s === S64; } };
   const H = (r) => M.handle(r, deps);
   let r = await H({ action: 'login', initData: good });
   ok('связь есть — одноразовый пропуск; адрес учётной записи наружу не уходит', r.status === 200 && r.body.token_hash === 'T:o@t' && Object.keys(r.body).join() === 'state,token_hash');
@@ -43,11 +45,18 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   ok('пароль сменили — «password»', (await H({ action: 'login', initData: sign({ auth_date: at, user: user(5) }) })).body.state === 'password');
   log.length = 0; r = await H({ action: 'login', initData: 'user=1' });
   ok('без подписи база даже не спрашивается', r.status === 401 && !log.length, log);
-  ok('запомнить без входа по паролю нельзя', (await H({ action: 'link', initData: good, jwt: '' })).status === 401 && !log.length, log);
-  r = await H({ action: 'link', initData: good, jwt: 'J' });
-  ok('вошёл по паролю — запомнили за ним и поставили ему кнопку «Кабинет»', r.body.state === 'ok' && log.join() === 'linku1777,menu777', log);
-  log.length = 0;
-  ok('кнопку меню для всех ставит только служба', (await H({ action: 'menu', secret: 'x' })).status === 403 && !log.length && (await H({ action: 'menu', secret: 'S' })).body.ok && log.join() === 'menunull', log);
+  ok('без входа ни код, ни запоминание', (await H({ action: 'ask', initData: good, jwt: '' })).status === 401 && (await H({ action: 'link', initData: good, jwt: '' })).status === 401 && !log.length, log);
+  ok('украденная сессия Telegram не привяжет: пароль давно (16 минут) или вход был по пропуску', (await H({ action: 'ask', initData: good, jwt: J(960) })).body.error === 'password' && (await H({ action: 'link', initData: good, jwt: J(10, 'otp'), code: '012345' })).body.error === 'password' && !log.length, log);
+  r = await H({ action: 'ask', initData: good, jwt: J(10) });
+  ok('после пароля код уходит в тот Telegram, что подписал, — и только туда; в ответе кода нет', r.body.state === 'sent' && log.join() === 'asku1777012345,say777' && /012345/.test(deps.said) && !JSON.stringify(r).includes('012345'), [log, r]);
+  ok('в сообщении с кодом нет имени и адреса учётной записи', !/o@t|u1|Нур/.test(deps.said));
+  deps.mute = 1; ok('бот не может написать первым — «start»', (await H({ action: 'ask', initData: good, jwt: J(10) })).body.state === 'start'); deps.mute = 0; log.length = 0;
+  ok('неверный код — не запоминаем и кнопку не ставим', (await H({ action: 'link', initData: good, jwt: J(10), code: '999999' })).body.state === 'code' && log.join() === 'linku1777', log); log.length = 0;
+  r = await H({ action: 'link', initData: good, jwt: J(10), code: '012 345' });
+  ok('верный код — запомнили и поставили этому человеку кнопку «Кабинет»', r.body.state === 'ok' && log.join() === 'linku1777,menu777', log);
+  log.length = 0; await H({ action: 'forget', initData: good });
+  ok('«Выйти» — по подписи, без сессии', log.join() === 'forget777', log); log.length = 0;
+  ok('кнопку меню для всех ставит только служба; короткий секрет до базы не доходит', (await H({ action: 'menu', secret: 'x' })).status === 403 && !log.length && (await H({ action: 'menu', secret: 'z'.repeat(64) })).status === 403 && (await H({ action: 'menu', secret: S64 })).body.ok && log.slice(-1)[0] === 'menunull', log);
   ok('кнопка меню ведёт на detroyd.com', JSON.stringify(M.menuBody(null)) === '{"menu_button":{"type":"web_app","text":"Кабинет","web_app":{"url":"https://detroyd.com/"}}}' && M.menuBody('777').chat_id === 777);
 
   console.log('[B] кнопки в уведомлениях');
@@ -69,26 +78,34 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Tashkent' });
   await ctx.route('**/*.supabase.co/**', async rt => { const q = rt.request(), u = new URL(q.url()), J = (x, s = 200) => rt.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(x) });
     if (q.method() === 'OPTIONS') return J({});
-    if (u.pathname.endsWith('/functions/v1/tg-login')) { const d = q.postDataJSON(); W.calls.push(d.action + (d.initData ? '+' : '-') + ((q.headers().authorization || '').includes(jwt('u1')) ? 'u1' : '')); return J(d.action === 'login' ? (W.state === 'ok' ? { state: 'ok', token_hash: 'TH' } : { state: W.state }) : { state: 'ok' }); }
+    if (u.pathname.endsWith('/functions/v1/tg-login')) { const d = q.postDataJSON(); W.calls.push(d.action + (d.initData ? '+' : '-') + ((q.headers().authorization || '').includes(jwt('u1')) ? 'u1' : '')); return J(d.action === 'login' ? (W.state === 'ok' ? { state: 'ok', token_hash: 'TH' } : { state: W.state }) : d.action === 'ask' ? { state: W.ask || 'sent' } : d.action === 'link' ? { state: d.code === '012345' ? 'ok' : 'code' } : { state: 'ok' }); }
     if (u.pathname.endsWith('/auth/v1/verify')) { W.calls.push('verify:' + q.postDataJSON().token_hash); return J(ses('u1')); }
     if (u.pathname.endsWith('/auth/v1/token')) return J(ses('u1'));
     if (u.pathname.startsWith('/auth/v1/')) return J(u.pathname.endsWith('/user') ? U.u1 : {});
-    if (u.pathname.endsWith('/rest/v1/_tg_logins')) { W.calls.push(q.method() + u.search); return J(q.method() === 'GET' ? [{ tg_user_id: '777', tg_name: 'Нур-Ислам <b>', last_at: '2026-12-25T05:00:00Z' }] : []); }
+    if (u.pathname.endsWith('/rest/v1/_tg_logins')) { W.calls.push(q.method() + u.search); return J(q.method() === 'GET' && !W.gone ? [{ tg_user_id: '777', tg_name: 'Нур-Ислам <b>', last_at: '2026-12-25T05:00:00Z' }] : []); }
     if (u.pathname.endsWith('/rest/v1/profiles')) { const one = (q.headers().accept || '').includes('object'), me = { id: 'u1', role: 'agency_owner', agency_id: 'AG', full_name: 'Нур-Ислам', permissions: {} }; return J(one ? me : [me]); }
     return J((q.headers().accept || '').includes('object') ? {} : []); });
   const frag = '#tgWebAppData=' + encodeURIComponent(sign({ auth_date: at, user: user(777) })) + '&tgWebAppVersion=8.0&tgWebAppPlatform=ios';
-  const open = async (q = '') => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-    await p.addInitScript(() => { window.__tg = []; window.TelegramWebviewProxy = { postEvent: (t, d) => window.__tg.push([t, JSON.parse(d)]) }; });
-    await p.goto('http://127.0.0.1:8897/index.html' + q + frag, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(2500); return p; };
+  const open = async (q = '', fr = frag, bridge = true) => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+    await p.addInitScript(b => { window.__tg = []; if (b) window.TelegramWebviewProxy = { postEvent: (t, d) => window.__tg.push([t, JSON.parse(d)]) }; }, bridge);
+    await p.goto('http://127.0.0.1:8897/index.html' + q + fr, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(2500); return p; };
   const on = p => p.evaluate(() => document.getElementById('app-ag').classList.contains('on'));
   let p = await open();
   ok('первый запуск — форма входа с подсказкой «Войдите один раз…»', !await on(p) && await p.evaluate(() => { const e = document.getElementById('lg-tg'); return !e.hidden && /Войдите один раз/.test(e.textContent); }));
   ok('подпись Telegram из адреса убрана', await p.evaluate(() => !location.href.includes('tgWebAppData')));
   ok('Telegram получил «готово», окно на весь экран, прокрутка его не сворачивает', await p.evaluate(() => ['web_app_ready', 'web_app_expand', 'web_app_setup_swipe_behavior', 'web_app_set_header_color'].every(t => __tg.some(x => x[0] === t))));
   await p.fill('#lg-login', 'o@t'); await p.fill('#lg-pass', 'x1'); await p.evaluate(() => doLogin()); await p.waitForTimeout(3000);
-  ok('вошли по паролю — кабинет открыт, вход запомнен с токеном этого человека', await on(p) && W.calls.join() === 'login+,link+u1', W.calls); await p.close();
+  ok('вошли по паролю — кабинет открыт; Telegram сам не запоминается, а спрашивает', await on(p) && W.calls.join() === 'login+' && await p.evaluate(() => /без пароля/.test(document.getElementById('tgw-dlg').innerText)), W.calls);
+  W.ask = 'start'; await p.click('#tgw-dlg .on'); await p.waitForTimeout(400);
+  ok('бот ещё не может писать — просим разрешение в самом Telegram', await p.evaluate(() => __tg.some(x => x[0] === 'web_app_request_write_access') && /Разрешите боту/.test(document.getElementById('tgw-dlg').innerText)));
+  W.ask = 'sent'; await p.evaluate(() => window.Telegram.WebView.receiveEvent('write_access_requested', { status: 'allowed' })); await p.waitForTimeout(500);
+  ok('разрешили — код отправлен, окно предупреждает: чужой код не вводить', await p.evaluate(() => /прислал другой человек — не вводите/.test(document.getElementById('tgw-dlg').innerText)));
+  await p.fill('#tgw-code', '111111'); await p.waitForTimeout(500);
+  ok('неверный код — остаёмся в окне', await p.evaluate(() => /не подошёл/.test(document.getElementById('tgw-err').textContent)));
+  await p.fill('#tgw-code', '012345'); await p.waitForTimeout(600);
+  ok('верный код — окно закрылось, вход запомнен за этим человеком', await p.evaluate(() => !document.getElementById('tgw-dlg') && localStorage.getItem('tgw_uid') === '777:u1:1') && W.calls.slice(-1)[0] === 'link+u1', W.calls); await p.close();
   W.calls.length = 0; p = await open('?op=t9');
-  ok('снова открыли на этом устройстве — кабинет сразу, без запросов к функции входа', await on(p) && !W.calls.length, W.calls);
+  ok('снова открыли на этом устройстве — кабинет сразу, без функции входа; связь проверена', await on(p) && !W.calls.some(c => /login|link|verify/.test(c)) && W.calls.some(c => /^GET.*tg_user_id=eq\.777/.test(c)), W.calls);
   ok('в окне Telegram кнопка «Назад» скрыта на «Сегодня»… и появляется в разделе', await p.evaluate(async () => { mbToday(true); tgwSync(); const a = tgwCan(); agNav('team'); mbToday(false); tgwSync(); const v = tgwCan(); return !a && v && __tg.filter(x => x[0] === 'web_app_setup_back_button').slice(-1)[0][1].is_visible === true; }));
   await p.evaluate(() => window.Telegram.WebView.receiveEvent('back_button_pressed', null)); await p.waitForTimeout(500);
   ok('«Назад» из раздела возвращает на «Сегодня»', await p.evaluate(() => mbOn()));
@@ -98,11 +115,18 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   await p.evaluate(() => myProfileOpen('tg')); await p.waitForTimeout(700);
   ok('в профиле видно, какой Telegram открывает кабинет; имя экранировано', await p.evaluate(() => { const e = document.getElementById('tgw-list'); return e.querySelectorAll('.tgw-r').length === 1 && e.querySelector('b').textContent === 'Нур-Ислам <b>'; }));
   await p.evaluate(() => pd2Close()); W.calls.length = 0; await p.evaluate(() => logout()); await p.waitForTimeout(1200);
-  ok('«Выйти» снимает связь именно этого Telegram', !await on(p) && W.calls.some(c => /^DELETE.*tg_user_id=eq\.777/.test(c)) && await p.evaluate(() => !localStorage.getItem('tgw_uid')), W.calls); await p.close();
+  ok('«Выйти» снимает связь по подписи; на устройстве ничего не остаётся', !await on(p) && W.calls.some(c => /^forget\+/.test(c)) && await p.evaluate(() => !localStorage.getItem('tgw_uid') && !sessionStorage.getItem('tgw')), W.calls); await p.close();
   W.calls.length = 0; W.state = 'ok'; p = await open();
   ok('связь есть, сессии нет — пропуск меняется на сессию, кабинет открыт без пароля', await on(p) && W.calls.slice(0, 2).join() === 'login+,verify:TH', W.calls);
-  await p.evaluate(() => localStorage.setItem('tgw_uid', '888')); await p.close(); W.calls.length = 0; W.state = 'none'; p = await open();
+  await p.evaluate(() => localStorage.setItem('tgw_uid', '888:u1:1')); await p.close(); W.calls.length = 0; W.state = 'none'; p = await open();
   ok('на устройстве осталась сессия другого Telegram — её не показываем, спрашиваем пароль', !await on(p) && W.calls[0] === 'login+', W.calls); await p.close();
+  W.state = 'ok'; p = await open(); await p.close(); W.gone = 1; W.state = 'none'; p = await open();
+  ok('связь сняли с другого устройства — этот Telegram снова спрашивает пароль', !await on(p), W.calls); await p.close(); W.gone = 0;
+  W.state = 'ok'; p = await open(); await p.close(); W.calls.length = 0; const evil = '#tgWebAppData=' + encodeURIComponent(sign({ auth_date: at, user: user(666) }));
+  p = await open('', evil, false);
+  ok('ссылка с чужой подписью в обычном браузере: кабинет остаётся своим, функция входа не вызвана, адрес очищен', await on(p) && !W.calls.some(c => /\+/.test(c)) && await p.evaluate(() => !TGW.on && !location.href.includes('tgWebAppData')), W.calls); await p.close();
+  W.calls.length = 0; p = await open('', evil + '&' + frag.slice(1));
+  ok('в адресе две подписи (подложенная и настоящая) — не верим ни одной', !W.calls.some(c => /\+/.test(c)) && await p.evaluate(() => !TGW.on), W.calls); await p.evaluate(() => localStorage.clear()); await p.close();
   W.state = 'password'; p = await open();
   ok('пароль сменили — форма объясняет, почему просит снова', await p.evaluate(() => /Пароль изменился/.test(document.getElementById('lg-tg').textContent))); await p.close();
   const c2 = await b.newContext({ viewport: { width: 1300, height: 900 } }), q = await c2.newPage(); await q.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await q.waitForTimeout(1500);

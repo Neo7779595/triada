@@ -122,6 +122,7 @@ async function enrichData(data: any, prof: any, eventType: string, direct: boole
 
 /* Куда ведёт кнопка «Открыть»: задача и этап — только агентства получателя. */
 async function openTarget(raw: any, prof: any) {
+  if (!prof?.agency_id) return null;
   try {
     if (raw?.task_id) {
       const { data: t } = await sb.from("project_tasks").select("id,project_id,agency_id, projects(agency_id)").eq("id", raw.task_id).maybeSingle();
