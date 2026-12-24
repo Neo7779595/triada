@@ -2,7 +2,8 @@
 
    На бумаге (14.12, 12:00, владелец u1 — Нур-Ислам, образец из op_fake): мои открытые — t1 (18.12), t4 (сегодня 15:00),
    t6 (сегодня 18:00, таймер с 10:35:50 → 1:24:10). Просрочено моих 0, на сегодня 2. На проверке t8 без проверяющего —
-   решает владелец: 1. Просрочено у команды: t5 — 1. Колонки: Inbox 3, Сегодня 2, В работе 2, На проверке 1.
+   решает владелец: 1. Просрочено у команды: t5 — 1. Колонки: Inbox 3, Сегодня 2, В работе 2, На проверке 1;
+   после закрытия и возврата t4 (задача проекта) — Inbox 4, Сегодня 1; после «Принять» открытых 7.
    Подменяется только дверь наружу (OP_IO) и список встреч. */
 const { chromium } = require('playwright');
 const { NOW, OP_FAKE } = require('./op_fake');
@@ -35,9 +36,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('руководителю — «Просрочено у команды: 1 задача»', D.rows.some(x => /Просрочено у команды1 задача/.test(x)), D.rows);
   await p.click('#mb-today .mb-ck'); await p.waitForTimeout(500); D = await day();
   ok('кружок закрывает задачу t4: одна запись в базу, задача остаётся внизу отмеченной', D.ids.join() === 't4+' && await p.evaluate(() => __calls.filter(c => c[0] === 'moveProject').map(c => c[1] + c[2]).join()) === 't4done', D.ids);
-  await p.evaluate(() => { OP_IO.lastFrom = async id => id === 't4' ? 'c2' : null; });   /* журнал переносов: в «Готово» t4 пришла из c2 */
+  await p.evaluate(() => { window.__moves = { t4: 'c2' }; });   /* журнал переносов: в «Готово» t4 пришла из c2 */
   await p.click('#mb-today .mb-ck'); await p.waitForTimeout(500);
-  ok('передумали — второе нажатие возвращает задачу туда, где она была (c2)', await p.evaluate(() => OP.tasks.find(t => t.id === 't4').board_column_id) === 'c2');
+  ok('передумали — t4 снова в ожидании (задача проекта — в первой колонке статуса, как на компьютере), второй таймер не пошёл', await p.evaluate(() => { const t = OP.tasks.find(t => t.id === 't4'); return t.status === 'wait' && t.board_column_id === 'c1' && opRunningAll().map(x => x.id).join() === 't6'; }));
   await p.evaluate(() => { window.__dec = []; OP_IO.decide = async (id, v) => { __dec.push(id + v); const t = __db.tasks.find(x => x.id === id); t.status = 'done'; t.board_column_id = 'c5'; t.completed_at = new Date(OP.nowOverride).toISOString(); return { ok: true, status: 'done' }; }; });
   await p.click('#mb-today .mb-s .mb-b.go'); await p.waitForTimeout(600); D = await day();
   ok('«Принять» утверждает t8 одним решением, счётчик «Ждёт вас» — 0', await p.evaluate(() => __dec.join()) === 't8approve' && D.n[2] === '0', [D.n]);
@@ -45,7 +46,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[2] доска одной колонкой');
   await p.click('#m-tabbar [data-m=planner]'); await p.waitForTimeout(500);
   const B1 = await p.evaluate(() => ({ day: document.body.classList.contains('mb-day'), lanes: document.querySelectorAll('#content-ag .op-lane').length, chips: [...document.querySelectorAll('.mb-chips .mb-chip')].map(x => x.textContent), cards: [...document.querySelectorAll('#content-ag .op-card')].map(x => x.dataset.tid), top: Math.round(document.querySelector('#content-ag .op-card').getBoundingClientRect().top) }));
-  ok('колонка на экране одна, «В работе»; остальные — кнопками с числами', B1.lanes === 1 && B1.cards.join() === 't6,t7' && B1.chips.slice(0, 4).join() === 'Все 7,Inbox 3,Сегодня 2,В работе 2', B1);
+  ok('колонка на экране одна, «В работе»; остальные — кнопками с числами', B1.lanes === 1 && B1.cards.join() === 't6,t7' && B1.chips.slice(0, 4).join() === 'Все 7,Inbox 4,Сегодня 1,В работе 2', B1);
   ok('первая карточка — в верхней четверти экрана (выше 211 px)', B1.top < 211, B1.top);
   await p.click('.mb-chip[data-mbc="c1"]'); await p.waitForTimeout(300);
   const swipe = (id, dx) => p.evaluate(async ([id, dx]) => { const c = document.querySelector(`#content-ag .op-card[data-tid="${id}"]`), r = c.getBoundingClientRect(), y = r.top + 30, T = x => new Touch({ identifier: 1, target: c, clientX: x, clientY: y }), f = (n, x) => c.dispatchEvent(new TouchEvent(n, { bubbles: true, cancelable: true, touches: n === 'touchend' ? [] : [T(x)], changedTouches: [T(x)] }));
