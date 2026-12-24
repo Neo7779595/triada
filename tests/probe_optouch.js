@@ -135,15 +135,17 @@ async function open(b, vp, mobile) {
 
   console.log('[Т] телефон 390 px');
   ({ page, errs } = await open(b, { width: 390, height: 844 }, true));
-  c1 = await page.evaluate(() => { const c = document.querySelector('.op-card[data-tid="t1"]'); c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + 20) }; });
-  const sl = await page.evaluate(() => document.querySelector('.op-board').scrollLeft);
-  await page.evaluate(([x, y]) => { (document.elementFromPoint(x, y)).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'touch', clientX: x, clientY: y })); }, [c1.x, c1.y]);
-  await page.waitForTimeout(450);
+  /* с 24.12.2026 на телефоне одна колонка на экран: перенос в другую — смахиванием (probe_mbday), долгим нажатием — порядок внутри колонки */
+  await page.evaluate(() => mbCol('c1')); await page.waitForTimeout(300);
+  const ord = () => page.evaluate(() => Array.from(document.querySelectorAll('#content-ag .op-card')).map(x => x.dataset.tid).join());
+  const box = id => page.evaluate(id => { const r = document.querySelector('#content-ag .op-card[data-tid="' + id + '"]').getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + 20), b: Math.round(r.bottom - 6) }; }, id);
+  const ev = (n, x, y) => page.evaluate(([n, x, y]) => (n === 'pointerdown' ? document.elementFromPoint(x, y) : document).dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'touch', clientX: x, clientY: y })), [n, x, y]);
+  ok('на телефоне видна одна колонка: в Inbox t1, t2, t3', (await ord()) === 't1,t2,t3', await ord());
+  c1 = await box('t1'); const c2 = await box('t2');
+  await ev('pointerdown', c1.x, c1.y); await page.waitForTimeout(450);
   ok('на телефоне долгое нажатие поднимает карточку', await page.evaluate(() => !!document.querySelector('.op-td-ghost')));
-  await page.evaluate(([y]) => document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'touch', clientX: 385, clientY: y })), [c1.y]);
-  await page.waitForTimeout(400);
-  ok('палец у правого края — доска листается вбок', await page.evaluate((s) => document.querySelector('.op-board').scrollLeft > s, sl));
-  await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 9, pointerType: 'touch' }))); await page.waitForTimeout(100);
+  await ev('pointermove', c2.x, c2.b); await page.waitForTimeout(80); await ev('pointerup', c2.x, c2.b); await page.waitForTimeout(500);
+  ok('отпустили под второй карточкой — порядок t2, t1, t3', (await ord()) === 't2,t1,t3', await ord());
   ok('без ошибок на странице (телефон)', errs.length === 0, errs);
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
