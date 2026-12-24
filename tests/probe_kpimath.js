@@ -15,8 +15,9 @@ let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
 (async () => {
+  /* время в этой пробе записано по Гринвичу («…Z») — и часы страницы по Гринвичу: сроки кабинет считает по местному времени */
   const b = await chromium.launch();
-  const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
+  const page = await b.newPage({ timezoneId: 'UTC', viewport: { width: 1400, height: 900 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1400);
