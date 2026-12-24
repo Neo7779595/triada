@@ -60,6 +60,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await p.click('.ntf-c:has-text("Контент-план") .ntf-more'); const h = await p.evaluate(() => [...document.querySelectorAll('.ntf-c .ntf-hist li')].map(x => x.textContent.replace(/\s+/g, ' ').trim()));
     ok('«ещё 3» раскрывает прошлые изменения по времени: 11:00, 10:00, 09:00', h.length === 3 && ['11:00', '10:00', '09:00'].every((t, i) => h[i].indexOf(t) === 0), h);
     ok('раскрыли — окно проекта не открылось, панель на месте', await p.evaluate(() => document.getElementById('ntf-panel').classList.contains('on') && !document.querySelector('#ov-proj.on'))); });
+  ok('карточки не слипаются: между соседними 8 px, у каждой своя рамка', await p.evaluate(() => { const c = [...document.querySelectorAll('.ntf-c')], g = c.slice(1).map((x, i) => c[i].nextElementSibling === x ? Math.round(x.getBoundingClientRect().top - c[i].getBoundingClientRect().bottom) : 8); return g.length > 2 && g.every(v => v === 8) && c.every(x => getComputedStyle(x).borderTopWidth === '1px'); }));
   await step('день', async () => { await p.click('.ntf-wk-d:nth-child(6)'); s = await P();
     ok('нажали на среду — в списке только её события, цифры дней на месте', s.heads.length === 1 && s.rows.join() === 'Съёмка' && /^1 0 0 1 0 2 6$/.test(s.days), s);
     await p.click('.ntf-wk-d:nth-child(6)'); s = await P(); ok('нажали ещё раз — снова вся неделя', s.heads.length === 4, s.heads);
