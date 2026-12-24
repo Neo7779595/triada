@@ -60,7 +60,8 @@ export async function handle(req, deps) {
     return { status: 200, body: { ok: await deps.menu(null) } };
   }
   if (!Object.hasOwn(AGE, req.action)) return { status: 400, body: { error: "action" } };
-  const now = deps.now ? deps.now() : Date.now(), tg = await verify(req.initData, deps.token, now, AGE[req.action]);
+  const now = deps.now ? deps.now() : Date.now(), t = deps.tokens || [];
+  let tg = null; for (let i = 0; i < t.length && !tg; i++) tg = await verify(req.initData, t[i], now, AGE[req.action]);
   if (!tg) return { status: 401, body: { error: "telegram" } };
   if (req.action === "login") {
     const r = await deps.take(tg.id);

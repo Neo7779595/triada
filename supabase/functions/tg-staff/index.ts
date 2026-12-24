@@ -271,6 +271,7 @@ serve(async (req) => {
     if (data.fallback_project) {
       const alt = await fallbackTargets(String(data.fallback_project), prof.id);
       if (alt.length) {
+        const open = { reply_markup: withOpen(null, openButton(await openTarget(data, prof))) };
         if (event_type !== "review_request") data = await enrichData(data, prof, event_type, false);
         const base = buildText(event_type, data, prof.full_name);
         const head = "<i>" + esc("Пришло вам: у " + (prof.full_name || "сотрудника") + " не подключён Telegram") + "</i>" + DIV;
@@ -282,7 +283,7 @@ serve(async (req) => {
         let anyOk = false;
         for (const t of alt.slice(0, 2)) {
           const full = head + base;
-          const call = tgCall(t.tg_user_id, full, fbBanner);
+          const call = tgCall(t.tg_user_id, full, fbBanner, open);
           let r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + call.method, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify(call.body),
@@ -291,7 +292,7 @@ serve(async (req) => {
           /* Картинка не ушла — само сообщение обязано дойти: это уже вторая
              попытка доставить одно и то же решение, третьей не будет. */
           if (!jr.ok && call.method === "sendPhoto") {
-            const plain = tgCall(t.tg_user_id, full, null);
+            const plain = tgCall(t.tg_user_id, full, null, open);
             r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/sendMessage", {
               method: "POST", headers: { "Content-Type": "application/json" },
               body: JSON.stringify(plain.body),

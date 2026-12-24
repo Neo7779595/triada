@@ -9,7 +9,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handle, menuBody } from "./core.mjs";
 
-const BOT = Deno.env.get("TELEGRAM_BOT_TOKEN") || Deno.env.get("TG_BOT_TOKEN") || "";
+/* Уведомления шлют с TG_BOT_TOKEN, меню и приложение — с TELEGRAM_BOT_TOKEN: это один бот. Подпись сверяем с обоими именами. */
+const BOTS = [...new Set([Deno.env.get("TG_BOT_TOKEN"), Deno.env.get("TELEGRAM_BOT_TOKEN")].filter(Boolean))] as string[], BOT = BOTS[0] || "";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
 
 const CORS = {
@@ -27,7 +28,7 @@ async function bot(method: string, body: unknown): Promise<boolean> {
 }
 
 const deps = {
-  token: BOT,
+  tokens: BOTS,
   take: async (tg: string) => {
     const { data, error } = await sb.rpc("tg_login_take", { p_tg: tg });
     if (error) throw new Error("take: " + error.message);
