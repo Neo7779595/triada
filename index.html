@@ -73945,7 +73945,7 @@ function ntfKey(e, code){
     e.preventDefault();
     if(i<0) i=0; else i+=down?1:-1;
     i=Math.max(0, Math.min(ids.length-1, i));
-    NTF_CUR=ids[i]; _ntfCurPaint(); return true;
+    NTF_CUR=ids[i]; _ntfCurPaint(); const cb=nodes[i].querySelector('.ntf-c-main'); if(cb) cb.focus({preventScroll:true}); return true;   // фокус — на строке: Enter откроет её, а не прошлую кнопку
   }
   e.preventDefault();
   if(i<0){ NTF_CUR=ids[0]; _ntfCurPaint(); return true; }   // первое действие без курсора — просто ставим курсор
@@ -73979,7 +73979,8 @@ function ntfAdd(e, silent){
 /* прежний переход в тот же статус в живой ленте заменяется новым — но он был: оставляем его в числах недели */
 function _ntfKeep(w){ const R=NTF_WK.rows=NTF_WK.rows||[], id='w.'+w.id+'.'+w.h; if(!R.some(function(x){ return x.id===id; })) R.push(Object.assign({}, w, {id:id, base:w.id, ts:w.h, wk:1})); }
 function _ntfRenew(e, silent){ const i=NTF.findIndex(function(x){ return x.id===e.id; });
-  if(i>=0){ const w=NTF[i]; if(w.h&&e.h!==w.h) _ntfKeep(w); e.h=e.h||w.h||(w.u||w.own?0:w.ts)||0;                  /* h — только время сервера: часы компьютера могут спешить */
+  if(i>=0){ const w=NTF[i]; if(w.h&&e.h!==w.h) _ntfKeep(w); e.hp=w.h||w.hp||(w.u||w.own?0:w.ts)||0;   /* hp — до какой строки журнала уже дочитали; своё время у нового перехода будет своим */
+                     /* h — только время сервера: часы компьютера могут спешить */
     NTF.splice(i,1); delete NTF_READ[e.id]; }
   ntfAdd(e, silent); }
 function _ntfStEvent(r, by){ const st=r.status||'', asg=r.assignee_id!==undefined?r.assignee_id:_ntfAssign[r.id];
@@ -74089,7 +74090,8 @@ function _ntfTaskUpd(pl){
   try{
     const _me=(window.ME)||((window.tMe&&window.tMe())||null);
     if(_me && r.status==='review' && r.review_by && String(r.review_by)===String(_me.id)){
-      ntfAdd({ id:'t.rv.'+r.id+'.'+(r.review_started||''), ts:Date.now(), src:'live', kind:'task', sev:'crit',
+      const rv='t.rv.'+r.id+'.'+(r.review_started||''), was=NTF.find(function(x){ return x.id===rv; });
+      ntfAdd({ id:rv, ts:was?was.ts:Date.now(),   /* правка задачи на проверке — не новая просьба */ src:'live', kind:'task', sev:'crit',
         title:'Вас просят проверить', obj:r.title||_ntfTitles[r.id]||'Задача',
         roles:[{k:'Исполнитель', v:_ntfWho(r.assignee_id!==undefined?r.assignee_id:_ntfAssign[r.id])}],
         ent:r.id, evt:'status', projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.task, _rt:1 });
@@ -74140,7 +74142,7 @@ function _ntfTaskHist(pl){
   const e=_ntfStEvent({ id:r.task_id, project_id:r.project_id, status:r.new_status }, r.changed_by);
   const has=NTF.find(function(x){ return x.id===e.id; });
   e.ts=ts; e.h=ts;
-  if(has&&ts<=(has.h||(has.u||has.own?0:has.ts)||0)) return;                     // эту строку уже читали (опрос идёт с нахлёстом)
+  if(has&&ts<=(has.h||has.hp||(has.u||has.own?0:has.ts)||0)) return;                     // эту строку уже читали (опрос идёт с нахлёстом)
   const own=(has&&has.own)||0, mine=own>0&&String(r.changed_by||'')===_tmvMe();
   if(has&&(mine||has.u)){                                                        // тот же перенос, теперь с автором
     e.obj=_ntfTitles[r.task_id]||has.obj; e.ts=Math.max(ts,has.ts||0); e.own=mine?own-1:own; e.u=mine?(has.u||0):has.u-1; ntfAdd(e, true); return; }
@@ -74151,9 +74153,9 @@ function _ntfStageHist(pl){
   _ntfTick(pl);
   const r=pl&&pl.new; if(!r||!r.stage_id||r.old_status===r.new_status) return;
   const e=_ntfStageEv(r), has=NTF.find(function(x){ return x.id===e.id; }); _ntfSStatus[r.stage_id]=r.new_status||'';
-  if(e.evt!=='create'){ e.h=e.ts; if(has&&has.h&&e.ts<=has.h) return; }            /* эту строку журнала уже читали */
+  if(e.evt!=='create'){ e.h=e.ts; if(has&&e.ts<=(has.h||has.hp||0)) return; }            /* эту строку журнала уже читали */
   /* этап вернулся в тот же статус ещё раз — новый факт: свежая непрочитанная запись, а не тихая правка старой */
-  if(has&&e.evt!=='create'&&e.ts-(has.ts||0)>120000) _ntfRenew(e); else ntfAdd(e);
+  if(has&&e.evt!=='create'&&(has.h||e.ts-(has.ts||0)>120000)) _ntfRenew(e); else ntfAdd(e);
 }
 function _ntfStageEv(r){
   const ts=r.created_at?new Date(r.created_at).getTime():Date.now();
@@ -74298,7 +74300,7 @@ async function ntfPoll(force){
   if(!force && typeof document!=='undefined' && document.hidden) return;   // вкладка в фоне — не дёргаем сервер
   const P=(typeof PROJECTS!=='undefined'?PROJECTS:[]);
   const pids=P.map(function(p){ return p.id; }).filter(Boolean);
-  if(!pids.length) return;
+  if(!pids.length){ if(NTF_OPEN) ntfWeekLoad(); return; }
   if(!_ntfSince) _ntfSinceLoad();
   _ntfPolling=true;
   const first=(_ntfRtSeen===0 && NTF.length===0);                         // решаем до запросов: свой перенос, пока они идут, ленту уже наполнит
@@ -74332,11 +74334,12 @@ async function ntfPoll(force){
     res[7].forEach(function(r){ _ntfProjectRt({new:r, eventType:'INSERT'}); });
     res[8].forEach(function(r){ _ntfMemberRt({new:r}); });
     res[9].forEach(function(r){ _ntfApprRt({new:r}); });
-    if(NTF_OPEN) ntfWeekLoad();
     _ntfSilent=false;
+    if(NTF_OPEN) ntfWeekLoad();
     _ntfSince=new Date(Date.parse(nowIso)-3000).toISOString();     // нахлёст 3 с: строку, созданную в ту же секунду,
     try{ localStorage.setItem(_ntfK('since'), _ntfSince); }catch(e){}   // не потеряем — дубли отсекаются по id
   }catch(e){ console.warn('[ntf] poll', e); }
+  _ntfSilent=false;
   _ntfPolling=false;
 }
 /* что происходит с доставкой — одной командой в консоли */
@@ -74443,7 +74446,7 @@ function ntfList(skip){ skip=skip||{};
 }
 /* одна задача (этап, отчёт…) за день — одна строка: сверху последнее изменение, прежние — в «ещё N» */
 function ntfRows(list){ const out=[], ix={};
-  list.forEach(function(e){ const k=e.sev==='crit'?'!'+e.id:_ntfDayKey(e.ts)+'|'+e.kind+'|'+(e.ent||e.projId||e.id), x=ix[k];   /* просьба клиента или просьба проверить — всегда своей строкой, под другими событиями не прячем */
+  list.forEach(function(e){ const k=e.sev==='crit'||/^(w\.)?ap\./.test(e.id)?'!'+e.id:_ntfDayKey(e.ts)+'|'+e.kind+'|'+(e.ent||e.projId||e.id), x=ix[k];   /* просьба клиента или просьба проверить — и его решение — всегда своей строкой, под другими событиями не прячем */
     if(x) x.more.push(e); else out.push(ix[k]={e:e, more:[]}); });
   return out; }
 /* строки на экране: в «Новых» — те, где есть непрочитанное, целиком, вместе с прежними изменениями */
@@ -74595,7 +74598,7 @@ function _ntfDraw(){
   const un=ntfUnread();
 
   const ico=function(on,act,fn,title,svg){
-    return '<button type="button" class="ntf-ic'+(on?' on':'')+(act?' act':'')+'" data-k="h'+title.charCodeAt(0)+title.length+'" onclick="'+fn+'" title="'+title+'">'+svg+'</button>';
+    return '<button type="button" class="ntf-ic'+(on?' on':'')+(act?' act':'')+'" data-k="h'+fn.slice(0,7)+'" onclick="'+fn+'" title="'+title+'">'+svg+'</button>';
   };
   const SND_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M18.8 5.2a9 9 0 010 13.6"/></svg>';
   const SND_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>';
