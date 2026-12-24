@@ -759,3 +759,6 @@ begin
   days_dropped := case when v_changed and v_prev_until is not null and v_prev_until > v_today then (v_prev_until - v_today) else 0 end; months_applied := v_months; warn := v_warn;
   return next;
 end $$;
+
+-- Учётные записи Supabase Auth — в объёме, нужном входу из Telegram (миграция 20261225020000_tg_login).
+create table if not exists auth.users (id uuid primary key, email text, encrypted_password text, banned_until timestamptz);

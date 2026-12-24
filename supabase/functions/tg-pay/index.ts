@@ -117,9 +117,14 @@ const webAppRow = () => [{ text: "Открыть приложение", web_app:
 // Разметка: сверху web_app, ниже — обычные inline-кнопки (текстовый путь остаётся рабочим).
 const kbApp = (rows: any[][] = []) => ({ reply_markup: { inline_keyboard: [webAppRow(), ...rows] } });
 // Меню-кнопка чата → мини-апп (у каждого, кто открыл бота). Fire-and-forget, ошибки не ломают поток.
-const setMenu = (chat_id: number) =>
-  api("setChatMenuButton", { chat_id, menu_button: { type: "web_app", text: "Приложение", web_app: { url: WEBAPP_URL } } })
-    .catch(() => {});
+// Кто уже входит в кабинет из Telegram (tg-login), у того кнопка остаётся «Кабинет»: приложение с подпиской — в сообщениях бота.
+const setMenu = async (chat_id: number) => {
+  try {
+    const { data } = await db.from("_tg_logins").select("tg_user_id").eq("tg_user_id", String(chat_id)).maybeSingle();
+    if (data) return;
+    await api("setChatMenuButton", { chat_id, menu_button: { type: "web_app", text: "Приложение", web_app: { url: WEBAPP_URL } } });
+  } catch (_) { /* кнопка не важнее ответа */ }
+};
 // Меню команд бота (список «/») — единый вид с описаниями. Idempotent.
 const setCommands = () =>
   api("setMyCommands", { commands: [

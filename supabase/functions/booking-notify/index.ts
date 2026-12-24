@@ -157,9 +157,10 @@ async function sendOne(bookingId: string, memberId: string, role: string | null)
   const text = lines.join("\n");
 
   // 6. Кнопки
-  const kb: { text: string; url?: string; callback_data?: string }[][] = [];
-  const row1: { text: string; url?: string; callback_data?: string }[] = [];
-  row1.push({ text: "Открыть расписание", url: PLATFORM_URL + "/?section=schedule&b=" + bookingId });
+  type Btn = { text: string; url?: string; web_app?: { url: string }; callback_data?: string };
+  const kb: Btn[][] = [];
+  const row1: Btn[] = [];
+  row1.push({ text: "Открыть расписание", web_app: { url: PLATFORM_URL + "/?section=schedule&b=" + bookingId } });   // личный чат: открывается прямо в Telegram
   kb.push(row1);
   if (b.location) kb.push([{ text: "Открыть карту", url: locMapUrl(b.location) }]);
 
