@@ -24612,8 +24612,8 @@ function _pm2RenderDate(){
   const MO=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
   const MO_SHORT=['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
   const WD=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-  const today=new Date(); const tISO=_pm2ToIso(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-  const nowY=today.getUTCFullYear();
+  const today=new Date(); const tISO=_pm2ToIso(today.getFullYear(), today.getMonth(), today.getDate());
+  const nowY=today.getFullYear();
 
   const headBtns = `<button type="button" class="pm2-dp-nav" onclick="_pm2NavStep(-1)" title="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
     <button type="button" class="pm2-dp-title-btn" onclick="_pm2ToggleView()">${view==='days'?`<span>${MO[m]}</span><span class="pm2-dp-title-yr">${y}</span>`:view==='months'?`<span>${y}</span>`:`<span>${v.decadeStart||(Math.floor(y/12)*12)} – ${(v.decadeStart||(Math.floor(y/12)*12))+11}</span>`}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="pm2-dp-chev"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -29944,7 +29944,7 @@ function openProject(i){
   renderPd();
   requestAnimationFrame(()=>{const _mb=document.getElementById('pd-minibar'); if(_mb)_mb.style.width=p.pct+'%';});
   if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).then(()=>{ if(document.getElementById('ov-proj').classList.contains('on')&&PROJECTS[pdIdx]&&PROJECTS[pdIdx].id===p.id) renderPd(); });
-  if(window.tLoadProjectToday) window.tLoadProjectToday(p.id).then(function(sec){ p._todaySec=sec||0;
+  if(window.tLoadProjectToday) window.tLoadProjectToday(p.id).then(function(sec){ if(sec!=null) p._todaySec=sec;          /* не загрузилось — прежнее число, а не ноль */
     if(document.getElementById('ov-proj').classList.contains('on')&&PROJECTS[pdIdx]&&PROJECTS[pdIdx].id===p.id&&pdTabCur==='kanban') renderPd(); }).catch(function(){});
   if(typeof pkZenRestore==='function') pkZenRestore();
 }
@@ -59291,7 +59291,7 @@ function opWho(t){ const ids=[]; if(t.assignee_id) ids.push(String(t.assignee_id
 function opIsMine(t){ return opWho(t).indexOf(String(opMe().id||''))>=0; }
 function opArchived(t){ const st=t.projects&&t.projects.status; return !!t.project_id&&['done','archived','closed'].indexOf(String(st||''))>=0; }
 /* просрочка — по сроку со временем, без времени — по концу дня: то же правило, что в «Дедлайнах», «Сводке», статистике и проекте */
-function opDueKey(t){ if(!t.due_date||t.status==='done') return ''; const d=String(t.due_date).slice(0,10), td=opToday(); return d<td?'over':d>td?'later':t.due_time&&plDeadline(t)<opNow()?'over':'today'; }
+function opDueKey(t){ if(!t.due_date||t.status==='done') return ''; const d=String(t.due_date).slice(0,10), td=opToday(); return d<td?'over':d>td?'later':t.due_time&&ovOverMoment(t.status,d,t.due_time,+opNow())?'over':'today'; }
 /* когда просрочено: день, а у сегодняшней — «сегодня в 10:00» */
 function opOverAt(t,day){ return String(t.due_date).slice(0,10)===opToday()?'сегодня в '+String(t.due_time||'').slice(0,5):day; }
 function opBase(t){ /* все фильтры, кроме строки индикатора */
@@ -59469,7 +59469,7 @@ function opForget(){ OP_IO.unwatch(OP.rt); OP.rt=null; OP.gen=(OP.gen||0)+1; OP.
   OP.cm=''; OP.cs=null; OP.auUndo=null; opAuToastHide(); opCmClose(); OP.mv={}; OP.mvOk=false; OP.oldN={}; OP.oldOpen={}; OP.oldAt=0; OP.want={}; OP.wr={}; OP.wrN={}; OP.mvQ={};
   Object.assign(OP,OP_FILTERS);
   const h=document.getElementById('content-ag'); if(h&&h.querySelector('.op-wrap')) h.innerHTML='';   /* доска прежнего человека не остаётся в разметке */ }
-function opRenderInto(host){ const off=opWantOn(); try{ return opRenderBody(host); }finally{ off(); } }
+function opRenderInto(host){ const off=opWantOn(); try{ return opRenderBody(host); }finally{ off(); OP.overN=opOverN(); } }
 function opRenderBody(host){
   const me=opMe();
   if(OP.uid&&OP.uid!==String(me.id||'')) opForget();                              /* в этой вкладке вошёл другой человек — ни чужих задач, ни чужих фильтров */
@@ -59480,7 +59480,7 @@ function opRenderBody(host){
     if(!OP.err&&!OP.loading) opLoad().then(opPaint); return; }
   if(OP.stale&&!OP.loading){ OP.stale=false; opLoad(true).then(opPaint); }      /* пока были в другом разделе, что-то поменялось — показываем, что есть, и перечитываем */
   if(OP.view==null){ try{ const v=localStorage.getItem(opViewKey()); OP.view=v==='day'||v==='stats'?v:'board'; }catch(_){ OP.view='board'; } }
-  OP.today=opToday(); OP.overN=opOverN();
+  OP.today=opToday();
   if(OP.view==='stats') host.innerHTML='<div class="pl-wrap op-wrap op-st" data-opv="stats">'+opStatsHeadHTML()+opStatsHTML()+'</div>';
   else if(opDayView()) host.innerHTML='<div class="pl-wrap op-wrap op-fix" data-opv="day">'+opDayHeadHTML()+opDayHTML()+'</div>';
   else { const c=opCounts(); host.innerHTML='<div class="pl-wrap op-wrap op-fix" data-opv="board">'+opHeadHTML(c)+opFiltersHTML(c)+opBoardHTML()+'</div>'; }
@@ -75148,10 +75148,11 @@ async function tgTeamSummary(){
   const res=document.getElementById('tgt-sum-res'); if(res){ res.textContent='Считаем и отправляем…'; res.style.color='var(--txt-3)'; }
   try{
     // ТЕКУЩАЯ ЗАГРУЗКА: только активные задачи активных проектов
-    const [{ data:tasks }, { data:_dp }] = await Promise.all([
-      SB.from('project_tasks').select('assignee_id,status,project_id').neq('status','done').not('project_id','is',null),   // как у tg-cron: только проекты
-      SB.from('projects').select('id').eq('status','done') ]);
-    const _ds=new Set((_dp||[]).map(x=>x.id));
+    const meta={}, [tasks, { data:_dp, error:_de }] = await Promise.all([
+      window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,status,project_id').neq('status','done').not('project_id','is',null).order('id'),30000,meta),   // как у tg-cron: только проекты
+      SB.from('projects').select('id,status') ]);
+    if(meta.error||_de) throw meta.error||_de;
+    const _ds=new Set((_dp||[]).filter(x=>AG_ARCHIVED_ST[String(x.status||'')]).map(x=>x.id));
     const by={}; (tasks||[]).filter(t=>!_ds.has(t.project_id)).forEach(t=>{ const a=t.assignee_id||'_none'; (by[a]||(by[a]={active:0,wait:0,review:0,total:0})); by[a].total++;
       if(t.status==='active')by[a].active++; else if(t.status==='wait')by[a].wait++; else if(t.status==='review')by[a].review++; });
     const team=(typeof TEAM!=='undefined')?TEAM:[];
@@ -75200,7 +75201,8 @@ async function tgTeamDone(){
   const res=document.getElementById('tgt-done-res'); if(res){ res.textContent='Считаем и отправляем…'; res.style.color='var(--txt-3)'; }
   try{
     const cutoff=new Date(Date.now()-7*86400000).toISOString();
-    const { data:tasks } = await SB.from('project_tasks').select('assignee_id,completed_at').eq('status','done').gte('completed_at',cutoff).not('project_id','is',null);   // как у tg-cron
+    const meta={}, tasks = await window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,completed_at').eq('status','done').gte('completed_at',cutoff).not('project_id','is',null).order('id'),30000,meta);   // как у tg-cron
+    if(meta.error) throw meta.error;
     const by={}; (tasks||[]).forEach(t=>{ const a=t.assignee_id||'_none'; by[a]=(by[a]||0)+1; });
     const team=(typeof TEAM!=='undefined')?TEAM:[];
     const rows=team.map(m=>({name:m.name, n:by[m._id]||0})).filter(r=>r.n>0).sort((a,b)=>b.n-a.n);
@@ -75711,10 +75713,10 @@ window.tLoadProjectToday = async (pid) => {
   if(!SB||!pid) return 0;
   try{
     const d=new Date(); d.setHours(0,0,0,0);
-    const meta={}, data=await window._sbPageAll(()=>SB.from('time_logs').select('seconds,kind').eq('project_id',pid).gte('started_at',d.toISOString()).order('id'),30000,meta);
+    const meta={}, data=await window._sbPageAll(()=>SB.from('time_logs').select('id,seconds,kind').eq('project_id',pid).gte('started_at',d.toISOString()).order('id'),30000,meta);
     if(meta.error) throw meta.error;
     return logWorkSec(data);
-  }catch(e){ console.warn('tLoadProjectToday',e); return 0; }
+  }catch(e){ console.warn('tLoadProjectToday',e); return null; }
 };
 /* Часы проекта за период. Отдельным запросом, а не из общего кэша: тот
    грузится без project_id, и вытащить из него часы одного проекта нельзя.
@@ -75723,7 +75725,7 @@ window.tProjectHours = async (pid, fromISO, toISO) => {
   if(!SB||!pid) return null;
   try{
     /* постранично: база отдаёт не больше 1000 строк за раз — у большого проекта часы молча обрывались */
-    const meta={}, data=await window._sbPageAll(()=>{ let q=SB.from('time_logs').select('seconds,kind,started_at').eq('project_id',pid);
+    const meta={}, data=await window._sbPageAll(()=>{ let q=SB.from('time_logs').select('id,seconds,kind,started_at').eq('project_id',pid);
       if(fromISO) q=q.gte('started_at',fromISO);
       if(toISO)   q=q.lte('started_at',toISO);
       return q.order('id'); },30000,meta);
@@ -76613,7 +76615,7 @@ window._sbPageAll = async (build, cap, meta) => {
       if (meta){ meta.error = r.error; meta.partial = out.length > 0; }
       break; }
     const d = r.data || [];
-    const key = d.length ? JSON.stringify(d[0]) : '';
+    const key = !d.length ? '' : d[0].id!=null ? 'i'+d[0].id : JSON.stringify(d);   // без id первая строка двух страниц могла совпасть честно — сверяем всю страницу
     if (key && key === prevKey) break;            // прокси проглотил Range и вернул ту же страницу — не задваиваем
     prevKey = key;
     for (const x of d) out.push(x);
@@ -77744,13 +77746,14 @@ window.kpiComputeProfitHour = async (scopeKind, scopeId, fromISO, toISO) => {
   else if (scopeKind === 'agency' || !scopeKind){ P.filter(p => !AG_ARCHIVED_ST[String(p.status||'')] && p.status !== 'blocked').forEach(p => { rev+=+p.mrr||0; cost+=+p.cost||0; pids.push(p.id); }); }
   else return {value:null,sample_size:0,confidence:null};
   // time_logs за период
-  const data = await window._sbPageAll(() => SB.from('time_logs').select('seconds,project_id,kind').gte('started_at', fromISO).lte('started_at', toISO).in('project_id', pids).order('id'));
+  const meta = {}, data = await window._sbPageAll(() => SB.from('time_logs').select('id,seconds,project_id,kind').gte('started_at', fromISO).lte('started_at', toISO).in('project_id', pids).order('id'), 30000, meta);
+  if(meta.error) return {value:null,sample_size:0,confidence:null};                // часть часов не пришла — неверное число хуже прочерка
   let hours = logWorkSec(data)/3600;
   /* Ручные часы за тот же период: съёмка, переговоры и дорога в задачах не
      тикают, но в «прибыль на час» входят так же, как и всё остальное время.
      Записи без даты пропускаем — у них нет координаты во времени, и отнести
      их к периоду можно только наугад. */
-  const _f=String(fromISO||'').slice(0,10), _t=String(toISO||'').slice(0,10);
+  const _dl=v=>{ const d=new Date(v||NaN); return isNaN(d)?'':plDayKey(d); }, _f=_dl(fromISO), _t=_dl(toISO);   // день — местный: полночь 1-го по Гринвичу ещё вчера
   pids.forEach(id=>{ const pr=P.find(x=>x.id===id); const lg=(pr&&pr.finance&&Array.isArray(pr.finance.hlog))?pr.finance.hlog:null;
     if(!lg) return;
     lg.forEach(r=>{ const d=String((r&&r.date)||'').slice(0,10); if(!d) return;
@@ -80860,7 +80863,7 @@ window.tLoadFinance = async () => {
     ]).then(v => ({ v }), e => ({ e }));
   const [res, tt, snapsRes, svcRes] = await Promise.all([
     SB.from('projects').select('id,name,service,status,category,logo,logo_url,mrr,cost,finance,tariff,created_at'),
-    window._sbPageAll(() => SB.from('project_tasks').select('project_id,status,time_spent,timer_started,timer_plan_sec').not('project_id','is',null).order('id')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('project_tasks').select('id,project_id,status,time_spent,timer_started,timer_plan_sec').not('project_id','is',null).order('id')).then(d=>({data:d})),
     SB.from('fin_snapshots').select('*').order('period'),
     SB.from('project_services').select('project_id,service,tariff,mrr,cost,status') ]);
   if (res.error) { FINANCE = { ready:false }; return; }   // поля mrr/cost/finance ещё не добавлены
@@ -81039,7 +81042,7 @@ window.finSnapshotAllowed = finSnapshotAllowed;
 function finSnapMonth(v){ const [y,m,d]=String(v||'').slice(0,10).split('-').map(Number); if(!y||!m||!d) return '';
   return plDayKey(new Date(y, d===new Date(y,m,0).getDate()?m:m-1, 1)); }
 function finSnapRows(rows){ const by={}; (rows||[]).forEach(r=>{ const k=finSnapMonth(r&&r.period); if(!k) return; const o=by[k];
-    if(!o||String(r.updated_at||'')>=String(o.updated_at||'')) by[k]=Object.assign({},r,{period:k}); });
+    if(!o||String(r.updated_at||'')>=String(o.updated_at||'')) by[k]=Object.assign({},r,{period:k,_p:String(r.period).slice(0,10)}); });
   return Object.keys(by).sort().map(k=>by[k]); }
 window.finSnapRows = finSnapRows;               // проверяется пробой probe_counts
 window.tFinAutoSnapshot = tFinAutoSnapshot;   // проверяется пробой probe_guard
@@ -81055,7 +81058,8 @@ async function tFinAutoSnapshot(snaps){
   const rows = [];
   // текущий месяц: записать/обновить, если цифры изменились
   const changed = !cur || Number(cur.mrr)!==FINANCE.totalMrr || Number(cur.cost)!==FINANCE.totalCost || Number(cur.clients)!==FINANCE.paying;
-  if (changed) rows.push({ agency_id:me.agency_id, period:curP, mrr:FINANCE.totalMrr, cost:FINANCE.totalCost, profit:FINANCE.profit, margin_pct:FINANCE.marginPct, clients:FINANCE.paying, hours:FINANCE.totalHours, updated_at:new Date().toISOString() });
+  if (changed) rows.push({ agency_id:me.agency_id, period:(cur&&cur._p)||curP,   /* месяц уже записан по-старому — ту же строку, без второй за месяц */
+     mrr:FINANCE.totalMrr, cost:FINANCE.totalCost, profit:FINANCE.profit, margin_pct:FINANCE.marginPct, clients:FINANCE.paying, hours:FINANCE.totalHours, updated_at:new Date().toISOString() });
   // прошлый месяц: если истории нет вовсе — поставить точку отсчёта текущими цифрами
   if (!snaps || !snaps.length){
     const prevP = plDayKey(new Date(now.getFullYear(), now.getMonth()-1, 1));
@@ -83904,7 +83908,7 @@ window._kpi3OpenGoalModal = (existing) => {
     return (v != null && !Number.isNaN(v)) ? Math.round(v * 100) / 100 : null;
   })();
   const now = new Date();
-  const defaultTargetDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+  const defaultTargetDate = plDayKey(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   const initTargetDate = existing && existing._period_end
     ? existing._period_end.slice(0, 10)
     : defaultTargetDate;
@@ -84117,7 +84121,7 @@ window._kpi3SubmitGoal = async (existingId) => {
 window._kpi3EnsurePeriodForDate = async (targetDate) => {
   if (!SB || !ME) return null;
   // Защита: end_date не может быть раньше сегодняшней даты
-  const today = new Date().toISOString().slice(0, 10);
+  const today = plDayKey(new Date());
   if (targetDate < today) { toast('Дата цели должна быть в будущем'); return null; }
   // Ищем существующий период с таким end_date среди последних 20
   const { data: existing } = await SB.from('kpi_periods')
@@ -84187,7 +84191,7 @@ window._kpi3PickPeriod = (pid) => {
 
 window._kpi3NewPeriod = () => {
   const today = new Date();
-  const iso = (d) => d.toISOString().slice(0, 10);
+  const iso = plDayKey;
   const startDefault = iso(new Date(today.getFullYear(), today.getMonth(), 1));
   const endDefault = iso(new Date(today.getFullYear(), today.getMonth() + 1, 0));
   const nameDefault = new Intl.DateTimeFormat('ru', { month:'long', year:'numeric' }).format(today);
