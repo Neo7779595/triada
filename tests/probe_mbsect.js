@@ -32,10 +32,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await window.tLoadAll('agency_owner'); window._kpiMembers = __T.profiles.filter(x => x.role !== 'client'); window.dispatchEvent(new Event('resize')); }); };
   await open();
   const go = async m => { await p.evaluate(m => agNav(m), m); await p.waitForTimeout(1300); };
-  /* что вылезло за экран и что обрезано: ряды, которые листаются вбок, — не в счёт */
+  /* что подошло к правому краю ближе 8 px или вылезло за него (на сервере шрифт чуть шире): ряды, которые листаются вбок, — не в счёт */
   const cut = () => p.evaluate(() => { const o = []; if (document.documentElement.scrollWidth > innerWidth) o.push('страница вбок');
     const inScroll = e => { for (let x = e.parentElement; x && x.id !== 'content-ag'; x = x.parentElement) { const v = getComputedStyle(x); if (/auto|scroll/.test(v.overflowX) && x.scrollWidth > x.clientWidth + 1) return true; } return false; };
-    document.querySelectorAll('#content-ag *').forEach(e => { if (e.closest('svg') || !e.getClientRects().length || getComputedStyle(e).position === 'absolute' && e.closest('thead')) return; if (e.closest('thead')) return; const r = e.getBoundingClientRect(); if (r.right > innerWidth + 1 && !inScroll(e)) o.push((e.className || e.tagName) + ' ' + Math.round(r.right)); }); return [...new Set(o)].slice(0, 6); });
+    document.querySelectorAll('#content-ag *').forEach(e => { if (e.closest('svg') || !e.getClientRects().length || getComputedStyle(e).position === 'absolute' && e.closest('thead')) return; if (e.closest('thead')) return; const r = e.getBoundingClientRect(); if (r.right > innerWidth - 8 && r.width < innerWidth - 20 && !inScroll(e)) o.push((e.className || e.tagName) + ' ' + Math.round(r.right)); }); return [...new Set(o)].slice(0, 6); });
   const cards = () => p.evaluate(() => { const T = [...document.querySelectorAll('#content-ag table.mb-tc')][0]; if (!T) return null; const R = [...T.tBodies[0].rows].filter(x => x.getClientRects().length && x.dataset.mb === 'r'), f = R[0]; return { n: R.length, h: f.querySelector('[data-mb=h]').innerText.split('\n')[0], l: [...f.querySelectorAll('[data-l]')].map(x => x.dataset.l), all: [...f.cells].length, w: Math.round(f.getBoundingClientRect().width), gap: R[1] ? Math.round(R[1].getBoundingClientRect().top - f.getBoundingClientRect().bottom) : 8 }; });
 
   console.log('[1] ни один раздел не обрезан');
