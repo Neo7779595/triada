@@ -14231,6 +14231,7 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ntf-panel{position:fixed;top:10px;right:10px;bottom:10px;width:452px;max-width:calc(100vw - 20px);z-index:110;display:flex;flex-direction:column;border-radius:20px;overflow:hidden;background:linear-gradient(168deg,rgb(var(--gl-hi, 30 35 45) / calc(.82 * var(--gl-k, 1))),rgb(var(--gl-lo, 12 14 18) / calc(.94 * var(--gl-k, 1))));backdrop-filter:blur(30px) saturate(160%);-webkit-backdrop-filter:blur(30px) saturate(160%);border:1px solid rgb(var(--fg-rgb) / calc(.09 * var(--fg-k)));box-shadow:0 40px 90px -24px rgb(var(--sh-rgb) / calc(.8 * var(--sh-k))),inset 0 1px 0 rgba(255,255,255,.07);transform:translateX(calc(100% + 20px));opacity:0;transition:transform .34s cubic-bezier(.22,1,.36,1),opacity .2s}
 .ntf-panel.on{transform:none;opacity:1}
 /* ═══ Панель «События» ═══ шапка · семь дней · «Все / Новые» · типы · список по дням */
+.ntf-panel{visibility:hidden;transition:transform .34s cubic-bezier(.22,1,.36,1),opacity .2s,visibility 0s .34s} .ntf-panel.on{visibility:visible;transition:transform .34s cubic-bezier(.22,1,.36,1),opacity .2s}   /* закрытая — вне обхода клавишей Tab */
 .ntf-panel{--nw-pad:20px;--nw-bar:44px;--nw-ic:36px}
 .ntf-h{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px var(--nw-pad) 14px}
 .ntf-h-t{min-width:0} .ntf-h-t h3{margin:0;font:700 var(--fs-6)/1.2 var(--font);letter-spacing:-.015em;color:var(--txt)} .ntf-h-t p{display:flex;gap:12px;margin:4px 0 0;font:var(--fs-1)/1.3 var(--font);color:var(--txt-3)}
@@ -14246,7 +14247,7 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ntf-wk-d b{font:700 var(--fs-2)/1 var(--font);color:var(--txt);font-variant-numeric:tabular-nums}
 .ntf-wk-d i{display:flex;align-items:flex-end;width:22px;height:var(--nw-bar);border-radius:var(--r-xs);background:rgb(var(--fg-rgb) / calc(.055 * var(--fg-k)));overflow:hidden} .ntf-wk-d u{display:block;width:100%;border-radius:var(--r-xs);background:rgb(var(--fg-rgb) / calc(.34 * var(--fg-k)));transition:height .3s var(--ease-out)}
 .ntf-wk-d:not(:disabled):hover{background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))} .ntf-wk-d:disabled{cursor:default} .ntf-wk-d:disabled b{color:var(--txt-3);font-weight:500}
-.ntf-wk-d.now span{color:var(--accent);font-weight:700} .ntf-wk-d:is(.now,.on) u{background:var(--accent)} .ntf-wk-d.on{background:var(--accent-dim);border-color:var(--accent-line)} .ntf-wk.load .ntf-wk-g{opacity:.55}
+.ntf-wk-d.now span{color:var(--accent);font-weight:700} .ntf-wk-d:is(.now,.on) u{background:var(--accent)} .ntf-wk-d.on{background:var(--accent-dim);border-color:var(--accent-line)} .ntf-wk.load .ntf-wk-g{opacity:.55} .ntf-wk-p{display:flex;justify-content:space-between;gap:10px;padding:8px 6px 0;font:var(--fs-1)/1.3 var(--font);color:var(--txt-3)} .ntf-next{display:block;margin:14px auto 4px}
 .ntf-bar{flex:none;display:flex;align-items:center;gap:8px;padding:0 var(--nw-pad) 10px} .ntf-gap{flex:1}
 .ntf-tabs{flex:none;display:flex;gap:2px;padding:3px;border-radius:var(--r-sm);background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))}
 .ntf-tabs button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 13px;border:0;border-radius:calc(var(--r-sm) - 2px);background:none;color:var(--txt-2);font:600 var(--fs-1)/1 var(--font);cursor:pointer} .ntf-tabs button.on{background:rgb(var(--fg-rgb) / calc(.11 * var(--fg-k)));color:var(--txt)}
@@ -18000,7 +18001,9 @@ body{overscroll-behavior-y:none;touch-action:manipulation}
 
   /* ══ УВЕДОМЛЕНИЯ · та же панель на весь экран, кнопки под палец ══ */
   body.m-app .ntf-panel{--nw-pad:16px;--nw-ic:42px;--nw-bar:36px}
-  body.m-app .ntf-tabs button{height:36px}
+  body.m-app .ntf-tabs button,body.m-app .ntf-chip{height:36px}
+  body.m-app .ntf-more,body.m-app .ntf-panel .ntf-lnk{min-height:36px} body.m-app .ntf-more{margin-top:-10px} body.m-app .ntf-h-t p{align-items:center;white-space:nowrap}
+  body.m-app .ntf-bar{flex-wrap:wrap}
 
   /* ══ КЛИЕНТСКИЙ КАБИНЕТ · мобильная вёрстка ══ */
   /* полноэкранный режим на телефоне не нужен */
@@ -73879,11 +73882,12 @@ let _ntfStatus={};
 const _NTF_ST={done:'выполнена', active:'взята в работу', review:'отправлена на проверку', wait:'возвращена в очередь', changes:'отправлена на доработку'};
 const _NTF_SST={done:'завершён', active:'в работе', wait:'в очереди', review:'на проверке', changes:'на доработке'};
 const _NTF_PST={active:'активен', done:'завершён', archived:'в архиве', closed:'закрыт', pause:'на паузе', hold:'на паузе'};
+let _ntfSStatus={};                      // последний известный статус этапа: правка названия завершённого этапа — не «этап завершён»
 let _ntfPStatus={};                      // последний известный статус проекта — чтобы не слать событие на каждый UPDATE
 
 /* ─── СОСТОЯНИЕ ЛЕНТЫ ────────────────────────────────────────────── */
 const NTF_MAX=400;
-let NTF_F={kinds:{}, proj:'', unread:false, q:'', day:''}, NTF_QON=false;
+let NTF_F={kinds:{}, proj:'', unread:false, q:'', day:''}, NTF_QON=false, NTF_LIM=100;
 function ntfLoad(){
   if(NTF.length) return;
   try{ const f=JSON.parse(localStorage.getItem(_ntfK('feed'))||'[]'); if(Array.isArray(f)) NTF=f; }catch(e){}
@@ -73899,7 +73903,7 @@ function ntfSave(){
     localStorage.setItem(_ntfK('seen'), String(NTF_SEEN));
   }catch(e){}
 }
-function ntfReset(){ NTF=[]; NTF_READ={}; NTF_SEEN=0; _ntfStatus={}; _ntfPStatus={}; TMV.mk=[]; TMV.last={}; NTF_OPEN=false; NTF_VIEW='list'; NTF_EXP={}; NTF_WK={rows:null, at:0, err:false, busy:null}; NTF_F={kinds:{}, proj:'', unread:false, q:'', day:''}; NTF_QON=false; _ntfSince=null; _ntfRtSeen=0; clearInterval(_ntfPollT); ntfClose(); }
+function ntfReset(){ NTF=[]; NTF_READ={}; NTF_SEEN=0; _ntfStatus={}; _ntfSStatus={}; _ntfPStatus={}; TMV.mk=[]; TMV.last={}; NTF_OPEN=false; NTF_VIEW='list'; NTF_EXP={}; NTF_WK={rows:null, at:0, err:false, part:false, busy:null, key:''}; NTF_F={kinds:{}, proj:'', unread:false, q:'', day:''}; NTF_QON=false; _ntfSince=null; _ntfRtSeen=0; clearInterval(_ntfPollT); ntfClose(); }
 /* Карточка не должна исчезать рывком: помечаем .leaving, ждём CSS-переход, потом
    применяем состояние и перерисовываем. Если панель закрыта — сразу. */
 function _ntfLeave(id, done){
@@ -73932,6 +73936,7 @@ function ntfKey(e, code){
   const openK=(key==='Enter'), doneK=(code==='E'), snoozeK=(code==='S');   // e/s — отметить прочитанным
   if(!(down||up||openK||doneK||snoozeK)) return false;
   const el=document.getElementById('ntf-panel'); if(!el) return false;
+  const af=document.activeElement; if(openK&&af&&el.contains(af)&&/^(BUTTON|SELECT|A|INPUT)$/.test(af.tagName)) return false;   // Enter на кнопке — её собственное нажатие
   const nodes=Array.prototype.slice.call(el.querySelectorAll('.ntf-c[data-id]'));   // порядок = как на экране (учитывает группировку)
   if(!nodes.length) return false;
   const ids=nodes.map(function(n){ return n.getAttribute('data-id'); });
@@ -73950,7 +73955,9 @@ function ntfKey(e, code){
   if(snoozeK||doneK){ _ntfReadRow(curId); NTF_CUR=null; ntfRender(); return true; }   // e / s — «прочитано»
   return true;
 }
-function ntfUnread(){ return NTF.filter(function(e){ return !NTF_READ[e.id]; }).length; }
+function ntfUnread(){ return ntfAll().filter(function(e){ return !_ntfIsRead(e); }).length; }
+let _ntfSoonT=0;                            // события идут пачкой — панель перерисовываем один раз
+function _ntfSoon(){ if(NTF_OPEN&&!_ntfSoonT) _ntfSoonT=setTimeout(function(){ _ntfSoonT=0; if(NTF_OPEN) ntfRender(); },16); }
 let _ntfSilent=false;                       // массовая подгрузка — без звука и тостов
 function ntfAdd(e, silent){
   if(!e||!e.id) return;
@@ -73960,8 +73967,7 @@ function ntfAdd(e, silent){
   else { NTF.unshift(e); }
   NTF.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
   if(NTF.length>NTF_MAX) NTF=NTF.slice(0,NTF_MAX);
-  ntfSave(); ntfBadge();
-  if(NTF_OPEN) ntfRender();
+  ntfSave(); ntfBadge(); _ntfSoon();
   const isNew=(i<0);
   if(!silent && isNew && !NTF_READ[e.id]){
     ntfSound(e);
@@ -73970,8 +73976,10 @@ function ntfAdd(e, silent){
 }
 /* Событие «задача перешла в статус» — одно на задачу и статус. Перешла туда снова — это новый факт: прежнюю запись
    меняем на свежую, непрочитанную, и она звучит (раньше повтор молчал: «такая запись уже есть»). */
+/* прежний переход в тот же статус в живой ленте заменяется новым — но он был: оставляем его в числах недели */
+function _ntfKeep(w){ const R=NTF_WK.rows=NTF_WK.rows||[], id='w.'+w.id+'.'+w.h; if(!R.some(function(x){ return x.id===id; })) R.push(Object.assign({}, w, {id:id, base:w.id, ts:w.h, wk:1})); }
 function _ntfRenew(e, silent){ const i=NTF.findIndex(function(x){ return x.id===e.id; });
-  if(i>=0){ const w=NTF[i]; e.h=e.h||w.h||(w.u||w.own?0:w.ts)||0;                  /* h — только время сервера: часы компьютера могут спешить */
+  if(i>=0){ const w=NTF[i]; if(w.h&&e.h!==w.h) _ntfKeep(w); e.h=e.h||w.h||(w.u||w.own?0:w.ts)||0;                  /* h — только время сервера: часы компьютера могут спешить */
     NTF.splice(i,1); delete NTF_READ[e.id]; }
   ntfAdd(e, silent); }
 function _ntfStEvent(r, by){ const st=r.status||'', asg=r.assignee_id!==undefined?r.assignee_id:_ntfAssign[r.id];
@@ -73984,7 +73992,7 @@ function ntfBadge(){
   const b=document.getElementById('ntf-bell'); if(!b) return;
   const n=ntfUnread();                                        // бейдж = непрочитанные события
   const d=b.querySelector('.ntf-badge');
-  const crit=NTF.some(function(e){ return !NTF_READ[e.id] && e.sev==='crit'; });
+  const crit=ntfAll().some(function(e){ return !_ntfIsRead(e) && e.sev==='crit'; });
   if(d){ d.textContent=n>99?'99+':String(n); d.style.display=n?'':'none'; d.classList.toggle('crit', crit); }
   b.classList.toggle('has', !!n);
 }
@@ -74142,7 +74150,8 @@ function _ntfTaskHist(pl){
 function _ntfStageHist(pl){
   _ntfTick(pl);
   const r=pl&&pl.new; if(!r||!r.stage_id||r.old_status===r.new_status) return;
-  const e=_ntfStageEv(r), has=NTF.find(function(x){ return x.id===e.id; });
+  const e=_ntfStageEv(r), has=NTF.find(function(x){ return x.id===e.id; }); _ntfSStatus[r.stage_id]=r.new_status||'';
+  if(e.evt!=='create'){ e.h=e.ts; if(has&&has.h&&e.ts<=has.h) return; }            /* эту строку журнала уже читали */
   /* этап вернулся в тот же статус ещё раз — новый факт: свежая непрочитанная запись, а не тихая правка старой */
   if(has&&e.evt!=='create'&&e.ts-(has.ts||0)>120000) _ntfRenew(e); else ntfAdd(e);
 }
@@ -74169,7 +74178,7 @@ function _ntfStageEv(r){
 /* Фолбэк на случай, если stage_history не в publication: ловим этап напрямую. */
 function _ntfStageRt(pl){
   const r=pl&&pl.new; if(!r||!r.id) return;
-  if(pl.eventType==='INSERT'){
+  if(pl.eventType==='INSERT'){ _ntfSStatus[r.id]=r.status||'';
     const id='s.new.'+r.id;
     if(NTF.some(function(x){ return x.id===id; })) return;
     ntfAdd({ id:id, ts:(r.created_at?new Date(r.created_at).getTime():Date.now()), src:'live', kind:'stage', sev:'info',
@@ -74177,10 +74186,11 @@ function _ntfStageRt(pl){
       projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.stage, _rt:1 });
     return;
   }
-  if(r.status!=='done') return;
-  const id='s.h.'+r.id+'.done';
-  if(NTF.some(function(x){ return x.id===id; })) return;
-  ntfAdd({ id:id, ts:Date.now(), src:'live', kind:'stage', sev:'info',
+  const prev=_ntfSStatus[r.id]; _ntfSStatus[r.id]=r.status||'';
+  if(prev===undefined||prev===r.status||r.status!=='done') return;                /* прежний статус не знаем — событие принесёт журнал этапов */
+  const id='s.h.'+r.id+'.done', was=NTF.find(function(x){ return x.id===id; });
+  if(was&&Date.now()-(was.ts||0)<120000) return;
+  _ntfRenew({ id:id, ts:Date.now(), src:'live', kind:'stage', sev:'info',
     title:'Этап завершён', obj:r.name||'Этап', ent:r.id, evt:'done',
     projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.stage, _rt:1 });
 }
@@ -74202,13 +74212,14 @@ function _ntfProjectRt(pl){
   const cur=r.status||'active';
   _ntfPStatus[r.id]=cur;
   if(prev===undefined||prev===cur) return;
-  const done=(cur==='done'||cur==='archived'||cur==='closed');
-  ntfAdd({ id:'p.st.'+r.id+'.'+cur, ts:Date.now(), src:'live', kind:'project', sev:'info',
+  ntfAdd(_ntfProjStEv(r, prev));
+}
+function _ntfProjStEv(r, prev){ const cur=r.status||'active', done=(cur==='done'||cur==='archived'||cur==='closed');
+  return { id:'p.st.'+r.id+'.'+cur, ts:Date.now(), src:'live', kind:'project', sev:'info',
     title:done?'Проект завершён':('Проект · '+(_NTF_PST[cur]||cur)),
     obj:r.name||'',
     roles:[{k:'Было', v:_NTF_PST[prev]||prev||'—', muted:true},{k:'Стало', v:_NTF_PST[cur]||cur}],
-    projId:r.id, proj:r.name||'', tab:NTF_TAB.project, evt:(done?'done':'status'), _rt:1 });
-}
+    projId:r.id, proj:r.name||'', tab:NTF_TAB.project, evt:(done?'done':'status'), _rt:1 }; }
 /* НОВЫЙ СОТРУДНИК: в ленте не было вообще — появление человека в команде
    такое же событие, как создание проекта, и его должны видеть все. */
 function _ntfMemberEv(r){ return { id:'m.new.'+r.id, ts:(r.created_at?new Date(r.created_at).getTime():Date.now()), src:'live', kind:'member', sev:'info',
@@ -74235,7 +74246,7 @@ function _ntfReportRt(pl){
 function _ntfShareEv(r){ return { id:'cs.'+r.project_id+'.'+r.sheet_id, ts:(r.shared_at?new Date(r.shared_at).getTime():Date.now()), src:'live', kind:'content', sev:'info',
     title:'Контент-план опубликован', obj:r.name||'План',
     roles:[{k:'Опубликовал', v:_ntfWho(r.shared_by)},{k:'Кому', v:'клиенту'}],
-    actor:r.shared_by||null, evt:'publish', projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.content, _rt:1 }; }
+    actor:r.shared_by||null, ent:r.sheet_id, evt:'publish', projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.content, _rt:1 }; }
 function _ntfShareRt(pl){
   const r=pl&&pl.new; if(!r||!r.project_id||!r.sheet_id) return;
   ntfAdd(_ntfShareEv(r));
@@ -74307,7 +74318,8 @@ async function ntfPoll(force){
       /* у projects нет колонки created_by — запрос с ней падал с 400,
          и уведомления о новых проектах не доходили через опрос */
       safe(SB.from('projects').select('id,name,status,tariff,lead_id,created_at').gt('created_at',since).order('created_at')),
-      safe(SB.from('profiles').select('id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at').gt('created_at',since).order('created_at'))
+      safe(SB.from('profiles').select('id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at').gt('created_at',since).order('created_at')),
+      safe(SB.from('task_approvals').select('id,title,project_id,task_id,stage_name,status,comment,decided_at').in('project_id',pids).gt('decided_at',since).order('decided_at'))   /* решение клиента, принятое, пока кабинет был закрыт */
     ]);
     if(first) _ntfSilent=true;                                              // первая пачка — тихо
     res[0].forEach(function(r){ _ntfTitles[r.id]=r.title||''; _ntfAssign[r.id]=r.assignee_id||null; _ntfStatus[r.id]=r.status||''; _ntfTaskNew({new:r}); });
@@ -74319,6 +74331,8 @@ async function ntfPoll(force){
     res[6].forEach(function(r){ _ntfStageRt({new:r, eventType:'INSERT'}); });
     res[7].forEach(function(r){ _ntfProjectRt({new:r, eventType:'INSERT'}); });
     res[8].forEach(function(r){ _ntfMemberRt({new:r}); });
+    res[9].forEach(function(r){ _ntfApprRt({new:r}); });
+    if(NTF_OPEN) ntfWeekLoad();
     _ntfSilent=false;
     _ntfSince=new Date(Date.parse(nowIso)-3000).toISOString();     // нахлёст 3 с: строку, созданную в ту же секунду,
     try{ localStorage.setItem(_ntfK('since'), _ntfSince); }catch(e){}   // не потеряем — дубли отсекаются по id
@@ -74348,30 +74362,39 @@ window.ntfDiag=function(){
    переход задачи в тот же статус заменяет прежнюю запись. Поэтому числа по дням и прошлые события берём из базы: журналы
    задач и этапов, отчёты, контент-планы, решения клиента, новые проекты и люди за семь местных суток. Живая лента — поверх:
    одно и то же событие из двух источников — одно. Полоса дней, типы и список считаются по этому общему набору. */
-let NTF_WK={rows:null, at:0, err:false, busy:null};
+let NTF_WK={rows:null, at:0, err:false, part:false, busy:null, key:''};
 function _ntfDay0(i){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i); return d.getTime(); }
 function ntfWeekLoad(force){
   if(!window.SB||!window.LIVE) return Promise.resolve();
   if(NTF_WK.busy) return NTF_WK.busy;
-  if(!force&&NTF_WK.rows&&Date.now()-NTF_WK.at<60000&&_ntfDayKey(NTF_WK.at)===_ntfDayKey(Date.now())) return Promise.resolve();
-  const W=NTF_WK, me=(window.tMe&&window.tMe())||{}, from=new Date(_ntfDay0(6)).toISOString();
-  const pids=(typeof PROJECTS!=='undefined'?PROJECTS:[]).map(function(p){ return p.id; }).filter(Boolean);
-  const all=async function(build){ const m={}, d=await window._sbPageAll(build,5000,m); if(m.error) throw m.error; return d; };
-  const q=function(t,cols,f,mine){ return mine!==false&&!pids.length?Promise.resolve([]):all(function(){ let x=SB.from(t).select(cols); if(mine!==false) x=x.in('project_id',pids); return x.gte(f,from).order(f).order(mine===false?'id':'project_id'); }); };
+  const pids=(typeof PROJECTS!=='undefined'?PROJECTS:[]).map(function(p){ return p.id; }).filter(Boolean), key=pids.length+'|'+_ntfDayKey(Date.now());
+  if(!pids.length&&!_sideProjReady) return Promise.resolve();                       /* проекты ещё не пришли: «0 событий» было бы неправдой */
+  if(!force&&NTF_WK.at&&!NTF_WK.err&&NTF_WK.key===key&&Date.now()-NTF_WK.at<60000) return Promise.resolve();
+  const W=NTF_WK, me=(window.tMe&&window.tMe())||{}, from=new Date(_ntfDay0(6)).toISOString(), bad=[];
+  /* свежие — первыми: если событий больше предела, обрежется давнее, а не сегодняшнее; проекты — порциями, чтобы адрес запроса не разросся */
+  const all=async function(t,cols,f,ids,col){ const out=[], parts=[]; if(ids) for(let i=0;i<ids.length;i+=100) parts.push(ids.slice(i,i+100)); else parts.push(null);
+    for(const ch of parts){ const m={}, d=await window._sbPageAll(function(){ let x=SB.from(t).select(cols); if(ch) x=x.in(col||'project_id',ch); if(f) x=x.gte(f,from).order(f,{ascending:false}); return x.order('id'); },10000,m); if(m.error) throw m.error; d.forEach(function(v){ out.push(v); }); }
+    return out; };
+  /* не ответила одна таблица — показываем остальные и говорим, что данные неполные */
+  const q=function(t,cols,f,ids){ return all(t,cols,f,ids).catch(function(e){ bad.push(t); console.warn('[ntf] week', t, e); return []; }); };
   W.busy=Promise.all([
-    q('project_tasks','id,title,project_id,status,assignee_id,created_by,created_at','created_at'),
-    q('task_history','task_id,task_title,project_id,changed_by,old_status,new_status,created_at','created_at'),
-    q('stage_history','stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at','created_at'),
-    q('reports','id,title,kind,project_id,published_at','published_at'),
-    q('content_shares','project_id,sheet_id,name,shared_by,shared_at','shared_at'),
-    q('task_approvals','id,title,project_id,task_id,stage_name,status,comment,decided_at','decided_at'),
-    q('projects','id,name,status,tariff,lead_id,created_at','created_at',false),
-    q('profiles','id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at','created_at',false),
-    pids.length?all(function(){ return SB.from('project_tasks').select('id,title,assignee_id').in('project_id',pids).order('id'); }):Promise.resolve([])
-  ]).then(function(a){
+    q('project_tasks','id,title,project_id,status,assignee_id,created_by,created_at','created_at',pids),
+    q('task_history','id,task_id,task_title,project_id,changed_by,old_status,new_status,created_at','created_at',pids),
+    q('stage_history','id,stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at','created_at',pids),
+    q('reports','id,title,kind,project_id,published_at','published_at',pids),
+    q('content_shares','id,project_id,sheet_id,name,shared_by,shared_at','shared_at',pids),
+    q('task_approvals','id,title,project_id,task_id,stage_name,status,comment,decided_at','decided_at',pids),
+    q('project_events','id,project_id,entity,action,details,created_at','created_at',pids),
+    q('projects','id,name,status,tariff,lead_id,created_at','created_at',null),
+    q('profiles','id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at','created_at',null)
+  ]).then(async function(a){
+    /* нынешние название и ответственный — только у задач, которые менялись за неделю */
+    const need=Array.from(new Set(a[1].map(function(r){ return r.task_id; }).filter(function(id){ return id&&(_ntfTitles[id]===undefined||_ntfAssign[id]===undefined); })));
+    const tk=need.length?await all('project_tasks','id,title,assignee_id',null,need,'id').catch(function(){ return []; }):[];
     if(NTF_WK!==W) return;                                                          /* пока грузили, вошёл другой человек */
-    a[8].forEach(function(r){ if(_ntfTitles[r.id]===undefined) _ntfTitles[r.id]=r.title||''; if(_ntfAssign[r.id]===undefined) _ntfAssign[r.id]=r.assignee_id||null; });
-    const out=[], add=function(e){ if(isFinite(e.ts)){ e.wk=1; e.base=e.id; e.id='w.'+e.id+'.'+e.ts; out.push(e); } };
+    if(bad.length>=9){ W.err=true; W.part=false; return; }
+    tk.forEach(function(r){ if(_ntfTitles[r.id]===undefined) _ntfTitles[r.id]=r.title||''; if(_ntfAssign[r.id]===undefined) _ntfAssign[r.id]=r.assignee_id||null; });
+    const out=[], ids={}, add=function(e){ if(!isFinite(e.ts)) return; e.wk=1; e.base=e.id; e.h=e.ts; e.id='w.'+e.id+'.'+e.ts; if(!ids[e.id]){ ids[e.id]=1; out.push(e); } };
     const seen={}; a[0].forEach(function(r){ seen[r.id]=1; add(_ntfTaskNewEv(r)); });
     a[1].forEach(function(r){ if(!r.task_id||r.old_status===r.new_status) return;
       if(r.old_status==null||r.old_status===''){ if(!seen[r.task_id]) add(_ntfTaskNewEv({id:r.task_id,title:r.task_title||'Задача',project_id:r.project_id,created_by:r.changed_by,assignee_id:null,created_at:r.created_at})); return; }   /* задачу потом удалили — но создали её тогда */
@@ -74379,21 +74402,30 @@ function ntfWeekLoad(force){
     a[2].forEach(function(r){ if(r.stage_id&&r.old_status!==r.new_status) add(_ntfStageEv(r)); });
     a[3].forEach(function(r){ add(_ntfReportEv(r)); }); a[4].forEach(function(r){ if(r.sheet_id) add(_ntfShareEv(r)); });
     a[5].forEach(function(r){ if(r.status==='approved'||r.status==='changes') add(_ntfApprEv(r)); });
-    a[6].forEach(function(r){ if(_ntfProj(r.id)) add(_ntfProjNewEv(r)); });
-    a[7].forEach(function(r){ if(!r.archived_at&&(!me.agency_id||!r.agency_id||String(me.agency_id)===String(r.agency_id))) add(_ntfMemberEv(r)); });
-    W.rows=out; W.err=false; W.at=Date.now();
-  }).catch(function(e){ console.warn('[ntf] week', e); W.err=true; }).then(function(){ W.busy=null; if(NTF_WK===W&&NTF_OPEN) ntfRender(); });
+    a[6].forEach(function(r){ const d=r.details||{}; if(r.entity!=='project'||r.action!=='status'||!d.to||d.to===d.from) return;
+      const e=_ntfProjStEv({id:r.project_id,name:_ntfPName(r.project_id),status:d.to}, d.from); e.ts=new Date(r.created_at).getTime(); add(e); });
+    a[7].forEach(function(r){ if(_ntfProj(r.id)) add(_ntfProjNewEv(r)); });
+    a[8].forEach(function(r){ if(!r.archived_at&&(!me.agency_id||!r.agency_id||String(me.agency_id)===String(r.agency_id))) add(_ntfMemberEv(r)); });
+    W.rows=out; W.err=false; W.part=!!bad.length; W.at=Date.now(); W.key=key;
+  }).catch(function(e){ console.warn('[ntf] week', e); W.err=true; }).then(function(){ W.busy=null; if(NTF_WK===W){ ntfBadge(); if(NTF_OPEN) ntfRender(); } });
   if(NTF_OPEN) ntfRender();
   return W.busy;
 }
-/* живая лента + неделя из базы: событие, которое есть и там и там, — одно (живое: у него «прочитано») */
-function ntfAll(){
-  const from=_ntfDay0(6), live=NTF.filter(function(e){ return e.src!=='signal'; }), by={}, used={};
+/* живая лента + неделя из базы — только за семь дней: полоса, типы, список и «новые» считаются по одному набору.
+   Событие, которое есть и там и там, — одно (живое: у него «прочитано»). Сначала сверяем точное время сервера, потом, если его
+   ещё нет (свой перенос, realtime), — ближайшее в пределах двух минут. «Вас просят проверить» — личный вид того же перехода
+   «на проверку», а не второе событие. */
+let _ntfAllC=null;                                                                  /* готовый набор на время одной отрисовки */
+function ntfAll(){ if(_ntfAllC) return _ntfAllC;
+  const from=_ntfDay0(6), by={}, used={}, live=NTF.filter(function(e){ return e.src!=='signal'&&(e.ts||0)>=from; });
   live.forEach(function(e){ (by[e.id]=by[e.id]||[]).push(e); });
-  const wk=(NTF_WK.rows||[]).filter(function(w){ if(w.ts<from) return false;
-    const m=(by[w.base]||[]).find(function(e){ return !used[e.id]&&(!/^(t\.st|s\.h|p\.st)\./.test(e.id)||e.h===w.ts||Math.abs((e.ts||0)-w.ts)<120000); });
-    if(m) used[m.id]=1; return !m; });
-  return live.concat(wk).sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  const rep=function(e){ return /^(t\.st|s\.h|p\.st)\./.test(e.id); };
+  const pick=function(w,f){ const m=(by[w.base]||[]).find(function(e){ return !used[e.id]&&f(e); }); if(m) used[m.id]=1; return m; };
+  let wk=(NTF_WK.rows||[]).filter(function(w){ return w.ts>=from&&!pick(w,function(e){ return !rep(e)||e.h===w.ts; }); });
+  wk=wk.filter(function(w){ return !pick(w,function(e){ return !e.h&&Math.abs((e.ts||0)-w.ts)<120000; }); });
+  const ask=live.filter(function(e){ return /^t\.rv\./.test(e.id); });
+  return live.concat(wk).filter(function(e){ return !(e.kind==='task'&&/^(w\.)?t\.st\.[^.]+\.review/.test(e.id)&&ask.some(function(a){ return a.ent===e.ent&&Math.abs((a.ts||0)-(e.ts||0))<120000; })); })
+    .sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
 }
 function _ntfIsRead(e){ return !!e.wk||!!NTF_READ[e.id]; }
 function _ntfFind(id){ return NTF.find(function(x){ return x.id===id; })||(NTF_WK.rows||[]).find(function(x){ return x.id===id; })||null; }
@@ -74411,10 +74443,12 @@ function ntfList(skip){ skip=skip||{};
 }
 /* одна задача (этап, отчёт…) за день — одна строка: сверху последнее изменение, прежние — в «ещё N» */
 function ntfRows(list){ const out=[], ix={};
-  list.forEach(function(e){ const k=_ntfDayKey(e.ts)+'|'+e.kind+'|'+(e.ent||e.projId||e.id), x=ix[k];
+  list.forEach(function(e){ const k=e.sev==='crit'?'!'+e.id:_ntfDayKey(e.ts)+'|'+e.kind+'|'+(e.ent||e.projId||e.id), x=ix[k];   /* просьба клиента или просьба проверить — всегда своей строкой, под другими событиями не прячем */
     if(x) x.more.push(e); else out.push(ix[k]={e:e, more:[]}); });
   return out; }
-function _ntfRowOf(id){ return ntfRows(ntfList()).find(function(x){ return x.e.id===id; })||null; }
+/* строки на экране: в «Новых» — те, где есть непрочитанное, целиком, вместе с прежними изменениями */
+function _ntfShown(){ const R=ntfRows(ntfList({unread:1})); return NTF_F.unread?R.filter(function(x){ return [x.e].concat(x.more).some(function(e){ return !_ntfIsRead(e); }); }):R; }
+function _ntfRowOf(id){ return _ntfShown().find(function(x){ return x.e.id===id; })||null; }
 function _ntfReadRow(id){ const x=_ntfRowOf(id); (x?[x.e].concat(x.more):[{id:id}]).forEach(function(e){ if(!e.wk) NTF_READ[e.id]=1; }); ntfSave(); ntfBadge(); }
 
 /* ─── ИНТЕРФЕЙС ────────────────────────────────────────────────── */
@@ -74435,7 +74469,7 @@ function ntfMount(){
 function ntfToggle(){ NTF_OPEN?ntfClose():ntfOpen(); }
 function ntfOpen(){
   ntfMount(); NTF_OPEN=true;
-  document.getElementById('ntf-panel').classList.add('on');
+  NTF_LIM=100; document.getElementById('ntf-panel').classList.add('on');
   document.getElementById('ntf-scrim').classList.add('on');
   ntfRender(); ntfScan(); ntfWeekLoad(); ntfPoll(true);                       // открыли панель — сразу подтягиваем свежее
 }
@@ -74448,7 +74482,7 @@ function ntfClose(){
 }
 function ntfMarkAll(){ NTF.forEach(function(e){ NTF_READ[e.id]=1; }); NTF_F.unread=false; ntfSave(); ntfBadge(); ntfRender(); }
 function ntfRead(id){ NTF_READ[id]=1; ntfSave(); ntfBadge(); }
-function ntfExp(id,ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); NTF_EXP[id]=!NTF_EXP[id]; _ntfReadRow(id); ntfRender(); }
+function ntfExp(id,ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); NTF_EXP[id]=!NTF_EXP[id]; ntfRender(); }
 function _ntfScrollTop(){ const el=document.getElementById('ntf-panel'); if(!el) return;
   ['.ntf-set','.ntf-list'].forEach(function(s){ const n=el.querySelector(s); if(n) n.scrollTop=0; });
 }
@@ -74457,7 +74491,7 @@ function ntfQ(v){ NTF_F.q=String(v||''); clearTimeout(window._ntfQT); window._nt
 function ntfProjF(v){ NTF_F.proj=String(v||''); ntfRender(); }
 function ntfTab(v){ NTF_F.unread=!!v; ntfRender(); _ntfScrollTop(); }
 function ntfDay(k){ NTF_F.day=NTF_F.day===k?'':k; ntfRender(); _ntfScrollTop(); }
-function ntfQOpen(){ NTF_QON=!NTF_QON; if(!NTF_QON) NTF_F.q=''; ntfRender(); const q=document.getElementById('ntf-q'); if(q) q.focus(); }
+function ntfQOpen(){ NTF_QON=!NTF_QON; if(!NTF_QON) NTF_F.q=''; ntfRender(); const q=document.getElementById('ntf-q')||document.querySelector('#ntf-panel [data-ntf="q"]'); if(q) q.focus(); }
 function ntfClearF(){ NTF_F={kinds:{}, proj:'', unread:false, q:'', day:''}; NTF_QON=false; ntfRender(); }
 
 const NTF_SEL={
@@ -74505,16 +74539,17 @@ function _ntfNum(v){
 /* семь дней: число, столбик, день недели; нажали — в списке только этот день. Пока база не ответила — без нулей: это не «событий не было» */
 const NTF_WD=['вс','пн','вт','ср','чт','пт','сб'], NTF_WDL=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
 function _ntfWeekHTML(){
-  const src=ntfList({day:1,unread:1}), wait=!NTF_WK.rows&&!!window.LIVE, n={}; src.forEach(function(e){ const k=_ntfDayKey(e.ts); n[k]=(n[k]||0)+1; });
+  const src=ntfList({day:1,unread:1}), wait=!NTF_WK.at&&!!window.LIVE, n={}; src.forEach(function(e){ const k=_ntfDayKey(e.ts); n[k]=(n[k]||0)+1; });
   const D=[6,5,4,3,2,1,0].map(function(i){ const t=_ntfDay0(i), k=_ntfDayKey(t); return {t:t, k:k, n:n[k]||0, now:!i}; });
   const mx=Math.max.apply(null,[1].concat(D.map(function(d){ return d.n; }))), sum=D.reduce(function(a,d){ return a+d.n; },0), ev=function(v){ return v+' '+_plural(v,'событие','события','событий'); };
-  if(wait&&NTF_WK.err) return '<section class="ntf-wk"><div class="ntf-wk-h"><span>Цифры за неделю не загрузились</span><button type="button" class="ntf-lnk" data-ntf="retry" onclick="ntfWeekLoad(true)">Повторить</button></div></section>';
+  const retry='<button type="button" class="ntf-lnk" data-ntf="retry" data-k="retry" onclick="ntfWeekLoad(true)">Повторить</button>';
+  if(NTF_WK.err&&!NTF_WK.busy) return '<section class="ntf-wk"><div class="ntf-wk-h"><span>Цифры за неделю не загрузились</span>'+retry+'</div></section>';
   const sel=D.find(function(d){ return d.k===NTF_F.day; }), z=function(v){ return String(v).padStart(2,'0'); };
   const dl=function(d){ const x=new Date(d.t); return (d.now?'сегодня':NTF_WDL[x.getDay()])+', '+x.getDate()+' '+AB_MON[x.getMonth()]; };
   return '<section class="ntf-wk'+(wait?' load':'')+'" aria-label="События за 7 дней"><div class="ntf-wk-h"><span>'+(sel?escH(dl(sel)):'За 7 дней')+'</span>'
-    +(sel?'<button type="button" class="ntf-lnk" onclick="ntfDay(\''+sel.k+'\')">Вся неделя</button>':'<b>'+(wait?'…':ev(sum))+'</b>')+'</div><div class="ntf-wk-g">'
+    +(sel?'<button type="button" class="ntf-lnk" data-k="week" onclick="ntfDay(\''+sel.k+'\')">Вся неделя</button>':'<b>'+(wait?'…':ev(sum))+'</b>')+'</div><div class="ntf-wk-g">'
     +D.map(function(d){ return '<button type="button" class="ntf-wk-d'+(d.now?' now':'')+(d.k===NTF_F.day?' on':'')+'" data-k="wk'+d.k+'" aria-pressed="'+(d.k===NTF_F.day)+'" aria-label="'+escH(dl(d)+(wait?'':': '+ev(d.n)))+'"'+(!d.n&&d.k!==NTF_F.day?' disabled':'')+' onclick="ntfDay(\''+d.k+'\')">'
-      +'<b>'+(wait&&!d.n?'·':d.n)+'</b><i><u style="height:'+(d.n?Math.max(12,Math.round(d.n/mx*100)):0)+'%"></u></i><span>'+NTF_WD[new Date(d.t).getDay()]+'</span></button>'; }).join('')+'</div></section>';
+      +'<b>'+(wait&&!d.n?'·':d.n)+'</b><i><u style="height:'+(d.n?Math.max(12,Math.round(d.n/mx*100)):0)+'%"></u></i><span>'+NTF_WD[new Date(d.t).getDay()]+'</span></button>'; }).join('')+'</div>'+(NTF_WK.part?'<div class="ntf-wk-p"><span>Часть событий не загрузилась</span>'+retry+'</div>':'')+'</section>';
 }
 /* Любой тумблер вызывает ntfRender(), а он перестраивает панель целиком через
    innerHTML — прокручиваемый контейнер создаётся заново и скролл улетает наверх.
@@ -74543,34 +74578,33 @@ function _ntfCardHTML(x){
   const e=x.e, id=_kbEscAttr(e.id), un=[e].concat(x.more).some(function(y){ return !_ntfIsRead(y); }), open=!!NTF_EXP[e.id], by=_ntfBy(e), today=_ntfDayKey(e.ts)===_ntfDayKey(Date.now());
   const rest=(e.roles||[]).filter(function(y){ return !NTF_BY[y.k]; }).map(function(y){ return y.k==='Ответственный'&&y.muted?'<span>Без ответственного</span>':'<span>'+escH(y.k)+': <b>'+escH(y.v)+'</b></span>'; }).join('');
   return '<article class="ntf-c'+(un?' un':' rd')+' s-'+(e.sev||'info')+(NTF_CUR===e.id?' cur':'')+'" data-id="'+id+'">'
-    +'<button type="button" class="ntf-c-main" onclick="ntfGoto(\''+id+'\')">'+_ntfIcon(e)
+    +'<button type="button" class="ntf-c-main" data-k="r'+id+'" onclick="ntfGoto(\''+id+'\')">'+_ntfIcon(e)
       +'<span class="bd"><span class="o">'+escH(e.obj||e.title||'')+'</span><span class="t">'+escH(_ntfSay(e))+(by?' · <b>'+escH(by)+'</b>':'')+'</span>'
       +(e.body?'<span class="t">'+escH(e.body)+'</span>':'')
       +(e.proj||rest?'<span class="mt">'+(e.proj&&e.proj!==e.obj?'<i class="pj">'+escH(e.proj)+'</i>':'')+rest+'</span>':'')+'</span>'
       +'<span class="tm"><time title="'+escH(_ntfExact(e.ts))+'">'+escH(today&&Date.now()-e.ts<3600000?_ntfAgo(e.ts):_ntfHM(e.ts))+'</time>'+(un?'<i class="dot" title="Новое"></i>':'')+'</span></button>'
-    +(x.more.length?'<button type="button" class="ntf-more" aria-expanded="'+open+'" onclick="ntfExp(\''+id+'\',event)">'+(open?'свернуть':'ещё '+x.more.length+' '+_plural(x.more.length,'изменение','изменения','изменений'))+'</button>':'')
-    +(open?'<ol class="ntf-hist">'+x.more.map(function(y){ const w=_ntfBy(y); return '<li><time>'+_ntfHM(y.ts)+'</time><span>'+escH(_ntfSay(y))+(w?' · '+escH(w):'')+'</span></li>'; }).join('')+'</ol>':'')
+    +(x.more.length?'<button type="button" class="ntf-more" data-k="m'+id+'" aria-expanded="'+open+'" onclick="ntfExp(\''+id+'\',event)">'+(open?'свернуть':'ещё '+x.more.length+' '+_plural(x.more.length,'изменение','изменения','изменений'))+'</button>':'')
+    +(open&&x.more.length?'<ol class="ntf-hist">'+x.more.map(function(y){ const w=_ntfBy(y); return '<li><time>'+_ntfHM(y.ts)+'</time><span>'+escH(_ntfSay(y))+(w?' · '+escH(w):'')+'</span></li>'; }).join('')+'</ol>':'')
   +'</article>';
 }
-function ntfRender(){
+function ntfRender(){ _ntfAllC=null; _ntfAllC=ntfAll(); try{ _ntfDraw(); } finally{ _ntfAllC=null; } }
+function _ntfDraw(){
   const el=document.getElementById('ntf-panel'); if(!el) return;
   el.classList.toggle('dense', NTF_DENSITY==='compact');
   const _sc=_ntfScrollSave(el);
   const un=ntfUnread();
-  const perm=(typeof Notification!=='undefined')?Notification.permission:'unsupported';
 
   const ico=function(on,act,fn,title,svg){
-    return '<button class="ntf-ic'+(on?' on':'')+(act?' act':'')+'" onclick="'+fn+'" title="'+title+'">'+svg+'</button>';
+    return '<button type="button" class="ntf-ic'+(on?' on':'')+(act?' act':'')+'" data-k="h'+title.charCodeAt(0)+title.length+'" onclick="'+fn+'" title="'+title+'">'+svg+'</button>';
   };
   const SND_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M18.8 5.2a9 9 0 010 13.6"/></svg>';
   const SND_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>';
   const GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.1A1.6 1.6 0 008 19.4a1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H2a2 2 0 110-4h.1A1.6 1.6 0 004.6 8a1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V2a2 2 0 114 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H22a2 2 0 110 4h-.1a1.6 1.6 0 00-1.5 1z"/></svg>';
-  const BELLI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" width="16" height="16"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>';
   const CLOSE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
   const head='<header class="ntf-h">'
     +'<div class="ntf-h-t"><h3>'+(NTF_VIEW==='set'?'Настройки событий':'События')+'</h3>'
-      +(NTF_VIEW==='set'?'':'<p>'+(un?un+' '+_plural(un,'новое','новых','новых')+' <button type="button" class="ntf-lnk ntf-all" onclick="ntfMarkAll()">Прочитать все</button>':'Всё прочитано')+'</p>')+'</div>'
+      +(NTF_VIEW==='set'?'':'<p>'+(un?un+' '+_plural(un,'новое','новых','новых')+' <button type="button" class="ntf-lnk ntf-all" data-k="all" onclick="ntfMarkAll()">Прочитать все</button>':'Всё прочитано')+'</p>')+'</div>'
     +'<div class="ntf-h-a">'
       +ico(NTF_SND.on,false,'ntfSndMute()',(NTF_SND.on?'Выключить звук':'Включить звук'),(NTF_SND.on?SND_ON:SND_OFF))
       +ico(false,NTF_VIEW==='set','ntfView(\''+(NTF_VIEW==='set'?'list':'set')+'\')',(NTF_VIEW==='set'?'К событиям':'Настройки'),GEAR)
@@ -74595,20 +74629,22 @@ function ntfRender(){
   const chips=kk.length>1||kk.some(function(k){ return NTF_F.kinds[k]; })?kk.map(function(k){ const K=NTF_KIND[k];
     return '<button type="button" data-k="kind'+k+'" class="ntf-chip'+(NTF_F.kinds[k]?' on':'')+'" aria-pressed="'+!!NTF_F.kinds[k]+'" style="--kc:'+K.c+'" onclick="ntfKind(\''+k+'\')">'+K.l+'<b>'+(byK[k]||0)+'</b></button>'; }).join(''):'';
 
-  const list=ntfList(), CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M20 6L9 17l-5-5"/></svg>';
+  const rows=_ntfShown(), CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M20 6L9 17l-5-5"/></svg>';
   const other=!!(NTF_F.q||NTF_F.proj||NTF_F.day||kk.some(function(k){ return NTF_F.kinds[k]; }));
   let body='';
-  if(!list.length){
-    body = NTF_WK.busy&&!NTF_WK.rows ? '<div class="ntf-empty"><span>Загружаем события…</span></div>'
+  if(!rows.length){
+    body = NTF_WK.err&&!NTF_WK.busy ? '<div class="ntf-empty"><b>События не загрузились</b><span>Проверьте связь и нажмите «Повторить» выше</span></div>'
+      : !NTF_WK.at&&window.LIVE ? '<div class="ntf-empty"><span>Загружаем события…</span></div>'
       : other ? '<div class="ntf-empty"><b>Ничего не найдено</b><span>С такими условиями событий нет</span><button type="button" class="ntf-clr" onclick="ntfClearF()">Показать все события</button></div>'
       : NTF_F.unread ? '<div class="ntf-empty ok"><div class="ic ok">'+CHECK+'</div><b>Новых событий нет</b><span>Вы всё посмотрели</span></div>'
       : '<div class="ntf-empty ok"><div class="ic ok">'+CHECK+'</div><b>Пока тихо</b><span>Здесь появятся новые задачи и этапы, смена статусов, отчёты, контент-планы, брифы и новые сотрудники</span></div>';
   }else{
-    const n={}; list.forEach(function(e){ const k=_ntfDayKey(e.ts); n[k]=(n[k]||0)+1; });
+    const n={}; rows.forEach(function(x){ const k=_ntfDayKey(x.e.ts); n[k]=(n[k]||0)+1+x.more.length; });
     let day='';
-    ntfRows(list).forEach(function(x){ const k=_ntfDayKey(x.e.ts);
+    rows.slice(0,NTF_LIM).forEach(function(x){ const k=_ntfDayKey(x.e.ts);
       if(k!==day){ day=k; body+='<div class="ntf-day"><span>'+escH(_ntfDayLabel(x.e.ts))+'</span><b>'+n[k]+'</b></div>'; }
       body+=_ntfCardHTML(x); });
+    if(rows.length>NTF_LIM) body+='<button type="button" class="ntf-clr ntf-next" data-k="next" onclick="NTF_LIM+=100;ntfRender()">Показать ещё '+Math.min(100,rows.length-NTF_LIM)+'</button>';
   }
 
   el.innerHTML=head+_ntfWeekHTML()+bar+(chips?'<div class="ntf-chips">'+chips+'</div>':'')
@@ -74616,7 +74652,7 @@ function ntfRender(){
   _ntfScrollRestore(el,_sc);
   if(typeof ddxScanAll==='function') ddxScanAll(el);
   const q=document.getElementById('ntf-q');
-  if(q&&inQ){ q.focus(); q.setSelectionRange(sel[0],sel[1]); } else if(fk){ const f=el.querySelector('[data-k="'+fk+'"]'); if(f&&!f.disabled) f.focus({preventScroll:true}); }
+  if(q&&inQ){ q.focus(); q.setSelectionRange(sel[0],sel[1]); } else if(fk){ const f=el.querySelector('[data-k="'+_ntfSelId(fk)+'"]')||el.querySelector('[data-k="tab0"]'); if(f&&!f.disabled) f.focus({preventScroll:true}); }
 }
 function _ntfSettings(){
   const sw=function(on,fn,lbl,sub){

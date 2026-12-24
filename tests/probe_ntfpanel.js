@@ -23,7 +23,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     document.querySelectorAll('.app').forEach(a => a.classList.remove('on')); document.getElementById('page-login').classList.add('hidden'); document.getElementById('app-ag').classList.add('on');
     TEAM = [{ _id: 'u2', name: 'Мираншах' }]; PROJECTS = [{ id: 'p1', name: 'DeTroyd Smart', status: 'active' }, { id: 'p2', name: 'DTR SYSTEM', status: 'active' }];
     const at = s => new R(R.parse(s + ':00+05:00')).toISOString();
-    window.__db = {
+    window.__db0 = null; window.__db = {
       project_tasks: [{ id: 't1', title: 'Контент-план', project_id: 'p1', status: 'done', assignee_id: 'u2', created_by: 'u1', created_at: at('2026-12-01T10:00') }, { id: 't2', title: 'Съёмка', project_id: 'p1', status: 'review', assignee_id: null, created_by: 'u1', created_at: at('2026-12-23T00:30') }],
       task_history: [['wait', 'active', '2026-12-24T09:00'], ['active', 'done', '2026-12-24T10:00'], ['done', 'wait', '2026-12-24T11:00'], ['wait', 'done', '2026-12-24T12:00']].map(([o, n, t]) => ({ task_id: 't1', task_title: 'Контент-план', project_id: 'p1', changed_by: 'u1', old_status: o, new_status: n, created_at: at(t) }))
         .concat([{ task_id: 't2', task_title: 'Съёмка', project_id: 'p1', changed_by: 'u1', old_status: null, new_status: 'wait', created_at: at('2026-12-23T00:30') }, { task_id: 't2', task_title: 'Съёмка', project_id: 'p1', changed_by: 'u2', old_status: 'active', new_status: 'review', created_at: at('2026-12-23T23:30') },
@@ -31,17 +31,17 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       stage_history: [{ stage_id: 's1', project_id: 'p2', stage_name: 'Бриф', changed_by: 'u1', old_status: 'active', new_status: 'done', created_at: at('2026-12-24T13:00') }],
       reports: [{ id: 'r1', title: 'Отчёт за ноябрь', kind: 'SMM', project_id: 'p2', published_at: at('2026-12-21T15:00') }],
       profiles: [{ id: 'u2', full_name: 'Мираншах', role_title: 'SMM', dept: null, agency_id: 'AG', archived_at: null, created_at: at('2026-12-18T00:05') }],
-      content_shares: [], project_briefs: [], project_stages: [], projects: [], task_approvals: [] };
-    const from = t => { const f = []; let rg = null; const o = new Proxy({}, { get: (_, k) => k === 'then' ? (res, rej) => { if (window.__down) return res({ data: null, error: { message: 'Failed to fetch' } });
+      content_shares: [], project_events: [], project_briefs: [], project_stages: [], projects: [], task_approvals: [] };
+    window.__db0 = JSON.stringify(window.__db); const from = t => { const f = []; let rg = null; const o = new Proxy({}, { get: (_, k) => k === 'then' ? (res, rej) => { if (window.__down) return res({ data: null, error: { message: 'Failed to fetch' } });
         let d = (__db[t] || []).filter(r => f.every(([op, c, v]) => op === 'gt' ? r[c] > v : op === 'gte' ? r[c] >= v : op === 'lt' ? r[c] < v : op === 'in' ? v.indexOf(r[c]) >= 0 : op === 'eq' ? r[c] === v : true)); if (rg) d = d.slice(rg[0], rg[1] + 1); res({ data: JSON.parse(JSON.stringify(d)), error: null }); }
       : (...a) => { if (k === 'range') rg = a; else f.push([k, ...a]); return o; } }); return o; };
     SB.from = from; SB.channel = () => ({ on() { return this; }, subscribe() { return this; } });
     ntfReset(); localStorage.clear(); _ntfSince = new Date().toISOString(); NTF_SND.on = false; ntfOpen(); });   /* лента браузера пуста и новее базы */
   await p.waitForTimeout(700);
   const step = async (n, f) => { try { await f(); } catch (e) { ok(n, false, String(e).slice(0, 200)); } };
-  const P = () => p.evaluate(() => ({ days: [...document.querySelectorAll('.ntf-wk-d')].map(d => d.querySelector('b').textContent).join(' '), wd: [...document.querySelectorAll('.ntf-wk-d')].map(d => d.querySelector('span').textContent).join(' '),
+  const P = () => p.waitForTimeout(60).then(() => p.evaluate(() => ({ days: [...document.querySelectorAll('.ntf-wk-d')].map(d => d.querySelector('b').textContent).join(' '), wd: [...document.querySelectorAll('.ntf-wk-d')].map(d => d.querySelector('span').textContent).join(' '),
     sum: (document.querySelector('.ntf-wk-h') || {}).textContent || '', heads: [...document.querySelectorAll('.ntf-day')].map(d => d.textContent.trim()), rows: [...document.querySelectorAll('.ntf-c')].map(c => c.querySelector('.o').textContent), txt: [...document.querySelectorAll('.ntf-c')].map(c => c.textContent.replace(/\s+/g, ' ').trim()),
-    un: ntfUnread(), badge: (document.querySelector('.ntf-badge') || {}).textContent }));
+    un: ntfUnread(), badge: (document.querySelector('.ntf-badge') || {}).textContent })));
 
   console.log('[Ц] цифры по дням');
   let s = await P();
@@ -75,9 +75,35 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     ok('нажали на вчерашнее событие из базы — открылся его проект на доске задач', JSON.stringify(await p.evaluate(() => __op)) === '[0,"kanban"]', await p.evaluate(() => __op)); });
   await step('время', async () => { const v = await p.evaluate(() => [_ntfAgo(Date.parse('2026-12-24T13:58:00+05:00')), _ntfAgo(Date.parse('2026-12-23T20:00:00+05:00')), _ntfAgo(Date.parse('2026-12-22T18:00:00+05:00'))]);
     ok('«вчера» — по календарю: 18 часов назад — «вчера 20:00», 44 часа назад — уже не «вчера»', v.join('|') === '2 мин назад|вчера 20:00|22.12 18:00', v); });
-  await step('сбой', async () => { await p.evaluate(async () => { ntfReset(); window.__down = 1; ntfOpen(); await ntfWeekLoad(true); }); await p.waitForTimeout(200);
+  /* новая чистая панель: свои таблицы, пустая лента, часы те же */
+  const again = (db, live) => p.evaluate(async ([db, live]) => { ntfReset(); localStorage.clear(); _ntfSince = new Date().toISOString(); Object.keys(__db).forEach(k => { __db[k] = db[k] || []; }); (live || []).forEach(e => { NTF.push(e); }); NTF_SND.on = false; ntfOpen(); await ntfWeekLoad(true); }, [db, live]).then(() => p.waitForTimeout(150));
+  const T = (h, d) => new Date(Date.parse('2026-12-' + (d || 24) + 'T' + h + ':00+05:00')).toISOString(), H = (o, n, t, d) => ({ task_id: 't1', task_title: 'Ролик', project_id: 'p1', changed_by: 'u2', old_status: o, new_status: n, created_at: T(t, d) });
+  await step('правки клиента', async () => { await again({ task_history: [H('review', 'active', '13:59')], task_approvals: [{ id: 'a1', title: 'Ролик', project_id: 'p1', task_id: 't1', stage_name: 'Съёмка', status: 'changes', comment: 'Поменяйте музыку', decided_at: T('13:59') }] }); s = await P();
+    ok('просьба клиента о правках — отдельной строкой с комментарием, а не под «Взята в работу»', s.txt.some(t => /Клиент просит правки/.test(t) && /Поменяйте музыку/.test(t)) && await p.evaluate(() => !!document.querySelector('.ntf-c.s-crit')), s.txt); });
+  await step('планы', async () => { await again({ content_shares: ['январь', 'февраль'].map((m, i) => ({ project_id: 'p1', sheet_id: 'sh' + i, name: 'План на ' + m, shared_by: 'u1', shared_at: T('1' + i + ':00') })) }); s = await P();
+    ok('два контент-плана за день — две строки со своими названиями', s.rows.join() === 'План на февраль,План на январь', s.rows); });
+  await step('старые', async () => { const e = (id, d) => ({ id, ts: Date.parse(T('10:00', d)), src: 'live', kind: 'task', sev: 'info', title: 'Новая задача', obj: id, ent: id, evt: 'create', projId: 'p1', proj: 'DeTroyd Smart', roles: [] });
+    await again({}, [e('t.new.x', 24), e('t.new.y', 14)]); s = await P(); ok('запись старше недели в списке не висит: полоса, типы и список — один набор', /1 событие/.test(s.sum) && s.heads.length === 1 && s.rows.length === 1, s);
+    ok('и в «новых» её нет: значок колокольчика и вкладка считают то, что видно в панели', s.un === 1, s.un); });
+  await step('этап', async () => { await again({ stage_history: [{ stage_id: 's1', project_id: 'p1', stage_name: 'Бриф', changed_by: 'u1', old_status: 'active', new_status: 'done', created_at: T('10:00', 21) }] });
+    await p.evaluate(() => _ntfStageRt({ eventType: 'UPDATE', new: { id: 's1', name: 'Бриф и цели', project_id: 'p1', status: 'done' } })); s = await P(); ok('переименовали давно завершённый этап — сегодня «Этап завершён» не появляется', s.days === '0 0 0 1 0 0 0' && s.un === 0, s.days);
+    await p.evaluate(() => { _ntfStageRt({ eventType: 'UPDATE', new: { id: 's2', name: 'Съёмка', project_id: 'p1', status: 'active' } }); _ntfStageRt({ eventType: 'UPDATE', new: { id: 's2', name: 'Съёмка', project_id: 'p1', status: 'done' } }); }); s = await P(); ok('а настоящий переход в «готово» — событие', s.days === '0 0 0 1 0 0 1', s.days); });
+  await step('повтор', async () => { await again({ project_tasks: [{ id: 't1', title: 'Ролик', project_id: 'p1', status: 'done', assignee_id: null, created_by: 'u1', created_at: T('10:00', '01') }] });
+    await p.evaluate(rows => rows.forEach(r => _ntfTaskHist({ new: r })), [H('active', 'done', '13:01'), H('done', 'active', '13:05'), H('active', 'done', '13:09')]); s = await P();
+    ok('выполнена → в работе → снова выполнена при открытой панели — три события, а не два', / 3$/.test(s.days) && /ещё 2/.test(s.txt[0]), [s.days, s.txt]);
+    await p.evaluate(() => ntfTab(1)); await p.click('.ntf-more'); s = await P(); ok('«ещё 2» в «Новых» раскрывает строку, а не убирает её', s.rows.length === 1 && await p.evaluate(() => document.querySelectorAll('.ntf-hist li').length) === 2, s.rows);
+    ok('после раскрытия фокус остался на этой кнопке', await p.evaluate(() => document.activeElement.classList.contains('ntf-more'))); await p.evaluate(() => ntfClearF()); });
+  await step('клавиши', async () => { await again({ task_history: [H('wait', 'active', '10:00'), H('active', 'done', '15:00', 23)] }); await p.focus('.ntf-wk-d:nth-child(6)'); await p.keyboard.press('Enter'); s = await P(); ok('Enter на дне недели выбирает день', s.heads.length === 1 && /^Вчера/.test(s.heads[0]), s.heads); await p.evaluate(() => ntfClearF());
+    await p.click('[data-ntf="q"]'); await p.keyboard.press('Escape'); ok('Esc закрывает поиск, фокус — на его кнопке', await p.evaluate(() => !document.getElementById('ntf-q') && document.activeElement.dataset.ntf === 'q')); });
+  await step('пачка', async () => { const n = await p.evaluate(async () => { let k = 0; const w = window.ntfRender || ntfRender, el = document.getElementById('ntf-panel'); const mo = new MutationObserver(() => k++); mo.observe(el, { childList: true }); for (let i = 0; i < 30; i++) _ntfTaskNew({ eventType: 'INSERT', new: { id: 'b' + i, title: 'Задача ' + i, project_id: 'p1', status: 'wait', assignee_id: null, created_by: 'u2', created_at: new Date().toISOString() } }); await new Promise(r => setTimeout(r, 300)); mo.disconnect(); return k; });
+    ok('тридцать событий разом — панель перерисовалась один-два раза, а не тридцать', n >= 1 && n <= 3, n); });
+  await step('рано', async () => { await p.evaluate(async () => { ntfReset(); window.__pj = PROJECTS.splice(0); ntfOpen(); await ntfWeekLoad(true); }); await p.waitForTimeout(150); const z = await p.evaluate(() => [...document.querySelectorAll('.ntf-wk-d b')].some(b => b.textContent === '0'));
+    await p.evaluate(async () => { PROJECTS.push(...__pj); await ntfWeekLoad(); }); await p.waitForTimeout(150); s = await P(); ok('проекты ещё не пришли — нулей нет; пришли — цифры сразу, без минуты ожидания', !z && / 1$/.test(s.days), [z, s.days]); });
+  await step('сбой', async () => { await p.evaluate(async () => { Object.assign(__db, JSON.parse(__db0)); ntfReset(); window.__down = 1; ntfOpen(); await ntfWeekLoad(true); }); await p.waitForTimeout(200);
     ok('база не ответила — вместо нулей «не загрузилось» и «Повторить»', await p.evaluate(() => { const w = document.querySelector('.ntf-wk'); return /не загрузил/i.test(w.textContent) && !!w.querySelector('[data-ntf="retry"]') && ![...w.querySelectorAll('.ntf-wk-d b')].some(x => x.textContent === '0'); }));
-    await p.evaluate(() => { window.__down = 0; }); await p.click('[data-ntf="retry"]'); await p.waitForTimeout(300); s = await P(); ok('«Повторить» — цифры на месте', s.days === '1 0 0 1 0 2 6', s.days); });
+    const noQuiet = await p.evaluate(() => !/Пока тихо/.test(document.querySelector('.ntf-list').textContent));
+    await p.evaluate(() => { window.__down = 0; }); await p.click('[data-ntf="retry"]'); await p.waitForTimeout(300); s = await P(); ok('«Повторить» — цифры на месте', s.days === '1 0 0 1 0 2 5', s.days);
+    ok('пока не загрузилось — в списке не пишем «Пока тихо»', noQuiet); });
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
