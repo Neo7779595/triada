@@ -44,7 +44,7 @@ const deps = {
     if (error) throw new Error("forget: " + error.message);
   },
   code: () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0"),
-  say: (chat: string, text: string) => bot("sendMessage", { chat_id: Number(chat), text, parse_mode: "HTML", protect_content: true }),
+  say: (chat: string, text: string, kb: unknown) => bot("sendMessage", { chat_id: Number(chat), text, parse_mode: "HTML", protect_content: true, reply_markup: kb }),
   link: async (uid: string, tg: string, name: string, code: string) => {
     const { data, error } = await sb.rpc("tg_login_link", { p_profile: uid, p_tg: tg, p_name: name, p_code: code });
     if (error) throw new Error("link: " + error.message);

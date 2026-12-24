@@ -50,8 +50,11 @@ export function passwordAt(jwt) {
   } catch { return 0; }
 }
 /* Имени и агентства в тексте нет: сообщение может прийти чужому Telegram, если к нему пытаются привязать чей-то вход. */
-export const codeText = (code) => "<b>" + code + "</b> — код для входа в кабинет через Telegram. Действует 5 минут."
-  + "\n\nВведите его в окне кабинета и <b>никому не пересылайте</b>. Если вы его не запрашивали — просто не обращайте внимания.\n\n<i>DETROYD SMART</i>";
+export const codeText = (code) => "<b>Вход в кабинет без пароля</b>\n\nНажмите кнопку ниже и подтвердите в кабинете. Действует 5 минут.\n\nЕсли кабинет открыт на другом экране — введите там код <b>" + code + "</b>."
+  + "\n\n<b>Никому не пересылайте</b> это сообщение. Если вы его не запрашивали — просто не обращайте внимания.\n\n<i>DETROYD SMART</i>";
+
+/* Кнопка под кодом: открывает кабинет с уже вписанным кодом. Одного кода мало — нужны вход того же человека и та же подпись Telegram. */
+export const codeKb = (code) => ({ inline_keyboard: [[{ text: "Подтвердить вход", web_app: { url: CABINET + "?tgk=" + code } }]] });
 
 /* Весь разговор: deps — сеть и база. Ответы без подробностей: снаружи не узнать, есть ли такая учётная запись. */
 export async function handle(req, deps) {
@@ -78,7 +81,7 @@ export async function handle(req, deps) {
   if (req.action === "ask") {
     const code = deps.code(), st = await deps.ask(me, tg.id, code);
     if (st !== "ok") return { status: 200, body: { state: st === "wait" ? "wait" : "denied" } };
-    return { status: 200, body: { state: (await deps.say(tg.id, codeText(code))) ? "sent" : "start" } };   // бот не может написать первым
+    return { status: 200, body: { state: (await deps.say(tg.id, codeText(code), codeKb(code))) ? "sent" : "start" } };   // бот не может написать первым
   }
   const st = await deps.link(me, tg.id, tg.name, String(req.code || "").replace(/\D/g, "").slice(0, 6));
   if (st !== "ok") return { status: 200, body: { state: st } };
