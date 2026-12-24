@@ -23,7 +23,7 @@ const STATE = { fish: 93, xp: 22, level: 2, look: { house: 'felt', food: 'dry', 
       document.getElementById('page-login').classList.add('hidden');
       /* первый проект просрочен: его этап s1 — и в Дедлайнах, и среди застрявших */
       const day = n => new Date(Date.now() + 5 * 36e5 - n * 864e5).toISOString().slice(0, 10);
-      PROJECTS = ['DTR SYSTEM', 'DeTroyd Smart', 'DeTroyd System'].map((name, i) => ({ id: 'kp' + i, name, status: 'active', _overdue: i === 0, _lastActDays: 0, finance: null, _stages: [], stages: [] }));
+      PROJECTS = ['DTR SYSTEM', 'DeTroyd Smart', 'DeTroyd System'].map((name, i) => ({ id: 'kp' + i, name, status: 'active', _overdue: i === 0, _overdueStages: i ? 0 : 1, _overdueTasks: 0, _lastActDays: 0, finance: null, _stages: [], stages: [] }));
       window.__dl = [{ _id: 's1', type: 'stage', status: 'active', pid: PROJECTS[0].id, project: 'DTR SYSTEM', stage: 'Отчётность <b>', due: day(3), bucket: 'overdue' }];
       window.dlSyncBuckets = () => __dl; CYCLES.agingRows = [{ pid: PROJECTS[0].id, sid: 's1', client: 'DTR SYSTEM', stage: 'Отчётность <b>' }, { pid: PROJECTS[1].id, sid: 's2', client: 'DeTroyd Smart', stage: 'Бриф' }];
       if (typeof OP !== 'undefined') OP.loaded = false; return KT.home(); }, JSON.parse(JSON.stringify(STATE)));
@@ -36,6 +36,11 @@ const STATE = { fish: 93, xp: 22, level: 2, look: { house: 'felt', food: 'dry', 
   const A = await ids();
   ok('этап просрочен — одна новость о нём, а не четыре: проект, сводка и «застрял» о том же не повторяют; чужой застрявший s2 остаётся', A.join() === 'dl:s1,cyc:s2', A);
   ok('число на вкладке — столько же, сколько карточек', await p.evaluate(() => { const n = document.querySelectorAll('#kt-pan .kt-nc').length; return n > 0 && document.querySelector('#kt-pan [data-t=news]').dataset.b === String(n); }));
+  const A2 = await p.evaluate(() => { PROJECTS[0]._overdueStages = 1; PROJECTS[0]._overdueTasks = 1; KT.scan(); const a = KT.live().some(n => /^pover:kp0/.test(n.id)); PROJECTS[0]._overdueTasks = 0; KT.scan(); return [a, KT.live().some(n => /^pover:kp0/.test(n.id))]; });
+  const A3 = await p.evaluate(() => { __dl[0].bucket = 'today'; KT.scan(); const l = KT.live().map(n => n.id); __dl[0].bucket = 'overdue'; KT.scan(); return l.includes('cyc:s1'); });
+  ok('срок этапа сегодня, а идёт он дольше обычного — это разные новости, видны обе', A3);
+  ok('в проекте просрочены этап и чужая задача, а назван только этап — новость о проекте остаётся; просрочен один этап — лишняя', A2.join() === 'true,false', A2);
+  await p.evaluate(() => { KT.panel(null); KT.panel('news'); });
   const N = await p.evaluate(() => { const c = document.querySelector('[data-nid="dl:s1"]'); return [c.querySelector('b').textContent, c.querySelector('em').textContent, c.querySelector('small').textContent]; });
   ok('карточка: название этапа, проект, «просрочен на 3 дня»; название экранировано', N.join('|') === 'Отчётность <b>|DTR SYSTEM|DTR SYSTEMЭтап просрочен на 3 дня', N);
   await p.click('[data-lt="dl:s1"]'); await p.waitForTimeout(500); const B = await ids();
@@ -64,9 +69,11 @@ const STATE = { fish: 93, xp: 22, level: 2, look: { house: 'felt', food: 'dry', 
   ok('примерка держится и через 7,5 секунды, пока открыт Маркет', await p.evaluate(() => document.querySelector('.kt-try b').textContent === 'Вигвам'));
   await p.evaluate(() => document.querySelector('[data-set="wear:doppi"]').click()); await p.waitForTimeout(200);
   ok('щелчок по вещи из набора открывает её раздел и надевает на Нусайбу в примерочной', await p.evaluate(() => document.querySelector('.kt-try b').textContent === 'Тюбетейка' && document.querySelector('#kt-pan [data-c=wear]').getAttribute('aria-pressed') === 'true' && !!document.querySelector('.kt-rm .kt-wear, .kt-rm .kt-head g[transform]')));
-  await p.click('.kt-try .kt-pr'); await p.waitForTimeout(400);
+  await p.evaluate(() => { document.querySelector('.kt-try .kt-pr').click(); document.querySelector('#kt-pan [data-id=doppi]').click(); }); await p.waitForTimeout(400);
   const Y = await p.evaluate(() => [__rpc.filter(r => r[0] === 'kitten_buy').map(r => r[1].p_item).join(), document.querySelector('#kt-pan .fi').textContent, document.querySelector('#kt-pan [data-id=doppi]').textContent, [...document.querySelectorAll('.kt-sets .kt-sh span')][0].textContent]);
-  ok('купили из примерочной: один вызов, 93 − 90 = 3 рыбки, «Выбрано», в наборе «Кочевник» 3 из 4', Y.join() === 'doppi,3,Выбрано,3 из 4', Y);
+  ok('купили из примерочной и тут же нажали на витрине: один вызов, 93 − 90 = 3 рыбки, «Выбрано», в наборе «Кочевник» 3 из 4', Y.join() === 'doppi,3,Выбрано,3 из 4', Y);
+  ok('после покупки фокус остался в панели, а не ушёл на страницу под ней', await p.evaluate(() => document.getElementById('kt-pan').contains(document.activeElement)));
+  ok('пришёл свежий ответ базы — награды наборов своего цвета: песочный и золотой', await p.evaluate(async () => { await KT.home(); return [...document.querySelectorAll('.kt-rw .kt')].map(e => e.dataset.coat).join() === 'sand,gold'; }));
   await p.click('#kt-pan [data-try=bow]'); await p.click('#kt-pan [data-t=skills]'); await p.waitForTimeout(200);
   ok('ушли из Маркета — примерка снята: на ней купленная тюбетейка, а не бантик', await p.evaluate(() => { document.querySelector('#kt-pan [data-t=shop]').click(); return document.querySelector('.kt-try b').textContent === 'Нажмите на товар' && document.querySelector('#kt-pan [data-id=doppi]').textContent === 'Выбрано'; }));
 
