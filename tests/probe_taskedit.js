@@ -77,6 +77,10 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await page.click('#op-tw-desc'); await page.keyboard.type('a'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.type('b'); await page.keyboard.press('ArrowUp'); await page.keyboard.type('---mid');
     const h = await page.evaluate(() => dsrClean(document.getElementById('op-tw-desc').innerHTML));
     ok('«---» в середине текста — печатаем дальше в своём абзаце', h === '<p>a</p><hr><p>mid</p><p>b</p>', h); });
+  await step('кнопка разделителя', async () => { await fresh();
+    await page.click('#op-tw-desc'); await page.keyboard.type('abcd'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.click('#op-tw .dsr-t[data-k="c:insertHorizontalRule"]'); await page.keyboard.type('Z');
+    const h = await page.evaluate(() => dsrClean(document.getElementById('op-tw-desc').innerHTML));
+    ok('кнопка «Разделитель» в середине строки — набор идёт в своём абзаце', h === '<p>ab</p><hr><p>Z</p><p>cd</p>', h); });
   await step('заголовок в списке', async () => { await fresh();
     await page.click('#op-tw-desc'); await page.keyboard.type('- пункт'); await page.keyboard.press('Enter'); await page.keyboard.type('/заг'); await page.keyboard.press('Enter'); await page.keyboard.type('Итог');
     const h = await page.evaluate(() => dsrClean(document.getElementById('op-tw-desc').innerHTML));
@@ -140,7 +144,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await page.keyboard.type('!'); const r = await save('Соседи');
     ok('дописали соседнюю — сохранились обе, без подмены', r && r.subtasks.map(x => x.title).join('|') === 'A!lpha|Beta', r && r.subtasks);
     await fresh(); await page.click('.op-tw-add'); await page.keyboard.press('Tab'); await page.waitForTimeout(500);
-    ok('Tab из пустой строки не роняет фокус из окна', await page.evaluate(() => document.getElementById('op-tw').contains(document.activeElement))); });
+    ok('Tab из пустой строки не роняет фокус из окна', await page.evaluate(() => document.getElementById('op-tw').contains(document.activeElement)));
+    await fresh(); await page.click('.op-tw-add'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.waitForTimeout(500);
+    ok('ещё Tab — на «+ Подзадача», пустая строка исчезла, фокус на кнопке', await page.evaluate(() => document.activeElement.classList.contains('op-tw-add') && !document.querySelector('#op-tw .op-tw-sub'))); });
   await step('чужая правка', async () => {
     await page.evaluate(() => { opTwClose(); Object.assign(__db.tasks.find(x => x.id === 't2'), { subtasks: [{ title: '', done: false }, { title: 'Акт', done: false }] }); OP.loaded = false; return opLoad(true).then(opPaint); }); await page.waitForTimeout(350);
     await page.evaluate(() => { __calls.length = 0; opTwOpen('t2'); const t = OP.tasks.find(x => x.id === 't2'); t.subtasks = [{ title: '', done: false }, { title: 'Акт', done: true }, { title: 'Новая', done: false }]; }); await page.waitForTimeout(300);
@@ -148,7 +154,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const u = await page.evaluate(() => (__calls.find(c => c[0] === 'updAgency') || [])[2]);
     ok('коллега за это время отметил и добавил подзадачи — его правки не затёрты, убраны только пустые', u && JSON.stringify(u.subtasks.map(x => [x.title, x.done])) === '[["Акт",true],["Новая",false]]', u); });
   await step('пустые в базе', async () => {
-    await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't2'), { subtasks: [{ title: '', done: false }, { title: 'Акт', done: true }, { title: ' ', done: false }] }); OP.loaded = false; return opLoad(true).then(opPaint); });
+    await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't2'), { subtasks: [null, { title: '', done: false }, { title: 'Акт', done: true }, { title: ' ', done: false }] }); OP.loaded = false; return opLoad(true).then(opPaint); });
     await page.waitForTimeout(300);
     const c = await page.evaluate(() => document.querySelector('.op-card[data-tid="t2"] .op-sb').textContent);
     ok('пустые, сохранённые раньше, на карточке не считаются: «Подзадачи 1/1»', /Подзадачи 1\/1/.test(c), c);

@@ -31757,7 +31757,7 @@ function tdeLinkOpen(ed){ const k=ed.parentNode.querySelector('.tde-lk'), s=wind
   const back=function(){ k.hidden=true; ed.focus(); if(g){ s.removeAllRanges(); s.addRange(g); } };
   const done=function(){ const v=i.value.trim(), u=/^(mailto:|tel:)\S+$/i.test(v)?v:lnkNorm(v); if(!u){ er.textContent=LNK_BAD; er.hidden=false; i.setAttribute('aria-invalid','true'); i.focus(); return false; }
     back(); if(g&&!s.isCollapsed){ document.execCommand('createLink',false,u); s.collapseToEnd(); } else document.execCommand('insertHTML',false,'<a href="'+_ddA(u)+'">'+escH(v)+'</a>&nbsp;'); dsrTouch(); dsrSyncTools(); return true; };
-  k.__done=function(){ if(i.value.trim()) return done(); back(); return true; };
+  const was=i.value; k.__done=function(){ if(i.value.trim()&&i.value!==was) return done(); back(); return true; };
   i.removeAttribute('aria-invalid'); i.oninput=function(){ er.hidden=true; i.removeAttribute('aria-invalid'); };
   k.onkeydown=function(e){ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); back(); } else if(e.key==='Enter'&&e.target===i){ e.preventDefault(); e.stopPropagation(); done(); } };
   k.onclick=function(e){ const b=e.target.closest('[data-a]'); if(!b) return; const x=b.dataset.a; if(x==='ok') done(); else { back(); if(x==='rm'){ document.execCommand('unlink'); dsrTouch(); } } };
@@ -58531,6 +58531,7 @@ function dsrKeep(){ const ed=dsrEd(); if(ed&&!dsrInEd()) ed.focus(); }
 function dsrCmd(c){
   const ed=dsrEd(); if(!ed) return;
   dsrKeep();
+  if(c==='insertHorizontalRule'){ tdeHr(); return; }               /* курсор — в свой абзац под линией */
   /* команды списка бросают каретку в начало пункта — потом набранное лезет
      перед уже написанным. Запоминаем место до команды и возвращаем после. */
   const sel=window.getSelection();
@@ -60602,7 +60603,7 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
   const left='<div class="op-tw-main" data-twscroll="main"><input id="op-tw-title" class="op-tw-title" aria-label="Название" placeholder="Что сделать" maxlength="300" value="'+_attr(w.title)+'" '+(lim?'disabled ':'')+'oninput="OP.tw.title=this.value">'
     +(lim?(tdescHtml(w.desc)?'<div class="tdesc-box ro" data-k="desc-ro"><div class="dsr-doc tdesc-ed" id="op-tw-desc" aria-label="Описание задачи">'+tdescHtml(w.desc)+'</div></div>':'')
       :'<div class="tdesc-box" data-k="desc" data-mvkeep>'+tdescBoxHTML('op-tw-desc')+'</div>')
-    +'<div class="op-tw-f op-tw-subs">'+(real.length?'<span class="op-tw-lb">Подзадачи <b class="num">'+done+'/'+real.length+'</b></span>':'')+subs+(ro?'':'<button type="button" class="op-btn op-tw-add" onclick="opTwSub(-1,\'add\')">+ Подзадача</button>')+'</div>'
+    +'<div class="op-tw-f op-tw-subs">'+(real.length?'<span class="op-tw-lb">Подзадачи <b class="num">'+done+'/'+real.length+'</b></span>':'')+subs+(ro?'':'<button type="button" class="op-btn op-tw-add" data-k="sub-add" onclick="opTwSub(-1,\'add\')">+ Подзадача</button>')+'</div>'
     +'<div class="op-tw-f"><div class="op-tw-atts">'+atts
     +(w.link!=null?'<span class="op-tw-fld op-tw-att op-tw-lnk'+(w.linkBad?' bad':'')+'"><input id="op-tw-link" inputmode="url" aria-label="Ссылка" aria-invalid="'+!!w.linkBad+'" aria-describedby="op-tw-lker" placeholder="Ссылка https://…" value="'+_attr(w.link)+'" oninput="OP.tw.link=this.value;if(OP.tw.linkBad){OP.tw.linkBad=false;opTwPaint()}" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwAttAdd()}if(event.key===\'Escape\'){event.preventDefault();event.stopPropagation();OP.tw.link=null;OP.tw.linkBad=false;opTwPaint()}"><button type="button" class="op-tw-del" aria-label="Добавить ссылку" onclick="opTwAttAdd()">↵</button></span>'
       +'<button type="button" class="op-btn op-tw-attb" onclick="document.getElementById(\'op-tw-up\').click()" '+(w.up?'aria-busy="true"':'')+'>'+(w.up?'Загружаем… '+w.up:'Файл…')+'</button>'
@@ -60766,7 +60767,7 @@ async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
     else await opTwUpdate(w,title);
     if(OP.tw===w) opTwClose(); opPaint();
   }catch(e){ if(String(e&&e.message)!=='op_shown') opToast(e); if(OP.tw===w){ w.busy=false; opTwPaint(); } } }
-const opTwSubsOf=l=>l.filter(x=>String(x.title||'').trim()).map(x=>Object.assign({},x,{title:String(x.title).trim(),done:!!x.done}));   /* id и прочие поля подзадачи — как были */
+const opTwSubsOf=l=>l.filter(sbReal).map(x=>Object.assign({},x,{title:String(x.title).trim(),done:!!x.done}));   /* id и прочие поля подзадачи — как были */
 /* правка дела агентства: уходит только изменённое — чужие правки других полей не затираем */
 async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) throw new Error('planner_task_not_found');
   if(t.project_id) return opTwUpdPr(w,t,title);
@@ -60784,7 +60785,7 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   /* колонку (и с ней статус) меняем, только если человек сам её выбрал; время работы — по свежей строке */
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status;
   const own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');                                             /* поля, которые человек сам поменял в окне, — правила их не трогают */
-  if(moved){ const miss=opGateMiss(t,c,{due_date:w.due||null,subtasks:subsOf(w.subs),direction_id:w.dir||null},false,opCol(t.board_column_id),own);   /* условия входа — по тому, что в окне */
+  if(moved){ const miss=opGateMiss(t,c,{due_date:w.due||null,subtasks:sbMy?subsOf(w.subs):t.subtasks,direction_id:w.dir||null},false,opCol(t.board_column_id),own);   /* условия входа — по тому, что в окне */
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
   const wasCol=t.board_column_id;
   if(moved&&!sameSt){ Object.assign(p,opStatusPatch(t,c.status),{board_column_id:c.id});
@@ -60813,7 +60814,7 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
   const sbMy=!eq(opTwSubsOf(w.subs),opTwSubsOf(o.subs)); if(sbMy) p.subtasks=opTwSubsOf(w.subs);
   else if((t.subtasks||[]).some(x=>!sbReal(x))) p.subtasks=opTwSubsOf(t.subtasks);          /* сам подзадачи не менял — убираем только пустые, по свежей строке: правки коллег целы */
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status, own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');
-  if(moved){ const miss=opGateMiss(t,c,{due_date:('due_date' in p?p.due_date:t.due_date)||null,subtasks:opTwSubsOf(w.subs),direction_id:t.direction_id||null},false,opCol(t.board_column_id),own);
+  if(moved){ const miss=opGateMiss(t,c,{due_date:('due_date' in p?p.due_date:t.due_date)||null,subtasks:sbMy?opTwSubsOf(w.subs):t.subtasks,direction_id:t.direction_id||null},false,opCol(t.board_column_id),own);
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
   if(Object.keys(p).length){ await OP_IO.projPatch(t.id,p); Object.assign(t,p); Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{}); }   /* открытый проект видит правку сразу */
   const was=t.board_column_id;
