@@ -77,11 +77,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const cs = getComputedStyle(el), r = [cls || '#' + id, cs.backdropFilter, cs.backgroundColor];
     if (host) host.classList.remove('ov-plan'); else e.remove();
     return r;
-  }), [['ssw'], ['nav-scrim'], ['smm-mov'], ['pd-bdask'], ['bf-prev-ov'], ['hk-ov'], ['ntf-scrim'], ['kpi3-scrim'], ['m-more-scrim'], ['m-psheet-scrim'], ['m-prof-scrim']]);
+  }), [['ssw'], ['nav-scrim'], ['smm-mov'], ['pd-bdask'], ['bf-prev-ov'], ['hk-ov'], ['ntf-scrim'], ['kpi3-scrim'], ['m-more-scrim'], ['m-prof-scrim']]);
   const EXP = { ssw: 'rgba(5, 6, 8, 0.8)', 'nav-scrim': 'rgba(5, 6, 8, 0.76)', 'smm-mov': 'rgba(8, 10, 14, 0.86)', 'pd-bdask': 'rgba(0, 0, 0, 0.7)', 'bf-prev-ov': 'rgba(6, 12, 16, 0.84)',
-    'hk-ov': 'rgba(5, 6, 8, 0.7)', 'ntf-scrim': 'rgba(4, 5, 7, 0.7)', 'kpi3-scrim': 'rgba(5, 6, 8, 0.8)', 'm-more-scrim': 'rgba(5, 6, 8, 0.76)', 'm-psheet-scrim': 'rgba(5, 6, 8, 0.76)', 'm-prof-scrim': 'rgba(5, 6, 8, 0.76)' };
+    'hk-ov': 'rgba(5, 6, 8, 0.7)', 'ntf-scrim': 'rgba(4, 5, 7, 0.7)', 'kpi3-scrim': 'rgba(5, 6, 8, 0.8)', 'm-more-scrim': 'rgba(5, 6, 8, 0.76)', 'm-prof-scrim': 'rgba(5, 6, 8, 0.76)' };
   const badAll = ALL.filter(([k, bf, bg]) => bf !== 'none' || bg !== EXP[k]);
-  ok('11 затемнений (вход по сессии, меню, SMM, проект, превью, клавиши, уведомления, KPI, три листа на телефоне) — без размытия и с плотностью на бумаге', badAll.length === 0, badAll);
+  ok('10 затемнений (вход по сессии, меню, SMM, проект, превью, клавиши, уведомления, KPI, два листа на телефоне) — без размытия и с плотностью на бумаге', badAll.length === 0, badAll);
   const CP = await W.page.evaluate(() => { let e = document.getElementById('ov-cpdoc'), made = false; if (!e) { e = document.createElement('div'); e.id = 'ov-cpdoc'; document.body.appendChild(e); made = true; }
     const cs = getComputedStyle(e), r = [cs.backdropFilter, cs.backgroundColor]; if (made) e.remove(); return r; });
   ok('документ клиента (#ov-cpdoc) — без размытия, плотность 0,92 вместо 0,86', CP[0] === 'none' && CP[1] === 'rgba(5, 6, 8, 0.92)', CP);

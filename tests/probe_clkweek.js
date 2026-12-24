@@ -133,7 +133,7 @@ const T = '2026-12-15T14:31:00+05:00';
   ok('неделю посчитать не удалось — «Не удалось посчитать — откройте окно ещё раз», без чисел', await page.evaluate(() => /Не удалось посчитать/.test(document.getElementById('clk3-wk').textContent)
     && document.querySelector('#clk3-wk .clk3-wt b').textContent === '—'));
   await page.evaluate(() => { window.__mineFail = false; pd2Close(); document.body.classList.add('m-app'); agClockModal(); }); await page.waitForTimeout(400);
-  ok('в приложении на телефоне брони только смотрят — «+ Событие» нет, «+ Задача» есть', await page.evaluate(() => !document.querySelector('[data-k="mk-ev"]') && !!document.querySelector('[data-k="mk-task"]')));
+  ok('на телефоне, как и на компьютере, есть и «+ Событие», и «+ Задача»', await page.evaluate(() => !!document.querySelector('[data-k="mk-ev"]') && !!document.querySelector('[data-k="mk-task"]')));
   await page.evaluate(() => { pd2Close(); document.body.classList.remove('m-app'); });
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.evaluate(() => agClockModal()); await page.waitForTimeout(400);
   ok('«меньше движения»: полоса без анимации, окно без перехода высоты', await page.evaluate(() => getComputedStyle(document.querySelector('#clk3-wk .clk3-wbar i')).animationName === 'none'
