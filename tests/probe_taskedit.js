@@ -73,6 +73,28 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await page.click('#op-tw-desc'); await page.keyboard.type('верх'); await page.keyboard.press('Enter'); await page.keyboard.type('---низ');
     const h = await page.evaluate(() => dsrClean(document.getElementById('op-tw-desc').innerHTML));
     ok('«---» — разделитель, печатаем дальше под ним', h === '<p>верх</p><hr><p>низ</p>', h); });
+  await step('разделитель в середине', async () => { await fresh();
+    await page.click('#op-tw-desc'); await page.keyboard.type('a'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.type('b'); await page.keyboard.press('ArrowUp'); await page.keyboard.type('---mid');
+    const h = await page.evaluate(() => dsrClean(document.getElementById('op-tw-desc').innerHTML));
+    ok('«---» в середине текста — печатаем дальше в своём абзаце', h === '<p>a</p><hr><p>mid</p><p>b</p>', h); });
+  await step('заголовок в списке', async () => { await fresh();
+    await page.click('#op-tw-desc'); await page.keyboard.type('- пункт'); await page.keyboard.press('Enter'); await page.keyboard.type('/заг'); await page.keyboard.press('Enter'); await page.keyboard.type('Итог');
+    const h = await page.evaluate(() => dsrClean(document.getElementById('op-tw-desc').innerHTML));
+    ok('«/заголовок» в пункте списка — заголовок после списка, а не список в заголовке', h === '<ul><li>пункт</li></ul><h1>Итог</h1>', h); });
+  await step('знаки у адреса', async () => { await fresh();
+    await page.click('#op-tw-desc'); await page.keyboard.type('Смотри https://x.com/a, далее (https://y.com/b) всё');
+    const v = await page.evaluate(() => [[...document.querySelectorAll('#op-tw-desc a')].map(a => a.getAttribute('href')).join(), document.getElementById('op-tw-desc').textContent.replace(/\u00a0/g, ' ')]);
+    ok('запятая и скобка после адреса — не его часть', v[0] === 'https://x.com/a,https://y.com/b' && v[1] === 'Смотри https://x.com/a, далее (https://y.com/b) всё', v); });
+  await step('адрес без «Готово»', async () => { await fresh();
+    await page.click('#op-tw-desc'); await page.keyboard.type('Макет '); await page.click('#op-tw .dsr-t[data-k="link"]'); await page.fill('.tde-lk input', 'figma.com/x');
+    const r = await save('С адресом');
+    ok('адрес набран, «Готово» не нажато — при создании он не теряется', r && /href="https:\/\/figma\.com\/x"/.test(r.description), r && r.description); });
+  await step('тяжёлое описание', async () => {
+    const ms = await page.evaluate(() => ['<p '.repeat(66000), '<b N>'.repeat(500) + '<p>x'.repeat(49000)].map(v => { const a = performance.now(); tdescLine(v); return Math.round(performance.now() - a); }));
+    ok('описание на 200 тысяч знаков карточку не тормозит: меньше 200 мс', ms.every(x => x < 200), ms); });
+  await step('окно задачи проекта', async () => {
+    const v = await page.evaluate(() => { const h = document.createElement('div'); h.innerHTML = tdescFldHtml(); document.body.append(h); tdescInit('Снять "рилс" для бара', () => {}); const r = dsrRte.start === tdescVal(); h.remove(); return r; });
+    ok('старое описание с кавычками, которое не трогали, не считается изменённым', v); });
   await step('меню и прокрутка', async () => { await fresh();
     await page.click('#op-tw-desc'); for (let i = 0; i < 24; i++) { await page.keyboard.type('строка ' + i); await page.keyboard.press('Enter'); } await page.keyboard.type('/'); await page.waitForTimeout(250);
     const m = await page.evaluate(() => { const e = document.querySelector('.tde-menu'); if (!e) return null; const r = e.getBoundingClientRect(); return { n: e.querySelectorAll('[role=option]').length, in: r.top >= 0 && r.bottom <= innerHeight, sc: document.getElementById('op-tw-desc').scrollTop > 0 }; });
@@ -110,6 +132,21 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await page.click('.op-tw-add'); await page.keyboard.type('   ');
     const r = await save('С подзадачей');
     ok('сохранилась одна подзадача — та, где есть текст', r && r.subtasks.length === 1 && r.subtasks[0].title === 'Снять рилс', r && r.subtasks); });
+  await step('соседняя строка', async () => { await fresh();
+    for (const t of ['One', 'Alpha', 'Beta']) { await page.click('.op-tw-add'); await page.keyboard.type(t); }
+    await page.fill('#op-tw [data-k="sub0"]', ''); await page.click('#op-tw [data-k="sub1"]'); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500);
+    const v = await page.evaluate(() => [[...document.querySelectorAll('#op-tw .op-tw-sub input')].map(x => x.value).join('|'), document.activeElement.value, document.activeElement.selectionStart]);
+    ok('первую строку стёрли и ушли в соседнюю — тексты на местах, курсор там же', v.join() === 'Alpha|Beta,Alpha,1', v);
+    await page.keyboard.type('!'); const r = await save('Соседи');
+    ok('дописали соседнюю — сохранились обе, без подмены', r && r.subtasks.map(x => x.title).join('|') === 'A!lpha|Beta', r && r.subtasks);
+    await fresh(); await page.click('.op-tw-add'); await page.keyboard.press('Tab'); await page.waitForTimeout(500);
+    ok('Tab из пустой строки не роняет фокус из окна', await page.evaluate(() => document.getElementById('op-tw').contains(document.activeElement))); });
+  await step('чужая правка', async () => {
+    await page.evaluate(() => { opTwClose(); Object.assign(__db.tasks.find(x => x.id === 't2'), { subtasks: [{ title: '', done: false }, { title: 'Акт', done: false }] }); OP.loaded = false; return opLoad(true).then(opPaint); }); await page.waitForTimeout(350);
+    await page.evaluate(() => { __calls.length = 0; opTwOpen('t2'); const t = OP.tasks.find(x => x.id === 't2'); t.subtasks = [{ title: '', done: false }, { title: 'Акт', done: true }, { title: 'Новая', done: false }]; }); await page.waitForTimeout(300);
+    await page.fill('#op-tw-title', 'Акт сверки'); await page.click('.op-tw-ok'); await page.waitForTimeout(300);
+    const u = await page.evaluate(() => (__calls.find(c => c[0] === 'updAgency') || [])[2]);
+    ok('коллега за это время отметил и добавил подзадачи — его правки не затёрты, убраны только пустые', u && JSON.stringify(u.subtasks.map(x => [x.title, x.done])) === '[["Акт",true],["Новая",false]]', u); });
   await step('пустые в базе', async () => {
     await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't2'), { subtasks: [{ title: '', done: false }, { title: 'Акт', done: true }, { title: ' ', done: false }] }); OP.loaded = false; return opLoad(true).then(opPaint); });
     await page.waitForTimeout(300);
@@ -122,7 +159,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   console.log('[Л] ссылки');
   await step('только ссылки', async () => { await fresh(); await page.click('#op-tw .op-tw-attb');
     const bad = [];
-    for (const v of ['просто текст', 'текст', 'отчёт.docx', 'javascript:alert(1)', 'https://текст', 'a@mail.ru', '15.30']) { await page.fill('#op-tw-link', v); await page.press('#op-tw-link', 'Enter'); if (await page.evaluate(() => OP.tw.atts.length)) { bad.push(v); await page.evaluate(() => { OP.tw.atts = []; OP.tw.link = ''; opTwPaint(); }); } }
+    for (const v of ['просто текст', 'текст', 'отчёт.docx', 'https://file.docx', 'отчёт.md', 'Готово.Afisha', 'photo.tiff', 'javascript:alert(1)', 'https://текст', 'a@mail.ru', '15.30']) { await page.fill('#op-tw-link', v); await page.press('#op-tw-link', 'Enter'); if (await page.evaluate(() => OP.tw.atts.length)) { bad.push(v); await page.evaluate(() => { OP.tw.atts = []; OP.tw.link = ''; opTwPaint(); }); } }
     ok('обычный текст, имя файла и чужие схемы ссылкой не становятся', !bad.length, bad);
     ok('под полем написано, что нужен адрес, а набранное не стёрлось', await page.isVisible('#op-tw .op-tw-lker') && await page.inputValue('#op-tw-link') === '15.30');
     for (const v of ['docs.google.com/a', 'https://t.me/x']) { if (!await page.$('#op-tw-link')) await page.click('#op-tw .op-tw-attb'); await page.fill('#op-tw-link', v); await page.press('#op-tw-link', 'Enter'); }
@@ -132,8 +169,14 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     ok('в поле остался текст — задача не создаётся, окно открыто', await save('Со ссылкой') === null && await page.evaluate(() => !!document.getElementById('op-tw')));
     await page.fill('#op-tw-link', 'detroyd.com'); const r = await save('Со ссылкой');
     ok('в поле остался адрес — он уходит в задачу, а не теряется', r && r.attachments.length === 3 && r.attachments[2].url === 'https://detroyd.com', r && r.attachments); });
-  await step('одно правило', async () => { const r = await page.evaluate(() => ['договор.pdf лежит тут', 'google.com'].map(lnkNorm));
-    ok('то же правило — в окне задачи проекта, на согласовании и в записи на встречу', r.join('|') === '|https://google.com' && await page.evaluate(() => [_pdTaskAttAddLink, pkClAddLink, schAddLink].every(f => /lnkNorm\(/.test(String(f)))), r); });
+  await step('адреса', async () => {
+    const r = await page.evaluate(() => ['договор.pdf лежит тут', 'google.com', 'claude.ai', 'http://192.168.1.5/x', 'http://localhost:3000/', 'https://detroyd.com.', 'пример.рф', '//docs.google.com/a', 'https://a.com/\u202egpj', 'https://ru.wikipedia.org/wiki/A_(b)?x=1#y'].map(lnkNorm));
+    ok('рабочие адреса не отвергаются: зона .ai, внутренний адрес, кириллица, скобки', r.join('|') === '|https://google.com|https://claude.ai|http://192.168.1.5/x|http://localhost:3000/|https://detroyd.com.|https://пример.рф|https://docs.google.com/a||https://ru.wikipedia.org/wiki/A_(b)?x=1#y', r); });
+  await step('одно правило', async () => {
+    const r = await page.evaluate(() => { const go = (id, f, n) => ['просто текст', 'google.com'].map(v => { let e = document.getElementById(id); if (!e) { e = document.createElement('input'); e.id = id; document.body.append(e); } e.value = v; f(); return n(); }).join('/');
+      window._pdTaskAtt = []; window._pkCl = { items: [] }; _schAttach.length = 0;
+      return [go('pd2-att-link', _pdTaskAttAddLink, () => window._pdTaskAtt.length), go('pkcl-link', () => { try { pkClAddLink(); } catch (_) {} }, () => window._pkCl.items.length), go('sch-link-i', () => { try { schAddLink(); } catch (_) {} }, () => _schAttach.length)]; });
+    ok('то же правило в окне задачи проекта, на согласовании и в записи на встречу: текст — нет, адрес — да', r.join() === '0/1,0/1,0/1', r); });
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);

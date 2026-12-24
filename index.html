@@ -30653,14 +30653,15 @@ function _niceLinkName(u){
    javascript:, data: и прочее мог вписать кто угодно в обход окна задачи. */
 /* Ссылка, которую набрал человек: адрес сайта — с https:// или без («docs.google.com/…»). Обычный текст, имя файла,
    почта и чужие схемы — не ссылка: ''. Одно правило для материалов задачи, согласования, записи на встречу и описания. */
-const LNK_FILE=/\.(docx?|xlsx?|pptx?|pdf|txt|rtf|csv|jpe?g|png|gif|webp|svg|heic|mp[34]|mov|avi|wav|zip|rar|7z|psd|ai|fig|html?|js|css|json)$/i;
-const LNK_CYR=/\.(рф|рус|бел|укр|қаз|сайт|онлайн|орг|дети|москва|ком)$/i;
-function lnkNorm(v){ const t=String(v==null?'':v).trim(), full=/^https?:\/\//i.test(t);
-  if(!t||/[\s<>"]/.test(t)||(!full&&/^[a-z][a-z\d+.-]*:(?!\d)/i.test(t))) return '';
+const LNK_FILE=/\.(docx?|xlsx?|pptx?|pdf|txt|rtf|csv|jpe?g|png|gif|webp|svg|heic|mp[34]|mov|avi|wav|zip|rar|7z|psd|eps|indd|cdr|fig|tiff?|bmp|mkv|webm|m4a|odt|ods|xml|log|tsx?|jsx?|html?|css|json)$/i;
+const LNK_CYR=/\.(рф|рус|бел|укр|қаз|сайт|онлайн|орг|дети|москва|ком|срб|бг|мкд|мон)$/i;
+function lnkNorm(v){ const t=String(v==null?'':v).trim().replace(/^\/\/(?=[^\/])/,''), full=/^https?:\/\//i.test(t);
+  if(!t||/[\s<>"\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(t)||(!full&&/^[a-z][a-z\d+.-]*:(?!\d)/i.test(t))) return '';
   let x; try{ x=new URL(full?t:'https://'+t); }catch(_){ return ''; }
-  const typed=t.replace(/^https?:\/\//i,'').split(/[\/?#]/)[0], host=typed.replace(/:\d+$/,'');
-  if(x.username||typed.indexOf('@')>=0||!/^([^.]+\.)+([a-z]{2,24}|xn--[a-z\d-]+)$/i.test(x.hostname)) return '';
-  if(!full&&((typed===t&&LNK_FILE.test(host))||(/[^\x00-\x7f]/.test(host.split('.').pop())&&!LNK_CYR.test(host)))) return '';
+  const typed=t.replace(/^https?:\/\//i,'').split(/[\/?#]/)[0], host=typed.replace(/:\d+$/,'').replace(/\.$/,''), local=full&&/^(localhost|\d{1,3}(\.\d{1,3}){3})$/i.test(host);   /* внутренний адрес — только с http:// */
+  if(x.username||typed.indexOf('@')>=0||!/^([^.]+\.)+([a-z]{2,24}|xn--[a-z\d-]+)\.?$/i.test(x.hostname)&&!local) return '';
+  if(/^\/?$/.test(x.pathname+x.search+x.hash)&&LNK_FILE.test(host)) return '';           /* имя файла, а не сайт */
+  if(!full&&/[^\x00-\x7f]/.test(host)&&!LNK_CYR.test(host)) return '';                   /* «Готово.Next», «отчёт.md» — слова */
   return full?t:'https://'+t; }
 const LNK_BAD='Это не ссылка — вставьте адрес, например docs.google.com/…';
 function _linkOk(u){ return /^(https?:\/\/|mailto:|tel:)/i.test(String(u||'').trim()); }
@@ -31499,7 +31500,7 @@ async function pdNewTask(st){
     stArr:stArr, stage:_defSt, teamArr:teamArr }));
   _pdTaskFormReady();
 }
-function pdAddTask(){ const title=_v('pd2-ttl'); if(!title){toast('Введи задачу');return;}
+function pdAddTask(){ const title=_v('pd2-ttl'); if(!title){toast('Введи задачу');return;} if(!tdeFlush()) return;
   const stage_id=_v('pd2-stg')||null;                                                // этап необязателен
   const T=PROJECTS[pdIdx]._tasks||[]; const idx=T.length?Math.max(...T.map(t=>t.idx||0))+1:0;
   const subtasks=(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
@@ -31537,7 +31538,7 @@ async function pdTaskEdit(id){
   if(p._tasks===undefined && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);          // задач ещё нет — дождаться первой загрузки
   else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});                     // иначе открываем мгновенно, освежаем в фоне
   const t=(p._tasks||[]).find(x=>x.id===id); if(!t){toast('Задача не найдена');return;}
-  window._pdSub=(Array.isArray(t.subtasks)?t.subtasks:[]).map(s=>({id:(s&&s.id)||_subUid(),title:(s&&s.title)||'',done:!!(s&&s.done)}));
+  window._pdSub=(Array.isArray(t.subtasks)?t.subtasks:[]).filter(sbReal).map(s=>({id:(s&&s.id)||_subUid(),title:(s&&s.title)||'',done:!!(s&&s.done)}));
   window._pdTaskAtt=(Array.isArray(t.attachments)?t.attachments:[]).map(a=>Object.assign({}, a));
   window._pdDesc=t.description||'';
   const _stLbl2=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
@@ -31551,7 +31552,7 @@ async function pdTaskEdit(id){
     extra:pkApprHistHTML(p,id) }));
   _pdTaskFormReady();
 }
-function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи название');return;}
+function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи название');return;} if(!tdeFlush()) return;
   const subtasks=(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
   const attachments=(window._pdTaskAtt||[]).filter(a=>a && !a._up).map(a=>a.type==='file'?({type:'file',path:a.path,name:a.name,size:a.size,mime:a.mime}):({type:'link',url:a.url,name:a.name}));
   const _asg=_asgVals('pd2-asg');
@@ -31658,11 +31659,11 @@ function tdescBoxHTML(id){
     +'<div class="dsr-doc tdesc-ed" id="'+_ddA(id)+'" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Описание задачи" data-ph="'+_ddA(TDESC_PH)+'"></div>';
 }
 /* Описание из базы: с разметкой — чистим; простой текст (так писала Планёрка) — абзац на строку, скобки остаются скобками */
-const TDESC_TAG=/<\/?(p|h[1-3]|ul|ol|li|blockquote|strong|b|em|i|u|s|a|br|hr|div|span)(\s[^>]*)?\/?>/i;
+const TDESC_TAG=/<\/?(p|h[1-3]|ul|ol|li|blockquote|strong|b|em|i|u|s|a|br|hr|div|span)(\s[^<>]*)?\/?>/i;   /* «<» внутри тега нет: иначе незакрытые теги перебираются квадратично */
 function tdescHtml(raw){ const v=String(raw||''); if(TDESC_TAG.test(v)) return dsrClean(v);
   return v.trim()?v.trim().split(/\r?\n/).map(function(x){ return '<p>'+(x.trim()?escH(x):'<br>')+'</p>'; }).join(''):''; }
 /* первая непустая строка словами — для карточки доски */
-function tdescLine(raw){ const v=String(raw||'').trim(); if(!v) return '';
+function tdescLine(raw){ const v=String(raw||'').slice(0,4000).trim();   /* карточке хватает начала */ if(!v) return '';
   const t=TDESC_TAG.test(v)?dsrPlain(dsrClean(v).replace(/<(\/(p|h[1-3]|li|blockquote)|br)\b[^>]*>/gi,'$&\n')):v;
   return (t.split('\n').find(function(x){ return x.trim(); })||'').trim(); }
 function tdescFldHtml(){
@@ -31675,7 +31676,8 @@ function tdescInit(html, submit, o){ o=o||{};
   if(!ed||!tools) return;
   const clean=tdescHtml(html);
   ed.innerHTML=clean||'<p><br></p>';
-  dsrRte={ ed:ed, tools:tools, start:clean, link:function(){ tdeLinkOpen(ed); }, touch:o.touch||function(){}, save:function(){ if(typeof submit==='function') submit(); } };
+  dsrRte={ ed:ed, tools:tools, start:dsrClean(ed.innerHTML),                                     /* как прочтём обратно: кавычки и пробелы браузер пишет по-своему */
+     link:function(){ tdeLinkOpen(ed); }, touch:o.touch||function(){}, save:function(){ if(typeof submit==='function') submit(); } };
   tdeBind(ed); dsrPhSync(); dsrEdBind(ed); dsrBind();
   ed.addEventListener('keydown',function(e){ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){ e.preventDefault(); if(typeof submit==='function') submit(); } });
   ed.addEventListener('focus',dsrSyncTools);
@@ -31690,20 +31692,24 @@ const TDE_CMD=[['Заголовок 1','H1','b','h1'],['Заголовок 2','H
   ['Цитата','q','b','blockquote'],['Ссылка','link','l',''],['Разделитель','hr','h','']];
 const TDE_MD={'#':['b','h1'],'##':['b','h2'],'###':['b','h3'],'-':['c','insertUnorderedList'],'*':['c','insertUnorderedList'],'1.':['c','insertOrderedList'],'>':['b','blockquote']};
 let tdeM=null;                                                                    /* открытое меню «/»: {ed,el,items,i,n} */
-function tdeHide(){ if(tdeM){ tdeM.el.remove(); tdeM.ed.removeAttribute('aria-activedescendant'); tdeM=null; } }
+function tdeHide(){ if(tdeM){ tdeM.el.remove(); tdeM.ed.removeAttribute('aria-activedescendant'); tdeM.ed.removeAttribute('aria-controls'); tdeM=null; } }
 /* текст строки от её начала до курсора; null — выделение или курсор вне строки */
 function tdeBefore(ed){ const s=window.getSelection(); if(!s||!s.rangeCount||!s.isCollapsed||!ed.contains(s.anchorNode)) return null;
   const b=dsrBlockEl(); if(!b) return null; const r=document.createRange(); r.selectNodeContents(b); r.setEnd(s.anchorNode,s.anchorOffset); return {b:b,t:r.toString()}; }
 /* стереть n знаков перед курсором — командой браузера: «Отменить» вернёт и их */
 function tdeCut(n){ const s=window.getSelection(); for(let i=0;i<n;i++) s.modify('extend','backward','character'); document.execCommand('delete'); }
-function tdeRun(k,v){ if(k==='b'){ if(!(dsrBlockEl()&&dsrBlockEl().tagName.toLowerCase()===v)) dsrBlockSet(v); } else if(k==='c') dsrCmd(v); else if(k==='l') dsrLink(); else tdeHr(); }
-function tdeHr(){ document.execCommand('insertHorizontalRule'); const ed=dsrEd(), hr=ed&&[].slice.call(ed.querySelectorAll('hr')).pop();
-  if(hr&&!hr.nextElementSibling){ const p=document.createElement('p'); p.innerHTML='<br>'; hr.after(p); const r=document.createRange(); r.setStart(p,0); r.collapse(true); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+function tdeRun(k,v){ if(k==='b'){ /* заголовок и цитата — после списка, не внутри: выводим строку из него, как Enter на пустом пункте */
+    for(let i=0,l=dsrBlockEl();i<6&&l&&l.tagName==='LI';i++){ document.execCommand('outdent'); l=dsrBlockEl(); if(!l) document.execCommand('formatBlock',false,'<p>'); }
+   if(!(dsrBlockEl()&&dsrBlockEl().tagName.toLowerCase()===v)) dsrBlockSet(v); } else if(k==='c') dsrCmd(v); else if(k==='l') dsrLink(); else tdeHr(); }
+function tdeHr(){ const ed=dsrEd(); if(!ed) return; const was=[].slice.call(ed.querySelectorAll('hr')); document.execCommand('insertHorizontalRule');
+  const hr=[].slice.call(ed.querySelectorAll('hr')).find(function(h){ return was.indexOf(h)<0; });
+  if(hr){ let p=hr.nextElementSibling; if(!p||p.tagName!=='P'||p.textContent.trim()){ p=document.createElement('p'); p.innerHTML='<br>'; hr.after(p); }
+    const r=document.createRange(); r.setStart(p,0); r.collapse(true); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }
   dsrTouch(); dsrSyncTools(); }
 function tdeMenu(ed){ const x=tdeBefore(ed), m=x&&x.t.match(/(?:^|\s)\/([^\s\/]{0,20})$/), q=m?m[1].toLowerCase():'';
   const items=m?TDE_CMD.filter(function(c){ return c[0].toLowerCase().split(' ').some(function(w){ return w.indexOf(q)===0; }); }):[];
   if(!items.length){ tdeHide(); return; }
-  if(!tdeM){ const el=document.createElement('div'); el.className='ddx-menu tde-menu'; el.id='tde-menu'; el.setAttribute('role','listbox'); el.setAttribute('aria-label','Вставить'); document.body.appendChild(el); tdeM={ed:ed,el:el}; }
+  if(!tdeM){ const el=document.createElement('div'); el.className='ddx-menu tde-menu'; el.id='tde-menu'; el.setAttribute('role','listbox'); el.setAttribute('aria-label','Вставить'); ed.setAttribute('aria-controls','tde-menu'); document.body.appendChild(el); tdeM={ed:ed,el:el}; }
   tdeM.items=items; tdeM.i=0; tdeM.n=q.length+1; tdePaint(); }
 function tdePaint(){ const m=tdeM; if(!m) return;
   m.el.innerHTML='<div class="ddx-list">'+m.items.map(function(c,i){ return '<button type="button" role="option" id="tde-o'+i+'" data-l="'+_ddA(c[0])+'" aria-selected="'+(i===m.i)+'" class="ddx-o'+(i===m.i?' cur':'')+'" onmousedown="event.preventDefault()" onclick="event.stopPropagation();tdePick('+i+')">'
@@ -31724,9 +31730,12 @@ function tdeKey(e){ const ed=e.currentTarget, own=function(){ e.preventDefault()
   if(e.key===' '||e.key==='-'){ const x=tdeBefore(ed); if(!x) return;
     if(e.key==='-'){ if(x.b.tagName==='P'&&x.t==='--'&&x.b.textContent==='--'){ own(); tdeCut(2); tdeHr(); } return; }
     const f=x.b.tagName==='P'&&TDE_MD[x.t]; if(f){ own(); tdeCut(x.t.length); tdeRun(f[0],f[1]); return; }
-    /* набрали адрес целиком и поставили пробел — это ссылка */
-    const w=(x.t.match(/(?:^|\s)(https?:\/\/\S+)$/i)||[])[1], a=window.getSelection().anchorNode, u=w&&lnkNorm(w);
-    if(u&&!(a.nodeType===3?a.parentNode:a).closest('a')){ const s=window.getSelection(); for(let i=0;i<w.length;i++) s.modify('extend','backward','character'); document.execCommand('createLink',false,u); s.collapseToEnd(); document.execCommand('unlink'); dsrTouch(); } } }
+    /* набрали адрес целиком и поставили пробел — это ссылка; знаки после него («,», «)») — не его часть */
+    const m=x.t.match(/(?:^|[\s(«])(https?:\/\/\S+)$/i); if(!m) return;
+    const w=m[1].replace(m[1].indexOf('(')<0?/[.,;:!?)»]+$/:/[.,;:!?»]+$/,''), tail=m[1].length-w.length, u=lnkNorm(w), s=window.getSelection(), a=s.anchorNode;
+    if(!u||(a.nodeType===3?a.parentNode:a).closest('a')) return;
+    const pos=dsrCaret(); for(let i=0;i<tail;i++) s.modify('move','backward','character'); for(let i=0;i<w.length;i++) s.modify('extend','backward','character');
+    document.execCommand('createLink',false,u); s.collapseToEnd(); if(tail) dsrCaretSet(pos); else document.execCommand('unlink'); dsrTouch(); } }
 /* поле или окно прокрутилось (в том числе само — к курсору) — меню едет за строкой, а не закрывается */
 document.addEventListener('scroll',function(e){ if(tdeM&&!tdeM.el.contains(e.target)) tdePaint(); },true);
 function tdeBind(ed){
@@ -31738,15 +31747,18 @@ function tdeBind(ed){
   ed.addEventListener('click',function(e){ const a=e.target.closest&&e.target.closest('a'); if(a&&(e.metaKey||e.ctrlKey)&&_linkOk(a.getAttribute('href'))) window.open(a.href,'_blank','noopener'); }); }
 function tdeLinkHTML(){ return '<div class="tde-lk" hidden><input type="text" inputmode="url" aria-label="Адрес ссылки" placeholder="Вставьте адрес: docs.google.com/…" autocomplete="off" spellcheck="false">'
   +'<button type="button" class="tde-b ok" data-a="ok">Готово</button><button type="button" class="tde-b" data-a="rm" hidden>Убрать</button><button type="button" class="tde-b" data-a="x">Отмена</button><span class="tde-er" role="alert" hidden></span></div>'; }
+/* окно сохраняют, а строка ссылки ещё открыта — берём набранный адрес; это не адрес — false, ошибка под полем */
+function tdeFlush(){ const k=document.querySelector('#ov-pd2 .tde-lk:not([hidden])'); return !k||!k.__done||k.__done(); }
 function tdeLinkOpen(ed){ const k=ed.parentNode.querySelector('.tde-lk'), s=window.getSelection(); if(!k) return;
   let g=s.rangeCount&&ed.contains(s.anchorNode)?s.getRangeAt(0).cloneRange():null; const n=s.anchorNode, a=g&&n&&(n.nodeType===3?n.parentNode:n).closest('a');
   if(a&&ed.contains(a)){ g=document.createRange(); g.selectNodeContents(a); }
   const i=k.querySelector('input'), er=k.querySelector('.tde-er'), rm=k.querySelector('[data-a=rm]');
   i.value=a?a.getAttribute('href')||'':''; er.hidden=true; rm.hidden=!a; k.hidden=false;
   const back=function(){ k.hidden=true; ed.focus(); if(g){ s.removeAllRanges(); s.addRange(g); } };
-  const done=function(){ const v=i.value.trim(), u=/^(mailto:|tel:)\S+$/i.test(v)?v:lnkNorm(v); if(!u){ er.textContent=LNK_BAD; er.hidden=false; i.focus(); return; }
-    back(); if(g&&!s.isCollapsed){ document.execCommand('createLink',false,u); s.collapseToEnd(); } else document.execCommand('insertHTML',false,'<a href="'+_ddA(u)+'">'+escH(v)+'</a>&nbsp;'); dsrTouch(); dsrSyncTools(); };
-  i.oninput=function(){ er.hidden=true; };
+  const done=function(){ const v=i.value.trim(), u=/^(mailto:|tel:)\S+$/i.test(v)?v:lnkNorm(v); if(!u){ er.textContent=LNK_BAD; er.hidden=false; i.setAttribute('aria-invalid','true'); i.focus(); return false; }
+    back(); if(g&&!s.isCollapsed){ document.execCommand('createLink',false,u); s.collapseToEnd(); } else document.execCommand('insertHTML',false,'<a href="'+_ddA(u)+'">'+escH(v)+'</a>&nbsp;'); dsrTouch(); dsrSyncTools(); return true; };
+  k.__done=function(){ if(i.value.trim()) return done(); back(); return true; };
+  i.removeAttribute('aria-invalid'); i.oninput=function(){ er.hidden=true; i.removeAttribute('aria-invalid'); };
   k.onkeydown=function(e){ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); back(); } else if(e.key==='Enter'&&e.target===i){ e.preventDefault(); e.stopPropagation(); done(); } };
   k.onclick=function(e){ const b=e.target.closest('[data-a]'); if(!b) return; const x=b.dataset.a; if(x==='ok') done(); else { back(); if(x==='rm'){ document.execCommand('unlink'); dsrTouch(); } } };
   i.focus(); i.select(); }
@@ -60580,9 +60592,9 @@ function opTwSelHTML(id,lbl,cur,opts,on,dis){ return '<label class="op-tw-f"><sp
   +'<select id="'+id+'" '+(dis?'disabled ':'')+'onchange="'+on+'">'+opts.map(o=>'<option value="'+_attr(o[0])+'"'+(String(o[0])===String(cur)?' selected':'')+'>'+escH(o[1])+'</option>').join('')+'</select><span aria-hidden="true">▾</span></span></label>'; }
 function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe().id||''), pr=w.kind==='pr', ro=!can.edit, lim=ro||!can.full, ex=pr&&!!t;   /* lim — поля задачи, кроме подзадач и колонки; ex — задача проекта уже есть */
   const real=w.subs.filter(sbReal), done=real.filter(x=>x.done).length;
-  const subs=w.subs.map((x,i)=>'<div class="op-tw-fld op-tw-sub"><button type="button" class="op-tw-ck'+(x.done?' on':'')+'" aria-pressed="'+x.done+'" aria-label="Сделано" '+(ro?'disabled ':'')+'onclick="opTwSub('+i+',\'done\')"></button>'
+  const subs=w.subs.map((x,i)=>'<div class="op-tw-fld op-tw-sub"><button type="button" class="op-tw-ck'+(x.done?' on':'')+'" aria-pressed="'+x.done+'" aria-label="Сделано" '+(ro?'disabled ':'')+'onclick="opTwSub('+i+',\'done\')" onblur="opTwSubBlur()"></button>'
     +'<input data-k="sub'+i+'" aria-label="Подзадача" placeholder="Подзадача" maxlength="200" value="'+_attr(x.title)+'" '+(ro?'disabled ':'')+'oninput="OP.tw.subs['+i+'].title=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwSub('+i+',\'next\')}" onblur="opTwSubBlur()">'
-    +(ro?'':'<button type="button" class="op-tw-del" aria-label="Удалить подзадачу" onclick="opTwSub('+i+',\'del\')">✕</button>')+'</div>').join('');
+    +(ro?'':'<button type="button" class="op-tw-del" aria-label="Удалить подзадачу" onclick="opTwSub('+i+',\'del\')" onblur="opTwSubBlur()">✕</button>')+'</div>').join('');
   const atts=w.atts.map((a,i)=>{ const u=String(a&&a.url||''), safe=_linkOk(u), file=a&&a.type==='file'&&a.path;
     return '<span class="op-tw-fld op-tw-att">'+(file?'<button type="button" class="op-tw-file" title="'+_attr('Открыть: '+(a.name||'Файл'))+'" onclick="opTwFile('+i+')">'+escH(a.name||'Файл')+'</button>'
       :safe?'<a href="'+_attr(u)+'" target="_blank" rel="noopener noreferrer">'+escH(a.name||u)+'</a>':escH(a&&a.name||'Материал'))
@@ -60592,9 +60604,9 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
       :'<div class="tdesc-box" data-k="desc" data-mvkeep>'+tdescBoxHTML('op-tw-desc')+'</div>')
     +'<div class="op-tw-f op-tw-subs">'+(real.length?'<span class="op-tw-lb">Подзадачи <b class="num">'+done+'/'+real.length+'</b></span>':'')+subs+(ro?'':'<button type="button" class="op-btn op-tw-add" onclick="opTwSub(-1,\'add\')">+ Подзадача</button>')+'</div>'
     +'<div class="op-tw-f"><div class="op-tw-atts">'+atts
-    +(w.link!=null?'<span class="op-tw-fld op-tw-att op-tw-lnk'+(w.linkBad?' bad':'')+'"><input id="op-tw-link" inputmode="url" aria-label="Ссылка" aria-invalid="'+!!w.linkBad+'" placeholder="Ссылка https://…" value="'+_attr(w.link)+'" oninput="OP.tw.link=this.value;if(OP.tw.linkBad){OP.tw.linkBad=false;opTwPaint()}" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwAttAdd()}if(event.key===\'Escape\'){event.preventDefault();event.stopPropagation();OP.tw.link=null;OP.tw.linkBad=false;opTwPaint()}"><button type="button" class="op-tw-del" aria-label="Добавить ссылку" onclick="opTwAttAdd()">↵</button></span>'
+    +(w.link!=null?'<span class="op-tw-fld op-tw-att op-tw-lnk'+(w.linkBad?' bad':'')+'"><input id="op-tw-link" inputmode="url" aria-label="Ссылка" aria-invalid="'+!!w.linkBad+'" aria-describedby="op-tw-lker" placeholder="Ссылка https://…" value="'+_attr(w.link)+'" oninput="OP.tw.link=this.value;if(OP.tw.linkBad){OP.tw.linkBad=false;opTwPaint()}" onkeydown="if(event.key===\'Enter\'){event.preventDefault();opTwAttAdd()}if(event.key===\'Escape\'){event.preventDefault();event.stopPropagation();OP.tw.link=null;OP.tw.linkBad=false;opTwPaint()}"><button type="button" class="op-tw-del" aria-label="Добавить ссылку" onclick="opTwAttAdd()">↵</button></span>'
       +'<button type="button" class="op-btn op-tw-attb" onclick="document.getElementById(\'op-tw-up\').click()" '+(w.up?'aria-busy="true"':'')+'>'+(w.up?'Загружаем… '+w.up:'Файл…')+'</button>'
-      +'<input type="file" id="op-tw-up" multiple hidden onchange="opTwUpload(this.files)">'+(w.linkBad?'<span class="op-tw-lker" role="alert">'+LNK_BAD+'</span>':'')
+      +'<input type="file" id="op-tw-up" multiple hidden onchange="opTwUpload(this.files)">'+(w.linkBad?'<span class="op-tw-lker" id="op-tw-lker" role="alert">'+LNK_BAD+'</span>':'')
       :ex?'<span class="op-tw-note">Файлы и ссылки — в проекте</span>'
       :(ro?'':'<button type="button" class="op-btn op-tw-attb" onclick="OP.tw.link=\'\';opTwPaint();const l=document.getElementById(\'op-tw-link\');if(l)l.focus()">+ Ссылка или файл</button>'))+'</div>'
 +'</div></div>';
@@ -60700,9 +60712,12 @@ let opTwPtr=false;
 ['pointerdown','pointerup','pointercancel'].forEach(ev=>window.addEventListener(ev,e=>{ opTwPtr=e.type==='pointerdown'; },true));
 function opTwSubBlur(){ const w=OP.tw; if(!w) return; clearTimeout(w.sbT);
   w.sbT=setTimeout(()=>{ if(OP.tw!==w||w.busy||!document.hasFocus()) return; if(opTwPtr){ opTwSubBlur(); return; }
-    const k=(document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.k)||'', keep=/^sub\d+$/.test(k)?w.subs[+k.slice(3)]:null, n=w.subs.length;
-    w.subs=w.subs.filter(x=>x===keep||sbReal(x)); if(w.subs.length===n) return;
-    opTwPaint(); if(keep){ const e=document.querySelector('#op-tw [data-k="sub'+w.subs.indexOf(keep)+'"]'); if(e) e.focus(); } },250); }
+    const a=document.activeElement, row=a&&a.closest&&a.closest('#op-tw .op-tw-sub'), at=row?[...document.querySelectorAll('#op-tw .op-tw-sub')].indexOf(row):-1, keep=at>=0?w.subs[at]:null, n=w.subs.length;
+    const left=w.subs.filter(x=>x===keep||sbReal(x)); if(left.length===n) return;
+    /* строки сдвигаются, а поле с курсором перерисовка не трогает — в нём остался бы текст соседа: снимаем курсор и ставим его на ту же подзадачу */
+    const inp=keep&&a.tagName==='INPUT', sel=inp?[a.selectionStart,a.selectionEnd]:null, cls=keep&&!inp?a.className.split(' ')[0]:''; if(keep) a.blur(); clearTimeout(w.sbT);
+    w.subs=left; opTwPaint();
+    if(keep){ const nr=document.querySelectorAll('#op-tw .op-tw-sub')[left.indexOf(keep)], e=nr&&nr.querySelector(inp?'input':'.'+cls); if(e){ e.focus(); if(sel) e.setSelectionRange(sel[0],sel[1]); } } },250); }
 function opTwAttAdd(){ const w=OP.tw; if(!w) return; if(!String(w.link||'').trim()){ w.link=null; w.linkBad=false; opTwPaint(); return true; }
   const u=lnkNorm(w.link); if(!u){ w.linkBad=true; opTwPaint(); const f=document.getElementById('op-tw-link'); if(f) f.focus(); return false; }
   w.atts.push({type:'link',url:u,name:(typeof _niceLinkName==='function'?_niceLinkName(u):u)}); w.link=null; opTwPaint(); return true; }
@@ -60737,6 +60752,7 @@ async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
   if(w.kind==='pr'&&!w.proj){ if(typeof toast==='function') toast('Выберите проект'); return; }
   if(w.kind!=='pr'&&w.rk&&!w.due){ if(typeof toast==='function') toast('Для повтора нужен срок — от него считается следующий раз'); return; }
   if(w.up){ if(typeof toast==='function') toast('Секунду — файл ещё загружается'); return; }
+  if(!tdeFlush()) return;
   if(w.link!=null&&!opTwAttAdd()) return;                                          /* адрес набран, но не добавлен — берём его; текст вместо адреса — говорим под полем */
   if(String(w.desc||'').length>200000){ if(typeof toast==='function') toast('Описание слишком длинное — сократите его'); return; }   /* предел базы */
   /* новое направление ещё пишется или введено, но не добавлено — не теряем его молча: дописываем и сохраняем с ним */
@@ -60757,7 +60773,8 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   const me=String(opMe().id||''), p={}, eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b), tx=v=>String(v||'').trim()||null, subsOf=opTwSubsOf;
   if(title!==String(o.title).trim()) p.title=title;
   if(tx(w.desc)!==tx(o.desc)) p.description=tx(w.desc);
-  if(!eq(subsOf(w.subs),subsOf(o.subs))||(t.subtasks||[]).some(x=>!sbReal(x))) p.subtasks=subsOf(w.subs);
+  const sbMy=!eq(subsOf(w.subs),subsOf(o.subs)); if(sbMy) p.subtasks=subsOf(w.subs);
+  else if((t.subtasks||[]).some(x=>!sbReal(x))) p.subtasks=subsOf(t.subtasks);          /* сам подзадачи не менял — убираем только пустые, по свежей строке: правки коллег целы */
   if(!eq(w.atts,o.atts)) p.attachments=w.atts;
   if(!eq(w.who,o.who)){ p.assignee_id=w.who[0]||null; p.assignees=w.who; }
   [['due','due_date'],['time','due_time'],['pri','priority'],['diff','difficulty'],['dir','direction_id']].forEach(([k,f])=>{ if((w[k]||null)!==(o[k]||null)) p[f]=w[k]||null; });
@@ -60766,7 +60783,7 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   const rec=opRecurRule(w.rk,w.due,w.re,o.rcur); if(JSON.stringify(rec)!==JSON.stringify(o.rcur?plRecurNorm(o.rcur):null)) p.recur=rec;
   /* колонку (и с ней статус) меняем, только если человек сам её выбрал; время работы — по свежей строке */
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status;
-  const own=new Set(Object.keys(p));                                             /* поля, которые человек сам поменял в окне, — правила их не трогают */
+  const own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');                                             /* поля, которые человек сам поменял в окне, — правила их не трогают */
   if(moved){ const miss=opGateMiss(t,c,{due_date:w.due||null,subtasks:subsOf(w.subs),direction_id:w.dir||null},false,opCol(t.board_column_id),own);   /* условия входа — по тому, что в окне */
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
   const wasCol=t.board_column_id;
@@ -60793,11 +60810,12 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
     if(tx(w.desc)!==tx(o.desc)) p.description=tx(w.desc);
     if(!eq(w.who,o.who)){ p.assignee_id=w.who[0]||null; p.assignees=w.who; }
     [['due','due_date'],['time','due_time'],['pri','priority'],['diff','difficulty'],['stage','stage_id']].forEach(([k,f])=>{ if((w[k]||null)!==(o[k]||null)) p[f]=w[k]||null; }); }
-  if(!eq(opTwSubsOf(w.subs),opTwSubsOf(o.subs))||(t.subtasks||[]).some(x=>!sbReal(x))) p.subtasks=opTwSubsOf(w.subs);
-  const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status, own=new Set(Object.keys(p));
+  const sbMy=!eq(opTwSubsOf(w.subs),opTwSubsOf(o.subs)); if(sbMy) p.subtasks=opTwSubsOf(w.subs);
+  else if((t.subtasks||[]).some(x=>!sbReal(x))) p.subtasks=opTwSubsOf(t.subtasks);          /* сам подзадачи не менял — убираем только пустые, по свежей строке: правки коллег целы */
+  const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status, own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');
   if(moved){ const miss=opGateMiss(t,c,{due_date:('due_date' in p?p.due_date:t.due_date)||null,subtasks:opTwSubsOf(w.subs),direction_id:t.direction_id||null},false,opCol(t.board_column_id),own);
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
-  if(own.size){ await OP_IO.projPatch(t.id,p); Object.assign(t,p); Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{}); }   /* открытый проект видит правку сразу */
+  if(Object.keys(p).length){ await OP_IO.projPatch(t.id,p); Object.assign(t,p); Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{}); }   /* открытый проект видит правку сразу */
   const was=t.board_column_id;
   if(moved&&c.status==='review'&&t.status!=='review'){ await opTwDaySave(w,t); if(OP.tw!==w) return;   /* окно закрыли, пока писали, — выбор проверяющего не навязываем */
     opTwClose(); opPaint(); if(own.size&&typeof toast==='function') toast('Сохранено'); await opRvAsk(t,c,opPosBefore(c.id,null,t.id)); return; }   /* поля сохранены; проверяющего — как переносом */
