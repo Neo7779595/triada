@@ -37,7 +37,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     return { h: t(m.querySelector('.op-tw-h h3')), kind: t(m.querySelector('[aria-label="Чья задача"] .op-btn[aria-pressed="true"]')),
       title: (m.querySelector('#op-tw-title') || {}).value, proj: t(m.querySelector('#op-tw-proj option:checked')), projDis: dis('#op-tw-proj'),
       stage: (m.querySelector('#op-tw-stage') || {}).value, stageOpts: Array.from(m.querySelectorAll('#op-tw-stage option')).map(t), stageDis: dis('#op-tw-stage'),
-      titleDis: dis('#op-tw-title'), descDis: dis('#op-tw-desc'), priDis: dis('#op-tw-pri'), colDis: dis('#op-tw-col'), subDis: dis('.op-tw-ck'),
+      titleDis: dis('#op-tw-title'), descDis: (e => !e || !e.isContentEditable)(m.querySelector('#op-tw-desc')), priDis: dis('#op-tw-pri'), colDis: dis('#op-tw-col'), subDis: dis('.op-tw-ck'),
       due: t(m.querySelector('#dpw-op-tw-due .dp-val')) || t(m.querySelector('.op-tw-dt .op-tw-fld')), more: !!m.querySelector('.op-tw-more'),
       ok: t(m.querySelector('.op-tw-ok')), rvb: Array.from(m.querySelectorAll('.op-tw-rvbox .op-btn')).map(t), btns: Array.from(m.querySelectorAll('.op-tw-foot .op-btn')).map(t), tg: !!m.querySelector('#op-tw-tg'),
       rec: !!m.querySelector('#op-tw-rec'), vis: !!m.querySelector('[aria-label="Кто видит"]'), dir: !!m.querySelector('#op-tw-dir'),

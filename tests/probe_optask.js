@@ -117,11 +117,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await pd('op-tw-due', '2026-12-20'); await pt('op-tw-time', '17:00');
   await page.selectOption('#op-tw-pri', 'important'); await page.selectOption('#op-tw-col', 'c2'); await page.selectOption('#op-tw-diff', 'medium'); await page.click('#op-tw-day');
   w = await tw();
-  ok('заполнено: Нур-Ислам и Мираншах (аватарки стопкой, имена — в подсказке), 20.12.2026, ссылка «Google Таблица», подзадачи 0/3 (третья пустая)', w && w.who.join('|') === 'Нур-Ислам|Мираншах' && w.due === '20.12.2026'
-    && w.atts.join() === 'Google Таблица→https://docs.google.com/spreadsheets/d/x' && w.subs === 'Подзадачи 0/3' && !w.notes.length, w);
+  ok('заполнено: Нур-Ислам и Мираншах (аватарки стопкой, имена — в подсказке), 20.12.2026, ссылка «Google Таблица», подзадачи 0/2 (третья пустая — не в счёт)', w && w.who.join('|') === 'Нур-Ислам|Мираншах' && w.due === '20.12.2026'
+    && w.atts.join() === 'Google Таблица→https://docs.google.com/spreadsheets/d/x' && w.subs === 'Подзадачи 0/2' && !w.notes.length, w);
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(200);
   c = await calls('addAgency'); n = await calls('notify'); let d = await calls('dayAdd');
-  const want = { direction_id: 'd1', visibility: 'team', title: 'Сверить акт с банком за ноябрь', description: 'Запросить у банка акт сверки',
+  const want = { direction_id: 'd1', visibility: 'team', title: 'Сверить акт с банком за ноябрь', description: '<p>Запросить у банка акт сверки</p>',
     subtasks: [{ title: 'Запросить акт у менеджера банка', done: false }, { title: 'Сравнить с журналом за ноябрь', done: false }],
     attachments: [{ type: 'link', url: 'https://docs.google.com/spreadsheets/d/x', name: 'Google Таблица' }], assignee_id: 'u1', assignees: ['u1', 'u2'],
     due_date: '2026-12-20', due_time: '17:00', priority: 'important', difficulty: 'medium', board_column_id: 'c2' };
@@ -188,8 +188,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => { Object.assign(__db.tasks.find(x => x.id === 't1'), { description: 'Собрать учредительные документы',
     attachments: [{ type: 'link', url: 'https://docs.google.com/document/d/a', name: 'Google Документ' }] }); OP.loaded = false; return opLoad(true).then(opPaint); });
   await page.click('.op-card[data-tid="t1"]'); w = await tw();
-  ok('окно показывает описание и материалы дела из базы', w && (await page.inputValue('#op-tw-desc')) === 'Собрать учредительные документы'
-    && w.atts.join() === 'Google Документ→https://docs.google.com/document/d/a', [w && w.atts, await page.inputValue('#op-tw-desc')]);
+  ok('окно показывает описание и материалы дела из базы', w && (await page.innerText('#op-tw-desc')).trim() === 'Собрать учредительные документы'
+    && w.atts.join() === 'Google Документ→https://docs.google.com/document/d/a', [w && w.atts, await page.innerText('#op-tw-desc')]);
   await page.click('#op-tw .op-tw-attb'); await page.fill('#op-tw-link', 'https://drive.google.com/file/b'); await page.press('#op-tw-link', 'Enter');
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150); c = await calls('updAgency');
   ok('добавили вторую ссылку — уходят обе, описание не тронуто', c.length === 1 && JSON.stringify(c[0][2]) === JSON.stringify({ attachments: [
