@@ -80,6 +80,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   p = await open({ id: 'u2', role: 'member' }); await p.click('#mb-fab'); await p.waitForTimeout(400);
   ok('сотруднику без прав на проекты и финансы — только «Подробно» и «Встреча», ставить другим не предлагают', await p.evaluate(() => [...document.querySelectorAll('.mb-nt b')].map(x => x.textContent).join() + document.getElementById('mb-qw').childElementCount) === 'Подробно,Встреча0', await p.evaluate(() => document.querySelector('.mb-nt').textContent));
 
+  p = await open(); const out = await p.evaluate(async () => { window.FINX = { ready: true, accounts: [{ id: 'a1' }], ops: [] }; MB.q = 'Черновик'; const had = BOOKINGS.length + DEADLINES.length; window.__me = null; window.ME = null; logout(); await new Promise(r => setTimeout(r, 500)); return [had > 0, BOOKINGS.length, DEADLINES.length, _FX().ready, _FX().accounts.length, MB.q].join(); });
+  ok('после выхода в памяти нет встреч, сроков, счетов и недописанной строки', out === 'true,0,0,false,0,', out);
+
   console.log('[3] окно проекта');
   p = await page(390, 844); await p.evaluate(setup, { projects: 2, tasks: 4, ops: 10 }); await p.evaluate(async () => { localStorage.clear(); document.getElementById('page-login').classList.add('hidden'); PK_DONE = 'all'; __T.projects.forEach((x, i) => x.name = ['DeTroyd Smart', 'DTR SYSTEM'][i]); await window.tLoadAll('agency_owner'); window.dispatchEvent(new Event('resize')); agNav('projects'); }); await p.waitForTimeout(800);
   const cells = await p.evaluate(() => [...document.querySelectorAll('.px-ov>*')].filter(x => x.getClientRects().length).length);
