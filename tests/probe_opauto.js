@@ -46,6 +46,9 @@ const SETUP = () => {
 
   const lane = id => page.evaluate(id => Array.from(document.querySelectorAll('.op-lane[data-cid="' + id + '"] .op-card')).map(c => c.dataset.tid), id);
   const toast = () => page.evaluate(() => { const t = document.getElementById('op-atoast'); return t ? Array.from(t.querySelectorAll('.op-at-t>*')).map(x => x.textContent).join(' | ') : ''; });
+  /* правило сработало как задумано: на экране ничего не выскакивает, для экранного диктора — строка; отмена — Ctrl+Z */
+  const said = () => page.evaluate(() => (document.getElementById('pl-tlive') || {}).textContent || '');
+  const undo = async ms => { await page.mouse.click(5, 5); await page.keyboard.press('Control+z'); await page.waitForTimeout(ms); };
   const calls = () => page.evaluate(() => __calls.map(c => c.slice(0, 3)));
   const reset = () => page.evaluate(() => { __calls = []; __toasts = []; });
   const key = async (tid, k) => { await page.focus('.op-card[data-tid="' + tid + '"]'); await page.keyboard.press(k); await page.waitForTimeout(150); };
@@ -56,10 +59,10 @@ const SETUP = () => {
   ok('перенос в «Сегодня», потом одна запись правила: срок 2026-12-15, приоритет urgent, подзадачи «Бриф», «Смета»',
     c.length === 2 && c[0][0] === 'place' && c[0][2] === 'c2' && c[1][0] === 'updAgency'
     && JSON.stringify(c[1][2]) === JSON.stringify({ due_date: '2026-12-15', priority: 'urgent', subtasks: [{ title: 'Бриф', done: false }, { title: 'Смета', done: false }] }), c);
-  ok('подсказка: «Пакет документов к тендеру» — срок — 15 декабря, приоритет — срочно, чек-лист: +2 | Правило колонки «Сегодня»',
-    (await toast()) === '«Пакет документов к тендеру» — срок — 15 декабря, приоритет — срочно, чек-лист: +2 | Правило колонки «Сегодня»', await toast());
-  await reset(); await page.click('#op-atoast .op-at-u'); await page.waitForTimeout(150); c = await calls();
-  ok('«Отменить» — одной записью как было: срок 18.12, «срочно и важно», подзадач нет; подсказка ушла; задача осталась в «Сегодня» (срок есть)',
+  ok('обычная работа правила не показывает плашку поверх доски; что изменилось, слышит диктор: срок — 15 декабря, приоритет — срочно, чек-лист: +2',
+    (await toast()) === '' && (await said()) === '«Пакет документов к тендеру» — срок — 15 декабря, приоритет — срочно, чек-лист: +2. Ctrl+Z — отменить', [await toast(), await said()]);
+  await reset(); await undo(150); c = await calls();
+  ok('Ctrl+Z — одной записью как было: срок 18.12, «срочно и важно», подзадач нет; задача осталась в «Сегодня» (срок есть)',
     c.length === 1 && c[0][0] === 'updAgency' && JSON.stringify(c[0][2]) === JSON.stringify({ due_date: '2026-12-18', priority: 'urgent_important', subtasks: [] })
     && !(await toast()) && (await lane('c2')).includes('t1'), c);
 
@@ -67,8 +70,8 @@ const SETUP = () => {
   await reset(); await key('t2', 'Alt+ArrowRight');
   ok('«Сверить акт» без срока пустили в «Сегодня» («есть срок» поставит правило): срок 15.12', (await lane('c2')).includes('t2')
     && await page.evaluate(() => opTaskById('t2').due_date === '2026-12-15'), await calls());
-  await reset(); await page.click('#op-atoast .op-at-u'); await page.waitForTimeout(200); c = await calls();
-  ok('«Отменить»: срок снова пустой, без правила в «Сегодня» не пускают — задача вернулась в Inbox (правила Inbox не сработали)',
+  await reset(); await undo(200); c = await calls();
+  ok('Ctrl+Z: срок снова пустой, без правила в «Сегодня» не пускают — задача вернулась в Inbox (правила Inbox не сработали)',
     c.length === 2 && c[0][0] === 'updAgency' && c[0][2].due_date === null && c[1][0] === 'place' && c[1][2] === 'c1' && (await lane('c1')).includes('t2') && !(await toast()), c);
   ok('условие с правилами колонки: чек-лист без «закрыть подзадачи» добавит открытые — не пустим; «снять срок» при уходе — тоже', await page.evaluate(() => {
     const to = { gates: ['subs_done', 'due'], automations: [{ id: 'x', on: 'enter', enabled: true, acts: [{ k: 'check', items: ['А'] }] }] }, from = { name: 'Inbox', automations: [{ id: 'y', on: 'leave', enabled: true, acts: [{ k: 'due_clear' }] }] };
@@ -80,7 +83,7 @@ const SETUP = () => {
   await reset(); await key('t6', 'Alt+ArrowRight'); await page.waitForTimeout(150);
   const pp = await page.evaluate(() => __calls.filter(c => c[0] === 'projPatch').map(c => c[2]));
   ok('«Запуск кампании» в «Делаю»: место на доске, потом помодоро — timer_started и план 1500 с', (await lane('c6')).includes('t6') && pp.length === 1 && !!pp[0].timer_started && pp[0].timer_plan_sec === 1500, [await calls(), pp]);
-  ok('подсказка «— запущено помодоро», правило колонки «Делаю»', (await toast()) === '«Запуск кампании «Новогоднее меню»» — запущено помодоро | Правило колонки «Делаю»', await toast());
+  ok('помодоро по правилу запустилось без плашки', (await toast()) === '' && (await said()) === '«Запуск кампании «Новогоднее меню»» — запущено помодоро. Ctrl+Z — отменить', [await toast(), await said()]);
   await reset(); await page.mouse.click(5, 5); await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
   ok('Ctrl+Z — помодоро на паузу (timer_started null), подсказка ушла', JSON.stringify(await page.evaluate(() => __calls.filter(c => c[0] === 'projPatch').map(c => c[2]))) === '[{"timer_started":null}]' && !(await toast()), await calls());
 
@@ -90,9 +93,9 @@ const SETUP = () => {
   const up1 = await page.evaluate(() => __calls.filter(c => c[0] === 'updAgency').map(c => c[2]));
   ok('«Пакет документов» из «Сегодня» в «В работе»: перенос запустил обычный таймер, правило перевело его в помодоро 1500 с',
     up1.length === 3 && up1[0].board_column_id === 'c3' && !!up1[0].timer_started && up1[1].timer_started === null && up1[2].timer_plan_sec === 1500 && !!up1[2].timer_started, up1);
-  ok('подсказка: «— запущено помодоро, взята в «Мой день»»', (await toast()) === '«Пакет документов к тендеру» — запущено помодоро, взята в «Мой день» | Правило колонки «В работе»', await toast());
-  await reset(); await page.click('#op-atoast .op-at-u'); await page.waitForTimeout(200);
-  ok('«Отменить»: из «Моего дня» убрали, помодоро на паузу', JSON.stringify(await page.evaluate(() => __calls.map(c => c[0] === 'updAgency' ? ['updAgency', c[2]] : [c[0], c[1]]))) === '[["dayDel","t1"],["updAgency",{"timer_started":null}]]',
+  ok('помодоро и «Мой день» по правилу — без плашки', (await toast()) === '' && (await said()) === '«Пакет документов к тендеру» — запущено помодоро, взята в «Мой день». Ctrl+Z — отменить', [await toast(), await said()]);
+  await reset(); await undo(200);
+  ok('Ctrl+Z: из «Моего дня» убрали, помодоро на паузу', JSON.stringify(await page.evaluate(() => __calls.map(c => c[0] === 'updAgency' ? ['updAgency', c[2]] : [c[0], c[1]]))) === '[["dayDel","t1"],["updAgency",{"timer_started":null}]]',
     await page.evaluate(() => __calls));
 
   console.log('[4] нет прав на поля задачи проекта');
@@ -163,7 +166,8 @@ const SETUP = () => {
   ok('правило с неправильным действием из базы отброшено, не ломает окно', await page.evaluate(() => JSON.stringify(opAuRules({ automations: [{ id: 'a', on: 'enter', acts: [{ k: 'rm -rf' }, { k: 'top' }] }, { id: 'b', on: 'leave', acts: [{ k: 'top' }] }, 'x'] }).map(r => r.acts)) === '[[{"k":"top"}],[]]'));
   await page.evaluate(() => { __db.tasks.push(Object.assign({}, __db.tasks[0], { id: 'x1', title: '<img src=x onerror="window.__xss=1">', board_column_id: 'c1', board_pos: 9999, due_date: '2026-12-20' })); return opLoad(true).then(opPaint); });
   await key('x1', 'Alt+ArrowRight');
-  ok('название задачи с разметкой в подсказке — текстом', (await toast()).startsWith('«<img src=x onerror="window.__xss=1">»') && !(await page.evaluate(() => window.__xss)), await toast());
+  await page.evaluate(() => opAuToast({ gone: true }, '<img src=x onerror="window.__xss=1">', ['не получилось записать: срок'], [OP.cols[0]])); await page.waitForTimeout(150);
+  ok('название задачи с разметкой в плашке о сбое — текстом', (await toast()).startsWith('«<img src=x onerror="window.__xss=1">»') && !(await page.evaluate(() => window.__xss)), await toast());
 
   ok('ошибок на странице нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
