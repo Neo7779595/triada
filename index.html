@@ -19679,7 +19679,7 @@ body.ag-cl .px-ov-ctx-mm .mm-i b,body.ag-cl .px-ov-ctx-mm{font-size:11.5px} @med
 /* ═══ Telegram ═══ */
 .lg-tg{margin:14px 0;padding:12px 14px;border-radius:var(--r-md);background:var(--accent-dim);color:var(--txt);font-size:var(--fs-3);line-height:1.45;text-align:center} .lg-tg[hidden]{display:none}
 #tgx-dlg{position:fixed;inset:0;z-index:950;display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));background:rgb(var(--scrim-rgb, 5 6 8) / calc(.62 * var(--scrim-k, 1)))} #tgx-dlg .tgx-p:focus{outline:none;box-shadow:none;border-radius:var(--clm-r,28px)} .tgx-p{width:100%;max-width:440px;box-sizing:border-box;padding:22px 20px;border-radius:var(--clm-r,28px);background:var(--clm-solid,var(--bg-1));border:1px solid var(--line-2);color:var(--txt);display:flex;flex-direction:column;gap:12px;outline:none} .tgx-p h2{margin:0;font-size:var(--fs-6);font-weight:700;line-height:1.25} #tgx-dlg .tgx-p p{margin:0;font-size:15px;line-height:1.5;color:var(--txt-2)} .tgx-who{padding:12px 14px;border-radius:var(--r-md);background:var(--bg-2)} .tgx-who b,.tgx-who small{display:block;overflow-wrap:anywhere} .tgx-who b{font-size:15px;font-weight:650} .tgx-who small{margin-top:2px;font-size:13px;color:var(--txt-2)} .tgx-p input{height:54px;border:1.5px solid var(--accent);border-radius:var(--r-md);background:var(--bg-2);color:var(--txt);font:600 var(--fs-7)/1 var(--font);letter-spacing:.24em;text-align:center;outline:none} .tgx-p input::placeholder{font-size:var(--fs-4);letter-spacing:0;font-weight:500;color:var(--txt-3)} .tgx-p em{font-style:normal;font-size:var(--fs-3);color:var(--neg)} .tgx-p em:empty{display:none} .tgx-p button{min-height:50px;border:0;border-radius:var(--r-md);background:none;color:var(--txt-2);font:600 var(--fs-4)/1 var(--font);cursor:pointer} .tgx-p button.on{background:var(--accent);color:var(--accent-ink)}
-.tgx-box{margin-top:12px} .tgx-h{font-weight:600;font-size:var(--fs-3);margin-bottom:8px;color:var(--txt)} #tgx-list>span{font-size:var(--fs-2);line-height:1.5;color:var(--txt-2)} .tgx-r{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0} .tgx-r b,.tgx-r small{display:block} .tgx-r b{font-size:var(--fs-3);font-weight:600;color:var(--txt);overflow-wrap:anywhere} .tgx-r small{font-size:var(--fs-1);color:var(--txt-3)}
+.tgx-box{margin-top:12px} .tgx-h{font-weight:600;font-size:var(--fs-3);margin-bottom:8px;color:var(--txt)} #tgx-list>button{margin-top:12px} #tgx-list>span{display:block;font-size:var(--fs-2);line-height:1.5;color:var(--txt-2)} .tgx-r{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0} .tgx-r b,.tgx-r small{display:block} .tgx-r b{font-size:var(--fs-3);font-weight:600;color:var(--txt);overflow-wrap:anywhere} .tgx-r small{font-size:var(--fs-1);color:var(--txt-3)}
 /* телефон: та же парящая панель вкладок и мягкая шапка, что у клиента; размеры подписей — под узкие плитки */
 @media(max-width:768px){
   body.ag-cl::before{background:radial-gradient(330px 300px at 88% 2%,var(--clm-o1),transparent 78%),radial-gradient(290px 300px at -2% 52%,var(--clm-o2),transparent 78%),radial-gradient(260px 260px at 100% 92%,var(--clm-o3),transparent 78%),var(--bg)}
@@ -24341,7 +24341,9 @@ function _pm3Fit(anim){
       railNeed+=el.offsetHeight+parseFloat(ms.marginTop||0)+parseFloat(ms.marginBottom||0);
     });
   }
-  const need=Math.max(chrome+body, railNeed, 300);
+  /* на телефоне рельс стоит над разделом, а не сбоку: высоты складываются (иначе разделу доставалось 97 точек из 333) */
+  const stack=!!rail&&rail.offsetWidth>=box.clientWidth-2;
+  const need=Math.max(stack?chrome+body+railNeed:chrome+body, railNeed, 300);
   const cap=Math.round((window.innerHeight||900)*0.86);
   const h=Math.min(need, cap);
   if(!anim||_pm3Calm()) box.style.transition='none';
@@ -85188,7 +85190,7 @@ async function tgxForget(){ if(!TGX.on) return; tgxDlgClose(); tgxKey(''); tgxLS
 async function tgxList(){ const e=document.getElementById('tgx-list'); if(!e||!window.SB) return; let l=null; try{ const {data,error}=await window.SB.from('_tg_logins').select('tg_user_id,tg_name,last_at').order('created_at'); if(!error) l=data||[]; }catch(_){}
   if(!e.isConnected) return; e.innerHTML=!l?'<span>Не удалось загрузить</span>':l.length?l.map(x=>'<div class="tgx-r"><span><b>'+escH(x.tg_name||'Telegram')+'</b><small>последний вход '+escH(new Date(x.last_at).toLocaleDateString('ru',{day:'numeric',month:'long'}))+'</small></span><button type="button" class="pm2-tg-act off" onclick="tgxDrop(\''+_ddJ(String(x.tg_user_id))+'\')">Отключить</button></div>').join('')
     :'<span>На телефоне, где вы один раз вошли по паролю, кабинет в Telegram и так открывается сам. Здесь можно включить вход без пароля и на новых устройствах.</span>';
-  if(TGX.on&&l&&!l.some(x=>String(x.tg_user_id)===TGX.uid)) e.insertAdjacentHTML('beforeend','<button type="button" class="pm2-tg-act" onclick="pd2Close();tgxOffer(true)">Входить без пароля везде</button>'); }
+  if(TGX.on&&l&&!l.some(x=>String(x.tg_user_id)===TGX.uid)) e.insertAdjacentHTML('beforeend','<button type="button" class="pm2-tg-act" onclick="pd2Close();tgxOffer(true)">Входить без пароля везде</button>'); if(typeof _pm3Fit==='function') _pm3Fit(true); }
 async function tgxDrop(id){ const {data,error}=await window.SB.from('_tg_logins').delete().eq('tg_user_id',id).select('tg_user_id'); if(error||!data||!data.length){ toast('Не удалось отключить — попробуйте ещё раз'); return; }
   if(TGX.uid===id) tgxKey(((window.tMe&&window.tMe())||{}).id,false);
   let out=true; try{ out=!(await window.SB.auth.signOut({scope:'others'})).error; }catch(_){ out=false; }   /* потерянный телефон: закрываем и уже открытые кабинеты */

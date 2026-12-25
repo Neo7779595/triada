@@ -99,7 +99,9 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   ok('вошли по паролю — сразу кабинет: ни кода, ни окон поверх, бот ничего не шлёт', await on(p) && W.calls.join() === 'login+' && await p.evaluate(() => !document.getElementById('tgx-dlg')), W.calls);
   await p.close(); W.calls.length = 0; p = await open(); await p.waitForTimeout(1200);
   ok('закрыли и открыли снова на этом телефоне — кабинет сразу, без пароля, кода и окон', await on(p) && !W.calls.some(c => /\+/.test(c)) && await p.evaluate(() => !document.getElementById('tgx-dlg')), W.calls);
-  await p.evaluate(() => myProfileOpen('tg')); await p.waitForTimeout(700); W.none = 1; await p.evaluate(() => tgxList()); await p.waitForTimeout(300);
+  W.none = 1; await p.evaluate(() => myProfileOpen('tg')); await p.waitForSelector('#tgx-list .pm2-tg-act', { state: 'attached' });
+  await p.waitForTimeout(700);
+  ok('профиль на телефоне: раздел «Telegram» виден целиком, без прокрутки в узкой щели', await p.evaluate(() => { const v = document.getElementById('pm3-view'), b = document.querySelector('#tgx-list .pm2-tg-act').getBoundingClientRect(), r = v.getBoundingClientRect(); return v.scrollHeight <= v.clientHeight + 1 && b.bottom <= r.bottom; }), await p.evaluate(() => { const v = document.getElementById('pm3-view'); return [v.scrollHeight, v.clientHeight]; }));
   await p.click('#tgx-list .pm2-tg-act'); await p.waitForTimeout(400); W.none = 0;
   ok('вход без пароля на новых устройствах — по просьбе, из профиля', await p.evaluate(() => /на всех устройствах/.test(document.getElementById('tgx-dlg').innerText)));
   W.ask = 'start'; await p.click('#tgx-dlg .on'); await p.waitForTimeout(400);
