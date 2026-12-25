@@ -177,6 +177,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('«Вернуть» возвращает на то же место; оболочка панели не пересобирается', (await ids()).join() === L0.join() && await q.evaluate(() => document.querySelector('#kt-pan .kt-pb').firstChild.dataset.mark === '1'));
   await q.keyboard.press('ArrowUp'); await q.keyboard.press('j'); const KF = await q.evaluate(() => document.activeElement.dataset.go); await q.keyboard.press('s'); await q.waitForFunction(i => !document.querySelector(`#kt-pan [data-nid="${i}"]`), L0[1], { timeout: 4000 }).catch(() => {});
   ok('клавиши: ↑ — на первой остаёмся, J — на вторую новость, S — отложить её, окно задачи не открылось', KF === L0[1] && !(await ids()).includes(L0[1]) && await q.evaluate(() => !document.querySelector('.ov.on')), [KF, L0]);
+  await q.click('.kt-undo button'); await q.waitForTimeout(300);   /* вернули: в иной день второй в списке стоит t6, а она нужна ниже */
   await q.click('#kt-pan h3'); await q.keyboard.press('n'); await q.waitForTimeout(200);
   ok('щёлкнули по тексту панели и нажали N — окно новой задачи под панелью не открылось', await q.evaluate(() => !document.querySelector('.ov.on') && !!document.querySelector('#kt-pan.on')));
   await q.keyboard.press('Control+k'); await q.waitForTimeout(400);
