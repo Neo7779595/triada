@@ -72,6 +72,12 @@ const all = ok;
   const diff = []; for (const m of mods) { await ru.evaluate(m => { lgSet('en'); agNav(m); }, m); await ru.waitForTimeout(600); await ru.evaluate(() => lgSet('ru')); const t = await text(ru); if (t !== was[m]) { let i = 0; while (t[i] === was[m][i]) i++; diff.push(m + ': было «' + was[m].slice(Math.max(0, i - 20), i + 40) + '», стало «' + t.slice(Math.max(0, i - 20), i + 40) + '»'); } }
   ok('обратно на русский — все ' + mods.length + ' разделов слово в слово прежние', !diff.length, diff);
   const two = await ru.context().newPage(); await two.goto(URL, { waitUntil: 'load' }); await ru.evaluate(() => lgSet('en')); await ru.waitForTimeout(300); ok('выбор помнится на устройстве', await two.evaluate(() => lgAg()) === 'en');
+  /* окна браузера и фразы с чужими словами внутри */
+  const Q = await ru.evaluate(() => { const o = [], c = window.confirm; const say = t => { const e = document.createElement('div'); e.innerHTML = t; document.getElementById('content-ag').appendChild(e); _clTrTree(e); const r = e.textContent; e.remove(); return r; };
+    _lgNmT = 0; return { rich: say('Ответственный: <b>Дизайнер</b>'), tail: lgTr('Пауза: Съёмка', 0), quote: lgTr('Открыть этап «Монтаж»', 0), ui: lgTr('Монтаж', 0), del: lgTr('Удалить «Договор» из категории «Документы»?', 0) }; });
+  ok('чужое слово внутри фразы остаётся: «Owner: Дизайнер», «Pause: Съёмка», “Монтаж”; само по себе «Монтаж» — подпись, переводится', /^\S[^:]*: Дизайнер$/.test(Q.rich) && !/Ответств/.test(Q.rich) && /: Съёмка$/.test(Q.tail) && /“Монтаж”/.test(Q.quote) && !/[А-Яа-я]/.test(Q.ui) && /“Договор”/.test(Q.del), Q);
+  const cf = async () => { let t = ''; ru.once('dialog', d => { t = d.message(); d.dismiss(); }); await ru.evaluate(() => confirm('Удалить бриф?')); return t; };
+  const c1 = await cf(); await ru.evaluate(() => lgSet('ru')); const c2 = await cf(); ok('вопросы браузера — на выбранном языке, после возврата снова по-русски', !/[А-Яа-я]/.test(c1) && c2 === 'Удалить бриф?', [c1, c2]); await ru.evaluate(() => lgSet('en'));
   await ru.evaluate(() => { document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.add('on'); clLangSync(); }); await ru.waitForTimeout(200);
   ok('кабинет клиента от языка агентства не зависит', await ru.evaluate(() => document.documentElement.lang === 'ru' && CLL.on === '')); ok('ошибок на странице нет', !ru.errs.length, ru.errs); await ru.context().close();
 
@@ -86,10 +92,11 @@ const all = ok;
     for (const t of await p.evaluate(() => [...document.querySelectorAll('#app-ag [role="tab"]')].map(x => x.id).filter(Boolean))) { await p.evaluate(id => { const e = document.getElementById(id); e && e.click(); }, t); await see('финансы ' + t); }
     await p.evaluate(() => { agNav('projects'); openProject(1); }); await p.waitForTimeout(700);
     for (const t of await p.evaluate(() => [...document.querySelectorAll('[onclick^="pdTab("]')].map(x => x.getAttribute('onclick')))) { await p.evaluate(js => (0, eval)(js), t); await see('проект ' + t); }
-    for (const f of ['_clk3Open', 'openNewProject', 'openTemplatesSettings', 'cmdkOpen', 'myProfileOpen', 'opTwOpen', 'finAccOpen', 'finLogOpen', 'finNextOpen', 'openTeamCompose', 'tgTeamModal', 'openEmp']) {
-      await p.evaluate(() => agNav('projects')); await p.evaluate(async f => { try { await window[f](); } catch (e) { } }, f); await see('окно ' + f, 700);
+    const shut = []; for (const f of ['_clk3Open', 'openNewProject', 'openTemplatesSettings', 'cmdkOpen', 'myProfileOpen', 'opTwOpen', 'finAccOpen', 'finLogOpen', 'finNextOpen', 'openTeamCompose', 'tgTeamModal', 'openEmp']) {
+      await p.evaluate(() => agNav('projects')); await p.evaluate(async f => { try { await window[f](); } catch (e) { } }, f); await see('окно ' + f, 700); if (!await p.evaluate(() => !!document.querySelector('.ov.on,.cmdk.on'))) shut.push(f);
       if (f === 'myProfileOpen') for (const s of await p.evaluate(() => [...document.querySelectorAll('#ov-pd2 .pm3-i')].map((x, i) => i))) { await p.evaluate(i => document.querySelectorAll('#ov-pd2 .pm3-i')[i].click(), s); await see('профиль, раздел ' + (s + 1)); }
       await close(p); }
+    ok('все проверенные окна действительно открылись', !shut.length, shut);
     if (mob) { await p.evaluate(() => mMoreToggle(true)); await see('«Ещё»'); await p.evaluate(() => mMoreToggle(false)); await p.evaluate(() => mProfileSheet && mProfileSheet()); await see('профиль на телефоне'); ok('в профиле на телефоне выбран этот язык', await p.evaluate(l => (document.querySelector('.m-prof-lg [aria-checked="true"]') || {}).dataset?.lg === l, l)); }
     ok('русских подписей нет: ' + mods.length + ' разделов, вкладки и окна', !L.length, [L.length, L.slice(0, 25)]);
     ok('названия проектов, задач, этапов, имена людей, счета — слово в слово, как их написали', !O.length && await p.evaluate(() => { openProject(1); return /Маркетинг/.test(document.querySelector('#app-ag').innerText); }), O.slice(0, 12));
