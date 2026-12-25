@@ -52,7 +52,7 @@ const all = ok;
     await p.goto(URL, { waitUntil: 'load' }); await p.waitForTimeout(500); p.login = await p.evaluate(() => [document.documentElement.lang, document.getElementById('page-login').innerText]);
     await p.evaluate(setup, { projects: 3, tasks: 1, ops: 40 });
     /* слова из словаря — там, где пишут люди */
-    await p.evaluate(() => { const T = window.__T; T.projects.forEach(x => { x.name = 'Маркетинг'; }); T.project_tasks.forEach(x => { x.title = 'Съёмка'; }); T.project_stages.forEach(x => { x.name = 'Монтаж'; }); T.profiles.forEach(x => { x.full_name = 'Дизайнер'; }); T.fin_accounts[0].name = 'Реклама'; T.fin_owners[0].name = 'Дизайнер'; T.bookings.forEach(x => { x.title = 'Интервью'; }); });
+    await p.evaluate(() => { const T = window.__T; T.projects.forEach(x => { x.name = 'Маркетинг'; }); T.project_tasks.forEach(x => { x.title = 'Съёмка'; }); T.project_stages.forEach(x => { x.name = 'Монтаж'; }); T.profiles.forEach(x => { x.full_name = 'Дизайнер'; }); T.fin_accounts[0].name = 'Реклама'; T.fin_owners[0].name = 'Дизайнер'; T.bookings.forEach(x => { x.title = 'Интервью'; }); const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); T.project_tasks.slice(0, 8).forEach((x, i) => { x.due_date = day; x.status = ['active', 'wait', 'review', 'done'][i % 4]; });   /* в любой час суток на экранах «Сегодня» есть задачи */ });
     await p.evaluate(() => { document.getElementById('page-login').classList.add('hidden'); return window.tLoadAll('agency_owner'); }); await p.waitForTimeout(900);
     return p;
   };
