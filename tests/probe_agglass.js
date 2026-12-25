@@ -26,7 +26,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
 
   console.log('[1] выбор темы');
   const D = await st(p); ok('тёмная — прежняя: фон #0A0B0D, карточка #0F1116, мята #37E6C8, скругление 12 px', !D.glass && D.bg === '#0A0B0D' && D.bg1 === '#0F1116' && D.accent === '#37E6C8' && D.r === '12px', D);
-  const closeSet = async () => { await p.evaluate(() => pd2Close()); await p.waitForTimeout(350); };
+  const closeSet = async () => { await p.evaluate(() => pd2Close()); await p.mouse.move(1200, 20); await p.waitForTimeout(350); };   /* указатель — обратно в шапку: иначе он подсвечивает строку под закрытым окном */
   await p.click('#ag-th-btn'); await p.waitForTimeout(600);
   const M = await p.evaluate(() => ({ items: [...document.querySelectorAll('#ov-pd2 [data-th-opt]')].map(x => (x.querySelector('b') || x).textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? '*' : '')), lbl: document.getElementById('ag-th-btn').getAttribute('aria-label') }));
   ok('кнопка «Настройки» в шапке открывает окно с темами: Тёмная (выбрана) · Светлая · Стекло · Как в системе', M.items.join() === 'Тёмная*,Светлая,Стекло,Как в системе' && /^Настройки/.test(M.lbl), M);
