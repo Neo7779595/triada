@@ -72,6 +72,14 @@ const SETUP = (tab) => {
   /* договор — бирюзовый #37E6C8 (55,230,200), акт — фиолетовый #8A8FFF (138,143,255), файл — нейтральный #8C93A0 (140,147,160) */
   ok('у всех документов один значок — сплошной лист с загнутым углом, цвет вида из палитры платформы',
     IC.length === 5 && IC.every(Boolean) && IC[1] === 'rgb(55, 230, 200)' && IC[2] === 'rgb(138, 143, 255)' && IC[0] === 'rgb(140, 147, 160)', IC);
+  /* у агентства без шаблонов вкладка показывала «Шаблонов пока нет» вместо загруженных файлов: человек загружал договор и не видел его */
+  const NT = await page.evaluate(() => { const t = PDOC.tpl, p = PROJECTS[0], d = p._docs, B = () => document.getElementById('pd-body');
+    PDOC.tpl = []; renderPd(); const n = B().querySelectorAll('.pdoc-card').length, up = /Загрузить свой/.test(B().innerText);
+    p._docs = []; renderPd(); const e = B().innerText; PDOC.tpl = t; p._docs = d; renderPd(); return { n, up, empty: /Документов по проекту пока нет/.test(e) && /Загрузить свой/.test(e) }; });
+  const ER = await page.evaluate(async () => { const o = window.SB, l = window.LIVE, p = PROJECTS[0], d = p._docs; window.LIVE = true; const q = { select: () => q, eq: () => q, is: () => q, order: () => Promise.resolve({ data: null, error: { message: 'нет ответа' } }) };
+    window.SB = { from: () => q }; p._docs = undefined; await pdDocsLoad(p); const t = document.getElementById('pd-body').innerText; window.SB = o; window.LIVE = l; p._docs = d; p._docsErr = false; renderPd(); return t; });
+  ok('сервер не ответил — так и пишем, а не «документов нет»; есть повтор', /Не удалось загрузить документы/.test(ER) && /Попробовать ещё раз/.test(ER), ER);
+  ok('шаблонов нет — загруженные документы всё равно видны: все 5; совсем пусто — подсказка, как загрузить', NT.n === 5 && NT.up && NT.empty, NT);
 
   console.log('[Д] движение: вход во вкладку — да, перерисовка — нет');
   const M = await page.evaluate(async () => {

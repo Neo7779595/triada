@@ -35,7 +35,7 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   await no('повтор поля — отказ', good + '&user=' + encodeURIComponent(user(778)));
   await no('без токена бота не пускаем никого', good, '');
   const J = (sec, m = 'password') => ['{}', JSON.stringify({ amr: [{ method: m, timestamp: now / 1000 - sec }] }), 's'].map(x => Buffer.from(x).toString('base64url')).join('.'), S64 = 's'.repeat(64);
-  const log = [], deps = { tokens: ['0:пустой', TOKEN], now: () => now, take: async id => { log.push('take' + id); return id === '777' ? { state: 'ok', email: 'o@t' } : id === '5' ? { state: 'password' } : { state: 'none' }; }, forget: async id => { log.push('forget' + id); }, code: () => '012345', say: async (c, t) => { log.push('say' + c); deps.said = t; return !deps.mute; },
+  const log = [], deps = { tokens: ['0:пустой', TOKEN], now: () => now, take: async id => { log.push('take' + id); return id === '777' ? { state: 'ok', email: 'o@t' } : id === '5' ? { state: 'password' } : { state: 'none' }; }, forget: async id => { log.push('forget' + id); }, code: () => '012345', say: async (c, t, kb) => { log.push('say' + c); deps.said = t; deps.kb = kb; return !deps.mute; },
     ticket: async e => 'T:' + e, user: async j => j ? 'u1' : null, ask: async (u, t, c) => { log.push('ask' + u + t + c); return 'ok'; }, link: async (u, t, n, c) => { log.push('link' + u + t); return c === '012345' ? 'ok' : 'code'; }, menu: async c => { log.push('menu' + c); return true; }, secretOk: async s => { log.push('secret'); return s === S64; } };
   const H = (r) => M.handle(r, deps);
   let r = await H({ action: 'login', initData: good });
@@ -48,7 +48,7 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   ok('без входа ни код, ни запоминание', (await H({ action: 'ask', initData: good, jwt: '' })).status === 401 && (await H({ action: 'link', initData: good, jwt: '' })).status === 401 && !log.length, log);
   ok('украденная сессия Telegram не привяжет: пароль давно (16 минут) или вход был по пропуску', (await H({ action: 'ask', initData: good, jwt: J(960) })).body.error === 'password' && (await H({ action: 'link', initData: good, jwt: J(10, 'otp'), code: '012345' })).body.error === 'password' && !log.length, log);
   r = await H({ action: 'ask', initData: good, jwt: J(10) });
-  ok('после пароля код уходит в тот Telegram, что подписал, — и только туда; в ответе кода нет', r.body.state === 'sent' && log.join() === 'asku1777012345,say777' && /012345/.test(deps.said) && !JSON.stringify(r).includes('012345'), [log, r]);
+  ok('после пароля код уходит в тот Telegram, что подписал, — и только туда; в ответе кода нет', r.body.state === 'sent' && log.join() === 'asku1777012345,say777' && /012345/.test(deps.said) && deps.kb.inline_keyboard[0][0].web_app.url === 'https://detroyd.com/?tgk=012345' && !JSON.stringify(r).includes('012345'), [log, r]);
   ok('в сообщении с кодом нет имени и адреса учётной записи', !/o@t|u1|Нур/.test(deps.said));
   deps.mute = 1; ok('бот не может написать первым — «start»', (await H({ action: 'ask', initData: good, jwt: J(10) })).body.state === 'start'); deps.mute = 0; log.length = 0;
   ok('неверный код — не запоминаем и кнопку не ставим', (await H({ action: 'link', initData: good, jwt: J(10), code: '999999' })).body.state === 'code' && log.join() === 'linku1777', log); log.length = 0;
@@ -78,12 +78,12 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Tashkent' });
   await ctx.route('**/*.supabase.co/**', async rt => { const q = rt.request(), u = new URL(q.url()), J = (x, s = 200) => rt.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(x) });
     if (q.method() === 'OPTIONS') return J({});
-    if (u.pathname.endsWith('/functions/v1/tg-login')) { const d = q.postDataJSON(); W.calls.push(d.action + (d.initData ? '+' : '-') + ((q.headers().authorization || '').includes(jwt('u1')) ? 'u1' : '')); return J(d.action === 'login' ? (W.state === 'ok' ? { state: 'ok', token_hash: 'TH' } : { state: W.state }) : d.action === 'ask' ? { state: W.ask || 'sent' } : d.action === 'link' ? { state: d.code === '012345' ? 'ok' : 'code' } : { state: 'ok' }); }
+    if (u.pathname.endsWith('/functions/v1/tg-login')) { const d = q.postDataJSON(); W.calls.push(d.action + (d.initData ? '+' : '-') + ((q.headers().authorization || '').includes(jwt('u1')) ? 'u1' : '')); return J(d.action === 'login' ? (W.state === 'ok' ? { state: 'ok', token_hash: 'TH' } : { state: W.state }) : d.action === 'ask' ? { state: W.ask || 'sent' } : d.action === 'link' ? { state: W.link || (d.code === '012345' ? 'ok' : 'code') } : { state: 'ok' }); }
     if (u.pathname.endsWith('/auth/v1/verify')) { W.calls.push('verify:' + q.postDataJSON().token_hash); return J(ses('u1')); }
     if (u.pathname.endsWith('/auth/v1/token')) return J(ses('u1'));
     if (W.hang && u.pathname.endsWith('/logout')) return;
     if (u.pathname.startsWith('/auth/v1/')) return J(u.pathname.endsWith('/user') ? U.u1 : {});
-    if (u.pathname.endsWith('/rest/v1/_tg_logins')) { W.calls.push(q.method() + u.search); return J(q.method() === 'GET' && !W.gone ? [{ tg_user_id: '777', tg_name: 'Нур-Ислам <b>', last_at: '2026-12-25T05:00:00Z' }] : []); }
+    if (u.pathname.endsWith('/rest/v1/_tg_logins')) { W.calls.push(q.method() + u.search); return J(q.method() === 'GET' && !W.gone && !W.none ? [{ tg_user_id: '777', tg_name: 'Нур-Ислам <b>', last_at: '2026-12-25T05:00:00Z' }] : []); }
     if (u.pathname.endsWith('/rest/v1/profiles')) { const one = (q.headers().accept || '').includes('object'), me = { id: 'u1', role: 'agency_owner', agency_id: 'AG', full_name: 'Нур-Ислам', permissions: {} }; return J(one ? me : [me]); }
     return J((q.headers().accept || '').includes('object') ? {} : []); });
   const frag = '#tgWebAppData=' + encodeURIComponent(sign({ auth_date: at, user: user(777) })) + '&tgWebAppVersion=8.0&tgWebAppPlatform=ios';
@@ -96,19 +96,33 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   ok('подпись Telegram из адреса убрана', await p.evaluate(() => !location.href.includes('tgWebAppData')));
   ok('Telegram получил «готово», окно на весь экран, прокрутка его не сворачивает', await p.evaluate(() => ['web_app_ready', 'web_app_expand', 'web_app_setup_swipe_behavior', 'web_app_set_header_color'].every(t => __tg.some(x => x[0] === t))));
   await p.fill('#lg-login', 'o@t'); await p.fill('#lg-pass', 'x1'); await p.evaluate(() => doLogin()); await p.waitForTimeout(3000);
-  ok('вошли по паролю — кабинет открыт; Telegram сам не запоминается, а спрашивает', await on(p) && W.calls.join() === 'login+' && await p.evaluate(() => /без пароля/.test(document.getElementById('tgx-dlg').innerText)), W.calls);
-  await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3200);
-  ok('обновили страницу, вход не запоминали — кабинет остаётся открытым, пароль не спрашивают, предложение на месте', await on(p) && await p.evaluate(() => !!document.getElementById('tgx-dlg')));
+  ok('вошли по паролю — сразу кабинет: ни кода, ни окон поверх, бот ничего не шлёт', await on(p) && W.calls.join() === 'login+' && await p.evaluate(() => !document.getElementById('tgx-dlg')), W.calls);
+  await p.close(); W.calls.length = 0; p = await open(); await p.waitForTimeout(1200);
+  ok('закрыли и открыли снова на этом телефоне — кабинет сразу, без пароля, кода и окон', await on(p) && !W.calls.some(c => /\+/.test(c)) && await p.evaluate(() => !document.getElementById('tgx-dlg')), W.calls);
+  W.none = 1; await p.evaluate(() => myProfileOpen('tg')); await p.waitForSelector('#tgx-list .pm2-tg-act', { state: 'attached' });
+  await p.waitForTimeout(700);
+  ok('профиль на телефоне: раздел «Telegram» виден целиком, без прокрутки в узкой щели', await p.evaluate(() => { const v = document.getElementById('pm3-view'), b = document.querySelector('#tgx-list .pm2-tg-act').getBoundingClientRect(), r = v.getBoundingClientRect(); return v.scrollHeight <= v.clientHeight + 1 && b.bottom <= r.bottom; }), await p.evaluate(() => { const v = document.getElementById('pm3-view'); return [v.scrollHeight, v.clientHeight]; }));
+  await p.click('#tgx-list .pm2-tg-act'); await p.waitForTimeout(400); W.none = 0;
+  ok('вход без пароля на новых устройствах — по просьбе, из профиля', await p.evaluate(() => /на всех устройствах/.test(document.getElementById('tgx-dlg').innerText)));
   W.ask = 'start'; await p.click('#tgx-dlg .on'); await p.waitForTimeout(400);
   ok('бот ещё не может писать — просим разрешение в самом Telegram', await p.evaluate(() => __tg.some(x => x[0] === 'web_app_request_write_access') && /Разрешите боту/.test(document.getElementById('tgx-dlg').innerText)));
   W.ask = 'sent'; await p.evaluate(() => window.Telegram.WebView.receiveEvent('write_access_requested', { status: 'allowed' })); await p.waitForTimeout(500);
-  ok('разрешили — код отправлен, окно предупреждает: чужой код не вводить', await p.evaluate(() => /прислал другой человек или другой бот — не вводите/.test(document.getElementById('tgx-dlg').innerText)));
-  await p.close(); p = await open(); await p.waitForTimeout(900);
-  ok('закрыли окно, чтобы прочитать код, и открыли снова — поле для кода на месте', await p.evaluate(() => !!document.getElementById('tgx-code')));
+  ok('бот прислал кнопку — окно ведёт к ней и предупреждает: чужой код не вводить', await p.evaluate(() => /Нажмите кнопку в сообщении бота/.test(document.getElementById('tgx-dlg').innerText) && /прислал другой человек или другой бот — не вводите/.test(document.getElementById('tgx-dlg').innerText)));
+  await p.click('#tgx-dlg .on'); ok('«Открыть чат с ботом» открывает чат, кабинет не закрывая', await p.evaluate(() => __tg.some(x => x[0] === 'web_app_open_tg_link' && x[1].path_full === '/triadahunterbot')));
   await p.fill('#tgx-code', '111111'); await p.waitForTimeout(500);
-  ok('неверный код — остаёмся в окне', await p.evaluate(() => /не подошёл/.test(document.getElementById('tgx-err').textContent)));
-  await p.fill('#tgx-code', '012345'); await p.waitForTimeout(600);
-  ok('верный код — окно закрылось, вход запомнен за этим человеком', await p.evaluate(() => !document.getElementById('tgx-dlg') && localStorage.getItem('tgx_uid') === '777:u1:1') && W.calls.slice(-1)[0] === 'link+u1', W.calls); await p.close();
+  ok('код можно и вписать: неверный — остаёмся в окне', await p.evaluate(() => /не подошёл/.test(document.getElementById('tgx-err').textContent)));
+  W.link = 'expired'; await p.fill('#tgx-code', '222222'); await p.waitForTimeout(500);
+  ok('кнопка устарела — предлагаем прислать новую, старое ожидание снято', await p.evaluate(() => /больше не действует/.test(document.getElementById('tgx-dlg').innerText) && !localStorage.getItem('tgx_code'))); W.link = '';
+  await p.click('#tgx-dlg .on'); await p.waitForTimeout(400);
+  await p.evaluate(() => tgxBack()); await p.close(); W.calls.length = 0; p = await open('?tgk=012345'); await p.waitForTimeout(900);
+  ok('кнопка бота: код уже вписан, набирать нечего; сам вход не включается — видно, чей это Telegram (имя и номер); из адреса код убран', !W.calls.some(c => /^link/.test(c)) && await p.evaluate(() => /Нур-Ислам\s+ID 777/.test(document.getElementById('tgx-dlg').innerText) && !document.querySelector('#tgx-dlg input:not([type=hidden])') && !/tgk/.test(location.href)), W.calls);
+  await p.click('#tgx-dlg .on'); await p.waitForTimeout(600);
+  ok('«Подтвердить» — одно нажатие, вход запомнен за этим человеком', await p.evaluate(() => !document.getElementById('tgx-dlg') && localStorage.getItem('tgx_uid') === '777:u1:1') && W.calls.some(c => c === 'link+u1'), W.calls);
+  await p.evaluate(() => { localStorage.setItem('tgx_uid', '777:u1:0'); }); await p.close(); W.calls.length = 0; p = await open('?tgk=012345'); await p.waitForTimeout(900);
+  ok('подложенная ссылка с кодом, которого на этом устройстве не просили, ничего не включает', await on(p) && !W.calls.some(c => /link/.test(c)) && await p.evaluate(() => !document.getElementById('tgx-dlg')), W.calls);
+  /* клиентский кабинет: карточки там полупрозрачные, окно — нет */
+  ok('окно Telegram непрозрачно в каждом кабинете и теме', await p.evaluate(() => { tgxDlgOpen(); const c = document.body.className, r = []; for (const k of ['m-cl', 'd-cl', 'ag-cl', '']) for (const t of ['dark', 'light', 'glass']) { thSet(t); document.body.className = k; const m = getComputedStyle(document.querySelector('.tgx-p')).backgroundColor.match(/[\d.]+/g).map(Number); if (m.length > 3 && m[3] < 1) r.push(k + '/' + t + ' ' + m); } document.body.className = c; tgxDlgClose(); return r.join() || 'ok'; }) === 'ok');
+  await p.evaluate(() => localStorage.setItem('tgx_uid', '777:u1:1')); await p.close();
   W.calls.length = 0; p = await open('?op=t9');
   ok('снова открыли на этом устройстве — кабинет сразу, без функции входа; связь проверена', await on(p) && !W.calls.some(c => /login|link|verify/.test(c)) && W.calls.some(c => /^GET.*tg_user_id=eq\.777/.test(c)), W.calls);
   ok('в окне Telegram кнопка «Назад» скрыта на «Сегодня»… и появляется в разделе', await p.evaluate(async () => { mbToday(true); tgxSync(); const a = tgxCan(); agNav('team'); mbToday(false); tgxSync(); const v = tgxCan(); return !a && v && __tg.filter(x => x[0] === 'web_app_setup_back_button').slice(-1)[0][1].is_visible === true; }));
@@ -133,8 +147,8 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   ok('на устройстве осталась сессия другого Telegram — её не показываем, спрашиваем пароль', !await on(p) && W.calls[0] === 'login+', W.calls); await p.close();
   W.state = 'ok'; W.calls.length = 0; p = await open();
   ok('и к этому Telegram привязан вход — молча не меняем, а спрашиваем', !await on(p) && await p.evaluate(() => /Открыть другой кабинет/.test((document.getElementById('tgx-dlg') || {}).innerText || '')) && !W.calls.some(c => /^verify/.test(c)), W.calls);
-  await p.click('#tgx-dlg [data-n]'); await p.waitForTimeout(500);
-  ok('«Отмена» — форма входа, прежняя сессия на устройстве цела', !await on(p) && await p.evaluate(() => Object.keys(localStorage).some(k => /auth-token$/.test(k)) && localStorage.getItem('tgx_uid') === '888:u1:1')); await p.close();
+  await p.evaluate(() => tgxBack()); await p.waitForTimeout(500);
+  ok('«Назад» — это «Отмена»: форма входа, прежняя сессия на устройстве цела', !await on(p) && await p.evaluate(() => Object.keys(localStorage).some(k => /auth-token$/.test(k)) && localStorage.getItem('tgx_uid') === '888:u1:1')); await p.close();
   p = await open(); await p.click('#tgx-dlg [data-y]'); await p.waitForTimeout(2500);
   ok('согласились — открыт кабинет этого Telegram', await on(p) && await p.evaluate(() => localStorage.getItem('tgx_uid') === '777:u1:1')); await p.close();
   W.state = 'ok'; p = await open(); await p.close(); W.gone = 1; W.state = 'none'; p = await open();

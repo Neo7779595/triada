@@ -51,6 +51,15 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('в «Ещё» все остальные 12 разделов: вместе с нижней панелью доступны все 15',
     M.items.map(x => x.key).sort().join() === 'calc,content,cycles,deadlines,finance,integrations,kb,kpi,leaderboard,overview,team,tools', M.items);
 
+  /* с настоящим фото: оно лежит слоем поверх буквы и без привязки к кружку растягивалось на всё меню */
+  const F = await page.evaluate(async () => {
+    const o = window.tMe; mMoreToggle(false);
+    window.tMe = () => Object.assign({}, o(), { avatar_url: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="teal"/></svg>') });
+    document.querySelector('.m-tab-more').click(); await new Promise(r => setTimeout(r, 500));
+    const i = document.querySelector('.mb-me i img').getBoundingClientRect(), c = document.querySelector('.mb-me i').getBoundingClientRect();
+    window.tMe = o; mMoreToggle(false); return [i.width, i.height, i.left - c.left, i.top - c.top].map(Math.round).join(); });
+  ok('своё фото в «Ещё» — в кружке 46×46, а не на весь экран', F === '46,46,0,0', F);
+
   console.log('\n[C] Финансы на телефоне');
   const R = await page.evaluate(async () => {
     if (typeof agNav !== 'function') return { skip: true };
