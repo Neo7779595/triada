@@ -122,6 +122,12 @@ const URL = 'http://127.0.0.1:8897/index.html';
         if (a < .97 && (a > 0 || c.backgroundImage !== 'none')) out.push(s + ' ' + a); root.remove(); } } };
     for (const s of document.styleSheets) { try { walk(s.cssRules); } catch (_) {} } return { out, n: seen.size, adv: seen.has('#app-ag .toolbar .tb-adv') }; });
   ok('ни одна плавающая панель не просвечивает: фильтры, меню графиков и KPI, списки', FL.n > 50 && FL.adv && !FL.out.length, FL);
+  /* шапка калькулятора приклеена: на любой прокрутке она выглядит одинаково — карточки под ней не видны */
+  const qc = await open('?theme=glass'); await enter(qc, { projects: 2, tasks: 1, ops: 5 }); await qc.evaluate(() => agNav('calc')); await qc.mouse.move(700, 20); await qc.waitForTimeout(1200);
+  const at = async y => { await qc.evaluate(y => { let e = document.querySelector('.mk-qhead'); while (e && !(e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; e.scrollTop = y; }, y); await qc.waitForTimeout(500);
+    const r = await qc.evaluate(() => { const b = document.querySelector('.mk-qhead').getBoundingClientRect(); return { x: b.left + 4, y: Math.max(b.top, 62) + 2, width: b.width - 30, height: b.bottom - Math.max(b.top, 62) - 6 }; }); return [Math.round(r.height), (await qc.screenshot({ clip: r })).toString('base64')]; };
+  const h1 = await at(250), h2 = await at(330), h3 = await at(415);
+  ok('шапка калькулятора не просвечивает: на трёх прокрутках она одна и та же', h1[0] > 80 && h1[1] === h2[1] && h2[1] === h3[1], [h1[0], h1[1] === h2[1], h2[1] === h3[1]]);
   ok('страницы без ошибок', !errs.length, errs.slice(0, 4));
   await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
