@@ -18,7 +18,7 @@ const URL = 'http://127.0.0.1:8897/index.html', DUMP = process.env.LANG_DUMP;
 const LEFT = () => {
   const R = /[А-Яа-яЁё]/, o = new Set(), own = window.__own || (window.__own = (() => { const s = new Set(['Нур-Ислам', 'Мираншах', 'Стажёр', 'Русский', 'Агентство мечты']); const w = v => { if (typeof v === 'string') { if (R.test(v)) s.add(v); } else if (v && typeof v === 'object') Object.values(v).forEach(w); }; Object.entries(window.__T).forEach(([k, v]) => { if (!/tariffs|settings/.test(k)) w(v); }); return [...s].sort((a, b) => b.length - a.length); })());
   const add = (v, e) => { v = v.replace(/\s+/g, ' ').trim(); if (!R.test(v)) return; let q = v; for (const x of own) if (q.indexOf(x) >= 0) q = q.split(x).join(''); q = q.replace(/(^|[^А-Яа-яёЁ])[А-ЯЁ]{1,2}\d?(?![А-Яа-яё])/g, '$1'); if (R.test(q)) o.add(v + ' ‹' + (e.getAttribute('class') || e.id || e.tagName).slice(0, 40) + '›'); };
-  document.querySelectorAll('#app-ag,.ov.on,#m-tabbar,#m-more,.cmdk.on,.dd-menu,.dd-pop,.ctx,.mb-sheet.on').forEach(r => [r, ...r.querySelectorAll('*')].forEach(e => {
+  document.querySelectorAll('#app-ag,.ov.on,#kt-pan,#m-tabbar,#m-more,.cmdk.on,.dd-menu,.dd-pop,.ctx,.mb-sheet.on').forEach(r => [r, ...r.querySelectorAll('*')].forEach(e => {
     if (e.closest('script,style,textarea,[data-nt],[contenteditable="true"]')) return;
     ['title', 'placeholder', 'aria-label', 'alt', 'data-l', 'data-tip'].forEach(a => { const v = e.getAttribute(a); if (v) add('@' + v, e); });
     if (e.matches(LG_OWN)) return;
@@ -29,10 +29,14 @@ const LEFT = () => {
 /* Слова людей, которые кабинет перевёл: в заготовке все проекты, задачи, этапы, люди, счета и съёмки названы словами из словаря. */
 const OWN = () => { const W = new Set(['Маркетинг', 'Съёмка', 'Монтаж', 'Дизайнер', 'Реклама', 'Интервью']), o = new Set(); document.querySelectorAll('#app-ag *,.ov.on *,#m-more *').forEach(e => e.childNodes.forEach(n => { if (n.nodeType !== 3) return; const r = clRuText(n).trim(); if (W.has(r) && n.data.trim() !== r) o.add(r + ' ‹' + (e.getAttribute('class') || e.tagName) + ' < ' + (e.parentElement.getAttribute('class') || '') + '›'); })); return [...o]; };
 /* Что вылезло вправо или не поместилось в кнопку. */
-const LOOK = () => { const W = innerWidth, out = [], root = [...document.querySelectorAll('.ov.on')].pop() || document.querySelector('#app-ag');
+const LOOK = () => { const W = innerWidth, out = [], root = [...document.querySelectorAll('.ov.on,#kt-pan.on')].pop() || document.querySelector('#app-ag');
   const scrolls = e => { for (let q = e.parentElement; q && q !== document.body; q = q.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(q).overflowX) && q.getBoundingClientRect().right <= W + 1) return true; return false; };
   root.querySelectorAll('*').forEach(e => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || e.closest('svg') || (W < 900 && e.closest('.side'))) return;   /* боковое меню на телефоне спрятано за краем */ if ((r.right > W + 1 || r.left < -1) && !scrolls(e)) out.push(String(e.className).slice(0, 30) + ':' + Math.round(r.right));
     if (/^(BUTTON|SPAN|B)$/.test(e.tagName) && r.width > 8 && e.scrollWidth > e.clientWidth + 3 && getComputedStyle(e).overflowX === 'visible' && getComputedStyle(e).display !== 'inline' && e.textContent.trim().length > 1) out.push('тесно ' + String(e.className).slice(0, 30) + ':' + e.textContent.trim().slice(0, 30)); });
+  /* текст внутри кнопки, вкладки или пилюли не выходит за её край (обрезанный многоточием — не выходит) */
+  root.querySelectorAll('button,[role="tab"],[role="button"],a[class]').forEach(b => { const q = b.getBoundingClientRect(); if (q.width < 20 || q.height < 8 || q.right < 0 || q.left > W || (W < 900 && b.closest('.side')) || getComputedStyle(b).display === 'inline') return;
+    const w = document.createTreeWalker(b, 4); for (let n; (n = w.nextNode());) { if (!n.data.trim() || n.parentElement.closest('svg')) continue; let cut = false; for (let e = n.parentElement; e && e !== b.parentElement; e = e.parentElement) if (/hidden|clip|auto|scroll/.test(getComputedStyle(e).overflowX)) cut = true; if (cut) continue;
+      const g = document.createRange(); g.selectNodeContents(n); const t = g.getBoundingClientRect(); if (t.width && (t.right > q.right + 1 || t.left < q.left - 1)) out.push('за кнопкой ' + String(b.className).slice(0, 26) + ' «' + n.data.trim().slice(0, 28) + '» на ' + Math.round(Math.max(t.right - q.right, q.left - t.left)) + 'px'); } });
   if (document.documentElement.scrollWidth > W) out.push('страница едет вбок ' + document.documentElement.scrollWidth); return [...new Set(out)]; };
 
 const all = ok;
@@ -97,10 +101,15 @@ const all = ok;
       if (f === 'myProfileOpen') for (const s of await p.evaluate(() => [...document.querySelectorAll('#ov-pd2 .pm3-i')].map((x, i) => i))) { await p.evaluate(i => document.querySelectorAll('#ov-pd2 .pm3-i')[i].click(), s); await see('профиль, раздел ' + (s + 1)); }
       await close(p); }
     ok('все проверенные окна действительно открылись', !shut.length, shut);
+    /* панель Нусайбы: уход, новости, маркет, задания, навыки */
+    await p.evaluate(() => { const S = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry', toy: 'ball', wear: 'none', coat: 'auto' }, freq: 'mid', got: 0, items: ['bow'], today: { closed: 1, wait: 1, cap: 5, news: 1, news_ok: false, feed: false, play: false, done: false, gift: false }, week: { n: 3, ready: false }, goal: { n: 4, target: 20 } };
+      const old = SB.rpc; SB.rpc = async (f, a) => /^kitten_/.test(f) ? { data: JSON.parse(JSON.stringify(S)), error: null } : old.call(SB, f, a); agNav('planner'); KT.home(); });
+    await p.waitForTimeout(900); await p.evaluate(() => KT.panel('news')); await p.waitForTimeout(1200);   /* панель выезжает */ for (const t of ['news', 'quests', 'shop', 'skills']) { await p.evaluate(t => KT.panel(t), t); await see('Нусайба ' + t, 600); } ok('панель Нусайбы с плитками ухода открылась', await p.evaluate(() => { KT.panel('news'); return document.querySelectorAll('#kt-pan [data-do]').length === 2; }));
+    await p.evaluate(() => { document.querySelector('#kt-pan [data-x]').click(); agNav('projects'); }); await p.waitForTimeout(400);
     if (mob) { await p.evaluate(() => mMoreToggle(true)); await see('«Ещё»'); await p.evaluate(() => mMoreToggle(false)); await p.evaluate(() => mProfileSheet && mProfileSheet()); await see('профиль на телефоне'); ok('в профиле на телефоне выбран этот язык', await p.evaluate(l => (document.querySelector('.m-prof-lg [aria-checked="true"]') || {}).dataset?.lg === l, l)); }
     ok('русских подписей нет: ' + mods.length + ' разделов, вкладки и окна', !L.length, [L.length, L.slice(0, 25)]);
     ok('названия проектов, задач, этапов, имена людей, счета — слово в слово, как их написали', !O.length && await p.evaluate(() => { openProject(1); return /Маркетинг/.test(document.querySelector('#app-ag').innerText); }), O.slice(0, 12));
-    ok('всё помещается', !K.length, [K.length, K.slice(0, 15)]);
+    ok('всё помещается', !K.length, [K.length, K.slice(0, 40)]);
     await close(p); const T = await p.evaluate(async () => { agNav('deadlines'); await new Promise(r => setTimeout(r, 1500)); let n = 0; const o = new MutationObserver(m => { n += m.length; }); o.observe(document.body, { subtree: true, childList: true, characterData: true }); await new Promise(r => setTimeout(r, 2000)); o.disconnect(); const t0 = performance.now(); agNav('projects'); await new Promise(r => setTimeout(r, 0)); return [n, Math.round(performance.now() - t0)]; });
     ok('открытый раздел стоит спокойно, переход быстрее 1,5 с', T[0] < 60 && T[1] < 1500, T); ok('ошибок на странице нет', !p.errs.length, p.errs); await p.context().close();
     console.log('\n[' + l + ' · ' + n + ']'); res.forEach(x => all(...x));

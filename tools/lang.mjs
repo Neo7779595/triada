@@ -29,6 +29,8 @@ for (const [L, i] of LANG) {
   const queue = rows.map(r => [r[0], r[i]]), add = (a, b) => { if (!low1.has(a.toLowerCase())) queue.push([a, b]); };
   for (const [src, out] of queue) { if (!out) throw new Error('нет перевода: ' + src);
     if (!/§\d+§/.test(src)) { t[src] = out; continue; }
+    /* точку в конце кабинет отрезает и разбирает фразу без неё — такой образец тоже нужен */
+    if (/[^.]\.$/.test(src) && /[^.]\.$/.test(out)) add(src.slice(0, -1), out.slice(0, -1));
     /* две подстановки подряд в конце: вторая чаще пуста («17 в срок из 20» + значок) */
     const tw = /(§\d+§)(§\d+§)$/.exec(src); if (tw && out.endsWith(tw[2])) add(src.slice(0, -tw[2].length), out.slice(0, -tw[2].length).trim());
     /* подстановка прилипла к краю («§0§Скачать» — это значок): сама подпись нужна и без неё */
