@@ -232,6 +232,8 @@ create temp table _su as
   select p.proname::text f, m.x[1] st from pg_proc p,
     regexp_matches(regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g'), '\m(delete\s+from\s[^;]*|update\s+[\w."]+(?:\s+(?:as\s+)?\w+)?\s+set\s[^;]*)', 'gi') m(x)
    where p.pronamespace = 'public'::regnamespace;
+-- WHERE вложенного запроса не считается: вырезаем скобки изнутри наружу
+do $$ begin for i in 1..12 loop update _su set st = regexp_replace(st, '\([^()]*\)', '', 'g') where st ~ '\([^()]*\)'; end loop; end $$;
 select tgr('проверка видит сами команды: в «Активности агентств» их две', (select count(*) = 2 from _su where f = 'admin_activity'), (select string_agg(st, ' | ') from _su where f = 'admin_activity'));
 select tgr('ни одна функция базы не содержит DELETE и UPDATE без WHERE — боевая база их отвергнет',
   not exists (select 1 from _su where st !~* '\mwhere\M'), (select string_agg(f || ': ' || left(st, 80), ' | ') from _su where st !~* '\mwhere\M'));
