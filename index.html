@@ -85118,6 +85118,7 @@ function _lgTr(s,D,deep){
   for(const x of cand){
     if(!x[4]) x[4]=lgRx(x[0]);
     const k=x[4].exec(s); if(!k) continue;
+    if(/^§\d+§ [а-яё]+\.?$/i.test(x[0]) && CLL_RU.test(k[1]) && /\d\s*$/.test(k[1]) && !/^\s*[+−–-]?\d/.test(k[1])) continue;     // «§0§ дней» — про число, а не про целую фразу перед ним
     let bad=false, far=x[3]<6||(x[0].match(/«/g)||[]).length!==(x[0].match(/»/g)||[]).length; const g=k.groups||{};
     if(!D.en && x[1].replace(/§(\d+)§ ta /g,function(_,n){ if(!/\d$/.test(g['g'+n]||'1')) bad=true; return ''; }) && bad) continue;     // «5 просроченных» — не число
     let o=x[1].replace(/§(\d+)§/g,function(_,n){
@@ -88928,12 +88929,16 @@ const MK='kt:'; let mem={day:'',seen:{},off:{}};
 const memLoad=()=>{try{mem=JSON.parse(localStorage.getItem(MK+uid0))||{}}catch(_){mem={}}if(mem.day!==day())mem={day:day(),lv:mem.lv,since:mem.since,freq:mem.freq,seen:{},off:{}};LF=FREQ[mem.freq]?mem.freq:'mid'};
 const memSave=()=>{try{localStorage.setItem(MK+uid0,JSON.stringify(mem))}catch(_){}};
 const ERR={kitten_poor:'Не хватает рыбок',kitten_level:'Этот товар открывается с уровнем',kitten_not_yet:'Ещё не всё сделано'};
-async function rpc(fn,args){if(!window.SB||!SB.rpc)return null;try{const r=await SB.rpc(fn,args||{});if(r.error)throw r.error;return r.data&&typeof r.data==='object'&&'fish'in r.data?r.data:null}
- catch(e){const m=String((e&&e.message)||''),k=Object.keys(ERR).find(x=>m.indexOf(x)>=0);if(k&&typeof toast==='function')toast(ERR[k]);return null}}
+async function rpc(fn,args,fail){if(!window.SB||!SB.rpc)return null;try{const r=await SB.rpc(fn,args||{});if(r.error)throw r.error;return r.data&&typeof r.data==='object'&&'fish'in r.data?r.data:null}
+ catch(e){if(fail)fail();const m=String((e&&e.message)||''),k=Object.keys(ERR).find(x=>m.indexOf(x)>=0);if(k&&typeof toast==='function')toast(ERR[k]);return null}}
 const take=(r,u)=>{if(r&&u===uid0){S=r;paint()}return r};
 const act2=(k,ref)=>S&&!mute?rpc('kitten_act',ref?{p_kind:k,p_ref:ref}:{p_kind:k}).then((u=>r=>take(r,u))(uid0)):Promise.resolve();
-let homeAt=0;const home=async()=>{const u=uid0;homeAt=Date.now();const r=await rpc('kitten_home');if(!r||u!==uid0)return null;const was=mem.lv;take(r,u);mem.lv=r.level;memSave();if(!mem.since&&SB.from)try{const q=await SB.from('kitten_pets').select('since').eq('user_id',u).limit(1);if(u===uid0&&q&&q.data&&q.data[0]){mem.since=q.data[0].since;memSave();paintPanel()}}catch(_){}
- if(r.got>0)say1(`<b>+${pl(r.got,'рыбка','рыбки','рыбок')}</b> за сделанные задачи`);if(was&&r.level>was){growQ=1;growGo()}paid();return r};
+/* вход ещё не завершился или пропала сеть — спросим ещё: без ответа базы нет ни рыбок, ни маркета, ни заданий */
+let reT=0,reN=0,noS=false;const again=u=>{if(S)return;noS=true;clearTimeout(reT);reT=setTimeout(()=>{if(on&&!S&&u===uid0&&!document.hidden)home()},[2,5,15,30,60][Math.min(reN++,4)]*1000);paintPanel()};
+/* пока первый ответ в пути, второй раз не спрашиваем; пустой ответ без ошибки — отказ по делу, его не повторяем */
+let homeAt=0,homeP=null;const home=()=>{if(!S&&homeP&&homeP.u===uid0&&Date.now()-homeAt<15000)return homeP.q;const p={u:uid0};homeP=p;p.q=homeAsk().finally(()=>{if(homeP===p)homeP=null});return p.q};
+const homeAsk=async()=>{const u=uid0;let bad=false;homeAt=Date.now();const r=await rpc('kitten_home',null,()=>{bad=true});if(u!==uid0||!on)return null;if(!r){if(bad)again(u);else if(noS){noS=false;paintPanel()}return null}clearTimeout(reT);noS=false;reN=0;const was=mem.lv;take(r,u);mem.lv=r.level;memSave();if(!mem.since&&SB.from)try{const q=await SB.from('kitten_pets').select('since').eq('user_id',u).limit(1);if(u===uid0&&q&&q.data&&q.data[0]){mem.since=q.data[0].since;memSave();paintPanel()}}catch(_){}
+ if(r.got>0)hush=Date.now()+8000;if(r.got>0)say1(`<b>+${pl(r.got,'рыбка','рыбки','рыбок')}</b> за сделанные задачи`);if(was&&r.level>was){growQ=1;growGo()}paid();return r};
 
 // ── шапка ──
 let den,kit,bowl,toyE,dot,front,rig,X=0,Y=0,to=null,fly=null,swing=0,las=0,dotX=0,raf=0,was=0,mx=-1,my=-1;const T={x:0,vx:0,ret:true,r:0,kind:'roll',on:0};
@@ -89210,7 +89215,7 @@ const care=()=>{if(!S||P.tab!=='news'||S.today.gift)return'';const q=S.today,n=q
  return t('data-do="feed"',look('food'),'Покормить',q.feed?IC.ok+'Сыта':'Голодна',q.feed?'ok':'')+t('data-do="play"',look('toy'),'Поиграть',q.play?IC.ok+'Рада':'Скучает',q.play?'ok':'')
   +(q.done?t('data-claim="gift"',giftI,'Подарок','Забрать','go'):t('data-tab="quests"',giftI,'Подарок',n+' из 3'))};
 /* один следующий шаг: что забрать и на что хватает */
-const hint=()=>{if(!S||P.tab==='shop'||P.tab==='skills')return'';const q=S.today,b=(t,a,l)=>`<span>${t}</span>${l?`<button type="button" ${a}>${l}</button>`:''}`;
+const hint=()=>{if(!S)return noS?'<span>Маркет, задания и навыки пока не загрузились</span><button type="button" data-re="1">Повторить</button>':'';if(P.tab==='shop'||P.tab==='skills')return'';const q=S.today,b=(t,a,l)=>`<span>${t}</span>${l?`<button type="button" ${a}>${l}</button>`:''}`;
  if(q.done&&!q.gift)return P.tab==='quests'?b('Все три задания сделаны.','data-claim="gift"','Забрать подарок'):'';if(S.week.ready)return b('Пять рабочих дней собраны.','data-claim="week"','Забрать 5 рыбок');
  if(P.tab==='news'&&!q.gift)return'';
  let best=null;Object.keys(shop).forEach(c=>shop[c].forEach(i=>{if(i[2]>0&&!S.items.includes(i[0])&&(i[4]||1)<=level()&&(!best||i[2]<best[1][2]))best=[c,i]}));if(!best)return'';const n=best[1][2]-S.fish;
@@ -89248,7 +89253,7 @@ const PANES={
  skills(){const n=level();return`<div class="kt-card"><div class="kt-sh"><b>${NEED[n]?'До уровня '+(n+1):'Максимальный уровень'}</b><span>${NEED[n]?`${S.xp} из ${NEED[n]}`:S.xp}</span></div>${bar(NEED[n]?(S.xp-NEED[n-1])/(NEED[n]-NEED[n-1])*100:100)}<p class="kt-note">Опыт дают только задачи и этапы в срок, купить уровень нельзя.</p></div>`+SK.map(([a,b],i)=>`<div class="kt-sk${i<n?' on':''}${i===n-1?' now':''}"><i>${i+1}</i><div><b>${a}</b><span>${b}</span></div>${i<n?`<button type="button" class="kt-pr" data-s="${i+1}">Показать</button>`:`<em>${IC.lock}${NEED[i]} опыта</em>`}</div>`).join('')}};
 /* оболочка собирается один раз, дальше меняется только то, что изменилось: без мигания, прокрутка и фокус на месте */
 const put1=(e,h)=>{if(e._h===h)return false;e._h=h;e.innerHTML=h;return true};
-const KEYS=['go','lt','lta','mod','f','c','try','id','claim','do','shop','s','t','x','cog','undo','tab','buy','set'];
+const KEYS=['go','lt','lta','mod','f','c','try','id','claim','do','shop','s','t','x','cog','undo','tab','buy','set','re'];
 function paintPanel(){const e=P.el;if(!e||!P.on)return;if(!S&&P.tab!=='news')P.tab='news';const n=level(),q=k=>Q(k,e),ae=document.activeElement,key=ae&&e.contains(ae)?KEYS.map(k=>ae.dataset[k]!=null?`[data-${k}="${cs(ae.dataset[k])}"]`:'').join(''):'';
  const av=q('.av');av.dataset.coat=use('coat');put1(av,faceM('a',use('wear')));put1(q('.kt-sub'),S?`<span>Уровень ${n}, </span>${SK[n-1][0]}`:'Котёнок вашего кабинета');
  const fi=q('.fi'),was=fi._n;put1(fi,S?fishI+S.fish:'');fi._n=S?S.fish:null;if(S&&was!=null&&S.fish>was){fi.classList.remove('kt-up');fi.offsetWidth;fi.classList.add('kt-up')}
@@ -89271,7 +89276,7 @@ function panelMake(){P.sc=document.createElement('div');P.sc.className='kt-scrim
  /* на телефоне закрывается и смахиванием вправо */
  let x0=0,y0=0;e.addEventListener('touchstart',v=>{x0=v.touches[0].clientX;y0=v.touches[0].clientY},{passive:true});e.addEventListener('touchend',v=>{const d=v.changedTouches[0];if(d.clientX-x0>80&&Math.abs(d.clientY-y0)<50)panel(null)},{passive:true});e.offsetWidth}
 function panel(t){if(!t){if(!P.on)return;P.on=false;P.cog=false;const h=document.activeElement===document.body||P.el.contains(document.activeElement);P.el.classList.remove('on');P.sc.classList.remove('on','kt-see');undo(null);if(h){const b=BTN().find(b=>b.offsetParent);if(b)b.focus({preventScroll:true})}last=Date.now();unTry();return}
- if(!P.el)panelMake();P.on=true;P.tab=P.last=t;scan();paintPanel();Q('.kt-pb',P.el).scrollTop=0;P.sc.classList.add('on');P.el.classList.add('on');Q('.kt-x',P.el).focus({preventScroll:true});if(t==='quests')tasksFor();if(S&&Date.now()-homeAt>6e4)home()}
+ if(!P.el)panelMake();P.on=true;P.tab=P.last=t;scan();paintPanel();Q('.kt-pb',P.el).scrollTop=0;P.sc.classList.add('on');P.el.classList.add('on');Q('.kt-x',P.el).focus({preventScroll:true});if(t==='quests')tasksFor();if(Date.now()-homeAt>(S?6e4:3e3))home()}
 /* клавиши: ↑↓ или J K — по новостям, Enter — открыть, S — отложить, ←→ — вкладки. Горячие клавиши кабинета под панелью молчат */
 function keys(e){if(e.ctrlKey||e.metaKey||e.altKey)return;const c=e.code,k=e.key,a=document.activeElement;
  if(k==='Tab'){const f=[...P.el.querySelectorAll('button:not(:disabled),summary')].filter(b=>b.tabIndex>=0&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden'),i=f.indexOf(a);if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}e.stopPropagation();return}
@@ -89285,7 +89290,7 @@ let undoT=0,undoL=[];const undo=l=>{clearTimeout(undoT);undoL=l?[...new Set([...
 const lateCard=(ids,at)=>{const n=still()?[]:[...P.el.querySelectorAll('.kt-nc')].filter(c=>ids.includes(c.dataset.nid));n.forEach(c=>c.style.height=c.offsetHeight+'px');if(n.length)n[0].offsetWidth;n.forEach(c=>{c.classList.add('kt-out');c.style.height='0px'});const u=uid0;
  setTimeout(()=>{if(u!==uid0)return;ids.forEach(i=>mem.off[offK(i)]=2);memSave();badge();if(!P.on)return;paintPanel();undo(ids);if(at!=null){const l=P.el.querySelectorAll('.kt-nw');if(l.length)l[Math.min(at,l.length-1)].focus({preventScroll:true})}},n.length?240:0)};
 const shown=()=>den&&den.offsetParent!==null;
-function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;if(d.re){reN=0;home().then(()=>{if(P.on&&document.activeElement===document.body)Q('.kt-x',P.el).focus({preventScroll:true})});return}
  if(d.x)return panel(null);if(d.cog){P.cog=!P.cog;return paintPanel()}if(d.t)return tab(d.t);if(d.tab){tab(d.tab);return Q(`[data-t="${d.tab}"]`,P.el).focus({preventScroll:true})}if(d.c){P.cat=d.c;return paintPanel()}if(d.mod!=null){P.mod=d.mod;return paintPanel()}if(d.shop){P.cat=d.shop;return tab('shop')}
  if(d.do){const a=d.do;if(!shown()){b.disabled=true;act2(a).then(()=>{b.disabled=false;glad()});return}panel(null);return start(a)}   /* на телефоне и когда спрятана показать негде — засчитываем сразу */if(d.lt)return lateCard([d.lt]);if(d.lta){const k=+d.lta,mf=Q('[data-mod][aria-pressed="true"]',P.el),m=mf?mf.dataset.mod:'';return lateCard(live().filter(n=>rank(n)===k&&(!m||n.m===m)).map(n=>n.id))}
  if(d.undo){const l=undoL;l.forEach(i=>{delete mem.off[offK(i)]});memSave();undo(null);badge();paintPanel();const c=Q(`[data-go="${cs(l[0]||'')}"]`,P.el)||Q('.kt-x',P.el);return c.focus({preventScroll:true})}
@@ -89312,19 +89317,19 @@ let scT=0,joT=0,scAt=0;const changed=l=>{if(!on)return;keep();if(!real(l))return
  clearTimeout(scT);scT=setTimeout(()=>{if(on){scAt=Date.now();scan(cur)}},Math.max(900,scAt+5000-Date.now()))};
 let obs=null,idle=0,full=0;
 function up(){on=true;uid0=String(me().id);mem={day:'',seen:{},off:{}};memLoad();S=null;CACHE={};KA.l=null;KA.at=0;doneMap=null;JUST={};PAID={};JOYED={};JQ=[];upAt=Date.now();tfAt=0;tfErr=0;badge.sent=0;scan.ready=0;enterMod.did=0;hush=Date.now()+2500;mount();
- const c=G('content-ag');obs=new MutationObserver(changed);obs.observe(c,{childList:true,subtree:true});const pb=G('pd-body');if(pb)obs.observe(pb,{childList:true,subtree:true});home().then(r=>{if(r&&r.got>0)hush=Date.now()+8000});enterMod();setTimeout(()=>{if(on){scan.ready=1;scan()}},9000);
+ const c=G('content-ag');obs=new MutationObserver(changed);obs.observe(c,{childList:true,subtree:true});const pb=G('pd-body');if(pb)obs.observe(pb,{childList:true,subtree:true});home();enterMod();setTimeout(()=>{if(on){scan.ready=1;scan()}},9000);
  clearInterval(idle);clearInterval(full);full=setInterval(()=>{if(on&&!document.hidden)(window.requestIdleCallback||setTimeout)(()=>{if(on)scan()})},60000);idle=setInterval(()=>{if(!on||!den||document.hidden)return;if(!staff()||uid0!==String(me().id)){down();return sync()}joyCheck();growGo();if(Date.now()-homeAt>6e5)home();if(mem.day!==day()){memLoad();badge.sent=0;home();scan()}
   const f=freq();if(peekNow||den.offsetParent===null||f==='hid'||front.classList.contains('sleep')||Q('.kt-nap')||to||fly||busy()||Date.now()-last<(f==='play'?25000:60000))return;
   if(f==='play'&&!still()){last=Date.now();return start(Math.random()<.6?'play0':'feed0')}
   if(f==='off')return start('sleep');const l=cur==='planner'&&!still()&&Q('#content-ag .op-lane-b>.op-empty');start(l&&!(CACHE.planner||[]).some(n=>!mem.off[offK(n.id)])?'nap':'sleep',l&&l.parentNode)},5000)}
-function down(){on=false;clearInterval(idle);clearInterval(full);clearTimeout(scT);clearTimeout(joT);clearTimeout(autoT);if(obs)obs.disconnect();obs=null;unmount();S=null;uid0='';cur='';CACHE={};JQ=[];trial=null;buying=0}
+function down(){on=false;clearTimeout(reT);reN=0;noS=false;homeP=null;clearInterval(idle);clearInterval(full);clearTimeout(scT);clearTimeout(joT);clearTimeout(autoT);if(obs)obs.disconnect();obs=null;unmount();S=null;uid0='';cur='';CACHE={};JQ=[];trial=null;buying=0}
 const sync=()=>{const a=G('app-ag'),w=!!(KT.ON&&a&&a.classList.contains('on')&&staff()&&!Q('.ag-ro-overlay'));if(w&&on&&uid0!==String(me().id))down();if(w&&!on)up();else if(!w&&on)down()};
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;last=peekNow?last:Math.max(last,Date.now()-30000);if(!on||still()||eyes.q)return;eyes.q=requestAnimationFrame(eyes)},{passive:true});
 const eyes=()=>{eyes.q=0;[...document.querySelectorAll('.kt .kt-cat')].map(s=>[s,s.getBoundingClientRect()]).forEach(([s,r])=>{if(!r.width)return;const dx=mx-r.left-r.width/2,dy=my-r.top-r.height*.44,d=Math.hypot(dx,dy)||1,k=Math.min(3.4,d/25);s.querySelectorAll('.kt-pup').forEach(p=>p.setAttribute('transform',`translate(${(dx/d*k).toFixed(1)} ${(dy/d*k).toFixed(1)})`))})};
 addEventListener('keydown',e=>{typeAt=Date.now();if(P.on&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK')panel(null);if(e.key==='Escape'&&P.on&&!Q('.ov.on,.ntf-panel.on')&&!menu()){e.stopPropagation();panel(null)}},true);
 /* убираем в следующем кадре: если сдвинуть доску прямо в dragstart, Chrome обрывает перенос */
 document.addEventListener('dragstart',()=>{if(peekNow||Q('.kt-nap')||doing==='joy'||(doing==='news'&&!talkNow))requestAnimationFrame(()=>start('back'))},true);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on){wake();if(S&&Date.now()-homeAt>6e4)home()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on){wake();if(Date.now()-homeAt>(S?6e4:3e3))home()}});
 window.KT={ON:window.KT_OFF!==true,start,panel,skill,scan,live,state:()=>({S,on,cur,uid:uid0,peek:!!peekNow,freq:freq(),day:mem.day}),goods:()=>({shop,SETS,NEED,CAP}),home,sync,visit:id=>{const n=live().find(x=>x.id===id);if(n)return visit2(n)}};
 const app=G('app-ag');if(app){new MutationObserver(sync).observe(app,{attributes:true,attributeFilter:['class']});sync()}
 })();

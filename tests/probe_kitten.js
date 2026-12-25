@@ -309,6 +309,21 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   q = await open({ base: false }); await board(q); await q.evaluate(() => KT.panel('news')); await q.waitForTimeout(300);
   ok('база не ответила: котёнок и новости есть, рыбок и маркета нет, ошибок человеку не показано', await q.evaluate(() => !!document.querySelector('#kt-den .kt-kit') && KT.live().length > 0 && !document.querySelector('#kt-pan [data-t=shop]').offsetParent && document.querySelector('#kt-btn b').textContent === ''));
   await q.context().close();
+  /* выйти и сразу войти: первый запрос ушёл, пока вход не завершился, — база ответила отказом */
+  q = await open({}); await board(q); const RE = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), app = document.getElementById('app-ag'), old = SB.rpc; let n = 0; SB.rpc = async (f, a) => f === 'kitten_home' ? (n++, { data: null, error: { message: 'permission denied for function kitten_home' } }) : old.call(SB, f, a);
+    app.classList.remove('on'); await w(60); app.classList.add('on'); await w(500); KT.panel('news'); await w(300); const shop = () => !!document.querySelector('#kt-pan [data-t=shop]').offsetParent, bad = [shop(), document.querySelector('#kt-pan .kt-hint').textContent];
+    SB.rpc = old; await w(2600); return { bad, good: [shop(), document.querySelector('#kt-pan .kt-hint').textContent.includes('не загрузились')], n }; });
+  ok('база отказала при входе: панель говорит, что не загрузилось, сама спрашивает ещё раз — маркет, задания и навыки появляются без обновления страницы', RE.bad[0] === false && RE.bad[1] === 'Маркет, задания и навыки пока не загрузилисьПовторить' && RE.good[0] === true && RE.good[1] === false && RE.n < 4, RE);
+  /* отказ, пока висит повтор: кнопка спрашивает сразу; после выхода — тишина; пустой ответ без ошибки не повторяем */
+  const RB = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), app = document.getElementById('app-ag'), old = SB.rpc; let n = 0, mode = 'err'; SB.rpc = async (f, a) => { if (f !== 'kitten_home') return old.call(SB, f, a); n++; await w(80); return mode === 'err' ? { data: null, error: { message: 'x' } } : mode === 'none' ? { data: null, error: null } : old.call(SB, f, a); };
+    const again = async m => { mode = m; KT.panel(null); app.classList.remove('on'); await w(60); n = 0; app.classList.add('on'); await w(400); KT.panel('news'); await w(200); }, re = () => document.querySelector('#kt-pan [data-re]');
+    await again('err'); const n0 = n; mode = 'ok'; re().click(); re().click(); await w(400); const click = [n - n0, !!KT.state().S, !!re()];
+    await again('err'); app.classList.remove('on'); await w(60); n = 0; await w(2600); const out = n;
+    await again('none'); const row = !!re(); await w(2600); const none = [n, row]; SB.rpc = old; return { click, out, none }; });
+  ok('«Повторить» спрашивает базу один раз, даже если нажать дважды, и всё появляется', RB.click.join() === '1,true,false', RB.click);
+  ok('вышел из кабинета — запросов больше нет', RB.out === 0, RB.out);
+  ok('база ответила пусто без ошибки (доступа нет) — не спрашиваем по кругу и «Повторить» не показываем', RB.none.join() === '1,false', RB.none);
+  await q.context().close();
   q = await open({ still: true, st: { level: 1 } }); await board(q); await q.click('.kt-bowl'); await q.waitForTimeout(500);
   ok('анимации выключены в системе — у Нусайбы ничего не движется', await q.evaluate(() => document.querySelector('#kt-den').getAnimations({ subtree: true }).filter(a => a.playState === 'running' && a.animationName).length === 0));
   await q.context().close();
