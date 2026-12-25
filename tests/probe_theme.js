@@ -212,7 +212,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
   const sw = await ctx.newPage(); sw.on('pageerror', e => errs.push(String(e).slice(0, 160)));
   await sw.goto(URL + '?theme=dark', { waitUntil: 'load' });
   const B0 = await sw.evaluate(() => [...document.querySelectorAll('[data-th-btn]')].map(b => ({ in: (b.closest('#app,#app-ag,#app-cl,#page-login') || {}).id, p: b.getAttribute('aria-pressed'), l: b.getAttribute('aria-label') })));
-  ok('кнопка темы есть в шапке кабинета клиента, основателя и на экране входа; у агентства — список из трёх тем (probe_agglass)', ['app', 'app-cl', 'page-login'].every(id => B0.some(b => b.in === id)) && await sw.evaluate(() => !!document.querySelector('#app-ag .topbar2 #ag-th-btn[aria-label="Тема оформления"]')), B0);
+  ok('кнопка темы есть в шапке кабинета клиента, основателя и на экране входа; у агентства — в окне «Настройки» (probe_agglass)', ['app', 'app-cl', 'page-login'].every(id => B0.some(b => b.in === id)) && await sw.evaluate(() => !!document.querySelector('#app-ag .topbar2 #ag-th-btn[aria-label^="Настройки"]')), B0);
   ok('кнопка — переключатель «Светлая тема»: подпись постоянная, на тёмной не нажат', B0.every(b => b.p === 'false' && b.l === 'Светлая тема'), B0);
   await sw.click('#page-login [data-th-btn]'); await sw.waitForTimeout(150);
   const B1 = await sw.evaluate(() => ({ th: thGet(), st: localStorage.getItem('dt-theme'), sb: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
