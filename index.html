@@ -19522,8 +19522,8 @@ body.ag-cl .kpi3-row-picker-menu,body.ag-cl .kpi3-dd-menu,body.ag-cl .smb-ghost{
 body.ag-cl .dlx-pav{background:var(--bg-3)}
 body.ag-cl .mk-wrap{background:none;animation:none!important}   /* подъём раздела (translate) сдвигает неподвижный фон шапки */
 /* шапка калькулятора: тот же неподвижный фон, что у страницы (body::before), но плотный — карточки уходят под неё, а не просвечивают */
-body.ag-cl .mk-qhead{background:radial-gradient(760px 620px at 92% -6%,var(--clm-o1),transparent 76%) fixed,radial-gradient(680px 640px at 24% 62%,var(--clm-o2),transparent 76%) fixed,radial-gradient(640px 560px at 100% 104%,var(--clm-o3),transparent 76%) fixed,var(--bg)}
-body.ag-cl.m-app .mk-qhead{background:none}
+body.ag-cl .mk-qhead{background:none} body.ag-cl:not(.m-app) .mk-qhead::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(760px 620px at 92% -6%,var(--clm-o1),transparent 76%) fixed,radial-gradient(680px 640px at 24% 62%,var(--clm-o2),transparent 76%) fixed,radial-gradient(640px 560px at 100% 104%,var(--clm-o3),transparent 76%) fixed,var(--bg)}
+body.ag-cl .mk-qhead :is(.mk-qchip.on,.mk-qchip.on i,.mk-cur button.on){color:color-mix(in oklab,var(--accent) 45%,#fff)} body.ag-cl .mk-qhead .mk-qchip:not(.on) i{color:var(--txt)}
 body.ag-cl .bf-addbar{background:none;-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px)}
 /* карточка проекта, доска, отчёт во весь экран — тот же живой фон */
 body.ag-cl #ov-proj{--clm-o1:#093f36;--clm-o2:#1b2f6b;--clm-o3:#09454b} body.ag-cl #ov-proj .modal{background:none}
@@ -60288,6 +60288,7 @@ async function opAuRun(t,fromId,toId,own){
   if(!t||String(fromId||'')===String(toId||'')) return; const from=opCol(fromId), to=opCol(toId); if(!to) return;
   const no=own||new Set(), acts=[];
   [[from,'leave'],[to,'enter']].forEach(([c,on])=>{ if(c) opAuRules(c).forEach(r=>{ if(r.enabled&&r.on===on) r.acts.forEach(a=>{ if(!no.has(OP_AU_FIELD[a.k])) acts.push(Object.assign({on,col:c},a)); }); }); });
+  OP.auUndo=null; opAuToastHide();      // новый перенос: отменять действие правила у прошлой карточки уже нельзя
   if(!acts.length) return;
   const uid0=String(opMe().id||''), gone=()=>uid0!==String(opMe().id||''), mine=opIsMine(t), ag=!t.project_id;
   const u={id:String(t.id),col:String(to.id),from:from?String(from.id):null,before:{},after:{},pos:null,day:null,started:null,stopped:null,prev:null}, said=[], src=[];
@@ -60349,10 +60350,10 @@ function opAuToast(u,title,said,src){ opAuToastHide(); OP.auUndo=u;
   el.addEventListener('mouseenter',()=>clearTimeout(OP.auToastT)); el.addEventListener('focusin',()=>clearTimeout(OP.auToastT));
   el.addEventListener('mouseleave',opAuToastArm); el.addEventListener('focusout',e=>{ if(!el.contains(e.relatedTarget)) opAuToastArm(); });
   document.body.appendChild(el); opAuToastArm(); document.addEventListener('keydown',opAuToastKey,true); }
-/* пока видна подсказка: Ctrl/⌘+Z — «Отменить» (не в поле ввода — там своя отмена текста) */
+/* 7 секунд после правила: Ctrl/⌘+Z — «Отменить» (не в поле ввода — там своя отмена текста) */
 function opAuToastKey(e){ if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||['z','Z','я','Я'].indexOf(e.key)<0) return;
   const t=e.target; if(t&&(t.isContentEditable||(t.closest&&t.closest('input,textarea,select')))) return;
-  if(!OP.auUndo) return; e.preventDefault(); e.stopPropagation(); opAuUndo(); }
+  if(!OP.auUndo||!(plOnScreen()||(typeof mbOn==='function'&&mbOn()))||document.querySelector('.ov.on')) return;   /* не в Планёрке или поверх окно — там Ctrl+Z своё */ e.preventDefault(); e.stopPropagation(); opAuUndo(); }
 function opAuToastArm(){ clearTimeout(OP.auToastT); OP.auToastT=setTimeout(opAuToastHide,OP_AU_TOAST_MS); }
 function opAuToastHide(){ clearTimeout(OP.auToastT); document.removeEventListener('keydown',opAuToastKey,true); const el=document.getElementById('op-atoast'); if(el) el.remove(); }
 function opAuToastCfg(){ const id=OP.auCfg; opAuToastHide(); if(id&&opCol(id)) opCsOpen(id,'auto'); }

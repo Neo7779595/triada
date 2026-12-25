@@ -87,6 +87,11 @@ const SETUP = () => {
   await reset(); await page.mouse.click(5, 5); await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
   ok('Ctrl+Z — помодоро на паузу (timer_started null), подсказка ушла', JSON.stringify(await page.evaluate(() => __calls.filter(c => c[0] === 'projPatch').map(c => c[2]))) === '[{"timer_started":null}]' && !(await toast()), await calls());
 
+  await reset(); await page.evaluate(() => { OP.auUndo = { id: 't1', before: {}, after: {} }; document.addEventListener('keydown', opAuToastKey, true); return opAuRun(opTaskById('t1'), 'c2', 'c1', new Set(['due_date', 'priority', 'subtasks'])); });
+  ok('следующий перенос снимает отмену у прошлой карточки', await page.evaluate(() => !OP.auUndo));
+  ok('Ctrl+Z вне Планёрки правило не трогает: там отмена своя', await page.evaluate(() => { const f = window._agCurModule, u = window.opAuUndo; let n = 0; window.opAuUndo = () => { n++; }; window._agCurModule = () => 'projects'; OP.auUndo = { id: 't1' };
+    const e = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true }); opAuToastKey(e); const off = n === 0 && !e.defaultPrevented; window._agCurModule = f; opAuToastKey(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true })); const on = n; window.opAuUndo = u; OP.auUndo = null; return off && on === 1; }));
+
   console.log('[3б] помодоро при смене статуса');
   await page.evaluate(() => { __db.cols.find(c => c.id === 'c3').automations[0].acts[0].mode = 'pomodoro'; return opLoad(true).then(opPaint); });
   await reset(); await key('t1', 'Alt+ArrowRight'); await page.waitForTimeout(150);
