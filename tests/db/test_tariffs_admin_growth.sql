@@ -225,6 +225,17 @@ select pg_temp.as_('00000000-0000-0000-0000-0000000006a0');
 select tgr('открыто 2 дня назад без проекта: в новых есть, в «начали работать» ни в числителе, ни в базе',
   (select (j->'kpi'->>'new')::int = 1 and (j->'kpi'->>'act')::int = 0 and (j->'kpi'->>'act_base')::int = 0 from gn), (select (j->'kpi')::text from gn));
 
+-- Боевая база не принимает от веб-запросов DELETE и UPDATE без WHERE (расширение safeupdate), даже во временной таблице; здесь его
+-- нет, поэтому смотрим на тексты всех функций. Так с 15.12.2026 молчала утренняя сводка, так же не открывалась «Активность агентств».
+reset role;
+create temp table _su as
+  select p.proname::text f, m.x[1] st from pg_proc p,
+    regexp_matches(regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g'), '\m(delete\s+from\s[^;]*|update\s+[\w."]+(?:\s+(?:as\s+)?\w+)?\s+set\s[^;]*)', 'gi') m(x)
+   where p.pronamespace = 'public'::regnamespace;
+select tgr('проверка видит сами команды: в «Активности агентств» их две', (select count(*) = 2 from _su where f = 'admin_activity'), (select string_agg(st, ' | ') from _su where f = 'admin_activity'));
+select tgr('ни одна функция базы не содержит DELETE и UPDATE без WHERE — боевая база их отвергнет',
+  not exists (select 1 from _su where st !~* '\mwhere\M'), (select string_agg(f || ': ' || left(st, 80), ' | ') from _su where st !~* '\mwhere\M'));
+
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
 
