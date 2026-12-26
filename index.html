@@ -13373,13 +13373,14 @@ html[data-theme="light"] :is(.utc-x:not(.utc-op),.utc-ch span,.utc-n,.utc-m,.utc
 .big .utc-v.l{font-size:27px}.big .utc-v.xl{font-size:21px}
 .utc-d{flex:none;font-size:13.5px;line-height:1.4;font-style:normal;font-weight:600;color:var(--txt-2);white-space:nowrap;font-variant-numeric:tabular-nums}
 .utc-d.up{color:var(--pos)}.utc-d.dn{color:var(--neg)}
-.big .utc-d{margin-top:4px}
+.utc-dl{display:flex;align-items:baseline;gap:10px;margin-top:4px}
+.utc-dl span{font-size:13px;color:var(--txt-2)}
 .utc-ar{position:relative;flex:1;min-height:72px;margin:12px -16px -14px}
 .utc-ar svg{position:absolute;inset:0;width:100%;height:100%;max-width:none}
 .utc-ar .f{fill:rgb(var(--uc) / .2)}
 .utc-ar .l{fill:none;stroke:rgb(var(--uc));stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.utc-sp{display:flex;align-items:flex-end;gap:3px;height:26px;margin-top:auto;padding-top:10px;box-sizing:content-box}
-.utc-sp i{flex:1;min-width:0;border-radius:2px;background:rgb(var(--uc) / .55)}
+.utc-sp{display:flex;align-items:flex-end;gap:2px;height:26px;margin-top:auto;padding-top:10px;box-sizing:content-box;border-bottom:1px solid rgb(var(--uc) / .35)}
+.utc-sp i{flex:1;min-width:0;border-radius:2px 2px 0 0;background:rgb(var(--uc) / .55)}
 .utc-e{margin:auto;padding:20px;font-size:14px;line-height:1.45;text-align:center;color:var(--txt-2)}
 @container(max-width:1080px){.utc{grid-template-columns:168px minmax(0,1fr)}.utc-3{grid-column:1/-1}.utc-3 .big .utc-ar{min-height:80px}}
 @container(max-width:600px){.utc{grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;border-radius:22px}
@@ -38569,18 +38570,28 @@ function _utName(f){ const n=String(f||'').replace(/\.[^.]+$/,'').replace(/_+/g,
    Какие из них показать, человек выбирает сам (look.m), по умолчанию — первые пять.
    Стрелка сравнивает две равные по дням половины периода, где у показателя есть цифры: вторую с первой. Мало дней или
    первая половина пустая — стрелки нет: выдумывать рост нельзя. */
-function _utHalf(by,ks,c){
-  const l=ks.filter(function(k){ return utAgg(by[k],c)!=null; }); if(c.agg!=='sum'||l.length<8) return null;
-  const day=function(k){ return Date.UTC(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8))/864e5; }, a=day(l[0]), z=day(l[l.length-1]), n=Math.floor((z-a+1)/2), sum=function(f){ return l.filter(f).reduce(function(t,k){ return t+utAgg(by[k],c); },0); };
-  const x=sum(function(k){ return day(k)<a+n; }), y=sum(function(k){ return day(k)>z-n; }); if(!(x>0)||!(y>=0)) return null; const d=Math.round((y/x-1)*100); return Math.abs(d)>999?null:d;
+function _utDn(k){ return Date.UTC(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8))/864e5; }
+function _utHalf(l,by,c){
+  if(c.agg!=='sum'||l.length<8) return null; const a=_utDn(l[0]), z=_utDn(l[l.length-1]), n=Math.floor((z-a+1)/2), sum=function(f){ return l.filter(f).reduce(function(t,k){ return t+utAgg(by[k],c); },0); };
+  const f1=l.filter(function(k){ return _utDn(k)<a+n; }).length, f2=l.filter(function(k){ return _utDn(k)>z-n; }).length; if(Math.min(f1,f2)*3<Math.max(f1,f2)) return null;   /* одну половину ещё не заполнили — сравнивать не с чем */
+  const x=sum(function(k){ return _utDn(k)<a+n; }), y=sum(function(k){ return _utDn(k)>z-n; }); if(!(x>0)||!(y>=0)) return null; const d=Math.round((y/x-1)*100); return Math.abs(d)>999?null:d;
+}
+/* График карточки — только из строк таблицы, ось — календарь: от первого до последнего дня, где у показателя есть цифра.
+   До 31 дня — точка на день, длиннее — на несколько дней подряд. Сумма: среднее за день отрезка (неполный отрезок не
+   выглядит падением), день без строк — ноль. Доля и среднее: считаются по строкам отрезка, без строк — разрыв (null). */
+function _utLine(l,by,c){
+  if(l.length<3) return null; const a=_utDn(l[0]), D=_utDn(l[l.length-1])-a+1, st=Math.ceil(D/31), n=Math.ceil(D/st), q=[]; for(let i=0;i<n;i++) q.push([]);
+  l.forEach(function(k){ const x=q[Math.floor((_utDn(k)-a)/st)]; by[k].forEach(function(r){ x.push(r); }); });
+  const v=q.map(function(x,i){ const y=x.length?utAgg(x,c):null; return c.agg==='sum'?(Number(y)||0)/Math.min(st,D-i*st):y==null?null:Number(y); }), top=Math.max.apply(null,v.map(function(y){ return y||0; }));
+  if(!(top>0)||v.some(function(y){ return y<0; })||v.filter(function(y){ return y!=null; }).length<3) return null;
+  return { s:v.map(function(y){ return y==null?null:Math.round(y/top*1000)/10; }), st:st, f:l[0], t:l[l.length-1] };
 }
 function _utCardCalc(T,title){
   const by={}, d=T.date&&T.date.i; if(T.date) T.rows.forEach(function(r){ const x=r.v[d]; if(x) (by[x]=by[x]||[]).push(r); });
-  const ks=Object.keys(by).sort(), step=Math.max(1,Math.ceil(ks.length/24)), days=[]; for(let i=0;i<ks.length;i+=step) days.push([].concat.apply([],ks.slice(i,i+step).map(function(k){ return by[k]; })));
+  const ks=Object.keys(by).sort();
   return { v:3, p:ks.length?[ks[0],ks[ks.length-1]]:null, n:T.metrics.length, ic:_utAuto([title].concat(T.cols.map(function(c){ return c.h; })).join(' '))[0], a:T.metrics.filter(function(c){ return !c.by; }).slice(0,30).map(function(c){
-    const x=utAgg(T.rows,c), o={ k:String(c.key).slice(0,120), h:String(c.h).slice(0,60), v:String(_utVal(c,x)).slice(0,40), s:[] };
-    if(days.length>2){ const w=days.map(function(q){ return utAgg(q,c); }), l=w.map(function(y){ return Number(y)||0; }), top=Math.max.apply(null,l); if(top>0&&(c.agg==='sum'||w.every(function(y){ return y!=null; }))) o.s=l.map(function(y){ return Math.max(4,Math.round(y/top*100)); }); }
-    const dl=_utHalf(by,ks,c); if(dl!=null){ o.d=dl; if(!_utHide(c)) o.g=1; } return o; }).filter(function(o){ return o.v&&o.v!=='—'; }) };
+    const o={ k:String(c.key).slice(0,120), h:String(c.h).slice(0,60), v:String(_utVal(c,utAgg(T.rows,c))).slice(0,40) }, l=ks.filter(function(k){ return utAgg(by[k],c)!=null; }), g=_utLine(l,by,c), dl=_utHalf(l,by,c);
+    if(g) Object.assign(o,g); if(dl!=null){ o.d=dl; if(!_utHide(c)) o.g=1; } return o; }).filter(function(o){ return o.v&&o.v!=='—'; }) };
 }
 function _utCardOf(){ if(UT.cT!==UT.T||UT.cN!==UT.title){ UT.cT=UT.T; UT.cN=UT.title; UT.cV=_utCardCalc(UT.T,UT.title); } return UT.cV; }
 function _utCardAll(r){ return r.card&&r.card.v===3?_utrA(r.card.a).filter(function(x){ return x&&x.k&&x.h; }):[]; }
@@ -38612,14 +38623,14 @@ function utListHTML(p){
   return '<section class="ut-list"><div class="utl-h"><h3>Отчёты</h3><span class="utl-n">'+s.rows.length+'</span>'+_utAdd()+'</div><div class="utl-g">'+s.rows.map(function(r){ return _utCardHTML(p,r,(s.sent||[]).find(function(x){ return x.table_id===r.id; })); }).join('')+'</div></section>';
 }
 /* Линия с заливкой по столбикам 0–100, ноль внизу */
-function _utArea(l){ const n=l.length-1, q=l.map(function(y,i){ return (i/n*100).toFixed(2)+' '+(98-Number(_utrW(y))*.94).toFixed(2); }).join('L'); return '<div class="utc-ar" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="f" d="M0 100L'+q+'L100 100z"/><path class="l" d="M'+q+'"/></svg></div>'; }
+function _utArea(l){ const n=l.length-1, z=l.map(function(y,i){ return y==null?null:[(i/n*100).toFixed(2),(98-Number(_utrW(y))*.94).toFixed(2)]; }).filter(Boolean); if(z.length<2) return ''; const q=z.map(function(y){ return y.join(' '); }).join('L'); return '<div class="utc-ar" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="f" d="M'+z[0][0]+' 100L'+q+'L'+z[z.length-1][0]+' 100z"/><path class="l" d="M'+q+'"/></svg></div>'; }
 function _utDelta(x){ const d=Number(x.d); if(x.d==null||!isFinite(d)) return ''; return '<i class="utc-d'+(x.g&&d?d>0?' up':' dn':'')+'" title="Вторая половина периода к первой">'+(d>0?'↑ +':d<0?'↓ −':'→ ')+Math.abs(Math.round(d))+' %</i>'; }
 function _utPer(c){ const q=c&&Array.isArray(c.p)?c.p:null, f=function(k){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(k||''); return m?(+m[3])+' '+UT_MG[+m[2]-1].slice(0,3)+' '+m[1]:''; }; if(!q) return ''; const a=f(q[0]), b=f(q[1]); return a&&b?a===b?a:(a.slice(-4)===b.slice(-4)?a.slice(0,-5):a)+' — '+b:''; }
 function _utCardHTML(p,r,at){
   const l=_utLook(r), k=_utCardPick(r), id=_ddA(r.id), ed=adsCanLoad(), ready=r.card&&r.card.v===3, per=ready?_utPer(r.card):'', len=function(v){ v=_utrS(v).length; return v>16?' xl':v>11?' l':''; };
-  const row=function(t,v,c){ return v?'<div><span>'+t+'</span><b'+(c?' class="'+c+'"':'')+' title="'+_ddA(v)+'">'+_ddH(v)+'</b></div>':''; }, sr=function(x){ return _utrA(x.s).slice(0,24); };
-  const tile=function(x,i){ const q=sr(x), big=!i; return '<div class="utc-x'+(big?' big':'')+'"><div class="utc-xh"><span>'+_ddH(_utrS(x.h,60))+'</span>'+(big?'':_utDelta(x))+'</div><b class="utc-v'+len(x.v)+'">'+_ddH(_utrS(x.v,40))+'</b>'+(big?_utDelta(x):'')
-    +(q.length>2?big?_utArea(q):'<div class="utc-sp" aria-hidden="true">'+q.map(function(y){ return '<i style="height:'+_utrW(y)+'%"></i>'; }).join('')+'</div>':'')+'</div>'; };
+  const row=function(t,v,c){ return v?'<div><span>'+t+'</span><b'+(c?' class="'+c+'"':'')+' title="'+_ddA(v)+'">'+_ddH(v)+'</b></div>':''; }, sr=function(x){ return _utrA(x.s).slice(0,31); }, how=function(x){ return x.st>1?'по '+x.st+' '+_plural(x.st,'дню','дня','дней'):'по дням'; };
+  const tile=function(x,i){ const q=sr(x), big=!i; return '<div class="utc-x'+(big?' big':'')+'"'+(q.length>2?' title="'+_ddA('График '+how(x)+', '+_utPer({p:[x.f,x.t]}))+'"':'')+'><div class="utc-xh"><span>'+_ddH(_utrS(x.h,60))+'</span>'+(big?'':_utDelta(x))+'</div><b class="utc-v'+len(x.v)+'">'+_ddH(_utrS(x.v,40))+'</b>'+(big?'<div class="utc-dl">'+_utDelta(x)+(q.length>2?'<span>'+how(x)+'</span>':'')+'</div>':'')
+    +(q.length>2?big?_utArea(q):'<div class="utc-sp" aria-hidden="true">'+q.map(function(y){ return '<i style="height:'+(y==null?0:_utrW(y))+'%"></i>'; }).join('')+'</div>':'')+'</div>'; };
   return '<article class="utc" data-k="'+id+'" data-c="'+l.c+'">'
     +'<div class="utc-1">'+_utAva(l)+'<div class="utc-ch"><span><b>'+_ddH(_utF(+r.rows_total||0))+'</b>'+_plural(r.rows_total,'строка','строки','строк')+'</span>'+(ready&&r.card.n>0?'<span><b>'+_ddH(_utF(+r.card.n))+'</b>'+_plural(+r.card.n,'метрика','метрики','метрик')+'</span>':'')+'</div></div>'
     +'<div class="utc-2"><div class="utc-t"><b class="utc-n" title="'+_ddA(r.title)+'">'+_ddH(r.title)+'</b>'
