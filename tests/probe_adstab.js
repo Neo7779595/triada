@@ -1,0 +1,96 @@
+/* probe_adstab — вкладка «Реклама» проекта: карточки отчётов, их имя и значок, и чтобы экран не мигал.
+   Окно: содержимое дашборда приходит после открытия окна — гаснущая копия всё равно оформлена как само окно
+   (плитки сеткой с отступом 14px 16px), а страница под ней не пропадает (в «Стекле» обои слоя её закрывали). */
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+(async () => {
+  const b = await chromium.launch(), page = await b.newPage({ viewport: { width: 1500, height: 900 } });
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    window.__say = []; window.toast = t => __say.push(String(t)); window.ADS_ON = true; window.LIVE = false; document.getElementById('page-login').classList.add('hidden');
+    window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG', agencyModules: { ads: true } }; window.tMe = () => __me; window.ME = __me; window.TEAM = [];
+    window.agIsOwner = () => __me.role === 'agency_owner'; window.agCanEditProject = () => true; window.giEnsureStatus = async () => ({ status: 'inactive' }); window.tLoadProjectWork = null; window.tLoadProjectToday = null;
+    window.__db = []; window.__rp = []; window.__sel = []; window.wait = ms => new Promise(r => setTimeout(r, ms));
+    /* база в памяти; look:state->look отдаём, как PostgREST */
+    window.SB = { from: t => { const q = { op: 'select', f: [] }, copy = x => JSON.parse(JSON.stringify(x)); const run = async () => { const D = t === 'project_tables' ? __db : t === 'project_table_reports' ? __rp : [], hit = r => q.f.every(([k, v]) => r[k] === v);
+      if (q.op === 'upsert') { if (!D.some(r => r.id === q.v.id)) D.push(copy(q.v)); return { data: null, error: null }; }
+      if (q.op === 'update') { const l = D.filter(hit); l.forEach(r => Object.assign(r, copy(q.v))); return { data: copy(l), error: null }; }
+      if (q.op === 'delete') { const l = D.filter(hit); l.forEach(r => D.splice(D.indexOf(r), 1)); return { data: l, error: null }; }
+      if (window.__slow) await wait(__slow); const l = copy(D.filter(hit)); if (/look:state->look/.test(q.s || '')) l.forEach(r => { const s = r.state || {}; r.look = s.look || null; r.card = s.card || null; delete r.state; delete r.data; }); return { data: q.one ? l[0] || null : l, error: null }; };
+      const o = { select: s => (q.s = s, o), order: () => o, limit: () => o, in: () => o, range: () => o, eq: (k, v) => (q.f.push([k, v]), o), maybeSingle: () => (q.one = 1, o), upsert: v => (q.op = 'upsert', q.v = v, o), update: v => (q.op = 'update', q.v = v, o), delete: () => (q.op = 'delete', o), then: (a, z) => run().then(a, z) }; return o; } };
+    PROJECTS = [{ id: 'p1', name: 'DTR SYSTEM', status: 'active', _stages: [], _tasks: [], _appr: [], _reports: [], _ads: { accounts: [], facts: [], imports: [] } }]; window.PROJECTS = PROJECTS;
+    document.body.classList.add('ag-cl'); pdTabCur = 'ads'; openProject(0); pdTab('ads');
+    let csv = 'Дата;Рубрика;Охват;Лайки\n'; for (let i = 1; i <= 28; i++) csv += (i < 10 ? '0' : '') + i + '.12.2026;' + ['Reels', 'Пост', 'Сторис'][i % 3] + ';' + i * 10 + ';' + i + '\n'; window.__csv = csv;
+  });
+  const vis = () => page.evaluate(() => { const T = document.getElementById('pd-body') || document.getElementById('ov-proj'); return T.innerText; });
+
+  console.log('[А] пусто');
+  ok('отчётов нет — приглашение с двумя кнопками, списка нет', await page.evaluate(() => document.querySelectorAll('#ov-proj .ads-empty button').length === 2 && !document.querySelector('.ut-list')));
+
+  console.log('[Б] закрытие окна');
+  await page.evaluate(async () => { utOpen(); await wait(900); await utFile(new File([__csv], 'Контент-план (1).csv')); await wait(1200); });
+  const G = await page.evaluate(() => { const want = getComputedStyle(document.querySelector('#ov-pd2 .ut-tile')).padding, n = document.querySelectorAll('#ov-pd2 .ut-tile').length; pd2Close(); const g = document.querySelector('.mv-ghost'); if (!g) return null;
+    const S = g.shadowRoot, a = S.querySelector('.ut-tile'), s = S.querySelector('select'); S.getAnimations().forEach(x => { x.onfinish = null; x.pause(); x.currentTime = 178; }); g.remove = () => {};
+    return { n, want, got: getComputedStyle(a).padding, grid: getComputedStyle(S.querySelector('.ut-tiles')).display, bg: getComputedStyle(a).backgroundColor, sel: s && getComputedStyle(s).borderTopLeftRadius }; });
+  ok('дашборд пришёл в уже открытое окно — гаснет оформленным: плитки сеткой, отступ 14px 16px', G && G.n === 2 && G.want === '14px 16px' && G.got === G.want && G.grid === 'grid', G);
+  /* у самого конца затухания копия почти прозрачна: страница под ней обязана быть видна */
+  const px = async () => { const s = (await page.screenshot({ clip: { x: 0, y: 0, width: 1500, height: 160 } })).toString('base64'); return page.evaluate(async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = 1500; c.height = 160; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, 1500, 160).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 170 && d[k + 1] > 170 && d[k + 2] > 170) n++; return n; }, s); };
+  const during = await px(); await page.evaluate(() => { document.querySelector('.mv-ghost').style.display = 'none'; }); const after = await px();
+  ok('пока окно гаснет, шапка проекта под ним на месте', after > 300 && during > after * .5, { during, after });
+  await page.evaluate(() => { delete document.querySelector('.mv-ghost').remove; document.querySelector('.mv-ghost').remove(); });
+  await page.evaluate(async () => { utOpen(); await utFile(new File([__csv], 'x.csv')); pd2Close(); });
+  ok('закрыли раньше, чем собрались стили, — окно исчезает без голой копии', await page.evaluate(() => { const g = document.querySelector('.mv-ghost'); return !g || getComputedStyle(g.shadowRoot.querySelector('.ut-tile')).padding === '14px 16px'; }));
+
+  console.log('[В] карточка');
+  await page.evaluate(async () => { utOpen(); await utFile(new File([__csv], 'Контент-план (1).csv')); await utSave(); pd2Close(); await wait(200); });
+  const C = await page.evaluate(() => { const c = document.querySelectorAll('.ut-list .utc'), e = c[0]; return { n: c.length, name: e && e.querySelector('.utc-n').textContent, ic: !!(e && e.querySelector('.utc-av svg')), txt: e && e.innerText, empty: !!document.querySelector('#ov-proj .ads-empty'), add: [...document.querySelectorAll('.utl-h button')].map(x => x.textContent.trim()), bars: e && e.querySelectorAll('.utc-sp i').length }; });
+  /* Охват: 10+20+…+280 = 4060; Лайки: 1+…+28 = 406 */
+  ok('отчёт — карточка с именем без «(1)», значком и главными цифрами: охват 4 060, лайки 406', C.n === 1 && C.name === 'Контент-план' && C.ic && /4\s060/.test(C.txt) && /406/.test(C.txt) && C.bars > 5, C);
+  ok('большого приглашения «данных нет» под отчётами больше нет; добавить можно кнопками сверху', !C.empty && C.add.length === 2, C);
+  const K = await page.evaluate(async () => { const c = document.querySelector('.utc'); c.__same = 1; const inn = document.querySelector('#ov-proj .pd-inner'); inn.__same = 1; await utList(PROJECTS[0]); adsRerender(); await wait(30); return [!!document.querySelector('.utc').__same, !!document.querySelector('#ov-proj .pd-inner').__same]; });
+  ok('список обновился — карточка и вкладка те же, вступительная анимация не играет заново', K.every(Boolean), K);
+
+  console.log('[Г] имя и значок');
+  const E = await page.evaluate(async PX => { const id = __db[0].id; utLook(id); const o = {}; o.ics = document.querySelectorAll('#ov-pd2 .utk-i button').length; o.cols = document.querySelectorAll('#ov-pd2 .utk-c button').length;
+    const n = document.getElementById('utk-n'); n.value = 'Контент <img src=x onerror=window.__x=1> декабрь'; n.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ov-pd2 [data-ic="play"]').click(); document.querySelector('#ov-pd2 [data-c="3"]').click();
+    o.keepName = document.getElementById('utk-n').value; const upd = __db[0].updated_at, gi = JSON.stringify(__db[0].state.card); await wait(5); await utLookSave(); await wait(60);
+    o.look = __db[0].state.look; o.title = __db[0].title; o.card = JSON.stringify(__db[0].state.card) === gi; o.closed = !document.querySelector('#ov-pd2.on'); o.name = document.querySelector('.utc-n').textContent; o.x = window.__x; o.bump = __db[0].updated_at !== upd;
+    /* открыли дашборд, поменяли, сохранили — значок и имя остаются */
+    await utOpenSaved(id); utSet('avg', 1); await utSave(); o.after = [__db[0].state.look.ic, __db[0].title, __db[0].state.avg]; pd2Close();
+    /* своя картинка: только картинка, сжатая до 128 px */
+    const cv = document.createElement('canvas'); cv.width = 900; cv.height = 500; const g = cv.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 900, 500); const bl = await new Promise(r => cv.toBlob(r, 'image/png'));
+    utLook(id); await utLookPic(new File([bl], 'a.png', { type: 'image/png' })); await utLookSave(); await wait(60); const im = document.querySelector('.utc-av img'); o.img = !!im && im.src.length; if (im) { await im.decode(); o.size = [im.naturalWidth, im.naturalHeight]; }
+    __say.length = 0; utLook(id); await utLookPic(new File(['<svg onload=1>'], 'a.svg', { type: 'image/svg+xml' })); o.bad = __say.join(); utLookSet('img', ''); await utLookSave(); await wait(60); o.off = !document.querySelector('.utc-av img') && !!document.querySelector('.utc-av svg');
+    /* чужая разметка вместо картинки в базе не рисуется */
+    __db[0].state.look = { ic: '"><b>', c: 'x', img: 'javascript:alert(1)' }; await utList(PROJECTS[0]); await wait(30); o.evil = !document.querySelector('.utc-av img') && !!document.querySelector('.utc-av svg') && !document.querySelector('.utc-av b');
+    utLook(id); document.getElementById('utk-n').value = '   '; utLookSet('n', '   '); o.noName = document.getElementById('utk-go').disabled; pd2Close(); return o; }, PX);
+  ok('есть 12 значков и 6 цветов; выбор значка не стирает набранное имя', E.ics === 12 && E.cols === 6 && /декабрь$/.test(E.keepName), E);
+  ok('имя, значок и цвет сохранены и сразу видны, имя не исполняется, цифры карточки целы', E.closed && E.look.ic === 'play' && E.look.c === 3 && E.title === E.name && /<img/.test(E.name) && !E.x && E.card, E);
+  ok('работа с дашбордом после этого имя и значок не сбрасывает', E.after[0] === 'play' && /декабрь$/.test(E.after[1]) && E.after[2] === 1, E.after);
+  ok('своя картинка сжимается до 128×128 и до 40 тысяч знаков; не картинка — отказ; можно вернуть значок', E.img > 100 && E.img < 40000 && E.size.join() === '128,128' && /картинк/i.test(E.bad) && E.off, E);
+  ok('испорченный значок из базы не ломает карточку; без имени сохранить нельзя', E.evil && E.noName, E);
+
+  console.log('[Д] меню карточки');
+  const M = await page.evaluate(async () => { const o = {}, b = document.querySelector('.utc-m'); b.click(); const m = document.querySelector('.utc-pop'); o.items = m && [...m.querySelectorAll('button')].map(x => x.textContent.trim()); const r = m.getBoundingClientRect(); o.in = r.right <= innerWidth && r.bottom <= innerHeight && r.width > 100; const t = document.elementFromPoint(r.left + 20, r.top + 20); o.top = !!(t && t.closest('.utc-pop')); document.body.click(); o.gone = !document.querySelector('.utc-pop');
+    __rp.push({ id: 'r1', project_id: 'p1', table_id: __db[0].id, title: 'К', published_at: '2026-12-26T10:00:00Z' }); await utList(PROJECTS[0]); await wait(30); o.chip = /у клиента/i.test(document.querySelector('.utc').innerText); document.querySelector('.utc-m').click(); o.items2 = [...document.querySelectorAll('.utc-pop button')].map(x => x.textContent.trim());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); o.esc = !document.querySelector('.utc-pop') && document.getElementById('ov-proj').classList.contains('on');
+    __me.role = 'member'; __me.permissions = { projects: { view: true, edit: false } }; adsRerender(); await wait(30); o.view = [document.querySelectorAll('.utl-h button').length, !!document.querySelector('.utc-o')]; const mm = document.querySelector('.utc-m'); if (mm) { mm.click(); o.vitems = [...document.querySelectorAll('.utc-pop button')].map(x => x.textContent.trim()); document.body.click(); } __me.role = 'agency_owner'; delete __me.permissions; adsRerender(); return o; });
+  ok('меню: имя и значок, удалить; видно целиком, закрывается щелчком мимо', M.items.join() === 'Имя и значок,Удалить' && M.in && M.top && M.gone, M);
+  ok('отчёт у клиента — отметка на карточке, в меню «Как видит клиент» и «Убрать у клиента»; Esc закрывает только меню', M.chip && M.items2.join() === 'Имя и значок,Как видит клиент,Убрать у клиента,Удалить' && M.esc, M);
+  ok('кто только смотрит — открывает отчёт, но не переименует, не загрузит и не удалит', M.view[0] === 0 && M.view[1] && (M.vitems || []).join() === 'Как видит клиент', M);
+
+  console.log('[Е] загрузка и старые отчёты');
+  const L = await page.evaluate(async () => { const o = {}; window.LIVE = true; window.__slow = 300; delete PROJECTS[0]._uts; delete PROJECTS[0]._utsLoad; adsRerender(); await wait(30); o.wait = [!!document.querySelector('#ov-proj .ads-empty'), !!document.querySelector('.utl-w')]; await wait(500); o.done = document.querySelectorAll('.utc').length; window.LIVE = false; window.__slow = 0;
+    const st = __db[0].state; delete st.card; delete st.look; const upd = __db[0].updated_at; await utList(PROJECTS[0]); await wait(20); o.old = [!!document.querySelector('.utc-av svg'), document.querySelectorAll('.utc-k').length]; await utOpenSaved(__db[0].id); await wait(80); o.fill = [!!__db[0].state.card, __db[0].updated_at === upd, document.getElementById('ut-save').textContent]; pd2Close(); await wait(30); o.now = document.querySelectorAll('.utc-k b').length; return o; });
+  ok('пока список грузится — заготовка, а не «данных нет»', !L.wait[0] && L.wait[1] && L.done === 1, L);
+  ok('старый отчёт без цифр: значок есть сразу, цифры появляются после первого открытия, дата не меняется', L.old[0] && L.old[1] === 0 && L.fill[0] && L.fill[1] && L.fill[2] === 'Сохранено' && L.now >= 2, L);
+  const Z = await page.evaluate(async () => { const r = PROJECTS[0]._uts.rows[0]; r.card = { ic: 'food', k: [['Выручка', '184 320 000 000 сум'], ['Себестоимость со скидкой', '99 999 999 999 сум']], s: [] }; r.rows_total = 1240; adsRerender(); await wait(30); const c = document.querySelector('.utc').getBoundingClientRect(); return { cut: [...document.querySelectorAll('.utc-k b')].filter(b => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().right > c.right - 10; }).length, t: document.querySelector('.utc-h span').textContent }; });
+  ok('две длинные суммы на карточке видны целиком; «1 240 строк»', Z.cut === 0 && /^1\s240 строк/.test(Z.t), Z);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  ok('на телефоне карточка не шире экрана', await page.evaluate(() => { const r = document.querySelector('.utc').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }));
+  ok('ошибок на странице нет', !errs.length, errs);
+  await b.close(); console.log('\n──────── ' + pass + ' ok · ' + fail + ' fail ────────'); process.exit(fail ? 1 : 0);
+})();
