@@ -104,6 +104,27 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok('сняли охват, добавили лайки и заявки — на карточке ровно они, в порядке выбора', N.pick === 'Показы 60000|Лайки 6000|Заявки 6' && N.saved === 3, N);
   ok('пятую цифру не добавить — подсказка; можно не показывать ни одной', /не больше 4/.test(N.max[0]) && N.max[1] === 4 && N.none === 0, N);
   ok('после работы с отчётом выбор цел; выбранного показателя больше нет — снова первые два', N.keep === '[]' && N.gone === 2, N);
+  console.log('[З] находки проверки');
+  const F = await page.evaluate(async () => { const o = {}, P = PROJECTS[0], card = t => [...document.querySelectorAll('.utc')].find(c => c.querySelector('.utc-n').textContent === t), keep = __db.splice(0);
+    /* 6 строк по 100 USD и 6 по 1 000 000 UZS: складывать нельзя, даже когда стоит фильтр по валюте; клики 12 × 5 = 60 */
+    let cur = 'Дата;Валюта;Расход;Клики\n'; for (let i = 1; i <= 12; i++) cur += (i < 10 ? '0' : '') + i + '.12.2026;' + (i % 2 ? 'USD;100' : 'UZS;1000000') + ';5\n'; utOpen(); await utFile(new File([cur], 'Валюты.csv')); const d = UT.T.dims.find(x => x.h === 'Валюта'); o.dim = !!d; if (d) utFilter(d.i, 'USD'); await utSave(); pd2Close(); await wait(60); o.cur = card('Валюты').innerText.replace(/\s/g, '');
+    /* девять старых отчётов без цифр; посередине ушли со вкладки и вернулись */
+    const base = JSON.parse(JSON.stringify(__db[0])); __db.length = 0; for (let i = 0; i < 9; i++) { const q = JSON.parse(JSON.stringify(base)); q.id = 'o' + i; q.title = 'Старый ' + i; delete q.state.card; __db.push(q); } window.__slow = 25; P._utTr = {}; await utList(P); await wait(90); pdTab('kanban'); await wait(200); o.mid = __db.filter(x => x.state.card).length; pdTab('ads'); await wait(1500); window.__slow = 0; o.fill = [__db.filter(x => x.state.card).length, /Считаю/.test(document.getElementById('ads-tab').innerText)];
+    __db.length = 1; __db[0].data = []; delete __db[0].state.card; P._utTr = {}; await utList(P); await wait(80); o.bad = document.querySelector('.utc-e').textContent; __db[0].data = base.data; P._utTr = {}; await utList(P); await wait(80);
+    /* коллега сменил значок, здесь поменяли только имя */
+    utLook('o0'); __db[0].state.look = { ic: 'star', c: 5 }; utLookSet('n', 'Новое'); await utLookSave(); await wait(60); o.own = [__db[0].state.look.ic, __db[0].state.look.c, __db[0].title];
+    /* медленный старый ответ не возвращает прежнее имя */
+    window.__slow = 200; const a = utList(P); window.__slow = 0; __db[0].title = 'Свежее'; await utList(P); await a; await wait(30); o.race = P._utSq > 1 && document.querySelector('.utc-n').textContent;
+    /* щелчок мимо меню не открывает отчёт; после меню фокус возвращается на «…» */
+    document.querySelector('.utc-m').click(); document.querySelector('.utc-o').click(); await wait(30); o.out = [!document.querySelector('.utc-pop'), !document.querySelector('#ov-pd2.on')]; document.querySelector('.utc-m').click(); document.querySelector('.utc-pop button').click(); await wait(30); pd2Close(); await wait(30); o.focus = document.activeElement.className;
+    /* список не загрузился — файл всё равно можно загрузить */
+    const was = P._uts; P._uts = { rows: [], err: 1 }; adsRerender(); o.err = [/Не удалось загрузить/.test(document.getElementById('ads-tab').innerText), document.querySelectorAll('.ads-empty button').length]; P._uts = was; __db.splice(0, 9, ...keep); P._utTr = {}; await utList(P); await wait(60); return o; });
+  ok('разные валюты на карточке не складываются, даже если стоит фильтр', F.dim && !/6000600|600USD|Расход/.test(F.cur) && /Клики60/.test(F.cur), F.cur);
+  ok('девять старых отчётов досчитались все, хотя со вкладки уходили; не вышло — так и сказано', F.mid < 9 && F.fill[0] === 9 && !F.fill[1] && /когда откроете/.test(F.bad), F);
+  ok('меняли только имя — значок, который поставил коллега, цел', F.own.join() === 'star,5,Новое', F.own);
+  ok('запоздавший ответ не возвращает старое имя', F.race === 'Свежее', F.race);
+  ok('щелчок мимо меню отчёт не открывает, фокус возвращается на «…»', F.out.every(Boolean) && /utc-m/.test(F.focus), F);
+  ok('список не загрузился — кнопки загрузки на месте', F.err[0] && F.err[1] === 2, F.err);
   const Z = await page.evaluate(async () => { const r = PROJECTS[0]._uts.rows[0]; r.card = { ic: 'food', v: 2, a: [{ k: 'a', h: 'Выручка', v: '184 320 000 000 сум' }, { k: 'b', h: 'Себестоимость со скидкой', v: '99 999 999 999 сум' }] }; r.look = null; r.rows_total = 1240; adsRerender(); await wait(30); const c = document.querySelector('.utc').getBoundingClientRect(); return { cut: [...document.querySelectorAll('.utc-k b')].filter(b => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().right > c.right - 10; }).length, t: document.querySelector('.utc-h span').textContent }; });
   ok('две длинные суммы на карточке видны целиком; «1 240 строк»', Z.cut === 0 && /^1\s240 строк/.test(Z.t), Z);
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);

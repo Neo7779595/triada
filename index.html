@@ -37290,7 +37290,7 @@ function _adsDeltaHTML(d,invert){
 
 function adsTabHTML(p){ return '<div id="ads-tab">'+_adsTabIn(p)+'</div>'; }
 /* Есть отчёты — большое приглашение «данных нет» под ними не нужно: добавить можно кнопками над карточками. */
-function _adsTabIn(p){ const l=utListHTML(p), none=!adsAccs(p).length&&!(p&&p._ads&&p._ads.err); return l+(l&&none?'':_adsTabBody(p)); }
+function _adsTabIn(p){ const l=utListHTML(p), u=p&&p._uts, none=!adsAccs(p).length&&!(p&&p._ads&&p._ads.err); if(u&&!p._utFl&&_utCardNext(p)) setTimeout(function(){ _utCardsFill(p); },0); return l+(l&&none&&(!u||u.rows.length)?'':_adsTabBody(p)); }
 function _adsTabBody(p){
   const accs=adsAccs(p);
   /* Не загрузилось — это не «данных нет»: иначе человек решит, что всё пропало. */
@@ -37351,7 +37351,7 @@ function _adsHead(p,cur,R){
   const preset=function(k,l){ return '<button class="ads-pr'+(ADS_ST.preset===k?' on':'')+'" onclick="adsPreset(\''+k+'\')">'+l+'</button>'; };
   return '<div class="ads-bar">'
     +'<div class="ads-bar-l">'
-      +'<span class="ads-sel"><select class="ads-in ads-in-sm" onchange="ADS_ST.acc=this.value;ADS_ST.from=null;ADS_ST.to=null;adsRerender()">'+opts+'</select></span>'
+      +'<span class="ads-sel"><select class="ads-in ads-in-sm" onchange="ADS_ST.acc=this.value;ADS_ST.from=null;ADS_ST.to=null;ADS_ST.preset=\'all\';adsRerender()">'+opts+'</select></span>'
       +'<span class="ads-src'+(cur&&cur.provider==='manual'?' is-man':'')+'">'+_ddH(adsProvName(cur&&cur.provider))+'</span>'
       +(cur&&cur.last_fact_at?'<span class="ads-upd">данные по '+_ddH(_adsD(cur.last_fact_at))+'</span>':'')
     +'</div>'
@@ -38497,13 +38497,14 @@ async function utSave(quiet){
   return true;
 }
 async function utList(p){
-  if(!window.SB||!p) return; let st={rows:[]};
+  if(!window.SB||!p) return; let st={rows:[]}; const my=p._utSq=(p._utSq||0)+1;
   /* Что из этого уже у клиента. Таблицы отчётов может не быть — список дашбордов от этого не зависит. */
   const rp=window.SB.from('project_table_reports').select('id,table_id,title,published_at').eq('project_id',p.id).then(function(r){ return r; },function(e){ return {error:e}; });
   try{ const r=await window.SB.from('project_tables').select('id,title,file_name,rows_total,updated_at,look:state->look,card:state->card').eq('project_id',p.id).order('updated_at',{ascending:false}).limit(100); if(r.error) throw r.error; st.rows=r.data||[]; }
   catch(e){ st=_utNoTable(e)?{rows:[],off:1}:{rows:(p._uts&&p._uts.rows)||[],err:1}; }
   const rr=await rp; st.sent=!rr.error?(rr.data||[]):(p._uts&&p._uts.sent)||[]; st.sentErr=!!rr.error;
-  p._uts=st; if(adsP()===p) adsRerender(); _utCardsFill(p);
+  if(my!==p._utSq) return;   /* пока ждали, спросили ещё раз — верим последнему ответу */
+  p._uts=st; if(adsP()===p) adsRerender();
 }
 /* ── Карточки отчётов: имя, значок, главные цифры ──
    Значок и цвет человек выбирает сам; не выбрал — подбираем по названию и колонкам. Своя картинка сжимается до
@@ -38527,7 +38528,7 @@ const UT_ICR=[['food',/ресторан|кафе|блюд|меню|официа�
   ['target',/заявк|лид|воронк|конверси/,4],['bag',/продаж|заказ|чек|выручк|оборот|savdo|sales/,0],['coin',/расход|оплат|бюджет|финанс|деньг|счет|касс/,5],['users',/клиент|сотрудник|команд|покупател|гост/,1],['cal',/план|график|расписан|календар/,2],['globe',/сайт|визит|трафик|посещ/,1]];
 function _utAuto(t){ t=utKey(t); const h=UT_ICR.find(function(x){ return x[1].test(t); }); return h?[h[0],h[2]]:['bars',0]; }
 /* Из базы берём только то, что сами могли записать. */
-function _utLook(r){ const l=r.look&&typeof r.look==='object'?r.look:{}, a=_utAuto(r.title), k=r.card&&UT_IC[r.card.ic]?r.card.ic:a[0], n=UT_ICR.find(function(x){ return x[0]===k; });
+function _utLook(r){ const l=r.look&&typeof r.look==='object'?r.look:{}, a=_utAuto(r.title), k=r.card&&UT_ICK.indexOf(r.card.ic)>=0?r.card.ic:a[0], n=UT_ICR.find(function(x){ return x[0]===k; });
   return { ic:UT_ICK.indexOf(l.ic)>=0?l.ic:a[0]!=='bars'?a[0]:k, c:Number.isInteger(l.c)&&l.c>=0&&l.c<6?l.c:a[0]!=='bars'?a[1]:n?n[2]:0, img:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(l.img||'')?l.img:'' }; }
 function _utAva(l){ return '<span class="utc-av" data-c="'+l.c+'">'+(l.img?'<img src="'+l.img+'" alt="">':_utI(UT_IC[l.ic][1]))+'</span>'; }
 /* «Контент_план (1).xlsx» → «Контент план» */
@@ -38557,9 +38558,10 @@ async function _utCardLoad(id){
   const r=await window.SB.from('project_tables').select('id,project_id,title,data,state,updated_at').eq('id',id).maybeSingle(); if(r.error||!r.data) return false;
   const g=utGroups(_utUnpack(r.data.data)), st=r.data.state||{}; if(!g.length) return false; await _utFill1(r.data,_utCardCalc(utRead(g[st.gi]||g[0],Object.assign({},st.ans)),r.data.title)); return true;
 }
-/* По одному и не больше шести за раз: таблицы бывают тяжёлые. */
-async function _utCardsFill(p){ if(p._utFl) return; p._utFl=1; const tried=p._utTr=p._utTr||{};
-  try{ for(let n=0;n<6;n++){ const x=p._uts&&adsP()===p&&pdTabCur==='ads'&&p._uts.rows.find(function(r){ return !(r.card&&r.card.v===2)&&!tried[r.id]; }); if(!x) break; tried[x.id]=1; await _utCardLoad(x.id); } }catch(e){ console.warn('ut card',e); } p._utFl=0; }
+/* По одному: таблицы бывают тяжёлые. Ушли со вкладки — остановимся, вернулись — досчитаем. Не вышло — так и пишем. */
+function _utCardNext(p){ return p._uts&&adsP()===p&&pdTabCur==='ads'&&document.getElementById('ov-proj').classList.contains('on')&&p._uts.rows.find(function(r){ return !(r.card&&r.card.v===2)&&!(p._utTr||{})[r.id]; })||null; }
+async function _utCardsFill(p){ if(p._utFl) return; p._utFl=1; const tried=p._utTr=p._utTr||{}; let x;
+  while((x=_utCardNext(p))){ let ok=false; try{ ok=await _utCardLoad(x.id); }catch(e){ console.warn('ut card',e); } tried[x.id]=ok?1:2; if(!ok&&adsP()===p) adsRerender(); } p._utFl=0; }
 const UT_MG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 function _utDay(iso){ const t=new Date(iso); if(isNaN(t)) return ''; const y=t.getFullYear(); return t.getDate()+' '+UT_MG[t.getMonth()]+(y===new Date().getFullYear()?'':' '+y); }
 function _utAdd(){ return adsCanLoad()?'<div class="utl-b"><button type="button" class="btn-ghost" onclick="adsImportOpen()">Выгрузка Meta</button><button type="button" class="btn-add" onclick="utOpen()">Новый отчёт</button></div>':''; }
@@ -38572,7 +38574,7 @@ function utListHTML(p){
     const at=(s.sent||[]).find(function(x){ return x.table_id===r.id; }), l=_utLook(r), k=_utCardPick(r), sp=_utrA((k.find(function(x){ return _utrA(x.s).length; })||{}).s).slice(0,24), id=_ddA(r.id);
     return '<article class="utc" data-k="'+id+'" data-c="'+l.c+'"><div class="utc-t">'+_utAva(l)+'<div class="utc-h"><b class="utc-n" title="'+_ddA(r.title)+'">'+_ddH(r.title)+'</b><span>'+_ddH(_utF(+r.rows_total||0)+' '+_plural(r.rows_total,'строка','строки','строк')+' · '+_utDay(r.updated_at))+'</span></div>'
       +(adsCanLoad()||at?'<button type="button" class="utc-m" data-id="'+id+'" aria-haspopup="true" aria-label="'+_ddA('Действия: '+r.title)+'" onclick="utMenu(event,this)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>':'')+'</div>'
-      +(k.length?'<div class="utc-k">'+k.map(function(x){ return '<div><span>'+_ddH(_utrS(x.h,60))+'</span><b'+(_utrS(x.v).length>12?' class="l"':'')+'>'+_ddH(_utrS(x.v,40))+'</b></div>'; }).join('')+'</div>':r.card&&r.card.v===2?'':'<p class="utc-e">Считаю главные цифры…</p>')
+      +(k.length?'<div class="utc-k">'+k.map(function(x){ return '<div><span>'+_ddH(_utrS(x.h,60))+'</span><b'+(_utrS(x.v).length>12?' class="l"':'')+'>'+_ddH(_utrS(x.v,40))+'</b></div>'; }).join('')+'</div>':r.card&&r.card.v===2?'':'<p class="utc-e">'+((p._utTr||{})[r.id]===2?'Цифры посчитаются, когда откроете отчёт':'Считаю главные цифры…')+'</p>')
       +(sp.length?'<div class="utc-sp" aria-hidden="true">'+sp.map(function(x){ return '<i style="height:'+_utrW(x)+'%"></i>'; }).join('')+'</div>':'')
       +(at?'<div class="utc-s">У клиента с '+_ddH(_utDay(at.published_at))+'</div>':'')
       +'<button type="button" class="utc-o" data-id="'+id+'" aria-label="'+_ddA('Открыть отчёт: '+r.title)+'" onclick="utOpenSaved(this.dataset.id)"></button></article>'; }).join('')+'</div></section>';
@@ -38586,10 +38588,10 @@ function utMenu(ev,b){
   if(ed) L.push(['Настроить карточку',function(){ utLook(id); }]); if(at) L.push(['Как видит клиент',function(){ utRepPeek(at.id); }]);
   if(ed&&at) L.push(['Убрать у клиента',function(){ utRepBackAsk(at.id); }]); if(ed) L.push(['Удалить',function(){ utDelAsk(id); },1]);
   const el=document.createElement('div'); el.className='utc-pop'; el.setAttribute('role','menu');
-  L.forEach(function(x){ const i=document.createElement('button'); i.type='button'; i.setAttribute('role','menuitem'); i.textContent=x[0]; if(x[2]) i.className='bad'; i.onclick=function(){ utMenuOff(); x[1](); }; el.appendChild(i); });
+  L.forEach(function(x){ const i=document.createElement('button'); i.type='button'; i.setAttribute('role','menuitem'); i.textContent=x[0]; if(x[2]) i.className='bad'; i.onclick=function(){ utMenuOff(1); x[1](); }; el.appendChild(i); });
   document.body.appendChild(el); const r=b.getBoundingClientRect(), w=el.offsetWidth, h=el.offsetHeight;
   el.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px'; el.style.top=(r.bottom+6+h>innerHeight-8?Math.max(8,r.top-6-h):r.bottom+6)+'px';
-  const m=_utMn={ el:el, b:b, out:function(e){ if(!el.contains(e.target)&&!b.contains(e.target)) utMenuOff(); }, gone:function(){ utMenuOff(); }, key:function(e){ if(e.key==='Escape'||e.key==='Tab'){ e.preventDefault(); e.stopImmediatePropagation(); utMenuOff(1); }
+  const m=_utMn={ el:el, b:b, out:function(e){ if(el.contains(e.target)||b.contains(e.target)) return; if(e.target.closest&&e.target.closest('.utc-o')){ e.preventDefault(); e.stopPropagation(); } utMenuOff(); }, gone:function(){ utMenuOff(); }, key:function(e){ if(e.key==='Escape'||e.key==='Tab'){ e.preventDefault(); e.stopImmediatePropagation(); utMenuOff(1); }
     else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); const q=[].slice.call(el.children), k=q.indexOf(document.activeElement); q[(k+(e.key==='ArrowDown'?1:q.length-1)+(k<0&&e.key==='ArrowUp'?1:0))%q.length].focus(); } } };
   b.setAttribute('aria-expanded','true'); document.addEventListener('click',m.out,true); document.addEventListener('keydown',m.key,true); window.addEventListener('scroll',m.gone,true); window.addEventListener('resize',m.gone); el.firstChild.focus({preventScroll:true});
 }
@@ -38597,7 +38599,7 @@ function utMenu(ev,b){
 let UTK=null;
 function utLook(id){
   const p=adsP(), r=p&&p._uts&&p._uts.rows.find(function(x){ return x.id===id; }); if(!r||!adsCanLoad()) return;
-  UTK=Object.assign({ id:id, p:p, r:r, n:r.title, own:r.look||{}, m:_utCardPick(r).map(function(x){ return x.k; }) },_utLook(r));
+  UTK=Object.assign({ id:id, p:p, r:r, n:r.title, m:_utCardPick(r).map(function(x){ return x.k; }) },_utLook(r));
   pd2Open('<div class="modal utk" role="dialog" aria-modal="true" aria-labelledby="utk-h"><div class="modal-h"><h3 id="utk-h">Карточка отчёта</h3></div><div class="modal-b" id="utk-b"></div>'
     +'<div class="modal-f"><button type="button" class="btn-ghost" onclick="pd2Close()">Отмена</button><button type="button" class="btn-add" id="utk-go" onclick="utLookSave()">Сохранить</button></div></div>');
   document.getElementById('utk-b').innerHTML='<div class="utk-t"><div id="utk-a"></div><label class="utk-f">Имя отчёта<input class="ads-in" id="utk-n" maxlength="200" value="'+_ddA(UTK.n)+'" oninput="utLookSet(\'n\',this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();utLookSave()}"></label></div>'
@@ -38630,12 +38632,13 @@ async function utLookPic(f){
     if(UTK===u) utLookSet('img',d); }catch(e){ no(); } finally{ URL.revokeObjectURL(url); }
 }
 async function utLookSave(){
-  const u=UTK; if(!u||u.busy||!u.n.trim()) return; u.busy=1; _utLookDraw(); let e=null; const look=Object.assign({},u.own); if(u.set||UT_ICK.indexOf(look.ic)>=0){ look.ic=u.ic; look.c=u.c; } if(u.img) look.img=u.img; else delete look.img; if(u.ms) look.m=u.m.slice(0,UT_CM);
+  const u=UTK; if(!u||u.busy||!u.n.trim()) return; u.busy=1; _utLookDraw(); let e=null, look={};
   const title=u.n.trim().slice(0,200), at=new Date().toISOString();
   try{
     /* состояние дашборда читаем свежим и меняем в нём только вид; изменили отчёт в другом окне между делом — скажем */
     const q=await window.SB.from('project_tables').select('id,state,updated_at').eq('id',u.id).maybeSingle(); if(q.error) throw q.error; if(!q.data) throw {code:'gone'};
-    const st=Object.assign({},q.data.state); if(Object.keys(look).length) st.look=look; else delete st.look;
+    const st=Object.assign({},q.data.state); look=Object.assign({},st.look); if(u.set){ look.ic=u.ic; look.c=u.c; } if(u.pic||u.set){ if(u.img) look.img=u.img; else delete look.img; } if(u.ms) look.m=u.m.slice(0,UT_CM);   /* только то, что меняли в этом окне */
+    if(Object.keys(look).length) st.look=look; else delete st.look;
     const r=await window.SB.from('project_tables').update({title:title,state:st,updated_at:at}).eq('id',u.id).eq('updated_at',q.data.updated_at).select('id'); if(r.error) throw r.error; if(!(r.data||[]).length) throw {code:'gone'};
   }catch(x){ e=x||{}; }
   u.busy=0;
