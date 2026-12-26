@@ -175,6 +175,38 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok('сняли цифру после черновика — из текста она пропала; текст правили руками — просим перечитать', S2.drop.join() === 'false,false,true' && S2.stale, S2);
   ok('«Снять всё» — отправить нельзя, и черновик опустел; «Главное» — можно; стрелка назад ведёт к дашборду', S2.none[0] === 0 && S2.none[1] && S2.none[2] && !S2.main[0] && S2.home, S2);
 
+  console.log('[М] поиск, фильтры и порядок отчётов');
+  await page.setViewportSize({ width: 1500, height: 900 });
+  const N1 = await page.evaluate(async () => { const o = {}, P = PROJECTS[0], $ = q => document.querySelector(q), B = q => [...document.querySelectorAll(q)], was = P._uts, fl = P._uf; pd2Close(); try { localStorage.removeItem('utl_v'); } catch (e) { } UTL_V = 'card'; P._uf = null;
+    const mk = (id, title, ic, p, up, h) => ({ id, project_id: 'p1', title, file_name: title + '.xlsx', rows_total: 10, updated_at: up, look: { ic, c: 1 }, card: { v: 3, ic, p, n: 1, a: [{ k: 'a', h, v: '100' }] } });
+    /* данные: А — дек 26…мар 27, Б — ноя 26, В — янв 27, Г — без дат */
+    const R = [mk('a', 'Контент-план', 'play', ['2026-12-15', '2027-03-10'], '2026-12-26T10:00:00Z', 'Охват'), mk('b', 'Реклама 10', 'mega', ['2026-11-01', '2026-11-30'], '2026-12-25T10:00:00Z', 'Расход'), mk('c', 'Реклама 2', 'mega', ['2027-01-01', '2027-01-31'], '2026-12-24T10:00:00Z', 'Расход'), mk('d', 'Остатки', 'box', null, '2026-12-23T10:00:00Z', 'Штук')];
+    const nm = () => B('.utc-n').map(e => e.textContent).join('|'), sg = () => B('.utl-sg:not(.utl-vw) button').map(b => b.textContent).join('|'), cl = t => B('.utl-sg button').find(b => b.textContent.startsWith(t)).click(), S = t => $('.utl-f select[aria-label="' + t + '"]'), pick = (t, v) => { const s = S(t); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); };
+    P._uts = { rows: [R[0]], sent: [] }; adsRerender(); o.one = !$('.utl-f'); P._uts = { rows: R, sent: [{ id: 'r', table_id: 'b', published_at: R[0].updated_at }] }; adsRerender(); await wait(50);
+    o.all = [nm(), sg(), $('.utl-n').textContent]; o.bg = getComputedStyle($('#utl-q')).backgroundColor; o.mon = [...S('За какой месяц данные').options].map(x => x.value).join(); o.kd = [...S('Тип отчёта').options].map(x => x.textContent).join();
+    cl('У клиента'); o.on = [nm(), $('.utl-n').textContent]; cl('Клиент не видит'); o.off = nm(); cl('Все'); pick('За какой месяц данные', '2027-01'); o.jan = [nm(), sg()]; pick('Тип отчёта', 'mega'); o.both = nm(); cl('У клиента'); o.none = [nm(), !!$('.utl-no')]; $('.utl-no button').click(); o.reset = nm();
+    pick('Порядок', 'n'); o.byName = nm(); pick('Порядок', 'p'); o.byData = nm(); utlReset(); o.keepOrder = nm() === o.byData; pick('Порядок', '');
+    /* поиск: по названию, показателю; фокус и набранное остаются */
+    const q = $('#utl-q'); q.focus(); q.value = 'реклама 2'; q.dispatchEvent(new Event('input', { bubbles: true })); o.q = [nm(), document.activeElement === q, q.value]; q.value = 'охват'; q.dispatchEvent(new Event('input', { bubbles: true })); o.qm = nm(); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); o.esc = [q.value, nm() === o.all[0], !!$('#pd-body')];
+    /* отчёт с выбранным месяцем удалили — фильтр не прячет остальные */
+    pick('За какой месяц данные', '2026-11'); P._uts.rows = R.filter(r => r.id !== 'b'); adsRerender(); o.gone = nm(); P._uts.rows = R; P._uf = null;
+    /* список: одна невысокая строка на отчёт; вид запоминается */
+    const h0 = $('.utc').offsetHeight; B('.utl-vw button')[1].click(); o.row = [h0, Math.max(...B('.utc').map(c => c.offsetHeight)), $('.utc-l dd').textContent, B('.utc-3').length]; try { o.ls = localStorage.getItem('utl_v'); } catch (e) { o.ls = 'row'; } o.open = !!$('.utc .utc-o');
+    /* название от человека — не разметка */
+    document.activeElement.blur(); P._uf = { q: '"><img src=x onerror=window.__x=1>' }; adsRerender(); await wait(50); o.xss = [window.__x === undefined, $('#utl-q').value]; P._uf = null;
+    /* новый отчёт виден, даже если стоял фильтр */
+    P._uts = was; P._uf = { s: 'on', q: 'нет такого', o: 'n' }; utOpen(); await utFile(new File([__csv], 'Свежий.csv')); await utSave(); pd2Close(); await wait(100); o.fresh = [B('.utc-n').some(e => e.textContent === 'Свежий'), JSON.stringify(P._uf)]; const x = __db.findIndex(r => r.title === 'Свежий'); __db.splice(x, 1); await utList(P);
+    B('.utl-vw button')[0] && B('.utl-vw button')[0].click(); UTL_V = 'card'; P._uf = fl; adsRerender(); await wait(400); return o; });
+  ok('один отчёт — фильтры не нужны; четыре — поиск, «Все 4 / У клиента 1 / Клиент не видит 3», месяцы и типы только те, что есть', N1.one && N1.all[0] === 'Контент-план|Реклама 10|Реклама 2|Остатки' && N1.all[1] === 'Все4|У клиента1|Клиент не видит3' && N1.mon === ',2027-03,2027-02,2027-01,2026-12,2026-11' && N1.kd === 'Все типы,Контент,Реклама,Склад и товары', N1);
+  ok('статус, месяц и тип отбирают вместе; январь: контент-план (дек — мар) и реклама 2', N1.on.join() === 'Реклама 10,1 из 4' && N1.off === 'Контент-план|Реклама 2|Остатки' && N1.jan.join() === 'Контент-план|Реклама 2,Все2|У клиента0|Клиент не видит2' && N1.both === 'Реклама 2', N1);
+  ok('ничего не подошло — так и сказано, одна кнопка возвращает всё', N1.none[0] === '' && N1.none[1] && N1.reset.split('|').length === 4, N1);
+  ok('порядок: по названию «2» раньше «10»; по дате данных — свежие сверху, без дат в конце; сброс порядок не трогает', N1.byName === 'Контент-план|Остатки|Реклама 2|Реклама 10' && N1.byData === 'Контент-план|Реклама 2|Реклама 10|Остатки' && N1.keepOrder, N1);
+  ok('поиск по названию и по показателю, курсор остаётся в поле; Esc очищает', N1.q.join() === 'Реклама 2,true,реклама 2' && N1.qm === 'Контент-план' && N1.esc[0] === '' && N1.esc[1], N1);
+  ok('месяца больше нет — фильтр не прячет остальные отчёты; новый отчёт виден всегда', N1.gone === 'Контент-план|Реклама 2|Остатки' && N1.fresh[0] && N1.fresh[1] === '{"o":"n"}', N1);
+  ok('«Список» — строка ниже 90px вместо карточки, с цифрой и кнопкой открыть; вид запомнен', N1.row[0] > 150 && N1.row[1] < 90 && N1.row[2] === '100' && N1.row[3] === 0 && N1.ls === 'row' && N1.open, N1);
+  ok('поле поиска в цвете кабинета, не белое системное', N1.bg !== 'rgb(255, 255, 255)', N1.bg);
+  ok('текст поиска не становится разметкой', N1.xss[0] && /onerror/.test(N1.xss[1]), N1.xss);
+
   console.log('[Л] находки проверки отправки');
   await page.setViewportSize({ width: 1500, height: 900 });
   const L1 = await page.evaluate(async () => { const o = {}, $ = q => document.querySelector(q), B = q => [...document.querySelectorAll(q)], sp = x => String(x).replace(/\s/g, ' '), lab = t => B('.utp-c').find(l => l.querySelector('span').firstChild.textContent === t), note = v => { $('#utp-n').value = v; $('#utp-n').oninput(); },
