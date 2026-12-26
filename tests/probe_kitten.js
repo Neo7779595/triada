@@ -33,7 +33,9 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
     return p;
   };
   /* Планёрка с образцом задач: у владельца t4 «срок сегодня в 15:00», t6 «сегодня в 18:00» */
-  const board = async p => { await p.evaluate(OP_FAKE, NOW); await p.evaluate(() => { OP.loaded = false; if (window.agNav) window.ME = Object.assign({}, tMe(), { agencyModules: { finance: true } }); const me = window.ME; window.tMe = () => me; agNav('planner'); KT.home(); }); await p.waitForTimeout(700); };
+  const board = async (p, sum) => { await p.evaluate(OP_FAKE, NOW); await p.evaluate(() => { OP.loaded = false; if (window.agNav) window.ME = Object.assign({}, tMe(), { agencyModules: { finance: true } }); const me = window.ME; window.tMe = () => me; agNav('planner'); KT.home(); }); await p.waitForTimeout(700);
+    /* сводка дня приходит первой при любом уровне; где проверяем новости, она уже показана */
+    if (!sum) await p.evaluate(() => { if (__S.level < 4) KT.told('sum'); }); };
   const peek = p => p.evaluate(() => { const w = document.querySelector('.kt-peek'), h = document.querySelector('.kt-hot'), s = document.querySelector('.kt-say:not(.kt-talk)');
     return { n: document.querySelectorAll('.kt-peek').length, tid: h && h.dataset.tid, say: s && s.querySelector('span').textContent, btns: s ? [...s.querySelectorAll('button')].map(b => b.textContent) : [], before: !!(w && h && w.nextElementSibling === h) }; });
 
@@ -74,7 +76,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('срочное по порядку: своя t4, своя t6, отключённый Google и только потом чужая просрочка t5', OR.l.filter(i => /^(due:t4|due:t6|gi:google|over:t5)$/.test(i)).join() === 'due:t4,due:t6,gi:google,over:t5', OR.l);
   ok('без ответственного — «Ответственного нет», двое — «Ответственные: Мираншах, Стажёр»', /Ответственного нет\.$/.test(OR.none[0]) && /Ответственные: Мираншах, Стажёр\.$/.test(OR.two[0]), OR);
   ok('просроченная чужая задача на проверке 3 дня — одна новость, «ждёт проверки»', OR.rev.length === 1 && /^rev:t5 Ждёт проверки уже 3 дня/.test(OR.rev[0]), OR.rev);
-  await p.evaluate(() => { __S.level = 3; KT.home(); });
+  await p.evaluate(() => { __S.level = 3; KT.told('sum'); KT.home(); });
   await p.evaluate(() => { window.__sc = document.getElementById('content-ag').scrollTop; });
   await p.waitForFunction(() => document.querySelector('.kt-peek.in'), null, { timeout: 12000 }).catch(() => {});
   let k = await peek(p);
@@ -155,10 +157,15 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   const BY = await p.evaluate(() => ({ r: __rpc.filter(r => /buy|use/.test(r[0])), fish: document.querySelector('#kt-pan .fi').textContent, bowl: document.querySelector('.kt-bowl').dataset.i }));
   ok('покупка паштета: один вызов kitten_buy, осталось 5 рыбок, паштет в миске', BY.r.length === 1 && BY.r[0][0] === 'kitten_buy' && BY.r[0][1].p_item === 'pate' && BY.fish === '5' && BY.bowl === 'pate', BY);
   await p.click('#kt-pan [data-t=skills]');
-  ok('навыков шесть; на 3-м уровне открыто три', await p.evaluate(() => document.querySelectorAll('#kt-pan .kt-sk').length === 6 && document.querySelectorAll('#kt-pan .kt-sk.on').length === 3));
+  ok('навыков шесть, и на 3-м уровне открыты все: у каждого кнопка «Показать», замков нет', await p.evaluate(() => document.querySelectorAll('#kt-pan .kt-sk').length === 6 && document.querySelectorAll('#kt-pan .kt-sk button[data-s]').length === 6 && !document.querySelector('#kt-pan .kt-sk em')));
   await p.keyboard.press('Escape'); await p.waitForTimeout(350);
   ok('Esc закрывает панель, фокус вернулся на кнопку', await p.evaluate(() => !document.querySelector('#kt-pan.on') && document.activeElement.id === 'kt-btn'));
 
+
+  q = await open({ st: { level: 1 } }); await q.evaluate(OP_FAKE, NOW); await q.evaluate(() => { KT.told('x'); }); await board(q, 1); await q.waitForFunction(() => /открыт\S* задач/.test((document.querySelector('.kt-talk') || {}).textContent || ''), null, { timeout: 12000 }).catch(() => {});
+  const S1 = await q.evaluate(() => [(document.querySelector('.kt-talk') || {}).textContent || '', KT.state().day]); await q.evaluate(() => { KT.sync(); agNav('projects'); }); await q.waitForTimeout(500); await q.evaluate(() => { document.querySelectorAll('.kt-talk').forEach(e => e.remove()); agNav('planner'); }); await q.waitForTimeout(6000);
+  const S2 = await q.evaluate(() => /открыт\S* задач/.test((document.querySelector('.kt-talk') || {}).textContent || ''));
+  ok('сводка дня приходит сама и на первом уровне, один раз за день', /открыт\S* задач/.test(S1[0]) && /Срок сегодня/.test(S1[0]) && !S2, [S1, S2]); await q.context().close();
 
   console.log('[Д2] панель — как центр уведомлений');
   q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(() => { KT.panel(null); localStorage.clear(); KT.start('home'); }); await q.click('#kt-btn'); await q.waitForTimeout(600);

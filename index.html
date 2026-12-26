@@ -91438,7 +91438,7 @@ const act={
  async leave(ok,v){while(menu()&&ok())await wait(400);if(!ok())return;if(kit&&kit.classList.contains('away'))return;await walk(0,v||130);if(!ok()||!kit)return;kit.classList.add('away');await wait(200)},
  async back(ok){if(!ok())return;clear();X=0;await act.home(ok)},
  async nap(ok,lane){await act.leave(ok);if(!ok()||!lane.isConnected)return act.back(ok);const n=wrap('kt-nap',cat('sleep'),'button');n.type='button';n.setAttribute('aria-label','Разбудить Нусайбу');n.onclick=()=>start('back');lane.append(n);const col=lane.closest('.op-lane');napNow={n,q:col?col.getAttribute('ondrop'):''};for(let i=0;i<400&&ok()&&n.isConnected;i++){fx(n,'z',2,'z');await wait(2600)}napNow=null;if(ok())await act.back(ok)},
- async grow(ok){view('front');pose('happy');kit.classList.add('jump');const n=level();say1(`<b>Новый уровень ${n}: ${SK[n-1][0]}</b><br>${SK[n-1][1]}`);await wait(1100);if(kit)kit.classList.remove('jump');await wait(3600);if(ok())await act.home(ok)},
+ async grow(ok){view('front');pose('happy');kit.classList.add('jump');const n=level();say1(`<b>Новый уровень ${n}: ${SK[n-1][0]}</b><br>${Object.values(shop).some(l=>l.some(i=>i[2]>0&&(i[4]||1)===n))?'В Маркете открылись новые вещи.':'Так держать!'}`);await wait(1100);if(kit)kit.classList.remove('jump');await wait(3600);if(ok())await act.home(ok)},
  /* n.full — порадовалась до конца; не вышло (карточку понесли, раздел сменили) — joyGo повторит */
  async joy(ok,n){joyOn++;try{if(n.host()){await act.leave(ok,240);if(!ok())return;if(n.host()){await peek(ok,n,1);return}if(n.pk)return act.back(ok);kit.classList.remove('away');X=restX()}
   if(n.pk)return;
@@ -91562,7 +91562,7 @@ async function visit2(n){panel(null);if(cur!==n.m){agNav(n.m);cur=n.m}const id=n
 let hush=0,autoT=0;
 const auto=()=>{clearTimeout(autoT);if(!on||!den||den.offsetParent===null)return;
  const v=visit,try1=k=>{autoT=setTimeout(()=>{const f=freq();if(!on||v!==visit||P.on||f==='off'||f==='hid')return;if(busy()||engaged()||Date.now()<hush||peekNow||joyOn||JQ.length||kit.classList.contains('away')){if(k<8)try1(k+1);return}
-  scan(cur);if(cur==='planner'&&f!=='low'&&level()>=4&&!mem.seen['sum']){mem.seen['sum']=1;memSave();skill(4);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},14000);return}
+  scan(cur);if(cur==='planner'&&f!=='low'&&!mem.seen['sum']){mem.seen['sum']=1;memSave();skill(4);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},14000);return}
   const L=(CACHE[cur]||[]).filter(x=>!mem.seen[x.id]&&!mem.off[offK(x.id)]&&(f!=='low'||x.u));let n=L.find(x=>seenOn(x.host()));if(!n&&k>=2&&L[0])n=Object.assign({},L[0],{host:()=>null});if(n){mem.seen[n.id]=1;memSave();start('news',n)}else if(k<3)try1(k+1)},k?2500:1400)};try1(0)};
 
 // ── за что рыбка, а за что нет: начисляет база, здесь — только объяснение теми же правилами ──
@@ -91682,7 +91682,7 @@ const PANES={
  shop(){const c=P.cat,has=k=>shop[k].filter(i=>i[2]===0||S.items.includes(i[0])).length,l=[...shop[c]].sort((a,b)=>(a[2]<0?1e9:a[2])-(b[2]<0?1e9:b[2]));
   return`<div class="kt-ch kt-cats">${Object.keys(kinds).map(k=>`<button type="button" data-c="${k}" aria-pressed="${k===c}">${kinds[k]}</button>`).join('')}</div><div class="kt-gh">${kinds[c]}<span>${has(c)} из ${shop[c].length}</span></div><div class="kt-g">${l.map(i=>{const[id,t,,s]=i,d=deal(c,i),st=SETS.find(x=>x[2]===id||x[4].some(y=>y[1]===id));
   return`<div class="${d.cur1?'cur':''}${d.lock||d.set?' lk':''}${trial&&trial.k===c&&trial.id===id?' tr':''}"><button type="button" class="pic${c==='food'||c==='toy'?' t':''}${c==='coat'?` kt" data-coat="${id}`:''}" data-try="${id}" aria-label="Примерить: ${t}">${s}${d.cur1?`<u>${IC.ok}</u>`:d.lock||d.set?`<u>${IC.lock}</u>`:''}</button><b>${t}</b><small>${st?`Набор «${st[1]}»`:d.few?`Не хватает ${d.few}`:''}</small><button type="button" class="kt-pr${d.cls}" data-id="${id}"${d.off?' disabled':''}>${d.t}</button></div>`}).join('')}</div>${sets()}`},
- skills(){const n=level();return`<div class="kt-card"><div class="kt-sh"><b>${NEED[n]?'До уровня '+(n+1):'Максимальный уровень'}</b><span>${NEED[n]?`${S.xp} из ${NEED[n]}`:S.xp}</span></div>${bar(NEED[n]?(S.xp-NEED[n-1])/(NEED[n]-NEED[n-1])*100:100)}<p class="kt-note">Опыт дают только задачи и этапы в срок, купить уровень нельзя.</p></div>`+SK.map(([a,b],i)=>`<div class="kt-sk${i<n?' on':''}${i===n-1?' now':''}"><i>${i+1}</i><div><b>${a}</b><span>${b}</span></div>${i<n?`<button type="button" class="kt-pr" data-s="${i+1}">Показать</button>`:`<em>${IC.lock}${NEED[i]} опыта</em>`}</div>`).join('')}};
+ skills(){const n=level();return`<div class="kt-card"><div class="kt-sh"><b>${NEED[n]?'До уровня '+(n+1):'Максимальный уровень'}</b><span>${NEED[n]?`${S.xp} из ${NEED[n]}`:S.xp}</span></div>${bar(NEED[n]?(S.xp-NEED[n-1])/(NEED[n]-NEED[n-1])*100:100)}<p class="kt-note">Навыки открыты все, уровень открывает только вещи в Маркете. Опыт дают задачи и этапы в срок, купить уровень нельзя.</p></div>`+SK.map(([a,b],i)=>`<div class="kt-sk on"><i>${i+1}</i><div><b>${a}</b><span>${b}</span></div><button type="button" class="kt-pr" data-s="${i+1}" aria-label="Показать: ${a}">Показать</button></div>`).join('')}};
 /* оболочка собирается один раз, дальше меняется только то, что изменилось: без мигания, прокрутка и фокус на месте */
 const put1=(e,h)=>{if(e._h===h)return false;e._h=h;e.innerHTML=h;return true};
 const KEYS=['go','lt','lta','mod','f','c','try','id','claim','do','shop','s','t','x','cog','undo','tab','buy','set','re'];
@@ -91762,7 +91762,7 @@ addEventListener('keydown',e=>{typeAt=Date.now();if(P.on&&(e.ctrlKey||e.metaKey)
 /* убираем в следующем кадре: если сдвинуть доску прямо в dragstart, Chrome обрывает перенос */
 document.addEventListener('dragstart',()=>{if(peekNow||Q('.kt-nap')||doing==='joy'||(doing==='news'&&!talkNow))requestAnimationFrame(()=>start('back'))},true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on){wake();if(Date.now()-homeAt>(S?6e4:3e3))home()}});
-window.KT={ON:window.KT_OFF!==true,start,panel,skill,scan,live,state:()=>({S,on,cur,uid:uid0,peek:!!peekNow,freq:freq(),day:mem.day}),goods:()=>({shop,SETS,NEED,CAP}),home,sync,visit:id=>{const n=live().find(x=>x.id===id);if(n)return visit2(n)}};
+window.KT={ON:window.KT_OFF!==true,start,panel,skill,scan,live,state:()=>({S,on,cur,uid:uid0,peek:!!peekNow,freq:freq(),day:mem.day}),goods:()=>({shop,SETS,NEED,CAP}),told:k=>{if(mem.day!==day())memLoad();mem.seen[k]=1;memSave()},home,sync,visit:id=>{const n=live().find(x=>x.id===id);if(n)return visit2(n)}};
 const app=G('app-ag');if(app){new MutationObserver(sync).observe(app,{attributes:true,attributeFilter:['class']});sync()}
 })();
 /* ═══ конец кода Нусайбы ═══ */
