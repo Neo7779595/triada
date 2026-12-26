@@ -29,6 +29,9 @@ create or replace function public.t17(name text, ok boolean, got text default nu
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
 grant execute on function public.t17(text, boolean, text) to authenticated, anon;
 truncate public._results;
+-- эта сводка осталась тем, у кого нет настроек Нусайбы (20261228090000_kitten_briefs): здесь их ни у кого не заводим
+create or replace function public._t17_no_briefs() returns trigger language plpgsql as $$ begin return null; end $$;
+create or replace trigger t17_no_briefs before insert on public.kitten_brief_owners for each row execute function public._t17_no_briefs();
 create or replace function pg_temp.as_(uid text) returns void language sql as
   $$ select set_config('request.jwt.claim.sub', uid, false) $$;
 
@@ -374,5 +377,8 @@ select t17('миграция 6г на живых данных проходит: 
   (select count(*) from planner_tasks) + (select count(*) from planner_columns) + (select count(*) from planner_categories)
   + (select count(*) from planner_time_logs) + (select count(*) from planner_task_moves) = 0);
 
+drop trigger t17_no_briefs on public.kitten_brief_owners;
+drop function public._t17_no_briefs();
+delete from public.kitten_briefs;
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
