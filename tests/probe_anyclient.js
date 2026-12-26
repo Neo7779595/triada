@@ -45,14 +45,32 @@ const CSV = 'Дата;Товар;Категория;Менеджер;Колич�
     // правка: открыли прибыль, показали только «Свет», обновили тот же отчёт
     const d = UT.T.dims.find(x => x.h === 'Категория'); utFilter(d.i, 'Свет'); utRep(); o.btn = $('utp-go').textContent; ck('Прибыль').click(); await utRepSend(); await wait(60);
     o.upd = [RP.length, tg.length, RP[0].payload.sub, /Прибыль/.test(JSON.stringify(RP[0].payload)), JSON.stringify(RP[0].payload).includes('Инструменты'), DB.project_tables.length]; utReset();
+    // закрыли, открыли сохранённое, отправляем снова: прошлый выбор на месте
+    utRep(); ck('Количество').click(); $('utp-t').value = 'Своё имя'; $('utp-t').oninput(); $('utp-n').value = 'Мой текст'; $('utp-n').oninput(); await utRepSend(); await wait(40); pd2Close(); await utOpenSaved(DB.project_tables[0].id); utRep();
+    o.mem = [ck('Количество').checked, ck('Себестоимость').checked, $('utp-t').value, $('utp-n').value, JSON.stringify(RP[0].payload).includes('Количество')];
+    // коллега отправил раньше из своего окна — чужое не затираем
+    DB.project_tables[0].updated_at = 'другое'; const was = JSON.stringify(RP[0]); say.length = 0; ck('Количество').click(); await utRepSend(); o.clash = [say.join(), JSON.stringify(RP[0]) === was]; utRepOff(); pd2Close(); await utOpenSaved(DB.project_tables[0].id);
+    // фильтр по скрытой группе: имени в отчёте нет, пометка есть
+    const mg = UT.T.dims.find(x => x.h === 'Менеджер'); utFilter(mg.i, 'Стажёр'); utRep(); const ps = utSnap(); o.part = [JSON.stringify(ps).includes('Стажёр'), JSON.stringify(ps).includes('Менеджер'), ps.part, /часть данных/.test(txt('utr-box')), /клиент не увидит/.test(txt('utp-w'))]; utRepOff(); utReset();
+    // что включено само на разных таблицах
+    const defs = async t => { await load(t, 'd.csv'); UT.T.ask.forEach(q => { if (!q.val) utAnswer(q.id, q.o[0][0]); }); utRep(); if (!UT.rep) return 'нет: ' + say.slice(-1); const r = [...document.querySelectorAll('.utp-c')].filter(l => l.querySelector('input').checked).map(l => l.innerText.split('\n')[0]).join('|'); utRepOff(); return r; };
+    const money = ['Потрачено, $', 'ЗП', 'З/п', 'Бонусы', 'Агентское вознаграждение', 'Наша доля', 'Себест.', 'Fee', 'Budget', 'Salary', 'Tannarx', 'Oylik', 'Фойда', 'Непонятное'], ppl = ['Продавец', 'Курьер', 'Блогер', 'Client', 'Xodim', 'Контрагент', 'Тел.'];
+    o.money = []; for (const h of money) { const r = await defs('Город;Заявки;' + h + '\nА;5;100\nБ;6;200\nА;7;300\nБ;8;400\n'); if (r.includes(h) || !r.includes('Заявки') || !r.includes('Город')) o.money.push(h + ': ' + r); }
+    o.ppl = []; for (const h of ppl) { const r = await defs(h + ';Заявки\nАлфа;5\nБета;6\nАлфа;7\nБета;8\n'); if (r.includes(h)) o.ppl.push(h + ': ' + r); }
+    o.vals = [await defs('Месяц;Показатель;Значение\nНоябрь;Выручка;10000000\nНоябрь;Себестоимость;4500000\nНоябрь;Прибыль;6500000\nДекабрь;Выручка;10000000\nДекабрь;Себестоимость;4500000\nДекабрь;Прибыль;6500000\n'), await defs('Дата;Комментарий;Заявки\n01.12.2026;должен 5 млн, не говорить клиенту;5\n02.12.2026;ок;6\n03.12.2026;перезвонить;7\n')];
+    // смешанный показатель: в месяце одна группа; группа снята — показателя нет
+    await load('Дата;Канал;Тип;Продажи, шт\n01.11.2026;А;Продажа;300\n02.11.2026;Б;Продажа;100\n01.12.2026;А;Продажа;500\n02.12.2026;Б;Возврат;50\n', 'm.csv'); utRep(); if (!ck('Тип').checked) ck('Тип').click(); if (!ck('Продажи').checked) ck('Продажи').click(); let s = utSnap(); const nov = s.views.find(v => v.p === '2026-11'); o.lock = [nov.kpi[0], JSON.stringify(nov.gr[0].map(g => g.it.map(x => x.slice(0, 2)))).replace(/[\u00a0\u202f]/g, ' ')]; ck('Тип').click(); s = utSnap(); o.lock.push(s.m.length, /пока не отмечена группа/.test(txt('utp-w')), $('utp-go').disabled); utRepOff();
+    // без группы, без даты, больше года
+    let y = 'Дата;Канал;Заявки\n'; for (let i = 0; i < 14; i++) y += '05.' + ('0' + (i % 12 + 1)).slice(-2) + '.' + (2025 + Math.floor(i / 12)) + ';' + (i % 3 ? 'Сайт' : i ? '' : 'Бот') + ';' + (10 + i) + '\n'; y += ';Бот;7\n'; await load(y, 'y.csv'); UT.T.ask.forEach(q => { if (!q.val) utAnswer(q.id, q.id === 'tot' ? 'row' : q.o[q.o.length - 1][0]); }); utRep(); s = utSnap(); o.rest = [s.views.length, s.nd, s.cut, s.views[0].kpi[0], (s.views[0].gr[0][0] || {}).no, /Без значения/.test(txt('utr-box')), /без даты/.test(txt('utr-box')), /последних двенадцати/.test(txt('utr-box')), /По месяцам|По неделям/.test(txt('utr-box'))]; utRepOff();
+    pd2Close(); await utOpenSaved(DB.project_tables[0].id);
     // ничего не выбрано; пустое название
-    utRep(); document.querySelectorAll('.utp-c input[data-g=m]').forEach(i => i.checked && i.click()); o.none = [$('utp-go').disabled, txt('utr-box')]; utRepOff(); utRep(); $('utp-t').value = ' '; $('utp-t').oninput(); o.noTitle = $('utp-go').disabled; utRepOff(); o.back = !!document.querySelector('.ut-tiles');
+    utRep(); [...document.querySelectorAll('.utp-c input[data-g=m]')].forEach(i => i.checked && i.click()); o.none = [$('utp-go').disabled, txt('utr-box')]; utRepOff(); utRep(); $('utp-t').value = ' '; $('utp-t').oninput(); o.noTitle = $('utp-go').disabled; utRepOff(); o.back = !!document.querySelector('.ut-tiles');
     // список у агентства, взгляд клиента, убрать
-    pd2Close(); await utList(PROJECTS[0]); o.list = document.querySelector('.ut-list').innerText; await utRepPeek(RP[0].id); o.peek = txt('ov-pd2').includes('Продажи'); pd2Close(); utRepBackAsk(RP[0].id); o.backAsk = /Убрать отчёт у клиента/.test(txt('ov-pd2')) && RP.length === 1; await utRepBack(RP[0].id); await wait(30); o.gone = [RP.length, DB.project_tables.length, /у клиента с/.test(document.querySelector('.ut-list').innerText)];
+    pd2Close(); await utList(PROJECTS[0]); o.list = document.querySelector('.ut-list').innerText; await utRepPeek(RP[0].id); o.peek = txt('ov-pd2').includes('Своё имя'); pd2Close(); utRepBackAsk(RP[0].id); o.backAsk = /Убрать отчёт у клиента/.test(txt('ov-pd2')) && RP.length === 1; await utRepBack(RP[0].id); await wait(30); o.gone = [RP.length, DB.project_tables.length, /у клиента с/.test(document.querySelector('.ut-list').innerText)];
     // файл не сходится сам с собой — нужна отметка
-    await load('Товар;Сумма\nА;100\nБ;200\nВ;300\nГ;400\nИтого;750\n', 'bad.csv'); utRep(); o.doubt = [$('utp-go').disabled]; ck('Я сверил').click(); o.doubt.push($('utp-go').disabled); utRepOff();
+    await load('Товар;Сумма\nА;100\nБ;200\nВ;300\nГ;400\nИтого;750\n', 'bad.csv'); utRep(); ck('Сумма').click(); o.doubt = [$('utp-go').disabled]; ck('Я сверил').click(); o.doubt.push($('utp-go').disabled); utRepOff();
     // скрытый раздел, нет клиента
-    PROJECTS[0].cl_hidden = ['reports']; PROJECTS[0].client_id = null; utRep(); o.warn = txt('ut-b').includes('скрыт от клиента') && txt('ut-b').includes('нет клиента с доступом'); utRepOff();
+    PROJECTS[0].cl_hidden = ['reports']; PROJECTS[0].client_id = null; utRep(); { const n = tg.length; ck('Я сверил').click(); if (!ck('Сумма').checked) ck('Сумма').click(); say.length = 0; await utRepSend(); await wait(30); o.quiet = [tg.length === n, say.join()]; RP.length = 0; utRep(); } o.warn = txt('ut-b').includes('скрыт от клиента') && txt('ut-b').includes('нет клиента с доступом'); utRepOff();
     // таблицы ещё нет, сеть упала
     say.length = 0; broken = { t: 'project_table_reports', e: { code: 'PGRST205', message: 'x' } }; utRep(); ck('Я сверил').click(); await utRepSend(); o.off = say.join(); say.length = 0; broken.e = { code: '', message: 'Failed to fetch' }; await utRepSend(); o.net = [say.join(), !!UT.rep, $('utp-go').disabled, RP.length]; broken = null;
     // только смотрит
@@ -68,6 +86,15 @@ const CSV = 'Дата;Товар;Категория;Менеджер;Колич�
   ok('скрытых цифр, имён и строк нет даже внутри данных отчёта', R.leak.length === 0, R.leak);
   ok('числа верные: всего 5 400 000 и 39 штук, по месяцам отдельно', R.kpi.length === 3 && /^всё:.*5 400 000/.test(R.kpi[0]) && /39/.test(R.kpi[0]) && /^2026-11:.*1 500 000/.test(R.kpi[1]) && /^2026-12:.*3 900 000/.test(R.kpi[2]), R.kpi);
   ok('повторная отправка обновляет тот же отчёт: фильтр виден, чужая категория ушла, второго сообщения нет', R.btn === 'Обновить отчёт у клиента' && R.upd[0] === 1 && R.upd[1] === 1 && R.upd[2] === 'Категория: Свет' && R.upd[3] && !R.upd[4] && R.upd[5] === 1, [R.btn, R.upd]);
+  ok('повторная отправка помнит прошлый выбор, название и комментарий', R.mem.join('|') === 'false|false|Своё имя|Мой текст|false', R.mem);
+  ok('коллега успел раньше — его отчёт не затираем, а говорим', /в другом окне/.test(R.clash[0]) && R.clash[1], R.clash);
+  ok('фильтр по скрытой группе: имени нет, есть пометка «Показана часть данных»', !R.part[0] && !R.part[1] && R.part[2] === 1 && R.part[3] && R.part[4], R.part);
+  ok('14 видов внутренних цифр сами не включаются, заявки и город включаются', R.money.length === 0, R.money);
+  ok('7 видов имён людей сами не включаются', R.ppl.length === 0, R.ppl);
+  ok('статьи «Прибыль» внутри колонки и служебный комментарий сами не уходят', !/Показатель|Значение/.test(R.vals[0]) && !/Самые заметные/.test(R.vals[1]) && /Заявки/.test(R.vals[1]), R.vals);
+  ok('продажи с возвратами: месяц с одной группой показан, без группы показатель не уходит', R.lock[0] === null && /Продажа","400/.test(R.lock[1]) && R.lock[2] === 0 && R.lock[3] && R.lock[4], R.lock);
+  ok('пустая группа, строки без даты и старые месяцы не пропадают молча', R.rest[0] === 13 && R.rest[1] === 1 && R.rest[2] === 1 && R.rest[3] === '238' && R.rest[4] && R.rest.slice(5).every(Boolean), R.rest);
+  ok('раздел скрыт или клиента нет — сообщение в Telegram не уходит', R.quiet[0] && /когда получит доступ/.test(R.quiet[1]), R.quiet);
   ok('без цифр или названия отправить нельзя, «Назад» возвращает дашборд', R.none[0] && /хотя бы одну/.test(R.none[1]) && R.noTitle && R.back, [R.none, R.noTitle, R.back]);
   ok('в списке видно, что отчёт у клиента; можно посмотреть его глазами', /у клиента с 26\.12\.2026/.test(R.list) && R.peek, R.list);
   ok('убирается после вопроса, дашборд остаётся', R.backAsk && R.gone[0] === 0 && R.gone[1] >= 1 && R.gone[2] === false, [R.backAsk, R.gone]);
@@ -93,6 +120,8 @@ const CSV = 'Дата;Товар;Категория;Менеджер;Колич�
       clOpenReport('t1'); await wait(500); const ov = document.getElementById('ov-pd2'), W = innerWidth; o.text = ov.innerText; o.html = [ov.querySelectorAll('#utr-box img,#utr-box p b,#utr-ttl i').length, window.__x];
       o.wide = [...ov.querySelectorAll('*')].filter(e => { const q = e.getBoundingClientRect(); return q.width && !e.closest('.utr-per') && (q.right > W + 1 || q.left < -1); }).map(e => e.className).slice(0, 4); o.sw = document.documentElement.scrollWidth <= W;
       o.small = [...ov.querySelectorAll('button')].filter(e => { const q = e.getBoundingClientRect(); return q.height && q.height < 40; }).map(e => e.innerText);
+      /* Число не рвётся посередине строки. */
+      o.cutnum = [...ov.querySelectorAll('.utr-n')].filter(e => e.getClientRects().length > 1).map(e => e.innerText);
       const per = ov.querySelectorAll('.utr-per button'); o.per = [...per].map(x => x.innerText); per[per.length - 1].click(); await wait(150); o.dec = ov.innerText.replace(/[\u00a0\u202f]/g, ' ').includes('3 900 000') && !ov.innerText.replace(/[\u00a0\u202f]/g, ' ').includes('5 400 000');
       const R = /[А-Яа-яЁё]/, left = new Set(); [ov, ...ov.querySelectorAll('*')].forEach(e => { if (e.closest('[data-nt]')) return; e.childNodes.forEach(n => n.nodeType === 3 && R.test(n.data) && left.add(n.data.trim())); }); o.left = [...left];
       pd2Close(); return o; }, PAY);
@@ -105,6 +134,8 @@ const CSV = 'Дата;Товар;Категория;Менеджер;Колич�
   ok('переключение на декабрь меняет цифры', D.per.length === 3 && D.dec && M.dec, D.per);
   ok('код из файла и названия не исполняется', D.html[0] === 0 && D.html[1] === undefined && M.html[1] === undefined, D.html);
   ok('на телефоне 390 ничего не вылезает, кнопки под палец', !M.wide.length && M.sw && !M.small.length, [M.wide, M.small]);
+  const BIG = JSON.parse(JSON.stringify(PAY)); BIG.views.forEach(v => { v.kpi = v.kpi.map(() => '137\u00a0038\u00a0281\u00a0700 сум'); }); const keep = JSON.stringify(PAY); Object.assign(PAY, BIG); const B3 = await look(320, 640); Object.assign(PAY, JSON.parse(keep));
+  ok('сотни миллиардов на экране 320 не рвутся и не вылезают', !B3.cutnum.length && !B3.wide.length && B3.sw, [B3.cutnum, B3.wide]);
   ok('на узбекском в отчёте нет русских подписей', U.left.length === 0, U.left);
   ok('испорченные данные отчёта не роняют кабинет', D.bad[0] && D.bad[1] === undefined, D.bad);
   const bad = errs.filter(x => /SyntaxError|is not defined|Cannot read|Cannot set|is not a function/.test(x));
