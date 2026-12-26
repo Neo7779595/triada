@@ -39389,7 +39389,7 @@ function _urModel(P,S){
   P=P&&typeof P==='object'?P:{}; S=S||{}; const vs=_utrA(P.views).slice(0,13), ms=_utrA(P.m).slice(0,24); if(!vs.length||!ms.length) return null;
   const V=vs[S.v]?S.v:0, M=ms[S.m]?S.m:0, v=vs[V]||{}, x=P.x&&typeof P.x==='object'?P.x:{}, F=ms.map(function(_,i){ const f=_utrA(x.f)[i]||{}; return { agg:f.a?'sum':'med', pct:!!f.p, dec:Math.max(0,Math.min(4,Math.round(+f.d)||0)), unit:_utrS(f.u,20), nb:!!f.n, by:!!f.b }; });
   const at=function(a){ for(let i=1;i<arguments.length;i++) a=_utrA(a)[arguments[i]]; return a; }, G=_utrA(x.g).slice(0,4).filter(function(g){ return g&&_utrA(g.v).length&&_utrA(g.k).length===_utrA(g.v).length+(g.r?1:0)&&g.v.length<7; });
-  let gi=F[M].by?G.findIndex(function(g){ return _utrA(g.k).some(function(b){ return _urN(at(b,V,M))!=null; }); }):G[S.g]?S.g:Math.max(0,G.findIndex(function(g){ return !g.r; })); const g=G[gi]||null, f=g&&S.f>=0&&S.f<g.v.length?S.f:-1;
+  let gi=F[M].by?G.findIndex(function(g){ return _utrA(g.k).some(function(b){ return _urN(at(b,V,M))!=null; }); }):G[S.g]?S.g:[function(g){ return !g.r&&g.s; },function(g){ return g.s; },function(g){ return !g.r; },function(){ return true; }].reduce(function(a,t){ return a>=0?a:G.findIndex(t); },-1); const g=G[gi]||null, f=g&&S.f>=0&&S.f<g.v.length?S.f:-1;
   const nm=g?g.v.map(function(n){ return _utrS(n,120); }).concat(g.r?[null]:[]):[], d0=typeof x.d==='string'&&/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x.d)?x.d:null, p=typeof v.p==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v.p)?v.p:'';
   /* дни вида: [с, по] внутри общего ряда */
   const N=d0?Math.max.apply(null,_utrA(x.t).map(function(t){ return _utrA(t).length; }).concat(_utrA(g&&g.s).map(function(t){ return _utrA(_utrA(t)[0]).length; }),0)):0, span=function(p){ if(!N||N>400) return null; if(!p) return x.w?null:[0,N-1]; const a=_utDn(p+'-01')-_utDn(d0), b=a+new Date(Date.UTC(+p.slice(0,4),+p.slice(5),0)).getUTCDate()-1; return b<0||a>N-1?null:[Math.max(0,a),Math.min(N-1,b)]; }, R=span(p);
@@ -39405,7 +39405,7 @@ function _urModel(P,S){
       o.dl=o.sp||f<0; } }
   if(!L){ const c=_utrA(v.ch)[M], b=c?_utrA(c.b).filter(function(q){ return Array.isArray(q)&&typeof q[0]==='string'&&/^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/.test(q[0]); }).slice(0,260):[]; if(b.length){ o.u=['день','неделя','месяц'].indexOf(c.u)>=0?c.u:'день'; o.keys=b.map(function(q){ return q[0]; }); o.L=[{ j:-1, n:b.map(function(q){ return +_utrW(q[2]); }) }]; o.txt=b.map(function(q){ return _utrS(q[1],60); }); o.topS=_utrS(c.top,60); o.tot=o.L[0].n; o.dl=f<0; } }
   /* показ месяца по дням: суммы нарастают */
-  const n=o.keys&&o.u==='день'&&!o.txt?o.keys.length:0; o.can=n>4&&F[M].agg==='sum'&&!F[M].by; o.day=o.can&&S.day>=0&&S.day<n?S.day:-1;
+  const n=o.keys&&o.u==='день'&&!o.txt?o.keys.length:0; o.can=n>4&&F[M].agg==='sum'&&!F[M].by&&(!g||_utrA(_utrA(g.s)[M]).length>0); o.day=o.can&&S.day>=0&&S.day<n?S.day:-1;
   const cum=function(l){ let t=0; for(let i=R[0];i<=o.a+o.day;i++) t+=_urN(_utrA(l)[i])||0; return t; };
   /* в показе по дням растут только суммы; валюты не складываем, доли и цены на середине месяца не выдумываем */
   o.num=function(i){ if(o.day>=0){ const l=F[i].agg==='sum'&&!(F[i].by&&f<0)?lay(i):null; return l&&(l[0].j>=0||f<0)?l.reduce(function(t,q){ return t+(q.v?cum(q.v):0); },0):null; } return _urN(f>=0?at(g.k,f,V,i):at(x.k,V,i)); };
