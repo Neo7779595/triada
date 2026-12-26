@@ -67,7 +67,7 @@ const TWO = book([{ name: 'KPI', merges: ['B1:C1', 'D1:E1'], rows: { 1: ['Нед
     const goal = T.dims.find(d => d.h === 'Цель'); utFilter(goal.i, 'Сообщение'); o.ads.msg = [val('KPI'), utLocked(col('KPI')), val('Бюджет (USD)')]; utReset();
     T = await load(PLAN, 'plan.xlsx');
     o.plan = { n: T.rows.length, full: T.rows.filter(r => r.full).length, reach: val('Охват'), err: val('ERR (от охвата)'), agg: col('ERR (от охвата)').agg, idx: [col('Индекс').agg, val('Индекс')], dims: T.dims.map(d => d.h + ':' + d.vals.join('/')), label: T.label && T.label.h, chart: document.querySelectorAll('.ut-plot span').length, d: T.rows[0].v[0], notes: notes(), ask: T.ask.length };
-    const before = document.querySelectorAll('.ut-br.on').length; document.querySelector('.ut-grid .ut-br').click(); o.plan.click = [before, document.querySelectorAll('.ut-br.on').length, Object.values(UT.f)[0], val('Охват')];
+    const before = document.querySelectorAll('.ut-br.on').length; document.querySelector('.utd-c .ut-br').click(); o.plan.click = [before, document.querySelectorAll('.ut-br.on').length, Object.values(UT.f)[0], val('Охват')];
     T = await load(TWO, 'kpi.xlsx'); o.two = { heads: UT.groups[0].heads, plan: val('Охват, План'), fact: val('Заявки, Факт') };
     await load(SIDE, 'side.xlsx'); o.side = UT.groups.map(g => g.name + '=' + g.heads.join('/')).sort();
     T = await load('Отчёт за июнь\nДата;Товар;Цена;Количество;Сумма\n01.06.2024;Дрель;1 200,50;2;2 401,00\n02.06.2024;Пила;300,00;3;900,00\n03.06.2024;Дрель;1 200,50;1;1 200,50\n04.06.2024;Пила;300,00;5;1 500,00\nИтого;;;11;6 001,50\n', 'sale.csv');
