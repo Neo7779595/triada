@@ -122,7 +122,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const снято = agModsValue();
     const состояниеПосле = (document.querySelector('#f-mods .agmod-s') || {}).textContent;
     return { ключи, подписи, состояние, включено, снято, состояниеПосле,
-      опциональные: AG_MODULES_OPT.slice(),
+      опциональные: agModsAll(),   /* разделы меню и вкладки проекта («Реклама») */
       имена: AG_MODULES };
   });
   ok('переключатели ровно по списку опциональных разделов, без своего второго списка',

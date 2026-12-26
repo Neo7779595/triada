@@ -99,8 +99,11 @@ const HEADS = {
   ok('пять строк данных стали пятью фактами', D.rows === 6 && D.facts === 5, D);
   ok('период и число кампаний посчитаны', D.from === '2026-07-01' && D.to === '2026-07-03' && D.ent === 2, D);
   ok('расход сложился до копейки: 5 390 000,50', near(D.t.spend, 5390000.5, 0.01), D.t.spend);
-  ok('показы, клики, охват и результаты сложились',
-    D.t.impressions === 493700 && D.t.clicks === 7345 && D.t.reach === 198400 && D.t.results === 155, D.t);
+  ok('показы, клики и результаты сложились',
+    D.t.impressions === 493700 && D.t.clicks === 7345 && D.t.results === 155, D.t);
+  /* Раньше проба требовала сумму 198 400. Это не люди: один и тот же человек
+     видел рекламу в разные дни, и сложенный по дням охват завышен. */
+  ok('охват по дням не складывается', D.t.reach === null, D.t.reach);
   ok('выручки в файле не было — и в фактах её нет, а не ноль', D.t.revenue === null, D.t.revenue);
 
   console.log('\n[E] XLSX читается без внешней библиотеки');
@@ -190,7 +193,8 @@ const HEADS = {
     const rows = adsParseCSV(t), map = adsGuessMap(rows[0]), bd = adsBuild(rows, map);
     PROJECTS[0]._ads = {
       accounts: [{ id: 'a1', project_id: 'p1', provider: 'meta', name: 'Meta · Qushbegi', currency: 'сум', last_fact_at: bd.to }],
-      facts: bd.facts.map(f => Object.assign({ account_id: 'a1', level: 'campaign' }, f)),
+      /* Результат без вида записать нельзя, поэтому на экране он всегда с видом. */
+      facts: bd.facts.map(f => Object.assign({ account_id: 'a1', level: 'campaign' }, f, { result_type: 'lead' })),
       imports: [{ file_name: 'meta_ru.csv', date_from: bd.from, date_to: bd.to, rows_written: bd.facts.length }],
     };
     ADS_ST.acc = 'a1'; ADS_ST.from = null; ADS_ST.to = null;
@@ -222,14 +226,19 @@ const HEADS = {
   const I = await page.evaluate(async () => {
     adsImportOpen();
     const t = await (await fetch('/tests/fixtures/meta_ru.csv')).text();
-    ADS_IMP = { file: 'meta_ru.csv', rows: adsParseCSV(t), map: null };
+    ADS_IMP = { file: 'meta_ru.csv', rows: adsParseCSV(t), map: null, ans: {}, cab: '', reach: '' };
     ADS_IMP.map = adsGuessMap(ADS_IMP.rows[0]);
+    _adsImpStep();
+    /* В этой выгрузке нет «Индикатора результата»: отвечаем про обе кампании и
+       вписываем расход из кабинета — без этого загрузить нельзя (probe_adsmeta). */
+    ADS_IMP.build.ask.forEach(q => { ADS_IMP.ans[q.key] = 'lead'; });
+    ADS_IMP.cab = '5390000,50';
     _adsImpStep();
     /* Приложение подменяет select своей кнопкой не сразу: наблюдатель за
        разметкой ждёт 60 мс тишины (_ddxWatch). Два кадра (~33 мс) на
        медленной машине CI не хватало — ждём саму замену, до 3 секунд. */
-    for (let t = 0; t < 60 && document.querySelectorAll('.ads-map-r .ads-in.ddx-btn').length < 8; t++) await new Promise(r => setTimeout(r, 50));
-    const sels = [...document.querySelectorAll('.ads-map-r .ads-in.ddx-btn')];
+    for (let t = 0; t < 60 && document.querySelectorAll('.ads-map .ads-in.ddx-btn').length < 9; t++) await new Promise(r => setTimeout(r, 50));
+    const sels = [...document.querySelectorAll('.ads-map .ads-in.ddx-btn')];
     const rect = sels.length ? sels[0].getBoundingClientRect() : null;
     const btn = document.querySelector('#ads-imp-f .btn-add');
     const before = btn ? btn.disabled : null;
@@ -242,7 +251,7 @@ const HEADS = {
     return { n: sels.length, w: rect ? Math.round(rect.width) : 0, h: rect ? Math.round(rect.height) : 0,
       before, afterOff, afterOn, bad, txt: document.getElementById('ads-imp-b').textContent };
   });
-  ok('сопоставление показано для всех восьми полей', I.n === 8, I.n);
+  ok('сопоставление показано для всех девяти полей', I.n === 9, I.n);
   ok('списки видны и имеют размер — стилизована кнопка, а не скрытый select',
     I.w > 200 && I.h > 24, { w: I.w, h: I.h });
   ok('пока обе обязательные колонки на месте — кнопка активна', I.before === false, I.before);
@@ -260,7 +269,7 @@ const HEADS = {
       adsImportOpen();
       await adsFile(new File([bytes], name));
       const box = document.getElementById('ads-imp-b');
-      return { txt: box.textContent.trim(), maps: document.querySelectorAll('.ads-map-r').length,
+      return { txt: box.textContent.trim(), maps: document.querySelectorAll('.ads-map .ads-map-r').length,
         drop: !!document.querySelector('.ads-drop'), rows: ADS_IMP ? ADS_IMP.rows.length : 0 };
     };
     const bin = a => new Uint8Array(a);
@@ -307,17 +316,19 @@ const HEADS = {
   ok('файл из одной шапки: сказано, что строк с данными нет',
     /только заголовок/i.test(J.only.txt) && J.only.maps === 0, J.only);
   ok('xlsx, переименованный в .csv, всё равно читается как xlsx',
-    J.zip.maps === 8 && J.zip.rows === 5, J.zip);
+    J.zip.maps === 9 && J.zip.rows === 5, J.zip);
   ok('CSV из русского Excel в windows-1251 читается без кракозябр',
     J.winHead === 'Дата' && J.winMap && J.winMap.date === 0 && J.winMap.spend === 2, { h: J.winHead, m: J.winMap });
   ok('CSV в UTF-16 от Google Ads читается, а не отбраковывается как двоичный',
-    J.u16Head === 'Дата' && J.u16.maps === 8, { h: J.u16Head, m: J.u16.maps });
+    J.u16Head === 'Дата' && J.u16.maps === 9, { h: J.u16Head, m: J.u16.maps });
 
   console.log('\n[L] пропущенные строки: когда это норма, а когда беда');
   const K = await page.evaluate(async () => {
     const load = async text => {
       adsImportOpen();
       await adsFile(new File([new TextEncoder().encode(text)], 'x.csv'));
+      ADS_IMP.cur = 'UZS';
+      if (ADS_IMP.build.facts.length) { ADS_IMP.cab = String(adsTotals(ADS_IMP.build.facts).spend); _adsImpStep(); }
       const n = document.querySelector('.ads-note');
       const btn = document.querySelector('#ads-imp-f .btn-add');
       return { note: n ? n.textContent.trim() : null, bad: n ? n.classList.contains('is-bad') : null,
