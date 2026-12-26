@@ -243,6 +243,10 @@ const setup = () => {
   ok('и обрывается многоточием, а не на полуслове', mo.ellipsis === 'ellipsis' && mo.clipped === true, mo);
 
   console.log('\n[G] лента команды: те же правила');
+  /* перевод на узбекский меняет подписи уже после отрисовки: «Месяц» → «Oy» — кнопки сдвигаются */
+  const TH = await page.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), s = document.querySelector('.sched-seg'), at = () => { const t = s.querySelector('.sched-seg-thumb').getBoundingClientRect(), b = s.querySelector('button.on').getBoundingClientRect(); return [Math.round(t.left - b.left), Math.round(t.width - b.width)]; };
+    await w(450); const a = at(), x0 = s.querySelector('button.on').offsetLeft; s.querySelectorAll('button').forEach((b, i) => { b.dataset.t = b.textContent; b.textContent = ['Hafta davomida', 'Oy', 'Jamoa'][i]; }); await w(500); const z = at(), moved = Math.abs(s.querySelector('button.on').offsetLeft - x0) > 5; s.querySelectorAll('button').forEach(b => { b.textContent = b.dataset.t; }); return { a, z, moved }; });
+  ok('подписи переключателя сменились (другой язык) — подсветка стоит ровно под выбранной кнопкой', TH.moved && TH.a.concat(TH.z).every(v => Math.abs(v) <= 1), TH);
   await page.evaluate(() => { schView('team'); });
   await page.waitForTimeout(600);
   const tm = await page.evaluate(() => {
