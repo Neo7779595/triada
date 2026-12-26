@@ -36539,6 +36539,7 @@ function adsBig(v){
 function adsDateEnd(v,mdy){
   const s=String(v==null?'':v), m=s.match(/\d{1,4}[.\/-]\d{1,2}[.\/-]\d{2,4}/g);
   if(m&&m.length>1) return adsDate(m[1],mdy);
+  if(/[A-Za-zА-Яа-я]{3}\.?\s+\d{1,2}\s*[-–—]\s*\d{1,2}(?!\d)/.test(s)) return 'range';   // «Dec 1 - 7, 2026»
   const w=s.split(/\s+(?:[-–—]|to|по)\s+|[–—]/); return w.length>1?adsDate(w[1],mdy):null;
 }
 const ADS_MM={'янв':1,'фев':2,'мар':3,'апр':4,'май':5,'мая':5,'июн':6,'июл':7,'авг':8,'сен':9,'окт':10,'ноя':11,'дек':12,
@@ -36563,6 +36564,11 @@ function adsDateOrder(vals){
   });
   return !any?'none':a&&!b?'dmy':b&&!a?'mdy':'ask';
 }
+/* Год не написан — берём ближайший прошедший: выгрузка не бывает из будущего. */
+function _adsYear(y,m,d){
+  const n=new Date(), t=y?+y:n.getFullYear()-(new Date(n.getFullYear(),m-1,d)>n?1:0);
+  return t+'-'+('0'+m).slice(-2)+'-'+('0'+d).slice(-2);
+}
 function _adsDateRaw(v,mdy){
   if(v==null) return null;
   if(typeof v==='number' && v>20000 && v<80000){
@@ -36576,20 +36582,19 @@ function _adsDateRaw(v,mdy){
   m=/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(s);
   if(m && mdy && s.indexOf('/')>0) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2);
   if(m) return m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2);
-  m=/^(\d{1,2})\s+([А-Яа-яA-Za-z]{3,})\.?\s*(\d{4})?/.exec(s);
+  m=/^(\d{1,2})\s+([А-Яа-яЁёA-Za-z]{3,})\.?\s*(\d{4})?/.exec(s);
   if(m){
     const mm=ADS_MM[m[2].toLowerCase().replace(/ё/g,'е').slice(0,3)];
     if(mm){
-      const yy=m[3]||String(new Date().getFullYear());
-      return yy+'-'+('0'+mm).slice(-2)+'-'+('0'+m[1]).slice(-2);
+      return _adsYear(m[3],mm,+m[1]);
     }
   }
-  m=/^([А-Яа-яA-Za-z]{3,})\.?\s+(\d{1,2}),?\s*(\d{4})?/.exec(s);
+  /* «Декабрь 2026» — месяц, а не 20 декабря. */
+  m=/^([А-Яа-яЁёA-Za-z]{3,})\.?\s+(\d{1,2})(?!\d),?\s*(\d{4})?/.exec(s);
   if(m){
     const mm=ADS_MM[m[1].toLowerCase().replace(/ё/g,'е').slice(0,3)];
     if(mm){
-      const yy=m[3]||String(new Date().getFullYear());
-      return yy+'-'+('0'+mm).slice(-2)+'-'+('0'+m[2]).slice(-2);
+      return _adsYear(m[3],mm,+m[2]);
     }
   }
   return null;
@@ -36782,7 +36787,7 @@ function adsKindName(k){ return (ADS_KINDS[k]||{}).t||'Без вида'; }
 const ADS_KIND_RX=[
   [/custom|пользовательск/, ''],
   [/first_reply|first repl|перв\S* ответ/, 'reply'],
-  [/messag|переписк|сообщени/, 'msg'],
+  [/messaging_conversation_started|messaging conversations?|переписк/, 'msg'],
   [/purchase|покупк/, 'sale'],
   [/click_to_call|call_confirm|^calls?$|^звонк/, 'call'],
   [/(^|[^a-z])leads?([^a-z]|$)|(^|[^а-я])лид|заявк/, 'lead'],
@@ -36801,6 +36806,7 @@ function adsKindOf(raw){
   return '';
 }
 /* Валюта — из шапки: «Потраченная сумма (UZS)». Не указана — не выдумываем. */
+function _adsCurN(c){ const x=String(c==null?'':c).trim().toUpperCase(); return ({'СУМ':'UZS','SUM':'UZS',"SO'M":'UZS','SO‘M':'UZS','РУБ':'RUB','РУБ.':'RUB','₽':'RUB','$':'USD','€':'EUR'})[x]||x; }
 function adsCurOf(head){
   const h=String(head==null?'':head), m=/\(([A-Za-z]{3})\)/.exec(h);
   if(m) return m[1].toUpperCase();
@@ -36877,8 +36883,8 @@ function adsBuild(rows, map, opts){
     if(!d){ bad.noDate++; continue; }
     if(num.spend===null&&num.impr===null&&num.clicks===null&&num.results===null){ bad.noNum++; continue; }
     if(multi) bad.multi++;
-    if(curAt>=0&&text(r[curAt])) curs[text(r[curAt]).toUpperCase()]=1;
-    list.push({nm:nm,id:idAt>=0?text(r[idAt]):'',d:d,num:num,ind:text(get(r,'kind')),sus:like||(named&&!nm)});
+    if(curAt>=0&&text(r[curAt])) curs[_adsCurN(r[curAt])]=1;
+    list.push({nm:nm,id:idAt>=0&&typeof r[idAt]!=='number'&&/^\d+$/.test(text(r[idAt]))?text(r[idAt]):'',d:d,num:num,ind:text(get(r,'kind')),like:like,sus:like||(named&&!nm)});
   }
   /* Подозрительные строки — без названия или похожие на «Итого» — проверяем
      арифметикой: равна сумме дня или всего файла — итог, нет — настоящая. */
@@ -36886,7 +36892,7 @@ function adsBuild(rows, map, opts){
   const solid=list.filter(function(x){ return !x.sus; }), whole=sums(solid);
   const same=function(x,t){
     const eq=function(k){ return Math.abs((x.num[k]||0)-t[k])<=Math.max(k==='spend'?0.01:0,Math.abs(t[k])*0.001); };
-    return eq('spend')&&(map.impr===undefined||x.num.impr===null||eq('impr'))&&(t.spend>0||eq('results'));
+    return eq('spend')&&(map.impr===undefined||x.num.impr===null||eq('impr'))&&(t.spend>0||(!x.like&&(x.num.results===null?map.impr!==undefined&&x.num.impr!==null:eq('results'))));
   };
   if(solid.length) list=list.filter(function(x){
     if(!x.sus) return true;
@@ -36894,6 +36900,11 @@ function adsBuild(rows, map, opts){
     if((day.length&&same(x,sums(day)))||same(x,whole)){ bad.total++; return false; }
     return true;
   });
+  /* Кампания — это её название. Номер нужен, только чтобы развести тёзок: сам
+     по себе он ненадёжен, Excel превращает длинные номера в «1,2E+17». */
+  const ids={}; list.forEach(function(x){ if(x.id) (ids[x.nm]||(ids[x.nm]={}))[x.id]=1; });
+  const got={}; list.forEach(function(x){ if(x.id&&Object.keys(ids[x.nm]).length>1) x.nm=(x.nm||'Без названия')+' #'+x.id; });
+  list.forEach(function(x){ if(x.num.results) got[x.nm]=1; });
   /* Пустой индикатор бывает в дни без результатов. Если у кампании он всюду
      один — это он и есть. */
   const only={};
@@ -36906,14 +36917,14 @@ function adsBuild(rows, map, opts){
       if(has||x.num.spend){ const a=answer({key:'ind:'+ind.toLowerCase(),type:'ind',name:ind}); a[1].n+=x.num.results||0; a[1].camps[nm]=1; return a[0]; }
       return '';
     }
-    if(headKind) return headKind;
+    if(headKind&&(has||got[x.nm]||!x.num.spend)) return headKind;
     /* Расход без цели тоже требует ответа. Иначе он молча выпадает из цены
        заявки, и она выглядит дешевле, чем есть. */
-    if(has||(anyRes&&x.num.spend)){ const a=answer({key:'camp:'+resCol+':'+(x.nm||'—'),type:'camp',name:nm}); a[1].n+=x.num.results||0; a[1].spend+=x.num.spend||0; return a[0]; }
+    if(has||((anyRes||headKind)&&x.num.spend)){ const a=answer({key:'camp:'+resCol+':'+(x.nm||'—'),type:'camp',name:nm}); a[1].n+=x.num.results||0; a[1].spend+=x.num.spend||0; return a[0]; }
     return '';
   };
   list.forEach(function(x){
-    const nm=x.nm||'— без разбивки —', id=x.id||nm, num=x.num;
+    const nm=x.nm||'— без разбивки —', id=nm, num=x.num;
     let kind=kindOf(x), res=num.results;
     if(kind==='skip'){ kind=''; res=null; }
     if(!kind&&!res) res=null;
@@ -37198,6 +37209,10 @@ function _adsFoot(p,cur){
 
 /* ── Загрузка выгрузки ────────────────────────────────────────────────── */
 function adsImportOpen(){
+  const p0=adsP();
+  /* Прошлая запись оборвалась и исход неизвестен: сначала узнаём, что в базе,
+     иначе тот же файл завёл бы второй кабинет. */
+  if(p0&&p0._adsDirty){ tAdsLoad(p0).then(function(){ if(p0._ads.err){ toast('Нет связи с сервером, попробуйте чуть позже'); return; } p0._adsDirty=0; adsRerender(); adsImportOpen(); }); return; }
   ADS_IMP=null;
   pd2Open('<div class="modal" style="max-width:640px">'
     +'<div class="modal-h"><h3>Загрузить выгрузку</h3>'
@@ -37292,7 +37307,7 @@ function _adsImpStep(){
 /* Валюта: из файла, иначе из выбранного кабинета, иначе — что указал человек. */
 function adsImpCur(){
   const b=ADS_IMP.build, a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
-  return (b&&b.cur)||(a&&(a.currency==='сум'?'UZS':a.currency))||ADS_IMP.cur||'';
+  return (b&&b.cur)||(a&&_adsCurN(a.currency))||ADS_IMP.cur||'';
 }
 /* Ответы: сначала то, что человек уже объяснял про этот кабинет, поверх — сказанное сейчас. */
 function adsAnswers(){
@@ -37345,7 +37360,7 @@ function adsCheck(){
   if(b.ask.length) return {ok:false,why:b.ask.length===1?'Остался один вопрос':'Осталось вопросов: '+b.ask.length};
   if(b.curs.length>1) return {ok:false,bad:1,why:'В файле разные валюты: '+b.curs.join(', ')+'. Выгрузите кабинеты по отдельности'};
   if(!c) return {ok:false,why:'Выберите валюту: в файле она не указана'};
-  if(a&&b.cur&&a.currency&&a.currency!=='сум'&&a.currency!==b.cur) return {ok:false,why:'Валюта файла '+b.cur+', а у кабинета '+a.currency+'. Выберите другой кабинет',bad:1};
+  if(a&&b.cur&&a.currency&&_adsCurN(a.currency)!==b.cur) return {ok:false,why:'Валюта файла '+b.cur+', а у кабинета '+a.currency+'. Выберите другой кабинет',bad:1};
   if(b.file.spend!==null&&Math.abs(b.file.spend-t.spend)>_adsTol(t.spend,c)) return {ok:false,bad:1,why:'Итог самого файла '+_adsM(b.file.spend,c)+', а сумма строк '+_adsM(t.spend,c)+'. Файл неполный или выгружен с фильтром'};
   if(cab===null) return {ok:false,why:'Впишите расход из рекламного кабинета'};
   const d=cab-t.spend;
@@ -37455,10 +37470,18 @@ async function adsImportSave(){
   }catch(e){
     console.error('ads save',e);
     imp.busy=0;
+    if(!(e&&e.code)&&!/ADS_/.test(String((e&&e.message)||''))){
+      const was=p._ads; p._adsDirty=1; await tAdsLoad(p);
+      if(p._ads.err) p._ads=was;
+      else{ p._adsDirty=0;
+        /* Кабинет заводится той же операцией, что и данные: он есть — значит, записано всё. */
+        if(imp.newId&&adsAccs(p).some(function(a){ return a.id===imp.newId; })){ if(ADS_IMP===imp) pd2Close(); ADS_ST.acc=imp.newId; ADS_ST.from=null; ADS_ST.to=null; toast('Связь прерывалась, но данные записаны'); adsRerender(); return; }
+      }
+    }
     if(btn){ btn.disabled=false; btn.textContent='Загрузить'; }
     const m=String((e&&e.message)||e);
     toast(/ADS_DENIED|row-level security/.test(m)?'Нет права менять рекламу этого проекта':/ADS_CABINET|ADS_TOTAL/.test(m)?'Суммы не сошлись, ничего не записано':e&&e.code?'Не удалось загрузить, ничего не записано: '+m
-      :'Связь оборвалась, не знаю, записалось ли. Нажмите «Загрузить» ещё раз: дублей не будет');
+      :'Связь оборвалась, не знаю, записалось ли. Нажмите «Загрузить» ещё раз, дублей не будет');
   }
 }
 

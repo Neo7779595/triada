@@ -34,6 +34,8 @@ select pg_temp.ai('она завела кабинет в своей валюте
 create temp table _x on commit drop as select pg_temp.err(pg_temp.imp(null, (select a from _r))) e;
 select pg_temp.ai('та же загрузка повторно (связь оборвалась): кабинет один, расход 600, а не 1200',
   _x.e = 'ok' and (select count(*) from ad_accounts) = 1 and (select sum(spend) from ad_facts_daily) = 600) from _x;
+select pg_temp.ai('номер кабинета уже занят другой валютой — это не повтор, отказ', pg_temp.err($q$select ads_import_save('5e300000-0000-0000-0000-000000000001', '{"project_id":"5e100000-0000-0000-0000-000000000001","name":"М","currency":"UZS"}',
+  '[{"entity_key":"А","date":"2026-12-01","spend":1}]', '{"from":"2026-12-01","to":"2026-12-01","spend_file":1,"spend_cabinet":1}')$q$) = 'ADS_DENIED');
 select pg_temp.ai('в долларах разница 0,90 — это уже не округление', pg_temp.err(pg_temp.imp('5e300000-0000-0000-0000-000000000001', (select a from _r), '{"spend_cabinet":600.9}')) = 'ADS_CABINET');
 select pg_temp.ai('кабинет без валюты не заводится', pg_temp.err($q$select ads_import_save('5e300000-0000-0000-0000-000000000009', '{"project_id":"5e100000-0000-0000-0000-000000000001","name":"М"}',
   '[{"entity_key":"А","date":"2026-12-01","spend":1}]', '{"from":"2026-12-01","to":"2026-12-01","spend_file":1,"spend_cabinet":1}')$q$) = 'ADS_CURRENCY');

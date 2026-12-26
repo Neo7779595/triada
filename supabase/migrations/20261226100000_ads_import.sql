@@ -34,7 +34,7 @@ alter table public.ad_imports add column if not exists reach_period bigint;
 -- security invoker: действуют те же права, что и при прямой записи.
 create or replace function public.ads_import_save(p_account uuid, p_new jsonb, p_rows jsonb, p_meta jsonb)
 returns uuid language plpgsql security invoker set search_path to 'public' as $$
-declare acc uuid := p_account; cur text; d1 date := (p_meta->>'from')::date; d2 date := (p_meta->>'to')::date;
+declare acc uuid := p_account; cur text; prj uuid; d1 date := (p_meta->>'from')::date; d2 date := (p_meta->>'to')::date;
   want numeric := (p_meta->>'spend_file')::numeric; cab numeric := (p_meta->>'spend_cabinet')::numeric;
   got numeric; n int; dist int; lo date; hi date; tol numeric;
 begin
@@ -64,8 +64,13 @@ begin
   update ad_accounts set last_sync_at = now(), last_error = null,
       last_fact_at = greatest(coalesce(last_fact_at, d2), d2),
       kind_map = kind_map || coalesce(p_meta->'kind_map', '{}'::jsonb)
-    where id = acc returning currency into cur;
+    where id = acc returning currency, project_id into cur, prj;
   if not found then raise exception 'ADS_DENIED'; end if;
+  -- Номер уже занят кабинетом другого проекта — это не повтор той же загрузки.
+  if p_new is not null and jsonb_typeof(p_new) = 'object'
+     and (prj is distinct from (p_new->>'project_id')::uuid or cur is distinct from p_new->>'currency') then
+    raise exception 'ADS_DENIED';
+  end if;
   -- Копейки округления площадки прощаем, десятую долю процента — нет.
   tol := greatest(case when cur in ('UZS', 'RUB', 'KZT', 'KGS', 'сум') then 1 else 0.05 end, abs(want) * 0.001);
   if cab is null or abs(cab - want) > tol then raise exception 'ADS_CABINET'; end if;

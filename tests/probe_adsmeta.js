@@ -168,6 +168,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     o.lpv = await run(H + '2026-12-01,A,10,100,actions:link_click\n2026-12-01,B,10,50,actions:landing_page_view\n', '20');
     o.dots = await run('Day,Campaign name,Amount spent (UZS),Impressions,Leads\n2026-12-01,A,150.000,12.500,3\n', '150.000');
     o.ids = await run('Day,Campaign ID,Campaign name,Amount spent (USD),Leads\n2026-12-01,11,A,5,1\n2026-12-01,22,A,6,2\n', '11'); o.idn = ADS_IMP.build.facts.length;
+    const X = 'Day,Campaign ID,Campaign name,Amount spent (USD),Leads\n';
+    o.excel = await run(X + '2026-12-01,"1,2021E+17",Осень,10,2\n2026-12-01,"1,2021E+17",Зима,50,1\n', '60'); o.exn = ADS_IMP.build.facts.map(f => f.entity_name + f.results).join();
+    o.twin = await run('Day,Campaign ID,Campaign name,Amount spent (USD),Results,Result indicator\n2026-12-01,1,A,100,10,actions:lead\n2026-12-01,2,A,900,,\n', '1000');
+    o.head = await run('Day,Campaign name,Amount spent (USD),Leads\n2026-12-01,Заявки,100,10\n2026-12-01,Трафик,900,\n2026-12-02,Заявки,5,\n', '1005');
+    o.words = ['Декабрь 2026', 'Nov 2025', '1 дек 2026', 'Dec 1, 2026'].map(x => adsDate(x));
+    o.w7 = await run('Date,Campaign,Cost (USD),Leads\n"Dec 1 - 7, 2026",A,7,2\n', '7');
+    PROJECTS[0]._ads = { accounts: [{ id: 'a1', name: '1', currency: 'сум', provider: 'meta' }], facts: [], imports: [] };
+    o.sum = await run('Day,Campaign name,Amount spent (USD),Leads\n2026-12-01,A,100,1\n', '100'); PROJECTS[0]._ads = null;
+    o.syn = await run('Day,Campaign name,Валюта,Amount spent (UZS),Leads\n2026-12-01,A,сум,100,1\n', '100');
+    o.z = await run(H + '2026-12-01,A,0,,actions:lead\n', '0'); o.depth = adsKindOf('actions:onsite_conversion.messaging_user_depth_2_message_send');
     o.xl = adsDate(46357.75); o.subs = adsIsSkip('Subscriptions');
     const mk = im => { PROJECTS[0]._ads = { accounts: [{ id: 'a1', currency: 'USD', name: 'M' }], facts: [{ account_id: 'a1', entity_key: 'A', entity_name: 'A', date: '2026-12-01', spend: 1, result_type: '' }, { account_id: 'a1', entity_key: 'A', entity_name: 'A', date: '2026-12-02', spend: 1, result_type: '' }], imports: im }; ADS_ST = { acc: 'a1', from: null, to: null }; return adsRange(PROJECTS[0]).reach; };
     const im = (a, b, r) => ({ account_id: 'a1', date_from: a, date_to: b, reach_period: r });
@@ -195,6 +205,27 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('две кампании с одним названием, но разными номерами, не слиты', I.idn === 2, I.idn);
   ok('дата Excel с временем после полудня остаётся своим днём: 1 декабря', I.xl === '2026-12-01' && I.subs === false, [I.xl, I.subs]);
   ok('охват берётся только из последней загрузки этих дней', I.reach[0] === 900 && I.reach[1] === null && I.reach[2] === null, I.reach);
+
+  ok('Excel испортил номера кампаний — «Осень» и «Зима» всё равно раздельно', I.exn === 'Осень2,Зима1' || I.exn === 'Зима1,Осень2', I.exn);
+  ok('у тёзки с другим номером своя цель: расход 900 требует ответа', I.twin.off === true && I.twin.ask.join() === 'camp:results:A #2', I.twin.ask);
+  ok('и с колонкой «Лиды» кампания без единой заявки вызывает вопрос, а пустой день обычной — нет', I.head.ask.join() === 'camp:leads:Трафик' && I.head.kinds.lead.spend === 105, I.head.ask);
+  ok('«Декабрь 2026» — не 20 декабря', I.words.join() === ',,2026-12-01,2026-12-01', I.words);
+  ok('«Dec 1 - 7, 2026» — неделя, а не 1 декабря', I.w7.off === true && I.w7.bad.multi === 1, I.w7.why);
+  ok('доллары не проходят и в кабинет, где валюта записана как «сум»', I.sum.off === true && /Валюта/.test(I.sum.why), I.sum.why);
+  ok('«сум» в колонке и «UZS» в шапке — одна валюта', I.syn.off === false && I.syn.cur === 'UZS', I.syn.why);
+  ok('глубина переписки — не новая переписка, это вопрос', I.depth === '', I.depth);
+  const J = await page.evaluate(async t => {
+    window.LIVE = true; PROJECTS[0]._ads = null; let saved = null, down = false; const ids = [];
+    const mk = n => { const o = {}; ['select', 'eq', 'in', 'order', 'limit'].forEach(k => { o[k] = () => o; }); o.range = async () => ({ data: [] }); o.then = (f, g) => Promise.resolve(down ? { error: { message: 'offline' } } : { data: n === 'ad_accounts' && saved ? [{ id: saved, currency: 'UZS', name: 'Meta', provider: 'meta' }] : [] }).then(f, g); return o; };
+    window.SB = { from: mk, rpc: async (n, a) => { ids.push(a.p_account); saved = a.p_account; return { error: { message: 'Failed to fetch' } }; } };
+    await __open(t); __cab('560000'); __toasts.length = 0; await adsImportSave();
+    const a = { toast: __toasts.join('|'), open: !!document.getElementById('ads-imp-b'), n: adsAccs(PROJECTS[0]).length };
+    PROJECTS[0]._ads = null; saved = null; down = true; await __open(t); __cab('560000'); await adsImportSave(); pd2Close(); down = false;
+    adsImportOpen(); await new Promise(r => setTimeout(r, 200)); await adsFile(new File([new TextEncoder().encode(t)], 'm.csv'));
+    const b = { dest: ADS_IMP.dest, id: ids[1] }; window.LIVE = false; PROJECTS[0]._ads = null; pd2Close(); return { a, b };
+  }, mixed);
+  ok('связь оборвалась после записи: платформа перечитала базу и сказала, что записано', /данные записаны/.test(J.a.toast) && !J.a.open && J.a.n === 1, J.a);
+  ok('окно закрыли и загружают снова — предложен уже созданный кабинет, а не второй', !!J.b.id && J.b.dest === J.b.id, J.b);
 
   console.log('\n[H] ошибки страницы');
   const bad = errs.filter(x => /SyntaxError|is not defined|Cannot read|Cannot set|is not a function/.test(x));
