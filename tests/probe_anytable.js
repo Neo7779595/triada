@@ -66,7 +66,7 @@ const TWO = book([{ name: 'KPI', merges: ['B1:C1', 'D1:E1'], rows: { 1: ['Нед
     o.ads = { n: T.rows.length, bud: val('Бюджет (USD)'), clicks: val('Клики'), imp: val('Показы'), ctr: val('CTR'), price: col('Цена за KPI').agg, pv: val('Цена за KPI'), kpiLock: utLocked(col('KPI')), dims: T.dims.map(d => d.h + ':' + d.vals.length), notes: notes(), ask: T.ask.length, range: !!T.date.range, first: T.rows[0].v[1] + '…' + T.rows[0].e[1], foot: txt(), unit: _utVal(col('Бюджет (USD)'), 145) };
     const goal = T.dims.find(d => d.h === 'Цель'); utFilter(goal.i, 'Сообщение'); o.ads.msg = [val('KPI'), utLocked(col('KPI')), val('Бюджет (USD)')]; utReset();
     T = await load(PLAN, 'plan.xlsx');
-    o.plan = { n: T.rows.length, full: T.rows.filter(r => r.full).length, reach: val('Охват'), err: val('ERR (от охвата)'), agg: col('ERR (от охвата)').agg, idx: [col('Индекс').agg, val('Индекс')], dims: T.dims.map(d => d.h + ':' + d.vals.join('/')), label: T.label && T.label.h, chart: document.querySelectorAll('.ut-plot span').length, d: T.rows[0].v[0], notes: notes() };
+    o.plan = { n: T.rows.length, full: T.rows.filter(r => r.full).length, reach: val('Охват'), err: val('ERR (от охвата)'), agg: col('ERR (от охвата)').agg, idx: [col('Индекс').agg, val('Индекс')], dims: T.dims.map(d => d.h + ':' + d.vals.join('/')), label: T.label && T.label.h, chart: document.querySelectorAll('.ut-plot span').length, d: T.rows[0].v[0], notes: notes(), ask: T.ask.length };
     const before = document.querySelectorAll('.ut-br.on').length; document.querySelector('.ut-grid .ut-br').click(); o.plan.click = [before, document.querySelectorAll('.ut-br.on').length, Object.values(UT.f)[0], val('Охват')];
     T = await load(TWO, 'kpi.xlsx'); o.two = { heads: UT.groups[0].heads, plan: val('Охват, План'), fact: val('Заявки, Факт') };
     await load(SIDE, 'side.xlsx'); o.side = UT.groups.map(g => g.name + '=' + g.heads.join('/')).sort();
@@ -96,6 +96,7 @@ const TWO = book([{ name: 'KPI', merges: ['B1:C1', 'D1:E1'], rows: { 1: ['Нед
   ok('валюта взята из шапки', a.unit === '145 USD', a.unit);
   ok('контент-план: 7 строк, цифры есть у 5, охват 7 300', p.n === 7 && p.full === 5 && p.reach === 7300, [p.n, p.full, p.reach]);
   ok('ERR пересчитан из сумм: 440 ÷ 7 300, а не среднее от процентов', p.agg === 'ratio' && Math.abs(p.err - 440 / 7300) < 1e-9, [p.agg, p.err]);
+  ok('пустые темы в конце плана — просто ещё не придуманы, вопроса о них нет', p.ask === 0, p.ask);
   ok('индекс не складывается: середина 40', p.idx[0] === 'med' && p.idx[1] === 40, p.idx);
   ok('«Reels » с пробелом — тот же Reels', p.dims.join() === 'Формат:Reels/Пост', p.dims);
   ok('дата из числа Excel: 15.12.2026; график на 5 дней', p.d === '2026-12-15' && p.chart === 5, [p.d, p.chart]);
