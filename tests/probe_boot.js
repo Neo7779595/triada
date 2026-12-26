@@ -45,6 +45,8 @@ const URL = 'http://127.0.0.1:8897/index.html';
   p = await open({ auth: false }); const N = await p.evaluate(() => { const main = [...document.querySelectorAll('style')].find(s => !s.id && s.textContent.length > 1e6); const late = [...document.querySelectorAll('style')].filter(s => s !== main && !['boot-css'].includes(s.id) && !(main.compareDocumentPosition(s) & 4)).map(s => s.id || s.textContent.slice(0, 40));
     return { boot: getComputedStyle(document.getElementById('bootld')).display, login: document.getElementById('page-login').getClientRects().length > 0, late }; });
   ok('без сессии заставки нет — сразу вход', N.boot === 'none' && N.login, N);
+  const G = await p.evaluate(() => { const h = () => getComputedStyle(document.documentElement).backgroundColor, a = document.documentElement.dataset.theme, r = [h()]; document.documentElement.dataset.theme = 'light'; r.push(h()); document.documentElement.dataset.theme = a; return r; });
+  ok('после загрузки у страницы нет своего фона — свечение «Стекла» и клиентского кабинета видно, лист при печати белый', G.every(x => x === 'rgba(0, 0, 0, 0)'), G);
   ok('стили, добавленные на ходу, стоят после главного', N.late.length === 0, N.late);
   await p.context().close();
   await b.close(); console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
