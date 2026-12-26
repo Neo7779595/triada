@@ -193,7 +193,8 @@ const HEADS = {
     const rows = adsParseCSV(t), map = adsGuessMap(rows[0]), bd = adsBuild(rows, map);
     PROJECTS[0]._ads = {
       accounts: [{ id: 'a1', project_id: 'p1', provider: 'meta', name: 'Meta · Qushbegi', currency: 'сум', last_fact_at: bd.to }],
-      facts: bd.facts.map(f => Object.assign({ account_id: 'a1', level: 'campaign' }, f)),
+      /* Результат без вида записать нельзя, поэтому на экране он всегда с видом. */
+      facts: bd.facts.map(f => Object.assign({ account_id: 'a1', level: 'campaign' }, f, { result_type: 'lead' })),
       imports: [{ file_name: 'meta_ru.csv', date_from: bd.from, date_to: bd.to, rows_written: bd.facts.length }],
     };
     ADS_ST.acc = 'a1'; ADS_ST.from = null; ADS_ST.to = null;
@@ -326,6 +327,7 @@ const HEADS = {
     const load = async text => {
       adsImportOpen();
       await adsFile(new File([new TextEncoder().encode(text)], 'x.csv'));
+      ADS_IMP.cur = 'UZS';
       if (ADS_IMP.build.facts.length) { ADS_IMP.cab = String(adsTotals(ADS_IMP.build.facts).spend); _adsImpStep(); }
       const n = document.querySelector('.ads-note');
       const btn = document.querySelector('#ads-imp-f .btn-add');

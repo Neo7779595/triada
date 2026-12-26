@@ -42,22 +42,22 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('«Просмотры видео» не приняты за показы', A.h.impr === 'Показы' && A.s.impressions === 23500, A.h);
   ok('валюта прочитана из шапки', A.b.cur === 'UZS', A.b.cur);
   const A2 = await page.evaluate(() => ['actions:offsite_conversion.fb_pixel_purchase', 'actions:link_click', 'Meta leads', 'Messaging conversations started', 'actions:offsite_conversion.custom.123', 'Лиды', 'Покупки на сайте', 'ThruPlay', 'Misleading', 'profile_visit_view'].map(adsKindOf));
-  ok('виды узнаются на двух языках, а своё событие и незнакомое — нет', A2.join() === 'sale,click,lead,msg,,lead,sale,video,,visit', A2);
+  ok('виды узнаются на двух языках, а своё событие и незнакомое — нет', A2.join() === 'sale,click,lead,msg,,lead,sale,thru,,visit', A2);
 
   console.log('\n[B] незнакомое — вопрос, а не догадка');
   const B = await page.evaluate(async t => {
     await __open(t.replace(/actions:onsite_conversion.lead_grouped/g, 'actions:offsite_conversion.custom.777')); __cab('560000');
-    const s1 = __state(); adsAnswer(0, 'lead'); const s2 = __state(); return { s1, s2, k: adsTotals(ADS_IMP.build.facts).kinds, ans: ADS_IMP.ans };
+    const s1 = __state(); adsAnswer(s1.ask[0], 'lead'); const s2 = __state(); return { s1, s2, k: adsTotals(ADS_IMP.build.facts).kinds, ans: ADS_IMP.ans };
   }, mixed);
   ok('своё событие вызвало один вопрос, и загрузить нельзя, хотя расход сошёлся', B.s1.ask.length === 1 && B.s1.off === true && /вопрос/i.test(B.s1.why), B.s1);
   ok('после ответа вопрос ушёл, заявок 10, кнопка активна', B.s2.ask.length === 0 && B.k.lead.results === 10 && B.s2.off === false, B.s2);
   const B2 = await page.evaluate(async t => {
     const l = t.split('\n').map(x => x.split(',').filter((_, i) => i !== 8).join(',')).join('\n');
-    await __open(l); const s1 = __state(); adsAnswer(s1.ask.indexOf('camp:Заявки'), 'lead'); const s2 = __state();
+    await __open(l); const s1 = __state(); adsAnswer('camp:результаты:Заявки', 'lead'); const s2 = __state();
     return { s1, s2 };
   }, mixed);
-  ok('без «Индикатора результата» спрашивает про каждую кампанию с результатами', B2.s1.ask.join('|') === 'camp:Заявки|camp:Direct|camp:Знакомство', B2.s1.ask);
-  ok('ответ про одну кампанию остальных не касается', B2.s2.ask.join('|') === 'camp:Direct|camp:Знакомство', B2.s2.ask);
+  ok('без «Индикатора результата» спрашивает про каждую кампанию с результатами', B2.s1.ask.join('|') === 'camp:результаты:Заявки|camp:результаты:Direct|camp:результаты:Знакомство', B2.s1.ask);
+  ok('ответ про одну кампанию остальных не касается', B2.s2.ask.join('|') === 'camp:результаты:Direct|camp:результаты:Знакомство', B2.s2.ask);
   const B3 = await page.evaluate(() => { const r = [['День', 'Название кампании', 'Расход', 'Лиды'], ['2026-12-01', 'А', '100', '3']]; const b = adsBuild(r, adsGuessMap(r[0])); return { ask: b.ask.length, k: b.facts[0].result_type }; });
   ok('колонка названа «Лиды» — вид ясен из шапки, вопроса нет', B3.ask === 0 && B3.k === 'lead', B3);
 
@@ -94,13 +94,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const E = await page.evaluate(async t => {
     window.LIVE = true; const calls = []; let mode = 'fail';
     const q = data => { const o = {}; ['select', 'eq', 'in', 'order', 'limit'].forEach(k => { o[k] = () => o; }); o.range = async () => ({ data: [] }); o.then = (f, g) => Promise.resolve({ data }).then(f, g); return o; };
-    window.SB = { rpc: async (n, a) => { calls.push([n, a]); await new Promise(r => setTimeout(r, 40)); return mode === 'fail' ? { error: { message: 'network' } } : { data: 'acc1' }; }, from: () => q([]) };
+    window.SB = { rpc: async (n, a) => { calls.push([n, a]); await new Promise(r => setTimeout(r, 40)); return mode === 'fail' ? { error: { message: 'boom', code: 'P0001' } } : mode === 'net' ? { error: { message: 'TypeError: Failed to fetch' } } : { data: 'acc1' }; }, from: () => q([]) };
     await __open(t); __cab('560000'); __toasts.length = 0;
     await adsImportSave(); const f = { toast: __toasts.join('|'), open: !!document.getElementById('ads-imp-b'), off: document.querySelector('#ads-imp-f .btn-add').disabled };
+    mode = 'net'; __toasts.length = 0; await adsImportSave(); const net = __toasts.join('|'), id1 = calls[calls.length - 1][1].p_account;
     mode = 'ok'; calls.length = 0; await Promise.all([adsImportSave(), adsImportSave()]);
-    window.LIVE = false; return { f, n: calls.length, name: calls[0][0], a: calls[0][1], toast: __toasts[__toasts.length - 1] };
+    window.LIVE = false; return { f, net, id1, n: calls.length, name: calls[0][0], a: calls[0][1], toast: __toasts[__toasts.length - 1] };
   }, mixed);
   ok('сбой: сказано, что ничего не записано, окно осталось, можно повторить', /ничего не записано/.test(E.f.toast) && E.f.open && E.f.off === false, E.f);
+  ok('обрыв связи: честно сказано, что исход неизвестен', /не знаю, записалось ли/.test(E.net) && !/ничего не записано/.test(E.net), E.net);
+  ok('и повтор идёт в тот же кабинет, а не заводит второй', !!E.id1 && E.id1 === E.a.p_account && E.a.p_new.project_id === 'p1', [E.id1, E.a.p_account]);
   ok('двойное нажатие — одна запись', E.n === 1 && E.name === 'ads_import_save', E.n);
   ok('ушло 7 фактов, расход файла и кабинета 560 000, период 1–3 декабря, охват из итоговой строки 11 000',
     E.a.p_rows.length === 7 && E.a.p_meta.spend_file === 560000 && E.a.p_meta.spend_cabinet === 560000 && E.a.p_meta.from === '2026-12-01' && E.a.p_meta.to === '2026-12-03' && E.a.p_meta.reach_period === 11000, E.a.p_meta);
@@ -139,6 +142,59 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     return { a, b: document.querySelectorAll('.ads-tiles img,.ads-block img,.ads-bar img,.ads-foot img').length, x: window.__x };
   });
   ok('разметка из названий кампаний, колонок и файла остаётся текстом', G.a === 0 && G.b === 0 && G.x === 0, G);
+
+  console.log('\n[I] находки ревью: расход сошёлся, а цифра была бы неверной');
+  const I = await page.evaluate(async () => {
+    window.LIVE = false; PROJECTS[0]._ads = null; ADS_ST = { acc: null, from: null, to: null };
+    const run = async (text, cab, acts) => { await __open(text); if (acts) acts(); if (document.getElementById('ads-cab')) __cab(cab); const b = ADS_IMP.build, t = adsTotals(b.facts); return Object.assign(__state(), { t, kinds: t.kinds, noGoal: t.noGoal, spend: t.spend, cur: b.cur, bad: b.bad, used: b.used.map(q => q.key + '=' + q.val) }); };
+    const H = 'Day,Campaign name,Amount spent (USD),Results,Result indicator\n', o = {};
+    const z = 'Day,Campaign name,Amount spent (UZS),Results,Result indicator\n2026-12-01,A,100000,10,actions:lead\n2026-12-01,B,900000,,\n';
+    o.zero = await run(z, '1000000'); o.zeroLead = await run(z, '1000000', () => adsAnswer('camp:results:B', 'lead')); o.zeroSkip = await run(z, '1000000', () => adsAnswer('camp:results:B', 'skip'));
+    const N = 'Day,Campaign name,Amount spent (USD),Results\n2026-12-01,A,10,1\n2026-12-01,B,10,2\n2026-12-01,C,10,3\n2026-12-01,D,10,4\n';
+    o.all = await run(N, '40', () => { adsAnswer('camp:results:A', 'lead'); adsAnswer('camp:results:B', 'msg'); }); o.btn = document.querySelector('.ads-ask .btn-ghost').textContent;
+    adsAnswer('camp:results:B', 'sale'); o.fix = adsTotals(ADS_IMP.build.facts).kinds.sale.results; o.sel = document.querySelector('.ads-ask select[data-q="camp:results:B"]').value;
+    o.col = await run('Day,Campaign name,Amount spent (USD),Results,Adds to cart\n2026-12-01,A,10,1,40\n', '10', () => { adsAnswer('camp:results:A', 'lead'); adsMapSet('results', '4'); });
+    PROJECTS[0]._ads = { accounts: [{ id: 'a1', name: '1', currency: 'USD', provider: 'meta' }, { id: 'a2', name: '2', currency: 'USD', provider: 'meta', kind_map: { 'camp:results:A': 'msg' } }], facts: [], imports: [] };
+    await __open(N); adsAnswer('camp:results:A', 'lead'); const s = document.querySelector('.ads-dest select'); s.value = 'a2'; s.dispatchEvent(new Event('change')); o.dest = ADS_IMP.build.used.map(q => q.key + '=' + q.val).join(); PROJECTS[0]._ads = null;
+    o.val = await run('Day,Campaign name,Amount spent (USD),Website purchases conversion value,Website purchases\n2026-12-01,A,100,900,5\n', '100');
+    o.usd = [_adsM(4.5, 'USD'), _adsM(0.45, 'USD'), _adsM(4500, 'UZS')].map(x => x.replace(/\s/g, ' '));
+    o.curCol = await run('Day,Campaign name,Currency,Amount spent,Leads\n2026-12-01,A,USD,5,1\n', '5.9');
+    o.noCur = await run('Day,Campaign name,Amount spent,Leads\n2026-12-01,A,5,1\n', '5');
+    o.twoCur = await run('Day,Campaign name,Currency,Amount spent,Leads\n2026-12-01,A,USD,5,1\n2026-12-01,B,UZS,5,1\n', '10');
+    o.summer = await run(H + '2026-12-01,Итого лето,0,4,actions:lead\n2026-12-01,A,100,10,actions:lead\n,,100,,\n', '100');
+    o.brand = await run('Account name,Day,Campaign name,Amount spent (USD),Leads\nTotal Fitness,2026-12-01,A,7,2\nTotal Fitness,2026-12-02,A,8,3\n', '15');
+    o.sub = await run(H + '2026-12-01,A,10,5,actions:lead\n2026-12-01,,10,5,actions:lead\n2026-12-02,A,0,3,actions:lead\n2026-12-02,,0,3,actions:lead\n', '10');
+    o.range = await run('Период,Кампания,Расход (USD),Лиды\n01.12.2026 - 07.12.2026,A,7,2\n08.12.2026 - 14.12.2026,A,7,2\n', '14');
+    o.lpv = await run(H + '2026-12-01,A,10,100,actions:link_click\n2026-12-01,B,10,50,actions:landing_page_view\n', '20');
+    o.dots = await run('Day,Campaign name,Amount spent (UZS),Impressions,Leads\n2026-12-01,A,150.000,12.500,3\n', '150.000');
+    o.ids = await run('Day,Campaign ID,Campaign name,Amount spent (USD),Leads\n2026-12-01,11,A,5,1\n2026-12-01,22,A,6,2\n', '11'); o.idn = ADS_IMP.build.facts.length;
+    o.xl = adsDate(46357.75); o.subs = adsIsSkip('Subscriptions');
+    const mk = im => { PROJECTS[0]._ads = { accounts: [{ id: 'a1', currency: 'USD', name: 'M' }], facts: [{ account_id: 'a1', entity_key: 'A', entity_name: 'A', date: '2026-12-01', spend: 1, result_type: '' }, { account_id: 'a1', entity_key: 'A', entity_name: 'A', date: '2026-12-02', spend: 1, result_type: '' }], imports: im }; ADS_ST = { acc: 'a1', from: null, to: null }; return adsRange(PROJECTS[0]).reach; };
+    const im = (a, b, r) => ({ account_id: 'a1', date_from: a, date_to: b, reach_period: r });
+    o.reach = [mk([im('2026-12-01', '2026-12-02', 900)]), mk([im('2026-12-01', '2026-12-02', null), im('2026-12-01', '2026-12-02', 900)]), mk([im('2026-12-02', '2026-12-02', 5), im('2026-12-01', '2026-12-02', 900)])];
+    PROJECTS[0]._ads = null; pd2Close(); return o;
+  });
+  ok('кампания потратила 900 000 и ничего не принесла: без ответа о её цели загрузить нельзя', I.zero.off === true && I.zero.ask.join() === 'camp:results:B', I.zero.ask);
+  ok('если её цель — заявки, цена заявки 100 000, а не 10 000', I.zeroLead.kinds.lead.spend / I.zeroLead.kinds.lead.results === 100000 && I.zeroLead.off === false, I.zeroLead.kinds);
+  ok('если цели нет — 900 000 показаны отдельно, а не спрятаны', I.zeroSkip.noGoal === 900000, I.zeroSkip.noGoal);
+  ok('кнопка «остальным тоже» называет, что именно проставит: последний ответ — Переписки', /Переписки/.test(I.btn), I.btn);
+  ok('данный ответ виден, и его можно сменить', I.fix === 2 && I.sel === 'sale', [I.fix, I.sel]);
+  ok('сменили колонку результатов — старые ответы к ней не применились', I.col.off === true && I.col.ask.length === 1 && !I.col.used.length, I.col);
+  ok('сменили кабинет — действуют ответы нового кабинета, а не прежнего', I.dest === 'camp:results:A=msg', I.dest);
+  ok('покупок 5, а их ценность 900 — это выручка', I.val.kinds.sale.results === 5 && I.val.t.revenue === 900, I.val.t);
+  ok('доллары показаны с центами, сумы целыми', I.usd.join('|') === '4,50 USD|0,45 USD|4 500 сум', I.usd);
+  ok('валюта взята из колонки, и 5 против 5,90 доллара — не сошлось', I.curCol.cur === 'USD' && I.curCol.off === true, I.curCol.why);
+  ok('валюта нигде не указана — её надо выбрать, а не считать сумами', I.noCur.off === true && /валют/i.test(I.noCur.why), I.noCur.why);
+  ok('две валюты в одном файле не складываются', I.twoCur.off === true && /разные валюты/.test(I.twoCur.why), I.twoCur.why);
+  ok('кампания «Итого лето» — это кампания: заявок 14, а не 10', I.summer.kinds.lead.results === 14 && I.summer.off === false, I.summer);
+  ok('кабинет «Total Fitness» не принят за итоговые строки: расход 15', I.brand.spend === 15 && I.brand.kinds.lead.results === 5, I.brand);
+  ok('подытоги дней отброшены и при нулевом расходе: заявок 8, а не 16', I.sub.kinds.lead.results === 8 && I.sub.spend === 10, I.sub.kinds);
+  ok('отрезок дат в одной ячейке — не день', I.range.off === true && /разбивк/i.test(I.range.why), I.range.why);
+  ok('клики по ссылке и просмотры страницы — разные вещи: 100 и 50, а не 150', I.lpv.kinds.click.results === 100 && I.lpv.kinds.lpv.results === 50, I.lpv.kinds);
+  ok('«150.000» сум — сто пятьдесят тысяч, «12.500» показов — двенадцать с половиной тысяч', I.dots.spend === 150000 && I.dots.t.impressions === 12500 && I.dots.off === false, I.dots);
+  ok('две кампании с одним названием, но разными номерами, не слиты', I.idn === 2, I.idn);
+  ok('дата Excel с временем после полудня остаётся своим днём: 1 декабря', I.xl === '2026-12-01' && I.subs === false, [I.xl, I.subs]);
+  ok('охват берётся только из последней загрузки этих дней', I.reach[0] === 900 && I.reach[1] === null && I.reach[2] === null, I.reach);
 
   console.log('\n[H] ошибки страницы');
   const bad = errs.filter(x => /SyntaxError|is not defined|Cannot read|Cannot set|is not a function/.test(x));

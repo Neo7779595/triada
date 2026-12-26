@@ -13243,6 +13243,7 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ads-prev-g dd{margin:6px 0 0;font-family:var(--mono);font-size:13px;color:var(--txt);line-height:1.4;overflow-wrap:anywhere}
 .ads-ask,.ads-check{border:1px solid var(--line);border-radius:12px;background:var(--bg-2);margin-bottom:16px}
 .ads-ask{border-color:color-mix(in oklab,var(--warn) 45%,transparent)}
+.ads-ask.is-done{border-color:var(--line)}
 .ads-ask .ads-map-r{padding:12px 14px 0;grid-template-columns:minmax(0,1fr) minmax(0,220px)}
 .ads-ask .btn-ghost{margin:12px 14px 0}
 .ads-map-r small{display:block;margin-top:3px;font-size:12px;color:var(--txt-3)}
@@ -36466,7 +36467,8 @@ function adsIsSkip(h){
   if(!n) return true;
   /* «Цена за что угодно» — производная, даже если этого «чего угодно» нет в списке. */
   if(/^(cost per|цена за |стоимость за |ср |средн|avg |average )/.test(n)) return true;
-  return ADS_SKIP.some(function(s){ return n===s || n.indexOf(s)>=0; });
+  /* Короткие — только целым словом: «cr» есть и в «subscriptions». */
+  return ADS_SKIP.some(function(s){ return s.length<=5 ? (' '+n+' ').indexOf(' '+s+' ')>=0 : n.indexOf(s)>=0; });
 }
 /* Сопоставление заголовков с полями. Сначала точное совпадение по всему
    словарю, потом вхождение — так «Название кампании» не перехватит поле,
@@ -36489,6 +36491,8 @@ function adsGuessMap(headers){
       if(used[i]||!n||adsIsSkip(headers[i]))return;
       /* «Просмотры видео» и «Просмотры профиля» — не показы рекламы. */
       if(f.k==='impr' && /видео|профил|страниц|video|profile|page/.test(n)) return;
+      /* «Ценность покупок» и «доля покупок» — не их количество. */
+      if(f.k==='results' && /value|ценност|стоимост|сумм|доход|выручк|rate|процент|дол[яи] /.test(n)) return;
       const hit=(ADS_SYN[f.k]||[]).some(function(s){
         return n.indexOf(s)>=0 && s.length>=4;
       });
@@ -36526,6 +36530,17 @@ function adsNum(v){
   if(!isFinite(n)) return null;
   return neg?-n:n;
 }
+/* «150.000» в сумах и показах — сто пятьдесят тысяч: три знака после точки у
+   денег и штук не бывают. Число из xlsx приходит числом, его это не касается. */
+function adsBig(v){
+  return typeof v==='string' && /^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/.test(v.trim()) ? adsNum(v.replace(/\./g,'')) : adsNum(v);
+}
+/* Отрезок в одной ячейке: «01.12.2026 - 07.12.2026» — это не 1 декабря. */
+function adsDateEnd(v,mdy){
+  const s=String(v==null?'':v), m=s.match(/\d{1,4}[.\/-]\d{1,2}[.\/-]\d{2,4}/g);
+  if(m&&m.length>1) return adsDate(m[1],mdy);
+  const w=s.split(/\s+(?:[-–—]|to|по)\s+|[–—]/); return w.length>1?adsDate(w[1],mdy):null;
+}
 const ADS_MM={'янв':1,'фев':2,'мар':3,'апр':4,'май':5,'мая':5,'июн':6,'июл':7,'авг':8,'сен':9,'окт':10,'ноя':11,'дек':12,
   'jan':1,'feb':2,'mar':3,'apr':4,'may':5,'jun':6,'jul':7,'aug':8,'sep':9,'oct':10,'nov':11,'dec':12};
 /* Дата → «ГГГГ-ММ-ДД». Понимаем ISO, точки, слэши, словесный месяц и
@@ -36551,7 +36566,7 @@ function adsDateOrder(vals){
 function _adsDateRaw(v,mdy){
   if(v==null) return null;
   if(typeof v==='number' && v>20000 && v<80000){
-    const ms=Date.UTC(1899,11,30)+Math.round(v)*86400000, d=new Date(ms);
+    const ms=Date.UTC(1899,11,30)+Math.floor(v+1e-6)*86400000, d=new Date(ms);
     return d.toISOString().slice(0,10);
   }
   const s=String(v).replace(/ /g,' ').trim();
@@ -36752,9 +36767,12 @@ const ADS_KINDS={
   msg:   {t:'Переписки',     one:'Цена переписки'},
   sale:  {t:'Покупки',       one:'Цена покупки'},
   call:  {t:'Звонки',        one:'Цена звонка'},
+  reply: {t:'Первые ответы', one:'Цена первого ответа'},
   click: {t:'Переходы',      one:'Цена перехода'},
+  lpv:   {t:'Просмотры страницы', one:'Цена просмотра страницы'},
   visit: {t:'Посещения профиля', one:'Цена посещения'},
   video: {t:'Просмотры видео',   one:'Цена просмотра'},
+  thru:  {t:'Досмотры видео',    one:'Цена досмотра'},
   engage:{t:'Взаимодействия',    one:'Цена взаимодействия'},
   reach: {t:'Охват',         one:'Цена 1000 человек'},
   skip:  {t:'Не показывать', one:''},
@@ -36763,14 +36781,17 @@ function adsKindName(k){ return (ADS_KINDS[k]||{}).t||'Без вида'; }
 /* Порядок строк важен: «messaging» раньше «lead», своё событие — всегда вопрос. */
 const ADS_KIND_RX=[
   [/custom|пользовательск/, ''],
+  [/first_reply|first repl|перв\S* ответ/, 'reply'],
   [/messag|переписк|сообщени/, 'msg'],
   [/purchase|покупк/, 'sale'],
   [/click_to_call|call_confirm|^calls?$|^звонк/, 'call'],
   [/(^|[^a-z])leads?([^a-z]|$)|(^|[^а-я])лид|заявк/, 'lead'],
   [/profile_visit|profile visits?|посещени.*профил/, 'visit'],
-  [/link_click|link clicks?|landing_page_view|landing page views?|кликов? по ссылке|клики? (по|на) ссылк|просмотр.*целев/, 'click'],
-  [/thruplay|video_view|video views?|просмотр.*видео/, 'video'],
-  [/engagement|взаимодейств|вовлеч/, 'engage'],
+  [/landing_page_view|landing page views?|просмотр.*целев/, 'lpv'],
+  [/link_click|link clicks?|кликов? по ссылке|клики? (по|на) ссылк/, 'click'],
+  [/thruplay|досмотр/, 'thru'],
+  [/video_view|video views?|просмотр.*видео/, 'video'],
+  [/post_engagement|post engagements?|взаимодейств|вовлеч/, 'engage'],
   [/(^|[^a-z])reach([^a-z]|$)|охват/, 'reach'],
 ];
 function adsKindOf(raw){
@@ -36800,10 +36821,12 @@ function adsHeadAt(rows){
 /* Колонки, которые файл принёс, а мы не взяли, — чтобы это было видно. */
 function adsUnused(heads,map){
   const used={}; Object.keys(map||{}).forEach(function(k){ used[map[k]]=1; });
-  return heads.filter(function(h,i){ return !used[i] && String(h||'').trim() && !adsIsSkip(h) && _adsEndCol(heads)!==i; });
+  return heads.filter(function(h,i){ return !used[i] && String(h||'').trim() && !adsIsSkip(h) && [_adsEndCol(heads),_adsColOf(heads,ADS_CUR),_adsColOf(heads,ADS_ID)].indexOf(i)<0; });
 }
 const ADS_END=['reporting ends','reporting end','конец отчетного периода','окончание отчетного периода','дата окончания отчетности','окончание отчетности'];
 const ADS_START=['reporting starts','reporting start','начало отчетного периода','дата начала отчетности','начало отчетности'];
+const ADS_CUR=['currency','currency code','валюта','код валюты'], ADS_ID=['campaign id','id кампании','идентификатор кампании'];
+function _adsColOf(heads,list){ return heads.findIndex(function(h){ return list.indexOf(adsNormHead(h))>=0; }); }
 function _adsEndCol(heads){ return heads.findIndex(function(h){ return ADS_END.indexOf(adsNormHead(h))>=0; }); }
 const ADS_TOTAL_RX=/^(итого|всего|total|grand total|results? from \d+|результаты? \d+ )/i;
 
@@ -36817,27 +36840,35 @@ const ADS_TOTAL_RX=/^(итого|всего|total|grand total|results? from \d+|
 function adsBuild(rows, map, opts){
   opts=opts||{};
   const ans=opts.ans||{}, heads=rows[0]||[];
-  const out={}, bad={noDate:0,noNum:0,total:0,multi:0}, seen={}, ask={}, file={spend:null,reach:null};
+  const out={}, bad={noDate:0,noNum:0,total:0,multi:0}, seen={}, ask={}, used={}, file={spend:null,reach:null};
   let from=null, to=null;
   const get=function(r,k){ const i=map[k]; return (i===undefined||i===null)?null:r[i]; };
+  const text=function(v){ return String(v==null?'':v).trim(); };
   const order=adsDateOrder(rows.slice(1).map(function(r){ return get(r,'date'); }));
   const mdy=order==='mdy'||(order==='ask'&&ans.date==='mdy');
-  if(order==='ask'&&!ans.date) ask.date={ key:'date', type:'date', sample:String(get(rows.slice(1).find(function(r){ return /\//.test(String(get(r,'date')||'')); })||[],'date')||'') };
+  /* Вопрос и данный на него ответ — рядом: ответ виден и его можно сменить. */
+  const answer=function(q){
+    const v=ans[q.key], to_=v?used:ask, o=to_[q.key]||(to_[q.key]=Object.assign({n:0,spend:0,camps:{},val:v||''},q));
+    return [v||'',o];
+  };
+  if(order==='ask') answer({ key:'date', type:'date', name:'', sample:text(get(rows.slice(1).find(function(r){ return /\//.test(text(get(r,'date'))); })||[],'date')) });
   /* Начало и конец периода в строке расходятся — это не день, а отрезок. */
   const endAt=(map.date!==undefined&&ADS_START.indexOf(adsNormHead(heads[map.date]))>=0)?_adsEndCol(heads):-1;
-  const text=function(v){ return String(v==null?'':v).trim(); };
+  const idAt=_adsColOf(heads,ADS_ID), curAt=_adsColOf(heads,ADS_CUR), curs={};
   const named=map.entity!==undefined && rows.slice(1).some(function(r){ return text(get(r,'entity')); });
   /* Вид, названный в самой шапке: колонка «Лиды» вместо «Результатов». */
   const headKind=map.results===undefined?'':adsKindOf(heads[map.results]);
+  const resCol=map.results===undefined?'':adsNormHead(heads[map.results]);
 
-  const list=[];
+  let list=[];
   for(let i=1;i<rows.length;i++){
-    const r=rows[i], nm=text(get(r,'entity')), d=adsDate(get(r,'date'),mdy);
-    const num={}; ['spend','impr','clicks','reach','results','revenue'].forEach(function(k){ num[k]=adsNum(get(r,k)); });
-    const end=endAt>=0?adsDate(r[endAt],mdy):null, multi=!!(d&&end&&end!==d);
-    const first=text(r.find(function(c){ return text(c); }));
-    /* Итог самой выгрузки в факты не идёт: он уже сложен из остальных строк. */
-    if(ADS_TOTAL_RX.test(nm)||ADS_TOTAL_RX.test(first)||(named&&!nm&&(!d||multi))){
+    const r=rows[i], nm=text(get(r,'entity')), raw=get(r,'date'), d=adsDate(raw,mdy);
+    const num={}; ['spend','impr','clicks','reach','results','revenue'].forEach(function(k){ num[k]=adsBig(get(r,k)); });
+    const end=(endAt>=0?adsDate(r[endAt],mdy):null)||(typeof raw==='number'?null:adsDateEnd(raw,mdy)), multi=!!(d&&end&&end!==d);
+    const first=text(r.find(function(c){ return text(c); })), like=ADS_TOTAL_RX.test(nm);
+    /* Итог самой выгрузки в факты не идёт: он уже сложен из остальных строк.
+       По одному названию не судим: «Итого лето» — это и кампания тоже. */
+    if((!d&&(like||ADS_TOTAL_RX.test(first)))||(multi&&like)||(named&&!nm&&(!d||multi))){
       bad.total++;
       if(num.spend!==null&&(file.spend===null||num.spend>file.spend)){ file.spend=num.spend; file.reach=num.reach; }
       if(!d) bad.noDate++;
@@ -36846,40 +36877,48 @@ function adsBuild(rows, map, opts){
     if(!d){ bad.noDate++; continue; }
     if(num.spend===null&&num.impr===null&&num.clicks===null&&num.results===null){ bad.noNum++; continue; }
     if(multi) bad.multi++;
-    list.push({nm:nm,d:d,num:num,ind:text(get(r,'kind'))});
+    if(curAt>=0&&text(r[curAt])) curs[text(r[curAt]).toUpperCase()]=1;
+    list.push({nm:nm,id:idAt>=0?text(r[idAt]):'',d:d,num:num,ind:text(get(r,'kind')),sus:like||(named&&!nm)});
   }
-  /* Строка без кампании при названных остальных — почти всегда подытог дня.
-     Проверяем арифметикой: равна сумме дня — подытог, нет — настоящий расход. */
-  if(named){
-    const day={}; list.forEach(function(x){ if(x.nm) day[x.d]=(day[x.d]||0)+(x.num.spend||0); });
-    for(let i=list.length-1;i>=0;i--){ const x=list[i];
-      if(!x.nm && x.num.spend && day[x.d] && Math.abs(day[x.d]-x.num.spend)<=Math.max(1,x.num.spend*0.001)){ bad.total++; list.splice(i,1); }
-    }
-  }
+  /* Подозрительные строки — без названия или похожие на «Итого» — проверяем
+     арифметикой: равна сумме дня или всего файла — итог, нет — настоящая. */
+  const sums=function(l){ const o={spend:0,impr:0,results:0}; l.forEach(function(x){ ['spend','impr','results'].forEach(function(k){ o[k]+=x.num[k]||0; }); }); return o; };
+  const solid=list.filter(function(x){ return !x.sus; }), whole=sums(solid);
+  const same=function(x,t){
+    const eq=function(k){ return Math.abs((x.num[k]||0)-t[k])<=Math.max(k==='spend'?0.01:0,Math.abs(t[k])*0.001); };
+    return eq('spend')&&(map.impr===undefined||x.num.impr===null||eq('impr'))&&(t.spend>0||eq('results'));
+  };
+  if(solid.length) list=list.filter(function(x){
+    if(!x.sus) return true;
+    const day=solid.filter(function(y){ return y.d===x.d; });
+    if((day.length&&same(x,sums(day)))||same(x,whole)){ bad.total++; return false; }
+    return true;
+  });
   /* Пустой индикатор бывает в дни без результатов. Если у кампании он всюду
      один — это он и есть. */
   const only={};
   list.forEach(function(x){ if(x.ind){ if(only[x.nm]===undefined) only[x.nm]=x.ind; else if(only[x.nm]!==x.ind) only[x.nm]=null; } });
+  const anyRes=list.some(function(x){ return x.num.results||x.ind; });
   const kindOf=function(x){
-    const has=!!x.num.results, ind=x.ind||only[x.nm]||'';
+    const has=!!x.num.results, ind=x.ind||only[x.nm]||'', nm=x.nm||'Без названия';
     if(ind){
-      const key='ind:'+ind.toLowerCase(), k=ans[key]||adsKindOf(ind);
-      if(k) return k;
-      if(has){ const q=ask[key]||(ask[key]={key:key,type:'ind',name:ind,n:0,camps:{}}); q.n+=x.num.results; q.camps[x.nm||'Без названия']=1; }
+      const known=adsKindOf(ind); if(known) return known;
+      if(has||x.num.spend){ const a=answer({key:'ind:'+ind.toLowerCase(),type:'ind',name:ind}); a[1].n+=x.num.results||0; a[1].camps[nm]=1; return a[0]; }
       return '';
     }
     if(headKind) return headKind;
-    const key='camp:'+(x.nm||'—');
-    if(ans[key]) return ans[key];
-    if(has){ const q=ask[key]||(ask[key]={key:key,type:'camp',name:x.nm||'Без названия',n:0}); q.n+=x.num.results; }
+    /* Расход без цели тоже требует ответа. Иначе он молча выпадает из цены
+       заявки, и она выглядит дешевле, чем есть. */
+    if(has||(anyRes&&x.num.spend)){ const a=answer({key:'camp:'+resCol+':'+(x.nm||'—'),type:'camp',name:nm}); a[1].n+=x.num.results||0; a[1].spend+=x.num.spend||0; return a[0]; }
     return '';
   };
   list.forEach(function(x){
-    const nm=x.nm||'— без разбивки —', num=x.num;
+    const nm=x.nm||'— без разбивки —', id=x.id||nm, num=x.num;
     let kind=kindOf(x), res=num.results;
     if(kind==='skip'){ kind=''; res=null; }
-    const key=JSON.stringify([nm,x.d,kind]);
-    const o=out[key]||(out[key]={ entity_key:nm, entity_name:nm, date:x.d, result_type:kind,
+    if(!kind&&!res) res=null;
+    const key=JSON.stringify([id,x.d,kind]);
+    const o=out[key]||(out[key]={ entity_key:id, entity_name:nm, date:x.d, result_type:kind,
       spend:0, impressions:0, clicks:0, reach:null, results:null, revenue:null, _n:0 });
     o._n++;
     o.spend      += num.spend||0;
@@ -36891,12 +36930,15 @@ function adsBuild(rows, map, opts){
     if(num.revenue!==null) o.revenue=(o.revenue||0)+num.revenue;
     if(!from||x.d<from) from=x.d;
     if(!to||x.d>to) to=x.d;
-    seen[nm]=1;
+    seen[id]=1;
   });
   const facts=Object.keys(out).map(function(k){ const o=out[k]; delete o._n; return o; })
     .sort(function(a,b){ return a.date<b.date?-1:(a.date>b.date?1:(a.entity_name<b.entity_name?-1:1)); });
-  return { facts, from, to, bad, entities:Object.keys(seen).length, ask:Object.keys(ask).map(function(k){ return ask[k]; }),
-    file:file, cur:map.spend===undefined?null:adsCurOf(heads[map.spend]) };
+  const vals=function(o){ return Object.keys(o).map(function(k){ return o[k]; }); };
+  const cl=Object.keys(curs), hc=map.spend===undefined?null:adsCurOf(heads[map.spend]);
+  if(hc&&cl.indexOf(hc)<0&&cl.length) cl.push(hc);
+  return { facts, from, to, bad, entities:Object.keys(seen).length, ask:vals(ask), used:vals(used),
+    file:file, cur:cl.length===1?cl[0]:cl.length?null:hc, curs:cl };
 }
 
 /* Производные считаем при показе, а не при записи: они выводятся из
@@ -36939,8 +36981,10 @@ function adsTotals(facts){
   if(facts&&facts.length===1&&facts[0].reach!=null) t.reach=Number(facts[0].reach);
   if(t.kinds.reach&&(t.kinds.reach.n>1||Object.keys(t.days).length>1)) t.kinds.reach.results=null;
   const with_=Object.keys(t.kinds).filter(function(k){ return t.kinds[k].results!=null; });
-  t.kindList=with_.sort(function(a,b){ return t.kinds[b].spend-t.kinds[a].spend; });
+  t.kindList=with_.filter(Boolean).sort(function(a,b){ return t.kinds[b].spend-t.kinds[a].spend; });
   t.mixed=with_.length>1;
+  /* Расход, за которым не стоит ни одной цели: показываем отдельно, а не прячем. */
+  t.noGoal=t.kindList.length&&t.kinds['']?t.kinds[''].spend:0;
   if(with_.length===1) t.results=t.kinds[with_[0]].results;
   t.dayCount=Object.keys(t.days).length;
   return t;
@@ -36958,7 +37002,9 @@ function adsP(){ return PROJECTS[pdIdx]; }
 function adsAccs(p){ return (p&&p._ads&&p._ads.accounts)||[]; }
 function adsFactsOf(p){ return (p&&p._ads&&p._ads.facts)||[]; }
 function adsCur(p){ const a=adsAccs(p).find(function(x){return x.id===ADS_ST.acc;}); return a||adsAccs(p)[0]||null; }
-function _adsM(v,cur){ const s=_mkF(v,0); return s===MK_DASH?s:(s+' '+(!cur||cur==='UZS'?'сум':cur)); }
+/* Сумы — целыми, доллары — с центами: «Цена переписки 0 USD» — это неправда. */
+function _adsWhole(cur){ return !cur||/^(сум|UZS|RUB|KZT|KGS)$/.test(cur); }
+function _adsM(v,cur){ const s=_mkF(v,_adsWhole(cur)?0:2); return s===MK_DASH?s:(s+' '+(!cur||cur==='UZS'?'сум':cur)); }
 function _adsN(v,d){ return _mkF(v,d===undefined?0:d); }
 
 /* Период: по умолчанию весь, что есть. Даты — строки «ГГГГ-ММ-ДД», так их
@@ -36970,7 +37016,9 @@ function adsRange(p){
   f.forEach(function(x){ if(x.date<lo)lo=x.date; if(x.date>hi)hi=x.date; });
   const from=ADS_ST.from||lo, to=ADS_ST.to||hi;
   /* Охват за период берём из загрузки, и только когда показан ровно её период. */
-  const im=((p._ads&&p._ads.imports)||[]).find(function(x){ return x.reach_period!=null && (!ADS_ST.acc||x.account_id===ADS_ST.acc) && x.date_from===from && x.date_to===to; });
+  /* Смотрим только последнюю загрузку, задевшую эти дни: более ранняя уже заменена. */
+  let im=((p._ads&&p._ads.imports)||[]).find(function(x){ return (!ADS_ST.acc||x.account_id===ADS_ST.acc) && x.date_from<=to && x.date_to>=from; });
+  if(im&&(im.reach_period==null||im.date_from!==from||im.date_to!==to)) im=null;
   return { from:from, to:to, lo:lo, hi:hi, reach:im?Number(im.reach_period):null,
     facts:f.filter(function(x){ return x.date>=from && x.date<=to; }) };
 }
@@ -37024,6 +37072,7 @@ function adsTabHTML(p){
             w&&w.results!=null?adsDelta(o.results,w.results):null)
             +(cost===null?'':tile((ADS_KINDS[k]||{}).one||'Цена результата', _adsM(cost,c), 'расход на эту цель ÷ количество', was?adsDelta(cost,was):null, true));
         }).join(''):tile('Результаты', MK_DASH, 'в выгрузке их нет', null))
+      +(t.noGoal?tile('Расход без цели', _adsM(t.noGoal,c), 'в цену результатов выше не входит', null):'')
       +(R.reach!=null?tile('Охват', _adsN(R.reach), 'людей за весь период', null):'')
       +tile('Клики', _adsN(t.clicks), 'CPC '+(m.cpc===null?MK_DASH:_adsM(m.cpc,c))+' · CTR '+(m.ctr===null?MK_DASH:_adsN(m.ctr,2)+' %'),
             pt?adsDelta(t.clicks,pt.clicks):null)
@@ -37113,7 +37162,7 @@ function _adsChart(facts,c){
 }
 
 function _adsTable(facts,c,prevFacts){
-  const group=function(l){ const g={}; (l||[]).forEach(function(f){ (g[f.entity_name]||(g[f.entity_name]=[])).push(f); });
+  const nm={}, group=function(l){ const g={}; (l||[]).forEach(function(f){ (g[f.entity_key||f.entity_name]||(g[f.entity_key||f.entity_name]=[])).push(f); nm[f.entity_key||f.entity_name]=f.entity_name; });
     Object.keys(g).forEach(function(n){ g[n]=adsTotals(g[n]); }); return g; };
   const by=group(facts), pby=group(prevFacts);
   const names=Object.keys(by).sort(function(a,b){ return by[b].spend-by[a].spend; });
@@ -37133,7 +37182,7 @@ function _adsTable(facts,c,prevFacts){
   return '<div class="ads-block">'
     +'<div class="ads-block-h">По кампаниям</div>'
     +'<div class="ads-r ads-r-hd"><span>Кампания</span><span>Расход</span><span>Показы</span><span>Клики</span><span>CTR</span><span>Результаты</span><span>Цена результата</span></div>'
-    +names.map(function(n){ return '<div class="ads-r"><span class="ads-r-n">'+_ddH(n)+'</span>'+cells(by[n],pby[n])+'</div>'; }).join('')
+    +names.map(function(n){ return '<div class="ads-r"><span class="ads-r-n">'+_ddH(nm[n])+'</span>'+cells(by[n],pby[n])+'</div>'; }).join('')
     +'<div class="ads-r ads-r-ft"><span>Итого</span>'+cells(total,null)+'</div>'
     +(total.kindList.length?'':'<div class="ads-note">Результатов в выгрузке нет, поэтому и цены результата здесь нет. Это не ноль, а отсутствие данных: включите в кабинете столбцы «Результаты» и «Индикатор результата» и загрузите выгрузку ещё раз.</div>')
   +'</div>';
@@ -37209,11 +37258,12 @@ function _adsImpStep(){
       +'<span>'+_ddH(f.t)+(f.req?' <i>обязательно</i>':'')+'</span>'
       +'<select class="ads-in" onchange="adsMapSet(\''+f.k+'\',this.value)">'+opts(f.k)+'</select></div>';
   }).join('');
+  if(!ADS_IMP.dest) ADS_IMP.dest=(adsAccs(adsP())[0]||{id:'new'}).id;   // от кабинета зависят запомненные ответы
   const b=adsBuild(ADS_IMP.rows,ADS_IMP.map,{ans:adsAnswers()});
   ADS_IMP.build=b;
-  if(b.cur) ADS_IMP.cur=b.cur;
-  if(!ADS_IMP.reach && b.file.reach) ADS_IMP.reach=String(b.file.reach);
-  const t=adsTotals(b.facts), total=ADS_IMP.rows.length-1, c=ADS_IMP.cur||'UZS';
+  /* Охват из итоговой строки подставляем, пока человек не вписал свой. */
+  if(!ADS_IMP.reachUser) ADS_IMP.reach=b.file.reach?String(b.file.reach):'';
+  const t=adsTotals(b.facts), total=ADS_IMP.rows.length-1, c=adsImpCur();
   const cell=function(k){ return _adsPrevCell(adsKindName(k),_adsN(t.kinds[k].results)); };
   const unused=adsUnused(heads,ADS_IMP.map);
   /* Когда грузить нечего, причина не должна лежать в самом низу под
@@ -37239,53 +37289,62 @@ function _adsImpStep(){
     +(b.facts.length?_adsCheckHTML(b,t,c):'');
   _adsImpFoot();
 }
+/* Валюта: из файла, иначе из выбранного кабинета, иначе — что указал человек. */
+function adsImpCur(){
+  const b=ADS_IMP.build, a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
+  return (b&&b.cur)||(a&&(a.currency==='сум'?'UZS':a.currency))||ADS_IMP.cur||'';
+}
 /* Ответы: сначала то, что человек уже объяснял про этот кабинет, поверх — сказанное сейчас. */
 function adsAnswers(){
   const a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
   return Object.assign({},(a&&a.kind_map)||{},ADS_IMP.ans||{});
 }
 function _adsAskHTML(b){
-  if(!b.ask.length) return '';
-  const kinds=Object.keys(ADS_KINDS);
-  const row=function(q,i){
+  const all=b.ask.concat(b.used);
+  if(!all.length) return '';
+  const row=function(q){
     let t,s,opts;
     if(q.type==='date'){ t='Дата «'+q.sample+'»: где день, а где месяц?'; s='По файлу этого не понять, а от ответа зависит весь график.';
       opts=[['dmy','Сначала день'],['mdy','Сначала месяц']]; }
     else{
-      opts=kinds.map(function(k){ return [k,ADS_KINDS[k].t]; });
+      opts=Object.keys(ADS_KINDS).map(function(k){ return [k,ADS_KINDS[k].t]; });
       if(q.type==='ind'){ t='Что такое «'+q.name+'»?'; s='Встретилось '+_adsN(q.n)+' раз. Кампании: '+Object.keys(q.camps).slice(0,3).join(', ')+'.'; }
-      else{ t='Что считать результатом у «'+q.name+'»?'; s='Результатов: '+_adsN(q.n)+'. В файле не сказано, чего именно.'; }
+      else{ t='Какая цель у «'+q.name+'»?'; s=q.n?'Результатов: '+_adsN(q.n)+'. В файле не сказано, чего именно.':'Расход '+_adsM(q.spend,adsImpCur())+', результатов нет. Без цели он не попадёт в цену заявки.'; }
     }
-    return '<div class="ads-map-r is-bad"><span>'+_ddH(t)+'<small>'+_ddH(s)+'</small></span>'
-      +'<select class="ads-in" onchange="adsAnswer('+i+',this.value)"><option value="">Выберите</option>'
-      +opts.map(function(o){ return '<option value="'+o[0]+'">'+_ddH(o[1])+'</option>'; }).join('')+'</select></div>';
+    return '<div class="ads-map-r'+(q.val?'':' is-bad')+'"><span>'+_ddH(t)+'<small>'+_ddH(s)+'</small></span>'
+      +'<select class="ads-in" data-q="'+_ddA(q.key)+'" onchange="adsAnswer(this.dataset.q,this.value)">'+(q.val?'':'<option value="">Выберите</option>')
+      +opts.map(function(o){ return '<option value="'+o[0]+'"'+(q.val===o[0]?' selected':'')+'>'+_ddH(o[1])+'</option>'; }).join('')+'</select></div>';
   };
-  return '<div class="ads-ask"><div class="ads-prev-h">Нужен ваш ответ</div>'+b.ask.map(row).join('')
-    +(b.ask.filter(function(q){ return q.type==='camp'; }).length>1?'<button class="btn-ghost" onclick="adsAnswerAll()">Первый ответ для всех кампаний</button>':'')
-    +'<div class="ads-hint">Ответ запомню для этого кабинета.'+(b.ask.some(function(q){ return q.type==='camp'; })?' Если добавить в выгрузку столбец «Индикатор результата», спрашивать не придётся.':'')+'</div></div>';
+  const k=ADS_IMP.lastKind, rest=b.ask.filter(function(q){ return q.type==='camp'; }).length;
+  return '<div class="ads-ask'+(b.ask.length?'':' is-done')+'"><div class="ads-prev-h">'+(b.ask.length?'Нужен ваш ответ':'Ваши ответы')+'</div>'+all.map(row).join('')
+    +(k&&rest?'<button class="btn-ghost" onclick="adsAnswerAll()">Остальным кампаниям тоже: '+_ddH(adsKindName(k))+'</button>':'')
+    +'<div class="ads-hint">Ответы о целях запомню для этого кабинета, при следующей загрузке их можно сменить здесь же.'+(all.some(function(q){ return q.type==='camp'; })?' Если добавить в выгрузку столбец «Индикатор результата», вопросов будет меньше.':'')+'</div></div>';
 }
-function adsAnswer(i,v){
-  const q=ADS_IMP&&ADS_IMP.build&&ADS_IMP.build.ask[i]; if(!q||!v) return;
-  ADS_IMP.ans[q.key]=v; if(q.type==='camp') ADS_IMP.lastKind=v; ADS_IMP.askAll=ADS_IMP.build.ask.filter(function(x){ return x.type==='camp'; }).map(function(x){ return x.key; });
+/* Обработчик берёт ключ, а не номер: номера сдвигаются после каждого ответа. */
+function adsAnswer(key,v){
+  const b=ADS_IMP&&ADS_IMP.build; if(!b||!v) return;
+  const q=b.ask.concat(b.used).find(function(x){ return x.key===key; }); if(!q) return;
+  ADS_IMP.ans[key]=v; if(q.type==='camp') ADS_IMP.lastKind=v;
   _adsImpStep();
 }
 function adsAnswerAll(){
-  if(!ADS_IMP) return;
-  if(!ADS_IMP.lastKind){ toast('Сначала ответьте про одну кампанию'); return; }
+  if(!ADS_IMP||!ADS_IMP.lastKind) return;
   ADS_IMP.build.ask.forEach(function(q){ if(q.type==='camp') ADS_IMP.ans[q.key]=ADS_IMP.lastKind; });
   _adsImpStep();
 }
 /* ── Сверка ── Человек вписывает расход из рекламного кабинета. Это
    единственная проверка, которую не пройдёт ни неполный файл, ни задвоенный
    итог, ни неверно понятое число. Без неё загрузить нельзя. */
-function _adsTol(sum,cur){ const u=/^(UZS|RUB|KZT|KGS)$/.test(cur||'UZS')?1:0.05; return Math.max(u,Math.abs(sum)*0.001); }
+function _adsTol(sum,cur){ const u=cur&&_adsWhole(cur)?1:0.05; return Math.max(u,Math.abs(sum)*0.001); }
 function adsCheck(){
   const b=ADS_IMP&&ADS_IMP.build; if(!b||!b.facts.length) return {ok:false,why:'Загружать нечего',tone:''};
-  const t=adsTotals(b.facts), c=ADS_IMP.cur||'UZS', a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
-  const m=ADS_IMP.map, cab=adsNum(ADS_IMP.cab);
+  const t=adsTotals(b.facts), c=adsImpCur(), a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
+  const m=ADS_IMP.map, cab=adsBig(ADS_IMP.cab);
   if(m.date===undefined||m.spend===undefined) return {ok:false,why:'Выберите колонки с датой и расходом'};
   if(b.bad.multi) return {ok:false,why:'Нужна разбивка по дням'};
   if(b.ask.length) return {ok:false,why:b.ask.length===1?'Остался один вопрос':'Осталось вопросов: '+b.ask.length};
+  if(b.curs.length>1) return {ok:false,bad:1,why:'В файле разные валюты: '+b.curs.join(', ')+'. Выгрузите кабинеты по отдельности'};
+  if(!c) return {ok:false,why:'Выберите валюту: в файле она не указана'};
   if(a&&b.cur&&a.currency&&a.currency!=='сум'&&a.currency!==b.cur) return {ok:false,why:'Валюта файла '+b.cur+', а у кабинета '+a.currency+'. Выберите другой кабинет',bad:1};
   if(b.file.spend!==null&&Math.abs(b.file.spend-t.spend)>_adsTol(t.spend,c)) return {ok:false,bad:1,why:'Итог самого файла '+_adsM(b.file.spend,c)+', а сумма строк '+_adsM(t.spend,c)+'. Файл неполный или выгружен с фильтром'};
   if(cab===null) return {ok:false,why:'Впишите расход из рекламного кабинета'};
@@ -37297,11 +37356,12 @@ function _adsCheckHTML(b,t,c){
   const a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
   const old=a?adsFactsOf(adsP()).filter(function(f){ return f.account_id===a.id&&f.date>=b.from&&f.date<=b.to; }):[];
   return '<div class="ads-check"><div class="ads-prev-h">Сверка с рекламным кабинетом</div><div class="ads-dest">'
-    +'<div class="fld"><label for="ads-cab">Расход в кабинете за '+_ddH(_adsD(b.from)+' — '+_adsD(b.to))+', '+_ddH(c)+'</label>'
+    +'<div class="fld"><label for="ads-cab">Расход в кабинете за '+_ddH(_adsD(b.from)+' — '+_adsD(b.to))+(c?', '+_ddH(c==='UZS'?'сум':c):'')+'</label>'
       +'<input id="ads-cab" inputmode="decimal" autocomplete="off" value="'+_ddA(ADS_IMP.cab||'')+'" oninput="ADS_IMP.cab=this.value;_adsImpFoot()"></div>'
     +'<div class="fld"><label for="ads-reach">Охват за эти даты, если нужен в отчёте</label>'
-      +'<input id="ads-reach" inputmode="numeric" autocomplete="off" value="'+_ddA(ADS_IMP.reach||'')+'" oninput="ADS_IMP.reach=this.value"></div></div>'
+      +'<input id="ads-reach" inputmode="numeric" autocomplete="off" value="'+_ddA(ADS_IMP.reach||'')+'" oninput="ADS_IMP.reach=this.value;ADS_IMP.reachUser=1"></div></div>'
     +'<div class="ads-hint">В файле расход '+_ddH(_adsM(t.spend,c))+'. Охват по дням складывать нельзя: это одни и те же люди.</div>'
+    +(b.cur?'':'<div class="ads-hint is-warn">Валюта в файле не указана. Считаю, что это '+_ddH(c==='UZS'?'сумы':c||'…')+'. Проверьте.</div>')
     +(old.length?'<div class="ads-hint is-warn">За эти даты уже загружено '+_ddH(_adsM(adsTotals(old).spend,c))+'. Новый файл заменит эти дни целиком.</div>':'')
     +'<div class="ads-verdict" id="ads-verdict" role="status"></div></div>';
 }
@@ -37332,6 +37392,8 @@ function _adsSkipNote(b,total,top){
 function adsMapSet(k,v){
   if(!ADS_IMP) return;
   if(v==='') delete ADS_IMP.map[k]; else ADS_IMP.map[k]=parseInt(v,10);
+  /* Ответы были про другую колонку — к новой они не относятся. */
+  if(k==='results'||k==='kind'||k==='entity'||k==='date'){ ADS_IMP.ans={}; ADS_IMP.lastKind=null; }
   _adsImpStep();
 }
 
@@ -37344,14 +37406,15 @@ function _adsDest(){
   ADS_IMP.dest=sel;
   const opts=accs.map(function(a){ return '<option value="'+_ddA(a.id)+'"'+(sel===a.id?' selected':'')+'>'+_ddH(a.name)+' · '+_ddH(adsProvName(a.provider))+'</option>'; }).join('')
     +'<option value="new"'+(sel==='new'?' selected':'')+'>+ новый кабинет</option>';
-  let h='<div class="ads-dest"><div class="fld"><label>Куда загрузить</label><select class="ads-in" onchange="ADS_IMP.dest=this.value;_adsImpStep()">'+opts+'</select></div>';
+  let h='<div class="ads-dest"><div class="fld"><label>Куда загрузить</label><select class="ads-in" onchange="ADS_IMP.dest=this.value;ADS_IMP.ans={};ADS_IMP.lastKind=null;_adsImpStep()">'+opts+'</select></div>';
   if(sel==='new'){
     const provs=[['meta','Meta'],['google','Google Ads'],['yandex','Яндекс.Директ'],['tiktok','TikTok'],['telegram','Telegram Ads'],['manual','Другое']];
     h+='<div class="fld"><label>Площадка</label><select class="ads-in" onchange="ADS_IMP.prov=this.value">'
       +provs.map(function(x){ return '<option value="'+x[0]+'"'+((ADS_IMP.prov||'meta')===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select></div>'
       +'<div class="fld"><label>Название</label><input id="ads-acc-name" value="'+_ddA(ADS_IMP.name||'')+'" placeholder="напр. Meta · Qushbegi" oninput="ADS_IMP.name=this.value"></div>'
-      +'<div class="fld"><label>Валюта</label><select class="ads-in" onchange="ADS_IMP.cur=this.value">'
-      +['UZS','USD','RUB','EUR'].map(function(c){ return '<option'+((ADS_IMP.cur||'UZS')===c?' selected':'')+'>'+c+'</option>'; }).join('')+'</select></div>';
+      +'<div class="fld"><label>Валюта</label><select class="ads-in" onchange="ADS_IMP.cur=this.value;_adsImpStep()"'+(ADS_IMP.build&&ADS_IMP.build.cur?' disabled':'')+'>'
+      +(adsImpCur()?'':'<option value="">Выберите</option>')
+      +['UZS','USD','RUB','EUR'].concat(ADS_IMP.build&&ADS_IMP.build.cur?[ADS_IMP.build.cur]:[]).filter(function(c,i,l){ return l.indexOf(c)===i; }).map(function(c){ return '<option value="'+_ddA(c)+'"'+(adsImpCur()===c?' selected':'')+'>'+_ddH(c)+'</option>'; }).join('')+'</select></div>';
   }
   return h+'</div>';
 }
@@ -37370,14 +37433,17 @@ async function adsImportSave(){
         spend:cents(f.spend), impressions:Math.round(f.impressions), clicks:Math.round(f.clicks),
         reach:f.reach===null?null:Math.round(f.reach), results:f.results, revenue:f.revenue };
     });
-    const isNew=!imp.dest||imp.dest==='new', prov=imp.prov||'meta', reach=adsNum(imp.reach);
+    const isNew=!imp.dest||imp.dest==='new', prov=imp.prov||'meta', reach=adsBig(imp.reach);
+    /* Номер нового кабинета даём сами: повтор после обрыва связи попадёт в тот же, а не заведёт второй. */
+    if(isNew&&!imp.newId) imp.newId=crypto.randomUUID();
+    const km={}; b.used.forEach(function(q){ if(q.type!=='date') km[q.key]=q.val; });
     /* Одним вызовом: сервер сам заменяет период и сверяет суммы. Либо записано всё, либо ничего. */
     const r=await window.SB.rpc('ads_import_save',{
-      p_account:isNew?null:imp.dest,
-      p_new:isNew?{ project_id:p.id, provider:prov, name:(imp.name||'').trim()||(adsProvName(prov)+' · '+p.name), currency:imp.cur||'UZS' }:null,
+      p_account:isNew?imp.newId:imp.dest,
+      p_new:isNew?{ project_id:p.id, provider:prov, name:(imp.name||'').trim()||(adsProvName(prov)+' · '+p.name), currency:adsImpCur() }:null,
       p_rows:rows,
-      p_meta:{ file:imp.file, rows_total:imp.rows.length-1, from:b.from, to:b.to, mapping:imp.map, kind_map:imp.ans||{},
-        spend_file:cents(rows.reduce(function(n,x){ return n+x.spend; },0)), spend_cabinet:adsNum(imp.cab),
+      p_meta:{ file:imp.file, rows_total:imp.rows.length-1, from:b.from, to:b.to, mapping:imp.map, kind_map:km,
+        spend_file:cents(rows.reduce(function(n,x){ return n+x.spend; },0)), spend_cabinet:adsBig(imp.cab),
         reach_period:reach===null?null:Math.round(reach) }
     });
     if(r.error) throw r.error;
@@ -37391,7 +37457,8 @@ async function adsImportSave(){
     imp.busy=0;
     if(btn){ btn.disabled=false; btn.textContent='Загрузить'; }
     const m=String((e&&e.message)||e);
-    toast(/ADS_DENIED|row-level security/.test(m)?'Нет права менять рекламу этого проекта':/ADS_CABINET|ADS_TOTAL/.test(m)?'Суммы не сошлись, ничего не записано':'Не удалось загрузить, ничего не записано: '+m);
+    toast(/ADS_DENIED|row-level security/.test(m)?'Нет права менять рекламу этого проекта':/ADS_CABINET|ADS_TOTAL/.test(m)?'Суммы не сошлись, ничего не записано':e&&e.code?'Не удалось загрузить, ничего не записано: '+m
+      :'Связь оборвалась, не знаю, записалось ли. Нажмите «Загрузить» ещё раз: дублей не будет');
   }
 }
 
