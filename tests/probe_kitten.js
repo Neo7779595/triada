@@ -76,7 +76,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('срочное по порядку: своя t4, своя t6, отключённый Google и только потом чужая просрочка t5', OR.l.filter(i => /^(due:t4|due:t6|gi:google|over:t5)$/.test(i)).join() === 'due:t4,due:t6,gi:google,over:t5', OR.l);
   ok('без ответственного — «Ответственного нет», двое — «Ответственные: Мираншах, Стажёр»', /Ответственного нет\.$/.test(OR.none[0]) && /Ответственные: Мираншах, Стажёр\.$/.test(OR.two[0]), OR);
   ok('просроченная чужая задача на проверке 3 дня — одна новость, «ждёт проверки»', OR.rev.length === 1 && /^rev:t5 Ждёт проверки уже 3 дня/.test(OR.rev[0]), OR.rev);
-  await p.evaluate(() => { __S.level = 3; KT.home(); });
+  await p.evaluate(() => { __S.level = 3; KT.told('sum'); KT.home(); });
   await p.evaluate(() => { window.__sc = document.getElementById('content-ag').scrollTop; });
   await p.waitForFunction(() => document.querySelector('.kt-peek.in'), null, { timeout: 12000 }).catch(() => {});
   let k = await peek(p);
