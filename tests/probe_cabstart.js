@@ -79,10 +79,10 @@ const { NOW, OP_FAKE } = require('./op_fake');
     return { to, want: CAB_INTRO.want }; });
   ok('вход в кабинет агентства — сразу «Планёрка», и она ждёт стартовую анимацию', NV.to === 'planner' && NV.want === 'planner', NV);
   const LD = await page.evaluate(() => { OP.loaded = false; OP.loading = new Promise(() => {}); renderPlanner(); const h = document.getElementById('content-ag');
-    return { emb: !!h.querySelector('.bootld-emb'), mark: (h.querySelector('.bootld-mark') || {}).textContent, dots: h.querySelectorAll('.bootld-ti .c').length,
-      t: (h.querySelector('.bootld-t') || {}).textContent, run: !!h.querySelector('.bootld-bar-run > i'), anim: h.querySelector('.bootld-bar-run > i') && getComputedStyle(h.querySelector('.bootld-bar-run > i')).animationName }; });
-  ok('пока «Планёрка» грузится — та же заставка, что у платформы: DETROYD, три прыгающие точки, «Загружаем Планёрку…», бегущая полоса',
-    LD.emb && LD.mark === 'DETROYD' && LD.dots === 3 && LD.t === 'Загружаем Планёрку…' && LD.run && LD.anim === 'bootRun', LD);
+    const e = h.querySelector('.bootld-emb'); return { emb: !!e, mark: e && e.querySelector('.bootld-mark').getBoundingClientRect().width > 100, dots: h.querySelectorAll('.bootld-ti span').length,
+      t: e && e.textContent.trim(), label: e && e.getAttribute('aria-label'), anim: e && e.getAnimations({ subtree: true }).filter(a => a.animationName === 'bootJump').length }; });
+  ok('пока «Планёрка» грузится — та же заставка, что у платформы: DETROYD и три прыгающие точки, без строк',
+    LD.emb && LD.mark && LD.dots === 3 && LD.t === '' && LD.label === 'Загружаем Планёрку…' && LD.anim === 3, LD);
   await page.evaluate(() => { OP.loading = null; return opLoad(true).then(opPaint); }); await page.waitForTimeout(250);
   const PI = await page.evaluate(() => { const w = document.querySelector('#content-ag .op-wrap'), A = __intro(w);
     return { intro: w.classList.contains('cab-in'), n: A.length, lanes: A.filter(a => a.effect.target.classList.contains('op-lane')).length, want: CAB_INTRO.want, loader: !!document.querySelector('#content-ag .bootld-emb') }; });
