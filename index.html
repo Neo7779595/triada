@@ -13363,15 +13363,29 @@ body.ag-cl .utc-pop{background:#17203a}
 .utc-pop button{display:block;width:100%;min-height:40px;padding:0 13px;border:0;border-radius:10px;background:none;font:500 14px var(--font);text-align:left;color:var(--txt);cursor:pointer}
 .utc-pop button:hover,.utc-pop button:focus-visible{outline:0;background:rgb(var(--fg-rgb) / calc(.08 * var(--fg-k)))}
 .utc-pop .bad{color:var(--neg)}
-#ov-pd2 .modal.utk{max-width:480px}
+/* «Сохранить» видно всегда: прокручивается середина окна */
+#ov-pd2 .modal.utk{max-width:520px;display:flex;flex-direction:column;max-height:calc(100dvh - 96px)}
+#ov-pd2 .utk .modal-b{display:block;flex:1;min-height:0;overflow-y:auto}
+#ov-pd2 .utk :is(.modal-h,.modal-f){flex:none}
+@media(max-width:560px){#ov-pd2 .modal.utk{max-height:calc(100dvh - 40px)}}
 .utk-t{display:flex;align-items:center;gap:16px}
 .utk-t .utc-av{width:68px;height:68px;border-radius:20px}
 .utk-t .utc-av svg{width:33px;height:33px}
 .utk-f{flex:1;min-width:0;font-size:13px;color:var(--txt-2)}
 .utk-f .ads-in{display:block;width:100%;box-sizing:border-box;margin-top:6px}
-.utk-l{margin:20px 0 9px;font-size:13px;font-weight:600;color:var(--txt-2)}
+.utk-l{margin:18px 0 9px;font-size:13px;font-weight:600;color:var(--txt-2)}
+#utk-mn{margin-left:6px;font-weight:500;opacity:.8}
+.utk-m{display:flex;flex-direction:column;gap:4px;max-height:206px;overflow-y:auto;overscroll-behavior:contain}
+.utk-m p{margin:0;font-size:13.5px;color:var(--txt-2)}
+.utk-m button{display:flex;align-items:center;gap:11px;flex:none;width:100%;min-height:42px;padding:7px 13px 7px 11px;border:1px solid transparent;border-radius:12px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)));font:500 14px/1.3 var(--font);text-align:left;color:var(--txt);cursor:pointer}
+.utk-m button:hover{background:rgb(var(--fg-rgb) / calc(.09 * var(--fg-k)))}
+.utk-m button[aria-pressed="true"]{border-color:rgb(var(--uc) / .7);background:rgb(var(--uc) / .16)}
+.utk-m i{flex:none;display:grid;place-items:center;width:20px;height:20px;border:1.5px solid var(--line-2);border-radius:7px;font:700 12px/1 var(--font);color:#0b1220}
+.utk-m [aria-pressed="true"] i{border-color:transparent;background:rgb(var(--uc))}
+.utk-m span{flex:1;min-width:0;overflow-wrap:anywhere}
+.utk-m b{flex:none;max-width:55%;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;color:var(--txt-2)}
 .utk-i{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-.utk-i button{display:grid;place-items:center;height:48px;padding:0;border:1px solid var(--line);border-radius:14px;background:none;color:var(--txt-2);cursor:pointer}
+.utk-i button{display:grid;place-items:center;height:44px;padding:0;border:1px solid var(--line);border-radius:14px;background:none;color:var(--txt-2);cursor:pointer}
 .utk-i button:hover{color:var(--txt);border-color:var(--line-2)}
 .utk-i button[aria-pressed="true"]{color:var(--txt);border-color:rgb(var(--uc));background:rgb(var(--uc) / .2)}
 .utk-i svg{width:22px;height:22px}
@@ -13379,7 +13393,11 @@ body.ag-cl .utc-pop{background:#17203a}
 .utk-c button{width:36px;height:36px;padding:0;border:0;border-radius:50%;background:rgb(var(--uc));cursor:pointer}
 .utk-c button[aria-pressed="true"]{outline:2px solid var(--txt);outline-offset:3px}
 .utk :is(.utk-i,.utk-c) button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.utk-p{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.utk-m button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.utk-lr{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.utk-p{display:flex;gap:8px}
+.utk-p .btn-ghost{min-height:36px;padding:0 13px;display:inline-flex;align-items:center;font-size:13px}
+.utk-p [hidden]{display:none}
 .utk-p label{cursor:pointer}
 @media(max-width:560px){.utl-h{flex-wrap:wrap}.utl-b{width:100%;margin:0}.utl-b button{flex:1;justify-content:center;text-align:center}}
 @media(prefers-reduced-motion:reduce){.utc{transition:none}.utc:hover{transform:none}}
@@ -38485,7 +38503,7 @@ async function utList(p){
   try{ const r=await window.SB.from('project_tables').select('id,title,file_name,rows_total,updated_at,look:state->look,card:state->card').eq('project_id',p.id).order('updated_at',{ascending:false}).limit(100); if(r.error) throw r.error; st.rows=r.data||[]; }
   catch(e){ st=_utNoTable(e)?{rows:[],off:1}:{rows:(p._uts&&p._uts.rows)||[],err:1}; }
   const rr=await rp; st.sent=!rr.error?(rr.data||[]):(p._uts&&p._uts.sent)||[]; st.sentErr=!!rr.error;
-  p._uts=st; if(adsP()===p) adsRerender();
+  p._uts=st; if(adsP()===p) adsRerender(); _utCardsFill(p);
 }
 /* ── Карточки отчётов: имя, значок, главные цифры ──
    Значок и цвет человек выбирает сам; не выбрал — подбираем по названию и колонкам. Своя картинка сжимается до
@@ -38514,20 +38532,34 @@ function _utLook(r){ const l=r.look&&typeof r.look==='object'?r.look:{}, a=_utAu
 function _utAva(l){ return '<span class="utc-av" data-c="'+l.c+'">'+(l.img?'<img src="'+l.img+'" alt="">':_utI(UT_IC[l.ic][1]))+'</span>'; }
 /* «Контент_план (1).xlsx» → «Контент план» */
 function _utName(f){ const n=String(f||'').replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/\s*\(\d{1,2}\)$/,'').replace(/\s+/g,' ').trim(); return n.slice(0,200)||'Таблица'; }
-function _utCardOf(){
-  const T=UT.T; if(UT.cT===T&&UT.cV) return UT.cV; const M=T.metrics.filter(function(c){ return !utLocked(c); }).slice(0,2), v={ ic:_utAuto([UT.title].concat(T.cols.map(function(c){ return c.h; })).join(' '))[0], k:[], s:[] };
-  M.forEach(function(c){ const x=_utVal(c,utAgg(T.rows,c)); if(x&&x!=='—') v.k.push([String(c.h).slice(0,60),String(x).slice(0,40)]); });
-  const m=M[0]; if(m&&m.agg==='sum'&&T.date){ const by={}; T.rows.forEach(function(r){ const d=r.v[T.date.i]; if(d&&utAgg([r],m)!=null) (by[d]=by[d]||[]).push(r); });
-    const ks=Object.keys(by).sort(), step=Math.max(1,Math.ceil(ks.length/24)), l=[]; for(let i=0;i<ks.length;i+=step) l.push(Number(utAgg([].concat.apply([],ks.slice(i,i+step).map(function(k){ return by[k]; })),m))||0);
-    const top=Math.max.apply(null,l.concat(0)); if(l.length>2&&top>0) v.s=l.map(function(x){ return Math.max(4,Math.round(x/top*100)); }); }
-  UT.cT=T; UT.cV=v; return v;
+/* Карточка помнит итоги всех показателей (до 30) по всей таблице, без фильтров: a = [{ k:ключ, h:имя, v:«940 298», s:столбики }].
+   Какие из них показать, человек выбирает сам (look.m), по умолчанию — первые два. */
+function _utCardCalc(T,title){
+  const by={}, d=T.date&&T.date.i; if(T.date) T.rows.forEach(function(r){ const x=r.v[d]; if(x) (by[x]=by[x]||[]).push(r); });
+  const ks=Object.keys(by).sort(), step=Math.max(1,Math.ceil(ks.length/24)), days=[]; for(let i=0;i<ks.length;i+=step) days.push([].concat.apply([],ks.slice(i,i+step).map(function(k){ return by[k]; })));
+  return { v:2, ic:_utAuto([title].concat(T.cols.map(function(c){ return c.h; })).join(' '))[0], a:T.metrics.filter(function(c){ return !c.by; }).slice(0,30).map(function(c){
+    const x=utAgg(T.rows,c), o={ k:String(c.key).slice(0,120), h:String(c.h).slice(0,60), v:String(_utVal(c,x)).slice(0,40), s:[] };
+    if(c.agg==='sum'&&days.length>2){ const l=days.map(function(q){ return Number(utAgg(q,c))||0; }), top=Math.max.apply(null,l); if(top>0) o.s=l.map(function(y){ return Math.max(4,Math.round(y/top*100)); }); }
+    return o; }).filter(function(o){ return o.v&&o.v!=='—'; }) };
 }
-/* Отчёт сохранён до карточек — цифры дописываем при первом открытии; дату «обновлён» не трогаем. */
-async function _utFill1(row){
-  if((row.state||{}).card||!adsCanLoad()) return; const st=Object.assign({},row.state,{card:_utCardOf()}), p=PROJECTS.find(function(x){ return x.id===row.project_id; });
-  try{ const r=await window.SB.from('project_tables').update({state:st}).eq('id',row.id).eq('updated_at',row.updated_at).select('id'); if(r.error||!(r.data||[]).length) return; }catch(e){ return; }
-  const l=p&&p._uts&&p._uts.rows.find(function(x){ return x.id===row.id; }); if(l){ l.card=st.card; if(adsP()===p) adsRerender(); }
+function _utCardOf(){ if(UT.cT!==UT.T||UT.cN!==UT.title){ UT.cT=UT.T; UT.cN=UT.title; UT.cV=_utCardCalc(UT.T,UT.title); } return UT.cV; }
+function _utCardAll(r){ return r.card&&r.card.v===2?_utrA(r.card.a).filter(function(x){ return x&&x.k&&x.h; }):[]; }
+const UT_CM=4;   // цифр на карточке — не больше
+function _utCardPick(r){ const all=_utCardAll(r), m=r.look&&Array.isArray(r.look.m)?r.look.m:null; if(!m) return all.slice(0,2); if(!m.length) return [];
+  const l=m.map(function(k){ return all.find(function(x){ return x.k===k; }); }).filter(Boolean).slice(0,UT_CM); return l.length?l:all.slice(0,2); }
+/* Отчёт сохранён до карточек — считаем его цифры сами. Кто может менять проект, тот и запишет их в базу; дату «обновлён» не трогаем. */
+async function _utFill1(row,card){
+  const p=PROJECTS.find(function(x){ return x.id===row.project_id; }), l=p&&p._uts&&p._uts.rows.find(function(x){ return x.id===row.id; });
+  if((row.state||{}).card&&row.state.card.v===2) return; if(l){ l.card=card; if(adsP()===p) adsRerender(); } if(!adsCanLoad()) return;
+  try{ await window.SB.from('project_tables').update({state:Object.assign({},row.state,{card:card})}).eq('id',row.id).eq('updated_at',row.updated_at).select('id'); }catch(e){ /* посчитаем в другой раз */ }
 }
+async function _utCardLoad(id){
+  const r=await window.SB.from('project_tables').select('id,project_id,title,data,state,updated_at').eq('id',id).maybeSingle(); if(r.error||!r.data) return false;
+  const g=utGroups(_utUnpack(r.data.data)), st=r.data.state||{}; if(!g.length) return false; await _utFill1(r.data,_utCardCalc(utRead(g[st.gi]||g[0],Object.assign({},st.ans)),r.data.title)); return true;
+}
+/* По одному и не больше шести за раз: таблицы бывают тяжёлые. */
+async function _utCardsFill(p){ if(p._utFl) return; p._utFl=1; const tried=p._utTr=p._utTr||{};
+  try{ for(let n=0;n<6;n++){ const x=p._uts&&adsP()===p&&pdTabCur==='ads'&&p._uts.rows.find(function(r){ return !(r.card&&r.card.v===2)&&!tried[r.id]; }); if(!x) break; tried[x.id]=1; await _utCardLoad(x.id); } }catch(e){ console.warn('ut card',e); } p._utFl=0; }
 const UT_MG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 function _utDay(iso){ const t=new Date(iso); if(isNaN(t)) return ''; const y=t.getFullYear(); return t.getDate()+' '+UT_MG[t.getMonth()]+(y===new Date().getFullYear()?'':' '+y); }
 function _utAdd(){ return adsCanLoad()?'<div class="utl-b"><button type="button" class="btn-ghost" onclick="adsImportOpen()">Выгрузка Meta</button><button type="button" class="btn-add" onclick="utOpen()">Новый отчёт</button></div>':''; }
@@ -38537,10 +38569,10 @@ function utListHTML(p){
   const s=p._uts; if(s.err&&!s.rows.length) return '<div class="ads-note is-bad is-top">Не удалось загрузить сохранённые дашборды. <button class="btn-ghost" onclick="utList(adsP())">Повторить</button></div>';
   if(!s.rows.length) return '';
   return '<section class="ut-list"><div class="utl-h"><h3>Отчёты</h3><span class="utl-n">'+s.rows.length+'</span>'+_utAdd()+'</div><div class="utl-g">'+s.rows.map(function(r){
-    const at=(s.sent||[]).find(function(x){ return x.table_id===r.id; }), l=_utLook(r), c=r.card||{}, k=_utrA(c.k).slice(0,2), sp=_utrA(c.s).slice(0,24), id=_ddA(r.id);
+    const at=(s.sent||[]).find(function(x){ return x.table_id===r.id; }), l=_utLook(r), k=_utCardPick(r), sp=_utrA((k.find(function(x){ return _utrA(x.s).length; })||{}).s).slice(0,24), id=_ddA(r.id);
     return '<article class="utc" data-k="'+id+'" data-c="'+l.c+'"><div class="utc-t">'+_utAva(l)+'<div class="utc-h"><b class="utc-n" title="'+_ddA(r.title)+'">'+_ddH(r.title)+'</b><span>'+_ddH(_utF(+r.rows_total||0)+' '+_plural(r.rows_total,'строка','строки','строк')+' · '+_utDay(r.updated_at))+'</span></div>'
       +(adsCanLoad()||at?'<button type="button" class="utc-m" data-id="'+id+'" aria-haspopup="true" aria-label="'+_ddA('Действия: '+r.title)+'" onclick="utMenu(event,this)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>':'')+'</div>'
-      +(k.length?'<div class="utc-k">'+k.map(function(x){ return '<div><span>'+_ddH(_utrS(x&&x[0],60))+'</span><b'+(_utrS(x&&x[1]).length>12?' class="l"':'')+'>'+_ddH(_utrS(x&&x[1],40))+'</b></div>'; }).join('')+'</div>':r.card?'':'<p class="utc-e">Откройте отчёт, и здесь появятся главные цифры</p>')
+      +(k.length?'<div class="utc-k">'+k.map(function(x){ return '<div><span>'+_ddH(_utrS(x.h,60))+'</span><b'+(_utrS(x.v).length>12?' class="l"':'')+'>'+_ddH(_utrS(x.v,40))+'</b></div>'; }).join('')+'</div>':r.card&&r.card.v===2?'':'<p class="utc-e">Считаю главные цифры…</p>')
       +(sp.length?'<div class="utc-sp" aria-hidden="true">'+sp.map(function(x){ return '<i style="height:'+_utrW(x)+'%"></i>'; }).join('')+'</div>':'')
       +(at?'<div class="utc-s">У клиента с '+_ddH(_utDay(at.published_at))+'</div>':'')
       +'<button type="button" class="utc-o" data-id="'+id+'" aria-label="'+_ddA('Открыть отчёт: '+r.title)+'" onclick="utOpenSaved(this.dataset.id)"></button></article>'; }).join('')+'</div></section>';
@@ -38551,7 +38583,7 @@ function utMenuOff(back){ if(!_utMn) return; const m=_utMn; _utMn=null; m.el.rem
 function utMenu(ev,b){
   ev.stopPropagation(); const same=_utMn&&_utMn.b===b; utMenuOff(); if(same) return;
   const p=adsP(), id=b.dataset.id, at=((p&&p._uts&&p._uts.sent)||[]).find(function(x){ return x.table_id===id; }), ed=adsCanLoad(), L=[];
-  if(ed) L.push(['Имя и значок',function(){ utLook(id); }]); if(at) L.push(['Как видит клиент',function(){ utRepPeek(at.id); }]);
+  if(ed) L.push(['Настроить карточку',function(){ utLook(id); }]); if(at) L.push(['Как видит клиент',function(){ utRepPeek(at.id); }]);
   if(ed&&at) L.push(['Убрать у клиента',function(){ utRepBackAsk(at.id); }]); if(ed) L.push(['Удалить',function(){ utDelAsk(id); },1]);
   const el=document.createElement('div'); el.className='utc-pop'; el.setAttribute('role','menu');
   L.forEach(function(x){ const i=document.createElement('button'); i.type='button'; i.setAttribute('role','menuitem'); i.textContent=x[0]; if(x[2]) i.className='bad'; i.onclick=function(){ utMenuOff(); x[1](); }; el.appendChild(i); });
@@ -38561,21 +38593,28 @@ function utMenu(ev,b){
     else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); const q=[].slice.call(el.children), k=q.indexOf(document.activeElement); q[(k+(e.key==='ArrowDown'?1:q.length-1)+(k<0&&e.key==='ArrowUp'?1:0))%q.length].focus(); } } };
   b.setAttribute('aria-expanded','true'); document.addEventListener('click',m.out,true); document.addEventListener('keydown',m.key,true); window.addEventListener('scroll',m.gone,true); window.addEventListener('resize',m.gone); el.firstChild.focus({preventScroll:true});
 }
-/* ── Имя и значок ── */
+/* ── Имя, значок и цифры карточки ── */
 let UTK=null;
 function utLook(id){
   const p=adsP(), r=p&&p._uts&&p._uts.rows.find(function(x){ return x.id===id; }); if(!r||!adsCanLoad()) return;
-  UTK=Object.assign({ id:id, p:p, r:r, n:r.title, own:r.look||{} },_utLook(r));
-  pd2Open('<div class="modal utk" role="dialog" aria-modal="true" aria-labelledby="utk-h"><div class="modal-h"><h3 id="utk-h">Имя и значок</h3></div><div class="modal-b" id="utk-b"></div>'
+  UTK=Object.assign({ id:id, p:p, r:r, n:r.title, own:r.look||{}, m:_utCardPick(r).map(function(x){ return x.k; }) },_utLook(r));
+  pd2Open('<div class="modal utk" role="dialog" aria-modal="true" aria-labelledby="utk-h"><div class="modal-h"><h3 id="utk-h">Карточка отчёта</h3></div><div class="modal-b" id="utk-b"></div>'
     +'<div class="modal-f"><button type="button" class="btn-ghost" onclick="pd2Close()">Отмена</button><button type="button" class="btn-add" id="utk-go" onclick="utLookSave()">Сохранить</button></div></div>');
   document.getElementById('utk-b').innerHTML='<div class="utk-t"><div id="utk-a"></div><label class="utk-f">Имя отчёта<input class="ads-in" id="utk-n" maxlength="200" value="'+_ddA(UTK.n)+'" oninput="utLookSet(\'n\',this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();utLookSave()}"></label></div>'
-    +'<div class="utk-l">Значок</div><div class="utk-i">'+UT_ICK.map(function(k){ return '<button type="button" data-ic="'+k+'" title="'+_ddA(UT_IC[k][0])+'" aria-label="'+_ddA(UT_IC[k][0])+'" onclick="utLookSet(\'ic\',this.dataset.ic)">'+_utI(UT_IC[k][1])+'</button>'; }).join('')+'</div>'
-    +'<div class="utk-l">Цвет</div><div class="utk-c">'+UT_HUE.map(function(t,i){ return '<button type="button" data-c="'+i+'" title="'+t+'" aria-label="'+t+'" onclick="utLookSet(\'c\',+this.dataset.c)"></button>'; }).join('')+'</div>'
-    +'<div class="utk-p"><label class="btn-ghost">Своя картинка<input type="file" accept="image/*" hidden onchange="utLookPic(this.files[0]);this.value=\'\'"></label><button type="button" class="btn-ghost" id="utk-x" onclick="utLookSet(\'img\',\'\')">Вернуть значок</button></div>';
+    +'<div class="utk-l">Цифры на карточке <span id="utk-mn"></span></div><div class="utk-m" id="utk-m"></div>'
+    +'<div class="utk-l utk-lr">Значок<div class="utk-p"><label class="btn-ghost">Своя картинка<input type="file" accept="image/*" hidden onchange="utLookPic(this.files[0]);this.value=\'\'"></label><button type="button" class="btn-ghost" id="utk-x" onclick="utLookSet(\'img\',\'\')">Вернуть значок</button></div></div><div class="utk-i">'+UT_ICK.map(function(k){ return '<button type="button" data-ic="'+k+'" title="'+_ddA(UT_IC[k][0])+'" aria-label="'+_ddA(UT_IC[k][0])+'" onclick="utLookSet(\'ic\',this.dataset.ic)">'+_utI(UT_IC[k][1])+'</button>'; }).join('')+'</div>'
+    +'<div class="utk-l">Цвет</div><div class="utk-c">'+UT_HUE.map(function(t,i){ return '<button type="button" data-c="'+i+'" title="'+t+'" aria-label="'+t+'" onclick="utLookSet(\'c\',+this.dataset.c)"></button>'; }).join('')+'</div>';
   _utLookDraw();
+  /* цифр ещё нет — считаем сейчас, окно уже открыто */
+  const u=UTK; if(!_utCardAll(r).length&&!(r.card&&r.card.v===2)) _utCardLoad(id).catch(function(){ return false; }).then(function(ok){ if(UTK!==u) return; const n=p._uts&&p._uts.rows.find(function(x){ return x.id===id; }); if(n) u.r=n; u.no=!ok; if(!u.ms) u.m=_utCardPick(u.r).map(function(x){ return x.k; }); _utLookDraw(); });
 }
+function utLookM(k){ if(!UTK) return; const i=UTK.m.indexOf(k); if(i>=0) UTK.m.splice(i,1); else if(UTK.m.length>=UT_CM){ toast('На карточке помещается не больше '+UT_CM+' цифр. Снимите одну из выбранных.'); return; } else UTK.m.push(k); UTK.ms=1; _utLookDraw(); }
 function _utLookDraw(){ const b=document.getElementById('utk-b'); if(!b||!UTK) return; document.getElementById('utk-a').innerHTML=_utAva(UTK); b.dataset.c=UTK.c;
   b.querySelectorAll('.utk-i button').forEach(function(x){ x.setAttribute('aria-pressed',!UTK.img&&x.dataset.ic===UTK.ic); }); b.querySelectorAll('.utk-c button').forEach(function(x){ x.setAttribute('aria-pressed',+x.dataset.c===UTK.c); });
+  const all=_utCardAll(UTK.r), M=document.getElementById('utk-m'); UTK.m=UTK.m.filter(function(k){ return all.some(function(x){ return x.k===k; }); });
+  document.getElementById('utk-mn').textContent=all.length?UTK.m.length+' из '+Math.min(UT_CM,all.length):'';
+  mvMorph(M,all.length?all.map(function(x){ const i=UTK.m.indexOf(x.k); return '<button type="button" data-m="'+_ddA(x.k)+'" aria-pressed="'+(i>=0)+'" onclick="utLookM(this.dataset.m)"><i>'+(i>=0?i+1:'')+'</i><span>'+_ddH(x.h)+'</span><b>'+_ddH(x.v)+'</b></button>'; }).join('')
+    :'<p>'+(UTK.no?'Не удалось посчитать цифры. Проверьте интернет и откройте окно ещё раз.':UTK.r.card&&UTK.r.card.v===2?'В этой таблице нет числовых показателей.':'Считаю цифры…')+'</p>');
   document.getElementById('utk-x').hidden=!UTK.img; document.getElementById('utk-go').disabled=!!UTK.busy||!UTK.n.trim(); }
 function utLookSet(k,v){ if(!UTK) return; UTK[k]=v; if(k==='ic'){ UTK.img=''; UTK.set=1; } if(k==='c') UTK.set=1; if(k==='img') UTK.pic=1; _utLookDraw(); }
 /* Любой снимок → квадрат 128×128 из середины. Рисуем через холст: в отчёт попадают только точки, не сам файл. */
@@ -38591,7 +38630,7 @@ async function utLookPic(f){
     if(UTK===u) utLookSet('img',d); }catch(e){ no(); } finally{ URL.revokeObjectURL(url); }
 }
 async function utLookSave(){
-  const u=UTK; if(!u||u.busy||!u.n.trim()) return; u.busy=1; _utLookDraw(); let e=null; const look=Object.assign({},u.own); if(u.set||UT_ICK.indexOf(look.ic)>=0){ look.ic=u.ic; look.c=u.c; } if(u.img) look.img=u.img; else delete look.img;
+  const u=UTK; if(!u||u.busy||!u.n.trim()) return; u.busy=1; _utLookDraw(); let e=null; const look=Object.assign({},u.own); if(u.set||UT_ICK.indexOf(look.ic)>=0){ look.ic=u.ic; look.c=u.c; } if(u.img) look.img=u.img; else delete look.img; if(u.ms) look.m=u.m.slice(0,UT_CM);
   const title=u.n.trim().slice(0,200), at=new Date().toISOString();
   try{
     /* состояние дашборда читаем свежим и меняем в нём только вид; изменили отчёт в другом окне между делом — скажем */
@@ -38610,7 +38649,7 @@ async function utOpenSaved(id){
     if(!live()) return;
     const sheets=_utUnpack(r.data.data), groups=utGroups(sheets); if(!groups.length) throw _adsErr('В сохранённом файле не нашлось таблицы.');
     UT={ file:r.data.file_name||r.data.title, title:r.data.title, id:r.data.id, upd:r.data.updated_at, pid:r.data.project_id, sheets:sheets, groups:groups, gi:0, ans:{} };
-    _utApply(r.data.state); UT.saved=JSON.stringify(_utState()); utRender(); _utFill1(r.data);
+    _utApply(r.data.state); UT.saved=JSON.stringify(_utState()); utRender(); _utFill1(r.data,_utCardOf());
   }catch(e){ console.warn('ut open',e); if(live()) box.innerHTML='<div class="cp-gsw w" role="alert">'+CP_GS_IC.warn+'<span>'+_ddH(e&&e.ads?e.message:'Не удалось открыть дашборд. Проверьте интернет и попробуйте ещё раз.')+'</span></div>'; }
 }
 function utDelAsk(id){
