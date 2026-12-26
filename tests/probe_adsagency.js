@@ -1,0 +1,41 @@
+/* probe_adsagency — «Реклама» включается отдельному агентству, а не всем сразу. */
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+(async () => {
+  const b = await chromium.launch();
+  const page = await b.newPage({ viewport: { width: 1500, height: 1000 } });
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  const R = await page.evaluate(() => {
+    window.__t = []; window.toast = t => window.__t.push(String(t)); window.LIVE = false;
+    const me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.tMe = () => me; window.ME = me; window.TEAM = [];
+    window.agIsOwner = () => true; window.agCanEditProject = () => true; window.agIsPM = () => true;
+    window.giEnsureStatus = async () => ({ status: 'inactive' }); window.tLoadProjectWork = null; window.tLoadProjectToday = null;
+    PROJECTS = [{ id: 'p1', name: 'DeTroyd Smart', status: 'active', _stages: [], _tasks: [], _appr: [], _reports: [] }]; window.PROJECTS = PROJECTS;
+    const see = mods => { me.agencyModules = mods; pdTabCur = 'stages'; openProject(0); const tab = !!document.querySelector('#pd-tabbar .pd-tab[data-k="ads"]'); pdTab('ads'); return { tab, cur: pdTabCur, vis: pjVisList().map(v => v[0]) }; };
+    const o = { flag: window.ADS_ON === undefined || window.ADS_ON === null, wait: see(undefined), none: see({}), fin: see({ finance: true }), str: see({ ads: 'true' }), on: see({ ads: true }) };
+    o.btn = !!document.querySelector('.ads-empty .btn-add');
+    me.role = 'member'; me.permissions = { projects: { view: true, edit: false } }; renderPd(); o.btnView = !!document.querySelector('.ads-empty .btn-add'); __t.length = 0; adsImportOpen(); o.deny = __t.join() + '|' + !!document.getElementById('ads-imp-b'); me.permissions.projects.edit = true; renderPd(); o.btnEdit = !!document.querySelector('.ads-empty .btn-add'); me.role = 'agency_owner';
+    agModsRender({ ads: true }); o.sw = document.getElementById('f-mod-ads').checked && agModsValue().ads === true && agModsValue().finance === undefined;
+    window.ADS_ON = false; o.off = see({ ads: true }); delete window.ADS_ON;
+    o.menu = Object.prototype.hasOwnProperty.call(AG_MODULES, 'ads'); return o;
+  });
+  ok('общий рубильник в бою не задан — решает настройка агентства', R.flag === true, R.flag);
+  ok('данные агентства ещё не пришли — вкладки нет', !R.wait.tab && R.wait.cur === 'stages', R.wait);
+  ok('агентству не включили — вкладки нет, и по прямому переходу её не открыть', !R.none.tab && R.none.cur === 'stages' && !R.fin.tab, [R.none, R.fin]);
+  ok('включает только настоящее «да», а не похожая строка', !R.str.tab, R.str);
+  ok('агентству включили — вкладка есть и открывается', R.on.tab && R.on.cur === 'ads', R.on);
+  ok('клиенту «Рекламу» открыть нельзя: её нет в списке его разделов', R.on.vis.indexOf('ads') < 0 && R.on.vis.length === 6, R.on.vis);
+  ok('кто может менять проект — видит кнопку загрузки', R.btn === true);
+  ok('кто может только смотреть — не видит, и окно не откроется', R.btnView === false && /Нет права/.test(R.deny) && /false$/.test(R.deny), R.deny);
+  ok('сотрудник с правом менять проекты (таргетолог) загружает сам', R.btnEdit === true);
+  ok('в генеральном кабинете есть переключатель, и сохраняется только включённое', R.sw === true);
+  ok('рубильник гасит раздел у всех, даже у кого он включён', !R.off.tab && R.off.cur === 'stages', R.off);
+  ok('в боковом меню лишнего пункта не появилось', R.menu === false);
+  const bad = errs.filter(x => /SyntaxError|is not defined|Cannot read|Cannot set|is not a function/.test(x));
+  ok('нет ошибок исполнения', bad.length === 0, bad.slice(0, 3));
+  console.log('\n──────── ' + pass + ' ok · ' + fail + ' fail ────────');
+  await b.close(); process.exit(fail ? 1 : 0);
+})();

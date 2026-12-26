@@ -21337,14 +21337,14 @@ function openAgency(id){
    агентский кабинет: два списка разошлись бы на первом же новом разделе. */
 function agModsRender(cur){
   const box=document.getElementById('f-mods'); if(!box) return;
-  const opt=(typeof AG_MODULES_OPT!=='undefined')?AG_MODULES_OPT:[];
+  const opt=(typeof AG_MODULES_OPT!=='undefined')?agModsAll():[];
   const names=(typeof AG_MODULES!=='undefined')?AG_MODULES:{};
   cur=cur||{};
   if(!opt.length){ box.innerHTML='<div class="hint" style="margin:0">Дополнительных разделов пока нет.</div>'; return; }
   box.innerHTML=opt.map(k=>{
     const on=cur[k]===true;
     return '<label class="agmod-r'+(on?' on':'')+'" onclick="setTimeout(agModsSync,0)">'
-      +'<span class="agmod-n">'+((names[k])||k)+'</span>'
+      +'<span class="agmod-n">'+(names[k]||AG_MODULES_IN[k]||k)+'</span>'
       +'<span class="agmod-s">'+(on?'включён':'выключен')+'</span>'
       +'<input type="checkbox" id="f-mod-'+k+'"'+(on?' checked':'')+'></label>';
   }).join('');
@@ -21358,14 +21358,14 @@ function agOwnSync(){
   const s=document.getElementById('f-own-s'); if(s) s.textContent=c.checked?'наше':'клиент';
 }
 function agModsSync(){
-  const opt=(typeof AG_MODULES_OPT!=='undefined')?AG_MODULES_OPT:[];
+  const opt=(typeof AG_MODULES_OPT!=='undefined')?agModsAll():[];
   opt.forEach(k=>{ const c=document.getElementById('f-mod-'+k); if(!c) return;
     const row=c.closest('.agmod-r'); if(!row) return;
     row.classList.toggle('on',c.checked);
     const s=row.querySelector('.agmod-s'); if(s) s.textContent=c.checked?'включён':'выключен'; });
 }
 function agModsValue(){
-  const opt=(typeof AG_MODULES_OPT!=='undefined')?AG_MODULES_OPT:[];
+  const opt=(typeof AG_MODULES_OPT!=='undefined')?agModsAll():[];
   const out={};
   opt.forEach(k=>{ const c=document.getElementById('f-mod-'+k); if(c&&c.checked) out[k]=true; });
   return out;
@@ -21598,7 +21598,11 @@ function enterAgency(){
    Одна строка: и меню, и права, и переключатели в генеральном кабинете
    читают этот же список, второго нигде нет. */
 const AG_MODULES_OPT=['finance'];
-function agModuleOpt(m){ return AG_MODULES_OPT.indexOf(String(m||''))>=0; }
+/* Опциональное, чего в меню нет: «Реклама» — вкладка внутри проекта. Своего
+   пункта и строки в правах у неё нет, а включается она там же и так же. */
+const AG_MODULES_IN={ads:'Реклама в проектах'};
+function agModsAll(){ return AG_MODULES_OPT.concat(Object.keys(AG_MODULES_IN)); }
+function agModuleOpt(m){ return agModsAll().indexOf(String(m||''))>=0; }
 /* Каскад появления играется при входе в раздел, а не при каждой отрисовке:
    данные догружаются фоном и перерисовывают экран по нескольку раз подряд —
    мигание на каждом обновлении раздражало бы сильнее, чем радовало.
@@ -24791,14 +24795,14 @@ function pjTogStatus(el){[...el.parentNode.children].forEach(b=>b.classList.remo
    Близнец «Нового проекта»: каркас собирает npwShellHTML, сюда приходят только
    разделы. Всё, чего в создании быть не может — несколько ответственных,
    видимость клиенту, статус, заметка и удаление — живёт здесь. */
-/* ── Реклама: рубильник ───────────────────────────────────────────────────
-   Модуль дописан не до конца — данные пока только из выгрузки, живой связи
-   с кабинетами нет. Убирать код ради этого незачем: снаружи он просто не
-   показывается. Одна строка вернёт вкладку на место, когда придёт время.
-   Читается при каждой отрисовке, а не при загрузке страницы, — чтобы
-   проверки могли включить модуль и убедиться, что он цел. */
-window.ADS_ON=false;
-function adsOn(){ return !!window.ADS_ON; }
+/* ── Реклама: кому видна ──────────────────────────────────────────────────
+   Раздел опциональный (AG_MODULES_OPT): его включают агентству в генеральном
+   кабинете, остальные о нём не знают. Читается при каждой отрисовке.
+   window.ADS_ON — общий рубильник: false гасит раздел у всех сразу,
+   true включает (так делают проверки). В бою он не задан. */
+function adsOn(){ return window.ADS_ON===true || (window.ADS_ON!==false && !agModuleOff('ads')); }
+/* Загружать может тот, кому можно менять проект; остальным кнопка только обещала бы отказ. */
+function adsCanLoad(){ return !!agCanEdit('projects'); }   // то же право, что проверяет база
 
 const PJ_VIS_ALL=[
   ['stages','Этапы','Ход работ и готовность каждого этапа'],
@@ -24807,9 +24811,10 @@ const PJ_VIS_ALL=[
   ['board','Стратегии','Доска стратегий и идей проекта'],
   ['documents','Документы','Файлы и договорённости по проекту'],
   ['passport','Паспорт','Контакты, реквизиты и доступы проекта'],
-  ['ads','Реклама','Расход, показы, клики и результаты рекламных кампаний'],
 ];
-function pjVisList(){ return PJ_VIS_ALL.filter(function(v){ return v[0]!=='ads' || adsOn(); }); }
+/* «Рекламы» здесь нет намеренно: это рабочие цифры агентства, клиенту база их не
+   отдаёт. Клиент получает готовый отчёт. */
+function pjVisList(){ return PJ_VIS_ALL.slice(); }
 function pjClVisTotal(){ return pjVisList().length; }
 function pjClVisOpen(){ return document.querySelectorAll('#pj-clvis .cl-vis-tog.on').length; }
 function pjClHidden(){
@@ -37104,8 +37109,8 @@ function _adsEmpty(){
   return '<div class="ads-empty">'
     +'<div class="ads-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10M9 20V4M15 20v-7M21 20v-11"/></svg></div>'
     +'<h3>Рекламных данных пока нет</h3>'
-    +'<p>Загрузите выгрузку из рекламного кабинета — Meta, Google Ads, Яндекс.Директ или любую другую таблицу с разбивкой по дням. Платформа разберёт колонки сама, а что не узнает — спросит.</p>'
-    +'<button class="btn-add" onclick="adsImportOpen()">Загрузить выгрузку</button>'
+    +'<p>Загрузите выгрузку из Meta Ads с разбивкой по дням. Платформа разберёт колонки, спросит о непонятном и сверит расход с рекламным кабинетом.</p>'
+    +(adsCanLoad()?'<button class="btn-add" onclick="adsImportOpen()">Загрузить выгрузку</button>':'')
     +'<div class="ads-empty-n">Нужны столбцы с датой и расходом. Показы, клики, охват, результаты и выручку возьмём, если они есть.</div>'
     +'</div>';
 }
@@ -37121,7 +37126,7 @@ function _adsHead(p,cur,R){
     +'</div>'
     +'<div class="ads-bar-r">'
       +preset('7','7 дней')+preset('30','30 дней')+preset('all','всё')
-      +'<button class="btn-add" onclick="adsImportOpen()">Загрузить выгрузку</button>'
+      +(adsCanLoad()?'<button class="btn-add" onclick="adsImportOpen()">Загрузить выгрузку</button>':'')
     +'</div>'
   +'</div>';
 }
@@ -37209,6 +37214,7 @@ function _adsFoot(p,cur){
 
 /* ── Загрузка выгрузки ────────────────────────────────────────────────── */
 function adsImportOpen(){
+  if(!adsCanLoad()){ toast('Нет права менять рекламу этого проекта'); return; }
   const p0=adsP();
   /* Прошлая запись оборвалась и исход неизвестен: сначала узнаём, что в базе,
      иначе тот же файл завёл бы второй кабинет. */
@@ -37226,7 +37232,7 @@ function _adsDrop(){
     +'<input type="file" accept=".csv,.tsv,.txt,.xlsx" style="display:none" onchange="adsFile(this.files[0])">'
     +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>'
     +'<b>Перетащите файл или нажмите</b>'
-    +'<span>Meta Ads Manager, Google Ads, Яндекс.Директ — любой отчёт с разбивкой по дням</span></label>';
+    +'<span>Отчёт Meta Ads Manager с разбивкой по дням</span></label>';
 }
 /* Ошибка, у которой уже есть человеческое объяснение: её показываем как
    есть, без приписки «попробуйте сохранить как CSV» — она там лишняя. */
@@ -37423,7 +37429,8 @@ function _adsDest(){
     +'<option value="new"'+(sel==='new'?' selected':'')+'>+ новый кабинет</option>';
   let h='<div class="ads-dest"><div class="fld"><label>Куда загрузить</label><select class="ads-in" onchange="ADS_IMP.dest=this.value;ADS_IMP.ans={};ADS_IMP.lastKind=null;_adsImpStep()">'+opts+'</select></div>';
   if(sel==='new'){
-    const provs=[['meta','Meta'],['google','Google Ads'],['yandex','Яндекс.Директ'],['tiktok','TikTok'],['telegram','Telegram Ads'],['manual','Другое']];
+    /* Пока проверено чтение только Meta; остальные площадки добавим по одной. */
+    const provs=[['meta','Meta'],['manual','Другое']];
     h+='<div class="fld"><label>Площадка</label><select class="ads-in" onchange="ADS_IMP.prov=this.value">'
       +provs.map(function(x){ return '<option value="'+x[0]+'"'+((ADS_IMP.prov||'meta')===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select></div>'
       +'<div class="fld"><label>Название</label><input id="ads-acc-name" value="'+_ddA(ADS_IMP.name||'')+'" placeholder="напр. Meta · Qushbegi" oninput="ADS_IMP.name=this.value"></div>'
