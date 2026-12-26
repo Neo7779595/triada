@@ -1,0 +1,155 @@
+/* probe_adstab — вкладка «Реклама» проекта: карточки отчётов, их имя и значок, и чтобы экран не мигал.
+   Окно: содержимое дашборда приходит после открытия окна — гаснущая копия всё равно оформлена как само окно
+   (плитки сеткой с отступом 14px 16px), а страница под ней не пропадает (в «Стекле» обои слоя её закрывали). */
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+(async () => {
+  const b = await chromium.launch(), page = await b.newPage({ viewport: { width: 1500, height: 900 } });
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    window.__say = []; window.toast = t => __say.push(String(t)); window.ADS_ON = true; window.LIVE = false; document.getElementById('page-login').classList.add('hidden');
+    window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG', agencyModules: { ads: true } }; window.tMe = () => __me; window.ME = __me; window.TEAM = [];
+    window.agIsOwner = () => __me.role === 'agency_owner'; window.agCanEditProject = () => true; window.giEnsureStatus = async () => ({ status: 'inactive' }); window.tLoadProjectWork = null; window.tLoadProjectToday = null;
+    window.__db = []; window.__rp = []; window.__sel = []; window.wait = ms => new Promise(r => setTimeout(r, ms));
+    /* база в памяти; look:state->look отдаём, как PostgREST */
+    window.SB = { from: t => { const q = { op: 'select', f: [] }, copy = x => JSON.parse(JSON.stringify(x)); const run = async () => { const D = t === 'project_tables' ? __db : t === 'project_table_reports' ? __rp : [], hit = r => q.f.every(([k, v]) => r[k] === v);
+      if (q.op === 'upsert') { if (!D.some(r => r.id === q.v.id)) D.push(copy(q.v)); return { data: null, error: null }; }
+      if (q.op === 'update') { const l = D.filter(hit); l.forEach(r => Object.assign(r, copy(q.v))); return { data: copy(l), error: null }; }
+      if (q.op === 'delete') { const l = D.filter(hit); l.forEach(r => D.splice(D.indexOf(r), 1)); return { data: l, error: null }; }
+      if (window.__slow) await wait(__slow); const l = copy(D.filter(hit)); if (/look:state->look/.test(q.s || '')) l.forEach(r => { const s = r.state || {}; r.look = s.look || null; r.card = s.card || null; delete r.state; delete r.data; }); return { data: q.one ? l[0] || null : l, error: null }; };
+      const o = { select: s => (q.s = s, o), order: () => o, limit: () => o, in: () => o, range: () => o, eq: (k, v) => (q.f.push([k, v]), o), maybeSingle: () => (q.one = 1, o), upsert: v => (q.op = 'upsert', q.v = v, o), update: v => (q.op = 'update', q.v = v, o), delete: () => (q.op = 'delete', o), then: (a, z) => run().then(a, z) }; return o; } };
+    PROJECTS = [{ id: 'p1', name: 'DTR SYSTEM', status: 'active', _stages: [], _tasks: [], _appr: [], _reports: [], _ads: { accounts: [], facts: [], imports: [] } }]; window.PROJECTS = PROJECTS;
+    document.body.classList.add('ag-cl'); pdTabCur = 'ads'; openProject(0); pdTab('ads');
+    let csv = 'Дата;Рубрика;Охват;Лайки\n'; for (let i = 1; i <= 28; i++) csv += (i < 10 ? '0' : '') + i + '.12.2026;' + ['Reels', 'Пост', 'Сторис'][i % 3] + ';' + i * 10 + ';' + i + '\n'; window.__csv = csv;
+  });
+  const vis = () => page.evaluate(() => { const T = document.getElementById('pd-body') || document.getElementById('ov-proj'); return T.innerText; });
+
+  console.log('[А] пусто');
+  ok('отчётов нет — приглашение с двумя кнопками, списка нет', await page.evaluate(() => document.querySelectorAll('#ov-proj .ads-empty button').length === 2 && !document.querySelector('.ut-list')));
+
+  console.log('[Б] закрытие окна');
+  await page.evaluate(async () => { utOpen(); await wait(900); await utFile(new File([__csv], 'Контент-план (1).csv')); await wait(1200); });
+  const G = await page.evaluate(() => { const want = getComputedStyle(document.querySelector('#ov-pd2 .ut-tile')).padding, n = document.querySelectorAll('#ov-pd2 .ut-tile').length; pd2Close(); const g = document.querySelector('.mv-ghost'); if (!g) return null;
+    const S = g.shadowRoot, a = S.querySelector('.ut-tile'), s = S.querySelector('select'); S.getAnimations().forEach(x => { x.onfinish = null; x.pause(); x.currentTime = 178; }); g.remove = () => {};
+    return { n, want, got: getComputedStyle(a).padding, grid: getComputedStyle(S.querySelector('.ut-tiles')).display, bg: getComputedStyle(a).backgroundColor, sel: s && getComputedStyle(s).borderTopLeftRadius }; });
+  ok('дашборд пришёл в уже открытое окно — гаснет оформленным: плитки сеткой, отступ 14px 16px', G && G.n === 2 && G.want === '14px 16px' && G.got === G.want && G.grid === 'grid', G);
+  /* у самого конца затухания копия почти прозрачна: страница под ней обязана быть видна */
+  const px = async () => { const s = (await page.screenshot({ clip: { x: 0, y: 0, width: 1500, height: 160 } })).toString('base64'); return page.evaluate(async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = 1500; c.height = 160; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, 1500, 160).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 170 && d[k + 1] > 170 && d[k + 2] > 170) n++; return n; }, s); };
+  const during = await px(); await page.evaluate(() => { document.querySelector('.mv-ghost').style.display = 'none'; }); const after = await px();
+  ok('пока окно гаснет, шапка проекта под ним на месте', after > 300 && during > after * .5, { during, after });
+  await page.evaluate(() => { delete document.querySelector('.mv-ghost').remove; document.querySelector('.mv-ghost').remove(); });
+  await page.evaluate(async () => { utOpen(); await utFile(new File([__csv], 'x.csv')); pd2Close(); });
+  ok('закрыли раньше, чем собрались стили, — окно исчезает без голой копии', await page.evaluate(() => { const g = document.querySelector('.mv-ghost'); return !g || getComputedStyle(g.shadowRoot.querySelector('.ut-tile')).padding === '14px 16px'; }));
+
+  console.log('[В] карточка');
+  await page.evaluate(async () => { utOpen(); await utFile(new File([__csv], 'Контент-план (1).csv')); await utSave(); pd2Close(); await wait(200); });
+  const C = await page.evaluate(() => { const c = document.querySelectorAll('.ut-list .utc'), e = c[0]; return { n: c.length, name: e && e.querySelector('.utc-n').textContent, ic: !!(e && e.querySelector('.utc-av svg')), txt: e && e.innerText, empty: !!document.querySelector('#ov-proj .ads-empty'), add: [...document.querySelectorAll('.utl-h button')].map(x => x.textContent.trim()), bars: e && e.querySelectorAll('.utc-ar').length, area: !!(e && e.querySelector('.utc-ar path')), br: e && [...e.querySelectorAll('.utc-q li span')].map(x => x.innerText.replace(/\s+/g, ' ')).join('|'), best: e && (e.querySelector('.utc-xh em') || {}).innerText, d: e && [...e.querySelectorAll('.utc-d')].map(x => x.textContent).join() }; });
+  /* Охват: 10+20+…+280 = 4060; Лайки: 1+…+28 = 406 */
+  ok('отчёт — карточка с именем без «(1)», значком, периодом, графиком и главными цифрами: охват 4 060, лайки 406', C.n === 1 && C.name === 'Контент-план' && C.ic && /4\s060/.test(C.txt) && /406/.test(C.txt) && C.bars === 2 && C.area && /1 дек — 28 дек 2026/.test(C.txt) && /28 строк/.test(C.txt), C);
+  /* i % 3: Reels — 3,6,…,27 → 10 × 135 = 1350; Пост — 1,4,…,28 → 10 × 145 = 1450; Сторис — 2,5,…,26 → 10 × 126 = 1260. Лучший день — 28-е, 280 */
+  ok('кто впереди и лучший день — из строк: Пост 1 450, Reels 1 350, Сторис 1 260; 28 дек, 280', C.br === '1 Пост 1 450|2 Reels 1 350|3 Сторис 1 260' && /28 дек, 280/.test(C.best), C);
+  /* 28 дней: первые 14 — 10+…+140 = 1050, вторые 150+…+280 = 3010; 3010 ÷ 1050 = 2,867 → +187 % */
+  ok('стрелка — вторая половина периода к первой: +187 %', C.d === '↑ 187 %,↑ 187 %', C.d);
+  ok('большого приглашения «данных нет» под отчётами больше нет; добавить можно кнопками сверху', !C.empty && C.add.length === 2, C);
+  const K = await page.evaluate(async () => { const c = document.querySelector('.utc'); c.__same = 1; const inn = document.querySelector('#ov-proj .pd-inner'); inn.__same = 1; await utList(PROJECTS[0]); adsRerender(); await wait(30); return [!!document.querySelector('.utc').__same, !!document.querySelector('#ov-proj .pd-inner').__same]; });
+  ok('список обновился — карточка и вкладка те же, вступительная анимация не играет заново', K.every(Boolean), K);
+
+  console.log('[Г] имя и значок');
+  const E = await page.evaluate(async PX => { const id = __db[0].id; utLook(id); const o = {}; o.ics = document.querySelectorAll('#ov-pd2 .utk-i button').length; o.cols = document.querySelectorAll('#ov-pd2 .utk-c button').length;
+    const n = document.getElementById('utk-n'); n.value = 'Контент <img src=x onerror=window.__x=1> декабрь'; n.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ov-pd2 [data-ic="play"]').click(); document.querySelector('#ov-pd2 [data-c="3"]').click();
+    o.keepName = document.getElementById('utk-n').value; const upd = __db[0].updated_at, gi = JSON.stringify(__db[0].state.card); await wait(5); await utLookSave(); await wait(60);
+    o.look = __db[0].state.look; o.title = __db[0].title; o.card = JSON.stringify(__db[0].state.card) === gi; o.closed = !document.querySelector('#ov-pd2.on'); o.name = document.querySelector('.utc-n').textContent; o.x = window.__x; o.bump = __db[0].updated_at !== upd;
+    /* открыли дашборд, поменяли, сохранили — значок и имя остаются */
+    await utOpenSaved(id); utSet('avg', 1); await utSave(); o.after = [__db[0].state.look.ic, __db[0].title, __db[0].state.avg]; pd2Close();
+    /* своя картинка: только картинка, сжатая до 128 px */
+    const cv = document.createElement('canvas'); cv.width = 900; cv.height = 500; const g = cv.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 900, 500); const bl = await new Promise(r => cv.toBlob(r, 'image/png'));
+    utLook(id); await utLookPic(new File([bl], 'a.png', { type: 'image/png' })); await utLookSave(); await wait(60); const im = document.querySelector('.utc-av img'); o.img = !!im && im.src.length; if (im) { await im.decode(); o.size = [im.naturalWidth, im.naturalHeight]; }
+    __say.length = 0; utLook(id); await utLookPic(new File(['<svg onload=1>'], 'a.svg', { type: 'image/svg+xml' })); o.bad = __say.join(); utLookSet('img', ''); await utLookSave(); await wait(60); o.off = !document.querySelector('.utc-av img') && !!document.querySelector('.utc-av svg');
+    /* чужая разметка вместо картинки в базе не рисуется */
+    __db[0].state.look = { ic: '"><b>', c: 'x', img: 'javascript:alert(1)' }; await utList(PROJECTS[0]); await wait(30); o.evil = !document.querySelector('.utc-av img') && !!document.querySelector('.utc-av svg') && !document.querySelector('.utc-av b');
+    utLook(id); document.getElementById('utk-n').value = '   '; utLookSet('n', '   '); o.noName = document.getElementById('utk-go').disabled; pd2Close(); return o; }, PX);
+  ok('есть 12 значков и 6 цветов; выбор значка не стирает набранное имя', E.ics === 12 && E.cols === 6 && /декабрь$/.test(E.keepName), E);
+  ok('имя, значок и цвет сохранены и сразу видны, имя не исполняется, цифры карточки целы', E.closed && E.look.ic === 'play' && E.look.c === 3 && E.title === E.name && /<img/.test(E.name) && !E.x && E.card, E);
+  ok('работа с дашбордом после этого имя и значок не сбрасывает', E.after[0] === 'play' && /декабрь$/.test(E.after[1]) && E.after[2] === 1, E.after);
+  ok('своя картинка сжимается до 128×128 и до 40 тысяч знаков; не картинка — отказ; можно вернуть значок', E.img > 100 && E.img < 40000 && E.size.join() === '128,128' && /картинк/i.test(E.bad) && E.off, E);
+  ok('испорченный значок из базы не ломает карточку; без имени сохранить нельзя', E.evil && E.noName, E);
+
+  console.log('[Д] меню карточки');
+  const M = await page.evaluate(async () => { const o = {}, b = document.querySelector('.utc-m'); b.click(); const m = document.querySelector('.utc-pop'); o.items = m && [...m.querySelectorAll('button')].map(x => x.textContent.trim()); const r = m.getBoundingClientRect(); o.in = r.right <= innerWidth && r.bottom <= innerHeight && r.width > 100; const t = document.elementFromPoint(r.left + 20, r.top + 20); o.top = !!(t && t.closest('.utc-pop')); document.body.click(); o.gone = !document.querySelector('.utc-pop');
+    __rp.push({ id: 'r1', project_id: 'p1', table_id: __db[0].id, title: 'К', published_at: '2026-12-26T10:00:00Z' }); await utList(PROJECTS[0]); await wait(30); o.chip = /У клиента с 26 декабря/.test(document.querySelector('.utc').innerText); document.querySelector('.utc-m').click(); o.items2 = [...document.querySelectorAll('.utc-pop button')].map(x => x.textContent.trim());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); o.esc = !document.querySelector('.utc-pop') && document.getElementById('ov-proj').classList.contains('on');
+    __me.role = 'member'; __me.permissions = { projects: { view: true, edit: false } }; adsRerender(); await wait(30); o.view = [document.querySelectorAll('.utl-h button').length, !!document.querySelector('.utc-o')]; const mm = document.querySelector('.utc-m'); if (mm) { mm.click(); o.vitems = [...document.querySelectorAll('.utc-pop button')].map(x => x.textContent.trim()); document.body.click(); } __me.role = 'agency_owner'; delete __me.permissions; adsRerender(); return o; });
+  ok('меню: настроить карточку, удалить; видно целиком, закрывается щелчком мимо', M.items.join() === 'Настроить карточку,Удалить' && M.in && M.top && M.gone, M);
+  ok('отчёт у клиента — отметка на карточке, в меню «Как видит клиент» и «Убрать у клиента»; Esc закрывает только меню', M.chip && M.items2.join() === 'Настроить карточку,Как видит клиент,Убрать у клиента,Удалить' && M.esc, M);
+  ok('кто только смотрит — открывает отчёт, но не переименует, не загрузит и не удалит', M.view[0] === 0 && M.view[1] && (M.vitems || []).join() === 'Как видит клиент', M);
+
+  console.log('[Е] загрузка и старые отчёты');
+  const L = await page.evaluate(async () => { const o = {}; window.LIVE = true; window.__slow = 300; delete PROJECTS[0]._uts; delete PROJECTS[0]._utsLoad; adsRerender(); await wait(30); o.wait = [!!document.querySelector('#ov-proj .ads-empty'), !!document.querySelector('.utl-w')]; await wait(500); o.done = document.querySelectorAll('.utc').length; window.LIVE = false; window.__slow = 0;
+    const st = __db[0].state; delete st.card; delete st.look; const upd = __db[0].updated_at; PROJECTS[0]._utTr = {}; await utList(PROJECTS[0]); await wait(120); o.old = !!document.querySelector('.utc-av svg'); o.fill = [!!__db[0].state.card, __db[0].updated_at === upd]; o.now = document.querySelectorAll('.utc-v').length;
+    await utOpenSaved(__db[0].id); o.btn = document.getElementById('ut-save').textContent; pd2Close(); return o; });
+  ok('пока список грузится — заготовка, а не «данных нет»', !L.wait[0] && L.wait[1] && L.done === 1, L);
+  ok('старый отчёт без цифр: они досчитываются сами, дата не меняется, открытый отчёт — «Сохранено»', L.old && L.fill.every(Boolean) && L.now === 2 && L.btn === 'Сохранено', L);
+
+  console.log('[Ж] какие цифры показать');
+  /* суммы: заявки 1+2+3 = 6, клики 60, охват 600, лайки 6 000, показы 60 000; шестой показатель — CTR 60 ÷ 60 000 = 0,1 %.
+     Порядок — как в отчёте: первыми охват и показы */
+  const N = await page.evaluate(async () => { const o = {}, names = () => [...document.querySelectorAll('.utc')].find(c => /Пять/.test(c.innerText)).querySelectorAll('.utc-3 .utc-x'), txt = () => [...names()].map(d => (d.querySelector('.utc-xh span').textContent + ' ' + d.querySelector('.utc-v').textContent).replace(/\s+/g, ' ').replace(/ (?=\d{3}\b)/g, '')).join('|');
+    utOpen(); await utFile(new File(['Дата;Заявки;Клики;Охват;Лайки;Показы\n' + [1, 2, 3].map(i => `0${i}.12.2026;${i};${i * 10};${i * 100};${i * 1000};${i * 10000}`).join('\n') + '\n'], 'Пять.csv')); await utSave(); pd2Close(); await wait(80); const row = __db.find(r => r.title === 'Пять'); o.def = txt();
+    utLook(row.id); const B = () => [...document.querySelectorAll('#utk-m button')]; o.all = B().length; o.on = B().filter(b => b.getAttribute('aria-pressed') === 'true').length; o.sum = B().map(b => b.innerText.replace(/^\d\n/, '').replace(/\s/g, '')).sort().join(); const by = t => B().find(b => b.innerText.includes(t)); { const B2 = document.getElementById('utk-b').getBoundingClientRect(), q = document.querySelector('.utk-p label').getBoundingClientRect(); o.foot = document.getElementById('utk-go').getBoundingClientRect().bottom <= innerHeight && q.height > 30 && q.bottom <= B2.bottom; }
+    B().filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.m).forEach(utLookM); by('Показы').click(); by('Лайки').click(); by('Заявки').click(); await utLookSave(); await wait(80); o.pick = txt(); o.saved = row.state.look.m.length;
+    utLook(row.id); by('Охват').click(); by('CTR').click(); __say.length = 0; by('Клики').click(); o.max = [__say.join(), B().filter(b => b.getAttribute('aria-pressed') === 'true').length]; B().filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.m).forEach(utLookM); await utLookSave(); await wait(80); o.none = names().length;
+    /* поработали с отчётом и сохранили — выбор цел; показатель исчез — показываем обычные два */
+    await utOpenSaved(row.id); utSet('avg', 1); await utSave(); pd2Close(); await wait(80); o.keep = JSON.stringify(row.state.look.m); row.state.look.m = ['нет такого']; await utList(PROJECTS[0]); await wait(30); o.gone = names().length; await utDel(row.id); await wait(50); return o; });
+  ok('по умолчанию первые пять, главная — охват 600, за ним показы 60 000', /^Охват ?600\|Показы 60000\|/.test(N.def) && N.def.split('|').length === 5, N);
+  ok('в окне все шесть показателей со значениями, отмечены пять, «Сохранить» и «Своя картинка» на экране', N.all === 6 && N.on === 5 && /Заявки6,Клики60,Лайки6000,Охват600,Показы60000/.test(N.sum) && /0,1%/.test(N.sum) && N.foot, N);
+  ok('выбрали показы, лайки и заявки — на карточке ровно они, в порядке выбора', N.pick === 'Показы 60000|Лайки 6000|Заявки 6' && N.saved === 3, N);
+  ok('шестую цифру не добавить — подсказка; можно не показывать ни одной', /не больше 5/.test(N.max[0]) && N.max[1] === 5 && N.none === 0, N);
+  ok('после работы с отчётом выбор цел; выбранного показателя больше нет — снова первые пять', N.keep === '[]' && N.gone === 5, N);
+  console.log('[И] графики — из строк таблицы');
+  const Y = await page.evaluate(() => { const rd = t => { const g = utGroups(utCsv(t, 'x')); return _utCardCalc(utRead(g[0], {}), 'x'); }, get = (c, h) => c.a.find(x => x.h === h) || {};
+    /* охват: 1-го 100, 2-го строки нет, 3-го 50+150 = 200, 4-го 0, 5-го 50, 6–9-го запланировано без цифр. Наибольший 200 → 50, 0, 100, 0, 25 % */
+    const a = rd('Дата;Тема;Охват;Лайки\n01.12.2026;А;100;10\n03.12.2026;Б;50;5\n03.12.2026;В;150;1\n04.12.2026;Г;0;0\n05.12.2026;Д;50;2\n06.12.2026;Е;;\n09.12.2026;Ж;;\n'), o = get(a, 'Охват');
+    /* 65 дней по 10 подряд: отрезки по 3 дня, последний — 2 дня; ровная линия 100 % без падения в конце */
+    let t = 'Дата;Тема;Охват\n'; for (let i = 0; i < 65; i++) { const d = new Date(Date.UTC(2026, 9, 1 + i)); t += d.toISOString().slice(0, 10).split('-').reverse().join('.') + ';т' + i + ';10\n'; } const b = get(rd(t), 'Охват');
+    /* заполнены дни 1–10 и один 28-й: сравнивать половины нельзя */
+    let h = 'Дата;Тема;Охват\n'; for (let i = 1; i <= 28; i++) h += (i < 10 ? '0' : '') + i + '.12.2026;т' + i + ';' + (i <= 10 || i === 28 ? 10 : '') + '\n'; const hv = get(rd(h), 'Охват').d;
+    /* период кампании — не день: графика по дням нет, вместо него лидеры по названиям: Б 300, А 100 + 50 = 150 */
+    const pr = get(rd('Кампания;Период;Цель;Охват\nА;01.12.2026 - 05.12.2026;Трафик;100\nБ;03.12.2026 - 09.12.2026;Охват;300\nА;06.12.2026 - 12.12.2026;Трафик;50\nВ;07.12.2026 - 14.12.2026;Охват;20\n'), 'Охват');
+    return { pr: [pr.s === undefined, pr.d === undefined, pr.t && pr.t.l.map(x => x[0] + x[1] + '/' + x[2]).join()], half: hv === undefined, s: o.s, f: o.f, t: o.t, st: o.st, d: o.d, ls: b.s, lst: b.st, ld: b.d }; });
+  ok('пропущенный день — ноль на своём месте, будущие дни без цифр не рисуются: 50, 0, 100, 0, 25 %', (Y.s || []).join() === '50,0,100,0,25' && Y.f === '2026-12-01' && Y.t === '2026-12-05' && Y.st === 1 && Y.d === undefined, Y);
+  ok('дата-период на дни не раскладывается; лидеры по названиям Б 300, А 150, В 20', Y.pr[0] && Y.pr[1] && Y.pr[2] === 'Б300/100,А150/50,В20/6.7', Y.pr);
+  ok('65 дней по 10 — ровная линия из 22 отрезков по 3 дня, неполный последний не выглядит падением; рост 0 %; вторая половина почти не заполнена — стрелки нет', Y.half && Y.ls.length === 22 && Y.ls.every(x => x === 100) && Y.lst === 3 && Y.ld === 0, Y);
+
+  console.log('[З] находки проверки');
+  const F = await page.evaluate(async () => { const o = {}, P = PROJECTS[0], card = t => [...document.querySelectorAll('.utc')].find(c => c.querySelector('.utc-n').textContent === t), keep = __db.splice(0);
+    /* 6 строк по 100 USD и 6 по 1 000 000 UZS: складывать нельзя, даже когда стоит фильтр по валюте; клики 12 × 5 = 60 */
+    let cur = 'Дата;Валюта;Расход;Клики\n'; for (let i = 1; i <= 12; i++) cur += (i < 10 ? '0' : '') + i + '.12.2026;' + (i % 2 ? 'USD;100' : 'UZS;1000000') + ';5\n'; utOpen(); await utFile(new File([cur], 'Валюты.csv')); const d = UT.T.dims.find(x => x.h === 'Валюта'); o.dim = !!d; if (d) utFilter(d.i, 'USD'); await utSave(); pd2Close(); await wait(60); o.cur = card('Валюты').innerText.replace(/\s/g, ''); o.clicks = card('Валюты').querySelector('.utc-v').textContent;
+    /* девять старых отчётов без цифр; посередине ушли со вкладки и вернулись */
+    const base = JSON.parse(JSON.stringify(__db[0])); __db.length = 0; for (let i = 0; i < 9; i++) { const q = JSON.parse(JSON.stringify(base)); q.id = 'o' + i; q.title = 'Старый ' + i; delete q.state.card; __db.push(q); } window.__slow = 25; P._utTr = {}; await utList(P); await wait(90); pdTab('kanban'); await wait(200); o.mid = __db.filter(x => x.state.card).length; pdTab('ads'); await wait(1500); window.__slow = 0; o.fill = [__db.filter(x => x.state.card).length, /Считаю/.test(document.getElementById('ads-tab').innerText)];
+    __db.length = 1; __db[0].data = []; delete __db[0].state.card; P._utTr = {}; await utList(P); await wait(80); o.bad = document.querySelector('.utc-e').textContent; __db[0].data = base.data; P._utTr = {}; await utList(P); await wait(80);
+    /* коллега сменил значок, здесь поменяли только имя */
+    utLook('o0'); __db[0].state.look = { ic: 'star', c: 5 }; utLookSet('n', 'Новое'); await utLookSave(); await wait(60); o.own = [__db[0].state.look.ic, __db[0].state.look.c, __db[0].title];
+    /* медленный старый ответ не возвращает прежнее имя */
+    window.__slow = 200; const a = utList(P); window.__slow = 0; __db[0].title = 'Свежее'; await utList(P); await a; await wait(30); o.race = P._utSq > 1 && document.querySelector('.utc-n').textContent;
+    /* щелчок мимо меню не открывает отчёт; после меню фокус возвращается на «…» */
+    document.querySelector('.utc-m').click(); document.querySelector('.utc-o').click(); await wait(30); o.out = [!document.querySelector('.utc-pop'), !document.querySelector('#ov-pd2.on')]; document.querySelector('.utc-m').click(); document.querySelector('.utc-pop button').click(); await wait(30); pd2Close(); await wait(30); o.focus = document.activeElement.className;
+    /* список не загрузился — файл всё равно можно загрузить */
+    const was = P._uts; P._uts = { rows: [], err: 1 }; adsRerender(); o.err = [/Не удалось загрузить/.test(document.getElementById('ads-tab').innerText), document.querySelectorAll('.ads-empty button').length]; P._uts = was; __db.splice(0, 9, ...keep); P._utTr = {}; await utList(P); await wait(60); return o; });
+  ok('разные валюты на карточке не складываются, даже если стоит фильтр', F.dim && !/6000600|600USD|Расход/.test(F.cur) && F.clicks === '60', F.cur);
+  ok('девять старых отчётов досчитались все, хотя со вкладки уходили; не вышло — так и сказано', F.mid < 9 && F.fill[0] === 9 && !F.fill[1] && /когда откроете/.test(F.bad), F);
+  ok('меняли только имя — значок, который поставил коллега, цел', F.own.join() === 'star,5,Новое', F.own);
+  ok('запоздавший ответ не возвращает старое имя', F.race === 'Свежее', F.race);
+  ok('щелчок мимо меню отчёт не открывает, фокус возвращается на «…»', F.out.every(Boolean) && /utc-m/.test(F.focus), F);
+  ok('список не загрузился — кнопки загрузки на месте', F.err[0] && F.err[1] === 2, F.err);
+  const Z = await page.evaluate(async () => { const r = PROJECTS[0]._uts.rows[0]; r.card = { ic: 'food', v: 3, a: [{ k: 'a', h: 'Выручка', v: '184 320 000 000 сум' }, { k: 'b', h: 'Себестоимость со скидкой', v: '99 999 999 999 сум' }] }; r.look = null; r.rows_total = 1240; adsRerender(); await wait(30); return { cut: [...document.querySelectorAll('.utc-v')].filter(b => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().right > b.parentElement.getBoundingClientRect().right - 8 || b.getBoundingClientRect().bottom > b.parentElement.getBoundingClientRect().bottom; }).length, t: document.querySelector('.utc-h p').textContent }; });
+  ok('две длинные суммы на карточке видны целиком; «1 240 строк»', Z.cut === 0 && /1\s240 строк/.test(Z.t), Z);
+  const GL = await page.evaluate(() => [...document.querySelectorAll('.utc, .utc *')].filter(e => ['', '::before', '::after'].some(q => { const c = getComputedStyle(e, q || null); return c.boxShadow !== 'none' || c.textShadow !== 'none' || /drop-shadow|blur/.test(c.filter) || /radial-gradient/.test(c.backgroundImage); })).map(e => e.className).slice(0, 5));
+  ok('на карточках нет свечений: ни теней, ни ореолов, ни бликов', GL.length === 0, GL);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  ok('на телефоне карточка не шире экрана', await page.evaluate(() => { const r = document.querySelector('.utc').getBoundingClientRect(), a = document.querySelector('.utc-h p').getBoundingClientRect(), g = document.querySelector('.utc-g').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && a.right <= g.left + 1; }));
+  ok('ошибок на странице нет', !errs.length, errs);
+  await b.close(); console.log('\n──────── ' + pass + ' ok · ' + fail + ' fail ────────'); process.exit(fail ? 1 : 0);
+})();
