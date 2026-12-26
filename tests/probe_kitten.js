@@ -162,7 +162,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('Esc закрывает панель, фокус вернулся на кнопку', await p.evaluate(() => !document.querySelector('#kt-pan.on') && document.activeElement.id === 'kt-btn'));
 
 
-  q = await open({ st: { level: 1 } }); await board(q, 1); await q.waitForFunction(() => /открыт\S* задач/.test((document.querySelector('.kt-talk') || {}).textContent || ''), null, { timeout: 12000 }).catch(() => {});
+  q = await open({ st: { level: 1 } }); await q.evaluate(OP_FAKE, NOW); await q.evaluate(() => { KT.told('x'); }); await board(q, 1); await q.waitForFunction(() => /открыт\S* задач/.test((document.querySelector('.kt-talk') || {}).textContent || ''), null, { timeout: 12000 }).catch(() => {});
   const S1 = await q.evaluate(() => [(document.querySelector('.kt-talk') || {}).textContent || '', KT.state().day]); await q.evaluate(() => { KT.sync(); agNav('projects'); }); await q.waitForTimeout(500); await q.evaluate(() => { document.querySelectorAll('.kt-talk').forEach(e => e.remove()); agNav('planner'); }); await q.waitForTimeout(6000);
   const S2 = await q.evaluate(() => /открыт\S* задач/.test((document.querySelector('.kt-talk') || {}).textContent || ''));
   ok('сводка дня приходит сама и на первом уровне, один раз за день', /открыт\S* задач/.test(S1[0]) && /Срок сегодня/.test(S1[0]) && !S2, [S1, S2]); await q.context().close();
