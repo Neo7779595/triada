@@ -118,7 +118,14 @@ create temp table c1 as select x from kitten_briefs_claim('2026-12-28 09:06+05')
 select tb('в Telegram уходит одна, с чатом человека и отметкой; второй раз — нет', (select count(*) = 1 and min(x->>'chat_id') = '71002' and min(x->>'kind') = 'brief' and min(x->'data'->>'n') = '5' from c1) and not exists (select 1 from kitten_briefs_claim('2026-12-28 09:11+05')));
 delete from deadline_reminders where entity_type = 'kitten_brief';
 select tb('отметку сняли (сбой сети) — уйдёт снова; через 3 часа — уже нет', (select count(*) = 0 from kitten_briefs_claim('2026-12-28 12:03+05')) and (select count(*) = 1 from kitten_briefs_claim('2026-12-28 09:16+05')));
+delete from deadline_reminders where entity_type = 'kitten_brief';
+select tb('третий раз — только через час, четвёртого нет', not exists (select 1 from kitten_briefs_claim('2026-12-28 09:40+05')) and (select count(*) = 1 from kitten_briefs_claim('2026-12-28 10:03+05')));
+delete from deadline_reminders where entity_type = 'kitten_brief';
+select tb('…и дальше молчим', not exists (select 1 from kitten_briefs_claim('2026-12-28 11:30+05')));
 select tb('прежняя утренняя сводка тем, у кого есть настройки, не приходит', not exists (select 1 from planner_tg_claim('2026-12-28 09:06+05') x where x->>'agency_id' = 'a1000000-0000-0000-0000-00000000d001'));
+update kitten_brief_runs set tg_tries = 0;
+select tb('проверка ниже не пустая: без перепривязки сводка бы ушла', (select count(*) = 1 from kitten_briefs_claim('2026-12-28 09:21+05')));
+update kitten_brief_runs set tg_tries = 0;
 update profiles set tg_user_id = '79999' where id = :'m';
 delete from deadline_reminders where entity_type = 'kitten_brief';
 select tb('Telegram перепривязали — в новый чат не уходит, пока человек не включит сам', not exists (select 1 from kitten_briefs_claim('2026-12-28 09:21+05')));
@@ -131,8 +138,28 @@ select kitten_brief_seen(array[(kitten_briefs_home()->'runs'->0->>'id')::uuid]);
 select tb('…отмечена', (kitten_briefs_home()->'runs'->0->>'seen')::boolean);
 select planner_tg_set(false) \g /dev/null
 reset role; select pg_temp.as_(''); delete from deadline_reminders where entity_type = 'kitten_brief';
-select tb('выключил «Утреннюю сводку» — в Telegram не уходит ничего', not exists (select 1 from kitten_briefs_claim('2026-12-28 09:26+05')));
+update kitten_brief_runs set tg_tries = 0;
+select tb('выключил «Утреннюю сводку» — в Telegram не уходит ничего, сводка осталась в кабинете', (select bool_and(to_cab and not to_tg) from kitten_briefs where owner_id = :'m') and not exists (select 1 from kitten_briefs_claim('2026-12-28 09:26+05')));
 set role authenticated; select pg_temp.as_(:'m');
+-- согласие на Telegram
+select tb('выключенную сводку с Telegram согласие не возвращает', (kitten_brief_save(null, '{"kind":"plan","days":[2],"at":"10:00","show":["today"],"tg":true,"on":false}')->'tg'->>'on') = 'false');
+reset role; update profiles set tg_user_id = null where id = :'m'; set role authenticated;
+select tb('Telegram отвязали — выключить сводку всё равно можно, включить нет', (select kitten_brief_save((x->>'id')::uuid, x || '{"on":false}') is not null and pg_temp.err(format('select kitten_brief_save(%L, %L)', x->>'id', x || '{"on":true}')) = 'planner_tg_not_linked' from jsonb_array_elements(kitten_briefs_home()->'list') x where (x->>'tg')::boolean));
+select pg_temp.as_(:'o');
+select kitten_brief_save((kitten_briefs_home()->'list'->0->>'id')::uuid, '{"kind":"plan","days":[1,2],"at":"09:00","show":["today"],"cab":true,"on":false}') \g /dev/null
+create temp table h4 as select kitten_brief_save(null, '{"kind":"load","days":[1],"at":"09:00","cab":true,"tg":true}') r;
+select tb('новая сводка в Telegram прежнюю не включает и лишних не заводит', (select jsonb_array_length(r->'list') = 2 and r->'list'->0->>'on' = 'false' and r->'list'->0->>'tg' = 'false' and r->'tg'->>'on' = 'true' from h4), (select r::text from h4));
+-- сняли с директоров: вышедшие сводки о команде закрыты и в окне, и для бота
+reset role; insert into kitten_brief_runs (owner_id, agency_id, kind, data, to_cab, to_tg, created_at) select u, 'a1000000-0000-0000-0000-00000000d001', k, d::jsonb, true, true, '2026-12-28 09:30+05'
+  from (values (:'d'::uuid, 'plan', '{"who":"team","n":1}'), (:'d'::uuid, 'load', '{"who":"team"}'), (:'d'::uuid, 'plan', '{"who":"me","n":2}'), (:'o'::uuid, 'load', '{"who":"team"}')) v(u, k, d);
+update profiles set tg_user_id = '71004' where id = :'d'; insert into planner_tg_optin (owner_id, tg_user_id) values (:'d', '71004');
+create temp table c2 as select x from kitten_briefs_claim('2026-12-28 09:31+05') x;
+select tb('бот: Шефу — только его план, владельцу — загрузка', (select string_agg((x->>'chat_id') || (x->'data'->>'who'), ',' order by x->>'chat_id') from c2) = '71001team,71004me', (select string_agg(x::text, ',') from c2));
+set role authenticated; select pg_temp.as_(:'d');
+select tb('окно: Шефу видна только его', (select jsonb_agg(x->'data'->'who') from jsonb_array_elements(kitten_briefs_home()->'runs') x) = '["me"]', (kitten_briefs_home()->'runs')::text);
+reset role; update profiles set agency_id = 'a1000000-0000-0000-0000-00000000d002', tg_user_id = null where id = :'d'; set role authenticated;
+select tb('сменил агентство: прежнее не видно, первая сводка заведена заново', jsonb_array_length(kitten_briefs_home()->'runs') = 0 and jsonb_array_length(kitten_briefs_home()->'list') = 1);
+select pg_temp.as_(:'m');
 select tb('функции службы и таблицы человеку закрыты', pg_temp.err('select kitten_briefs_tick()') like 'permission denied%' and pg_temp.err('select * from kitten_briefs_claim()') like 'permission denied%' and pg_temp.err('select * from kitten_briefs') like 'permission denied%' and pg_temp.err('select * from kitten_brief_runs') like 'permission denied%'
   and pg_temp.err(format($q$select _kitten_brief_data(%L, 'load', 'team', '{}', '{}', now())$q$, :'o')) like 'permission denied%');
 select kitten_brief_del((x->>'id')::uuid) from jsonb_array_elements(kitten_briefs_home()->'list') x \g /dev/null

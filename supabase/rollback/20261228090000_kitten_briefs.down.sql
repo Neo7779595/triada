@@ -1,5 +1,6 @@
 -- Откат сводок Нусайбы: прежняя утренняя сводка возвращается тем, кто её включал (согласия planner_tg_optin не трогаем).
--- Настройки и вышедшие сводки удаляются. Сначала верните прежнюю функцию tg-planner, потом выполните это.
+-- Настройки и вышедшие сводки удаляются. Сначала выполните это, потом верните прежнюю функцию tg-planner
+-- (новая без этих таблиц работает, а прежняя сводок Нусайбы не знает). Не с 09:00 до 12:00: утренняя сводка придёт второй раз.
 begin;
 do $$ declare j bigint; begin
   if to_regclass('cron.job') is null then return; end if;
@@ -26,7 +27,7 @@ begin
   end if;
   return public.planner_tg_state();
 end $$;
-drop function if exists public.kitten_briefs_home(), public.kitten_brief_save(uuid, jsonb), public.kitten_brief_del(uuid), public.kitten_brief_try(jsonb, boolean),
+drop function if exists public._kitten_brief_may(uuid, text, jsonb), public.kitten_briefs_home(), public.kitten_brief_save(uuid, jsonb), public.kitten_brief_del(uuid), public.kitten_brief_try(jsonb, boolean),
   public.kitten_brief_seen(uuid[]), public.kitten_briefs_tick(timestamptz, int), public.kitten_briefs_claim(timestamptz, int), public._kitten_brief_in(jsonb),
   public._kitten_brief_seed(uuid, timestamptz), public._kitten_brief_data(uuid, text, text, uuid[], text[], timestamptz),
   public._kitten_brief_tasks(uuid, uuid, text, uuid[], timestamptz), public._kitten_brief_next(int[], time, timestamptz);

@@ -25,6 +25,10 @@ const KS = { fish: 12, xp: 3, level: 1, look: { house: 'felt', food: 'dry', toy:
   await p.click('#kn [data-k=days][data-v="1"]'); await p.click('#kn [data-k=days][data-v="6"]'); await p.click('#kn [data-k=show][data-v=diff]'); await p.click('#kn [data-k=who][data-v=pick]'); await p.click('#kn [data-k=people][data-v=u2]'); await p.selectOption('#kn [data-hh]', '14'); await p.selectOption('#kn [data-mm]', '35'); await p.click('#kn [data-save]'); await p.waitForTimeout(300);
   const SV = await last(p, 'kitten_brief_save'); ok('в базу ушло ровно отмеченное: вт–сб, 14:35, выбран Мираншах, со сложностью', SV && SV.p_id === 'b1' && JSON.stringify([SV.p.days, SV.p.at, SV.p.who, SV.p.people, SV.p.show]) === '[[2,3,4,5,6],"14:35","pick",["u2"],["over","today","prio","diff"]]', SV);
   ok('сказано, когда придёт следующая; список слева обновился', /Сохранено\. Следующая — 15 декабря, 09:00/.test(await T(p, '.kn-m')) && /Вт, Ср, Чт, Пт, Сб, 14:35/.test(await T(p, '.kn-l')), [await T(p, '.kn-m'), await T(p, '.kn-l')]);
+  await p.focus('#kn [data-save]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok('сохранил с клавиатуры — фокус остался на кнопке, Esc и Tab работают', await p.evaluate(() => document.activeElement === document.querySelector('#kn [data-save]')));
+  await p.click('#kn [data-k=at][data-v="09:00"]'); await p.selectOption('#kn [data-hh]', '09'); await p.selectOption('#kn [data-mm]', '30'); await p.click('#kn [data-save]'); await p.waitForTimeout(200); ok('09:30 выбирается сразу: другой час 09, минуты 30', (await last(p, 'kitten_brief_save')).p.at === '09:30' && /09:30/.test(await T(p, '.kn-l')), await T(p, '.kn-l'));
+  ok('медленное сохранение не уводит с другой сводки', await p.evaluate(async () => { const r0 = SB.rpc; SB.rpc = async (f, a) => { if (f === 'kitten_brief_save') await wait(400); return r0(f, a); }; document.querySelector('#kn [data-save]').click(); await wait(50); document.querySelector('#kn [data-b=b2]').click(); await wait(20); document.querySelector('#kn [data-k=days][data-v="5"]').click(); await wait(700); SB.rpc = r0;
+    const r = document.querySelector('#kn .kn-i.on [data-b]').dataset.b === 'b2' && document.querySelector('#kn [data-k=days][data-v="5"]').getAttribute('aria-pressed') === 'true'; document.querySelector('#kn [data-b=b1]').click(); await wait(300); return r; }));
   for (const d of [2, 3, 4, 5, 6]) await p.click(`#kn [data-k=days][data-v="${d}"]`); await p.click('#kn [data-save]'); await p.waitForTimeout(200);
   ok('без дней не сохраняется и понятно почему', (await T(p, '.kn-m')) === 'Выберите хотя бы один день.');
   await p.click('#kn [data-b=b2]'); await p.waitForTimeout(500); const LD = await T(p, '.kn-r');
@@ -47,6 +51,8 @@ const KS = { fish: 12, xp: 3, level: 1, look: { house: 'felt', food: 'dry', toy:
   await p.evaluate(() => KN.open()); await p.waitForTimeout(600); await p.click('#kn [data-task=t4]'); await p.waitForTimeout(900);
   ok('нажали на задачу в примере — открылась она, окно закрыто', await p.evaluate(() => !document.getElementById('kn') && !!document.querySelector('.ov.on,#ov-op.on,.op-ov.on,[role=dialog]')), await p.evaluate(() => [...document.querySelectorAll('.ov.on,[role=dialog]')].map(e => e.id)));
   await p.context().close();
+
+  p = await open({ mgr: 1, linked: 1, off: 1 }); await p.evaluate(() => KN.open()); await p.waitForTimeout(600); ok('согласия на Telegram нет — не обещаем, что придёт', /Начнёт приходить в личный чат с ботом, когда сохраните/.test(await T(p, '.kn-f')), await T(p, '.kn-f')); await p.context().close();
 
   console.log('[2] сотрудник и сбой');
   p = await open({}); await p.evaluate(() => KN.open()); await p.waitForTimeout(600);
@@ -74,6 +80,7 @@ const KS = { fish: 12, xp: 3, level: 1, look: { house: 'felt', food: 'dry', toy:
   const big = C.briefText({ kind: 'plan', day: '2026-12-28', who: 'team', sec: ['over', 'urgent_important', 'important', 'urgent', 'neither', 'soon', 'stale'].map(k => ({ k, n: 40, items: Array.from({ length: 8 }, () => ({ t: 'Я&'.repeat(50), d: '2026-12-27', days: 9, w: ['Мираншах', 'Нур-Ислам'] })) })) });
   ok('огромная сводка влезает в сообщение, теги закрыты', big && big.length <= 4096 && (big.match(/<blockquote>/g) || []).length === (big.match(/<\/blockquote>/g) || []).length, big && big.length);
   ok('пустая и битая сводка не отправляется; в журнал — только числа', C.briefText(null) === null && C.briefText({ kind: 'plan', sec: [] }) === null && C.buildText({ kind: 'brief', data: { kind: 'x' } }) === null && JSON.stringify(C.logRow({ kind: 'brief', profile_id: 'u', chat_id: '1', data: { kind: 'plan', n: 5, sec: [{ k: 'over', items: [{ t: 'Тайна' }] }] } }, { ok: true }).payload) === '{"profile_id":"u","day":null,"brief":"plan","tasks":5}');
+  ok('бот: сводки — каждые 5 минут, прежняя утренняя — раз в час', JSON.stringify([1, 6, 11, 56].map(m => C.briefFns(m).length)) === '[1,2,1,1]' && C.briefFns(5).length === 2);
   ok('ошибок страницы нет', !errs.length, errs.slice(0, 3));
   await b.close(); console.log('\n──────── ' + pass + ' ok · ' + fail + ' fail ────────'); process.exit(fail ? 1 : 0);
 })();

@@ -51,7 +51,8 @@ create table if not exists public.kitten_brief_runs (
   agency_id uuid not null references public.agencies(id) on delete cascade,
   kind text not null, data jsonb not null,
   to_cab boolean not null, to_tg boolean not null,
-  created_at timestamptz not null default now(), seen_at timestamptz
+  created_at timestamptz not null default now(), seen_at timestamptz,
+  tg_tries int not null default 0   -- сколько раз отдавали боту: больше трёх не пробуем
 );
 comment on table public.kitten_brief_runs is 'Вышедшие сводки Нусайбы, 30 дней. Человек читает свои через kitten_briefs_home.';
 create index if not exists kitten_brief_runs_owner on public.kitten_brief_runs (owner_id, created_at desc);
@@ -188,19 +189,29 @@ begin
   return made;
 end $$;
 
-/* для tg-planner: готовые сводки в Telegram, каждая — один раз */
+/* вышедшая сводка с чужими задачами — только пока человек руководитель (сняли с директоров — прежние тоже закрыты) */
+create or replace function public._kitten_brief_may(p_user uuid, p_kind text, p_data jsonb) returns boolean
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select (p_kind = 'plan' and coalesce(p_data->>'who', '') = 'me')
+      or coalesce((select p.archived_at is null and (p.role = 'agency_owner' or (p.role = 'member' and coalesce(p.is_director, false))) from public.profiles p where p.id = p_user), false) $$;
+
+/* для tg-planner: готовые сводки в Telegram, каждая — один раз. Не дошла (сеть) — бот снимает отметку, и база отдаст её ещё
+   дважды: через 10 минут и через час. Больше нельзя: ответ мог потеряться, а сообщение — дойти */
 create or replace function public.kitten_briefs_claim(p_now timestamptz default now(), p_limit int default 50) returns setof jsonb
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare r record; n int; sent int := 0; lim int := least(greatest(coalesce(p_limit, 50), 1), 500);
 begin
   if p_now is null then return; end if;
-  for r in select x.id, x.owner_id, x.agency_id, x.data, p.tg_user_id from public.kitten_brief_runs x join public.profiles p on p.id = x.owner_id
+  for r in select x.id, x.owner_id, x.agency_id, x.data, p.tg_user_id from public.kitten_brief_runs x join public.profiles p on p.id = x.owner_id and p.agency_id = x.agency_id
             where x.to_tg and x.created_at > p_now - interval '3 hours' and x.created_at <= p_now and public.planner_tg_ok(x.owner_id)
+              and x.tg_tries < 3 and x.created_at + (array[0, 10, 60])[x.tg_tries + 1] * interval '1 minute' <= p_now
+              and public._kitten_brief_may(x.owner_id, x.kind, x.data) and not public.agency_frozen_ag(x.agency_id)
               and not exists (select 1 from public.deadline_reminders d where d.entity_type = 'kitten_brief' and d.entity_id = x.id and d.milestone = 'tg' and d.due_key = '1')
             order by x.created_at, x.id loop
     exit when sent >= lim;
     insert into public.deadline_reminders (entity_type, entity_id, milestone, due_key) values ('kitten_brief', r.id, 'tg', '1') on conflict do nothing;
     get diagnostics n = row_count; if n = 0 then continue; end if;
+    update public.kitten_brief_runs set tg_tries = tg_tries + 1 where id = r.id;
     sent := sent + 1;
     return next jsonb_build_object('kind', 'brief', 'profile_id', r.owner_id, 'chat_id', r.tg_user_id, 'agency_id', r.agency_id, 'day', r.data->'day', 'data', r.data,
       'claim', jsonb_build_object('entity_type', 'kitten_brief', 'entity_id', r.id, 'milestone', 'tg', 'due_key', '1'));
@@ -227,16 +238,17 @@ language plpgsql volatile security definer set search_path to 'public', 'pg_temp
 declare me uuid := public._kitten_me(); ag uuid; mgr boolean;
 begin
   if me is null then return null; end if;
-  perform public._kitten_brief_seed(me, now());
   select agency_id into ag from public.profiles where id = me; mgr := public.planner_manager();
-  -- сменил агентство: прежние сводки остаются в прошлом
+  -- сменил агентство: прежние сводки остаются в прошлом, в новом первая заводится заново
   delete from public.kitten_briefs where owner_id = me and agency_id <> ag;
+  if found then delete from public.kitten_brief_owners where owner_id = me; end if;
+  perform public._kitten_brief_seed(me, now());
   return jsonb_build_object('mgr', mgr, 'tg', public.planner_tg_state(),
     'list', (select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'kind', b.kind, 'days', b.days, 'at', to_char(b.at_time, 'HH24:MI'), 'who', b.who, 'people', b.people, 'show', b.show,
                                                           'cab', b.to_cab, 'tg', b.to_tg, 'on', b.is_on, 'next', case when b.is_on then b.next_at end) order by b.created_at, b.id), '[]')
                from public.kitten_briefs b where b.owner_id = me),
     'runs', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'brief', x.brief_id, 'at', x.created_at, 'seen', x.seen_at is not null, 'data', x.data) order by x.created_at desc, x.id), '[]')
-               from (select * from public.kitten_brief_runs r where r.owner_id = me and r.agency_id = ag and r.to_cab order by r.created_at desc, r.id limit 20) x),
+               from (select * from public.kitten_brief_runs r where r.owner_id = me and r.agency_id = ag and r.to_cab and public._kitten_brief_may(me, r.kind, r.data) order by r.created_at desc, r.id limit 20) x),
     'staff', case when mgr then (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'nm', left(coalesce(nullif(btrim(p.full_name), ''), 'Без имени'), 60)) order by p.full_name, p.id), '[]')
                from public.profiles p where p.agency_id = ag and p.archived_at is null and p.role::text in ('agency_owner', 'member')) end);
 end $$;
@@ -275,9 +287,11 @@ create or replace function public.kitten_brief_save(p_id uuid, p jsonb) returns 
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare b public.kitten_briefs := public._kitten_brief_in(p); i uuid := p_id;
 begin
-  -- Telegram отметил сам человек — это и есть согласие на нынешний чат
-  if b.to_tg and not public.planner_tg_ok(b.owner_id) then
-    perform public.planner_tg_set(true);
+  -- Telegram отметил сам человек — это и есть согласие на нынешний чат. Другие сводки не трогаем; выключенной согласие не нужно
+  if b.to_tg and b.is_on and not public.planner_tg_ok(b.owner_id) then
+    insert into public.planner_tg_optin (owner_id, tg_user_id) select id, tg_user_id from public.profiles where id = b.owner_id and tg_user_id is not null
+    on conflict (owner_id) do update set tg_user_id = excluded.tg_user_id, created_at = now();
+    if not found then raise exception 'planner_tg_not_linked' using errcode = '22023'; end if;
     if not public.planner_tg_ok(b.owner_id) then raise exception 'brief_tg' using errcode = '22023'; end if;
   end if;
   perform public._kitten_brief_seed(b.owner_id, now());
@@ -320,7 +334,7 @@ create or replace function public.kitten_brief_seen(p_ids uuid[]) returns void
 language sql security definer set search_path to 'public', 'pg_temp' as $$
   update public.kitten_brief_runs set seen_at = now() where id = any (p_ids) and owner_id = public._kitten_me() and seen_at is null $$;
 
-/* прежний выключатель «Утренняя сводка» в «Моём дне»: включил — «План на день» идёт и в Telegram. Выключил — согласия нет, в Telegram не уйдёт ничего */
+/* прежний выключатель «Утренняя сводка» в «Моём дне»: включил — «План на день» идёт и в Telegram. Выключил — все сводки остаются только в кабинете */
 create or replace function public.planner_tg_set(p_on boolean) returns jsonb
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare chat text; n int;
@@ -346,13 +360,14 @@ begin
     end if;
   else
     delete from public.planner_tg_optin where owner_id = auth.uid();
+    update public.kitten_briefs set to_tg = false, to_cab = true, updated_at = now() where owner_id = auth.uid() and to_tg;
   end if;
   return public.planner_tg_state();
 end $$;
 
 do $$ declare f text; begin
   foreach f in array array['_kitten_brief_next(int[], time, timestamptz)', '_kitten_brief_tasks(uuid, uuid, text, uuid[], timestamptz)', '_kitten_brief_data(uuid, text, text, uuid[], text[], timestamptz)',
-                           '_kitten_brief_seed(uuid, timestamptz)', '_kitten_brief_in(jsonb)', 'kitten_briefs_tick(timestamptz, int)', 'kitten_briefs_claim(timestamptz, int)'] loop
+                           '_kitten_brief_seed(uuid, timestamptz)', '_kitten_brief_may(uuid, text, jsonb)', '_kitten_brief_in(jsonb)', 'kitten_briefs_tick(timestamptz, int)', 'kitten_briefs_claim(timestamptz, int)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated'; end loop;
   foreach f in array array['kitten_briefs_home()', 'kitten_brief_save(uuid, jsonb)', 'kitten_brief_del(uuid)', 'kitten_brief_try(jsonb, boolean)', 'kitten_brief_seen(uuid[])', 'planner_tg_set(boolean)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon'; execute 'grant execute on function public.' || f || ' to authenticated'; end loop;

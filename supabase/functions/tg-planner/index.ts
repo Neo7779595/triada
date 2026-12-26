@@ -12,7 +12,7 @@
 // Развёртывание: verify_jwt = false — вход закрыт секретом cron (CRON_SECRET), как у tg-cron.
 // Секреты функций: TG_BOT_TOKEN, CRON_SECRET (общие для проекта).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { runAll } from "./card.mjs";
+import { briefFns, runAll } from "./card.mjs";
 
 const TG_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN") || "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
       claim: async (limit: number) => {
         // сводки Нусайбы; прежняя утренняя — тем, у кого настроек ещё нет. Сбой одной другую не останавливает
         const out: unknown[] = []; let bad = "";
-        for (const f of ["kitten_briefs_claim", "planner_tg_claim"]) {
+        for (const f of briefFns(new Date().getUTCMinutes())) {
           if (out.length >= limit) break;
           const { data, error } = await sb.rpc(f, { p_limit: limit - out.length });
           if (error) { bad = f + ": " + error.message; console.error("claim", bad); } else if (Array.isArray(data)) out.push(...data);
