@@ -39155,14 +39155,18 @@ function _utRepDraft(P){
   const s=_utrA(_utrA(v.best)[i0])[0]; if(s) O.push('Лучший результат — «'+s[0]+'»: '+s[1]+'.');
   return O.join('\n');
 }
-function utRepText(){ const e=document.getElementById('utp-n'); if(!e||!UTR.p) { toast('Сначала отметьте хотя бы одну цифру'); return; } const d=_utRepDraft(UTR.p), w=e.value.trim(); if(!d) return; if(w&&w.indexOf(d)>=0) return; e.value=((w?w+'\n\n':'')+d).slice(0,1500); utRepNote(e.value); e.focus(); }
+function utRepText(){ const e=document.getElementById('utp-n'); if(!e||!UTR.p) { toast('Сначала отметьте хотя бы одну цифру'); return; } const d=_utRepDraft(UTR.p), w=e.value.trim(); if(!d) return; if(w&&w.indexOf(d)>=0) return; const v=(w?w+'\n\n':'')+d; if(v.length>1500){ toast('Комментарий и так длинный: черновик не помещается'); return; } e.value=v; UT.rep.auto=d; UT.rep.stale=0; utRepNote(e.value); e.focus(); }
+/* Галочки сменили после черновика: нетронутый черновик переписываем по новому выбору, правленный руками — просим перечитать.
+   Иначе в тексте осталась бы цифра, которую только что решили не показывать. */
+function _utRepFresh(){ const R=UT.rep, e=document.getElementById('utp-n'); if(!R.auto) return; const d=UTR.p?_utRepDraft(UTR.p):''; if(d===R.auto) return; const n=String(R.note||''); if(n.indexOf(R.auto)>=0){ R.note=n.split(R.auto).join(d).trim(); R.auto=d; if(e) e.value=R.note; if(UTR.p) UTR.p.note=R.note; } else if(n.trim()) R.stale=1; else R.auto=''; }
 function utRepCk(e){ const R=UT.rep, g=e.dataset.g, k=e.dataset.k; if(g==='x') R[k]=e.checked; else R[g][k]=e.checked; if(k!=='sure'){ UTR.m=0; UTR.v=0; } utRepView(); }
 function utRepView(){
   const e=document.getElementById('utr-box'); if(!e||!UT.rep) return; const R=UT.rep, T=UT.T, P=utSnap(), w=document.getElementById('utp-w'), on=T.metrics.filter(function(c){ return R.m[c.key]; });
-  UTR.p=P.m.length?P:null; const W=[], hid=Object.keys(UT.f).filter(function(k){ return !R.d[T.cols[k].key]; }), ng=on.filter(_utNoGroup);
+  UTR.p=P.m.length?P:null; _utRepFresh(); const W=[], hid=Object.keys(UT.f).filter(function(k){ return !R.d[T.cols[k].key]; }), ng=on.filter(_utNoGroup);
   if(hid.length) W.push('Фильтр «'+T.cols[hid[0]].h+'» клиент не увидит: вместо него будет пометка «Показана часть данных».');
   if(ng.length) W.push('«'+ng[0].h+'» не попадёт в отчёт, пока не отмечена группа «'+ng[0].by.h+'».');
   if(on.length>UT_MAXM) W.push('В отчёт помещается не больше '+UT_MAXM+' цифр, остальные не уйдут.');
+  if(R.stale) W.push('Комментарий написан до того, как вы сменили цифры. Перечитайте его: в нём может остаться то, что клиент не должен видеть.');
   if(w) w.innerHTML=W.map(function(x){ return '<div class="ads-hint">'+_ddH(x)+'</div>'; }).join('');
   e.innerHTML=UTR.p?utrHTML(UTR.p,UTR.v,UTR.m):'<div class="utr-none">Отметьте хотя бы одну цифру.</div>'; utRepBtn();
   const nd=T.dims.filter(function(d){ return R.d[d.key]; }).length, p=PROJECTS.find(function(x){ return x.id===UT.pid; })||{}, was=((p._uts&&p._uts.sent)||[]).some(function(x){ return x.table_id===UT.id; }), set=function(i,t){ const x=document.getElementById(i); if(x) x.textContent=t; }, sees=p.client_id&&(p.cl_hidden||[]).indexOf('reports')<0;
@@ -39170,7 +39174,7 @@ function utRepView(){
   set('utp-i',!P.m.length?'Пока ничего не выбрано':'Клиент увидит: '+P.m.length+' '+_plural(P.m.length,'цифру','цифры','цифр')+(nd?', '+nd+' '+_plural(nd,'группу','группы','групп'):'')+'. '+(was?'Отчёт обновится без нового сообщения.':sees&&p.tg_chat_id&&(p.tg_settings||{}).report_published!==false?'В Telegram-группу придёт сообщение.':''));
 }
 /* Комментарий печатают — цифры заново не считаем. */
-function utRepNote(v){ UT.rep.note=v; const e=document.getElementById('utr-box'); if(UTR.p&&e){ UTR.p.note=v.trim().slice(0,1500); e.innerHTML=utrHTML(UTR.p,UTR.v,UTR.m); } }
+function utRepNote(v){ UT.rep.note=v; if(UT.rep.stale){ UT.rep.stale=0; UT.rep.auto=''; const x=document.getElementById('utp-w'); if(x) [].slice.call(x.children).forEach(function(y){ if(/^Комментарий написан до/.test(y.textContent)) y.remove(); }); } const e=document.getElementById('utr-box'); if(UTR.p&&e){ UTR.p.note=v.trim().slice(0,1500); e.innerHTML=utrHTML(UTR.p,UTR.v,UTR.m); } }
 function utRepBtn(){ const b=document.getElementById('utp-go'), R=UT&&UT.rep; if(b&&R) b.disabled=!!R.busy||!UTR.p||!R.title.trim()||(!!_utRepDoubt()&&!R.sure); }
 function utRepOff(){ if(!UT||(UT.rep&&UT.rep.busy)) return; UT.rep=null; UTR=null; utRender(); }
 async function utRepSend(){
