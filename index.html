@@ -13293,6 +13293,7 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ut-x{display:flex;justify-content:space-between;margin-top:7px;font-size:12.5px;color:var(--txt-3)}
 /* блоки групп: колонки ровной высоты (.utg) или каждый во всю ширину (.utw) */
 .utf{display:grid;gap:14px}
+@media(min-width:641px) and (max-width:900px){.utw .utg-l[style*=":3"]{grid-template-columns:repeat(2,minmax(0,1fr))}.utw .utg-l[style*=":3"]>:last-child:nth-child(odd){grid-column:1/-1}}
 @media(max-width:640px){.full .ut-sec{flex-wrap:wrap}.full .ut-seg button{white-space:nowrap;flex:0 0 auto}}
 .utg{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .utg.k3{grid-template-columns:repeat(3,minmax(0,1fr))}.utg.k12{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
@@ -13487,6 +13488,8 @@ body.ag-cl .utd-tip{background:#1b2130}
 @keyframes utdWide{from{transform:scaleX(0)}}
 @keyframes utdRing{from{stroke-dasharray:0 264}}
 @keyframes utdPop{from{opacity:0;transform:scale(.94)}}
+@container(min-width:641px) and (max-width:900px){.full .utw .utg-l[style*=":3"]{grid-template-columns:repeat(2,minmax(0,1fr))}.full .utw .utg-l[style*=":3"]>:last-child:nth-child(odd){grid-column:1/-1}}
+@container(max-width:640px){.full .utw .utg-l{grid-template-columns:minmax(0,1fr)}.full .utw .utg-l>*{grid-column:auto!important}}
 @container(max-width:900px){.utd-row.two{grid-template-columns:minmax(0,1fr)}.full .ut-tile{flex-basis:calc(50% - 12px)}}
 @media(max-width:1000px){.utd,.utd.pn{grid-template-columns:minmax(0,1fr)}.utd-c{grid-column:1;grid-row:1;padding:14px 14px 40px}.utd-f{position:absolute;z-index:6;inset:0 auto 0 0;width:min(330px,88vw);background:var(--bg-1);transform:translateX(-102%)}body.ag-cl .utd-f{background:#111725}
  .utd.ps .utd-sc{display:block;position:absolute;inset:0;z-index:5;background:rgb(0 0 0 / .55)}
@@ -38687,18 +38690,19 @@ function _utMonth(k){ return UT_MN[+k.slice(5,7)-1]+' '+k.slice(0,4); }
    Сетка «всегда три колонки» оставляет дыры, когда групп одна-две. Поэтому: блоки кладём в столько колонок, чтобы те
    вышли почти одной высоты, и дотягиваем до ровного низа. Ровно не выходит (12 строк рядом с двумя) — каждый блок во всю
    ширину, строки внутри него в несколько колонок. Один блок встаёт рядом с «Самыми заметными».
-   C = [{ h:html, n:строк-полосок, e:прочая высота, r:строк всего, если это не полоски }], B = { h:function(колонок){ html }, n:строк } или null; mx — колонок не больше. */
+   C = [{ h:html, n:строк-полосок, e:прочая высота, r:строк всего, если это не полоски, s:высота без фильтров }], B = { h:function(колонок){ html }, n:строк } или null; mx — колонок не больше. */
 function _utCols(n){ return n<2?1:n%3===0?3:2; }
 function _utFlow(C,mx,B){
   const H=function(c){ return 70+47*c.n+(c.e||0); }, rows=function(c){ return Math.max(1,(c.r||c.n)-1); };
   /* Сколько лишнего придётся на просвет между строками, если дотянуть все колонки до самой высокой. Больше строки — уже дыра. */
-  const loose=function(q){ const t=q.map(function(x){ return x.reduce(function(a,c){ return a+H(c)+14; },0); }), top=Math.max.apply(null,t); return Math.max.apply(null,q.map(function(x,k){ return (top-t[k])/x.reduce(function(a,c){ return a+rows(c); },0); })); }, OK=48;
+  const loose=function(q){ const t=q.map(function(x){ return x.reduce(function(a,c){ return a+H(c)+14; },0); }), top=Math.max.apply(null,t); return Math.max.apply(null,q.map(function(x,k){ return (top-t[k])/x.length/Math.min.apply(null,x.map(rows)); })); }, OK=48;
   const col=function(q,k){ return '<div class="utg '+k+'">'+q.map(function(x){ return '<div>'+x.map(function(c){ return c.h; }).join('')+'</div>'; }).join('')+'</div>'; }, end=function(h,b){ return '<div class="utf">'+h+(b?B.h(2):'')+'</div>'; };
   if(!C.length) return B?B.h(2):'';
   if(C.length===1&&B&&mx>1){ const two=mx>2&&loose([C,[{n:Math.ceil(B.n/2)}]])<=OK; if(two||loose([C,[{n:B.n}]])<=OK) return end(col([C,[{h:B.h(two?2:1)}]],two?'k12':'k2')); }
-  /* порядок групп бережём; не сошлось — сначала высокие, так ровнее */
-  const put=function(L,k){ const q=[], t=[]; for(let i=0;i<k;i++){ q.push([]); t.push(0); } L.forEach(function(c){ const i=t.indexOf(Math.min.apply(null,t)); q[i].push(c); t[i]+=H(c)+14; }); return q; }, tall=C.slice().sort(function(a,b){ return H(b)-H(a); });
-  for(let k=Math.min(mx,C.length);k>1;k--){ let q=put(C,k); if(loose(q)>OK) q=put(tall,k); if(loose(q)<=OK) return end(col(q,'k'+k),B); }
+  /* Место блока считаем по полному размеру группы (s), без фильтров: щёлкнули фильтр — блоки не прыгают. Вышло неровно —
+     пересчитываем по тому, что видно сейчас. Порядок групп бережём; не сошлось — сначала высокие, так ровнее. */
+  const S=function(c){ return c.s||H(c); }, put=function(h,sort,k){ const q=[], t=[], L=sort?C.slice().sort(function(a,b){ return h(b)-h(a); }):C; for(let i=0;i<k;i++){ q.push([]); t.push(0); } L.forEach(function(c){ const i=t.indexOf(Math.min.apply(null,t)); q[i].push(c); t[i]+=h(c)+14; }); return q; };
+  for(let k=Math.min(mx,C.length);k>1;k--) for(const w of [[S,0],[S,1],[H,0],[H,1]]){ const q=put(w[0],w[1],k); if(loose(q)<=OK) return end(col(q,'k'+k),B); }
   return end('<div class="utw">'+C.map(function(c){ return c.h; }).join('')+'</div>',B);
 }
 /* Плитки: ряды одинаковой ширины без хвоста из одной-двух — n плиток делим на ряды поровну, ширина — в шестидесятых долях. */
@@ -38804,7 +38808,7 @@ function utRender(){
       const nv=no.length?val(no):null;
       const sum=it.reduce(function(a,x){ return a+x[1]; },0), rg=m&&!m.by&&m.agg==='sum'&&!avg&&it.length>1&&it.length<=5&&sum>0&&it.every(function(x){ return x[1]>=0; })&&!(nv<0), out=rg?_utCard(d.h,'доли, '+_utHow(m).split(',')[0],_utRing(d,nv>0?it.concat([[null,nv]]):it,m,!(chart&&!side),lk.c)):_utCard(d.h,m?(avg?'в среднем на строку':_utHow(m).split(',')[0].slice(0,46)):'строк',_utList(it.slice(0,12).map(function(x){ return _utBar(x[0],m?_utVal(avg?Object.assign({},m,{agg:'med'}):m,x[1]):_utF(x[1],0),Math.abs(x[1])/mx*100,m?x[2]+' стр.':'',_utHas(d.i,x[0]),'utFilterN('+d.i+','+d.vals.indexOf(x[0])+')'); }).join(''),Math.min(12,it.length))+(nv!=null?'<p class="ut-p">Без значения: '+_ddH((m?_utVal(avg?Object.assign({},m,{agg:'med'}):m,nv):_utF(nv,0))+', '+no.length+' стр.')+'</p>':'')
         +(it.length>12?'<p class="ut-p">Показаны первые 12 из '+it.length+'.</p>':''));
-      if(chart&&rg&&!side){ side=out; return; } C.push(rg?{ h:out, n:0, r:it.length, e:34+34*(it.length+(nv>0?1:0)) }:{ h:out, n:Math.min(12,it.length), e:(nv!=null?24:0)+(it.length>12?24:0) });
+      if(chart&&rg&&!side){ side=out; return; } C.push(rg?{ h:out, n:0, r:it.length, s:104+34*d.vals.length, e:34+34*(it.length+(nv>0?1:0)) }:{ h:out, n:Math.min(12,it.length), s:70+47*Math.min(12,d.vals.length), e:(nv!=null?24:0)+(it.length>12?24:0) });
     });
     if(chart||side) H.push('<div class="utd-row'+(side?' two':'')+'">'+chart+side+'</div>');
     let B=null;
@@ -38825,7 +38829,8 @@ function utRender(){
   if(ft.length) H.push('<p class="ut-p ut-ft">'+_ddH(ft.join(' '))+'</p>');
   const nof=!T.dims.length&&mon.length<2&&UT.groups.length<2; if(W) W.classList.toggle('nof',nof); const pn=UT_PN&&!nof&&innerWidth>1000, ht='<aside class="utd-f" aria-label="Фильтры">'+_utPane(mon)+'</aside><div class="utd-sc" onclick="utPanel(false)"></div><div class="utd-c">'+H.map(function(h){ return h?'<div class="utd-i">'+h+'</div>':''; }).join('')+'</div>', d=box.querySelector('.utd');
   /* Тот же отчёт — меняем только отличия: столбики и цифры переезжают плавно, прокрутка и поиск на месте. */
-  if(d&&!first) mvMorph(d,ht);
+  /* блоки могли поменяться местами: фокус остаётся на том же значении, а не на том же месте */
+  if(d&&!first){ const f=document.activeElement, on=f&&d.contains(f)&&f.classList.contains('ut-br')&&f.getAttribute('onclick'); mvMorph(d,ht); if(on&&(document.activeElement.getAttribute('onclick')!==on)){ const n=[...d.querySelectorAll('.ut-br[onclick]')].find(function(x){ return x.getAttribute('onclick')===on; }); if(n) n.focus({preventScroll:true}); } }
   else{ box.innerHTML='<div class="utd'+(pn?' pn':'')+' in">'+ht+'</div>'; if(!nof) UT_PN=pn; const e=box.firstChild, b=document.getElementById('utd-pb'); if(b) b.setAttribute('aria-expanded',pn); e.querySelectorAll('.utd-i').forEach(function(x,i){ x.style.setProperty('--i',Math.min(i,8)); }); setTimeout(function(){ e.classList.remove('in'); },1700); }
   _utCount(box,first?null:UT.dT===T?UT.nw:now,now); UT.nw=now; UT.dT=T; UT.dG=UT.gi;
 }
@@ -77148,7 +77153,8 @@ function ddxPaint(){
         +'<span class="c">'+(r.i===sel.selectedIndex?ck:'')+'</span></button>';
     }).join(''):'<div class="ddx-e">Ничего не найдено</div>')+'</div>';
   m.querySelectorAll('.ddx-o').forEach(function(b){
-    b.addEventListener('mouseenter', function(){ _ddxIdx=Number(b.dataset.i); });
+    /* только настоящее движение мыши: список перерисовался под стоящим курсором — это не выбор */
+    b.addEventListener('mousemove', function(e){ if(!e.movementX&&!e.movementY) return; const i=Number(b.dataset.i); if(i===_ddxIdx) return; _ddxIdx=i; m.querySelectorAll('.ddx-o.cur').forEach(function(x){ x.classList.remove('cur'); }); b.classList.add('cur'); });
     b.addEventListener('click', function(e){ e.stopPropagation(); ddxPick(Number(b.dataset.i)); });
   });
   const inp=m.querySelector('.ddx-q input');
