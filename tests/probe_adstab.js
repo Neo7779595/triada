@@ -175,6 +175,51 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok('сняли цифру после черновика — из текста она пропала; текст правили руками — просим перечитать', S2.drop.join() === 'false,false,true' && S2.stale, S2);
   ok('«Снять всё» — отправить нельзя, и черновик опустел; «Главное» — можно; стрелка назад ведёт к дашборду', S2.none[0] === 0 && S2.none[1] && S2.none[2] && !S2.main[0] && S2.home, S2);
 
+  console.log('[Л] находки проверки отправки');
+  await page.setViewportSize({ width: 1500, height: 900 });
+  const L1 = await page.evaluate(async () => { const o = {}, $ = q => document.querySelector(q), B = q => [...document.querySelectorAll(q)], sp = x => String(x).replace(/\s/g, ' '), lab = t => B('.utp-c').find(l => l.querySelector('span').firstChild.textContent === t), note = v => { $('#utp-n').value = v; $('#utp-n').oninput(); },
+      load = async t => { pd2Close(); utOpen(); await utFile(new File([t], 'x.csv')); UT.T.ask.forEach(q => { if (!q.val) utAnswer(q.id, q.o[0][0]); }); }, tick = (h, v) => { const d = UT.T.dims.find(x => x.h === h); utTick(d.i, d.vals.indexOf(v)); }, d2 = i => ('0' + i).slice(-2);
+    let t = 'Дата;Формат;Менеджер;Охват;Лайки;Расход\n'; for (let i = 1; i <= 28; i++) t += d2(i) + '.12.2026;' + ['Reels', 'Пост', 'Сторис'][i % 3] + ';' + ['Мираншах', 'Нур-Ислам'][i % 2] + ';' + i * 10 + ';' + i + ';' + i * 1000 + '\n';
+    /* расход и менеджер отметили, составили черновик, вернули «Безопасное» — в тексте их больше нет */
+    __rp.length = 0; await load(t); utRep(); lab('Расход').click(); lab('Менеджер').click(); utRepText(); o.had = /расход/.test($('#utp-n').value) && /Мираншах/.test($('#utp-n').value); $('[data-ps=safe]').click(); o.clean = !/асход|Мираншах|Нур-Ислам/.test($('#utp-n').value);
+    /* то же, но словами агентства: отправить нельзя, пока не уберут или не подтвердят */
+    note('Мираншаха похвалите'); utRepView(); o.name = [$('#utp-go').disabled, /Мираншах/.test($('#utp-w').innerText)]; await utRepSend(); o.held = __rp.length; note('Без расходов'); utRepView(); o.metric = $('#utp-go').disabled; $('.utp-ok').click(); o.okn = $('#utp-go').disabled; note('Хороший месяц'); utRepView(); o.free = $('#utp-go').disabled;
+    /* отправили с черновиком, поставили фильтр, открыли снова: текст по новым цифрам, повторное нажатие второго абзаца не добавляет. Reels: 1350 и 135 */
+    note(''); utRepText(); await utRepSend(); await wait(60); if (UT.rep) utRepOff(); tick('Формат', 'Reels'); utRep(); utRepText(); o.again = sp($('#utp-n').value); note('х'.repeat(1460)); __say.length = 0; utRepText(); o.cut = [$('#utp-n').value.length, __say.length]; utRepOff();
+    /* внутренние названия: «Безопасное» и «Снять всё» снимают и «Самые заметные» */
+    let q = 'Дата;Название;Формат;Охват\n'; for (let i = 1; i <= 12; i++) q += d2(i) + '.12.2026;Сотрудник ' + i + ' внутренний;' + ['Reels', 'Пост'][i % 2] + ';' + i * 10 + '\n'; await load(q); utRep(); UT.rep.best = true; utRepView(); o.pr = [_utRepIs('safe')]; $('[data-ps=safe]').click(); o.pr.push(UT.rep.best, /внутренний/.test(JSON.stringify(utSnap()))); $('[data-ps=none]').click(); o.pr.push(UT.rep.ch, UT.rep.best);
+    /* 3-го 999 800, 9-го 1 000 000: сильнее 9-е */
+    let w = 'Дата;Формат;Охват\n'; for (let i = 1; i <= 12; i++) w += d2(i) + '.12.2026;' + ['Reels', 'Пост'][i % 2] + ';' + (i === 3 ? 999800 : i === 9 ? 1000000 : 500) + '\n'; await load(w); utRep(); utRepText(); o.day = sp($('#utp-n').value).match(/день — ([^,]+), охват: ([\d ]+)/).slice(1).join('|');
+    /* доли по валюте: кольца и полосы нет ни без фильтра, ни с одной валютой */
+    let c = 'Дата;Валюта;Расход;Клики\n'; for (let i = 1; i <= 12; i++) c += d2(i) + '.12.2026;' + ['USD;100', 'UZS;1000000', 'EUR;50'][i % 3] + ';5\n'; await load(c); utSet('m', UT.T.metrics.findIndex(x => x.h === 'Расход')); o.ring = [!!$('.utd-rg,.utd-st')]; tick('Валюта', 'USD'); o.ring.push(!!$('.utd-rg,.utd-st'));
+    /* 700 + 600 + 700 без формата = 2000, как на плитке; с фильтром в центре только выбранное */
+    let z = 'Дата;Формат;Охват\n'; for (let i = 0; i < 20; i++) z += d2(i + 1) + '.12.2026;' + (i < 7 ? 'Пост' : i < 13 ? 'Reels' : '') + ';100\n'; await load(z); const ce = () => sp(($('.utd-rg') || { innerText: '' }).innerText); o.tot = ce(); tick('Формат', 'Reels'); o.sel = ce();
+    /* 35 городов, отмечено 9 и 30 */
+    let g = 'Дата;Город;Охват\n'; for (let i = 0; i < 400; i++) g += d2(i % 28 + 1) + '.12.2026;Город номер ' + i % 35 + ';' + (i + 1) + '\n'; await load(g); const D = UT.T.dims[0]; for (let i = 0; i < 9; i++) utTick(D.i, i); o.chip = [$('.utd-pb b').textContent, /выбрано 9 из 35/.test($('.utd-bar').innerText)]; for (let i = 9; i < 30; i++) utTick(D.i, i); utRep(); UT.rep.d[D.key] = true; o.sub = /выбрано 30 из 35/.test(utSnap().sub); utRepOff(); utReset();
+    /* поиск из одной таблицы не прячет значения другой */
+    const mk = (h, k) => { let x = h + ';Дата;Охват\n'; for (let i = 0; i < 60; i++) x += h + ' ' + i % k + ';' + d2(i % 28 + 1) + '.12.2026;' + (i + 1) + '\n'; return x; }; await load(mk('Город', 12) + '\n\n' + mk('Канал', 3)); o.g = UT.groups.length; utFind(UT.T.dims[0].i, 'Город 1'); utTable(1); o.other = B('.utd-o').length;
+    /* закрыли прокрученный дашборд — копия не прыгает наверх */
+    await load(t); await wait(1500); $('.utd-c').scrollTop = 300; const sc = $('.utd-c').scrollTop; pd2Close(); const gh = $('.mv-ghost'); o.gh = [sc > 0, gh ? gh.shadowRoot.querySelector('.utd-c').scrollTop === sc : 'нет']; await wait(500);
+    /* 60 000 строк: поиск по фильтру не вешает страницу */
+    let big = 'Дата;Город;Охват\n'; for (let i = 0; i < 60000; i++) big += d2(i % 28 + 1) + '.' + d2(i % 12 + 1) + '.2025;Город ' + i % 35 + ';' + (i % 900 + 1) + '\n'; await load(big); const t0 = performance.now(); utFind(UT.T.dims[0].i, '1'); o.ms = Math.round(performance.now() - t0); await load(t); utRep(); return o; });
+  ok('сняли расход и менеджера — из черновика ушли и цифры, и имена', L1.had && L1.clean, L1);
+  ok('имя или скрытая цифра в своём тексте, даже в падеже, — отправка стоит, пока не уберут или не подтвердят', L1.name.every(Boolean) && L1.held === 0 && L1.metric && !L1.okn && !L1.free, L1);
+  ok('повторная отправка с фильтром — текст по новым цифрам и один: 1 350, а не 4 060', /охват — 1 350, лайки — 135\./.test(L1.again) && !/4 060/.test(L1.again) && L1.again.split('охват — ').length === 2, L1.again);
+  ok('черновик не помещается — не режем число пополам, а говорим', L1.cut.join() === '1460,1', L1.cut);
+  ok('«Безопасное» убирает и внутренние названия; «Снять всё» — график и лидеров', L1.pr.join() === 'false,false,false,false,false', L1.pr);
+  ok('самый сильный день — 9 декабря, 1 000 000, а не 999 800', L1.day === '9 декабря|1 000 000', L1.day);
+  ok('разные валюты в доли не складываются', L1.ring.join() === 'false,false', L1.ring);
+  ok('доли сходятся с плиткой: 2 000 всего вместе со строками без формата; с фильтром — 600 выбрано', /2 000 всего/.test(L1.tot) && /600 выбрано/.test(L1.sel), L1);
+  ok('отмечено 9 из 35 — так и написано; клиент видит «выбрано 30 из 35», а не обрезанный список', L1.chip[0] === '9' && L1.chip[1] && L1.sub, L1);
+  ok('поиск из одной таблицы не прячет значения другой', L1.g === 2 && L1.other === 3, L1);
+  ok('закрытие прокрученного отчёта не прыгает наверх; поиск в 60 000 строк — быстрее 300 мс', L1.gh.join() === 'true,true' && L1.ms < 300, L1);
+  const E1 = []; const st = () => page.evaluate(() => [document.getElementById('ov-pd2').classList.contains('on'), !!(UT && UT.rep)].join()); E1.push(await st()); await page.focus('#utp-n'); await page.keyboard.press('Escape'); await page.waitForTimeout(80); E1.push(await st()); await page.keyboard.press('Escape'); await page.waitForTimeout(80); E1.push(await st());
+  ok('Esc: из отправки — назад к дашборду, и только второй закрывает отчёт', E1.join('|') === 'true,true|true,false|false,false', E1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const M1 = await page.evaluate(async csv => { utOpen(); await utFile(new File([csv], 'x.csv')); utRep(); await wait(80); const $ = q => document.querySelector(q), S = $('.utp'), r = $('#utr-box').getBoundingClientRect(); S.scrollTop = 200; const y = S.scrollTop; $('[data-ps=main]').click(); const o = { w: r.width, l: r.left, y, keep: $('.utp').scrollTop, wide: document.documentElement.scrollWidth }; pd2Close(); await wait(300); return o; }, await page.evaluate(() => __csv));
+  ok('на телефоне отчёт клиента виден под настройками во всю ширину; галочка не сбрасывает прокрутку', M1.w > 330 && M1.l >= 0 && M1.y === 200 && M1.keep === 200 && M1.wide <= 390, M1);
+  await page.setViewportSize({ width: 1500, height: 900 });
+
   const Z = await page.evaluate(async () => { const r = PROJECTS[0]._uts.rows[0]; r.card = { ic: 'food', v: 3, a: [{ k: 'a', h: 'Выручка', v: '184 320 000 000 сум' }, { k: 'b', h: 'Себестоимость со скидкой', v: '99 999 999 999 сум' }] }; r.look = null; r.rows_total = 1240; adsRerender(); await wait(30); return { cut: [...document.querySelectorAll('.utc-v')].filter(b => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().right > b.parentElement.getBoundingClientRect().right - 8 || b.getBoundingClientRect().bottom > b.parentElement.getBoundingClientRect().bottom; }).length, t: document.querySelector('.utc-h p').textContent }; });
   ok('две длинные суммы на карточке видны целиком; «1 240 строк»', Z.cut === 0 && /1\s240 строк/.test(Z.t), Z);
   const GL = await page.evaluate(() => [...document.querySelectorAll('.utc, .utc *')].filter(e => ['', '::before', '::after'].some(q => { const c = getComputedStyle(e, q || null); return c.boxShadow !== 'none' || c.textShadow !== 'none' || /drop-shadow|blur/.test(c.filter) || /radial-gradient/.test(c.backgroundImage); })).map(e => e.className).slice(0, 5));
