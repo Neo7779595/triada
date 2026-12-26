@@ -1,6 +1,6 @@
 /* probe_adstab — вкладка «Реклама» проекта: карточки отчётов, их имя и значок, и чтобы экран не мигал.
    Окно: содержимое дашборда приходит после открытия окна — гаснущая копия всё равно оформлена как само окно
-   (плитки сеткой с отступом 14px 16px), а страница под ней не пропадает (в «Стекле» обои слоя её закрывали). */
+   (плитки сеткой с отступом 15px 17px), а страница под ней не пропадает (в «Стекле» обои слоя её закрывали). */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -35,14 +35,14 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   const G = await page.evaluate(() => { const want = getComputedStyle(document.querySelector('#ov-pd2 .ut-tile')).padding, n = document.querySelectorAll('#ov-pd2 .ut-tile').length; pd2Close(); const g = document.querySelector('.mv-ghost'); if (!g) return null;
     const S = g.shadowRoot, a = S.querySelector('.ut-tile'), s = S.querySelector('select'); S.getAnimations().forEach(x => { x.onfinish = null; x.pause(); x.currentTime = 178; }); g.remove = () => {};
     return { n, want, got: getComputedStyle(a).padding, grid: getComputedStyle(S.querySelector('.ut-tiles')).display, bg: getComputedStyle(a).backgroundColor, sel: s && getComputedStyle(s).borderTopLeftRadius }; });
-  ok('дашборд пришёл в уже открытое окно — гаснет оформленным: плитки сеткой, отступ 14px 16px', G && G.n === 2 && G.want === '14px 16px' && G.got === G.want && G.grid === 'grid', G);
+  ok('дашборд пришёл в уже открытое окно — гаснет оформленным: плитки сеткой, отступ 15px 17px', G && G.n === 2 && G.want === '15px 17px 0px' && G.got === G.want && G.grid === 'grid', G);
   /* у самого конца затухания копия почти прозрачна: страница под ней обязана быть видна */
   const px = async () => { const s = (await page.screenshot({ clip: { x: 0, y: 0, width: 1500, height: 160 } })).toString('base64'); return page.evaluate(async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = 1500; c.height = 160; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, 1500, 160).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 170 && d[k + 1] > 170 && d[k + 2] > 170) n++; return n; }, s); };
   const during = await px(); await page.evaluate(() => { document.querySelector('.mv-ghost').style.display = 'none'; }); const after = await px();
   ok('пока окно гаснет, шапка проекта под ним на месте', after > 300 && during > after * .5, { during, after });
   await page.evaluate(() => { delete document.querySelector('.mv-ghost').remove; document.querySelector('.mv-ghost').remove(); });
   await page.evaluate(async () => { utOpen(); await utFile(new File([__csv], 'x.csv')); pd2Close(); });
-  ok('закрыли раньше, чем собрались стили, — окно исчезает без голой копии', await page.evaluate(() => { const g = document.querySelector('.mv-ghost'); return !g || getComputedStyle(g.shadowRoot.querySelector('.ut-tile')).padding === '14px 16px'; }));
+  ok('закрыли раньше, чем собрались стили, — окно исчезает без голой копии', await page.evaluate(() => { const g = document.querySelector('.mv-ghost'); return !g || getComputedStyle(g.shadowRoot.querySelector('.ut-tile')).padding === '15px 17px 0px'; }));
 
   console.log('[В] карточка');
   await page.evaluate(async () => { utOpen(); await utFile(new File([__csv], 'Контент-план (1).csv')); await utSave(); pd2Close(); await wait(200); });
@@ -144,6 +144,36 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok('запоздавший ответ не возвращает старое имя', F.race === 'Свежее', F.race);
   ok('щелчок мимо меню отчёт не открывает, фокус возвращается на «…»', F.out.every(Boolean) && /utc-m/.test(F.focus), F);
   ok('список не загрузился — кнопки загрузки на месте', F.err[0] && F.err[1] === 2, F.err);
+  console.log('[К] отчёт во весь экран');
+  const W = await page.evaluate(async () => { const o = {}, $ = q => document.querySelector(q), B = q => [...document.querySelectorAll(q)], reach = () => utAgg(utPick(), UT.T.metrics.find(c => c.h === 'Охват'));
+    /* Охват: Reels (3,6,…,27) 1350, Пост (1,4,…,28) 1450, Сторис 1260, всего 4060 */
+    utOpen(); await utFile(new File([__csv], 'Во весь экран.csv')); await wait(60); const m = $('#ov-pd2 .ut-modal'), r = m.getBoundingClientRect(); o.full = [r.left, r.top, r.width - innerWidth, r.height - innerHeight].join(); o.bg = [getComputedStyle(m).backgroundImage, getComputedStyle(m).boxShadow].join(); o.sel = B('#ut-b .utd-c select').length;
+    const op = t => B('.utd-o').find(b => b.querySelector('span').textContent === t); o.cnt = B('.utd-o').map(b => b.querySelector('span').textContent + b.querySelector('b').textContent).sort().join();
+    op('Reels').click(); o.one = [UT.f[1], reach()]; const keep = $('.utd-c'); op('Пост').click(); o.two = [[].concat(UT.f[1]).join('+'), reach(), B('.utd-o[aria-checked=true]').length, B('.utd-ch').length, $('.utd-n').textContent.replace(/\s/g, ' ')]; o.same = keep === $('.utd-c');
+    await utSave(); const id = UT.id; pd2Close(); await utOpenSaved(id); await wait(40); o.back = [[].concat(UT.f[1]).join('+'), reach()]; B('.utd-ch')[0].click(); o.chip = [].concat(UT.f[1]).join('+'); op('Пост').click(); o.none = UT.f[1] === undefined && reach() === 4060; op('Пост').click(); op('Reels').click(); op('Сторис').click(); o.all = UT.f[1] === undefined; 
+    utSort(UT.T.metrics.find(c => c.h === 'Охват').i); o.srt = JSON.stringify(UT.st); o.sort = B('.ut-t tbody tr').slice(0, 3).map(t => [...t.cells].map(c => c.textContent).find(x => /^2[678]0$/.test(x))).join(); utPanel(false); await wait(450); o.pn = getComputedStyle($('.utd-f')).visibility; UT_PN = true;
+    /* два значения колонки, от которой зависит смысл цифры, — снова «по группам» */
+    pd2Close(); let cur = 'Дата;Валюта;Расход;Клики\n'; for (let i = 1; i <= 12; i++) cur += (i < 10 ? '0' : '') + i + '.12.2026;' + ['USD;100', 'UZS;1000000', 'EUR;50'][i % 3] + ';5\n'; utOpen(); await utFile(new File([cur], 'в.csv')); const c = UT.T.metrics.find(x => x.h === 'Расход'), g = UT.T.dims.findIndex(x => x.h === 'Валюта'), gi = UT.T.dims[g] && UT.T.dims[g].i; o.lock = [utLocked(c)]; utTick(gi, UT.T.dims[g].vals.indexOf('USD')); o.lock.push(utLocked(c)); utTick(gi, UT.T.dims[g].vals.indexOf('UZS')); o.lock.push(utLocked(c)); pd2Close(); await utDel(id); return o; });
+  ok('отчёт занимает весь экран, фон ровный; фильтры — панель, выпадающих списков среди блоков нет', W.full === '0,0,0,0' && W.bg === 'none,none' && W.sel === 0, W);
+  ok('у значения видно число строк; галочкой берём одно (Reels — 1350) или два (с Постом — 2800)', W.cnt === 'Reels9,Пост10,Сторис9' && W.one.join() === 'Reels,1350' && W.two.join('|') === 'Reels+Пост|2800|2|2|19 из 28 строк', W);
+  ok('фильтр меняет только цифры: дашборд не пересобирается; два значения сохраняются в проекте', W.same && W.back.join() === 'Reels+Пост,2800', W);
+  ok('нажатие на выбранное сверху снимает его; сняли всё или отметили всё — фильтра нет', W.chip === 'Пост' && W.none && W.all, W);
+  ok('таблица сортируется по столбцу: 280, 270, 260; панель сворачивается', W.sort === '280,270,260' && W.pn === 'hidden', W);
+  ok('две валюты сразу — суммы снова не складываем', W.lock.join() === 'true,false,true', W.lock);
+  await page.setViewportSize({ width: 1500, height: 620 });
+  const S2 = await page.evaluate(async () => { const o = {}, $ = q => document.querySelector(q), B = q => [...document.querySelectorAll(q)], lab = t => B('.utp-c').find(l => l.querySelector('span').firstChild.textContent === t);
+    utOpen(); let t = 'Дата;Формат;Менеджер;Охват;Лайки;Расход\n'; for (let i = 1; i <= 28; i++) t += (i < 10 ? '0' : '') + i + '.12.2026;' + ['Reels', 'Пост', 'Сторис'][i % 3] + ';' + ['Мираншах', 'Нур-Ислам'][i % 2] + ';' + i * 10 + ';' + i + ';' + i * 1000 + '\n'; await utFile(new File([t], 'Декабрь.csv')); UT.T.ask.forEach(q => { if (!q.val) utAnswer(q.id, q.o[0][0]); }); utRep(); await wait(60);
+    const L = $('.utp-ls'), R = $('.utp-r'), F = $('.utp-foot'); o.two = [getComputedStyle(L).overflowY, getComputedStyle(R).overflowY]; L.scrollTop = 200; o.ind = [L.scrollTop > 0, R.scrollTop]; R.scrollTop = 150; o.ind.push(R.scrollTop > 0, L.scrollTop === 200 || L.scrollTop > 0);
+    const f = F.getBoundingClientRect(), bg = getComputedStyle(F).backgroundColor; o.foot = [Math.abs(f.bottom - innerHeight) < 2, !/rgba\(.*, 0?\.\d+\)|transparent/.test(bg), document.elementFromPoint(f.left + 30, f.bottom - 6).closest('.utp-foot') === F];
+    o.on = B('.utp-c input:checked').map(i => i.closest('label').querySelector('span').firstChild.textContent).join(); o.safe = B('[data-ps]').map(b => b.getAttribute('aria-pressed')).join(); o.val = lab('Охват').querySelector('em').textContent.replace(/\s/g, ''); o.chk = !!lab('Расход').previousElementSibling;
+    $('#utp-tx').click(); o.txt = $('#utp-n').value; $('#utp-tx').click(); o.once = $('#utp-n').value === o.txt; $('[data-ps=none]').click(); o.none = [B('.utp-c input[data-g=m]:checked,.utp-c input[data-g=d]:checked').length, $('#utp-go').disabled, $('#utp-n').value === o.txt, $('#utp-i').textContent]; $('[data-ps=main]').click(); o.main = [$('#utp-go').disabled, $('#utp-i').textContent, $('#utp-nm').textContent];
+    $('.utd-back').click(); await wait(30); o.home = !!$('.utd') && !UT.rep && $('#ov-pd2').classList.contains('on'); pd2Close(); return o; });
+  await page.setViewportSize({ width: 1500, height: 900 });
+  ok('половины прокручиваются отдельно; низ с кнопкой на месте и непрозрачный', S2.two.join() === 'auto,auto' && S2.ind.join() === 'true,0,true,true' && S2.foot.every(Boolean), S2);
+  ok('само включено только безопасное: без расхода и менеджера; рядом видно значение — охват 4060', /Охват/.test(S2.on) && !/Расход|Менеджер/.test(S2.on) && S2.safe.split(',')[0] === 'true' && S2.val === '4060', S2);
+  ok('черновик комментария — из видимых клиенту цифр: охват 4 060, 28 декабря 280, впереди «Пост»; скрытого в нём нет, второй раз не дописывается', /охват — 4\s060/.test(S2.txt) && /28 декабря, охват: 280/.test(S2.txt) && /впереди «Пост» \(1\s450\)/.test(S2.txt) && !/асход|Мираншах|Нур-Ислам|енеджер/.test(S2.txt) && S2.once, S2.txt);
+  ok('«Снять всё» — отправить нельзя, текст цел; «Главное» — можно; стрелка назад ведёт к дашборду', S2.none[0] === 0 && S2.none[1] && S2.none[2] && !S2.main[0] && S2.home, S2);
+
   const Z = await page.evaluate(async () => { const r = PROJECTS[0]._uts.rows[0]; r.card = { ic: 'food', v: 3, a: [{ k: 'a', h: 'Выручка', v: '184 320 000 000 сум' }, { k: 'b', h: 'Себестоимость со скидкой', v: '99 999 999 999 сум' }] }; r.look = null; r.rows_total = 1240; adsRerender(); await wait(30); return { cut: [...document.querySelectorAll('.utc-v')].filter(b => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().right > b.parentElement.getBoundingClientRect().right - 8 || b.getBoundingClientRect().bottom > b.parentElement.getBoundingClientRect().bottom; }).length, t: document.querySelector('.utc-h p').textContent }; });
   ok('две длинные суммы на карточке видны целиком; «1 240 строк»', Z.cut === 0 && /1\s240 строк/.test(Z.t), Z);
   const GL = await page.evaluate(() => [...document.querySelectorAll('.utc, .utc *')].filter(e => ['', '::before', '::after'].some(q => { const c = getComputedStyle(e, q || null); return c.boxShadow !== 'none' || c.textShadow !== 'none' || /drop-shadow|blur/.test(c.filter) || /radial-gradient/.test(c.backgroundImage); })).map(e => e.className).slice(0, 5));
