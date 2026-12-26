@@ -25,7 +25,9 @@ create index if not exists project_tables_project_idx on public.project_tables (
 
 alter table public.project_tables enable row level security;
 revoke all on public.project_tables from public, anon, authenticated;
-grant select, insert, delete on public.project_tables to authenticated;
+grant select, delete on public.project_tables to authenticated;
+-- Автора и дату ставит база: подписать таблицу чужим именем нельзя.
+grant insert (id, project_id, title, file_name, data, state, rows_total, updated_at) on public.project_tables to authenticated;
 -- Проект, автора и дату создания поменять нельзя: таблица не переезжает к другому клиенту.
 grant update (title, data, state, rows_total, file_name, updated_at) on public.project_tables to authenticated;
 grant all on public.project_tables to service_role;
@@ -47,6 +49,11 @@ create policy project_tables_write on public.project_tables for all
     where p.id = project_tables.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))))
   with check (exists (select 1 from public.projects p
     where p.id = project_tables.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
+
+-- Замороженное агентство ничего не пишет — как и во всех остальных таблицах.
+drop trigger if exists agency_frozen_guard on public.project_tables;
+create trigger agency_frozen_guard before insert or update or delete on public.project_tables
+  for each statement execute function public.agency_frozen_guard();
 
 commit;
 

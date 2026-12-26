@@ -29,6 +29,8 @@ select pg_temp.t('в чужой проект — отказ', pg_temp.err(pg_tem
 select pg_temp.t('переименовать можно', pg_temp.err('update project_tables set title = ''Июль''') = '1');
 select pg_temp.t('перенести к другому клиенту нельзя', pg_temp.err('update project_tables set project_id = ''6e100000-0000-0000-0000-000000000002''') like '%permission denied%');
 select pg_temp.t('автора подменить нельзя', pg_temp.err('update project_tables set created_by = null') like '%permission denied%');
+select pg_temp.t('сохранить от чужого имени нельзя', pg_temp.err('insert into project_tables(project_id,title,data,created_by) values (''6e100000-0000-0000-0000-000000000001'',''x'',''[]'',null)') like '%permission denied%');
+select pg_temp.t('автор записан сам', (select bool_and(created_by = '6e000000-0000-0000-0000-000000000001') from project_tables));
 select pg_temp.t('без названия — отказ', pg_temp.err(pg_temp.ins('6e100000-0000-0000-0000-000000000001', '  ')) like '%check%');
 select pg_temp.t('вместо таблицы подсунули другое — отказ', pg_temp.err(pg_temp.ins('6e100000-0000-0000-0000-000000000001', 'x', '{}')) like '%check%');
 select pg_temp.t('слишком большая — отказ', pg_temp.err(pg_temp.ins('6e100000-0000-0000-0000-000000000001', 'x', '["' || repeat('a', 4600000) || '"]')) like '%check%');

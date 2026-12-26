@@ -11,12 +11,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const say = []; window.toast = t => say.push(String(t)); window.ADS_ON = true; window.LIVE = false;
     const me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG', agencyModules: { ads: true } }; window.tMe = () => me; window.ME = me; window.TEAM = [];
     window.agIsOwner = () => me.role === 'agency_owner'; window.agCanEditProject = () => true; window.giEnsureStatus = async () => ({ status: 'inactive' }); window.tLoadProjectWork = null; window.tLoadProjectToday = null;
-    const DB = [], log = []; let broken = null;
+    const DB = [], log = []; let broken = null, lost = false;
     /* База в памяти: ровно те вызовы, которые делает экран. */
     const from = t => { const q = { op: 'select', f: [] }; const run = async () => {
       log.push(t + ':' + q.op); if (t !== 'project_tables') return { data: [], error: null }; if (broken) return { data: null, error: broken };
       const hit = r => q.f.every(([k, v]) => r[k] === v), copy = x => JSON.parse(JSON.stringify(x));
-      if (q.op === 'upsert') { if (!DB.some(r => r.id === q.v.id)) DB.push(copy(q.v)); return { data: null, error: null }; }
+      if (q.op === 'upsert') { if (!DB.some(r => r.id === q.v.id)) DB.push(copy(q.v)); if (lost) { lost = false; return { data: null, error: { code: '', message: 'Failed to fetch' } }; } return { data: null, error: null }; }
       if (q.op === 'update') { const l = DB.filter(hit); l.forEach(r => Object.assign(r, copy(q.v))); return { data: copy(l), error: null }; }
       if (q.op === 'delete') { const l = DB.filter(hit); l.forEach(r => DB.splice(DB.indexOf(r), 1)); return { data: l, error: null }; }
       const l = copy(DB.filter(hit)); return { data: q.one ? l[0] || null : l, error: null }; };
@@ -44,6 +44,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     broken = { code: 'PGRST205', message: "Could not find the table 'public.project_tables' in the schema cache" }; await fresh(); await utSave(); o.off = say.join(); await utList(PROJECTS[0]); o.offList = [!!document.querySelector('.ut-list'), /Не удалось загрузить/.test(document.body.innerText)];
     broken = { code: '', message: 'Failed to fetch' }; await fresh(); await utSave(); const nid = UT.nid; o.net = say.join(); o.keep = !!UT.T && btn().textContent; broken = null; await utSave(); o.retry = [DB.length, DB[0].id === nid];
     let big = 'Товар;Сумма\n'; for (let i = 0; i < 130000; i++) big += 'Товар с длинным названием ' + i + ';' + i + '\n'; utOpen(); await utFile(new File([big], 'big.csv')); say.length = 0; await utSave(); o.big = [say.join(), DB.length];
+    // два проекта подряд: медленный файл первого клиента не попадает ко второму
+    PROJECTS.push({ id: 'p2', name: 'DTR SYSTEM', status: 'active', _stages: [], _tasks: [], _appr: [], _reports: [], _ads: { accounts: [], facts: [], imports: [] } });
+    const slow = (n, ms, v) => { const f = new File(['Товар;Сумма\nА;' + v + '\nБ;' + v + '\nВ;' + v + '\n'], n), g = f.arrayBuffer.bind(f); f.arrayBuffer = async () => { await wait(ms); return g(); }; return f; };
+    DB.length = 0; pdIdx = 0; utOpen(); const s1 = utFile(slow('client1.csv', 120, 1)); pd2Close(); pdIdx = 1; utOpen(); await utFile(slow('client2.csv', 10, 2)); await s1; await utSave(); o.race = [UT.file, DB.map(r => r.title + '>' + r.project_id).join()];
+    const s2 = utFile(slow('a.csv', 120, 1)); await utFile(slow('b.csv', 10, 2)); await s2; const s3 = UT.file; const s4 = utFile(slow('c.csv', 120, 1)); await utOpenSaved(DB[0].id); await s4; o.race2 = [s3, UT.title]; pdIdx = 0;
+    // ответ сервера потерялся, а человек успел ответить на вопрос
+    DB.length = 0; await fresh(); lost = true; await utSave(); utAnswer('sum:стоимость', 'sum'); await utSave(); o.lost = [DB.length, DB[0].state.ans['sum:стоимость'], btn().textContent];
+    // то же открыли в другом окне и изменили
+    DB[0].updated_at = 'другое'; utSet('avg', 1); say.length = 0; await utSave(); o.clash = [say.join(), DB[0].state.avg];
+    broken = { code: '23514', message: 'check' }; await fresh(); await utSave(); o.chk = say.join(); broken = null;
     // только смотрит
     me.role = 'member'; me.permissions = { projects: { view: true, edit: false } }; await utList(PROJECTS[0]); o.view = [...document.querySelectorAll('.ut-list button')].map(x => x.textContent.trim().slice(0, 7)).join(); await utOpenSaved(DB[0].id); o.viewBtn = btn().hidden; say.length = 0; await utSave(); o.deny = say.join();
     return o;
@@ -60,6 +70,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('таблицы в базе ещё нет — «Сохранение ещё не включено», без красной ошибки в проекте', R.off === 'Сохранение ещё не включено' && !R.offList[0] && !R.offList[1], [R.off, R.offList]);
   ok('связь оборвалась — дашборд на месте, повтор не заводит вторую копию', /Не удалось сохранить/.test(R.net) && R.keep === 'Сохранить' && R.retry[0] === 1 && R.retry[1], [R.net, R.keep, R.retry]);
   ok('слишком большую таблицу не сохраняет и объясняет почему', /слишком большая/.test(R.big[0]) && R.big[1] === 1, R.big);
+  ok('медленный файл одного клиента не попадает в проект другого', R.race.join('|') === 'client2.csv|client2>p2', R.race);
+  ok('побеждает последний выбранный файл или открытый дашборд', R.race2.join('|') === 'b.csv|client2', R.race2);
+  ok('ответ сервера потерялся — повтор досылает новые ответы', R.lost.join('|') === '1|sum|Сохранено', R.lost);
+  ok('изменили в другом окне — не затирает, а говорит', /в другом окне/.test(R.clash[0]) && R.clash[1] === 0, R.clash);
+  ok('база отказала из-за размера — так и сказано, а не «проверьте интернет»', /слишком большая/.test(R.chk), R.chk);
   ok('кто может только смотреть — открывает, но не меняет и не удаляет', !/Удалить/.test(R.view) && R.viewBtn === true && /Нет права/.test(R.deny), [R.view, R.viewBtn, R.deny]);
   const bad = errs.filter(x => /SyntaxError|is not defined|Cannot read|Cannot set|is not a function/.test(x));
   ok('нет ошибок исполнения', bad.length === 0, bad.slice(0, 3));
