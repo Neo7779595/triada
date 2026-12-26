@@ -13241,13 +13241,25 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ads-prev-g>div:first-child{border-left:0}
 .ads-prev-g dt{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--txt-3);font-weight:700}
 .ads-prev-g dd{margin:6px 0 0;font-family:var(--mono);font-size:13px;color:var(--txt);line-height:1.4;overflow-wrap:anywhere}
+.ads-ask,.ads-check{border:1px solid var(--line);border-radius:12px;background:var(--bg-2);margin-bottom:16px}
+.ads-ask{border-color:color-mix(in oklab,var(--warn) 45%,transparent)}
+.ads-ask .ads-map-r{padding:12px 14px 0;grid-template-columns:minmax(0,1fr) minmax(0,220px)}
+.ads-ask .btn-ghost{margin:12px 14px 0}
+.ads-map-r small{display:block;margin-top:3px;font-size:12px;color:var(--txt-3)}
+.ads-hint{padding:10px 14px 12px;font-size:12.5px;line-height:1.5;color:var(--txt-3)}
+.ads-hint.is-warn{color:var(--warn)}
+.ads-check{margin:16px 0 0}
+.ads-check .ads-dest{padding:14px 14px 0;margin:0}
+.ads-check .ads-dest .fld:first-child{grid-column:auto}
+.ads-verdict{padding:12px 14px;border-top:1px solid var(--line);font-size:13px;font-weight:600;color:var(--txt-2)}
+.ads-verdict.is-ok{color:var(--pos)} .ads-verdict.is-bad{color:var(--neg)}
 .ads-prev .ads-note{border-top:1px solid var(--line);border-radius:0}
 
 @media (max-width:900px){
   .ads-r{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:8px;font-size:11.5px}
   .ads-r>span:nth-child(3),.ads-r>span:nth-child(5),.ads-r>span:nth-child(7){display:none}
   .ads-dest{grid-template-columns:1fr}
-  .ads-map-r{grid-template-columns:minmax(0,1fr);gap:5px}
+  .ads-map-r,.ads-ask .ads-map-r{grid-template-columns:minmax(0,1fr);gap:5px}
 }
 
 /* ═══════════ Профиль-модалка v2 · премиум-стекло (сюда перенесён тариф) ═══════════ */
@@ -36382,6 +36394,9 @@ const ADS_FIELDS=[
   {k:'impr',    t:'Показы',     req:false, kind:'int'},
   {k:'clicks',  t:'Клики',      req:false, kind:'int'},
   {k:'reach',   t:'Охват',      req:false, kind:'int'},
+  /* Раньше «Результатов»: «Индикатор результата» содержит то же слово и
+     иначе занимал бы их место. */
+  {k:'kind',    t:'Вид результата', req:false, kind:'text'},
   {k:'results', t:'Результаты', req:false, kind:'num'},
   {k:'revenue', t:'Выручка',    req:false, kind:'money'},
 ];
@@ -36406,6 +36421,8 @@ const ADS_SYN={
   date:['date','day','дата','день','дата дня','reporting starts','reporting start',
         'начало отчетного периода','начало отчётного периода','дата начала отчетности',
         'дата начала','period','период','дата и время','дата показа'],
+  kind:['result indicator','result type','results type','индикатор результата','индикатор результатов',
+        'тип результата','вид результата'],
   entity:['campaign name','campaign','кампания','название кампании','имя кампании',
           'ad set name','adset name','ad set','группа объявлений','название группы объявлений',
           'ad name','объявление','название объявления','кампании','campaigns',
@@ -36416,8 +36433,8 @@ const ADS_SYN={
          'израсходовано','spent'],
   impr:['impressions','impr','impressions total','показы','показов','число показов',
         'количество показов','просмотры'],
-  clicks:['link clicks','clicks all','clicks','unique clicks','клики','кликов',
-          'клики все','клики по ссылке','клики на ссылку','переходы','число кликов',
+  clicks:['link clicks','клики по ссылке','клики на ссылку','clicks all','clicks','unique clicks',
+          'клики','кликов','клики все','переходы','число кликов',
           'количество кликов','клики всего'],
   reach:['reach','unique reach','охват','охват уникальный','уникальный охват',
          'охваченные пользователи'],
@@ -36447,6 +36464,8 @@ function adsNormHead(h){
 function adsIsSkip(h){
   const n=adsNormHead(h);
   if(!n) return true;
+  /* «Цена за что угодно» — производная, даже если этого «чего угодно» нет в списке. */
+  if(/^(cost per|цена за |стоимость за |ср |средн|avg |average )/.test(n)) return true;
   return ADS_SKIP.some(function(s){ return n===s || n.indexOf(s)>=0; });
 }
 /* Сопоставление заголовков с полями. Сначала точное совпадение по всему
@@ -36456,15 +36475,20 @@ function adsGuessMap(headers){
   const map={}, used={};
   const norm=headers.map(adsNormHead);
   const take=function(k,i){ if(map[k]!==undefined||used[i])return; map[k]=i; used[i]=1; };
+  /* Порядок задаёт словарь, а не файл: «Клики (все)» стоят в выгрузке левее
+     «Кликов по ссылке», а «Лиды» — левее «Результатов». */
   ADS_FIELDS.forEach(function(f){
-    norm.forEach(function(n,i){
-      if(used[i]||!n||adsIsSkip(headers[i]))return;
-      if((ADS_SYN[f.k]||[]).indexOf(n)>=0) take(f.k,i);
+    (ADS_SYN[f.k]||[]).forEach(function(syn){
+      norm.forEach(function(n,i){
+        if(n===syn && !used[i] && !adsIsSkip(headers[i])) take(f.k,i);
+      });
     });
   });
   ADS_FIELDS.forEach(function(f){
     norm.forEach(function(n,i){
       if(used[i]||!n||adsIsSkip(headers[i]))return;
+      /* «Просмотры видео» и «Просмотры профиля» — не показы рекламы. */
+      if(f.k==='impr' && /видео|профил|страниц|video|profile|page/.test(n)) return;
       const hit=(ADS_SYN[f.k]||[]).some(function(s){
         return n.indexOf(s)>=0 && s.length>=4;
       });
@@ -36496,6 +36520,8 @@ function adsNum(v){
     const tail=s.length-lastC-1;
     s=(tail===3 && s.replace(/[^\d]/g,'').length>3) ? s.replace(/,/g,'') : s.replace(',','.');
   }
+  /* Две точки — это разряды: «1.234.567», а не 1,234. */
+  if(s.split('.').length>2) s=s.replace(/\./g,'');
   const n=parseFloat(s);
   if(!isFinite(n)) return null;
   return neg?-n:n;
@@ -36506,7 +36532,23 @@ const ADS_MM={'янв':1,'фев':2,'мар':3,'апр':4,'май':5,'мая':5,
    серийный номер Excel. Двусмысленное «07/01/2026» трактуем как ДД/ММ:
    выгрузки у нас русские, а ошибку в порядке дня и месяца видно сразу
    в предпросмотре. */
-function adsDate(v){
+function adsDate(v,mdy){
+  const d=_adsDateRaw(v,mdy); if(!d) return null;
+  /* 31 ноября и 13-й месяц — это не дата, а неверно понятый порядок. */
+  const t=new Date(d+'T00:00:00Z');
+  return isFinite(t) && t.toISOString().slice(0,10)===d ? d : null;
+}
+/* «12/01/2026» — 12 января или 1 декабря? Решает вся колонка: число больше
+   двенадцати не бывает месяцем. Не решилось — спрашиваем, а не угадываем. */
+function adsDateOrder(vals){
+  let any=0,a=0,b=0;
+  vals.forEach(function(v){
+    const m=/^\s*(\d{1,2})\/(\d{1,2})\/\d{4}/.exec(String(v==null?'':v)); if(!m) return;
+    any=1; if(+m[1]>12)a=1; if(+m[2]>12)b=1;
+  });
+  return !any?'none':a&&!b?'dmy':b&&!a?'mdy':'ask';
+}
+function _adsDateRaw(v,mdy){
   if(v==null) return null;
   if(typeof v==='number' && v>20000 && v<80000){
     const ms=Date.UTC(1899,11,30)+Math.round(v)*86400000, d=new Date(ms);
@@ -36517,6 +36559,7 @@ function adsDate(v){
   let m=/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);
   if(m) return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);
   m=/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(s);
+  if(m && mdy && s.indexOf('/')>0) return m[3]+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2);
   if(m) return m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2);
   m=/^(\d{1,2})\s+([А-Яа-яA-Za-z]{3,})\.?\s*(\d{4})?/.exec(s);
   if(m){
@@ -36699,39 +36742,161 @@ async function adsParseXLSX(buf){
   return rows.filter(function(r){ return r.some(function(c){ return String(c==null?'':c).trim()!==''; }); });
 }
 
+/* ── Виды результатов ─────────────────────────────────────────────────────
+   «Результаты» у Meta — это разное: у одной кампании заявки, у другой
+   переписки, у третьей охват. Что именно, сказано рядом, в «Индикаторе
+   результата». Складывать разные виды нельзя: получится число, которого нет
+   ни в одном кабинете. Незнакомый вид не угадываем — спрашиваем человека. */
+const ADS_KINDS={
+  lead:  {t:'Заявки',        one:'Цена заявки'},
+  msg:   {t:'Переписки',     one:'Цена переписки'},
+  sale:  {t:'Покупки',       one:'Цена покупки'},
+  call:  {t:'Звонки',        one:'Цена звонка'},
+  click: {t:'Переходы',      one:'Цена перехода'},
+  visit: {t:'Посещения профиля', one:'Цена посещения'},
+  video: {t:'Просмотры видео',   one:'Цена просмотра'},
+  engage:{t:'Взаимодействия',    one:'Цена взаимодействия'},
+  reach: {t:'Охват',         one:'Цена 1000 человек'},
+  skip:  {t:'Не показывать', one:''},
+};
+function adsKindName(k){ return (ADS_KINDS[k]||{}).t||'Без вида'; }
+/* Порядок строк важен: «messaging» раньше «lead», своё событие — всегда вопрос. */
+const ADS_KIND_RX=[
+  [/custom|пользовательск/, ''],
+  [/messag|переписк|сообщени/, 'msg'],
+  [/purchase|покупк/, 'sale'],
+  [/click_to_call|call_confirm|^calls?$|^звонк/, 'call'],
+  [/(^|[^a-z])leads?([^a-z]|$)|(^|[^а-я])лид|заявк/, 'lead'],
+  [/profile_visit|profile visits?|посещени.*профил/, 'visit'],
+  [/link_click|link clicks?|landing_page_view|landing page views?|кликов? по ссылке|клики? (по|на) ссылк|просмотр.*целев/, 'click'],
+  [/thruplay|video_view|video views?|просмотр.*видео/, 'video'],
+  [/engagement|взаимодейств|вовлеч/, 'engage'],
+  [/(^|[^a-z])reach([^a-z]|$)|охват/, 'reach'],
+];
+function adsKindOf(raw){
+  const t=String(raw==null?'':raw).toLowerCase().replace(/ё/g,'е').trim();
+  if(!t) return '';
+  for(let i=0;i<ADS_KIND_RX.length;i++) if(ADS_KIND_RX[i][0].test(t)) return ADS_KIND_RX[i][1];
+  return '';
+}
+/* Валюта — из шапки: «Потраченная сумма (UZS)». Не указана — не выдумываем. */
+function adsCurOf(head){
+  const h=String(head==null?'':head), m=/\(([A-Za-z]{3})\)/.exec(h);
+  if(m) return m[1].toUpperCase();
+  if(/сум\b|сум\)/i.test(h)&&/\(.*сум/i.test(h)) return 'UZS';
+  if(/руб|₽/i.test(h)) return 'RUB';
+  if(/\$/.test(h)) return 'USD';
+  if(/€/.test(h)) return 'EUR';
+  return null;
+}
+/* Шапка не всегда первая: Google и отчёты Meta кладут сверху название и период. */
+function adsHeadAt(rows){
+  for(let i=0;i<Math.min(rows.length,10);i++){
+    const m=adsGuessMap(rows[i].map(function(c){ return c==null?'':c; }));
+    if(m.date!==undefined&&m.spend!==undefined) return i;
+  }
+  return 0;
+}
+/* Колонки, которые файл принёс, а мы не взяли, — чтобы это было видно. */
+function adsUnused(heads,map){
+  const used={}; Object.keys(map||{}).forEach(function(k){ used[map[k]]=1; });
+  return heads.filter(function(h,i){ return !used[i] && String(h||'').trim() && !adsIsSkip(h) && _adsEndCol(heads)!==i; });
+}
+const ADS_END=['reporting ends','reporting end','конец отчетного периода','окончание отчетного периода','дата окончания отчетности','окончание отчетности'];
+const ADS_START=['reporting starts','reporting start','начало отчетного периода','дата начала отчетности','начало отчетности'];
+function _adsEndCol(heads){ return heads.findIndex(function(h){ return ADS_END.indexOf(adsNormHead(h))>=0; }); }
+const ADS_TOTAL_RX=/^(итого|всего|total|grand total|results? from \d+|результаты? \d+ )/i;
+
 /* ── Сборка фактов ────────────────────────────────────────────────────────
-   Строки с одинаковыми кабинетом, уровнем, сущностью и датой складываются:
-   в выгрузке по объявлениям на один день кампании приходится несколько
-   строк, а факт по кампании — один. */
+   Факт — один день, одна кампания, один вид результата. Строки объявлений
+   одной кампании за день складываются в один факт.
+   Кроме фактов возвращается всё, что мешает им верить: ask — вопросы, без
+   ответа на которые загружать нельзя; multi — строки сразу за несколько
+   дней; file — итоговая строка самой выгрузки, с ней сверяемся.
+   opts.ans — ответы человека: «ind:…» про индикатор, «camp:…» про кампанию. */
 function adsBuild(rows, map, opts){
   opts=opts||{};
-  const out={}, bad={noDate:0,noNum:0}, seen={};
+  const ans=opts.ans||{}, heads=rows[0]||[];
+  const out={}, bad={noDate:0,noNum:0,total:0,multi:0}, seen={}, ask={}, file={spend:null,reach:null};
   let from=null, to=null;
   const get=function(r,k){ const i=map[k]; return (i===undefined||i===null)?null:r[i]; };
+  const order=adsDateOrder(rows.slice(1).map(function(r){ return get(r,'date'); }));
+  const mdy=order==='mdy'||(order==='ask'&&ans.date==='mdy');
+  if(order==='ask'&&!ans.date) ask.date={ key:'date', type:'date', sample:String(get(rows.slice(1).find(function(r){ return /\//.test(String(get(r,'date')||'')); })||[],'date')||'') };
+  /* Начало и конец периода в строке расходятся — это не день, а отрезок. */
+  const endAt=(map.date!==undefined&&ADS_START.indexOf(adsNormHead(heads[map.date]))>=0)?_adsEndCol(heads):-1;
+  const text=function(v){ return String(v==null?'':v).trim(); };
+  const named=map.entity!==undefined && rows.slice(1).some(function(r){ return text(get(r,'entity')); });
+  /* Вид, названный в самой шапке: колонка «Лиды» вместо «Результатов». */
+  const headKind=map.results===undefined?'':adsKindOf(heads[map.results]);
+
+  const list=[];
   for(let i=1;i<rows.length;i++){
-    const r=rows[i];
-    const d=adsDate(get(r,'date'));
+    const r=rows[i], nm=text(get(r,'entity')), d=adsDate(get(r,'date'),mdy);
+    const num={}; ['spend','impr','clicks','reach','results','revenue'].forEach(function(k){ num[k]=adsNum(get(r,k)); });
+    const end=endAt>=0?adsDate(r[endAt],mdy):null, multi=!!(d&&end&&end!==d);
+    const first=text(r.find(function(c){ return text(c); }));
+    /* Итог самой выгрузки в факты не идёт: он уже сложен из остальных строк. */
+    if(ADS_TOTAL_RX.test(nm)||ADS_TOTAL_RX.test(first)||(named&&!nm&&(!d||multi))){
+      bad.total++;
+      if(num.spend!==null&&(file.spend===null||num.spend>file.spend)){ file.spend=num.spend; file.reach=num.reach; }
+      if(!d) bad.noDate++;
+      continue;
+    }
     if(!d){ bad.noDate++; continue; }
-    const nm=String(get(r,'entity')==null?'':get(r,'entity')).trim() || '— без разбивки —';
-    const key=nm+'|'+d;
-    const spend=adsNum(get(r,'spend'));
-    if(spend===null && adsNum(get(r,'impr'))===null && adsNum(get(r,'clicks'))===null){ bad.noNum++; continue; }
-    if(!out[key]) out[key]={ entity_key:nm, entity_name:nm, date:d,
-      spend:0, impressions:0, clicks:0, reach:null, results:null, revenue:null };
-    const o=out[key];
-    o.spend      += spend||0;
-    o.impressions+= adsNum(get(r,'impr'))||0;
-    o.clicks     += adsNum(get(r,'clicks'))||0;
-    const rc=adsNum(get(r,'reach'));    if(rc!==null) o.reach=(o.reach||0)+rc;
-    const rs=adsNum(get(r,'results'));  if(rs!==null) o.results=(o.results||0)+rs;
-    const rv=adsNum(get(r,'revenue'));  if(rv!==null) o.revenue=(o.revenue||0)+rv;
-    if(!from||d<from) from=d;
-    if(!to||d>to) to=d;
-    seen[nm]=1;
+    if(num.spend===null&&num.impr===null&&num.clicks===null&&num.results===null){ bad.noNum++; continue; }
+    if(multi) bad.multi++;
+    list.push({nm:nm,d:d,num:num,ind:text(get(r,'kind'))});
   }
-  const facts=Object.keys(out).map(function(k){ return out[k]; })
+  /* Строка без кампании при названных остальных — почти всегда подытог дня.
+     Проверяем арифметикой: равна сумме дня — подытог, нет — настоящий расход. */
+  if(named){
+    const day={}; list.forEach(function(x){ if(x.nm) day[x.d]=(day[x.d]||0)+(x.num.spend||0); });
+    for(let i=list.length-1;i>=0;i--){ const x=list[i];
+      if(!x.nm && x.num.spend && day[x.d] && Math.abs(day[x.d]-x.num.spend)<=Math.max(1,x.num.spend*0.001)){ bad.total++; list.splice(i,1); }
+    }
+  }
+  /* Пустой индикатор бывает в дни без результатов. Если у кампании он всюду
+     один — это он и есть. */
+  const only={};
+  list.forEach(function(x){ if(x.ind){ if(only[x.nm]===undefined) only[x.nm]=x.ind; else if(only[x.nm]!==x.ind) only[x.nm]=null; } });
+  const kindOf=function(x){
+    const has=!!x.num.results, ind=x.ind||only[x.nm]||'';
+    if(ind){
+      const key='ind:'+ind.toLowerCase(), k=ans[key]||adsKindOf(ind);
+      if(k) return k;
+      if(has){ const q=ask[key]||(ask[key]={key:key,type:'ind',name:ind,n:0,camps:{}}); q.n+=x.num.results; q.camps[x.nm||'Без названия']=1; }
+      return '';
+    }
+    if(headKind) return headKind;
+    const key='camp:'+(x.nm||'—');
+    if(ans[key]) return ans[key];
+    if(has){ const q=ask[key]||(ask[key]={key:key,type:'camp',name:x.nm||'Без названия',n:0}); q.n+=x.num.results; }
+    return '';
+  };
+  list.forEach(function(x){
+    const nm=x.nm||'— без разбивки —', num=x.num;
+    let kind=kindOf(x), res=num.results;
+    if(kind==='skip'){ kind=''; res=null; }
+    const key=JSON.stringify([nm,x.d,kind]);
+    const o=out[key]||(out[key]={ entity_key:nm, entity_name:nm, date:x.d, result_type:kind,
+      spend:0, impressions:0, clicks:0, reach:null, results:null, revenue:null, _n:0 });
+    o._n++;
+    o.spend      += num.spend||0;
+    o.impressions+= num.impr||0;
+    o.clicks     += num.clicks||0;
+    /* Охват двух строк не складывается: это могут быть одни и те же люди. */
+    o.reach=o._n===1?num.reach:null;
+    if(res!==null) o.results=(kind==='reach'&&o._n>1)?null:(o.results||0)+res;
+    if(num.revenue!==null) o.revenue=(o.revenue||0)+num.revenue;
+    if(!from||x.d<from) from=x.d;
+    if(!to||x.d>to) to=x.d;
+    seen[nm]=1;
+  });
+  const facts=Object.keys(out).map(function(k){ const o=out[k]; delete o._n; return o; })
     .sort(function(a,b){ return a.date<b.date?-1:(a.date>b.date?1:(a.entity_name<b.entity_name?-1:1)); });
-  return { facts, from, to, bad, entities:Object.keys(seen).length };
+  return { facts, from, to, bad, entities:Object.keys(seen).length, ask:Object.keys(ask).map(function(k){ return ask[k]; }),
+    file:file, cur:map.spend===undefined?null:adsCurOf(heads[map.spend]) };
 }
 
 /* Производные считаем при показе, а не при записи: они выводятся из
@@ -36755,17 +36920,28 @@ function adsDerive(t){
     freq:d(t.impressions,t.reach),
   };
 }
+/* Итоги. Результаты живут по видам (kinds), и общий results есть, только
+   когда вид один. Охват за несколько строк не складывается никогда: сумма
+   дней — это не люди, а посещения одних и тех же людей. */
 function adsTotals(facts){
-  const t={spend:0,impressions:0,clicks:0,reach:null,results:null,revenue:null,days:{}};
+  const t={spend:0,impressions:0,clicks:0,reach:null,results:null,revenue:null,days:{},kinds:{}};
   (facts||[]).forEach(function(f){
     t.spend+=Number(f.spend)||0;
     t.impressions+=Number(f.impressions)||0;
     t.clicks+=Number(f.clicks)||0;
-    if(f.reach!=null) t.reach=(t.reach||0)+Number(f.reach);
-    if(f.results!=null) t.results=(t.results||0)+Number(f.results);
     if(f.revenue!=null) t.revenue=(t.revenue||0)+Number(f.revenue);
     t.days[f.date]=1;
+    const k=f.result_type||'', o=t.kinds[k]||(t.kinds[k]={spend:0,impressions:0,clicks:0,reach:null,results:null,revenue:null,n:0});
+    o.n++; o.spend+=Number(f.spend)||0; o.impressions+=Number(f.impressions)||0; o.clicks+=Number(f.clicks)||0;
+    if(f.results!=null) o.results=(o.results||0)+Number(f.results);
+    if(f.revenue!=null) o.revenue=(o.revenue||0)+Number(f.revenue);
   });
+  if(facts&&facts.length===1&&facts[0].reach!=null) t.reach=Number(facts[0].reach);
+  if(t.kinds.reach&&(t.kinds.reach.n>1||Object.keys(t.days).length>1)) t.kinds.reach.results=null;
+  const with_=Object.keys(t.kinds).filter(function(k){ return t.kinds[k].results!=null; });
+  t.kindList=with_.sort(function(a,b){ return t.kinds[b].spend-t.kinds[a].spend; });
+  t.mixed=with_.length>1;
+  if(with_.length===1) t.results=t.kinds[with_[0]].results;
   t.dayCount=Object.keys(t.days).length;
   return t;
 }
@@ -36782,7 +36958,7 @@ function adsP(){ return PROJECTS[pdIdx]; }
 function adsAccs(p){ return (p&&p._ads&&p._ads.accounts)||[]; }
 function adsFactsOf(p){ return (p&&p._ads&&p._ads.facts)||[]; }
 function adsCur(p){ const a=adsAccs(p).find(function(x){return x.id===ADS_ST.acc;}); return a||adsAccs(p)[0]||null; }
-function _adsM(v,cur){ const s=_mkF(v,0); return s===MK_DASH?s:(s+' '+(cur||'сум')); }
+function _adsM(v,cur){ const s=_mkF(v,0); return s===MK_DASH?s:(s+' '+(!cur||cur==='UZS'?'сум':cur)); }
 function _adsN(v,d){ return _mkF(v,d===undefined?0:d); }
 
 /* Период: по умолчанию весь, что есть. Даты — строки «ГГГГ-ММ-ДД», так их
@@ -36793,7 +36969,9 @@ function adsRange(p){
   let lo=f[0].date, hi=f[0].date;
   f.forEach(function(x){ if(x.date<lo)lo=x.date; if(x.date>hi)hi=x.date; });
   const from=ADS_ST.from||lo, to=ADS_ST.to||hi;
-  return { from:from, to:to, lo:lo, hi:hi,
+  /* Охват за период берём из загрузки, и только когда показан ровно её период. */
+  const im=((p._ads&&p._ads.imports)||[]).find(function(x){ return x.reach_period!=null && (!ADS_ST.acc||x.account_id===ADS_ST.acc) && x.date_from===from && x.date_to===to; });
+  return { from:from, to:to, lo:lo, hi:hi, reach:im?Number(im.reach_period):null,
     facts:f.filter(function(x){ return x.date>=from && x.date<=to; }) };
 }
 /* Предыдущий период той же длины — для сравнения. Не «прошлый месяц»,
@@ -36820,6 +36998,9 @@ function _adsDeltaHTML(d,invert){
 
 function adsTabHTML(p){
   const accs=adsAccs(p);
+  /* Не загрузилось — это не «данных нет»: иначе человек решит, что всё пропало. */
+  if(p&&p._ads&&p._ads.err) return '<div class="ads-empty"><h3>Не удалось загрузить рекламу</h3><p>Данные на месте, их не отдал сервер. Проверьте интернет и попробуйте ещё раз.</p>'
+    +'<button class="btn-add" onclick="adsReload()">Повторить</button></div>';
   if(!accs.length) return _adsEmpty();
   const cur=adsCur(p); if(cur&&ADS_ST.acc!==cur.id) ADS_ST.acc=cur.id;
   const R=adsRange(p);
@@ -36837,10 +37018,13 @@ function adsTabHTML(p){
     +'<div class="ads-tiles">'
       +tile('Расход', _adsM(t.spend,c), t.dayCount+' '+_plural(t.dayCount,'день','дня','дней')+' · '+_adsM(t.spend/t.dayCount,c)+' в день',
             pt?adsDelta(t.spend,pt.spend):null, true)
-      +tile('Результаты', t.results===null?MK_DASH:_adsN(t.results), t.results===null?'колонка не размечена':'конверсий за период',
-            (pt&&pt.results!=null)?adsDelta(t.results,pt.results):null)
-      +tile('Цена результата', m.cpr===null?MK_DASH:_adsM(m.cpr,c), 'расход ÷ результаты',
-            (pm&&pm.cpr)?adsDelta(m.cpr,pm.cpr):null, true)
+      +(t.kindList.length?t.kindList.map(function(k){
+          const o=t.kinds[k], w=pt&&pt.kinds[k], cost=adsKindCost(k,o), was=w?adsKindCost(k,w):null;
+          return tile(adsKindName(k), _adsN(o.results), (ADS_KINDS[k]||{}).one&&cost!==null?((ADS_KINDS[k].one)+' '+_adsM(cost,c)):'расход '+_adsM(o.spend,c),
+            w&&w.results!=null?adsDelta(o.results,w.results):null)
+            +(cost===null?'':tile((ADS_KINDS[k]||{}).one||'Цена результата', _adsM(cost,c), 'расход на эту цель ÷ количество', was?adsDelta(cost,was):null, true));
+        }).join(''):tile('Результаты', MK_DASH, 'в выгрузке их нет', null))
+      +(R.reach!=null?tile('Охват', _adsN(R.reach), 'людей за весь период', null):'')
       +tile('Клики', _adsN(t.clicks), 'CPC '+(m.cpc===null?MK_DASH:_adsM(m.cpc,c))+' · CTR '+(m.ctr===null?MK_DASH:_adsN(m.ctr,2)+' %'),
             pt?adsDelta(t.clicks,pt.clicks):null)
     +'</div>'
@@ -36848,6 +37032,11 @@ function adsTabHTML(p){
     +_adsChart(R.facts,c)
     +_adsTable(R.facts,c,P.facts)
     +_adsFoot(p,cur);
+}
+/* Цена результата — из расхода только тех строк, где эта цель и была. */
+function adsKindCost(k,o){
+  if(!o||!o.results) return null;
+  return k==='reach'?o.spend/o.results*1000:o.spend/o.results;
 }
 function _adsD(iso){ if(!iso) return ''; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso); return m?(m[3]+'.'+m[2]+'.'+m[1]):iso; }
 
@@ -36893,11 +37082,11 @@ function adsRerender(){ if(pdTabCur==='ads') renderPd(); }
 /* График по дням: столбцы расхода и линия результатов. Своими руками, без
    библиотеки — три десятка строк против ста килобайт зависимости. */
 function _adsChart(facts,c){
-  const by={};
+  const by={}, kl=adsTotals(facts).kindList, oneKind=kl.length===1&&kl[0]!=='reach';
   facts.forEach(function(f){
     const d=by[f.date]||(by[f.date]={spend:0,results:null,clicks:0});
     d.spend+=Number(f.spend)||0; d.clicks+=Number(f.clicks)||0;
-    if(f.results!=null) d.results=(d.results||0)+Number(f.results);
+    if(f.results!=null&&oneKind) d.results=(d.results||0)+Number(f.results);
   });
   const days=Object.keys(by).sort();
   if(days.length<2) return '';
@@ -36915,7 +37104,7 @@ function _adsChart(facts,c){
       +'<i style="height:'+h.toFixed(2)+'%"></i></div>';
   }).join('');
   return '<div class="ads-chart">'
-    +'<div class="ads-chart-h"><span>Расход по дням</span>'+(hasRes?'<em>линия — результаты</em>':'')+'</div>'
+    +'<div class="ads-chart-h"><span>Расход по дням</span>'+(hasRes?'<em>линия — '+_ddH(adsKindName(kl[0]).toLowerCase())+'</em>':'')+'</div>'
     +'<div class="ads-plot">'+bars
       +(hasRes?'<svg class="ads-line" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="'+pts+'"/></svg>':'')
     +'</div>'
@@ -36924,43 +37113,29 @@ function _adsChart(facts,c){
 }
 
 function _adsTable(facts,c,prevFacts){
-  const by={}, pby={};
-  facts.forEach(function(f){
-    const o=by[f.entity_name]||(by[f.entity_name]={spend:0,impressions:0,clicks:0,results:null,revenue:null});
-    o.spend+=Number(f.spend)||0; o.impressions+=Number(f.impressions)||0; o.clicks+=Number(f.clicks)||0;
-    if(f.results!=null) o.results=(o.results||0)+Number(f.results);
-    if(f.revenue!=null) o.revenue=(o.revenue||0)+Number(f.revenue);
-  });
-  (prevFacts||[]).forEach(function(f){
-    const o=pby[f.entity_name]||(pby[f.entity_name]={spend:0,results:null});
-    o.spend+=Number(f.spend)||0;
-    if(f.results!=null) o.results=(o.results||0)+Number(f.results);
-  });
+  const group=function(l){ const g={}; (l||[]).forEach(function(f){ (g[f.entity_name]||(g[f.entity_name]=[])).push(f); });
+    Object.keys(g).forEach(function(n){ g[n]=adsTotals(g[n]); }); return g; };
+  const by=group(facts), pby=group(prevFacts);
   const names=Object.keys(by).sort(function(a,b){ return by[b].spend-by[a].spend; });
   if(!names.length) return '';
-  const total=adsTotals(facts), tm=adsDerive(total);
-  const row=function(n){
-    const o=by[n], m=adsDerive(o), pv=pby[n];
-    return '<div class="ads-r">'
-      +'<span class="ads-r-n">'+_ddH(n)+'</span>'
-      +'<span>'+_ddH(_adsM(o.spend,c))+_adsDeltaHTML(pv?adsDelta(o.spend,pv.spend):null,true)+'</span>'
-      +'<span>'+_ddH(_adsN(o.impressions))+'</span>'
-      +'<span>'+_ddH(_adsN(o.clicks))+'</span>'
+  const total=adsTotals(facts);
+  /* Несколько видов в одной ячейке пишем каждый своим словом, не суммой. */
+  const res=function(t){ return !t.kindList.length?MK_DASH:t.kindList.map(function(k){ return _ddH(adsKindName(k)+': '+_adsN(t.kinds[k].results)); }).join('<br>'); };
+  const cost=function(t){ return !t.kindList.length?MK_DASH:t.kindList.map(function(k){ const v=adsKindCost(k,t.kinds[k]); return v===null?MK_DASH:_ddH(_adsM(v,c)); }).join('<br>'); };
+  const cells=function(t,pv){
+    const m=adsDerive(t);
+    return '<span>'+_ddH(_adsM(t.spend,c))+_adsDeltaHTML(pv?adsDelta(t.spend,pv.spend):null,true)+'</span>'
+      +'<span>'+_ddH(_adsN(t.impressions))+'</span>'
+      +'<span>'+_ddH(_adsN(t.clicks))+'</span>'
       +'<span>'+(m.ctr===null?MK_DASH:_ddH(_adsN(m.ctr,2)+' %'))+'</span>'
-      +'<span>'+(o.results===null?MK_DASH:_ddH(_adsN(o.results)))+'</span>'
-      +'<span>'+(m.cpr===null?MK_DASH:_ddH(_adsM(m.cpr,c)))+'</span>'
-    +'</div>';
+      +'<span>'+res(t)+'</span><span>'+cost(t)+'</span>';
   };
   return '<div class="ads-block">'
     +'<div class="ads-block-h">По кампаниям</div>'
     +'<div class="ads-r ads-r-hd"><span>Кампания</span><span>Расход</span><span>Показы</span><span>Клики</span><span>CTR</span><span>Результаты</span><span>Цена результата</span></div>'
-    +names.map(row).join('')
-    +'<div class="ads-r ads-r-ft"><span>Итого</span>'
-      +'<span>'+_ddH(_adsM(total.spend,c))+'</span><span>'+_ddH(_adsN(total.impressions))+'</span>'
-      +'<span>'+_ddH(_adsN(total.clicks))+'</span><span>'+(tm.ctr===null?MK_DASH:_ddH(_adsN(tm.ctr,2)+' %'))+'</span>'
-      +'<span>'+(total.results===null?MK_DASH:_ddH(_adsN(total.results)))+'</span>'
-      +'<span>'+(tm.cpr===null?MK_DASH:_ddH(_adsM(tm.cpr,c)))+'</span></div>'
-    +(total.results===null?'<div class="ads-note">Колонка результатов в выгрузке не найдена, поэтому цены конверсии здесь нет. Это не ноль — это отсутствие данных: включите нужный столбец в кабинете и загрузите выгрузку заново.</div>':'')
+    +names.map(function(n){ return '<div class="ads-r"><span class="ads-r-n">'+_ddH(n)+'</span>'+cells(by[n],pby[n])+'</div>'; }).join('')
+    +'<div class="ads-r ads-r-ft"><span>Итого</span>'+cells(total,null)+'</div>'
+    +(total.kindList.length?'':'<div class="ads-note">Результатов в выгрузке нет, поэтому и цены результата здесь нет. Это не ноль, а отсутствие данных: включите в кабинете столбцы «Результаты» и «Индикатор результата» и загрузите выгрузку ещё раз.</div>')
   +'</div>';
 }
 function _adsFoot(p,cur){
@@ -37005,7 +37180,8 @@ async function adsFile(file){
     const rows = s.kind==='zip' ? await adsParseXLSX(buf) : adsParseCSV(adsDecode(buf,s.enc));
     if(!rows||!rows.length) throw _adsErr('В файле нет ни одной строки.');
     if(rows.length<2) throw _adsErr('В файле только заголовок — строк с данными нет.');
-    ADS_IMP={ file:file.name, rows:rows, map:adsGuessMap(rows[0]) };
+    const at=adsHeadAt(rows), body=at?rows.slice(at):rows;
+    ADS_IMP={ file:file.name, rows:body, map:adsGuessMap(body[0]), ans:{}, cab:'', reach:'' };
     _adsImpStep();
   }catch(e){
     console.error('ads file',e);
@@ -37033,30 +37209,108 @@ function _adsImpStep(){
       +'<span>'+_ddH(f.t)+(f.req?' <i>обязательно</i>':'')+'</span>'
       +'<select class="ads-in" onchange="adsMapSet(\''+f.k+'\',this.value)">'+opts(f.k)+'</select></div>';
   }).join('');
-  const b=adsBuild(ADS_IMP.rows,ADS_IMP.map);
+  const b=adsBuild(ADS_IMP.rows,ADS_IMP.map,{ans:adsAnswers()});
   ADS_IMP.build=b;
-  const ready=ADS_IMP.map.date!==undefined&&ADS_IMP.map.spend!==undefined&&b.facts.length>0;
-  const t=adsTotals(b.facts);
+  if(b.cur) ADS_IMP.cur=b.cur;
+  if(!ADS_IMP.reach && b.file.reach) ADS_IMP.reach=String(b.file.reach);
+  const t=adsTotals(b.facts), total=ADS_IMP.rows.length-1, c=ADS_IMP.cur||'UZS';
+  const cell=function(k){ return _adsPrevCell(adsKindName(k),_adsN(t.kinds[k].results)); };
+  const unused=adsUnused(heads,ADS_IMP.map);
   /* Когда грузить нечего, причина не должна лежать в самом низу под
      прокруткой: человек видит погасшую кнопку и не понимает, чем не угодил
      файл. Поднимаем объяснение наверх, к началу окна. */
-  const total=ADS_IMP.rows.length-1;
   box.innerHTML=(b.facts.length?'':_adsSkipNote(b,total,1))
-    +_adsDest()+'<div class="ads-map">'+rowsHTML+'</div>'
+    +(b.bad.multi?'<div class="ads-note is-bad is-top">В файле нет разбивки по дням: '+b.bad.multi+' '+_plural(b.bad.multi,'строка','строки','строк')+' сразу за несколько дней. В Ads Manager включите «Разбивка» → «По времени» → «День» и выгрузите ещё раз.</div>':'')
+    +_adsDest()+_adsAskHTML(b)
+    +'<div class="ads-map">'+rowsHTML+'</div>'
+    +(unused.length?'<div class="ads-hint">Не взяла колонки: '+_ddH(unused.slice(0,12).join(', '))+(unused.length>12?' и ещё '+(unused.length-12):'')+'. Если среди них есть нужная, выберите её выше.</div>':'')
     +'<div class="ads-prev">'
       +'<div class="ads-prev-h">Что получится</div>'
       +'<div class="ads-prev-g">'
-        +_adsPrevCell('Строк в файле',(ADS_IMP.rows.length-1))
+        +_adsPrevCell('Строк в файле',total)
         +_adsPrevCell('Дней',t.dayCount)
         +_adsPrevCell('Кампаний',b.entities)
         +_adsPrevCell('Период',b.from?(_adsD(b.from)+' — '+_adsD(b.to)):MK_DASH)
-        +_adsPrevCell('Расход',_adsM(t.spend))
-        +_adsPrevCell('Результаты',t.results===null?MK_DASH:_adsN(t.results))
+        +_adsPrevCell('Расход',_adsM(t.spend,c))
+        +(t.kindList.filter(Boolean).length?t.kindList.filter(Boolean).map(cell).join(''):_adsPrevCell('Результаты',MK_DASH))
       +'</div>'
       +(b.facts.length?_adsSkipNote(b,total):'')
-    +'</div>';
+    +'</div>'
+    +(b.facts.length?_adsCheckHTML(b,t,c):'');
+  _adsImpFoot();
+}
+/* Ответы: сначала то, что человек уже объяснял про этот кабинет, поверх — сказанное сейчас. */
+function adsAnswers(){
+  const a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
+  return Object.assign({},(a&&a.kind_map)||{},ADS_IMP.ans||{});
+}
+function _adsAskHTML(b){
+  if(!b.ask.length) return '';
+  const kinds=Object.keys(ADS_KINDS);
+  const row=function(q,i){
+    let t,s,opts;
+    if(q.type==='date'){ t='Дата «'+q.sample+'»: где день, а где месяц?'; s='По файлу этого не понять, а от ответа зависит весь график.';
+      opts=[['dmy','Сначала день'],['mdy','Сначала месяц']]; }
+    else{
+      opts=kinds.map(function(k){ return [k,ADS_KINDS[k].t]; });
+      if(q.type==='ind'){ t='Что такое «'+q.name+'»?'; s='Встретилось '+_adsN(q.n)+' раз. Кампании: '+Object.keys(q.camps).slice(0,3).join(', ')+'.'; }
+      else{ t='Что считать результатом у «'+q.name+'»?'; s='Результатов: '+_adsN(q.n)+'. В файле не сказано, чего именно.'; }
+    }
+    return '<div class="ads-map-r is-bad"><span>'+_ddH(t)+'<small>'+_ddH(s)+'</small></span>'
+      +'<select class="ads-in" onchange="adsAnswer('+i+',this.value)"><option value="">Выберите</option>'
+      +opts.map(function(o){ return '<option value="'+o[0]+'">'+_ddH(o[1])+'</option>'; }).join('')+'</select></div>';
+  };
+  return '<div class="ads-ask"><div class="ads-prev-h">Нужен ваш ответ</div>'+b.ask.map(row).join('')
+    +(b.ask.filter(function(q){ return q.type==='camp'; }).length>1?'<button class="btn-ghost" onclick="adsAnswerAll()">Первый ответ для всех кампаний</button>':'')
+    +'<div class="ads-hint">Ответ запомню для этого кабинета.'+(b.ask.some(function(q){ return q.type==='camp'; })?' Если добавить в выгрузку столбец «Индикатор результата», спрашивать не придётся.':'')+'</div></div>';
+}
+function adsAnswer(i,v){
+  const q=ADS_IMP&&ADS_IMP.build&&ADS_IMP.build.ask[i]; if(!q||!v) return;
+  ADS_IMP.ans[q.key]=v; if(q.type==='camp') ADS_IMP.lastKind=v; ADS_IMP.askAll=ADS_IMP.build.ask.filter(function(x){ return x.type==='camp'; }).map(function(x){ return x.key; });
+  _adsImpStep();
+}
+function adsAnswerAll(){
+  if(!ADS_IMP) return;
+  if(!ADS_IMP.lastKind){ toast('Сначала ответьте про одну кампанию'); return; }
+  ADS_IMP.build.ask.forEach(function(q){ if(q.type==='camp') ADS_IMP.ans[q.key]=ADS_IMP.lastKind; });
+  _adsImpStep();
+}
+/* ── Сверка ── Человек вписывает расход из рекламного кабинета. Это
+   единственная проверка, которую не пройдёт ни неполный файл, ни задвоенный
+   итог, ни неверно понятое число. Без неё загрузить нельзя. */
+function _adsTol(sum,cur){ const u=/^(UZS|RUB|KZT|KGS)$/.test(cur||'UZS')?1:0.05; return Math.max(u,Math.abs(sum)*0.001); }
+function adsCheck(){
+  const b=ADS_IMP&&ADS_IMP.build; if(!b||!b.facts.length) return {ok:false,why:'Загружать нечего',tone:''};
+  const t=adsTotals(b.facts), c=ADS_IMP.cur||'UZS', a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
+  const m=ADS_IMP.map, cab=adsNum(ADS_IMP.cab);
+  if(m.date===undefined||m.spend===undefined) return {ok:false,why:'Выберите колонки с датой и расходом'};
+  if(b.bad.multi) return {ok:false,why:'Нужна разбивка по дням'};
+  if(b.ask.length) return {ok:false,why:b.ask.length===1?'Остался один вопрос':'Осталось вопросов: '+b.ask.length};
+  if(a&&b.cur&&a.currency&&a.currency!=='сум'&&a.currency!==b.cur) return {ok:false,why:'Валюта файла '+b.cur+', а у кабинета '+a.currency+'. Выберите другой кабинет',bad:1};
+  if(b.file.spend!==null&&Math.abs(b.file.spend-t.spend)>_adsTol(t.spend,c)) return {ok:false,bad:1,why:'Итог самого файла '+_adsM(b.file.spend,c)+', а сумма строк '+_adsM(t.spend,c)+'. Файл неполный или выгружен с фильтром'};
+  if(cab===null) return {ok:false,why:'Впишите расход из рекламного кабинета'};
+  const d=cab-t.spend;
+  if(Math.abs(d)>_adsTol(t.spend,c)) return {ok:false,bad:1,why:(d>0?'В файле меньше на ':'В файле больше на ')+_adsM(Math.abs(d),c)+'. Проверьте даты и выбранные кампании'};
+  return {ok:true,why:'Расход сошёлся'};
+}
+function _adsCheckHTML(b,t,c){
+  const a=adsAccs(adsP()).find(function(x){ return x.id===ADS_IMP.dest; });
+  const old=a?adsFactsOf(adsP()).filter(function(f){ return f.account_id===a.id&&f.date>=b.from&&f.date<=b.to; }):[];
+  return '<div class="ads-check"><div class="ads-prev-h">Сверка с рекламным кабинетом</div><div class="ads-dest">'
+    +'<div class="fld"><label for="ads-cab">Расход в кабинете за '+_ddH(_adsD(b.from)+' — '+_adsD(b.to))+', '+_ddH(c)+'</label>'
+      +'<input id="ads-cab" inputmode="decimal" autocomplete="off" value="'+_ddA(ADS_IMP.cab||'')+'" oninput="ADS_IMP.cab=this.value;_adsImpFoot()"></div>'
+    +'<div class="fld"><label for="ads-reach">Охват за эти даты, если нужен в отчёте</label>'
+      +'<input id="ads-reach" inputmode="numeric" autocomplete="off" value="'+_ddA(ADS_IMP.reach||'')+'" oninput="ADS_IMP.reach=this.value"></div></div>'
+    +'<div class="ads-hint">В файле расход '+_ddH(_adsM(t.spend,c))+'. Охват по дням складывать нельзя: это одни и те же люди.</div>'
+    +(old.length?'<div class="ads-hint is-warn">За эти даты уже загружено '+_ddH(_adsM(adsTotals(old).spend,c))+'. Новый файл заменит эти дни целиком.</div>':'')
+    +'<div class="ads-verdict" id="ads-verdict" role="status"></div></div>';
+}
+/* Низ окна обновляем отдельно: перерисовка всего окна выбивала бы курсор из поля. */
+function _adsImpFoot(){
+  const foot=document.getElementById('ads-imp-f'), v=document.getElementById('ads-verdict'), k=adsCheck(), n=ADS_IMP&&ADS_IMP.build?ADS_IMP.build.facts.length:0;
+  if(v){ v.textContent=k.why; v.className='ads-verdict'+(k.ok?' is-ok':k.bad?' is-bad':''); }
   if(foot) foot.innerHTML='<button class="btn-ghost" onclick="pd2Close()">Отмена</button>'
-    +'<button class="btn-add" onclick="adsImportSave()"'+(ready?'':' disabled')+'>Загрузить '+(ready?(b.facts.length+' '+_plural(b.facts.length,'строку','строки','строк')):'')+'</button>';
+    +'<button class="btn-add" onclick="adsImportSave()"'+(k.ok?'':' disabled')+'>'+(k.ok?'Загрузить '+n+' '+_plural(n,'строку','строки','строк'):'Загрузить')+'</button>';
 }
 function _adsPrevCell(l,v){ return '<div><dt>'+_ddH(l)+'</dt><dd>'+_ddH(String(v))+'</dd></div>'; }
 /* Пропущенная строка — это обычно «Итого» внизу отчёта, и пугать ею незачем.
@@ -37065,7 +37319,7 @@ function _adsPrevCell(l,v){ return '<div><dt>'+_ddH(l)+'</dt><dd>'+_ddH(String(v
    кнопка «Загрузить» не нажимается. */
 function _adsSkipNote(b,total,top){
   const skip=b.bad.noDate+b.bad.noNum;
-  if(!skip) return '';
+  if(!skip) return b.bad.total?'<div class="ads-note">Итоговых строк в файле: '+b.bad.total+'. В сумму их не взяла.</div>':'';
   const cls=function(bad){ return 'ads-note'+(bad?' is-bad':'')+(top?' is-top':''); };
   const head='Пропущено строк: без даты '+b.bad.noDate+', без чисел '+b.bad.noNum+'. ';
   if(!b.facts.length) return '<div class="'+cls(1)+'">'+head+(b.bad.noDate>=skip
@@ -37103,73 +37357,71 @@ function _adsDest(){
 }
 
 async function adsImportSave(){
-  const p=adsP(); if(!p||!ADS_IMP||!ADS_IMP.build) return;
+  const p=adsP(); if(!p||!ADS_IMP||!ADS_IMP.build||ADS_IMP.busy) return;
+  const imp=ADS_IMP, k=adsCheck();
+  if(!k.ok){ toast(k.why); return; }
   if(!(window.LIVE&&window.SB)){ toast('Для загрузки нужен онлайн-режим'); return; }
-  const b=ADS_IMP.build;
-  const btn=document.querySelector('#ads-imp-f .btn-add');
-  if(btn){ btn.disabled=true; btn.textContent='Загружаю…'; }
+  const b=imp.build, btn=document.querySelector('#ads-imp-f .btn-add');
+  imp.busy=1; if(btn){ btn.disabled=true; btn.textContent='Загружаю…'; }
   try{
-    const me=(window.tMe&&window.tMe())||{};
-    let accId=ADS_IMP.dest;
-    if(accId==='new'||!accId){
-      const prov=ADS_IMP.prov||'meta';
-      const name=(ADS_IMP.name||'').trim()||(adsProvName(prov)+' · '+p.name);
-      const r=await window.SB.from('ad_accounts').insert({
-        project_id:p.id, provider:prov, name:name, currency:ADS_IMP.cur||'UZS',
-        created_by:me.id||null
-      }).select('*').single();
-      if(r.error) throw r.error;
-      accId=r.data.id;
-      p._ads=p._ads||{accounts:[],facts:[],imports:[]};
-      p._ads.accounts.push(r.data);
-      ADS_ST.acc=accId;
-    }
-    /* Пишем пачками: одна строка — один день одной кампании, и за месяц по
-       десяти кампаниям это триста строк. Один запрос на всё упирается в
-       ограничение по размеру тела. */
+    const cents=function(x){ return Math.round(x*100)/100; };
     const rows=b.facts.map(function(f){
-      return { account_id:accId, level:'campaign', entity_key:f.entity_key, entity_name:f.entity_name,
-        date:f.date, spend:f.spend, impressions:Math.round(f.impressions), clicks:Math.round(f.clicks),
-        reach:f.reach===null?null:Math.round(f.reach), results:f.results, revenue:f.revenue,
-        source:'import' };
+      return { entity_key:f.entity_key, entity_name:f.entity_name, date:f.date, result_type:f.result_type||'',
+        spend:cents(f.spend), impressions:Math.round(f.impressions), clicks:Math.round(f.clicks),
+        reach:f.reach===null?null:Math.round(f.reach), results:f.results, revenue:f.revenue };
     });
-    for(let i=0;i<rows.length;i+=400){
-      const r=await window.SB.from('ad_facts_daily')
-        .upsert(rows.slice(i,i+400),{onConflict:'account_id,level,entity_key,date'});
-      if(r.error) throw r.error;
-    }
-    await window.SB.from('ad_accounts').update({ last_fact_at:b.to, last_sync_at:new Date().toISOString(), last_error:null }).eq('id',accId);
-    await window.SB.from('ad_imports').insert({ account_id:accId, file_name:ADS_IMP.file,
-      rows_total:ADS_IMP.rows.length-1, rows_written:rows.length,
-      date_from:b.from, date_to:b.to, mapping:ADS_IMP.map, created_by:me.id||null });
-    pd2Close();
+    const isNew=!imp.dest||imp.dest==='new', prov=imp.prov||'meta', reach=adsNum(imp.reach);
+    /* Одним вызовом: сервер сам заменяет период и сверяет суммы. Либо записано всё, либо ничего. */
+    const r=await window.SB.rpc('ads_import_save',{
+      p_account:isNew?null:imp.dest,
+      p_new:isNew?{ project_id:p.id, provider:prov, name:(imp.name||'').trim()||(adsProvName(prov)+' · '+p.name), currency:imp.cur||'UZS' }:null,
+      p_rows:rows,
+      p_meta:{ file:imp.file, rows_total:imp.rows.length-1, from:b.from, to:b.to, mapping:imp.map, kind_map:imp.ans||{},
+        spend_file:cents(rows.reduce(function(n,x){ return n+x.spend; },0)), spend_cabinet:adsNum(imp.cab),
+        reach_period:reach===null?null:Math.round(reach) }
+    });
+    if(r.error) throw r.error;
+    if(ADS_IMP===imp) pd2Close();
+    ADS_ST.acc=r.data; ADS_ST.from=null; ADS_ST.to=null;
     await tAdsLoad(p);
     toast('Загружено '+rows.length+' '+_plural(rows.length,'строка','строки','строк'));
     adsRerender();
   }catch(e){
     console.error('ads save',e);
+    imp.busy=0;
     if(btn){ btn.disabled=false; btn.textContent='Загрузить'; }
-    toast('Не удалось загрузить: '+String(e.message||e));
+    const m=String((e&&e.message)||e);
+    toast(/ADS_DENIED|row-level security/.test(m)?'Нет права менять рекламу этого проекта':/ADS_CABINET|ADS_TOTAL/.test(m)?'Суммы не сошлись, ничего не записано':'Не удалось загрузить, ничего не записано: '+m);
   }
 }
 
 /* ── Сервер ───────────────────────────────────────────────────────────── */
 async function tAdsLoad(p){
   if(!(window.LIVE&&window.SB)||!p) return;
+  const st={ accounts:[], facts:[], imports:[], err:null };
   try{
     const a=await window.SB.from('ad_accounts').select('*').eq('project_id',p.id).order('created_at',{ascending:true});
-    const accs=(a&&a.data)||[];
-    p._ads={ accounts:accs, facts:[], imports:[] };
-    if(!accs.length) return;
-    const ids=accs.map(function(x){ return x.id; });
-    const f=await window.SB.from('ad_facts_daily')
-      .select('account_id,level,entity_key,entity_name,date,spend,impressions,clicks,reach,results,revenue,source')
-      .in('account_id',ids).order('date',{ascending:true});
-    p._ads.facts=(f&&f.data)||[];
-    const im=await window.SB.from('ad_imports').select('*').in('account_id',ids).order('created_at',{ascending:false}).limit(10);
-    p._ads.imports=(im&&im.data)||[];
-  }catch(e){ console.warn('ads load',e); }
+    if(a.error) throw a.error;
+    st.accounts=a.data||[];
+    if(st.accounts.length){
+      const ids=st.accounts.map(function(x){ return x.id; });
+      /* За один запрос сервер отдаёт не больше тысячи строк, а это три месяца
+         десяти кампаний. Без страниц хвост пропадал молча, и расход занижался.
+         Сортировка — по всему ключу, иначе строки прыгают между страницами. */
+      const q={};
+      st.facts=await window._sbPageAll(function(){
+        return window.SB.from('ad_facts_daily')
+          .select('account_id,level,entity_key,entity_name,date,spend,impressions,clicks,reach,results,result_type,revenue,source')
+          .in('account_id',ids).order('date').order('account_id').order('level').order('entity_key').order('result_type'); },200000,q);
+      if(q.error) throw q.error;
+      const im=await window.SB.from('ad_imports').select('*').in('account_id',ids).order('created_at',{ascending:false}).limit(50);
+      if(im.error) throw im.error;
+      st.imports=im.data||[];
+    }
+  }catch(e){ console.warn('ads load',e); st.accounts=[]; st.facts=[]; st.imports=[]; st.err=e; }
+  p._ads=st;
 }
+function adsReload(){ const p=adsP(); if(p) tAdsLoad(p).then(adsRerender); }
 async function adsAccDelete(id){
   const p=adsP(); if(!p) return;
   pd2Open('<div class="modal" style="max-width:460px">'
