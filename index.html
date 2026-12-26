@@ -37661,9 +37661,10 @@ async function utXlsx(buf){
 }
 /* Разделитель ищем по первым строкам, а не по одной: в первой часто стоит название отчёта. */
 function utCsv(text,name){
-  const c={',':0,';':0,'\t':0};
-  String(text).split('\n').slice(0,30).forEach(function(l){ Object.keys(c).forEach(function(d){ const n=l.replace(/"[^"]*"/g,'').split(d).length-1; c[d]+=d===','?n*.6:n; }); });
-  const d=Object.keys(c).sort(function(a,b){ return c[b]-c[a]; })[0], src=String(text).replace(/^\ufeff/,'');
+  /* Настоящий разделитель встречается в каждой строке одинаково; запятые в названиях и дробях — как придётся. */
+  const ls=String(text).split('\n').slice(0,60).filter(function(l){ return l.trim(); }).map(function(l){ return l.replace(/"[^"]*"/g,''); });
+  const rate=function(d){ const n={}; let b=0, k=0; ls.forEach(function(l){ const q=l.split(d).length-1; if(q){ n[q]=(n[q]||0)+1; if(n[q]>b||(n[q]===b&&q>k)){ b=n[q]; k=q; } } }); return b/Math.max(1,ls.length)+Math.min(k,50)/1000; };
+  const d=['\t',';',','].map(function(x){ return [x,rate(x)]; }).sort(function(a,b){ return b[1]-a[1]; })[0][0], src=String(text).replace(/^\ufeff/,'');
   /* Номера строк настоящие: по пустой строке между ними видно, где кончилась таблица.
      Кавычка открывает ячейку только в её начале: «Телевизор 32"» — это дюймы. */
   const parse=function(quotes){
@@ -37675,16 +37676,19 @@ function utCsv(text,name){
     if(cell||row.length) end();
     return q?null:rows;
   };
-  return [{ name:name||'Файл', merges:[], rows:parse(1)||parse(0) }];
+  const q1=parse(1), glued=q1&&q1.some(function(r){ return r.c.some(function(x){ return x&&x.v.indexOf(d)>=0; }); }), q0=!q1||glued?parse(0):null;
+  /* Незакрытая кавычка склеила строки: без кавычек все строки одной ширины — значит, верно так. */
+  const even=q0&&q0.length>2&&q0.filter(function(r){ return r.c.length===q0[q0.length-1].c.length; }).length>=q0.length*.9, pick=!q1||(glued&&even&&q0.length>q1.length)?q0:q1;
+  return [{ name:name||'Файл', merges:[], rows:pick }];
 }
 
 /* ── Числа, записанные текстом ── */
 const UT_CUR=[[/\$|usd|долл/i,'USD'],[/€|eur|евро/i,'EUR'],[/₽|rub|руб(?![а-я]*рик)/i,'RUB'],[/₸|kzt|тенге/i,'KZT'],[/(^|[^а-яa-z])(сум|сўм|so['ʻ‘’`]?m|uzs)(?![а-яa-z])/i,'сум']];
 function utCur(s){ const h=UT_CUR.filter(function(c){ return c[0].test(s); })[0]; return h?h[1]:''; }
-const UT_MUL=[[/(^|[^а-яa-z])(тыс|ming|k)(?![а-яa-z])/i,1e3,'тыс.'],[/(^|[^а-яa-z])(млн|mln|million)(?![а-яa-z])/i,1e6,'млн'],[/(^|[^а-яa-z])(млрд|mlrd|billion)(?![а-яa-z])/i,1e9,'млрд']];
+const UT_MUL=[[/(^|[^а-яa-z])(тыс|ming|k|к)(?![а-яa-z])/i,1e3,'тыс.'],[/(^|[^а-яa-z])(млн|mln|million)(?![а-яa-z])/i,1e6,'млн'],[/(^|[^а-яa-z])(млрд|mlrd|billion)(?![а-яa-z])/i,1e9,'млрд']];
 function utMul(s){ return UT_MUL.filter(function(m){ return m[0].test(s); })[0]||null; }
 function utNumStr(v){
-  let s=String(v).replace(/[\u00a0\u202f]/g,' ').replace(/−/g,'-').replace(/\$|€|₽|₸|(^|\s|\d)(usd|eur|rub|руб(лей|ля|ль)?\.?|kzt|тенге|uzs|сум|сўм|so['ʻ‘’`]?m|шт\.?)(?=\s|$|-)/gi,'$1').replace(/(\d)\s*(тыс|млн|млрд|mln|mlrd|ming)\.?(?=\s|$)/gi,'$1').trim();
+  let s=String(v).replace(/[\u00a0\u202f]/g,' ').replace(/−/g,'-').replace(/\$|€|₽|₸|(^|\s|\d)(usd|eur|rub|руб(лей|ля|ль)?\.?|kzt|тенге|uzs|сум|сўм|so['ʻ‘’`]?m|шт\.?)(?=\s|$|-)/gi,'$1').replace(/(\d)\s*(тыс|млн|млрд|mln|mlrd|ming|[kк])\.?(?=\s|$)/gi,'$1').trim();
   if(/^\d[\d\s.,]*-$/.test(s)) s='-'+s.slice(0,-1);   // бухгалтерский минус: «500-»
   return /^[(]?[-+]?\s?\d[\d\s.,'’]*[)]?\s?%?$/.test(s)&&!/^\+?\d{11,}$|^0\d+$/.test(s.replace(/\s/g,''))&&!/^\d{1,2}[.]\d{1,2}[.]\d{2,4}$/.test(s)?s:null;
 }
@@ -37705,13 +37709,15 @@ function utNum(s,dec){
 function utDecs(rows,w,ans){
   const dec=[], amb=[], seen={}; let ask=null;
   for(let i=0;i<w;i++){ rows.forEach(function(r){ const c=r.c[i]; if(!c||c.k!=='s') return; const s=utNumStr(c.v); if(s===null) return; const o=_utOwnSep(s); if(typeof o==='string'){ dec[i]=dec[i]||o; seen[o]=1; } else if(o) amb[i]=amb[i]||o; }); }
-  const all=Object.keys(seen); amb.forEach(function(a,i){ if(!a||dec[i]) return; if(all.length===1) dec[i]=all[0]; else { ask=ask||a; dec[i]=ans||(a.ch===','?'.':','); } });
+  const all=Object.keys(seen); amb.forEach(function(a,i){ if(!a||dec[i]) return; if(all.length===1&&all[0]!==a.ch) dec[i]=all[0]; else { ask=ask||a; dec[i]=ans||(a.ch===','?'.':','); } });
   return { dec:dec, ask:ask };
 }
 function utCell(c,dec){
   if(!c||c.k==='d') return null; if(c.k!=='s') return c.v;
-  const s=utNumStr(c.v); if(s===null) return null; let v=utNum(s,dec); if(v===null) return null;
-  if(/%/.test(s)) v/=100; const m=utMul(c.v); return m?v*m[1]:v;
+  if(c.q===(dec||'-')) return c.qv;   // одну ячейку спрашивают много раз — помним ответ
+  const s=utNumStr(c.v); let v=s===null?null:utNum(s,dec);
+  if(v!==null){ if(/%/.test(s)) v/=100; const m=utMul(c.v); if(m) v*=m[1]; }
+  c.q=dec||'-'; c.qv=v; return v;
 }
 /* ── Даты сверх рекламных: «01.12.26», «Янв 25», «Январь 2026» ── */
 function utLong(v){ return String(v).replace(/(^|[^\d])(\d{1,2})([.\/-])(\d{1,2})\3(\d{2})(?!\d)/g,'$1$2$3$4$320$5'); }
@@ -37723,17 +37729,21 @@ function _utIsText(c){ return !!c&&c.k==='s'&&utNumStr(c.v)===null&&!(/\d/.test(
 function _utFill(r){ const o=[]; r.c.forEach(function(c,i){ if(c) o.push(i); }); return o; }
 const UT_IDX=/^(№|no|n|#|п\/п|номер|номер п\/п|№ п\/п|t\/r)\.?$/;
 /* Итог узнаём по слову, но слово не всё решает: «Total» — ещё и марка инструмента. */
-const UT_TSURE=/^((общий|промежуточный)\s+)?итоги?о?(?![а-яa-z])|^(всего|jami|umumiy|sub-?total|grand total|общая сумма)\s*:?$|^total\s*:/;
+const UT_TSURE=/^((общий|промежуточный)\s+)?итого?(?![а-яa-z])|^(всего|jami|umumiy|sub-?total|grand total|общая сумма)\s*:?$|^total\s*:/;
+const UT_TONLY=/^((общий|промежуточный)\s+)?(итого?|всего|jami|umumiy|sub-?total|grand total)\s*:?$/;
 const UT_TMAY=/^(всего|total|jami|umumiy)(?![а-яa-z])|(^|\s)(итого?|всего|total|jami)\s*:?$/;
-const UT_AVG=/^(среднее|в среднем|среднее значение|average|avg|o['ʻ‘’`]?rtacha)(?![а-яa-z])/;
+const UT_AVG=/^(среднее|в среднем|среднее значение|average|avg|o['ʻ‘’`]?rtacha|максимум|минимум|max|min)(?![а-яa-z])/;
 const _utYear=function(c){ return !!c&&/^(19|20)\d\d$/.test(String(c.v)); };
 function utTables(sh){
   const R=sh.rows, out=[];
   const isHead=function(i){
     const f=_utFill(R[i]), nx=R.slice(i+1,i+7); if(f.length<2) return 0;
     /* Шапка из лет или дат: «Товар | 2024 | 2025». */
-    const per=f.length>=3&&_utIsText(R[i].c[f[0]])&&f.slice(1).every(function(k){ const c=R[i].c[k]; return _utYear(c)||c.k==='d'||(c.k==='s'&&(!!utDate(c.v)||!!utMonthOf(c.v))); });
-    if(per) return nx.some(function(r){ return r.n-R[i].n<=12&&_utIsText(r.c[f[0]])&&f.slice(1).some(function(k){ return r.c[k]&&!_utIsText(r.c[k])&&!_utYear(r.c[k]); }); })?2:0;
+    const isP=function(c){ return _utYear(c)||c.k==='d'||(c.k==='s'&&(!!utDate(c.v)||!!utMonthOf(c.v))); }, pk=f.filter(function(k){ return isP(R[i].c[k]); });
+    if(pk.length>=2&&_utIsText(R[i].c[f[0]])&&f.every(function(k){ return pk.indexOf(k)>=0||_utIsText(R[i].c[k]); })){
+      const l=nx.filter(function(r){ return r.n-R[i].n<=12&&r.c[f[0]]; });
+      return l.length&&!l.some(function(r){ return pk.some(function(k){ return r.c[k]&&isP(r.c[k])&&!_utYear(r.c[k]); }); })&&l.some(function(r){ return pk.some(function(k){ return r.c[k]&&!_utIsText(r.c[k])&&!_utYear(r.c[k]); }); })?2:0;
+    }
     if(!f.every(function(k){ return _utIsText(R[i].c[k])&&R[i].c[k].v.length<=90; })) return 0;
     let num=0, wide=0;
     nx.forEach(function(r){ if(r.n-R[i].n>12) return; const g=f.filter(function(k){ return r.c[k]; }); if(g.length>=2) wide++; if(g.some(function(k){ return !_utIsText(r.c[k]); })) num=1; });
@@ -37746,7 +37756,7 @@ function utTables(sh){
     if(!isHead(i)){ i++; continue; }
     /* Шапка в две строки: «Охват» над «План», «Факт», «%». */
     /* «Организация | …», «Филиал | …» над таблицей — подписи, а шапка шире их и ниже. */
-    const wi=_utFill(R[i]).length; if(wi<=3){ let z=0; for(let q=i+1;q<R.length&&q<=i+7&&!z;q++) if(isHead(q)===2&&_utFill(R[q]).length>wi&&R.slice(i,q).every(function(r){ return _utFill(r).length<=wi; })&&!(q===i+1&&_utFill(R[q]).some(function(k,x,a){ return a.some(function(k2,y){ return y<x&&utKey(R[q].c[k].v)===utKey(R[q].c[k2].v); }); }))) z=q; if(z){ i=z; continue; } }
+    const wi=_utFill(R[i]).length; if(wi<=3){ let z=0; for(let q=i+1;q<R.length&&q<=i+7&&!z&&R[q].n-R[q-1].n===1;q++) if(R.slice(i+1,q).filter(function(r){ return r.c.some(function(c){ return c&&!_utIsText(c); }); }).length<2&&isHead(q)===2&&_utFill(R[q]).length>wi&&R.slice(i,q).every(function(r){ return _utFill(r).length<=wi; })&&!(q===i+1&&_utFill(R[q]).some(function(k,x,a){ return a.some(function(k2,y){ return y<x&&utKey(R[q].c[k].v)===utKey(R[q].c[k2].v); }); }))) z=q; if(z){ i=z; continue; } }
     let h=i, top=null;
     const mg=sh.merges.some(function(m){ return m[1]===R[i].n&&m[2]>m[0]; });
     if(R[i+1]&&R[i+1].n===R[i].n+1&&isHead(i+1)&&(mg||(wi<_utFill(R[i+1]).length&&isHead(i+1)===2))){
@@ -37799,37 +37809,57 @@ function utSplit(t){
   /* Числа строк — один раз, суммы — накоплением: таблица бывает и на сто тысяч строк. */
   const V=new Map(); rows.forEach(function(r){ V.set(r,nc.map(function(i){ return val(r,i)||0; })); });
   const zero=function(){ return nc.map(function(){ return 0; }); }, add=function(a,r){ const v=V.get(r); for(let i=0;i<v.length;i++) a[i]+=v[i]; };
-  const same=function(r,a,sub){ const v=V.get(r); let y=0,n=0; for(let i=0;i<v.length;i++){ if(!v[i]) continue; const x=sub?a[i]-v[i]:a[i]; if(Math.abs(x-v[i])<=Math.max(.011,Math.abs(v[i])*1e-6)) y++; else n++; } return y>=1&&y>=n; };
+  /* Сойтись должны все колонки: одна из двух — это совпадение. Охват не в счёт, его площадки складывают без повторов.
+     2 — твёрдо, 1 — сошлось, но на мелочи вроде «3 = 1 + 2». */
+  const rc=nc.map(function(i){ return UT_REACH.test(_utNh(t.heads[i])); });
+  const same=function(r,a,sub){ const v=V.get(r); let y=0,big=0; for(let i=0;i<v.length;i++){ if(!v[i]) continue; const x=sub?a[i]-v[i]:a[i]; if(Math.abs(x-v[i])<=Math.max(.011,Math.abs(v[i])*1e-6)){ y++; if(Math.abs(v[i])>10||v[i]%1) big=1; } else if(!rc[i]) return 0; } return !y?0:big?2:1; };
   const SCAN=2000, all=zero(), cum=zero(); rows.forEach(function(r){ add(all,r); });
-  const scan=function(r,l,from,step){ const a=zero(); for(let k=1,q=from;q>=0&&q<l.length&&k<=SCAN;q+=step,k++){ add(a,l[q]); if(k>1&&same(r,a)) return k; } return 0; };
+  const scan=function(r,l,from,step,min){ const a=zero(); let w=0; for(let k=1,q=from;q>=0&&q<l.length&&k<=SCAN;q+=step,k++){ add(a,l[q]); if(k>=(min||2)){ const z=same(r,a); if(z===2) return {k:k,z:2}; if(z&&!w) w=k; } } return w?{k:w,z:1}:null; };
+  /* Формула взяла не все строки: каждая колонка равна сумме первых скольких-то. */
+  const part=function(r){ const v=V.get(r), a=zero(), hit={}; let need=0; v.forEach(function(x){ if(x) need++; }); if(need<2) return false; for(let k=0;k<data.length&&k<SCAN;k++){ add(a,data[k]); if(k) for(let i=0;i<v.length;i++) if(v[i]&&Math.abs(a[i]-v[i])<=.011) hit[i]=1; } return Object.keys(hit).length===need; };
   const txt=function(r){ return r.c.filter(function(c,i){ return c&&!ix[i]&&c.k==='s'&&_utIsText(c); }); };
-  const typ=rows.filter(function(r){ return txt(r).length; }).length>=rows.length*.6;
   const isD=function(c){ return !!c&&(c.k==='d'||(c.k==='s'&&/\d/.test(c.v)&&!!utDate(c.v))); };
+  const hasD=function(r){ return r.c.some(function(c,i){ return !ix[i]&&isD(c); }); }, typT=rows.filter(function(r){ return txt(r).length; }).length>=rows.length*.6, typD=rows.filter(hasD).length>=rows.length*.6;
   const data=[], tot=[], lone=[], doubt=[]; let run=[];
-  const runs=function(r){ return scan(r,run,run.length-1,-1)||(data.length>1&&same(r,cum)); }, keep=function(r){ data.push(r); run.push(r); add(cum,r); };
+  const runs=function(r){ const q=scan(r,run,run.length-1,-1); return Math.max(q?q.z:0,data.length>1?same(r,cum):0); }, keep=function(r){ data.push(r); run.push(r); add(cum,r); };
   const total=function(r,kind){ tot.push({ r:r, upto:data.length, run:run, kind:kind||'' }); run=[]; };
+  const brands=rows.filter(function(r){ return txt(r).some(function(c){ return utKey(c.v)==='total'; }); }).length>1;
   rows.forEach(function(r,p){
     /* Одинокая ячейка вдали от данных — чья-то пометка. Молча не выбрасываем: о ней скажем. */
     const has=r.c.filter(function(c,i){ return c&&!ix[i]&&!cst[i]; }), T=txt(r), K=T.map(function(c){ return utKey(c.v); }), nums=nc.filter(function(i){ return val(r,i); }).length;
     if(w>=5&&has.length===1&&!nums){ lone.push({n:r.n,v:String(has[0].v)}); return; }
-    if(K.some(function(k){ return UT_AVG.test(k); })&&K.length===1&&nums){ total(r,'avg'); return; }
-    const rest=function(){ return rows.length>2&&same(r,all,1); };
-    if(K.some(function(k){ return UT_TSURE.test(k); })){ total(r); return; }
-    if(K.some(function(k){ return UT_TMAY.test(k); })&&nums){ if(runs(r)||(p===0&&rest())) total(r); else { keep(r); doubt.push(r); } return; }
-    if(!T.length&&typ&&nums){
-      if(doubt.length<30&&(runs(r)||scan(r,data,0,1)||rest())||(nums>=2&&data.length>1&&!r.c.some(isD))){ total(r); return; }
-      doubt.push(r);
+    const rest=function(){ return rows.length>2?same(r,all,1):0; }, ask=function(){ keep(r); doubt.push(r); };
+    if(nums&&K.some(function(k){ return UT_AVG.test(k); })&&data.length>1){
+      const l=(run.length>1?[run,data]:[data]).some(function(L){ return nc.every(function(i,q){ const v=V.get(r)[q]; if(!v) return true; const x=L.slice(0,SCAN).map(function(d){ return V.get(d)[q]; }); return [x.reduce(function(a,b){ return a+b; },0)/x.length,Math.max.apply(null,x),Math.min.apply(null,x)].some(function(m){ return Math.abs(m-v)<=Math.max(.51*(v%1?.02:1),Math.abs(v)*.005); }); }); });
+      if(l) total(r,'avg'); else if(K.length===1&&/^\S+$/.test(K[0])&&data.length>3) ask(); else keep(r); return; }
+    /* Слово «итого» решает само, только если кроме него в строке ничего нет. «Итого оплатил» в комментарии — не итог. */
+    if(K.some(function(k){ return UT_TSURE.test(k); })&&nums){ if(K.some(function(k){ return UT_TONLY.test(k); })||(K.length===1&&!hasD(r))||runs(r)) total(r); else ask(); return; }
+    if(K.some(function(k){ return UT_TSURE.test(k); })&&K.length===1&&!hasD(r)&&has.length===1){ return; }
+    if(K.some(function(k){ return UT_TMAY.test(k); })&&nums){
+      const z=runs(r)||(p===0?rest():0), brand=K.some(function(k){ return /^total$/.test(k); })&&(K.length>1||brands);
+      if(!brand&&(z===2||(K.length===1&&/:$/.test(K[0]))||(z&&K.length===1&&p===rows.length-1&&data.length>2&&same(r,cum)))) total(r); else ask(); return; }
+    if(nums&&!T.length&&(typT||(typD&&!hasD(r)))){
+      const z=doubt.length<30?runs(r)||rest():0;
+      if(z===2||(doubt.length<30&&!hasD(r)&&part(r))) total(r); else ask(); return;
     }
     keep(r);
   });
   /* «Салаты 500», а ниже блюда на те же 500. Верим, только если так устроена вся таблица. */
-  let grp=0;
-  if(!tot.length&&data.length>=6){ const g=[]; let q=0; while(q<data.length){ const k=scan(data[q],data,q+1,1); if(!k) break; g.push([q]); q+=k+1; }
-    if(q>=data.length&&g.length>=2){ grp=g.length; const hd=new Set(g.map(function(x){ return data[x[0]]; })), left=data.filter(function(x){ return !hd.has(x); }); data.length=0; left.forEach(function(x){ data.push(x); }); } }
+  let grp=0, heads=[];
+  if(data.length>=5&&data.length<=3000&&!doubt.length) [1,-1].forEach(function(dir){
+    if(grp) return; const L=dir>0?data.slice():data.slice().reverse(), g=[]; let q=0, weak=0, cov=0;
+    while(q<L.length){ let z=scan(L[q],L,q+1,1); const one=q+1<L.length?scan(L[q],L.slice(q+1,q+2),0,1,1):null; if(one&&(!z||one.z>=z.z)&&(!z||z.k>1)){ const nx=q+2<L.length?scan(L[q+2],L,q+3,1,1):{z:2}; if(nx) z=one; }
+      if(!z){ q++; continue; } if(z.z<2) weak++; g.push([L[q],z.k]); cov+=z.k+1; q+=z.k+1; }
+    const real=g.filter(function(x){ return x[1]>1; }).length; if(g.length<2||!real) return;
+    if(cov===L.length&&!weak){ grp=g.length; const hd=new Set(g.map(function(x){ return x[0]; })), left=data.filter(function(x){ return !hd.has(x); }); data.length=0; left.forEach(function(x){ data.push(x); }); g.forEach(function(x){ tot.push({r:x[0],upto:0,run:[],kind:'grp'}); }); heads=g.map(function(x){ return x[0]; }); }
+    else if(real>1&&cov>=L.length*(weak?.99:.6)) g.forEach(function(x){ if(x[1]>1) doubt.push(x[0]); });
+  });
+  /* «В том числе Meta» — часть строки выше. */
+  data.forEach(function(r){ if(doubt.indexOf(r)<0&&txt(r).some(function(c){ return /^(-\s*)?(в т\.? ?ч|в том числе|из них|including)(?![а-яa-z])/.test(utKey(c.v)); })) doubt.push(r); });
   /* Последняя или первая строка равна сумме всех остальных, а подписи «итого» нет. */
-  let whole=null; if(!tot.length&&!grp&&data.length>=5) [data[data.length-1],data[0]].forEach(function(r){ if(!whole&&same(r,cum,1)) whole=r; });
+  let whole=null; if(!tot.length&&!grp&&data.length>=5) [data[data.length-1],data[0]].forEach(function(r){ if(!whole&&same(r,cum,1)===2) whole=r; });
   if(whole&&doubt.indexOf(whole)<0) doubt.push(whole);
-  return { sheet:t.sheet, title:t.title, heads:t.heads, ix:ix, data:data, lone:lone, tot:tot, doubt:doubt, grp:grp };
+  return { sheet:t.sheet, title:t.title, heads:t.heads, ix:ix, data:data, lone:lone, tot:tot, doubt:doubt, grp:grp, heads:heads };
 }
 /* Одинаковые шапки на разных листах — это одна таблица: «Июнь» и «Июль». */
 function utGroups(sheets){
@@ -37839,11 +37869,17 @@ function utGroups(sheets){
     const k=t.heads.map(utKey).join('|'); if(!g[k]){ g[k]={heads:t.heads,ix:s.ix,parts:[],num:s.data.some(function(r){ return r.c.some(function(c){ return c&&!_utIsText(c); }); })}; list.push(g[k]); } g[k].parts.push(s);
   }); });
   /* Лист «Год» рядом с месяцами: те же деньги ещё раз. */
+  const sName=/(^|\s)(год|итоги?|итого|свод\S*|все|всего|total|jami|yil|квартал|полугодие|кв|q[1-4]|(19|20)\d\d)(\s|$)/;
   list.forEach(function(x){
-    if(x.parts.length<3) return;
-    const sums=x.parts.map(function(p){ const D=utDecs(p.data,x.heads.length).dec; return x.heads.map(function(h,i){ if(x.ix[i]||UT_NON.test(_utNh(h))||UT_CODE.test(_utNh(h))) return 0; let s=0; p.data.forEach(function(r){ s+=utCell(r.c[i],D[i])||0; }); return s; }); });
-    const at=sums.findIndex(function(a,q){ const c=a.map(function(v,i){ return v?[v,sums.reduce(function(z,b,y){ return y===q?z:z+b[i]; },0)]:null; }).filter(Boolean); return c.length&&c.every(function(v){ return Math.abs(v[0]-v[1])<=Math.max(.011,Math.abs(v[0])*1e-6); }); });
-    if(at>=0){ x.year=x.parts[at]; x.parts.splice(at,1); } else x.maybe=x.parts.find(function(p){ return /(^|\s)(год|итоги?|итого|свод\S*|все|total|jami|yil)(\s|$)/.test(utKey(p.sheet)); });
+    x.year=[]; let more=x.parts.length>1;
+    const sums=new Map(); x.parts.forEach(function(p){ const D=utDecs(p.data,x.heads.length).dec; sums.set(p,x.heads.map(function(h,i){ const nh=_utNh(h); if(x.ix[i]||UT_NON.test(nh)||UT_PER.test(nh)||UT_PRICE.test(nh)||UT_CODE.test(nh)||UT_REACH.test(nh)) return 0; let s=0; p.data.forEach(function(r){ s+=utCell(r.c[i],D[i])||0; }); return s; })); });
+    const eq=function(p,l){ const a=sums.get(p); let y=0; return a.every(function(v,i){ if(!v) return true; y++; return Math.abs(l.reduce(function(z,q){ return z+sums.get(q)[i]; },0)-v)<=Math.max(.011,Math.abs(v)*1e-6); })&&y>0; };
+    const name=function(p){ const k=utKey(p.sheet); return sName.test(k)&&!utMonthOf(k)&&!UT_PERIOD.test(k.replace(/^(19|20)\d\d$/,'')); };
+    while(more){ more=false; for(let q=0;q<x.parts.length&&!more;q++){ const p=x.parts[q]; if(!name(p)) continue; const o=x.parts.filter(function(z){ return z!==p; }); let hit=o.length&&eq(p,o);
+      for(let k=1;k<=12&&!hit;k++) hit=(q-k>=0&&eq(p,x.parts.slice(q-k,q)))||(q+k<x.parts.length&&k>1&&eq(p,x.parts.slice(q+1,q+1+k)));
+      if(hit){ x.year.push(p); x.parts.splice(q,1); more=x.parts.length>1; } } }
+    x.maybe=x.parts.length>1?x.parts.find(name):null;
+    if(!x.maybe&&x.parts.length>2) x.maybe=x.parts.find(function(p){ return !UT_PERIOD.test(utKey(p.sheet))&&eq(p,x.parts.filter(function(z){ return z!==p; })); });
   });
   list.forEach(function(x){ x.n=x.parts.reduce(function(a,p){ return a+p.data.length; },0); x.size=x.parts.reduce(function(a,p){ return a+p.data.reduce(function(b,r){ return b+r.c.filter(Boolean).length; },0); },0);
     const p=x.parts[0], one=list.filter(function(y){ return y.parts[0].sheet===p.sheet; }).length<2; x.name=x.parts.length>1?x.parts.map(function(q){ return q.sheet; }).filter(function(s,i,a){ return a.indexOf(s)===i; }).join(', '):p.sheet+(one||!p.title?'':': '+p.title); });
@@ -37855,19 +37891,19 @@ function _utNh(h){ return adsNormHead(h).replace(/_/g,' '); }
 const _utW=function(a){ return new RegExp('(^|\\s)('+a+')(\\s|$)'); };
 /* Цены, средние, доли и остатки по строкам не складывают никогда — даже если в файле под ними стоит сумма. */
 const UT_NON=_utW('ср|средн(ий|яя|ее|ие|его|ей)|avg|average|медиан\\S*|median|cpc|cpm|cpa|cpl|cpo|cpv|cps|cpr|ctr|cr|er|err|roas|romi|roi|дрр|drr|частота|frequency|индекс|index|рейтинг|rating|оценк\\S*|балл\\S*|score|rate|курс|доля|процент|percent|удержание|конверсия|маржинальность|рентабельность|окупаемость|длительность|duration|возраст|age|температура|наценка|сохраняемость|кликабельность|вовлеченность|подписчик\\S*|followers|subscribers|остат\\S*|баланс|balance|stock|ставка|срок|нарастающ\\S*|накопит\\S*|накопленн\\S*|cumulative|время|time|численность|штат');
-const UT_PER=/ на (чек|гост|клиент|сотрудник|заказ|чел|единиц|подписчик|посетител|пользовател|покупател|\d|одн)| per |(число|количество|кол-во) (сотрудник|подписчик)|(стоимость|цена|cost|price) (за|per|на) |^(стоимость|цена) (клика|лида|заявки|показа|результата|заказа|покупки|конверсии|подписчика|единицы)|за (1|одну|один|шт|единицу)(\s|$)/;
+const UT_PER=/ на (чек|гостя|клиента|сотрудника|заказ|чел|человека|единицу|подписчика|посетителя|пользователя|покупателя|одного|(?!(19|20)\d\d(\s|$))\d+)(\s|$)| per |(число|количество|кол-во) (сотрудник|подписчик)|(стоимость|цена|cost|price) (за|per|на) |^(стоимость|цена) (клика|лида|заявки|показа|результата|заказа|покупки|конверсии|подписчика|единицы)|за (1|одну|один|шт|единицу)(\s|$)(?!квартал|полугод|месяц|год|недел)/;
 const UT_PRICE=/(^|\s)(цена|price|narx|narxi)(\s|$)|^(стоимость|cost)(\s|$)/;
 /* Бывает и суммой за строку, и процентом, и «за штуку» — по названию не понять. */
 const UT_VAGUE=/себестоим|скидк|комисси|налог|маржа|(^|\s)(вес|объем)(\s|$)/;
-const UT_PERIOD=/^((19|20)\d\d|\d\d\.\d\d\.\d{4}|(янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[а-яa-z]*\.?(\s*\d{2,4})?)$/;
-const UT_COUNT=/колич|кол-во|кол во|qty|quantity|count|чек|клик|click|показ|impr|охват|reach|просмотр|view|заказ|order|шт|число|лид|lead|заяв|звон|конверси/;
-const UT_ADD=/сумм|выручк|доход|оборот|прибыл|расход|затрат|трат|бюджет|spen[dt]|revenue|amount|sales|оплат|платеж|колич|кол-во|кол во|(^|\s)(шт|план|факт|kpi|чеки|чеков|гости|гостей)(\s|$)|qty|quantity|count|число|охват|reach|показ|impr|просмотр|views?(\s|$)|клик|click|переход|лайк|like|коммент|comment|сохранен|saves?(\s|$)|shares?(\s|$)|пересыл|репост|подписк|подписок|follows?(\s|$)|заказ|order|продаж|продано|лид[ыо]|leads?(\s|$)|заявк|заявок|конверси[ий]|обращен|сообщен|звон|визит|посещ|посетит|регистрац|установ|возврат|действ|взаимодейств|реакц|результат|result|покуп|purchase|достав|часов|hours|минут|долг|штраф|зарплат|оклад|бонус|чаевы|порци|summa|soni|miqdor|tushum|foyda|xarajat|savdo/;
+const UT_PERIOD=/^((19|20)\d\d|\d\d\.\d\d\.\d{4}|(янв|январ[ья]|фев|феврал[ья]|мар|марта?|апр|апрел[ья]|ма[йя]|июн[ья]?|июл[ья]?|авг|августа?|сент?|сентябр[ья]|окт|октябр[ья]|ноя|ноябр[ья]|дек|декабр[ья]|jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?(\s*\d{2,4})?)$/;
+const UT_COUNT=/колич|кол-во|кол во|qty|quantity|count|чек|клик|click|показ|impr|охват|reach|просмотр|view|заказ|order|шт|число|лид|lead|заяв|звон|конверси|лайк|like|коммент|comment|сохран|пересыл|репост|подпис|гост|визит|ноч|сделк|сделок|действ|реакц/;
+const UT_ADD=/сумм|выручк|доход|оборот|прибыл|расход|затрат|трат|бюджет|spen[dt]|revenue|amount|sales|оплат|платеж|колич|кол-во|кол во|(^|\s)(шт|план|факт|kpi|чеки|чеков|гости|гостей)(\s|$)|qty|quantity|count|число|охват|reach|показ|impr|просмотр|views?(\s|$)|клик|click|переход|лайк|like|коммент|comment|сохранен|saves?(\s|$)|shares?(\s|$)|пересыл|репост|подписк|подписок|follows?(\s|$)|заказ|order|продаж|продано|лид[ыо]|leads?(\s|$)|заявк|заявок|конверси[ий]|обращен|сообщен|звон|визит|посещ|посетит|регистрац|установ|возврат|действ|взаимодейств|реакц|результат|result|покуп|purchase|достав|часов|hours|минут|долг|штраф|зарплат|оклад|бонус|чаевы|порци|преми|удержания|аванс|к выплате|сделк|сделок|ночей|ночи|отклонени|бронир|summa|soni|miqdor|tushum|foyda|xarajat|savdo/;
 const UT_CODE=/(^|\s)(id|код|артикул|sku|штрихкод|barcode|инн|телефон|phone|tel|паспорт|накладн\S*|индекс почтовый|номер|№|no)(\s|$)|(^|\s)number(?! of)(\s|$)|^(договор|год|year|месяц|month|неделя|week|час)( (выпуска|рождения|недели|дня|начала))?$/;
 const UT_REACH=/охват|reach|уникальн|unique|посетител|пользовател|users/;
 const UT_MIX=/^(kpi|результаты?|results?|конверсии|conversions|достигнуто|план|факт|значение|value)$/;
 const UT_MIXBY=/цел[ьи]|goal|objective|индикатор|единиц|показател|метрик|metric|вид результата|тип результата/;
 const UT_FIRST=[/выручк|оборот|tushum|revenue/,/сумм|summa|amount|sales|доход/,/прибыл|foyda/,/расход|затрат|бюджет|spen|потрач/,/охват|reach/,/показ|impr/,/просмотр|view/,/заказ|order|продаж|чеки|чеков/,/колич|кол-во|qty|шт/];
-function _utUnit(h){ const m=/\(([^)]*)\)|,\s*([^,]*)$/.exec(h), t=m?m[1]||m[2]||'':'', u=t&&utMul(t); return ((u?u[2]+' ':'')+(t?utCur(t):'')).trim(); }
+function _utUnit(h){ const m=/\(([^)]*)\)|,\s*([^,]*)$/.exec(h), t=m?m[1]||m[2]||'':'', u=t&&!/(^|\s)(за|на|per)\s/i.test(t)&&utMul(t); return ((u?u[2]+' ':'')+(t?utCur(t):'')).trim(); }
 function _utMed(l){ if(!l.length) return null; const a=l.slice().sort(function(x,y){ return x-y; }), n=a.length; return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2; }
 
 function utRead(g,ans){
@@ -37875,11 +37911,16 @@ function utRead(g,ans){
   const cols=[], ask=[], rows=[], notes=[], H=g.heads;
   const several=g.parts.map(function(p){ return p.sheet; }).filter(function(s,i,a){ return a.indexOf(s)===i; }).length>1;
   const titles=g.parts.map(function(p){ return p.title; }).filter(function(s,i,a){ return s&&a.indexOf(s)===i; }).length>1;
-  g.parts.forEach(function(p,pi){ p.data.forEach(function(r){ rows.push({ p:pi, n:r.n, c:r.c, v:[], e:[] }); }); });
+  if(g.maybe) ask.push({ id:'sheet', t:'Лист «'+g.maybe.sheet+'» — это сводка остальных листов?', s:'Если да, его нельзя считать вместе с ними: суммы завысятся.', val:ans.sheet||'', o:[['skip','Да, не считать'],['keep','Нет, это отдельные данные']] });
+  g.parts.forEach(function(p,pi){ if(p===g.maybe&&ans.sheet==='skip') return; p.data.forEach(function(r){ rows.push({ p:pi, n:r.n, c:r.c, v:[], e:[] }); }); });
   const strs=function(i){ return rows.map(function(r){ return r.c[i]; }).filter(function(c){ return c&&c.k==='s'; }).map(function(c){ return c.v; }); };
   const DD=utDecs(rows,H.length,ans.sep), dec=DD.dec;
   if(DD.ask){ const a=DD.ask, opp=a.ch===','?'.':',', x=a.s.replace(/[^\d.,]/g,'');
     ask.push({ id:'sep', t:'Число «'+x+'» — это сколько?', s:'По файлу не видно, что отделяет дробную часть. От ответа зависят все суммы.', val:ans.sep||'', o:[[opp,_utF(Number(x.split(a.ch).join('')),0)+' (разряды)'],[a.ch,x.replace('.',',')+' (дробь)']] }); }
+  const hds=[]; g.parts.forEach(function(p,pi){ p.heads.forEach(function(r){ hds.push([pi,r]); }); });
+  if(hds.length){ const v=ans.grp||'tot';
+    ask.push({ id:'grp', t:'Строки '+hds.slice(0,3).map(function(x){ const c=x[1].c.find(function(q){ return q&&_utIsText(q); }); return '«'+(c?c.v:x[1].n)+'»'; }).join(', ')+(hds.length>3?' и ещё '+(hds.length-3):'')+' — итоги своих групп?', s:'Каждая равна сумме соседних строк, поэтому отдельно её не считаю.', val:v, o:[['tot','Да, не считать'],['row','Нет, обычные строки']] });
+    if(v==='row') hds.forEach(function(x){ rows.push({ p:x[0], n:x[1].n, c:x[1].c, v:[], e:[] }); }); }
   const dbt=[]; g.parts.forEach(function(p){ p.doubt.forEach(function(r){ dbt.push(r); }); });
   if(dbt.length){ const nm=dbt.slice(0,3).map(function(r){ const c=r.c.find(function(x){ return x&&_utIsText(x); }); return '«'+(c?c.v:'строка '+r.n+' без названия')+'»'; }).join(', ');
     ask.push({ id:'tot', t:(dbt.length>1?'Это итоги или обычные строки: ':'Это итог или обычная строка: ')+nm+'?', s:'Итог, посчитанный вместе со строками, завышает все суммы. Пока не ответите, считаю обычными строками.', val:ans.tot||'', o:[['row','Обычные строки'],['tot','Это итог, не считать']] });
@@ -37895,7 +37936,7 @@ function utRead(g,ans){
     const num=f.filter(function(x){ return x.k==='n'||x.k==='p'||(x.k==='s'&&utNumStr(x.v)!==null); }).length;
     /* «Янв 25», «Фев 25» — это месяцы 2025 года, а не 25-е число. */
     const mo=S.length===f.length?S.map(function(x){ return utMonthOf(x.v); }):[], yy=mo.length&&mo.every(Boolean)?mo.map(function(m){ return m.y; }).filter(function(y,q,a){ return a.indexOf(y)===q; }):[];
-    if(yy.length&&(!mo.some(function(m){ return m.two; })||(yy.length<=2&&yy.every(function(y){ return +y>=2015&&+y<=2040; })&&mo.length>=2))){ c.type='date'; c.month=1; rows.forEach(function(r){ const m=r.c[i]&&utMonthOf(r.c[i].v); r.v[i]=m?m.y+'-'+('0'+m.m).slice(-2)+'-01':null; }); return; }
+    if(yy.length&&(!mo.some(function(m){ return m.two; })||(!/(^|\s)(день|day)(\s|$)/.test(nh)&&yy.every(function(y){ return +y>=2015&&+y<=2040; })&&Math.max.apply(null,yy)-Math.min.apply(null,yy)<=yy.length&&yy.length<mo.length+(mo.length<4?1:0)&&mo.length>=2))){ c.type='date'; c.month=1; rows.forEach(function(r){ const m=r.c[i]&&utMonthOf(r.c[i].v); r.v[i]=m?m.y+'-'+('0'+m.m).slice(-2)+'-01':null; }); return; }
     /* «01.12» под словом «Дата» — первое декабря, год ближайший прошедший. */
     if(dn&&S.length===f.length&&S.every(function(x){ const m=/^(\d{1,2})\.(\d{1,2})$/.exec(x.v); return m&&+m[1]<=31&&+m[2]<=12&&+m[1]&&+m[2]; })){ c.type='date'; rows.forEach(function(r){ const m=r.c[i]&&r.c[i].v.split('.'); r.v[i]=m?_adsYear('',+m[1],+m[0]):null; }); notes.push({t:'В датах нет года',b:'Взяла ближайший прошедший: «'+S[0].v+'» — это '+rows.find(function(r){ return r.v[i]; }).v[i].split('-').reverse().join('.')+'.'}); return; }
     const serial=dn&&f.every(function(x){ return x.k==='n'&&x.v>36526&&x.v<60000; });
@@ -37907,14 +37948,14 @@ function utRead(g,ans){
       return;
     }
     if(dn&&num<f.length) notes.push({t:'Даты не прочитаны: «'+c.h+'»',b:'Например, «'+String(f[0].v).slice(0,30)+'». Графика и месяцев по ней не будет.'});
-    const code=UT_CODE.test(nh)&&!UT_PERIOD.test(key), mean=!code&&(UT_ADD.test(nh)||UT_NON.test(nh)||UT_PRICE.test(nh)||UT_VAGUE.test(nh)||UT_PERIOD.test(key));
+    const code=UT_CODE.test(nh)&&!UT_PERIOD.test(key)&&(!UT_ADD.test(nh.split(' ')[0])||/(number|номер|№|id|код|no)$/.test(nh)&&!/ за номер$/.test(nh)), mean=!code&&(UT_ADD.test(nh)||UT_NON.test(nh)||UT_PRICE.test(nh)||UT_VAGUE.test(nh)||UT_PERIOD.test(key));
     if(num&&num<f.length*(mean?.5:.8)&&num>=f.length*.3&&!code) notes.push({t:'«'+c.h+'»: числа вперемешку с текстом',b:'Чисел '+num+' из '+f.length+', поэтому колонку не считаю. Уберите из неё текст.'});
     if(num>=f.length*(mean?.5:.8)&&!code){
-      const cu={}; let mk=0; f.forEach(function(x){ const q=x.cur||(x.k==='s'?utCur(x.v):''); if(q){ cu[q]=1; mk++; } }); const ck=Object.keys(cu);
+      const cu={}; let mk=0; f.forEach(function(x){ const q=x.cur||(x.k==='s'?utCur(x.v):''); if(q){ cu[q]=1; mk++; } }); const hc=utCur(_utUnit(h)); if(mk&&hc) cu[hc]=1; const ck=Object.keys(cu);
       c.type='num'; c.unit=c.unit||(mk>=num*.9?ck[0]:'')||''; c.bad=f.length-num; c.dec=0;
-      c.pct=f.filter(function(x){ return x.k==='p'||(x.k==='s'&&/%/.test(x.v)); }).length>=f.length*.6; let bare=0;
-      rows.forEach(function(r){ const x=r.c[i]; let v=utCell(x,dec[i]);
-        if(c.pct&&v!==null&&Math.abs(v)>1.5&&(x.k==='n'||(x.k==='s'&&!/%/.test(x.v)))){ v/=100; bare++; }
+      c.pct=f.filter(function(x){ return x.k==='p'||(x.k==='s'&&/%/.test(x.v)); }).length>=f.length*.6; let bare=0; const hm=/тыс|млн|млрд/.test(c.unit)&&utMul(c.unit);
+      rows.forEach(function(r){ const x=r.c[i]; let v=utCell(x,dec[i]); if(v!==null&&hm&&x.k==='s'&&utMul(x.v)) v/=hm[1];
+        if(c.pct&&v!==null&&((x.k==='n'&&Math.abs(v)>1.5)||(x.k==='s'&&!/%/.test(x.v)&&Math.abs(v)>=1))){ v/=100; bare++; }
         r.v[i]=v; if(v!==null){ const d=String(+v.toFixed(6)).split('.')[1]; if(d) c.dec=Math.max(c.dec,Math.min(d.length,6)); } });
       if(bare) notes.push({t:'«'+c.h+'»: у части чисел нет знака %',b:'Таких '+bare+'. Прочитала их как проценты.'});
       if(ck.length>1){ c.agg='med'; c.mixCur=1; c.why='В колонке разные валюты: '+ck.join(', '); }
@@ -37928,7 +37969,7 @@ function utRead(g,ans){
     const ks=Object.keys(cnt); c.u=ks.length;
     if(ks.length<2){ c.type='const'; c.one=String(f[0].v); return; }
     /* Группу часто пишут один раз, а ниже оставляют пусто. */
-    const gap=i===left&&rows[0].c[i]&&f.length<rows.length*.7&&ks.length<=rows.length*.5&&rows.length>=4&&rows.some(function(r,q){ return r.c[i]&&q&&!rows[q-1].c[i]; });
+    const gap=i===left&&rows[0].c[i]&&f.length<rows.length*.95&&ks.length<=rows.length*.5&&rows.length>=4&&rows.some(function(r,q){ return r.c[i]&&q&&!rows[q-1].c[i]; });
     if(gap){ const id='fill:'+key; ask.push({id:id,t:'Пустые ячейки в «'+c.h+'» — та же группа, что выше?',s:'Подписано '+f.length+' строк из '+rows.length+'. Пока не ответите, остальные стоят отдельно.',val:ans[id]||'',o:[['down','Да, та же группа'],['none','Нет, там правда пусто']]}); if(ans[id]==='down'){ let z=null, pp=-1; rows.forEach(function(r){ if(r.p!==pp){ z=null; pp=r.p; } if(r.v[i]!=null) z=r.v[i]; else r.v[i]=z; }); } }
     if(ks.length<=40&&(gap||UT_MIXBY.test(key)||/валют|currency/.test(key)||ks.length<=f.length*.5||(code&&ks.length<=24&&f.length>ks.length))){
       c.type='dim'; const best=Object.create(null); ks.forEach(function(k){ best[k]=Object.keys(nm[k]).sort(function(a,b){ return nm[k][b]-nm[k][a]; })[0]; });
@@ -37946,7 +37987,9 @@ function utRead(g,ans){
     if(c.pct||/%/.test(c.h)||UT_NON.test(nh)||UT_PER.test(nh)){ c.agg='med'; return; }
     /* В рекламе «Cost» и «Стоимость» — расход за строку. */
     if(/^(cost|стоимость)$/.test(nh)&&H.some(function(h){ return /клик|click|показ|impr/.test(_utNh(h)); })){ c.agg='sum'; return; }
+    if(/(^|\s)(цена|price|narx|narxi)(\s|$)/.test(nh)){ c.agg='med'; return; }
     if(UT_PRICE.test(nh)){ c.agg='?'; return; }
+    if(/^(итого|всего|total|jami)$/.test(nh)){ c.agg=H.some(function(x){ return UT_PERIOD.test(utKey(x)); })?'?':'sum'; return; }
     if(UT_VAGUE.test(nh)){ c.agg=/скидк|комисси|налог/.test(nh)&&top>100?'sum':'?'; return; }
     c.agg=UT_ADD.test(nh)?'sum':'?';
   });
@@ -37961,7 +38004,7 @@ function utRead(g,ans){
       if(l.length>=3&&l.filter(function(r){ return close(r.v[x.i]-r.v[c.i],r.v[y.i],Math.max(y.dec,2)); }).length>=l.length*.9) c.agg='sum'; }); });
     if(c.agg!=='?') return;
     /* Месяцы и годы колонками — один вопрос на всех, а не двенадцать. */
-    const per=UT_PERIOD.test(c.key), id=per?'sum:period':'sum:'+c.key, a=ans[id];
+    const per=UT_PERIOD.test(c.key)||(/^(итого|всего|total|jami)$/.test(c.nh)&&H.some(function(x){ return UT_PERIOD.test(utKey(x)); })), id=per?'sum:period':'sum:'+c.key, a=ans[id];
     if(per&&ask.some(function(q){ return q.id===id; })){ c.agg=a==='sum'?'sum':'med'; c.unsure=!a; return; }
     ask.push(per?{ id:id, t:'Колонки «'+c.h+'» и другие периоды: можно складывать по строкам?', s:'Продажи складывают, а цены, проценты и остатки нет. Пока не ответите, показываю середину.', val:a||'', o:[['sum','Да, складывать'],['med','Нет']] }:{ id:id, t:'«'+c.h+'»: можно складывать по строкам?', s:'Например, выручку складывают, а цену за штуку нет. Пока не ответите, показываю середину, а не сумму.', val:a||'', o:[['sum','Да, складывать'],['med','Нет, это цена, оценка или остаток']] });
     c.agg=a==='sum'?'sum':'med'; c.unsure=!a;
@@ -38013,25 +38056,26 @@ function utRead(g,ans){
 }
 /* ── Сверка: сходится ли файл сам с собой ── */
 function utCheck(T,A,dec){
-  const N=T.notes, g=T.g, today=_utToday(); let good=0;
+  const N=T.notes, g=T.g, today=_utToday(); let good=0; const out=[];
   g.parts.forEach(function(p){
     p.tot.forEach(function(t,ti){
-      if(t.kind==='avg') return;
-      const cs=A.filter(function(c){ return !c.by&&t.r.c[c.i]&&utCell(t.r.c[c.i],dec[c.i])!==null; }), sum=function(l,c){ return l.reduce(function(a,r){ return a+(utCell(r.c[c.i],dec[c.i])||0); },0); };
-      const near=function(a,b){ return Math.abs(a-b)<=Math.max(.011,Math.abs(b)*1e-9); }, all=ti<20||ti===p.tot.length-1?p.data.slice(0,t.upto):[], sets=[all,t.run]; if(ti<20) sets.push(p.data); const base=sets.length; if(t.run.length<=400) for(let q=2;q<t.run.length;q++) sets.push(t.run.slice(-q));
+      if(!(t.kind==='grp'&&T.ask.some(function(q){ return q.id==='grp'&&q.val==='row'; }))) out.push(t.r); if(t.kind) return;
+      const cs=A.filter(function(c){ return !c.by&&!UT_REACH.test(c.nh)&&t.r.c[c.i]&&utCell(t.r.c[c.i],dec[c.i])!==null; }), sum=function(l,c){ return l.reduce(function(a,r){ return a+(utCell(r.c[c.i],dec[c.i])||0); },0); };
+      const near=function(a,b,n){ return Math.abs(a-b)<=Math.max(.011,Math.abs(b)*1e-9,b%1?.0051*(n||0):0); }, all=ti<20||ti===p.tot.length-1?p.data.slice(0,t.upto):[], sets=[all,t.run]; if(ti<20) sets.push(p.data); { const a=cs.map(function(){ return 0; }), v=cs.map(function(c){ return utCell(t.r.c[c.i],dec[c.i]); }); for(let q=t.run.length-1,k=1;q>=0&&k<=2000;q--,k++){ cs.forEach(function(c,i){ a[i]+=utCell(t.run[q].c[c.i],dec[c.i])||0; }); if(k>1&&cs.length&&a.every(function(x,i){ return near(v[i],x); })){ sets.push(t.run.slice(q)); break; } } }
       /* Итог группы сверяем с группой, общий — со всем: берём тот набор строк, с которым сошлось больше колонок. */
-      let best=null; sets.forEach(function(l,q){ if(!l.length) return; const k=cs.filter(function(c){ return near(utCell(t.r.c[c.i],dec[c.i]),sum(l,c)); }).length; if((q<base||k===cs.length)&&(!best||k>best.k)) best={k:k,l:l}; }); if(!best||!cs.length) return;
+      let best=null; sets.forEach(function(l,q){ if(!l.length) return; const k=cs.filter(function(c){ return near(utCell(t.r.c[c.i],dec[c.i]),sum(l,c),l.length); }).length; if(!best||k>best.k) best={k:k,l:l}; }); if(!best||!cs.length) return;
       if(!best.k){ best.l=ti===p.tot.length-1||!t.run.length?all.length?all:p.data:t.run; if(cs.every(function(c){ return !utCell(t.r.c[c.i],dec[c.i]); })) return; }
       const l=best.l, bad=[];
-      cs.forEach(function(c){ const v=utCell(t.r.c[c.i],dec[c.i]); let s=0, cut=null; l.forEach(function(r,q){ s+=utCell(r.c[c.i],dec[c.i])||0; if(cut===null&&q<l.length-1&&Math.abs(s-v)<=.01) cut=l.length-1-q; }); if(near(v,s)) good++; else bad.push({c:c,v:v,s:s,cut:cut}); });
+      cs.forEach(function(c){ const v=utCell(t.r.c[c.i],dec[c.i]); let s=0, cut=null; l.forEach(function(r,q){ s+=utCell(r.c[c.i],dec[c.i])||0; if(cut===null&&q<l.length-1&&Math.abs(s-v)<=.01) cut=l.length-1-q; }); if(near(v,s,l.length)) good++; else bad.push({c:c,v:v,s:s,cut:cut}); });
       if(bad.length){ const cut=bad[0].cut&&bad.every(function(b){ return b.cut===bad[0].cut; })?bad[0].cut:0, w=g.parts.length>1?' («'+p.sheet+'»)':'';
         N.unshift({ t:'Итог в файле не сходится'+w, b:'Строка '+t.r.n+'. '+bad.slice(0,3).map(function(b){ return '«'+b.c.h+'»: в файле '+_utVal(b.c,b.v)+', по строкам '+_utVal(b.c,b.s); }).join('; ')+'.'+(cut?' Похоже, формула не взяла последние '+cut+' '+_plural(cut,'строку','строки','строк')+'.':'')+' Здесь посчитано по строкам.' }); }
     });
-    if(p.grp) N.push({ t:p.grp+' '+_plural(p.grp,'строка — итог группы','строки — итоги групп','строк — итоги групп'), b:'Каждая равна сумме строк под ней. Отдельно их не считаю, иначе всё удвоится.' });
+    /* Единственный итог вдвое меньше суммы строк — внутри спрятаны промежуточные итоги. */
+    const last=p.tot.filter(function(t){ return !t.kind; }); if(last.length===1&&p.data.length>3) A.some(function(c){ if(c.by) return false; const v=utCell(last[0].r.c[c.i],dec[c.i]); if(!v) return false; const k=p.data.reduce(function(a,r){ return a+(utCell(r.c[c.i],dec[c.i])||0); },0)/v; if([2,3].some(function(x){ return Math.abs(k-x)<=x*.01; })){ T.alert='Суммы, похоже, завышены: «'+c.h+'» по строкам в '+Math.round(k)+' раза больше, чем итог в файле ('+_utVal(c,v)+'). Скорее всего, среди строк есть промежуточные итоги. Не показывайте эти цифры клиенту, пока не проверите файл.'; return true; } return false; });
+    if(p.grp&&!T.ask.some(function(q){ return q.id==='grp'&&q.val==='row'; })) N.push({ t:p.grp+' '+_plural(p.grp,'строка — итог группы','строки — итоги групп','строк — итоги групп'), b:'Каждая равна сумме строк под ней. Отдельно их не считаю, иначе всё удвоится.' });
   });
-  if(g.year) N.unshift({ t:'Лист «'+g.year.sheet+'» не считаю', b:'Он равен сумме остальных листов. Вместе с ними всё бы удвоилось.' });
-  if(g.maybe) N.unshift({ t:'Лист «'+g.maybe.sheet+'» похож на сводный', b:'Но с суммой остальных листов не сходится, поэтому посчитан вместе с ними. Если это итоги, выберите нужные листы в фильтре «Лист».' });
-  T.good=good;
+  if(g.year.length) N.unshift({ t:'Сводные листы не считаю', b:g.year.map(function(p){ return '«'+p.sheet+'»'; }).join(', ')+': равны сумме других листов. Вместе с ними всё бы удвоилось.' });
+  T.out=out; T.good=T.alert?0:good;
   const ln=[]; g.parts.forEach(function(p){ p.lone.forEach(function(x){ ln.push(x); }); });
   if(ln.length) N.push({ t:ln.length+' '+_plural(ln.length,'одинокая ячейка','одинокие ячейки','одиноких ячеек'), b:ln.slice(0,3).map(function(x){ return 'строка '+x.n+': «'+x.v.slice(0,40)+'»'; }).join(', ')+'. Больше в этих строках ничего нет, в расчёт не взяла.' });
   const some=T.rows.filter(function(r){ return !r.full&&A.some(function(c){ return r.v[c.i]; }); });
@@ -38130,6 +38174,7 @@ function utRender(){
   if(T.ask.length) H.push('<div class="ads-ask'+(open.length?'':' is-done')+'"><div class="ads-prev-h">'+(open.length?'Нужен ваш ответ':'Ваши ответы')+'</div>'+open.concat(done).map(function(q){
     return '<div class="ads-map-r'+(q.val?'':' is-bad')+'"><span>'+_ddH(q.t)+'<small>'+_ddH(q.s)+'</small></span><select class="ads-in" data-q="'+_ddA(q.id)+'" aria-label="'+_ddA(q.t)+'" onchange="utAnswer(this.dataset.q,this.value)"><option value="">Выберите</option>'
       +q.o.map(function(o){ return '<option value="'+_ddA(o[0])+'"'+(q.val===o[0]?' selected':'')+'>'+_ddH(o[1])+'</option>'; }).join('')+'</select></div>'; }).join('')+'<div class="ut-pad"></div></div>');
+  if(T.alert) H.push('<div class="cp-gsw w" role="alert">'+CP_GS_IC.warn+'<span>'+_ddH(T.alert)+'</span></div>');
   const mon=ds.map(function(s){ return s.slice(0,7); }).filter(function(s,i,a){ return a.indexOf(s)===i; }), F=[];
   if(UT.groups.length>1) F.push('<span class="ut-tb">'+_utSel('Таблица',UT.gi,UT.groups.slice(0,40).map(function(g,i){ return [i,'Таблица: '+g.name+' ('+g.n+')']; }),'utTable(this.value)')+'</span>');
   if(mon.length>1) F.push(_utSel('Период',UT.p,[['','Весь период']].concat(mon.map(function(k){ return [k,_utMonth(k)]; })),"utSet('p',this.value)"));
@@ -38163,6 +38208,7 @@ function utRender(){
   const tc=[T.date,T.label].concat(T.dims.filter(function(d){ return !d.own; }).slice(0,2),M.filter(function(c){ return c.i>=0; }).slice(0,5)).filter(Boolean);
   if(l.length) H.push(_utCard('Строки таблицы',l.length>UT_ROWS?'первые '+UT_ROWS+' из '+l.length:l.length+' из '+T.rows.length,'<div class="ut-scr" tabindex="0" role="region" aria-label="Строки таблицы"><table class="ut-t"><thead><tr>'+tc.map(function(c){ return '<th scope="col"'+(c.type==='num'?' class="r"':'')+'>'+_ddH(c.h)+'</th>'; }).join('')+'</tr></thead><tbody>'
     +l.slice(0,UT_ROWS).map(function(r){ return '<tr>'+tc.map(function(c){ const v=r.v[c.i]; return '<td'+(c.type==='num'?' class="r"':'')+'>'+_ddH(v==null?'—':c.month?_utMonth(v):c.type==='date'?dt(v)+(r.e[c.i]?' — '+dt(r.e[c.i]):''):c.type==='num'?_utVal(c,v):v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>'));
+  if(T.out.length) ft.push('Не посчитала как данные '+T.out.length+' '+_plural(T.out.length,'строку итогов','строки итогов','строк итогов')+': '+T.out.slice(0,6).map(function(r){ const c=r.c.find(function(x){ return x&&_utIsText(x); }); return r.n+(c?' «'+c.v.slice(0,30)+'»':''); }).join(', ')+(T.out.length>6?' и другие':'')+'.');
   if(T.good) ft.push('Итоги файла, которые сошлись со строками: '+T.good+'.');
   const cn=T.cols.filter(function(c){ return c.type==='const'; }); if(cn.length) ft.push('Одинаково во всех строках: '+cn.slice(0,4).map(function(c){ return c.h+' — '+c.one; }).join(', ')+'.');
   if(hid.length) ft.push('Скрытые листы не читала: '+hid.join(', ')+'.'); if(hr) ft.push('Скрытые строки учтены: '+hr+'.'); if(errs) ft.push('Ячеек с ошибкой формулы: '+errs+', в расчёт не вошли.');
