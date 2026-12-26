@@ -570,6 +570,10 @@ create policy tappr_send on public.task_approvals for insert
 create policy tappr_read on public.task_approvals for select
   using ((exists (select 1 from projects p where p.id = task_approvals.project_id and p.agency_id = (select my_agency()) and (select can_view('projects'))))
     or coalesce(project_id = any ((select rls_client_projects())::uuid[]), false));
+-- Так, с ошибкой, правило лежало в боевой базе до 20261226080000: без «as restrictive» оно не сужает
+-- доступ, а добавляет его. Чинит и проверяет миграция approvals_scope.
+create policy tappr_scope_restrict on public.task_approvals for select
+  using ((select public.rls_scope_all()) or coalesce(project_id in (select pm.project_id from public.project_members pm where pm.member_id = auth.uid()), false));
 create policy tappr_client_decide on public.task_approvals for update
   using (coalesce(project_id = any ((select rls_client_projects())::uuid[]), false))
   with check (coalesce(project_id = any ((select rls_client_projects())::uuid[]), false));
@@ -762,3 +766,49 @@ end $$;
 
 -- Учётные записи Supabase Auth — в объёме, нужном входу из Telegram (миграция 20261225020000_tg_login).
 create table if not exists auth.users (id uuid primary key, email text, encrypted_password text, banned_until timestamptz);
+
+-- ─── Реклама: кабинеты, факты по дням, загрузки — как в боевой базе, сверено 2026-12-26 ───
+-- Правила вместе с их ошибками: ad_accounts_scope без «as restrictive», клиент читает сырые факты.
+create table public.ad_accounts (
+  id uuid primary key default gen_random_uuid(), project_id uuid not null references public.projects(id) on delete cascade,
+  provider text not null default 'manual' check (provider in ('meta','google','yandex','tiktok','telegram','manual')),
+  external_id text, name text not null, currency text not null default 'UZS', tz text not null default 'Asia/Tashkent',
+  status text not null default 'active' check (status in ('active','paused','error')), client_visible boolean not null default true,
+  created_by uuid references public.profiles(id), created_at timestamptz not null default now(),
+  last_fact_at date, last_sync_at timestamptz, last_error text);
+create table public.ad_facts_daily (
+  account_id uuid not null references public.ad_accounts(id) on delete cascade,
+  level text not null default 'campaign' check (level in ('account','campaign','adset','ad')),
+  entity_key text not null default '-', entity_name text, date date not null, spend numeric not null default 0,
+  impressions bigint not null default 0, clicks bigint not null default 0, reach bigint, results numeric, result_type text,
+  revenue numeric, raw jsonb, source text not null default 'import' check (source in ('api','import','manual')),
+  synced_at timestamptz not null default now(), primary key (account_id, level, entity_key, date));
+create table public.ad_imports (
+  id uuid primary key default gen_random_uuid(), account_id uuid not null references public.ad_accounts(id) on delete cascade,
+  file_name text, rows_total int not null default 0, rows_written int not null default 0, date_from date, date_to date,
+  mapping jsonb, created_by uuid references public.profiles(id), created_at timestamptz not null default now());
+alter table public.ad_accounts enable row level security;
+alter table public.ad_facts_daily enable row level security;
+alter table public.ad_imports enable row level security;
+grant select, insert, update, delete on public.ad_accounts, public.ad_facts_daily, public.ad_imports to anon, authenticated, service_role;
+create policy ad_accounts_super on public.ad_accounts for all using ((select is_super())) with check ((select is_super()));
+create policy ad_accounts_read on public.ad_accounts for select using (
+  (exists (select 1 from projects p where p.id = ad_accounts.project_id and p.agency_id = (select my_agency()) and (select can_view('projects'))))
+  or (client_visible and coalesce(is_client_of(project_id), false) and not cl_module_hidden(project_id, 'ads')));
+create policy ad_accounts_scope on public.ad_accounts for select using (
+  (select public.rls_scope_all()) or coalesce(project_id in (select pm.project_id from public.project_members pm where pm.member_id = auth.uid()), false));
+create policy ad_accounts_write on public.ad_accounts for all
+  using (exists (select 1 from projects p where p.id = ad_accounts.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))))
+  with check (exists (select 1 from projects p where p.id = ad_accounts.project_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
+create policy ad_facts_super on public.ad_facts_daily for all using ((select is_super())) with check ((select is_super()));
+create policy ad_facts_read on public.ad_facts_daily for select using (exists (
+  select 1 from ad_accounts a join projects p on p.id = a.project_id where a.id = ad_facts_daily.account_id
+    and ((p.agency_id = (select my_agency()) and (select can_view('projects')))
+      or (a.client_visible and coalesce(is_client_of(p.id), false) and not cl_module_hidden(p.id, 'ads')))));
+create policy ad_facts_write on public.ad_facts_daily for all
+  using (exists (select 1 from ad_accounts a join projects p on p.id = a.project_id where a.id = ad_facts_daily.account_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))))
+  with check (exists (select 1 from ad_accounts a join projects p on p.id = a.project_id where a.id = ad_facts_daily.account_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
+create policy ad_imports_super on public.ad_imports for all using ((select is_super())) with check ((select is_super()));
+create policy ad_imports_rw on public.ad_imports for all
+  using (exists (select 1 from ad_accounts a join projects p on p.id = a.project_id where a.id = ad_imports.account_id and p.agency_id = (select my_agency()) and (select can_view('projects'))))
+  with check (exists (select 1 from ad_accounts a join projects p on p.id = a.project_id where a.id = ad_imports.account_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
