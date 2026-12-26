@@ -2,7 +2,8 @@
 // Планёрка в Telegram: утренняя сводка — задачи, где человек ответственный (проекты и дела агентства): просрочено, сегодня,
 // «Мой день», застряли — в личный чат с ботом. Личной Планёрки и «скоро срок» по ней нет с этапа 6г.
 // Сроки задач проектов и дел агентства напоминает tg-cron.
-// Зовёт pg_cron раз в час (задание triada-planner-tg, заголовок x-cron-secret).
+// Сводки Нусайбы (20261228090000_kitten_briefs): собирает база, забираем kitten_briefs_claim().
+// Зовёт pg_cron раз в 5 минут (задание triada-planner-tg, заголовок x-cron-secret).
 // Кому и что отправить, решает база: planner_tg_claim() — она же отмечает отправку,
 // чтобы повтор ничего не дублировал (миграция 20261211030000_planner_tg; по новой модели — 20261214180000_planner_ops_tg, 20261215000000_planner_ops_retire).
 // Вся логика отправки — runAll() и processItems() в card.mjs (её гоняет tests/probe_pltg.js);
@@ -20,7 +21,7 @@ const SB_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
 
 const BATCH = 50;            // сколько сообщений забираем у базы за раз
-const BUDGET_MS = 100_000;   // не упираться в лимит времени функции: недоделанное — в следующий час
+const BUDGET_MS = 100_000;   // не упираться в лимит времени функции: недоделанное — в следующий заход
 
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 
@@ -41,7 +42,7 @@ async function send(method: string, body: unknown): Promise<{ ok: boolean; statu
   try {
     const r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + method, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10_000),          // зависший запрос не съест время всей рассылки (таймаут = повтор через час)
+      signal: AbortSignal.timeout(10_000),          // зависший запрос не съест время всей рассылки (таймаут = повтор в следующий заход)
     });
     const j = await r.json().catch(() => ({}));
     if (j.ok) return { ok: true, status: 200, err: null };
@@ -81,9 +82,15 @@ Deno.serve(async (req) => {
     const total = await runAll({
       now: () => Date.now(),
       claim: async (limit: number) => {
-        const { data, error } = await sb.rpc("planner_tg_claim", { p_limit: limit });
-        if (error) throw new Error("claim: " + error.message);
-        return Array.isArray(data) ? data : [];
+        // сводки Нусайбы; прежняя утренняя — тем, у кого настроек ещё нет. Сбой одной другую не останавливает
+        const out: unknown[] = []; let bad = "";
+        for (const f of ["kitten_briefs_claim", "planner_tg_claim"]) {
+          if (out.length >= limit) break;
+          const { data, error } = await sb.rpc(f, { p_limit: limit - out.length });
+          if (error) { bad = f + ": " + error.message; console.error("claim", bad); } else if (Array.isArray(data)) out.push(...data);
+        }
+        if (bad && !out.length) throw new Error("claim: " + bad);
+        return out;
       },
       send, banner, unclaim, log,
     }, { batch: BATCH, budgetMs: BUDGET_MS });

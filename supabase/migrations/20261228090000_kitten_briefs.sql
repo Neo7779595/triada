@@ -62,6 +62,9 @@ do $$ declare t text; begin
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
     execute format('grant all on public.%I to service_role', t);
+    execute format('drop trigger if exists agency_frozen_guard on public.%I', t);
+    execute format('create trigger agency_frozen_guard before insert or update or delete on public.%I '
+                   'for each statement execute function public.agency_frozen_guard()', t);
   end loop;
 end $$;
 

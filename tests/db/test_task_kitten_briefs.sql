@@ -16,6 +16,7 @@ create or replace function public.tb(name text, ok boolean, got text default nul
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
 grant execute on function public.tb(text, boolean, text) to authenticated, anon;
 truncate public._results;
+delete from public.kitten_briefs where true; delete from public.kitten_brief_owners where true;   -- миграция завела сводки людям из других тестов
 insert into agencies (id, name, status) values ('a1000000-0000-0000-0000-00000000d001', 'DeTroyd Smart', 'active'), ('a1000000-0000-0000-0000-00000000d002', 'DTR SYSTEM', 'active');
 insert into profiles (id, agency_id, role, permissions, full_name, tg_user_id, is_director) values
   ('00000000-0000-0000-0000-00000000d0a1', 'a1000000-0000-0000-0000-00000000d001', 'agency_owner', '{}', 'Нур-Ислам', '71001', false),
