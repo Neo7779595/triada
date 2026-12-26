@@ -51,9 +51,9 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   console.log('[Б] шапка');
   await board(p);
   const H = await p.evaluate(() => { const d = document.getElementById('kt-den'), r = d.getBoundingClientRect(), t = document.querySelector('#app-ag .topbar2').getBoundingClientRect(), B = document.getElementById('kt-btn');
-    return { n: document.querySelectorAll('#kt-den').length, inb: r.bottom <= t.bottom + 1 && r.right <= B.getBoundingClientRect().left + 1, h: Math.round(t.height), parts: ['.kt-house svg', '.kt-bowl svg', '.kt-toy svg', '.kt-kit svg'].every(s => d.querySelector(s)), btns: document.querySelectorAll('#app-ag .topbar2 .kt-btn').length, fish: B.querySelector('b').textContent, w: document.documentElement.scrollWidth <= innerWidth }; });
+    return { n: document.querySelectorAll('#kt-den').length, inb: r.bottom <= t.bottom + 1 && r.right <= B.getBoundingClientRect().left + 1, h: Math.round(t.height), parts: ['.kt-house svg', '.kt-bowl svg', '.kt-toy svg', '.kt-kit svg'].every(s => d.querySelector(s)), btns: document.querySelectorAll('#app-ag .topbar2 .kt-btn').length, txt: B.textContent.trim(), cnt: B.querySelectorAll('.kt-n').length, news: KT.live().length, own: KT.state().S.fish, w: document.documentElement.scrollWidth <= innerWidth }; });
   ok('в шапке агентства домик, миска, игрушка и одна Нусайба; кнопок шапки не закрывает, высота шапки прежняя (60)', H.n === 1 && H.parts && H.inb && H.h === 60 && H.w, H);
-  ok('кнопка одна и показывает 45 рыбок', H.btns === 1 && H.fish === '45', H);
+  ok('кнопка одна: котик и сколько новостей требуют внимания; рыбок на ней нет — они в панели', H.btns === 1 && H.cnt === 1 && H.txt === (H.news ? String(H.news) : '') && H.own === 45, H);
   const fur = t => p.evaluate(t => { thSet(t); return getComputedStyle(document.querySelector('#kt-den .kt-kit')).getPropertyValue('--kt-fur').trim() || getComputedStyle(document.getElementById('kt-den')).getPropertyValue('--kt-fur').trim(); }, t);
   const light = await fur('light'), dark = await fur('dark');
   ok('на светлой теме она тёмная, на тёмной — белая', light === '#1B1A1D' && dark === '#F4F1EC', { light, dark });
@@ -152,7 +152,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await p.evaluate(() => { __rpc.length = 0; }); await p.click('#kt-pan [data-try=salmon]'); await p.waitForTimeout(200);
   ok('примерка бесплатна: в базу ничего не уходит, в шапке лосось', await p.evaluate(() => __rpc.length === 0 && document.querySelector('.kt-bowl').dataset.i === 'salmon'));
   await p.click('#kt-pan [data-id=pate]'); await p.waitForTimeout(400);
-  const BY = await p.evaluate(() => ({ r: __rpc.filter(r => /buy|use/.test(r[0])), fish: document.querySelector('#kt-btn b').textContent, bowl: document.querySelector('.kt-bowl').dataset.i }));
+  const BY = await p.evaluate(() => ({ r: __rpc.filter(r => /buy|use/.test(r[0])), fish: document.querySelector('#kt-pan .fi').textContent, bowl: document.querySelector('.kt-bowl').dataset.i }));
   ok('покупка паштета: один вызов kitten_buy, осталось 5 рыбок, паштет в миске', BY.r.length === 1 && BY.r[0][0] === 'kitten_buy' && BY.r[0][1].p_item === 'pate' && BY.fish === '5' && BY.bowl === 'pate', BY);
   await p.click('#kt-pan [data-t=skills]');
   ok('навыков шесть; на 3-м уровне открыто три', await p.evaluate(() => document.querySelectorAll('#kt-pan .kt-sk').length === 6 && document.querySelectorAll('#kt-pan .kt-sk.on').length === 3));
@@ -301,13 +301,13 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('в клиентском и генеральном кабинетах от неё нет ни одного элемента', C.a === 0 && C.g === 0 && !C.s, C);
   const RL = await p.evaluate(async () => { const r = {}, o = window.tMe; for (const role of ['client', 'superadmin']) { __rpc.length = 0; window.tMe = () => ({ id: 'x', role, agency_id: 'AG' }); document.getElementById('app-ag').classList.add('on'); await new Promise(r => setTimeout(r, 100)); r[role] = [document.querySelectorAll('.kt').length, __rpc.length]; document.getElementById('app-ag').classList.remove('on'); await new Promise(r => setTimeout(r, 50)); } window.tMe = o; return r; });
   ok('клиент и владелец платформы не видят её даже на экране агентства, запросов нет', RL.client.join() === '0,0' && RL.superadmin.join() === '0,0', RL);
-  const SW = await p.evaluate(async () => { __S.fish = 45; document.getElementById('app-ag').classList.add('on'); await new Promise(r => setTimeout(r, 300)); const a = KT.state().uid; document.getElementById('app-ag').classList.remove('on'); await new Promise(r => setTimeout(r, 60)); const o = window.tMe; window.tMe = () => ({ id: 'u2', role: 'member', agency_id: 'AG' }); __S.fish = 7; document.getElementById('app-ag').classList.add('on'); await new Promise(r => setTimeout(r, 300)); const r = [a, KT.state().uid, document.querySelector('#kt-btn b').textContent]; window.tMe = o; return r; });
+  const SW = await p.evaluate(async () => { __S.fish = 45; document.getElementById('app-ag').classList.add('on'); await new Promise(r => setTimeout(r, 300)); const a = KT.state().uid; document.getElementById('app-ag').classList.remove('on'); await new Promise(r => setTimeout(r, 60)); const o = window.tMe; window.tMe = () => ({ id: 'u2', role: 'member', agency_id: 'AG' }); __S.fish = 7; document.getElementById('app-ag').classList.add('on'); await new Promise(r => setTimeout(r, 300)); const r = [a, KT.state().uid, KT.state().S.fish]; window.tMe = o; return r; });
   ok('вошёл другой сотрудник — котёнок его, рыбок 7, а не 45', SW.join() === 'u1,u2,7', SW);
   await p.context().close();
 
   console.log('[И] без базы, без анимаций, на телефоне');
   q = await open({ base: false }); await board(q); await q.evaluate(() => KT.panel('news')); await q.waitForTimeout(300);
-  ok('база не ответила: котёнок и новости есть, рыбок и маркета нет, ошибок человеку не показано', await q.evaluate(() => !!document.querySelector('#kt-den .kt-kit') && KT.live().length > 0 && !document.querySelector('#kt-pan [data-t=shop]').offsetParent && document.querySelector('#kt-btn b').textContent === ''));
+  ok('база не ответила: котёнок и новости есть, рыбок и маркета нет, ошибок человеку не показано', await q.evaluate(() => !!document.querySelector('#kt-den .kt-kit') && KT.live().length > 0 && !document.querySelector('#kt-pan [data-t=shop]').offsetParent && !/рыб/.test(document.querySelector('#kt-btn').getAttribute('aria-label'))));
   await q.context().close();
   /* выйти и сразу войти: первый запрос ушёл, пока вход не завершился, — база ответила отказом */
   q = await open({}); await board(q); const RE = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), app = document.getElementById('app-ag'), old = SB.rpc; let n = 0; SB.rpc = async (f, a) => f === 'kitten_home' ? (n++, { data: null, error: { message: 'permission denied for function kitten_home' } }) : old.call(SB, f, a);

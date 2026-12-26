@@ -249,7 +249,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
   const PA = await sw.evaluate(auditDom, {});
   ok('раздел «Оформление» в светлой теме читаем', PA.text.length === 0, PA.text.slice(0, 3));
   await sw.evaluate(() => pd2Close());
-  /* шапка владельца со всеми кнопками («Шаблоны», «Telegram») на 1180 px помещается целиком */
+  /* шапка владельца со всеми кнопками («Услуги», «Telegram») на 1180 px помещается целиком */
   await sw.setViewportSize({ width: 1180, height: 800 });
   const TB = await sw.evaluate(async () => { agNav('team'); await new Promise(r => setTimeout(r, 300));
     ['ag-stpl-btn', 'ag-tg-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = ''; });
