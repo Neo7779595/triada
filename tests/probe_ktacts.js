@@ -14,7 +14,7 @@ const ST = { fish: 45, xp: 172, level: 3, look: { house: 'felt', food: 'dry', to
   const open = async () => { const c = await b.newContext({ viewport: { width: 1800, height: 900 }, timezoneId: 'Asia/Tashkent' }), p = await c.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
     await p.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(900); await p.evaluate(setup, { projects: 3, tasks: 2, ops: 10 });
     await p.evaluate(st => { localStorage.clear(); window.__S = st; window.__rpc = []; SB.rpc = async (f, a) => { if (/^kitten/.test(f)) __rpc.push(a && a.p_kind || f); if (f === 'kitten_freq') __S.freq = a.p_freq; return { data: /^kitten/.test(f) ? JSON.parse(JSON.stringify(__S)) : null, error: null }; }; document.getElementById('page-login').classList.add('hidden'); }, ST);
-    await p.evaluate(OP_FAKE, NOW); await p.evaluate(() => { OP.loaded = false; const me = window.ME; window.tMe = () => me; agNav('planner'); KT.home(); }); await p.waitForTimeout(1000);
+    await p.evaluate(OP_FAKE, NOW); await p.evaluate(() => { OP.loaded = false; const me = window.ME; window.tMe = () => me; agNav('planner'); KT.home(); }); await p.waitForTimeout(1000); await p.evaluate(() => KT.told('sum'));
     /* новости о сроках в этой пробе ни к чему: задачи без сроков */
     await p.evaluate(() => { OP.tasks.forEach(t => { t.created_at = '2026-12-10T10:00:00Z'; t.due_date = null; t.review_started = null; }); __db.tasks.forEach(t => { t.due_date = null; }); KT.scan();
       window.W = ms => new Promise(r => setTimeout(r, ms)); window.__T = { glad: 0, sad: 0, hearts: 0, paws: 0, at: 0, visits: 0, head: 0 }; let up = 0; const t0 = performance.now(); let prev = t0;
