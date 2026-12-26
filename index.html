@@ -13314,6 +13314,14 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 #ov-pd2 .ut-t td{color:var(--txt);font-family:var(--font);text-align:left}
 #ov-pd2 .ut-t .r{text-align:right;font-variant-numeric:tabular-nums}
 .ut-p{font-size:13px;line-height:1.5;color:var(--txt-3)}
+.ut-list{margin-bottom:16px}
+.ut-li{display:flex;align-items:center;gap:12px;padding:8px 17px 8px 9px;border-bottom:1px solid var(--line)}
+.ut-li:last-child{border-bottom:0}
+.ut-li-o{flex:1;min-width:0;padding:6px 8px;border:0;border-radius:9px;background:none;font-family:var(--font);text-align:left;cursor:pointer}
+.ut-li-o:hover{background:var(--accent-dim)}
+.ut-li-o b,.ut-li-o span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ut-li-o b{font-size:14px;color:var(--txt)}
+.ut-li-o span{margin-top:2px;font-size:12.5px;color:var(--txt-3)}
 @media (max-width:900px){
   .ut-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ut-two{grid-template-columns:minmax(0,1fr)}
@@ -37117,7 +37125,8 @@ function _adsDeltaHTML(d,invert){
   return '<i class="ads-d '+cls+'">'+(d>0?'+':'')+_adsN(d,1)+' %</i>';
 }
 
-function adsTabHTML(p){
+function adsTabHTML(p){ return utListHTML(p)+_adsTabBody(p); }
+function _adsTabBody(p){
   const accs=adsAccs(p);
   /* Не загрузилось — это не «данных нет»: иначе человек решит, что всё пропало. */
   if(p&&p._ads&&p._ads.err) return '<div class="ads-empty"><h3>Не удалось загрузить рекламу</h3><p>Данные на месте, их не отдал сервер. Проверьте интернет и попробуйте ещё раз.</p>'
@@ -37595,7 +37604,7 @@ async function adsAccDelGo(id){
    Файл без шаблона → дашборд с фильтрами. Код сам находит таблицы на листах,
    понимает, что в колонке (дата, группа, число, доля), и считает только то,
    что можно считать. Чего не понял — спрашивает, а не угадывает: до ответа
-   число не складывается. Файл не уходит с компьютера и пока не сохраняется.
+   число не складывается. Файл остаётся в браузере, пока человек не нажмёт «Сохранить».
    Чтение zip, чисел и дат — то же, что у рекламы (ads…). */
 let UT=null;
 const UT_MB=20, UT_ROWS=200;
@@ -38125,16 +38134,19 @@ function utPick(skip){ const T=UT.T; return T.rows.filter(function(r){ if(UT.p&&
 /* ── Экран ── */
 function utOpen(){
   if(!adsCanLoad()){ toast('Нет права менять рекламу этого проекта'); return; }
+  _utWin();
+}
+function _utWin(){
   UT=null;
   pd2Open('<div class="modal ut-modal" role="dialog" aria-modal="true" aria-labelledby="ut-ttl"><div class="modal-h ut-h"><div class="ut-hn"><h3 id="ut-ttl">Любая таблица</h3><p id="ut-sub">Excel или CSV. Платформа сама разберёт колонки и соберёт дашборд.</p></div>'
-    +'<button class="btn-ghost" id="ut-again" hidden onclick="utOpen()">Другой файл</button><button class="btn-ghost" onclick="pd2Close()">Закрыть</button></div>'
+    +'<button class="btn-add" id="ut-save" hidden onclick="utSave()">Сохранить</button><button class="btn-ghost" id="ut-again" hidden onclick="utOpen()">Другой файл</button><button class="btn-ghost" onclick="pd2Close()">Закрыть</button></div>'
     +'<div class="modal-b" id="ut-b">'+_utDrop()+'</div></div>');
 }
 function _utDrop(m){
   return (m?'<div class="cp-gsw w" role="alert">'+CP_GS_IC.warn+'<span>'+_ddH(m)+'</span></div>':'')
     +'<label class="ads-drop" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="event.preventDefault();this.classList.remove(\'over\');utFile(event.dataTransfer.files[0])">'
     +'<input type="file" accept=".csv,.tsv,.txt,.xlsx" style="display:none" onchange="utFile(this.files[0])"><b>Перетащите файл или нажмите</b>'
-    +'<span>Файл разбирается прямо в браузере. Дашборд пока не сохраняется: закроете окно, и файл нужно будет выбрать снова.</span></label>';
+    +'<span>Файл разбирается прямо в браузере. Чтобы вернуться к дашборду позже, сохраните его в проекте.</span></label>';
 }
 async function utFile(file){
   if(!file) return; const box=document.getElementById('ut-b'); if(!box) return;
@@ -38146,7 +38158,7 @@ async function utFile(file){
     const sheets=s.kind==='zip'?await utXlsx(buf):utCsv(adsDecode(buf,s.enc),file.name.replace(/\.[^.]+$/,'')), groups=utGroups(sheets);
     if(!groups.length) throw _adsErr('Не нашла таблицу. Нужна строка с названиями колонок и под ней строки с данными.');
     if(!document.getElementById('ut-b')) return;
-    UT={ file:file.name, sheets:sheets, groups:groups, gi:0, ans:{} }; utTable(0);
+    UT={ file:file.name, title:file.name.replace(/\.[^.]+$/,'').slice(0,200)||'Таблица', id:null, pid:(adsP()||{}).id, sheets:sheets, groups:groups, gi:0, ans:{} }; utTable(0);
   }catch(e){
     console.error('ut file',e); const b=document.getElementById('ut-b');
     if(b) b.innerHTML=_utDrop(e&&e.ads?String(e.message):'Не удалось прочитать файл. Откройте его в Excel и сохраните заново как .xlsx или CSV.');
@@ -38180,7 +38192,7 @@ function _utChart(l,m){
 function utRender(){
   const box=document.getElementById('ut-b'); if(!box||!UT||!UT.T) return;
   const T=UT.T, M=T.metrics, m=M[UT.m]||null, l=utPick(), top=box.scrollTop, H=[];
-  document.getElementById('ut-ttl').textContent=UT.file; document.getElementById('ut-again').hidden=false;
+  document.getElementById('ut-ttl').textContent=UT.title; _utSaveBtn(); document.getElementById('ut-again').hidden=false;
   const ds=T.date?T.rows.map(function(r){ return r.v[T.date.i]; }).filter(Boolean).sort():[], dt=function(s){ return s.slice(8)+'.'+s.slice(5,7)+'.'+s.slice(0,4); };
   document.getElementById('ut-sub').textContent=UT.groups[UT.gi].name+' · '+T.rows.length+' '+_plural(T.rows.length,'строка','строки','строк')+(ds.length?' · '+dt(ds[0])+' — '+dt(ds[ds.length-1]):'');
   const open=T.ask.filter(function(q){ return !q.val; }), done=T.ask.filter(function(q){ return q.val; });
@@ -38227,6 +38239,73 @@ function utRender(){
   if(hid.length) ft.push('Скрытые листы не читала: '+hid.join(', ')+'.'); if(hr) ft.push('Скрытые строки учтены: '+hr+'.'); if(errs) ft.push('Ячеек с ошибкой формулы: '+errs+', в расчёт не вошли.');
   if(ft.length) H.push('<p class="ut-p ut-ft">'+_ddH(ft.join(' '))+'</p>');
   box.innerHTML=H.join(''); box.scrollTop=top;
+}
+
+/* ── Сохранение в проекте ──────────────────────────────────────────────────
+   Храним прочитанные ячейки и ответы, а не готовые числа: дашборд каждый раз
+   считается заново тем же кодом. Клиент этих записей не видит. */
+const UT_KEEP=4000000;
+function _utPack(sheets){ return sheets.map(function(s){ return s.hidden?{n:s.name,h:1}:{ n:s.name, m:s.merges, e:s.errs||0, i:s.hid||0, r:s.rows.map(function(r){ return [r.n,r.c.length?Array.from(r.c,function(c){ return !c?0:c.k==='s'?c.v:c.cur?[c.k,c.v,c.cur]:c.k==='n'?[c.v]:[c.k,c.v]; }):[]]; }) }; }); }
+function _utUnpack(d){ return (Array.isArray(d)?d:[]).map(function(s){ return s.h?{name:String(s.n),hidden:true,rows:[],merges:[]}:{ name:String(s.n), merges:s.m||[], errs:s.e||0, hid:s.i||0, rows:(s.r||[]).map(function(r){ return { n:r[0], c:r[1].map(function(c){ return c===0?null:typeof c==='string'?{k:'s',v:c}:c.length===1?{k:'n',v:c[0]}:c[2]?{k:c[0],v:c[1],cur:c[2]}:{k:c[0],v:c[1]}; }) }; }) }; }); }
+/* Фильтры помним по названию колонки: номер может смениться вместе с ответами. */
+function _utState(){ const T=UT.T, f={}; Object.keys(UT.f).forEach(function(k){ f[T.cols[k].key]=UT.f[k]; }); return { gi:UT.gi, ans:UT.ans, f:f, p:UT.p, m:(T.metrics[UT.m]||{}).key||'', avg:UT.avg?1:0 }; }
+function _utApply(st){
+  st=st||{}; UT.gi=UT.groups[st.gi]?+st.gi:0; UT.ans=Object.assign({},st.ans); UT.T=utRead(UT.groups[UT.gi],UT.ans);
+  UT.p=st.p||''; UT.avg=st.avg?1:0; UT.m=Math.max(0,UT.T.metrics.findIndex(function(c){ return c.key===st.m; })); UT.f={};
+  Object.keys(st.f||{}).forEach(function(k){ const d=UT.T.dims.find(function(x){ return x.key===k; }); if(d&&d.vals.indexOf(st.f[k])>=0) UT.f[d.i]=st.f[k]; });
+}
+function _utSaveBtn(){ const b=document.getElementById('ut-save'); if(!b) return; const same=UT.id&&UT.saved===JSON.stringify(_utState()); b.hidden=!adsCanLoad(); b.disabled=!!UT.busy||!!same; b.textContent=UT.busy?'Сохраняю…':same?'Сохранено':UT.id?'Сохранить изменения':'Сохранить'; }
+/* Таблицы в базе ещё нет — говорим прямо, а не «ошибка сети». */
+function _utNoTable(e){ return !!e&&(/^(42P01|PGRST205)$/.test(e.code||'')||/project_tables.*(does not exist|schema cache)/i.test(e.message||'')); }
+async function utSave(){
+  const u=UT; if(!u||u.busy||!u.T) return;
+  if(!adsCanLoad()){ toast('Нет права менять этот проект'); return; }
+  if(!u.pid||!window.SB){ toast('Откройте проект, чтобы сохранить'); return; }
+  const st=_utState(), row={ title:u.title, state:st, rows_total:u.T.rows.length, updated_at:new Date().toISOString() };
+  let data=null; if(!u.id){ data=_utPack(u.sheets); if(new Blob([JSON.stringify(data)]).size>UT_KEEP){ toast('Таблица слишком большая для сохранения. Оставьте в файле только нужные листы или период.'); return; } }
+  u.busy=1; _utSaveBtn(); let e=null;
+  try{
+    /* Номер даём сами: повтор после обрыва не заведёт вторую копию. */
+    if(!u.id){ u.nid=u.nid||crypto.randomUUID(); const r=await window.SB.from('project_tables').upsert(Object.assign({id:u.nid,project_id:u.pid,file_name:u.file.slice(0,300),data:data},row),{onConflict:'id',ignoreDuplicates:true}); e=r.error; if(!e) u.id=u.nid; }
+    else { const r=await window.SB.from('project_tables').update(row).eq('id',u.id).select('id'); e=r.error||(!(r.data||[]).length?{code:'gone'}:null); }
+  }catch(x){ e=x; }
+  u.busy=0;
+  if(e){ console.warn('ut save',e); toast(_utNoTable(e)?'Сохранение ещё не включено':e.code==='gone'?'Дашборд уже удалён':'Не удалось сохранить. Проверьте интернет и попробуйте ещё раз.'); if(e.code==='gone'){ u.id=null; u.nid=null; } if(UT===u) _utSaveBtn(); return; }
+  u.saved=JSON.stringify(st); if(UT===u) _utSaveBtn(); toast('Дашборд сохранён в проекте');
+  const p=PROJECTS.find(function(x){ return x.id===u.pid; }); if(p) utList(p);
+}
+async function utList(p){
+  if(!window.SB||!p) return; let st={rows:[]};
+  try{ const r=await window.SB.from('project_tables').select('id,title,file_name,rows_total,updated_at').eq('project_id',p.id).order('updated_at',{ascending:false}).limit(100); if(r.error) throw r.error; st.rows=r.data||[]; }
+  catch(e){ st=_utNoTable(e)?{rows:[],off:1}:{rows:(p._uts&&p._uts.rows)||[],err:1}; }
+  p._uts=st; if(adsP()===p) adsRerender();
+}
+function utListHTML(p){
+  if(!p) return ''; if(!p._uts){ if(window.LIVE&&!p._utsLoad){ p._utsLoad=1; utList(p); } return ''; }
+  const s=p._uts; if(s.err&&!s.rows.length) return '<div class="ads-note is-bad is-top">Не удалось загрузить сохранённые дашборды. <button class="btn-ghost" onclick="utList(adsP())">Повторить</button></div>';
+  if(!s.rows.length) return '';
+  return '<div class="ads-block ut-list"><div class="ads-block-h">Сохранённые дашборды</div>'+s.rows.map(function(r){
+    return '<div class="ut-li"><button type="button" class="ut-li-o" data-id="'+_ddA(r.id)+'" onclick="utOpenSaved(this.dataset.id)"><b>'+_ddH(r.title)+'</b><span>'+_ddH(r.rows_total+' '+_plural(r.rows_total,'строка','строки','строк')+' · обновлён '+String(r.updated_at||'').slice(0,10).split('-').reverse().join('.'))+'</span></button>'
+      +(adsCanLoad()?'<button type="button" class="btn-ghost" data-id="'+_ddA(r.id)+'" onclick="utDelAsk(this.dataset.id)">Удалить</button>':'')+'</div>'; }).join('')+'</div>';
+}
+async function utOpenSaved(id){
+  _utWin(); const box=document.getElementById('ut-b'); box.innerHTML='<div class="ads-wait"><span class="cp-spin"></span>Открываю дашборд…</div>';
+  try{
+    const r=await window.SB.from('project_tables').select('id,project_id,title,file_name,data,state').eq('id',id).maybeSingle(); if(r.error) throw r.error; if(!r.data) throw _adsErr('Этот дашборд удалён.');
+    if(document.getElementById('ut-b')!==box) return;
+    const sheets=_utUnpack(r.data.data), groups=utGroups(sheets); if(!groups.length) throw _adsErr('В сохранённом файле не нашлось таблицы.');
+    UT={ file:r.data.file_name||r.data.title, title:r.data.title, id:r.data.id, pid:r.data.project_id, sheets:sheets, groups:groups, gi:0, ans:{} };
+    _utApply(r.data.state); UT.saved=JSON.stringify(_utState()); utRender();
+  }catch(e){ console.warn('ut open',e); if(document.getElementById('ut-b')===box) box.innerHTML='<div class="cp-gsw w" role="alert">'+CP_GS_IC.warn+'<span>'+_ddH(e&&e.ads?e.message:'Не удалось открыть дашборд. Проверьте интернет и попробуйте ещё раз.')+'</span></div>'; }
+}
+function utDelAsk(id){
+  const p=adsP(), r=p&&p._uts&&p._uts.rows.find(function(x){ return x.id===id; }); if(!r) return;
+  pd2Open('<div class="modal" style="max-width:460px"><div class="modal-h"><h3>Удалить дашборд?</h3><p>«'+_ddH(r.title)+'» удалится из проекта насовсем. Ваш исходный файл не изменится.</p></div>'
+    +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" data-id="'+_ddA(id)+'" onclick="utDel(this.dataset.id)">Удалить</button></div></div>');
+}
+async function utDel(id){
+  const p=adsP(); let e=null; try{ const r=await window.SB.from('project_tables').delete().eq('id',id).select('id'); e=r.error||(!(r.data||[]).length?{}:null); }catch(x){ e=x; }
+  if(e){ toast('Не удалось удалить'); return; } pd2Close(); toast('Дашборд удалён'); utList(p);
 }
 /* ═══ конец «Любой таблицы» ═══ */
 /* ===================== КОНТЕНТ-ПЛАН · сервер (LIVE) ===================== */
