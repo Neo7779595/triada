@@ -37809,9 +37809,10 @@ function utSplit(t){
   /* Числа строк — один раз, суммы — накоплением: таблица бывает и на сто тысяч строк. */
   const V=new Map(); rows.forEach(function(r){ V.set(r,nc.map(function(i){ return val(r,i)||0; })); });
   const zero=function(){ return nc.map(function(){ return 0; }); }, add=function(a,r){ const v=V.get(r); for(let i=0;i<v.length;i++) a[i]+=v[i]; };
-  /* Сойтись должны все колонки: одна из двух — это совпадение. Охват не в счёт, его площадки складывают без повторов.
+  /* Сойтись должны все колонки, которые точно складывают: одна из двух — это совпадение. Охват не в счёт, его площадки складывают без повторов.
      2 — твёрдо, 1 — сошлось, но на мелочи вроде «3 = 1 + 2». */
-  const rc=nc.map(function(i){ return UT_REACH.test(_utNh(t.heads[i])); });
+  let rc=nc.map(function(i){ const nh=_utNh(t.heads[i]); return UT_REACH.test(nh)||!UT_ADD.test(nh)||UT_VAGUE.test(nh); });
+  if(rc.every(Boolean)) rc=nc.map(function(i){ return UT_REACH.test(_utNh(t.heads[i])); });
   const same=function(r,a,sub){ const v=V.get(r); let y=0,big=0; for(let i=0;i<v.length;i++){ if(!v[i]) continue; const x=sub?a[i]-v[i]:a[i]; if(Math.abs(x-v[i])<=Math.max(.011,Math.abs(v[i])*1e-6)){ y++; if(Math.abs(v[i])>10||v[i]%1) big=1; } else if(!rc[i]) return 0; } return !y?0:big?2:1; };
   const SCAN=2000, all=zero(), cum=zero(); rows.forEach(function(r){ add(all,r); });
   const scan=function(r,l,from,step,min){ const a=zero(); let w=0; for(let k=1,q=from;q>=0&&q<l.length&&k<=SCAN;q+=step,k++){ add(a,l[q]); if(k>=(min||2)){ const z=same(r,a); if(z===2) return {k:k,z:2}; if(z&&!w) w=k; } } return w?{k:w,z:1}:null; };
@@ -37890,15 +37891,16 @@ function utGroups(sheets){
 function _utNh(h){ return adsNormHead(h).replace(/_/g,' '); }
 const _utW=function(a){ return new RegExp('(^|\\s)('+a+')(\\s|$)'); };
 /* Цены, средние, доли и остатки по строкам не складывают никогда — даже если в файле под ними стоит сумма. */
-const UT_NON=_utW('ср|средн(ий|яя|ее|ие|его|ей)|avg|average|медиан\\S*|median|cpc|cpm|cpa|cpl|cpo|cpv|cps|cpr|ctr|cr|er|err|roas|romi|roi|дрр|drr|частота|frequency|индекс|index|рейтинг|rating|оценк\\S*|балл\\S*|score|rate|курс|доля|процент|percent|удержание|конверсия|маржинальность|рентабельность|окупаемость|длительность|duration|возраст|age|температура|наценка|сохраняемость|кликабельность|вовлеченность|подписчик\\S*|followers|subscribers|остат\\S*|баланс|balance|stock|ставка|срок|нарастающ\\S*|накопит\\S*|накопленн\\S*|cumulative|время|time|численность|штат');
-const UT_PER=/ на (чек|гостя|клиента|сотрудника|заказ|чел|человека|единицу|подписчика|посетителя|пользователя|покупателя|одного|(?!(19|20)\d\d(\s|$))\d+)(\s|$)| per |(число|количество|кол-во) (сотрудник|подписчик)|(стоимость|цена|cost|price) (за|per|на) |^(стоимость|цена) (клика|лида|заявки|показа|результата|заказа|покупки|конверсии|подписчика|единицы)|за (1|одну|один|шт|единицу)(\s|$)(?!квартал|полугод|месяц|год|недел)/;
+const UT_NON=_utW('ср|средн(ий|яя|ее|ие|его|ей)|avg|average|медиан\\S*|median|cpc|cpm|cpa|cpl|cpo|cpv|cps|cpr|ctr|cr|er|err|roas|romi|roi|дрр|drr|частота|frequency|индекс|index|рейтинг|rating|оценк\\S*|балл\\S*|score|rate|курс|доля|процент|percent|удержание|конверсия|маржинальность|рентабельность|окупаемость|длительность|duration|возраст|age|температура|сохраняемость|кликабельность|вовлеченность|подписчик\\S*|followers|subscribers|остат\\S*|баланс|balance|stock|ставка|срок|нарастающ\\S*|накопит\\S*|накопленн\\S*|cumulative|время|time|численность|штат');
+const UT_PER=/ на (чек|гостя|клиента|сотрудника|заказ|чел|человека|единицу|подписчика|посетителя|пользователя|покупателя|одного|(?!(19|20)\d\d(\s|$))\d+)(\s|$)| per |(число|количество|кол-во) (сотрудник|подписчик)|(стоимость|цена|cost|price) (за|per|на) |(себестоимость|стоимость|цена|наценка) (единицы|ед|порции|штуки)|^(стоимость|цена) (клика|лида|заявки|показа|результата|заказа|покупки|конверсии|подписчика|единицы)|за (1|одну|один|шт|единицу)(\s|$)(?!квартал|полугод|месяц|год|недел)/;
 const UT_PRICE=/(^|\s)(цена|price|narx|narxi)(\s|$)|^(стоимость|cost)(\s|$)/;
 /* Бывает и суммой за строку, и процентом, и «за штуку» — по названию не понять. */
-const UT_VAGUE=/себестоим|скидк|комисси|налог|маржа|(^|\s)(вес|объем)(\s|$)/;
+const UT_VAGUE=/себестоим|наценк|скидк|комисси|налог|маржа|(^|\s)(вес|объем)(\s|$)/;
 const UT_PERIOD=/^((19|20)\d\d|\d\d\.\d\d\.\d{4}|(янв|январ[ья]|фев|феврал[ья]|мар|марта?|апр|апрел[ья]|ма[йя]|июн[ья]?|июл[ья]?|авг|августа?|сент?|сентябр[ья]|окт|октябр[ья]|ноя|ноябр[ья]|дек|декабр[ья]|jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?(\s*\d{2,4})?)$/;
 const UT_COUNT=/колич|кол-во|кол во|qty|quantity|count|чек|клик|click|показ|impr|охват|reach|просмотр|view|заказ|order|шт|число|лид|lead|заяв|звон|конверси|лайк|like|коммент|comment|сохран|пересыл|репост|подпис|гост|визит|ноч|сделк|сделок|действ|реакц/;
-const UT_ADD=/сумм|выручк|доход|оборот|прибыл|расход|затрат|трат|бюджет|spen[dt]|revenue|amount|sales|оплат|платеж|колич|кол-во|кол во|(^|\s)(шт|план|факт|kpi|чеки|чеков|гости|гостей)(\s|$)|qty|quantity|count|число|охват|reach|показ|impr|просмотр|views?(\s|$)|клик|click|переход|лайк|like|коммент|comment|сохранен|saves?(\s|$)|shares?(\s|$)|пересыл|репост|подписк|подписок|follows?(\s|$)|заказ|order|продаж|продано|лид[ыо]|leads?(\s|$)|заявк|заявок|конверси[ий]|обращен|сообщен|звон|визит|посещ|посетит|регистрац|установ|возврат|действ|взаимодейств|реакц|результат|result|покуп|purchase|достав|часов|hours|минут|долг|штраф|зарплат|оклад|бонус|чаевы|порци|преми|удержания|аванс|к выплате|сделк|сделок|ночей|ночи|отклонени|бронир|summa|soni|miqdor|tushum|foyda|xarajat|savdo/;
+const UT_ADD=/сумм|выручк|доход|оборот|прибыл|расход|затрат|трат|бюджет|spen[dt]|revenue|amount|sales|оплат|платеж|колич|кол-во|кол во|(^|\s)(шт|план|факт|kpi|чеки|чеков|гости|гостей)(\s|$)|qty|quantity|count|число|охват|reach|показ|impr|просмотр|views?(\s|$)|клик|click|переход|лайк|like|коммент|comment|сохранен|saves?(\s|$)|shares?(\s|$)|пересыл|репост|подписк|подписок|follows?(\s|$)|заказ|order|продаж|продано|лид[ыо]|leads?(\s|$)|заявк|заявок|конверси[ий]|обращен|сообщен|звон|визит|посещ|посетит|регистрац|установ|возврат|действ|взаимодейств|реакц|результат|result|покуп|purchase|достав|часов|hours|минут|долг|штраф|зарплат|оклад|бонус|чаевы|порци|преми|логисти|хранени|к выводу|перечислен|эквайринг|(^|\s)сборы?(\s|$)|упаковк|удержания|аванс|к выплате|сделк|сделок|ночей|ночи|отклонени|бронир|summa|soni|miqdor|tushum|foyda|xarajat|savdo/;
 const UT_CODE=/(^|\s)(id|код|артикул|sku|штрихкод|barcode|инн|телефон|phone|tel|паспорт|накладн\S*|индекс почтовый|номер|№|no)(\s|$)|(^|\s)number(?! of)(\s|$)|^(договор|год|year|месяц|month|неделя|week|час)( (выпуска|рождения|недели|дня|начала))?$/;
+const UT_DIM=/статус|категори|групп|(^|\s)(тип|вид|цех|отдел|склад|раздел|бренд|канал|город|регион|филиал|точка|зал|способ)(\s|$)|касс|предприяти|источник|менеджер|официант|сотрудник|магазин|оплат[аы]$|manager|status|category|brand|region|source/;
 const UT_REACH=/охват|reach|уникальн|unique|посетител|пользовател|users/;
 const UT_MIX=/^(kpi|результаты?|results?|конверсии|conversions|достигнуто|план|факт|значение|value)$/;
 const UT_MIXBY=/цел[ьи]|goal|objective|индикатор|единиц|показател|метрик|metric|вид результата|тип результата/;
@@ -37970,8 +37972,10 @@ function utRead(g,ans){
     if(ks.length<2){ c.type='const'; c.one=String(f[0].v); return; }
     /* Группу часто пишут один раз, а ниже оставляют пусто. */
     const gap=i===left&&rows[0].c[i]&&f.length<rows.length*.95&&ks.length<=rows.length*.5&&rows.length>=4&&rows.some(function(r,q){ return r.c[i]&&q&&!rows[q-1].c[i]; });
-    if(gap){ const id='fill:'+key; ask.push({id:id,t:'Пустые ячейки в «'+c.h+'» — та же группа, что выше?',s:'Подписано '+f.length+' строк из '+rows.length+'. Пока не ответите, остальные стоят отдельно.',val:ans[id]||'',o:[['down','Да, та же группа'],['none','Нет, там правда пусто']]}); if(ans[id]==='down'){ let z=null, pp=-1; rows.forEach(function(r){ if(r.p!==pp){ z=null; pp=r.p; } if(r.v[i]!=null) z=r.v[i]; else r.v[i]=z; }); } }
-    if(ks.length<=40&&(gap||UT_MIXBY.test(key)||/валют|currency/.test(key)||ks.length<=f.length*.5||(code&&ks.length<=24&&f.length>ks.length))){
+    if(gap){ const id='fill:'+key, tn=[]; g.parts.forEach(function(p){ p.tot.forEach(function(t){ t.r.c.forEach(function(x){ if(x&&x.k==='s') tn.push(utKey(x.v).replace(/^(итого?|всего|total)( по)?\s+|\s*(итого?|всего|total)\s*:?$/g,'')); }); }); });
+      /* «Салаты всего» в файле подтверждает: строки над ним — салаты. */
+      const named=ks.every(function(k){ return tn.indexOf(k)>=0; }), fa=ans[id]||(named?'down':''); ask.push({id:id,t:'Пустые ячейки в «'+c.h+'» — та же группа, что выше?',s:'Подписано '+f.length+' строк из '+rows.length+'.'+(named?' В файле есть итоги этих групп, поэтому считаю, что да.':' Пока не ответите, остальные стоят отдельно.'),val:fa||'',o:[['down','Да, та же группа'],['none','Нет, там правда пусто']]}); if(fa==='down'){ let z=null, pp=-1; rows.forEach(function(r){ if(r.p!==pp){ z=null; pp=r.p; } if(r.v[i]!=null) z=r.v[i]; else r.v[i]=z; }); } }
+    if(ks.length<=40&&(gap||(UT_DIM.test(nh)&&ks.length<=24)||UT_MIXBY.test(key)||/валют|currency/.test(key)||ks.length<=f.length*.5||(code&&ks.length<=24&&f.length>ks.length))){
       c.type='dim'; const best=Object.create(null); ks.forEach(function(k){ best[k]=Object.keys(nm[k]).sort(function(a,b){ return nm[k][b]-nm[k][a]; })[0]; });
       rows.forEach(function(r){ if(r.v[i]!=null) r.v[i]=best[utKey(r.v[i])]; });
       c.vals=ks.map(function(k){ return best[k]; }).filter(function(v,q,a){ return a.indexOf(v)===q; });
@@ -37984,6 +37988,8 @@ function utRead(g,ans){
   N.forEach(function(c){
     const nh=_utNh(c.h); c.nh=nh; if(c.agg) return;
     const top=rows.reduce(function(a,r){ return Math.max(a,Math.abs(r.v[c.i]||0)); },0);
+    /* Остаток по товарам складывают, остаток по дням — нет: это одни и те же вещи на полке. */
+    if(/остат|(^|\s)stock(\s|$)/.test(nh)&&!c.pct&&!/%/.test(c.h)&&!cols.some(function(x){ return x.type==='date'; })){ c.agg='sum'; return; }
     if(c.pct||/%/.test(c.h)||UT_NON.test(nh)||UT_PER.test(nh)){ c.agg='med'; return; }
     /* В рекламе «Cost» и «Стоимость» — расход за строку. */
     if(/^(cost|стоимость)$/.test(nh)&&H.some(function(h){ return /клик|click|показ|impr/.test(_utNh(h)); })){ c.agg='sum'; return; }
@@ -37999,6 +38005,10 @@ function utRead(g,ans){
     N.forEach(function(q){ N.forEach(function(s){ if(c.agg!=='?'||q===c||s===c||q===s||q.agg!=='sum'||s.agg!=='sum') return;
       const l=rows.filter(function(r){ return r.v[c.i]&&r.v[q.i]&&r.v[s.i]; }).slice(0,300);
       if(l.length>=3&&l.some(function(r){ return r.v[q.i]!==1; })&&l.filter(function(r){ return close(r.v[c.i]*r.v[q.i],r.v[s.i],s.dec); }).length>=l.length*.9) c.agg='med'; }); });
+    /* Итог файла по этой колонке равен сумме строк, и сами итоги сошлись — её складывает и тот, кто делал отчёт. */
+    if(!UT_PRICE.test(c.nh)&&g.parts.some(function(p){ const t=p.tot.filter(function(x){ return !x.kind; }).pop(); if(!t||p.data.length<3) return false; const v=utCell(t.r.c[c.i],dec[c.i]); return v&&Math.abs(p.data.reduce(function(a,r){ return a+(utCell(r.c[c.i],dec[c.i])||0); },0)-v)<=Math.max(.011,.0051*p.data.length); })) c.agg='sum';
+    /* Сумма − себестоимость = наценка: складывают и ту, и другую. */
+    N.forEach(function(x){ N.forEach(function(y){ if(c.agg!=='?'||x.agg!=='sum'||y.agg!=='?'||y===c||!UT_VAGUE.test(c.nh)||!UT_VAGUE.test(y.nh)) return; const l=rows.filter(function(r){ return r.v[c.i]&&r.v[x.i]&&r.v[y.i]!=null; }).slice(0,300); if(l.length>=3&&l.filter(function(r){ return close(r.v[x.i]-r.v[c.i],r.v[y.i],2); }).length>=l.length*.9) c.agg=y.agg='sum'; }); });
     /* Выручка − себестоимость = прибыль: значит, это суммы одного рода. */
     N.forEach(function(x){ N.forEach(function(y){ if(c.agg!=='?'||x===y||x===c||y===c||x.agg!=='sum'||y.agg!=='sum') return; const l=rows.filter(function(r){ return r.v[c.i]&&r.v[x.i]!=null&&r.v[y.i]!=null; }).slice(0,300);
       if(l.length>=3&&l.filter(function(r){ return close(r.v[x.i]-r.v[c.i],r.v[y.i],Math.max(y.dec,2)); }).length>=l.length*.9) c.agg='sum'; }); });
@@ -38010,15 +38020,18 @@ function utRead(g,ans){
     c.agg=a==='sum'?'sum':'med'; c.unsure=!a;
   });
   const A=N.filter(function(c){ return c.agg==='sum'; });
+  /* «Доля от выручки»: каждая строка — свой кусок целого, куски складывают. */
+  N.forEach(function(c){ if(c.agg!=='med'||!/дол[яи]|share|%/.test(c.key)||c.mixCur) return; A.some(function(x){ const l=rows.filter(function(r){ return r.v[c.i]!=null&&r.v[x.i]; }); if(l.length<3||l.length<rows.length) return false; const S=l.reduce(function(a,r){ return a+r.v[x.i]; },0), W=l.reduce(function(a,r){ return a+r.v[c.i]; },0); if([1,100].some(function(z){ return Math.abs(W-z)<=z*.005; })&&l.every(function(r){ return Math.abs(r.v[c.i]-r.v[x.i]/S*W)<=Math.pow(10,-c.dec)*.6*(1+W/100); })){ c.agg='sum'; c.share=1; return true; } return false; }); });
 
   /* Доли и цены пересчитываем из сумм: среднее от процентов врёт. Из чего
      сделан показатель, узнаём по строкам файла: частное должно сойтись
      не меньше чем в девяти строках из десяти. */
   N.filter(function(c){ return c.agg==='med'&&!c.mixCur&&!c.unsure; }).forEach(function(c){
-    const l=rows.filter(function(r){ return r.v[c.i]; }).slice(0,300); if(l.length<5||A.length<2||/оценк|рейтинг|rating|score|возраст|age|балл/.test(c.nh)) return;
+    const l=rows.filter(function(r){ return r.v[c.i]; }).slice(0,300); if(l.length<3||A.length<2||/оценк|рейтинг|rating|score|возраст|age|балл/.test(c.nh)) return;
     /* Округлено грубо («0,1», «0,5») — случайных совпадений много, верим только точному равенству. */
     const own=function(v){ const d=String(+v.toFixed(6)).split('.')[1]; return Math.max(d?d.length:0,Math.min(c.dec,2)); };
     const dg=l.map(function(r){ const v=r.v[c.i], d=own(v); return Math.pow(10,-d)/Math.abs(v)>.12?9:d; });
+    if(l.length<5&&(!/средн|(^|\s)ср(\s|$)|avg|average|наценк|маржин|%/.test(c.nh+c.key)||l.some(function(r){ const v=r.v[c.i]; return Math.pow(10,-Math.max(own(v),0))/Math.abs(v)>.01; })||new Set(l.map(function(r){ return r.v[c.i]; })).size<2)) return;
     let best=null;
     A.forEach(function(b){ if(l.every(function(r){ return r.v[b.i]===1||!r.v[b.i]; })) return; for(let s=0;s<A.length;s++) for(let e=s;e<A.length&&e<s+6;e++){
       const num=A.slice(s,e+1); if(num.indexOf(b)>=0) continue;
@@ -38031,7 +38044,7 @@ function utRead(g,ans){
       }); } });
     if(!best) return;
     const f='«'+c.h+'» = '+best.num.map(function(x){ return x.h; }).join(' + ')+' ÷ '+best.den.h+(best.k>1?' × '+_utF(best.k,0):'');
-    if(best.ok>=l.length*.9&&best.ok>=5){ c.agg='ratio'; c.num=best.num; c.den=best.den; c.k=best.k; c.f=f; }
+    if(best.ok>=l.length*.9&&best.ok>=Math.min(5,l.length)){ c.agg='ratio'; c.num=best.num; c.den=best.den; c.k=best.k; c.f=f; }
     else if(best.ok>=5&&best.ok>=l.length*.55&&UT_PER.test(c.nh)) notes.push({ t:'Не везде сходится: '+c.h, b:f+' верно в '+best.ok+' строках из '+l.length+'. В остальных цифры взяты в разное время или из другого места.' });
   });
   /* CTR есть из чего посчитать, а колонки нет. */
@@ -38051,7 +38064,7 @@ function utRead(g,ans){
   rows.forEach(function(r){ r.full=!core.length||core.filter(function(c){ return r.v[c.i]!=null; }).length*2>=core.length; });
   const label=cols.filter(function(c){ return c.type==='text'; }).map(function(c){ return [c,c.n*Math.min(c.u,60)*(/назван|наимен|тема|заголов|товар|продукт|блюд|объявлен|кампани|клиент|(^|\s)(имя|фио|name|title|product|nomi|mahsulot)(\s|$)/.test(c.key)?4:1)]; }).sort(function(a,b){ return b[1]-a[1]; }).map(function(x){ return x[0]; })[0]||null;
   const T={ g:g, cols:cols, rows:rows, dims:dims, date:date, label:label, ask:ask, notes:notes, core:core,
-    metrics:N.slice().sort(function(a,b){ const p=function(c){ const q=UT_FIRST.findIndex(function(x){ return x.test(c.nh); }); return (c.agg==='sum'?0:c.agg==='ratio'?100:200)+(q<0?50:q); }; return p(a)-p(b)||a.i-b.i; }) };
+    metrics:N.slice().sort(function(a,b){ const p=function(c){ const q=UT_FIRST.findIndex(function(x){ return x.test(c.nh); }); return (c.share?150:c.agg==='sum'?0:c.agg==='ratio'?100:200)+(q<0?50:q); }; return p(a)-p(b)||a.i-b.i; }) };
   utCheck(T,A,dec); return T;
 }
 /* ── Сверка: сходится ли файл сам с собой ── */
