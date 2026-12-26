@@ -194,6 +194,8 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
     const h0 = $('.utc').offsetHeight; B('.utl-vw button')[1].click(); o.row = [h0, Math.max(...B('.utc').map(c => c.offsetHeight)), $('.utc-l dd').textContent, B('.utc-3').length]; try { o.ls = localStorage.getItem('utl_v'); } catch (e) { o.ls = 'row'; } o.open = !!$('.utc .utc-o');
     /* название от человека — не разметка */
     document.activeElement.blur(); P._uf = { q: '"><img src=x onerror=window.__x=1>' }; adsRerender(); await wait(50); o.xss = [window.__x === undefined, $('#utl-q').value]; P._uf = null;
+    /* имя файла с Мака (й — из двух знаков); длинная сумма целиком; у несчитанного — пояснение, и по месяцу его честно не отобрать */
+    P._uts = { rows: [Object.assign({}, R[0], { title: 'Рейтинг'.normalize('NFD') }), mk('e', 'Сумма', 'coin', ['2026-01-01', '2026-02-28'], R[0].updated_at, 'Выручка'), Object.assign({}, R[3], { card: null })], sent: [] }; P._uts.rows[1].card.a[0].v = '1 234 567 890 сум'; P._utTr = { d: 2 }; P._uf = { q: 'рейтинг' }; adsRerender(); o.nfd = B('.utc').length; P._uf = null; adsRerender(); const dd = B('.utc-l dd')[1]; o.long = [dd.scrollWidth <= dd.clientWidth, dd.title]; o.why = (($('.utc-e') || {}).textContent || ''); P._uf = { m: '2026-01' }; adsRerender(); o.wait = ($('.utl-lim') || {}).textContent || ''; P._uf = null; P._uts = { rows: R, sent: [] };
     /* новый отчёт виден, даже если стоял фильтр */
     P._uts = was; P._uf = { s: 'on', q: 'нет такого', o: 'n' }; utOpen(); await utFile(new File([__csv], 'Свежий.csv')); await utSave(); pd2Close(); await wait(100); o.fresh = [B('.utc-n').some(e => e.textContent === 'Свежий'), JSON.stringify(P._uf)]; const x = __db.findIndex(r => r.title === 'Свежий'); __db.splice(x, 1); await utList(P);
     B('.utl-vw button')[0] && B('.utl-vw button')[0].click(); UTL_V = 'card'; P._uf = fl; adsRerender(); await wait(400); return o; });
@@ -204,6 +206,14 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok('поиск по названию и по показателю, курсор остаётся в поле; Esc очищает', N1.q.join() === 'Реклама 2,true,реклама 2' && N1.qm === 'Контент-план' && N1.esc[0] === '' && N1.esc[1], N1);
   ok('месяца больше нет — фильтр не прячет остальные отчёты; новый отчёт виден всегда', N1.gone === 'Контент-план|Реклама 2|Остатки' && N1.fresh[0] && N1.fresh[1] === '{"o":"n"}', N1);
   ok('«Список» — строка ниже 90px вместо карточки, с цифрой и кнопкой открыть; вид запомнен', N1.row[0] > 150 && N1.row[1] < 90 && N1.row[2] === '100' && N1.row[3] === 0 && N1.ls === 'row' && N1.open, N1);
+  ok('имя файла с Мака находится; длинная сумма в списке видна целиком; у несчитанного отчёта — пояснение', N1.nfd === 1 && N1.long[0] && N1.long[1] === '1 234 567 890 сум' && /посчитаются/.test(N1.why) && /Ещё 1 отчёт без/.test(N1.wait), N1);
+  /* списки с клавиатуры: короткий и длинный с поиском */
+  await page.evaluate(async () => { const P = PROJECTS[0]; window.__was = P._uts; const w = JSON.parse(JSON.stringify(P._uts.rows[0])); P._uts = { sent: [], rows: ['2026-01', '2025-03'].map((m, i) => Object.assign(JSON.parse(JSON.stringify(w)), { id: 'k' + i, title: 'К' + i, card: { v: 3, ic: 'bars', p: [m + '-01', i ? '2026-01-05' : m + '-05'], n: 0, a: [] } })) }; P._uf = null; adsRerender(); await wait(200); });
+  const kb = q => page.focus('.utl-s:nth-of-type(' + q + ') .ddx-btn'), F9 = () => page.evaluate(() => [JSON.stringify(PROJECTS[0]._uf || {}), !!document.getElementById('ddx-menu'), document.activeElement.className.includes('ddx-btn')].join());
+  await kb(3); for (const k of ['Enter', 'ArrowDown', 'ArrowDown', 'Enter']) await page.keyboard.press(k); await page.waitForTimeout(60); const K1 = await F9();
+  await kb(1); await page.keyboard.press('Enter'); await page.keyboard.type('март'); await page.evaluate(() => adsRerender()); await page.keyboard.type(' 2025'); await page.keyboard.press('Enter'); await page.waitForTimeout(60); const K2 = await F9(), K3 = await page.getAttribute('.utl-s:nth-of-type(1) .ddx-btn', 'aria-label');
+  await page.evaluate(() => { const P = PROJECTS[0]; P._uf = null; P._uts = __was; adsRerender(); });
+  ok('списки работают с клавиатуры: стрелки и Enter выбирают порядок; в месяцах поиск «март 2025» и Enter берут найденное, даже если страница обновилась', K1 === '{"o":"n"},false,true' && K2 === '{"o":"n","m":"2025-03"},false,true' && K3 === 'За какой месяц данные: Март 2025', [K1, K2, K3]);
   ok('поле поиска в цвете кабинета, не белое системное', N1.bg !== 'rgb(255, 255, 255)', N1.bg);
   ok('текст поиска не становится разметкой', N1.xss[0] && /onerror/.test(N1.xss[1]), N1.xss);
 
