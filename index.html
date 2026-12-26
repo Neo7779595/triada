@@ -13353,6 +13353,7 @@ html[data-theme="light"] #ov-pd2 .modal.ut-modal.full{background:var(--bg)!impor
 .full .ut-h .utc-av{width:44px;border-radius:13px}
 .full .ut-hn h3{margin:0;font-size:20px;line-height:1.25;letter-spacing:-.015em}
 .full .ut-hn p{margin:2px 0 0;font-size:13.5px;color:var(--txt-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ut-send.wait{background:rgb(var(--fg-rgb) / calc(.1 * var(--fg-k)));color:var(--txt)}
 .utd-back{flex:none;place-items:center;width:42px;height:42px;padding:0;border:0;border-radius:12px;background:rgb(var(--fg-rgb) / calc(.07 * var(--fg-k)));color:var(--txt);cursor:pointer}
 .utd-back:hover{background:rgb(var(--fg-rgb) / calc(.13 * var(--fg-k)))}.utd-back svg{width:20px;height:20px}
 #ov-pd2 .full .modal-b{position:relative;padding:0;gap:0;overflow:hidden}
@@ -38190,6 +38191,7 @@ function _utFill(r){ const o=[]; r.c.forEach(function(c,i){ if(c) o.push(i); });
 const UT_IDX=/^(№|no|n|#|п\/п|номер|номер п\/п|№ п\/п|t\/r)\.?$/;
 /* Итог узнаём по слову, но слово не всё решает: «Total» — ещё и марка инструмента. */
 const UT_TSURE=/^((общий|промежуточный)\s+)?итого?(?![а-яa-z])|^(всего|jami|umumiy|sub-?total|grand total|общая сумма)\s*:?$|^total\s*:/;
+const UT_TLEAD=/^((общий|промежуточный)\s+)?(итого?|всего|jami|umumiy|grand total|sub-?total|total)(\s*[:—–-]|\s|$)/;
 const UT_TONLY=/^((общий|промежуточный)\s+)?(итого?|всего|jami|umumiy|sub-?total|grand total)\s*:?$/;
 const UT_TMAY=/^(всего|total|jami|umumiy)(?![а-яa-z])|(^|\s)(итого?|всего|total|jami)\s*:?$/;
 const UT_AVG=/^(среднее|в среднем|среднее значение|average|avg|o['ʻ‘’`]?rtacha|максимум|минимум|max|min)(?![а-яa-z])/;
@@ -38295,6 +38297,7 @@ function utSplit(t){
       const l=(run.length>1?[run,data]:[data]).some(function(L){ return nc.every(function(i,q){ const v=V.get(r)[q]; if(!v) return true; const x=L.slice(0,SCAN).map(function(d){ return V.get(d)[q]; }); return [x.reduce(function(a,b){ return a+b; },0)/x.length,Math.max.apply(null,x),Math.min.apply(null,x)].some(function(m){ return Math.abs(m-v)<=Math.max(.51*(v%1?.02:1),Math.abs(v)*.005); }); }); });
       if(l) total(r,'avg'); else if(K.length===1&&/^\S+$/.test(K[0])&&data.length>3) ask(); else keep(r); return; }
     /* Слово «итого» решает само, только если кроме него в строке ничего нет. «Итого оплатил» в комментарии — не итог. */
+    if(data.length>1&&nums>1&&K.some(function(k){ return UT_TLEAD.test(k); })){ const v=V.get(r); let y=0, n=0; for(let i=0;i<v.length;i++) if(v[i]){ if(Math.abs(cum[i]-v[i])<=Math.max(.011,Math.abs(v[i])*1e-6,v[i]%1?.0051*data.length:0)) y++; else if(!rc[i]) n++; } if(y>1&&y>n*2){ runs(r,1); total(r); return; } }
     if(K.some(function(k){ return UT_TSURE.test(k); })&&nums){ if(K.some(function(k){ return UT_TONLY.test(k); })||(K.length===1&&!hasD(r))||runs(r,1)){ runs(r,1); total(r); } else ask(); return; }
     if(K.some(function(k){ return UT_TSURE.test(k); })&&K.length===1&&!hasD(r)&&has.length===1){ return; }
     if(K.some(function(k){ return UT_TMAY.test(k); })&&nums){
@@ -38390,7 +38393,7 @@ const UT_NONSTOCK=/средн|(^|\s)ср(\s|$)|оборач|дней/;
 const UT_STOCK=/остат|(^|\s)(stock|долги?|баланс|balance|сальдо)(\s|$)|задолжен/;
 const UT_MIXBY=/цел[ьи]|goal|objective|индикатор|единиц|показател|метрик|metric|вид результата|тип результата/;
 /* В рекламе сначала то, ради чего её запускали: покупки, заявки, их цена и окупаемость, потом расход. */
-const UT_ADF=[/^(?!.*(цен|стоим|cost|value|roas|конверс\S* ценн)).*(покупк|purchase|заказ)/,/(цена|стоимость|cost).*(покупк|purchase|заказ)/,/^(?!.*(цен|стоим|cost)).*(лид[ыо]|leads?(\s|$)|заявк|заявок)/,/(цена|стоимость|cost).*(лид|lead|заявк)|(^|\s)cpl(\s|$)/,/^(?!.*(цен|стоим|cost)).*(переписк|messag)/,/(цена|стоимость|cost).*(переписк|messag)/,/(^|\s)(roas|роми|romi|дрр)(\s|$)|окупаемост/,/^(?!.*(окупаем|рентабел)).*(расход|затрат|потрач|spen[dt])/,/ценност.*(покупк|конверс)|conversion value|выручк|revenue/];
+const UT_ADF=[/^(?!.*(цен|стоим|cost|value|roas|конверс\S* ценн)).*(покупк|purchase|заказ)/,/(цена|стоимость|cost).*(покупк|purchase|заказ)/,/^(?!.*(цен|стоим|cost)).*(лид[ыо]|leads?(\s|$)|заявк|заявок)/,/(цена|стоимость|cost).*(лид|lead|заявк)|(^|\s)cpl(\s|$)/,/^(?!.*(цен|стоим|cost)).*(переписк|messag)/,/(цена|стоимость|cost).*(переписк|messag)/,/^((все )?конверси[ий]|(all )?conv(ersions)?)$/,/^(стоимость|цена|cost)\s*\/\s*(все )?(конв|conv)|^(цена|стоимость) (одной )?конверсии|^cost per conv/,/^(ценность|(all )?conv(ersion)? value).*\/\s*(стоимость|расход|затраты|cost)/,/(^|\s)(roas|роми|romi|дрр)(\s|$)|окупаемост/,/^(?!.*(окупаем|рентабел)).*(расход|затрат|потрач|spen[dt])|^(стоимость|cost)$/,/ценност.*(покупк|конв)|conv(ersion)? value|выручк|revenue/];
 const UT_FIRST=[/выручк|оборот|tushum|revenue/,/сумм|summa|amount|sales|доход/,/прибыл|foyda/,/расход|затрат|бюджет|spen|потрач/,/охват|reach/,/показ|impr/,/просмотр|view/,/заказ|order|продаж|чеки|чеков/,/колич|кол-во|qty|шт/];
 function _utUnit(h){ const m=/\(([^)]*)\)|,\s*([^,]*)$/.exec(h), t=m?m[1]||m[2]||'':'', u=t&&!/(^|\s)(за|на|per)\s/i.test(t)&&utMul(t); return ((u?u[2]+' ':'')+(t?utCur(t):'')).trim(); }
 function _utMed(l){ if(!l.length) return null; const a=l.slice().sort(function(x,y){ return x-y; }), n=a.length; return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2; }
@@ -38405,39 +38408,57 @@ function _utIds(cols,rows){
   const T=cols.filter(function(c){ return c.type==='dim'||c.type==='text'; }); T.forEach(function(c){ if(!/(^|\s)id(\s|$)/.test(_utNh(c.h))) return; const base=_utNh(c.h).replace(/(^|\s)id(\s|$)/g,' ').trim();
     const nm=T.find(function(x){ if(x===c||/(^|\s)id(\s|$)/.test(_utNh(x.h))) return false; const w=_utNh(x.h).replace(/(^|\s)(название|имя|name)(\s|$)/g,' ').trim(); if(!w||w.slice(0,6)!==base.slice(0,6)) return false; const m=new Map(); return rows.every(function(r){ const a=r.v[c.i], b=r.v[x.i]; if(a==null||b==null) return true; if(!m.has(a)) m.set(a,b); return m.get(a)===b; })&&new Set(m.values()).size===m.size; }); if(nm) c.type='skip'; });
 }
+function _utGoal(v){ const k=adsKindOf(v); if(k) return adsKindName(k); const n=/(\d{3,})$/.exec(v); return /custom|пользовательск/i.test(v)?'Своё событие'+(n?' '+n[1].slice(-6):''):/^[a-z_.:]+$/i.test(v)?v.replace(/^actions:/,'').replace(/^(offsite|onsite)_conversion\./,'').replace(/^fb_pixel_/,'').replace(/_/g,' '):v; }
 function _utMeta(cols,rows,H,ans,ask,notes){
   cols.forEach(function(c){ if(c.type!=='dim'&&c.type!=='const') return; const nh=_utNh(c.h), D=/статус|состояние|показ кампании|delivery|status/.test(nh)?UT_ST:/^(пол|gender)$/.test(nh)?UT_SEX:null; if(!D) return;
     const t=function(v){ return D[_utWord(v)]; }; if(c.type==='const'){ if(t(c.one)) c.one=t(c.one); return; } if(!c.vals.every(t)) return; rows.forEach(function(r){ if(r.v[c.i]!=null) r.v[c.i]=t(r.v[c.i]); }); c.vals=c.vals.map(t).filter(function(v,i,a){ return a.indexOf(v)===i; }); });
   _utIds(cols,rows);
   const m=adsGuessMap(H), K=cols[m.kind], S=cols[m.spend], R=cols[m.results]; if(!K||!S||!R||S.type!=='num'||R.type!=='num'||!/индикатор|indicator|(вид|тип) результат|results? type/.test(K.key)||['dim','text','const'].indexOf(K.type)<0) return null;
-  const raw=function(r){ const x=r.c[K.i]; return x&&x.v!=null&&String(x.v).trim()?String(x.v).trim():''; }, name=function(v){ const k=adsKindOf(v); if(k) return adsKindName(k); const n=/(\d{3,})$/.exec(v); return /custom|пользовательск/i.test(v)?'Своё событие'+(n?' '+n[1].slice(-6):''):/^[a-z_.:]+$/i.test(v)?v.replace(/^actions:/,'').replace(/^(offsite|onsite)_conversion\./,'').replace(/^fb_pixel_/,'').replace(/_/g,' '):v; };
+  const raw=function(r){ const x=r.c[K.i]; return x&&x.v!=null&&String(x.v).trim()?String(x.v).trim():''; }, name=_utGoal;
   rows.forEach(function(r){ const v=raw(r); r.v[K.i]=v?name(v):null; });
   /* кому принадлежит строка: сначала группа объявлений, потом кампания */
   const nhs=cols.map(function(c){ return ['dim','text','const','skip'].indexOf(c.type)>=0?_utNh(c.h):''; }), find=function(rx){ return cols.filter(function(c,i){ return nhs[i]&&rx.test(nhs[i]); }).sort(function(a,b){ return (/(^|\s)id(\s|$)/.test(nhs[b.i])?1:0)-(/(^|\s)id(\s|$)/.test(nhs[a.i])?1:0); }); };
   const cell=function(r,c){ const x=r.c[c.i]; return x&&x.v!=null&&String(x.v).trim()?utKey(x.v):null; }, camp=find(/кампани|campaign/).filter(function(c){ return !/статус|показ|delivery|status|цел|objective|бюдж|budget/.test(nhs[c.i]); }), set=find(/групп\S* объявлен|(^|\s)ad ?sets?(\s|$)/).filter(function(c){ return !/статус|показ|delivery|status|бюдж|budget/.test(nhs[c.i]); });
   /* номер без названия мог испортить Excel — такой ключ не годится */
-  const good=function(L){ return L.filter(function(c){ return !rows.some(function(r){ const x=r.c[c.i]; return x&&/e\+?\d/i.test(String(x.v))&&/^[\d.,e+\s]+$/i.test(String(x.v)); }); })[0]||null; }, G=good(set), C=good(camp), L=[];
+  const same=function(L,c){ const n=L.find(function(x){ return x!==c&&!/(^|\s)id(\s|$)/.test(nhs[x.i]); }); if(!n||!/(^|\s)id(\s|$)/.test(nhs[c.i])) return true; const m=Object.create(null); return rows.every(function(r){ const k=cell(r,c), v=cell(r,n); if(k==null||v==null) return true; if(m[k]===undefined) m[k]=v; return m[k]===v; }); };
+  const good=function(L){ return L.filter(function(c){ return same(L,c)&&!rows.some(function(r){ const x=r.c[c.i]; return x&&/e\+?\d/i.test(String(x.v))&&/^[\d.,e+\s]+$/i.test(String(x.v)); }); })[0]||null; }, G=good(set), C=good(camp), CN=camp.find(function(c){ return !/(^|\s)id(\s|$)/.test(nhs[c.i]); })||C, L=[];
   if(G) L.push(function(r){ const a=cell(r,G); return a==null?null:(C?cell(r,C)+'|':'')+a; }); if(C) L.push(function(r){ return cell(r,C); });
   let got=0; L.forEach(function(key){ const t=Object.create(null); rows.forEach(function(r){ const k=key(r), v=raw(r); if(k==null||!v) return; const n=name(v); t[k]=t[k]===undefined||t[k]===n?n:null; }); rows.forEach(function(r){ if(r.v[K.i]!=null) return; const k=key(r); if(k!=null&&t[k]){ r.v[K.i]=t[k]; got++; } }); });
   const seen=[]; rows.forEach(function(r){ const v=r.v[K.i]; if(v!=null&&seen.indexOf(v)<0) seen.push(v); });
   /* расход есть, а цель не видна ни в одной строке кампании */
-  const lost=Object.create(null); rows.forEach(function(r){ if(r.v[K.i]!=null||!(r.v[S.i]>0||r.v[R.i]>0)) return; const x=C&&r.c[C.i], n=x&&x.v!=null&&String(x.v).trim()?String(x.v).trim():''; const o=lost[n]||(lost[n]={ n:n, s:0, l:[] }); o.s+=r.v[S.i]||0; o.l.push(r); });
-  const LO=Object.keys(lost).map(function(k){ return lost[k]; }).sort(function(a,b){ return b.s-a.s; }), none='Без результата'; let rest=0, rs=0; LO.forEach(function(o,q){ const id='goal:'+utKey(o.n), a=ans[id]; if(q<6&&seen.length&&o.s>0) ask.push({ id:id, t:(o.n?'Кампания «'+o.n.slice(0,60)+'»':'Строки без кампании')+': какая цель?', s:'Потрачено '+_utF(o.s,2)+(S.unit?' '+S.unit:'')+', результатов в файле нет. Без ответа эти деньги не попадут в цену результата, и она будет выглядеть ниже.', val:a||'', o:seen.map(function(v){ return [v,v]; }).concat([['-','Цели нет, показать отдельно']]) }); else if(o.s>0){ rest++; rs+=o.s; }
+  const lost=Object.create(null); rows.forEach(function(r){ if(r.v[K.i]!=null||!(r.v[S.i]>0||r.v[R.i]>0)) return; const x=CN&&r.c[CN.i], n=x&&x.v!=null&&String(x.v).trim()?String(x.v).trim():''; const o=lost[n]||(lost[n]={ n:n, s:0, l:[] }); o.s+=r.v[S.i]||0; o.l.push(r); });
+  const LO=Object.keys(lost).map(function(k){ return lost[k]; }).sort(function(a,b){ return b.s-a.s; }), none='Без результата', opt=seen.map(function(v){ return [v,v]; }).concat([['-','Цели нет, показать отдельно']]), tail=LO.slice(6), had=function(o){ return !!CN&&rows.some(function(r){ return raw(r)&&r.c[CN.i]&&String(r.c[CN.i].v).trim()===o.n; }); }; let rest=0, rs=0;
+  LO.forEach(function(o,q){ const id=q<6?'goal:'+utKey(o.n):'goal:*', a=ans[id]; if(!seen.length){ rest++; rs+=o.s; } else if(q<6) ask.push({ id:id, t:(o.n?'Кампания «'+o.n.slice(0,60)+'»':'Строки без кампании')+': какая цель?', s:'Потрачено '+_utF(o.s,2)+(S.unit?' '+S.unit:'')+(had(o)?', а цель в этих днях не подписана: у кампании их несколько.':', результатов в файле нет.')+' Без ответа эти деньги не попадут в цену результата, и она будет выглядеть ниже.', val:a||'', o:opt });
     o.l.forEach(function(r){ r.v[K.i]=a&&a!=='-'&&seen.indexOf(a)>=0?a:none; }); });
+  if(tail.length&&seen.length) ask.push({ id:'goal:*', t:'Ещё '+tail.length+' '+_plural(tail.length,'кампания','кампании','кампаний')+' без подписанной цели: какая она?', s:'Вместе потратили '+_utF(tail.reduce(function(x,o){ return x+o.s; },0),2)+(S.unit?' '+S.unit:'')+'. Ответ подставлю всем сразу.', val:ans['goal:*']||'', o:opt });
   if(rest) notes.push({ t:'Расход без результата: '+_utF(rs,2)+(S.unit?' '+S.unit:''), b:rest+' '+_plural(rest,'кампания','кампании','кампаний')+' без единого результата. В цену результата эти деньги не входят, они показаны отдельно.' });
   if(got) notes.push({ t:'Дни без результата учтены: '+got+' '+_plural(got,'строка','строки','строк'), b:'Meta не подписала в них цель. Взяла её из других дней той же кампании, поэтому их расход вошёл в цену результата.' });
   K.h='Результат'; const vals=[]; rows.forEach(function(r){ const v=r.v[K.i]; if(v!=null&&vals.indexOf(v)<0) vals.push(v); }); K.u=vals.length; K.n=rows.length; if(vals.length>1&&vals.length<=40){ K.type='dim'; K.vals=vals; } else if(vals.length===1){ K.type='const'; K.one=vals[0]; }
   return { K:K, S:S, R:R, vals:vals.filter(function(v){ return v!==none; }), none:none };
 }
+/* «Стоимость/конв.», «Ценность конв./стоимость», «Сред. цена клика» — доли из соседних колонок. Середина по строкам их занижает:
+   дни без конверсий из неё выпадают. Дневной бюджет не складываем: сумма бюджетов — не расход. */
+function _utGads(N,rows){
+  const n=function(c){ return c.nh.replace(/\s*\/\s*/g,'/'); }, one=function(rx){ return N.find(function(c){ return c.type==='num'&&!c.mixCur&&rx.test(n(c)); }); };
+  const cost=one(/^(стоимость|расход|затраты|cost|spend)$/)||one(/^(потраченная сумма|сумма затрат|amount spent)/), conv=one(/^((все )?(конверсии|конверсий)|(all )?(conversions|conv))$/), val=one(/^(ценность конв(ерсий|ерсии)?|(total )?conv(ersion)? value)$/), clk=one(/^(клики|clicks|взаимодействия|interactions)$/), imp=one(/^(показы|показов|impr(essions)?)$/); if(!cost||!(clk||imp)) return;
+  [cost,conv,val,clk,imp].forEach(function(c){ if(c) c.agg='sum'; }); N.forEach(function(c){ if(/^((сред\S*|средний) )?(дневной )?(бюджет|budget)( кампании)?$|^(average )?daily budget$/.test(n(c))){ c.agg='med'; c.low=1; } });
+  const put=function(c,a,d,k0){ if(!c||!a||!d||c===a||c===d||c.agg==='ratio') return; const l=rows.filter(function(r){ return r.v[c.i]&&r.v[a.i]&&r.v[d.i]; }), fit=function(k){ return l.filter(function(r){ const v=r.v[a.i]/r.v[d.i]*k; return Math.abs(v-r.v[c.i])<=Math.max(Math.abs(v)*.03,Math.pow(10,-Math.min(c.dec,4))); }).length; }, k=(k0?[k0]:[1,100]).find(function(k){ return !l.length||fit(k)>=l.length*.7; }); if(!k) return;
+    c.agg='ratio'; c.num=[a]; c.den=d; c.k=k; c.f='«'+c.h+'» = '+a.h+' ÷ '+d.h+(k>1?' × '+_utF(k,0):''); };
+  [[/^(стоимость|цена|cost)\/(все )?(конв|conv)\S*$|^(цена|стоимость) (одной )?конверсии$|^cost per conv(ersion)?$/,cost,conv,1],[/^(ценность (всех )?конв\S*|(all )?conv(ersion)? value)\/(стоимость|расход|затраты|cost)$/,val,cost,1],[/^ценность\/конв\S*$|^value\/conv\S*$/,val,conv,1],[/^(коэф\S* конв\S*|уровень конв\S*|conv(ersion)? rate)$/,conv,clk,0],[/^(сред\S* (цена|стоимость) (за )?клика?|ср цена клика|avg cpc|average cpc|cpc)$/,cost,clk,1],[/^(сред\S* цена (за )?(тыс\S*|1000) показов|avg cpm|average cpm|cpm)$/,cost,imp,1000]].forEach(function(x){ put(one(x[0]),x[1],x[2],x[3]); });
+  /* «Cost per lead» из Meta: расход ÷ та самая колонка с лидами; окупаемость — ценность покупок ÷ расход */
+  const isP=function(c){ return /^(цена|стоимость|cost per)/.test(c.nh); }, isV=function(c){ return /ценност|value|roas|рентабел|окупаем|коэф|уровень|rate|%/.test(c.nh); };
+  N.forEach(function(c){ if(isP(c)){ const k=adsKindOf(c.nh); if(k) N.forEach(function(d){ if(d!==c&&!isP(d)&&!isV(d)&&d!==cost&&d!==clk&&d!==imp&&adsKindOf(d.nh)===k) put(c,cost,d,k==='reach'?1000:1); }); }
+    else if(/roas|рентабельност\S* (инвестиц|затрат|расход)|окупаемост/.test(c.nh)) N.forEach(function(v){ if(v!==c&&!isP(v)&&!/roas|\//.test(v.nh)&&/ценност\S*.*(покупк|конв)|conv(ersion)? value/.test(v.nh)) put(c,v,cost,1); }); });
+}
 /* Каждая цель — своя цифра и своя цена: «Покупки» и «Цена покупки» из расхода только этой цели. */
 function _utMetaCols(mt,cols,rows,N){
   const K=mt.K, S=mt.S, R=mt.R, has=function(h){ const k=utKey(h); return N.some(function(c){ return utKey(c.h).replace(/\s*\([^)]*\)$/,'')===k; }); }, w=function(v){ return rows.reduce(function(a,r){ return a+(r.v[K.i]===v?r.v[S.i]||0:0); },0); };
   const kind=function(v){ return Object.keys(ADS_KINDS).find(function(k){ return ADS_KINDS[k].t===v; })||''; }, O=['sale','lead','msg'], ord=function(v){ const i=O.indexOf(kind(v)); return i<0?9:i; };
-  const L=mt.vals.slice().sort(function(a,b){ return ord(a)-ord(b)||w(b)-w(a); }).slice(0,8); if(!L.length) return; const add=function(h,x){ const c=Object.assign({ i:cols.length, h:h, key:utKey('цель '+h), nh:_utNh(h), type:'num', agg:'sum', dec:0, unit:'', n:rows.length, virt:1 },x||{}); cols.push(c); return c; };
-  L.forEach(function(v,q){ const k=kind(v), own=has(v), a=add(own?v+' (результат)':v,{ dec:R.dec||0, reach:k==='reach'?1:0, safe:k?1:0 }), b=add('Расход: '+v,{ dec:Math.max(2,S.dec||0), unit:S.unit, help:1 }); rows.forEach(function(r){ const on=r.v[K.i]===v; r.v[a.i]=on?r.v[R.i]==null?(r.v[S.i]?0:null):r.v[R.i]:null; r.v[b.i]=on?r.v[S.i]:null; });
-    a.pr=q*2; N.push(a); const one=(ADS_KINDS[k]||{}).one||'Цена: '+v; N.push({ i:-1, h:one+(has(one)?' (по цели)':''), key:utKey('цель цена '+v), nh:_utNh(one), type:'num', agg:'ratio', z:1, num:[b], den:a, k:k==='reach'?1000:1, dec:4, unit:S.unit, n:rows.length, pr:q*2+1, money:1, f:'«'+one+'» = расход на эту цель ÷ '+a.h+(k==='reach'?' × 1000':''), own:1 }); });
+  const L=mt.vals.slice().sort(function(a,b){ return ord(a)-ord(b)||w(b)-w(a); }).slice(0,12); if(!L.length) return; const add=function(h,x){ const c=Object.assign({ i:cols.length, h:h, key:utKey('цель '+h), nh:_utNh(h), type:'num', agg:'sum', dec:0, unit:'', n:rows.length, virt:1 },x||{}); cols.push(c); return c; };
+  L.forEach(function(v,q){ const k=kind(v), own=has(v), a=add(own?v+' (результат)':v,{ dec:R.dec||0, reach:k==='reach'?1:0, safe:k?1:0 }), b=add('Расход: '+v,{ dec:Math.max(2,S.dec||0), unit:S.unit, help:1, src:S }); rows.forEach(function(r){ const on=r.v[K.i]===v; r.v[a.i]=on?r.v[R.i]==null?(r.v[S.i]?0:null):r.v[R.i]:null; r.v[b.i]=on?r.v[S.i]:null; });
+    a.pr=q*2; N.push(a); if(S.mixCur||S.agg!=='sum') return; const one=(ADS_KINDS[k]||{}).one||'Цена: '+v; N.push({ i:-1, h:one+(has(one)?' (по цели)':''), key:utKey('цель цена '+v), nh:_utNh(one), type:'num', agg:'ratio', z:'n', num:[b], den:a, k:k==='reach'?1000:1, dec:4, unit:S.unit, n:rows.length, pr:q*2+1, money:1, f:'«'+one+'» = расход на эту цель ÷ '+a.h+(k==='reach'?' × 1000':''), own:1 }); });
   /* общие «Результаты» и их цена складывают разное — их заменили цифры по целям */
-  for(let q=N.length-1;q>=0;q--){ const c=N[q]; if(c.pr===undefined&&(c===R||/^(цена|стоимость) (за )?результат|^cost per results?/.test(c.nh))) N.splice(q,1); }
+  for(let q=N.length-1;q>=0;q--){ const c=N[q]; if(c.pr===undefined&&((c===R&&mt.vals.length<=12)||(c.agg==='med'&&/^(цена|стоимость|cost)/.test(c.nh)&&mt.vals.some(function(v){ return kind(v)&&adsKindOf(c.nh)===kind(v); }))||/^(цена|стоимость) (за )?результат|^cost per results?/.test(c.nh))) N.splice(q,1); }
 }
 function utRead(g,ans){
   ans=ans||{};
@@ -38537,6 +38558,7 @@ function utRead(g,ans){
     if(UT_VAGUE.test(nh)){ c.agg=/^сумма /.test(nh)||(/скидк|комисси|налог/.test(nh)&&top>100)?'sum':'?'; return; }
     c.agg=UT_ADD.test(nh)?'sum':'?';
   });
+  _utGads(N,rows);
   const close=function(a,b,d){ return Math.abs(a-b)<=Math.max(Math.pow(10,-d)*.5000001,Math.abs(b)*1e-6); };
   N.filter(function(c){ return c.agg==='?'; }).forEach(function(c){
     /* Цена × количество = сумма: значит, что тут цена, видно из самих строк. */
@@ -38557,7 +38579,7 @@ function utRead(g,ans){
     ask.push(per?{ id:id, t:'Колонки «'+c.h+'» и другие периоды: можно складывать по строкам?', s:'Продажи складывают, а цены, проценты и остатки нет. Пока не ответите, показываю середину.', val:a||'', o:[['sum','Да, складывать'],['med','Нет']] }:{ id:id, t:'«'+c.h+'»: можно складывать по строкам?', s:'Например, выручку складывают, а цену за штуку нет. Пока не ответите, показываю середину, а не сумму.', val:a||'', o:[['sum','Да, складывать'],['med','Нет, это цена, оценка или остаток']] });
     c.agg=a==='sum'?'sum':'med'; c.unsure=!a;
   });
-  if(mixCol) { N.forEach(function(c){ if(!c.pct&&!c.mixCur&&!UT_NON.test(c.nh)){ c.agg='sum'; c.unsure=0; c.by=mixCol; } }); for(let q=ask.length-1;q>=0;q--) if(/^sum:/.test(ask[q].id)) ask.splice(q,1); }
+  if(mixCol) { N.forEach(function(c){ if(!c.pct&&!c.mixCur&&!UT_NON.test(c.nh)&&c.agg!=='ratio'&&!c.low){ c.agg='sum'; c.unsure=0; c.by=mixCol; } }); for(let q=ask.length-1;q>=0;q--) if(/^sum:/.test(ask[q].id)) ask.splice(q,1); }
   /* Сумма сделки, повторённая у каждого её товара. */
   cols.forEach(function(k){ if(k.type==='num'||k.type==='date'||!UT_CODE.test(_utNh(k.h))||!k.u||k.u>=k.n) return; const L=new Map(); rows.forEach(function(r){ const x=r.v[k.i]; if(x!=null){ if(!L.has(x)) L.set(x,[]); L.get(x).push(r); } }); const m=[]; L.forEach(function(l){ if(l.length>1) m.push(l); }); if(!m.length) return;
     N.forEach(function(c){ if(c.agg!=='sum'||c.by||c.once||!/сумм|бюджет|стоим|оплат|выручк|amount|total/.test(c.nh)||!m.every(function(l){ return l[0].v[c.i]&&l.every(function(r){ return r.v[c.i]===l[0].v[c.i]; }); })) return; c.once=1; const id='once:'+c.key, a=ans[id];
@@ -38570,14 +38592,14 @@ function utRead(g,ans){
   /* Доли и цены пересчитываем из сумм: среднее от процентов врёт. Из чего
      сделан показатель, узнаём по строкам файла: частное должно сойтись
      не меньше чем в девяти строках из десяти. */
-  N.filter(function(c){ return c.agg==='med'&&!c.mixCur&&!c.unsure; }).forEach(function(c){
+  N.filter(function(c){ return c.agg==='med'&&!c.mixCur&&!c.unsure&&!c.low; }).forEach(function(c){
     const l=rows.filter(function(r){ return r.v[c.i]; }).slice(0,300); if(l.length<3||A.length<2||/оценк|рейтинг|rating|score|возраст|age|балл/.test(c.nh)) return;
     /* Округлено грубо («0,1», «0,5») — случайных совпадений много, верим только точному равенству. */
     const own=function(v){ const d=String(+v.toFixed(6)).split('.')[1]; return Math.max(d?d.length:0,Math.min(c.dec,2)); };
     const dg=l.map(function(r){ const v=r.v[c.i], d=own(v); return Math.pow(10,-d)/Math.abs(v)>.12?9:d; });
     if(l.length<5&&(!/средн|(^|\s)ср(\s|$)|avg|average|наценк|маржин|%/.test(c.nh+c.key)||l.some(function(r){ const v=r.v[c.i]; return Math.pow(10,-Math.max(own(v),0))/Math.abs(v)>.01; })||new Set(l.map(function(r){ return r.v[c.i]; })).size<2)) return;
     let best=null;
-    A.forEach(function(b){ if(l.every(function(r){ return r.v[b.i]===1||!r.v[b.i]; })) return; for(let s=0;s<A.length;s++) for(let e=s;e<A.length&&e<s+6;e++){
+    A.forEach(function(b){ if(meta&&b===meta.R&&!/результат|result/.test(c.nh)) return; if(l.every(function(r){ return r.v[b.i]===1||!r.v[b.i]; })) return; for(let s=0;s<A.length;s++) for(let e=s;e<A.length&&e<s+6;e++){
       const num=A.slice(s,e+1); if(num.indexOf(b)>=0) continue;
       if(num.some(function(x,q){ return q&&x.i!==num[q-1].i+1; })) break;
       [1,100,1000].forEach(function(k){
@@ -38596,7 +38618,7 @@ function utRead(g,ans){
   const ct=N.find(function(c){ return /(^|\s)ctr(\s|$)/.test(c.nh)&&c.agg==='med'; });
   if(ct&&cl&&im){ const q=_utMed(rows.filter(function(r){ return r.v[ct.i]&&r.v[cl.i]&&r.v[im.i]; }).map(function(r){ return r.v[ct.i]/(r.v[cl.i]/r.v[im.i]); })), k=q>70&&q<130?100:q>.7&&q<1.3?1:0; if(k){ ct.agg='ratio'; ct.num=[cl]; ct.den=im; ct.k=k; ct.f='«'+ct.h+'» = '+cl.h+' ÷ '+im.h+(k>1?' × 100':''); } }
   if(cl&&im&&!N.some(function(c){ return /ctr/.test(c.nh); })) N.push({ i:-1, h:'CTR', key:'ctr', nh:'ctr', type:'num', agg:'ratio', num:[cl], den:im, k:1, pct:1, dec:4, n:rows.length, f:'«CTR» = '+cl.h+' ÷ '+im.h, own:1 });
-  N.forEach(function(c){ if(c.agg==='ratio'&&c.num.concat(c.den).some(function(x){ return UT_COST.test(x.nh); })) c.z=1; });
+  if(cl||im) N.forEach(function(c){ if(c.agg!=='ratio') return; c.z=c.num.some(function(x){ return UT_COST.test(x.nh); })?'n':UT_COST.test(c.den.nh)?'d':0; c.on=[cl,im].filter(Boolean); });
   if(meta) _utMetaCols(meta,cols,rows,N);
   const ads=A.some(function(c){ return UT_COST.test(c.nh); })&&!!(cl||im);
   const flow=dims.find(function(d){ const k=d.vals.map(utKey); return k.some(function(x){ return UT_IN.test(x); })&&k.some(function(x){ return UT_OUT.test(x); }); });
@@ -38609,14 +38631,14 @@ function utRead(g,ans){
     /* Продажи и возвраты, приход и расход одним знаком — это не сумма. */
     if(c.agg==='sum'&&flow&&rows.every(function(r){ return !(r.v[c.i]<0); })&&rows.some(function(r){ return UT_OUT.test(utKey(r.v[flow.i]))&&r.v[c.i]>0; })) c.by=flow;
   });
-  N.forEach(function(c){ if(c.agg==='ratio'){ const m=c.num.concat(c.den).find(function(x){ return x.by; }); if(m) c.by=m.by; } });
+  N.forEach(function(c){ if(c.agg==='ratio'){ const m=c.num.concat(c.den).find(function(x){ return x.by; }); if(m) c.by=m.by; else{ const y=c.num.concat(c.den).find(function(x){ return x.src&&x.src.by; }); if(y) c.by=y.src.by; } } });
 
   const date=cols.find(function(c){ return c.type==='date'; })||null;
   const core=A.filter(function(c){ return c.n>=Math.max.apply(null,A.map(function(x){ return x.n; }))*.9; });
   rows.forEach(function(r){ r.full=!core.length||core.filter(function(c){ return r.v[c.i]!=null; }).length*2>=core.length; });
   const label=cols.filter(function(c){ return c.type==='text'; }).map(function(c){ return [c,c.n*Math.min(c.u,60)*(/назван|наимен|тема|заголов|товар|продукт|блюд|объявлен|кампани|клиент|(^|\s)(имя|фио|name|title|product|nomi|mahsulot)(\s|$)/.test(c.key)?4:1)]; }).sort(function(a,b){ return b[1]-a[1]; }).map(function(x){ return x[0]; })[0]||null;
   const T={ g:g, cols:cols, rows:rows, dims:dims, date:date, label:label, ask:ask, notes:notes, core:core,
-    metrics:N.slice().sort(function(a,b){ const p=function(c){ const q=UT_FIRST.findIndex(function(x){ return x.test(c.nh); }); if(c.pr!==undefined) return c.pr-100; if(ads){ const w=UT_ADF.findIndex(function(x){ return x.test(c.nh); }); if(w>=0) return w-50; } return (c.share?150:c.agg==='sum'?0:c.agg==='ratio'?100:200)+(q<0?50:q); }; return p(a)-p(b)||a.i-b.i; }), ads:ads };
+    metrics:N.slice().sort(function(a,b){ const p=function(c){ if(c.low) return 400; const q=UT_FIRST.findIndex(function(x){ return x.test(c.nh); }); if(c.pr!==undefined) return c.pr-100; if(ads){ const w=UT_ADF.findIndex(function(x){ return x.test(c.nh); }); if(w>=0) return w-50; } return (c.share?150:c.agg==='sum'?0:c.agg==='ratio'?100:200)+(q<0?50:q); }; return p(a)-p(b)||a.i-b.i; }), ads:ads };
   utCheck(T,A,dec); return T;
 }
 /* ── Сверка: сходится ли файл сам с собой ── */
@@ -38660,11 +38682,12 @@ function utCheck(T,A,dec){
 
 /* ── Расчёт ── */
 function _utToday(){ const d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
-/* c.z — в доле участвует расход: день, когда деньги потрачены, а покупок нет, входит в цену покупки. Иначе она выглядит
-   дешевле, чем есть. */
+/* c.z — доля, где участвует расход рекламы: 'n' — расход делим (цена покупки), 'd' — делим на расход (окупаемость). День, когда
+   реклама шла (c.on: были показы или клики), а результата нет, — это ноль результатов, он входит в цену. Нет расхода — строка
+   не рекламная, а план без показов — ещё не день: их не берём. */
 const UT_COST=/расход|затрат|потрач|spen[dt]|(^|\s)cost$|^стоимость$/;
 function utAgg(l,c){
-  if(c.agg==='ratio'){ let n=0,d=0; l.forEach(function(r){ const b=r.v[c.den.i], q=c.num.every(function(x){ return r.v[x.i]==null; }); if(b==null||q){ if(!c.z||(b==null&&q)) return; } d+=b||0; c.num.forEach(function(x){ n+=r.v[x.i]||0; }); }); return d?n/d*c.k:null; }
+  if(c.agg==='ratio'){ let n=0,d=0; l.forEach(function(r){ const b=r.v[c.den.i], q=c.num.every(function(x){ return r.v[x.i]==null; }); if(b==null||q){ if(!c.z||(c.z==='n'?q:b==null)||(c.on&&!c.on.some(function(x){ return r.v[x.i]>0; }))) return; } d+=b||0; c.num.forEach(function(x){ n+=r.v[x.i]||0; }); }); return d?n/d*c.k:null; }
   const v=l.map(function(r){ return r.v[c.i]; }).filter(function(x){ return x!=null; });
   return !v.length?null:c.agg==='sum'?v.reduce(function(a,b){ return a+b; },0):_utMed(v);
 }
@@ -38899,9 +38922,10 @@ function _utState(){ const T=UT.T, f={}; Object.keys(UT.f).forEach(function(k){ 
 function _utApply(st){
   st=st||{}; UT.look=st.look||null; UT.gi=UT.groups[st.gi]?+st.gi:0; UT.ans=Object.assign({},st.ans); UT.T=utRead(UT.groups[UT.gi],UT.ans);
   UT.p=st.p||''; UT.avg=st.avg?1:0; UT.mems={}; Object.keys(st.rep||{}).forEach(function(k){ const w=st.rep[k]; if(w&&Array.isArray(w.m)&&Array.isArray(w.d)) UT.mems[k]=w; }); UT.m=Math.max(0,UT.T.metrics.findIndex(function(c){ return c.key===st.m; })); UT.f={};
-  Object.keys(st.f||{}).forEach(function(k){ const d=UT.T.dims.find(function(x){ return x.key===k; }); if(!d) return; const v=[].concat(st.f[k]).filter(function(x){ return d.vals.indexOf(x)>=0; }); if(v.length) UT.f[d.i]=v.length>1?v:v[0]; });
+  let lost=0; Object.keys(st.f||{}).forEach(function(k){ const d=UT.T.dims.find(function(x){ return x.key===k; }); if(!d){ lost=1; return; } const v=[].concat(st.f[k]).map(function(x){ return d.vals.indexOf(x)>=0?x:[UT_ST[_utWord(x)],UT_SEX[_utWord(x)],_utGoal(String(x))].find(function(y){ return y&&d.vals.indexOf(y)>=0; }); }).filter(function(x,i,a){ return x!=null&&a.indexOf(x)===i; }); if(v.length<[].concat(st.f[k]).length) lost=1; if(v.length) UT.f[d.i]=v.length>1?v:v[0]; });
+  if(lost) toast('Фильтр из сохранённого отчёта больше не подходит к таблице и снят. Проверьте цифры.');
 }
-function _utSaveBtn(){ const b=document.getElementById('ut-save'); if(!b) return; const sb=document.getElementById('ut-send'); if(sb) sb.hidden=!adsCanLoad()||!!UT.rep||!UT.T.metrics.length; const same=UT.id&&UT.saved===JSON.stringify(_utState()); b.hidden=!adsCanLoad()||!!UT.rep; b.disabled=!!UT.busy||!!same; b.textContent=UT.busy?'Сохраняю…':same?'Сохранено':UT.id?'Сохранить изменения':'Сохранить'; }
+function _utSaveBtn(){ const b=document.getElementById('ut-save'); if(!b) return; const sb=document.getElementById('ut-send'); if(sb) sb.hidden=!adsCanLoad()||!!UT.rep||!UT.T.metrics.length; if(sb){ const q=UT.T.ask.filter(function(x){ return !x.val; }).length; sb.classList.toggle('wait',!!q); sb.textContent=q?'Сначала ответьте: '+q+' '+_plural(q,'вопрос','вопроса','вопросов'):'Отправить клиенту'; } const same=UT.id&&UT.saved===JSON.stringify(_utState()); b.hidden=!adsCanLoad()||!!UT.rep; b.disabled=!!UT.busy||!!same; b.textContent=UT.busy?'Сохраняю…':same?'Сохранено':UT.id?'Сохранить изменения':'Сохранить'; }
 /* Таблицы в базе ещё нет — говорим прямо, а не «ошибка сети». */
 function _utNoTable(e){ return !!e&&(/^(42P01|PGRST205)$/.test(e.code||'')||/project_tables.*(does not exist|schema cache)/i.test(e.message||'')); }
 async function utSave(quiet){
