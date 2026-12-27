@@ -61,10 +61,53 @@ export function digestText(d) {
   return null;
 }
 
+/* ——— Сводки Нусайбы (миграция 20261228090000_kitten_briefs): план на день, кто чем занят, загрузка ——— */
+const SEC = { over: "Просрочено", urgent_important: "Срочно и важно", important: "Важно", urgent: "Срочно", neither: "Остальное на сегодня",
+  today: "На сегодня", soon: "Важно, срок скоро", stale: "Застряли" };
+const DIF = { hard: "сложная", medium: "средняя", easy: "простая" };
+const plural = (n, a, b, c) => { const x = Math.abs(n) % 100, y = x % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y > 1 && y < 5 ? b : c; };
+export const tasksN = (n) => n + " " + plural(n, "задача", "задачи", "задач");
+const num = (v) => (Number.isInteger(+v) && +v > 0 ? +v : 0);
+const who = (w) => (Array.isArray(w) && w.length ? w.slice(0, 3).map(esc).join(", ") + (w.length > 3 ? " и ещё " + (w.length - 3) : "") : "");
+function planLine(k, x) {
+  const t = tm(x.tm), date = k === "over" || k === "soon" ? fmtDay(x.d) + (t ? ", " + t : "") : "";
+  const tail = [esc(date), k === "stale" && num(x.days) ? num(x.days) + " дн." : "", DIF[x.df] || "", who(x.w)].filter(Boolean).join(", ");
+  return "•  " + (t && !date ? "<b>" + t + "</b>  " : "") + nm({ title: x.t, proj: x.p }) + (tail ? " — <i>" + tail + "</i>" : "");
+}
+function busyLine(p) {
+  const now = Array.isArray(p.now) ? p.now : [];
+  return "•  <b>" + esc(p.nm) + "</b>: " + (now.length ? now.map((x) => nm({ title: x.t, proj: x.p }) + (x.run ? " <i>(идёт таймер)</i>" : "")).join("; ")
+    : num(p.n) ? "в работе ничего, открыто " + tasksN(num(p.n)) : "открытых задач нет");
+}
+function loadLine(p) {
+  const n = num(p.n), d = [[p.hard, "сложных"], [p.mid, "средних"], [p.easy, "простых"], [p.none, "без сложности"]].filter((x) => num(x[0])).map((x) => x[1] + " " + num(x[0]));
+  return "•  <b>" + esc(p.nm) + "</b>: " + (n ? tasksN(n) + (d.length ? " <i>(" + d.join(", ") + ")</i>" : "") + (num(p.over) ? ", просрочено " + num(p.over) : "") : "свободен");
+}
+export function briefText(d) {
+  if (!d || typeof d !== "object") return null;
+  const day = fmtDay(d.day);
+  for (let cap = 12; cap >= 0; cap--) {
+    let head = "", parts = [];
+    if (d.kind === "plan") {
+      head = (d.who === "me" ? "План на " : "Задачи команды на ") + day;
+      parts = (Array.isArray(d.sec) ? d.sec : []).filter((s) => s && SEC[s.k]).map((s) => section(SEC[s.k], s.items, s.n, (x) => planLine(s.k, x), cap)).filter(Boolean);
+    } else if (d.kind === "busy" || d.kind === "load") {
+      const l = Array.isArray(d.people) ? d.people : [];
+      if (l.length) { head = (d.kind === "busy" ? "Кто чем занят, " : "Загрузка команды, ") + day; const c = Math.max(cap * 3, 1);
+        parts = ["<blockquote>" + l.slice(0, c).map(d.kind === "busy" ? busyLine : loadLine).join("\n") + (l.length > c ? "\n<i>…и ещё " + (l.length - c) + "</i>" : "") + "</blockquote>"]; }
+    }
+    if (!parts.length) return null;
+    const s = "<b>" + head + "</b>" + DIV + "\n" + parts.join("\n\n") + DIV + "<i>Пишет Нусайба. Время и состав — в кабинете: Нусайба → Сводки.</i>" + FOOT;
+    if (s.length <= TG_TEXT_LIMIT) return s;
+  }
+  return null;
+}
+
 /* «Скоро срок» личного дела больше не шлём (личной Планёрки нет с этапа 6г): сроки задач напоминает tg-cron. */
 export function buildText(d) {
   if (!d || typeof d !== "object") return null;
   if (d.kind === "digest") return digestText(d);
+  if (d.kind === "brief") return briefText(d.data);
   return null;
 }
 
@@ -73,6 +116,7 @@ export function buildText(d) {
 export function logCounts(d) {
   if (!d) return {};
   if (d.kind === "digest") return { overdue: +d.overdue_n || 0, today: +d.today_n || 0, myday: +d.myday_n || 0, stale: +d.stale_n || 0 };
+  if (d.kind === "brief") return { brief: String((d.data && d.data.kind) || ""), tasks: +(d.data && d.data.n) || 0 };
   return { items: 1 };
 }
 
@@ -88,7 +132,11 @@ export function logRow(it, res) {
   };
 }
 
-/* Повторять в следующий час — только то, что может пройти позже: сеть (status 0),
+/* Кого спросить в этот заход: сводки Нусайбы — каждые 5 минут, прежнюю утреннюю — раз в час, как раньше
+   (иначе её неудачи повторялись бы каждые 5 минут). */
+export const briefFns = (min) => min >= 5 && min < 10 ? ["kitten_briefs_claim", "planner_tg_claim"] : ["kitten_briefs_claim"];
+
+/* Повторять в следующий заход — только то, что может пройти позже: сеть (status 0),
    429 и 5xx. Закрытый чат (403: бот заблокирован), 400 — не повторяем: каждый час
    стучаться туда же бессмысленно. status -1 — отправлять было нечего. */
 export const retryable = (r) => !r.ok && (r.status === 0 || r.status === 429 || r.status >= 500);
