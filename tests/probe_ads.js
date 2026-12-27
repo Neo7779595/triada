@@ -173,7 +173,7 @@ const HEADS = {
       layout: pduiAll().map(x => x.k), vis: pjVisList().map(v => v[0]),
       code: typeof adsTabHTML === 'function' && typeof adsBuild === 'function' };
   });
-  ok('вкладки «Реклама» в панели нет', OFF.tabs.indexOf('ads') < 0 && OFF.tabs.length === 7, OFF.tabs);
+  ok('вкладки «Отчёты» в панели нет', OFF.tabs.indexOf('ads') < 0 && OFF.tabs.length === 7, OFF.tabs);
   ok('её нет и в редакторе раскладки', OFF.layout.indexOf('ads') < 0, OFF.layout);
   ok('её нет в списке того, что открывают клиенту', OFF.vis.indexOf('ads') < 0 && OFF.vis.length === 6, OFF.vis);
   ok('прямой переход на скрытый модуль возвращает на «Этапы»',
@@ -209,8 +209,8 @@ const HEADS = {
     return { err, empty, tiles, rowsN, chart,
       tabs: [...document.querySelectorAll('#pd-tabbar [data-k]')].map(x => x.dataset.k) };
   });
-  ok('вкладка «Реклама» есть и стоит перед SMM-отчётом',
-    H.tabs.indexOf('ads') > 0 && H.tabs.indexOf('ads') < H.tabs.indexOf('smm'), H.tabs);
+  ok('вкладка «Отчёты» есть и стоит между IG-отчётом и историей',
+    H.tabs.indexOf('ads') === H.tabs.indexOf('smm') + 1 && H.tabs.indexOf('history') === H.tabs.indexOf('ads') + 1, H.tabs);
   ok('без данных экран объясняет, что делать, а не показывает нули', H.empty === true, H.empty);
   ok('вкладка открывается без ошибок', H.err === null, H.err);
   ok('четыре плитки посчитаны из фактов', H.tiles.length === 4, H.tiles);

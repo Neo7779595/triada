@@ -7,7 +7,7 @@ const ST = { fish: 200, xp: 172, level: 5, look: { house: 'felt', food: 'dry', t
 (async () => {
   const b = await chromium.launch(), errs = [];
   const open = async (o = {}) => { const p = await (await b.newContext({ viewport: { width: o.w || 1440, height: 900 }, timezoneId: 'Asia/Tashkent' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-    await p.addInitScript(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 12000 ? 1200 : ms, ...a); });
+    await p.addInitScript(() => { window.KN_ON = true; const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 12000 ? 1200 : ms, ...a); });
     await p.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1000); await p.evaluate(setup, { projects: 3, tasks: 2, ops: 10 });
     await p.evaluate(S => { localStorage.clear(); window.__S = S; window.__rpc = []; window.__H = {}; window.__D = {}; window.__F = {}; window.__t = []; window.wait = ms => new Promise(r => setTimeout(r, ms)); window.toast = t => __t.push(t);
       SB.rpc = async (f, a) => { if (!/^kitten_/.test(f)) return { data: null, error: null }; const k = f + (a && a.p_kind ? ':' + a.p_kind : '') + (a && a.p_freq ? ':' + a.p_freq : ''); __rpc.push(k); if (__H[f]) return new Promise(() => {}); if (__F[f]) { await wait(30); return { data: null, error: { message: 'network' } }; }

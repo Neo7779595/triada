@@ -333,6 +333,10 @@ const SNAP = () => {
   const Z = await snap();
   ok('ни один значок в профиле не больше строки',
     Z.значки.every(w => w <= 72), Z.значки.filter(w => w > 72));
+  /* «Язык и тема» длиннее окна: последняя тема должна доезжать до видимой части, а не обрезаться */
+  for (const [w, h] of [[1400, 820], [1400, 620], [390, 740]]) { await page.setViewportSize({ width: w, height: h });
+    const S = await page.evaluate(async () => { pm3Go('ov'); await new Promise(r => setTimeout(r, 700)); pm3Go('th'); await new Promise(r => setTimeout(r, 1100)); const v = document.getElementById('pm3-view'), m = document.querySelector('#ov-pd2 .pm3-modal').getBoundingClientRect(); v.scrollTop = 99999; const l = [...document.querySelectorAll('#ov-pd2 .th-opt')].pop().getBoundingClientRect(); return { низ: Math.round(l.bottom), окно: Math.round(m.bottom), лента: Math.round(v.getBoundingClientRect().bottom) }; });
+    ok('«Язык и тема» прокручивается до последней темы, ' + w + '×' + h, S.низ <= S.окно && S.лента <= S.окно + 1, S); }
   /* Проверка «значок не раздувается» для панели «Шапка проекта» переехала
      в probe_pdui: там эта панель и живёт, и там же её разметка. Дублировать
      её здесь значило бы ронять пробу профиля каждый раз, когда переставляют
