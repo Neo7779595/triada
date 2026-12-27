@@ -91749,9 +91749,10 @@ async function visit2(n){panel(null);if(cur!==n.m){agNav(n.m);cur=n.m}const id=n
 let hush=0,autoT=0;
 const auto=()=>{clearTimeout(autoT);if(!on||!den||den.offsetParent===null)return;
  const v=visit,try1=k=>{autoT=setTimeout(()=>{const f=freq();if(!on||v!==visit||P.on||f==='off'||f==='hid')return;if(busy()||engaged()||Date.now()<hush||peekNow||joyOn||JQ.length||kit.classList.contains('away')){if(k<8)try1(k+1);return}
-  const nb=shown()&&window.KN&&KN.fresh();if(nb){KN.told(nb.id);start('home');setTimeout(()=>say1(nb.say,btns([['Открыть',()=>KN.open('',nb.id)]]),25000),60);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},26000);return}
-  /* сводка из базы заменяет прежнюю; нет ответа базы — коротко рассказывает сама */
-  scan(cur);if(shown()&&cur==='planner'&&f!=='low'&&!mem.seen['sum']&&!(window.KN&&KN.ready())){mem.seen['sum']=1;memSave();skill(4);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},14000);return}
+  const nb=shown()&&window.KN&&KN.fresh();if(nb){KN.told(nb.id);mem.seen['sum']=1;memSave();start('home');setTimeout(()=>say1(nb.say,btns([['Открыть',()=>KN.open('',nb.id)]]),25000),60);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},26000);return}
+  /* сводка вышла только что — говорит её; вышла давно — рассказывает, как обстоят дела сейчас: утренние цифры вечером только путают */
+  if(shown()&&cur==='planner'&&!mem.seen['sum']&&window.KN&&KN.pending()&&k<4){try1(k+1);return}
+  scan(cur);if(shown()&&cur==='planner'&&f!=='low'&&!mem.seen['sum']){mem.seen['sum']=1;memSave();skill(4);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},14000);return}
   const L=(CACHE[cur]||[]).filter(x=>!mem.seen[x.id]&&!mem.off[offK(x.id)]&&(f!=='low'||x.u));let n=L.find(x=>seenOn(x.host()));if(!n&&k>=2&&L[0]&&shown())n=Object.assign({},L[0],{host:()=>null});if(n){mem.seen[n.id]=1;memSave();start('news',n)}else if(k<3)try1(k+1)},k?2500:1400)};try1(0)};
 
 // ── за что рыбка, а за что нет: начисляет база, здесь — только объяснение теми же правилами ──
@@ -92037,13 +92038,13 @@ async function open(id,rid){if(!W()||el)return;busy=0;back=document.activeElemen
  document.body.append(el);el.addEventListener('click',act);el.addEventListener('change',change);el.addEventListener('keydown',key);el.querySelector('.kn-w').focus({preventScroll:true});
  pv=null;if(D){pick(id||(D.list[0]||{}).id);run=rid||'';paint()}else put('.kn-f','<div class="kn-e">Загружаю сводки…</div>');const g=await load();if(!el)return;if(g){const keep=F&&sel;if(!keep)pick(id||(D.list[0]||{}).id);if(rid)run=rid}paint();if(rid)seen(rid)}
 const seen=id=>{const x=D&&D.runs.find(q=>q.id===id);if(x&&!x.seen){x.seen=true;rpc('kitten_brief_seen',{p_ids:[id]})}};
-/* новая сводка за сегодня, ещё не показанная: её Нусайба скажет сама */
-const fresh=()=>{if(!W()||!D||me()!==uid||el)return null;const x=D.runs.find(q=>!q.seen&&!told[q.id]&&tz(q.at).slice(0,10)===today());return x?{id:x.id,say:head(x.data)+(Date.now()-new Date(x.at)>18e5?`<br>Данные на ${tz(x.at).slice(11,16)}.`:'')}:null};
+/* новая сводка, ещё не показанная: её Нусайба скажет сама. Старше часа — только в списке: цифры уже не те */
+const fresh=()=>{if(!W()||!D||me()!==uid||el)return null;const x=D.runs.find(q=>!q.seen&&!told[q.id]&&Date.now()-new Date(q.at)<36e5);return x?{id:x.id,say:head(x.data)+(Date.now()-new Date(x.at)>6e5?`<br>Собрана в ${tz(x.at).slice(11,16)}.`:'')}:null};
 const poll=()=>{if(document.hidden||!W()||!window.KT||!KT.state().on)return;if(me()===uid&&Date.now()-at<28e4)return;wake()};
 setInterval(poll,20000);
 /* вкладку вернули, а сводок ещё нет — не ждём следующей проверки */
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me()&&me()===uid&&!D&&!no&&window.KT&&KT.state().on)wake()});
-window.KN={open,load,wake,close,fresh,told:id=>{told[id]=1;seen(id)},ready:()=>!!D&&me()===uid&&W(),card:()=>{if(!W()||no&&me()===uid)return'';const ok=D&&me()===uid,b=(ok?D.list:[]).filter(x=>x.on),f=b[0];return`<button type="button" class="kt-kn" data-kn="1"><span><b>Мои сводки</b><small>${!ok?(ng?'Не загрузились. Нажмите, чтобы повторить':'Загружаются…'):f?KIND[f.kind][0]+': '+when(f).toLowerCase()+(b.length>1?' и ещё '+(b.length-1):''):'Выберите, о чём и когда писать'}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}};
+window.KN={open,load,wake,close,fresh,told:id=>{told[id]=1;seen(id)},ready:()=>!!D&&me()===uid&&W(),pending:()=>W()&&!!lp&&!D,card:()=>{if(!W()||no&&me()===uid)return'';const ok=D&&me()===uid,b=(ok?D.list:[]).filter(x=>x.on),f=b[0];return`<button type="button" class="kt-kn" data-kn="1"><span><b>Мои сводки</b><small>${!ok?(ng?'Не загрузились. Нажмите, чтобы повторить':'Загружаются…'):f?KIND[f.kind][0]+': '+when(f).toLowerCase()+(b.length>1?' и ещё '+(b.length-1):''):'Выберите, о чём и когда писать'}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`}};
 })();
 /* ═══ конец окна Нусайбы ═══ */
 </script>
