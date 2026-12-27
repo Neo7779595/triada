@@ -28,8 +28,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     }
     window.__t = t; utOpen(); await utFile(new File([t], 'DTR-Кампании-1-дек-2026-26-дек-2026.csv')); await wait(300);
     const tile = () => A('.ut-tile'), metric = h => utSet('m', UT.T.metrics.findIndex(c => c.h === h)), rows = rx => { const c = [...document.querySelectorAll('.utd-c .ut-card')].find(c => rx.test(c.querySelector('h4').textContent)); return c ? A('.ut-br', c) : []; };
-    o.ask = UT.T.ask.length; o.tiles = tile(); o.p = A('#ut-b .ut-p').join(' '); o.names = UT.T.metrics.map(c => c.h); o.note = UT.T.notes.map(n => n.b).join(' '); o.fl = A('.utd-o')[0]; o.flN = document.querySelectorAll('.utd-o b').length;
-    o.ads = rows(/по объявлениям/); o.top = sp(($('.utd-main') || {}).innerText || ''); o.hi = document.querySelectorAll('.utd-main .hi').length; metric('Переписки'); await wait(60); o.top2 = sp($('.utd-main').innerText); o.p2 = A('#ut-b .ut-p').join(' ');
+    o.ask = UT.T.ask.length; o.tiles = tile(); o.kpa = A('.ut-kp'); o.h2 = A('.utd-top h2')[0]; const talk = () => A('#ut-b .ut-p').concat([...document.querySelectorAll('.utd-say')].map(e => e.getAttribute('aria-label')), A('.utd-say p')).join(' ').replace(/[\u00a0\u202f]/g, ' '); o.p = talk(); o.fact = A('.utd-say strong').join('|'); o.names = UT.T.metrics.map(c => c.h); o.note = UT.T.notes.map(n => n.b).join(' '); o.fl = A('.utd-o')[0]; o.flN = document.querySelectorAll('.utd-o b').length;
+    o.ads = rows(/по объявлениям/); o.top = sp(($('.utd-main') || {}).innerText || ''); o.hi = document.querySelectorAll('.utd-main .hi').length; metric('Переписки'); await wait(60); o.top2 = sp($('.utd-main').innerText); o.p2 = talk();
     metric('Переходы'); await wait(60); o.blog = tile().find(x => /^Переходы/.test(x)); metric('Цена перехода'); await wait(60); o.blogP = tile().find(x => /^Цена перехода/.test(x)); const C = _utCardCalc(UT.T, 'x').a, cd = h => (C.find(c => c.h === h) || {}).d; o.card = [cd('Покупки'), cd('Переходы'), cd('Расход')];
     /* под фильтром «Блог» период отчёта — его четырнадцать дней: 7 к 7, сравнивать честно */
     metric('Переходы'); utFilter(UT.T.dims.find(d => /^кампани/i.test(d.h)).i, 'Блог'); await wait(60); o.only = tile().find(x => /^Переходы/.test(x)); utReset(); await wait(60);
@@ -52,7 +52,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   });
   const T = R.tiles || [];
   ok('вопросов нет, цели разобраны', R.ask === 0, R.ask);
-  ok('первые плитки: результаты с ценой, расход 956 и ROAS 3,52', T.map(x => x.replace(/ (Шла|[↑↓]).*| [\d].*/, '')).join('|') === 'Покупки|Цена покупки|Заявки|Цена заявки|Переписки|Цена переписки|Расход|ROAS' && /956 USD/.test(T[6]) && /3,52/.test(T[7]), T);
+  ok('первые плитки: результаты с ценой, расход 956 и ROAS 3,52', T.map(x => x.replace(/ (Шла|[↑↓]).*| [\d].*/, '')).join('|') === 'Покупки|Цена покупки|ROAS|Заявки|Цена заявки|Переписки|Цена переписки|Расход' && /956 USD/.test(T[7]) && /3,52/.test(T[2]) && R.kpa.length === 4 && /ROAS/.test(R.kpa[0]) && /^Расход.*Из них на покупки 630 USD$/.test(R.kpa[3]), [T, R.kpa]);
+  ok('вывод сверху: сколько, почём, окупаемость; факты роста крупно', R.h2 === 'Покупки: 74 по цене 8,51 USD, ROAS 3,52' && R.fact === '+31 %|+42 %|+8 %', [R.h2, R.fact]);
   ok('половины 14–26 к 1–13: покупки ↑ 31 %, цена ↑ 8 %', /↑ 31 % 74/.test(T[0]) && /↑ 8 % 8,51 USD/.test(T[1]) && /14–26 дек к 1–13 дек/.test(R.p), [T, R.p]);
   ok('кампания шла не весь период — вместо процента её дни', /Шла 1–14 дек 420/.test(R.blog) && /Шла 1–14 дек/.test(R.blogP) && !/%/.test(R.blog), [R.blog, R.blogP]);
   ok('под фильтром одной кампании сравниваются её дни', /0 % 420/.test(R.only), R.only);
@@ -99,7 +100,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     t = H + '\n'; for (let i = 0; i < 56; i++) { const d = new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10); t += [d, 'Каталог', 'Кухня', 5, 100, 5, 2, S].join(';') + '\n' + [d, 'Осень', 'Анкета', 3, 100, 5, 3, L].join(';') + '\n'; if (i >= 28) t += [d, 'Осень', 'Шкаф', 9, 100, 5, 3, S].join(';') + '\n'; }
     await load(t, 'DTR-Кампании-1-нояб-2026-26-дек-2026.csv'); UT.mems = {}; utRep(); o.t1 = $('#utp-t').value; await utRepSend(); utSet('p', '2026-11'); utRep(); o.t2 = $('#utp-t').value; UT.rep.title = 'Моё'; await utRepSend(); utSet('p', ''); utRep(); o.t3 = $('#utp-t').value; utRepOff();
     /* «Осень» шла и раньше, только с другой целью: новой её не называем */
-    utSet('m', 0); await wait(50); o.why = A('#ut-b .ut-p').join(' ');
+    utSet('m', 0); await wait(50); o.why = A('#ut-b .ut-p').concat([...document.querySelectorAll('.utd-say')].map(e => sp(e.getAttribute('aria-label'))), A('.utd-say p')).join(' ');
     /* в файле своя цена: она по всем покупкам, и формула, и имя об этом говорят. Цель: 5 USD, файл: 260/52 + заявки */
     t = H + ';Покупки;Цена за покупку (USD)\n'; for (let i = 1; i <= 26; i++) t += ['2026-12-' + z(i), 'Каталог', 'Кухня', 10, 100, 5, 2, S, 2, 5].join(';') + '\n' + ['2026-12-' + z(i), 'Заявки', 'Анкета', 6, 100, 5, 3, L, 1, 6].join(';') + '\n';
     await load(t); o.f = UT.T.metrics.filter(c => c.agg === 'ratio' && /окупк/.test(c.h)).map(c => c.h + ': ' + _utHow(c)); UT.mems = {}; utRep(); UT.T.metrics.forEach(c => { UT.rep.m[c.key] = c.h === 'Покупки' || c.h === 'Расход' || /^Цена за покупку/.test(c.h); }); UTR.m = 0; utRepView(); o.h = A('.ur-top h2')[0]; utRepOff();
