@@ -76,7 +76,7 @@ function planLine(k, x) {
 }
 function busyLine(p) {
   const now = Array.isArray(p.now) ? p.now : [];
-  return "•  <b>" + esc(p.nm) + "</b>: " + (now.length ? now.map((x) => nm({ title: x.t, proj: x.p }) + (x.run ? " <i>(идёт таймер)</i>" : "")).join("; ")
+  return "•  <b>" + esc(p.nm) + "</b>: " + (now.length ? now.map((x) => nm({ title: x.t, proj: x.p }) + (x.run ? " <i>(идёт таймер)</i>" : "")).join("; ") + (num(p.act) > now.length ? " и ещё " + (num(p.act) - now.length) : "")
     : num(p.n) ? "в работе ничего, открыто " + tasksN(num(p.n)) : "открытых задач нет");
 }
 function loadLine(p) {

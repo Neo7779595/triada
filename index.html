@@ -17390,6 +17390,8 @@ html[data-theme="light"] .kt-tabs::before{background:var(--bg-1);box-shadow:var(
 @media(max-width:640px){.kt-pan{top:0;right:0;bottom:0;width:100%;max-width:100%;border-radius:0;border:0}.kt-hd{gap:10px;padding-top:calc(14px + env(safe-area-inset-top,0px))}.kt-hd .av,.kt-hd .av svg{width:46px;height:46px}.kt-hd .fi{padding:0 9px;height:38px}.kt-ha{padding:2px;gap:0}.kt-sub span{display:none}.kt-care button{flex-direction:column;gap:4px;padding:8px 4px;text-align:center}.kt-care small{justify-content:center}}
 body:has(.kt-pan.on) #m-tabbar{display:none!important}
 @media(max-width:768px){.kt-den{display:none}#app-ag .topbar2:has(>.kt-den:not([hidden]))>.flex1{display:block}#kt-mbtn{position:relative}#kt-mbtn .kt-face{width:28px;height:28px}#kt-mbtn .kt-face svg{width:28px!important;height:28px!important}#kt-mbtn .kt-n{position:absolute;top:-4px;right:-4px}}
+.kt-pan:not(.on) *{animation:none!important}
+@media(min-width:769px) and (max-width:960px){#app-ag .topbar2:has(#kt-btn) .tb-search kbd{display:none}#app-ag .topbar2:has(#kt-btn) .u-chip{flex:0 1 auto;min-width:60px;overflow:hidden}#app-ag .topbar2:has(#kt-btn){gap:7px;padding-right:12px}}
 html.fx-lite .kt *,html.fx-lite .kt-pan,html.fx-lite .kt-pan *,html.fx-lite .kt-scrim,html.fx-lite .kt-tabs::before{animation:none!important;transition:none!important}
 html.fx-lite .kt-pan{background:var(--bg-1);backdrop-filter:none;-webkit-backdrop-filter:none}html.fx-lite .kt-scrim{backdrop-filter:none;-webkit-backdrop-filter:none}
 @media(prefers-reduced-motion:reduce){.kt *,.kt-pan,.kt-pan *,.kt-scrim,.kt-tabs::before{animation:none!important;transition:none!important}}
@@ -91533,16 +91535,21 @@ const MK='kt:'; let mem={day:'',seen:{},off:{}};
 const memLoad=()=>{try{mem=JSON.parse(localStorage.getItem(MK+uid0))||{}}catch(_){mem={}}if(mem.day!==day())mem={day:day(),lv:mem.lv,since:mem.since,freq:mem.freq,seen:{},off:{}};LF=FREQ[mem.freq]?mem.freq:'mid'};
 const memSave=()=>{try{localStorage.setItem(MK+uid0,JSON.stringify(mem))}catch(_){}};
 const ERR={kitten_poor:'Не хватает рыбок',kitten_level:'Этот товар открывается с уровнем',kitten_not_yet:'Ещё не всё сделано'};
-async function rpc(fn,args,fail){if(!window.SB||!SB.rpc)return null;try{const r=await SB.rpc(fn,args||{});if(r.error)throw r.error;return r.data&&typeof r.data==='object'&&'fish'in r.data?r.data:null}
- catch(e){if(fail)fail();const m=String((e&&e.message)||''),k=Object.keys(ERR).find(x=>m.indexOf(x)>=0);if(k&&typeof toast==='function')toast(ERR[k]);return null}}
-const take=(r,u)=>{if(r&&u===uid0){S=r;paint()}return r};
-const act2=(k,ref)=>S&&!mute?rpc('kitten_act',ref?{p_kind:k,p_ref:ref}:{p_kind:k}).then((u=>r=>take(r,u))(uid0)):Promise.resolve();
+/* ответа нет 12 с — считаем, что не вышло: зависший запрос не должен навсегда гасить кнопки. say — сказать человеку, если действие его */
+const lim=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),12000))]),say='say';let rqN=0,okN=0,syT=0;
+async function rpc(fn,args,fail){if(!window.SB||!SB.rpc)return null;const n=++rqN;try{const r=await lim(SB.rpc(fn,args||{}));if(r.error)throw r.error;const d=r.data&&typeof r.data==='object'&&'fish'in r.data?r.data:null;if(d)d.$n=n;return d}
+ catch(e){if(fail&&fail!==say)fail();const m=String((e&&e.message)||''),k=Object.keys(ERR).find(x=>m.indexOf(x)>=0);if((k||fail===say)&&typeof toast==='function')toast(k?ERR[k]:'Не получилось. Проверьте интернет и попробуйте ещё раз.');if(!k&&fail===say){clearTimeout(syT);syT=setTimeout(()=>{if(on)home()},1500)}return null}}
+/* ответы приходят не по порядку: старый поверх нового не кладём, а спрашиваем, как на самом деле */
+const take=(r,u)=>{if(r&&u===uid0){if(r.$n<okN){clearTimeout(syT);syT=setTimeout(()=>{if(on)home()},800);return r}okN=r.$n||okN;S=r;paint()}return r};
+const act2=(k,ref,f)=>S&&!mute?rpc('kitten_act',ref?{p_kind:k,p_ref:ref}:{p_kind:k},f).then((u=>r=>take(r,u))(uid0)):Promise.resolve();
 /* вход ещё не завершился или пропала сеть — спросим ещё: без ответа базы нет ни рыбок, ни маркета, ни заданий */
 let reT=0,reN=0,noS=false;const again=u=>{if(S)return;noS=true;clearTimeout(reT);reT=setTimeout(()=>{if(on&&!S&&u===uid0&&!document.hidden)home()},[2,5,15,30,60][Math.min(reN++,4)]*1000);paintPanel()};
 /* пока первый ответ в пути, второй раз не спрашиваем; пустой ответ без ошибки — отказ по делу, его не повторяем */
 let homeAt=0,homeP=null;const home=()=>{if(!S&&homeP&&homeP.u===uid0&&Date.now()-homeAt<15000)return homeP.q;const p={u:uid0};homeP=p;p.q=homeAsk().finally(()=>{if(homeP===p)homeP=null});return p.q};
+/* о рыбках — когда договорила новость: поверх её кнопок не лезем */
+const fishSay=(n,k)=>{k=k||0;if(!on||!den)return;if(peekNow||talking()||engaged()){if(k<90)setTimeout(()=>fishSay(n,k+1),1000);return}hush=Date.now()+8000;say1(`<b>+${pl(n,'рыбка','рыбки','рыбок')}</b> за сделанные задачи`)};
 const homeAsk=async()=>{const u=uid0;let bad=false;homeAt=Date.now();const r=await rpc('kitten_home',null,()=>{bad=true});if(u!==uid0||!on)return null;if(!r){if(bad)again(u);else if(noS){noS=false;paintPanel()}return null}clearTimeout(reT);noS=false;reN=0;const was=mem.lv;take(r,u);mem.lv=r.level;memSave();if(!mem.since&&SB.from)try{const q=await SB.from('kitten_pets').select('since').eq('user_id',u).limit(1);if(u===uid0&&q&&q.data&&q.data[0]){mem.since=q.data[0].since;memSave();paintPanel()}}catch(_){}
- if(r.got>0)hush=Date.now()+8000;if(r.got>0)say1(`<b>+${pl(r.got,'рыбка','рыбки','рыбок')}</b> за сделанные задачи`);if(was&&r.level>was){growQ=1;growGo()}paid();return r};
+ if(r.got>0)fishSay(r.got);if(was&&r.level>was){growQ=1;growGo()}paid();return r};
 
 // ── шапка ──
 let den,kit,bowl,toyE,dot,front,rig,X=0,Y=0,to=null,fly=null,swing=0,las=0,dotX=0,raf=0,was=0,mx=-1,my=-1;const T={x:0,vx:0,ret:true,r:0,kind:'roll',on:0};
@@ -91558,7 +91565,7 @@ function mount(){const bar=Q('#app-ag .topbar2'),fl=bar&&Q('.flex1',bar);if(!bar
 const mob=()=>{const h=Q('#m-head .m-head-r');if(!den||!h||G('kt-mbtn'))return;const b=wrap('m-head-bell kt-btn','<i class="kt-face"></i><span class="kt-n"></span>','button');b.type='button';b.id='kt-mbtn';b.onclick=()=>panel(P.on?null:smart());h.prepend(b)};
 const BTN=()=>[G('kt-btn'),G('kt-mbtn')].filter(Boolean);
 function unmount(){stop();panel(null);cancelAnimationFrame(raf);raf=0;[G('kt-den'),G('kt-btn'),G('kt-mbtn'),G('kt-pan'),G('kt-scrim')].forEach(e=>e&&e.remove());den=kit=front=rig=null;P.el=P.sc=null;P.last=P.mod='';P.cog=false}
-const fit=()=>{if(!den)return;const w=W();den.classList.toggle('sm',w<300);den.classList.toggle('xs',w<130);bowl.style.transform=`translateX(${bowlX()}px)`;if(!to&&!fly&&kit.dataset.v==='front')X=restX();if(!T.on)T.x=toyX();const d=Q('.kt-deco',den);d.style.left=Math.min(W()*.56,320)+'px';place()};
+const fit=()=>{if(!den)return;const w=W();den.classList.toggle('sm',w<300);den.classList.toggle('xs',w<130);bowl.style.transform=`translateX(${bowlX()}px)`;if(!to&&!fly&&kit.dataset.v==='front')X=restX();if(!T.on)T.x=toyX();const d=Q('.kt-deco',den);d.style.left=Math.min(W()*.56,320)+'px';place();wake()};
 function paint(){if(!den)return;document.querySelectorAll('.kt:not(.pic):not(.fix)').forEach(e=>e.dataset.coat=use('coat'));den.hidden=freq()==='hid';den.style.display=freq()==='hid'?'none':'';
  for(const[k,e]of[['house',Q('.kt-house',den)],['food',bowl],['toy',toyE]]){const it=find(k,use(k));if(e.dataset.i!==it[0]){e.dataset.i=it[0];e.innerHTML=it[3]}}T.kind=find('toy',use('toy'))[5];dress(front,use('wear'));dress(rig.svg,use('wear'));
  const d=Q('.kt-deco',den),g=S&&S.goal&&S.goal.n>=S.goal.target;d.hidden=!g;if(g&&!d.firstChild)d.innerHTML=winter()?TREE:POT;
@@ -91610,7 +91617,7 @@ const act={
  async leave(ok,v){while(menu()&&ok())await wait(400);if(!ok())return;if(kit&&kit.classList.contains('away'))return;await walk(0,v||130);if(!ok()||!kit)return;kit.classList.add('away');await wait(200)},
  async back(ok){if(!ok())return;clear();X=0;await act.home(ok)},
  async nap(ok,lane){await act.leave(ok);if(!ok()||!lane.isConnected)return act.back(ok);const n=wrap('kt-nap',cat('sleep'),'button');n.type='button';n.setAttribute('aria-label','Разбудить Нусайбу');n.onclick=()=>start('back');lane.append(n);const col=lane.closest('.op-lane');napNow={n,q:col?col.getAttribute('ondrop'):''};for(let i=0;i<400&&ok()&&n.isConnected;i++){fx(n,'z',2,'z');await wait(2600)}napNow=null;if(ok())await act.back(ok)},
- async grow(ok){view('front');pose('happy');kit.classList.add('jump');const n=level();say1(`<b>Новый уровень ${n}: ${SK[n-1][0]}</b><br>${Object.values(shop).some(l=>l.some(i=>i[2]>0&&(i[4]||1)===n))?'В Маркете открылись новые вещи.':'Так держать!'}`);await wait(1100);if(kit)kit.classList.remove('jump');await wait(3600);if(ok())await act.home(ok)},
+ async grow(ok){view('front');pose('happy');kit.classList.add('jump');const n=level();say1(`<b>Новый уровень: ${n}</b><br>${Object.values(shop).some(l=>l.some(i=>i[2]>0&&(i[4]||1)===n))?'В Маркете открылись новые вещи.':'Так держать!'}`);await wait(1100);if(kit)kit.classList.remove('jump');await wait(3600);if(ok())await act.home(ok)},
  /* n.full — порадовалась до конца; не вышло (карточку понесли, раздел сменили) — joyGo повторит */
  async joy(ok,n){joyOn++;try{if(n.host()){await act.leave(ok,240);if(!ok())return;if(n.host()){await peek(ok,n,1);return}if(n.pk)return act.back(ok);kit.classList.remove('away');X=restX()}
   if(n.pk)return;
@@ -91626,7 +91633,7 @@ const CALM={home:1,back:1,sleep:1,nap:1,feed0:1,play0:1},engaged=()=>!!doing&&!C
 /* карточку несут — на Планёрке или на доске проекта: выглядывать нельзя, доска съехала бы под рукой */
 const carrying=()=>{try{if(OP.drag)return true}catch(_){}return !!Q('.pk-card.dragging')};
 /* видно ли место: карточка проекта — пока открыта его доска и над ней нет окон, остальное — пока не открыто ни одно окно */
-const inView=pk=>![...document.querySelectorAll('.ov.on')].some(e=>!(pk&&e.id==='ov-proj'))&&(!pk||pkOn());
+const inView=pk=>![...document.querySelectorAll('.ov.on,#kn,.hk-ov.on')].some(e=>!(pk&&e.id==='ov-proj'))&&(!pk||pkOn());
 /* новый уровень — когда освободилась и шапку видно */
 const growGo=()=>{if(growQ&&!engaged()&&!joyOn&&!JQ.length&&!peekNow&&!document.hidden&&shown()&&inView()){growQ=0;start('grow')}};
 const stop=()=>{run++;doing='';growQ=0;napNow=talkNow=null;clear()};
@@ -91661,7 +91668,7 @@ const keep=()=>{keepNap();const k=peekNow;if(!k||k.p.w.isConnected&&k.p.h.isConn
 /* человек занят: печатает, тянет карточку, открыл окно — не лезем */
 const menu=()=>[...document.querySelectorAll('.dd.open,.dd-menu.dd-portal,.cdd.open,.dp-pop,.op-pop,.op-cm')].some(e=>e.getClientRects().length);
 const busy=soft=>{const a=document.activeElement;if(!soft&&menu())return true;if(document.hidden)return true;if(a&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))&&!(soft&&!typed()))return true;
- try{if(OP.drag||OP.qp)return true}catch(_){}return !!Q('.ov.on,.kpi3-scrim,.ntf-panel.on,.smm-mov,#ov-cpdoc.on')||P.on};
+ try{if(OP.drag||OP.qp)return true}catch(_){}return !!Q('.ov.on,.kpi3-scrim,.ntf-panel.on,.smm-mov,#ov-cpdoc.on,#kn,.hk-ov.on')||P.on};
 let typeAt=0;const typed=()=>Date.now()-typeAt<4000;
 
 // ── новости: что случилось, где это на экране и куда ведёт. Данные — те, что кабинет уже загрузил по правам человека ──
@@ -91683,26 +91690,33 @@ const FIND={
   return o.sort((a,b)=>b.u-a.u||b.own-a.own||(a.due<b.due?-1:1))},
  projects(){const o=[];agVisibleProjects().filter(p=>!agIsArchivedProject(p)).forEach(p=>{const i=PROJECTS.indexOf(p);if(i<0)return;const mk=(k,say)=>o.push({id:k+':'+p.id,u:0,name:cut(p.name),pid:p.id,top:1,cnt:p._overdueStages==null?1/0:(p._overdueStages+(p._overdueTasks||0))||1,say,btn:'Открыть проект',go:()=>openProject(PROJECTS.indexOf(p)),host:host(`.pjh[onclick="openProject(${PROJECTS.indexOf(p)})"]`)});
    if(p._overdue)mk('pover','В проекте есть просроченный срок. Посмотрим?');else if(p._lastActDays!=null&&p._lastActDays>=7)mk('pstale',`Проект стоит без движения ${pl(p._lastActDays,'день','дня','дней')}.`)});return o},
- deadlines(){const dlSay=(d,td)=>{const w=d.type==='task'?'Задача':'Этап',n=Math.round((new Date(td)-new Date(String(d.due).slice(0,10)))/D1);return d.bucket==='today'?w+': срок сегодня':w+(d.type==='task'?' просрочена':' просрочен')+(n>0?' на '+pl(n,'день','дня','дней'):'')};const u=String(me().id),mine=d=>String(d.assignee||'')===u,td=day();return dlSyncBuckets().filter(d=>d&&d.status!=='done'&&d.pid&&(d.bucket==='overdue'||d.bucket==='today')&&(mine(d)||(d.type==='stage'&&(mgr()||!!me().is_pm))))
+ deadlines(){const dlSay=(d,td)=>{const w=d.type==='task'?'Задача':'Этап',n=Math.round((new Date(td)-new Date(String(d.due).slice(0,10)))/D1);return d.bucket==='today'?w+': срок сегодня':w+(d.type==='task'?' просрочена':' просрочен')+(n>0?' на '+pl(n,'день','дня','дней'):'')};const u=String(me().id),mine=d=>String(d.assignee||'')===u,td=day();const live1=d=>{if(d.type==='task'){const t=typeof OP!=='undefined'&&OP.loaded&&OP.tasks.find(x=>String(x.id)===String(d._id));if(!t)return d;const k=opDueKey(t);return k==='over'||k==='today'?Object.assign({},d,{bucket:k==='over'?'overdue':'today',due:t.due_date,status:t.status}):null}
+   const p=d.bucket==='overdue'&&PROJECTS.find(x=>String(x.id)===String(d.pid));return p&&p._overdueStages===0?null:d};   /* список «Дедлайнов» обновляется, только пока он открыт: закрытое и перенесённое в Планёрке берём оттуда */
+  return dlSyncBuckets().map(d=>d&&live1(d)).filter(d=>d&&d.status!=='done'&&d.pid&&(d.bucket==='overdue'||d.bucket==='today')&&(mine(d)||(d.type==='stage'&&(mgr()||!!me().is_pm))))
    .sort((a,b)=>(a.due<b.due?-1:1)).map(d=>({id:'dl:'+d._id,u:1,name:cut(d.stage)+', '+cut(d.project,30),pid:d.pid,late:d.bucket==='overdue',tt:cut(d.stage),sh:dlSay(d,td),say:d.bucket==='today'?`${d.type==='task'?'Задача':'Этап'} «${esc(cut(d.stage))}»: срок сегодня.`:`${d.type==='task'?'Задача просрочена':'Этап просрочен'}: «${esc(cut(d.stage))}». Перенести срок или закрыть?`,btn:d.type==='task'?'Открыть задачу':'Открыть этап',go:()=>dlGoto(d.pid,d.type,d._id),host:has('.dlx',d._id),acc:'clock'}))},
  calendar(){const u=String(me().id),n=Date.now(),o=[],L=(window.BOOKINGS||[]).filter(b=>b.status!=='cancelled'&&b.status!=='done'&&!b.allDay&&b.endsAt>n&&b.startsAt<n+8*D1),who=b=>(b.members||[]).map(m=>String(m.id)),/* в видах «Команда» и «Месяц» бронь — узкая полоска: там говорит из шапки */
  h=b=>()=>{const e=has('button',b.id)();return e&&!e.closest('.sav-cell-track')&&!e.matches('.sav-blk,.sched-mev')?e:null},tm=t=>new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
   L.filter(b=>who(b).includes(u)&&b.startsAt>n&&b.startsAt-n<=60*6e4).forEach(b=>o.push({id:'soon:'+b.id,u:1,name:cut(b.title),say:`Через ${pl(Math.max(1,Math.round((b.startsAt-n)/6e4)),'минуту','минуты','минут')}: ${esc(cut(b.title))}.`,btn:'Открыть бронь',go:()=>schOpen(b.id),host:h(b),mode:'un',acc:'clock'}));
-  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.startsAt>=b.endsAt||b.startsAt>=a.endsAt)continue;const x=(a.members||[]).find(m=>who(b).includes(String(m.id)));if(!x||!(mgr()||String(x.id)===u||String(b.createdBy)===u||String(a.createdBy)===u))continue;const w=[a.id,b.id].sort().join('+');
-   o.push({id:'clash:'+w.slice(0,73),u:1,name:cut(b.title),say:`${esc(cut(x.name,30))}: две брони сразу в ${tm(Math.max(a.startsAt,b.startsAt))}.`,btn:'Открыть бронь',go:()=>schOpen(b.id),host:h(b),mode:'un',acc:'clock'})}return o},
+  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.startsAt>=b.endsAt||b.startsAt>=a.endsAt)continue;const xs=(a.members||[]).filter(m=>who(b).includes(String(m.id))&&(mgr()||String(m.id)===u||String(b.createdBy)===u||String(a.createdBy)===u));if(!xs.length)continue;const at=new Date(Math.max(a.startsAt,b.startsAt)),dd=Math.round((new Date(at).setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/D1);const w=[a.id,b.id].sort().join('+');
+   o.push({id:'clash:'+w.slice(0,73),u:dd<2?1:0,name:cut(a.title,30)+' и '+cut(b.title,30),say:`${xs.slice(0,3).map(x=>esc(cut(x.name,30))).join(', ')}${xs.length>3?' и ещё '+(xs.length-3):''}: две брони сразу, ${dd<=0?'сегодня':dd===1?'завтра':at.toLocaleDateString('ru',{day:'numeric',month:'long'})} в ${tm(at)}.`,btn:'Открыть бронь',go:()=>schOpen(b.id),host:h(b),mode:'un',acc:'clock'})}return o},
  overview(){const P=agVisibleProjects().filter(p=>!agIsArchivedProject(p)),n=P.filter(p=>p._overdue).length;return n?[{id:'ov:'+day()+':'+n,u:0,few:n<3,name:'Сводка дня',say:`${pl(P.length,'активный проект','активных проекта','активных проектов')}, с просрочкой: ${n}.`,btn:'Показать просроченные',go:()=>{if(cur!=='overview')agNav('overview');setOvFilter('overdue')},host:()=>{const t=Q('#content-ag .ov-grid');return t&&t.closest('.card')},acc:'glasses'}]:[]},
  cycles(){return((typeof CYCLES!=='undefined'&&CYCLES.agingRows)||[]).filter(a=>a.pid&&a.sid).slice(0,3).map(a=>({id:'cyc:'+a.sid,u:0,name:cut(a.stage)+', '+cut(a.client,30),pid:a.pid,tt:cut(a.stage),sh:'Этап идёт дольше обычного',say:`«${esc(cut(a.stage))}» идёт дольше обычного. Здесь узкое место.`,btn:'Разобрать этап',go:()=>dlGoto(a.pid,'stage',a.sid),host:has('.cyc-stuck',a.sid),acc:'glasses'}))},
- finance(){const b=Q('#content-ag .fnv-badge.neg'),m=b&&/просрочено оплат:\s*(\d+)/.exec(lgSrc(b));return m?[{id:'pay:'+day().slice(0,7),u:1,name:'Оплаты клиентов',say:`Просрочено оплат: ${m[1]}. Посмотрим, кто не заплатил?`,btn:'Открыть приход',go:()=>{if(cur!=='finance')agNav('finance');fn2Tab('in')},host:()=>Q('#content-ag .fnv-sum')||Q('#content-ag #fn2-panel>*'),acc:'glasses'}]:[]},
- kpi(){const u=String(me().id);return(KA.l||[]).filter(a=>a.severity!=='info'&&(mgr()||(a.scope_kind==='member'&&String(a.scope_id)===u))).slice(0,3).map(a=>({id:'kpi:'+a.id,u:a.severity==='critical'?1:0,name:cut(a.message,70),say:esc(cut(a.message,140))+'.',btn:'Посмотреть',go:()=>{if(cur!=='kpi')agNav('kpi');if(['member','team','project'].includes(a.scope_kind))_kpi3SwitchCategory(a.scope_kind);_kpi3SwitchTab('overview')},host:host('#kpi3-panel-overview'),acc:'glasses'}))},
- leaderboard(){const r=Q('#content-ag .lb-oplist .lb-opgo'),n=r&&Q('.lb-opnm',r);return r&&n?[{id:('lb:'+(r.getAttribute('onclick')||'')).slice(0,78),u:0,name:cut(n.textContent),say:`${esc(cut(n.textContent,40))} сейчас на первом месте!`,btn:'Открыть отчёт',go:()=>{const x=Q('#content-ag .lb-oplist .lb-opgo');if(x)x.click()},host:()=>Q('#content-ag .lb-oplist .lb-opgo'),acc:'crown'}]:[]},
- content(){const f=typeof CT_RAW!=='undefined'&&CT_RAW!==null?(ctState().findings||[]).find(x=>x.conf==='подтверждено'||x.conf==='вероятно'):null;return f?[{id:('ct:'+f.title).slice(0,78),u:0,name:cut(f.title,70),say:esc(cut(f.title,120)),btn:'Открыть вывод',go:()=>{if(cur!=='content')agNav('content');ctSet('tab','findings')},host:()=>{let e=Q('#content-ag .tabs-row');const t=e;while(e&&(e=e.nextElementSibling)&&e.classList.contains('kt-peek'));return e||t},acc:'headset'}]:[]},
+ finance(){if((window._FINOFF||0)!==0)return CACHE.finance||[];   /* открыт другой месяц: там «просрочено» — уже история, говорим только о нынешнем */
+  const b=Q('#content-ag .fnv-badge.neg'),m=b&&/просрочено оплат:\s*(\d+)/.exec(lgSrc(b));return m?[{id:'pay:'+day().slice(0,7),u:1,name:'Оплаты клиентов',say:`Просрочено оплат: ${m[1]}. Посмотрим, кто не заплатил?`,btn:'Открыть приход',go:()=>{if(cur!=='finance')agNav('finance');fn2Tab('in')},host:()=>Q('#content-ag .fnv-sum')||Q('#content-ag #fn2-panel>*'),acc:'glasses'}]:[]},
+ kpi(){const u=String(me().id);return(KA.l||[]).filter(a=>a.severity!=='info'&&(mgr()||(a.scope_kind==='member'&&String(a.scope_id)===u))).sort((a,b)=>(b.severity==='critical')-(a.severity==='critical')).slice(0,3).map(a=>({id:'kpi:'+a.id,u:a.severity==='critical'?1:0,name:a.scope_kind!=='member'?'Показатель агентства':String(a.scope_id)===u?'Ваш показатель':cut(window._kpiMemberName?_kpiMemberName(a.scope_id):'Сотрудник',40),say:esc(cut(a.message,140)).replace(/[.!]$/,'')+'.',btn:'Посмотреть',go:()=>{if(cur!=='kpi')agNav('kpi');if(['member','team','project'].includes(a.scope_kind))_kpi3SwitchCategory(a.scope_kind);_kpi3SwitchTab('overview')},host:host('#kpi3-panel-overview'),acc:'glasses'}))},
+ leaderboard(){const l=[...document.querySelectorAll('#content-ag .lb-oplist .lb-oprow')],r=l[0]&&l[0].classList.contains('lb-opgo')?l[0]:null,n=r&&Q('.lb-opnm',r),v=x=>x&&Q('.lb-opvrow b',x)?Q('.lb-opvrow b',x).textContent.trim():'',ml=Q('#content-ag .lb-ops-strip .px-ov-l'),mt=ml?lgSrc(ml).split('·').pop().trim():'';
+  /* у всех ноль или у первых двух поровну — победителя нет */
+  return r&&n&&l.length>1&&parseFloat(v(r).replace(/\s/g,'').replace(',','.'))>0&&v(r)!==v(l[1])?[{id:('lb:'+(r.getAttribute('onclick')||'')).slice(0,78),u:0,name:cut(n.textContent),say:`Первое место${mt?` по показателю «${esc(mt)}»`:''}: ${esc(v(r))}.`,btn:'Открыть отчёт',go:()=>{const x=Q('#content-ag .lb-oplist .lb-opgo');if(x)x.click()},host:()=>Q('#content-ag .lb-oplist .lb-opgo'),acc:'crown'}]:[]},
+ content(){const f=typeof CT_RAW!=='undefined'&&CT_RAW!==null?(ctState().findings||[]).find(x=>x.conf==='подтверждено'||x.conf==='вероятно'):null;return f?[{id:('ct:'+f.title).slice(0,78),u:0,name:cut(f.title,70),say:f.conf==='подтверждено'?'Вывод подтверждён данными.':'Пока только вероятно: данных ещё мало.',btn:'Открыть вывод',go:()=>{if(cur!=='content')agNav('content');ctSet('tab','findings')},host:()=>{let e=Q('#content-ag .tabs-row');const t=e;while(e&&(e=e.nextElementSibling)&&e.classList.contains('kt-peek'));return e||t},acc:'headset'}]:[]},
  team(){if(!mgr()||!window._teamRaw)return[];const N={};TEAM.forEach(m=>N[m._id]=0);(window._teamRaw.tasks||[]).forEach(t=>{if(t.status!=='done'&&t.assignee_id in N)N[t.assignee_id]++});const L=TEAM.map(m=>[m,N[m._id]]).sort((a,b)=>b[1]-a[1]);if(L.length<2)return[];const avg=L.reduce((s,x)=>s+x[1],0)/L.length,[m,n]=L[0];
-  return n>=3&&n>=2*avg?[{id:'load:'+m._id+':'+n,u:0,name:cut(m.name),say:`${esc(cut(m.name,30))}: ${pl(n,'открытая задача','открытые задачи','открытых задач')}, в среднем ${String(Math.round(avg*10)/10).replace('.',',')}. Поделим?`,btn:'Открыть сотрудника',go:()=>pmCardOpen(m._id),host:()=>{const t=Q('#content-ag .ti-tbl');return t&&t.closest('.card')}}]:[]},
+  return n>=3&&n>=2*avg?[{id:'load:'+m._id+':'+n,u:0,name:cut(m.name),say:`Ведёт ${pl(n,'открытую задачу','открытые задачи','открытых задач')}, в среднем по команде ${String(Math.round(avg*10)/10).replace('.',',')}. Поделим?`,btn:'Открыть сотрудника',go:()=>pmCardOpen(m._id),host:()=>{const t=Q('#content-ag .ti-tbl');return t&&t.closest('.card')}}]:[]},
  kb(){const l=((typeof KB_LESS!=='undefined'&&KB_LESS.rows)||[]).filter(x=>x.created_at&&daysAgo(x.created_at)<=14).sort((a,b)=>a.created_at<b.created_at?1:-1)[0];return l?[{id:'kb:'+l.id,u:0,name:'Новый урок команды',say:'В библиотеке новый урок. Прочитаем?',btn:'Открыть уроки',go:()=>{if(cur!=='kb')agNav('kb');kbOpenLessons()},host:host('.kb-grid'),acc:'cap'}]:[]},
  tools(){let x=null;TOOLS_DATA.forEach((s,i)=>s.items.forEach((it,j)=>{if(it.ty!=='Гайд'&&it.created_at&&/^\d{4}-/.test(it.created_at)&&daysAgo(it.created_at)<=14&&(!x||it.created_at>x.it.created_at))x={i,j,it}}));return x?[{id:'tool:'+(x.it.id||x.it.name).toString().slice(0,70),u:0,name:cut(x.it.name),say:`Новый инструмент: ${esc(cut(x.it.name,40))}.`,btn:'Открыть',go:()=>{const s=TOOLS_DATA[x.i];if(s&&s.items[x.j]===x.it)toolOpen(x.i,x.j)},host:host('.tools-bar')}]:[]},
  calc(){if(!agCanView('finance'))return[];const l=agVisibleProjects().filter(p=>!agIsArchivedProject(p)&&p.finance).map(p=>[p,_mkProjEcon(p)]).filter(x=>x[1]&&x[1].cost>0&&x[1].margin!==null&&x[1].margin<20).sort((a,b)=>a[1].margin-b[1].margin)[0];return l?[{id:'mg:'+l[0].id,u:0,name:cut(l[0].name),pid:l[0].id,top:1,sh:`Рентабельность ${l[1].margin}%. Проверим цену?`,say:`${esc(cut(l[0].name,40))}: рентабельность ${l[1].margin}%. Проверим цену?`,btn:'Открыть проект',go:()=>openProject(PROJECTS.indexOf(l[0])),host:()=>Q('#content-ag .mk-qgrid')||Q('#content-ag .mk-sec'),acc:'glasses'}]:[]},
  integrations(){const o=[];if(typeof GI==='undefined')return o;[['google','Google','новые брони туда не попадают'],['miro','Miro','доски не обновляются']].forEach(([k,n,x])=>{const g=GI[k];if(g&&g.status&&g.status!=='active')o.push({id:'gi:'+k,u:1,name:n,say:`${n} отключился: ${x}.`,btn:'Показать подключение',go:()=>{if(cur!=='integrations')agNav('integrations');setTimeout(()=>{const e=G('gi-'+k);if(e&&e.scrollIntoView)e.scrollIntoView({block:'center'})},400)},host:()=>G('gi-'+k)})});return o}};
 const KA={l:null,at:0};
+/* сигналы KPI: при каждом входе в раздел и пока он открыт — закрытый сигнал не должен висеть в новостях */
+const kaLoad=()=>{if(!window.kpiFetchAlerts||!window.SB||Date.now()-KA.at<2e4)return;KA.at=Date.now();const u=uid0;kpiFetchAlerts().then(l=>{if(u===uid0){KA.l=l;scan('kpi')}}).catch(()=>{})};
 let CACHE={};   // раздел → новости: у разделов вне экрана остаётся то, что видели в последний раз (Финансы, Лидерборд, Контент — только с экрана: сборка отчётов дорогая)
 const DOMONLY={finance:1,leaderboard:1,content:1};
 const scan=one=>{(one?[one]:Object.keys(FIND)).forEach(m=>{if(!FIND[m])return;try{if(!agCanView(m)){CACHE[m]=[];return}if(DOMONLY[m]&&cur!==m)return;CACHE[m]=FIND[m]().map(n=>Object.assign(n,{m,host0:n.host}))}catch(e){CACHE[m]=CACHE[m]||[]}});badge();return CACHE};
@@ -91717,22 +91731,23 @@ const live=()=>{const o=[];Object.keys(FIND).forEach(m=>(CACHE[m]||[]).forEach(n
  const all=[].concat(...Object.keys(FIND).map(m=>CACHE[m]||[])),L={},D=new Set();all.forEach(n=>{if(n.pid&&(n.late||/^over:/.test(n.id)))(L[n.pid]=L[n.pid]||new Set()).add(offK(n.id));if(n.late)D.add(n.id.slice(3))});
  const twice=n=>/^pover:/.test(n.id)?!!L[n.pid]&&L[n.pid].size>=n.cnt:/^cyc:/.test(n.id)?D.has(n.id.slice(4)):!!n.few&&all.some(x=>/^pover:/.test(x.id));
  return o.filter(n=>{const k=offK(n.id);if(s[k]||twice(n))return false;s[k]=1;return true}).sort((a,b)=>rank(b)-rank(a))};
+const laterN=()=>new Set([].concat(...Object.keys(CACHE).map(m=>CACHE[m]||[])).map(n=>offK(n.id)).filter(k=>mem.off[k]===2)).size;
 /* «новостей нет» — правда только когда задачи и проекты уже загрузились */
 const loaded=()=>typeof OP!=='undefined'&&OP.loaded&&!!window._aggLoaded;
-const badge=()=>{mob();const n=live().length;BTN().forEach(b=>{const t=n?(n>99?'99+':String(n)):'',e=Q('.kt-n',b);if(e.textContent!==t)e.textContent=t;b.setAttribute('aria-label','Нусайба: '+(n?pl(n,'новость','новости','новостей'):'новостей нет')+(S?', '+pl(S.fish,'рыбка','рыбки','рыбок'):''))});
- if(S&&!n&&!Object.keys(CACHE).some(m=>(CACHE[m]||[]).some(x=>mem.off[offK(x.id)]===2))&&!S.today.news_ok&&!badge.sent&&scan.ready&&loaded()){badge.sent=1;act2('news_clear')}};
+const badge=()=>{mob();const n=live().length;BTN().forEach(b=>{const t=n?(n>99?'99+':String(n)):'',e=Q('.kt-n',b);if(e.textContent!==t)e.textContent=t;b.setAttribute('aria-label','Нусайба: '+(n?pl(n,'новость','новости','новостей'):laterN()?'отложено до завтра: '+laterN():loaded()?'новостей нет':'собирает новости')+(S?', '+pl(S.fish,'рыбка','рыбки','рыбок'):''))});
+ if(S&&!n&&!Object.keys(CACHE).some(m=>(CACHE[m]||[]).some(x=>mem.off[offK(x.id)]===2))&&!S.today.news_ok&&!badge.sent&&scan.ready&&loaded()){badge.sent=1;act2('news_clear').then(r=>{if(!r)setTimeout(()=>{badge.sent=0},3e4)})}};
 /* 1 — открыл, 2 — отложил: отложенное не считается разобранным */
 const offNow=(n,v)=>{mem.off[offK(n.id)]=v||1;memSave();badge();paintPanel()};
 const leaveNow=()=>{if(kit&&kit.classList.contains('away'))start('back');else{clear();if(den){view('front');X=restX();place()}}};
 const openNews=n=>{offNow(n);act2('news',n.id.slice(0,80));leaveNow();try{n.go()}catch(e){console.warn('[kt]',e)}};
-const later=n=>{offNow(n,2);leaveNow()};
+const later=n=>{const a=document.activeElement,k=a&&a.closest&&a.closest('.kt-say');offNow(n,2);leaveNow();if(k){const b=BTN().find(b=>b.offsetParent);if(b)b.focus({preventScroll:true})}};
 /* прийти на место по клику в панели: открыть раздел, дождаться отрисовки, выглянуть */
 async function visit2(n){panel(null);if(cur!==n.m){agNav(n.m);cur=n.m}const id=n.id,t=Date.now();let f=null;while(Date.now()-t<5000){await wait(250);if(cur!==n.m&&_agCurModule()!==n.m)return;scan();f=(CACHE[n.m]||[]).find(x=>x.id===id);if(f&&f.host())break}
- f=f||n;mem.seen[id]=1;memSave();if(den&&den.offsetParent!==null&&freq()!=='hid')start('news',Object.assign({},f,{jump:1}));else openNews(f)}
+ f=f||n;mem.seen[id]=1;memSave();if(shown()&&freq()!=='hid')start('news',Object.assign({},f,{jump:1}));else openNews(f)}
 
 // ── сама приходит ──
 let hush=0,autoT=0;
-const auto=()=>{clearTimeout(autoT);if(!on||!den||den.offsetParent===null)return;
+const auto=()=>{clearTimeout(autoT);if(!on||!shown())return;
  const v=visit,try1=k=>{autoT=setTimeout(()=>{const f=freq();if(!on||v!==visit||P.on||f==='off'||f==='hid')return;if(busy()||engaged()||Date.now()<hush||peekNow||joyOn||JQ.length||kit.classList.contains('away')){if(k<8)try1(k+1);return}
   const nb=window.KN&&KN.fresh();if(nb){KN.told(nb.id);start('home');setTimeout(()=>say1(nb.say,btns([['Открыть',()=>KN.open('',nb.id)]]),25000),60);autoT=setTimeout(()=>{if(on&&v===visit)try1(1)},26000);return}
   /* сводка из базы заменяет прежнюю; нет ответа базы — коротко рассказывает сама */
@@ -91745,7 +91760,8 @@ const NOFISH={fast:'закрыта быстрее '+FAST+' минут после
 const dayT=t=>new Date(+new Date(t)+5*36e5).toISOString().slice(0,10),doneT=t=>new Date(t.completed_at||JUST[t.id]||opNow());
 /* JUST — закрыта на глазах, а отметка времени ещё не вернулась; PAID — по ней уже была строка начисления */
 let JUST={},PAID={};
-const paid=async()=>{const u=uid0,l=doneToday().map(x=>String(x[0].id)).filter(i=>!(i in PAID));if(!l.length||!window.SB||!SB.from)return;try{const q=await SB.from('kitten_awards').select('ref').eq('user_id',u).eq('kind','task').in('ref',l.slice(0,100));if(u===uid0&&q&&!q.error&&q.data){q.data.forEach(x=>PAID[x.ref]=1);if(q.data.length)paintPanel()}}catch(_){}};
+const paid=async()=>{const l=doneToday().map(x=>String(x[0].id)).filter(i=>!(i in PAID));await paidOf(l)};
+const paidOf=async l=>{const u=uid0;if(!l.length||!window.SB||!SB.from)return;try{const q=await SB.from('kitten_awards').select('ref').eq('user_id',u).eq('kind','task').in('ref',l.slice(0,100));if(u===uid0&&q&&!q.error&&q.data){q.data.forEach(x=>PAID[x.ref]=1);if(q.data.length)paintPanel()}}catch(_){}};
 const fishWhy=t=>{if(PAID[t.id])return'paid';const d=doneT(t);return mem.since&&d<new Date(mem.since)?'before':t.created_at&&d-new Date(t.created_at)<FAST*6e4?'fast':!t.due_date?'no_due':dayT(d)>String(t.due_date).slice(0,10)?'late':''};
 const doneToday=()=>{if(typeof OP==='undefined'||!OP.loaded)return[];let n=0;return OP.tasks.filter(t=>t.status==='done'&&(t.completed_at||JUST[t.id])&&opIsMine(t)&&dayT(doneT(t))===day()).sort((a,b)=>doneT(a)-doneT(b)).map(t=>{let w=fishWhy(t);if(!w&&++n>CAP)w='limit';return[t,w]})};
 
@@ -91759,7 +91775,7 @@ const joyCheck=()=>{const m={},hit=[];joyLists().forEach(([k,l])=>{const was=don
   if(!s0){const c=t.status==='done'&&doneMap&&t.completed_at?+new Date(t.completed_at):0;if(!(c>upAt&&Date.now()-c<6e4))return}
   if(s0==='done')delete JOYED[t.id];else if(t.status==='done'&&!JOYED[t.id]){JOYED[t.id]=1;JUST[t.id]=opNow().toISOString();hit.push(t)}})});doneMap=m;if(!hit.length)return;
  setTimeout(()=>{if(on)home()},1500);if(freq()==='hid')return;const w=S?S.today.wait:0;hit.forEach(t=>JQ.push({t,w,at:Date.now()}));if(!joyRun)joyGo()};
-const joyBusy=()=>{try{if(OP.drag||OP.qp)return true}catch(_){}return P.on||document.hidden||typed()||menu()||carrying()||(byHand&&talking())||(engaged()&&(doing!=='news'||byHand))||[...document.querySelectorAll('.ov.on,.kpi3-scrim,.ntf-panel.on,.smm-mov')].some(e=>!(e.id==='ov-proj'&&pkOn()&&freq()!=='off'))||(!!Q('.kt-talk .kt-bs')&&!talking()&&JQ.length>0&&Date.now()-JQ[0].at<25000)};
+const joyBusy=()=>{try{if(OP.drag||OP.qp)return true}catch(_){}return P.on||document.hidden||typed()||menu()||carrying()||(byHand&&talking())||(engaged()&&(doing!=='news'||byHand))||[...document.querySelectorAll('.ov.on,.kpi3-scrim,.ntf-panel.on,.smm-mov,#kn,.hk-ov.on')].some(e=>!(e.id==='ov-proj'&&pkOn()&&freq()!=='off'))||(!!Q('.kt-talk .kt-bs')&&!talking()&&JQ.length>0&&Date.now()-JQ[0].at<25000)};
 /* открыт проект на доске «Операционка»: радуется там же, у карточки */
 const talking=()=>!!talkNow&&!!Q('.kt-talk .kt-bs');
 const joyCard=(id,pk)=>pk?Q(`#ov-proj .pk-card[data-tkid="${cs(id)}"]`):Q(`#content-ag .op-card[data-tid="${cs(id)}"]`);
@@ -91768,10 +91784,11 @@ const joyWho=t=>opWho(t).map(id=>{const p=opPerson(id)||(typeof TEAM!=='undefine
 const joySay=(t,wt)=>{if(!opIsMine(t)){const w=joyWho(t);return'Ура, закрыта! '+(opWho(t).length&&!w.length?'':w.length?(w.length>1?'Ответственные: ':'Ответственный: ')+w.slice(0,3).join(', ')+(w.length>3?' и ещё '+(w.length-3):'')+'.':'Ответственного нет, рыбка за неё никому не придёт.')}
  /* предел — по порядку закрытия сегодня; нет списка — по счёту на момент закрытия, а не после */
  const d=doneToday().find(x=>x[0].id===t.id),y=S?(d?d[1]:fishWhy(t)||(wt>=CAP?'limit':'')):'-';return y==='-'?'Готово! Так держать.':y?`Готово! Рыбки за неё не будет: ${NOFISH[y]}.`:'Готово! Завтра принесу рыбку, если задачу не вернут.'};
-async function joyGo(){joyRun=1;try{await wait(250);while(on&&JQ.length){JQ=JQ.filter(x=>joyLists().some(([,l])=>l.some(y=>y&&y.id===x.t.id&&y.status==='done')));if(!JQ.length)break;if(joyBusy()||!shown()){await wait(400);continue}
+async function joyGo(){joyRun=1;try{await wait(250);while(on&&JQ.length){JQ=JQ.filter(x=>Date.now()-x.at<18e4&&joyLists().some(([,l])=>l.some(y=>y&&y.id===x.t.id&&y.status==='done')));if(!JQ.length)break;if(joyBusy()||!shown()){await wait(400);continue}
   /* в открытом проекте шапки не видно: радуется только у карточки на экране; такой нет — ждёт, пока её покажут или закроют проект */
   const pk=pkOn(),vi=pk?JQ.findIndex(x=>seenOn(joyCard(x.t.id,1))):0;if(vi<0){await wait(400);continue}
   const f=JQ.splice(vi,1)[0],l=JQ.length>1?[f,...JQ.splice(0)]:[f],t=f.t,n={id:'joy:'+t.id,btn:'',mode:'card',name:cut(t.title),say:joySay(t,l[0].w),host:()=>null};
+  if(l.length===1&&opIsMine(t)&&!(t.id in PAID)){await Promise.race([paidOf([String(t.id)]),wait(1500)]);if(!on)break;if(t.status!=='done'||joyBusy()){JQ.unshift(...l);continue}n.say=joySay(t,l[0].w)}
   if(l.length>1){n.name='';n.say=`<b>Закрыто сразу ${pl(l.length,'задача','задачи','задач')}!</b><br>${l.slice(0,4).map(x=>esc(cut(x.t.title,34))).join(', ')}${l.length>4?' и ещё '+(l.length-4):''}. Ура!`}
   if(pk||(l.length===1&&freq()!=='off'&&cur==='planner'&&!P.on)){n.pk=pk;n.host=()=>{const e=joyCard(t.id,pk);return peekNow||seenOn(e)?e:null}}
   if(talking()){delete mem.seen[talkNow.id];memSave()}if(peekNow&&!peekNow.joy){delete mem.seen[peekNow.n.id];memSave()}   /* новость уступает радости, но сегодня ещё вернётся */
@@ -91779,19 +91796,27 @@ async function joyGo(){joyRun=1;try{await wait(250);while(on&&JQ.length){JQ=JQ.f
 
 // ── навыки ──
 const tasksReady=async()=>{if(cur!=='planner'){agNav('planner');cur='planner'}for(let i=0;i<20;i++){if(typeof OP!=='undefined'&&OP.loaded&&Q('#content-ag .op-wrap'))return true;await wait(250)}return false};
-async function skill(n){panel(null);if(!den||den.offsetParent===null){toast('Нусайба показывает навыки на широком экране');return}
+async function skill(n){panel(null);if(!shown()){toast('Нусайба показывает навыки на широком экране');return}
  if(n===1)return start('pet');if(!await tasksReady())return;scan();const u=opMe(),mine=OP.tasks.filter(t=>t.status!=='done'&&!opArchived(t)&&opIsMine(t)),tell=(h,b,ms)=>{start('home');setTimeout(()=>say1(h,b,ms||12000),60)};
  const asNews=(t,say)=>({jump:1,id:'sk:'+t.id,say,btn:'Открыть задачу',go:()=>opOpen(String(t.id)),host:host(`.op-card[data-tid="${cs(t.id)}"]`),mode:'card'});
- if(n===2){const t=mine.filter(x=>x.due_date).sort((a,b)=>(a.due_date+(a.due_time||'99'))<(b.due_date+(b.due_time||'99'))?-1:1)[0];return t?start('news',asNews(t,`Ближайший срок: ${esc(opDueText(t))}.`)):tell('У ваших задач нет сроков.')}
- if(n===3){const x=(CACHE.planner||[]).find(k=>/^(rev|stale):/.test(k.id));return x?start('news',Object.assign({},x,{jump:1})):tell('Ничего не застряло. Я проверила.')}
- if(n===4){const td=mine.filter(t=>opDueKey(t)==='today').length,ov=mine.filter(t=>opDueKey(t)==='over').length,bk=(window.BOOKINGS||[]).filter(b=>b.status!=='cancelled'&&(b.members||[]).some(m=>String(m.id)===String(u.id))&&new Date(b.startsAt).toDateString()===new Date().toDateString()).length;
+ const lead=mgr()||!!me().is_pm,open=OP.tasks.filter(t=>t.status!=='done'&&!opArchived(t)),none='<b>На вас открытых задач нет</b>';
+ if(n===2&&!mine.length)return tell(none);if(n===2){const t=mine.filter(x=>x.due_date).sort((a,b)=>(a.due_date+(a.due_time||'99'))<(b.due_date+(b.due_time||'99'))?-1:1)[0];const ov=t&&(CACHE.planner||[]).find(x=>x.id==='over:'+t.id);return t?start('news',asNews(t,ov?ov.say:`Ближайший срок: ${esc(opDueText(t))}.`)):tell('У ваших открытых задач нет сроков.')}
+ /* застряли — по той же отметке, что на карточках: руководителю и PM любая, остальным своя; просроченная тоже может стоять */
+ if(n===3){const x=(CACHE.planner||[]).find(k=>/^rev:/.test(k.id)),l=open.filter(t=>t.status!=='review'&&(lead||opIsMine(t))).map(t=>[t,opStaleN(t)]).filter(a=>a[1]).sort((a,b)=>b[1]-a[1]);
+  if(l.length){const[t,d]=l[0],w=opIsMine(t)?'':opWho(t).map(i=>esc(cut(opName(i),30))).slice(0,2).join(', ');return start('news',asNews(t,`Стоит без движения ${pl(d,'день','дня','дней')}.${w?' Ответственный: '+w+'.':''}${l.length>1?` И ещё ${l.length-1}.`:''}`))}
+  if(x)return start('news',Object.assign({},x,{jump:1}));if(!OP.mvOk)return tell('Не смогла проверить, сколько стоят задачи. Попробуйте чуть позже.');
+  return tell(OP.cols.some(c=>opStaleDays(c))?`${lead?'':'Среди ваших задач '}${lead?'Н':'н'}ичего не застряло. Я проверила.`:'Ни у одной колонки не задано, через сколько дней задача считается застрявшей. Это настраивается в самой колонке.')}
+ if(n===4){const td=mine.filter(t=>opDueKey(t)==='today').length,ov=mine.filter(t=>opDueKey(t)==='over').length,bk=(window.BOOKINGS||[]).filter(b=>b.status!=='cancelled'&&b.status!=='done'&&b.endsAt>Date.now()&&(b.members||[]).some(m=>String(m.id)===String(u.id))&&new Date(b.startsAt).toDateString()===new Date().toDateString()).length;
   /* «0 открытых задач» при полной доске читалось как ошибка: говорим, чьи это задачи, а руководителю — и про команду */
-  const tm=mgr()?OP.tasks.filter(t=>t.status!=='done'&&!opArchived(t)&&!opIsMine(t)):[],tl=tm.filter(t=>opDueKey(t)==='over').length;
-  return tell(`<b>${mine.length?'У вас '+pl(mine.length,'открытая задача','открытые задачи','открытых задач'):'На вас открытых задач нет'}</b><br>${tm.length?`У команды: ${pl(tm.length,'задача','задачи','задач')}${tl?', просрочено: '+tl:''}.<br>`:''}${!mine.length?'':td?'Срок сегодня: '+td+'. ':'Сроков на сегодня нет. '}${ov?'Просрочено: '+ov+'. ':''}${bk?'Броней сегодня: '+bk+'.':''}`,null,15000)}
- if(n===5){const p=mine.filter(t=>!opInDay(t.id)).sort((a,b)=>((a.due_date||'9')<(b.due_date||'9')?-1:1)).slice(0,3);if(!p.length)return tell('План дня уже собран.');
+  const tm=mgr()?OP.tasks.filter(t=>t.status!=='done'&&!opArchived(t)&&!opIsMine(t)):[],nw=tm.filter(t=>!opWho(t).length).length,tl=tm.filter(t=>opDueKey(t)==='over').length;
+  return tell(`<b>${mine.length?'У вас '+pl(mine.length,'открытая задача','открытые задачи','открытых задач'):'На вас открытых задач нет'}</b><br>${tm.length?`У команды: ${pl(tm.length,'задача','задачи','задач')}${tl?', просрочено: '+tl:''}.${nw?' Без ответственного: '+nw+'.':''}<br>`:''}${!mine.length?'':td?'Срок сегодня: '+td+'. ':'Сроков на сегодня нет. '}${ov?'Просрочено: '+ov+'. ':''}${bk?'Впереди броней сегодня: '+bk+'.':''}`,null,15000)}
+ if(n===5&&!mine.length)return tell(none+'<br>Планировать пока нечего.');if(n===5){const p=mine.filter(t=>!opInDay(t.id)).sort((a,b)=>((a.due_date||'9')<(b.due_date||'9')?-1:1)).slice(0,3);if(!p.length)return tell('План дня уже собран.');
   return tell('Предлагаю на сегодня:<br>'+p.map(t=>'• '+esc(cut(t.title,44))).join('<br>'),btns([['В «Мой день»',async()=>{den&&den.querySelectorAll('.kt-talk').forEach(e=>e.remove());try{for(const t of p)if(!opInDay(t.id)){const id=String(t.id),d=await OP_IO.dayAdd(id,opToday(),(OP.day.length+1)*1024);OP.day=OP.day.filter(x=>String(x.task_id)!==id);OP.day.push(d||{task_id:id,day:opToday()})}}catch(e){opToast(e)}opPaint();if(p.every(t=>opInDay(t.id)))say1('Готово, план в «Моём дне».')}]]),25000)}
- const c={};OP.tasks.forEach(t=>{if(t.status!=='done'&&!opArchived(t))opWho(t).forEach(w=>c[w]=(c[w]||0)+1)});const l=Object.keys(c).map(k=>[opPerson(k),c[k]]).filter(x=>x[0]).sort((a,b)=>b[1]-a[1]);
- return tell(l.length>1&&l[0][1]>l[l.length-1][1]?`${esc(cut(l[0][0].full_name,30))}: ${pl(l[0][1],'задача','задачи','задач')}, ${esc(cut(l[l.length-1][0].full_name,30))}: ${l[l.length-1][1]}. Стоит поделить.`:'Нагрузка распределена ровно.')}
+ /* считаем всех, и тех, у кого задач нет; перекос — тот же порог, что у новости «Команды»: от трёх задач и вдвое больше среднего */
+ const up1=x=>x[0].toUpperCase()+x.slice(1),c={};OP.team.forEach(p=>{if(!p.archived_at)c[p.id]=0});open.forEach(t=>opWho(t).forEach(w=>{if(w in c)c[w]++}));const l=Object.keys(c).map(k=>[opPerson(k),c[k]]).sort((a,b)=>b[1]-a[1]),sum=l.reduce((s,x)=>s+x[1],0),nm=x=>esc(cut(x[0].full_name||'Сотрудник',30)),pre=lead?'':'По задачам, которые видны вам: ';
+ if(l.length<2)return tell('В команде пока один человек, сравнивать не с кем.');if(!sum)return tell(lead?'У команды нет открытых задач.':'Задач, которые видны вам, сейчас нет.');
+ const top=l[0],low=l[l.length-1],same=l.filter(x=>x[1]===top[1]).length;
+ return tell(up1(top[1]>=3&&top[1]>=2*sum/l.length?`${pre}${nm(top)}: ${pl(top[1],'задача','задачи','задач')}, ${nm(low)}: ${low[1]}. Стоит поделить.`:same===l.length?`${pre}у всех поровну, по ${top[1]}.`:`${pre}больше всего задач: ${l.slice(0,Math.min(same,2)).map(nm).join(', ')}${same>2?' и ещё '+(same-2):''}, ${same>1?'по ':''}${top[1]}. Сильного перекоса нет.`))}
 
 // ── панель ──
 let buying=0;   // покупка в пути: вторая кнопка того же товара (витрина и примерочная) не нажимается
@@ -91833,7 +91858,7 @@ const setts=()=>{const f=freq();return`<h4>Как часто приходить<
 const PANES={
  news(){return(window.KN?KN.card():'')+PANES.list()},
  list(){const all=live(),ms=[...new Set(all.map(n=>n.m))],mf=ms.length>2&&all.length>5?(ms.includes(P.mod)?P.mod:''):'',l=mf?all.filter(n=>n.m===mf):all;
-  if(!all.length)return`<div class="kt-mt">${FM.z||(FM.z=cat('sleep'))}<b>Пока тихо</b>${loaded()?'Новостей нет. Нусайба довольна.':'Нусайба ещё собирает новости.'}</div>`;
+  if(!all.length)return`<div class="kt-mt">${FM.z||(FM.z=cat('sleep'))}<b>Пока тихо</b>${laterN()?'Отложено до завтра: '+laterN()+'.':loaded()?'Новостей нет. Нусайба довольна.':'Нусайба ещё собирает новости.'}</div>`;
   const pn=n=>{if(!n.pid||n.top)return'';const p=PROJECTS.find(x=>String(x.id)===String(n.pid));return p?`<em>${esc(cut(p.name,28))}</em>`:''};
   const card=n=>`<div class="kt-nc${n.u?' u':''}" data-nid="${esc(n.id)}"><button type="button" class="kt-nw" data-go="${esc(n.id)}"><i aria-hidden="true" title="${esc(AG_MODULES[n.m])}">${icon(n.m)}</i><span><b>${esc(n.tt||n.name)}</b><small>${pn(n)}${n.sh||n.say}</small></span></button><button type="button" class="kt-lt" data-lt="${esc(n.id)}" aria-label="Отложить до завтра: ${esc(n.name)}" title="Отложить до завтра (S)">${IC.later}</button></div>`;
   let left=40;return(ms.length>2&&all.length>5?`<div class="kt-ch"><button type="button" data-mod="" aria-pressed="${!mf}">Все ${all.length}</button>${ms.map(m=>`<button type="button" class="kt-mc" data-mod="${m}" aria-pressed="${mf===m}" title="${esc(AG_MODULES[m])}" aria-label="${esc(AG_MODULES[m])}: ${all.filter(n=>n.m===m).length}">${icon(m)}${mf===m?esc(AG_MODULES[m])+' ':''}${all.filter(n=>n.m===m).length}</button>`).join('')}</div>`:'')
@@ -91880,18 +91905,19 @@ function keys(e){if(e.ctrlKey||e.metaKey||e.altKey)return;const c=e.code,k=e.key
 let undoT=0,undoL=[];const undo=l=>{clearTimeout(undoT);undoL=l?[...new Set([...undoL,...l])]:[];const u=P.el&&Q('.kt-undo',P.el);if(!u)return;u.classList.toggle('on',!!undoL.length);if(undoL.length){u.firstChild.textContent=undoL.length>1?`Отложено до завтра: ${undoL.length}`:'Отложено до завтра';undoT=setTimeout(()=>undo(null),7000)}};
 const lateCard=(ids,at)=>{const n=still()?[]:[...P.el.querySelectorAll('.kt-nc')].filter(c=>ids.includes(c.dataset.nid));n.forEach(c=>c.style.height=c.offsetHeight+'px');if(n.length)n[0].offsetWidth;n.forEach(c=>{c.classList.add('kt-out');c.style.height='0px'});const u=uid0;
  setTimeout(()=>{if(u!==uid0)return;ids.forEach(i=>mem.off[offK(i)]=2);memSave();badge();if(!P.on)return;paintPanel();undo(ids);if(at!=null){const l=P.el.querySelectorAll('.kt-nw');if(l.length)l[Math.min(at,l.length-1)].focus({preventScroll:true})}},n.length?240:0)};
-const shown=()=>den&&den.offsetParent!==null;
+/* в узкой шапке (до 130 px) её не видно: ничего не показываем вхолостую */
+const shown=()=>!!den&&den.offsetParent!==null&&W()>=130;
 function click(e){const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;if(d.re){reN=0;home().then(()=>{if(P.on&&document.activeElement===document.body)Q('.kt-x',P.el).focus({preventScroll:true})});return}
  if(d.x)return panel(null);if(d.cog){P.cog=!P.cog;return paintPanel()}if(d.t)return tab(d.t);if(d.tab){tab(d.tab);return Q(`[data-t="${d.tab}"]`,P.el).focus({preventScroll:true})}if(d.c){P.cat=d.c;return paintPanel()}if(d.mod!=null){P.mod=d.mod;return paintPanel()}if(d.shop){P.cat=d.shop;return tab('shop')}
- if(d.do){const a=d.do;if(!shown()){b.disabled=true;act2(a).then(()=>{b.disabled=false;glad()});return}panel(null);return start(a)}   /* на телефоне и когда спрятана показать негде — засчитываем сразу */if(d.lt)return lateCard([d.lt]);if(d.lta){const k=+d.lta,mf=Q('[data-mod][aria-pressed="true"]',P.el),m=mf?mf.dataset.mod:'';return lateCard(live().filter(n=>rank(n)===k&&(!m||n.m===m)).map(n=>n.id))}
+ if(d.do){const a=d.do;if(!shown()){b.disabled=true;act2(a,'',say).then(r=>{b.disabled=false;if(r)glad()});return}panel(null);return start(a)}   /* на телефоне и когда спрятана показать негде — засчитываем сразу */if(d.lt)return lateCard([d.lt]);if(d.lta){const k=+d.lta,mf=Q('[data-mod][aria-pressed="true"]',P.el),m=mf?mf.dataset.mod:'';return lateCard(live().filter(n=>rank(n)===k&&(!m||n.m===m)).map(n=>n.id))}
  if(d.undo){const l=undoL;l.forEach(i=>{delete mem.off[offK(i)]});memSave();undo(null);badge();paintPanel();const c=Q(`[data-go="${cs(l[0]||'')}"]`,P.el)||Q('.kt-x',P.el);return c.focus({preventScroll:true})}
  if(d.go){const n=live().find(x=>x.id===d.go);return n?visit2(n):paintPanel()}
- if(d.f){const f=d.f,u=uid0;mem.freq=LF=f;memSave();if(S){S.freq=f;rpc('kitten_freq',{p_freq:f}).then(r=>take(r,u))}if(f==='hid')stop();return paint()}
+ if(d.f){const f=d.f,u=uid0,f0=freq();mem.freq=LF=f;memSave();if(S){S.freq=f;rpc('kitten_freq',{p_freq:f},say).then(r=>{if(!r&&u===uid0&&on&&S&&S.freq===f){mem.freq=LF=S.freq=f0;memSave();paint()}take(r,u)})}if(f==='hid')stop();return paint()}
  if(d.kn){return KN.open()}if(d.s){return skill(+d.s)}
- if(d.claim){b.disabled=true;const u=uid0,k=d.claim;return rpc('kitten_claim',{p_kind:k}).then(r=>{if(take(r,u)){glad();if(shown())start('pet')}else{b.disabled=false;paintPanel()}})}
+ if(d.claim){b.disabled=true;const u=uid0,k=d.claim;return rpc('kitten_claim',{p_kind:k},say).then(r=>{if(take(r,u)){glad();if(shown())start('pet')}else{b.disabled=false;paintPanel()}})}
  /* примерка держится, пока открыт Маркет: сравнить можно не спеша */
  const buy=!!d.buy&&!!trial,st=d.set?d.set.split(':'):null,k=st?st[0]:buy?trial.k:P.cat;if(d.try||st){P.cat=k;trial={k,id:st?st[1]:d.try};paint();foodLeft(5);glad();if(shown())start(k==='food'?'feed0':k==='toy'?'play0':'pet');return}
- if(d.id||buy){if(buying)return;buying=1;b.disabled=true;const it=find(k,buy?d.buy:d.id),own=it[2]===0||S.items.includes(it[0]),had=S.items.length,u=uid0,t0=trial;rpc(own?'kitten_use':'kitten_buy',{p_item:it[0]}).then(r=>{buying=0;const got=take(r,u);if(!got){b.disabled=false;paintPanel()}
+ if(d.id||buy){if(buying)return;buying=1;b.disabled=true;const it=find(k,buy?d.buy:d.id),own=it[2]===0||S.items.includes(it[0]),had=S.items.length,u=uid0,t0=trial;rpc(own?'kitten_use':'kitten_buy',{p_item:it[0]},say).then(r=>{buying=0;const got=take(r,u);if(!got){b.disabled=false;paintPanel()}
   /* кнопка на время запроса гаснет и теряет фокус — возвращаем его к товару */
   if(P.on&&document.activeElement===document.body){const f=Q(`[data-try="${cs(it[0])}"]`,P.el)||Q('.kt-x',P.el);f.focus({preventScroll:true})}if(!got)return;if(trial===t0){trial=null;paint()}glad();foodLeft(5);if(shown())start(k==='food'?'feed0':k==='toy'?'play0':'pet');if(r.items.length>had+1){const s=SETS.find(x=>r.look.coat===x[2]);if(s){if(shown())say1(`<b>Набор «${s[1]}» собран!</b><br>Награда: ${s[3].toLowerCase()}.`);else toast(`Набор «${s[1]}» собран`)}}})}}
 /* примерка и покупка — это не «покормил» и «поиграл» из заданий: засчитываем только клик по миске и игрушке */
@@ -91900,12 +91926,12 @@ let mute=0;const quiet=async f=>{mute++;try{await f()}finally{mute--}};
 
 // ── жизнь: появиться со входом в кабинет агентства, уйти с выходом ──
 const enterMod=()=>{const m=_agCurModule();if(m!==cur||!enterMod.did){enterMod.did=1;if(P.on&&cur&&m!==cur)panel(null);cur=m;visit++;/* ест, играет, растёт — в шапке, разделу это не мешает: доводит до конца */
- if(['feed','play','grow'].includes(doing)){if(doing!=='grow')document.querySelectorAll('#kt-den .kt-talk').forEach(e=>e.remove())}else if(kit&&(peekNow||kit.classList.contains('away')||Q('#kt-den .kt-talk')))start('back');auto();if(m==='kpi'&&window.kpiFetchAlerts&&Date.now()-KA.at>3e5&&window.SB){KA.at=Date.now();const u=uid0;kpiFetchAlerts().then(l=>{if(u===uid0){KA.l=l;scan()}}).catch(()=>{})}}};
+ if(['feed','play','grow'].includes(doing)){if(doing!=='grow')document.querySelectorAll('#kt-den .kt-talk').forEach(e=>e.remove())}else if(kit&&(peekNow||kit.classList.contains('away')||Q('#kt-den .kt-talk')))start('back');auto();if(m==='kpi')kaLoad()}};
 /* таймеры на карточках пишут текст каждую секунду, буквы «z» и реплики — наши: это не перерисовка раздела.
    Раздел пересчитываем после тишины и не чаще раза в 5 с, остальные — раз в минуту и при открытии панели */
 const mine=n=>n.nodeType!==1||/(^|\s)kt(-|\s|$)/.test(n.getAttribute('class')||''),real=l=>l.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>!mine(n)));
 let scT=0,joT=0,scAt=0;const changed=l=>{if(!on)return;keep();if(!real(l))return;enterMod();clearTimeout(joT);joT=setTimeout(()=>{if(on)joyCheck()},150);
- clearTimeout(scT);scT=setTimeout(()=>{if(on){scAt=Date.now();scan(cur)}},Math.max(900,scAt+5000-Date.now()))};
+ clearTimeout(scT);scT=setTimeout(()=>{if(on){scAt=Date.now();scan(cur);if(cur==='kpi')kaLoad()}},Math.max(900,scAt+5000-Date.now()))};
 let obs=null,idle=0,full=0;
 function up(){on=true;uid0=String(me().id);mem={day:'',seen:{},off:{}};memLoad();S=null;CACHE={};KA.l=null;KA.at=0;doneMap=null;JUST={};PAID={};JOYED={};JQ=[];upAt=Date.now();badge.sent=0;scan.ready=0;enterMod.did=0;hush=Date.now()+2500;mount();
  const c=G('content-ag');obs=new MutationObserver(changed);obs.observe(c,{childList:true,subtree:true});const pb=G('pd-body');if(pb)obs.observe(pb,{childList:true,subtree:true});home();enterMod();setTimeout(()=>{if(on&&window.KN)KN.wake()},0);setTimeout(()=>{if(on){scan.ready=1;scan()}},9000);
@@ -91913,7 +91939,7 @@ function up(){on=true;uid0=String(me().id);mem={day:'',seen:{},off:{}};memLoad()
   const f=freq();if(peekNow||den.offsetParent===null||f==='hid'||front.classList.contains('sleep')||Q('.kt-nap')||to||fly||busy()||Date.now()-last<(f==='play'?25000:60000))return;
   if(f==='play'&&!still()){last=Date.now();return start(Math.random()<.6?'play0':'feed0')}
   if(f==='off')return start('sleep');const l=cur==='planner'&&!still()&&Q('#content-ag .op-lane-b>.op-empty');start(l&&!(CACHE.planner||[]).some(n=>!mem.off[offK(n.id)])?'nap':'sleep',l&&l.parentNode)},5000)}
-function down(){on=false;clearTimeout(reT);reN=0;noS=false;homeP=null;clearInterval(idle);clearInterval(full);clearTimeout(scT);clearTimeout(joT);clearTimeout(autoT);if(obs)obs.disconnect();obs=null;unmount();S=null;uid0='';cur='';CACHE={};JQ=[];trial=null;buying=0}
+function down(){on=false;clearTimeout(syT);rqN=okN=0;if(window.KN)KN.close(1);clearTimeout(reT);reN=0;noS=false;homeP=null;clearInterval(idle);clearInterval(full);clearTimeout(scT);clearTimeout(joT);clearTimeout(autoT);if(obs)obs.disconnect();obs=null;unmount();S=null;uid0='';cur='';CACHE={};JQ=[];trial=null;buying=0}
 const sync=()=>{const a=G('app-ag'),w=!!(KT.ON&&a&&a.classList.contains('on')&&staff()&&!Q('.ag-ro-overlay'));if(w&&on&&uid0!==String(me().id))down();if(w&&!on)up();else if(!w&&on)down()};
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;last=peekNow?last:Math.max(last,Date.now()-30000);if(!on||still()||eyes.q)return;eyes.q=requestAnimationFrame(eyes)},{passive:true});
 const eyes=()=>{eyes.q=0;[...document.querySelectorAll('.kt .kt-cat')].map(s=>[s,s.getBoundingClientRect()]).forEach(([s,r])=>{if(!r.width)return;const dx=mx-r.left-r.width/2,dy=my-r.top-r.height*.44,d=Math.hypot(dx,dy)||1,k=Math.min(3.4,d/25);s.querySelectorAll('.kt-pup').forEach(p=>p.setAttribute('transform',`translate(${(dx/d*k).toFixed(1)} ${(dy/d*k).toFixed(1)})`))})};
@@ -91939,13 +91965,13 @@ const ERR={brief_days:'Выберите хотя бы один день.',brief_
  brief_manager:'Сводки о команде доступны владельцу и директору.',brief_many:'Сводок уже 12. Удалите лишнюю, чтобы добавить новую.',brief_often:'Сейчас прислать можно не чаще 10 раз в час.',brief_gone:'Эту сводку уже удалили.',planner_tg_not_linked:'Telegram не подключён. Подключите его в профиле и попробуйте ещё раз.',
  brief_tg:'В этот Telegram писать нельзя: он привязан ещё к одному профилю или это не личный чат.'};
 let D=null,uid='',at=0,sel='',F=null,run='',pv=null,pvN=0,pvT=0,busy=0,own=false,want='',msg='',bad=0,el=null,back=null,arm=0,told={};
-const rpc=async(f,a)=>{try{const x=await SB.rpc(f,a||{});if(x&&x.error)return{e:String(x.error.message||'')};return{d:x&&x.data}}catch(e){return{e:String(e&&e.message||'')}}};
+const rpc=async(f,a)=>{try{const x=await Promise.race([SB.rpc(f,a||{}),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),12000))]);if(x&&x.error)return{e:String(x.error.message||'')};return{d:x&&x.data}}catch(e){return{e:String(e&&e.message||'')}}};
 const why=e=>{const k=Object.keys(ERR).find(k=>e.includes(k));return k?ERR[k]:'Не получилось. Проверьте интернет и попробуйте ещё раз.'};
 const take=d=>{if(d&&Array.isArray(d.list)){D=d;at=Date.now();return true}return false};
 /* один запрос за раз. ng — не вышло (повторим сами), no — базе сказать нечего: человеку сводки не положены */
 let lp=null,ng=0,no=0,reT=0,reN=0;
 const load=()=>{const u=me();if(!u||!window.SB||!SB.rpc)return Promise.resolve(false);if(u!==uid){uid=u;D=F=pv=null;sel=run='';told={};ng=no=reN=0;clearTimeout(reT)}if(lp&&lp.u===u)return lp.q;const p=lp={u};at=Date.now();
- return p.q=Promise.race([rpc('kitten_briefs_home'),new Promise(r=>setTimeout(()=>r({e:'timeout'}),12000))]).then(x=>{if(lp===p)lp=null;if(u!==me()||u!==uid)return false;const o=take(x.d);ng=o||!x.e?0:1;no=!o&&!x.e?1:0;clearTimeout(reT);if(o)reN=0;else if(ng&&!D)reT=setTimeout(()=>{if(me()===u&&!D)wake()},[2,5,15,30,60][Math.min(reN++,4)]*1000);if(window.KT&&KT.draw)KT.draw();return o})};
+ return p.q=rpc('kitten_briefs_home').then(x=>{if(lp===p)lp=null;if(u!==me()||u!==uid)return false;const o=take(x.d);ng=o||!x.e?0:1;no=!o&&!x.e?1:0;clearTimeout(reT);if(o)reN=0;else if(ng&&!D)reT=setTimeout(()=>{if(me()===u&&!D)wake()},[2,5,15,30,60][Math.min(reN++,4)]*1000);if(window.KT&&KT.draw)KT.draw();return o})};
 /* при входе в кабинет и после сбоя: загрузить, и если вышла новая — Нусайба скажет */
 const wake=()=>{if(!W()||document.hidden)return;no=0;load().then(o=>{if(o&&fresh()&&window.KT)KT.nudge()})};
 /* словами: «Будни, 09:00» */
@@ -91955,12 +91981,12 @@ const nT=n=>n+' '+_plural(n,'задача','задачи','задач'),tz=t=>ne
 const at2=t=>{const x=tz(t);return(x.slice(0,10)===today()?'Сегодня':day(x))+', '+x.slice(11,16)};
 /* коротко — для реплики в шапке */
 const head=d=>{const n=k=>((d.sec||[]).find(s=>s.k===k)||{}).n||0;if(d.kind==='plan'){const o=n('over'),u=n('urgent_important');return`<b>${d.who==='me'?'План на день':'Задачи команды'}: ${nT(d.n)}</b>${o?'<br>Просрочено: '+o+'.':''}${u?'<br>Срочно и важно: '+u+'.':''}`}
- const p=(d.people||[])[0]||{};return`<b>${KIND[d.kind][0]}</b><br>Больше всего у ${E(p.nm)}: ${nT(p.n||0)}.`};
+ const P=d.people||[],mx=Math.max(0,...P.map(p=>p.n||0)),w=P.filter(p=>p.n===mx);return`<b>${KIND[d.kind][0]}</b><br>Больше всего задач: ${w.slice(0,2).map(p=>E(p.nm)).join(', ')}${w.length>2?' и ещё '+(w.length-2):''}, ${w.length>1?'по ':''}${mx}.`};
 /* сводка целиком: пример в окне и вышедшая — одним кодом */
 const view=d=>{if(!d)return'<div class="kn-e">По этим настройкам сейчас писать не о чем. В такой день Нусайба промолчит.</div>';
  if(d.kind==='plan')return`<div class="kn-s"><b>${d.who==='me'?'План на':'Задачи команды на'} ${day(d.day)}</b>${(d.sec||[]).filter(s=>SEC[s.k]).map(s=>`<div><h5 class="${s.k}">${SEC[s.k]}</h5>${(s.items||[]).map(x=>{const t=[x.p?E(x.p):'',(s.k==='over'||s.k==='soon')&&x.d?(s.k==='over'?'срок был ':'срок ')+day(x.d):'',x.tm?'в '+E(x.tm):'',x.days?'без движения '+x.days+' '+_plural(x.days,'день','дня','дней'):'',DIF[x.df]||'',(x.w||[]).map(E).join(', ')].filter(Boolean).join(' · ');return`<button type="button" class="kn-t" data-task="${E(x.id)}"><b data-nt>${E(x.t)}</b>${t?`<small>${t}</small>`:''}</button>`}).join('')}${s.n>(s.items||[]).length?`<small class="kn-n">И ещё ${s.n-s.items.length}</small>`:''}</div>`).join('')}</div>`;
  const P=d.people||[],mx=Math.max(1,...P.map(p=>p.n));
- return`<div class="kn-s"><b>${KIND[d.kind][0]}, ${day(d.day)}</b>${d.kind==='load'?`<div class="kn-lg">${[['hard','Сложные'],['mid','Средние'],['easy','Простые'],['none','Без сложности']].filter(k=>P.some(p=>p[k[0]])).map(k=>`<span><i class="${k[0]}"></i>${k[1]}</span>`).join('')}</div>`:''}<div>${P.map(p=>`<div class="kn-p"><div><span data-nt>${E(p.nm)}</span><span>${nT(p.n)}</span></div>${d.kind==='load'?(p.n?`<i aria-hidden="true">${['hard','mid','easy','none'].filter(k=>p[k]).map(k=>`<u class="${k}" style="width:${(p[k]/mx*100).toFixed(1)}%"></u>`).join('')}</i>`:''):(p.now||[]).map(x=>`<button type="button" class="kn-t" data-task="${E(x.id)}"><b data-nt>${E(x.t)}</b>${x.p||x.run?`<small>${[x.p?E(x.p):'',x.run?'идёт таймер':''].filter(Boolean).join(' · ')}</small>`:''}</button>`).join('')}<small>${[d.kind==='busy'&&!(p.now||[]).length?(p.n?'В работе ничего':'Свободен'):'',p.over?'Просрочено: '+p.over:'',p.today?'На сегодня: '+p.today:'',d.kind==='load'&&!p.n?'Свободен':''].filter(Boolean).join(' · ')}</small></div>`).join('')}</div></div>`};
+ return`<div class="kn-s"><b>${KIND[d.kind][0]}, ${day(d.day)}</b>${d.kind==='load'?`<div class="kn-lg">${[['hard','Сложные'],['mid','Средние'],['easy','Простые'],['none','Без сложности']].filter(k=>P.some(p=>p[k[0]])).map(k=>`<span><i class="${k[0]}"></i>${k[1]}</span>`).join('')}</div>`:''}<div>${P.map(p=>`<div class="kn-p"><div><span data-nt>${E(p.nm)}</span><span>${nT(p.n)}</span></div>${d.kind==='load'?(p.n?`<i aria-hidden="true">${['hard','mid','easy','none'].filter(k=>p[k]).map(k=>`<u class="${k}" style="width:${(p[k]/mx*100).toFixed(1)}%"></u>`).join('')}</i>`:''):(p.now||[]).map(x=>`<button type="button" class="kn-t" data-task="${E(x.id)}"><b data-nt>${E(x.t)}</b>${x.p||x.run?`<small>${[x.p?E(x.p):'',x.run?'идёт таймер':''].filter(Boolean).join(' · ')}</small>`:''}</button>`).join('')}<small>${[d.kind==='busy'&&p.act>(p.now||[]).length?'В работе ещё '+(p.act-p.now.length):'',d.kind==='busy'&&!(p.now||[]).length?(p.n?'В работе ничего':'Свободен'):'',p.over?'Просрочено: '+p.over:'',p.today?'На сегодня: '+p.today:'',d.kind==='load'&&!p.n?'Свободен':''].filter(Boolean).join(' · ')}</small></div>`).join('')}</div></div>`};
 const chips=(k,l,on,cl)=>`<div class="kn-c${cl?' '+cl:''}" role="group">${l.map(([v,t])=>`<button type="button" data-k="${k}" data-v="${E(v)}" aria-pressed="${on(v)}">${t}</button>`).join('')}</div>`;
 const blank=()=>({kind:'plan',days:[1,2,3,4,5],at:'09:00',who:'me',people:[],show:['over','today','prio'],cab:true,tg:false,on:true});
 const pick=id=>{run='';own=false;msg='';bad=0;arm=0;const b=D&&D.list.find(x=>x.id===id);sel=b?id:'new';F=b?JSON.parse(JSON.stringify(b)):blank();ask()};
@@ -91990,7 +92016,7 @@ async function act(e){const b=e.target.closest('button');if(e.target===el)return
  if(d.x)return close();if(d.re){if(await load()){pick((D.list[0]||{}).id)}return paint()}if(d.task)return go(d.task);if(d.b){pv=null;pick(d.b);return paint()}if(d.new){pv=null;pick('');return paint()}
  if(d.run){run=d.run;return paint()}
  if(d.sw){const q=D.list.find(x=>x.id===d.sw);if(!q||busy)return;busy=1;const x=await rpc('kitten_brief_save',{p_id:q.id,p:Object.assign({},q,{on:!q.on})});busy=0;if(take(x.d)){if(sel===q.id&&F)F.on=!q.on;msg='';bad=0}else{msg=why(x.e||'');bad=1}return paint()}
- if(d.k){run='';msg='';bad=0;const k=d.k,v=d.v;if(k==='cab'||k==='tg')F[k]=!F[k];else if(k==='days'){const n=+v;F.days=F.days.includes(n)?F.days.filter(x=>x!==n):[...F.days,n].sort()}else if(k==='show'||k==='people')F[k]=F[k].includes(v)?F[k].filter(x=>x!==v):[...F[k],v];else{F[k]=v;if(k==='at')own=false}
+ if(!F)return;if(d.k){run='';msg='';bad=0;const k=d.k,v=d.v;if(k==='cab'||k==='tg')F[k]=!F[k];else if(k==='days'){const n=+v;F.days=F.days.includes(n)?F.days.filter(x=>x!==n):[...F.days,n].sort()}else if(k==='show'||k==='people')F[k]=F[k].includes(v)?F[k].filter(x=>x!==v):[...F[k],v];else{F[k]=v;if(k==='at')own=false}
   if(k==='kind'&&v!=='plan'&&F.who==='me')F.who='team';if(k!=='cab'&&k!=='tg'&&k!=='days'&&k!=='at')ask();return paint()}
  if('del'in d){if(!arm){arm=1;return paint()}busy=1;paint();const s0=sel,x=await rpc('kitten_brief_del',{p_id:s0});busy=0;arm=0;if(take(x.d)){if(sel===s0){pv=null;pick((D.list[0]||{}).id)}}else{msg=why(x.e||'');bad=1}return paint()}
  if(d.save||d.send){busy=1;paint();const n=sel==='new',s0=sel,f0=JSON.stringify(body()),x=d.save?await rpc('kitten_brief_save',{p_id:n?null:sel,p:body()}):await rpc('kitten_brief_try',{p:body(),p_send:true});busy=0;if(!el)return;
@@ -92000,15 +92026,18 @@ async function act(e){const b=e.target.closest('button');if(e.target===el)return
 function change(e){const s=e.target;if(s.dataset.hh&&s.value){own=true;F.at=s.value+':'+F.at.slice(3)}else if(s.dataset.mm)F.at=F.at.slice(0,3)+s.value;else return;msg='';paint()}
 /* клавиши: Esc закрывает, Tab не выходит из окна, горячие клавиши кабинета под окном молчат */
 function key(e){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();return close()}e.stopPropagation();if(e.key!=='Tab')return;const f=[...el.querySelectorAll('button:not(:disabled),select')].filter(b=>b.getClientRects().length),i=f.indexOf(document.activeElement);if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}}
-function close(){if(!el)return;clearTimeout(pvT);pvN++;el.remove();el=null;if(back&&back.isConnected&&back.offsetParent)back.focus({preventScroll:true});back=null}
-async function open(id,rid){if(!W()||el)return;back=document.activeElement;if(window.KT)KT.panel(null);
+/* all — вышли из кабинета: следующий человек не должен увидеть ни окна, ни чужих сводок */
+function close(all){clearTimeout(pvT);pvN++;busy=0;arm=0;if(all===1){clearTimeout(reT);D=F=pv=lp=null;uid=sel=run=msg='';told={};ng=no=reN=0}if(!el)return;el.remove();el=null;if(all===1){back=null;return}
+ const b=back&&back.isConnected&&back.offsetParent&&!back.closest('.kt-pan:not(.on)')?back:document.getElementById('kt-btn');if(b)b.focus({preventScroll:true});back=null}
+addEventListener('resize',()=>{if(el&&!W())close()});
+async function open(id,rid){if(!W()||el)return;busy=0;back=document.activeElement;if(window.KT)KT.panel(null);
  el=document.createElement('div');el.className='kn-o on';el.id='kn';el.innerHTML='<section class="kn-w" role="dialog" aria-modal="true" aria-labelledby="kn-t" tabindex="-1"><header class="kn-h"><div class="av kt" aria-hidden="true"></div><div><h2 id="kn-t">Нусайба</h2><p>Видит только то, что доступно вам</p></div><button type="button" class="kn-b" data-x="1">Закрыть</button></header><div class="kn-g"><div class="kn-l"></div><div class="kn-f"></div><div class="kn-r"></div></div></section>';
  const av=document.querySelector('.kt-pan .av'),k=window.KT&&KT.face?KT.face():'';el.querySelector('.av').innerHTML=k;if(av)el.querySelector('.av').dataset.coat=av.dataset.coat||'auto';
  document.body.append(el);el.addEventListener('click',act);el.addEventListener('change',change);el.addEventListener('keydown',key);el.querySelector('.kn-w').focus({preventScroll:true});
  pv=null;if(D){pick(id||(D.list[0]||{}).id);run=rid||'';paint()}else put('.kn-f','<div class="kn-e">Загружаю сводки…</div>');const g=await load();if(!el)return;if(g){const keep=F&&sel;if(!keep)pick(id||(D.list[0]||{}).id);if(rid)run=rid}paint();if(rid)seen(rid)}
 const seen=id=>{const x=D&&D.runs.find(q=>q.id===id);if(x&&!x.seen){x.seen=true;rpc('kitten_brief_seen',{p_ids:[id]})}};
 /* новая сводка за сегодня, ещё не показанная: её Нусайба скажет сама */
-const fresh=()=>{if(!W()||!D||me()!==uid||el)return null;const x=D.runs.find(q=>!q.seen&&!told[q.id]&&tz(q.at).slice(0,10)===today());return x?{id:x.id,say:head(x.data)}:null};
+const fresh=()=>{if(!W()||!D||me()!==uid||el)return null;const x=D.runs.find(q=>!q.seen&&!told[q.id]&&tz(q.at).slice(0,10)===today());return x?{id:x.id,say:head(x.data)+(Date.now()-new Date(x.at)>18e5?`<br>Данные на ${tz(x.at).slice(11,16)}.`:'')}:null};
 const poll=()=>{if(document.hidden||!W()||!window.KT||!KT.state().on)return;if(me()===uid&&Date.now()-at<28e4)return;wake()};
 setInterval(poll,20000);
 /* вкладку вернули, а сводок ещё нет — не ждём следующей проверки */
