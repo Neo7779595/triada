@@ -26,6 +26,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     /* отдельный лист «Instagram» есть — публикации остаются в «Контенте» */
     await open(Object.assign({}, B, { 'Instagram': [['Дата', 'Подписчики', 'Просмотры', 'Лайки'], ...[...Array(10)].map((_, i) => [z(i + 1) + '.11.2026', 1000 + i, 70, 2])] })); o.sep = [...document.querySelectorAll('.utb section')].map(s => s.querySelector('.utd-sh span').textContent + ': ' + [...s.querySelectorAll('.utb-n')].map(e => e.textContent).join(', '));
     await open({ 'Контент-план': P('К', () => 50), 'Дашборд': [['Рубрика', 'Охват', 'Публикаций'], ['а', 10, 1], ['б', 20, 2], ['в', 30, 3]], 'KPI': [['Период', 'Охват, План', 'Охват, Факт', 'Подписки, План', 'Подписки, Факт'], ['ноябрь', 100, 50, 10, 5], ['декабрь', 100, 60, 10, 6], ['январь', 100, 70, 10, 7]], 'Справочник': [['Рубрика', 'Опора'], ['а', 'х'], ['б', 'у'], ['в', 'ц']] }); o.cp = [!!UT.ov, document.querySelectorAll('.utb').length];
+    /* книга только из соцсетей — тоже книга; слово «динамика» не прячет канал; просмотры узнаём под любым именем */
+    const names = () => [...document.querySelectorAll('.utb section')].map(s => s.querySelector('.utd-sh span').textContent + ': ' + [...s.querySelectorAll('.utb-n')].map(e => e.textContent).join(', ')), D = f => [...Array(10)].map((_, i) => [z(i + 1) + '.11.2026', ...f(i)]);
+    await open({ 'Instagram посты': P('IP', () => 100), 'Instagram Reels': P('IR', () => 50), 'Facebook': P('FB', () => 20), 'Telegram': P('TG', () => 10) }); o.only = [!!UT.ov, (rows('Соцсети') || []).length];
+    await open({ 'Динамика Telegram': [['Дата', 'Подписчики', 'Количество просмотров'], ...D(i => [600 + i, 240])], 'Динамика рекламы Google': [['Дата', 'Расход', 'Клики', 'Конверсии'], ...D(() => [12, 5, 2])], 'TikTok': [['Дата', 'Подписчики', 'Video views', 'Комментарий'], ...D(i => [300 + i, 30, 'сбой счётчика ' + i])], 'Reels': [['Тема', 'Охват', 'Лайки'], ['Ролик А', 500, 5], ['Ролик Б', 700, 6], ['Ролик В', 600, 7]], 'KPI': [['Месяц', 'Канал', 'Подписчики, план', 'Подписчики, факт'], ['Октябрь', 'Instagram', 1000, 900], ['Ноябрь', 'Instagram', 1100, 1000], ['Декабрь', 'Instagram', 1200, 1100]] }); o.dyn = [names(), rows('Соцсети'), rows('Реклама'), rows('Контент'), rows('План и факт')];
+    /* «Реакции на публикацию» — счётчик, «Просмотров на публикацию» — среднее */
+    await load('Дата;Канал;Реакции на публикацию;Просмотров на публикацию;Расход\n' + [1, 2, 3, 4].map(i => `0${i}.11.2026;А;${i * 10};100;5`).join('\n')); o.per = [all()['Реакции на публикацию'], all()['Просмотров на публикацию']];
+    await load('Дата;Тема;Охват;Лайки;Комментарии;Нажатия на ссылку, %;Новые подписчики\n' + [1, 2, 3, 4].map(i => `0${i}.11.2026;т${i};100;5;1;${i};2`).join('\n')); o.pc = [all()['Нажатия на ссылку, %'], all()['Новые подписчики']];
+    await load('Date;Ad title;Promoted URL;Views;Clicks;Joined;CPS, EUR;Spent budget, EUR\n' + [1, 2, 3, 4].map(i => `2026-11-0${i};А;t.me/a;1000;10;4;0.5;2\n2026-11-0${i};Б;t.me/b;1000;10;4;1;4`).join('\n')); o.jn = [UT.T.pl, UT.T.ask.length, all()];
+    /* отчёт сохранили, когда у TikTok было одно число конверсий: показываем покупки и заявки, цены — раз была цена */
+    const TT = 'By Day,Campaign name,Ad group name,Primary status,Optimization event,Currency,Cost,Impressions,Clicks (destination),Reach,Results,Conversions,Cost per conversion\n' + [1, 2, 3, 4].map(i => `2026-11-0${i},А,Г1,Active,Complete payment,USD,10,1000,20,900,1,1,10\n2026-11-0${i},Б,Г2,Active,Submit form,USD,6,1000,20,900,2,2,3`).join('\n'); await load(TT); let said = ''; window.toast = x => { said = x; }; UT.mems = { 0: { m: ['conversions', 'cost per conversion', 'impressions', 'reach'], d: [], ch: true, best: false, note: '', title: 'x' } }; utRep(); o.mem = [UT.T.metrics.filter(c => UT.rep.m[c.key]).map(c => c.h).join(), said]; utRepOff(); window.toast = () => { };
     return o;
   });
   const has = (a, w) => Object.keys(w).every(k => a[k] === w[k]), I = R.ig;
@@ -42,6 +52,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('перевыполнение плана просмотров — не повод для тревоги', !/TikTok, просмотры/.test(R.att), R.att);
   ok('есть отдельный лист «Instagram» — публикации в «Контенте»', R.sep.some(x => /^Контент: .*Instagram посты, Instagram Reels/.test(x)) && R.sep.some(x => /^Соцсети: .*Instagram(,|$)/.test(x)), R.sep);
   ok('контент-план с дашбордом, KPI и справочником — обычный отчёт', R.cp.join() === 'false,0', R.cp);
+  ok('книга только из соцсетей открывается обзором', R.only.join() === 'true,4', R.only);
+  ok('«Динамика Telegram» — соцсеть, «Динамика рекламы Google» — реклама, просмотры узнаны под любым именем', R.dyn[0].some(x => /^Соцсети: .*Динамика Telegram/.test(x)) && R.dyn[0].some(x => /^Реклама: Динамика рекламы Google/.test(x)) && R.dyn[1].some(x => /^Динамика Telegram \| 609 \| \+9 \| 2 400 /.test(x)) && R.dyn[1].some(x => /^TikTok \| 309 \| \+9 \| 300 /.test(x)) && /^Динамика рекламы Google \| Конверсии \| 120 \| 20 \| 6 /.test(R.dyn[2][0]), R.dyn);
+  ok('лучшие публикации: лист без даты виден, комментарии к дням — не публикации', R.dyn[3] && /^Ролик Б \| Reels \| 700$/.test(R.dyn[3][0]) && !R.dyn[3].some(x => /сбой/.test(x)), R.dyn[3]);
+  ok('план подписчиков — последний месяц, а не сумма', R.dyn[4] && R.dyn[4][0] === 'Instagram, подписчики | 1 200 | 1 100 | 92 %', R.dyn[4]);
+  ok('«Реакции на публикацию» складываем, «Просмотров на публикацию» — нет; проценты не складываем', R.per.join() === '100,100' && R.pc[0] !== '10' && R.pc[1] === '8', [R.per, R.pc]);
+  ok('Telegram с колонкой Joined: 32 подписки без вопросов', R.jn[0] === 'telegram' && R.jn[1] === 0 && R.jn[2].Joined === '32', R.jn);
+  ok('старый выбор «Conversions» превращается в покупки и заявки с ценой, об этом сказано', /Покупки/.test(R.mem[0]) && /Заявки/.test(R.mem[0]) && /Цена покупки/.test(R.mem[0]) && /Показы/.test(R.mem[0]) && /Проверьте/.test(R.mem[1]), R.mem);
   ok('ошибок на странице нет', !errs.length, errs.slice(0, 3));
   await b.close(); console.log('\n──────── ' + pass + ' ok · ' + fail + ' fail ────────'); process.exit(fail ? 1 : 0);
 })();
