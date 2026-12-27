@@ -38380,6 +38380,8 @@ const UT_AVG=/^(среднее|в среднем|среднее значение
 const _utYear=function(c){ return !!c&&/^(19|20)\d\d$/.test(String(c.v)); };
 /* 1 — границы таблиц, как их находили раньше: нужно только чтобы узнать, какая таблица была открыта в давно сохранённом отчёте. */
 let UT_TV1=0;
+/* слово, а не прочерк: «—» и «…» в числовой колонке значат «нет данных» */
+function _utWordC(c){ return _utIsText(c)&&/\p{L}/u.test(c.v); }
 function utTables(sh){
   const R=sh.rows, out=[];
   const isHead=function(i){
@@ -38412,7 +38414,7 @@ function utTables(sh){
     }
     /* Над следующей таблицей бывает не одна строка, а заголовок с пояснением: «План на месяц», «Цели на декабрь», и только потом
        шапка. Две-три строки подряд по одной ячейке и сразу под ними шапка с числами — это уже другая таблица. */
-    const intro=function(j){ if(UT_TV1) return false; let q=j; while(q<R.length&&q-j<4&&(q===j||R[q].n-R[q-1].n===1)){ const f=_utFill(R[q]); if(f.length!==1||R[q].c[f[0]].k!=='s') break; q++; } return q-j>1&&q-j<4&&!!R[q]&&R[q].n-R[q-1].n===1&&_utFill(R[q]).length>2&&isHead(q)===2; };
+    const intro=function(j){ if(UT_TV1) return false; let q=j; while(q<R.length&&q-j<4&&(q===j||R[q].n-R[q-1].n===1)){ const f=_utFill(R[q]); if(f.length!==1||R[q].c[f[0]].k!=='s') break; q++; } return q-j>1&&q-j<4&&!!R[q]&&R[q].n-R[q-1].n===1&&_utFill(R[q]).length>2&&_utFill(R[q]).every(function(k){ return _utWordC(R[q].c[k]); })&&isHead(q)===2; };
     let j=h+1;
     for(;j<R.length;j++){
       if(same(j,h)) break;
@@ -38430,8 +38432,9 @@ function utTables(sh){
     const segs=[]; let seg=null;
     /* Ячейка шапки объединена на несколько колонок («Этап» во всю ширину названий): пустые колонки под ней — её же, а не просвет между
        таблицами. Если в числовой колонке ниже снова слова, это плитки с цифрами, а не таблица: их не склеиваем. */
-    const tile=body.length<2||own.some(function(k){ let n=0, t=0; body.forEach(function(r){ const c=r.c[k]; if(!c||_utFill(r).length<2) return; if(_utIsText(c)) t++; else n++; }); return n>0&&t>0; });
-    const span=function(k){ return !UT_TV1&&!tile&&sh.merges.some(function(m){ return m[1]===R[h].n&&m[0]<=k&&k<=m[2]&&m[2]>m[0]&&(name[m[0]]||body.filter(function(r){ return sh.merges.some(function(x){ return x[1]===r.n&&x[0]===m[0]&&x[2]===m[2]; }); }).length>1); }); };   // пустой блок шапки, повторённый в строках, — тоже часть таблицы
+    const hm=UT_TV1?[]:sh.merges.filter(function(m){ return m[1]===R[h].n&&m[2]>m[0]; }), full=hm.length?body.filter(function(r){ return _utFill(r).length>1; }):[], cnt=Object.create(null); if(hm.length&&hm.some(function(m){ return !name[m[0]]; })){ const at=new Set(body.map(function(r){ return r.n; })); sh.merges.forEach(function(x){ if(at.has(x[1])){ const q=x[0]+'|'+x[2]; cnt[q]=(cnt[q]||0)+1; } }); }
+    const tile=!full.some(function(r){ return own.some(function(k){ return _utWordC(r.c[k]); }); })||own.some(function(k){ let n=0, t=0; full.forEach(function(r){ const c=r.c[k]; if(!c) return; if(_utWordC(c)) t++; else if(!_utIsText(c)) n++; }); return n>0&&t>0; });
+    const span=function(k){ return !tile&&hm.some(function(m){ return m[0]<=k&&k<=m[2]&&(name[m[0]]||cnt[m[0]+'|'+m[2]]>1); }); };   // пустой блок шапки, повторённый в строках, — тоже часть таблицы
     for(let k=0;k<=maxC;k++){
       const has=body.some(function(r){ return r.c[k]; });
       if(!name[k]&&!has){ if(!span(k)) seg=null; continue; }
@@ -39442,14 +39445,18 @@ const UT_KEEP=4400000;   // база считает с пробелом посл
 function _utPack(sheets){ return sheets.map(function(s){ return s.hidden?{n:s.name,h:1}:{ n:s.name, m:s.merges, e:s.errs||0, i:s.hid||0, r:s.rows.map(function(r){ return [r.n,r.c.length?Array.from(r.c,function(c){ return !c?0:c.k==='s'?c.v:c.cur?[c.k,c.v,c.cur]:c.k==='n'?[c.v]:[c.k,c.v]; }):[]]; }) }; }); }
 function _utUnpack(d){ return (Array.isArray(d)?d:[]).map(function(s){ return s.h?{name:String(s.n),hidden:true,rows:[],merges:[]}:{ name:String(s.n), merges:s.m||[], errs:s.e||0, hid:s.i||0, rows:(s.r||[]).map(function(r){ return { n:r[0], c:r[1].map(function(c){ return c===0?null:typeof c==='string'?{k:'s',v:c}:c.length===1?{k:'n',v:c[0]}:c[2]?{k:c[0],v:c[1],cur:c[2]}:{k:c[0],v:c[1]}; }) }; }) }; }); }
 /* Фильтры помним по названию колонки: номер может смениться вместе с ответами. */
-/* Границы таблиц уточнились (tv: 2), поэтому их номера в книге могли сдвинуться. Отчёт, сохранённый раньше, ищет свою таблицу по
-   строкам: читаем книгу старым способом, берём ту, что была открыта, и находим новую, где тех же строк больше всего. */
+/* Границы таблиц уточнились (tv: 2), поэтому их номера в книге могли сдвинуться. Отчёт, сохранённый раньше, ищет свою таблицу:
+   читаем книгу старым способом и находим новую с теми же строками. Та же шапка решает сразу, потом — сколько прежних колонок в ней
+   осталось, и только потом число общих строк: маленькая таблица могла прихватить строки большой соседки. */
 function _utSt2(st,sheets,groups){
-  if(!st||+st.tv>=2||!groups||groups.length<2) return st; let old; UT_TV1=1; try{ old=utGroups(sheets,UT_PL[st.pl]||st.pl==='smm'?st.pl:''); }finally{ UT_TV1=0; }
-  const rows=function(g){ return new Set([].concat.apply([],g.parts.concat(g.year||[]).map(function(p){ return p.data.map(function(r){ return p.sheet+'|'+r.n; }); }))); }, keys=function(g){ return g.heads.map(utKey).join('|'); }, N=groups.map(rows), K=groups.map(keys);
-  const map=old.map(function(g){ const s=rows(g), k=keys(g); let b=-1, w=0; N.forEach(function(n,i){ let x=0; s.forEach(function(q){ if(n.has(q)) x++; }); if(x&&K[i]===k) x+=.5; if(x>w){ w=x; b=i; } }); return b; });
-  if(map.every(function(x,i){ return x===i; })) return st; const key=function(k){ const m=/^(\d+)(\|[\s\S]*)?$/.exec(k); return m&&map[+m[1]]>=0?map[+m[1]]+(m[2]||''):null; }, obj=function(o){ if(!o||typeof o!=='object'||Array.isArray(o)) return o; const z={}; Object.keys(o).forEach(function(k){ const q=key(k); if(q!==null&&z[q]===undefined) z[q]=o[k]; }); return z; };
-  return Object.assign({},st,{ gi:map[+st.gi||0]>=0?map[+st.gi||0]:0, rep:obj(st.rep), bk:obj(st.bk), ba:obj(st.ba), sec:obj(st.sec), nd:st.nd?key(String(st.nd))||undefined:st.nd, snt:st.snt?key(String(st.snt))||undefined:st.snt });
+  if(!st||+st.tv>=2||!groups||!groups.length) return st; let old; UT_TV1=1; try{ old=utGroups(sheets,UT_PL[st.pl]||st.pl==='smm'?st.pl:''); }finally{ UT_TV1=0; }
+  const parts=function(g){ return g.parts.concat(g.year||[]); }, shs=function(g){ return parts(g).map(function(p){ return p.sheet; }).filter(function(s,i,a){ return a.indexOf(s)===i; }); }, one=function(g){ const s=shs(g); return s.length<2||s.length>200||s.every(function(x){ return UT_PERIOD.test(utKey(x))||utMonthOf(x); }); };
+  const rows=function(g,s){ return [].concat.apply([],parts(g).filter(function(p){ return !s||p.sheet===s; }).map(function(p){ return p.data.map(function(r){ return p.sheet+'|'+r.n; }); })); }, H=function(g){ return g.heads.map(utKey); }, N=groups.map(function(g){ return new Set(rows(g)); }), NH=groups.map(H), memo=Object.create(null);
+  const find=function(gi,s){ const id=gi+'|'+s; if(memo[id]!==undefined) return memo[id]; const g=old[gi]; if(!g) return memo[id]=-1; const q=rows(g,s), h=H(g).filter(function(x){ return !/^колонка \d+$/.test(x); }), k=H(g).join('|'); let b=-1, w=[0,0,0]; N.forEach(function(n,i){ const x=q.filter(function(z){ return n.has(z); }).length; if(!x) return; const v=[NH[i].join('|')===k?1:0,h.filter(function(z){ return NH[i].indexOf(z)>=0; }).length,x], d=v.findIndex(function(z,j){ return z!==w[j]; }); if(b<0||d>=0&&v[d]>w[d]){ w=v; b=i; } }); return memo[id]=b; };
+  /* ключ — «номер» у обычной таблицы и «номер|лист» в книге; у группы из одного листа имя листа пустое */
+  const key=function(k){ const m=/^(\d+)(?:\|([\s\S]*))?$/.exec(String(k)); if(!m||!old[+m[1]]) return null; const j=find(+m[1],m[2]||''); return j<0?null:m[2]===undefined?String(j):j+'|'+(one(groups[j])?'':m[2]||shs(old[+m[1]])[0]); };
+  const gi=old[+st.gi]?+st.gi:0, nd=st.nd?key(st.nd):null, cur=[String(gi),st.nd,st.snt].filter(Boolean).map(String), obj=function(o){ if(!o||typeof o!=='object'||Array.isArray(o)) return o; const z={}; Object.keys(o).sort(function(a,b){ return cur.indexOf(b)-cur.indexOf(a); }).forEach(function(k){ const q=key(k); if(q!==null&&z[q]===undefined) z[q]=o[k]; }); return z; }, j=nd?+nd.split('|')[0]:find(gi,'');
+  return Object.assign({},st,{ gi:j>=0?j:0, rep:obj(st.rep), bk:obj(st.bk), ba:obj(st.ba), sec:obj(st.sec), nd:nd||undefined, snt:st.snt?key(st.snt)||undefined:st.snt });
 }
 function _utState(){ const T=UT.T, f={}; Object.keys(UT.f).forEach(function(k){ f[T.cols[k].key]=UT.f[k]; }); return { tv:2, gi:UT.gi, ans:UT.ans, f:f, p:UT.p, m:(T.metrics[UT.m]||{}).key||'', avg:UT.avg?1:0, look:UT.look||undefined, card:_utCardOf(), rep:UT.mems&&Object.keys(UT.mems).length?UT.mems:undefined, ov:UT.ov?1:undefined, nd:UT.nd||undefined, bk:_utAny(UT.bk), ba:_utAny(UT.ba), sec:_utAny(UT.sec), snt:UT.snt||undefined, pl:UT.pl||undefined }; }
 function _utAny(o){ return o&&Object.keys(o).length?o:undefined; }

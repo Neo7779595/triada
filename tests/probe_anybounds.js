@@ -23,7 +23,20 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     /* две таблицы рядом под своими объединёнными заголовками остаются двумя */
     o.side = sh(utGroups([sheet('Рядом', [['Имя', '', 'Сумма', '', 'Город', 'Клиентов'], ['А', '', 5, '', 'Ташкент', 3], ['Б', '', 6, '', 'Самарканд', 4], ['В', '', 7, '', 'Бухара', 5]], m(1, [0, 1]))])).length;
     /* отчёт сохранён до правки: открыта была воронка или рубрики — их же и открываем, выбор по листам переезжает вместе с ними */
-    if (typeof _utSt2 === 'function') { UT_TV1 = 1; const old = utGroups(S); UT_TV1 = 0; o.old = sh(old).length; o.move = old.map((g, i) => { const s = _utSt2({ gi: i, rep: { [i]: { m: ['x'], d: [] } }, nd: i + '|Обзор', snt: i + '|Обзор' }, S, G); return [g.parts[0].title, G[s.gi].parts[0].title, Object.keys(s.rep).join() === String(s.gi), s.nd === s.gi + '|Обзор', s.snt === s.nd]; }); const n = { gi: 1, tv: 2 }; o.fresh = _utSt2(n, S, G) === n; } return o;
+    if (typeof _utSt2 === 'function') { UT_TV1 = 1; const old = utGroups(S); UT_TV1 = 0; o.old = sh(old).length; o.move = old.map((g, i) => { const s = _utSt2({ gi: i, rep: { [i]: { m: ['x'], d: [] } }, nd: i + '|', snt: i + '|' }, S, G); return [g.parts[0].title, G[s.gi].parts[0].title, Object.keys(s.rep).join() === String(s.gi), s.nd === s.gi + '|', s.snt === s.nd]; }); const n = { gi: 1, tv: 2 }; o.fresh = _utSt2(n, S, G) === n; }
+    const st = (S, s) => _utSt2(s, S, utGroups(S)), nums = S => utGroups(S).map(g => { const T = utRead(g, {}); return g.heads.join('/') + ': ' + T.metrics.map(c => c.h + ' ' + String(_utVal(c, utAgg(T.rows, c))).replace(/\s/g, '')).join(', ') + ' / ' + T.rows.length; });
+    /* маленькая таблица прихватила большую соседку: открыть надо маленькую */
+    const posts = Array.from({ length: 8 }, (_, i) => ['Пост ' + (i + 1), 100 + i, i]), A = [sheet('Лист', [['Канал', 'Расход', 'Клики'], ['Meta', 10, 5], ['Google', 20, 6], ['TikTok', 30, 7], [], ['Публикации'], ['за декабрь'], ['Пост', 'Охват', 'Лайки'], ...posts])], s1 = st(A, { gi: 0, rep: { 0: { m: ['расход'], d: [] } } }); o.small = [utGroups(A)[s1.gi].heads.join('/'), Object.keys(s1.rep).join() === String(s1.gi)];
+    /* три месяца, в декабре прочерк: месяц не выпадает */
+    const mon = (n, d) => sheet(n, [['Канал', 'Расход', '', 'Клики', 'Заявки'], ['Meta', 100, '', 50, 5], ['Google', 200, '', 60, d], ['TikTok', 300, '', 70, 7]], m(1, [1, 2])); o.mon = nums([mon('Октябрь', 6), mon('Ноябрь', 6), mon('Декабрь', '—')]);
+    /* плитки «сейчас» и «было»: складывать их нельзя */
+    o.tiles = sh(utGroups([sheet('Плитки', [['Публикаций', '', 'Охват', '', 'Лайки', ''], [40, '', 9000, '', 300, ''], [35, '', 8000, '', 250, '']], m(1, [0, 1], [2, 3], [4, 5]))])).length;
+    /* контент-план: неделя, тема недели и пост без цифр — всё ещё одна таблица */
+    o.plan = sh(utGroups([sheet('План', [['Формат', 'Тема', 'Охват', 'Лайки'], ['Рилс', 'А', 10, 1], ['Пост', 'Б', 20, 2], ['Пост', 'В', 30, 3], [], ['Неделя 2'], ['тема недели: подарки'], ['Рилс', 'Распаковка', '—', '—'], ['Пост', 'Г', 40, 4], ['Пост', 'Д', 50, 5], ['Рилс', 'Е', 60, 6]])]));
+    /* книга: у Instagram нашлись колонки, и группа распалась; у клиента был Facebook — он и остаётся */
+    const ig = sheet('Instagram', [['Этап', '', 'Дата', 'Охват'], ['а', '', '2026-12-01', 5], ['б', '', '2026-12-02', 6], ['в', '', '2026-12-03', 7]], m(1, [0, 1])), fb = sheet('Facebook', [['Дата', 'Охват'], ['2026-12-01', 1], ['2026-12-02', 2], ['2026-12-03', 3]]), B = [ig, fb], GB = utGroups(B), s2 = st(B, { gi: 0, nd: '0|Facebook', snt: '0|Facebook', rep: { '0|Facebook': { m: ['охват'], d: [] }, '0|Instagram': { m: [], d: [] } } }); o.book = [GB.length, GB[s2.gi].parts[0].sheet, s2.nd === s2.snt && s2.nd === s2.gi + '|', JSON.stringify((s2.rep[s2.nd] || {}).m)];
+    /* двадцать тысяч строк с объединёнными блоками — без заметной задержки */
+    const big = [['Этап', '', '', 'Сумма']], bm = [[1, 1, 2, 1]]; for (let i = 0; i < 20000; i++) { big.push(['э' + i, '', '', i]); bm.push([1, i + 2, 2, i + 2]); } const t0 = performance.now(); utTables(sheet('Б', big, bm)); o.ms = Math.round(performance.now() - t0); return o;
   });
   const has = rx => R.g.some(x => rx.test(x));
   ok('воронка: три своих строки, этап и рычаг на месте, план к ней не приклеен', has(/^Этап\/Рычаг\/Людей\/Доля\/Норма = Увидели,Обложка,9000,100,100 ; Открыли,Тема,2000,22,25 ; Написали,Призыв,90,4,5$/), R.g);
@@ -32,6 +45,12 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('пустая строка и подзаголовок внутри таблицы её не рвут', R.one.length === 1 && /В,30/.test(R.one[0]) && /Д,50/.test(R.one[0]), R.one);
   ok('таблицы рядом не склеились', R.side === 2, R.side);
   ok('сохранённый раньше отчёт открывает ту же таблицу, выбор для клиента переезжает с ней', R.move && R.move.length === R.old && R.move.every(x => (x[0] === x[1] || !x[0]) && x[2] && x[3] && x[4]) && R.fresh, [R.move, R.fresh]);
+  ok('маленькая таблица с прихваченной соседкой: открывается она, а не соседка', R.small[0] === 'Канал/Расход/Клики' && R.small[1], R.small);
+  ok('прочерк в декабре не выбрасывает месяц: расход 1 800 за три листа', R.mon.length === 1 && /Расход 1800/.test(R.mon[0]) && /Клики 540/.test(R.mon[0]) && /\/ 9$/.test(R.mon[0]), R.mon);
+  ok('плитки «сейчас» и «было» таблицей не стали', R.tiles === 0, R.tiles);
+  ok('контент-план с темой недели и постом без цифр — одна таблица', R.plan.length === 1 && /Распаковка/.test(R.plan[0]) && /Е,60/.test(R.plan[0]), R.plan);
+  ok('книга: группа распалась, у клиента остаётся его лист и выбор', R.book[1] === 'Facebook' && R.book[2] && R.book[3] === '["охват"]', R.book);
+  ok('большой лист с объединёнными ячейками читается быстро', R.ms < 1500, R.ms);
   ok('ошибок на странице нет', !errs.length, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); await b.close(); process.exit(fail ? 1 : 0);
 })();
