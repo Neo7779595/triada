@@ -12,6 +12,7 @@
 -- тест прежней сводки возвращает старую planner_tg_claim — применяем миграцию ещё раз (она это переживает)
 \ir ../../supabase/migrations/20261228090000_kitten_briefs.sql
 \ir ../../supabase/migrations/20261228100000_kitten_briefs_send.sql
+\ir ../../supabase/migrations/20261228110000_kitten_briefs_active.sql
 begin;
 create or replace function public.tb(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
@@ -72,6 +73,9 @@ select tb('загрузка: Мираншах 6 (1, 1, 1 и 3 без сложн�
   (select string_agg(concat_ws(' ', x->>'nm', x->>'n', x->>'hard', x->>'mid', x->>'easy', x->>'none', x->>'over', x->>'today'), ' | ' order by k) from p2, jsonb_array_elements(r->'people') with ordinality q(x, k))
    = 'Мираншах 6 1 1 1 3 1 2 | Нур-Ислам 2 1 0 0 1 0 2 | Стажёр 1 0 0 1 0 0 0 | Шеф 0 0 0 0 0 0 0', (select r::text from p2));
 select tb('кто чем занят: у Стажёра в работе «КП», у остальных пусто', (select string_agg((x->>'nm') || coalesce(' ' || (x->'now'->0->>'t'), ''), ', ' order by k) from jsonb_array_elements(_kitten_brief_data(:'o', 'busy', 'team', '{}', '{}', :'now')->'people') with ordinality q(x, k)) = 'Мираншах, Нур-Ислам, Стажёр КП, Шеф');
+select pg_temp.mk('Р' || i, array[:'s'], '2027-01-10', null, null, null, false, 'active') r from generate_series(1, 4) i \g /dev/null
+select tb('кто чем занят: показаны три, а в работе у Стажёра пять — число сказано', (select jsonb_array_length(x->'now') = 3 and x->>'act' = '5' and x->>'n' = '5' from jsonb_array_elements(_kitten_brief_data(:'o', 'busy', 'team', '{}', '{}', :'now')->'people') x where x->>'nm' = 'Стажёр'));
+delete from project_tasks where title in ('Р1', 'Р2', 'Р3', 'Р4');
 select tb('задача «для участников» видна владельцу, но не тем, кто в ней не участвует', _kitten_brief_data(:'o', 'plan', 'team', '{}', '{today}', :'now')::text like '%Тайна%' and _kitten_brief_data(:'m', 'plan', 'me', '{}', '{today}', :'now')::text not like '%Тайна%');
 select tb('у команды видно, чья задача', _kitten_brief_data(:'o', 'plan', 'team', '{}', '{over}', :'now')->'sec'->0->'items'->0->'w' = '["Мираншах"]');
 select tb('клиенту, чужому агентству и без задач — ничего', _kitten_brief_data('00000000-0000-0000-0000-00000000d0a5', 'plan', 'me', '{}', '{over,today}', :'now') is null and _kitten_brief_data(:'z', 'load', 'team', '{}', '{}', :'now') is null);
