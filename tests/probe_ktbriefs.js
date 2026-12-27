@@ -10,11 +10,15 @@ const KS = { fish: 12, xp: 3, level: 1, look: { house: 'felt', food: 'dry', toy:
 (async () => {
   const b = await chromium.launch(), errs = [];
   const open = async (o = {}) => { const p = await (await b.newContext({ viewport: { width: o.w || 1440, height: 900 }, timezoneId: 'Asia/Tashkent' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+    if (!o.def) await p.addInitScript(() => { window.KN_ON = true; });   // сводки выключены решением владельца; здесь проверяем, что код за выключателем цел
     await p.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1000); await p.evaluate(setup, { projects: 3, tasks: 2, ops: 10 });
     await p.evaluate(S => { localStorage.clear(); SB.rpc = async f => ({ data: /^kitten_(home|freq)/.test(f) ? S : null, error: null }); document.getElementById('page-login').classList.add('hidden'); window.wait = ms => new Promise(r => setTimeout(r, ms)); }, KS);
     await p.evaluate(OP_FAKE, NOW); await p.evaluate(KN_FAKE, o); await p.evaluate(async o => { if (o.fail) __KS.fail = 1; OP.loaded = false; const me = window.ME; window.tMe = () => me; agNav('planner'); if (!o.say) KT.told('sum'); KT.home(); if (!o.enter) await KN.load(); }, o); await p.waitForTimeout(400); return p; };
   const last = (p, f) => p.evaluate(f => (__kn.filter(x => x[0] === f).pop() || [])[1], f), T = (p, q) => p.evaluate(q => (document.querySelector('#kn ' + q) || {}).innerText || '', q);
 
+  { const q = await open({ mgr: 1, linked: 1, def: 1, enter: 1 }); await q.click('#kt-btn'); await q.waitForTimeout(500);
+    const O = await q.evaluate(async () => { KN.wake(); await wait(300); return { btn: !!document.querySelector('.kt-kn'), txt: /Мои сводки/.test((document.querySelector('.kt-panel') || document.body).innerText), asked: __kn.length, fresh: KN.fresh() }; });
+    ok('сводки выключены: входа в панели нет, базу не спрашивает и сама ничего не показывает', !O.btn && !O.txt && !O.asked && O.fresh === null, O); await q.context().close(); }
   console.log('[1] руководитель');
   let p = await open({ mgr: 1, linked: 1 }); await p.click('#kt-btn'); await p.waitForTimeout(400);
   ok('в панели Нусайбы — вход в сводки и чем они заняты', /Мои сводки\s*План на день: будни, 09:00 и ещё 1/.test(await p.evaluate(() => document.querySelector('.kt-kn').innerText)), await p.evaluate(() => document.querySelector('.kt-kn').innerText));

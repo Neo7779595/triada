@@ -385,7 +385,7 @@ const SNAP = () => {
     pdu2Sel('smm');
     const вПути = el.classList.contains('is-out');
     await new Promise(r => setTimeout(r, 500));
-    return { вПути, послеДом: /SMM/.test((el.querySelector('.pdu2-rh b') || {}).textContent || '') };
+    return { вПути, послеДом: /IG Отчёт/.test((el.querySelector('.pdu2-rh b') || {}).textContent || '') };
   });
   ok('старое содержимое сначала уходит', O.вПути === true, O);
   ok('а новое встаёт на место', O.послеДом === true, O);
@@ -400,11 +400,17 @@ const SNAP = () => {
     const el = document.getElementById('pdu2-right');
     pdu2Sel('smm');
     return { вПути: el.classList.contains('is-out'),
-      сразу: /SMM/.test((el.querySelector('.pdu2-rh b') || {}).textContent || '') };
+      сразу: /IG Отчёт/.test((el.querySelector('.pdu2-rh b') || {}).textContent || '') };
   });
   ok('при выключенном движении раздел меняется сразу',
     CALM2.вПути === false && CALM2.сразу === true, CALM2);
 
+  console.log('\n[порядок] «Отчёты» сразу после «IG Отчёт»');
+  const ORD = await page.evaluate(() => { const was = window.ADS_ON, on = window.adsOn; window.ADS_ON = true; adsOn = () => true; const p = PROJECTS[0], ui = p.ui, tab = u => { p.ui = u; return pduiGroup(p, 'tab', true).map(x => x.k).join(); };
+    const o = { def: tab(null), old: tab({ order: ['history', 'stages', 'smm', 'kanban', 'ads'], hidden: [] }), no: tab({ order: ['stages', 'smm', 'history'], hidden: [] }), own: tab({ tv: 1, order: ['ads', 'stages', 'smm', 'history'], hidden: [] }), nm: PD_TABS.filter(t => /smm|ads/.test(t[0])).map(t => t[1]).join(), pack: _pduiPack(pduiLayout(p, true)).tv }; p.ui = ui; adsOn = on; window.ADS_ON = was; return o; });
+  ok('по умолчанию: IG Отчёт, Отчёты, История', /smm,ads,history$/.test(ORD.def) && ORD.nm === 'IG Отчёт,Отчёты', ORD);
+  ok('порядок сохранили раньше — «Отчёты» всё равно после «IG Отчёт», остальное на своих местах', /^history,stages,smm,ads,kanban/.test(ORD.old) && /^stages,smm,ads,history/.test(ORD.no), ORD);
+  ok('переставили и сохранили сами — порядок ваш', /^ads,stages,smm,history/.test(ORD.own) && ORD.pack === 1, ORD);
   console.log(errs.length ? '\nОШИБКИ: ' + JSON.stringify(errs.slice(0, 3)) : '');
   ok('ни один экран не бросил ошибку', errs.length === 0, errs.slice(0, 3));
   await b.close();

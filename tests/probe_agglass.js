@@ -50,7 +50,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
     const r = await p.evaluate(sec => { const vis = e => { const q = e.getBoundingClientRect(); return q.width > 24 && q.height > 8 && q.bottom > 0 && q.top < innerHeight; }, o = { isl: [], caps: [] };
       document.querySelectorAll('#content-ag *, .ov.on .modal *').forEach(e => { if (!vis(e) || e.closest('.cp-scroll,.pjh-tile,svg')) return; const s = getComputedStyle(e), m = s.backgroundColor.match(/[\d.]+/g).map(Number), al = m.length > 3 ? m[3] : 1;
         if (/^rgb/.test(s.backgroundColor) && al > .8 && m[0] + m[1] + m[2] < 100 && !(m[0] === 20 && m[1] === 28) && !(m[0] === 11 && m[1] === 17)) o.isl.push(e.className);
-        if (s.textTransform === 'uppercase' && [...e.childNodes].some(t => t.nodeType === 3 && /[а-яa-z]{4}/.test(t.nodeValue))) o.caps.push(String(e.className) + ' «' + e.textContent.trim().slice(0, 20) + '»'); });
+        if (s.textTransform === 'uppercase' && !e.closest('#pd-tabbar') && [...e.childNodes].some(t => t.nodeType === 3 && /[а-яa-z]{4}/.test(t.nodeValue))) o.caps.push(String(e.className) + ' «' + e.textContent.trim().slice(0, 20) + '»'); });
       if (sec) { const c = document.getElementById('content-ag'), f = [...c.children].find(x => x.offsetHeight > 0), cr = c.getBoundingClientRect(); o.grid = [getComputedStyle(c).paddingLeft, document.querySelector('#app-ag .topbar2').offsetHeight, document.documentElement.scrollWidth - innerWidth]; } return o; }, sec);
     r.isl.forEach(x => bad.islands.push(n + ' ' + x)); r.caps.forEach(x => bad.caps.push(n + ' ' + x)); return r.grid; };
   const mods = await p.evaluate(() => Object.keys(AG_MODULES)), G2 = {};
@@ -58,6 +58,8 @@ const URL = 'http://127.0.0.1:8897/index.html';
   await p.evaluate(() => agNav('finance')); await p.waitForTimeout(500);
   for (const t of await p.evaluate(() => [...document.querySelectorAll('#app-ag [role="tab"]')].map(x => x.id))) { await p.evaluate(id => document.getElementById(id).click(), t); await p.waitForTimeout(350); await look('финансы ' + t); }
   await p.evaluate(() => { agNav('projects'); openProject(0); }); await p.waitForTimeout(700);
+  { const q = await p.evaluate(() => { const g = () => [...document.querySelectorAll('#pd-tabbar .pd-tab,.pd-tabact .pd-chip')].map(e => { const c = getComputedStyle(e); return [c.textTransform, c.fontSize, c.fontWeight, c.letterSpacing].join(' '); }); const a = g(); document.body.classList.remove('ag-cl'); const b = g(); document.body.classList.add('ag-cl'); return [a, b]; });
+    ok('вкладки проекта — заглавными, как в других темах (решение владельца)', q[0].length > 5 && q[0].every(x => /^uppercase/.test(x)) && q[0].join() === q[1].join(), q); }
   for (const t of await p.evaluate(() => [...document.querySelectorAll('[onclick^="pdTab("]')].map(x => x.getAttribute('onclick')))) { await p.evaluate(js => (0, eval)(js), t); await p.waitForTimeout(400); await look('проект ' + t); }
   const close = () => p.evaluate(() => { try { pd2Close(); } catch (e) {} document.querySelectorAll('.ov.on').forEach(o => o.classList.remove('on')); });
   const solid = {}; await close();
