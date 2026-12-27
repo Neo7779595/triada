@@ -39069,7 +39069,7 @@ function _utSecOf(name,heads){
 /* Листы книги по порядку файла. Месяцы одной таблицы — один пункт, остальные листы — каждый свой. */
 function _utNodes(){
   if(UT.nds&&UT.ndG===UT.groups) return UT.nds; const at=function(s){ return UT.sheets.findIndex(function(x){ return x.name===s; }); }, L=[];
-  UT.groups.forEach(function(g,gi){ const all=g.parts.concat(g.year||[]), sh=all.map(function(p){ return p.sheet; }).filter(function(s,i,a){ return a.indexOf(s)===i; }), one=sh.length<2||sh.length>40||sh.every(function(s){ return UT_PERIOD.test(utKey(s))||utMonthOf(s); });
+  UT.groups.forEach(function(g,gi){ const all=g.parts.concat(g.year||[]), sh=all.map(function(p){ return p.sheet; }).filter(function(s,i,a){ return a.indexOf(s)===i; }), one=sh.length<2||sh.length>200||sh.every(function(s){ return UT_PERIOD.test(utKey(s))||utMonthOf(s); });
     (one?['']:sh).forEach(function(s){ const t=s||g.name; L.push({ k:gi+'|'+s, gi:gi, s:s, t:t, n:all.reduce(function(a,p){ return a+(!s||p.sheet===s?p.data.length:0); },0), a:at(s||sh[0]), c:s&&(g.year||[]).some(function(p){ return p.sheet===s; })?'srv':_utSecOf(t,g.heads), h:g.heads }); }); });
   L.sort(function(a,b){ return a.a-b.a||a.gi-b.gi; }); /* две таблицы на одном листе: подписываем колонкой, которой нет у соседней */
   L.forEach(function(x){ const o=L.filter(function(y){ return y!==x&&y.sh===undefined&&y.t===x.t; }); if(o.length) x.sh=[x.t].concat(x.h.map(utTxt).filter(function(h){ return h&&o.every(function(y){ return y.h.map(utKey).indexOf(utKey(h))<0; }); }).slice(0,1)).join(': ').slice(0,60); }); L.forEach(function(x){ if(x.sh) x.t=x.sh; });
@@ -39121,7 +39121,7 @@ function _utbSum(T,rx,no){ return T.metrics.find(function(c){ return c.agg==='su
 function _utbSoc(n){
   const T=n.T, D=T.date, o={ x:n.x }, c=T.metrics.find(function(q){ return UT_FOL.test(q.nh||'')&&!q.by&&!q.unsure&&!/план|цел[ьи]|target|goal/.test(q.nh)&&(q.at!=null||!D); });
   if(c){ const q=n.l.filter(function(r){ return r.v[c.i]>0; }); if(D&&q.length){ const k=q.map(function(r){ return r.v[D.i]; }).filter(Boolean).sort(), at=function(d){ return utAgg(q.filter(function(r){ return r.v[D.i]===d; }),c); }; o.f=at(k[k.length-1]); if(k[0]!==k[k.length-1]) o.g=o.f-at(k[0]); } else if(q.length===1) o.f=q[0].v[c.i]; }
-  const r=_utbSum(T,/охват|reach/)||_utbSum(T,/просмотр|views?(\s|$)/,/час|врем|time|hour/)||_utbSum(T,/показ|impr/); if(r){ const kl=n.kd.filter(function(k){ return utAgg(n.by[k],r)!=null; }), g=_utLine(kl,n.by,r); o.r=r; o.v=utAgg(n.l,r); o.s=g&&g.s; o.d=_utHalf(kl,n.by,r); o.h=o.d==null?'':_utHalfT(kl[0],kl[kl.length-1]); }
+  const r=_utbSum(T,/охват|reach/)||_utbSum(T,/просмотр|views?(\s|$)/,/час|врем|time|hour/)||_utbSum(T,/показ|impr/); if(r){ const kl=n.kd.filter(function(k){ return utAgg(n.by[k],r)!=null; }); while(kl.length&&utAgg(n.by[kl[kl.length-1]],r)===0) kl.pop(); /* нули в конце — дни ещё не заполнены, это не падение */ const g=_utLine(kl,n.by,r); o.r=r; o.v=utAgg(n.l,r); o.s=g&&g.s; o.d=_utHalf(kl,n.by,r); o.h=o.d==null?'':_utHalfT(kl[0],kl[kl.length-1]); }
   return o.f!=null||o.v!=null?o:null;
 }
 /* Реклама: у каждой цели своя строка — расход на неё, результат и цена. Разные цели и валюты не складываем. */
@@ -39152,8 +39152,10 @@ function _utbCon(N){
 function _utbFin(n){
   const T=n.T, f=function(rx){ return T.cols.find(function(c){ return c.type==='num'&&!c.virt&&!c.pct&&rx.test(c.nh||_utNh(c.h)); }); }, p=f(/^(план|plan|бюджет)(\s|$)/), a=f(/^(факт|fact|actual|потрачено)(\s|$)/); if(!p||!a||p.mixCur||a.mixCur) return [];
   const no=/валют|currency|статус|status|коммент|примеч|заметк|ответств|месяц|month|период|квартал|^год$/, nm=T.cols.filter(function(c){ return (c.type==='dim'||c.type==='text')&&!c.own&&!no.test(_utNh(c.h))&&!(c.vals||[]).every(function(v){ return UT_PERIOD.test(utKey(v)); }) || (c.type==='text'&&!no.test(_utNh(c.h))); }).sort(function(x,y){ const d=function(c){ return c.i<p.i?p.i-c.i:1000+c.i; }; return d(x)-d(y); })[0], cu=T.cols.find(function(c){ return c.type==='dim'&&/валют|currency/.test(_utNh(c.h)); }), G=Object.create(null); if(!nm) return [];
-  n.l.forEach(function(r){ if(!r.v[nm.i]||r.v[p.i]==null&&r.v[a.i]==null) return; const u=cu&&r.v[cu.i]||'', k=r.v[nm.i]+'|'+u, g=G[k]||(G[k]={ x:n.x, t:String(r.v[nm.i])+(u?', '+u:''), p:null, a:null, P:p, A:a }); if(r.v[p.i]!=null) g.p=(g.p||0)+r.v[p.i]; if(r.v[a.i]!=null) g.a=(g.a||0)+r.v[a.i]; });
-  return Object.keys(G).map(function(k){ return G[k]; }).filter(function(g){ return g.p!=null; });
+  /* деньги и количество складываем, а подписчиков, цены и доли — нет: берём последний месяц. План будущих месяцев без факта ждёт своего факта. */
+  const D=T.date, L=D?n.l.slice().sort(function(x,y){ const u=x.v[D.i]||'', z=y.v[D.i]||''; return u<z?-1:u>z?1:0; }):n.l; L.forEach(function(r){ if(!r.v[nm.i]||r.v[p.i]==null&&r.v[a.i]==null) return; const u=cu&&r.v[cu.i]||'', k=r.v[nm.i]+'|'+u; (G[k]=G[k]||{ t:String(r.v[nm.i])+(u?', '+u:''), l:[] }).l.push(r); });
+  const add=function(l,c){ const v=l.map(function(r){ return r.v[c.i]; }).filter(function(x){ return x!=null; }); return v.length?v.reduce(function(x,y){ return x+y; },0):null; };
+  return Object.keys(G).map(function(k){ const g=G[k], h=_utNh(g.t), lv=UT_FOL.test(h)||UT_NON.test(h)||UT_PRICE.test(h)||UT_PER.test(h)||/%/.test(g.t), f=g.l.filter(function(r){ return r.v[a.i]!=null; }), l=lv?(f.length?f:g.l).slice(-1):f.length?f:g.l; return { x:n.x, t:g.t, p:add(l,p), a:add(l,a), P:p, A:a, cut:l.length<g.l.length?1:0, cmp:!(p.unit&&a.unit&&p.unit!==a.unit) }; }).filter(function(g){ return g.p!=null; });
 }
 function _utbCell(h,v,r){ return '<td'+(r?' class="r"':'')+' data-h="'+_ddA(h)+'">'+v+'</td>'; }
 function _utbName(x){ return '<th scope="row"><button type="button" data-k="'+_ddA(x.k)+'" onclick="utGo(this.dataset.k)">'+_ddH(x.t)+'</button></th>'; }
@@ -39161,17 +39163,17 @@ function _utbTab(hd,rows){ return '<table class="utb-t"><thead><tr>'+hd.map(func
 function _utbSpark(s){ const z=[]; (s||[]).forEach(function(y,i){ if(y!=null) z.push([i/(s.length-1)*100,96-y*.92]); }); return z.length<3?'':'<svg class="utb-sp" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="'+_utPath(z)+'"/></svg>'; }
 function _utOver(){
   const box=document.getElementById('ut-b'), L=_utNodes(), H=[], A=[], bad=[], lk=_utLook({title:UT.title,look:UT.look,card:{ic:_utCardOf().ic}}), W=box.closest('.ut-modal'), av=document.getElementById('ut-ava'), F=function(v){ return _utF(v,0); }; _utFull(true);
-  if(W){ W.dataset.c=lk.c; W.classList.remove('nof'); } if(av) av.innerHTML=_utAva(lk); if(_utNum) cancelAnimationFrame(_utNum); _utNum=null;
+  if(W){ W.dataset.c=lk.c; W.classList.remove('nof'); } if(av) av.innerHTML=_utAva(lk); if(_utNum) cancelAnimationFrame(_utNum); _utNum=null; UT.kw=_utKw();
   const N=[]; L.forEach(function(x){ try{ N.push(_utNd(x)); }catch(e){ console.warn('ut book',e); bad.push(x.t); } }); const of=function(c){ return N.filter(function(n){ return _utSecK(n.x)===c; }); }, go=function(x){ return ' data-k="'+_ddA(x.k)+'" onclick="utGo(this.dataset.k)"'; };
   const ds=[].concat.apply([],N.map(function(n){ return n.T.date?n.l.map(function(r){ return r.v[n.T.date.i]; }):[]; })).filter(Boolean).sort(), dt=function(s){ return s.slice(8)+'.'+s.slice(5,7)+'.'+s.slice(0,4); }, ns=new Set(UT.sheets.filter(function(s){ return !s.hidden; }).map(function(s){ return s.name; })).size;
   document.getElementById('ut-ttl').textContent=UT.title; document.getElementById('ut-again').hidden=false; document.getElementById('ut-sub').textContent=ns+' '+_plural(ns,'лист','листа','листов')+(ds.length?' · '+dt(ds[0])+' — '+dt(ds[ds.length-1]):''); _utSaveBtn();
-  const soc=of('soc').map(_utbSoc).filter(Boolean), ads=[].concat.apply([],of('ads').map(_utbAds)), con=_utbCon(of('con')), fin=[].concat.apply([],of('fin').map(_utbFin));
+  const soc=of('soc').map(_utbSoc).filter(Boolean), ads=[].concat.apply([],of('ads').map(_utbAds)), con=_utbCon(of('con')), fin=[].concat.apply([],of('fin').map(_utbFin)).sort(function(x,y){ return y.p-x.p; });
   /* что требует внимания: сначала то, без чего цифры неполные, потом просрочка, цены, охват, деньги, согласование */
   const q=N.filter(function(n){ return n.ask; }); if(q.length) A.push([q[0].x,(q.length>1?'Нужны ответы по листам: ':'Нужен ответ по листу: ')+q.slice(0,3).map(function(n){ return n.x.t; }).join(', ')+(q.length>3?' и ещё '+(q.length-3):'')]);
   con.late.forEach(function(z){ A.push([z[0],z[0].t+': '+z[1]+' '+_plural(z[1],'публикация','публикации','публикаций')+' с прошедшей датой не вышли']); });
   ads.filter(function(z){ return z.d>=10; }).sort(function(a,b){ return b.d-a.d; }).slice(0,2).forEach(function(z){ A.push([z.x,z.x.t+', '+z.h+': цена выросла на '+z.d+' %']); });
   soc.filter(function(z){ return z.d!=null&&z.d<=-10; }).sort(function(a,b){ return a.d-b.d; }).slice(0,2).forEach(function(z){ A.push([z.x,z.x.t+': '+z.r.h.charAt(0).toLowerCase()+z.r.h.slice(1)+' ниже на '+(-z.d)+' %']); });
-  fin.filter(function(z){ return z.a!=null&&z.a>z.p&&/бюджет|смет|расход|затрат/.test(utKey(z.x.t)); }).slice(0,2).forEach(function(z){ A.push([z.x,z.t+': '+_utVal(z.A,z.a)+' при плане '+_utVal(z.P,z.p)]); });
+  fin.filter(function(z){ return z.cmp&&z.a!=null&&z.a>z.p&&z.p>0&&/бюджет|смет|расход|затрат/.test(utKey(z.x.t)); }).sort(function(x,y){ return y.a/y.p-x.a/x.p; }).slice(0,2).forEach(function(z){ A.push([z.x,z.t+': '+_utVal(z.A,z.a)+' при плане '+_utVal(z.P,z.p)]); });
   con.wait.forEach(function(z){ A.push([z[0],z[0].t+': ждут согласования — '+z[1]]); });
   H.push('<div class="utd-bar utb-bar"><button type="button" class="utd-pb" id="utd-pb" aria-expanded="'+UT_PN+'" onclick="utPanel(!UT_PN)">'+_utI('<path d="M4 6h16M7 12h10M10 18h4"/>')+'Листы</button></div>');
   if(A.length) H.push(_utCard('Требует внимания','','<div class="utb-at">'+A.slice(0,6).map(function(z){ return '<button type="button"'+go(z[0])+'>'+_ddH(z[1])+'</button>'; }).join('')+'</div>'));
@@ -39181,7 +39183,7 @@ function _utOver(){
     +adNo+(ad1.length>1?'<p class="ut-p">Общий расход не складываю: один кабинет может быть в книге на нескольких листах.</p>':'')));
   const two=[]; if(con.st.length||con.top.length) two.push(_utCard('Контент','',con.st.map(function(s){ return '<button type="button" class="utb-st"'+go(s.x)+'><em>'+_ddH(s.x.t)+'</em>'+s.l.slice(0,5).map(function(z){ return '<span><b>'+z[1]+'</b>'+_ddH(_utSay('статус',z[0]))+'</span>'; }).join('')+(s.l.length>5?'<span>и ещё '+(s.l.length-5)+'</span>':'')+'</button>'; }).join('')
     +(con.top.length>2?_utbTab([['Лучшие публикации'],['Лист'],[con.h,1]],con.top.map(function(z){ return '<tr><th scope="row" title="'+_ddA(z.t.slice(0,400))+'">'+_ddH(z.t.length>90?z.t.slice(0,88)+'…':z.t)+'</th>'+_utbCell('Лист',_ddH(z.x.t))+_utbCell(con.h,_ddH(_utVal(z.m,z.v)),1)+'</tr>'; })):'')));
-  if(fin.length) two.push(_utCard('План и факт',[...new Set(fin.map(function(z){ return z.x.t; }))].slice(0,2).join(', '),_utbTab([['Статья'],['План',1],['Факт',1],['Выполнено',1]],fin.slice(0,8).map(function(z){ return '<tr><th scope="row">'+_ddH(z.t)+'</th>'+_utbCell('План',_ddH(_utVal(z.P,z.p)),1)+_utbCell('Факт',z.a==null?'—':_ddH(_utVal(z.A,z.a)),1)+_utbCell('Выполнено',z.a==null||!(z.p>0)?'—':F(z.a/z.p*100)+' %',1)+'</tr>'; }))+(fin.length>8?'<p class="ut-p">Показаны 8 крупнейших из '+fin.length+', остальные в листе.</p>':'')));
+  if(fin.length) two.push(_utCard('План и факт',[...new Set(fin.map(function(z){ return z.x.t; }))].slice(0,2).join(', '),_utbTab([['Статья'],['План',1],['Факт',1],['Выполнено',1]],fin.slice(0,8).map(function(z){ return '<tr><th scope="row">'+_ddH(z.t)+'</th>'+_utbCell('План',_ddH(_utVal(z.P,z.p)),1)+_utbCell('Факт',z.a==null?'—':_ddH(_utVal(z.A,z.a)),1)+_utbCell('Выполнено',z.a==null||!(z.p>0)||!z.cmp?'—':F(z.a/z.p*100)+' %',1)+'</tr>'; }))+(fin.length>8?'<p class="ut-p">Показаны 8 крупнейших по плану из '+fin.length+', остальные в листе.</p>':'')+(fin.some(function(z){ return z.cut; })?'<p class="ut-p">Месяцы без факта в план не вошли. Подписчики, цены и доли — за последний месяц.</p>':'')));
   if(two.length) H.push('<div class="utb-2'+(two.length>1?'':' one')+'">'+two.join('')+'</div>');
   const in1=new Set(); UT.groups.forEach(function(g){ g.parts.concat(g.year||[]).forEach(function(p){ in1.add(p.sheet); }); }); const no=UT.sheets.filter(function(s){ return !s.hidden&&!in1.has(s.name); }).map(function(s){ return s.name; }), hid=UT.sheets.filter(function(s){ return s.hidden; }).map(function(s){ return s.name; }), ft=[];
   if(no.length) ft.push('Таблиц не нашла: '+no.slice(0,8).join(', ')+(no.length>8?' и ещё '+(no.length-8):'')+'.'); if(hid.length) ft.push('Скрытые листы не читала: '+hid.slice(0,8).join(', ')+(hid.length>8?' и ещё '+(hid.length-8):'')+'.'); if(bad.length) ft.push('Не смогла прочитать: '+bad.join(', ')+'.'); ft.push('Клиенту отправляют один лист из книги: откройте его слева. Новый заменит прежний.'); H.push('<p class="ut-p ut-ft">'+_ddH(ft.join(' '))+'</p>');
@@ -39918,7 +39920,7 @@ function utRep(){
   const u=UT; if(!u||!u.T) return; if(u.busy){ toast('Секунду, дашборд ещё сохраняется'); return; } if(!adsCanLoad()){ toast('Нет права менять этот проект'); return; }
   if(u.T.ask.some(function(q){ return !q.val; })){ toast('Сначала ответьте на вопросы вверху: от них зависят цифры'); const b=document.querySelector('#ut-b .utd-c'); if(b) b.scrollTop=0; return; }
   if(!utPick().length){ toast('По таким фильтрам строк нет, отправлять нечего'); return; }
-  const m={}, d={}, w=(u.mems||{})[_utMk()];
+  const m={}, d={}, w0=(u.mems||{})[_utMk()], wg=w0?null:(u.mems||{})[u.gi], w=w0||(wg?{ m:wg.m, d:wg.d, ch:wg.ch, best:wg.best }:null);
   /* Уже отправляли — возвращаем прошлый выбор. Чего тогда не было в списке, остаётся выключенным. */
   u.T.metrics.forEach(function(c){ m[c.key]=w?w.m.indexOf(c.key)>=0:!_utWhyM(c); }); u.T.dims.forEach(function(x){ d[x.key]=w?w.d.indexOf(x.key)>=0:!_utWhyD(x); });
   u.rep={ m:m, d:d, ch:w?!!w.ch:true, best:w?!!w.best&&!!u.T.label:!_utWhyL(), note:w?String(w.note||''):'', auto:w&&w.auto?String(w.auto):'', title:w&&w.title?String(w.title):(u.title+(_utNode()?' · '+_utNode().t:'')).slice(0,200), sure:false }; UTR={p:null,v:0,m:0,g:-1,f:-1,day:-1}; utRepDraw();
@@ -40001,7 +40003,9 @@ async function utRepSend(){
   if(new Blob([JSON.stringify(pay)]).size>1200000){ toast('Отчёт слишком большой. Уберите часть групп или показателей.'); return; }
   R.busy=1; if(b) b.textContent='Отправляю…'; const lock=function(x){ document.querySelectorAll('.utp-l input,.utp-l textarea,.utp-l button').forEach(function(i){ i.disabled=x; }); }; lock(true);
   /* Выбор помним у себя, в дашборде: клиенту эта запись не видна, а в отчёт имена скрытого не кладём. */
-  const on=function(o){ return Object.keys(o).filter(function(k){ return o[k]; }); }, prev=u.mems; u.mems=Object.assign({},prev); u.mems[_utMk()]={ m:on(R.m), d:on(R.d), ch:!!R.ch, best:!!R.best, note:String(R.note||'').slice(0,1500), auto:R.auto||undefined, title:title }; const ps=u.snt; if(_utNode()) u.snt=_utNode().k;
+  const on=function(o){ return Object.keys(o).filter(function(k){ return o[k]; }); }, prev=u.mems; u.mems=Object.assign({},prev); u.mems[_utMk()]={ m:on(R.m), d:on(R.d), ch:!!R.ch, best:!!R.best, note:String(R.note||'').slice(0,1500), auto:R.auto||undefined, title:title }; const nk=(_utNode()||{}).k;
+  /* полный комментарий нужен только листу, который сейчас у клиента: на двадцати листах они не влезли бы в базу */
+  if(nk) Object.keys(u.mems).forEach(function(k){ if(k!==String(_utMk())){ const w=Object.assign({},u.mems[k]); delete w.note; delete w.auto; u.mems[k]=w; } });
   let e=null, fresh=false;
   try{
     /* Отчёт опирается на сохранённый дашборд. Сохраняем всегда, даже без правок: так база
@@ -40012,8 +40016,9 @@ async function utRepSend(){
       if(!e&&!(q.data||[]).length){ const r=await window.SB.from('project_table_reports').insert({project_id:u.pid,table_id:u.id,title:title,payload:pay}); e=r.error; fresh=!e; }
     }
   }catch(x){ e=x; }
+  if(!e&&nk&&u.snt!==nk){ u.snt=nk; await utSave(true); }
   R.busy=0;
-  if(e){ console.warn('ut send',e); u.mems=prev; u.snt=ps; if(UT===u) lock(false); if(e.code!=='save') toast(/^(42P01|PGRST205)$/.test(e.code||'')?'Отправка клиенту ещё не включена':e.code==='42501'||e.code==='23503'?'Дашборд удалён или к проекту больше нет доступа.':e.code==='23505'?'Отчёт только что отправил кто-то из команды. Нажмите ещё раз, чтобы обновить его.':'Не удалось отправить. Проверьте интернет и попробуйте ещё раз.'); if(b){ b.textContent=txt; } if(UT===u) utRepBtn(); return; }
+  if(e){ console.warn('ut send',e); u.mems=prev; if(UT===u) lock(false); if(e.code!=='save') toast(/^(42P01|PGRST205)$/.test(e.code||'')?'Отправка клиенту ещё не включена':e.code==='42501'||e.code==='23503'?'Дашборд удалён или к проекту больше нет доступа.':e.code==='23505'?'Отчёт только что отправил кто-то из команды. Нажмите ещё раз, чтобы обновить его.':'Не удалось отправить. Проверьте интернет и попробуйте ещё раз.'); if(b){ b.textContent=txt; } if(UT===u) utRepBtn(); return; }
   const sees=!!p&&!!p.client_id&&(p.cl_hidden||[]).indexOf('reports')<0;
   toast(!sees?'Отчёт готов. Клиент увидит его, когда получит доступ к разделу «Отчёты»':fresh?'Отчёт у клиента, в разделе «Отчёты»':'Отчёт у клиента обновлён');
   /* Сообщаем в Telegram о новом отчёте; о правке того же — нет, чтобы не засыпать. */
