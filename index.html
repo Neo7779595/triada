@@ -88353,6 +88353,8 @@ function lgDate(s,D){
   if(!d && s===s.toUpperCase()) o=o.toUpperCase();
   return (W?W+', ':'')+o+(m[6]?', '+m[6]:'');
 }
+/* Две даты через тире: «28 января – 3 февраля», «28 дек 2026 – 3 янв 2027». Неделя и период часто захватывают два месяца. */
+function lgSpan(s,D){ const m=/^(\d{1,2} [^–—]+?) ?([–—]) ?(\d{1,2} [^–—]+)$/.exec(s), a=m&&lgDate(m[1],D), b=a&&lgDate(m[3],D); return b?a+' '+m[2]+' '+b:null; }
 /* Числа с единицами: «2 ч 15 мин», «1 200 000 сум», «3,4 млн сум». */
 const LG_UR=/^[\s\d.,:+−–—→×x%$/()~≈<>-]*(?:(?:тыс|млн|млрд|сум|ч|мин|сек|с|дн|д|шт|мес|нед|м|час|часа|часов|дня|дней|день|МБ|КБ|ГБ|руб|п|пп|р)(?![а-яё])\.?[\s\d.,:+−–—→×x%$/()~≈<>-]*)+$/i;
 function lgUnits(s,D){ if(!/\d/.test(s)||!LG_UR.test(s)) return null; return s.replace(/(\d?)([\s\u00a0]?)([А-Яа-яё]+)\.?/g,function(a,n,sp,w){ const u=D.unit[w.toLowerCase()]; return u==null?a:n+(D.en&&/^[KMB]$/.test(u)?'':sp||(D.en||!n?'':' '))+u; }); }
@@ -88372,7 +88374,7 @@ function _lgTr(s,D,deep){
   const l=s.toLowerCase(); if(/^(тыс|млн|млрд|сум|шт)$/.test(l)) return D.unit[l];
   if(has.call(D.low,l)){ let t=D.low[l]; if(!D.en&&!up&&D.sg[t.toLowerCase()]) t=D.sg[t.toLowerCase()];      // «4/10 этапы» — подпись под числом: без «-lar»
     if(!caps&&l.length>3&&t===t.toUpperCase()) t=t.toLowerCase(); return caps||up?fit(t):/^[A-Z][a-z‘’]/.test(t)&&!/^(Telegram|Google|Instagram|Reels|Excel|Miro|DETROYD|Nusayba|Supabase|Yandex|I |(?:Jan|Febr)uary|March|April|May$|June|July|August|(?:Sept|Nov|Dec)ember|October|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$)/.test(t)?t.charAt(0).toLowerCase()+t.slice(1):t; }
-  let t=lgDate(s,D)||lgUnits(s,D); if(t) return t;
+  let t=lgDate(s,D)||lgSpan(s,D)||lgUnits(s,D); if(t) return t;
   /* знаки по краям и метки куска: «· задача», «(просрочено)», «этап:», «→ открыть» */
   { const z=/^((?:<(\d)><\/\2>\s*)+)(.+)$/.exec(s); if(z){ const q=lgTr(z[3],deep+1); return q==null?null:z[1]+q; }     // значок перед подписью
     const w=/^<(\d)>([^<]*)<\/\1>$/.exec(s); if(w){ const q=lgTr(w[2],deep+1); return q==null?null:'<'+w[1]+'>'+q+'</'+w[1]+'>'; } }
