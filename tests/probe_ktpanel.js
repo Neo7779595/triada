@@ -53,7 +53,7 @@ const STATE = { fish: 93, xp: 22, level: 2, look: { house: 'felt', food: 'dry', 
 
   console.log('[2] уход за день');
   const K = await p.evaluate(() => [...document.querySelectorAll('#kt-pan .kt-care button')].map(e => e.querySelector('b').textContent + ':' + e.querySelector('small').textContent));
-  ok('три плитки: сыта, скучает, подарок 1 из 3 (закрыты 2 задачи)', K.join() === 'Покормить:Сыта,Поиграть:Скучает,Подарок:1 из 3', K);
+  ok('две плитки: сыта, скучает; подарка нет, пока он не готов', K.join() === 'Покормить:Сыта,Поиграть:Скучает', K);
   await p.evaluate(async () => { Object.assign(__S.today, { play: true, news_ok: true, done: true }); await KT.home(); }); await p.click('#kt-pan .kt-care .go'); await p.waitForTimeout(200);
   ok('все три сделаны — плитка «Забрать» забирает подарок одним вызовом', await p.evaluate(() => __rpc.filter(r => r[0] === 'kitten_claim' && r[1].p_kind === 'gift').length === 1));
 
@@ -80,7 +80,7 @@ const STATE = { fish: 93, xp: 22, level: 2, look: { house: 'felt', food: 'dry', 
   console.log('[4] ширина');
   for (const [w, h] of [[1440, 900], [390, 844], [360, 740]]) {
     const q = w === 1440 ? p : await open(w, h), bad = [];
-    for (const t of ['news', 'quests', 'shop', 'skills']) { await q.evaluate(t => { KT.panel(null); KT.panel(t); }, t); await q.waitForTimeout(450);
+    for (const t of ['news', 'shop', 'skills']) { await q.evaluate(t => { KT.panel(null); KT.panel(t); }, t); await q.waitForTimeout(450);
       bad.push(...await q.evaluate(t => { const P = document.getElementById('kt-pan'), o = []; const pb = P.querySelector('.kt-pb'); if (pb.scrollWidth > pb.clientWidth) o.push(t + ': прокрутка вбок');
         P.querySelectorAll('.kt-care b,.kt-care small,.kt-g b,.kt-g small,.kt-pr,.kt-sh b,.kt-sh span,.kt-sk b,.kt-sub,.kt-tabs button').forEach(e => { if (e.getClientRects().length && e.scrollWidth > e.clientWidth + 1) o.push(t + ': ' + e.textContent); const c = e.closest('.kt-care button,.kt-g>div,.kt-card,.kt-sk'); if (c && e.getClientRects().length && e.getBoundingClientRect().right > c.getBoundingClientRect().right - 2) o.push(t + ' за край: ' + e.textContent); }); return o; }, t)); }
     ok(`ширина ${w}: ничего не обрезано и не вылезает`, !bad.length, bad.slice(0, 6));

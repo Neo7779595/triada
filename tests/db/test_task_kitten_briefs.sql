@@ -11,6 +11,7 @@
 --   o — 2 (1 сложная, 1 без), на сегодня 2; s — 1 простая; d — 0. По тяжести: 3+2+1+3·2=12, 3+2=5, 1, 0.
 -- тест прежней сводки возвращает старую planner_tg_claim — применяем миграцию ещё раз (она это переживает)
 \ir ../../supabase/migrations/20261228090000_kitten_briefs.sql
+\ir ../../supabase/migrations/20261228100000_kitten_briefs_send.sql
 begin;
 create or replace function public.tb(name text, ok boolean, got text default null) returns void
 language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
@@ -91,7 +92,16 @@ select tb('пустые дни, время не по 5 минут, некуда 
   and pg_temp.err($q$select kitten_brief_save(null, '{"kind":"plan","days":[1],"at":"09:00","show":["today"],"cab":"кот"}')$q$) = 'brief_bad');
 create temp table h2 as select kitten_brief_save((select (r->'list'->0->>'id')::uuid from h1), '{"kind":"plan","days":[1,1,3],"at":"09:00","show":["over","today","prio"],"cab":true,"tg":true}') r;
 select tb('отметил Telegram — это согласие на нынешний чат; дни без повторов', (select r->'list'->0->'days' = '[1,3]' and (r->'list'->0->>'tg')::boolean and (r->'tg'->>'on')::boolean from h2), (select r::text from h2));
-select pg_temp.as_(:'s');
+select pg_temp.as_(:'o');
+select tb('«Прислать сейчас» только в кабинет: согласия на Telegram не даёт', (select r->>'sent_tg' = 'false' and r->'tg'->>'on' = 'false' from (select kitten_brief_try('{"kind":"load","days":[1],"at":"09:00","cab":true}', true) r) x));
+select tb('«Прислать сейчас» с Telegram уходит сразу, без сохранения настройки', (select r->>'sent_tg' = 'true' and r->'tg'->>'on' = 'true' and jsonb_array_length(r->'list') = 1 and r->'list'->0->>'tg' = 'false' from (select kitten_brief_try('{"kind":"load","days":[1],"at":"09:00","cab":true,"tg":true}', true) r) x));
+reset role; select pg_temp.as_('');
+select tb('…и бот её получает один раз, в чат этого человека', (select string_agg(x->>'chat_id', ',') from kitten_briefs_claim(now() + interval '1 minute') x) = '71001' and not exists (select 1 from kitten_briefs_claim(now() + interval '2 minutes')));
+delete from deadline_reminders where entity_type = 'kitten_brief'; delete from kitten_brief_runs where true; delete from planner_tg_optin where owner_id = :'o'; delete from kitten_briefs where owner_id = :'o'; delete from kitten_brief_owners where owner_id = :'o';
+select pg_temp.mk('Сегодня', array[:'s'], (now() at time zone 'Asia/Tashkent')::date) st \gset
+set role authenticated; select pg_temp.as_(:'s');
+select tb('Telegram не подключён — «Прислать сейчас» туда отказывает словами', pg_temp.err($q$select kitten_brief_try('{"kind":"plan","days":[1],"at":"09:00","show":["over","today","prio","stale"],"tg":true}', true)$q$) = 'planner_tg_not_linked');
+reset role; delete from project_tasks where id = :'st'; set role authenticated;
 select tb('Telegram не подключён — отказ, сводка не сохранилась', pg_temp.err($q$select kitten_brief_save(null, '{"kind":"plan","days":[1],"at":"09:00","show":["today"],"tg":true}')$q$) = 'planner_tg_not_linked' and jsonb_array_length(kitten_briefs_home()->'list') = 1);
 select tb('чужую сводку не поменять и не удалить', pg_temp.err(format($q$select kitten_brief_save(%L, '{"kind":"plan","days":[1],"at":"09:00","show":["today"],"cab":true}')$q$, (select r->'list'->0->>'id' from h1))) = 'brief_gone'
   and kitten_brief_del((select (r->'list'->0->>'id')::uuid from h1)) is not null);
@@ -148,7 +158,7 @@ select tb('Telegram отвязали — выключить сводку всё 
 select pg_temp.as_(:'o');
 select kitten_brief_save((kitten_briefs_home()->'list'->0->>'id')::uuid, '{"kind":"plan","days":[1,2],"at":"09:00","show":["today"],"cab":true,"on":false}') \g /dev/null
 create temp table h4 as select kitten_brief_save(null, '{"kind":"load","days":[1],"at":"09:00","cab":true,"tg":true}') r;
-select tb('новая сводка в Telegram прежнюю не включает и лишних не заводит', (select jsonb_array_length(r->'list') = 2 and r->'list'->0->>'on' = 'false' and r->'list'->0->>'tg' = 'false' and r->'tg'->>'on' = 'true' from h4), (select r::text from h4));
+select tb('новая сводка в Telegram прежнюю не включает и лишних не заводит', (select jsonb_array_length(r->'list') = 2 and r->'tg'->>'on' = 'true' and (select string_agg(concat_ws(' ', x->>'kind', x->>'on', x->>'tg'), ', ' order by x->>'kind') from jsonb_array_elements(r->'list') x) = 'load true true, plan false false' from h4), (select r::text from h4));
 -- сняли с директоров: вышедшие сводки о команде закрыты и в окне, и для бота
 reset role; insert into kitten_brief_runs (owner_id, agency_id, kind, data, to_cab, to_tg, created_at) select u, 'a1000000-0000-0000-0000-00000000d001', k, d::jsonb, true, true, '2026-12-28 09:30+05'
   from (values (:'d'::uuid, 'plan', '{"who":"team","n":1}'), (:'d'::uuid, 'load', '{"who":"team"}'), (:'d'::uuid, 'plan', '{"who":"me","n":2}'), (:'o'::uuid, 'load', '{"who":"team"}')) v(u, k, d);
