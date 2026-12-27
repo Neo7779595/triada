@@ -37685,7 +37685,7 @@ function _adsTabBody(p){
   if(!accs.length) return _adsEmpty();
   const cur=adsCur(p); if(cur&&ADS_ST.acc!==cur.id) ADS_ST.acc=cur.id;
   const R=adsRange(p);
-  if(!R.facts.length) return _adsHead(p,cur,R)+'<div class="pk-empty" style="padding:44px 0">За выбранный период данных нет. Загрузите выгрузку или расширьте период.</div>';
+  if(!R.facts.length) return _adsHead(p,cur,R)+'<div class="pk-empty" style="padding:44px 0">За выбранный период данных нет. Выберите другой период.</div>';
   const t=adsTotals(R.facts), m=adsDerive(t);
   const P=adsPrev(p,R.from,R.to);
   const pt=P.facts.length?adsTotals(P.facts):null, pm=pt?adsDerive(pt):null;
@@ -37725,10 +37725,10 @@ function _adsD(iso){ if(!iso) return ''; const m=/^(\d{4})-(\d{2})-(\d{2})/.exec
 function _adsEmpty(){
   return '<div class="ads-empty">'
     +'<div class="ads-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V10M9 20V4M15 20v-7M21 20v-11"/></svg></div>'
-    +'<h3>Рекламных данных пока нет</h3>'
-    +'<p>Загрузите выгрузку из Meta Ads с разбивкой по дням. Платформа разберёт колонки, спросит о непонятном и сверит расход с рекламным кабинетом.</p>'
-    +(adsCanLoad()?'<button class="btn-add" onclick="adsImportOpen()">Загрузить выгрузку</button> <button class="btn-ghost" onclick="utOpen()">Любая таблица</button>':'')
-    +'<div class="ads-empty-n">Нужны столбцы с датой и расходом. Показы, клики, охват, результаты и выручку возьмём, если они есть.</div>'
+    +'<h3>Отчётов пока нет</h3>'
+    +'<p>Загрузите файл из Google, Meta, TikTok, Яндекса или Telegram либо таблицу SMM. Платформа узнает источник и соберёт отчёт сама.</p>'
+    +(adsCanLoad()?'<button class="btn-add" onclick="utOpen()">Новый отчёт</button>':'')
+    +'<div class="ads-empty-n">Подойдёт Excel или CSV.</div>'
     +'</div>';
 }
 function _adsHead(p,cur,R){
@@ -37743,7 +37743,7 @@ function _adsHead(p,cur,R){
     +'</div>'
     +'<div class="ads-bar-r">'
       +preset('7','7 дней')+preset('30','30 дней')+preset('all','всё')
-      +(adsCanLoad()&&!(p._uts&&p._uts.rows.length)?'<button class="btn-add" onclick="adsImportOpen()">Загрузить выгрузку</button> <button class="btn-ghost" onclick="utOpen()">Любая таблица</button>':'')   /* есть отчёты — эти кнопки над ними */
+      +(adsCanLoad()&&!(p._uts&&p._uts.rows.length)?'<button class="btn-add" onclick="utOpen()">Новый отчёт</button>':'')   /* есть отчёты — эти кнопки над ними */
     +'</div>'
   +'</div>';
 }
@@ -37831,6 +37831,7 @@ function _adsFoot(p,cur){
 }
 
 /* ── Загрузка выгрузки ────────────────────────────────────────────────── */
+/* Кнопки сюда больше нет: файлы разбирает «Новый отчёт» (utOpen). Загруженные раньше кабинеты по-прежнему видны на вкладке. */
 function adsImportOpen(){
   if(!adsCanLoad()){ toast('Нет права менять рекламу этого проекта'); return; }
   const p0=adsP();
@@ -39502,7 +39503,7 @@ async function _utCardsFill(p){ if(p._utFl) return; p._utFl=1; const tried=p._ut
   while((x=_utCardNext(p))){ let ok=false; try{ ok=await _utCardLoad(x.id); }catch(e){ console.warn('ut card',e); } tried[x.id]=ok?1:2; if(!ok&&adsP()===p) adsRerender(); } p._utFl=0; }
 const UT_MG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 function _utDay(iso){ const t=new Date(iso); if(isNaN(t)) return ''; const y=t.getFullYear(); return t.getDate()+' '+UT_MG[t.getMonth()]+(y===new Date().getFullYear()?'':' '+y); }
-function _utAdd(){ return adsCanLoad()?'<div class="utl-b"><button type="button" class="btn-ghost" onclick="adsImportOpen()">Выгрузка Meta</button><button type="button" class="btn-add" onclick="utOpen()">Новый отчёт</button></div>':''; }
+function _utAdd(){ return adsCanLoad()?'<div class="utl-b"><button type="button" class="btn-add" onclick="utOpen()">Новый отчёт</button></div>':''; }
 function utListHTML(p){
   if(!p) return ''; const load=function(){ return '<div class="ut-list utl-w" aria-busy="true"><div class="utl-h"><h3>Отчёты</h3></div><div class="utl-g"><i></i><i></i></div></div>'; };
   if(!p._uts){ if(!window.LIVE) return ''; if(!p._utsLoad){ p._utsLoad=1; utList(p); } return load(); }
