@@ -7,6 +7,7 @@ const ST = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry', to
 (async () => {
   const b = await chromium.launch(), errs = [];
   const open = async (o = {}) => { const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Tashkent' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+    if (o.kn) await p.addInitScript(() => { window.KN_ON = true; });   // сводки выключены решением владельца; правдивость их текста проверяем за выключателем
     await p.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1000); await p.evaluate(setup, { projects: 3, tasks: 2, ops: 10 });
     await p.evaluate(S => { localStorage.clear(); SB.rpc = async f => ({ data: /^kitten_(home|freq)/.test(f) ? S : null, error: null }); document.getElementById('page-login').classList.add('hidden'); window.wait = ms => new Promise(r => setTimeout(r, ms));
       window.sk = async n => { document.querySelectorAll('.kt-talk,.kt-say').forEach(e => e.remove()); KT.skill(n); for (let i = 0; i < 40; i++) { await wait(150); const e = document.querySelector('.kt-say'); if (e && e.textContent) return e.innerText.replace(/\s+/g, ' ').trim(); } return ''; };
