@@ -1,6 +1,6 @@
 /* probe_kitten — Нусайба, личный котёнок сотрудника в шапке кабинета агентства (docs/design/kitten.md).
 
-   Проверяется то, что обещано: живёт только в кабинете агентства; одна кнопка и панель из четырёх вкладок; новость
+   Проверяется то, что обещано: живёт только в кабинете агентства; одна кнопка и панель из трёх вкладок; новость
    появляется у своей карточки и открывает именно её; молчит, пока человек печатает, тянет карточку или открыл окно;
    не прокручивает страницу сама; после «Позже» не повторяется; перерисовка раздела её не сбивает и ею не ломается;
    рыбки и покупки — только ответ базы (функции kitten_*); цены, уровни и наборы в кабинете — те же, что в миграции;
@@ -142,12 +142,11 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   console.log('[Д] панель');
   await p.click('#kt-btn'); await p.waitForTimeout(300);
   const T = await p.evaluate(() => [...document.querySelectorAll('#kt-pan [role=tab]')].map(e => e.textContent));
-  ok('вкладки: Новости, Задания, Маркет, Навыки', T.join() === 'Новости,Задания,Маркет,Навыки', T);
-  await p.click('#kt-pan [data-t=quests]');
-  const Z = await p.evaluate(() => document.querySelector('#kt-pan').textContent);
-  ok('в заданиях: «1 из 5» за сегодня, обещание одной рыбки, цель 4 из 20', /Сегодня заработано1 из 5/.test(Z) && /Завтра придёт 1 рыбка/.test(Z) && /4 из 20/.test(Z), Z.slice(0, 200));
-  ok('подарок не выдаётся, пока задания не сделаны', await p.evaluate(() => document.querySelector('#kt-pan [data-claim=gift]').disabled));
+  ok('вкладки: Новости, Маркет, Навыки, «Заданий» нет', T.join() === 'Новости,Маркет,Навыки', T);
+  const Z = await p.evaluate(() => { const c = document.querySelector('.kt-care'), r = [...c.children].map(e => e.getBoundingClientRect()), w = c.getBoundingClientRect(); return { t: [...c.children].map(e => e.innerText.replace(/\s+/g, ' ').trim()), full: Math.abs(r[0].left - w.left) < 1 && Math.abs(r[r.length - 1].right - w.right) < 1, tab: Math.round(new DOMMatrix(getComputedStyle(document.querySelector('.kt-tabs'), '::before').transform).m41) }; });
+  ok('над новостями две плитки во всю ширину: покормить и поиграть; о заданиях ни слова', Z.t.length === 2 && /^Покормить/.test(Z.t[0]) && /^Поиграть/.test(Z.t[1]) && Z.full && Z.tab === 0 && !/задани|из 3/i.test(await p.evaluate(() => document.querySelector('#kt-pan').textContent)), Z);
   await p.click('#kt-pan [data-t=shop]'); await p.click('#kt-pan [data-c=food]');
+  ok('как считаются рыбки — внизу Маркета', await p.evaluate(() => /Ваша задача, закрытая в срок1.*Предел за день5/.test(document.querySelector('#kt-pan details').textContent)));
   const M = await p.evaluate(() => { const f = id => { const e = document.querySelector(`#kt-pan [data-id=${id}]`); return [e.textContent, e.disabled]; }; return { dry: f('dry'), pate: f('pate'), salmon: f('salmon') }; });
   ok('45 рыбок: паштет за 40 доступен, лосось за 80 — нет, выбранный корм отмечен', M.pate.join() === '40,false' && M.salmon.join() === '80,true' && M.dry[0] === 'Выбрано', M);
   ok('пять разделов маркета — в одну строку', await p.evaluate(() => new Set([...document.querySelectorAll('#kt-pan .kt-pb .kt-ch button')].map(b => b.offsetTop)).size === 1));
@@ -165,7 +164,11 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   q = await open({ st: { level: 1 } }); await q.evaluate(OP_FAKE, NOW); await q.evaluate(() => { KT.told('x'); }); await board(q, 1); await q.waitForFunction(() => /открыт\S* задач/.test((document.querySelector('.kt-talk') || {}).textContent || ''), null, { timeout: 12000 }).catch(() => {});
   const S1 = await q.evaluate(() => [(document.querySelector('.kt-talk') || {}).textContent || '', KT.state().day]); await q.evaluate(() => { KT.sync(); agNav('projects'); }); await q.waitForTimeout(500); await q.evaluate(() => { document.querySelectorAll('.kt-talk').forEach(e => e.remove()); agNav('planner'); }); await q.waitForTimeout(6000);
   const S2 = await q.evaluate(() => /открыт\S* задач/.test((document.querySelector('.kt-talk') || {}).textContent || ''));
-  ok('сводка дня приходит сама и на первом уровне, один раз за день', /открыт\S* задач/.test(S1[0]) && /Срок сегодня/.test(S1[0]) && !S2, [S1, S2]); await q.context().close();
+  ok('сводка дня приходит сама и на первом уровне, один раз за день', /открыт\S* задач/.test(S1[0]) && /Срок сегодня/.test(S1[0]) && /^У вас \d+ открыт/.test(S1[0]) && !S2, [S1, S2]); await q.context().close();
+
+  q = await open(); await board(q); const S0 = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), say = async () => { document.querySelectorAll('.kt-talk').forEach(e => e.remove()); KT.skill(4); for (let i = 0; i < 40; i++) { await w(100); const e = document.querySelector('.kt-talk'); if (e && /задач/.test(e.textContent)) return e.innerText.replace(/\s+/g, ' ').trim(); } return ''; };
+    const T = OP.tasks[0], mk = (id, due) => Object.assign({}, T, { id, title: id, status: 'wait', assignee_id: 'u2', assignees: ['u2'], due_date: due, due_time: null, created_by: 'u2' }); OP.tasks = [mk('a1', '2026-12-13'), mk('a2', '2027-01-03')]; return await say(); });
+  ok('своих задач нет, у команды две, одна просрочена — так и говорит, а не «0 открытых задач»', /^На вас открытых задач нет У команды: 2 задачи, просрочено: 1\./.test(S0) && !/Сроков на сегодня/.test(S0), S0); await q.context().close();
 
   console.log('[Д2] панель — как центр уведомлений');
   q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(() => { KT.panel(null); localStorage.clear(); KT.start('home'); }); await q.click('#kt-btn'); await q.waitForTimeout(600);
@@ -197,7 +200,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await q.keyboard.press('Tab');
   ok('Tab не уходит из панели на страницу под ней', tabTo > 3 && await q.evaluate(() => document.getElementById('kt-pan').contains(document.activeElement)));
   await q.evaluate(() => { document.querySelectorAll('#kt-pan [data-lta]').forEach(() => { const b = document.querySelector('#kt-pan [data-lta]'); if (b) b.click(); }); }); await q.waitForTimeout(400); for (let i = 0; i < 3; i++) { await q.evaluate(() => { const b = document.querySelector('#kt-pan [data-lta]'); if (b) b.click(); }); await q.waitForTimeout(400); }
-  ok('отложили все — «Пока тихо», но задание «разобрать новости» само не засчитано', await q.evaluate(() => /Пока тихо/.test(document.querySelector('#kt-pan').textContent) && !__rpc.some(r => r[1].p_kind === 'news_clear')));
+  ok('отложили все — «Пока тихо», но «разобрать новости» само не засчитано', await q.evaluate(() => /Пока тихо/.test(document.querySelector('#kt-pan').textContent) && !__rpc.some(r => r[1].p_kind === 'news_clear')));
   await q.click('#kt-pan [data-t=shop]'); await q.waitForTimeout(400);
   ok('в Маркете фон прозрачнее и без размытия — видно, как она примеряет', await q.evaluate(() => { const c = getComputedStyle(document.getElementById('kt-scrim')); return c.backdropFilter === 'none'; }));
   await q.click('#kt-pan [data-c=coat]'); await q.click('#kt-pan [data-try=ginger]'); await q.waitForTimeout(200);
@@ -205,7 +208,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await q.click('#kt-pan [data-c=food]'); const BF = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), o = SB.rpc; let n = 0; SB.rpc = async f => { n++; return { data: null, error: { message: 'network' } }; }; const b = () => document.querySelector('#kt-pan [data-id=pate]'); b().click(); await w(150); const d = b().disabled; b().click(); await w(150); SB.rpc = o; return { n, d }; });
   ok('покупка сорвалась из-за сети — кнопка снова живая, второй клик уходит в базу', BF.n === 2 && BF.d === false, BF);
   await q.evaluate(() => { KT.panel(null); __S.today = Object.assign({}, __S.today, { done: true, gift: false, play: true }); return KT.home(); }); await q.click('#kt-btn'); await q.waitForTimeout(400);
-  ok('подарок готов, новостей нет — кнопка сразу открывает «Задания» с «Забрать подарок»', await q.evaluate(() => document.querySelector('#kt-pan [aria-selected=true]').dataset.t === 'quests' && /Забрать подарок/.test(document.querySelector('.kt-hint').textContent)));
+  ok('подарок готов — кнопка сразу открывает новости, над ними «Подарок · Забрать», и он забирается', await q.evaluate(async () => { const b = document.querySelector('.kt-care [data-claim=gift]'), t = document.querySelector('#kt-pan [aria-selected=true]').dataset.t; if (!b) return false; b.click(); await new Promise(r => setTimeout(r, 100)); return t === 'news' && /Забрать/.test(b.textContent) && __rpc.some(r => r[0] === 'kitten_claim' && r[1].p_kind === 'gift'); }));
   await q.context().close();
 
   console.log('[Е] еда, игра, радость');
@@ -221,15 +224,6 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   const J = await p.evaluate(() => [...document.querySelectorAll('.kt-say')].map(e => e.textContent).join());
   ok('своя задача закрыта в срок — радуется и обещает рыбку завтра', /Готово! Завтра принесу рыбку, если задачу не вернут/.test(J), J);
 
-  /* сегодня 14.12, сейчас 13:24. Пять своих: 12.12→сегодня в срок; 22 секунды; без срока; срок 13.12; закрыта в 09:00 до знакомства в 09:30 */
-  await p.evaluate(async () => { const T = OP.tasks[0], mk = (id, title, cr, dn, due) => Object.assign({}, T, { id, title, status: 'done', board_column_id: 'c5', assignee_id: 'u1', assignees: ['u1'], created_at: cr, completed_at: dn, due_date: due });
-    OP.tasks = OP.tasks.filter(t => t.status !== 'done').concat([mk('q1', 'В срок', '2026-12-12T10:00:00+05:00', '2026-12-14T10:00:00+05:00', '2026-12-14'), mk('q2', 'Быстрая <b>', '2026-12-14T10:48:41+05:00', '2026-12-14T10:49:03+05:00', '2026-12-14'),
-      mk('q3', 'Без срока', '2026-12-12T10:00:00+05:00', '2026-12-14T11:00:00+05:00', null), mk('q4', 'Поздняя', '2026-12-12T10:00:00+05:00', '2026-12-14T11:30:00+05:00', '2026-12-13'), mk('q5', 'До знакомства', '2026-12-12T10:00:00+05:00', '2026-12-14T09:00:00+05:00', '2026-12-14')]);
-    const f = SB.from; SB.from = n => n !== 'kitten_pets' ? f.call(SB, n) : { select() { return this; }, eq() { return this; }, limit: async () => ({ data: [{ since: '2026-12-14T09:30:00+05:00' }], error: null }) }; await KT.home(); await new Promise(r => setTimeout(r, 100)); SB.from = f; KT.panel('quests'); });
-  const WY = await p.evaluate(() => { const o = {}; document.querySelectorAll('#kt-pan .kt-q').forEach(e => { o[e.querySelector('b').textContent] = e.querySelector('span').textContent + '|' + (e.querySelector('small') || { textContent: '' }).textContent; }); KT.panel(null); return o; });
-  ok('задача в срок — «+1 завтра»', WY['В срок'] === '+1 завтра|', WY);
-  ok('закрыта через 22 секунды после создания — 0 и причина словами, название экранировано', WY['Быстрая <b>'] === '0|Без рыбки: закрыта быстрее 5 минут после создания.', WY);
-  ok('без срока, после срока и до знакомства — 0, у каждой своя причина', /не было срока/.test(WY['Без срока']) && /после срока/.test(WY['Поздняя']) && /до знакомства/.test(WY['До знакомства']), WY);
   await p.evaluate(() => { const t = OP.tasks.find(t => t.id === 't1'); t.created_at = new Date(+opNow() - 60000).toISOString(); t.completed_at = null; t.due_date = '2026-12-14'; t.status = 'wait'; opPaint(); }); await p.waitForTimeout(400);
   await p.evaluate(() => { const t = OP.tasks.find(t => t.id === 't1'); t.status = 'done'; t.board_column_id = 'c5'; t.completed_at = opNow().toISOString(); opPaint(); });
   /* прошлой задаче она радуется до конца — эта ждёт своей очереди */
@@ -237,16 +231,8 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   const JF = await p.evaluate(() => [...document.querySelectorAll('.kt-say')].map(e => e.textContent).join());
   ok('закрыл минутную задачу — сразу говорит, что рыбки не будет и почему', /Рыбки за неё не будет: закрыта быстрее 5 минут/.test(JF), JF);
 
-  const LM = await p.evaluate(async () => { const T = OP.tasks[0], keep = OP.tasks, D = '2026-12-14', mk = (id, cr, dn) => Object.assign({}, T, { id, title: id, status: 'done', board_column_id: 'c5', assignee_id: 'u1', assignees: ['u1'], created_at: cr, completed_at: dn, due_date: D });
-    const old = '2026-12-12T10:00:00+05:00', at = m => D + 'T10:' + m + ':00+05:00'; OP.tasks = [mk('w0', old, at('00')), mk('w1', old, at('01')), mk('w2', at('02'), at('03')), mk('w3', old, at('04')), mk('w4', old, at('05')), mk('w5', old, at('06')), mk('w6', old, at('07')), mk('w7', old, at('08')), mk('e500', D + 'T11:00:00+05:00', D + 'T11:05:00+05:00'), mk('e459', D + 'T11:00:00+05:00', D + 'T11:04:59+05:00')];
-    const f = SB.from; SB.from = n => n !== 'kitten_awards' ? f.call(SB, n) : { select() { return this; }, eq() { return this; }, in: async (c, l) => ({ data: l.includes('w0') ? [{ ref: 'w0' }] : [], error: null }) };
-    const read = () => { const o = {}; document.querySelectorAll('#kt-pan .kt-q').forEach(e => { const b = e.querySelector('b').textContent; if (/^[we]\d/.test(b)) o[b] = e.querySelector('span').textContent + (e.querySelector('small') || { textContent: '' }).textContent; }); return o; };
-    KT.panel('quests'); await new Promise(r => setTimeout(r, 300)); const all = read(); OP.tasks = OP.tasks.filter(t => /^e/.test(t.id)); KT.scan(); KT.panel('quests'); const edge = read(); KT.panel(null); SB.from = f; OP.tasks = keep; KT.scan(); return { all, edge }; });
-  ok('закрытая вчера и закрытая снова (w0) второй раз не считается; быстрая w2 места не занимает; w1, w3–w6 — пять рыбок, шестая w7 — «сегодня уже 5 из 5»',
-    /уже закрывали/.test(LM.all.w0) && /быстрее/.test(LM.all.w2) && ['w1', 'w3', 'w4', 'w5', 'w6'].every(i => LM.all[i] === '+1 завтра') && /сегодня уже 5 из 5/.test(LM.all.w7), LM.all);
-  ok('ровно 5 минут — рыбка есть, 4 минуты 59 секунд — нет', LM.edge.e500 === '+1 завтра' && /быстрее 5 минут/.test(LM.edge.e459), LM.edge);
   const five = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261223110000_kitten_five_minutes.sql'), 'utf8');
-  ok('в базе те же 5 минут: в начислении и в заданиях дня', (five.match(/interval '5 minutes'/g) || []).length === 2 && !/interval '30 minutes'/.test(five));
+  ok('в базе те же 5 минут: в начислении и в счёте за день', (five.match(/interval '5 minutes'/g) || []).length === 2 && !/interval '30 minutes'/.test(five));
 
   /* каждая закрытая: своя, чужая (Мираншах), без ответственного, четыре разом, при открытом окне, из проекта */
   q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(() => { OP.tasks.forEach(t => { t.created_at = '2026-12-10T10:00:00Z'; }); window.__say = []; new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; [n, ...n.querySelectorAll('.kt-say')].forEach(e => { if (e.classList.contains('kt-say') && /Готово!|Ура|Закрыто сразу/.test(e.textContent)) __say.push(e.textContent); }); }))).observe(document.body, { childList: true, subtree: true });
@@ -275,13 +261,6 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   await q.evaluate(() => document.getElementById('zz').remove()); await q.waitForFunction(() => /Готово!/.test([...document.querySelectorAll('.kt-say')].map(e => e.textContent).join()), null, { timeout: 6000 }).catch(() => {});
   const J8 = await q.evaluate(() => [...document.querySelectorAll('.kt-say')].map(e => e.textContent).join());
   ok('пятая рыбка дня: «Завтра принесу рыбку», а не «уже 5 из 5»', /Завтра принесу рыбку/.test(J8), J8);
-  await q.context().close();
-  /* «Задания» открыли до загрузки Планёрки и сразу ушли в неё: доска дорисовывается; сбой загрузки не ломает вход */
-  q = await open({ st: { level: 1 } }); await q.evaluate(OP_FAKE, NOW);
-  const LD = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)); const me = Object.assign({}, tMe(), { agencyModules: { finance: true } }); window.ME = me; window.tMe = () => me; KT.sync(); await KT.home(); agNav('kb'); await w(300);
-    const io = OP_IO.load; OP.loaded = false; OP.err = ''; OP_IO.load = async () => { throw new Error('нет сети'); }; KT.panel('quests'); await w(300); const er = document.querySelector('#kt-pan').textContent.includes('Не удалось загрузить список'), err = OP.err; KT.panel(null);
-    OP_IO.load = async (...a) => { await w(500); return io.apply(OP_IO, a); }; KT.panel('quests'); await w(50); KT.panel(null); agNav('planner'); await w(1500); const r = { er, err, cards: document.querySelectorAll('#content-ag .op-card').length }; OP_IO.load = io; return r; });
-  ok('загрузка задач из «Заданий»: сбой назван в панели и не остаётся в Планёрке; ушли в Планёрку посреди загрузки — доска нарисована', LD.er && LD.err === '' && LD.cards > 5, LD);
   await q.context().close();
 
   console.log('[Ж] все разделы');
@@ -320,7 +299,7 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   q = await open({}); await board(q); const RE = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), app = document.getElementById('app-ag'), old = SB.rpc; let n = 0; SB.rpc = async (f, a) => f === 'kitten_home' ? (n++, { data: null, error: { message: 'permission denied for function kitten_home' } }) : old.call(SB, f, a);
     app.classList.remove('on'); await w(60); app.classList.add('on'); await w(500); KT.panel('news'); await w(300); const shop = () => !!document.querySelector('#kt-pan [data-t=shop]').offsetParent, bad = [shop(), document.querySelector('#kt-pan .kt-hint').textContent];
     SB.rpc = old; await w(2600); return { bad, good: [shop(), document.querySelector('#kt-pan .kt-hint').textContent.includes('не загрузились')], n }; });
-  ok('база отказала при входе: панель говорит, что не загрузилось, сама спрашивает ещё раз — маркет, задания и навыки появляются без обновления страницы', RE.bad[0] === false && RE.bad[1] === 'Маркет, задания и навыки пока не загрузилисьПовторить' && RE.good[0] === true && RE.good[1] === false && RE.n < 4, RE);
+  ok('база отказала при входе: панель говорит, что не загрузилось, сама спрашивает ещё раз — маркет и навыки появляются без обновления страницы', RE.bad[0] === false && RE.bad[1] === 'Маркет и навыки пока не загрузилисьПовторить' && RE.good[0] === true && RE.good[1] === false && RE.n < 4, RE);
   /* отказ, пока висит повтор: кнопка спрашивает сразу; после выхода — тишина; пустой ответ без ошибки не повторяем */
   const RB = await q.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), app = document.getElementById('app-ag'), old = SB.rpc; let n = 0, mode = 'err'; SB.rpc = async (f, a) => { if (f !== 'kitten_home') return old.call(SB, f, a); n++; await w(80); return mode === 'err' ? { data: null, error: { message: 'x' } } : mode === 'none' ? { data: null, error: null } : old.call(SB, f, a); };
     const again = async m => { mode = m; KT.panel(null); app.classList.remove('on'); await w(60); n = 0; app.classList.add('on'); await w(400); KT.panel('news'); await w(200); }, re = () => document.querySelector('#kt-pan [data-re]');

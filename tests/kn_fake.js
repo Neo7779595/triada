@@ -12,7 +12,7 @@ function KN_FAKE(o) {
   const S = window.__KS = { list: [B('b1', { tg: !!o.linked })].concat(o.mgr ? [B('b2', { kind: 'load', who: 'team', days: [1], at: '09:30' })] : []), runs: o.runs || [], n: 2 }; window.__kn = []; const old = SB.rpc;
   const cp = x => JSON.parse(JSON.stringify(x)), home = x => ({ data: cp(Object.assign({ mgr: !!o.mgr, tg: { linked: !!o.linked, on: !!o.linked && !o.off, tail: '111' }, list: S.list, runs: S.runs, staff: o.mgr ? LOAD.people.map(p => ({ id: p.id, nm: p.nm })) : null }, x)), error: null }), no = m => ({ data: null, error: { message: m } });
   const data = p => p.kind === 'load' ? LOAD : p.kind === 'busy' ? BUSY : Object.assign({}, PLAN, { who: p.who, sec: PLAN.sec.filter(s => s.k === 'over' ? p.show.includes('over') : p.show.includes('today')) });
-  SB.rpc = async (f, a) => { if (!/^kitten_brief/.test(f)) return old.call(SB, f, a); __kn.push([f, cp(a || {})]); if (S.fail) return no('function public.' + f + ' does not exist');
+  SB.rpc = async (f, a) => { if (!/^kitten_brief/.test(f)) return old.call(SB, f, a); __kn.push([f, cp(a || {})]); if (o.slow) await new Promise(r => setTimeout(r, o.slow)); if (S.fail) return no('function public.' + f + ' does not exist');
     if (f === 'kitten_briefs_home') return home(); if (f === 'kitten_brief_seen') { S.runs.forEach(r => { if (a.p_ids.includes(r.id)) r.seen = true; }); return { data: null, error: null }; }
     if (f === 'kitten_brief_del') { S.list = S.list.filter(b => b.id !== a.p_id); return home(); }
     const p = a.p; if (!p.days.length) return no('brief_days'); if (!p.cab && !p.tg) return no('brief_where');
