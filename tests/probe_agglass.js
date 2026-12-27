@@ -110,7 +110,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
      Прозрачными вправе быть затемнения страницы, полоска вкладок и кнопки-кружки — они перечислены */
   const pf2 = await open('?theme=glass'); await enter(pf2);
   const FL = await pf2.evaluate(() => { const out = [], seen = new Set();
-    const may = /scrim|^\.(ssw|ov|smm-mov|pd-bdask(\.fx)?|bf-prev-ov|hk-ov|th-btn-fl|fz-lock|ag-ro-overlay|tf-close)$|^#(ov-cpdoc|cmdk-fab|tgx-dlg)$|side-toggle$/;
+    const may = /scrim|^\.(ssw|ov|smm-mov|pd-bdask(\.fx)?|bf-prev-ov|hk-ov|th-btn-fl|fz-lock|ag-ro-overlay|tf-close|kn-o)$|^#(ov-cpdoc|cmdk-fab|tgx-dlg)$|side-toggle$/;
     const split = x => { const o = []; let d = 0, c = ''; for (const h of x) { if ('(['.includes(h)) d++; if (')]'.includes(h)) d--; if (h === ',' && !d) { o.push(c.trim()); c = ''; } else c += h; } return o.concat(c.trim()); };
     const walk = rs => { for (const r of rs) { if (!r.selectorText) { if (r.cssRules && !(r.media && !matchMedia(r.media.mediaText).matches)) walk(r.cssRules); continue; }
       if (!/absolute|fixed/.test(r.style.position) || !(+r.style.zIndex >= 5)) continue;
@@ -122,6 +122,8 @@ const URL = 'http://127.0.0.1:8897/index.html';
         if (a < .97 && (a > 0 || c.backgroundImage !== 'none')) out.push(s + ' ' + a); root.remove(); } } };
     for (const s of document.styleSheets) { try { walk(s.cssRules); } catch (_) {} } return { out, n: seen.size, adv: seen.has('#app-ag .toolbar .tb-adv') }; });
   ok('ни одна плавающая панель не просвечивает: фильтры, меню графиков и KPI, списки', FL.n > 50 && FL.adv && !FL.out.length, FL);
+  const KW = await pf2.evaluate(() => { const o = document.createElement('div'); o.className = 'kn-o on'; o.innerHTML = '<section class="kn-w"></section>'; document.body.append(o); const m = getComputedStyle(o.firstChild).backgroundColor.match(/[\d.]+/g).map(Number); o.remove(); return m[3] === undefined ? 1 : m[3]; });
+  ok('окно Нусайбы в стеклянной теме не просвечивает', KW >= .97, KW);
   /* шапка калькулятора приклеена: на любой прокрутке она выглядит одинаково — карточки под ней не видны */
   const qc = await open('?theme=glass'); await enter(qc, { projects: 2, tasks: 1, ops: 5 }); await qc.evaluate(() => agNav('calc')); await qc.mouse.move(700, 20); await qc.waitForTimeout(1200);
   const at = async y => { await qc.evaluate(y => { let e = document.querySelector('.mk-qhead'); while (e && !(e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; e.scrollTop = y; }, y); await qc.waitForTimeout(500);
