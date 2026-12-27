@@ -105,10 +105,18 @@ const setup = () => {
   ok('шрифт Geist (кириллица) загружен из /fonts/v1 и в собранном', B.font === true, B);
   /* Вид — пиксель в пиксель: стили теперь отдельным файлом, и порядок каскада
      (главный файл, потом встроенные #gen-glass и #css-mobile-app) должен быть
-     прежним. Экран входа — на ноутбуке и на телефоне. */
+     прежним. Экран входа — на ноутбуке и на телефоне.
+     Кадр — после полной перерисовки: шрифты приходят после первого кадра, и от
+     этого зависит, какое сглаживание линий и углов застынет; ждать бесполезно.
+     Спрятали страницу и показали — всё нарисовано заново по готовой раскладке. */
+  const repaint = async () => { await document.fonts.ready;
+    const frames = () => new Promise(z => requestAnimationFrame(() => requestAnimationFrame(z))), root = document.documentElement;
+    root.style.setProperty('display', 'none', 'important'); await frames();
+    root.style.removeProperty('display'); await frames(); };
   const shot = async (base, w, h) => { const ctx = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
     await ctx.route(u => !/^http:\/\/127\.0\.0\.1[:/]/.test(String(u)), r => r.abort());
     const page = await ctx.newPage(); await page.goto(base + '/index.html', { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(1500);
+    await page.evaluate(repaint); await page.waitForTimeout(300);
     const png = (await page.screenshot()).toString('base64'); await ctx.close(); return png; };
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     const a = await shot('http://127.0.0.1:8897', w, h), z = await shot('http://127.0.0.1:' + PORT, w, h);
