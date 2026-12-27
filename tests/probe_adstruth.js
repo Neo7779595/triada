@@ -124,6 +124,22 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.setViewportSize({ width: 390, height: 780 });
   const F = await page.evaluate(async () => { utOpen(); await utFile(new File([window.__t], 'DTR-Кампании-1-дек-2026-26-дек-2026.csv')); utRep(); document.querySelector('#utp-nn details').open = true; await new Promise(r => setTimeout(r, 200)); const r = q => document.querySelector(q).getBoundingClientRect(); const o = [r('.utp-cash button').height, r('#utp-nn summary').height, r('#utp-nn input').height, [...document.querySelectorAll('.utp *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.right > innerWidth + 1 && !e.closest('.ur-sc,.ur-gs,.utr-per'); }).length]; utRepOff(); return o; });
   ok('телефон: кнопки не меньше 44, по ширине всё помещается', F[0] >= 44 && F[1] >= 44 && F[2] >= 44 && F[3] === 0, F);
+  /* ── новый вид: ничего ложного и ничего обрезанного ── */
+  const K = await page.evaluate(async () => {
+    const sp = x => String(x).replace(/[\u00a0\u202f]/g, ' ').trim(), z = i => ('0' + i).slice(-2), o = {}, h2 = () => sp((document.querySelector('.utd-top h2') || { innerText: '' }).innerText).replace(/\s+/g, ' '), pick = h => utSet('m', UT.T.metrics.findIndex(c => c.h === h));
+    let t = 'День;Кампания;Код валюты;Расход;Показы;Клики;CPM;CPC\n'; for (let i = 1; i <= 12; i++) t += ['2026-12-' + z(i), 'А', 'USD', 10, 1000, 20, 10, 0.5].join(';') + '\n' + ['2026-12-' + z(i), 'Б', 'UZS', 120000, 1000, 20, 120000, 6000].join(';') + '\n';
+    utOpen(); await utFile(new File([t], 'x.csv')); pick('Показы'); o.cur = h2(); pick('Клики'); o.cur += '|' + h2();
+    t = 'День;Кампания;Расход (USD);Показы;Клики;CPM (USD)\n'; for (let i = 1; i <= 12; i++) t += ['2026-12-' + z(i), 'А', 10, 1000, 20, 10].join(';') + '\n'; utOpen(); await utFile(new File([t], 'x.csv')); pick('Показы'); o.cpm = h2(); return o;
+  });
+  ok('две валюты: цены в выводе нет; CPM не выдаём за цену одного показа', !/по цене/.test(K.cur) && /Показы: 24 000/.test(K.cur) && K.cpm === 'Показы: 12 000', K);
+  const out = []; for (const w of [1010, 1280, 1440, 390]) { await page.setViewportSize({ width: w, height: 850 }); out.push(...await page.evaluate(async w => {
+    const z = i => ('0' + i).slice(-2), S = 'actions:offsite_conversion.fb_pixel_purchase', L = 'actions:onsite_conversion.lead_grouped', M = 'actions:onsite_conversion.messaging_conversation_started_7d'; let t = 'День;Название кампании;Сумма затрат (UZS);Показы;Клики по ссылке;Результаты;Индикатор результата;Ценность конверсии покупок;ROAS (окупаемость инвестиций в рекламу) для покупок\n';
+    for (let i = 1; i <= 26; i++) t += ['2026-12-' + z(i), 'К', 2400000.5, 1000, 20, 900 + i, S, 9000000, 3.75].join(';') + '\n' + ['2026-12-' + z(i), 'З', 700000, 1000, 20, 400 + i % 7, L, '', ''].join(';') + '\n' + ['2026-12-' + z(i), 'П', 200000, 1000, 20, 600 + i % 5, M, '', ''].join(';') + '\n';
+    utOpen(); await utFile(new File([t], 'x.csv')); UT_PN = true; utRender(); await new Promise(r => setTimeout(r, 250)); const o = [], R = e => e.getBoundingClientRect();
+    document.querySelectorAll('.ut-kp').forEach(k => { const b = R(k); k.querySelectorAll('b,.ut-mn i,.utc-d,.utd-pt').forEach(e => { const r = R(e); if (r.width && (r.right > b.right - 4 || r.left < b.left + 4)) o.push([w, e.className || e.tagName, e.textContent]); }); const m = k.querySelector('.ut-mn'); if (m && [...m.children].some(i => R(i).left < R(m).left - 1)) o.push([w, 'столбики', k.innerText.slice(0, 20)]);
+      k.querySelectorAll('.utd-th').forEach(h => { const n = h.firstElementChild, d = n.nextElementSibling; if (!d) return; const g = document.createRange(); g.selectNodeContents(n); const a = g.getBoundingClientRect(), c = R(d); if (c.width && a.right > c.left + 1 && a.bottom > c.top + 1 && c.bottom > a.top + 1) o.push([w, 'название на стрелке', n.textContent]); }); }); return o; }, w)); }
+  ok('миллионы в сумах: числа, столбики и стрелки не обрезаны и не наезжают (1010, 1280, 1440, 390)', !out.length, out.slice(0, 8));
+  await page.setViewportSize({ width: 1500, height: 900 });
   ok('ошибок на странице нет', !errs.length, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); await b.close(); process.exit(fail ? 1 : 0);
 })();
