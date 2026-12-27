@@ -13347,6 +13347,13 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ut-modal{--uc:45 212 191}
 .ut-modal[data-c="1"]{--uc:96 146 255}.ut-modal[data-c="2"]{--uc:160 124 255}.ut-modal[data-c="3"]{--uc:251 146 60}.ut-modal[data-c="4"]{--uc:244 114 182}.ut-modal[data-c="5"]{--uc:101 200 104}
 #ov-pd2:has(.ut-modal.full){padding:0;overflow:hidden}
+/* окно проекта закрывает кабинет целиком: бесконечные анимации под ним (Нусайба, мигающие точки) занимали процессор впустую */
+html.pd-veil #app-ag *,html.pd-veil #app-ag *::before,html.pd-veil #app-ag *::after,html.ut-veil #ov-proj *,html.ut-veil #ov-proj *::before,html.ut-veil #ov-proj *::after{animation-play-state:paused!important}
+html.ut-veil #app-ag{visibility:hidden}
+html.ut-veil #ov-proj{content-visibility:hidden}
+html.ut-veil #ov-pd2{background:none;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.full .ut-scr{contain:content}
+.full .ut-plot,.full .ut-mn,.full .ut-br-l{contain:layout}
 #ov-pd2 .modal.ut-modal.full{width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none!important;animation:none;background:var(--bg)}
 body.ag-cl #ov-pd2 .modal.ut-modal.full{background:#0d121c!important}
 html[data-theme="light"] #ov-pd2 .modal.ut-modal.full{background:var(--bg)!important}
@@ -13554,7 +13561,7 @@ html[data-theme="light"] #ov-pd2 .modal.ut-modal.full{background:#e6e9e9!importa
 .full .ut-kp .utd-v b{flex:none;max-width:100%}
 .full .ut-kp .ut-mn{flex:0 1 42%;display:flex;align-items:flex-end;justify-content:flex-end;gap:clamp(0px,.45cqi,2px);height:52px;min-width:0}
 .full .ut-kp .utd-v.lg{flex-direction:column-reverse;align-items:stretch;justify-content:flex-start;gap:8px;padding-top:8px}.full .ut-kp .utd-v.lg .ut-mn{flex:1 1 34px;height:auto;min-height:34px;max-height:110px;justify-content:flex-start}.full .ut-kp .utd-v.lg .ut-mn i{max-width:none}
-.full .ut-mn i{flex:1;display:block;min-width:0;max-width:14px;border-radius:3px;background:var(--col);transition:height .5s cubic-bezier(.22,1,.36,1)}.full .ut-mn .h{background:var(--ac)}
+.full .ut-mn i{flex:1;display:block;min-width:0;max-width:14px;border-radius:3px;background:var(--col)}.full .ut-mn .h{background:var(--ac)}
 .full .ut-kp .ut-tile.sub{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;width:auto;min-height:48px;margin:0 8px 8px;padding:6px 14px;border-radius:17px;background:var(--in);color:var(--ink2)}
 .full .ut-kp .sub .utd-th{min-height:0;justify-content:flex-start}.full .ut-kp .sub .utd-th>span{font-size:14.5px;line-height:1.2;white-space:normal;overflow:visible}.full .ut-kp .sub .utd-pt{display:none}.full .ut-kp .sub .utc-d{flex:none}
 .full .ut-kp .sub b{margin:0;font-size:17px;font-weight:600;letter-spacing:-.025em;color:var(--ink)}.full .ut-kp .sub b small{font-size:.75em}
@@ -30639,6 +30646,7 @@ function openProject(i){
     if(document.getElementById('ov-proj').classList.contains('on')&&PROJECTS[pdIdx]&&PROJECTS[pdIdx].id===p.id&&pdTabCur==='kanban') renderPd(); }).catch(function(){});
   if(typeof pkZenRestore==='function') pkZenRestore();
 }
+(function(){ const o=document.getElementById('ov-proj'); if(!o||!window.MutationObserver) return; const f=function(){ document.documentElement.classList.toggle('pd-veil',o.classList.contains('on')); }; new MutationObserver(f).observe(o,{attributes:true,attributeFilter:['class']}); f(); })();
 function closeProject(){ if(typeof _closePops==='function')_closePops(); document.getElementById('ov-proj').classList.remove('on'); if(typeof pkZenSync==='function') pkZenSync(); }
 function pdTab(t){if(typeof _closePops==='function')_closePops();/* Скрытый модуль не открыть и в обход панели — ни ссылкой, ни старым состоянием. */if(t==='ads'&&!adsOn())t='stages';
   { /* Закрытый лично этому сотруднику раздел не открывается и по старой ссылке:
@@ -33349,7 +33357,7 @@ function pd2Close(){const ov=document.getElementById('ov-pd2');const _prsWin=!!o
    · mvMorph — перерисовка без замены узлов: меняются только отличающиеся атрибуты и тексты, поэтому переключатели
      переезжают, галочки и вкладки меняют цвет плавно, а поле, где стоит курсор, не теряет его.
    Движение выключено, если человек попросил меньше анимации (prefers-reduced-motion). */
-const MV={out:180,cache:new Map(),names:new Set(),z:'',ob:null,t:0};
+const MV={out:180,cache:new Map(),idx:new WeakMap(),names:new Set(),z:'',ob:null,t:0};
 /* слабое устройство (fx-lite: без размытия) и просьба о меньшем движении — закрываем без затухания */
 function mvOn(){ try{ return !document.documentElement.classList.contains('fx-lite')&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)
   &&typeof Element.prototype.animate==='function'&&!!document.body.attachShadow&&typeof CSSStyleSheet==='function'&&'adoptedStyleSheets' in Document.prototype; }catch(_){ return false; } }
@@ -33366,14 +33374,19 @@ function mvToks(ov){ const t=new Set(['#'+ov.id,'.on','.ov']); if(mvGlass()) t.a
 function mvFresh(ov){ const c=MV.cache.get(mvKind(ov)); if(!c||!c.sh) return null; for(const x of mvToks(ov)) if(!c.toks.has(x)&&MV.names.has(x)) return null; return c.sh; }
 function mvSheet(ov){ const key=mvKind(ov); if(!key) return false; const was=MV.cache.get(key); if(was&&(!was.sh||mvFresh(ov))) return was.sh;
   const toks=mvToks(ov); if(was) was.toks.forEach(x=>toks.add(x));
-  const fits=sel=>String(sel).split(',').some(part=>{ const t=part.replace(/\[[^\]]*\]/g,'').replace(/:(not|has|is|where)\((?:[^()]|\([^()]*\))*\)/g,'').match(/[.#][A-Za-z_][\w-]*/g); return !t||t.every(x=>toks.has(x)); });
+  /* Правил на странице тысячи, и спрашивать у браузера текст каждого дорого: разбираем лист один раз, потом только выбираем. */
   const names=sel=>{ (String(sel).match(/[.#][A-Za-z_][\w-]*/g)||[]).forEach(x=>MV.names.add(x)); };
-  const take=list=>{ let out=''; Array.from(list).forEach(r=>{
-    if(r.type===1){ names(r.selectorText); if(fits(r.selectorText)) out+=r.cssText.replace(/\bbody\.ag-cl(?![\w-])/g,':host(.ag-cl)').replace(/\bhtml\[data-theme="?light"?\]/g,':host([data-theme="light"])')+'\n'; }
+  const parts=sel=>String(sel).split(',').map(part=>part.replace(/\[[^\]]*\]/g,'').replace(/:(not|has|is|where)\((?:[^()]|\([^()]*\))*\)/g,'').match(/[.#][A-Za-z_][\w-]*/g));
+  const index=list=>Array.from(list).map(r=>{ if(r.type===1){ names(r.selectorText); return {type:1,q:parts(r.selectorText),r:r,css:null}; }
+    return {type:r.type,cssRules:r.cssRules?index(r.cssRules):null,conditionText:r.conditionText,containerQuery:r.containerQuery,containerName:r.containerName}; });
+  const rules=x=>{ const w=MV.idx.get(x), n=x.cssRules.length; if(w&&w.n===n) return w.l; const l=index(x.cssRules); MV.idx.set(x,{n:n,l:l}); return l; };
+  const fits=q=>q.some(t=>!t||t.every(x=>toks.has(x)));
+  const take=list=>{ let out=''; list.forEach(r=>{
+    if(r.type===1){ if(fits(r.q)) out+=r.css||(r.css=r.r.cssText.replace(/\bbody\.ag-cl(?![\w-])/g,':host(.ag-cl)').replace(/\bhtml\[data-theme="?light"?\]/g,':host([data-theme="light"])')+'\n'); }
     else if(r.cssRules&&(r.type===4||r.type===12)){ const inner=take(r.cssRules); if(inner) out+=(r.type===4?'@media '+r.conditionText:'@supports '+r.conditionText)+'{'+inner+'}\n'; }
     else if(r.cssRules&&r.containerQuery){ const inner=take(r.cssRules); if(inner) out+='@container '+(r.containerName?r.containerName+' ':'')+r.containerQuery+'{'+inner+'}\n'; } }); return out; };
   let sh=false;
-  try{ const css=Array.from(document.styleSheets).map(x=>{ try{ return take(x.cssRules); }catch(_){ return ''; } }).join(''); sh=new CSSStyleSheet();
+  try{ const css=Array.from(document.styleSheets).map(x=>{ try{ return take(rules(x)); }catch(_){ return ''; } }).join(''); sh=new CSSStyleSheet();
     /* обои «Стекла» нарисованы у body::before — на корне слоя они закрыли бы собой всю страницу */
     sh.replaceSync(css+':host{background:none!important}:host::before,:host::after{content:none!important}'); }catch(_){ sh=false; }
   if(MV.cache.size>40) MV.cache.clear(); MV.cache.set(key,{sh,toks}); return sh; }
@@ -33399,9 +33412,9 @@ function mvGhost(ov){ const m=ov.querySelector('.modal'); if(!m||ov.querySelecto
   const a=cm?cm.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(10px) scale(.97)'}],{duration:MV.out,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}):null;
   const done=()=>host.remove(); if(a) a.onfinish=done; setTimeout(done,MV.out+120); }
 const _mvPd2Open=pd2Open, _mvPd2Close=pd2Close;
-pd2Open=function(html){ const ov=document.getElementById('ov-pd2'), swap=ov.classList.contains('on'); _mvPd2Open(html);
+pd2Open=function(html){ const ov=document.getElementById('ov-pd2'), swap=ov.classList.contains('on'); _utVeil(1); _mvPd2Open(html); _utVeil();
   const m=ov.querySelector('.modal'); if(m&&swap) m.classList.add('mv-swap'); mvPrep(); };
-pd2Close=function(){ const ov=document.getElementById('ov-pd2');
+pd2Close=function(){ const ov=document.getElementById('ov-pd2'); _utVeil(1);   /* страница видна раньше, чем фокус вернётся на неё */
   if(ov&&ov.classList.contains('on')&&mvOn()){ try{ mvGhost(ov); }catch(_){} }
   return _mvPd2Close(); };
 function mvMorph(el,html){ const t=document.createElement('template'); t.innerHTML=html; mvPatch(el,t.content); }
@@ -38241,7 +38254,10 @@ async function adsAccDelGo(id){
    Чтение zip, чисел и дат — то же, что у рекламы (ads…). */
 let UT=null, UT_SEQ=0;   // номер последнего открытия: опоздавший файл не должен подменить новый
 const UT_MB=20, UT_ROWS=200;
-function utKey(s){ return String(s==null?'':s).replace(/[\u00a0\u202f]/g,' ').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim(); }
+/* В таблице одни и те же слова, числа и даты повторяются тысячами. Ответ на каждую строку помним, на минуту:
+   год у даты «12 марта» зависит от сегодняшнего дня. Сами правила разбора не меняются. */
+function _utMemo(f){ let m=new Map(), t=Date.now(); return function(v,o){ if(typeof v!=='string'||v.length>80) return f(v,o); const n=Date.now(); if(m.size>40000||n-t>6e4||n<t){ m=new Map(); t=n; } const k=o?'\u0001'+v:v; let r=m.get(k); if(r===undefined){ r=f(v,o); m.set(k,r); } return r; }; }
+const utKey=_utMemo(function(s){ return String(s==null?'':s).replace(/[\u00a0\u202f]/g,' ').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim(); });
 /* «-», «н/д» и «#N/A» — это пусто, а не текст. */
 const UT_NIL=/^([-—–−]+|н\/?д|n\/?a|#n\/?a|#н\/?д|нет данных|null|nan)$/i;
 function utTxt(s){ return String(s==null?'':s).replace(/\u0000/g,'').replace(/[\u00a0\u202f]/g,' ').replace(/\s+/g,' ').trim().replace(/^[“„«"](.*)[”“»"]$/,'$1').trim(); }
@@ -38329,11 +38345,11 @@ const UT_CUR=[[/\$|usd|долл/i,'USD'],[/€|eur|евро/i,'EUR'],[/₽|rub|�
 function utCur(s){ const h=UT_CUR.filter(function(c){ return c[0].test(s); })[0]; return h?h[1]:''; }
 const UT_MUL=[[/(^|[^а-яa-z])(тыс|ming|k|к)(?![а-яa-z])/i,1e3,'тыс.'],[/(^|[^а-яa-z])(млн|mln|million)(?![а-яa-z])/i,1e6,'млн'],[/(^|[^а-яa-z])(млрд|mlrd|billion)(?![а-яa-z])/i,1e9,'млрд']];
 function utMul(s){ return UT_MUL.filter(function(m){ return m[0].test(s); })[0]||null; }
-function utNumStr(v){
+const utNumStr=_utMemo(function(v){
   let s=String(v).replace(/[\u00a0\u202f]/g,' ').replace(/−/g,'-').replace(/\$|€|₽|₸|(^|\s|\d)(usd|eur|rub|руб(лей|ля|ль)?\.?|kzt|тенге|uzs|сум|сўм|so['ʻ‘’`]?m|шт\.?)(?=\s|$|-)/gi,'$1').replace(/(\d)\s*(тыс|млн|млрд|mln|mlrd|ming|[kк])\.?(?=\s|$)/gi,'$1').trim();
   if(/^\d[\d\s.,]*-$/.test(s)) s='-'+s.slice(0,-1);   // бухгалтерский минус: «500-»
   return /^[(]?[-+]?\s?\d[\d\s.,'’]*[)]?\s?%?$/.test(s)&&!/^\+?\d{11,}$|^0\d+$/.test(s.replace(/\s/g,''))&&!/^\d{1,2}[.]\d{1,2}[.]\d{2,4}$/.test(s)?s:null;
-}
+});
 /* Что в числе дробь, а что разряды: «1.234» само по себе не отвечает. */
 function _utOwnSep(s){
   const t=s.replace(/[\s'’%()+-]/g,''), c=t.lastIndexOf(','), p=t.lastIndexOf('.'); if(c<0&&p<0) return null;
@@ -38364,7 +38380,7 @@ function utCell(c,dec){
 /* ── Даты сверх рекламных: «01.12.26», «Янв 25», «Январь 2026» ── */
 function utLong(v){ return String(v).replace(/(^|[^\d])(\d{1,2})([.\/-])(\d{1,2})\3(\d{2})(?!\d)/g,'$1$2$3$4$320$5'); }
 function utMonthOf(v){ const m=/^([а-яёa-z]{3,})\.?\s*['’]?(\d{4}|\d{2})(\s*г\.?)?$/i.exec(String(v).trim()), q=m&&ADS_MM[m[1].toLowerCase().replace(/ё/g,'е').slice(0,3)]; return q?{y:m[2].length===2?'20'+m[2]:m[2],m:q,two:m[2].length===2}:null; }
-function utDate(v,mdy){ return adsDate(utLong(v),mdy); }
+const utDate=_utMemo(function(v,mdy){ return adsDate(utLong(v),mdy); });
 
 /* ── Где на листе таблица ── */
 function _utIsText(c){ return !!c&&c.k==='s'&&utNumStr(c.v)===null&&!(/\d/.test(c.v)&&(utDate(c.v)||utMonthOf(c.v))); }
@@ -39142,7 +39158,9 @@ function _utWin(){
     +'<div class="modal-b" id="ut-b">'+_utDrop()+'</div></div>'); _utTips();
 }
 /* Во весь экран — только когда есть что показывать: выбору файла хватает обычного окна. */
-function _utFull(on){ const m=document.querySelector('#ov-pd2 .ut-modal'); if(m) m.classList.toggle('full',on); }
+function _utFull(on){ const m=document.querySelector('#ov-pd2 .ut-modal'); if(m) m.classList.toggle('full',on); _utVeil(); }
+/* Отчёт на весь экран закрывает страницу целиком. Пока он открыт, её не рисуем: иначе каждое нажатие в отчёте пересчитывает и доску под ним. */
+function _utVeil(off){ const o=document.getElementById('ov-pd2'); document.documentElement.classList.toggle('ut-veil',!off&&!!o&&o.classList.contains('on')&&!!o.querySelector('.ut-modal.full')); }
 /* Подсказка у столбика, доли и мини-графика: одна на окно, идёт за курсором. */
 function _utTips(){
   const m=document.querySelector('#ov-pd2 .ut-modal'); if(!m) return; const t=document.createElement('div'); t.className='utd-tip'; t.hidden=true; t.setAttribute('aria-hidden','true'); m.appendChild(t);
@@ -39189,6 +39207,12 @@ function utAnswer(id,v){ if(v) UT.ans[id]=v; else delete UT.ans[id]; const h=(UT
 function utFilter(i,v){ if(v===''||UT.f[i]===v) delete UT.f[i]; else UT.f[i]=v; utRender(); }
 function utTick(i,n){ const v=UT.T.cols[i].vals[+n], a=UT.f[i]===undefined?[]:[].concat(UT.f[i]), k=a.indexOf(v); if(k>=0) a.splice(k,1); else a.push(v); if(!a.length||a.length===UT.T.cols[i].vals.length&&!UT.T.rows.some(function(r){ return r.v[i]==null; })) delete UT.f[i]; else UT.f[i]=a.length>1?a:a[0]; utRender(); }
 function utFilterN(i,n){ utFilter(i,n===''?'':UT.T.cols[i].vals[+n]); }
+/* Меняем только те блоки, чья разметка стала другой. Блок с полями, списками и бегущими цифрами сверяем всегда: на экране он мог уйти от разметки. */
+function _utPatch(d,pane,H){
+  const was=d._utH||[], now=[pane].concat(H.filter(Boolean)), c=d.querySelector('.utd-c'), live=/<select|<input|data-m="/; d._utH=now;
+  now.forEach(function(h,i){ const el=i?c.children[i-1]:d.querySelector('.utd-f'); if(!el){ const n=document.createElement('div'); n.className='utd-i'; n.innerHTML=h; c.appendChild(n); return; } if(h!==was[i]||live.test(h)) mvMorph(el,h); });
+  while(c.children.length>now.length-1) c.lastElementChild.remove();
+}
 function utSet(k,v){ UT[k]=v; utRender(); }
 function utAll(i){ const a=UT.all=UT.all||{}; a[i]=!a[i]; utRender(); }
 function utReset(){ UT.f={}; UT.p=''; utRender(); }
@@ -39321,7 +39345,7 @@ function utRender(){
   if(!l.length) H.push(_utCard('По таким фильтрам строк нет','','<p class="ut-p">Смените фильтр или нажмите «Сбросить».</p>'));
   else{
     if(M.length){
-      const sums=M.filter(function(c){ return c.agg==='sum'; }), rest=M.filter(function(c){ return c.agg!=='sum'; }), show=T.ads?_utTop(M).slice(0,8):sums.slice(0,Math.max(4,8-rest.length)).concat(rest).slice(0,8); if(m&&show.indexOf(m)<0) show[show.length-1]=m;
+      const sums=M.filter(function(c){ return c.agg==='sum'; }), rest=M.filter(function(c){ return c.agg!=='sum'; }), show=T.ads?_utTop(M).slice(0,8):sums.slice(0,Math.max(4,8-rest.length)).concat(rest).slice(0,8); if(m&&show.indexOf(m)<0) show.push(m);   /* выбранный показатель добавляем, а не ставим вместо последнего (это был ROAS) */
       const by=Object.create(null), dd=T.date&&!T.date.range&&!T.date.month?T.date.i:-1; if(dd>=0) l.forEach(function(r){ const x=r.v[dd]; if(x&&r.full) (by[x]=by[x]||[]).push(r); }); const kd=Object.keys(by).sort(), SR=_utSpanR(T,by,kd);
       const GR=_utGrp(show), sp=_utSpans(GR.length,4), sub=new Set(), cap=show.some(function(c){ return utLocked(c)||_utHow(c); }); GR.forEach(function(g){ g.slice(1).forEach(function(c){ sub.add(c); }); }); const sl=GR.map(function(g){ return adsKindOf(g[0].h)==='sale'?g.find(function(c){ return sub.has(c)&&!_utBack(c); }):null; }).filter(Boolean)[0], onS=sl?utAgg(l,sl.num[0]):null, cst=onS>0?show.find(function(c){ return c.agg==='sum'&&!utLocked(c)&&c!==sl.num[0]&&UT_COST.test(c.nh||'')&&onS<utAgg(l,c)*.995; }):null; let gn=0, hf=''; const one=function(c){ const lock=utLocked(c), i=M.indexOf(c), v=lock?null:utAgg(l,c), kl=lock?[]:kd.filter(function(k){ return utAgg(by[k],c)!=null; }), g=lock?null:_utLine(kl,by,c), hr=lock?null:_utHalves(SR,by,c), pt=hr&&hr.part, dl=hr&&hr.d!=null?hr.d:null, gd=_utGood(c), ht=dl==null?'':_utHalfT(hr.f,hr.t); if(dl!=null&&(!hf||c===m)) hf=ht; now[i]=v;
         if(g) gn++; const big=!sub.has(c), num=lock?'<b>По группам</b>':'<b data-m="'+i+'">'+_ddH(_utVal(c,v))+'</b>', mn=big&&g?_utMini(g.s):''; return '<button type="button" class="ut-tile'+(big?'':' sub')+(c===m?' on':'')+'"'+(big?'':' title="'+_ddA(lock?'в колонке разное, выберите «'+c.by.h+'»':_utHow(c))+'"')+' aria-pressed="'+(c===m)+'" onclick="utSet(\'m\','+i+')"><span class="utd-th"><span'+(c.full?' title="'+_ddA(c.full)+'"':'')+'>'+_ddH(c.h)+'</span>'+(pt?'<em class="utd-pt">'+_ddH((T.ads?'Шла ':'Данные ')+_utDays(pt[0],pt[1]))+'</em>':dl==null?'':_utDelta({d:dl,g:gd,t:(ht||'Вторая половина периода к первой')+(gd<0&&dl?c.pct||!/цен|стоим|cost|price|(^|\s)cp/.test(c.nh||'')?dl>0?', выросло':', снизилось':dl>0?', подорожало':', подешевело':'')}))+'</span>'+(big?'<span class="utd-v'+(lock?'':_utVal(c,v).length>9?' lg':_utVal(c,v).length>5?' md':'')+'" style="--ln:'+(lock?10:_utVal(c,v).length)+'">'+num+(lock?'':mn)+'</span>':num)+(lock||cap&&big&&_utHow(c)?'<i title="'+_ddA(lock?'':_utHow(c))+'">'+(_ddH(lock?'в колонке разное, выберите «'+c.by.h+'»':_utHow(c))||'&nbsp;')+'</i>':'')+'</button>'; }, th=GR.map(function(g,q){ return '<div class="ut-kp'+(g.indexOf(m)>=0?' on':'')+'" style="--s:'+sp[q]+'">'+g.map(one).join('')+(g.length===1&&g[0]===cst?'<div class="ut-kn"><span>Из них на покупки</span><b>'+_ddH(_utVal(g[0],onS))+'</b></div>':'')+'</div>'; }).join('');
@@ -39352,18 +39376,21 @@ function utRender(){
   if(N.length) H.push(_utCard('Что заметила при чтении','по всей таблице','<div class="ut-notes">'+N.slice(0,8).map(function(n){ return '<div><b>'+_ddH(n.t)+'</b><span>'+_ddH(n.b)+'</span></div>'; }).join('')+'</div>'+(N.length>8?'<p class="ut-p">И ещё '+(N.length-8)+'.</p>':'')));
   /* столбцы — все, что есть в файле, и в том же порядке; служебные и текстовые показываем как записаны */
   const tc=T.cols.filter(function(c){ return !c.virt&&c.i<T.g.heads.length&&(c.n>0||T.rows.some(function(r){ return r.c[c.i]&&r.c[c.i].v!=null; })); }), raw=function(r,c){ if(r.v[c.i]!=null&&(c.type==='date'||c.type==='num'||c.type==='dim')) return r.v[c.i]; const x=r.c[c.i]; return x&&x.v!=null&&String(x.v).trim()!==''?x.v:null; }, sc=UT.st&&tc.find(function(c){ return c.i===UT.st[0]; }), top=tc.length>20&&!RW?50:UT_ROWS;   // широкую таблицу целиком сразу не рисуем: фильтры стали бы медленными
-  if(l.length) H.push(_utCard('Строки таблицы',l.length>top?'первые '+top+' из '+l.length:l.length+' из '+T.rows.length,(tc.length>8?'<p class="ut-p ut-tn">Столбцов: '+tc.length+'. Листайте вправо, порядок как в файле.</p>':'')+'<div class="ut-scr" tabindex="0" role="region" aria-label="Строки таблицы"><table class="ut-t"><thead><tr>'+tc.map(function(c){ return '<th scope="col"'+(c.type==='num'?' class="r"':'')+(UT.st&&UT.st[0]===c.i?' aria-sort="'+(UT.st[1]<0?'descending':'ascending')+'"':'')+'><button type="button" onclick="utSort('+c.i+')">'+_ddH(c.h)+'<i aria-hidden="true">'+(UT.st&&UT.st[0]===c.i?UT.st[1]<0?'↓':'↑':'')+'</i></button></th>'; }).join('')+'</tr></thead><tbody>'
+  /* строки не зависят от выбранного показателя: пока фильтр и порядок те же, берём готовую разметку */
+  const rk=(UT.st?UT.st.join():'')+'|'+top, rw=UT.rh, rok=rw&&rw.T===T&&rw.k===rk&&rw.l.length===l.length&&rw.l.every(function(r,i){ return r===l[i]; });
+  if(rok) H.push(rw.h); else if(l.length) H.push(_utCard('Строки таблицы',l.length>top?'первые '+top+' из '+l.length:l.length+' из '+T.rows.length,(tc.length>8?'<p class="ut-p ut-tn">Столбцов: '+tc.length+'. Листайте вправо, порядок как в файле.</p>':'')+'<div class="ut-scr" tabindex="0" role="region" aria-label="Строки таблицы"><table class="ut-t"><thead><tr>'+tc.map(function(c){ return '<th scope="col"'+(c.type==='num'?' class="r"':'')+(UT.st&&UT.st[0]===c.i?' aria-sort="'+(UT.st[1]<0?'descending':'ascending')+'"':'')+'><button type="button" onclick="utSort('+c.i+')">'+_ddH(c.h)+'<i aria-hidden="true">'+(UT.st&&UT.st[0]===c.i?UT.st[1]<0?'↓':'↑':'')+'</i></button></th>'; }).join('')+'</tr></thead><tbody>'
     +(sc?l.slice().sort(function(a,b){ const x=raw(a,sc), y=raw(b,sc); return x==null?y==null?0:1:y==null?-1:(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ru'))*UT.st[1]; }):l).slice(0,top).map(function(r){ return '<tr>'+tc.map(function(c){ const v=raw(r,c), x=r.c[c.i], own=r.v[c.i]!=null, ser=c.type==='date'&&!own&&typeof v==='number'&&v>20000&&v<80000?new Date(Date.UTC(1899,11,30)+Math.floor(v)*864e5).toISOString().slice(0,10):'', t=v==null?'—':ser?dt(ser):x&&x.k==='p'&&c.type!=='num'&&typeof x.v==='number'?_utF(x.v*100,2)+' %':x&&x.k==='d'&&c.type!=='date'&&/^\d{4}-\d{2}-\d{2}/.test(String(x.v))?dt(String(x.v).slice(0,10)):c.month&&r.v[c.i]!=null?_utMonth(v):c.type==='date'&&r.v[c.i]!=null?dt(v)+(r.e[c.i]?' — '+dt(r.e[c.i]):''):c.type==='num'&&typeof v==='number'?_utVal(c,v):typeof v==='number'?(Number.isInteger(v)?String(v):_utF(v,2)):_utSay(c.h,String(v)); return '<td'+(c.type==='num'?' class="r"':'')+(t.length>34?' title="'+_ddA(t.slice(0,600))+'"':'')+'>'+_ddH(t.length>200?t.slice(0,199)+'…':t)+'</td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>'+(top<UT_ROWS&&l.length>top?'<button type="button" class="ut-all ut-tm" onclick="UT.rw=UT.T;utRender()">Показать ещё строки</button>':'')));
+  if(!rok) UT.rh=l.length?{ T:T, k:rk, l:l, h:H[H.length-1] }:null;
   if(T.out.length) ft.push('Не посчитала как данные '+T.out.length+' '+_plural(T.out.length,'строку итогов','строки итогов','строк итогов')+': '+T.out.slice(0,6).map(function(r){ const c=r.c.find(function(x){ return x&&_utIsText(x); }); return r.n+(c?' «'+c.v.slice(0,30)+'»':''); }).join(', ')+(T.out.length>6?' и другие':'')+'.');
   if(T.good) ft.push('Итоги файла, которые сошлись со строками: '+T.good+'.');
   const cn=T.cols.filter(function(c){ return c.type==='const'; }); if(cn.length) ft.push('Одинаково во всех строках: '+cn.slice(0,4).map(function(c){ return c.h+' — '+_utSay(c.h,c.one); }).join(', ')+'.');
   if(hid.length) ft.push('Скрытые листы не читала: '+hid.join(', ')+'.'); if(hr) ft.push('Скрытые строки учтены: '+hr+'.'); if(errs) ft.push('Ячеек с ошибкой формулы: '+errs+', в расчёт не вошли.');
   if(ft.length) H.push('<p class="ut-p ut-ft">'+_ddH(ft.join(' '))+'</p>');
-  const nof=!T.dims.length&&mon.length<2&&UT.groups.length<2&&!_utIsBook()&&!T.pl; if(W) W.classList.toggle('nof',nof); const pn=UT_PN&&!nof&&innerWidth>1000, ht='<aside class="utd-f" aria-label="Фильтры">'+_utPane(mon)+'</aside><div class="utd-sc" onclick="utPanel(false)"></div><div class="utd-c">'+H.map(function(h){ return h?'<div class="utd-i">'+h+'</div>':''; }).join('')+'</div>', d=box.querySelector('.utd');
+  const nof=!T.dims.length&&mon.length<2&&UT.groups.length<2&&!_utIsBook()&&!T.pl; if(W) W.classList.toggle('nof',nof); const pn=UT_PN&&!nof&&innerWidth>1000, pane=_utPane(mon), d=box.querySelector('.utd');
   /* Тот же отчёт — меняем только отличия: столбики и цифры переезжают плавно, прокрутка и поиск на месте. */
   /* блоки могли поменяться местами: фокус остаётся на том же значении, а не на том же месте */
-  if(d&&!first){ const f=document.activeElement, on=f&&d.contains(f)&&f.classList.contains('ut-br')&&f.getAttribute('onclick'); mvMorph(d,ht); if(on&&(document.activeElement.getAttribute('onclick')!==on)){ const n=[...d.querySelectorAll('.ut-br[onclick]')].find(function(x){ return x.getAttribute('onclick')===on; }); if(n) n.focus({preventScroll:true}); } }
-  else{ box.innerHTML='<div class="utd'+(pn?' pn':'')+' in">'+ht+'</div>'; if(!nof) UT_PN=pn; const e=box.firstChild, b=document.getElementById('utd-pb'); if(b) b.setAttribute('aria-expanded',pn); e.querySelectorAll('.utd-i').forEach(function(x,i){ x.style.setProperty('--i',Math.min(i,8)); }); setTimeout(function(){ e.classList.remove('in'); },1700); }
+  if(d&&!first){ const f=document.activeElement, on=f&&d.contains(f)&&f.classList.contains('ut-br')&&f.getAttribute('onclick'); _utPatch(d,pane,H); if(on&&(document.activeElement.getAttribute('onclick')!==on)){ const n=[...d.querySelectorAll('.ut-br[onclick]')].find(function(x){ return x.getAttribute('onclick')===on; }); if(n) n.focus({preventScroll:true}); } }
+  else{ box.innerHTML='<div class="utd'+(pn?' pn':'')+' in"><aside class="utd-f" aria-label="Фильтры">'+pane+'</aside><div class="utd-sc" onclick="utPanel(false)"></div><div class="utd-c">'+H.filter(Boolean).map(function(h){ return '<div class="utd-i">'+h+'</div>'; }).join('')+'</div></div>'; if(!nof) UT_PN=pn; const e=box.firstChild; e._utH=[pane].concat(H.filter(Boolean)); const b=document.getElementById('utd-pb'); if(b) b.setAttribute('aria-expanded',pn); e.querySelectorAll('.utd-i').forEach(function(x,i){ x.style.setProperty('--i',Math.min(i,8)); }); setTimeout(function(){ e.classList.remove('in'); },1700); }
   _utCount(box,first?null:UT.dT===T?UT.nw:now,now); UT.nw=now; UT.dT=T; UT.dG=UT.gi;
 }
 
@@ -39717,12 +39744,17 @@ function _utCardPick(r){ const all=_utCardAll(r), m=r.look&&Array.isArray(r.look
 /* Отчёт сохранён до карточек — считаем его цифры сами. Кто может менять проект, тот и запишет их в базу; дату «обновлён» не трогаем. */
 async function _utFill1(row,card){
   const p=PROJECTS.find(function(x){ return x.id===row.project_id; }), l=p&&p._uts&&p._uts.rows.find(function(x){ return x.id===row.id; });
-  if((row.state||{}).card&&row.state.card.v===UT_CV) return; if(l){ l.card=card; if(adsP()===p) adsRerender(); } if(!adsCanLoad()) return;
+  if((row.state||{}).card&&row.state.card.v===UT_CV) return; if(l&&!(l.card&&l.card.v===UT_CV)){ l.card=card; if(adsP()===p) adsRerender(); }   /* пока ждали, отчёт могли сохранить заново: свежую карточку старой не заменяем */
+   if(!adsCanLoad()) return;
   try{ await window.SB.from('project_tables').update({state:Object.assign({},row.state,{card:card})}).eq('id',row.id).eq('updated_at',row.updated_at).select('id'); }catch(e){ /* посчитаем в другой раз */ }
 }
+/* Пересчёт карточек не должен мешать человеку: ждём, пока он секунду ничего не нажимает и не листает, и только потом берём следующий отчёт. */
+let UT_ACT=0; ['pointerdown','wheel','keydown','touchmove','scroll'].forEach(function(e){ addEventListener(e,function(){ UT_ACT=Date.now(); },{capture:true,passive:true}); });
+async function _utCalm(){ do{ await new Promise(function(ok){ if(window.requestIdleCallback) requestIdleCallback(ok,{timeout:1500}); else setTimeout(ok,60); }); const w=UT_ACT+1000-Date.now(); if(w>0) await new Promise(function(ok){ setTimeout(ok,Math.min(w,1000)); }); else return; }while(true); }
 async function _utCardLoad(id){
   const r=await window.SB.from('project_tables').select('id,project_id,title,data,state,updated_at').eq('id',id).maybeSingle(); if(r.error||!r.data) return false;
-  const s0=r.data.state||{}, sh=_utUnpack(r.data.data), g=utGroups(sh,UT_PL[s0.pl]||s0.pl==='smm'?s0.pl:''); if(!g.length) return false; const st=_utSt2(s0,sh,g); await _utFill1(r.data,_utCardCalc(utRead(g[st.gi]||g[0],Object.assign({},st.ans)),r.data.title)); return true;
+  const s0=r.data.state||{}, sh=_utUnpack(r.data.data), big=sh.reduce(function(a,s){ return a+s.rows.length; },0)>300, calm=function(){ return big?_utCalm():null; };   // маленькую таблицу считаем сразу: это доли кадра
+  await calm(); const g=utGroups(sh,UT_PL[s0.pl]||s0.pl==='smm'?s0.pl:''); if(!g.length) return false; await calm(); const st=_utSt2(s0,sh,g); await calm(); const T=utRead(g[st.gi]||g[0],Object.assign({},st.ans)); await calm(); await _utFill1(r.data,_utCardCalc(T,r.data.title)); return true;
 }
 /* По одному: таблицы бывают тяжёлые. Ушли со вкладки — остановимся, вернулись — досчитаем. Не вышло — так и пишем. */
 function _utCardNext(p){ return p._uts&&adsP()===p&&pdTabCur==='ads'&&document.getElementById('ov-proj').classList.contains('on')&&p._uts.rows.find(function(r){ return !(r.card&&r.card.v===UT_CV)&&!(p._utTr||{})[r.id]; })||null; }
