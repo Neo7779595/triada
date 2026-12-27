@@ -11,13 +11,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const R = await page.evaluate(async () => {
     window.toast = () => { }; window.ADS_ON = true; window.LIVE = false; const me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG', agencyModules: { ads: true } }; window.tMe = () => me; window.ME = me; window.TEAM = []; window.agIsOwner = () => true; window.agCanEditProject = () => true;
     PROJECTS = [{ id: 'p1', client_id: 'c1', name: 'DTR SYSTEM', status: 'active', _stages: [], _tasks: [], _ads: { accounts: [], facts: [], imports: [] } }]; window.PROJECTS = PROJECTS; openProject(0);
-    const o = {}, sp = x => String(x).replace(/[\u00a0\u202f]/g, ' '), z = i => ('0' + i).slice(-2), load = async t => { utOpen(); await utFile(new File([t], 'T.csv')); }, M = h => UT.T.metrics.find(c => c.h === h), v = h => { const c = M(h); return !c ? null : utLocked(c) ? 'по группам' : sp(_utVal(c, utAgg(utPick(), c))); }, by = (h, dim) => { const c = M(h), d = UT.T.dims.find(d => d.h === dim); return d.vals.map(x => x + '=' + sp(_utVal(c, utAgg(UT.T.rows.filter(r => r.v[d.i] === x), c)))).join(); };
+    const o = {}, sp = x => String(x).replace(/[\u00a0\u202f]/g, ' '), z = i => ('0' + i).slice(-2), load = async t => { utOpen(); await utFile(new File([t], 'T.csv')); }, M = h => UT.T.metrics.find(c => c.h === h || c.full === h), v = h => { const c = M(h); return !c ? null : utLocked(c) ? 'по группам' : sp(_utVal(c, utAgg(utPick(), c))); }, by = (h, dim) => { const c = M(h), d = UT.T.dims.find(d => d.h === dim); return d.vals.map(x => x + '=' + sp(_utVal(c, utAgg(UT.T.rows.filter(r => r.v[d.i] === x), c)))).join(); };
     const snap = () => { utRep(); UT.T.metrics.forEach(m => UT.rep.m[m.key] = true); UT.T.dims.forEach(d => UT.rep.d[d.key] = true); const P = JSON.parse(JSON.stringify(utSnap())); utRepOff(); return P; }, kpi = (P, t, i) => { const k = P.views[i || 0].kpi[P.m.findIndex(m => m.t === t)]; return k == null ? k : sp(k); };
     /* TikTok, 6 дней. Сайт: 10 USD, 3 конверсии, 20 кликов в день. Трафик: 4 USD, 1 конверсия, 60 кликов.
        Вместе: 84 USD, 24 конверсии, 480 кликов. Цена 3,5; доля 5 % */
     const H = 'By Day,Campaign name,Ad group name,Primary status,Objective,Currency,Cost,Impressions,Clicks (destination),Conversions,Cost per conversion,Conversion rate (CVR)\n'; let t = H;
     for (let i = 1; i <= 6; i++) t += `2026-11-0${i},А,Г1,Active,Website conversions,USD,10,1000,20,3,3.33,15.00%\n2026-11-0${i},Б,Г2,Active,Traffic,USD,4,3000,60,1,4.00,1.67%\n`;
-    await load(t); o.tt = ['Conversions', 'Cost per conversion', 'Conversion rate (CVR)', 'Cost'].map(v); o.ttO = by('Conversions', 'Objective'); o.ttN = UT.T.notes.map(n => n.t + ' ' + n.b).join('|'); o.ttA = UT.T.ask.length; const P = snap(); o.ttS = [kpi(P, 'Conversions'), kpi(P, 'Cost per conversion')];
+    await load(t); o.tt = ['Conversions', 'Cost per conversion', 'Conversion rate (CVR)', 'Cost'].map(v); o.ttO = by('Conversions', 'Objective'); o.ttN = UT.T.notes.map(n => n.t + ' ' + n.b).join('|'); o.ttA = UT.T.ask.length; const P = snap(); o.ttS = [kpi(P, 'Конверсии'), kpi(P, 'Цена конверсии')];
     /* то же «Objective» не из TikTok — правило прежнее: разное не складываем */
     await load(t.replace('Clicks (destination)', 'Clicks').replace('Ad group name', 'Set').replace('By Day', 'Date').replace('Primary status', 'State')); o.not = v('Conversions');
     /* Results у TikTok при разных целях — показы у одной, клики у другой: не складываем */
@@ -49,9 +49,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     let big = H; for (let i = 1; i <= 6; i++) big += `2026-11-0${i},А,Г1,Active,Website conversions,USD,20,1000,50,10,2,20.00%\n2026-11-0${i},Б,Г2,Active,Lead generation,USD,60,1000,50,6,10,12.00%\n`; await load(big); const BP = snap(); pd2Close(); utrOpen('TikTok', '27 дек 2026', BP); await new Promise(r => setTimeout(r, 700)); o.mixC = sp(document.querySelector('.utr-modal').innerText); pd2Close();
     utrOpen('Отчёт', '27 дек 2026', o.P); await new Promise(r => setTimeout(r, 600)); [...document.querySelectorAll('.utr-modal button')].filter(e => /^Подписчики/.test(e.textContent.trim())).slice(0, 1).forEach(e => e.click()); await new Promise(r => setTimeout(r, 500)); o.cl = sp(document.querySelector('.utr-modal').innerText); delete o.P; return o;
   });
-  ok('TikTok: 24 конверсии одним числом, цена 3,5, доля 5 %', R.tt.join('|') === '24|3,5|5 %|84', R.tt);
+  ok('TikTok: 24 конверсии одним числом, цена 3,5, доля 5 %', R.tt.join('|') === '24|3,5 USD|5 %|84 USD', R.tt);
   ok('TikTok: по целям видно 18 и 6, об этом сказано в заметке, вопросов нет', R.ttO === 'Website conversions=18,Traffic=6' && /сложены разные цели.*Website conversions — 18, Traffic — 6/.test(R.ttN) && !/Складывать нельзя/.test(R.ttN) && R.ttA === 0, [R.ttO, R.ttN, R.ttA]);
-  ok('TikTok: клиент видит 24 и 3,5', R.ttS.join('|') === '24|3,5', R.ttS);
+  ok('TikTok: клиент видит 24 и 3,5', R.ttS.join('|') === '24|3,5 USD', R.ttS);
   ok('не TikTok и «Results» — правило прежнее, по группам', R.not === 'по группам' && R.res === 'по группам', [R.not, R.res]);
   ok('подписчики — последнее число 1 090, и у клиента тоже', R.f === '1 090' && R.fS.join() === '1 090,1,1', [R.f, R.fS]);
   ok('порядок строк не важен, пустой последний день — берём предыдущий: 1 080', R.rev === '1 080', R.rev);

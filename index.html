@@ -13407,6 +13407,12 @@ html[data-theme="light"] #ov-pd2 .modal.ut-modal.full{background:var(--bg)!impor
 .utd-o u{position:absolute;left:35px;bottom:2px;height:2px;max-width:calc(100% - 43px);border-radius:1px;background:rgb(var(--uc) / .45);transition:width .4s cubic-bezier(.22,1,.36,1)}
 .utd-o.no{opacity:.5}
 /* что выбрано */
+.ut-src{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.ut-src button{min-height:44px;padding:0 16px;border:1px solid var(--line-2);border-radius:12px;background:none;font:600 14px var(--font);color:var(--txt-2);cursor:pointer}
+.ut-src button:hover{color:var(--txt);border-color:var(--txt-3)}
+.ut-src [aria-pressed="true"]{border-color:var(--accent-line);background:var(--accent-dim);color:var(--txt)}
+.ut-src-p{margin:0 0 14px;font-size:13px;line-height:1.45;color:var(--txt-2)}
+.ut-srcw{flex-wrap:wrap}.ut-srcw .ads-pr{min-height:44px;color:var(--txt)}
 .utb{padding-bottom:6px}
 .utb-n{display:flex;align-items:center;width:100%;min-height:36px;padding:0 8px 0 20px;border:0;border-radius:10px;background:none;text-align:left;font-size:14px;color:var(--txt-2)}
 .utb-n.top{min-height:42px;margin-bottom:4px;padding-left:8px;font-weight:600;color:var(--txt)}
@@ -38377,7 +38383,8 @@ function utSplit(t){
   const txt=function(r){ return r.c.filter(function(c,i){ return c&&!ix[i]&&c.k==='s'&&_utIsText(c); }); };
   const isD=function(c){ return !!c&&(c.k==='d'||(c.k==='s'&&/\d/.test(c.v)&&!!utDate(c.v))); };
   const hasD=function(r){ return r.c.some(function(c,i){ return !ix[i]&&isD(c); }); }, typT=rows.filter(function(r){ return txt(r).length; }).length>=rows.length*.6, typD=rows.filter(hasD).length>=rows.length*.6;
-  const data=[], tot=[], lone=[], doubt=[]; let run=[];
+  const goo=(t.pl||_utPlat(t.heads))==='google';
+  const data=[], tot=[], lone=[], doubt=[], goos=[]; let run=[];
   const stk=[]; let popn=0;   // промежуточные итоги, ещё не вошедшие в итог уровнем выше
   const runs=function(r,word){ const q=scan(r,run,run.length-1,-1); popn=0; if(!run.length&&stk.length){ const u=scan(r,stk,stk.length-1,-1,word?1:2); if(u&&(u.z===2||word)){ popn=u.k; return 2; } } return Math.max(q?q.z:0,data.length>1?same(r,cum):0); }, keep=function(r){ data.push(r); run.push(r); add(cum,r); };
   const total=function(r,kind){ if(popn&&!kind) kind='sub'; if(kind!=='avg'){ stk.splice(stk.length-popn,popn); stk.push(r); } popn=0; tot.push({ r:r, upto:data.length, run:run, kind:kind||'' }); run=[]; };
@@ -38386,6 +38393,7 @@ function utSplit(t){
     /* Одинокая ячейка вдали от данных — чья-то пометка. Молча не выбрасываем: о ней скажем. */
     const has=r.c.filter(function(c,i){ return c&&!ix[i]&&!cst[i]; }), T=txt(r), K=T.map(function(c){ return utKey(c.v); }), nums=nc.filter(function(i){ return val(r,i); }).length;
     if(w>=5&&has.length===1&&!nums){ lone.push({n:r.n,v:String(has[0].v)}); return; }
+    if(goo&&nums&&data.length&&!hasD(r)&&K.some(function(k){ return /^(итого|всего|total)\s*:/.test(k); })){ total(r,'sub'); goos.push([tot[tot.length-1],K.some(function(k){ return /:\s*(аккаунт|account|(отфильтрованные |filtered )?(кампании|campaigns|группы( объявлений)?|ad groups|объявления|ads|ключевые слова|keywords))/.test(k); })]); return; }
     const rest=function(){ return rows.length>2?same(r,all,1):0; }, ask=function(){ keep(r); doubt.push(r); };
     if(nums&&K.some(function(k){ return UT_AVG.test(k); })&&data.length>1){
       const l=(run.length>1?[run,data]:[data]).some(function(L){ return nc.every(function(i,q){ const v=V.get(r)[q]; if(!v) return true; const x=L.slice(0,SCAN).map(function(d){ return V.get(d)[q]; }); return [x.reduce(function(a,b){ return a+b; },0)/x.length,Math.max.apply(null,x),Math.min.apply(null,x)].some(function(m){ return Math.abs(m-v)<=Math.max(.51*(v%1?.02:1),Math.abs(v)*.005); }); }); });
@@ -38403,6 +38411,8 @@ function utSplit(t){
     }
     keep(r);
   });
+  /* «Итого» Google: сошлось хоть одно полное — файл верен. Не сошлось ни одного — сверку показываем, а не молчим. */
+  if(goos.length){ const hit=goos.find(function(x){ return same(x[0].r,cum); })||goos.filter(function(x){ return x[1]; }).pop(); if(hit){ hit[0].kind=''; hit[0].goo=1; hit[0].upto=data.length; } }
   /* «Салаты 500», а ниже блюда на те же 500. Верим, только если так устроена вся таблица. */
   let grp=0, heads=[];
   if(data.length>=5&&data.length<=3000&&!doubt.length) [1,-1].forEach(function(dir){
@@ -38441,11 +38451,11 @@ function utSplit(t){
   return { sheet:t.sheet, title:t.title, heads:t.heads, ix:ix, data:data, lone:lone, tot:tot, doubt:doubt, grp:grp, heads:heads };
 }
 /* Одинаковые шапки на разных листах — это одна таблица: «Июнь» и «Июль». */
-function utGroups(sheets){
+function utGroups(sheets,pl){
   const g=Object.create(null), list=[];
-  sheets.forEach(function(sh){ if(sh.hidden) return; utTables(sh).forEach(function(t){
-    const s=utSplit(t); if(!s.data.length) return;
-    const k=t.heads.map(utKey).join('|'); if(!g[k]){ g[k]={heads:t.heads,ix:s.ix,parts:[],num:s.data.some(function(r){ return r.c.some(function(c){ return c&&!_utIsText(c); }); })}; list.push(g[k]); } g[k].parts.push(s);
+  sheets.forEach(function(sh){ if(sh.hidden) return; utTables(sh).forEach(function(t,q){
+    t.pl=pl||''; const s=utSplit(t); if(q<3&&t.rows[0]) s.pre=sh.rows.filter(function(x){ return x.n<t.rows[0].n; }).slice(0,8).map(function(x){ return x.c.filter(function(c){ return c&&c.k==='s'; }).slice(0,3).map(function(c){ return c.v; }).join(' '); }).join('\n'); if(!s.data.length) return;
+    const k=t.heads.map(utKey).join('|'); if(!g[k]){ g[k]={heads:t.heads,ix:s.ix,parts:[],num:s.data.some(function(r){ return r.c.some(function(c){ return c&&!_utIsText(c); }); })}; g[k].pl=pl||''; list.push(g[k]); } g[k].parts.push(s);
   }); });
   /* Лист «Год» рядом с месяцами: те же деньги ещё раз. */
   const sName=/(^|\s)(год|итоги?|итого|свод\S*|все|всего|total|jami|yil|квартал|полугодие|кв|q[1-4]|(19|20)\d\d)(\s|$)/;
@@ -38470,7 +38480,7 @@ function _utNh(h){ return adsNormHead(h).replace(/_/g,' '); }
 const _utW=function(a){ return new RegExp('(^|\\s)('+a+')(\\s|$)'); };
 /* Цены, средние, доли и остатки по строкам не складывают никогда — даже если в файле под ними стоит сумма. */
 const UT_NON=_utW('ср|средн(ий|яя|ее|ие|его|ей)|avg|average|медиан\\S*|median|cpc|cpm|cpa|cpl|cpo|cpv|cps|cpr|ctr|cr|er|err|roas|romi|roi|дрр|drr|частота|frequency|индекс|index|рейтинг|rating|оценк\\S*|балл\\S*|score|rate|курс|доля|процент|percent|удержание|конверсия|маржинальность|рентабельность|окупаемость|длительность|duration|возраст|age|температура|сохраняемость|кликабельность|вовлеченность|подписчик\\S*|followers|subscribers|остат\\S*|баланс|balance|stock|ставка|срок|нарастающ\\S*|накопит\\S*|накопленн\\S*|cumulative|время|time|численность|штат');
-const UT_PER=/^cost \/ | на (чек|гостя|клиента|сотрудника|заказ|чел|человека|единицу|подписчика|посетителя|пользователя|покупателя|одного|(?!(19|20)\d\d(\s|$))\d+)(\s|$)| per |(число|количество|кол-во) (сотрудник|подписчик)|(стоимость|цена|cost|price) (за|per|на) |(себестоимость|стоимость|цена|наценка) (единицы|ед|порции|штуки)|^(стоимость|цена) (клика|лида|заявки|показа|результата|заказа|покупки|конверсии|подписчика|единицы)|за (1|одну|один|шт|единицу)(\s|$)(?!квартал|полугод|месяц|год|недел)/;
+const UT_PER=/^cost \/ |(^| )(просмотров|показов|охвата?|взаимодействий|реакций|лайков|комментариев|переходов|кликов|ср|среднее|в среднем) на (одну )?(публикацию|пост|ролик|видео)(\s|$)| на (чек|гостя|клиента|сотрудника|заказ|чел|человека|единицу|подписчика|посетителя|пользователя|покупателя|одного|(?!(19|20)\d\d(\s|$))\d+)(\s|$)| per |(число|количество|кол-во) (сотрудник|подписчик)|(стоимость|цена|cost|price) (за|per|на) |(себестоимость|стоимость|цена|наценка) (единицы|ед|порции|штуки)|^(стоимость|цена) (клика|лида|заявки|показа|результата|заказа|покупки|конверсии|подписчика|единицы)|за (1|одну|один|шт|единицу)(\s|$)(?!квартал|полугод|месяц|год|недел)/;
 const UT_PRICE=/(^|\s)(цена|price|narx|narxi)(\s|$)|^(стоимость|cost)(\s|$)/;
 /* Бывает и суммой за строку, и процентом, и «за штуку» — по названию не понять. */
 const UT_VAGUE=/себестоим|наценк|скидк|комисси|налог|маржа|(^|\s)(вес|объем)(\s|$)/;
@@ -38533,6 +38543,88 @@ function _utMeta(cols,rows,H,ans,ask,notes){
   K.h='Результат'; const vals=[]; rows.forEach(function(r){ const v=r.v[K.i]; if(v!=null&&vals.indexOf(v)<0) vals.push(v); }); K.u=vals.length; K.n=rows.length; if(vals.length>1&&vals.length<=40){ K.type='dim'; K.vals=vals; } else if(vals.length===1){ K.type='const'; K.one=vals[0]; }
   return { K:K, S:S, R:R, vals:vals.filter(function(v){ return v!==none; }), none:none };
 }
+/* ── Откуда файл ──
+   У каждого рекламного кабинета свои колонки и ловушки, поэтому сначала узнаём источник по заголовкам, потом включаем его правила.
+   Двух признаков мало кто наберёт случайно; человек может выбрать источник сам. */
+const UT_PL={
+  google:['Google Ads',[/^(ср|сред|avg)\S* (цена за клик|cpc)|^avg cpc$/,/^(стоимость|cost)\s*\/\s*(конв|conv)/,/стратеги\S* назначения ставок|bid strategy/,/^(ценность конв|conv value)/,/^(код валюты|currency code)$/,/^(тип кампании|campaign type)$/,/^(все конв|all conv)/,/^(тип бюджета|budget type)$/],/^(стоимость|cost)\s*\/\s*(конв|conv)|стратеги\S* назначения ставок|bid strategy|^(ценность конв|conv value)|^(все конв|all conv)|^(код валюты|currency code)$|^(тип бюджета|budget type)$|^(ср|сред) цена за клик$/],
+  meta:['Meta Ads',[/индикатор результата|result indicator/,/настройка атрибуции|attribution setting/,/^(сумма затрат|потраченная сумма|amount spent)/,/^(дата (начала|окончания) отчетности|reporting (starts|ends))$/,/клик\S* по ссылке|link clicks?/,/^(показ (рекламы|кампании|объявлени\S*)|(ad|campaign) delivery)$/]],
+  tiktok:['TikTok Ads',[/\(destination\)/,/^by day$/,/^ad group name$/,/^primary status$/,/^\d-second video views$/,/^video views at \d+%?$/,/^optimization (event|goal)$/,/^событие оптимизации$/,/^основной статус$/,/целевая страница\)/]],
+  yandex:['Яндекс Директ',[/^(№|номер) кампании$|^№ (группы|объявления)$/,/^расход всего/,/^ср цена клика/,/^отказы/,/^глубина/,/^цена цели/,/^рентабельность/,/^тип площадки$/,/^визиты$/,/^campaign (no|number)$/,/^bounce rate/,/^sessions$/],/^(№|номер) (кампании|группы|объявления)$|^расход всего|^ср цена клика|^цена цели|^campaign (no|number)$/],
+  telegram:['Telegram Ads',[/^ad title$/,/^promoted url$/,/^cpm bid/,/^spent budget/,/^remaining budget/,/^conversion event$/,/^(joined|started bot|cps|cpj)(\s|$)/]] };
+function _utPlat(H){ const h=H.map(function(x){ return [utKey(x).replace(/[.]/g,''),_utNh(x)]; }); let best='', top=1; Object.keys(UT_PL).forEach(function(k){ const n=UT_PL[k][1].filter(function(rx){ return h.some(function(x){ return rx.test(x[0])||rx.test(x[1]); }); }).length; if(n>top&&(!UT_PL[k][2]||h.some(function(x){ return UT_PL[k][2].test(x[0])||UT_PL[k][2].test(x[1]); }))){ top=n; best=k; } });
+  /* рекламная выгрузка — это показы или клики рядом с деньгами; «Визиты» и «Рентабельность» есть и у салона */
+  const has=function(rx){ return h.some(function(x){ return rx.test(x[1]); }); }; return best&&has(/показ|impr|views?(\s|$)|клик|click|joined|started bot/)&&has(/расход|стоимость|затрат|потрачен|cost|spent|spend/)?best:''; }
+/* Счётчики, про которые платформа всё знает: спрашивать «можно ли складывать» незачем. */
+const UT_PLSUM=/корзин|оформлени|воспроизведени|thruplay|add(s|ed)? to cart|checkout|^(все конв|all conv)[^/]*$|^конверсии по показам$|^view.?through conv|^(joined|started bot)$|^paid (likes|comments|shares|followers)$|^video views|video views$/;
+/* Событие, которое считает кабинет: у каждого своё имя и своя цена. Незнакомое показываем как в файле. */
+const UT_EV=[[/complete ?payment|^purchase|^покупк/,'Покупки'],[/submit ?form|^(lead|form)|^заявк/,'Заявки'],[/^clicks?$|^traffic$|^переход/,'Переходы'],[/^landing page views?$|^просмотр\S* (целев|посадоч)/,'Просмотры целевой страницы'],[/^reach$|^охват/,'Охват'],[/join|subscri|^подпис/,'Подписки'],[/start.*bot|bot.*start|^запуск/,'Запуски бота'],[/messag|conversation|^переписк/,'Переписки'],[/registration|sign ?up|^регистрац/,'Регистрации'],[/add.*cart|корзин/,'Добавления в корзину'],[/place.*order|^заказ/,'Заказы']];
+const UT_ONE={'Подписки':'Цена подписки','Запуски бота':'Цена запуска бота','Регистрации':'Цена регистрации','Добавления в корзину':'Цена добавления в корзину','Заказы':'Цена заказа','Просмотры целевой страницы':'Цена просмотра страницы'};
+function _utEvN(v){ const k=utKey(v), e=UT_EV.find(function(x){ return x[0].test(k); }); return e?e[1]:String(v); }
+/* TikTok (Optimization event) и Telegram (Conversion event): в одной колонке лежат покупки, заявки, подписки и клики — делим, как у Meta. */
+function _utEvent(pl,cols,rows,notes){
+  const find=function(rx,t){ return cols.find(function(c){ return t.indexOf(c.type)>=0&&rx.test(_utNh(c.h)); }); }, tk=pl==='tiktok'; if(!tk&&pl!=='telegram') return null;
+  const K=find(tk?/^optimization (event|goal)$|^событие оптимизации$/:/^conversion event$|^событие( конверсии)?$/,['dim','const','text']), S=find(tk?/^(cost|total cost|расход|стоимость)$/:/^(spent budget|spent|расход|потрачено)/,['num']), R=find(tk?/^(results|результаты)$/:/^(actions|действия|результаты)$/,['num'])||(tk?find(/^(conversions|конверсии)$/,['num']):null); if(!K||!S||!R) return null;
+  const none='Событие не указано', raw=function(r){ const x=K.type==='const'?(r.c[K.i]?K.one:null):r.v[K.i]; return x!=null&&!/^[-–—\s]*$/.test(String(x))?_utEvN(x):null; }, ev=rows.map(raw), live=function(r){ return r.v[S.i]>0||r.v[R.i]>0; }; let got=0, lost=0;
+  /* событие пишут группе объявлений: в пустой день берём его у неё, потом у кампании — если оно там одно */
+  [/^(ad group (id|name)|ad (id|title)|название группы объявлений|группа объявлений|объявление)$/,/^(campaign (id|name)|название кампании|кампания)$/].forEach(function(rx){ cols.filter(function(c){ return rx.test(utKey(c.h))||rx.test(_utNh(c.h)); }).forEach(function(c){ const m=Object.create(null), key=function(r){ const x=r.c[c.i]; return x&&x.v!=null?utKey(x.v):''; }; rows.forEach(function(r,i){ const k=key(r); if(k&&ev[i]) m[k]=m[k]===undefined||m[k]===ev[i]?ev[i]:null; }); rows.forEach(function(r,i){ const k=key(r); if(!ev[i]&&live(r)&&k&&m[k]){ ev[i]=m[k]; got++; } }); }); });
+  const vals=[]; rows.forEach(function(r,i){ if(!ev[i]&&live(r)){ ev[i]=none; lost+=r.v[S.i]||0; } r.v[K.i]=ev[i]||null; if(ev[i]&&vals.indexOf(ev[i])<0) vals.push(ev[i]); }); const real=vals.filter(function(v){ return v!==none; }); if(!real.length) return null;
+  if(got) notes.push({ t:'Дни без события учтены: '+got+' '+_plural(got,'строка','строки','строк'), b:'Событие в них пустое, взяла его у той же группы или кампании. Расход этих дней вошёл в цену.' });
+  if(lost>0) notes.push({ t:'Расход без события: '+_utF(lost,2)+(S.unit?' '+S.unit:''), b:'Какое событие считал кабинет, по файлу не видно. В цену результата эти деньги не вошли.' });
+  K.h='Результат'; K.u=vals.length; K.n=rows.length; if(vals.length>1){ K.type='dim'; K.vals=vals; } else { K.type='const'; K.one=vals[0]; }
+  if(real.length>1) notes.push({ t:'Разные события показаны отдельно', b:real.join(', ')+'. В общей колонке кабинета они смешаны, поэтому одного числа и одной цены у них нет.' });
+  return { K:K, S:S, R:R, vals:vals.filter(function(v){ return v!==none; }), none:none, ev:1 };
+}
+/* Валюта стоит отдельной колонкой — подписываем ею деньги. Номера, которые повторяют название, не показываем. */
+function _utPlatC(pl,cols,rows){
+  cols.forEach(function(c){ const m=c.type==='num'&&!c.unit&&/[,(\s](ton|stars)\)?$/.exec(utKey(c.h)); if(m) c.unit=m[1]==='ton'?'TON':'Stars'; });
+  const cu=cols.find(function(c){ return c.type==='const'&&/^(код валюты|валюта|currency( code)?)$/.test(_utNh(c.h))&&/^[a-z]{3}$/i.test(c.one); }); if(cu) cols.forEach(function(c){ if(c.type==='num'&&!c.unit&&!c.pct&&/^(cost|cpc|cpm|стоимость|расход|бюджет|цена|ср\S* цена|сред\S* цена|avg cp|ценность конв|conv value|purchase value|total cost|spent)/.test(_utNh(c.h).replace(/[.]/g,''))&&!/ценность[^/]*\/|value[^/]*\/|roas/.test(_utNh(c.h))) c.unit=cu.one.toUpperCase(); });
+  cols.forEach(function(c){ if(['dim','text'].indexOf(c.type)<0||!/^(№|номер|(ad|campaign|ad group) id$)/.test(utKey(c.h))) return; const one=cols.some(function(x){ if(x===c||['dim','text'].indexOf(x.type)<0||/(^|\s)(id|№|номер)(\s|$)/.test(utKey(x.h))||!/назван|name|title/.test(utKey(x.h))) return false; const a=new Map(), b=new Map(); return rows.every(function(r){ const i=r.v[c.i], n=r.v[x.i]; if(i==null||n==null) return true; if(!a.has(i)) a.set(i,n); if(!b.has(n)) b.set(n,i); return a.get(i)===n&&b.get(n)===i; }); }); if(one) c.type='skip'; });
+  cols.forEach(function(c){ const w={ 'ad title':'Объявление','promoted url':'Ссылка','advertising objective':'Цель кампании','primary status':'Статус','status':'Статус','by day':'День' }[utKey(c.h)]; if(w&&!cols.some(function(x){ return x!==c&&utKey(x.h)===utKey(w); })) c.h=w; });
+}
+/* ── SMM ──
+   Выгрузка публикаций или листы соцсетей: рядом с охватом или просмотрами — лайки, комментарии, репосты, сохранения. */
+const UT_SMR=[/^(лайки|likes|реакции|reactions)(\s|$)/,/^(комментарии|comments)(\s|$)/,/^(репосты|пересылки|shares|reposts|отправки)(\s|$)/,/^(сохранения|saves|saved|закладки)(\s|$)/,/^(ответы|replies|цитаты|quotes)(\s|$)/,/^(вперед|назад|выходы|следующая история|exits)(\s|$)/,/^(подписки|follows)(\s|$)/];
+const UT_SMSUM=/^(вперед|назад|следующая история|выходы|ответы|цитаты|отправки|закладки|охваченные зрители|новые подписчики|реакции|пересылки|нажатия .*|replies|reposts|quotes|bookmarks|exits|forwards?|link clicks|profile visits|follows|shares|saves)$/;
+const UT_SMRU={'reach':'Охват','views':'Просмотры','impressions':'Показы','likes':'Лайки','comments':'Комментарии','shares':'Репосты','saves':'Сохранения','follows':'Подписки','description':'Описание','post type':'Формат','publish time':'Дата публикации','duration (sec)':'Длительность, с','account username':'Аккаунт','profile visits':'Посещения профиля','link clicks':'Клики по ссылке'}, UT_PT={'ig reel':'Reels','ig image':'Фото','ig carousel':'Карусель','ig story':'Stories'};
+function _utSmm(H){ const h=H.map(_utNh), has=function(rx){ return h.some(function(x){ return rx.test(x); }); }; return UT_SMR.filter(has).length>1&&has(/^(охват|reach|просмотры|views|показы|impressions)(\s|$)/)&&!h.some(function(x){ return UT_COST.test(x)||/(^|\s)(план|факт)(\s|$)/.test(x); }); }
+/* «Post ID» человеку ни о чём не говорит: публикацию зовём по теме и дате. */
+function _utSmC(cols,rows){
+  const f=function(rx,t){ return cols.find(function(c){ return t.indexOf(c.type)>=0&&rx.test(_utNh(c.h)); }); }, id=f(/^(post id|id|id (поста|публикации)|№ публикации|код публикации)$/,['text','dim']), nm=f(/^(тема|заголовок|название|описание|description|caption|текст)$/,['text','dim']), d=cols.find(function(c){ return c.type==='date'; });
+  cols.forEach(function(c){ if(c.type!=='text'||!/^(post type|формат|рубрика)$/.test(_utNh(c.h))) return; const v=[...new Set(rows.map(function(r){ return r.v[c.i]; }).filter(function(x){ return x!=null; }))]; if(v.length>1&&v.length<=12){ c.type='dim'; c.vals=v; } });
+  cols.forEach(function(c){ if(c.type==='dim'&&/^(post type|формат)$/.test(_utNh(c.h))&&c.vals.some(function(v){ return UT_PT[utKey(v)]; })){ const w=function(v){ return UT_PT[utKey(v)]||v; }; rows.forEach(function(r){ if(r.v[c.i]!=null) r.v[c.i]=w(r.v[c.i]); }); c.vals=c.vals.map(w); } });
+  if(id&&nm&&id!==nm){ rows.forEach(function(r){ const t=r.v[nm.i], x=d&&r.v[d.i]; if(t!=null&&r.v[id.i]!=null) r.v[id.i]=String(t).replace(/\s+/g,' ').slice(0,70)+(x?' · '+x.slice(8)+'.'+x.slice(5,7):''); }); id.type='text'; id.h='Публикация'; id.u=new Set(rows.map(function(r){ return r.v[id.i]; })).size; }
+  cols.forEach(function(c){ const w=UT_SMRU[utKey(c.h)]; if(w&&!cols.some(function(x){ return x!==c&&utKey(x.h)===utKey(w); })) c.h=w; });
+}
+/* ER = (лайки + комментарии + репосты + сохранения) ÷ сумма охватов публикаций. Есть своя колонка ER — верим ей. */
+function _utSmN(N,cols,rows){
+  const by=function(rx){ return N.find(function(c){ return c.agg==='sum'&&!c.by&&rx.test(c.nh); }); }, L=[/^(лайки|likes)$/,/^(комментарии|comments)$/,/^(репосты|shares)$/,/^(сохранения|saves)$/].map(by), R=by(/^(охват|reach)$/); if(!R||L.filter(Boolean).length<4||N.some(function(c){ return /^err?(\s|$)|вовлеченност|engagement rate|^(взаимодействия|реакции)$/.test(c.nh); })) return;
+  const x={ i:cols.length, h:'Реакции', key:'реакции', nh:'реакции', type:'num', agg:'sum', dec:0, unit:'', n:rows.length, virt:1, safe:1 }; cols.push(x); rows.forEach(function(r){ const v=L.map(function(c){ return r.v[c.i]; }).filter(function(y){ return y!=null; }); r.v[x.i]=v.length?v.reduce(function(a,b){ return a+b; },0):null; }); N.push(x);
+  N.push({ i:-1, h:'ER по охвату', key:'er по охвату', nh:'er по охвату', type:'num', agg:'ratio', num:[x], den:R, k:1, pct:1, dec:4, unit:'', n:rows.length, own:1, safe:1, f:'«ER» = (лайки + комментарии + репосты + сохранения) ÷ охват' });
+}
+/* Правила кабинетов, которые не видны из самих чисел. */
+function _utPlatN(pl,N,cols,rows){
+  const one=function(rx){ return N.find(function(c){ return rx.test(c.nh)&&!c.mixCur; }); }, drop=function(rx){ for(let q=N.length-1;q>=0;q--) if(rx.test(N[q].nh)) N.splice(q,1); };
+  /* отказы, глубина, среднее время — взвешиваем: день с одним визитом не равен дню с тысячей */
+  const wav=function(rx,den){ const c=one(rx), d=one(den); if(!c||!d||c===d||c.agg==='ratio') return; const x={ i:cols.length, h:c.h+' × '+d.h, key:utKey('вес '+c.key), nh:'вес', type:'num', agg:'sum', dec:4, unit:'', n:rows.length, virt:1, help:1 }; cols.push(x); rows.forEach(function(r){ r.v[x.i]=r.v[c.i]!=null&&r.v[d.i]!=null?r.v[c.i]*r.v[d.i]:null; }); c.agg='ratio'; c.num=[x]; c.den=d; c.k=1; c.unsure=0; if(/%/.test(c.key)&&!c.pct) c.unit='%'; c.f='«'+c.h+'» = среднее с учётом «'+d.h+'»'; };
+  if(pl==='yandex'){ if(N.some(function(c){ return /^(отказы|bounce)/.test(c.nh)&&(c.pct||/%|процент|доля|rate/.test(c.key)); })) wav(/^(отказы|bounce)/,/^(визиты|sessions|visits)$/); wav(/^(глубина|page depth)/,/^(визиты|sessions|visits)$/); }
+  if(pl==='tiktok') wav(/^average play time/,/^video views$/);
+  /* формулы кабинета известны: считаем от сумм всегда, а не только когда они угадались по строкам */
+  const by=function(x){ return N.find(function(c){ return x.test(c.key)&&c.agg==='sum'&&!c.mixCur; }); }, L=UT_FRM[pl]||[]; L.forEach(function(f){ const c=N.find(function(x){ return f[0].test(x.key); }), n=by(f[1]), d=by(f[2]); if(!c||!n||!d||c===n||c===d||c.agg==='ratio') return; c.agg='ratio'; c.num=[n]; c.den=d; c.k=c.pct?1:f[3]; c.unsure=0; c.mixCur=0; if(UT_COST.test(n.nh)) c.z='n'; else if(UT_COST.test(d.nh)) c.z='d'; c.f='«'+c.h+'» = '+n.h+' ÷ '+d.h+(c.k>1?' × '+_utF(c.k,0):''); });
+  /* остаток бюджета и ставка — настройки объявления, а не результат */
+  if(pl==='telegram') drop(/^(remaining budget|cpm bid|остаток|ставка)/);
+  /* «Клиент не видит технических слов»: имя по-русски, как в кабинете — в подсказке */
+  N.forEach(function(c){ const w=UT_RU[c.key.replace(/,? \(?(eur|usd|ton|stars)\)?$/,'')]; if(w&&!c.full&&!cols.some(function(x){ return x!==c&&utKey(x.h)===utKey(w); })){ c.full=c.h; c.h=w; } });
+  /* у TikTok две разные CVR: от показов и от кликов — называем по тому, как посчитано */
+  N.forEach(function(c){ if(/^conversion rate/.test(c.nh)&&c.agg==='ratio'&&!c.full){ c.full=c.h; c.h=/click/.test(c.den.nh)?'Конверсии к кликам':'Конверсии к показам'; } });
+}
+/* [показатель, числитель, знаменатель, множитель] */
+const UT_FRM={
+  tiktok:[[/^cpc \(destination\)/,/^cost$/,/^clicks \(destination\)/,1],[/^cpm$/,/^cost$/,/^impressions$/,1000],[/^ctr \(destination\)/,/^clicks \(destination\)/,/^impressions$/,100],[/^cost per conversion$/,/^cost$/,/^conversions$/,1],[/^conversion rate \(cvr, clicks\)$/,/^conversions$/,/^clicks \(destination\)/,100]],
+  yandex:[[/^дрр/,/^расход/,/^доход/,100],[/^рентабельность/,/^прибыль/,/^расход/,1],[/^цена цели/,/^расход/,/^конверсии$/,1],[/^ср\.? цена клика/,/^расход/,/^клики$/,1],[/^ctr/,/^клики$/,/^показы$/,100],[/^конверсия/,/^конверсии$/,/^клики$/,100]],
+  telegram:[[/^cpm/,/^spent budget/,/^views$/,1000],[/^cpc/,/^spent budget/,/^clicks$/,1],[/^ctr/,/^clicks$/,/^views$/,100]],
+  google:[[/^(ср|avg)\S* (цена за клик|cpc)/,/^(стоимость|cost)$/,/^(клики|clicks)$/,1],[/^(ср|avg)\S* (цена за тыс|cpm)/,/^(стоимость|cost)$/,/^(показы|impr)/,1000],[/^(стоимость|cost)\s*\/\s*(конв|conv)/,/^(стоимость|cost)$/,/^(конверсии|conversions)$/,1]] };
+const UT_RU={'cost':'Расход','spent budget':'Расход','impressions':'Показы','views':'Показы','clicks':'Клики','clicks (all)':'Все нажатия','clicks (destination)':'Переходы на сайт','ctr (destination)':'CTR переходов','cpc (destination)':'Цена перехода на сайт','reach':'Охват','frequency':'Частота','conversions':'Конверсии','cost per conversion':'Цена конверсии','purchase value':'Ценность покупок','video views':'Просмотры видео','video views at 25%':'Досмотры до 25 %','video views at 50%':'Досмотры до 50 %','video views at 75%':'Досмотры до 75 %','video views at 100%':'Досмотры до конца','cpc':'Цена клика','cpm':'Цена 1000 показов','2-second video views':'Просмотры от 2 секунд','6-second video views':'Просмотры от 6 секунд','average play time per video view':'Среднее время просмотра, с','paid likes':'Лайки','paid comments':'Комментарии','paid shares':'Репосты','paid followers':'Новые подписчики'};
 /* «Стоимость/конв.», «Ценность конв./стоимость», «Сред. цена клика» — доли из соседних колонок. Середина по строкам их занижает:
    дни без конверсий из неё выпадают. Дневной бюджет не складываем: сумма бюджетов — не расход. */
 const UT_ROAS=/roas|рентабельност\S* (инвестиц|затрат|расход)|окупаемост/;
@@ -38548,7 +38640,7 @@ function _utGads(N,rows,cols,g,dec){
   /* «Cost per lead» из Meta: расход ÷ та самая колонка с лидами; окупаемость — ценность покупок ÷ расход */
   const isP=function(c){ return /^(цена|стоимость.|cost per|cp[aclmo](\s|$))|\(?cost per/.test(c.nh); }, isV=function(c){ return /ценност|value|roas|рентабел|окупаем|коэф|уровень|rate|%/.test(c.nh); };
   N.forEach(function(c){ if(isP(c)){ const k=adsKindOf(c.nh)||adsKindOf(utKey(c.h))||(/^cpl(\s|$)/.test(c.nh)?'lead':/^cpc(\s|$)/.test(c.nh)?'click':''); if(k) N.forEach(function(d){ if(d!==c&&!isP(d)&&!isV(d)&&d!==cost&&d!==clk&&d!==imp&&adsKindOf(d.nh)===k) put(c,cost,d,k==='reach'?1000:1); }); }
-    else if(UT_ROAS.test(c.nh)&&cost){ N.forEach(function(v){ if(v!==c&&!isP(v)&&!/roas|\//.test(v.nh)&&/ценност\S*.*(покупк|конв)|conv(ersion)? value/.test(v.nh)) put(c,v,cost,1); });
+    else if(UT_ROAS.test(c.nh)&&cost){ N.forEach(function(v){ if(v!==c&&!isP(v)&&!/roas|\//.test(v.nh)&&/ценност\S*.*(покупк|конв)|conv(ersion)? value|^purchase value/.test(v.nh)) put(c,v,cost,1); });
       /* ценности колонкой нет — восстанавливаем её из самой окупаемости: ROAS × расход */
       if(c.agg!=='ratio'&&!cost.mixCur){ const x={ i:cols.length, h:'Ценность из ROAS', key:utKey('ценность из roas '+c.i), nh:'ценность покупок', type:'num', agg:'sum', dec:2, unit:'', n:rows.length, virt:1, help:1 }; cols.push(x); rows.forEach(function(q){ q.v[x.i]=q.v[c.i]!=null&&q.v[cost.i]!=null?q.v[c.i]*q.v[cost.i]:null; }); c.agg='ratio'; c.num=[x]; c.den=cost; c.k=1; c.f='«'+c.h+'» = ценность покупок ÷ расход'; } } });
   /* на карточке хватает короткого имени; полное остаётся в подсказке */
@@ -38560,8 +38652,8 @@ function _utMetaCols(mt,cols,rows,N){
   const K=mt.K, S=mt.S, R=mt.R, has=function(h){ const k=utKey(h); return N.some(function(c){ return utKey(c.h).replace(/\s*\([^)]*\)$/,'')===k; }); }, w=function(v){ return rows.reduce(function(a,r){ return a+(r.v[K.i]===v?r.v[S.i]||0:0); },0); };
   const kind=function(v){ return Object.keys(ADS_KINDS).find(function(k){ return ADS_KINDS[k].t===v; })||''; }, O=['sale','lead','msg'], ord=function(v){ const i=O.indexOf(kind(v)); return i<0?9:i; };
   const L=mt.vals.slice().sort(function(a,b){ return ord(a)-ord(b)||w(b)-w(a); }).slice(0,12); if(!L.length) return; const add=function(h,x){ const c=Object.assign({ i:cols.length, h:h, key:utKey('цель '+h), nh:_utNh(h), type:'num', agg:'sum', dec:0, unit:'', n:rows.length, virt:1 },x||{}); cols.push(c); return c; };
-  let sale=null; L.forEach(function(v,q){ const k=kind(v), own=has(v), a=add(own?v+' (результат)':v,{ dec:R.dec||0, reach:k==='reach'?1:0, safe:k?1:0 }), b=add('Расход: '+v,{ dec:Math.max(2,S.dec||0), unit:S.unit, help:1, src:S }); rows.forEach(function(r){ const on=r.v[K.i]===v; r.v[a.i]=on?r.v[R.i]==null?(r.v[S.i]?0:null):r.v[R.i]:null; r.v[b.i]=on?r.v[S.i]:null; });
-    if(k==='sale') sale={ v:v, b:b }; a.pr=q*2; N.push(a); if(S.mixCur||S.agg!=='sum') return; const one=(ADS_KINDS[k]||{}).one||'Цена: '+v; N.push({ i:-1, h:one+(has(one)?' (по цели)':''), key:utKey('цель цена '+v), nh:_utNh(one), type:'num', agg:'ratio', z:'n', num:[b], den:a, k:k==='reach'?1000:1, dec:4, unit:S.unit, n:rows.length, pr:q*2+1, money:1, f:'«'+one+'» = расход на эту цель ÷ '+a.h+(k==='reach'?' × 1000':''), own:1 }); });
+  let sale=null; L.forEach(function(v,q){ const k=kind(v), own=has(v), a=add(own?v+' (результат)':v,{ dec:R.dec||0, reach:k==='reach'?1:0, safe:k||UT_ONE[v]?1:0 }), b=add('Расход: '+v,{ dec:Math.max(2,S.dec||0), unit:S.unit, help:1, src:S }); rows.forEach(function(r){ const on=r.v[K.i]===v; r.v[a.i]=on?r.v[R.i]==null?(r.v[S.i]?0:null):r.v[R.i]:null; r.v[b.i]=on?r.v[S.i]:null; });
+    if(k==='sale') sale={ v:v, b:b }; a.pr=q*2; N.push(a); if(S.mixCur||S.agg!=='sum') return; const one=(ADS_KINDS[k]||{}).one||UT_ONE[v]||'Цена: '+v; N.push({ i:-1, h:one+(has(one)?' (по цели)':''), key:utKey('цель цена '+v), nh:_utNh(one), type:'num', agg:'ratio', z:'n', num:[b], den:a, k:k==='reach'?1000:1, dec:4, unit:S.unit, n:rows.length, pr:q*2+1, money:1, f:'«'+one+'» = расход на эту цель ÷ '+a.h+(k==='reach'?' × 1000':''), own:1 }); });
   /* ROAS покупок — только по кампаниям на покупки, как и «Цена покупки»: расход на заявки и переписки покупок и не обещал */
   if(sale&&!S.mixCur&&S.agg==='sum') N.forEach(function(c){ if(c.agg!=='ratio'||c.den!==S||!UT_ROAS.test(c.nh)) return; const V=c.num[0], x=add('Ценность: '+sale.v,{ dec:V.dec, unit:V.unit, help:1, src:V }); rows.forEach(function(r){ r.v[x.i]=r.v[K.i]===sale.v?r.v[V.i]:null; }); c.num=[x]; c.den=sale.b; c.money=1; c.f='«'+c.h+'» = ценность покупок ÷ расход кампаний с целью «'+sale.v+'»'; });
   /* общие «Результаты» и их цена складывают разное — их заменили цифры по целям */
@@ -38569,7 +38661,7 @@ function _utMetaCols(mt,cols,rows,N){
 }
 function utRead(g,ans){
   ans=ans||{};
-  const cols=[], ask=[], rows=[], notes=[], H=g.heads;
+  const cols=[], ask=[], rows=[], notes=[], H=g.heads, pl=g.pl==='smm'?'':g.pl||_utPlat(H);
   const several=g.parts.map(function(p){ return p.sheet; }).filter(function(s,i,a){ return a.indexOf(s)===i; }).length>1;
   const titles=g.parts.map(function(p){ return p.title; }).filter(function(s,i,a){ return s&&a.indexOf(s)===i; }).length>1;
   if(g.maybe) ask.push({ id:'sheet', t:'Лист «'+g.maybe.sheet+'» — это сводка остальных листов?', s:'Если да, его нельзя считать вместе с ними: суммы завысятся.', val:ans.sheet||'', o:[['skip','Да, не считать'],['keep','Нет, это отдельные данные']] });
@@ -38608,7 +38700,7 @@ function utRead(g,ans){
       rows.forEach(function(r){ const x=r.c[i]; if(!x) return; const d=x.k==='d'?x.v:utDate(x.v,mdy); if(!d) c.bad++; r.v[i]=d||null; const e=x.k==='s'?adsDateEnd(utLong(x.v),mdy):null; if(e&&e!==d&&/^\d/.test(e)){ r.e[i]=e; c.range=1; } });
       return;
     }
-    if(dn&&num<f.length) notes.push({t:'Даты не прочитаны: «'+c.h+'»',b:'Например, «'+String(f[0].v).slice(0,30)+'». Графика и месяцев по ней не будет.'});
+    if(dn&&num<f.length&&!f.every(function(x){ return utKey(x.v)==='lifetime'; })) notes.push({t:'Даты не прочитаны: «'+c.h+'»',b:'Например, «'+String(f[0].v).slice(0,30)+'». Графика и месяцев по ней не будет.'});
     const code=UT_CODE.test(nh)&&!UT_PERIOD.test(key)&&(!UT_ADD.test(nh.split(' ')[0])||/(number|номер|№|id|код|no)$/.test(nh)&&!/ за номер$/.test(nh)), mean=!code&&(UT_ADD.test(nh)||UT_NON.test(nh)||UT_PRICE.test(nh)||UT_VAGUE.test(nh)||UT_PERIOD.test(key));
     if(num&&num<f.length*(mean?.5:.8)&&num>=f.length*.3&&!code) notes.push({t:'«'+c.h+'»: числа вперемешку с текстом',b:'Чисел '+num+' из '+f.length+', поэтому колонку не считаю. Уберите из неё текст.'});
     if(num>=f.length*(mean?.5:.8)&&!code){
@@ -38640,7 +38732,9 @@ function utRead(g,ans){
       c.vals=ks.map(function(k){ return best[k]; }).filter(function(v,q,a){ return a.indexOf(v)===q; });
     } else c.type='text';
   });
-  const meta=_utMeta(cols,rows,H,ans,ask,notes);
+  const sm=g.pl==='smm'||(!g.pl&&!pl&&_utSmm(H)); if(sm) _utSmC(cols,rows);
+  if(pl) _utPlatC(pl,cols,rows);
+  const meta=_utMeta(cols,rows,H,ans,ask,notes)||_utEvent(pl,cols,rows,notes);
   if(several||titles) [[several,'Лист','sheet'],[titles,'Раздел','title']].forEach(function(x){ if(!x[0]) return; const i=cols.length, v=[]; rows.forEach(function(r){ r.v[i]=g.parts[r.p][x[2]]||null; if(r.v[i]&&v.indexOf(r.v[i])<0) v.push(r.v[i]); }); if(v.length>1) cols.push({ i:i, h:x[1], key:utKey(x[1]), type:'dim', vals:v, u:v.length, n:rows.length, own:1 }); });
   /* Строки сами названы показателями: «Выручка», «Лиды». Складывать их вниз нельзя ни в какой колонке. */
   const mixCol=cols.find(function(c){ if(c.own||!(c.type==='dim'||(c.type==='text'&&c.u<=40))) return false; if(UT_MIXALL.test(c.key)) return true;
@@ -38652,7 +38746,7 @@ function utRead(g,ans){
   const timed=several||cols.some(function(x){ return x.type==='date'||/(^|\s)(месяц|неделя|день|дни|квартал|период|год|month|week|day|oy|hafta|kun)(\s|$)/.test(x.key)||(x.vals&&x.vals.every(function(v){ return UT_PERIOD.test(utKey(v)); })); });
   /* Сначала по названию, потом по арифметике, и только потом — вопрос. */
   N.forEach(function(c){
-    const nh=_utNh(c.h); c.nh=nh; if(c.agg) return;
+    const nh=_utNh(c.h); c.nh=nh; if(c.agg) return; if(sm&&!c.pct&&!/%/.test(c.h)&&UT_SMSUM.test(nh)){ c.agg='sum'; return; } if(pl&&!c.pct&&UT_PLSUM.test(nh)&&!/средн|average|cost|стоим|цена|rate|доля|per /.test(nh)){ c.agg='sum'; return; }
     const top=rows.reduce(function(a,r){ return Math.max(a,Math.abs(r.v[c.i]||0)); },0);
     /* Остаток по товарам складывают, остаток по дням — нет: это одни и те же вещи на полке. */
     if(UT_STOCK.test(nh)&&!UT_NONSTOCK.test(nh)&&!c.pct&&!/%/.test(c.h)){ c.agg=timed?'med':'sum'; return; }
@@ -38729,6 +38823,14 @@ function utRead(g,ans){
   if(cl&&im&&!N.some(function(c){ return /ctr/.test(c.nh); })) N.push({ i:-1, h:'CTR', key:'ctr', nh:'ctr', type:'num', agg:'ratio', num:[cl], den:im, k:1, pct:1, dec:4, n:rows.length, f:'«CTR» = '+cl.h+' ÷ '+im.h, own:1 });
   if(cl||im) N.forEach(function(c){ if(c.agg!=='ratio') return; c.z=c.num.some(function(x){ return UT_COST.test(x.nh); })?'n':UT_COST.test(c.den.nh)||c.den===cl||(c.den===im&&c.num[0]===cl)?'d':0; c.on=[cl,im].filter(Boolean); });
   if(meta) _utMetaCols(meta,cols,rows,N);
+  if(meta&&meta.ev) for(let q=N.length-1;q>=0;q--) if(N[q].pr===undefined&&/^(conversions|cost per conversion|results?|cost per result|result rate|conversion rate.*|actions|cp[asj](\s.*)?|cpa, .*|конверсии|действия)$/.test(N[q].nh)) N.splice(q,1);
+  if(sm) _utSmN(N,cols,rows);
+  if(pl) _utPlatN(pl,N,cols,rows);
+  if(pl) for(let q=ask.length-1;q>=0;q--){ const m=/^sum:(.*)$/.exec(ask[q].id); if(m&&m[1]!=='period'&&!N.some(function(c){ return c.key===m[1]&&c.agg!=='ratio'; })) ask.splice(q,1); }
+  if(pl==='yandex') _utYa(g,N,cols,rows,ans,ask,notes);
+  if(pl==='meta'){ const at=cols.find(function(c){ return /^(настройка атрибуции|attribution setting)$/.test(_utNh(c.h)); }), dc=cols.filter(function(c){ return c.type==='date'||(c.type==='const'&&/^(дата|reporting|day|день)/.test(_utNh(c.h))); }), ds=[].concat.apply([],dc.map(function(c){ return c.type==='const'?[utDate(c.one)]:[].concat.apply([],rows.map(function(r){ return [r.v[c.i],r.e[c.i]]; })); })).filter(Boolean).sort(), a=ds[0], z=ds[ds.length-1], in1=function(d){ return a&&a<d&&z>=d; };
+    if(at&&at.vals&&at.vals.length>1) notes.push({ t:'Разная настройка атрибуции', b:at.vals.slice(0,4).join('; ')+'. Результаты таких строк посчитаны по разным правилам, напрямую их не сравнивайте.' });
+    if(in1('2026-01-12')||in1('2026-03-01')) notes.push({ t:'Meta изменила правила подсчёта', b:'В этом периоде сменились правила: с 12 января 2026 нет окон «7 и 28 дней после просмотра», с марта конверсией по клику считается только клик по ссылке. Месяцы до и после сравнивайте осторожно.' }); }
   const ads=A.some(function(c){ return UT_COST.test(c.nh); })&&!!(cl||im);
   const flow=dims.find(function(d){ const k=d.vals.map(utKey); return k.some(function(x){ return UT_IN.test(x); })&&k.some(function(x){ return UT_OUT.test(x); }); });
   /* «KPI» у одной строки — переписки, у другой — клики. Сумма такого — ничья. */
@@ -38738,7 +38840,7 @@ function utRead(g,ans){
     const cd=dims.find(function(d){ return /валют|currency/.test(d.key); });
     /* TikTok сам складывает «Conversions» по разным Objective: цена у него — весь расход ÷ все конверсии. Говорим об этом в заметке, а число не прячем. */
     const tk=tt&&/^(conversions|конверсии)$/.test(c.nh)?dims.find(function(d){ return /^(objective|advertising objective|optimization goal|цель( рекламы| оптимизации)?)$/.test(_utNh(d.h)); }):null; if(tk) c.mixOk=tk;
-    const by=tk?null:c.agg==='sum'&&/(^|\s)(kpi|результаты?|results?|конверсии|conversions|достигнуто|план|факт|значение|value)$/.test(c.nh)?dims.find(function(d){ return UT_MIXBY.test(d.key); })||cd:cd&&!c.pct&&!UT_COUNT.test(c.nh)&&(c.agg==='sum'||UT_PRICE.test(c.nh)||UT_PER.test(c.nh))?cd:null;
+    const by=tk?null:c.agg==='sum'&&!(pl==='tiktok'&&/value$/.test(c.nh))&&/(^|\s)(kpi|результаты?|results?|конверсии|conversions|достигнуто|план|факт|значение|value)$/.test(c.nh)?dims.find(function(d){ return UT_MIXBY.test(d.key); })||cd:cd&&!c.pct&&!UT_COUNT.test(c.nh)&&(c.agg==='sum'||UT_PRICE.test(c.nh)||UT_PER.test(c.nh))?cd:null;
     if(by){ c.by=by; return; }
     /* Продажи и возвраты, приход и расход одним знаком — это не сумма. */
     if(c.agg==='sum'&&flow&&rows.every(function(r){ return !(r.v[c.i]<0); })&&rows.some(function(r){ return UT_OUT.test(utKey(r.v[flow.i]))&&r.v[c.i]>0; })) c.by=flow;
@@ -38749,14 +38851,39 @@ function utRead(g,ans){
 
   const date=cols.find(function(c){ return c.type==='date'; })||null;
   _utLast(N,cols,rows,date,dims);
+  if(pl) _utUniq(N,rows,cols,notes);
   const core=A.filter(function(c){ return c.n>=Math.max.apply(null,A.map(function(x){ return x.n; }))*.9; });
   rows.forEach(function(r){ r.full=!core.length||core.filter(function(c){ return r.v[c.i]!=null; }).length*2>=core.length; });
   const label=cols.filter(function(c){ return c.type==='text'; }).map(function(c){ return [c,c.n*Math.min(c.u,60)*(/назван|наимен|тема|заголов|товар|продукт|блюд|объявлен|кампани|клиент|(^|\s)(имя|фио|name|title|product|nomi|mahsulot)(\s|$)/.test(c.key)?4:1)]; }).sort(function(a,b){ return b[1]-a[1]; }).map(function(x){ return x[0]; })[0]||null;
-  const T={ g:g, cols:cols, rows:rows, dims:dims, date:date, label:label, ask:ask, notes:notes, core:core,
+  const T={ g:g, cols:cols, rows:rows, dims:dims, date:date, label:label, ask:ask, notes:notes, core:core, pl:pl, sm:sm?1:0,
     metrics:N.slice().sort(function(a,b){ const p=function(c){ if(c.low) return 400; const q=UT_FIRST.findIndex(function(x){ return x.test(c.nh); }); if(c.pr!==undefined) return c.pr-100; if(ads){ const w=UT_ADF.findIndex(function(x){ return x.test(c.nh); }); if(w>=0) return w-50; } return (c.share?150:c.agg==='sum'?0:c.agg==='ratio'?100:200)+(q<0?50:q); }; return p(a)-p(b)||a.i-b.i; }), ads:ads };
   utCheck(T,A,dec); return T;
 }
 /* ── Сверка: сходится ли файл сам с собой ── */
+/* Яндекс Директ: НДС, цели и атрибуция решают, что значат цифры. Берём их из строк над таблицей, НДС не виден — спрашиваем. */
+function _utYa(g,N,cols,rows,ans,ask,notes){
+  const pre=g.parts.map(function(p){ return p.pre||''; }).join('\n'), low=utKey(pre), f=function(rx){ return N.find(function(c){ return rx.test(c.nh)&&c.agg==='sum'&&!c.by; }); }, S=f(/^(расход|cost)/), D0=f(/^(доход|revenue)/), D=D0||f(/^ценность конв|^conv\S* value/), vl=D&&!D0?' по ценности':''; if(!S) return;
+  /* прибыли колонкой нет — считаем её сами: доход − расход */
+  const roi=N.find(function(c){ return /^рентабельность|^roi$/.test(c.nh); }); if(roi&&D&&roi.agg!=='ratio'){ const x={ i:cols.length, h:'Прибыль', key:utKey('прибыль расчетная'), nh:'прибыль', type:'num', agg:'sum', dec:2, unit:S.unit, n:rows.length, virt:1, help:1 }; cols.push(x); rows.forEach(function(q){ q.v[x.i]=q.v[D.i]==null&&q.v[S.i]==null?null:(q.v[D.i]||0)-(q.v[S.i]||0); }); roi.agg='ratio'; roi.num=[x]; roi.den=S; roi.k=1; roi.unsure=0; roi.z='d'; roi.f='«'+roi.h+'» = ('+D.h+' − '+S.h+') ÷ '+S.h; }
+  const drr=N.find(function(c){ return /^дрр/.test(c.nh); }); if(drr&&D&&drr.agg!=='ratio'){ drr.agg='ratio'; drr.num=[S]; drr.den=D; drr.k=drr.pct?1:100; drr.unsure=0; drr.z='n'; drr.f='«'+drr.h+'» = '+S.h+' ÷ '+D.h+' × 100'; }
+  let v=/(без|не включ\S*|исключ\S*|не учит\S*)[^.\n]{0,15}ндс|excluding vat|without vat|vat excluded/.test(low+' '+S.key)?'без НДС':/(^|[^а-я])(с|включ\S*|с учетом|учит\S*) (учетом )?ндс|(including|with|incl) vat|vat included/.test(low+' '+S.key)?'с НДС':''; if(!v){ const a=ans.vat; ask.push({ id:'vat', t:'Расход в файле с НДС или без?', s:'Из выгрузки это не видно, а разница — 22 %. Подпишу рядом с расходом, сами цифры не меняю.', val:a||'', o:[['1','С НДС'],['0','Без НДС']] }); v=a==='1'?'с НДС':a==='0'?'без НДС':''; }
+  S.full=S.full||S.h; S.h='Расход'+(v?' '+v:'');
+  N.forEach(function(c){ if(/^рентабельность/.test(c.nh)){ c.full=c.full||c.h; c.h='Рентабельность (ROI)'+vl; if(c.agg==='ratio'&&!c.pct&&c.k===1) c.pct=1; } if(c.agg==='ratio'&&c.k===100&&!c.pct&&!c.unit&&/%/.test(c.key)) c.unit='%'; c.h=c.h.replace(/\s*\((руб\.?|₽|%|стр\.?)\)$/,''); if(vl&&/^дрр/.test(c.nh)) c.h+=vl; });
+  if(vl) notes.push({ t:'Дохода в файле нет, есть ценность конверсий', b:'Ценность — оценка, которую задают вручную, а не полученные деньги. ROAS, ROI и ДРР посчитаны от неё.' });
+  if(D&&!N.some(function(c){ return /roas/.test(c.nh); })) N.push({ i:-1, h:'ROAS'+vl, key:'roas', nh:'roas', type:'num', agg:'ratio', num:[D], den:S, k:1, dec:4, unit:'', n:rows.length, z:'d', own:1, f:'«ROAS» = '+D.h+' ÷ '+S.h });
+  const goal=/цел[ьи]\s*:\s*([^\n]{2,120}?)(?=\.\s|\n|$)/i.exec(pre), at=/атрибуци\S*\s*:\s*([^\n.]{2,60})/i.exec(pre); notes.push(goal?{ t:'Цель: '+goal[1], b:(at?'Модель атрибуции: '+at[1]+'. ':'')+'С другими целями или атрибуцией конверсии будут другими, такие отчёты не сравнивайте.' }:{ t:'Цели в файле не подписаны', b:'По умолчанию Яндекс складывает все цели сразу: покупку, корзину, клик по телефону. Проверьте, что в отчёте выбраны нужные.' });
+}
+/* Охват — это люди: один человек попадает в него в разные дни и объявления. Показываем, только если строка одна. */
+function _utUniq(N,rows,cols,notes){
+  const R=N.filter(function(c){ return c.reach&&c.agg==='sum'&&!c.by; }); if(!R.length||rows.length<2) return; let gone=0;
+  const on=function(c){ return c.i>=0?[c.i]:c.num.concat(c.den).filter(function(x){ return R.indexOf(x)>=0; }).map(function(x){ return x.i; }); };
+  N.forEach(function(c){ const q=R.indexOf(c)>=0?[c.i]:c.agg==='ratio'?on(Object.assign({},c,{i:-1})):[]; if(q.length) c.uq=q[0]; });
+  /* ни у одной кампании или объявления нет готового числа за период — показывать нечего */
+  const solo=cols.some(function(d){ if((d.type!=='dim'&&d.type!=='text')||d.own) return false; const m=Object.create(null); rows.forEach(function(r){ if(r.v[d.i]!=null&&R.some(function(c){ return r.v[c.i]!=null; })) m[r.v[d.i]]=(m[r.v[d.i]]||0)+1; }); const k=Object.keys(m); return k.length&&k.every(function(x){ return m[x]===1; }); });
+  const goal=N.find(function(c){ return c.uq!=null&&c.agg==='ratio'&&c.virt===undefined&&c.num[0].src; }), sp=goal?rows.reduce(function(a,r){ return a+(r.v[goal.num[0].i]||0); },0):0;
+  if(!solo) for(let q=N.length-1;q>=0;q--) if(N[q].uq!=null){ gone=1; N.splice(q,1); }
+  if(gone||solo) notes.push({ t:'Охват не складываю', b:'Один человек попадает в него в разные дни и в разных объявлениях, сумма была бы больше настоящей. '+(solo?'Готовый охват за период видно у каждой строки отдельно.':'Охват за период возьмите в кабинете отчётом без разбивки по дням.')+(sp>0?' На цель «Охват» потрачено '+_utF(sp,2)+(goal.unit?' '+goal.unit:'')+'.':'') });
+}
 /* Подписчики — уровень, а не поток: за период верно последнее число, не середина. c.at — колонка даты. Несколько каналов — у каждого
    своё (c.by). Нули после живых чисел — ещё не заполнено. «+5, +3, +8» под тем же словом — прирост за день, его не трогаем. */
 const UT_FOL=/^((всего|общее|текущее|число|количество|кол-во|кол во|total) )*(подписчик(и|ов|а)?|followers|follower count|subscribers)(\s|$)/, UT_CHAN=/соцсет|(^|\s)(платформ\S*|канал\S*|аккаунт\S*|страниц\S*|профил\S*|network|platform|channel|account|page|лист)(\s|$)/, UT_WHOM=/блогер|блоггер|инфлюенс|автор|(^|\s)(имя|фио|name|компани\S*|конкурент\S*|клиент\S*)(\s|$)/;
@@ -38783,7 +38910,7 @@ function utCheck(T,A,dec){
       if(!best.k){ best.l=ti===p.tot.length-1||!t.run.length?all.length?all:p.data:t.run; if(cs.every(function(c){ return !utCell(t.r.c[c.i],dec[c.i]); })) return; }
       const l=best.l, bad=[];
       cs.forEach(function(c){ const v=utCell(t.r.c[c.i],dec[c.i]); let s=0, cut=null; l.forEach(function(r,q){ s+=utCell(r.c[c.i],dec[c.i])||0; if(cut===null&&q<l.length-1&&Math.abs(s-v)<=.01) cut=l.length-1-q; }); if(near(v,s,l.length)) good++; else bad.push({c:c,v:v,s:s,cut:cut}); });
-      const word=t.r.c.some(function(x){ return x&&x.k==='s'&&UT_TONLY.test(utKey(x.v)); });
+      const word=t.r.c.some(function(x){ return x&&x.k==='s'&&UT_TONLY.test(utKey(x.v)); })||!!t.goo;
       if(!best.k&&!word&&t.r.c.some(_utIsText)) return;
       if(bad.length&&word&&ti===p.tot.length-1&&l.length===p.data.length&&bad.every(function(b){ return b.v>0&&b.s>b.v*1.01&&!b.cut; })&&!T.alert) T.alert='Строки дают больше, чем итог в файле: «'+bad[0].c.h+'» '+_utVal(bad[0].c,bad[0].s)+' против '+_utVal(bad[0].c,bad[0].v)+'. Возможно, среди строк есть промежуточные итоги. Не показывайте эти цифры клиенту, пока не проверите файл.';
       if(bad.length){ const cut=bad[0].cut&&bad.every(function(b){ return b.cut===bad[0].cut; })?bad[0].cut:0, w=g.parts.length>1?' («'+p.sheet+'»)':'';
@@ -38817,6 +38944,7 @@ function _utToday(){ const d=new Date(); return d.getFullYear()+'-'+('0'+(d.getM
    не рекламная, а план без показов — ещё не день: их не берём. */
 const UT_COST=/расход|затрат|потрач|spen[dt]|(^|\s)cost$|^стоимость$/;
 function utAgg(l,c){
+  if(c.uq!=null){ let k=0; for(const r of l) if(r.v[c.uq]!=null&&++k>1) return null; }
   if(c.at!=null){ let d='', v=[]; l.forEach(function(r){ const x=r.v[c.i], t=r.v[c.at]; if(!(x>0)||!t||t<d) return; if(t>d){ d=t; v=[]; } v.push(x); }); return _utMed(v); }
   if(c.agg==='ratio'){ let n=0,d=0; l.forEach(function(r){ const b=r.v[c.den.i], q=c.num.every(function(x){ return r.v[x.i]==null; }); if(b==null||q){ if(!c.z||(c.z==='n'?q:b==null)||(c.on&&!c.on.some(function(x){ return r.v[x.i]>0; }))) return; } d+=b||0; c.num.forEach(function(x){ n+=r.v[x.i]||0; }); }); return d?n/d*c.k:null; }
   const v=l.map(function(r){ return r.v[c.i]; }).filter(function(x){ return x!=null; });
@@ -38863,8 +38991,15 @@ function _utTips(){
   const key=function(e){ if(off()||e.key!=='Escape'||document.querySelector('.ddx-menu,.dd.open')) return; const a=document.activeElement, d=m.querySelector('.utd.ps'); if(a&&a.classList.contains('utd-q')&&a.value){ a.value=''; a.dispatchEvent(new Event('input',{bubbles:true})); } else if(d) utPanel(false); else if(UT&&UT.rep) utRepOff(); else return; e.preventDefault(); e.stopImmediatePropagation(); };
   let wd=innerWidth; const size=function(){ if(off()) return; const x=innerWidth; if((x<=1000)!==(wd<=1000)&&m.querySelector('.utd')) utPanel(x>1000); wd=x; clearTimeout(size.t); size.t=setTimeout(function(){ if(m.isConnected&&UT&&UT.T&&!UT.rep&&UT.kw&&UT.kw!==_utKw()) utRender(); },160); }; document.addEventListener('keydown',key,true); addEventListener('resize',size);
 }
+let UT_SRC='';   // кабинет, который выбрал человек; пусто — узнаём сами
+function _utSrcL(){ return [['','Определить самой']].concat(Object.keys(UT_PL).map(function(k){ return [k,UT_PL[k][0]]; }),[['smm','SMM и другое']]); }
+function _utSrcN(k){ return k==='smm'?'SMM и другое':(UT_PL[k]||[''])[0]; }
+function utSrc(k){ UT_SRC=k; document.querySelectorAll('#ut-b .ut-src button').forEach(function(b){ b.setAttribute('aria-pressed',b.dataset.k===k); }); }
+/* Сменили источник у открытого файла: читаем его заново по другим правилам. */
+function utPlSet(k){ const u=UT; if(!u||u.rep||u.busy) return; const h=u.groups[u.gi].heads.join('|'); u.pl=k; u.groups=utGroups(u.sheets,k); u.gi=Math.max(0,u.groups.findIndex(function(g){ return g.heads.join('|')===h; })); u.rc={}; u.f={}; u.p=''; u.m=0; u.avg=0; u.all={}; u.st=null; u.dG=-1; u.T=utRead(_utG(),u.ans); utRender(); }
 function _utDrop(m){
   return (m?'<div class="cp-gsw w" role="alert">'+CP_GS_IC.warn+'<span>'+_ddH(m)+'</span></div>':'')
+    +'<div class="ut-src" role="group" aria-label="Откуда файл">'+_utSrcL().map(function(x){ return '<button type="button" aria-pressed="'+(UT_SRC===x[0])+'" data-k="'+x[0]+'" onclick="utSrc(this.dataset.k)">'+x[1]+'</button>'; }).join('')+'</div><p class="ut-src-p">Источник узнаю по колонкам сама. Выберите его, если хотите сверить или я ошиблась.</p>'
     +'<label class="ads-drop" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="event.preventDefault();this.classList.remove(\'over\');utFile(event.dataTransfer.files[0])">'
     +'<input type="file" accept=".csv,.tsv,.txt,.xlsx" style="display:none" onchange="utFile(this.files[0])"><b>Перетащите файл или нажмите</b>'
     +'<span>Файл разбирается прямо в браузере. Чтобы вернуться к дашборду позже, сохраните его в проекте.</span></label>';
@@ -38877,10 +39012,10 @@ async function utFile(file){
     if(file.size>UT_MB*1048576) throw _adsErr('Файл больше '+UT_MB+' МБ. Оставьте в нём только нужные листы или период.');
     const buf=await file.arrayBuffer(), s=adsSniff(buf);
     if(s.kind==='bin') throw _adsErr(/PDF/.test(s.msg||'')?'Это PDF, а не таблица. Сохраните данные как Excel (.xlsx) или CSV.':s.msg||'Файл не похож на таблицу. Нужен Excel (.xlsx) или CSV.');
-    const sheets=s.kind==='zip'?await utXlsx(buf):utCsv(adsDecode(buf,s.enc),file.name.replace(/\.[^.]+$/,'')), groups=utGroups(sheets);
+    const sheets=s.kind==='zip'?await utXlsx(buf):utCsv(adsDecode(buf,s.enc),file.name.replace(/\.[^.]+$/,'')), src=UT_SRC, groups=utGroups(sheets,src);
     if(!groups.length) throw _adsErr('Не нашла таблицу. Нужна строка с названиями колонок и под ней строки с данными.');
     if(!live()) return;
-    UT={ file:file.name, title:_utName(file.name), id:null, pid:pid, sheets:sheets, groups:groups, gi:0, ans:{} }; if(_utIsBook()) UT.ov=1; utTable(0);
+    UT={ file:file.name, title:_utName(file.name), id:null, pid:pid, sheets:sheets, groups:groups, gi:0, ans:{}, pl:src }; UT_SRC=''; if(_utIsBook()){ if(src){ UT.pl=''; UT.groups=utGroups(sheets); } UT.ov=1; } utTable(0);
   }catch(e){
     console.error('ut file',e);
     if(live()) _utFull(false),box.innerHTML=_utDrop(e&&e.ads?String(e.message):'Не удалось прочитать файл. Откройте его в Excel и сохраните заново как .xlsx или CSV.');
@@ -38967,6 +39102,7 @@ function _utPane(mon){
   H.push('<div class="utd-fh"><h4>'+(bk?'Листы':'Фильтры')+'</h4>'+(nf&&!bk?'<button type="button" class="utd-rs" onclick="utReset()">Сбросить</button>':'')+'<button type="button" class="utd-pc" onclick="utPanel(false)" aria-label="Свернуть фильтры" title="Свернуть">'+_utI('<path d="M14 6l-6 6 6 6M20 6l-6 6 6 6"/>')+'</button></div><div class="utd-fs" data-plscroll="utf">');
   if(bk){ H.push(_utTree()); if(UT.ov) return H.join('')+'</div>'; const x=_utNode(); H.push('<div class="utb-f"><h4>Фильтры листа</h4>'+(nf?'<button type="button" class="utd-rs" onclick="utReset()">Сбросить</button>':'')+'</div>'+(x?'<section class="utd-s ut-tb"><h5>Раздел листа</h5>'+_utSel('Раздел листа',_utSecK(x),UT_SEC,'utSecSet(this.value)')+'</section>':'')); }
   else if(UT.groups.length>1) H.push('<section class="utd-s ut-tb"><h5>Таблица</h5>'+_utSel('Таблица',UT.gi,UT.groups.slice(0,40).map(function(g,i){ return [i,g.name+' · '+g.n]; }),'utTable(this.value)')+'</section>');
+  if(!bk&&(T.pl||UT.pl||T.ads||T.sm)) H.push('<section class="utd-s ut-tb"><h5>Источник</h5>'+_utSel('Источник',UT.pl||'',_utSrcL().map(function(x){ return x[0]?x:['',(function(d){ return d?'Узнала сама: '+_utSrcN(d):T.sm&&!UT.pl?'Узнала сама: SMM':'Определить самой'; })(_utPlat(T.g.heads))]; }),'utPlSet(this.value)')+'</section>');
   if(mon.length>1) H.push('<section class="utd-s"><h5>Период</h5>'+(mon.length>14?_utSel('Период',UT.p,[['','Весь период']].concat(mon.map(function(k){ return [k,_utMonth(k)]; })),"utSet('p',this.value)")
     :'<div class="utd-mo">'+[['','Весь период']].concat(mon.map(function(k){ return [k,_utMonth(k)]; })).map(function(o){ const on=(UT.p||'')===o[0], y=mon.some(function(k){ return k.slice(0,4)!==mon[0].slice(0,4); }); return '<button type="button" aria-pressed="'+on+'" title="'+_ddA(o[1])+'" onclick="utSet(\'p\',\''+o[0]+'\')">'+_ddH(o[0]?o[1].slice(0,3)+(y?' '+o[0].slice(2,4):''):'Весь')+'</button>'; }).join('')+'</div>')+'</section>');
   T.dims.forEach(function(d){
@@ -39000,11 +39136,12 @@ function utRender(){
   const W=box.closest('.ut-modal'), av=document.getElementById('ut-ava'); if(W) W.dataset.c=lk.c; if(av) av.innerHTML=_utAva(lk);
   document.getElementById('ut-ttl').textContent=UT.title; _utSaveBtn(); document.getElementById('ut-again').hidden=false;
   const ds=T.date?T.rows.map(function(r){ return r.v[T.date.i]; }).filter(Boolean).sort():[], dt=function(s){ return s.slice(8)+'.'+s.slice(5,7)+'.'+s.slice(0,4); };
-  document.getElementById('ut-sub').textContent=(nd?nd.t:UT.groups[UT.gi].name)+' · '+T.rows.length+' '+_plural(T.rows.length,'строка','строки','строк')+(ds.length?' · '+dt(ds[0])+' — '+dt(ds[ds.length-1]):'');
+  document.getElementById('ut-sub').textContent=(T.pl?_utSrcN(T.pl)+' · ':T.sm?'SMM · ':'')+(nd?nd.t:UT.groups[UT.gi].name)+' · '+T.rows.length+' '+_plural(T.rows.length,'строка','строки','строк')+(ds.length?' · '+dt(ds[0])+' — '+dt(ds[ds.length-1]):'');
   const open=T.ask.filter(function(q){ return !q.val; }), done=T.ask.filter(function(q){ return q.val; });
   if(T.ask.length) H.push('<div class="ads-ask'+(open.length?'':' is-done')+'"><div class="ads-prev-h">'+(open.length?'Нужен ваш ответ':'Ваши ответы')+'</div>'+open.concat(done).map(function(q){
     return '<div class="ads-map-r'+(q.val?'':' is-bad')+'"><span>'+_ddH(q.t)+'<small>'+_ddH(q.s)+'</small></span><select class="ads-in" data-q="'+_ddA(q.id)+'" aria-label="'+_ddA(q.t)+'" onchange="utAnswer(this.dataset.q,this.value)"><option value="">Выберите</option>'
       +q.o.map(function(o){ return '<option value="'+_ddA(o[0])+'"'+(q.val===o[0]?' selected':'')+'>'+_ddH(o[1])+'</option>'; }).join('')+'</select></div>'; }).join('')+'<div class="ut-pad"></div></div>');
+  const dp=UT.pl&&UT.pl!=='smm'?_utPlat(T.g.heads):''; if(UT.pl&&UT.pl!=='smm'&&dp!==UT.pl) H.push('<div class="cp-gsw w ut-srcw" role="alert">'+CP_GS_IC.warn+'<span>Выбрано «'+_utSrcN(UT.pl)+'», а '+(dp?'по колонкам это «'+_utSrcN(dp)+'». Цифры могут быть неверными.':'колонки на этот кабинет не похожи. Проверьте цифры.')+'</span><button type="button" class="ads-pr" onclick="utPlSet(\'\')">'+(dp?'Читать как «'+_utSrcN(dp)+'»':'Определить самой')+'</button></div>');
   if(T.alert) H.push('<div class="cp-gsw w" role="alert">'+CP_GS_IC.warn+'<span>'+_ddH(T.alert)+'</span></div>');
   const mon=UT.mT===T?UT.mon:(UT.mT=T,UT.mon=[...new Set(ds.map(function(s){ return s.slice(0,7); }))]);
   H.unshift(_utChips(l.length));
@@ -39046,7 +39183,7 @@ function utRender(){
   const cn=T.cols.filter(function(c){ return c.type==='const'; }); if(cn.length) ft.push('Одинаково во всех строках: '+cn.slice(0,4).map(function(c){ return c.h+' — '+_utSay(c.h,c.one); }).join(', ')+'.');
   if(hid.length) ft.push('Скрытые листы не читала: '+hid.join(', ')+'.'); if(hr) ft.push('Скрытые строки учтены: '+hr+'.'); if(errs) ft.push('Ячеек с ошибкой формулы: '+errs+', в расчёт не вошли.');
   if(ft.length) H.push('<p class="ut-p ut-ft">'+_ddH(ft.join(' '))+'</p>');
-  const nof=!T.dims.length&&mon.length<2&&UT.groups.length<2&&!_utIsBook(); if(W) W.classList.toggle('nof',nof); const pn=UT_PN&&!nof&&innerWidth>1000, ht='<aside class="utd-f" aria-label="Фильтры">'+_utPane(mon)+'</aside><div class="utd-sc" onclick="utPanel(false)"></div><div class="utd-c">'+H.map(function(h){ return h?'<div class="utd-i">'+h+'</div>':''; }).join('')+'</div>', d=box.querySelector('.utd');
+  const nof=!T.dims.length&&mon.length<2&&UT.groups.length<2&&!_utIsBook()&&!T.pl; if(W) W.classList.toggle('nof',nof); const pn=UT_PN&&!nof&&innerWidth>1000, ht='<aside class="utd-f" aria-label="Фильтры">'+_utPane(mon)+'</aside><div class="utd-sc" onclick="utPanel(false)"></div><div class="utd-c">'+H.map(function(h){ return h?'<div class="utd-i">'+h+'</div>':''; }).join('')+'</div>', d=box.querySelector('.utd');
   /* Тот же отчёт — меняем только отличия: столбики и цифры переезжают плавно, прокрутка и поиск на месте. */
   /* блоки могли поменяться местами: фокус остаётся на том же значении, а не на том же месте */
   if(d&&!first){ const f=document.activeElement, on=f&&d.contains(f)&&f.classList.contains('ut-br')&&f.getAttribute('onclick'); mvMorph(d,ht); if(on&&(document.activeElement.getAttribute('onclick')!==on)){ const n=[...d.querySelectorAll('.ut-br[onclick]')].find(function(x){ return x.getAttribute('onclick')===on; }); if(n) n.focus({preventScroll:true}); } }
@@ -39058,26 +39195,32 @@ function utRender(){
    Файл на двадцать листов (соцсети, реклама, контент, бюджет) раскладываем по разделам: слева дерево листов, первым — обзор.
    Чтение таблиц и расчёты не меняются: обзор берёт те же utRead и utAgg. Листы с одинаковыми колонками обычно читаются одной
    таблицей; здесь каждый читаем отдельно, чтобы валюта, вопросы и ошибки соседа на него не влияли. */
-const UT_SEC=[['soc','Соцсети'],['ads','Реклама'],['con','Контент'],['fin','Деньги и подрядчики'],['mkt','Рынок и аудитория'],['srv','Служебное'],['oth','Остальное']];
+const UT_SEC=[['soc','Соцсети'],['ads','Реклама'],['con','Контент'],['tot','Итоги и план'],['fin','Деньги и подрядчики'],['mkt','Рынок и аудитория'],['srv','Служебное'],['oth','Остальное']];
 const UT_NET=/instagram|инстагр|facebook|фейсбук|tik ?tok|тик ?ток|you ?tube|ютуб|telegram|телеграм|linkedin|threads|twitter|pinterest|вконтакте|одноклассник|(^|\s)(ig|fb|tg|vk|вк|yt|x|инста|тг)(\s|$)/;
-const UT_SECN=[['srv',/^(все|всего|общ(ий|ая|ее|ие))( (соцсет\S*|канал\S*|платформ\S*|данные|отчет))?$|(^|\s)(сводк\S*|сводн\S*|итоги?|total|jami|доступы?|ссылки|пароли|справочник\S*|бриф|инструкц\S*|настройк\S*|оглавление|содержание|readme)(\s|$)/],['fin',/бюджет|(^|\s)смет/],['ads',/(^|\s)(ads?|adwords|директ)(\s|$)|реклам|таргет/],['fin',/расход|затрат|оплат|финанс|(^|\s)счета?(\s|$)|договор|блогер|блоггер|инфлюенс|influenc|подрядчик|амбассад/],['mkt',/конкурент|аудитори|(^|\s)рынок|бенчмарк|competitor|audience|демограф/],['con',/контент|content|(^|\s)(посты?|постов|постинг|posts?|идеи)(\s|$)|рилс|reels|(^|\s)stor(y|ies)|сторис|рубрик|публикац|съемк|сценар/],['soc',UT_NET]];
+const UT_SECN=[['tot',/(^|\s)(сводк\S*|сводн\S*|итоги?|total|jami|дашборд\S*|dashboard|kpi|динамик\S*|сравнени\S*|рейтинг\S*)(\s|$)|план факт/],['srv',/^(все|всего|общ(ий|ая|ее|ие))( (соцсет\S*|канал\S*|платформ\S*|данные|отчет))?$|(^|\s)(методик\S*|доступы?|ссылки|пароли|справочник\S*|бриф|инструкц\S*|настройк\S*|оглавление|содержание|readme)(\s|$)/],['fin',/бюджет|(^|\s)смет/],['ads',/(^|\s)(ads?|adwords|директ)(\s|$)|реклам|таргет/],['fin',/расход|затрат|оплат|финанс|(^|\s)счета?(\s|$)|договор|блогер|блоггер|инфлюенс|influenc|подрядчик|амбассад/],['mkt',/конкурент|аудитори|(^|\s)рынок|бенчмарк|competitor|audience|демограф/],['con',/контент|content|(^|\s)(посты?|постов|постинг|posts?|идеи)(\s|$)|рилс|reels|(^|\s)stor(y|ies)|сторис|рубрик|публикац|съемк|сценар/],['soc',UT_NET],['soc',/^(подписчики|followers)(\s|$)/]];
 function _utSecOf(name,heads){
   const n=_utNh(name).replace(/[-–—.]/g,' '), s=(UT_SECN.find(function(x){ return x[1].test(n); })||[])[0], H=heads.map(_utNh), has=function(rx){ return H.some(function(h){ return rx.test(h); }); }, im=has(/показ|impr|клик|click/), fol=has(/подписчик|followers|subscribers/), post=has(/^(тема|рубрика|формат|заголовок|текст поста|ссылка на пост)(\s|$)/);
+  /* «Динамика Telegram», «KPI рекламы»: слово общее, а внутри — канал или кабинет. Решают колонки. */
+  if(s==='tot'&&!/сводк|сводн|итог|total|jami|дашборд|dashboard|план факт/.test(n)&&!has(/(^|\s)(план|факт)(\s|$)/)){ if(/(^|\s)(ads?|директ)(\s|$)|реклам|таргет/.test(n)&&im) return 'ads'; if(UT_NET.test(n)&&(fol||im||has(/охват|reach|просмотр|view/))) return 'soc'; }
   if(s==='fin'&&im&&/реклам|(^|\s)ads?(\s|$)/.test(n)) return 'ads'; if(s==='soc'&&post&&!fol) return 'con'; if(s) return s;
   return H.some(function(h){ return UT_COST.test(h); })&&im?'ads':fol&&has(/охват|reach|просмотр|view/)?'soc':has(/^план(\s|$)/)&&has(/^факт(\s|$)/)?'fin':post?'con':'oth';
 }
+function _utNet(t){ const n=_utNh(t).replace(/[-–—.]/g,' '), m=UT_NET.exec(n); if(!m) return ''; const w=m[0].trim(), k=[[/^(instagram|инстагр|ig|инста)/,'ig'],[/^(facebook|фейсбук|fb)/,'fb'],[/^(tik|тик)/,'tt'],[/^(you|ютуб|yt)/,'yt'],[/^(telegram|телеграм|tg|тг)/,'tg'],[/^(вконтакте|vk|вк)/,'vk'],[/^(twitter|x$)/,'x']].find(function(q){ return q[0].test(w); }); return k?k[1]:w; }
 /* Листы книги по порядку файла. Месяцы одной таблицы — один пункт, остальные листы — каждый свой. */
 function _utNodes(){
   if(UT.nds&&UT.ndG===UT.groups) return UT.nds; const at=function(s){ return UT.sheets.findIndex(function(x){ return x.name===s; }); }, L=[];
   UT.groups.forEach(function(g,gi){ const all=g.parts.concat(g.year||[]), sh=all.map(function(p){ return p.sheet; }).filter(function(s,i,a){ return a.indexOf(s)===i; }), one=sh.length<2||sh.length>200||sh.every(function(s){ return UT_PERIOD.test(utKey(s))||utMonthOf(s); });
-    (one?['']:sh).forEach(function(s){ const t=s||g.name; L.push({ k:gi+'|'+s, gi:gi, s:s, t:t, n:all.reduce(function(a,p){ return a+(!s||p.sheet===s?p.data.length:0); },0), a:at(s||sh[0]), c:s&&(g.year||[]).some(function(p){ return p.sheet===s; })?'srv':_utSecOf(t,g.heads), h:g.heads }); }); });
+    (one?['']:sh).forEach(function(s){ const t=s||g.name; L.push({ k:gi+'|'+s, gi:gi, s:s, t:t, n:all.reduce(function(a,p){ return a+(!s||p.sheet===s?p.data.length:0); },0), a:at(s||sh[0]), c:s&&(g.year||[]).some(function(p){ return p.sheet===s; })?'tot':_utSecOf(t,g.heads), h:g.heads }); }); });
+  /* «Instagram посты», «Instagram Reels» без отдельного листа «Instagram» — это и есть Instagram */
+  L.forEach(function(x){ x.w=_utNet(x.t); x.c0=x.c; }); const soc=L.filter(function(x){ return x.c==='soc'; }).map(function(x){ return x.w; }); L.forEach(function(x){ if(x.c==='con'&&x.w&&soc.indexOf(x.w)<0&&!/план|plan|идеи|рубрик/.test(utKey(x.t))) x.c='soc'; });
   L.sort(function(a,b){ return a.a-b.a||a.gi-b.gi; }); /* две таблицы на одном листе: подписываем колонкой, которой нет у соседней */
   L.forEach(function(x){ const o=L.filter(function(y){ return y!==x&&y.sh===undefined&&y.t===x.t; }); if(o.length) x.sh=[x.t].concat(x.h.map(utTxt).filter(function(h){ return h&&o.every(function(y){ return y.h.map(utKey).indexOf(utKey(h))<0; }); }).slice(0,1)).join(': ').slice(0,60); }); L.forEach(function(x){ if(x.sh) x.t=x.sh; });
   UT.ndG=UT.groups; return UT.nds=L;
 }
 function _utSecK(x){ const s=(UT.sec||{})[x.k]; return UT_SEC.some(function(q){ return q[0]===s; })?s:x.c; }
 /* Книга — это хотя бы четыре листа из двух разных разделов SMM. Год по месяцам или пара таблиц открываются как раньше. */
-function _utIsBook(){ const L=_utNodes(); return L.length>3&&['soc','ads','con'].filter(function(c){ return L.some(function(x){ return x.c===c; }); }).length>1; }
+/* Контент-план с дашбордом и справочником — не книга соцсетей: нужно хотя бы три листа каналов, рекламы или публикаций. */
+function _utIsBook(){ const L=_utNodes(), sh=function(l){ return new Set(l.map(function(x){ return x.a; })).size; }, M=L.filter(function(x){ return ['soc','ads','con'].indexOf(x.c)>=0; }); return sh(L)>3&&sh(M)>2&&(new Set(M.map(function(x){ return x.c0; })).size>1||new Set(M.map(function(x){ return x.w; }).filter(Boolean)).size>1); }
 function _utNode(){ return UT.nd&&_utIsBook()?_utNodes().find(function(x){ return x.k===UT.nd; })||null:null; }
 /* Таблица открытого листа: из слитой группы берём только его строки. */
 function _utGx(gi,s){ const g=UT.groups[gi]; return s?Object.assign({},g,{ parts:g.parts.concat(g.year||[]).filter(function(p){ return p.sheet===s; }), year:[], maybe:null, name:s }):g; }
@@ -39117,17 +39260,19 @@ function _utNd(x){
   return { x:x, T:T, l:l, by:by, kd:Object.keys(by).sort(), ask:T.ask.filter(function(q){ return !q.val; }).length };
 }
 function _utbSum(T,rx,no){ return T.metrics.find(function(c){ return c.agg==='sum'&&!c.by&&!c.unsure&&!c.pct&&rx.test(c.nh)&&!/план|цел[ьи]|target|goal|подписчик/.test(c.nh)&&!(no&&no.test(c.nh)); }); }
+function _utbVi(T){ return _utbSum(T,/(^|\s)просмотр|(^|\s)views?(\s|$)/,/час|врем|time|hour|профил|страниц|page|profile|доля|средн|удерж|до конца|секунд|second/); }
 /* Подписчики — это уровень (c.at): последнее число и прирост от первого дня. Нули после живых чисел — ещё не заполнено. */
-function _utbSoc(n){
+function _utbSoc(n,vw){
   const T=n.T, D=T.date, o={ x:n.x }, c=T.metrics.find(function(q){ return UT_FOL.test(q.nh||'')&&!q.by&&!q.unsure&&!/план|цел[ьи]|target|goal/.test(q.nh)&&(q.at!=null||!D); });
   if(c){ const q=n.l.filter(function(r){ return r.v[c.i]>0; }); if(D&&q.length){ const k=q.map(function(r){ return r.v[D.i]; }).filter(Boolean).sort(), at=function(d){ return utAgg(q.filter(function(r){ return r.v[D.i]===d; }),c); }; o.f=at(k[k.length-1]); if(k[0]!==k[k.length-1]) o.g=o.f-at(k[0]); } else if(q.length===1) o.f=q[0].v[c.i]; }
-  const r=_utbSum(T,/охват|reach/)||_utbSum(T,/просмотр|views?(\s|$)/,/час|врем|time|hour/)||_utbSum(T,/показ|impr/); if(r){ const kl=n.kd.filter(function(k){ return utAgg(n.by[k],r)!=null; }); while(kl.length&&utAgg(n.by[kl[kl.length-1]],r)===0) kl.pop(); /* нули в конце — дни ещё не заполнены, это не падение */ const g=_utLine(kl,n.by,r); o.r=r; o.v=utAgg(n.l,r); o.s=g&&g.s; o.d=_utHalf(kl,n.by,r); o.h=o.d==null?'':_utHalfT(kl[0],kl[kl.length-1]); }
+  const re=_utbSum(T,/охват|reach/), vi=_utbVi(T), r=(vw?vi||re:re||vi)||_utbSum(T,/показ|impr/); if(r){ const kl=n.kd.filter(function(k){ return utAgg(n.by[k],r)!=null; }); while(kl.length&&utAgg(n.by[kl[kl.length-1]],r)===0) kl.pop(); /* нули в конце — дни ещё не заполнены, это не падение */ const g=_utLine(kl,n.by,r); o.r=r; o.v=utAgg(n.l,r); o.s=g&&g.s; o.d=_utHalf(kl,n.by,r); o.h=o.d==null?'':_utHalfT(kl[0],kl[kl.length-1]); }
   return o.f!=null||o.v!=null?o:null;
 }
 /* Реклама: у каждой цели своя строка — расход на неё, результат и цена. Разные цели и валюты не складываем. */
 function _utbAds(n){
   const T=n.T, S0=T.metrics.find(function(c){ return c.agg!=='ratio'&&!c.virt&&UT_COST.test(c.nh)&&!/план|бюджет|на |за /.test(c.nh); }), cu=T.cols.find(function(c){ return c.type==='const'&&/валют|currency/.test(_utNh(c.h)); }), S=S0&&!S0.unit&&cu&&/^[a-z]{3}$/i.test(cu.one)?Object.assign({},S0,{unit:cu.one.toUpperCase()}):S0, G=T.metrics.filter(function(c){ return c.own&&/^цель цена /.test(c.key)&&!c.by; }); if(!S||S.by||S.unsure||S.agg!=='sum') return [{ x:n.x, no:!S?'нет колонки расхода':S.unsure?'ждёт вашего ответа':'разные валюты' }];
-  const row=function(c,h){ const s=utAgg(n.l,c.num[0]), h2=_utHalfR(n.kd,n.by,c); return { x:n.x, h:h, S:S, s:s, r:_utVal(c.den,utAgg(n.l,c.den)||0), p:utAgg(n.l,c), c:c, d:h2&&h2.d, t:h2?_utHalfT(h2.f,h2.t):'' }; }, own=G.map(function(c){ return row(S.unit&&!c.unit?Object.assign({},c,{unit:S.unit}):c,c.den.h); }).filter(function(q){ return q.s>0; }); if(own.length) return own;
+  const row=function(c,h){ const s=utAgg(n.l,c.num[0]), h2=_utHalfR(n.kd,n.by,c); return { x:n.x, h:h, S:S, s:s, r:_utVal(c.den,utAgg(n.l,c.den)||0), p:utAgg(n.l,c), c:c, d:h2&&h2.d, t:h2?_utHalfT(h2.f,h2.t):'' }; }, own=G.map(function(c){ return row(S.unit&&!c.unit?Object.assign({},c,{unit:S.unit}):c,c.den.h); }).filter(function(q){ return q.s>0; }); if(own.length||G.length){ const all=utAgg(n.l,S)||0, rest=all-own.reduce(function(a,q){ return a+q.s; },0); if(rest>Math.max(.05,all*.002)) own.push({ x:n.x, S:S, s:rest, h:'Остальные цели', r:'—' }); return own; }
+  if(T.notes.some(function(z){ return z.t==='Охват не складываю'&&/На цель/.test(z.b); })) return [{ x:n.x, S:S, s:utAgg(n.l,S), h:'Охват', r:'не складывается' }];
   const Rs=T.metrics.filter(function(c){ return c.agg==='sum'&&!c.pct&&/конверси|conversions?(\s|$)|результат|results?(\s|$)|лид[ыо]|leads?(\s|$)|заявк|покупк|purchase|достижени/.test(c.nh)&&!/ценн|value|цен[аы]|стоим|cost|rate|коэф|план|(^|\s)(все|all) /.test(c.nh); }), R=Rs.find(function(c){ return /^(конверси[ий]|conversions?)$/.test(c.nh); })||Rs[0];
   /* покупки и заявки отдельными колонками: чей расход, по листу не видно — цену не выдумываем */
   if(Rs.length>1&&R===Rs[0]&&!/^(конверси[ий]|conversions?)$/.test(R.nh)) return [{ x:n.x, S:S, s:utAgg(n.l,S), h:'разные', r:Rs.slice(0,3).map(function(c){ return c.h+' '+_utVal(c,utAgg(n.l,c)||0); }).join(', ') }];
@@ -39143,19 +39288,20 @@ function _utbCon(N){
       /* просрочку считаем, только если в листе видно, каким словом отмечают вышедшее */
       const DC=T.cols.filter(function(c){ return c.type==='date'; }), pd=DC.find(function(c){ return /публик|выход|размещ|publish|post/.test(_utNh(c.h)); })||(DC.length<2?T.date:null);
       if(pd&&!pd.range&&!pd.month&&!T.notes.some(function(z){ return z.t==='В датах нет года'; })&&K.some(function(k){ return UT_DONE.test(utKey(k)); })){ const z=cnt(function(v,r){ return r.v[pd.i]&&r.v[pd.i]<td&&!UT_DONE.test(v)&&!UT_DROP.test(v); }); if(z) o.late.push([n.x,z]); } }
-    const m=T.label&&(_utbSum(T,/охват|reach/)||_utbSum(T,/просмотр|views?(\s|$)/)); if(m) P.push([m.h,n.l.filter(function(r){ return r.v[T.label.i]&&r.v[m.i]>0; }).map(function(r){ return { x:n.x, t:String(r.v[T.label.i]), m:m, v:r.v[m.i] }; })]); });
+    /* публикацию узнаём по теме; у листов соцсетей любой другой текст — это комментарий к дню, а не публикация */
+    const tx=function(rx){ return T.cols.find(function(c){ return (c.type==='dim'||c.type==='text')&&!c.own&&rx.test(_utNh(c.h)); }); }, nm=tx(/^(тема|заголовок|название( видео| поста| публикации)?|описание|сюжет|текст( поста)?)$/)||tx(/^публикация$/)||(_utSecK(n.x)==='con'?T.label:null), pub=nm&&!/рубрик|(^|\s)(топ|лучши\S*)(\s|$)/.test(utKey(n.x.t)), m=pub&&(_utbSum(T,/охват|reach/)||_utbVi(T)), m2=pub&&_utbVi(T), row=function(q){ return [q.h,n.l.filter(function(r){ return r.v[nm.i]&&r.v[q.i]>0; }).map(function(r){ const d=T.date&&!T.date.month&&r.v[T.date.i]; return { x:n.x, t:String(r.v[nm.i]).replace(/\s+/g,' ')+(d&&!/ · \d\d\.\d\d$/.test(r.v[nm.i])?' · '+d.slice(8)+'.'+d.slice(5,7):''), m:q, v:r.v[q.i] }; })]; }; if(m) P.push(row(m)); if(m2&&m2!==m) P.push(row(m2)); });
   /* охваты с охватами: просмотры в тот же список не мешаем */
-  if(P.length){ const h=P[0][0]; o.h=h; o.top=[].concat.apply([],P.filter(function(p){ return p[0]===h; }).map(function(p){ return p[1]; })).sort(function(a,b){ return b.v-a.v; }).slice(0,5); }
+  if(P.length){ const cnt={}; P.forEach(function(p){ cnt[p[0]]=(cnt[p[0]]||0)+1; }); const h=Object.keys(cnt).sort(function(x,y){ return cnt[y]-cnt[x]; })[0]; o.h=h; o.top=[].concat.apply([],P.filter(function(p){ return p[0]===h; }).map(function(p){ return p[1]; })).sort(function(a,b){ return b.v-a.v; }).slice(0,5); }
   return o;
 }
 /* Название статьи — ближайшая слева от чисел колонка со словами, не комментарий и не месяц. Месяцы одной статьи складываем, валюты — нет. */
 function _utbFin(n){
-  const T=n.T, f=function(rx){ return T.cols.find(function(c){ return c.type==='num'&&!c.virt&&!c.pct&&rx.test(c.nh||_utNh(c.h)); }); }, p=f(/^(план|plan|бюджет)(\s|$)/), a=f(/^(факт|fact|actual|потрачено)(\s|$)/); if(!p||!a||p.mixCur||a.mixCur) return [];
-  const no=/валют|currency|статус|status|коммент|примеч|заметк|ответств|месяц|month|период|квартал|^год$/, nm=T.cols.filter(function(c){ return (c.type==='dim'||c.type==='text')&&!c.own&&!no.test(_utNh(c.h))&&!(c.vals||[]).every(function(v){ return UT_PERIOD.test(utKey(v)); }) || (c.type==='text'&&!no.test(_utNh(c.h))); }).sort(function(x,y){ const d=function(c){ return c.i<p.i?p.i-c.i:1000+c.i; }; return d(x)-d(y); })[0], cu=T.cols.find(function(c){ return c.type==='dim'&&/валют|currency/.test(_utNh(c.h)); }), G=Object.create(null); if(!nm) return [];
+  const T=n.T, f=function(rx){ return T.cols.find(function(c){ return c.type==='num'&&!c.virt&&!c.pct&&rx.test(c.nh||_utNh(c.h)); }); }, p0=f(/^(план|plan|бюджет)(\s|$)/), a0=f(/^(факт|fact|actual|потрачено)(\s|$)/), pr=p0&&a0?null:T.cols.map(function(c){ const m=c.type==='num'&&!c.pct&&/^(.+?),?\s+план$/.exec(utKey(c.h)), y=m&&T.cols.find(function(z){ return z.type==='num'&&!z.pct&&new RegExp('^'+m[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+',?\\s+факт$').test(utKey(z.h)); }); return y?[c,y,m[1]]:null; }).filter(Boolean).sort(function(x,y){ const w=function(q){ return /просмотр|охват|расход|выручк/.test(q[2])?0:1; }; return w(x)-w(y); })[0], p=pr?pr[0]:p0, a=pr?pr[1]:a0; if(!p||!a||p.mixCur||a.mixCur) return [];
+  const no=/валют|currency|статус|status|коммент|примеч|заметк|ответств|месяц|month|период|квартал|^год$/, nm=T.cols.filter(function(c){ return (c.type==='dim'||c.type==='text')&&!c.own&&!no.test(_utNh(c.h))&&!(c.vals||[]).every(function(v){ return UT_PERIOD.test(utKey(v)); }) || ((c.type==='text'||c.type==='const')&&!no.test(_utNh(c.h))&&c.i<T.g.heads.length); }).sort(function(x,y){ const d=function(c){ return (c.i<p.i?p.i-c.i:1000+c.i)+(c.type==='const'?5000:0); }; return d(x)-d(y); })[0], cu=T.cols.find(function(c){ return c.type==='dim'&&/валют|currency/.test(_utNh(c.h)); }), G=Object.create(null); if(!nm) return [];
   /* деньги и количество складываем, а подписчиков, цены и доли — нет: берём последний месяц. План будущих месяцев без факта ждёт своего факта. */
   const D=T.date, L=D?n.l.slice().sort(function(x,y){ const u=x.v[D.i]||'', z=y.v[D.i]||''; return u<z?-1:u>z?1:0; }):n.l; L.forEach(function(r){ if(!r.v[nm.i]||r.v[p.i]==null&&r.v[a.i]==null) return; const u=cu&&r.v[cu.i]||'', k=r.v[nm.i]+'|'+u; (G[k]=G[k]||{ t:String(r.v[nm.i])+(u?', '+u:''), l:[] }).l.push(r); });
   const add=function(l,c){ const v=l.map(function(r){ return r.v[c.i]; }).filter(function(x){ return x!=null; }); return v.length?v.reduce(function(x,y){ return x+y; },0):null; };
-  return Object.keys(G).map(function(k){ const g=G[k], h=_utNh(g.t), lv=UT_FOL.test(h)||UT_NON.test(h)||UT_PRICE.test(h)||UT_PER.test(h)||/%/.test(g.t), f=g.l.filter(function(r){ return r.v[a.i]!=null; }), l=lv?(f.length?f:g.l).slice(-1):f.length?f:g.l; return { x:n.x, t:g.t, p:add(l,p), a:add(l,a), P:p, A:a, cut:l.length<g.l.length?1:0, cmp:!(p.unit&&a.unit&&p.unit!==a.unit) }; }).filter(function(g){ return g.p!=null; });
+  return Object.keys(G).map(function(k){ const g=G[k], lvl=function(t){ const h=_utNh(t); return UT_FOL.test(h)||UT_NON.test(h)||UT_PRICE.test(h)||UT_PER.test(h)||/%/.test(t); }, lv=lvl(g.t)||!!(pr&&lvl(pr[2])), f=g.l.filter(function(r){ return r.v[a.i]!=null; }), l=lv?(f.length?f:g.l).slice(-1):f.length?f:g.l; return { x:n.x, t:g.t+(pr?', '+pr[2]:''), p:add(l,p), a:add(l,a), P:p, A:a, cut:l.length<g.l.length?1:0, cmp:!(p.unit&&a.unit&&p.unit!==a.unit) }; }).filter(function(g){ return g.p!=null; });
 }
 function _utbCell(h,v,r){ return '<td'+(r?' class="r"':'')+' data-h="'+_ddA(h)+'">'+v+'</td>'; }
 function _utbName(x){ return '<th scope="row"><button type="button" data-k="'+_ddA(x.k)+'" onclick="utGo(this.dataset.k)">'+_ddH(x.t)+'</button></th>'; }
@@ -39167,9 +39313,9 @@ function _utOver(){
   const N=[]; L.forEach(function(x){ try{ N.push(_utNd(x)); }catch(e){ console.warn('ut book',e); bad.push(x.t); } }); const of=function(c){ return N.filter(function(n){ return _utSecK(n.x)===c; }); }, go=function(x){ return ' data-k="'+_ddA(x.k)+'" onclick="utGo(this.dataset.k)"'; };
   const ds=[].concat.apply([],N.map(function(n){ return n.T.date?n.l.map(function(r){ return r.v[n.T.date.i]; }):[]; })).filter(Boolean).sort(), dt=function(s){ return s.slice(8)+'.'+s.slice(5,7)+'.'+s.slice(0,4); }, ns=new Set(UT.sheets.filter(function(s){ return !s.hidden; }).map(function(s){ return s.name; })).size;
   document.getElementById('ut-ttl').textContent=UT.title; document.getElementById('ut-again').hidden=false; document.getElementById('ut-sub').textContent=ns+' '+_plural(ns,'лист','листа','листов')+(ds.length?' · '+dt(ds[0])+' — '+dt(ds[ds.length-1]):''); _utSaveBtn();
-  const soc=of('soc').map(_utbSoc).filter(Boolean), ads=[].concat.apply([],of('ads').map(_utbAds)), con=_utbCon(of('con')), fin=[].concat.apply([],of('fin').map(_utbFin)).sort(function(x,y){ return y.p-x.p; });
+  const sn=of('soc'), vw=sn.filter(function(n){ return _utbVi(n.T); }).length>sn.filter(function(n){ return _utbSum(n.T,/охват|reach/); }).length, soc=sn.map(function(n){ return _utbSoc(n,vw); }).filter(Boolean), ads=[].concat.apply([],of('ads').map(_utbAds)), con=_utbCon(of('con').concat(sn)), fin=[].concat.apply([],of('fin').concat(of('tot')).map(_utbFin)).sort(function(x,y){ return y.p-x.p; });
   /* что требует внимания: сначала то, без чего цифры неполные, потом просрочка, цены, охват, деньги, согласование */
-  const q=N.filter(function(n){ return n.ask; }); if(q.length) A.push([q[0].x,(q.length>1?'Нужны ответы по листам: ':'Нужен ответ по листу: ')+q.slice(0,3).map(function(n){ return n.x.t; }).join(', ')+(q.length>3?' и ещё '+(q.length-3):'')]);
+  const q=N.filter(function(n){ return n.ask&&['soc','ads','con','fin'].indexOf(_utSecK(n.x))>=0; }); if(q.length) A.push([q[0].x,(q.length>1?'Нужны ответы по листам: ':'Нужен ответ по листу: ')+q.slice(0,3).map(function(n){ return n.x.t; }).join(', ')+(q.length>3?' и ещё '+(q.length-3):'')]);
   con.late.forEach(function(z){ A.push([z[0],z[0].t+': '+z[1]+' '+_plural(z[1],'публикация','публикации','публикаций')+' с прошедшей датой не вышли']); });
   ads.filter(function(z){ return z.d>=10; }).sort(function(a,b){ return b.d-a.d; }).slice(0,2).forEach(function(z){ A.push([z.x,z.x.t+', '+z.h+': цена выросла на '+z.d+' %']); });
   soc.filter(function(z){ return z.d!=null&&z.d<=-10; }).sort(function(a,b){ return a.d-b.d; }).slice(0,2).forEach(function(z){ A.push([z.x,z.x.t+': '+z.r.h.charAt(0).toLowerCase()+z.r.h.slice(1)+' ниже на '+(-z.d)+' %']); });
@@ -39198,14 +39344,14 @@ const UT_KEEP=4400000;   // база считает с пробелом посл
 function _utPack(sheets){ return sheets.map(function(s){ return s.hidden?{n:s.name,h:1}:{ n:s.name, m:s.merges, e:s.errs||0, i:s.hid||0, r:s.rows.map(function(r){ return [r.n,r.c.length?Array.from(r.c,function(c){ return !c?0:c.k==='s'?c.v:c.cur?[c.k,c.v,c.cur]:c.k==='n'?[c.v]:[c.k,c.v]; }):[]]; }) }; }); }
 function _utUnpack(d){ return (Array.isArray(d)?d:[]).map(function(s){ return s.h?{name:String(s.n),hidden:true,rows:[],merges:[]}:{ name:String(s.n), merges:s.m||[], errs:s.e||0, hid:s.i||0, rows:(s.r||[]).map(function(r){ return { n:r[0], c:r[1].map(function(c){ return c===0?null:typeof c==='string'?{k:'s',v:c}:c.length===1?{k:'n',v:c[0]}:c[2]?{k:c[0],v:c[1],cur:c[2]}:{k:c[0],v:c[1]}; }) }; }) }; }); }
 /* Фильтры помним по названию колонки: номер может смениться вместе с ответами. */
-function _utState(){ const T=UT.T, f={}; Object.keys(UT.f).forEach(function(k){ f[T.cols[k].key]=UT.f[k]; }); return { gi:UT.gi, ans:UT.ans, f:f, p:UT.p, m:(T.metrics[UT.m]||{}).key||'', avg:UT.avg?1:0, look:UT.look||undefined, card:_utCardOf(), rep:UT.mems&&Object.keys(UT.mems).length?UT.mems:undefined, ov:UT.ov?1:undefined, nd:UT.nd||undefined, bk:_utAny(UT.bk), ba:_utAny(UT.ba), sec:_utAny(UT.sec), snt:UT.snt||undefined }; }
+function _utState(){ const T=UT.T, f={}; Object.keys(UT.f).forEach(function(k){ f[T.cols[k].key]=UT.f[k]; }); return { gi:UT.gi, ans:UT.ans, f:f, p:UT.p, m:(T.metrics[UT.m]||{}).key||'', avg:UT.avg?1:0, look:UT.look||undefined, card:_utCardOf(), rep:UT.mems&&Object.keys(UT.mems).length?UT.mems:undefined, ov:UT.ov?1:undefined, nd:UT.nd||undefined, bk:_utAny(UT.bk), ba:_utAny(UT.ba), sec:_utAny(UT.sec), snt:UT.snt||undefined, pl:UT.pl||undefined }; }
 function _utAny(o){ return o&&Object.keys(o).length?o:undefined; }
 function _utApply(st){
-  st=st||{}; UT.look=st.look||null; UT.gi=UT.groups[st.gi]?+st.gi:0; UT.ans=Object.assign({},st.ans);
+  st=st||{}; if(st.pl&&(UT_PL[st.pl]||st.pl==='smm')){ UT.pl=st.pl; UT.groups=utGroups(UT.sheets,st.pl); } UT.look=st.look||null; UT.gi=UT.groups[st.gi]?+st.gi:0; UT.ans=Object.assign({},st.ans);
   /* книга: какой лист был открыт, что выбрано на остальных, какие разделы поправили руками и какой лист у клиента */
   const ob=function(o){ return o&&typeof o==='object'&&!Array.isArray(o)?Object.assign({},o):{}; }, bk=_utIsBook(); UT.bk=ob(st.bk); UT.ba=ob(st.ba); UT.sec=ob(st.sec); UT.snt=st.snt?String(st.snt):''; UT.ov=st.ov&&bk?1:0; UT.nd=bk&&_utNodes().some(function(x){ return x.k===st.nd&&x.gi===UT.gi; })?st.nd:''; UT.T=utRead(_utG(),UT.ans);
   UT.p=st.p||''; UT.avg=st.avg?1:0; UT.mems={}; Object.keys(st.rep||{}).forEach(function(k){ const w=st.rep[k]; if(w&&Array.isArray(w.m)&&Array.isArray(w.d)) UT.mems[k]=w; }); UT.m=Math.max(0,UT.T.metrics.findIndex(function(c){ return c.key===st.m; })); UT.f={};
-  let lost=0; Object.keys(st.f||{}).forEach(function(k){ const d=UT.T.dims.find(function(x){ return x.key===k; }); if(!d){ lost=1; return; } const v=[].concat(st.f[k]).map(function(x){ return d.vals.indexOf(x)>=0?x:[UT_ST[_utWord(x)],UT_SEX[_utWord(x)],_utGoal(String(x))].find(function(y){ return y&&d.vals.indexOf(y)>=0; }); }).filter(function(x,i,a){ return x!=null&&a.indexOf(x)===i; }); if(v.length<[].concat(st.f[k]).length) lost=1; if(v.length) UT.f[d.i]=v.length>1?v:v[0]; });
+  let lost=0; Object.keys(st.f||{}).forEach(function(k){ const d=UT.T.dims.find(function(x){ return x.key===k; }); if(!d){ lost=1; return; } const v=[].concat(st.f[k]).map(function(x){ return d.vals.indexOf(x)>=0?x:[UT_ST[_utWord(x)],UT_SEX[_utWord(x)],_utGoal(String(x)),_utEvN(x),UT_PT[utKey(x)]].find(function(y){ return y&&d.vals.indexOf(y)>=0; }); }).filter(function(x,i,a){ return x!=null&&a.indexOf(x)===i; }); if(v.length<[].concat(st.f[k]).length) lost=1; if(v.length) UT.f[d.i]=v.length>1?v:v[0]; });
   if(lost) toast('Фильтр из сохранённого отчёта больше не подходит к таблице и снят. Проверьте цифры.');
 }
 function _utSaveBtn(){ const b=document.getElementById('ut-save'); if(!b) return; const sb=document.getElementById('ut-send'); if(sb) sb.hidden=!adsCanLoad()||!!UT.rep||!!UT.ov||!UT.T.metrics.length; if(sb){ const q=UT.T.ask.filter(function(x){ return !x.val; }).length; sb.classList.toggle('wait',!!q); sb.textContent=q?'Сначала ответьте: '+q+' '+_plural(q,'вопрос','вопроса','вопросов'):'Отправить клиенту'; } const same=UT.id&&UT.saved===JSON.stringify(_utState()); b.hidden=!adsCanLoad()||!!UT.rep; b.disabled=!!UT.busy||!!same; b.textContent=UT.busy?'Сохраняю…':same?'Сохранено':UT.id?'Сохранить изменения':'Сохранить'; }
@@ -39318,7 +39464,7 @@ function _utLine(l,by,c){
   if(!(top>0)||v.some(function(y){ return y<0; })||v.filter(function(y){ return y!=null; }).length<3) return null;
   return { s:v.map(function(y){ return y==null?null:Math.round(y/top*1000)/10; }), st:st, f:l[0], t:l[l.length-1] };
 }
-const UT_CV=6;   // правила чтения поменялись — карточки списка пересчитываются сами
+const UT_CV=7;   // правила чтения поменялись — карточки списка пересчитываются сами
 function _utCardCalc(T,title){
   /* только полные даты: «месяц» и «период с — по» на дни не раскладываем */
   const by={}, d=T.date&&!T.date.range&&!T.date.month?T.date.i:-1; if(d>=0) T.rows.forEach(function(r){ const x=r.v[d]; if(x&&r.full) (by[x]=by[x]||[]).push(r); });
@@ -39348,7 +39494,7 @@ async function _utFill1(row,card){
 }
 async function _utCardLoad(id){
   const r=await window.SB.from('project_tables').select('id,project_id,title,data,state,updated_at').eq('id',id).maybeSingle(); if(r.error||!r.data) return false;
-  const g=utGroups(_utUnpack(r.data.data)), st=r.data.state||{}; if(!g.length) return false; await _utFill1(r.data,_utCardCalc(utRead(g[st.gi]||g[0],Object.assign({},st.ans)),r.data.title)); return true;
+  const st=r.data.state||{}, g=utGroups(_utUnpack(r.data.data),UT_PL[st.pl]||st.pl==='smm'?st.pl:''); if(!g.length) return false; await _utFill1(r.data,_utCardCalc(utRead(g[st.gi]||g[0],Object.assign({},st.ans)),r.data.title)); return true;
 }
 /* По одному: таблицы бывают тяжёлые. Ушли со вкладки — остановимся, вернулись — досчитаем. Не вышло — так и пишем. */
 function _utCardNext(p){ return p._uts&&adsP()===p&&pdTabCur==='ads'&&document.getElementById('ov-proj').classList.contains('on')&&p._uts.rows.find(function(r){ return !(r.card&&r.card.v===UT_CV)&&!(p._utTr||{})[r.id]; })||null; }
@@ -39922,7 +40068,10 @@ function utRep(){
   if(!utPick().length){ toast('По таким фильтрам строк нет, отправлять нечего'); return; }
   const m={}, d={}, w0=(u.mems||{})[_utMk()], wg=w0?null:(u.mems||{})[u.gi], w=w0||(wg?{ m:wg.m, d:wg.d, ch:wg.ch, best:wg.best }:null);
   /* Уже отправляли — возвращаем прошлый выбор. Чего тогда не было в списке, остаётся выключенным. */
-  u.T.metrics.forEach(function(c){ m[c.key]=w?w.m.indexOf(c.key)>=0:!_utWhyM(c); }); u.T.dims.forEach(function(x){ d[x.key]=w?w.d.indexOf(x.key)>=0:!_utWhyD(x); });
+  /* раньше конверсии TikTok и Telegram были одним числом: кто показывал его, показывает теперь покупки, заявки и подписки по отдельности */
+  const gone=w?w.m.filter(function(k){ return !u.T.metrics.some(function(c){ return c.key===k; }); }):[], gN=gone.some(function(k){ return /^(conversions|results?|actions|конверсии|результаты|действия)$/.test(k); }), gP=gone.some(function(k){ return /^(cost per (conversion|result)|cp[asj](,|\s|$)|цена (конверсии|результата))/.test(k); });
+  u.T.metrics.forEach(function(c){ m[c.key]=w?w.m.indexOf(c.key)>=0||(gN&&/^цель (?!цена )/.test(c.key))||(gP&&/^цель цена /.test(c.key)):!_utWhyM(c); });
+  if(gone.length) toast('Правила чтения этого кабинета обновились. Проверьте, какие цифры увидит клиент.'); u.T.dims.forEach(function(x){ d[x.key]=w?w.d.indexOf(x.key)>=0:!_utWhyD(x); });
   u.rep={ m:m, d:d, ch:w?!!w.ch:true, best:w?!!w.best&&!!u.T.label:!_utWhyL(), note:w?String(w.note||''):'', auto:w&&w.auto?String(w.auto):'', title:w&&w.title?String(w.title):(u.title+(_utNode()?' · '+_utNode().t:'')).slice(0,200), sure:false }; UTR={p:null,v:0,m:0,g:-1,f:-1,day:-1}; utRepDraw();
 }
 /* Файл сам с собой не сходится — отправить можно, только если человек сверил. */
