@@ -28,7 +28,7 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   const vis = () => page.evaluate(() => { const T = document.getElementById('pd-body') || document.getElementById('ov-proj'); return T.innerText; });
 
   console.log('[А] пусто');
-  ok('отчётов нет — приглашение с двумя кнопками, списка нет', await page.evaluate(() => document.querySelectorAll('#ov-proj .ads-empty button').length === 2 && !document.querySelector('.ut-list')));
+  ok('отчётов нет — приглашение с одной кнопкой «Новый отчёт», списка нет', await page.evaluate(() => [...document.querySelectorAll('#ov-proj .ads-empty button')].map(e => e.textContent).join() === 'Новый отчёт' && !document.querySelector('.ut-list')));
 
   console.log('[Б] закрытие окна');
   await page.evaluate(async () => { utOpen(); await wait(900); await utFile(new File([__csv], 'Контент-план (1).csv')); await wait(1200); });
@@ -53,7 +53,7 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok('кто впереди и лучший день — из строк: Пост 1 450, Reels 1 350, Сторис 1 260; 28 дек, 280', C.br === '1 Пост 1 450|2 Reels 1 350|3 Сторис 1 260' && /28 дек, 280/.test(C.best), C);
   /* 28 дней: первые 14 — 10+…+140 = 1050, вторые 150+…+280 = 3010; 3010 ÷ 1050 = 2,867 → +187 % */
   ok('стрелка — вторая половина периода к первой: +187 %', C.d === '↑ 187 %,↑ 187 %', C.d);
-  ok('большого приглашения «данных нет» под отчётами больше нет; добавить можно кнопками сверху', !C.empty && C.add.length === 2, C);
+  ok('большого приглашения «данных нет» под отчётами больше нет; добавить можно кнопкой сверху', !C.empty && C.add.join() === 'Новый отчёт', C);
   const K = await page.evaluate(async () => { const c = document.querySelector('.utc'); c.__same = 1; const inn = document.querySelector('#ov-proj .pd-inner'); inn.__same = 1; await utList(PROJECTS[0]); adsRerender(); await wait(30); return [!!document.querySelector('.utc').__same, !!document.querySelector('#ov-proj .pd-inner').__same]; });
   ok('список обновился — карточка и вкладка те же, вступительная анимация не играет заново', K.every(Boolean), K);
 
@@ -143,7 +143,10 @@ const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok('меняли только имя — значок, который поставил коллега, цел', F.own.join() === 'star,5,Новое', F.own);
   ok('запоздавший ответ не возвращает старое имя', F.race === 'Свежее', F.race);
   ok('щелчок мимо меню отчёт не открывает, фокус возвращается на «…»', F.out.every(Boolean) && /utc-m/.test(F.focus), F);
-  ok('список не загрузился — кнопки загрузки на месте', F.err[0] && F.err[1] === 2, F.err);
+  ok('список не загрузился — кнопка загрузки на месте', F.err[0] && F.err[1] === 1, F.err);
+  /* старое окно «Выгрузка Meta» убрано, но кабинеты, загруженные через него, видны вместе с цифрами: 3 дня по 10 — 30 USD */
+  const OA = await page.evaluate(async () => { const P = PROJECTS[0], was = P._ads, wu = P._uts, bt = () => [...document.querySelectorAll('#ads-tab button')].map(e => e.textContent.trim()).filter(t => /отч|выгруз|таблица/i.test(t)).join(); P._ads = { accounts: [{ id: 'a1', name: 'Meta · DTR SYSTEM', provider: 'meta', currency: 'USD', last_fact_at: '2026-12-03' }], facts: [1, 2, 3].map(i => ({ account_id: 'a1', level: 'campaign', entity_key: 'k', entity_name: 'К', date: '2026-12-0' + i, spend: 10, impressions: 100, clicks: 5, reach: null, results: 1, result_type: 'lead', revenue: null, source: 'csv' })), imports: [], err: null }; const o = {}; P._uts = { rows: [], sent: [] }; adsRerender(); o.no = [bt(), !!document.querySelector('.ads-tiles'), document.querySelector('.ads-tile-v').textContent.replace(/[\u00a0\u202f]/g, ' ')]; P._uts = wu; adsRerender(); o.yes = [bt(), !!document.querySelector('.ads-tiles')]; o.old = document.querySelectorAll('[onclick*="adsImportOpen"]').length; P._ads = was; adsRerender(); return o; });
+  ok('старые кабинеты на месте с цифрами, кнопка везде одна — «Новый отчёт»', OA.no[0] === 'Новый отчёт' && OA.no[1] && /^30,00 USD/.test(OA.no[2]) && OA.yes[0] === 'Новый отчёт' && OA.yes[1] && OA.old === 0, OA);
   console.log('[К] отчёт во весь экран');
   const W = await page.evaluate(async () => { const o = {}, $ = q => document.querySelector(q), B = q => [...document.querySelectorAll(q)], reach = () => utAgg(utPick(), UT.T.metrics.find(c => c.h === 'Охват'));
     /* Охват: Reels (3,6,…,27) 1350, Пост (1,4,…,28) 1450, Сторис 1260, всего 4060 */
