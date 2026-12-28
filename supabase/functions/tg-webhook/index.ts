@@ -540,7 +540,11 @@ const tkToday = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 
 function screenData(prof: any, fromId: number|string) {
   const today = tkToday(), ag = prof.agency_id;
   return {
-    prof, today, projects: (live: boolean) => visibleProjects(sb, prof, live), content: (ps: any[], w: any) => loadContent(sb, ps, w), reports: (ps: any[]) => loadReports(sb, ps), report: (src: string, id: string) => loadReport(sb, src, id),
+    prof, today,
+    /* свежие настройки перед каждой правкой: их могли только что поменять в кабинете. Пишем только себе */
+    settings: { get: async () => { const { data, error } = await sb.from("profiles").select("tg_settings").eq("id", prof.id).maybeSingle(); if (error) throw new Error("settings " + error.message); return data?.tg_settings || {}; },
+      save: async (next: any) => { const { data, error } = await sb.from("profiles").update({ tg_settings: next }).eq("id", prof.id).select("id"); if (error || !data?.length) throw new Error("settings " + (error?.message || "не сохранились")); } },
+    projects: (live: boolean) => visibleProjects(sb, prof, live), content: (ps: any[], w: any) => loadContent(sb, ps, w), reports: (ps: any[]) => loadReports(sb, ps), report: (src: string, id: string) => loadReport(sb, src, id),
     fin: () => finOn(ag), empty: esc(myTasksEmptyText(prof).lines.join("\n")),
     mine: () => fetchStaffTasks(prof.id),
     reviews: async () => {
@@ -894,7 +898,7 @@ serve(async (req) => {
         if (!prof || prof.role === "client") return new Response("ok");
         await syncMenu(prof, cbChat);
         if (mn.screen === "q") { const q = questions(prof, await finOn(prof.agency_id))[Number(mn.view)]; if (q) { await rememberBanner(prof.agency_id, cbChat); await tgSend(cbChat, "<i>" + esc(q) + "</i>", false, false); await handleAIChat(cq.message.chat, cq.from.id, prof, q, ""); } return new Response("ok"); }
-        const r = await showScreen(mn.screen, mn.view, mn.page, screenData(prof, cq.from.id)); if (r) await sendScreen(cbChat, r, cq.message.message_id);
+        const r = await showScreen(mn.screen, mn.view, mn.page, screenData(prof, cq.from.id)); if (r) await sendScreen(cbChat, r, mn.screen === "set" && mn.page === 1 ? null : cq.message.message_id);   // «Настроить» под сводкой — новым сообщением
         return new Response("ok");
       }
       if (data === "tts" && cbChat) {
@@ -1052,7 +1056,7 @@ serve(async (req) => {
     /* простой вопрос о своих задачах — готовым списком; с условием («сложные», «на завтра») — модели, она фильтрует */
     const hit = pressed(text);
     const screen = hit ? hit.screen : isMyTasksQ(text) || /^\/tasks|^дедлайн|^\/deadlines/i.test(text) ? "tasks" : /^расписан|^моё расписан|^события|^\/schedule/i.test(text) ? "sched"
-      : /^\/today/i.test(text) ? "today" : /что спросить|^\/help|помощь/i.test(text) ? "ask" : "";
+      : /^\/today/i.test(text) ? "today" : /что спросить|^\/help|помощь/i.test(text) ? "ask" : /^\/settings|^настро(й|ить|йки)( мои)? уведомлени/i.test(text) ? "set" : "";
     const wantsGrow = screen === "grow" || /как расти/i.test(text);
     if (screen && !wantsGrow && fromId && chat.type === "private") {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();

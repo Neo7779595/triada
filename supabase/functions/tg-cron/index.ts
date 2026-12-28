@@ -9,11 +9,13 @@ import { seenPairs } from "./seen.mjs";
 import { groupBtn, mainApp, teamPlace, withBtn } from "../_shared/open.mjs";
 import { card, quote, spaced, title } from "../_shared/fmt.mjs";
 import { accessOf } from "../tg-webhook/access.mjs";
-import { alerts, HOUR_FROM, HOUR_MORNING, HOUR_TO, MAX_ALERTS, morning, ownerLoad, ownerMoney, wants } from "./owner.mjs";
-import { clients, content, digestLoad, dueDigests, evening, week } from "./digest.mjs";
+import { alertMax, dueAt, kindOn, quietNow } from "../_shared/notify.mjs";
+import { alerts, HOUR_FROM, HOUR_TO, morning, ownerLoad, ownerMoney, wants } from "./owner.mjs";
+import { clients, content, DIGESTS, digestLoad, evening, week } from "./digest.mjs";
 import { finData } from "./owner.mjs";
 import { weekLoad } from "../_shared/week.mjs";
 import { loadContent, todayPosts, visibleProjects } from "../tg-webhook/content.mjs";
+import { tune } from "../tg-webhook/settings.mjs";
 import { fmtMoney } from "../tg-pay/money.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -36,7 +38,8 @@ const fmtSum = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d)
    картинки. Поэтому длинный текст уходит обычным сообщением, без баннера. */
 const TG_CAPTION_LIMIT = 1024;
 
-async function tgSend(chatId: string, text: string, banner?: string | null, replyMarkup?: any) {
+/* silent — у получателя тихие часы: сообщение приходит, но без звука */
+async function tgSend(chatId: string, text: string, banner?: string | null, replyMarkup?: any, silent = false) {
   try {
     const withPhoto = !!banner && String(text || "").length <= TG_CAPTION_LIMIT;
     const method = withPhoto ? "sendPhoto" : "sendMessage";
@@ -44,6 +47,7 @@ async function tgSend(chatId: string, text: string, banner?: string | null, repl
       ? { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML" }
       : { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true };
     if (replyMarkup) payload.reply_markup = replyMarkup;
+    if (silent) payload.disable_notification = true;
     let r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + method, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
@@ -53,6 +57,7 @@ async function tgSend(chatId: string, text: string, banner?: string | null, repl
     if (!j.ok && withPhoto) {
       const fb: any = { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true };
       if (replyMarkup) fb.reply_markup = replyMarkup;
+      if (silent) fb.disable_notification = true;
       r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/sendMessage", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(fb),
@@ -283,14 +288,15 @@ async function processPaymentReminders(): Promise<number> {
   return sent;
 }
 
-/* «Утро владельца» (09:00) и «Тревоги» (10–20): владельцу и директору, кто не выключил (owner.mjs). Повторы держит
+/* «Утро владельца» (09:00 или час, который человек выбрал) и «Тревоги» (10–20): владельцу и директору, кто не выключил (owner.mjs, _shared/notify.mjs). Повторы держит
    deadline_reminders: одна ступень одного дела — один раз. Сбой одного агентства не мешает остальным. */
-async function processOwners(): Promise<number> {
-  const now = new Date(Date.now() + 5 * 3600 * 1000), hour = now.getUTCHours(), today = now.toISOString().slice(0, 10), isM = hour === HOUR_MORNING;
+async function processOwners(): Promise<number> { return await ownersRun(true) + await ownersRun(false); }
+async function ownersRun(isM: boolean): Promise<number> {
+  const now = new Date(Date.now() + 5 * 3600 * 1000), hour = now.getUTCHours(), today = now.toISOString().slice(0, 10);
   if (!isM && (hour < HOUR_FROM || hour > HOUR_TO)) return 0;
   const key = isM ? "owner_morning" : "owner_alert";
   const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
-  const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key)); if (!to.length) return 0;
+  const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key) && (!isM || dueAt(p, key, hour, today))); if (!to.length) return 0;
   const { data: ags } = await sb.from("agencies").select("id,name,status,modules,tg_banner_url").in("id", [...new Set(to.map((p: any) => p.agency_id))]);
   const { data: trust } = await sb.from("bot_fin_trust").select("profile_id,tg_user_id").in("profile_id", to.map((p: any) => p.id));
   const mark = async (type: string, id: string, ms: string, due: string) => { const { data } = await sb.from("deadline_reminders").upsert({ entity_type: type, entity_id: id, milestone: ms, due_key: due }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); return data && data.length ? data[0].id : null; };
@@ -301,10 +307,10 @@ async function processOwners(): Promise<number> {
       const base = await ownerLoad(sb, ag, today); let money: any = null, moneyAt = false;
       for (const p of mine) {
         if (sees(p) && !moneyAt) { money = await ownerMoney(sb, ag.id, today); moneyAt = true; }
-        const x = { ...base, me: p.id, money: sees(p) ? money : null, moneyHint: fin(p) && !sees(p) };
+        const x = { ...base, me: p.id, money: sees(p) ? money : null, moneyHint: fin(p) && !sees(p), head: hour < 12 ? "Доброе утро" : "Добрый день" };
         const send = async (type: string, id: string, ms: string, due: string, m: any, banner: string | null) => {
           const row = await mark(type, id, ms, p.id + ":" + due); if (!row) return false;                         // об этом уже писали
-          const r = await tgSend(String(p.tg_user_id), m.text, banner, m.kb);
+          const r = await tgSend(String(p.tg_user_id), m.text, banner, tune(m.kb, key), quietNow(p, hour));
           if (!r.ok && r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row);      // связь — попробуем через час; закрытый чат не трогаем
           await sb.from("telegram_outbox").insert({ project_id: null, agency_id: ag.id, chat_id: String(p.tg_user_id), event_type: type === "owner_morning" ? "owner:morning" : "owner:alert", payload: { profile_id: p.id, step: ms },
             status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
@@ -312,8 +318,8 @@ async function processOwners(): Promise<number> {
         };
         if (isM) { await send("owner_morning", p.id, "day", today, morning(x), ag.tg_banner_url || null); continue; }
         const { count, error } = await sb.from("telegram_outbox").select("id", { count: "exact", head: true }).eq("event_type", "owner:alert").eq("status", "sent").eq("payload->>profile_id", p.id).gte("created_at", new Date(Date.parse(today + "T00:00:00Z") - 5 * 3600e3).toISOString());
-        let left = error || typeof count !== "number" ? 0 : MAX_ALERTS - count;                                    // не посчитали — молчим: лучше позже, чем засыпать
-        for (const a of alerts(x)) { if (left <= 0) break; if (await send("owner_alert", a.id, a.step, a.per, a, null)) left--; }
+        let left = error || typeof count !== "number" ? 0 : alertMax(p) - count;                                    // не посчитали — молчим: лучше позже, чем засыпать
+        for (const a of alerts(x)) { if (left <= 0) break; if (!kindOn(p, key, a.step.split(":")[0])) continue; if (await send("owner_alert", a.id, a.step, a.per, a, null)) left--; }
       }
     } catch (e) { console.error("owner", ag.id, String((e as any)?.message || e).slice(0, 200)); }
   }
@@ -323,11 +329,11 @@ async function processOwners(): Promise<number> {
 /* Сводки дня и недели (digest.mjs): тем же людям и с теми же правами, что «Утро». Каждая — раз в день: отметка в
    deadline_reminders. Не ушло из-за связи — отметку снимаем; пустую сводку не шлём. */
 async function processDigests(): Promise<number> {
-  const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), keys = dueDigests(now.getUTCHours(), today); if (!keys.length) return 0;
+  const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), hour = now.getUTCHours();
   const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
   let n = 0;
-  for (const key of keys) {
-    const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key)); if (!to.length) continue;
+  for (const key of DIGESTS) {
+    const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key) && dueAt(p, key, hour, today)); if (!to.length) continue;
     const { data: ags } = await sb.from("agencies").select("id,name,status,modules").in("id", [...new Set(to.map((p: any) => p.agency_id))]);
     const { data: trust } = key === "owner_week" ? await sb.from("bot_fin_trust").select("profile_id,tg_user_id").in("profile_id", to.map((p: any) => p.id)) : { data: [] };
     for (const ag of (ags || []).filter((a: any) => a.status === "active" || a.status === "trial")) {
@@ -339,7 +345,7 @@ async function processDigests(): Promise<number> {
           const m = key === "owner_clients" ? clients(x) : key === "owner_content" ? content(x) : key === "owner_evening" ? evening(x) : week({ ...x, fin: sees ? fin : null }); if (!m) continue;
           const { data: row } = await sb.from("deadline_reminders").upsert({ entity_type: key, entity_id: p.id, milestone: "day", due_key: today }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id");
           if (!row || !row.length) continue;                                                                     // сегодня уже писали
-          const r = await tgSend(String(p.tg_user_id), m.text, null, m.kb);
+          const r = await tgSend(String(p.tg_user_id), m.text, null, tune(m.kb, key), quietNow(p, hour));
           if (!r.ok && r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row[0].id);
           await sb.from("telegram_outbox").insert({ project_id: null, agency_id: ag.id, chat_id: String(p.tg_user_id), event_type: key.replace("_", ":"), payload: { profile_id: p.id }, status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
           if (r.ok) n++;
@@ -349,11 +355,11 @@ async function processDigests(): Promise<number> {
   }
   return n;
 }
-/* «Публикации на сегодня», 09:00: всем, кому открыты проекты, — по своим проектам. Выключатель — content_today в профиле */
+/* «Публикации на сегодня», 09:00 или свой час: всем, кому открыты проекты, — по своим проектам. Выключатель — content_today в профиле */
 async function processContentToday(): Promise<number> {
-  const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), yest = new Date(now.getTime() - 86400000).toISOString().slice(0, 10); if (now.getUTCHours() !== HOUR_MORNING) return 0;
+  const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), yest = new Date(now.getTime() - 86400000).toISOString().slice(0, 10), hour = now.getUTCHours();
   const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
-  const to = (profs || []).filter((p: any) => p.agency_id && /^[1-9]\d{0,15}$/.test(String(p.tg_user_id)) && (p.tg_settings || {}).content_today !== false && accessOf(p).can("projects")); if (!to.length) return 0;
+  const to = (profs || []).filter((p: any) => p.agency_id && /^[1-9]\d{0,15}$/.test(String(p.tg_user_id)) && dueAt(p, "content_today", hour, today) && accessOf(p).can("projects")); if (!to.length) return 0;
   const { data: ags } = await sb.from("agencies").select("id,name,status").in("id", [...new Set(to.map((p: any) => p.agency_id))]); let n = 0;
   for (const p of to) {
     const ag = (ags || []).find((a: any) => a.id === p.agency_id && (a.status === "active" || a.status === "trial")); if (!ag) continue;
@@ -361,7 +367,7 @@ async function processContentToday(): Promise<number> {
       const ps = await visibleProjects(sb, p), rows = await loadContent(sb, ps, { from: today, to: today }); if (!rows.some((r: any) => r.posts.length)) continue;
       const m = todayPosts(rows, await loadContent(sb, ps, { from: yest, to: yest }), today, ag.name); if (!m) continue;
       const { data: row } = await sb.from("deadline_reminders").upsert({ entity_type: "content_today", entity_id: p.id, milestone: "day", due_key: today }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); if (!row || !row.length) continue;
-      const r = await tgSend(String(p.tg_user_id), m.text, null, m.kb); if (r.ok) n++; else if (r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row[0].id);
+      const r = await tgSend(String(p.tg_user_id), m.text, null, tune(m.kb, "content_today"), quietNow(p, hour)); if (r.ok) n++; else if (r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row[0].id);
       await sb.from("telegram_outbox").insert({ project_id: null, agency_id: ag.id, chat_id: String(p.tg_user_id), event_type: "content:today", payload: { profile_id: p.id }, status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
     } catch (e) { console.error("content today", p.id, String((e as any)?.message || e).slice(0, 200)); }
   }

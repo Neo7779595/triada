@@ -13,6 +13,7 @@
 // Секреты функций: TG_BOT_TOKEN, CRON_SECRET (общие для проекта).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { briefFns, runAll } from "./card.mjs";
+import { quietNow, tkHour } from "../_shared/notify.mjs";
 
 const TG_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN") || "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
@@ -90,6 +91,9 @@ Deno.serve(async (req) => {
           if (error) { bad = f + ": " + error.message; console.error("claim", bad); } else if (Array.isArray(data)) out.push(...data);
         }
         if (bad && !out.length) throw new Error("claim: " + bad);
+        /* тихие часы получателей; не прочитались — шлём как обычно, со звуком */
+        const ids = [...new Set((out as any[]).map((i) => i?.profile_id).filter(Boolean))];
+        if (ids.length) { const { data: ps } = await sb.from("profiles").select("id,tg_settings").in("id", ids), h = tkHour(); for (const i of out as any[]) i.silent = quietNow((ps || []).find((p: any) => p.id === i?.profile_id), h); }
         return out;
       },
       send, banner, unclaim, log,

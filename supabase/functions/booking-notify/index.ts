@@ -10,6 +10,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { appBtn, bookingPlace } from "../_shared/open.mjs";
 import { card, quote, title } from "../_shared/fmt.mjs";
+import { quietNow, tkHour } from "../_shared/notify.mjs";
 
 const TG = "https://api.telegram.org/bot" + Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -151,7 +152,7 @@ async function sendOne(bookingId: string, memberId: string, role: string | null)
 
   // 7. Шлём — с баннером агентства, если текст помещается в подпись
   const banner = await agencyBanner(b.agency_id);
-  const extra = { reply_markup: { inline_keyboard: kb } };
+  const extra = { reply_markup: { inline_keyboard: kb }, ...(quietNow(p, tkHour()) ? { disable_notification: true } : {}) };
   const call = tgCall(p.tg_user_id, text, banner, extra);
   let ok = false, errText: string | null = null;
   try {

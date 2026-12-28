@@ -7,7 +7,7 @@ import { appBtn } from "../_shared/open.mjs";
 import { DOT, card, quote, section, spaced, title } from "../_shared/fmt.mjs";
 import { finDigest } from "../tg-webhook/fin_digest.mjs";
 
-export const MAX_ALERTS = 3, OLD = 30, HOUR_MORNING = 9, HOUR_FROM = 10, HOUR_TO = 20;
+export const OLD = 30, HOUR_FROM = 10, HOUR_TO = 20;
 const MM = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const WD = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const esc = (s) => String(s ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));

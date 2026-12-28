@@ -1,5 +1,5 @@
 /* probe_ownerdigest — «Утро владельца» и «Тревоги» (supabase/functions/tg-cron/owner.mjs), «Напомнить клиенту» (tg-webhook/remind.mjs)
-   и выключатели в профиле. На бумаге, вторник 29.12.2026, на карте 1 000 000:
+   . На бумаге, вторник 29.12.2026, на карте 1 000 000:
      DeTroyd Smart должен 10 000 000 с 5 декабря — 24 дня; аренда 200 000 от 10 декабря не оплачена — свободно 1 000 000 − 200 000 = 800 000;
      10 января уйдёт зарплата 6 000 000 и аренда 200 000 = 6 200 000; без оплат не хватает, 5 января ждём 10 000 000 — тогда хватит;
      платит DeTroyd Smart 3 000 000 вместо 10 — даже с оплатой 1 000 000 − 200 000 + 3 000 000 − 6 200 000 = −2 400 000. */
@@ -59,12 +59,7 @@ const ID = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'), FN = p
   ok('«Просроченные задачи» — доска с этим фильтром', await p.evaluate(() => _agCurModule() === 'planner' && OP.flt === 'over' && OP.view === 'board'));
   await p.goto('http://127.0.0.1:8897/index.html?demo&section=pay', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => /Ближайшие 30 дней/.test((document.querySelector('#ov-fin') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
   ok('«Открыть платежи» — окно ближайших 30 дней', await p.evaluate(() => _agCurModule() === 'finance' && /Ближайшие 30 дней/.test(document.getElementById('ov-fin').innerText)));
-  const D = await p.evaluate(async () => { const box = document.createElement('div'); document.body.appendChild(box); const me = window.tMe(), up = [], from = SB.from.bind(SB); me.tg_settings = { new_task: false }; let no = false;
-    SB.from = t => t === 'profiles' ? { update: v => ({ eq: () => ({ select: async () => { up.push(v.tg_settings); return no ? { data: [], error: null } : { data: [{ id: me.id }], error: null }; } }) }) } : from(t);
-    box.innerHTML = pmOwnHTML(me, true); const s = [...box.querySelectorAll('.tgl')], st = () => s.map(x => +x.classList.contains('on')).join(''); const a = st(); s[0].click(); await new Promise(r => setTimeout(r, 60)); const c = st(); no = true; s[1].click(); await new Promise(r => setTimeout(r, 60)); const d = st(); SB.from = from;
-    const none = pmOwnHTML(Object.assign({}, me, { role: 'member', is_director: false }), true), dir = pmOwnHTML(Object.assign({}, me, { role: 'member', is_director: true, tg_settings: null }), true).match(/tgl on/g); box.remove(); return { a, c, d, up, none, dir }; });
-  ok('владельцу включено сразу; выключил — сохранилось, прочие настройки целы', D.a === '1111111' && D.c === '0111111' && JSON.stringify(D.up[0]) === '{"new_task":false,"owner_morning":false}', D);
-  ok('не сохранилось — выключатель вернулся; сотруднику без проектов раздела нет, директору включены только публикации', D.d === '0111111' && D.none === '' && D.dir.length === 1, D);
+  /* выключатели, часы и дни — probe_tgnotify */
   ok('ошибок страницы нет', !errs.length, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); await b.close(); process.exit(fail ? 1 : 0);
 })();

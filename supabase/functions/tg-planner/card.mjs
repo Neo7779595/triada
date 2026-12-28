@@ -194,9 +194,10 @@ export async function runAll(io, { batch = 50, budgetMs = 100000, maxBatches = 2
 }
 
 /* Баннер — только если текст влезает в подпись; длинная сводка уходит обычным сообщением. */
+/* d.silent — тихие часы получателя: приходит без звука */
 export function tgCall(chatId, text, banner, d) {
   const photo = !!banner && String(text || "").length <= TG_CAPTION_LIMIT;
   return photo
-    ? { method: "sendPhoto", body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML", reply_markup: openKb(d) } }
-    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: openKb(d) } };
+    ? { method: "sendPhoto", body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML", reply_markup: openKb(d), ...(d && d.silent ? { disable_notification: true } : {}) } }
+    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: openKb(d), ...(d && d.silent ? { disable_notification: true } : {}) } };
 }
