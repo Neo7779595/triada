@@ -25444,7 +25444,7 @@ function pjStatusSync(){
   if(w){
     if(st===was){ w.classList.remove('on'); w.textContent=''; }
     else if(st==='done'){ w.classList.add('on'); w.textContent='Проект уедет в архив: перестанет считаться в лимите тарифа, а этапы и задачи останутся в истории.'; }
-    else { w.classList.add('on'); w.textContent='Возврат в работу начнёт новый цикл: прошлые этапы и задачи уедут в «Прошлые периоды». Перед сохранением проверим лимит тарифа.'; }
+    else { w.classList.add('on'); w.textContent='Возврат в работу начнёт новый период: этапы начнутся заново, готовые задачи уйдут в «Прошлые периоды», незавершённые останутся на доске.'; }
   }
 }
 /* Признак «человек уже трогал этот блок». Поздний ответ сервера в тронутый
@@ -25684,9 +25684,9 @@ async function pjSaveSettings(i){
       }
     }catch(_e){ /* если хелперы не готовы — просто пропускаем, БД защитит */ }
     window._reactData={ id:p.id, patch, selTeam, ctTerm, oldContract:(p._contract||null), svcs:svcsArr };
-    pd2Open(`<div class="modal"><div class="modal-h"><h3>Вернуть проект в работу</h3><p>${_ddH(p.name)} · новый цикл</p></div>`
-      +`<div class="modal-b"><div style="font-size:14px;color:var(--txt-2);line-height:1.55">Проект возвращается в работу как <b>новый цикл</b>. Прошлый цикл (этапы и задачи) будет заархивирован в «Прошлые периоды», а текущие этапы и задачи — <b>обнулены</b>: первый этап в работу, остальные в очередь. Срок договора возьмётся из формы настроек.</div></div>`
-      +`<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pjDoReactivate()">Вернуть и начать новый цикл</button></div></div>`);
+    pd2Open(`<div class="modal"><div class="modal-h"><h3>Вернуть проект в работу</h3><p>${_ddH(p.name)} · новый период</p></div>`
+      +`<div class="modal-b"><div style="font-size:14px;color:var(--txt-2);line-height:1.55">Проект возвращается в работу как <b>новый период</b>. Этапы начнутся заново: первый в работе, остальные в очереди. Готовые задачи уйдут в «Прошлые периоды», незавершённые останутся на доске. Срок договора возьмётся из формы настроек.</div></div>`
+      +`<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pjDoReactivate()">Вернуть и начать новый период</button></div></div>`);
     return;
   }
   if(window.LIVE){
@@ -26738,7 +26738,7 @@ function openCompletionModal(pid){
   const ov=document.getElementById('ov-complete'); if(!ov) return;
   const ct=p._contract||null;
   const ns=(ct&&ct.end)||npToday();
-  const ne=npAddMonths(ns,1);
+  const ne=npAddMonths(ns,1), _left=(p._tasks||[]).filter(t=>t&&t.status!=='done').length;
   ov.innerHTML=`<div class="modal cm-modal">
     <div class="modal-h"><h3>Все этапы завершены</h3><p>Проект «${_ddH(p.name)}» прошёл полный цикл работ. Что дальше?</p></div>
     <div class="modal-b">
@@ -26749,7 +26749,7 @@ function openCompletionModal(pid){
       <div class="cm-renew" id="cm-renew" style="display:none">
         <div class="cm-renew-h">Новый срок договора</div>
         <div class="np-ct"><div class="np-ct-row"><div class="np-ct-d"><span>Начало</span>${dateField('cm-cstart',ns)}</div><div class="np-ct-d"><span>Окончание</span>${dateField('cm-cend',ne)}</div></div><div class="np-ct-presets"><button type="button" class="np-ct-p" onclick="cmRenewPreset(1)">1 мес</button><button type="button" class="np-ct-p" onclick="cmRenewPreset(3)">3 мес</button><button type="button" class="np-ct-p" onclick="cmRenewPreset(6)">6 мес</button></div></div>
-        <p class="cm-renew-note">Этапы сбросятся в новый цикл: первый — в работу, остальные — в очередь. История переходов сохранится в журнале.</p>
+        <p class="cm-renew-note">Этапы начнутся заново: первый в работе, остальные в очереди. Готовые задачи уйдут в «Прошлые периоды», незавершённые останутся на доске.${_left?' Сейчас незавершённых: <b>'+_left+'</b>.':''}</p>
       </div>
     </div>
     <div class="modal-f"><button class="btn-ghost" onclick="cmClose()">Позже</button><button class="btn-add" id="cm-renew-go" style="display:none" onclick="cmRenew()">Продлить контракт</button></div>
@@ -26798,7 +26798,7 @@ function openCyclesModal(pid){
   const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===pid); if(!p) return;
   const cy=(p._cycles||[]);
   const ov=document.getElementById('ov-cycles'); if(!ov) return;
-  const grandSec=cy.reduce((a,c)=>a+(((c.snapshot&&c.snapshot.tasks)||[]).reduce((s,t)=>s+(Number(t.time_spent)||0),0)),0);
+  const grandSec=cy.reduce((a,c)=>a+(((c.snapshot&&c.snapshot.tasks)||[]).reduce((s,t)=>s+(t.moved?0:Number(t.time_spent)||0),0)),0);
   const body = cy.length ? cy.map((c,i)=>cycleCardHTML(c,i)).join('') : '<div class="cy-empty">Пока нет завершённых циклов. Они появятся здесь после продления контракта.</div>';
   ov.innerHTML=`<div class="modal cy-modal">
     <div class="modal-h"><h3>Прошлые периоды · ${_ddH(p.name)}</h3><p>Архив завершённых контрактов${grandSec?' \u00b7 всего отработано <b style="color:var(--txt-2)">'+pkFmtDur(grandSec)+'</b>':' — этапы и задачи каждого периода'}</p></div>
@@ -26818,7 +26818,7 @@ function cycleCardHTML(c,i){
   const _stKey=(s,i)=>String(s.id!=null?s.id:(s.name+'#'+i));
   const _byName={}; stages.forEach((s,i)=>{ const n=s.name||'—'; if(_byName[n]==null) _byName[n]=_stKey(s,i); });   // тёзки: задачи уходят в первый такой этап
   const byStage={}; tasks.forEach(t=>{ const k=(t.stage_id!=null&&stages.some((s,i)=>_stKey(s,i)===String(t.stage_id)))?String(t.stage_id):(_byName[t.stage]||'__orphan'); (byStage[k]=byStage[k]||[]).push(t); });
-  const taskRow=t=>`<div class="cy-task"><span class="cy-tk-dot ${t.status==='done'?'done':''}"></span><span class="cy-tk-nm">${_ddH(t.title||'Задача')}</span>${t.time_spent?'<span class="cy-tk-tm">'+pkFmtDur(t.time_spent)+'</span>':''}</div>`;
+  const taskRow=t=>`<div class="cy-task"><span class="cy-tk-dot ${t.status==='done'?'done':''}"></span><span class="cy-tk-nm">${_ddH(t.title||'Задача')}${t.moved?' <small style="color:var(--txt-3)">перенесена в следующий период</small>':''}</span>${t.time_spent?'<span class="cy-tk-tm">'+pkFmtDur(t.time_spent)+'</span>':''}</div>`;
   const stageBlock=(name,status,list)=>`<div class="cy-stage"><div class="cy-st-h"><span class="cy-st-dot ${status==='done'?'done':''}"></span><b>${_ddH(name)}</b>${list.length?`<span class="cy-st-ct">${list.length}</span>`:''}</div>${list.length?`<div class="cy-tasks">${list.map(taskRow).join('')}</div>`:''}</div>`;
   let inner=stages.map((s,i)=>stageBlock(s.name,s.status,byStage[_stKey(s,i)]||[])).join('');
   if(byStage.__orphan&&byStage.__orphan.length) inner+=stageBlock('Без этапа','',byStage.__orphan);
@@ -79083,12 +79083,14 @@ async function _pwReload(projectId){
   try{ await _pwReloadCore(projectId); }
   finally{ _pwBusy=false; if(_pwPending!=null){ const pid=_pwPending; _pwPending=null; _pwReload(pid); } }
 }
+/* Все задачи проекта: постранично, потому что задачи прошлых периодов остаются в базе, а она отдаёт не больше тысячи строк за раз. */
+async function _taskRows(pid, cols){ const m={}, data=await window._sbPageAll(()=>SB.from('project_tasks').select(cols).eq('project_id',pid).order('idx').order('id'),30000,m); return {data, error:m.error||null}; }
 window.tLoadProjectWork = async (projectId) => {
   if (!SB || !projectId) return;
   const p = (typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x => x.id===projectId); if (!p) return;
   const [st, tk, rp, hs, cy, ap] = await Promise.all([
     SB.from('project_stages').select('*').eq('project_id',projectId).order('idx'),
-    SB.from('project_tasks').select('*').eq('project_id',projectId).order('idx'),
+    _taskRows(projectId,'*'),
     SB.from('reports').select('*').eq('project_id',projectId).order('published_at',{ascending:false}),
     SB.from('stage_history').select('stage_name,old_status,new_status,created_at,changed_by').eq('project_id',projectId).order('created_at',{ascending:false}).limit(40),
     SB.from('project_cycles').select('id,cycle_no,period_start,period_end,snapshot,archived_at').eq('project_id',projectId).order('cycle_no',{ascending:false}),
@@ -79100,7 +79102,8 @@ window.tLoadProjectWork = async (projectId) => {
     _prevSt.forEach(x=>{ if(x&&String(x.id).indexOf('tmp_')===0) p._stages.push(x); }); }        // не теряем этапы, ждущие подтверждения сервера
   p._cycles = cy.data||[];
   { // защита от гонки: недавние оптимистичные изменения таймеров не перетираем устаревшими данными из БД
-    const fresh=tk.data||[]; const prev=p._tasks||[]; const pby={}; prev.forEach(x=>{ if(x&&x.id!=null) pby[x.id]=x; }); const NM=Date.now();
+    const _la=((cy.data||[]).map(c=>c.archived_at).filter(Boolean).sort((a,b)=>Date.parse(b)-Date.parse(a))[0])||null;   // последнее продление
+    const fresh=(tk.data||[]).filter(t=>!taskPastCycle(t,_la)); const prev=p._tasks||[]; const pby={}; prev.forEach(x=>{ if(x&&x.id!=null) pby[x.id]=x; }); const NM=Date.now();
     p._tasks = fresh.map(fr=>{ const o=pby[fr.id];
       if(o && o._mvTs && (NM-o._mvTs)<10000){ return Object.assign({}, fr, {status:o.status, timer_started:o.timer_started, review_started:o.review_started, time_spent:o.time_spent, review_spent:o.review_spent, completed_at:o.completed_at, _mvTs:o._mvTs}); }
       return fr; });
@@ -79116,42 +79119,51 @@ window.tProjectComplete = async (pid) => { try {
   const {error}=await SB.from('projects').update({status:'done'}).eq('id',pid); if(error)throw error;
   if(typeof cmClose==='function')cmClose(); toast('Проект завершён'); await window.tLoadAll(ME.role);
 } catch(e){ toast('Ошибка: '+(e.message||e)); } };
+/* Задача прошлого периода: закрыта до последнего продления. Она остаётся в базе — на ней держатся KPI, рейтинг и часы, —
+   но на доске и в счётчиках нового периода её нет: её место в «Прошлых периодах». */
+function taskPastCycle(t, lastArch){ return !!(t&&lastArch&&t.status==='done'&&t.completed_at&&Date.parse(t.completed_at)<=Date.parse(lastArch)); }
+window.taskPastCycle=taskPastCycle;
+/* Продление ничего не удаляет: готовые задачи уходят в прошлый период, незавершённые остаются на доске нового. */
 window.tProjectRenew = async (pid, ns, ne, _projName) => { try {
   // 1. снимок текущего цикла + старый период договора + номер следующего цикла
   const [stRes, tkRes, ctRes, cyRes] = await Promise.all([
     SB.from('project_stages').select('id,name,status,idx').eq('project_id',pid).order('idx',{ascending:true}),
-    SB.from('project_tasks').select('title,status,stage_id,assignee_id,time_spent,timer_started,timer_plan_sec,review_spent,review_started,due_date,completed_at').eq('project_id',pid),
+    _taskRows(pid,'id,title,status,stage_id,assignee_id,time_spent,timer_started,timer_plan_sec,review_spent,review_started,due_date,completed_at'),
     SB.from('project_contracts').select('start_date,end_date').eq('project_id',pid).maybeSingle(),
-    SB.from('project_cycles').select('cycle_no').eq('project_id',pid).order('cycle_no',{ascending:false}).limit(1)
+    SB.from('project_cycles').select('cycle_no,archived_at').eq('project_id',pid).order('cycle_no',{ascending:false}).limit(1)
   ]);
-  if(stRes.error)throw stRes.error; if(tkRes.error)throw tkRes.error;
+  [stRes,tkRes,ctRes,cyRes].forEach(r=>{ if(r.error) throw r.error; });   // прочитали не всё — продлевать рано
+  /* проект — первым: по лимиту тарифа база откажет здесь, пока ничего ещё не изменилось */
+  { const {error}=await SB.from('projects').update({status:'active', closed_at:null}).eq('id',pid); if(error) throw error; }
   const stages=(stRes.data||[]);
   const stName={}; stages.forEach(s=>{ stName[s.id]=s.name; });
   const _nowMs=Date.now();
   const _spent=(t)=>(t.time_spent||0)+taskRunSec(t,_nowMs);
   const _rev=(t)=>{ let v=t.review_spent||0; if(t.review_started&&t.status==='review') v+=Math.max(0,Math.round((_nowMs-new Date(t.review_started).getTime())/1000)); return v; };
   /* в снимок кладём id этапа, время утверждения и добираем незакрытые таймеры — иначе они пропадали навсегда */
-  const tasks=(tkRes.data||[]).map(t=>({title:t.title, status:t.status, stage:stName[t.stage_id]||'—', stage_id:t.stage_id||null, assignee_id:t.assignee_id||null, time_spent:_spent(t), review_spent:_rev(t), due_date:t.due_date||null, completed_at:t.completed_at||null}));
+  const _prevArch=(cyRes.data&&cyRes.data[0]&&cyRes.data[0].archived_at)||null;
+  /* граница периода — не раньше последнего закрытия: часы компьютера могут отставать от сервера */
+  const cutAt=new Date(Math.max(_nowMs, ...(tkRes.data||[]).filter(t=>t.status==='done'&&t.completed_at).map(t=>Date.parse(t.completed_at)||0))).toISOString();
+  /* moved — задача переехала в новый период: в общий счёт часов она войдёт там, где её закончат */
+  const tasks=(tkRes.data||[]).filter(t=>!taskPastCycle(t,_prevArch)).map(t=>({id:t.id, moved:t.status!=='done', title:t.title, status:t.status, stage:stName[t.stage_id]||'—', stage_id:t.stage_id||null, assignee_id:t.assignee_id||null, time_spent:_spent(t), review_spent:_rev(t), due_date:t.due_date||null, completed_at:t.completed_at||null}));
   const oldPeriod=(ctRes&&ctRes.data)||{};
   const nextNo=((cyRes&&cyRes.data&&cyRes.data[0]&&cyRes.data[0].cycle_no)||0)+1;
   // 2. архивируем завершённый цикл (со СТАРЫМ периодом договора)
   if(stages.length || tasks.length){
     const snap={ stages: stages.map(s=>({id:s.id,name:s.name,status:s.status,idx:s.idx})), tasks };
-    const {error:ae}=await SB.from('project_cycles').insert({project_id:pid, cycle_no:nextNo, period_start:oldPeriod.start_date||null, period_end:oldPeriod.end_date||null, snapshot:snap, archived_at:new Date().toISOString()});
+    const {error:ae}=await SB.from('project_cycles').insert({project_id:pid, cycle_no:nextNo, period_start:oldPeriod.start_date||null, period_end:oldPeriod.end_date||null, snapshot:snap, archived_at:cutAt});
     if(ae)throw ae;
   }
-  // 3. аннулируем задачи завершённого цикла
-  { const {error:de}=await SB.from('project_tasks').delete().eq('project_id',pid); if(de)throw de; }
+  // 3. готовые задачи снимаем с этапов: этапы начинаются заново, а какой был — записано в снимке
+  { const {error:de}=await SB.from('project_tasks').update({stage_id:null}).eq('project_id',pid).eq('status','done').not('stage_id','is',null); if(de)throw de; }
   // 4. сбрасываем этапы в свежий цикл (первый — в работу, остальные — в очередь)
   if(stages.length){
     const {error:ue1}=await SB.from('project_stages').update({status:'wait'}).eq('project_id',pid); if(ue1)throw ue1;
     const {error:ue2}=await SB.from('project_stages').update({status:'active'}).eq('id',stages[0].id); if(ue2)throw ue2;
   }
-  // 5. новый период договора + проект активен
+  // 5. новый период договора
   const {error:ce}=await SB.from('project_contracts').upsert({project_id:pid, start_date:ns, end_date:ne, updated_at:new Date().toISOString()}, {onConflict:'project_id'}); if(ce)throw ce;
-  const {error:ue}=await SB.from('projects').update({status:'active', closed_at:null}).eq('id',pid);
-  if(ue) throw ue;   // ← критично: если триггер вернёт PROJECT_LIMIT_REACHED_REACTIVATE, ловим здесь
-  if(typeof cmClose==='function')cmClose(); toast('Новый цикл запущен · прошлый в архиве'); await window.tLoadAll(ME.role);
+  if(typeof cmClose==='function')cmClose(); { const left=tasks.filter(t=>t.moved).length; toast(left?'Новый период начат. Незавершённых задач перенесено: '+left:'Новый период начат, прошлый в архиве'); } await window.tLoadAll(ME.role);
 } catch(e){
   const msg = String(e&&e.message||e);
   /* Триггер БД check_project_reactivate_limit: возврат превышает лимит тарифа.
@@ -79901,7 +79913,7 @@ window.tLoadProjectAggregates = async () => {
     .then(v => ({ v }), e => ({ e }));
   const [st,tk,hs,pm,pc]=await Promise.all([
     PG(()=>SB.from('project_stages').select('project_id,status,due_date,due_time').order('id')),
-    PG(()=>SB.from('project_tasks').select('project_id,status,due_date,due_time,assignee_id').not('project_id','is',null).order('id')),   // только задачи проектов
+    PG(()=>SB.from('project_tasks').select('project_id,status,due_date,due_time,assignee_id,completed_at').not('project_id','is',null).order('id')),   // только задачи проектов
     window._sbHist('stage','project_id,changed_by,new_status,created_at'),
     PG(()=>SB.from('project_members').select('project_id,member_id').order('project_id')),
     PG(()=>SB.from('project_contracts').select('project_id,start_date,end_date').order('project_id')) ]);
@@ -79924,7 +79936,7 @@ window.tLoadProjectAggregates = async () => {
       if(!isNaN(d.getTime()) && d.getTime()<NOW){ a.over=true; a.overAll++; if(stage) a.overStages++; else a.overTasks++; }
       if(!a.next||due<a.next) a.next=due; } };
   (st||[]).forEach(r=>{ const a=A(r.project_id); if(r.status==='done')a.done++; else if(r.status==='active')a.active++; else a.wait++; add(r.project_id,r.status,r.due_date,true,r.due_time); });
-  (tk||[]).forEach(r=>{ const a=A(r.project_id); a.tTotal++; if(r.status==='done')a.tDone++; add(r.project_id,r.status,r.due_date,false,r.due_time); if(r.assignee_id){ a.asg[r.assignee_id]=(a.asg[r.assignee_id]||0)+1; } });
+  (tk||[]).forEach(r=>{ if(taskPastCycle(r,_lastArch[r.project_id])) return; const a=A(r.project_id); a.tTotal++; if(r.status==='done')a.tDone++; add(r.project_id,r.status,r.due_date,false,r.due_time); if(r.assignee_id){ a.asg[r.assignee_id]=(a.asg[r.assignee_id]||0)+1; } });
   const wkMs=Date.parse(wk), done7={};
   (hs||[]).forEach(r=>{ if(r.new_status==='done' && Date.parse(r.created_at)>=wkMs) done7[r.project_id]=(done7[r.project_id]||0)+1;
     if(r.changed_by && r.project_id){ const a=A(r.project_id); a.by[r.changed_by]=(a.by[r.changed_by]||0)+1; } });
