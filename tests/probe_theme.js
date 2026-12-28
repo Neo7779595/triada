@@ -10,7 +10,7 @@
      графикам, что пора перерисоваться;
    — бумажные документы (PDF паспорта проекта) перекрашиваются вместе с темой;
    — переключатель не находится: кнопка в шапке кабинета клиента,
-     основателя и на экране входа, «Оформление» в профиле, выбор в листе профиля
+     основателя (на экране входа её нет — так решил владелец), «Оформление» в профиле, выбор в листе профиля
      на телефоне; «как в системе» не следует за настройкой устройства;
    — где-то в кабинете остался текст, нечитаемый на светлом (ниже 4,5:1 по WCAG,
      для крупного — 3:1), или тёмный «остров» от тёмной темы: разделы, вкладки
@@ -212,12 +212,12 @@ const URL = 'http://127.0.0.1:8897/index.html';
   const sw = await ctx.newPage(); sw.on('pageerror', e => errs.push(String(e).slice(0, 160)));
   await sw.goto(URL + '?theme=dark', { waitUntil: 'load' });
   const B0 = await sw.evaluate(() => [...document.querySelectorAll('[data-th-btn]')].map(b => ({ in: (b.closest('#app,#app-ag,#app-cl,#page-login') || {}).id, p: b.getAttribute('aria-pressed'), l: b.getAttribute('aria-label') })));
-  ok('кнопка темы есть в шапке кабинета клиента, основателя и на экране входа; у агентства — в окне «Настройки» (probe_agglass)', ['app', 'app-cl', 'page-login'].every(id => B0.some(b => b.in === id)) && await sw.evaluate(() => !!document.querySelector('#app-ag .topbar2 #ag-th-btn[aria-label^="Настройки"]')), B0);
+  ok('кнопка темы есть в шапке кабинета клиента и основателя, на экране входа её нет; у агентства — в окне «Настройки» (probe_agglass)', ['app', 'app-cl'].every(id => B0.some(b => b.in === id)) && !B0.some(b => b.in === 'page-login') && await sw.evaluate(() => !!document.querySelector('#app-ag .topbar2 #ag-th-btn[aria-label^="Настройки"]')), B0);
   ok('кнопка — переключатель «Светлая тема»: подпись постоянная, на тёмной не нажат', B0.every(b => b.p === 'false' && b.l === 'Светлая тема'), B0);
-  await sw.click('#page-login [data-th-btn]'); await sw.waitForTimeout(150);
+  await sw.evaluate(() => document.querySelector('#app-cl [data-th-btn]').click()); await sw.waitForTimeout(150);
   const B1 = await sw.evaluate(() => ({ th: thGet(), st: localStorage.getItem('dt-theme'), sb: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
     btn: [...document.querySelectorAll('[data-th-btn]')].map(b => b.getAttribute('aria-pressed') + '|' + b.getAttribute('aria-label') + '|' + b.title) }));
-  ok('нажатие на экране входа — светлая, выбор запомнен, все кнопки нажаты, подсказка «Включить тёмную тему»', B1.th === 'light' && B1.st === 'light' && B1.btn.every(x => x === 'true|Светлая тема|Включить тёмную тему'), B1);
+  ok('нажатие в кабинете клиента — светлая, выбор запомнен, все кнопки нажаты, подсказка «Включить тёмную тему»', B1.th === 'light' && B1.st === 'light' && B1.btn.every(x => x === 'true|Светлая тема|Включить тёмную тему'), B1);
   ok('на светлой строка состояния iPhone — тёмным текстом (default), на тёмной — black-translucent', B1.sb === 'default' && (await sw.evaluate(() => { thToggle(); return document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content + '|' + thGet(); })) === 'black-translucent|dark');
   /* «как в системе» — следует за устройством и меняется вместе с ним */
   /* событие смены системной темы приходит с задержкой (до ~0,4 с под нагрузкой) — ждём состояние, а не время */
@@ -263,11 +263,11 @@ const URL = 'http://127.0.0.1:8897/index.html';
   await sw.click('#m-prof [data-th-opt="dark"]'); await sw.waitForTimeout(200);
   ok('выбор «Тёмная» на телефоне — тёмная', (await sw.evaluate(() => thGet())) === 'dark');
   await sw.close();
-  /* экран входа на телефоне: кнопка темы не лежит на карточке */
+  /* экран входа на телефоне: кнопки темы нет, места под неё не осталось, карточка целиком в ширину экрана */
   const lp = await ctx.newPage(); await lp.setViewportSize({ width: 390, height: 844 }); await lp.goto(URL, { waitUntil: 'load' }); await lp.waitForTimeout(400);
-  const LO = await lp.evaluate(() => { const a = document.querySelector('#page-login .th-btn-fl').getBoundingClientRect(), c = document.querySelector('.login-card').getBoundingClientRect();
-    return { btnBottom: Math.round(a.bottom), cardTop: Math.round(c.top) }; });
-  ok('вход на телефоне: кнопка темы над карточкой, а не на ней', LO.btnBottom <= LO.cardTop, LO);
+  const LO = await lp.evaluate(() => { const c = document.querySelector('.login-card').getBoundingClientRect();
+    return { btn: document.querySelectorAll('#page-login [data-th-btn]').length, l: Math.round(c.left), r: Math.round(c.right), t: Math.round(c.top), over: document.documentElement.scrollWidth - innerWidth }; });
+  ok('вход на телефоне: без кнопки темы, карточка в экране', LO.btn === 0 && LO.l >= 0 && LO.r <= 390 && LO.t >= 0 && LO.over <= 0, LO);
   await lp.close();
 
   ok('ошибок страницы нет', errs.length === 0, errs);
