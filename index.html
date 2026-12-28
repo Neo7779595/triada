@@ -35,6 +35,9 @@
   /* ключ 'dt-theme' и цвета строки браузера — те же, что TH_KEY/TH_META в блоке
      «Тема оформления»: менять в двух местах */
   var p='dark', q=null, t;
+  /* внутри Telegram, пока человек не выбрал сам, — «Стекло». Признак тот же, что у tgxBridge */
+  try{ if((window.TelegramWebviewProxy&&window.TelegramWebviewProxy.postEvent)||(window.external&&'notify' in window.external)||(window.parent!==window&&(location.ancestorOrigins?Array.from(location.ancestorOrigins).pop():new URL(document.referrer||'about:blank').origin)==='https://web.telegram.org')) p='glass'; }catch(_e){}
+  window.TH_DEF=p;
   try{ var v=localStorage.getItem('dt-theme'); if(v==='light'||v==='dark'||v==='auto'||v==='glass') p=v; }catch(_e){}
   try{
     q=/[?&]theme=(light|dark|auto|glass)(?:&|$)/.exec(location.search);
@@ -21322,9 +21325,9 @@ void 0;
    'themechange' на document и перерисовывается. */
 const TH_KEY='dt-theme', TH_META={dark:'#0A0B0D',light:'#F5F4F0'};   // те же, что в скрипте в <head>: менять в двух местах
 const _thMQ=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
-/* выбор человека: light, dark, glass («Стекло») или auto («как в системе»); по умолчанию — тёмная */
+/* выбор человека: light, dark, glass («Стекло») или auto («как в системе»); по умолчанию — тёмная, внутри Telegram — «Стекло» (TH_DEF, скрипт в <head>) */
 let _thP=null;   /* выбор на этот заход — если хранилище запрещено */
-function thPref(){ try{ const v=localStorage.getItem(TH_KEY); if(v==='light'||v==='dark'||v==='auto'||v==='glass') return v; }catch(_){} return _thP||'dark'; }
+function thPref(){ try{ const v=localStorage.getItem(TH_KEY); if(v==='light'||v==='dark'||v==='auto'||v==='glass') return v; }catch(_){} return _thP||window.TH_DEF||'dark'; }
 function thSkin(){ return document.documentElement.getAttribute('data-skin')==='glass'?'glass':''; }
 function thResolve(p){ return p==='auto'?((_thMQ&&_thMQ.matches)?'light':'dark'):(p==='light'?'light':'dark'); }
 function thGet(){ return document.documentElement.getAttribute('data-theme')==='light'?'light':'dark'; }
