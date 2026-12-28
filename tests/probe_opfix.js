@@ -43,7 +43,7 @@ async function open(b, opts) {
 
   console.log('[С] счётчик задач');
   const bar = await page.evaluate(() => Array.from(document.querySelectorAll('.op-ind .op-sbar i')).map(i => { const r = i.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
-  ok('под числом — полоска статусов цветами: 33 · 13 · 7 · 13 px, каждый отрезок 4 px высотой', JSON.stringify(bar) === '[[33,4],[13,4],[7,4],[13,4]]', bar);
+  ok('под числом — полоска статусов цветами: 43 · 17 · 9 px (сделанных в полоске нет), каждый отрезок 4 px высотой', JSON.stringify(bar) === '[[43,4],[17,4],[9,4]]', bar);
 
   console.log('[Б] перенос — сразу, не дожидаясь базы');
   const fast = await page.evaluate(async () => { let go; window.__placeWait = new Promise(z => { go = z; }); const p = opMove('t3', 'c2', null);
