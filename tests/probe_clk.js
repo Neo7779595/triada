@@ -229,26 +229,27 @@ const SNAP = () => {
   ok('сегодня отмечено ровно одно', A.сегодня.length === 1 && +A.сегодня[0] === D.да, A.сегодня);
   /* Плотность — то, ради чего календарь и нужен. Три дела в один день должны
      быть видны как «густо», а просрочка — как «красное». */
-  const плюс3 = await page.evaluate(() => new Date(new Date().getTime() + 3 * 86400000).getDate());
-  const минус2 = await page.evaluate(() => new Date(new Date().getTime() - 2 * 86400000).getDate());
-  const g3 = A.нагрузка.filter(x => x.d === плюс3)[0];
+  /* День «через k» в конце и в начале месяца — уже соседний месяц: листаем календарь туда и обратно. */
+  const месяцДня = k => page.evaluate(k => { const n = new Date(), x = new Date(n.getTime() + k * 86400000);
+    return [(x.getFullYear() - n.getFullYear()) * 12 + x.getMonth() - n.getMonth(), x.getDate()]; }, k);
+  const вДне = async (k, S = A) => { const [m, d] = await месяцДня(k); if (!m) return S.нагрузка.filter(x => x.d === d)[0];
+    await act(m => clk3Mon(m), m); const s = await snap(); await act(m => clk3Mon(m), -m); return s.нагрузка.filter(x => x.d === d)[0]; };
+  const плюс3 = (await месяцДня(3))[1];
+  const g3 = await вДне(3);
   ok('день с тремя делами помечен как плотный', g3 && g3.k === '2' && g3.точки === 3, g3);
   ok('и в подсказке сказано, сколько именно', g3 && /3 дела/.test(g3.t || ''), g3);
-  const gm = A.нагрузка.filter(x => x.d === минус2)[0];
+  const gm = await вДне(-2);
   ok('день с просрочкой помечен красным', gm && gm.k === '3' && gm.красных >= 1, gm);
   ok('и подсказка про просрочку не молчит', gm && /просрочено/.test(gm.t || ''), gm);
   /* Решение владельца (декабрь 2026): в календаре все видимые задачи, не только назначенные лично —
      чужая задача попадает, с подписью ответственного. Закрытый этап и чужая бронь — по-прежнему нет. */
-  const плюс1 = await page.evaluate(() => new Date(new Date().getTime() + 86400000).getDate());
-  const плюс2 = await page.evaluate(() => new Date(new Date().getTime() + 2 * 86400000).getDate());
-  const g1 = A.нагрузка.filter(x => x.d === плюс1)[0];
+  const g1 = await вДне(1);
   ok('чужая задача теперь в календаре (все видимые задачи) — вместе с бронью в этом дне две точки',
     g1 && g1.точки === 2, g1);
   ok('и закрытый этап тоже не попал',
-    !A.нагрузка.some(x => x.d === плюс2), A.нагрузка.map(x => x.d));
-  const плюс5 = await page.evaluate(() => new Date(new Date().getTime() + 5 * 86400000).getDate());
+    !(await вДне(2)), A.нагрузка.map(x => x.d));
   ok('чужая бронь в мой календарь не попала',
-    !A.нагрузка.some(x => x.d === плюс5), A.нагрузка.map(x => x.d));
+    !(await вДне(5)), A.нагрузка.map(x => x.d));
   /* Бронь на три дня занимает три дня: иначе в календаре занят только первый,
      а человек не свободен ни в один из них. */
   const тр = await page.evaluate(() => [20, 21, 22].map(n => new Date(new Date().getTime() + n * 86400000).getDate()));
@@ -284,6 +285,7 @@ const SNAP = () => {
   const iso3 = await page.evaluate(() => { const x = new Date(); x.setDate(x.getDate() + 3);
     return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); });
   await act(i => clk3Day(i), iso3);
+  { const [m] = await месяцДня(3); if (m) await act(m => clk3Mon(m), m); }
   const F = await snap();
   ok('день выбран и подсвечен', F.выбран.length === 1 && +F.выбран[0] === плюс3, F.выбран);
   ok('справа — расписание этого дня', F.строки.length === 3, F.строки.map(r => r.n));
@@ -400,7 +402,7 @@ const SNAP = () => {
     K.строки.some(r => /Съёмка меню/.test(r.n || '')), K.строки.map(r => r.n));
   ok('закрытый этап не показан', !K.строки.some(r => /Закрытый/.test(r.n || '')), K.строки.map(r => r.n));
   ok('просрочка видна в календаре красным',
-    K.нагрузка.some(x => x.k === '3'), K.нагрузка);
+    ((await вДне(-3, K)) || {}).k === '3', K.нагрузка);
   const K2 = await page.evaluate(() => {
     document.querySelectorAll('#clk3-next .clk3-r')[0].click();
     return { cl: window.__cl };

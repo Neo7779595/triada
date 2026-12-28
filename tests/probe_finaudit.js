@@ -155,7 +155,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       { id: '2', op_date: td, kind: 'expense',    amount: 4000000,  account_id: 'W', project_id: 'a' },
       { id: '3', op_date: td, kind: 'income',     amount: 5000000,  account_id: 'W', project_id: 'b' },
       { id: '4', op_date: td, kind: 'refund_out', amount: 5000000,  account_id: 'W', project_id: 'b' }];
-    const f = finFactMath(PROJECTS, ops, { from: td.slice(0, 8) + '01', to: td.slice(0, 8) + '28', today: td });
+    const f = finFactMath(PROJECTS, ops, { from: td.slice(0, 8) + '01', to: td.slice(0, 8) + z(new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate()), today: td });
     return { inPct: f.cover.inPct, outPct: f.cover.outPct,
       beta: (f.rows.filter(r => r.name === 'Бета')[0] || {}).got };
   });

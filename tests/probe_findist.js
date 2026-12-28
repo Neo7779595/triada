@@ -115,7 +115,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
       { id: 't', op_date: td, kind: 'transfer', amount: 2000000, account_id: 'W', account_to: 'R' }]);
     const d = finDistNow();
     const r = finReserveMath(window.FINX.accounts, window.FINX.ops, window.FINS,
-      { from: td.slice(0, 8) + '01', to: td.slice(0, 8) + '28', today: td });
+      { from: td.slice(0, 8) + '01', to: td.slice(0, 8) + z(new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate()), today: td });
     const box = document.createElement('div'); box.innerHTML = finStepDist();
     const карточка = [...box.querySelectorAll('.fdi-c')]
       .filter(c => /Резерв/.test((c.querySelector('.l') || {}).textContent || ''))[0];
