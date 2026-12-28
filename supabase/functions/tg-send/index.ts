@@ -204,7 +204,7 @@ serve(async (req) => {
       jr = await r.json(); ok = !!jr.ok;
     }
     if (!ok) errText = jr.description || "telegram error";
-  } catch (e) { errText = String(e); }
+  } catch (_e) { errText = "network error"; }            // сам текст ошибки наружу не отдаём: в нём адрес запроса
 
   await sb.from("telegram_outbox").insert({
     project_id, agency_id: proj.agency_id, chat_id: proj.tg_chat_id,
