@@ -8,6 +8,8 @@ import { seenOnly } from "./seen.mjs";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleRemind, parseNc } from "./remind.mjs";
+import { handleWeek, parseCw } from "./week.mjs";
+import { weekLoad } from "../_shared/week.mjs";
 import { fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
 import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
 import { DOT, card, section, spaced } from "../_shared/fmt.mjs";
@@ -554,7 +556,7 @@ function screenData(prof: any, fromId: number|string) {
       const { data, error } = await sb.rpc("_kitten_brief_data", { p_user: prof.id, p_kind: kind, p_who: kind === "plan" ? "me" : "team", p_people: [], p_show: ["over", "today", "prio", "stale"], p_now: new Date().toISOString() });
       if (error) throw new Error("brief " + error.message); return data;
     },
-    money: async () => { const g = await finBotGate(prof, String(fromId)); return g.ok ? { g: await ownerMoney(sb, ag, today), why: "" } : { g: null, why: g.reason === "error" ? "" : g.reason }; },
+    money: async () => { const g = await finBotGate(prof, String(fromId)); if (g.ok) { const d = await ownerMoney(sb, ag, today); return { g: d, why: d ? "" : "empty" }; } return { g: null, why: g.reason === "error" ? "" : g.reason }; },
     day: async () => {
       const [{ data: a }, gate] = await Promise.all([sb.from("agencies").select("id,name").eq("id", ag).maybeSingle(), finBotGate(prof, String(fromId))]);
       const [base, m] = await Promise.all([ownerLoad(sb, a || { id: ag, name: "" }, today), gate.ok ? ownerMoney(sb, ag, today) : null]);
@@ -804,6 +806,16 @@ const NC = {
   send: async (pid: string, data: Record<string, unknown>) => { try { const r = await fetch(SB_URL + "/functions/v1/tg-send", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ project_id: pid, event_type: "client_remind", data }) }); return await r.json(); } catch (_e) { return { ok: false, error: "нет связи" }; } },
 };
 
+/* «Итоги недели — клиенту»: внешний мир для week.mjs */
+const CW = {
+  tg: RV.tg, today: NC.today, actor: NC.actor,
+  project: async (id: string) => (await sb.from("projects").select("id,name,agency_id,tg_chat_id,cl_hidden").eq("id", id).maybeSingle()).data,
+  week: (p: any, day: string) => weekLoad(sb, p, day),
+  mark: async (id: string, key: string) => { const { data } = await sb.from("deadline_reminders").upsert({ entity_type: "client_week", entity_id: id, milestone: "week", due_key: key }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); return !!(data && data.length); },
+  unmark: async (id: string, key: string) => { await sb.from("deadline_reminders").delete().eq("entity_type", "client_week").eq("entity_id", id).eq("due_key", key); },
+  send: async (pid: string, data: Record<string, unknown>) => { try { const r = await fetch(SB_URL + "/functions/v1/tg-send", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ project_id: pid, event_type: "client_week", data }) }); return await r.json(); } catch (_e) { return { ok: false, error: "нет связи" }; } },
+};
+
 // ─── Свободный чат с памятью ───
 async function handleAIChat(chat: any, fromId: number|string, prof: any, question: string, prefix: string = "") {
   const tgId = String(fromId);
@@ -872,6 +884,7 @@ serve(async (req) => {
         return new Response("ok");
       }
       if (parseNc(data)) { if (trusted) await handleRemind(cq, NC); return new Response("ok"); }
+      if (parseCw(data)) { if (trusted) await handleWeek(cq, CW); return new Response("ok"); }
       const mn = parseMn(data);
       if (mn) {
         if (cq.message?.chat?.type !== "private") return new Response("ok");                                // в группе — ни задач, ни денег

@@ -56,6 +56,7 @@ export function clientPlace(event, data, proj) {
     case "stage_start": return go("stages", "Посмотреть этап", { t: "stages", st: id(d.stage_id) });
     case "stage_done": return go("stages", "Посмотреть ход проекта", { t: "stages", st: id(d.stage_id) });
     case "deadline_soon": case "deadline_overdue": return go("stages", "Посмотреть сроки", { t: "stages", st: id(d.stage_id) });
+    case "client_week": return { text: "Открыть проект", to: { p, t: "overview" } };
     case "project_done": return { text: "Открыть итоги проекта", to: { p, t: "overview" } };
     case "brief_ready": return go("passport", "Заполнить бриф", { t: "brief", br: key(d.brief_id) });
     case "content_ready": return go("content", "Посмотреть и согласовать", { t: "content", sh: key(d.sheet_id) });

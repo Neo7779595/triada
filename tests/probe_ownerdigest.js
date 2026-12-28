@@ -63,8 +63,8 @@ const ID = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'), FN = p
     SB.from = t => t === 'profiles' ? { update: v => ({ eq: () => ({ select: async () => { up.push(v.tg_settings); return no ? { data: [], error: null } : { data: [{ id: me.id }], error: null }; } }) }) } : from(t);
     box.innerHTML = pmOwnHTML(me, true); const s = [...box.querySelectorAll('.tgl')], st = () => s.map(x => +x.classList.contains('on')).join(''); const a = st(); s[0].click(); await new Promise(r => setTimeout(r, 60)); const c = st(); no = true; s[1].click(); await new Promise(r => setTimeout(r, 60)); const d = st(); SB.from = from;
     const none = pmOwnHTML(Object.assign({}, me, { role: 'member', is_director: false }), true), dir = pmOwnHTML(Object.assign({}, me, { role: 'member', is_director: true, tg_settings: null }), true).match(/tgl on/g); box.remove(); return { a, c, d, up, none, dir }; });
-  ok('владельцу включено сразу; выключил — сохранилось, прочие настройки целы', D.a === '11' && D.c === '01' && JSON.stringify(D.up[0]) === '{"new_task":false,"owner_morning":false}', D);
-  ok('не сохранилось — выключатель вернулся; сотруднику раздела нет, директору — выключено', D.d === '01' && D.none === '' && D.dir === null, D);
+  ok('владельцу включено сразу; выключил — сохранилось, прочие настройки целы', D.a === '111111' && D.c === '011111' && JSON.stringify(D.up[0]) === '{"new_task":false,"owner_morning":false}', D);
+  ok('не сохранилось — выключатель вернулся; сотруднику раздела нет, директору — выключено', D.d === '011111' && D.none === '' && D.dir === null, D);
   ok('ошибок страницы нет', !errs.length, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); await b.close(); process.exit(fail ? 1 : 0);
 })();

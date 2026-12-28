@@ -42,6 +42,9 @@
   `tg-cron`: утро в 09:00, тревоги с 10 до 20, не больше трёх в день. База не меняется: повторы держит `deadline_reminders`
   (`owner_morning`, `owner_alert`, `client_remind`), выключатели — `profiles.tg_settings`. Деньги — `finDigest` из `tg-webhook`, и только тому, у кого
   подтверждены «Деньги в Telegram»: поменяли расчёт в кабинете — кроме `tg-webhook` разверните и `tg-cron`.
+  Там же сводки (`tg-cron/digest.mjs`, `probe_tgdigest`): «Контент на завтра» 18:00, «Итог дня» 19:00, по пятницам «Неделя для клиентов» 17:00 и «Итог недели»
+  20:00; ключи `owner_content`, `owner_evening`, `owner_clients`, `owner_week`. Клиенту бот сам не пишет: текст (`_shared/week.mjs`) уходит по кнопке
+  руководителя (`tg-webhook/week.mjs` → `tg-send`, `client_week`, только служба).
   «Напомнить клиенту» — `tg-webhook/remind.mjs` → `tg-send` (`client_remind`, только служба). Порядок: кабинет → `tg-send` → `tg-webhook` → `tg-cron`.
 
 - **Кнопки под уведомлениями**: название и место — в одной карте `_shared/open.mjs` (проверяет `probe_tgbuttons`), кабинет понимает те же поля

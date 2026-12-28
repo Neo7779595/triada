@@ -141,9 +141,11 @@ export async function ownerLoad(sb, ag, today) {
   return { today, agency: ag.name, agency_id: ag.id, projects, stages: stages.map(pnm), contracts: Object.values(last).map(pnm), tasks: t1.concat(t2), silent,
     bookings: bookings.filter((b) => b.status !== "cancelled" && b.status !== "canceled"), people: Object.fromEntries(people.map((p) => [p.id, p.full_name])) };
 }
-export async function ownerMoney(sb, agId, today) {
+/* все данные «Финансов» агентства; счетов нет — null */
+export async function finData(sb, agId) {
   /* порядок — как у бота (finBotLoad) */
   const T = (t, by) => all(() => { let q = sb.from(t).select("*").eq("agency_id", agId); if (by) q = q.order(by); return q.order("id"); }), [accounts, ops, plans, months, envelopes, st, projects] = await Promise.all([T("fin_accounts", "sort"), T("fin_ops", "op_date"), T("fin_plans", "day_of_month"), T("fin_months", "period"), T("fin_envelopes", "sort"),
     sb.from("fin_settings").select("*").eq("agency_id", agId).limit(1), all(() => sb.from("projects").select("id,name,status,mrr").eq("agency_id", agId).order("id"))]);
-  return accounts.length ? finDigest({ accounts, ops, plans, months, envelopes, owners: [], projects, settings: (st.data || [])[0] || {} }, { today }) : null;
+  return accounts.length ? { accounts, ops, plans, months, envelopes, owners: [], projects, settings: (st.data || [])[0] || {} } : null;
 }
+export async function ownerMoney(sb, agId, today) { const d = await finData(sb, agId); return d ? finDigest(d, { today }) : null; }

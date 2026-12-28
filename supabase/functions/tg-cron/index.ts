@@ -10,6 +10,9 @@ import { groupBtn, mainApp, teamPlace, withBtn } from "../_shared/open.mjs";
 import { card, quote, spaced, title } from "../_shared/fmt.mjs";
 import { accessOf } from "../tg-webhook/access.mjs";
 import { alerts, HOUR_FROM, HOUR_MORNING, HOUR_TO, MAX_ALERTS, morning, ownerLoad, ownerMoney, wants } from "./owner.mjs";
+import { clients, content, digestLoad, dueDigests, evening, week } from "./digest.mjs";
+import { finData } from "./owner.mjs";
+import { weekLoad } from "../_shared/week.mjs";
 import { fmtMoney } from "../tg-pay/money.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -316,6 +319,42 @@ async function processOwners(): Promise<number> {
   return n;
 }
 
+/* Сводки дня и недели (digest.mjs): тем же людям и с теми же правами, что «Утро». Каждая — раз в день: отметка в
+   deadline_reminders. Не ушло из-за связи — отметку снимаем; пустую сводку не шлём. */
+async function processDigests(): Promise<number> {
+  const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), keys = dueDigests(now.getUTCHours(), today); if (!keys.length) return 0;
+  const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
+  let n = 0;
+  for (const key of keys) {
+    const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key)); if (!to.length) continue;
+    const { data: ags } = await sb.from("agencies").select("id,name,status,modules").in("id", [...new Set(to.map((p: any) => p.agency_id))]);
+    const { data: trust } = key === "owner_week" ? await sb.from("bot_fin_trust").select("profile_id,tg_user_id").in("profile_id", to.map((p: any) => p.id)) : { data: [] };
+    for (const ag of (ags || []).filter((a: any) => a.status === "active" || a.status === "trial")) {
+      try {
+        const x: any = key === "owner_clients" ? await clientsLoad(ag, today) : await digestLoad(sb, ag, today, key === "owner_content" ? "content" : ""); let fin: any = undefined;
+        for (const p of to.filter((p: any) => p.agency_id === ag.id)) {
+          const sees = key === "owner_week" && ag.modules?.finance === true && accessOf(p).isFin && (trust || []).some((t: any) => t.profile_id === p.id && String(t.tg_user_id) === String(p.tg_user_id));
+          if (sees && fin === undefined) fin = await finData(sb, ag.id);
+          const m = key === "owner_clients" ? clients(x) : key === "owner_content" ? content(x) : key === "owner_evening" ? evening(x) : week({ ...x, fin: sees ? fin : null }); if (!m) continue;
+          const { data: row } = await sb.from("deadline_reminders").upsert({ entity_type: key, entity_id: p.id, milestone: "day", due_key: today }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id");
+          if (!row || !row.length) continue;                                                                     // сегодня уже писали
+          const r = await tgSend(String(p.tg_user_id), m.text, null, m.kb);
+          if (!r.ok && r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row[0].id);
+          await sb.from("telegram_outbox").insert({ project_id: null, agency_id: ag.id, chat_id: String(p.tg_user_id), event_type: key.replace("_", ":"), payload: { profile_id: p.id }, status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
+          if (r.ok) n++;
+        }
+      } catch (e) { console.error("digest", key, ag.id, String((e as any)?.message || e).slice(0, 200)); }
+    }
+  }
+  return n;
+}
+/* проекты с группой клиента, которым есть что рассказать за неделю */
+async function clientsLoad(ag: any, today: string) {
+  const { data, error } = await sb.from("projects").select("id,name,cl_hidden,tg_settings").eq("agency_id", ag.id).eq("status", "active").not("tg_chat_id", "is", null).order("name").limit(200); if (error) throw new Error(error.message);
+  const list: any[] = []; for (const p of (data || []).filter((p: any) => (p.tg_settings || {}).client_week !== false)) { const d = await weekLoad(sb, p, today); if (d.done.length + d.next.length + d.wait.length) list.push({ id: p.id, project: p.name || "Проект", done: d.done.length, next: d.next.length, wait: d.wait.length }); }
+  return { agency: ag.name, list };
+}
+
 /* секрет cron сравниваем за постоянное время — по хешам одинаковой длины (как в tg-planner) */
 async function sameSecret(a: string, b: string): Promise<boolean> {
   const enc = new TextEncoder();
@@ -340,6 +379,7 @@ serve(async (req) => {
 
   let owners = 0;
   try { owners = await processOwners(); } catch (e) { console.error("owners", e); }
+  try { owners += await processDigests(); } catch (e) { console.error("digests", e); }
 
   const now = new Date(Date.now() + 5 * 3600 * 1000);
   const dow = now.getUTCDay() === 0 ? 7 : now.getUTCDay();
