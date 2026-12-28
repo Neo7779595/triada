@@ -36,6 +36,13 @@
 `TG_BOT_TOKEN`, `CRON_SECRET`, `PUBLISH_KEY` (не короче 24 знаков), `GROQ_API_KEY` и др.
 Проверка: `tests/probe_fnkeys.js`.
 
+## Смена ключа бота
+
+Новый ключ (@BotFather → API Token → Revoke) → Supabase → Edge Functions → Secrets: `TG_BOT_TOKEN` и, если есть, `TELEGRAM_BOT_TOKEN` — оба, это один бот.
+Больше ничего: `tg-planner` раз в 5 минут сверяет отпечаток ключа и сам задаёт вебхук заново (`_shared/relink.mjs`, `probe_tgrelink`).
+Состояние — поле `link` в его ответе (`net._http_response`) и строка `[bot-link]` в журнале: `ok`, `relinked:…`, `bad_key` (ключ не подошёл), `second_key_old` (второй забыли).
+Другой адрес вебхука бот тоже вернёт на `tg-client`; нужен откат на `tg-webhook` — сначала верните прежнюю `tg-planner`.
+
 ## Порядок выката
 
 - **«Утро владельца» и «Тревоги»**: `tg-cron/owner.mjs` (что и кому — чистые функции, `probe_ownerdigest`), расписание — прежний ежечасный запуск

@@ -14,6 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { briefFns, runAll } from "./card.mjs";
 import { quietNow, tkHour } from "../_shared/notify.mjs";
+import { marks, relink } from "../_shared/relink.mjs";
 
 const TG_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN") || "";
 const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
@@ -64,6 +65,21 @@ async function banner(agencyId: string | null): Promise<string | null> {
   return banners.get(agencyId) ?? null;
 }
 
+/* Бот на связи? Сменили ключ — подключаем его заново сами (_shared/relink.mjs). Сбой здесь сводкам не мешает. */
+async function link(): Promise<string> {
+  try {
+    const state = await relink({
+      token: TG_BOT_TOKEN, second: Deno.env.get("TELEGRAM_BOT_TOKEN") || "", self: SB_URL + "/functions/v1/tg-client", now: () => Date.now(), ...marks(sb),
+      tg: async (method: string, body: unknown) => {
+        const r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+        return await r.json();
+      },
+    });
+    if (state !== "ok") console.log("[bot-link] " + state);
+    return state;
+  } catch (_) { console.error("[bot-link] network error"); return "no_answer"; }   // текст ошибки не печатаем: в адресе — ключ
+}
+
 async function unclaim(c: Record<string, string>) {
   const { error } = await sb.from("deadline_reminders").delete()
     .eq("entity_type", c.entity_type).eq("entity_id", c.entity_id).eq("milestone", c.milestone).eq("due_key", c.due_key);
@@ -79,6 +95,7 @@ Deno.serve(async (req) => {
   if (!CRON_SECRET || !(await same(req.headers.get("x-cron-secret") || "", CRON_SECRET))) return new Response("forbidden", { status: 403 });
   if (!TG_BOT_TOKEN) return J({ ok: false, error: "no bot token" }, 500);
 
+  const linked = await link();
   try {
     const total = await runAll({
       now: () => Date.now(),
@@ -98,9 +115,9 @@ Deno.serve(async (req) => {
       },
       send, banner, unclaim, log,
     }, { batch: BATCH, budgetMs: BUDGET_MS });
-    return J({ ok: true, ...total });
+    return J({ ok: true, link: linked, ...total });
   } catch (e) {
     console.error("planner run", String(e).slice(0, 300));
-    return J({ ok: false, error: "run failed" }, 500);
+    return J({ ok: false, link: linked, error: "run failed" }, 500);
   }
 });
