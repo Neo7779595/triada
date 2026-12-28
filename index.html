@@ -58777,7 +58777,10 @@ function _tWindow(){
   return {t0,t1,prevT0:t0-days*86400000,prevT1:t0,days};
 }
 /* проходим историю по предмету: пары active→done = циклы; откаты = возвраты (вешаем на исполнителя последнего done) */
-function _tWalk(rows, idKey, isStage){
+/* who: предмет → кто его делал (исполнитель задачи, ответственный за этап). Закрытие и возврат — его, а не того, кто
+   передвинул карточку: принимает работу обычно менеджер. Исполнитель не указан — остаётся тот, кто двигал. */
+function _tWalk(rows, idKey, isStage, who){
+  const doer=h=>(who&&who[h[idKey]])||null;
   const rank={wait:0,hold:0,active:1,review:2,done:3};
   const byItem={};
   (rows||[]).forEach(r=>{ const k=r[idKey]; if(k==null) return; (byItem[k]=byItem[k]||[]).push(r); });
@@ -58790,10 +58793,10 @@ function _tWalk(rows, idKey, isStage){
       const f=rank[h.old_status], to=rank[h.new_status];
       if(h.new_status==='active'){ activeStart=ms; lastActiveMs=ms; }
       if(h.new_status==='done'){
-        closes.push({ by:h.changed_by, ms, durMs:activeStart!=null?Math.max(ms-activeStart,0):null, projectId:h.project_id||null, name:h.stage_name||null, id, isStage:!!isStage, first:!seen[id] });
+        closes.push({ by:doer(h)||h.changed_by, ms, durMs:activeStart!=null?Math.max(ms-activeStart,0):null, projectId:h.project_id||null, name:h.stage_name||null, id, isStage:!!isStage, first:!seen[id] });
         seen[id]=true; lastDoneBy=h.changed_by; activeStart=null;
       }
-      if(!h.__bulkReset && h.old_status!=null && h.old_status!==h.new_status && f!=null && to!=null && to<f) returns.push({ against:lastDoneBy||h.changed_by, ms, sinceActiveMs:(lastActiveMs!=null?Math.max(ms-lastActiveMs,0):null) });
+      if(!h.__bulkReset && h.old_status!=null && h.old_status!==h.new_status && f!=null && to!=null && to<f) returns.push({ against:doer(h)||lastDoneBy||h.changed_by, ms, sinceActiveMs:(lastActiveMs!=null?Math.max(ms-lastActiveMs,0):null) });
     });
   }
   return {closes,returns};
@@ -58826,7 +58829,7 @@ function computeTeamMetrics(){
   const diffOf=id=> (raw&&raw.taskDiff&&id!=null)?raw.taskDiff[id]:null;
   const projOf=id=> (raw&&raw.taskProj&&id!=null)?raw.taskProj[id]:null;
   if(raw){
-    const sh=_tWalk(raw.hist,'stage_id',true), th=_tWalk(raw.taskHist,'task_id',false);
+    const sh=_tWalk(raw.hist,'stage_id',true,raw.stageWho), th=_tWalk(raw.taskHist,'task_id',false,raw.taskWho);
     const closes=sh.closes.concat(th.closes), returns=sh.returns.concat(th.returns);
     // карта: когда предмет последний раз становился active (для оценки «быстрого реджекта»)
     closes.forEach(c=>{
@@ -80250,7 +80253,7 @@ window.tLoadTeam = async (force) => {
     window._sbHist('stage','stage_id,project_id,stage_name,changed_by,old_status,new_status,created_at').then(d=>({data:d})),
     window._sbHist('task','task_id,project_id,changed_by,old_status,new_status,created_at').then(d=>({data:d})).catch(()=>({data:[],error:1})),
     SB.from('projects').select('id,status,name'),
-    window._sbPageAll(() => SB.from('project_stages').select('id,project_id,due_date,due_time').order('id')).then(d=>({data:d})),
+    window._sbPageAll(() => SB.from('project_stages').select('id,project_id,due_date,due_time,assignee_id').order('id')).then(d=>({data:d})),
     window._sbPageAll(() => SB.from('time_logs').select('member_id,project_id,seconds,started_at,kind').gte('started_at',iso365).order('started_at')).then(d=>({data:d})),
     SB.from('project_members').select('project_id,member_id')
   ]);
@@ -80287,13 +80290,15 @@ window.tLoadTeam = async (force) => {
   const taskDue = {}, taskDueT = {}; tasks.forEach(t=>{ if(t.id!=null){ taskDue[t.id]=t.due_date||null; taskDueT[t.id]=t.due_time||null; } });
   const taskDiff = {}; tasks.forEach(t=>{ if(t.id!=null && t.difficulty) taskDiff[t.id]=t.difficulty; });   // сложность по задаче (для взвешивания выработки)
   const taskProj = {}; tasks.forEach(t=>{ if(t.id!=null) taskProj[t.id]=t.project_id; });                   // проект задачи (для эталона скорости)
+  const taskWho = {}; tasks.forEach(t=>{ if(t.id!=null && t.assignee_id) taskWho[t.id]=t.assignee_id; });     // кто делал — тому и закрытие, и возврат
+  const stageWho = {}; ((sgr&&sgr.data)||[]).forEach(x=>{ if(x.id!=null && x.assignee_id) stageWho[x.id]=x.assignee_id; });
   /* продление договора переводит все этапы проекта в wait одним пакетом — это
      не возвраты людей, и вешать их на лидерборд нельзя. Детектор общий с
      «Циклами» и «Сводкой»: журнал один, ответ обязан быть один. */
   cycMarkRenewals(hist);
   const stageIds = {}; hist.forEach(h=>{ if(h.stage_id!=null) stageIds[h.stage_id]=h.project_id; });
   const stageDue = {}, stageDueT = {}; ((sgr&&sgr.data)||[]).forEach(x=>{ if(x.id!=null && _okTm(x.project_id) && x.due_date){ stageDue[x.id]=x.due_date; stageDueT[x.id]=x.due_time||null; } });   // дедлайны этапов — для «надёжности» по этапам
-  window._teamRaw = { tasks, hist, taskHist, taskDue, taskDueT, taskDiff, taskProj, stageProj:stageIds, stageDue, stageDueT, loadedAt: now };
+  window._teamRaw = { tasks, hist, taskHist, taskDue, taskDueT, taskDiff, taskProj, stageProj:stageIds, stageDue, stageDueT, taskWho, stageWho, loadedAt: now };
   const ms30 = now - 30*86400000;
   const stat = {};
   const S = id => stat[id] || (stat[id] = { assigned:0,done:0,open:0,wait:0,active:0,review:0,overdue:0, uniq30:0,redo30:0,sUniq30:0,tUniq30:0, rework:0,last:null, worksec:0,workcnt:0, ag:0 });
