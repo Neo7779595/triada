@@ -30551,8 +30551,8 @@ async function tgoOpenAg(go){ const id=go.task||go.op, idx=go.p?PROJECTS.findInd
     const p=PROJECTS[idx]; openProject(idx); pdTab('kanban'); if(p._tasks===undefined&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
     if((p._tasks||[]).some(t=>String(t.id)===String(id))) pkMatOpen(id); else dlGoto(go.p,'task',id);
     return; }
-  if(id){                                                                          /* окно задачи — в Планёрке: в нём всё сразу, и решение по проверке тоже. Нет её там — на доске проекта */
-    if(agCanView('planner')){ if(_agCurModule()!=='planner') agNav('planner'); if(!OP.loaded) await opLoad(); opPaint(); if(OP.tasks.some(t=>String(t.id)===String(id))){ opOpen(id); return; } }
+  if(id){                                                                          /* сама карточка на доске Планёрки: по центру и подсвечена, окно правки — только по нажатию. Нет её там — на доске проекта */
+    if(agCanView('planner')){ if(_agCurModule()!=='planner') agNav('planner'); if(!OP.loaded) await opLoad(); opPaint(); if(await opShowCard(id)) return; }
     if(idx>=0) dlGoto(go.p,'task',id); else toast(OP.loaded?'Этой задачи нет в Планёрке: её закрыли давно, удалили или она вам не видна':(OP.err||'Планёрка ещё не загрузилась — откройте задачу ещё раз'));
     return; }
   if(!go.p) return;
@@ -62770,7 +62770,7 @@ function opCardHTML(t){
     +(due?'<span class="op-cc'+(k==='over'?' over':k==='today'?' today':'')+'">'+OP_IC_CAL+escH(due)+rep+'</span>':rep)
     +(run?'<span class="op-cc run"><i aria-hidden="true"></i><span class="run" data-run="'+_attr(t.timer_started)+'" data-base="'+(Number(t.time_spent)||0)+'" data-plan="'+(Number(t.timer_plan_sec)||TASK_SEG_CAP_SEC)+'" data-pre="" data-fmt="hm">'+opDurHM(Math.max(1,s0),true)+'</span></span>':'')
     +pri+opCardWhoHTML(t);
-  return '<article class="op-card'+(k==='over'?' over-d':'')+(stale?' stale':'')+(t.status==='done'?' isdone':'')+'" data-tid="'+_attr(t.id)+'" data-flip="c:'+_attr(t.id)+'" draggable="'+(OP.csAdd!==String(t.id))+'" tabindex="0"'
+  return '<article class="op-card'+(k==='over'?' over-d':'')+(stale?' stale':'')+(t.status==='done'?' isdone':'')+(OP.hl===String(t.id)?' dl-hl':'')+'" data-tid="'+_attr(t.id)+'" data-flip="c:'+_attr(t.id)+'" draggable="'+(OP.csAdd!==String(t.id))+'" tabindex="0"'
     +' ondragstart="opDragStart(event,\''+j+'\')" ondragend="opDragEnd(event)" onclick="opOpen(\''+j+'\')" onkeydown="opCardKey(event,\''+j+'\')"'
     +' aria-label="'+_attr((t.title||'Без названия')+' — '+kind+'. Перенести: Alt и стрелки')+'">'
     +'<div class="op-cb"><div class="op-ck'+(ag?' ag':'')+'">'+opSrcAvHTML(t)+'<span>'+escH(kind)+'</span>'
@@ -62886,6 +62886,16 @@ async function opQuickOpen(){ if(opQuickBusy||!plAllowed()) return; opQuickBusy=
     opNewTask(); }
   finally{ opQuickBusy=false; } }                         /* окно задачи — блок «окно задачи и быстрый ввод» ниже */
 function opOpen(id){ opTwOpen(id); }
+/* Показать карточку: доска без фильтров, на телефоне — её колонка; карточка по центру и три секунды подсвечена. Доску за это время могут
+   перерисовать — подсветку и место возвращаем. Коснулись экрана, колеса или клавиш — больше не мешаем. false — карточки на доске нет */
+async function opShowCard(id){ const t=opTaskById(id), col=t&&opCol(t.board_column_id); if(!t||!col) return false; OP.hl=String(id);
+  if(opHidden(t)) OP.oldOpen[String(col.id)]=true; Object.assign(OP,OP_FILTERS); OP.view='board'; if(mbPhone()) mbCol(col.id); else opPaint();
+  const sel='#content-ag .op-card[data-tid="'+CSS.escape(String(id))+'"]', c=await tgoWait(()=>document.querySelector(sel),1500); if(!c){ OP.hl=''; return false; }
+  const till=Date.now()+3000, ev=['pointerdown','wheel','keydown']; let off=false, el=null; const stop=()=>{ off=true; }; ev.forEach(n=>document.addEventListener(n,stop,{capture:true,passive:true}));
+  const seen=e=>{ const r=e.getBoundingClientRect(), l=e.closest('.op-lane-b').getBoundingClientRect(), y=(r.top+r.bottom)/2, x=(r.left+r.right)/2; return y>Math.max(l.top,0)&&y<Math.min(l.bottom,innerHeight)&&x>0&&x<innerWidth; };
+  (function hl(){ const e=document.querySelector(sel), on=!off&&Date.now()<till&&OP.hl===String(id); if(!on&&OP.hl===String(id)) OP.hl=''; if(e){ e.classList.toggle('dl-hl',on); if(on&&(e!==el||!seen(e))){ if(!el) e.focus({preventScroll:true}); el=e; if(!seen(e)) e.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); } }
+    if(on) setTimeout(hl,90); else ev.forEach(n=>document.removeEventListener(n,stop,true)); })();
+  return true; }
 /* Солнышко: нажали — задача в «Моём дне», ещё раз — ушла. Смотрим только на сегодняшний план: запись со вчера раньше
    считалась «уже в плане», и первое нажатие молча стирало её — казалось, что кнопка не работает.
    На экране — сразу, база догоняет; нажатия одной задачи идут по очереди, отказ возвращает как было в базе. */
