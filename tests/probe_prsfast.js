@@ -152,6 +152,17 @@ const N = 8;
     await new Promise(r => setTimeout(r, 200)); return d.page - f; });
   ok('инерция, пришедшая пачкой после занятого потока, — один слайд', stall === 1, stall);
 
+  console.log('\n[FS] полный экран — слайд на месте с первого кадра');
+  const FS = await page.evaluate(async () => {
+    const d = PRS_VIEW.deck, st = d.el.querySelector('.prs-stage'), slot = d.el.querySelector('.prs-slide'), raf = () => new Promise(r => requestAnimationFrame(r)), app = document.getElementById('app-cl'), o = {};
+    const fill = () => { const c = slot.querySelector('canvas'), W = st.clientWidth - 24, H = st.clientHeight - 24; return c ? Math.max(c.getBoundingClientRect().width / W, c.getBoundingClientRect().height / H) : 0; };
+    const go = async () => { const w0 = st.clientWidth, seen = []; let n = 0, black = 0; const t0 = performance.now(); d.full(); for (let i = 0; i < 240; i++) { await raf(); if (st.clientWidth !== w0) { n++; const f = fill(); if (n > 1) seen.push(f); if (!slot.querySelector('canvas')) black++; } if (n > 40) break; }
+      await new Promise(r => setTimeout(r, 900)); const c = slot.querySelector('canvas'); return { кадров: n, меньше: Math.min(...seen).toFixed(3), больше: Math.max(...seen).toFixed(3), пусто: black, чёткий: Math.abs(c.width / c.getBoundingClientRect().width - devicePixelRatio) < .02, стр: d.el.dataset.page }; };
+    o.вход = await go(); o.fs = document.fullscreenElement === d.el; o.кабинет = app.classList.contains('cl-fs'); o.выход = await go(); o.обычный = !document.fullscreenElement; return o; });
+  const good = x => x.кадров > 5 && +x.меньше > .97 && +x.больше < 1.01 && !x.пусто && x.чёткий;
+  ok('вход: слайд сразу во всю область, без пустого и маленького кадра, следом — чёткий', FS.fs && good(FS.вход), FS);
+  ok('выход — так же; кабинет под слайдом не перестраивается', FS.обычный && good(FS.выход) && !FS.кабинет, FS);
+
   console.log('\n[F] закрыли — всё отдано');
   const F = await page.evaluate(() => { const d = PRS_VIEW.deck; if (!d.cache) return { запас: -1, живых: -1 }; const boxes = [...d.cache.values()].map(c => c.box); prsDeckDrop(d);
     return { запас: d.cache.size, живых: boxes.filter(b => b.querySelector('canvas').width > 0).length }; });
