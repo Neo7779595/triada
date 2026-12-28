@@ -53711,6 +53711,10 @@ function finFree(accounts,ops,plans,opt){
   const to=opt.to||finPlus(today,30);
   const m=finMath(accounts,ops,{asOf:today});
   const board=finPlanBoard(plans,ops,{from:today,to:to});
+  /* Просроченный неоплаченный платёж никуда не делся: его отдадут, значит он уходит сегодня. Раньше на следующий день после
+     срока он выпадал, и «свободно» росло на его сумму. Просроченные поступления не добавляем — на них не рассчитываем. */
+  const late=(opt.late||[]).filter(i=>i.flow==='out'&&i.left>0&&i.date<today);
+  if(late.length){ board.items=late.concat(board.items); board.openOut+=late.reduce((a,i)=>a+i.left,0); }
   const due=board.items.filter(i=>i.left>0);
   /* Оборотные меняет не всякая операция: расход с резервного счёта их не
      трогает, а перевод между двумя рабочими счетами не меняет ничего. */
@@ -53727,7 +53731,7 @@ function finFree(accounts,ops,plans,opt){
   const fut=(ops||[]).filter(o=>o&&!o.voided_at&&String(o.op_date||'')>today&&String(o.op_date||'')<=to)
     .map(o=>({ date:String(o.op_date).slice(0,10), delta:workDelta(o), key:'op:'+o.id,
       label:((FIN_KINDS[o.kind]||{}).l||'операция') })).filter(e=>e.delta!==0);
-  const ev=due.map(i=>({ date:i.date, delta:(i.flow==='out'?-1:1)*i.left, label:i.title,
+  const ev=due.map(i=>({ date:i.date<today?today:i.date, delta:(i.flow==='out'?-1:1)*i.left, label:i.title,
     key:'plan:'+i.planId+'|'+i.period })).concat(fut);
   const r=finRunway(m.working,ev);
   /* Второе число — на случай, если не заплатит никто: столько можно тратить
@@ -54482,7 +54486,7 @@ function _finPlans(){
   if(!s) return _FP();
   return (_FP()||[]).filter(p=>p&&p.project_id!=null&&s.has(p.project_id));
 }
-function finFreeNow(){ const X=_FX(); return finFree(X.accounts,X.ops,_FP(),{today:finToday(),to:finPlus(finToday(),30)}); }
+function finFreeNow(){ const X=_FX(), t=finToday(); return finFree(X.accounts,X.ops,_FP(),{today:t,to:finPlus(t,30),late:fn2Late(_FP(),null,t)}); }
 const _FDM=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 function _finDay(s){ const a=String(s).slice(0,10).split('-'); return (+a[2])+' '+(_FDM[(+a[1])-1]||''); }
 
@@ -56724,11 +56728,20 @@ function fn2Runway(working, avg){
   if(!(working>0)) return { months:0, none:true };
   return { months: Math.round(10*working/avg)/10, none:false };
 }
+/* Просроченные расходы: неоплаченное с хвостом FN2_TAIL и не раньше месяца, с которого правило действует, разовые — по своей дате.
+   Тот же отбор, что «просрочен» в «Регулярных платежах» (fnvPlanList). ops — операции после fn2Alloc; null — разнести здесь. */
+function fn2Late(plans, ops, t){
+  const W = fn2Win(_finMonthOff(0), t), y = finPlus(t,-1), live = (plans||[]).filter(p => p && !p.archived_at && p.flow==='out'); if(!live.length) return [];
+  const o = ops || fn2Alloc(plans, _FX().ops, W).ops;
+  return finPlanBoard(live.filter(p => p.every!=='once'), o, { from:W.from, to:y }).items.filter(i => i.date>=_fn2Born(i.plan||{}, W.floor))
+    .concat(...live.filter(p => p.every==='once' && p.due_date && String(p.due_date).slice(0,10)<t).map(p => { const d = String(p.due_date).slice(0,10); return finPlanBoard([p], o, { from:d, to:d }).items; }))
+    .filter(i => i.left>0).sort((a,b) => String(a.date).localeCompare(String(b.date)));
+}
 /* «Свободно» и кассовый разрыв — прежний finFree, но по операциям, где оплаты без
    отметки уже закрыли свои планы: иначе он ждал бы деньги, которые уже пришли. */
 function fn2Free(){
   const X = _FX(), t = finToday(), plans = _FP(), A = fn2Alloc(plans, X.ops, fn2Win(_finMonthOff(0), t));
-  const f = finFree(X.accounts, A.ops, plans, { today:t, to:finPlus(t,30) }); f.ops2 = A.ops; return f;
+  const f = finFree(X.accounts, A.ops, plans, { today:t, to:finPlus(t,30), late:fn2Late(plans, A.ops, t) }); f.ops2 = A.ops; return f;
 }
 /* ——— Время команды: зарплата по часам таймера ————————————————————
    Согласовано с владельцем (2026-12-13): ставок не заводим — раскладываем то, что
@@ -57680,7 +57693,7 @@ function fnvDash(c){
   const soon = _fn2Today(() => '<div class="fnv-card fnv-soon"><div class="fnv-ch"><span class="fnv-ttl">Ближайшие 30 дней</span>'
     +'<span class="fnv-n '+((F.inSum-F.outSum)<0?'neg':'pos')+'">'+((F.inSum-F.outSum)<0?'':'+')+fnvMln(F.inSum-F.outSum)+'</span></div>'
     +(up.length ? up.map(i => '<div class="fnv-soon-r"><span class="fnv-sd fnv-n">'+escH(_finDay(i.date))+'</span>'
-        +fnvC2('<span class="fnv-sn">'+escH(finPlanName(i))+'</span>', fnvS(i.status==='part' ? 'остаток по плану' : (i.plan && i.plan.every && i.plan.every!=='once' ? 'регулярный' : 'разовый')))
+        +fnvC2('<span class="fnv-sn">'+escH(finPlanName(i))+'</span>', fnvS(i.date<finToday() ? 'просрочен' : i.status==='part' ? 'остаток по плану' : (i.plan && i.plan.every && i.plan.every!=='once' ? 'регулярный' : 'разовый')))
         +'<span class="fnv-n fnv-sa '+(i.flow==='out'?'neg':'pos')+'">'+(i.flow==='out'?'−':'+')+fnvMln(i.left||i.amount)+'</span></div>').join('')
       : '<div class="fn2-dl">Плановых платежей на 30 дней нет.</div>')
     +'<button class="fn2-a fnv-link fnv-more2" onclick="fn2Upcoming()">Все 30 дней →</button></div>');
