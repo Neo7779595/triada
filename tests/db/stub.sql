@@ -766,6 +766,12 @@ end $$;
 
 -- Учётные записи Supabase Auth — в объёме, нужном входу из Telegram (миграция 20261225020000_tg_login).
 create table if not exists auth.users (id uuid primary key, email text, encrypted_password text, banned_until timestamptz);
+-- Открытые сессии: увольнение их сбрасывает (миграция 20261229090000_archived_no_access).
+create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade);
+-- Хранилище файлов брифов — как в боевой базе до 20261229100000: открыто всем.
+insert into storage.buckets (id, name, public) values ('brief-files', 'brief-files', true) on conflict (id) do nothing;
+create policy brief_files_read on storage.objects for select using (bucket_id = 'brief-files');
+create policy brief_files_insert on storage.objects for insert with check (bucket_id = 'brief-files');
 
 -- ─── Реклама: кабинеты, факты по дням, загрузки — как в боевой базе, сверено 2026-12-26 ───
 -- Правила вместе с их ошибками: ad_accounts_scope без «as restrictive», клиент читает сырые факты.
