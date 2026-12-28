@@ -15,7 +15,7 @@ const NOUN_T = "(?:задач[а-я]*|поручени[а-я]*|дел[оа])", N
 export function wantsCreate(text) {
   const t = low(text).trim(); if (t.length < 6 || t.length > 1500 || /^(как|почему|зачем|где|кто|когда|сколько|какие|какая|что)(?![а-я])/.test(t)) return null;
   let m;
-  if ((m = new RegExp(HEAD + VERB + "[\\s,]+(?:мне\\s+|пожалуйста,?\\s+|еще\\s+|одну\\s+|новую\\s+|новое\\s+|срочную\\s+|важную\\s+|срочно\\s+){0,3}(?:(?:в|на)\\s+(расписани[а-я]*|календар[а-я]*)|(" + NOUN_T + ")" + R + "|(" + NOUN_B + ")" + R + ")").exec(t)))
+  if ((m = new RegExp(HEAD + VERB + "[\\s,]+(?:мне\\s+|пожалуйста,?\\s+|еще\\s+|одну\\s+|новую\\s+|новое\\s+|срочную\\s+|важную\\s+|срочно\\s+|сложную\\s+|легкую\\s+|простую\\s+|среднюю\\s+){0,3}(?:(?:в|на)\\s+(расписани[а-я]*|календар[а-я]*)|(" + NOUN_T + ")" + R + "|(" + NOUN_B + ")" + R + ")").exec(t)))
     return { kind: m[2] ? "task" : "booking", at: m[2] ? m[0].length : m[3] ? m[0].length - m[3].length : m[0].length };
   if ((m = new RegExp(HEAD + "поруч(?:и|ите|ить)" + R).exec(t))) return { kind: "task", at: m[0].length };
   if ((m = new RegExp(HEAD + "заброн(?:ируй|ируйте|ировать)" + R).exec(t))) return { kind: "booking", at: m[0].length };
@@ -107,7 +107,7 @@ export function pick(text, kind, C) {
   const links = linksOf(src); if (links.length) o.links = links; for (const m of src.matchAll(LINK)) cutOut(m.index, m.index + m[0].length);
   const orig = (a, b) => src.slice(a, b).trim();
   /* подписанные части — до конца фразы или до следующей подписи */
-  const STOP = "(?=\\s*(?:[,.;\\n]\\s*)?(?:" + WHO + "|" + REV + "|описани[а-я]*|подзадач[а-я]*|срок|дедлайн|локаци[а-я]*|место|адрес|проект[а-я]*|приоритет|названи[а-я]*)" + R + "|\\n|$)";
+  const STOP = "(?=\\s*(?:[,.;\\n]\\s*)?(?:" + WHO + "|" + REV + "|описани[а-я]*|подзадач[а-я]*|срок|дедлайн|локаци[а-я]*|место|адрес|проект[а-я]*|приоритет|сложность|направлени[а-я]*|названи[а-я]*)" + R + "|\\n|$)";
   const label = (names, key, map = (x) => x) => { const m = new RegExp(L + "(?:" + names + ")\\s*[:—-]?\\s+([\\s\\S]+?)" + STOP).exec(rest()); if (m) { const a = m.index + m[0].length - m[1].length, v = map(orig(a, m.index + m[0].length).replace(/^[\s:—,-]+|[\s,.;]+$/g, "")); if (v && v.length) { o[key] = v; cutOut(m.index, m.index + m[0].length); } } };
   label("описание|описанием|подробности|комментарий", "desc"); label("подзадачи|подзадачами", "subs", (x) => x.split(/[,;\n]+|\s+и\s+(?=[а-яё]+(?:ть|ти)\s)/i).map((y) => y.trim()).filter(Boolean).slice(0, 30));
   label("название|названием|назови|назвать", "title"); if (kind === "booking") label("локация|локацией|место|адрес|место проведения", "loc");
@@ -129,6 +129,10 @@ export function pick(text, kind, C) {
   else { const len = kind === "booking" ? lenIn(rest()) : null; if (len) { o.len = len.v; cutOut(len.from, len.to); } const d = dateIn(rest(), C.today); if (d) { o.date = d.v; cutOut(d.from, d.to); } if (grab(new RegExp(L + "без\\s+времени" + R), () => { o.time = ""; })) { /* без часа */ } else { const h = timeIn(rest()); if (h) { o.time = h.v; if (h.end) { if (kind === "booking") { const mi = (x) => +x.slice(0, 2) * 60 + +x.slice(3); o.len = mi(h.end) - mi(h.v); } else o.time = h.end; } cutOut(h.from, h.to); } }
     if (kind === "booking") grab(new RegExp(L + "(?:на\\s+)?(?:весь|целый)\\s+день" + R), () => { o.all = true; }); }
   if (kind === "task") { grab(new RegExp(L + "(?:очень\\s+)?срочн[а-я]*\\s+и\\s+важн[а-я]*" + R), () => { o.pri = "urgent_important"; }) || grab(new RegExp(L + "(?:приоритет\\s*[:—-]?\\s*)?(?:очень\\s+)?срочн(?:о|ая|ую|ое|ый)" + R), () => { o.pri = "urgent_important"; }) || grab(new RegExp(L + "(?:приоритет\\s*[:—-]?\\s*(?:высок[а-я]*|важн[а-я]*)|(?:это\\s+)?(?:очень\\s+)?важн(?:о|ая задача|ую задачу))" + R), () => { o.pri = "important"; }); }
+  if (kind === "task") { const lv = (x) => /^(?:легк|прост|низк)/.test(x) ? "easy" : /^средн/.test(x) ? "medium" : "hard"; grab(new RegExp(L + "сложность[а-я]*\\s*[:—-]?\\s*(легк[а-я]*|прост[а-я]*|низк[а-я]*|средн[а-я]*|сложн[а-я]*|высок[а-я]*)" + R), (m) => { o.diff = lv(m[1]); }) || grab(new RegExp(L + "(?:это\\s+)?(легкая|простая|средняя|сложная)\\s+задача" + R), (m) => { o.diff = lv(m[1]); });
+    /* направление дел агентства — только из списка */
+    const m = new RegExp(L + "(?:по\\s+|в\\s+)?направлени[а-я]*\\s*[:—-]?\\s*[«\"]?((?:[а-яa-z0-9-]+[»\"]?\\s*){1,3})").exec(rest()); if (m) { const G = wordsOf(m[1]), from = m.index + m[0].length - m[1].length; let hit = null, k = G.length; for (; k > 0 && !hit; k--) { const said = G.slice(0, k).map((x) => keyOf(x.w)).join(" "); hit = (C.dirs || []).find((d) => low(d.name).split(/[^а-яa-z0-9]+/).filter(Boolean).map(keyOf).join(" ") === said); if (hit) break; }
+      if (hit) { o.dir = String(hit.id); cutOut(m.index, from + G[k - 1].to); } else if (G.length) { o.warn.push("Направления «" + orig(from, from + G[0].to) + "» нет — выберите из списка"); cutOut(m.index, from + G[0].to); } } }
   return { o, rest, cutOut, people, src, like };
 }
 
@@ -142,11 +146,12 @@ export function titleOf(src, rest, prep = false) {
   s = s.replace(/^(?:это|там|чтобы|чтоб|нужно|надо)\s+/i, ""); if (so) s = s.replace(/^([а-яё]+[аия])(?:л|ла|ло|ли)(?![а-яё])/i, "$1ть");   // «чтобы … сделал» → «сделать»
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
-const KEYS = ["title", "desc", "subs", "loc", "proj", "projAsk", "who", "whoAsk", "rv", "rvAsk", "date", "time", "len", "all", "pri", "links"];
+const KEYS = ["title", "desc", "subs", "loc", "proj", "projAsk", "who", "whoAsk", "rv", "rvAsk", "date", "time", "len", "all", "pri", "diff", "dir", "links"];
 /* ——— новая фраза → черновик ——— */
 export function draftOf(text, C, w = wantsCreate(text) || { kind: "task", at: 0 }) {
-  const src = String(text || "").slice(w.at), kind = w.kind, d = { kind, title: "", desc: "", subs: [], proj: "", who: [], rv: "", date: "", time: "", pri: "", links: [], files: [], warn: [] };
+  const src = String(text || "").slice(w.at), kind = w.kind, d = { kind, title: "", desc: "", subs: [], proj: "", who: [], rv: "", date: "", time: "", pri: "", diff: "", dir: "", links: [], files: [], warn: [] };
   const P = pick(src, kind, C), o = P.o; KEYS.forEach((k) => { if (o[k] !== undefined) d[k] = o[k]; }); d.warn = o.warn;
+  const front = low(String(text).slice(0, w.at)); if (kind === "task" && !d.diff) d.diff = /(?:легкую|простую)/.test(front) ? "easy" : /среднюю/.test(front) ? "medium" : /сложную/.test(front) ? "hard" : "";
   if (/срочн[а-я]*/.test(low(String(text).slice(0, w.at))) && kind === "task" && !d.pri) d.pri = "urgent_important";
   let r = P.rest();
   if (kind === "booking") { d.len = o.len || 60; d.bk = "other"; for (const [k, re, nm] of KIND) { const m = new RegExp(L + "(?:" + re + ")" + R).exec(r); if (m) { d.bk = k; d.noun = nm; P.cutOut(m.index, m.index + m[0].length); r = P.rest(); break; } } const c = /(?:в|на)\s+(?:расписани|календар)[а-я]*/.exec(r); if (c) { P.cutOut(c.index, c.index + c[0].length); r = P.rest(); } const v = new RegExp(L + VERB + R).exec(r); if (v && !w.at) { P.cutOut(v.index, v.index + v[0].length); r = P.rest(); } }
