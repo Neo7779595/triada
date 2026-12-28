@@ -80,6 +80,17 @@ async function link(): Promise<string> {
   } catch (_) { console.error("[bot-link] network error"); return "no_answer"; }   // текст ошибки не печатаем: в адресе — ключ
 }
 
+/* сообщения коллег, которые не ушли сразу (вкладку закрыли, связь моргнула): минуту даём кабинету, потом досылаем сами */
+async function resend(): Promise<number> {
+  try {
+    const t = Date.now(), at = (m: number) => new Date(t - m * 60_000).toISOString();
+    await sb.from("staff_messages").update({ tg_state: "failed" }).eq("tg_state", "sending").lt("created_at", at(15));   // застряло посреди отправки: могло и дойти, второй раз не шлём
+    const { data } = await sb.from("staff_messages").select("id,to_id").eq("tg_state", "new").lt("created_at", at(1)).gt("created_at", at(24 * 60)).order("created_at").limit(20);
+    const R = await Promise.all((data || []).map((m: any) => fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ profile_id: m.to_id, event_type: "message", data: { id: m.id } }), signal: AbortSignal.timeout(20_000) }).then((r) => r.ok, () => false)));
+    return R.filter(Boolean).length;
+  } catch (_) { return 0; }                                                 // таблицы ещё нет или сбой — сводкам не мешает
+}
+
 async function unclaim(c: Record<string, string>) {
   const { error } = await sb.from("deadline_reminders").delete()
     .eq("entity_type", c.entity_type).eq("entity_id", c.entity_id).eq("milestone", c.milestone).eq("due_key", c.due_key);
@@ -95,7 +106,7 @@ Deno.serve(async (req) => {
   if (!CRON_SECRET || !(await same(req.headers.get("x-cron-secret") || "", CRON_SECRET))) return new Response("forbidden", { status: 403 });
   if (!TG_BOT_TOKEN) return J({ ok: false, error: "no bot token" }, 500);
 
-  const linked = await link();
+  const linked = await link(), late = await resend();
   try {
     const total = await runAll({
       now: () => Date.now(),
@@ -115,7 +126,7 @@ Deno.serve(async (req) => {
       },
       send, banner, unclaim, log,
     }, { batch: BATCH, budgetMs: BUDGET_MS });
-    return J({ ok: true, link: linked, ...total });
+    return J({ ok: true, link: linked, ...(late ? { late } : {}), ...total });
   } catch (e) {
     console.error("planner run", String(e).slice(0, 300));
     return J({ ok: false, link: linked, error: "run failed" }, 500);

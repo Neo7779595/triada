@@ -33,6 +33,24 @@ export function staffPlace(event, data, t) {
 }
 const BOOK = { shoot: "Открыть съёмку", meeting: "Открыть встречу", call: "Открыть звонок", montage: "Открыть монтаж", task: "Открыть работу" };
 export const bookingPlace = (kind, b) => ({ text: BOOK[kind] || "Открыть в расписании", to: put({ section: "schedule", b: id(b) }) });
+/* сообщение коллеги: карточка, с которой его отправили. place — из базы (dm_place): {k, id, p, sh, …}. Нет карточки — кнопки нет */
+export function messagePlace(pl) {
+  const k = pl && pl.k, i = id(pl?.id), p = id(pl?.p); if (!k) return null;
+  switch (k) {
+    case "task": return i ? { text: "Открыть задачу", to: p ? { p, task: i } : { op: i } } : null;
+    case "stage": return p && i ? { text: "Открыть этап", to: { p, t: "stages", st: i } } : null;
+    case "project": return p ? { text: "Открыть проект", to: { p } } : null;
+    case "report": return p && i ? { text: "Открыть отчёт", to: { p, t: "reports", r: i } } : null;
+    case "sheet": return p ? { text: "Открыть контент-план", to: put({ p, t: "content", sh: key(pl.sh) }) } : null;
+    case "brief": return p ? { text: "Открыть бриф", to: { p, t: "brief" } } : null;
+    case "board": return p ? { text: "Открыть доску", to: { p, t: "board" } } : null;
+    case "doc": return p ? { text: "Открыть документы", to: { p, t: "docs" } } : null;
+    case "booking": return i ? { text: "Открыть в расписании", to: { section: "schedule", b: i } } : null;
+    case "tool": return i ? { text: "Открыть инструменты", to: { section: "tools", x: i } } : null;
+    case "kb": return i ? { text: "Открыть базу знаний", to: { section: "kb", x: i } } : null;
+    default: return null;
+  }
+}
 /* утренняя сводка Планёрки и сводки Нусайбы */
 export function plannerPlace(d) {
   const b = d && d.kind === "brief" ? d.data || {} : null;

@@ -12,6 +12,7 @@ import { handleWeek, parseCw } from "./week.mjs";
 import { weekLoad } from "../_shared/week.mjs";
 import { readyScreen } from "./answer.mjs";
 import { heardHint, listen, sure } from "./ears.mjs";
+import { COLS as DM_COLS, answerTo, parseDm, pressed as pressedDm, reply as replyDm } from "../_shared/dm.mjs";
 import { heard, parseDr, pressedDr, short, whoOf } from "./create.mjs";
 import { labeled, linksOf, wantsCreate } from "./say.mjs";
 import { allRows, byIds } from "../_shared/many.mjs";
@@ -817,6 +818,25 @@ const RV: RvDeps = {
   platformUrl: "https://detroyd.com",
 };
 
+/* сообщения коллег: внешний мир для _shared/dm.mjs. Кто нажал и ответил — только из Telegram */
+const dmDeps = (cqId = "") => ({
+  me: async (tg: string) => tg ? (await sb.from("profiles").select("id,full_name,agency_id,role").eq("tg_user_id", tg).is("archived_at", null).maybeSingle()).data : null,
+  person: async (id: string) => (await sb.from("profiles").select("id,full_name,archived_at").eq("id", id).maybeSingle()).data,
+  get: async (id: string) => (await sb.from("staff_messages").select(DM_COLS).eq("id", id).maybeSingle()).data,
+  find: async (to: string, n: number) => ((await sb.from("staff_messages").select(DM_COLS).eq("to_id", to).or("tg_msg_id.eq." + Number(n) + ",tg_ask_id.eq." + Number(n)).order("created_at", { ascending: false }).limit(1)).data || [])[0] || null,
+  ack: async (id: string, to: string) => { const at = new Date().toISOString(), { data } = await sb.from("staff_messages").update({ ack_at: at, read_at: at }).eq("id", id).eq("to_id", to).is("ack_at", null).select(DM_COLS); return (data && data[0]) || null; },
+  ask: async (id: string, n: number) => { await sb.from("staff_messages").update({ tg_ask_id: n }).eq("id", id); },
+  seen: async (id: string) => { await sb.from("staff_messages").update({ read_at: new Date().toISOString() }).eq("id", id).is("read_at", null); },
+  add: async (row: any) => { const { data, error } = await sb.from("staff_messages").insert(row).select("id"); if (error && error.code !== "23505") throw new Error(error.message); return data?.[0]?.id || null; },
+  send: async (id: string, to: string) => { const r = await fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ profile_id: to, event_type: "message", data: { id } }) }); return await r.json().catch(() => null); },
+  say: async (chat: number|string, text: string) => { await RV.tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML" }); },
+  toast: async (text: string) => { if (cqId) await RV.tg("answerCallbackQuery", { callback_query_id: cqId, ...(text ? { text } : {}) }); }, tg: RV.tg,
+});
+/* сбой переписки не должен отдать ответ коллеге ассистенту: говорим и останавливаемся */
+async function dmReply(msg: any, text: string, hit: any): Promise<void> {
+  try { await replyDm(msg, hit, text, dmDeps()); } catch (e) { console.error("[dm]", String((e as any)?.message || e).slice(0, 160)); await tgSend(msg.chat.id, esc("Ответ не ушёл, попробуйте ещё раз.")); }
+}
+
 /* «Напомнить клиенту»: внешний мир для remind.mjs */
 const NC = {
   tg: RV.tg, today: () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10),
@@ -983,6 +1003,7 @@ serve(async (req) => {
         try { await pressedDr(D, { ...dr, src: "cb:" + cq.id }); } catch (e) { console.error("[draft]", String((e as any)?.message || e).slice(0, 200)); await D.toast("Не получилось, попробуйте ещё раз"); }
         D.done(); return new Response("ok");
       }
+      if (parseDm(data)) { try { if (trusted && cq.message?.chat?.type === "private") await pressedDm(cq, dmDeps(cq.id)); } catch (e) { console.error("[dm]", String((e as any)?.message || e).slice(0, 160)); } return new Response("ok"); }
       fetch(TG_API + "/answerCallbackQuery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ callback_query_id: cq.id, text: rvp ? rvAckText(rvp.op) : (data === "tts" ? "Озвучиваю" : "") }) }).catch(() => {});
       if (rvp) {
         if (trusted) await handleReviewCallback(cq, RV);
@@ -1049,7 +1070,10 @@ serve(async (req) => {
       if (await linkByIntent(chat, fromId)) return new Response("ok");
     }
 
+    /* ответили на сообщение коллеги — это ему, раньше черновиков и ассистента */
+    const dmHit = trusted && msg?.reply_to_message && chat?.type === "private" ? await answerTo(msg, dmDeps()).catch(() => null) : null;
     const voice = msg?.voice || msg?.audio;
+    if (dmHit && !voice) { await dmReply(msg, String(msg.text || msg.caption || ""), dmHit); return new Response("ok"); }
     if (voice && fromId && chat.type === "private") {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
@@ -1059,6 +1083,7 @@ serve(async (req) => {
       const rvW = trusted ? await reviewWaiting(chat.id, RV) : null;   // ждём комментарий «что поправить» — голос и есть он
       const { text: q, maybe } = await transcribeVoice(voice.file_id, voice.mime_type || "audio/ogg", voiceHint(prof));
       if (!q) { await tgSend(chat.id, "<b>" + esc(maybe ? "Не расслышал" : "Голосовое не распознано") + "</b>\n" + esc(maybe ? "Послышалось: «" + maybe.slice(0, 200) + "». Повторите чуть медленнее или напишите текстом, наугад ничего не делаю." : "Повторите чётче или напишите текстом."), true); return new Response("ok"); }
+      if (dmHit) { await dmReply(msg, q, dmHit); return new Response("ok"); }
       if (rvW && await handleReviewReply(chat.id, fromId, q, rvW, RV)) return new Response("ok");
       /* «создай задачу …» голосом и правки к открытому черновику */
       if (trusted && await draftHeard(prof, fromId, chat.id, q, { voice: true, src: chat.id + ":" + msg.message_id })) return new Response("ok");
