@@ -3,7 +3,7 @@
 // создаёт запись от имени человека (миграция 20261229120000_bot_drafts).
 import { appBtn, bookingPlace } from "../_shared/open.mjs";
 import { DOT, card, quote, title as head } from "../_shared/fmt.mjs";
-import { draftOf, editOf, joinLinks, plus, saysNo, saysYes, wantsCreate } from "./say.mjs";
+import { draftOf, editOf, joinLinks, likeEdit, plus, saysNo, saysYes, wantsCreate } from "./say.mjs";
 
 const esc = (s) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c])), cut = (s, n) => { const t = String(s ?? "").trim(); return esc(t.length > n ? t.slice(0, n - 1) + "…" : t); }, B = (s) => "<b>" + s + "</b>";
 const MM = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"], WD = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
@@ -106,10 +106,11 @@ export async function heard(D, text, o = {}) {
   if (!row0 || Date.now() - Date.parse(row0.updated_at) > LIVE) return false;
   if (saysNo(text) && !files.length) { await D.cancel(row0); await D.show(row0, { text: "Черновик удалён.", kb: { inline_keyboard: [] } }); return true; }
   if (saysYes(text) && !files.length) return create(D, row0, await D.ctx());
-  const C = await D.ctx();
-  return change(D, row0, C, (d) => { if (files.length) return { ...(text && editOf(d, text, C) || d), files: [...d.files, ...files].slice(0, 20) };
+  const C = await D.ctx(), done = await change(D, row0, C, (d) => { if (files.length) return { ...(text && editOf(d, text, C) || d), files: [...d.files, ...files].slice(0, 20) };
     if (!d.title && !/\?\s*$/.test(text)) { const n = draftOf(text, C, { kind: d.kind, at: 0 }); n.links = joinLinks(joinLinks(d.links, n.links), o.links); n.files = d.files; if (o.voice) n.heard = text; return n; }
     const e = editOf(d, text, C); if (e && o.links) e.links = joinLinks(e.links, o.links); return e; });
+  if (done || Date.now() - Date.parse(row0.updated_at) > 15 * 60e3 || !likeEdit(text)) return done;
+  await D.toast("Не понял, что поправить" + (o.voice ? " (услышал: «" + String(text).slice(0, 120) + "»)" : "") + ". Скажите, например: " + (row0.data.kind === "task" ? "«срок 15 января», «исполнитель …», «проверяет …»" : "«время с 18 до 22», «участники …», «на 15 января»") + ". Или нажмите кнопку под черновиком."); return true;
 }
 /* правка с проверкой версии: два сообщения подряд (альбом, ссылки) не затирают друг друга */
 async function change(D, row, C, fn) { for (let i = 0; i < 4 && row; i++) { const next = fn(row.data); if (!next) return false; const saved = await D.save(row, next); if (saved) return draw(D, saved, C, true); row = await D.open(); } return true; }
