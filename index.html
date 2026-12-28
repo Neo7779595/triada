@@ -33088,12 +33088,15 @@ function mxBody(m){
     b = t;
   }
 }
+/* Свои прокрутки окна (например, две половины брони): видимые, с запасом и не вложенные друг в друга */
+function mxOwn(m){ const L = [...m.querySelectorAll('*')].filter(e => e.offsetHeight > 80 && e.scrollHeight > e.clientHeight + 2 && e.tagName!=='TEXTAREA' && !e.classList.contains('mx-b') && /auto|scroll/.test(getComputedStyle(e).overflowY)); return L.filter(e => !L.some(o => o!==e && o.contains(e))); }
 function mxFit(ov){
   const m = ov.querySelector(':scope>.modal'); if(!m || !ov.classList.contains('on') || MX_OWN.has(ov.id)) return;
-  const clear = () => { if(!m._mx) return; if(m._mx.b){ m._mx.b.classList.remove('mx-b'); m._mx.b.style.maxHeight = ''; } if(m._mx.h){ m.style.maxHeight = ''; } m.classList.remove('mx-a'); m._mx = null; };
+  const clear = () => { if(!m._mx) return; if(m._mx.b){ m._mx.b.classList.remove('mx-b'); m._mx.b.style.maxHeight = ''; } if(m._mx.s) m._mx.s.forEach(e => { e.style.maxHeight = ''; }); if(m._mx.h){ m.style.maxHeight = ''; } m.classList.remove('mx-a'); m._mx = null; };
   if(innerWidth < 769 || document.body.classList.contains('m-app')){ clear(); return; }
   const os = getComputedStyle(ov), room = ov.clientHeight - parseFloat(os.paddingTop) - parseFloat(os.paddingBottom); if(!(room > 120)) return;
   let X = m._mx; if(X && X.b && !m.contains(X.b)){ m._mx = X = null; }
+  if(X && X.s){ const y = X.s.map(e => e.scrollTop); X.s.forEach(e => { e.style.maxHeight = ''; }); X.y = y; }      // свои прокрутки меряем без ограничения, место потом возвращаем
   const own = X ? X.own : parseFloat(getComputedStyle(m).maxHeight), lim = Math.floor(own > 0 ? Math.min(own, room) : room);
   const full = m.scrollHeight - m.clientHeight + m.offsetHeight;              // высота окна вместе с тем, что не поместилось
   const b = X && X.b || null, need = b ? full - b.offsetHeight + b.scrollHeight : full;
@@ -33101,7 +33104,12 @@ function mxFit(ov){
   if(!b && /flex|grid/.test(getComputedStyle(m).display)){                    // окно само сжимает своё содержимое: предел высоты стоит всегда, снимать его незачем
     m.style.maxHeight = lim + 'px'; X.h = 1;
     if(need <= lim + 1 || m.scrollHeight <= m.clientHeight + 1){ m.classList.remove('mx-a'); return; }
-  } else if(need <= lim + 1){ clear(); return; }
+  } else if(need <= lim + 1){ if(X.s && X.y) X.s.forEach((e, i) => { e.scrollTop = X.y[i]; }); clear(); return; }
+  const S = X.b ? [] : (X.s || mxOwn(m)), cut = full - lim;
+  if(S.length && S.every(e => m.contains(e) && e.offsetHeight - cut >= 90)){
+    X.s = S; S.forEach((e, i) => { e.style.maxHeight = (e.offsetHeight - cut) + 'px'; if(X.y && X.y[i]) e.scrollTop = X.y[i]; }); X.y = null; return;
+  }
+  X.s = null;
   const t = X.b || mxBody(m), rest = t ? full - t.offsetHeight : 0;
   if(t && lim - rest >= 140){ X.b = t; t.classList.add('mx-b'); t.style.maxHeight = (lim - rest) + 'px'; m.classList.remove('mx-a'); }
   else { m.style.maxHeight = lim + 'px'; X.h = 1; m.classList.add('mx-a'); }
