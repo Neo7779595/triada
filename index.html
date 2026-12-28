@@ -79318,7 +79318,8 @@ function tskOwn(patch, base){ const o=Object.assign({},patch); ['subtasks','atta
 async function tskLists(id, patch, base){
   patch=tskOwn(patch,base);
   const ks=['subtasks','attachments'].filter(k=>base&&Array.isArray(patch[k])&&k in base); if(!ks.length) return patch;
-  const r=await SB.from('project_tasks').select(ks.join(',')).eq('id',id).maybeSingle(); if(!r||r.error||!r.data) return patch;
+  /* свежий список не прочитался — пишем своё: правка человека не должна пропасть из-за сверки */
+  let r=null; try{ r=await SB.from('project_tasks').select(ks.join(',')).eq('id',id).maybeSingle(); }catch(_e){} if(!r||r.error||!r.data) return patch;
   const o=Object.assign({},patch); ks.forEach(k=>{ if(Array.isArray(r.data[k])) o[k]=mrg3(base[k]||[],patch[k],r.data[k]); }); return o; }
 window.tskLists=tskLists;
 window.tTaskPatch = async (id, patch, base) => {
