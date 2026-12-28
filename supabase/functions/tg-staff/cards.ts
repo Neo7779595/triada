@@ -41,7 +41,21 @@ const sayBlock = (head: string, text: any) => "<b>" + head + "</b>\n" + quote([e
 
 function metaBlock(data: any): string {
   return facts([fact("Срок", fmtDue(data.due, data.due_time)), fact("Проект", data.project_name), fact("Этап", data.stage_name),
-    fact(data.review ? "Отправил на проверку" : "Поставил", data.by), fact("Приоритет", PRI_LABEL[String(data.priority || "")]?.ru), fact("Сложность", DIFF_LABEL[String(data.difficulty || "")]?.ru)]);
+    fact(data.review ? "Отправил на проверку" : "Поставил", data.by), fact("Проверяет", data.review_name), fact("Вместе с вами", data.team_names), fact("Приоритет", PRI_LABEL[String(data.priority || "")]?.ru), fact("Сложность", DIFF_LABEL[String(data.difficulty || "")]?.ru)]);
+}
+
+/* описание из окна задачи бывает с разметкой — в сообщение идёт текстом, коротко */
+export function plainText(v: any, max = 500): string {
+  const s = String(v ?? "").replace(/<(?:br|\/p|\/div|\/h\d|\/li|\/tr)[^>]*>/gi, "\n").replace(/<li[^>]*>/gi, "• ").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
+  return s.length > max ? s.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : s;
+}
+/* Подробности новой задачи из базы: описание, кто проверяет, кто ещё делает. Описание — только тем, кого задача касается, и руководителям */
+export async function taskDetails(t: any, prof: any, names: (ids: string[]) => Promise<Record<string, string>>): Promise<any> {
+  if (!t) return {}; const me = String(prof?.id || ""), who = [...new Set([t.assignee_id, ...(Array.isArray(t.assignees) ? t.assignees : [])].filter(Boolean).map(String))];
+  if (!who.concat(String(t.review_by || ""), String(t.created_by || "")).includes(me) && String(prof?.role || "") !== "agency_owner" && !prof?.is_director) return {};
+  const others = who.includes(me) ? who.filter((x) => x !== me) : [], rv = t.review_by ? String(t.review_by) : ""; let N: Record<string, string> = {}; try { if (rv || others.length) N = await names([...new Set([rv, ...others].filter(Boolean))]); } catch (_) { N = {}; }
+  return { about: plainText(t.description), review_name: rv ? (rv === me ? "вы" : N[rv] || "") : "", team_names: others.map((x) => N[x]).filter(Boolean).slice(0, 5).join(", ") + (others.length > 5 ? " и ещё " + (others.length - 5) : "") };
 }
 
 function subtasksBlock(subtasks: any): string {
@@ -243,7 +257,7 @@ export async function agencyLabel(t: any, dir?: (id: string) => Promise<any>): P
    подзадачи, материалы, приоритет), присланное в запросе не печатаем — иначе любой сотрудник мог бы прислать коллеге
    от имени бота карточку со своей ссылкой. Из запроса — подпись «кто» (её ставит auth.mjs по профилю), ссылка
    на платформу (её проверяет safeLink), а у вердикта — решение и комментарий проверяющего. Файлы — именем, без подписи. */
-export async function agencyCardData(eventType: string, data: any, prof: any, t: any, dir?: (id: string) => Promise<any>): Promise<any> {
+export async function agencyCardData(eventType: string, data: any, prof: any, t: any, dir?: (id: string) => Promise<any>, names?: (ids: string[]) => Promise<Record<string, string>>): Promise<any> {
   const out: any = { by: data?.by, link: data?.link, title: "Задача" };
   if (eventType === "review_verdict") { out.status = data?.status; out.comment = data?.comment; }
   if (!t || t.project_id || !agencyTaskOpen(t, prof)) return out;
@@ -252,6 +266,7 @@ export async function agencyCardData(eventType: string, data: any, prof: any, t:
     out.due = t.due_date || ""; out.due_time = t.due_time || "";
     out.subtasks = t.subtasks; out.priority = t.priority; out.difficulty = t.difficulty;
     out.attachments = (Array.isArray(t.attachments) ? t.attachments : []).map((a: any) => ({ type: a?.type, name: a?.name, url: a?.url }));
+    if (names) Object.assign(out, await taskDetails(t, prof, names));
   }
   return out;
 }
@@ -262,7 +277,7 @@ const linkRow = (link: any) => { const lk = safeLink(link); return lk ? "<a href
 function assembleCard(header: string, name: string, data: any): string {
   const note = String(data.note || "").trim();
   return card(title("◆", header), "<b>" + esc(name || "Задача") + "</b>" + (metaBlock(data) ? "\n" + metaBlock(data) : ""),
-    subtasksBlock(data.subtasks), attachBlock(data.attachments), note && sayBlock("Комментарий", note.slice(0, 500)), linkRow(data.link));
+    data.about && sayBlock("Описание", data.about), subtasksBlock(data.subtasks), attachBlock(data.attachments), note && sayBlock("Комментарий", note.slice(0, 500)), linkRow(data.link));
 }
 
 export function buildText(eventType: string, data: any, name: string) {

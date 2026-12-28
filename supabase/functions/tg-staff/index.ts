@@ -16,7 +16,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { appBtn, staffPlace } from "../_shared/open.mjs";
-import { buildText, esc, tgCall, reviewKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
+import { buildText, esc, tgCall, reviewKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, taskDetails, fallbackOf } from "./cards.ts";
 import { kindOn, quietNow, tkHour } from "../_shared/notify.mjs";
 import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
 
@@ -50,6 +50,7 @@ async function agencyBanner(agencyId: string | null | undefined): Promise<string
    (у адресата нет Telegram): им ни кнопок, ни подписанных файлов. */
 async function enrichData(data: any, prof: any, eventType: string, direct: boolean) {
   const profileId = String(prof.id);
+  for (const k of ["about", "review_name", "team_names"]) delete data[k];          // только из базы: в запросе их мог написать кто угодно
   try {
     let taskRow: any = null;
     if (eventType === "review_request") {
@@ -63,9 +64,10 @@ async function enrichData(data: any, prof: any, eventType: string, direct: boole
     /* Дело агентства (задача без проекта) — карточка целиком из базы (agencyCardData). */
     if ((eventType === "new_task" || eventType === "review_verdict") && data.task_id) {
       const { data: at } = await sb.from("project_tasks")
-        .select("id,title,project_id,agency_id,visibility,created_by,assignee_id,assignees,review_by,direction_id,due_date,due_time,subtasks,attachments,priority,difficulty")
+        .select("id,title,project_id,agency_id,visibility,created_by,assignee_id,assignees,review_by,direction_id,due_date,due_time,subtasks,attachments,priority,difficulty,description, projects(agency_id)")
         .eq("id", data.task_id).maybeSingle();
-      if (at && !at.project_id) return await agencyCardData(eventType, data, prof, at, dirName);
+      if (at && !at.project_id) return await agencyCardData(eventType, data, prof, at, dirName, namesOf);
+      if (at && eventType === "new_task" && String((at as any).projects?.agency_id || "") === String(prof.agency_id || "")) Object.assign(data, await taskDetails(at, prof, namesOf));
     }
     /* Задачу и этап по id дотягиваем только из агентства адресата: чужой id в запросе
        не повод печатать в Telegram подзадачи и материалы другого агентства. */
@@ -143,6 +145,7 @@ async function openTarget(raw: any, prof: any) {
   return null;
 }
 
+const namesOf = async (ids: string[]) => Object.fromEntries(((await sb.from("profiles").select("id,full_name").in("id", ids)).data || []).map((p: any) => [String(p.id), String(p.full_name || "")]));
 const dirName = async (id: string) => (await sb.from("planner_directions").select("name").eq("id", id).maybeSingle()).data;
 async function enrichReview(data: any, prof: any, direct: boolean) {
   return await reviewCardData(data, prof, direct, {
