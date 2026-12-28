@@ -112,8 +112,8 @@ export function teamScreen(d, view = "busy") {
 export function moneyScreen(g, today, why = "") {
   const fin = [go("Открыть финансы", { section: "finance" })];
   if (!g) return { text: card(B(L.money), why === "no_trust" ? "Подтвердите, что это ваш Telegram: в кабинете «Финансы», «Деньги в Telegram», «Включить», и пришлите мне код. Так деньги не увидит никто, кроме вас."
-    : why === "no_right" ? "Деньги агентства видят владелец и директор с правом на финансы." : why === "module_off" ? "Раздел «Финансы» в агентстве выключен." : "Не получилось загрузить. Попробуйте ещё раз через минуту."),
-    kb: { inline_keyboard: why === "no_trust" ? [fin] : why ? [[cb(L.today, "today")]] : [[cb("Повторить", "money")]] } };
+    : why === "no_right" ? "Деньги агентства видят владелец и директор с правом на финансы." : why === "empty" ? "В «Финансах» пока нет ни одного счёта. Добавьте счёт в кабинете, и здесь появятся суммы." : why === "module_off" ? "Раздел «Финансы» в агентстве выключен." : "Не получилось загрузить. Попробуйте ещё раз через минуту."),
+    kb: { inline_keyboard: why === "no_trust" || why === "empty" ? [fin] : why ? [[cb(L.today, "today")]] : [[cb("Повторить", "money")]] } };
   const m = g.деньги_сейчас || {}, debt = (g.кто_должен || []).slice().sort((a, b) => b.долг - a.долг), pays = g.ближайшие_платежи_30_дней || [], gap = cashGap(g), N = 8, sum = (a) => a.reduce((s, x) => s + (Number(x) || 0), 0);
   const list = (a, f) => [...a.slice(0, N).map(f), a.length > N && "и ещё " + (a.length - N)];
   const pay = (p) => B(p.просрочен ? "Просрочен" : p.дата === today ? "Сегодня" : day(p.дата)) + "  " + cut(p.что, 40) + ": " + money(p.сумма);

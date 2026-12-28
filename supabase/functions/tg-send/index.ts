@@ -8,6 +8,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorize, bearer, sameStr, denyText, cleanData, overLimit, approvalKeyboard, OWN_LINK_FIELDS } from "./auth.mjs";
 import { remindText } from "../_shared/remind.mjs";
+import { weekText } from "../_shared/week.mjs";
 import { clientPlace, groupBtn, mainApp, withBtn } from "../_shared/open.mjs";
 import { card, quote, title } from "../_shared/fmt.mjs";
 
@@ -69,6 +70,8 @@ function buildText(eventType: string, data: any, projName: string, pct: number, 
       return head("Срок пропущен", ["Проект: " + B(proj), data.what && esc(data.what), data.date && "Плановый срок: " + B(esc(fmtDate(data.date)))]);
     case "report_published":
       return card(head("Отчёт опубликован", ["Проект: " + B(proj), esc(data.title || "Отчёт")]), link);
+    case "client_week":   /* руководитель нажал «Отправить» под этим же текстом (tg-webhook/week.mjs) */
+      return weekText(data, projName) || "";
     case "client_remind":   /* руководитель нажал «Напомнить клиенту» и увидел этот же текст (tg-webhook/remind.mjs) */
       return remindText({ ...data, project: projName });
     case "test":
@@ -171,6 +174,7 @@ serve(async (req) => {
   const place = clientPlace(event_type, data, proj);
   const shown = { ...data }; if (place) for (const k of OWN_LINK_FIELDS[String(event_type) as keyof typeof OWN_LINK_FIELDS] || []) delete shown[k];
   const text = buildText(event_type, shown, proj.name, pct, done, total);
+  if (!text) return J({ ok: false, error: "рассказать нечего" }, 400);
 
   /* «Материалы на согласование» — с кнопками «Согласовать / Есть правки» (их ведёт tg-client),
      если запись этого проекта ждёт решения. Чужую или уже решённую запись кнопками не снабжаем.
