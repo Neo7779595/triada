@@ -20618,7 +20618,7 @@ void 0;
       <span>Открыть агентство</span>
     </button>
     <div class="lg-links" id="lg-links">
-      <button class="lg-link lg-link-demo gx" id="lg-demo-btn" type="button" onclick="lgDemo(this)" title="Войти в готовый кабинет DETROYD без регистрации">
+      <button class="lg-link lg-link-demo gx" id="lg-demo-btn" type="button" onclick="lgDemo(this)" title="Посмотреть экраны платформы">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2.2" y="3.4" width="19.6" height="13.2" rx="2.4"/><path d="M2.2 13.2h19.6"/>
           <path d="M8.6 21h6.8M12 16.6V21"/>
@@ -21881,7 +21881,7 @@ function renderSettings(){
     <button class="btn-add" onclick="saveSettings()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Сохранить</button></div>
   <div class="row2" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));margin-top:4px;align-items:start">
     <div class="card"><div class="card-h"><div class="t">Страница входа</div><div class="c">видны всем, кто открыл detroyd.com</div></div><div class="card-body">
-      <div class="set-row"><div class="si"><div class="t">Кнопка «Демо»</div><div class="d">Вход в демо-кабинет без логина и пароля</div></div>${sw('set-logindemo',S.login_demo_enabled!==false)}</div>
+      <div class="set-row"><div class="si"><div class="t">Кнопка «Демо»</div><div class="d">Открывает страницу с экранами платформы</div></div>${sw('set-logindemo',S.login_demo_enabled!==false)}</div>
       <div class="set-row"><div class="si"><div class="t">Кнопка «О нас» · ссылка</div><div class="d">Сайт, презентация, канал. Пусто — кнопка скрыта</div></div><input class="set-inp" id="set-abouturl" style="width:260px;max-width:100%" value="${_ddA(S.about_url||'')}" placeholder="https://…"></div>
       <div class="set-row"><div class="si"><div class="t">Кнопка «Консультация» · Telegram</div><div class="d">@username или ссылка · по умолчанию ${_ddH(LG_SUPPORT_DEFAULT)}</div></div><input class="set-inp" id="set-supporturl" style="width:260px;max-width:100%" value="${_ddA(S.support_url||'')}" placeholder="@username"></div>
     </div></div>
@@ -22761,63 +22761,10 @@ function _agSupportShowFallback(url, text, copied){
 window._agSupportOpen = _agSupportOpen;
 window._agSupportShowFallback = _agSupportShowFallback;
 
-/* ═══════════════════════════════════════════════════════════════════════
-   ДЕМО-АККАУНТ — вход в живой кабинет DETROYD без регистрации, чтобы
-   потенциальный клиент сразу увидел работающий продукт.
-
-   ⚠ ВРЕМЕННОЕ РЕШЕНИЕ: пока DETROYD — рабочее тестовое агентство. Позже
-   этот доступ заменяется на статичный demo-мок с fake-данными (по команде
-   пользователя). Пока живой — все действия демо-юзера пишутся в реальную
-   БД, но это ок для отладки.
-   ═══════════════════════════════════════════════════════════════════════ */
-const _DEMO_EMAIL = 'detroyd@detroyd.triada.app';
-const _DEMO_PASS = 'fU6bcvWMafdm';
-async function _agDemoLogin(btnEl){
-  const btn = (btnEl && btnEl.nodeType===1) ? btnEl : document.querySelector('.tf-extra-demo');
-  const _lbl = () => btn ? (btn.querySelector('.tf-extra-n') || btn.querySelector('.t')) : null;
-  const origLabel = (_lbl()||{}).textContent || '';
-  const setBusy = (busy, label) => {
-    if(!btn) return;
-    btn.disabled = busy;
-    btn.style.opacity = busy ? '.7' : '';
-    btn.style.pointerEvents = busy ? 'none' : '';
-    const nm = _lbl();
-    if(nm && label) nm.textContent = label;
-  };
-  /* Если пользователь уже залогинен в другом агентстве (не DETROYD) — сначала спросим,
-     чтобы случайный клик не выкинул из реального кабинета в демо. */
-  const me = (window.tMe&&window.tMe())||null;
-  if(me && me.agencySlug && me.agencySlug !== 'detroyd'){
-    const ok = confirm('Переключиться на демо-агентство «DETROYD»?\n\nТекущая сессия «' + (me.agencyName||me.agencySlug) + '» будет закрыта. Вернуться можно через обычный вход.');
-    if(!ok) return;
-  }
-  setBusy(true, 'Входим в демо-кабинет…');
-  try{
-    if(typeof SB==='undefined' || !SB){ throw new Error('DB не готова'); }
-    /* Чистим локальную сессию — фикс интермиттент "Invalid credentials"
-       из-за старого токена в localStorage (см. tLogin для контекста). */
-    try{ await SB.auth.signOut({ scope: 'local' }); }catch(_){}
-    const { data, error } = await SB.auth.signInWithPassword({ email: _DEMO_EMAIL, password: _DEMO_PASS });
-    if(error) throw error;
-    /* ★ Полная перезагрузка страницы — единственный надёжный способ переключить
-       контекст агентства. Раньше просто вызывали routeByProfile → app-ag уже был
-       .on, agNav не пересобирал sidebar, ME обновлялся но TEAM/PROJECTS в памяти
-       оставались от предыдущего агентства → пользователь видел старые данные
-       под новым тарифом. Перезагрузка гарантирует чистое состояние.
-
-       Сессия сохранена в localStorage через signInWithPassword — после reload
-       supabase-js её подхватит и routeByProfile отработает как обычный логин. */
-    /* Заставку поднимаем до перезагрузки: иначе на долю секунды мелькает
-       страница входа, и переход выглядит как сбой, а не как переход. */
-    if(typeof bootShow==='function') bootShow();
-    setTimeout(() => { location.reload(); }, 120);
-  }catch(e){
-    console.error('_agDemoLogin', e);
-    if(typeof toast==='function') toast('Не удалось войти в демо: ' + ((e&&e.message)||e));
-    setBusy(false, origLabel || 'Демо-аккаунт · посмотреть кабинет');
-  }
-}
-window._agDemoLogin = _agDemoLogin;
+/* ═══ Кнопка «Демо» ═══
+   Ведёт на публичную страницу с экранами платформы. Сама никого не впускает: этот файл видит каждый посетитель, данных
+   для входа в нём быть не должно (tests/probe_nologin.js). */
+function lgDemo(){ location.href='/platform/'; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    КНОПКИ НА СТРАНИЦЕ ВХОДА · Демо · Консультация · О нас
@@ -22847,7 +22794,6 @@ function _lgDemoOn(){
   if(S.login_demo_enabled!=null) return S.login_demo_enabled!==false;
   return true;
 }
-function lgDemo(btn){ if(typeof _agDemoLogin==='function') _agDemoLogin(btn); }
 function lgConsult(){
   var url=_lgSupportUrl();
   var text='👋 Здравствуйте! Пишу со страницы входа DETROYD SMART.\n\nХочу консультацию по системе — расскажите, что подойдёт под моё агентство.\n\nВопрос: ';
@@ -23703,9 +23649,9 @@ function _agShowTariffsPage(opts){
           <div class="tf-extra-b"><div class="tf-extra-n">Служба поддержки DETROYD SMART</div><div class="tf-extra-s">Персональный менеджер в Telegram · среднее время ответа < 1 часа</div></div>
           <div class="tf-extra-arrow"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
         </button>
-        <button class="tf-extra tf-extra-demo" onclick="_agDemoLogin()" type="button">
+        <button class="tf-extra tf-extra-demo" onclick="lgDemo()" type="button">
           <div class="tf-extra-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg></div>
-          <div class="tf-extra-b"><div class="tf-extra-n">${isPublic?'Демо-аккаунт · посмотреть кабинет':'Переключиться на демо-агентство'}</div><div class="tf-extra-s">${isPublic?'Войти в готовое агентство без регистрации — увидеть команду, проекты, финансы, аналитику':'Быстрый вход в тестовое агентство DETROYD для проверки функций и отладки'}</div></div>
+          <div class="tf-extra-b"><div class="tf-extra-n">Посмотреть экраны платформы</div><div class="tf-extra-s">Команда, проекты, финансы и аналитика — на готовых экранах, без регистрации</div></div>
           <div class="tf-extra-arrow"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
         </button>
       </div>
@@ -88774,7 +88720,6 @@ function tgxKeyGet(){ try{ const a=String(localStorage.getItem(TGX_KEY)||'').spl
 /* открыли страницу в Telegram: сохранённая сессия годится, только если её держит этот же Telegram, а связь не сняли с другого
    устройства; иначе входим по подписи */
 async function tgxEnter(ses){ const S=window.SB, k=tgxKeyGet(), u=ses&&ses.user;
-  if(u&&u.email===_DEMO_EMAIL) return u;
   if(u&&k&&k.uid===u.id){ if(!k.linked) return u; try{ const r=await tgxWait(S.from('_tg_logins').select('tg_user_id').eq('tg_user_id',TGX.uid),6000); if(!r||r.error||r.data.length) return u; }catch(_){ return u; } }
   let out=false; try{ out=sessionStorage.getItem('tgx_out')==='1'; }catch(_){}   /* в этом окне нажали «Выйти» — сами не входим */
   for(let i=0;i<2&&!out;i++){ const r=await tgxCall('login');
@@ -88792,7 +88737,7 @@ function tgxIn(uid){ if(!TGX.on||!uid) return; tgxNote(''); tgxKey(uid,false); t
 const tgxLS=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k)||''; if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(_){} return ''; };
 /* вход без пароля на новых устройствах — только когда человек сам попросил (force, из профиля). Код уже отправлен — сразу подтверждение */
 async function tgxOffer(force){ const kb=TGX.code; TGX.code=''; if(!TGX.on||TGX.el) return; const me=(window.tMe&&window.tMe())||window.ME||{}, k=tgxKeyGet(); if(!me.id||!k||k.uid!==me.id||k.linked||me.role==='superadmin') return;
-  let ses=null; try{ ses=(await window.SB.auth.getSession()).data.session; }catch(_){} if(!ses||(ses.user&&ses.user.email===_DEMO_EMAIL)) return;
+  let ses=null; try{ ses=(await window.SB.auth.getSession()).data.session; }catch(_){} if(!ses) return;
   const wait=tgxLS('tgx_code').split(':'), code=wait[0]===TGX.uid&&wait[1]===me.id&&Number(wait[2])>Date.now();   /* просил этот же человек из этого же Telegram */
   if(!force&&!code){ if(kb) toast('Кнопка уже не действует. Запросите новую: профиль → «Telegram»'); return; }
   tgxDlgOpen(); if(code) return tgxCodeForm(kb);
