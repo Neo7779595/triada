@@ -200,6 +200,13 @@ function scene() {
     C.nur === env('NUR').сейчас_на_счёте && C.tax === env('Налоги').осталось && C.debt === want, C);
   ok('[P] «свободно» и карточка совладельца: кабинет и бот — одно и то же',
     C.free === ds.свободно_можно_тратить && C.due === ab.доля_прибыли && C.saldo === ab.может_ещё_взять, [C.free, C.due, C.saldo]);
+  /* [L] вчера не заплатили за зал 3 000 000: 22 550 000 − 3 000 000 = 19 550 000 — и в кабинете, и в боте */
+  const yd = new Date(new Date(S.tk + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10), late = { id: 'late', flow: 'out', title: 'Зал', category: 'Зал', amount: 3000000, every: 'once', due_date: yd };
+  const L = D.finDigest(Object.assign({}, data, { plans: S.plans.concat([late]) }), { owners: true, today: S.tk });
+  const LC = await page.evaluate(p => { const keep = window.FINP; window.FINP = keep.concat([p]); const X = _FX(), f = fn2Free(), a = fn2EnvAside(_FE(), fn2EnvAcc(_FE(), X, _FM(), finMath(X.accounts, X.ops, { asOf: finToday() }).byId), X.accounts).total; window.FINP = keep; return Math.max(0, f.free - a); }, late);
+  const LB = (Object.values(L).find(x => x && x.свободно_можно_тратить !== undefined) || {}).свободно_можно_тратить, row = L.ближайшие_платежи_30_дней[0];
+  ok('[L] просроченный платёж вычтен одинаково: 19 550 000 в боте и в кабинете', LB === 19550000 && LC === 19550000, [LB, LC]);
+  ok('[L] в списке бота он первый и помечен', row.что === 'Зал' && row.дата === yd && row.просрочен === true, row);
   console.log('[T] «Деньги в Telegram» в кабинете');
   const T = await page.evaluate(async () => {
     const sleep = ms => new Promise(r => setTimeout(r, ms));

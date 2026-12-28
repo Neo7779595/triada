@@ -33,8 +33,8 @@ export function finDigest(data, opt = {}) {
     .sort((a, b) => ((a.sort || 0) - (b.sort || 0)) || String(a.name || "").localeCompare(String(b.name || "")));
   const envAcc = F.fn2EnvAcc(live, { ops }, months, M.byId);
   const aside = F.fn2EnvAside(live, envAcc, accounts);
-  const A = F.fn2Alloc(plans, ops, F.fn2Win(cur, today));
-  const free = F.finFree(accounts, A.ops, plans, { today, to: F.finPlus(today, 30) });
+  const W = F.fn2Win(cur, today), A = F.fn2Alloc(plans, ops, W);
+  const free = F.finFree(accounts, A.ops, plans, { today, to: F.finPlus(today, 30), late: F.fn2Late(plans, A.ops, W, today) });
   const R = F.finReserveMath(accounts, ops, settings, { today });
   const rw = F.fn2Runway(free.working, R.avgExpense);
   const nFrom = F._fn2AddMon(cur.from, 1);
@@ -151,7 +151,7 @@ export function finDigest(data, opt = {}) {
   out.план_этого_месяца = F.fn2Plans(plans, ops, cur, today).map((i) => ({
     что: clip(i.title, 80), поток: i.flow === "in" ? "приход" : "расход", дата: i.date, сумма: i.amount, оплачено: i.paid, осталось: i.left }));
   out.ближайшие_платежи_30_дней = free.board.items.filter((i) => i.left > 0).slice(0, 40).map((i) => ({
-    что: clip(i.title, 80), поток: i.flow === "in" ? "придёт" : "уйдёт", дата: i.date, сумма: i.left }));
+    что: clip(i.title, 80), поток: i.flow === "in" ? "придёт" : "уйдёт", дата: i.date, сумма: i.left, просрочен: i.date < today || undefined }));
   out.регулярные_платежи = plans.filter((p) => p && !p.archived_at).map((p) => ({
     что: clip(p.title, 80), поток: p.flow === "in" ? "приход" : "расход", сумма: r0(p.amount), как_часто: EVERY[p.every] || p.every,
     когда: p.every === "once" ? (p.due_date || null) : (p.every === "month" ? (p.day_of_month ? p.day_of_month + "-го числа" : null) : (p.starts_on ? "с " + p.starts_on : null)),

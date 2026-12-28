@@ -490,6 +490,14 @@ function finRunway(startBal, events){
   return { days, end:bal, min, minDate, gapDate, gapAmt, safeNow: Math.max(0, Math.min(...[Math.round(Number(startBal)||0)].concat(days.map(d=>d.bal)))) };
 }
 
+/* ── fn2Late ── */
+function fn2Late(plans, ops, W, t){
+  const y = finPlus(t,-1), live = (plans||[]).filter(p => p && !p.archived_at && p.flow==='out'); if(!live.length) return [];
+  return finPlanBoard(live.filter(p => p.every!=='once'), ops, { from:W.from, to:y }).items.filter(i => i.date>=_fn2Born(i.plan||{}, W.floor))
+    .concat(...live.filter(p => p.every==='once' && p.due_date && String(p.due_date).slice(0,10)<t).map(p => { const d = String(p.due_date).slice(0,10); return finPlanBoard([p], ops, { from:d, to:d }).items; }))
+    .filter(i => i.left>0).sort((a,b) => String(a.date).localeCompare(String(b.date)));
+}
+
 /* ── finFree ── */
 function finFree(accounts,ops,plans,opt){
   opt=opt||{};
@@ -497,6 +505,10 @@ function finFree(accounts,ops,plans,opt){
   const to=opt.to||finPlus(today,30);
   const m=finMath(accounts,ops,{asOf:today});
   const board=finPlanBoard(plans,ops,{from:today,to:to});
+  /* Просроченный неоплаченный платёж никуда не делся: его отдадут, значит он уходит сегодня. Раньше на следующий день после
+     срока он выпадал, и «свободно» росло на его сумму. Просроченные поступления не добавляем — на них не рассчитываем. */
+  const late=(opt.late||[]).filter(i=>i.flow==='out'&&i.left>0&&i.date<today);
+  if(late.length){ board.items=late.concat(board.items); board.openOut+=late.reduce((a,i)=>a+i.left,0); }
   const due=board.items.filter(i=>i.left>0);
   /* Оборотные меняет не всякая операция: расход с резервного счёта их не
      трогает, а перевод между двумя рабочими счетами не меняет ничего. */
@@ -513,7 +525,7 @@ function finFree(accounts,ops,plans,opt){
   const fut=(ops||[]).filter(o=>o&&!o.voided_at&&String(o.op_date||'')>today&&String(o.op_date||'')<=to)
     .map(o=>({ date:String(o.op_date).slice(0,10), delta:workDelta(o), key:'op:'+o.id,
       label:((FIN_KINDS[o.kind]||{}).l||'операция') })).filter(e=>e.delta!==0);
-  const ev=due.map(i=>({ date:i.date, delta:(i.flow==='out'?-1:1)*i.left, label:i.title,
+  const ev=due.map(i=>({ date:i.date<today?today:i.date, delta:(i.flow==='out'?-1:1)*i.left, label:i.title,
     key:'plan:'+i.planId+'|'+i.period })).concat(fut);
   const r=finRunway(m.working,ev);
   /* Второе число — на случай, если не заплатит никто: столько можно тратить
@@ -650,5 +662,5 @@ function fn2Runway(working, avg){
 
 export { FIN_KINDS, finToday, finPlus, _finD, _finS, _fn2Mon, _fn2MonEnd, _fn2AddMon, _fn2D, _fn2Cat, _fn2Cat0, _fn2EnvCat,
   finPlanDates, finPlanBoard, finMath, finIsDistOut, finEnvPaid, finEnvGiven, finMonthMath, finMonthClosed,
-  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, _finEnvPuts, _finEnvFund,
+  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, fn2Late, _finEnvPuts, _finEnvFund,
   finOwnerBoard, finReserveMath, fn2Runway, _finEnvDay };
