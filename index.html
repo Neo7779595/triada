@@ -44879,7 +44879,17 @@ function smmEmptyPayload(){
     reels:[], posts:[], rubrics:[]
   };
 }
-function smmNumOf(v){ if(v==null||v==='') return null; const n=parseFloat(String(v).replace(/[^\d.,\-]/g,'').replace(',','.')); return isNaN(n)?null:n; }
+/* Счётчики вставляют как есть из Instagram: «12.5K», «12,3 тыс.», «1.2M», «12,345», «1 234 567». Сокращение умножает, один
+   знак перед ровно тремя цифрами — разделитель тысяч: дробных охватов не бывает. rate=true — проценты: там «3.125» это дробь. */
+function smmNumOf(v,rate){ if(v==null||v==='') return null; if(typeof v==='number') return isFinite(v)?v:null;
+  const m=/(-?)(\d[\d.,]*|[.,]\d+)(?:(тыс|млн|млрд|k|к|m|м|b)(?![a-zа-яё]))?/.exec(String(v).replace(/[\s\u00a0\u202f'’]/g,'').toLowerCase().replace(/[−–]/g,'-')); if(!m) return null;
+  const mul={'тыс':1e3,k:1e3,'к':1e3,'млн':1e6,m:1e6,'м':1e6,'млрд':1e9,b:1e9}[m[3]]||1; let n=m[2].replace(/[.,]+$/,'');
+  const c=n.split(',').length-1, d=n.split('.').length-1;
+  if(c&&d) n=n.lastIndexOf(',')>n.lastIndexOf('.')?n.replace(/\./g,'').replace(',','.'):n.replace(/,/g,'');
+  else if(c+d>1) n=n.replace(/[.,]/g,'');
+  else if(c+d===1) n=(!rate&&mul===1&&/^[1-9]\d{0,2}[.,]\d{3}$/.test(n))?n.replace(/[.,]/,''):n.replace(',','.');
+  const x=parseFloat(n)*mul; return isNaN(x)?null:(m[1]?-1:1)*(mul>1?Math.round(x):x); }
+const SMM_RATE={er:1,lr:1,tr:1,shr:1,sr:1,frequency:1};
 function smmNormalize(payload){
   const b=smmEmptyPayload();
   const p=(payload&&typeof payload==='object')?payload:{};
@@ -44888,7 +44898,7 @@ function smmNormalize(payload){
   if(!p.metrics && (p.ohvat!=null||p.er!=null||p.pod!=null||p.pub!=null)){
     /* миграция старого «плоского» SMM-отчёта (поля были свободным текстом) */
     b.metrics.reels_reach=smmNumOf(p.ohvat);
-    b.metrics.er=smmNumOf(p.er);
+    b.metrics.er=smmNumOf(p.er,true);
     b.metrics.followers=smmNumOf(p.pod);
     b.metrics.reels_count=smmNumOf(p.pub);
     b._legacy=true;
@@ -45084,7 +45094,7 @@ function smmGenVals(){
     document.querySelectorAll('[data-gv="'+k+'"]').forEach(el=>{ el.textContent=smmGenNum(k, (k==='reels_count'||k==='content_total')?'0':'—'); });
   });
 }
-function smmSetGen(key,val){ _smmCur.metrics[key]=smmNumOf(val); smmMark(); smmComputeGeneral(); smmGenVals(); }
+function smmSetGen(key,val){ _smmCur.metrics[key]=smmNumOf(val,SMM_RATE[key]); smmMark(); smmComputeGeneral(); smmGenVals(); }
 
 function smmLoadPrev(report){
   if(!_smmCur) return;
@@ -45729,7 +45739,7 @@ function smmRubAddToggle(){ const f=document.getElementById('smm-rub-form'); if(
 
 function smmSetMetric(scope,key,val){
   const t=scope==='m'?_smmCur.metrics:scope==='prev'?_smmCur.prev:_smmCur.goals;
-  t[key]=smmNumOf(val); smmMark();
+  t[key]=smmNumOf(val,SMM_RATE[key]); smmMark();
 }
 function smmReelAdd(){
   _smmCur.reels.push({link:'',cover:'',title:'',rubric:'',format:'reel',views:null,reach:null,likes:null,comments:null,saves:null,shares:null,er:0,lr:0,tr:0,shr:0,sr:0});
@@ -45778,7 +45788,7 @@ function smmPasteImport(){
   const ta=document.getElementById('smm-paste-ta-item'); if(!ta) return;
   const text=ta.value.trim(); if(!text) return;
   const lines=text.split('\n').map(l=>l.split('\t').map(c=>c.trim()));
-  let start=0; if(lines[0]&&lines[0][1]!==undefined&&lines[0][1]!==''&&isNaN(+lines[0][1])) start=1;
+  let start=0; if(lines[0]&&lines[0][1]!==undefined&&lines[0][1]!==''&&smmNumOf(lines[0][1])==null) start=1;   // шапка — где во втором столбце слово, а не «12.5K»
   const по=_smmPasteFmt||'reel';
   let added=0; const счёт={reel:0,carousel:0,post:0};
   lines.slice(start).forEach(cols=>{
@@ -45866,6 +45876,7 @@ function smgSheetUrl(src){ return 'https://docs.google.com/spreadsheets/d/'+enco
 function smgNum(v){
   let s=String(v==null?'':v).replace(/[\s\u00a0\u202f]/g,'').replace(/%$/,'');
   if(!s) return null;
+  if(/^\d[\d.,]*(тыс|млн|млрд|k|к|m|м)\.?$/i.test(s)) return smmNumOf(s);   // «12.5K», «12,3 тыс.»
   if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s=s.replace(/,/g,'');
   else if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) && (s.indexOf(',')>0 || s.split('.').length>2)) s=s.replace(/\./g,'').replace(',','.');
   else s=s.replace(',','.');
