@@ -31422,7 +31422,7 @@ async function pkClSend(){
     const was=Array.isArray(t.attachments)?t.attachments.slice():[], att=was
       .concat(fresh.map(function(a){ return {type:'link',url:a.url,name:a.name}; }));
     t.attachments=att;
-    if(window.SB) try{ const r=await window.tTaskPatch(S.taskId,{attachments:att},{attachments:was}); if(r&&r.attachments) t.attachments=r.attachments; }catch(_e){}
+    if(window.SB) try{ const patch=await window.tskLists(S.taskId,{attachments:att},{attachments:was}); if(patch.attachments) t.attachments=patch.attachments; await window.SB.rpc('update_project_task',{task_id:S.taskId,patch}); }catch(_e){}
   }
   const me=(window.tMe&&window.tMe())||{};
   const round=(pkApprList(p,S.taskId).length)+1;
@@ -79319,7 +79319,7 @@ async function tskLists(id, patch, base){
   patch=tskOwn(patch,base);
   const ks=['subtasks','attachments'].filter(k=>base&&Array.isArray(patch[k])&&k in base); if(!ks.length) return patch;
   /* свежий список не прочитался — пишем своё: правка человека не должна пропасть из-за сверки */
-  let r=null; try{ r=await SB.from('project_tasks').select(ks.join(',')).eq('id',id).maybeSingle(); }catch(_e){} if(!r||r.error||!r.data) return patch;
+  let r=null; try{ r=await (window.SB||SB).from('project_tasks').select(ks.join(',')).eq('id',id).maybeSingle(); }catch(_e){} if(!r||r.error||!r.data) return patch;
   const o=Object.assign({},patch); ks.forEach(k=>{ if(Array.isArray(r.data[k])) o[k]=mrg3(base[k]||[],patch[k],r.data[k]); }); return o; }
 window.tskLists=tskLists;
 window.tTaskPatch = async (id, patch, base) => {
