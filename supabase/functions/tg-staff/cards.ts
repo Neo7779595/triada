@@ -1,5 +1,7 @@
 // tg-staff · карточки сообщений. Чистые функции без сети и базы — их гоняют тесты.
 
+import { card, quote, title } from "../_shared/fmt.mjs";
+
 export const esc = (s: any) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]!));
 const MM = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 function fmtDate(iso: string) { try { const d = new Date(iso + "T00:00:00"); return d.getDate() + " " + MM[d.getMonth()]; } catch { return iso; } }
@@ -32,30 +34,23 @@ const PRI_LABEL: Record<string, {icon: string, ru: string}> = {
   neither:          { icon: "", ru: "не срочно, не важно" },
 };
 
-export const DIV = "\n──────────────────\n";
+/* «Срок: 1 января» — подпись обычным, значение жирным; пустое не печатаем */
+const fact = (k: string, v: any) => String(v ?? "").trim() ? k + ": <b>" + esc(String(v).trim()) + "</b>" : "";
+const facts = (rows: string[]) => { const r = rows.filter(Boolean); return r.length ? quote(r, false) : ""; };
+const sayBlock = (head: string, text: any) => "<b>" + head + "</b>\n" + quote([esc(String(text))], false);
 
 function metaBlock(data: any): string {
-  const rows: string[] = [];
-  if (data.project_name) rows.push("Проект — <b>" + esc(String(data.project_name)) + "</b>");
-  if (data.due)          rows.push("Срок — <b>" + esc(fmtDue(data.due, data.due_time)) + "</b>");
-  if (data.by)           rows.push((data.review ? "Отправил на проверку — <b>" : "Поставил — <b>") + esc(String(data.by)) + "</b>");
-  if (data.stage_name)   rows.push("Этап — <b>" + esc(String(data.stage_name)) + "</b>");
-  const diff = DIFF_LABEL[String(data.difficulty || "")];
-  if (diff) rows.push(diff.icon + "Сложность — <b>" + diff.ru + "</b>");
-  const pri = PRI_LABEL[String(data.priority || "")];
-  if (pri) rows.push(pri.icon + "Приоритет — <b>" + pri.ru + "</b>");
-  if (!rows.length) return "";
-  return "<blockquote>" + rows.join("\n") + "</blockquote>";
+  return facts([fact("Срок", fmtDue(data.due, data.due_time)), fact("Проект", data.project_name), fact("Этап", data.stage_name),
+    fact(data.review ? "Отправил на проверку" : "Поставил", data.by), fact("Приоритет", PRI_LABEL[String(data.priority || "")]?.ru), fact("Сложность", DIFF_LABEL[String(data.difficulty || "")]?.ru)]);
 }
 
 function subtasksBlock(subtasks: any): string {
   if (!Array.isArray(subtasks) || !subtasks.length) return "";
   const done = subtasks.filter((s: any) => s?.done).length;
   const total = subtasks.length;
-  const rows = subtasks.slice(0, 8).map((s: any) => (s?.done ? "✓  " : "•  ") + esc(String(s?.title || ""))).join("\n");
-  const more = subtasks.length > 8 ? "\n<i>…и ещё " + (subtasks.length - 8) + "</i>" : "";
-  const pct = total ? Math.round(done / total * 100) : 0;
-  return "<b>Подзадачи</b> <i>" + done + " из " + total + " — " + pct + "%</i>\n<blockquote>" + rows + more + "</blockquote>";
+  const rows = subtasks.slice(0, 20).map((s: any) => (s?.done ? "✓ " : "○ ") + esc(String(s?.title || "")));
+  if (total > 20) rows.push("…и ещё " + (total - 20));
+  return "<b>Подзадачи: " + done + " из " + total + "</b>\n" + quote(rows);
 }
 
 /* Понятное имя вместо голой ссылки: человек должен видеть, что откроет. */
@@ -85,11 +80,11 @@ function attachBlock(attachments: any): string {
   const rows = attachments.slice(0, 8).map((a: any) => {
     const u = String(a?.url || "");
     return /^https?:\/\//i.test(u)
-      ? "•  <a href=\"" + esc(u) + "\">" + esc(attTitle(a)) + "</a>"
-      : "•  <i>" + esc(String(a?.name || "материал")) + "</i>";
-  }).join("\n");
-  const more = attachments.length > 8 ? "\n<i>…и ещё " + (attachments.length - 8) + "</i>" : "";
-  return "<b>Материалы</b>\n<blockquote>" + rows + more + "</blockquote>";
+      ? "▸ <a href=\"" + esc(u) + "\">" + esc(attTitle(a)) + "</a>"
+      : "▸ " + esc(String(a?.name || "материал"));
+  });
+  if (attachments.length > 8) rows.push("…и ещё " + (attachments.length - 8));
+  return "<b>Материалы: " + attachments.length + "</b>\n" + quote(rows);
 }
 
 /* Ссылка этапа (часто это контент-план) — первым материалом просьбы проверить:
@@ -261,62 +256,35 @@ export async function agencyCardData(eventType: string, data: any, prof: any, t:
   return out;
 }
 
-function noteBlock(note: any): string {
-  const s = String(note || "").trim();
-  if (!s) return "";
-  return "<b>Комментарий</b>\n<blockquote><i>" + esc(s.slice(0, 500)) + "</i></blockquote>";
-}
+const linkRow = (link: any) => { const lk = safeLink(link); return lk ? "<a href=\"" + esc(lk) + "\">Откройте в платформе</a>" : ""; };
 
-function assembleCard(header: string, title: string, data: any): string {
-  let s = header + "\n──────────────────\n\n";
-  s += "<b>" + esc(title || "Задача") + "</b>";
-
-  const meta = metaBlock(data);
-  if (meta) s += "\n\n" + meta;
-  const subs = subtasksBlock(data.subtasks);
-  if (subs) s += "\n\n" + subs;
-  const att = attachBlock(data.attachments);
-  if (att) s += "\n\n" + att;
-  const note = noteBlock(data.note);
-  if (note) s += "\n\n" + note;
-
-  s += "\n──────────────────\n";
-  const lk = safeLink(data.link);
-  const action = lk ? "<a href=\"" + esc(lk) + "\">Откройте в платформе</a>" : "";
-  if (action) s += "\n" + action + "\n";
-  s += "\n<i>DETROYD SMART</i>";
-  return s;
+/* Карточка: что случилось, название, коротко о деле, подзадачи, материалы, комментарий */
+function assembleCard(header: string, name: string, data: any): string {
+  const note = String(data.note || "").trim();
+  return card(title("◆", header), "<b>" + esc(name || "Задача") + "</b>" + (metaBlock(data) ? "\n" + metaBlock(data) : ""),
+    subtasksBlock(data.subtasks), attachBlock(data.attachments), note && sayBlock("Комментарий", note.slice(0, 500)), linkRow(data.link));
 }
 
 export function buildText(eventType: string, data: any, name: string) {
-  const sign = "<i>DETROYD SMART</i>";
   switch (eventType) {
     case "new_task":
-      return assembleCard("<b>Новая задача</b>", data.title, data);
+      return assembleCard("Новая задача", data.title, data);
     /* Просьба проверить работу. Отличается от новой задачи по сути: работу
        уже сделали, от получателя ждут ответа, а не выполнения. */
     case "review_request": {
       data.review = true;
-      return assembleCard("<b>Просят проверить</b>", data.title, data);
+      return assembleCard("Просят проверить", data.title, data);
     }
     /* Ответ клиента по материалу. Правки — самое важное сообщение в этом
        контуре: пока их не прочли, работа стоит. Поэтому комментарий клиента
        идёт целиком и первым, а не сноской под карточкой. */
     case "client_decision": {
       const fix = String(data.status || "") === "changes";
-      const head = fix ? "<b>Клиент просит правки</b>" : "<b>Клиент согласовал</b>";
-      let s = head + DIV + "<b>" + esc(String(data.title || "Материал")) + "</b>";
-      const rows: string[] = [];
-      if (data.project_name) rows.push("Проект — <b>" + esc(String(data.project_name)) + "</b>");
-      if (data.stage_name) rows.push("Этап — <b>" + esc(String(data.stage_name)) + "</b>");
-      if (data.by) rows.push("Решил — <b>" + esc(String(data.by)) + "</b>");   /* из Telegram-группы: кто нажал */
-      if (rows.length) s += "\n\n<blockquote>" + rows.join("\n") + "</blockquote>";
-      const cm = String(data.comment || "").trim();
-      if (fix) s += "\n\n<b>Что поправить</b>\n<blockquote><i>" + esc(cm ? cm.slice(0, 700) : "клиент не уточнил — спросите в чате") + "</i></blockquote>";
-      const plan = data.entity === "content_plan";            /* решение по контент-плану: задачи за ним нет */
-      s += "\n\n" + esc(plan ? (fix ? "Правки ждут в контент-плане." : "Можно брать в работу.") : fix ? "Задача вернулась в работу." : "Задача закрыта.");
-      if (safeLink(data.link)) s += "\n<a href=\"" + esc(safeLink(data.link)) + "\">Откройте в платформе</a>";
-      return s + DIV + sign;
+      const cm = String(data.comment || "").trim(), plan = data.entity === "content_plan";   /* решение по контент-плану: задачи за ним нет */
+      const info = facts([fact("Проект", data.project_name), fact("Этап", data.stage_name), fact("Решил", data.by)]);   /* из Telegram-группы: кто нажал */
+      return card(title("◆", fix ? "Клиент просит правки" : "Клиент согласовал"), "<b>" + esc(String(data.title || "Материал")) + "</b>" + (info ? "\n" + info : ""),
+        fix && sayBlock("Что поправить", cm ? cm.slice(0, 700) : "Клиент не уточнил, спросите в чате"),
+        plan ? (fix ? "Правки ждут в контент-плане." : "Можно брать в работу.") : fix ? "Задача вернулась в работу." : "Задача закрыта.", linkRow(data.link));
     }
     /* Вердикт проверяющего из команды. Для исполнителя это тот же поворот, что
        и решение клиента: работу либо приняли, либо вернули — и следующий шаг
@@ -324,33 +292,18 @@ export function buildText(eventType: string, data: any, name: string) {
        поправить» — причина возврата, поэтому он идёт сразу под названием. */
     case "review_verdict": {
       const fix = String(data.status || "") === "changes";
-      let s = (fix ? "<b>Работу вернули на доработку</b>" : "<b>Работу приняли</b>")
-            + DIV + "<b>" + esc(String(data.title || "Задача")) + "</b>";
-      const rows: string[] = [];
-      if (data.project_name) rows.push("Проект — <b>" + esc(String(data.project_name)) + "</b>");
-      if (data.stage_name) rows.push("Этап — <b>" + esc(String(data.stage_name)) + "</b>");
-      if (data.by) rows.push("Проверил — <b>" + esc(String(data.by)) + "</b>");
-      if (rows.length) s += "\n\n<blockquote>" + rows.join("\n") + "</blockquote>";
-      const cm = String(data.comment || "").trim();
-      if (fix && cm) s += "\n\n<b>Что поправить</b>\n<blockquote><i>" + esc(cm.slice(0, 700)) + "</i></blockquote>";
-      if (safeLink(data.link)) s += "\n\n<a href=\"" + esc(safeLink(data.link)) + "\">Откройте в платформе</a>";
-      return s + DIV + sign;
+      const cm = String(data.comment || "").trim(), info = facts([fact("Проект", data.project_name), fact("Этап", data.stage_name), fact("Проверил", data.by)]);
+      return card(title("◆", fix ? "Работу вернули на доработку" : "Работу приняли"), "<b>" + esc(String(data.title || "Задача")) + "</b>" + (info ? "\n" + info : ""),
+        fix && cm && sayBlock("Что поправить", cm.slice(0, 700)), linkRow(data.link));
     }
     case "deadline_reminder": {
       const kind = data.kind || "soon";
-      const header = kind === "day_before" ? "<b>Дедлайн завтра</b>"
-                   : kind === "morning"    ? "<b>Дедлайн сегодня</b>"
-                   : kind === "overdue"    ? "<b>Дедлайн просрочен</b>"
-                   :                         "<b>Дедлайн скоро</b>";
-      const suffix = data.entity === "stage" ? " <i>— этап проекта</i>" : "";
-      return assembleCard(header + suffix, data.title, data);
+      const header = (data.entity === "stage" ? "Этап: срок " : "Срок ") + (kind === "day_before" ? "завтра" : kind === "morning" ? "сегодня" : kind === "overdue" ? "прошёл" : "скоро");
+      return assembleCard(header, data.title, data);
     }
     case "test":
-      return "<b>Бот подключён</b>\n" +
-             esc("Здравствуйте, " + (name || "коллега")) + DIV +
-             "<blockquote>Сюда придут ваши задачи, напоминания о сроках, назначения на съёмки и командные сводки.</blockquote>" +
-             DIV + sign;
+      return card(title("◆", "Бот подключён"), esc("Здравствуйте, " + (name || "коллега")), quote(["Сюда придут ваши задачи, напоминания о сроках, назначения на съёмки и командные сводки."], false));
     default:
-      return "<b>Уведомление по задаче</b>" + DIV + sign;
+      return title("◆", "Уведомление по задаче");
   }
 }

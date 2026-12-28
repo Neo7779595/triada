@@ -160,7 +160,7 @@ const msg = (text, from, extra = {}) => ({ message_id: 900, text, from, chat: { 
   const C = await import(pathToFileURL(path.join(FN, 'tg-staff', 'cards.ts')).href);
   const card = C.buildText('client_decision', { status: 'changes', title: 'Съёмка рилс', project_name: 'DeTroyd Smart', comment: 'Свет теплее', by: 'Клиент <DTR> · в Telegram' }, 'Мираншах');
   ok('карточка команде «Клиент просит правки»: кто решил (экранировано) и что поправить',
-    /Клиент просит правки/.test(card) && card.includes('Решил — <b>Клиент &lt;DTR&gt; · в Telegram</b>') && /Свет теплее/.test(card), card);
+    /Клиент просит правки/.test(card) && card.includes('Решил: <b>Клиент &lt;DTR&gt; · в Telegram</b>') && /Свет теплее/.test(card), card);
   ok('решение в кабинете (без «кто») — карточка как раньше, без строки «Решил»',
     !/Решил/.test(C.buildText('client_decision', { status: 'approved', title: 'Логотип', project_name: 'DeTroyd Smart' }, 'Мираншах')));
 
