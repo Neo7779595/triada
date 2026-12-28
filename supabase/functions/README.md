@@ -45,6 +45,8 @@
   Там же сводки (`tg-cron/digest.mjs`, `probe_tgdigest`): «Контент на завтра» 18:00, «Итог дня» 19:00, по пятницам «Неделя для клиентов» 17:00 и «Итог недели»
   20:00; ключи `owner_content`, `owner_evening`, `owner_clients`, `owner_week`. Клиенту бот сам не пишет: текст (`_shared/week.mjs`) уходит по кнопке
   руководителя (`tg-webhook/week.mjs` → `tg-send`, `client_week`, только служба).
+  «Контент» и «Отчёты» в боте — `tg-webhook/content.mjs`, дата в вопросе — `when.mjs` (`probe_tgcontent`); «Публикации на сегодня» — `tg-cron`, 09:00, всем, кому
+  открыты проекты (`content_today`). Проекты — тем же правилом, что RLS; числа отчётов бот показывает готовыми.
   «Напомнить клиенту» — `tg-webhook/remind.mjs` → `tg-send` (`client_remind`, только служба). Порядок: кабинет → `tg-send` → `tg-webhook` → `tg-cron`.
 
 - **Кнопки под уведомлениями**: название и место — в одной карте `_shared/open.mjs` (проверяет `probe_tgbuttons`), кабинет понимает те же поля

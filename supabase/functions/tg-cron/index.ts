@@ -13,6 +13,7 @@ import { alerts, HOUR_FROM, HOUR_MORNING, HOUR_TO, MAX_ALERTS, morning, ownerLoa
 import { clients, content, digestLoad, dueDigests, evening, week } from "./digest.mjs";
 import { finData } from "./owner.mjs";
 import { weekLoad } from "../_shared/week.mjs";
+import { loadContent, todayPosts, visibleProjects } from "../tg-webhook/content.mjs";
 import { fmtMoney } from "../tg-pay/money.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -348,6 +349,24 @@ async function processDigests(): Promise<number> {
   }
   return n;
 }
+/* «Публикации на сегодня», 09:00: всем, кому открыты проекты, — по своим проектам. Выключатель — content_today в профиле */
+async function processContentToday(): Promise<number> {
+  const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), yest = new Date(now.getTime() - 86400000).toISOString().slice(0, 10); if (now.getUTCHours() !== HOUR_MORNING) return 0;
+  const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
+  const to = (profs || []).filter((p: any) => p.agency_id && /^[1-9]\d{0,15}$/.test(String(p.tg_user_id)) && (p.tg_settings || {}).content_today !== false && accessOf(p).can("projects")); if (!to.length) return 0;
+  const { data: ags } = await sb.from("agencies").select("id,name,status").in("id", [...new Set(to.map((p: any) => p.agency_id))]); let n = 0;
+  for (const p of to) {
+    const ag = (ags || []).find((a: any) => a.id === p.agency_id && (a.status === "active" || a.status === "trial")); if (!ag) continue;
+    try {
+      const ps = await visibleProjects(sb, p), rows = await loadContent(sb, ps, { from: today, to: today }); if (!rows.some((r: any) => r.posts.length)) continue;
+      const m = todayPosts(rows, await loadContent(sb, ps, { from: yest, to: yest }), today, ag.name); if (!m) continue;
+      const { data: row } = await sb.from("deadline_reminders").upsert({ entity_type: "content_today", entity_id: p.id, milestone: "day", due_key: today }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); if (!row || !row.length) continue;
+      const r = await tgSend(String(p.tg_user_id), m.text, null, m.kb); if (r.ok) n++; else if (r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row[0].id);
+      await sb.from("telegram_outbox").insert({ project_id: null, agency_id: ag.id, chat_id: String(p.tg_user_id), event_type: "content:today", payload: { profile_id: p.id }, status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
+    } catch (e) { console.error("content today", p.id, String((e as any)?.message || e).slice(0, 200)); }
+  }
+  return n;
+}
 /* проекты с группой клиента, которым есть что рассказать за неделю */
 async function clientsLoad(ag: any, today: string) {
   const { data, error } = await sb.from("projects").select("id,name,cl_hidden,tg_settings").eq("agency_id", ag.id).eq("status", "active").not("tg_chat_id", "is", null).order("name").limit(200); if (error) throw new Error(error.message);
@@ -379,6 +398,7 @@ serve(async (req) => {
 
   let owners = 0;
   try { owners = await processOwners(); } catch (e) { console.error("owners", e); }
+  try { owners += await processContentToday(); } catch (e) { console.error("content today", e); }
   try { owners += await processDigests(); } catch (e) { console.error("digests", e); }
 
   const now = new Date(Date.now() + 5 * 3600 * 1000);

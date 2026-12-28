@@ -24848,13 +24848,13 @@ function _pm3Body(k){
 /* Что бот присылает руководителю сам (tg-cron/owner.mjs). Владельцу включено сразу, директору — если включит. Хранится в profiles.tg_settings. */
 const PM_OWN=[['owner_morning','Утро владельца','Каждый день в 09:00: деньги, проекты, команда, что ждёт вас'],['owner_alert','Тревоги','Сразу, не больше трёх в день: не хватит денег, клиент не платит или молчит, кончается договор'],
   ['owner_content','Контент на завтра','Каждый день в 18:00: что выходит и что ещё не готово, по контент-планам проектов'],['owner_evening','Итог дня','Каждый день в 19:00: что закрыли, что не успели, кто без задач'],
-  ['owner_week','Итог недели','Пятница, 20:00: деньги, задачи и этапы против прошлой недели, лучшие'],['owner_clients','Неделя для клиентов','Пятница, 17:00: готовый текст по каждому клиенту, отправляете вы']];
-function pmOwnOn(me,k){ const v=((me&&me.tg_settings)||{})[k]; return me.role==='agency_owner'?v!==false:v===true; }
-function pmOwnHTML(me,linked){ if(!(me.role==='agency_owner'||(me.role==='member'&&me.is_director))) return '';
+  ['owner_week','Итог недели','Пятница, 20:00: деньги, задачи и этапы против прошлой недели, лучшие'],['owner_clients','Неделя для клиентов','Пятница, 17:00: готовый текст по каждому клиенту, отправляете вы']], PM_ALL=[['content_today','Публикации на сегодня','Каждый день в 09:00: что выходит сегодня по контент-планам ваших проектов']];
+function pmOwnOn(me,k){ const v=((me&&me.tg_settings)||{})[k]; return me.role==='agency_owner'||k==='content_today'?v!==false:v===true; }
+function pmOwnHTML(me,linked){ const boss=me.role==='agency_owner'||(me.role==='member'&&me.is_director), L=(boss?PM_OWN:[]).concat(boss||(me.role==='member'&&((me.permissions||{}).projects||{}).view)?PM_ALL:[]); if(!L.length) return '';
   /* на телефоне свёрнуто: раздел остаётся виден целиком */
-  return '<details class="pm3-box pm-own"'+(typeof mbPhone==='function'&&mbPhone()?'':' open')+'><summary>Бот пишет вам сам</summary>'+PM_OWN.map(function(x){ const on=pmOwnOn(me,x[0]);
+  return '<details class="pm3-box pm-own"'+(typeof mbPhone==='function'&&mbPhone()?'':' open')+'><summary>Бот пишет вам сам</summary>'+L.map(function(x){ const on=pmOwnOn(me,x[0]);
     return '<div class="pm-own-r"><div><b>'+x[1]+'</b><span>'+x[2]+'</span></div><button type="button" class="tgl'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="'+x[1]+'" onclick="pmOwnSet(\''+x[0]+'\',this)"><i></i></button></div>'; }).join('')
-    +'<div class="pm3-note">'+(linked?'Суммы бот пришлёт, только если в «Финансах» включены «Деньги в Telegram».':'Начнёт приходить, когда подключите Telegram.')+'</div></details>'; }
+    +'<div class="pm3-note">'+(!linked?'Начнёт приходить, когда подключите Telegram.':boss?'Суммы бот пришлёт, только если в «Финансах» включены «Деньги в Telegram».':'Только по проектам, которые вам открыты.')+'</div></details>'; }
 async function pmOwnSet(k,b){ const me=(window.tMe&&window.tMe())||null; if(!me||b.disabled) return; const on=!b.classList.contains('on'), was=me.tg_settings||{}, next=Object.assign({},was,{[k]:on});
   const paint=v=>{ b.classList.toggle('on',v); b.setAttribute('aria-checked',v); }; paint(on); b.disabled=true;
   try{ const {data,error}=await window.SB.from('profiles').update({tg_settings:next}).eq('id',me.id).select('id'); if(error||!data||!data.length) throw error||new Error('нет прав'); me.tg_settings=next; toast(on?'Включено':'Выключено'); }
