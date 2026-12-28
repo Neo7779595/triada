@@ -6,6 +6,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { seenPairs } from "./seen.mjs";
+import { groupBtn, mainApp, teamPlace, withBtn } from "../_shared/open.mjs";
 import { fmtMoney } from "../tg-pay/money.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -336,8 +337,10 @@ serve(async (req) => {
     const text = sc.kind === "done" ? await buildDone(sc.agency_id) : await buildLoad(sc.agency_id);
     const banner = await agencyBanner(sc.agency_id);
     fired++;
+    const bot = await mainApp(() => fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/getMe").then((r) => r.json()));
+    const kb = withBtn(null, groupBtn(teamPlace(sc.kind), bot));
     for (const g of groups) {
-      const r = await tgSend(g.chat_id, text, banner);
+      const r = await tgSend(g.chat_id, text, banner, kb);
       if (r.ok) sent++; else failed++;
       await sb.from("telegram_outbox").insert({
         project_id: null, agency_id: sc.agency_id, chat_id: g.chat_id,

@@ -2,6 +2,8 @@
 // их гоняет tests/probe_pltg.js (node), а index.ts только отправляет.
 // Разметка — HTML Telegram: всё, что пришло из базы, — через esc().
 
+import { appBtn, plannerPlace, withBtn } from "../_shared/open.mjs";
+
 export const esc = (s) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]));
 const MM = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 /* «2026-12-09» → «9 декабря»; дату считаем по строке, без Date: часовой пояс функции её не сдвинет */
@@ -16,8 +18,8 @@ export const DIV = "\n──────────────────\n";
 export const TG_TEXT_LIMIT = 4096;     // обычное сообщение
 export const TG_CAPTION_LIMIT = 1024;  // подпись под баннером
 
-/* сводка уходит в личный чат — кнопка открывает Планёрку прямо в Telegram */
-export const OPEN_KB = { inline_keyboard: [[{ text: "Открыть Планёрку", web_app: { url: "https://detroyd.com/?section=planner" } }]] };
+/* сводка уходит в личный чат — кнопка открывает кабинет прямо в Telegram, у каждой сводки своя (_shared/open.mjs) */
+const openKb = (d) => withBtn(null, appBtn(plannerPlace(d)));
 const FOOT = DIV + "<i>DETROYD SMART</i>";
 
 function section(head, items, total, line, cap) {
@@ -158,10 +160,10 @@ export async function processItems(items, io, alive = () => true) {
         if (text && it && it.chat_id) {
           let banner = null;
           try { banner = await io.banner((it && it.agency_id) || null); } catch (_) { banner = null; }
-          const call = tgCall(it.chat_id, text, banner);
+          const call = tgCall(it.chat_id, text, banner, it);
           res = await io.send(call.method, call.body);
           /* 400 на фото — битый баннер: само сообщение всё равно должно дойти */
-          if (!res.ok && call.method === "sendPhoto" && res.status === 400) res = await io.send("sendMessage", tgCall(it.chat_id, text, null).body);
+          if (!res.ok && call.method === "sendPhoto" && res.status === 400) res = await io.send("sendMessage", tgCall(it.chat_id, text, null, it).body);
         }
       } catch (_) { res = { ok: false, status: 0, err: "send failed" }; }   // неожиданный сбой — как сеть: повтор, остальные идут дальше
     }
@@ -198,9 +200,9 @@ export async function runAll(io, { batch = 50, budgetMs = 100000, maxBatches = 2
 }
 
 /* Баннер — только если текст влезает в подпись; длинная сводка уходит обычным сообщением. */
-export function tgCall(chatId, text, banner) {
+export function tgCall(chatId, text, banner, d) {
   const photo = !!banner && String(text || "").length <= TG_CAPTION_LIMIT;
   return photo
-    ? { method: "sendPhoto", body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML", reply_markup: OPEN_KB } }
-    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: OPEN_KB } };
+    ? { method: "sendPhoto", body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML", reply_markup: openKb(d) } }
+    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: openKb(d) } };
 }

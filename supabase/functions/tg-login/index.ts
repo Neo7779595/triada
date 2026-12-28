@@ -56,6 +56,7 @@ const deps = {
     if (error) console.error("ticket", error.message);
     return data?.properties?.hashed_token || null;
   },
+  app: async () => { try { const r = await (await fetch("https://api.telegram.org/bot" + BOTS[0] + "/getMe")).json(); return r?.result ? { bot: r.result.username, main: !!r.result.has_main_web_app } : null; } catch (_) { return null; } },
   menu: (chat: string | null) => bot("setChatMenuButton", menuBody(chat)),
   secretOk: async (v: string) => v ? (await sb.rpc("fn_secret_ok", { p_name: "tg-login", p_value: v })).data === true : false,
 };

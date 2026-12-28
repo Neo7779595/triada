@@ -8,6 +8,7 @@
 // база (fn_secret_ok), значение секрета в коде и в адресах не встречается. Раньше
 // здесь был ключ публикации в адресе запроса, вписанный и в код, и в триггер.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { appBtn, bookingPlace } from "../_shared/open.mjs";
 
 const TG = "https://api.telegram.org/bot" + Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -160,7 +161,7 @@ async function sendOne(bookingId: string, memberId: string, role: string | null)
   type Btn = { text: string; url?: string; web_app?: { url: string }; callback_data?: string };
   const kb: Btn[][] = [];
   const row1: Btn[] = [];
-  row1.push({ text: "Открыть расписание", web_app: { url: PLATFORM_URL + "/?section=schedule&b=" + bookingId } });   // личный чат: открывается прямо в Telegram
+  row1.push(appBtn(bookingPlace(b.kind, bookingId)));   // личный чат: открывается прямо в Telegram
   kb.push(row1);
   if (b.location) kb.push([{ text: "Открыть карту", url: locMapUrl(b.location) }]);
 

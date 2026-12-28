@@ -6,6 +6,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorize, bearer, sameStr, overLimit, denyText, TEXT_MAX } from "./auth.mjs";
+import { groupBtn, mainApp, teamPlace, withBtn } from "../_shared/open.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -24,11 +25,11 @@ const CORS = {
    а резать её нельзя: сводка с оборванным на середине списком бесполезна.
    Поэтому длинный текст уходит обычным сообщением, без баннера. */
 const TG_CAPTION_LIMIT = 1024;
-function tgCall(chatId: any, text: string, banner: string | null) {
+function tgCall(chatId: any, text: string, banner: string | null, extra: Record<string, unknown> = {}) {
   const fits = !!banner && text.length <= TG_CAPTION_LIMIT;
   return fits
-    ? { method: "sendPhoto",   body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML" } }
-    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true } };
+    ? { method: "sendPhoto",   body: { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML", ...extra } }
+    : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra } };
 }
 async function tgPost(call: { method: string; body: unknown }): Promise<any> {
   const r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + call.method, {
@@ -82,15 +83,17 @@ serve(async (req) => {
   const { data: ag } = await sb.from("agencies").select("tg_banner_url").eq("id", agency_id).maybeSingle();
   const banner: string | null = ag?.tg_banner_url || null;
 
+  const bot = await mainApp(() => fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/getMe").then((r) => r.json()));
+  const extra = { reply_markup: withBtn(null, groupBtn(teamPlace(kind), bot)) };
   let sent = 0, failed = 0; let lastErr: string | null = null;
   for (const g of groups) {
     let ok = false, errText: string | null = null;
     try {
-      const call = tgCall(g.chat_id, text, banner);
+      const call = tgCall(g.chat_id, text, banner, extra);
       let jr = await tgPost(call);
       /* Баннер не ушёл (битая ссылка, недоступный файл) — сводка обязана
          дойти всё равно: оформление не повод терять содержание. */
-      if (!jr.ok && call.method === "sendPhoto") jr = await tgPost(tgCall(g.chat_id, text, null));
+      if (!jr.ok && call.method === "sendPhoto") jr = await tgPost(tgCall(g.chat_id, text, null, extra));
       ok = !!jr.ok;
       if (!ok) errText = jr.description || "telegram error";
     } catch (_e) { errText = "network error"; }          // сам текст ошибки наружу не отдаём: в нём адрес запроса

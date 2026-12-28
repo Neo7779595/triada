@@ -60,7 +60,8 @@ export const codeKb = (code) => ({ inline_keyboard: [[{ text: "Подтверд�
 export async function handle(req, deps) {
   if (req.action === "menu") {                                               // служебное: кнопка меню бота для всех
     if (String(req.secret || "").length !== 64 || !(await deps.secretOk(req.secret))) return { status: 403, body: { error: "forbidden" } };
-    return { status: 200, body: { ok: await deps.menu(null) } };
+    const ok = await deps.menu(null), app = deps.app ? await deps.app() : null;  // app — включено ли у бота главное приложение: от него зависят кнопки в группах
+    return { status: 200, body: app === null ? { ok } : { ok, app } };
   }
   if (!Object.hasOwn(AGE, req.action)) return { status: 400, body: { error: "action" } };
   const now = deps.now ? deps.now() : Date.now(), t = deps.tokens || [];
