@@ -4,7 +4,7 @@
    Проверяем без браузера:
      1) вход по паролю не получает ни строк, ни постоянных с паролем;
      2) нет постоянных вида …PASS / …PASSWORD = "…";
-     3) кнопка «Демо» открывает публичную страницу и сама никого не впускает. */
+     3) кнопка «Демо» открывает демо-кабинет без сервера (probe_demo.js) и сама никого не впускает. */
 const fs = require('fs');
 const path = require('path');
 let pass = 0, fail = 0;
@@ -22,9 +22,9 @@ const bad = calls.filter(c => /password\s*:\s*(["'`]|[A-Z_]{4,}\b)/.test(c)).len
 ok('пароль для входа берётся только из того, что ввёл человек', bad === 0, bad);
 
 const demo = (/function lgDemo\([^)]*\)\s*\{([^\n]*)\}/.exec(src) || [])[1] || '';
-ok('«Демо» открывает публичную страницу', /location\.href\s*=\s*'\/platform\/'/.test(demo), demo.length);
+ok('«Демо» открывает демо-кабинет', /location\.href\s*=\s*'\/\?demo'/.test(demo), demo.length);
 ok('«Демо» никого не впускает', !!demo && !/signIn|SB\b|auth/.test(demo));
-ok('публичная страница на месте', fs.existsSync(path.join(root, 'platform', 'index.html')));
+ok('демо-кабинет на месте', ['data.js', 'server.js', 'board.html', 'sheet.html'].every(f => fs.existsSync(path.join(root, 'demo', f))));
 
 console.log("\n" + pass + " ok · " + fail + " fail");
 process.exit(fail ? 1 : 0);
