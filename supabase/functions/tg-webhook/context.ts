@@ -5,7 +5,10 @@ import { accessOf, isFinanceQ } from "./access.mjs";
 import { botMemory } from "./memory.mjs";
 import { hoursSplit } from "./hours.mjs";
 import { seenIds, seenOnly, keepSeen } from "./seen.mjs";
-import { HONEST, invented, isChat, pickData, teamLoad, wantsCoach, whoOf } from "./answer.mjs";
+import { allRows, byIds, topIds } from "../_shared/many.mjs";
+import { findProjects } from "./content.mjs";
+import { labeled, peopleIn } from "./say.mjs";
+import { focus, HONEST, invented, isChat, pickData, teamLoad, wantsCoach, wantsPerf, whoOf } from "./answer.mjs";
 export { accessOf };
 
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -55,20 +58,20 @@ async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead
   const now = new Date();
   const start = new Date(now.getTime() - 86400000).toISOString();
   const end = new Date(now.getTime() + daysAhead * 86400000).toISOString();
-  const { data: mem } = await sb.from("booking_members").select("booking_id, role").eq("member_id", profileId);
+  const mem = await allRows(() => sb.from("booking_members").select("booking_id, role").eq("member_id", profileId).order("booking_id"));
   const map: Record<string, string|null> = {};
   (mem || []).forEach((m: any) => { map[m.booking_id] = m.role || null; });
   const ids = Object.keys(map);
   if (!ids.length) return [];
-  const { data: bks } = await sb.from("bookings")
+  const bks = await byIds(ids, (part) => sb.from("bookings")
     .select("id,title,kind,status,starts_at,ends_at,all_day,location,note,project_id, projects(name)")
-    .in("id", ids)
+    .in("id", part)
     .eq("agency_id", agencyId)
     .neq("status", "cancelled")
     .gte("ends_at", start)
     .lte("starts_at", end)
-    .order("starts_at", { ascending: true });
-  return (bks || []).map((b: any) => ({ ...b, role: map[b.id] || null }));
+    .order("starts_at", { ascending: true }).order("id"));
+  return bks.sort((x: any, y: any) => String(x.starts_at).localeCompare(String(y.starts_at))).map((b: any) => ({ ...b, role: map[b.id] || null }));
 }
 
 // ─── ПАМЯТЬ И ИСТОРИЯ ────────────────────────────────────────
@@ -118,7 +121,9 @@ export async function fetchRecentActivity(profileId: string, agencyId: string) {
 // ─── КОНТЕКСТ ПЛАТФОРМЫ ───────────────────────────────────────
 
 /* finOk — деньги агентства этому Telegram открыты (finBotGate): права, раздел включён, Telegram подтверждён */
-export async function buildContext(prof: any, finOk = false) {
+/* question — о чём спросили: названных людей и проекты ставим первыми, тяжёлый расчёт эффективности — только когда о ней речь.
+   Без вопроса собираем всё */
+export async function buildContext(prof: any, finOk = false, question = "") {
   const ag = prof.agency_id;
   const acc = accessOf(prof);
   const ctx: any = {
@@ -131,22 +136,25 @@ export async function buildContext(prof: any, finOk = false) {
     сейчас: new Date(Date.now() + 5*3600000).toISOString().replace("T", " ").slice(0, 16) + " (Ташкент)",
   };
 
-  const { data: allProfs } = await sb.from("profiles").select("id,full_name,role,role_title,dept,is_pm,is_director,tg_user_id,archived_at").eq("agency_id", ag).neq("role","client");
-  const profList = allProfs || [];
+  const [allProfs, projList] = await Promise.all([
+    allRows(() => sb.from("profiles").select("id,full_name,role,role_title,dept,is_pm,is_director,tg_user_id,archived_at").eq("agency_id", ag).neq("role","client").order("full_name").order("id")),
+    allRows(() => sb.from("projects").select("id,name,category,service,status,health,pct,stages_done,stages_total,mrr,cost,finance,tariff,lead_id,leads,created_at,closed_at,note").eq("agency_id", ag).order("name").order("id"))]);
+  /* тёзок различаем: «Мираншах (дизайнер)» — иначе их задачи сливались бы под одним именем */
+  const live = labeled(allProfs.filter((p: any) => !p.archived_at)), profList = live.map((p: any) => ({ ...p, full_name: p.label })).concat(allProfs.filter((p: any) => p.archived_at));
   const nameById: Record<string,string> = {};
   profList.forEach((p: any) => { nameById[p.id] = p.full_name; });
 
-  const { data: allProjects } = await sb.from("projects").select("id,name,category,service,status,health,pct,stages_done,stages_total,mrr,cost,finance,tariff,lead_id,leads,created_at,closed_at,note").eq("agency_id", ag);
-  const projList = allProjects || [];
 
   let visibleProjectIds: string[] = projList.map((p: any) => p.id);
   if (acc.projectScope === "assigned" && !acc.canBypass) {
-    const { data: myMemb } = await sb.from("project_members").select("project_id").eq("member_id", prof.id);
-    const mySet = new Set((myMemb || []).map((m: any) => m.project_id));
+    const myMemb = await allRows(() => sb.from("project_members").select("project_id").eq("member_id", prof.id).order("project_id"));
+    const mySet = new Set(myMemb.map((m: any) => m.project_id));
     visibleProjectIds = projList.filter((p: any) => mySet.has(p.id) || p.lead_id === prof.id || (Array.isArray(p.leads) && p.leads.map(String).includes(String(prof.id)))).map((p: any) => p.id);
   }
   const visSet = new Set(visibleProjectIds);
-  const visibleProjects = projList.filter((p: any) => visSet.has(p.id));
+  /* названные в вопросе — первыми, затем живые */
+  const asked = new Set((question ? findProjects(question, projList) : []).map((p: any) => p.id)), who = new Set(question ? peopleIn(question, live) : []), names1 = live.filter((p: any) => who.has(String(p.id))).map((p: any) => p.label);
+  const rank = (p: any) => asked.has(p.id) ? 0 : p.status === "active" ? 1 : 2, visibleProjects = projList.filter((p: any) => visSet.has(p.id)).sort((x: any, y: any) => rank(x) - rank(y));
 
   const nowMs = Date.now();
   const c7 = new Date(nowMs - 7*86400000).toISOString();
@@ -155,21 +163,22 @@ export async function buildContext(prof: any, finOk = false) {
 
   /* Все открытые задачи агентства, которые человек видит в кабинете: и проектов, и дела агентства. Раньше загрузку считали
      только по проектам — у кого одни дела агентства, у того бот говорил «0 задач» */
-  const { data: openAll, error: openErr } = await sb.from("project_tasks").select("id,title,status,due_date,due_time,assignee_id,assignees,project_id,priority,difficulty,subtasks, projects(name)").eq("agency_id", ag).neq("status", "done").order("due_date", { ascending: true, nullsFirst: false }).limit(1000);
-  const openSeen: any[] | null = openErr ? null : await seenOnly(sb, prof.id, openAll || []);
+  const openAll: any[] | null = await allRows(() => sb.from("project_tasks").select("id,title,status,due_date,due_time,assignee_id,assignees,project_id,priority,difficulty,subtasks, projects(name)").eq("agency_id", ag).neq("status", "done").order("due_date", { ascending: true, nullsFirst: false }).order("id")).catch(() => null);
+  const openSeen: any[] | null = openAll === null ? null : await seenOnly(sb, prof.id, openAll);
   const names = (t: any) => whoOf(t).map((k: string) => nameById[k] || "бывший сотрудник");
   const taskOf = (t: any) => ({ задача: t.title, исполнители: names(t), статус: t.status, срок: t.due_date, время: t.due_time || undefined, проект: t.project_id ? t.projects?.name : "дело агентства", приоритет: PRIORITY_RU[t.priority] || undefined });
 
   if (acc.can("projects") && visibleProjects.length) {
-    const vpids = visibleProjectIds;
-    const [{ data: stages }, { data: activeTasks }, { data: reports }, { data: contracts }, { data: members }] = await Promise.all([
-      sb.from("project_stages").select("project_id,name,status,due_date,due_time").in("project_id", vpids),
-      sb.from("project_tasks").select("project_id,assignee_id,status,due_date").in("project_id", vpids).neq("status","done"),
-      sb.from("reports").select("project_id,title,kind,published_at").in("project_id", vpids).order("published_at",{ascending:false}).limit(20),
-      sb.from("project_contracts").select("project_id,start_date,end_date").in("project_id", vpids),
-      sb.from("project_members").select("project_id,member_id,role_in_project").in("project_id", vpids),
+    const shown = visibleProjects.slice(0, 40), vpids = shown.map((p: any) => p.id), newest = (x: any, y: any) => String(y.published_at).localeCompare(String(x.published_at));
+    const [stages, activeTasks, reports, contracts, members] = await Promise.all([
+      byIds(vpids, (part) => sb.from("project_stages").select("project_id,name,status,due_date,due_time").in("project_id", part).order("id")),
+      byIds(vpids, (part) => sb.from("project_tasks").select("project_id,assignee_id,status,due_date").in("project_id", part).neq("status","done").order("id")),
+      topIds(vpids, (part) => sb.from("reports").select("project_id,title,kind,published_at").in("project_id", part).order("published_at",{ascending:false}).limit(120), 120, newest),
+      byIds(vpids, (part) => sb.from("project_contracts").select("project_id,start_date,end_date").in("project_id", part).order("id")),
+      byIds(vpids, (part) => sb.from("project_members").select("project_id,member_id,role_in_project").in("project_id", part).order("id")),
     ]);
-    ctx.проекты = visibleProjects.slice(0, 20).map((p: any) => {
+    if (visibleProjects.length > shown.length) { ctx.проекты_итог = "Проектов всего: " + visibleProjects.length + ", подробно показаны " + shown.length + ". Остальные есть, их названия — в «все_проекты»."; ctx.все_проекты = visibleProjects.map((p: any) => p.name + (p.status === "active" ? "" : " (" + p.status + ")")); }
+    ctx.проекты = shown.map((p: any) => {
       const st = (stages || []).filter((s: any) => s.project_id === p.id);
       const nextDl = st.filter((s: any) => s.status !== "done" && s.due_date).sort((a: any,b: any) => a.due_date<b.due_date?-1:1)[0];
       const openTasks = (activeTasks || []).filter((t: any) => t.project_id === p.id).length;
@@ -194,7 +203,7 @@ export async function buildContext(prof: any, finOk = false) {
   }
 
   if (acc.can("team")) {
-    ctx.команда = profList.filter((p: any) => !p.archived_at).slice(0, 25).map((p: any) => ({
+    ctx.команда = profList.filter((p: any) => !p.archived_at).map((p: any) => ({
       сотрудник: p.full_name, роль: p.role, должность: p.role_title, отдел: p.dept,
       PM: !!p.is_pm, директор: !!p.is_director, подключён_к_telegram: !!p.tg_user_id,
     }));
@@ -209,8 +218,8 @@ export async function buildContext(prof: any, finOk = false) {
   }
 
   if (acc.can("cycles") && visibleProjectIds.length) {
-    const { data: cycles } = await sb.from("project_cycles").select("project_id,cycle_no,period_start,period_end,archived_at").in("project_id", visibleProjectIds).order("period_start",{ascending:false}).limit(10);
-    ctx.циклы = (cycles || []).map((c: any) => {
+    const cycles = await topIds(visibleProjectIds, (part) => sb.from("project_cycles").select("project_id,cycle_no,period_start,period_end,archived_at").in("project_id", part).order("period_start",{ascending:false}).limit(10), 10, (x: any, y: any) => String(y.period_start).localeCompare(String(x.period_start)));
+    ctx.циклы = cycles.map((c: any) => {
       const p = projList.find((x: any) => x.id === c.project_id);
       return { проект: p?.name, номер: c.cycle_no, старт: c.period_start, конец: c.period_end, архивирован: !!c.archived_at };
     });
@@ -226,9 +235,10 @@ export async function buildContext(prof: any, finOk = false) {
   }
 
   if (acc.can("deadlines") && visibleProjectIds.length) {
-    const [{ data: dueTasks }, { data: dueStages }] = await Promise.all([
-      sb.from("project_tasks").select("title,status,due_date,due_time,assignee_id,project_id,priority,difficulty,subtasks, projects(name)").in("project_id", visibleProjectIds).not("due_date","is",null).neq("status","done").lte("due_date", in30).order("due_date",{ascending:true}).limit(25),
-      sb.from("project_stages").select("name,status,due_date,due_time,project_id, projects(name)").in("project_id", visibleProjectIds).not("due_date","is",null).neq("status","done").lte("due_date", in30).order("due_date",{ascending:true}).limit(15),
+    const soon = (x: any, y: any) => String(x.due_date).localeCompare(String(y.due_date));
+    const [dueTasks, dueStages] = await Promise.all([
+      topIds(visibleProjectIds, (part) => sb.from("project_tasks").select("title,status,due_date,due_time,assignee_id,project_id,priority,difficulty,subtasks, projects(name)").in("project_id", part).not("due_date","is",null).neq("status","done").lte("due_date", in30).order("due_date",{ascending:true}).limit(25), 25, soon),
+      topIds(visibleProjectIds, (part) => sb.from("project_stages").select("name,status,due_date,due_time,project_id, projects(name)").in("project_id", part).not("due_date","is",null).neq("status","done").lte("due_date", in30).order("due_date",{ascending:true}).limit(15), 15, soon),
     ]);
     ctx.дедлайны_задач = (dueTasks || []).map((t: any) => ({ задача: t.title, статус: t.status, срок: t.due_date, время: t.due_time, исполнитель: nameById[t.assignee_id] || null, проект: t.projects?.name, приоритет: PRIORITY_RU[t.priority] || t.priority, сложность: DIFF_RU[t.difficulty] || t.difficulty, подзадач: Array.isArray(t.subtasks) ? t.subtasks.length : 0 }));
     /* дела агентства — рядом с задачами проектов, по сроку */
@@ -282,11 +292,12 @@ export async function buildContext(prof: any, finOk = false) {
     ctx.обзор_агентства = aSnap ? (finOk ? aSnap : Object.assign({}, aSnap, { own_mrr: undefined, managed_mrr: undefined })) : null;
   }
 
-  if (visibleProjectIds.length) {
-    const [{ data: allTasks }, { data: tlogs }, { data: hist }] = await Promise.all([
-      sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("project_id", visibleProjectIds),
-      sb.from("time_logs").select("member_id,seconds,logged_at").in("project_id", visibleProjectIds).gte("logged_at", c7),
-      sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("project_id", visibleProjectIds).gte("created_at", c30),
+  /* расчёт прежний, но по всем строкам (раньше — по первой тысяче) и только когда спросили об эффективности: в большом агентстве это тысячи задач */
+  if (visibleProjectIds.length && (!question || wantsPerf(question))) {
+    const [allTasks, tlogs, hist] = await Promise.all([
+      byIds(visibleProjectIds, (part) => sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("project_id", part).order("id")),
+      byIds(visibleProjectIds, (part) => sb.from("time_logs").select("member_id,seconds,logged_at").in("project_id", part).gte("logged_at", c7).order("id")),
+      byIds(visibleProjectIds, (part) => sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("project_id", part).gte("created_at", c30).order("id")),
     ]);
     const asgById: Record<string,string> = {}; (allTasks || []).forEach((t: any) => { if (t.assignee_id) asgById[t.id] = t.assignee_id; });
     const perf: Record<string, any> = {};
@@ -318,7 +329,8 @@ export async function buildContext(prof: any, finOk = false) {
   }
 
   if (acc.can("team") || acc.can("overview")) ctx.загрузка_команды = openSeen === null ? "сейчас недоступна (сбой) — не говори, что задач нет" : teamLoad(openSeen, profList, new Date(nowMs + 5*3600000).toISOString().slice(0,10));
-  if ((acc.can("team") || acc.can("deadlines")) && openSeen) ctx.открытые_задачи_команды = openSeen.slice(0, 80).map(taskOf);
+  if (Array.isArray(ctx.загрузка_команды)) { const L = ctx.загрузка_команды, busy = L.filter((r: any) => r.всего > 0); ctx.загрузка_итог = "Людей в команде: " + live.length + ", с открытыми задачами: " + busy.length + ", открытых задач: " + (openSeen || []).length + "."; }
+  if ((acc.can("team") || acc.can("deadlines")) && openSeen) ctx.открытые_задачи_команды = openSeen.map(taskOf);
 
   if (acc.can("tools")) {
     const { data: tools } = await sb.from("tools").select("name,kind,category,url").eq("agency_id", ag).limit(30);
@@ -372,6 +384,9 @@ export async function buildContext(prof: any, finOk = false) {
     ? "На тебе открытых задач: " + mineCount + " (в «мои_задачи» — ближайшие по сроку)."
     : "На тебе нет открытых задач: ни одна открытая задача не назначена на тебя исполнителем.";
 
+  if (asked.size) focus(ctx, visibleProjects.filter((p: any) => asked.has(p.id)).map((p: any) => p.name));
+  if (names1.length) focus(ctx, names1);                                        // человек важнее: его строки — самыми первыми
+
   // Активность за последнее время
   try {
     ctx.моя_активность = await fetchRecentActivity(prof.id, ag);
@@ -397,6 +412,7 @@ const CHAT_CORE = `Ты — DetTroyd Ассистент, живой AI в пла
 • Называй только то, что есть в ДАННЫХ: задачи, проекты, имена, сроки, цифры — дословно оттуда. Придумывать примеры нельзя, даже в шутку. Нет ответа в данных — так и скажи в одну строку.
 • ДАННЫЕ важнее прошлых сообщений: если раньше ты сказал другое, верь данным и поправься.
 • «загрузка_команды» — готовый счёт открытых задач у каждого, проекты и дела агентства вместе. Сам не пересчитывай. «дело агентства» — задача без проекта, это тоже задача.
+• «загрузка_итог», «проекты_итог» — сколько всего: на «сколько людей», «сколько проектов» отвечай ими, а не длиной списка.
 • Поле «…_показано: 5 из 40» — список неполный: скажи, что показал часть. «не_поместилось» — такие данные есть, но сюда не вошли: не говори, что их нет.
 • Реплика без вопроса («спасибо», «ого») — ответь одной живой фразой, без списков, задач и цифр.
 • Вопрос голосом распознан с ошибками — ответь на вероятный смысл; непонятно — переспроси, а не гадай.
@@ -470,17 +486,14 @@ function compactContext(ctx: any): any {
     if (out.заметка) out.заметка = String(out.заметка).slice(0, 80);
     return out;
   };
-  if (Array.isArray(c.проекты)) c.проекты = c.проекты.slice(0, 12).map(stripProject);
-  c.команда = trimArr(c.команда, 20);
-  c.дедлайны_задач = trimArr(c.дедлайны_задач, 15);
+  /* людей, проекты и задачи не режем: сколько поместилось и сколько всего, скажет pickData */
+  if (Array.isArray(c.проекты)) c.проекты = c.проекты.map(stripProject);
   c.дедлайны_этапов = trimArr(c.дедлайны_этапов, 10);
   c.мои_события = trimArr(c.мои_события, 12);
   c.расписание_агентства = trimArr(c.расписание_агентства, 12);
-  c.мои_задачи = trimArr(c.мои_задачи, 25);
   c.циклы = trimArr(c.циклы, 6);
   c.kpi_периоды = trimArr(c.kpi_периоды, 3);
   c.kpi_алерты = trimArr(c.kpi_алерты, 6);
-  c.загрузка_команды = trimArr(c.загрузка_команды, 12);
   c.эффективность_сотрудников = trimArr(c.эффективность_сотрудников, 15);
   c.лидерборд = trimArr(c.лидерборд, 8);
   c.инструменты = trimArr(c.инструменты, 12);

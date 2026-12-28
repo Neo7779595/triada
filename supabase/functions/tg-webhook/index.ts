@@ -12,7 +12,8 @@ import { handleWeek, parseCw } from "./week.mjs";
 import { weekLoad } from "../_shared/week.mjs";
 import { heardHint, readyScreen } from "./answer.mjs";
 import { heard, parseDr, pressedDr, short, whoOf } from "./create.mjs";
-import { linksOf, wantsCreate } from "./say.mjs";
+import { labeled, linksOf, wantsCreate } from "./say.mjs";
+import { allRows, byIds } from "../_shared/many.mjs";
 import { askedAbout, loadContent, loadReport, loadReports, visibleProjects } from "./content.mjs";
 import { answerAsked, fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
 import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
@@ -529,20 +530,21 @@ async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead
   const now = new Date();
   const start = new Date(now.getTime() - 86400000).toISOString();
   const end = new Date(now.getTime() + daysAhead * 86400000).toISOString();
-  const { data: mem } = await sb.from("booking_members").select("booking_id, role").eq("member_id", profileId);
+  const mem = await allRows(() => sb.from("booking_members").select("booking_id, role").eq("member_id", profileId).order("booking_id"));
   const map: Record<string, string|null> = {};
   (mem || []).forEach((m: any) => { map[m.booking_id] = m.role || null; });
   const ids = Object.keys(map);
   if (!ids.length) return [];
-  const { data: bks } = await sb.from("bookings")
+  /* записей за годы — сотни: спрашиваем частями */
+  const bks = await byIds(ids, (part) => sb.from("bookings")
     .select("id,title,kind,status,starts_at,ends_at,all_day,location,note,attachments,project_id, projects(name)")
-    .in("id", ids)
+    .in("id", part)
     .eq("agency_id", agencyId)
     .neq("status", "cancelled")
     .gte("ends_at", start)
     .lte("starts_at", end)
-    .order("starts_at", { ascending: true });
-  return (bks || []).map((b: any) => ({ ...b, role: map[b.id] || null }));
+    .order("starts_at", { ascending: true }).order("id"));
+  return bks.sort((x: any, y: any) => String(x.starts_at).localeCompare(String(y.starts_at))).map((b: any) => ({ ...b, role: map[b.id] || null }));
 }
 
 const tkToday = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
@@ -564,8 +566,8 @@ function screenData(prof: any, fromId: number|string) {
       if (error) return null;
       const list = await seenOnly(sb, prof.id, (data || []).filter((t: any) => t.review_kind !== "client" && (t.review_by === prof.id || (all && !t.review_by))));
       if (list === null) return null;
-      const ids = [...new Set(list.map((t: any) => t.assignee_id).filter(Boolean))], { data: pp } = ids.length ? await sb.from("profiles").select("id,full_name").in("id", ids) : { data: [] };
-      return { list, names: Object.fromEntries((pp || []).map((p: any) => [p.id, p.full_name])) };
+      const ids = [...new Set(list.map((t: any) => t.assignee_id).filter(Boolean))], pp = await byIds(ids, (part) => sb.from("profiles").select("id,full_name").in("id", part).order("id"));
+      return { list, names: Object.fromEntries(pp.map((p: any) => [p.id, p.full_name])) };
     },
     sched: async () => (await fetchStaffBookings(prof.id, ag)).map((b: any) => ({ id: b.id, kind: b.kind, title: b.title, name: (KIND_MAP[b.kind] || KIND_MAP.other).name, date: bkDateKey(b.starts_at), time: bkRange(b.starts_at, b.ends_at, b.all_day), all_day: b.all_day,
       hint: bkWhenHint(b), place: b.location, project: b.projects?.name, role: b.role ? (ROLE_MAP[b.role] || b.role) : "", note: b.note, att: attBlock(b.attachments, "Материалы", 4) })),
@@ -732,9 +734,9 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
   let tks: any[] = [];
   let tksDown = false;   // база не ответила на проверку видимости — задачи не показываем и говорим об этом
   if (pids.length) {
-    const { data: tRows } = await sb.from("project_tasks")
+    const tRows = await byIds(pids, (part) => sb.from("project_tasks")
       .select("id,title,assignee_id,due_date,status,attachments, projects(name)")
-      .eq("due_date", date).neq("status","done").in("project_id", pids);
+      .eq("due_date", date).neq("status","done").in("project_id", part).order("id"));
     /* задачи коллег — только те, что видит спрашивающий в кабинете (seen.mjs); не ответила база — без задач */
     const _tv = await seenOnly(sb, prof.id, tRows || []);
     tksDown = _tv === null;
@@ -844,10 +846,10 @@ function draftDeps(prof: any, fromId: number|string, chatId: number|string, cq: 
     toast: async (text: string) => { if (!cq) return void await tgSend(chatId, esc(text)); if (!said) { said = true; await tgCall("answerCallbackQuery", { callback_query_id: cq.id, text: text.slice(0, 190), show_alert: true }); } },
     /* люди агентства и проекты, где человек вправе создавать: владелец и директор — все, ведущий — свои, с правом «Проекты · правка» — видимые */
     ctx: async () => { if (C) return C; const a = accessOf(prof), all = a.isOwner || a.isDirector, edit = a.can("projects", "edit");
-      const [ps, pj, seen] = await Promise.all([sb.from("profiles").select("id,full_name").eq("agency_id", prof.agency_id).in("role", ["agency_owner", "member"]).is("archived_at", null).order("full_name").limit(500),
-        sb.from("projects").select("id,name,lead_id,leads").eq("agency_id", prof.agency_id).eq("status", "active").order("name").limit(1000), all || !edit ? [] : visibleProjects(sb, prof, true)]); bad(ps.error || pj.error, "ctx");
+      const [ps, pj, seen] = await Promise.all([allRows(() => sb.from("profiles").select("id,full_name,role_title,dept").eq("agency_id", prof.agency_id).in("role", ["agency_owner", "member"]).is("archived_at", null).order("full_name").order("id")),
+        allRows(() => sb.from("projects").select("id,name,lead_id,leads").eq("agency_id", prof.agency_id).eq("status", "active").order("name").order("id")), all || !edit ? [] : visibleProjects(sb, prof, true)]);
       const ok = new Set((seen as any[]).map((p) => String(p.id))), t = new Date(Date.now() + 5 * 3600e3).toISOString();
-      return C = { me: String(prof.id), today: t.slice(0, 10), now: t.slice(11, 16), canAssign: all || a.isPM, sched: a.can("calendar"), people: ps.data || [], projects: (pj.data || []).filter((p: any) => all || p.lead_id === prof.id || (Array.isArray(p.leads) && p.leads.map(String).includes(String(prof.id))) || ok.has(String(p.id))).map((p: any) => ({ id: p.id, name: p.name })) }; },
+      return C = { me: String(prof.id), today: t.slice(0, 10), now: t.slice(11, 16), canAssign: all || a.isPM, sched: a.can("calendar"), people: labeled(ps), projects: pj.filter((p: any) => all || p.lead_id === prof.id || (Array.isArray(p.leads) && p.leads.map(String).includes(String(prof.id))) || ok.has(String(p.id))).map((p: any) => ({ id: p.id, name: p.name })) }; },
     open: async () => { const { data, error } = await mine().eq("state", "open").maybeSingle(); if (error) { console.error("draft open", error.message); return null; } return data; },
     byShort: async (id: string) => { const { data, error } = await mine().order("created_at", { ascending: false }).limit(30); bad(error, "find"); return (data || []).find((x: any) => short(x) === id) || null; },
     fresh: async (kind: string, data: any, src: string) => {
@@ -862,7 +864,7 @@ function draftDeps(prof: any, fromId: number|string, chatId: number|string, cq: 
     /* кто из участников уже занят в это время */
     clash: async (d: any, c: any) => { if (!d.date || !d.time || d.all) return []; const s = Date.parse(d.date + "T" + d.time + ":00+05:00"), e = s + (d.len || 60) * 6e4, who = whoOf(d, c);
       const { data } = await sb.from("bookings").select("title,starts_at,ends_at,all_day,booking_members!inner(member_id)").eq("agency_id", prof.agency_id).neq("status", "cancelled").in("booking_members.member_id", who).lt("starts_at", new Date(e).toISOString()).gt("ends_at", new Date(s).toISOString()).order("starts_at").limit(10);
-      return (data || []).flatMap((b: any) => (b.booking_members || []).filter((m: any) => who.includes(String(m.member_id))).map((m: any) => ((c.people.find((p: any) => String(p.id) === String(m.member_id)) || {}).full_name || "Участник") + " уже занят(а) " + bkRange(b.starts_at, b.ends_at, b.all_day) + ": " + String(b.title || "").slice(0, 60))).slice(0, 4); },
+      return (data || []).flatMap((b: any) => (b.booking_members || []).filter((m: any) => who.includes(String(m.member_id))).map((m: any) => ((c.people.find((p: any) => String(p.id) === String(m.member_id)) || {}).label || "Участник") + " уже занят(а) " + bkRange(b.starts_at, b.ends_at, b.all_day) + ": " + String(b.title || "").slice(0, 60))).slice(0, 4); },
     /* карточка живёт одним сообщением: кнопка правит её на месте, новое сообщение человека — переносит вниз */
     show: async (row: any, r: any, below = false) => {
       const body = { chat_id: chatId, text: r.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: r.kb }, at = cq && !below ? cq.message?.message_id : row.msg_id;
@@ -870,7 +872,7 @@ function draftDeps(prof: any, fromId: number|string, chatId: number|string, cq: 
       const [j] = await Promise.all([tgCall("sendMessage", body), at && below ? tgCall("deleteMessage", { chat_id: chatId, message_id: at }) : null]);
       if (j?.ok) await sb.from("bot_drafts").update({ msg_id: j.result.message_id }).eq("id", row.id); else console.error("draft show", String(j?.description || "нет связи").slice(0, 160)); },
     /* новая задача — исполнителям, кроме себя: то же уведомление, что из кабинета. Участникам записи пишет сама база */
-    told: async (d: any, c: any, id: string) => { const to = whoOf(d, c).filter((x) => x !== c.me), nm = (x: string) => (c.people.find((p: any) => String(p.id) === x) || {}).full_name || "Сотрудник"; if (!to.length) return []; if (d.kind !== "task") return ["Участникам отправлено уведомление."];
+    told: async (d: any, c: any, id: string) => { const to = whoOf(d, c).filter((x) => x !== c.me), nm = (x: string) => (c.people.find((p: any) => String(p.id) === x) || {}).label || "Сотрудник"; if (!to.length) return []; if (d.kind !== "task") return ["Участникам отправлено уведомление."];
       const data = { by: prof.full_name, title: d.title, due: d.date || "", due_time: d.time || "", priority: d.pri || null, subtasks: d.subs.map((t: string) => ({ title: t, done: false })), attachments: d.links, project_name: d.proj ? (c.projects.find((p: any) => String(p.id) === String(d.proj)) || {}).name || "" : "Агентство", link: "https://detroyd.com" + (d.proj ? "/?p=" + d.proj : "/"), task_id: id, ...(d.proj ? { project_id: d.proj } : {}) };
       return await Promise.all(to.map(async (x) => { try { const q = await fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ profile_id: x, event_type: "new_task", data }) }), j: any = await q.json().catch(() => ({}));
         return j?.ok ? nm(x) + ": уведомление отправлено." : nm(x) + (/Telegram/i.test(String(j?.skipped || "")) ? ": Telegram не подключён, задача видна в кабинете." : ": уведомление не ушло, задача видна в кабинете."); } catch (_) { return nm(x) + ": уведомление не ушло, задача видна в кабинете."; } })); },
@@ -908,7 +910,7 @@ async function handleAIChat(chat: any, fromId: number|string, prof: any, questio
   /* Деньги — владельцу и директору с финансами, при включённом разделе и с подтверждённого Telegram (finBotGate):
      и сводка, и деньги в обычном контексте. Прошлые ответы о деньгах тому, кому они сейчас закрыты, не подставляем. */
   const [gate, history, memory] = await Promise.all([finBotGate(prof, tgId), fetchHistory(tgId, prof.id, 20), fetchMemory(tgId, prof.id)]);
-  const ctx = await buildContext(prof, gate.ok);
+  const ctx = await buildContext(prof, gate.ok, question);
   const hist = gate.ok ? history : history.filter((h: any) => !(h.meta && h.meta.fin));
   const fin = gate.ok ? await finBotFor(prof, question, hist) : null;
   let ans = await askAI(question, ctx, hist, memory, fin);

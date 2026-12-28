@@ -15,9 +15,11 @@ export function keepSeen(rows, ids) {
 export async function seenIds(sb, profileId, ids) {
   const list = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean).map(String))];
   if (!profileId || !list.length) return [];
-  const { data, error } = await sb.rpc("tg_seen_task_ids", { p_user: profileId, p_ids: list });
-  if (error) { console.error("tg_seen_task_ids", error.message); return null; }
-  return Array.isArray(data) ? data.map(String) : [];
+  const out = []; for (let i = 0; i < list.length; i += 5000) {                       // база принимает не больше 5000 за раз
+    const { data, error } = await sb.rpc("tg_seen_task_ids", { p_user: profileId, p_ids: list.slice(i, i + 5000) });
+    if (error) { console.error("tg_seen_task_ids", error.message); return null; }
+    if (Array.isArray(data)) out.push(...data.map(String)); }
+  return out;
 }
 
 /* отобрать строки; null — база не ответила (показывать нельзя ни их, ни «задач нет») */

@@ -3,6 +3,7 @@
 // 2) Напоминания о дедлайнах в личку (задачи → исполнитель, этапы → ПМ). Задачи — и проектов, и дела агентства (Планёрка),
 //    но только тем, кто видит задачу в кабинете (seen.mjs, миграция 20261214190000_planner_ops_bot).
 // 3) Напоминания об оплате подписки владельцу (за 3 и 1 день до paid_until).
+import { allRows, byIds, parts, pool } from "../_shared/many.mjs";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { seenPairs } from "./seen.mjs";
@@ -78,7 +79,7 @@ async function buildLoad(agencyId: string): Promise<string> {
   const pids = (projs || []).map((p: any) => p.id);
   let tasks: any[] = [];
   if (pids.length) {
-    const { data } = await sb.from("project_tasks").select("assignee_id,status").in("project_id", pids).neq("status", "done");
+    const data = await byIds(pids, (part) => sb.from("project_tasks").select("assignee_id,status").in("project_id", part).neq("status", "done").order("id"));
     tasks = data || [];
   }
   const { data: profs } = await sb.from("profiles").select("id,full_name").eq("agency_id", agencyId);
@@ -110,7 +111,7 @@ async function buildDone(agencyId: string): Promise<string> {
   const cutoff = new Date(Date.now() - 7 * 86400000).toISOString();
   let tasks: any[] = [];
   if (pids.length) {
-    const { data } = await sb.from("project_tasks").select("assignee_id,completed_at").in("project_id", pids).eq("status", "done").gte("completed_at", cutoff);
+    const data = await byIds(pids, (part) => sb.from("project_tasks").select("assignee_id,completed_at").in("project_id", part).eq("status", "done").gte("completed_at", cutoff).order("id"));
     tasks = data || [];
   }
   const { data: profs } = await sb.from("profiles").select("id,full_name").eq("agency_id", agencyId);
@@ -179,7 +180,7 @@ async function processReminders(): Promise<number> {
   stageList.forEach((s: any) => s.project_id && pidSet.add(s.project_id));
   const projById: Record<string, any> = {};
   if (pidSet.size) {
-    const { data: projs } = await sb.from("projects").select("id,name,lead_id").in("id", [...pidSet]);
+    const projs = await byIds([...pidSet], (part) => sb.from("projects").select("id,name,lead_id").in("id", part).order("id"));   // частями: длинный список база отклоняла, и напоминания терялись
     (projs || []).forEach((p: any) => { projById[p.id] = p; });
   }
   const profSet = new Set<string>();
@@ -187,34 +188,16 @@ async function processReminders(): Promise<number> {
   Object.values(projById).forEach((p: any) => p.lead_id && profSet.add(p.lead_id));
   const profById: Record<string, any> = {};
   if (profSet.size) {
-    const { data: profs } = await sb.from("profiles").select("id,tg_user_id").in("id", [...profSet]).is("archived_at", null);   // уволенным — не напоминаем
+    const profs = await byIds([...profSet], (part) => sb.from("profiles").select("id,tg_user_id").in("id", part).is("archived_at", null).order("id"));   // уволенным — не напоминаем
     (profs || []).forEach((p: any) => { profById[p.id] = p; });
   }
 
-  async function fire(entityType: string, entityId: string, recipientId: string | null, due: string, dueTime: string | null, title: string, projectId: string | null) {
-    if (!recipientId) return;
-    const prof = profById[recipientId];
-    if (!prof || !prof.tg_user_id) return;
-    const ms = dueMilestones(due, dueTime, nowTk, todayStr, hour);
-    if (!ms.length) return;
-    const dueKey = due + (dueTime ? ("T" + String(dueTime).slice(0, 5)) : "");
-    const projName = projById[projectId || ""]?.name || "";
-    const link = projectId ? APP_URL + "/?p=" + projectId : PLANNER_URL;
-    for (const m of ms) {
-      const { data: ins } = await sb.from("deadline_reminders")
-        .upsert({ entity_type: entityType, entity_id: entityId, milestone: m, due_key: dueKey }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true })
-        .select("id");
-      if (ins && ins.length) {
-        // Пробрасываем task_id / stage_id — tg-staff дотянет сложность/приоритет/подзадачи/ссылки из БД
-        const dataPayload: any = { title, due, due_time: dueTime, project_name: projName, project_id: projectId, link, kind: m, entity: entityType };
-        if (entityType === "task")  dataPayload.task_id  = entityId;
-        if (entityType === "stage") dataPayload.stage_id = entityId;
-        const ok = await notifyStaff(recipientId, dataPayload);
-        if (ok) remind++;
-      }
-    }
-  }
-
+  /* кому, о чём и какой повод; отметки ставим пачкой (раньше — запрос на каждую просроченную задачу каждый час) */
+  const plan: any[] = [];
+  const add = (entityType: string, entityId: string, recipientId: string | null, due: string, dueTime: string | null, title: string, projectId: string | null) => {
+    if (!recipientId || !profById[recipientId]?.tg_user_id) return;
+    for (const m of dueMilestones(due, dueTime, nowTk, todayStr, hour)) plan.push({ entityType, entityId, recipientId, due, dueTime, title, projectId, m, dueKey: due + (dueTime ? ("T" + String(dueTime).slice(0, 5)) : "") });
+  };
   /* задача — только тому, кто видит её в кабинете: иначе название задачи и проекта ушло бы мимо прав.
      Спрашиваем базу только о тех, кому в этот час есть что напомнить (Telegram привязан, есть повод) */
   const due = taskList.filter((t: any) => t.assignee_id && profById[t.assignee_id]?.tg_user_id
@@ -222,9 +205,21 @@ async function processReminders(): Promise<number> {
   const seen = await seenPairs(sb, due);
   for (const t of due) {
     if (!t.assignee_id || !seen.has(String(t.assignee_id) + ":" + String(t.id))) continue;
-    await fire("task", t.id, t.assignee_id, t.due_date, t.due_time, t.title || "Задача", t.project_id);
+    add("task", t.id, t.assignee_id, t.due_date, t.due_time, t.title || "Задача", t.project_id);
   }
-  for (const s of stageList) { const pr = projById[s.project_id]; await fire("stage", s.id, pr?.lead_id || null, s.due_date, s.due_time, s.name || "Этап", s.project_id); }
+  for (const s of stageList) { const pr = projById[s.project_id]; add("stage", s.id, pr?.lead_id || null, s.due_date, s.due_time, s.name || "Этап", s.project_id); }
+
+  const keyOf = (x: any) => [x.entity_type, x.entity_id, x.milestone, x.due_key].join("|"), fresh = new Set<string>();
+  for (const part of parts(plan, 500)) {
+    const { data: ins, error } = await sb.from("deadline_reminders").upsert(part.map((x: any) => ({ entity_type: x.entityType, entity_id: x.entityId, milestone: x.m, due_key: x.dueKey })), { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("entity_type,entity_id,milestone,due_key");
+    if (error) { console.error("reminders mark", error.message); continue; }
+    (ins || []).forEach((x: any) => fresh.add(keyOf(x)));
+  }
+  await pool(plan.filter((x) => fresh.has(keyOf({ entity_type: x.entityType, entity_id: x.entityId, milestone: x.m, due_key: x.dueKey }))), 8, async (x: any) => {
+    // Пробрасываем task_id / stage_id — tg-staff дотянет сложность/приоритет/подзадачи/ссылки из БД
+    const data: any = { title: x.title, due: x.due, due_time: x.dueTime, project_name: projById[x.projectId || ""]?.name || "", project_id: x.projectId, link: x.projectId ? APP_URL + "/?p=" + x.projectId : PLANNER_URL, kind: x.m, entity: x.entityType };
+    data[x.entityType === "task" ? "task_id" : "stage_id"] = x.entityId; if (await notifyStaff(x.recipientId, data)) remind++;
+  });
 
   return remind;
 }
@@ -290,18 +285,22 @@ async function processPaymentReminders(): Promise<number> {
 
 /* «Утро владельца» (09:00 или час, который человек выбрал) и «Тревоги» (10–20): владельцу и директору, кто не выключил (owner.mjs, _shared/notify.mjs). Повторы держит
    deadline_reminders: одна ступень одного дела — один раз. Сбой одного агентства не мешает остальным. */
+/* все, у кого подключён Telegram, — постранично; агентства — в несколько рук: по одному десятки агентств не успели бы за час рассылки */
+const botPeople = () => allRows(() => sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null).order("id"));
+const agenciesOf = async (to: any[]) => (await byIds(to.map((p: any) => p.agency_id), (part) => sb.from("agencies").select("id,name,status,modules,tg_banner_url").in("id", part).order("id"))).filter((a: any) => a.status === "active" || a.status === "trial");
+const trustOf = (to: any[]) => byIds(to.map((p: any) => p.id), (part) => sb.from("bot_fin_trust").select("profile_id,tg_user_id").in("profile_id", part).order("profile_id"));
+const HANDS = 6;
 async function processOwners(): Promise<number> { return await ownersRun(true) + await ownersRun(false); }
 async function ownersRun(isM: boolean): Promise<number> {
   const now = new Date(Date.now() + 5 * 3600 * 1000), hour = now.getUTCHours(), today = now.toISOString().slice(0, 10);
   if (!isM && (hour < HOUR_FROM || hour > HOUR_TO)) return 0;
   const key = isM ? "owner_morning" : "owner_alert";
-  const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
+  const profs = await botPeople();
   const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key) && (!isM || dueAt(p, key, hour, today))); if (!to.length) return 0;
-  const { data: ags } = await sb.from("agencies").select("id,name,status,modules,tg_banner_url").in("id", [...new Set(to.map((p: any) => p.agency_id))]);
-  const { data: trust } = await sb.from("bot_fin_trust").select("profile_id,tg_user_id").in("profile_id", to.map((p: any) => p.id));
+  const [ags, trust] = await Promise.all([agenciesOf(to), trustOf(to)]);
   const mark = async (type: string, id: string, ms: string, due: string) => { const { data } = await sb.from("deadline_reminders").upsert({ entity_type: type, entity_id: id, milestone: ms, due_key: due }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); return data && data.length ? data[0].id : null; };
   let n = 0;
-  for (const ag of (ags || []).filter((a: any) => a.status === "active" || a.status === "trial")) {
+  await pool(ags, HANDS, async (ag: any) => {
     try {
       const mine = to.filter((p: any) => p.agency_id === ag.id), fin = (p: any) => ag.modules?.finance === true && accessOf(p).isFin, sees = (p: any) => fin(p) && (trust || []).some((t: any) => t.profile_id === p.id && String(t.tg_user_id) === String(p.tg_user_id));
       const base = await ownerLoad(sb, ag, today); let money: any = null, moneyAt = false;
@@ -322,7 +321,7 @@ async function ownersRun(isM: boolean): Promise<number> {
         for (const a of alerts(x)) { if (left <= 0) break; if (!kindOn(p, key, a.step.split(":")[0])) continue; if (await send("owner_alert", a.id, a.step, a.per, a, null)) left--; }
       }
     } catch (e) { console.error("owner", ag.id, String((e as any)?.message || e).slice(0, 200)); }
-  }
+  });
   return n;
 }
 
@@ -330,13 +329,12 @@ async function ownersRun(isM: boolean): Promise<number> {
    deadline_reminders. Не ушло из-за связи — отметку снимаем; пустую сводку не шлём. */
 async function processDigests(): Promise<number> {
   const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), hour = now.getUTCHours();
-  const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
+  const profs = await botPeople();
   let n = 0;
   for (const key of DIGESTS) {
     const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key) && dueAt(p, key, hour, today)); if (!to.length) continue;
-    const { data: ags } = await sb.from("agencies").select("id,name,status,modules").in("id", [...new Set(to.map((p: any) => p.agency_id))]);
-    const { data: trust } = key === "owner_week" ? await sb.from("bot_fin_trust").select("profile_id,tg_user_id").in("profile_id", to.map((p: any) => p.id)) : { data: [] };
-    for (const ag of (ags || []).filter((a: any) => a.status === "active" || a.status === "trial")) {
+    const [ags, trust] = await Promise.all([agenciesOf(to), key === "owner_week" ? trustOf(to) : []]);
+    await pool(ags, HANDS, async (ag: any) => {
       try {
         const x: any = key === "owner_clients" ? await clientsLoad(ag, today) : await digestLoad(sb, ag, today, key === "owner_content" ? "content" : ""); let fin: any = undefined;
         for (const p of to.filter((p: any) => p.agency_id === ag.id)) {
@@ -351,32 +349,36 @@ async function processDigests(): Promise<number> {
           if (r.ok) n++;
         }
       } catch (e) { console.error("digest", key, ag.id, String((e as any)?.message || e).slice(0, 200)); }
-    }
+    });
   }
   return n;
 }
 /* «Публикации на сегодня», 09:00 или свой час: всем, кому открыты проекты, — по своим проектам. Выключатель — content_today в профиле */
 async function processContentToday(): Promise<number> {
   const now = new Date(Date.now() + 5 * 3600 * 1000), today = now.toISOString().slice(0, 10), yest = new Date(now.getTime() - 86400000).toISOString().slice(0, 10), hour = now.getUTCHours();
-  const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
+  const profs = await botPeople();
   const to = (profs || []).filter((p: any) => p.agency_id && /^[1-9]\d{0,15}$/.test(String(p.tg_user_id)) && dueAt(p, "content_today", hour, today) && accessOf(p).can("projects")); if (!to.length) return 0;
-  const { data: ags } = await sb.from("agencies").select("id,name,status").in("id", [...new Set(to.map((p: any) => p.agency_id))]); let n = 0;
-  for (const p of to) {
-    const ag = (ags || []).find((a: any) => a.id === p.agency_id && (a.status === "active" || a.status === "trial")); if (!ag) continue;
+  const ags = await agenciesOf(to); let n = 0;
+  /* планы и отчёты агентства читаем один раз, каждому — только его проекты: по человеку это были бы тысячи запросов */
+  const once = new Map<string, Promise<any>>(), agencyContent = (id: string) => { if (!once.has(id)) once.set(id, (async () => { const all = await visibleProjects(sb, { role: "agency_owner", agency_id: id }), rows = await loadContent(sb, all, { from: today, to: today }); return { rows, before: rows.some((r: any) => r.posts.length) ? await loadContent(sb, all, { from: yest, to: yest }) : [] }; })()); return once.get(id)!; };
+  await pool(to, HANDS, async (p: any) => {
+    const ag = ags.find((a: any) => a.id === p.agency_id); if (!ag) return;
     try {
-      const ps = await visibleProjects(sb, p), rows = await loadContent(sb, ps, { from: today, to: today }); if (!rows.some((r: any) => r.posts.length)) continue;
-      const m = todayPosts(rows, await loadContent(sb, ps, { from: yest, to: yest }), today, ag.name); if (!m) continue;
-      const { data: row } = await sb.from("deadline_reminders").upsert({ entity_type: "content_today", entity_id: p.id, milestone: "day", due_key: today }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); if (!row || !row.length) continue;
+      const x = await agencyContent(ag.id); if (!x.rows.some((r: any) => r.posts.length)) return;
+      const mine = accessOf(p).projectScope === "all" ? null : new Set((await visibleProjects(sb, p)).map((q: any) => q.id)), own = (r: any) => !mine || mine.has(r.project_id);
+      const rows = x.rows.filter(own); if (!rows.some((r: any) => r.posts.length)) return;
+      const m = todayPosts(rows, x.before.filter(own), today, ag.name); if (!m) return;
+      const { data: row } = await sb.from("deadline_reminders").upsert({ entity_type: "content_today", entity_id: p.id, milestone: "day", due_key: today }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); if (!row || !row.length) return;
       const r = await tgSend(String(p.tg_user_id), m.text, null, tune(m.kb, "content_today"), quietNow(p, hour)); if (r.ok) n++; else if (r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row[0].id);
       await sb.from("telegram_outbox").insert({ project_id: null, agency_id: ag.id, chat_id: String(p.tg_user_id), event_type: "content:today", payload: { profile_id: p.id }, status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
     } catch (e) { console.error("content today", p.id, String((e as any)?.message || e).slice(0, 200)); }
-  }
+  });
   return n;
 }
 /* проекты с группой клиента, которым есть что рассказать за неделю */
 async function clientsLoad(ag: any, today: string) {
   const { data, error } = await sb.from("projects").select("id,name,cl_hidden,tg_settings").eq("agency_id", ag.id).eq("status", "active").not("tg_chat_id", "is", null).order("name").limit(200); if (error) throw new Error(error.message);
-  const list: any[] = []; for (const p of (data || []).filter((p: any) => (p.tg_settings || {}).client_week !== false)) { const d = await weekLoad(sb, p, today); if (d.done.length + d.next.length + d.wait.length) list.push({ id: p.id, project: p.name || "Проект", done: d.done.length, next: d.next.length, wait: d.wait.length }); }
+  const list: any[] = []; const ps = (data || []).filter((p: any) => (p.tg_settings || {}).client_week !== false), weeks = await pool(ps, 4, (p: any) => weekLoad(sb, p, today)); for (let i = 0; i < ps.length; i++) { const p = ps[i], d = weeks[i]; if (d.done.length + d.next.length + d.wait.length) list.push({ id: p.id, project: p.name || "Проект", done: d.done.length, next: d.next.length, wait: d.wait.length }); }
   return { agency: ag.name, list };
 }
 

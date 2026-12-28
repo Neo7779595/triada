@@ -68,18 +68,28 @@ const stem = (w) => w.length > 2 ? w.replace(/(ами|ями|ому|ему|ог�
 const near = (a, b) => { if (a === b) return true; if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, k = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++k > 1) return false; if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } } return k + (a.length - i) + (b.length - j) <= 1; };
 const bare = (w) => low(w).replace(/[^а-яa-z0-9]/g, ""), keyOf = (w) => lat(stem(bare(w)));
 /* имя «Мираншах» само похоже на падеж («…ах»), поэтому сравниваем и целое слово, и основу */
-const keys = (w) => [...new Set([lat(bare(w)), keyOf(w)])].filter((x) => x.length > 1), alike = (a, b) => a.some((x) => b.some((y) => near(x, y)));
-const partsOf = (p) => low(p.full_name).split(/\s+/).filter((x) => x.length > 1).flatMap((x) => [keys(x), ...(x.includes("-") ? x.split("-").filter((y) => y.length > 3).map(keys) : [])]);
+const keys = (w) => [...new Set([lat(bare(w)), keyOf(w)])].filter((x) => x.length > 1), alike = (a, b) => a.some((x) => b.some((y) => near(x, y))), equal = (a, b) => a.some((x) => b.includes(x));
+const KNOWN = new WeakMap(), partsOf = (p) => KNOWN.get(p) || (KNOWN.set(p, partsNew(p)), KNOWN.get(p));        // имена разбираем один раз: в команде бывают сотни
+const partsNew = (p) => low(p.full_name).split(/\s+/).filter((x) => x.length > 1).flatMap((x) => [keys(x), ...(x.includes("-") ? x.split("-").filter((y) => y.length > 3).map(keys) : [])]);
 /* слова фразы с местами; дефис — часть слова */
 const wordsOf = (t) => [...t.matchAll(/[а-яa-z0-9]+(?:-[а-яa-z0-9]+)*/g)].map((m) => ({ w: m[0], from: m.index, to: m.index + m[0].length }));
-/* человек с этого слова: [ids], сколько слов занял */
+/* человек с этого слова: ids, сколько слов занял; soft — точного имени нет, есть похожее: «Марине» при одной Карине — не ставим, а спрашиваем */
 function personAt(W, i, people) {
   for (const len of [3, 2, 1]) { const part = W.slice(i, i + len); if (part.length < len) continue;
     if (len > 1 && part.some((x, k) => k && x.from - part[k - 1].to > 1)) continue;
     if (part.some((x) => x.w.length < 3)) continue; const joined = keys(part.map((x) => x.w).join("")), each = part.map((x) => keys(x.w));
-    const hit = people.filter((p) => { const P = partsOf(p); return P.some((x) => alike(x, joined)) || len > 1 && P.length > 1 && each.every((e, k) => part[k].w.length > 2 && P.some((x) => alike(x, e))); });
-    if (hit.length) return { ids: hit.map((p) => String(p.id)), len }; }
+    const find = (eq) => people.filter((p) => { const P = partsOf(p); return P.some((x) => eq(x, joined)) || len > 1 && P.length > 1 && each.every((e, k) => part[k].w.length > 2 && P.some((x) => eq(x, e))); });
+    const hit = find(equal); if (hit.length) return { ids: hit.map((p) => String(p.id)), len }; if (len === 1) { const near1 = find(alike); if (near1.length) return { ids: near1.map((p) => String(p.id)), len, soft: true }; } }
   return null;
+}
+
+/* люди, названные в вопросе, — только точные имена */
+export function peopleIn(text, people) { const W = wordsOf(low(text)), o = new Set(); for (let i = 0; i < W.length; i++) { const p = personAt(W, i, people); if (p && !p.soft) { p.ids.forEach((x) => o.add(x)); i += p.len - 1; } } return [...o]; }
+/* тёзки: к имени — должность или отдел, а если и они одинаковы — номер, как в карточке сотрудника */
+export function labeled(people) {
+  const n = (s) => low(s).replace(/\s+/g, " ").trim(), by = {}; people.forEach((p) => { (by[n(p.full_name)] = by[n(p.full_name)] || []).push(p); });
+  return people.map((p) => { const G = by[n(p.full_name)], base = String(p.full_name || "Без имени"); if (G.length < 2) return { ...p, label: base }; const own = (k) => String(p[k] || "").trim(), uniq = (k) => own(k) && G.filter((x) => n(x[k]) === n(p[k])).length === 1;
+    return { ...p, label: base + " (" + (uniq("role_title") ? own("role_title") : uniq("dept") ? own("dept") : "#" + String(p.id).replace(/-/g, "").slice(0, 4).toUpperCase()) + ")" }; });
 }
 
 const LINK = /(?:https?:\/\/|www\.)[^\s<>"']+|(?<![a-z0-9@._-])(?:docs|drive|sheets)\.google\.com\/[^\s<>"']+|(?<![a-z0-9@._-])(?:figma\.com|t\.me|youtu\.be|youtube\.com|instagram\.com|disk\.yandex\.ru|notion\.so|miro\.com|dropbox\.com)\/[^\s<>"']+/gi;
@@ -105,9 +115,10 @@ export function pick(text, kind, C) {
   if (grab(new RegExp(L + "(?:это\\s+)?(?:задач[а-я]*|дел[оа]?|поручени[а-я]*)?\\s*(?:по|для|от)?\\s*(?:самого\\s+)?агентств[а-я]*" + R), () => { o.proj = ""; })) { /* дело агентства */ }
   else { const m = new RegExp(L + "(?:по|в|во|для|на|из)?\\s*проект[а-я]*\\s+(?:это\\s+|будет\\s+)?[«\"]?((?:[а-яa-z0-9-]+[»\"]?\\s*){1,4})").exec(rest()); if (m) { let done = false; const W = wordsOf(m[1]); for (let k = W.length; k > 0 && !done; k--) { const s = m[1].slice(0, W[k - 1].to), hit = findProjects(s, C.projects); if (hit.length) { let a = 1; while (a <= k && !(findProjects(m[1].slice(0, W[a - 1].to), C.projects).length === hit.length)) a++; if (hit.length === 1) o.proj = String(hit[0].id); else o.projAsk = hit.map((p) => String(p.id)); const b = m.index + m[0].length - m[1].length + W[Math.min(a, k) - 1].to; cutOut(m.index, Math.max(b, m.index)); /* остальные слова имени проекта */ const nm = low((hit[0] || {}).name || "").split(/[^а-яa-z0-9]+/); for (let j = Math.min(a, k); j < W.length; j++) if (nm.some((x) => x && near(keyOf(x), keyOf(W[j].w)))) cutOut(m.index + m[0].length - m[1].length + W[j].from, m.index + m[0].length - m[1].length + W[j].to); else break; done = true; } }
       if (!done && W.length && !/^(?:и|а|на|до|к)$/.test(W[0].w)) { const a = m.index + m[0].length - m[1].length; o.warn.push("Проекта «" + orig(a, a + W[0].to) + "» не нашёл — выберите из списка"); o.projAsk = []; cutOut(m.index, a + W[0].to); } } }
+  const like = (w) => o.warn.push("«" + orig(w.from, w.to) + "» в команде не нашёл, есть похожее имя — выберите человека");
   /* проверяющий и исполнители — по подписям */
   const people = (from, many) => { const W = wordsOf(rest()).filter((x) => x.from >= from), ids = [], ask = []; let i = 0, end = from; while (i < W.length) { if (/^(?:это|будет|у|нас|станет|наш|наша|тоже)$/.test(W[i].w) && !ids.length) { i++; continue; } if (many && ids.length + ask.length && /^(?:и|а|также|еще|плюс)$/.test(W[i].w)) { if (!personAt(W, i + 1, C.people)) break; i++; continue; }
-      const p = personAt(W, i, C.people); if (!p) break; end = W[i + p.len - 1].to; i += p.len; if (p.ids.length === 1) ids.push(p.ids[0]); else ask.push(p.ids); if (!many) break; if (i < W.length && !/^[\s,;и]*$/.test(rest().slice(end, W[i].from).replace(/\s+/g, " ")) ) break; }
+      const p = personAt(W, i, C.people); if (!p) break; end = W[i + p.len - 1].to; i += p.len; if (p.ids.length === 1 && !p.soft) ids.push(p.ids[0]); else { ask.push(p.ids); if (p.soft) like(W[i - p.len]); } if (!many) break; if (i < W.length && !/^[\s,;и]*$/.test(rest().slice(end, W[i].from).replace(/\s+/g, " ")) ) break; }
     return { ids: [...new Set(ids)], ask, end, next: W[i] }; };
   const role = (re, key, many) => { const m = new RegExp(L + re + R + "\\s*[:—-]?").exec(rest()); if (!m) return; const f = people(m.index + m[0].length, many); if (f.ids.length || f.ask.length) { o[key] = many ? f.ids : f.ids[0] || ""; if (f.ask.length) o[key + "Ask"] = f.ask[0]; cutOut(m.index, f.end); }
     else if (f.next && /^(?:исполнител|ответственн|проверяющ|контролирующ|контролер|участник)/.test(m[0]) && f.next.from - m.index - m[0].length < 14 && !JUNK.has(f.next.w)) { o.warn.push("«" + orig(f.next.from, f.next.to) + "» в команде не нашёл — выберите человека"); o[key + "Ask"] = []; cutOut(m.index, f.next.to); } };
@@ -118,7 +129,7 @@ export function pick(text, kind, C) {
   else { const len = kind === "booking" ? lenIn(rest()) : null; if (len) { o.len = len.v; cutOut(len.from, len.to); } const d = dateIn(rest(), C.today); if (d) { o.date = d.v; cutOut(d.from, d.to); } if (grab(new RegExp(L + "без\\s+времени" + R), () => { o.time = ""; })) { /* без часа */ } else { const h = timeIn(rest()); if (h) { o.time = h.v; if (h.end) { if (kind === "booking") { const mi = (x) => +x.slice(0, 2) * 60 + +x.slice(3); o.len = mi(h.end) - mi(h.v); } else o.time = h.end; } cutOut(h.from, h.to); } }
     if (kind === "booking") grab(new RegExp(L + "(?:на\\s+)?(?:весь|целый)\\s+день" + R), () => { o.all = true; }); }
   if (kind === "task") { grab(new RegExp(L + "(?:очень\\s+)?срочн[а-я]*\\s+и\\s+важн[а-я]*" + R), () => { o.pri = "urgent_important"; }) || grab(new RegExp(L + "(?:приоритет\\s*[:—-]?\\s*)?(?:очень\\s+)?срочн(?:о|ая|ую|ое|ый)" + R), () => { o.pri = "urgent_important"; }) || grab(new RegExp(L + "(?:приоритет\\s*[:—-]?\\s*(?:высок[а-я]*|важн[а-я]*)|(?:это\\s+)?(?:очень\\s+)?важн(?:о|ая задача|ую задачу))" + R), () => { o.pri = "important"; }); }
-  return { o, rest, cutOut, people, src };
+  return { o, rest, cutOut, people, src, like };
 }
 
 /* Остаток фразы — название: без служебных слов по краям, с большой буквы */
@@ -141,11 +152,11 @@ export function draftOf(text, C, w = wantsCreate(text) || { kind: "task", at: 0 
   if (kind === "booking") { d.len = o.len || 60; d.bk = "other"; for (const [k, re, nm] of KIND) { const m = new RegExp(L + "(?:" + re + ")" + R).exec(r); if (m) { d.bk = k; d.noun = nm; P.cutOut(m.index, m.index + m[0].length); r = P.rest(); break; } } const c = /(?:в|на)\s+(?:расписани|календар)[а-я]*/.exec(r); if (c) { P.cutOut(c.index, c.index + c[0].length); r = P.rest(); } const v = new RegExp(L + VERB + R).exec(r); if (v && !w.at) { P.cutOut(v.index, v.index + v[0].length); r = P.rest(); } }
   /* исполнитель без подписи: «задачу Мираншаху …», «для Мираншаха», «чтобы Мираншах …», «с Мираншахом» — с большой буквы или сразу после команды */
   const W = wordsOf(r), seen = []; let chain = -9;                                // «Стажёру и Партнёру» — второй в том же ряду
-  for (let i = 0; i < W.length; i++) { const p = personAt(W, i, C.people); if (!p) continue; const prev = W[i - 1], big = /[A-ZА-ЯЁ]/.test(src[W[i].from]), row = chain === i || chain === i - 1 && /^(?:и|плюс)$/.test(prev.w), lead = row || i === 0 || i === 1 && /^(?:для|на|чтобы|чтоб|с|со)$/.test(prev.w) || prev && /^(?:для|чтобы|чтоб)$/.test(prev.w); if (!big && !lead && !(d.who.some((x) => p.ids.includes(x)))) continue;
+  for (let i = 0; i < W.length; i++) { const p = personAt(W, i, C.people); if (!p) continue; const prev = W[i - 1], big = /[A-ZА-ЯЁ]/.test(src[W[i].from]), row = chain === i || chain === i - 1 && /^(?:и|плюс)$/.test(prev.w), lead = row || i === 0 || i === 1 && /^(?:для|на|чтобы|чтоб|с|со)$/.test(prev.w) || prev && /^(?:для|чтобы|чтоб)$/.test(prev.w); if (p.soft && !lead || !big && !lead && !(d.who.some((x) => p.ids.includes(x)))) continue;
     /* в названии имя нужно, если исполнитель уже назван отдельно и это другой человек: «созвониться с Стажёром» */
     const other = kind === "task" && !lead && (d.who.length || seen.length) && !p.ids.some((x) => d.who.includes(x)); if (other) { i += p.len - 1; continue; } if (kind === "task" && prev && /^(?:с|со|у|от|про|о|об)$/.test(prev.w) && i > 1) { i += p.len - 1; continue; }
     const withPrep = row && chain === i - 1 || prev && /^(?:для|на|чтобы|чтоб)$/.test(prev.w) || kind === "booking" && prev && /^(?:с|со|и)$/.test(prev.w); if (kind === "booking" && prev && /^(?:с|со)$/.test(prev.w)) d.plusMe = true;
-    P.cutOut(withPrep ? prev.from : W[i].from, W[i + p.len - 1].to); if (p.ids.length === 1) seen.push(p.ids[0]); else if (!p.ids.some((x) => d.who.includes(x))) d.whoAsk = p.ids; i += p.len - 1; chain = i + 1; }
+    P.cutOut(withPrep ? prev.from : W[i].from, W[i + p.len - 1].to); if (p.soft) P.like(W[i]); if (p.ids.length === 1 && !p.soft) seen.push(p.ids[0]); else if (!p.ids.some((x) => d.who.includes(x))) d.whoAsk = p.ids; i += p.len - 1; chain = i + 1; }
   if (seen.length && (kind === "booking" || !d.who.length)) d.who = [...new Set([...d.who, ...seen])];
   if (!d.title) d.title = titleOf(src, P.rest(), kind === "booking");
   if (kind === "booking") { if (!o.title) d.title = d.noun ? (d.title ? d.noun + " " + d.title[0].toLowerCase() + d.title.slice(1) : d.noun) : d.title || "Событие"; delete d.noun; }
@@ -159,8 +170,8 @@ function soon(d, C) { if (d.time && !d.date) d.date = C.now && d.time <= C.now ?
 /* ——— правка словами к открытому черновику: «исполнитель Стажёр», «на 26 декабря», «без проверки». null — это не правка: пусть отвечает бот ——— */
 const EDIT = new Set("нет не да а и лучше давай пусть поставь поменяй измени исправь перенеси сделай замени добавь укажи будет теперь это срок дата время дату на к до в с по еще плюс также пожалуйста тогда ой только проект проекту ссылку ссылка материал материалы сюда туда вот к задаче задачи".split(" "));
 export function editOf(d, text, C) {
-  const t = low(text).trim(); if (!t || t.length > 600 || /\?\s*$/.test(t)) return null; const P = pick(text, d.kind, C), o = { ...P.o }; let r = P.rest();
-  const W = wordsOf(r), only = W.filter((x) => !EDIT.has(x.w)); if (!o.who && !o.whoAsk && only.length) { const f = personAt(only, 0, C.people); if (f && f.len === only.length) { if (f.ids.length === 1) o.who = [f.ids[0]]; else o.whoAsk = f.ids; only.length = 0; } }
+  const t = low(text).trim(); if (!t || t.length > 600 || /\?\s*$/.test(t) || /^(?:а\s+|и\s+|ну\s+)?(?:что|как|какие|какой|какая|кто|когда|где|сколько|почему|зачем|покажи|расскажи|есть ли)(?![а-я])/.test(t)) return null; const P = pick(text, d.kind, C), o = { ...P.o }; let r = P.rest();
+  const W = wordsOf(r), only = W.filter((x) => !EDIT.has(x.w)); if (!o.who && !o.whoAsk && only.length) { const f = personAt(only, 0, C.people); if (f && f.len === only.length) { if (f.ids.length === 1 && !f.soft) o.who = [f.ids[0]]; else { o.whoAsk = f.ids; if (f.soft) P.like(only[0]); } only.length = 0; } }
   if (o.links && only.length > 2) return { ...d, warn: [], links: joinLinks(d.links, o.links) };       // переслали пост со ссылкой: берём ссылку, текст не трогаем
   const keys = Object.keys(o).filter((k) => k !== "warn"); if (!keys.length && !o.warn.length || only.length > 2 && !(o.desc || o.title || o.subs)) return null;
   const add = /(?:^|\s)(?:добавь|еще|также|плюс)(?:\s|$)/.test(t), n2 = { ...d, warn: o.warn }; keys.forEach((k) => { if (k === "links") n2.links = joinLinks(d.links, o.links); else if (k === "who") n2.who = add ? [...new Set([...d.who, ...o.who])] : o.who; else n2[k] = o[k]; });

@@ -11,13 +11,13 @@ const dayRu = (d, today) => { const n = Number(d.slice(8)) + " " + MM[Number(d.s
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3), lenRu = (n) => (n >= 60 ? Math.floor(n / 60) + " ч" : "") + (n % 60 ? (n >= 60 ? " " : "") + n % 60 + " мин" : "");
 export const PRI = { urgent_important: "срочно и важно", important: "важно, не срочно", urgent: "срочно, не важно", neither: "не срочно, не важно" }, BK = { shoot: "Съёмка", meeting: "Встреча", call: "Звонок", montage: "Монтаж", task: "Работа", other: "Событие" };
 const many = (n, a, b, c) => n + " " + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
-const name = (C, id) => (C.people.find((p) => String(p.id) === String(id)) || {}).full_name || "бывший сотрудник", proj = (C, id) => (C.projects.find((p) => String(p.id) === String(id)) || {}).name || "Проект";
+const who1 = (C, id) => (C.people.find((p) => String(p.id) === String(id)) || {}), nameOf = (p) => p.label || p.full_name || "бывший сотрудник", name = (C, id) => nameOf(who1(C, id)), proj = (C, id) => (C.projects.find((p) => String(p.id) === String(id)) || {}).name || "Проект";
 export const whoOf = (d, C) => { const w = d.who && d.who.length ? d.who : [C.me]; return [...new Set([...w, ...(d.plusMe ? [C.me] : [])])]; };
 
 /* Что мешает создать. Первая строка — ответ на нажатие «Создать» */
 export function blocks(d, C) {
   const o = []; if (!String(d.title || "").trim()) o.push(d.kind === "task" ? "Напишите или скажите, что нужно сделать" : "Напишите, что добавить в расписание");
-  const one = (ask, a, b) => ask && o.push(ask.length ? a : b);
+  const one = (ask, a, b) => ask && o.push(ask.length > 1 ? a : b);
   one(d.whoAsk, d.kind === "task" ? "Выберите исполнителя: подходят несколько человек" : "Выберите участника: подходят несколько человек", d.kind === "task" ? "Выберите исполнителя" : "Выберите участников"); one(d.rvAsk, "Выберите проверяющего: подходят несколько человек", "Выберите проверяющего или «Без проверки»"); one(d.projAsk, "Выберите проект: подходят несколько", "Выберите проект или «Дело агентства»");
   if (d.kind === "task" && !d.proj && !C.canAssign && whoOf(d, C).some((x) => x !== C.me)) o.push("Дела агентства коллегам ставят владелец, директор и проект-менеджер. Поставьте себе или выберите проект");
   if (d.kind === "task" && d.proj && !C.projects.some((p) => String(p.id) === String(d.proj))) o.push("В этом проекте вам нельзя создавать задачи");
@@ -43,14 +43,17 @@ export function cardOf(id, d, C, clash = []) {
   k.push(...(T ? [[bt(id, "Исполнитель", "who"), bt(id, "Проверяющий", "rv")], [bt(id, "Срок", "date"), bt(id, "Время", "time")], [bt(id, "Где", "proj"), bt(id, "Приоритет", "pri")]] : [[bt(id, "Дата", "date"), bt(id, "Время", "time")], [bt(id, "Длительность", "len"), bt(id, "Участники", "who")], [bt(id, "Тип", "bk"), bt(id, "Проект", "proj")]]));
   k.push([...(d.links.length + d.files.length ? [bt(id, "Убрать материалы", "x")] : []), bt(id, "Отмена", "no")]); return { text, kb: { inline_keyboard: k } };
 }
+/* у тёзок отличие стоит в скобках в конце — при обрезке его сохраняем */
+const short30 = (s) => { if (s.length <= 32) return s; const m = /\s\([^()]*\)$/.exec(s), t = m ? m[0].slice(0, 20) : ""; return s.slice(0, 31 - t.length) + "…" + t; };
 const PAGE = 8;
 /* выбор: люди, день, час, проект … — на месте карточки */
 export function chooser(id, d, C, view, page = 0) {
   const T = d.kind === "task", back = [bt(id, "‹ Назад", "home")], on = (x, t) => (x ? "✓ " : "") + t, S = (h, r) => ({ text: card(B(h), d.title ? quote([cut(d.title, 120)], false) : ""), kb: { inline_keyboard: [...r, back] } });
-  const paged = (list, op, mark, nm, nav) => { const p = Math.min(Math.max(0, page), Math.max(0, Math.ceil(list.length / PAGE) - 1)), part = list.slice(p * PAGE, p * PAGE + PAGE); return [...pack(part.map((x) => bt(id, on(mark(x), String(nm(x)).slice(0, 30)), op, x.id)), 2), ...(list.length > PAGE ? [[...(p ? [bt(id, "‹", nav, p - 1)] : []), ...((p + 1) * PAGE < list.length ? [bt(id, "›", nav, p + 1)] : [])]] : [])]; };
+  const paged = (list, op, mark, nm, nav) => { const p = Math.min(Math.max(0, page), Math.max(0, Math.ceil(list.length / PAGE) - 1)), part = list.slice(p * PAGE, p * PAGE + PAGE); return [...pack(part.map((x) => bt(id, on(mark(x), short30(String(nm(x)))), op, x.id)), 2), ...(list.length > PAGE ? [[...(p ? [bt(id, "‹", nav, p - 1)] : []), ...((p + 1) * PAGE < list.length ? [bt(id, "›", nav, p + 1)] : [])]] : [])]; };
+  const find = (r) => { if (C.people.length > 16) r.text += "\n\nИли напишите имя: «" + (view === "rv" ? "проверяет" : T ? "исполнитель" : "участник") + " …»."; return r; };
   const cand = (ask) => ask && ask.length ? C.people.filter((p) => ask.includes(String(p.id))) : C.people;
-  if (view === "who") return S(T ? "Кто делает?" : "Кто участвует?", [...paged(cand(d.whoAsk), "w", (p) => !d.whoAsk && whoOf(d, C).includes(String(p.id)), (p) => p.full_name, "who"), ...(d.whoAsk ? [] : [[bt(id, "Готово", "home")]])]);
-  if (view === "rv") return S("Кто проверяет?", [...paged(cand(d.rvAsk), "r", (p) => d.rv === String(p.id), (p) => p.full_name, "rv"), [bt(id, on(!d.rv && !d.rvAsk, "Без проверки"), "r", "0")]]);
+  if (view === "who") return find(S(T ? "Кто делает?" : "Кто участвует?", [...paged(cand(d.whoAsk), "w", (p) => !d.whoAsk && whoOf(d, C).includes(String(p.id)), nameOf, "who"), ...(d.whoAsk ? [] : [[bt(id, "Готово", "home")]])]));
+  if (view === "rv") return find(S("Кто проверяет?", [...paged(cand(d.rvAsk), "r", (p) => d.rv === String(p.id), nameOf, "rv"), [bt(id, on(!d.rv && !d.rvAsk, "Без проверки"), "r", "0")]]));
   if (view === "proj") return S("Где?", [[bt(id, on(!d.proj && !d.projAsk, T ? "Дело агентства" : "Без проекта"), "p", "0")], ...paged(d.projAsk && d.projAsk.length ? C.projects.filter((p) => d.projAsk.includes(String(p.id))) : C.projects, "p", (p) => d.proj === String(p.id), (p) => p.name, "proj")]);
   if (view === "date") { const L = [0, 1, 2, 3, 4, 5, 6, 7, 14].map((n) => plus(C.today, n)), nm = (x, i) => i === 0 ? "Сегодня" : i === 1 ? "Завтра" : Number(x.slice(8)) + " " + MM[+x.slice(5, 7) - 1].slice(0, 3) + ", " + ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(x + "T00:00:00Z").getUTCDay()]; const r = S("Какой день?", [...pack(L.map((x, i) => bt(id, on(d.date === x, nm(x, i)), "d", x.replace(/-/g, ""))), 3), ...(T ? [[bt(id, on(!d.date, "Без срока"), "d", "0")]] : [])]); r.text += "\n\nДругой день напишите: «15 января»."; return r; }
   if (view === "time") { const L = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"], r = S("Во сколько?", [...pack(L.map((x) => bt(id, on(d.time === x && !d.all, x), "t", x.replace(":", ""))), 4), [bt(id, on(T ? !d.time : !!d.all, T ? "Без времени" : "Весь день"), "t", "0")]]); r.text += "\n\nДругое время напишите: «в 16:30»" + (T ? "." : " или «с 15 до 17»."); return r; }

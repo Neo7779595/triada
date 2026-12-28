@@ -1,6 +1,7 @@
 // tg-cron · сводки руководителю: «Контент на завтра» (18:00), «Итог дня» (19:00), «Итог недели» (пятница, 20:00).
 // Чистые функции: что писать. Данные — digestLoad ниже, кому — wants() из owner.mjs, проверка — tests/probe_tgdigest.js.
 // Сказать нечего — null: пустых сообщений бот не шлёт.
+import { allRows, byIds } from "../_shared/many.mjs";
 import { appBtn } from "../_shared/open.mjs";
 import { DOT, card, quote, section, spaced, title } from "../_shared/fmt.mjs";
 import { finLoad, finMonthMath } from "../tg-webhook/fin_core.mjs";
@@ -102,14 +103,14 @@ export function clients(x) {
     "Нажмите проект: покажу текст, и вы решите, отправлять ли."), kb: { inline_keyboard: x.list.slice(0, 12).map((p) => [{ text: String(p.project).slice(0, 50), callback_data: "cw:p:" + p.id }]) } };
 }
 /* ——— данные агентства. what: content — только планы; иначе — задачи и этапы за две недели ——— */
-async function all(q) { const out = []; for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw new Error(error.message); out.push(...(data || [])); if (!data || data.length < 1000) return out; } }
+const all = allRows;
 export async function digestLoad(sb, ag, today, what) {
   const projects = await all(() => sb.from("projects").select("id,name,status").eq("agency_id", ag.id).order("id")), live = projects.filter((p) => p.status === "active"), nm = Object.fromEntries(projects.map((p) => [p.id, p.name])), base = { today, agency: ag.name };
-  if (what === "content") { const ids = live.map((p) => p.id), plans = ids.length ? await all(() => sb.from("content_plans").select("project_id,data").in("project_id", ids).order("project_id")) : []; return { ...base, plans: plans.map((p) => ({ ...p, project: nm[p.project_id] || "Проект" })) }; }
+  if (what === "content") { const plans = await byIds(live.map((p) => p.id), (part) => sb.from("content_plans").select("project_id,data").in("project_id", part).order("project_id")); return { ...base, plans: plans.map((p) => ({ ...p, project: nm[p.project_id] || "Проект" })) }; }
   const since = new Date(Date.parse(plus(today, -14) + "T00:00:00Z") - 5 * 3600e3).toISOString(), ids = projects.map((p) => p.id), on = new Set(live.map((p) => p.id)), TC = "id,title,status,due_date,completed_at,assignee_id,assignees,project_id", SC = "id,name,status,due_date,completed_at,project_id";
   const [open, done, s1, s2, people] = await Promise.all([
     all(() => sb.from("project_tasks").select(TC).eq("agency_id", ag.id).neq("status", "done").order("id")), all(() => sb.from("project_tasks").select(TC).eq("agency_id", ag.id).eq("status", "done").gte("completed_at", since).order("id")),
-    ids.length ? all(() => sb.from("project_stages").select(SC).in("project_id", ids).neq("status", "done").not("due_date", "is", null).order("id")) : [], ids.length ? all(() => sb.from("project_stages").select(SC).in("project_id", ids).eq("status", "done").gte("completed_at", since).order("id")) : [],
+    byIds(ids, (part) => sb.from("project_stages").select(SC).in("project_id", part).neq("status", "done").not("due_date", "is", null).order("id")), byIds(ids, (part) => sb.from("project_stages").select(SC).in("project_id", part).eq("status", "done").gte("completed_at", since).order("id")),
     all(() => sb.from("profiles").select("id,full_name,role,is_director").eq("agency_id", ag.id).in("role", ["agency_owner", "member"]).is("archived_at", null).order("id"))]);
   /* открытое — только в живых проектах и дела агентства: закрытый проект никого не ждёт */
   const alive = (r) => !r.project_id || on.has(r.project_id), P = (r) => ({ ...r, project: r.project_id ? nm[r.project_id] || "" : "" });
