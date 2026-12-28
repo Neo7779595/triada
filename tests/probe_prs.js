@@ -818,7 +818,7 @@ const SNAP = () => {
   }, k);
   await CLIENT({ views: { smm: 'both' }, presentations: smm, reports: [SMM_R, FB_R] });
   const SB1 = await BOTH('reset');
-  ok('ключевые показатели последнего отчёта на месте', SB1.kpi, SB1);
+  ok('полосы «Ключевые показатели» в разделе нет — только сами отчёты (просьба владельца 28.12.2026)', !SB1.kpi, SB1);
   ok('переключатель «Отчёты платформы | PDF» с числом каждого', JSON.stringify(SB1.вкладки) === '["Отчёты платформы 2","PDF 2"]', SB1.вкладки);
   ok('первыми открыты отчёты платформы', /^Отчёты платформы/.test(SB1.on) && SB1.sel === 'prs-smm-t-report' && SB1.вПанели.отчёты === 2 && SB1.вПанели.pdf === 0 && SB1.вПанели.smmT, SB1);
   ok('групп «SMM» и «Performance» нет — только переключатель', SB1.шапка.length === 0, SB1.шапка);
@@ -827,7 +827,7 @@ const SNAP = () => {
   await page.waitForTimeout(80);
   const SB2 = await BOTH();
   ok('«PDF» показывает оба PDF-отчёта, отчёт платформы скрыт', /^PDF/.test(SB2.on) && SB2.вПанели.pdf === 2 && SB2.вПанели.отчёты === 0 && SB2.sel === 'prs-smm-t-pdf', SB2);
-  ok('ключевые показатели остаются и на PDF', SB2.kpi, SB2);
+  ok('и на PDF её нет', !SB2.kpi, SB2);
   await page.evaluate(() => { PRS_VIEW.clSmm = {}; clNav('overview'); });
   const SB3 = await BOTH();
   ok('выбор клиента запоминается', /^PDF/.test(SB3.on), SB3.on);
