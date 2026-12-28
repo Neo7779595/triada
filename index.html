@@ -78721,7 +78721,8 @@ async function tgTeamTest(){
   const me=(typeof tMe==='function')?tMe():null; if(!me||!me.agency_id) return;
   const res=document.getElementById('tgt-test-res'); if(res){ res.textContent='Отправляем…'; res.style.color='var(--txt-3)'; }
   try{
-    const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPA_KEY},
+    const au=await _tgStaffAuth(); if(!au) throw new Error('войдите в кабинет заново');
+    const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({agency_id:me.agency_id, text:'🔔 <b>DETROYD</b> — рабочая группа подключена. Сюда будут приходить командные сводки.', kind:'test'}) });
     const d=await r.json();
     if(res){ if(d.ok){ res.textContent='✓ Отправлено — проверьте группу'; res.style.color='var(--pos)'; }
@@ -78753,7 +78754,8 @@ async function tgTeamSummary(){
         return `<b>${_htmlEsc(r.name)}</b> — ${r.s.total}\n└ ${parts.join(' · ')}`; }).join('\n\n');
     } else html+='Сейчас активных задач на сотрудниках нет.';
     html+=DIV+`Всего активных: <b>${grand+noneCnt}</b>`+(noneCnt?` · без исполнителя: ${noneCnt}`:'');
-    const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPA_KEY},
+    const au=await _tgStaffAuth(); if(!au) throw new Error('войдите в кабинет заново');
+    const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({agency_id:me.agency_id, text:html, kind:'load'}) });
     const d=await r.json();
     if(res){ if(d.ok){ res.textContent='✓ Сводка отправлена'+(d.sent?(' ('+d.sent+')'):''); res.style.color='var(--pos)'; }
@@ -78800,7 +78802,8 @@ async function tgTeamDone(){
     if(rows.length){ html+=rows.map(r=>`<b>${_htmlEsc(r.name)}</b> — ${r.n}`).join('\n'); }
     else html+='За неделю завершённых задач нет.';
     html+=DIV+`Всего закрыто: <b>${total+noneN}</b>`+(noneN?` · без исполнителя: ${noneN}`:'');
-    const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+SUPA_KEY},
+    const au=await _tgStaffAuth(); if(!au) throw new Error('войдите в кабинет заново');
+    const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({agency_id:me.agency_id, text:html, kind:'done'}) });
     const d=await r.json();
     if(res){ if(d.ok){ res.textContent='✓ Отправлено'+(d.sent?(' ('+d.sent+')'):''); res.style.color='var(--pos)'; }
