@@ -818,3 +818,6 @@ create policy ad_imports_super on public.ad_imports for all using ((select is_su
 create policy ad_imports_rw on public.ad_imports for all
   using (exists (select 1 from ad_accounts a join projects p on p.id = a.project_id where a.id = ad_imports.account_id and p.agency_id = (select my_agency()) and (select can_view('projects'))))
   with check (exists (select 1 from ad_accounts a join projects p on p.id = a.project_id where a.id = ad_imports.account_id and p.agency_id = (select my_agency()) and (select can_edit('projects'))));
+-- расписание: поля формы записи (как в боевой базе) — их пишет bot_draft_commit
+alter table public.bookings add column if not exists all_day boolean not null default false, add column if not exists location text, add column if not exists note text;
+grant all on public.booking_members to authenticated;

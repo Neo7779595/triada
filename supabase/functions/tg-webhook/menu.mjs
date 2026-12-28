@@ -9,9 +9,10 @@ import { DOT, card, quote, section, title } from "../_shared/fmt.mjs";
 import { cashGap, daysTo, money, morning, nd } from "../tg-cron/owner.mjs";
 import { briefText } from "../tg-planner/card.mjs";
 import { settingsStep } from "./settings.mjs";
+import { addScreen } from "./create.mjs";
 import { answerReports, contentScreen, findProjects, projectReports, readView, reportScreen, reportsScreen } from "./content.mjs";
 
-export const L = { today: "Сегодня", tasks: "Мои задачи", sched: "Расписание", review: "Ждёт меня", team: "Команда", content: "Контент", reports: "Отчёты", money: "Деньги", grow: "Как расти", ask: "Спросить", set: "Настройки" };
+export const L = { today: "Сегодня", tasks: "Мои задачи", sched: "Расписание", review: "Ждёт меня", team: "Команда", content: "Контент", reports: "Отчёты", money: "Деньги", grow: "Как расти", ask: "Спросить", add: "Создать", set: "Настройки" };
 const esc = (s) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]));
 const cut = (s, n = 70) => { const t = String(s ?? "").trim(); return esc(t.length > n ? t.slice(0, n - 1) + "…" : t); };
 const B = (v) => "<b>" + v + "</b>";
@@ -32,7 +33,7 @@ export function mayOpen(prof, screen, fin = true) {
   return screen === "team" ? boss(prof) : screen === "money" ? a.isFin && fin : screen === "sched" ? a.can("calendar") : /^(content|reports|rproj|rsmm|rtab)$/.test(screen) ? a.can("projects") : true;
 }
 export function menuFor(prof, fin = true) {
-  const list = (boss(prof) ? ["today", "review", "team", "content", "reports", "money", "tasks", "sched", "ask", "set"] : ["today", "tasks", "sched", "content", "reports", "review", "grow", "ask", "set"]).filter((k) => !prof || mayOpen(prof, k, fin)).map((k) => L[k]);
+  const list = (boss(prof) ? ["today", "review", "team", "content", "reports", "money", "tasks", "sched", "add", "ask", "set"] : ["today", "tasks", "sched", "content", "reports", "review", "grow", "add", "ask", "set"]).filter((k) => !prof || mayOpen(prof, k, fin)).map((k) => L[k]);
   /* по три в ряд; если одна лишняя — последние четыре по две: четыре в ряд на телефоне обрезались бы */
   const rows = []; for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3));
   if (rows.length > 1 && rows[rows.length - 1].length === 1) { const [x] = rows.pop(), r = rows.pop(); rows.push(r.slice(0, 2), [r[2], x]); }
@@ -55,7 +56,7 @@ export function pressed(text) {
   const o = OLD.find(([re]) => re.test(t)); return o ? { screen: o[1], old: true } : null;
 }
 const SET = /^[a-z-]{0,24}$/, ANY = { set: SET, seton: SET, setat: SET, setday: SET, setkind: SET, setmax: SET, setq: SET, content: /^([dwm]\d{8})?$/, reports: /^$/, rproj: /^[0-9a-f-]{36}$/, rsmm: /^[0-9a-f-]{36}$/, rtab: /^[0-9a-f-]{36}$/ };
-const VIEWS = { today: [""], tasks: ["all", "over", "today", "week"], sched: ["", "today", "tmr", "week", "all"], review: [""], team: ["busy", "load"], money: [""], ask: [""], q: ["0", "1", "2", "3", "4", "5"] };
+const VIEWS = { today: [""], tasks: ["all", "over", "today", "week"], sched: ["", "today", "tmr", "week", "all"], review: [""], team: ["busy", "load"], money: [""], ask: [""], add: [""], q: ["0", "1", "2", "3", "4", "5"] };
 export function parseMn(data) {
   const m = /^mn:([a-z]+)(?::([a-z0-9-]*))?(?::(\d{1,8}))?$/.exec(String(data || "")); if (!m || !VIEWS[m[1]] && !ANY[m[1]]) return null;
   const v = m[2] || ""; if (ANY[m[1]]) return ANY[m[1]].test(v) ? { screen: m[1], view: v, page: Number(m[3] || 0) } : null; return { screen: m[1], view: VIEWS[m[1]].includes(v) ? v : VIEWS[m[1]][0], page: Number(m[3] || 0) };
@@ -165,6 +166,7 @@ async function build(screen, view, page, D, fin, down) {
   if (screen === "team") return teamScreen(await D.brief(view || "busy"), view || "busy");
   if (screen === "money") { const m = await D.money(); return moneyScreen(m.g, D.today, m.why); }
   if (screen === "ask") return askScreen(D.prof, fin);
+  if (screen === "add") return addScreen();
   if (/^set/.test(screen)) { const a = accessOf(D.prof); return await settingsStep(screen, view, page, D.prof, D.settings, a.can, a.isFin && fin); }
   if (screen === "content") { const w = readView(view, D.today), P = await D.projects(true); return contentScreen(await D.content(P, w), w, D.today); }
   if (screen === "reports" || screen === "rproj") { const P = await D.projects(false), p = view && P.find((x) => x.id === view); if (view && !p) return gone(); return p ? projectReports(await D.reports([p]), p.name, D.today) : reportsScreen(await D.reports(P), P, D.today); }

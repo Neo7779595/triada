@@ -11,6 +11,8 @@ import { handleRemind, parseNc } from "./remind.mjs";
 import { handleWeek, parseCw } from "./week.mjs";
 import { weekLoad } from "../_shared/week.mjs";
 import { heardHint, readyScreen } from "./answer.mjs";
+import { heard, parseDr, pressedDr, short, whoOf } from "./create.mjs";
+import { linksOf, wantsCreate } from "./say.mjs";
 import { askedAbout, loadContent, loadReport, loadReports, visibleProjects } from "./content.mjs";
 import { answerAsked, fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
 import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
@@ -391,10 +393,10 @@ async function voiceHint(prof: any): Promise<string> {
     return heardHint([...((t as any).data || []).map((x: any) => x.full_name), ...p.slice(0, 20).map((x: any) => x.name)].filter(Boolean));
   } catch (_) { return heardHint([]); }
 }
-async function transcribeVoice(fileId: string, mime: string, hint = ""): Promise<string> {
+async function transcribeVoice(fileId: string, mime: string, wait: string | Promise<string> = ""): Promise<string> {
   if (!GROQ_API_KEY && !GEMINI_API_KEY) { console.log("[stt] нет ключей распознавания"); return ""; }
   try {
-    const buf = await tgVoiceBytes(fileId);
+    const [buf, hint] = await Promise.all([tgVoiceBytes(fileId), wait]);        // файл и имена команды — одновременно: ответ быстрее
     if (!buf) return "";
     const said = (t: string) => t && !hint.includes(t) ? t : "";                     // тишина: распознавание иногда возвращает саму подсказку
     return said(await sttGroq(buf, mime, hint)) || said(await sttGemini(buf, mime, hint));
@@ -831,6 +833,66 @@ const CW = {
   send: async (pid: string, data: Record<string, unknown>) => { try { const r = await fetch(SB_URL + "/functions/v1/tg-send", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ project_id: pid, event_type: "client_week", data }) }); return await r.json(); } catch (_e) { return { ok: false, error: "нет связи" }; } },
 };
 
+/* ═══ Создать задачу или запись через бота: внешний мир для create.mjs ═══ */
+const PROF = "id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions", DR = "id,kind,data,rev,state,msg_id,updated_at";
+const tgCall = async (method: string, body: Record<string, unknown>) => { try { const x = await fetch(TG_API + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return await x.json(); } catch (_) { return { ok: false }; } };
+function draftDeps(prof: any, fromId: number|string, chatId: number|string, cq: any = null) {
+  let C: any = null, said = false; const tg = String(fromId), mine = () => sb.from("bot_drafts").select(DR).eq("profile_id", prof.id);
+  const bad = (e: any, what: string) => { if (e) throw new Error("draft " + what + ": " + e.message); };
+  const D: any = {
+    prof, done: () => { if (cq && !said) { said = true; tgCall("answerCallbackQuery", { callback_query_id: cq.id }); } },
+    toast: async (text: string) => { if (!cq) return void await tgSend(chatId, esc(text)); if (!said) { said = true; await tgCall("answerCallbackQuery", { callback_query_id: cq.id, text: text.slice(0, 190), show_alert: true }); } },
+    /* люди агентства и проекты, где человек вправе создавать: владелец и директор — все, ведущий — свои, с правом «Проекты · правка» — видимые */
+    ctx: async () => { if (C) return C; const a = accessOf(prof), all = a.isOwner || a.isDirector, edit = a.can("projects", "edit");
+      const [ps, pj, seen] = await Promise.all([sb.from("profiles").select("id,full_name").eq("agency_id", prof.agency_id).in("role", ["agency_owner", "member"]).is("archived_at", null).order("full_name").limit(500),
+        sb.from("projects").select("id,name,lead_id,leads").eq("agency_id", prof.agency_id).eq("status", "active").order("name").limit(1000), all || !edit ? [] : visibleProjects(sb, prof, true)]); bad(ps.error || pj.error, "ctx");
+      const ok = new Set((seen as any[]).map((p) => String(p.id))), t = new Date(Date.now() + 5 * 3600e3).toISOString();
+      return C = { me: String(prof.id), today: t.slice(0, 10), now: t.slice(11, 16), canAssign: all || a.isPM, sched: a.can("calendar"), people: ps.data || [], projects: (pj.data || []).filter((p: any) => all || p.lead_id === prof.id || (Array.isArray(p.leads) && p.leads.map(String).includes(String(prof.id))) || ok.has(String(p.id))).map((p: any) => ({ id: p.id, name: p.name })) }; },
+    open: async () => { const { data, error } = await mine().eq("state", "open").maybeSingle(); if (error) { console.error("draft open", error.message); return null; } return data; },
+    byShort: async (id: string) => { const { data, error } = await mine().order("created_at", { ascending: false }).limit(30); bad(error, "find"); return (data || []).find((x: any) => short(x) === id) || null; },
+    fresh: async (kind: string, data: any, src: string) => {
+      const old = (await sb.from("bot_drafts").update({ state: "cancel", updated_at: new Date().toISOString() }).eq("profile_id", prof.id).eq("state", "open").neq("src", src).select("msg_id")).data || [];
+      for (const o of old) if (o.msg_id) tgCall("editMessageReplyMarkup", { chat_id: chatId, message_id: o.msg_id });                      // у прежней карточки кнопок больше нет
+      const { data: row, error } = await sb.from("bot_drafts").insert({ profile_id: prof.id, tg_user_id: tg, src, kind, data }).select(DR).single();
+      if (error && error.code === "23505") { const { data: was } = await mine().eq("src", src).maybeSingle(); return { ...(was || {}), again: true }; }   // Telegram прислал то же сообщение ещё раз
+      bad(error, "new"); return row; },
+    save: async (row: any, data: any) => { const { data: x, error } = await sb.from("bot_drafts").update({ data, rev: row.rev + 1, updated_at: new Date().toISOString() }).eq("id", row.id).eq("rev", row.rev).eq("state", "open").select(DR).maybeSingle(); bad(error, "save"); return x; },
+    cancel: async (row: any) => { await sb.from("bot_drafts").update({ state: "cancel", updated_at: new Date().toISOString() }).eq("id", row.id).eq("state", "open"); },
+    commit: async (row: any) => { const { data, error } = await sb.rpc("bot_draft_commit", { p_draft: row.id, p_tg_user: tg }); if (error) { console.error("draft commit", error.message); return { ok: false, reason: "error" }; } if (!data?.ok) console.log("[draft] отказ:", String(data?.reason || "").slice(0, 80)); return data; },
+    /* кто из участников уже занят в это время */
+    clash: async (d: any, c: any) => { if (!d.date || !d.time || d.all) return []; const s = Date.parse(d.date + "T" + d.time + ":00+05:00"), e = s + (d.len || 60) * 6e4, who = whoOf(d, c);
+      const { data } = await sb.from("bookings").select("title,starts_at,ends_at,all_day,booking_members!inner(member_id)").eq("agency_id", prof.agency_id).neq("status", "cancelled").in("booking_members.member_id", who).lt("starts_at", new Date(e).toISOString()).gt("ends_at", new Date(s).toISOString()).order("starts_at").limit(10);
+      return (data || []).flatMap((b: any) => (b.booking_members || []).filter((m: any) => who.includes(String(m.member_id))).map((m: any) => ((c.people.find((p: any) => String(p.id) === String(m.member_id)) || {}).full_name || "Участник") + " уже занят(а) " + bkRange(b.starts_at, b.ends_at, b.all_day) + ": " + String(b.title || "").slice(0, 60))).slice(0, 4); },
+    /* карточка живёт одним сообщением: кнопка правит её на месте, новое сообщение человека — переносит вниз */
+    show: async (row: any, r: any, below = false) => {
+      const body = { chat_id: chatId, text: r.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: r.kb }, at = cq && !below ? cq.message?.message_id : row.msg_id;
+      if (at && !below) { const j = await tgCall("editMessageText", { ...body, message_id: at }); if (j?.ok || /not modified/i.test(String(j?.description || ""))) return; }
+      const [j] = await Promise.all([tgCall("sendMessage", body), at && below ? tgCall("deleteMessage", { chat_id: chatId, message_id: at }) : null]);
+      if (j?.ok) await sb.from("bot_drafts").update({ msg_id: j.result.message_id }).eq("id", row.id); else console.error("draft show", String(j?.description || "нет связи").slice(0, 160)); },
+    /* новая задача — исполнителям, кроме себя: то же уведомление, что из кабинета. Участникам записи пишет сама база */
+    told: async (d: any, c: any, id: string) => { const to = whoOf(d, c).filter((x) => x !== c.me), nm = (x: string) => (c.people.find((p: any) => String(p.id) === x) || {}).full_name || "Сотрудник"; if (!to.length) return []; if (d.kind !== "task") return ["Участникам отправлено уведомление."];
+      const data = { by: prof.full_name, title: d.title, due: d.date || "", due_time: d.time || "", priority: d.pri || null, subtasks: d.subs.map((t: string) => ({ title: t, done: false })), attachments: d.links, project_name: d.proj ? (c.projects.find((p: any) => String(p.id) === String(d.proj)) || {}).name || "" : "Агентство", link: "https://detroyd.com" + (d.proj ? "/?p=" + d.proj : "/"), task_id: id, ...(d.proj ? { project_id: d.proj } : {}) };
+      return await Promise.all(to.map(async (x) => { try { const q = await fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ profile_id: x, event_type: "new_task", data }) }), j: any = await q.json().catch(() => ({}));
+        return j?.ok ? nm(x) + ": уведомление отправлено." : nm(x) + (/Telegram/i.test(String(j?.skipped || "")) ? ": Telegram не подключён, задача видна в кабинете." : ": уведомление не ушло, задача видна в кабинете."); } catch (_) { return nm(x) + ": уведомление не ушло, задача видна в кабинете."; } })); },
+  };
+  return D;
+}
+/* сбой черновика не роняет бота: говорим и не отдаём фразу ассистенту — он бы ответил, будто создал */
+async function draftHeard(prof: any, fromId: number|string, chatId: number|string, text: string, o: any): Promise<boolean> {
+  try { return await heard(draftDeps(prof, fromId, chatId), text, o); }
+  catch (e) { console.error("[draft]", String((e as any)?.message || e).slice(0, 200)); if (!wantsCreate(text) && !o.files) return false; await tgSend(chatId, "<b>" + esc("Черновик не создался") + "</b>\n" + esc("Ничего не потерялось и не задвоилось. Повторите через минуту."), true); return true; }
+}
+/* файл или фото из чата — в хранилище агентства: в папку bot, откуда база разрешает прикрепить к созданному */
+async function takeFile(prof: any, kind: string, m: any): Promise<any | string> {
+  if (Number(m.file_size || 0) > 20 * 1024 * 1024) return "Telegram не отдаёт боту файлы больше 20 МБ. Загрузите файл на Диск и пришлите ссылку.";
+  const buf = await tgVoiceBytes(m.file_id); if (!buf) return "Не получилось забрать файл из Telegram. Пришлите ещё раз.";
+  const name = String(m.file_name || (m.mime_type ? "Файл" : "Фото.jpg")).slice(-120), mime = m.mime_type || "image/jpeg", safe = name.replace(/[^\w.\-]+/g, "_").slice(-80);
+  const path = prof.agency_id + "/bot/" + Date.now() + "_" + crypto.randomUUID().slice(0, 8) + "_" + safe;
+  const { error } = await sb.storage.from(kind === "booking" ? "booking-files" : "task-files").upload(path, buf, { upsert: false, contentType: mime });
+  if (error) { console.error("draft file", error.message); return "Файл не сохранился: такой тип или размер хранилище не принимает. Пришлите ссылку."; }
+  return { type: "file", path, name, size: Number(m.file_size || buf.byteLength || 0), mime };
+}
+
 // ─── Свободный чат с памятью ───
 async function handleAIChat(chat: any, fromId: number|string, prof: any, question: string, prefix: string = "") {
   const tgId = String(fromId);
@@ -900,7 +962,14 @@ serve(async (req) => {
     if (cq) {
       const data = cq.data; const cbChat = cq.message?.chat?.id;
       // ack и «record_voice» — fire-and-forget, не ждём
-      const rvp = parseRv(data);
+      const rvp = parseRv(data), dr = parseDr(data);
+      if (dr) {                                                               // черновик отвечает на нажатие сам: подсказка — всплывающим окном
+        const { data: prof } = await sb.from("profiles").select(PROF).eq("tg_user_id", String(cq.from?.id || "")).is("archived_at", null).maybeSingle();
+        if (!trusted || !prof || prof.role === "client" || cq.message?.chat?.type !== "private") { await tgCall("answerCallbackQuery", { callback_query_id: cq.id }); return new Response("ok"); }
+        const D = draftDeps(prof, cq.from.id, cbChat, cq);
+        try { await pressedDr(D, { ...dr, src: "cb:" + cq.id }); } catch (e) { console.error("[draft]", String((e as any)?.message || e).slice(0, 200)); await D.toast("Не получилось, попробуйте ещё раз"); }
+        D.done(); return new Response("ok");
+      }
       fetch(TG_API + "/answerCallbackQuery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ callback_query_id: cq.id, text: rvp ? rvAckText(rvp.op) : (data === "tts" ? "Озвучиваю" : "") }) }).catch(() => {});
       if (rvp) {
         if (trusted) await handleReviewCallback(cq, RV);
@@ -975,9 +1044,11 @@ serve(async (req) => {
       await rememberBanner(prof.agency_id, chat.id); await syncMenu(prof, chat.id);   // баннер и кнопки для всех ответов на это голосовое
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       const rvW = trusted ? await reviewWaiting(chat.id, RV) : null;   // ждём комментарий «что поправить» — голос и есть он
-      const q = await transcribeVoice(voice.file_id, voice.mime_type || "audio/ogg", await voiceHint(prof));
+      const q = await transcribeVoice(voice.file_id, voice.mime_type || "audio/ogg", voiceHint(prof));
       if (!q) { await tgSend(chat.id, "<b>" + esc("Голосовое не распознано") + "</b>\n" + esc("Повторите чётче или напишите текстом."), true); return new Response("ok"); }
       if (rvW && await handleReviewReply(chat.id, fromId, q, rvW, RV)) return new Response("ok");
+      /* «создай задачу …» голосом и правки к открытому черновику */
+      if (trusted && await draftHeard(prof, fromId, chat.id, q, { voice: true, src: chat.id + ":" + msg.message_id })) return new Response("ok");
       if (/свободн|свободен|занят|доступен|занятост/i.test(q)) {
         await handleAvailability(chat.id, prof, q);
         return new Response("ok");
@@ -991,6 +1062,19 @@ serve(async (req) => {
       const aq = askedAbout(q, tkToday());
       if (aq) { const r = await answerAsked(aq, q, screenData(prof, fromId)); await sendScreen(chat.id, { kb: r.kb, text: "<i>Распознал:</i> «" + esc(q) + "»\n\n" + r.text }); return new Response("ok"); }
       await handleAIChat(chat, fromId, prof, q, "<i>Распознал:</i> «" + esc(q) + "»");
+      return new Response("ok");
+    }
+
+    /* фото и файлы — материалы к открытому черновику (или сразу с подписью «создай задачу …») */
+    const media = msg?.document || (Array.isArray(msg?.photo) ? msg.photo[msg.photo.length - 1] : null) || msg?.video;
+    if (media && fromId && trusted && chat.type === "private") {
+      const { data: prof } = await sb.from("profiles").select(PROF).eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
+      if (!prof || prof.role === "client") return new Response("ok");
+      const cap = String(msg.caption || "").trim(), w = wantsCreate(cap), D = draftDeps(prof, fromId, chat.id); let row = w ? null : await D.open();
+      for (let i = 0; !w && !row && msg.media_group_id && i < 5; i++) { await new Promise((res) => setTimeout(res, 700)); row = await D.open(); }   // альбом: черновик ещё создаётся из первой картинки
+      if (!w && !row) { await tgSend(chat.id, "<b>" + esc("Куда прикрепить?") + "</b>\n" + esc("Сначала скажите, что создать: «создай задачу …». Потом пришлите файл, прикреплю."), true); return new Response("ok"); }
+      const f = await takeFile(prof, w ? w.kind : row.kind, media); if (typeof f === "string") { await tgSend(chat.id, esc(f), true); if (!w) return new Response("ok"); }
+      await draftHeard(prof, fromId, chat.id, cap, { src: chat.id + ":" + msg.message_id, files: typeof f === "string" ? [] : [f], links: linksOf(cap, msg.caption_entities) });
       return new Response("ok");
     }
 
@@ -1084,6 +1168,12 @@ serve(async (req) => {
       if (isMyTasksQ(text)) { await sendMyTasks(chat.id, fromId, prof, text); return new Response("ok"); }
       const r = await showScreen(screen, "", 0, screenData(prof, fromId)); if (r) await sendScreen(chat.id, r);
       return new Response("ok");
+    }
+
+    /* «создай задачу …», «запиши съёмку …» и правки к открытому черновику — раньше остальных ответов */
+    if (trusted && fromId && chat.type === "private" && !startM && !/^\//.test(text)) {
+      const { data: prof } = await sb.from("profiles").select(PROF).eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
+      if (prof && prof.role !== "client" && await draftHeard(prof, fromId, chat.id, text, { src: chat.id + ":" + msg.message_id, links: linksOf(text, msg.entities) })) return new Response("ok");
     }
 
     const wantsAvail = /свободн|свободен|занят|доступен|занятост/i.test(text);
