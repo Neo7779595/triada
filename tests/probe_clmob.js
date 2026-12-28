@@ -174,6 +174,9 @@ const LOOK = () => {
   await page.evaluate(n => { CLP.reports = CLP.reports.slice(0, n[0]); CLP.presentations = CLP.presentations.slice(0, n[1]); delete CLP.views.smm; clNav('overview'); }, Bl._b); await wait(150);
   ok('PDF нет — остались два отчёта платформы', await page.evaluate(() => [...document.querySelectorAll('.cl-rep-row .rsrc')].map(e => e.innerText.trim()).join() === 'Платформа,Платформа'));
   await page.evaluate(() => clNav('reports')); await wait(200);
+  /* в отчёте нет рубрик — пустой части клиенту не показываем */
+  ok('рубрик в отчёте нет — частей четыре, и среди них нет пустой', await page.evaluate(async () => { clOpenReport('m1'); await new Promise(r => setTimeout(r, 300)); const n = document.querySelectorAll('.clm-parts button').length, E = [...document.querySelectorAll('#ov-smm .smm-rsec')], bad = E.filter(e => !e.classList.contains('smr-none') && !e.innerText.trim() && !e.hidden).length, hint = /во вкладке «Данные»/.test(document.querySelector('#ov-smm').textContent); smmClose(); return n === 4 && !bad && !hint; }));
+  await page.evaluate(() => { window.__rub0 = CLP.reports[0].payload.rubrics; CLP.reports[0].payload.rubrics = [{ name: 'Польза', reach: 62000, views: 98000, er: 4.9, posts: 1 }, { name: 'Команда', reach: 21000, views: 34000, er: 4.1, posts: 1 }]; });
   await page.evaluate(() => { [...document.querySelectorAll('.crep')].find(c => /Отчёт · ноябрь/.test(c.innerText)).querySelector('.crep-open').click(); }); await wait(700);
   const parts = await page.evaluate(() => ({ n: document.querySelectorAll('.clm-parts button').length, vis: [...document.querySelectorAll('#ov-smm .smm-rsec')].filter(s => !s.hidden).length }));
   ok('в открытом отчёте подпись «SMM» не показывается', await page.evaluate(() => !document.querySelector('#ov-smm .smm-badge') && !/SMM/.test(document.querySelector('#ov-smm .smm-top').textContent)));
