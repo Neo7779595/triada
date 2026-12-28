@@ -12218,6 +12218,8 @@ a.ct-row-go:hover{color:var(--accent)}
 .pjh:hover{border-color:var(--line-2)}
 .pjh-id{display:flex;flex-direction:column;justify-content:flex-start;gap:14px;min-width:0}
 .pjh-id .pjh-ct{margin-top:0}
+/* последний блок слева дотягивается до низа «Команды»: срока контракта может не быть, и под ним оставалась дыра */
+@media(min-width:721px){.pjh-id>:last-child{flex:1 1 auto} .pjh-ct>.pjh-ctb{flex:1 1 auto}}
 .pjh-head{display:flex;align-items:stretch;gap:8px}
 .pjh-head .pjh-name{flex:1}
 .pjh-head .pjh-set{flex:none}
@@ -12936,6 +12938,11 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .pjh-smm-k .vv{font-family:var(--mono);font-size:14px;font-weight:800;letter-spacing:-.03em;color:var(--txt);line-height:1;white-space:nowrap;display:inline-flex;align-items:baseline;gap:3px}
 .pjh-smm-k .vv .arr{font-size:10px;font-weight:700;opacity:.85}
 .pjh-smm-empty{text-align:center;color:var(--txt-3);font-size:12.5px;padding:6px}
+/* отчёта ещё нет: блок занимает то же место, что и плитка с отчётом, поэтому низ карточки ровный */
+.pjh-smm.pjh-smm-no{flex:1 1 auto;align-items:center;justify-content:center;gap:12px;padding:18px}
+.pjh-smm-no>svg{width:34px;height:34px;fill:none;stroke:var(--txt-3);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.pjh-smm-no .pjh-smm-empty{display:flex;flex-direction:column;gap:4px;padding:0} .pjh-smm-empty b{font-size:14.5px;font-weight:600;color:var(--txt)} .pjh-smm-empty span{font-size:13px;line-height:1.4;color:var(--txt-2)}
+.pjh-smm-add{min-height:36px;padding:0 16px;border:1px solid var(--line-2);border-radius:11px;background:none;color:var(--accent);font:600 13px var(--font);cursor:pointer;transition:background .15s} .pjh-smm-add:hover{background:var(--accent-dim)}
 /* узкий контейнер: плитки переносятся по 3 в ряд */
 @container (max-width:440px){
   .pjh-smm-body{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -20462,6 +20469,8 @@ body.ag-cl :is(#ov-pd2,#ov-emp) :is(.npw-nav-i,.empw-nav-i).on{background:var(--
 body.ag-cl :is(#ov-pd2,#ov-emp) :is(.npw-nav-i,.empw-nav-i).on svg{color:var(--accent)}
 body.ag-cl :is(#ov-pd2,#ov-emp) :is(.npw-x,.empw-x,.pm2-x){border:0;border-radius:14px;background:var(--bg-3);color:var(--txt)}
 body.ag-cl :is(#ov-pd2,#ov-emp) :is(.npw-card,.empw-card){border:0;border-radius:18px}
+/* «Доступ клиента»: строки того же стекла, что и карточка вокруг, а не цвета фона страницы (были чёрными) */
+body.ag-cl #ov-pd2 .modal.npw :is(.npw-vis-r,.npw-vis-r.on){border-color:transparent;border-radius:16px;background:var(--cl-well)} body.ag-cl #ov-pd2 .modal.npw .npw-vis-r:hover{border-color:var(--line-2);background:var(--bg-3)}
 
 body.ag-cl #ov-pd2 .npw-pill{border-radius:14px;background:var(--bg-3);box-shadow:var(--clm-edge)} body.ag-cl #ov-pd2 .npw-nav-i.on{background:none;box-shadow:none}
 body.ag-cl #ov-pd2 .npw-money{padding:8px 16px;border:0;border-radius:16px;background:var(--bg-1);box-shadow:var(--clm-edge)}
@@ -24010,24 +24019,34 @@ function _agBannerRender(){
       host.id='ag-expiry-host';
       document.body.appendChild(host);
     }
-    let cls, text, ico;
-    if(d>=4){       cls='warn';   ico='⏳'; text='Подписка истекает через '+d+' '+_plural(d,'день','дня','дней'); }
-    else if(d>=1){  cls='urgent'; ico='⚠'; text='Осталось '+d+' '+_plural(d,'день','дня','дней')+' — продлите подписку'; }
-    else if(d===0){ cls='urgent'; ico='⚠'; text='Подписка истекает сегодня — продлите'; }
-    else if(d>=-3){ cls='neg';    ico='!'; text='Подписка истекла '+Math.abs(d)+' '+_plural(Math.abs(d),'день','дня','дней')+' назад · доступ ограничен, grace '+Math.abs(d)+'/3'; }
-    else {          cls='neg';    ico='!'; text='Подписка истекла '+Math.abs(d)+' '+_plural(Math.abs(d),'день','дня','дней')+' назад · режим только чтения'; }
-    host.className='ag-expiry-host';
-    host.innerHTML = '<div class="ag-expiry ag-expiry-'+cls+'">'
-      +'<span class="ag-expiry-ic">'+ico+'</span>'
-      +'<span class="ag-expiry-t">'+_ddH(text)+'</span>'
-      +'<button class="ag-expiry-cta" onclick="agRenewFlow(1)">Продлить</button>'
-      +'</div>';
-    document.body.classList.add('has-ag-banner');
     /* Grace истёк (d<-3) → показать read-only оверлей поверх всего */
     if(d<-3){ _agReadOnlyOverlayOn(d); }
     else{ _agReadOnlyOverlayOff(); }
+    if(_agExpHidden(me)){ host.remove(); document.body.classList.remove('has-ag-banner'); return; }   /* скрыли — до завтра */
+    let cls, text;
+    if(d>=4){       cls='warn';   text='Подписка истекает через '+d+' '+_plural(d,'день','дня','дней'); }
+    else if(d>=1){  cls='urgent'; text='Осталось '+d+' '+_plural(d,'день','дня','дней')+' — продлите подписку'; }
+    else if(d===0){ cls='urgent'; text='Подписка истекает сегодня — продлите'; }
+    else if(d>=-3){ cls='neg';    text='Подписка истекла '+Math.abs(d)+' '+_plural(Math.abs(d),'день','дня','дней')+' назад · доступ ограничен, grace '+Math.abs(d)+'/3'; }
+    else {          cls='neg';    text='Подписка истекла '+Math.abs(d)+' '+_plural(Math.abs(d),'день','дня','дней')+' назад · режим только чтения'; }
+    let seg=''; for(let i=1;i<=7;i++) seg+='<i'+(i<=d?' class="on"':'')+'></i>';
+    const html='<div class="ag-expiry ag-expiry-'+cls+'" role="status">'
+      +'<span class="ag-expiry-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.800v4M16 2.800v4M12 13v3l2 1.200"/></svg></span>'
+      +'<span class="ag-expiry-t"><b>'+_ddH(text)+'</b><small>'+_ddH('Оплачено до '+_schDateLabel(_agExpIso(me.agencyPaidUntil)))+'</small></span>'
+      +'<span class="ag-expiry-w" aria-hidden="true">'+seg+'</span>'
+      +'<button type="button" class="ag-expiry-cta" onclick="agRenewFlow(1)">Продлить</button>'
+      +'<button type="button" class="ag-expiry-x" onclick="agExpHide()" title="Скрыть до завтра" aria-label="Скрыть до завтра"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>'
+      +'</div>';
+    const mh=document.getElementById('m-head'); host.style.top=mh&&mh.offsetHeight?(mh.offsetHeight+6)+'px':'';   /* на телефоне — под шапкой */
+    host.className='ag-expiry-host'; if(host._h!==html){ host._h=html; host.innerHTML=html; }   /* раз в полминуты сверяемся, но без нужды не перерисовываем */
+    document.body.classList.add('has-ag-banner');
   }catch(_){}
 }
+/* «Скрыть»: на сегодня и только для этого срока оплаты. Завтра полоса вернётся — о подписке нельзя забыть насовсем. */
+function _agExpIso(x){ const d=new Date(x), z=n=>('0'+n).slice(-2); return isNaN(d)?'':d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); }
+function _agExpKey(me){ return String(me.agency_id||'')+'|'+_agExpIso(me.agencyPaidUntil)+'|'+_agExpIso(Date.now()); }
+function _agExpHidden(me){ try{ return localStorage.getItem('ag-exp-hide')===_agExpKey(me); }catch(_){ return window._agExpH===_agExpKey(me); } }
+function agExpHide(){ const k=_agExpKey((window.tMe&&window.tMe())||{}); window._agExpH=k; try{ localStorage.setItem('ag-exp-hide',k); }catch(_){} _agBannerRender(); }
 function _agBannerRemove(){
   const h=document.getElementById('ag-expiry-host'); if(h) h.remove();
   document.body.classList.remove('has-ag-banner');
@@ -24536,20 +24555,19 @@ function _agReadOnlyPeek(){
     +'.ag-w-li.is-act::before{content:"●";color:var(--accent);animation:agWpulse 1.4s ease-in-out infinite}'
     +'@keyframes agWpulse{0%,100%{opacity:1}50%{opacity:.35}}'
     /* ═══ Баннер истечения + read-only оверлей ═══ */
-    +'.ag-expiry-host{position:fixed;top:0;left:0;right:0;z-index:200;pointer-events:none}'
-    +'.ag-expiry{display:flex;align-items:center;gap:12px;padding:10px 20px;font-size:13.5px;font-weight:500;border-bottom-left-radius:14px;border-bottom-right-radius:14px;margin:0 12px;box-shadow:0 8px 26px rgb(var(--sh-rgb) / calc(.22 * var(--sh-k)));backdrop-filter:blur(6px);pointer-events:auto}'
-    +'.ag-expiry-ic{font-family:var(--mono);font-size:14px;font-weight:700;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;flex-shrink:0}'
-    +'.ag-expiry-t{color:var(--txt);flex:1;letter-spacing:.01em}'
-    +'.ag-expiry-cta{background:var(--accent);color:var(--bg);border:none;padding:7px 16px;border-radius:9px;font-weight:600;cursor:pointer;font-size:13px;transition:filter .15s;flex-shrink:0;letter-spacing:.01em}'
-    +'.ag-expiry-cta:hover{filter:brightness(1.12)}'
-    +'.ag-expiry-warn{background:color-mix(in oklab, var(--warn) 18%, color-mix(in oklab, var(--panel-3) 94%, transparent));border:1px solid color-mix(in oklab, var(--warn) 45%, var(--line));border-top:none}'
-    +'.ag-expiry-warn .ag-expiry-ic{background:color-mix(in oklab, var(--warn) 35%, transparent);color:var(--warn)}'
-    +'.ag-expiry-urgent{background:color-mix(in oklab, var(--warn) 28%, color-mix(in oklab, var(--panel-3) 90%, transparent));border:1px solid var(--warn);border-top:none;animation:agBannerPulse 2.2s ease-in-out infinite}'
-    +'.ag-expiry-urgent .ag-expiry-ic{background:var(--warn);color:var(--bg)}'
-    +'.ag-expiry-neg{background:color-mix(in oklab, var(--neg) 22%, color-mix(in oklab, var(--panel-3) 90%, transparent));border:1px solid var(--neg);border-top:none;animation:agBannerPulse 2.2s ease-in-out infinite}'
-    +'.ag-expiry-neg .ag-expiry-ic{background:var(--neg);color:var(--txt)}'
-    +'@keyframes agBannerPulse{0%,100%{box-shadow:0 8px 26px rgb(var(--sh-rgb) / calc(.22 * var(--sh-k)))}50%{box-shadow:0 8px 26px rgb(var(--sh-rgb) / calc(.22 * var(--sh-k))),0 0 0 3px color-mix(in oklab, currentColor 18%, transparent)}}'
-    +'body.has-ag-banner .app.on{padding-top:52px}'
+    +'.ag-expiry-host{position:fixed;top:10px;left:14px;right:14px;z-index:45;pointer-events:none}'   /* окна и открытый проект — поверх полосы */
+    +'.ag-expiry{--xc:var(--warn);display:flex;align-items:center;gap:14px;min-height:52px;box-sizing:border-box;padding:6px 8px 6px 10px;border:1px solid var(--line-2);border-radius:18px;background:color-mix(in oklab, var(--panel-3) 92%, transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);pointer-events:auto;animation:agExpIn .3s var(--ease-out) backwards}'
+    +'@keyframes agExpIn{from{opacity:0;transform:translateY(-8px)}} @media(prefers-reduced-motion:reduce){.ag-expiry{animation:none}}'
+    +'.ag-expiry-urgent{--xc:color-mix(in oklab,var(--warn) 55%,var(--neg))} .ag-expiry-neg{--xc:var(--neg)}'
+    +'.ag-expiry-ic{flex:none;width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:color-mix(in oklab,var(--xc) 18%,transparent);color:var(--xc)}'
+    +'.ag-expiry svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+    +'.ag-expiry-t{flex:1;min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;color:var(--txt)} .ag-expiry-t b{font-size:14.5px;font-weight:600} .ag-expiry-t small{font-size:13px;color:var(--txt-2)}'
+    +'.ag-expiry-w{flex:none;display:flex;gap:4px} .ag-expiry-w i{width:16px;height:6px;border-radius:3px;background:rgb(var(--fg-rgb) / calc(.13 * var(--fg-k)))} .ag-expiry-w i.on{background:var(--xc)}'
+    +'.ag-expiry-cta{flex:none;min-height:38px;padding:0 18px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font:600 14px var(--font);cursor:pointer;transition:filter .15s} .ag-expiry-cta:hover{filter:brightness(1.08)}'
+    +'.ag-expiry-x{flex:none;width:38px;height:38px;margin-left:-8px;padding:0;display:grid;place-items:center;border:0;border-radius:12px;background:none;color:var(--txt-2);cursor:pointer;transition:background .15s,color .15s} .ag-expiry-x:hover{background:rgb(var(--fg-rgb) / calc(.09 * var(--fg-k)));color:var(--txt)}'
+    +'.ag-expiry button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}'
+    +'body.has-ag-banner .app.on{padding-top:66px}'
+    +'@media(max-width:760px){.ag-expiry-host{left:8px;right:8px;top:8px} .ag-expiry{gap:10px} .ag-expiry-w,.ag-expiry-t small{display:none} .ag-expiry-t b{font-size:13.5px;line-height:1.3} .ag-expiry-cta,.ag-expiry-x{min-height:44px} .ag-expiry-x{width:44px} .ag-expiry-cta{padding:0 14px}}'
     +'.ag-ro-overlay{position:fixed;inset:0;background:color-mix(in oklab, var(--bg) 86%, transparent);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;z-index:1500;animation:agRoFade .28s ease-out}'
     +'.ag-ro-card{background:var(--bg-1);border:1px solid var(--line-2);border-radius:20px;padding:32px 28px 26px;max-width:460px;width:calc(100% - 40px);text-align:center;box-shadow:0 22px 62px rgb(var(--sh-rgb) / calc(.55 * var(--sh-k))),inset 0 1px 0 rgba(255,255,255,.03)}'
     +'.ag-ro-ic{width:58px;height:58px;margin:0 auto 14px;background:color-mix(in oklab, var(--neg) 14%, var(--panel-2));border:1px solid color-mix(in oklab, var(--neg) 32%, var(--line));border-radius:16px;display:flex;align-items:center;justify-content:center;color:var(--neg)}'
@@ -25914,12 +25932,13 @@ function segmSyncOne(seg,solid){
   } else {
     /* на прежнем месте или впервые — ставим сразу. Новый бегунок (переключатель перерисовали целиком, нажата
        соседняя кнопка) иначе ехал бы от левого края к своему же месту: «нажал справа — шевелится слева». */
-    var snap=!prev||fresh;
+    /* Подписи перевели уже после отрисовки (узбекский, английский): место то же, а слова другой ширины — подсветку переставляем, а не везём. */
+    var snap=!prev||fresh||(seg._segmK&&seg._segmK!==key);
     if(snap)th.style.transition='none';
     th.style.transform='translateX('+l+'px)'; th.style.width=w+'px'; th.style.opacity='1';
     if(snap){ void th.offsetWidth; th.style.transition=''; }
   }
-  window._segmPos[key]={l:l,w:w};
+  window._segmPos[key]={l:l,w:w}; seg._segmK=key;
 }
 function segmSyncAll(){ try{ document.querySelectorAll('.segm').forEach(function(s){segmSyncOne(s,false);}); document.querySelectorAll('.stpl-tabs').forEach(function(s){segmSyncOne(s,true);}); }catch(_e){} }
 (function(){
@@ -28814,7 +28833,7 @@ const _projCard=(p)=>{
             </div>
           </div>
           </button>
-        </div>`:`<div class="pjh-smm"><div class="pjh-smm-empty">Нет SMM-отчёта по проекту</div></div>`}
+        </div>`:`<div class="pjh-smm pjh-smm-no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 15l3.500-4 3 2.500L19 8"/></svg><div class="pjh-smm-empty"><b>Нет SMM-отчёта по проекту</b><span>Охват, вовлечённость и прирост появятся здесь после первого отчёта</span></div>${agCanEditProject(p)?`<button type="button" class="pjh-smm-add" onclick="event.stopPropagation();openProject(${idx});pdTab('smm')">Открыть IG Отчёт</button>`:''}</div>`}
         </div>
         <div class="pjh-prog">
           <div class="pjh-prog-l"><span class="pjh-prog-k">Прогресс проекта</span><span class="pjh-prog-pct" style="color:${ringColor}">${p.pct}%</span><span class="pjh-prog-sub"><b>${pp.done}</b> из <b>${pp.done+pp.active+pp.wait}</b> готово</span></div>
