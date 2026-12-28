@@ -6,7 +6,8 @@
 // агентства проекта, который этот проект видит. Публичного ключа сайта мало.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { authorize, bearer, sameStr, denyText, cleanData, overLimit, approvalKeyboard } from "./auth.mjs";
+import { authorize, bearer, sameStr, denyText, cleanData, overLimit, approvalKeyboard, OWN_LINK_FIELDS } from "./auth.mjs";
+import { clientPlace, groupBtn, mainApp, withBtn } from "../_shared/open.mjs";
 
 const PLATFORM_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -132,7 +133,7 @@ serve(async (req) => {
   }
   if (!caller) return J({ ok: false, error: denyText("unauthorized") }, 401);
 
-  const { data: proj } = await sb.from("projects").select("id,name,agency_id,tg_chat_id,tg_settings").eq("id", project_id).maybeSingle();
+  const { data: proj } = await sb.from("projects").select("id,name,agency_id,tg_chat_id,tg_settings,client_id,cl_hidden").eq("id", project_id).maybeSingle();
   /* Видит ли вызывающий этот проект и работает ли с проектами — спрашиваем базу его же правами
      (RLS projects — агентство и область проектов; can_view / can_edit). Спрашиваем всегда, есть проект или нет. */
   let seen = caller.kind === "service", works = seen;
@@ -174,16 +175,23 @@ serve(async (req) => {
     if (ag?.tg_banner_url) banner = ag.tg_banner_url;
   }
 
-  const text = buildText(event_type, data, proj.name, pct, done, total);
+  /* «Открыть …» — кабинет клиента на нужном месте. Есть кнопка — текстовая ссылка туда же не нужна: она открыла бы кабинет
+     в браузере, мимо Telegram. Ссылка на материал этапа (Drive, Figma) остаётся: она не на платформу. */
+  const place = clientPlace(event_type, data, proj);
+  const shown = { ...data }; if (place) for (const k of OWN_LINK_FIELDS[String(event_type) as keyof typeof OWN_LINK_FIELDS] || []) delete shown[k];
+  const text = buildText(event_type, shown, proj.name, pct, done, total);
 
   /* «Материалы на согласование» — с кнопками «Согласовать / Есть правки» (их ведёт tg-client),
      если запись этого проекта ждёт решения. Чужую или уже решённую запись кнопками не снабжаем.
      Только ботом платформы: нажатия на карточке бота агентства ушли бы на его вебхук, не к нам. */
-  let extra: Record<string, unknown> = {};
+  let kb: any = null;
   if (event_type === "task_review" && token2 === PLATFORM_BOT_TOKEN && approvalKeyboard(data.approval_id)) {
     const { data: ap } = await sb.from("task_approvals").select("id,project_id,status").eq("id", String(data.approval_id)).maybeSingle();
-    if (ap && String(ap.project_id) === String(proj.id) && ap.status === "pending") extra = { reply_markup: approvalKeyboard(ap.id) };
+    if (ap && String(ap.project_id) === String(proj.id) && ap.status === "pending") kb = approvalKeyboard(ap.id);
   }
+  /* приложение принадлежит боту платформы: его имя и спрашиваем */
+  const markup = withBtn(kb, groupBtn(place, place ? await mainApp(() => fetch("https://api.telegram.org/bot" + PLATFORM_BOT_TOKEN + "/getMe").then((r) => r.json())) : ""));
+  const extra: Record<string, unknown> = markup ? { reply_markup: markup } : {};
 
   let ok = false, errText: string | null = null;
   try {

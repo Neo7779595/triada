@@ -15,7 +15,8 @@
 // служит явной защитой на уровне функции (defense-in-depth).
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildText, esc, DIV, tgCall, reviewKeyboard, openButton, withOpen, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
+import { appBtn, staffPlace } from "../_shared/open.mjs";
+import { buildText, esc, DIV, tgCall, reviewKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
 import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -271,9 +272,9 @@ serve(async (req) => {
     if (data.fallback_project) {
       const alt = await fallbackTargets(String(data.fallback_project), prof.id);
       if (alt.length) {
-        const open = { reply_markup: withOpen(null, openButton(await openTarget(data, prof))) };
+        const open = { reply_markup: withOpen(null, appBtn(staffPlace(event_type, data, await openTarget(data, prof)))) };
         if (event_type !== "review_request") data = await enrichData(data, prof, event_type, false);
-        const base = buildText(event_type, data, prof.full_name);
+        const base = buildText(event_type, { ...data, link: "" }, prof.full_name);
         const head = "<i>" + esc("Пришло вам: у " + (prof.full_name || "сотрудника") + " не подключён Telegram") + "</i>" + DIV;
         /* Переадресованная карточка — такое же сообщение бота, как и обычное,
            и выглядеть должна так же: ведущий не должен видеть голый текст там,
@@ -322,8 +323,8 @@ serve(async (req) => {
      Само решение база всё равно проверит ещё раз. */
   const kb = (event_type === "review_request" && REVIEW_BUTTONS) ? reviewKeyboard(data) : null;
   data._kb = !!kb;
-  const text = buildText(event_type, data, prof.full_name);
-  const extra: Record<string, unknown> = { reply_markup: withOpen(kb, openButton(target)) };
+  const text = buildText(event_type, { ...data, link: "" }, prof.full_name);
+  const extra: Record<string, unknown> = { reply_markup: withOpen(kb, appBtn(staffPlace(event_type, data, target))) };
 
   let ok = false, errText: string | null = null;
   try {

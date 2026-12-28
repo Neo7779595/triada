@@ -22289,10 +22289,10 @@ function enterAgency(){
   const _first=applyAgencyPerms();
   /* Первым — «Планёрка» (если сотруднику она доступна) со стартовой анимацией; раздел из адреса
      (возврат из академии) — по-прежнему главнее. */
-  const _hash=agHashModule(), _start=_hash||(agCanView('planner')?'planner':_first)||'projects';
-  CAB_INTRO.arm(_start==='planner'?'planner':'');   /* прошлый вход не должен оставить заставку взведённой */
+  const _hash=agHashModule(), _go=tgoRead(), _start=_hash||tgoModule(_go)||(agCanView('planner')?'planner':_first)||'projects';
+  CAB_INTRO.arm(_start==='planner'&&!_go?'planner':'');   /* прошлый вход не должен оставить заставку взведённой */
   agNav(_start);   // меню по правам сотрудника
-  if(!_hash) mbStart();   // на телефоне первый экран — «Сегодня»
+  if(!_hash&&!_go) mbStart();   // на телефоне первый экран — «Сегодня»; пришли по кнопке — сразу к делу
   try{agRenderPlanChip();}catch(_){}
   try{ if(typeof _agBannerRender==='function') _agBannerRender(); }catch(_){}
   if(!window._agBannerTick){ window._agBannerTick=setInterval(function(){ try{ if(typeof _agBannerRender==='function') _agBannerRender(); }catch(_){} }, 30000); }
@@ -30493,25 +30493,56 @@ async function tgClashDropTeam(chatId){
   }catch(e){ toast('Не удалось убрать'); }
 }
 window.tgClashDropTeam=tgClashDropTeam;
-function _tgDeepLink(){
-  try{
-    const u=new URL(location.href); const pid=u.searchParams.get('p'), op=u.searchParams.get('op'), sec=u.searchParams.get('section');
-    if(!pid&&(op||sec)){ history.replaceState(null,'',location.pathname); if(!document.getElementById('app-ag').classList.contains('on')) return;
-      if(op){ agNav('planner'); const go=()=>{ if(OP.tasks.some(t=>String(t.id)===op)) opOpen(op); else toast(OP.loaded?'Этой задачи нет в Планёрке: её закрыли давно, удалили или она вам не видна':(OP.err||'Планёрка не загрузилась — проверьте интернет')); }; if(OP.loaded) go(); else opLoad().then(go); }
-      else if(sec==='schedule'){ agNav('calendar'); const b=u.searchParams.get('b'); if(b&&window.tLoadBookings) window.tLoadBookings().then(()=>schOpen(b)); }
-      else if(sec==='planner') agNav('planner');
-      return; }
-    if(!pid) return;
-    if(typeof PROJECTS==='undefined'||!PROJECTS||!PROJECTS.length) return;
-    const idx=PROJECTS.findIndex(x=>String(x.id)===String(pid)); if(idx<0) toast('Проект из ссылки не найден: его удалили или он вам не виден');
-    const _tab=u.searchParams.get('t');
-    const _task=u.searchParams.get('task');
-    if(idx>=0){ openProject(idx); if(_tab && typeof pdTab==='function' && ['stages','kanban','deadlines','content','smm','history','brief','reports','docs'].indexOf(_tab)>=0){ try{ pdTab(_tab); }catch(_e){} }
-      /* ссылка из уведомления ведёт не «в проект», а к самой карточке */
-      if(_task && typeof dlGoto==='function'){ try{ dlGoto(pid,'task',_task); }catch(_e){} } }
-    history.replaceState(null,'',location.pathname);
-  }catch(e){ console.warn('[deeplink]',e); }
-}
+/* ═══ Переход по кнопке из Telegram и по ссылке ═══
+   Кнопка под уведомлением ведёт не «в кабинет», а к делу. Названия кнопок и адреса собирает бот (supabase/functions/_shared/open.mjs);
+   здесь — те же поля: p — проект, t — раздел (mat — материалы задачи), task / op — задача, st — этап, ap — согласование, sh — лист плана, r — отчёт, br — бриф,
+   b — запись в расписании, section — раздел кабинета. Чтобы не мелькало и не ждать лишнего: адрес читаем до загрузки (tgoRead), нужное
+   запрашиваем сразу (tgoWarm), кабинет открываем на этом месте (tgoModule), а заставку держим, пока место не на экране (tgoOpen).
+   Одна кнопка бывает у двоих: в группе клиента её жмёт и клиент, и сотрудник агентства — каждый попадает в свой кабинет. */
+const TGO_K=['p','t','task','op','st','ap','sh','r','br','b','section'], TGO_SEC={schedule:'calendar',team:'team',planner:'planner',day:'planner',stats:'planner'};
+function tgoRead(){ const q=new URLSearchParams(location.search), o={}; let n=0; TGO_K.forEach(k=>{ const v=q.get(k); if(v&&v.length<=120){ o[k]=v; n++; } }); return n?o:null; }
+/* startapp=p-<номер>__t-reports → p=<номер>&t=reports: в ссылке t.me знаков «=» и «&» быть не может */
+function tgoStart(v){ const o=new URLSearchParams(); String(v||'').slice(0,512).split('__').forEach(x=>{ const i=x.indexOf('-'), k=x.slice(0,i), d=x.slice(i+1); if(i>0&&TGO_K.indexOf(k)>=0&&/^[\w-]{1,120}$/.test(d)) o.set(k,d); }); return o; }
+function tgoModule(go){ if(!go) return ''; const m=go.section?TGO_SEC[go.section]||'':go.t==='mat'?'projects':(go.task||go.op)?'planner':go.p?'projects':''; return m&&agCanView(m)?m:''; }
+function tgoWarm(go,role){ if(!go) return; if(role==='client'){ window._clWantP=go.p||''; return; }
+  try{ if(((go.task&&go.t!=='mat')||go.op||/^(planner|day|stats)$/.test(go.section||''))&&!OP.loaded) opLoad(); if(go.section==='schedule'&&window.tLoadBookings) go._bk=window.tLoadBookings(); }catch(e){ console.warn('[tgo]',e); } }
+const tgoWait=(f,ms)=>new Promise(ok=>{ const t0=Date.now(), go=()=>{ let r=null; try{ r=f(); }catch(_e){} if(r||Date.now()-t0>(ms||4000)) ok(r); else setTimeout(go,60); }; go(); });
+const TGO_CL={kanban:'overview',overview:'overview',stages:'stages',deadlines:'stages',content:'content',smm:'reports',reports:'reports',brief:'passport',passport:'passport',docs:'documents',documents:'documents',board:'board'};
+function tgoClModule(go){ return go&&!go.ap&&TGO_CL[go.t]||'overview'; }
+async function tgoOpen(go){
+  { const q=new URLSearchParams(location.search); TGO_K.forEach(k=>q.delete(k)); history.replaceState(null,'',location.pathname+(String(q)?'?'+q:'')); }
+  const on=i=>document.getElementById(i).classList.contains('on');
+  try{ if(on('app-cl')) await tgoOpenCl(go); else if(on('app-ag')) await tgoOpenAg(go); }catch(e){ console.warn('[tgo]',e); } }
+async function tgoOpenCl(go){ const P=window.CLP, m=tgoClModule(go); if(!P) return;
+  if(go.p&&String(P.id)!==String(go.p)){ toast('Проект из ссылки не найден: его закрыли или он вам не виден'); return; }
+  if(go.ap) return;                                                                /* к согласованию ведёт _clApDeepLink */
+  if(window.CL_M!==m) clNav(m); if(window.CL_M!==m){ toast('Этот раздел сейчас закрыт'); return; }
+  if(m==='stages'&&go.st){ const e=document.querySelector('#content-cl [data-stid="'+CSS.escape(go.st)+'"]'); if(e){ e.scrollIntoView({block:'center'}); e.classList.add('clap-hl'); setTimeout(()=>e.classList.remove('clap-hl'),2600); } }
+  else if(m==='reports'&&go.r) clOpenReport(go.r);
+  else if(m==='passport'){ if(await tgoWait(()=>briefDoc(P.id).loaded)&&go.br&&window.CL_M==='passport') briefClSwitch(P.id,go.br); }
+  else if(m==='content') await tgoWait(()=>window.CL_M!=='content'||document.getElementById('content-cl').dataset.clcp); }
+async function tgoOpenAg(go){ const id=go.task||go.op, idx=go.p?PROJECTS.findIndex(x=>String(x.id)===String(go.p)):-1;
+  if(go.section){ const m=TGO_SEC[go.section]; if(!m) return; if(!agCanView(m)){ toast('Нет доступа к этому разделу'); return; }
+    if(_agCurModule()!==m) agNav(m);
+    if(m==='calendar'){ if(go.b){ await (go._bk||window.tLoadBookings()); if((window.BOOKINGS||[]).some(x=>String(x.id)===String(go.b))) schOpen(go.b); else toast('Этой записи уже нет в расписании'); } }
+    else if(m==='team') setTeamTab('workload');
+    else { if(!OP.loaded) await opLoad(); if(go.section==='day'){ if(mbPhone()) mbToday(true); else opSetView('day'); } else if(go.section==='stats') opSetView('stats'); else opPaint(); }
+    return; }
+  if(id&&go.t==='mat'&&idx>=0){                                                    /* «Проверить работу», «Открыть правки клиента»: файлы, слова клиента и решение — одно окно */
+    const p=PROJECTS[idx]; openProject(idx); pdTab('kanban'); if(p._tasks===undefined&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
+    if((p._tasks||[]).some(t=>String(t.id)===String(id))) pkMatOpen(id); else dlGoto(go.p,'task',id);
+    return; }
+  if(id){                                                                          /* окно задачи — в Планёрке: в нём всё сразу, и решение по проверке тоже. Нет её там — на доске проекта */
+    if(agCanView('planner')){ if(_agCurModule()!=='planner') agNav('planner'); if(!OP.loaded) await opLoad(); opPaint(); if(OP.tasks.some(t=>String(t.id)===String(id))){ opOpen(id); return; } }
+    if(idx>=0) dlGoto(go.p,'task',id); else toast(OP.loaded?'Этой задачи нет в Планёрке: её закрыли давно, удалили или она вам не видна':(OP.err||'Планёрка ещё не загрузилась — откройте задачу ещё раз'));
+    return; }
+  if(!go.p) return;
+  if(idx<0){ toast('Проект из ссылки не найден: его удалили или он вам не виден'); return; }
+  if(go.st){ dlGoto(go.p,'stage',go.st); return; }
+  const tab={passport:'brief',documents:'docs'}[go.t]||(go.ap?'kanban':go.t); openProject(idx);
+  if(['stages','kanban','deadlines','content','smm','history','brief','reports','docs','board'].indexOf(tab)>=0) pdTab(tab);
+  if(tab==='content'&&go.sh){ const p=PROJECTS[idx], s=await tgoWait(()=>p._cpReady&&((p._cp&&p._cp.sheets)||[]).find(x=>String(x.id)===String(go.sh))); if(s&&pdTabCur==='content'&&window._pdProj===p.id){ if(s.book) p._cp.activeBook=s.book; cpSwitch(s.id); } } }
+function _tgDeepLink(){ const go=tgoRead(); return go?tgoOpen(go):null; }
 window._tgDeepLink=_tgDeepLink;
 function openProject(i){
   const _pchk=PROJECTS[i];                                                            // защита от прямого вызова по индексу невидимого проекта (палитра, deep-link)
@@ -40521,14 +40552,14 @@ async function utRepSend(){
   const on=function(o){ return Object.keys(o).filter(function(k){ return o[k]; }); }, prev=u.mems; u.mems=Object.assign({},prev); u.mems[_utMk()]={ m:on(R.m), d:on(R.d), ch:!!R.ch, best:!!R.best, note:String(R.note||'').slice(0,1500), auto:R.auto||undefined, title:title, autoT:title===R.autoT?title:undefined, nm:Object.keys(R.nm||{}).length?R.nm:undefined }; const nk=(_utNode()||{}).k;
   /* полный комментарий нужен только листу, который сейчас у клиента: на двадцати листах они не влезли бы в базу */
   if(nk) Object.keys(u.mems).forEach(function(k){ if(k!==String(_utMk())){ const w=Object.assign({},u.mems[k]); delete w.note; delete w.auto; u.mems[k]=w; } });
-  let e=null, fresh=false;
+  let e=null, fresh=false, rid='';
   try{
     /* Отчёт опирается на сохранённый дашборд. Сохраняем всегда, даже без правок: так база
        заметит, что его тем временем изменил коллега, и чужой отчёт не затрётся. */
     if(!(await utSave(true))) e={code:'save'};
     if(!e){
       const q=await window.SB.from('project_table_reports').update({title:title,payload:pay}).eq('table_id',u.id).select('id'); e=q.error;
-      if(!e&&!(q.data||[]).length){ const r=await window.SB.from('project_table_reports').insert({project_id:u.pid,table_id:u.id,title:title,payload:pay}); e=r.error; fresh=!e; }
+      if(!e&&!(q.data||[]).length){ const r=await window.SB.from('project_table_reports').insert({project_id:u.pid,table_id:u.id,title:title,payload:pay}).select('id'); e=r.error; fresh=!e; rid=((r.data||[])[0]||{}).id||''; }
     }
   }catch(x){ e=x; }
   if(!e&&nk&&u.snt!==nk){ u.snt=nk; await utSave(true); }
@@ -40537,7 +40568,7 @@ async function utRepSend(){
   const sees=!!p&&!!p.client_id&&(p.cl_hidden||[]).indexOf('reports')<0;
   toast(!sees?'Отчёт готов. Клиент увидит его, когда получит доступ к разделу «Отчёты»':fresh?'Отчёт у клиента, в разделе «Отчёты»':'Отчёт у клиента обновлён');
   /* Сообщаем в Telegram о новом отчёте; о правке того же — нет, чтобы не засыпать. */
-  if(fresh&&sees&&typeof tgNotify==='function') tgNotify(u.pid,'report_published',{title:title,link:location.origin+'/?p='+u.pid+'&t=reports'});
+  if(fresh&&sees&&typeof tgNotify==='function') tgNotify(u.pid,'report_published',{title:title,report_id:rid,link:location.origin+'/?p='+u.pid+'&t=reports'});
   if(p) utList(p); if(UT===u){ u.rep=null; UTR=null; utRender(); }
 }
 async function utRepPeek(id){
@@ -40662,7 +40693,7 @@ async function cpSendSheet(title){
     const res=await window.SB.from('content_shares').upsert({project_id:p.id,sheet_id:sh.id,name:clName,data:snap,shared_at:new Date().toISOString(),shared_by:me.id||null},{onConflict:'project_id,sheet_id'});
     if(res&&res.error)throw res.error;
     p._cpShared=p._cpShared||{}; p._cpShared[sh.id]={at:new Date().toISOString(),hash:cpHash(JSON.stringify(snap))};
-    if(window.tgNotify) tgNotify(p.id,'content_ready',{title:clName, link:location.origin+'/?p='+p.id+'&t=content'});
+    if(window.tgNotify) tgNotify(p.id,'content_ready',{title:clName, sheet_id:sh.id, link:location.origin+'/?p='+p.id+'&t=content'});
     toast('«'+clName+'» отправлен клиенту'); cpRerender();
   }catch(e){ console.error('cp send',e); toast('Не удалось отправить'); }
 }
@@ -41673,7 +41704,7 @@ function briefAddNew(pid){ var d=briefDoc(pid); var L=briefList(pid); var b=brie
 function briefSwitch(pid,bid){ var d=briefDoc(pid); if(!briefById(pid,bid))return; if(d.cur===bid)return; d.cur=bid; if(window._BRIEF_ACT)window._BRIEF_ACT[pid]=null; briefRerenderEditor(pid); }
 function briefRename(pid,bid){ var b=briefById(pid,bid); if(!b)return; var nm=prompt('Название брифа:', b.name||''); if(nm==null)return; nm=nm.trim(); if(nm)b.name=nm; briefSaveStructure(pid); briefRerenderEditor(pid); }
 function briefDelBrief(pid,bid){ var d=briefDoc(pid); var L=briefList(pid); if(L.length<=1){ if(typeof toast==='function')toast('Нельзя удалить единственный бриф'); return; } var b=briefById(pid,bid); if(!b)return; if(!confirm('Удалить бриф «'+(b.name||'')+'»? Ответы клиента по нему тоже удалятся.'))return; d.briefs=L.filter(function(x){return x.id!==bid;}); if(d.cur===bid)d.cur=d.briefs[0].id; if(window._BRIEF_ACT)window._BRIEF_ACT[pid]=null; briefSaveStructure(pid); briefSaveAnswers(pid); briefRerenderEditor(pid); if(typeof toast==='function')toast('Бриф удалён'); }
-function briefToggleVisible(pid,bid){ var b=briefById(pid,bid); if(!b)return; b.visible=!b.visible; briefSaveStructure(pid); briefRerenderEditor(pid); if(b.visible&&window.tgNotify) tgNotify(pid,'brief_ready',{title:(b.title||''), link:location.origin+'/?p='+pid+'&t=brief'}); if(typeof toast==='function')toast(b.visible?'Бриф отправлен клиенту — виден моментально':'Бриф скрыт от клиента'); }
+function briefToggleVisible(pid,bid){ var b=briefById(pid,bid); if(!b)return; b.visible=!b.visible; briefSaveStructure(pid); briefRerenderEditor(pid); if(b.visible&&window.tgNotify) tgNotify(pid,'brief_ready',{title:(b.title||''), brief_id:b.id, link:location.origin+'/?p='+pid+'&t=brief'}); if(typeof toast==='function')toast(b.visible?'Бриф отправлен клиенту — виден моментально':'Бриф скрыт от клиента'); }
 
 /* ================= АГЕНТСТВО: конструктор ================= */
 function briefBuilderHTML(p){
@@ -42472,7 +42503,7 @@ function clCpFlush(){ clearTimeout(_clCpQT); _clCpQT=0;
     const ok=of('approved'), fix=of('changes'), sh=(q.rows.__sheet__||{}).status, bad=sh==='changes'||fix.length>0; if(!ok.length&&!bad&&sh!=='approved') return;
     const say=[]; if(sh==='approved') say.push('весь лист одобрен'); if(sh==='changes') say.push('правки по всему листу'); if(ok.length) say.push('одобрено строк: '+ok.length); if(fix.length) say.push('на правки строк: '+fix.length);
     const cm=ids.filter(function(i){ return q.rows[i].status==='changes'&&q.rows[i].comment; }).map(function(i){ return q.rows[i].comment; });
-    if(typeof tgStaffNotify==='function') tgStaffNotify(q.cur.shared_by,'client_decision',{ entity:'content_plan', project_name:q.P.name||'', project_id:q.P.id, title:'Контент-план «'+(q.cur.name||'План')+'»: '+say.join(', '),
+    if(typeof tgStaffNotify==='function') tgStaffNotify(q.cur.shared_by,'client_decision',{ entity:'content_plan', sheet_id:q.cur.sheet_id||'', project_name:q.P.name||'', project_id:q.P.id, title:'Контент-план «'+(q.cur.name||'План')+'»: '+say.join(', '),
       status:bad?'changes':'approved', comment:cm.join('\n').slice(0,700), fallback_project:q.P.id, link:location.origin+'/?p='+encodeURIComponent(q.P.id)+'&t=content' }); }); }
 async function clCpSave(rowId,patch){
   const P=window.CLP, cp=window.CL_CP; if(!P||!cp)return;
@@ -44019,7 +44050,7 @@ function bfImgTag(v){ const p=bfPath(v), u=p?bfNow(p):v; return p&&!u?'<img src=
 function bfImg(el){ const p=el.getAttribute('data-bf'); if(!p) return; el.removeAttribute('data-bf'); bfSign(p).then(u=>{ el.src=u; }).catch(()=>{ el.remove(); }); }
 function bfHref(v){ const p=bfPath(v); return p?'href="'+_ddA(bfNow(p)||'#')+'" data-bf="'+_ddA(p)+'" onclick="return bfOpen(event,this)"':'href="'+_ddA(v.url)+'"'; }
 function bfOpen(e,el){ if(e) e.preventDefault(); let w=null; try{ w=window.open('','_blank'); if(w) w.opener=null; }catch(_e){}
-  bfSign(el.getAttribute('data-bf')).then(u=>{ if(w) w.location.href=u; else location.href=u; })
+  bfSign(el.getAttribute('data-bf')).then(u=>{ if(w) w.location.href=u; else if(typeof TGX!=='undefined'&&TGX.on) window.open(u,'_blank'); else location.href=u; })
     .catch(()=>{ if(w) w.close(); if(typeof toast==='function') toast('Файл не открылся — попробуйте ещё раз'); });
   return false; }
 function briefFileClient(f,val,fid){
@@ -71366,7 +71397,8 @@ function enterClient(){
   CAB_INTRO.arm('');
   document.getElementById('page-login').classList.add('hidden');
   document.getElementById('app-cl').classList.add('on');
-  clNav('overview');
+  { const go=tgoRead(), m=tgoClModule(go); if(m==='passport'&&window.CLP) PRS_VIEW.clPassTab[window.CLP.id]='brief';   /* «Заполнить бриф» — сразу анкета, а не документы */
+    if(m==='content'&&go.sh) window.CL_CP={shares:[],appr:{},sel:0,want:go.sh}; clNav(m); }
   requestAnimationFrame(()=>animateCounters(document.querySelector('#app-cl .side')));
   _clApDeepLink();
 }
@@ -72225,7 +72257,7 @@ function renderClStages(){
       const stB=isActive?'<span class="badge b-trial"><span class="bd"></span>В работе</span>':'<span class="badge b-mut">Ожидает</span>';
       badges=dlB+stB;
     }
-    return `<div class="cls-row ${cls}"><div class="cls-num">${i+1}</div><div class="cls-name">${_ddH(s.name||'Без названия')}</div><div class="cls-badges">${badges}</div></div>`;
+    return `<div class="cls-row ${cls}" data-stid="${escH(s.id||'')}"><div class="cls-num">${i+1}</div><div class="cls-name">${_ddH(s.name||'Без названия')}</div><div class="cls-badges">${badges}</div></div>`;
   }).join('');
   document.getElementById('content-cl').innerHTML=`
     <div class="cl-stg"><div class="card"><div style="padding:20px 22px">
@@ -79285,9 +79317,9 @@ window.tStageSave = async (id,patch) => { if(String(id).indexOf('tmp_')===0){ to
     const pid=_st.project_id||curProjId();
     const _note=(patch.note!==undefined)?patch.note:_st.note;
     const _link=(patch.link!==undefined)?patch.link:_st.link;
-    if(patch.status==='active') tgNotify(pid,'stage_start',{stage_name:_st.name, note:_note, link:_link});
+    if(patch.status==='active') tgNotify(pid,'stage_start',{stage_id:id, stage_name:_st.name, note:_note, link:_link});
     else if(patch.status==='done'){
-      tgNotify(pid,'stage_done',{stage_name:_st.name, note:_note, link:_link});
+      tgNotify(pid,'stage_done',{stage_id:id, stage_name:_st.name, note:_note, link:_link});
       const others=((_p&&_p._stages)||[]).filter(s=>s.id!==id);
       if(others.length && others.every(s=>s.status==='done')){ tgNotify(pid,'project_done',{}); window._cmPending=pid; }
     }
@@ -79939,7 +79971,7 @@ window.tReportAdd = async (projectId,row) => {
   if(_had){ const _i=_p._reports.indexOf(_tmp);                                       // подмена временного отчёта реальной строкой
     if(data){ if(_i>=0)_p._reports[_i]=data; else if(!_p._reports.some(x=>x.id===data.id))_p._reports.unshift(data); } else if(_i>=0)_p._reports.splice(_i,1);
     _pkRerender(); }
-  tgNotify(projectId,'report_published',{title: prsClRepTitle(row), link:location.origin+'/?p='+projectId+'&t='+((row&&row.kind==='SMM')?'smm':'reports')});
+  tgNotify(projectId,'report_published',{title: prsClRepTitle(row), report_id:(data&&data.id)||'', link:location.origin+'/?p='+projectId+'&t='+((row&&row.kind==='SMM')?'smm':'reports')});
   toast('Отчёт опубликован'); if(!_had){ await _pwReload(projectId); if(typeof renderPd==='function') renderPd(); }
   return data||null; } catch(e){
     if(_had){ const _i=_p._reports.indexOf(_tmp); if(_i>=0)_p._reports.splice(_i,1); _pkRerender(); }           // откат
@@ -84643,7 +84675,7 @@ window.tLoadClient = async () => {
   if (gone()) return;
   if ((!rows || !rows.length) && window.CLP && (!q1 || q1.error || (ME.client_id && (!q2 || q2.error)))) return;   // нет связи — это не «проект отключили»: показываем, что было
   if (!rows || !rows.length){ window.CLP = null; return; }
-  const p = rows[0], pid = p.id;
+  const p = rows.find(x=>String(x.id)===String(window._clWantP||'')) || rows[0], pid = p.id;   // проектов несколько — тот, из которого пришло уведомление
   /* Модули, выключенные в «Видимости для клиента». Скрытый модуль не просто
      убирается из меню — мы за его данными и не ходим. На стороне базы стоит
      то же правило, так что скрытое недоступно и в обход интерфейса. */
@@ -84709,6 +84741,7 @@ function _bgGentleRefresh(){ try{                                               
   if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')) return;                     // человек печатает — данные уже в памяти, отрисуются при следующем действии
   const ov=document.getElementById('ov-proj');
   if(ov&&ov.classList.contains('on')){ if(window._pdProj)_pwReload(window._pdProj); return; }   // открыта модалка проекта — обновляем только её
+  if(typeof mbOn==='function'&&mbOn()){ mbPaint(); return; }                          // «Сегодня» на телефоне: перерисовать, а не уводить в раздел под ним
   refreshActive();
 }catch(e){ console.warn('bg refresh',e); } }
 window.tLoadAll = async (role, opts) => {
@@ -85012,7 +85045,8 @@ async function routeByProfile(userArg, opts){
   /* При обычном переходе грузим ядро и показываем кабинет сразу, остальное —
      в фоне. При входе (boot) ждём всё: лучше на секунду дольше заставка,
      чем кабинет, который перестраивается уже после открытия. */
-  const _jobs=[ window.tLoadAll(ME.role, boot?undefined:{fast:true}) ];               // ядро данных — параллельно с инфо агентства
+  const go=typeof tgoRead==='function'?tgoRead():null; if(go) tgoWarm(go, ME.role);                                  // пришли по кнопке из Telegram: нужное — сразу, остальное — следом, под открытым окном
+  const _jobs=[ window.tLoadAll(ME.role, boot&&!go?undefined:{fast:true}) ];               // ядро данных — параллельно с инфо агентства
   if(window.tLoadPlatformSettings) _jobs.push(window.tLoadPlatformSettings().catch(()=>{}));   // pay_url и настройки платформы — доступны всем ролям (RLS: read authenticated)
   if (ME.agency_id){ _jobs.push(
     SB.from('agencies').select('slug,accent,name,logo_url,plan,paid_until,status,mrr,modules,tg_team_chat_id,tg_banner_url').eq('id', ME.agency_id).single()
@@ -85035,8 +85069,8 @@ async function routeByProfile(userArg, opts){
   fzSync();
   /* Прячем заставку не в тот же кадр, что и отрисовку кабинета: даём экрану
      нарисоваться под ней, иначе первый кадр всё равно получается рваным. */
+  if(go) await Promise.race([tgoOpen(go), new Promise(r=>setTimeout(r,5000))]);                          // заставка уходит, когда нужное место уже на экране
   if(boot && typeof bootHide==='function') requestAnimationFrame(()=>requestAnimationFrame(bootHide));
-  if(typeof _tgDeepLink==='function') setTimeout(_tgDeepLink, 500);
   if(typeof tgxOffer==='function') setTimeout(tgxOffer, 900);
 }
 
@@ -88684,7 +88718,9 @@ function tgxPost(type,data){ const d=data||{}; try{
     else if(window.external&&'notify' in window.external) window.external.notify(JSON.stringify({eventType:type,eventData:d}));
     else if(window.parent!==window) window.parent.postMessage(JSON.stringify({eventType:type,eventData:d}),TGX_WEB);
   }catch(_){} }
-function tgxStart(){ let d='', code=''; try{ const q=new URLSearchParams(location.search); code=q.get('tgk')||''; if(q.has('tgk')){ q.delete('tgk'); history.replaceState(history.state,'',location.pathname+(String(q)?'?'+q:'')+location.hash); }   /* кнопка «Подтвердить вход» из бота */
+function tgxStart(){ let d='', code=''; try{ const q=new URLSearchParams(location.search);
+    if(q.has('tgWebAppStartParam')){ tgoStart(q.get('tgWebAppStartParam')).forEach((v,k)=>q.set(k,v)); q.delete('tgWebAppStartParam'); history.replaceState(history.state,'',location.pathname+(String(q)?'?'+q:'')+location.hash); }   /* кнопка из группы: t.me/<бот>?startapp=… */
+    code=q.get('tgk')||''; if(q.has('tgk')){ q.delete('tgk'); history.replaceState(history.state,'',location.pathname+(String(q)?'?'+q:'')+location.hash); }   /* кнопка «Подтвердить вход» из бота */
     const h=String(location.hash||'').replace(/^#/,''); const l=/(^|&)tgWebAppData=/.test(h)?new URLSearchParams(h).getAll('tgWebAppData'):[]; d=l.length===1&&tgxBridge()?l[0]:'';   /* два поля — адрес подделан */
     if(l.length){ TGX.plat=new URLSearchParams(h).get('tgWebAppPlatform')||''; sessionStorage.setItem('tgx_plat',TGX.plat); if(d) sessionStorage.setItem('tgx',d); else sessionStorage.removeItem('tgx'); history.replaceState(history.state,'',location.pathname+location.search); } else { d=tgxBridge()?sessionStorage.getItem('tgx')||'':''; TGX.plat=sessionStorage.getItem('tgx_plat')||''; } }catch(_){}   /* подпись в адресе не оставляем: адрес копируют и пересылают */
   let u=null; try{ u=JSON.parse(new URLSearchParams(d).get('user')||'null'); }catch(_){} if(!u||!/^\d{1,20}$/.test(String(u.id))) return;
