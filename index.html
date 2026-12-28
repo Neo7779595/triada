@@ -9639,6 +9639,8 @@ html.op-pan,html.op-pan *{cursor:grabbing!important;-webkit-user-select:none;use
 .op-wrap .op-seg{position:relative} .op-wrap .op-seg .op-btn{position:relative;z-index:1}
 .op-wrap .op-thumb{position:absolute;z-index:0;pointer-events:none}
 .op-wrap .op-seg .op-btn.on.op-thumbing{background:transparent} .op-wrap .op-vseg .op-btn.on.op-thumbing{background:transparent}
+.op-wrap .op-seg .op-btn.op-thumbing{transition:none!important} .op-wrap .op-thumb{transform-origin:0 50%;will-change:transform}
+.op-wrap .op-vseg .op-btn.on .op-n{background:color-mix(in srgb,var(--pl-ink) 16%,transparent);color:inherit}
 .op-wrap .op-lh-m.on{color:var(--txt-1);border-color:var(--line-2);background:var(--op-lh-m-on)}
 .op-wrap .op-q:focus-within{border-color:var(--accent-line);box-shadow:var(--op-ring)} .op-wrap .op-ind[aria-expanded="true"]{border-color:var(--line-2)}
 @media (hover:hover){
@@ -17588,7 +17590,12 @@ html.fx-lite .kn-o,html.fx-lite .kn-o *{animation:none!important;transition:none
 #app .u-chip:hover{background:rgb(var(--fg-rgb) / calc(.08 * var(--fg-k)))}
 
 /* ═══════ Sidebar v2 · sliding thumb + groups + smart badges + compact + profile ═══════ */
-.side.side-v2{transition:width .3s cubic-bezier(.4,.9,.35,1.02);display:flex;flex-direction:column;overflow:hidden}
+/* Браузер подставил прошлое значение — поле остаётся нашим: без белой заливки и чёрного текста. Вход в систему не трогаем. */
+body :is(input,textarea,select):-webkit-autofill:not(#page-login *){-webkit-text-fill-color:var(--txt);caret-color:var(--txt);transition:background-color 99999s 99999s,color 99999s 99999s!important}
+/* Панель сворачивается сразу: анимация ширины заставляла пересчитывать всю страницу на каждом кадре.
+   side-snap держится на время переключения: ничего внутри панели не доигрывает следом. */
+.side.side-v2.side-snap,.side.side-v2.side-snap *,.side.side-v2.side-snap *::before,.side.side-v2.side-snap *::after{transition:none!important}
+.side.side-v2{transition:none;display:flex;flex-direction:column;overflow:hidden}
 .side.side-v2 .side-top{position:relative;padding:14px 16px 8px}
 .side.side-v2 .side-badge-r{display:flex;align-items:center;gap:11px}
 .side.side-v2 .side-badge-r .av{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--violet));color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex-shrink:0;overflow:hidden;box-shadow:0 6px 18px -6px rgb(var(--accent-rgb) / .5),inset 0 1px 0 rgba(255,255,255,.25)}
@@ -17667,7 +17674,7 @@ html.fx-lite .kn-o,html.fx-lite .kn-o *{animation:none!important;transition:none
 .side.side-v2 .side-logout:hover{color:var(--neg);border-color:color-mix(in srgb,var(--neg) 32%,var(--line-2));background:color-mix(in srgb,var(--neg) 8%,transparent)}
 .side.side-v2 .side-logout svg{width:15px;height:15px}
 /* Compact mode — иконочный режим */
-#app-ag.side-compact-on{grid-template-columns:68px 1fr !important;transition:grid-template-columns .3s cubic-bezier(.4,.9,.35,1.02)}
+#app-ag.side-compact-on{grid-template-columns:68px 1fr !important}
 /* ═══ Генеральный кабинет · полный экран и боковая панель ═══ */
 #app.side-compact-on{grid-template-columns:68px 1fr}
 #app.on{transition:grid-template-columns .3s cubic-bezier(.4,.9,.35,1.02)}
@@ -64230,7 +64237,12 @@ async function opTwDel(){ const w=OP.tw; if(!w||!w.id||w.busy) return; if(!w.del
 const OP_ST_TAG={wait:'w',active:'a',review:'r',done:'d'};
 function opDayView(){ return OP.view==='day'; }
 function opViewKey(){ return 'pl-ops-view:'+String(opMe().id||''); }                 /* вид — свой у каждого, кто входит в этой вкладке */
-function opSetView(v){ OP.view=v==='day'||v==='stats'?v:'board'; if(OP.view==='stats') OP.st=null; if(OP.view!=='board') OP.oldOpen={};   /* «Показать» — до ухода с доски: иначе каждое событие перечитывало бы все сделанные */   /* статистику — по свежим данным */ try{ localStorage.setItem(opViewKey(),OP.view); }catch(_){} OP.ind=false; OP.dd=''; opPaint(); }
+/* Нажали на переключатель: бегунок сразу доезжает до кнопки, и только потом меняется экран. Раньше он ждал, пока соберётся вся доска, и дёргался. */
+function opViewTap(v,el){   /* OP.view меняется вместе с экраном, в opSetView */ const g=el&&el.parentElement, old=g&&g.querySelector('.op-btn.on'); if(!old||old===el||mbOn()||!opMoOn()) return opSetView(v);
+  const t=g.querySelector(':scope>.op-thumb'), a=(t||old).getBoundingClientRect(); g.querySelectorAll('.op-btn').forEach(b=>{ b.getAnimations().forEach(n=>n.cancel()); b.style.transition='none'; b.classList.remove('on','op-thumbing'); b.removeAttribute('data-thumb'); b.setAttribute('aria-pressed',b===el); }); if(t) t.remove();
+  el.classList.add('on'); el.dataset.thumb='view'; opThumbGo(el,a,0,OP_MO.tap);
+  clearTimeout(opViewTap.t); opViewTap.t=setTimeout(()=>opSetView(v),OP_MO.tap+20); }
+function opSetView(v){ clearTimeout(opViewTap.t); OP.view=v==='day'||v==='stats'?v:'board'; if(OP.view==='stats') OP.st=null; if(OP.view!=='board') OP.oldOpen={};   /* «Показать» — до ухода с доски: иначе каждое событие перечитывало бы все сделанные */   /* статистику — по свежим данным */ try{ localStorage.setItem(opViewKey(),OP.view); }catch(_){} OP.ind=false; OP.dd=''; opPaint(); }
 function opInDayAny(id){ return OP.day.filter(d=>String(d.task_id)===String(id)).map(d=>String(d.day||'').slice(0,10)).sort(); }
 /* план на сегодня: { t, why } — over / today / manual / done */
 function opPlan(){ const td=opToday(), rows=[];
@@ -64324,9 +64336,9 @@ function opMqFit(){ requestAnimationFrame(()=>{ document.querySelectorAll('#cont
 const OP_MQ_PAD=12, OP_MQ_PX_S=14, OP_MQ_MIN_S=8;                                  /* поля маски (как --op-mq), скорость px/с, самый короткий круг */
 function opViewSegHTML(){ const day=opDayView(), dayN=opPlan().filter(r=>r.why!=='done').length;
   const bd=OP.view==='board'||OP.view==null, th=on=>on?' data-thumb="view"':'';
-  return '<div class="op-seg op-vseg" role="group" aria-label="Вид Планёрки"><button type="button" class="op-btn'+(day?' on':'')+'"'+th(day)+' aria-pressed="'+day+'" onclick="opSetView(\'day\')">Мой день'+(dayN&&!day?' <span class="op-n" data-pop="dn:'+dayN+'">'+dayN+'</span>':'')+'</button>'
-    +'<button type="button" class="op-btn'+(bd?' on':'')+'"'+th(bd)+' aria-pressed="'+bd+'" onclick="opSetView(\'board\')">Доска</button>'
-    +'<button type="button" class="op-btn'+(OP.view==='stats'?' on':'')+'"'+th(OP.view==='stats')+' aria-pressed="'+(OP.view==='stats')+'" onclick="opSetView(\'stats\')">Статистика</button></div>'; }
+  return '<div class="op-seg op-vseg" role="group" aria-label="Вид Планёрки"><button type="button" class="op-btn'+(day?' on':'')+'"'+th(day)+' aria-pressed="'+day+'" onclick="opViewTap(\'day\',this)">Мой день'+(dayN?' <span class="op-n" data-pop="dn:'+dayN+'">'+dayN+'</span>':'')+'</button>'
+    +'<button type="button" class="op-btn'+(bd?' on':'')+'"'+th(bd)+' aria-pressed="'+bd+'" onclick="opViewTap(\'board\',this)">Доска</button>'
+    +'<button type="button" class="op-btn'+(OP.view==='stats'?' on':'')+'"'+th(OP.view==='stats')+' aria-pressed="'+(OP.view==='stats')+'" onclick="opViewTap(\'stats\',this)">Статистика</button></div>'; }
 function opPlanRowHTML(r,i,n){ const t=r.t, j=_ddJ(String(t.id)), done=r.why==='done', run=t.status==='active'&&!!t.timer_started, rv=t.status==='review', nm=t.title||'Без названия';
   const pomo=run&&!!t.timer_plan_sec, dis=rv?'disabled title="На утверждении таймер не идёт" ':'';
   const grip=done||r.solo?'<span class="op-grip" aria-hidden="true"></span>':'<button type="button" class="op-grip" data-tid="'+_attr(t.id)+'" data-act="grip" aria-label="'+_attr('Переместить «'+nm+'», сейчас '+(i+1)+' из '+n+' с этим сроком')+'" title="Перетащите, чтобы поменять порядок · ↑ ↓ с клавиатуры"'
@@ -64848,7 +64860,7 @@ window.addEventListener('keydown',e=>{ if(e.key!=='Escape'||!OP.ps||!document.ge
    которое «откликается», когда поменялось (счётчик колонки, ☑, ☀, процент дня); «pop:…» — всплывающее окно
    появляется. data-thumb — подсветка выбранного сегмента переезжает к новой кнопке. Попросили система «меньше
    движения» — ничего не двигаем. */
-const OP_MO={move:260,in:280,out:180,pop:320,ph:170,step:18,stag:220,phH:72};
+const OP_MO={tap:170,move:260,in:280,out:180,pop:320,ph:170,step:18,stag:220,phH:72};
 const OP_MO_FLOAT=[{opacity:0,transform:'translateY(-6px) scale(.97)'},{opacity:1,transform:'none'}];
 /* кривая — общая кабинетная (--ease-out), одна на CSS и JS */
 let opMoEaseV='';
@@ -64870,23 +64882,26 @@ function opMoSnap(host){ const w=host&&host.querySelector(':scope>.op-wrap'); co
     const an=el.getAnimations().find(a=>a.playState==='running'&&a.effect);              /* ещё «откликается» — продолжит с того же места */
     if(an) s.prun.set(k,{kf:an.effect.getKeyframes().map(f=>({offset:f.offset,opacity:f.opacity,transform:f.transform})),t:an.effect.getTiming(),ct:an.currentTime}); });
   w.querySelectorAll('[data-thumb]').forEach(el=>{ const t=el.parentElement&&el.parentElement.querySelector(':scope>.op-thumb');   /* бегунок ещё едет — новый поедет оттуда, где он сейчас */
-    s.thumb.set(el.dataset.thumb,(t||el).getBoundingClientRect()); });
+    const an=t&&t.getAnimations()[0]; s.thumb.set(el.dataset.thumb,{r:(t||el).getBoundingClientRect(),from:t&&t._from,ms:t&&t._ms,ct:an?an.currentTime:t?1e9:0,to:el.getAttribute('onclick')}); });
   if(from) s.flip.set(from.k,from.r);                                              /* карточку опустили мышью — летит от гнезда */
   return s; }
+/* Бегунок едет от прямоугольника a к кнопке el; ct — с какого места продолжить. Двигаем только transform: он не ждёт перерисовки страницы.
+   Кнопка под ним прозрачна, пока он едет, и закрашивается ровно в тот миг, когда он убран: ни двух плашек, ни пустого места. */
+function opThumbGo(el,a,ct,ms){ const g=el.parentElement, b=el.getBoundingClientRect(); if(!g||!b.width||Math.abs(a.left-b.left)<1&&Math.abs(a.width-b.width)<1) return;
+  el.style.transition='none'; const gr=g.getBoundingClientRect(), cs=getComputedStyle(el), ink=cs.color, t=document.createElement('span'), o={duration:ms||OP_MO.move,easing:opMoEase()}; t.className='op-thumb'; t.setAttribute('aria-hidden','true'); t._from=a; t._ms=o.duration;
+  t.style.cssText='left:'+(b.left-gr.left-g.clientLeft)+'px;top:'+(b.top-gr.top-g.clientTop)+'px;width:'+b.width+'px;height:'+b.height+'px;border-radius:'+cs.borderRadius+';background:'+cs.backgroundColor;
+  g.prepend(t); el.classList.add('op-thumbing');
+  if(el.closest('.op-vseg')) el.animate([{color:cs.getPropertyValue(el.matches(':hover')?'--txt-1':'--txt-2').trim()||ink},{color:ink}],o).currentTime=ct||0;   /* текст темнеет вместе с подъездом плашки — без скачка в конце */
+  const an=t.animate([{transform:'translateX('+(a.left-b.left)+'px) scaleX('+a.width/b.width+')'},{transform:'none'}],o); if(ct) an.currentTime=ct;
+  const end=()=>{ if(!t.isConnected) return; el.classList.remove('op-thumbing'); t.remove(); void el.offsetWidth; el.style.transition=''; }; an.onfinish=end; an.oncancel=end; }
 const OP_MO_STRIP=/^(id|tabindex|draggable|title|role|on.*|data-(?!l$).*|aria-.*)$/;   /* data-l — буква значка: копия тает с ней */
 function opMoPlay(s){ const w=document.querySelector('#content-ag>.op-wrap'); if(!w||!s||!opMoOn()) return;   /* вход из другого раздела — общая анимация кабинета, своей не добавляем */
   const ae=document.activeElement, ac=ae&&ae.closest&&ae.closest('#content-ag .op-lane-b,#content-ag .op-box-b');
   if(ac){ const r=ae.getBoundingClientRect(), q=ac.getBoundingClientRect(); if(r.top<q.top||r.bottom>q.bottom) ae.scrollIntoView({block:'nearest'}); }   /* перенесли с клавиатуры — фокус в видимой части колонки */
   const fresh=s.view!==(w.dataset.opv||''), E=opMoEase(); let k=0; const now=new Set();
   /* подсветка выбранного сегмента — к новой кнопке (и при смене вида: переключатель есть в шапке каждого) */
-  w.querySelectorAll('[data-thumb]').forEach(el=>{ const a=s.thumb.get(el.dataset.thumb), g=el.parentElement; if(!a||!g) return;
-    const b=el.getBoundingClientRect(); if(Math.abs(a.left-b.left)<1&&Math.abs(a.width-b.width)<1) return;
-    const gr=g.getBoundingClientRect(), cs=getComputedStyle(el), t=document.createElement('span'); t.className='op-thumb'; t.setAttribute('aria-hidden','true');
-    t.style.cssText='left:'+(b.left-gr.left-g.clientLeft)+'px;top:'+(b.top-gr.top-g.clientTop)+'px;width:'+b.width+'px;height:'+b.height+'px;border-radius:'+cs.borderRadius+';background:'+cs.backgroundColor;
-    const ink=cs.color; g.prepend(t); el.classList.add('op-thumbing');
-    if(el.closest('.op-vseg')) el.animate([{color:cs.getPropertyValue(el.matches(':hover')?'--txt-1':'--txt-2').trim()||ink},{color:ink}],{duration:OP_MO.move,easing:E});   /* текст темнеет вместе с подъездом плашки — без скачка в конце */
-    const an=t.animate([{transform:'translateX('+(a.left-b.left)+'px)',width:a.width+'px'},{transform:'none',width:b.width+'px'}],{duration:OP_MO.move,easing:E});
-    const end=()=>{ t.remove(); el.classList.remove('op-thumbing'); }; an.onfinish=end; an.oncancel=end; });
+  w.querySelectorAll('[data-thumb]').forEach(el=>{ const x=s.thumb.get(el.dataset.thumb); if(!x) return;
+    if(x.from&&x.to===el.getAttribute('onclick')){ if(x.ct<x.ms-8) opThumbGo(el,x.from,x.ct,x.ms); } else opThumbGo(el,x.r,0); });   /* экран перерисовали посреди пути к той же кнопке — бегунок едет дальше, а не заново */
   w.querySelectorAll('[data-flip]').forEach(el=>{ const key=el.dataset.flip; now.add(key); const b=el.getBoundingClientRect(); if(!b.width||!b.height||!opMoHit(b,opMoBox(el))) return;
     const a=fresh?null:s.flip.get(key);
     if(a){ const dx=a.left-b.left, dy=a.top-b.top;
@@ -76339,11 +76354,12 @@ try{ localStorage.removeItem('clkMode'); }catch(e){}
 /* Компактный режим */
 function _sideToggleCompact(){
   const side=document.querySelector('#app-ag .side'); if(!side) return;
-  side.classList.toggle('side-compact');
+  side.classList.add('side-snap'); side.classList.toggle('side-compact');
   const isC=side.classList.contains('side-compact');
   const app=document.getElementById('app-ag'); if(app) app.classList.toggle('side-compact-on', isC);
+  _sideMoveThumb();   // подсветка пункта встаёт в том же кадре, а не подъезжает потом
+  clearTimeout(_sideToggleCompact.t); _sideToggleCompact.t=setTimeout(function(){ side.classList.remove('side-snap'); },80);
   try{ localStorage.setItem('sideCompact', isC?'1':'0'); }catch(e){}
-  setTimeout(_sideMoveThumb, 320);
 }
 function _sideApplyCompact(){
   let want='0'; try{ want=localStorage.getItem('sideCompact')||'0'; }catch(e){}
@@ -76352,6 +76368,9 @@ function _sideApplyCompact(){
   const app=document.getElementById('app-ag'); if(app) app.classList.toggle('side-compact-on', want==='1');
   setTimeout(_sideMoveThumb, 20);
 }
+/* Рабочие поля — не анкета: список «что вводили раньше» от браузера закрывал окно белой плашкой. Где подсказка нужна (вход, пароль, почта,
+   телефон, код), стоит свой autocomplete или свой тип поля — их не меняем. */
+document.addEventListener('focusin',function(e){ const f=e.target; if(f&&f.tagName==='INPUT'&&!f.hasAttribute('autocomplete')&&!/^(password|email|tel|checkbox|radio|file|hidden|range|color|button|submit)$/.test(f.type)) f.setAttribute('autocomplete','off'); },true);
 /* Скользящий индикатор (thumb) */
 function _sideMoveThumb(){
   const nav=document.querySelector('#app-ag .side-v2 .nav'); if(!nav) return;

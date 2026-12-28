@@ -43,10 +43,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('[Д] вид');
   ok('по умолчанию — доска; «Мой день 2» в переключателе', (await D()).board && (await D()).seg.join('|') === 'Мой день 2|Доска*|Статистика', (await D()).seg);
-  await page.click('.op-vseg .op-btn:has-text("Мой день")');
+  const go = async v => { await page.click('.op-vseg .op-btn:has-text("' + (v === 'day' ? 'Мой день' : 'Доска') + '")'); await page.waitForFunction(v => document.querySelector('.op-wrap').dataset.opv === v, v); };   // сначала едет бегунок, потом меняется экран
+  await go('day');
   let d = await D();
   ok('«Мой день» открывает свой вид: без доски, заголовок для диктора, выбор запомнен — у каждого свой (ключ pl-ops-view:u1)', d && !d.board && d.h1 === 'Планёрка — мой день'
-    && (await page.evaluate(() => localStorage.getItem('pl-ops-view:u1'))) === 'day' && d.seg.join('|') === 'Мой день*|Доска|Статистика', d && [d.h1, d.seg]);
+    && (await page.evaluate(() => localStorage.getItem('pl-ops-view:u1'))) === 'day' && d.seg.join('|') === 'Мой день 2*|Доска|Статистика', d && [d.h1, d.seg]);
 
   console.log('[П] план на сегодня');
   ok('в плане — съёмка (15:00) и запуск кампании (18:00), только мои', d.plan.map(r => r.id).join() === 't4,t6', d.plan.map(r => r.id));
@@ -196,7 +197,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const fit = await page.evaluate(() => { const box = document.querySelector('.op-day-plan').getBoundingClientRect(), b = document.querySelector('.op-tgb').getBoundingClientRect(); return { box: Math.round(box.right), b: Math.round(b.right) }; });
   ok('на 360 px кнопка сводки не вылезает за карточку плана', fit.b <= fit.box, fit);
   await page.setViewportSize({ width: 1440, height: 1000 }); await page.waitForTimeout(100);
-  await page.click('.op-vseg .op-btn:has-text("Доска")'); d = await D();
+  await go('board'); d = await D();
   ok('«Доска» — обратно к доске', d.board && (await page.evaluate(() => localStorage.getItem('pl-ops-view:u1'))) === 'board');
 
   ok('без ошибок на странице', errs.length === 0, errs);
