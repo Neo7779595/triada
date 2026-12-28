@@ -19,7 +19,7 @@ export async function handleRemind(cq, deps) {
   if (!it || !mayRemind(me, it.project)) return await fail("Не получилось: материал удалили или у вас нет права писать этому клиенту.");
   if (!it.open) return await fail("Клиент уже ответил. Напоминать не нужно.");
   if (!it.project.tg_chat_id) return await fail("Группа клиента не подключена к боту.");
-  if (!sending) return await say("<b>Отправить клиенту?</b>\n\n<blockquote>" + remindText(it) + "</blockquote>",
+  if (!sending) return await say("<b>Отправить клиенту?</b> Он увидит:\n\n" + remindText({ ...it, project: it.project?.name }),
     [[{ text: "Отправить", callback_data: "nc:" + c.op.toUpperCase() + ":" + c.id }, { text: "Не отправлять", callback_data: "nc:x:" + c.id }]]);
   if (!(await deps.mark(c.id, deps.today()))) return await edit("Сегодня уже напоминали. Следующее напоминание — завтра.");
   const r = await deps.send(it.project.id, { title: it.title, sent_at: it.sent_at, ...it.data });

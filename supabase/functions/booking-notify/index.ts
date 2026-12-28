@@ -9,6 +9,7 @@
 // здесь был ключ публикации в адресе запроса, вписанный и в код, и в триггер.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { appBtn, bookingPlace } from "../_shared/open.mjs";
+import { card, quote, title } from "../_shared/fmt.mjs";
 
 const TG = "https://api.telegram.org/bot" + Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -135,27 +136,10 @@ async function sendOne(bookingId: string, memberId: string, role: string | null)
   const dateLine = (delta ? `${esc(delta)}, ` : "") + fmtDowDate(b.starts_at);
   const timeLine = fmtRange(b.starts_at, b.ends_at, b.all_day);
 
-  const DIV = "\n──────────────────\n";
-  const lines: string[] = [];
-  lines.push(`${K.icon}<b>${esc(K.head)}</b>`);
-  lines.push(`${esc(b.title || K.name)}`);
-  lines.push(DIV);
-  lines.push(`Дата — <b>${dateLine}</b>`);
-  lines.push(`Время — <b>${esc(timeLine)}</b>`);
-  if (b.location) lines.push(`Место — <b>${esc(b.location)}</b>`);
-  if (roleText)   lines.push(`Роль — <b>${esc(roleText)}</b>`);
-  if (projectName) lines.push(`Проект — <b>${esc(projectName)}</b>`);
-  if (creatorName) lines.push(`Назначил — <b>${esc(creatorName)}</b>`);
-  if (b.note) {
-    lines.push("");
-    /* Заметку подрезаем: без ограничения одна длинная заметка выбивала
-       карточку за лимит подписи и лишала её баннера. */
-    const note = String(b.note);
-    lines.push(`<blockquote>${esc(note.length > 500 ? note.slice(0, 500) + "…" : note)}</blockquote>`);
-  }
-  lines.push(DIV);
-  lines.push("<i>DETROYD SMART · Расписание</i>");
-  const text = lines.join("\n");
+  const note = String(b.note || "").trim(), fact = (k: string, v: string) => v ? k + ": <b>" + v + "</b>" : "";
+  /* Заметку подрезаем: без ограничения одна длинная заметка выбивала карточку за лимит подписи и лишала её баннера. */
+  const text = card(title("◆", esc(K.head)), "<b>" + esc(b.title || K.name) + "</b>\n" + quote([fact("Дата", dateLine), fact("Время", esc(timeLine)), fact("Место", esc(b.location || "")), fact("Роль", esc(roleText)),
+    fact("Проект", esc(projectName)), fact("Назначил", esc(creatorName))].filter(Boolean), false), note && "<b>Заметка</b>\n" + quote([esc(note.length > 500 ? note.slice(0, 500) + "…" : note)], false));
 
   // 6. Кнопки
   type Btn = { text: string; url?: string; web_app?: { url: string }; callback_data?: string };

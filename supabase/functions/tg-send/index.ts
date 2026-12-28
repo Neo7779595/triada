@@ -9,6 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorize, bearer, sameStr, denyText, cleanData, overLimit, approvalKeyboard, OWN_LINK_FIELDS } from "./auth.mjs";
 import { remindText } from "../_shared/remind.mjs";
 import { clientPlace, groupBtn, mainApp, withBtn } from "../_shared/open.mjs";
+import { card, quote, title } from "../_shared/fmt.mjs";
 
 const PLATFORM_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -25,7 +26,7 @@ const esc = (s: any) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;"
 const MM = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 function fmtDate(iso: string) { try { const d = new Date(iso); return d.getDate() + " " + MM[d.getMonth()]; } catch { return iso; } }
 function bar(pct: number) { const n = Math.max(0, Math.min(10, Math.round(pct / 10))); return "▰".repeat(n) + "▱".repeat(10 - n); }
-function linkLine(data: any, label = "Откройте в платформе") { return (data.link && /^https?:\/\//i.test(data.link)) ? "\n<a href=\"" + esc(data.link) + "\">" + label + "</a>" : ""; }
+function linkLine(data: any, label = "Откройте в платформе") { return (data.link && /^https?:\/\//i.test(data.link)) ? "<a href=\"" + esc(data.link) + "\">" + label + "</a>" : ""; }
 
 /* Ограничение Telegram: подпись под фото — 1024 знака, обычное сообщение —
    4096. Карточка task_review со списком материалов легко пробивает лимит
@@ -40,40 +41,38 @@ function tgCall(chatId: any, text: string, banner: string | null, extra: Record<
 }
 
 function buildText(eventType: string, data: any, projName: string, pct: number, done: number, total: number) {
-  const DIV = "\n──────────────────\n";
-  const sign = "<i>" + esc(fmtDate(new Date().toISOString())) + " · DETROYD SMART</i>";
-  const stage = esc(data.stage_name || "Этап");
-  const proj  = esc(projName);
-  const progressBlock = "Прогресс — <b>" + pct + "%</b> <code>" + bar(pct) + "</code>\nЭтапы — <b>" + esc(done + " из " + total) + "</b>";
-  const note = data.note ? "\n\n<blockquote>" + esc(String(data.note)) + "</blockquote>" : "";
+  const stage = esc(data.stage_name || "Этап"), proj = esc(projName), B = (v: any) => "<b>" + v + "</b>";
+  const head = (text: string, rows: string[]) => title("◆", text) + "\n" + quote(rows.filter(Boolean), false);
+  const note = data.note ? quote([esc(String(data.note))], false) : "";
+  const progress = "Готово " + B(pct + "%") + "  " + bar(pct) + "\nЭтапы: " + B(done + " из " + total);
   const link = linkLine(data);
   const matLink = linkLine(data, "Открыть материал");   /* у этапа — ссылка на материал (Drive, Figma, Notion), не на платформу */
 
   switch (eventType) {
     case "stage_start":
-      return "<b>Этап в работе</b>\n" + proj + " · " + stage + DIV + progressBlock + note + matLink + DIV + sign;
+      return card(head("Этап в работе", ["Проект: " + B(proj), "Этап: " + B(stage)]), progress, note, matLink);
     case "stage_done":
-      return "<b>Этап завершён</b>\n" + proj + " · " + stage + DIV + progressBlock + note + matLink + DIV + sign;
+      return card(head("Этап завершён", ["Проект: " + B(proj), "Этап: " + B(stage)]), progress, note, matLink);
     case "project_done":
-      return "<b>Проект завершён</b>\n" + proj + DIV + esc("Все этапы закрыты, материалы остаются в платформе.") + DIV + sign;
+      return card(head("Проект завершён", ["Проект: " + B(proj)]), "Все этапы закрыты, материалы остаются в платформе.");
     case "brief_ready":
-      return "<b>Бриф готов к заполнению</b>\n" + proj + link + DIV + sign;
+      return card(head("Бриф готов к заполнению", ["Проект: " + B(proj)]), link);
     case "content_ready":
       // Заголовком идёт то, что агентство набрало при отправке: этим экраном
       // уходит не только контент-план, но и конкурентный анализ, медиаплан и
       // что угодно ещё. Фраза «Контент-план готов» на конкурентном анализе
       // выглядела ошибкой и заставляла объясняться в переписке.
-      return "<b>" + esc(data.title || "Материалы") + "</b>\n" + proj + DIV + esc("Материал готов — можно посмотреть и согласовать.") + link + DIV + sign;
+      return card(head(esc(data.title || "Материалы"), ["Проект: " + B(proj)]), "Материал готов, можно посмотреть и согласовать.", link);
     case "deadline_soon":
-      return "<b>Приближается срок</b>\n" + proj + " · " + esc(data.what || "") + DIV + "Срок — <b>до " + esc(fmtDate(data.date)) + "</b>" + (data.days ? "\nОсталось — <b>" + esc(data.days + " дн.") + "</b>" : "") + DIV + sign;
+      return head("Приближается срок", ["Проект: " + B(proj), data.what && esc(data.what), data.date && "Срок: до " + B(esc(fmtDate(data.date))), data.days && "Осталось: " + B(esc(data.days + " дн."))]);
     case "deadline_overdue":
-      return "<b>Срок пропущен</b>\n" + proj + " · " + esc(data.what || "") + DIV + "Плановый срок — <b>" + esc(fmtDate(data.date)) + "</b>" + DIV + sign;
+      return head("Срок пропущен", ["Проект: " + B(proj), data.what && esc(data.what), data.date && "Плановый срок: " + B(esc(fmtDate(data.date)))]);
     case "report_published":
-      return "<b>Отчёт опубликован</b>\n" + proj + " · " + esc(data.title || "Отчёт") + link + DIV + sign;
+      return card(head("Отчёт опубликован", ["Проект: " + B(proj), esc(data.title || "Отчёт")]), link);
     case "client_remind":   /* руководитель нажал «Напомнить клиенту» и увидел этот же текст (tg-webhook/remind.mjs) */
-      return remindText(data) + DIV + proj + "\n" + sign;
+      return remindText({ ...data, project: projName });
     case "test":
-      return "<b>Бот подключён</b>\n" + proj + DIV + esc("Уведомления о ходе работ будут приходить в этот чат.") + DIV + sign;
+      return card(head("Бот подключён", ["Проект: " + B(proj)]), "Уведомления о ходе работ будут приходить в этот чат.");
     case "task_review": {
       /* Платформа отправляет это событие, когда материал ушёл клиенту на
          согласование. Раньше шаблона под него не было, и сообщение падало
@@ -88,26 +87,15 @@ function buildText(eventType: string, data: any, projName: string, pct: number, 
          материала в кабинете, и она пуста, если кабинет клиенту не открыт.
          Кнопка, ведущая на форму входа, хуже, чем её отсутствие. */
       const items: any[] = Array.isArray(data.items) ? data.items : [];
-      const head = "<b>Материалы на согласование</b>\n" + esc(data.title || "Материал");
-      const where = proj + (data.stage_name ? " · " + stage : "");
-      const count = items.length
-        ? "\nМатериалов — <b>" + items.length + "</b>"
-        : "";
-      const list = items.length
-        ? "\n\n<b>Материалы</b>\n" + items.map((x: any) => {
-            const nm = esc(x && x.name ? x.name : "Материал");
-            return (x && x.url && /^https?:\/\//i.test(String(x.url)))
-              ? "• <a href=\"" + esc(x.url) + "\">" + nm + "</a>"
-              : "• " + nm;
-          }).join("\n")
-        : "";
-      const cab = (data.cab && /^https?:\/\//i.test(String(data.cab)))
-        ? "\n\n<a href=\"" + esc(data.cab) + "\">Посмотреть и согласовать</a>"
-        : "";
-      return head + "\n" + where + DIV + "Ждём вашего решения" + count + note + list + cab + DIV + sign;
+      const list = items.map((x: any) => { const nm = esc(x && x.name ? x.name : "Материал");
+        return "▸ " + (x && x.url && /^https?:\/\//i.test(String(x.url)) ? "<a href=\"" + esc(x.url) + "\">" + nm + "</a>" : nm); });
+      const cab = (data.cab && /^https?:\/\//i.test(String(data.cab))) ? "<a href=\"" + esc(data.cab) + "\">Посмотреть и согласовать</a>" : "";
+      /* список материалов клиенту не сворачиваем: он должен видеть его целиком */
+      return card(head("Материалы на согласование", [B(esc(data.title || "Материал")), "Проект: " + B(proj), data.stage_name && "Этап: " + B(stage)]), "Ждём вашего решения.", note,
+        list.length && "<b>Материалы: " + list.length + "</b>\n" + quote(list, false), cab);
     }
     default:
-      return "<b>Обновление по проекту</b>" + DIV + sign;
+      return title("◆", "Обновление по проекту");
   }
 }
 

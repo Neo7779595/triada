@@ -16,7 +16,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { appBtn, staffPlace } from "../_shared/open.mjs";
-import { buildText, esc, DIV, tgCall, reviewKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
+import { buildText, esc, tgCall, reviewKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, fallbackOf } from "./cards.ts";
 import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -275,7 +275,7 @@ serve(async (req) => {
         const open = { reply_markup: withOpen(null, appBtn(staffPlace(event_type, data, await openTarget(data, prof)))) };
         if (event_type !== "review_request") data = await enrichData(data, prof, event_type, false);
         const base = buildText(event_type, { ...data, link: "" }, prof.full_name);
-        const head = "<i>" + esc("Пришло вам: у " + (prof.full_name || "сотрудника") + " не подключён Telegram") + "</i>" + DIV;
+        const head = "<i>" + esc("Пришло вам: у " + (prof.full_name || "сотрудника") + " не подключён Telegram") + "</i>\n\n";
         /* Переадресованная карточка — такое же сообщение бота, как и обычное,
            и выглядеть должна так же: ведущий не должен видеть голый текст там,
            где все остальные сообщения приходят с баннером агентства.

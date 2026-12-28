@@ -3,6 +3,7 @@
 // Разметка — HTML Telegram: всё, что пришло из базы, — через esc().
 
 import { appBtn, plannerPlace, withBtn } from "../_shared/open.mjs";
+import { DOT, FOLD, card, quote, section, spaced, title } from "../_shared/fmt.mjs";
 
 export const esc = (s) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]));
 const MM = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -14,32 +15,25 @@ export function fmtDay(iso) {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const tm = (v) => (TIME.test(String(v || "")) ? String(v) : "");
 
-export const DIV = "\n──────────────────\n";
 export const TG_TEXT_LIMIT = 4096;     // обычное сообщение
 export const TG_CAPTION_LIMIT = 1024;  // подпись под баннером
 
 /* сводка уходит в личный чат — кнопка открывает кабинет прямо в Telegram, у каждой сводки своя (_shared/open.mjs) */
 const openKb = (d) => withBtn(null, appBtn(plannerPlace(d)));
-const FOOT = DIV + "<i>DETROYD SMART</i>";
-
-function section(head, items, total, line, cap) {
-  const list = Array.isArray(items) ? items.slice(0, cap) : [];
-  const n = Math.max(Number(total) || 0, list.length);
-  if (!n) return "";
-  const more = n - list.length;
-  return "<b>" + head + " · " + n + "</b>\n<blockquote>" + list.map(line).join("\n")
-    + (more > 0 ? (list.length ? "\n" : "") + "<i>…и ещё " + more + "</i>" : "") + "</blockquote>";
+/* раздел списком: «Просрочено: 14», не больше cap строк, остальное — «…и ещё N» */
+function part(mark, head, items, total, line, cap) {
+  const list = Array.isArray(items) ? items.slice(0, cap) : [], n = Math.max(Number(total) || 0, list.length), more = n - list.length;
+  return n ? section(mark, head + ": " + n, [...list.map(line), more > 0 && "…и ещё " + more]) : "";
 }
 
-/* название пункта; у задачи проекта — ещё и проект: «Отчёт · DeTroyd Smart» (дело агентства — без него) */
-const nm = (x) => esc(x && x.title) + (String((x && x.proj) ?? "").trim() ? " <i>· " + esc(String(x.proj).trim()) + "</i>" : "");
+/* строка: впереди время или дата, дальше название, в скобках — проект и прочее */
+const row = (lead, name, tail) => { const t = tail.map((v) => String(v ?? "").trim()).filter(Boolean).map(esc).join(", "); return (lead ? "<b>" + esc(lead) + "</b>  " : "▸ ") + esc(name) + (t ? " <i>(" + t + ")</i>" : ""); };
+const when = (iso, t) => fmtDay(iso) + (tm(t) ? ", " + tm(t) : "");
 
-/* «Застряли»: «Прайс — «Входящие», 9 дн.»; колонку и дни — только если они есть и в порядке */
+/* «Застряли»: «Прайс (Входящие, 9 дн.)»; колонку и дни — только если они есть и в порядке */
 function staleLine(x) {
-  const n = Number(x && x.days), days = Number.isInteger(n) && n >= 1 ? n + " дн." : "";
-  const col = String((x && x.col) ?? "").trim() ? "«" + esc(String(x.col).trim()) + "»" : "";
-  const tail = [col, days].filter(Boolean).join(", ");
-  return "•  " + nm(x) + (tail ? " — <i>" + tail + "</i>" : "");
+  const n = Number(x && x.days);
+  return row("", x && x.title, [x && x.proj, String((x && x.col) ?? "").trim() && "«" + String(x.col).trim() + "»", Number.isInteger(n) && n >= 1 ? n + " дн." : ""]);
 }
 
 /* Утренняя сводка: просрочено, сегодня, «Мой день», застряли — задачи, где человек ответственный (проекты и дела агентства,
@@ -48,58 +42,58 @@ function staleLine(x) {
 export function digestText(d) {
   for (let cap = 8; cap >= 0; cap--) {
     const parts = [
-      section("Просрочено", d.overdue, d.overdue_n,
-        (x) => "•  " + nm(x) + " — <i>" + esc(fmtDay(x.due) + (tm(x.time) ? ", " + tm(x.time) : "")) + "</i>", cap),
-      section("Сегодня", d.today, d.today_n,
-        (x) => "•  " + (tm(x.time) ? "<b>" + tm(x.time) + "</b>  " : "") + nm(x), cap),
-      section("Мой день", d.myday, d.myday_n, (x) => "•  " + nm(x), cap),
-      section("Застряли", d.stale, d.stale_n, staleLine, cap),
+      part(DOT.red, "Просрочено", d.overdue, d.overdue_n, (x) => row(when(x.due, x.time), x.title, [x.proj]), cap),
+      part(DOT.yellow, "Сегодня", d.today, d.today_n, (x) => row(tm(x.time), x.title, [x.proj]), cap),
+      part(DOT.green, "Мой день", d.myday, d.myday_n, (x) => row("", x.title, [x.proj]), cap),
+      part(DOT.gray, "Застряли", d.stale, d.stale_n, staleLine, cap),
     ].filter(Boolean);
     if (!parts.length) return null;                              // сказать нечего — не пишем
-    const s = "<b>Планёрка на сегодня</b>\n" + esc(fmtDay(d.day)) + DIV + "\n" + parts.join("\n\n")
-      + DIV + "<i>Выключить сводку — кнопка «Утренняя сводка» в «Моём дне» Планёрки.</i>" + FOOT;
+    const s = card("<b>Планёрка на сегодня</b>\n" + esc(fmtDay(d.day)), parts, "<i>Выключить сводку: «Мой день» в Планёрке, кнопка «Утренняя сводка»</i>");
     if (s.length <= TG_TEXT_LIMIT) return s;
   }
   return null;
 }
 
 /* ——— Сводки Нусайбы (миграция 20261228090000_kitten_briefs): план на день, кто чем занят, загрузка ——— */
+const MARK = { over: DOT.red, urgent_important: DOT.red, important: DOT.yellow, urgent: DOT.yellow, today: DOT.green, soon: DOT.yellow };
 const SEC = { over: "Просрочено", urgent_important: "Срочно и важно", important: "Важно", urgent: "Срочно", neither: "Остальное на сегодня",
   today: "На сегодня", soon: "Важно, срок скоро", stale: "Застряли" };
 const DIF = { hard: "сложная", medium: "средняя", easy: "простая" };
 const plural = (n, a, b, c) => { const x = Math.abs(n) % 100, y = x % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y > 1 && y < 5 ? b : c; };
 export const tasksN = (n) => n + " " + plural(n, "задача", "задачи", "задач");
 const num = (v) => (Number.isInteger(+v) && +v > 0 ? +v : 0);
-const who = (w) => (Array.isArray(w) && w.length ? w.slice(0, 3).map(esc).join(", ") + (w.length > 3 ? " и ещё " + (w.length - 3) : "") : "");
-function planLine(k, x) {
-  const t = tm(x.tm), date = k === "over" || k === "soon" ? fmtDay(x.d) + (t ? ", " + t : "") : "";
-  const tail = [esc(date), k === "stale" && num(x.days) ? num(x.days) + " дн." : "", DIF[x.df] || "", who(x.w)].filter(Boolean).join(", ");
-  return "•  " + (t && !date ? "<b>" + t + "</b>  " : "") + nm({ title: x.t, proj: x.p }) + (tail ? " — <i>" + tail + "</i>" : "");
+const who = (w) => (Array.isArray(w) && w.length ? w.slice(0, 3).join(", ") + (w.length > 3 ? " и ещё " + (w.length - 3) : "") : "");
+const planLine = (k, x) => row(k === "over" || k === "soon" ? when(x.d, x.tm) : tm(x.tm), x.t, [x.p, k === "stale" && num(x.days) ? num(x.days) + " дн." : "", DIF[x.df] || "", who(x.w)]);
+/* кто чем занят: у каждого имя, под ним — его задачи */
+function busyRows(p) {
+  const now = Array.isArray(p.now) ? p.now : [], act = Math.max(num(p.act), now.length);
+  return ["<b>" + esc(p.nm) + "</b>" + (act > 1 ? ", в работе " + act : ""), ...now.map((x) => row("", x.t, [x.p, x.run ? "идёт таймер" : ""])), act > now.length && "и ещё " + (act - now.length)].filter(Boolean);
 }
-function busyLine(p) {
-  const now = Array.isArray(p.now) ? p.now : [];
-  return "•  <b>" + esc(p.nm) + "</b>: " + (now.length ? now.map((x) => nm({ title: x.t, proj: x.p }) + (x.run ? " <i>(идёт таймер)</i>" : "")).join("; ") + (num(p.act) > now.length ? " и ещё " + (num(p.act) - now.length) : "")
-    : num(p.n) ? "в работе ничего, открыто " + tasksN(num(p.n)) : "открытых задач нет");
-}
-function loadLine(p) {
-  const n = num(p.n), d = [[p.hard, "сложных"], [p.mid, "средних"], [p.easy, "простых"], [p.none, "без сложности"]].filter((x) => num(x[0])).map((x) => x[1] + " " + num(x[0]));
-  return "•  <b>" + esc(p.nm) + "</b>: " + (n ? tasksN(n) + (d.length ? " <i>(" + d.join(", ") + ")</i>" : "") + (num(p.over) ? ", просрочено " + num(p.over) : "") : "свободен");
+const loadRows = (p) => ["<b>" + esc(p.nm) + "</b>: " + tasksN(num(p.n)) + (num(p.over) ? ", просрочено " + num(p.over) : ""),
+  [[p.hard, "сложных"], [p.mid, "средних"], [p.easy, "простых"], [p.none, "без сложности"]].filter((x) => num(x[0])).map((x) => x[1] + " " + num(x[0])).join(", ")].filter(Boolean);
+/* группы людей: сколько всего — по всем, в списке — первые cap */
+function people(groups, cap) {
+  let left = cap;
+  return groups.map(([mark, head, l, f, tight]) => { const a = l.slice(0, Math.max(left, 0)); left -= a.length; if (!l.length) return "";
+    const g = a.map(f), more = l.length - a.length; if (more) g.push(["…и ещё " + more]); return title(mark, head + ": " + l.length) + "\n" + quote(tight ? g.flat() : spaced(g), g.length > FOLD); }).filter(Boolean);
 }
 export function briefText(d) {
   if (!d || typeof d !== "object") return null;
   const day = fmtDay(d.day);
   for (let cap = 12; cap >= 0; cap--) {
-    let head = "", parts = [];
+    let head = "", sub = "", parts = [];
     if (d.kind === "plan") {
       head = (d.who === "me" ? "План на " : "Задачи команды на ") + day;
-      parts = (Array.isArray(d.sec) ? d.sec : []).filter((s) => s && SEC[s.k]).map((s) => section(SEC[s.k], s.items, s.n, (x) => planLine(s.k, x), cap)).filter(Boolean);
+      parts = (Array.isArray(d.sec) ? d.sec : []).filter((s) => s && SEC[s.k]).map((s) => part(MARK[s.k] || DOT.gray, SEC[s.k], s.items, s.n, (x) => planLine(s.k, x), cap)).filter(Boolean);
     } else if (d.kind === "busy" || d.kind === "load") {
       const l = Array.isArray(d.people) ? d.people : [];
-      if (l.length) { head = (d.kind === "busy" ? "Кто чем занят, " : "Загрузка команды, ") + day; const c = Math.max(cap * 3, 1);
-        parts = ["<blockquote>" + l.slice(0, c).map(d.kind === "busy" ? busyLine : loadLine).join("\n") + (l.length > c ? "\n<i>…и ещё " + (l.length - c) + "</i>" : "") + "</blockquote>"]; }
+      const c = Math.max(cap * 3, 1), idle = (p) => !(Array.isArray(p.now) && p.now.length), nm = (p) => esc(p.nm);
+      if (l.length) { head = d.kind === "busy" ? "Кто чем занят" : "Загрузка команды"; sub = day;
+        parts = d.kind === "busy" ? people([[DOT.green, "Работают", l.filter((p) => !idle(p)), busyRows], [DOT.yellow, "Ничего не начали", l.filter((p) => idle(p) && num(p.n)), (p) => [nm(p) + ": открыто " + tasksN(num(p.n))], 1], [DOT.gray, "Без задач", l.filter((p) => idle(p) && !num(p.n)), (p) => [nm(p)], 1]], c)
+          : people([[DOT.red, "С просрочкой", l.filter((p) => num(p.n) && num(p.over)), loadRows], [DOT.green, "Без просрочки", l.filter((p) => num(p.n) && !num(p.over)), loadRows], [DOT.gray, "Свободны", l.filter((p) => !num(p.n)), (p) => [nm(p)], 1]], c); }
     }
     if (!parts.length) return null;
-    const s = "<b>" + head + "</b>" + DIV + "\n" + parts.join("\n\n") + DIV + "<i>Пишет Нусайба. Время и состав — в кабинете: Нусайба → Сводки.</i>" + FOOT;
+    const s = card("<b>" + head + "</b>" + (sub ? "\n" + sub : ""), parts, "<i>Пишет Нусайба. Время и состав: кабинет, Нусайба, «Сводки»</i>");
     if (s.length <= TG_TEXT_LIMIT) return s;
   }
   return null;

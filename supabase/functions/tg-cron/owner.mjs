@@ -4,6 +4,7 @@
 // Утро — раз в день в 09:00. Тревога — сразу, но не чаще трёх в день, с 10 до 20, и повторяется, только когда стало хуже:
 // у каждой есть ступень (step), и одна ступень об одном деле приходит один раз. Давнее (старше месяца) — в утре одной строкой.
 import { appBtn } from "../_shared/open.mjs";
+import { DOT, card, quote, section, spaced, title } from "../_shared/fmt.mjs";
 import { finDigest } from "../tg-webhook/fin_digest.mjs";
 
 export const MAX_ALERTS = 3, OLD = 30, HOUR_MORNING = 9, HOUR_FROM = 10, HOUR_TO = 20;
@@ -44,67 +45,77 @@ export function cashGap(g) {
 }
 const payers = (g) => g.on.slice(0, 3).map((x) => cut(x.name, 40) + " " + money(x.sum)).join(", ") + (g.on.length > 3 ? " и ещё " + (g.on.length - 3) : "");
 
+const B = (v) => "<b>" + v + "</b>";
 const list = (a, n, f) => a.slice(0, n).map(f).join(", ") + (a.length > n ? " и ещё " + (a.length - n) : "");
 const live = (x) => (x.stages || []).map((s) => ({ ...s, late: daysTo(s.due_date, x.today) })).filter((s) => s.late > 0).sort((a, b) => b.late - a.late);
 const overdue = (x) => (x.tasks || []).filter((t) => t.status !== "done" && t.due_date && daysTo(t.due_date, x.today) > 0);
 
-/* x — см. ownerLoad; x.money: null — раздел закрыт этому человеку, x.moneyHint — можно подсказать, как открыть */
+/* Порядок — по срочности: «Решить сегодня», «Под угрозой», «Сегодня по плану», внизу подробности списками.
+   x — см. ownerLoad; x.money: null — раздел закрыт этому человеку, x.moneyHint — можно подсказать, как открыть */
 export function morning(x) {
-  const out = [], btn = [], name = (id) => cut((x.people || {})[id] || "без исполнителя", 40), wd = new Date(ts(x.today)).getUTCDay();
-  const g = x.money, sec = (h, rows) => { const r = rows.filter(Boolean); if (r.length) out.push("<b>" + h + "</b>\n" + r.join("\n")); };
+  const btn = [], name = (id) => cut((x.people || {})[id] || "без исполнителя", 40), wd = new Date(ts(x.today)).getUTCDay(), g = x.money, sum = (a) => a.reduce((s, i) => s + (Number(i.сумма) || 0), 0);
+  const now = [], risk = [], more = [], N = 10, rows = (head, a, f) => a.length && more.push([B(head), ...a.slice(0, N).map(f), a.length > N && "и ещё " + (a.length - N)].filter(Boolean));
+  let free = "";
   if (g) {
-    const m = g.деньги_сейчас || {}, debt = g.кто_должен || [], pays = g.ближайшие_платежи_30_дней || [];
-    const late = pays.filter((p) => p.просрочен), now = pays.filter((p) => p.дата === x.today && p.поток === "уйдёт"), gap = cashGap(g), sum = (a) => a.reduce((s, i) => s + (Number(i.сумма) || 0), 0);
-    sec("Деньги", ["Свободно: <b>" + money(m.свободно_можно_тратить) + " сум</b>",
-      debt.length && "Вам должны: <b>" + money(debt.reduce((s, d) => s + d.долг, 0)) + "</b>",
-      ...debt.slice(0, 3).map((d) => "•  " + cut(d.что, 40) + " — " + money(d.долг) + ", " + nd(d.дней_просрочки)), debt.length > 3 && "•  и ещё " + (debt.length - 3),
-      late.length && "Не оплачено вами: " + money(sum(late)) + " (" + list(late, 3, (p) => cut(p.что, 40)) + ")",
-      now.length && "Оплатить сегодня: " + money(sum(now)) + " (" + list(now, 3, (p) => cut(p.что, 40)) + ")",
-      gap && "Впереди: " + day(gap.date) + " уйдёт " + money(gap.need) + ". " + (gap.short ? "Не хватит " + money(gap.short) + ", даже если клиенты заплатят вовремя" : "Хватит, только если заплатят вовремя: " + payers(gap))]);
-    if (debt.length) btn.push(go("Кто должен", { section: "finance" })); else if (gap || now.length || late.length) btn.push(go("Открыть платежи", { section: "pay" }));
-  } else if (x.moneyHint && wd === 1) sec("Деньги", ["Не показываю: включите «Деньги в Telegram» в «Финансах»."]);
+    const m = g.деньги_сейчас || {}, debt = (g.кто_должен || []).slice().sort((a, b) => b.долг - a.долг), pays = g.ближайшие_платежи_30_дней || [];
+    const late = pays.filter((p) => p.просрочен), due = pays.filter((p) => p.дата === x.today && p.поток === "уйдёт"), gap = cashGap(g), what = (a) => list(a, 3, (p) => cut(p.что, 40));
+    free = "Свободно: " + B(money(m.свободно_можно_тратить) + " сум");
+    if (due.length) now.push("Оплатить сегодня " + B(money(sum(due))) + ": " + what(due));
+    if (late.length) now.push("Вы не оплатили " + B(money(sum(late))) + ": " + what(late));
+    if (gap) (daysTo(x.today, gap.date) <= 3 ? now : risk).push((gap.date === x.today ? "Сегодня" : day(gap.date)) + " уйдёт " + B(money(gap.need)),
+      gap.short ? "Не хватит " + B(money(gap.short)) + ", даже если клиенты заплатят вовремя" : "Хватит, только если вовремя заплатят: " + payers(gap));
+    if (debt.length) risk.push("Вам должны " + B(money(debt.reduce((s, d) => s + d.долг, 0))));
+    rows("Должны вам", debt, (d) => cut(d.что, 40) + ": " + money(d.долг) + ", " + nd(d.дней_просрочки));
+    if (debt.length) btn.push(go("Кто должен", { section: "finance" })); else if (gap || due.length || late.length) btn.push(go("Открыть платежи", { section: "pay" }));
+  } else if (x.moneyHint && wd === 1) free = "Деньги не показываю: включите «Деньги в Telegram» в «Финансах».";
 
-  const st = live(x), fresh = st.filter((s) => s.late <= OLD), old = st.filter((s) => s.late > OLD);
-  const ct = (x.contracts || []).map((c) => ({ ...c, left: daysTo(x.today, c.end_date) })), ends = ct.filter((c) => c.left >= 0 && c.left <= 14).sort((a, b) => a.left - b.left), ended = ct.filter((c) => c.left < 0);
-  sec("Проекты", [...fresh.slice(0, 4).map((s) => cut(s.project, 40) + ": этап «" + cut(s.name, 50) + "» просрочен на " + nd(s.late)), fresh.length > 4 && "…и ещё " + (fresh.length - 4),
-    old.length && "Давно просрочены: " + list(old, 3, (s) => cut(s.project, 40) + " («" + cut(s.name, 40) + "», " + nd(s.late) + ")"),
-    ...ends.slice(0, 3).map((c) => "Договор с " + cut(c.project, 40) + (c.left ? " кончается через " + nd(c.left) : " кончается сегодня")),
-    ended.length && (ended.length > 1 ? "Договоры закончились, а работа идёт: " : "Договор закончился, а работа идёт: ") + list(ended, 3, (c) => cut(c.project, 40) + " (" + day(c.end_date) + ")")]);
+  const rv = (x.tasks || []).filter((t) => t.status === "review" && t.review_kind !== "client" && (!t.review_by || t.review_by === x.me));
+  if (rv.length) now.push(rv.length === 1 ? "Проверить: «" + cut(rv[0].title, 50) + "»" : "Проверить " + B(rv.length + " " + pl(rv.length, "работу", "работы", "работ")));
+  if (rv.length > 1) rows("Ждут вашей проверки", rv, (t) => cut(t.title, 60));
+
+  const ct = (x.contracts || []).map((c) => ({ ...c, left: daysTo(x.today, c.end_date) })).filter((c) => c.left <= 14).sort((a, b) => a.left - b.left);
+  const till = (c) => cut(c.project, 40) + ": договор " + (c.left < 0 ? "закончился " + day(c.end_date) + ", а работа идёт" : c.left ? "кончается через " + nd(c.left) : "кончается сегодня");
+  for (const [to, a] of [[now, ct.filter((c) => c.left <= 3)], [risk, ct.filter((c) => c.left > 3)]]) { to.push(...a.slice(0, 3).map(till)); if (a.length > 3) to.push("Ещё договоров: " + (a.length - 3)); }
 
   const od = overdue(x), by = {}; od.forEach((t) => { const k = t.assignee_id || ""; by[k] = (by[k] || 0) + 1; });
-  const who = Object.keys(by).sort((a, b) => by[b] - by[a]);
-  sec("Команда", [od.length && (od.length === 1 ? "Просрочена 1 задача: " : "Просрочено " + od.length + " " + pl(od.length, "задача", "задачи", "задач") + ": ") + list(who, 3, (k) => name(k) + (who.length > 1 ? " " + by[k] : ""))]);
-  if (od.length) btn.push(go("Просроченные задачи", { section: "over" }));
-
-  const rv = (x.tasks || []).filter((t) => t.status === "review" && t.review_kind !== "client" && (!t.review_by || t.review_by === x.me)), wait = (x.silent || []);
-  const bk = (x.bookings || []).slice().sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)));
-  out.push(["<b>Ждёт вас:</b> " + (rv.length ? list(rv, 3, (t) => "«" + cut(t.title, 50) + "»") : "ничего"),
-    wait.length && "<b>Ждём клиентов:</b> " + list(wait, 3, (a) => cut(a.project, 40) + ", " + nd(a.days)),
-    "<b>Расписание:</b> " + (bk.length ? list(bk, 4, (b) => (b.all_day ? "" : tk(b.starts_at).slice(11, 16) + " ") + cut(b.title || "без названия", 40)) : "сегодня пусто")].filter(Boolean).join("\n"));
+  const who = Object.keys(by).sort((a, b) => by[b] - by[a]), st = live(x), fresh = st.filter((s) => s.late <= OLD), old = st.filter((s) => s.late > OLD), wait = x.silent || [];
+  if (od.length) { risk.push(od.length === 1 ? "Просрочена " + B("1 задача") + ": " + name(who[0]) : "Просрочено " + B(od.length + " " + pl(od.length, "задача", "задачи", "задач"))); btn.push(go("Просроченные задачи", { section: "over" })); }
+  if (fresh.length) risk.push(fresh.length === 1 ? "Просрочен этап: " + cut(fresh[0].project, 40) + ", «" + cut(fresh[0].name, 50) + "», " + nd(fresh[0].late) : "Просрочено " + B(fresh.length + " " + pl(fresh.length, "этап", "этапа", "этапов")));
+  if (wait.length) risk.push(wait.length === 1 ? "Ждём ответа клиента: " + cut(wait[0].project, 40) + ", " + nd(wait[0].days) : "Ждём ответа " + B(wait.length + " " + pl(wait.length, "клиента", "клиентов", "клиентов")));
+  if (od.length > 1) rows("Просроченные задачи", who, (k) => name(k) + ": " + by[k]);
+  const stg = (s) => cut(s.project, 40) + ": " + cut(s.name, 50) + ", " + nd(s.late);
+  if (fresh.length > 1) rows("Просроченные этапы", fresh, stg);
+  rows("Просрочены больше месяца", old, stg);
+  if (wait.length > 1) rows("Клиенты молчат", wait, (a) => cut(a.project, 40) + ", " + nd(a.days));
   if (rv.length) btn.push(rv.length === 1 && rv[0].project_id ? go("Проверить работу", { p: rv[0].project_id, task: rv[0].id, t: "mat" }) : go("Ждёт вас", { section: "review" }));
 
-  const wday = WD[wd]; const text = "<b>Доброе утро. " + wday[0].toUpperCase() + wday.slice(1) + ", " + day(x.today) + "</b>\n" + esc(x.agency || "") + "\n\n" + out.join("\n\n");
+  const bk = (x.bookings || []).slice().sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at))), wday = WD[wd];
+  const text = card(B("Доброе утро") + "\n" + wday[0].toUpperCase() + wday.slice(1) + ", " + day(x.today) + "\n" + esc(x.agency || "") + (free ? "\n\n" + free : ""),
+    section(DOT.red, "Решить сегодня", now, false), section(DOT.yellow, "Под угрозой", risk, false), !now.length && !risk.length && title(DOT.green, "Срочного нет"),
+    bk.length ? section(DOT.green, "Расписание на сегодня", [...bk.slice(0, 6).map((b) => (b.all_day ? "Весь день" : B(tk(b.starts_at).slice(11, 16))) + "  " + cut(b.title || "без названия", 40)), bk.length > 6 && "и ещё " + (bk.length - 6)], false) : "Встреч и съёмок сегодня нет",
+    more.length && title("", "Подробнее") + "\n" + quote(spaced(more), true));
   return { text, kb: { inline_keyboard: (btn.length ? btn : [go("Открыть кабинет", {})]).map((b) => [b]) } };
 }
 
 /* Тревоги по важности. id — о чём (для отметки «уже писали»), key — ступень и период: стало хуже — ключ другой. */
 export function alerts(x) {
   const a = [], g = x.money, t = x.today, pid = (n) => (x.projects || []).find((p) => p.name === n)?.id || "";
-  const add = (w, id, step, per, head, body, rows) => a.push({ w, id, step, per: String(per), text: "<b>" + head + "</b>\n" + (x.agency ? "<i>" + esc(x.agency) + "</i>\n" : "") + "\n" + body, kb: { inline_keyboard: rows.map((r) => [r]) } });
+  /* hot — красная точка: деньги и то, что кончилось или кончается на днях */
+  const add = (hot, w, id, step, per, head, body, rows) => a.push({ w, id, step, per: String(per), text: section(hot ? DOT.red : DOT.yellow, head, body, false), kb: { inline_keyboard: rows.map((r) => [r]) } });
   if (g) {
     const gap = cashGap(g), left = gap ? daysTo(t, gap.date) : 99;
-    if (gap && left <= 14) add(100 - left, x.agency_id, "gap:" + (left <= 1 ? 1 : left <= 3 ? 3 : left <= 7 ? 7 : 14), gap.date, (left > 0 ? day(gap.date)[0].toUpperCase() + day(gap.date).slice(1) : "Сегодня") + " может не хватить денег",
-      "Нужно " + money(gap.need) + ", на счетах " + money(gap.have) + ".\n" + (gap.short ? "Не хватит " + money(gap.short) + ", даже если клиенты заплатят вовремя." : "Всё держится на оплатах: " + payers(gap) + "."), [go("Открыть платежи", { section: "pay" })]);
+    if (gap && left <= 14) add(true, 100 - left, x.agency_id, "gap:" + (left <= 1 ? 1 : left <= 3 ? 3 : left <= 7 ? 7 : 14), gap.date, (left > 0 ? day(gap.date)[0].toUpperCase() + day(gap.date).slice(1) : "Сегодня") + " может не хватить денег",
+      ["Нужно: " + B(money(gap.need)), "На счетах: " + B(money(gap.have)), gap.short ? "Не хватит " + B(money(gap.short)) + ", даже если клиенты заплатят вовремя" : "Всё держится на оплатах: " + payers(gap)], [go("Открыть платежи", { section: "pay" })]);
     for (const d of g.кто_должен || []) { const n = d.дней_просрочки; if (n < 1 || n > 60) continue;
-      add(60 + Math.min(20, d.долг / 1e6), pid(d.проект) || x.agency_id, "debt:" + (n < 3 ? 1 : n < 7 ? 3 : 7 * Math.floor(n / 7)), d.срок + ":" + String(d.что).slice(0, 40), cut(d.что, 60) + " не платит " + nd(n), "Долг " + money(d.долг) + ", срок был " + day(d.срок) + ".", [go("Открыть оплату", { section: "finance" })]); }
+      add(true, 60 + Math.min(20, d.долг / 1e6), pid(d.проект) || x.agency_id, "debt:" + (n < 3 ? 1 : n < 7 ? 3 : 7 * Math.floor(n / 7)), d.срок + ":" + String(d.что).slice(0, 40), cut(d.что, 60) + " не платит " + nd(n), ["Долг: " + B(money(d.долг)), "Срок был " + day(d.срок)], [go("Открыть оплату", { section: "finance" })]); }
   }
   for (const c of x.contracts || []) { const n = daysTo(t, c.end_date), to = go("Открыть проект", { p: c.project_id });
-    if (n >= 0 && n <= 14) add(55 - n, c.id, "contract:" + (n <= 3 ? 3 : n <= 7 ? 7 : 14), c.end_date, "Договор с " + cut(c.project, 60) + (n ? " кончается через " + nd(n) : " кончается сегодня"), "Дата окончания: " + day(c.end_date) + ".", [to]);
-    else if (n < 0) add(35, c.id, "contract:end" + Math.floor(-n / 30), c.end_date, "Договор закончился, а работа идёт", cut(c.project, 60) + ": договор был до " + day(c.end_date) + ".", [to]); }
+    if (n >= 0 && n <= 14) add(n <= 3, 55 - n, c.id, "contract:" + (n <= 3 ? 3 : n <= 7 ? 7 : 14), c.end_date, "Договор кончается " + (n ? "через " + nd(n) : "сегодня"), ["Клиент: " + B(cut(c.project, 60)), "Последний день: " + day(c.end_date)], [to]);
+    else if (n < 0) add(true, 35, c.id, "contract:end" + Math.floor(-n / 30), c.end_date, "Договор закончился, а работа идёт", ["Клиент: " + B(cut(c.project, 60)), "Договор был до " + day(c.end_date)], [to]); }
   for (const s of x.silent || []) { if (s.days < 2) continue;
-    add(45, s.id, "silent:" + (s.days < 5 ? 2 : s.days < 10 ? 5 : 10), "", "Клиент молчит " + nd(s.days), cut(s.project, 60) + " не ответил: «" + cut(s.title, 80) + "».",
+    add(false, 45, s.id, "silent:" + (s.days < 5 ? 2 : s.days < 10 ? 5 : 10), "", "Клиент молчит " + nd(s.days), ["Клиент: " + B(cut(s.project, 60)), "Ждём ответа: " + cut(s.title, 80)],
       [s.chat && { text: "Напомнить клиенту", callback_data: "nc:" + s.kind + ":" + s.id }, s.kind === "p" ? go("Открыть контент-план", { p: s.project_id, t: "content", sh: s.sheet_id }) : go("Открыть материал", s.task_id ? { p: s.project_id, task: s.task_id, t: "mat" } : { p: s.project_id, ap: s.id })].filter(Boolean)); }
-  for (const s of live(x)) if (s.late <= OLD) add(40 - s.late / 10, s.id, "stage:" + (s.late < 3 ? 1 : s.late < 7 ? 3 : 7), s.due_date, "Этап просрочен на " + nd(s.late), cut(s.project, 60) + ": «" + cut(s.name, 80) + "», срок был " + day(s.due_date) + ".", [go("Открыть этап", { p: s.project_id, t: "stages", st: s.id })]);
+  for (const s of live(x)) if (s.late <= OLD) add(false, 40 - s.late / 10, s.id, "stage:" + (s.late < 3 ? 1 : s.late < 7 ? 3 : 7), s.due_date, "Этап просрочен на " + nd(s.late), ["Проект: " + B(cut(s.project, 60)), "Этап: " + cut(s.name, 80), "Срок был " + day(s.due_date)], [go("Открыть этап", { p: s.project_id, t: "stages", st: s.id })]);
   return a.sort((p, q) => q.w - p.w);
 }
 

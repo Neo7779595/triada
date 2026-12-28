@@ -7,6 +7,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { seenPairs } from "./seen.mjs";
 import { groupBtn, mainApp, teamPlace, withBtn } from "../_shared/open.mjs";
+import { card, quote, spaced, title } from "../_shared/fmt.mjs";
 import { accessOf } from "../tg-webhook/access.mjs";
 import { alerts, HOUR_FROM, HOUR_MORNING, HOUR_TO, MAX_ALERTS, morning, ownerLoad, ownerMoney, wants } from "./owner.mjs";
 import { fmtMoney } from "../tg-pay/money.mjs";
@@ -23,7 +24,6 @@ const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false 
 const htmlEsc = (x: any) => String(x ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
 const fmtToday = () => new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 const plTasks = (n: number) => (n % 10 === 1 && n % 100 !== 11) ? "задача" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "задачи" : "задач");
-const DIV = "\n──────────────────\n";
 const fmtSum = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
 /* Ограничение Telegram: подпись под фото — 1024 знака, обычное сообщение —
@@ -90,20 +90,9 @@ async function buildLoad(agencyId: string): Promise<string> {
   const noneCnt = by["_none"]?.total || 0;
   const grand = rows.reduce((n, r) => n + r.s.total, 0);
 
-  let html = "<b>Загрузка команды</b>\n" + htmlEsc(fmtToday()) + DIV;
-  if (rows.length) {
-    html += rows.map((r) => {
-      const lines: string[] = [];
-      if (r.s.active) lines.push("в работе — <b>" + r.s.active + "</b>");
-      if (r.s.review) lines.push("на проверке — <b>" + r.s.review + "</b>");
-      if (r.s.wait)   lines.push("в очереди — <b>" + r.s.wait + "</b>");
-      return "• " + htmlEsc(r.name) + " — <b>" + r.s.total + " " + plTasks(r.s.total) + "</b>\n" + lines.join(", ");
-    }).join("\n");
-  } else {
-    html += htmlEsc("Активных задач нет.");
-  }
-  html += DIV + "Всего активных — <b>" + (grand + noneCnt) + "</b>" + (noneCnt ? "\nБез исполнителя — <b>" + noneCnt + "</b>" : "");
-  return html;
+  const one = (r: any) => ["<b>" + htmlEsc(r.name) + "</b>: " + r.s.total + " " + plTasks(r.s.total), [r.s.active && "в работе " + r.s.active, r.s.review && "на проверке " + r.s.review, r.s.wait && "в очереди " + r.s.wait].filter(Boolean).join(", ")];
+  return card("<b>Загрузка команды</b>\n" + htmlEsc(fmtToday()), rows.length ? quote(spaced(rows.map(one)), rows.length > 5) : "Активных задач нет.",
+    "Всего активных: <b>" + (grand + noneCnt) + "</b>" + (noneCnt ? "\nБез исполнителя: <b>" + noneCnt + "</b>" : ""));
 }
 
 async function buildDone(agencyId: string): Promise<string> {
@@ -121,11 +110,8 @@ async function buildDone(agencyId: string): Promise<string> {
   for (const t of tasks) { const a = t.assignee_id || "_none"; by[a] = (by[a] || 0) + 1; }
   const rows = Object.keys(by).filter((k) => k !== "_none").map((k) => ({ name: nameById[k] || "Сотрудник", n: by[k] })).sort((a, b) => b.n - a.n);
   const total = rows.reduce((n, r) => n + r.n, 0); const noneN = by["_none"] || 0;
-  let html = "<b>Сделано за неделю</b>\nна " + htmlEsc(fmtToday()) + DIV;
-  if (rows.length) html += rows.map((r) => "• " + htmlEsc(r.name) + " — <b>" + r.n + "</b>").join("\n");
-  else html += htmlEsc("Завершённых задач за неделю нет.");
-  html += DIV + "Всего закрыто — <b>" + (total + noneN) + "</b>" + (noneN ? "\nБез исполнителя — <b>" + noneN + "</b>" : "");
-  return html;
+  return card("<b>Сделано за неделю</b>\nна " + htmlEsc(fmtToday()), rows.length ? quote(rows.map((r) => htmlEsc(r.name) + ": <b>" + r.n + "</b>")) : "Завершённых задач за неделю нет.",
+    "Всего закрыто: <b>" + (total + noneN) + "</b>" + (noneN ? "\nБез исполнителя: <b>" + noneN + "</b>" : ""));
 }
 
 async function notifyStaff(profileId: string, data: any): Promise<boolean> {
@@ -273,17 +259,13 @@ async function processPaymentReminders(): Promise<number> {
     const tariffName = tf?.name || a.plan || "—";
     const usd = (a as { billing_currency?: string }).billing_currency === "USD";
     const priceLine = usd
-      ? (tf && tf.price_usd ? ("К оплате — <b>" + fmtMoney(tf.price_usd, "USD") + "</b> / " + htmlEsc(tf.per) + "\n") : "")
-      : (tf && tf.price ? ("К оплате — <b>" + fmtSum(tf.price) + " сум</b> / " + htmlEsc(tf.per) + "\n") : "");
+      ? (tf && tf.price_usd ? ("К оплате: <b>" + fmtMoney(tf.price_usd, "USD") + "</b> / " + htmlEsc(tf.per) + "\n") : "")
+      : (tf && tf.price ? ("К оплате: <b>" + fmtSum(tf.price) + " сум</b> / " + htmlEsc(tf.per) + "\n") : "");
 
     const dayWord = days === 1 ? "1 день" : days + " дня";
     const text =
-      "<b>Подписка истекает через " + dayWord + "</b>\n" +
-      htmlEsc(a.name || "—") + DIV +
-      "Тариф — <b>" + htmlEsc(tariffName) + "</b>\n" +
-      priceLine +
-      "Оплачено до — <b>" + htmlEsc(a.paid_until) + "</b>" + DIV +
-      "Продлите доступ, чтобы кабинет и бот работали без перерыва.";
+      card(title("◆", "Подписка кончается через " + dayWord), quote([htmlEsc(a.name || "—"), "Тариф: <b>" + htmlEsc(tariffName) + "</b>", priceLine.trim(), "Оплачено до: <b>" + htmlEsc(a.paid_until) + "</b>"].filter(Boolean), false),
+        "Продлите доступ, чтобы кабинет и бот работали без перерыва.");
     const kb = { inline_keyboard: [[{ text: "Продлить подписку", web_app: { url: WEBAPP_URL + "?renew=" + a.id } }]] };
 
     /* Раньше сюда явно передавали null, и владелец единственный в боте

@@ -78755,13 +78755,13 @@ async function tgTeamSummary(){
     let grand=0; Object.keys(by).forEach(k=>{ if(k!=='_none') grand+=by[k].total; });
     const noneCnt=(by['_none']&&by['_none'].total)||0;
     const today=new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
-    const DIV='\n────────────\n';
-    let html=`📊 <b>Загрузка команды</b>\n<i>${_htmlEsc(today)}</i>${DIV}`;
+    let html=`<b>Загрузка команды</b>\n${_htmlEsc(today)}\n\n`;
     if(rows.length){
-      html+=rows.map(r=>{ const parts=[]; if(r.s.active)parts.push(r.s.active+' в работе'); if(r.s.wait)parts.push(r.s.wait+' ждёт'); if(r.s.review)parts.push(r.s.review+' на проверке');
-        return `<b>${_htmlEsc(r.name)}</b> — ${r.s.total}\n└ ${parts.join(' · ')}`; }).join('\n\n');
+      /* вид — как у сводки по расписанию (tg-cron, buildLoad) */
+      html+='<blockquote'+(rows.length>5?' expandable':'')+'>'+rows.map(r=>{ const parts=[]; if(r.s.active)parts.push('в работе '+r.s.active); if(r.s.review)parts.push('на проверке '+r.s.review); if(r.s.wait)parts.push('в очереди '+r.s.wait);
+        return `<b>${_htmlEsc(r.name)}</b>: ${r.s.total}\n${parts.join(', ')}`; }).join('\n\n')+'</blockquote>';
     } else html+='Сейчас активных задач на сотрудниках нет.';
-    html+=DIV+`Всего активных: <b>${grand+noneCnt}</b>`+(noneCnt?` · без исполнителя: ${noneCnt}`:'');
+    html+=`\n\nВсего активных: <b>${grand+noneCnt}</b>`+(noneCnt?`\nБез исполнителя: <b>${noneCnt}</b>`:'');
     const au=await _tgStaffAuth(); if(!au) throw new Error('войдите в кабинет заново');
     const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({agency_id:me.agency_id, text:html, kind:'load'}) });
@@ -78805,11 +78805,10 @@ async function tgTeamDone(){
     const total=Object.keys(by).filter(k=>k!=='_none').reduce((n,k)=>n+by[k],0);
     const noneN=by['_none']||0;
     const today=new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
-    const DIV='\n────────────\n';
-    let html=`✅ <b>Сделано за 7 дней</b>\n<i>на ${_htmlEsc(today)}</i>${DIV}`;
-    if(rows.length){ html+=rows.map(r=>`<b>${_htmlEsc(r.name)}</b> — ${r.n}`).join('\n'); }
+    let html=`<b>Сделано за 7 дней</b>\nна ${_htmlEsc(today)}\n\n`;
+    if(rows.length){ html+='<blockquote'+(rows.length>5?' expandable':'')+'>'+rows.map(r=>`${_htmlEsc(r.name)}: <b>${r.n}</b>`).join('\n')+'</blockquote>'; }
     else html+='За неделю завершённых задач нет.';
-    html+=DIV+`Всего закрыто: <b>${total+noneN}</b>`+(noneN?` · без исполнителя: ${noneN}`:'');
+    html+=`\n\nВсего закрыто: <b>${total+noneN}</b>`+(noneN?`\nБез исполнителя: <b>${noneN}</b>`:'');
     const au=await _tgStaffAuth(); if(!au) throw new Error('войдите в кабинет заново');
     const r=await fetch(TG_FN+'/tg-team',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':au},
       body:JSON.stringify({agency_id:me.agency_id, text:html, kind:'done'}) });

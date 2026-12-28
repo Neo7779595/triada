@@ -32,19 +32,17 @@ const { NOW: NOW_OP, OP_FAKE } = require('./op_fake');
 
 (async () => {
   const C = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-planner', 'card.mjs')).href);
-  const DIV = '\n──────────────────\n';
-  const FOOT = DIV + '<i>DETROYD SMART</i>';   // «Открыть Планёрку» — кнопкой под сообщением
+  const FOOT = '<i>Выключить сводку: «Мой день» в Планёрке, кнопка «Утренняя сводка»</i>';   // «Открыть Планёрку» — кнопкой под сообщением
 
   console.log('[A] утренняя сводка');
   const d1 = { kind: 'digest', day: '2026-12-11', chat_id: '111', profile_id: 'c1',
     overdue: [{ title: 'Счёт', due: '2026-12-09', time: null }, { title: 'Отчёт <b>', due: '2026-12-10', time: '10:00' }], overdue_n: 2,
     today: [{ title: 'Звонок', due: '2026-12-11', time: '10:30' }, { title: 'Купить', due: '2026-12-11', time: null }], today_n: 2,
     myday: [{ title: 'Спорт', due: null, time: null }], myday_n: 1 };
-  const want1 = '<b>Планёрка на сегодня</b>\n11 декабря' + DIV + '\n'
-    + '<b>Просрочено · 2</b>\n<blockquote>•  Счёт — <i>9 декабря</i>\n•  Отчёт &lt;b&gt; — <i>10 декабря, 10:00</i></blockquote>\n\n'
-    + '<b>Сегодня · 2</b>\n<blockquote>•  <b>10:30</b>  Звонок\n•  Купить</blockquote>\n\n'
-    + '<b>Мой день · 1</b>\n<blockquote>•  Спорт</blockquote>'
-    + DIV + '<i>Выключить сводку — кнопка «Утренняя сводка» в «Моём дне» Планёрки.</i>' + FOOT;
+  const want1 = '<b>Планёрка на сегодня</b>\n11 декабря\n\n'
+    + '🔴 <b>Просрочено: 2</b>\n<blockquote><b>9 декабря</b>  Счёт\n<b>10 декабря, 10:00</b>  Отчёт &lt;b&gt;</blockquote>\n\n'
+    + '🟡 <b>Сегодня: 2</b>\n<blockquote><b>10:30</b>  Звонок\n▸ Купить</blockquote>\n\n'
+    + '🟢 <b>Мой день: 1</b>\n<blockquote>▸ Спорт</blockquote>\n\n' + FOOT;
   const t1 = C.buildText(d1);
   ok('сводка: просрочено, сегодня (со временем — первым), «Мой день», ссылка на Планёрку и как выключить', t1 === want1, t1);
   ok('название из базы не становится разметкой: «Отчёт <b>» приходит текстом', t1.includes('Отчёт &lt;b&gt;') && !t1.includes('Отчёт <b>'));
@@ -56,48 +54,47 @@ const { NOW: NOW_OP, OP_FAKE } = require('./op_fake');
     stale: [{ title: 'Прайс', col: 'Inbox', days: 9, proj: '  ' }], stale_n: 1 };
   const tp = C.buildText(dp);
   ok('проект — после названия курсивом во всех разделах; у дела агентства и пустого проекта — без него; из базы — текстом',
-    tp.includes('•  Счёт — <i>9 декабря</i>\n•  Отчёт <i>· DeTroyd &lt;Smart&gt;</i> — <i>10 декабря, 10:00</i>')
-    && tp.includes('•  <b>10:30</b>  Звонок <i>· DTR SYSTEM</i>') && tp.includes('•  Созвон <i>· DeTroyd System</i>')
-    && tp.includes('•  Прайс — <i>«Inbox», 9 дн.</i>'), tp);
+    tp.includes('<b>9 декабря</b>  Счёт\n<b>10 декабря, 10:00</b>  Отчёт <i>(DeTroyd &lt;Smart&gt;)</i>')
+    && tp.includes('<b>10:30</b>  Звонок <i>(DTR SYSTEM)</i>') && tp.includes('▸ Созвон <i>(DeTroyd System)</i>')
+    && tp.includes('▸ Прайс <i>(«Inbox», 9 дн.)</i>'), tp);
   const d7 = { kind: 'digest', day: '2026-12-11',
     overdue: Array.from({ length: 8 }, (_, i) => ({ title: 'Долг ' + (i + 1), due: '2026-11-2' + (i + 1), time: null })), overdue_n: 12,
     today: [], today_n: 0, myday: [], myday_n: 0 };
   const t7 = C.buildText(d7);
-  ok('12 просрочек, в списке 8 → «Просрочено · 12» и «…и ещё 4»; пустых разделов нет',
-    t7.includes('<b>Просрочено · 12</b>') && (t7.match(/•  Долг/g) || []).length === 8 && t7.includes('<i>…и ещё 4</i></blockquote>')
-    && !t7.includes('Сегодня ·') && !t7.includes('Мой день ·'), t7);
+  ok('12 просрочек, в списке 8 → «Просрочено: 12» и «…и ещё 4»; пустых разделов нет',
+    t7.includes('<b>Просрочено: 12</b>') && (t7.match(/<\/b>  Долг/g) || []).length === 8 && t7.includes('\n…и ещё 4</blockquote>')
+    && !t7.includes('Сегодня:') && !t7.includes('Мой день:'), t7);
   ok('только «Мой день» — один раздел', (() => { const t = C.buildText({ kind: 'digest', day: '2026-12-11', myday: [{ title: 'Йога' }], myday_n: 1 });
-    return t.includes('<b>Мой день · 1</b>\n<blockquote>•  Йога</blockquote>') && !t.includes('Просрочено'); })());
+    return t.includes('<b>Мой день: 1</b>\n<blockquote>▸ Йога</blockquote>') && !t.includes('Просрочено'); })());
   ok('сказать нечего — сообщения нет', C.buildText({ kind: 'digest', day: '2026-12-11', overdue: [], overdue_n: 0, today: [], today_n: 0, myday: [], myday_n: 0 }) === null);
   const big = { kind: 'digest', day: '2026-12-11' };
   ['overdue', 'today', 'myday'].forEach(k => { big[k] = Array.from({ length: 8 }, () => ({ title: 'Я&'.repeat(40), due: '2026-12-01', time: '09:00' })); big[k + '_n'] = 8; });
   const tb = C.buildText(big);
-  ok('огромная сводка влезает в 4096 знаков: 3464 знаков, по 4 пункта и «…и ещё 4» в каждом из трёх разделов, подпись на месте',
-    !!tb && tb.length === 3464 && (tb.match(/•  /g) || []).length === 12 && (tb.match(/<i>…и ещё 4<\/i>/g) || []).length === 3
-    && tb.includes('<b>Просрочено · 8</b>') && tb.includes('<b>Сегодня · 8</b>') && tb.includes('<b>Мой день · 8</b>') && tb.endsWith('<i>DETROYD SMART</i>'), tb && tb.length);
+  ok('огромная сводка влезает в 4096 знаков: по 4 пункта и «…и ещё 4» в каждом из трёх разделов, подсказка внизу на месте',
+    !!tb && tb.length <= 4096 && (tb.match(/Я&amp;/g) || []).length === 12 * 40 && (tb.match(/\n…и ещё 4</g) || []).length === 3
+    && tb.includes('<b>Просрочено: 8</b>') && tb.includes('<b>Сегодня: 8</b>') && tb.includes('<b>Мой день: 8</b>') && tb.endsWith(FOOT), tb && tb.length);
 
   console.log('[S] «Застряли» в сводке');
   const ds = { kind: 'digest', day: '2026-12-11', overdue: [{ title: 'Счёт', due: '2026-12-09', time: null }], overdue_n: 1, today: [], today_n: 0, myday: [], myday_n: 0,
     stale: [{ title: 'Прайс <i>', col: 'Входящие & Co', days: 9 }, { title: 'Отчёт', col: 'В работе', days: 4 }], stale_n: 2 };
   const tS = C.buildText(ds);
-  ok('«Застряли · 2» — последним разделом: название, колонка в «ёлочках» и дни; из базы — текстом',
-    tS === '<b>Планёрка на сегодня</b>\n11 декабря' + DIV + '\n'
-      + '<b>Просрочено · 1</b>\n<blockquote>•  Счёт — <i>9 декабря</i></blockquote>\n\n'
-      + '<b>Застряли · 2</b>\n<blockquote>•  Прайс &lt;i&gt; — <i>«Входящие &amp; Co», 9 дн.</i>\n•  Отчёт — <i>«В работе», 4 дн.</i></blockquote>'
-      + DIV + '<i>Выключить сводку — кнопка «Утренняя сводка» в «Моём дне» Планёрки.</i>' + FOOT, tS);
+  ok('«Застряли: 2» — последним разделом: название, колонка в «ёлочках» и дни; из базы — текстом',
+    tS === '<b>Планёрка на сегодня</b>\n11 декабря\n\n'
+      + '🔴 <b>Просрочено: 1</b>\n<blockquote><b>9 декабря</b>  Счёт</blockquote>\n\n'
+      + '⚪ <b>Застряли: 2</b>\n<blockquote>▸ Прайс &lt;i&gt; <i>(«Входящие &amp; Co», 9 дн.)</i>\n▸ Отчёт <i>(«В работе», 4 дн.)</i></blockquote>\n\n' + FOOT, tS);
   const tS1 = C.buildText({ kind: 'digest', day: '2026-12-11', stale: [{ title: 'Застряла', col: 'Входящие', days: 7 }], stale_n: 1 });
-  ok('только застрявшие — сводка всё равно есть, один раздел', !!tS1 && tS1.includes('<b>Застряли · 1</b>\n<blockquote>•  Застряла — <i>«Входящие», 7 дн.</i></blockquote>') && !tS1.includes('Просрочено'), tS1);
+  ok('только застрявшие — сводка всё равно есть, один раздел', !!tS1 && tS1.includes('<b>Застряли: 1</b>\n<blockquote>▸ Застряла <i>(«Входящие», 7 дн.)</i></blockquote>') && !tS1.includes('Просрочено'), tS1);
   const tS2 = C.buildText({ kind: 'digest', day: '2026-12-11', stale_n: 11,
     stale: [{ title: 'Без дней', col: 'Входящие', days: 'x' }, { title: 'Без колонки', col: '', days: 3 }, { title: 'Ноль', col: 'А', days: 0 }].concat(Array.from({ length: 5 }, (_, i) => ({ title: 'Дело ' + i, col: 'Б', days: 2 }))) });
   ok('мусорные дни и пустая колонка — без них; 11 при 8 в списке → «…и ещё 3»',
-    tS2.includes('•  Без дней — <i>«Входящие»</i>') && tS2.includes('•  Без колонки — <i>3 дн.</i>') && tS2.includes('•  Ноль — <i>«А»</i>')
-    && tS2.includes('<b>Застряли · 11</b>') && tS2.includes('<i>…и ещё 3</i></blockquote>'), tS2);
+    tS2.includes('▸ Без дней <i>(«Входящие»)</i>') && tS2.includes('▸ Без колонки <i>(3 дн.)</i>') && tS2.includes('▸ Ноль <i>(«А»)</i>')
+    && tS2.includes('<b>Застряли: 11</b>') && tS2.includes('\n…и ещё 3</blockquote>'), tS2);
   const big4 = { kind: 'digest', day: '2026-12-11' };
   ['overdue', 'today', 'myday'].forEach(k => { big4[k] = Array.from({ length: 8 }, () => ({ title: 'Я&'.repeat(40), due: '2026-12-01', time: '09:00' })); big4[k + '_n'] = 8; });
   big4.stale = Array.from({ length: 8 }, () => ({ title: 'Я&'.repeat(40), col: 'Колонка', days: 9 })); big4.stale_n = 8;
   const t4 = C.buildText(big4);
-  ok('огромная сводка с «Застряли»: 3564 знаков, по 3 пункта и «…и ещё 5» в каждом из четырёх разделов',
-    !!t4 && t4.length === 3564 && (t4.match(/•  /g) || []).length === 12 && (t4.match(/<i>…и ещё 5<\/i>/g) || []).length === 4 && t4.includes('<b>Застряли · 8</b>'), t4 && t4.length);
+  ok('огромная сводка с «Застряли»: влезает в 4096 знаков, по 3 пункта и «…и ещё 5» в каждом из четырёх разделов',
+    !!t4 && t4.length <= 4096 && (t4.match(/Я&amp;/g) || []).length === 12 * 40 && (t4.match(/\n…и ещё 5</g) || []).length === 4 && t4.includes('<b>Застряли: 8</b>'), t4 && t4.length);
   ok('в журнал — число застрявших, без названий', JSON.stringify(C.logCounts(ds)) === '{"overdue":1,"today":0,"myday":0,"stale":2}', C.logCounts(ds));
 
   console.log('[B] «скоро срок» — больше нет');
