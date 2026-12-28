@@ -52,9 +52,9 @@ const setup = () => {
   ok('пустое досье — приглушённая иконка', btns['dsr-b-p1'].on === false && btns['dsr-b-p1'].dot === false, btns['dsr-b-p1']);
   ok('заполненное — акцентная с точкой', btns['dsr-b-p2'].on === true && btns['dsr-b-p2'].dot === true, btns['dsr-b-p2']);
   ok('у плитки есть внятная подпись для чтения с экрана', await page.evaluate(() =>
-    /Досье проекта/.test(document.getElementById('dsr-b-p1').getAttribute('aria-label') || '')));
-  ok('и видимая подпись «Досье»', await page.evaluate(() =>
-    (document.querySelector('#dsr-b-p1 .dsr-tile-k') || {}).textContent) === 'Досье');
+    /Заметки по проекту/.test(document.getElementById('dsr-b-p1').getAttribute('aria-label') || '')));
+  ok('и видимая подпись «Заметки»', await page.evaluate(() =>
+    (document.querySelector('#dsr-b-p1 .dsr-tile-k') || {}).textContent) === 'Заметки');
   ok('строчки на иконке готовы дописываться', await page.evaluate(() =>
     document.querySelectorAll('#dsr-b-p1 svg .ln').length) === 3);
   const fit = await page.evaluate(() => {
@@ -101,6 +101,12 @@ const setup = () => {
   ok('поля слева и справа одинаковые', Math.abs(box.left - box.right) <= 1, box);
   ok('сверху такое же поле', Math.abs(box.top - box.left) <= 1, box);
   ok('лист занимает почти всю ширину окна', box.fill >= 90, box);
+
+  /* название и «обновлено» — один раз, данные проекта — справа от текста; окно по тексту; печатается непустой лист */
+  const nw = await page.evaluate(() => { const m = document.querySelector('.modal.dsr'), s = document.querySelector('.dsr-side').getBoundingClientRect(), h = document.getElementById('dsr-doc-host').getBoundingClientRect(), vis = e => !!e && e.getClientRects().length > 0; return { head: vis(document.querySelector('.dsr-sh-h')), when: vis(document.getElementById('dsr-sh-when')), foot: vis(document.querySelector('.dsr-foot')), side: s.left >= h.right - 1, h: m.offsetHeight, focus: document.activeElement.id }; });
+  ok('при чтении: ничего не повторяется, данные справа, подвала со шрифтами нет, окно по тексту', !nw.head && !nw.when && !nw.foot && nw.side && nw.h < 700 && nw.focus === 'dsr-body', nw);
+  await page.emulateMedia({ media: 'print' }); const pr = await page.evaluate(() => { document.body.classList.add('dsr-printing'); const o = [getComputedStyle(document.getElementById('ov-pd2')).opacity, document.querySelector('.dsr-sh-h').getClientRects().length, getComputedStyle(document.querySelector('.dsr-top')).display]; document.body.classList.remove('dsr-printing'); return o; }); await page.emulateMedia({ media: 'screen' });
+  ok('на печать уходит видимый лист с названием, без кнопок', pr.join() === '1,1,none', pr);
 
   /* ——— C. пустое досье ——— */
   console.log('\n[C] пустое досье');
