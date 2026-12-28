@@ -41450,7 +41450,7 @@ async function renderClContent(auto){
   let shares=[], appr={}; const t0=Date.now();
   try{
     if(window.SB){
-      const r1={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,name,data,shared_at').eq('project_id',P.id).order('shared_at').order('sheet_id'); })};
+      const r1={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,name,data,shared_at,shared_by').eq('project_id',P.id).order('shared_at').order('sheet_id'); })};
       shares=(r1&&r1.data)||[];
       const r2={data: await window._sbPageAll(function(){ return window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',P.id).order('sheet_id').order('row_id'); })};
       ((r2&&r2.data)||[]).forEach(function(x){ appr[x.sheet_id+'/'+x.row_id]={status:x.status,comment:x.comment}; });
@@ -42459,6 +42459,21 @@ function clCpComment(rowId,v){ clCpSave(rowId,{comment:v}); }
    он отсортирован и отфильтрован по месяцу, и в исходных долях под этим
    номером лежит другой лист. Решение уходило не туда, где его поставили. */
 function clCpCur(){ const cp=window.CL_CP; if(!cp||!cp.shares||!cp.shares.length)return null; return cp.cur||(cp.want&&cp.shares.find(function(s){ return s.sheet_id===cp.want; }))||null; }   /* по номеру нельзя — решение ушло бы на чужой лист */
+/* Команде — одним сообщением: клиент отмечает строки подряд, и десять отметок не должны стать десятью сообщениями.
+   Пишем тому, кто отправил план; нет у него Telegram — tg-staff передаст ведущему проекта (fallback_project). */
+const CLCP_Q={}, CLCP_WAIT=60000; let _clCpQT=0;
+function clCpTell(P,cur,rowId,a){ if(!cur.shared_by) return;
+  const q=CLCP_Q[P.id+'/'+cur.sheet_id]||(CLCP_Q[P.id+'/'+cur.sheet_id]={P:P,cur:cur,rows:{}}); q.rows[rowId]={status:a.status,comment:String(a.comment||'').trim()};
+  clearTimeout(_clCpQT); _clCpQT=setTimeout(clCpFlush,CLCP_WAIT);
+  if(!window._clCpTellHook){ window._clCpTellHook=1; document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden') clCpFlush(); }); } }
+function clCpFlush(){ clearTimeout(_clCpQT); _clCpQT=0;
+  Object.keys(CLCP_Q).forEach(function(k){ const q=CLCP_Q[k]; delete CLCP_Q[k];
+    const ids=Object.keys(q.rows), of=function(st){ return ids.filter(function(i){ return q.rows[i].status===st&&i!=='__sheet__'; }); };
+    const ok=of('approved'), fix=of('changes'), sh=(q.rows.__sheet__||{}).status, bad=sh==='changes'||fix.length>0; if(!ok.length&&!bad&&sh!=='approved') return;
+    const say=[]; if(sh==='approved') say.push('весь лист одобрен'); if(sh==='changes') say.push('правки по всему листу'); if(ok.length) say.push('одобрено строк: '+ok.length); if(fix.length) say.push('на правки строк: '+fix.length);
+    const cm=ids.filter(function(i){ return q.rows[i].status==='changes'&&q.rows[i].comment; }).map(function(i){ return q.rows[i].comment; });
+    if(typeof tgStaffNotify==='function') tgStaffNotify(q.cur.shared_by,'client_decision',{ entity:'content_plan', project_name:q.P.name||'', project_id:q.P.id, title:'Контент-план «'+(q.cur.name||'План')+'»: '+say.join(', '),
+      status:bad?'changes':'approved', comment:cm.join('\n').slice(0,700), fallback_project:q.P.id, link:location.origin+'/?p='+encodeURIComponent(q.P.id)+'&t=content' }); }); }
 async function clCpSave(rowId,patch){
   const P=window.CLP, cp=window.CL_CP; if(!P||!cp)return;
   const cur=clCpCur(); if(!cur)return;
@@ -42473,7 +42488,7 @@ async function clCpSave(rowId,patch){
     const res=await window.SB.from('content_approvals').upsert({project_id:P.id,sheet_id:sid,row_id:rowId,status:next.status,comment:next.comment,decided_by:me.id||null,decided_at:new Date().toISOString()},{onConflict:'project_id,sheet_id,row_id'});
     if(res&&res.error)throw res.error;
     if(typeof toast==='function'&&patch.status){ toast(patch.status==='approved'?'Одобрено':patch.status==='changes'?'Отправлено на правки':'Решение сброшено'); }
-    next.at=Date.now();
+    next.at=Date.now(); clCpTell(P,cur,rowId,next);
   }catch(e){ console.error('cl appr',e); if(typeof toast==='function')toast('Не удалось сохранить'); }
   finally{ next.pend=false; }
 }
@@ -77577,6 +77592,7 @@ function ntfSubscribe(){
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'reports'},           _ntfReportRt)
       .on('postgres_changes',{event:'*',     schema:'public',table:'content_shares'},    _ntfShareRt)
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'task_approvals'},    _ntfApprRt)
+      .on('postgres_changes',{event:'*',     schema:'public',table:'content_approvals'}, _ntfCpRt)
       .on('postgres_changes',{event:'*',     schema:'public',table:'project_briefs'},    _ntfBriefRt)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'profiles'},          _ntfMemberRt)
       .subscribe(function(status, err){
@@ -77647,6 +77663,15 @@ function _ntfApprRt(pl){
   if(o&&o.status===r.status) return;
   ntfAdd(_ntfApprEv(r));
 }
+/* решение клиента по контент-плану: одна строка плана — одно событие, за день они сходятся в строку листа (ent) */
+function _ntfCpEv(r){ const fix=(r.status==='changes'), cm=String(r.comment||'').trim(), ts=r.decided_at?new Date(r.decided_at).getTime():Date.now();
+  const p=_ntfProj(r.project_id), sh=((p&&p._cp&&p._cp.sheets)||[]).find(function(x){ return String(x.id)===String(r.sheet_id); });
+  return { id:'ca.'+r.project_id+'.'+r.sheet_id+'.'+r.row_id+'.'+ts, ts:ts, src:'live', kind:'content', sev:(fix?'crit':'info'),
+    title:(fix?'Клиент просит правки':'Клиент согласовал'), obj:(sh&&sh.name)||'Контент-план',
+    roles:[fix?{k:'Правки', v:cm||'без комментария'}:{k:'Материал', v:r.row_id==='__sheet__'?'весь лист':'строка плана'}],
+    ent:r.sheet_id, evt:'status', projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.content, _rt:1 }; }
+function _ntfCpRt(pl){ _ntfTick(pl); const r=pl&&pl.new; if(!r||!r.project_id||!r.sheet_id||!_ntfProj(r.project_id)) return;
+  if(r.status==='approved'||r.status==='changes') ntfAdd(_ntfCpEv(r)); }
 function _ntfTaskHist(pl){
   _ntfTick(pl);
   const r=pl&&pl.new; if(!r||!r.task_id||r.old_status===r.new_status) return;
@@ -77847,7 +77872,8 @@ async function ntfPoll(force){
          и уведомления о новых проектах не доходили через опрос */
       safe(SB.from('projects').select('id,name,status,tariff,lead_id,created_at').gt('created_at',since).order('created_at')),
       safe(SB.from('profiles').select('id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at').gt('created_at',since).order('created_at')),
-      safe(SB.from('task_approvals').select('id,title,project_id,task_id,stage_name,status,comment,decided_at').in('project_id',pids).gt('decided_at',since).order('decided_at'))   /* решение клиента, принятое, пока кабинет был закрыт */
+      safe(SB.from('task_approvals').select('id,title,project_id,task_id,stage_name,status,comment,decided_at').in('project_id',pids).gt('decided_at',since).order('decided_at')),   /* решение клиента, принятое, пока кабинет был закрыт */
+      safe(SB.from('content_approvals').select('project_id,sheet_id,row_id,status,comment,decided_at').in('project_id',pids).gt('decided_at',since).order('decided_at'))
     ]);
     if(first) _ntfSilent=true;                                              // первая пачка — тихо
     res[0].forEach(function(r){ _ntfTitles[r.id]=r.title||''; _ntfAssign[r.id]=r.assignee_id||null; _ntfStatus[r.id]=r.status||''; _ntfTaskNew({new:r}); });
@@ -77860,6 +77886,7 @@ async function ntfPoll(force){
     res[7].forEach(function(r){ _ntfProjectRt({new:r, eventType:'INSERT'}); });
     res[8].forEach(function(r){ _ntfMemberRt({new:r}); });
     res[9].forEach(function(r){ _ntfApprRt({new:r}); });
+    res[10].forEach(function(r){ _ntfCpRt({new:r}); });
     _ntfSilent=false;
     if(NTF_OPEN) ntfWeekLoad();
     _ntfSince=new Date(Date.parse(nowIso)-3000).toISOString();     // нахлёст 3 с: строку, созданную в ту же секунду,
@@ -77915,13 +77942,14 @@ function ntfWeekLoad(force){
     q('task_approvals','id,title,project_id,task_id,stage_name,status,comment,decided_at','decided_at',pids),
     q('project_events','id,project_id,entity,action,details,created_at','created_at',pids),
     q('projects','id,name,status,tariff,lead_id,created_at','created_at',null),
-    q('profiles','id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at','created_at',null)
+    q('profiles','id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at','created_at',null),
+    q('content_approvals','id,project_id,sheet_id,row_id,status,comment,decided_at','decided_at',pids)
   ]).then(async function(a){
     /* нынешние название и ответственный — только у задач, которые менялись за неделю */
     const need=Array.from(new Set(a[1].map(function(r){ return r.task_id; }).filter(function(id){ return id&&(_ntfTitles[id]===undefined||_ntfAssign[id]===undefined); })));
     const tk=need.length?await all('project_tasks','id,title,assignee_id',null,need,'id').catch(function(){ return []; }):[];
     if(NTF_WK!==W) return;                                                          /* пока грузили, вошёл другой человек */
-    if(bad.length>=9){ W.err=true; W.part=false; return; }
+    if(bad.length>=10){ W.err=true; W.part=false; return; }
     tk.forEach(function(r){ if(_ntfTitles[r.id]===undefined) _ntfTitles[r.id]=r.title||''; if(_ntfAssign[r.id]===undefined) _ntfAssign[r.id]=r.assignee_id||null; });
     const out=[], ids={}, add=function(e){ if(!isFinite(e.ts)) return; e.wk=1; e.base=e.id; e.h=e.ts; e.id='w.'+e.id+'.'+e.ts; if(!ids[e.id]){ ids[e.id]=1; out.push(e); } };
     const seen={}; a[0].forEach(function(r){ seen[r.id]=1; add(_ntfTaskNewEv(r)); });
@@ -77933,6 +77961,7 @@ function ntfWeekLoad(force){
     a[5].forEach(function(r){ if(r.status==='approved'||r.status==='changes') add(_ntfApprEv(r)); });
     a[6].forEach(function(r){ const d=r.details||{}; if(r.entity!=='project'||r.action!=='status'||!d.to||d.to===d.from) return;
       const e=_ntfProjStEv({id:r.project_id,name:_ntfPName(r.project_id),status:d.to}, d.from); e.ts=new Date(r.created_at).getTime(); add(e); });
+    a[9].forEach(function(r){ if(r.status==='approved'||r.status==='changes') add(_ntfCpEv(r)); });
     a[7].forEach(function(r){ if(_ntfProj(r.id)) add(_ntfProjNewEv(r)); });
     a[8].forEach(function(r){ if(!r.archived_at&&(!me.agency_id||!r.agency_id||String(me.agency_id)===String(r.agency_id))) add(_ntfMemberEv(r)); });
     W.rows=out; W.err=false; W.part=!!bad.length; W.at=Date.now(); W.key=key;
@@ -78585,7 +78614,7 @@ async function tgStaffNotify(profileId, eventType, data){
     const au=await _tgStaffAuth(); if(!au) return {ok:false,error:'войдите в кабинет заново — уведомление не ушло'};
     const r=await fetch(TG_FN+'/tg-staff', { method:'POST',
       headers:{'Content-Type':'application/json','Authorization':au},
-      body:JSON.stringify({profile_id:profileId, event_type:eventType, data:data||{}}) });
+      body:JSON.stringify({profile_id:profileId, event_type:eventType, data:data||{}}), keepalive:true });   // клиент уходит со страницы — сообщение всё равно доедет
     try{ return await r.json(); }catch(_e){ return null; }
   }catch(e){ console.warn('[tg-staff]', e); return null; }
 }
