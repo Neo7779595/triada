@@ -47,6 +47,8 @@
   руководителя (`tg-webhook/week.mjs` → `tg-send`, `client_week`, только служба).
   «Контент» и «Отчёты» в боте — `tg-webhook/content.mjs`, дата в вопросе — `when.mjs` (`probe_tgcontent`); «Публикации на сегодня» — `tg-cron`, 09:00, всем, кому
   открыты проекты (`content_today`). Проекты — тем же правилом, что RLS; числа отчётов бот показывает готовыми.
+  **Личные настройки уведомлений** — `_shared/notify.mjs` (что, когда, дни, виды, тихие часы; `profiles.tg_settings`), экран бота — `tg-webhook/settings.mjs`,
+  кабинет — `PM_NT` в `index.html`; `probe_tgnotify` сверяет их. Меняли список — разверните `tg-staff`, `booking-notify`, `tg-planner`, `tg-webhook`, `tg-cron`.
   «Напомнить клиенту» — `tg-webhook/remind.mjs` → `tg-send` (`client_remind`, только служба). Порядок: кабинет → `tg-send` → `tg-webhook` → `tg-cron`.
 
 - **Кнопки под уведомлениями**: название и место — в одной карте `_shared/open.mjs` (проверяет `probe_tgbuttons`), кабинет понимает те же поля

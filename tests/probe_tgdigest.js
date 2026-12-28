@@ -11,7 +11,8 @@ const bad = t => { const st = []; if (!t || t.length > 4096) return 'длина'
   const D = await mod('tg-cron/digest.mjs'), K = await mod('_shared/week.mjs'), T = '2027-01-01', at = (d, h = '10:00') => d + 'T' + h + ':00Z';
 
   console.log('[A] когда');
-  ok('пятница: 17 клиенты, 18 контент, 19 итог дня, 20 итог недели; в другие дни — только контент и день', JSON.stringify([17, 18, 19, 20, 9].map(h => D.dueDigests(h, T))) === '[["owner_clients"],["owner_content"],["owner_evening"],["owner_week"],[]]' && JSON.stringify([17, 18, 19, 20].map(h => D.dueDigests(h, '2026-12-31'))) === '[[],["owner_content"],["owner_evening"],[]]');
+  const NT = await mod('_shared/notify.mjs'), own = { role: 'agency_owner' }, due = (h, d) => D.DIGESTS.filter(k => NT.dueAt(own, k, h, d));
+  ok('пятница: 17 клиенты, 18 контент, 19 итог дня, 20 итог недели; в другие дни — только контент и день', JSON.stringify([17, 18, 19, 20, 9].map(h => due(h, T))) === '[["owner_clients"],["owner_content"],["owner_evening"],["owner_week"],[]]' && JSON.stringify([17, 18, 19, 20].map(h => due(h, '2026-12-31'))) === '[[],["owner_content"],["owner_evening"],[]]');
 
   console.log('[B] итог дня');
   const people = [{ id: 'u1', name: 'Нур-Ислам', work: false }, { id: 'u2', name: 'Мираншах', work: true }, { id: 'u3', name: 'Ева <С>', work: true }, { id: 'u4', name: 'Тимур', work: true }];
@@ -77,7 +78,7 @@ const bad = t => { const st = []; if (!t || t.length > 4096) return 'длина'
     ok('повторный запуск в тот же час — второй раз не пишем', (await tick(19)).length === 0);
     a = await tick(20); ok('20:00 пятницы — итог недели; суммы только владельцу с подтверждённым Telegram', a.length === 2 && /Пришло: <b>7 000 000/.test(a[0][1]) && !/Пришло|000 000/.test(a[1][1]) && !a.err.length, [a, a.err]);
     a = await tick(18); ok('18:00 — контент на завтра из плана проекта', a.length === 1 && a[0][0] === '51' && /Ещё не готово: 2 из 4/.test(flat(a[0][1])) && !a.err.length, [a, a.err]);
-    a = await tick(17); ok('17:00 пятницы — список клиентов с кнопками; закрытый проект не предлагаем; в группу клиента ничего не ушло', a.length === 1 && a[0][2].inline_keyboard.flat().map(b => b.callback_data).join() === 'cw:p:' + ID(1) && !out.some(q => String(q[0])[0] === '-') && !a.err.length, [a, a.err]);
+    a = await tick(17); ok('17:00 пятницы — список клиентов с кнопками; закрытый проект не предлагаем; в группу клиента ничего не ушло', a.length === 1 && a[0][2].inline_keyboard.flat().map(b => b.callback_data).join() === 'cw:p:' + ID(1) + ',mn:set:owner-clients:1' && !out.some(q => String(q[0])[0] === '-') && !a.err.length, [a, a.err]);
     down = true; await tick(18, '2027-01-01'); DB.deadline_reminders = []; await tick(18); down = false; a = await tick(18); ok('нет связи — отметки не остаётся, следующий запуск дошлёт', a.length === 1, a);
     DB.profiles[0].tg_settings = { owner_content: false }; DB.deadline_reminders = []; ok('выключил в профиле — не приходит', (await tick(18)).length === 0); globalThis.fetch = F0;
   } finally { globalThis.Date = RD; fs.rmSync(tmp, { recursive: true, force: true }); }

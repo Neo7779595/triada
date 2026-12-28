@@ -6,7 +6,8 @@ import { DOT, card, quote, section, spaced, title } from "../_shared/fmt.mjs";
 import { finLoad, finMonthMath } from "../tg-webhook/fin_core.mjs";
 import { daysTo, money, nd } from "./owner.mjs";
 
-export const HOUR_CLIENTS = 17, HOUR_CONTENT = 18, HOUR_EVENING = 19, HOUR_WEEK = 20, FRIDAY = 5;
+/* час и день у каждого свои (_shared/notify.mjs); по умолчанию — 17 и 20 по пятницам, 18 и 19 каждый день */
+export const DIGESTS = ["owner_clients", "owner_content", "owner_evening", "owner_week"];
 const MM = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const WD = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const esc = (s) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "\"": "&quot;" }[c]));
@@ -100,12 +101,6 @@ export function clients(x) {
   return { text: card(B("Итоги недели для клиентов") + "\n" + esc(x.agency || ""), quote(top(x.list.map((p) => B(cut(p.project, 40)) + ": сделано " + p.done + ", дальше " + p.next + (p.wait ? ", ждём ответа " + p.wait : "")), 12), false),
     "Нажмите проект: покажу текст, и вы решите, отправлять ли."), kb: { inline_keyboard: x.list.slice(0, 12).map((p) => [{ text: String(p.project).slice(0, 50), callback_data: "cw:p:" + p.id }]) } };
 }
-/* что и когда: ключ — он же выключатель в профиле и отметка «уже писали» */
-export function dueDigests(hour, iso) {
-  const fri = new Date(iso + "T00:00:00Z").getUTCDay() === FRIDAY;
-  return [hour === HOUR_CLIENTS && fri && "owner_clients", hour === HOUR_CONTENT && "owner_content", hour === HOUR_EVENING && "owner_evening", hour === HOUR_WEEK && fri && "owner_week"].filter(Boolean);
-}
-
 /* ——— данные агентства. what: content — только планы; иначе — задачи и этапы за две недели ——— */
 async function all(q) { const out = []; for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw new Error(error.message); out.push(...(data || [])); if (!data || data.length < 1000) return out; } }
 export async function digestLoad(sb, ag, today, what) {

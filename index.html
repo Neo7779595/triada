@@ -14149,7 +14149,7 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 .pm2-tg{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
 .pm-own-r{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
 .pm-own-r>div{flex:1;min-width:0}.pm-own-r b{display:block;font-size:14px;font-weight:600;color:var(--txt)}.pm-own-r span{display:block;font-size:13px;line-height:1.45;color:var(--txt-2);margin-top:2px}
-.pm-own-r .tgl{flex:none;padding:0}.pm-own summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;font-weight:600;font-size:var(--fs-3);color:var(--txt);border-radius:8px}.pm-own summary::-webkit-details-marker{display:none}.pm-own summary::after{content:'';width:7px;height:7px;margin-right:4px;border-right:1.8px solid var(--txt-3);border-bottom:1.8px solid var(--txt-3);transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}.pm-own[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}.pm-own[open] summary{margin-bottom:12px}.pm-own summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.pm-own-r .tgl{flex:none;padding:0}.pm-own-r{align-items:flex-start}.pm-nt-g{margin-top:14px;font-size:13px;font-weight:600;color:var(--txt-2);padding-bottom:8px}.pm-nt-o{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.pm-nt-o>i{font-style:normal;font-size:13px;color:var(--txt-2)}.pm-nt-s,.pm-nt-k{min-height:34px;padding:0 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--bg-2);color:var(--txt);font:inherit;font-size:13px}.pm-nt-k{cursor:pointer;color:var(--txt-2)}.pm-nt-k.on{border-color:var(--accent-line);background:var(--accent-dim);color:var(--accent)}.pm-nt-k:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.pm-own summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;font-weight:600;font-size:var(--fs-3);color:var(--txt);border-radius:8px}.pm-own summary::-webkit-details-marker{display:none}.pm-own summary::after{content:'';width:7px;height:7px;margin-right:4px;border-right:1.8px solid var(--txt-3);border-bottom:1.8px solid var(--txt-3);transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}.pm-own[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}.pm-own[open] summary{margin-bottom:12px}.pm-own summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .pm2-tg-acts{display:flex;align-items:center;gap:12px;flex:none}
 .pm2-tg-st{display:flex;align-items:center;gap:9px;flex:1 1 200px;min-width:0;font-size:13.5px;color:var(--txt-2)}
 .pm2-tg-st .tg-dot{width:8px;height:8px;border-radius:50%;background:var(--txt-3);flex:none}
@@ -24845,20 +24845,55 @@ function _pm3Body(k){
   return '';
 }
 
-/* Что бот присылает руководителю сам (tg-cron/owner.mjs). Владельцу включено сразу, директору — если включит. Хранится в profiles.tg_settings. */
-const PM_OWN=[['owner_morning','Утро владельца','Каждый день в 09:00: деньги, проекты, команда, что ждёт вас'],['owner_alert','Тревоги','Сразу, не больше трёх в день: не хватит денег, клиент не платит или молчит, кончается договор'],
-  ['owner_content','Контент на завтра','Каждый день в 18:00: что выходит и что ещё не готово, по контент-планам проектов'],['owner_evening','Итог дня','Каждый день в 19:00: что закрыли, что не успели, кто без задач'],
-  ['owner_week','Итог недели','Пятница, 20:00: деньги, задачи и этапы против прошлой недели, лучшие'],['owner_clients','Неделя для клиентов','Пятница, 17:00: готовый текст по каждому клиенту, отправляете вы']], PM_ALL=[['content_today','Публикации на сегодня','Каждый день в 09:00: что выходит сегодня по контент-планам ваших проектов']];
-function pmOwnOn(me,k){ const v=((me&&me.tg_settings)||{})[k]; return me.role==='agency_owner'||k==='content_today'?v!==false:v===true; }
-function pmOwnHTML(me,linked){ const boss=me.role==='agency_owner'||(me.role==='member'&&me.is_director), L=(boss?PM_OWN:[]).concat(boss||(me.role==='member'&&((me.permissions||{}).projects||{}).view)?PM_ALL:[]); if(!L.length) return '';
-  /* на телефоне свёрнуто: раздел остаётся виден целиком */
-  return '<details class="pm3-box pm-own"'+(typeof mbPhone==='function'&&mbPhone()?'':' open')+'><summary>Бот пишет вам сам</summary>'+L.map(function(x){ const on=pmOwnOn(me,x[0]);
-    return '<div class="pm-own-r"><div><b>'+x[1]+'</b><span>'+x[2]+'</span></div><button type="button" class="tgl'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="'+x[1]+'" onclick="pmOwnSet(\''+x[0]+'\',this)"><i></i></button></div>'; }).join('')
-    +'<div class="pm3-note">'+(!linked?'Начнёт приходить, когда подключите Telegram.':boss?'Суммы бот пришлёт, только если в «Финансах» включены «Деньги в Telegram».':'Только по проектам, которые вам открыты.')+'</div></details>'; }
-async function pmOwnSet(k,b){ const me=(window.tMe&&window.tMe())||null; if(!me||b.disabled) return; const on=!b.classList.contains('on'), was=me.tg_settings||{}, next=Object.assign({},was,{[k]:on});
-  const paint=v=>{ b.classList.toggle('on',v); b.setAttribute('aria-checked',v); }; paint(on); b.disabled=true;
-  try{ const {data,error}=await window.SB.from('profiles').update({tg_settings:next}).eq('id',me.id).select('id'); if(error||!data||!data.length) throw error||new Error('нет прав'); me.tg_settings=next; toast(on?'Включено':'Выключено'); }
-  catch(e){ paint(!on); toast('Не удалось сохранить. Попробуйте ещё раз.'); } finally{ b.disabled=false; } }
+/* ─────────── Уведомления в Telegram: каждый настраивает свои ───────────
+   Список, часы и виды — те же, что у бота (_shared/notify.mjs): совпадение сверяет probe_tgnotify. Хранится в profiles.tg_settings;
+   чего там нет — работает по умолчанию. need: boss — владелец и директор, projects — кому открыты проекты; fin — видит деньги. */
+const PM_NT=[
+  {k:'new_task',g:'event',h:'Новая задача',d:'Когда вас назначили ответственным'},
+  {k:'review_request',g:'event',h:'Просят проверить',d:'Работу сдали и ждут вашего решения'},
+  {k:'review_verdict',g:'event',h:'Решение по вашей работе',d:'Приняли или вернули на доработку'},
+  {k:'client_decision',g:'event',h:'Ответ клиента',d:'Клиент согласовал или просит правки'},
+  {k:'booking_assigned',g:'event',h:'Съёмка или встреча',d:'Когда вас добавили в расписание'},
+  {k:'deadline_reminder',g:'event',h:'Сроки задач и этапов',d:'Напомнить о сроке',kinds:[['day_before','За день'],['morning','Утром в день срока'],['soon','Незадолго до срока'],['overdue','Когда срок прошёл']]},
+  {k:'content_today',g:'plan',h:'Публикации на сегодня',d:'Что выходит по контент-планам ваших проектов',at:9,hours:[6,14],need:'projects',all:true},
+  {k:'owner_morning',g:'plan',h:'Утро владельца',d:'Деньги, проекты, команда, что ждёт вас',at:9,hours:[6,14],need:'boss'},
+  {k:'owner_content',g:'plan',h:'Контент на завтра',d:'Что выходит завтра и что ещё не готово',at:18,hours:[12,22],need:'boss'},
+  {k:'owner_evening',g:'plan',h:'Итог дня',d:'Что закрыли, что не успели, кто без задач',at:19,hours:[16,23],need:'boss'},
+  {k:'owner_clients',g:'plan',h:'Неделя для клиентов',d:'Готовый текст по каждому клиенту, отправляете вы',at:17,hours:[9,22],wday:5,need:'boss'},
+  {k:'owner_week',g:'plan',h:'Итог недели',d:'Деньги, задачи и этапы против прошлой недели',at:20,hours:[9,23],wday:5,need:'boss'},
+  {k:'owner_alert',g:'alert',h:'Тревоги',d:'Сразу, как только что-то пошло не так',need:'boss',max:3,kinds:[['gap','Не хватит денег','fin'],['debt','Клиент не платит','fin'],['silent','Клиент молчит'],['contract','Кончается договор'],['stage','Просрочен этап']]}
+];
+const PM_NT_G=[['event','Сразу, когда что-то случилось'],['plan','По расписанию'],['alert','Тревоги']], PM_NT_W=['понедельник','вторник','среда','четверг','пятница','суббота','воскресенье'];
+const _ntO=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{}, _ntI=(v,a,b,d)=>Number.isInteger(v)&&v>=a&&v<=b?v:d;
+const pmNtBoss=me=>me.role==='agency_owner'||(me.role==='member'&&!!me.is_director);
+function pmNtOn(me,k){ const i=PM_NT.find(x=>x.k===k), v=_ntO(me.tg_settings)[k]; return i.need==='boss'&&me.role!=='agency_owner'?v===true:v!==false; }
+function pmNtItems(me){ const fin=me.role==='agency_owner'||(me.is_director&&((me.permissions||{}).finance||{}).view===true); return PM_NT.filter(i=>i.need==='boss'?pmNtBoss(me):i.need?pmNtBoss(me)||!!((me.permissions||{})[i.need]||{}).view:true).map(i=>i.kinds?Object.assign({},i,{kinds:i.kinds.filter(x=>x[2]!=='fin'||fin)}):i); }
+function pmNtSel(k,what,val,opts,lbl){ return '<select class="pm-nt-s" aria-label="'+_ddA(lbl)+'" onchange="pmNtSet(\''+k+'\',\''+what+'\',this.value,this)">'+opts.map(o=>'<option value="'+o[0]+'"'+(String(o[0])===String(val)?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'; }
+const _ntH=(a,b)=>{ const r=[]; for(let h=a;h<=b;h++) r.push([h,String(h).padStart(2,'0')+':00']); return r; };
+function pmNtRow(me,i){ const S=_ntO(me.tg_settings), on=pmNtOn(me,i.k); let o='';
+  if(on&&i.at!==undefined){ const d=_ntO(S.days)[i.k]; o+=pmNtSel(i.k,'at',_ntI(_ntO(S.at)[i.k],i.hours[0],i.hours[1],i.at),_ntH(i.hours[0],i.hours[1]),i.h+': время')
+    +(i.wday?pmNtSel(i.k,'days',_ntI(d,1,7,i.wday),PM_NT_W.map((w,j)=>[j+1,w]),i.h+': день'):pmNtSel(i.k,'days',d==='work'?'work':'all',[['all','каждый день'],['work','по будням']],i.h+': дни')); }
+  if(on&&i.max) o+=pmNtSel(i.k,'max',[1,3,5].indexOf(S.alert_max)>=0?S.alert_max:3,[[1,'до 1 в день'],[3,'до 3 в день'],[5,'до 5 в день']],i.h+': сколько в день');
+  if(on&&i.kinds){ const off=_ntO(S.off)[i.k], A=Array.isArray(off)?off:[]; o+=i.kinds.map(x=>{ const v=A.indexOf(x[0])<0; return '<button type="button" class="pm-nt-k'+(v?' on':'')+'" aria-pressed="'+v+'" onclick="pmNtSet(\''+i.k+'\',\'kind\',\''+x[0]+'\',this)">'+x[1]+'</button>'; }).join(''); }
+  return '<div class="pm-own-r" data-nt="'+i.k+'"><div><b>'+i.h+'</b><span>'+i.d+'</span>'+(o?'<div class="pm-nt-o">'+o+'</div>':'')+'</div><button type="button" class="tgl'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="'+i.h+'" onclick="pmNtSet(\''+i.k+'\',\'on\','+!on+',this)"><i></i></button></div>'; }
+function pmNtBody(me,linked){ const L=pmNtItems(me), S=_ntO(me.tg_settings), q=_ntO(S.quiet), f=_ntI(q.from,0,23,-1), t=_ntI(q.to,0,23,-1), on=f>=0&&t>=0&&f!==t;
+  return PM_NT_G.map(g=>{ const a=L.filter(i=>i.g===g[0]); return a.length?(g[0]==='alert'?'':'<div class="pm-nt-g">'+g[1]+'</div>')+a.map(i=>pmNtRow(me,i)).join(''):''; }).join('')
+    +'<div class="pm-own-r" data-nt="quiet"><div><b>Тихие часы</b><span>Уведомления приходят, но без звука</span>'+(on?'<div class="pm-nt-o">'+pmNtSel('quiet','from',f,_ntH(0,23),'Тихие часы: с')+'<i>до</i>'+pmNtSel('quiet','to',t,_ntH(0,23),'Тихие часы: до')+'</div>':'')+'</div><button type="button" class="tgl'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="Тихие часы" onclick="pmNtSet(\'quiet\',\'on\','+!on+',this)"><i></i></button></div>'
+    +'<div class="pm3-note">'+(!linked?'Начнёт приходить, когда подключите Telegram.':pmNtBoss(me)?'Суммы бот пришлёт, только если в «Финансах» включены «Деньги в Telegram».':'Настройки только ваши. То же самое есть в боте: кнопка «Настройки».')+'</div>'; }
+/* на телефоне свёрнуто: раздел остаётся виден целиком */
+function pmOwnHTML(me,linked){ if(!me||(me.role!=='agency_owner'&&me.role!=='member')) return ''; return '<details class="pm3-box pm-own" data-linked="'+(linked?1:'')+'"'+(typeof mbPhone==='function'&&mbPhone()?'':' open')+'><summary>Уведомления в Telegram</summary><div class="pm-nt">'+pmNtBody(me,linked)+'</div></details>'; }
+/* правка одного места; null — менять нечего. Правила те же, что у patch() бота */
+function pmNtPatch(S,k,what,v){ const s=Object.assign({},_ntO(S)), i=PM_NT.find(x=>x.k===k), sub=(n,x)=>{ s[n]=Object.assign({},_ntO(s[n]),{[k]:x}); };
+  if(k==='quiet'){ const q=_ntO(s.quiet); if(what==='on'){ if(v) s.quiet={from:22,to:8}; else delete s.quiet; return s; } const n=Object.assign({from:22,to:8},q,{[what]:Number(v)}); if(n.from===n.to) return null; s.quiet={from:n.from,to:n.to}; return s; }
+  if(!i) return null; if(what==='on') s[k]=!!v; else if(what==='at'&&_ntI(Number(v),i.hours[0],i.hours[1],-1)>=0) sub('at',Number(v)); else if(what==='days') sub('days',i.wday?Number(v):v); else if(what==='max') s.alert_max=Number(v);
+  else if(what==='kind'){ const a=_ntO(s.off)[k], A=Array.isArray(a)?a:[]; sub('off',A.indexOf(v)>=0?A.filter(x=>x!==v):A.concat(v)); } else return null; return s; }
+async function pmNtSet(k,what,v,el){ const me=(window.tMe&&window.tMe())||null, box=el&&el.closest('.pm-nt'), D=box&&box.closest('.pm-own'); if(!me||!box||box.dataset.busy) return; box.dataset.busy=1;
+  const linked=!!D.dataset.linked, foc=k+'|'+what+'|'+(what==='kind'?v:''), draw=()=>{ box.innerHTML=pmNtBody(me,linked); if(typeof ddxScanAll==='function') ddxScanAll(box); const r=box.querySelector('[data-nt="'+k+'"]'), b=r&&(what==='kind'?[...r.querySelectorAll('.pm-nt-k')].find(x=>x.getAttribute('onclick').indexOf("'"+v+"'")>0):what==='on'?r.querySelector('.tgl'):null); if(b) b.focus({preventScroll:true}); };
+  try{ /* настройки могли только что поменять в боте — правим свежие */
+    const q=await window.SB.from('profiles').select('tg_settings').eq('id',me.id).maybeSingle(); if(q.error) throw q.error;
+    const next=pmNtPatch(q.data?q.data.tg_settings:me.tg_settings,k,what,v); if(!next){ toast('Начало и конец тихих часов должны отличаться'); return; }
+    const {data,error}=await window.SB.from('profiles').update({tg_settings:next}).eq('id',me.id).select('id'); if(error||!data||!data.length) throw error||new Error('нет прав'); me.tg_settings=next; toast('Сохранено'); }
+  catch(e){ toast('Не удалось сохранить. Попробуйте ещё раз.'); } finally{ delete box.dataset.busy; draw(); } }
 
 /* ─────────── рельс: подсветка и метки ─────────── */
 function _pm3Ind(anim){
