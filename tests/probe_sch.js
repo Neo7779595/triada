@@ -296,6 +296,22 @@ const setup = () => {
   ok('плашка вида работ больше не залита цветом', day.kdBg === 'rgb(15, 17, 22)', day.kdBg);
   ok('цвет ушёл в квадратную метку', /rgb\(/.test(day.kdDot || '') && day.kdDot !== day.kdBg, day.kdDot);
 
+  console.log('\n[H2] окно дня — шкала часов, окно брони — когда, кто и накладки');
+  const wn = await page.evaluate(async () => {
+    const w = t => new Promise(r => setTimeout(r, t)), D = new Date(); D.setDate(D.getDate() + 40); D.setHours(0, 0, 0, 0); const ts = D.getTime(), at = h => { const x = new Date(ts); x.setHours(h); return x.getTime(); }, keep = window.BOOKINGS, o = {};
+    const M = [{ id: 'm1', name: 'Мираншах <i>' }, { id: 'm2', name: 'Нур-Ислам' }], B = (id, a, z, who, x) => Object.assign({ id, kind: 'shoot', title: 'Дело <b>' + id, startsAt: at(a), endsAt: at(z), allDay: false, members: who, status: 'hold', attachments: [] }, x);
+    window.BOOKINGS = [B('w1', 10, 13, M), B('w2', 12, 14, [M[1]]), B('w3', 20, 21, [], { status: 'cancelled' })]; schDay(ts); await w(400);
+    const q = s => [...document.querySelectorAll('#ov-pd2 ' + s)], bx = e => e.getBoundingClientRect(), tr = bx(q('.sched-drow .trk')[0]), br = bx(q('.sched-drow s')[0]);
+    o.rows = q('.sched-drow').length; o.a = (br.left - tr.left) / tr.width * 13 + 8; o.z = (br.right - tr.left) / tr.width * 13 + 8; o.html = q('.sched-drow b,.sched-drow i i').filter(e => /Дело/.test(e.textContent)).length;
+    o.free = q('.sdw-free button').map(e => +/(\d\d):00/.exec(e.getAttribute('aria-label'))[1]); q('.sdw-free button')[1].click(); await w(300); o.t = [_schT1, _schT2, new Date(_schDate + 'T00:00').getTime() === ts];
+    window.BOOKINGS = [B('w1', 10, 13, M), B('w2', 12, 14, [M[1]]), B('w3', 20, 21, [], { status: 'cancelled' })]; schOpen('w1'); await w(300); o.pp = q('.ps .p').map(e => e.innerText.replace(/\s+/g, ' ').trim()); o.day = q('.sev-l .d b')[0].textContent === String(D.getDate()); o.tm = q('.sev-l .t')[0].innerText.replace(/\s+/g, ' ').trim(); o.over = q('.sev *').filter(e => bx(e).width && bx(e).right > bx(q('.sev')[0]).right + 1).length;
+    q('.sev-l .go')[0].click(); await w(300); o.back = q('.sdw .sched-drow').length; schDayStep(ts, 1); await w(200); o.none = q('.sched-drow').length + '|' + /День свободен/.test(q('.sdw')[0].innerText); pd2Close(); window.BOOKINGS = keep; return o; });
+  ok('брони стоят на своих часах: 10–13', wn.rows === 3 && Math.abs(wn.a - 10) < .15 && Math.abs(wn.z - 13) < .15 && wn.html === 0, wn);
+  ok('свободные часы: занятые закрыты, отменённая бронь час не занимает', wn.free.join() === '8,9,14,15,16,17,18,19,20', wn.free);
+  ok('нажатие на свободный час открывает бронь на это время и день', wn.t.join() === '09:00,10:00,true', wn.t);
+  ok('окно брони: дата, время с длительностью, люди и накладка по времени', wn.day && wn.tm === '10:00 3 ч 13:00' && wn.pp.join('|') === 'М Мираншах <i>|Н Нур-Ислам Накладка: 12:00–14:00' && wn.over === 0, wn);
+  ok('из брони — в расписание дня, оттуда — в соседний день', wn.back === 3 && wn.none === '0|true', wn);
+
   ok('страница без ошибок', errs.length === 0, errs.slice(0, 2));
   console.log('\n[Z] «весь день» — это дата, а не отрезок времени');
   const AD = await page.evaluate(() => {
