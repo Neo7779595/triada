@@ -313,7 +313,8 @@ export function buildText(eventType: string, data: any, name: string) {
       if (rows.length) s += "\n\n<blockquote>" + rows.join("\n") + "</blockquote>";
       const cm = String(data.comment || "").trim();
       if (fix) s += "\n\n<b>Что поправить</b>\n<blockquote><i>" + esc(cm ? cm.slice(0, 700) : "клиент не уточнил — спросите в чате") + "</i></blockquote>";
-      s += "\n\n" + esc(fix ? "Задача вернулась в работу." : "Задача закрыта.");
+      const plan = data.entity === "content_plan";            /* решение по контент-плану: задачи за ним нет */
+      s += "\n\n" + esc(plan ? (fix ? "Правки ждут в контент-плане." : "Можно брать в работу.") : fix ? "Задача вернулась в работу." : "Задача закрыта.");
       if (safeLink(data.link)) s += "\n<a href=\"" + esc(safeLink(data.link)) + "\">Откройте в платформе</a>";
       return s + DIV + sign;
     }

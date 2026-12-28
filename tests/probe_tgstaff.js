@@ -65,6 +65,9 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 
   console.log('[E] дело агентства — карточка из базы');
   const C = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-staff', 'cards.ts')).href);
+  const plan = st => C.buildText('client_decision', { entity: 'content_plan', title: 'Контент-план «Июль»: весь лист одобрен', status: st, comment: 'Сменить фото' }, 'Мираншах');
+  ok('решение клиента по контент-плану: о задаче ни слова, правка в тексте', !/Задача/.test(plan('approved') + plan('changes')) && /Можно брать в работу/.test(plan('approved')) && /Сменить фото/.test(plan('changes')));
+  ok('по задаче — как было', /Задача закрыта/.test(C.buildText('client_decision', { title: 'Reels', status: 'approved' }, 'Мираншах')));
   const dir = async (id) => id === 'd1' ? { name: 'Банк' } : null;
   const task = { id: '11111111-1111-4111-8111-111111111111', project_id: null, agency_id: 'AG1', visibility: 'participants', created_by: 'o1', assignee_id: 'm2', assignees: ['m2'],
     review_by: null, direction_id: 'd1', title: 'Сверить акт с банком', due_date: '2026-12-15', due_time: '15:00', priority: 'important', difficulty: null,
