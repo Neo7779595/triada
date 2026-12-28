@@ -222,25 +222,25 @@ const setup = () => {
   ok('метка «сегодня» не пульсирует', today.lbAnim === 'none', today.lbAnim);
   ok('и не светится', outerShadow(today.lbShadow).length === 0, today.lbShadow);
 
-  console.log('\n[F] месяц: строка события не заливается и не вылезает из клетки');
-  await page.evaluate(() => schView('month'));
-  await page.waitForTimeout(500);
-  const mo = await page.evaluate(() => {
-    const ev = [...document.querySelectorAll('.sched-mev')];
-    const long = ev.find(e => /Очень длинное/.test(e.textContent)) || ev[0];
-    const cell = long.closest('.sched-cell');
-    const t = long.querySelector('.t');
-    return { bg: getComputedStyle(long).backgroundColor, dot: getComputedStyle(long.querySelector('i')).backgroundColor,
-      timeColor: long.querySelector('em') ? getComputedStyle(long.querySelector('em')).color : null,
-      inside: long.getBoundingClientRect().right <= cell.getBoundingClientRect().right + 1,
-      ellipsis: t ? getComputedStyle(t).textOverflow : null,
-      clipped: t ? t.scrollWidth > t.clientWidth : null };
-  });
-  ok('строка события без цветной заливки', mo.bg === 'rgba(0, 0, 0, 0)', mo.bg);
-  ok('цвет вида работ остался в метке слева', mo.dot === 'rgb(34, 195, 230)' || /rgb\(/.test(mo.dot), mo.dot);
-  ok('время серое', mo.timeColor === 'rgb(122, 130, 141)', mo.timeColor);
-  ok('длинное название не вылезает за клетку', mo.inside, mo);
-  ok('и обрывается многоточием, а не на полуслове', mo.ellipsis === 'ellipsis' && mo.clipped === true, mo);
+  console.log('\n[F] месяц: вид дня зависит от загрузки (выбор владельца 28.12.2026: цвет и значок вида работ, внизу занятые часы)');
+  const mo = await page.evaluate(async () => { const w = t => new Promise(r => setTimeout(r, t)), keep = window.BOOKINGS, d0 = new Date(SCH_ANCHOR || Date.now()), y = d0.getFullYear(), m = d0.getMonth(), at = (d, h) => new Date(y, m, d, h).getTime(); let n = 0;
+    const B = (d, kind, title, a, z, x) => Object.assign({ id: 'mb' + (n++), kind, title, startsAt: at(d, a), endsAt: at(d, z), allDay: false, status: 'hold', members: [], projName: '', location: '', note: '', attachments: [] }, x);
+    window.BOOKINGS = [B(5, 'shoot', 'Очень длинное название съёмки про меню и интерьер <img src=x onerror=window.__x=1>', 10, 13, { projName: 'DTR SYSTEM', members: [1, 2, 3, 4].map(i => ({ id: 'p' + i, name: 'Мираншах', color: '#37E6C8' })) }), B(6, 'call', 'Созвон', 10, 11), B(6, 'montage', 'Монтаж', 14, 16),
+      ...[9, 10, 12, 14, 16].map((h, i) => B(8, i % 2 ? 'shoot' : 'meeting', 'Дело ' + i, h, h + 1)), B(8, 'call', 'Отменили', 20, 21, { status: 'cancelled' }), B(12, 'shoot', 'Весь день', 0, 24, { allDay: true }), B(14, 'montage', 'Ночь', 20, 27), B(18, 'task', 'Готово', 9, 10, { status: 'done' }), B(21, 'shoot', 'Поездка', 10, 48), ...[9, 11, 13, 15].map(h => B(25, 'shoot', 'Нет', h, h + 1, { status: 'cancelled' })), B(26, 'meeting', 'Живая', 10, 12, { projName: 'DTR SYSTEM' }), ...[13, 15, 17].map(h => B(26, 'shoot', 'Нет', h, h + 1, { status: 'cancelled' }))];
+    schView('month'); await w(500); const C = d => [...document.querySelectorAll('.sched-cell:not(.out)')].find(c => c.querySelector('.sched-cell-d').textContent === String(d)), tx = (e, q) => (e.querySelector(q) || {}).textContent, big = C(5).querySelector('.sched-mev'), t = big.querySelector('.t'), o = {};
+    o.big = big.classList.contains('big') && tx(big, 'em') === '10:00–13:00' && tx(big, '.b .t') === 'DTR SYSTEM' && big.querySelectorAll('.av>*').length === 4 && tx(big, '.av .m') === '+1'; o.x = window.__x === undefined && !big.querySelector('.x img');
+    o.fill = getComputedStyle(big).backgroundColor !== 'rgba(0, 0, 0, 0)'; o.inside = big.getBoundingClientRect().right <= C(5).getBoundingClientRect().right + 1; o.cut = getComputedStyle(t).textOverflow === 'ellipsis' && (t.scrollWidth > t.clientWidth || t.scrollHeight > t.clientHeight);
+    o.two = [...C(6).querySelectorAll('.sched-mev:not(.big)')].map(e => tx(e, 'em') + ' ' + tx(e, '.t')).join('|'); o.sum = tx(C(8), '.sched-sum .n') + '|' + tx(C(8), '.sched-sum .h') + '|' + [...C(8).querySelectorAll('.sched-sum .kd span')].map(e => e.textContent).join() + '|' + C(8).querySelectorAll('.sched-mev').length;
+    const pos = d => [...C(d).querySelectorAll('.sched-ln i')].map(e => [Math.round(parseFloat(e.style.left)), Math.round(parseFloat(e.style.width))]); o.ln = [pos(6).length, pos(8).length, C(12).querySelector('.sched-ln.all') ? 1 : 0, C(14).querySelectorAll('.sched-ln i').length, C(15).querySelectorAll('.sched-ln i').length]; o.gap = pos(6)[1][0] > pos(6)[0][0] + pos(6)[0][1]; o.night = [tx(C(14), 'em'), tx(C(15), 'em')].join('|'); o.done = tx(C(18), '.b .s'); o.full = tx(C(22), 'em') === 'Весь день'; o.off = C(25).querySelector('.sched-sum.cancel') ? tx(C(25), '.sched-sum .h') : ''; o.one = C(26).querySelectorAll('.sched-mev').length + tx(C(26), '.big .x .t'); o.empty = !C(19).querySelector('.sched-ln,.sched-mev');
+    o.over = [...document.querySelectorAll('.sched-cell')].filter(c => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1).length; const f = window.schOpen, g = window.schDay; let k = []; window.schOpen = (id, e) => { e.stopPropagation(); k.push(id); }; window.schDay = (ts, e) => { if (e) e.stopPropagation(); k.push('день'); }; big.click(); C(8).querySelector('.sched-sum').click(); window.schOpen = f; window.schDay = g; o.click = k.join(); window.BOOKINGS = keep; schView('week'); await w(200); schView('month'); await w(300); return o; });
+  ok('одна бронь — карточка: время от и до, проект, люди; название не исполняется', mo.big && mo.x, mo);
+  ok('карточка залита цветом вида работ, длинное название не вылезает и обрывается многоточием', mo.fill && mo.inside && mo.cut, mo);
+  ok('две брони — плашки: время и название', mo.two === '10:00 Созвон|14:00 Монтаж', mo.two);
+  ok('загруженный день — сводка без отменённых: сколько, со скольких, каких', mo.sum === '5 броней|09:00–17:00|3,2|0', mo.sum);
+  ok('полоска занятых часов: отменённая бронь не занимает время, между бронями виден просвет, весь день закрашен', mo.ln.join() === '2,5,1,1,1' && mo.gap && mo.empty, mo);
+  ok('бронь через полночь: стрелка в первый день и во второй; проведённая так и подписана', mo.night === '20:00 →|→ 03:00' && mo.done === 'Проведено', mo);
+  ok('день внутри долгой брони — «Весь день»; отменённые не выдают себя за загрузку и не прячут живую', mo.full && mo.off === 'Отменено' && mo.one === '1Живая', mo);
+  ok('щелчок по карточке открывает бронь, по сводке — день; клетки ничего не прячут', mo.click === 'mb0,день' && mo.over === 0, mo);
 
   console.log('\n[G] лента команды: те же правила');
   /* перевод на узбекский меняет подписи уже после отрисовки: «Месяц» → «Oy» — кнопки сдвигаются */
