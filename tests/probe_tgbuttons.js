@@ -54,8 +54,9 @@ const ID = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'), P = ID
     await ctx.route('**/*.supabase.co/**', async rt => { const r = rt.request(), u = new URL(r.url()), J = x => rt.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(x) });
       if (r.method() === 'OPTIONS') return J({});
       if (u.pathname.startsWith('/auth/v1/')) return J(u.pathname.endsWith('/user') ? U : ses);
+      if (u.pathname.endsWith('/rpc/planner_board_ensure')) return J(DB.planner_board_columns || []);   /* колонки доски отдаёт функция базы */
       const m = /\/rest\/v1\/(\w+)$/.exec(u.pathname), one = (r.headers().accept || '').includes('object'); if (!m) return J(one ? {} : []);
-      const rows = (DB[m[1]] || []).filter(x => [...u.searchParams].every(([k, v]) => !/^eq\./.test(v) || x[k] === undefined || String(x[k]) === v.slice(3))); return J(one ? rows[0] || null : rows); });
+      const rows = (DB[m[1]] || []).filter(x => [...u.searchParams].every(([k, v]) => !/^eq\./.test(v) || x[k] === undefined || String(x[k]) === v.slice(3))); return J(one ? rows[0] || null : /^gt\./.test(u.searchParams.get('id') || '') ? [] : rows); });
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
     await p.addInitScript(([s, br]) => { localStorage.setItem('sb-frotqycnpnrsgncdylbq-auth-token', s); if (br) { localStorage.setItem('tgx_uid', '777:u1:0'); window.TelegramWebviewProxy = { postEvent() {} }; }
       window.__seen = []; let last = ''; setInterval(() => { try { const l = document.getElementById('bootld'); if (l && l.classList.contains('on') && !l.classList.contains('out')) return; const cl = document.getElementById('app-cl').classList.contains('on'), ag = document.getElementById('app-ag').classList.contains('on'); if (!cl && !ag) return;
@@ -71,8 +72,10 @@ const ID = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'), P = ID
     planner_board_columns: [{ id: ID(20), agency_id: AG, name: 'В работе', status: 'active', idx: 0 }],
     project_tasks: [{ id: T, project_id: P, title: 'Ролик к празднику', status: 'active', board_column_id: ID(20), assignees: ['u1'], assignee_id: 'u1', subtasks: [], attachments: [{ type: 'link', url: 'https://drive.google.com/x', name: 'Черновик' }], created_at: '2026-12-20', projects: { name: 'DeTroyd Smart' } }],
     project_stages: [{ id: S, project_id: P, name: 'Съёмка', status: 'active', idx: 0 }] });
-  let r = await look('?p=' + P + '&task=' + T, () => ({ win: (document.querySelector('#ov-pd2.on #op-tw-title') || {}).value || '', q: location.search }));
-  ok('«Открыть задачу» — окно задачи, адрес чист', r.win === 'Ролик к празднику' && r.q === '', r);
+  let r = await look('?p=' + P + '&task=' + T, async () => { const C = () => document.querySelector('#content-ag .op-card.dl-hl'), c = C(), b = c && c.getBoundingClientRect(), o = { card: c ? c.dataset.tid : '', vis: !!b && b.top >= 0 && b.bottom <= innerHeight, win: !!document.querySelector('#ov-pd2.on'), q: location.search, chip: (document.querySelector('.mb-chip.on') || {}).textContent || '' };
+    opPaint(); o.keep = !!C(); document.dispatchEvent(new Event('pointerdown')); await new Promise(r => setTimeout(r, 250)); o.off = !C(); if (o.card) document.querySelector('#content-ag .op-card[data-tid="' + o.card + '"]').click(); await new Promise(r => setTimeout(r, 300)); o.tap = (document.querySelector('#ov-pd2.on #op-tw-title') || {}).value || ''; return o; });
+  ok('«Открыть задачу» — сама карточка в своей колонке, на экране и подсвечена; окна правки нет, адрес чист', r.card === T && r.vis && !r.win && r.q === '' && /В работе/.test(r.chip), r);
+  ok('доску перерисовали — подсветка на месте; коснулись экрана — погасла; нажали на карточку — окно задачи', r.keep && r.off && r.tap === 'Ролик к празднику', r);
   ok('до неё не мелькнули ни «Сегодня», ни другой раздел', r.seen === 'planner', r.seen);
   r = await look('?p=' + P + '&task=' + T + '&t=mat', () => ({ win: (document.querySelector('#ov-pd2.on .pkmat') || {}).innerText || '' }));
   ok('«Проверить работу» — файлы задачи', /Ролик к празднику/.test(r.win) && /Черновик/.test(r.win), r);
