@@ -30,6 +30,7 @@ const setup = () => {
   window.cpPersist = () => { };
   PROJECTS = [{
     id: 'p1', name: 'Qushbegi Milliy Taomlar', status: 'active', _stages: [], _tasks: [], _appr: [], _reports: [],
+    _cpReady: 1,   /* план уже пришёл из базы */
     _cp: {
       books: [{ id: 'bk1', name: 'Контент-план' }],
       activeBook: 'bk1', active: 'sh1',

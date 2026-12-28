@@ -39,6 +39,7 @@ const setup = () => {
      вмешивается, и видно, что у неё кнопки остались на месте. */
   PROJECTS = [{
     id: 'p1', name: 'MATRAS PREMIER', status: 'active', agency_id: 'AG', _stages: [], _tasks: [], _appr: [], _reports: [], _team: [],
+    _cpReady: 1,   /* план уже пришёл из базы */
     _cp: {
       books: [{ id: 'bk1', name: 'Контент-план', color: 'teal', gs: { id: 'PLATFORMDOC0000000000000000', at: '2026-12-09T06:19:00Z' } }],
       activeBook: 'bk1', active: 'sh1',
