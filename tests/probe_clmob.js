@@ -150,14 +150,14 @@ const LOOK = () => {
   await page.tap('.m-tab[data-m="reports"]'); await wait(300); await look('отчёты'); await shot('reports');
   const words = () => page.evaluate(() => ((document.querySelector('.ov.on') || document.querySelector('#content-cl')).innerText.match(/SMM|СММ|PERF\w*|Перформанс/gi) || []));
   ok('отчёт — просто отчёт: ни SMM, ни Performance в списке', (await words()).length === 0, await words());
-  ok('оба отчёта в одном списке «Отчёты платформы»', await page.evaluate(() => document.querySelectorAll('#content-cl .rep-group-h').length === 1 && /Отчёты платформы\s*2 отчёта/.test(document.querySelector('#content-cl .rep-group-h').innerText.replace(/\s+/g, ' ')) && document.querySelectorAll('#content-cl .crep').length === 2), await text('#content-cl'));
+  ok('оба отчёта в одном списке, без переключателя', await page.evaluate(() => document.querySelectorAll('#content-cl .crep-r').length === 2 && !document.querySelector('#content-cl .prs-smmsw')), await page.evaluate(() => document.querySelector('#content-cl').innerText));
   await page.evaluate(() => clNav('overview')); await wait(200);
   ok('на главной тоже просто отчёты', (await words()).length === 0, await words());
   /* Пять отчётов платформы и три PDF: на сводке три и один. */
   const Bl = await page.evaluate(() => { const rep = CLP.reports, pr = CLP.presentations;
     CLP.reports = rep.concat([1, 2, 3].map(i => Object.assign({}, rep[0], { id: 'x' + i, title: 'SMM · копия ' + i }))); CLP.reports[4].title = 'SMM · копия';
     CLP.presentations = pr.concat([1, 2, 3].map(i => ({ id: 'z' + i, section: 'smm', title: i === 1 ? 'Отчёт <b>для</b> руководства' : 'Файл ' + i, period: '2026-11-01', storage_path: 'AG/p1/smm/' + i + '.pdf', created_at: new Date(Date.now() - i * 1e6).toISOString() })));
-    CLP.views.smm = 'both'; clNav('overview'); const c = document.querySelector('.cl-repcard'), rows = [...c.querySelectorAll('.cl-rep-row')], box = rows.map(e => e.getBoundingClientRect());
+    CLP.views.smm = 'both'; clNav('overview'); const c = document.querySelector('.cl-repcard'), rows = [...c.querySelectorAll('.cl-rep-row')].filter(e => e.offsetHeight), box = rows.map(e => e.getBoundingClientRect());
     return { подписи: rows.map(e => e.querySelector('.rsrc').innerText.trim()).join(' '), лишнее: [...c.querySelector('.cl-rep-list').children].filter(e => !e.classList.contains('cl-rep-row')).length,
       зазор: Math.min(...box.slice(1).map((b, i) => b.top - box[i].bottom)), фон: rows.map(e => getComputedStyle(e).backgroundColor).every(x => x !== 'rgba(0, 0, 0, 0)'), подложка: getComputedStyle(c).backgroundColor, жирный: !!c.querySelector('.rt b'), _b: [rep.length, pr.length] }; });
   ok('источник подписан на самой карточке: «Платформа» или «PDF», заголовков между карточками нет', Bl.подписи === 'Платформа Платформа Платформа PDF' && Bl.лишнее === 0, Bl);
@@ -165,7 +165,7 @@ const LOOK = () => {
   ok('название файла выводится текстом', !Bl.жирный, Bl); await look('обзор, отчёты');
   await page.evaluate(() => document.querySelector('.cl-repcard').scrollIntoView({ block: 'start' })); await wait(400); await shot('blocks'); await page.evaluate(() => document.querySelector('.cl-rep-list').lastElementChild.scrollIntoView({ block: 'center' })); await wait(300); await shot('blocks2');
   await page.setViewportSize({ width: 1280, height: 900 }); await wait(500); await page.evaluate(() => document.querySelector('.cl-repcard').scrollIntoView({ block: 'center' })); await wait(300);
-  ok('на компьютере те же карточки, ничего не вылезает', await page.evaluate(() => { const c = document.querySelector('.cl-repcard'), b = c.querySelector('.card-body'); return c.querySelectorAll('.rsrc').length === 4 && b.scrollWidth <= b.clientWidth && [...c.querySelectorAll('.cl-rep-row')].pop().getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom; })); await shot('blocks-pc');
+  ok('на компьютере те же карточки, видны все 8 (3 PDF и 5 отчётов), последняя долистывается внутри блока, ничего не вылезает', await page.evaluate(() => { const c = document.querySelector('.cl-repcard'), b = c.querySelector('.card-body'); b.scrollTop = 1e5; return [...c.querySelectorAll('.rsrc')].filter(e => e.offsetHeight).length === 8 && b.scrollWidth <= b.clientWidth && [...c.querySelectorAll('.cl-rep-row')].pop().getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom; })); await shot('blocks-pc');
   await page.setViewportSize({ width: 390, height: 844 }); await wait(400);
   await page.evaluate(() => { document.querySelector('.cl-rep-row').scrollIntoView({ block: 'start' }); document.querySelector('.cl-rep-row').click(); }); await wait(200);
   ok('с карточки отчёта раздел открывается с начала', await page.evaluate(() => { const b = document.querySelector('.prs-smmsw button.on'), y = document.getElementById('content-cl').scrollTop; return b.dataset.k === 'report' && y === 0; }), await page.evaluate(() => document.getElementById('content-cl').scrollTop));
