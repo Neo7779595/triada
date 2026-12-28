@@ -1646,7 +1646,7 @@ button{font-family:inherit}
 .ig-top .ig-c p{display:flex;flex-wrap:wrap;gap:0 9px;margin:7px 0 0;font-size:14px;font-weight:400;line-height:1.45;color:var(--txt-2);font-variant-numeric:tabular-nums} .ig-c em{font-style:normal;font-weight:600} .ig-c em.up{color:var(--pos)} .ig-c em.dn{color:var(--neg)}
 .ig-sp{display:flex;align-items:flex-end;gap:4px;height:38px;margin-top:auto;padding-top:14px;box-sizing:content-box} .ig-sp b{flex:1;max-width:22px;border-radius:4px;background:rgb(var(--fg-rgb) / calc(.14 * var(--fg-k)))} .ig-sp b.on{background:var(--accent)}
 .ig-l{margin-top:28px} .ig-l>h3{margin:0 0 12px} .ig-l>h3 i{margin-left:4px;font-style:normal;font-weight:400;color:var(--txt-3)}
-.ig-r{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(0,3.4fr) auto;align-items:center;gap:20px;margin-bottom:8px;padding:14px 14px 14px 22px;border:1px solid var(--line);border-radius:18px;background:var(--bg-1);cursor:pointer;transition:background .15s,border-color .15s} .ig-r:hover{background:var(--bg-2);border-color:var(--line-2)}
+.ig-r{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(0,3.4fr) auto;align-items:center;gap:20px;margin-bottom:8px;padding:14px 14px 14px 22px;border:1px solid var(--line);border-radius:18px;background:var(--bg-1);cursor:pointer} .ig-r:hover{background:var(--bg-2);border-color:var(--line-2)}
 .ig-n b{display:block;font-size:16.5px;font-weight:600;color:var(--txt);overflow-wrap:anywhere} .ig-n span{font-size:13.5px;color:var(--txt-2)}
 .ig-r dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:0} .ig-r dt{font-size:13px;color:var(--txt-3)} .ig-r dd{margin:2px 0 0;font-size:16px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums;white-space:nowrap} .ig-r .no dd{color:var(--txt-3);font-weight:400}
 .ig-b{display:flex;gap:4px} .ig-b button{height:44px;border:0;border-radius:13px;font:600 14.5px var(--font);cursor:pointer;transition:background .15s,color .15s} .ig-o{padding:0 18px;background:var(--accent-dim);color:var(--accent)} .ig-o:hover{background:var(--accent);color:var(--accent-ink)}
@@ -7647,6 +7647,8 @@ button.pd-time:active{transform:translateY(1px)}
 .pd-newbtn:active{transform:translateY(0);box-shadow:inset 0 1px 2px rgb(var(--sh-rgb) / calc(.2 * var(--sh-k))),0 4px 12px -8px rgb(var(--accent-rgb) / .5)}
 .pd-newbtn svg{width:15px;height:15px}
 .pd-scroll{flex:1;overflow-y:auto;padding:34px 44px 60px}
+/* «IG отчёт»: список прокручивается отдельным слоем — иначе на каждый шаг колеса заново рисовался весь экран с градиентами */
+.pd-scroll.pd-lyr{will-change:transform;contain:content}
 /* Доска: узкая панель сверху, всё остальное место — рабочее поле. */
 .pd-bdwrap{display:flex;flex-direction:column;background:var(--bg);position:relative}
 .pd-bdbar{flex:0 0 auto;display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:7px 44px;border-bottom:1px solid var(--line)}
@@ -7686,9 +7688,9 @@ button.pd-time:active{transform:translateY(1px)}
 .pd-bdwrap:fullscreen .pd-bdbar{position:absolute;z-index:5;left:50%;bottom:18px;transform:translateX(-50%);
   width:auto;max-width:calc(100vw - 32px);flex-wrap:nowrap;padding:8px 12px;border:1px solid var(--line-2);
   border-radius:999px;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(16px);
-  -webkit-backdrop-filter:blur(16px);box-shadow:0 16px 44px -14px rgb(var(--sh-rgb) / calc(.75 * var(--sh-k)));
-  opacity:.32;transition:opacity .28s var(--ease)}
-.pd-bdwrap:fullscreen .pd-bdbar:hover{opacity:1}
+  -webkit-backdrop-filter:blur(16px);box-shadow:0 16px 44px -14px rgb(var(--sh-rgb) / calc(.75 * var(--sh-k)))}
+/* выход виден сразу и подписан: полупрозрачный значок на белой доске терялся */
+.pd-bdwrap:fullscreen #pd-bd-fs{display:flex;align-items:center;gap:8px;width:auto;height:40px;padding:0 15px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:650 14px/1 var(--font)} #pd-bd-fs>span{display:none} .pd-bdwrap:fullscreen #pd-bd-fs>span{display:inline} .pd-bdwrap:fullscreen .pd-bdic:not(#pd-bd-fs){width:40px;height:40px;border-radius:50%}
 .pd-bdwrap:fullscreen .pd-bdbar .nm{margin-right:4px;max-width:230px}
 .pd-bdbar .nm{font-size:14px;font-weight:600;color:var(--txt);margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pd-bd-sw{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;color:var(--txt-2);user-select:none;transition:color .15s var(--ease)}
@@ -29071,6 +29073,8 @@ function buildDetail(p){
   return {stages,kanban:{wait,work,done},reports,smm,history,total:p.pct>0?'4м':'—',done:doneN,work:p.status==='done'?0:1,wait:Math.max(totN-doneN-(p.status==='done'?0:1),0)};
 }
 let pdIdx=0,pdTabCur='stages';
+/* В полный экран ушла часть кабинета — слайд или доска. Кабинет под ней не виден: менять его вид незачем, на этом и терялось время */
+function fsInner(){ const f=document.fullscreenElement||document.webkitFullscreenElement; return !!f && f!==document.documentElement; }
 function pdFullscreen(){
   var el=document.documentElement;
   var fsEl=document.fullscreenElement||document.webkitFullscreenElement;
@@ -29099,6 +29103,7 @@ function agFullscreen(){
   else { var ex=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen; if(ex){ try{ ex.call(document); }catch(_){} } }
 }
 function agFsSync(){
+  if(fsInner()) return;
   var on=!!(document.fullscreenElement||document.webkitFullscreenElement);
   var app=document.getElementById('app-ag'); if(app) app.classList.toggle('ag-fs',on);
   var b=document.getElementById('ag-fs-btn'); if(b) b.classList.toggle('on',on);
@@ -29113,6 +29118,7 @@ function clFullscreen(){
   else { var ex=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen; if(ex){ try{ ex.call(document); }catch(_){} } }
 }
 function clFsSync(){
+  if(fsInner()) return;
   var on=!!(document.fullscreenElement||document.webkitFullscreenElement);
   var app=document.getElementById('app-cl'); if(app) app.classList.toggle('cl-fs',on);
   var b=document.getElementById('cl-fs-btn'); if(b) b.classList.toggle('on',on);
@@ -29127,6 +29133,7 @@ if(!window._clFsBound){ window._clFsBound=1; document.addEventListener('fullscre
 const GX_FS_ON='<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>';
 const GX_FS_OFF='<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>';
 function gxFsSync(){
+  if(fsInner()) return;
   const on=!!(document.fullscreenElement||document.webkitFullscreenElement);
   const app=document.getElementById('app'); if(app) app.classList.toggle('gx-fs',on);
   const b=document.getElementById('gx-fs-btn'); if(b) b.classList.toggle('on',on);
@@ -33060,6 +33067,7 @@ function renderPd(){
   body.classList.toggle('pd-kanban', pdTabCur==='kanban');
   body.classList.toggle('pd-stg', pdTabCur==='stages'&&!!body.querySelector('.stg'));
   body.classList.toggle('pd-cp-full', pdTabCur==='content');
+  body.classList.toggle('pd-lyr', pdTabCur==='smm');
   body.classList.toggle('pd-bd-full', prsFull(p));
   if(_same){ body.scrollTop=_pageSc;
     if(_stgSc){ const q=x=>body.querySelector(x), L=q('.pd-stages'), P=q('.stg-p'), t=q('.stg-tl'); if(L) L.scrollTop=_stgSc.list;
@@ -69139,14 +69147,16 @@ function pdBoardClean(){
    Если в полном экране уже была вся платформа, не выходим из него и тут же
    не входим заново, а просто передаём полный экран доске: иначе кнопку
    приходилось нажимать дважды. */
+/* Полные экраны ложатся стопкой: доска поверх «Экрана». Один выход снимал только доску, браузер оставался
+   развёрнутым, и кнопка казалась сломанной. Выходим до обычного окна. */
+async function fsAllExit(){
+  const ex=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen; if(!ex) return;
+  for(let i=0;i<4&&(document.fullscreenElement||document.webkitFullscreenElement);i++){ try{ await ex.call(document); }catch(_){ return; } }
+}
 function pdBoardFull(){
   const el=document.querySelector('.pd-bdwrap'); if(!el) return;
   const fsEl=document.fullscreenElement||document.webkitFullscreenElement;
-  if(fsEl===el){
-    const ex=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
-    if(ex){ try{ ex.call(document); }catch(_){} }
-    return;
-  }
+  if(fsEl===el){ fsAllExit(); return; }
   const rq=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
   if(rq){ try{ const r=rq.call(el); if(r&&r.catch)r.catch(function(){}); }catch(_){} }
   else if(typeof toast==='function') toast('Полный экран не поддерживается браузером');
@@ -69239,7 +69249,7 @@ function _pdBoardHTML(p){
         <div class="nm">${escH(b.name||'Доска проекта')}</div>
         <div class="pd-bdtools">
           <button class="pd-bdic${PD_BD_CLEAN?' on':''}" id="pd-bd-clean" onclick="pdBoardClean()" title="Чистый вид: убрать панели и баннеры Miro — на экране остаётся только сама доска"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-          <button class="pd-bdic" id="pd-bd-fs" onclick="pdBoardFull()" title="Во весь экран · Esc чтобы выйти"><svg id="pd-bd-fs-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+          <button class="pd-bdic" id="pd-bd-fs" onclick="pdBoardFull()" title="Во весь экран · Esc чтобы выйти"><svg id="pd-bd-fs-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span>Свернуть</span></button>
           <button class="pd-bdic" onclick="pdBoardTeam()" title="Позвать команду на доску — по рабочим почтам из профилей">${CP_GS_IC.team}</button>
           <button class="pd-bdic" onclick="pdBoardOpen()" title="Открыть доску в Miro в новой вкладке"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg></button>
           ${canEdit?'<button class="pd-bdic pd-bdic-x" onclick="pdBoardUnlink()" title="Отвязать доску от проекта. Сама она останется в Miro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 3.6 8.5M8 12h3M3 3l18 18"/></svg></button>':''}
@@ -70252,6 +70262,16 @@ function prsDeck(host, doc, row, url, opts){
       }
     }, 0);
   }
+  /* Размер области сменился — слайд, что на экране, тянем под неё в том же кадре; чёткий придёт следом */
+  function fit(){
+    const box = slot.firstElementChild, cv = box && box.querySelector('canvas'); if(!cv || !cv.width) return;
+    const W = stage.clientWidth - 24, H = stage.clientHeight - 24; if(W < 40 || H < 40) return;
+    const Z = box._z || (box._z = [parseFloat(box.style.width), parseFloat(box.style.height)]), k = Math.min(W / Z[0], H / Z[1]);   // от размера, под который нарисован
+    if(!(k > 0)) return;
+    const same = Math.abs(k - 1) * Z[0] < 1.5, w = same ? Z[0] : Math.floor(Z[0] * k), h = same ? Z[1] : Math.floor(Z[1] * k);
+    box.style.width = cv.style.width = w + 'px'; box.style.height = cv.style.height = h + 'px';
+    if(same) delete box.dataset.fit; else box.dataset.fit = '1';
+  }
   async function draw(){
     if(D.dead) return;
     D.want = keyNow();                               // под какой размер рисуем — для наблюдателя размера
@@ -70268,7 +70288,7 @@ function prsDeck(host, doc, row, url, opts){
         if(res.key===keyNow()){ D.cache.set(p, { box:res.box, key:res.key }); show(res.box, p, res.key); trim(); prefetch(my); return; }
       }
       const hi = dprNow();
-      if(hi > 1){
+      if(hi > 1 && !(el.dataset.page===String(p) && ((slot.firstElementChild || {}).dataset || {}).fit)){     // растянутый прежний слайд уже на экране — черновик не нужен
         /* Ссылки — и на быстром проходе: это один getAnnotations, а без них
            слайд на экране, но по ссылкам не кликнуть, пока не дорисован чёткий. */
         const lo = await render(p, 1, true, alive); if(!lo) return;
@@ -70406,6 +70426,7 @@ function prsDeck(host, doc, row, url, opts){
      со страницы — освобождаем документ. */
   if('ResizeObserver' in window){
     D.ro = new ResizeObserver(() => {
+      fit();
       clearTimeout(D.rt);
       D.rt = setTimeout(() => {
         if(!el.isConnected){ prsDeckDrop(D); return; }
