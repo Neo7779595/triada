@@ -1,7 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран — те же правила, что у бота (tg-pay/money.mjs).
 import { countryOf, currencyOf, tariffPrice, payCard, usdEnabled, receiptPrompt, amountCheck, approxLocal,
-  fmtMoney, receiptAmountText, COUNTRIES, monthsOf, paidUntilFor } from "../tg-pay/money.mjs";
+  fmtMoney, COUNTRIES, monthsOf, paidUntilFor } from "../tg-pay/money.mjs";
+import { mimeOf, shotHash, readShot, weigh, cardOf, buttonsOf, clientText } from "../tg-pay/receipt.mjs";   // чек читаем и сверяем так же, как бот
 import { withUsdScript } from "./inject.mjs";
 import { MINI_PAY_JS } from "./mini-pay.mjs";
 import { insertOrderUnique as insertOrderUniqueDb } from "../tg-pay/orders.mjs";
@@ -156,14 +157,13 @@ async function computeEmployeeScores(db: any, agencyId: string, empId: string) {
    от пустого ключа и её мог бы подделать кто угодно, поэтому без токена вход закрыт. */
 const BOT = Deno.env.get("TELEGRAM_BOT_TOKEN") || Deno.env.get("TG_BOT_TOKEN") || "";
 const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
-const VISION_MODEL = Deno.env.get("VISION_MODEL") || "claude-sonnet-5";
+const VISION_MODELS = [Deno.env.get("VISION_MODEL") || "claude-sonnet-5-6", "claude-sonnet-5"];
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 const TG = `https://api.telegram.org/bot${BOT}`;
 const SUB_DAYS = 30;
 const ORDER_TTL = 60;
-const RECEIPT_MAX_AGE_H = 48;
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const FUNCTION_URL = `${SB_URL}/functions/v1/mini`;
@@ -304,64 +304,21 @@ async function verifyInitData(initData: string): Promise<TgUser | null> {
   } catch { return null; }
 }
 
-async function readReceipt(b64: string, mime: string, ccy = "UZS") {
-  // сумы — прежняя подсказка слово в слово (так чеки Payme/Uzum распознавались и раньше); доллары — общая с ботом
-  const prompt = ccy === "USD" ? receiptPrompt("USD") : "На изображении — чек о переводе денег (Payme, Uzum или банк Узбекистана). " + "Извлеки поля и верни ТОЛЬКО JSON, без пояснений и markdown:\n" + '{"amount": число сум без пробелов или null, ' + '"receipt_no": "номер чека/транзакции" или null, ' + '"paid_at": "ISO 8601 дата-время" или null, ' + '"card_last4": "последние 4 цифры карты ПОЛУЧАТЕЛЯ" или null, ' + '"provider": "payme"|"uzum"|"other"|null}';
-  try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": AI_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: VISION_MODEL, max_tokens: ccy === "USD" ? 500 : 400, messages: [{ role: "user", content: [ { type: "image", source: { type: "base64", media_type: mime, data: b64 } }, { type: "text", text: prompt } ] }] }) }).then(x => x.json());
-    const txt = (r?.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("").replace(/```json|```/g, "").trim();
-    return JSON.parse(txt);
-  } catch (_e) { return { amount: null, receipt_no: null, paid_at: null, card_last4: null, provider: null, _error: true }; }
-}
-
-async function notifyAdmin(order: Record<string, any>, v: Record<string, any>, checks: Record<string, boolean>, S: Record<string, any>, imgB64?: string, imgMime?: string,
-  am: { ok: boolean; how: string; usd?: number } = { ok: false, how: "none" }, fx: Record<string, number> = {}) {
+async function notifyAdmin(order: Record<string, any>, caption: string, S: Record<string, any>, bytes: Uint8Array, mime: string) {
   const admin = Number(S.pay_admin_chat ?? 0);
   if (!admin) return;
-  const ok = (b: boolean) => b ? "🟢" : "🔴";
-  const totalChecks = [checks.amount, checks.receipt, checks.card, checks.fresh, checks.after].filter(Boolean).length;
-  const badge = totalChecks === 5 ? "✅ Всё сходится" : (totalChecks >= 3 ? "⚠️ Есть расхождения" : "🔴 Требует внимания");
-  const kind = order.renew_agency_id ? "🔄 Продление/смена тарифа" : "🆕 Новый кабинет";
-  const caption =
-    `💳 <b>Оплата на проверку</b>\n` +
-    `<i>${kind} · ${badge}</i>\n\n` +
-    `🏢 <b>${escT(order.ag_name)}</b>\n` +
-    `🔗 <code>${escT(order.ag_slug)}</code>\n` +
-    `👤 ${escT(order.owner_name)}${order.owner_phone ? " · " + escT(order.owner_phone) : ""}\n` +
-    `📦 Тариф: <b>${escT(order.tariff_name)}</b>${Number(order.months) > 1 ? ` · <b>${Number(order.months)} мес</b>` : ""}\n\n` +
-    `💰 <b>Сумма</b>\n` +
-    (order.currency === "USD"
-      ? `   Ожидали: <b>${fmtMoney(order.amount, "USD")}</b> ${escT(approxLocal(order.amount, String(order.country || ""), fx))} · ${escT(COUNTRIES[countryOf(String(order.country || "XX"))].name)}\n` +
-        `   В чеке:  <b>${escT(receiptAmountText(v))}</b>${am.how === "approx" && am.usd != null ? " ≈ " + fmtMoney(am.usd, "USD") + " по курсу ЦБ" : ""}\n\n`
-      : `   Ожидали: <b>${money(Number(order.amount))}</b> сум\n` +
-        `   В чеке:  <b>${v.amount ? money(Number(v.amount)) : "—"}</b> сум\n\n`) +
-    `🔍 <b>Проверка чека</b>\n` +
-    `${am.how === "approx" ? (am.ok ? "🟡" : "🔴") : ok(checks.amount)}  сумма${am.how === "approx" ? " (по курсу, сверьте поступление в $)" : ""}\n` +
-    `${ok(checks.receipt)}  № чека <code>${escT(v.receipt_no ?? "—")}</code>\n` +
-    `${ok(checks.card)}  карта получателя\n` +
-    `${ok(checks.fresh)}  свежий чек\n` +
-    `${ok(checks.after)}  после заказа\n\n` +
-    `🕒 ${escT(v.paid_at ?? "время не распознано")}`;
-  const markup = { reply_markup: { inline_keyboard: [
-    [{ text: "✅ Подтвердить оплату", callback_data: `ok:${order.id}` }],
-    [{ text: "❌ Отклонить", callback_data: `no:${order.id}` }],
-  ] } };
-  if (imgB64 && imgMime) {
-    try {
-      const bin = atob(imgB64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const fd = new FormData();
-      fd.append("chat_id", String(admin));
-      fd.append("caption", caption.slice(0, 1020));
-      fd.append("parse_mode", "HTML");
-      fd.append("reply_markup", JSON.stringify(markup.reply_markup));
-      fd.append("photo", new Blob([bytes], { type: imgMime }), "receipt." + (imgMime.split("/")[1] || "jpg"));
-      const r = await fetch(`${TG}/sendPhoto`, { method: "POST", body: fd }).then(x => x.json()).catch(() => null);
-      if (r?.ok) return;
-    } catch (_) { /* fallback ниже */ }
-  }
-  await send(admin, caption, markup);
+  const reply_markup = { inline_keyboard: buttonsOf(order.id) };
+  try {
+    const fd = new FormData();
+    fd.append("chat_id", String(admin));
+    fd.append("caption", caption);
+    fd.append("parse_mode", "HTML");
+    fd.append("reply_markup", JSON.stringify(reply_markup));
+    fd.append("photo", new Blob([bytes], { type: mime }), "receipt." + (mime.split("/")[1] || "jpg"));
+    const r = await fetch(`${TG}/sendPhoto`, { method: "POST", body: fd }).then(x => x.json()).catch(() => null);
+    if (r?.ok) return;
+  } catch (_) { /* картинка не ушла — карточка важнее */ }
+  await send(admin, caption, { reply_markup });
 }
 
 function genPass(len = 10): string {
@@ -717,23 +674,24 @@ async function actReceipt(u: TgUser, body: Record<string, any>) {
   if (m) mime = m[1].toLowerCase();
   else if (body.mime && /^image\/(jpeg|png|webp|gif)$/i.test(body.mime)) mime = String(body.mime).toLowerCase();
   const ccy = order.currency === "USD" ? "USD" : "UZS";
-  const vision = await readReceipt(b64, mime, ccy);
+  let bytes: Uint8Array;
+  try { bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch (_) { return json({ error: "Изображение повреждено, приложите его ещё раз" }, 400); }
+  mime = mimeOf(bytes, mime);
   const S = await settings();
   const fx = ccy === "USD" ? await getFx() : {};
-  const am = amountCheck(order, vision, fx);   // сумы — до сума; доллары — до цента или по курсу ЦБ ±3% (решает человек)
-  const wantLast4 = String((payCard(S, ccy) || { card: "" }).card).replace(/\D/g, "").slice(-4);
-  const checks = { amount: am.ok && am.how === "exact", receipt: !!vision.receipt_no, card: !wantLast4 || !vision.card_last4 || vision.card_last4 === wantLast4, fresh: !vision.paid_at || (Date.now() - new Date(vision.paid_at).getTime()) < RECEIPT_MAX_AGE_H * 3600e3, after: !vision.paid_at || new Date(vision.paid_at) >= new Date(new Date(order.created_at).getTime() - 3600e3) };
-  let dup = false;
-  if (vision.receipt_no) { const { data: seen } = await db.from("payment_receipts").select("id").eq("receipt_no", vision.receipt_no).maybeSingle(); dup = !!seen; }
-  const allOk = checks.amount && checks.receipt && checks.card && checks.fresh && checks.after && !dup;
-  const verdict = dup ? "rejected" : allOk ? "auto_ok" : "needs_review";
-  await db.from("payment_receipts").insert({ order_id: order.id, receipt_no: vision.receipt_no ?? null, amount: vision.amount ?? null, currency: vision.currency ?? null, paid_at: vision.paid_at ?? null, card_last4: vision.card_last4 ?? null, provider: vision.provider ?? null, tg_file_id: null, raw: { ...vision, source: "miniapp" }, checks: { ...checks, amount_how: am.how, amount_usd: am.usd ?? null, duplicate: dup }, verdict });
-  if (dup) return json({ verdict: "rejected", message: "Этот чек уже был использован. Если это ошибка — напишите в поддержку." });
+  const last4 = String((payCard(S, ccy) || { card: "" }).card).replace(/D/g, "").slice(-4);
+  const v = await readShot({ key: AI_KEY, models: VISION_MODELS, b64, mime, prompt: receiptPrompt(ccy),
+    doubt: (x: any) => !amountCheck(order, x, fx).ok || !!(last4 && x.card_last4 && x.card_last4 !== last4) });
+  // сумы — до сума; доллары — до цента или по курсу ЦБ ±3% (решает человек)
+  const j = await weigh(db, order, v, { fx, last4, hash: await shotHash(bytes), source: "miniapp" });
+  const said = clientText(order, j).join(". ");
+  if (j.to === "again") return json({ verdict: "needs_review", message: said });
+  if (j.to !== "human") return json({ verdict: "rejected", message: said });   // экран «Чек не принят» с кнопкой «Приложить другой чек»
   const got = await receiptOnce(db, order.id);
   if (got === "settled") return json({ verdict: "provisioned", message: "Этот заказ уже оплачен." });   // подтвердили, пока распознавали чек
   // SMS банка приходят только по карте в сумах — долларовый платёж всегда подтверждает человек
-  const bankConfirmed = allOk && got === "ok" && ccy === "UZS" && await takeBankEvent(db, order);
-  if (allOk && bankConfirmed) {
+  const bankConfirmed = j.allOk && got === "ok" && ccy === "UZS" && await takeBankEvent(db, order);
+  if (j.allOk && bankConfirmed) {
     if (order.renew_agency_id) { const rn = await renewFulfill(order, "auto"); if (rn) return json({ verdict: "renewed", ...rn }); return json({ verdict: "error", message: "Оплата принята, но продление не выполнилось. Мы уже разбираемся." }); }
     const prov = await provision(order, "auto"); if (prov) return json({ verdict: "provisioned", ...prov });
     const { data: now } = await db.from("orders").select("status,work_at").eq("id", order.id).maybeSingle();
@@ -741,9 +699,8 @@ async function actReceipt(u: TgUser, body: Record<string, any>) {
     if (now?.status === "provisioned") return json({ verdict: "provisioned", message: "Этот заказ уже оплачен." });   // подтвердили в ту же секунду
     return json({ verdict: "error", message: "Оплата принята, но кабинет не создался. Мы уже разбираемся." });
   }
-  await notifyAdmin(order, vision, checks, S, b64, mime, am, fx);
-  if (allOk && ccy === "USD") return json({ verdict: "auto_ok", message: "Чек принят и сходится. Платёж в долларах сверяем вручную по поступлению на карту — доступ придёт прямо в этот чат, как только деньги зачислятся." });
-  return allOk ? json({ verdict: "auto_ok", message: "Чек принят и сходится. Проверяем поступление — доступ придёт в течение нескольких минут прямо в этот чат." }) : json({ verdict: "needs_review", message: "Чек принят и передан на проверку. Мы свяжемся с вами, доступ придёт в этот чат." });
+  await notifyAdmin(order, cardOf(order, v, j, fx), S, bytes, mime);
+  return json({ verdict: j.allOk && !j.bad.length ? "auto_ok" : "needs_review", message: said });
 }
 
 async function actStatus(u: TgUser) {

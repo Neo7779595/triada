@@ -74981,6 +74981,7 @@ const CSS = `
 .pay-chk i{font-style:normal;padding:1px 5px;border-radius:4px}
 .pay-chk i.y{background:var(--pos-dim);color:var(--pos)}
 .pay-chk i.n{background:var(--neg-dim);color:var(--neg)}
+.pay-chk i.u{background:var(--bg-3,transparent);color:var(--txt-3)}
 .pay-amt{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .pay-amt b{color:var(--accent)}
 .pay-amt s{color:var(--neg);text-decoration:none}
@@ -75182,8 +75183,9 @@ function checksCell(rc){
   const c = rc.checks;
   const L = [['amount','сум'],['receipt','чек'],['card','карта'],['fresh','время'],['duplicate','дубль']];
   return `<span class="pay-chk">${L.map(([k,l])=>{
-    const v = k==='duplicate' ? !c[k] : !!c[k];
-    return `<i class="${v?'y':'n'}">${l}</i>`;
+    /* бот пишет и «не видно» — это не «сошлось» */
+    const f = c.facts && c.facts[k==='fresh'?'time':k], v = k==='duplicate' ? !c[k] : f ? f==='ok' : !!c[k];
+    return `<i class="${f==='none'?'u':v?'y':'n'}"${f==='none'?' title="В чеке не видно"':''}>${l}</i>`;
   }).join('')}</span>`;
 }
 
