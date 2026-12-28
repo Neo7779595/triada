@@ -63859,6 +63859,9 @@ async function opNotifyNew(id,s,base,to,where){ if(!to.length) return;
     if(r&&r.ok===false) quiet.push(opName(aid)+(/Telegram/i.test(String(r.skipped||''))?' не подключил Telegram':' — уведомление не ушло')); }
   if(quiet.length&&typeof toast==='function') toast(quiet.join('; ')+' — задача видна в платформе'); }
 
+/* Ответственного сменили или добавили в готовой задаче — для него она новая: сообщаем так же, как при создании. Кто уже был, и себе — не пишем */
+async function opNotifyAdded(t,was){ const me=String(opMe().id||''), had=(was||[]).map(String), add=opWho(t).filter(x=>had.indexOf(x)<0&&x!==me); if(!add.length||t.status==='done') return;
+  await opNotifyNew(t.id,{kind:t.project_id?'pr':'ag',proj:t.project_id||'',dir:t.direction_id||''},t,add,t.project_id?String((t.projects&&t.projects.name)||''):''); }
 
 /* ——— окно задачи ——— */
 /* o.host — окно задачи внутри другого окна (часы): та же разметка и то же OP.tw, но без своего оверлея;
@@ -64193,7 +64196,8 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   /* проверяющему — «Просят проверить» с кнопками решения; карточку tg-staff собирает из базы по номеру задачи (reviewCardData) */
   const quiet=moved&&c.status==='review'?await opRvNotify(t,w.rv):'';
   /* одна подсказка: окно подсказки одно, вторая перекрыла бы первую */
-  if(typeof toast==='function') toast(moved&&c.status==='review'?'Отправлено на проверку'+(w.rv?' · '+opName(w.rv):'')+quiet:'Сохранено'); }
+  if(typeof toast==='function') toast(moved&&c.status==='review'?'Отправлено на проверку'+(w.rv?' · '+opName(w.rv):'')+quiet:'Сохранено');
+  if('assignees' in p) opNotifyAdded(t,o.who); }
 /* «Мой день» из окна — своя задача, только если человек его переключил */
 async function opTwDaySave(w,t){ const o=w.orig;
   if(w.who.indexOf(String(opMe().id||''))>=0&&w.inDay!==o.inDay&&w.inDay!==opInDay(t.id)){
@@ -64214,6 +64218,7 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
   if(moved){ const miss=opGateMiss(t,c,{due_date:('due_date' in p?p.due_date:t.due_date)||null,subtasks:sbMy?opTwSubsOf(w.subs):t.subtasks,direction_id:t.direction_id||null},false,opCol(t.board_column_id),own);
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
   if(Object.keys(p).length){ const r=await OP_IO.projPatch(t.id,p,{subtasks:opTwSubsOf(o.subs)}); Object.assign(t,p,r); Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{}); }   /* открытый проект видит правку сразу */
+  if('assignees' in p) opNotifyAdded(t,o.who);
   const was=t.board_column_id;
   if(moved&&c.status==='review'&&t.status!=='review'){ await opTwDaySave(w,t); if(OP.tw!==w) return;   /* окно закрыли, пока писали, — выбор проверяющего не навязываем */
     opTwClose(); opPaint(); if(own.size&&typeof toast==='function') toast('Сохранено'); await opRvAsk(t,c,opPosBefore(c.id,null,t.id)); return; }   /* поля сохранены; проверяющего — как переносом */
