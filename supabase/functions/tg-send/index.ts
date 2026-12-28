@@ -187,14 +187,14 @@ serve(async (req) => {
   /* «Материалы на согласование» — с кнопками «Согласовать / Есть правки» (их ведёт tg-client),
      если запись этого проекта ждёт решения. Чужую или уже решённую запись кнопками не снабжаем.
      Только ботом платформы: нажатия на карточке бота агентства ушли бы на его вебхук, не к нам. */
-  let kb: any = null;
+  let extra: Record<string, unknown> = {};
   if (event_type === "task_review" && token2 === PLATFORM_BOT_TOKEN && approvalKeyboard(data.approval_id)) {
     const { data: ap } = await sb.from("task_approvals").select("id,project_id,status").eq("id", String(data.approval_id)).maybeSingle();
-    if (ap && String(ap.project_id) === String(proj.id) && ap.status === "pending") kb = approvalKeyboard(ap.id);
+    if (ap && String(ap.project_id) === String(proj.id) && ap.status === "pending") extra = { reply_markup: approvalKeyboard(ap.id) };
   }
   /* приложение принадлежит боту платформы: его имя и спрашиваем */
-  const markup = withBtn(kb, groupBtn(place, place ? await mainApp(() => fetch("https://api.telegram.org/bot" + PLATFORM_BOT_TOKEN + "/getMe").then((r) => r.json())) : ""));
-  const extra: Record<string, unknown> = markup ? { reply_markup: markup } : {};
+  const markup = withBtn(extra.reply_markup, groupBtn(place, place ? await mainApp(() => fetch("https://api.telegram.org/bot" + PLATFORM_BOT_TOKEN + "/getMe").then((r) => r.json())) : ""));
+  if (markup) extra = { reply_markup: markup };
 
   let ok = false, errText: string | null = null;
   try {
