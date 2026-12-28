@@ -41450,7 +41450,7 @@ async function renderClContent(auto){
   let shares=[], appr={}; const t0=Date.now();
   try{
     if(window.SB){
-      const r1={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,name,data,shared_at').eq('project_id',P.id).order('shared_at').order('sheet_id'); })};
+      const r1={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,name,data,shared_at,shared_by').eq('project_id',P.id).order('shared_at').order('sheet_id'); })};
       shares=(r1&&r1.data)||[];
       const r2={data: await window._sbPageAll(function(){ return window.SB.from('content_approvals').select('sheet_id,row_id,status,comment').eq('project_id',P.id).order('sheet_id').order('row_id'); })};
       ((r2&&r2.data)||[]).forEach(function(x){ appr[x.sheet_id+'/'+x.row_id]={status:x.status,comment:x.comment}; });
@@ -41969,7 +41969,7 @@ function _ppdVal(f,val){
     const p=Math.max(0,Math.min(100,Math.round((cv-mn)/((mx-mn)||1)*100)));
     return '<div class="ppd-scale"><div class="ppd-scale-b"><i style="width:'+p+'%"></i></div><span class="ppd-scale-t"><b>'+_ddH(String(cv))+'</b> / '+_ddH(String(mx))+'</span></div>';
   }
-  if(t==='file'){ return (val&&val.url)?('<a class="ppd-link" href="'+_ddA(val.url)+'">'+_ddH(val.name||'Файл')+'</a>'):''; }
+  if(t==='file'){ return (val&&val.url)?('<a class="ppd-link" '+bfHref(val)+'>'+_ddH(val.name||'Файл')+'</a>'):''; }
   if(t==='grid'||t==='checkgrid'){
     const o=(val&&typeof val==='object')?val:{}; const rows=(f.grid&&f.grid.rows)||[], cols=(f.grid&&f.grid.cols)||[];
     const keys=Object.keys(o); if(!keys.length) return '';
@@ -42015,7 +42015,7 @@ function ppdBuild(pid, brief){
   /* ── титул ── */
   const cover=_ppdNode('<div class="ppd-page ppd-cover"></div>');
   cover.innerHTML=
-    (b.banner?'<div class="ppd-banner"><img src="'+_ddA(b.banner)+'" alt=""></div>':'<div class="ppd-banner ppd-banner-none"></div>')
+    (b.banner?'<div class="ppd-banner">'+bfImgTag(b.banner)+'</div>':'<div class="ppd-banner ppd-banner-none"></div>')
     +'<div class="ppd-cv-mid">'
       +'<div class="ppd-cv-id">'
         +'<div class="ppd-cv-logo">'+_ddH(initial)+(logo?'<img src="'+String(logo).replace(/["<>]/g,'')+'" alt="" onerror="this.remove()">':'')+'</div>'
@@ -42186,8 +42186,12 @@ function ppdBuild(pid, brief){
   host.setAttribute('data-pages',String(total));
   return host;
 }
-function passportPdf(pid, brief){
+async function passportPdf(pid, brief){
   if(!brief && typeof briefGet!=='function'){ return; }
+  /* в PDF ссылка на файл живёт неделю; обложка должна успеть загрузиться до печати */
+  const _b=brief||briefGet(pid), _p=[_b.banner].concat(Object.values(_b.answers||{}).filter(v=>v&&typeof v==='object'&&!Array.isArray(v)&&v.url)).map(bfPath).filter(Boolean);
+  await Promise.all(_p.map(p=>bfSign(p,604800).catch(()=>''))); const _c=_b.banner&&bfPath(_b.banner)&&bfNow(bfPath(_b.banner));
+  if(_c) await new Promise(r=>{ const i=new Image(); i.onload=i.onerror=r; i.src=_c; setTimeout(r,4000); });
   let host=null;
   const prevTitle=document.title;
   try{ host=ppdBuild(pid, brief); }catch(e){ if(typeof toast==='function')toast('Не удалось собрать PDF: '+(e.message||e)); if(host)host.remove(); return; }
@@ -42455,6 +42459,21 @@ function clCpComment(rowId,v){ clCpSave(rowId,{comment:v}); }
    он отсортирован и отфильтрован по месяцу, и в исходных долях под этим
    номером лежит другой лист. Решение уходило не туда, где его поставили. */
 function clCpCur(){ const cp=window.CL_CP; if(!cp||!cp.shares||!cp.shares.length)return null; return cp.cur||(cp.want&&cp.shares.find(function(s){ return s.sheet_id===cp.want; }))||null; }   /* по номеру нельзя — решение ушло бы на чужой лист */
+/* Команде — одним сообщением: клиент отмечает строки подряд, и десять отметок не должны стать десятью сообщениями.
+   Пишем тому, кто отправил план; нет у него Telegram — tg-staff передаст ведущему проекта (fallback_project). */
+const CLCP_Q={}, CLCP_WAIT=60000; let _clCpQT=0;
+function clCpTell(P,cur,rowId,a){ if(!cur.shared_by) return;
+  const q=CLCP_Q[P.id+'/'+cur.sheet_id]||(CLCP_Q[P.id+'/'+cur.sheet_id]={P:P,cur:cur,rows:{}}); q.rows[rowId]={status:a.status,comment:String(a.comment||'').trim()};
+  clearTimeout(_clCpQT); _clCpQT=setTimeout(clCpFlush,CLCP_WAIT);
+  if(!window._clCpTellHook){ window._clCpTellHook=1; document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden') clCpFlush(); }); } }
+function clCpFlush(){ clearTimeout(_clCpQT); _clCpQT=0;
+  Object.keys(CLCP_Q).forEach(function(k){ const q=CLCP_Q[k]; delete CLCP_Q[k];
+    const ids=Object.keys(q.rows), of=function(st){ return ids.filter(function(i){ return q.rows[i].status===st&&i!=='__sheet__'; }); };
+    const ok=of('approved'), fix=of('changes'), sh=(q.rows.__sheet__||{}).status, bad=sh==='changes'||fix.length>0; if(!ok.length&&!bad&&sh!=='approved') return;
+    const say=[]; if(sh==='approved') say.push('весь лист одобрен'); if(sh==='changes') say.push('правки по всему листу'); if(ok.length) say.push('одобрено строк: '+ok.length); if(fix.length) say.push('на правки строк: '+fix.length);
+    const cm=ids.filter(function(i){ return q.rows[i].status==='changes'&&q.rows[i].comment; }).map(function(i){ return q.rows[i].comment; });
+    if(typeof tgStaffNotify==='function') tgStaffNotify(q.cur.shared_by,'client_decision',{ entity:'content_plan', project_name:q.P.name||'', project_id:q.P.id, title:'Контент-план «'+(q.cur.name||'План')+'»: '+say.join(', '),
+      status:bad?'changes':'approved', comment:cm.join('\n').slice(0,700), fallback_project:q.P.id, link:location.origin+'/?p='+encodeURIComponent(q.P.id)+'&t=content' }); }); }
 async function clCpSave(rowId,patch){
   const P=window.CLP, cp=window.CL_CP; if(!P||!cp)return;
   const cur=clCpCur(); if(!cur)return;
@@ -42469,7 +42488,7 @@ async function clCpSave(rowId,patch){
     const res=await window.SB.from('content_approvals').upsert({project_id:P.id,sheet_id:sid,row_id:rowId,status:next.status,comment:next.comment,decided_by:me.id||null,decided_at:new Date().toISOString()},{onConflict:'project_id,sheet_id,row_id'});
     if(res&&res.error)throw res.error;
     if(typeof toast==='function'&&patch.status){ toast(patch.status==='approved'?'Одобрено':patch.status==='changes'?'Отправлено на правки':'Решение сброшено'); }
-    next.at=Date.now();
+    next.at=Date.now(); clCpTell(P,cur,rowId,next);
   }catch(e){ console.error('cl appr',e); if(typeof toast==='function')toast('Не удалось сохранить'); }
   finally{ next.pend=false; }
 }
@@ -43988,11 +44007,26 @@ function briefStepNext(pid){
 
 /* ===== БРИФ · Проход 8 (Фаза 2): загрузка файла (Supabase Storage bucket 'brief-files') ===== */
 function briefFileSize(n){ n=+n||0; if(n<1024)return n+' Б'; if(n<1048576)return (n/1024).toFixed(0)+' КБ'; return (n/1048576).toFixed(1)+' МБ'; }
+/* Файлы брифа лежат в закрытом хранилище: адрес выдаётся на время тому, кто видит проект. В брифе хранится путь, а не ссылка. */
+const _BFU={}, BF_BLANK='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+function bfPath(v){ const o=v&&typeof v==='object'; if(o&&v.path) return String(v.path);
+  const m=/\/brief-files\/([^?#]+)/.exec(String((o?v.url:v)||'')); if(!m) return ''; try{ return decodeURIComponent(m[1]); }catch(_e){ return m[1]; } }
+function bfNow(p){ const x=_BFU[p]; return x&&x.till>Date.now()?x.u:''; }
+async function bfSign(p,sec){ sec=sec||3600; const x=_BFU[p]; if(x&&x.till>Date.now()+(sec>3600?sec*800:0)) return x.u;
+  const {data,error}=await SB.storage.from('brief-files').createSignedUrl(p,sec); if(error||!data) throw error||new Error('нет ссылки');
+  _BFU[p]={u:data.signedUrl,till:Date.now()+(sec-60)*1000}; return data.signedUrl; }
+function bfImgTag(v){ const p=bfPath(v), u=p?bfNow(p):v; return p&&!u?'<img src="'+BF_BLANK+'" alt="" data-bf="'+_ddA(p)+'" onload="bfImg(this)">':'<img src="'+_ddA(u)+'" alt="">'; }
+function bfImg(el){ const p=el.getAttribute('data-bf'); if(!p) return; el.removeAttribute('data-bf'); bfSign(p).then(u=>{ el.src=u; }).catch(()=>{ el.remove(); }); }
+function bfHref(v){ const p=bfPath(v); return p?'href="'+_ddA(bfNow(p)||'#')+'" data-bf="'+_ddA(p)+'" onclick="return bfOpen(event,this)"':'href="'+_ddA(v.url)+'"'; }
+function bfOpen(e,el){ if(e) e.preventDefault(); let w=null; try{ w=window.open('','_blank'); if(w) w.opener=null; }catch(_e){}
+  bfSign(el.getAttribute('data-bf')).then(u=>{ if(w) w.location.href=u; else location.href=u; })
+    .catch(()=>{ if(w) w.close(); if(typeof toast==='function') toast('Файл не открылся — попробуйте ещё раз'); });
+  return false; }
 function briefFileClient(f,val,fid){
   var has=(val&&typeof val==='object'&&val.url); var meta=has?val:'';
   var h='';
   if(has){
-    h+='<div class="bfc-fileset"><a class="bfc-filelink" href="'+_ddA(val.url)+'" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg><span>'+_ddH(val.name||'Файл')+'</span></a>'+(val.size?'<span class="bfc-filesize">'+briefFileSize(val.size)+'</span>':'')+'<button type="button" class="bfc-filerm" onclick="briefFileRemove(\''+_ddA(f.id)+'\')" title="Удалить">✕</button></div>';
+    h+='<div class="bfc-fileset"><a class="bfc-filelink" '+bfHref(val)+' target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg><span>'+_ddH(val.name||'Файл')+'</span></a>'+(val.size?'<span class="bfc-filesize">'+briefFileSize(val.size)+'</span>':'')+'<button type="button" class="bfc-filerm" onclick="briefFileRemove(\''+_ddA(f.id)+'\')" title="Удалить">✕</button></div>';
   } else {
     h+='<label class="bfc-fileup"><input type="file" style="display:none" onchange="briefFileUpload(this,\''+_ddA(f.id)+'\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Прикрепить файл</span></label>';
   }
@@ -44193,7 +44227,7 @@ function _bpassIsRich(f,val){
 }
 function briefPassportFieldHTML(f,val,wantFull){
   var disp='', empty=false;
-  if(f.type==='file'){ if(val&&typeof val==='object'&&val.url){ disp='<a href="'+_ddA(val.url)+'" target="_blank" rel="noopener" class="bpass-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>'+_ddH(val.name||'Файл')+'</a>'; } else empty=true; }
+  if(f.type==='file'){ if(val&&typeof val==='object'&&val.url){ disp='<a '+bfHref(val)+' target="_blank" rel="noopener" class="bpass-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>'+_ddH(val.name||'Файл')+'</a>'; } else empty=true; }
   else if(f.type==='checks'){ var arr=Array.isArray(val)?val:[]; if(arr.length)disp='<div class="bpass-chips">'+arr.map(function(o){return '<span class="bpass-chip">'+_ddH(o)+'</span>';}).join('')+'</div>'; else empty=true; }
   else if(f.type==='scale'){
     if(val!=null&&String(val).trim()!==''){
@@ -44420,14 +44454,14 @@ var BRIEF_FONTS=[
 function briefFontDef(k){ for(var i=0;i<BRIEF_FONTS.length;i++){ if(BRIEF_FONTS[i].k===(k||'')) return BRIEF_FONTS[i]; } return null; }
 function briefFontStack(k){ if(!k)return ''; var d=briefFontDef(k); if(!d)return ''; return "'"+k+"', "+(d.serif?'Georgia, \"Times New Roman\", serif':'var(--font)'); }
 function briefLoadFont(k){ if(!k||typeof document==='undefined')return; var d=briefFontDef(k); if(!d||!d.g)return; var id='bffont-'+k.replace(/[^a-z0-9]+/gi,'-'); if(document.getElementById(id))return; var l=document.createElement('link'); l.id=id; l.rel='stylesheet'; l.href='https://fonts.googleapis.com/css2?family='+d.g+'&display=swap'; document.head.appendChild(l); }
-function briefBannerHTML(b){ if(!b||!b.banner)return ''; return '<div class="bfc-banner"><img src="'+_ddA(b.banner)+'" alt=""></div>'; }
+function briefBannerHTML(b){ if(!b||!b.banner)return ''; return '<div class="bfc-banner">'+bfImgTag(b.banner)+'</div>'; }
 
 function briefThemeBtnHTML(pid){ return '<button class="bf-brief-ic" onclick="briefThemeModal(\''+pid+'\')" title="Оформление: баннер и шрифт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".6" fill="currentColor"/><circle cx="17" cy="10" r=".6" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".6" fill="currentColor"/><circle cx="6.5" cy="12" r=".6" fill="currentColor"/><path d="M12 2C6.5 2 2 6 2 11c0 3 2 5 5 5h1.5c1 0 1.5.8 1.5 1.7 0 .5-.2 1 .2 1.6.3.5 1 .7 1.8.7 5 0 8-4 8-9 0-6-4-11-10-11z"/></svg></button>'; }
 
 function briefThemeModal(pid){
   var b=briefGet(pid);
   var ban = b.banner
-    ? '<div class="bth-banner-cur"><img src="'+_ddA(b.banner)+'" alt=""><div class="bth-banner-acts"><label class="bth-banner-btn"><input type="file" accept="image/*" style="display:none" onchange="briefBannerUpload(this,\''+pid+'\')">Заменить</label><button class="bth-banner-btn danger" onclick="briefBannerRemove(\''+pid+'\')">Удалить</button></div></div>'
+    ? '<div class="bth-banner-cur">'+bfImgTag(b.banner)+'<div class="bth-banner-acts"><label class="bth-banner-btn"><input type="file" accept="image/*" style="display:none" onchange="briefBannerUpload(this,\''+pid+'\')">Заменить</label><button class="bth-banner-btn danger" onclick="briefBannerRemove(\''+pid+'\')">Удалить</button></div></div>'
     : '<label class="bth-drop"><input type="file" accept="image/*" style="display:none" onchange="briefBannerUpload(this,\''+pid+'\')"><div class="bth-drop-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg></div><div class="bth-drop-t">Загрузить баннер</div><div class="bth-drop-s">PNG, JPG или WebP · до 8 МБ · лучше 1600×400</div></label>';
   var fonts=BRIEF_FONTS.map(function(f){ var on=(b.font||'')===f.k; var stack=f.k?("'"+f.k+"', "+(f.serif?'Georgia,serif':'sans-serif')):'inherit'; if(f.k)briefLoadFont(f.k); return '<button class="bth-font'+(on?' on':'')+'" onmouseenter="briefFpEnter(\''+_ddA(f.k)+'\')" onclick="briefSetFont(\''+pid+'\',\''+_ddA(f.k)+'\')"><span class="bth-font-aa" style="font-family:'+stack+'">Аа</span><span class="bth-font-meta"><span class="bth-font-nm" style="font-family:'+stack+'">'+_ddH(f.n)+'</span><span class="bth-font-cat">'+_ddH(f.cat)+'</span></span>'+(on?'<span class="bth-font-ck">✓</span>':'')+'</button>'; }).join('');
   var html='<div class="modal bth-modal">'
@@ -44879,7 +44913,17 @@ function smmEmptyPayload(){
     reels:[], posts:[], rubrics:[]
   };
 }
-function smmNumOf(v){ if(v==null||v==='') return null; const n=parseFloat(String(v).replace(/[^\d.,\-]/g,'').replace(',','.')); return isNaN(n)?null:n; }
+/* Счётчики вставляют как есть из Instagram: «12.5K», «12,3 тыс.», «1.2M», «12,345», «1 234 567». Сокращение умножает, один
+   знак перед ровно тремя цифрами — разделитель тысяч: дробных охватов не бывает. rate=true — проценты: там «3.125» это дробь. */
+function smmNumOf(v,rate){ if(v==null||v==='') return null; if(typeof v==='number') return isFinite(v)?v:null;
+  const m=/(-?)(\d[\d.,]*|[.,]\d+)(?:(тыс|млн|млрд|k|к|m|м|b)(?![a-zа-яё]))?/.exec(String(v).replace(/[\s\u00a0\u202f'’]/g,'').toLowerCase().replace(/[−–]/g,'-')); if(!m) return null;
+  const mul={'тыс':1e3,k:1e3,'к':1e3,'млн':1e6,m:1e6,'м':1e6,'млрд':1e9,b:1e9}[m[3]]||1; let n=m[2].replace(/[.,]+$/,'');
+  const c=n.split(',').length-1, d=n.split('.').length-1;
+  if(c&&d) n=n.lastIndexOf(',')>n.lastIndexOf('.')?n.replace(/\./g,'').replace(',','.'):n.replace(/,/g,'');
+  else if(c+d>1) n=n.replace(/[.,]/g,'');
+  else if(c+d===1) n=(!rate&&mul===1&&/^[1-9]\d{0,2}[.,]\d{3}$/.test(n))?n.replace(/[.,]/,''):n.replace(',','.');
+  const x=parseFloat(n)*mul; return isNaN(x)?null:(m[1]?-1:1)*(mul>1?Math.round(x):x); }
+const SMM_RATE={er:1,lr:1,tr:1,shr:1,sr:1,frequency:1};
 function smmNormalize(payload){
   const b=smmEmptyPayload();
   const p=(payload&&typeof payload==='object')?payload:{};
@@ -44888,7 +44932,7 @@ function smmNormalize(payload){
   if(!p.metrics && (p.ohvat!=null||p.er!=null||p.pod!=null||p.pub!=null)){
     /* миграция старого «плоского» SMM-отчёта (поля были свободным текстом) */
     b.metrics.reels_reach=smmNumOf(p.ohvat);
-    b.metrics.er=smmNumOf(p.er);
+    b.metrics.er=smmNumOf(p.er,true);
     b.metrics.followers=smmNumOf(p.pod);
     b.metrics.reels_count=smmNumOf(p.pub);
     b._legacy=true;
@@ -45084,7 +45128,7 @@ function smmGenVals(){
     document.querySelectorAll('[data-gv="'+k+'"]').forEach(el=>{ el.textContent=smmGenNum(k, (k==='reels_count'||k==='content_total')?'0':'—'); });
   });
 }
-function smmSetGen(key,val){ _smmCur.metrics[key]=smmNumOf(val); smmMark(); smmComputeGeneral(); smmGenVals(); }
+function smmSetGen(key,val){ _smmCur.metrics[key]=smmNumOf(val,SMM_RATE[key]); smmMark(); smmComputeGeneral(); smmGenVals(); }
 
 function smmLoadPrev(report){
   if(!_smmCur) return;
@@ -45729,7 +45773,7 @@ function smmRubAddToggle(){ const f=document.getElementById('smm-rub-form'); if(
 
 function smmSetMetric(scope,key,val){
   const t=scope==='m'?_smmCur.metrics:scope==='prev'?_smmCur.prev:_smmCur.goals;
-  t[key]=smmNumOf(val); smmMark();
+  t[key]=smmNumOf(val,SMM_RATE[key]); smmMark();
 }
 function smmReelAdd(){
   _smmCur.reels.push({link:'',cover:'',title:'',rubric:'',format:'reel',views:null,reach:null,likes:null,comments:null,saves:null,shares:null,er:0,lr:0,tr:0,shr:0,sr:0});
@@ -45778,7 +45822,7 @@ function smmPasteImport(){
   const ta=document.getElementById('smm-paste-ta-item'); if(!ta) return;
   const text=ta.value.trim(); if(!text) return;
   const lines=text.split('\n').map(l=>l.split('\t').map(c=>c.trim()));
-  let start=0; if(lines[0]&&lines[0][1]!==undefined&&lines[0][1]!==''&&isNaN(+lines[0][1])) start=1;
+  let start=0; if(lines[0]&&lines[0][1]!==undefined&&lines[0][1]!==''&&smmNumOf(lines[0][1])==null) start=1;   // шапка — где во втором столбце слово, а не «12.5K»
   const по=_smmPasteFmt||'reel';
   let added=0; const счёт={reel:0,carousel:0,post:0};
   lines.slice(start).forEach(cols=>{
@@ -45866,6 +45910,7 @@ function smgSheetUrl(src){ return 'https://docs.google.com/spreadsheets/d/'+enco
 function smgNum(v){
   let s=String(v==null?'':v).replace(/[\s\u00a0\u202f]/g,'').replace(/%$/,'');
   if(!s) return null;
+  if(/^\d[\d.,]*(тыс|млн|млрд|k|к|m|м)\.?$/i.test(s)) return smmNumOf(s);   // «12.5K», «12,3 тыс.»
   if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s=s.replace(/,/g,'');
   else if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) && (s.indexOf(',')>0 || s.split('.').length>2)) s=s.replace(/\./g,'').replace(',','.');
   else s=s.replace(',','.');
@@ -77571,6 +77616,7 @@ function ntfSubscribe(){
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'reports'},           _ntfReportRt)
       .on('postgres_changes',{event:'*',     schema:'public',table:'content_shares'},    _ntfShareRt)
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'task_approvals'},    _ntfApprRt)
+      .on('postgres_changes',{event:'*',     schema:'public',table:'content_approvals'}, _ntfCpRt)
       .on('postgres_changes',{event:'*',     schema:'public',table:'project_briefs'},    _ntfBriefRt)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'profiles'},          _ntfMemberRt)
       .subscribe(function(status, err){
@@ -77641,6 +77687,15 @@ function _ntfApprRt(pl){
   if(o&&o.status===r.status) return;
   ntfAdd(_ntfApprEv(r));
 }
+/* решение клиента по контент-плану: одна строка плана — одно событие, за день они сходятся в строку листа (ent) */
+function _ntfCpEv(r){ const fix=(r.status==='changes'), cm=String(r.comment||'').trim(), ts=r.decided_at?new Date(r.decided_at).getTime():Date.now();
+  const p=_ntfProj(r.project_id), sh=((p&&p._cp&&p._cp.sheets)||[]).find(function(x){ return String(x.id)===String(r.sheet_id); });
+  return { id:'ca.'+r.project_id+'.'+r.sheet_id+'.'+r.row_id+'.'+ts, ts:ts, src:'live', kind:'content', sev:(fix?'crit':'info'),
+    title:(fix?'Клиент просит правки':'Клиент согласовал'), obj:(sh&&sh.name)||'Контент-план',
+    roles:[fix?{k:'Правки', v:cm||'без комментария'}:{k:'Материал', v:r.row_id==='__sheet__'?'весь лист':'строка плана'}],
+    ent:r.sheet_id, evt:'status', projId:r.project_id, proj:_ntfPName(r.project_id), tab:NTF_TAB.content, _rt:1 }; }
+function _ntfCpRt(pl){ _ntfTick(pl); const r=pl&&pl.new; if(!r||!r.project_id||!r.sheet_id||!_ntfProj(r.project_id)) return;
+  if(r.status==='approved'||r.status==='changes') ntfAdd(_ntfCpEv(r)); }
 function _ntfTaskHist(pl){
   _ntfTick(pl);
   const r=pl&&pl.new; if(!r||!r.task_id||r.old_status===r.new_status) return;
@@ -77841,7 +77896,8 @@ async function ntfPoll(force){
          и уведомления о новых проектах не доходили через опрос */
       safe(SB.from('projects').select('id,name,status,tariff,lead_id,created_at').gt('created_at',since).order('created_at')),
       safe(SB.from('profiles').select('id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at').gt('created_at',since).order('created_at')),
-      safe(SB.from('task_approvals').select('id,title,project_id,task_id,stage_name,status,comment,decided_at').in('project_id',pids).gt('decided_at',since).order('decided_at'))   /* решение клиента, принятое, пока кабинет был закрыт */
+      safe(SB.from('task_approvals').select('id,title,project_id,task_id,stage_name,status,comment,decided_at').in('project_id',pids).gt('decided_at',since).order('decided_at')),   /* решение клиента, принятое, пока кабинет был закрыт */
+      safe(SB.from('content_approvals').select('project_id,sheet_id,row_id,status,comment,decided_at').in('project_id',pids).gt('decided_at',since).order('decided_at'))
     ]);
     if(first) _ntfSilent=true;                                              // первая пачка — тихо
     res[0].forEach(function(r){ _ntfTitles[r.id]=r.title||''; _ntfAssign[r.id]=r.assignee_id||null; _ntfStatus[r.id]=r.status||''; _ntfTaskNew({new:r}); });
@@ -77854,6 +77910,7 @@ async function ntfPoll(force){
     res[7].forEach(function(r){ _ntfProjectRt({new:r, eventType:'INSERT'}); });
     res[8].forEach(function(r){ _ntfMemberRt({new:r}); });
     res[9].forEach(function(r){ _ntfApprRt({new:r}); });
+    res[10].forEach(function(r){ _ntfCpRt({new:r}); });
     _ntfSilent=false;
     if(NTF_OPEN) ntfWeekLoad();
     _ntfSince=new Date(Date.parse(nowIso)-3000).toISOString();     // нахлёст 3 с: строку, созданную в ту же секунду,
@@ -77909,13 +77966,14 @@ function ntfWeekLoad(force){
     q('task_approvals','id,title,project_id,task_id,stage_name,status,comment,decided_at','decided_at',pids),
     q('project_events','id,project_id,entity,action,details,created_at','created_at',pids),
     q('projects','id,name,status,tariff,lead_id,created_at','created_at',null),
-    q('profiles','id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at','created_at',null)
+    q('profiles','id,full_name,role_title,dept,is_pm,is_director,agency_id,archived_at,created_at','created_at',null),
+    q('content_approvals','id,project_id,sheet_id,row_id,status,comment,decided_at','decided_at',pids)
   ]).then(async function(a){
     /* нынешние название и ответственный — только у задач, которые менялись за неделю */
     const need=Array.from(new Set(a[1].map(function(r){ return r.task_id; }).filter(function(id){ return id&&(_ntfTitles[id]===undefined||_ntfAssign[id]===undefined); })));
     const tk=need.length?await all('project_tasks','id,title,assignee_id',null,need,'id').catch(function(){ return []; }):[];
     if(NTF_WK!==W) return;                                                          /* пока грузили, вошёл другой человек */
-    if(bad.length>=9){ W.err=true; W.part=false; return; }
+    if(bad.length>=10){ W.err=true; W.part=false; return; }
     tk.forEach(function(r){ if(_ntfTitles[r.id]===undefined) _ntfTitles[r.id]=r.title||''; if(_ntfAssign[r.id]===undefined) _ntfAssign[r.id]=r.assignee_id||null; });
     const out=[], ids={}, add=function(e){ if(!isFinite(e.ts)) return; e.wk=1; e.base=e.id; e.h=e.ts; e.id='w.'+e.id+'.'+e.ts; if(!ids[e.id]){ ids[e.id]=1; out.push(e); } };
     const seen={}; a[0].forEach(function(r){ seen[r.id]=1; add(_ntfTaskNewEv(r)); });
@@ -77927,6 +77985,7 @@ function ntfWeekLoad(force){
     a[5].forEach(function(r){ if(r.status==='approved'||r.status==='changes') add(_ntfApprEv(r)); });
     a[6].forEach(function(r){ const d=r.details||{}; if(r.entity!=='project'||r.action!=='status'||!d.to||d.to===d.from) return;
       const e=_ntfProjStEv({id:r.project_id,name:_ntfPName(r.project_id),status:d.to}, d.from); e.ts=new Date(r.created_at).getTime(); add(e); });
+    a[9].forEach(function(r){ if(r.status==='approved'||r.status==='changes') add(_ntfCpEv(r)); });
     a[7].forEach(function(r){ if(_ntfProj(r.id)) add(_ntfProjNewEv(r)); });
     a[8].forEach(function(r){ if(!r.archived_at&&(!me.agency_id||!r.agency_id||String(me.agency_id)===String(r.agency_id))) add(_ntfMemberEv(r)); });
     W.rows=out; W.err=false; W.part=!!bad.length; W.at=Date.now(); W.key=key;
@@ -78579,7 +78638,7 @@ async function tgStaffNotify(profileId, eventType, data){
     const au=await _tgStaffAuth(); if(!au) return {ok:false,error:'войдите в кабинет заново — уведомление не ушло'};
     const r=await fetch(TG_FN+'/tg-staff', { method:'POST',
       headers:{'Content-Type':'application/json','Authorization':au},
-      body:JSON.stringify({profile_id:profileId, event_type:eventType, data:data||{}}) });
+      body:JSON.stringify({profile_id:profileId, event_type:eventType, data:data||{}}), keepalive:true });   // клиент уходит со страницы — сообщение всё равно доедет
     try{ return await r.json(); }catch(_e){ return null; }
   }catch(e){ console.warn('[tg-staff]', e); return null; }
 }
@@ -84955,8 +85014,8 @@ async function routeByProfile(userArg, opts){
   let user = userArg;
   if (!user){ const { data:{ session } } = await SB.auth.getSession(); user = session && session.user; }   // локально, без сетевого getUser
   if (!user){ if(boot && typeof bootHide==='function') bootHide(); return; }
-  const { data } = await SB.from('profiles').select('*').eq('id', user.id).single();
-  if (data && data.archived_at){ toast('Доступ к системе отозван администратором'); try{ await SB.auth.signOut(); }catch(_){} window.ME=null; ME=null; if(boot && typeof bootHide==='function') bootHide(); return; }
+  const { data, error:_pe } = await SB.from('profiles').select('*').eq('id', user.id).single();
+  if ((data && data.archived_at) || (_pe && /account_archived/.test(String(_pe.message||'')))){ toast('Доступ к системе отозван администратором'); try{ await SB.auth.signOut(); }catch(_){} window.ME=null; ME=null; if(boot && typeof bootHide==='function') bootHide(); return; }
   ME = data || { role:'member' };
   window.ME = ME;                    // ME — module-scope let, на window её не было: из-за этого
                                      // _skipDirect всегда был false (лишний 403 у сотрудников),
@@ -85018,7 +85077,7 @@ window.tLogin = async () => {
       await new Promise(r => setTimeout(r, 450));
       ({ data, error } = await tryLogin());
     }
-    if (error){ _fail('Вход не удался: ' + error.message); return; }
+    if (error){ _fail(/banned/i.test(String(error.message||''))?'Доступ к системе отозван администратором':'Вход не удался: ' + error.message); return; }
     if(typeof tgxIn==='function') tgxIn(data && data.user && data.user.id);
     await routeByProfile(data && data.user, { boot:true });                           // user уже в ответе — без лишнего запроса getUser
     _btnBack();
