@@ -41969,7 +41969,7 @@ function _ppdVal(f,val){
     const p=Math.max(0,Math.min(100,Math.round((cv-mn)/((mx-mn)||1)*100)));
     return '<div class="ppd-scale"><div class="ppd-scale-b"><i style="width:'+p+'%"></i></div><span class="ppd-scale-t"><b>'+_ddH(String(cv))+'</b> / '+_ddH(String(mx))+'</span></div>';
   }
-  if(t==='file'){ return (val&&val.url)?('<a class="ppd-link" href="'+_ddA(val.url)+'">'+_ddH(val.name||'Файл')+'</a>'):''; }
+  if(t==='file'){ return (val&&val.url)?('<a class="ppd-link" '+bfHref(val)+'>'+_ddH(val.name||'Файл')+'</a>'):''; }
   if(t==='grid'||t==='checkgrid'){
     const o=(val&&typeof val==='object')?val:{}; const rows=(f.grid&&f.grid.rows)||[], cols=(f.grid&&f.grid.cols)||[];
     const keys=Object.keys(o); if(!keys.length) return '';
@@ -42015,7 +42015,7 @@ function ppdBuild(pid, brief){
   /* ── титул ── */
   const cover=_ppdNode('<div class="ppd-page ppd-cover"></div>');
   cover.innerHTML=
-    (b.banner?'<div class="ppd-banner"><img src="'+_ddA(b.banner)+'" alt=""></div>':'<div class="ppd-banner ppd-banner-none"></div>')
+    (b.banner?'<div class="ppd-banner">'+bfImgTag(b.banner)+'</div>':'<div class="ppd-banner ppd-banner-none"></div>')
     +'<div class="ppd-cv-mid">'
       +'<div class="ppd-cv-id">'
         +'<div class="ppd-cv-logo">'+_ddH(initial)+(logo?'<img src="'+String(logo).replace(/["<>]/g,'')+'" alt="" onerror="this.remove()">':'')+'</div>'
@@ -42186,8 +42186,12 @@ function ppdBuild(pid, brief){
   host.setAttribute('data-pages',String(total));
   return host;
 }
-function passportPdf(pid, brief){
+async function passportPdf(pid, brief){
   if(!brief && typeof briefGet!=='function'){ return; }
+  /* в PDF ссылка на файл живёт неделю; обложка должна успеть загрузиться до печати */
+  const _b=brief||briefGet(pid), _p=[_b.banner].concat(Object.values(_b.answers||{}).filter(v=>v&&typeof v==='object'&&!Array.isArray(v)&&v.url)).map(bfPath).filter(Boolean);
+  await Promise.all(_p.map(p=>bfSign(p,604800).catch(()=>''))); const _c=_b.banner&&bfPath(_b.banner)&&bfNow(bfPath(_b.banner));
+  if(_c) await new Promise(r=>{ const i=new Image(); i.onload=i.onerror=r; i.src=_c; setTimeout(r,4000); });
   let host=null;
   const prevTitle=document.title;
   try{ host=ppdBuild(pid, brief); }catch(e){ if(typeof toast==='function')toast('Не удалось собрать PDF: '+(e.message||e)); if(host)host.remove(); return; }
@@ -43988,11 +43992,26 @@ function briefStepNext(pid){
 
 /* ===== БРИФ · Проход 8 (Фаза 2): загрузка файла (Supabase Storage bucket 'brief-files') ===== */
 function briefFileSize(n){ n=+n||0; if(n<1024)return n+' Б'; if(n<1048576)return (n/1024).toFixed(0)+' КБ'; return (n/1048576).toFixed(1)+' МБ'; }
+/* Файлы брифа лежат в закрытом хранилище: адрес выдаётся на время тому, кто видит проект. В брифе хранится путь, а не ссылка. */
+const _BFU={}, BF_BLANK='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+function bfPath(v){ const o=v&&typeof v==='object'; if(o&&v.path) return String(v.path);
+  const m=/\/brief-files\/([^?#]+)/.exec(String((o?v.url:v)||'')); if(!m) return ''; try{ return decodeURIComponent(m[1]); }catch(_e){ return m[1]; } }
+function bfNow(p){ const x=_BFU[p]; return x&&x.till>Date.now()?x.u:''; }
+async function bfSign(p,sec){ sec=sec||3600; const x=_BFU[p]; if(x&&x.till>Date.now()+(sec>3600?sec*800:0)) return x.u;
+  const {data,error}=await SB.storage.from('brief-files').createSignedUrl(p,sec); if(error||!data) throw error||new Error('нет ссылки');
+  _BFU[p]={u:data.signedUrl,till:Date.now()+(sec-60)*1000}; return data.signedUrl; }
+function bfImgTag(v){ const p=bfPath(v), u=p?bfNow(p):v; return p&&!u?'<img src="'+BF_BLANK+'" alt="" data-bf="'+_ddA(p)+'" onload="bfImg(this)">':'<img src="'+_ddA(u)+'" alt="">'; }
+function bfImg(el){ const p=el.getAttribute('data-bf'); if(!p) return; el.removeAttribute('data-bf'); bfSign(p).then(u=>{ el.src=u; }).catch(()=>{ el.remove(); }); }
+function bfHref(v){ const p=bfPath(v); return p?'href="'+_ddA(bfNow(p)||'#')+'" data-bf="'+_ddA(p)+'" onclick="return bfOpen(event,this)"':'href="'+_ddA(v.url)+'"'; }
+function bfOpen(e,el){ if(e) e.preventDefault(); let w=null; try{ w=window.open('','_blank'); if(w) w.opener=null; }catch(_e){}
+  bfSign(el.getAttribute('data-bf')).then(u=>{ if(w) w.location.href=u; else location.href=u; })
+    .catch(()=>{ if(w) w.close(); if(typeof toast==='function') toast('Файл не открылся — попробуйте ещё раз'); });
+  return false; }
 function briefFileClient(f,val,fid){
   var has=(val&&typeof val==='object'&&val.url); var meta=has?val:'';
   var h='';
   if(has){
-    h+='<div class="bfc-fileset"><a class="bfc-filelink" href="'+_ddA(val.url)+'" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg><span>'+_ddH(val.name||'Файл')+'</span></a>'+(val.size?'<span class="bfc-filesize">'+briefFileSize(val.size)+'</span>':'')+'<button type="button" class="bfc-filerm" onclick="briefFileRemove(\''+_ddA(f.id)+'\')" title="Удалить">✕</button></div>';
+    h+='<div class="bfc-fileset"><a class="bfc-filelink" '+bfHref(val)+' target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg><span>'+_ddH(val.name||'Файл')+'</span></a>'+(val.size?'<span class="bfc-filesize">'+briefFileSize(val.size)+'</span>':'')+'<button type="button" class="bfc-filerm" onclick="briefFileRemove(\''+_ddA(f.id)+'\')" title="Удалить">✕</button></div>';
   } else {
     h+='<label class="bfc-fileup"><input type="file" style="display:none" onchange="briefFileUpload(this,\''+_ddA(f.id)+'\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Прикрепить файл</span></label>';
   }
@@ -44193,7 +44212,7 @@ function _bpassIsRich(f,val){
 }
 function briefPassportFieldHTML(f,val,wantFull){
   var disp='', empty=false;
-  if(f.type==='file'){ if(val&&typeof val==='object'&&val.url){ disp='<a href="'+_ddA(val.url)+'" target="_blank" rel="noopener" class="bpass-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>'+_ddH(val.name||'Файл')+'</a>'; } else empty=true; }
+  if(f.type==='file'){ if(val&&typeof val==='object'&&val.url){ disp='<a '+bfHref(val)+' target="_blank" rel="noopener" class="bpass-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5 5 0 0 1-7-7L14 5.4a3.3 3.3 0 0 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.5"/></svg>'+_ddH(val.name||'Файл')+'</a>'; } else empty=true; }
   else if(f.type==='checks'){ var arr=Array.isArray(val)?val:[]; if(arr.length)disp='<div class="bpass-chips">'+arr.map(function(o){return '<span class="bpass-chip">'+_ddH(o)+'</span>';}).join('')+'</div>'; else empty=true; }
   else if(f.type==='scale'){
     if(val!=null&&String(val).trim()!==''){
@@ -44420,14 +44439,14 @@ var BRIEF_FONTS=[
 function briefFontDef(k){ for(var i=0;i<BRIEF_FONTS.length;i++){ if(BRIEF_FONTS[i].k===(k||'')) return BRIEF_FONTS[i]; } return null; }
 function briefFontStack(k){ if(!k)return ''; var d=briefFontDef(k); if(!d)return ''; return "'"+k+"', "+(d.serif?'Georgia, \"Times New Roman\", serif':'var(--font)'); }
 function briefLoadFont(k){ if(!k||typeof document==='undefined')return; var d=briefFontDef(k); if(!d||!d.g)return; var id='bffont-'+k.replace(/[^a-z0-9]+/gi,'-'); if(document.getElementById(id))return; var l=document.createElement('link'); l.id=id; l.rel='stylesheet'; l.href='https://fonts.googleapis.com/css2?family='+d.g+'&display=swap'; document.head.appendChild(l); }
-function briefBannerHTML(b){ if(!b||!b.banner)return ''; return '<div class="bfc-banner"><img src="'+_ddA(b.banner)+'" alt=""></div>'; }
+function briefBannerHTML(b){ if(!b||!b.banner)return ''; return '<div class="bfc-banner">'+bfImgTag(b.banner)+'</div>'; }
 
 function briefThemeBtnHTML(pid){ return '<button class="bf-brief-ic" onclick="briefThemeModal(\''+pid+'\')" title="Оформление: баннер и шрифт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".6" fill="currentColor"/><circle cx="17" cy="10" r=".6" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".6" fill="currentColor"/><circle cx="6.5" cy="12" r=".6" fill="currentColor"/><path d="M12 2C6.5 2 2 6 2 11c0 3 2 5 5 5h1.5c1 0 1.5.8 1.5 1.7 0 .5-.2 1 .2 1.6.3.5 1 .7 1.8.7 5 0 8-4 8-9 0-6-4-11-10-11z"/></svg></button>'; }
 
 function briefThemeModal(pid){
   var b=briefGet(pid);
   var ban = b.banner
-    ? '<div class="bth-banner-cur"><img src="'+_ddA(b.banner)+'" alt=""><div class="bth-banner-acts"><label class="bth-banner-btn"><input type="file" accept="image/*" style="display:none" onchange="briefBannerUpload(this,\''+pid+'\')">Заменить</label><button class="bth-banner-btn danger" onclick="briefBannerRemove(\''+pid+'\')">Удалить</button></div></div>'
+    ? '<div class="bth-banner-cur">'+bfImgTag(b.banner)+'<div class="bth-banner-acts"><label class="bth-banner-btn"><input type="file" accept="image/*" style="display:none" onchange="briefBannerUpload(this,\''+pid+'\')">Заменить</label><button class="bth-banner-btn danger" onclick="briefBannerRemove(\''+pid+'\')">Удалить</button></div></div>'
     : '<label class="bth-drop"><input type="file" accept="image/*" style="display:none" onchange="briefBannerUpload(this,\''+pid+'\')"><div class="bth-drop-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg></div><div class="bth-drop-t">Загрузить баннер</div><div class="bth-drop-s">PNG, JPG или WebP · до 8 МБ · лучше 1600×400</div></label>';
   var fonts=BRIEF_FONTS.map(function(f){ var on=(b.font||'')===f.k; var stack=f.k?("'"+f.k+"', "+(f.serif?'Georgia,serif':'sans-serif')):'inherit'; if(f.k)briefLoadFont(f.k); return '<button class="bth-font'+(on?' on':'')+'" onmouseenter="briefFpEnter(\''+_ddA(f.k)+'\')" onclick="briefSetFont(\''+pid+'\',\''+_ddA(f.k)+'\')"><span class="bth-font-aa" style="font-family:'+stack+'">Аа</span><span class="bth-font-meta"><span class="bth-font-nm" style="font-family:'+stack+'">'+_ddH(f.n)+'</span><span class="bth-font-cat">'+_ddH(f.cat)+'</span></span>'+(on?'<span class="bth-font-ck">✓</span>':'')+'</button>'; }).join('');
   var html='<div class="modal bth-modal">'
@@ -84942,8 +84961,8 @@ async function routeByProfile(userArg, opts){
   let user = userArg;
   if (!user){ const { data:{ session } } = await SB.auth.getSession(); user = session && session.user; }   // локально, без сетевого getUser
   if (!user){ if(boot && typeof bootHide==='function') bootHide(); return; }
-  const { data } = await SB.from('profiles').select('*').eq('id', user.id).single();
-  if (data && data.archived_at){ toast('Доступ к системе отозван администратором'); try{ await SB.auth.signOut(); }catch(_){} window.ME=null; ME=null; if(boot && typeof bootHide==='function') bootHide(); return; }
+  const { data, error:_pe } = await SB.from('profiles').select('*').eq('id', user.id).single();
+  if ((data && data.archived_at) || (_pe && /account_archived/.test(String(_pe.message||'')))){ toast('Доступ к системе отозван администратором'); try{ await SB.auth.signOut(); }catch(_){} window.ME=null; ME=null; if(boot && typeof bootHide==='function') bootHide(); return; }
   ME = data || { role:'member' };
   window.ME = ME;                    // ME — module-scope let, на window её не было: из-за этого
                                      // _skipDirect всегда был false (лишний 403 у сотрудников),
@@ -85005,7 +85024,7 @@ window.tLogin = async () => {
       await new Promise(r => setTimeout(r, 450));
       ({ data, error } = await tryLogin());
     }
-    if (error){ _fail('Вход не удался: ' + error.message); return; }
+    if (error){ _fail(/banned/i.test(String(error.message||''))?'Доступ к системе отозван администратором':'Вход не удался: ' + error.message); return; }
     if(typeof tgxIn==='function') tgxIn(data && data.user && data.user.id);
     await routeByProfile(data && data.user, { boot:true });                           // user уже в ответе — без лишнего запроса getUser
     _btnBack();
