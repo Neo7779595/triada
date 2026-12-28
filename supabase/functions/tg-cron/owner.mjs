@@ -3,6 +3,7 @@
 //
 // Утро — раз в день в 09:00. Тревога — сразу, но не чаще трёх в день, с 10 до 20, и повторяется, только когда стало хуже:
 // у каждой есть ступень (step), и одна ступень об одном деле приходит один раз. Давнее (старше месяца) — в утре одной строкой.
+import { allRows, byIds } from "../_shared/many.mjs";
 import { appBtn } from "../_shared/open.mjs";
 import { DOT, card, quote, section, spaced, title } from "../_shared/fmt.mjs";
 import { finDigest } from "../tg-webhook/fin_digest.mjs";
@@ -120,10 +121,10 @@ export function alerts(x) {
 }
 
 /* ——— данные агентства. sb — ключ службы; деньги отдельно: их видят не все получатели ——— */
-async function all(q) { const out = []; for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw new Error(error.message); out.push(...(data || [])); if (!data || data.length < 1000) return out; } }
+const all = allRows;
 export async function ownerLoad(sb, ag, today) {
   const F = (t, c) => () => sb.from(t).select(c), projects = await all(() => F("projects", "id,name,client_id,tg_chat_id,cl_hidden")().eq("agency_id", ag.id).eq("status", "active").order("id"));
-  const ids = projects.map((p) => p.id), pn = Object.fromEntries(projects.map((p) => [p.id, p])), inP = (t, c, f = (q) => q) => ids.length ? all(() => f(F(t, c)().in("project_id", ids)).order("id")) : Promise.resolve([]);
+  const ids = projects.map((p) => p.id), pn = Object.fromEntries(projects.map((p) => [p.id, p])), inP = (t, c, f = (q) => q) => byIds(ids, (part) => f(F(t, c)().in("project_id", part)).order("id"));
   const TC = "id,title,status,due_date,assignee_id,project_id,review_by,review_kind", d0 = new Date(ts(today) - 5 * 3600e3).toISOString(), d1 = new Date(ts(today) + 19 * 3600e3).toISOString();
   const [stages, contracts, t1, t2, appr, shares, dec, bookings, people] = await Promise.all([
     inP("project_stages", "id,name,due_date,project_id", (q) => q.neq("status", "done").lt("due_date", today)), inP("project_contracts", "id,project_id,end_date", (q) => q.not("end_date", "is", null)),

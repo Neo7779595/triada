@@ -4,6 +4,7 @@
 // Правило считает база (tg_seen_task_ids); здесь — один вызов на ответственного, пачками до 5000 задач.
 // Чистая функция с подменяемым sb — её гоняет tests/probe_botseen.js.
 
+import { pool } from "../_shared/many.mjs";
 export const SEEN_CHUNK = 5000;
 
 /* tasks: [{id, assignee_id}] → Set «ответственный:задача», которые можно напоминать; ошибка базы — без напоминаний этому человеку */
@@ -16,12 +17,12 @@ export async function seenPairs(sb, tasks) {
     by.get(k).push(String(t.id));
   }
   const ok = new Set();
-  for (const [uid, ids] of by) {
+  await pool([...by], 6, async ([uid, ids]) => {
     for (let i = 0; i < ids.length; i += SEEN_CHUNK) {
       const { data, error } = await sb.rpc("tg_seen_task_ids", { p_user: uid, p_ids: ids.slice(i, i + SEEN_CHUNK) });
       if (error) { console.error("tg_seen_task_ids", error.message); continue; }
       for (const id of Array.isArray(data) ? data : []) ok.add(uid + ":" + String(id));
     }
-  }
+  });
   return ok;
 }

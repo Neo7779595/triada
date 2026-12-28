@@ -2,6 +2,7 @@
 // Контент — из контент-плана каждого проекта (planPosts, tg-cron/digest.mjs) и из публикаций, попавших в SMM-отчёт.
 // Отчёты: SMM (reports) и по таблицам (project_table_reports). Числа — готовые, как в самом отчёте: бот ничего не считает.
 // Какие проекты человек видит, решает visibleProjects — то же правило, что RLS (rls_scope_all, rls_member_projects).
+import { allRows, byIds, parts, topIds } from "../_shared/many.mjs";
 import { accessOf } from "./access.mjs";
 import { parseWhen, plusDay } from "./when.mjs";
 import { planPosts } from "../tg-cron/digest.mjs";
@@ -33,10 +34,18 @@ const ASK = /^(kontent|otchet|publik|opublik|post|vishl|vihod|viid|smm|insta|rek
 const LAT = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "c", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya" };
 const lat = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[а-я]/g, (c) => LAT[c] ?? c).replace(/y/g, "i"), words = (s, n = 4) => lat(s).split(/[^a-z0-9]+/).filter((w) => w.length >= n), COMMON = new Set(["proekt", "project", "smart", "sistem", "group", "studio", "media", "agenci", "compani"]);
 const same = (a, b) => { const n = Math.min(a.length, b.length), k = Math.max(4, n - (n > 6 ? 2 : 1)); return a === b || n >= 4 && a.slice(0, k) === b.slice(0, k) && Math.abs(a.length - b.length) <= 3; };
+/* из похожих — названный точно: «проект 12» — не «Проект 1», «Дуб и линия» — не «Дуб». Слово с цифрой — только целиком */
+function sharp(text, list, strict = false) {
+  if (list.length < 2 && !strict) return list; const q = lat(text).split(/[^a-z0-9]+/).filter(Boolean), W = new Map(list.map((p) => [p, lat(p.name).split(/[^a-z0-9]+/).filter(Boolean)]));
+  const said = list.filter((p) => W.get(p).length && W.get(p).every((w) => q.some((y) => y === w || !/\d/.test(w) && w.length > 3 && same(w, y)))), wide = said.filter((p) => !said.some((o) => o !== p && W.get(o).length > W.get(p).length && W.get(p).every((w) => W.get(o).includes(w))));
+  return wide.length ? wide : strict ? [] : list;
+}
 export function findProjects(text, projects) {
   /* сначала — названное целиком, со всеми короткими словами («DTR SYSTEM»), потом — по приметному слову */
   const q = words(text, 2).filter((w) => !ASK.test(w)), hit = (p, all) => { const w = words(p.name, all ? 2 : 4), use = all ? w : w.filter((x) => !COMMON.has(x)); return use.length && (all ? use.every((x) => q.some((y) => same(x, y))) : use.some((x) => q.some((y) => same(x, y)))); };
-  const exact = projects.filter((p) => hit(p, true)); return exact.length ? exact : projects.filter((p) => hit(p, false));
+  const exact = projects.filter((p) => hit(p, true)); const L = exact.length ? exact : projects.filter((p) => hit(p, false));
+  /* «Проект 12»: слово «проект» само по себе ни о чём не говорит, узнаём по номеру */
+  return L.length ? sharp(text, L) : sharp(text, projects.filter((p) => /\s\d+$/.test(String(p.name || ""))), true);
 }
 
 /* ——— контент. rows: [{project_id, project, posts: [...planPosts], facts: [{date, title, reach, link}]}] ——— */
@@ -127,25 +136,22 @@ export function answerReports(q, list, projects, today) {
 }
 
 /* ——— база. Проекты — только открытые человеку: право «Проекты», а при доступе «свои» — где он в команде ——— */
+const newer = (x, y) => String(y.published_at).localeCompare(String(x.published_at));
 export async function visibleProjects(sb, prof, live = true) {
   const a = accessOf(prof); if (!a.can("projects")) return [];
-  let q = sb.from("projects").select("id,name,status").eq("agency_id", prof.agency_id); if (live) q = q.eq("status", "active");
-  const { data, error } = await q.order("name").limit(1000); if (error) throw new Error("projects " + error.message);
-  if (a.projectScope === "all") return data || [];
-  const { data: m, error: e2 } = await sb.from("project_members").select("project_id").eq("member_id", prof.id); if (e2) throw new Error("members " + e2.message);
-  const mine = new Set((m || []).map((x) => x.project_id)); return (data || []).filter((p) => mine.has(p.id));
+  const q = () => { const x = sb.from("projects").select("id,name,status").eq("agency_id", prof.agency_id); return live ? x.eq("status", "active") : x; };
+  const data = await allRows(() => q().order("name").order("id")); if (a.projectScope === "all") return data;
+  const mine = new Set((await allRows(() => sb.from("project_members").select("project_id").eq("member_id", prof.id).order("project_id"))).map((x) => x.project_id)); return data.filter((p) => mine.has(p.id));
 }
 export async function loadContent(sb, projects, w) {
   const ids = projects.map((p) => p.id); if (!ids.length) return []; const nm = Object.fromEntries(projects.map((p) => [p.id, p.name]));
-  const [a, b] = await Promise.all([sb.from("content_plans").select("project_id,data").in("project_id", ids).limit(1000), sb.from("reports").select("project_id,posts:payload->posts,reels:payload->reels").in("project_id", ids).gte("published_at", w.from).order("published_at", { ascending: false }).limit(60)]);
-  if (a.error || b.error) throw new Error("content " + (a.error || b.error).message);
-  const have = new Set((a.data || []).map((x) => x.project_id)), plans = (a.data || []).concat(ids.filter((i) => !have.has(i)).map((project_id) => ({ project_id, data: null })));
-  return contentRows(plans.map((p) => ({ ...p, project: nm[p.project_id] || "Проект" })), b.data, w);
+  const [a, b] = await Promise.all([byIds(ids, (part) => sb.from("content_plans").select("project_id,data").in("project_id", part).order("project_id")), topIds(ids, (part) => sb.from("reports").select("project_id,published_at,posts:payload->posts,reels:payload->reels").in("project_id", part).gte("published_at", w.from).order("published_at", { ascending: false }).limit(60), 60 * parts(ids).length, newer)]);
+  const have = new Set(a.map((x) => x.project_id)), plans = a.concat(ids.filter((i) => !have.has(i)).map((project_id) => ({ project_id, data: null })));
+  return contentRows(plans.map((p) => ({ ...p, project: nm[p.project_id] || "Проект" })), b, w);
 }
 export async function loadReports(sb, projects) {
   const ids = projects.map((p) => p.id); if (!ids.length) return [];
-  const [a, b] = await Promise.all([sb.from("reports").select("id,project_id,title,published_at,period:payload->>period").in("project_id", ids).order("published_at", { ascending: false }).limit(200), sb.from("project_table_reports").select("id,project_id,title,published_at,b0:payload->views->0->ch->0->b").in("project_id", ids).order("published_at", { ascending: false }).limit(60)]);
-  if (a.error || b.error) throw new Error("reports " + (a.error || b.error).message);
-  return (a.data || []).map((r) => ({ ...r, src: "smm" })).concat((b.data || []).map((r) => ({ ...r, src: "tab" }))).sort((x, y) => String(y.published_at).localeCompare(String(x.published_at)));
+  const [a, b] = await Promise.all([topIds(ids, (part) => sb.from("reports").select("id,project_id,title,published_at,period:payload->>period").in("project_id", part).order("published_at", { ascending: false }).limit(200), 200 * parts(ids).length, newer), topIds(ids, (part) => sb.from("project_table_reports").select("id,project_id,title,published_at,b0:payload->views->0->ch->0->b").in("project_id", part).order("published_at", { ascending: false }).limit(60), 60 * parts(ids).length, newer)]);
+  return a.map((r) => ({ ...r, src: "smm" })).concat(b.map((r) => ({ ...r, src: "tab" }))).sort((x, y) => String(y.published_at).localeCompare(String(x.published_at)));
 }
 export async function loadReport(sb, src, id) { const { data, error } = await sb.from(src === "smm" ? "reports" : "project_table_reports").select("id,project_id,title,published_at,payload").eq("id", id).maybeSingle(); if (error) throw new Error("report " + error.message); return data ? { ...data, src } : null; }

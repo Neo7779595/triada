@@ -15,6 +15,11 @@ export function readyScreen(text, prof) {
 export const isChat = (q) => { const t = low(q).trim(); return t.length < 40 && !/\?/.test(t) && !/(задач|проект|срок|дедлайн|распис|съем|встреч|финанс|марж|команд|сотрудник|эффектив|kpi|цикл|отчет|клиент|бюджет|план|кто|что|как|где|когда|сколько|почему|зачем|покажи|скажи|расскажи|список|горит|просроч|загру|сегодня|завтра)/.test(t); };
 export const wantsCoach = (q) => /(эффектив|метрик|расти|повысить|улучшить|техник|продуктив|успевать|tpi)/.test(low(q));
 
+/* об эффективности ли вопрос: для неё считаем все задачи агентства */
+export const wantsPerf = (q) => wantsCoach(q) || /(рейтинг|лидер|лучш|хуж|скорост|качеств|выработк|надежн|производител|kpi|сделал|закрыл|результат)/.test(low(q));
+/* названное в вопросе — в начало каждого списка: при любом размере агентства оно попадёт к модели */
+export function focus(ctx, names) { const N = names.map((n) => new RegExp("(?<![\\p{L}\\p{N}])" + JSON.stringify(n).slice(1, -1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "u")), has = (x) => { const t = JSON.stringify(x); return N.some((re) => re.test(t)); }; for (const k of Object.keys(ctx)) if (Array.isArray(ctx[k]) && ctx[k].length > 1) { const a = ctx[k].filter(has); if (a.length && a.length < ctx[k].length) ctx[k] = a.concat(ctx[k].filter((x) => !has(x))); } return ctx; }
+
 /* Сколько у кого открытых задач: проекты и дела агентства, вместе с соисполнителями — как в кабинете */
 export const whoOf = (t) => [...new Set([t.assignee_id, ...(Array.isArray(t.assignees) ? t.assignees : [])].filter(Boolean).map(String))];
 export function teamLoad(tasks, people, today) {
@@ -29,16 +34,17 @@ export function teamLoad(tasks, people, today) {
 
 /* Данные для модели. Раньше JSON резали по числу знаков посреди записи, и задачи с командой туда не попадали. Теперь: сначала
    главное и то, о чём спросили; список, который не влез, — целыми записями и с пометкой, сколько показано */
-const TOPIC = [[/(задач|дел[ао]?\b|кто|кому|у кого|команд|сотрудник|загру|нагруз)/, ["открытые_задачи_команды", "команда"]], [/(срок|дедлайн|гор(ит|ят)|просроч|сегодня|завтра|недел|успе|начать)/, ["дедлайны_задач", "дедлайны_этапов", "мои_события"]],
-  [/(проект|клиент|этап|договор|контракт|риск)/, ["проекты", "дедлайны_этапов", "циклы"]], [/(эффектив|метрик|tpi|скорост|качеств|выработк|надежн|расти|лучш)/, ["моя_эффективность", "эффективность_сотрудников", "моя_активность", "лидерборд"]],
+const TOPIC = [[/(задач|(?<![а-я])(?:дел[оа]?|кто|кому|кого)(?![а-я])|команд|сотрудник|загру|нагруз)/, ["загрузка_команды", "открытые_задачи_команды", "команда"]], [/(срок|дедлайн|гор(ит|ят)|просроч|сегодня|завтра|недел|успе|начать)/, ["дедлайны_задач", "дедлайны_этапов", "мои_события"]],
+  [/(проект|клиент|этап|договор|контракт|риск)/, ["проекты", "все_проекты", "дедлайны_этапов", "циклы"]], [/(эффектив|метрик|tpi|скорост|качеств|выработк|надежн|расти|лучш)/, ["моя_эффективность", "эффективность_сотрудников", "моя_активность", "лидерборд"]],
   [/(распис|съем|встреч|созвон|брон)/, ["мои_события", "расписание_агентства", "занятость"]], [/(час|врем|делал|закры|сделал)/, ["моя_активность"]], [/(инструмент|сервис|ссылк)/, ["инструменты"]], [/(материал|база знаний|инструкц)/, ["база_знаний"]], [/kpi/, ["kpi_периоды", "kpi_алерты"]]];
-const FIRST = ["сотрудник", "должность", "роли", "сейчас", "доступные_модули", "мои_задачи_итог", "загрузка_команды", "мои_задачи"];
+const FIRST = ["сотрудник", "должность", "роли", "сейчас", "доступные_модули", "мои_задачи_итог", "загрузка_итог", "проекты_итог", "загрузка_команды", "мои_задачи"];
 export function pickData(ctx, question, cap) {
-  const t = low(question), keys = [...new Set([...FIRST, ...TOPIC.filter(([re]) => re.test(t)).flatMap(([, k]) => k), ...Object.keys(ctx)])].filter((k) => ctx[k] !== undefined && ctx[k] !== null), out = {}, miss = []; let left = cap;
-  for (const k of keys) { const v = ctx[k], n = JSON.stringify(v).length + k.length + 6;
-    if (n <= left) { out[k] = v; left -= n; continue; }
-    if (Array.isArray(v)) { const part = []; let room = left - k.length * 2 - 40; for (const x of v) { const m = JSON.stringify(x).length + 1; if (m > room) break; part.push(x); room -= m; }
-      if (part.length) { out[k] = part; out[k + "_показано"] = part.length + " из " + v.length; left = room; continue; } }
+  const t = low(question), about = TOPIC.filter(([re]) => re.test(t)).flatMap(([, k]) => k), keys = [...new Set([...FIRST, ...about, ...Object.keys(ctx)])].filter((k) => ctx[k] !== undefined && ctx[k] !== null), out = {}, miss = []; let left = cap;
+  /* один длинный список не вытесняет остальные: тому, о чём спросили, — до трети места, прочему — до восьмой */
+  for (const k of keys) { const v = ctx[k], n = JSON.stringify(v).length + k.length + 6, third = Math.max(600, Math.floor(cap / (about.includes(k) || k === "мои_задачи" || !about.length ? 3 : 8)));
+    if (n <= left && (n <= third || !Array.isArray(v))) { out[k] = v; left -= n; continue; }
+    if (Array.isArray(v)) { const part = []; let room = Math.min(left, third) - k.length * 2 - 40; const was = room; for (const x of v) { const m = JSON.stringify(x).length + 1; if (m > room) break; part.push(x); room -= m; }
+      if (part.length) { out[k] = part; out[k + "_показано"] = part.length + " из " + v.length; left -= was - room + k.length * 2 + 40; continue; } }
     miss.push(k); }
   if (miss.length) out["не_поместилось"] = miss; return JSON.stringify(out);
 }

@@ -59,9 +59,9 @@ const F = path.join(__dirname, '..', 'supabase', 'functions');
   ok('tg-cron: напоминание о задаче — только видимой ответственному; базу спрашиваем только о тех, кому есть что напомнить; дело агентства ведёт в Планёрку',
     /const seen = await seenPairs\(sb, due\)/.test(cron) && /dueMilestones\(t\.due_date, t\.due_time, nowTk, todayStr, hour\)\.length > 0/.test(cron)
     && /if \(!t\.assignee_id \|\| !seen\.has\(String\(t\.assignee_id\) \+ ":" \+ String\(t\.id\)\)\) continue;/.test(cron)
-    && /const link = projectId \? APP_URL \+ "\/\?p=" \+ projectId : PLANNER_URL;/.test(cron));
+    && /link: x\.projectId \? APP_URL \+ "\/\?p=" \+ x\.projectId : PLANNER_URL,/.test(cron));
   ok('tg-cron: уволенным не напоминаем; задачи — постранично, не только первая тысяча; секрет — за постоянное время',
-    /\.in\("id", \[\.\.\.profSet\]\)\.is\("archived_at", null\)/.test(cron) && /\.range\(from, from \+ 999\)/.test(cron)
+    /byIds\(\[\.\.\.profSet\], \(part\) => sb\.from\("profiles"\)\.select\("id,tg_user_id"\)\.in\("id", part\)\.is\("archived_at", null\)/.test(cron) && /\.range\(from, from \+ 999\)/.test(cron)
     && /await sameSecret\(req\.headers\.get\("x-cron-secret"\) \|\| "", CRON_SECRET\)/.test(cron));
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
