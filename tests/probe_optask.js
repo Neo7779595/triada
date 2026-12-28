@@ -174,7 +174,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('правка — уходит только изменённое: название', c.length === 1 && JSON.stringify(c[0][2]) === JSON.stringify({ title: 'Сверить акт с банком (октябрь)' }), c);
   await page.click('.op-card[data-tid="t2"]'); await page.selectOption('#op-tw-col', 'c4'); w = await tw();
   ok('выбрали «На проверке» — появился выбор проверяющего', w && w.rv, w);
-  await page.selectOption('#op-tw-rv', 'u3'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
+  await page.click('#op-tw-rv'); await page.click('#op-tw .op-tw-pick [data-k="rv-u3"]'); await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
   c = await calls('updAgency');
   /* время дела агентства с этапа 4 считает база (project_tasks_time, tests/db/test_task_planner_ops_time.sql): кабинет шлёт только «остановить» */
   ok('на проверку: колонка «На проверке», проверяет Стажёр, рабочий таймер остановлен; время и старт утверждения кабинет не шлёт — их ставит база', c.length === 1 && ((p) => p.board_column_id === 'c4' && p.review_by === 'u3' && p.review_kind === 'pm'
@@ -294,7 +294,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('ничего не меняли — ничего не ушло', !(await calls('updAgency')).length, await calls('updAgency'));
 
   await page.evaluate(() => { window.__tgOff = ['u2']; });
-  await page.click('.op-card[data-tid="t5"]'); await page.selectOption('#op-tw-col', 'c4'); await page.selectOption('#op-tw-rv', 'u2');
+  await page.click('.op-card[data-tid="t5"]'); await page.selectOption('#op-tw-col', 'c4'); await page.click('#op-tw-rv'); await page.click('#op-tw .op-tw-pick [data-k="rv-u2"]');
   await reset(); await page.click('#op-tw .op-tw-ok'); await page.waitForTimeout(150);
   ok('у проверяющего нет Telegram — одна подсказка: отправлено и почему не пришло', JSON.stringify(await toasts())
     === '["Отправлено на проверку · Мираншах — Telegram не подключён, задача видна в платформе"]', await toasts());
@@ -349,13 +349,14 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('«Сообщить в Telegram» — переключатель: щелчок меняет состояние', tg0 === 'true' && (await page.getAttribute('#op-tw-tg', 'aria-checked')) === 'false' && (await page.evaluate(() => OP.tw.tg)) === false);
   await page.click('#op-tw .op-tw-more'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Мираншах")'); await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Стажёр")');
   e = await page.evaluate(() => { const c = Array.from(document.querySelectorAll('#op-tw .op-tw-chip')); return { who: c.map(x => x.title), open: !!document.querySelector('#op-tw .op-tw-pick'),
-    over: c.length > 1 && c[1].getBoundingClientRect().left < c[0].getBoundingClientRect().right, more: !!document.querySelector('#op-tw .op-tw-more'), names: document.querySelector('#op-tw .op-tw-who').textContent.replace(/\s+/g, '') }; });
-  ok('ответственные: двоих добавили подряд — список не закрывался; аватарки внахлёст, без имён рядом; добавлять больше некого — «+» нет', e.who.join('|') === 'Нур-Ислам|Мираншах|Стажёр' && e.open && e.over && e.names === 'НИМИСТ' && !e.more, e);   /* добавлены все трое — «+» не нужен, список открывает сама стопка */
+    row: new Set(c.map(x => x.offsetTop)).size === 1 && c[1].offsetLeft >= c[0].offsetLeft + c[0].offsetWidth, more: !!document.querySelector('#op-tw .op-tw-more'), names: c.map(x => x.querySelector('.op-tw-pn').textContent).join('|'), n: document.querySelector('#op-tw [data-k="who-stack"]').textContent }; });
+  ok('исполнители: двоих добавили подряд — список не закрывался; карточки с именами в одну строку, на подписи — сколько их; добавлять больше некого — «+» нет', e.who.join('|') === 'Нур-Ислам|Мираншах|Стажёр' && e.names === e.who.join('|') && e.open && e.row && e.n === 'Исполнители3' && !e.more, e);   /* добавлены все трое — «+» не нужен, список открывает сама стопка */
   await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('#op-tw .op-tw-chip')).flatMap(c => c.getAnimations()).map(a => a.finished)));   /* только что добавленная ещё появляется */
-  const chip = await page.evaluate(() => Array.from(document.querySelectorAll('#op-tw .op-tw-chip')).map(c => { const z = getComputedStyle(c), r = c.getBoundingClientRect();
-    return Math.round(r.width) + 'x' + Math.round(r.height) + '/' + z.backgroundColor + '/' + z.paddingRight; }).join(' '));
-  ok('у аватарки ответственного нет серой подложки: фишка ровно 30×30, без фона и отступов',
-    chip === '30x30/rgba(0, 0, 0, 0)/0px 30x30/rgba(0, 0, 0, 0)/0px 30x30/rgba(0, 0, 0, 0)/0px', chip);
+  const chip = await page.evaluate(async () => { const box = document.querySelector('.op-tw-ppl'), l = document.querySelector('.op-tw-who'), w = OP.tw, h0 = box.offsetHeight, was = w.who.slice(), team = OP.team.slice(); const c0 = l.clientWidth; w.who = [was[0]]; opTwPaint(); const x0 = document.querySelectorAll('.op-tw-cx').length;
+    for (let i = 0; i < 9; i++) OP.team.push({ id: 'z' + i, full_name: 'Сотрудник ' + i, role: 'member' }); w.who = OP.team.slice(0, 9).map(p => String(p.id)); opTwPaint(); const L = document.querySelector('.op-tw-who'), o = { h: box.offsetHeight === h0 && L.clientWidth === c0, over: L.scrollWidth > L.clientWidth, edge: L.classList.contains('r') && !L.classList.contains('l'), n: document.querySelector('[data-k="who-stack"] b').textContent, x0 };
+    L.dispatchEvent(new WheelEvent('wheel', { deltaY: 200, bubbles: true, cancelable: true })); o.sc = L.scrollLeft === 200; opTwPaint(); o.keep = document.querySelector('.op-tw-who').scrollLeft === 200; document.querySelector('.op-tw-cx[data-k="cx-z2"]').click(); o.cut = OP.tw.who.length === 8 && !OP.tw.who.includes('z2');
+    const more = document.querySelector('.op-tw-more').getBoundingClientRect(), b = box.getBoundingClientRect(); o.plus = more.right <= b.right && more.bottom <= L.getBoundingClientRect().top + 1; OP.team = team; w.who = was; opTwPaint(); return o; });
+  ok('девять исполнителей: блок той же высоты, что с тремя, карточки листаются вбок (и колесом), место переживает перерисовку, «+» на виду, крестик убирает; у единственного крестика нет', chip.h && chip.over && chip.edge && chip.n === '9' && chip.x0 === 0 && chip.sc && chip.keep && chip.cut && chip.plus, chip);
   await page.click('#op-tw .op-tw-pick .op-qp-o:has-text("Нур-Ислам")');
   ok('снять галочку в списке — убрать из ответственных; фокус остаётся в списке', (await page.evaluate(() => OP.tw.who.join())) === 'u2,u3'
     && await page.evaluate(() => !!document.activeElement.closest('#op-tw .op-tw-pick')));

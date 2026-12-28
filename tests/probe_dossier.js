@@ -259,7 +259,7 @@ const setup = () => {
     });
     return out;
   });
-  ok('по вертикали скроллится только тело окна', scrollers.filter(s => s !== 'dsr-body').length === 0, scrollers);
+  ok('по вертикали листается только текст (данные проекта справа — сами по себе), окно и шапка стоят', scrollers.filter(s => s !== 'dsr-doc-host' && s !== 'dsr-side').length === 0, scrollers);
 
   /* ——— M. адаптив ——— */
   console.log('\n[M] раскладка на разных экранах');

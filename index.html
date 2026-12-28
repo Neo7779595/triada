@@ -2586,6 +2586,8 @@ html.fx-lite .ag-ro-overlay{background:color-mix(in oklab, var(--bg) 96%, transp
 #ov-pd2 .dsr-wrap{padding:0;flex:1 0 auto;display:flex}
 #ov-pd2 .dsr-sheet{width:100%;flex:1;display:grid;grid-template-columns:minmax(0,1fr) 296px;color:var(--txt)}
 #ov-pd2 .dsr-sh-h{display:none}
+/* широкий экран: текст слева и данные проекта справа листаются каждый сам, панель инструментов стоит */
+@media screen and (min-width:901px){ #ov-pd2 .dsr-body{overflow:hidden} #ov-pd2 .dsr-wrap{flex:1 1 auto;min-height:0} #ov-pd2 .dsr-sheet{min-height:0;grid-template-rows:minmax(0,1fr)} #ov-pd2 .modal.dsr :is(#dsr-doc-host,.dsr-side){min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent} }
 #ov-pd2 .dsr-side{display:flex;flex-direction:column;gap:18px;padding:26px 24px 24px;border-left:1px solid var(--line)}
 #ov-pd2 .dsr-sh-m{margin:0;display:flex;flex-direction:column;gap:18px}
 #ov-pd2 .dsr-sh-m dt{font-size:13px;color:var(--txt-3)} #ov-pd2 .dsr-sh-m dd{margin:3px 0 0;font-size:15.5px;font-weight:600;line-height:1.35;color:var(--txt);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -3305,7 +3307,10 @@ button.sched-att{font-family:var(--font);font-size:12.5px;cursor:pointer}
 .bkf .sched-form-b{display:block;max-height:calc(100vh - 250px);max-height:calc(100dvh - 250px);container:bkf/inline-size}
 .bkf-g{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .bkf-a,.bkf-b{display:flex;flex-direction:column;gap:16px;min-width:0}
-@container bkf (min-width:700px){.bkf-g{grid-template-columns:minmax(0,1fr) minmax(0,400px);grid-template-rows:auto 1fr;gap:16px 24px}.bkf-w{grid-column:2;grid-row:1 / 3;align-self:start}.bkf-a,.bkf-b{grid-column:1}}
+.bkf-l,.bkf-r{display:contents} .bkf-w{order:1} .bkf-b{order:2}   /* телефон: название и тип, время, остальное — одной лентой */
+/* широко: левая и правая часть листаются каждая сама, соседняя стоит */
+@container bkf (min-width:700px){.bkf-g{grid-template-columns:minmax(0,1fr) minmax(0,400px);grid-template-rows:minmax(0,1fr);gap:0 14px;max-height:calc(100vh - 254px);max-height:calc(100dvh - 254px)}
+  .bkf-l{display:flex;flex-direction:column;gap:16px;padding:2px 10px 6px 3px;margin-left:-3px} .bkf-l>*{flex:none} .bkf-r{display:block;padding-bottom:6px} .bkf-l,.bkf-r{min-height:0;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}}
 .bkf .fld label,.bkf-t>label{margin:0;cursor:text;font-size:12.5px;font-weight:550;letter-spacing:0;text-transform:none;color:var(--txt-2)}
 .bkf :is(.sch-inp,.ddx-btn,.sch-msearch,.sch-linkwrap,.sch-attbtn,.sch-filebtn,.sch-mapbtn){min-height:46px;border-radius:13px;font-size:14.5px}
 .bkf textarea.sch-inp{min-height:76px;padding-top:12px}
@@ -3408,85 +3413,27 @@ body.ag-cl #ov-pd2 .bkf .bkf-tp{background:#17203a}
 /* ═══════ Расписание / Команда — редизайн ═══════ */
 .sch-av.sch-av-sq{border-radius:24%}
 .sav{display:flex;flex-direction:column;gap:14px}
-/* Hero */
-.sav-header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding:22px 26px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 5%,var(--bg-1)),var(--bg-1) 55%,color-mix(in srgb,var(--bg-1) 92%,#000 6%));border:1px solid var(--line);border-radius:16px;flex-wrap:wrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 8px 24px -18px rgb(var(--sh-rgb) / calc(.5 * var(--sh-k)))}
-.sav-header-title{font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--txt);line-height:1.15}
-.sav-header-sub{font-family:var(--mono);font-size:11.5px;color:var(--txt-3);text-transform:uppercase;letter-spacing:.09em;margin-top:8px;font-weight:600}
-.sav-header-stats{display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap}
-.sav-stat{display:flex;flex-direction:column;gap:5px;padding-left:14px;position:relative;min-width:70px}
-.sav-stat::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;background:var(--txt-3);opacity:.3;border-radius:2px}
-.sav-stat.free b{color:var(--pos)} .sav-stat.free::before{background:var(--pos);opacity:.7}
-.sav-stat.busy b{color:var(--warn)} .sav-stat.busy::before{background:var(--warn);opacity:.7}
-.sav-stat.book b{color:var(--accent)} .sav-stat.book::before{background:var(--accent);opacity:.7}
-.sav-stat b{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.045em;line-height:1;color:var(--txt)}
-.sav-stat span{font-family:var(--mono);font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
-/* Легенда */
-.sav-legend{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:0 4px}
-.sav-lg{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;color:var(--txt-2);letter-spacing:.02em;background:var(--bg-1);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-weight:600}
-.sav-lg i{width:11px;height:11px;flex:none;border-radius:3px;background:var(--txt-3);position:relative}
-.sav-lg.work i{background:rgb(var(--accent-rgb) / .08);box-shadow:inset 0 0 0 1px rgb(var(--accent-rgb) / .35)}
-.sav-lg.now{color:var(--accent);border-color:var(--accent-line);background:var(--accent-dim)}
-.sav-lg.now i{background:var(--accent);width:2.5px;height:11px;border-radius:2px}
-.sav-lg.book i{background:color-mix(in srgb,var(--violet) 30%,transparent);border-left:2px solid var(--violet);border-radius:3px}
-.sav-lg.dl{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
-.sav-lg.dl i{background:var(--warn);border-radius:50%;width:8px;height:8px}
-.sav-hint{margin-left:auto;color:var(--txt-3);font-size:11px;font-family:var(--mono);letter-spacing:.02em;opacity:.85}
-/* Ось */
-.sav-tbl-head{display:grid;grid-template-columns:290px 1fr;align-items:center;padding:14px 14px 12px 4px;border-bottom:1px solid var(--line);margin-top:2px}
-.sav-tbl-name{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--txt-3);padding-left:8px;font-weight:700}
-.sav-tbl-axis{position:relative;height:20px}
-.sav-axis-h{position:absolute;top:0;transform:translateX(-50%);font-family:var(--mono);font-size:10.5px;color:var(--txt-3);font-weight:700;letter-spacing:.03em}
-.sav-axis-tick{position:absolute;bottom:0;top:15px;width:1px;background:var(--line-2);opacity:.55;transform:translateX(-50%)}
-/* Строки */
-.sav-tbl-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-.sav-row{display:grid;grid-template-columns:290px 1fr;align-items:center;background:var(--bg-1);border:1px solid var(--line);border-radius:12px;padding:11px 14px 11px 14px;transition:background .22s cubic-bezier(.4,.9,.4,1),border-color .22s cubic-bezier(.4,.9,.4,1),transform .16s;position:relative;overflow:hidden}
-.sav-row::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--txt-3);opacity:.3;transition:opacity .18s}
-.sav-row.busy::before{background:var(--warn);opacity:.75}
-.sav-row.free::before{background:var(--pos);opacity:.55}
-.sav-row:hover{border-color:var(--line-2);background:color-mix(in srgb,var(--bg-1) 88%,#fff 4%);transform:translateY(-1px)}
-.sav-row:hover::before{opacity:1}
-.sav-cell-name{display:flex;align-items:center;gap:12px;min-width:0;padding-right:12px}
-.sav-p-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.sav-p-name{font-size:14px;color:var(--txt);font-weight:700;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
-.sav-p-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.sav-p-status{font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:700;padding:2.5px 7px;border-radius:5px;white-space:nowrap;line-height:1.1}
-.sav-p-status.free{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pos) 22%,transparent)}
-.sav-p-status.busy{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 22%,transparent)}
-.sav-p-hrs{font-family:var(--mono);font-size:10.5px;color:var(--txt-3);letter-spacing:.02em;font-weight:700;padding:2px 6px;background:var(--bg-2);border-radius:5px;line-height:1.1;white-space:nowrap}
-.sav-p-dl{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-size:10.5px;color:var(--warn);font-weight:700;padding:2px 6px;background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:5px;line-height:1.1;white-space:nowrap}
-.sav-p-dl svg{width:10px;height:10px}
-.sav-p-util{margin-top:4px;height:4px;border-radius:2px;background:var(--bg-3);overflow:hidden;position:relative}
-.sav-p-util-fill{display:block;height:100%;border-radius:2px;transition:width .4s cubic-bezier(.4,.9,.4,1);box-shadow:0 0 8px -1px currentColor}
-.sav-p-util-fill.low{background:var(--txt-3);color:transparent;opacity:.5}
-.sav-p-util-fill.mid{background:var(--accent);color:var(--accent)}
-.sav-p-util-fill.high{background:var(--warn);color:var(--warn)}
-.sav-p-util-fill.over{background:var(--neg);color:var(--neg)}
-/* Трек */
-.sav-cell-track{position:relative;height:54px;border-radius:10px;background:rgb(var(--fg-rgb) / calc(.018 * var(--fg-k)));cursor:pointer;overflow:hidden;border:1px solid var(--line-2);transition:border-color .18s cubic-bezier(.4,.9,.4,1)}
-.sav-row:hover .sav-cell-track{border-color:color-mix(in srgb,var(--accent) 22%,var(--line-2))}
-.sav-track-grid{position:absolute;inset:0;background-image:repeating-linear-gradient(90deg,rgb(var(--fg-rgb) / calc(.045 * var(--fg-k))) 0 1px,transparent 1px calc(100%/16));pointer-events:none}
-.sav-track-work{position:absolute;top:0;bottom:0;background:linear-gradient(180deg,rgb(var(--accent-rgb) / .055),rgb(var(--accent-rgb) / .02));border-left:1px dashed rgb(var(--accent-rgb) / .24);border-right:1px dashed rgb(var(--accent-rgb) / .24);z-index:0;pointer-events:none}
-/* Линия «сейчас» была размытым столбом света на пол-ленты. Ровные две
-   точки цвета читаются не хуже, а лента остаётся лентой. */
+/* Загруженность команды: одна сетка часов на всех, люди — строками, брони — капсулами. Кто свободен и когда, сказано словами у имени */
+.sav-top{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;padding:4px 4px 2px} .sav-top b{font-size:24px;font-weight:700;letter-spacing:-.02em;color:var(--txt)} .sav-top span{font-size:14px;color:var(--txt-2)} .sav-top .r{margin-left:auto}
+.sav-board{position:relative;padding:14px 18px 10px;border-radius:20px;background:var(--bg-1);border:1px solid var(--line)}
+.sav-tbl-head,.sav-row{display:grid;grid-template-columns:290px minmax(0,1fr);align-items:center;column-gap:18px}
+.sav-tbl-axis{position:relative;grid-column:2;height:30px} .sav-axis-h{position:absolute;top:4px;transform:translateX(-50%);font-size:12.5px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--txt-3)} .sav-axis-h.w{color:var(--txt);font-weight:600} .sav-axis-h:first-child{transform:none} .sav-axis-h.e{transform:translateX(-100%)}
+.sav-axis-now{position:absolute;top:1px;z-index:6;transform:translateX(-50%);padding:3px 8px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap} .sav-axis-now.edge-left{transform:none;left:0!important} .sav-axis-now.edge-right{transform:translateX(-100%)}
+.sav-row{position:relative;min-height:68px;border-top:1px solid var(--line)}
+.sav-cell-name{display:flex;align-items:center;gap:12px;min-width:0} .sav-p-info{flex:1;min-width:0} .sav-p-name{font-size:15px;font-weight:650;line-height:1.25;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sav-p-status{display:block;margin-top:2px;font-size:13px;line-height:1.35;color:var(--txt-2)} .sav-p-status.free{color:var(--pos)} .sav-p-status.full{color:var(--neg)} .sav-p-dl{color:var(--warn);white-space:nowrap} .sav-g{white-space:nowrap;font-variant-numeric:tabular-nums}
+.sav-add{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:11px;background:rgb(var(--fg-rgb) / calc(.07 * var(--fg-k)));color:var(--txt-2);cursor:pointer} .sav-add svg{width:16px;height:16px} .sav-add:hover,.sav-add:focus-visible{background:var(--accent-dim);color:var(--accent);outline:none}
+.sav-cell-track{position:relative;align-self:stretch;cursor:pointer;overflow:hidden} .sav-track-grid{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(90deg,rgb(var(--fg-rgb) / calc(.09 * var(--fg-k))) 1px,transparent 1px);background-size:12.5% 100%}
+.sav-track-work{position:absolute;inset-block:0;background:rgb(var(--fg-rgb) / calc(.045 * var(--fg-k)));pointer-events:none}
 .sav-track-now{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:5;pointer-events:none}
-/* «Сейчас» — единая метка на оси часов сверху */
-.sav-axis-now{position:absolute;top:-3px;transform:translateX(-50%);font-family:var(--mono);font-size:9.5px;font-weight:800;color:var(--accent-ink);background:var(--accent);padding:3px 7px;border-radius:5px;white-space:nowrap;letter-spacing:.04em;z-index:6}
-.sav-axis-now::after{content:"";position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:4px solid var(--accent)}
-.sav-axis-now.edge-left{transform:translateX(0);left:0!important}
-.sav-axis-now.edge-right{transform:translateX(-100%)}
-.sav-axis-now.edge-left::after,.sav-axis-now.edge-right::after{display:none}
-/* Бронь на ленте команды — та же карточка, что в неделе, только плоская:
-   нейтральная поверхность, кант вида работ слева, никакой заливки. */
-.sav-blk{position:absolute;top:5px;bottom:5px;border:1px solid var(--line);border-left:2px solid var(--cc);border-radius:7px;background:var(--bg-2);color:var(--txt);padding:3px 8px;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px;transition:background .16s var(--ease),border-color .16s var(--ease);z-index:3;text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
-.sav-blk:hover{background:var(--bg-3);border-color:var(--line-2);border-left-color:var(--cc)}
-.sav-blk-tm{font-family:var(--mono);font-size:9px;font-weight:700;color:var(--txt-3);letter-spacing:.03em;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.sav-blk-tt{font-size:10.5px;font-weight:500;color:var(--txt);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.005em}
-.sav-blk.allday{justify-content:center;font-size:10.5px;color:var(--txt-2);flex-direction:row;align-items:center;padding:0 10px}
-.sav-blk.allday .sav-blk-tt{color:var(--txt-2);font-weight:600}
-.sav-track-dl{position:absolute;top:50%;transform:translate(-50%,-50%);width:14px;height:14px;background:none;color:var(--warn);z-index:2;display:flex;align-items:center;justify-content:center}
-.sav-track-dl svg{width:9px;height:9px;fill:var(--warn)}
-@media(max-width:840px){.sav-tbl-head,.sav-row{grid-template-columns:200px 1fr}.sav-header-stats{gap:16px}.sav-stat b{font-size:22px}}
-@media(max-width:640px){.sav-tbl-head,.sav-row{grid-template-columns:140px 1fr}.sav-p-hrs,.sav-p-dl{display:none}}
+.sav-gh{position:absolute;top:10px;bottom:10px;z-index:1;display:none;align-items:center;justify-content:center;gap:5px;border-radius:12px;background:var(--accent-dim);color:var(--accent);font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none} @media(hover:hover){.sav-cell-track:hover .sav-gh.on{display:flex}}
+/* бронь — та же карточка, что в неделе: нейтральная поверхность, кант вида работ слева */
+.sav-blk{position:absolute;top:10px;bottom:10px;z-index:2;border:1px solid var(--line);border-left:3px solid var(--cc);border-radius:12px;background:var(--bg-2);color:var(--txt);padding:4px 10px;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px;text-align:left;font-family:var(--font)}
+.sav-blk:hover{background:var(--bg-3)} .sav-blk:focus-visible{outline:2px solid var(--accent);outline-offset:-2px} .sav-blk-tt{font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .sav-blk-tm{font-size:12px;color:var(--txt-2);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.sav-track-dl{position:absolute;top:50%;z-index:3;width:12px;height:12px;border-radius:4px;transform:translate(-50%,-50%) rotate(45deg);background:var(--warn)}
+body.ag-cl .sav-board{border-color:transparent;background:rgb(8 13 26 / .5)} body.ag-cl .sav-blk{border-color:transparent;border-left-color:var(--cc);background:color-mix(in srgb,var(--cc) 26%,#141c2f)} body.ag-cl .sav-blk:hover{background:color-mix(in srgb,var(--cc) 38%,#141c2f)}
+@media(max-width:980px){.sav-tbl-head,.sav-row{grid-template-columns:220px minmax(0,1fr)}}
+@media(max-width:720px){.sav-board{padding:10px 12px}.sav-tbl-head,.sav-row{grid-template-columns:minmax(0,1fr)}.sav-tbl-axis{grid-column:1}.sav-row{padding:12px 0 10px;gap:8px}.sav-cell-track{height:54px;border-radius:12px}.sav-blk,.sav-gh{top:4px;bottom:4px}.sav-add{width:44px;height:44px}.sav-axis-h:nth-child(even){display:none}.sav-top .r{margin-left:0}}
 
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;position:relative;z-index:20}
 .dl-range{display:flex;align-items:center;gap:8px;flex:none}
@@ -7930,18 +7877,25 @@ html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!
 #pd-body.pd-stg .pd-inner{height:100%;min-height:320px}
 .stg{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(340px,1fr);gap:16px;height:100%;min-height:0}
 .stg-box{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg-1);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.stg-h{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:12px 12px 12px 20px;border-bottom:1px solid var(--line)}
+.stg-h{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding:18px 18px 10px 22px}
 .stg-pct{font-size:var(--fs-8);font-weight:700;line-height:1;letter-spacing:-.02em;color:var(--txt);margin-right:8px;font-variant-numeric:tabular-nums}
 .stg-pct i{font-style:normal;font-size:.6em;color:var(--accent);margin-left:2px}
-.stg-n{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border-radius:10px;background:var(--bg-2);color:var(--txt-2);font-size:var(--fs-3);white-space:nowrap}
+.stg-n{display:inline-flex;align-items:baseline;gap:6px;color:var(--txt-2);font-size:var(--fs-3);white-space:nowrap}
+/* путь проекта: отрезок — этап по порядку; нажали — он открыт справа */
+.stg-way{flex:1 1 100%;display:flex;gap:4px;align-items:center;height:26px;margin-top:2px}
+.stg-way i{flex:1 1 0;min-width:3px;height:26px;display:flex;align-items:center;cursor:pointer} .stg-way i::before{content:"";width:100%;height:7px;border-radius:4px;background:rgb(var(--fg-rgb) / calc(.16 * var(--fg-k)));transition:height .15s var(--ease)}
+.stg-way i.done::before{background:var(--pos)} .stg-way i.active::before{background:var(--accent)} .stg-way i.late:not(.done)::before{background:var(--neg)} .stg-way i.active::before{animation:stgPulse 2.2s ease-in-out infinite} @keyframes stgPulse{50%{opacity:.45}} @media(prefers-reduced-motion:reduce){.stg-way i.active::before{animation:none}} .stg-way i:hover::before,.stg-way i.cur::before{height:15px;border-radius:5px}
 .stg-n b{color:var(--txt);font-size:var(--fs-4);font-variant-numeric:tabular-nums}
 .stg-n.done b{color:var(--pos)}.stg-n.active b{color:var(--accent)}
 .stg-acts{display:flex;gap:8px;margin-left:auto}
 .stg-acts .pd-cyc-btn,.stg-acts .btn-add{min-height:40px}
-.pd-stages{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px}
-.pd-st{position:relative;flex:none;display:flex;align-items:center;gap:12px;min-height:60px;box-sizing:border-box;padding:8px 16px 8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg-2);transition:border-color .15s var(--ease),background .15s var(--ease)}
-.pd-st:hover{border-color:var(--line-2)}
-.pd-st.sel{border-color:var(--accent-line);background:var(--accent-dim)}
+.pd-stages{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 10px 14px;display:flex;flex-direction:column;gap:8px}
+.pd-st{position:relative;flex:none;display:flex;align-items:center;gap:12px;min-height:58px;box-sizing:border-box;padding:8px 14px 8px 12px;border-radius:14px;transition:background .15s var(--ease)}
+.pd-st:hover{background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))}
+.pd-stages>.pd-st.sel{border:0;background:rgb(var(--fg-rgb) / calc(.1 * var(--fg-k)));box-shadow:none}
+/* этапы связаны линией: пройденная часть пути — зелёная */
+.pd-st::before,.pd-st::after{content:"";position:absolute;left:25px;width:2px;background:rgb(var(--fg-rgb) / calc(.18 * var(--fg-k)));pointer-events:none} .pd-st::before{top:-4px;bottom:calc(50% + 17px)} .pd-st::after{top:calc(50% + 17px);bottom:-4px}
+.pd-st:first-child::before,.pd-st:last-child::after,.pd-stages.reordering .pd-st::before,.pd-stages.reordering .pd-st::after{display:none} .pd-st.done::after,.pd-st.done+.pd-st::before{background:var(--pos)}
 /* нажимается весь блок: кнопка-название растянута на него, ручка и ссылка лежат выше */
 .pd-st-nm{flex:1 1 auto;min-width:0;background:none;border:0;padding:0;color:var(--txt);font-family:var(--font);font-size:var(--fs-5);font-weight:600;line-height:1.3;text-align:left;cursor:pointer;overflow-wrap:anywhere}
 .pd-st-nm::after{content:"";position:absolute;inset:0;border-radius:12px}
@@ -7949,28 +7903,29 @@ html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!
 .pd-st .pd-st-nm,.pd-st .pd-st-nm:active{transform:none!important;filter:none!important}
 .pd-st-nm:focus-visible{outline:none}.pd-st-nm:focus-visible::after{outline:2px solid var(--accent);outline-offset:-2px}
 .pd-st>.pd-grip,.pd-st>.stg-mat{position:relative;z-index:1}
-.stg-tn{flex:0 0 auto;min-width:56px;box-sizing:border-box;padding:5px 8px;border-radius:8px;background:var(--bg-3);color:var(--txt);font-size:var(--fs-3);font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+.stg-tn{flex:0 0 auto;min-width:44px;color:var(--txt-2);font-size:var(--fs-3);font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .stg-who{flex:0 0 26px;height:26px;display:flex}.stg-who .sel-av{width:26px;height:26px;border-radius:8px;font-size:11px;margin:0;color:var(--accent)!important}
 .stg-mat{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:9px;color:var(--accent);background:var(--accent-dim)}.stg-mat svg{width:15px;height:15px}
-.pd-st>.pd-st-date{flex:0 0 112px}.pd-st>.pd-st-status{flex:0 0 78px}
+.pd-st>.pd-st-date{flex:0 0 150px;text-align:right} .stg-rel{display:block;margin-top:1px;font-size:var(--fs-2);font-weight:500;color:var(--txt-3)} :is(.stg-late,.stg-soon)>.stg-rel{color:inherit}
+html[data-theme="light"] .stg-pill{background:var(--bg-1)} .stg-pill{flex:none;padding:4px 10px;border-radius:9px;background:var(--accent-dim);color:var(--accent);font-size:var(--fs-2);font-weight:600} .pd-st>.pd-st-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}   /* слово — для программ чтения: статус виден по кружку и подписи */
 .stg-late{color:var(--neg)!important}.stg-soon{color:var(--warn)!important}
 /* выбранный этап */
 .stg .pd-st-time,.stg .pd-tmr{font-family:inherit;font-variant-numeric:tabular-nums}
 .stg-pt .pd-edit{min-height:38px;padding:0 14px;border-radius:10px;font-size:var(--fs-3);font-weight:600;letter-spacing:0;text-transform:none;color:var(--txt)}
-.stg-ph{flex:none;padding:20px 20px 16px;display:flex;flex-direction:column;gap:16px;border-bottom:1px solid var(--line)}
+.stg-ph{flex:none;padding:22px 22px 4px;display:flex;flex-direction:column;gap:10px}
 .stg-pt{display:flex;align-items:flex-start;gap:12px}.stg-pt>div{flex:1;min-width:0}
-.stg-pt h3{margin:5px 0 0;font-size:var(--fs-7);font-weight:700;line-height:1.2;color:var(--txt);overflow-wrap:anywhere}
-.stg-kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.stg-kv>div{min-width:0;display:flex;flex-direction:column;gap:5px;padding:12px;border-radius:12px;background:var(--bg-2)}
-.stg-kv b{font-size:var(--fs-5);font-weight:700;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.stg-kv span{font-size:var(--fs-2);color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stg-tl{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px 20px;display:flex;flex-direction:column;gap:8px}
+.stg-prel{margin-left:12px;font-size:var(--fs-3);font-weight:600;color:var(--txt-2)}
+.stg-pt h3{margin:6px 0 0;font-size:var(--fs-7);font-weight:700;line-height:1.2;color:var(--txt);overflow-wrap:anywhere}
+.stg-kv{display:flex;flex-direction:column}
+.stg-kv>div{min-width:0;display:flex;flex-direction:row-reverse;align-items:baseline;justify-content:space-between;gap:16px;padding:11px 0} .stg-kv>div+div{border-top:1px solid var(--line)}
+.stg-kv b{min-width:0;font-size:var(--fs-4);font-weight:650;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.stg-kv span{flex:none;font-size:var(--fs-3);color:var(--txt-2);white-space:nowrap} .stg-kv span::first-letter{text-transform:uppercase}
+.stg-tl{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 22px 20px;display:flex;flex-direction:column;gap:2px}
 .stg-tl h4{margin:0 0 2px;font-size:var(--fs-4);font-weight:600;color:var(--txt)}
-.stg-t{flex:none;display:flex;align-items:center;gap:12px;min-height:48px;box-sizing:border-box;padding:8px 14px;border-radius:11px;background:var(--bg-2);font-size:var(--fs-4)}
+.stg-t{flex:none;display:flex;align-items:center;gap:12px;min-height:44px;box-sizing:border-box;padding:8px 0;font-size:var(--fs-4)}
 .stg-t .pd-tnm{min-width:0;overflow-wrap:anywhere}
-.stg-t0{padding:18px 14px;border-radius:11px;background:var(--bg-2);color:var(--txt-3);font-size:var(--fs-4)}
-@media(max-width:1180px){.stg{grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:12px}.pd-st>.pd-st-ic{display:none}.pd-st>.pd-st-date{flex-basis:auto}
-  .pd-st>.pd-st-status{position:absolute;width:1px;height:1px;flex:none;overflow:hidden;clip-path:inset(50%)}}   /* не помещается — остаётся для программ чтения с экрана */
+.stg-t0{padding:8px 0;color:var(--txt-3);font-size:var(--fs-4)}
+@media(max-width:1180px){.stg{grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:12px}.pd-st>.pd-st-date{flex-basis:auto}.stg-pill{display:none}}
 /* низкое окно или крупный масштаб: шапка этапа съела бы место под задачи — листается вся правая панель */
 @media(max-height:680px) and (min-width:901px){.stg-p{overflow-y:auto}.stg-p>.stg-tl{flex:none;overflow:visible}}
 @media(max-width:900px){
@@ -7983,14 +7938,10 @@ html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!
 }
 @media(max-width:900px) and (pointer:coarse){.pd-st>.pd-grip{display:none}}
 /* телефон: название — на всю строку, числа и срок — под ним */
-@media(max-width:560px){.pd-st{flex-wrap:wrap}.pd-st>.pd-st-nm{flex:1 1 calc(100% - 72px)}.pd-st>.stg-tn{order:1;margin-left:34px}.pd-st>.pd-st-date{order:2}.pd-st>.stg-mat{order:3;margin-left:auto}}
-.pd-node{position:relative;width:24px;height:24px;box-sizing:border-box;border-radius:50%;background:none;border:2px solid var(--line-2);display:flex;align-items:center;justify-content:center;color:var(--txt-3);flex:0 0 auto}
-.pd-node svg{width:12px;height:12px}
-.pd-st.done .pd-node{background:rgb(var(--gl-acc, 13 33 29));border-color:var(--accent-line);color:var(--accent)}
-.pd-st.active .pd-node{border-color:var(--accent-dim);color:var(--accent)}
-.pd-st.active .pd-node::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(from 0deg,rgb(var(--accent-rgb) / 0) 0deg,rgb(var(--accent-rgb) / 0) 80deg,var(--accent) 360deg);-webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 2px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,#0000 calc(100% - 2px),#000 calc(100% - 2px));animation:pdspin 1.3s linear infinite}
-@keyframes pdspin{to{transform:rotate(1turn)}}
-.pd-st.active .pd-node .pulse{width:5px;height:5px;border-radius:50%;background:var(--accent)}
+@media(max-width:560px){.pd-st{flex-wrap:wrap}.pd-st>.pd-st-nm{flex:1 1 calc(100% - 72px)}.pd-st>.stg-tn{order:1;margin-left:56px;min-width:0} .pd-st>.stg-tn:empty{margin-left:46px}.pd-st>.pd-st-date{order:2;text-align:left} .pd-st>.pd-st-date .stg-rel{display:inline;margin-left:8px} .pd-st::before{bottom:calc(100% - 9px)} .pd-st::after{top:42px} .pd-st{align-items:flex-start} .stg-way{gap:2px}.pd-st>.stg-mat{order:3;margin-left:auto}}
+.pd-node{position:relative;width:28px;height:28px;border-radius:50%;background:rgb(var(--fg-rgb) / calc(.12 * var(--fg-k)));display:flex;align-items:center;justify-content:center;color:var(--txt-2);font-size:var(--fs-2);font-weight:650;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.pd-node svg{width:14px;height:14px}
+.pd-st.done .pd-node{background:var(--pos);color:var(--bg)} .pd-st.active .pd-node{background:var(--accent);color:var(--accent-ink)} .pd-st:has(>.stg-late):not(.active) .pd-node{background:var(--neg-dim);color:var(--neg)}
 /* Ручка порядка. Видна всегда, но приглушена: этап переставляют редко,
    а искать невидимый до наведения элемент — не искать вовсе. */
 .pd-grip{flex:0 0 auto;width:22px;height:26px;margin:-4px -6px -4px -8px;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;border-radius:7px;color:var(--txt-3);opacity:.4;cursor:grab;touch-action:none;transition:opacity .15s var(--ease),color .15s var(--ease),background .15s var(--ease)}
@@ -8004,8 +7955,6 @@ html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!
 .pd-st.dragging{background:var(--accent-dim)}
 .pd-stages.reordering .pd-st{transition:transform .16s var(--ease)}
 @media(prefers-reduced-motion:reduce){.pd-stages.reordering .pd-st{transition:none}}
-.pd-st-ic{color:var(--txt-3);flex:0 0 auto}.pd-st-ic svg{width:17px;height:17px}
-.pd-st.done .pd-st-ic,.pd-st.active .pd-st-ic{color:var(--accent)}
 .pd-st-date{font-size:var(--fs-3);font-weight:500;color:var(--txt-2);white-space:nowrap;font-variant-numeric:tabular-nums}
 .pd-st-status{font-size:var(--fs-3);font-weight:600;color:var(--txt-3)}
 .pd-st-status.done{color:var(--pos)}.pd-st-status.active{color:var(--accent)}
@@ -8268,9 +8217,6 @@ body.pk-zen-on #ov-proj .pd-scroll{padding-top:12px}
 #ov-proj .modal.pk-zen .pk-zen-acts .pk-modebtn{height:36px}
 /* шапка колонки в один ряд: подпись на кнопке съедала место и «НА
    УТВЕРЖДЕНИИ» переносилось на две строки — колонки вставали неровно */
-#ov-proj .modal.pk-zen .pk-col-h{white-space:nowrap;overflow:hidden;letter-spacing:.03em;font-size:12.5px}
-#ov-proj .modal.pk-zen .pk-hadd span{display:none}
-#ov-proj .modal.pk-zen .pk-hadd{padding:5px 8px}
 /* вход в режим — коротким проявлением, чтобы переключение читалось как
    переход, а не как мгновенная подмена экрана */
 @keyframes pkZenIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -8334,7 +8280,6 @@ body.pk-zen-on #ov-proj .pk-board{animation-delay:.04s}
 .pk-zen-lg{width:30px;height:30px;border-radius:9px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--bg-3);font-weight:700;font-size:13px;color:var(--txt);flex:none}
 .pk-zen-lg img{width:100%;height:100%;object-fit:cover}
 .pk-zen-id b{font-size:16px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pk-zen-sub{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--txt-3);flex:none}
 .pk-zen-mx{display:flex;align-items:center;gap:16px;font-size:12.5px;color:var(--txt-3);font-family:var(--mono);flex-wrap:wrap}
 .pk-zen-mx .neg{color:var(--neg)}
 .pk-zen-acts{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
@@ -10083,7 +10028,7 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 /* кабинет заменяет <select> своей кнопкой со стеклянным меню (ddxUpgrade) — она и заполняет поле, своя стрелка тогда не нужна */
 #ov-pd2 .op-tw-sel .ddx-btn{flex:1;min-width:0;height:var(--op-tw-fld);padding:0;border:0;background:none;color:var(--txt-1);font:var(--fs-3) var(--font)}
 #ov-pd2 .op-tw-sel .ddx-btn:disabled{color:var(--txt-3);cursor:default} #ov-pd2 .op-tw-sel .ddx-chev{color:var(--txt-2)} #ov-pd2 .op-tw-sel .ddx-btn~span{display:none}
-#ov-pd2 .op-tw-who{flex-wrap:wrap;padding:8px 10px}
+
 #ov-pd2 .op-tw .op-av{width:var(--op-tw-av);height:var(--op-tw-av);border-radius:var(--r-xs);font:700 var(--fs-1)/1 var(--font);color:var(--av-ink, var(--pl-ink));display:inline-flex;align-items:center;justify-content:center;flex:none}
 #ov-pd2 .op-tw-more{border:0;background:none;color:var(--txt-3);cursor:pointer;font:var(--fs-3) var(--font)} #ov-pd2 .op-tw-more:hover{color:var(--txt-1)}
 #ov-pd2 .op-tw-pick{display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:var(--r-lg);background:var(--bg-2);border:1px solid var(--line-2);max-height:var(--op-dd-h);overflow:auto}
@@ -10113,14 +10058,28 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-tw-runtil{flex:1 1 100%}
 /* ответственные: аватарки стопкой, как разложенные карточки; новая ложится сверху */
 #ov-pd2 .op-tw-who{display:flex;align-items:center;gap:8px;min-height:var(--op-tw-fld)}
-#ov-pd2 .op-tw-stack{display:inline-flex;align-items:center;padding:0 0 0 var(--op-tw-av-ov);border:0;background:none;cursor:pointer;border-radius:var(--r-md)}
-#ov-pd2 .op-tw-stack:disabled{cursor:default} #ov-pd2 .op-tw-stack:focus-visible{outline:2px solid var(--accent-line);outline-offset:3px}
-#ov-pd2 .op-tw-chip{position:relative;display:inline-flex;margin-left:calc(-1 * var(--op-tw-av-ov));border-radius:calc(var(--r-sm) + 2px);box-shadow:0 0 0 2px var(--bg);transition:var(--tr-soft)}
-#ov-pd2 .op-tw-chip .op-av{width:var(--op-tw-av-st);height:var(--op-tw-av-st);border-radius:var(--r-sm);font-size:var(--fs-1)}
-@media (hover:hover){ #ov-pd2 .op-tw-stack:not(:disabled):hover .op-tw-chip{margin-left:calc(-0.4 * var(--op-tw-av-ov))} #ov-pd2 .op-tw-stack:not(:disabled):hover .op-tw-chip:hover{transform:translateY(-2px)} }
+#ov-pd2 .op-tw-chip .op-av{font-size:var(--fs-1)}
 #ov-pd2 .op-tw .op-tw-more{width:var(--op-tw-av-st);height:var(--op-tw-av-st);display:inline-flex;align-items:center;justify-content:center;border-radius:var(--r-sm);border:1px dashed var(--line-2);color:var(--txt-2);font:600 var(--fs-4)/1 var(--font);transition:var(--tr-soft)}
 #ov-pd2 .op-tw .op-tw-more:hover,#ov-pd2 .op-tw .op-tw-more[aria-expanded="true"]{color:var(--pl-acc);border-color:var(--accent-line);border-style:solid}
-#ov-pd2 .op-tw-pick{width:var(--op-tw-pick-w);max-width:100%;animation:op-tw-in .18s var(--ease-out) both}
+#ov-pd2 .op-tw-pick{flex:none;width:100%;box-sizing:border-box;margin-top:-4px;animation:op-tw-in .18s var(--ease-out) both}
+#ov-pd2 .op-tw-ppl{flex:none;display:flex;flex-direction:column;border:1px solid var(--line-2);border-radius:var(--r-lg);background:var(--bg-2);overflow:hidden}   /* роль — слева, человек — справа: имя помещается целиком */
+#ov-pd2 .op-tw .op-tw-ppl>.op-tw-f{flex-direction:row;align-items:center;gap:0;padding-left:14px} #ov-pd2 .op-tw-ppl>.op-tw-f+.op-tw-f{border-top:1px solid var(--line)} #ov-pd2 .op-tw-ppl .op-tw-lb{flex:0 0 104px;color:var(--txt-2);font-weight:500}
+#ov-pd2 .op-tw .op-tw-ppl .op-tw-role{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;box-sizing:border-box;height:auto;min-height:52px;padding:0 12px 0 8px;border:0;border-radius:0;background:none;box-shadow:none;text-align:left;font-family:var(--font);color:var(--txt)} #ov-pd2 .op-tw .op-tw-ppl button.op-tw-role:not(:disabled):hover{background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))} #ov-pd2 .op-tw-ppl .op-tw-more{margin-left:auto!important}
+#ov-pd2 .op-tw .op-tw-ppl .op-tw-who{flex:1 1 0;min-width:0;min-height:0;padding:0;gap:6px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none} #ov-pd2 .op-tw-who::-webkit-scrollbar{display:none}
+#ov-pd2 .op-tw-who.r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent)} #ov-pd2 .op-tw-who.l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 34px);mask-image:linear-gradient(90deg,transparent,#000 34px)} #ov-pd2 .op-tw-who.l.r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 34px,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,transparent,#000 34px,#000 calc(100% - 34px),transparent)}
+#ov-pd2 .op-tw .op-tw-ppl .op-tw-chip{flex:none;display:inline-flex;align-items:center;gap:8px;height:36px;max-width:190px;box-sizing:border-box;margin:0;padding:0 12px 0 5px;border-radius:12px;background:rgb(var(--fg-rgb) / calc(.09 * var(--fg-k)));box-shadow:none} #ov-pd2 .op-tw .op-tw-ppl .op-tw-chip.x{padding-right:4px} #ov-pd2 .op-tw-ppl .op-tw-chip .op-av{width:26px;height:26px;flex:none;border-radius:8px} #ov-pd2 .op-tw-pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 var(--fs-3)/1.25 var(--font);color:var(--txt)}
+#ov-pd2 .op-tw-cx{position:relative;flex:none;width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--txt-3);cursor:pointer} #ov-pd2 .op-tw-cx svg{width:13px;height:13px} #ov-pd2 .op-tw-cx::after{content:"";position:absolute;inset:-8px -4px} #ov-pd2 .op-tw-cx:hover,#ov-pd2 .op-tw-cx:focus-visible{background:var(--neg-dim);color:var(--neg);outline:none}
+#ov-pd2 .op-tw .op-tw-ppl .op-tw-stack{align-self:stretch;display:flex;align-items:center;gap:6px;margin:0;padding:0;border:0;border-radius:0;background:none;font-family:var(--font);text-align:left;cursor:pointer} #ov-pd2 .op-tw-ppl .op-tw-stack b{min-width:20px;padding:2px 5px;box-sizing:border-box;border-radius:7px;background:var(--accent-dim);color:var(--accent);font-size:var(--fs-1);font-weight:700;text-align:center} #ov-pd2 .op-tw .op-tw-ppl .op-tw-stack:hover{color:var(--txt)}
+/* двое и больше — лента на своей строке, во всю ширину; дальше блок уже не растёт */
+#ov-pd2 .op-tw .op-tw-ppl>.op-tw-f.many{position:relative;flex-direction:column;align-items:stretch;padding:0 0 10px} #ov-pd2 .op-tw .op-tw-ppl>.many>.op-tw-stack{flex:none;min-height:42px;padding:0 56px 0 14px} #ov-pd2 .op-tw .op-tw-ppl>.many>.op-tw-role{position:static;min-height:0;padding:0 10px} #ov-pd2 .op-tw .op-tw-ppl>.many .op-tw-more{position:absolute;top:7px;right:12px}
+/* без рамок вокруг: фокус и открытый список показывает мягкая заливка */
+#ov-pd2 .op-tw .op-tw-ppl :is(.op-tw-rvb,.op-tw-stack):focus-visible{outline:none;box-shadow:none} #ov-pd2 .op-tw .op-tw-ppl .op-tw-rvb:is(:focus-visible,.open){background:rgb(var(--fg-rgb) / calc(.08 * var(--fg-k)))} #ov-pd2 .op-tw .op-tw-ppl .op-tw-stack:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+#ov-pd2 .op-tw-nm{flex:1 1 auto;min-width:0;padding:0;border:0;background:none;color:inherit;font:600 var(--fs-3)/1.25 var(--font);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ov-pd2 .op-tw-rvb{cursor:pointer} #ov-pd2 .op-tw-rvb .op-av{width:30px;height:30px;flex:none} #ov-pd2 .op-tw-rvb.none .op-tw-nm{color:var(--txt-3);font-weight:500} #ov-pd2 .op-tw-rvb:disabled{cursor:default;opacity:1} #ov-pd2 .op-tw-chv{color:var(--txt-3)}
+#ov-pd2 .op-tw [data-twscroll]{overflow-anchor:none}   /* список закрылся — браузер не двигает прокрутку сам: от неё закрылся бы только что открытый календарь */
+#ov-pd2 .op-tw .op-tw-pick .op-tw-pkq{flex:none;height:42px;box-sizing:border-box;margin-bottom:4px;padding:0 12px;border:0;border-radius:var(--r-sm);background:rgb(var(--fg-rgb) / calc(.07 * var(--fg-k)));color:var(--txt);font:var(--fs-3) var(--font);outline:0} #ov-pd2 .op-tw-pkq:focus{box-shadow:inset 0 0 0 1px var(--accent-line)}
+#ov-pd2 .op-tw-pick .op-qp-o{min-height:46px;opacity:1;color:var(--txt)} #ov-pd2 .op-tw-pick .op-qp-o[hidden]{display:none} #ov-pd2 .op-tw-pick .op-qp-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #ov-pd2 .op-tw-me{margin-left:7px;font-style:normal;font-weight:500;color:var(--txt-3)}
+#ov-pd2 .op-tw-ld{margin-left:auto;flex:none;font-size:var(--fs-2);color:var(--txt-3)} #ov-pd2 .op-tw-ld+.op-tw-pk-ck{margin-left:10px} #ov-pd2 .op-tw-noav{background:rgb(var(--fg-rgb) / calc(.09 * var(--fg-k)));color:var(--txt-2)}
 #ov-pd2 .op-tw-pick .op-qp-o.on{background:var(--accent-dim)} #ov-pd2 .op-tw-pick .op-qp-o[aria-disabled="true"]{cursor:default}
 #ov-pd2 .op-tw-pk-ck{margin-left:auto;width:var(--op-tw-ck);height:var(--op-tw-ck);border-radius:var(--r-xs);border:2px solid var(--line-2);flex:none;transition:var(--tr-soft)}
 #ov-pd2 .op-qp-o.on .op-tw-pk-ck{background:var(--pl-acc);border-color:var(--pl-acc);box-shadow:inset 0 0 0 3px var(--bg-2)}
@@ -10427,13 +10386,6 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 .tg-2btn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tg-test-ghost{background:var(--bg-3)!important;border-color:var(--line-2)!important;color:var(--txt-2)!important}
 .tg-test-ghost:hover{border-color:var(--neg)!important;color:var(--neg)!important;background:var(--bg-3)!important}
-.sched-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
-.sched-preset{display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;min-width:0;padding:10px 8px;border:1px solid var(--line-2);background:var(--bg-2);color:var(--txt-2);border-radius:10px;font-family:var(--font);cursor:pointer;transition:.15s var(--ease);text-align:center}
-.sched-preset b{font-size:13px;font-weight:600;white-space:nowrap}
-.sched-preset span{font-size:11.5px;color:var(--txt-3);font-weight:500}
-.sched-preset:hover{background:var(--bg-3);border-color:var(--accent-line);color:var(--txt)}
-.sched-manual{margin-top:12px;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--bg-1)}
-.sched-manual-t{font-size:12.5px;font-weight:700;color:var(--txt-2);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em}
 .sched-days{display:flex;gap:5px;margin-bottom:10px}
 .sched-day{flex:1;padding:8px 0;border:1px solid var(--line-2);background:var(--bg-2);color:var(--txt-3);border-radius:7px;font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer;transition:.12s}
 .sched-day.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -10495,7 +10447,6 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 .tgw-trash:focus-visible{outline:none;box-shadow:0 0 0 3px var(--neg-dim)}
 .tgw-trash svg{width:16px;height:16px}
 /* inline статус действий */
-.tgw-actres{padding:0 23px;margin:-10px 0 14px;display:flex;flex-direction:column;gap:3px}
 .tg-res2{font-size:13px;font-family:var(--mono);color:var(--txt-3);padding:2px 1px}
 .tg-res2:empty{display:none}
 /* banner row */
@@ -10515,47 +10466,29 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 .tgw-note{padding:12px 15px;font-size:13px;line-height:1.55;color:var(--txt-2);border-top:1px solid var(--line)}
 .tgw-note b{color:var(--txt)}
 .tgw-empty{padding:14px 15px;font-size:13.5px;color:var(--txt-3);line-height:1.5}
-.tgw-subwrap{padding:0 22px;margin-bottom:4px}
-/* ═══ Рабочие группы команды — крупное окно настроек ═══
-   Раньше это была одна узкая колонка на два экрана прокрутки: группы,
-   сводки, баннер и расписание шли лентой, и чтобы включить правило, нужно
-   было докрутить до самого низа. Теперь окно шире и разложено на две
-   колонки: слева каналы — куда пишем, справа отправка — что и когда шлём.
-   Ниже 920px колонки схлопываются в одну, порядок чтения сохраняется. */
-#ov-pd2 .modal.tg-modal{max-width:880px}
-.tgw2-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:22px 26px 18px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 5%,transparent),transparent)}
-.tgw2-htx{flex:1;min-width:180px}
-.tgw2-pill{display:inline-flex;align-items:center;gap:9px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg-1);font-size:13px;font-weight:600;color:var(--txt-2);white-space:nowrap;transition:.2s var(--ease)}
-.tgw2-pill .tg-dot{width:8px;height:8px;border-radius:50%;background:var(--txt-3);flex:none}
-.tgw2-pill.on{color:var(--txt);border-color:color-mix(in srgb,var(--pos) 30%,var(--line));background:color-mix(in srgb,var(--pos) 8%,var(--bg-1))}
-.tgw2-pill.on .tg-dot{background:var(--pos);box-shadow:0 0 0 3px color-mix(in srgb,var(--pos) 20%,transparent)}
-.tgw2-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 26px;padding:20px 26px 6px;align-items:start}
-.tgw2-col{min-width:0}
-.tgw2-body .tg-bh{padding:0 2px;margin:0 0 10px}
-.tgw2-body .tg-bh::after{content:"";flex:1;height:1px;background:var(--line);align-self:center}
-.tgw2-body .tgw-group{margin:0 0 20px;border-radius:16px;transition:border-color .2s var(--ease),box-shadow .2s var(--ease)}
-.tgw2-body .tgw-group:hover{border-color:var(--line-2);box-shadow:0 10px 30px -22px rgb(var(--sh-rgb) / calc(.9 * var(--sh-k)))}
-.tgw2-body .tgw-actres{padding:0 2px;margin:-14px 0 18px}
-.tgw2-body .tgw-subwrap{padding:0;margin:0 0 18px}
-/* Тонкая акцентная полоска у строки под курсором — подсказывает, что строка
-   кликабельна, не перекрашивая её целиком. */
-.tgw2-body .tgw-act{position:relative;overflow:hidden}
-.tgw2-body .tgw-act::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent);transform:scaleY(0);transition:transform .24s var(--spring)}
-.tgw2-body .tgw-act:hover::before,.tgw2-body .tgw-act:focus-visible::before{transform:scaleY(1)}
-/* В колонке карточка баннера уже, чем во всю ширину: даём кнопкам уйти на
-   вторую строку вместо того, чтобы обрезать подпись многоточием. */
-.tgw2-body .tgw-banner{flex-wrap:wrap;row-gap:10px}
-.tgw2-body .tgw-banner .tgw-tx{flex:1 1 140px}
-.tgw2-body .tgw-banner .tgw-tx b,.tgw2-body .tgw-banner .tgw-tx i{white-space:normal;overflow:visible}
-.tgw2-body .tgw-banner-ctl{flex:0 0 auto;margin-left:auto}
-.tgw2-foot{padding:8px 26px 22px;font-size:13px;color:var(--txt-3);line-height:1.55;border-top:1px solid var(--line);margin-top:6px}
-.tgw2-empty{max-width:520px;margin:0 auto;padding:0 4px}
-@media(max-width:920px){
-  #ov-pd2 .modal.tg-modal{max-width:560px}
-  .tgw2-body{grid-template-columns:minmax(0,1fr);gap:0;padding:18px 20px 4px}
-  .tgw2-head{padding:18px 20px 14px}
-  .tgw2-foot{padding:8px 20px 18px}
-}
+/* ═══ Рабочие группы команды — окно во весь экран: шапка стоит, каждая колонка листается сама ═══ */
+#ov-pd2 .modal.tg-modal{max-width:880px} #ov-pd2:has(.tgf){padding:0} #ov-pd2 .modal.tg-modal.tgf{display:flex;flex-direction:column;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0;overflow:hidden}
+.tgw2-head{flex:none;display:flex;align-items:center;gap:14px;padding:20px 32px 16px} .tgw2-htx{flex:1;min-width:0} .tgf .tg-title{font-size:24px} .tgf .tg-x{width:44px;height:44px}
+.tgw2-pill{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--txt-2);white-space:nowrap} .tgw2-pill .tg-dot{width:8px;height:8px;border-radius:50%;background:var(--txt-3);box-shadow:none;animation:none} .tgw2-pill.on .tg-dot{background:var(--pos)}
+.tgf-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:18px;width:100%;max-width:1560px;box-sizing:border-box;margin:0 auto;padding:6px 32px 28px}
+.tgf-col{display:flex;flex-direction:column;min-height:0;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;padding:22px;border-radius:22px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))} .tgf-col h4{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0 0 14px;font-size:18px;font-weight:650;color:var(--txt)} .tgf-col h4:not(:first-child){margin-top:30px} .tgf-col h4 span{margin-left:auto;font-size:13.5px;font-weight:400;color:var(--txt-2)} .tgf-col h4 span b{color:var(--accent);font-weight:650}
+.tgf-list>*{padding:12px 0!important;border:0;border-top:1px solid var(--line)!important;background:none} .tgf-list>:first-child{border-top:0!important;padding-top:0!important} .tgf-list .tgw-row.tgw-clash{flex-wrap:wrap} .tgf .tgw-tx b{font-size:15px;white-space:normal;overflow-wrap:anywhere} .tgf .tgw-tx i{font-size:13.5px;color:var(--txt-2);white-space:normal} .tgf .tgw-ic{width:40px;height:40px;border-radius:12px;box-shadow:none} .tgf .tg-unlink{flex:none;min-height:40px;padding:0 14px;border-radius:12px;font-size:13.5px}
+.tgf-add{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;margin-top:8px;border-radius:14px;background:var(--accent-dim);color:var(--accent);font-size:14.5px;font-weight:650;text-decoration:none} .tgf-add svg{width:17px;height:17px} .tgf-add:hover{filter:brightness(1.1);color:var(--accent)} .tgf .tgw-note{margin-top:12px;padding:14px;border:0;border-radius:14px;background:var(--neg-dim)}
+.tgf-ban{display:block;width:100%;box-sizing:border-box;border:0;border-radius:16px;overflow:hidden;background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)));font-family:var(--font)} .tgf-ban img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover} .tgf-banc{display:flex;gap:8px;padding:12px} .tgf-banc .tg-unlink{flex:1} .tgf-ban.none{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 18px;color:var(--txt-2);font-size:13.5px;text-align:center;cursor:pointer} .tgf-ban.none svg{width:26px;height:26px} .tgf-ban.none b{font-size:15px;color:var(--txt)} .tgf-ban.none:hover{background:rgb(var(--fg-rgb) / calc(.1 * var(--fg-k)))}
+/* групп или правил много — листается только их список: заголовок, «Добавить», баннер и форма на месте */
+.tgf-col>*{flex:none} .tgf-col>.tgf-scroll{flex:0 1 auto;min-height:150px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;margin-right:-12px;padding-right:12px}
+.tgf-send{display:flex;align-items:center;gap:13px} .tgf .tg-res2{display:block;margin-top:4px;padding:0;font-family:var(--font);font-size:13px} .tgf .tg-res2:empty{display:none} .tgf-nt{margin:14px 0 0;font-size:13px;line-height:1.5;color:var(--txt-3)}
+.tgf-rule{display:flex;align-items:center;gap:16px;min-height:72px;border-top:1px solid var(--line)} .tgf-rule:first-child{border-top:0} .tgf-h{flex:none;font-size:24px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--txt)} .tgf-rt{flex:1;min-width:0;font-size:14.5px;color:var(--txt)} .tgf-rt>b{font-weight:600} .tgf-dl{display:flex;gap:7px;margin-top:4px} .tgf-dl i{font-style:normal;font-size:12.5px;color:var(--txt-3);opacity:.55} .tgf-dl i.on{color:var(--accent);font-weight:650;opacity:1} .tgf-rule.off :is(.tgf-h,.tgf-rt){opacity:.5} .tgf .tgw-trash{width:40px;height:40px}
+.tgf-form{margin-top:20px;padding:18px;border-radius:18px;background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)))} .tgf-form h5{margin:0 0 12px;font-size:15px;font-weight:650;color:var(--txt)} .tgf-form button{font-family:var(--font);cursor:pointer}
+.tgf-kind{display:grid;grid-template-columns:1fr 1fr;gap:8px} .tgf-kind button{padding:12px 14px;border:1px solid transparent;border-radius:14px;background:rgb(var(--fg-rgb) / calc(.07 * var(--fg-k)));color:var(--txt-2);text-align:left;font-size:13px;line-height:1.35} .tgf-kind b{display:block;margin-bottom:2px;font-size:14.5px;color:var(--txt)} .tgf-kind .on{border-color:var(--accent-line);background:var(--accent-dim)}
+.tgf-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px} .tgf-days button{min-height:46px;border:0;border-radius:12px;background:rgb(var(--fg-rgb) / calc(.07 * var(--fg-k)));color:var(--txt-2);font-size:14px;font-weight:600} .tgf-days .on{background:var(--accent);color:var(--accent-ink)}
+.tgf-quick{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 6px} .tgf-quick button{min-height:36px;padding:0;border:0;background:none;color:var(--txt-2);font-size:13.5px} .tgf-quick button:hover,.tgf-quick .on{color:var(--accent)}
+.tgf-go{display:flex;gap:8px} .tgf .sched-hour{flex:0 0 120px;min-width:0} .tgf .tgf-go>*{min-height:50px;border-radius:14px} .tgf .tgf-go .sched-add-btn{flex:1;font-size:14.5px;white-space:normal} .tgf .sched-add-btn:disabled{background:rgb(var(--fg-rgb) / calc(.09 * var(--fg-k)));color:var(--txt-2);cursor:default;filter:none}
+.tgf-sk{height:180px;border-radius:16px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)));animation:tgfSk 1.2s ease-in-out infinite alternate} @keyframes tgfSk{to{opacity:.4}} @media(prefers-reduced-motion:reduce){.tgf-sk{animation:none}}
+.tgf-body.one{display:block;overflow-y:auto;padding-top:8vh} .tgw2-empty{max-width:560px;margin:0 auto}
+body.ag-cl .tgf-col{background:rgb(8 13 26 / .5)}
+@media(max-width:1080px){.tgf-body{grid-template-columns:1fr 1fr;grid-template-rows:none;overflow-y:auto;align-content:start}.tgf-col{overflow:visible}.tgf-col>.tgf-scroll{max-height:380px}.tgf-col:nth-child(2){grid-row:1 / 3;grid-column:2}}
+@media(max-width:760px){.tgf-body{display:flex;flex-direction:column;padding:4px 14px 24px;gap:12px}.tgf-col{flex:none;padding:18px 16px;border-radius:18px}.tgw2-head{padding:14px 16px 10px}.tgf .tg-title{font-size:19px}.tgw2-pill{font-size:0;gap:0}.tgf-days{gap:4px}}
 #ov-npteam{z-index:70}
 #ov-npteam .modal{max-width:480px}
 .pt-team{display:flex;align-items:center;margin-top:9px}
@@ -12139,7 +12072,15 @@ button:active{transform:translateY(.5px) scale(.99)}
 
 /* ========== КОНТАКТЫ КЛИЕНТА ========== */
 .ct-chip .ct-badge,.ct-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 5px;margin-left:3px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-family:var(--mono);font-size:11.5px;font-weight:700;line-height:1}
-.ct-modal{padding:0;overflow:hidden;max-width:470px}
+.ct-modal{display:flex;flex-direction:column;padding:0;overflow:hidden} #ov-pd2 .modal.ct-modal{max-width:1000px}
+/* лежачее окно: слева люди и каналы, справа карта — всё видно сразу; на узком экране одной лентой */
+.ct-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-areas:"a m" "c m";grid-template-rows:auto 1fr;gap:22px 26px} .ct-s{display:flex;flex-direction:column;min-width:0} .ct-s.a{grid-area:a} .ct-s.m{grid-area:m} .ct-s.c{grid-area:c} .ct-cols.ed{grid-template-areas:"a m";grid-template-rows:auto}
+.ct-s .ct-sec-h{margin:0 0 12px;font-size:14px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--txt)} .ct-s .ct-sec-h::after{display:none} .ct-s .ct-sec-h:not(:first-child){margin-top:22px}
+.ct-s .ct-empty{padding:14px;border-radius:14px;background:rgb(var(--fg-rgb) / calc(.045 * var(--fg-k)));text-align:left} .ct-s .ct-place{flex:1;display:flex;flex-direction:column} .ct-s .ct-map{flex:1 1 auto;min-height:300px}
+.ct-s .ct-person{padding:16px;border-color:transparent} .ct-s .ct-pp{margin-bottom:6px} .ct-s .ct-pp-av{box-shadow:none} .ct-s .ct-pp-rl{text-transform:none;letter-spacing:0;font-size:13px;color:var(--txt-2)} .ct-s .ct-person .ct-row{margin:0;padding:10px 0;border:0;border-radius:0;background:none} .ct-s .ct-person .ct-row+.ct-row{border-top:1px solid var(--line)} .ct-s .ct-row:hover{transform:none;box-shadow:none} .ct-s .ct-row-l{text-transform:none;letter-spacing:0;font-size:12.5px} .ct-s .ct-row .ct-copy{width:38px;height:38px;border:0;border-radius:11px}
+.ct-s .ct-ch{border-color:transparent;background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)))} .ct-s .ct-ch:hover{transform:none;box-shadow:none;background:rgb(var(--fg-rgb) / calc(.1 * var(--fg-k)))} .ct-s .ct-ch:hover .ct-ch-ic{transform:none}
+.ct-modal>.tg-head{gap:12px} .ct-modal>.tg-head .ct-edit-toggle{min-height:40px;margin-left:0;padding:0 14px;border-radius:12px} .ct-chf>.ct-fld{margin-top:0} .ct-s .ct-fld+.ct-hint{margin-top:8px} .ct-cols+.ct-foot{justify-content:flex-end} .ct-cols+.ct-foot .btn{flex:0 0 auto;min-width:150px}
+@media(max-width:820px){.ct-cols,.ct-cols.ed{grid-template-columns:minmax(0,1fr);grid-template-areas:"a" "m" "c";grid-template-rows:none} .ct-cols.ed{grid-template-areas:"a" "m"} .ct-s .ct-map{min-height:200px} .ct-cols+.ct-foot .btn{flex:1;min-width:0}}
 /* ── Локация ── */
 .ct-place{background:var(--bg-2);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;
   animation:ctIn .3s var(--ease-out) both}
@@ -14856,7 +14797,7 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 .clk3-h .t{font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--txt-3)}
 .clk3-h .c{font-family:var(--mono);font-size:10.5px;color:var(--txt-2);border:1px solid var(--line);
   border-radius:6px;padding:2px 7px;white-space:nowrap}
-.clk3-h .ln{flex:1;height:1px;background:var(--line)}
+.clk3-h .ln{flex:1}
 .clk3-h button,.clk3-day-h .clk3-go,.clk3-more{border:0;background:none;color:var(--accent);font:600 11px var(--font);letter-spacing:0;text-transform:none;cursor:pointer;padding:0;white-space:nowrap;flex:none}
 .clk3-h button:hover,.clk3-day-h .clk3-go:hover,.clk3-more:hover{text-decoration:underline}
 .clk3-more{align-self:flex-start;padding:2px 2px 0}
@@ -20206,7 +20147,9 @@ body.ag-cl{
   --r-xs:8px; --r-sm:12px; --r-md:16px; --r-lg:22px; --r:22px; --fs-1:13px; --fs-2:14px; --fs-3:14.5px;
   --sh-1:var(--clm-edge); --sh-2:var(--clm-edge),0 24px 50px -34px rgba(0,0,0,.8); --sh-3:var(--clm-edge),0 40px 90px -40px rgba(0,0,0,.85);
   --tab-nav:#b9c9ec; --tab-act:#e2e8f4; --tip-bg:#2a3652; --tip-txt:#f3f6fc; --th-menu:var(--clm-solid);
-  --neg:#ffb1b6; --neg-rgb:255 163 169; --pos:#8ff0ae; --pos-rgb:143 240 174; --pos-dim:rgba(120,235,160,.16); --clm-o1:#0a4a3f; --clm-o2:#21397f; --clm-o3:#0a5057;
+  /* плашки — синеватая плёнка, а не белая: белая давала серость («бледно»); статусы насыщенные */
+  --bg-1:rgb(134 160 222 / .095); --bg-2:rgb(140 166 228 / .11); --bg-3:rgb(150 176 236 / .175); --line:rgb(160 184 238 / .14); --line-2:rgb(160 184 238 / .22);
+  --neg:#ff8a95; --neg-rgb:255 138 149; --warn:#ffa463; --warn-rgb:255 164 99; --pos:#5de89a; --pos-rgb:93 232 154; --pos-dim:rgba(93,232,154,.16); --clm-o1:#0a4a3f; --clm-o2:#21397f; --clm-o3:#0a5057;
 }
 /* живой фон — неподвижный, под всем кабинетом */
 body.ag-cl::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
@@ -20259,10 +20202,8 @@ body.ag-cl .kpi3-rowdd-menu,:where(body.ag-cl) .pm2-dp,:where(body.ag-cl) .pk-fp
 body.ag-cl .kpi3-rowdd-menu,:where(body.ag-cl) .pm2-dp,:where(body.ag-cl) .pk-fpop,:where(body.ag-cl) .cdd-menu,:where(body.ag-cl) .dp-pop,:where(body.ag-cl) .sched-filt-dd,:where(body.ag-cl) .dd-menu,:where(body.ag-cl) .smm-dd-menu,:where(body.ag-cl) .bf-typop,:where(body.ag-cl) .bfc-csel-pop,body.ag-cl .svc-sel-pop,:where(body.ag-cl) .lbx-menu,:where(body.ag-cl) .smm-csel-pop,:where(body.ag-cl) .op-wrap .op-pop,:where(body.ag-cl) #ov-pd2 .op-au-menu,:where(body.ag-cl) .op-cm-layer .op-cm,:where(body.ag-cl) .kpi3-dp-pop,:where(body.ag-cl) .cp-pop,:where(body.ag-cl) .cp-autoc,:where(body.ag-cl) .ddx-menu{border-radius:18px}
 body.ag-cl :is(.tb-adv,.op-wrap .op-qp){background:var(--clm-solid)}
 /* вкладка «Этапы»: блоки внутри панели — тоньше обычного стекла, иначе на свечении бледнеет текст */
-body.ag-cl .stg-box{background:rgba(255,255,255,.05)}
-body.ag-cl .pd-st,body.ag-cl .stg-n,body.ag-cl .stg-kv>div,body.ag-cl .stg-t,body.ag-cl .stg-t0{background:rgba(255,255,255,.055)}
-body.ag-cl .pd-st.sel{background:rgba(95,230,203,.07)}
-body.ag-cl .stg-tn{background:rgba(255,255,255,.09)}
+body.ag-cl .stg-box{border-color:transparent;border-radius:20px;background:rgb(8 13 26 / .5)} body.ag-cl .pd-st.done .pd-node{color:#08130d}
+
 /* панель фильтров и меню со своими сильными правилами: плотный фон, как у окон, — сквозь них страница не читается */
 body.ag-cl #app-ag .toolbar .tb-adv,body.ag-cl .gr-pop{background:var(--win),#0b111f;border:0;box-shadow:var(--clm-edge),0 30px 70px -30px rgba(0,0,0,.85);border-radius:18px}
 body.ag-cl .kpi3-row-picker-menu,body.ag-cl .kpi3-dd-menu,body.ag-cl .smb-ghost{background:var(--clm-solid);border:0;box-shadow:var(--clm-edge),0 30px 70px -30px rgba(0,0,0,.75)}
@@ -20459,7 +20400,7 @@ body.ag-cl .kpi3-tile{background:var(--bg-1);box-shadow:var(--clm-edge);opacity:
 /* ── Окна ── тот же живой фон, что под страницами: глубокий тёмный тон и свечение, а не ровная серая заливка.
    Шапка, меню и низ окна прозрачные; блоки — стеклянные карточки без полос в заголовке; поля — спокойные колодцы. */
 body.ag-cl{--clm-solid:#141c2f;--win:radial-gradient(560px 420px at 100% -6%,rgba(10,80,67,.75),transparent 78%),radial-gradient(620px 520px at -4% 84%,rgba(32,55,124,.68),transparent 78%),radial-gradient(480px 380px at 104% 108%,rgba(11,84,92,.6),transparent 78%)}
-body.ag-cl .ov:not(#ov-proj) .modal:not(.glass){background-color:#0b111f;background-image:var(--win);box-shadow:var(--clm-edge),0 50px 110px -40px rgba(0,0,0,.95)}
+body.ag-cl .ov:not(#ov-proj) :is(.modal:not(.glass),.pjq){background-color:#0b111f;background-image:var(--win);box-shadow:var(--clm-edge),0 50px 110px -40px rgba(0,0,0,.95)}
 body.ag-cl #ov-fin .modal,body.ag-cl #cmdk .cmdk-box{background-color:#0b111f !important;background-image:var(--win) !important}
 body.ag-cl .modal.glass::after{background:var(--win),#0b111f}
 body.ag-cl .modal.glass::before{content:none}
@@ -20493,6 +20434,50 @@ body.ag-cl .ov .modal :is(.pm-toggle:not(.on),.tc-row,.pm3-c,.perm-grid,.clk3-ca
 @media(max-width:768px){ body.ag-cl{--win:radial-gradient(300px 260px at 104% -4%,rgba(10,80,67,.72),transparent 78%),radial-gradient(280px 300px at -8% 70%,rgba(36,62,140,.6),transparent 78%)} }
 body.ag-cl .tc-row .tc-av{color:var(--txt)}
 /* ═══ конец «Стекла» агентства ═══ */
+/* мелкие подписи на цветной плашке — светлее самого статуса: иначе на ярком свечении не читаются */
+body.ag-cl .dlx-date .mo{color:color-mix(in srgb,var(--cc,var(--txt-3)) 55%,#fff)} body.ag-cl .dlx-bt .l1{color:color-mix(in srgb,var(--sc,var(--txt)) 55%,#fff)}
+/* сетки, где линии — это фон: подложку гасим, иначе она белёсо проступает сквозь ячейки */
+body.ag-cl :is(.kb-hero,.kb-facts,.kb-smm-hero){background:rgb(6 10 22 / .6);border-color:transparent}
+/* Карточка проекта в «Стекле»: было белёсое на белёсом и пастельные статусы. Подложка тёмная, плитки на ней видны, цвета статусов насыщенные */
+body.ag-cl .pjh{--bg-1:rgb(150 172 224 / .1);--bg-2:rgb(150 172 224 / .115);--bg-3:rgb(160 182 232 / .19);--line:rgb(170 190 235 / .13);--line-2:rgb(170 190 235 / .24);--txt:#fff;--txt-2:#dbe3f3;--txt-3:#b9c4da;--accent:#35e6c4;--accent-rgb:53 230 196;--pos:#3fe08c;--pos-rgb:63 224 140;--warn:#ff9c52;--warn-rgb:255 156 82;--neg:#ff6f7d;--neg-rgb:255 111 125;--neg-dim:rgb(255 90 105 / .2);background:rgb(6 10 22 / .72);border-color:rgb(170 190 235 / .16);box-shadow:none}
+/* окно этапа — лежачее: слева что и в каком статусе, справа кто, когда и где материал */
+#ov-pd2 .modal.stgm{max-width:920px} .stgm .modal-b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px} .stgm-c{display:flex;flex-direction:column;gap:16px;min-width:0} .stgm-c>.fld{margin:0} .stgm .fld.grow{flex:1;display:flex;flex-direction:column} .stgm .fld.grow textarea{flex:1;min-height:96px} .stgm-c>.fld:last-child{margin-bottom:0}
+@media(max-width:760px){.stgm .modal-b{display:block}.stgm-c+.stgm-c{margin-top:16px}}
+/* ═══ Доска «Операционка» проекта: колонка — тёмная подложка, карточка — одна пластина, внутри без рамок ═══ */
+.pk-board .pk-col{border-radius:18px} .pk-board .pk-col::before{display:none}
+.pk-board .pk-col-h{gap:9px;padding:13px 10px 9px 16px;text-transform:none;letter-spacing:0;font-size:15px;font-weight:650;color:var(--txt);white-space:nowrap}
+.pk-board .pk-col-h .dot{width:8px;height:8px;box-shadow:none;flex:none}
+.pk-board .pk-col-h .ct{margin-left:0;min-width:0;font-family:var(--font);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.pk-board .pk-col-h .ct:not(.wip){padding:0;background:none;color:var(--txt-3)} .pk-board .pk-col-h .ct.wip{padding:2px 9px;border-radius:9px}
+.pk-board .pk-hadd{margin-left:auto;width:34px;height:34px;padding:0;justify-content:center;border:0;border-radius:11px;background:none;color:var(--txt-2)} .pk-board .pk-hadd span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pk-board .pk-hadd svg{width:17px;height:17px;stroke-width:2.2} .pk-board .pk-hadd:hover{background:var(--accent-dim);color:var(--accent);transform:none;box-shadow:none}
+.pk-board .pk-coltog{margin-left:auto;width:34px;height:34px;border:0;border-radius:11px;background:none}
+.pk-board .pk-body{gap:8px;padding:3px 10px 12px} .pk-board .pk-colmore-wrap{padding:0 10px 10px} .pk-board .pk-colmore{border:0;border-radius:11px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)));color:var(--txt-2)}
+.pk-board .pk-add-zone{border:0;padding:0 10px 10px} .pk-board .pk-addbtn{min-height:42px;border:0;border-radius:12px;background:none;color:var(--txt-2);font-weight:600} .pk-board .pk-addbtn:hover{background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)));color:var(--txt)}
+.pk-board .pk-showbtn{border:0;border-radius:12px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))}
+.pk-board .pk-empty3{padding:26px 14px} .pk-board .pk-empty3 .ic{display:none} .pk-board .pk-empty3 .t{max-width:210px}
+.pk-board .pk-card{padding:14px} .pk-board .pk-card::before,.pk-board .pk-card.has-diff::before{display:none} .pk-board .pk-card:hover{transform:none}
+.pk-board .pk-card .t{font-size:15px;font-weight:620;line-height:1.35;text-shadow:none}
+.pk-board .pk-card .pk-tags{gap:4px 12px;margin-top:9px} .pk-board .pk-card .pk-diff-tag{gap:7px;padding:0;border:0;background:none;box-shadow:none;color:var(--txt-2);font-size:12.5px;font-weight:500}
+.pk-board .pk-card .pk-diff-dot{width:8px;height:8px;border-radius:3px;background:var(--dc);box-shadow:none} .pk-board .pk-card .pk-prio-tag{width:auto;height:auto;border:0;background:none;box-shadow:none}
+.pk-board .pk-card .pk-att-tag{padding:0;border:0;background:none;box-shadow:none;color:var(--txt-2);font-family:var(--font);font-size:12.5px;font-weight:600;position:relative} .pk-board .pk-card .pk-att-tag::after{content:"";position:absolute;inset:-9px -8px} .pk-board .pk-card .pk-att-tag:hover{color:var(--accent)}
+.pk-board .pk-card .pk-desc-tag{padding:0;border:0;background:none;box-shadow:none}
+.pk-board .pk-card .pk-stage{display:flex;gap:0;margin-top:5px;padding:0;border:0;background:none;box-shadow:none;color:var(--txt-2);font-size:12.5px} .pk-board .pk-card .pk-stage svg{display:none}
+.pk-board .pk-card .pk-timer{gap:8px;margin-top:10px;padding:0;border:0;border-radius:0;background:none;box-shadow:none} .pk-board .pk-card .pk-timer .pk-time{font-family:var(--font);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.pk-board .pk-card .pk-tbtn{width:30px;height:30px;margin:-4px 0 -4px auto;border:0;border-radius:10px;background:rgb(var(--fg-rgb) / calc(.08 * var(--fg-k)))} .pk-board .pk-card .pk-timer.running .pk-tbtn{background:var(--accent-dim);color:var(--accent)}
+.pk-board .pk-card .pk-subtog{padding:0;border:0;background:none} .pk-board .pk-card .pk-subtog .lbl{font-size:12.5px;font-weight:500} .pk-board .pk-card .pk-subtog .cnt{font-family:var(--font);font-size:12.5px} .pk-board .pk-card .pk-subpb{height:4px}
+.pk-board .pk-card .pk-foot{gap:8px;margin-top:12px;padding-top:0} .pk-board .pk-card .pk-foot::before{display:none} .pk-board .pk-card .pk-av{width:24px;height:24px;box-shadow:none} .pk-board .pk-av.none{background:none;border:1px dashed var(--line-2);color:var(--txt-3)}
+.pk-board .pk-card .pk-who{flex:0 1 auto;max-width:none;min-width:0;font-weight:500} .pk-board .pk-card .pk-due{margin-left:auto;font-family:var(--font);color:var(--txt-2)} .pk-board .pk-card .pk-due.over{color:var(--neg);font-weight:600}
+.pk-board .pk-card .pk-adv{width:30px;height:30px;margin:-3px -5px -3px 0;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--txt-2)} .pk-board .pk-card .pk-who+.pk-adv,.pk-board .pk-card .pk-who+.pk-done-ic{margin-left:auto} .pk-board .pk-card .pk-adv:hover{background:var(--accent-dim);color:var(--accent);transform:none} .pk-board .pk-card .pk-done-ic{margin-left:2px}
+/* правка и удаление — по наведению, поверх угла: название занимает всю ширину; на сенсорном экране видны всегда */
+@media(hover:hover){.pk-board .pk-card .pk-card-acts{position:absolute;top:8px;right:8px;margin:0;gap:0;border-radius:11px;background:var(--pk-act,var(--bg-3));opacity:0;transition:opacity .14s} .pk-board .pk-card:hover .pk-card-acts,.pk-board .pk-card:focus-within .pk-card-acts{opacity:1} .pk-board .pk-card :is(.gear,.eye,.del){width:32px;height:32px;opacity:1;color:var(--txt-2)}}
+body.ag-cl:not(.m-app) .pk-board .pk-col{border-color:transparent;background:rgb(8 13 26 / .5)} body.ag-cl .pk-board .pk-col.wip-over{border-color:color-mix(in srgb,var(--neg) 50%,transparent)} body.ag-cl .pk-board .pk-col.wip-over .pk-col-h{background:none} body.ag-cl .pk-board .pk-col.drag-over{border-color:var(--accent-line);box-shadow:none;background:rgb(5 9 20 / .62)}
+body.ag-cl .pk-board .pk-card,body.ag-cl .pk-board .pk-card.has-diff{--pk-act:#25304a;border-color:transparent;background:rgb(146 170 230 / .12);box-shadow:none} body.ag-cl .pk-board .pk-card:hover,body.ag-cl .pk-board .pk-card.has-diff:hover{background:rgb(150 176 236 / .18);border-color:transparent;box-shadow:none} body.ag-cl .pk-board .pk-card:focus-within{border-color:var(--accent-line)}
+html[data-theme="light"] .pk-board .pk-card :is(.pk-stage,.pk-timer,.pk-att-tag,.pk-prio-tag,.pk-desc-tag,.pk-diff-tag){background:none} html[data-theme="light"] .pk-board .pk-hadd:not(:hover){background:none} .pk-board .pk-card .pk-tlabel{text-transform:none;letter-spacing:0;font-size:12.5px}
+/* весь экран: проект, поиск, фильтры и кнопки — одним рядом, остальное место доске */
+.pk-toolrow .pk-filters .pk-search-wrap{flex:1 1 320px;max-width:420px} #ov-proj .modal.pk-zen .pk-zenbar .pk-search-wrap{flex:1 1 330px;max-width:380px} #pd-body.pd-kanban .pk-zenbar .pk-toolrow{flex:0 1 560px;min-width:0} #ov-proj .modal.pk-zen .pk-zenbar .pk-toolrow{margin:0} .pk-zenbar .pk-zen-id{flex:0 1 auto;max-width:300px}
+#ov-proj .modal.pk-zen .pk-zenbar :is(.pk-modebtn,.pk-zen-x,.pk-fbtn,.pk-search-wrap,.pk-search-wrap input){height:38px;box-sizing:border-box} .pk-zenbar .pk-zen-mx{flex:0 0 auto;flex-wrap:nowrap;gap:14px;font-family:var(--font);font-size:13px;color:var(--txt-2);white-space:nowrap}
+#ov-proj .modal.pk-zen .pk-zenbar{position:relative;z-index:200;flex-wrap:nowrap;gap:14px;margin-bottom:12px;padding-bottom:0;border-bottom:0} @media(max-width:1360px){.pk-zenbar .pk-zen-mx{display:none}} @media(max-width:1100px){.pk-zenbar .pk-zen-acts .pk-modebtn span{display:none} .pk-zenbar .pk-zen-id b{display:none}}
 </style>
 <script>
 /* Пустой шаг: разметка ниже ждёт стили выше — вход не мелькает без оформления. */
@@ -30287,29 +30272,41 @@ function pdTabbar(p){
     ? `<button type="button" class="pd-chip pd-chip-btn pd-ui-btn" onclick="pdUiOpen()" title="Настроить шапку: порядок и видимость вкладок и кнопок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="lbl">Вид</span></button>` : '';
   return tabs+`<div class="pd-tabact">${acts}${gear}</div>`;
 }
+/* Одно правило — одной фразой: что, в какие дни, во сколько. Кнопка называет то, что включит; такое же правило второй раз не заводим */
+const TG_WD=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+function tgSchedDaysLbl(days){ return tgSchedHuman({days:days,hour:0,kind:'load'}).split(' · ')[0]; }
 function tgSchedRenderForm(){
   const el=document.getElementById('sched-form-body'); if(!el) return;
-  const f=window._schedForm||{kind:'load',days:[1,2,3,4,5,6],hour:18};
-  const DOW=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-  const days=DOW.map((d,i)=>`<button type="button" class="sched-day ${f.days.indexOf(i+1)>=0?'on':''}" onclick="tgSchedFormDay(${i+1})">${d}</button>`).join('');
+  const f=window._schedForm||{kind:'load',days:[1,2,3,4,5,6],hour:18}, key=f.days.join(), same=(window.TG_SCHED||[]).some(sc=>sc.kind===f.kind&&Number(sc.hour)===f.hour&&(sc.days||[]).slice().sort((a,b)=>a-b).join()===key);
+  const days=TG_WD.map((d,i)=>`<button type="button" class="${f.days.indexOf(i+1)>=0?'on':''}" aria-pressed="${f.days.indexOf(i+1)>=0}" onclick="tgSchedFormDay(${i+1})">${d}</button>`).join('');
+  const quick=[['Будни','1,2,3,4,5'],['Пн–Сб','1,2,3,4,5,6'],['Каждый день','1,2,3,4,5,6,7'],['Суббота','6']].map(q=>`<button type="button" class="${q[1]===key?'on':''}" onclick="tgSchedFormDays([${q[1]}])">${q[0]}</button>`).join('');
   const hours=Array.from({length:24},(_,h)=>`<option value="${h}" ${h===f.hour?'selected':''}>${String(h).padStart(2,'0')}:00</option>`).join('');
-  el.innerHTML=`
-    <div class="sched-days">${days}</div>
-    <div class="sched-row">
-      <div class="sched-seg">
-        <button type="button" class="${f.kind==='load'?'on':''}" onclick="tgSchedFormKind('load')">Загрузка</button>
-        <button type="button" class="${f.kind==='done'?'on':''}" onclick="tgSchedFormKind('done')">Сделано за неделю</button>
-      </div>
-      <select class="sched-hour" onchange="tgSchedFormHour(this.value)">${hours}</select>
-      <button type="button" class="sched-add-btn" onclick="tgSchedAddFromForm()">Добавить</button>
-    </div>`;
+  mvMorph(el,`<div class="tgf-kind" role="group" aria-label="Что отправлять">${[['load','Загрузка команды','у кого сколько задач'],['done','Сделано за неделю','кто что закрыл']].map(k=>`<button type="button" class="${f.kind===k[0]?'on':''}" aria-pressed="${f.kind===k[0]}" onclick="tgSchedFormKind('${k[0]}')"><b>${k[1]}</b><span>${k[2]}</span></button>`).join('')}</div>
+    <div class="tgf-days" role="group" aria-label="Дни недели">${days}</div><div class="tgf-quick">${quick}</div>
+    <div class="tgf-go"><select class="sched-hour" aria-label="Время" onchange="tgSchedFormHour(this.value)">${hours}</select>
+      <button type="button" class="sched-add-btn" ${same||!f.days.length||window._tgAdding?'disabled':''} onclick="tgSchedAddFromForm()">${!f.days.length?'Выберите дни':same?'Такое правило уже есть':'Включить: '+tgSchedDaysLbl(f.days)+' в '+String(f.hour).padStart(2,'0')+':00'}</button></div>`);
 }
+/* ближайшая отправка по Ташкенту — видно, что автоотправка живая */
+function tgSchedNext(list){ const t=new Date(Date.now()+5*36e5), dow=(t.getUTCDay()+6)%7+1; let best=null;
+  (list||[]).filter(sc=>sc.enabled).forEach(sc=>{ for(let o=0;o<8;o++){ const d=(dow-1+o)%7+1; if((sc.days||[]).map(Number).indexOf(d)<0||(o===0&&Number(sc.hour)<=t.getUTCHours())) continue; const k=o*24+Number(sc.hour); if(!best||k<best.k) best={k,o,d,sc}; break; } });
+  return best?{when:(best.o===0?'сегодня':best.o===1?'завтра':TG_WD[best.d-1])+' в '+String(best.sc.hour).padStart(2,'0')+':00',what:best.sc.kind==='done'?'Сделано за неделю':'Загрузка команды'}:null; }
+/* список правил: рисуется отдельно от окна — переключатель и удаление не трогают остальное */
+function tgSchedPaint(){ const el=document.getElementById('tgw-sched'); if(!el) return false; const L=window.TG_SCHED||[], nx=tgSchedNext(L), n=document.getElementById('tgw-next');
+  const TR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+  mvMorph(el,L.map(sc=>`<div class="tgf-rule${sc.enabled?'':' off'}" data-id="${sc.id}"><b class="tgf-h">${String(sc.hour).padStart(2,'0')}:00</b><span class="tgf-rt"><b>${sc.kind==='done'?'Сделано за неделю':'Загрузка команды'}</b><span class="tgf-dl" aria-label="${tgSchedDaysLbl(sc.days||[])}">${TG_WD.map((d,i)=>`<i class="${(sc.days||[]).map(Number).indexOf(i+1)>=0?'on':''}" aria-hidden="true">${d}</i>`).join('')}</span></span>
+    <label class="tgw-toggle"><input type="checkbox" aria-label="Правило включено" ${sc.enabled?'checked':''} onchange="tgSchedToggle(${sc.id},this.checked)"><span class="kn"></span></label><button type="button" class="tgw-trash" onclick="tgSchedDelete(${sc.id})" aria-label="Удалить правило">${TR}</button></div>`).join('')||'<div class="tgw-empty">Пока ничего не отправляется само. Соберите правило ниже.</div>');
+  if(n){ n.hidden=!nx; n.innerHTML=nx?'Следующая: <b>'+nx.when+'</b>, '+nx.what:''; }
+  tgSchedRenderForm(); return true; }
 window.tgSchedRenderForm=tgSchedRenderForm;
 async function tgTeamModal(){
   const me=(window.tMe&&window.tMe())||null; if(!me){ toast('Профиль ещё загружается'); return; }
+  /* окно открывается сразу, данные приходят в него; уже открытое — обновляется на месте */
+  const was=document.querySelector('#ov-pd2.on .tgf'); if(!was) pd2Open(`<div class="modal tg-modal tgf"><div class="tgw2-head"><div class="tgw2-htx"><div class="tg-title">Рабочие группы команды</div><div class="tg-sub">${_ddH(me.agencyName||'Агентство')}</div></div><button class="tg-x" onclick="pd2Close()" aria-label="Закрыть">✕</button></div><div class="tgf-body" aria-busy="true"><section class="tgf-col"><div class="tgf-sk"></div></section><section class="tgf-col"><div class="tgf-sk"></div></section><section class="tgf-col"><div class="tgf-sk"></div></section></div></div>`);
+  const win=document.querySelector('#ov-pd2 .tgf');
   /* Код привязки командной группы — только владельцу и тем, кто ведёт команду: с ним
      любую группу можно сделать «командной» и получать сводки агентства. База отдаёт его
      функцией agency_team_code (колонка кабинету не выдаётся). */
+  const pSched=Promise.resolve().then(tgSchedLoad).catch(()=>[]);   /* запросы — вместе, а не по очереди */
   let code=me.tg_team_code||'';
   if(!code){ try{ const r=await (window.SB||SB).rpc('agency_team_code'); code=(r&&!r.error&&r.data)?String(r.data):''; if(code) me.tg_team_code=code; }catch(_){ code=''; } }
   const uname=window.TG_BOT_USERNAME||'';
@@ -30337,21 +30334,16 @@ async function tgTeamModal(){
       (data||[]).forEach(p=>{ clash[String(p.tg_chat_id)]=p; });
     }
   }catch(e){ console.warn('tg clash',e); }
-  let sched=[];
-  try{ sched=await tgSchedLoad(); }catch(e){ sched=[]; }
+  await pSched; if(!win||!win.isConnected) return;   /* пока грузилось, окно закрыли — не открываем снова */
   const linked=groups.length>0;
   window._TG_TEAM_N=groups.length;   /* сколько групп уже было — по этому числу ловим новую */
-  const schedRows = sched.map(sc=>{
-    const h=tgSchedHuman(sc).split(' · '); const ttl=(h[0]||'')+' · '+(h[1]||''); const cap=h[2]||'';
-    return `<div class="tgw-row"><span class="tgw-ic muted">${IC_CLK}</span><span class="tgw-tx"><b>${ttl}</b><i>${cap}</i></span><label class="tgw-toggle"><input type="checkbox" ${sc.enabled?'checked':''} onchange="tgSchedToggle(${sc.id},this.checked)"><span class="kn"></span></label><button class="tgw-trash" onclick="tgSchedDelete(${sc.id})" aria-label="Удалить правило">${IC_TRASH}</button></div>`;
-  }).join('');
   const _plG=(n)=>{ const m=n%10,h=n%100; if(m===1&&h!==11)return 'группа'; if(m>=2&&m<=4&&(h<10||h>=20))return 'группы'; return 'групп'; };
   const _plP=(n)=>{ const m=n%10,h=n%100; if(m===1&&h!==11)return 'подключена'; if(m>=2&&m<=4&&(h<10||h>=20))return 'подключены'; return 'подключено'; };
   const IC_WARN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9.5 17h-19z"/><path d="M12 9v5M12 17.4v.1"/></svg>';
   const rows=groups.map(g=>{
     const cid=String(g.chat_id).replace(/[^0-9-]/g,'');
     const cl=clash[String(g.chat_id)];
-    if(!cl) return `<div class="tgw-row"><span class="tgw-ic muted">${IC_GRP}</span><span class="tgw-tx"><b>${_ddH(g.title||'Рабочая группа')}</b><i>рабочая группа</i></span><button class="tg-unlink" onclick="tgTeamUnlink('${cid}')">Отвязать</button></div>`;
+    if(!cl) return `<div class="tgw-row"><span class="tgw-ic muted">${IC_GRP}</span><span class="tgw-tx"><b>${_ddH(g.title||'Рабочая группа')}</b></span><button class="tg-unlink" onclick="tgTeamUnlink('${cid}')">Отвязать</button></div>`;
     return `<div class="tgw-row tgw-clash"><span class="tgw-ic danger">${IC_WARN}</span><span class="tgw-tx"><b>${_ddH(g.title||'Рабочая группа')}</b><i>сюда же привязан проект «${_ddH(cl.name||'')}» — в чате может быть клиент</i></span><div class="tgw-clash-ctl"><button class="tg-unlink" onclick="tgClashDropProject('${cl.id}')">Убрать проект</button><button class="tg-unlink tgw-danger" onclick="tgTeamUnlink('${cid}')">Убрать сводки</button></div></div>`;
   }).join('');
   const clashN=groups.filter(g=>clash[String(g.chat_id)]).length;
@@ -30359,63 +30351,36 @@ async function tgTeamModal(){
   /* Статус переехал в шапку пилюлей: раньше он занимал отдельную строку во
      всю ширину ради одной фразы. */
   const statusPill=`<span class="tgw2-pill ${linked?'on':''}"><span class="tg-dot"></span>${linked?(groups.length+' '+_plG(groups.length)+' '+_plP(groups.length)):'Группы не подключены'}</span>`;
-  pd2Open(`<div class="modal tg-modal">
+  const send=(fn,ic,t,d,id)=>`<div class="tgf-send"><span class="tgw-ic accent">${ic}</span><span class="tgw-tx"><b>${t}</b><i>${d}</i><span class="tg-res2" id="${id}" aria-live="polite"></span></span><button type="button" class="tg-unlink" onclick="${fn}()">Отправить</button></div>`;
+  mvMorph(win,`
     <div class="tgw2-head">
-      <div class="tg-hic">${ICON}</div>
       <div class="tgw2-htx"><div class="tg-title">Рабочие группы команды</div><div class="tg-sub">${_ddH(me.agencyName||'Агентство')}</div></div>
       ${statusPill}
       <button class="tg-x" onclick="pd2Close()" aria-label="Закрыть">✕</button>
     </div>
     ${linked?`
-    <div class="tgw2-body">
-      <div class="tgw2-col">
-        <div class="tg-bh">Подключённые группы</div>
-        <div class="tgw-group">
-          ${rows}
-          <a class="tgw-act" href="${grpLink}" target="_blank" rel="noopener" onclick="tgGroupIntent('team',null)"><span class="tgw-ic accent">${IC_PLUS}</span><span class="tgw-tx"><b>Добавить группу</b><i>команда, директора или инвесторы</i></span><span class="tgw-go">${GO}</span></a>
-          ${clashNote}
-        </div>
-
-        <div class="tg-bh">Командные сводки</div>
-        <div class="tgw-group">
-          <button class="tgw-act" onclick="tgTeamSummary()"><span class="tgw-ic accent">${IC_LOAD}</span><span class="tgw-tx"><b>Загрузка команды</b><i>сводка по нагрузке — отправить сейчас</i></span><span class="tgw-go">${GO}</span></button>
-          <button class="tgw-act" onclick="tgTeamDone()"><span class="tgw-ic accent">${IC_DONE}</span><span class="tgw-tx"><b>Сделано за неделю</b><i>итоги недели — отправить сейчас</i></span><span class="tgw-go">${GO}</span></button>
-          <button class="tgw-act" onclick="tgTeamTest()"><span class="tgw-ic muted">${IC_TEST}</span><span class="tgw-tx"><b>Тест во все группы</b><i>проверка связи</i></span><span class="tgw-go">${GO}</span></button>
-        </div>
-        <div class="tgw-actres"><div class="tg-res2" id="tgt-sum-res"></div><div class="tg-res2" id="tgt-done-res"></div><div class="tg-res2" id="tgt-test-res"></div></div>
-      </div>
-
-      <div class="tgw2-col">
-        <div class="tg-bh">Баннер клиентских уведомлений</div>
+    <div class="tgf-body">
+      <section class="tgf-col"><h4>Группы</h4>
+        <div class="tgf-list tgf-scroll" id="tgw-groups">${rows}</div>
+        <a class="tgf-add" href="${grpLink}" target="_blank" rel="noopener" onclick="tgGroupIntent('team',null)">${IC_PLUS}Добавить группу</a>
+        ${clashNote}
+        <h4>Баннер в письмах клиентам</h4>
         <input type="file" accept="image/*" id="tg-banner-file" style="display:none" onchange="if(this.files&&this.files[0])tgBannerUpload(this.files[0])">
-        <div class="tgw-group">
-          ${me.tg_banner_url?`
-            <div class="tgw-banner"><div class="tgw-banner-thumb"><img src="${_ddH(me.tg_banner_url)}" alt=""></div><span class="tgw-tx"><b>Баннер подключён</b><i>в письмах клиентам: этапы, отчёты, завершение</i></span><div class="tgw-banner-ctl"><button type="button" class="tg-unlink" onclick="document.getElementById('tg-banner-file').click()">Заменить</button><button type="button" class="tg-unlink tgw-danger" onclick="tgBannerRemove()">Убрать</button></div></div>
-          `:`
-            <button type="button" class="tgw-act" onclick="document.getElementById('tg-banner-file').click()"><span class="tgw-ic muted">${IC_BAN}</span><span class="tgw-tx"><b>Загрузить баннер</b><i>прикрепится к клиентским уведомлениям</i></span><span class="tgw-go">${GO}</span></button>
-          `}
-        </div>
-
-        <div class="tg-bh">Автоотправка по расписанию</div>
-        <div class="tgw-group">
-          ${schedRows||'<div class="tgw-empty">Правил пока нет — включите шаблон ниже или задайте своё правило.</div>'}
-        </div>
-        <div class="tgw-subwrap">
-          <div class="sched-presets">
-            <button type="button" class="sched-preset" onclick="tgSchedPreset('load',[1,2,3,4,5,6],18)"><b>Пн–Сб · 18:00</b><span>загрузка</span></button>
-            <button type="button" class="sched-preset" onclick="tgSchedPreset('done',[6],18)"><b>Суббота · 18:00</b><span>отчёт за неделю</span></button>
-          </div>
-          <div class="sched-manual">
-            <div class="sched-manual-t">Своё правило</div>
-            <div id="sched-form-body"></div>
-          </div>
-        </div>
-      </div>
+        ${me.tg_banner_url?`<div class="tgf-ban"><img src="${_ddH(me.tg_banner_url)}" alt="Баннер"><div class="tgf-banc"><button type="button" class="tg-unlink" onclick="document.getElementById('tg-banner-file').click()">Заменить</button><button type="button" class="tg-unlink tgw-danger" onclick="tgBannerRemove()">Убрать</button></div></div>`
+          :`<button type="button" class="tgf-ban none" onclick="document.getElementById('tg-banner-file').click()">${IC_BAN}<b>Загрузить картинку</b><span>этапы, отчёты и завершение придут клиенту с ней</span></button>`}
+      </section>
+      <section class="tgf-col"><h4>Автоотправка<span id="tgw-next" hidden></span></h4>
+        <div class="tgf-rules tgf-scroll" id="tgw-sched"></div>
+        <div class="tgf-form"><h5>Новое правило</h5><div id="sched-form-body"></div></div>
+      </section>
+      <section class="tgf-col"><h4>Отправить сейчас</h4>
+        <div class="tgf-list">${send('tgTeamSummary',IC_LOAD,'Загрузка команды','у кого сколько задач','tgt-sum-res')}${send('tgTeamDone',IC_DONE,'Сделано за неделю','кто что закрыл','tgt-done-res')}${send('tgTeamTest',IC_TEST,'Проверка связи','тестовое сообщение','tgt-test-res')}</div>
+        <p class="tgf-nt">Уходит во все подключённые группы. Время — по Ташкенту.</p>
+      </section>
     </div>
-    <div class="tgw2-foot">Сводки и авто-отправка работают по всем подключённым группам. Время — по Ташкенту.</div>
     `:`
-    <div class="tgw2-body" style="grid-template-columns:minmax(0,1fr)">
-      <div class="tgw2-col tgw2-empty">
+    <div class="tgf-body one">
+      <div class="tgw2-empty">
         <div class="tg-steps">
           <div class="tg-step"><span class="tg-sn">1</span><span>Создайте рабочую группу (команда, директора или инвесторы)</span></div>
           <div class="tg-step"><span class="tg-sn">2</span><span>Нажмите кнопку и выберите группу — бот привяжется сам. Так можно добавить несколько групп.</span></div>
@@ -30425,9 +30390,8 @@ async function tgTeamModal(){
         <div class="tg-hint" style="padding:0">Код привязки: <code>${_ddH(code||'—')}</code> — нужен, только если добавляете бота вручную.</div>
       </div>
     </div>
-    `}
-  </div>`);
-  if(linked && typeof tgSchedRenderForm==='function') setTimeout(tgSchedRenderForm,0);
+    `}`);
+  if(linked) tgSchedPaint();
 }
 window.tgTeamModal=tgTeamModal;
 function tgOpenModal(){
@@ -31218,21 +31182,24 @@ function pkAskReview(taskId,o){ o=o||{};
   const me=(window.tMe&&window.tMe())||{};
   const people=pkReviewPeople(p).filter(function(x){ return !o.noSelf||String(x.id)!==String(me.id||''); });
   const last=_pkRvLast(p.id)||{};
+  /* назначенный в задаче — первым в списке, даже если он не ведёт проект */
+  const prv='rv' in o?o.rv:t.review_by, pre=prv&&t.status!=='review'?String(prv):'', pi=people.findIndex(function(x){ return String(x.id)===pre; });
+  if(pi>=0) people.unshift(people.splice(pi,1)[0]); else if(pre){ const m=(typeof TEAM!=='undefined'?TEAM:[]).find(function(x){ return String(x._id)===pre; }); if(m) people.unshift({id:pre,name:m.name||'Сотрудник',color:m.color,avatar:m.avatar||null,tag:''}); }
   const tid=_ddJ(String(taskId));
   const go=/^[a-zA-Z_]\w*$/.test(String(o.go||''))?o.go:'pkSendToReview', cli=/^[a-zA-Z_]\w*$/.test(String(o.cli||''))?o.cli:'pkAskReviewClient';
   const av=function(x){ return '<span class="pkrv-av" style="background:'+_ddA(x.color||'var(--av-def, var(--accent))')+'">'
     +((typeof logoFill==='function')?logoFill(x.avatar,_ddH((x.name[0]||'?').toUpperCase())):_ddH((x.name[0]||'?').toUpperCase()))+'</span>'; };
   const rows=people.map(function(x){
     const mine=String(x.id)===String(me.id||'');
-    const sel=(last.kind==='pm'&&String(last.by)===String(x.id));
+    const isPre=!!pre&&String(x.id)===pre, sel=pre?isPre:(last.kind==='pm'&&String(last.by)===String(x.id));
     return '<button type="button" class="pkrv-row'+(sel?' last':'')+'" onclick="'+go+'(\''+tid+'\',\'pm\',\''+_ddJ(String(x.id))+'\')">'
       +av(x)+'<span class="pkrv-nm">'+_ddH(x.name)+(mine?' <i>· вы</i>':'')+'</span>'
       +(x.tag?'<span class="pkrv-tag">'+_ddH(x.tag)+'</span>':'')
-      +(sel?'<span class="pkrv-last">в прошлый раз</span>':'')
+      +(sel?'<span class="pkrv-last">'+(isPre?'назначен в задаче':'в прошлый раз')+'</span>':'')
       +'<span class="pkrv-go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></button>';
   }).join('');
   const cliNote='выберем, какой материал ему показать';
-  const cliSel=(last.kind==='client');
+  const cliSel=(!pre&&last.kind==='client');
   pd2Open('<div class="modal pkrv"><button class="pm2-x" onclick="pd2Close()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>'
     +'<div class="pkrv-h"><div class="pkrv-ttl">Кто проверит работу?</div><div class="pkrv-sub">'+_ddH(t.title||'Задача')+' · '+_ddH(p.name||'')+'</div></div>'
     +'<div class="pkrv-body">'
@@ -31820,12 +31787,12 @@ function pdNewStage(){ if(PROJECTS[pdIdx]&&PROJECTS[pdIdx].status==='done'){ toa
   pd2St='wait';
   const seg=[['wait','Ожидает','var(--warn)'],['active','В работе','var(--accent)'],['done','Завершён','var(--pos)']]
     .map(([k,l,c])=>`<button class="${k==='wait'?'on':''}" data-st="${k}" onclick="pd2SetStatus('${k}')"><span class="d" style="background:${c}"></span>${l}</button>`).join('');
-  pd2Open(`<div class="modal"><div class="modal-h"><h3>Новый этап</h3><p>${PROJECTS[pdIdx].name}</p></div>
-    <div class="modal-b">
+  pd2Open(`<div class="modal stgm"><div class="modal-h"><h3>Новый этап</h3></div>
+    <div class="modal-b"><div class="stgm-c">
       <div class="fld"><label>Название</label><input id="pd2-name" placeholder="напр. Контент-план"></div>
-      <div class="fld"><label>Статус</label><div class="st-seg" id="pd2-stseg">${seg}</div></div>
+      <div class="fld"><label>Статус</label><div class="st-seg" id="pd2-stseg">${seg}</div></div></div><div class="stgm-c">
       <div class="fld"><label>Ответственные за этап</label>${asgField('pd2-stasg', _avTeamOpts(), [])}</div>
-      <div class="fld"><label>Срок (дедлайн)</label><div class="dl-dt">${dateField('pd2-date','')}${timeField('pd2-time','')}</div></div>
+      <div class="fld"><label>Срок (дедлайн)</label><div class="dl-dt">${dateField('pd2-date','')}${timeField('pd2-time','')}</div></div></div>
     </div>
     <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pdAddStage()">Создать</button></div></div>`);
 }
@@ -31926,6 +31893,9 @@ function stgSt(s){ return s.status==='done'||s.status==='active'?s.status:'wait'
 /* срок незавершённого этапа: прошёл — красный, осталось не больше трёх дней — янтарный */
 function stgDueCls(s){ if(!s||s.status==='done'||!s.due_date) return '';
   const d=Math.round((new Date(String(s.due_date).slice(0,10)+'T00:00:00')-new Date(new Date().toDateString()))/864e5); return d<0?' stg-late':d<=3?' stg-soon':''; }
+/* срок словами: «просрочен на 2 дня», «завтра» — считать дни в уме не нужно */
+function stgRel(s){ if(s.status==='done') return 'завершён'; const d=Math.round((new Date(String(s.due_date).slice(0,10)+'T00:00:00')-new Date(new Date().toDateString()))/864e5), a=Math.abs(d), w=a+' '+_plural(a,'день','дня','дней');
+  return d<0?'просрочен на '+w:d===0?'сегодня':d===1?'завтра':'через '+w; }
 function stgTasks(p,s){ return (p._tasks||[]).filter(t=>String(t.stage_id||'')===String(s.id)); }
 function stgTn(T){ return T.length?T.filter(t=>t.status==='done').length+' / '+T.length:'0'; }
 function stgMat(s){ return !!s.material_url&&_linkOk(s.material_url); }
@@ -31938,15 +31908,15 @@ function stgHTML(p){
   /* Порядок меняется прямо в списке — правило доступа то же, что у кнопки «Изменить». Одному этапу менять место не с кем. */
   const ord=p.status!=='done'&&total>1&&(typeof agCanEditProject!=='function'||agCanEditProject(p));
   const rows=S.map((s,i)=>{ const st=stgSt(s), on=sel===s, w=stgWho(s), id=_ddJ(String(s.id));
-    const node=st==='done'?STG_IC_CHK:st==='active'?'<span class="pulse"></span>':'';
+    const node=st==='done'?STG_IC_CHK:i+1;
     const grip=ord?`<button type="button" class="pd-grip" title="Перетащите, чтобы поменять этапы местами · ↑ ↓ с клавиатуры" aria-label="Переместить этап «${escH(s.name)}», сейчас ${i+1} из ${total}" onpointerdown="pdStGrip(this,1)" onpointerup="pdStGrip(this,0)" onpointercancel="pdStGrip(this,0)" onblur="pdStGrip(this,0)" onclick="event.stopPropagation()" onkeydown="pdStGripKey(event,'${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></button>`:'';
     return `<div class="pd-st ${st}${on?' sel':''}" data-stid="${escH(s.id)}"${ord?' ondragstart="pdStDragStart(event)" ondragend="pdStDragEnd()"':''}>
-      <span class="pd-node">${node}</span>${grip}<span class="pd-st-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${PD_ST_IC[i%PD_ST_IC.length]}</svg></span>
-      <button type="button" class="pd-st-nm" aria-pressed="${on}" onclick="stgPick('${id}')">${escH(s.name)}</button>
+      <span class="pd-node">${node}</span>${grip}
+      <button type="button" class="pd-st-nm" aria-pressed="${on}" onclick="stgPick('${id}')">${escH(s.name)}</button>${st==='active'?'<span class="stg-pill" aria-hidden="true">В работе</span>':''}
       ${stgMat(s)?`<a class="stg-mat" href="${escH(s.material_url)}" target="_blank" rel="noopener" title="Открыть материал" aria-label="Открыть материал этапа «${escH(s.name)}»">${STG_IC_LINK}</a>`:''}
-      <span class="stg-tn" title="Задачи: готово из всех">${stgTn(stgTasks(p,s))}</span>
+      <span class="stg-tn" title="Задачи: готово из всех">${stgTasks(p,s).length?stgTn(stgTasks(p,s)):''}</span>
       <span class="stg-who"${w?` title="${escH('Ответственный — '+(w.name||''))}"`:''}>${w?window._selAv(_avMember(w)):''}</span>
-      <span class="pd-st-date${stgDueCls(s)}">${s.due_date?_dDate(s.due_date)+(s.due_time?`<span class="pd-st-time">${_dTime(s.due_time)}</span>`:''):'без срока'}</span>
+      <span class="pd-st-date${stgDueCls(s)}">${s.due_date?_dDate(s.due_date)+(s.due_time?`<span class="pd-st-time">${_dTime(s.due_time)}</span>`:'')+`<span class="stg-rel">${stgRel(s)}</span>`:st==='done'?'завершён':'без срока'}</span>
       <span class="pd-st-status ${st}">${STG_L[st]}</span></div>${on&&mob?stgPanelHTML(p,s):''}`; }).join('');
   const cyc=(p._cycles&&p._cycles.length)?`<button class="pd-cyc-btn ghost" onclick="openCyclesModal('${p.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>Прошлые периоды · ${p._cycles.length}</button>`:'';
   const add=p.status!=='done'?`<button class="btn-add" onclick="pdNewStage()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Этап</button>`:'';
@@ -31954,11 +31924,12 @@ function stgHTML(p){
       <span class="stg-pct">${Math.round(n('done')/total*100)}<i>%</i></span>
       <span class="stg-n done"><b>${n('done')}</b>завершено</span><span class="stg-n active"><b>${n('active')}</b>в работе</span><span class="stg-n"><b>${n('wait')}</b>ожидают</span>
       ${next?`<span class="stg-n">ближайший срок<b class="${stgDueCls(next).trim()}">${_dDate(next.due_date)}</b></span>`:''}
-      ${cyc||add?`<span class="stg-acts">${cyc}${add}</span>`:''}</div>
+      ${cyc||add?`<span class="stg-acts">${cyc}${add}</span>`:''}
+      <div class="stg-way" aria-hidden="true">${S.map(s=>`<i class="${stgSt(s)}${stgDueCls(s).trim()==='stg-late'?' late':''}${sel===s?' cur':''}" data-way="${escH(s.id)}" title="${escH(s.name)}" onclick="stgPick('${_ddJ(String(s.id))}')"></i>`).join('')}</div></div>
     <div class="pd-stages"${ord?' ondragover="pdStDragOver(event)" ondrop="pdStDrop(event)"':''}>${rows}</div></section>${mob||!sel?'':stgPanelHTML(p,sel)}</div>`; }
 function stgPanelHTML(p,s){ const T=stgTasks(p,s), st=stgSt(s), w=stgWho(s);
   const list=T.map(t=>{ const d=t.status==='done'; return `<div class="stg-t"><span class="pd-cbx ${d?'':'empty'}">${d?STG_IC_CHK:''}</span><span class="pd-tnm ${d?'done':''}">${escH(t.title||'Задача')}</span><span class="pd-tmr">${t.timer_started?'в работе':pkFmtDur(_taskElapsed(t))}</span></div>`; }).join('');
-  return `<aside class="stg-box stg-p" data-sid="${escH(s.id)}" aria-label="Выбранный этап"><div class="stg-ph"><div class="stg-pt"><div><span class="pd-st-status ${st}">${STG_L[st]}</span><h3>${escH(s.name)}</h3></div>
+  return `<aside class="stg-box stg-p" data-sid="${escH(s.id)}" aria-label="Выбранный этап"><div class="stg-ph"><div class="stg-pt"><div><span class="pd-st-status ${st}">${STG_L[st]}</span>${st!=='done'&&s.due_date?`<span class="stg-prel${stgDueCls(s)}">${stgRel(s)}</span>`:''}<h3>${escH(s.name)}</h3></div>
       ${p.status!=='done'?`<button class="pd-edit" onclick="pdEditStage('${_ddJ(String(s.id))}')">Изменить</button>`:''}</div>
       <div class="stg-kv"><div><b>${stgTn(T)}</b><span>${T.length?'задач готово':'задач'}</span></div>
         <div><b class="${stgDueCls(s).trim()}">${s.due_date?_dDate(s.due_date):'—'}</b><span>${s.due_date?'срок'+(s.due_time?', '+_dTime(s.due_time):''):'срок не задан'}</span></div>
@@ -31967,7 +31938,7 @@ function stgPanelHTML(p,s){ const T=stgTasks(p,s), st=stgSt(s), w=stgWho(s);
     <div class="stg-tl"><h4>Задачи этапа</h4>${list||'<div class="stg-t0">В этом этапе задач пока нет</div>'}</div></aside>`; }
 /* выбрали этап: меняем подсветку и панель, список не перерисовываем — прокрутка и фокус на месте */
 function stgPick(id){ const p=PROJECTS[pdIdx], s=p&&(p._stages||[]).find(x=>String(x.id)===String(id)), box=document.querySelector('#pd-body .stg'); if(!s) return; STG_SEL[p.id]=String(id); if(!box) return;
-  let row=null; box.querySelectorAll('.pd-st').forEach(r=>{ const on=r.dataset.stid===String(id); r.classList.toggle('sel',on); r.querySelector('.pd-st-nm').setAttribute('aria-pressed',on); if(on) row=r; });
+  let row=null; box.querySelectorAll('.pd-st').forEach(r=>{ const on=r.dataset.stid===String(id); r.classList.toggle('sel',on); r.querySelector('.pd-st-nm').setAttribute('aria-pressed',on); if(on) row=r; }); box.querySelectorAll('.stg-way i').forEach(e=>e.classList.toggle('cur',e.dataset.way===String(id)));
   const old=box.querySelector('.stg-p'); if(old) old.remove(); const t=document.createElement('template'); t.innerHTML=stgPanelHTML(p,s).trim();
   if(stgMob()&&row) row.after(t.content.firstChild); else box.appendChild(t.content.firstChild); }
 /* окно сузили до телефона или расширили — панель переезжает под этап или обратно */
@@ -32041,9 +32012,10 @@ function asgLblHTML(id,S,who){
   if(S.length===1){
     const o=who(S[0]);
     return '<span class="asg-chip" data-v="'+_attr(S[0])+'">'+o.av+'<span class="asg-nm">'+_ddH(o.name)+'</span>'
-      +'<button type="button" class="asg-x" title="Убрать" aria-label="Убрать"'
+      /* не <button>: поле само кнопка, и вложенную браузер выносил под рамку вместе со стрелкой */
+      +'<span class="asg-x" role="button" tabindex="0" title="Убрать" aria-label="Убрать" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"'
       +' onclick="event.stopPropagation();asgPick(\''+_attr(id)+'\',\''+_attr(S[0])+'\')">'
-      +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span>';
+      +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></span></span>';
   }
   const faces=S.slice(0,ASG_FACES).map(function(v){ const o=who(v);
     return '<span class="asg-face" data-v="'+_attr(v)+'" title="'+_ddA(o.name)+'">'+o.av+'</span>'; }).join('');
@@ -32860,7 +32832,7 @@ function renderPd(){
               ${rtimer}
               ${(typeof _pkApprHtml==='function')?_pkApprHtml(pkApprLast(p,c.id),c):''}
               ${subHtml}
-              <div class="pk-foot">${(_asgN>1)?asgStack(c):`<span class="pk-av" style="background:${w.c}">${logoFill(w.avatar,(w.n[0]||'?').toUpperCase())}</span>`}<span class="pk-who">${_ddH(_asgN>1?asgNames(c):w.n)}</span>${due}${adv}</div>
+              <div class="pk-foot">${(_asgN>1)?asgStack(c):!_asgN?'<span class="pk-av none" aria-hidden="true">?</span>':`<span class="pk-av" style="background:${w.c}">${logoFill(w.avatar,(w.n[0]||'?').toUpperCase())}</span>`}<span class="pk-who">${_asgN?_ddH(_asgN>1?asgNames(c):w.n):'Не назначен'}</span>${due}${adv}</div>
             </div>`;
         }).join(''):`<div class="pk-empty3"><div class="ic">${emptyIc}</div><div class="t">${emptyMsg}</div></div>`);
         const _tog=_isDone?`<button class="pk-coltog" title="${_collapsed?'Показать':'Скрыть'} задачи" onclick="event.stopPropagation();pkDoneSet('${_collapsed?'recent':'hidden'}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="${_collapsed?'':'open'}"><path d="M6 9l6 6 6-6"/></svg></button>`:'';
@@ -32943,7 +32915,8 @@ function renderPd(){
       const _statBtn=`<button class="pk-modebtn pk-statbtn" onclick="pkStatsOpen()" title="Статистика проекта: сроки, цикл, выработка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Статистика</span></button>`;
       const _setBtn=!agCanBoardCfg()?'':`<button id="pk-setbtn" class="pk-modebtn" onclick="pkBoardSettings()" title="Настройки доски: WIP-лимиты и вид"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Доска</span>${pkCfg(p).wip.on?'<i class="pk-wipdot" title="WIP-лимиты включены"></i>':''}</button>`;
       const _zenBar=`<div class="pk-zenbar">
-        <div class="pk-zen-id"><span class="pk-zen-lg">${logoFill(p.logoUrl,p.logo)}</span><b>${_ddH(p.name||'')}</b><span class="pk-zen-sub">операционка</span></div>
+        <div class="pk-zen-id"><span class="pk-zen-lg">${logoFill(p.logoUrl,p.logo)}</span><b>${_ddH(p.name||'')}</b></div>
+        <div class="pk-toolrow">${filterBar}</div>
         <div class="pk-zen-mx"><span>${activeN} в работе</span><span>${pctDone}% готово</span>${overdueN?`<span class="neg">${overdueN} просрочено</span>`:''}</div>
         <div class="pk-zen-acts">${_statBtn}${_setBtn}<button class="pk-zen-x" onclick="pkZen(false)" title="Обычный режим · Esc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v3a3 3 0 0 1-3 3H3M15 3v3a3 3 0 0 0 3 3h3M9 21v-3a3 3 0 0 0-3-3H3M15 21v-3a3 3 0 0 1 3-3h3"/></svg>Обычный режим</button></div>
       </div>`;
@@ -32951,7 +32924,7 @@ function renderPd(){
         <button class="pk-modebtn" onclick="pkZen(true)" title="Только доска, во весь экран · клавиша F"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span>Во весь экран</span></button>
       </div>`;
       h=`${PK_ZEN?_zenBar:strip}
-        <div class="pk-toolrow">${filterBar}${PK_ZEN?'':_modeBtns}</div>
+        ${PK_ZEN?'':`<div class="pk-toolrow">${filterBar}${_modeBtns}</div>`}
         <div class="pk-board">${col('wait','Ожидание','var(--warn)','Нет задач в ожидании',IC_INB)}${col('active','В работе','var(--accent)','Перетащи задачу сюда, чтобы начать',IC_PLY)}${col('review','На утверждении','#8A8FFF','Нет задач на проверке',IC_REV)}${col('done','Готово','var(--pos)','Пока ничего не завершено',IC_CHK)}</div>
         `;
     }
@@ -44551,12 +44524,12 @@ function contactsOpen(){
       </${placeUrl?'a':'div'}>
     </div>`:'';
   const body=(hasPerson||hasCh||hasPlace)?`
-      <div class="ct-sec-h">${d.people.length>1?'Контактные лица <span class="ct-cnt">'+d.people.length+'</span>':'Контактное лицо'}<button class="ct-edit-toggle" onclick="contactsEdit()">${CT_ICN.edit}Изменить</button></div>
-      ${hasPerson?`<div class="ct-people">${personCard}</div>`:'<div class="ct-empty">Контактное лицо не указано</div>'}
-      <div class="ct-sec-h">Локация</div>
-      ${hasPlace?placeCard:'<div class="ct-empty">Локация не указана</div>'}
-      <div class="ct-sec-h">Активные каналы продвижения</div>
-      ${hasCh?`<div class="ct-chs">${chCards}${otherCards}</div>`:'<div class="ct-empty">Каналы пока не добавлены</div>'}
+      <div class="ct-cols"><section class="ct-s a"><div class="ct-sec-h">${d.people.length>1?'Контактные лица <span class="ct-cnt">'+d.people.length+'</span>':'Контактное лицо'}</div>
+      ${hasPerson?`<div class="ct-people">${personCard}</div>`:'<div class="ct-empty">Контактное лицо не указано</div>'}</section>
+      <section class="ct-s m"><div class="ct-sec-h">Локация</div>
+      ${hasPlace?placeCard:'<div class="ct-empty">Локация не указана</div>'}</section>
+      <section class="ct-s c"><div class="ct-sec-h">Активные каналы продвижения</div>
+      ${hasCh?`<div class="ct-chs">${chCards}${otherCards}</div>`:'<div class="ct-empty">Каналы пока не добавлены</div>'}</section></div>
     `:`
       <div class="ct-empty" style="padding:30px 12px 12px">
         <div class="ct-empty-ic">${CT_ICN.person}</div>
@@ -44566,7 +44539,7 @@ function contactsOpen(){
   pd2Open(`<div class="modal ct-modal">
     <div class="tg-head"><div class="tg-hic">${CT_ICN.person}</div>
       <div style="flex:1;min-width:0"><div class="tg-title">Контакты клиента</div><div class="tg-sub">${_ddH(p.name||'')}</div></div>
-      <button class="tg-x" onclick="pd2Close()">✕</button></div>
+      ${(hasPerson||hasCh||hasPlace)?`<button class="ct-edit-toggle" onclick="contactsEdit()">${CT_ICN.edit}Изменить</button>`:''}<button class="tg-x" onclick="pd2Close()">✕</button></div>
     <div class="ct-body">${body}</div>
   </div>`);
 }
@@ -44610,20 +44583,20 @@ function contactsEdit(){
     <div class="tg-head"><div class="tg-hic">${CT_ICN.edit}</div>
       <div style="flex:1;min-width:0"><div class="tg-title">Контакты · редактирование</div><div class="tg-sub">${_ddH(p.name||'')}</div></div>
       <button class="tg-x" onclick="contactsOpen()">✕</button></div>
-    <div class="ct-body">
+    <div class="ct-body"><div class="ct-cols ed"><section class="ct-s a">
       <div class="ct-sec-h">Контактные лица</div>
       <div id="ct-people">${_ctPeopleRows()}</div>
-      <button type="button" class="ct-add-other" onclick="contactsAddPerson()">+ Добавить контактное лицо</button>
-      <div class="ct-sec-h">Локация · Яндекс.Карты</div>
+      <button type="button" class="ct-add-other" onclick="contactsAddPerson()">+ Добавить контактное лицо</button></section>
+      <section class="ct-s m"><div class="ct-sec-h">Локация · Яндекс.Карты</div>
       <div class="ct-fld"><label>Название или адрес</label><input id="ct-place-name" value="${_ddA(d.place.name)}" placeholder="DeTroyd Smart, Ташкент"></div>
       <div class="ct-fld"><label>Ссылка на карту <span class="ct-hint-i">необязательно</span></label><input id="ct-place-url" value="${_ddA(d.place.url)}" placeholder="https://yandex.uz/maps/…"></div>
       <div class="ct-hint">Достаточно названия — карта найдёт его сама. Ссылку вставляйте, когда важна точная метка: откройте место в Яндекс.Картах и скопируйте адрес из строки браузера.</div>
       <div class="ct-sec-h">Каналы продвижения</div>
-      <div class="ct-fld"><label>Instagram</label><input id="ct-instagram" value="${_ddA(d.channels.instagram)}" placeholder="@username или ссылка"></div>
+      <div class="ct-fld-2 ct-chf"><div class="ct-fld"><label>Instagram</label><input id="ct-instagram" value="${_ddA(d.channels.instagram)}" placeholder="@username или ссылка"></div>
       <div class="ct-fld"><label>Telegram · канал / группа</label><input id="ct-telegram" value="${_ddA(d.channels.telegram)}" placeholder="@channel или ссылка"></div>
-      <div class="ct-fld"><label>YouTube</label><input id="ct-youtube" value="${_ddA(d.channels.youtube)}" placeholder="@channel или ссылка"></div>
+      <div class="ct-fld"><label>YouTube</label><input id="ct-youtube" value="${_ddA(d.channels.youtube)}" placeholder="@channel или ссылка"></div></div>
       <div class="ct-fld"><label>Другие</label><div id="ct-other-list">${_ctOtherRows()}</div>
-        <button type="button" class="ct-add-other" onclick="contactsAddOther()">+ Добавить канал</button></div>
+        <button type="button" class="ct-add-other" onclick="contactsAddOther()">+ Добавить канал</button></div></section></div>
       <div class="ct-foot">
         <button type="button" class="btn ct-cancel" onclick="contactsOpen()">Отмена</button>
         <button type="button" class="btn btn-primary" onclick="contactsSave()">Сохранить</button>
@@ -44656,19 +44629,20 @@ async function contactsSave(){
 window.contactsSave=contactsSave;
 function _v(id){const e=document.getElementById(id);return e?e.value.trim():'';}
 
-function pdEditStage(id){ if(PROJECTS[pdIdx]&&PROJECTS[pdIdx].status==='done'){ toast('Проект завершён — редактирование запрещено'); return; }
-  const s=(PROJECTS[pdIdx]._stages||[]).find(x=>x.id===id); if(!s) return; pd2St=s.status;
+/* over — введённое в прошлый раз: база не приняла, окно открывается снова с ним */
+function pdEditStage(id,over){ if(PROJECTS[pdIdx]&&PROJECTS[pdIdx].status==='done'){ toast('Проект завершён — редактирование запрещено'); return; }
+  const s0=(PROJECTS[pdIdx]._stages||[]).find(x=>x.id===id); if(!s0) return; const s=over?Object.assign({},s0,over):s0; pd2St=s.status;
   const seg=[['done','Завершён','var(--pos)'],['active','В работе','var(--accent)'],['wait','Ожидает','var(--warn)']]
     .map(([k,l,c])=>`<button class="${k===s.status?'on':''}" data-st="${k}" onclick="pd2SetStatus('${k}')"><span class="d" style="background:${c}"></span>${l}</button>`).join('');
-  pd2Open(`<div class="modal">
-    <div class="modal-h"><h3>Этап · ${escH(s.name)}</h3><p>Статус, срок и материалы этапа</p></div>
-    <div class="modal-b">
+  pd2Open(`<div class="modal stgm">
+    <div class="modal-h"><h3>${escH(s0.name)}</h3></div>
+    <div class="modal-b"><div class="stgm-c">
       <div class="fld"><label>Название</label><input id="pd2-name" value="${(s.name||'').replace(/"/g,'&quot;')}"></div>
       <div class="fld"><label>Статус этапа</label><div class="st-seg" id="pd2-stseg">${seg}</div></div>
+      <div class="fld grow"><label>Комментарий</label><textarea id="pd2-note" placeholder="Заметка по этапу…">${escH(s.note||'')}</textarea></div></div><div class="stgm-c">
       <div class="fld"><label>Ответственные за этап</label>${asgField('pd2-stasg', _avTeamOpts(asgOf(s)), asgOf(s))}</div>
       <div class="fld"><label>Срок (дедлайн)</label><div class="dl-dt">${dateField('pd2-date', s.due_date||'')}${timeField('pd2-time', s.due_time||'')}</div></div>
-      <div class="fld"><label>Ссылка на материал</label><input id="pd2-link" value="${(s.link||'').replace(/"/g,'&quot;')}" placeholder="https://… (Drive, Figma, Notion)"></div>
-      <div class="fld"><label>Комментарий</label><textarea id="pd2-note" placeholder="Заметка по этапу…">${escH(s.note||'')}</textarea></div>
+      <div class="fld"><label>Ссылка на материал</label><input id="pd2-link" value="${(s.link||'').replace(/"/g,'&quot;')}" placeholder="https://… (Drive, Figma, Notion)"></div></div>
     </div>
     <div class="modal-f"><button class="btn-ghost" style="margin-right:auto;color:var(--neg)" onclick="pdStageDel('${s.id}')">Удалить</button><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pdSaveStage('${s.id}')">Сохранить</button></div>
   </div>`);
@@ -58826,6 +58800,8 @@ function renderFinance(){
 }
 
 /* ——— TEAM module ——— */
+/* вкладка «Команды» спрятана по просьбе владельца: экран и данные целы, вернуть — true */
+const TEAM_DEPTS=false;
 let teamTab='employees', empColor=ACCENTS[0], empPerms={}, empEditIdx=null, empPM=false;
 let empProjectScope='assigned', empProjectIds=new Set();                  // scope: 'all' | 'assigned' + сет id проектов, где сотрудник участник
 let TEAM=[
@@ -59150,7 +59126,7 @@ function resetTeamFilters(){ _teamFilter={dept:'all',sort:'tpi',q:''}; _teamPeri
 const _periodLbl=()=>({'7d':'7 дней','30d':'30 дней','90d':'90 дней','custom':'период'}[_teamPeriod.key]||'30 дней');
 
 const TM_SORT_OPTS=[['tpi','По TPI'],['throughput','По выработке'],['speed','По скорости'],['quality','По качеству'],['reliability','По надёжности'],['cycle','Самый быстрый цикл']];
-function renderTeam(){
+function renderTeam(){ if(!TEAM_DEPTS&&teamTab==='depts') teamTab='employees';
   if(!window._teamRaw && window.tLoadTeam && window.LIVE){
     window.tLoadTeam().then(function(){ if(typeof _agCurModule==='function' && _agCurModule()==='team') renderTeam(); }).catch(function(){});
     const _c=document.getElementById('content-ag');
@@ -59375,7 +59351,7 @@ function renderTeam(){
       <div class="team-tabs">
         <button class="team-tab ${teamTab==='employees'?'on':''}" onclick="setTeamTab('employees')">Рейтинг</button>
         <button class="team-tab ${teamTab==='workload'?'on':''}" onclick="setTeamTab('workload')">Нагрузка</button>
-        <button class="team-tab ${teamTab==='depts'?'on':''}" onclick="setTeamTab('depts')">Команды</button>
+        ${TEAM_DEPTS?`<button class="team-tab ${teamTab==='depts'?'on':''}" onclick="setTeamTab('depts')">Команды</button>`:''}
         ${(agIsOwner()||agIsDirector())?`<button class="team-tab ${teamTab==='archived'?'on':''}" onclick="setTeamTab('archived')" title="Уволенные сотрудники — можно вернуть в команду">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 002 2h10a2 2 0 002-2V8M10 12h4"/></svg>Архив${(window.TEAM_ARCHIVED&&window.TEAM_ARCHIVED.length)?` <span class="team-tab-cnt">${window.TEAM_ARCHIVED.length}</span>`:''}
         </button>`:''}
@@ -62567,9 +62543,10 @@ function opKeep(t){ if(!opBase(t)) return false; const f=OP.flt; if(!f) return t
 function opWeek(t){ if(t.status!=='done') return true; const c=t.completed_at; if(!c) return false;
   return (typeof c==='string'?Date.parse(c):+new Date(c))>=opClock().sinceMs; }
 function opCounts(){ const sel=OP.tasks.filter(t=>opBase(t)&&opWeek(t)), c={all:0,wait:0,active:0,review:0,done:0,over:0,today:0,proj:0,ag:0,sAll:0,sProj:0,sAg:0};
-  sel.forEach(t=>{ c.all++; c[t.status]=(c[t.status]||0)+1; const k=opDueKey(t); if(k==='over') c.over++; if(k==='today') c.today++; if(t.project_id) c.proj++; else c.ag++; });
-  const sc=OP.scope; OP.scope='all'; OP.tasks.forEach(t=>{ if(!opBase(t)||!opWeek(t)) return; c.sAll++; if(t.project_id) c.sProj++; else c.sAg++; }); OP.scope=sc;
-  c.open=c.all-c.done; return c; }
+  /* владелец: счётчик и вкладки — только незакрытые; сделанные — отдельной строкой «Готово за неделю» */
+  sel.forEach(t=>{ c[t.status]=(c[t.status]||0)+1; if(t.status==='done') return; c.all++; const k=opDueKey(t); if(k==='over') c.over++; if(k==='today') c.today++; if(t.project_id) c.proj++; else c.ag++; });
+  const sc=OP.scope; OP.scope='all'; OP.tasks.forEach(t=>{ if(t.status==='done'||!opBase(t)) return; c.sAll++; if(t.project_id) c.sProj++; else c.sAg++; }); OP.scope=sc;
+  return c; }
 function opInbox(){ return OP.cols.find(c=>c.status==='wait')||OP.cols[0]||null; }
 function opInDay(id){ const td=opToday(); return OP.day.some(d=>String(d.task_id)===String(id)&&String(d.day||'').slice(0,10)===td); }
 function opLaneTasks(colId){ return OP.tasks.filter(t=>String(t.board_column_id||'')===String(colId)&&opKeep(t)&&!opHidden(t))
@@ -62579,17 +62556,16 @@ function opLaneTasks(colId){ return OP.tasks.filter(t=>String(t.board_column_id|
 const OP_IC_COLS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z"/></svg>';
 const OP_IC_SUN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const OP_IC_SEARCH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4-4"/></svg>';
-function opSbar(c){ return '<span class="op-sbar" aria-hidden="true">'+['wait','active','review','done'].map(k=>'<i style="flex:'+(c[k]||0)+';background:'+OP_ST_C[k]+'"></i>').join('')+'</span>'; }
+function opSbar(c){ return !c.all?'':'<span class="op-sbar" aria-hidden="true">'+['wait','active','review'].map(k=>'<i style="flex:'+(c[k]||0)+';background:'+OP_ST_C[k]+'"></i>').join('')+'</span>'; }
 function opIndHTML(c){
   const row=(k,n,v,cls,sq)=>'<button type="button" class="op-pop-r'+(OP.flt===k?' on':'')+'" aria-pressed="'+(OP.flt===k)+'" onclick="opFlt(\''+k+'\')">'
     +(sq?'<i class="op-sq" style="background:'+sq+'"></i>':'')+'<span>'+n+'</span><b class="'+(cls||'')+'">'+v+'</b></button>';
-  const pop=!OP.ind?'':'<div class="op-pop" data-pop="pop:ind" role="dialog" aria-label="Сколько задач"><div class="op-pop-h"><span>Всего задач</span><b>'+c.all+'</b></div>'
-    +'<div class="op-pop-l">'+row('wait','Ожидание',c.wait,'',OP_ST_C.wait)+row('active','В работе',c.active,'',OP_ST_C.active)+row('review','На утверждении',c.review,'',OP_ST_C.review)
-    +row('done','Готово за неделю',c.done,'',OP_ST_C.done)+'</div><div class="op-pop-sep"></div>'
+  const pop=!OP.ind?'':'<div class="op-pop" data-pop="pop:ind" role="dialog" aria-label="Сколько задач"><div class="op-pop-h"><span>Незакрытых задач</span><b>'+c.all+'</b></div>'
+    +'<div class="op-pop-l">'+row('wait','Ожидание',c.wait,'',OP_ST_C.wait)+row('active','В работе',c.active,'',OP_ST_C.active)+row('review','На утверждении',c.review,'',OP_ST_C.review)+'</div><div class="op-pop-sep"></div>'
     +'<div class="op-pop-l">'+row('over','Просрочено',c.over,'over')+row('today','Срок сегодня',c.today,'today')+row('proj','Задачи проектов',c.proj)+row('ag','Дела агентства',c.ag)+'</div>'
-    +'</div>';
+    +'<div class="op-pop-sep"></div><div class="op-pop-l">'+row('done','Готово за неделю',c.done,'',OP_ST_C.done)+'</div></div>';
   const fl={wait:'Ожидание',active:'В работе',review:'На утверждении',done:'Готово за неделю',over:'Просрочено',today:'Срок сегодня',proj:'Задачи проектов',ag:'Дела агентства'}[OP.flt];
-  return '<div class="op-ind-w"><button type="button" class="op-ind" aria-expanded="'+OP.ind+'" onclick="opIndToggle()" aria-label="Всего '+c.all+' '+_plural(c.all,'задача','задачи','задач')+', '+c.open+' открытых, '+c.over+' просрочено">'
+  return '<div class="op-ind-w"><button type="button" class="op-ind" aria-expanded="'+OP.ind+'" onclick="opIndToggle()" aria-label="Незакрытых задач: '+c.all+', просрочено: '+c.over+'">'
     +'<span class="op-ind-n"><span><b data-pop="ind:'+c.all+'">'+c.all+'</b><small>'+_plural(c.all,'задача','задачи','задач')+'</small></span>'+opSbar(c)+'</span>'
     +(c.over?'<span class="op-ind-o" title="Просрочено" data-pop="over:'+c.over+'">'+c.over+'</span>':'')+'<span aria-hidden="true">▾</span></button>'+pop+'</div>'
     +(fl?'<button type="button" class="op-chip" onclick="opFlt(\'\')">'+fl+' ✕</button>':''); }
@@ -62795,10 +62771,21 @@ async function opQuickOpen(){ if(opQuickBusy||!plAllowed()) return; opQuickBusy=
     opNewTask(); }
   finally{ opQuickBusy=false; } }                         /* окно задачи — блок «окно задачи и быстрый ввод» ниже */
 function opOpen(id){ opTwOpen(id); }
-async function opDayToggle(id){ const t=OP.tasks.find(x=>String(x.id)===String(id)); if(!t||!opIsMine(t)) return; const on=OP.day.some(d=>String(d.task_id)===String(id));
-  try{ if(on){ await OP_IO.dayDel(id); OP.day=OP.day.filter(d=>String(d.task_id)!==String(id)); }
-    else { const d=await OP_IO.dayAdd(id,opToday(),(OP.day.length+1)*1024); OP.day.push(d||{task_id:id,day:opToday()}); } opPaint(); }
-  catch(e){ opToast(e); } }
+/* Солнышко: нажали — задача в «Моём дне», ещё раз — ушла. Смотрим только на сегодняшний план: запись со вчера раньше
+   считалась «уже в плане», и первое нажатие молча стирало её — казалось, что кнопка не работает.
+   На экране — сразу, база догоняет; нажатия одной задачи идут по очереди, отказ возвращает как было в базе. */
+const opSunQ={};
+function opDayToggle(id){ id=String(id); const t=OP.tasks.find(x=>String(x.id)===id); if(!t||!opIsMine(t)) return Promise.resolve();
+  const its=()=>OP.day.filter(d=>String(d.task_id)===id), put=l=>{ OP.day=OP.day.filter(d=>String(d.task_id)!==id).concat(l); };
+  const q=opSunQ[id]||(opSunQ[id]={n:0,p:Promise.resolve()}); if(!q.n) q.srv=its();
+  const td=opToday(), want=!opInDay(id), pos=(OP.day.length+1)*1024; put(want?[{task_id:id,day:td,pos}]:[]); q.n++; opPaint();
+  return q.p=q.p.then(async()=>{ if(q.n>1){ q.n--; return; }   /* нажали ещё раз, пока ждали очереди, — пишем только последнее */
+    try{ if(want){ const d=await OP_IO.dayAdd(id,td,pos); q.srv=[d||{task_id:id,day:td,pos}]; } else { await OP_IO.dayDel(id); q.srv=[]; }
+      if(q.n===1&&opInDay(id)!==want){ put(q.srv); opPaint(); }   /* доску перечитали, пока шла запись, — ставим то, что в базе */
+      if(q.n===1){ const k=t.status!=='done'?opDueKey(t):'', own=k==='over'||k==='today';   /* срок сегодня или прошёл — задача в плане сама */
+        toast(want?(own?'Уже в «Моём дне»: срок сегодня или прошёл':'Добавлено в «Мой день»'):(own?'Останется в «Моём дне» из-за срока. Чтобы убрать, перенесите срок':'Убрано из «Моего дня»')); } }
+    catch(e){ if(q.n===1){ put(q.srv); opPaint(); } opToast(e); }
+    finally{ q.n--; } }); }
 
 /* ——— с клавиатуры: Enter — открыть; Alt+←/→ — в соседнюю колонку; Alt+↑/↓ — выше/ниже в колонке ——— */
 function opCardKey(e,id){ if(e.target!==e.currentTarget) return;
@@ -62938,13 +62925,14 @@ async function opRvAsk(t,col,pos){
   if(opRv&&document.querySelector('#ov-pd2.on')) return;                         /* окно выбора уже открыто — второй перенос ждёт ответа на первый */
   if(!opCanEdit(t)){ opToast('Отправить на проверку может участник задачи или руководитель'); return; }
   const r={id:String(t.id),col:String(col.id),pos:pos,pid:t.project_id?String(t.project_id):'',was:t.board_column_id||null}; opRv=r;
+  if(!t.project_id&&t.review_by&&(opMgr()||String(t.review_by)!==String(opMe().id||''))&&opStaff().some(x=>String(x.id)===String(t.review_by))) return opRvPick(String(t.id),'pm',String(t.review_by));   /* проверяющий назначен заранее — не переспрашиваем */
   if(!t.project_id){ pkAskReview(t.id,{p:{id:'ag',name:'Агентство'},t:t,go:'opRvPick',noClient:true,noSelf:!opMgr()}); opRvWatch(); return; }
   const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(t.project_id));
   if(!p){ opRv=null; opToast('Проект этой задачи недоступен'); return; }
   if(p._tasks===undefined&&typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_){} }
   if(opRv!==r) return;
   if(!(p._tasks||[]).some(x=>String(x.id)===String(t.id))){ opRv=null; opToast('Задача не найдена в проекте — обновите страницу'); return; }
-  pkAskReview(t.id,{go:'opRvPick',cli:'opRvClient'});
+  pkAskReview(t.id,{go:'opRvPick',cli:'opRvClient',rv:t.review_by||''});   /* проверяющий — с доски: список проекта мог ещё не обновиться */
   opRvWatch(); }
 /* окно выбора закрыли (выбрали, отправили клиенту или передумали) — вернуть доску */
 function opRvWatch(){ const ov=document.getElementById('ov-pd2'); if(!ov) return;
@@ -63749,9 +63737,11 @@ async function opCreate(s){
     /* база ставит новую задачу в первую колонку статуса; выбрали другую — переставляем */
     const first=OP.cols.find(c=>c.status===st); if(col&&first&&String(first.id)!==String(col.id)){ try{ await OP_IO.place(id,col.id,null); }catch(e){ opToast(e); } }
     tskBorn(Object.assign({},row,col?{board_column_id:col.id}:{}));
+    if(s.rv){ try{ await OP_IO.projPatch(id,{review_by:String(s.rv),review_kind:'pm'}); }catch(e){ opToast(e); } }   /* проверяющий — отдельной записью: задача уже есть, и отказ её не отменяет */
     where=(opProjects().find(p=>p.id===String(s.proj))||{}).name||'';
   } else {
     const row=Object.assign({direction_id:s.dir||null,visibility:s.vis==='team'?'team':'participants'},base); if(col) row.board_column_id=col.id;
+    if(s.rv){ row.review_by=String(s.rv); row.review_kind='pm'; }
     if(s.recur) row.recur=s.recur;
     const t=await OP_IO.addAgency(row); id=t.id; tmvBorn(mv,t); OP.tasks.push(t);
   }
@@ -63786,9 +63776,9 @@ function opTwOpen(id,colId,o){ o=o||{};
   const snap=t?{title:t.title||'',desc:t.description||'',subs:(t.subtasks||[]).filter(sbReal).map(x=>Object.assign({},x,{title:String(x.title||''),done:!!x.done})),atts:cp(t.attachments||[]),
       dir:t.direction_id||'',vis:t.visibility==='team'?'team':'participants',who:opWho(t),due:t.due_date?String(t.due_date).slice(0,10):'',time:t.due_time?String(t.due_time).slice(0,5):'',
       pri:t.priority||'',diff:t.difficulty||'',col:String(t.board_column_id||''),inDay:opInDay(t.id),rk:(t.recur&&t.recur.freq)||'',re:opRecurRe(t.recur),rcur:t.recur?cp(t.recur):null,
-      stage:String(t.stage_id||'')}
-    :{title:'',desc:'',subs:[],atts:[],dir:'',vis:'participants',who:[me],due:'',time:'',pri:'',diff:'',col:String(col&&col.status!=='review'?col.id:(opInbox()||{}).id||''),inDay:false,rk:'',re:opRecurRe(null),rcur:null,stage:''};
-  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:pr?'pr':'ag',orig:t?snap:null,proj:pr?String(t.project_id):'',stages:[],rv:t?t.review_by||'':'',note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0});
+      stage:String(t.stage_id||''),rv:String(t.review_by||'')}
+    :{title:'',desc:'',subs:[],atts:[],dir:'',vis:'participants',who:[me],due:'',time:'',pri:'',diff:'',col:String(col&&col.status!=='review'?col.id:(opInbox()||{}).id||''),inDay:false,rk:'',re:opRecurRe(null),rcur:null,stage:'',rv:''};
+  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:pr?'pr':'ag',orig:t?snap:null,proj:pr?String(t.project_id):'',stages:[],note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0});
   if(o.host&&!t){ OP.tw.mount={done:o.done}; if(/^\d{4}-\d{2}-\d{2}$/.test(String(o.due||''))) OP.tw.due=String(o.due);
     o.host.id='op-tw'; o.host.className='pl-set op-cw op-tw op-tw-in'; o.host.setAttribute('role','region'); o.host.setAttribute('aria-label','Новая задача'); o.host.innerHTML=opTwHTML(); }
   else pd2Open('<div class="modal pl-set op-cw op-tw" id="op-tw" role="dialog" aria-modal="true" aria-label="'+(t?'Задача':'Новая задача')+'">'+opTwHTML()+'</div>');
@@ -63820,7 +63810,8 @@ function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
   const ae=document.activeElement, key=ae&&m.contains(ae)?(ae.id||ae.dataset.k||''):'', sel=ae&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
   const had=new Set(Array.from(m.querySelectorAll('[data-who]')).map(e=>e.dataset.who)), first=!m.querySelector('.op-tw-h');
   const scr=Array.from(m.querySelectorAll('[data-twscroll]')).map(e=>[e.dataset.twscroll,e.scrollTop]);   /* колонки окна листаются сами — место переживает перерисовку */
-  mvMorph(m,opTwHTML()); opTwDescInit();
+  const wl=(m.querySelector('.op-tw-who')||{}).scrollLeft||0; mvMorph(m,opTwHTML()); opTwDescInit();
+  const wn=m.querySelector('.op-tw-who'); if(wn){ wn.scrollLeft=wl; opTwWhoEdge(wn); }
   scr.forEach(([k,v])=>{ const e=m.querySelector('[data-twscroll="'+k+'"]'); if(e) e.scrollTop=v; });
   if(opMoOn()&&!first){ const E=opMoEase();
     m.querySelectorAll('[data-who]').forEach(e=>{ if(!had.has(e.dataset.who)) e.animate([{opacity:0,transform:'translateX(-10px) scale(.5)'},{opacity:1,transform:'none'}],{duration:OP_MO.pop,easing:E}); });   /* карточка ложится в стопку */
@@ -63898,14 +63889,25 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
       +[['participants','Только участники'],['team','Вся команда']].map(v=>'<button type="button" class="op-btn'+(w.vis===v[0]?' on':'')+'" aria-pressed="'+(w.vis===v[0])+'" '+(ro||!can.vis?'disabled ':'')+'title="'+v[1]+'" onclick="OP.tw.vis=\''+v[0]+'\';opTwPaint()">'+v[1]+'</button>').join('')
       +'</div></div></div>';
   const names=w.who.map(opName).join(', '), canWho=can.who&&!ro;
-  const chips=w.who.map((id,i)=>'<span class="op-tw-chip" data-who="'+_attr(id)+'" title="'+_attr(opName(id))+'" style="z-index:'+(w.who.length-i)+'">'+opAvHTML(id)+'</span>').join('');
+  /* исполнители — карточками в одну строку, лишние листаются вбок: блок не растёт. Сколько их — на подписи, она же открывает полный список */
+  const chips=w.who.map(id=>'<span class="op-tw-chip'+(canWho&&w.who.length>1?' x':'')+'" role="listitem" data-who="'+_attr(id)+'" title="'+_attr(opName(id))+'">'+opAvHTML(id)+'<span class="op-tw-pn">'+escH(opName(id))+'</span>'
+    +(canWho&&w.who.length>1?'<button type="button" class="op-tw-cx" data-k="cx-'+_attr(id)+'" aria-label="'+_attr('Убрать: '+opName(id))+'" onclick="opTwWho(\''+_ddJ(id)+'\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>':'')+'</span>').join('');
   const rest=opStaff().filter(p=>w.who.indexOf(String(p.id))<0);
-  const whoBox='<div class="op-tw-f"><span class="op-tw-lb">Ответственные</span><div class="op-tw-who">'
-    +'<button type="button" class="op-tw-stack" data-k="who-stack" aria-label="'+_attr('Ответственные: '+names)+'" title="'+_attr(names)+'" aria-expanded="'+!!w.pick+'" onclick="OP.tw.pick=!OP.tw.pick;opTwPaint()">'+chips+'</button>'
-    +(canWho&&rest.length?'<button type="button" class="op-tw-more" data-k="who-more" aria-label="Добавить ответственного" aria-expanded="'+!!w.pick+'" onclick="OP.tw.pick=!OP.tw.pick;opTwPaint()">+</button>':'')+'</div>'
-    +(w.pick?'<div class="op-tw-pick" role="listbox" aria-multiselectable="true" aria-label="Ответственные" onkeydown="opTwPickKey(event)">'+(canWho?opStaff():opStaff().filter(p=>w.who.indexOf(String(p.id))>=0)).map(p=>{ const id=String(p.id), on=w.who.indexOf(id)>=0, last=on&&w.who.length===1, lock=!canWho||last;
-        return '<button type="button" role="option" data-k="who-'+_attr(id)+'" aria-selected="'+on+'" class="op-qp-o'+(on?' on':'')+'" '+(lock?'aria-disabled="true" '+(last&&canWho?'title="Хотя бы один ответственный" ':''):'')+(canWho?'onclick="opTwWho(\''+_ddJ(id)+'\')"':'')+'>'+opAvHTML(id)+'<span class="op-qp-n">'+escH(p.full_name||'Сотрудник')+'</span><span class="op-tw-pk-ck" aria-hidden="true"></span></button>'; }).join('')+'</div>':'')
-    +'</div>';
+  /* два поля в ряд: кто делает и кто проверяет; список один на двоих, открывается под ними */
+  const pkW=w.pick&&w.pick!=='rv', pkR=w.pick==='rv', cli=!!t&&t.review_kind==='client', canRv=opTwRvCan(w,t,can,ro);
+  const pkRow=(id,on,attrs,right)=>'<button type="button" role="option" aria-selected="'+on+'" class="op-qp-o'+(on?' on':'')+'" '+attrs+'>'+opAvHTML(id)+'<span class="op-qp-n">'+escH(opName(id))+(id===me?'<i class="op-tw-me">вы</i>':'')+'</span>'+right+'<span class="op-tw-pk-ck" aria-hidden="true"></span></button>';
+  const load=id=>{ const n=opLoadN(id); return '<span class="op-tw-ld">'+(n?n+' '+_plural(n,'задача','задачи','задач'):'свободен')+'</span>'; };
+  const find=opStaff().length>7?'<input class="op-tw-pkq" data-k="pkq" type="search" placeholder="Найти сотрудника" aria-label="Найти сотрудника" oninput="opTwPickFind(this)">':'';
+  const whoBox='<div class="op-tw-ppl"><div class="op-tw-f'+(w.who.length>1?' many':'')+'"><button type="button" class="op-tw-lb op-tw-stack" data-k="who-stack" aria-label="'+_attr('Исполнители: '+names)+'" title="'+_attr(names)+'" aria-expanded="'+!!pkW+'" onclick="opTwPick(\'who\')">'+(w.who.length>1?'Исполнители<b class="num">'+w.who.length+'</b>':'Исполнитель')+'</button>'
+    +'<div class="op-tw-fld op-tw-role'+(pkW?' open':'')+'"><div class="op-tw-who" role="list" tabindex="-1" onscroll="opTwWhoEdge(this)" onwheel="opTwWhoWheel(event,this)">'+chips+'</div>'
+    +(canWho&&rest.length?'<button type="button" class="op-tw-more" data-k="who-more" aria-label="Добавить исполнителя" aria-expanded="'+!!pkW+'" onclick="opTwPick(\'who\')">+</button>':'')+'</div></div>'
+    +'<div class="op-tw-f"><span class="op-tw-lb">Проверяющий</span><button type="button" id="op-tw-rv" class="op-tw-fld op-tw-role op-tw-rvb'+(pkR?' open':'')+(w.rv||cli?'':' none')+'" data-k="rv" aria-expanded="'+pkR+'" '+(canRv?'title="Получит сообщение, когда задачу отправят на проверку" ':'disabled ')+'onclick="opTwPick(\'rv\')">'
+      +(cli?'<span class="op-tw-nm">Клиент</span>':w.rv?opAvHTML(w.rv)+'<span class="op-tw-nm">'+escH(opName(w.rv))+'</span>':'<span class="op-tw-nm">'+(canRv?'Выбрать':'Не назначен')+'</span>')+(canRv?'<span class="op-tw-chv" aria-hidden="true">▾</span>':'')+'</button></div></div>'
+    +(pkW?'<div class="op-tw-pick" role="listbox" aria-multiselectable="true" aria-label="Исполнители" onkeydown="opTwPickKey(event)">'+(canWho?find:'')+opTwPeople(w,canWho?null:w.who).map(id=>{ const on=w.who.indexOf(id)>=0, last=on&&w.who.length===1, lock=!canWho||last;
+        return pkRow(id,on,'data-k="who-'+_attr(id)+'" '+(lock?'aria-disabled="true" '+(last&&canWho?'title="Хотя бы один исполнитель" ':''):'')+(canWho?'onclick="opTwWho(\''+_ddJ(id)+'\')"':''),load(id)); }).join('')+'</div>':'')
+    +(pkR?'<div class="op-tw-pick" role="listbox" aria-label="Проверяющий" onkeydown="opTwPickKey(event)">'+find
+        +'<button type="button" role="option" data-k="rv-" aria-selected="'+!w.rv+'" class="op-qp-o'+(w.rv?'':' on')+'" onclick="opTwRv(\'\')"><span class="op-av op-tw-noav" aria-hidden="true">–</span><span class="op-qp-n">Без проверяющего</span><span class="op-tw-pk-ck" aria-hidden="true"></span></button>'
+        +opTwPeople(w,null,true).filter(id=>id!==me||opMgr()).map(id=>pkRow(id,String(w.rv)===id,'data-k="rv-'+_attr(id)+'" onclick="opTwRv(\''+_ddJ(id)+'\')"',w.who.indexOf(id)>=0?'<span class="op-tw-ld">исполнитель</span>':'')).join('')+'</div>':'');
   /* календарь и часы — общие кабинетные (dateField/timeField); часы зовут обработчик на каждом шаге — пишем без перерисовки, иначе закрылись бы */
   const pick=(id,lbl,type,val,txt)=>'<div class="op-tw-f op-tw-dt"><span class="op-tw-lb">'+lbl+'</span>'+(lim?'<span class="op-tw-fld num">'+escH(txt||'—')+'</span>'
     :type==='date'?dateField(id,/^\d{4}-\d{2}-\d{2}$/.test(String(val))?val:'','Без срока',"opTwSet('due',v)"):timeField(id,/^\d{2}:\d{2}$/.test(String(val))?val:'',"if(OP.tw)OP.tw.time=String(v||'').slice(0,5)"))+'</div>';
@@ -63913,7 +63915,7 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
   /* колонка: при создании — любая, кроме «На утверждении» (туда — из окна задачи, с проверяющим); на утверждении — только колонки утверждения */
   const cols=OP.cols.filter(x=>can.inRv?x.status==='review':(t?true:x.status!=='review'));
   const rvBox=t&&c&&c.status==='review'&&stNow!=='review'
-    ?ex?'<span class="op-tw-note">Кто проверит — спросим после «Сохранить», как в проекте</span>':opTwSelHTML('op-tw-rv','Проверяющий',w.rv,[['','Владелец или директор']].concat(opStaff().filter(p=>String(p.id)!==me||opMgr()).map(p=>[String(p.id),String(p.full_name||'Сотрудник')])),'OP.tw.rv=this.value'):'';
+    ?ex?'<span class="op-tw-note">Кто проверит — спросим после «Сохранить», как в проекте</span>':w.rv?'':'<span class="op-tw-note">Проверяющий не выбран — решит владелец или директор</span>':'';
   const decide=can.inRv?'<div class="op-tw-rvbox"><b>На утверждении</b><span>'+(can.cli?'Проверяет клиент':t.review_by?'Проверяет '+escH(opName(t.review_by)):'Решает владелец или директор')+'</span>'
     +(can.decide?'<textarea id="op-tw-note" aria-label="Что поправить" placeholder="Что поправить · если возвращаете" maxlength="2000" oninput="OP.tw.note=this.value">'+escH(w.note)+'</textarea>'
       +'<div class="op-tw-row"><button type="button" class="op-btn" '+(w.busy?'disabled aria-busy="true" ':'')+'onclick="opTwDecide(\'changes\')">Вернуть в работу</button><button type="button" class="op-btn op-acc" '+(w.busy?'disabled aria-busy="true" ':'')+'onclick="opTwDecide(\'approve\')">Утвердить</button></div>'
@@ -63943,7 +63945,21 @@ function opTwDtFocus(id){ const b=document.querySelector('#dpw-'+id+' .dp-trigge
 window.addEventListener('keydown',e=>{ if(e.key!=='Escape') return; const m=document.getElementById('op-tw'); if(!m) return;
   const dp=m.querySelector('.dp-pop');
   if(dp){ e.preventDefault(); e.stopImmediatePropagation(); const tr=dp.parentElement&&dp.parentElement.querySelector('.dp-trigger'); _dpClose(); if(tr) tr.focus(); return; }
-  if(OP.tw&&OP.tw.pick){ e.preventDefault(); e.stopImmediatePropagation(); OP.tw.pick=false; opTwPaint(); const b=m.querySelector('[data-k="who-stack"]'); if(b) b.focus(); } },true);
+  if(OP.tw&&OP.tw.pick){ e.preventDefault(); e.stopImmediatePropagation(); const k=OP.tw.pick==='rv'?'rv':'who-stack'; OP.tw.pick=false; opTwPaint(); const b=m.querySelector('[data-k="'+k+'"]'); if(b) b.focus(); } },true);
+function opTwPick(k){ const w=OP.tw; if(!w) return; w.pick=k==='rv'?(w.pick==='rv'?false:'rv'):(w.pick&&w.pick!=='rv'?false:'who'); opTwPaint();
+  if(w.pick&&matchMedia('(pointer:fine)').matches){ const f=document.querySelector('#op-tw .op-tw-pkq'); if(f) f.focus({preventScroll:true}); } }
+function opTwRv(id){ const w=OP.tw; if(!w) return; w.rv=String(id||''); w.pick=false; opTwPaint(); const b=document.getElementById('op-tw-rv'); if(b) b.focus({preventScroll:true}); }
+/* кто меняет проверяющего — как в базе: новую задачу — любой, кто её ставит; дело агентства — автор и руководитель, либо тот,
+   кто сейчас отправляет его на проверку; задачу проекта — кто правит её целиком. На проверке — уже нет, там решают */
+function opTwRvCan(w,t,can,ro){ if(!t) return true; if(ro||t.status==='review') return false; if(t.project_id) return !!can.full;
+  const c=opCol(w.col); return opMgr()||String(t.created_by||'')===String(opMe().id||'')||(!!c&&c.status==='review'); }
+/* открытых задач у человека — видно, кто свободен */
+function opLoadN(id){ return OP.tasks.filter(x=>x.status!=='done'&&!opArchived(x)&&opWho(x).indexOf(String(id))>=0).length; }
+/* порядок в списке: я, люди этого проекта, остальные по алфавиту; для проверки первыми — кто ведёт проект и руководители */
+function opTwPeople(w,only,rv){ const me=String(opMe().id||''), P=w.kind==='pr'?(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(p=>String(p.id)===String(w.proj)):null, L=[].concat(P&&P.leads||[],P&&P.lead_id||[]).map(String), T=(P&&P._team||[]).map(x=>String(x&&(x.id||x._id)||x));
+  const rank=p=>{ const id=String(p.id); if(rv) return L.indexOf(id)>=0?0:p.role==='agency_owner'||p.is_director||p.is_pm?1:2; return id===me?0:L.indexOf(id)>=0||T.indexOf(id)>=0?1:2; };
+  return opStaff().filter(p=>!only||only.indexOf(String(p.id))>=0).sort((a,b)=>rank(a)-rank(b)||String(a.full_name||'').localeCompare(String(b.full_name||''),'ru')).map(p=>String(p.id)); }
+function opTwPickFind(i){ const q=i.value.trim().toLowerCase(); i.parentElement.querySelectorAll('.op-qp-o').forEach(b=>{ b.hidden=!!q&&b.querySelector('.op-qp-n').textContent.toLowerCase().indexOf(q)<0; }); }
 function opTwKind(k){ const w=OP.tw; if(!w||w.id) return; w.kind=k==='pr'?'pr':'ag';
   if(w.kind==='pr'&&!w.proj){ const p=opProjects()[0]; if(p) opTwProj(p.id); }
   if(w.kind==='ag'&&!opAsg()) w.who=[String(opMe().id||'')];
@@ -63953,24 +63969,33 @@ async function opTwProj(pid){ const w=OP.tw; if(!w) return; w.proj=String(pid||'
 async function opTwStages(w,pid){ try{ const st=await OP_IO.stages(pid); if(OP.tw===w&&w.proj===String(pid)){ w.stages=st||[]; opTwPaint(); } }catch(_){} }
 /* «Открыть в проекте» — файлы, комментарии, история; несохранённое в окне не переносится */
 function opTwGo(){ const w=OP.tw; if(!w||!w.id||!w.proj) return; const pid=w.proj, id=w.id; opTwClose(); if(typeof dlGoto==='function') dlGoto(pid,'task',id); }
-function opTwCol(id){ const w=OP.tw; if(!w) return; w.col=String(id||''); opTwPaint(); }
+function opTwCol(id){ const w=OP.tw; if(!w) return; w.col=String(id||'');
+  /* право выбрать проверяющего дала колонка «На проверке»; ушли с неё — выбор возвращаем, иначе база отклонит всё сохранение */
+  const t=opTwTask(), can=opTwCan(); if(t&&w.orig&&!opTwRvCan(w,t,can,!can.edit)) w.rv=w.orig.rv||'';
+  opTwPaint(); }
 /* список ответственных закрывается нажатием в любое место вне него. Закрываем на «click» до его обработчиков: попадание уже
    определено, и сдвиг вёрстки от закрытого списка не уводит нажатие мимо поля; по фону — закрывается только список, окно остаётся */
 function opTwPickShut(){ const m=document.getElementById('op-tw'); if(OP.tw) OP.tw.pick=false; if(!m) return; const l=m.querySelector('.op-tw-pick');
   /* колонку не укорачиваем: иначе браузер урежет прокрутку, придёт scroll — и только что открытый календарь закроется (телефон);
      на место списка — пустая распорка той же высоты в конце колонки, её уберёт следующая перерисовка окна */
-  if(l){ const sc=l.closest('[data-twscroll]'), h=l.offsetHeight, y=sc?sc.scrollTop:0; l.remove();
-    if(sc&&h){ const g=document.createElement('div'); g.className='op-tw-pkgap'; g.setAttribute('aria-hidden','true'); g.style.height=h+'px'; sc.appendChild(g); sc.scrollTop=y; } }
-  m.querySelectorAll('[data-k="who-stack"],[data-k="who-more"]').forEach(b=>b.setAttribute('aria-expanded','false')); }
+  if(l){ const sc=l.closest('[data-twscroll]'), h=l.offsetHeight, y=sc?sc.scrollTop:0;
+    /* распорку ставим раньше, чем убираем список: иначе колонка на миг короче, и прокрутка успевает уехать */
+    if(sc&&h){ const g=document.createElement('div'); g.className='op-tw-pkgap'; g.setAttribute('aria-hidden','true'); g.style.cssText='flex:none;height:'+h+'px'; sc.appendChild(g); }
+    l.remove(); if(sc) sc.scrollTop=y; }
+  m.querySelectorAll('[data-k="who-stack"],[data-k="who-more"],[data-k="rv"]').forEach(b=>b.setAttribute('aria-expanded','false')); m.querySelectorAll('.op-tw-role.open').forEach(b=>b.classList.remove('open')); }
 document.addEventListener('click',e=>{ if(!OP.tw||!OP.tw.pick||!document.getElementById('op-tw')) return; const t=e.target;
-  if(t&&t.closest&&t.closest('.op-tw-pick,[data-k="who-stack"],[data-k="who-more"]')) return;
+  if(t&&t.closest&&t.closest('.op-tw-pick,.op-tw-cx,[data-k="who-stack"],[data-k="who-more"],[data-k="rv"]')) return;
   opTwPickShut(); if(t&&t.id==='ov-pd2') e.stopPropagation(); },true);
 /* список ответственных: стрелки — по людям, Esc — закрыть (ловит opTwEsc) */
-function opTwPickKey(e){ if(e.key!=='ArrowDown'&&e.key!=='ArrowUp') return; const l=Array.from(e.currentTarget.querySelectorAll('.op-qp-o')), k=l.indexOf(document.activeElement);
+function opTwPickKey(e){ if(e.key!=='ArrowDown'&&e.key!=='ArrowUp') return; const l=Array.from(e.currentTarget.querySelectorAll('.op-qp-o:not([hidden])')), k=l.indexOf(document.activeElement); if(!l.length) return;
   e.preventDefault(); const n=l[(k+(e.key==='ArrowDown'?1:-1)+l.length)%l.length]; if(n) n.focus(); }
 function opTwWho(id){ const w=OP.tw; if(!w) return; id=String(id); const i=w.who.indexOf(id);
   if(i>=0){ if(w.who.length>1) w.who.splice(i,1); } else w.who.push(id);           /* список остаётся открытым: набирают нескольких подряд */
-  if(w.who.indexOf(String(opMe().id||''))<0) w.inDay=false; opTwPaint(); }
+  if(w.who.indexOf(String(opMe().id||''))<0) w.inDay=false; opTwPaint();
+  const l=document.querySelector('#op-tw .op-tw-who'); if(l&&i<0) l.scrollTo({left:l.scrollWidth,behavior:opMoOn()?'smooth':'auto'}); }   /* добавленный — сразу на виду */
+/* края ленты тают там, где есть что листать; колесо мыши листает её вбок */
+function opTwWhoEdge(l){ const m=l.scrollWidth-l.clientWidth, x=l.scrollLeft; l.classList.toggle('l',m>2&&x>2); l.classList.toggle('r',m>2&&x<m-2); }
+function opTwWhoWheel(e,l){ if(e.ctrlKey||l.scrollWidth<=l.clientWidth||Math.abs(e.deltaX)>=Math.abs(e.deltaY)) return; e.preventDefault(); l.scrollLeft+=e.deltaMode===1?e.deltaY*32:e.deltaY; }
 function opTwSub(i,act){ const w=OP.tw; if(!w) return;
   if(act==='add'||act==='next'){
     const k=act==='next'&&!sbReal(w.subs[i])?i:w.subs.findIndex(x=>!sbReal(x)), e0=k>=0&&document.querySelector('#op-tw [data-k="sub'+k+'"]');
@@ -64035,7 +64060,7 @@ async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
   w.busy=true; opTwPaint();
   try{
     if(!w.id){ w.made=await opCreate({kind:w.kind,title,description:w.desc,subtasks:w.subs,attachments:w.atts,who:w.who,due_date:w.due||null,due_time:w.time||null,priority:w.pri||null,difficulty:w.diff||null,
-      proj:w.proj,stage:w.stage,dir:w.dir,vis:w.vis,col:w.col,tg:w.tg,inDay:w.inDay,recur:w.kind==='pr'?null:opRecurRule(w.rk,w.due,w.re,null)}); }
+      proj:w.proj,stage:w.stage,dir:w.dir,vis:w.vis,col:w.col,rv:w.rv,tg:w.tg,inDay:w.inDay,recur:w.kind==='pr'?null:opRecurRule(w.rk,w.due,w.re,null)}); }
     else await opTwUpdate(w,title);
     if(OP.tw===w) opTwClose(); opPaint();
   }catch(e){ if(String(e&&e.message)!=='op_shown') opToast(e); if(OP.tw===w){ w.busy=false; opTwPaint(); } } }
@@ -64061,7 +64086,10 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
   const wasCol=t.board_column_id;
   if(moved&&!sameSt){ Object.assign(p,opStatusPatch(t,c.status),{board_column_id:c.id});
-    if(c.status==='review'){ p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; } else if(t.review_by!=null||t.review_kind!=null){ p.review_by=null; p.review_kind=null; } }
+    if(c.status==='review'){ if((w.rv||'')===(o.rv||'')) w.rv=String(t.review_by||'');   /* сам не выбирал — берём свежего: его могли назначить, пока окно открыто */
+      p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; } else if(t.status==='review'&&(t.review_by!=null||t.review_kind!=null)){ p.review_by=null; p.review_kind=null; } }
+  /* проверяющего назначают и заранее; снимается он только вместе с решением */
+  if(!('review_by' in p)&&(w.rv||'')!==(o.rv||'')&&opTwRvCan(w,t,opTwCan(),false)){ p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; }
   if(Object.keys(p).length){ if(moved&&!sameSt) opTmv(t,c,true); const row=await OP_IO.updAgency(t.id,p); Object.assign(t,row); }
   if(sameSt){ opTmv(t,c,true); const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
   opMvNote(t,wasCol); if(moved) await opAuRun(t,wasCol,t.board_column_id,own);
@@ -64082,7 +64110,8 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
     if(title!==String(o.title).trim()) p.title=title;
     if(tx(w.desc)!==tx(o.desc)) p.description=tx(w.desc);
     if(!eq(w.who,o.who)){ p.assignee_id=w.who[0]||null; p.assignees=w.who; }
-    [['due','due_date'],['time','due_time'],['pri','priority'],['diff','difficulty'],['stage','stage_id']].forEach(([k,f])=>{ if((w[k]||null)!==(o[k]||null)) p[f]=w[k]||null; }); }
+    [['due','due_date'],['time','due_time'],['pri','priority'],['diff','difficulty'],['stage','stage_id']].forEach(([k,f])=>{ if((w[k]||null)!==(o[k]||null)) p[f]=w[k]||null; });
+    if(t.status!=='review'&&(w.rv||'')!==(o.rv||'')){ p.review_by=w.rv||''; p.review_kind=w.rv?'pm':''; } }
   const sbMy=!eq(opTwSubsOf(w.subs),opTwSubsOf(o.subs)); if(sbMy) p.subtasks=opTwSubsOf(w.subs);
   else if((t.subtasks||[]).some(x=>!sbReal(x))) p.subtasks=opTwSubsOf(t.subtasks);          /* сам подзадачи не менял — убираем только пустые, по свежей строке: правки коллег целы */
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status, own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');
@@ -73445,25 +73474,11 @@ function _schOpenForm(b, presetTs, presetMembers, host){
   const _html=('<div class="modal glass sched-form bkf"><button class="pm2-x" onclick="_schFormClose()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>'
     +'<div class="sched-form-h">'+(b?'Редактировать бронь':'Новая бронь')+'</div>'
     +'<div class="sched-form-b"><div class="bkf-g">'
-      +'<div class="bkf-a">'
+      +'<div class="bkf-l"><div class="bkf-a">'
         +'<div class="fld"><label for="sch-title">Название</label><input id="sch-title" class="sch-inp"'+(!b&&matchMedia('(pointer:fine)').matches?' data-autofocus':'')+' placeholder="Напр. Переговоры с клиентом" value="'+escH(b?b.title:'')+'"></div>'
         +'<div class="fld"><label>Тип</label><div class="sch-kinds" id="sch-kind">'+kindChips+'</div><input type="hidden" id="sch-kind-v" value="'+kind+'"></div>'
         +'<div class="fld"><label for="sch-proj">Проект</label><select id="sch-proj" class="sch-inp">'+projOpts+'</select></div>'
       +'</div>'
-      +'<section class="bkf-w" aria-label="Когда" onmousedown="if(/^sch-t[12]-i$/.test((document.activeElement||{}).id)&&!event.target.closest(\'.bkf-t,.bkf-pops,.bkf-tr\'))event.preventDefault()">'
-        +'<div class="bkf-wh"><button type="button" class="bkf-d" id="sch-date-trig" onclick="schTogglePanel(\'cal\')" aria-label="Выбрать дату в календаре">'+cal+'<b id="sch-date-lbl">'+escH(_schDateLabel(_schDate))+'</b><i class="chev" aria-hidden="true"></i></button>'
-          +'<button type="button" class="sch-sw'+(_schAllDay?' on':'')+'" id="sch-allday-sw" role="switch" aria-checked="'+_schAllDay+'" onclick="schToggleAllDay()"><span class="dot"></span><em>Весь день</em></button></div>'
-        +'<div class="bkf-pops c"><div class="sch-pop bkf-tp" id="sch-pop-cal" style="display:none"></div></div>'
-        +'<div class="bkf-wk" id="sch-week"></div>'
-        +'<div id="sch-times" style="'+(_schAllDay?'display:none':'')+'">'
-          +'<div class="bkf-ts">'+['t1','t2'].map(function(k){ return '<div class="bkf-t" id="sch-'+k+'-trig"><label for="sch-'+k+'-i">'+(k==='t1'?'Начало':'Конец')+'</label><input id="sch-'+k+'-i" autocomplete="off" inputmode="'+(matchMedia('(pointer:coarse)').matches?'none':'numeric')+'" maxlength="5" value="'+(k==='t1'?_schT1:_schT2)+'" onfocus="schTimeFocus(\''+k+'\',this)" onclick="schTimeFocus(\''+k+'\',this)" onmousedown="this._again=document.activeElement===this" onblur="schTimeBlur(\''+k+'\',this)" onkeydown="schTimeKey(\''+k+'\',event)"></div>'; }).join('<i class="bkf-dash" aria-hidden="true"></i>')+'</div>'
-          +'<div class="bkf-pops" onmousedown="event.preventDefault()"><div class="sch-pop bkf-tp" id="sch-pop-t1" style="display:none"></div><div class="sch-pop bkf-tp" id="sch-pop-t2" style="display:none"></div></div>'
-          +'<div class="bkf-du" id="sch-dur" role="group" aria-label="Длительность"></div>'
-          +'<div class="bkf-tr" id="sch-track" aria-hidden="true" onpointerdown="schTrackDown(event)"></div>'
-          +'<p class="bkf-n" id="sch-note-t"></p>'
-        +'</div>'
-        +'<div id="sch-conflict" aria-live="polite"></div>'
-      +'</section>'
       +'<div class="bkf-b">'
         +'<div class="fld"><div class="sch-lblrow"><label>Участники</label><span class="sch-mact"><span class="sch-mcount" id="sch-mcount"></span><button type="button" onclick="schMemAll()">Все</button><button type="button" onclick="schMemClear()">Сброс</button></span></div>'
           +(_schPeople().length>8?'<div class="sch-msearch"><span class="ic">'+srch+'</span><input id="sch-msearch-i" placeholder="Поиск сотрудника…" aria-label="Поиск сотрудника" oninput="schMemSearch(this.value)"></div>':'')
@@ -73481,7 +73496,21 @@ function _schOpenForm(b, presetTs, presetMembers, host){
           +'</div>'
           +'<div class="fld"><label for="sch-note">Заметка</label><textarea id="sch-note" class="sch-inp" placeholder="Детали, что взять, контакты…">'+escH(b?b.note:'')+'</textarea></div>'
         +'</details>'
-      +'</div>'
+      +'</div></div>'
+      +'<div class="bkf-r"><section class="bkf-w" aria-label="Когда" onmousedown="if(/^sch-t[12]-i$/.test((document.activeElement||{}).id)&&!event.target.closest(\'.bkf-t,.bkf-pops,.bkf-tr\'))event.preventDefault()">'
+        +'<div class="bkf-wh"><button type="button" class="bkf-d" id="sch-date-trig" onclick="schTogglePanel(\'cal\')" aria-label="Выбрать дату в календаре">'+cal+'<b id="sch-date-lbl">'+escH(_schDateLabel(_schDate))+'</b><i class="chev" aria-hidden="true"></i></button>'
+          +'<button type="button" class="sch-sw'+(_schAllDay?' on':'')+'" id="sch-allday-sw" role="switch" aria-checked="'+_schAllDay+'" onclick="schToggleAllDay()"><span class="dot"></span><em>Весь день</em></button></div>'
+        +'<div class="bkf-pops c"><div class="sch-pop bkf-tp" id="sch-pop-cal" style="display:none"></div></div>'
+        +'<div class="bkf-wk" id="sch-week"></div>'
+        +'<div id="sch-times" style="'+(_schAllDay?'display:none':'')+'">'
+          +'<div class="bkf-ts">'+['t1','t2'].map(function(k){ return '<div class="bkf-t" id="sch-'+k+'-trig"><label for="sch-'+k+'-i">'+(k==='t1'?'Начало':'Конец')+'</label><input id="sch-'+k+'-i" autocomplete="off" inputmode="'+(matchMedia('(pointer:coarse)').matches?'none':'numeric')+'" maxlength="5" value="'+(k==='t1'?_schT1:_schT2)+'" onfocus="schTimeFocus(\''+k+'\',this)" onclick="schTimeFocus(\''+k+'\',this)" onmousedown="this._again=document.activeElement===this" onblur="schTimeBlur(\''+k+'\',this)" onkeydown="schTimeKey(\''+k+'\',event)"></div>'; }).join('<i class="bkf-dash" aria-hidden="true"></i>')+'</div>'
+          +'<div class="bkf-pops" onmousedown="event.preventDefault()"><div class="sch-pop bkf-tp" id="sch-pop-t1" style="display:none"></div><div class="sch-pop bkf-tp" id="sch-pop-t2" style="display:none"></div></div>'
+          +'<div class="bkf-du" id="sch-dur" role="group" aria-label="Длительность"></div>'
+          +'<div class="bkf-tr" id="sch-track" aria-hidden="true" onpointerdown="schTrackDown(event)"></div>'
+          +'<p class="bkf-n" id="sch-note-t"></p>'
+        +'</div>'
+        +'<div id="sch-conflict" aria-live="polite"></div>'
+      +'</section></div>'
     +'</div></div>'
     +'<div class="sched-form-f"><button class="btn-ghost" onclick="_schFormClose()">Отмена</button><button class="btn-add" onclick="schSave()">'+(b?'Сохранить':'Создать бронь')+'</button></div>'
   +'</div>');
@@ -73701,10 +73730,9 @@ function _schTeam(){
   if(window.tLoadAvailability && (!window.AVAIL || window.AVAIL.day!==dayStart)) window.tLoadAvailability(dayStart);
   const avail=window.AVAIL||{tasks:[]};
   const span=(SCH_W1-SCH_W0)*3600000;
-  /* Ось часов — крупные метки каждые 2ч, тонкие тики каждый час */
-  let hlabels='', ticks='';
-  for(let h=SCH_W0;h<=SCH_W1;h+=2) hlabels+='<span class="sav-axis-h" style="left:'+(((h-SCH_W0)*3600000)/span*100).toFixed(2)+'%">'+_z2(h)+':00</span>';
-  for(let h=SCH_W0+1;h<SCH_W1;h+=1){ if(h%2===0) continue; ticks+='<span class="sav-axis-tick" style="left:'+(((h-SCH_W0)*3600000)/span*100).toFixed(2)+'%"></span>'; }
+  /* Ось часов — подпись каждые 2 часа; рабочие 09–18 ярче */
+  let hlabels='';
+  for(let h=SCH_W0;h<=SCH_W1;h+=2) hlabels+='<span class="sav-axis-h'+(h>=9&&h<=18?' w':'')+(h===SCH_W1?' e':'')+'" style="left:'+(((h-SCH_W0)*3600000)/span*100).toFixed(2)+'%">'+_z2(h)+':00</span>';
   const peopleAll=_schPeople();
   const people=peopleAll.filter(_schPersonMatchesFilter);
   let freeN=0, busyN=0, totBookMs=0;
@@ -73718,9 +73746,14 @@ function _schTeam(){
     +(nowLeft!=null?'<span class="sav-track-now" style="left:'+nowLeft.toFixed(2)+'%"></span>':'');
   /* Метка «сейчас» — одна общая, на оси часов сверху, с обработкой краёв */
   const nowEdgeCls = nowLeft==null ? '' : (nowLeft<6 ? ' edge-left' : (nowLeft>94 ? ' edge-right' : ''));
+  /* свободные окна рабочего дня (сегодня — от текущего часа), от получаса */
+  const H=function(ms){ const m=Math.round((ms-dayStart)/60000); return _z2(Math.floor(m/60))+':'+_z2(m%60); };
+  const freeOf=function(list,whole){ const we=dayStart+18*3600000; let at=dayStart+9*3600000; if(!whole&&isToday&&nowMs>at) at=Math.min(we,dayStart+Math.ceil((nowMs-dayStart)/1800000)*1800000);
+    const out=[]; list.filter(function(b){ return !b.allDay; }).slice().sort(function(x,y){ return x.startsAt-y.startsAt; }).forEach(function(b){ if(b.startsAt-at>=1800000&&at<we) out.push([at,Math.min(b.startsAt,we)]); at=Math.max(at,b.endsAt); });
+    if(we-at>=1800000) out.push([at,we]); return out; };
   const axisNow = nowLeft==null ? '' : '<span class="sav-axis-now'+nowEdgeCls+'" style="left:'+nowLeft.toFixed(2)+'%">'+nowTimeStr+'</span>';
   const rows=people.map(function(p){
-    const mine=(window.BOOKINGS||[]).filter(function(b){ return b.status!=='cancelled' && (b.members||[]).some(function(m){ return String(m.id)===String(p.id); }) && b.startsAt<dayStart+86400000 && b.endsAt>dayStart; });
+    const mine=(window.BOOKINGS||[]).filter(function(b){ return b.status!=='cancelled' && (b.members||[]).some(function(m){ return String(m.id)===String(p.id); }) && schDayStart(b)<dayStart+86400000 && schDayEnd(b)>dayStart; });
     const dls=(avail.tasks||[]).filter(function(t){ return String(t.assignee)===String(p.id); });
     const busy=mine.length>0; if(busy) busyN++; else freeN++;
     /* Cумма забронированных минут за день (с обрезкой по дню) */
@@ -73731,78 +73764,46 @@ function _schTeam(){
       bookedMs+=Math.max(0,e-s);
     });
     totBookMs+=bookedMs;
-    const bookedH=Math.floor(bookedMs/3600000), bookedM=Math.round((bookedMs%3600000)/60000);
-    const bookedTxt=bookedH>0?(bookedH+'ч'+(bookedM?' '+bookedM+'м':'')):(bookedM+'м');
-    const utilPct=Math.min(100, Math.round(bookedMs/(9*3600000)*100));
-    /* Статус: короткая понятная фраза */
-    let stText, stCls;
-    if(busy){
-      if(hasAllDay){ stText='Занят весь день'; }
-      else { stText='Занят · '+mine.length+' '+_plural(mine.length,'бронь','брони','броней'); }
-      stCls='busy';
-    } else { stText='Свободен'; stCls='free'; }
+    /* словами: когда человек свободен */
+    const gaps=hasAllDay?[]:freeOf(mine), wholeDay=hasAllDay||!freeOf(mine,true).length, later=mine.some(function(b){ return !b.allDay&&b.endsAt>nowMs; }), stCls=!busy?'free':gaps.length?'part':wholeDay||later?'full':'part';
+    const stText=!busy?'Свободен весь день':gaps.length?'Свободен '+gaps.slice(0,2).map(function(g){ return '<span class="sav-g">'+H(g[0])+'–'+H(g[1])+'</span>'; }).join(', '):wholeDay?'Занят весь день':later?'Занят до конца дня':'Свободен до конца дня';   /* вечером окон уже нет, но это не «весь день» */
     /* Блоки броней с временем + названием */
     const blocks=mine.map(function(b){ const c=_schColor(b);
       if(b.allDay) return '<button class="sav-blk allday" style="left:0;width:100%;--cc:'+c+'" onclick="schOpen(\''+b.id+'\',event)"><span class="sav-blk-tt">весь день · '+escH(b.title)+'</span></button>';
       const pos=_availPos(b.startsAt,b.endsAt,dayStart); if(!pos) return '';
       const tm=_schFmtT(b.startsAt)+'–'+_schFmtT(b.endsAt);
-      return '<button class="sav-blk" style="left:'+pos.left.toFixed(2)+'%;width:'+pos.width.toFixed(2)+'%;--cc:'+c+'" onclick="schOpen(\''+b.id+'\',event)" title="'+_kbEscAttr(tm+' · '+b.title)+'"><span class="sav-blk-tm">'+tm+'</span><span class="sav-blk-tt">'+escH(b.title)+'</span></button>';
+      return '<button class="sav-blk" style="left:'+pos.left.toFixed(2)+'%;width:'+pos.width.toFixed(2)+'%;--cc:'+c+'" onclick="schOpen(\''+b.id+'\',event)" title="'+_kbEscAttr(tm+' · '+b.title)+'"><span class="sav-blk-tt">'+escH(b.title)+'</span><span class="sav-blk-tm">'+tm+'</span></button>';
     }).join('');
     /* Маркеры дедлайнов — маленькие красные кружки-жетоны */
     const dmark=dls.map(function(t){ let lp=50; if(t.due_time){ const pp=String(t.due_time).split(':'); const ms=dayStart+(+pp[0])*3600000+(+(pp[1]||0))*60000; const pos=_availPos(ms,ms+60000,dayStart); if(pos) lp=pos.left; }
-      return '<span class="sav-track-dl" style="left:'+lp.toFixed(2)+'%" title="'+_kbEscAttr('Дедлайн: '+t.title+(t.proj?(' · '+t.proj):''))+'"><svg viewBox="0 0 12 12" width="9" height="9"><circle cx="6" cy="6" r="4.5"/></svg></span>'; }).join('');
-    /* Метрики справа от имени */
-    const bookedBadge=bookedMs>0?'<span class="sav-p-hrs" title="Забронировано за день">'+bookedTxt+'</span>':'';
-    const dlBadge=dls.length?'<span class="sav-p-dl" title="Дедлайнов сегодня"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" width="10" height="10"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>'+dls.length+'</span>':'';
-    /* Полоска загрузки: относительно 9-часового рабочего дня */
-    const utilCls=utilPct>=100?'over':utilPct>=60?'high':utilPct>=25?'mid':'low';
-    const utilBar='<div class="sav-p-util" title="Занятость от 9-часового рабочего дня"><span class="sav-p-util-fill '+utilCls+'" style="width:'+utilPct+'%"></span></div>';
+      return '<span class="sav-track-dl" style="left:'+lp.toFixed(2)+'%" title="'+_kbEscAttr('Дедлайн: '+t.title+(t.proj?(' · '+t.proj):''))+'"></span>'; }).join('');
     return '<div class="sav-row '+(busy?'busy':'free')+'">'
       +'<div class="sav-cell-name">'
-        +_schAv(p,42,true)
-        +'<div class="sav-p-info">'
-          +'<div class="sav-p-name">'+escH(p.name)+'</div>'
-          +'<div class="sav-p-meta"><span class="sav-p-status '+stCls+'">'+stText+'</span>'+bookedBadge+dlBadge+'</div>'
-          +utilBar
-        +'</div>'
+        +_schAv(p,40,true)
+        +'<div class="sav-p-info"><div class="sav-p-name">'+escH(p.name)+'</div>'
+          +'<span class="sav-p-status '+stCls+'">'+stText+(dls.length?'<span class="sav-p-dl"> · '+dls.length+' '+_plural(dls.length,'срок','срока','сроков')+'</span>':'')+'</span></div>'
+        +'<button type="button" class="sav-add" title="Забронировать время" aria-label="'+_attr('Забронировать время: '+p.name)+'" onclick="schBookFor(\''+p.id+'\','+dayStart+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'
       +'</div>'
-      +'<div class="sav-cell-track" onclick="schBookFor(\''+p.id+'\','+dayStart+',event)" title="Клик — забронировать этот день"><div class="sav-track-grid"></div>'+band+dmark+blocks+'</div>'
+      +'<div class="sav-cell-track" onclick="schBookFor(\''+p.id+'\','+dayStart+',event)" onmousemove="schGhost(event,this)">'+band+'<div class="sav-track-grid"></div>'+dmark+blocks+'</div>'
     +'</div>';
   }).join('');
   const totBookH=Math.floor(totBookMs/3600000), totBookM=Math.round((totBookMs%3600000)/60000);
   const totBookTxt=totBookH>0?(totBookH+'ч'+(totBookM?' '+totBookM+'м':'')):(totBookM+'м');
   const dateFull=SCH_WD[(d0.getDay()+6)%7]+', '+d0.getDate()+' '+SCH_MON[d0.getMonth()].toLowerCase()+' '+d0.getFullYear();
   return '<div class="sav">'
-    /* Hero-заголовок */
-    +'<div class="sav-header">'
-      +'<div class="sav-header-l">'
-        +'<div class="sav-header-title">Загруженность команды</div>'
-        +'<div class="sav-header-sub">'+dateFull+(isToday?' · сегодня':'')+'</div>'
-      +'</div>'
-      +'<div class="sav-header-stats">'
-        +'<div class="sav-stat free"><b>'+freeN+'</b><span>'+_plural(freeN,'свободен','свободны','свободны')+'</span></div>'
-        +'<div class="sav-stat busy"><b>'+busyN+'</b><span>'+_plural(busyN,'занят','заняты','заняты')+'</span></div>'
-        +'<div class="sav-stat book"><b>'+totBookTxt+'</b><span>всего забронировано</span></div>'
-      +'</div>'
-    +'</div>'
-    /* Легенда */
-    +'<div class="sav-legend">'
-      +'<span class="sav-lg work"><i></i>Рабочее окно 09–18</span>'
-      +(nowLeft!=null?'<span class="sav-lg now"><i></i>Сейчас · '+nowTimeStr+'</span>':'')
-      +'<span class="sav-lg book"><i></i>Бронь</span>'
-      +'<span class="sav-lg dl"><i></i>Дедлайн</span>'
-      +'<span class="sav-hint">клик по свободной полосе — забронировать</span>'
-    +'</div>'
-    /* Ось часов */
-    +'<div class="sav-tbl-head">'
-      +'<div class="sav-tbl-name">Сотрудник</div>'
-      +'<div class="sav-tbl-axis">'+ticks+hlabels+axisNow+'</div>'
-    +'</div>'
-    /* Строки */
-    +'<div class="sav-tbl-body">'+(people.length?rows:'<div class="sched-dim" style="padding:24px;text-align:center;color:var(--txt-3)">Нет сотрудников</div>')+'</div>'
+    +'<div class="sav-top"><b>'+(people.length?'Свободны весь день: '+freeN+' из '+people.length:'Нет сотрудников')+'</b>'
+      +(totBookMs?'<span class="r">Забронировано '+totBookTxt+'</span>':'')+'</div>'
+    +(people.length?'<div class="sav-board"><div class="sav-tbl-head"><div class="sav-tbl-axis">'+hlabels+axisNow+'</div></div>'+rows+'</div>':'')
   +'</div>';
 }
-function schBookFor(pid, dayMs, ev){ if(ev && (ev.target.closest('.sav-blk')||ev.target.closest('.sav-track-dl'))) return; _schOpenForm(null, dayMs, [pid]); }
+/* время под курсором на ленте, с шагом в полчаса */
+function _schTrackMin(ev,tr){ const r=tr.getBoundingClientRect(), m=SCH_W0*60+(ev.clientX-r.left)/r.width*(SCH_W1-SCH_W0)*60; return Math.min(SCH_W1*60-60,Math.max(SCH_W0*60,Math.floor(m/30)*30)); }
+/* навели на свободное место — видно, на какое время откроется бронь */
+function schGhost(ev,tr){ let g=tr.querySelector('.sav-gh'); if(!g){ g=document.createElement('span'); g.className='sav-gh'; g.setAttribute('aria-hidden','true'); tr.appendChild(g); }
+  const m=_schTrackMin(ev,tr), span=(SCH_W1-SCH_W0)*60; g.style.left=((m-SCH_W0*60)/span*100)+'%'; g.style.width=(60/span*100)+'%'; g.textContent='+ '+_schHM(m); g.classList.toggle('on',!ev.target.closest('.sav-blk,.sav-track-dl')); }
+function schBookFor(pid, dayMs, ev){ if(ev && (ev.target.closest('.sav-blk')||ev.target.closest('.sav-track-dl'))) return;
+  const tr=ev&&ev.currentTarget, m=tr&&tr.classList&&tr.classList.contains('sav-cell-track')?_schTrackMin(ev,tr):null;
+  _schOpenForm(null, dayMs, [pid]); if(m!=null&&!_schAllDay) _schSetT(m,60); }   /* нажали на 13:00 — бронь с 13:00 */
 window.onAvailLoaded=function(){ if(document.querySelector('#content-ag .sav')) _schPaint(); };
 window.onBookingsLoaded=function(){ if(document.querySelector('#content-ag :is(.sched,.mb-calw)')) _schPaint(); };   // данные пришли — только перерисовка, без повторной загрузки
 function renderModule(m){
@@ -78657,27 +78658,28 @@ async function tgSchedLoad(){
 async function tgSchedAdd(kind,days,hour){
   const me=(typeof tMe==='function')?tMe():null; if(!me||!me.agency_id||!SB) return;
   if(!days||!days.length){ toast('Выберите хотя бы один день'); return; }
+  if(window._tgAdding) return; window._tgAdding=true; if(typeof tgSchedRenderForm==='function') tgSchedRenderForm();   /* второе нажатие завело бы то же правило дважды */
   try{ const {error}=await SB.from('telegram_schedules').insert({agency_id:me.agency_id,kind:kind,days:days,hour:hour,enabled:true}); if(error)throw error;
-    toast('Правило добавлено'); if(typeof tgTeamModal==='function') tgTeamModal();
+    toast('Правило добавлено'); await tgSchedLoad();
   }catch(e){ toast('Ошибка: '+(e.message||e)); }
+  window._tgAdding=false; tgSchedPaint();   /* окно закрыли — не открываем его снова */
 }
-async function tgSchedDelete(id){
-  if(!SB) return;
-  try{ await SB.from('telegram_schedules').delete().eq('id',id); toast('Правило удалено'); if(typeof tgTeamModal==='function') tgTeamModal(); }catch(e){ toast('Ошибка'); }
-}
-async function tgSchedToggle(id,en){
-  if(!SB) return;
-  try{ await SB.from('telegram_schedules').update({enabled:en}).eq('id',id); if(typeof tgTeamModal==='function') tgTeamModal(); }catch(e){ toast('Ошибка'); }
-}
+/* правка правила: сначала экран, потом база; отказ возвращает список и говорит почему */
+async function _tgSchedWrite(next,run,fail){ const was=window.TG_SCHED||[]; window.TG_SCHED=next(was); tgSchedPaint();
+  let e=null; try{ const r=await run(); e=r&&r.error; }catch(x){ e=x; } if(e){ window.TG_SCHED=was; tgSchedPaint(); toast(fail+': '+(e.message||e)); return false; } return true; }
+async function tgSchedDelete(id){ if(!SB) return;
+  if(await _tgSchedWrite(l=>l.filter(x=>String(x.id)!==String(id)),()=>SB.from('telegram_schedules').delete().eq('id',id),'Не удалось удалить правило')) toast('Правило удалено'); }
+async function tgSchedToggle(id,en){ if(!SB) return;
+  await _tgSchedWrite(l=>l.map(x=>String(x.id)===String(id)?Object.assign({},x,{enabled:en}):x),()=>SB.from('telegram_schedules').update({enabled:en}).eq('id',id),'Не удалось изменить правило'); }
 // форма ручного добавления — состояние
 window._schedForm={kind:'load',days:[1,2,3,4,5,6],hour:18};
 function tgSchedFormDay(d){ const f=window._schedForm; const i=f.days.indexOf(d); if(i<0)f.days.push(d); else f.days.splice(i,1); f.days.sort((a,b)=>a-b); if(typeof tgSchedRenderForm==='function')tgSchedRenderForm(); }
 function tgSchedFormKind(k){ window._schedForm.kind=k; if(typeof tgSchedRenderForm==='function')tgSchedRenderForm(); }
-function tgSchedFormHour(h){ window._schedForm.hour=parseInt(h,10)||0; }
+function tgSchedFormHour(h){ window._schedForm.hour=parseInt(h,10)||0; tgSchedRenderForm(); }
+function tgSchedFormDays(d){ window._schedForm.days=d; tgSchedRenderForm(); }
 function tgSchedAddFromForm(){ const f=window._schedForm; tgSchedAdd(f.kind,f.days.slice(),f.hour); }
-function tgSchedPreset(kind,days,hour){ tgSchedAdd(kind,days,hour); }
 window.tgSchedLoad=tgSchedLoad; window.tgSchedAdd=tgSchedAdd; window.tgSchedDelete=tgSchedDelete; window.tgSchedToggle=tgSchedToggle;
-window.tgSchedFormDay=tgSchedFormDay; window.tgSchedFormKind=tgSchedFormKind; window.tgSchedFormHour=tgSchedFormHour; window.tgSchedAddFromForm=tgSchedAddFromForm; window.tgSchedPreset=tgSchedPreset;
+window.tgSchedFormDay=tgSchedFormDay; window.tgSchedFormKind=tgSchedFormKind; window.tgSchedFormHour=tgSchedFormHour; window.tgSchedAddFromForm=tgSchedAddFromForm; window.tgSchedFormDays=tgSchedFormDays;
 function tgSchedHuman(sc){
   const days=(sc.days||[]).slice().sort((a,b)=>a-b);
   let dlabel;
@@ -79168,10 +79170,12 @@ window.tSaveStageTemplate = async (service, stages, tariff) => { try {
 window.tStageSave = async (id,patch) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — этап ещё сохраняется'); return; } try {
   const _p=_tgCurProj(); const _st=(_p&&_p._stages||[]).find(s=>s.id===id); const _old=_st&&_st.status;
   const _bak=_st?Object.assign({},_st):null;
-  if(_st){ Object.assign(_st,patch); window._localTaskWriteTs=Date.now();            // этап обновляется на экране мгновенно
-    if(typeof pd2Close==='function')pd2Close(); _pkRerender(); }
-  const {error}=await SB.from('project_stages').update(patch).eq('id',id);
-  if(error){ if(_st&&_bak){ Object.assign(_st,_bak); _pkRerender(); } throw error; }  // откат при ошибке
+  if(_st){ Object.assign(_st,patch); window._localTaskWriteTs=Date.now();            // этап обновляется на экране мгновенно, и подтверждение — сразу
+    if(typeof pd2Close==='function')pd2Close(); toast('Этап обновлён'); _pkRerender(); }
+  let error=null; try{ ({error}=await SB.from('project_stages').update(patch).eq('id',id)); }catch(e){ error=e; }
+  if(error){ if(_st&&_bak){ Object.assign(_st,_bak); _pkRerender();                   // откат; введённое не теряется — окно снова открыто с ним
+      if(_tgCurProj()===_p&&document.querySelector('#ov-proj.on')&&!document.querySelector('#ov-pd2.on')) pdEditStage(id,patch); }
+    toast('Этап не сохранён: '+(error.message||error)); return; }
   if(patch.status && _st && patch.status!==_old){
     const pid=_st.project_id||curProjId();
     const _note=(patch.note!==undefined)?patch.note:_st.note;
@@ -79183,7 +79187,8 @@ window.tStageSave = async (id,patch) => { if(String(id).indexOf('tmp_')===0){ to
       if(others.length && others.every(s=>s.status==='done')){ tgNotify(pid,'project_done',{}); window._cmPending=pid; }
     }
   }
-  if(typeof pd2Close==='function')pd2Close(); toast('Этап обновлён'); await _pwReload(curProjId());
+  if(!_st){ if(typeof pd2Close==='function')pd2Close(); toast('Этап обновлён'); }     // иначе всё уже показано: второй раз закрыли бы чужое окно
+  await _pwReload(curProjId());
   if(window._cmPending){ const _cpid=window._cmPending; window._cmPending=null; const _cp=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===_cpid); if(_cp && _cp.status!=='done' && typeof openCompletionModal==='function') setTimeout(()=>openCompletionModal(_cpid),350); } } catch(e){ toast('Ошибка: '+(e.message||e)); } };
 window.tStageAdd = async (projectId,row) => {
   // оптимистично: этап появляется мгновенно, сервер подтверждает в фоне
@@ -79413,7 +79418,8 @@ window.tTaskMove = async (id,status,extra) => { if(String(id).indexOf('tmp_')===
       if('review_by' in extra)   patch.review_by=extra.review_by||'';
       if(t){ t.review_kind=patch.review_kind||null; t.review_by=patch.review_by||null; }
     }
-    if(status!=='review' && !(extra&&('review_kind' in extra))){ patch.review_kind=''; patch.review_by='';
+    /* проверяющего снимаем, только когда задача уходит с проверки: назначенный заранее ждёт её */
+    if(status!=='review' && (!t||_prevSt==='review') && !(extra&&('review_kind' in extra))){ patch.review_kind=''; patch.review_by='';
       if(t){ t.review_kind=null; t.review_by=null; } }
     if(t){ const nowMs=Date.now();
       /* помидор (timer_plan_sec): засчитывается не больше плана, отрезок в журнал пишет база */

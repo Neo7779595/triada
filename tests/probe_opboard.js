@@ -61,11 +61,11 @@ const { NOW, OP_FAKE } = require('./op_fake');
   ok('кнопка «Колонки доски» на месте', s && s.colsBtn === 'Колонки доски', s && s.colsBtn);
 
   console.log('[И] индикатор');
-  ok('индикатор: «10 задач», красная метка просроченных — 1', s && /^10\s?задач/.test(s.ind) && s.over === '1', s && s.ind);
-  ok('подпись для диктора: «Всего 10 задач, 8 открытых, 1 просрочено»', s && s.indLbl === 'Всего 10 задач, 8 открытых, 1 просрочено', s && s.indLbl);
+  ok('индикатор: «8 задач» (незакрытые; две сделанные не в счёт), красная метка просроченных — 1', s && /^8\s?задач/.test(s.ind) && s.over === '1', s && s.ind);
+  ok('подпись для диктора: «Незакрытых задач: 8, просрочено: 1»', s && s.indLbl === 'Незакрытых задач: 8, просрочено: 1', s && s.indLbl);
   await page.click('.op-ind'); s = await S();
-  ok('по нажатию — окошко: всего 10; Ожидание 5 · В работе 2 · На утверждении 1 · Готово за неделю 2; просрочено 1 · сегодня 2 · проекты 5 · агентство 5',
-    s && s.pop.replace(/ /g, '').indexOf('Всегозадач10Ожидание5Вработе2Наутверждении1Готовозанеделю2Просрочено1Сроксегодня2Задачипроектов5Делаагентства5') === 0, s && s.pop);
+  ok('по нажатию — окошко: незакрытых 8; Ожидание 5 · В работе 2 · На утверждении 1; просрочено 1 · сегодня 2 · проекты 4 · агентство 4; Готово за неделю 2',
+    s && s.pop.replace(/ /g, '').indexOf('Незакрытыхзадач8Ожидание5Вработе2Наутверждении1Просрочено1Сроксегодня2Задачипроектов4Делаагентства4Готовозанеделю2') === 0, s && s.pop);
   await page.click('.op-pop-r:has-text("Просрочено")'); s = await S();
   ok('строка «Просрочено» — на доске только «Созвон с юристом» (в «Сегодня»), рядом плашка «Просрочено ✕»',
     s && s.lanes.map(l => l.cards.join(',')).join('|') === '|t5|||' && s.chip === 'Просрочено ✕' && s.lanes[1].n === '1', s && s.lanes);
@@ -73,10 +73,10 @@ const { NOW, OP_FAKE } = require('./op_fake');
   ok('нажали плашку — фильтр снят, снова 10 задач по колонкам', s && s.lanes.map(l => l.cards.length).join('·') === '3·2·2·1·2' && !s.chip, s && s.lanes.map(l => l.cards.length));
   await page.click('.op-ind'); await page.click('.op-pop-r:has-text("Дела агентства")'); s = await S();
   ok('строка «Дела агентства» — фильтр индикатора: тендер, банк | созвон | КП | — | аренда, плашка «Дела агентства ✕», переключатель «Все» не тронут',
-    s && s.lanes.map(l => l.cards.join(',')).join('|') === 't1,t2|t5|t7||t9' && s.chip === 'Дела агентства ✕' && s.seg[0] === 'Все 10', s && [s.lanes.map(l => l.cards), s.chip, s.seg]);
+    s && s.lanes.map(l => l.cards.join(',')).join('|') === 't1,t2|t5|t7||t9' && s.chip === 'Дела агентства ✕' && s.seg[0] === 'Все 8', s && [s.lanes.map(l => l.cards), s.chip, s.seg]);
   await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Мираншах")'); await page.click('.op-ind'); s = await S();
-  ok('счётчик — по включённым фильтрам: у Мираншаха 5 (банк, съёмка, созвон, сторис, аренда) — проекты 2, агентство 3',
-    s && /^Всегозадач5/.test(s.pop.replace(/ /g, '')) && /Задачипроектов2Делаагентства3/.test(s.pop.replace(/ /g, '')), s && s.pop);
+  ok('счётчик — по включённым фильтрам: у Мираншаха 4 незакрытых (банк, съёмка, созвон, сторис) — проекты 2, агентство 2',
+    s && /^Незакрытыхзадач4/.test(s.pop.replace(/ /g, '')) && /Задачипроектов2Делаагентства2/.test(s.pop.replace(/ /g, '')), s && s.pop);
   await page.click('.op-lane[data-cid="c4"] .op-lh-t'); await page.click('.op-dd button:has-text("Ответственный")'); await page.click('.op-dd .op-pop-r:has-text("Все")');
   await page.click('.op-chip'); await page.click('.op-ind'); s = await S();
   await page.click('.op-lane[data-cid="c4"] .op-lh-t'); s = await S();
@@ -86,7 +86,7 @@ const { NOW, OP_FAKE } = require('./op_fake');
   ok('Esc закрывает окошко индикатора', s && !s.pop, s && s.pop);
 
   console.log('[К] карточки');
-  ok('переключатель: Все 10 · Проекты 5 · Агентство 5', s && s.seg.join('|') === 'Все 10|Проекты 5|Агентство 5', s && s.seg);
+  ok('переключатель: Все 8 · Проекты 4 · Агентство 4', s && s.seg.join('|') === 'Все 8|Проекты 4|Агентство 4', s && s.seg);
   let c6 = await card('t6'), c1 = await card('t1'), c3 = await card('t3'), c5 = await card('t5'), c4 = await card('t4');
   ok('задача проекта: метка проекта, «сегодня · 18:00», идущий таймер «1 ч 24 мин» (часы и минуты), «Срочно и важно», аватар НИ — Нур-Ислам',
     c6 && c6.kind === 'DeTroyd System' && /^сегодня · 18:00 1 ч 24 мин Срочно и важно/.test(c6.foot) && c6.who.join() === 'НИ:Нур-Ислам', c6);
@@ -101,6 +101,14 @@ const { NOW, OP_FAKE } = require('./op_fake');
   await page.click('.op-card[data-tid="t1"] .op-sun'); s = await S();
   ok('положил тендер в план дня — «Мой день 3»', (await dayN()) === '3', await dayN());
   ok('☀ на тендере — в план дня на сегодня, кнопка подсвечена', s && s.suns.includes('t1+') && (await page.evaluate(() => JSON.stringify(__calls.filter(c => c[0] === 'dayAdd')))) === '[["dayAdd","t1","2026-12-14"]]', s && s.suns);
+  /* запись со вчера: раньше первое нажатие молча стирало её, и кнопка казалась сломанной */
+  const sun = async (id) => { await page.evaluate(() => { __calls.length = 0; window.__sunT = []; if (!window.__toast0) { window.__toast0 = toast; window.toast = (m, ...a) => { __sunT.push(String(m)); return __toast0(m, ...a); }; } });
+    await page.click('.op-card[data-tid="' + id + '"] .op-sun'); const now = await page.evaluate(id => document.querySelector('.op-card[data-tid="' + id + '"] .op-sun').classList.contains('on'), id); await page.waitForTimeout(120);
+    return page.evaluate(now => ({ now, calls: __calls.filter(c => /^day/.test(c[0])).map(c => c.slice(0, 2).join(':')).join(), say: __sunT.join('|') }), now); };
+  const s1 = await sun('t4'), s2 = await sun('t4'), s3 = await sun('t1'), s4 = await sun('t1');
+  ok('☀ на задаче из вчерашнего плана: первое нажатие берёт на сегодня, второе убирает; у срока «сегодня» сказано, почему она остаётся',
+    s1.now && s1.calls === 'dayAdd:t4' && /^Уже в «Моём дне»/.test(s1.say) && !s2.now && s2.calls === 'dayDel:t4' && /^Останется в «Моём дне»/.test(s2.say), [s1, s2]);
+  ok('☀ ещё раз — задача ушла из «Моего дня», третье нажатие вернуло', !s3.now && s3.calls === 'dayDel:t1' && s3.say === 'Убрано из «Моего дня»' && s4.now && s4.calls === 'dayAdd:t1' && s4.say === 'Добавлено в «Мой день»' && (await dayN()) === '3', [s3, s4]);
   await page.click('.op-card[data-tid="t3"] .op-ct');   /* по названию: строка подзадач у карточки — своя кнопка */
   ok('нажали задачу проекта — открывается окно задачи здесь же, в проект не уводит (подробно — probe_opprtask)',
     (await page.evaluate(() => JSON.stringify(__dl))) === '[]' && (await page.evaluate(() => { const m = document.getElementById('op-tw'); return !!m && m.querySelector('[aria-label="Чья задача"] .op-btn[aria-pressed="true"]').textContent.trim(); })) === 'Задача проекта', await page.evaluate(() => __dl));

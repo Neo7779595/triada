@@ -71,8 +71,8 @@ const SETUP = () => {
   console.log('[Г] «Готово» показывает сделанные за 1 день');
   ok('обе вчерашние и позавчерашние сделанные спрятаны, внизу «Показаны сделанные за 1 день · ещё 2 | Показать»',
     L(s, 'c5').cards.length === 0 && L(s, 'c5').old === 'Показаны сделанные за 1 день · ещё 2 | Показать', L(s, 'c5'));
-  ok('счётчик недели прежний: всего 10, «Готово за неделю» — 2', await page.evaluate(() => { opIndToggle(); const p = document.querySelector('.op-pop[role=dialog]').textContent.replace(/\s+/g, '');
-    opIndToggle(); return /^Всегозадач10/.test(p) && /Готовозанеделю2/.test(p); }));
+  ok('счётчик недели прежний: незакрытых 8, «Готово за неделю» — 2', await page.evaluate(() => { opIndToggle(); const p = document.querySelector('.op-pop[role=dialog]').textContent.replace(/\s+/g, '');
+    opIndToggle(); return /^Незакрытыхзадач8/.test(p) && /Готовозанеделю2/.test(p); }));
   await page.click('.op-lane[data-cid="c5"] .op-old .op-btn'); await page.waitForTimeout(100); s = await S();
   ok('«Показать» — догрузили все сделанные (since = все) и показали: аренда и отчёт; строка «Показаны все сделанные · Скрыть»',
     L(s, 'c5').cards.join(',') === 't9,t10' && L(s, 'c5').old === 'Показаны все сделанные | Скрыть' && (await page.evaluate(() => __since[__since.length - 1])) === 'all', [L(s, 'c5'), await page.evaluate(() => __since)]);
