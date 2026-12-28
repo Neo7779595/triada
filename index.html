@@ -31419,10 +31419,10 @@ async function pkClSend(){
      иначе через месяц никто не вспомнит, что именно отправляли. */
   const fresh=S.items.filter(function(a){ return a._new; });
   if(fresh.length){
-    const att=(Array.isArray(t.attachments)?t.attachments.slice():[])
+    const was=Array.isArray(t.attachments)?t.attachments.slice():[], att=was
       .concat(fresh.map(function(a){ return {type:'link',url:a.url,name:a.name}; }));
     t.attachments=att;
-    if(window.SB) try{ await window.SB.rpc('update_project_task',{task_id:S.taskId,patch:{attachments:att}}); }catch(_e){}
+    if(window.SB) try{ const r=await window.tTaskPatch(S.taskId,{attachments:att},{attachments:was}); if(r&&r.attachments) t.attachments=r.attachments; }catch(_e){}
   }
   const me=(window.tMe&&window.tMe())||{};
   const round=(pkApprList(p,S.taskId).length)+1;
@@ -32160,16 +32160,22 @@ async function pdTaskEdit(id){
     stArr:stArr, stage:t.stage_id||'', teamArr:teamArr, assignees:asgOf(t),
     due:t.due_date||'', dueTime:t.due_time||'', diff:t.difficulty||'', prio:t.priority||'',
     extra:pkApprHistHTML(p,id) }));
-  _pdTaskFormReady();
+  _pdTaskFormReady(); window._pdOrig={id:id,f:_pdTaskFields()};
 }
-function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи название');return;} if(!tdeFlush()) return;
-  const subtasks=(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done}));
-  const attachments=(window._pdTaskAtt||[]).filter(a=>a && !a._up).map(a=>a.type==='file'?({type:'file',path:a.path,name:a.name,size:a.size,mime:a.mime}):({type:'link',url:a.url,name:a.name}));
+/* Поля формы задачи. Снимок при открытии (_pdOrig) — чтобы записать только то, что человек поменял: остальное мог
+   за это время поменять коллега. */
+function _pdTaskFields(){
   const _asg=_asgVals('pd2-asg');
-  const patch={title,stage_id:_v('pd2-stg')||null,assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,subtasks,attachments};
-  patch.difficulty=_v('pd2-diff-v')||null; patch.priority=_v('pd2-prio-v')||null;
+  return {title:_v('pd2-ttl'),stage_id:_v('pd2-stg')||null,assignee_id:_asg[0]||null,assignees:_asg,due_date:_v('pd2-tdate')||null,due_time:_v('pd2-ttime')||null,
+    subtasks:(window._pdSub||[]).map(s=>({id:s.id,title:s.title,done:!!s.done})),
+    attachments:(window._pdTaskAtt||[]).filter(a=>a && !a._up).map(a=>a.type==='file'?({type:'file',path:a.path,name:a.name,size:a.size,mime:a.mime}):({type:'link',url:a.url,name:a.name})),
+    difficulty:_v('pd2-diff-v')||null, priority:_v('pd2-prio-v')||null}; }
+function pdSaveTask(id){ const title=_v('pd2-ttl'); if(!title){toast('Введи название');return;} if(!tdeFlush()) return;
+  const now=_pdTaskFields(), was=(window._pdOrig&&window._pdOrig.id===id&&window._pdOrig.f)||null, patch={};
+  Object.keys(now).forEach(k=>{ if(!was||k==='subtasks'||k==='attachments'||!mrgEq(now[k],was[k])) patch[k]=now[k]; });   // нетронутые списки отсеет tskOwn
+  if('assignees' in patch||'assignee_id' in patch){ patch.assignee_id=now.assignee_id; patch.assignees=now.assignees; }
   const _desc=tdescVal(); if(_desc!==null && _desc!==((dsrRte&&dsrRte.start)||'')) patch.description=_desc;   // только если поменяли
-  if(window.tTaskUpdate) window.tTaskUpdate(id,patch); }
+  if(window.tTaskUpdate) window.tTaskUpdate(id,patch,was||undefined); }
 function _subUid(){ return 's'+Math.random().toString(36).slice(2,9); }
 /* ═══════════ Форма задачи ═══════════
    Одна разметка на создание и на правку: поля те же, отличаются заголовок и
@@ -32469,7 +32475,7 @@ function pkSubOpen(id){ if(!window._pkSubOpen)window._pkSubOpen=new Set(); if(wi
   const h=b.querySelector('.pk-subtog'), l=b.querySelector('.pk-sublist'); h.classList.toggle('open',on); h.setAttribute('aria-expanded',on); if(l) l.remove(); if(on) b.insertAdjacentHTML('beforeend',pkSubRows(t)); }
 function pkSubRows(c){ const all=Array.isArray(c.subtasks)?c.subtasks:[];
   return `<div class="pk-sublist">`+all.filter(sbReal).map(s=>`<div class="pk-subrow"><button type="button" class="pk-subck ${s.done?'on':''}" title="Отметить" aria-pressed="${!!s.done}" onclick="event.stopPropagation();pkSubCheck('${c.id}',${all.indexOf(s)})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></button><span class="pk-subtx ${s.done?'done':''}">${_ddH(s.title||'')}</span></div>`).join('')+`</div>`; }
-function pkSubCheck(id,idx){ const p=(typeof PROJECTS!=='undefined'?PROJECTS[pdIdx]:null); const t=p&&(p._tasks||[]).find(x=>x.id===id); if(!t)return; const arr=(Array.isArray(t.subtasks)?t.subtasks:[]).map(x=>({id:(x&&x.id)||_subUid(),title:(x&&x.title)||'',done:!!(x&&x.done)})); if(idx<0||idx>=arr.length)return; arr[idx].done=!arr[idx].done; if(window.tTaskUpdate)window.tTaskUpdate(id,{subtasks:arr}); }
+function pkSubCheck(id,idx){ const p=(typeof PROJECTS!=='undefined'?PROJECTS[pdIdx]:null); const t=p&&(p._tasks||[]).find(x=>x.id===id); if(!t)return; const arr=(Array.isArray(t.subtasks)?t.subtasks:[]).map(x=>({id:(x&&x.id)||_subUid(),title:(x&&x.title)||'',done:!!(x&&x.done)})); if(idx<0||idx>=arr.length)return; const was=arr.map(x=>Object.assign({},x)); arr[idx].done=!arr[idx].done; if(window.tTaskUpdate)window.tTaskUpdate(id,{subtasks:arr},{subtasks:was}); }
 const PD_MON=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 function _dDate(iso){ if(!iso) return ''; const d=new Date(iso+'T00:00:00'); return d.getDate()+' '+PD_MON[d.getMonth()]; }
 function _dDateFull(iso){ if(!iso) return '—'; const d=new Date(iso); return d.getDate()+' '+PD_MON[d.getMonth()]+' '+d.getFullYear(); }
@@ -33434,6 +33440,34 @@ ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4
 ext:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"/></svg>',
 table:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg>',
 eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',funnel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>',undo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/></svg>',redo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2"/></svg>',refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg>',trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>'};
+/* ═══ Двое правят одно и то же ═══
+   Три версии: base — что было, когда открыли, mine — что стало у меня, theirs — что уже лежит в базе. Берём обе правки.
+   Списки сводим по элементам (по id, а у подзадач без id — по названию): добавленное и удалённое каждым остаётся в силе,
+   удалённое одним, но поправленное другим — остаётся. Спорно только одно и то же место: там моё, и ctx.n их считает. */
+function mrgCanon(v){ return JSON.stringify(v,function(k,x){ if(!x||typeof x!=='object'||Array.isArray(x)) return x; const o={}; Object.keys(x).sort().forEach(function(q){ o[q]=x[q]; }); return o; }); }   // база хранит ключи в своём порядке
+function mrgEq(a,b){ return a===b||mrgCanon(a)===mrgCanon(b); }
+const _mrgObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v), _MRG_VIEW={active:1,activeBook:1};   /* какой лист открыт — у каждого своё */
+function mrg3(base,mine,theirs,ctx){
+  if(mrgEq(mine,theirs)) return mine; if(mrgEq(base,mine)) return theirs; if(mrgEq(base,theirs)) return mine;
+  if(Array.isArray(mine)&&Array.isArray(theirs)) return mrgList(Array.isArray(base)?base:[],mine,theirs,ctx);
+  if(_mrgObj(mine)&&_mrgObj(theirs)){ const b=_mrgObj(base)?base:{}, o={};
+    new Set(Object.keys(theirs).concat(Object.keys(mine))).forEach(function(k){ const v=_MRG_VIEW[k]&&mine[k]!==undefined?mine[k]:mrg3(b[k],mine[k],theirs[k],ctx); if(v!==undefined) o[k]=v; });
+    return o; }
+  if(ctx) ctx.n=(ctx.n||0)+1; return mine; }
+function mrgList(base,mine,theirs,ctx){
+  const lists=[base,mine,theirs].map(function(l){ return Array.isArray(l)?l:[]; }), seen={};
+  lists.forEach(function(l){ new Set(l.map(function(x){ return x&&x.id!=null?String(x.id):''; })).forEach(function(id){ if(id) seen[id]=(seen[id]||0)+1; }); });
+  const maps=lists.map(function(l){ const m=new Map(), cnt={}; l.forEach(function(x){
+    let k=x&&x.id!=null&&seen[x.id]>1?'i'+x.id:_mrgObj(x)?(x.path?'p'+x.path:x.url?'u'+x.url:x.title!=null?'t'+String(x.title).trim():x.v!=null?'v'+x.v:x.id!=null?'i'+x.id:'j'+mrgCanon(x)):'s'+x;
+    cnt[k]=(cnt[k]||0)+1; if(cnt[k]>1) k+='#'+cnt[k]; m.set(k,x); }); return m; });
+  const B=maps[0], M=maps[1], T=maps[2], keep=new Map();
+  T.forEach(function(v,k){ if(M.has(k)) keep.set(k,mrg3(B.get(k),M.get(k),v,ctx)); else if(!B.has(k)||!mrgEq(B.get(k),v)) keep.set(k,v); });
+  M.forEach(function(v,k){ if(!T.has(k)&&(!B.has(k)||!mrgEq(B.get(k),v))) keep.set(k,v); });
+  const inB=function(m){ return Array.from(m.keys()).filter(function(k){ return B.has(k)&&M.has(k)&&T.has(k); }).join('\n'); };
+  const lead=inB(M)!==inB(B)?M:T, other=lead===M?T:M, out=Array.from(lead.keys()).filter(function(k){ return keep.has(k); });   // порядок — того, кто его менял
+  let prev=null; other.forEach(function(v,k){ if(!keep.has(k)) return; if(out.indexOf(k)<0) out.splice(prev===null?0:out.indexOf(prev)+1,0,k); prev=k; });
+  return out.map(function(k){ return keep.get(k); }); }
+window.mrg3=mrg3;
 function cpUid(){return 'c'+Math.random().toString(36).slice(2,9);}
 function cpP(){return PROJECTS[pdIdx];}
 function cpKeyLS(p){return 'cp_v1_'+(p&&p.id?p.id:'demo');}
@@ -34556,8 +34590,11 @@ function CP_TYICON(t){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'+(m[t]||m.text)+'</svg>';
 }
 
+function cpRetry(){ const p=cpP(); if(!p) return; p._cpErr=0; p._cpLoad=1; renderPd(); cpLoadServer(p); }
 function cpRender(p){
   const d=cpData(p), sh=cpSheet();
+  if(window.LIVE&&window.SB&&!p._cpReady) return '<div class="cp"><div class="pk-empty" style="padding:64px 0;line-height:1.7">'
+    +(p._cpErr?'Контент-план не загрузился. Проверьте связь.<div style="margin-top:14px"><button class="btn-add" onclick="cpRetry()">Загрузить ещё раз</button></div>':'Загружаю контент-план…')+'</div></div>';
   /* Пересчёт всех формул перед рендером (нужно до cpDisp, чтобы сортировка/фильтр видели свежие значения) */
   cpRecomputeSheet(sh);
   /* Пересчёт min/max для scale-правил условного форматирования */
@@ -40530,23 +40567,17 @@ async function cpLoadServer(p){
   try{
     const pid=p.id;
     const r1=await window.SB.from('content_plans').select('data,updated_at').eq('project_id',pid).maybeSingle();
-    p._cpVer=(r1&&r1.data&&r1.data.updated_at)||null;      // метка версии для условной записи
-    /* Подменять модель под руками нельзя. Проверка «не перерисовывать, пока
-       редактируют ячейку» стояла ниже и останавливала только перерисовку, а
-       сама подмена шла безусловно: DOM показывал старую таблицу, модель была
-       уже новой, и Enter записывал текст в строку с тем же номером — то есть
-       в чужую публикацию. Плюс всё, что человек успел набрать до ответа
-       сервера, исчезало вместе с прежним p._cp. */
-    const _busy = (typeof cpEd!=='undefined' && cpEd) || (p._cpSnap!=null && p._cpSnap!==JSON.stringify(p._cp));
-    if(r1&&r1.data&&r1.data.data&&r1.data.data.sheets&&r1.data.data.sheets.length){
-      if(_busy){ p._cpServer=r1.data.data; }                 // серверную версию запоминаем, но не применяем
-      else { p._cp=r1.data.data; p._cpSnap=JSON.stringify(p._cp); }
-    }
-    /* Сбой загрузки — это не «плана нет». Повторную попытку разрешаем: иначе
-       локальная копия позавчерашней давности первым же сохранением затрёт на
-       сервере всё, что коллеги сделали за два дня. */
-    if(r1&&r1.error){ p._cpLoad=0; console.warn('cp load', r1.error);
-      if(typeof toast==='function') toast('Контент-план не загрузился — работаете с локальной копией'); }
+    /* Сбой загрузки — это не «плана нет»: править и писать нечего, пока база не ответила. Иначе шаблон или позавчерашняя
+       копия из браузера легли бы поверх работы коллег. */
+    if(!r1||r1.error){ p._cpLoad=0; console.warn('cp load', r1&&r1.error);
+      if(!p._cpReady){ p._cpLoad=1; p._cpErr=1; if(pdTabCur==='content') renderPd(); }
+      else if(typeof toast==='function') toast('Контент-план не обновился — проверьте связь');
+      return; }
+    p._cpErr=0; const row=r1.data;
+    if(p._cpReady){ if(row&&row.data) cpTake(p,row.data,row.updated_at); }
+    else { p._cpVer=(row&&row.updated_at)||null;      // метка версии для условной записи
+      if(row&&row.data&&row.data.sheets&&row.data.sheets.length){ p._cp=cpNorm(row.data); p._cpSnap=JSON.stringify(p._cp); }
+      p._cpBase=JSON.stringify(row&&row.data?p._cp:{}); p._cpReady=1; }
     const r2={data: await window._sbPageAll(function(){ return window.SB.from('content_shares').select('sheet_id,shared_at,data').eq('project_id',pid).order('sheet_id'); })};
     p._cpShared={}; if(r2&&r2.data){ r2.data.forEach(function(x){ p._cpShared[x.sheet_id]={at:x.shared_at,hash:cpHash(JSON.stringify(x.data||{}))}; }); }
     /* Год работы — это тысяча с лишним решений клиента, а PostgREST отдаёт
@@ -40557,6 +40588,26 @@ async function cpLoadServer(p){
     if(pdTabCur==='content' && !(typeof cpEd!=='undefined'&&cpEd)) renderPd();
   }catch(e){ console.warn('cp load',e); }
 }
+/* План в том виде, в каком его держит кабинет: без этого пустяковая доводка выглядела бы правкой человека. */
+function cpNorm(d,like){ if(like&&!(d.books&&d.books.length)&&like.books) d.books=JSON.parse(JSON.stringify(like.books)); cpEnsurePub(d); cpFixBooks(d); return d; }
+/* Версия из базы пришла поверх моей: сводим. Пока открыта ячейка, модель не трогаем — вернётся false, позовут ещё раз.
+   Отмену (Ctrl+Z) переносим на новую основу: иначе она стёрла бы строки коллеги. */
+function cpTake(p,data,ver){
+  if(cpEd&&cpP()===p) return false;
+  const srv=cpNorm(data,p._cp), base=JSON.parse(p._cpBase||'{}'), ctx={n:0}, was=mrgCanon(p._cp), step=function(x){ try{ return JSON.stringify(mrg3(base,JSON.parse(x),srv,null)); }catch(_e){ return x; } };
+  p._cp=mrg3(base,p._cp,srv,ctx); p._cpSnap=JSON.stringify(p._cp); p._cpUndo=(p._cpUndo||[]).slice(-20).map(step); p._cpRedo=[];
+  p._cpBase=JSON.stringify(srv); p._cpVer=ver||null;
+  if(mrgCanon(p._cp)!==was){ try{ localStorage.setItem(cpKeyLS(p),p._cpSnap); }catch(_e){}
+    if(cpP()===p) cpRerender(); if(typeof toast==='function') toast('В план добавлены правки коллеги'+(ctx.n?'. Одни и те же ячейки: '+ctx.n+', в них осталось ваше':'')); }
+  else if(ctx.n&&typeof toast==='function') toast('Коллега менял те же ячейки. Их: '+ctx.n+', осталось ваше');
+  return true; }
+/* Правки коллег видны и без моей записи: раз в 20 секунд сверяем метку версии открытого плана. */
+setInterval(async function(){ try{
+  if(document.hidden||!(window.LIVE&&window.SB)||typeof pdTabCur==='undefined'||pdTabCur!=='content'||cpEd||cpSaved===false||!document.querySelector('#ov-proj.on .cp')||document.querySelector('.cp-gswrap')) return;
+  const p=cpP(); if(!p||!p._cpReady||p._cpW) return;
+  const v=await window.SB.from('content_plans').select('updated_at').eq('project_id',p.id).maybeSingle(); if(!v||v.error||!v.data||v.data.updated_at===p._cpVer||p._cpW||cpEd) return;
+  await cpLoadServer(p);
+}catch(_e){} },20000);
 /* Имя листа внутри агентства и имя для клиента — разные вещи. Внутри лист
    зовут «ИЮЛЬ», а клиенту уходит «Конкурентный анализ»: отправляют не только
    контент-план. Имя для клиента спрашиваем при отправке и запоминаем, чтобы
@@ -42522,32 +42573,32 @@ function cpSheetApprHTML(p,sh){
    Теперь запись условная: обновляем строку, только если updated_at в базе
    такой же, каким мы его прочитали. Не совпал — значит правил кто-то ещё,
    и мы не затираем, а честно говорим об этом и подтягиваем чужую версию. */
-function cpWrite(p, me){
-  const nowIso=new Date().toISOString();
-  const fail=function(msg){ if(typeof cpSaveMark==='function') cpSaveMark('fail'); if(typeof toast==='function') toast(msg); };
-  const okDone=function(ver){ p._cpVer=ver||nowIso; if(typeof cpSaveMark==='function') cpSaveMark(true); };
-  const row={project_id:p.id,data:p._cp,updated_at:nowIso,updated_by:(me&&me.id)||null};
-  if(!p._cpVer){
-    /* Версии нет — строки в базе тоже могло не быть. Обычный upsert, дальше
-       запоминаем полученную метку и работаем условно. */
-    window.SB.from('content_plans').upsert(row,{onConflict:'project_id'}).select('updated_at').then(function(r){
-      if(r&&r.error){ console.warn('cp save',r.error); fail('Контент-план не сохранился — проверьте связь'); return; }
-      okDone(((r&&r.data&&r.data[0])||{}).updated_at);
-    },function(e){ console.warn('cp save',e); fail('Контент-план не сохранился — проверьте связь'); });
-    return;
-  }
-  window.SB.from('content_plans').update({data:row.data,updated_at:nowIso,updated_by:row.updated_by})
-    .eq('project_id',p.id).eq('updated_at',p._cpVer).select('updated_at').then(function(r){
-      if(r&&r.error){ console.warn('cp save',r.error); fail('Контент-план не сохранился — проверьте связь'); return; }
-      if(r&&r.data&&r.data.length){ okDone(r.data[0].updated_at); return; }
-      /* Ноль изменённых строк — план в базе уже другой. Своё не отправляем и
-         не теряем: показываем ошибку и предлагаем свериться. */
-      fail('План изменил кто-то ещё — обновите страницу, чтобы не затереть чужую правку');
-      p._cpLoad=0;
-    },function(e){ console.warn('cp save',e); fail('Контент-план не сохранился — проверьте связь'); });
+/* Записи одного плана идут по очереди, каждая — только поверх той версии, которую мы видели. Версия в базе другая —
+   забираем её, сводим со своей и пишем снова. done — когда план действительно сохранён. */
+async function cpWrite(p, me, done){
+  const fail=function(msg){ if(typeof cpSaveMark==='function') cpSaveMark('fail'); if(typeof toast==='function') toast(msg); }, T=()=>window.SB.from('content_plans');
+  if(!p._cpReady){ fail('План ещё загружается — правка не записана'); return; }
+  if(p._cpW){ p._cpWMore=1; return; }
+  p._cpW=1; p._cpWMore=0; let saved=false;
+  try{
+    for(let i=0;i<240&&!saved;i++){
+      const sent=JSON.stringify(p._cp), nowIso=new Date().toISOString(), by=(me&&me.id)||null;
+      const r=p._cpVer?await T().update({data:p._cp,updated_at:nowIso,updated_by:by}).eq('project_id',p.id).eq('updated_at',p._cpVer).select('updated_at')
+                      :await T().insert({project_id:p.id,data:p._cp,updated_at:nowIso,updated_by:by}).select('updated_at');
+      if(r&&r.error&&r.error.code!=='23505') throw r.error;                      // 23505 — план за это время завёл коллега
+      if(r&&!r.error&&r.data&&r.data.length){ p._cpVer=r.data[0].updated_at||nowIso; p._cpBase=sent; if(JSON.stringify(p._cp)===sent&&!p._cpWMore) saved=true; p._cpWMore=0; continue; }
+      const f=await T().select('data,updated_at').eq('project_id',p.id).maybeSingle(); if(!f||f.error) throw (f&&f.error)||new Error('нет ответа');
+      if(!f.data){ p._cpVer=null; continue; }
+      while(!cpTake(p,f.data.data||{},f.data.updated_at)&&i++<240) await new Promise(function(z){ setTimeout(z,700); });   // человек дописывает ячейку
+    }
+  }catch(e){ console.warn('cp save',e); }
+  p._cpW=0;
+  if(!saved){ fail('Контент-план не сохранился — проверьте связь'); return; }
+  if(typeof cpSaveMark==='function') cpSaveMark(true);
+  if(done) try{ done(); }catch(e){ console.warn(e); }
 }
 window.cpWrite=cpWrite;
-function cpPersist(p){ try{localStorage.setItem(cpKeyLS(p),JSON.stringify(p._cp));}catch(e){} if(!(window.LIVE&&window.SB)){ if(typeof cpSaveMark==='function') cpSaveMark(true); } if(window.LIVE&&window.SB){ try{ const me=(window.tMe&&window.tMe())||{}; cpWrite(p,me);
+function cpPersist(p){ try{localStorage.setItem(cpKeyLS(p),JSON.stringify(p._cp));}catch(e){} if(!(window.LIVE&&window.SB)){ if(typeof cpSaveMark==='function') cpSaveMark(true); } if(window.LIVE&&window.SB){ try{ const me=(window.tMe&&window.tMe())||{}; cpWrite(p,me,function(){   /* клиенту — только то, что уже сохранено у нас */
     if(p._cpShared){ const _exist={}; (p._cp.sheets||[]).forEach(function(_s){_exist[_s.id]=1;}); Object.keys(p._cpShared).forEach(function(_sid){ if(!_exist[_sid]){ window.SB.from('content_shares').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(e){console.warn('cp unshare',e);}); window.SB.from('content_approvals').delete().eq('project_id',p.id).eq('sheet_id',_sid).then(function(){},function(_e){}); delete p._cpShared[_sid]; } }); (p._cp.sheets||[]).forEach(function(_sh){ if(p._cpShared[_sh.id]){ const _snap=cpShareSnap(_sh,cpBookOf(p._cp,_sh)); const _h=cpHash(JSON.stringify(_snap));
       /* Досылаем клиенту только изменившийся лист. Раньше при каждом
          автосохранении переписывались ВСЕ отправленные листы, и вместе с ними
@@ -42555,7 +42606,7 @@ function cpPersist(p){ try{localStorage.setItem(cpKeyLS(p),JSON.stringify(p._cp)
          полю), а лента уведомлений всплывала «контент-план опубликован» на
          каждое нажатие клавиши в соседнем листе. */
       if(p._cpShared[_sh.id].hash===_h) return;
-      p._cpShared[_sh.id]={at:new Date().toISOString(),hash:_h}; window.SB.from('content_shares').upsert({project_id:p.id,sheet_id:_sh.id,name:cpClName(_sh),data:_snap,shared_at:new Date().toISOString(),shared_by:me.id||null},{onConflict:'project_id,sheet_id'}).then(function(){},function(e){console.warn('cp resync',e);}); } }); } }catch(e){console.warn(e);} } }
+      p._cpShared[_sh.id]={at:new Date().toISOString(),hash:_h}; window.SB.from('content_shares').upsert({project_id:p.id,sheet_id:_sh.id,name:cpClName(_sh),data:_snap,shared_at:new Date().toISOString(),shared_by:me.id||null},{onConflict:'project_id,sheet_id'}).then(function(){},function(e){console.warn('cp resync',e);}); } }); } }); }catch(e){console.warn(e);} } }
 function cpUndo(){ const p=cpP(); if(!p||!(p._cpUndo&&p._cpUndo.length))return; if(cpEd)cpEd=null; p._cpRedo=p._cpRedo||[]; p._cpRedo.push(JSON.stringify(p._cp)); const prev=p._cpUndo.pop(); var d; try{d=JSON.parse(prev);}catch(e){return;} p._cp=d; p._cpSnap=prev; cpSel={r:0,c:0}; cpSelEnd=null; cpPersist(p); cpRerender(); if(typeof toast==='function')toast('Отменено'); }
 function cpRedo(){ const p=cpP(); if(!p||!(p._cpRedo&&p._cpRedo.length))return; if(cpEd)cpEd=null; p._cpUndo=p._cpUndo||[]; p._cpUndo.push(JSON.stringify(p._cp)); const nx=p._cpRedo.pop(); var d; try{d=JSON.parse(nx);}catch(e){return;} p._cp=d; p._cpSnap=nx; cpSel={r:0,c:0}; cpSelEnd=null; cpPersist(p); cpRerender(); }
 function cpRect(){ const a=cpSel, b=cpSelEnd||cpSel; return {r0:Math.min(a.r,b.r),r1:Math.max(a.r,b.r),c0:Math.min(a.c,b.c),c1:Math.max(a.c,b.c)}; }
@@ -44695,11 +44746,16 @@ function pdEditStage(id,over){ if(PROJECTS[pdIdx]&&PROJECTS[pdIdx].status==='don
     </div>
     <div class="modal-f"><button class="btn-ghost" style="margin-right:auto;color:var(--neg)" onclick="pdStageDel('${s.id}')">Удалить</button><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pdSaveStage('${s.id}')">Сохранить</button></div>
   </div>`);
+  /* с чем открыли; если окно открыто снова после сбоя, сравниваем с тем, что в базе, а не с набранным */
+  const _f=_pdStageFields(); if(over) Object.keys(over).forEach(k=>{ if(k in _f) _f[k]=s0[k]===undefined?null:s0[k]; }); window._pdStOrig={id:id,f:_f};
 }
+function _pdStageFields(){ const a=_asgVals('pd2-stasg'); return { name:_v('pd2-name')||'Этап', status:pd2St, assignee_id:a[0]||null, assignees:a, due_date:_v('pd2-date')||null, due_time:_v('pd2-time')||null, link:_v('pd2-link')||null, note:_v('pd2-note')||null }; }
 function pdSaveStage(id){
   if(!agIsPM()){ toast('Управление проектами доступно только PM'); return; } 
-  const _sasg=_asgVals('pd2-stasg');
-  const patch={ name:_v('pd2-name')||'Этап', status:pd2St, assignee_id:_sasg[0]||null, assignees:_sasg, due_date:_v('pd2-date')||null, due_time:_v('pd2-time')||null, link:_v('pd2-link')||null, note:_v('pd2-note')||null };
+  const patch=_pdStageFields();
+  /* только то, что поменяли в окне: статус или комментарий за это время мог поменять коллега */
+  const was=window._pdStOrig&&window._pdStOrig.id===id?window._pdStOrig.f:null;
+  if(was){ Object.keys(patch).forEach(k=>{ if(mrgEq(patch[k],was[k])&&!(k==='assignee_id'&&!mrgEq(patch.assignees,was.assignees))) delete patch[k]; }); if(!Object.keys(patch).length){ pd2Close(); return; } }
   if(window.tStageSave) window.tStageSave(id,patch);
 }
 
@@ -62356,7 +62412,7 @@ const OP_IO={
     const e=c.error||d.error||p.error||day.error; if(e) throw e;
     return {cols:c.data||[],dirs:d.data||[],tasks:t||[],team:p.data||[],day:day.data||[],since:since===undefined?opDoneSince():since}; },
   async addAgency(row){ const r=await window.SB.from('project_tasks').insert(row).select(OP_TASK_COLS).single(); if(r.error) throw r.error; return r.data; },
-  async updAgency(id,patch){ const r=await window.SB.from('project_tasks').update(patch).eq('id',id).is('project_id',null).select(OP_TASK_COLS).single(); if(r.error) throw r.error; return r.data; },
+  async updAgency(id,patch,base){ patch=await window.tskLists(id,patch,base); const r=await window.SB.from('project_tasks').update(patch).eq('id',id).is('project_id',null).select(OP_TASK_COLS).single(); if(r.error) throw r.error; return r.data; },
   async reviewDrop(id,col,pos){ const r=await window.SB.rpc('planner_review_drop',{p_task:id,p_column:col,p_pos:pos==null?null:pos}); if(r.error) throw r.error; return r.data; },
   async place(id,col,pos){ const r=await window.SB.rpc('planner_task_place',{p_task:id,p_column:col,p_pos:pos==null?null:pos}); if(r.error) throw r.error; return r.data; },
   async moveProject(t,status){ if(typeof window.tTaskMove!=='function') throw new Error('no_edit_permission');
@@ -62371,7 +62427,7 @@ const OP_IO={
   async addProject(payload){ const r=await window.SB.rpc('create_project_task',{payload}); if(r.error) throw r.error; return Array.isArray(r.data)?r.data[0]:r.data; },
   async delAgency(id){ const r=await window.SB.from('project_tasks').delete().eq('id',id).is('project_id',null).select('id'); if(r.error) throw r.error; if(!r.data||!r.data.length) throw new Error('planner_task_not_found'); },
   async decide(id,verdict,comment){ const r=await window.SB.rpc('review_decide',{p_task:id,p_verdict:verdict,p_comment:comment}); if(r.error) throw r.error; return r.data; },
-  async projPatch(id,patch){ if(typeof window.tTaskPatch!=='function') throw new Error('no_edit_permission'); await window.tTaskPatch(id,patch); },   /* задача проекта — RPC проекта */
+  async projPatch(id,patch,base){ if(typeof window.tTaskPatch!=='function') throw new Error('no_edit_permission'); return (await window.tTaskPatch(id,patch,base))||patch; },   /* задача проекта — RPC проекта */
   logWork(o){ if(typeof _logWork==='function') _logWork(o); },                    /* журнал времени задачи проекта — как в кабинете проекта */
   async tgState(){ const r=await window.SB.rpc('planner_tg_state'); if(r.error) throw r.error; return r.data||null; },   /* утренняя сводка в Telegram: согласие человека */
   async tgSet(on){ const r=await window.SB.rpc('planner_tg_set',{p_on:!!on}); if(r.error) throw r.error; return r.data||null; },
@@ -62617,10 +62673,12 @@ function opCardHTML(t){
 /* подзадачи на карточке: раскрыть, отметить, добавить — сразу на экране, одной записью всего списка (как окно задачи) */
 function opCardSubs(id){ id=String(id); if(OP.csOpen.has(id)) OP.csOpen.delete(id); else OP.csOpen.add(id); if(OP.csAdd===id) OP.csAdd=''; opPaint(); }
 /* записи одной задачи — по очереди: каждая шлёт список, каким он стал на экране к её очереди; отказ откатывает только своё */
-const opCsQ={};
-function opCardSubSet(t,change,undo){ const id=String(t.id); change(t); opPaint();
+const opCsQ={}, opCsB={};   /* opCsB — список, с которого начали: по нему сводим с правками коллег */
+function opCardSubSet(t,change,undo){ const id=String(t.id); if(!opCsQ[id]) opCsB[id]=opSubs(t); change(t); opPaint();
   const run=async()=>{ const l=(t.subtasks||[]).map(x=>Object.assign({},x));
-    if(!t.project_id){ const r=await OP_IO.updAgency(t.id,{subtasks:l}); if(r&&opCsQ[id]===p) Object.assign(t,r,{subtasks:r.subtasks||t.subtasks}); } else await OP_IO.projPatch(t.id,{subtasks:l}); };
+    if(!t.project_id){ const r=await OP_IO.updAgency(t.id,{subtasks:l},{subtasks:opCsB[id]}); opCsB[id]=(r&&r.subtasks)||l; if(r&&opCsQ[id]===p) Object.assign(t,r,{subtasks:r.subtasks||t.subtasks}); }
+    else { const r=await OP_IO.projPatch(t.id,{subtasks:l},{subtasks:opCsB[id]}); opCsB[id]=(r&&r.subtasks)||l; if(opCsQ[id]===p&&r&&r.subtasks) t.subtasks=r.subtasks; }
+    if(opCsQ[id]===p){ delete opCsQ[id]; opPaint(); } };
   const p=(opCsQ[id]||Promise.resolve()).then(run,run);
   opCsQ[id]=p; return p.then(()=>true,e=>{ undo(t); opToast(e); opPaint(); return false; }); }
 const sbReal=x=>!!(x&&String(x.title||'').trim());                                 /* подзадача без текста — не подзадача */
@@ -63476,7 +63534,7 @@ async function opAuRun(t,fromId,toId,own){
     else if(a.k==='subs_done'){ const s=subs(); if(s.some(x=>!x.done)) set('subtasks',s.map(x=>Object.assign(x,{done:true})),'подзадачи закрыты',a.col); } });
   let failed=false;
   for(const x of parts){ if(!x||!Object.keys(x.patch).length) continue; const before={}; Object.keys(x.patch).forEach(k=>{ before[k]=t[k]===undefined?null:t[k]; });
-    try{ if(ag){ const r=await OP_IO.updAgency(t.id,x.patch); Object.assign(t,r); } else { await OP_IO.projPatch(t.id,x.patch); Object.assign(t,x.patch); }
+    try{ const b0={subtasks:Array.isArray(t.subtasks)?t.subtasks:[]}; if(ag){ const r=await OP_IO.updAgency(t.id,x.patch,b0); Object.assign(t,r); } else { const r=await OP_IO.projPatch(t.id,x.patch,b0); Object.assign(t,x.patch,r); }
       Object.assign(u.before,before); Object.keys(x.patch).forEach(k=>{ u.after[k]=x.patch[k]; }); x.said.forEach(y=>note(y[0],y[1])); }
     catch(e){ failed=true; const c=(x.said[0]||[0,to])[1]; note(opRightsErr(e)?'не хватило прав: '+x.said.map(y=>y[0].split(' — ')[0]).join(', '):'не получилось записать: '+x.said.map(y=>y[0].split(' — ')[0]).join(', '),c); }
     if(gone()) return; }
@@ -64039,7 +64097,7 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
       p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; } else if(t.status==='review'&&(t.review_by!=null||t.review_kind!=null)){ p.review_by=null; p.review_kind=null; } }
   /* проверяющего назначают и заранее; снимается он только вместе с решением */
   if(!('review_by' in p)&&(w.rv||'')!==(o.rv||'')&&opTwRvCan(w,t,opTwCan(),false)){ p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; }
-  if(Object.keys(p).length){ if(moved&&!sameSt) opTmv(t,c,true); const row=await OP_IO.updAgency(t.id,p); Object.assign(t,row); }
+  if(Object.keys(p).length){ if(moved&&!sameSt) opTmv(t,c,true); const row=await OP_IO.updAgency(t.id,p,{subtasks:subsOf(o.subs),attachments:o.atts||[]}); Object.assign(t,row); }
   if(sameSt){ opTmv(t,c,true); const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
   opMvNote(t,wasCol); if(moved) await opAuRun(t,wasCol,t.board_column_id,own);
   await opTwDaySave(w,t);
@@ -64066,7 +64124,7 @@ async function opTwUpdPr(w,t,title){ const o=w.orig, can=opTwCan(), p={}, eq=(a,
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status, own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');
   if(moved){ const miss=opGateMiss(t,c,{due_date:('due_date' in p?p.due_date:t.due_date)||null,subtasks:sbMy?opTwSubsOf(w.subs):t.subtasks,direction_id:t.direction_id||null},false,opCol(t.board_column_id),own);
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
-  if(Object.keys(p).length){ await OP_IO.projPatch(t.id,p); Object.assign(t,p); Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{}); }   /* открытый проект видит правку сразу */
+  if(Object.keys(p).length){ const r=await OP_IO.projPatch(t.id,p,{subtasks:opTwSubsOf(o.subs)}); Object.assign(t,p,r); Promise.resolve(OP_IO.projReload(t.project_id)).catch(()=>{}); }   /* открытый проект видит правку сразу */
   const was=t.board_column_id;
   if(moved&&c.status==='review'&&t.status!=='review'){ await opTwDaySave(w,t); if(OP.tw!==w) return;   /* окно закрыли, пока писали, — выбор проверяющего не навязываем */
     opTwClose(); opPaint(); if(own.size&&typeof toast==='function') toast('Сохранено'); await opRvAsk(t,c,opPosBefore(c.id,null,t.id)); return; }   /* поля сохранены; проверяющего — как переносом */
@@ -79241,13 +79299,24 @@ function _tskNoRpc(e){
   const m=String((e&&(e.message||e.code))||'');
   return /could not find the function|does not exist|42883|PGRST202/i.test(m);
 }
-window.tTaskPatch = async (id, patch) => {
+/* Подзадачи и материалы хранятся списком, и запись кладёт список целиком. Поэтому перед записью берём свежий из базы
+   и сводим со своим; base — список, с которого человек начинал. Без base пишем как есть. */
+/* список, который человек не трогал, не пишем вовсе */
+function tskOwn(patch, base){ const o=Object.assign({},patch); ['subtasks','attachments'].forEach(k=>{ if(base&&k in o&&k in base&&mrgEq(o[k],base[k])) delete o[k]; }); return o; }
+async function tskLists(id, patch, base){
+  patch=tskOwn(patch,base);
+  const ks=['subtasks','attachments'].filter(k=>base&&Array.isArray(patch[k])&&k in base); if(!ks.length) return patch;
+  const r=await SB.from('project_tasks').select(ks.join(',')).eq('id',id).maybeSingle(); if(!r||r.error||!r.data) return patch;
+  const o=Object.assign({},patch); ks.forEach(k=>{ if(Array.isArray(r.data[k])) o[k]=mrg3(base[k]||[],patch[k],r.data[k]); }); return o; }
+window.tskLists=tskLists;
+window.tTaskPatch = async (id, patch, base) => {
+  patch=await tskLists(id, patch, base);
   const rc = await SB.rpc('update_project_task', { task_id: id, patch });
-  if (!rc.error) return;
+  if (!rc.error) return patch;
   if (_tskNoRpc(rc.error)) {                                   // RPC нет в базе — старый путь
     const { error } = await SB.from('project_tasks').update(patch).eq('id', id);
     if (error) throw error;
-    return;
+    return patch;
   }
   throw new Error(rc.error.message || 'Не удалось изменить задачу');
 };
@@ -79471,17 +79540,17 @@ window.tTaskDel = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('С�
   toast('Задача удалена'); if(!_p) await _pwReload(curProjId()); } catch(e){
     if(_p&&_t){ _p._tasks.splice(Math.min(Math.max(_ix,0),_p._tasks.length),0,_t); _pkRerender(); }           // откат
     toast('Ошибка: '+(e.message||e)); } };
-window.tTaskUpdate = async (id,patch) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } try {
+window.tTaskUpdate = async (id,patch,base) => { patch=tskOwn(patch,base); if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } try {
   const _pu=_tgCurProj(); const _tu=(_pu&&_pu._tasks||[]).find(t=>t.id===id); const _oldAsg=_tu&&_tu.assignee_id;
   const _bak=_tu?Object.assign({},_tu):null;
   if(_tu){ Object.assign(_tu,patch); _tu._mvTs=Date.now(); window._localTaskWriteTs=Date.now();               // правки видны мгновенно
     if(typeof pd2Close==='function')pd2Close(); _pkRerender(); }
-  let error=null;
-  try{ await window.tTaskPatch(id, patch); }                                            // через RPC — работает для всех ролей
+  let error=null; const _in=r=>{ if(_tu&&r) ['subtasks','attachments'].forEach(k=>{ if(k in patch&&r[k]) _tu[k]=r[k]; }); };   // что добавил коллега — сразу на экран
+  try{ _in(await window.tTaskPatch(id, patch, base)); }                                            // через RPC — работает для всех ролей
   catch(e1){
     if(/difficulty|priority/.test(String(e1&&e1.message||''))){                         // новых колонок нет — повторяем без них
       const {difficulty,priority,...p2}=patch||{};
-      try{ await window.tTaskPatch(id, p2); }catch(e2){ error=e2; }
+      try{ _in(await window.tTaskPatch(id, p2, base)); }catch(e2){ error=e2; }
     } else error=e1;
   }
   if(error){ if(_tu&&_bak){ Object.assign(_tu,_bak); _pkRerender(); } throw error; }                          // откат при ошибке

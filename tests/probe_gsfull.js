@@ -147,7 +147,8 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
     document.getElementById('app-ag').classList.add('on');
     PROJECTS = [{
       id: 'p1', name: 'MATRAS PREMIER', status: 'active', agency_id: 'AG', _stages: [], _tasks: [], _appr: [], _reports: [], _team: [],
-      _cp: {
+      _cpReady: 1,   /* план уже пришёл из базы */
+    _cp: {
         books: [{ id: 'bk1', name: 'Контент-план', color: 'teal', gs: { id: IDA, at: '2026-12-09T06:19:00Z' } },
                 { id: 'bk2', name: 'Бриф 4P', color: 'blue', gs: { id: IDC, ext: true, cl: false, at: '2026-12-09T06:19:00Z' } }],
         activeBook: 'bk1', active: 'sh1',
