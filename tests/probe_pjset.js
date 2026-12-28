@@ -80,6 +80,9 @@ const mkProj = () => {
   await page.evaluate('window.mkProj = ' + mkProj.toString());
   await page.addStyleTag({ content: '#ov-pd2 .npw-body{scroll-behavior:auto!important}' });
 
+  /* «Стекло»: строки «Доступ клиента» — полупрозрачные, как карточка вокруг, а не чёрные */
+  { const G = await page.evaluate(async () => { document.body.classList.add('ag-cl'); mkProj(); projSettings(0); await new Promise(r => setTimeout(r, 400)); const v = [...document.querySelectorAll('.npw-vis-r')].map(e => (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).map(Number)); pd2Close(); document.body.classList.remove('ag-cl'); return v; });
+    ok('в «Стекле» строки «Доступ клиента» не чёрные', G.length === 6 && G.every(c => c.length === 4 && c[3] < .3 && c[0] + c[1] + c[2] > 300), G); }
   /* ——— A. кто может открыть и кто может удалить ——— */
   console.log('\n[A] права');
   const tryOpen = who => page.evaluate(w => {
