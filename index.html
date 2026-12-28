@@ -30282,7 +30282,7 @@ function tgSchedRenderForm(){
   mvMorph(el,`<div class="tgf-kind" role="group" aria-label="Что отправлять">${[['load','Загрузка команды','у кого сколько задач'],['done','Сделано за неделю','кто что закрыл']].map(k=>`<button type="button" class="${f.kind===k[0]?'on':''}" aria-pressed="${f.kind===k[0]}" onclick="tgSchedFormKind('${k[0]}')"><b>${k[1]}</b><span>${k[2]}</span></button>`).join('')}</div>
     <div class="tgf-days" role="group" aria-label="Дни недели">${days}</div><div class="tgf-quick">${quick}</div>
     <div class="tgf-go"><select class="sched-hour" aria-label="Время" onchange="tgSchedFormHour(this.value)">${hours}</select>
-      <button type="button" class="sched-add-btn" ${same||!f.days.length?'disabled':''} onclick="tgSchedAddFromForm()">${!f.days.length?'Выберите дни':same?'Такое правило уже есть':'Включить: '+tgSchedDaysLbl(f.days)+' в '+String(f.hour).padStart(2,'0')+':00'}</button></div>`);
+      <button type="button" class="sched-add-btn" ${same||!f.days.length||window._tgAdding?'disabled':''} onclick="tgSchedAddFromForm()">${!f.days.length?'Выберите дни':same?'Такое правило уже есть':'Включить: '+tgSchedDaysLbl(f.days)+' в '+String(f.hour).padStart(2,'0')+':00'}</button></div>`);
 }
 /* ближайшая отправка по Ташкенту — видно, что автоотправка живая */
 function tgSchedNext(list){ const t=new Date(Date.now()+5*36e5), dow=(t.getUTCDay()+6)%7+1; let best=null;
@@ -31181,7 +31181,7 @@ function pkAskReview(taskId,o){ o=o||{};
   const people=pkReviewPeople(p).filter(function(x){ return !o.noSelf||String(x.id)!==String(me.id||''); });
   const last=_pkRvLast(p.id)||{};
   /* назначенный в задаче — первым в списке, даже если он не ведёт проект */
-  const pre=t.review_by&&t.status!=='review'?String(t.review_by):'', pi=people.findIndex(function(x){ return String(x.id)===pre; });
+  const prv='rv' in o?o.rv:t.review_by, pre=prv&&t.status!=='review'?String(prv):'', pi=people.findIndex(function(x){ return String(x.id)===pre; });
   if(pi>=0) people.unshift(people.splice(pi,1)[0]); else if(pre){ const m=(typeof TEAM!=='undefined'?TEAM:[]).find(function(x){ return String(x._id)===pre; }); if(m) people.unshift({id:pre,name:m.name||'Сотрудник',color:m.color,avatar:m.avatar||null,tag:''}); }
   const tid=_ddJ(String(taskId));
   const go=/^[a-zA-Z_]\w*$/.test(String(o.go||''))?o.go:'pkSendToReview', cli=/^[a-zA-Z_]\w*$/.test(String(o.cli||''))?o.cli:'pkAskReviewClient';
@@ -62779,6 +62779,7 @@ function opDayToggle(id){ id=String(id); const t=OP.tasks.find(x=>String(x.id)==
   const td=opToday(), want=!opInDay(id), pos=(OP.day.length+1)*1024; put(want?[{task_id:id,day:td,pos}]:[]); q.n++; opPaint();
   return q.p=q.p.then(async()=>{ if(q.n>1){ q.n--; return; }   /* нажали ещё раз, пока ждали очереди, — пишем только последнее */
     try{ if(want){ const d=await OP_IO.dayAdd(id,td,pos); q.srv=[d||{task_id:id,day:td,pos}]; } else { await OP_IO.dayDel(id); q.srv=[]; }
+      if(q.n===1&&opInDay(id)!==want){ put(q.srv); opPaint(); }   /* доску перечитали, пока шла запись, — ставим то, что в базе */
       if(q.n===1){ const k=t.status!=='done'?opDueKey(t):'', own=k==='over'||k==='today';   /* срок сегодня или прошёл — задача в плане сама */
         toast(want?(own?'Уже в «Моём дне»: срок сегодня или прошёл':'Добавлено в «Мой день»'):(own?'Останется в «Моём дне» из-за срока. Чтобы убрать, перенесите срок':'Убрано из «Моего дня»')); } }
     catch(e){ if(q.n===1){ put(q.srv); opPaint(); } opToast(e); }
@@ -62929,7 +62930,7 @@ async function opRvAsk(t,col,pos){
   if(p._tasks===undefined&&typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_){} }
   if(opRv!==r) return;
   if(!(p._tasks||[]).some(x=>String(x.id)===String(t.id))){ opRv=null; opToast('Задача не найдена в проекте — обновите страницу'); return; }
-  pkAskReview(t.id,{go:'opRvPick',cli:'opRvClient'});
+  pkAskReview(t.id,{go:'opRvPick',cli:'opRvClient',rv:t.review_by||''});   /* проверяющий — с доски: список проекта мог ещё не обновиться */
   opRvWatch(); }
 /* окно выбора закрыли (выбрали, отправили клиенту или передумали) — вернуть доску */
 function opRvWatch(){ const ov=document.getElementById('ov-pd2'); if(!ov) return;
@@ -63966,7 +63967,10 @@ async function opTwProj(pid){ const w=OP.tw; if(!w) return; w.proj=String(pid||'
 async function opTwStages(w,pid){ try{ const st=await OP_IO.stages(pid); if(OP.tw===w&&w.proj===String(pid)){ w.stages=st||[]; opTwPaint(); } }catch(_){} }
 /* «Открыть в проекте» — файлы, комментарии, история; несохранённое в окне не переносится */
 function opTwGo(){ const w=OP.tw; if(!w||!w.id||!w.proj) return; const pid=w.proj, id=w.id; opTwClose(); if(typeof dlGoto==='function') dlGoto(pid,'task',id); }
-function opTwCol(id){ const w=OP.tw; if(!w) return; w.col=String(id||''); opTwPaint(); }
+function opTwCol(id){ const w=OP.tw; if(!w) return; w.col=String(id||'');
+  /* право выбрать проверяющего дала колонка «На проверке»; ушли с неё — выбор возвращаем, иначе база отклонит всё сохранение */
+  const t=opTwTask(), can=opTwCan(); if(t&&w.orig&&!opTwRvCan(w,t,can,!can.edit)) w.rv=w.orig.rv||'';
+  opTwPaint(); }
 /* список ответственных закрывается нажатием в любое место вне него. Закрываем на «click» до его обработчиков: попадание уже
    определено, и сдвиг вёрстки от закрытого списка не уводит нажатие мимо поля; по фону — закрывается только список, окно остаётся */
 function opTwPickShut(){ const m=document.getElementById('op-tw'); if(OP.tw) OP.tw.pick=false; if(!m) return; const l=m.querySelector('.op-tw-pick');
@@ -64080,9 +64084,10 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
   const wasCol=t.board_column_id;
   if(moved&&!sameSt){ Object.assign(p,opStatusPatch(t,c.status),{board_column_id:c.id});
-    if(c.status==='review'){ p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; } else if(t.status==='review'&&(t.review_by!=null||t.review_kind!=null)){ p.review_by=null; p.review_kind=null; } }
+    if(c.status==='review'){ if((w.rv||'')===(o.rv||'')) w.rv=String(t.review_by||'');   /* сам не выбирал — берём свежего: его могли назначить, пока окно открыто */
+      p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; } else if(t.status==='review'&&(t.review_by!=null||t.review_kind!=null)){ p.review_by=null; p.review_kind=null; } }
   /* проверяющего назначают и заранее; снимается он только вместе с решением */
-  if(!('review_by' in p)&&t.status!=='review'&&(w.rv||'')!==(o.rv||'')){ p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; }
+  if(!('review_by' in p)&&(w.rv||'')!==(o.rv||'')&&opTwRvCan(w,t,opTwCan(),false)){ p.review_by=w.rv||null; p.review_kind=w.rv?'pm':null; }
   if(Object.keys(p).length){ if(moved&&!sameSt) opTmv(t,c,true); const row=await OP_IO.updAgency(t.id,p); Object.assign(t,row); }
   if(sameSt){ opTmv(t,c,true); const r=await OP_IO.place(t.id,c.id,null); t.board_column_id=r&&r.board_column_id||c.id; if(r&&r.board_pos!=null) t.board_pos=r.board_pos; }
   opMvNote(t,wasCol); if(moved) await opAuRun(t,wasCol,t.board_column_id,own);
@@ -73741,12 +73746,12 @@ function _schTeam(){
   const nowEdgeCls = nowLeft==null ? '' : (nowLeft<6 ? ' edge-left' : (nowLeft>94 ? ' edge-right' : ''));
   /* свободные окна рабочего дня (сегодня — от текущего часа), от получаса */
   const H=function(ms){ const m=Math.round((ms-dayStart)/60000); return _z2(Math.floor(m/60))+':'+_z2(m%60); };
-  const freeOf=function(list){ const we=dayStart+18*3600000; let at=dayStart+9*3600000; if(isToday&&nowMs>at) at=Math.min(we,dayStart+Math.ceil((nowMs-dayStart)/1800000)*1800000);
+  const freeOf=function(list,whole){ const we=dayStart+18*3600000; let at=dayStart+9*3600000; if(!whole&&isToday&&nowMs>at) at=Math.min(we,dayStart+Math.ceil((nowMs-dayStart)/1800000)*1800000);
     const out=[]; list.filter(function(b){ return !b.allDay; }).slice().sort(function(x,y){ return x.startsAt-y.startsAt; }).forEach(function(b){ if(b.startsAt-at>=1800000&&at<we) out.push([at,Math.min(b.startsAt,we)]); at=Math.max(at,b.endsAt); });
     if(we-at>=1800000) out.push([at,we]); return out; };
   const axisNow = nowLeft==null ? '' : '<span class="sav-axis-now'+nowEdgeCls+'" style="left:'+nowLeft.toFixed(2)+'%">'+nowTimeStr+'</span>';
   const rows=people.map(function(p){
-    const mine=(window.BOOKINGS||[]).filter(function(b){ return b.status!=='cancelled' && (b.members||[]).some(function(m){ return String(m.id)===String(p.id); }) && b.startsAt<dayStart+86400000 && b.endsAt>dayStart; });
+    const mine=(window.BOOKINGS||[]).filter(function(b){ return b.status!=='cancelled' && (b.members||[]).some(function(m){ return String(m.id)===String(p.id); }) && schDayStart(b)<dayStart+86400000 && schDayEnd(b)>dayStart; });
     const dls=(avail.tasks||[]).filter(function(t){ return String(t.assignee)===String(p.id); });
     const busy=mine.length>0; if(busy) busyN++; else freeN++;
     /* Cумма забронированных минут за день (с обрезкой по дню) */
@@ -73758,8 +73763,8 @@ function _schTeam(){
     });
     totBookMs+=bookedMs;
     /* словами: когда человек свободен */
-    const gaps=hasAllDay?[]:freeOf(mine), stCls=!busy?'free':gaps.length?'part':'full';
-    const stText=!busy?'Свободен весь день':gaps.length?'Свободен '+gaps.slice(0,2).map(function(g){ return '<span class="sav-g">'+H(g[0])+'–'+H(g[1])+'</span>'; }).join(', '):'Занят весь день';
+    const gaps=hasAllDay?[]:freeOf(mine), wholeDay=hasAllDay||!freeOf(mine,true).length, later=mine.some(function(b){ return !b.allDay&&b.endsAt>nowMs; }), stCls=!busy?'free':gaps.length?'part':wholeDay||later?'full':'part';
+    const stText=!busy?'Свободен весь день':gaps.length?'Свободен '+gaps.slice(0,2).map(function(g){ return '<span class="sav-g">'+H(g[0])+'–'+H(g[1])+'</span>'; }).join(', '):wholeDay?'Занят весь день':later?'Занят до конца дня':'Свободен до конца дня';   /* вечером окон уже нет, но это не «весь день» */
     /* Блоки броней с временем + названием */
     const blocks=mine.map(function(b){ const c=_schColor(b);
       if(b.allDay) return '<button class="sav-blk allday" style="left:0;width:100%;--cc:'+c+'" onclick="schOpen(\''+b.id+'\',event)"><span class="sav-blk-tt">весь день · '+escH(b.title)+'</span></button>';
@@ -78651,9 +78656,11 @@ async function tgSchedLoad(){
 async function tgSchedAdd(kind,days,hour){
   const me=(typeof tMe==='function')?tMe():null; if(!me||!me.agency_id||!SB) return;
   if(!days||!days.length){ toast('Выберите хотя бы один день'); return; }
+  if(window._tgAdding) return; window._tgAdding=true; if(typeof tgSchedRenderForm==='function') tgSchedRenderForm();   /* второе нажатие завело бы то же правило дважды */
   try{ const {error}=await SB.from('telegram_schedules').insert({agency_id:me.agency_id,kind:kind,days:days,hour:hour,enabled:true}); if(error)throw error;
-    toast('Правило добавлено'); await tgSchedLoad(); if(!tgSchedPaint()&&typeof tgTeamModal==='function') tgTeamModal();
+    toast('Правило добавлено'); await tgSchedLoad();
   }catch(e){ toast('Ошибка: '+(e.message||e)); }
+  window._tgAdding=false; tgSchedPaint();   /* окно закрыли — не открываем его снова */
 }
 /* правка правила: сначала экран, потом база; отказ возвращает список и говорит почему */
 async function _tgSchedWrite(next,run,fail){ const was=window.TG_SCHED||[]; window.TG_SCHED=next(was); tgSchedPaint();

@@ -35,6 +35,11 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await reset(); await p.evaluate(() => { opNewTask(); opTwKind('pr'); }); await wait(); await p.fill('#op-tw-title', 'Обложки'); await pick('u3'); await p.click('#op-tw .op-tw-ok'); await wait(400); a = await calls('addProject'); const pp = await calls('projPatch');
   ok('задача проекта: создаётся как раньше, проверяющий — отдельной записью', a.length === 1 && !('review_by' in a[0][1]) && pp.length === 1 && JSON.stringify(pp[0][2]) === '{"review_by":"u3","review_kind":"pm"}', [a, pp]);
 
+  /* исполнитель, не автор: выбрал проверяющего под «На проверке», передумал и вернул колонку — сохраняется остальное */
+  const Q = await p.evaluate(async () => { const keep = window.opMe, me = Object.assign({}, opMe(), { id: 'u2', role: 'member', is_director: false, is_pm: false }), t = OP.tasks.find(x => x.id === 't2'), d = __db.tasks.find(x => x.id === 't2'), was = [t.created_by, t.assignee_id, t.assignees]; window.opMe = () => me; [t, d].forEach(x => Object.assign(x, { created_by: 'u1', assignee_id: 'u2', assignees: ['u2'], review_by: null, review_kind: null })); __calls.length = 0;
+    try { opTwOpen('t2'); const o = { l0: document.getElementById('op-tw-rv').disabled }; opTwCol('c4'); o.l1 = document.getElementById('op-tw-rv').disabled; opTwRv('u3'); opTwCol(OP.tw.orig.col); o.rv = OP.tw.rv; OP.tw.title = 'Новое имя'; await opTwSave(); o.sent = __calls.filter(c => c[0] === 'updAgency').map(c => Object.keys(c[2]).join()); return o; } finally { window.opMe = keep; } });
+  ok('исполнитель выбирает проверяющего, только отправляя на проверку; вернул колонку — выбор снят, остальное сохранилось', Q.l0 && !Q.l1 && Q.rv === '' && Q.sent.join('|') === 'title', Q);
+
   console.log('[4] перенос задачи проекта: что уходит в базу');
   const M = await p.evaluate(async () => { const out = [], o = SB.rpc, L = window.LIVE; const P = { id: 'zz', name: 'DTR SYSTEM', status: 'active', _stages: [], _tasks: [{ id: 'q1', project_id: 'zz', title: 'x', status: 'wait', review_by: 'u3', review_kind: 'pm', time_spent: 0 }] }; const was = PROJECTS.slice(); PROJECTS.push(P);
     SB.rpc = async (f, a) => { if (f === 'update_project_task') out.push(a.patch); return { data: null, error: null }; }; const go = window.__REAL_MOVE || window.tTaskMove;
