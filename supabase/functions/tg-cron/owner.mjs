@@ -17,7 +17,7 @@ const day = (iso) => Number(String(iso).slice(8, 10)) + " " + (MM[Number(String(
 const ts = (iso) => Date.parse(String(iso).slice(0, 10) + "T00:00:00Z");
 export const daysTo = (from, to) => Math.round((ts(to) - ts(from)) / 864e5);
 const pl = (n, a, b, c) => { const x = Math.abs(n) % 100, y = x % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y > 1 && y < 5 ? b : c; };
-const nd = (n) => n + " " + pl(n, "день", "дня", "дней");
+export const nd = (n) => n + " " + pl(n, "день", "дня", "дней");
 const tk = (iso) => new Date(Date.parse(iso) + 5 * 3600e3).toISOString();                 // время базы → ташкентское
 const go = (text, to) => appBtn({ text, to });
 
@@ -90,7 +90,7 @@ export function morning(x) {
   if (rv.length) btn.push(rv.length === 1 && rv[0].project_id ? go("Проверить работу", { p: rv[0].project_id, task: rv[0].id, t: "mat" }) : go("Ждёт вас", { section: "review" }));
 
   const bk = (x.bookings || []).slice().sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at))), wday = WD[wd];
-  const text = card(B("Доброе утро") + "\n" + wday[0].toUpperCase() + wday.slice(1) + ", " + day(x.today) + "\n" + esc(x.agency || "") + (free ? "\n\n" + free : ""),
+  const text = card(B(x.head || "Доброе утро") + "\n" + wday[0].toUpperCase() + wday.slice(1) + ", " + day(x.today) + "\n" + esc(x.agency || "") + (free ? "\n\n" + free : ""),
     section(DOT.red, "Решить сегодня", now, false), section(DOT.yellow, "Под угрозой", risk, false), !now.length && !risk.length && title(DOT.green, "Срочного нет"),
     bk.length ? section(DOT.green, "Расписание на сегодня", [...bk.slice(0, 6).map((b) => (b.all_day ? "Весь день" : B(tk(b.starts_at).slice(11, 16))) + "  " + cut(b.title || "без названия", 40)), bk.length > 6 && "и ещё " + (bk.length - 6)], false) : "Встреч и съёмок сегодня нет",
     more.length && title("", "Подробнее") + "\n" + quote(spaced(more), true));

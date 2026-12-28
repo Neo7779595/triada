@@ -93,7 +93,7 @@ export function briefText(d) {
           : people([[DOT.red, "С просрочкой", l.filter((p) => num(p.n) && num(p.over)), loadRows], [DOT.green, "Без просрочки", l.filter((p) => num(p.n) && !num(p.over)), loadRows], [DOT.gray, "Свободны", l.filter((p) => !num(p.n)), (p) => [nm(p)], 1]], c); }
     }
     if (!parts.length) return null;
-    const s = card("<b>" + head + "</b>" + (sub ? "\n" + sub : ""), parts, "<i>Пишет Нусайба. Время и состав: кабинет, Нусайба, «Сводки»</i>");
+    const s = card("<b>" + head + "</b>" + (sub ? "\n" + sub : ""), parts, !d.quiet && "<i>Пишет Нусайба. Время и состав: кабинет, Нусайба, «Сводки»</i>");
     if (s.length <= TG_TEXT_LIMIT) return s;
   }
   return null;

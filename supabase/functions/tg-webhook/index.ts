@@ -2,12 +2,16 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
-import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, helpText, finBotFor, finBotGate, FIN_BOT_TRUST_HINT } from "./context.ts";
+import { accessOf, buildContext, askAI, fetchHistory, fetchMemory, saveMessage, updateMemory, finBotFor, finBotGate, FIN_BOT_TRUST_HINT } from "./context.ts";
 import { isFinanceQ, isMyTasksQ, myTasksEmptyText } from "./access.mjs";
 import { seenOnly } from "./seen.mjs";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleRemind, parseNc } from "./remind.mjs";
+import { menuFor, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
+import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
+import { DOT, card, section, spaced } from "../_shared/fmt.mjs";
+import { appBtn } from "../_shared/open.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<any>): void } | undefined;
 
@@ -25,7 +29,6 @@ const ELEVEN_API_KEY = Deno.env.get("ELEVEN_API_KEY") || "";
 const ELEVEN_VOICE   = Deno.env.get("ELEVEN_VOICE_ID") || "pNInz6obpgDQGcFmaJgB";
 const ELEVEN_MODEL   = Deno.env.get("ELEVEN_MODEL") || "eleven_multilingual_v2";
 const TTS_VOICE      = Deno.env.get("TTS_VOICE") || "Maxim";
-const PLATFORM_URL   = "https://triada-op9b.vercel.app";
 const TG_API = "https://api.telegram.org/bot" + TG_BOT_TOKEN;
 /* Номер бота — первая часть токена, до двоеточия. Нужен, чтобы отличить
    «добавили нас» от «добавили любого другого бота». */
@@ -33,11 +36,8 @@ const BOT_ID = String(TG_BOT_TOKEN || "").split(":")[0];
 const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
 
 const esc = (s: any) => String(s ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
-const DIV = "\n──────────────────\n";
 const MM = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 const fmtDate = (iso: string) => { try { const d = new Date(iso + "T00:00:00"); return d.getDate() + " " + MM[d.getMonth()]; } catch { return iso; } };
-const fmtTime = (t?: string) => (t && /^\d{1,2}:\d{2}/.test(t)) ? String(t).slice(0, 5) : "";
-const isOverdue = (iso: string) => { try { const t = new Date(); t.setHours(0,0,0,0); const d = new Date(iso); d.setHours(0,0,0,0); return d.getTime() < t.getTime(); } catch { return false; } };
 
 /* ——— прикреплённые материалы ———
    К задачам и броням прикрепляют сценарии в Google Документах, таблицы с
@@ -124,7 +124,9 @@ function weakestMetric(sc: any): { key: string; val: number } | null {
   return best;
 }
 
-const MENU = { keyboard: [["📋 Мои задачи","⏰ Дедлайны","📅 Расписание"],["🚀 Как расти","❓ Что спросить"]], resize_keyboard: true, is_persistent: true };
+/* нижние кнопки — по роли (menu.mjs); чья роль — запоминаем по чату там же, где баннер */
+const MENU_BY_CHAT = new Map<string, any>();
+function rememberMenu(prof: any, chatId: number|string) { if (MENU_BY_CHAT.size > 500) MENU_BY_CHAT.clear(); MENU_BY_CHAT.set(String(chatId), menuFor(prof)); }
 
 /* ═══ Баннер агентства ═══
    Тот же фирменный бланк, что и в booking-notify: картинка из
@@ -176,10 +178,10 @@ async function rememberBanner(agencyId: string | null | undefined, ...chatIds: (
 }
 
 /** allowBanner=false нужен там, где одно логическое сообщение разбито на
-    несколько частей: картинку вешаем только на первую (см. sendSchedule). */
+    несколько частей: картинку вешаем только на первую (см. handleAvailability). */
 async function tgSend(chatId: number|string, text: string, withMenu = false, allowBanner = true) {
   const body: any = { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true };
-  if (withMenu) body.reply_markup = MENU;
+  if (withMenu) body.reply_markup = MENU_BY_CHAT.get(String(chatId)) || menuFor(null);
   const banner = allowBanner ? (BANNER_BY_CHAT.get(String(chatId)) || null) : null;
   if (banner && String(text || "").length <= TG_CAPTION_LIMIT) {
     const photo: any = { chat_id: chatId, photo: banner, caption: text, parse_mode: "HTML" };
@@ -194,7 +196,7 @@ async function tgSend(chatId: number|string, text: string, withMenu = false, all
 }
 async function tgSendAnswer(chatId: number|string, display: string, speak: string) {
   const clean = String(display || "").slice(0, 4000);
-  const kb = { inline_keyboard: [[{ text: "Озвучить", callback_data: "tts" }]] };
+  const kb = { inline_keyboard: [[{ text: "Озвучить", callback_data: "tts" }, { text: "Ещё вопросы", callback_data: "mn:ask" }]] };
   let sent = false;
   const banner = BANNER_BY_CHAT.get(String(chatId)) || null;
   if (banner && clean.length <= TG_CAPTION_LIMIT) {
@@ -449,7 +451,7 @@ async function linkStaff(chatId: number|string, chatType: string, fromId: number
   if (chatType !== "private") { await tgSend(chatId, "<b>" + esc("Личный код работает только в личном чате") + "</b>\n" + esc("Откройте личный чат с ботом и отправьте код там.")); return; }
   // Ищем ТОЛЬКО активных: у архивированных сотрудников тригер profile_on_archive_revoke_tg
   // обнуляет tg_link_code, но добавляем .is("archived_at", null) как страховку.
-  const { data: prof } = await sb.from("profiles").select("id,full_name,tg_user_id")
+  const { data: prof } = await sb.from("profiles").select("id,full_name,tg_user_id,agency_id,role,is_pm,is_director,role_title,dept,permissions")
     .eq("tg_link_code", code).is("archived_at", null).maybeSingle();
   if (!prof) { await tgSend(chatId, "<b>" + esc("Код не найден или доступ отозван") + "</b>\n" + esc("Запросите новый код у руководителя.")); return; }
   // Занятый профиль чужим кодом не перехватывают. Код EMP-XXXX виден коллегам
@@ -477,12 +479,17 @@ async function linkStaff(chatId: number|string, chatType: string, fromId: number
     await tgSend(chatId, "<b>" + esc("Привязать не вышло") + "</b>\n" + esc("База не сохранила привязку — попробуйте ещё раз через минуту. Если повторится, покажите это сообщение разработчику: профиль " + prof.id + "."));
     return;
   }
-  await tgSend(chatId, "<b>" + esc("Аккаунт привязан") + "</b>\n" + esc((prof.full_name || "коллега") + " — задачи, дедлайны и расписание приходят сюда.") + "\n" + esc("Нажмите «❓ Что спросить» — покажу примеры вопросов."), true);
+  rememberMenu(prof, chatId);
+  await tgSend(chatId, "<b>" + esc("Аккаунт привязан") + "</b>\n" + esc((prof.full_name || "Коллега") + ", задачи, сроки и расписание будут приходить сюда.") + "\n" + esc("Кнопки внизу: «Сегодня» покажет главное, «Спросить» — готовые вопросы."), true);
 }
 
 /* «📋 Мои задачи» — только задачи, которые человек видит в кабинете (seen.mjs); null — база не ответила */
 async function fetchStaffTasks(profileId: string): Promise<any[] | null> {
-  const { data } = await sb.from("project_tasks").select("id,title,status,due_date,due_time,attachments,project_id, projects(name)").eq("assignee_id", profileId).neq("status", "done").limit(1000);
+  /* и ответственный, и соисполнитель — как «Мои» в кабинете */
+  const Q = () => sb.from("project_tasks").select("id,title,status,due_date,due_time,project_id, projects(name)").neq("status", "done").limit(1000);
+  const [a, b] = await Promise.all([Q().eq("assignee_id", profileId), Q().contains("assignees", JSON.stringify([profileId]))]);
+  if (a.error || b.error) { console.error("tasks", a.error?.message || b.error?.message); return null; }
+  const data = [...new Map([...(a.data || []), ...(b.data || [])].map((t: any) => [t.id, t])).values()];
   return await seenOnly(sb, profileId, data || []);
 }
 
@@ -506,22 +513,45 @@ async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead
   return (bks || []).map((b: any) => ({ ...b, role: map[b.id] || null }));
 }
 
-function renderTasks(tasks: any[], prof: any = null) {
-  const STN: Record<string,string> = { wait: "ждёт", active: "в работе", review: "на проверке" };
-  if (!tasks.length) { const e = myTasksEmptyText(prof); return "<b>" + esc(e.title) + "</b>\n" + e.lines.map(esc).join("\n"); }
-  tasks.sort((a,b)=>{ if(!a.due_date&&!b.due_date) return 0; if(!a.due_date) return 1; if(!b.due_date) return -1; return a.due_date<b.due_date?-1:1; });
-  const head = "<b>Мои задачи</b>\nОткрытых: " + tasks.length + DIV;
-  const items = tasks.map((t) => {
-    const st = STN[t.status] || t.status;
-    const parts: string[] = [];
-    if (t.projects?.name) parts.push(t.projects.name);
-    if (t.due_date) { let d = (isOverdue(t.due_date) ? "просрочена " : "до ") + fmtDate(t.due_date); const tm = fmtTime(t.due_time); if (tm) d += " в " + tm; parts.push(d); }
-    parts.push(st);
-    const att = attBlock(t.attachments);
-    return "<blockquote><b>" + esc(t.title || "Задача") + "</b>\n<i>" + esc(parts.join(" · ")) + "</i>"
-         + (att ? "\n" + att : "") + "</blockquote>";
-  });
-  return head + items.join("\n\n") + DIV + "<a href=\"" + PLATFORM_URL + "\">Открыть платформу</a>";
+const tkToday = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
+
+/* Данные экранов меню. Права — те же, что в кабинете: задачи через seen.mjs, команда — база (planner_manager), деньги — finBotGate */
+function screenData(prof: any, fromId: number|string) {
+  const today = tkToday(), ag = prof.agency_id;
+  return {
+    prof, today, empty: esc(myTasksEmptyText(prof).lines.join("\n")),
+    mine: () => fetchStaffTasks(prof.id),
+    reviews: async () => {
+      const acc = accessOf(prof), all = acc.isOwner || acc.isDirector;
+      const { data, error } = await sb.from("project_tasks").select("id,title,project_id,assignee_id,review_by,review_kind, projects(name)").eq("agency_id", ag).eq("status", "review").order("due_date", { ascending: true }).limit(1000);
+      if (error) return null;
+      const list = await seenOnly(sb, prof.id, (data || []).filter((t: any) => t.review_kind !== "client" && (t.review_by === prof.id || (all && !t.review_by))));
+      if (list === null) return null;
+      const ids = [...new Set(list.map((t: any) => t.assignee_id).filter(Boolean))], { data: pp } = ids.length ? await sb.from("profiles").select("id,full_name").in("id", ids) : { data: [] };
+      return { list, names: Object.fromEntries((pp || []).map((p: any) => [p.id, p.full_name])) };
+    },
+    sched: async () => (await fetchStaffBookings(prof.id, ag)).map((b: any) => ({ id: b.id, kind: b.kind, title: b.title, name: (KIND_MAP[b.kind] || KIND_MAP.other).name, date: bkDateKey(b.starts_at), time: bkRange(b.starts_at, b.ends_at, b.all_day), all_day: b.all_day,
+      hint: bkWhenHint(b), place: b.location, project: b.projects?.name, role: b.role ? (ROLE_MAP[b.role] || b.role) : "", note: b.note, att: attBlock(b.attachments, "Материалы", 4) })),
+    brief: async (kind: string) => {
+      const { data, error } = await sb.rpc("_kitten_brief_data", { p_user: prof.id, p_kind: kind, p_who: kind === "plan" ? "me" : "team", p_people: [], p_show: ["over", "today", "prio", "stale"], p_now: new Date().toISOString() });
+      if (error) throw new Error("brief " + error.message); return data;
+    },
+    money: async () => { const g = await finBotGate(prof, String(fromId)); return g.ok ? { g: await ownerMoney(sb, ag, today), why: "" } : { g: null, why: g.reason === "error" ? "" : g.reason }; },
+    day: async () => {
+      const [{ data: a }, gate] = await Promise.all([sb.from("agencies").select("id,name").eq("id", ag).maybeSingle(), finBotGate(prof, String(fromId))]);
+      const [base, m] = await Promise.all([ownerLoad(sb, a || { id: ag, name: "" }, today), gate.ok ? ownerMoney(sb, ag, today) : null]);
+      return { ...base, me: prof.id, money: m, moneyHint: gate.reason === "no_trust" };
+    },
+  };
+}
+/* Экран — без баннера: сообщение с картинкой нельзя переключать на месте */
+async function sendScreen(chatId: number|string, r: any, msgId: number | null = null) {
+  const body: any = { chat_id: chatId, text: r.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: r.kb };
+  if (msgId) {
+    const e = await fetch(TG_API + "/editMessageText", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, message_id: msgId }) }), j: any = await e.json().catch(() => ({}));
+    if (j?.ok || /not modified/i.test(String(j?.description || ""))) return;                          // нажали ту же кнопку — менять нечего
+  }
+  await fetch(TG_API + "/sendMessage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
 /* «Какие у меня задачи?» — готовым списком (как кнопка «📋 Мои задачи»), без модели. Пара «вопрос — ответ» идёт в
@@ -530,52 +560,12 @@ const TASKS_DOWN = "<b>" + "Не удалось загрузить задачи"
 async function sendMyTasks(chatId: any, fromId: any, prof: any, q: string, prefix = "") {
   const tasks = await fetchStaffTasks(prof.id);
   if (tasks === null) { await tgSend(chatId, prefix ? prefix + "\n\n" + TASKS_DOWN : TASKS_DOWN, true); return; }
-  const body = renderTasks(tasks, prof);
-  await tgSend(chatId, prefix ? prefix + "\n\n" + body : body, true);
+  const r = tasksScreen(tasks, tkToday(), "all", 0, esc(myTasksEmptyText(prof).lines.join("\n")));
+  await sendScreen(chatId, { ...r, text: prefix ? prefix + "\n\n" + r.text : r.text });
   const brief = tasks.length ? "Показал список твоих открытых задач (" + tasks.length + "): " + tasks.slice(0, 10).map((t: any) => t.title).join("; ") : "Показал: на тебе нет открытых задач.";
   await saveMessage(String(fromId), prof.id, "user", q);
   await saveMessage(String(fromId), prof.id, "assistant", brief);
 }
-
-function renderDeadlines(tasks: any[]) {
-  const withDue = tasks.filter((t) => t.due_date);
-  if (!withDue.length) return "<b>Дедлайнов нет</b>\n" + esc("Ни у одной задачи не назначен срок.");
-  const today = new Date(); today.setHours(0,0,0,0); const todayMs = today.getTime(); const DAY = 86400000;
-  const bucket = (iso: string) => { const d = new Date(iso); d.setHours(0,0,0,0); const diff = Math.round((d.getTime()-todayMs)/DAY); if (diff<0) return "over"; if (diff===0) return "today"; if (diff===1) return "tmr"; if (diff<=7) return "week"; return "later"; };
-  const G: Record<string, any[]> = { over: [], today: [], tmr: [], week: [], later: [] };
-  withDue.sort((a,b) => a.due_date<b.due_date ? -1 : 1);
-  withDue.forEach((t) => G[bucket(t.due_date)].push(t));
-  const line = (t: any) => { let meta = fmtDate(t.due_date); const tm = fmtTime(t.due_time); if (tm) meta += " в " + tm; if (t.projects?.name) meta += " · " + t.projects.name; const att = attBlock(t.attachments); return "<blockquote><b>" + esc(t.title || "Задача") + "</b>\n<i>" + esc(meta) + "</i>" + (att ? "\n" + att : "") + "</blockquote>"; };
-  const sec = (emoji: string, title: string, arr: any[]) => arr.length ? emoji + "<b>" + esc(title) + "</b> — " + arr.length + "\n" + arr.map(line).join("\n\n") + "\n\n" : "";
-  const total = withDue.length;
-  let out = "<b>Дедлайны</b>\n" + esc("Задач со сроком: " + total) + DIV;
-  out += sec("", "Просрочено", G.over);
-  out += sec("", "Сегодня", G.today);
-  out += sec("", "Завтра", G.tmr);
-  out += sec("", "На этой неделе", G.week);
-  out += sec("", "Позже", G.later);
-  out = out.replace(/\n+$/, "");
-  return out + DIV + "<a href=\"" + PLATFORM_URL + "\">Открыть платформу</a>";
-}
-
-/* ═══ РАСПИСАНИЕ ═══════════════════════════════════════════════════════
-   Раньше это был один сплошной список на три недели: чтобы понять, что
-   сегодня, приходилось читать его целиком. Теперь разложено по горизонтам —
-   сегодня · завтра · до конца недели · дальше, и первое, что видит человек,
-   это ближайшие часы. Дальний хвост не выбрасываем, но сжимаем в строчки.
-   Отдаём НЕСКОЛЬКО сообщений: в одно Telegram пускает 4096 символов, и
-   длинное расписание уходило в никуда целиком — sendMessage просто отвечал
-   ошибкой, а человек видел тишину. Режем по карточкам, чтобы событие
-   никогда не рвалось пополам.
-   ══════════════════════════════════════════════════════════════════════ */
-const WD_FULL = ["воскресенье","понедельник","вторник","среда","четверг","пятница","суббота"];
-const WD_SHORT = ["вс","пн","вт","ср","чт","пт","сб"];
-const bkWeekday = (key: string, short = false) => {
-  try { const i = new Date(key + "T00:00:00Z").getUTCDay(); return short ? WD_SHORT[i] : WD_FULL[i]; }
-  catch { return ""; }
-};
-const bkDayLabel = (key: string) => { const w = bkWeekday(key); return (w ? w + ", " : "") + bkFmtDate(key); };
-const bkPlural = (n: number) => n === 1 ? "событие" : ((n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "события" : "событий");
 
 /* Насколько событие близко — считаем по Ташкенту, как и всё остальное в боте. */
 function bkWhenHint(b: any): string {
@@ -590,115 +580,6 @@ function bkWhenHint(b: any): string {
   const h = Math.floor(mins / 60), m = mins % 60;
   return "через " + h + " ч" + (m ? " " + m + " мин" : "");
 }
-
-function bkCard(b: any, withHint: boolean): string {
-  const K = KIND_MAP[b.kind] || KIND_MAP.other;
-  const lines: string[] = [];
-  lines.push("<b>" + esc(b.title || K.name) + "</b>");
-  const hint = withHint ? bkWhenHint(b) : "";
-  lines.push(esc(bkRange(b.starts_at, b.ends_at, b.all_day) + " · " + K.name + (hint ? " · " + hint : "")));
-  if (b.location) {
-    const mapUrl = "https://yandex.ru/maps/?text=" + encodeURIComponent(b.location);
-    lines.push("Где — <a href=\"" + mapUrl + "\">" + esc(b.location) + "</a>");
-  }
-  const tail: string[] = [];
-  if (b.projects?.name) tail.push("проект " + b.projects.name);
-  if (b.role) tail.push("роль " + (ROLE_MAP[b.role] || b.role));
-  if (tail.length) lines.push(esc(tail.join(" · ")));
-  const att = attBlock(b.attachments);
-  if (att) lines.push(att);
-  if (b.note) lines.push("<i>" + esc(b.note) + "</i>");
-  return "<blockquote>" + lines.join("\n") + "</blockquote>";
-}
-
-/* Собираем блоки в сообщения: между блоками рвать можно, внутри блока — нет. */
-function bkPack(blocks: string[], limit = 3400): string[] {
-  const out: string[] = [];
-  let cur = "";
-  for (const b of blocks) {
-    if (!b) continue;
-    if (cur && cur.length + 2 + b.length > limit) { out.push(cur); cur = b; }
-    else cur = cur ? cur + "\n\n" + b : b;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
-
-function renderSchedule(bks: any[]): string[] {
-  if (!bks.length) return ["<b>Событий на ближайшие три недели нет</b>\n" + esc("Назначат на съёмку или встречу — пришлю уведомление.")];
-
-  const nowTk = new Date(Date.now() + 5*3600*1000);
-  const dayKey = (n: number) => new Date(nowTk.getTime() + n*86400000).toISOString().slice(0,10);
-  const todayKey = dayKey(0), tmrKey = dayKey(1);
-  const dow = new Date(todayKey + "T00:00:00Z").getUTCDay();      // 0 — воскресенье
-  const weekEndKey = dayKey(dow === 0 ? 0 : 7 - dow);             // ближайшее воскресенье
-
-  const today: any[] = [], tmr: any[] = [], week: any[] = [], later: any[] = [];
-  bks.slice().sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at))).forEach((b: any) => {
-    const k = bkDateKey(b.starts_at);
-    if (k <= todayKey) today.push(b);                             // вчерашний «хвост» многодневного события — тоже сегодня
-    else if (k === tmrKey) tmr.push(b);
-    else if (k <= weekEndKey) week.push(b);
-    else later.push(b);
-  });
-
-  const blocks: string[] = [];
-  const counts = [
-    today.length ? "сегодня " + today.length : "",
-    tmr.length ? "завтра " + tmr.length : "",
-    week.length ? "до конца недели " + week.length : "",
-    later.length ? "дальше " + later.length : "",
-  ].filter(Boolean).join(" · ");
-  blocks.push("<b>Моё расписание</b>\n<i>" + esc(bks.length + " " + bkPlural(bks.length) + " · " + counts) + "</i>\n──────────────────");
-
-  const section = (title: string, sub: string, arr: any[], hint: boolean, byDay: boolean) => {
-    if (!arr.length) return;
-    blocks.push("<b>" + esc(title) + "</b>" + (sub ? " · " + esc(sub) : "") + " · " + arr.length + " " + bkPlural(arr.length));
-    if (!byDay) { arr.forEach((b) => blocks.push(bkCard(b, hint))); return; }
-    let lastKey = "";
-    arr.forEach((b) => {
-      const k = bkDateKey(b.starts_at);
-      if (k !== lastKey) { lastKey = k; blocks.push(esc(bkDayLabel(k))); }
-      blocks.push(bkCard(b, hint));
-    });
-  };
-
-  section("СЕГОДНЯ", bkDayLabel(todayKey), today, true, false);
-  section("ЗАВТРА", bkDayLabel(tmrKey), tmr, false, false);
-  /* Если до конца недели событие одного дня — день пишем в заголовке, а не
-     отдельной строкой над карточкой: два раза одну дату читать незачем. */
-  const weekDays = Array.from(new Set(week.map((b: any) => bkDateKey(b.starts_at))));
-  section("ДО КОНЦА НЕДЕЛИ",
-          weekDays.length === 1 ? bkDayLabel(weekDays[0]) : "по " + bkDayLabel(weekEndKey),
-          week, false, weekDays.length > 1);
-
-  if (later.length) {
-    const rows = later.map((b: any) => {
-      const k = bkDateKey(b.starts_at);
-      const K = KIND_MAP[b.kind] || KIND_MAP.other;
-      const when = b.all_day ? "весь день" : bkRange(b.starts_at, b.ends_at, b.all_day);
-      return esc(bkFmtDate(k) + ", " + bkWeekday(k, true) + " — " + (b.title || K.name) + " · " + when);
-    });
-    blocks.push("<b>ДАЛЬШЕ</b> · " + later.length + " " + bkPlural(later.length) + "\n" + rows.join("\n"));
-  }
-
-  blocks.push("──────────────────\n<a href=\"" + PLATFORM_URL + "\">Открыть платформу</a>");
-  return bkPack(blocks);
-}
-
-/* Одно расписание — одно или несколько сообщений подряд; клавиатуру вешаем
-   на последнее, чтобы она не мигала между частями. */
-async function sendSchedule(chatId: number|string, bks: any[]) {
-  const msgs = renderSchedule(bks);
-  /* Баннер — только на ПЕРВОЙ части. renderSchedule режет расписание на
-     несколько сообщений (bkPack, до 3400 знаков), и без явного запрета любая
-     короткая часть — например, короткий хвост «ДАЛЬШЕ» — тоже уехала бы
-     картинкой: получилась бы лента одинаковых фото вместо расписания.
-     Условие «влезает в 1024» остаётся внутри tgSend, так что длинная первая
-     часть уйдёт обычным сообщением — целиком, без обрезки. */
-  for (let i = 0; i < msgs.length; i++) await tgSend(chatId, msgs[i], i === msgs.length - 1, i === 0);
-}
-
 
 // ——— Занятость / календарь (Phase 4) ———
 const RU_MON = [/^январ/,/^феврал/,/^март/,/^апрел/,/^ма[йея]$/,/^июн/,/^июл/,/^август/,/^сентябр/,/^октябр/,/^ноябр/,/^декабр/];
@@ -795,7 +676,8 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
   const date = parseRuDate(text) || today;
   const startIso = new Date(date + "T00:00:00+05:00").toISOString();
   const endIso   = new Date(date + "T23:59:59+05:00").toISOString();
-  const dLabel = fmtDate(date) + (date === today ? " · сегодня" : "");
+  const dLabel = fmtDate(date) + (date === today ? ", сегодня" : "");
+  const send = (text: string) => sendScreen(chatId, { text: text.slice(0, 4000), kb: { inline_keyboard: [[{ text: "Моё расписание", callback_data: "mn:sched" }], [appBtn({ text: "Открыть расписание", to: { section: "schedule" } })]] } });
 
   const { data: members } = await sb.from("profiles")
     .select("id,full_name,role,is_pm,role_title")
@@ -823,16 +705,8 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
   /* Только участники: бронь «занимает» того, кого на неё поставили. */
   const bookingsOf = (mid: string) => bks.filter((b: any) => (b.booking_members || []).some((x: any) => String(x.member_id) === String(mid)));
   const tasksOf = (mid: string) => tks.filter((t: any) => String(t.assignee_id) === String(mid));
-  const bkLine = (b: any) => {
-    const meta = bkTimeRange(b) + (b.location ? " · " + b.location : "") + " · " + (KIND_RU[b.kind] || b.kind);
-    const att = attBlock(b.attachments);
-    return "<blockquote><b>" + esc(b.title || KIND_RU[b.kind] || "Бронь") + "</b>\n<i>" + esc(meta) + "</i>"
-         + (att ? "\n" + att : "") + (b.note ? "\n<i>" + esc(b.note) + "</i>" : "") + "</blockquote>";
-  };
-  const taskLines = (arr: any[]) => arr.map((t: any) => {
-    const att = attBlock(t.attachments);
-    return "• " + esc(t.title || "Задача") + (t.projects?.name ? " <i>(" + esc(t.projects.name) + ")</i>" : "") + (att ? "\n  " + att : "");
-  }).join("\n");
+  const bkLine = (b: any) => ["<b>" + esc(bkTimeRange(b)) + "</b>  " + esc(b.title || KIND_RU[b.kind] || "Бронь"), [KIND_RU[b.kind] || "", b.location || ""].filter(Boolean).map(esc).join(", "), attBlock(b.attachments), b.note ? esc(String(b.note).slice(0, 200)) : ""].filter(Boolean);
+  const taskLine = (t: any) => "▸ " + esc(t.title || "Задача") + (t.projects?.name ? " <i>(" + esc(t.projects.name) + ")</i>" : "");
 
   const named = findMembers(mem, text);
   /* Слова, которые не про дату и не про сам вопрос, — похоже, имя. Разбираем
@@ -844,23 +718,12 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
     const blocks = named.slice(0, 6).map((m: any) => {
       const mb = bookingsOf(m.id).slice().sort((a: any,b: any) => (a.all_day?0:tashMin(a.starts_at)) - (b.all_day?0:tashMin(b.starts_at)));
       const mt = tasksOf(m.id);
-      let s = "<b>" + esc(String(m.full_name || "Сотрудник").toUpperCase() + " · " + dLabel) + "</b>" + DIV;
-      if (mb.length) {
-        s += "<b>" + esc("Занят") + "</b> " + esc("· " + mb.length + " " + (mb.length === 1 ? "бронь" : (mb.length < 5 ? "брони" : "броней"))) + "\n";
-        s += mb.map(bkLine).join("\n");
-        const free = computeFree(mb);
-        if (free) s += "\n\n" + esc("Свободные окна — ") + "<b>" + esc(free) + "</b>";
-        else s += "\n\n" + esc("Свободных окон нет — занят весь день.");
-      } else {
-        s += "<b>" + esc("Свободен") + "</b> <i>" + esc("рабочий день 08:00–22:00") + "</i>\n";
-        s += esc(bks.length ? "Броней на этот день у него нет." : "На этот день броней нет ни у кого в агентстве.");
-      }
-      if (mt.length) {
-        s += "\n\n<i>" + esc("Дедлайны задач в этот день — это нагрузка, но не бронь:") + "</i>\n" + taskLines(mt);
-      } else if (tksDown) s += "\n\n<i>" + esc("Задачи сейчас не загрузились — попробуйте чуть позже.") + "</i>";
-      return s;
+      const free = mb.length ? computeFree(mb) : "";
+      return [section(mb.length ? DOT.yellow : DOT.green, esc(m.full_name) + (mb.length ? ": есть брони, " + mb.length : ": свободное время"), mb.length ? spaced(mb.map(bkLine)) : ["Броней нет, рабочий день 08:00–22:00"], false),
+        mb.length ? (free ? "Свободные окна: <b>" + esc(free) + "</b>" : "Свободных окон нет.") : "",
+        mt.length ? section(DOT.gray, "Задачи со сроком в этот день: " + mt.length, mt.slice(0, 8).map(taskLine)) : tksDown ? esc("Задачи сейчас не загрузились, попробуйте чуть позже.") : ""].filter(Boolean).join("\n\n");
     });
-    await tgSend(chatId, blocks.join(DIV), true);
+    await send(card("<b>Занятость</b>\n" + esc(dLabel), blocks));
     return;
   }
 
@@ -868,9 +731,8 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
      иначе человек примет сводку по всем за ответ про своего сотрудника. */
   if (leftovers.length) {
     const names = mem.map((m: any) => m.full_name).slice(0, 20).join(", ");
-    await tgSend(chatId, "<b>" + esc("Не понял, о ком речь") + "</b>" + DIV
-      + esc("В команде: ") + "<i>" + esc(names || "никого") + "</i>\n"
-      + esc("Спросите так: «свободен ли Мираншах завтра». Ниже — занятость на " + fmtDate(date) + "."), true);
+    await tgSend(chatId, "<b>" + esc("Не понял, о ком речь") + "</b>\n" + esc("В команде: " + (names || "никого")) + "\n\n"
+      + esc("Спросите так: «свободен ли Мираншах завтра». Ниже занятость на " + fmtDate(date) + "."), true);
   }
 
   const freeNames: string[] = []; const busyLines: string[] = [];
@@ -882,14 +744,10 @@ async function handleAvailability(chatId: number|string, prof: any, text: string
       const allDay = mb.some((b: any) => b.all_day);
       const label = allDay ? "весь день" : mb.slice().sort((a: any,b: any) => tashMin(a.starts_at) - tashMin(b.starts_at)).map((b: any) => bkTimeRange(b)).join(", ");
       const what = mb.map((b: any) => b.title || KIND_RU[b.kind] || "бронь").slice(0, 2).join(", ");
-      busyLines.push(esc(m.full_name) + " — <b>" + esc(label) + "</b> <i>" + esc(what) + "</i>");
+      busyLines.push("<b>" + esc(m.full_name) + "</b>: " + esc(label) + ", " + esc(what));
     }
   }
-  let out = "<b>" + esc("Занятость на " + dLabel) + "</b>" + DIV;
-  if (!bks.length) out += esc("Броней на этот день нет ни у кого — вся команда свободна.") + "\n\n";
-  out += "<b>" + esc("Свободны") + "</b> — " + freeNames.length + "\n" + (freeNames.length ? "<blockquote>" + freeNames.join("\n") + "</blockquote>" : "<i>" + esc("никого") + "</i>");
-  if (busyLines.length) out += "\n\n<b>" + esc("Заняты") + "</b> — " + busyLines.length + "\n<blockquote>" + busyLines.join("\n") + "</blockquote>";
-  await tgSend(chatId, out, true);
+  await send(card("<b>Занятость</b>\n" + esc(dLabel), !bks.length && "Броней на этот день нет ни у кого.", section(DOT.yellow, "Есть брони: " + busyLines.length, busyLines), section(DOT.green, "Без броней: " + freeNames.length, freeNames)));
 }
 
 // ─── Решение по утверждению из Telegram (кнопки под «Просят проверить») ───
@@ -995,6 +853,15 @@ serve(async (req) => {
         return new Response("ok");
       }
       if (parseNc(data)) { if (trusted) await handleRemind(cq, NC); return new Response("ok"); }
+      const mn = parseMn(data);
+      if (mn) {
+        if (cq.message?.chat?.type !== "private") return new Response("ok");                                // в группе — ни задач, ни денег
+        const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(cq.from?.id || "")).is("archived_at", null).maybeSingle();
+        if (!prof || prof.role === "client") return new Response("ok");
+        if (mn.screen === "q") { const q = questions(prof)[Number(mn.view)]; if (q) { await rememberBanner(prof.agency_id, cbChat); await tgSend(cbChat, "<i>" + esc(q) + "</i>", false, false); await handleAIChat(cq.message.chat, cq.from.id, prof, q, ""); } return new Response("ok"); }
+        const r = await showScreen(mn.screen, mn.view, mn.page, screenData(prof, cq.from.id)); if (r) await sendScreen(cbChat, r, cq.message.message_id);
+        return new Response("ok");
+      }
       if (data === "tts" && cbChat) {
         fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: cbChat, action: "record_voice" }) }).catch(() => {});
         const { data: row } = await sb.from("tg_last_answer").select("text").eq("chat_id", String(cbChat)).maybeSingle();
@@ -1048,7 +915,7 @@ serve(async (req) => {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
       if (prof.role === "client") return new Response("ok");
-      await rememberBanner(prof.agency_id, chat.id);   // баннер для всех ответов на это голосовое
+      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);   // баннер и кнопки для всех ответов на это голосовое
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       const rvW = trusted ? await reviewWaiting(chat.id, RV) : null;   // ждём комментарий «что поправить» — голос и есть он
       const q = await transcribeVoice(voice.file_id, voice.mime_type || "audio/ogg");
@@ -1059,8 +926,7 @@ serve(async (req) => {
         return new Response("ok");
       }
       if (/^расписан|моё расписан|когда (у меня )?съём|когда ближайшая|мои события/i.test(q)) {
-        const bks = await fetchStaffBookings(prof.id, prof.agency_id);
-        await sendSchedule(chat.id, bks);
+        const r = await showScreen("sched", "", 0, screenData(prof, fromId)); if (r) await sendScreen(chat.id, r);
         return new Response("ok");
       }
       /* «какие у меня задачи» голосом — тот же готовый список, что кнопка «📋 Мои задачи», без модели */
@@ -1138,28 +1004,27 @@ serve(async (req) => {
     // бот на это молчал, и молчание читалось как «сломался». Отвечаем тем, что
     // человек и хотел узнать: узнаёт его бот или ещё нет.
     if (startM && !found && fromId && chat.type === "private") {
-      const { data: sp } = await sb.from("profiles").select("id,full_name")
+      const { data: sp } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions")
         .eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
-      if (sp) await tgSend(chat.id, "<b>" + esc("Аккаунт привязан") + "</b>\n" + esc((sp.full_name || "коллега") + " — задачи, дедлайны и расписание приходят сюда."), true);
+      if (sp) rememberMenu(sp, chat.id);
+      if (sp) await tgSend(chat.id, "<b>" + esc("Аккаунт привязан") + "</b>\n" + esc((sp.full_name || "Коллега") + ", задачи, сроки и расписание приходят сюда."), true);
       else    await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы."));
       return new Response("ok");
     }
 
     /* простой вопрос о своих задачах — готовым списком; с условием («сложные», «на завтра») — модели, она фильтрует */
-    const wantsTasks     = isMyTasksQ(text) || /^\/tasks|^📋/i.test(text);
-    const wantsDeadlines = /^дедлайн|^\/deadlines|^⏰/i.test(text);
-    const wantsSchedule  = /^расписан|^моё расписан|^события|^\/schedule|^📅/i.test(text);
-    const wantsHelp      = /что спросить|^\/help|помощь|^❓/i.test(text);
-    const wantsGrow      = /как расти|^🚀/i.test(text);
-    if ((wantsTasks || wantsDeadlines || wantsSchedule || wantsHelp) && fromId && chat.type === "private") {
+    const hit = pressed(text);
+    const screen = hit ? hit.screen : isMyTasksQ(text) || /^\/tasks|^дедлайн|^\/deadlines/i.test(text) ? "tasks" : /^расписан|^моё расписан|^события|^\/schedule/i.test(text) ? "sched"
+      : /^\/today/i.test(text) ? "today" : /что спросить|^\/help|помощь/i.test(text) ? "ask" : "";
+    const wantsGrow = screen === "grow" || /как расти/i.test(text);
+    if (screen && !wantsGrow && fromId && chat.type === "private") {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
-      await rememberBanner(prof.agency_id, chat.id);   // задачи, дедлайны, расписание, помощь
-      if (wantsHelp) { await tgSend(chat.id, helpText(prof), true); return new Response("ok"); }
-      if (wantsSchedule) { const bks = await fetchStaffBookings(prof.id, prof.agency_id); await sendSchedule(chat.id, bks); return new Response("ok"); }
-      if (!wantsDeadlines) { await sendMyTasks(chat.id, fromId, prof, text); return new Response("ok"); }
-      const tasks = await fetchStaffTasks(prof.id);
-      await tgSend(chat.id, tasks === null ? TASKS_DOWN : renderDeadlines(tasks), true);
+      if (prof.role === "client") return new Response("ok");
+      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);
+      if (hit?.old) await tgSend(chat.id, "<b>" + esc("Кнопки внизу обновились") + "</b>\n" + esc("Теперь под каждым ответом есть свои кнопки."), true, false);   // клавиатуру меняет только новое сообщение
+      if (isMyTasksQ(text)) { await sendMyTasks(chat.id, fromId, prof, text); return new Response("ok"); }
+      const r = await showScreen(screen, "", 0, screenData(prof, fromId)); if (r) await sendScreen(chat.id, r);
       return new Response("ok");
     }
 
@@ -1168,7 +1033,7 @@ serve(async (req) => {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
       if (prof.role === "client") return new Response("ok");
-      await rememberBanner(prof.agency_id, chat.id);   // ответ про занятость
+      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);   // ответ про занятость
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       await handleAvailability(chat.id, prof, text);
       return new Response("ok");
@@ -1178,7 +1043,8 @@ serve(async (req) => {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
       if (prof.role === "client") return new Response("ok");
-      await rememberBanner(prof.agency_id, chat.id);   // свободный чат с ассистентом
+      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);   // свободный чат с ассистентом
+      if (hit?.old) await tgSend(chat.id, "<b>" + esc("Кнопки внизу обновились") + "</b>", true, false);
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       const q = wantsGrow ? "Как мне повысить эффективность? Над какой метрикой поработать и какими техниками?" : text;
       await handleAIChat(chat, fromId, prof, q, "");

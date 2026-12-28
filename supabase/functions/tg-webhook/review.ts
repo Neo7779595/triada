@@ -11,6 +11,7 @@
 // Исполнитель получает итог через tg-staff (review_verdict) вместе с комментарием.
 //
 // Модуль без сети и базы: всё внешнее приходит в deps — так его гоняют тесты.
+import { pressed } from "./menu.mjs";
 
 export type RvDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: any }>;
@@ -204,7 +205,7 @@ export async function reviewWaiting(chatId: string | number, deps: RvDeps): Prom
 /* Сообщения, которые не комментарий: команды и кнопки меню бота. */
 export function isNotComment(text: string): boolean {
   const t = String(text || "").trim();
-  return !t || t.startsWith("/") || /^(📋|⏰|📅|🚀|❓)/.test(t);
+  return !t || t.startsWith("/") || !!pressed(t);
 }
 
 /** Комментарий к возврату (текст или распознанный голос). true — сообщение принято как комментарий. */

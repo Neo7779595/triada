@@ -17,8 +17,6 @@ const GEMINI_MODEL_CHAT = Deno.env.get("GEMINI_CHAT_MODEL") || "gemini-2.0-flash
 const GEMINI_MODEL_CHAT2 = "gemini-2.5-flash";
 const sb = createClient(SB_URL, SB_SERVICE_KEY, { auth: { persistSession: false } });
 
-const escLocal = (s: any) => String(s ?? "").replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]!));
-const DIV_LOCAL = "\n──────────────────\n";
 
 const DIFF_RU: Record<string, string> = { easy: "лёгкая", medium: "средняя", hard: "сложная" };
 const PRIORITY_RU: Record<string, string> = {
@@ -70,20 +68,6 @@ async function fetchStaffBookings(profileId: string, agencyId: string, daysAhead
     .lte("starts_at", end)
     .order("starts_at", { ascending: true });
   return (bks || []).map((b: any) => ({ ...b, role: map[b.id] || null }));
-}
-
-export function helpText(prof: any): string {
-  const acc = accessOf(prof);
-  let h = "<b>О чём меня спросить</b>" + DIV_LOCAL;
-  h += escLocal("Помню разговор, вижу ваши задачи, проекты и расписание. Спрашивайте своими словами.") + "\n\n";
-  h += "<blockquote><b>Работа и задачи</b>\n«Что у меня сегодня»\n«Какие задачи просрочены»\n«Что с проектом Stella»</blockquote>\n\n";
-  h += "<blockquote><b>Расписание</b>\n«Когда ближайшая съёмка»\n«Свободен ли Мираншах 1 августа»\n«Кто свободен завтра»</blockquote>\n\n";
-  h += "<blockquote><b>Рост</b>\n«Над чем поработать»\n«Дай план на неделю»\n«Помоги приоритизировать»</blockquote>\n\n";
-  if (acc.isManager) h += "<blockquote><b>Команда и проекты</b>\n«Кто перегружен»\n«Покажи эффективность команды»\n«Что не так в Stella»</blockquote>\n\n";
-  if (acc.isFin) h += "<blockquote><b>Финансы</b>\n«Сколько денег на счетах»\n«Сколько в NUR и куда ушло»\n«Приход и расход за декабрь»\n«Кто нам должен»</blockquote>\n\n";
-  h += "<blockquote><b>Свободный разговор</b>\n«Помоги сформулировать письмо»\n«Что думаешь про X»</blockquote>\n\n";
-  h += escLocal("Пишите голосом или текстом. Под ответом — кнопка «Озвучить».");
-  return h;
 }
 
 // ─── ПАМЯТЬ И ИСТОРИЯ ────────────────────────────────────────
