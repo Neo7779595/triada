@@ -23,7 +23,7 @@ const NAMES = [
   '_finD', 'finToday', 'finPlus', '_finMonthDay', 'finPlanStep', 'finPlanDates', 'finPlanPeriod',
   '_finPlanLinkOk', 'finPlanBoard', 'finMath', 'finIsDistOut', '_finEnvPuts', '_finEnvFund', 'finEnvPaid',
   'finEnvGiven', 'finMonthMath', 'finMonthClosed', 'fn2EnvMath', 'fn2EnvAcc', 'fn2MonthOps', 'fn2Projects',
-  'fn2Win', '_fn2Born', 'fn2Alloc', 'fn2Plans', 'fn2Debtors', 'finRunway', 'finFree', 'fn2EnvAside',
+  'fn2Win', '_fn2Born', 'fn2Alloc', 'fn2Plans', 'fn2Debtors', 'finRunway', 'fn2Late', 'finFree', 'fn2EnvAside',
   'finOwnerBoard', 'finReserveMath', 'fn2Runway'
 ];
 
@@ -104,7 +104,7 @@ ${parts.join('\n\n')}
 
 export { FIN_KINDS, finToday, finPlus, _finD, _finS, _fn2Mon, _fn2MonEnd, _fn2AddMon, _fn2D, _fn2Cat, _fn2Cat0, _fn2EnvCat,
   finPlanDates, finPlanBoard, finMath, finIsDistOut, finEnvPaid, finEnvGiven, finMonthMath, finMonthClosed,
-  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, _finEnvPuts, _finEnvFund,
+  fn2EnvMath, fn2EnvAcc, fn2EnvAside, fn2Projects, fn2Plans, fn2Debtors, fn2Alloc, fn2Win, finFree, fn2Late, _finEnvPuts, _finEnvFund,
   finOwnerBoard, finReserveMath, fn2Runway, _finEnvDay };
 `;
 }

@@ -54531,7 +54531,7 @@ function _finPlans(){
   if(!s) return _FP();
   return (_FP()||[]).filter(p=>p&&p.project_id!=null&&s.has(p.project_id));
 }
-function finFreeNow(){ const X=_FX(), t=finToday(); return finFree(X.accounts,X.ops,_FP(),{today:t,to:finPlus(t,30),late:fn2Late(_FP(),null,t)}); }
+function finFreeNow(){ const X=_FX(), t=finToday(), W=fn2Win(_finMonthOff(0),t); return finFree(X.accounts,X.ops,_FP(),{today:t,to:finPlus(t,30),late:fn2Late(_FP(),fn2Alloc(_FP(),X.ops,W).ops,W,t)}); }
 const _FDM=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 function _finDay(s){ const a=String(s).slice(0,10).split('-'); return (+a[2])+' '+(_FDM[(+a[1])-1]||''); }
 
@@ -56774,19 +56774,19 @@ function fn2Runway(working, avg){
   return { months: Math.round(10*working/avg)/10, none:false };
 }
 /* Просроченные расходы: неоплаченное с хвостом FN2_TAIL и не раньше месяца, с которого правило действует, разовые — по своей дате.
-   Тот же отбор, что «просрочен» в «Регулярных платежах» (fnvPlanList). ops — операции после fn2Alloc; null — разнести здесь. */
-function fn2Late(plans, ops, t){
-  const W = fn2Win(_finMonthOff(0), t), y = finPlus(t,-1), live = (plans||[]).filter(p => p && !p.archived_at && p.flow==='out'); if(!live.length) return [];
-  const o = ops || fn2Alloc(plans, _FX().ops, W).ops;
-  return finPlanBoard(live.filter(p => p.every!=='once'), o, { from:W.from, to:y }).items.filter(i => i.date>=_fn2Born(i.plan||{}, W.floor))
-    .concat(...live.filter(p => p.every==='once' && p.due_date && String(p.due_date).slice(0,10)<t).map(p => { const d = String(p.due_date).slice(0,10); return finPlanBoard([p], o, { from:d, to:d }).items; }))
+   Тот же отбор, что «просрочен» в «Регулярных платежах» (fnvPlanList). ops — операции после fn2Alloc, W — его же окно.
+   Функцию берёт и бот (tests/botfin_sync.js) — глобальных данных кабинета здесь быть не должно. */
+function fn2Late(plans, ops, W, t){
+  const y = finPlus(t,-1), live = (plans||[]).filter(p => p && !p.archived_at && p.flow==='out'); if(!live.length) return [];
+  return finPlanBoard(live.filter(p => p.every!=='once'), ops, { from:W.from, to:y }).items.filter(i => i.date>=_fn2Born(i.plan||{}, W.floor))
+    .concat(...live.filter(p => p.every==='once' && p.due_date && String(p.due_date).slice(0,10)<t).map(p => { const d = String(p.due_date).slice(0,10); return finPlanBoard([p], ops, { from:d, to:d }).items; }))
     .filter(i => i.left>0).sort((a,b) => String(a.date).localeCompare(String(b.date)));
 }
 /* «Свободно» и кассовый разрыв — прежний finFree, но по операциям, где оплаты без
    отметки уже закрыли свои планы: иначе он ждал бы деньги, которые уже пришли. */
 function fn2Free(){
-  const X = _FX(), t = finToday(), plans = _FP(), A = fn2Alloc(plans, X.ops, fn2Win(_finMonthOff(0), t));
-  const f = finFree(X.accounts, A.ops, plans, { today:t, to:finPlus(t,30), late:fn2Late(plans, A.ops, t) }); f.ops2 = A.ops; return f;
+  const X = _FX(), t = finToday(), plans = _FP(), W = fn2Win(_finMonthOff(0), t), A = fn2Alloc(plans, X.ops, W);
+  const f = finFree(X.accounts, A.ops, plans, { today:t, to:finPlus(t,30), late:fn2Late(plans, A.ops, W, t) }); f.ops2 = A.ops; return f;
 }
 /* ——— Время команды: зарплата по часам таймера ————————————————————
    Согласовано с владельцем (2026-12-13): ставок не заводим — раскладываем то, что
