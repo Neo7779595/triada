@@ -1,0 +1,50 @@
+/* probe_boards — экраны проекта и расписания, где раньше терялось место или смысл. Охраняет:
+   доска во весь экран — поиск и фильтры в одном ряду с кнопками; этапы — путь и сроки словами; этап сохраняется сразу, а отказ базы возвращает введённое;
+   бронь — половины окна листаются отдельно; загруженность — словами сказано, когда человек свободен, и нажатие на 13:00 открывает бронь на 13:00; окна не просвечивают. */
+const { chromium } = require('playwright'); const { setup } = require('./_fake_agency');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const open = async (w, h) => { const p = await (await b.newContext({ viewport: { width: w || 1500, height: h || 900 }, timezoneId: 'Asia/Tashkent', reducedMotion: 'reduce' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); await p.clock.install({ time: new Date('2026-12-28T06:10:00Z') }); await p.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1000); await p.evaluate(setup, { projects: 0, tasks: 0, ops: 0 });
+    await p.evaluate(() => { document.getElementById('page-login').classList.add('hidden'); const me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.tMe = () => me; window.ME = me; window.LIVE = false; window.__t = []; window.toast = t => __t.push(String(t)); window.agCanEdit = window.agCanEditProject = window.agCanEditTasks = window.agCanBoardCfg = window.agIsPM = () => true; window.wait = ms => new Promise(r => setTimeout(r, ms));
+      document.documentElement.setAttribute('data-skin', 'glass'); document.body.classList.add('ag-cl'); TEAM.length = 0; [['u1', 'Нур-Ислам'], ['u2', 'Мираншах'], ['u3', 'Стажёр']].forEach(x => TEAM.push({ _id: x[0], id: x[0], name: x[1], color: '#37E6C8' }));
+      const S = (i, st, d) => ({ id: 's' + i, name: 'Этап ' + i, status: st, due_date: d, idx: i, project_id: 'p1', assignee_id: 'u2', assignees: ['u2'], note: 'заметка' }); window.__S = [S(1, 'done', '2026-12-20'), S(2, 'active', '2026-12-26'), S(3, 'wait', '2026-12-29'), S(4, 'wait', null)]; window.__T = [{ id: 't1', title: 'Без исполнителя', status: 'wait', stage_id: 's2' }, { id: 't2', title: 'С исполнителем', status: 'active', assignee_id: 'u2', assignees: ['u2'], time_spent: 60, stage_id: 's2' }];
+      window.show = async tab => { PROJECTS = [{ id: 'p1', client_id: 'p1', name: 'DTR SYSTEM', status: 'active', _stages: __S, _tasks: __T, _team: [], _prs: [], _reports: [], clv: {} }]; window.PROJECTS = PROJECTS; openProject(0); pdTab(tab); await wait(700); Object.assign(PROJECTS[0], { _stages: __S, _tasks: __T }); renderPd(); await wait(150); }; }); return p; };
+
+  console.log('[1] доска проекта');
+  let p = await open(); const A = await p.evaluate(async () => { await show('kanban'); pkZen(true); await wait(500); const mid = q => { const r = document.querySelector(q).getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }; const o = { row: ['#pk-search', '.pk-fbtn', '.pk-statbtn', '#pk-setbtn', '.pk-zen-x'].map(mid), top: document.querySelector('.pk-board').getBoundingClientRect().top, bars: document.querySelectorAll('.pk-toolrow').length };
+    pkAdvToggle(); const f = document.getElementById('pk-fpop').getBoundingClientRect(); o.pop = f.width > 300 && f.left >= 0 && f.right <= innerWidth && f.top > 30; pkAdvClose(); const c = q => document.querySelector('.pk-card[data-tkid="' + q + '"] .pk-foot').innerText.replace(/\s+/g, ' ').trim(); o.no = c('t1'); o.yes = c('t2'); o.h = [...document.querySelectorAll('.pk-col-h')].map(e => e.offsetHeight); pkZen(false); return o; });
+  ok('во весь экран поиск, фильтры, «Статистика», «Доска» и выход — в одном ряду, доска сразу под ним', Math.max(...A.row) - Math.min(...A.row) <= 1 && A.top < 80 && A.bars === 1 && A.pop, A);
+  ok('без исполнителя — «Не назначен», а не прочерки', /Не назначен/.test(A.no) && !/—/.test(A.no) && /Мираншах/.test(A.yes), A); await p.context().close();
+
+  console.log('[2] этапы');
+  p = await open(); const B = await p.evaluate(async () => { await show('stages'); const o = { rel: [...document.querySelectorAll('.pd-st-date')].map(e => e.innerText.replace(/\s+/g, ' ').trim()), way: [...document.querySelectorAll('.stg-way i')].map(e => e.className).join('|') }; const x = () => [...document.querySelectorAll('.pd-node')].map(e => e.getBoundingClientRect().left).join(); const x0 = x(); document.querySelector('.stg-way i:nth-child(3)').click(); o.pick = document.querySelector('.stg-p h3').textContent; o.still = x0 === x(); o.cur = document.querySelector('.stg-way .cur').dataset.way; return o; });
+  ok('сроки словами: завершён, просрочен на 2 дня, завтра, без срока', B.rel.join('|') === '20 дек завершён|26 дек просрочен на 2 дня|29 дек завтра|без срока', B.rel);
+  ok('дорожка: отрезок на этап, просроченный помечен; нажали — открыт он, линия не сдвинулась', B.way === 'done|active late cur|wait|wait' && B.pick === 'Этап 3' && B.cur === 's3' && B.still, B);
+  const C = await p.evaluate(async () => { const o = {}, F = SB.from; let mode = 'ok'; SB.from = t => t !== 'project_stages' ? F.call(SB, t) : { update: () => ({ eq: async () => { await wait(700); return { error: mode === 'ok' ? null : { message: 'сеть' } }; } }), select: () => F.call(SB, t).select() };
+    const go = async (name) => { pdEditStage('s3'); await wait(60); const m = document.querySelector('.modal.stgm'), c = [...m.querySelectorAll('.stgm-c')].map(e => e.getBoundingClientRect()); o.two = c.length === 2 && c[1].left >= c[0].right; const btn = m.querySelector('.cdd-btn'); o.inside = btn.contains(m.querySelector('.asg-x')) && btn.contains(m.querySelector('.cdd-chev')); document.getElementById('pd2-name').value = name; __t.length = 0; m.querySelector('.btn-add').click(); return [!document.querySelector('#ov-pd2.on'), __t.join()]; };
+    o.now = await go('Новое имя'); await wait(60); o.row = document.querySelector('.pd-st[data-stid="s3"] .pd-st-nm').textContent; await wait(900); o.once = __t.filter(x => x === 'Этап обновлён').length;
+    mode = 'bad'; Object.assign(PROJECTS[0], { _stages: __S }); await go('Не уйдёт'); await wait(1000); o.back = __S[2].name; o.kept = (document.getElementById('pd2-name') || {}).value; o.say = __t[__t.length - 1]; pd2Close(); SB.from = F; return o; });
+  ok('окно этапа в две колонки, крестик и стрелка — внутри поля', C.two && C.inside, C);
+  ok('«Сохранить»: окно закрылось, «Этап обновлён» и новое имя — сразу, не дожидаясь базы', C.now[0] && C.now[1] === 'Этап обновлён' && C.row === 'Новое имя' && C.once === 1, C);
+  ok('база не приняла — этап прежний, окно снова открыто с введённым, причина сказана', C.back === 'Новое имя' && C.kept === 'Не уйдёт' && /^Этап не сохранён: сеть/.test(C.say), C); await p.context().close();
+
+  console.log('[3] загруженность команды');
+  p = await open(); await p.evaluate(async () => { const at = (h, m) => new Date(2026, 11, 28, h, m || 0).getTime(); PROJECTS = []; window.PROJECTS = PROJECTS; window.BOOKINGS = [{ id: 'b1', title: 'Съёмка', kind: 'shoot', status: 'busy', startsAt: at(12), endsAt: at(15), members: [{ id: 'u2', name: 'Мираншах' }] }, { id: 'b2', title: 'Монтаж', kind: 'montage', status: 'busy', startsAt: at(8), endsAt: at(19), members: [{ id: 'u3', name: 'Стажёр' }] }]; window.AVAIL = { day: new Date(2026, 11, 28).getTime(), tasks: [] }; agNav('calendar'); schView('team'); await wait(600); });
+  const D = await p.evaluate(() => ({ top: document.querySelector('.sav-top b').textContent, st: [...document.querySelectorAll('.sav-row')].map(r => r.querySelector('.sav-p-name').textContent + ': ' + r.querySelector('.sav-p-status').textContent.trim()) }));
+  ok('в 11:10 сказано словами: свободен весь день; свободен 11:30–12:00, 15:00–18:00; занят весь день', D.top === 'Свободны весь день: 1 из 3' && D.st.sort().join('|') === 'Мираншах: Свободен 11:30–12:00, 15:00–18:00|Нур-Ислам: Свободен весь день|Стажёр: Занят весь день', D);
+  const tr = await p.locator('.sav-row:has-text("Нур-Ислам") .sav-cell-track').boundingBox(); await p.mouse.move(tr.x + tr.width * (6.2 / 16), tr.y + 20); await p.waitForTimeout(100); const G = await p.evaluate(() => (document.querySelector('.sav-gh.on') || {}).textContent); await p.mouse.click(tr.x + tr.width * (6.2 / 16), tr.y + 20); await p.waitForTimeout(400);
+  const E = await p.evaluate(() => [document.getElementById('sch-t1-i').value, document.getElementById('sch-t2-i').value, document.querySelectorAll('.sch-mem.on,#sch-members .on').length]);
+  ok('навели на 13:00 — «+ 13:00»; нажали — бронь 13:00–14:00 с этим человеком', G === '+ 13:00' && E.join() === '13:00,14:00,1', [G, E]);
+
+  console.log('[4] бронь: половины листаются отдельно');
+  await p.setViewportSize({ width: 1300, height: 560 }); await p.waitForTimeout(200);
+  const W = async (q, dy) => { const r = await p.locator(q).boundingBox(); await p.mouse.move(r.x + 40, r.y + 60); await p.mouse.wheel(0, dy); await p.waitForTimeout(200); return p.evaluate(() => ['.bkf-l', '.bkf-r', '.sched-form-b'].map(q => Math.round(document.querySelector(q).scrollTop))); };
+  const l = await W('.bkf-l', 150), r = await W('.bkf-r', 60);
+  ok('колесо слева двигает только левую, справа — только правую', l[0] > 60 && l[1] === 0 && r[0] === l[0] && r[1] > 10 && r[2] === 0, [l, r]);
+  const Z = await p.evaluate(async () => { pd2Close(); const o = {}; const ov = document.createElement('div'); ov.className = 'ov on'; ov.innerHTML = '<div class="pjq"></div>'; document.body.appendChild(ov); const c = getComputedStyle(ov.firstChild).backgroundColor; ov.remove(); return c; });
+  ok('быстрый просмотр проекта в «Стекле» не просвечивает', /^rgb\(/.test(Z), Z);
+  ok('ошибок страницы нет', !errs.length, errs.slice(0, 3));
+  await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
+})();
