@@ -5,13 +5,15 @@ export function accessOf(prof) {
   const isOwner = prof.role === "agency_owner" || prof.role === "superadmin";
   const isPM = !!prof.is_pm;
   const isDirector = !!prof.is_director;
-  const canBypass = isOwner || isPM || isDirector;
+  /* всё видят владелец и директор — как в кабинете (agCanViewRaw). Проектный менеджер — по своим правам: раньше бот открывал ему всё */
+  const canBypass = isOwner || isDirector;
   const perms = prof.permissions || {};
   const t = ((prof.role_title || "") + " " + (prof.dept || "")).toLowerCase();
   const roleMgr = /директор|руковод|менеджер|pm/.test(t);
   const can = (mod, action = "view") => {
     if (canBypass) return true;
     const m = perms[mod];
+    if (mod === "calendar" && action === "view" && !m) return true;   // право появилось позже: у кого ключа нет, тому открыто — как в кабинете
     if (m && typeof m === "object" && action in m) return !!m[action];
     return false;
   };

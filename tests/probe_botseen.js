@@ -53,9 +53,9 @@ const F = path.join(__dirname, '..', 'supabase', 'functions');
     && /gte\("completed_at", c7\)\.order\("completed_at",\{ascending:false\}\)\.limit\(1000\)/.test(ctx));
   ok('бот: кнопка «📋 Мои задачи» — через отбор; база не ответила — «Не удалось загрузить задачи»',
     /return await seenOnly\(sb, profileId, data \|\| \[\]\)/.test(idx) && /if \(tasks === null\) \{ await tgSend\(chatId, prefix \? prefix \+ "\\n\\n" \+ TASKS_DOWN : TASKS_DOWN, true\); return; \}/.test(idx)
-    && /tasks === null \? TASKS_DOWN : renderDeadlines\(tasks\)/.test(idx));
+    && /const t = await D\.mine\(\); return t === null \? down\(\) : tasksScreen\(t,/.test(fs.readFileSync(path.join(F, 'tg-webhook', 'menu.mjs'), 'utf8')) && /mine: \(\) => fetchStaffTasks\(prof\.id\)/.test(idx));
   ok('бот: «занят ли коллега» — задачи только те, что видит спрашивающий; база не ответила — так и пишем',
-    /const _tv = await seenOnly\(sb, prof\.id, tRows \|\| \[\]\);/.test(idx) && /tks = _tv \|\| \[\];/.test(idx) && /else if \(tksDown\) s \+= /.test(idx));
+    /const _tv = await seenOnly\(sb, prof\.id, tRows \|\| \[\]\);/.test(idx) && /tks = _tv \|\| \[\];/.test(idx) && /: tksDown \? esc\("Задачи сейчас не загрузились/.test(idx));
   ok('tg-cron: напоминание о задаче — только видимой ответственному; базу спрашиваем только о тех, кому есть что напомнить; дело агентства ведёт в Планёрку',
     /const seen = await seenPairs\(sb, due\)/.test(cron) && /dueMilestones\(t\.due_date, t\.due_time, nowTk, todayStr, hour\)\.length > 0/.test(cron)
     && /if \(!t\.assignee_id \|\| !seen\.has\(String\(t\.assignee_id\) \+ ":" \+ String\(t\.id\)\)\) continue;/.test(cron)
