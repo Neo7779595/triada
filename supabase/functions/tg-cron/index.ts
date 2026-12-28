@@ -53,7 +53,7 @@ async function tgSend(chatId: string, text: string, banner?: string | null, repl
       j = await r.json();
     }
     return { ok: !!j.ok, err: j.ok ? null : (j.description || "tg error") };
-  } catch (e) { return { ok: false, err: String(e) }; }
+  } catch (_e) { return { ok: false, err: "network error" }; }   // сам текст ошибки наружу не отдаём: в нём адрес запроса
 }
 
 async function agencyBanner(agencyId: string): Promise<string | null> {

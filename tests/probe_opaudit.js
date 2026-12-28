@@ -50,6 +50,7 @@ const setup = () => {
     return self;
   };
   SB.from = (t) => q(t); SB.rpc = async () => ({ data: [], error: null });
+  SB.auth.getSession = async () => ({ data: { session: { access_token: 'tok-nur' } }, error: null });
   window.__me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' };
   window.tMe = () => window.__me;
   TEAM = [{ _id: 'u1', name: 'Нур-Ислам', role: 'member', color: '#C8E57F' }];
