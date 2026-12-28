@@ -38,6 +38,12 @@
 
 ## Порядок выката
 
+- **«Утро владельца» и «Тревоги»**: `tg-cron/owner.mjs` (что и кому — чистые функции, `probe_ownerdigest`), расписание — прежний ежечасный запуск
+  `tg-cron`: утро в 09:00, тревоги с 10 до 20, не больше трёх в день. База не меняется: повторы держит `deadline_reminders`
+  (`owner_morning`, `owner_alert`, `client_remind`), выключатели — `profiles.tg_settings`. Деньги — `finDigest` из `tg-webhook`, и только тому, у кого
+  подтверждены «Деньги в Telegram»: поменяли расчёт в кабинете — кроме `tg-webhook` разверните и `tg-cron`.
+  «Напомнить клиенту» — `tg-webhook/remind.mjs` → `tg-send` (`client_remind`, только служба). Порядок: кабинет → `tg-send` → `tg-webhook` → `tg-cron`.
+
 - **Кнопки под уведомлениями**: название и место — в одной карте `_shared/open.mjs` (проверяет `probe_tgbuttons`), кабинет понимает те же поля
   адреса (`tgoRead`). Порядок: кабинет (`main`) → `tg-login`, `tg-staff`, `tg-send`, `tg-team`, `tg-cron`, `tg-planner`, `booking-notify`.
   Новое уведомление — новая строка в карте. В группах web_app запрещён Telegram: там ссылка `t.me/<бот>?startapp=…`, она работает, когда в

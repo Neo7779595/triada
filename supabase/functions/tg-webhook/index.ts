@@ -7,6 +7,7 @@ import { isFinanceQ, isMyTasksQ, myTasksEmptyText } from "./access.mjs";
 import { seenOnly } from "./seen.mjs";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
+import { handleRemind, parseNc } from "./remind.mjs";
 import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<any>): void } | undefined;
 
@@ -910,6 +911,22 @@ const RV: RvDeps = {
   platformUrl: "https://detroyd.com",
 };
 
+/* «Напомнить клиенту»: внешний мир для remind.mjs */
+const NC = {
+  tg: RV.tg, today: () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10),
+  actor: async (tg: string) => tg ? (await sb.from("profiles").select("id,role,agency_id,is_director,archived_at").eq("tg_user_id", tg).is("archived_at", null).maybeSingle()).data : null,
+  item: async (kind: string, id: string) => {
+    const P = "projects(id,name,agency_id,tg_chat_id)";
+    if (kind === "a") { const { data: a } = await sb.from("task_approvals").select("id,title,status,sent_at," + P).eq("id", id).maybeSingle() as any; return a ? { project: a.projects, title: a.title, sent_at: a.sent_at, open: a.status === "pending", data: { approval_id: a.id } } : null; }
+    const { data: s } = await sb.from("content_shares").select("id,name,sheet_id,project_id,shared_at," + P).eq("id", id).maybeSingle() as any; if (!s) return null;
+    const { count } = await sb.from("content_approvals").select("id", { count: "exact", head: true }).eq("project_id", s.project_id).eq("sheet_id", s.sheet_id).in("status", ["approved", "changes"]).gte("decided_at", s.shared_at);
+    return { project: s.projects, title: s.name, sent_at: s.shared_at, open: !count, data: { sheet_id: s.sheet_id } };
+  },
+  mark: async (id: string, day: string) => { const { data } = await sb.from("deadline_reminders").upsert({ entity_type: "client_remind", entity_id: id, milestone: "day", due_key: day }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); return !!(data && data.length); },
+  unmark: async (id: string, day: string) => { await sb.from("deadline_reminders").delete().eq("entity_type", "client_remind").eq("entity_id", id).eq("due_key", day); },
+  send: async (pid: string, data: Record<string, unknown>) => { try { const r = await fetch(SB_URL + "/functions/v1/tg-send", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ project_id: pid, event_type: "client_remind", data }) }); return await r.json(); } catch (_e) { return { ok: false, error: "нет связи" }; } },
+};
+
 // ─── Свободный чат с памятью ───
 async function handleAIChat(chat: any, fromId: number|string, prof: any, question: string, prefix: string = "") {
   const tgId = String(fromId);
@@ -977,6 +994,7 @@ serve(async (req) => {
         else { console.log("[rv] кнопка без секрета вебхука — пропущена"); if (cbChat) await tgSend(cbChat, "<b>" + esc("Не получилось, попробуйте ещё раз") + "</b>"); }
         return new Response("ok");
       }
+      if (parseNc(data)) { if (trusted) await handleRemind(cq, NC); return new Response("ok"); }
       if (data === "tts" && cbChat) {
         fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: cbChat, action: "record_voice" }) }).catch(() => {});
         const { data: row } = await sb.from("tg_last_answer").select("text").eq("chat_id", String(cbChat)).maybeSingle();
