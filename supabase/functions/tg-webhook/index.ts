@@ -10,7 +10,8 @@ import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from ".
 import { handleRemind, parseNc } from "./remind.mjs";
 import { handleWeek, parseCw } from "./week.mjs";
 import { weekLoad } from "../_shared/week.mjs";
-import { fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
+import { askedAbout, loadContent, loadReport, loadReports, visibleProjects } from "./content.mjs";
+import { answerAsked, fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
 import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
 import { DOT, card, section, spaced } from "../_shared/fmt.mjs";
 import { appBtn } from "../_shared/open.mjs";
@@ -539,7 +540,8 @@ const tkToday = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 
 function screenData(prof: any, fromId: number|string) {
   const today = tkToday(), ag = prof.agency_id;
   return {
-    prof, today, fin: () => finOn(ag), empty: esc(myTasksEmptyText(prof).lines.join("\n")),
+    prof, today, projects: (live: boolean) => visibleProjects(sb, prof, live), content: (ps: any[], w: any) => loadContent(sb, ps, w), reports: (ps: any[]) => loadReports(sb, ps), report: (src: string, id: string) => loadReport(sb, src, id),
+    fin: () => finOn(ag), empty: esc(myTasksEmptyText(prof).lines.join("\n")),
     mine: () => fetchStaffTasks(prof.id),
     reviews: async () => {
       const acc = accessOf(prof), all = acc.isOwner || acc.isDirector;
@@ -964,6 +966,8 @@ serve(async (req) => {
       }
       /* «какие у меня задачи» голосом — тот же готовый список, что кнопка «📋 Мои задачи», без модели */
       if (isMyTasksQ(q)) { await sendMyTasks(chat.id, fromId, prof, q, "<i>Распознал:</i> «" + esc(q) + "»"); return new Response("ok"); }
+      const aq = askedAbout(q, tkToday());
+      if (aq) { const r = await answerAsked(aq, q, screenData(prof, fromId)); await sendScreen(chat.id, { kb: r.kb, text: "<i>Распознал:</i> «" + esc(q) + "»\n\n" + r.text }); return new Response("ok"); }
       await handleAIChat(chat, fromId, prof, q, "<i>Распознал:</i> «" + esc(q) + "»");
       return new Response("ok");
     }
@@ -1077,6 +1081,9 @@ serve(async (req) => {
       if (prof.role === "client") return new Response("ok");
       await rememberBanner(prof.agency_id, chat.id); await syncMenu(prof, chat.id);   // свободный чат с ассистентом
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
+      /* контент и отчёты на любую дату — готовым экраном с кнопками, без модели: она бы додумывала */
+      const aq = wantsGrow ? null : askedAbout(text, tkToday());
+      if (aq) { await sendScreen(chat.id, await answerAsked(aq, text, screenData(prof, fromId))); return new Response("ok"); }
       const q = wantsGrow ? "Как мне повысить эффективность? Над какой метрикой поработать и какими техниками?" : text;
       await handleAIChat(chat, fromId, prof, q, "");
       return new Response("ok");
