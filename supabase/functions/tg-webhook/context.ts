@@ -135,14 +135,14 @@ export async function buildContext(prof: any, finOk = false) {
   const nameById: Record<string,string> = {};
   profList.forEach((p: any) => { nameById[p.id] = p.full_name; });
 
-  const { data: allProjects } = await sb.from("projects").select("id,name,category,service,status,health,pct,stages_done,stages_total,mrr,cost,finance,tariff,lead_id,created_at,closed_at,note").eq("agency_id", ag);
+  const { data: allProjects } = await sb.from("projects").select("id,name,category,service,status,health,pct,stages_done,stages_total,mrr,cost,finance,tariff,lead_id,leads,created_at,closed_at,note").eq("agency_id", ag);
   const projList = allProjects || [];
 
   let visibleProjectIds: string[] = projList.map((p: any) => p.id);
   if (acc.projectScope === "assigned" && !acc.canBypass) {
     const { data: myMemb } = await sb.from("project_members").select("project_id").eq("member_id", prof.id);
     const mySet = new Set((myMemb || []).map((m: any) => m.project_id));
-    visibleProjectIds = projList.filter((p: any) => mySet.has(p.id) || p.lead_id === prof.id).map((p: any) => p.id);
+    visibleProjectIds = projList.filter((p: any) => mySet.has(p.id) || p.lead_id === prof.id || (Array.isArray(p.leads) && p.leads.map(String).includes(String(prof.id)))).map((p: any) => p.id);
   }
   const visSet = new Set(visibleProjectIds);
   const visibleProjects = projList.filter((p: any) => visSet.has(p.id));

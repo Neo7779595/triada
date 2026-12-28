@@ -21,14 +21,29 @@ const plus = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).to
 const cb = (text, data) => ({ text, callback_data: "mn:" + data }), go = (text, to) => appBtn({ text, to });
 const on = (cur, k, text) => (cur === k ? "• " : "") + text;
 
-/* ——— какие кнопки у кого ——— */
+/* ——— у кого что открыто. Одно правило на клавиатуру, ответы и кнопки под ними: спрятать кнопку мало, старая остаётся на
+   телефоне. fin — раздел «Финансы» в агентстве включён ——— */
 export const boss = (prof) => { const a = accessOf(prof); return a.isOwner || a.isDirector; };
-export function menuFor(prof) {
-  const a = accessOf(prof), rows = a.canBypass
-    ? [[L.today, L.review, L.team], a.isFin ? [L.tasks, L.sched, L.money] : [L.tasks, L.sched], [L.ask]]
-    : [[L.today, L.tasks, L.sched], [L.review, L.grow, L.ask]];
+export function mayOpen(prof, screen, fin = true) {
+  const a = accessOf(prof);
+  if (!prof || prof.role === "client") return false;
+  return screen === "team" ? boss(prof) : screen === "money" ? a.isFin && fin : screen === "sched" ? a.can("calendar") : true;
+}
+export function menuFor(prof, fin = true) {
+  const list = (boss(prof) ? ["today", "review", "team", "tasks", "sched", "money", "ask"] : ["today", "tasks", "sched", "review", "grow", "ask"]).filter((k) => !prof || mayOpen(prof, k, fin)).map((k) => L[k]);
+  const rows = []; for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3));
   return { keyboard: rows, resize_keyboard: true, is_persistent: true, input_field_placeholder: "Спросите о работе" };
 }
+/* подпись набора кнопок: сменились права — сменилась подпись, бот пришлёт новую клавиатуру */
+export const menuSig = (prof, fin = true) => "v1:" + menuFor(prof, fin).keyboard.flat().map((t) => Object.keys(L).find((k) => L[k] === t)).join(",");
+/* кнопки под ответом: в закрытый раздел не ведём */
+const NEED = { schedule: "calendar", team: "team" };
+export function fit(kb, prof, fin = true) {
+  const a = accessOf(prof), ok = (b) => { if (b.callback_data) { const m = parseMn(b.callback_data); return !m || mayOpen(prof, m.screen, fin); }
+    const sec = b.web_app ? new URL(b.web_app.url).searchParams.get("section") : ""; return sec === "finance" || sec === "pay" ? a.isFin && fin : NEED[sec] ? a.can(NEED[sec]) : true; };
+  return { inline_keyboard: ((kb && kb.inline_keyboard) || []).map((r) => r.filter(ok)).filter((r) => r.length) };
+}
+const closed = () => ({ text: card(title(DOT.gray, "Этот раздел вам не открыт"), "Доступ даёт владелец агентства: «Команда» в кабинете."), kb: { inline_keyboard: [[cb(L.today, "today"), cb(L.tasks, "tasks:all")]] } });
 /* нажали кнопку? old — прежняя кнопка со значком: вместе с ответом меняем клавиатуру на новую */
 const OLD = [[/^📋/, "tasks"], [/^⏰/, "tasks"], [/^📅/, "sched"], [/^🚀/, "grow"], [/^❓/, "ask"]];
 export function pressed(text) {
@@ -112,35 +127,39 @@ export function moneyScreen(g, today, why = "") {
 
 /* ——— сегодня: руководителю — картина дня, сотруднику — его план и события ——— */
 export const todayBoss = (x) => { const r = morning({ ...x, head: L.today }); return { text: r.text, kb: { inline_keyboard: [...r.kb.inline_keyboard, [cb(L.team, "team:busy"), cb("Обновить", "today")]] } }; };
+/* sched: null — расписание человеку закрыто, о нём молчим */
 export function todayMine(plan, sched, today, reviews = 0) {
-  const s = plan ? briefText({ ...plan, quiet: true }) : null, bk = sched.filter((b) => b.date <= today);
-  return { text: card(s || B("План на " + day(today)) + "\n\n" + title(DOT.green, "Срочных задач нет"), bk.length ? section(DOT.green, "Расписание", bk.slice(0, 6).map((b) => B(b.all_day ? "Весь день" : esc(b.time)) + "  " + cut(b.title || b.name, 50)), false) : "Встреч и съёмок сегодня нет.", reviews > 0 && "Ждут вашей проверки: " + B(reviews)),
+  const s = plan ? briefText({ ...plan, quiet: true }) : null, bk = (sched || []).filter((b) => b.date <= today);
+  return { text: card(s || B("План на " + day(today)) + "\n\n" + title(DOT.green, "Срочных задач нет"), bk.length ? section(DOT.green, "Расписание", bk.slice(0, 6).map((b) => B(b.all_day ? "Весь день" : esc(b.time)) + "  " + cut(b.title || b.name, 50)), false) : sched && "Встреч и съёмок сегодня нет.", reviews > 0 && "Ждут вашей проверки: " + B(reviews)),
     kb: { inline_keyboard: [[cb(L.tasks, "tasks:all"), cb(L.sched, "sched")], reviews > 0 && [cb("Ждёт меня " + reviews, "review")], [go("Открыть план на день", { section: "day" })]].filter(Boolean) } };
 }
 
 /* ——— спросить: готовые вопросы, нажал — бот отвечает ——— */
-export function questions(prof) {
+export function questions(prof, fin = true) {
   const a = accessOf(prof);
-  return (a.canBypass ? ["Что сегодня горит у команды?", "Кто перегружен?", "По каким проектам риск сорвать срок?", a.isFin ? "Приход и расход за этот месяц" : "", "С чего мне начать сегодня?"]
-    : ["С чего мне начать сегодня?", "Какие мои задачи горят?", "Когда ближайшая съёмка?", "Дай план на неделю"]).filter(Boolean).concat("Как мне повысить эффективность? Над какой метрикой поработать и какими техниками?");
+  return [a.can("deadlines") && (boss(prof) || a.isPM) ? "Что сегодня горит у команды?" : "Какие мои задачи горят?", a.can("team") && "Кто перегружен?", a.can("projects") && (boss(prof) || a.isPM) && "По каким проектам риск сорвать срок?", a.isFin && fin && "Приход и расход за этот месяц",
+    !boss(prof) && a.can("calendar") && "Когда ближайшая съёмка?", "С чего мне начать сегодня?", "Как мне повысить эффективность? Над какой метрикой поработать и какими техниками?"].filter(Boolean);
 }
 const SHORT = /^Как мне повысить эффективность/;
-export const askScreen = (prof) => ({ text: card(B("Спросите меня о работе"), quote(["Пишите или говорите голосом, своими словами", "Помню разговор, вижу ваши задачи, проекты и расписание", "Можно уточнять: «а завтра?», «а у Мираншаха?»"], false), "Или нажмите готовый вопрос:"),
-  kb: { inline_keyboard: questions(prof).map((q, i) => [cb(SHORT.test(q) ? L.grow : q, "q:" + i)]) } });
+export const askScreen = (prof, fin = true) => ({ text: card(B("Спросите меня о работе"), quote(["Пишите или говорите голосом, своими словами", "Помню разговор, вижу ваши задачи, проекты и расписание", "Можно уточнять: «а завтра?», «а у Мираншаха?»"], false), "Или нажмите готовый вопрос:"),
+  kb: { inline_keyboard: questions(prof, fin).map((q, i) => [cb(SHORT.test(q) ? L.grow : q, "q:" + i)]) } });
 
 export const TASKS_DOWN = { text: card(title(DOT.yellow, "Список сейчас не загрузился"), "Попробуйте ещё раз через минуту."), kb: null };
 
-/* Один экран. D — база: {prof, today, mine(), reviews(), sched(), brief(kind), money() → {g, why}, day()}; ничего не вышло — «не загрузился» с повтором */
+/* Один экран — только из открытых человеку. D — база: {prof, today, fin(), mine(), reviews(), sched(), brief(kind), money() → {g, why}, day()}; ничего не вышло — «не загрузился» с повтором */
 export async function showScreen(screen, view, page, D) {
   const down = () => ({ text: TASKS_DOWN.text, kb: { inline_keyboard: [[cb("Повторить", screen + (view ? ":" + view : ""))]] } });
-  try {
-    if (screen === "tasks") { const t = await D.mine(); return t === null ? down() : tasksScreen(t, D.today, view || "all", page, D.empty || ""); }
-    if (screen === "sched") return schedScreen(await D.sched(), D.today, view);
-    if (screen === "review") { const r = await D.reviews(); return r === null ? down() : reviewScreen(r.list, r.names); }
-    if (screen === "team") return teamScreen(await D.brief(view || "busy"), view || "busy");
-    if (screen === "money") { const m = await D.money(); return moneyScreen(m.g, D.today, m.why); }
-    if (screen === "ask") return askScreen(D.prof);
-    if (screen === "today") { if (boss(D.prof)) return todayBoss(await D.day()); const [p, s, r] = await Promise.all([D.brief("plan"), D.sched(), D.reviews()]); return todayMine(p, s, D.today, r ? r.list.length : 0); }
-  } catch (e) { console.error("menu", screen, String((e && e.message) || e).slice(0, 200)); return down(); }
+  let fin = true;
+  try { fin = await D.fin(); if (!mayOpen(D.prof, screen, fin)) return closed(); const r = await build(screen, view, page, D, fin, down); return r && { text: r.text, kb: fit(r.kb, D.prof, fin) }; }
+  catch (e) { console.error("menu", screen, String((e && e.message) || e).slice(0, 200)); return down(); }
+}
+async function build(screen, view, page, D, fin, down) {
+  if (screen === "tasks") { const t = await D.mine(); return t === null ? down() : tasksScreen(t, D.today, view || "all", page, D.empty || ""); }
+  if (screen === "sched") return schedScreen(await D.sched(), D.today, view);
+  if (screen === "review") { const r = await D.reviews(); return r === null ? down() : reviewScreen(r.list, r.names); }
+  if (screen === "team") return teamScreen(await D.brief(view || "busy"), view || "busy");
+  if (screen === "money") { const m = await D.money(); return moneyScreen(m.g, D.today, m.why); }
+  if (screen === "ask") return askScreen(D.prof, fin);
+  if (screen === "today") { if (boss(D.prof)) return todayBoss(await D.day()); const [p, s, r] = await Promise.all([D.brief("plan"), mayOpen(D.prof, "sched") ? D.sched() : null, D.reviews()]); return todayMine(p, s, D.today, r ? r.list.length : 0); }
   return null;
 }

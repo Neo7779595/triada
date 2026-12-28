@@ -8,7 +8,7 @@ import { seenOnly } from "./seen.mjs";
 import { tgWebhookSecret } from "./secret.ts";
 import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from "./gate.mjs";
 import { handleRemind, parseNc } from "./remind.mjs";
-import { menuFor, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
+import { fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
 import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
 import { DOT, card, section, spaced } from "../_shared/fmt.mjs";
 import { appBtn } from "../_shared/open.mjs";
@@ -124,9 +124,27 @@ function weakestMetric(sc: any): { key: string; val: number } | null {
   return best;
 }
 
-/* нижние кнопки — по роли (menu.mjs); чья роль — запоминаем по чату там же, где баннер */
+/* Нижние кнопки — по правам человека (menu.mjs). Набор помним по чату там же, где баннер. */
 const MENU_BY_CHAT = new Map<string, any>();
-function rememberMenu(prof: any, chatId: number|string) { if (MENU_BY_CHAT.size > 500) MENU_BY_CHAT.clear(); MENU_BY_CHAT.set(String(chatId), menuFor(prof)); }
+const FIN_ON = new Map<string, { on: boolean; at: number }>();                       // включён ли в агентстве раздел «Финансы»: 5 минут
+async function finOn(agencyId: string): Promise<boolean> {
+  const hit = FIN_ON.get(String(agencyId)); if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.on;
+  const { data, error } = await sb.from("agencies").select("modules").eq("id", agencyId).maybeSingle(); if (error) throw new Error("modules " + error.message);
+  const on = data?.modules?.finance === true; FIN_ON.set(String(agencyId), { on, at: Date.now() }); return on;
+}
+/* Права сменились — клавиатура на телефоне остаётся прежней, пока бот не пришлёт новую. Какой набор уже стоит, помнит
+   deadline_reminders (bot_menu, подпись набора): другой — присылаем один раз. quiet — клавиатура уйдёт с самим ответом. */
+async function syncMenu(prof: any, chatId: number|string, quiet = false) {
+  if (MENU_BY_CHAT.size > 500) MENU_BY_CHAT.clear();
+  MENU_BY_CHAT.set(String(chatId), menuFor(prof, false));                           // база не ответит — кнопки без денег
+  try {
+    const fin = await finOn(prof.agency_id), sig = menuSig(prof, fin); MENU_BY_CHAT.set(String(chatId), menuFor(prof, fin));
+    const { data, error } = await sb.from("deadline_reminders").upsert({ entity_type: "bot_menu", entity_id: prof.id, milestone: sig, due_key: "1" }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id");
+    if (error || !data?.length) return;
+    await sb.from("deadline_reminders").delete().eq("entity_type", "bot_menu").eq("entity_id", prof.id).neq("milestone", sig);
+    if (!quiet) await tgSend(chatId, "<b>" + esc("Кнопки внизу обновились") + "</b>\n" + esc("Здесь только то, что вам открыто."), true, false);
+  } catch (_) { /* клавиатура не повод терять ответ */ }
+}
 
 /* ═══ Баннер агентства ═══
    Тот же фирменный бланк, что и в booking-notify: картинка из
@@ -479,7 +497,7 @@ async function linkStaff(chatId: number|string, chatType: string, fromId: number
     await tgSend(chatId, "<b>" + esc("Привязать не вышло") + "</b>\n" + esc("База не сохранила привязку — попробуйте ещё раз через минуту. Если повторится, покажите это сообщение разработчику: профиль " + prof.id + "."));
     return;
   }
-  rememberMenu(prof, chatId);
+  await syncMenu(prof, chatId, true);
   await tgSend(chatId, "<b>" + esc("Аккаунт привязан") + "</b>\n" + esc((prof.full_name || "Коллега") + ", задачи, сроки и расписание будут приходить сюда.") + "\n" + esc("Кнопки внизу: «Сегодня» покажет главное, «Спросить» — готовые вопросы."), true);
 }
 
@@ -519,7 +537,7 @@ const tkToday = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 
 function screenData(prof: any, fromId: number|string) {
   const today = tkToday(), ag = prof.agency_id;
   return {
-    prof, today, empty: esc(myTasksEmptyText(prof).lines.join("\n")),
+    prof, today, fin: () => finOn(ag), empty: esc(myTasksEmptyText(prof).lines.join("\n")),
     mine: () => fetchStaffTasks(prof.id),
     reviews: async () => {
       const acc = accessOf(prof), all = acc.isOwner || acc.isDirector;
@@ -561,7 +579,7 @@ async function sendMyTasks(chatId: any, fromId: any, prof: any, q: string, prefi
   const tasks = await fetchStaffTasks(prof.id);
   if (tasks === null) { await tgSend(chatId, prefix ? prefix + "\n\n" + TASKS_DOWN : TASKS_DOWN, true); return; }
   const r = tasksScreen(tasks, tkToday(), "all", 0, esc(myTasksEmptyText(prof).lines.join("\n")));
-  await sendScreen(chatId, { ...r, text: prefix ? prefix + "\n\n" + r.text : r.text });
+  await sendScreen(chatId, { kb: fit(r.kb, prof), text: prefix ? prefix + "\n\n" + r.text : r.text });
   const brief = tasks.length ? "Показал список твоих открытых задач (" + tasks.length + "): " + tasks.slice(0, 10).map((t: any) => t.title).join("; ") : "Показал: на тебе нет открытых задач.";
   await saveMessage(String(fromId), prof.id, "user", q);
   await saveMessage(String(fromId), prof.id, "assistant", brief);
@@ -672,6 +690,7 @@ function findMembers(members: any[], text: string): any[] {
    · дедлайны задач показываем отдельно и подписываем: это нагрузка, но не бронь. */
 async function handleAvailability(chatId: number|string, prof: any, text: string) {
   const ag = prof.agency_id;
+  if (!mayOpen(prof, "sched")) { await tgSend(chatId, "<b>" + esc("Расписание вам не открыто") + "</b>\n" + esc("Доступ даёт владелец агентства."), true); return; }
   const today = new Date(Date.now() + 5*3600000).toISOString().slice(0,10);
   const date = parseRuDate(text) || today;
   const startIso = new Date(date + "T00:00:00+05:00").toISOString();
@@ -858,7 +877,8 @@ serve(async (req) => {
         if (cq.message?.chat?.type !== "private") return new Response("ok");                                // в группе — ни задач, ни денег
         const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(cq.from?.id || "")).is("archived_at", null).maybeSingle();
         if (!prof || prof.role === "client") return new Response("ok");
-        if (mn.screen === "q") { const q = questions(prof)[Number(mn.view)]; if (q) { await rememberBanner(prof.agency_id, cbChat); await tgSend(cbChat, "<i>" + esc(q) + "</i>", false, false); await handleAIChat(cq.message.chat, cq.from.id, prof, q, ""); } return new Response("ok"); }
+        await syncMenu(prof, cbChat);
+        if (mn.screen === "q") { const q = questions(prof, await finOn(prof.agency_id))[Number(mn.view)]; if (q) { await rememberBanner(prof.agency_id, cbChat); await tgSend(cbChat, "<i>" + esc(q) + "</i>", false, false); await handleAIChat(cq.message.chat, cq.from.id, prof, q, ""); } return new Response("ok"); }
         const r = await showScreen(mn.screen, mn.view, mn.page, screenData(prof, cq.from.id)); if (r) await sendScreen(cbChat, r, cq.message.message_id);
         return new Response("ok");
       }
@@ -915,13 +935,13 @@ serve(async (req) => {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
       if (prof.role === "client") return new Response("ok");
-      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);   // баннер и кнопки для всех ответов на это голосовое
+      await rememberBanner(prof.agency_id, chat.id); await syncMenu(prof, chat.id);   // баннер и кнопки для всех ответов на это голосовое
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       const rvW = trusted ? await reviewWaiting(chat.id, RV) : null;   // ждём комментарий «что поправить» — голос и есть он
       const q = await transcribeVoice(voice.file_id, voice.mime_type || "audio/ogg");
       if (!q) { await tgSend(chat.id, "<b>" + esc("Голосовое не распознано") + "</b>\n" + esc("Повторите чётче или напишите текстом."), true); return new Response("ok"); }
       if (rvW && await handleReviewReply(chat.id, fromId, q, rvW, RV)) return new Response("ok");
-      if (/свободн|занят|доступен|занятост/i.test(q)) {
+      if (/свободн|свободен|занят|доступен|занятост/i.test(q)) {
         await handleAvailability(chat.id, prof, q);
         return new Response("ok");
       }
@@ -1006,7 +1026,7 @@ serve(async (req) => {
     if (startM && !found && fromId && chat.type === "private") {
       const { data: sp } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions")
         .eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
-      if (sp) rememberMenu(sp, chat.id);
+      if (sp) await syncMenu(sp, chat.id, true);
       if (sp) await tgSend(chat.id, "<b>" + esc("Аккаунт привязан") + "</b>\n" + esc((sp.full_name || "Коллега") + ", задачи, сроки и расписание приходят сюда."), true);
       else    await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы."));
       return new Response("ok");
@@ -1021,19 +1041,18 @@ serve(async (req) => {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
       if (prof.role === "client") return new Response("ok");
-      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);
-      if (hit?.old) await tgSend(chat.id, "<b>" + esc("Кнопки внизу обновились") + "</b>\n" + esc("Теперь под каждым ответом есть свои кнопки."), true, false);   // клавиатуру меняет только новое сообщение
+      await rememberBanner(prof.agency_id, chat.id); await syncMenu(prof, chat.id);
       if (isMyTasksQ(text)) { await sendMyTasks(chat.id, fromId, prof, text); return new Response("ok"); }
       const r = await showScreen(screen, "", 0, screenData(prof, fromId)); if (r) await sendScreen(chat.id, r);
       return new Response("ok");
     }
 
-    const wantsAvail = /свободн|занят|доступен|занятост/i.test(text);
+    const wantsAvail = /свободн|свободен|занят|доступен|занятост/i.test(text);
     if (wantsAvail && fromId && chat.type === "private") {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
       if (prof.role === "client") return new Response("ok");
-      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);   // ответ про занятость
+      await rememberBanner(prof.agency_id, chat.id); await syncMenu(prof, chat.id);   // ответ про занятость
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       await handleAvailability(chat.id, prof, text);
       return new Response("ok");
@@ -1043,8 +1062,7 @@ serve(async (req) => {
       const { data: prof } = await sb.from("profiles").select("id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions").eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
       if (!prof) { await tgSend(chat.id, "<b>" + esc("Аккаунт не привязан") + "</b>\n" + esc("Отправьте свой код EMP-XXXX из платформы.")); return new Response("ok"); }
       if (prof.role === "client") return new Response("ok");
-      await rememberBanner(prof.agency_id, chat.id); rememberMenu(prof, chat.id);   // свободный чат с ассистентом
-      if (hit?.old) await tgSend(chat.id, "<b>" + esc("Кнопки внизу обновились") + "</b>", true, false);
+      await rememberBanner(prof.agency_id, chat.id); await syncMenu(prof, chat.id);   // свободный чат с ассистентом
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       const q = wantsGrow ? "Как мне повысить эффективность? Над какой метрикой поработать и какими техниками?" : text;
       await handleAIChat(chat, fromId, prof, q, "");
