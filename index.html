@@ -1713,6 +1713,8 @@ tbody tr:hover td{background:var(--bg-2)}
 .ssw-go{width:100%;justify-content:center}
 .ov{position:fixed;inset:0;background:rgb(var(--scrim-rgb, 5 6 8) / calc(.66 * var(--scrim-k, 1)));backdrop-filter:blur(3px);z-index:50;display:none;align-items:flex-start;justify-content:center;padding:48px 20px;overflow-y:auto}
 .ov.on{display:flex}
+/* Окна стоят на месте: страница под ними и сама рама не прокручиваются, листаются только данные внутри (см. mxFit) */
+@media(min-width:769px){body:not(.m-app) .ov.on{overflow:hidden} .modal .mx-b,.modal.mx-a{overflow-y:auto !important;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent} .modal .mx-b>*{flex-shrink:0}}
 /* ═══ Облегчённый режим: затемнение без размытия ═══
    html.fx-lite ставит ранний скрипт после экрана загрузки (слабое устройство
    или «меньше прозрачности» в системе). Там же — почему. Здесь затемнения во
@@ -5675,7 +5677,7 @@ button.pd-time:active{transform:translateY(1px)}
 .asg-stack .asg-av img{width:100%;height:100%;object-fit:cover}
 .asg-stack .asg-av.more{background:var(--bg-3);color:var(--txt-2);font-size:11px}
 /* ——— форма задачи: название сверху, работа слева, свойства справа ——— */
-#ov-pd2 .modal.tskm{max-width:960px;width:min(960px,calc(100vw - 40px));padding:0;overflow:hidden;display:flex;flex-direction:column;max-height:calc(100vh - 72px)}
+#ov-pd2 .modal.tskm{position:relative;max-width:960px;width:min(960px,calc(100vw - 40px));padding:0;overflow:hidden;display:flex;flex-direction:column;max-height:calc(100vh - 72px)}
 .tskm-h{flex:none;padding:22px 30px 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgb(var(--fg-rgb) / calc(.026 * var(--fg-k))),transparent)}
 .tskm-eyebrow{display:flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);padding-right:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tskm-eyebrow span{flex:none;color:var(--accent);background:var(--accent-dim);border-radius:20px;padding:3px 10px;letter-spacing:.06em}
@@ -33060,6 +33062,58 @@ function renderPd(){
 
 /* ——— project secondary modals ——— */
 let pd2St='active', pd2Rep='PERF';
+/* ═══ Окна стоят на месте ═══
+   Окно выше экрана раньше прокручивалось целиком, вместе с шапкой и кнопками. Теперь рама не выше места на экране,
+   а прокручивается один блок с данными: .modal-b, а где его нет — самая высокая часть окна. Считаем до отрисовки,
+   поэтому окно не дёргается; помещается целиком — ничего не трогаем. Окна во весь экран и телефон живут по своим правилам. */
+const MX_OWN = new Set(['ov-proj','ov-fin','cmdk','ov-emp']);
+function mxBody(m){
+  const vis = e => e.offsetHeight > 0 && !/absolute|fixed/.test(getComputedStyle(e).position);
+  let b = [...m.querySelectorAll('.modal-b')].filter(vis).sort((x, y) => y.offsetHeight - x.offsetHeight)[0]; if(b) return b;
+  for(b = m;;){
+    const K = [...b.children].filter(vis).sort((x, y) => y.offsetHeight - x.offsetHeight), t = K[0];
+    if(!t || /^(BUTTON|INPUT|TEXTAREA|SELECT|IMG|svg|CANVAS|TABLE|UL|OL|P|IFRAME)$/i.test(t.tagName)) return b===m ? null : b;
+    if(b!==m && t.offsetHeight < b.offsetHeight * .82) return b;       // обёртка кончилась: дальше отдельные блоки — их и листаем вместе
+    if(b===m && K.length > 1 && t.offsetHeight < m.offsetHeight * .4) return null;   // частей много и все небольшие
+    b = t;
+  }
+}
+/* Свои прокрутки окна (например, две половины брони): видимые, с запасом и не вложенные друг в друга */
+function mxOwn(m){ const L = [...m.querySelectorAll('*')].filter(e => e.offsetHeight > 80 && e.scrollHeight > e.clientHeight + 2 && e.tagName!=='TEXTAREA' && !e.classList.contains('mx-b') && /auto|scroll/.test(getComputedStyle(e).overflowY)); return L.filter(e => !L.some(o => o!==e && o.contains(e))); }
+function mxFit(ov){
+  const m = ov.querySelector(':scope>.modal'); if(!m || !ov.classList.contains('on') || MX_OWN.has(ov.id)) return;
+  const clear = () => { if(!m._mx) return; if(m._mx.b){ m._mx.b.classList.remove('mx-b'); m._mx.b.style.maxHeight = ''; } if(m._mx.s) m._mx.s.forEach(e => { e.style.maxHeight = ''; }); if(m._mx.h){ m.style.maxHeight = ''; } m.classList.remove('mx-a'); m._mx = null; };
+  if(innerWidth < 769 || document.body.classList.contains('m-app')){ clear(); return; }
+  const os = getComputedStyle(ov), room = ov.clientHeight - parseFloat(os.paddingTop) - parseFloat(os.paddingBottom); if(!(room > 120)) return;
+  let X = m._mx; if(X && X.b && !m.contains(X.b)){ m._mx = X = null; }
+  if(X && X.s){ const y = X.s.map(e => e.scrollTop); X.s.forEach(e => { e.style.maxHeight = ''; }); X.y = y; }      // свои прокрутки меряем без ограничения, место потом возвращаем
+  const own = X ? X.own : parseFloat(getComputedStyle(m).maxHeight), lim = Math.floor(own > 0 ? Math.min(own, room) : room);
+  const full = m.scrollHeight - m.clientHeight + m.offsetHeight;              // высота окна вместе с тем, что не поместилось
+  const b = X && X.b || null, need = b ? full - b.offsetHeight + b.scrollHeight : full;
+  if(!X) X = m._mx = { own, b:null, h:0 };
+  if(!b && /flex|grid/.test(getComputedStyle(m).display)){                    // окно само сжимает своё содержимое: предел высоты стоит всегда, снимать его незачем
+    m.style.maxHeight = lim + 'px'; X.h = 1;
+    if(need <= lim + 1 || m.scrollHeight <= m.clientHeight + 1){ m.classList.remove('mx-a'); return; }
+  } else if(need <= lim + 1){ if(X.s && X.y) X.s.forEach((e, i) => { e.scrollTop = X.y[i]; }); clear(); return; }
+  const S = X.b ? [] : (X.s || mxOwn(m)), cut = full - lim;
+  if(S.length && S.every(e => m.contains(e) && e.offsetHeight - cut >= 90)){
+    X.s = S; S.forEach((e, i) => { e.style.maxHeight = (e.offsetHeight - cut) + 'px'; if(X.y && X.y[i]) e.scrollTop = X.y[i]; }); X.y = null; return;
+  }
+  X.s = null;
+  const t = X.b || mxBody(m), rest = t ? full - t.offsetHeight : 0;
+  if(t && lim - rest >= 140){ X.b = t; t.classList.add('mx-b'); t.style.maxHeight = (lim - rest) + 'px'; m.classList.remove('mx-a'); }
+  else { m.style.maxHeight = lim + 'px'; X.h = 1; m.classList.add('mx-a'); }
+}
+function mxInit(){
+  const all = [...document.querySelectorAll('.ov')], run = ov => { try{ mxFit(ov); }catch(_){} };
+  const ro = 'ResizeObserver' in window ? new ResizeObserver(L => { new Set(L.map(e => e.target.closest('.ov'))).forEach(o => o && run(o)); }) : null;
+  const see = ov => { run(ov); const m = ov.querySelector(':scope>.modal'); if(!ro || !m || !ov.classList.contains('on') || MX_OWN.has(ov.id)) return; ro.observe(m); const b = m._mx && m._mx.b; [...(b || m).children].forEach(c => ro.observe(c)); };
+  const mo = new MutationObserver(L => { new Set(L.map(x => x.target)).forEach(see); });
+  all.forEach(ov => { mo.observe(ov, { childList:true, attributes:true, attributeFilter:['class'] }); see(ov); });
+  window.addEventListener('resize', () => all.forEach(ov => { if(ov.classList.contains('on')) run(ov); }));
+}
+document.readyState==='loading' ? document.addEventListener('DOMContentLoaded', mxInit) : mxInit();
+
 function pd2Open(html){
   const ov=document.getElementById('ov-pd2');
   ov.innerHTML=html;
