@@ -157,16 +157,13 @@ const SNAP = () => {
   ok('цвет выбирается прямо здесь', A.свотчей >= 4, A.свотчей);
   ok('в каждую тему есть переход', A.действия.filter(t => t && t.length).length >= 4, A.действия);
 
-  console.log('\n[C] окно ростом по разделу, а не по самой длинной вкладке');
+  console.log('\n[C] окно одного размера: разделы меняются внутри него');
   const hOv = A.модалка.h;
-  ok('под «Обзором» пустоты внизу нет', A.хвостПусто >= 0 && A.хвостПусто <= 26, A.хвостПусто);
-  ok('и прокрутки внутри тоже нет', A.прокруткаВнутри <= 1, A.прокруткаВнутри);
+  ok('«Обзор» помещается без прокрутки', A.прокруткаВнутри <= 1, A.прокруткаВнутри);
   await go('me');
   const C = await snap();
-  ok('короткий раздел — окно ниже', C.модалка.h < hOv - 40, { обзор: hOv, личные: C.модалка.h });
-  /* Рельс задаёт нижнюю границу: если считать высоту по одному содержимому,
-     у коротких разделов последние пункты уедут под нижний край. */
-  ok('но не ниже рельса: разделы не обрезаются',
+  ok('короткий раздел — окно той же высоты', C.модалка.h === hOv, { обзор: hOv, личные: C.модалка.h });
+  ok('разделы слева не обрезаются',
     C.модалка.h >= 300 && C.последнийПункт <= -6 && A.последнийПункт <= -6,
     { h: C.модалка.h, обзор: A.последнийПункт, личные: C.последнийПункт });
   ok('и в экран помещается', hOv <= Math.round(1000 * 0.86) + 2, hOv);
@@ -289,24 +286,16 @@ const SNAP = () => {
     MOV.идут.some(a => a.что === 'transform' && a.мс >= 300), MOV.идут);
   ok('и она действительно переезжает', MOV.стало > MOV.было + 40, MOV);
   ok('доезжая ровно до нового раздела', Math.abs(MOV.стало - MOV.цель) <= 2, MOV);
+  /* Просьба владельца: окно стоит, прокручиваются данные внутри. Раскрываем «Бот пишет вам сам» и листаем до конца */
   const HGT = await page.evaluate(async () => {
-    const box = document.querySelector('#ov-pd2 .pm3');
-    const h = () => Math.round(box.getBoundingClientRect().height);
-    pm3Go('ov'); await new Promise(r => setTimeout(r, 900));
-    const обзор = h();
-    pm3Go('me');
-    /* Раздел меняется не мгновенно: сначала уходит старый, через 130 мс
-       появляется новый — и только тогда пересчитывается высота. */
-    await new Promise(r => setTimeout(r, 200));
-    const идут = box.getAnimations().map(a => ({
-      что: a.transitionProperty || '', мс: Math.round(a.effect.getTiming().duration) }));
-    await new Promise(r => setTimeout(r, 900));
-    return { обзор, идут, личные: h() };
+    const m = document.querySelector('#ov-pd2 .pm3-modal'), v = document.getElementById('pm3-view'), wait = ms => new Promise(r => setTimeout(r, ms));
+    const R = () => { const q = m.getBoundingClientRect(); return [q.top, q.height, document.getElementById('pm3-h').offsetTop, m.querySelector('.pm3-foot').offsetTop].map(Math.round).join(); };   /* offsetTop — без анимации появления */
+    const box = []; for (const k of ['ov', 'th', 'me', 'ac', 'tg']) { pm3Go(k); await wait(700); box.push(R()); }
+    const d = v.querySelector('details'); if (d) d.open = true; const long = document.createElement('div'); long.style.cssText = 'flex:none;height:900px'; v.appendChild(long); await wait(100); box.push(R());
+    v.scrollTop = 400; await wait(60); const st = v.scrollTop; box.push(R()); pm3Go('me'); await wait(700); return { box, st, top: v.scrollTop };
   });
-  /* Высота — тоже движение: скачок с 458 на 315 читается как подмена окна. */
-  ok('окно меняет высоту переходом, а не рывком',
-    HGT.идут.some(a => a.что === 'height' && a.мс >= 300), HGT);
-  ok('и в итоге садится по новому разделу', HGT.личные < HGT.обзор - 40, HGT);
+  ok('пять разделов, раскрытый список и прокрутка — окно, шапка и низ не сдвинулись', new Set(HGT.box).size === 1, HGT.box);
+  ok('листаются данные внутри; новый раздел — с начала', HGT.st === 400 && HGT.top === 0, HGT);
   /* Кому движение мешает — тот не должен его получить вовсе. */
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open({ me: ME, owner: true, pay: true });
@@ -318,14 +307,14 @@ const SNAP = () => {
     document.querySelector('.pm3-i[data-s="me"]').click();
     const идут = ind.getAnimations().length + box.getAnimations().length;
     await new Promise(r => setTimeout(r, 60));
-    return { дли, идут, было: h0, стало: Math.round(box.getBoundingClientRect().height) };
+    return { дли, идут, раздел: document.querySelector('#pm3-h b').textContent, было: h0, стало: Math.round(box.getBoundingClientRect().height) };
   });
   /* Chromium в режиме эмуляции сам ужимает длительности до микросекунды,
      поэтому здесь проверяется результат («движения нет»), а не чьё именно
      правило его убрало: наше в @media или страховка браузера. */
   ok('при выключенном движении переходов нет вовсе',
     CALM.идут === 0 && CALM.дли.every(d => parseFloat(d) < 0.05), CALM);
-  ok('но раздел всё равно меняется — сразу', CALM.стало < CALM.было - 40, CALM);
+  ok('но раздел всё равно меняется — сразу, окно на месте', CALM.раздел === 'Личные данные' && CALM.стало === CALM.было, CALM);
 
   console.log('\n[J] значки не раздуваются');
   await page.emulateMedia({ reducedMotion: 'reduce' });

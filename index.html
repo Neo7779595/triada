@@ -14189,12 +14189,8 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 #ov-pd2 .modal.pm3-modal{max-width:min(884px,95vw);width:min(884px,95vw);padding:0;overflow:hidden;
   animation:pm3Pop .38s cubic-bezier(.16,.86,.24,1) both}
 @keyframes pm3Pop{from{opacity:0;transform:translateY(16px) scale(.984)}}
-/* Высоту ставит скрипт под конкретный раздел: у «Обзора» пять карточек, у
-   «Личных данных» — четыре поля, и одна константа на всех оставляла внизу
-   полторы сотни пикселей пустоты. Переход по высоте делает смену раздела
-   не рывком, а движением. Без скрипта окно просто вырастет по содержимому. */
-.pm3{display:grid;grid-template-columns:238px minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:300px;   /* ряд не выше окна: длинный раздел прокручивается, а не обрезается */
-  transition:height .44s cubic-bezier(.22,1,.28,1)}
+/* Размер окна один для всех разделов: раскрыли список или сменили раздел — окно стоит на месте, листается только лента внутри. */
+.pm3{display:grid;grid-template-columns:238px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:min(620px,86vh);height:min(620px,86dvh)}   /* ряд не выше окна: длинный раздел прокручивается, а не обрезается */
 .pm3 .avup{display:block;overflow:hidden}
 .pm3 .pm2-avpv{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
   color:var(--av-ink, var(--accent-ink));font-weight:800;line-height:1}
@@ -14249,7 +14245,7 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 .pm3-h span{display:block;margin-top:3px;font-size:12px;color:var(--txt-3);line-height:1.45}
 .pm3-h.is-in{animation:pm3Head .4s cubic-bezier(.2,.85,.28,1) both}
 @keyframes pm3Head{from{opacity:0;transform:translateY(-5px)}}
-.pm3-view{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+.pm3-view{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
   padding:15px 2px 6px;display:flex;flex-direction:column;gap:11px;
   transition:opacity .13s var(--ease),transform .13s var(--ease)}
 .pm3-view.is-out{opacity:0;transform:translateY(-6px)}
@@ -14314,7 +14310,7 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 
 @media(max-width:760px){
   #ov-pd2 .modal.pm3-modal{max-width:min(560px,96vw);width:min(560px,96vw)}
-  .pm3{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .pm3{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:86vh;height:86dvh}   /* разделы сверху, а не сбоку — на телефоне берём всю доступную высоту */
   .pm3-rail{border-right:0;border-bottom:1px solid var(--line);padding:16px 14px 10px}
   .pm3-me{padding-bottom:12px;margin-bottom:10px}
   .pm3-nav{flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:4px;scrollbar-width:none}
@@ -24906,43 +24902,6 @@ function _pm3Count(el, to){
   requestAnimationFrame(step);
 }
 
-/* Высота окна под конкретный раздел. Меряем не «сколько влезло», а сколько
-   содержимое занимает само: на время замера снимаем с ленты растяжку по
-   высоте, иначе короткий раздел отчитается высотой предыдущего, длинного. */
-function _pm3Fit(anim){
-  const box=document.querySelector('#ov-pd2 .pm3'); if(!box) return;
-  const pane=box.querySelector('.pm3-pane'), view=document.getElementById('pm3-view');
-  if(!pane||!view) return;
-  const hd=document.getElementById('pm3-h'), ft=pane.querySelector('.pm3-foot');
-  const fl=view.style.flex, ht=view.style.height;
-  view.style.flex='none'; view.style.height='auto';
-  const body=view.offsetHeight;
-  view.style.flex=fl; view.style.height=ht;
-  const cs=getComputedStyle(pane);
-  const chrome=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)
-    +(hd?hd.offsetHeight:0)+(ft?ft.offsetHeight:0);
-  /* У рельса высоту спрашивать бесполезно: он растянут по сетке, и его
-     scrollHeight — это высота самого окна. Складываем то, что в нём лежит. */
-  const rail=box.querySelector('.pm3-rail');
-  let railNeed=0;
-  if(rail){
-    const rs=getComputedStyle(rail);
-    railNeed=parseFloat(rs.paddingTop)+parseFloat(rs.paddingBottom);
-    [].forEach.call(rail.children, function(el){
-      const ms=getComputedStyle(el);
-      railNeed+=el.offsetHeight+parseFloat(ms.marginTop||0)+parseFloat(ms.marginBottom||0);
-    });
-  }
-  /* на телефоне рельс стоит над разделом, а не сбоку: высоты складываются (иначе разделу доставалось 97 точек из 333) */
-  const stack=!!rail&&rail.offsetWidth>=box.clientWidth-2;
-  const need=Math.max(stack?chrome+body+railNeed:chrome+body, railNeed, 300);
-  const cap=Math.round((window.innerHeight||900)*0.86);
-  const h=Math.min(need, cap);
-  if(!anim||_pm3Calm()) box.style.transition='none';
-  box.style.height=h+'px';
-  if(!anim||_pm3Calm()){ void box.offsetWidth; box.style.transition=''; }
-}
-
 /* ─────────── переход между разделами ─────────── */
 function pm3Go(k, first){
   const secs=_pm3Secs(); if(!secs.length) return;
@@ -24969,7 +24928,6 @@ function pm3Go(k, first){
     view.scrollTop=0;
     [].forEach.call(view.children, function(el,i){ el.style.setProperty('--j', i); });
     pm3Sync();
-    _pm3Fit(!first);
     /* Полосы и счётчики стартуют не в том же кадре, в котором появилась
        разметка: иначе браузер считает ширину сразу конечной и роста не видно. */
     requestAnimationFrame(function(){ requestAnimationFrame(function(){
@@ -25031,7 +24989,7 @@ function myProfileOpen(start){
   pm3Go((start&&typeof start==='string')?start:'ov', true);
   /* Рельс перестраивается на узком экране — подсветка должна переехать вместе
      с ним. Слушатель ставим один раз: без рельса функция сразу выходит. */
-  if(!window._pm3Rz){ window._pm3Rz=1; window.addEventListener('resize', function(){ _pm3Ind(false); _pm3Fit(false); }); }
+  if(!window._pm3Rz){ window._pm3Rz=1; window.addEventListener('resize', function(){ _pm3Ind(false); }); }
 }
 /* Автосохранение личных полей./* Автосохранение личных полей. Триггер profile_self_guard в БД защищает
    от подмены служебных полей — можно доверять клиенту, RLS + trigger.
@@ -88866,7 +88824,7 @@ async function tgxForget(){ if(!TGX.on) return; tgxDlgClose(); tgxKey(''); tgxLS
 async function tgxList(){ const e=document.getElementById('tgx-list'); if(!e||!window.SB) return; let l=null; try{ const {data,error}=await window.SB.from('_tg_logins').select('tg_user_id,tg_name,last_at').order('created_at'); if(!error) l=data||[]; }catch(_){}
   if(!e.isConnected) return; e.innerHTML=!l?'<span>Не удалось загрузить</span>':l.length?l.map(x=>'<div class="tgx-r"><span><b>'+escH(x.tg_name||'Telegram')+'</b><small>последний вход '+escH(new Date(x.last_at).toLocaleDateString('ru',{day:'numeric',month:'long'}))+'</small></span><button type="button" class="pm2-tg-act off" onclick="tgxDrop(\''+_ddJ(String(x.tg_user_id))+'\')">Отключить</button></div>').join('')
     :'<span>На телефоне, где вы один раз вошли по паролю, кабинет в Telegram и так открывается сам. Здесь можно включить вход без пароля и на новых устройствах.</span>';
-  if(TGX.on&&l&&!l.some(x=>String(x.tg_user_id)===TGX.uid)) e.insertAdjacentHTML('beforeend','<button type="button" class="pm2-tg-act" onclick="pd2Close();tgxOffer(true)">Входить без пароля везде</button>'); if(typeof _pm3Fit==='function') _pm3Fit(true); }
+  if(TGX.on&&l&&!l.some(x=>String(x.tg_user_id)===TGX.uid)) e.insertAdjacentHTML('beforeend','<button type="button" class="pm2-tg-act" onclick="pd2Close();tgxOffer(true)">Входить без пароля везде</button>'); }
 async function tgxDrop(id){ const {data,error}=await window.SB.from('_tg_logins').delete().eq('tg_user_id',id).select('tg_user_id'); if(error||!data||!data.length){ toast('Не удалось отключить — попробуйте ещё раз'); return; }
   if(TGX.uid===id) tgxKey(((window.tMe&&window.tMe())||{}).id,false);
   let out=true; try{ out=!(await window.SB.auth.signOut({scope:'others'})).error; }catch(_){ out=false; }   /* потерянный телефон: закрываем и уже открытые кабинеты */
