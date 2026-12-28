@@ -429,7 +429,7 @@ const SETUP = ({ seed }) => {
     const d = String(i + 1).padStart(2, '0') + '.12.2026', src = [R_REEL, R_CAR, R_POST][i % 3];
     const a = csvSplit(V(src, 1000 + i)); a[0] = d; a[2] = 'Сценарий ' + (100 + i); return csvJoin(a);
   })).join('\n');
-  await page.setViewportSize({ width: 1440, height: 400 });
+  await page.setViewportSize({ width: 1440, height: 300 });   /* список публикаций стал компактнее — экран ниже, чтобы доля секции осталась меньше 8% */
   const P = await page.evaluate(async (BIG) => {
     const pl = smmEmptyPayload(); pl.period = 'Декабрь 2026';
     smgParse(BIG, '2026-12-01', '2026-12-31').items.forEach(it => smgPut(pl, it));
