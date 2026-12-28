@@ -44,7 +44,7 @@ globalThis.fetch = async (u, o = {}) => { u = String(u);
   if (u.includes('/functions/v1/tg-pay')) return H.pay(new Request('https://x/tg-pay', { method: 'POST', headers: o.headers, body: o.body }));
   if (u.includes('api.anthropic.com')) { if (W.onVision) await W.onVision(); return J({ content: [{ type: 'text', text: JSON.stringify({ amount: 249014, currency: 'UZS', receipt_no: 'R1', paid_at: null, card_last4: null }) }] }); }
   if (u.includes('/getFile')) return J({ ok: true, result: { file_path: 'x.jpg' } }); if (u.includes('/file/bot')) return new Response(new Uint8Array([1, 2]));
-  if (u.includes('api.telegram.org')) { const b = typeof o.body === 'string' ? JSON.parse(o.body) : {}; if (u.includes('sendMessage')) W.sent.push(b); if (u.includes('editMessageReplyMarkup')) W.edits.push(b); return J({ ok: true, result: {} }); }
+  if (u.includes('api.telegram.org')) { const b = typeof o.body === 'string' ? JSON.parse(o.body) : {}; if (/send(Message|Photo|Document)/.test(u)) W.sent.push({ ...b, text: b.text ?? b.caption }); if (u.includes('editMessageReplyMarkup')) W.edits.push(b); return J({ ok: true, result: {} }); }
   return J({}); };
 const H = {}, ENV = { TELEGRAM_BOT_TOKEN: 'bot', TG_BOT_TOKEN: 'bot', ANTHROPIC_API_KEY: 'ai', TG_WEBHOOK_SECRET: 'hook', SUPABASE_URL: 'https://sb', SUPABASE_SERVICE_ROLE_KEY: 'srk', BANK_HOOK_SECRET: '' };
 const load = async (dir, as) => { const d = path.join(TMP, dir); fs.mkdirSync(d, { recursive: true });

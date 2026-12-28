@@ -22,8 +22,10 @@ import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
 import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, takeBankEvent, agencyIdFrom } from "./pay-once.mjs";
 import { monthsOf, periodText, priceForText, priceOnlyText, parseStartArg, paidUntilFor } from "./money.mjs";
 import { COUNTRIES, countryOf, currencyOf, fmtMoney, approxLocal, tariffPrice, payCard, usdEnabled,
-  payLines, receiptPrompt, amountCheck, receiptAmountText } from "./money.mjs";
-const VISION_MODEL = Deno.env.get("VISION_MODEL") || "claude-sonnet-5";
+  payLines, receiptPrompt, amountCheck } from "./money.mjs";
+// Чек: прочитать, сверить, показать — одинаково с мини-приложением.
+import { mimeOf, shotHash, readShot, weigh, cardOf, buttonsOf, sureButtons, reasonButtons, riskOf, clientText, rejectText, REASONS } from "./receipt.mjs";
+const VISION_MODELS = [Deno.env.get("VISION_MODEL") || "claude-sonnet-5-6", "claude-sonnet-5"];
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -36,7 +38,6 @@ const TG = `https://api.telegram.org/bot${BOT}`;
 let WEBAPP_URL = "https://dtrcab4-neo7779595s-projects.vercel.app"; // fallback; актуальный адрес берём из platform_settings.mini_app_url
 const SUB_DAYS   = 30;                          // длительность подписки
 const ORDER_TTL  = 60;                          // минут на оплату — потом сумма освобождается
-const RECEIPT_MAX_AGE_H = 48;                   // чек старше — подозрителен
 
 // base64 без переполнения: спред всего Uint8Array в String.fromCharCode падает
 // (RangeError) на больших фото. Кодируем чанками по 32 КБ.
@@ -80,7 +81,7 @@ async function forward(update: unknown) {
 //   даже если LEGACY_URL задан. Кабинет генерирует такие коды в agUpgradeFlow/agRenewFlow.
 async function isOurs(u: Record<string, any>): Promise<boolean> {
   const cq = u.callback_query;
-  if (cq) return /^(tariff|per|cc|ok|no|acc|rp):/.test(String(cq.data ?? ""));
+  if (cq) return /^(tariff|per|cc|ok|okk|no|nor|nob|acc|rp):/.test(String(cq.data ?? ""));
 
   const msg = u.message;
   if (!msg) return false;                            // my_chat_member, вступление в группу и т.п.
@@ -135,7 +136,7 @@ const setCommands = () =>
     { command: "status", description: "Статус заказа" },
   ] }).catch(() => {});
 
-const answerCb = (id: string, text = "") => api("answerCallbackQuery", { callback_query_id: id, text });
+const answerCb = (id: string, text = "", show_alert = false) => api("answerCallbackQuery", { callback_query_id: id, text, show_alert });
 
 const money = (n: number) => Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ");
 const HR = "\n──────────────────\n";
@@ -628,11 +629,18 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
 // ═══════════════════════════════════════════════════════════════════════════
 // ЧЕК: Vision распознаёт → три проверки → авто или модерация
 // ═══════════════════════════════════════════════════════════════════════════
-async function onPhoto(chat_id: number, fileId: string) {
+/** Счёт, к которому чек: из диалога, а если диалог сбросился (или отказали и просят другой чек) — последний нерешённый за три дня. */
+async function orderFor(chat_id: number): Promise<Record<string, any> | null> {
   const s = await getSess(chat_id);
-  if (!s.order_id) return void send(chat_id, "<b>Активного заказа нет</b>\n\nОформите заказ — /start.");
+  if (s.order_id) return { id: s.order_id };
+  const { data } = await db.from("orders").select("id,status,confirmed_at").eq("tg_chat_id", chat_id).gte("created_at", new Date(Date.now() - 3 * 86400e3).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return data && !data.confirmed_at && ["pending", "receipt", "rejected"].includes(data.status) ? data : null;
+}
+async function onPhoto(chat_id: number, fileId: string, uid = "", asFile = false) {
+  const s = await orderFor(chat_id);
+  if (!s) return void send(chat_id, "<b>Активного заказа нет</b>\n\nОформите заказ — /start.");
 
-  const { data: order } = await db.from("orders").select("*").eq("id", s.order_id).maybeSingle();
+  const { data: order } = await db.from("orders").select("*").eq("id", s.id).maybeSingle();
   if (!order) return void send(chat_id, "<b>Заказ не найден</b>\n\nНаберите /start, чтобы оформить заново.");
   if (order.status === "provisioned") return void send(chat_id, "<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
   if (new Date(order.expires_at) < new Date() && order.status === "pending") {
@@ -646,53 +654,20 @@ async function onPhoto(chat_id: number, fileId: string) {
   const path = f?.result?.file_path;
   if (!path) return void send(chat_id, "<b>Изображение не читается</b>\n\nПришлите чек ещё раз — фото или файлом.");
   const bin = await fetch(`https://api.telegram.org/file/bot${BOT}/${path}`).then(r => r.arrayBuffer());
-  const b64 = toB64(new Uint8Array(bin));
+  const bytes = new Uint8Array(bin), b64 = toB64(bytes);
 
   // 2. Vision вытаскивает поля чека — в валюте заказа
   const ccy = order.currency === "USD" ? "USD" : "UZS";
-  const vision = await readReceipt(b64, ccy);
-
-  // 3. ПРОВЕРКИ — сумы как раньше (до сума); доллары: в чеке $ — до цента, местная валюта — по курсу ЦБ ±3%
   const S = await settings();
   const fx = ccy === "USD" ? await getFx() : {};
-  const am = amountCheck(order, vision, fx);
-  const wantLast4 = String((payCard(S, ccy) || { card: "" }).card).replace(/\D/g, "").slice(-4);
+  const last4 = String((payCard(S, ccy) || { card: "" }).card).replace(/\D/g, "").slice(-4);
+  const v = await readShot({ key: AI_KEY, models: VISION_MODELS, b64, mime: mimeOf(bytes), prompt: receiptPrompt(ccy),
+    doubt: (x: any) => !amountCheck(order, x, fx).ok || !!(last4 && x.card_last4 && x.card_last4 !== last4) });
 
-  const checks = {
-    amount:  am.ok && am.how === "exact",
-    receipt: !!vision.receipt_no,
-    card:    !wantLast4 || !vision.card_last4 || vision.card_last4 === wantLast4,
-    fresh:   !vision.paid_at || (Date.now() - new Date(vision.paid_at).getTime()) < RECEIPT_MAX_AGE_H * 3600e3,
-    after:   !vision.paid_at || new Date(vision.paid_at) >= new Date(new Date(order.created_at).getTime() - 3600e3),
-  };
-
-  // антидубль: этот чек уже проводили?
-  let dup = false;
-  if (vision.receipt_no) {
-    const { data: seen } = await db.from("payment_receipts")
-      .select("id").eq("receipt_no", vision.receipt_no).maybeSingle();
-    dup = !!seen;
-  }
-
-  const allOk = checks.amount && checks.receipt && checks.card && checks.fresh && checks.after && !dup;
-  const verdict = dup ? "rejected" : allOk ? "auto_ok" : "needs_review";
-
-  await db.from("payment_receipts").insert({
-    order_id: order.id,
-    receipt_no: vision.receipt_no ?? null,
-    amount: vision.amount ?? null,
-    currency: vision.currency ?? null,
-    paid_at: vision.paid_at ?? null,
-    card_last4: vision.card_last4 ?? null,
-    provider: vision.provider ?? null,
-    tg_file_id: fileId,
-    raw: vision, checks: { ...checks, duplicate: dup, amount_how: am.how, amount_usd: am.usd ?? null }, verdict,
-  });
-
-  if (dup) {
-    await send(chat_id, "<b>Чек уже использован</b>\nПлатёж с этим номером чека уже проведён, заказ не изменился.\n\nПришлите другой чек или напишите в поддержку.");
-    return;
-  }
+  // 3. Сверяем и решаем, кому чек: клиенту за чётким снимком, администратору или никому (повтор)
+  const j = await weigh(db, order, v, { fx, last4, hash: await shotHash(bytes), uid, fileId });
+  const [head, body] = clientText(order, j), tell = () => send(chat_id, `<b>${escH(head)}</b>\n${escH(body)}`);
+  if (j.to !== "human") return void await tell();
 
   // пока распознавали чек, заказ могли подтвердить: проведённый обратно «на проверку» не возвращаем
   const got = await receiptOnce(db, order.id);
@@ -702,91 +677,32 @@ async function onPhoto(chat_id: number, fileId: string) {
   //   Поэтому даже при auto_ok мы уведомляем админа: он сверяет с банком.
   //   Если подключён SMS-форвардер (bank-hook) — подтверждение придёт автоматом.
   // SMS банка приходят только по карте в сумах — долларовый платёж всегда подтверждает человек
-  const bankConfirmed = ccy === "UZS" && allOk && got === "ok" ? await takeBankEvent(db, order) : false;   // Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → решает админ.
+  const bankConfirmed = ccy === "UZS" && j.allOk && got === "ok" ? await takeBankEvent(db, order) : false;   // Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → решает админ.
 
-  if (allOk && bankConfirmed) {
+  if (j.allOk && bankConfirmed) {
     await provision(order);                                    // деньги реально пришли — выдаём сразу
     return;
   }
 
-  if (allOk) {
-    await send(chat_id, "<b>Чек принят</b>\nДанные сходятся, сверяем поступление.\n\nДождитесь подтверждения — оно придёт в этот чат.");
-  } else {
-    const bad = Object.entries(checks).filter(([k, v]) => !v && !(k === "amount" && am.ok)).map(([k]) => k).join(", ");
-    await send(chat_id, bad
-      ? `<b>Чек принят, нужна ручная проверка</b>\nНе сошлось: ${bad}\n\nДождитесь ответа — решение придёт в этот чат.`
-      : `<b>Чек принят</b>\nСумма в вашей валюте, сверяем поступление в долларах.\n\nДождитесь подтверждения — оно придёт в этот чат.`);
-  }
-
-  await notifyAdmin(order, vision, checks, S, am, fx);
-}
-
-// Vision: тот же подход, что в smm-extract — Claude читает скрин
-async function readReceipt(b64: string, ccy = "UZS") {
-  const prompt = receiptPrompt(ccy);
-
-  try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": AI_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: VISION_MODEL,
-        max_tokens: 500,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
-            { type: "text", text: prompt },
-          ],
-        }],
-      }),
-    }).then(x => x.json());
-
-    const txt = (r?.content ?? []).filter((c: { type: string }) => c.type === "text")
-      .map((c: { text: string }) => c.text).join("").replace(/```json|```/g, "").trim();
-    return JSON.parse(txt);
-  } catch (_e) {
-    return { amount: null, receipt_no: null, paid_at: null, card_last4: null, provider: null, _error: true };
-  }
+  await tell();
+  await notifyAdmin(order, cardOf(order, v, j, fx), S, fileId, asFile);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// МОДЕРАЦИЯ: админу — чек и две кнопки
+// МОДЕРАЦИЯ: админу — чек с картинкой, вывод первой строкой и две кнопки
 // ═══════════════════════════════════════════════════════════════════════════
-async function notifyAdmin(order: Record<string, unknown>, v: Record<string, unknown>, checks: Record<string, boolean>, S: Record<string, unknown>,
-  am: { ok: boolean; how: string; usd?: number } = { ok: false, how: "none" }, fx: Record<string, number> = {}) {
+async function notifyAdmin(order: Record<string, any>, text: string, S: Record<string, unknown>, fileId: string, asFile = false) {
   const admin = Number(S.pay_admin_chat ?? 0);
   if (!admin) return;
-
-  const mark = (ok: boolean) => (ok ? "✓" : "✗");
-  const isUsd = order.currency === "USD";
-  const want = isUsd
-    ? `<code>${fmtMoney(order.amount, "USD")}</code> ${escH(approxLocal(order.amount, String(order.country || ""), fx))} · ${escH(COUNTRIES[countryOf(String(order.country || "XX"))].name)}`
-    : `<code>${money(Number(order.amount))}</code> сум`;
-  const got = isUsd
-    ? `<code>${escH(receiptAmountText(v))}</code>${am.how === "approx" && am.usd != null ? ` ≈ ${fmtMoney(am.usd, "USD")} по курсу ЦБ` : ""}`
-    : `<code>${v.amount ? money(Number(v.amount)) : "—"}</code> сум`;
-  const amountMark = am.how === "approx" ? (am.ok ? "≈" : "✗") : mark(checks.amount);
-  await send(admin,
-    `<b>Платёж на проверку</b>\n` +
-    `Агентство «${escH(order.ag_name)}» (<code>${escH(order.ag_slug)}</code>) — тариф ${escH(order.tariff_name)}` +
-    (Number(order.months) > 1 ? ` · <b>${Number(order.months)} мес</b>` : "") + HR +
-    `Владелец — ${escH(order.owner_name)}, ${escH(order.owner_phone)}\n` +
-    `Ожидаем — ${want}\n` +
-    `В чеке — ${got}\n` +
-    `Чек № — <code>${escH(v.receipt_no ?? "—")}</code>\n` +
-    `Время — ${escH(v.paid_at ?? "—")}\n` +
-    `Проверки — ${amountMark} сумма, ${mark(checks.receipt)} номер чека, ${mark(checks.card)} карта, ${mark(checks.fresh)} свежесть` + HR +
-    (isUsd ? `Сверьте поступление на Visa в долларах и подтвердите.` : `Сверьте поступление в банке и подтвердите.`),
-    kb([[
-      { text: "Подтвердить", callback_data: `ok:${order.id}` },
-      { text: "Отклонить",   callback_data: `no:${order.id}` },
-    ]]),
-  );
+  const extra = { reply_markup: { inline_keyboard: buttonsOf(order.id) } };
+  const r = await api(asFile ? "sendDocument" : "sendPhoto", { chat_id: admin, [asFile ? "document" : "photo"]: fileId, caption: text, parse_mode: "HTML", ...extra }).catch(() => null);
+  if (!r?.ok) await send(admin, text, extra);                    // картинка не ушла — карточка важнее
+}
+/** Кнопки под карточкой: меняем на месте, а если сообщение уже не правится — присылаем отдельным. */
+async function swapButtons(chat: number, message_id: number | undefined, rows: unknown[], text: string) {
+  const reply_markup = { inline_keyboard: rows };
+  const r = message_id ? await api("editMessageReplyMarkup", { chat_id: chat, message_id, reply_markup }).catch(() => null) : null;
+  if (!r?.ok && !/not modified/i.test(String(r?.description ?? ""))) await send(chat, text, { reply_markup });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -929,8 +845,9 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<Outco
 const NOT_CONFIRMED = "<b>Платёж не подтверждён</b>\nОплата по заказу не найдена, доступ не выдан.\n\nПроверьте сумму, пришлите чек ещё раз или напишите в поддержку.";
 /** Отказ: клиенту пишем, только если отказ действительно состоялся. */
 async function reject(order: Record<string, any>, reason = "manual"): Promise<string> {
-  const st = await rejectOnce(db, order.id, reason);
-  if (st === "ok") await send(Number(order.tg_chat_id), NOT_CONFIRMED);
+  const why = REASONS[reason as keyof typeof REASONS];            // причина с кнопки: в заказ — коротко, клиенту — что исправить
+  const st = await rejectOnce(db, order.id, why ? why.db : reason);
+  if (st === "ok") await send(Number(order.tg_chat_id), rejectText(order, reason) || NOT_CONFIRMED);
   return st;
 }
 
@@ -1168,26 +1085,36 @@ Deno.serve(async (req) => {
         return new Response("ok");
       }
 
-      if (act === "ok" || act === "no") {                         // только админ
+      if (["ok", "okk", "no", "nor", "nob"].includes(act)) {       // только админ
         const S = await settings();
         if (Number(S.pay_admin_chat ?? 0) !== chat) { await answerCb(cq.id, "Нет прав"); return new Response("ok"); }
 
         const { data: order } = await db.from("orders").select("*").eq("id", arg).maybeSingle();
         if (!order) { await answerCb(cq.id, "Заказ не найден"); return new Response("ok"); }
 
-        const out: Outcome = act === "ok" ? await provision(order, "manual") : { state: await reject(order) };
+        const yes = act === "ok" || act === "okk", msgId = cq.message?.message_id;
+        const open = order.status !== "provisioned" && !order.confirmed_at && order.status !== "rejected";   // решённому заказу вопросы не нужны
+        if (act === "nob") { await answerCb(cq.id); if (open) await swapButtons(chat, msgId, buttonsOf(order.id), "Решение по заказу <code>" + escH(order.ag_slug) + "</code>:"); return new Response("ok"); }
+        if (act === "no" && open) { await answerCb(cq.id, "Почему отклоняем? Клиент увидит причину"); await swapButtons(chat, msgId, reasonButtons(order.id), "<b>Почему отклоняем?</b>\n<code>" + escH(order.ag_slug) + "</code>"); return new Response("ok"); }
+        if (act === "ok" && !order.confirmed_at && order.status !== "provisioned") {   // чек не сошёлся — переспрашиваем, чтобы не открыть кабинет случайным нажатием
+          const { data: rows } = await db.from("payment_receipts").select("checks,verdict,created_at").eq("order_id", order.id).neq("verdict", "retry").order("created_at", { ascending: false }).limit(1);
+          const risk = riskOf((rows ?? [])[0]);
+          if (risk) { await answerCb(cq.id, risk.slice(0, 190), true); await swapButtons(chat, msgId, sureButtons(order.id), "<b>" + escH(risk) + "</b>\n<code>" + escH(order.ag_slug) + "</code>"); return new Response("ok"); }
+        }
+        const code = act === "nor" ? String(cq.data ?? "").split(":")[2] ?? "" : "";
+        const out: Outcome = yes ? await provision(order, "manual") : { state: await reject(order, REASONS[code as keyof typeof REASONS] ? code : "manual") };
         const said = STATE_RU[out.state as keyof typeof STATE_RU];
-        await answerCb(cq.id, out.state === "ok" ? (act === "ok" ? "Подтверждено" : "Отклонено") : said ?? "Не получилось");
+        await answerCb(cq.id, out.state === "ok" ? (yes ? "Подтверждено" : "Отклонено") : said ?? "Не получилось");
         // заявка решена — кнопки под ней убираем, чтобы старое сообщение не нажали снова
         if (isFinal(out.state) && cq.message?.message_id) try { await api("editMessageReplyMarkup", { chat_id: chat, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch (_) { /* кнопки — не главное */ }
         if (out.state === "ok") {
-          await send(chat, act === "ok"
+          await send(chat, yes
             ? `<b>Заказ подтверждён</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "подписка продлена" : "кабинет создан, доступы отправлены клиенту"}`
-            : `<b>Заказ отклонён</b>\n<code>${escH(order.ag_slug)}</code>`);
+            : `<b>Заказ отклонён</b>\n<code>${escH(order.ag_slug)}</code>` + (REASONS[code as keyof typeof REASONS] ? `\nПричина: ${REASONS[code as keyof typeof REASONS].db}. Клиент её увидел.` : ""));
         } else if (said) {
           await send(chat, `<b>${escH(said)}</b>\n<code>${escH(order.ag_slug)}</code>`);
         } else {
-          await send(chat, act === "ok"
+          await send(chat, yes
             ? `<b>Выдача не прошла</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "срок не изменён" : "кабинет не выдан"}.\n\nПроверьте и нажмите «Подтвердить» ещё раз: заказ не помечен выполненным.`
             : `<b>Отказ не записан</b>\n<code>${escH(order.ag_slug)}</code>\n\nНажмите ещё раз.`);
         }
@@ -1201,12 +1128,12 @@ Deno.serve(async (req) => {
 
     if (msg.photo?.length) {                                      // скрин чека
       const best = msg.photo[msg.photo.length - 1];               // максимальное разрешение
-      await onPhoto(chat, best.file_id);
+      await onPhoto(chat, best.file_id, String(best.file_unique_id ?? ""));
       return new Response("ok");
     }
 
     if (msg.document && /^image\//i.test(String(msg.document.mime_type ?? ""))) {   // чек, присланный файлом
-      await onPhoto(chat, msg.document.file_id);
+      await onPhoto(chat, msg.document.file_id, String(msg.document.file_unique_id ?? ""), true);
       return new Response("ok");
     }
 
