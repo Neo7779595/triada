@@ -1,0 +1,213 @@
+/* Демо-кабинет: база в памяти вкладки вместо сервера.
+
+   Подключается только на /?demo (ранний скрипт в index.html), до кода кабинета. Подменяет три двери наружу:
+   fetch, WebSocket и хранилища браузера. Запросы к Supabase разбирает сам и отвечает из window.DEMO_DB (demo/data.js);
+   остальные адреса не пускает — их же режет правило connect-src в ранней вставке. Перезагрузка страницы собирает
+   данные заново, поэтому каждый посетитель открывает нетронутый кабинет. */
+(function () {
+  'use strict';
+  if (!window.DEMO) return;
+  const realFetch = window.fetch.bind(window), clone = v => v === undefined ? null : JSON.parse(JSON.stringify(v));
+  const DB = window.DEMO_DB, ME_ID = window.DEMO_ME, AG = window.DEMO_AG;
+  const T = n => DB[n] || (DB[n] = []);
+  const now = () => new Date().toISOString();
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
+  let seq = 1e6;
+
+  /* ── что база заполняет сама ── */
+  const ARR = ['subtasks', 'attachments', 'assignees', 'leads', 'contacts', 'cl_hidden', 'links'], NUMID = /^(project_events|telegram_schedules|telegram_team_groups|stage_templates|fin_snapshots|planner_board_moves|kpi_snapshots)$/;
+  const NOID = /^(content_plans|project_briefs|booking_members|planner_day_items|fin_settings|report_sources|agency_snapshots|platform_snapshots)$/;
+  const FILL = {
+    project_tasks: () => ({ stage_id: null, project_id: null, status: 'wait', assignee_id: null, due_date: null, due_time: null, idx: 0, time_spent: 0, timer_started: null, review_spent: 0, review_started: null, completed_at: null,
+      difficulty: null, priority: null, created_by: ME_ID, review_by: null, review_kind: null, description: null, agency_id: AG, visibility: 'team', direction_id: null, board_column_id: null, board_pos: null, recur: null, timer_by: null, timer_plan_sec: null }),
+    project_stages: () => ({ status: 'wait', due_date: null, due_time: null, note: null, link: null, completed_at: null, assignee_id: null }),
+    projects: () => ({ status: 'active', health: 'good', pct: 0, stages_done: 0, stages_total: 0, mrr: 0, cost: 0, finance: {}, tg_settings: {}, client_views: {}, ui_tabs: null, kanban: null, dossier: {} }),
+    bookings: () => ({ status: 'planned', all_day: false, created_by: ME_ID }), content_shares: () => ({ shared_at: now(), shared_by: ME_ID }), reports: () => ({ published_at: now() }),
+    fin_ops: () => ({ currency: 'UZS', voided_at: null, created_by: ME_ID }), project_events: () => ({ actor_id: ME_ID }), time_logs: () => ({ logged_at: now() })
+  };
+  function fill(t, r) {
+    const o = Object.assign({}, (FILL[t] || (() => ({})))(), r), c = now();
+    if (o.id == null && !NOID.test(t)) o.id = NUMID.test(t) ? ++seq : uuid();
+    if (o.created_at == null) o.created_at = c;
+    if (o.updated_at == null) o.updated_at = c;
+    if (o.agency_id == null) o.agency_id = AG;
+    if (t === 'project_tasks' || t === 'project_stages' || t === 'projects') ARR.forEach(k => { if (o[k] == null && (t === 'projects' ? /leads|contacts|cl_hidden/ : /subtasks|attachments|assignees/).test(k)) o[k] = []; });
+    return o;
+  }
+  /* прогресс проекта база считает по этапам */
+  function after(t, rows, was) {
+    if (t === 'project_tasks') rows.forEach((r, i) => { const o = was && was[i];
+      /* колонка доски и статус ходят вместе, как в базе */
+      const cs = T('planner_board_columns'), c = cs.find(x => x.id === r.board_column_id), moved = !o || o.board_column_id !== r.board_column_id;
+      if (c && moved && o && o.status === r.status) r.status = c.status; else if (!c || c.status !== r.status) { const f = cs.slice().sort((x, y) => x.idx - y.idx).find(x => x.status === r.status); if (f) r.board_column_id = f.id; }
+      if (!o || o.status === r.status) return;
+      r.completed_at = r.status === 'done' ? (r.completed_at || now()) : null;
+      T('task_history').push({ id: uuid(), task_id: r.id, project_id: r.project_id, task_title: r.title, old_status: o.status, new_status: r.status, changed_by: ME_ID, created_at: now() });
+      if (r.project_id) T('project_events').push({ id: ++seq, project_id: r.project_id, actor_id: ME_ID, entity: 'task', entity_id: r.id, action: 'status', title: r.title, details: { from: o.status, to: r.status }, created_at: now() }); });
+    if (t === 'project_stages') { rows.forEach((r, i) => { const o = was && was[i]; if (o && o.status !== r.status) { r.completed_at = r.status === 'done' ? now() : null;
+        T('stage_history').push({ id: uuid(), stage_id: r.id, project_id: r.project_id, stage_name: r.name, old_status: o.status, new_status: r.status, changed_by: ME_ID, created_at: now() }); } });
+      new Set(rows.map(r => r.project_id)).forEach(pid => { const s = T('project_stages').filter(x => x.project_id === pid), p = T('projects').find(x => x.id === pid); if (!p) return;
+        p.stages_total = s.length; p.stages_done = s.filter(x => x.status === 'done').length; p.pct = s.length ? Math.round(p.stages_done / s.length * 100) : 0; }); }
+  }
+
+  /* ── разбор выборки: select=*,projects!inner(name),project:projects(name) ── */
+  function split(s) { const out = []; let d = 0, q = false, cur = ''; for (const c of s) { if (c === '"') q = !q; if (!q && c === '(') d++; if (!q && c === ')') d--; if (c === ',' && !d && !q) { out.push(cur); cur = ''; } else cur += c; } if (cur) out.push(cur); return out; }
+  function parseSel(s) { return split((s || '*').replace(/\s+/g, '')).map(x => { const m = /^(?:([\w]+):)?([\w]+)((?:!\w+)*)\((.*)\)$/.exec(x); if (m) return { emb: m[2], as: m[1] || m[2], inner: /!inner/.test(m[3]), sel: parseSel(m[4]) };
+    const c = /^(?:(\w+):)?([\w>\-]+)/.exec(x) || []; return x === '*' ? { all: 1 } : { col: c[2] || x, as: c[1] || (c[2] || x).split(/->>?/).pop() }; }); }
+  const REL = { projects: 'project_id', profiles: 'member_id', kpi_periods: 'period_id' }, KID = { team_members: 'team_id', project_stages: 'project_id', project_tasks: 'project_id', booking_members: 'booking_id' };
+  function get(r, col) { if (col.indexOf('->') < 0) return r[col]; const p = col.split(/->>?/); let v = r; for (const k of p) v = v == null ? undefined : v[k]; return v; }
+  function related(t, r, e) { if (KID[e.emb] && !(REL[e.emb] in r)) return T(e.emb).filter(x => x[KID[e.emb]] === r.id); const k = REL[e.emb]; return T(e.emb).find(x => x.id === r[k]) || null; }
+  function shape(t, r, sel) { const o = {}; for (const e of sel) { if (e.all) Object.assign(o, r); else if (e.emb) { const v = related(t, r, e); o[e.as] = Array.isArray(v) ? v.map(x => shape(e.emb, x, e.sel)) : v && shape(e.emb, v, e.sel); } else o[e.as] = get(r, e.col) === undefined ? null : get(r, e.col); } return o; }
+
+  /* ── условия ── */
+  const unq = v => v.replace(/^"(.*)"$/s, '$1').replace(/\\"/g, '"');
+  const same = (a, b) => a == null ? false : typeof a === 'object' ? JSON.stringify(a) === b : String(a) === b;
+  function cmp(a, b) { if (a == null) return NaN; if (typeof a === 'number') return a - Number(b); const da = /^\d{4}-\d\d-\d\d/.test(a) && /^\d{4}-\d\d-\d\d/.test(b);
+    if (da && (a.length > 10 || b.length > 10)) return Date.parse(a.length > 10 ? a : a + 'T00:00:00Z') - Date.parse(b.length > 10 ? b.replace(' ', '+') : b + 'T00:00:00Z'); return a < b ? -1 : a > b ? 1 : 0; }
+  function has(a, b) { if (Array.isArray(b)) return Array.isArray(a) && b.every(x => a.some(y => has(y, x))); if (b && typeof b === 'object') return !!a && typeof a === 'object' && Object.keys(b).every(k => has(a[k], b[k])); return a === b; }
+  function test(v, expr) {
+    if (expr.startsWith('not.')) return !test(v, expr.slice(4));
+    const i = expr.indexOf('.'), op = expr.slice(0, i), a = expr.slice(i + 1);
+    switch (op) {
+      case 'eq': return same(v, unq(a)); case 'neq': return v != null && !same(v, unq(a));
+      case 'gt': return cmp(v, a) > 0; case 'gte': return cmp(v, a) >= 0; case 'lt': return cmp(v, a) < 0; case 'lte': return cmp(v, a) <= 0;
+      case 'is': return a === 'null' ? v == null : a === 'true' ? v === true : a === 'false' ? v === false : v == null;
+      case 'in': return split(a.slice(1, -1)).some(x => same(v, unq(x)));
+      case 'like': case 'ilike': return new RegExp('^' + a.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '.*') + '$', op === 'ilike' ? 'i' : '').test(v || '');
+      case 'cs': { let b; try { b = JSON.parse(a); } catch (_) { b = split(a.slice(1, -1)).map(unq); } return has(v, b); }
+      case 'ov': return split(a.slice(1, -1)).some(x => (v || []).map(String).includes(unq(x)));
+    }
+    console.warn('[демо] неизвестное условие', expr); return true;
+  }
+  function logic(r, s, any) { const xs = split(s.slice(1, -1)); return xs[any ? 'some' : 'every'](x => { const m = /^(not\.)?(and|or)(\(.*\))$/.exec(x); if (m) { const v = logic(r, m[3], m[2] === 'or'); return m[1] ? !v : v; } const i = x.indexOf('.'); return test(get(r, x.slice(0, i)), x.slice(i + 1)); }); }
+  const SKIP = /^(select|order|limit|offset|on_conflict|columns)$/;
+  function where(t, q, sel) {
+    let rows = T(t);
+    for (const [k, v] of q) { if (SKIP.test(k)) continue;
+      if (k === 'or' || k === 'and') { rows = rows.filter(r => logic(r, v, k === 'or')); continue; }
+      const m = /^(\w+)\.(\w+)$/.exec(k); const e = m && (sel || []).find(x => x.emb && (x.as === m[1] || x.emb === m[1]));
+      if (e) { rows = rows.filter(r => { const x = related(t, r, e); return !e.inner || (x && test(get(x, m[2]), v)); }); continue; }
+      rows = rows.filter(r => test(get(r, k), v)); }
+    (sel || []).forEach(e => { if (e.inner) rows = rows.filter(r => related(t, r, e)); });
+    return rows;
+  }
+  function order(rows, s) { if (!s) return rows; const ks = s.split(',').map(x => x.split('.')); return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => { for (const [c, d, n] of ks) { const x = get(a, c), y = get(b, c), desc = d === 'desc'; if (x == null && y == null) continue;
+      const nf = n ? n === 'nullsfirst' : desc; if (x == null) return nf ? -1 : 1; if (y == null) return nf ? 1 : -1; const z = typeof x === 'number' && typeof y === 'number' ? x - y : String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0; if (z) return desc ? -z : z; } return i - j; }).map(x => x[0]); }
+
+  const J = (b, s, h) => new Response(s === 204 ? null : JSON.stringify(b), { status: s || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, h) });
+  /* представления */
+  function view(t) { if (t === 'client_projects') DB.client_projects = T('projects').map(p => p); }
+
+  function rest(t, m, q, h, body) {
+    view(t);
+    const sel = parseSel(q.get('select')), prefer = h.get('prefer') || '', one = /pgrst\.object/.test(h.get('accept') || '');
+    const give = (rows, status, extra) => { const out = rows.map(r => clone(shape(t, r, sel)));
+      if (one) return out.length === 1 ? J(out[0], status, extra) : J({ code: 'PGRST116', details: 'The result contains ' + out.length + ' rows', hint: null, message: 'JSON object requested, multiple (or no) rows returned' }, 406); return J(out, status, extra); };
+    if (m === 'GET' || m === 'HEAD') {
+      let rows = order(where(t, q, sel), q.get('order')); const n = rows.length, rg = /^(\d+)-(\d+)?$/.exec(h.get('range') || ''); let off = +(q.get('offset') || 0), lim = q.get('limit');
+      if (rg) { off = +rg[1]; if (rg[2]) lim = rg[2] - off + 1; }
+      rows = rows.slice(off, lim == null ? undefined : off + +lim); const cr = { 'Content-Range': (rows.length ? off + '-' + (off + rows.length - 1) : '*') + '/' + (/count=/.test(prefer) ? n : '*') };
+      return m === 'HEAD' ? new Response(null, { status: 200, headers: cr }) : give(rows, 200, cr);
+    }
+    const back = /return=representation/.test(prefer);
+    if (m === 'POST') {
+      const list = Array.isArray(body) ? body : [body], up = /resolution=(merge|ignore)-duplicates/.exec(prefer), keys = (q.get('on_conflict') || 'id').split(','), out = [], was = [];
+      for (const r of list) { const old = up && T(t).find(x => keys.every(k => r[k] !== undefined && String(x[k]) === String(r[k])));
+        if (old) { if (up[1] === 'ignore') continue; was.push(clone(old)); Object.assign(old, clone(r)); if ('updated_at' in old && !r.updated_at) old.updated_at = now(); out.push(old); }
+        else { const n = fill(t, clone(r)); T(t).push(n); was.push(null); out.push(n); } }
+      after(t, out, was); live(t, out.map((r, i) => ({ type: was[i] ? 'UPDATE' : 'INSERT', r, o: was[i] })));
+      return back ? give(out, 201) : J(null, 201);
+    }
+    const rows = where(t, q, sel).slice();
+    if (m === 'PATCH') { const was = rows.map(clone); rows.forEach(r => { Object.assign(r, clone(body)); if ('updated_at' in r && !body.updated_at) r.updated_at = now(); }); after(t, rows, was); live(t, rows.map((r, i) => ({ type: 'UPDATE', r, o: was[i] }))); return back ? give(rows, 200) : J(null, 204); }
+    if (m === 'DELETE') { DB[t] = T(t).filter(r => !rows.includes(r)); after(t, rows); cascade(t, rows); live(t, rows.map(o => ({ type: 'DELETE', r: {}, o }))); return back ? give(rows, 200) : J(null, 204); }
+    return J({ message: 'method' }, 405);
+  }
+  function cascade(t, rows) { const ids = new Set(rows.map(r => r.id)), kill = (n, k) => { if (DB[n]) DB[n] = DB[n].filter(r => !ids.has(r[k])); };
+    if (t === 'projects') Object.keys(DB).forEach(n => n !== 'projects' && n !== 'fin_ops' && DB[n][0] && 'project_id' in DB[n][0] && kill(n, 'project_id')); if (t === 'project_stages') T('project_tasks').forEach(r => { if (ids.has(r.stage_id)) r.stage_id = null; }); if (t === 'bookings') kill('booking_members', 'booking_id'); if (t === 'project_tasks') kill('planner_day_items', 'task_id'); }
+
+  /* ── функции базы ── */
+  const task = id => T('project_tasks').find(x => x.id === id), board = () => T('planner_board_columns').slice().sort((a, b) => a.idx - b.idx);
+  const patch = (t, p) => { const was = clone(t); Object.assign(t, clone(p)); after('project_tasks', [t], [was]); live('project_tasks', [{ type: 'UPDATE', r: t, o: was }]); return t; };
+  const RPC = {
+    touch_last_seen: () => null, my_agency_active_projects: () => T('projects').filter(p => !/^(done|archived|closed)$/.test(p.status)).length, login_links: () => ({ demo_enabled: true }),
+    agency_team_code: () => 'DEMO', billing_fx: () => null, billing_options: () => null, billing_set_country: () => null, bot_fin_trust_state: () => null, bot_fin_trust_code: () => null, bot_fin_trust_off: () => null, fin_env_owner_share: () => null,
+    planner_tg_state: () => ({ on: false, linked: false }), planner_tg_set: () => ({ on: false, linked: false }), planner_board_ensure: () => board(), prs_set_view: a => { const p = T('projects').find(x => x.id === a.pid); if (p) (p.client_views = p.client_views || {})[a.key] = a.val; return p ? p.client_views : null; },
+    create_project_task: a => { const r = fill('project_tasks', clone(a.payload || {})); T('project_tasks').push(r); if (r.project_id) T('project_events').push({ id: ++seq, project_id: r.project_id, actor_id: ME_ID, entity: 'task', entity_id: r.id, action: 'created', title: r.title, details: {}, created_at: now() }); live('project_tasks', [{ type: 'INSERT', r, o: {} }]); return r; },
+    update_project_task: a => { const t = task(a.task_id); return t ? patch(t, a.patch || {}) : null; },
+    delete_project_task: a => { const t = task(a.task_id); if (t) { DB.project_tasks = T('project_tasks').filter(x => x !== t); live('project_tasks', [{ type: 'DELETE', r: {}, o: t }]); } return !!t; },
+    review_decide: a => { const t = task(a.p_task); if (!t) return null; patch(t, a.p_verdict === 'approve' || a.p_verdict === 'approved' || a.p_verdict === 'done' ? { status: 'done', review_by: null } : { status: 'active', review_by: null }); return { state: 'ok', ok: true, task: t }; },
+    planner_task_place: a => { const t = task(a.p_task), c = board().find(x => x.id === a.p_column); if (!t || !c) return null; return patch(t, { board_column_id: c.id, board_pos: a.p_pos, status: c.status }); },
+    planner_review_drop: a => RPC.planner_task_place(a),
+    reorder_project_stages: a => { (a.p_ids || []).forEach((id, i) => { const s = T('project_stages').find(x => x.id === id); if (s) s.idx = i; }); return null; },
+    client_stage_progress: a => T('project_stages').filter(s => s.project_id === a.p_project).map(s => { const x = T('project_tasks').filter(t => t.stage_id === s.id); return { stage_id: s.id, total: x.length, done: x.filter(t => t.status === 'done').length }; }),
+    project_feed: a => feed(a).slice(a.p_offset || 0, (a.p_offset || 0) + (a.p_limit || 40)), project_feed_count: a => feed(a).length,
+    can_edit: () => true, can_view: () => true, kitten_home: () => null, kitten_briefs_home: () => null
+  };
+  function feed(a) { return T('project_events').filter(e => e.project_id === a.p_project && (!a.p_entity || e.entity === a.p_entity) && (!a.p_actor || e.actor_id === a.p_actor) && (!a.p_from || e.created_at >= a.p_from) && (!a.p_to || e.created_at < a.p_to)).sort((x, y) => x.created_at < y.created_at ? 1 : -1)
+    .map(e => { const p = T('profiles').find(x => x.id === e.actor_id) || {}; return Object.assign({ actor_name: p.full_name, actor_avatar: p.avatar_url, actor_color: p.color, actor_role: p.role }, e); }); }
+
+  /* ── вход: один вымышленный владелец ── */
+  const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), exp = Math.floor(Date.now() / 1000) + 864000;
+  const user = { id: ME_ID, aud: 'authenticated', role: 'authenticated', email: 'demo@example.com', app_metadata: {}, user_metadata: {}, created_at: now() };
+  const session = { access_token: b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: ME_ID, role: 'authenticated', exp, aud: 'authenticated', session_id: uuid() }) + '.demo', refresh_token: 'demo', token_type: 'bearer', expires_in: 864000, expires_at: exp, user };
+  function auth(p) { if (/^\/(token|verify)/.test(p)) return J(session); if (/^\/user/.test(p)) return J(user); return J({}); }
+
+  /* ── файлы: загруженное живёт в памяти вкладки ── */
+  const FILES = new Map(Object.entries(window.DEMO_FILES || {}));
+  async function storage(p, m, req) { let x;
+    if ((x = /^\/object\/(?:upload\/)?(?!sign|list|public|info|authenticated)([^/]+)\/(.+)$/.exec(p)) && (m === 'POST' || m === 'PUT')) { let f = null; const b = await req.clone().blob().catch(() => null); try { const fd = await req.formData(); for (const v of fd.values()) if (v instanceof Blob) f = v; } catch (_) { f = b; }
+      if (f) FILES.set(x[1] + '/' + decodeURIComponent(x[2]), URL.createObjectURL(f)); return J({ Key: x[1] + '/' + x[2], Id: uuid(), path: decodeURIComponent(x[2]) }); }
+    if ((x = /^\/object\/list\//.exec(p))) return J([]);
+    if (m === 'DELETE') return J([]);
+    return J({ statusCode: '404', error: 'not_found', message: 'В демо этого файла нет' }, 404); }
+  const fileUrl = (b, p) => FILES.get(b + '/' + p);
+
+  const BASE = 'https://frotqycnpnrsgncdylbq.supabase.co', OFF = 'Это демо-кабинет: наружу ничего не отправляется';
+  window.fetch = async function (input, init) {
+    const req = input instanceof Request ? input : null, url = new URL(req ? req.url : String(input), location.href);
+    if (url.origin === location.origin || /^(blob|data):$/.test(url.protocol)) return realFetch(input, init);
+    if (url.origin !== BASE) throw new TypeError(OFF);
+    const r = new Request(req || url.href, init), m = r.method, p = url.pathname;
+    let x;
+    if ((x = /^\/rest\/v1\/rpc\/(\w+)/.exec(p))) { const a = m === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(await r.text() || '{}'); if (!RPC[x[1]]) { console.warn('[демо] нет функции', x[1]); return J(null); }
+      const v = clone(RPC[x[1]](a)); return /pgrst\.object/.test(r.headers.get('accept') || '') && Array.isArray(v) ? J(v[0] || null) : J(v); }
+    if ((x = /^\/rest\/v1\/(\w+)/.exec(p))) { const txt = m === 'GET' || m === 'HEAD' || m === 'DELETE' ? '' : await r.text(); try { return rest(x[1], m, url.searchParams, r.headers, txt ? JSON.parse(txt) : null); } catch (e) { console.error('[демо]', m, x[1], e); return J({ message: String(e) }, 500); } }
+    if (p.startsWith('/auth/v1')) return auth(p.slice(8), m);
+    if (p.startsWith('/storage/v1')) return storage(p.slice(11), m, r);
+    if (p.startsWith('/functions/v1/tg-')) return J({ ok: true, demo: true });                                  /* «отправлено» — но в никуда */
+    if (p === '/functions/v1/miro-board') { const a = Object.assign(Object.fromEntries(url.searchParams), JSON.parse(await r.text().catch(() => '') || '{}')), pr = T('projects').find(x => x.id === a.project); if (a.action === 'team') return J({ ok: true, team: 12, granted: 0 });
+      if (a.action === 'ensure' && pr) { const b = fill('miro_boards', { project_id: pr.id, board_id: 'new-' + ++seq, name: pr.name + ' · доска', client_visible: false, view_link: '' }); T('miro_boards').push(b); return J({ ok: true, created: true, board: b }); } }
+    if (p === '/functions/v1/google-sheets' && url.searchParams.get('action') === 'push') { const b = (JSON.parse(await r.text() || '{}').book || {}); return J({ ok: true, spreadsheet_id: 'demo-' + (b.id || ++seq), url: '', name: b.name || '', tabs: [] }); }
+    if (p === '/functions/v1/google-sheets') return url.searchParams.get('action') === 'pull' ? J({ ok: false, message: 'В демо таблица и кабинет и так показывают одно и то же' }) : J({ ok: true, team: 12, granted: 0 });
+    if (p.startsWith('/functions/v1')) return J({ ok: false, error: OFF, message: OFF }, 200);
+    return J({ message: OFF }, 404);
+  };
+  if (navigator.sendBeacon) navigator.sendBeacon = () => true;
+
+  /* ── живые обновления: свои правки приходят тем же путём, что и в настоящем кабинете ── */
+  const SOCK = new Set();
+  function live(t, ev) { SOCK.forEach(s => s._emit(t, ev)); }
+  window.WebSocket = class extends EventTarget {
+    constructor(u) { super(); this.url = u; this.readyState = 0; this.binaryType = 'blob'; this.bufferedAmount = 0; this._subs = []; SOCK.add(this); setTimeout(() => { this.readyState = 1; this._fire('open', {}); }, 0); }
+    _fire(n, d) { const e = n === 'message' ? new MessageEvent('message', d) : new Event(n); if (this['on' + n]) this['on' + n](e); this.dispatchEvent(e); }
+    _msg(topic, event, payload, ref, jref) { const o = this._arr ? [jref || null, ref || null, topic, event, payload] : { topic, event, payload, ref, join_ref: jref }; if (this.readyState === 1) this._fire('message', { data: JSON.stringify(o) }); }
+    send(raw) { let m; try { m = JSON.parse(raw); } catch (_) { return; } if (Array.isArray(m)) { this._arr = true; m = { join_ref: m[0], ref: m[1], topic: m[2], event: m[3], payload: m[4] }; }
+      let res = {}; if (m.event === 'phx_join') { const pc = ((m.payload || {}).config || {}).postgres_changes || []; const list = pc.map(x => Object.assign({ id: ++seq }, x)); this._subs = this._subs.filter(s => s.topic !== m.topic).concat({ topic: m.topic, list, ref: m.join_ref }); res = { postgres_changes: list }; }
+      if (m.event === 'phx_leave') this._subs = this._subs.filter(s => s.topic !== m.topic);
+      setTimeout(() => this._msg(m.topic, 'phx_reply', { status: 'ok', response: res }, m.ref, m.join_ref), 0); }
+    _emit(t, ev) { this._subs.forEach(s => ev.forEach(e => { const ids = s.list.filter(x => (x.table === t || x.table === '*') && (x.event === '*' || x.event === e.type)).map(x => x.id); if (!ids.length) return;
+      setTimeout(() => this._msg(s.topic, 'postgres_changes', { ids, data: { schema: 'public', table: t, commit_timestamp: now(), type: e.type, columns: [], record: clone(e.r), old_record: clone(e.o || {}), errors: null } }, null, s.ref), 30); })); }
+    close() { this.readyState = 3; SOCK.delete(this); this._fire('close', {}); }
+  };
+  Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+
+  /* человек должен видеть, что это демо, и знать, что бояться нечего */
+  document.addEventListener('DOMContentLoaded', () => { const l = document.querySelector('#app-ag .rl'); if (l) l.textContent = 'Демо-кабинет'; const t = setInterval(() => { const a = document.getElementById('app-ag'); if (!a || !a.classList.contains('on') || typeof window.toast !== 'function') return; clearInterval(t); setTimeout(() => window.toast('Это демо: меняйте что угодно, при новом входе всё вернётся'), 900); }, 200); });
+
+  localStorage.setItem('sb-frotqycnpnrsgncdylbq-auth-token', JSON.stringify(session));
+  /* загруженные картинки показываем из памяти: адреса хранилища в демо никуда не ведут */
+  let sb; Object.defineProperty(window, 'SB', { configurable: true, get: () => sb, set: v => { sb = v; if (!v) return; const from = v.storage.from.bind(v.storage);
+    v.storage.from = b => { const s = from(b), pu = s.getPublicUrl.bind(s); s.getPublicUrl = (p, o) => { const f = fileUrl(b, p); return f ? { data: { publicUrl: f } } : pu(p, o); }; s.createSignedUrl = async p => { const f = fileUrl(b, p); return f ? { data: { signedUrl: f }, error: null } : { data: null, error: { message: 'В демо этого файла нет' } }; }; return s; };
+    v.auth.signOut = async () => { location.href = '/'; return { error: null }; }; } });
+})();

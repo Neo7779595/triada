@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Доска · демо</title>
+<!-- Доска демо-кабинета вместо Miro: своя, без сервера. Живёт в рамке вкладки «Стратегии», правки — до обновления страницы. -->
+<style>
+@font-face{font-family:"Onest";src:local("Onest")}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#F1F2F0;color:#1B211F;font:16px/1.35 Onest,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#v{position:absolute;inset:0;cursor:grab;touch-action:none;background-image:radial-gradient(#CDD1CE 1.1px,transparent 1.2px)}
+#v.pan{cursor:grabbing}
+#w{position:absolute;left:0;top:0;transform-origin:0 0}
+#w svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.fr{position:absolute;background:#fff;border:1px solid #D9DDDA;border-radius:6px}
+.fr>b{position:absolute;left:0;top:-46px;font-size:26px;font-weight:600;color:#5C6662;white-space:nowrap}
+.it{position:absolute;cursor:default;user-select:none;-webkit-user-select:none;white-space:pre-line}
+.it.on{outline:3px solid #3B6EF5;outline-offset:4px}
+.it[contenteditable=true]{cursor:text;user-select:text;-webkit-user-select:text}
+.st{padding:14px;font-size:24px;line-height:1.2;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 10px 18px -10px rgba(30,30,20,.45);border-radius:2px}
+.h{font-weight:750;letter-spacing:-.02em;line-height:1.08}
+.card{border-radius:14px;background:#F6F7F5;padding:26px}
+.pill{border-radius:99px;display:flex;align-items:center;justify-content:center;font-weight:650}
+.ui{position:absolute;background:#fff;border-radius:12px;box-shadow:0 6px 22px -8px rgba(20,30,25,.35),0 0 0 1px rgba(20,30,25,.06);display:flex;gap:2px;padding:5px}
+.ui button{border:0;background:none;color:#26302C;font:600 14px/1 inherit;font-family:inherit;min-width:40px;height:40px;border-radius:8px;cursor:pointer;display:grid;place-items:center;padding:0 9px}
+.ui button:hover{background:#EEF1EF}.ui button:focus-visible{outline:2px solid #3B6EF5}.ui button.on{background:#E3EAFE;color:#2450C8}
+.ui svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tl{left:14px;top:50%;transform:translateY(-50%);flex-direction:column}
+#sw{left:72px;top:50%;transform:translateY(-50%);display:none;flex-wrap:wrap;width:104px}#sw.on{display:flex}#sw button{min-width:44px;height:44px;padding:0}#sw i{width:28px;height:28px;border-radius:3px;box-shadow:0 3px 5px -2px rgba(0,0,0,.3)}
+#fl{left:14px;top:14px;max-width:calc(100% - 28px);overflow-x:auto;scrollbar-width:none}#fl button{white-space:nowrap;font-weight:550;flex:none}
+#z{right:14px;bottom:14px;align-items:center}#zv{min-width:58px;font-variant-numeric:tabular-nums}
+.cur{position:absolute;left:0;top:0;pointer-events:none;transition:transform 2.6s cubic-bezier(.4,.1,.2,1);z-index:9}
+.cur svg{position:static;width:22px;height:22px;display:block}.cur span{display:inline-block;margin:-2px 0 0 15px;padding:4px 9px;border-radius:3px 9px 9px 9px;color:#fff;font:600 13px/1.2 inherit;font-family:inherit}
+.clean .ui,.clean .cur{display:none}
+@media (max-width:640px){#tl{top:auto;bottom:14px;transform:none;flex-direction:row}#sw{left:14px;top:auto;bottom:72px;transform:none}#fl{padding:4px}#fl button,#tl button,#z button{min-height:44px;min-width:44px}#z{bottom:78px}#sw{bottom:78px}}
+@media (prefers-reduced-motion:reduce){.cur{transition:none}}
+</style>
+<script>
+/* Открыли отдельной вкладкой, без кабинета вокруг, — портреты и знаки берём сами. */
+if(!(window.parent!==window&&window.parent.DEMO_DB)){ window.DEMO=1; document.write('<script src="data.js"><\/script>'); }
+</script>
+</head>
+<body>
+<div id="v"><div id="w"></div></div>
+<div class="ui" id="fl" role="toolbar" aria-label="Блоки стратегии"></div>
+<div class="ui" id="tl" role="toolbar" aria-label="Инструменты">
+  <button id="t-st" title="Добавить стикер" aria-label="Добавить стикер"><svg viewBox="0 0 24 24"><path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/></svg></button>
+  <button id="t-tx" title="Добавить текст" aria-label="Добавить текст"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+  <button id="t-cp" title="Дублировать выбранное" aria-label="Дублировать выбранное"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+  <button id="t-rm" title="Удалить выбранное · Delete" aria-label="Удалить выбранное"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+  <button id="t-un" title="Отменить · Ctrl+Z" aria-label="Отменить"><svg viewBox="0 0 24 24"><path d="M8 7 4 11l4 4"/><path d="M4 11h10a6 6 0 0 1 0 12h-3" transform="translate(0 -3)"/></svg></button>
+</div>
+<div class="ui" id="sw"></div>
+<div class="ui" id="z"><button id="z-" title="Отдалить" aria-label="Отдалить">−</button><button id="zv" title="Показать всю доску">100%</button><button id="z+" title="Приблизить" aria-label="Приблизить">+</button></div>
+<script src="board.js"></script>
+</body>
+</html>

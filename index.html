@@ -6,6 +6,25 @@
 <meta name="theme-color" content="#0A0B0D">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
+/* ═══ Демо-кабинет · /?demo ═══
+   Тот же кабинет, но без сервера: данные вымышленные и лежат в памяти вкладки (demo/data.js), на запросы отвечает
+   demo/server.js. Стоит раньше всего остального, чтобы ничего настоящего не прочитать и не записать: хранилища браузера —
+   временные (от человека берём только тему и язык), связь со вкладками, где открыт настоящий кабинет, отключена,
+   а правило ниже не выпускает наружу ни одного запроса. Обновил страницу — всё снова на своих местах. */
+(function(){
+  if(!/[?&]demo(?:[=&]|$)/.test(location.search)) return;
+  window.DEMO=1;
+  function mem(seed){ var m=new Map(Object.entries(seed)); return new Proxy({ getItem:function(k){k=String(k);return m.has(k)?m.get(k):null;}, setItem:function(k,v){m.set(String(k),String(v));}, removeItem:function(k){m.delete(String(k));}, clear:function(){m.clear();}, key:function(i){return Array.from(m.keys())[i]||null;} },
+    { get:function(t,k){ return k==='length'?m.size:k in t?t[k]:(m.has(k)?m.get(k):undefined); }, set:function(t,k,v){ m.set(String(k),String(v)); return true; }, deleteProperty:function(t,k){ m.delete(k); return true; }, ownKeys:function(){ return Array.from(m.keys()); }, has:function(t,k){ return k in t||m.has(k); }, getOwnPropertyDescriptor:function(t,k){ return m.has(k)?{value:m.get(k),enumerable:true,configurable:true,writable:true}:undefined; } }); }
+  var keep={}; ['dt-theme','triada-ag-lang'].forEach(function(k){ try{ var v=localStorage.getItem(k); if(v) keep[k]=v; }catch(_e){} });
+  Object.defineProperty(window,'localStorage',{configurable:true,value:mem(keep)}); Object.defineProperty(window,'sessionStorage',{configurable:true,value:mem({})});
+  window.BroadcastChannel=undefined; window.addEventListener('storage',function(e){ e.stopImmediatePropagation(); },true);
+  var c=document.createElement('meta'); c.httpEquiv='Content-Security-Policy'; c.content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:"; document.head.appendChild(c);
+  document.title='Демо-кабинет · DETROYD SMART';
+  document.write('<script src="demo/data.js"><\/script><script src="demo/server.js"><\/script>');
+})();
+</script>
+<script>
 /* ═══ Тема оформления · до первой отрисовки ═══
    Тема ставится атрибутом на <html> раньше любого стиля: иначе страница на
    миг рисуется тёмной и «мигает» в светлую. Выбор хранится на устройстве
@@ -20564,7 +20583,7 @@ void 0;
       <span>Открыть агентство</span>
     </button>
     <div class="lg-links" id="lg-links">
-      <button class="lg-link lg-link-demo gx" id="lg-demo-btn" type="button" onclick="lgDemo(this)" title="Посмотреть экраны платформы">
+      <button class="lg-link lg-link-demo gx" id="lg-demo-btn" type="button" onclick="lgDemo(this)" title="Открыть демо-кабинет без регистрации">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2.2" y="3.4" width="19.6" height="13.2" rx="2.4"/><path d="M2.2 13.2h19.6"/>
           <path d="M8.6 21h6.8M12 16.6V21"/>
@@ -21827,7 +21846,7 @@ function renderSettings(){
     <button class="btn-add" onclick="saveSettings()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Сохранить</button></div>
   <div class="row2" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));margin-top:4px;align-items:start">
     <div class="card"><div class="card-h"><div class="t">Страница входа</div><div class="c">видны всем, кто открыл detroyd.com</div></div><div class="card-body">
-      <div class="set-row"><div class="si"><div class="t">Кнопка «Демо»</div><div class="d">Открывает страницу с экранами платформы</div></div>${sw('set-logindemo',S.login_demo_enabled!==false)}</div>
+      <div class="set-row"><div class="si"><div class="t">Кнопка «Демо»</div><div class="d">Открывает демо-кабинет с вымышленным агентством</div></div>${sw('set-logindemo',S.login_demo_enabled!==false)}</div>
       <div class="set-row"><div class="si"><div class="t">Кнопка «О нас» · ссылка</div><div class="d">Сайт, презентация, канал. Пусто — кнопка скрыта</div></div><input class="set-inp" id="set-abouturl" style="width:260px;max-width:100%" value="${_ddA(S.about_url||'')}" placeholder="https://…"></div>
       <div class="set-row"><div class="si"><div class="t">Кнопка «Консультация» · Telegram</div><div class="d">@username или ссылка · по умолчанию ${_ddH(LG_SUPPORT_DEFAULT)}</div></div><input class="set-inp" id="set-supporturl" style="width:260px;max-width:100%" value="${_ddA(S.support_url||'')}" placeholder="@username"></div>
     </div></div>
@@ -22708,9 +22727,9 @@ window._agSupportOpen = _agSupportOpen;
 window._agSupportShowFallback = _agSupportShowFallback;
 
 /* ═══ Кнопка «Демо» ═══
-   Ведёт на публичную страницу с экранами платформы. Сама никого не впускает: этот файл видит каждый посетитель, данных
-   для входа в нём быть не должно (tests/probe_nologin.js). */
-function lgDemo(){ location.href='/platform/'; }
+   Открывает демо-кабинет: вымышленное агентство без сервера (ранний скрипт в начале страницы и demo/). Входа здесь нет:
+   этот файл видит каждый посетитель, данных для входа в нём быть не должно (tests/probe_nologin.js). */
+function lgDemo(){ location.href='/?demo'; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    КНОПКИ НА СТРАНИЦЕ ВХОДА · Демо · Консультация · О нас
@@ -23597,7 +23616,7 @@ function _agShowTariffsPage(opts){
         </button>
         <button class="tf-extra tf-extra-demo" onclick="lgDemo()" type="button">
           <div class="tf-extra-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg></div>
-          <div class="tf-extra-b"><div class="tf-extra-n">Посмотреть экраны платформы</div><div class="tf-extra-s">Команда, проекты, финансы и аналитика — на готовых экранах, без регистрации</div></div>
+          <div class="tf-extra-b"><div class="tf-extra-n">Открыть демо-кабинет</div><div class="tf-extra-s">Вымышленное агентство: всё можно нажимать и менять, без регистрации</div></div>
           <div class="tf-extra-arrow"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
         </button>
       </div>
@@ -40756,6 +40775,7 @@ function cpGSCan(){
 function cpGSLink(bk){ return (bk&&bk.gs&&bk.gs.id)?bk.gs:null; }
 function cpGSBookLink(){ try{ return cpGSLink(cpBook(cpData(cpP()))); }catch(_e){ return null; } }
 function cpGSUrl(gs,gid){
+  if(window.DEMO) return cpGSEmbed(gs,false,gid);
   /* url берём, только если это адрес Google: план правится из браузера, и в
      нём могло оказаться что угодно. У своей таблицы — только из id. */
   const okUrl=!!(gs&&gs.url&&!gs.ext&&/^https:\/\/docs\.google\.com\//.test(String(gs.url)));
@@ -40852,6 +40872,7 @@ function cpGSSetView(v){ cpGSView=v; try{ localStorage.setItem('cp_gs_view',v); 
    authuser подставляем свой: у людей часто несколько аккаунтов Google, и по
    умолчанию окно открывается не тем, у кого есть доступ. */
 function cpGSEmbed(gs,clean,gid){
+  if(window.DEMO){ const p=cpP(), bk=cpBook(cpData(p)); return 'demo/sheet.html?p='+encodeURIComponent(p.id)+'&b='+encodeURIComponent(bk?bk.id:'')+(clean?'&clean':'')+(gid==null?'':'#gid='+encodeURIComponent(String(gid))); }   /* в демо таблица своя */
   const u='https://docs.google.com/spreadsheets/d/'+encodeURIComponent(String(gs&&gs.id||''))+'/edit?usp=sharing'
     +(clean?'&rm=minimal&widget=true&headers=false':'')
     +(gid==null?'':'#gid='+encodeURIComponent(String(gid)));
@@ -68434,6 +68455,7 @@ function gfClear(){
 /* Соединение с Google готовим при входе в кабинет, а не на лендинге: таблицы
    есть только внутри, и анонимного посетителя к Google водить незачем. */
 function gfWarm(){
+  if(window.DEMO) return;
   if(document.querySelector('link[data-gfwarm]')) return;
   const l=document.createElement('link'); l.rel='preconnect'; l.href='https://docs.google.com'; l.setAttribute('data-gfwarm','1');
   document.head.appendChild(l);
@@ -68933,11 +68955,13 @@ async function miroDisconnect(){
    Ссылку на доску собираем сами из board_id и проверяем схему у сохранённой:
    в href попадает только адрес miro.com, что бы ни лежало в базе. */
 function _miroLink(b){
+  if(window.DEMO) return _miroEmbed(b);
   const raw=String((b&&b.view_link)||'');
   if(/^https:\/\/miro\.com\//.test(raw)) return raw;
   return 'https://miro.com/app/board/'+encodeURIComponent(String((b&&b.board_id)||''));
 }
 function _miroEmbed(b, plain){
+  if(window.DEMO) return 'demo/board.html?b='+encodeURIComponent(b.board_id)+'&n='+encodeURIComponent(b.name||'')+(plain?'&clean':'');   /* в демо доска своя: Miro — чужой сервер */
   const u='https://miro.com/app/live-embed/'+encodeURIComponent(String((b&&b.board_id)||''))+'/?autoplay=true';
   return plain ? (u+'&embedMode=view_only_without_ui') : u;
 }
