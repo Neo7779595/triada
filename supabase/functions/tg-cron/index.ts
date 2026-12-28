@@ -7,6 +7,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { seenPairs } from "./seen.mjs";
 import { groupBtn, mainApp, teamPlace, withBtn } from "../_shared/open.mjs";
+import { accessOf } from "../tg-webhook/access.mjs";
+import { alerts, HOUR_FROM, HOUR_MORNING, HOUR_TO, MAX_ALERTS, morning, ownerLoad, ownerMoney, wants } from "./owner.mjs";
 import { fmtMoney } from "../tg-pay/money.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -295,6 +297,43 @@ async function processPaymentReminders(): Promise<number> {
   return sent;
 }
 
+/* «Утро владельца» (09:00) и «Тревоги» (10–20): владельцу и директору, кто не выключил (owner.mjs). Повторы держит
+   deadline_reminders: одна ступень одного дела — один раз. Сбой одного агентства не мешает остальным. */
+async function processOwners(): Promise<number> {
+  const now = new Date(Date.now() + 5 * 3600 * 1000), hour = now.getUTCHours(), today = now.toISOString().slice(0, 10), isM = hour === HOUR_MORNING;
+  if (!isM && (hour < HOUR_FROM || hour > HOUR_TO)) return 0;
+  const key = isM ? "owner_morning" : "owner_alert";
+  const { data: profs } = await sb.from("profiles").select("id,agency_id,role,is_director,is_pm,permissions,tg_user_id,tg_settings,archived_at").in("role", ["agency_owner", "member"]).not("tg_user_id", "is", null).is("archived_at", null);
+  const to = (profs || []).filter((p: any) => p.agency_id && wants(p, key)); if (!to.length) return 0;
+  const { data: ags } = await sb.from("agencies").select("id,name,status,modules,tg_banner_url").in("id", [...new Set(to.map((p: any) => p.agency_id))]);
+  const { data: trust } = await sb.from("bot_fin_trust").select("profile_id,tg_user_id").in("profile_id", to.map((p: any) => p.id));
+  const mark = async (type: string, id: string, ms: string, due: string) => { const { data } = await sb.from("deadline_reminders").upsert({ entity_type: type, entity_id: id, milestone: ms, due_key: due }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); return data && data.length ? data[0].id : null; };
+  let n = 0;
+  for (const ag of (ags || []).filter((a: any) => a.status === "active" || a.status === "trial")) {
+    try {
+      const mine = to.filter((p: any) => p.agency_id === ag.id), fin = (p: any) => ag.modules?.finance === true && accessOf(p).isFin, sees = (p: any) => fin(p) && (trust || []).some((t: any) => t.profile_id === p.id && String(t.tg_user_id) === String(p.tg_user_id));
+      const base = await ownerLoad(sb, ag, today); let money: any = null, moneyAt = false;
+      for (const p of mine) {
+        if (sees(p) && !moneyAt) { money = await ownerMoney(sb, ag.id, today); moneyAt = true; }
+        const x = { ...base, me: p.id, money: sees(p) ? money : null, moneyHint: fin(p) && !sees(p) };
+        const send = async (type: string, id: string, ms: string, due: string, m: any, banner: string | null) => {
+          const row = await mark(type, id, ms, p.id + ":" + due); if (!row) return false;                         // об этом уже писали
+          const r = await tgSend(String(p.tg_user_id), m.text, banner, m.kb);
+          if (!r.ok && r.err === "network error") await sb.from("deadline_reminders").delete().eq("id", row);      // связь — попробуем через час; закрытый чат не трогаем
+          await sb.from("telegram_outbox").insert({ project_id: null, agency_id: ag.id, chat_id: String(p.tg_user_id), event_type: type === "owner_morning" ? "owner:morning" : "owner:alert", payload: { profile_id: p.id, step: ms },
+            status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
+          if (r.ok) n++; return r.ok;
+        };
+        if (isM) { await send("owner_morning", p.id, "day", today, morning(x), ag.tg_banner_url || null); continue; }
+        const { count, error } = await sb.from("telegram_outbox").select("id", { count: "exact", head: true }).eq("event_type", "owner:alert").eq("status", "sent").eq("payload->>profile_id", p.id).gte("created_at", new Date(Date.parse(today + "T00:00:00Z") - 5 * 3600e3).toISOString());
+        let left = error || typeof count !== "number" ? 0 : MAX_ALERTS - count;                                    // не посчитали — молчим: лучше позже, чем засыпать
+        for (const a of alerts(x)) { if (left <= 0) break; if (await send("owner_alert", a.id, a.step, a.per, a, null)) left--; }
+      }
+    } catch (e) { console.error("owner", ag.id, String((e as any)?.message || e).slice(0, 200)); }
+  }
+  return n;
+}
+
 /* секрет cron сравниваем за постоянное время — по хешам одинаковой длины (как в tg-planner) */
 async function sameSecret(a: string, b: string): Promise<boolean> {
   const enc = new TextEncoder();
@@ -317,13 +356,16 @@ serve(async (req) => {
   let payReminded = 0;
   try { payReminded = await processPaymentReminders(); } catch (e) { console.error("payreminders", e); }
 
+  let owners = 0;
+  try { owners = await processOwners(); } catch (e) { console.error("owners", e); }
+
   const now = new Date(Date.now() + 5 * 3600 * 1000);
   const dow = now.getUTCDay() === 0 ? 7 : now.getUTCDay();
   const hour = now.getUTCHours();
   const todayStr = now.toISOString().slice(0, 10);
 
   const { data: schedules } = await sb.from("telegram_schedules").select("*").eq("enabled", true);
-  if (!schedules || !schedules.length) return new Response(JSON.stringify({ ok: true, due: 0, reminded, payReminded }), { headers: { "Content-Type": "application/json" } });
+  if (!schedules || !schedules.length) return new Response(JSON.stringify({ ok: true, due: 0, reminded, payReminded, owners }), { headers: { "Content-Type": "application/json" } });
 
   let fired = 0, sent = 0, failed = 0;
   for (const sc of schedules) {
@@ -351,5 +393,5 @@ serve(async (req) => {
     }
     await sb.from("telegram_schedules").update({ last_run_on: todayStr }).eq("id", sc.id);
   }
-  return new Response(JSON.stringify({ ok: true, fired, sent, failed, reminded, payReminded }), { headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify({ ok: true, fired, sent, failed, reminded, payReminded, owners }), { headers: { "Content-Type": "application/json" } });
 });

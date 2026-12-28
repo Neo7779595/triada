@@ -60,6 +60,8 @@ export function clientPlace(event, data, proj) {
     case "brief_ready": return go("passport", "Заполнить бриф", { t: "brief", br: key(d.brief_id) });
     case "content_ready": return go("content", "Посмотреть и согласовать", { t: "content", sh: key(d.sheet_id) });
     case "report_published": return go("reports", "Открыть отчёт", { t: "reports", r: id(d.report_id) });
+    case "client_remind": if (key(d.sheet_id)) return go("content", "Посмотреть и согласовать", { t: "content", sh: key(d.sheet_id) });
+    /* falls through — материал задачи */
     case "task_review": return id(d.approval_id) ? { text: "Посмотреть материалы", to: { p, ap: id(d.approval_id) } } : home;
     default: return home;
   }

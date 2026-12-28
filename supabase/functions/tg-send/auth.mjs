@@ -20,8 +20,8 @@
 //     принимаем: лимит — от засыпания группы, а не точный счётчик.
 
 export const KNOWN = new Set(["stage_start", "stage_done", "project_done", "brief_ready", "content_ready",
-  "deadline_soon", "deadline_overdue", "report_published", "task_review", "test"]);
-export const SERVICE_ONLY = new Set(["deadline_soon", "deadline_overdue"]);
+  "deadline_soon", "deadline_overdue", "report_published", "task_review", "client_remind", "test"]);
+export const SERVICE_ONLY = new Set(["deadline_soon", "deadline_overdue", "client_remind"]);
 export const STAFF_ROLES = new Set(["agency_owner", "member", "superadmin"]);
 export const LIMIT_HOUR = 30;
 /* адреса платформы: прод и превью этого проекта на Vercel */

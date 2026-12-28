@@ -7,6 +7,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorize, bearer, sameStr, denyText, cleanData, overLimit, approvalKeyboard, OWN_LINK_FIELDS } from "./auth.mjs";
+import { remindText } from "../_shared/remind.mjs";
 import { clientPlace, groupBtn, mainApp, withBtn } from "../_shared/open.mjs";
 
 const PLATFORM_BOT_TOKEN = Deno.env.get("TG_BOT_TOKEN")!;
@@ -69,6 +70,8 @@ function buildText(eventType: string, data: any, projName: string, pct: number, 
       return "<b>Срок пропущен</b>\n" + proj + " · " + esc(data.what || "") + DIV + "Плановый срок — <b>" + esc(fmtDate(data.date)) + "</b>" + DIV + sign;
     case "report_published":
       return "<b>Отчёт опубликован</b>\n" + proj + " · " + esc(data.title || "Отчёт") + link + DIV + sign;
+    case "client_remind":   /* руководитель нажал «Напомнить клиенту» и увидел этот же текст (tg-webhook/remind.mjs) */
+      return remindText(data) + DIV + proj + "\n" + sign;
     case "test":
       return "<b>Бот подключён</b>\n" + proj + DIV + esc("Уведомления о ходе работ будут приходить в этот чат.") + DIV + sign;
     case "task_review": {

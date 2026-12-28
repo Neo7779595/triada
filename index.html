@@ -14144,6 +14144,9 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
    200px уводит их на вторую строку — обе разом, потому и собраны в один блок.
    На десктопе статус растягивается на весь остаток, ширины прежние до пикселя. */
 .pm2-tg{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.pm-own-r{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.pm-own-r>div{flex:1;min-width:0}.pm-own-r b{display:block;font-size:14px;font-weight:600;color:var(--txt)}.pm-own-r span{display:block;font-size:13px;line-height:1.45;color:var(--txt-2);margin-top:2px}
+.pm-own-r .tgl{flex:none;padding:0}.pm-own summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;font-weight:600;font-size:var(--fs-3);color:var(--txt);border-radius:8px}.pm-own summary::-webkit-details-marker{display:none}.pm-own summary::after{content:'';width:7px;height:7px;margin-right:4px;border-right:1.8px solid var(--txt-3);border-bottom:1.8px solid var(--txt-3);transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}.pm-own[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}.pm-own[open] summary{margin-bottom:12px}.pm-own summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .pm2-tg-acts{display:flex;align-items:center;gap:12px;flex:none}
 .pm2-tg-st{display:flex;align-items:center;gap:9px;flex:1 1 200px;min-width:0;font-size:13.5px;color:var(--txt-2)}
 .pm2-tg-st .tg-dot{width:8px;height:8px;border-radius:50%;background:var(--txt-3);flex:none}
@@ -24836,11 +24839,25 @@ function _pm3Body(k){
       +'<div class="tg-res" id="tgs-test-res" style="text-align:right;min-height:0"></div>'
       +'</div>'
       +(code?('<div class="pm3-note">Ваш код привязки — <b style="color:var(--txt-2)">'+escH(code)+'</b>. Отправьте его боту, если связь когда-нибудь потеряется.</div>'):'')
+      +pmOwnHTML(me,c.linked)
       +'<div class="pm3-box tgx-box"><div class="tgx-h">Кабинет внутри Telegram</div><div id="tgx-list"><span>Загружаем…</span></div></div>'
       +'</div>';
   }
   return '';
 }
+
+/* Что бот присылает руководителю сам (tg-cron/owner.mjs). Владельцу включено сразу, директору — если включит. Хранится в profiles.tg_settings. */
+const PM_OWN=[['owner_morning','Утро владельца','Каждый день в 09:00: деньги, проекты, команда, что ждёт вас'],['owner_alert','Тревоги','Сразу, не больше трёх в день: не хватит денег, клиент не платит или молчит, кончается договор']];
+function pmOwnOn(me,k){ const v=((me&&me.tg_settings)||{})[k]; return me.role==='agency_owner'?v!==false:v===true; }
+function pmOwnHTML(me,linked){ if(!(me.role==='agency_owner'||(me.role==='member'&&me.is_director))) return '';
+  /* на телефоне свёрнуто: раздел остаётся виден целиком */
+  return '<details class="pm3-box pm-own"'+(typeof mbPhone==='function'&&mbPhone()?'':' open')+'><summary>Бот пишет вам сам</summary>'+PM_OWN.map(function(x){ const on=pmOwnOn(me,x[0]);
+    return '<div class="pm-own-r"><div><b>'+x[1]+'</b><span>'+x[2]+'</span></div><button type="button" class="tgl'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="'+x[1]+'" onclick="pmOwnSet(\''+x[0]+'\',this)"><i></i></button></div>'; }).join('')
+    +'<div class="pm3-note">'+(linked?'Суммы бот пришлёт, только если в «Финансах» включены «Деньги в Telegram».':'Начнёт приходить, когда подключите Telegram.')+'</div></details>'; }
+async function pmOwnSet(k,b){ const me=(window.tMe&&window.tMe())||null; if(!me||b.disabled) return; const on=!b.classList.contains('on'), was=me.tg_settings||{}, next=Object.assign({},was,{[k]:on});
+  const paint=v=>{ b.classList.toggle('on',v); b.setAttribute('aria-checked',v); }; paint(on); b.disabled=true;
+  try{ const {data,error}=await window.SB.from('profiles').update({tg_settings:next}).eq('id',me.id).select('id'); if(error||!data||!data.length) throw error||new Error('нет прав'); me.tg_settings=next; toast(on?'Включено':'Выключено'); }
+  catch(e){ paint(!on); toast('Не удалось сохранить. Попробуйте ещё раз.'); } finally{ b.disabled=false; } }
 
 /* ─────────── рельс: подсветка и метки ─────────── */
 function _pm3Ind(anim){
@@ -30499,13 +30516,13 @@ window.tgClashDropTeam=tgClashDropTeam;
    b — запись в расписании, section — раздел кабинета. Чтобы не мелькало и не ждать лишнего: адрес читаем до загрузки (tgoRead), нужное
    запрашиваем сразу (tgoWarm), кабинет открываем на этом месте (tgoModule), а заставку держим, пока место не на экране (tgoOpen).
    Одна кнопка бывает у двоих: в группе клиента её жмёт и клиент, и сотрудник агентства — каждый попадает в свой кабинет. */
-const TGO_K=['p','t','task','op','st','ap','sh','r','br','b','section'], TGO_SEC={schedule:'calendar',team:'team',planner:'planner',day:'planner',stats:'planner'};
+const TGO_K=['p','t','task','op','st','ap','sh','r','br','b','section'], TGO_SEC={schedule:'calendar',team:'team',planner:'planner',day:'planner',stats:'planner',over:'planner',review:'planner',finance:'finance',pay:'finance'};
 function tgoRead(){ const q=new URLSearchParams(location.search), o={}; let n=0; TGO_K.forEach(k=>{ const v=q.get(k); if(v&&v.length<=120){ o[k]=v; n++; } }); return n?o:null; }
 /* startapp=p-<номер>__t-reports → p=<номер>&t=reports: в ссылке t.me знаков «=» и «&» быть не может */
 function tgoStart(v){ const o=new URLSearchParams(); String(v||'').slice(0,512).split('__').forEach(x=>{ const i=x.indexOf('-'), k=x.slice(0,i), d=x.slice(i+1); if(i>0&&TGO_K.indexOf(k)>=0&&/^[\w-]{1,120}$/.test(d)) o.set(k,d); }); return o; }
 function tgoModule(go){ if(!go) return ''; const m=go.section?TGO_SEC[go.section]||'':go.t==='mat'?'projects':(go.task||go.op)?'planner':go.p?'projects':''; return m&&agCanView(m)?m:''; }
 function tgoWarm(go,role){ if(!go) return; if(role==='client'){ window._clWantP=go.p||''; return; }
-  try{ if(((go.task&&go.t!=='mat')||go.op||/^(planner|day|stats)$/.test(go.section||''))&&!OP.loaded) opLoad(); if(go.section==='schedule'&&window.tLoadBookings) go._bk=window.tLoadBookings(); }catch(e){ console.warn('[tgo]',e); } }
+  try{ if(((go.task&&go.t!=='mat')||go.op||/^(planner|day|stats|over|review)$/.test(go.section||''))&&!OP.loaded) opLoad(); if(TGO_SEC[go.section]==='finance'&&window.tLoadFin) window.tLoadFin(); if(go.section==='schedule'&&window.tLoadBookings) go._bk=window.tLoadBookings(); }catch(e){ console.warn('[tgo]',e); } }
 const tgoWait=(f,ms)=>new Promise(ok=>{ const t0=Date.now(), go=()=>{ let r=null; try{ r=f(); }catch(_e){} if(r||Date.now()-t0>(ms||4000)) ok(r); else setTimeout(go,60); }; go(); });
 const TGO_CL={kanban:'overview',overview:'overview',stages:'stages',deadlines:'stages',content:'content',smm:'reports',reports:'reports',brief:'passport',passport:'passport',docs:'documents',documents:'documents',board:'board'};
 function tgoClModule(go){ return go&&!go.ap&&TGO_CL[go.t]||'overview'; }
@@ -30526,7 +30543,9 @@ async function tgoOpenAg(go){ const id=go.task||go.op, idx=go.p?PROJECTS.findInd
     if(_agCurModule()!==m) agNav(m);
     if(m==='calendar'){ if(go.b){ await (go._bk||window.tLoadBookings()); if((window.BOOKINGS||[]).some(x=>String(x.id)===String(go.b))) schOpen(go.b); else toast('Этой записи уже нет в расписании'); } }
     else if(m==='team') setTeamTab('workload');
-    else { if(!OP.loaded) await opLoad(); if(go.section==='day'){ if(mbPhone()) mbToday(true); else opSetView('day'); } else if(go.section==='stats') opSetView('stats'); else opPaint(); }
+    else if(m==='finance'){ if(await tgoWait(()=>_FX().ready,6000)){ fn2Tab('in'); if(go.section==='pay') fn2Upcoming(); } }   /* «Кто должен» — «Приход», «Открыть платежи» — ближайшие 30 дней */
+    else { if(!OP.loaded) await opLoad(); if(go.section==='day'){ if(mbPhone()) mbToday(true); else opSetView('day'); } else if(go.section==='stats') opSetView('stats');
+      else { if(go.section==='over'||go.section==='review'){ Object.assign(OP,OP_FILTERS); OP.view='board'; OP.flt=go.section; if(typeof MB!=='undefined') MB.col='*'; } opPaint(); } }
     return; }
   if(id&&go.t==='mat'&&idx>=0){                                                    /* «Проверить работу», «Открыть правки клиента»: файлы, слова клиента и решение — одно окно */
     const p=PROJECTS[idx]; openProject(idx); pdTab('kanban'); if(p._tasks===undefined&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
