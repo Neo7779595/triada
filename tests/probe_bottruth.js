@@ -62,6 +62,6 @@ const FN = path.join(__dirname, '..', 'supabase', 'functions'), T = '2026-12-29'
     ok('одна модель недоступна — отвечает другая; обе — просим повторить', out.down[0] === 'Две задачи.' && /Повторите/.test(out.dead[0]), [out.down[0], out.dead[0]]);
     ok('права не проверились — «недоступно», а не «задач нет»', /недоступн/.test(String(out.seen.загрузка_команды)) && /недоступен/.test(out.seen.мои_задачи_итог), out.seen.загрузка_команды);
   }
-  const ix = fs.readFileSync(path.join(FN, 'tg-webhook', 'index.ts'), 'utf8'); ok('распознаванию речи даём имена и рабочие слова; тишина не превращается в подсказку', /, voiceHint\(prof\)\)/.test(ix) && /fd\.append\("prompt", hint\)/.test(ix) && /!hint\.includes\(t\)/.test(ix) && A.heardHint(Array(300).fill('Нур-Ислам')).length <= 600);
+  const ix = fs.readFileSync(path.join(FN, 'tg-webhook', 'index.ts'), 'utf8'); ok('распознаванию речи даём имена и рабочие слова; тишина не превращается в подсказку', /, voiceHint\(prof\)\)/.test(ix) && /fd\.append\("prompt", hint\)/.test(ix) && (E => { const h = E.heardHint(Array.from({ length: 300 }, (_, i) => 'Нур-Ислам ' + i)); return h.length <= 600 && /Нур-Ислам/.test(h) && E.doubt(h.slice(0, 80), null, h) === 'подсказка'; })(await import(pathToFileURL(path.join(FN, 'tg-webhook', 'ears.mjs')).href)));
   fs.rmSync(tmp, { recursive: true, force: true }); console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

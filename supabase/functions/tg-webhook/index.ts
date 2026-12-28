@@ -10,7 +10,8 @@ import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from ".
 import { handleRemind, parseNc } from "./remind.mjs";
 import { handleWeek, parseCw } from "./week.mjs";
 import { weekLoad } from "../_shared/week.mjs";
-import { heardHint, readyScreen } from "./answer.mjs";
+import { readyScreen } from "./answer.mjs";
+import { heardHint, listen, sure } from "./ears.mjs";
 import { heard, parseDr, pressedDr, short, whoOf } from "./create.mjs";
 import { labeled, linksOf, wantsCreate } from "./say.mjs";
 import { allRows, byIds } from "../_shared/many.mjs";
@@ -343,65 +344,72 @@ async function tgVoiceBytes(fileId: string): Promise<ArrayBuffer | null> {
   if (!fr.ok) { console.log("[stt] download:", fr.status); return null; }
   return await fr.arrayBuffer();
 }
-async function sttGroq(buf: ArrayBuffer, mime: string, hint = ""): Promise<string> {
-  if (!GROQ_API_KEY) return "";
+/* первый движок: текст и уверенность. plain — без языка и подсказки: вдруг говорят по-узбекски */
+async function sttGroq(buf: ArrayBuffer, mime: string, hint = "", plain = false): Promise<any> {
+  if (!GROQ_API_KEY) return null;
   try {
-    const fd = new FormData();
-    fd.append("file", new Blob([buf], { type: mime || "audio/ogg" }), "voice.ogg");
-    fd.append("model", STT_MODEL);
-    fd.append("language", "ru"); fd.append("temperature", "0"); if (hint) fd.append("prompt", hint);   // имена и рабочие слова: без них «Нур-Ислам» слышался как «умер Ислам»
-    fd.append("response_format", "json");
-    const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: "Bearer " + GROQ_API_KEY }, body: fd });
+    const fd = new FormData(), m = String(mime || "audio/ogg").split(";")[0], ext = /mp4|m4a|aac/.test(m) ? "m4a" : /mpeg|mp3/.test(m) ? "mp3" : /wav/.test(m) ? "wav" : /webm/.test(m) ? "webm" : "ogg";
+    fd.append("file", new Blob([buf], { type: m }), "voice." + ext);
+    fd.append("model", STT_MODEL); fd.append("temperature", "0");
+    if (!plain) { fd.append("language", "ru"); if (hint) fd.append("prompt", hint); }   // имена и рабочие слова: без них «Нур-Ислам» слышался как «умер Ислам»
+    fd.append("response_format", "verbose_json");
+    const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: "Bearer " + GROQ_API_KEY }, body: fd, signal: AbortSignal.timeout(12000) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { console.log("[stt] groq:", r.status, j?.error?.message || ""); return ""; }
-    return String(j?.text || "").trim();
-  } catch (e) { console.log("[stt] groq:", String(e)); return ""; }
+    if (!r.ok) { console.log("[stt] groq:", r.status, j?.error?.message || ""); return null; }
+    return { text: String(j?.text || "").trim(), sure: sure(j) };
+  } catch (e) { console.log("[stt] groq:", String(e)); return null; }
 }
 function b64(buf: ArrayBuffer): string {
   const u = new Uint8Array(buf); let s = "";
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
   return btoa(s);
 }
-const STT_GEMINI_MODELS = [Deno.env.get("GEMINI_STT_MODEL") || "gemini-2.5-flash", "gemini-2.0-flash"];
-async function sttGemini(buf: ArrayBuffer, mime: string, hint = ""): Promise<string> {
-  if (!GEMINI_API_KEY) return "";
+/* 2.0-flash и 2.5-flash отключены в 2026 году — слушают нынешние */
+const STT_GEMINI_MODELS = [...new Set([Deno.env.get("GEMINI_STT_MODEL") || "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"])];
+/* второй движок: понимает смысл, русский и узбекский. "" — речи нет, null — не ответил */
+async function sttGemini(buf: ArrayBuffer, mime: string, hint = ""): Promise<string | null> {
+  if (!GEMINI_API_KEY) return null; const till = Date.now() + 14000;
   const audio = b64(buf);
   const m = String(mime || "audio/ogg").split(";")[0];
   for (const model of STT_GEMINI_MODELS) {
+    if (Date.now() > till - 2000) break;
     try {
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
-        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY }, signal: AbortSignal.timeout(Math.min(9000, till - Date.now())),
         body: JSON.stringify({
           contents: [{ role: "user", parts: [
             { inline_data: { mime_type: m, data: audio } },
-            { text: "Дословно перепиши речь из аудио на том языке, на котором говорят (обычно русский или узбекский). Только текст речи, без пояснений, кавычек и меток времени. Если речи нет — верни пустую строку." + (hint ? " Подсказка для имён и слов, в ответ её не переписывай: " + hint : "") },
+            { text: "Дословно перепиши речь из аудио на том языке, на котором говорят (обычно русский или узбекский). Только текст речи, без пояснений, кавычек и меток времени. Время и даты пиши цифрами: 18:00. Говорят с рабочим ботом агентства: задачи, сроки, съёмки, сотрудники. Слово похоже на имя из подсказки — пиши имя как в подсказке. Не отвечай на вопросы и не додумывай. Если речи нет — верни ровно [нет речи]." + (hint ? " Подсказка для имён и слов, в ответ её не переписывай: " + hint : "") },
           ] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 1024 },
+          generationConfig: { temperature: 0, maxOutputTokens: 2048 },
         }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { console.log("[stt] gemini", model, r.status, j?.error?.message || ""); continue; }
-      const t = (j?.candidates?.[0]?.content?.parts || []).map((x: any) => x?.text || "").join("").trim();
-      if (t) return t.replace(/^["«]|["»]$/g, "").trim();
+      const t = (j?.candidates?.[0]?.content?.parts || []).filter((x: any) => !x?.thought).map((x: any) => x?.text || "").join("").trim();
+      if (/^\[?нет речи\]?[.]?$/i.test(t)) return ""; if (t) return t.replace(/^["«]|["»]$/g, "").trim();
     } catch (e) { console.log("[stt] gemini", model, String(e)); }
   }
-  return "";
+  return null;
 }
 /* имена коллег — кому открыта «Команда», проекты — только видимые человеку */
-async function voiceHint(prof: any): Promise<string> {
+async function voiceHint(prof: any): Promise<{ hint: string; names: string[] }> {
+  const me = [prof.full_name].filter(Boolean);
   try {
-    const a = accessOf(prof), [t, p] = await Promise.all([a.can("team") ? sb.from("profiles").select("full_name").eq("agency_id", prof.agency_id).neq("role", "client").is("archived_at", null).limit(25) : { data: [] }, visibleProjects(sb, prof, true)]);
-    return heardHint([...((t as any).data || []).map((x: any) => x.full_name), ...p.slice(0, 20).map((x: any) => x.name)].filter(Boolean));
-  } catch (_) { return heardHint([]); }
+    const a = accessOf(prof), [t, p] = await Promise.all([a.can("team") ? sb.from("profiles").select("full_name").eq("agency_id", prof.agency_id).neq("role", "client").is("archived_at", null).limit(200) : { data: [] }, visibleProjects(sb, prof, true)]);
+    const names = [...new Set([...me, ...((t as any).data || []).map((x: any) => x.full_name)].filter(Boolean))] as string[]; return { names, hint: heardHint([...names.slice(0, 25), ...p.slice(0, 20).map((x: any) => x.name)]) };
+  } catch (_) { return { names: me, hint: heardHint(me) }; }
 }
-async function transcribeVoice(fileId: string, mime: string, wait: string | Promise<string> = ""): Promise<string> {
-  if (!GROQ_API_KEY && !GEMINI_API_KEY) { console.log("[stt] нет ключей распознавания"); return ""; }
+/* text — чему верим; maybe — что послышалось, когда уверенности нет */
+async function transcribeVoice(fileId: string, mime: string, wait: Promise<{ hint: string; names: string[] }>): Promise<{ text: string; maybe?: string }> {
+  if (!GROQ_API_KEY && !GEMINI_API_KEY) { console.log("[stt] нет ключей распознавания"); return { text: "" }; }
   try {
-    const [buf, hint] = await Promise.all([tgVoiceBytes(fileId), wait]);        // файл и имена команды — одновременно: ответ быстрее
-    if (!buf) return "";
-    const said = (t: string) => t && !hint.includes(t) ? t : "";                     // тишина: распознавание иногда возвращает саму подсказку
-    return said(await sttGroq(buf, mime, hint)) || said(await sttGemini(buf, mime, hint));
-  } catch (e) { console.log("[stt]", String(e)); return ""; }
+    const t0 = Date.now(), [buf, { hint, names }] = await Promise.all([tgVoiceBytes(fileId), wait]);        // файл и имена команды — одновременно: ответ быстрее
+    if (!buf) return { text: "" }; let c: any = null;
+    const r = await listen({ hint, names, first: async () => { const x = await sttGroq(buf, mime, hint); c = x?.sure; return x; }, second: () => sttGemini(buf, mime, hint), again: () => sttGroq(buf, mime, "", true) });
+    console.log("[stt]", "взяли:", r.via, "· повод:", r.why || "нет", "· уверенность:", c?.lp?.toFixed?.(2) ?? "—", "· мс:", Date.now() - t0);   // без текста: чужая речь в журнал не пишется
+    return r;
+  } catch (e) { console.log("[stt]", String(e)); return { text: "" }; }
 }
 
 function extractCode(raw: string): { kind: "proj"|"emp"|"team"; code: string } | null {
@@ -1049,8 +1057,8 @@ serve(async (req) => {
       await rememberBanner(prof.agency_id, chat.id); await syncMenu(prof, chat.id);   // баннер и кнопки для всех ответов на это голосовое
       try { await fetch(TG_API + "/sendChatAction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat.id, action: "typing" }) }); } catch (_) {}
       const rvW = trusted ? await reviewWaiting(chat.id, RV) : null;   // ждём комментарий «что поправить» — голос и есть он
-      const q = await transcribeVoice(voice.file_id, voice.mime_type || "audio/ogg", voiceHint(prof));
-      if (!q) { await tgSend(chat.id, "<b>" + esc("Голосовое не распознано") + "</b>\n" + esc("Повторите чётче или напишите текстом."), true); return new Response("ok"); }
+      const { text: q, maybe } = await transcribeVoice(voice.file_id, voice.mime_type || "audio/ogg", voiceHint(prof));
+      if (!q) { await tgSend(chat.id, "<b>" + esc(maybe ? "Не расслышал" : "Голосовое не распознано") + "</b>\n" + esc(maybe ? "Послышалось: «" + maybe.slice(0, 200) + "». Повторите чуть медленнее или напишите текстом, наугад ничего не делаю." : "Повторите чётче или напишите текстом."), true); return new Response("ok"); }
       if (rvW && await handleReviewReply(chat.id, fromId, q, rvW, RV)) return new Response("ok");
       /* «создай задачу …» голосом и правки к открытому черновику */
       if (trusted && await draftHeard(prof, fromId, chat.id, q, { voice: true, src: chat.id + ":" + msg.message_id })) return new Response("ok");
