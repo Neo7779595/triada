@@ -140,7 +140,9 @@ const show = () => { const c = document.getElementById('content-ag'); if (!c) re
       const sib = el.previousElementSibling || el.nextElementSibling;
       out[(sib ? sib.textContent : '').replace(/[\s ]+/g, ' ').trim().toUpperCase()] = el.getAttribute('data-count');
     });
-    const legend = [...document.querySelectorAll('.smm-rep01 .smm-stag:last-child span')].map(s => s.textContent.replace(/[\s ]+/g, ' ').trim());
+    const legend = [...document.querySelectorAll('.smm-rep01 .smr-t:has(.smr-sp) .lg :is(em,b)')].map(s => s.textContent.replace(/[\s ]+/g, ' ').trim());
+    /* итог полосы теперь один — число над ней, в той же плитке */
+    out['ПРОСМОТРОВ ИТОГО'] = (document.querySelector('.smm-rep01 .smr-t:has(.smr-sp) [data-count]') || document.body).getAttribute('data-count');
     return { cells: out, legend, has01: !!document.querySelector('.smm-rep01') };
   });
   console.log('    ' + JSON.stringify(rep.cells));
