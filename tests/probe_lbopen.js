@@ -1,4 +1,4 @@
-/* probe_lbopen — строка SMM-рейтинга открывает свой отчёт */
+/* probe_lbopen — строка SMM-рейтинга открывает свой отчёт. Рейтинг по отчётам теперь живёт в окне внутри отчёта (раздел «Лидерборд» с 29.12.2026 считает по таблицам, probe_ldboard) */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -66,17 +66,17 @@ const show = () => { const c = document.getElementById('content-ag'); if (!c) re
   await page.waitForTimeout(1200);
   await page.evaluate(setup);
   await page.evaluate(async () => { await smmLoadLb(); renderLeaderboard(); });
-  await page.evaluate(show);
+  await page.evaluate(show); await page.evaluate(() => openLb());
   await page.waitForTimeout(1200);
 
   console.log('\n[A] строки ведут в свой отчёт');
-  const rows = await page.evaluate(() => [...document.querySelectorAll('#content-ag .lb-oprow')].map(r => ({
-    head: r.classList.contains('lb-ophead'), go: r.classList.contains('lb-opgo'),
-    nm: (r.querySelector('.lb-opnm') || {}).textContent || null,
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#ov-lb .lbn-mx tr:not(.avg)')].map(r => ({
+    head: !!r.closest('thead'), go: r.hasAttribute('data-lbpn'),
+    nm: (r.querySelector('.pn2') || {}).textContent || null,
     onclick: r.getAttribute('onclick'), title: r.getAttribute('title'),
     role: r.getAttribute('role'), tab: r.getAttribute('tabindex'),
     cur: getComputedStyle(r).cursor, cells: r.children.length,
-    cols: [...r.querySelectorAll('.lb-opc')].map(c => c.textContent.replace(/[ \s]+/g, ' ').trim()),
+    cols: [...r.children].slice(1).map(c => c.textContent.replace(/[ \s]+/g, ' ').trim()),
   })));
   console.log('    ' + JSON.stringify(rows, null, 1).slice(0, 900));
   const data = rows.filter(r => !r.head);
@@ -90,30 +90,30 @@ const show = () => { const c = document.getElementById('content-ag'); if (!c) re
   ok('подсказка называет период и проект', /Июль 2026/.test(data[0].title || '') && /APOLO/.test(data[0].title || ''), data[0].title);
   ok('колонок в строке столько же, сколько в шапке', new Set(rows.map(r => r.cells)).size === 1, rows.map(r => r.cells));
   await page.screenshot({ path: '/tmp/work/shot_lb_rows.png', clip: await page.evaluate(() => {
-    const b = document.querySelector('#content-ag .lb-oplist').getBoundingClientRect();
+    const b = document.querySelector('#ov-lb .lbn-mx').getBoundingClientRect();
     return { x: b.x, y: Math.max(0, b.y), width: b.width, height: Math.min(b.height, 400) }; }) });
 
   console.log('\n[B] наведение подсказывает, что строка кликабельна');
   const hov = await page.evaluate(() => {
-    const r = document.querySelectorAll('#content-ag .lb-oprow.lb-opgo')[0];
-    const before = getComputedStyle(r.querySelector('.lb-opnm')).color;
-    const bar = getComputedStyle(r, '::before');
+    const r = document.querySelectorAll('#ov-lb .lbn-mx tr[data-lbpn]')[0];
+    const before = getComputedStyle(r.querySelector('.pn2')).color;
+    const bar = getComputedStyle(r.children[0], '::before');
     return { nameColor: before, barW: bar.width, barOpacity: bar.opacity };
   });
   ok('полоска слева есть, но скрыта до наведения', hov.barW === '3px' && hov.barOpacity === '0', hov);
-  await page.hover('#content-ag .lb-oprow.lb-opgo');
+  await page.hover('#ov-lb .lbn-mx tr[data-lbpn]');
   /* в headless переходы идут медленнее заявленных .18s — ждём результат, а не время */
-  await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('#content-ag .lb-oprow.lb-opgo'), '::before').opacity) > .9, null, { timeout: 4000 }).catch(() => {});
+  await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('#ov-lb .lbn-mx tr[data-lbpn]').children[0], '::before').opacity) > .9, null, { timeout: 4000 }).catch(() => {});
   const hov2 = await page.evaluate(() => {
-    const r = document.querySelectorAll('#content-ag .lb-oprow.lb-opgo')[0];
-    return { nameColor: getComputedStyle(r.querySelector('.lb-opnm')).color, barOpacity: getComputedStyle(r, '::before').opacity,
+    const r = document.querySelectorAll('#ov-lb .lbn-mx tr[data-lbpn]')[0];
+    return { nameColor: getComputedStyle(r.querySelector('.pn2')).color, barOpacity: getComputedStyle(r.children[0], '::before').opacity,
       isHover: r.matches(':hover'), hoverEls: [...document.querySelectorAll(':hover')].map(e => e.className || e.tagName).slice(-4) };
   });
   ok('на наведении полоска проявилась', parseFloat(hov2.barOpacity) > .9, hov2);
   ok('название подсветилось', hov2.nameColor !== hov.nameColor, [hov.nameColor, hov2.nameColor]);
 
   console.log('\n[C] клик открывает сам отчёт');
-  await page.click('#content-ag .lb-oprow.lb-opgo');
+  await page.click('#ov-lb .lbn-mx tr[data-lbpn]');
   await page.waitForTimeout(400);
   const op = await page.evaluate(() => ({
     on: document.getElementById('ov-smm').classList.contains('on'),
@@ -150,7 +150,7 @@ const show = () => { const c = document.getElementById('content-ag'); if (!c) re
   ok('охват в отчёте — аккаунтный итог', rep.cells['ОХВАТ'] === '897789', rep.cells['ОХВАТ']);
   ok('просмотры в отчёте — аккаунтный итог', rep.cells['ПРОСМОТРЫ'] === '1742736', rep.cells['ПРОСМОТРЫ']);
   ok('итог полосы форматов совпадает с просмотрами', rep.cells['ПРОСМОТРОВ ИТОГО'] === '1742736', rep.cells['ПРОСМОТРОВ ИТОГО']);
-  const lbCols = data[0].cols;   /* колонки строки: охват · просмотры · подписчики */
+  const lbCols = data[0].cols.slice(-3);   /* последние колонки строки: охват · просмотры · подписчики */
   console.log('    строка рейтинга: ' + JSON.stringify(lbCols));
   const norm = s => String(s).replace(/[^\d]/g, '');
   ok('охват сходится со строкой рейтинга', norm(lbCols[0]) === rep.cells['ОХВАТ'], [lbCols[0], rep.cells['ОХВАТ']]);
@@ -163,16 +163,17 @@ const show = () => { const c = document.getElementById('content-ag'); if (!c) re
   console.log('\n[D] закрыли отчёт — рейтинг вернулся');
   await page.evaluate(async () => { await smmClose(); });
   await page.waitForTimeout(1400);
+  const pool0 = await page.evaluate(() => ({ off: !document.getElementById('ov-smm').classList.contains('on'), pool: window._smmLbPool })); await page.evaluate(() => openLb()); await page.waitForFunction(() => !document.querySelector('#content-ag .ax-wait'), null, { timeout: 14000 }).catch(() => {});
   const back = await page.evaluate(() => ({
     off: !document.getElementById('ov-smm').classList.contains('on'),
-    rows: document.querySelectorAll('#content-ag .lb-oprow.lb-opgo').length,
+    rows: document.querySelectorAll('#ov-lb .lbn-mx tr[data-lbpn]').length,
     pool: window._smmLbPool,
-    txt: (document.querySelector('#content-ag .lb-load') || {}).textContent || null,
+    txt: (document.querySelector('#content-ag .lb-load, #content-ag .ax-wait') || {}).textContent || null,
   }));
   console.log('    ' + JSON.stringify(back));
   ok('окно закрылось', back.off, back);
   ok('список рейтинга на месте, а не «Загрузка…»', back.rows === 2 && !back.txt, back);
-  ok('временный кеш отчётов очищен', back.pool == null, back.pool);
+  ok('временный кеш отчётов очищен', pool0.off && pool0.pool == null, pool0.pool);
 
   console.log('\n[E] отчёт недоступен — говорим честно');
   await page.evaluate(async () => { window.__toast = ''; window.__REPORTS = []; await smmOpenFromLb('r-p1-jul'); });

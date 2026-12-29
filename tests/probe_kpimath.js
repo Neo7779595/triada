@@ -117,8 +117,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window._teamRaw = { tasks: [], hist, taskHist: [], taskDue: {}, taskDueT: {}, taskDiff: {}, taskProj: {},
       stageProj: { s1: 'fast', s2: 'slow' }, stageDue: {}, stageDueT: {}, loadedAt: now };
     _opsSort = 'speed'; _opsPeriod = 'all';
-    const html = renderOpsLb();
-    const names = [...html.matchAll(/class="lb-opnm">([^<]+)</g)].map(m => m[1]);
+    const host = document.createElement('div'); host.innerHTML = ldOpsHTML();   /* в рейтинге — строки, без замеров — в подписи под ним */
+    const names = [...host.querySelectorAll('.ld-i .am-p1 b[data-own], .ld-l .ax-cap [data-own]')].map(e => e.textContent);
     const O = computeProjectOps('all');
     const byId = {}; O.rows.forEach(r => byId[r.p.id] = r);
     return { names, medFast: byId.fast.med / H, medSlow: byId.slow.med / H, medMute: byId.mute.med };
