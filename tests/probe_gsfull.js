@@ -32,6 +32,8 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   const wait = ms => page.waitForTimeout(ms);
+  /* Таблицы выбираются из списка: открыли и нажали нужную. */
+  const pick = n => page.evaluate(n => { document.querySelector('#content-cl .clcp-pick[data-p="book"]').click(); [...document.querySelectorAll('.clcp-mi')].find(x => x.querySelector('.nm').textContent === n).click(); }, n);
   /* Ждём, пока окно с этим документом догрузится — беречь можно только его. */
   const loaded = id => page.waitForFunction(id => [...document.querySelectorAll('iframe[data-gf]')].some(f => f.src.indexOf(id) >= 0 && f.dataset.gfOk === '1'), id, { timeout: 8000 });
 
@@ -71,14 +73,16 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
     const box = document.getElementById('content-cl'), bar = box.querySelector('.clcp-gsbar'), card = box.querySelector('.clcp-gscard');
     const R = e => e.getBoundingClientRect(), bx = R(box), br = R(bar), cr = R(card), cs = getComputedStyle(card);
     const tall = Math.max(...[...bar.children].map(e => e.getBoundingClientRect().height));
-    return { left: cr.left - bx.left, right: bx.right - cr.right, bottom: bx.bottom - cr.bottom, gap: cr.top - br.bottom, bar: Math.round(br.height), tall: Math.round(tall),
+    return { left: cr.left - bx.left, right: bx.right - cr.right, bottom: bx.bottom - cr.bottom, gap: cr.top - br.bottom, bar: Math.round(br.height), tall: Math.round(tall), top: cr.top - bx.top,
       radius: cs.borderTopLeftRadius, shadow: cs.boxShadow };
   });
-  ok('таблица от края до края раздела — без полей слева, справа и снизу', Math.abs(A.left) < 1 && Math.abs(A.right) < 1 && Math.abs(A.bottom) < 1, A);
+  /* Решение владельца от 29.12.2026: лист лежит в рамке кабинета (раньше был край в край).
+     Поля раздела 20 + поля рамки 14 = 34 с трёх сторон. */
+  ok('лист в рамке: по 34 точки слева, справа и снизу', Math.abs(A.left - 34) < 1 && Math.abs(A.right - 34) < 1 && Math.abs(A.bottom - 34) < 1, A);
   ok('начинается сразу под строкой кнопок', Math.abs(A.gap) < 2, A);
-  /* Строка = самые высокие кнопки + поля 6+6 + линия 1. Было 14+12 полей. */
-  ok('строка кнопок тонкая: высота кнопок + 13 px', A.bar <= A.tall + 13, A);
-  ok('без скругления и тени вокруг окна', A.radius === '0px' && A.shadow === 'none', A);
+  /* Строка = кнопки 40 + поля 12 и 12. */
+  ok('строка кнопок — одна: высота кнопок + 24 px', A.tall === 40 && A.bar === 64, A);
+  ok('углы листа скруглены, тени под ним нет', parseFloat(A.radius) > 0 && A.shadow === 'none', A);
 
   console.log('\n[B] клиент: без лишних загрузок');
   const b0 = n(IDA);
@@ -95,10 +99,10 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   const bLd = await page.evaluate(() => document.querySelectorAll('#content-cl .dtld:not(.off)').length);
   ok('и без заглушки «Открываем…» — она уже открыта', bLd === 0, bLd);
 
-  await page.evaluate(() => { const t = [...document.querySelectorAll('#content-cl .clcp-tab')].find(x => /Бриф/.test(x.textContent)); t.click(); });
+  await pick('Бриф');
   await loaded(IDB);
   ok('второй лист грузится один раз', n(IDB) === 1, loads);
-  await page.evaluate(() => { const t = [...document.querySelectorAll('#content-cl .clcp-tab')].find(x => /Декабрь/.test(x.textContent)); t.click(); });
+  await pick('Контент-план');
   await wait(400);
   ok('вернулись на первый — он уже загружен, мгновенно', n(IDA) === b0, loads);
   const bVis = await page.evaluate(IDA => { const f = document.querySelector('#content-cl .clcp-gscard iframe'); return f && f.src.indexOf(IDA) >= 0 && document.querySelectorAll('#content-cl iframe').length; }, IDA);
@@ -107,22 +111,22 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
      получает фокус, раздел перечитывается. Открытым должен остаться выбранный лист. */
   const bKeep = await page.evaluate(async () => { window.dispatchEvent(new Event('focus'));
     await new Promise(r => setTimeout(r, 500));
-    return { on: (document.querySelector('#content-cl .clcp-tab.on') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
-  ok('после возврата в окно открыт тот лист, что выбран, — а не соседний', /Декабрь/.test(bKeep.on || '') && (bKeep.src || '').indexOf(IDA) >= 0, bKeep);
-  await page.evaluate(() => { const t = [...document.querySelectorAll('#content-cl .clcp-tab')].find(x => /Бриф/.test(x.textContent)); t.click(); });
+    return { on: (document.querySelector('#content-cl .clcp-pick') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
+  ok('после возврата в окно открыт тот лист, что выбран, — а не соседний', /Контент-план/.test(bKeep.on || '') && (bKeep.src || '').indexOf(IDA) >= 0, bKeep);
+  await pick('Бриф');
   await page.waitForTimeout(300);
   const bKeep2 = await page.evaluate(async () => { window.dispatchEvent(new Event('focus'));
     await new Promise(r => setTimeout(r, 500));
-    return { on: (document.querySelector('#content-cl .clcp-tab.on') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
+    return { on: (document.querySelector('#content-cl .clcp-pick') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
   ok('и для второй таблицы тоже — выбрали «Бриф», вернулись в окно, открыт «Бриф»', /Бриф/.test(bKeep2.on || '') && (bKeep2.src || '').indexOf(IDB) >= 0, bKeep2);
-  await page.evaluate(() => { const t = [...document.querySelectorAll('#content-cl .clcp-tab')].find(x => /Декабрь/.test(x.textContent)); t.click(); });
+  await pick('Контент-план');
   await page.waitForTimeout(300);
   /* Клиент в таблице Google жмёт «Обзор»: окно получает фокус (раздел начал
      перечитываться) и тут же меняется раздел. Вернулся — открыт его лист. */
   const bKeep3 = await page.evaluate(async () => { window.dispatchEvent(new Event('focus')); clNav('overview');
     await new Promise(r => setTimeout(r, 500)); clNav('content'); await new Promise(r => setTimeout(r, 500));
-    return { on: (document.querySelector('#content-cl .clcp-tab.on') || {}).textContent }; });
-  ok('ушли в другой раздел, пока раздел перечитывался, — вернулись к своему листу', /Декабрь/.test(bKeep3.on || ''), bKeep3);
+    return { on: (document.querySelector('#content-cl .clcp-pick') || {}).textContent }; });
+  ok('ушли в другой раздел, пока раздел перечитывался, — вернулись к своему листу', /Контент-план/.test(bKeep3.on || ''), bKeep3);
 
   const Z = await page.evaluate(() => { clCpZoomStep(1); const f = document.querySelector('#content-cl .clcp-gscard iframe'); const r = f.style.transform; clCpZoomStep(0); return r; });
   ok('масштаб действует на сбережённое окно', /scale\(1\.\d+\)/.test(Z), Z);
