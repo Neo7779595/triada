@@ -32,7 +32,7 @@ const ПУБ = { title:'п', rubric:'Р', views:1000, reach:1000, likes:50, comm
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1440, height: 1000 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => typeof AX !== 'undefined'); await page.evaluate(() => { AX.view = 'posts'; });   // экран публикаций теперь открывается из раздела SMM
   await page.waitForTimeout(1400);
 
   /* ── [A] чтение формата: массив решает первым ───────────────────────────── */
