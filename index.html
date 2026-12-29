@@ -81682,7 +81682,7 @@ window.kpiLoadMyPerms = async () => {
    имя, единица и тип лежат в notes самой цели, поэтому она читается, даже если отчёт удалили. Своих формул здесь нет: таблицу читает
    utRead, считает utAgg — те же, что в отчёте. За новый месяц грузят новый файл, поэтому цель берёт РОВНО ОДИН отчёт: из одноимённых
    отчётов проекта тот, чьи дни больше всего попадают в период цели. Два файла не складываются никогда. */
-const KRP={ list:{}, at:{}, tab:{}, sel:null, seq:0 };
+const KRP={ list:{}, at:{}, tab:{}, sel:null, seq:0, fill:0 };
 const KRP_T=[['ads','Реклама'],['sale','Продажи и заявки'],['con','Контент и соцсети'],['oth','Другие отчёты']];
 const KRP_IC={ mega:'ads', target:'sale', bag:'sale', food:'sale', box:'sale', coin:'sale', play:'con' };   // тип — по значку отчёта: ошиблись — меняют значок в настройке карточки
 const krpIs=k=>typeof k==='string'&&k.slice(0,4)==='rep|';
@@ -81693,56 +81693,81 @@ function krpNote(g){ try{ const n=JSON.parse(g.notes||''); return n&&n.krp?n:{};
 function krpDef(g){ if(!g||!krpIs(g.metric_key)) return null; const n=krpNote(g); return { label:String(n.l||'Показатель отчёта'), unit:'rep:'+(n.u||''), dir:g.direction==='down'?'down':'up', category:'rep', scope:['project'], sample_min:0, krp:1, sum:!!n.s, type:n.t||'oth', rep:String(n.r||'') }; }
 const kpiM=g=>g&&(KPI_METRICS[g.metric_key]||krpDef(g))||undefined;
 function krpFmt(v,u){ const a=Math.abs(v), s=_utF(v,a>=1000?0:2); return u==='%'?s+'%':s+(u?' '+u:''); }
-/* «Meta, декабрь 2026» и «Meta, январь 2027» — один и тот же отчёт за разные месяцы */
-function krpBase(t){ const a=utKey(_urTtl(t)[0]), b=a.replace(new RegExp('(^|[^а-яёa-z])('+UR_MR+'|jan[a-z]*|feb[a-z]*|mar(ch)?|apr[a-z]*|may|june?|july?|aug[a-z]*|sep[a-z]*|oct[a-z]*|nov[a-z]*|dec[a-z]*|yanvar|fevral|mart|aprel|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr)(?=$|[^а-яёa-z])','gi'),'$1 ').replace(/[\d.,:;()\-–—_\/]+/g,' ').replace(/\s+(г|год|за)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim(); return b||a; }
-async function krpList(pids){ const need=pids.filter(p=>!KRP.at[p]||Date.now()-KRP.at[p]>30000); if(need.length&&window.SB){ const rc={}, d=await window._sbPageAll(()=>SB.from('project_tables').select('id,project_id,title,created_at,updated_at,look:state->look,card:state->card').in('project_id',need).order('updated_at',{ascending:false}).order('id'),0,rc); if(rc.error) throw rc.error; need.forEach(p=>{ KRP.list[p]=[]; KRP.at[p]=Date.now(); }); (d||[]).forEach(r=>{ if(KRP.list[r.project_id]) KRP.list[r.project_id].push(r); }); } return KRP.list; }
-/* сама таблица: читаем один раз, пока отчёт не поменяли */
-async function krpTable(r){ const c=KRP.tab[r.id]; if(c&&c.u===r.updated_at) return c.T; const x=await SB.from('project_tables').select('id,title,data,state,updated_at').eq('id',r.id).maybeSingle(); if(x.error) throw x.error; if(!x.data) return null;
-  const s0=x.data.state||{}, sh=_utUnpack(x.data.data), g=utGroups(sh,UT_PL[s0.pl]||s0.pl==='smm'?s0.pl:''); if(!g.length) return null; const st=_utSt2(s0,sh,g), T=utRead(g[st.gi]||g[0],Object.assign({},st.ans)); KRP.tab[r.id]={u:r.updated_at,T}; const ks=Object.keys(KRP.tab); if(ks.length>12) delete KRP.tab[ks[0]]; return T; }
-const krpMet=T=>T.metrics.filter(c=>!c.by);   // смешанные показатели без выбранной группы одного числа не имеют
+/* «Meta, декабрь 2026» и «Meta, январь 2027» — один и тот же отчёт за разные месяцы. Убираем только точные месяцы, годы и даты:
+   «Филиал 5» и «Филиал 6», «Маркетинг» и «Маркетплейс» — разные отчёты. Одни даты в имени («Декабрь 2026») — «§». */
+const KRP_MO='(?:янв|январ[ья]|фев|феврал[ья]|мар|марта?|апр|апрел[ья]|ма[йя]|июн[ья]?|июл[ья]?|авг|августа?|сент?|сентябр[ья]|окт|октябр[ья]|ноя|ноябр[ья]|дек|декабр[ья]|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|yanvar|fevral|mart|aprel|iyun|iyul|avgust|sentabr|sentyabr|oktabr|oktyabr|noyabr|dekabr)';
+const KRP_RX=new RegExp('(^|[^а-яa-z0-9])(?:\\d{1,2}(?:\\s*[-–—]\\s*\\d{1,2})?[\\s.\\-_]+)?'+KRP_MO+'(?=$|[^а-яa-z])','gi');
+function krpBase(t){ const s=String(_urTtl(t)[0]||'').toLowerCase().replace(/ё/g,'е').replace(/\.(csv|xlsx?|tsv)$/,'').replace(/\s*\(\d{1,3}\)$/,'').replace(KRP_RX,'$1 ').replace(/(^|\D)\d{1,2}[.\/]\d{1,2}(?:[.\/]\d{2,4})?(?=\D|$)/g,'$1 ').replace(/(^|\D)(?:19|20)\d\d(?=\D|$)/g,'$1 ').replace(/[.,:;()_\/«»"'–—-]+/g,' ').replace(/(^|\s)(г|год|года|за)(?=\s|$)/g,'$1').replace(/\s+/g,' ').trim(); return s||'§'; }
+/* месяц из имени отчёта — для таблиц без дат */
+function krpMonth(t){ const p=_urTtl(t); if(p[2]) return [p[2],p[3]]; const m=new RegExp('(?:^|[^а-яёa-z])('+KRP_MO+')[\\s.\\-_]*(20\\d\\d)','i').exec(String(t).toLowerCase().replace(/ё/g,'е')), x=m&&utMonthOf(m[1]+' '+m[2]); return x?[x.y+'-'+('0'+x.m).slice(-2)+'-01',_krpEnd(x.y+'-'+('0'+x.m).slice(-2)+'-01')]:null; }
+const _krpEnd=d=>new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0)).toISOString().slice(0,10);
+async function krpList(pids){ const need=pids.filter(p=>!KRP.at[p]||Date.now()-KRP.at[p]>30000); if(need.length&&window.SB){ const rc={}, d=await window._sbPageAll(()=>SB.from('project_tables').select('id,project_id,title,created_at,updated_at,rows_total,look:state->look,card:state->card').in('project_id',need).order('updated_at',{ascending:false}).order('id'),0,rc); if(rc.error) throw rc.error; need.forEach(p=>{ KRP.list[p]=[]; KRP.at[p]=Date.now(); }); (d||[]).forEach(r=>{ if(KRP.list[r.project_id]) KRP.list[r.project_id].push(r); }); } return KRP.list; }
+/* сама таблица: читаем один раз, пока отчёт не поменяли. В книге листы (Instagram, Facebook…) не складываем: каждый — отдельная таблица */
+async function krpBook(r,calm){ const c=KRP.tab[r.id]; if(c&&c.u===r.updated_at) return c; const x=await SB.from('project_tables').select('id,title,data,state,updated_at').eq('id',r.id).maybeSingle(); if(x.error) throw x.error; if(!x.data) return null; if(calm&&+r.rows_total>300) await _utCalm();
+  const s0=x.data.state||{}, sh=_utUnpack(x.data.data), G=utGroups(sh,UT_PL[s0.pl]||s0.pl==='smm'?s0.pl:''); if(!G.length) return null; const st=_utSt2(s0,sh,G), N=[]; G.forEach((g,gi)=>{ const S=g.parts.concat(g.year||[]).map(p=>p.sheet).filter((s,i,a)=>a.indexOf(s)===i), one=S.length<2||S.length>200||S.every(s=>UT_PERIOD.test(utKey(s))||utMonthOf(s)); (one?['']:S).forEach(s=>N.push({ gi, s, k:gi+'|'+s, t:s?_utThS(g,s):g.name })); });
+  const cur=N.find(n=>n.k===st.nd)||N.find(n=>n.gi===st.gi)||N[0], o={ u:r.updated_at, G, st, N, cur, T:{} }; KRP.tab[r.id]=o; const ks=Object.keys(KRP.tab); if(ks.length>12) delete KRP.tab[ks[0]]; return o; }
+function krpRead(b,n){ if(b.T[n.k]) return b.T[n.k]; const g=b.G[n.gi], x=n.s?Object.assign({},g,{ parts:g.parts.concat(g.year||[]).filter(p=>p.sheet===n.s), year:[], maybe:null, name:n.s }):g, a=n===b.cur?b.st.ans:(b.st.ba||{})[n.k]; return b.T[n.k]=utRead(x,Object.assign({},a)); }
+/* лист цели в этом файле: единственный — он и есть, иначе — с тем же именем */
+const krpSheet=(b,s)=>b.N.length<2?b.N[0]:s?b.N.find(n=>krpBase(n.t)===krpBase(s)):b.cur;
+async function krpTable(r){ const b=await krpBook(r); return b&&krpRead(b,b.cur); }
+const krpMet=T=>T.metrics.filter(c=>!c.by&&!c.unsure);   // смешанные без выбранной группы и те, о которых отчёт ещё спрашивает, одного числа не имеют
 const krpNum=(c,l)=>{ const v=l.length?utAgg(l,c):null; return v==null||!isFinite(v)?null:c.pct?v*100:v; };
 const krpUnit=c=>c.pct?'%':String(c.unit||'');
-/* строки, чей день (а у «с — по» весь отрезок) лежит в периоде цели */
-function krpRows(T,a,b){ if(!T.date) return null; const i=T.date.i; return T.rows.filter(r=>{ const d=r.v[i]; return d&&d>=a&&d<=b&&(!r.e[i]||r.e[i]<=b); }); }
-function krpSpan(l,i){ const d=l.map(r=>r.v[i]).filter(Boolean).sort(); return d.length?[d[0],d[d.length-1]]:null; }
+/* какие дни накрывает строка: день, весь месяц или «начало — окончание» из соседней колонки */
+function krpRow(T,r){ const a=r.v[T.date.i]; if(!a) return null; if(T.date.month) return [a,_krpEnd(a)]; let z=r.e[T.date.i]||''; if(!z){ if(T._kz===undefined) T._kz=T.cols.find(c=>c.i!==T.date.i&&c.i<(T.g&&T.g.heads||T.cols).length&&/оконч|конец|(^|\s)end(s|ed)?(\s|$)/.test(_utNh(c.h)))||null; const c=T._kz&&r.c[T._kz.i]; z=c&&c.v!=null?utDate(String(c.v))||(/^\d{4}-\d\d-\d\d$/.test(c.v)?c.v:''):''; } return [a,z>a?z:a]; }
+/* в счёт идут строки, целиком лежащие в периоде цели и уже наступившие; part — сколько задели период краем */
+function krpRows(T,a,b,now){ if(!T.date) return null; const l=[]; let part=0; T.rows.forEach(r=>{ const d=krpRow(T,r); if(!d||d[1]<a||d[0]>b||d[0]>now) return; if(d[0]>=a&&d[1]<=b) l.push(r); else part++; }); return { l, part }; }
+function krpSpan(T,l){ let a='', b=''; l.forEach(r=>{ const d=krpRow(T,r); if(d){ if(!a||d[0]<a) a=d[0]; if(d[1]>b) b=d[1]; } }); return a?[a,b]:null; }
+/* период цели по отчёту: начало человек выбирает сам и оно лежит в notes — период агентства всегда начинается сегодня */
+function krpFrom(g){ if(g&&krpIs(g.metric_key)){ const f=krpNote(g).f; if(/^\d{4}-\d\d-\d\d$/.test(f||'')) g._period_start=f; } return g; }
+const KRP_F=[['m','месяц цели, с 1-го числа'],['t','дни с сегодняшнего'],['y','год цели, с 1 января']];
+const krpFirst=(k,to)=>k==='m'?to.slice(0,8)+'01':k==='y'?to.slice(0,5)+'01-01':plDayKey(new Date());
 /* значение цели: { value, note, src } — note, если числа нет */
 async function krpValue(g){
-  const k=krpKey(g.metric_key), n=krpNote(g); if(!k) return { value:null, note:'Показатель не распознан' }; const w=_kpi3GoalWindow(g), a=plDayKey(new Date(w.from)), b=plDayKey(new Date(w.to)), all=(await krpList([g.scope_id]))[g.scope_id]||[], own=all.find(r=>r.id===k.id), base=n.b||(own?krpBase(own.title):'');
-  const C=all.filter(r=>r===own||(base&&krpBase(r.title)===base)); if(!C.length) return { value:null, note:'Отчёт удалён или закрыт для вас' };
-  let best=null; for(const r of C){ let p=r.card&&r.card.v===UT_CV?r.card.p:undefined, T=null; if(p===undefined){ T=await krpTable(r); if(!T) continue; p=T.date?krpSpan(T.rows,T.date.i):null; }
-    /* в отчёте без дат нечего отбирать по дням: считаем его целиком, если загрузили уже после начала цели */
-    const o=p?Math.min(_utDn(p[1]),_utDn(b))-Math.max(_utDn(p[0]),_utDn(a))+1:plDayKey(new Date(r.created_at))>=a?.5:0; if(o>0&&(!best||o>best.o||(o===best.o&&String(r.created_at)>String(best.r.created_at)))) best={r,o}; }
-  const none=t=>({ value:null, note:'Нет данных за '+_krpPer([a,b])+'. Загрузите новый отчёт с названием «'+t+'»', data:1 }); if(!best) return none((own||C[0]).title);
-  const T=await krpTable(best.r), c=T&&krpMet(T).find(x=>String(x.key)===k.m); if(!c) return { value:null, note:'В отчёте «'+best.r.title+'» нет показателя «'+(n.l||'')+'»', data:1 };
-  const l=krpRows(T,a,b)||T.rows, v=krpNum(c,l); if(v==null) return none(best.r.title); if(krpUnit(c)!==String(n.u||'')) return { value:null, note:'В отчёте «'+best.r.title+'» другая единица: '+(krpUnit(c)||'без единицы'), data:1 };
-  return { value:v, sample_size:l.length, src:{ t:best.r.title, p:T.date?krpSpan(l,T.date.i):null } };
+  const k=krpKey(g.metric_key), n=krpNote(g); if(!k) return { value:null, note:'Показатель не распознан' }; const now=plDayKey(new Date()), a=String(g._period_start||now).slice(0,10), b=String(g._period_end||now).slice(0,10), all=(await krpList([g.scope_id]))[g.scope_id]||[], own=all.find(r=>r.id===k.id), base=n.b||(own?krpBase(own.title):''); if(a>now) return { value:null, note:'Начнётся '+_krpPer([a,a]), wait:1 };
+  const C=all.filter(r=>r===own||(base&&krpBase(r.title)===base&&(!n.t||krpType(r)===n.t))); if(!C.length) return { value:null, note:'Отчёт удалён или закрыт для вас' };
+  let best=null; for(const r of C){ let p=null, dated=true; if(!n.sh&&r.card&&r.card.v===UT_CV&&r.card.p) p=r.card.p; else { const B=await krpBook(r,1), s=B&&krpSheet(B,n.sh); if(!s) continue; const T=krpRead(B,s); dated=!!T.date; p=dated?krpSpan(T,T.rows):null; }
+    /* без дат в таблице: месяц из имени, а нет и его — день загрузки; и то и другое должно лежать в периоде цели */
+    if(!dated){ p=krpMonth(r.title); if(p&&(p[0]<a||p[1]>b)) continue; if(!p){ const d=plDayKey(new Date(r.created_at)); p=d>=a&&d<=b?[d,d]:null; } } const o=p?Math.min(_utDn(p[1]),_utDn(b))-Math.max(_utDn(p[0]),_utDn(a))+1:0; if(!(o>0)) continue;
+    /* поровну: исправленный файл с тем же именем важнее старого, иначе — тот, по которому ставили цель */
+    const nw=best&&String(r.created_at)>String(best.r.created_at), same=best&&String(r.title).trim()===String(best.r.title).trim(); if(!best||o>best.o||(o===best.o&&(same?nw:r===own||(best.r!==own&&nw)))) best={r,o}; }
+  const none=t=>({ value:null, note:'Нет данных за '+_krpPer([a,b])+'. Загрузите новый отчёт с названием «'+t+'»' }); if(!best) return none((own||C[0]).title);
+  const t=best.r.title, B=await krpBook(best.r,1), s=B&&krpSheet(B,n.sh), T=s&&krpRead(B,s); if(!T) return { value:null, note:'В отчёте «'+t+'» нет листа «'+(n.sh||'')+'»' }; const x=T.metrics.find(z=>String(z.key)===k.m); if(!x) return { value:null, note:'В отчёте «'+t+'» нет показателя «'+(n.l||'')+'»' };
+  if(x.by||x.unsure||(x.agg==='sum')!==!!n.s) return { value:null, note:'В отчёте «'+t+'» этот показатель считается иначе. Откройте отчёт и ответьте на вопросы над таблицей' }; if(krpUnit(x)!==String(n.u||'')) return { value:null, note:'В отчёте «'+t+'» другая единица: '+(krpUnit(x)||'без единицы') };
+  const R=krpRows(T,a,b,now), l=R?R.l:T.rows, v=krpNum(x,l); if(v==null) return R&&R.part?{ value:null, note:'В отчёте «'+t+'» строки длиннее периода цели. Выберите цель на целый месяц' }:none(t);
+  return { value:v, sample_size:l.length, src:{ t:t+(n.sh?' · '+n.sh:''), p:T.date?krpSpan(T,l):null, part:R?R.part:0 } };
 }
 const _krpPer=p=>p?_urSpan(p[0],p[1]):'весь отчёт';
 /* значения целей по отчётам — туда же, где лежат остальные */
 async function krpGoals(goals){ const G=goals.filter(g=>g&&g.scope_id&&krpIs(g.metric_key)); if(!G.length) return; try{ await krpList([...new Set(G.map(g=>g.scope_id))]); }catch(e){ console.warn('krp',e); G.forEach(g=>{ const o=_kpi3.rowVals[_kpi3GoalKey(g)]=_kpi3.rowVals[_kpi3GoalKey(g)]||{}; o[g.metric_key]={value:null,note:'Отчёт не загрузился. Проверьте интернет'}; }); return; }
   for(const g of G){ let x; try{ x=await krpValue(g); }catch(e){ console.warn('krp',e); x={value:null,note:'Отчёт не прочитался'}; } const kk=_kpi3GoalKey(g); (_kpi3.rowVals[kk]=_kpi3.rowVals[kk]||{})[g.metric_key]=x; } }
-function krpLine(g,m,cv){ if(!m||!m.krp) return ''; const x=cv&&cv[g.metric_key], t=(KRP_T.find(z=>z[0]===m.type)||KRP_T[3])[1]; return '<div class="krp-src"><b>'+t+'</b>'+(x&&x.src?'<span data-own>'+escH(x.src.t)+'</span><span>'+escH(_krpPer(x.src.p))+'</span>':'<span class="no">'+escH(x&&x.note||'Считаю…')+'</span>')+'</div>'; }
+/* нет числа — это не провал; потолок расхода до срока «не превышен», а не «достигнут» */
+function krpStatus(m,v,p,days,st,x){ if(!m||!m.krp) return st; if(v==null) return { cls:'', label:x&&x.wait?'не началась':'нет данных', nil:1 }; if(m.sum&&m.dir==='down'&&p>=100&&days>0) return { cls:'pos', label:'✓ в пределах', lim:1 }; return st; }
+function krpLine(g,m,cv){ if(!m||!m.krp) return ''; const x=cv&&cv[g.metric_key], t=(KRP_T.find(z=>z[0]===m.type)||KRP_T[3])[1]; return '<div class="krp-src"><b>'+t+'</b>'+(x&&x.src?'<span data-own>'+escH(x.src.t)+'</span><span>'+escH(_krpPer(x.src.p))+'</span>'+(x.src.part?'<span class="no">'+x.src.part+' '+_plural(x.src.part,'строка','строки','строк')+' на границе периода не в счёте</span>':''):'<span class="no">'+escH(x&&x.note||'Считаю…')+'</span>')+'</div>'; }
 
 /* ── выбор в окне цели: откуда цифра → отчёт → показатель ── */
 function krpTabs(pid,cur){ const box=document.getElementById('krp-tabs'); if(!box) return; const L=KRP.list[pid]||[], has=KRP_T.filter(t=>L.some(r=>krpType(r)===t[0])); const T=[['ops','Операционка'],['smm','SMM']].concat(has); KRP.src=T.some(t=>t[0]===cur)?cur:'ops'; box.hidden=!has.length;
   box.innerHTML=T.map(t=>'<button type="button" role="tab" aria-selected="'+(t[0]===KRP.src)+'" onclick="krpSrc(\''+t[0]+'\')">'+t[1]+'</button>').join(''); const w=document.getElementById('kpi3-goal-metrics-wrap'); w.querySelectorAll('.kpi3-mgroup[data-src]').forEach(e=>{ e.hidden=!!has.length&&e.dataset.src!==KRP.src; }); }
-async function krpInit(pid,g){ const my=++KRP.seq, box=document.getElementById('krp-tabs'); if(!box) return; KRP.pid=pid; KRP.sel=null; const r0=document.getElementById('krp-rep'); if(r0) r0.innerHTML=''; try{ await krpList([pid]); }catch(e){ console.warn('krp',e); } if(my!==KRP.seq||!box.isConnected) return; const k=g&&krpKey(g.metric_key), m=g&&krpDef(g), r=k&&(KRP.list[pid]||[]).find(x=>x.id===k.id);
-  if(k&&!r){ KRP.sel={ key:g.metric_key, def:m, notes:g.notes, dir:m.dir }; krpTabs(pid,'ops'); _krpKeep(); return; } krpTabs(pid,r?krpType(r):KRP.src&&KRP.src!=='smm'?KRP.src:g&&/^smm_/.test(g.metric_key)?'smm':'ops'); if(['ops','smm'].indexOf(KRP.src)<0) krpOpen(r?r.id:'',g); }
+async function krpInit(pid,g){ const my=++KRP.seq, box=document.getElementById('krp-tabs'); if(!box) return; KRP.pid=pid; KRP.sel=null; KRP.was=g&&krpNote(g).f||''; KRP.from=KRP.was?'w':'m'; const r0=document.getElementById('krp-rep'); if(r0) r0.innerHTML=''; try{ await krpList([pid]); }catch(e){ console.warn('krp',e); } if(my!==KRP.seq||!box.isConnected) return; const k=g&&krpKey(g.metric_key), m=g&&krpDef(g), r=k&&(KRP.list[pid]||[]).find(x=>x.id===k.id);
+  if(k&&!r){ KRP.sel={ key:g.metric_key, def:m, notes:g.notes, dir:m.dir }; krpTabs(pid,'ops'); _krpKeep(); return; }
+  krpTabs(pid,g?r?krpType(r):/^smm_/.test(g.metric_key)?'smm':'ops':KRP.src||'ops'); if(['ops','smm'].indexOf(KRP.src)<0){ krpOpen(r?r.id:'',g); return; } _krpDir(); if(!g&&!document.querySelector('#kpi3-goal-metrics-wrap .kpi3-mgroup[data-src="'+KRP.src+'"] .kpi3-mopt.on')) krpSrc(KRP.src); }
 /* отчёт этой цели удалили: показатель менять не на что, но цель и дату поправить можно */
 function _krpKeep(){ const b=document.getElementById('krp-rep'); b.innerHTML='<div class="kpi3-mchoice"><button type="button" class="kpi3-mopt on" data-k="'+escH(KRP.sel.key)+'"><div class="kpi3-mopt-nm" data-own>'+escH(KRP.sel.def.label)+'</div><div class="kpi3-mopt-dir">отчёт удалён или закрыт для вас</div></button></div>'; document.querySelectorAll('#kpi3-goal-metrics-wrap .kpi3-mgroup[data-src]').forEach(e=>{ e.hidden=true; }); _krpDir(); _kpi3RefreshHints(); }
-function krpSrc(s){ KRP.seq++; KRP.sel=null; krpTabs(KRP.pid,s); const b=document.getElementById('krp-rep'); b.innerHTML=''; document.querySelectorAll('#kpi3-goal-metrics-wrap .kpi3-mopt.on').forEach(e=>e.classList.remove('on')); if(s==='ops'||s==='smm'){ const f=document.querySelector('#kpi3-goal-metrics-wrap .kpi3-mgroup[data-src="'+s+'"] .kpi3-mopt'); if(f) _kpi3ModalSetMetric(f); _krpDir(); } else krpOpen(''); }
-async function krpOpen(id,g){
+function krpSrc(s){ if(!document.getElementById('krp-rep')) return; KRP.seq++; KRP.sel=null; krpTabs(KRP.pid,s); const b=document.getElementById('krp-rep'); b.innerHTML=''; document.querySelectorAll('#kpi3-goal-metrics-wrap .kpi3-mopt.on').forEach(e=>e.classList.remove('on')); if(s==='ops'||s==='smm'){ const f=document.querySelector('#kpi3-goal-metrics-wrap .kpi3-mgroup[data-src="'+s+'"] .kpi3-mopt'); if(f) _kpi3ModalSetMetric(f); _krpDir(); } else krpOpen(''); }
+async function krpOpen(id,g,sheet){
   const my=++KRP.seq, b=document.getElementById('krp-rep'), L=(KRP.list[KRP.pid]||[]).filter(r=>krpType(r)===KRP.src), r=L.find(x=>x.id===id)||L[0]; if(!b||!r) return; const live=()=>my===KRP.seq&&b.isConnected, head=L.length>1?'<label class="krp-pick"><span>Отчёт</span><select aria-label="Отчёт" onchange="krpOpen(this.value)">'+L.map(x=>'<option value="'+escH(x.id)+'"'+(x===r?' selected':'')+'>'+escH(_krpOpt(x))+'</option>').join('')+'</select></label>':'<p class="krp-one" data-own>'+escH(_krpOpt(r))+'</p>';
-  KRP.sel=null; b.innerHTML=head+'<div class="krp-wait" role="status">Читаю отчёт…</div>'; await new Promise(z=>setTimeout(z,30)); let T=null; try{ T=await krpTable(r); }catch(e){ console.warn('krp',e); } if(!live()) return;
-  const M=T?krpMet(T).map(c=>({c,v:krpNum(c,T.rows)})).filter(x=>x.v!=null).slice(0,40):[]; KRP.T=T; KRP.r=r; KRP.M=M; if(!M.length){ b.innerHTML=head+'<div class="krp-wait">'+(T?'В этом отчёте нет показателей, которые можно посчитать одним числом.':'Отчёт не прочитался. Проверьте интернет и выберите его ещё раз.')+'</div>'; return; }
-  b.innerHTML=head+'<div class="kpi3-mchoice">'+M.map((x,i)=>'<button type="button" class="kpi3-mopt" data-i="'+i+'" data-k="'+escH('rep|'+r.id+'|'+x.c.key)+'" onclick="_kpi3ModalSetMetric(this)"><div class="kpi3-mopt-nm" data-own>'+escH(x.c.h)+'</div><div class="kpi3-mopt-dir">'+escH(krpFmt(x.v,krpUnit(x.c)))+'</div></button>').join('')+'</div>';
+  KRP.sel=null; b.innerHTML=head+'<div class="krp-wait" role="status">Читаю отчёт…</div>'; await new Promise(z=>setTimeout(z,30)); let T=null, B=null, S=null; const n0=g?krpNote(g):{}; try{ B=await krpBook(r); if(B){ S=(sheet!==undefined&&B.N[+sheet])||(g&&n0.sh&&krpSheet(B,n0.sh))||B.cur; T=krpRead(B,S); } }catch(e){ console.warn('krp',e); } if(!live()) return; KRP.sh=B&&B.N.length>1?S.t:'';
+  const M=T?krpMet(T).map(c=>({c,v:krpNum(c,T.rows)})).filter(x=>x.v!=null).slice(0,40):[]; KRP.T=T; KRP.r=r; KRP.M=M; const hd=head+(KRP.sh?'<label class="krp-pick"><span>Лист</span><select aria-label="Лист" onchange="krpOpen(\''+escH(r.id)+'\',null,this.value)">'+B.N.map((x,i)=>'<option value="'+i+'"'+(x===S?' selected':'')+'>'+escH(x.t)+'</option>').join('')+'</select></label>':''); if(!M.length){ b.innerHTML=hd+'<div class="krp-wait">'+(T?'В этом отчёте нет показателей, которые можно посчитать одним числом.':'Отчёт не прочитался. Проверьте интернет и выберите его ещё раз.')+'</div>'; return; }
+  b.innerHTML=hd+'<div class="kpi3-mchoice">'+M.map((x,i)=>'<button type="button" class="kpi3-mopt" data-i="'+i+'" data-k="'+escH('rep|'+r.id+'|'+x.c.key)+'" onclick="_kpi3ModalSetMetric(this)"><div class="kpi3-mopt-nm" data-own>'+escH(x.c.h)+'</div><div class="kpi3-mopt-dir">'+escH(krpFmt(x.v,krpUnit(x.c)))+'</div></button>').join('')+'</div>';
   const k=g&&krpKey(g.metric_key), i=k?M.findIndex(x=>String(x.c.key)===k.m):0, e=b.querySelectorAll('.kpi3-mopt')[Math.max(0,i)]; if(k&&i>=0){ e.classList.add('on'); krpPick(e,g); } else _kpi3ModalSetMetric(e);
 }
 function _krpOpt(r){ const p=r.card&&r.card.v===UT_CV&&Array.isArray(r.card.p)?r.card.p:null; return r.title+(p?', '+_utPer({p}):''); }
-function krpPick(btn,g){ const x=(KRP.M||[])[+btn.dataset.i]; if(!x) return; const c=x.c, gd=_utGood(c), dir=g?g.direction:gd?(gd>0?'up':'down'):UT_COST.test(c.nh||'')?'down':'up', u=krpUnit(c), sum=c.agg==='sum'; KRP.sel={ key:btn.dataset.k, v:x.v, dir, def:{ label:c.h, unit:'rep:'+u, dir, category:'rep', krp:1, sum }, notes:JSON.stringify({ krp:1, t:krpType(KRP.r), r:KRP.r.title.slice(0,200), b:krpBase(KRP.r.title).slice(0,200), l:String(c.h).slice(0,120), u, s:sum?1:0 }) }; const base=document.getElementById('kpi3-goal-base'); if(base&&!g&&base.dataset.userEdited!=='1') base.value=sum?0:Math.round(x.v*100)/100; _krpDir(); _kpi3RefreshHints(); }
-function _krpDir(){ const b=document.getElementById('krp-dir'), s=KRP.sel; if(!b) return; b.hidden=!s; if(!s) return; b.innerHTML=[['up','Чем больше, тем лучше'],['down','Чем меньше, тем лучше']].map(d=>'<button type="button" aria-pressed="'+(s.dir===d[0])+'" onclick="krpDir(\''+d[0]+'\')">'+d[1]+'</button>').join(''); }
+/* начало счёта дописываем при сохранении, когда известна дата цели */
+function krpNotes(to){ const n=JSON.parse(KRP.sel.notes); n.f=KRP.from==='w'&&KRP.was?KRP.was:krpFirst(KRP.from,to); return JSON.stringify(n); }
+function krpPick(btn,g){ const x=(KRP.M||[])[+btn.dataset.i]; if(!x) return; const c=x.c, gd=_utGood(c), dir=g?g.direction:gd?(gd>0?'up':'down'):UT_COST.test(c.nh||'')?'down':'up', u=krpUnit(c), sum=c.agg==='sum'; KRP.sel={ key:btn.dataset.k, v:x.v, dir, def:{ label:c.h, unit:'rep:'+u, dir, category:'rep', krp:1, sum }, notes:JSON.stringify({ krp:1, t:krpType(KRP.r), r:KRP.r.title.slice(0,200), b:krpBase(KRP.r.title).slice(0,200), sh:KRP.sh||undefined, l:String(c.h).slice(0,120), u, s:sum?1:0 }) }; const base=document.getElementById('kpi3-goal-base'); if(base&&!g&&base.dataset.userEdited!=='1') base.value=sum?0:Math.round(x.v*100)/100; _krpDir(); _kpi3RefreshHints(); }
+function _krpDir(){ const b=document.getElementById('krp-dir'), s=KRP.sel; if(!b) return; b.hidden=!s; if(!s) return; b.innerHTML=[['up','Чем больше, тем лучше'],['down','Чем меньше, тем лучше']].map(d=>'<button type="button" aria-pressed="'+(s.dir===d[0])+'" onclick="krpDir(\''+d[0]+'\')">'+d[1]+'</button>').join('')+'<label class="krp-pick"><span>Считать за</span><select aria-label="Считать за" onchange="KRP.from=this.value">'+(KRP.was?'<option value="w"'+(KRP.from==='w'?' selected':'')+'>как было, с '+escH(_urDay(KRP.was))+'</option>':'')+KRP_F.map(f=>'<option value="'+f[0]+'"'+(KRP.from===f[0]?' selected':'')+'>'+f[1]+'</option>').join('')+'</select></label>'; }
 function krpDir(d){ if(KRP.sel){ KRP.sel.dir=KRP.sel.def.dir=d; _krpDir(); } }
-Object.assign(window,{ KRP, krpSrc, krpOpen, krpDir, krpIs, krpDef, kpiM, krpFmt, krpBase, krpList, krpTable, krpMet, krpUnit, krpValue, krpGoals, krpLine, krpInit, krpPick, _krpDir });
+Object.assign(window,{ KRP, krpSrc, krpOpen, krpDir, krpIs, krpDef, kpiM, krpFmt, krpBase, krpList, krpTable, krpMet, krpUnit, krpValue, krpGoals, krpLine, krpInit, krpPick, _krpDir, krpFrom, krpStatus, krpNotes, krpBook, krpMonth });
 /* ═══ конец KPI по отчётам ═══ */
 /* ═══════════ /KPI FOUNDATION ═══════════ */
 
@@ -86886,8 +86911,8 @@ window._kpi3ShellHTML = () => `
     /* — метрики: группы TPI/SMM — */
     .kpi3-mgroup{margin-bottom:14px} .kpi3-mgroup[hidden],.krp-tabs[hidden],.krp-dir[hidden]{display:none}
     .krp-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:14px;padding:4px;border-radius:14px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))} .krp-tabs button,.krp-dir button{flex:1 1 auto;min-height:36px;padding:0 13px;border:0;border-radius:11px;background:none;color:var(--txt-2);font:600 13.5px/1.2 var(--font);cursor:pointer} .krp-tabs button[aria-selected=true]{background:var(--accent);color:var(--on-acc,#06231e)} .krp-tabs button:focus-visible,.krp-dir button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-    .krp-dir{display:flex;gap:4px;margin-top:12px;padding:4px;border-radius:14px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))} .krp-dir button[aria-pressed=true]{background:rgb(var(--fg-rgb) / calc(.12 * var(--fg-k)));color:var(--txt)}
-    .krp-pick{display:flex;align-items:center;gap:12px;margin-bottom:12px;font:600 13.5px/1 var(--font);color:var(--txt-2)} .krp-pick :is(select,.ddx-btn){flex:1;min-width:0;height:40px;padding:0 13px;border:1px solid var(--line-2);border-radius:12px;background:transparent;color:var(--txt);font:600 14px/1 var(--font)} .krp-one{margin:0 0 12px;font:600 14px/1.4 var(--font);color:var(--txt)} .krp-wait{padding:18px 2px;font:14px/1.5 var(--font);color:var(--txt-3)}
+    .krp-dir{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px;padding:4px;border-radius:14px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))} .krp-dir button[aria-pressed=true]{background:rgb(var(--fg-rgb) / calc(.12 * var(--fg-k)));color:var(--txt)}
+    .krp-pick{display:flex;align-items:center;gap:12px;margin-bottom:12px;font:600 13.5px/1 var(--font);color:var(--txt-2)} .krp-pick :is(select,.ddx-btn){flex:1;min-width:0;height:40px;padding:0 13px;border:1px solid var(--line-2);border-radius:12px;background:transparent;color:var(--txt);font:600 14px/1 var(--font)} .krp-dir .krp-pick{flex:1 0 100%;margin:8px 4px 4px} .krp-one{margin:0 0 12px;font:600 14px/1.4 var(--font);color:var(--txt)} .krp-wait{padding:18px 2px;font:14px/1.5 var(--font);color:var(--txt-3)}
     #krp-rep .kpi3-mchoice{max-height:264px;overflow-y:auto} #krp-rep .kpi3-mopt-nm{overflow-wrap:anywhere} :root:has(.kpi3-scrim) .ddx-menu{z-index:10050}
     .krp-src{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:7px;font:13px/1.45 var(--font);color:var(--txt-3)} .krp-src b{font-weight:640;color:var(--txt-2)} .krp-src .no{color:var(--warn)}
     .kpi3-mgroup:last-child{margin-bottom:0}
@@ -87524,7 +87549,9 @@ window._kpi3FillGoals = async () => {
   const hasContent = target.querySelector('.kpi3-goals-list, .kpi3-goals-toolbar, .kpi3-goal');
   if (!hasContent) target.innerHTML = '<div class="kpi3-loading">Загружаем цели…</div>';
   else target.classList.add('kpi3-refreshing');
-  const allGoals = await _kpi3FetchAllTargetsForScope(_kpi3.category);
+  const fill = ++KRP.fill, cat0 = _kpi3.category, mine = () => fill === KRP.fill && cat0 === _kpi3.category && target.isConnected;
+  const allGoals = (await _kpi3FetchAllTargetsForScope(cat0)).map(krpFrom);
+  if (!mine()) return;
   /* для кнопки «Очистить» и счётчика во вкладке держим ровно тот список, который виден:
      раньше кнопка предлагала удалить цели, которых на экране нет */
   _kpi3.goals = (_kpi3.category === 'member') ? allGoals.filter(g => (KPI_METRICS[g.metric_key]||{}).category !== 'smm') : allGoals;
@@ -87550,6 +87577,7 @@ window._kpi3FillGoals = async () => {
     _kpi3.rowVals[k] = await kpiComputeAll(cat, j.rid, j.from, j.to).catch(() => ({}));
   }));
   await krpGoals(goals);
+  if (!mine()) return;
   if (!goals.length && _kpi3.selectedRowId) {
     const row = _kpi3NavRows(_kpi3.category).find(r => r.id === _kpi3.selectedRowId);
     if (row && row.agency) { target.innerHTML = '<div class="kpi3-empty">Цели ставятся на проекты, людей и команды — у «Дел агентства» их нет.</div>'; return; }
@@ -87568,8 +87596,8 @@ window._kpi3FillGoals = async () => {
     const endDate = g._period_end ? new Date(g._period_end) : (_kpi3.period && _kpi3.period.end_date ? new Date(_kpi3.period.end_date) : null);
     const startDate = g._period_start ? new Date(g._period_start) : (_kpi3.period && _kpi3.period.start_date ? new Date(_kpi3.period.start_date) : null);
     const daysLeft = endDate ? Math.max(0, Math.ceil((endDate - now)/86400000)) : 9999;
-    const st = _kpi3GoalStatus(progress, daysLeft, endDate, startDate);
-    return { g, m, progress, daysLeft, statusCls: st.cls, statusLabel: st.label };
+    const st = krpStatus(m, curV, progress, daysLeft, _kpi3GoalStatus(progress, daysLeft, endDate, startDate), cv && cv[g.metric_key]);
+    return { g, m, progress, daysLeft, statusCls: st.cls, statusLabel: st.label, done: progress >= 100 && !st.lim };
   });
   // Filter
   const F = _kpi3.goalFilter || { search:'', status:'all', sort:'progress', density:'auto', groupBy:'none' };
@@ -87577,12 +87605,12 @@ window._kpi3FillGoals = async () => {
   let filtered = withMeta.filter(it => {
     if (q) {
       const rw = rowById[it.g.scope_id];
-      const hay = ((it.m && it.m.label ? it.m.label : it.g.metric_key) + ' ' + (rw ? rw.name+' '+(rw.subtitle||'') : '')).toLowerCase();
+      const hay = ((it.m && it.m.label ? it.m.label : it.g.metric_key) + ' ' + ((it.m && it.m.rep) || '') + ' ' + (rw ? rw.name+' '+(rw.subtitle||'') : '')).toLowerCase();
       if (!hay.includes(q)) return false;
     }
     if (F.status && F.status !== 'all') {
-      if (F.status === 'ach' && it.progress < 100) return false;
-      if (F.status === 'pos' && (it.progress >= 100 || it.statusCls !== 'pos')) return false;
+      if (F.status === 'ach' && !it.done) return false;
+      if (F.status === 'pos' && (it.done || it.statusCls !== 'pos')) return false;
       if (F.status === 'warn' && it.statusCls !== 'warn') return false;
       if (F.status === 'neg' && it.statusCls !== 'neg') return false;
     }
@@ -87608,7 +87636,7 @@ window._kpi3FillGoals = async () => {
     filtered.forEach(it => {
       let key = 'other', label = 'Другое';
       if (F.groupBy === 'status') {
-        if (it.progress >= 100) { key='ach'; label='✓ Достигнуто'; }
+        if (it.done) { key='ach'; label='✓ Достигнуто'; }
         else if (it.statusCls === 'pos') { key='pos'; label='В темпе'; }
         else if (it.statusCls === 'warn') { key='warn'; label='⚠ Отстаём'; }
         else if (it.statusCls === 'neg') { key='neg'; label='✕ Проваливаем'; }
@@ -87791,9 +87819,7 @@ window._kpi3GoalCardHTML = (g, row, density) => {
   const endDate = g._period_end ? new Date(g._period_end) : (_kpi3.period && _kpi3.period.end_date ? new Date(_kpi3.period.end_date) : null);
   const startDate = g._period_start ? new Date(g._period_start) : (_kpi3.period && _kpi3.period.start_date ? new Date(_kpi3.period.start_date) : null);
   const daysLeft = endDate ? Math.max(0, Math.ceil((endDate - new Date()) / 86400000)) : null;
-  let status = _kpi3GoalStatus(progress, daysLeft, endDate, startDate);
-  if (m.krp && curV == null) status = { cls:'', label:'нет данных' };
-  else if (m.krp && m.sum && m.dir === 'down' && progress >= 100 && daysLeft > 0) status = { cls:'pos', label:'✓ в пределах' };   /* потолок расхода: до срока он «не превышен», а не «достигнут» */
+  const status = krpStatus(m, curV, progress, daysLeft, _kpi3GoalStatus(progress, daysLeft, endDate, startDate), cacheVal && cacheVal[g.metric_key]);
   const isExpanded = _kpi3.expandedGoalId === g.id;
   const rowName = row ? row.name : '—';
   const rowSub = row ? (row.subtitle || '') : '';
@@ -88742,7 +88768,7 @@ window._kpi3SubmitGoal = async (existingId) => {
     baseline: baseline,
     baseline_locked_at: new Date().toISOString(),
   };
-  if (krpIs(metricKey)) { row.notes = KRP.sel.notes; row.direction = KRP.sel.dir; }
+  if (krpIs(metricKey)) { row.notes = krpNotes(targetDate); row.direction = KRP.sel.dir; }
   else if (existingId && krpIs((_kpi3GetGoal(existingId)||{}).metric_key)) row.notes = null;
   if (existingId) row.id = existingId;
   const saved = await kpiUpsertTarget(row);
