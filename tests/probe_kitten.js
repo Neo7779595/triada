@@ -135,8 +135,8 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   [q, n0] = await fresh(() => { const d = document.createElement('div'); d.className = 'cdd open'; d.style.cssText = 'width:20px;height:20px'; d.id = 'zz'; document.getElementById('app-ag').append(d); });
   ok('открыт выпадающий список — не появляется', n0 === 0, n0); await q.context().close();
   q = await open({ st: { level: 1 } }); await board(q);
-  const HD = await q.evaluate(async () => { const x = () => Math.round(document.getElementById('ag-uchip').getBoundingClientRect().right); const a = x(); KT.panel('news'); document.querySelector('#kt-pan .kt-cog').click(); document.querySelector('#kt-pan [data-f=hid]').click(); await new Promise(r => setTimeout(r, 300)); return { a, b: x(), den: document.getElementById('kt-den').getClientRects().length, btn: document.getElementById('kt-btn').getClientRects().length }; });
-  ok('«Спрятать» убирает её из шапки, кнопка остаётся, профиль стоит на прежнем месте', HD.a === HD.b && HD.den === 0 && HD.btn === 1, HD);
+  const HD = await q.evaluate(async () => { const x = () => Math.round([...document.querySelectorAll('#app-ag .topbar2 > button')].filter(e => e.getClientRects().length).pop().getBoundingClientRect().right); const a = x(); KT.panel('news'); document.querySelector('#kt-pan .kt-cog').click(); document.querySelector('#kt-pan [data-f=hid]').click(); await new Promise(r => setTimeout(r, 300)); return { a, b: x(), den: document.getElementById('kt-den').getClientRects().length, btn: document.getElementById('kt-btn').getClientRects().length }; });
+  ok('«Спрятать» убирает её из шапки, кнопка остаётся, остальные кнопки стоят на прежнем месте', HD.a === HD.b && HD.den === 0 && HD.btn === 1, HD);
   await q.context().close();
   q = await open(); await board(q);
   await q.evaluate(() => { OP.day = [{ task_id: 't4', day: '2026-12-13', pos: 1 }]; KT.skill(5); }); await q.waitForFunction(() => document.querySelector('.kt-talk button'), null, { timeout: 9000 }).catch(() => {});

@@ -212,7 +212,7 @@ const URL = 'http://127.0.0.1:8897/index.html';
   const sw = await ctx.newPage(); sw.on('pageerror', e => errs.push(String(e).slice(0, 160)));
   await sw.goto(URL + '?theme=dark', { waitUntil: 'load' });
   const B0 = await sw.evaluate(() => [...document.querySelectorAll('[data-th-btn]')].map(b => ({ in: (b.closest('#app,#app-ag,#app-cl,#page-login') || {}).id, p: b.getAttribute('aria-pressed'), l: b.getAttribute('aria-label') })));
-  ok('кнопка темы есть в шапке кабинета клиента и основателя, на экране входа её нет; у агентства — в окне «Настройки» (probe_agglass)', ['app', 'app-cl'].every(id => B0.some(b => b.in === id)) && !B0.some(b => b.in === 'page-login') && await sw.evaluate(() => !!document.querySelector('#app-ag .topbar2 #ag-th-btn[aria-label^="Настройки"]')), B0);
+  ok('кнопка темы есть в шапке кабинета клиента и основателя, на экране входа её нет; у агентства — в окне «Настройки» (probe_agglass)', ['app', 'app-cl'].every(id => B0.some(b => b.in === id)) && !B0.some(b => b.in === 'page-login') && await sw.evaluate(() => !!document.querySelector('#app-ag .side-profile-inner[title^="Настройки"]')), B0);
   ok('кнопка — переключатель «Светлая тема»: подпись постоянная, на тёмной не нажат', B0.every(b => b.p === 'false' && b.l === 'Светлая тема'), B0);
   await sw.evaluate(() => document.querySelector('#app-cl [data-th-btn]').click()); await sw.waitForTimeout(150);
   const B1 = await sw.evaluate(() => ({ th: thGet(), st: localStorage.getItem('dt-theme'), sb: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
@@ -253,9 +253,9 @@ const URL = 'http://127.0.0.1:8897/index.html';
   await sw.setViewportSize({ width: 1180, height: 800 });
   const TB = await sw.evaluate(async () => { agNav('team'); await new Promise(r => setTimeout(r, 300));
     ['ag-stpl-btn', 'ag-tg-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = ''; });
-    const h = document.querySelector('#app-ag .topbar2'), u = document.getElementById('ag-uchip').getBoundingClientRect();
+    const h = document.querySelector('#app-ag .topbar2'), u = [...document.querySelectorAll('#app-ag .topbar2 > button')].filter(e => e.getClientRects().length).pop().getBoundingClientRect();
     return { sw: h.scrollWidth, cw: h.clientWidth, chip: Math.round(u.right), win: innerWidth }; });
-  ok('шапка кабинета на 1180 px со всеми кнопками не вылезает за край (чип профиля виден целиком)', TB.sw <= TB.cw && TB.chip <= TB.win, TB);
+  ok('шапка кабинета на 1180 px со всеми кнопками не вылезает за край (последняя кнопка видна целиком)', TB.sw <= TB.cw && TB.chip <= TB.win, TB);
   /* телефон: лист профиля */
   await sw.setViewportSize({ width: 390, height: 844 }); await sw.evaluate(() => mProfileSheet()); await sw.waitForTimeout(500);
   const M0 = await sw.evaluate(() => [...document.querySelectorAll('#m-prof [data-th-opt]')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')));
