@@ -55,8 +55,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('поиск без совпадений — «Никого не нашли по фильтру», карточек нет', await p.evaluate(() => /Никого не нашли/.test(document.querySelector('.ti-tbl').innerText) && !document.querySelector('.ti-tbl tr[data-mb=r]')));
   await p.evaluate(() => resetTeamFilters()); await p.waitForTimeout(400);
   await go('leaderboard'); await p.evaluate(() => setLbTab('smm')); await p.waitForTimeout(600);
-  const L = await p.evaluate(() => { const r = document.querySelector('.lb-oprow:not(.lb-ophead)'), n = r.querySelector('.lb-opnm'); return { l: [...r.querySelectorAll('.lb-opc')].filter(x => x.getClientRects().length).map(x => x.dataset.l).join(), cut: n.scrollWidth > n.clientWidth + 1 }; });
-  ok('Лидерборд: имя проекта целиком, видны все три боковых показателя с подписями', L.l === 'Охват,Просмотры,Подписчики' && !L.cut, L);
+  const L = await p.evaluate(() => { const r = document.querySelector('.ld-i'); if (!r) return { l: document.getElementById('ld').innerText.slice(0, 300), cut: true }; const n = r.querySelector('.am-p1 b'), on = q => { const x = r.querySelector(q); return !!(x && x.getClientRects().length && x.textContent.trim()); }; return { l: [['.p b', 'место'], ['.am-p1 small', 'подпись'], ['.vl', 'значение']].filter(x => on(x[0])).map(x => x[1]).join(), cut: n.scrollWidth > n.clientWidth + 1 }; });
+  ok('Лидерборд: имя проекта целиком, видны место, подпись и значение', L.l === 'место,подпись,значение' && !L.cut, L);
 
   console.log('[3] Финансы');
   await go('finance'); await money(); const fin = async t => { await p.evaluate(t => { fn2Tab(t); renderFinance(); }, t); await p.waitForTimeout(500); };
