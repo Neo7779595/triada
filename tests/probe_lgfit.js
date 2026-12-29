@@ -1,15 +1,11 @@
 /* probe_lgfit — экран входа помещается целиком и стоит симметрично.
 
-   Требование заказчика буквальное: «чтобы ничего вниз не ушло, чтобы всё на
-   глазах». Проверять это на глаз нельзя — высота колонки зависит от кегля,
-   переносов текста и высоты окна, и любая правка CSS может незаметно
-   вернуть прокрутку на ноутбуке.
+   Требование заказчика буквальное: «чтобы ничего вниз не ушло, чтобы всё на глазах». На восьми реальных высотах
+   ни один пиксель не выходит за кадр, а имя и форма стоят на одной оси.
 
-   Поэтому здесь измеряется не «красиво», а выполнимое: на восьми реальных
-   высотах области просмотра ни один пиксель сцены не выходит за кадр, а
-   левая колонка и карточка входа стоят на одной горизонтальной оси —
-   свес сверху равен свесу снизу. Плюс состав колонки: три пункта, без
-   «Денег», выделен ровно один. */
+   30.12.2026 владелец выбрал вход-талон: имя, два поля, корешок с кнопкой. Левой колонки с тремя пунктами и плёнкой
+   экранов больше нет — вместо проверок её состава проверяется, что лишнего на экране не осталось, а всё нужное есть.
+   Ось теперь вертикальная: свес имени и формы слева и справа одинаковый. */
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
@@ -46,7 +42,7 @@ const SIZES = [
         stage: Math.round(st.height), card: Math.round(cd.height),
         stTop: Math.round(st.top), stBot: Math.round(st.bottom),
         cdTop: Math.round(cd.top), cdBot: Math.round(cd.bottom),
-        axis: Math.round(Math.abs((st.top + st.bottom) / 2 - (cd.top + cd.bottom) / 2)),
+        axis: Math.round(Math.abs((st.left + st.right) / 2 - (cd.left + cd.right) / 2) + Math.abs((cd.left + cd.right) / 2 - document.documentElement.clientWidth / 2)),
         /* верх колонки не должен упираться в кромку окна */
         headroom: Math.round(Math.min(st.top, cd.top)),
       };
@@ -67,12 +63,10 @@ const SIZES = [
   ok('верх сцены не прилипает к кромке окна',
     M.every(m => m.headroom >= 12), M.map(m => [m.w + 'x' + m.h, m.headroom]));
 
-  console.log('\n[B] симметрия: колонка и карточка на одной оси');
-  M.forEach(m => ok(`${m.w}×${m.h}: свес сверху равен свесу снизу`, m.axis <= 1,
-    { ось: m.axis, свесВерх: m.cdTop - m.stTop, свесНиз: m.stBot - m.cdBot }));
-  /* Колонка выше карточки — это норма, она несёт содержание. Но если она
-     выше вдвое, страница читается как «слева стена текста, справа окошко». */
-  ok('колонка не превращается в стену рядом с карточкой',
+  console.log('\n[B] симметрия: талон по центру окна');
+  M.forEach(m => ok(`${m.w}×${m.h}: свес слева равен свесу справа`, m.axis <= 1,
+    { ось: m.axis }));
+  ok('сцена не выше талона',
     M.every(m => m.stage <= m.card * 1.5),
     M.map(m => [m.w + 'x' + m.h, m.stage, m.card, +(m.stage / m.card).toFixed(2)]));
 
@@ -82,57 +76,21 @@ const SIZES = [
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   const C = await page.evaluate(() => {
-    const li = [...document.querySelectorAll('.lg-facts li')];
-    const nav = [...document.querySelectorAll('.lg-nav a')];
-    const cap = document.querySelector('.lg-strip-cap a');
-    return {
-      rows: li.map(x => ({
-        n: (x.querySelector('.n') || {}).textContent || '',
-        t: (x.querySelector('b') || {}).textContent || '',
-        hero: x.classList.contains('hero'),
-        tag: !!x.querySelector('.tag'),
-        /* значков в реестре быть не должно — это была прошлая раскладка */
-        svg: x.querySelectorAll('svg').length,
-      })),
-      text: document.querySelector('.lg-stage').textContent,
-      nav: nav.map(a => ({ t: a.textContent.trim(), href: a.getAttribute('href') })),
-      capHref: cap && cap.getAttribute('href'),
-      stripHref: (document.querySelector('.lg-strip') || {}).getAttribute
-        ? document.querySelector('.lg-strip').getAttribute('href') : null,
-    };
+    const vis = q => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0; };
+    return { h1: document.querySelector('#page-login h1').textContent.replace(/\s+/g, ' ').trim(), text: document.getElementById('page-login').innerText,
+      need: ['#lg-login', '#lg-pass', '#lg-btn', '#lg-lost', '#lg-demo-btn', '#lg-reg-btn', '#lg-consult-btn'].filter(q => !vis(q)),
+      extra: ['.lg-facts', '.lg-strip', '.lg-win', '#page-login img'].filter(q => document.querySelector(q)),
+      nav: [...document.querySelectorAll('.lg-nav a')].map(a => ({ t: a.textContent.trim(), href: a.getAttribute('href') })) };
   });
-  ok('в реестре ровно три строки', C.rows.length === 3, C.rows);
-  ok('нумерация 01 · 02 · 03', C.rows.map(r => r.n).join(' ') === '01 02 03', C.rows.map(r => r.n));
-  ok('модуля «Деньги» в колонке больше нет', !/Деньги/i.test(C.text), C.rows.map(r => r.t));
-  ok('и слова «деньги» нет даже в лиде', !/деньги/i.test(C.text), (C.text.match(/.{0,30}деньг.{0,30}/i) || [])[0]);
-  ok('выделен ровно один пункт', C.rows.filter(r => r.hero).length === 1, C.rows);
-  ok('выделен именно клиентский кабинет, и он последний',
-    C.rows[2] && C.rows[2].hero && /Клиентский кабинет/i.test(C.rows[2].t), C.rows[2]);
-  ok('метка «главное отличие» стоит только у него',
-    C.rows.filter(r => r.tag).length === 1 && C.rows[2].tag, C.rows.map(r => r.tag));
-  ok('значков в строках нет — это реестр, а не карточки',
-    C.rows.every(r => r.svg === 0), C.rows.map(r => r.svg));
+  ok('имя платформы — главный заголовок', C.h1 === 'Detroyd Smart System', C.h1);
+  ok('все кнопки на месте: войти, забыли пароль, демо, открыть агентство, консультация', C.need.length === 0, C.need);
+  ok('ничего лишнего: ни пунктов, ни плёнки, ни картинок', C.extra.length === 0, C.extra);
+  ok('слова «деньги» на входе нет', !/деньги/i.test(C.text), (C.text.match(/.{0,30}деньг.{0,30}/i) || [])[0]);
 
   console.log('\n[D] ссылки живые');
   ok('внизу четыре раздела', C.nav.length === 4, C.nav);
-  ok('и у каждого настоящий адрес',
-    C.nav.every(a => a.href && a.href !== '#' && a.href.startsWith('/')), C.nav);
-  ok('подпись плёнки ведёт на страницу платформы', C.capHref === '/platform/', C.capHref);
-  ok('и сама плёнка тоже', C.stripHref === '/platform/', C.stripHref);
-  /* Кадры за краем плёнки помечены loading="lazy" и в момент замера пусты —
-     это не дефект, а экономия трафика. Чтобы проверить именно наличие файлов,
-     снимаем ленивость и дожидаемся ответа по каждому кадру. */
-  const SH = await page.evaluate(async () => {
-    const im = [...document.querySelectorAll('.lg-strip img')];
-    im.forEach(i => { i.loading = 'eager'; if (!i.complete) i.src = i.src; });
-    await Promise.all(im.map(i => i.complete ? null : new Promise(r => {
-      i.addEventListener('load', r, { once: true });
-      i.addEventListener('error', r, { once: true });
-      setTimeout(r, 4000);
-    })));
-    return { всего: im.length, битых: im.filter(i => !i.naturalWidth).length };
-  });
-  ok('все кадры плёнки существуют и грузятся', SH.всего > 0 && SH.битых === 0, SH);
+  ok('и у каждого настоящий адрес', C.nav.every(a => a.href && a.href !== '#' && a.href.startsWith('/')), C.nav);
+  ok('страница платформы — среди них', C.nav.some(a => a.href === '/platform/'), C.nav);
 
   console.log('\n[E] фон «Тишина»: декоративных слоёв не осталось');
   const BG = await page.evaluate(() => ({
