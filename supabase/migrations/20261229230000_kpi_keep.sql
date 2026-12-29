@@ -21,6 +21,10 @@ create index if not exists project_contract_log_project on public.project_contra
 -- журнал читает только kpi_keep: правил нет, прав у браузера тоже
 alter table public.project_contract_log enable row level security;
 revoke all on public.project_contract_log from public, anon, authenticated;
+-- замороженное агентство не пишет ни в одну таблицу (20261222130000_agency_frozen_lock)
+drop trigger if exists agency_frozen_guard on public.project_contract_log;
+create trigger agency_frozen_guard before insert or update or delete on public.project_contract_log
+  for each statement execute function public.agency_frozen_guard();
 
 create or replace function public.log_contract_end() returns trigger
 language plpgsql security definer set search_path to 'public' as $$
