@@ -89,6 +89,7 @@ const LOOK = () => {
   ok('в «Ещё» — имя, прогресс «2 из 6 этапов», выход', /Нур-Ислам/.test(await text('#m-more')) && /33%[\s\S]*2 из 6 этапов/.test(await text('#m-more')) && /Выйти/.test(await text('#m-more')));
   ok('подсвечена одна вкладка — «Ещё»', await page.evaluate(() => [...document.querySelectorAll('.m-tab.on')].map(x => x.innerText.trim()).join()) === 'Ещё');
   await look('«Ещё»');
+  ok('раздел с событиями называется «Активность», прежнего имени у клиента нет', await page.evaluate(() => document.querySelector('.clm-tile[data-m="updates"]').textContent.trim().startsWith('Активность') && !/Обновлени/.test([...document.querySelectorAll('#app-cl .nav-i,.clm-tile')].map(e => e.textContent).join(' '))));
   await page.tap('.clm-tile[data-m="updates"]'); await wait(300);
   ok('плитка открывает раздел и закрывает лист', /Команда начала работу/.test(await text('#content-cl')) && !(await page.evaluate(() => document.querySelector('#m-more').classList.contains('on'))));
   await page.tap('.clm-back'); await wait(200);
