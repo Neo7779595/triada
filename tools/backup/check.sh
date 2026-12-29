@@ -11,7 +11,9 @@ while read -r e s; do [ -z "$e" ] || "${Q[@]}" -v e="$e" -v s="$s" <<<"select fo
 select format('create extension if not exists %I schema %I', :'e', :'s') \\gexec"; done < "$IN/extensions.txt"
 # схема public уже есть в пустой базе; всё остальное обязано создаться без единой ошибки
 pg_restore -l "$IN/db.dump" | grep -v ' SCHEMA - public ' > "$IN/.list"
-pg_restore -d "$TEST_URL" --no-owner --exit-on-error -L "$IN/.list" "$IN/db.dump"; rm -f "$IN/.list"
+# в подробностях ошибки бывает строка клиента, поэтому в журнал идёт только её заголовок
+pg_restore -d "$TEST_URL" --no-owner --exit-on-error -L "$IN/.list" "$IN/db.dump" 2> "$IN/.err" || { echo "✗ копия не разворачивается:"; grep -aE "error|ERROR" "$IN/.err" | sed "s/DETAIL.*//" | cut -c1-200 | head -5; rm -f "$IN/.err" "$IN/.list"; exit 1; }
+rm -f "$IN/.list" "$IN/.err"
 psql "$TEST_URL" -Xq -v ON_ERROR_STOP=1 -f "$HERE/manifest.sql" > "$IN/.restored.tsv"
 if diff <(LC_ALL=C sort "$IN/manifest.tsv") <(LC_ALL=C sort "$IN/.restored.tsv") > "$IN/.diff"; then rm -f "$IN/.diff" "$IN/.restored.tsv"
   echo "✓ копия восстановлена и сошлась: таблиц $(grep -c '^table ' "$IN/manifest.tsv"), правил доступа $(grep -c '^policy ' "$IN/manifest.tsv"), функций $(grep -c '^function ' "$IN/manifest.tsv")"

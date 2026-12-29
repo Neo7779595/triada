@@ -1,10 +1,11 @@
 -- Опись базы: по каждой таблице — сколько строк и отпечаток содержимого, по каждому правилу, функции, триггеру — отпечаток текста.
--- Одинаковая опись у оригинала и у восстановленной базы значит, что копия полная. Самих данных в описи нет.
+-- Одинаковая опись у оригинала и у восстановленной базы значит, что данные и правила из этих схем в копии целы. Самих данных в описи нет.
+-- Индексы, последовательности и представления здесь не сверяем: если какое-то не создалось, восстановление останавливается с ошибкой.
 \set QUIET on
 \pset format unaligned
 \pset tuples_only on
 \pset fieldsep '\t'
-set search_path = ''; set timezone = 'UTC'; set datestyle = 'ISO, YMD'; set intervalstyle = 'postgres'; set extra_float_digits = 1; set bytea_output = 'hex';
+set statement_timeout = 0; set search_path = ''; set timezone = 'UTC'; set datestyle = 'ISO, YMD'; set intervalstyle = 'postgres'; set extra_float_digits = 1; set bytea_output = 'hex';
 select format('select %L, count(*), pg_catalog.md5(coalesce(string_agg(pg_catalog.md5(t::text), '''' order by pg_catalog.md5(t::text) collate "C"), '''')) from %I.%I t', 'table ' || n.nspname || '.' || c.relname, n.nspname, c.relname)
   from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
   where c.relkind = 'r' and n.nspname in ('public', 'auth', 'storage', 'supabase_migrations')

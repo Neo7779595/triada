@@ -20,7 +20,6 @@ env:
 jobs:
   backup:
     name: Снять, проверить, сохранить
-    if: ${{ github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     services:
@@ -31,7 +30,9 @@ jobs:
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 5s --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - name: Репозиторий закрыт
+        run: '[ "${{ github.event.repository.private }}" = true ] || { echo "::error::Репозиторий копий открыт. Закройте его: здесь данные клиентов"; exit 1; }'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with:
           repository: Neo7779595/triada
           ref: ${{ env.CODE }}
@@ -53,6 +54,8 @@ jobs:
           [ -n "${DB_URL:-}" ] || { echo "::error::База не пустила: проверьте секрет BACKUP_DB_PASSWORD"; exit 1; }
           bash code/tools/backup/backup.sh copy
       - name: Развернуть и сверить
+        id: check
+        continue-on-error: true   # не сошлось — копию всё равно сохраняем, а прогон красним в конце
         env:
           TEST_URL: postgresql://postgres:check@localhost:5432/postgres
         run: bash code/tools/backup/check.sh copy
@@ -61,9 +64,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          n="db-$(TZ=Asia/Tashkent date +%F)"; tar czf "$n.tar.gz" -C copy .
-          gh release view "$n" >/dev/null 2>&1 || gh release create "$n" -t "$n" -n "База. Развёрнута и сверена при создании."
-          gh release upload "$n" "$n.tar.gz" --clobber
+          k=db; [ "${{ steps.check.outcome }}" = success ] || k=unchecked
+          n="$k-$(TZ=Asia/Tashkent date +%F)"; f="$k-$(TZ=Asia/Tashkent date +%F-%H%M).tar.gz"; tar czf "$f" -C copy .
+          # выпуск создаётся сразу с файлом: пустых «копий» не бывает
+          if gh release view "$n" >/dev/null 2>&1; then gh release upload "$n" "$f"; else gh release create "$n" "$f" -t "$n" -n "$([ $k = db ] && echo 'Развёрнута и сверена при создании.' || echo 'НЕ прошла сверку: смотрите журнал прогона.')"; fi
+          [ "$(gh release view "$n" --json assets -q ".assets[]|select(.name==\"$f\").size")" = "$(stat -c %s "$f")" ] || { echo "::error::Файл копии сохранился не целиком"; exit 1; }
       - name: Файлы (по воскресеньям и вручную)
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -73,12 +78,18 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = schedule ] && [ "$(TZ=Asia/Tashkent date +%u)" != 7 ]; then echo "сегодня только база"; exit 0; fi
           [ -n "$SUPABASE_SERVICE_KEY" ] || { echo "::warning::Файлы не копируются: нет секрета SUPABASE_SERVICE_KEY"; exit 0; }
-          mkdir -p files; node code/tools/backup/files.mjs files
-          n="files-$(TZ=Asia/Tashkent date +%F)"; tar cf "$n.tar" -C files .
-          gh release view "$n" >/dev/null 2>&1 || gh release create "$n" -t "$n" -n "Файлы хранилища. Размер каждого сверен с базой."
-          gh release upload "$n" "$n.tar" --clobber
+          mkdir -p files; bad=0; node code/tools/backup/files.mjs files || bad=$?; [ $bad = 0 ] || [ $bad = 3 ] || exit 1
+          n="files-$(TZ=Asia/Tashkent date +%F)"; f="files-$(TZ=Asia/Tashkent date +%F-%H%M).tar"; tar cf "$f" -C files .
+          if gh release view "$n" >/dev/null 2>&1; then gh release upload "$n" "$f"; else gh release create "$n" "$f" -t "$n" -n "Файлы хранилища. Размер каждого сверен с базой."; fi
+          [ $bad = 0 ] || { echo "::error::Часть файлов не скачалась, остальные сохранены"; exit 1; }
       - name: Убрать старые
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release list -L 200 --json tagName -q '.[].tagName' | node code/tools/backup/keep.mjs | while read -r t; do gh release delete "$t" -y --cleanup-tag; done
+        run: |
+          # считаем только выпуски, где файл правда лежит
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" -q '.[]|select(any(.assets[]; .state=="uploaded" and .size>0))|.tag_name' | node code/tools/backup/keep.mjs | while read -r t; do gh release delete "$t" -y --cleanup-tag; done
+      - name: Итог сверки
+        if: ${{ !cancelled() && steps.check.outcome == 'failure' }}
+        run: 'echo "::error::Копия сохранена, но сверку не прошла"; exit 1'
