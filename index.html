@@ -81586,7 +81586,7 @@ window.kpiUpsertTarget = async (row) => {
   const { data, error } = ins.id ? await SB.from('kpi_targets').update(ins).eq('id', ins.id).select().single() : await SB.from('kpi_targets').upsert(ins, {
     onConflict:'period_id,scope_kind,scope_id,metric_key'
   }).select().single();
-  if (error){ toast(/kpi_money/.test(error.message || '') ? 'Цель с деньгами меняет тот, кому открыты «Финансы»' : 'Не удалось сохранить цель'); console.warn(error); return null; }
+  if (error){ toast(/kpi_money_key/.test(error.message || '') ? 'Денежную цель нельзя сделать обычной и наоборот. Поставьте новую' : /kpi_money/.test(error.message || '') ? 'Цель с деньгами меняет тот, кому открыты «Финансы»' : 'Не удалось сохранить цель'); console.warn(error); return null; }
   return data;
 };
 
@@ -81828,25 +81828,26 @@ Object.assign(window,{ KLT, kltLoad, kltGoals, kltList, kltInit, kltPick });
 const FK_ROW='__fin', fkAg=()=>((typeof tMe==='function'&&tMe())||{}).agency_id||(ME||{}).agency_id;
 const FK={ fin_got:{ label:'Получено', unit:'rep:сум', dir:'up', category:'fin', acc:1, fin:1 }, fin_spent:{ label:'Расходы', unit:'rep:сум', dir:'down', category:'fin', type:'fin', krp:1, sum:1, fin:1 }, fin_profit:{ label:'Прибыль', unit:'rep:сум', dir:'up', category:'fin', acc:1, fin:1 }, fin_margin:{ label:'Маржа', unit:'%', dir:'up', category:'fin', fin:1 } };
 const FK_K=Object.keys(FK), ksM=k=>KPI_METRICS[k]||FK[k];
-function fkMay(){ return typeof agCanView==='function'&&agCanView('finance')&&typeof finFactMath==='function'&&typeof _finOps==='function'; }
+function fkMay(){ const me=(typeof tMe==='function'&&tMe())||{}; if(me.role==='member'&&me.is_director&&!(((me.permissions||{}).finance||{}).view===true)) return false; return typeof agCanView==='function'&&agCanView('finance')&&typeof finFactMath==='function'&&typeof _finOps==='function'; }
 function fkCan(){ return fkMay()&&!!(window.FINX&&window.FINX.ready); }
 /* журнал ещё не загружен — просим «Финансы» загрузить его и рисуем снова */
-function fkLoad(){ if(!fkMay()||fkCan()||fkLoad.on||!window.tLoadFin) return; fkLoad.on=1; Promise.resolve(window.tLoadFin()).then(()=>{ if(fkCan()&&_kpi3.category==='project') _kpi3FillGoals(); },()=>{}).finally(()=>{ setTimeout(()=>{ fkLoad.on=0; },15000); }); }
+const fkErr=()=>fkMay()&&!fkCan()&&!fkLoad.on&&!!(window.FINX&&window.FINX.err);
+function fkLoad(again){ if(!fkMay()||fkCan()||(fkLoad.on&&!again)||(window.FINX&&window.FINX.err&&!again)||!window.tLoadFin) return; fkLoad.on=1; if(again) ksPaint(); Promise.resolve(window.tLoadFin()).catch(()=>{}).then(()=>{ fkLoad.on=0; if(_kpi3.category!=='project') return; if(fkCan()) _kpi3FillGoals(); else ksPaint(); }); }
 /* всё агентство — только тому, кому видны все проекты: иначе «всего» было бы суммой его проектов */
 function fkAll(){ return fkCan()&&!(typeof finScoped==='function'&&finScoped()); }
 const fkRow=()=>({ id:FK_ROW, name:'Агентство целиком', subtitle:'все поступления и расходы', initials:'А', color:'var(--accent)', fin:true });
 /* показатели за дни a…b включительно; null — операций за эти дни нет */
-function fkCalc(id,a,b){ const day=finToday(), P=id===FK_ROW?(typeof PROJECTS!=='undefined'?PROJECTS:[]):[{ id, name:'', status:'active' }], f=finFactMath(P,_finOps(),{ from:a, to:b<day?b:day, today:day }); let g, s;
-  if(id===FK_ROW){ g=f.cover.inTotal; s=f.cover.outTotal; if(!g&&!s) return {}; } else { const r=f.rows[0]; if(!r||!r.n) return {}; g=r.got; s=r.spent; } return { fin_got:g, fin_spent:s, fin_profit:g-s, fin_margin:g>0?Math.round(100*(g-s)/g):null, cover:f.cover }; }
+function fkCalc(id,a,b){ const day=finToday(), P=id===FK_ROW?(typeof PROJECTS!=='undefined'?PROJECTS:[]):[{ id, name:'', status:'active' }], f=finFactMath(P,_finOps(),{ from:a, to:b<day?b:day, today:day }); if(id!==FK_ROW){ const r=f.rows[0]; return r&&r.n?{ fin_got:r.got, fin_spent:r.spent, fin_profit:r.profit, fin_margin:r.factMargin, cover:f.cover }:{}; }
+  /* по агентству — все операции, и без проекта: итоги покрытия той же функции */ const g=f.cover.inTotal, s=f.cover.outTotal; if(!g&&!s) return {}; return { fin_got:g, fin_spent:s, fin_profit:g-s, fin_margin:g>0?Math.round(100*(g-s)/g):null, cover:f.cover }; }
 function fkNow(id){ const d=_utDn(finToday()), k=t=>new Date(t*864e5).toISOString().slice(0,10); return fkCalc(id,k(d-29),k(d)); }
 /* какая доля расходов привязана к проектам: без неё маржа проекта выглядит лучше, чем есть */
 function fkCover(){ const c=fkNow(FK_ROW).cover; return c&&c.outTotal>0?c.outPct:null; }
-function fkGoals(goals){ goals.filter(g=>g&&FK[g.metric_key]).forEach(g=>{ const k=_kpi3GoalKey(g), o=_kpi3.rowVals[k]=_kpi3.rowVals[k]||{}; if(!fkCan()){ o[g.metric_key]={ value:null, note:'Нужен доступ к «Финансам»' }; return; } const a=String(g._period_start||'').slice(0,10), b=String(g._period_end||'').slice(0,10), v=a&&b?fkCalc(g.scope_id,a,b)[g.metric_key]:null; o[g.metric_key]=v==null?{ value:null, note:'За срок цели операций ещё нет' }:{ value:v, sample_size:1 }; }); }
+function fkGoals(goals){ goals.filter(g=>g&&FK[g.metric_key]).forEach(g=>{ const k=_kpi3GoalKey(g), o=_kpi3.rowVals[k]=_kpi3.rowVals[k]||{}; if(!fkCan()){ o[g.metric_key]={ value:null, note:!fkMay()?'Нужен доступ к «Финансам»':fkErr()?'«Финансы» не загрузились. Проверьте интернет':'Загружаем «Финансы»…' }; return; } const a=String(g._period_start||'').slice(0,10), b=String(g._period_end||'').slice(0,10), v=a&&b?fkCalc(g.scope_id,a,b)[g.metric_key]:null; o[g.metric_key]=v==null?{ value:null, note:g.metric_key==='fin_margin'&&a&&b&&fkCalc(g.scope_id,a,b).fin_spent?'Поступлений ещё не было, маржу не посчитать':'За срок цели операций ещё нет' }:{ value:v, sample_size:1 }; }); }
 /* цели агентства лежат в базе на само агентство; на экране это строка «Агентство целиком» */
-async function fkFetch(){ if(!fkAll()||!SB||!fkAg()) return []; try{ const r=await SB.from('kpi_targets').select('*, kpi_periods(name, start_date, end_date, status)').eq('agency_id',fkAg()).eq('scope_kind','agency').order('updated_at',{ ascending:false }); if(r.error) throw r.error; return (r.data||[]).filter(x=>FK[x.metric_key]).map(x=>{ const p=x.kpi_periods||{}; return Object.assign({},x,{ scope_id:FK_ROW, _period_name:p.name, _period_start:p.start_date, _period_end:p.end_date, _period_status:p.status }); }); }catch(e){ console.warn('fk',e); return []; } }
+async function fkFetch(){ fkFetch.err=0; if(!fkAll()||!SB||!fkAg()) return []; try{ const r=await SB.from('kpi_targets').select('*, kpi_periods(name, start_date, end_date, status)').eq('agency_id',fkAg()).eq('scope_kind','agency').order('updated_at',{ ascending:false }); if(r.error) throw r.error; return (r.data||[]).filter(x=>FK[x.metric_key]).map(x=>{ const p=x.kpi_periods||{}; return Object.assign({},x,{ scope_id:FK_ROW, _period_name:p.name, _period_start:p.start_date, _period_end:p.end_date, _period_status:p.status }); }); }catch(e){ console.warn('fk',e); fkFetch.err=1; return []; } }
 /* прошлые месяцы для окна цели: журнал уже загружен, запросов нет */
 function fkHist(k,id){ const n=new Date(), M=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'], G=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'], o=[]; for(let i=1;i<=3;i++){ const a=new Date(n.getFullYear(),n.getMonth()-i,1), v=fkCalc(id,plDayKey(a),plDayKey(new Date(n.getFullYear(),n.getMonth()-i+1,0)))[k]; if(v!=null&&v>0) o.push({ n:M[a.getMonth()], r:G[a.getMonth()], v:{ [k]:v } }); } return o; }
-Object.assign(window,{ FK, FK_ROW, fkCan, fkAll, fkCalc, fkNow, fkCover, fkGoals, fkFetch, fkHist });
+Object.assign(window,{ FK, FK_ROW, fkCan, fkAll, fkCalc, fkNow, fkCover, fkLoad, fkGoals, fkFetch, fkHist });
 /* ═══ конец KPI по финансам ═══ */
 /* ═══ конец KPI по отчётам ═══ */
 /* ═══════════ /KPI FOUNDATION ═══════════ */
@@ -87445,7 +87446,7 @@ const KS={ id:{}, all:null, g:{ cat:'', it:[] }, can:{}, q:'', grp:'ops', back:0
 const KS_H={ vyrabotka:'очки за сделанное за 30 дней', skorost:'сколько уходит на задачу, меньше — лучше', nadezhnost:'доля задач, сданных в срок', kachestvo:'доля задач без переделок', smm_reach:'люди, которые увидели публикации', smm_views:'сколько раз посмотрели', smm_growth_abs:'новые подписчики', smm_followers:'сколько подписано сейчас', smm_er:'все реакции к охвату', smm_lr:'лайки к охвату', smm_cr:'комментарии к охвату', smm_shr:'репосты к охвату', smm_sr:'сохранения к охвату', fin_got:'оплаты клиентов минус возвраты', fin_spent:'сколько потратили за 30 дней', fin_profit:'получено минус расходы', fin_margin:'сколько остаётся с каждой сотни' };
 const KS_TPI=['vyrabotka','skorost','nadezhnost','kachestvo'];
 const KS_SUM=['fin_got','fin_spent','fin_profit','vyrabotka','smm_reach','smm_views','smm_growth_abs'];   /* копятся: у цели свой счёт, с её начала */
-const ksFmt=(v,u)=>v==null?'—':u==='очк.'?kmNum(v):gtlFmt(v,u);
+const ksFmt=(v,u)=>v==null?'—':(u==='очк.'?kmNum(v):gtlFmt(v,u)).replace(/^-/,'−');
 const ksShort=v=>Math.abs(v)>=1e6?kmNum(Math.round(v/1e5)/10)+' млн':kmNum(Math.round(v/1e3))+' тыс.';
 const ksRound=v=>v>=1000?Math.round(v/Math.pow(10,Math.floor(Math.log10(v))-2))*Math.pow(10,Math.floor(Math.log10(v))-2):Math.round(v);
 const ksDay=s=>_kpi3FmtDate(s)+(Math.abs(_utDn(s)-_utDn(plDayKey(new Date())))<300?'':' '+s.slice(0,4));
@@ -87477,7 +87478,7 @@ function ksOne(cat,r,tel){
   const finL=cat==='project'&&!r.agency&&fkCan()?FK_K:[], fv=finL.length&&!r.fin&&get?finL.some(k=>get(k)!=null)||finL.some(k=>ksGoal(r.id,k)):true, part=finL.length&&!r.fin?fkCover():null, smm=cat==='project'&&!r.agency&&!r.fin?_kpi3SmmKeys:[], has=get&&smm.some(k=>get(k)), smmL=smm.filter(k=>has||ksGoal(r.id,k)), oth=[...new Set(L.map(x=>x.g.metric_key))].filter(k=>!KS_H[k]);
   return (tel?'<button type="button" class="ks-back" onclick="ksBack()">Назад к списку</button>':'')+'<header class="ks-h">'+kmFace(r)+'<div><h2 data-nt>'+escH(r.name)+'</h2><p>'+(r.subtitle&&r.subtitle!=='—'?'<span>'+escH(r.subtitle)+'</span>. ':'')+(r.agency?'Внутренние дела, целей у них нет':'<span>'+ksSay(r.id)+'</span>')+'</p></div>'+(KS.g.err?'<button type="button" class="ks-new" onclick="_kpi3FillGoals()">Загрузить ещё раз</button>':can?'<button type="button" class="ks-new" onclick="ksSet(\''+_ddJ(String(r.id))+'\')">Другая цель</button>':'')+'</header>'
     +(get?'':'<p class="ks-wait" role="status">Считаем показатели…</p>')
-    +(r.fin?'':'<div class="ks-l">'+_kpi3TpiKeys.map(line).join('')+'</div>')+(finL.length?(r.fin?'':'<h3>Финансы</h3>')+(fv?'<div class="ks-l">'+finL.map(line).join('')+'</div>'+(part!=null&&part<90?'<p class="ks-none">К проектам привязано '+part+'% расходов: прибыль и маржа проекта могут быть завышены.</p>':''):'<p class="ks-none">За 30 дней операций по проекту нет.</p>'):'')+(smmL.length?'<h3>Соцсети</h3><div class="ks-l">'+smmL.map(line).join('')+'</div>':smm.length&&get?'<p class="ks-none">Соцсети: за 30 дней данных нет. Появятся после отчёта SMM.</p>':'')
+    +(r.fin?'':'<div class="ks-l">'+_kpi3TpiKeys.map(line).join('')+'</div>')+(finL.length?(r.fin?'':'<h3>Финансы</h3>')+(fv?'<div class="ks-l">'+finL.map(line).join('')+'</div>'+(part!=null&&part<90?'<p class="ks-none">К проектам привязано '+part+'% расходов: прибыль и маржа проекта могут быть завышены.</p>':''):'<p class="ks-none">За 30 дней операций по проекту нет.</p>'):cat==='project'&&!r.agency&&fkMay()&&!fkCan()?'<h3>Финансы</h3><p class="ks-none">'+(fkErr()?'«Финансы» не загрузились. <button type="button" class="ks-lnk" onclick="fkLoad(1)">Загрузить ещё раз</button>':'Загружаем «Финансы»…')+'</p>':'')+(smmL.length?'<h3>Соцсети</h3><div class="ks-l">'+smmL.map(line).join('')+'</div>':smm.length&&get?'<p class="ks-none">Соцсети: за 30 дней данных нет. Появятся после отчёта SMM.</p>':'')
     +(oth.length?'<h3>'+(cat==='project'?'Отчёты':'Деньги')+'</h3><div class="ks-l">'+oth.map(k=>{ const x=ksGoal(r.id,k); return ksLine(cat,r.id,k,x.m,null,x,can); }).join('')+'</div>':'');
 }
 function ksTable(cat,R){
@@ -87514,6 +87515,8 @@ function ksMore(b){ const t=document.querySelector('.kpi3-tabs'); if(!t) return;
 const KG={ key:'', dir:'', max:0, touch:0, h:{}, g:null, v:{}, b:{} };
 const kgStep=(S,u)=>u==='%'||u==='rep:%'?(S>20?1:.1):u==='ч'?(S>12?.5:.25):S<=20?.5:S<=200?1:Math.pow(10,Math.floor(Math.log10(S))-2);
 const kgNum=id=>{ const e=document.getElementById(id), v=e?parseFloat(e.value):NaN; return Number.isNaN(v)?null:v; };
+/* под ползунком миллионы — коротко: полные суммы рядом не помещаются */
+const kgMk=(v,u)=>Math.abs(v)>=1e5?ksShort(v):ksFmt(v,u);
 const kgR=v=>Math.round(v*100)/100;
 function kgStart(g){ KG.key=''; KG.dir=''; KG.max=0; KG.touch=g?1:0; KG.g=g||null; KG.v={}; KG.b={}; }
 /* правим именно этот показатель стоящей цели (в окне можно выбрать и другой) */
@@ -87535,12 +87538,12 @@ function kgPaint(){
   const L=String(inp.value||'').length; inp.style.width=(Math.max(1.6,L)*.93+.15)+'ch'; inp.parentNode.style.setProperty('--fs',L>9?'44px':L>6?'60px':L>4?'78px':'104px'); if(u==='очк.') $('kpi3-goal-tgt-unit').textContent=t!=null&&t%1?'очка':_plural(t||0,'очко','очка','очков');
   $('kg-sum').hidden=!acc; $('kg-from').textContent=base==null?'нет данных':ksFmt(base,u); $('kg-base').hidden=acc||!!(m.krp&&m.sum); kgDays(); { const p=t!=null&&/^rep:/.test(u)&&t>=1e4?ksFmt(t,u):''; $('kpi3-goal-tgt-hint').textContent=p; }
   const up=m.dir!=='down', H=(FK[k]?fkHist(k,sc):KG.h[_kpi3.category+'|'+sc]||[]).map(x=>({ n:x.n, r:x.r, v:x.v[k]!=null&&acc?x.v[k]*len/30:x.v[k] })).filter(x=>x.v!=null), best=H.length?H.reduce((a,x)=>(up?x.v>a.v:x.v<a.v)?x:a):null, pc=u==='%'||u==='rep:%', hi=Math.max(now||0,pace||0,acc?0:base||0,t||0,...H.map(x=>x.v)), dup=kgDup(k,sc); say.classList.remove('bad');
-  if(!hi){ box.hidden=true; say.textContent='Данных пока нет: напишите цель числом'; return; }
+  if(!hi){ box.hidden=true; say.textContent=rate<0?(k==='fin_profit'?'Сейчас убыток '+ksFmt(-rate,u)+' за 30 дней':'За 30 дней показатель упал')+': напишите цель числом':'Данных пока нет: напишите цель числом'; return; }
   if(!KG.max||hi>KG.max) KG.max=pc&&hi>20&&hi<=100?100:ksNice(hi*(KG.max?1.05:1.3)); const S=KG.max, p=v=>Math.max(0,Math.min(100,v/S*100)), st=kgStep(S,u); box.hidden=false;
   const h=box.querySelector('.kg-h'), a=now==null?acc||base==null?0:p(base):p(now), e=t==null?a:p(t); h.style.left=e+'%'; h.setAttribute('aria-valuemin',0); h.setAttribute('aria-valuemax',S); h.setAttribute('aria-valuenow',t==null?0:t); h.setAttribute('aria-valuetext',t==null?'не выбрана':ksFmt(t,u)); box.dataset.s=S; box.dataset.st=st;
   box.querySelector('.kg-a').style.width=Math.min(a,e)+'%'; const g=box.querySelector('.kg-b'); g.style.left=Math.min(a,e)+'%'; g.style.width=Math.abs(e-a)+'%';
   /* отметки: где сейчас, нынешний темп, лучший месяц, прошлые; что налезает друг на друга — не пишем */
-  const W=box.clientWidth||900, put=[], mk=[], ref=acc?pace:now, top=best&&(ref==null||(up?best.v>ref:best.v<ref)), nm=x=>acc?'темп '+x.r:x.n; [now!=null&&!(acc&&!old)?[now,'сейчас',1]:null,acc&&pace!=null?[pace,old?'нынешний темп':'сейчас',!old]:null,!acc&&old&&base!=null&&base!==now?[base,'в начале']:null,best&&best.v!==now?[best.v,top?acc?'лучший темп':'лучший месяц':nm(best)]:null].concat(H.filter(x=>x!==best).map(x=>[x.v,nm(x)])).forEach(x=>{ if(!x) return; const X=Math.max(30,Math.min(W-30,p(x[0])/100*W)), w=Math.max(x[1].length*7.6,ksFmt(acc?ksRound(x[0]):x[0],u).length*9.4,46)/2+5; if(put.some(o=>Math.abs(o[0]-X)<o[1]+w)) return; put.push([X,w]); mk.push('<span'+(x[2]?' class="now"':'')+' style="left:'+X.toFixed(0)+'px"><b>'+escH(ksFmt(acc?ksRound(x[0]):x[0],u))+'</b><small>'+x[1]+'</small></span>'); }); box.querySelector('.kg-mk').innerHTML=mk.join('');
+  const W=box.clientWidth||900, put=[], mk=[], ref=acc?pace:now, top=best&&(ref==null||(up?best.v>ref:best.v<ref)), nm=x=>acc?'темп '+x.r:x.n; [now!=null&&!(acc&&!old)?[now,'сейчас',1]:null,acc&&pace!=null?[pace,old?'нынешний темп':'сейчас',!old]:null,!acc&&old&&base!=null&&base!==now?[base,'в начале']:null,best&&best.v!==now?[best.v,top?acc?'лучший темп':'лучший месяц':nm(best)]:null].concat(H.filter(x=>x!==best).map(x=>[x.v,nm(x)])).forEach(x=>{ if(!x) return; const X=Math.max(30,Math.min(W-30,p(x[0])/100*W)), w=Math.max(x[1].length*7.6,kgMk(acc?ksRound(x[0]):x[0],u).length*9.4,46)/2+5; if(put.some(o=>Math.abs(o[0]-X)<o[1]+w)) return; put.push([X,w]); mk.push('<span'+(x[2]?' class="now"':'')+' style="left:'+X.toFixed(0)+'px"><b>'+escH(kgMk(acc?ksRound(x[0]):x[0],u))+'</b><small>'+x[1]+'</small></span>'); }); box.querySelector('.kg-mk').innerHTML=mk.join('');
   const from=old&&base!=null?base:now, s=[]; let bad=0;
   if(dup){ bad=1; s.push('Цель на этот срок уже есть: '+ksFmt(Number(dup.g.target),u)); }
   else if(ksTop(m,now)&&!old){ s.push('Уже 100%, выше некуда'); }
@@ -87780,9 +87783,10 @@ window._kpi3FillGoals = async () => {
   if (!mine()) return;
   /* для кнопки «Очистить» и счётчика во вкладке держим ровно тот список, который виден:
      раньше кнопка предлагала удалить цели, которых на экране нет */
+  if (cat0 === 'project' && fkFetch.err) _kpi3.goalsErr = true;
   _kpi3.goals = (_kpi3.category === 'member') ? allGoals.filter(g => (KPI_METRICS[g.metric_key]||{}).category !== 'smm') : allGoals;
   _kpi3UpdateClearBtn();
-  if (!allGoals.length) {
+  if (!allGoals.length || (_kpi3.goalsErr && cat0 === 'project' && fkFetch.err)) {
     ksGoals(cat0, []); target.classList.remove('kpi3-refreshing'); GTL.live = 0;
     if (_kpi3.goalsErr) { target.innerHTML = '<div class="kpi3-empty"><b>Цели не загрузились.</b><br/>Проверьте интернет.<button class="kpi3-btn kpi3-btn-primary" onclick="_kpi3FillGoals()">Загрузить ещё раз</button></div>'; return; }
     target.innerHTML = `<div class="kpi3-empty"><b>Ни одной цели.</b><br/>Начните с одной — что важно улучшить в первую очередь?<button class="kpi3-btn kpi3-btn-primary" onclick="_kpi3NewGoal()">+ Первая цель</button></div>`;
@@ -88367,7 +88371,7 @@ window._kpi3ClearAllGoals = async () => {
   const goals = _kpi3.goals || [];
   const ids = _kpi3.selectedRowId
     ? goals.filter(g => g.scope_id === _kpi3.selectedRowId).map(g => g.id)
-    : goals.map(g => g.id);
+    : goals.filter(g => g.scope_id !== FK_ROW).map(g => g.id);
   if (!ids.length) { toast('Нет целей для удаления'); return; }
   if (!confirm(`Удалить все ${ids.length} целей ${scope}?\n\nВосстановить будет нельзя.`)) return;
   if (!confirm(`Точно? Это уничтожит ${ids.length} целей и все их заметки.`)) return;
@@ -88626,7 +88630,7 @@ window._kpi3OpenGoalModal = (existing) => {
   const cat = override ? override.category : _kpi3.category;
   const fin = cat === 'project' && ((existing || {}).scope_id === FK_ROW || !!override && override.rowId === FK_ROW), rows = fin ? [fkRow()] : _kpiScopeRows(cat);
   if (!rows.length) { toast(`Сначала добавьте ${_kpi3CatLabelOne(cat).toLowerCase()}`); return; }
-  const metrics = (fin ? [] : _kpi3MetricsFor(cat)).concat(cat === 'project' && fkCan() || fin ? FK_K : []);
+  const metrics = (fin || existing && FK[existing.metric_key] ? [] : _kpi3MetricsFor(cat)).concat(fin || cat === 'project' && fkCan() && (!existing || FK[existing.metric_key]) ? FK_K : []);
   const preselectedRow = (existing ? rows.find(r => r.id === existing.scope_id) : null)
     || (override && override.rowId && rows.find(r => r.id === override.rowId))
     || (_kpi3.selectedRowId && rows.find(r => r.id === _kpi3.selectedRowId));
@@ -88717,7 +88721,7 @@ window._kpi3OpenGoalModal = (existing) => {
     </div>
   `;
   document.body.appendChild(scrim);
-  if (cat === 'project' && !fin) krpInit(initScopeId, existing || null);
+  if (cat === 'project' && !fin && !(existing && FK[existing.metric_key])) krpInit(initScopeId, existing || null);
   if (cat === 'member') kltInit(initScopeId, existing || null);
   scrim.addEventListener('kpi3-dp-change', () => { KG.max = 0; kgPaint(); });
   kgKeys(scrim);
@@ -88818,6 +88822,7 @@ window._kpi3SubmitGoal = async (existingId) => {
     }
   }
   let baseline = baseVal;
+  if (FK[metricKey] && (baseline == null || Number.isNaN(baseline))) baseline = 0;
   if (baseline == null || Number.isNaN(baseline)) {
     const cat = _kpi3.category;
     const cacheKey = `${cat}|${scopeId}`;

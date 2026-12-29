@@ -3,7 +3,7 @@
 const { chromium } = require('playwright'); let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 700) : '')); } };
 const SETUP = role => {
-  window.__t = []; window.toast = t => __t.push(String(t)); const me = { id: 'u1', full_name: 'Нур-Ислам', role: role || 'agency_owner', agency_id: 'AG', permissions: { kpi: { view: true, edit: true } } }; window.agCanView = agCanView = () => true; window.tMe = () => me; window.ME = me; window.LIVE = true;
+  window.__t = []; window.toast = t => __t.push(String(t)); const me = { id: 'u1', full_name: 'Нур-Ислам', role: role || 'agency_owner', agency_id: 'AG', permissions: { kpi: { view: true, edit: true } } }; window.agCanView = agCanView = m => m !== 'finance'; /* деньги проверяет probe_kpifin */ window.tMe = () => me; window.ME = me; window.LIVE = true;
   const V = (a, b, c, d) => ({ vyrabotka: { value: a, sample_size: 9 }, skorost: { value: b, sample_size: 9 }, nadezhnost: { value: c, sample_size: 9 }, kachestvo: { value: d, sample_size: 9 } });
   window.__V = { m1: V(35.5, 1.7, 87.5, 81.2), m2: V(20, 2.5, 60, 100), m3: V(14, 2, 90, 100), p1: Object.assign(V(40, 2, 80, 90), { smm_reach: { value: 208186, sample_size: 2 }, smm_er: { value: 7.08, sample_size: 2 } }), p2: V(10, 2, 80, 90) };
   /* прошлые месяцы: ноябрь 33, октябрь 41 — лучший, сентябрь 28 */ window.__M = { '2026-11': 33, '2026-10': 41, '2026-09': 28 }; window.__GV = { m1: 18, m2: 66 };

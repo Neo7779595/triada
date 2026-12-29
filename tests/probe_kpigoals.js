@@ -7,6 +7,7 @@ const SETUP = () => {
   const P = ['DeTroyd Smart', 'DeTroyd System', 'DTR SYSTEM']; PROJECTS.length = 0; P.forEach((n, i) => PROJECTS.push({ id: 'p' + i, name: n, logo: n[0], status: 'active', svc: 'SMM', stages: '1 / 2', pct: 50, team: [], _stages: [], _tasks: [], _team: [], cat: '—', tar: '—' }));
   document.getElementById('page-login').classList.add('hidden'); document.querySelectorAll('.app').forEach(a => a.classList.remove('on')); document.getElementById('app-ag').classList.add('on');
   const rep = (l, u, s, t) => JSON.stringify({ krp: 1, t, r: 'Итоги', b: 'итоги', l, u, s: s ? 1 : 0 }), K = n => 'rep|00000000-0000-4000-8000-0000000000' + n + '|x';
+  { const v = agCanView; window.agCanView = agCanView = m => m !== 'finance' && v(m); } /* деньги проверяет probe_kpifin: их догрузка перерисовала бы подставленные значения */
   window.__G = [ /* покупки 210 из 300, 1–31 дек: 70 % из 31 дня = 21,7 — отстаём на 6,7 */
     { id: 'buy', k: K('01'), t: 300, b: 0, a: '2026-12-01', z: '2026-12-31', v: 210, n: rep('Покупки', '', 1, 'ads'), p: 0 }, /* надёжность 78 с 70 к 95 за 62 дня: 32 % = 19,8 — отстаём на 8,5 */
     { id: 'rel', k: 'nadezhnost', t: 95, b: 70, a: '2026-12-01', z: '2027-01-31', v: 78, p: 1 }, /* заявки 96 из 120 за 46 дней: 36,8 — опережаем на 8,4 */
