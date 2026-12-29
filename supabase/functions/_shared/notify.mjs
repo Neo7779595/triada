@@ -14,6 +14,7 @@ export const ITEMS = [
   { k: "review_verdict", g: "event", h: "Решение по вашей работе" },
   { k: "client_decision", g: "event", h: "Ответ клиента" },
   { k: "booking_assigned", g: "event", h: "Съёмка или встреча" },
+  { k: "message", g: "event", h: "Сообщения от коллег" },
   { k: "deadline_reminder", g: "event", h: "Сроки задач и этапов", kinds: [["day_before", "За день"], ["morning", "Утром в день срока"], ["soon", "Незадолго до срока"], ["overdue", "Когда срок прошёл"]] },
   { k: "content_today", g: "plan", h: "Публикации на сегодня", at: 9, hours: [6, 14], need: "projects", all: true },
   { k: "owner_morning", g: "plan", h: "Утро владельца", at: 9, hours: [6, 14], need: "boss" },

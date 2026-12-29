@@ -23,7 +23,7 @@
     project_stages: () => ({ status: 'wait', due_date: null, due_time: null, note: null, link: null, completed_at: null, assignee_id: null }),
     projects: () => ({ status: 'active', health: 'good', pct: 0, stages_done: 0, stages_total: 0, mrr: 0, cost: 0, finance: {}, tg_settings: {}, client_views: {}, ui_tabs: null, kanban: null, dossier: {} }),
     bookings: () => ({ status: 'planned', all_day: false, created_by: ME_ID }), content_shares: () => ({ shared_at: now(), shared_by: ME_ID }), reports: () => ({ published_at: now() }),
-    fin_ops: () => ({ currency: 'UZS', voided_at: null, created_by: ME_ID }), project_events: () => ({ actor_id: ME_ID }), time_logs: () => ({ logged_at: now() })
+    fin_ops: () => ({ currency: 'UZS', voided_at: null, created_by: ME_ID }), staff_messages: () => ({ from_id: ME_ID, kind: 'msg', place: null, place_closed: false, reply_to: null, via: 'web', tg_state: 'new', read_at: null, ack_at: null }), project_events: () => ({ actor_id: ME_ID }), time_logs: () => ({ logged_at: now() })
   };
   function fill(t, r) {
     const o = Object.assign({}, (FILL[t] || (() => ({})))(), r), c = now();
@@ -142,6 +142,9 @@
     reorder_project_stages: a => { (a.p_ids || []).forEach((id, i) => { const s = T('project_stages').find(x => x.id === id); if (s) s.idx = i; }); return null; },
     client_stage_progress: a => T('project_stages').filter(s => s.project_id === a.p_project).map(s => { const x = T('project_tasks').filter(t => t.stage_id === s.id); return { stage_id: s.id, total: x.length, done: x.filter(t => t.status === 'done').length }; }),
     project_feed: a => feed(a).slice(a.p_offset || 0, (a.p_offset || 0) + (a.p_limit || 40)), project_feed_count: a => feed(a).length,
+    /* сообщения коллегам: прочитал, принял, кто в команде; закрытых карточек в демо нет */
+    dm_people: () => T('profiles').filter(p => p.id !== ME_ID && p.role === 'member' && !p.archived_at).map(p => ({ id: p.id, full_name: p.full_name, avatar_url: p.avatar_url, color: p.color, role_title: p.role_title, owner: false, tg: true })), dm_closed: () => [],
+    dm_read: a => { T('staff_messages').forEach(m => { if (m.to_id === ME_ID && m.from_id === a.p_peer && !m.read_at) m.read_at = now(); }); return 0; }, dm_ack: a => { const m = T('staff_messages').find(x => x.id === a.p_id); if (m) m.ack_at = m.read_at = now(); return !!m; },
     can_edit: () => true, can_view: () => true, kitten_home: () => null, kitten_briefs_home: () => null
   };
   function feed(a) { return T('project_events').filter(e => e.project_id === a.p_project && (!a.p_entity || e.entity === a.p_entity) && (!a.p_actor || e.actor_id === a.p_actor) && (!a.p_from || e.created_at >= a.p_from) && (!a.p_to || e.created_at < a.p_to)).sort((x, y) => x.created_at < y.created_at ? 1 : -1)
