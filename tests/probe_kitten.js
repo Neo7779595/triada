@@ -2,7 +2,7 @@
 
    Проверяется то, что обещано: живёт только в кабинете агентства; одна кнопка и панель из трёх вкладок; новость
    появляется у своей карточки и открывает именно её; молчит, пока человек печатает, тянет карточку или открыл окно;
-   не прокручивает страницу сама; после «Позже» не повторяется; перерисовка раздела её не сбивает и ею не ломается;
+   сама к карточке за экраном страницу не везёт, а если села у края — экран опускается за ней; после «Позже» не повторяется; перерисовка раздела её не сбивает и ею не ломается;
    рыбки и покупки — только ответ базы (функции kitten_*); цены, уровни и наборы в кабинете — те же, что в миграции;
    без ответа базы остаются котёнок и новости; при выключенных анимациях ничего не движется; на телефоне нет сдвига.
 
@@ -109,6 +109,11 @@ const STATE = { fish: 45, xp: 172, level: 5, look: { house: 'felt', food: 'dry',
   ok('«Сидит дома» — сама не приходит, но новости в панели есть', await q.evaluate(() => !document.querySelector('.kt-peek,.kt-talk') && KT.live().length > 0)); await q.context().close();
   q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(() => { const s = document.createElement('div'); s.id = 'pad'; s.style.height = '3000px'; const c = document.getElementById('content-ag'); c.prepend(s); window.__t = c.scrollTop; }); await q.waitForTimeout(9000);
   ok('карточка не на экране — страницу не прокручивает, говорит из шапки', await q.evaluate(() => document.getElementById('content-ag').scrollTop === __t && !document.querySelector('.kt-peek') && !!document.querySelector('.kt-talk'))); await q.context().close();
+  /* карточка на экране, но у самого низа: слова и карточка под ней ушли бы за край (просьба владельца от 29.12.2026) */
+  const low = async wheel => { const q = await open({ st: { level: 1 } }); await board(q); await q.evaluate(() => { const e = document.querySelector('.op-card[data-tid="t4"]'), c = document.getElementById('content-ag'), s = document.createElement('div'); s.id = 'pad'; s.style.cssText = 'flex:none;height:' + Math.max(0, innerHeight - 125 - e.getBoundingClientRect().top) + 'px'; c.prepend(s); const z = document.createElement('div'); z.style.cssText = 'flex:none;height:900px'; c.append(z); window.__t = c.scrollTop; });
+    if (wheel) await q.evaluate(() => { setInterval(() => window.dispatchEvent(new WheelEvent('wheel')), 200); }); await q.waitForFunction(() => document.querySelector('.kt-peek.in'), null, { timeout: 12000 }).catch(() => {}); await q.waitForTimeout(1300);
+    const r = await q.evaluate(() => { const c = document.getElementById('content-ag'), B = e => e ? Math.round(e.getBoundingClientRect().bottom) : 0, h = document.querySelector('.kt-hot'); return { d: Math.round(c.scrollTop - __t), say: B(document.querySelector('.kt-say')), card: h ? Math.round(h.getBoundingClientRect().top) + Math.min(170, h.offsetHeight) : 0, cat: Math.round((document.querySelector('.kt-peek') || document.body).getBoundingClientRect().top), end: innerHeight }; }); await q.context().close(); return r; };
+  const LOW = await low(0), ROLL = await low(1); ok('села у нижнего края — экран плавно опустился за ней: видно и её, и слова, и карточку', LOW.d > 20 && LOW.say > 0 && LOW.say <= LOW.end && LOW.card <= LOW.end && LOW.cat > 40, LOW); ok('человек сам листает — не мешаем', ROLL.d === 0, ROLL);
 
   q = await open({ st: { level: 1 } }); await board(q); await q.waitForFunction(() => document.querySelector('.kt-peek.in'), null, { timeout: 12000 }).catch(() => {});
   const RF = await q.evaluate(async () => { let n = 0; const o = window.requestAnimationFrame; window.requestAnimationFrame = f => { n++; return o.call(window, f); }; await new Promise(r => setTimeout(r, 1000)); window.requestAnimationFrame = o; return n; });
