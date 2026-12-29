@@ -413,14 +413,12 @@ function lgGo(n){
   var RU='йцукенгшщзхъфывапролджэячсмитьбюё', EN="qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU2='ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮЁ', EN2='QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>~';
   function lat(v,mail){ return v.split('').map(function(c){ var i=RU.indexOf(c); if(i>=0) return EN[i]; i=RU2.indexOf(c); return i>=0?EN2[i]:mail&&c==='"'?'@':c; }).join(''); }
   function say(){ var ru=/[а-яё]/i, w=ru.test(E.value)?E:ru.test(P.value)?P:null, t=err||(navigator.onLine===false?'Нет интернета. Войдём, как только он появится':w?(w===E?'Логин набран русскими буквами':'Пароль набран русскими буквами'):caps?'Включён Caps Lock':'');
-    S.hidden=!t; if(!t||err!=='В какое агентство войти?') S.querySelectorAll('.pk').forEach(function(x){ x.remove(); }); S.classList.toggle('bad',!!err); S.classList.toggle('sr',!!err&&quiet); S.firstElementChild.textContent=t; fix.hidden=!(w&&!err&&navigator.onLine!==false); fix.onclick=function(){ w.value=lat(w.value,w===E); w.focus(); say(); }; }
+    S.hidden=!t; S.classList.toggle('bad',!!err); S.classList.toggle('sr',!!err&&quiet); S.firstElementChild.textContent=t; fix.hidden=!(w&&!err&&navigator.onLine!==false); fix.onclick=function(){ w.value=lat(w.value,w===E); w.focus(); say(); }; }
   var quiet=false;
   function bad(on){ var b=$('lg-pair'); b.classList.toggle('bad',on); [E,P].forEach(function(x){ x.setAttribute('aria-invalid',on); });
     if(on&&b.animate&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)) b.animate([0,-7,6,-4,2,0].map(function(x){ return {transform:'translateX('+x+'px)'}; }),{duration:340,easing:'ease-out'}); }
   /* quiet — неверный логин, пароль или пустое поле: рамка и покачивание, слова слышит только программа чтения с экрана */
   window.lgSay=function(t,q){ err=t||''; quiet=!!q; bad(!!err); say(); if(err){ P.focus(); P.select(); } };
-  /* логин и пароль подошли к двум агентствам — выбирает человек. Названия приходят из базы: только текстом */
-  window.lgAgency=function(L,go){ err='В какое агентство войти?'; quiet=false; say(); S.classList.remove('bad'); S.querySelectorAll('.pk').forEach(function(x){ x.remove(); }); (L||[]).forEach(function(a){ var b=document.createElement('button'); b.type='button'; b.className='pk'; b.textContent=a.agency; b.onclick=function(){ err=''; say(); go(a.email); }; S.appendChild(b); }); var f=S.querySelector('.pk'); if(f) f.focus(); };
   /* пустое поле — подсказка и курсор туда же; true — входить рано */
   window.lgNeed=function(){ var e=!E.value.trim(), p=!P.value.trim(); bad(e||p); if(!e&&!p) return false; if(e&&$('lg-f1').hidden){ if(who&&who.e){ E.value=who.e; e=false; if(!p){ bad(false); return false; } } else lgWho(0); } err=e?(p?'Введите логин и пароль':'Введите логин'):'Введите пароль'; quiet=true; say(); (e?E:P).focus(); return true; };
   function edit(){ err=''; bad(false); say(); }
@@ -14529,6 +14527,9 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 .pm3-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .pm3-row.muted{opacity:.72}
 .pm3-row-l{flex:1;min-width:180px}
+.hint.lgn-busy{color:var(--warn)}
+.lid-v{font-size:18px;font-weight:650;color:var(--txt);font-variant-numeric:tabular-nums;letter-spacing:.06em;user-select:all}
+.pm-s-v .lid-v{font-size:15px}
 .pm3-row-l b{display:block;font-size:12.5px;font-weight:620;color:var(--txt-2)}
 .pm3-row-s{display:block;font-size:11.5px;line-height:1.5;color:var(--txt-3);margin-top:2px}
 .pm3-box{border:1px solid var(--line);border-radius:14px;background:rgb(var(--fg-rgb) / calc(.018 * var(--fg-k)));padding:14px 15px;
@@ -21306,7 +21307,7 @@ html .pk-board .pk-card.pk-card .pk-head .pk-stage{flex:0 1 auto;min-width:0;mar
         </div>
       </section>
       <section class="agx-p" data-p="owner" role="tabpanel">
-        <div class="fld"><label for="f-owner" id="f-owner-l">Логин владельца</label><input id="f-owner" placeholder="owner" autocomplete="off"><div class="hint" id="f-email">логин владельца: owner@apex-legal.triada.app</div></div>
+        <div class="fld"><label for="f-owner" id="f-owner-l">Логин владельца</label><input id="f-owner" placeholder="owner" autocomplete="off"><div class="hint" id="f-email">Этот логин и пароль владелец вводит при входе</div></div>
         <div class="fld" id="f-pass-fld"><label for="f-pass">Пароль владельца</label>
           <div class="agx-pass"><input id="f-pass" type="text" placeholder="Минимум 8 символов" autocomplete="new-password"><button type="button" class="btn-ghost" onclick="agxGenPass()">Придумать</button></div>
           <div class="hint">Передайте логин и пароль владельцу — сменить пароль он сможет в своём профиле.</div></div>
@@ -21485,7 +21486,7 @@ html .pk-board .pk-card.pk-card .pk-head .pk-stage{flex:0 1 auto;min-width:0;mar
         <div class="empw-sec-h"><span class="n">4</span>Вход в систему<span class="sp"></span></div>
         <div class="empw-sec-b">
           <div class="empw-fields">
-            <div class="fld"><label>Логин</label><input id="e-login" placeholder="nurislam" autocomplete="off" spellcheck="false"><div class="empw-err" id="err-login">Без логина сотрудник не войдёт</div><div class="hint" id="e-email">nurislam@detroyd.triada.app</div><div class="hint" id="e-login-note" style="display:none">Логин изменить нельзя</div></div>
+            <div class="fld"><label>Логин</label><input id="e-login" placeholder="nurislam" autocomplete="off" spellcheck="false"><div class="empw-err" id="err-login">Без логина сотрудник не войдёт</div><div class="hint" id="e-email">Этот логин и пароль человек вводит при входе</div><div class="hint" id="e-login-note" style="display:none">Логин изменить нельзя</div></div>
             <div class="fld"><label>Пароль</label>
               <div class="empw-pass"><input id="e-pass" type="password" placeholder="Минимум 8 символов" autocomplete="new-password">
                 <div class="empw-pbtns">
@@ -22341,7 +22342,7 @@ function agModsValue(){
 window.agModsRender=agModsRender; window.agModsSync=agModsSync; window.agModsValue=agModsValue;
 function pickAccent(c,el){_accent=c;[...el.parentNode.children].forEach(s=>s.classList.remove('on'));el.classList.add('on');}
 function f(id,v){const e=document.getElementById('f-'+id);if(v!==undefined){e.value=v;selSync('f-'+id);}return e.value;}
-function syncEmail(){const o=f('owner')||'owner',s=f('slug')||'agency';document.getElementById('f-email').textContent='логин владельца: '+o+'@'+s+'.triada.app';}
+function syncEmail(){const em=document.getElementById('f-email'),l=_editId?'':f('owner').trim().toLowerCase();if(!lgnBusy(em,l)) em.textContent='Этот логин и пароль владелец вводит при входе';lgnFree(l,em,syncEmail);}
 document.getElementById('f-owner').addEventListener('input',syncEmail);
 document.getElementById('f-slug').addEventListener('input',syncEmail);
 document.getElementById('f-name').addEventListener('input',()=>{if(!_editId&&!f('slug')){}});
@@ -25014,14 +25015,15 @@ function _pm3Body(k){
         +'<button type="button" class="pm2-pwd-btn" onclick="_agMyChangePwd()">Сменить пароль</button></div>'
       : '<div class="pm3-row muted"><div class="pm3-row-l"><b>Пароль от кабинета</b>'
         +'<span class="pm3-row-s">Меняет владелец или директор — обратитесь к руководителю.</span></div></div>';
-    if(!c.isMember) return '<div class="pm3-sec"><div class="pm3-box">'+pwd+'</div></div>';
+    const lid='<div class="pm3-box"><div class="pm3-row"><div class="pm3-row-l"><b>Ваш ID</b><span class="pm3-row-s">Входите как обычно, по логину и паролю. ID понадобится, если система попросит его.</span></div>'+lidCell(me.id)+'</div></div>';
+    if(!c.isMember) return '<div class="pm3-sec"><div class="pm3-box">'+pwd+'</div>'+lid+'</div>';
     return '<div class="pm3-sec">'
       +'<div class="pm3-box">'
       +'<label class="pm2-fld"><span>Рабочая почта Google</span><input type="email" id="pm2-gm" value="'+escH(me.google_email||'')+'" placeholder="nurislam@gmail.com" maxlength="120" autocomplete="off" spellcheck="false" onblur="pm2Save(\'google_email\', this.value)"></label>'
       +'<div class="pm3-row" id="pm2-gm-s"><span class="pm3-row-s" style="flex:1;min-width:180px;margin:0">На неё придут доступы к папкам и календарям ваших проектов.</span>'
       +'<button type="button" class="pm2-pwd-btn" id="pm2-gm-btn" onclick="pm2GoogleMail(this.dataset.force===\'1\')" data-force="'+(me.google_email?'1':'0')+'">Взять из Google</button></div>'
       +'</div>'
-      +'<div class="pm3-box">'+pwd+'</div>'
+      +'<div class="pm3-box">'+pwd+'</div>'+lid
       +'</div>';
   }
 
@@ -26279,10 +26281,10 @@ function openNewProject(){
         <div class="npw-sec-b">
           <div class="npw-fields" id="np-client">
             <div class="fld"><label>Логин клиента</label>
-              <div class="npw-gen"><input id="np-clogin" placeholder="client" autocomplete="off" spellcheck="false">
+              <div class="npw-gen"><input id="np-clogin" placeholder="romashka" autocomplete="off" spellcheck="false">
                 <div class="npw-pbtns"><button type="button" class="npw-pbtn" onclick="npwLoginNext()" title="Другой вариант логина" aria-label="Другой вариант логина"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7M21 4v5h-5"/></svg></button></div>
               </div>
-              <div class="npw-err" id="err-np-clogin">Без логина клиент не войдёт</div><div class="hint" id="np-cemail">client@detroyd.triada.app</div></div>
+              <div class="npw-err" id="err-np-clogin">Без логина клиент не войдёт</div><div class="hint" id="np-cemail">Логин соберём из названия проекта</div></div>
             <div class="fld"><label>Пароль клиента</label>
               <div class="npw-pass"><input id="np-cpass" type="password" placeholder="мин. 6 символов" autocomplete="new-password">
                 <div class="npw-pbtns">
@@ -26530,10 +26532,8 @@ function npwCounts(){
   if(em){
     const raw=_npwVal('np-clogin').trim();
     const full=npwLoginFull(raw);
-    /* если в поле уже полный адрес — не дублируем его подписью, а объясняем,
-       что это и есть то, что клиент вводит при входе */
-    em.textContent = (raw && raw.toLowerCase()===full) ? 'Этот адрес клиент вводит при входе'
-      : (full ? ('Адрес входа: '+full) : ('Адрес входа: client'+npwLoginDomain()));
+    if(!lgnBusy(em,npwLoginBare(raw))) em.textContent=full?'Этот логин и пароль клиент вводит при входе':'Логин соберём из названия проекта';
+    lgnFree(npwLoginBare(raw),em,function(){ if(npwLoginTouched) return npwCounts(); const v=npwLoginVariants(), i=v.findIndex(function(x){ return LGN[x]!==false; }); if(i>=0&&i!==npwLoginIdx%v.length){ npwLoginIdx=i; npwLoginSync(); } else npwCounts(); });
   }
   const note=_npwEl('npw-client-note');
   if(note) note.textContent=live
@@ -26621,9 +26621,12 @@ function npwLoginVariants(){
   });
   return out;
 }
-/* Слаг агентства и разбор того, что набрали в поле. В поле лежит полный адрес
-   входа — его и диктуют клиенту. Наружу, в провижининг, уходит только часть до
-   собаки: домен там достраивается сам. */
+/* Слаг агентства и разбор того, что набрали в поле. В поле лежит короткий логин — его и
+   диктуют клиенту. Полный адрес для базы достраивает провижининг; вставили адрес целиком — поймём и его. */
+/* занят ли короткий логин у кого-то ещё: тёзкам с одинаковым паролем вход не откроется без ID, поэтому подсказываем заранее */
+const LGN={}; let _lgnT=0;
+function lgnBusy(em,l){ const b=LGN[l]===false; if(b) em.textContent='Такой логин уже есть. Лучше взять другой'; em.classList.toggle('lgn-busy',b); return b; }
+function lgnFree(l,em,cb){ clearTimeout(_lgnT); if(!window.LIVE||!/^[a-z0-9][a-z0-9._-]{1,23}$/.test(l)||l in LGN) return; _lgnT=setTimeout(async function(){ try{ const r=await window.SB.rpc('login_free',{p_login:l}); if(r.error||r.data==null) return; LGN[l]=!!r.data; if(r.data===false&&em.isConnected) cb(); }catch(_e){} },350); }
 function npwSlug(){ return String((((window.tMe&&window.tMe())||{}).agencySlug)||'detroyd'); }
 function npwLoginDomain(){ return '@'+npwSlug()+'.triada.app'; }
 function npwLoginBare(v){ return String(v||'').trim().toLowerCase().split('@')[0]; }
@@ -26632,7 +26635,7 @@ function npwLoginSync(){
   if(npwLoginTouched) return;
   const f=_npwEl('np-clogin'); if(!f) return;
   const v=npwLoginVariants();
-  const next=v.length?(v[npwLoginIdx%v.length]+npwLoginDomain()):'';
+  const next=v.length?v[npwLoginIdx%v.length]:'';
   if(f.value===next) return;
   f.value=next;
   npwFldErr('np-clogin',false);
@@ -26667,9 +26670,9 @@ function npwPassGen(){
   if(typeof toast==='function') toast('Пароль сгенерирован — не забудьте передать клиенту');
 }
 function npwCopyCreds(){
-  const login=npwLoginFull(_npwVal('np-clogin')), pass=_npwVal('np-cpass');
+  const login=npwLoginBare(_npwVal('np-clogin')), pass=_npwVal('np-cpass');
   if(!login||!pass){ if(typeof toast==='function') toast('Сначала задайте логин и пароль клиента'); return; }
-  const txt='Вход: '+location.origin+'\nПочта: '+login+'\nПароль: '+pass;
+  const txt='Вход: '+location.origin+'\nЛогин: '+login+'\nПароль: '+pass;
   const done=function(){ if(typeof toast==='function') toast('Доступы скопированы'); };
   if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(function(){ _npwCopyFb(txt,done); }); }
   else _npwCopyFb(txt,done);
@@ -26796,7 +26799,7 @@ function npwOpened(){
   npwBind();
   npwShowBad=false;
   npwLoginTouched=false; npwLoginIdx=0;
-  { const f=_npwEl('np-clogin'); if(f) f.placeholder='client'+npwLoginDomain(); }
+  { const f=_npwEl('np-clogin'); if(f) f.placeholder='romashka'; }
   npwClearErrs();
   npwPreview();
   npwCounts();
@@ -26832,10 +26835,9 @@ function npSaveProject(){
   const totN=stageSetFor(svc,tariff).length;
   if(window.LIVE){ const _raw=_v('np-clogin').trim();
     if(!_raw){ npwFail('client','np-clogin','Задай логин и пароль клиента'); return; }
-    /* В поле показываем полный адрес входа, а провижининг ждёт только имя до
-       собаки — домен он достраивает сам. Чужой домен молча обрезать нельзя:
+    /* Полный адрес из короткого логина достраивает провижининг. Чужой домен молча обрезать нельзя:
        человек думал, что заводит другой адрес. */
-    if(_raw.indexOf('@')>=0 && _raw.toLowerCase()!==npwLoginFull(_raw)){ npwFail('client','np-clogin','Адрес входа должен заканчиваться на '+npwLoginDomain()); return; }
+    if(_raw.indexOf('@')>=0 && _raw.toLowerCase()!==npwLoginFull(_raw)){ npwFail('client','np-clogin','Логин пишем коротко, без @ и адреса'); return; }
     const clog=npwLoginBare(_raw);
     if(!/^[a-z0-9][a-z0-9._-]{1,23}$/.test(clog)){ npwFail('client','np-clogin','Логин клиента: латиница и цифры, от 2 до 24 знаков'); return; }
     if(!_v('np-cpass')){ npwFail('client','np-cpass','Задай логин и пароль клиента'); return; } window.tProvisionClient({login:clog,pass:_v('np-cpass'),full_name:name,slug:((window.tMe&&window.tMe())||{}).agencySlug||'',stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:_v('np-cat')||'—',service:svc,tariff,lead_id:lead,mrr:income,cost:tot.cost,services:svcsArr}}); pd2Close(); return; }
@@ -60887,7 +60889,7 @@ function openEmp(){
   document.getElementById('e-sw').innerHTML=ACCENTS.map(c=>`<span class="sw ${c===empColor?'on':''}" style="background:${c}" onclick="pickEmpColor('${c}',this)"></span>`).join('');
   ['name','role','login','pass','phone','tg','gmail'].forEach(id=>{ const _f=document.getElementById('e-'+id); if(_f)_f.value=''; });
   document.getElementById('e-dept-host').innerHTML=tagCombo('e-dept','Команда',_tagList('dept',['Продакшн','Администрация','Руководство'],'Продакшн'),'Продакшн','Выбери или создай','dept');
-  document.getElementById('e-email').textContent='nurislam@detroyd.triada.app';
+  empLoginHint();
   document.getElementById('emp-title').textContent='Новый сотрудник';
   document.getElementById('emp-save').textContent='Создать сотрудника';
   { const _ed=document.getElementById('emp-del'); if(_ed)_ed.style.display='none'; }
@@ -60919,7 +60921,7 @@ function openEmpEdit(i){
   document.getElementById('e-tg').value=e.tg||e.tg_username||'';
   { const _g=document.getElementById('e-gmail'); if(_g)_g.value=e.google_email||''; }
   empPM=!!e.is_pm; { const _pm=document.getElementById('e-pm'); if(_pm)_pm.checked=empPM; const _pc=document.getElementById('e-pm-card'); if(_pc)_pc.classList.toggle('on',empPM); } empDirector=!!e.is_director; _dirRefresh();
-  document.getElementById('e-email').textContent=(e.login||'user')+'@detroyd.triada.app';
+  empLoginHint();
   document.getElementById('emp-title').textContent='Редактировать сотрудника';
   document.getElementById('emp-save').textContent='Сохранить изменения';
   { const _ed=document.getElementById('emp-del'); if(_ed)_ed.style.display=''; }
@@ -61073,6 +61075,14 @@ function _pmTenure(m){
   const shortP = y>0 ? (y+' '+_plural(y,'год','года','лет')+(r?' '+r+' мес':'')) : (mo+' '+_plural(mo,'месяц','месяца','месяцев'));
   return { long: iso?('с '+_pmFmtDate(iso)):'—', short: shortP };
 }
+/* ID для входа: база отдаёт его только самому человеку, владельцу и директору */
+var _lidMem={};
+function lidCell(uid){ uid=String(uid||''); setTimeout(function(){ lidFill(uid); },0); return '<span class="lid-v" data-lid="'+escH(uid)+'">'+escH(_lidMem[uid]||'…')+'</span>'; }
+async function lidFill(uid){
+  let v=_lidMem[uid];
+  if(!v){ try{ const r=await window.SB.rpc('my_login_id',{p_user:uid}); if(!r.error&&/^\d{6}$/.test(String(r.data||''))) v=_lidMem[uid]=String(r.data); }catch(_e){} }
+  document.querySelectorAll('[data-lid]').forEach(function(e){ if(e.dataset.lid===uid) e.textContent=v||'—'; });
+}
 function _pmCanManage(){
   const me=(window.tMe&&window.tMe())||null; if(!me) return false;
   if(me.role==='superadmin' || me.role==='agency_owner') return true;
@@ -61203,6 +61213,7 @@ function _pmRender(m){
         <div class="pm-s-block">
           <div class="pm-s-h">Доступы к системе</div>
           <div class="pm-s-row"><span class="pm-s-l">Логин</span><span class="pm-s-v pm-mono">${_ddH(m.login||'—')}</span></div>
+          <div class="pm-s-row"><span class="pm-s-l">ID для входа</span><span class="pm-s-v">${lidCell(m._id)}</span></div>
           <div class="pm-s-row"><span class="pm-s-l">Пароль</span><span class="pm-s-v pm-mono" style="color:var(--txt-3)">•••••••••</span></div>
           <div class="pm-s-row"><span class="pm-s-l">TG-аккаунт</span><span class="pm-s-v">${m.tg_user_id?('<span style="color:var(--pos)">● привязан</span> · <span class="pm-mono">'+_ddH(m.tg_user_id)+'</span>'):'<span style="color:var(--txt-3)">не привязан</span>'}</span></div>
           <button class="btn-ghost pm-btn-pwd" style="width:100%;margin-top:8px" onclick="_pmChangePwd('${_ddJ(m._id)}')">
@@ -61670,7 +61681,9 @@ function saveEmp(){
   closeEmp(); teamTab='employees'; renderTeam();
   toast(`${name} создан · доступ к ${mods} модулям · логин ${login} выдан`);
 }
-document.getElementById('e-login').addEventListener('input',e=>{document.getElementById('e-email').textContent=(e.target.value||'nurislam')+'@detroyd.triada.app';});
+/* занятость проверяем только у нового: у того, кого правим, логин и так занят им самим */
+function empLoginHint(){ const em=document.getElementById('e-email'), l=empEditIdx>=0?'':document.getElementById('e-login').value.trim().toLowerCase(); if(!lgnBusy(em,l)) em.textContent='Этот логин и пароль человек вводит при входе'; lgnFree(l,em,empLoginHint); }
+document.getElementById('e-login').addEventListener('input',empLoginHint);
 
 /* ——— окно сотрудника: шапка, навигация, счётчики, клавиатура ———
    Логика прав и сохранения живёт выше и не меняется. Здесь только то, что
@@ -61762,10 +61775,9 @@ function empwPassGen(){
 }
 function empwCopyCreds(){
   const login=((document.getElementById('e-login')||{}).value||'').trim();
-  const mail=((document.getElementById('e-email')||{}).textContent||'').trim();
   const pass=(document.getElementById('e-pass')||{}).value||'';
   if(!login||!pass){ if(typeof toast==='function') toast('Сначала задайте логин и пароль'); return; }
-  const txt='Вход: '+location.origin+'\nПочта: '+mail+'\nПароль: '+pass;
+  const txt='Вход: '+location.origin+'\nЛогин: '+login+'\nПароль: '+pass;
   const done=()=>{ if(typeof toast==='function') toast('Доступы скопированы'); };
   if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(function(){ empwCopyFallback(txt,done); }); }
   else empwCopyFallback(txt,done);
@@ -86173,10 +86185,12 @@ window.tLogin = async () => {
   try{
     /* «nur» вместо «nur@agency.triada.app»: полный адрес база называет только вместе с верным паролем */
     if(email.indexOf('@')<0){
-      const { data:R, error:E } = await SB.rpc('login_resolve', { p_login: email, p_password: pass });
+      let R, E;
+      for(let i=0;i<5;i++){ ({ data:R, error:E } = await SB.rpc('login_resolve', { p_login: email, p_password: pass })); if(E||!R||R.state!=='busy') break; await new Promise(function(z){ setTimeout(z,350+i*250); }); }
       if(E){ _fail(/failed to fetch|network|timeout/i.test(String(E.message||''))?'Нет связи с сервером. Проверьте интернет и повторите':'Введите логин полностью, вместе с @…'); return; }
+      if(R && R.state==='busy'){ _fail('Сервер занят. Нажмите ещё раз через пару секунд'); return; }
       if(R && R.state==='wait'){ _fail('Слишком много попыток. Подождите 15 минут или введите логин полностью, вместе с @…'); return; }
-      if(R && R.state==='many'){ if(typeof bootHide==='function') bootHide(); _btnBack(); if(typeof lgTear==='function') lgTear(0); lgAgency(R.list, x=>{ document.getElementById('lg-login').value=x; window.tLogin(); }); return; }
+      if(R && R.state==='many'){ _fail('Введите вместо логина свой ID, шесть цифр, или логин полностью, вместе с @…'); { const f=document.getElementById('lg-login'); f.focus(); f.select(); }; return; }
       if(!R || R.state!=='ok'){ _fail('Неверный логин или пароль', 1); return; }
       email = String(R.email||'').toLowerCase();
     }
