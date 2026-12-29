@@ -51,6 +51,20 @@ const SEED = () => {
   await open('sheet'); await page.evaluate(() => [...document.querySelectorAll('.clcp-mi')].find(e => e.textContent.startsWith('Декабрь')).click()); await page.waitForTimeout(400);
   ok('лист той же таблицы — из второго списка', (await bar()).sheet === 'Декабрь 2');
   await open('book'); await page.mouse.click(900, 40); ok('щелчок мимо закрывает список', !(await menu()).length);
+  await open('book'); await page.evaluate(() => [...document.querySelectorAll('.clcp-mi')].find(e => e.textContent.startsWith('Контент-план')).click()); await page.waitForTimeout(300);
+  ok('нажали на уже открытую таблицу — лист не сменился', (await bar()).sheet === 'Декабрь 2');
+  const L0 = (await bar()).left; await page.evaluate(() => clCpSet('__sheet__', 'approved')); await page.waitForTimeout(500);
+  ok('одобрили лист — счётчик ожидающих сразу меньше на один', L0 === 'Ждут решения: 12' && (await bar()).left === 'Ждут решения: 11', [L0, (await bar()).left]);
+  /* Список целиком на экране и под своей кнопкой: низкий ноутбук и телефон 375. */
+  const place = w => page.evaluate(w => { const b = document.querySelector('.clcp-pick[data-p="' + w + '"]').getBoundingClientRect(), m = document.querySelector('.clcp-menu').getBoundingClientRect(); return m.left >= 8 && m.right <= innerWidth - 8 && m.top >= b.bottom && m.bottom <= innerHeight - 7; }, w);
+  await page.setViewportSize({ width: 1366, height: 650 }); await page.waitForTimeout(250); await open('book'); ok('1366×650: список под кнопкой и целиком на экране', await place('book')); await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 375, height: 812 }); await page.waitForTimeout(500); await open('sheet'); ok('телефон 375: список листов целиком на экране', await place('sheet')); await page.keyboard.press('Escape');
+  /* Одна таблица на месяц, у всех имя «Контент-план» — различаем по листу. */
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.evaluate(() => { const L = __T.content_shares, a = L[0]; L.length = 0; ['Январь', 'Февраль'].forEach((n, i) => { const c = JSON.parse(JSON.stringify(a)); c.sheet_id = 'm' + i; c.name = n; c.shared_at = '2026-12-2' + i + 'T10:00:00Z'; c.data.gs = { id: ('k' + i).padEnd(30, 'A'), gid: 1, book: 'Контент-план' }; L.push(c); }); __T.content_approvals = []; return renderClContent(true); }); await page.waitForTimeout(700);
+  await open('book'); ok('таблицы с одинаковым именем подписаны листом — и в списке, и на кнопке', (await menu()).map(x => x.split('|')[0]).join() === 'Контент-план · Февраль,Контент-план · Январь' && / · /.test((await bar()).book), [await menu(), await bar()]); await page.keyboard.press('Escape');
+  const Nt = await page.evaluate(() => { const S = { sheet_id: 'n', data: { rows: [{ id: 'r1' }, { id: 'r2' }] } }, A = CL_CP.appr, set = (a, b) => { A['n/r1'] = a && { status: a }; A['n/r2'] = b && { status: b }; return clCpMark([S]); }; return [set('approved'), set('approved', 'changes'), set('approved', 'approved')]; });
+  ok('план в платформе: решили не всё — ждёт; всё решено, но есть правки — «Правки»; всё одобрено — «Одобрено»', Nt.join() === 'wait,changes,approved', Nt);
+  await page.evaluate(SEED); await page.waitForTimeout(700);
   for (const w of [1024, 1280]) { await page.setViewportSize({ width: w, height: 768 }); await page.waitForTimeout(250); const o = await page.evaluate(() => { const f = document.querySelector('.clcp-frame').getBoundingClientRect(); return [...document.querySelectorAll('.clcp-gsbar *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > f.right + 1; }).length; }); ok(w + ': панель в одну строку, ничего не вылезает', !o && (await bar()).h === 64, [o, await bar()]); }
   ok('ошибок на странице нет', !errs.length, errs);
   await b.close(); console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);

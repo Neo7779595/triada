@@ -33,7 +33,7 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   await page.waitForTimeout(1200);
   const wait = ms => page.waitForTimeout(ms);
   /* Таблицы выбираются из списка: открыли и нажали нужную. */
-  const pick = n => page.evaluate(n => { document.querySelector('#content-cl .clcp-pick[data-p="book"]').click(); [...document.querySelectorAll('.clcp-mi')].find(x => x.querySelector('.nm').textContent === n).click(); }, n);
+  const pick = n => page.evaluate(n => { document.querySelector('#content-cl .clcp-pick[data-p="book"]').click(); [...document.querySelectorAll('.clcp-mi')].find(x => x.querySelector('.nm').textContent.includes(n)).click(); }, n);
   /* Ждём, пока окно с этим документом догрузится — беречь можно только его. */
   const loaded = id => page.waitForFunction(id => [...document.querySelectorAll('iframe[data-gf]')].some(f => f.src.indexOf(id) >= 0 && f.dataset.gfOk === '1'), id, { timeout: 8000 });
 
@@ -102,7 +102,7 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   await pick('Бриф');
   await loaded(IDB);
   ok('второй лист грузится один раз', n(IDB) === 1, loads);
-  await pick('Контент-план');
+  await pick('Декабрь');
   await wait(400);
   ok('вернулись на первый — он уже загружен, мгновенно', n(IDA) === b0, loads);
   const bVis = await page.evaluate(IDA => { const f = document.querySelector('#content-cl .clcp-gscard iframe'); return f && f.src.indexOf(IDA) >= 0 && document.querySelectorAll('#content-cl iframe').length; }, IDA);
@@ -112,21 +112,21 @@ const IDC = '1CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
   const bKeep = await page.evaluate(async () => { window.dispatchEvent(new Event('focus'));
     await new Promise(r => setTimeout(r, 500));
     return { on: (document.querySelector('#content-cl .clcp-pick') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
-  ok('после возврата в окно открыт тот лист, что выбран, — а не соседний', /Контент-план/.test(bKeep.on || '') && (bKeep.src || '').indexOf(IDA) >= 0, bKeep);
+  ok('после возврата в окно открыт тот лист, что выбран, — а не соседний', /Декабрь/.test(bKeep.on || '') && (bKeep.src || '').indexOf(IDA) >= 0, bKeep);
   await pick('Бриф');
   await page.waitForTimeout(300);
   const bKeep2 = await page.evaluate(async () => { window.dispatchEvent(new Event('focus'));
     await new Promise(r => setTimeout(r, 500));
     return { on: (document.querySelector('#content-cl .clcp-pick') || {}).textContent, src: (document.querySelector('#content-cl .clcp-gscard iframe') || {}).src }; });
   ok('и для второй таблицы тоже — выбрали «Бриф», вернулись в окно, открыт «Бриф»', /Бриф/.test(bKeep2.on || '') && (bKeep2.src || '').indexOf(IDB) >= 0, bKeep2);
-  await pick('Контент-план');
+  await pick('Декабрь');
   await page.waitForTimeout(300);
   /* Клиент в таблице Google жмёт «Обзор»: окно получает фокус (раздел начал
      перечитываться) и тут же меняется раздел. Вернулся — открыт его лист. */
   const bKeep3 = await page.evaluate(async () => { window.dispatchEvent(new Event('focus')); clNav('overview');
     await new Promise(r => setTimeout(r, 500)); clNav('content'); await new Promise(r => setTimeout(r, 500));
     return { on: (document.querySelector('#content-cl .clcp-pick') || {}).textContent }; });
-  ok('ушли в другой раздел, пока раздел перечитывался, — вернулись к своему листу', /Контент-план/.test(bKeep3.on || ''), bKeep3);
+  ok('ушли в другой раздел, пока раздел перечитывался, — вернулись к своему листу', /Декабрь/.test(bKeep3.on || ''), bKeep3);
 
   const Z = await page.evaluate(() => { clCpZoomStep(1); const f = document.querySelector('#content-cl .clcp-gscard iframe'); const r = f.style.transform; clCpZoomStep(0); return r; });
   ok('масштаб действует на сбережённое окно', /scale\(1\.\d+\)/.test(Z), Z);

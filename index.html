@@ -6854,7 +6854,7 @@ button.pd-time:active{transform:translateY(1px)}
 .clcp-pick .ct{flex:none;color:var(--txt-3);font-weight:500;font-variant-numeric:tabular-nums}
 .clcp-pick .chev{width:16px;height:16px;flex:none;color:var(--txt-3);transition:transform .2s var(--ease)}
 .clcp-pick[aria-expanded="true"] .chev{transform:rotate(180deg)}
-.cp-pop.clcp-menu{width:360px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;max-height:min(460px,calc(100dvh - 150px))}
+.cp-pop.clcp-menu{width:360px;max-width:calc(100vw - 32px);display:flex;flex-direction:column}
 .clcp-ml{overflow-y:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin}
 .clcp-mq{flex:none;height:40px;margin:0 0 6px;padding:0 12px;border:0;border-radius:var(--r-md);background:var(--cl-well,var(--bg-3));color:var(--txt);font:500 14px var(--font);outline:none}
 .clcp-mq.clcp-mq:focus-visible{outline:none}
@@ -19738,10 +19738,10 @@ body.d-cl #app-cl .prs-deck:not(:fullscreen) .prs-dbar{order:-1}
 body.d-cl #app-cl .cl-bdbar b{min-width:0;margin-right:auto;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;font-weight:600;color:var(--txt)}
 body.d-cl #app-cl .prs-dbar .prs-dl{margin-right:auto;min-width:0;max-width:400px}
 body.d-cl #app-cl .prs-dbar .prs-dname{padding:0 4px}
-body.d-cl #app-cl .cl-bdwrap .prs-dbar :is(.prs-dsel,.ddx-btn,.prs-pgi){height:40px;border:0;border-radius:var(--r-md);background:var(--cl-well)}
-body.d-cl #app-cl :is(.cl-bdbar,.prs-dbar) .prs-db{width:40px;height:40px;border:0;border-radius:var(--r-md);background:var(--cl-well)}
-body.d-cl #app-cl :is(.cl-bdbar,.prs-dbar) .prs-db:hover{background:var(--bg-3)}
-body.d-cl #app-cl .prs-dbar .prs-db.on{background:var(--accent-dim)}
+body.d-cl #app-cl .cl-bdwrap .prs-deck:not(:fullscreen) .prs-dbar :is(.prs-dsel,.ddx-btn,.prs-pgi){height:40px;border:0;border-radius:var(--r-md);background:var(--cl-well)}
+body.d-cl #app-cl :is(.cl-bdbar,.prs-deck:not(:fullscreen) .prs-dbar) .prs-db{width:40px;height:40px;border:0;border-radius:var(--r-md);background:var(--cl-well)}
+body.d-cl #app-cl :is(.cl-bdbar,.prs-deck:not(:fullscreen) .prs-dbar) .prs-db:hover{background:var(--bg-3)}
+body.d-cl #app-cl .prs-deck:not(:fullscreen) .prs-dbar .prs-db.on{background:var(--accent-dim)}
 body.d-cl #app-cl .prs-deck:not(:fullscreen) .prs-dmain{margin:0 14px 14px;border-radius:var(--cl-tile);overflow:hidden;background:var(--cl-well)}
 body.d-cl #app-cl .prs-deck:not(:fullscreen) .prs-thumbs{border:0;background:none}
 body.d-cl #app-cl .cl-bdwrap .prs-clsw{position:absolute;z-index:2;left:14px;top:12px;padding:0;margin:0;border:0;background:none}
@@ -42463,10 +42463,9 @@ function clCpGSRender(sh,picks,sa){
   box.classList.add('cl-gs-full');
   /* Панель: слева выбор таблицы и листа, справа — сколько листов ещё ждут
      клиента, масштаб и решение по открытому листу. */
-  const left=(window.CL_CP.vis||[]).filter(function(s){ return clCpMark([s])==='wait'; }).length;
   const barIn=(picks||'')
     +'<span class="sp"></span>'
-    +(left>1?'<span class="clcp-left">Ждут решения: '+left+'</span>':'')
+    +'<span class="clcp-left">'+clCpLeft()+'</span>'
     +gzHTML('clcp-gz-v',clCpZoom,'clCpZoomStep')
     +'<div class="clcp-gsappr" id="clcp-sheetbar-host">'+clCpSheetCluster(a,null,1)+'</div>';
   /* Раздел перечитывается при каждом возврате во вкладку браузера. Если лист
@@ -42495,6 +42494,10 @@ function clCpBooks(vis){
     if(!x){ x=by[k]={ k:k, n:(g&&(String(g.book||'').trim()||String(s.name||'').trim()))||'Контент-план', L:[] }; out.push(x); }
     x.L.push(s);
   });
+  /* Одинаковые имена не различить, а у таблицы с одним листом имя листа больше нигде не видно — дописываем его.
+     «Лист 1» ни о чём не говорит и без нужды не пишется. */
+  const N={}; out.forEach(function(x){ N[x.n]=(N[x.n]||0)+1; });
+  out.forEach(function(x){ const t=clCpSheetName(x.L[0]); if(x.L.length===1&&t!==x.n&&(N[x.n]>1||!/^(лист|sheet)\s*\d*$/i.test(t))) x.t=x.n+' · '+t; else x.t=x.n; });
   return out;
 }
 /* Что решил клиент: по листу целиком или по каждой его строке. */
@@ -42502,11 +42505,14 @@ function clCpMark(L){
   const ap=(window.CL_CP&&window.CL_CP.appr)||{}; let ch=0, wait=0;
   L.forEach(function(s){
     const st=(ap[s.sheet_id+'/__sheet__']||{}).status, R=(!clCpGS(s.data||{})&&s.data&&s.data.rows)||[];
-    if(st==='changes') ch++;
-    else if(st!=='approved'&&!(R.length&&R.every(function(x){ return (ap[s.sheet_id+'/'+x.id]||{}).status==='approved'; }))) wait++;
+    const D=R.map(function(x){ return (ap[s.sheet_id+'/'+x.id]||{}).status; }), all=D.length&&D.every(function(x){ return x==='approved'||x==='changes'; });
+    if(st==='changes'||(st!=='approved'&&all&&D.indexOf('changes')>=0)) ch++;
+    else if(st!=='approved'&&!all) wait++;
   });
   return ch?'changes':wait?'wait':'approved';
 }
+/* Сколько листов ещё ждут клиента; один открытый — и так перед глазами. */
+function clCpLeft(){ const n=((window.CL_CP&&window.CL_CP.vis)||[]).filter(function(s){ return clCpMark([s])==='wait'; }).length; return n>1?'Ждут решения: '+n:''; }
 function clCpYear(s){ return String(clCpShareMonth(s)||s.shared_at||'').slice(0,4); }
 function clCpSheetName(s){ return String((s&&s.name)||'').trim()||'Лист'; }
 const CLCP_CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -42516,7 +42522,7 @@ function clCpPicksHTML(vis,sel){
   const btn=function(w,n,ct,lb){ return '<button type="button" class="clcp-pick" data-p="'+w+'" aria-haspopup="true" aria-expanded="false" title="'+lb+'" onclick="clCpMenu(event,\''+w+'\')"><span class="nm">'+escH(n)+'</span><span class="ct">'+ct+'</span>'+CLCP_CHEV+'</button>'; };
   const one=B.length===1&&me.L.length===1;
   return '<div class="clcp-picks">'
-    +(B.length>1?btn('book',me.n,B.length,'Выбрать таблицу'):'')
+    +(B.length>1?btn('book',me.t,B.length,'Выбрать таблицу'):'')
     +(me.L.length>1?btn('sheet',clCpSheetName(cur),me.L.length,'Выбрать лист'):one?'<span class="clcp-pick is-one"><span class="nm">'+escH(clCpSheetName(cur))+'</span></span>':'')
   +'</div>';
 }
@@ -42525,7 +42531,7 @@ function clCpMenu(e,w){
   const b=e.currentTarget, cp=window.CL_CP, vis=(cp&&cp.vis)||[];
   if(b.getAttribute('aria-expanded')==='true'&&document.querySelector('.clcp-menu')){ cpCloseFloat(); return; }
   const B=clCpBooks(vis), me=B.find(function(x){ return x.L.indexOf(cp.cur)>=0; })||B[0]; if(!me) return;
-  const items=(w==='book'?B.map(function(x){ return { s:x.L[0], n:x.n, L:x.L, on:x===me }; })
+  const items=(w==='book'?B.map(function(x){ return { s:x===me?cp.cur:x.L[0], n:x.t, L:x.L, on:x===me }; })
     :me.L.map(function(s){ return { s:s, n:clCpSheetName(s), L:[s], on:s===cp.cur }; }));
   items.forEach(function(x){ x.y=clCpYear(x.s); });
   items.sort(function(p,q){ return q.y.localeCompare(p.y); });
@@ -42541,6 +42547,10 @@ function clCpMenu(e,w){
   b.setAttribute('aria-expanded','true');
   const pop=document.querySelector('.cp-pop'); if(!pop) return;
   pop.classList.add('clcp-menu');
+  /* cpFloat мерил список ещё без его размеров — ставим заново: под кнопкой и целиком на экране */
+  const q=b.getBoundingClientRect(), top=q.bottom+6;
+  pop.style.maxHeight=Math.max(180,Math.min(460,innerHeight-top-8))+'px'; pop.style.top=top+'px';
+  pop.style.left=Math.max(8,Math.min(q.left,innerWidth-8-pop.offsetWidth))+'px';
   /* Таблица Google — чужое окно: щелчок в неё до страницы не доходит. */
   window.addEventListener('blur',cpCloseFloat,{once:true});
   pop.addEventListener('keydown',function(ev){
@@ -42650,6 +42660,7 @@ function clCpPatchDOM(rowId,a){
     /* В окне Google счётчика строк нет: строки живут в таблице, а не у нас,
        и считать «одобрено 3 из 15» по устаревшему снимку — врать клиенту. */
     if(host){ const rows=cp.gsview?[]:((cur.data||{}).rows||[]); let okN=0; rows.forEach(function(r){ if((cp.appr[sid+'/'+r.id]||{}).status==='approved')okN++; }); host.innerHTML=clCpSheetCluster(a,rows.length?{ok:okN,total:rows.length}:null,cp.gsview?1:0); }
+    { const lf=document.querySelector('#content-cl .clcp-left'); if(lf) lf.textContent=clCpLeft(); }
     { const cmh=document.getElementById('clcp-cmhost');
       if(cmh){ cmh.innerHTML=clCpSheetComment(a);
         if(a.status==='changes'){ const ta=cmh.querySelector('.clcp-cm2'); if(ta)setTimeout(function(){try{ta.focus();}catch(_){}}, 0); } } }
