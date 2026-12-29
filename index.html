@@ -6751,6 +6751,11 @@ html.ax-full{overflow:hidden}html.ax-full .topbar2{display:none}.ax-cr>span i{di
 .clcp-abtn:hover{background:var(--bg-3);color:var(--txt)}
 .clcp-abtn.ok.on{background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 18px -8px var(--accent)}
 .clcp-abtn.ch.on{background:rgb(var(--warn-rgb) / .16);color:var(--warn)}
+/* окно «Что исправить?» в кабинете клиента */
+.clfx-scrim{position:fixed;inset:0;z-index:9500;background:rgb(0 0 0 / .32);font-family:var(--font);animation:clfxIn .16s ease-out}.clfx-p{position:absolute;width:min(480px,calc(100vw - 24px));box-sizing:border-box;padding:20px 22px 20px;border-radius:26px;background:linear-gradient(var(--bg-1),var(--bg-1)),#10172B;border:1px solid var(--line-2);color:var(--txt);box-shadow:0 40px 90px -30px rgba(0,0,0,.8);animation:clfxUp .26s cubic-bezier(.2,.9,.3,1)}.clfx header{display:flex;align-items:center;justify-content:space-between;gap:12px}.clfx h3{margin:0;font:700 22px/1.2 var(--font);letter-spacing:-.03em;color:var(--txt)}.clfx-x{display:grid;place-items:center;width:42px;height:42px;margin:-6px -8px -6px 0;padding:0;border:0;border-radius:14px;background:none;color:var(--txt-2);cursor:pointer}.clfx-x:hover{background:var(--bg-3);color:var(--txt)}.clfx-x svg{width:20px;height:20px}.clfx-s{margin:3px 0 14px;font-size:15px;color:var(--txt-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clfx textarea{display:block;width:100%;box-sizing:border-box;min-height:132px;max-height:44vh;padding:14px 16px;border:1px solid var(--line-2);border-radius:18px;background:var(--bg-2);color:var(--txt);font:450 16px/1.45 var(--font);resize:vertical;outline:0}.clfx textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgb(var(--accent-rgb) / .18)}.clfx textarea::placeholder{color:var(--txt-3)}.clfx footer{display:flex;gap:10px;margin-top:14px}.clfx-b{flex:1;display:grid;place-items:center;min-height:50px;padding:0 16px;border:0;border-radius:17px;background:var(--bg-3);color:var(--txt);font:620 16px/1.2 var(--font);text-align:center;text-decoration:none;cursor:pointer}.clfx-b.m{flex:1.4;background:var(--accent);color:var(--accent-ink)}.clfx-b:disabled{opacity:.42;cursor:default}.clfx-b:focus-visible,.clfx-x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes clfxIn{from{opacity:0}}@keyframes clfxUp{from{transform:translateY(14px) scale(.98);opacity:0}}@media(max-width:767px){.clfx-p{left:0!important;top:auto!important;bottom:0;width:100%;border-radius:28px 28px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px))}}@media(prefers-reduced-motion:reduce){.clfx-scrim,.clfx-p{animation:none}}
+html[data-theme="light"] .clfx-p{background:#fff}
 .clcp-cmrow{margin:10px 0 0}
 .clcp-cmrow textarea{width:100%;resize:vertical;background:var(--bg-2);border:1px solid rgb(var(--warn-rgb) / .32);border-radius:12px;color:var(--txt);padding:11px 13px;font:inherit;font-size:13.5px;line-height:1.5;outline:none;transition:border-color .16s var(--ease)}
 .clcp-cmrow textarea:focus{border-color:var(--warn)}
@@ -43217,8 +43222,8 @@ async function clCpSave(rowId,patch){
     const res=await window.SB.from('content_approvals').upsert({project_id:P.id,sheet_id:sid,row_id:rowId,status:next.status,comment:next.comment,decided_by:me.id||null,decided_at:new Date().toISOString()},{onConflict:'project_id,sheet_id,row_id'});
     if(res&&res.error)throw res.error;
     if(typeof toast==='function'&&patch.status){ toast(patch.status==='approved'?'Одобрено':patch.status==='changes'?'Отправлено на правки':'Решение сброшено'); }
-    next.at=Date.now(); clCpTell(P,cur,rowId,next);
-  }catch(e){ console.error('cl appr',e); if(typeof toast==='function')toast('Не удалось сохранить'); }
+    next.at=Date.now(); clCpTell(P,cur,rowId,next); return true;
+  }catch(e){ console.error('cl appr',e); if(typeof toast==='function')toast('Не удалось сохранить'); return false; }
   finally{ next.pend=false; }
 }
 function clCpPatchDOM(rowId,a){
@@ -43273,11 +43278,7 @@ function clCpSheetCluster(a,prog,gs){
     h+='<div class="clcp-mini" title="Одобрено публикаций">'+clCpRing(prog.ok,prog.total)
       +'<span class="clcp-mini-n"><b>'+prog.ok+'</b><span>/'+prog.total+'</span></span></div>';
   }
-  /* В окне таблицы правки не набирают в поле — уводим в рабочий чат проекта:
-     там уже вся переписка, туда же придёт ответ команды. Поле в кабинете было
-     тупиком — клиент писал, и разговор обрывался. */
-  const chAct=gs?('clCpChanges('+(ch?0:1)+')'):('clCpSet(\'__sheet__\',\''+(ch?'pending':'changes')+'\')');
-  const chTtl=gs?(ch?'Снять запрос правок':'Написать правки в чате проекта'):'Запросить правки по всему листу';
+  const chAct='clFixAsk(this)', chTtl=ch?'Посмотреть или изменить правки':'Написать, что исправить';
   h+='<div class="clcp-act'+(ap?' is-ok':ch?' is-ch':'')+'">'
     +'<button type="button" class="clcp-abtn ok'+(ap?' on':'')+'" onclick="clCpSet(\'__sheet__\',\''+(ap?'pending':'approved')+'\')" title="'+(ap?'Снять одобрение со всего листа':'Одобрить весь лист')+'">'+IC_OK+'<span>'+(ap?'Одобрено':'Одобрить')+'</span></button>'
     +'<button type="button" class="clcp-abtn ch'+(ch?' on':'')+'" onclick="'+chAct+'" title="'+chTtl+'">'+IC_CH+'<span>Правки</span></button>'
@@ -43291,13 +43292,20 @@ function clCpTgLink(){
   if(!/^-?\d+$/.test(s)) return '';
   return s.indexOf('-100')===0 ? 'https://t.me/c/'+s.slice(4)+'/1' : '';
 }
-function clCpChanges(on){
-  clCpSet('__sheet__', on?'changes':'pending');
-  if(!on) return;
-  const u=clCpTgLink();
-  if(u){ try{ window.open(u,'_blank','noopener'); }catch(_e){ location.href=u; } if(typeof toast==='function')toast('Напишите правки в чате проекта'); }
-  else if(typeof toast==='function') toast('Агентство увидит запрос — напишите правки в рабочем чате проекта');
-}
+/* «Правки» по листу: сначала клиент пишет, что исправить, и только потом решение уходит команде — раньше уходил пустой запрос, а писать отправляли в чат.
+   Недописанное помним, пока открыт кабинет: закрыли окно случайно — слова на месте. */
+const CLFX={};
+function clFixAsk(btn){ const cur=clCpCur(); if(!cur||!window.CLP) return; clFixShut(); const k=window.CLP.id+'/'+cur.sheet_id, a=(window.CL_CP.appr||{})[cur.sheet_id+'/__sheet__']||{}, on=a.status==='changes', tg=clCpTgLink(), w=document.createElement('div'); w.id='clfx'; w.className='clfx clfx-scrim'; w.dataset.k=k;
+  w.innerHTML='<div class="clfx-p" role="dialog" aria-modal="true" aria-labelledby="clfx-h"><header><h3 id="clfx-h">'+(on?'Ваши правки':'Что исправить?')+'</h3><button type="button" class="clfx-x" aria-label="Закрыть" onclick="clFixShut(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><p class="clfx-s" data-own>'+_ddH(cur.name||'Контент-план')+'</p><textarea id="clfx-t" maxlength="2000" rows="5" aria-labelledby="clfx-h" placeholder="Например: в строке 4 замените тему, съёмку перенесите на 25 марта"></textarea><footer>'+(on?'<button type="button" class="clfx-b" id="clfx-off" onclick="clFixOff()">Снять запрос</button>':tg?'<a class="clfx-b" href="'+_ddA(tg)+'" target="_blank" rel="noopener">Обсудить в чате</a>':'<button type="button" class="clfx-b" onclick="clFixShut(1)">Отмена</button>')+'<button type="button" class="clfx-b m" id="clfx-go" onclick="clFixSend()">'+(on?'Сохранить':'Отправить правки')+'</button></footer></div>';
+  (document.fullscreenElement||document.body).appendChild(w); const t=w.querySelector('#clfx-t'), go=w.querySelector('#clfx-go'), p=w.querySelector('.clfx-p'), sync=()=>{ CLFX[k]=t.value; go.disabled=!t.value.trim(); }; t.value=CLFX[k]!==undefined?CLFX[k]:(a.comment||''); t.oninput=sync; sync(); CLFX.btn=btn||null;
+  if(!window.matchMedia('(max-width:767px)').matches&&btn&&btn.getBoundingClientRect){ const r=btn.getBoundingClientRect(), W=p.offsetWidth, H=p.offsetHeight; p.style.left=Math.max(12,Math.min(innerWidth-W-12,r.right-W))+'px'; p.style.top=Math.max(12,Math.min(innerHeight-H-12,r.bottom+10))+'px'; }
+  w.addEventListener('pointerdown',e=>{ if(e.target===w) clFixShut(1); }); w.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); clFixShut(1); } else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!go.disabled){ e.preventDefault(); clFixSend(); } else if(e.key==='Tab'){ const F=[...w.querySelectorAll('button:not(:disabled),a,textarea')], i=F.indexOf(document.activeElement), n=e.shiftKey?(i<=0?F.length-1:i-1):(i===F.length-1?0:i+1); e.preventDefault(); F[n].focus(); } }); t.focus(); t.setSelectionRange(t.value.length,t.value.length); }
+function clFixShut(back){ const w=document.getElementById('clfx'); if(!w) return; w.remove(); const b=back&&(CLFX.btn&&CLFX.btn.isConnected?CLFX.btn:document.querySelector('.clcp-act .clcp-abtn.ch')); if(b) b.focus({preventScroll:true}); }
+/* лист могли переключить, пока окно открыто: решение уходит только тому листу, о котором писали */
+function clFixHere(){ const w=document.getElementById('clfx'), cur=clCpCur(); if(w&&cur&&w.dataset.k===window.CLP.id+'/'+cur.sheet_id) return cur; clFixShut(1); return null; }
+async function clFixSend(){ const cur=clFixHere(); if(!cur) return; const w=document.getElementById('clfx'), t=w.querySelector('#clfx-t'), go=w.querySelector('#clfx-go'), v=t.value.trim(), k=w.dataset.k, key=cur.sheet_id+'/__sheet__', was=window.CL_CP.appr[key]; if(!v||go.disabled) return; go.disabled=true; t.readOnly=true;
+  const okay=await clCpSave('__sheet__',{status:'changes',comment:v}); if(okay===false){ if(was) window.CL_CP.appr[key]=was; else delete window.CL_CP.appr[key]; const c=clCpCur(); if(c&&c.sheet_id===cur.sheet_id) clCpPatchDOM('__sheet__',was||{status:'pending',comment:''}); t.readOnly=false; go.disabled=false; return; } delete CLFX[k]; if(document.getElementById('clfx')===w) clFixShut(1); }
+function clFixOff(){ if(!clFixHere()) return; delete CLFX[document.getElementById('clfx').dataset.k]; clFixShut(1); clCpSave('__sheet__',{status:'pending',comment:''}); }
 function clCpSheetComment(a){
   if(a.status!=='changes') return '';
   return '<div class="clcp-cmrow"><textarea class="clcp-cm2" rows="2" placeholder="Что поправить во всём листе? Агентство увидит этот комментарий" onchange="clCpComment(\'__sheet__\',this.value)">'+_ddH(a.comment||'')+'</textarea></div>';
