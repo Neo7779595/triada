@@ -183,22 +183,23 @@ const MEASURE = () => {
   ok('и заголовки соседних дней остались на месте', SCROLL.соседНеДвинулся === true, SCROLL);
   ok('шапка недели не уехала за верхний край', SCROLL.шапкаВидна === true, SCROLL);
 
-  console.log('\n[C] месяц и «Команда» прокручиваются как раньше');
+  console.log('\n[C] месяц и «Команда»: верх стоит, листается только сетка под ним');
+  /* решение владельца от 29.12.2026: раньше эти два вида листались всей страницей вместе с фильтрами */
   const OTHER = await page.evaluate(async () => {
-    const content = document.getElementById('content-ag');
-    const снять = () => ({ признак: content.classList.contains('sched-fixed'),
-      переполнение: content.style.overflowY || getComputedStyle(content).overflowY });
-    schView('month'); await new Promise(r => setTimeout(r, 200));
-    const месяц = снять();
-    schView('team'); await new Promise(r => setTimeout(r, 200));
-    const команда = снять();
-    schView('week'); await new Promise(r => setTimeout(r, 200));
-    const неделя = снять();
-    return { месяц, команда, неделя };
+    const content = document.getElementById('content-ag'), ждём = ms => new Promise(r => setTimeout(r, ms)), низко = document.createElement('style'), y = q => Math.round(document.querySelector(q).getBoundingClientRect().top), o = {};
+    for (const [вид, шапка] of [['month', '.sched-mhead'], ['team', '.sav-tbl-head']]) {
+      schView(вид); await ждём(500); const scr = document.querySelector('.sched-scr'); низко.textContent = '.sched-scr{max-height:70px!important}'; document.head.appendChild(низко); await ждём(80);   // чтобы было что листать при любых данных
+      const было = [y('.sched-tb-region'), y(шапка)], край = scr.style.getPropertyValue('--ft'); scr.scrollTop = 64; await ждём(120);
+      const стало = [y('.sched-tb-region'), y(шапка)], тает = scr.style.getPropertyValue('--ft'), место = scr.scrollTop; _schPaint(); const после = document.querySelector('.sched-scr');
+      o[вид] = { признак: content.classList.contains('sched-fixed'), страница: Math.max(0, content.scrollHeight - content.clientHeight), уехало: место, стоят: String(было) === String(стало), край, тает, маска: getComputedStyle(scr).maskImage !== 'none', сохранило: после.scrollTop === место };
+    }
+    schNav(1); await ждём(120); o.другой = document.querySelector('.sched-scr').scrollTop; schNav(-1); низко.remove(); schView('week'); await ждём(200); o.неделя = content.classList.contains('sched-fixed'); return o;
   });
-  ok('у месяца признака нет', OTHER.месяц.признак === false, OTHER.месяц);
-  ok('у «Команды» тоже', OTHER.команда.признак === false, OTHER.команда);
-  ok('а при возврате на неделю он снова стоит', OTHER.неделя.признак === true, OTHER.неделя);
+  for (const [k, n] of [['month', 'месяц'], ['team', '«Команда»']]) { const x = OTHER[k];
+    ok(n + ': сетка листается, страница нет, фильтры и шапка на месте', x.признак && x.страница === 0 && x.уехало === 64 && x.стоят, x);
+    ok(n + ': у края строки видны целиком, дальше тают под шапкой', x.край === '0px' && x.тает === '44px' && x.маска, x);
+    ok(n + ': пришли свежие брони — место, до которого долистали, сохранилось', x.сохранило, x); }
+  ok('другой день — с начала; возврат на неделю прежний', OTHER.другой === 0 && OTHER.неделя === true, OTHER);
 
   console.log('\n[D] признак не остаётся на других разделах');
   const LEAVE = await page.evaluate(async () => {

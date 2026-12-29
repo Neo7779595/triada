@@ -2966,6 +2966,15 @@ tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .content.sched-fixed .sched-col-b::-webkit-scrollbar{width:6px}
   .content.sched-fixed .sched-col-b::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:3px}
   .content.sched-fixed .sched-col-b::-webkit-scrollbar-track{background:transparent}
+  /* Месяц и «Команда»: верх с кнопками, дни недели и шкала часов стоят, листается только сетка под ними (.sched-scr).
+     Строки у края тают, а не обрываются: --ft и --fb — ширина растворения сверху и снизу, её ведёт прокрутка (_schFade). */
+  .content.sched-fixed :is(.sched-month,.sav,.sav-board){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .content.sched-fixed :is(.sched-month,.sav-board){min-height:min(300px,100%)}
+  .content.sched-fixed :is(.sched-mhead,.sav-top,.sav-tbl-head){flex:none}
+  .content.sched-fixed .sched-scr{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--ft,0px),#000 calc(100% - var(--fb,0px)),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 var(--ft,0px),#000 calc(100% - var(--fb,0px)),transparent 100%)}
+  .content.sched-fixed .sched-scr::-webkit-scrollbar{display:none}
+  .content.sched-fixed .sched-month .sched-mgrid{min-height:100%} .content.sched-fixed .sched-month .sched-cell{min-height:150px}
 }
 .sched-col{background:var(--bg-1);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:280px;display:flex;flex-direction:column;transition:border-color .22s cubic-bezier(.4,.9,.4,1),transform .18s cubic-bezier(.4,.9,.4,1),box-shadow .22s;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.02),0 2px 8px -4px rgb(var(--sh-rgb) / calc(.4 * var(--sh-k)))}
 .sched-col:hover{border-color:var(--line-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 8px 20px -8px rgb(var(--sh-rgb) / calc(.55 * var(--sh-k)))}
@@ -73309,10 +73318,9 @@ function _schPaint(){
   _schInit();
   if(mbPhone()){ mbCalPaint(); return; }                  // на телефоне — встречи и сроки одним списком
   const host=document.getElementById('content-ag'); if(!host) return;
-  /* Неделя живёт по высоте экрана: колонки до низа, карточки ездят внутри
-     колонки. Месяц и «Команда» так не умеют — там сетка растёт вниз и должна
-     прокручиваться целиком, поэтому признак вешаем только на неделю. */
-  host.classList.toggle('sched-fixed', SCH_VIEW==='week');
+  /* Все три вида живут по высоте экрана: верх с кнопками и фильтрами стоит на месте. В неделе карточки ездят внутри
+     своей колонки, в месяце и «Команде» под неподвижный верх уходит сетка (.sched-scr). */
+  host.classList.add('sched-fixed');
   let root=host.querySelector('.sched');
   if(!root){
     host.innerHTML='<div class="sched"><div class="sched-tb-region"></div><div class="sched-body-region"></div></div>';
@@ -73337,7 +73345,10 @@ function _schRenderToolbar(root){
 function _schRenderBody(root){
   const region=root.querySelector('.sched-body-region'); if(!region) return;
   const body=SCH_VIEW==='week'?_schWeek():(SCH_VIEW==='month'?_schMonth():_schTeam());
-  region.innerHTML=body;
+  /* свежие брони перерисовывают сетку: место, до которого долистали, сохраняем; другой месяц, день или вид — с начала */
+  const key=SCH_VIEW+':'+(SCH_VIEW==='month'?new Date(SCH_ANCHOR).getFullYear()+'-'+new Date(SCH_ANCHOR).getMonth():new Date(SCH_ANCHOR).toDateString()), was=region.querySelector('.sched-scr'), top=was&&region.dataset.at===key?was.scrollTop:0;
+  region.innerHTML=body; region.dataset.at=key;
+  const scr=region.querySelector('.sched-scr'); if(scr){ if(top) scr.scrollTop=top; _schFade(scr); scr.addEventListener('scroll',function(){ _schFade(scr); },{passive:true}); if(window.ResizeObserver) new ResizeObserver(function(){ _schFade(scr); }).observe(scr); }
   if(_schBodyFade){
     region.classList.remove('sched-fade-in');
     void region.offsetWidth;
@@ -73345,6 +73356,8 @@ function _schRenderBody(root){
     _schBodyFade=false;
   }
 }
+/* чем дальше отлистали от края, тем шире растворение: у самого края строки видны целиком */
+function _schFade(e){ const t=e.scrollTop, d=e.scrollHeight-e.clientHeight-t, w=v=>Math.max(0,Math.min(44,Math.round(v*.7)))+'px'; e.style.setProperty('--ft',w(t)); e.style.setProperty('--fb',w(d)); }
 function _schPositionThumb(){
   if(_schSegRO){ _schSegRO.disconnect(); _schSegRO=null; }
   const seg=document.querySelector('.sched-seg'); if(!seg) return;
@@ -73538,7 +73551,7 @@ function _schMonth(){
       +'<button class="sched-cadd" title="Добавить бронь" onclick="event.stopPropagation();schNewBookingAt('+ts+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" width="13" height="13"><path d="M12 5v14M5 12h14"/></svg></button>'
       +_schMDay(list,ts,H)+'</div>';
   }
-  return '<div class="sched-month"><div class="sched-mhead">'+wdh+'</div><div class="sched-mgrid" style="grid-template-rows:repeat('+rows+',minmax(98px,1fr))">'+cells+'</div></div>';
+  return '<div class="sched-month"><div class="sched-mhead">'+wdh+'</div><div class="sched-scr" tabindex="0" role="region" aria-label="Дни месяца"><div class="sched-mgrid" style="grid-template-rows:repeat('+rows+',minmax(98px,1fr))">'+cells+'</div></div></div>';
 }
 function schView(v){
   const newV=(v==='month'||v==='team')?v:'week';
@@ -73993,7 +74006,7 @@ function _schTeam(){
   return '<div class="sav">'
     +'<div class="sav-top"><b>'+(people.length?'Свободны весь день: '+freeN+' из '+people.length:'Нет сотрудников')+'</b>'
       +(totBookMs?'<span class="r">Забронировано '+totBookTxt+'</span>':'')+'</div>'
-    +(people.length?'<div class="sav-board"><div class="sav-tbl-head"><div class="sav-tbl-axis">'+hlabels+axisNow+'</div></div>'+rows+'</div>':'')
+    +(people.length?'<div class="sav-board"><div class="sav-tbl-head"><div class="sav-tbl-axis">'+hlabels+axisNow+'</div></div><div class="sched-scr" tabindex="0" role="region" aria-label="Занятость команды">'+rows+'</div></div>':'')
   +'</div>';
 }
 /* время под курсором на ленте, с шагом в полчаса */
