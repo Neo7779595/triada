@@ -50,7 +50,8 @@ const SEED = () => {
   ok('пока выбирали, список изменился — открылась та таблица, на которую нажали', C.book === 'Контент-план 13' && C.src === 'g0', C);
   await open('sheet'); await page.evaluate(() => [...document.querySelectorAll('.clcp-mi')].find(e => e.textContent.startsWith('Декабрь')).click()); await page.waitForTimeout(400);
   ok('лист той же таблицы — из второго списка', (await bar()).sheet === 'Декабрь 2');
-  await open('book'); await page.mouse.click(900, 40); ok('щелчок мимо закрывает список', !(await menu()).length);
+  await open('book'); await page.evaluate(() => new Promise(r => setTimeout(r, 0)));   /* список слушает щелчки со следующего тика — ждём его, а не миллисекунды */
+  await page.mouse.click(900, 40); ok('щелчок мимо закрывает список', !(await menu()).length);
   await open('book'); await page.evaluate(() => [...document.querySelectorAll('.clcp-mi')].find(e => e.textContent.startsWith('Контент-план')).click()); await page.waitForTimeout(300);
   ok('нажали на уже открытую таблицу — лист не сменился', (await bar()).sheet === 'Декабрь 2');
   const L0 = (await bar()).left; await page.evaluate(() => clCpSet('__sheet__', 'approved')); await page.waitForTimeout(500);
