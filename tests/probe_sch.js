@@ -70,7 +70,7 @@ const setup = () => {
 
 (async () => {
   const b = await chromium.launch();
-  const page = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await b.newPage({ viewport: { width: 980, height: 900 } });   /* карточки недели — в узком окне; в широком стоит лента (probe_schribbon) */
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);

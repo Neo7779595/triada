@@ -61,20 +61,14 @@ const SETUP = () => {
 
 const MEASURE = () => {
   const content = document.getElementById('content-ag');
-  const cols = [...document.querySelectorAll('.sched-col')];
-  const bodies = cols.map(c => c.querySelector('.sched-col-b'));
-  const r = e => { const b = e.getBoundingClientRect(); return { top:Math.round(b.top), bot:Math.round(b.bottom), h:Math.round(b.height) }; };
+  const g = document.querySelector('.sched-scr');
   return {
     признак: content.classList.contains('sched-fixed'),
-    колонок: cols.length,
-    высоты: cols.map(c => r(c).h),
-    низы: cols.map(c => r(c).bot),
+    строк: document.querySelectorAll('.wkr-d').length,
+    низ: g ? Math.round(g.getBoundingClientRect().bottom) : 0,
     окно: window.innerHeight,
     страницаЛишнее: Math.max(0, content.scrollHeight - content.clientHeight),
     докумЛишнее: Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
-    прокручиваемые: bodies.map(b => b ? Math.max(0, b.scrollHeight - b.clientHeight) : -1),
-    низКолонки: cols.length ? r(cols[0]).bot : 0,
-    сетка: (function(){ const w=document.querySelector('.sched-week'); return w?Math.round(w.getBoundingClientRect().height):0; })(),
   };
 };
 
@@ -99,89 +93,34 @@ const MEASURE = () => {
     if (vp.width === 1440) { global.__page = page; } else { await page.close(); }
   }
   M.forEach(m => ok(`${m.vp}: признак «неделя занимает экран» поставлен`, m.признак === true, m));
-  M.forEach(m => ok(`${m.vp}: все семь колонок одной высоты`,
-    m.колонок === 7 && new Set(m.высоты).size === 1, { колонок:m.колонок, высоты:m.высоты }));
-  /* На низком окне колонке остаётся меньше, чем занимает одна карточка с
-     заголовком дня. Полностью убрать прокрутку там нельзя — можно только не
-     дать ей вернуться к прежним размерам: небольшой остаток допустим,
-     прежние 280 пикселей минимума на колонку — уже нет. */
+  /* решение владельца от 29.12.2026: неделя — лентой, дни строками. Смысл прежний: неделя занимает экран,
+     страница не едет, переполненный день не выталкивает остальное. Листаются дни под стоящими часами. */
+  M.forEach(m => ok(`${m.vp}: семь дней — семь строк`, m.строк === 7, m));
   const рослый = m => m.окно >= 700;
-  M.filter(рослый).forEach(m => ok(`${m.vp}: колонки доходят до низа окна`,
-    m.окно - m.низКолонки <= 32 && m.окно - m.низКолонки >= 0, { окно:m.окно, низ:m.низКолонки }));
+  M.filter(рослый).forEach(m => ok(`${m.vp}: лента доходит до низа окна`, m.окно - m.низ <= 32 && m.окно - m.низ >= 0, { окно: m.окно, низ: m.низ }));
   M.filter(рослый).forEach(m => ok(`${m.vp}: рабочая область больше не длиннее окна`, m.страницаЛишнее <= 1, m.страницаЛишнее));
-  M.filter(m => !рослый(m)).forEach(m => ok(`${m.vp}: на низком окне колонка уступает, а не выдавливает страницу`,
-    m.страницаЛишнее <= 80, m.страницаЛишнее));
-  /* Сетка получает высоту от экрана. Колонка со своей минимальной высотой
-     не раздвинет строку, а молча вылезет за нижний край сетки — и высота
-     страницы, и остаток прокрутки при этом почти не меняются, так что
-     заметить это можно только сравнив колонку с её же сеткой. */
-  M.forEach(m => ok(`${m.vp}: колонка не выше своей сетки`,
-    m.высоты[0] <= m.сетка + 2, { колонка:m.высоты[0], сетка:m.сетка }));
+  M.filter(m => !рослый(m)).forEach(m => ok(`${m.vp}: на низком окне лента уступает, а не выдавливает страницу`, m.страницаЛишнее <= 80, m.страницаЛишнее));
   M.forEach(m => ok(`${m.vp}: и сама страница никуда не едет`, m.докумЛишнее <= 1, m.докумЛишнее));
 
   const page = global.__page;
-  const one = M[0];
-
-  /* Полная неделя держит высоту и без всяких правил: содержимое само не
-     влезает и упирается в дно. Настоящая проверка — пустая неделя: если
-     колонки считаются по содержимому, они схлопнутся до высоты заголовка. */
   const EMPTY = await page.evaluate(async () => {
-    window.BOOKINGS = [];
-    renderSchedule();
-    await new Promise(r => setTimeout(r, 250));
-    const cols = [...document.querySelectorAll('.sched-col')];
-    const content = document.getElementById('content-ag');
-    return { окно: window.innerHeight,
-      низ: Math.round(cols[0].getBoundingClientRect().bottom),
-      высоты: cols.map(c => Math.round(c.getBoundingClientRect().height)),
-      лишнее: Math.max(0, content.scrollHeight - content.clientHeight) };
+    window.BOOKINGS = []; renderSchedule(); await new Promise(r => setTimeout(r, 250));
+    const s = document.querySelector('.sched-scr'), g = document.querySelector('.wkr-g'), content = document.getElementById('content-ag');
+    return { окно: window.innerHeight, низ: Math.round(g.getBoundingClientRect().bottom), листать: s.scrollHeight - s.clientHeight, лишнее: Math.max(0, content.scrollHeight - content.clientHeight) };
   });
-  ok('пустая неделя тоже занимает экран, а не схлопывается',
-    EMPTY.окно - EMPTY.низ <= 32 && EMPTY.окно - EMPTY.низ >= 0, EMPTY);
-  ok('и колонки по-прежнему одной высоты', new Set(EMPTY.высоты).size === 1, EMPTY.высоты);
-  ok('и ничего не вылезло за экран', EMPTY.лишнее <= 1, EMPTY.лишнее);
-  await page.evaluate(async () => { window.__restore(); renderSchedule();
-    await new Promise(r => setTimeout(r, 250)); });
-  ok('переполненный день действительно прокручивается внутри себя',
-    one.прокручиваемые[6] > 40, one.прокручиваемые);
-  ok('а полупустые дни прокручивать нечем',
-    one.прокручиваемые[1] === 0 && one.прокручиваемые[3] === 0, one.прокручиваемые);
+  ok('пустая неделя тоже занимает экран, а не схлопывается', EMPTY.окно - EMPTY.низ <= 32 && EMPTY.окно - EMPTY.низ >= 0, EMPTY);
+  ok('и листать в ней нечего', EMPTY.лишнее <= 1 && EMPTY.листать <= 1, EMPTY);
+  /* воскресенье забито так, что полосы на экран не влезают */
+  await page.evaluate(async () => { window.__restore(); const s = window.BOOKINGS.filter(b => b.id[0] === 's'); for (let k = 0; k < 4; k++) s.forEach(b => window.BOOKINGS.push(Object.assign({}, b, { id: b.id + '-' + k }))); renderSchedule(); await new Promise(r => setTimeout(r, 250)); });
 
-  console.log('\n[A4] кнопка «добавить» в пустом дне стоит по центру');
-  const PLUS = await page.evaluate(async () => {
-    window.BOOKINGS = [];
-    renderSchedule();
-    await new Promise(r => setTimeout(r, 250));
-    const body = document.querySelector('.sched-col .sched-col-b');
-    const btn = body.querySelector('.sched-day-add');
-    const B = body.getBoundingClientRect(), K = btn.getBoundingClientRect();
-    const out = { поГоризонтали: Math.round((K.left - B.left) - (B.right - K.right)),
-                  поВертикали:  Math.round((K.top - B.top) - (B.bottom - K.bottom)) };
-    window.__restore(); renderSchedule();
-    await new Promise(r => setTimeout(r, 250));
-    return out;
-  });
-  ok('по горизонтали кнопка ровно посередине', Math.abs(PLUS.поГоризонтали) <= 2, PLUS);
-  ok('и по вертикали тоже', Math.abs(PLUS.поВертикали) <= 2, PLUS);
-
-  console.log('\n[B] едет колонка, а не страница');
+  console.log('\n[B] едут дни, а не страница');
   const SCROLL = await page.evaluate(async () => {
-    const content = document.getElementById('content-ag');
-    const body = [...document.querySelectorAll('.sched-col-b')][6];
-    const первая = document.querySelector('.sched-col .sched-chip');
-    const былоТоп = Math.round(первая.getBoundingClientRect().top);
-    const былоСтр = content.scrollTop;
-    body.scrollTop = 400;
-    await new Promise(r => setTimeout(r, 60));
-    return { уехало: body.scrollTop > 40, страница: content.scrollTop === былоСтр,
-      соседНеДвинулся: Math.round(первая.getBoundingClientRect().top) === былоТоп,
-      шапкаВидна: !!document.querySelector('.sched-wk-hero') &&
-        Math.round(document.querySelector('.sched-wk-hero').getBoundingClientRect().top) >= 0 };
+    const content = document.getElementById('content-ag'), s = document.querySelector('.sched-scr'), y = q => Math.round(document.querySelector(q).getBoundingClientRect().top), было = [y('.sched-tb-region'), y('.wkr-ax')], стр = content.scrollTop;
+    s.scrollTop = 400; await new Promise(r => setTimeout(r, 60));
+    const уехало = s.scrollTop > 40; s.scrollTop = s.scrollHeight; await new Promise(r => setTimeout(r, 60));
+    return { уехало, страница: content.scrollTop === стр, стоят: String([y('.sched-tb-region'), y('.wkr-ax')]) === String(было), виден: (e => e.getBoundingClientRect().bottom <= innerHeight + 2)([...document.querySelectorAll('.wkr-d')].pop()) };
   });
-  ok('список дня уехал', SCROLL.уехало === true, SCROLL);
-  ok('рабочая область при этом не сдвинулась', SCROLL.страница === true, SCROLL);
-  ok('и заголовки соседних дней остались на месте', SCROLL.соседНеДвинулся === true, SCROLL);
-  ok('шапка недели не уехала за верхний край', SCROLL.шапкаВидна === true, SCROLL);
+  ok('дни уехали', SCROLL.уехало === true, SCROLL); ok('рабочая область при этом не сдвинулась', SCROLL.страница === true, SCROLL); ok('часы и фильтры остались на месте', SCROLL.стоят === true, SCROLL); ok('переполненное воскресенье долистывается до конца', SCROLL.виден === true, SCROLL);
 
   console.log('\n[C] месяц и «Команда»: верх стоит, листается только сетка под ним');
   /* решение владельца от 29.12.2026: раньше эти два вида листались всей страницей вместе с фильтрами */

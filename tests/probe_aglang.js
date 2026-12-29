@@ -67,9 +67,9 @@ const all = ok;
   const ru = await open({ viewport: { width: 1440, height: 900 } }), mods = await ru.evaluate(() => Object.keys(AG_MODULES));
   ok('по умолчанию русский, словарь не качается', ru.dict === 0 && await ru.evaluate(() => document.documentElement.lang === 'ru'), ru.dict);
   const was = {}; for (const m of mods) { await ru.evaluate(m => agNav(m), m); await ru.waitForTimeout(500); was[m] = await text(ru); }
-  await ru.click('#ag-th-btn'); await ru.waitForTimeout(700);
-  const S = await ru.evaluate(() => ({ lbl: document.getElementById('ag-th-btn').getAttribute('aria-label'), lg: [...document.querySelectorAll('#ov-pd2 [data-lg]')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')), th: document.querySelectorAll('#ov-pd2 [data-th-opt]').length, nav: [...document.querySelectorAll('#ov-pd2 .pm3-i .lb')].map(x => x.textContent) }));
-  ok('кнопка «Настройки» открывает окно: язык (Русский выбран, O‘zbekcha, English), 4 темы и разделы профиля', /^Настройки/.test(S.lbl) && S.lg.join() === 'Русский*,O‘zbekcha,English' && S.th === 4 && S.nav.includes('Язык и тема') && S.nav.length >= 4, S);
+  await ru.click('#app-ag .side-profile-inner'); await ru.click('#ov-pd2 [data-s=th]'); await ru.waitForTimeout(700);
+  const S = await ru.evaluate(() => ({ lbl: document.querySelector('#app-ag .side-profile-inner').title, lg: [...document.querySelectorAll('#ov-pd2 [data-lg]')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')), th: document.querySelectorAll('#ov-pd2 [data-th-opt]').length, nav: [...document.querySelectorAll('#ov-pd2 .pm3-i .lb')].map(x => x.textContent) }));
+  ok('профиль внизу слева открывает настройки: язык (Русский выбран, O‘zbekcha, English), 4 темы и разделы профиля', /^Настройки/.test(S.lbl) && S.lg.join() === 'Русский*,O‘zbekcha,English' && S.th === 4 && S.nav.includes('Язык и тема') && S.nav.length >= 4, S);
   await ru.click('#ov-pd2 [data-lg="uz"]'); await ru.waitForTimeout(1200);
   ok('нажали O‘zbekcha — окно и кабинет под ним сразу на узбекском', await ru.evaluate(() => document.documentElement.lang === 'uz' && /Til va mavzu/.test(document.getElementById('ov-pd2').innerText) && /Loyihalar/.test(document.querySelector('#app-ag').innerText) && document.querySelector('#ov-pd2 [data-lg="uz"]').getAttribute('aria-checked') === 'true'));
   await ru.click('#ov-pd2 [data-lg="ru"]'); await ru.waitForTimeout(500); await close(ru);
