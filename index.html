@@ -14924,6 +14924,7 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 .hk-r .l{font-size:14.5px;color:var(--txt-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hk-sw{display:flex;align-items:center;gap:16px;margin:0 0 20px;padding-bottom:18px;border-bottom:1px solid var(--line);cursor:pointer} .hk-sw input{position:absolute;opacity:0;width:1px;height:1px} .hk-sw .t{flex:1;min-width:0} .hk-sw b{display:block;font-size:15px;font-weight:650;color:var(--txt)} .hk-sw small{display:block;margin-top:2px;font-size:13.5px;color:var(--txt-3)}
 .hk-sw .s{flex:none;width:46px;height:28px;padding:3px;border-radius:14px;background:var(--bg-3);transition:background .16s var(--ease)} .hk-sw .s::after{content:'';display:block;width:22px;height:22px;border-radius:50%;background:var(--txt-2);transition:transform .16s var(--ease),background .16s var(--ease)} .hk-sw input:checked~.s{background:var(--accent)} .hk-sw input:checked~.s::after{transform:translateX(18px);background:var(--accent-ink)} .hk-sw input:focus-visible~.s{outline:2px solid var(--accent-line);outline-offset:2px}
+.pm3-pay{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;font:600 15px/1.4 var(--font);color:var(--txt-2)} .pm3-pay.hot span{color:var(--warn)}
 .pm3-sv{display:grid} .pm3-sv button{display:grid;grid-template-columns:minmax(0,1fr) auto 20px;align-items:center;gap:3px 16px;padding:18px 6px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt);font-family:var(--font);text-align:left;cursor:pointer;transition:padding .16s var(--ease)} .pm3-sv button:last-child{border-bottom:0} .pm3-sv button:hover{padding-left:14px} .pm3-sv button:focus-visible{outline:2px solid var(--accent-line);outline-offset:-2px;border-radius:var(--r-md)}
 .pm3-sv b{font-size:18px;font-weight:700;letter-spacing:-.02em} .pm3-sv span{grid-row:2;font-size:14.5px;color:var(--txt-3)} .pm3-sv em{grid-row:1/3;grid-column:2;font-style:normal;font-size:26px;font-weight:760;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--accent)} .pm3-sv svg{grid-row:1/3;grid-column:3;width:20px;height:20px;color:var(--txt-3)}
 .hk-ov kbd,.hk-ref kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;background:rgb(var(--fg-rgb) / calc(.07 * var(--fg-k)));border:1px solid rgb(var(--fg-rgb) / calc(.14 * var(--fg-k)));border-bottom-width:2px;border-radius:6px;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--txt);box-shadow:0 1px 0 rgb(var(--sh-rgb) / calc(.3 * var(--sh-k)))}
@@ -24864,14 +24865,16 @@ function _pm3Body(k){
 
   if(k==='pl'){
     const info=c.plan; if(!info) return '';
-    const used=c.used||0;
+    const used=c.used||0, dl=me.agencyPaidUntil?_agDaysLeft(me.agencyPaidUntil):null;
+    /* срок оплаты и продление: профиль — единственный вход, когда подписка кончается */
+    const pay=dl==null?'':'<div class="pm3-pay'+(dl<=3?' hot':'')+'"><span>Оплачено до '+escH(_dDateFull(me.agencyPaidUntil))+'</span><button type="button" class="btn-add" onclick="agRenewFlow(1)">Продлить</button></div>';
     const CROWN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17l-2-9 5.5 4L12 5l3.5 7L21 8l-2 9"/></svg>';
     if(!info.limit){
       return '<div class="pm3-sec"><section class="pm2-plan s-ok">'
         +'<div class="pm2-plan-head"><span class="pm2-plan-ic">'+CROWN+'</span>'
         +'<div class="pm2-plan-meta"><span class="pm2-plan-ey">Тариф</span><span class="pm2-plan-nm">'+escH(info.name||'—')+'</span></div>'
         +'<span class="pm2-plan-use" style="color:var(--txt)"><span class="pm3-cnt" data-count="'+used+'">0</span><small>безлимит</small></span></div>'
-        +'</section><div class="pm3-note">Ограничения по числу проектов нет.</div></div>';
+        +'</section>'+pay+'<div class="pm3-note">Ограничения по числу проектов нет.</div></div>';
     }
     const over=used>info.limit, full=used>=info.limit;
     const st=over?'over':(full?'warn':'ok');
@@ -24887,7 +24890,7 @@ function _pm3Body(k){
       +'<div class="pm2-plan-bar"><i data-w="'+pct+'%" style="background:'+col+'"></i></div>'
       +'<div class="pm2-plan-foot"><span>проектов</span><span>'+foot+'</span></div>'
       +'<button class="pm2-up" onclick="agChangePlanFlow()"'+(full?'':' style="background:transparent;color:var(--txt-2);border:1px solid var(--line);box-shadow:none"')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M4 6h16M4 18h10"/></svg>'+(over?'Лимит превышен — сменить тариф':'Изменить тариф')+'</button>'
-      +'</section>'
+      +'</section>'+pay
       +'<div class="pm3-note">Считаются активные проекты всего агентства, а не только ваши.</div></div>';
   }
 
@@ -76576,8 +76579,8 @@ function hkActs(){
   if(hkField()) A.push({g:'here',k:'Q',l:'Поиск в разделе',f:function(){ var i=hkField(); if(i){ i.focus(); i.select(); } }});
   A.push({g:'new',k:'N',l:'Новая задача',f:hkNewTask});
   if(has('calendar')) A.push({g:'new',k:'B',l:'Новая бронь',f:function(){ schNewBooking(); }});
-  A.push({g:'new',k:'P',l:'Новый проект',f:hkNewProject},
-    {g:'open',k:'/',alt:[HK_MODK,'K'],l:'Глобальный поиск',f:hkSearch},{g:'open',k:'A',l:'Центр уведомлений',f:function(){ if(typeof ntfToggle==='function') ntfToggle(); }});
+  if(agIsPM()&&agCanEdit('projects')) A.push({g:'new',k:'P',l:'Новый проект',f:hkNewProject});
+  A.push({g:'open',k:'/',alt:[HK_MODK,'K'],l:'Глобальный поиск',f:hkSearch},{g:'open',k:'A',l:'Центр уведомлений',f:function(){ if(typeof ntfToggle==='function') ntfToggle(); }});
   if(typeof dmOk==='function'&&dmOk()) A.push({g:'open',k:'C',l:'Чат с сотрудниками',f:dmToggle});
   if(lrn&&lrn.getClientRects().length) A.push({g:'open',k:'L',l:'Обучение по этому разделу',f:agOpenLearning});
   A.push({g:'open',k:',',l:'Настройки',f:function(){ myProfileOpen(); }},{g:'open',k:'F',l:'Полный экран',f:agFullscreen},{g:'open',k:'?',l:'Эта шпаргалка'},
@@ -76611,7 +76614,7 @@ function _hkTyping(e){
   return tag==='input'||tag==='textarea'||tag==='select';
 }
 function _hkModalOpen(){
-  if(document.querySelector('.ov.on')) return true;
+  if(document.querySelector('.ov.on,#hk-help.on,#ag-ro-overlay')) return true;
   return ['cmdk','ov-pd2','ov-proj','ov-emp','ov-empdel','ov-agency','ov-estats','ov-drill','ntf-panel','kt-pan'].some(function(id){
     var e=document.getElementById(id); return !!(e&&e.classList.contains('on'));
   });
@@ -76628,6 +76631,7 @@ document.addEventListener('keydown', function(e){
   if(back){ e.preventDefault(); hkBack(); return; }
   if(fwd){ e.preventDefault(); hkFwd(); return; }
 
+  if(_hkG&&(e.ctrlKey||e.metaKey)){ hkGoClose(); return; }   // Ctrl K поверх списка проектов: список уходит
   if(_hkTyping(e)) return;                               // печатает — молчим
   if(e.ctrlKey||e.metaKey) return;                       // Mod-комбо не наши (⌘K живёт отдельно)
 
@@ -76643,9 +76647,13 @@ document.addEventListener('keydown', function(e){
 
   if(e.key==='?'||(code==='/'&&e.shiftKey)){ if(hkCab()==='ag'){ e.preventDefault(); hkHelpToggle(); } return; }
   if(e.key==='Escape'){ hkHelpClose(); return; }         // Esc отдаём дальше — общий обработчик закроет своё
-  if(e.altKey||hkOff()) return;
+  if(e.altKey) return;
+  if(e.repeat&&!/^(\[|\]|←|→)$/.test(code)&&!/^Arrow/.test(e.key)) return;   // держат клавишу — окна не мигают
+  if(NTF_OPEN&&!e.shiftKey&&/^(Arrow|Enter)/.test(e.key)&&typeof ntfKey==='function'&&ntfKey(e,code)) return;   // стрелки в уведомлениях работают и без одиночных клавиш
+  if(hkOff()) return;
   if(e.shiftKey){ if(/^[0-9]$/.test(code)&&hkCab()==='ag'&&!_hkModalOpen()&&hkMods().length>10){ e.preventDefault(); hkModule(code,true); } return; }
 
+  if((code==='['||code===']')&&document.querySelector('#hk-help.on,#ag-ro-overlay')) return;
   if(code==='['){ e.preventDefault(); hkBack(); return; }
   if(code===']'){ e.preventDefault(); hkFwd(); return; }
 
