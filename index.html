@@ -81692,7 +81692,7 @@ const krpKey=k=>{ const m=/^rep\|([0-9a-f-]{36})\|([\s\S]+)$/.exec(k||''); retur
 const krpType=r=>KRP_IC[_utLook(r).ic]||'oth';
 function krpNote(g){ try{ const n=JSON.parse(g.notes||''); return n&&n.krp?n:{}; }catch(_e){ return {}; } }
 /* описание показателя цели в том же виде, что в KPI_METRICS */
-function krpDef(g){ if(!g||!krpIs(g.metric_key)) return null; const n=krpNote(g); return { label:String(n.l||'Показатель отчёта'), unit:'rep:'+(n.u||''), dir:g.direction==='down'?'down':'up', category:'rep', scope:['project'], sample_min:0, krp:1, sum:!!n.s, type:n.t||'oth', rep:String(n.r||'') }; }
+function krpDef(g){ if(g&&g.metric_key==='ltv') return KLT.def; if(!g||!krpIs(g.metric_key)) return null; const n=krpNote(g); return { label:String(n.l||'Показатель отчёта'), unit:'rep:'+(n.u||''), dir:g.direction==='down'?'down':'up', category:'rep', scope:['project'], sample_min:0, krp:1, sum:!!n.s, type:n.t||'oth', rep:String(n.r||'') }; }
 const kpiM=g=>g&&(KPI_METRICS[g.metric_key]||krpDef(g))||undefined;
 function krpFmt(v,u){ const a=Math.abs(v), s=_utF(v,a>=1000?0:2); return u==='%'?s+'%':s+(u?' '+u:''); }
 /* «Meta, декабрь 2026» и «Meta, январь 2027» — один и тот же отчёт за разные месяцы. Убираем только точные месяцы, годы и даты:
@@ -81770,6 +81770,25 @@ function krpPick(btn,g){ const x=(KRP.M||[])[+btn.dataset.i]; if(!x) return; con
 function _krpDir(){ const b=document.getElementById('krp-dir'), s=KRP.sel; if(!b) return; b.hidden=!s; if(!s) return; b.innerHTML=[['up','Чем больше, тем лучше'],['down','Чем меньше, тем лучше']].map(d=>'<button type="button" aria-pressed="'+(s.dir===d[0])+'" onclick="krpDir(\''+d[0]+'\')">'+d[1]+'</button>').join('')+'<label class="krp-pick"><span>Считать за</span><select aria-label="Считать за" onchange="KRP.from=this.value">'+(KRP.was?'<option value="w"'+(KRP.from==='w'?' selected':'')+'>как было, с '+escH(_urDay(KRP.was))+'</option>':'')+KRP_F.map(f=>'<option value="'+f[0]+'"'+(KRP.from===f[0]?' selected':'')+'>'+f[1]+'</option>').join('')+'</select></label>'; }
 function krpDir(d){ if(KRP.sel){ KRP.sel.dir=KRP.sel.def.dir=d; _krpDir(); } }
 Object.assign(window,{ KRP, krpSrc, krpOpen, krpDir, krpIs, krpDef, kpiM, krpFmt, krpBase, krpList, krpTable, krpMet, krpUnit, krpValue, krpGoals, krpLine, krpInit, krpPick, _krpDir, krpFrom, krpStatus, krpNotes, krpBook, krpMonth });
+/* ═══ LTV проектов менеджера ═══ (решение владельца 2026-12-29)
+   LTV — сколько клиенты заплатили за всё время минус возвраты, по журналу «Финансов». Считает база (kpi_ltv): менеджеру «Финансы»
+   закрыты, поэтому ему приходят только итоги по проектам, где главный — он. Проект засчитывается одному, главному менеджеру.
+   Пока функции в базе нет, пункта в окне цели тоже нет. */
+const KLT={ def:{ label:'LTV проектов', unit:'rep:сум', dir:'up', category:'fin', scope:['member'], sample_min:0, ltv:1 }, off:0, seq:0, last:null };
+/* на день to; [{project_id, project, got, ops, last_on}] по каждому менеджеру; null — базе ещё нечем ответить */
+async function kltLoad(ids,to){ if(KLT.off&&Date.now()-KLT.off<300000) return null; const r=await SB.rpc('kpi_ltv',{ p_members:ids, p_to:to||null }); if(r.error){ if(/PGRST202|42883|does not exist|schema cache/i.test((r.error.code||'')+' '+(r.error.message||''))){ KLT.off=Date.now(); return null; } throw r.error; } KLT.off=0; const o={}; ids.forEach(i=>{ o[i]=[]; }); (r.data||[]).forEach(x=>{ (o[x.member_id]=o[x.member_id]||[]).push(Object.assign({},x,{ got:Number(x.got)||0, ops:Number(x.ops)||0 })); }); return o; }
+const kltSum=l=>l.reduce((a,x)=>a+x.got,0);
+async function kltGoals(goals){ const G=goals.filter(g=>g&&g.metric_key==='ltv'&&g.scope_id); if(!G.length) return; const by={}, now=plDayKey(new Date()); G.forEach(g=>{ const e=String(g._period_end||now).slice(0,10), d=e<now?e:now; (by[d]=by[d]||[]).push(g); });
+  for(const d of Object.keys(by)){ let o=null, note=''; try{ o=await kltLoad([...new Set(by[d].map(g=>g.scope_id))],d); if(!o) note='LTV включится после обновления базы'; }catch(e){ console.warn('ltv',e); note='LTV не загрузился. Проверьте интернет'; }
+    by[d].forEach(g=>{ const k=_kpi3GoalKey(g), l=o&&o[g.scope_id]||[]; (_kpi3.rowVals[k]=_kpi3.rowVals[k]||{}).ltv=l.length?{ value:kltSum(l), sample_size:l.length, rows:l }:{ value:null, note:note||'Нет проектов, где этот сотрудник главный менеджер' }; }); } }
+/* проекты по убыванию; без единой оплаты — названы, чтобы сумма не выглядела полной, когда она не полная */
+function kltList(l){ const p=l.slice().sort((a,b)=>b.got-a.got), no=p.filter(x=>!x.ops), one=x=>'<li><span data-own>'+escH(x.project||'—')+'</span><b>'+escH(krpFmt(x.got,'сум'))+'</b></li>'; return (p.length>no.length?'<ul class="klt-l">'+p.filter(x=>x.ops).map(one).join('')+'</ul>':'')+(no.length?'<p class="klt-no"><span>Нет оплат в «Финансах»:</span> <span data-own>'+escH(no.map(x=>x.project||'—').join(', '))+'</span></p>':''); }
+/* пункт в окне цели сотрудника: виден тому, кому база отдала суммы этого человека, и только если он ведёт проекты */
+async function kltInit(id,g){ const my=++KLT.seq, b=document.getElementById('klt-box'); if(!b) return; b.innerHTML=''; KLT.last=null; if(!(typeof agCanView==='function'&&agCanView('finance'))) return; let o=null; try{ o=await kltLoad([id]); }catch(e){ console.warn('ltv',e); return; } if(my!==KLT.seq||!b.isConnected||!o||!(o[id]||[]).length) return; const l=o[id], on=!!g&&g.metric_key==='ltv'; KLT.last={ id, sum:kltSum(l) };
+  b.innerHTML='<div class="kpi3-mgroup"><div class="kpi3-mgroup-h"><span class="kpi3-mgroup-t">Деньги</span><span class="kpi3-mgroup-hint">оплаты клиентов минус возвраты, за всё время</span></div><div class="kpi3-mchoice"><button type="button" class="kpi3-mopt'+(on?' on':'')+'" data-k="ltv" onclick="_kpi3ModalSetMetric(this)"><div class="kpi3-mopt-nm">LTV проектов</div><div class="kpi3-mopt-dir">'+escH(krpFmt(KLT.last.sum,'сум'))+'</div></button></div><div id="klt-m"'+(on?'':' hidden')+'>'+kltList(l)+'<p class="kpi3-field-h">Проект засчитывается одному, главному менеджеру. Сменится менеджер — LTV проекта перейдёт к новому.</p></div></div>'; if(on){ document.querySelectorAll('#kpi3-goal-metrics-wrap .kpi3-mopt.on').forEach(e=>{ if(e.dataset.k!=='ltv') e.classList.remove('on'); }); kltPick(g); } }
+function kltPick(g){ KRP.sel={ key:'ltv', def:KLT.def, dir:'up' }; const m=document.getElementById('klt-m'), base=document.getElementById('kpi3-goal-base'); if(m) m.hidden=false; if(base&&!g&&base.dataset.userEdited!=='1'&&KLT.last) base.value=KLT.last.sum; _kpi3RefreshHints(); }
+Object.assign(window,{ KLT, kltLoad, kltGoals, kltList, kltInit, kltPick });
+/* ═══ конец LTV ═══ */
 /* ═══ конец KPI по отчётам ═══ */
 /* ═══════════ /KPI FOUNDATION ═══════════ */
 
@@ -86737,7 +86756,7 @@ window._kpi3ShellHTML = () => `
     .gtl-t{top:0;bottom:0;width:2px;margin-left:-1px;background:var(--txt);text-decoration:none;z-index:2;pointer-events:none} .gtl-b:not(.past) .gtl-l{align-self:stretch} .gtl-g{background:repeating-linear-gradient(115deg,color-mix(in srgb,var(--neg) 46%,transparent) 0 5px,transparent 5px 11px)}
     .gtl-r.late .gtl-f{background:var(--neg)} .gtl-r.late .gtl-f:not(.s) .kpi3-goal-cur{color:var(--on-neg,#2b0b0b)} .gtl-r.cap .gtl-f{background:color-mix(in srgb,var(--violet) 55%,var(--txt-2))} .gtl-r.cap .gtl-f:not(.s) .kpi3-goal-cur{color:var(--on-vio,#0b1524)} .gtl .kpi3-goal-status{color:var(--txt-2)} .gtl .late .kpi3-goal-status{color:var(--neg)} .gtl .ok .kpi3-goal-status{color:var(--pos)}
     .gtl h4{margin:34px 0 4px;font:750 22px/1.2 var(--font);letter-spacing:-.03em;color:var(--txt-2)} .gtl h4 i{font-style:normal;font-weight:500;font-size:17px;color:var(--txt-3)} .gtl .past .gtl-f{opacity:.72} .gtl-none{padding:26px 0;font:16px var(--font);color:var(--txt-3)}
-    .kpi3-goal.gtl-r{border:0;border-radius:0;background:none;box-shadow:none;overflow:visible} .gtl-m{display:none} .gtl-r.expanded .gtl-m{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:4px 0 14px;font:15px/1.4 var(--font);color:var(--txt-2)} .gtl-m .krp-src{margin:0} .gtl-a{margin-left:auto;display:flex;gap:8px} .gtl-a button{width:auto;height:38px;padding:0 15px;border:0;border-radius:12px;background:rgb(var(--fg-rgb) / calc(.075 * var(--fg-k)));color:var(--txt);font:600 14.5px/1 var(--font);cursor:pointer} .gtl-a .kpi3-goal-del{background:none;color:var(--txt-3)} .gtl-a .kpi3-goal-del:hover{color:var(--neg)}
+    .kpi3-goal.gtl-r{border:0;border-radius:0;background:none;box-shadow:none;overflow:visible} .klt-l{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:7px;max-width:560px} .klt-l li{display:flex;justify-content:space-between;gap:18px;font:15px/1.4 var(--font);color:var(--txt-2)} .klt-l b{font-weight:660;color:var(--txt);white-space:nowrap;font-variant-numeric:tabular-nums} .klt-no{margin:10px 0 0;font:14.5px/1.5 var(--font);color:var(--warn)} .klt-m{flex:1 0 100%} .klt-m .klt-l{margin-top:2px} .gtl-m{display:none} .gtl-r.expanded .gtl-m{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:4px 0 14px;font:15px/1.4 var(--font);color:var(--txt-2)} .gtl-m .krp-src{margin:0} .gtl-a{margin-left:auto;display:flex;gap:8px} .gtl-a button{width:auto;height:38px;padding:0 15px;border:0;border-radius:12px;background:rgb(var(--fg-rgb) / calc(.075 * var(--fg-k)));color:var(--txt);font:600 14.5px/1 var(--font);cursor:pointer} .gtl-a .kpi3-goal-del{background:none;color:var(--txt-3)} .gtl-a .kpi3-goal-del:hover{color:var(--neg)}
     .gtl.tel .gtl-h{grid-template-columns:minmax(0,1fr)} .gtl.tel .gtl-n{padding:14px 0 0} .gtl.tel .gtl-l{height:62px} .gtl.tel .gtl-k,.gtl.tel .gtl-f,.gtl.tel .gtl-g{top:12px;height:34px} .gtl.tel .kpi3-goal-tgt{top:21px;font-size:16px} .gtl.tel .gtl-s{top:21px;font-size:14.5px} .gtl.tel .gtl-top{flex-direction:column}
     .kpi3-goals-list{display:flex;flex-direction:column;gap:10px}
     .kpi3-goal{background:var(--bg-1);border:1px solid var(--line);border-radius:13px;overflow:hidden;transition:var(--tr-soft)}
@@ -87586,7 +87605,7 @@ window._kpi3FillGoals = async () => {
     const j = _jobs[k];
     _kpi3.rowVals[k] = await kpiComputeAll(cat, j.rid, j.from, j.to).catch(() => ({}));
   }));
-  await krpGoals(goals);
+  await krpGoals(goals); await kltGoals(goals);
   if (!mine()) return;
   if (!goals.length && _kpi3.selectedRowId) {
     const row = _kpi3NavRows(_kpi3.category).find(r => r.id === _kpi3.selectedRowId);
@@ -87659,7 +87678,7 @@ function gtlPaint() {
   if (_kpi3.expandedGoalId) { const id = _kpi3.expandedGoalId; if (!all.some(x => x.g.id === id)) _kpi3.expandedGoalId = null; else { _kpi3.expandedGoalId = null; _kpi3ToggleGoal(id); } }
 }
 /* под открытой целью: откуда цифра и что с ней можно сделать */
-function gtlMore(x) { const g = x.g, d = s => _kpi3FmtDate(s) + (s.slice(0, 4) === plDayKey(new Date()).slice(0, 4) ? '' : ' ' + s.slice(0, 4)); return '<div class="gtl-m">' + (krpLine(g, x.m, { [g.metric_key]: x.x }) || '') + '<span class="gtl-d">' + d(x.a) + ' — ' + d(x.b) + '</span><span class="gtl-a"><button type="button" onclick="_kpi3EditGoal(\'' + _kpi3Esc(g.id) + '\')">Изменить</button><button type="button" class="kpi3-goal-del" onclick="_kpi3DelGoal(\'' + _kpi3Esc(g.id) + '\')">Удалить</button></span></div>'; }
+function gtlMore(x) { const g = x.g, d = s => _kpi3FmtDate(s) + (s.slice(0, 4) === plDayKey(new Date()).slice(0, 4) ? '' : ' ' + s.slice(0, 4)); return '<div class="gtl-m">' + (krpLine(g, x.m, { [g.metric_key]: x.x }) || '') + (x.x && x.x.rows ? '<div class="klt-m">' + kltList(x.x.rows) + '</div>' : '') + '<span class="gtl-d">' + d(x.a) + ' — ' + d(x.b) + '</span><span class="gtl-a"><button type="button" onclick="_kpi3EditGoal(\'' + _kpi3Esc(g.id) + '\')">Изменить</button><button type="button" class="kpi3-goal-del" onclick="_kpi3DelGoal(\'' + _kpi3Esc(g.id) + '\')">Удалить</button></span></div>'; }
 function gtlToggle(b) { const r = b.closest('.gtl-r'); if (!r) return; _kpi3ToggleGoal(r.dataset.gid); document.querySelectorAll('.gtl-r').forEach(e => { const h = e.querySelector('.gtl-h'); if (h) h.setAttribute('aria-expanded', e.classList.contains('expanded')); }); }
 let _gtlT = 0; window.addEventListener('resize', () => { clearTimeout(_gtlT); _gtlT = setTimeout(() => { const t = document.getElementById('kpi3-goals'); if (t && t.querySelector('.gtl') && t.clientWidth !== GTL.w) gtlPaint(); }, 120); });
 Object.assign(window, { GTL, gtlPaint, gtlToggle, gtlCalc, gtlTicks });
@@ -88383,7 +88402,9 @@ window._kpi3RowDDPick = (rowId) => {
   _kpi3RowDDToggle();
   // Тригер: обновить baseline префилл под новую row+metric
   const metricBtn = document.querySelector('#kpi3-goal-metrics-wrap .kpi3-mopt.on');
-  if (metricBtn && !krpIs(metricBtn.dataset.k)) _kpi3ModalSetMetric(metricBtn);
+  if (metricBtn && metricBtn.dataset.k === 'ltv') { const f = document.querySelector('#kpi3-goal-metrics-wrap .kpi3-mopt[data-k]:not([data-k="ltv"])'); if (f) _kpi3ModalSetMetric(f); }
+  else if (metricBtn && !krpIs(metricBtn.dataset.k)) _kpi3ModalSetMetric(metricBtn);
+  if (document.getElementById('klt-box')) kltInit(rowId, null);
   if (document.getElementById('krp-tabs')) { if (metricBtn && krpIs(metricBtn.dataset.k)) metricBtn.classList.remove('on'); krpInit(rowId, null); }
 };
 
@@ -88480,7 +88501,7 @@ window._kpi3OpenGoalModal = (existing) => {
             return renderGroup('TPI · операционные', tpiKeys, 'скорость и качество работы')
                  + renderGroup('SMM · соцсети', smmKeys, 'охват, вовлечённость, рост');
           })()}
-          ${cat === 'project' ? '<div id="krp-rep"></div><div class="krp-dir" id="krp-dir" role="group" aria-label="Что считать успехом" hidden></div>' : ''}
+          ${cat === 'project' ? '<div id="krp-rep"></div><div class="krp-dir" id="krp-dir" role="group" aria-label="Что считать успехом" hidden></div>' : cat === 'member' ? '<div id="klt-box"></div>' : ''}
         </div>
         <div class="kpi3-field">
           <div class="kpi3-field-l">Куда идём (цель)</div>
@@ -88512,6 +88533,7 @@ window._kpi3OpenGoalModal = (existing) => {
   `;
   document.body.appendChild(scrim);
   if (cat === 'project') krpInit(initScopeId, existing || null);
+  if (cat === 'member') kltInit(initScopeId, existing || null);
   setTimeout(() => _kpi3RefreshHints && _kpi3RefreshHints(), 0);
 };
 
@@ -88528,7 +88550,7 @@ window._kpi3UpdateHintValue = (which) => {
   if (!input || !hint || !unit) return;
   const val = parseFloat(input.value);
   const validNum = !Number.isNaN(val);
-  const unitLbl = m.unit === '%' ? '%' : m.unit === 'ч' ? 'ч' : m.unit === '$' ? '$' : m.unit === 'чел' ? 'чел' : m.unit === 'ед.' ? 'ед.' : m.unit === 'очк.' ? 'очк.' : m.krp ? m.unit.slice(4) : '';
+  const unitLbl = m.unit === '%' ? '%' : m.unit === 'ч' ? 'ч' : m.unit === '$' ? '$' : m.unit === 'чел' ? 'чел' : m.unit === 'ед.' ? 'ед.' : m.unit === 'очк.' ? 'очк.' : String(m.unit).slice(0, 4) === 'rep:' ? m.unit.slice(4) : '';
   unit.textContent = unitLbl;
   const defHint = which === 'base'
     ? 'Автоматически подставлено текущее фактическое значение метрики. Можно поправить если нужна другая точка отсчёта.'
@@ -88548,6 +88570,8 @@ window._kpi3ModalSetMetric = (btn) => {
   document.querySelectorAll('#kpi3-goal-metrics-wrap .kpi3-mopt').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
   if (krpIs(btn.dataset.k)) { krpPick(btn); return; }
+  if (btn.dataset.k === 'ltv') { kltPick(); return; }
+  { const m = document.getElementById('klt-m'); if (m) m.hidden = true; }
   KRP.sel = null; _krpDir();
   // Обновить префилл baseline под новую метрику
   const metricKey = btn.dataset.k;
@@ -88588,7 +88612,7 @@ window._kpi3SubmitGoal = async (existingId) => {
     return;
   }
   {
-    const _m = KPI_METRICS[metricKey] || (krpIs(metricKey) && KRP.sel && KRP.sel.def) || {};
+    const _m = KPI_METRICS[metricKey] || (metricKey === 'ltv' ? KLT.def : krpIs(metricKey) && KRP.sel && KRP.sel.def) || {};
     const _b = (baseInput === '') ? null : baseVal;
     if (_m.krp && _m.sum && _m.dir === 'down') { if (!(tgtVal > 0)) { toast('Потолок должен быть больше нуля'); return; } }   /* «не больше 1000»: точка А — ноль, это не ошибка */
     else if (_b != null && !Number.isNaN(_b)) {
