@@ -17,6 +17,7 @@ const BOT     = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const AI_KEY  = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
+import { LOST, lostState, lostText, lostRows } from "./lost.mjs";   // «Забыли пароль?» с экрана входа
 import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
 // Один заказ проводится один раз: решает база (см. pay-once.mjs).
 import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, takeBankEvent, agencyIdFrom } from "./pay-once.mjs";
@@ -81,7 +82,7 @@ async function forward(update: unknown) {
 //   даже если LEGACY_URL задан. Кабинет генерирует такие коды в agUpgradeFlow/agRenewFlow.
 async function isOurs(u: Record<string, any>): Promise<boolean> {
   const cq = u.callback_query;
-  if (cq) return /^(tariff|per|cc|ok|okk|no|nor|nob|acc|rp):/.test(String(cq.data ?? ""));
+  if (cq) return /^(tariff|per|cc|ok|okk|no|nor|nob|acc|rp|reg|lost):/.test(String(cq.data ?? ""));
 
   const msg = u.message;
   if (!msg) return false;                            // my_chat_member, вступление в группу и т.п.
@@ -97,7 +98,7 @@ async function isOurs(u: Record<string, any>): Promise<boolean> {
   if (startArg) {
     const isPayIntent = /^[a-z0-9]{10}$/i.test(startArg) && !/^(EMP|TEAM|TRD)/i.test(startArg);
     const isRegDeepLink = parseStartArg(startArg) != null;   // t_<тариф>[-<страна>][-m3]
-    if (!isPayIntent && !isRegDeepLink && LEGACY_URL) return false;
+    if (!isPayIntent && !isRegDeepLink && startArg !== LOST && LEGACY_URL) return false;
   }
 
   return true;
@@ -854,7 +855,7 @@ async function reject(order: Record<string, any>, reason = "manual"): Promise<st
 // ═══════════════════════════════════════════════════════════════════════════
 // МОИ ДОСТУПЫ: логины и пароли всех агентств владельца, всегда под рукой
 // ═══════════════════════════════════════════════════════════════════════════
-async function showAccess(chat: number) {
+async function showAccess(chat: number, lost = false) {
   // ⚠ Security: пароли выдаём ТОЛЬКО реальному владельцу — тому, у кого в profiles
   //   role='agency_owner' И привязан tg_user_id=chat (через /start EMP-XXXX).
   //   Legacy fallback: если у агентства уже привязан tg_owner_chat=chat И
@@ -890,9 +891,23 @@ async function showAccess(chat: number) {
     const login = a.access_login || `${a.slug}@${a.slug}.triada.app`;
     msg += HR + `<b>${a.name}</b>\nКабинет — <code>${host}</code>\nЛогин — <code>${login}</code>\n` +
       (a.access_pass ? `Пароль — <code>${a.access_pass}</code>` : `Пароль — <i>не сохранён</i>, нажмите «Новый пароль» ниже`);
-    if (!a.access_pass) rows.push([{ text: `Новый пароль · ${a.name}`.slice(0, 60), callback_data: `rp:${a.slug}` }]);
+    if (!a.access_pass || lost) rows.push([{ text: `Новый пароль · ${a.name}`.slice(0, 60), callback_data: `rp:${a.slug}` }]);
   }
   await send(chat, msg, kbApp(rows));
+}
+
+// «Забыли пароль?» на экране входа. Владельцу — его доступы (пароль всегда последний: смену в кабинете сюда передаёт change-password),
+// сотруднику и клиенту агентства — кто задаёт им пароль, незнакомому — что кабинета нет, и регистрация.
+async function lostAccess(chat: number) {
+  const id = String(chat);
+  const [p, a, l] = await Promise.all([
+    db.from("profiles").select("role,agencies(name)").eq("tg_user_id", id).is("archived_at", null).limit(5),
+    db.from("agencies").select("id").eq("tg_owner_chat", chat).limit(1),
+    db.from("_tg_logins").select("profiles(role,archived_at,agencies(name))").eq("tg_user_id", id).limit(1),
+  ]);
+  const st = lostState(p, a, l);
+  if (st.kind === "owner") return void await showAccess(chat, true);
+  await send(chat, lostText(st), kb(lostRows(st)));
 }
 
 // Сброс пароля агентства: генерируем новый, ставим напрямую (admin) и сохраняем.
@@ -1076,6 +1091,10 @@ Deno.serve(async (req) => {
         return new Response("ok");
       }
 
+      if (act === "reg") { await answerCb(cq.id); await showTariffs(Number(chat)); return new Response("ok"); }
+
+      if (act === "lost") { await answerCb(cq.id); await lostAccess(Number(chat)); return new Response("ok"); }
+
       if (act === "acc") { await showAccess(Number(chat)); await answerCb(cq.id); return new Response("ok"); }
 
       if (act === "rp") {
@@ -1153,6 +1172,8 @@ Deno.serve(async (req) => {
       await start(chat);
       return new Response("ok");
     }
+
+    if (text === "/start " + LOST) { await lostAccess(chat); return new Response("ok"); }   // кнопка «Забыли пароль?» на экране входа
 
     // /start t_<tariff_key> — deep-link из публичной витрины detroyd.com (кнопка «Открыть агентство»).
     // Незалогиненный пользователь выбрал тариф на сайте → бот сразу открывает форму регистрации
