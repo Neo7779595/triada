@@ -69,6 +69,19 @@ do $$ declare x uuid := '5acf0000-0000-0000-0000-000000000001'; begin
   perform pg_temp.as_('a1'); insert into public.staff_messages (id, to_id, body) values (x, pg_temp.u('a2'), 'Один раз');
   perform t_sm('повтор с тем же номером второго сообщения не создаёт', pg_temp.err('insert into public.staff_messages (id, to_id, body) values (''5acf0000-0000-0000-0000-000000000001'', ''00000000-0000-0000-0000-0000005a00a2'', ''Один раз'')') like '%duplicate key%' and (select count(*) = 1 from public.staff_messages where id = x));
 end $$;
+-- отчёт из вкладки «Отчёты» (project_tables, миграция 20261229233000): название — из базы, закрытому адресату ни слова
+reset role; select set_config('request.jwt.claim.sub', '', false);
+update projects set client_id = pg_temp.u('a5') where id = '5ab10000-0000-0000-0000-000000000001';
+insert into project_tables (id, project_id, title, data) values ('5ad10000-0000-0000-0000-000000000001', '5ab10000-0000-0000-0000-000000000001', 'Кампании, ноябрь', '[]'), ('5ad10000-0000-0000-0000-000000000002', '5ab10000-0000-0000-0000-000000000002', 'Закрытый отчёт', '[]');
+do $$ declare m public.staff_messages; r1 jsonb := '{"k":"report","id":"5ad10000-0000-0000-0000-000000000001","t":"подделка"}'; r2 jsonb := '{"k":"report","id":"5ad10000-0000-0000-0000-000000000002"}'; begin
+  perform pg_temp.as_('a0');
+  m := pg_temp.say('a2', 'Посмотри расход', r1); perform t_sm('отчёт-таблица: название и проект настоящие', m.place->>'t' = 'Кампании, ноябрь' and m.place->>'s' = 'DeTroyd Smart' and m.place->>'k' = 'report' and m.place->>'p' = '5ab10000-0000-0000-0000-000000000001' and not m.place_closed, to_jsonb(m)::text);
+  m := pg_temp.say('a2', 'И этот', r2); perform t_sm('отчёт чужого для адресата проекта: ссылки нет ни словом', m.place is null and m.place_closed, to_jsonb(m)::text);
+  m := pg_temp.say('a3', 'И тебе', r1); perform t_sm('без права на проекты отчёт-таблица закрыта', m.place is null and m.place_closed, to_jsonb(m)::text);
+  perform pg_temp.as_('a2'); perform t_sm('сам не видит — ссылкой не поделится и названия не узнает', public.dm_place(r2) is null and not public.dm_sees('00000000-0000-0000-0000-0000005a00a1', r2));
+  perform pg_temp.as_('b0'); perform t_sm('чужому агентству отчёт-таблица не видна', public.dm_place(r1) is null);
+  perform pg_temp.as_('a5'); perform t_sm('клиенту этого проекта — тоже', public.dm_place(r1) is null and not public.dm_sees('00000000-0000-0000-0000-0000005a00a0', r1));
+end $$;
 reset role; select set_config('request.jwt.claim.sub', '', false);
 update agencies set status = 'suspended' where id = '5a510000-0000-0000-0000-000000000001';
 set role service_role;
