@@ -837,3 +837,15 @@ begin
 end $$;
 drop trigger if exists trg_guard_project_settings on public.projects;
 create trigger trg_guard_project_settings before update on public.projects for each row execute function public.guard_project_settings();
+
+-- Договор и прошлые циклы проекта (сверено с боевой базой 2026-12-29)
+alter table public.projects add column if not exists closed_at timestamptz;
+create table if not exists public.project_contracts (id uuid primary key default gen_random_uuid(), project_id uuid not null unique references public.projects(id) on delete cascade,
+  start_date date not null default current_date, end_date date not null default (current_date + interval '1 mon')::date,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), constraint project_contracts_period_chk check (end_date >= start_date));
+create table if not exists public.project_cycles (id uuid primary key default gen_random_uuid(), project_id uuid not null references public.projects(id) on delete cascade,
+  cycle_no integer not null default 1, period_start date, period_end date, snapshot jsonb not null default '{}'::jsonb, archived_at timestamptz not null default now());
+alter table public.project_contracts enable row level security; alter table public.project_cycles enable row level security;
+grant select, insert, update, delete on public.project_contracts, public.project_cycles to authenticated;
+create policy pcontracts_write on public.project_contracts for all using (exists (select 1 from public.projects p where p.id = project_id and p.agency_id = my_agency() and can_edit('projects')));
+create policy pcycles_write on public.project_cycles for all using (exists (select 1 from public.projects p where p.id = project_id and p.agency_id = my_agency() and can_edit('projects')));
