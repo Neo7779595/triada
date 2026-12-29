@@ -92,6 +92,15 @@ select pg_temp.who(pg_temp.u('02'));
 select pg_temp.t('цель из чужого агентства день не открывает', pg_temp.ltv('02', '2026-03-10') = 6500000, pg_temp.ltv('02', '2026-03-10')::text);
 select pg_temp.who(pg_temp.u('11'));
 select pg_temp.err('delete from kpi_periods where id = ''7a200000-0000-0000-0000-0000000000b1''');
+-- финансовые цели агентства (KPI по финансам): только тем, кому открыты все «Финансы»
+select pg_temp.who(pg_temp.u('01'));
+select pg_temp.t('владелец ставит цель агентства', pg_temp.err('insert into kpi_targets (agency_id, period_id, scope_kind, scope_id, metric_key, target) values (''7a000000-0000-0000-0000-00000000000a'', ''7a200000-0000-0000-0000-000000000001'', ''agency'', ''7a000000-0000-0000-0000-00000000000a'', ''fin_profit'', 8000000)') = '1');
+select pg_temp.who(pg_temp.u('05'));
+select pg_temp.t('у кого открыты «Финансы» — цель агентства видит', (select count(*) from kpi_targets where scope_kind = 'agency' and metric_key = 'fin_profit') = 1);
+select pg_temp.who(pg_temp.u('02'));
+select pg_temp.t('менеджер без «Финансов» — нет, и поставить не может', (select count(*) from kpi_targets where metric_key like 'fin\_%') = 0 and pg_temp.err('insert into kpi_targets (agency_id, period_id, scope_kind, scope_id, metric_key, target) values (''7a000000-0000-0000-0000-00000000000a'', ''7a200000-0000-0000-0000-000000000001'', ''agency'', ''7a000000-0000-0000-0000-00000000000a'', ''fin_got'', 1)') like '%row-level security%');
+select pg_temp.who(pg_temp.u('06'));
+select pg_temp.t('директор без «Финансов» — тоже нет', (select count(*) from kpi_targets where metric_key like 'fin\_%') = 0);
 select pg_temp.who(pg_temp.u('07'));
 select pg_temp.t('клиенту ничего', pg_temp.ltv('02') = -1 and (select count(*) from kpi_targets) = 0);
 select pg_temp.who(pg_temp.u('08'));
