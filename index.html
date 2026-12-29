@@ -409,26 +409,27 @@ function lgGo(n){
 }
 /* Вход помогает: помнит, кто входил на этом устройстве, замечает не ту раскладку и Caps Lock. Пароль не хранится нигде. */
 (function(){
-  var $=function(i){ return document.getElementById(i); }, E=$('lg-login'), P=$('lg-pass'), S=$('lg-say'), fix=S.querySelector('button'), KEY='dt-last', DOM='dt-dom', who=null, caps=false, err='';
+  var $=function(i){ return document.getElementById(i); }, E=$('lg-login'), P=$('lg-pass'), S=$('lg-say'), fix=S.querySelector('button'), KEY='dt-last', who=null, caps=false, err='';
   var RU='йцукенгшщзхъфывапролджэячсмитьбюё', EN="qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU2='ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮЁ', EN2='QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>~';
   function lat(v,mail){ return v.split('').map(function(c){ var i=RU.indexOf(c); if(i>=0) return EN[i]; i=RU2.indexOf(c); return i>=0?EN2[i]:mail&&c==='"'?'@':c; }).join(''); }
   function say(){ var ru=/[а-яё]/i, w=ru.test(E.value)?E:ru.test(P.value)?P:null, t=err||(navigator.onLine===false?'Нет интернета. Войдём, как только он появится':w?(w===E?'Логин набран русскими буквами':'Пароль набран русскими буквами'):caps?'Включён Caps Lock':'');
-    S.hidden=!t; S.classList.toggle('bad',!!err); S.classList.toggle('sr',!!err&&quiet); S.firstElementChild.textContent=t; fix.hidden=!(w&&!err&&navigator.onLine!==false); fix.onclick=function(){ w.value=lat(w.value,w===E); w.focus(); say(); }; }
+    S.hidden=!t; if(!t||err!=='В какое агентство войти?') S.querySelectorAll('.pk').forEach(function(x){ x.remove(); }); S.classList.toggle('bad',!!err); S.classList.toggle('sr',!!err&&quiet); S.firstElementChild.textContent=t; fix.hidden=!(w&&!err&&navigator.onLine!==false); fix.onclick=function(){ w.value=lat(w.value,w===E); w.focus(); say(); }; }
   var quiet=false;
   function bad(on){ var b=$('lg-pair'); b.classList.toggle('bad',on); [E,P].forEach(function(x){ x.setAttribute('aria-invalid',on); });
     if(on&&b.animate&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)) b.animate([0,-7,6,-4,2,0].map(function(x){ return {transform:'translateX('+x+'px)'}; }),{duration:340,easing:'ease-out'}); }
   /* quiet — неверный логин, пароль или пустое поле: рамка и покачивание, слова слышит только программа чтения с экрана */
-  window.lgSay=function(t,q){ err=t||''; quiet=!!q; if(quiet&&E.value.trim()&&E.value.indexOf('@')<0){ err='Введите логин полностью, вместе с @…'; quiet=false; } bad(!!err); say(); if(err){ P.focus(); P.select(); } };
+  window.lgSay=function(t,q){ err=t||''; quiet=!!q; bad(!!err); say(); if(err){ P.focus(); P.select(); } };
+  /* логин и пароль подошли к двум агентствам — выбирает человек. Названия приходят из базы: только текстом */
+  window.lgAgency=function(L,go){ err='В какое агентство войти?'; quiet=false; say(); S.classList.remove('bad'); S.querySelectorAll('.pk').forEach(function(x){ x.remove(); }); (L||[]).forEach(function(a){ var b=document.createElement('button'); b.type='button'; b.className='pk'; b.textContent=a.agency; b.onclick=function(){ err=''; say(); go(a.email); }; S.appendChild(b); }); var f=S.querySelector('.pk'); if(f) f.focus(); };
   /* пустое поле — подсказка и курсор туда же; true — входить рано */
   window.lgNeed=function(){ var e=!E.value.trim(), p=!P.value.trim(); bad(e||p); if(!e&&!p) return false; if(e&&$('lg-f1').hidden){ if(who&&who.e){ E.value=who.e; e=false; if(!p){ bad(false); return false; } } else lgWho(0); } err=e?(p?'Введите логин и пароль':'Введите логин'):'Введите пароль'; quiet=true; say(); (e?E:P).focus(); return true; };
   function edit(){ err=''; bad(false); say(); }
   E.addEventListener('input',edit); P.addEventListener('input',edit); addEventListener('online',say); addEventListener('offline',say);
   function cap(e){ var c=!!(e.getModifierState&&e.getModifierState('CapsLock')); if(c!==caps){ caps=c; say(); } } P.addEventListener('keydown',cap); P.addEventListener('keyup',cap); P.addEventListener('blur',function(){ caps=false; say(); });
   $('lg-eye').onclick=function(){ var on=P.type==='password'; P.type=on?'text':'password'; var b=$('lg-eye'); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); b.title=on?'Скрыть пароль':'Показать пароль'; b.setAttribute('aria-label',b.title); P.focus(); };
-  /* короткий логин дополняем адресом агентства, с которым здесь уже входили */
-  $('lg-form').addEventListener('submit',function(){ var v=E.value.trim(), d=''; try{ d=localStorage.getItem(DOM)||''; }catch(_e){} if(v&&d&&v.indexOf('@')<0) E.value=v+'@'+d; if(P.type!=='password') $('lg-eye').onclick(); },true);   // показанный пароль перед отправкой снова прячем
+  $('lg-form').addEventListener('submit',function(){ if(P.type!=='password') $('lg-eye').onclick(); },true);   // показанный пароль перед отправкой снова прячем
   /* кто входил на этом устройстве: имя, логин и фото. «Сменить» — забыть */
-  window.lgKeep=function(email,me){ try{ me=me||{}; localStorage.setItem(DOM,String(email).split('@')[1]||''); localStorage.setItem(KEY,JSON.stringify({e:email,n:me.full_name||'',a:/^https:/.test(me.avatar_url||'')?me.avatar_url:''})); }catch(_e){} };
+  window.lgKeep=function(email,me){ try{ me=me||{}; localStorage.removeItem('dt-dom'); localStorage.setItem(KEY,JSON.stringify({e:email,n:me.full_name||'',a:/^https:/.test(me.avatar_url||'')?me.avatar_url:''})); }catch(_e){} };
   window.lgWho=function(v){ if(v===0){ try{ localStorage.removeItem(KEY); }catch(_e){} who=null; E.value=''; P.value=''; err=''; } else { try{ who=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(_e){ who=null; } }
     var on=!!(who&&who.e&&who.n); $('lg-who').hidden=!on; $('lg-f1').hidden=on;
     if(on){ E.value=who.e; $('lg-who-n').textContent=who.n; $('lg-who-e').textContent=who.e.split('@')[0]; $('lg-who-e').title=who.e; var a=$('lg-who-a'); a.textContent=who.n.trim()[0]||'?';
@@ -86153,7 +86154,7 @@ async function routeByProfile(userArg, opts){
 }
 
 window.tLogin = async () => {
-  const email = document.getElementById('lg-login').value.trim().toLowerCase();       // email — регистронезависимо, пробелы срезаем
+  let email = document.getElementById('lg-login').value.trim().toLowerCase();       // email — регистронезависимо, пробелы срезаем
   const pass = document.getElementById('lg-pass').value.trim();                        // пароль — срезаем пробелы (частая причина «Invalid credentials» после copy-paste/autofill)
   if (!email || !pass){ if(!(typeof lgNeed==='function'&&lgNeed())) toast('Введите логин и пароль'); return; }
   const btn=document.getElementById('lg-btn');
@@ -86170,6 +86171,15 @@ window.tLogin = async () => {
   try{ await SB.auth.signOut({ scope: 'local' }); }catch(_e){}
   const tryLogin = async () => await SB.auth.signInWithPassword({ email, password: pass });
   try{
+    /* «nur» вместо «nur@agency.triada.app»: полный адрес база называет только вместе с верным паролем */
+    if(email.indexOf('@')<0){
+      const { data:R, error:E } = await SB.rpc('login_resolve', { p_login: email, p_password: pass });
+      if(E){ _fail(/failed to fetch|network|timeout/i.test(String(E.message||''))?'Нет связи с сервером. Проверьте интернет и повторите':'Введите логин полностью, вместе с @…'); return; }
+      if(R && R.state==='wait'){ _fail('Слишком много попыток. Подождите 15 минут или введите логин полностью, вместе с @…'); return; }
+      if(R && R.state==='many'){ if(typeof bootHide==='function') bootHide(); _btnBack(); if(typeof lgTear==='function') lgTear(0); lgAgency(R.list, x=>{ document.getElementById('lg-login').value=x; window.tLogin(); }); return; }
+      if(!R || R.state!=='ok'){ _fail('Неверный логин или пароль', 1); return; }
+      email = String(R.email||'').toLowerCase();
+    }
     let { data, error } = await tryLogin();
     // ⬤ Ретрай для intermittent сбоев Supabase Auth (rate-limit spikes, network flapping)
     if (error && /invalid login credentials|network|failed to fetch|timeout/i.test(String(error.message||''))){
