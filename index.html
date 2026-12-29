@@ -78937,14 +78937,14 @@ function dmCompose(o,anchor){
     +'<textarea id="dm-ta" maxlength="2000" placeholder="Замечание, идея, напоминание…" aria-label="Текст сообщения"></textarea></div><div class="dm-pf"><span id="dm-pn" role="status"></span><button type="button" class="dm-send" id="dm-go" onclick="dmGo()">Отправить'+DM_SEND+'</button></div>';
   document.body.appendChild(w); const ta=document.getElementById('dm-ta'); ta.addEventListener('focus',()=>{ if(DM.pop&&DM.pop.add&&DM.pop.to.length){ DM.pop.add=false; dmPopPaint(); } }); ta.value=DM.pop.text; ta.addEventListener('input',()=>{ if(DM.pop){ DM.pop.text=ta.value; dmPopFoot(); } });
   ta.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){ e.preventDefault(); dmGo(); } });
-  dmPopPaint(); dmPeople();
-  if(!mbPhone()){ const W=w.offsetWidth,g=10; let x=r.right+g; if(x+W>innerWidth-g) x=r.left-W-g; if(x<g) x=Math.max(g,Math.min(innerWidth-W-g,r.right-W)); w.style.left=x+'px'; DM.pop.y=r.top-40; dmPopFit(); if(window.ResizeObserver){ const ro=new ResizeObserver(dmPopFit); ro.observe(w); w.querySelectorAll('.dm-pb>*').forEach(e=>ro.observe(e)); } }
+  DM.pop.y=r.top-40; dmPopPaint(); dmPeople();
+  if(!mbPhone()){ const W=w.offsetWidth,g=10; let x=r.right+g; if(x+W>innerWidth-g) x=r.left-W-g; if(x<g) x=Math.max(g,Math.min(innerWidth-W-g,r.right-W)); w.style.left=x+'px'; dmPopFit(); if(window.ResizeObserver){ const ro=new ResizeObserver(dmPopFit); ro.observe(w); w.querySelectorAll('.dm-pb>*').forEach(e=>ro.observe(e)); } }
   requestAnimationFrame(()=>w.classList.add('on')); ta.focus({preventScroll:true}); dmAsk();
 }
 /* номера сообщений придумываем сами: ответ базы потерялся — повтор тех же слов тем же людям не станет вторым сообщением */
 function dmIds(sig,to){ if(!DM.ids||DM.ids.sig!==sig) DM.ids={sig,m:{}}; to.forEach(id=>{ if(!DM.ids.m[id]) DM.ids.m[id]=crypto.randomUUID(); }); return DM.ids.m; }
 /* окно стоит у карточки, но если выросло (люди, список, длинный текст) — поднимается ровно настолько, чтобы кнопка «Отправить» была видна */
-function dmPopFit(){ const w=document.getElementById('dm-pop'), P=DM.pop; if(!w||!P||P.y==null||mbPhone()) return; const g=10, y=Math.max(g,Math.min(innerHeight-w.offsetHeight-g,P.y))+'px', x=Math.max(g,Math.min(innerWidth-w.offsetWidth-g,parseFloat(w.style.left)||0))+'px'; if(w.style.top!==y) w.style.top=y; if(w.style.left!==x) w.style.left=x; }
+function dmPopFit(){ const w=document.getElementById('dm-pop'), P=DM.pop; if(!w||!P||mbPhone()) return; const g=10, y=Math.max(g,Math.min(innerHeight-w.offsetHeight-g,P.y))+'px', x=Math.max(g,Math.min(innerWidth-w.offsetWidth-g,parseFloat(w.style.left)||0))+'px'; if(w.style.top!==y) w.style.top=y; if(w.style.left!==x) w.style.left=x; }
 window.addEventListener('resize',dmPopFit);
 function dmPopClose(sent){ const P=DM.pop, w=document.getElementById('dm-pop'); DM.pop=null; if(w) w.remove(); if(!P) return; if(sent) delete DM.draft[P.key]; else if(P.text.trim()) DM.draft[P.key]={to:P.to,kind:P.kind,text:P.text}; else delete DM.draft[P.key]; dmCool(); if(P.back&&P.back.isConnected&&P.back.focus) try{ P.back.focus({preventScroll:true}); }catch(_e){} }
 function dmPopPaint(only){
@@ -78986,7 +78986,8 @@ async function dmGo(){
 
 /* ——— чат ——— */
 function dmPut(m){ if(!m||!m.id) return false; const i=DM.list.findIndex(x=>x.id===m.id); if(i>=0){ const a=JSON.stringify(DM.list[i]), st=DM.list[i].tg_state; DM.list[i]=Object.assign({},DM.list[i],m); if(m.tg_state==='new'&&st&&!/^(new|wait|lost)$/.test(st)) DM.list[i].tg_state=st;   /* список прочитан раньше, чем бот ответил, — «Доставлено» назад не откатываем */
-    return a!==JSON.stringify(DM.list[i]); } DM.list.push(m); DM.list.sort((a,b)=>a.created_at<b.created_at?-1:1); return true; }
+    const m2=DM.list[i]; dmSort(); return a!==JSON.stringify(m2); } DM.list.push(m); dmSort(); return true; }
+function dmSort(){ const t=m=>+new Date(m.created_at); for(let i=1;i<DM.list.length;i++) if(t(DM.list[i-1])>t(DM.list[i])){ DM.list.sort((a,b)=>t(a)-t(b)); return; } }   /* база ставит своё время — порядок после ответа может поменяться */
 const dmPeer=m=>{ const me=dmMe(); return me&&String(m.from_id)===String(me.id)?String(m.to_id):String(m.from_id); };
 const dmMine=m=>{ const me=dmMe(); return !!me&&String(m.from_id)===String(me.id); };
 /* новое: непрочитанные мне и «Принял», которых я ещё не видел */
@@ -79019,9 +79020,16 @@ function dmMsgHTML(m,g){
     +(m.place_closed&&mine?'<small>Карточка не приложена: сотруднику она закрыта</small>':'')+'<p data-own>'+escH(m.body)+'</p></div>'+(!note?'':'<div class="dm-st '+(mine?st[0]:'')+'">'+(mine?st[1]:'<span>'+(m.via==='tg'?'Из Telegram, ':'')+dmHM(m.created_at)+'</span>'+(m.ack_at&&!m.reply_to?' · <span>вы приняли</span>':''))+(ack?'<button type="button" class="dm-ack" onclick="dmAck(\''+_ddJ(m.id)+'\')">Принял</button>':'')+(lost?'<button type="button" class="dm-ack" onclick="dmAgain(\''+_ddJ(m.id)+'\')">Повторить</button>':'')+'</div>')+'</div>';
 }
 /* Перерисовываем только то, что изменилось: остальные строки остаются теми же узлами — ничего не мигает и не прыгает */
-function dmKeep(box,items){ const old=new Map([...box.children].map(e=>[e._k,e])), first=!old.size; let at=box.firstChild;
-  items.forEach(([k,html])=>{ let e=old.get(k); old.delete(k); if(!e||e._h!==html){ const t=document.createElement('template'); t.innerHTML=html; const n=t.content.firstElementChild; n._k=k; n._h=html; if(!e&&!first) n.classList.add('dm-new'); if(e){ if(at===e) at=n; e.replaceWith(n); } e=n; } if(e===at) at=at.nextSibling; else box.insertBefore(e,at); });
-  old.forEach(e=>e.remove()); }
+function dmKeep(box,items){ const old=new Map([...box.children].map(e=>[e._k,e])), first=!old.size, use=new Set(), foc=box.contains(document.activeElement)&&document.activeElement!==box; let at=box.firstChild;
+  items.forEach(([k,html])=>{ let e=old.get(k); if(e&&use.has(e)) e=null;
+    if(!e||e._h!==html){ const t=document.createElement('template'); t.innerHTML=html; let n=t.content.firstElementChild; const a=e&&e.querySelector('.dm-bub'), b=n.querySelector('.dm-bub');
+      if(a&&b&&a.outerHTML===b.outerHTML){ const s=e.querySelector('.dm-st'), z=n.querySelector('.dm-st'); e.className=n.className+(e.classList.contains('dm-new')?' dm-new':''); if(s&&z) s.replaceWith(z); else if(s) s.remove(); else if(z) e.append(z); n=e; }   /* слова те же — меняем только подпись */
+      else { if(!e&&!first) n.classList.add('dm-new'); if(e){ if(at===e) at=n; e.replaceWith(n); } }
+      n._k=k; n._h=html; e=n; }
+    use.add(e); if(e===at) at=at.nextSibling; else box.insertBefore(e,at); });
+  [...box.children].forEach(e=>{ if(!use.has(e)) e.remove(); }); if(foc&&!box.contains(document.activeElement)) (document.getElementById('dm-in')||box).focus({preventScroll:true}); }
+/* у нижнего края ли человек: пока лента доезжает сама, это не считается «отлистал вверх» */
+function dmStick(sc){ sc._st=true; const mine=()=>{ sc._go=false; }; ['wheel','touchstart','pointerdown','keydown'].forEach(v=>sc.addEventListener(v,mine,{passive:true})); sc.addEventListener('scrollend',mine); sc.addEventListener('scroll',()=>{ const near=sc.scrollHeight-sc.scrollTop-sc.clientHeight<80; if(near) sc._st=true; else if(!sc._go) sc._st=false; },{passive:true}); }
 const dmCalm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 function dmPaint(jump){
   dmBadge(); const p=document.getElementById('dm-panel'); if(!p||!DM.open) return; const x='<button type="button" class="dm-x" aria-label="Закрыть чат" onclick="dmClose()">✕</button>';
@@ -79034,7 +79042,7 @@ function dmPaint(jump){
     if(!cur){ p.dataset.peer=DM.peer; p.innerHTML='<div class="dm-h"><button type="button" class="dm-back" aria-label="К списку" onclick="dmTalk(\'\')">‹</button>'+dmAv(w,'l')+'<div class="dm-hn"><b>'+escH(dmName(w))+'</b><span>'+dmRole(w,'Telegram подключён')+'</span></div>'+x+'</div><div class="dm-talk" tabindex="0" aria-label="Переписка" aria-live="polite"></div>'
         +(w.gone&&DM.people.length?'<div class="dm-gone">Сотрудника уже нет в команде</div>':'<div class="dm-inp"><textarea id="dm-in" rows="1" maxlength="2000" placeholder="Написать: '+escH(dmShort(w))+'" aria-label="Сообщение"></textarea><button type="button" class="dm-send" id="dm-ins" aria-label="Отправить" disabled onclick="dmSay()">'+DM_SEND+'</button></div>');
       const t=document.getElementById('dm-in'); if(t){ t.value=DM.draft['chat:'+DM.peer]||''; t.addEventListener('input',()=>{ DM.draft['chat:'+DM.peer]=t.value; dmGrow(); }); t.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!mbPhone()){ e.preventDefault(); dmSay(); } }); dmGrow(); } sc=p.querySelector('.dm-talk'); }
-    const n0=sc.children.length, end=!cur||jump||sc.scrollHeight-sc.scrollTop-sc.clientHeight<80; dmKeep(sc,body); if(end){ if(cur&&sc.children.length!==n0&&!dmCalm()) sc.scrollTo({top:sc.scrollHeight,behavior:'smooth'}); else if(!cur||jump||sc.scrollHeight-sc.scrollTop-sc.clientHeight<140) sc.scrollTop=sc.scrollHeight; }
+    if(!cur) dmStick(sc); const n0=sc.children.length, end=!cur||jump||sc._st; dmKeep(sc,body); if(end){ sc._st=true; if(cur&&(sc._go||sc.children.length!==n0)&&!dmCalm()){ sc._go=true; sc.scrollTo({top:sc.scrollHeight,behavior:'smooth'}); } else sc.scrollTop=sc.scrollHeight; }
     if(DM.open&&!document.hidden&&dmNew(DM.peer)) dmSee(DM.peer); return;
   }
   const me=dmMe(), q=DM.q.trim().toLowerCase(), by=new Map(); DM.list.forEach(m=>by.set(dmPeer(m),m)); const hit=w=>!q||(dmName(w)+' '+(w.role_title||'')).toLowerCase().includes(q);
@@ -79053,8 +79061,9 @@ function dmSay(){ const t=document.getElementById('dm-in'), peer=DM.peer, me=dmM
   dmPut(m); t.value=''; DM.draft['chat:'+peer]=''; dmGrow(); dmPaint(true); dmPush(m); }
 /* по очереди, чтобы порядок слов сохранился; номер свой — повтор не станет вторым сообщением */
 function dmPush(m){ const me=DM.on; m.tg_state='wait'; return DM.line=(DM.line||Promise.resolve()).then(async()=>{ if(DM.on!==me) return; const row={id:m.id,to_id:m.to_id,kind:m.kind,body:m.body,place:null,reply_to:m.reply_to};
-    try{ let {data,error}=await SB.from('staff_messages').insert([row]).select(DM_COLS); if(error&&error.code==='23505') ({data,error}=await SB.from('staff_messages').select(DM_COLS).in('id',[m.id])); if(error) throw error; if(DM.on!==me) return; const r=(data||[])[0]; if(!r) throw Error('пусто'); dmPut(r); dmTg(r); }
-    catch(e){ if(DM.on!==me) return; const x=DM.list.find(y=>y.id===m.id); if(x){ x.tg_state='lost'; x.why=dmWhy(e); } }
+    try{ let {data,error}=await Promise.race([SB.from('staff_messages').insert([row]).select(DM_COLS),new Promise((_,no)=>setTimeout(()=>no(Error('долго')),15000))]);   /* связь зависла — очередь не держим, повтор безопасен */
+      if(error&&error.code==='23505') ({data,error}=await SB.from('staff_messages').select(DM_COLS).in('id',[m.id])); if(error) throw error; if(DM.on!==me) return; const r=(data||[])[0]; if(!r) throw Error('пусто'); dmPut(r); dmTg(r); }
+    catch(e){ if(DM.on!==me) return; const x=DM.list.find(y=>y.id===m.id); if(x&&x.tg_state==='wait'){ x.tg_state='lost'; x.why=dmWhy(e); } }
     dmPaint(); }); }
 function dmAgain(id){ const m=DM.list.find(x=>x.id===id); if(m&&m.tg_state==='lost'){ dmPush(m); dmPaint(); } }
 async function dmAck(id){ const m=DM.list.find(x=>x.id===id); if(!m||m.ack_at) return; m.ack_at=m.read_at=new Date().toISOString(); dmPaint(); try{ const {error}=await SB.rpc('dm_ack',{p_id:id}); if(error) throw error; }catch(_e){ m.ack_at=null; dmPaint(); toast('Не отметилось, попробуйте ещё раз'); } }
