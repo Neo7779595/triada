@@ -162,6 +162,23 @@ const user = (id, o) => JSON.stringify(Object.assign({ id, first_name: 'Нур-�
   ok('сервер не отвечает на выход — через 5 секунд форма входа, а не вечная заставка', !await on(p) && await p.evaluate(() => { const b = document.getElementById('bootld'); return !b || !b.getClientRects().length || getComputedStyle(b).opacity === '0' || b.classList.contains('off') || !b.classList.contains('on'); }), await p.evaluate(() => document.getElementById('bootld').className)); await p.evaluate(() => localStorage.clear()); await p.close(); W.hang = 0; W.gone = 0;
   W.state = 'password'; p = await open();
   ok('пароль сменили — форма объясняет, почему просит снова', await p.evaluate(() => /Пароль изменился/.test(document.getElementById('lg-tg').textContent))); await p.close();
+
+  console.log('[D] Telegram на компьютере');
+  /* Узкое окошко Telegram 480×860. Задачу из кнопки открываем в обычном браузере, телефон остаётся внутри Telegram. */
+  W.state = 'none'; W.gone = 0; W.hang = 0; const pc = f => f.replace('Platform=ios', 'Platform=tdesktop'), links = () => p.evaluate(() => __tg.filter(x => x[0] === 'web_app_open_link').map(x => x[1].url)), shut = () => p.evaluate(() => __tg.some(x => x[0] === 'web_app_close'));
+  p = await open('?p=p1&task=t1', pc(frag)); await p.setViewportSize({ width: 480, height: 860 });
+  ok('с компьютера та же задача открывается в браузере — один раз и без подписи Telegram в адресе', JSON.stringify(await links()) === '["' + new URL(p.url()).origin + '/index.html?p=p1&task=t1"]', await links());
+  ok('окно объясняет, что происходит, и даёт остаться', await p.evaluate(() => /Открываем кабинет в браузере/.test(document.getElementById('tgx-dlg').innerText) && !!document.querySelector('#tgx-dlg [data-n]')));
+  await p.click('#tgx-dlg [data-go]'); ok('не открылось само — открывает кнопка', (await links()).length === 2);
+  await p.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); }); await p.waitForTimeout(3000); const early = await shut(); await p.waitForTimeout(1500);
+  ok('ушли в браузер — через 4 секунды окошко закрывается само', !early && await shut());
+  await p.close(); p = await open('?p=p1&task=t1', pc(frag)); await p.waitForTimeout(1200); await p.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); }); await p.waitForTimeout(4400);
+  ok('браузер не открылся, и человек позже щёлкнул в чат — окошко не закрывается', !await shut());
+  await p.close(); p = await open('?p=p1&task=t1', pc(frag)); await p.click('#tgx-dlg [data-n]'); await p.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); }); await p.waitForTimeout(4400);
+  ok('«Остаться в Telegram» — окно остаётся и само не закрывается', !await shut() && await p.evaluate(() => !document.getElementById('tgx-dlg')));
+  await p.evaluate(() => { __tg.length = 0; }); await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1500); ok('обновили страницу в окошке — браузер заново не открывается', !(await links()).length); await p.close();
+  p = await open('?tgk=012345', pc(frag)); ok('кнопка «Подтвердить вход» остаётся в Telegram: код в браузер не уходит', !(await links()).length); await p.close();
+  p = await open('?p=p1&task=t1'); ok('с телефона — внутри Telegram, как раньше', !(await links()).length); await p.close();
   const c2 = await b.newContext({ viewport: { width: 1300, height: 900 } }), q = await c2.newPage(); await q.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await q.waitForTimeout(1500);
   ok('в обычном браузере ничего этого нет: ни подсказки, ни подмены ссылок', await q.evaluate(() => !TGX.on && document.getElementById('lg-tg').hidden && /native code/.test(String(window.open))));
   ok('ошибок в консоли нет', !errs.length, errs);
