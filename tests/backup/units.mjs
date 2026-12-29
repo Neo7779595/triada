@@ -1,0 +1,11 @@
+/* Какие копии остаются и как качаются файлы. Числа посчитаны на бумаге. */
+import { drop } from '../../tools/backup/keep.mjs'; import { pull, safe } from '../../tools/backup/files.mjs'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+let bad = 0; const ok = (n, c, x) => { console.log((c ? '  ✓ ' : '  ✗ ') + n + (c ? '' : '  → ' + JSON.stringify(x))); if (!c) bad++; };
+const day = n => new Date(Date.UTC(2026, 0, 1) + n * 864e5).toISOString().slice(0, 10), names = Array.from({ length: 400 }, (_, i) => 'db-' + day(i)), d = drop(names), left = names.filter(n => !d.includes(n));
+/* 400 дней: 01.01.2026 … 04.02.2027. 30 последних — с 06.01.2027; первые числа 12 месяцев — с марта 2026 по февраль 2027, из них 01.02.2027 уже в тридцати */
+ok('остаются 30 последних дней и начало каждого из 12 месяцев: 30 + 12 − 1 = 41', left.length === 41 && left.includes('db-2027-02-04') && left.includes('db-2027-01-06') && !left.includes('db-2027-01-05') && left.includes('db-2027-01-01') && left.includes('db-2026-03-01') && !left.includes('db-2026-02-01'), [left.length, left.slice(0, 14)]);
+ok('файлов — четыре последние, чужие имена не трогаем', drop(['files-2026-12-01', 'files-2026-12-08', 'files-2026-12-15', 'files-2026-12-22', 'files-2026-12-29', 'важное', 'db-latest']).join() === 'files-2026-12-01', drop(['files-2026-12-01', 'files-2026-12-08', 'files-2026-12-15', 'files-2026-12-22', 'files-2026-12-29']));
+ok('единственная копия остаётся', drop(['db-2020-01-01']).length === 0);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-')); let n = 0; const r = await pull([{ bucket: 'a', name: 'папка/файл 1.txt', size: '3' }, { bucket: 'a', name: 'b.txt', size: '5' }, { bucket: 'a', name: '../../x', size: '1' }], dir, async f => { if (f.name === 'папка/файл 1.txt' && n++ < 1) throw Error('сеть'); return Buffer.from(f.name.includes('x') && !f.name.includes('t') ? '1' : 'abc'); });
+ok('сбой сети — пробуем ещё раз; размер не тот или имя ведёт наружу — ошибка, а не молчание', r.ok === 1 && r.bad.length === 2 && fs.readFileSync(path.join(dir, 'a', 'папка/файл 1.txt'), 'utf8') === 'abc' && !fs.existsSync(path.join(dir, '..', 'x')), r);
+let t = 0; try { safe(dir, '..', 'x'); } catch { t = 1; } ok('из папки копии не выйти', t === 1); fs.rmSync(dir, { recursive: true, force: true }); process.exit(bad ? 1 : 0);

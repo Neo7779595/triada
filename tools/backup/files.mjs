@@ -1,0 +1,12 @@
+/* Файлы хранилища (документы, презентации, вложения): список берём из базы, сами файлы — по служебному ключу.
+   DB_URL=… SUPABASE_URL=… SUPABASE_SERVICE_KEY=… node files.mjs <папка>. Размер каждого файла сверяется с записью в базе. */
+import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
+export const safe = (root, bucket, name) => { const p = path.resolve(root, bucket, name), r = path.resolve(root) + path.sep; if (!p.startsWith(r)) throw Error('плохое имя файла'); return p; };
+export async function pull(list, root, get) { let ok = 0, bytes = 0; const bad = [];
+  for (const f of list) { let n = null; for (let i = 0; i < 3 && n === null; i++) { try { const b = await get(f); if (f.size != null && b.length !== Number(f.size)) throw Error('размер ' + b.length + ' вместо ' + f.size); const p = safe(root, f.bucket, f.name); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, b); n = b.length; } catch (e) { if (i === 2) bad.push(f.bucket + ': ' + String(e.message || e)); else await new Promise(r => setTimeout(r, 300 * (i + 1))); } } if (n !== null) { ok++; bytes += n; } }
+  return { ok, bytes, bad }; }
+if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
+  const root = process.argv[2], { DB_URL, SUPABASE_URL, SUPABASE_SERVICE_KEY: key } = process.env; if (!root || !DB_URL || !SUPABASE_URL || !key) { console.error('✗ не хватает настроек'); process.exit(2); }
+  const out = execFileSync('psql', [DB_URL, '-XAtq', '-v', 'ON_ERROR_STOP=1', '-c', "select coalesce(json_agg(json_build_object('bucket', bucket_id, 'name', name, 'size', metadata->>'size', 'type', metadata->>'mimetype') order by bucket_id, name), '[]') from storage.objects where metadata is not null"], { maxBuffer: 1 << 28 }).toString(), list = JSON.parse(out);
+  const r = await pull(list, root, async f => { const x = await fetch(SUPABASE_URL + '/storage/v1/object/authenticated/' + encodeURIComponent(f.bucket) + '/' + f.name.split('/').map(encodeURIComponent).join('/'), { headers: { Authorization: 'Bearer ' + key, apikey: key } }); if (!x.ok) throw Error('ответ ' + x.status); return Buffer.from(await x.arrayBuffer()); });
+  fs.writeFileSync(path.join(root, 'files.json'), JSON.stringify(list)); console.log((r.bad.length ? '✗' : '✓') + ' файлов ' + r.ok + ' из ' + list.length + ', ' + Math.round(r.bytes / 1e6) + ' МБ'); if (r.bad.length) { console.log(r.bad.slice(0, 20).join('\n')); process.exit(1); } }
