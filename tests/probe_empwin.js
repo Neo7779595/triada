@@ -122,7 +122,7 @@ const setup = () => {
   const К = await page.evaluate(() => ({ все: _permKeysAll() }));
   ok('в правах есть строка на каждый модуль кабинета',
       ПОЛНЫЙ.every(k => К.все.indexOf(k) >= 0) && К.все.length === ПОЛНЫЙ.length, К.все);
-  ok('и «Эффективность контента» среди них', К.все.indexOf('content') >= 0, К.все);
+  ok('и «Дашборд» среди них', К.все.indexOf('content') >= 0, К.все);
   ok('строк ровно по числу ключей', await page.evaluate(() => document.querySelectorAll('#e-perms .perm-row:not(.perm-sub)').length === _permKeys().length));
 
   /* У финансов есть ступень, которой нет больше ни у кого: финансист ведёт
