@@ -29,7 +29,7 @@ L="$(TEST_URL="$U user=postgres dbname=dst" "$ROOT/tools/backup/check.sh" "$B" 2
 [ "$(psql "$U user=postgres dbname=dst" -XAtq -c "select name from public.agencies where id = '5b000000-0000-0000-0000-00000000000a'")" = 'DeTroyd Smart «ўзбек» 🐾' ]; ok "кириллица, узбекские буквы и значки целы" $?
 [ "$(psql "$U user=postgres dbname=dst" -XAtq -c "select mrr || ' ' || (created_at at time zone 'UTC')::text from public.projects where id = '5b000000-0000-0000-0000-0000000000b1'")" = '9007199254740993 2026-12-29 18:59:59.123456' ]; ok "большие суммы и доли секунды целы" $?
 [ "$(psql "$U user=postgres dbname=dst" -XAtq -c "select (select count(*) from auth.users) || ' ' || (select count(*) from auth.sessions)")" = '1 0' ]; ok "люди в копии есть, открытых входов нет" $?
-grep -q 'example.com\|Нур-Ислам' "$B/manifest.tsv" "$B/roles.txt"; [ $? -ne 0 ]; ok "в описи нет самих данных" $?
+[ -s "$B/manifest.tsv" ] && ! grep -q 'example.com\|Нур-Ислам' "$B/manifest.tsv" "$B/roles.txt"; ok "в описи нет самих данных" $?
 TEST_URL="$U user=postgres dbname=dst" "$ROOT/tools/backup/check.sh" "$B" >/dev/null 2>&1; [ $? = 2 ]; ok "в непустую базу проверка не пишет" $?
 TEST_URL="postgresql://x@db.supabase.co/postgres" "$ROOT/tools/backup/check.sh" "$B" >/dev/null 2>&1; [ $? = 2 ]; ok "адрес Supabase проверка не принимает" $?
 sed -i 's/^\(table public\.projects\t[0-9]*\t\)./\1z/' "$B/manifest.tsv"; L="$(TEST_URL="$U user=postgres dbname=dst2" "$ROOT/tools/backup/check.sh" "$B" 2>&1)"; [ $? -ne 0 ] && echo "$L" | grep -q 'public.projects'; ok "одна изменённая строка — копия забракована, таблица названа" $? "$L"
