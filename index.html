@@ -88826,11 +88826,11 @@ function tgxPost(type,data){ const d=data||{}; try{
     else if(window.external&&'notify' in window.external) window.external.notify(JSON.stringify({eventType:type,eventData:d}));
     else if(window.parent!==window) window.parent.postMessage(JSON.stringify({eventType:type,eventData:d}),TGX_WEB);
   }catch(_){} }
-function tgxStart(){ let d='', code=''; try{ const q=new URLSearchParams(location.search);
+function tgxStart(){ let d='', code='', fresh=false; try{ const q=new URLSearchParams(location.search);
     if(q.has('tgWebAppStartParam')){ tgoStart(q.get('tgWebAppStartParam')).forEach((v,k)=>q.set(k,v)); q.delete('tgWebAppStartParam'); history.replaceState(history.state,'',location.pathname+(String(q)?'?'+q:'')+location.hash); }   /* кнопка из группы: t.me/<бот>?startapp=… */
     code=q.get('tgk')||''; if(q.has('tgk')){ q.delete('tgk'); history.replaceState(history.state,'',location.pathname+(String(q)?'?'+q:'')+location.hash); }   /* кнопка «Подтвердить вход» из бота */
     const h=String(location.hash||'').replace(/^#/,''); const l=/(^|&)tgWebAppData=/.test(h)?new URLSearchParams(h).getAll('tgWebAppData'):[]; d=l.length===1&&tgxBridge()?l[0]:'';   /* два поля — адрес подделан */
-    if(l.length){ TGX.plat=new URLSearchParams(h).get('tgWebAppPlatform')||''; sessionStorage.setItem('tgx_plat',TGX.plat); if(d) sessionStorage.setItem('tgx',d); else sessionStorage.removeItem('tgx'); history.replaceState(history.state,'',location.pathname+location.search); } else { d=tgxBridge()?sessionStorage.getItem('tgx')||'':''; TGX.plat=sessionStorage.getItem('tgx_plat')||''; } }catch(_){}   /* подпись в адресе не оставляем: адрес копируют и пересылают */
+    fresh=!!d; if(l.length){ TGX.plat=new URLSearchParams(h).get('tgWebAppPlatform')||''; sessionStorage.setItem('tgx_plat',TGX.plat); if(d) sessionStorage.setItem('tgx',d); else sessionStorage.removeItem('tgx'); history.replaceState(history.state,'',location.pathname+location.search); } else { d=tgxBridge()?sessionStorage.getItem('tgx')||'':''; TGX.plat=sessionStorage.getItem('tgx_plat')||''; } }catch(_){}   /* подпись в адресе не оставляем: адрес копируют и пересылают */
   let u=null; try{ u=JSON.parse(new URLSearchParams(d).get('user')||'null'); }catch(_){} if(!u||!/^\d{1,20}$/.test(String(u.id))) return;
   TGX.on=true; TGX.data=d; TGX.uid=String(u.id); TGX.name=[u.first_name,u.last_name].filter(Boolean).join(' ')||'без имени'; TGX.nick=(u.username?'@'+u.username+' · ':'')+'ID '+TGX.uid; TGX.code=/^\d{6}$/.test(code)?code:''; document.documentElement.classList.add('in-tg');
   const got=(type,d)=>{ if(type==='back_button_pressed') tgxBack(); else if(type==='reload_iframe'){ tgxPost('iframe_will_reload'); location.reload(); } else if(type==='write_access_requested'&&TGX.el){ let v=d; try{ if(typeof v==='string') v=JSON.parse(v); }catch(_){} if(v&&v.status==='allowed') tgxAsk(); } };
@@ -88846,7 +88846,21 @@ function tgxStart(){ let d='', code=''; try{ const q=new URLSearchParams(locatio
       return {get closed(){ return (away&&!document.hidden&&document.hasFocus()&&Date.now()-t0>1500)||Date.now()-t0>300000; },focus(){},close(){}}; }
     if(/^blob:/.test(u)) tgxFile(); return o.apply(window,arguments); };
   const ck=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&/^(blob|data):/.test(this.href)) tgxFile(); return ck.apply(this,arguments); };
-  const pr=window.print; window.print=function(){ tgxFile(); return pr.apply(window,arguments); }; }
+  const pr=window.print; window.print=function(){ tgxFile(); return pr.apply(window,arguments); };
+  if(fresh) tgxPc(); }
+/* Telegram на компьютере показывает кабинет в узком окошке, и он выходил телефонным. Поэтому оттуда та же страница сразу
+   открывается в обычном браузере, а окошко закрывается само. Только при запуске кнопкой: обновили страницу — остаёмся.
+   Подтверждение входа — здесь: ему нужна подпись Telegram. */
+function tgxPc(){ const web=/^web/.test(TGX.plat)&&screen.width>=1024&&!navigator.maxTouchPoints;   /* web.telegram.org на ноутбуке — то же узкое окно */
+  if(!(web||/^(tdesktop|macos|unigram)$/.test(TGX.plat))||TGX.code||innerWidth>=820) return;
+  const url=location.origin+location.pathname+location.search, go=()=>{ at=Date.now(); tgxPost('web_app_open_link',{url}); }; let at=0;
+  tgxDlgOpen(); TGX.el.classList.add('tgx-pc');
+  tgxDlg('<h2>Открываем кабинет в браузере</h2><p>На компьютере там удобнее: экран целиком. Это окно закроется само. Если браузер спросит пароль, войдите один раз — дальше он запомнит.</p><button type="button" class="on" data-go>Открыть ещё раз</button><button type="button" data-n>Остаться в Telegram</button>');
+  const el=TGX.el; let t=0;
+  const away=()=>{ if(Date.now()-at>3000) return; clearTimeout(t); t=setTimeout(()=>{ if(el.isConnected&&!document.hasFocus()) tgxPost('web_app_close'); },4000); };   /* окно потеряло внимание сразу после ссылки — открылся браузер; позже — человек просто вернулся в чат */
+  window.addEventListener('blur',away);
+  el.onclick=e=>{ if(e.target.closest('[data-go]')) go(); else if(e.target.closest('[data-n]')){ clearTimeout(t); window.removeEventListener('blur',away); if(TGX.el===el) tgxDlgClose(); else el.remove(); } };
+  go(); }
 /* готовый в браузере файл Telegram на телефоне не сохраняет — говорим сразу, а не молчим */
 function tgxFile(){ if(/^(ios|android|android_x)$/.test(TGX.plat)) toast('Telegram на телефоне не сохраняет такие файлы. Откройте detroyd.com в браузере'); }
 /* ссылка наружу: в окне Telegram новой вкладки нет — открывает сам Telegram */
