@@ -82,6 +82,27 @@ do $$ declare m public.staff_messages; r1 jsonb := '{"k":"report","id":"5ad10000
   perform pg_temp.as_('b0'); perform t_sm('чужому агентству отчёт-таблица не видна', public.dm_place(r1) is null);
   perform pg_temp.as_('a5'); perform t_sm('клиенту этого проекта — тоже', public.dm_place(r1) is null and not public.dm_sees('00000000-0000-0000-0000-0000005a00a0', r1));
 end $$;
+-- ссылка на всё (миграция 20261230000000): каждое место открывает только своё право, названия — из базы или белого списка.
+-- Мираншах (a1): проекты; Стажёр (a2): проекты, только P1; Режиссёр (a3): ничего. Выдаём a1 «KPI», «Команда», «Финансы».
+reset role; select set_config('request.jwt.claim.sub', '', false);
+update profiles set permissions = '{"projects":{"view":true,"edit":true,"scope":"all"},"kpi":{"view":true},"team":{"view":true},"finance":{"view":true}}' where id = pg_temp.u('a1');
+insert into kpi_periods (id, agency_id, name, kind, start_date, end_date, status) values ('5ae10000-0000-0000-0000-000000000001', '5a510000-0000-0000-0000-000000000001', 'Декабрь', 'custom', '2026-12-01', '2026-12-31', 'active');
+insert into kpi_targets (id, agency_id, period_id, scope_kind, scope_id, metric_key, target) values ('5ae20000-0000-0000-0000-000000000001', '5a510000-0000-0000-0000-000000000001', '5ae10000-0000-0000-0000-000000000001', 'project', '5ab10000-0000-0000-0000-000000000001', 'smm_reach', 100);
+insert into fin_plans (id, agency_id, flow, title, amount, every, day_of_month) values ('5ae30000-0000-0000-0000-000000000001', '5a510000-0000-0000-0000-000000000001', 'out', 'Аренда', 100, 'month', 5);
+do $$ declare g jsonb := '{"k":"goal","id":"5ae20000-0000-0000-0000-000000000001","n":"Охват"}'; f jsonb := '{"k":"plan","id":"5ae30000-0000-0000-0000-000000000001","t":"подделка"}'; pe jsonb := '{"k":"person","id":"00000000-0000-0000-0000-0000005a00a2","v":"stats"}';
+  tb jsonb := '{"k":"tab","p":"5ab10000-0000-0000-0000-000000000001","x":"stages"}'; t2 jsonb := '{"k":"tab","p":"5ab10000-0000-0000-0000-000000000002","x":"stages"}'; ev jsonb := '{"k":"event","p":"5ab10000-0000-0000-0000-000000000001","x":"20261229100405123456"}'; r jsonb; begin
+  perform pg_temp.as_('a1');
+  r := public.dm_place(g); perform t_sm('цель KPI: подпись и проект', r->>'t' = 'Охват' and r->>'s' = 'DeTroyd Smart' and r->>'p' = '5ab10000-0000-0000-0000-000000000001', r::text);
+  perform t_sm('план платежей: название из базы', public.dm_place(f)->>'t' = 'Аренда', public.dm_place(f)::text);
+  r := public.dm_place(pe); perform t_sm('сотрудник и вкладка его карточки', r->>'t' = 'Стажёр' and r->>'v' = 'stats', r::text);
+  perform t_sm('вкладка проекта и запись истории', public.dm_place(tb)->>'t' = 'Этапы' and public.dm_place(tb)->>'s' = 'DeTroyd Smart' and public.dm_place(ev)->>'x' = '20261229100405123456');
+  perform t_sm('раздел кабинета — из белого списка', public.dm_place('{"k":"page","x":"finance","v":"pl"}') = '{"k":"page","t":"Финансы","v":"pl","x":"finance"}'::jsonb, public.dm_place('{"k":"page","x":"finance","v":"pl"}')::text);
+  perform t_sm('выдуманные места — ничего', public.dm_place('{"k":"page","x":"secret"}') is null and public.dm_place('{"k":"tab","p":"5ab10000-0000-0000-0000-000000000001","x":"money"}') is null and public.dm_place('{"k":"event","p":"5ab10000-0000-0000-0000-000000000001","x":"1; drop"}') is null);
+  perform t_sm('стажёру цель, финансы, команда и чужой проект закрыты', not public.dm_sees(pg_temp.u('a2'), g) and not public.dm_sees(pg_temp.u('a2'), f) and not public.dm_sees(pg_temp.u('a2'), pe) and not public.dm_sees(pg_temp.u('a2'), t2) and not public.dm_sees(pg_temp.u('a2'), '{"k":"page","x":"finance"}') and public.dm_sees(pg_temp.u('a2'), tb));
+  perform pg_temp.as_('a3'); perform t_sm('Планёрка и «Расписание» открыты и тому, кому ничего не выдали: так же в кабинете', public.dm_place('{"k":"page","x":"planner"}')->>'t' = 'Планёрка' and public.dm_place('{"k":"page","x":"day"}') is not null and public.dm_place('{"k":"page","x":"schedule"}')->>'t' = 'Расписание'); perform t_sm('без прав — ни одного места', public.dm_place(g) is null and public.dm_place(f) is null and public.dm_place(pe) is null and public.dm_place(tb) is null and public.dm_place(ev) is null and public.dm_place('{"k":"page","x":"projects"}') is null);
+  perform pg_temp.as_('b0'); perform t_sm('чужому агентству — тоже', public.dm_place(g) is null and public.dm_place(f) is null and public.dm_place(pe) is null and public.dm_place(tb) is null and public.dm_place(ev) is null);
+  perform pg_temp.as_('a5'); perform t_sm('и клиенту', public.dm_place(g) is null and public.dm_place(f) is null and public.dm_place(pe) is null and public.dm_place(tb) is null and public.dm_place('{"k":"page","x":"projects"}') is null);
+end $$;
 reset role; select set_config('request.jwt.claim.sub', '', false);
 update agencies set status = 'suspended' where id = '5a510000-0000-0000-0000-000000000001';
 set role service_role;

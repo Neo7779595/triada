@@ -12,6 +12,7 @@ export const CABINET = "https://detroyd.com/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const id = (v) => UUID.test(String(v ?? "")) ? String(v).toLowerCase() : "";
 const key = (v) => /^[A-Za-z0-9-]{1,80}$/.test(String(v ?? "")) ? String(v) : "";      // номера листов плана и брифов — не uuid
+const word = (v) => /^[a-z]{1,20}$/.test(String(v ?? "")) ? String(v) : "";
 const put = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
 const HOME = { text: "Открыть кабинет", to: {} };
 
@@ -41,14 +42,23 @@ export function messagePlace(pl) {
     case "stage": return p && i ? { text: "Открыть этап", to: { p, t: "stages", st: i } } : null;
     case "project": return p ? { text: "Открыть проект", to: { p } } : null;
     case "report": return p && i ? { text: "Открыть отчёт", to: { p, t: "reports", r: i } } : null;
-    case "sheet": return p ? { text: "Открыть контент-план", to: put({ p, t: "content", sh: key(pl.sh) }) } : null;
-    case "brief": return p ? { text: "Открыть бриф", to: { p, t: "brief" } } : null;
+    case "sheet": return p ? { text: "Открыть контент-план", to: put({ p, t: "content", sh: key(pl.sh), rw: key(pl.rw) }) } : null;
+    case "brief": return p ? { text: "Открыть бриф", to: put({ p, t: "brief", br: key(pl.br) }) } : null;
     case "board": return p ? { text: "Открыть доску", to: { p, t: "board" } } : null;
-    case "pdf": return p ? { text: "Открыть проект", to: { p } } : null;
-    case "doc": return p ? { text: "Открыть документы", to: { p, t: "docs" } } : null;
+    case "pdf": return p ? { text: "Открыть презентацию", to: put({ p, pz: i }) } : null;
+    case "doc": return p ? { text: "Открыть документ", to: put({ p, t: "docs", d: i }) } : null;
     case "booking": return i ? { text: "Открыть в расписании", to: { section: "schedule", b: i } } : null;
     case "tool": return i ? { text: "Открыть инструменты", to: { section: "tools", x: i } } : null;
     case "kb": return i ? { text: "Открыть базу знаний", to: { section: "kb", x: i } } : null;
+    /* ссылка на всё: те же адреса, что даёт «Скопировать ссылку» в кабинете (dmGoTo) */
+    case "goal": return i ? { text: "Открыть цель KPI", to: { section: "kpi", g: i } } : null;
+    case "person": return i ? { text: "Открыть карточку", to: put({ section: "staff", m: i, v: word(pl.v) }) } : null;
+    case "cycle": return p && i ? { text: "Открыть прошлый период", to: { p, cy: i } } : null;
+    case "calc": return i ? { text: "Открыть расчёт", to: { section: "calc", x: i } } : null;
+    case "plan": return i ? { text: "Открыть план платежей", to: { section: "finance", x: i } } : null;
+    case "event": return p && /^\d{14,20}$/.test(String(pl.x || "")) ? { text: "Открыть в истории", to: { p, t: "history", ev: pl.x } } : null;
+    case "tab": return p && word(pl.x) ? { text: "Открыть", to: { p, t: word(pl.x) } } : null;
+    case "page": return word(pl.x) ? { text: "Открыть", to: put({ section: word(pl.x), v: word(pl.v) }) } : null;
     default: return null;
   }
 }
