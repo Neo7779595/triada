@@ -106,10 +106,12 @@ set role authenticated; select set_config('request.jwt.claim.sub', '00000000-000
 select t6('PM, который не ведёт проект, — отказ, и название задачи ему не сообщают',
   (select review_decide('9c000000-0000-0000-0000-000000000001', 'changes', 'x')) = '{"ok":false,"reason":"forbidden"}'::jsonb);
 reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000091', false);  -- менеджера проекта меняет владелец (guard_project_settings)
 update projects set lead_id = '00000000-0000-0000-0000-000000000094' where id = '9a000000-0000-0000-0000-00000000009a';
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000094', false);
 select t6('PM, который ведёт проект, вправе вернуть на доработку', (select review_decide('9c000000-0000-0000-0000-000000000001', 'changes', repeat('я', 2500))->>'ok') = 'true');
 reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000091', false);  -- менеджера проекта меняет владелец (guard_project_settings)
 update projects set lead_id = null where id = '9a000000-0000-0000-0000-00000000009a';
 select t6('комментарий не длиннее 2000 знаков', (select length(details->>'comment') from project_events where entity_id = '9c000000-0000-0000-0000-000000000001' and action = 'verdict' order by id desc limit 1) = 2000);
 
