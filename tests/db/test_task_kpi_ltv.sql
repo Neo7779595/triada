@@ -90,6 +90,8 @@ select pg_temp.err('insert into kpi_periods (id, agency_id, name, kind, start_da
 select pg_temp.err('insert into kpi_targets (agency_id, period_id, scope_kind, scope_id, metric_key, target) values (''7a000000-0000-0000-0000-00000000000b'', ''7a200000-0000-0000-0000-0000000000b1'', ''member'', ''' || pg_temp.u('02') || ''', ''ltv'', 1)');
 select pg_temp.who(pg_temp.u('02'));
 select pg_temp.t('цель из чужого агентства день не открывает', pg_temp.ltv('02', '2026-03-10') = 6500000, pg_temp.ltv('02', '2026-03-10')::text);
+select pg_temp.who(pg_temp.u('11'));
+select pg_temp.err('delete from kpi_periods where id = ''7a200000-0000-0000-0000-0000000000b1''');
 select pg_temp.who(pg_temp.u('07'));
 select pg_temp.t('клиенту ничего', pg_temp.ltv('02') = -1 and (select count(*) from kpi_targets) = 0);
 select pg_temp.who(pg_temp.u('08'));
