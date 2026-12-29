@@ -48,7 +48,7 @@ begin
     -- чужой проект цели — цели нет: её имя выдало бы и проект. Подпись показателя приходит из кабинета, как у листа плана
     select jsonb_build_object('id', g.id, 'p', x.id, 't', coalesce(n, 'Цель KPI'), 's', coalesce(x.name, u.full_name)) into r from public.kpi_targets g
       left join public.projects x on g.scope_kind = 'project' and x.id = g.scope_id left join public.profiles u on g.scope_kind = 'member' and u.id = g.scope_id
-      where g.id = v and public.can_view('kpi') and (g.scope_kind <> 'project' or x.id is not null);
+      where g.id = v and public.can_view('kpi') and (g.scope_kind <> 'project' or x.id is not null) and (g.scope_kind <> 'member' or u.id is not null);
   elsif k = 'person' then
     select jsonb_build_object('id', u.id, 't', u.full_name, 's', u.role_title) into r from public.profiles u
       where u.id = v and u.role = 'member' and u.archived_at is null and u.agency_id = public.my_agency() and public.can_view('team');
@@ -59,7 +59,7 @@ begin
   elsif k = 'plan' then
     select jsonb_build_object('id', f.id, 't', coalesce(nullif(f.title, ''), 'План'), 's', 'Финансы') into r from public.fin_plans f where f.id = v;
   elsif k = 'event' and coalesce(p->>'x', '') ~ '^[0-9]{14,20}$' then
-    select jsonb_build_object('p', x.id, 'x', p->>'x', 't', coalesce(n, 'Запись истории'), 's', x.name) into r from public.projects x where x.id = pr and public.can_view('projects');
+    select jsonb_build_object('p', x.id, 'x', p->>'x', 't', 'Запись истории', 's', x.name) into r from public.projects x where x.id = pr and public.can_view('projects');
   elsif k = 'tab' then
     md := case x0 when 'stages' then 'Этапы' when 'kanban' then 'Операционка' when 'deadlines' then 'Дедлайны' when 'board' then 'Стратегии' when 'content' then 'Контент-план' when 'smm' then 'IG-отчёт'
       when 'ads' then 'Отчёты' when 'history' then 'История' when 'brief' then 'Бриф' when 'docs' then 'Документы' when 'contacts' then 'Контакты' when 'stats' then 'Статистика' when 'time' then 'Время' end;
@@ -67,7 +67,10 @@ begin
   elsif k = 'page' then
     md := case x0 when 'schedule' then 'calendar' when 'staff' then 'team' when 'lead' then 'leaderboard' when 'dash' then 'content' when 'links' then 'integrations' when 'day' then 'planner' when 'stats' then 'planner'
       when 'planner' then x0 when 'projects' then x0 when 'deadlines' then x0 when 'calc' then x0 when 'overview' then x0 when 'cycles' then x0 when 'finance' then x0 when 'team' then x0 when 'tools' then x0 when 'kb' then x0 when 'kpi' then x0 end;
-    if md is not null and public.can_view(md) then
+    -- права те же, что в кабинете: Планёрка открыта всем своим сотрудникам, «Расписание» закрыто, только если это сказано в правах
+    if md is not null and (case md when 'planner' then coalesce(public.planner_staff(), false)
+        when 'calendar' then public.can_view(md) or coalesce(public.planner_staff(), false) and not exists (select 1 from public.profiles me where me.id = auth.uid() and coalesce(me.permissions, '{}'::jsonb) ? 'calendar')
+        else public.can_view(md) end) then
       r := jsonb_build_object('x', x0, 't', case md when 'planner' then 'Планёрка' when 'projects' then 'Проекты' when 'deadlines' then 'Дедлайны' when 'calendar' then 'Расписание' when 'calc' then 'Калькулятор' when 'overview' then 'Сводка'
         when 'cycles' then 'Циклы' when 'finance' then 'Финансы' when 'team' then 'Команда' when 'tools' then 'Инструменты' when 'kb' then 'База знаний' when 'kpi' then 'KPI' when 'leaderboard' then 'Лидерборд' when 'content' then 'Дашборд' else 'Интеграции' end);
     end if;
