@@ -12652,6 +12652,7 @@ a.ct-row-go:hover{color:var(--accent)}
 
 /* ── боковая колонка: готовые раскладки ── */
 .smb-side{display:flex;flex-direction:column;gap:12px}
+.smb-cap.src{font-size:15px;letter-spacing:0;text-transform:none;color:var(--txt-2);font-weight:550} .smb-cap.src :is(select,.ddx-btn){height:42px;max-width:min(420px,60vw);padding:0 14px;border:0;border-radius:13px;background:rgb(var(--fg-rgb) / calc(.09 * var(--fg-k)));color:var(--txt);font:680 15.5px/1 var(--font)} .smb-who{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;background:var(--accent-dim)} .smb-who b{color:var(--accent);font-size:14.5px} .smb-who span{font-size:13px;color:var(--txt-2)}
 .smb-box{border-radius:14px;border:1px solid var(--line);background:var(--bg-2);padding:13px}
 .smb-box h5{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--txt-3);font-weight:700;margin-bottom:10px}
 .smb-pl{display:flex;flex-direction:column;gap:6px}
@@ -13193,7 +13194,7 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .smm1-hero-top{flex:none}
 .smm1-hero-top .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
 .smm1-hero-top .v{font-size:26px;font-weight:800;font-family:var(--mono);letter-spacing:-1.5px;line-height:1;display:block;margin-top:4px}
-.smm1-hero-top .d{font-size:11.5px;font-weight:600;font-family:var(--mono);margin-top:4px;display:block}
+.smm1-hero-top .v.long{font-size:21px} .smm1-hero-top .d{font-size:11.5px;font-weight:600;font-family:var(--mono);margin-top:4px;display:block}
 .smm1-spark{width:100%;flex:1;min-height:30px;max-height:66px;height:auto;display:block;margin-top:4px;overflow:visible}
 .smm1-grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:auto;gap:10px}
 .smm1-cell{background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -27696,6 +27697,7 @@ function _pjhSmmMine(pid){
   return all.filter(function(r){return r.proj&&String(r.proj.id)===String(pid);}); // desc
 }
 function _pjhSmm(p){
+  var own=typeof pjrTile==='function'?pjrTile(p):null; if(own) return own;
   var mine=_pjhSmmMine(p.id);
   if(!mine.length) return {has:false};
   var cfg=(typeof pjhMetCfg==='function')?pjhMetCfg():{main:'er',cells:['aud','reach','views','content']};
@@ -27733,9 +27735,9 @@ function _smmCell(c){
   var b=bars.map(function(h,i){ return '<i style="height:'+Math.max(8,h)+'%;background:'+(i===n-1?c.c:'var(--bg-3)')+'"></i>'; }).join('');
   /* Метрика без данных в последнем отчёте показывает прочерк и гасится, а не
      подставляет ноль: ноль здесь читался бы как «упало до нуля». */
-  return '<div class="smm1-cell'+(c.has?'':' nodata')+'" title="'+String(c.hint||'').replace(/"/g,'&quot;')+'">'
-    + '<div class="top"><span class="k">'+c.l+'</span>'+(c.d?('<span class="d" style="color:'+c.c+'">'+c.d+'</span>'):'')+'</div>'
-    + '<div class="v">'+c.v+'</div><div class="spark">'+b+'</div></div>';
+  return '<div class="smm1-cell'+(c.has?'':' nodata')+'" title="'+escH(c.hint||'')+'">'
+    + '<div class="top"><span class="k"'+(c.own?' data-own':'')+'>'+escH(c.l)+'</span>'+(c.d?('<span class="d" style="color:'+c.c+'">'+c.d+'</span>'):'')+'</div>'
+    + '<div class="v">'+escH(c.v)+'</div><div class="spark">'+b+'</div></div>';
 }
 /* ══ PJX-SMM-END ══ */
 
@@ -28341,7 +28343,7 @@ function smmCfgOpen(pid){
   if(!ov){ ov=document.createElement('div'); ov.id='ov-smmcfg'; ov.className='ov';
     ov.addEventListener('click',e=>{ if(e.target===ov) smmCfgClose(); }); document.body.appendChild(ov); }
   ov.style.display='flex'; ov.innerHTML=_smbShell(); _smbSync(true);
-  requestAnimationFrame(()=>ov.classList.add('on'));
+  requestAnimationFrame(()=>ov.classList.add('on')); _pjrList(_smbD);
   /* Отчёты мог ни разу не грузить никто: рейтинг SMM — отдельный модуль, и до
      его открытия кеш пуст. Окно рисуем сразу по тому, что есть, а следом
      просим свежее и дорисовываемся по ответу. */
@@ -28361,9 +28363,69 @@ function smmCfgLive(){
 }
 window.smmCfgLive=smmCfgLive;
 
+/* ═══ Отчёт на карточке проекта ═══
+   Вместо SMM на карточке может стоять любой сохранённый отчёт проекта. Какой и какие цифры — записано в самом отчёте
+   (project_tables.state.look.pc: m — главная, c — до четырёх в сетке, at — когда выбрали), поэтому видит вся команда.
+   Цифры готовые: те же, что на карточке отчёта (state.card), здесь ничего не считается. Раскладка SMM не меняется. */
+const PJR={ rows:{}, any:{}, sig:'', at:0, busy:0 };
+const PJR_SEL='id,project_id,title,updated_at,pc:state->look->pc,card:state->card';
+function pjrMay(){ return typeof adsCanLoad==='function'&&adsCanLoad(); }
+const _pjrPc=r=>r&&r.pc&&typeof r.pc==='object'&&typeof r.pc.m==='string'?r.pc:null;
+/* в проекте выбран один: если успели выбрать двое, верим последнему */
+function _pjrPut(pid,L){ const on=L.filter(_pjrPc).sort((a,b)=>String(a.pc.at||'')<String(b.pc.at||'')?1:-1)[0]||null; if(on) PJR.rows[pid]=on; else delete PJR.rows[pid]; }
+async function pjrLoad(force){
+  if(!window.SB||!window.LIVE||PJR.busy) return; const ids=PROJECTS.map(p=>String(p.id)).sort(), sig=(((window.tMe&&window.tMe())||{}).id||'')+'|'+ids.join(); if(!ids.length||(!force&&sig===PJR.sig&&Date.now()-PJR.at<300000)) return;
+  PJR.busy=1; try{ const rc={}, d=await window._sbPageAll(()=>SB.from('project_tables').select(PJR_SEL.replace(',card:state->card','')).in('project_id',ids).order('updated_at',{ascending:false}).order('id'),0,rc); if(rc.error) throw rc.error;
+    const by={}, on=[]; (d||[]).forEach(r=>{ (by[r.project_id]=by[r.project_id]||[]).push(r); }); PJR.any={}; const was=JSON.stringify(PJR.rows); PJR.rows={}; Object.keys(by).forEach(k=>{ PJR.any[k]=by[k].length; _pjrPut(k,by[k]); if(PJR.rows[k]) on.push(PJR.rows[k].id); });
+    if(on.length){ const r=await SB.from('project_tables').select('id,card:state->card').in('id',on); if(r.error) throw r.error; (r.data||[]).forEach(x=>{ const y=Object.values(PJR.rows).find(z=>z.id===x.id); if(y) y.card=x.card; }); }
+    PJR.sig=sig; PJR.at=Date.now(); if((JSON.stringify(PJR.rows)!==was||Object.keys(PJR.any).length)&&(typeof _agCurModule!=='function'||_agCurModule()==='projects')) paintProjList(); smmCfgLive(); _pjrFill();
+  }catch(e){ PJR.sig=sig; PJR.at=Date.now()-240000; if(typeof _utNoTable!=='function'||!_utNoTable(e)) console.warn('pjr',e); }   /* не вышло — карточки остаются с SMM, спросим через минуту */
+  PJR.busy=0;
+}
+/* цифры отчёта ещё не посчитаны или посчитаны старыми правилами — считает сам модуль отчётов */
+async function _pjrFill(){ for(const r of Object.values(PJR.rows)) if(!(r.card&&r.card.v===UT_CV)&&!r.no){ r.no=1; try{ await _utCardLoad(r.id); }catch(e){ console.warn('pjr card',e); } } }
+function pjrCard(id,card){ let hit=0; Object.values(PJR.rows).concat((_smbD&&_smbD.list)||[]).forEach(r=>{ if(r.id===id){ r.card=card; hit=1; } }); if(hit){ if(typeof _agCurModule!=='function'||_agCurModule()==='projects') paintProjList(); smmCfgLive(); } }
+/* цифра отчёта в виде, который понимает плитка: SMM-карточка и эта рисуются одним кодом */
+function _pjrCell(x){
+  if(!x) return {l:'—',name:'—',hint:'',v:'—',has:false,c:'var(--txt)',a:'',d:'',bars:[],own:1};
+  const d=x.d==null||!isFinite(Number(x.d))?null:Math.round(Number(x.d)), g=Number(x.g)||0, c=!d||!g?'var(--txt)':(d>0)===(g>0)?'var(--pos)':'var(--neg)', s=(Array.isArray(x.s)?x.s:[]).slice(0,31).map(y=>y==null?0:Math.max(0,Math.min(100,Number(y)||0)));
+  const n=s.length, P=s.map((y,i)=>(i*220/Math.max(1,n-1)).toFixed(1)+' '+(42-y*.38).toFixed(1)), line=n>1?'M '+P.join(' L '):'';
+  return {l:String(x.h||''),name:String(x.h||''),hint:[x.h,typeof x.w==='string'?x.w:''].filter(Boolean).join(' · '),v:String(x.v||'—'),has:true,c,a:'',d:d==null?'':(d>0?'↑ +':d<0?'↓ −':'→ ')+Math.abs(d)+'%',bars:s,line,area:line?line+' L 220 44 L 0 44 Z':'',own:1};
+}
+/* выбранные цифры; показатель пропал из таблицы — место занимает следующий */
+function _pjrPick(r,pc){ const all=_utCardAll(r), by=k=>all.find(x=>x.k===k), def=_utCardDef(all), m=(pc&&by(pc.m))||def[0]||null, c=[]; ((pc&&Array.isArray(pc.c)?pc.c.map(by):[]).concat(def,all)).forEach(x=>{ if(x&&x!==m&&c.indexOf(x)<0&&c.length<PJH_MET_N) c.push(x); }); return {all,m,c}; }
+function pjrTile(p){ const r=PJR.rows[p.id]; if(!r) return null; const P=_pjrPick(r,r.pc), per=r.card&&r.card.v===UT_CV?_utPer(r.card):'', eb=[r.title,per].filter(Boolean).join(' · '); return {has:true,rid:r.id,eb,main:_pjrCell(P.m),cells:P.m?P.c.map(_pjrCell):[]}; }
+async function pjrGo(pid){ const r=PJR.rows[pid], i=PROJECTS.findIndex(p=>String(p.id)===String(pid)); if(!r||i<0) return; openProject(i); pdTab('ads'); await utOpenSaved(r.id); }
+/* список отчётов проекта — для конструктора */
+async function _pjrList(d){ if(!window.SB||!window.LIVE||!d.pid||!pjrMay()) return; try{ const r=await SB.from('project_tables').select(PJR_SEL).eq('project_id',d.pid).order('updated_at',{ascending:false}).limit(100); if(r.error) throw r.error; if(_smbD!==d) return; d.list=r.data||[]; _pjrPut(d.pid,d.list); PJR.any[d.pid]=d.list.length; if(d.src===undefined) smmCfgSrc((PJR.rows[d.pid]||{}).id||''); }catch(e){ console.warn('pjr list',e); } }
+/* какой отчёт собираем: '' — SMM */
+function smmCfgSrc(id){
+  const d=_smbD; if(!d) return; const r=(d.list||[]).find(x=>x.id===id)||null; d.src=r?r.id:'';
+  if(r){ d.row=r; d.wait=!(r.card&&r.card.v===UT_CV); const P=_pjrPick(r,_pjrPc(r)); d.all=P.all; const k=x=>x?'u'+P.all.indexOf(x):null; d.main=k(P.m); d.cells=[0,1,2,3].map(i=>k(P.c[i])); if(d.wait&&!r.no){ r.no=1; _utCardLoad(r.id).catch(()=>false).then(ok=>{ if(_smbD!==d||d.src!==r.id) return; r.bad=!ok; smmCfgSrc(r.id); }); } }
+  else { const c=pjhMetCfg(); d.row=d.all=null; d.main=c.main; d.cells=c.cells.slice(0,PJH_MET_N); while(d.cells.length<PJH_MET_N) d.cells.push(null); }
+  const ov=document.getElementById('ov-smmcfg'); if(ov){ ov.innerHTML=_smbShell(); _smbSync(false); }
+}
+const _smbBy=k=>{ const d=_smbD; if(!d||!d.row) return PJH_MET_BY[k]; const x=/^u\d+$/.test(k||'')&&d.all[+k.slice(1)]; return x?{k,l:x.h,n:x.h,f:typeof x.w==='string'?x.w:'',own:1}:undefined; };
+const _smbN=()=>{ const d=_smbD; return d&&d.row?Math.max(0,Math.min(PJH_MET_N,d.all.length-1)):PJH_MET_N; };
+/* Записываем в сам отчёт. Состояние читаем свежим и меняем в нём только выбор; у прежнего отчёта выбор снимаем */
+async function pjrSave(pid,id,m,c){
+  const r=await SB.from('project_tables').select('id,state,updated_at').eq('project_id',pid).or('id.eq.'+(id||'00000000-0000-0000-0000-000000000000')+',state->look->pc.not.is.null'); if(r.error) throw r.error; const L=r.data||[], me=L.find(x=>x.id===id); if(id&&!me) throw {code:'gone'};
+  const put=async(x,pc)=>{ const st=Object.assign({},x.state), look=Object.assign({},st.look); if(pc) look.pc=pc; else delete look.pc; if(Object.keys(look).length) st.look=look; else delete st.look; const w=await SB.from('project_tables').update({state:st,updated_at:new Date().toISOString()}).eq('id',x.id).eq('updated_at',x.updated_at).select('id'); if(w.error) throw w.error; if(!(w.data||[]).length) throw {code:'gone'}; };
+  if(me) await put(me,{m,c,at:new Date().toISOString()}); for(const x of L) if(x!==me&&x.state&&x.state.look&&x.state.look.pc) await put(x,null);
+}
+async function _pjrApply(){
+  const d=_smbD; if(!d||d.busy) return; const key=k=>d.all[+k.slice(1)].k, was=PJR.rows[d.pid]; if(d.row&&(d.wait||!d.main)){ toast('Цифры этого отчёта ещё не посчитаны'); return; }
+  d.busy=1; const b=document.querySelector('#ov-smmcfg .pjq-fb .pri'); if(b) b.disabled=true;
+  try{ if(d.row) await pjrSave(d.pid,d.src,key(d.main),d.cells.filter(Boolean).map(key)); else if(was) await pjrSave(d.pid,''); }
+  catch(e){ console.warn('pjr save',e); d.busy=0; if(b) b.disabled=false; toast(e&&e.code==='gone'?'Отчёт изменили или удалили в другом окне. Откройте конструктор заново.':'Не удалось сохранить. Проверьте интернет и попробуйте ещё раз.'); return; }
+  const at=new Date().toISOString(); if(d.row) PJR.rows[d.pid]=Object.assign({},d.row,{pc:{m:key(d.main),c:d.cells.filter(Boolean).map(key),at}}); else { delete PJR.rows[d.pid]; pjhMetSave({main:d.main,cells:d.cells.slice()}); }
+  const p=PROJECTS.find(x=>String(x.id)===String(d.pid)); if(p&&p._uts) utList(p); paintProjList(); toast(d.row?'Отчёт стоит на карточке проекта':'Раскладка карточек обновлена'); smmCfgClose();
+}
+window.pjrGo=pjrGo; window.smmCfgSrc=smmCfgSrc;
+
 /* ─── операции над раскладкой ─── */
 function smmCfgMain(k){
-  const d=_smbD; if(!d||!PJH_MET_BY[k]||d.main===k) return;
+  const d=_smbD; if(!d||!_smbBy(k)||d.main===k) return;
   const был=d.main, i=d.cells.indexOf(k);
   d.main=k;
   /* Метрика не может стоять и основной, и в сетке: освободившееся место
@@ -28372,7 +28434,7 @@ function smmCfgMain(k){
   _smbSync(true);
 }
 function smmCfgCell(k){
-  const d=_smbD; if(!d||!PJH_MET_BY[k]) return;
+  const d=_smbD; if(!d||!_smbBy(k)) return;
   if(d.main===k){ toast('Это основная метрика — замените её другой, а не снимайте'); _smbShake(); return; }
   const i=d.cells.indexOf(k);
   if(i>=0){ d.cells[i]=null; _smbSync(true); return; }
@@ -28382,7 +28444,7 @@ function smmCfgCell(k){
 }
 /* Положить метрику на конкретное место. 0 — основная, 1..4 — сетка. */
 function _smbPut(k,slot){
-  const d=_smbD; if(!d||!PJH_MET_BY[k]) return;
+  const d=_smbD; if(!d||!_smbBy(k)) return;
   if(slot===0){ smmCfgMain(k); return; }
   const at=slot-1, было=d.cells[at];
   if(d.main===k){ d.main=было||null; d.cells[at]=k;
@@ -28403,10 +28465,12 @@ function smmCfgPreset(id){
   d.main=p.main; d.cells=p.cells.slice(); _smbSync(true);
 }
 function smmCfgReset(){ const d=_smbD; if(!d) return;
+  if(d.row){ const P=_pjrPick(d.row,null), k=x=>x?'u'+P.all.indexOf(x):null; d.main=k(P.m); d.cells=[0,1,2,3].map(i=>k(P.c[i])); _smbSync(true); return; }
   d.main=PJH_MET_DEF.main; d.cells=PJH_MET_DEF.cells.slice(); _smbSync(true); }
 function smmCfgApply(){
   const d=_smbD; if(!d) return;
-  if(_smbFill()!==PJH_MET_N){ toast('Выберите ровно четыре метрики для сетки'); _smbShake(); return; }
+  if(_smbFill()!==_smbN()){ toast(d.row?'Заполните все места в сетке':'Выберите ровно четыре метрики для сетки'); _smbShake(); return; }
+  if(d.row||PJR.rows[d.pid]){ _pjrApply(); return; }
   pjhMetSave({main:d.main,cells:d.cells.slice()});
   toast('Раскладка карточек обновлена');
   smmCfgClose();
@@ -28421,17 +28485,18 @@ function _smbShell(){
     return '<button type="button" class="smb-pre" data-pre="'+p.id+'" onclick="smmCfgPreset(\''+p.id+'\')">'
       + '<span class="dot"></span><b>'+esc(p.n)+'</b><i>'+esc(p.d)+'</i></button>'; }).join('');
   let idx=0;
-  const tile=function(k){ const x=PJH_MET_BY[k]; if(!x) return '';
+  const d0=_smbD, U=d0&&d0.row, LS=(d0&&d0.list)||[];
+  const tile=function(k){ const x=_smbBy(k); if(!x) return '';
     return '<div class="smb-tile" data-k="'+k+'" style="--i:'+(idx++)+'">'
       + '<button type="button" class="smb-hit" onclick="smmCfgCell(\''+k+'\')" '
       +   'aria-label="'+_ddA(x.n+' — поставить в сетку или снять')+'"></button>'
       + '<button type="button" class="smb-star" onclick="smmCfgMain(\''+k+'\')" '
       +   'title="Сделать основной — крупная плитка с графиком" '
       +   'aria-label="'+_ddA(x.n+' — сделать основной')+'">'+PJX_STAR+'</button>'
-      + '<span class="smb-tl"><b>'+esc(x.l)+'</b><span>'+esc(x.l===x.n?x.f:x.n)+'</span>'
+      + '<span class="smb-tl"><b'+(x.own?' data-own':'')+'>'+esc(x.l)+'</b><span>'+esc(x.own?'из таблицы отчёта':x.l===x.n?x.f:x.n)+'</span>'
       +   '<span class="tv" data-tv>—</span><span class="tb" data-tb></span></span>'
       + '</div>'; };
-  const rows=PJH_MET_GROUPS.map(function(g){
+  const rows=U?'<div class="smb-row">'+d0.all.map(function(_,i){ return tile('u'+i); }).join('')+'</div>':PJH_MET_GROUPS.map(function(g){
     return '<div class="smb-row">'+g[2].map(tile).join('')+'</div>'; }).join('');
   return '<div class="pjq smmcfg" role="dialog" aria-modal="true" aria-label="Конструктор карточки">'
     + '<div class="pjq-h"><div class="pjq-logo">'+PJX_GEAR+'</div>'
@@ -28441,14 +28506,14 @@ function _smbShell(){
     +   '<button type="button" class="pjq-x" onclick="smmCfgClose()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>'
     + '<div class="pjq-b smmcfg-b">'
     +   '<div class="smb-top">'
-    +     '<div><div class="smb-cap">Так будет выглядеть карточка<span class="ln"></span></div>'
+    +     '<div><div class="smb-cap'+(LS.length?' src':'')+'">'+(LS.length?'<span>Отчёт на карточке</span><select aria-label="Отчёт на карточке" onchange="smmCfgSrc(this.value)"><option value="">SMM, последний отчёт</option>'+LS.map(function(r){ const per=r.card&&r.card.v===UT_CV?_utPer(r.card):''; return '<option value="'+_ddA(r.id)+'"'+(d0.src===r.id?' selected':'')+'>'+esc(r.title+(per?', '+per:''))+'</option>'; }).join('')+'</select>':'Так будет выглядеть карточка')+'<span class="ln"></span></div>'
     +       '<div class="smb-card" data-card></div>'
     +       '<div class="smb-empty" data-nodata></div></div>'
     +     '<div class="smb-side">'
-    +       '<div class="smb-box"><h5>Готовые раскладки</h5><div class="smb-pl">'+pre
+    +       (U?'<div class="smb-box"><h5>Чья это раскладка</h5><div class="smb-who"><b>Проекта</b><span>видит вся команда</span></div></div><p class="smb-note"><span class="d"></span>SMM-карточки остаются как были: их раскладка своя. Цифры берутся из сохранённого отчёта, новых расчётов нет.</p>':'<div class="smb-box"><h5>Готовые раскладки</h5><div class="smb-pl">'+pre
     +         '<button type="button" class="smb-pre" data-pre="own" onclick="smmCfgReset()">'
     +         '<span class="dot"></span><b>Своя</b><i>вы её и собираете</i></button></div></div>'
-    +       '<p class="smb-note"><span class="d"></span>Раскладка общая для всех карточек проектов и хранится в этом браузере. На цифры отчётов она не влияет — только на то, какие из них показаны.</p>'
+    +       '<p class="smb-note"><span class="d"></span>Раскладка общая для всех карточек проектов и хранится в этом браузере. На цифры отчётов она не влияет — только на то, какие из них показаны.</p>')
     +     '</div>'
     +   '</div>'
     +   '<div class="smb-shelf" data-shelf>'
@@ -28467,6 +28532,7 @@ function _smbShell(){
    плитке и число в клетке не могут разойтись. */
 function _smbData(){
   const d=_smbD; if(!d) return null;
+  if(d.row){ if(!d.all.length) return null; const by={}; d.all.forEach(function(x,i){ by['u'+i]=_pjrCell(x); }); return {main:by[d.main]||_pjrCell(null),by:by}; }
   const mine=(typeof _pjhSmmMine==='function')?_pjhSmmMine(d.pid):[];
   if(!mine.length||typeof _pjhSmmBuild!=='function') return null;
   const R=_pjhSmmBuild(mine,{main:d.main,cells:SMB_ALL});
@@ -28484,7 +28550,7 @@ function _smbSlotHTML(slot,R){
   const d=_smbD, esc=_pjqE;
   const k=slot===0?d.main:d.cells[slot-1];
   if(!k) return '<div class="smb-slot free" data-slot="'+slot+'"><span class="smb-free"><span>'+PJX_PLUS+'</span>свободно</span></div>';
-  const x=PJH_MET_BY[k]||{l:k,n:k,f:''};
+  const x=_smbBy(k)||{l:k,n:k,f:''};
   const c=R?(slot===0?R.main:R.by[k]):null;
   const v=c?c.v:'—', col=c?c.c:'var(--txt-3)', dl=c?c.d:'';
   const body=slot===0
@@ -28521,7 +28587,7 @@ function _smbSync(anim){
     if(anim&&!_smbCalm()) card.querySelectorAll('[data-slot]').forEach(function(el){
       const k=el.getAttribute('data-k'); if(k) was[k]=el.getBoundingClientRect(); });
     card.innerHTML=_smbSlotHTML(0,R)+'<div class="smb-grid">'
-      +[1,2,3,4].map(function(i){ return _smbSlotHTML(i,R); }).join('')+'</div>';
+      +[1,2,3,4].slice(0,_smbN()).map(function(i){ return _smbSlotHTML(i,R); }).join('')+'</div>';
     card.querySelectorAll('[data-slot]').forEach(function(el){
       const k=el.getAttribute('data-k'); const a=k&&was[k]; if(!a) return;
       const b=el.getBoundingClientRect();
@@ -28532,7 +28598,7 @@ function _smbSync(anim){
     });
   }
   const nd=ov.querySelector('[data-nodata]');
-  if(nd) nd.textContent=R?'':'У проекта пока нет SMM-отчёта — раскладка сохранится и оживёт с первым отчётом';
+  if(nd) nd.textContent=R?'':d.row?d.row.bad?'Цифры не посчитались. Откройте отчёт и сохраните его':d.wait?'Считаю цифры…':'В этой таблице нет числовых показателей':'У проекта пока нет SMM-отчёта — раскладка сохранится и оживёт с первым отчётом';
 
   /* полка: значения, полосы и состояния */
   ov.querySelectorAll('.smb-tile').forEach(function(el){
@@ -28553,11 +28619,11 @@ function _smbSync(anim){
 
   /* счётчик и кнопка */
   const cn=ov.querySelector('[data-cnt]');
-  if(cn){ const n=_smbFill(), full=n===PJH_MET_N;
+  if(cn){ const n=_smbFill(), N=_smbN(), full=n===N;
     cn.className='smb-cnt'+(full?' ok':'');
-    cn.innerHTML='в сетке <b>'+n+'</b> из '+PJH_MET_N+'<span class="smb-pips">'
-      + [0,1,2,3].map(function(i){ return '<i class="'+(d.cells[i]?'on':'')+'"></i>'; }).join('')+'</span>'; }
-  const ap=ov.querySelector('.pjq-fb .pri'); if(ap) ap.classList.toggle('off',_smbFill()!==PJH_MET_N);
+    cn.innerHTML='в сетке <b>'+n+'</b> из '+N+'<span class="smb-pips">'
+      + [0,1,2,3].slice(0,N).map(function(i){ return '<i class="'+(d.cells[i]?'on':'')+'"></i>'; }).join('')+'</span>'; }
+  const ap=ov.querySelector('.pjq-fb .pri'); if(ap) ap.classList.toggle('off',_smbFill()!==_smbN()||!!d.row&&!d.main);
 }
 
 /* ─── перетаскивание ───
@@ -28565,7 +28631,7 @@ function _smbSync(anim){
    и на тач-экранах не работает вовсе. Порог в пять пикселей отделяет клик от
    переноса — иначе одно движение мыши превращало бы клик в бросок. */
 function _smbGhost(k){
-  const x=PJH_MET_BY[k]||{l:k,n:k}, R=_smbData(), c=R?(R.by[k]||null):null, esc=_pjqE;
+  const x=_smbBy(k)||{l:k,n:k}, R=_smbData(), c=R?(R.by[k]||null):null, esc=_pjqE;
   const g=document.createElement('div'); g.className='smb-ghost';
   g.innerHTML='<b>'+esc(x.l)+'</b>'+(x.l===x.n?'':'<span>'+esc(x.n)+'</span>')
     +'<i>'+esc(c?c.v:'—')+'</i>';
@@ -28888,19 +28954,19 @@ const _projCard=(p)=>{
           </button>
         </div>
         ${_smm.has?`<div class="pjh-smm pjh-smm-wrap pjh-clk">
-          <div class="pjh-smm-top"><span class="pjh-smm-eb">SMM · последний отчёт</span><button type="button" class="pjh-smm-cfg" title="Выбрать метрики карточки: одна основная и четыре в сетке" onclick="event.stopPropagation();smmCfgOpen('${_pidA}')">Конструктор</button></div>
-          <button type="button" class="pjh-smm-go" title="Открыть последний SMM-отчёт — презентацию, из которой взяты эти цифры" onclick="event.stopPropagation();pjhSmmGo('${_pidA}')">
+          <div class="pjh-smm-top"><span class="pjh-smm-eb"${_smm.rid?' data-own':''}>${_smm.rid?escH(_smm.eb):'SMM · последний отчёт'}</span><button type="button" class="pjh-smm-cfg" title="Выбрать метрики карточки: одна основная и четыре в сетке" onclick="event.stopPropagation();smmCfgOpen('${_pidA}')">Конструктор</button></div>
+          <button type="button" class="pjh-smm-go" title="${_smm.rid?'Открыть отчёт, из которого взяты эти цифры':'Открыть последний SMM-отчёт — презентацию, из которой взяты эти цифры'}" onclick="event.stopPropagation();${_smm.rid?'pjrGo':'pjhSmmGo'}('${_pidA}')">
           <div class="pjh-smm-in">
             <div class="smm1-body">
               <div class="smm1-hero">
-                <div class="smm1-hero-top"><span class="k">${_smm.main.name}${_smm.main.name!==_smm.main.l?' · '+_smm.main.l:''}</span><span class="v" style="color:${_smm.main.c}">${_smm.main.v}</span><span class="d" style="color:${_smm.main.c}">${_smm.main.d}</span></div>
+                <div class="smm1-hero-top"><span class="k"${_smm.rid?' data-own':''}>${escH(_smm.main.name)}${_smm.main.name!==_smm.main.l?' · '+escH(_smm.main.l):''}</span><span class="v${_smm.rid&&String(_smm.main.v).length>9?' long':''}" style="color:${_smm.main.c}">${escH(_smm.main.v)}</span><span class="d" style="color:${_smm.main.c}">${_smm.main.d}</span></div>
                 <svg class="smm1-spark" viewBox="0 0 220 44" preserveAspectRatio="none"><defs><linearGradient id="smmg${idx}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${_smm.main.c}" stop-opacity="0.3"/><stop offset="1" stop-color="${_smm.main.c}" stop-opacity="0"/></linearGradient></defs><path d="${_smm.main.area}" fill="url(#smmg${idx})"/><path d="${_smm.main.line}" fill="none" stroke="${_smm.main.c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </div>
               <div class="smm1-grid">${_smm.cells.map(_smmCell).join('')}</div>
             </div>
           </div>
           </button>
-        </div>`:`<div class="pjh-smm pjh-smm-no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 15l3.500-4 3 2.500L19 8"/></svg><div class="pjh-smm-empty"><b>Нет SMM-отчёта по проекту</b><span>Охват, вовлечённость и прирост появятся здесь после первого отчёта</span></div>${agCanEditProject(p)?`<button type="button" class="pjh-smm-add" onclick="event.stopPropagation();openProject(${idx});pdTab('smm')">Открыть IG Отчёт</button>`:''}</div>`}
+        </div>`:`<div class="pjh-smm pjh-smm-no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 15l3.500-4 3 2.500L19 8"/></svg><div class="pjh-smm-empty"><b>Нет SMM-отчёта по проекту</b><span>Охват, вовлечённость и прирост появятся здесь после первого отчёта</span></div>${agCanEditProject(p)?`<button type="button" class="pjh-smm-add" onclick="event.stopPropagation();openProject(${idx});pdTab('smm')">Открыть IG Отчёт</button>`:''}${typeof pjrMay==='function'&&pjrMay()&&PJR.any[p.id]?`<button type="button" class="pjh-smm-add" onclick="event.stopPropagation();smmCfgOpen('${_pidA}')">Поставить другой отчёт</button>`:''}</div>`}
         </div>
         <div class="pjh-prog">
           <div class="pjh-prog-l"><span class="pjh-prog-k">Прогресс проекта</span><span class="pjh-prog-pct" style="color:${ringColor}">${p.pct}%</span><span class="pjh-prog-sub"><b>${pp.done}</b> из <b>${pp.done+pp.active+pp.wait}</b> готово</span></div>
@@ -28990,6 +29056,7 @@ function renderProjects(){
   if(typeof smmLoadLb==='function' && window.SB && typeof _smmLbStale==='function' && _smmLbStale() && !_smmLbLoading){
     try{ var _pr=smmLoadLb(); if(_pr&&_pr.then){ _pr.then(function(){ if(!_smmLbStale() && typeof renderProjects==='function' && (typeof _agCurModule!=='function' || _agCurModule()==='projects')) renderProjects(); }).catch(function(){}); } }catch(_e){}
   }
+  if(typeof pjrLoad==='function') pjrLoad();
   const list = projFiltered();
   const _visPS=(typeof agVisibleProjects==='function')?agVisibleProjects():PROJECTS;    // видимые сотруднику проекты (для сайдбара, фильтров, категорий)
   const cats=[...new Set(_visPS.map(p=>p.cat).filter(c=>c&&c!=='—'))].sort((a,b)=>(a||'').localeCompare(b||'','ru'));
@@ -39830,7 +39897,7 @@ async function utList(p){
   catch(e){ st=_utNoTable(e)?{rows:[],off:1}:{rows:(p._uts&&p._uts.rows)||[],err:1}; }
   const rr=await rp; st.sent=!rr.error?(rr.data||[]):(p._uts&&p._uts.sent)||[]; st.sentErr=!!rr.error;
   if(my!==p._utSq) return;   /* пока ждали, спросили ещё раз — верим последнему ответу */
-  p._uts=st; if(adsP()===p) adsRerender();
+  p._uts=st; if(!st.err&&!st.off&&typeof _pjrPut==='function'){ PJR.any[p.id]=st.rows.length; _pjrPut(p.id,st.rows.map(function(r){ return {id:r.id,project_id:p.id,title:r.title,updated_at:r.updated_at,pc:r.look&&r.look.pc,card:r.card}; })); } if(adsP()===p) adsRerender();
 }
 /* ── Карточки отчётов: имя, значок, главные цифры ──
    Значок и цвет человек выбирает сам; не выбрал — подбираем по названию и колонкам. Своя картинка сжимается до
@@ -39970,6 +40037,7 @@ function _utCardPick(r){ const all=_utCardAll(r), m=r.look&&Array.isArray(r.look
   const l=m.map(function(k){ return all.find(function(x){ return x.k===k; }); }).filter(Boolean).slice(0,UT_CM); return l.length?l:_utCardDef(all); }
 /* Отчёт сохранён до карточек — считаем его цифры сами. Кто может менять проект, тот и запишет их в базу; дату «обновлён» не трогаем. */
 async function _utFill1(row,card){
+  if(typeof pjrCard==='function') pjrCard(row.id,card);
   const p=PROJECTS.find(function(x){ return x.id===row.project_id; }), l=p&&p._uts&&p._uts.rows.find(function(x){ return x.id===row.id; });
   if((row.state||{}).card&&row.state.card.v===UT_CV) return; if(l&&!(l.card&&l.card.v===UT_CV)){ l.card=card; if(adsP()===p) adsRerender(); }   /* пока ждали, отчёт могли сохранить заново: свежую карточку старой не заменяем */
    if(!adsCanLoad()) return;
