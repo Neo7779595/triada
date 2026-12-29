@@ -72138,22 +72138,24 @@ function renderClOverview(){
     : (total&&done===total
         ? `<span class="d" style="width:7px;height:7px;border-radius:50%;background:var(--pos)"></span>Все этапы завершены`
         : `<span class="d" style="width:7px;height:7px;border-radius:50%;background:var(--txt-3)"></span>Нет этапа в работе`);
-  const curStage = active || stages.find(s=>s.status==='wait') || null;
+  /* В работе бывает несколько этапов сразу — карточка у каждого. Никто не в работе — показываем следующий. */
+  const live=stages.filter(s=>s.status==='active'), nextStage=stages.find(s=>s.status==='wait'), curStages=live.length?live:nextStage?[nextStage]:[];
   const _fDl=s=>{ if(!s||!s.due_date) return ''; const d=(typeof _dDate==='function'?_dDate(s.due_date):s.due_date); const t=(s.due_time&&typeof _dTime==='function')?_dTime(s.due_time):''; return t?d+', '+t:d; };
   const _dlSvg=clIc('calendar');
   let curBlock='';
-  if(curStage){
+  if(curStages.length) curBlock=curStages.map(curStage=>{
     const ci=stages.indexOf(curStage), isA=curStage.status==='active';
     const dl=_fDl(curStage);
     const desc=isA?'Сейчас работаем над этим этапом для вас':'Следующий этап в плане работ';
     const dlBadge=dl?`<span class="cl-dl-badge">${_dlSvg}<span class="cl-dl-lab">Дедлайн</span><b>${dl}</b></span>`:'';
     const stBadge=isA?'<span class="badge b-trial"><span class="bd"></span>В работе</span>':'<span class="badge b-mut">Скоро</span>';
-    curBlock=`<div class="cl-cur${isA?' cl-cur-live':''}">
+    return `<div class="cl-cur${isA?' cl-cur-live':''}">
       <div class="ic">${String(ci+1).padStart(2,'0')}</div>
       <div style="flex:1;min-width:0"><div class="t">${_ddH(curStage.name||'—')}</div><div class="d">${desc}</div></div>
       <div class="cl-cur-right">${dlBadge}${stBadge}</div>
     </div>`;
-  } else if(total&&done===total){
+  }).join('');
+  else if(total&&done===total){
     curBlock=`<div class="cl-cur">
       <div class="ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg></div>
       <div style="flex:1"><div class="t">Все этапы завершены</div><div class="d">Спасибо за доверие — проект полностью выполнен</div></div>
