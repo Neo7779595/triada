@@ -68,6 +68,8 @@ begin
     select jsonb_build_object('id', m.id, 't', m.title, 's', 'База знаний') into r from public.kb_materials m where m.id = v;
   elsif k = 'doc' then
     select jsonb_build_object('id', d.id, 'p', d.project_id, 't', d.title, 's', x.name) into r from public.project_documents d left join public.projects x on x.id = d.project_id where d.id = v;
+  elsif k = 'pdf' then
+    select jsonb_build_object('id', d.id, 'p', d.project_id, 't', d.title, 's', x.name) into r from public.project_presentations d left join public.projects x on x.id = d.project_id where d.id = v;
   elsif k in ('project', 'sheet', 'brief', 'board') then
     -- проект из-за финансов виден шире, чем его разделы: план, бриф и доска — только с правом на проекты
     select jsonb_build_object('id', x.id, 'p', x.id, 't', case k when 'project' then x.name when 'sheet' then coalesce(n, 'Контент-план') when 'brief' then 'Бриф' else 'Доска' end,

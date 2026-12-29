@@ -44,6 +44,7 @@ export function messagePlace(pl) {
     case "sheet": return p ? { text: "Открыть контент-план", to: put({ p, t: "content", sh: key(pl.sh) }) } : null;
     case "brief": return p ? { text: "Открыть бриф", to: { p, t: "brief" } } : null;
     case "board": return p ? { text: "Открыть доску", to: { p, t: "board" } } : null;
+    case "pdf": return p ? { text: "Открыть проект", to: { p } } : null;
     case "doc": return p ? { text: "Открыть документы", to: { p, t: "docs" } } : null;
     case "booking": return i ? { text: "Открыть в расписании", to: { section: "schedule", b: i } } : null;
     case "tool": return i ? { text: "Открыть инструменты", to: { section: "tools", x: i } } : null;
