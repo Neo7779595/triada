@@ -60,19 +60,19 @@ const setup = () => {
   const lb = await page.evaluate(() => {
     /* сортировка живёт в модульной переменной — переключаем штатной кнопкой */
     setOpsPeriod('30d'); setOpsSort('throughput');
-    const h = renderOpsLb();
+    const h = ldOpsHTML();
     const host = document.createElement('div'); host.id = 'lbt'; document.body.appendChild(host); host.innerHTML = h;
-    const cell = host.querySelector('.lb-oprow:not(.lb-ophead) .lb-opc');
+    const cell = host.querySelector('.ld-i .ops');
     return { cellTxt: cell ? cell.textContent.replace(/\s+/g, ' ').trim() : null,
-      st: (host.querySelector('.lb-opsplit i.st') || {}).textContent,
-      tk: (host.querySelector('.lb-opsplit i.tk') || {}).textContent,
-      metricTxt: (host.querySelector('.lb-opmetric b') || {}).textContent,
-      metricSplit: (host.querySelector('.lb-opdisp') || {}).textContent };
+      st: (host.querySelector('.ld-i .ops i.st') || {}).textContent,
+      tk: (host.querySelector('.ld-i .ops i.tkc') || {}).textContent,
+      metricTxt: (host.querySelector('.ld-i .vl') || {}).textContent,
+      metricSplit: (host.querySelector('.ld-w .ops') || {}).textContent };
   });
-  ok('в колонке «Выработка» стоит расшифровка', /эт 2/.test(lb.cellTxt || '') && /зад 3/.test(lb.cellTxt || ''), lb);
-  ok('этапы помечены своим цветом', lb.st === 'эт 2', lb.st);
-  ok('задачи — своим', lb.tk === 'зад 3', lb.tk);
-  ok('при сортировке по выработке разбор виден и в метрике', /эт 2 · зад 3/.test(lb.metricSplit || ''), lb);
+  ok('в колонке «Выработка» стоит расшифровка', /2 этапа/.test(lb.cellTxt || '') && /3 задачи/.test(lb.cellTxt || '') && lb.metricTxt === '5', lb);
+  ok('этапы помечены своим цветом', lb.st === '2 этапа', lb.st);
+  ok('задачи — своим', lb.tk === '3 задачи', lb.tk);
+  ok('при сортировке по выработке разбор виден и в метрике', /2 этапа\s+3 задачи/.test(lb.metricSplit || ''), lb);
 
   console.log('\n[B] карточка сотрудника: типы и сложность');
   const tm = await page.evaluate(() => {
