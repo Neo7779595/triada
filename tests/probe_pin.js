@@ -54,7 +54,8 @@ const names = () => [...document.querySelectorAll('#content-ag .pjh .pjh-name-t'
   }));
   console.log('    ' + JSON.stringify(chips));
   ok('оранжевой плашки «почему» нет', chips.why === 0, chips);
-  ok('в шапке только название, булавка и шестерёнка', chips.headKids.every(k => k.join(',') === 'pjh-name,pjh-pin,pjh-set'), chips.headKids);
+  /* Решение владельца от 29.12.2026: рядом с булавкой стоит ещё «Написать сотруднику». */
+  ok('в шапке только название, «Написать», булавка и шестерёнка', chips.headKids.every(k => k.join(',') === 'pjh-name,dm-b,pjh-pin,pjh-set'), chips.headKids);
 
   console.log('\n[C] закрепление');
   const pinBtns = await page.evaluate(() => document.querySelectorAll('#content-ag .pjh-pin').length);

@@ -19,6 +19,7 @@ import { appBtn, staffPlace } from "../_shared/open.mjs";
 import { buildText, esc, tgCall, reviewKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, taskDetails, fallbackOf } from "./cards.ts";
 import { kindOn, quietNow, tkHour } from "../_shared/notify.mjs";
 import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
+import { COLS, deliver } from "../_shared/dm.mjs";
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
 const SB_URL         = Deno.env.get("SUPABASE_URL")!;
@@ -195,6 +196,15 @@ async function fallbackTargets(projectId: string, exceptId: string) {
   } catch (_) { return []; }
 }
 
+/* внешний мир для сообщений коллег (_shared/dm.mjs). В журнал — без текста переписки */
+const DM = {
+  claim: async (id: string) => { const { data } = await sb.from("staff_messages").update({ tg_state: "sending" }).eq("id", id).eq("tg_state", "new").select(COLS); return (data && data[0]) || null; },
+  person: async (id: string) => { const { data, error } = await sb.from("profiles").select("id,full_name,agency_id,role,is_director,tg_user_id,tg_settings,archived_at").eq("id", id).maybeSingle(); if (error) throw new Error(error.message); return data; },
+  set: async (id: string, f: any) => { const { error } = await sb.from("staff_messages").update(f).eq("id", id); if (error) console.error("[dm] set", error.message); },
+  tg: async (method: string, body: unknown) => { const r = await fetch("https://api.telegram.org/bot" + TG_BOT_TOKEN + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(12_000) }); return await r.json(); },
+  log: async (m: any, state: string, err: string | null, to: any) => { try { await sb.from("telegram_outbox").insert({ project_id: null, agency_id: m.agency_id, chat_id: null, event_type: "staff:message", payload: { message_id: m.id }, status: state === "sent" ? "sent" : state === "failed" || err ? "failed" : "skipped", attempts: state === "sent" || err ? 1 : 0, last_error: err || (state === "no_tg" ? "no tg_user_id" : state === "off" ? "event off" : null), sent_at: state === "sent" ? new Date().toISOString() : null }); } catch (_) { /* журнал не повод терять сообщение */ } },
+};
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const J = (b: any, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -219,6 +229,16 @@ serve(async (req) => {
     } catch (_) { caller = null; }
   }
   if (!caller) return J({ ok: false, error: denyText("unauthorized") }, 401);
+
+  /* Сообщение коллеги: текст, карточку и адресата берём только из базы по номеру; звать может автор или служба */
+  if (event_type === "message") {
+    const id = String(data.id || ""); if (!/^[0-9a-f-]{36}$/i.test(id)) return J({ ok: false, error: "нет номера сообщения" }, 400);
+    if (caller.kind !== "service") {
+      const { data: own } = await sb.from("staff_messages").select("id").eq("id", id).eq("from_id", caller.id).maybeSingle();
+      if (!own || caller.archived_at || caller.role === "client") return J({ ok: false, error: denyText("forbidden") }, 403);
+    }
+    return J(await deliver(id, DM));
+  }
 
   // ★ Читаем archived_at — если сотрудник уволен, ничего не отправляем.
   const { data: prof } = await sb.from("profiles")

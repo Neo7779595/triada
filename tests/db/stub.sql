@@ -407,6 +407,7 @@ create policy fin_owners_write on public.fin_owners for all
   with check ((agency_id = (select my_agency())) and can_see_owners() and (select can_edit('finance')));
 -- фото сотрудника — как в боевой базе (сверено 2026-12-16)
 alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists role_title text, add column if not exists color text;
 -- баннеры — как в боевой базе (сверено 2026-12-16): инструменты агентства и баннер Telegram агентства
 create table if not exists public.tools (id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id), name text, banner text);
 alter table public.agencies add column if not exists tg_banner_url text;
