@@ -10656,6 +10656,7 @@ body.ag-cl .tgf-col{background:rgb(134 160 222 / .094)}
 .np-tm.on .np-tm-ck{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .np-tm-ck svg{width:12px;height:12px}
 .np-team-empty{font-size:13.5px;color:var(--txt-3);padding:6px 2px}
+.pj-leads-note{margin:8px 0 0;font:15px/1.45 var(--font);color:var(--txt-3)}
 .np-pick-q{width:100%;background:var(--bg-2);border:1px solid var(--line);border-radius:9px;color:var(--txt);padding:9px 12px;font:inherit;outline:none;margin-bottom:10px}
 .np-pick-q:focus{border-color:var(--accent-line)}
 .np-pick-depts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
@@ -25827,8 +25828,9 @@ function projSettings(i){
   window.NP_TEAM=new Set((((p&&p._team)||[]).map(t=>t._id)));
   // Инициализируем список ответственных: сохраняем порядок массива p.leads (первый = главный).
   var _pLeads=Array.isArray(p&&p.leads)?p.leads.slice():[];
-  if(!_pLeads.length && p&&p.lead_id) _pLeads=[p.lead_id];
-  window.NP_LEADS=_pLeads.slice();
+  /* главный — первым. Кто главный, помним отдельно от порядка: человек, которого добавил директор, сам главным не становится */
+  if(p&&p.lead_id) _pLeads=[p.lead_id].concat(_pLeads.filter(function(x){ return String(x)!==String(p.lead_id); }));
+  window.NP_LEADS=_pLeads.slice(); window.PJ_MAIN=String((p&&p.lead_id)||'');
   if(typeof pjRenderLeads==='function') pjRenderLeads();
   if(typeof npRenderTeam==='function') npRenderTeam();
   svcReset((p._svcs&&p._svcs.length)?p._svcs:[{service:p.svc||'',tariff:p.tariff||'',mrr:p.mrr||0,cost:p.cost||0}]);
@@ -25875,7 +25877,7 @@ async function pjSaveSettings(i){
   const status=pjStatusVal();
   const prim=svcPrimary(svcsArr); const tot=svcTotals(svcsArr);
   const _hiddenCl=pjClHidden();
-  var _leadsArr=Array.isArray(window.NP_LEADS)?window.NP_LEADS.slice():[]; const patch={ name:_v('pj-name')||p.name, logo_url:_v('pj-logo'), category:_v('pj-cat')||'—', service:(prim.service||p.svc||'—'), tariff:(prim.tariff||null), mrr:tot.mrr, lead_id:(_leadsArr[0]||null), leads:_leadsArr, status, cl_hidden:_hiddenCl, note:_v('pj-note') };
+  var _leadsArr=Array.isArray(window.NP_LEADS)?window.NP_LEADS.slice():[]; const patch={ name:_v('pj-name')||p.name, logo_url:_v('pj-logo'), category:_v('pj-cat')||'—', service:(prim.service||p.svc||'—'), tariff:(prim.tariff||null), mrr:tot.mrr, lead_id:(pjLeadsMay()==='all'?(pjLeadMain()||null):(p.lead_id||null)), leads:(pjLeadsMay()==='no'?(Array.isArray(p.leads)?p.leads:[]):_leadsArr), status, cl_hidden:_hiddenCl, note:_v('pj-note') };
   /* Себестоимость проекта в этой форме не редактируется: колонки расхода в
      редакторе услуг нет (svcEditorHTML(false)), поэтому сумма по услугам здесь
      всегда ноль. Раньше этот ноль всё равно уходил в projects.cost поверх
@@ -25903,17 +25905,18 @@ async function pjSaveSettings(i){
         return;
       }
     }catch(_e){ /* если хелперы не готовы — просто пропускаем, БД защитит */ }
-    window._reactData={ id:p.id, patch, selTeam, ctTerm, oldContract:(p._contract||null), svcs:svcsArr };
+    window._reactData={ id:p.id, patch:pjPatchFor(p,patch), selTeam, ctTerm, oldContract:(p._contract||null), svcs:svcsArr };
     pd2Open(`<div class="modal"><div class="modal-h"><h3>Вернуть проект в работу</h3><p>${_ddH(p.name)} · новый период</p></div>`
       +`<div class="modal-b"><div style="font-size:14px;color:var(--txt-2);line-height:1.55">Проект возвращается в работу как <b>новый период</b>. Этапы начнутся заново: первый в работе, остальные в очереди. Готовые задачи уйдут в «Прошлые периоды», незавершённые останутся на доске. Срок договора возьмётся из формы настроек.</div></div>`
       +`<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="pjDoReactivate()">Вернуть и начать новый период</button></div></div>`);
     return;
   }
   if(window.LIVE){
+    const send=pjPatchFor(p,patch);   /* до услуг: ниже p._svcs станет новым */
     if(selTeam){ try{ await SB.from('project_members').delete().eq('project_id',p.id); if(selTeam.length){ const {error}=await SB.from('project_members').insert(selTeam.map(mid=>({project_id:p.id,member_id:mid}))); if(error)throw error; } }catch(e){ console.error('team save',e); toast('Команда не сохранилась'); } }
     if(ctTerm.start && ctTerm.end){ try{ const {error}=await SB.from('project_contracts').upsert({project_id:p.id, start_date:ctTerm.start, end_date:ctTerm.end, updated_at:new Date().toISOString()}, {onConflict:'project_id'}); if(error)throw error; }catch(e){ console.error('contract save',e); toast('Срок договора не сохранился'); } }
     try{ await SB.from('project_services').delete().eq('project_id',p.id); if(svcsArr.length){ const rows=svcsArr.map((s,k)=>({project_id:p.id,service:s.service||'Услуга',tariff:s.tariff,mrr:s.mrr,cost:s.cost,status:s.status||'active',sort:k,start_date:s.start_date||null,end_date:s.end_date||null})); const {error}=await SB.from('project_services').insert(rows); if(error)throw error; } p._svcs=svcsArr; }catch(e){ console.error('services save',e); toast('Услуги не сохранились'); }
-    if(window.tProjectUpdate) return window.tProjectUpdate(p.id,patch);
+    if(window.tProjectUpdate) return window.tProjectUpdate(p.id,send);
     return;
   }
   if(selTeam){ p._team=selTeam.map(id=>{ const m=(typeof TEAM!=='undefined'?TEAM:[]).find(x=>x._id===id); return m?{name:m.name,color:m.color,avatar:m.avatar,_id:id}:null; }).filter(Boolean); }
@@ -25929,7 +25932,7 @@ function pjDoReactivate(){
     const _projName = (d.patch && d.patch.name) || (function(){ const pp=(PROJECTS||[]).find(x=>x.id===d.id); return pp?pp.name:'проект'; })();
     try{
       if(d.selTeam){ await SB.from('project_members').delete().eq('project_id',d.id); if(d.selTeam.length){ const {error}=await SB.from('project_members').insert(d.selTeam.map(mid=>({project_id:d.id,member_id:mid}))); if(error) console.error('react team',error); } }
-      await SB.from('projects').update({name:d.patch.name, logo_url:d.patch.logo_url, category:d.patch.category, service:d.patch.service, tariff:d.patch.tariff, mrr:d.patch.mrr, cost:d.patch.cost, lead_id:d.patch.lead_id}).eq('id',d.id);
+      const {error:re}=await SB.from('projects').update({name:d.patch.name, logo_url:d.patch.logo_url, category:d.patch.category, service:d.patch.service, tariff:d.patch.tariff, mrr:d.patch.mrr, cost:d.patch.cost, lead_id:d.patch.lead_id, leads:d.patch.leads}).eq('id',d.id); if(re){ console.error('react fields',re); toast(pjErr(re)); }
       if(Array.isArray(d.svcs)){ try{ await SB.from('project_services').delete().eq('project_id',d.id); if(d.svcs.length){ const {error:se}=await SB.from('project_services').insert(d.svcs.map((s,k)=>({project_id:d.id,service:s.service||'Услуга',tariff:s.tariff,mrr:s.mrr,cost:s.cost,status:s.status||'active',sort:k}))); if(se)console.error('react services',se); } }catch(_e){ console.error(_e); } }
     }catch(e){ console.error('reactivate fields',e); }
     const ns=d.ctTerm.start || (d.oldContract&&d.oldContract.start) || (typeof npToday==='function'?npToday():null);
@@ -26834,26 +26837,33 @@ function npSelectedStages(){ return (window.NP_STAGES||[]).map(s=>(s.name||'').t
 window.npReseedLast=async()=>{ const p=window._npPendingSeed; if(!p){toast('Нет ожидающего засева');return;} const ok=await window.tStageSeed(p.id,p.names); if(ok){ window._npPendingSeed=null; } };
 
 /* ——— project team picker (Фаза 2.2 · вариант C: окно выбора) ——— */
+/* Кто меняет менеджеров проекта (решение владельца 29.12.2026): владелец — всех, директор — всех, кроме главного (от главного зависит,
+   кто видит LTV), остальные только смотрят. Окончательно решает база: guard_project_settings и guard_project_leads. */
+function pjLeadsMay(){ const me=(typeof tMe==='function'&&tMe())||{}; return me.role!=='member'?'all':me.is_director?'add':'no'; }
+function pjLeadMain(){ return window.PJ_MAIN||''; }
+/* Что уходит в базу. Не владельцу она не даст тронуть название, категорию, услугу, тариф, статус и главного и откажет во всём сохранении,
+   поэтому шлём только то, что человек правда поменял; менеджеров — только тот, кому можно их менять */
+function pjPatchFor(p,full){ const may=pjLeadsMay(), o=Object.assign({},full); if(may==='all') return o; delete o.lead_id; if(may==='no') delete o.leads; const s0=(p._svcs&&p._svcs.length)?svcPrimary(p._svcs):{ service:p.svc, tariff:p.tariff }, touch=!!(window.PJ_TOUCH&&window.PJ_TOUCH.svc), same=(a,b)=>String(a||'').replace(/^—$/,'')===String(b||'').replace(/^—$/,''); if(same(o.name,p.name)) delete o.name; if(same(o.category,p.cat)) delete o.category; if(!touch||same(full.service,s0.service)) delete o.service; if(!touch||same(full.tariff,s0.tariff)) delete o.tariff; if(o.status===window.PJ_ST0) delete o.status; return o; }
 function pjRenderLeads(){
   var box=document.getElementById('pj-leads'); if(!box) return;
   var team=(typeof TEAM!=='undefined'?TEAM:[]);
-  var sel=window.NP_LEADS||[];
+  var sel=window.NP_LEADS||[], may=pjLeadsMay(), main0=pjLeadMain();
   var chips=sel.map(function(id,i){
     var m=team.find(function(x){return String(x._id)===String(id);}); if(!m) return '';
     var c=m.color||'#37E6C8';
-    var main=i===0?'<span class="np-chip-main" title="Главный ответственный">★</span>':'';
-    return '<span class="np-chip" data-lid="'+_attr(m._id)+'"'+(i===0?' data-main="1"':'')+'>'
+    var isMain=!!main0&&String(id)===main0, main=isMain?'<span class="np-chip-main" title="Главный ответственный">★</span>':'';
+    return '<span class="np-chip" data-lid="'+_attr(m._id)+'"'+(isMain?' data-main="1"':'')+'>'
       +main
       +'<span class="np-chip-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):_ddH((m.name||'?').trim().charAt(0).toUpperCase()))+'</span>'
       +_ddH(m.name||'—')
-      +(i>0?'<button type="button" class="np-chip-star" title="Сделать главным" onclick="pjLeadMakePrimary(\''+m._id+'\')">☆</button>':'')
-      +'<button type="button" class="np-chip-x" onclick="pjLeadRemove(\''+m._id+'\')">×</button></span>';
+      +(may==='all'&&!isMain?'<button type="button" class="np-chip-star" title="Сделать главным" onclick="pjLeadMakePrimary(\''+m._id+'\')">☆</button>':'')
+      +(may==='all'||may==='add'&&!isMain?'<button type="button" class="np-chip-x" onclick="pjLeadRemove(\''+m._id+'\')">×</button>':'')+'</span>';
   }).join('');
-  box.innerHTML='<button type="button" class="np-team-btn" onclick="pjLeadsPickerOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><path d="M16 6.5a3 3 0 010 5.5M21 19a6 6 0 00-4-5.6"/></svg>'+(sel.length?('Ответственные: '+sel.length+' — изменить'):'Выбрать ответственных')+'</button>'+(chips?('<div class="np-chips">'+chips+'</div>'):'');
+  box.innerHTML=(may==='no'?'<p class="pj-leads-note">Менеджеров добавляет владелец или директор.</p>':'<button type="button" class="np-team-btn" onclick="pjLeadsPickerOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><path d="M16 6.5a3 3 0 010 5.5M21 19a6 6 0 00-4-5.6"/></svg>'+(sel.length?('Ответственные: '+sel.length+' — изменить'):'Выбрать ответственных')+'</button>'+(may==='add'?'<p class="pj-leads-note">Главного менеджера меняет владелец.</p>':''))+(chips?('<div class="np-chips">'+chips+'</div>'):'');
   if(typeof npwLeadsRendered==='function') npwLeadsRendered();
 }
-function pjLeadRemove(id){ var arr=window.NP_LEADS||[]; window.NP_LEADS=arr.filter(function(x){return String(x)!==String(id);}); pjRenderLeads(); }
-function pjLeadMakePrimary(id){ var arr=(window.NP_LEADS||[]).slice(); var idx=arr.findIndex(function(x){return String(x)===String(id);}); if(idx<0)return; arr.splice(idx,1); arr.unshift(id); window.NP_LEADS=arr; pjRenderLeads(); }
+function pjLeadRemove(id){ if(pjLeadsMay()==='no'||(pjLeadsMay()==='add'&&String(id)===pjLeadMain())) return; var arr=window.NP_LEADS||[]; window.NP_LEADS=arr.filter(function(x){return String(x)!==String(id);}); if(String(id)===pjLeadMain()) window.PJ_MAIN=String(window.NP_LEADS[0]||''); pjRenderLeads(); }
+function pjLeadMakePrimary(id){ var arr=(window.NP_LEADS||[]).slice(); var idx=arr.findIndex(function(x){return String(x)===String(id);}); if(idx<0)return; arr.splice(idx,1); arr.unshift(id); window.NP_LEADS=arr; window.PJ_MAIN=String(id); pjRenderLeads(); }
 function pjLeadsPickerOpen(){
   var ov=document.getElementById('ov-npteam'); if(!ov) return;
   var team=(typeof TEAM!=='undefined'?TEAM:[]);
@@ -26892,7 +26902,9 @@ function pjLeadsPickerDone(){
   var picked=Array.from(window._pjLeadsWork||[]);
   var old=(window.NP_LEADS||[]).filter(function(id){return picked.indexOf(id)>=0;});
   var added=picked.filter(function(id){return old.indexOf(id)<0;});
-  window.NP_LEADS=old.concat(added);
+  const none=!(window.NP_LEADS||[]).length; window.NP_LEADS=old.concat(added);
+  /* директор главного не снимает: он остаётся первым */ { const m=pjLeadMain(); if(pjLeadsMay()==='add'&&m) window.NP_LEADS=[m].concat(window.NP_LEADS.filter(function(x){ return String(x)!==m; }));
+    /* владелец снял главного или выбирает первых менеджеров — главный тот, кто стоит первым */ else if(pjLeadsMay()==='all'&&(m?!window.NP_LEADS.some(function(x){ return String(x)===m; }):none)) window.PJ_MAIN=String(window.NP_LEADS[0]||''); }
   pjLeadsPickerClose(); pjRenderLeads();
 }
 function npTeamReset(){ window.NP_TEAM=new Set(); npRenderTeam(); }
@@ -80166,7 +80178,7 @@ window.tLoadProjectWork = async (projectId) => {
 window.tProjectComplete = async (pid) => { try {
   const {error}=await SB.from('projects').update({status:'done'}).eq('id',pid); if(error)throw error;
   if(typeof cmClose==='function')cmClose(); toast('Проект завершён'); await window.tLoadAll(ME.role);
-} catch(e){ toast('Ошибка: '+(e.message||e)); } };
+} catch(e){ toast(pjErr(e)); } };
 /* Задача прошлого периода: закрыта до последнего продления. Она остаётся в базе — на ней держатся KPI, рейтинг и часы, —
    но на доске и в счётчиках нового периода её нет: её место в «Прошлых периодах». */
 function taskPastCycle(t, lastArch){ return !!(t&&lastArch&&t.status==='done'&&t.completed_at&&Date.parse(t.completed_at)<=Date.parse(lastArch)); }
@@ -80224,7 +80236,7 @@ window.tProjectRenew = async (pid, ns, ne, _projName) => { try {
     _agShowReactivateLimitModal(_projName||'проект', used, info);
     return;
   }
-  toast('Ошибка продления: '+msg);
+  toast(/project (settings|leads) can be changed/.test(msg)?pjErr(msg):'Ошибка продления: '+msg);
 } };
 /* Сколько отработали по проекту именно сегодня. Журнал времени пишется
    отдельными записями, из задач этого не вычислить — поэтому отдельный
@@ -80806,8 +80818,9 @@ window.tUpdateMyAvatar = async (file) => {
     toast('Аватар обновлён');
   } catch(e){ toast('Ошибка загрузки: ' + (e.message||e)); }
 };
+window.pjErr=e=>{ const m=String((e&&e.message)||e); return /project settings can be changed/.test(m)?'Название, услугу, тариф, статус и главного менеджера меняет владелец агентства':/project leads can be changed/.test(m)?'Менеджеров проекта добавляет владелец или директор':'Ошибка: '+m; };
 window.tProjectUpdate = async (id,patch) => { try { const {error}=await SB.from('projects').update(patch).eq('id',id); if(error)throw error;
-  if(typeof pd2Close==='function')pd2Close(); toast('Проект обновлён'); await window.tLoadAll(ME.role); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast('Ошибка: '+(e.message||e)); } };
+  if(typeof pd2Close==='function')pd2Close(); toast('Проект обновлён'); await window.tLoadAll(ME.role); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast(pjErr(e)); } };
 window.tProjectDelete = async (id) => { try { try{ await SB.from('content_shares').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_approvals').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_plans').delete().eq('project_id',id); }catch(_e){} const {error}=await SB.from('projects').delete().eq('id',id); if(error)throw error;
   if(typeof pd2Close==='function')pd2Close(); if(typeof closeProject==='function')closeProject(); toast('Проект удалён'); await window.tLoadAll(ME.role); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast('Ошибка: '+(e.message||e)); } };
 /* ═══════════ Календарь-брони (Фаза 2) ═══════════ */
@@ -86289,7 +86302,7 @@ window.tProvisionClient = async (c) => {
     if(!np){ await new Promise(r=>setTimeout(r,700)); await window.tLoadAll(_me.role); np=_npFind(); }
     // тариф/ответственный edge-функция может не сохранять — дожимаем прямым апдейтом (сбой не глушим)
     if (np && np.id && c.project && (c.project.tariff!==undefined || c.project.lead_id!==undefined || c.project.mrr!==undefined)){
-      const patch={}; if(c.project.tariff) patch.tariff=c.project.tariff; if(c.project.lead_id) patch.lead_id=c.project.lead_id; if(c.project.mrr!==undefined && c.project.mrr!==null) patch.mrr=c.project.mrr; if(c.project.cost!==undefined && c.project.cost!==null) patch.cost=c.project.cost;
+      const patch={}, _may=pjLeadsMay(); if(_may==='all'){ if(c.project.tariff) patch.tariff=c.project.tariff; if(c.project.lead_id) patch.lead_id=c.project.lead_id; } else { if(_may==='add'&&c.project.lead_id) patch.leads=[c.project.lead_id]; if(c.project.tariff||c.project.lead_id) toast('Тариф и главного менеджера поставит владелец'); } if(c.project.mrr!==undefined && c.project.mrr!==null) patch.mrr=c.project.mrr; if(c.project.cost!==undefined && c.project.cost!==null) patch.cost=c.project.cost;
       if(Object.keys(patch).length){ try{ const {error}=await SB.from('projects').update(patch).eq('id',np.id); if(error)throw error; await window.tLoadAll(_me.role); }catch(_e){ toast('Проект создан, но тариф/ответственный не сохранились'); } }
     }
     // засев этапов (путь A): кастомный набор имеет приоритет над дефолтами edge-функции

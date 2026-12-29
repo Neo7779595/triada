@@ -403,7 +403,7 @@ const mkProj = () => {
     window.__db.ops = []; window.__upd = null;
     document.getElementById('pj-name').value = 'APOLO BAR';
     document.getElementById('pj-note').value = 'новая заметка';
-    window.NP_LEADS = ['m3', 'm1']; pjRenderLeads();
+    window.NP_LEADS = ['m1', 'm3']; pjRenderLeads(); pjLeadMakePrimary('m3');
     window.NP_TEAM = new Set(['m2', 'm3']); npRenderTeam();
     svcReset([{ service: 'SMM', tariff: 'Gold', mrr: 12000000, cost: 3000000 },
               { service: 'PROD', tariff: 'Silver', mrr: 4500000, cost: 1000000 }]);
