@@ -90,12 +90,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('«Инструменты»: строка не выше 80 px, копировать, править и удалить — на месте', await p.evaluate(() => { const t = document.querySelector('.tool-card'); return t.getBoundingClientRect().height <= 80 && [...t.querySelectorAll('.tc-act')].filter(x => x.getClientRects().length).length === 3; }));
   await go('kb');
   ok('«База знаний»: название материала видно целиком', await p.evaluate(() => [...document.querySelectorAll('.kb-mi .mt')].length === 2 && [...document.querySelectorAll('.kb-mi .mt')].every(e => e.scrollWidth <= e.clientWidth + 1)));
-  await go('content');
+  const ax0 = await p.evaluate(() => { const v = AX.view; AX.view = 'posts'; return v; }); await go('content');   // экран публикаций теперь открывается из раздела SMM
   ok('«Контент»: публикация — строка не выше 230 px, числа по два в ряд', await p.evaluate(() => { const a = document.querySelector('.cfx-cardu').getBoundingClientRect(), k = [...document.querySelectorAll('.cfx-kpi')].map(x => Math.round(x.getBoundingClientRect().top)); return a.height > 0 && a.height <= 230 && k[0] === k[1]; }), await p.evaluate(() => document.querySelector('.cfx-cardu').getBoundingClientRect().height));
 
   console.log('[5] ширина 360 и компьютер');
   await p.setViewportSize({ width: 360, height: 740 }); const nb = {};
   for (const m of ['overview', 'finance', 'team', 'leaderboard', 'content', 'tools']) { await go(m); const x = await cut(); if (x.length) nb[m] = x; }
+  await p.evaluate(v => { AX.view = v; }, ax0); await go('content'); { const x = await cut(); if (x.length) nb.panel = x; }   // и сама новая панель
   ok('360 px: разделы не обрезаны', !Object.keys(nb).length, nb);
   await go('overview'); await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(700);
   ok('на компьютере таблица остаётся таблицей с шапкой', await p.evaluate(() => { const t = document.querySelector('.ov-grid'); return getComputedStyle(t).display === 'table' && getComputedStyle(t.tBodies[0].rows[0]).display === 'table-row' && t.tHead.getBoundingClientRect().height > 20; }));
