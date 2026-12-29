@@ -20,7 +20,8 @@ set local lock_timeout = '3s';
 set local statement_timeout = '60s';
 
 do $$ begin
-  if not exists (select 1 from pg_trigger where tgrelid = 'public.projects'::regclass and tgname = 'trg_guard_project_settings' and tgenabled <> 'D') then
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.projects'::regclass and tgname = 'trg_guard_project_settings' and tgenabled in ('O', 'A'))
+     or not exists (select 1 from pg_proc where proname = 'guard_project_settings' and pronamespace = 'public'::regnamespace and prosrc ~ 'new\.lead_id') then
     raise exception 'нет охраны trg_guard_project_settings: без неё сотрудник назначит главным менеджером себя';
   end if;
 end $$;
@@ -42,7 +43,8 @@ language sql stable security definer set search_path to 'public' as $$
   ), day as (
     select case when me.every then least(coalesce(p_to, me.today), me.today)
       when p_to < me.today and exists (select 1 from public.kpi_targets g join public.kpi_periods k on k.id = g.period_id
-        where g.metric_key = 'ltv' and g.scope_kind = 'member' and g.scope_id = auth.uid() and k.end_date = p_to) then p_to
+        where g.agency_id = public.my_agency() and k.agency_id = g.agency_id
+          and g.metric_key = 'ltv' and g.scope_kind = 'member' and g.scope_id = auth.uid() and k.end_date = p_to) then p_to
       else me.today end as d from me
   )
   select p.lead_id, p.id, p.name,
@@ -103,7 +105,7 @@ create or replace function public.kpi_money_period_guard() returns trigger
 language plpgsql security definer set search_path to 'public' as $$
 begin
   if auth.uid() is not null and not public.is_super() and not public.kpi_ltv_all()
-     and (tg_op = 'DELETE' or new.start_date is distinct from old.start_date or new.end_date is distinct from old.end_date)
+     and (tg_op = 'DELETE' or new.id is distinct from old.id or new.start_date is distinct from old.start_date or new.end_date is distinct from old.end_date)
      and exists (select 1 from public.kpi_targets g where g.period_id = old.id and g.metric_key ~ '^(ltv$|fin_)') then
     raise exception 'kpi_money_period: в периоде есть цели с деньгами, его меняет тот, кому открыты «Финансы»';
   end if;

@@ -84,6 +84,14 @@ select pg_temp.t('сумму цели владелец меняет', pg_temp.er
 select pg_temp.t('даты периода с деньгами владелец сдвигает', pg_temp.err('update kpi_periods set end_date = ''2026-05-31'', start_date = ''2026-05-01'' where id = ''7a200000-0000-0000-0000-000000000001''') = '1');
 select pg_temp.who(pg_temp.u('02'));
 select pg_temp.t('цель закончилась 31 мая — менеджер видит итог на этот день, и только на него', pg_temp.ltv('02', '2026-05-31') = 7000000 and pg_temp.ltv('02', '2026-05-30') = 6500000, pg_temp.ltv('02', '2026-05-31')::text);
+-- чужое агентство ставит цель на нашего менеджера, чтобы он выбирал день
+select pg_temp.who(pg_temp.u('11'));
+select pg_temp.err('insert into kpi_periods (id, agency_id, name, kind, start_date, end_date) values (''7a200000-0000-0000-0000-0000000000b1'', ''7a000000-0000-0000-0000-00000000000b'', ''x'', ''custom'', ''2026-01-01'', ''2026-03-10'')');
+select pg_temp.err('insert into kpi_targets (agency_id, period_id, scope_kind, scope_id, metric_key, target) values (''7a000000-0000-0000-0000-00000000000b'', ''7a200000-0000-0000-0000-0000000000b1'', ''member'', ''' || pg_temp.u('02') || ''', ''ltv'', 1)');
+select pg_temp.who(pg_temp.u('02'));
+select pg_temp.t('цель из чужого агентства день не открывает', pg_temp.ltv('02', '2026-03-10') = 6500000, pg_temp.ltv('02', '2026-03-10')::text);
+select pg_temp.who(pg_temp.u('11'));
+select pg_temp.err('delete from kpi_periods where id = ''7a200000-0000-0000-0000-0000000000b1''');
 select pg_temp.who(pg_temp.u('07'));
 select pg_temp.t('клиенту ничего', pg_temp.ltv('02') = -1 and (select count(*) from kpi_targets) = 0);
 select pg_temp.who(pg_temp.u('08'));
