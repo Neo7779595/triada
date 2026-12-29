@@ -79249,9 +79249,9 @@ function dmAgo(t){ const m=Math.max(1,Math.round((Date.now()-new Date(t))/6e4));
 /* короткие ответы по словам коллеги; «Нужна правка» только начинает фразу: без подробностей она бесполезна */
 function dmQuick(m,n){ if(dmTurn(m)!=='me') return []; const s=m.body.toLowerCase(); return (s.indexOf('?')>=0?['Да','Нет','Позвоню']:/готов|залил|сдела|отправ|посмотри|провер|исправ|законч|tayyor|yubor|ready|done/.test(s)?['Принимаю','Нужна правка','Посмотрю позже']:['Хорошо','Спасибо','Позвоню']).slice(0,n||3); }
 const dmQuickHTML=(m,n)=>dmQuick(m,n).map(t=>'<button type="button" class="dm-q1" onclick="dmFast(this,\''+_ddJ(dmPeer(m))+'\''+(t==='Нужна правка'?',1':'')+')">'+t+'</button>').join('');
-function dmFast(b,peer,open){ const t=b.textContent.trim(); if(!t) return; if(!open){ dmSend(peer,t); return; } DM.draft['chat:'+peer]=t+': '; if(!b.closest('.dm-win')&&DM.peer!==peer){ dmTalk(peer); return; } const i=(b.closest('.dm-col')||document).querySelector('.dm-in'); if(i){ i.value=t+': '; dmGrow(i); i.focus({preventScroll:true}); } }
+function dmFast(b,peer,open){ const t=b.textContent.trim(); if(!t) return; if(!open){ dmWrite(peer,t); return; } DM.draft['chat:'+peer]=t+': '; if(!b.closest('.dm-win')&&DM.peer!==peer){ dmTalk(peer); return; } const i=(b.closest('.dm-col')||document).querySelector('.dm-in'); if(i){ i.value=t+': '; dmGrow(i); i.focus({preventScroll:true}); } }
 function dmSkip(peer){ const m=dmLast(peer); if(!m) return; DM.skip[peer]=m.id; dmStore('dm-skip:',DM.skip); dmPaint(); }
-function dmNudge(peer){ const m=dmLast(peer); if(!m||!dmMine(m)) return; if(m.tg_state==='lost'){ dmAgain(m.id); return; } dmSend(peer,'Напоминаю: '+dmCut(m.body.replace(/^(Напоминаю: )+/,''),300),'remind'); }
+function dmNudge(peer){ const m=dmLast(peer); if(!m||!dmMine(m)) return; if(m.tg_state==='lost'){ dmAgain(m.id); return; } dmWrite(peer,'Напоминаю: '+dmCut(m.body.replace(/^(Напоминаю: )+/,''),300),'remind'); }
 function dmStore(k,v){ const me=dmMe(); if(me) try{ localStorage.setItem(k+me.id,JSON.stringify(v)); }catch(_e){} }
 function dmRead(k,no){ const me=dmMe(); try{ const v=JSON.parse(localStorage.getItem(k+(me?me.id:''))||'null'); return v||no; }catch(_e){ return no; } }
 /* чем человек занят: его задача «В работе» с ближайшим сроком — из тех, что видны вам и так */
@@ -79348,9 +79348,9 @@ function dmPaint(jump){
 }
 setInterval(()=>{ if(DM.open&&!DM.peer&&!document.hidden) dmPaint(); },60000);   /* «ждёт 9 мин» идёт само */
 function dmGrow(t){ t=t||document.getElementById('dm-in'); if(!t) return; const b=t.parentNode.querySelector('.dm-send'); t.style.height='auto'; t.style.height=Math.min(150,t.scrollHeight+2)+'px'; if(b) b.disabled=!t.value.trim(); }
-function dmSay(el){ const c=el?el.closest('.dm-col'):document.querySelector('#dm-panel .dm-col[data-peer]'), t=c&&c.querySelector('.dm-in'), body=t?t.value.trim():''; if(!body||!dmMe()) return; DM.draft['chat:'+c.dataset.peer]=''; t.value=''; dmGrow(t); dmSend(c.dataset.peer,body); }
+function dmSay(el){ const c=el?el.closest('.dm-col'):document.querySelector('#dm-panel .dm-col[data-peer]'), t=c&&c.querySelector('.dm-in'), body=t?t.value.trim():''; if(!body||!dmMe()) return; DM.draft['chat:'+c.dataset.peer]=''; t.value=''; dmGrow(t); dmWrite(c.dataset.peer,body); }
 /* ответ в переписке: если последнее слово было за коллегой — это ответ ему */
-function dmSend(peer,body,kind){ const me=dmMe(), last=dmLast(peer); if(!me||!body) return;
+function dmWrite(peer,body,kind){ const me=dmMe(), last=dmLast(peer); if(!me||!body) return;
   const m={id:crypto.randomUUID(),from_id:String(me.id),to_id:peer,kind:kind||'msg',body,place:null,place_closed:false,reply_to:last&&!dmMine(last)?last.id:null,via:'app',tg_state:'wait',created_at:new Date(Math.max(Date.now(),last?+new Date(last.created_at)+1:0)).toISOString(),read_at:null,ack_at:null};
   dmPut(m); dmPaint(peer); dmPush(m); }
 /* по очереди, чтобы порядок слов сохранился; номер свой — повтор не станет вторым сообщением */
