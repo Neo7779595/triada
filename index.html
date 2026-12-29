@@ -13194,7 +13194,7 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .smm1-hero-top{flex:none}
 .smm1-hero-top .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);font-weight:600}
 .smm1-hero-top .v{font-size:26px;font-weight:800;font-family:var(--mono);letter-spacing:-1.5px;line-height:1;display:block;margin-top:4px}
-.smm1-hero-top .v.long{font-size:21px} .smm1-hero-top .d{font-size:11.5px;font-weight:600;font-family:var(--mono);margin-top:4px;display:block}
+.smm1-hero-top .v.long{font-size:21px;letter-spacing:-.04em} .smm1-hero-top .v.long.xl{font-size:16.5px} .smm1-hero-top .d{font-size:11.5px;font-weight:600;font-family:var(--mono);margin-top:4px;display:block}
 .smm1-spark{width:100%;flex:1;min-height:30px;max-height:66px;height:auto;display:block;margin-top:4px;overflow:visible}
 .smm1-grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:auto;gap:10px}
 .smm1-cell{background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -13202,6 +13202,7 @@ body.smb-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .smm1-cell .top .k{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smm1-cell .top .d{font-size:11px;font-weight:700;font-family:var(--mono);white-space:nowrap;flex:none}
 .smm1-cell .v{font-size:17px;font-weight:800;font-family:var(--mono);letter-spacing:-.5px;color:var(--txt);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smm1-cell .v.l{font-size:14.5px} .smm1-cell .v.xl{font-size:12.5px;letter-spacing:-.04em} .smb-v.l{font-size:14px} .smb-v.xl{font-size:12px;letter-spacing:-.04em} .smb-slot.hero .smb-v.xl{font-size:17px}
 .smm1-cell .spark{display:flex;align-items:flex-end;gap:2px;height:12px;margin-top:1px}
 .smm1-cell .spark i{flex:1;border-radius:2px;background:var(--bg-3);min-height:2px}
 @container (max-width:420px){.smm1-body{grid-template-columns:1fr}}
@@ -27737,7 +27738,7 @@ function _smmCell(c){
      подставляет ноль: ноль здесь читался бы как «упало до нуля». */
   return '<div class="smm1-cell'+(c.has?'':' nodata')+'" title="'+escH(c.hint||'')+'">'
     + '<div class="top"><span class="k"'+(c.own?' data-own':'')+'>'+escH(c.l)+'</span>'+(c.d?('<span class="d" style="color:'+c.c+'">'+c.d+'</span>'):'')+'</div>'
-    + '<div class="v">'+escH(c.v)+'</div><div class="spark">'+b+'</div></div>';
+    + '<div class="v'+(c.own?_pjrLen(c.v):'')+'">'+escH(c.v)+'</div><div class="spark">'+b+'</div></div>';
 }
 /* ══ PJX-SMM-END ══ */
 
@@ -28372,38 +28373,43 @@ const PJR_SEL='id,project_id,title,updated_at,pc:state->look->pc,card:state->car
 function pjrMay(){ return typeof adsCanLoad==='function'&&adsCanLoad(); }
 const _pjrPc=r=>r&&r.pc&&typeof r.pc==='object'&&typeof r.pc.m==='string'?r.pc:null;
 /* в проекте выбран один: если успели выбрать двое, верим последнему */
-function _pjrPut(pid,L){ const on=L.filter(_pjrPc).sort((a,b)=>String(a.pc.at||'')<String(b.pc.at||'')?1:-1)[0]||null; if(on) PJR.rows[pid]=on; else delete PJR.rows[pid]; }
+const _pjrOn=L=>L.filter(_pjrPc).sort((a,b)=>String(a.pc.at||'')<String(b.pc.at||'')?1:-1)[0]||null;
+function _pjrPut(pid,L){ const on=_pjrOn(L), old=JSON.stringify(PJR.rows[pid]||null); if(on) PJR.rows[pid]=on; else delete PJR.rows[pid]; if(JSON.stringify(on)!==old&&document.getElementById('pj-list')) paintProjList(); }
 async function pjrLoad(force){
   if(!window.SB||!window.LIVE||PJR.busy) return; const ids=PROJECTS.map(p=>String(p.id)).sort(), sig=(((window.tMe&&window.tMe())||{}).id||'')+'|'+ids.join(); if(!ids.length||(!force&&sig===PJR.sig&&Date.now()-PJR.at<300000)) return;
   PJR.busy=1; try{ const rc={}, d=await window._sbPageAll(()=>SB.from('project_tables').select(PJR_SEL.replace(',card:state->card','')).in('project_id',ids).order('updated_at',{ascending:false}).order('id'),0,rc); if(rc.error) throw rc.error;
-    const by={}, on=[]; (d||[]).forEach(r=>{ (by[r.project_id]=by[r.project_id]||[]).push(r); }); PJR.any={}; const was=JSON.stringify(PJR.rows); PJR.rows={}; Object.keys(by).forEach(k=>{ PJR.any[k]=by[k].length; _pjrPut(k,by[k]); if(PJR.rows[k]) on.push(PJR.rows[k].id); });
-    if(on.length){ const r=await SB.from('project_tables').select('id,card:state->card').in('id',on); if(r.error) throw r.error; (r.data||[]).forEach(x=>{ const y=Object.values(PJR.rows).find(z=>z.id===x.id); if(y) y.card=x.card; }); }
-    PJR.sig=sig; PJR.at=Date.now(); if((JSON.stringify(PJR.rows)!==was||Object.keys(PJR.any).length)&&(typeof _agCurModule!=='function'||_agCurModule()==='projects')) paintProjList(); smmCfgLive(); _pjrFill();
+    const by={}, on=[]; (d||[]).forEach(r=>{ (by[r.project_id]=by[r.project_id]||[]).push(r); }); const was=JSON.stringify(PJR.rows)+JSON.stringify(PJR.any), rows={}, any={}; Object.keys(by).forEach(k=>{ any[k]=by[k].length; const x=_pjrOn(by[k]); if(x){ rows[k]=x; on.push(x.id); } });
+    if(on.length){ const r=await SB.from('project_tables').select('id,card:state->card').in('id',on); if(r.error) throw r.error; (r.data||[]).forEach(x=>{ const y=Object.values(rows).find(z=>z.id===x.id); if(y) y.card=x.card; }); }
+    PJR.rows=rows; PJR.any=any;
+    PJR.sig=sig; PJR.at=Date.now(); if(JSON.stringify(rows)+JSON.stringify(any)!==was&&(typeof _agCurModule!=='function'||_agCurModule()==='projects')) paintProjList(); smmCfgLive(); _pjrFill();
   }catch(e){ PJR.sig=sig; PJR.at=Date.now()-240000; if(typeof _utNoTable!=='function'||!_utNoTable(e)) console.warn('pjr',e); }   /* не вышло — карточки остаются с SMM, спросим через минуту */
   PJR.busy=0;
 }
 /* цифры отчёта ещё не посчитаны или посчитаны старыми правилами — считает сам модуль отчётов */
 async function _pjrFill(){ for(const r of Object.values(PJR.rows)) if(!(r.card&&r.card.v===UT_CV)&&!r.no){ r.no=1; try{ await _utCardLoad(r.id); }catch(e){ console.warn('pjr card',e); } } }
-function pjrCard(id,card){ let hit=0; Object.values(PJR.rows).concat((_smbD&&_smbD.list)||[]).forEach(r=>{ if(r.id===id){ r.card=card; hit=1; } }); if(hit){ if(typeof _agCurModule!=='function'||_agCurModule()==='projects') paintProjList(); smmCfgLive(); } }
+function pjrCard(id,card){ let hit=0; Object.values(PJR.rows).concat((_smbD&&_smbD.list)||[]).forEach(r=>{ if(r.id===id&&!(r.card&&r.card.v===UT_CV)){ r.card=card; hit=1; } }); if(hit){ if(typeof _agCurModule!=='function'||_agCurModule()==='projects') paintProjList(); smmCfgLive(); } }
 /* цифра отчёта в виде, который понимает плитка: SMM-карточка и эта рисуются одним кодом */
 function _pjrCell(x){
-  if(!x) return {l:'—',name:'—',hint:'',v:'—',has:false,c:'var(--txt)',a:'',d:'',bars:[],own:1};
+  if(!x) return {l:'—',name:'—',hint:'',v:'—',has:false,c:'var(--txt)',a:'',d:'',bars:[],line:'',area:'',own:1};
   const d=x.d==null||!isFinite(Number(x.d))?null:Math.round(Number(x.d)), g=Number(x.g)||0, c=!d||!g?'var(--txt)':(d>0)===(g>0)?'var(--pos)':'var(--neg)', s=(Array.isArray(x.s)?x.s:[]).slice(0,31).map(y=>y==null?0:Math.max(0,Math.min(100,Number(y)||0)));
   const n=s.length, P=s.map((y,i)=>(i*220/Math.max(1,n-1)).toFixed(1)+' '+(42-y*.38).toFixed(1)), line=n>1?'M '+P.join(' L '):'';
-  return {l:String(x.h||''),name:String(x.h||''),hint:[x.h,typeof x.w==='string'?x.w:''].filter(Boolean).join(' · '),v:String(x.v||'—'),has:true,c,a:'',d:d==null?'':(d>0?'↑ +':d<0?'↓ −':'→ ')+Math.abs(d)+'%',bars:s,line,area:line?line+' L 220 44 L 0 44 Z':'',own:1};
+  return {l:String(x.h||''),name:String(x.h||''),hint:[x.h+': '+(x.v||'—'),typeof x.w==='string'?x.w:''].filter(Boolean).join(' · '),v:String(x.v||'—'),has:true,c,a:'',d:d==null?'':(d>0?'↑ +':d<0?'↓ −':'→ ')+Math.abs(d)+'%',bars:s,line,area:line?line+' L 220 44 L 0 44 Z':'',own:1};
 }
 /* выбранные цифры; показатель пропал из таблицы — место занимает следующий */
 function _pjrPick(r,pc){ const all=_utCardAll(r), by=k=>all.find(x=>x.k===k), def=_utCardDef(all), m=(pc&&by(pc.m))||def[0]||null, c=[]; ((pc&&Array.isArray(pc.c)?pc.c.map(by):[]).concat(def,all)).forEach(x=>{ if(x&&x!==m&&c.indexOf(x)<0&&c.length<PJH_MET_N) c.push(x); }); return {all,m,c}; }
 function pjrTile(p){ const r=PJR.rows[p.id]; if(!r) return null; const P=_pjrPick(r,r.pc), per=r.card&&r.card.v===UT_CV?_utPer(r.card):'', eb=[r.title,per].filter(Boolean).join(' · '); return {has:true,rid:r.id,eb,main:_pjrCell(P.m),cells:P.m?P.c.map(_pjrCell):[]}; }
-async function pjrGo(pid){ const r=PJR.rows[pid], i=PROJECTS.findIndex(p=>String(p.id)===String(pid)); if(!r||i<0) return; openProject(i); pdTab('ads'); await utOpenSaved(r.id); }
+async function pjrGo(pid){ const r=PJR.rows[pid], i=PROJECTS.findIndex(p=>String(p.id)===String(pid)); if(!r||i<0){ toast('Этого отчёта уже нет'); return; } openProject(i); pdTab('ads'); await utOpenSaved(r.id); }
 /* список отчётов проекта — для конструктора */
-async function _pjrList(d){ if(!window.SB||!window.LIVE||!d.pid||!pjrMay()) return; try{ const r=await SB.from('project_tables').select(PJR_SEL).eq('project_id',d.pid).order('updated_at',{ascending:false}).limit(100); if(r.error) throw r.error; if(_smbD!==d) return; d.list=r.data||[]; _pjrPut(d.pid,d.list); PJR.any[d.pid]=d.list.length; if(d.src===undefined) smmCfgSrc((PJR.rows[d.pid]||{}).id||''); }catch(e){ console.warn('pjr list',e); } }
+async function _pjrList(d){ if(!window.SB||!window.LIVE||!d.pid||!pjrMay()) return; d.load=1; try{ const r=await SB.from('project_tables').select(PJR_SEL).eq('project_id',d.pid).order('updated_at',{ascending:false}).limit(100); if(r.error) throw r.error; while(_smbD===d&&_smbDrag) await new Promise(z=>setTimeout(z,150)); if(_smbD!==d) return; d.load=0; d.list=r.data||[]; d.list.forEach(x=>{ x._o=_pjrOpt(x); }); _lgNm=null; _pjrPut(d.pid,d.list); PJR.any[d.pid]=d.list.length; const on=(PJR.rows[d.pid]||{}).id; if(on) smmCfgSrc(on); else { d.src=''; if(d.list.length) _smbPaint(); } }catch(e){ d.load=0; d.fail=1; console.warn('pjr list',e); } }
+const _pjrOpt=r=>{ const per=r.card&&r.card.v===UT_CV?_utPer(r.card):''; return String(r.title||'')+(per?', '+per:''); };
+function _smbPaint(){ const ov=document.getElementById('ov-smmcfg'); if(ov&&_smbD){ ov.innerHTML=_smbShell(); _smbSync(false); } }
+const _pjrLen=v=>{ const n=String(v||'').length; return n>13?' xl':n>9?' l':''; };
 /* какой отчёт собираем: '' — SMM */
 function smmCfgSrc(id){
   const d=_smbD; if(!d) return; const r=(d.list||[]).find(x=>x.id===id)||null; d.src=r?r.id:'';
   if(r){ d.row=r; d.wait=!(r.card&&r.card.v===UT_CV); const P=_pjrPick(r,_pjrPc(r)); d.all=P.all; const k=x=>x?'u'+P.all.indexOf(x):null; d.main=k(P.m); d.cells=[0,1,2,3].map(i=>k(P.c[i])); if(d.wait&&!r.no){ r.no=1; _utCardLoad(r.id).catch(()=>false).then(ok=>{ if(_smbD!==d||d.src!==r.id) return; r.bad=!ok; smmCfgSrc(r.id); }); } }
   else { const c=pjhMetCfg(); d.row=d.all=null; d.main=c.main; d.cells=c.cells.slice(0,PJH_MET_N); while(d.cells.length<PJH_MET_N) d.cells.push(null); }
-  const ov=document.getElementById('ov-smmcfg'); if(ov){ ov.innerHTML=_smbShell(); _smbSync(false); }
+  _smbPaint();
 }
 const _smbBy=k=>{ const d=_smbD; if(!d||!d.row) return PJH_MET_BY[k]; const x=/^u\d+$/.test(k||'')&&d.all[+k.slice(1)]; return x?{k,l:x.h,n:x.h,f:typeof x.w==='string'?x.w:'',own:1}:undefined; };
 const _smbN=()=>{ const d=_smbD; return d&&d.row?Math.max(0,Math.min(PJH_MET_N,d.all.length-1)):PJH_MET_N; };
@@ -28470,7 +28476,7 @@ function smmCfgReset(){ const d=_smbD; if(!d) return;
 function smmCfgApply(){
   const d=_smbD; if(!d) return;
   if(_smbFill()!==_smbN()){ toast(d.row?'Заполните все места в сетке':'Выберите ровно четыре метрики для сетки'); _smbShake(); return; }
-  if(d.row||PJR.rows[d.pid]){ _pjrApply(); return; }
+  if(pjrMay()&&(d.row||PJR.rows[d.pid])){ if(d.load||d.fail){ toast(d.load?'Список отчётов ещё загружается':'Не удалось загрузить отчёты. Проверьте интернет и откройте конструктор заново.'); return; } _pjrApply(); return; }
   pjhMetSave({main:d.main,cells:d.cells.slice()});
   toast('Раскладка карточек обновлена');
   smmCfgClose();
@@ -28506,7 +28512,7 @@ function _smbShell(){
     +   '<button type="button" class="pjq-x" onclick="smmCfgClose()" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>'
     + '<div class="pjq-b smmcfg-b">'
     +   '<div class="smb-top">'
-    +     '<div><div class="smb-cap'+(LS.length?' src':'')+'">'+(LS.length?'<span>Отчёт на карточке</span><select aria-label="Отчёт на карточке" onchange="smmCfgSrc(this.value)"><option value="">SMM, последний отчёт</option>'+LS.map(function(r){ const per=r.card&&r.card.v===UT_CV?_utPer(r.card):''; return '<option value="'+_ddA(r.id)+'"'+(d0.src===r.id?' selected':'')+'>'+esc(r.title+(per?', '+per:''))+'</option>'; }).join('')+'</select>':'Так будет выглядеть карточка')+'<span class="ln"></span></div>'
+    +     '<div><div class="smb-cap'+(LS.length?' src':'')+'">'+(LS.length?'<span>Отчёт на карточке</span><select aria-label="Отчёт на карточке" onchange="smmCfgSrc(this.value)"><option value="">SMM, последний отчёт</option>'+LS.map(function(r){ return '<option value="'+_ddA(r.id)+'"'+(d0.src===r.id?' selected':'')+'>'+esc(r._o||r.title)+'</option>'; }).join('')+'</select>':'Так будет выглядеть карточка')+'<span class="ln"></span></div>'
     +       '<div class="smb-card" data-card></div>'
     +       '<div class="smb-empty" data-nodata></div></div>'
     +     '<div class="smb-side">'
@@ -28555,8 +28561,8 @@ function _smbSlotHTML(slot,R){
   const v=c?c.v:'—', col=c?c.c:'var(--txt-3)', dl=c?c.d:'';
   const body=slot===0
     ? '<span class="smb-tag">основная</span>'
-      + '<span class="smb-k">'+esc(x.n===x.l?x.l:(x.n+' · '+x.l))+'</span>'
-      + '<span class="smb-v" style="color:'+col+'">'+esc(v)+'</span>'
+      + '<span class="smb-k"'+(x.own?' data-own':'')+'>'+esc(x.n===x.l?x.l:(x.n+' · '+x.l))+'</span>'
+      + '<span class="smb-v'+(x.own?_pjrLen(v):'')+'" style="color:'+col+'">'+esc(v)+'</span>'
       + (dl?'<span class="smb-d" style="color:'+col+'">'+esc(dl)+'</span>':'<span class="smb-d">—</span>')
       + (c&&c.line?('<svg class="smb-sp" viewBox="0 0 220 44" preserveAspectRatio="none">'
           +'<defs><linearGradient id="smbg" x1="0" y1="0" x2="0" y2="1">'
@@ -28564,14 +28570,14 @@ function _smbSlotHTML(slot,R){
           +'<path d="'+c.area+'" fill="url(#smbg)"/>'
           +'<path d="'+c.line+'" fill="none" stroke="'+col+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
         :'<span class="smb-sp none"></span>')
-    : '<span class="smb-k">'+esc(x.l)+'</span>'
-      + '<span class="smb-v">'+esc(v)+'</span>'
+    : '<span class="smb-k"'+(x.own?' data-own':'')+'>'+esc(x.l)+'</span>'
+      + '<span class="smb-v'+(x.own?_pjrLen(v):'')+'">'+esc(v)+'</span>'
       + (dl?'<span class="smb-d" style="color:'+col+'">'+esc(dl)+'</span>':'')
       + '<span class="smb-bars">'+_smbBars(c)+'</span>'
       + '<span class="smb-off">снять</span>';
   return '<div class="smb-slot'+(slot===0?' hero':'')+((c&&c.has===false)?' nodata':'')+'" data-slot="'+slot+'"'
     + ' data-k="'+k+'" role="button" tabindex="0"'
-    + ' title="'+_ddA((x.n||'')+(x.f?(' · '+x.f):''))+'"'
+    + ' title="'+_ddA((x.n||'')+(x.own?': '+v:'')+(x.f?(' · '+x.f):''))+'"'
     + ' onclick="smmCfgSlot('+slot+')"'
     + ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();smmCfgSlot('+slot+')}">'
     + body + '</div>';
@@ -28633,7 +28639,7 @@ function _smbSync(anim){
 function _smbGhost(k){
   const x=_smbBy(k)||{l:k,n:k}, R=_smbData(), c=R?(R.by[k]||null):null, esc=_pjqE;
   const g=document.createElement('div'); g.className='smb-ghost';
-  g.innerHTML='<b>'+esc(x.l)+'</b>'+(x.l===x.n?'':'<span>'+esc(x.n)+'</span>')
+  g.innerHTML='<b'+(x.own?' data-own':'')+'>'+esc(x.l)+'</b>'+(x.l===x.n?'':'<span>'+esc(x.n)+'</span>')
     +'<i>'+esc(c?c.v:'—')+'</i>';
   document.body.appendChild(g); return g;
 }
@@ -28959,7 +28965,7 @@ const _projCard=(p)=>{
           <div class="pjh-smm-in">
             <div class="smm1-body">
               <div class="smm1-hero">
-                <div class="smm1-hero-top"><span class="k"${_smm.rid?' data-own':''}>${escH(_smm.main.name)}${_smm.main.name!==_smm.main.l?' · '+escH(_smm.main.l):''}</span><span class="v${_smm.rid&&String(_smm.main.v).length>9?' long':''}" style="color:${_smm.main.c}">${escH(_smm.main.v)}</span><span class="d" style="color:${_smm.main.c}">${_smm.main.d}</span></div>
+                <div class="smm1-hero-top"><span class="k"${_smm.rid?' data-own':''}>${escH(_smm.main.name)}${_smm.main.name!==_smm.main.l?' · '+escH(_smm.main.l):''}</span><span class="v${_smm.rid&&String(_smm.main.v).length>9?String(_smm.main.v).length>13?' long xl':' long':''}" style="color:${_smm.main.c}">${escH(_smm.main.v)}</span><span class="d" style="color:${_smm.main.c}">${_smm.main.d}</span></div>
                 <svg class="smm1-spark" viewBox="0 0 220 44" preserveAspectRatio="none"><defs><linearGradient id="smmg${idx}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${_smm.main.c}" stop-opacity="0.3"/><stop offset="1" stop-color="${_smm.main.c}" stop-opacity="0"/></linearGradient></defs><path d="${_smm.main.area}" fill="url(#smmg${idx})"/><path d="${_smm.main.line}" fill="none" stroke="${_smm.main.c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </div>
               <div class="smm1-grid">${_smm.cells.map(_smmCell).join('')}</div>
@@ -89409,7 +89415,7 @@ const LG_MIX='.tt-h,.fcat-n,.ntf-c .o,.ddx-lbl,.ddx-o .l,.cdd-lbl,.cdd-opt-l,.mb
 let _lgNm=null, _lgNmT=0, _lgNmN=null;
 function lgNames(ms){ if(_lgNm && Date.now()-_lgNmT<(ms||1500)) return _lgNm;
   const S=_lgNm=new Set(), add=(l,k)=>{ if(Array.isArray(l)) l.forEach(x=>{ if(x&&x[k]) S.add(String(x[k]).replace(/\s+/g,' ').trim()); }); }; _lgNmT=Date.now();
-  try{ add(PROJECTS,'name'); PROJECTS.forEach(p=>{ add(p.stages,'name'); add(p.stagesArr,'name'); }); add(TEAM,'name'); add(window.FINX.accounts,'name'); add(window.FINO,'name'); add(window.FINE,'name'); add(window.FINP,'title'); if(typeof OP!=='undefined') add(OP.tasks,'title'); add(window.BOOKINGS,'title'); PROJECTS.forEach(p=>{ add(p._tasks,'title'); add(p._stages,'name'); }); document.querySelectorAll('.pd-st-nm,.cyc-r-t,.ld-name,.pk-stage').forEach(e=>S.add(e.textContent.trim())); }catch(_e){}
+  try{ add((_smbD||{}).list,'_o'); }catch(_e){} try{ add(PROJECTS,'name'); PROJECTS.forEach(p=>{ add(p.stages,'name'); add(p.stagesArr,'name'); }); add(TEAM,'name'); add(window.FINX.accounts,'name'); add(window.FINO,'name'); add(window.FINE,'name'); add(window.FINP,'title'); if(typeof OP!=='undefined') add(OP.tasks,'title'); add(window.BOOKINGS,'title'); PROJECTS.forEach(p=>{ add(p._tasks,'title'); add(p._stages,'name'); }); document.querySelectorAll('.pd-st-nm,.cyc-r-t,.ld-name,.pk-stage').forEach(e=>S.add(e.textContent.trim())); }catch(_e){}
   const sg=[...S].join('\n'); if(CLL.ag && sg!==_lgNmN){ _lgNmN=sg; CLL.ag.memo.clear(); }
   return S; }
 /* Готовые названия самого кабинета: их переводим и в кавычках. */
