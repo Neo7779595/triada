@@ -82,7 +82,7 @@ async function forward(update: unknown) {
 //   даже если LEGACY_URL задан. Кабинет генерирует такие коды в agUpgradeFlow/agRenewFlow.
 async function isOurs(u: Record<string, any>): Promise<boolean> {
   const cq = u.callback_query;
-  if (cq) return /^(tariff|per|cc|ok|okk|no|nor|nob|acc|rp|reg|lost):/.test(String(cq.data ?? ""));
+  if (cq) return /^(tariff|per|cc|ok|okk|no|nor|nob|acc|rp|rpa|reg|lost):/.test(String(cq.data ?? ""));
 
   const msg = u.message;
   if (!msg) return false;                            // my_chat_member, вступление в группу и т.п.
@@ -112,7 +112,7 @@ const api = (m: string, body: unknown) =>
 const send = (chat_id: number, text: string, extra: Record<string, unknown> = {}) =>
   api("sendMessage", { chat_id, text, parse_mode: "HTML", ...extra });
 
-const kb = (rows: { text: string; callback_data: string }[][]) => ({ reply_markup: { inline_keyboard: rows } });
+const kb = (rows: any[][]) => ({ reply_markup: { inline_keyboard: rows } });
 
 // Кнопка-строка, открывающая мини-апп (web_app). Ставим первой — это «вау»-вход.
 const webAppRow = () => [{ text: "Открыть приложение", web_app: { url: WEBAPP_URL } }];
@@ -891,7 +891,7 @@ async function showAccess(chat: number, lost = false) {
     const login = a.access_login || `${a.slug}@${a.slug}.triada.app`;
     msg += HR + `<b>${a.name}</b>\nКабинет — <code>${host}</code>\nЛогин — <code>${login}</code>\n` +
       (a.access_pass ? `Пароль — <code>${a.access_pass}</code>` : `Пароль — <i>не сохранён</i>, нажмите «Новый пароль» ниже`);
-    if (!a.access_pass || lost) rows.push([{ text: `Новый пароль · ${a.name}`.slice(0, 60), callback_data: `rp:${a.slug}` }]);
+    if (!a.access_pass || lost) rows.push([{ text: `Новый пароль · ${a.name}`.slice(0, 60), callback_data: `${a.access_pass ? "rpa" : "rp"}:${a.slug}` }]);   // пароль есть — сначала переспросим
   }
   await send(chat, msg, kbApp(rows));
 }
@@ -1096,6 +1096,12 @@ Deno.serve(async (req) => {
       if (act === "lost") { await answerCb(cq.id); await lostAccess(Number(chat)); return new Response("ok"); }
 
       if (act === "acc") { await showAccess(Number(chat)); await answerCb(cq.id); return new Response("ok"); }
+
+      if (act === "rpa") {                                          // случайное нажатие не должно менять рабочий пароль
+        await answerCb(cq.id);
+        await send(Number(chat), "<b>Задать новый пароль?</b>\nНынешний перестанет работать.", kb([[{ text: "Да, новый пароль", callback_data: `rp:${arg}` }]]));
+        return new Response("ok");
+      }
 
       if (act === "rp") {
         const okr = await resetAccess(Number(chat), String(arg));
