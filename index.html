@@ -81876,6 +81876,8 @@ async function khdGoals(goals){ const G=goals.filter(g=>g&&g.scope_id&&KHD[g.met
     let l=null, note=''; try{ const now=plDayKey(new Date()), a=String(g._period_start||now).slice(0,10), b=String(g._period_end||now).slice(0,10), r=await khdLoad([g.scope_id],a,b); l=r&&r[g.scope_id]; if(!r) note='Продление включится после обновления базы'; }catch(e){ console.warn('keep',e); note='Продление не загрузилось. Проверьте интернет'; } const n=l&&khdN(l); o.keep=n&&n.v!=null?{ value:n.v, sample_size:n.n, rows:l }:{ value:null, note:note||khdWait(l||[]) }; } }
 /* кто остался, кто ушёл и у кого скоро конец договора */
 function khdList(l){ const nm=x=>x.project?'<span data-own>'+escH(x.project)+'</span>':'<span>Проект, закрытый для вас</span>', o={ lost:0, wait:1, kept:2 }, t=x=>x.state==='kept'?'продлён'+(x.next?', договор до '+khdDay(x.next):''):x.state==='wait'?x.due?'договор до '+khdDay(x.due):'договор ещё идёт':x.closed?'закрыт '+khdDay(x.closed):x.due?'не продлён, договор кончился '+khdDay(x.due):'не продлён'; return '<ul class="klt-l khd-l">'+l.slice().sort((a,b)=>o[a.state]-o[b.state]||String(a.due||'')<String(b.due||'')&&-1||1).map(x=>'<li>'+nm(x)+'<small class="'+x.state+'">'+t(x)+'</small></li>').join('')+'</ul>'; }
+/* пункт в окне цели — только когда по нему есть что считать: у проекта есть даты договора, у сотрудника — свои проекты, а база уже умеет */
+function khdOffer(cat,id,g){ const k=g&&KHD[g.metric_key]?[g.metric_key]:null; if(k) return k; if(cat==='project') return (id?[ksProj(id)]:typeof PROJECTS!=='undefined'?PROJECTS:[]).some(p=>p&&khdTerm(p)!=null)?['term']:[]; if(cat!=='member'||khdS.off||!KS.hd||KS.hd.err) return []; return (id?khdLeads(id):Object.values(KS.hd.m).some(l=>l.length))?['keep']:[]; }
 Object.assign(window,{ KHD, khdLoad, khdGoals, khdTerm, khdNow, khdLeads });
 /* ═══ конец удержания ═══ */
 /* ═══ KPI по финансам ═══ (решение владельца 2026-12-29: получено, расходы, прибыль, маржа — по проекту и по агентству)
@@ -88747,7 +88749,7 @@ window._kpi3OpenGoalModal = (existing) => {
   if (!rows.length) { toast(`Сначала добавьте ${_kpi3CatLabelOne(cat).toLowerCase()}`); return; }
   const preselectedRowKeep = existing ? existing.scope_id : override && override.rowId || _kpi3.selectedRowId;
   const metrics = (fin || existing && FK[existing.metric_key] ? [] : _kpi3MetricsFor(cat)).concat(fin || cat === 'project' && fkCan() && (!existing || FK[existing.metric_key]) ? FK_K : [])
-    .concat(fin || existing && FK[existing.metric_key] ? [] : cat === 'project' ? ['term'] : cat === 'member' && !khdS.off && (existing && existing.metric_key === 'keep' || !preselectedRowKeep || khdLeads(preselectedRowKeep)) ? ['keep'] : []);
+    .concat(fin || existing && FK[existing.metric_key] ? [] : khdOffer(cat, preselectedRowKeep, existing));
   const preselectedRow = (existing ? rows.find(r => r.id === existing.scope_id) : null)
     || (override && override.rowId && rows.find(r => r.id === override.rowId))
     || (_kpi3.selectedRowId && rows.find(r => r.id === _kpi3.selectedRowId));
