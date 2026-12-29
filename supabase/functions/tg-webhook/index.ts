@@ -819,13 +819,15 @@ const RV: RvDeps = {
 };
 
 /* сообщения коллег: внешний мир для _shared/dm.mjs. Кто нажал и ответил — только из Telegram */
+const dmDb = (r: any) => { if (r.error) throw new Error(r.error.message); return r.data; };   // сбой базы — не «не нашли»
 const dmDeps = (cqId = "") => ({
-  me: async (tg: string) => tg ? (await sb.from("profiles").select("id,full_name,agency_id,role").eq("tg_user_id", tg).is("archived_at", null).maybeSingle()).data : null,
-  person: async (id: string) => (await sb.from("profiles").select("id,full_name,archived_at").eq("id", id).maybeSingle()).data,
+  me: async (tg: string) => tg ? dmDb(await sb.from("profiles").select("id,full_name,agency_id,role").eq("tg_user_id", tg).is("archived_at", null).maybeSingle()) : null,
+  person: async (id: string) => dmDb(await sb.from("profiles").select("id,full_name,archived_at").eq("id", id).maybeSingle()),
   get: async (id: string) => (await sb.from("staff_messages").select(DM_COLS).eq("id", id).maybeSingle()).data,
-  find: async (to: string, n: number) => ((await sb.from("staff_messages").select(DM_COLS).eq("to_id", to).or("tg_msg_id.eq." + Number(n) + ",tg_ask_id.eq." + Number(n)).order("created_at", { ascending: false }).limit(1)).data || [])[0] || null,
+  find: async (to: string, n: number) => { const r = await sb.from("staff_messages").select(DM_COLS).eq("to_id", to).or("tg_msg_id.eq." + Number(n) + ",tg_ask_id.cs.{" + Number(n) + "}").order("created_at", { ascending: false }).limit(1);
+    if (r.error && /42P01|PGRST205/.test(String(r.error.code))) return null; return (dmDb(r) || [])[0] || null; },   // таблицы ещё нет — переписки тоже
   ack: async (id: string, to: string) => { const at = new Date().toISOString(), { data } = await sb.from("staff_messages").update({ ack_at: at, read_at: at }).eq("id", id).eq("to_id", to).is("ack_at", null).select(DM_COLS); return (data && data[0]) || null; },
-  ask: async (id: string, n: number) => { await sb.from("staff_messages").update({ tg_ask_id: n }).eq("id", id); },
+  ask: async (id: string, n: number[]) => { await sb.from("staff_messages").update({ tg_ask_id: n }).eq("id", id); },
   seen: async (id: string) => { await sb.from("staff_messages").update({ read_at: new Date().toISOString() }).eq("id", id).is("read_at", null); },
   add: async (row: any) => { const { data, error } = await sb.from("staff_messages").insert(row).select("id"); if (error && error.code !== "23505") throw new Error(error.message); return data?.[0]?.id || null; },
   send: async (id: string, to: string) => { const r = await fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ profile_id: to, event_type: "message", data: { id } }) }); return await r.json().catch(() => null); },
@@ -834,7 +836,7 @@ const dmDeps = (cqId = "") => ({
 });
 /* сбой переписки не должен отдать ответ коллеге ассистенту: говорим и останавливаемся */
 async function dmReply(msg: any, text: string, hit: any): Promise<void> {
-  try { await replyDm(msg, hit, text, dmDeps()); } catch (e) { console.error("[dm]", String((e as any)?.message || e).slice(0, 160)); await tgSend(msg.chat.id, esc("Ответ не ушёл, попробуйте ещё раз.")); }
+  try { await replyDm(msg, hit, text, dmDeps()); } catch (e) { console.error("[dm]", String((e as any)?.message || e).slice(0, 160)); await tgSend(msg.chat.id, esc(/agency_frozen/.test(String((e as any)?.message)) ? "Кабинет агентства заморожен, ответ не ушёл." : "Ответ не ушёл, попробуйте ещё раз.")); }
 }
 
 /* «Напомнить клиенту»: внешний мир для remind.mjs */
@@ -1071,7 +1073,11 @@ serve(async (req) => {
     }
 
     /* ответили на сообщение коллеги — это ему, раньше черновиков и ассистента */
-    const dmHit = trusted && msg?.reply_to_message && chat?.type === "private" ? await answerTo(msg, dmDeps()).catch(() => null) : null;
+    let dmHit: any = null;
+    if (trusted && msg?.reply_to_message && chat?.type === "private") {
+      try { dmHit = await answerTo(msg, dmDeps()); }
+      catch (e) { console.error("[dm]", String((e as any)?.message || e).slice(0, 160)); await tgSend(chat.id, esc("Не получилось прочитать, на что вы ответили. Отправьте ещё раз.")); return new Response("ok"); }   // личный ответ не должен уйти ассистенту
+    }
     const voice = msg?.voice || msg?.audio;
     if (dmHit && !voice) { await dmReply(msg, String(msg.text || msg.caption || ""), dmHit); return new Response("ok"); }
     if (voice && fromId && chat.type === "private") {

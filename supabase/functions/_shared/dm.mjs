@@ -28,15 +28,17 @@ export function parseDm(v) { const x = /^dm:([ar]):(.+)$/.exec(String(v || ""));
 /* ——— доставить. deps: claim(id) → строка, занятая нами, или null; person(id) → профиль; set(id, поля); tg(метод, тело); log(поля) ——— */
 export async function deliver(id, deps, now = Date.now()) {
   const m = await deps.claim(id); if (!m) return { ok: true, state: "again" };                              // уже отправлено или отправляет другой
-  const [to, from] = await Promise.all([deps.person(m.to_id), deps.person(m.from_id)]);
+  let to, from; const tries = Number(m.tg_tries || 0) + 1;
   const end = async (state, err = null, extra = {}) => { await deps.set(m.id, { tg_state: state, ...extra }); await deps.log(m, state, err, to); return { ok: state === "sent", state }; };
+  try { [to, from] = await Promise.all([deps.person(m.to_id), deps.person(m.from_id)]); } catch (e) { return await end(tries >= 3 ? "failed" : "new", "профиль не прочитан", { tg_tries: tries }); }   // сбой чтения — не «нет адресата»
   if (!to || to.archived_at || String(to.agency_id) !== String(m.agency_id) || !from) return await end("failed", "нет адресата");
   if (!to.tg_user_id) return await end("no_tg"); if (!on(to, "message")) return await end("off");
   const send = (text) => deps.tg("sendMessage", { chat_id: to.tg_user_id, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: keysOf(m), ...(quietNow(to, tkHour(now)) ? { disable_notification: true } : {}) });
   const r = await send(textOf(m, from.full_name)).catch(() => null);
   if (r && r.ok) return await end("sent", null, { tg_msg_id: r.result?.message_id ?? null, sent_at: new Date(now).toISOString() });
-  const code = Number(r && r.error_code) || 0, dead = code === 403 || code === 400, tries = Number(m.tg_tries || 0) + 1;
-  return await end(dead || tries >= 3 ? "failed" : "new", String((r && r.description) || "нет связи").slice(0, 200), { tg_tries: tries });                 // связь моргнула — дошлёт tg-planner
+  /* Telegram сам сказал «позже» — дошлёт tg-planner. Ответа нет вовсе — письмо могло и дойти: второй раз не шлём, в чате платформы оно есть */
+  const code = Number(r && r.error_code) || 0, later = code === 429 || code >= 500;
+  return await end(later && tries < 3 ? "new" : "failed", String((r && r.description) || "Telegram не ответил").slice(0, 200), { tg_tries: tries });
 }
 
 /* ——— нажатие. deps: me(tg) → профиль; get(id); ack(id, кому) → строка после отметки или null; person; ask(id, номер); tg; toast(текст) ——— */
@@ -53,7 +55,7 @@ export async function pressed(cq, deps) {
   }
   await deps.toast("");
   const r = await deps.tg("sendMessage", { chat_id: chat, text: "Ваш ответ, " + esc(cut(from?.full_name, 60) || "коллеге") + " получит сразу. Напишите или скажите голосом.", parse_mode: "HTML", reply_markup: { force_reply: true, input_field_placeholder: "Ответ" } });
-  if (r && r.ok && r.result?.message_id) await deps.ask(m.id, r.result.message_id);
+  if (r && r.ok && r.result?.message_id) await deps.ask(m.id, [...(m.tg_ask_id || []), r.result.message_id].slice(-20));   // подсказок бывает несколько — ответ на любую наш
 }
 
 /* ——— ответ: человек ответил на наше сообщение (свайпом или после «Ответить»). null — это не ответ коллеге, пусть решает бот дальше.
@@ -71,5 +73,6 @@ export async function reply(msg, hit, text, deps) {
   const id = await deps.add({ agency_id: m.agency_id, from_id: me.id, to_id: m.from_id, kind: "msg", body: body.slice(0, 2000), reply_to: m.id, via: "tg", src: chat + ":" + msg.message_id });
   if (!id) return true;                                                                                       // Telegram прислал то же второй раз
   await deps.seen(m.id); const r = await deps.send(id, m.from_id).catch(() => null), name = esc(cut(from.full_name, 60) || "Коллега");
-  await deps.say(chat, "Ответ отправлен: " + name + (r && r.state === "sent" ? "." : ". Увидит в чате платформы.") + (body.length > 2000 ? " Длинный текст передал не целиком, до 2000 знаков." : "")); return true;
+  const file = msg.photo || msg.document || msg.video || msg.animation || msg.video_note;
+  await deps.say(chat, "Ответ отправлен: " + name + (r && r.state === "sent" ? "." : ". Увидит в чате платформы.") + (body.length > 2000 ? " Длинный текст передал не целиком, до 2000 знаков." : "") + (file ? " Файл не передал, только подпись к нему." : "")); return true;
 }

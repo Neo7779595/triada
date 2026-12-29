@@ -19,7 +19,7 @@ create table if not exists public.staff_messages (
   tg_state text not null default 'new' check (tg_state in ('new', 'sending', 'sent', 'no_tg', 'off', 'failed')),
   tg_tries int not null default 0,
   tg_msg_id bigint,                        -- номер сообщения в чате адресата: по нему узнаём, на что ответили
-  tg_ask_id bigint,                        -- номер подсказки «Напишите ответ»
+  tg_ask_id bigint[] not null default '{}',  -- номера подсказок «Напишите ответ»: «Ответить» жмут и дважды
   created_at timestamptz not null default now(),
   sent_at timestamptz,
   read_at timestamptz,
@@ -35,7 +35,8 @@ create index if not exists staff_messages_wait on public.staff_messages (created
 alter table public.staff_messages enable row level security;
 revoke all on public.staff_messages from public, anon, authenticated;
 grant select on public.staff_messages to authenticated;
-grant insert (to_id, kind, body, place, reply_to) on public.staff_messages to authenticated;
+-- id даёт кабинет: ответ сервера потерялся — повтор не создаёт второго сообщения
+grant insert (id, to_id, kind, body, place, reply_to) on public.staff_messages to authenticated;
 grant select, insert, update, delete on public.staff_messages to service_role;
 drop trigger if exists agency_frozen_guard on public.staff_messages;
 create trigger agency_frozen_guard before insert or update or delete on public.staff_messages for each statement execute function public.agency_frozen_guard();
@@ -104,15 +105,19 @@ begin
   return o;
 end $$;
 
+grant execute on function public.agency_frozen_ag(uuid) to service_role;     -- заморожен кабинет — ответить нельзя и из Telegram
 create or replace function public.staff_messages_guard() returns trigger language plpgsql security invoker set search_path to 'public', 'pg_temp' as $$
 declare me uuid := auth.uid();
 begin
   new.body := btrim(new.body);
-  if me is null then return new; end if;                                    -- ответ из Telegram пишет служба, она уже знает, кто это
+  if me is null then                                                        -- ответ из Telegram пишет служба, она уже знает, кто это
+    if public.agency_frozen_ag(new.agency_id) then raise exception 'agency_frozen' using errcode = '42501'; end if;
+    return new;
+  end if;
   if not coalesce(public.planner_staff(), false) then raise exception 'dm_no_access' using errcode = '42501'; end if;
   if not public.dm_mate(new.to_id) then raise exception 'dm_not_mate' using errcode = '42501'; end if;
   if (select count(*) from public.staff_messages m where m.from_id = me and m.created_at > now() - interval '10 minutes') >= 60 then raise exception 'dm_too_many' using errcode = '54000'; end if;
-  new.from_id := me; new.agency_id := public.my_agency(); new.via := 'web'; new.src := null; new.tg_state := 'new'; new.tg_tries := 0; new.tg_msg_id := null; new.tg_ask_id := null;
+  new.from_id := me; new.agency_id := public.my_agency(); new.via := 'web'; new.src := null; new.tg_state := 'new'; new.tg_tries := 0; new.tg_msg_id := null; new.tg_ask_id := '{}';
   new.created_at := clock_timestamp(); new.sent_at := null; new.read_at := null; new.ack_at := null; new.place_closed := false;
   if new.reply_to is not null and not exists (select 1 from public.staff_messages m where m.id = new.reply_to and me in (m.from_id, m.to_id) and new.to_id in (m.from_id, m.to_id)) then new.reply_to := null; end if;
   if new.place is not null then

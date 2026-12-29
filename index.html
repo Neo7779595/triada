@@ -14943,7 +14943,7 @@ html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
 .dm-ph{flex:none;display:flex;align-items:center;padding:12px 10px 8px 16px} .dm-ph b{font:650 var(--fs-3)/1.3 var(--font)}
 .dm-pb{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:0 16px} #dm-pp:empty{display:none}
 .dm-to{display:flex;flex-wrap:wrap;align-items:center;gap:8px} .dm-chip{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 3px 0 5px;border-radius:var(--r-md,10px);border:1px solid var(--line-2);font:550 var(--fs-2)/1 var(--font)} .dm-chip b{font-weight:600}
-.dm-more,.dm-kind select{box-sizing:border-box;height:36px;padding:0 12px;border-radius:var(--r-md,10px);border:1px solid var(--line-2);background:transparent;color:var(--txt-2);font:550 var(--fs-2)/1 var(--font);cursor:pointer} .dm-kind{margin-left:auto} .dm-kind select option{background:var(--bg-2);color:var(--txt)} .dm-more:hover{color:var(--txt)}
+:root:has(#dm-pop) .ddx-menu{z-index:2300} .dm-more,.dm-kind :is(select,.ddx-btn){box-sizing:border-box;height:36px;padding:0 12px;border-radius:var(--r-md,10px);border:1px solid var(--line-2);background:transparent;color:var(--txt-2);font:550 var(--fs-2)/1 var(--font);cursor:pointer} .dm-kind{margin-left:auto} .dm-kind select option{background:var(--bg-2);color:var(--txt)} .dm-more:hover{color:var(--txt)}
 .dm-pick{margin-top:10px;border:1px solid var(--line-2);border-radius:var(--r-md,11px);overflow:hidden} .dm-pick input,.dm-find input{box-sizing:border-box;width:100%;height:40px;padding:0 13px;border:0;background:transparent;color:var(--txt);font:var(--fs-2) var(--font)} .dm-pick input{border-bottom:1px solid var(--line)} :is(.dm-pick,.dm-find) input:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important}
 .dm-opts{max-height:196px;overflow-y:auto;padding:5px} .dm-opts button{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:5px 8px;border:0;border-radius:9px;background:none;color:var(--txt);font:var(--fs-2)/1.3 var(--font);text-align:left;cursor:pointer} .dm-opts button:is(:hover,:focus-visible){background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)))} .dm-opts b{font-weight:550} .dm-opts i{margin-left:auto;font-style:normal;font-size:var(--fs-1);color:var(--txt-3);text-align:right} .dm-opts p{margin:10px;color:var(--txt-3);font:var(--fs-2) var(--font)}
 #dm-ta{box-sizing:border-box;width:100%;min-height:104px;flex:none;resize:vertical;padding:12px 13px;border-radius:var(--r-md,12px);border:1px solid var(--line-2);background:rgb(var(--fg-rgb) / calc(.025 * var(--fg-k)));color:var(--txt);font:var(--fs-3)/1.5 var(--font)} #dm-ta:is(:focus,:focus-visible),#dm-in:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important;border-color:var(--violet)}
@@ -78814,14 +78814,16 @@ function dmCompose(o,anchor){
   if(!mbPhone()){ const W=w.offsetWidth,H=w.offsetHeight,g=10; let x=r.right+g; if(x+W>innerWidth-g) x=r.left-W-g; if(x<g) x=Math.max(g,Math.min(innerWidth-W-g,r.right-W)); w.style.left=x+'px'; w.style.top=Math.max(g,Math.min(innerHeight-H-g,r.top-40))+'px'; }
   requestAnimationFrame(()=>w.classList.add('on')); ta.focus({preventScroll:true}); dmAsk();
 }
-function dmPopClose(sent){ const P=DM.pop, w=document.getElementById('dm-pop'); DM.pop=null; if(w) w.remove(); if(!P) return; if(sent) delete DM.draft[P.key]; else if(P.text.trim()) DM.draft[P.key]={to:P.to,kind:P.kind,text:P.text}; dmCool(); if(P.back&&P.back.isConnected&&P.back.focus) try{ P.back.focus({preventScroll:true}); }catch(_e){} }
+/* номера сообщений придумываем сами: ответ базы потерялся — повтор тех же слов тем же людям не станет вторым сообщением */
+function dmIds(sig,to){ if(!DM.ids||DM.ids.sig!==sig) DM.ids={sig,m:{}}; to.forEach(id=>{ if(!DM.ids.m[id]) DM.ids.m[id]=crypto.randomUUID(); }); return DM.ids.m; }
+function dmPopClose(sent){ const P=DM.pop, w=document.getElementById('dm-pop'); DM.pop=null; if(w) w.remove(); if(!P) return; if(sent) delete DM.draft[P.key]; else if(P.text.trim()) DM.draft[P.key]={to:P.to,kind:P.kind,text:P.text}; else delete DM.draft[P.key]; dmCool(); if(P.back&&P.back.isConnected&&P.back.focus) try{ P.back.focus({preventScroll:true}); }catch(_e){} }
 function dmPopPaint(){
   const P=DM.pop; if(!P) return; const pl=P.place;
   document.getElementById('dm-pp').innerHTML=pl?'<div class="dm-pl"><span>'+escH(DM_WHAT[pl.k]||'Карточка')+'</span><b>'+escH(pl.t||'')+'</b>'+(pl.s?'<i>'+escH(pl.s)+'</i>':'')+'<button type="button" class="dm-x" title="Не прикладывать карточку" aria-label="Не прикладывать карточку" onclick="DM.pop.place=null;DM.pop.closed=[];dmPopPaint()">✕</button></div>':'';
   const T=dmTeam(), q=P.q.trim().toLowerCase(), rest=T.filter(p=>P.to.indexOf(String(p.id))<0&&(!q||(dmName(p)+' '+(p.role_title||'')).toLowerCase().includes(q)));
   document.getElementById('dm-pt').innerHTML='<div class="dm-to">'+P.to.map(id=>{ const p=dmWho(id); return '<span class="dm-chip">'+dmAv(p)+'<b>'+escH(dmShort(p))+'</b><button type="button" class="dm-x" aria-label="Убрать: '+escH(dmName(p))+'" onclick="dmTo(\''+_ddJ(id)+'\')">✕</button></span>'; }).join('')
     +'<button type="button" class="dm-more" aria-expanded="'+P.add+'" onclick="DM.pop.add=!DM.pop.add;DM.pop.q=\'\';dmPopPaint();dmQFocus()">'+(P.to.length?'+ ещё':'Кому?')+'</button>'
-    +'<span class="dm-kind"><select class="dm-sel" aria-label="Вид сообщения" onchange="DM.pop.kind=this.value">'+DM_KIND.map(k=>'<option value="'+k[0]+'"'+(P.kind===k[0]?' selected':'')+'>'+k[1]+'</option>').join('')+'</select></span></div>'
+    +'<span class="dm-kind"><select class="dm-sel" aria-label="Вид сообщения" onchange="DM.pop.kind=this.value;document.getElementById(\'dm-ta\').focus({preventScroll:true})">'+DM_KIND.map(k=>'<option value="'+k[0]+'"'+(P.kind===k[0]?' selected':'')+'>'+k[1]+'</option>').join('')+'</select></span></div>'
     +(P.add?'<div class="dm-pick"><input id="dm-q" type="text" value="'+escH(P.q)+'" placeholder="Найти сотрудника" aria-label="Найти сотрудника" autocomplete="off" oninput="DM.pop.q=this.value;dmPopPaint();dmQFocus()"><div class="dm-opts">'+(rest.slice(0,60).map(p=>'<button type="button" onclick="dmTo(\''+_ddJ(p.id)+'\')">'+dmAv(p)+'<b>'+escH(dmName(p))+'</b><i>'+escH(p.tg?p.role_title||'':'без Telegram')+'</i></button>').join('')||'<p>Никого не нашли</p>')+'</div></div>':'');
   dmPopFoot();
 }
@@ -78839,7 +78841,7 @@ function dmRef(pl){ if(!pl) return null; const o={k:pl.k}; ['id','p','sh','n'].f
 const DM_ERR={dm_too_many:'Слишком много сообщений подряд. Подождите пару минут',dm_not_mate:'Этот сотрудник больше не в команде',dm_no_access:'Нет права писать сообщения',agency_frozen:'Кабинет заморожен, писать нельзя'};
 const dmWhy=e=>{ const m=String(e&&e.message||e||''), k=Object.keys(DM_ERR).find(x=>m.includes(x)); return k?DM_ERR[k]:'Не отправилось. Проверьте связь и нажмите ещё раз'; };
 async function dmSend(to,body,o){
-  o=o||{}; const {data,error}=await SB.from('staff_messages').insert(to.map(id=>({to_id:id,kind:o.kind||'msg',body:body,place:dmRef(o.place),reply_to:o.reply||null}))).select(DM_COLS); if(error) throw error;
+  o=o||{}; const me=DM.on, ids=dmIds(JSON.stringify([to,body,o.kind,o.place,o.reply]),to), T=SB.from('staff_messages'); let {data,error}=await T.insert(to.map(id=>({id:ids[id],to_id:id,kind:o.kind||'msg',body:body,place:dmRef(o.place),reply_to:o.reply||null}))).select(DM_COLS); if(error&&error.code==='23505') ({data,error}=await SB.from('staff_messages').select(DM_COLS).in('id',to.map(id=>ids[id]))); if(error) throw error; DM.ids=null; if(DM.on!==me) return [];
   (data||[]).forEach(m=>{ if(m.place&&!m.place.t&&o.place) m.place=Object.assign({t:o.place.t,s:o.place.s},m.place); dmPut(m); Promise.resolve(tgStaffNotify(m.to_id,'message',{id:m.id})).then(r=>{ const x=DM.list.find(y=>y.id===m.id); if(x&&x.tg_state==='new'&&r&&(r.state||r.demo)&&r.state!=='again'){ x.tg_state=r.state||'sent'; dmPaint(); } }); });
   dmPaint(); return data||[];
 }
@@ -78874,7 +78876,7 @@ const dmHM=t=>{ const d=new Date(t); return String(d.getHours()).padStart(2,'0')
 const DM_MON=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 function dmDay(t){ const d=new Date(t), n=new Date(), k=x=>x.getFullYear()+'-'+x.getMonth()+'-'+x.getDate(), y=new Date(n); y.setDate(n.getDate()-1); return k(d)===k(n)?'Сегодня':k(d)===k(y)?'Вчера':d.getDate()+' '+DM_MON[d.getMonth()]+(d.getFullYear()===n.getFullYear()?'':' '+d.getFullYear()); }
 function dmState(m){ if(m.ack_at) return ['ok','Принято в '+dmHM(m.ack_at)]; if(m.read_at) return ['','Прочитано, '+dmHM(m.read_at)];
-  return {sent:['','Доставлено, '+dmHM(m.created_at)],no_tg:['','Видно в чате платформы: Telegram не подключён'],off:['','Видно в чате платформы: сообщения в Telegram выключены'],failed:['bad','В Telegram не дошло, видно в чате платформы']}[m.tg_state]||['','Отправляем…']; }
+  return {sent:['','Доставлено, '+dmHM(m.created_at)],no_tg:['','Видно в чате платформы: Telegram не подключён'],off:['','Видно в чате платформы: сообщения в Telegram выключены'],failed:['bad','В Telegram могло не дойти, видно в чате платформы']}[m.tg_state]||['','Отправляем…']; }
 function dmMsgHTML(m){
   const mine=dmMine(m), k=DM_KIND.find(x=>x[0]===m.kind), pl=m.place, st=dmState(m), ack=!mine&&!m.reply_to&&m.via!=='tg'&&!m.ack_at;
   return '<div class="dm-m'+(mine?' me':'')+'" data-mid="'+escH(m.id)+'"><div class="dm-bub">'+(m.kind!=='msg'&&k?'<em>'+k[1]+'</em>':'')+(pl?'<button type="button" class="dm-pl go" title="Открыть" onclick="dmJump(\''+_ddJ(m.id)+'\')"><span>'+escH(DM_WHAT[pl.k]||'Карточка')+'</span><b>'+escH(pl.t||'')+'</b>'+(pl.s?'<i>'+escH(pl.s)+'</i>':'')+'</button>':'')
@@ -78898,7 +78900,7 @@ function dmPaint(jump){
   const talks=[...by.entries()].sort((a,b)=>a[1].created_at<b[1].created_at?1:-1).map(([id,m])=>[dmWho(id),m]).filter(a=>hit(a[0])), rest=dmTeam().filter(w=>!by.has(String(w.id))&&(!me||String(w.id)!==String(me.id))&&hit(w));
   const html=(talks.map(a=>row(a[0],a[1])).join(''))+(rest.length?'<div class="dm-day l">'+(talks.length?'Ещё в команде':'Команда')+'</div>'+rest.map(w=>row(w)).join(''):'')||'<div class="dm-empty"><b>'+(q?'Никого не нашли':'Пока некому писать')+'</b><span>'+(q?'Проверьте имя.':'Добавьте сотрудников в разделе «Команда».')+'</span></div>';
   if(p.dataset.peer!=='-'||!p.querySelector('.dm-list')){ p.dataset.peer='-'; p.innerHTML='<div class="dm-h"><h3>Чат</h3>'+x+'</div><div class="dm-find"><input id="dm-fq" type="text" placeholder="Найти сотрудника" aria-label="Найти сотрудника" autocomplete="off"></div><div class="dm-list"></div>'; const f=document.getElementById('dm-fq'); f.value=DM.q; f.addEventListener('input',()=>{ DM.q=f.value; dmPaint(); }); }
-  const L=p.querySelector('.dm-list'); if(L._h!==html){ L._h=html; L.innerHTML=(DM.err?'<div class="dm-err">'+escH(DM.err)+'</div>':'')+html; }
+  const L=p.querySelector('.dm-list'); if(L._h!==DM.err+html){ L._h=DM.err+html; L.innerHTML=(DM.err?'<div class="dm-err">'+escH(DM.err)+'</div>':'')+html; }
 }
 function dmGrow(){ const t=document.getElementById('dm-in'), b=document.getElementById('dm-ins'); if(!t) return; t.style.height='auto'; t.style.height=Math.min(140,t.scrollHeight)+'px'; if(b) b.disabled=!t.value.trim()||DM.busy; }
 /* ответ в переписке: если последнее слово было за коллегой — это ответ ему */
@@ -78916,8 +78918,9 @@ async function dmOpenReport(pid,rid){ const i=PROJECTS.findIndex(x=>String(x.id)
 async function dmFind(m,id){ const e=await tgoWait(()=>{ if(m==='kb') return [...document.querySelectorAll('.kb-mi')].find(x=>dmArg(x,'kbOpenMat')[1]===String(id)); let c=''; (TOOLS_DATA||[]).forEach((s,si)=>(s.items||[]).forEach((x,ii)=>{ if(String(x._id)===String(id)) c='toolOpen('+si+','+ii+')'; })); return c?document.querySelector('.tool-card[onclick="'+c+'"]'):null; },m==='kb'?2500:5000); if(e){ e.scrollIntoView({block:'center'}); e.classList.add('dm-hl'); setTimeout(()=>e.classList.remove('dm-hl'),2600); } else if(m==='tools') toast('Этого инструмента уже нет'); }
 
 /* ——— загрузка и живые обновления ——— */
-async function dmPeople(){ if(Date.now()-(DM.pt||0)<60000&&DM.people.length) return; DM.pt=Date.now(); try{ const {data}=await SB.rpc('dm_people'); if(Array.isArray(data)&&data.length){ DM.people=data.map(p=>Object.assign({},p,{id:String(p.id)})); dmPaint(); if(DM.pop) dmPopPaint(); } }catch(_e){} }
-async function dmLoad(){ if(!dmOk()) return; try{ const {data,error}=await SB.from('staff_messages').select(DM_COLS).order('created_at',{ascending:false}).limit(400);
+async function dmPeople(){ if(Date.now()-(DM.pt||0)<60000&&DM.people.length) return; DM.pt=Date.now(); const me=DM.on; try{ const {data}=await SB.rpc('dm_people'); if(DM.on!==me) return; if(Array.isArray(data)&&data.length){ DM.people=data.map(p=>Object.assign({},p,{id:String(p.id)})); dmPaint(); if(DM.pop) dmPopPaint(); } }catch(_e){} }
+async function dmLoad(){ if(!dmOk()) return; const me=DM.on; try{ const {data,error}=await SB.from('staff_messages').select(DM_COLS).order('created_at',{ascending:false}).limit(400);
+    if(DM.on!==me) return;   /* пока грузили, вошёл другой человек — чужую переписку не показываем */
     if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.code||'')+' '+(error.message||''))){ DM.off=true; dmBadge(); dmClose(); return; } DM.err='Переписка не загрузилась. Проверьте связь'; dmPaint(); return; }
     DM.err=''; let ch=false; (data||[]).forEach(m=>{ if(dmPut(m)) ch=true; }); if(ch||!DM.loaded){ DM.loaded=true; dmPaint(); } }catch(_e){ /* следующий опрос повторит */ } }
 function dmLive(pl){ const m=pl&&pl.new; if(!m||!m.id||!dmMe()) return; const old=DM.list.find(x=>x.id===m.id), was=old&&old.ack_at; if(!dmPut(m)) return;
@@ -78928,11 +78931,12 @@ function dmBoot(){
   dmLoad(); dmPeople(); clearInterval(DM.t); DM.t=setInterval(()=>{ if(!document.hidden) dmLoad(); },20000);                    // страховка к живым обновлениям
   try{ DM.ch=SB.channel('triada-dm').on('postgres_changes',{event:'*',schema:'public',table:'staff_messages'},dmLive).subscribe(); }catch(e){ console.warn('[dm]',e); }
 }
-function dmReset(){ clearInterval(DM.t); try{ if(DM.ch) SB.removeChannel(DM.ch); }catch(_e){} dmPopClose(true); dmClose(); Object.assign(DM,{on:false,off:false,list:[],people:[],pt:0,peer:'',q:'',ch:null,loaded:false,seen:{},draft:{},busy:false,err:''}); const p=document.getElementById('dm-panel'); if(p){ p.innerHTML=''; delete p.dataset.peer; } dmBadge(); }
+function dmReset(){ clearInterval(DM.t); try{ if(DM.ch) SB.removeChannel(DM.ch); }catch(_e){} dmPopClose(true); dmClose(); Object.assign(DM,{on:false,off:false,list:[],people:[],pt:0,peer:'',q:'',ch:null,loaded:false,seen:{},draft:{},busy:false,err:'',ids:null}); const p=document.getElementById('dm-panel'); if(p){ p.innerHTML=''; delete p.dataset.peer; } dmBadge(); }
 setInterval(dmBoot,700); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&DM.on) dmLoad(); });
 /* Esc: сначала окно сообщения, потом чат, и только потом то, что под ними */
-document.addEventListener('keydown',function(e){ if(e.key!=='Escape') return; if(DM.pop){ e.preventDefault(); e.stopPropagation(); dmPopClose(); } else if(DM.open&&document.activeElement&&document.activeElement.closest('#dm-panel')){ e.preventDefault(); e.stopPropagation(); dmClose(); } },true);
-document.addEventListener('pointerdown',function(e){ if(DM.pop&&!e.target.closest('#dm-pop,.dm-b,.dd-menu')) dmPopClose(); });
+let _dmDdx=false; window.addEventListener('keydown',function(e){ if(e.key==='Escape') _dmDdx=!!_ddxOpen; },true);   /* открыт список видов — Esc закрывает только его */
+document.addEventListener('keydown',function(e){ if(e.key!=='Escape'||_dmDdx) return; if(DM.pop){ e.preventDefault(); e.stopPropagation(); dmPopClose(); } else if(DM.open&&document.activeElement&&document.activeElement.closest('#dm-panel')){ e.preventDefault(); e.stopPropagation(); dmClose(); } },true);
+document.addEventListener('pointerdown',function(e){ if(DM.pop&&!e.target.closest('#dm-pop,.dm-b,.ddx-menu')) dmPopClose(); });
 /* ═══ конец сообщений сотрудникам ═══ */
 
 </script>

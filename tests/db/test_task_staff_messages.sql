@@ -65,7 +65,15 @@ reset role; select set_config('request.jwt.claim.sub', '', false);
 insert into staff_messages (agency_id, from_id, to_id, body, via, src) values ('5a510000-0000-0000-0000-000000000001', pg_temp.u('a1'), pg_temp.u('a0'), 'Из Telegram', 'tg', '795501:7') on conflict (src) do nothing;
 insert into staff_messages (agency_id, from_id, to_id, body, via, src) values ('5a510000-0000-0000-0000-000000000001', pg_temp.u('a1'), pg_temp.u('a0'), 'Из Telegram', 'tg', '795501:7') on conflict (src) do nothing;
 select t_sm('повтор вебхука второго ответа не создаёт', (select count(*) = 1 from staff_messages where src = '795501:7'));
+do $$ declare x uuid := '5acf0000-0000-0000-0000-000000000001'; begin
+  perform pg_temp.as_('a1'); insert into public.staff_messages (id, to_id, body) values (x, pg_temp.u('a2'), 'Один раз');
+  perform t_sm('повтор с тем же номером второго сообщения не создаёт', pg_temp.err('insert into public.staff_messages (id, to_id, body) values (''5acf0000-0000-0000-0000-000000000001'', ''00000000-0000-0000-0000-0000005a00a2'', ''Один раз'')') like '%duplicate key%' and (select count(*) = 1 from public.staff_messages where id = x));
+end $$;
+reset role; select set_config('request.jwt.claim.sub', '', false);
 update agencies set status = 'suspended' where id = '5a510000-0000-0000-0000-000000000001';
+set role service_role;
+select t_sm('из Telegram в замороженный кабинет не ответить', pg_temp.err($q$insert into public.staff_messages (agency_id, from_id, to_id, body, via, src) values ('5a510000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000005a00a1', '00000000-0000-0000-0000-0000005a00a0', 'x', 'tg', '795501:8')$q$) like '%agency_frozen%');
+reset role;
 do $$ begin perform pg_temp.as_('a1'); perform t_sm('замороженный кабинет не пишет', pg_temp.err('select pg_temp.say(''a2'', ''x'')') like '%agency_frozen%'); end $$;
 reset role; select set_config('request.jwt.claim.sub', '', false);
 alter table public.project_tasks disable row level security; drop policy tasks_read on public.project_tasks;
