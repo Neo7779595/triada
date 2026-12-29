@@ -823,11 +823,12 @@ create policy ad_imports_rw on public.ad_imports for all
 alter table public.bookings add column if not exists all_day boolean not null default false, add column if not exists location text, add column if not exists note text;
 grant all on public.booking_members to authenticated;
 
--- Настройки проекта меняет только владелец — охрана из боевой базы, как есть (сверено 2026-12-29): на неё опирается 20261229200000_kpi_ltv.
+-- Настройки проекта меняет только владелец — охрана из боевой базы (сверено 2026-12-29): на неё опирается 20261229200000_kpi_ltv.
+-- Одно отличие: без входа (auth.uid() пуст) здесь можно — так тесты готовят данные. В боевой базе запрещено и это.
 alter table public.projects add column if not exists category text, add column if not exists service text, add column if not exists tariff text, add column if not exists status text;
 create or replace function public.guard_project_settings() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
-  if is_super() or my_role() = 'agency_owner' then return new; end if;
+  if auth.uid() is null or is_super() or my_role() = 'agency_owner' then return new; end if;
   if new.name is distinct from old.name or new.category is distinct from old.category or new.service is distinct from old.service
      or new.tariff is distinct from old.tariff or new.lead_id is distinct from old.lead_id or new.status is distinct from old.status then
     raise exception 'project settings can be changed only by agency owner';
