@@ -244,6 +244,31 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   ok('пять полей помещаются в одну строку, а не рвутся на 4 + 1',
     K.n === 5 && K.h <= K.tall + 2, K);
 
+  console.log('\n[I] таблицы: строки уезжают под край, а не под прозрачную шапку');
+  /* решение владельца от 29.12.2026: в прозрачной теме строки просвечивали сквозь закреплённую шапку */
+  const TB = await page.evaluate(async () => {
+    const d = 86400000, st = i => ({ name: 'Этап ' + i, n: 6, p50Ms: d * 4, p90Ms: d * 8, actMedMs: d, lossMs: d * 3, sharePct: 9, reworkPct: 12, lowSample: i === 2, bn: i === 1 });
+    CYCLES.stages = Array.from({ length: 12 }, (_, i) => st(i + 1)); CYCLES.chartStages = CYCLES.stages;
+    CYCLES.clients = Array.from({ length: 12 }, (_, i) => ({ pid: 'p' + i, client: 'DTR SYSTEM ' + (i + 1), logo: 'D', logoUrl: null, n: 2, medianMs: d * 4, avgMs: d * 5, reworkPct: 0 }));
+    renderCycles(); await new Promise(r => setTimeout(r, 1300));
+    const out = []; for (const w of document.querySelectorAll('#content-ag .cyc-tsc')) {
+      const head = w.querySelector('thead'), body = w.querySelector('tbody'), xs = r => [...r.cells].map(c => Math.round(c.getBoundingClientRect().left) + ':' + Math.round(c.getBoundingClientRect().right)).join();
+      const y0 = head.getBoundingClientRect().top; w.scrollTop = 100; body.scrollTop = 100; await new Promise(r => setTimeout(r, 200)); const hr = head.getBoundingClientRect(), under = [];
+      /* что лежит под серединой каждой ячейки шапки: только сама шапка */
+      for (const th of head.rows[0].cells) { const b = th.getBoundingClientRect(); w.scrollIntoView({ block: 'center' }); const c = th.getBoundingClientRect(); if (document.elementsFromPoint(c.left + c.width / 2, c.top + c.height / 2).some(e => e.closest('tbody'))) under.push(th.textContent); }
+      const c = body.rows[0].cells.length; out.push({ under, columns: xs(head.rows[0]) === xs(body.rows[0]), n: c, stands: Math.abs(y0 - hr.top) < 1, moved: Math.max(w.scrollTop, body.scrollTop) > 40, wide: w.scrollWidth - w.clientWidth, fades: getComputedStyle(body).maskImage !== 'none', total: body.rows.length }); }
+    return out;
+  });
+  ok('обе таблицы на месте, в каждой все строки', TB.length === 2 && TB.every(x => x.total === 12) && TB[0].n === 8 && TB[1].n === 5, TB);
+  ok('строки листаются, шапка стоит', TB.every(x => x.moved && x.stands), TB);
+  ok('под шапкой не лежит ни одна строка', TB.every(x => x.under.length === 0), TB);
+  ok('у края строки тают', TB.every(x => x.fades), TB);
+  ok('колонки шапки и строк совпадают', TB.every(x => x.columns), TB);
+  ok('таблица не шире своей карточки', TB.every(x => x.wide <= 0), TB);
+  await page.focus('#content-ag .cyc-tsc tbody'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300);
+  const FC = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('#content-ag .cyc-tsc tbody')); return { mask: c.maskImage, out: c.outlineStyle, off: c.outlineOffset }; });
+  ok('с клавиатуры таблица листается, рамка фокуса видна', FC.mask === 'none' && FC.out === 'solid' && FC.off === '-2px', FC);
+
   const bad = errs.filter(e => /SyntaxError|is not defined|Cannot read|Cannot set/.test(e));
   console.log('\n[H] ошибки страницы');
   ok('нет ошибок исполнения', bad.length === 0, bad.slice(0, 3));
