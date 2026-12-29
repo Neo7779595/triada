@@ -30,6 +30,18 @@ select pg_temp.who(pg_temp.u('01'));
 select pg_temp.t('владелец — тоже', pg_temp.put('1', array[pg_temp.u('04'), pg_temp.u('05')]) = '1');
 select pg_temp.who(pg_temp.u('06'));
 select pg_temp.t('уволенный директор — нет', pg_temp.put('1', array[pg_temp.u('04'), pg_temp.u('06')]) !~ '^[1-9]', pg_temp.put('1', array[pg_temp.u('04'), pg_temp.u('06')]));
+-- кого можно вписать
+select pg_temp.who(pg_temp.u('01'));
+select pg_temp.t('уволенного, чужого и мусор не вписать', pg_temp.put('1', array[pg_temp.u('04'), pg_temp.u('06')]) like '%active staff%' and pg_temp.put('1', array[pg_temp.u('04'), pg_temp.u('99')]) like '%active staff%' and pg_temp.put('1', array['x']) like '%active staff%', pg_temp.put('1', array[pg_temp.u('04'), pg_temp.u('06')]));
+-- новый проект: в бою сотрудник с правом править проекты может его завести
+reset role; create policy zz_ins on projects for insert with check (agency_id = my_agency() and can_edit('projects')); set local role authenticated;
+create function pg_temp.new(l text, ls text) returns text language sql as $$ select pg_temp.try(format('insert into projects (id, agency_id, name, lead_id, leads) values (gen_random_uuid(), %L, %L, %L, %L)', '7c000000-0000-0000-0000-00000000000a', 'DTR SYSTEM', l, ls)) $$;
+select pg_temp.who(pg_temp.u('03'));
+select pg_temp.t('сотрудник заводит проект, но не с собой в главных и не с собой в менеджерах', pg_temp.new(null, '[]') = '1' and pg_temp.new(pg_temp.u('03'), '[]') like '%agency owner%' and pg_temp.new(null, to_jsonb(array[pg_temp.u('03')])::text) like '%owner or director%', pg_temp.new(null, '[]'));
+select pg_temp.who(pg_temp.u('02'));
+select pg_temp.t('директор — с менеджером, но без главного', pg_temp.new(null, to_jsonb(array[pg_temp.u('05')])::text) = '1' and pg_temp.new(pg_temp.u('05'), '[]') like '%agency owner%');
+select pg_temp.who(pg_temp.u('01'));
+select pg_temp.t('владелец — как угодно', pg_temp.new(pg_temp.u('04'), to_jsonb(array[pg_temp.u('04'), pg_temp.u('05')])::text) = '1');
 reset role; select pg_temp.who('');
 select pg_temp.t('служба и миграции работают как раньше', pg_temp.put('2', array[pg_temp.u('04')]) = '1');
 select '  ' || case when ok then '✓ ' else '✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '') end from _t order by n;
