@@ -47,7 +47,7 @@ const отчёт = (o) => Object.assign({
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1600, height: 1000 } });
   const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => typeof AX !== 'undefined'); await page.evaluate(() => { AX.view = 'posts'; });   // экран публикаций теперь открывается из раздела SMM
   await page.waitForTimeout(1400);
 
   /* Модуль спрашивает список проектов у кабинета: agActiveProjects учитывает
@@ -1729,7 +1729,7 @@ const отчёт = (o) => Object.assign({
   ok('анимации выключаются при prefers-reduced-motion', M, M);
 
   const reduced = await b.newPage({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce' });
-  await reduced.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
+  await reduced.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await reduced.waitForFunction(() => typeof AX !== 'undefined'); await reduced.evaluate(() => { AX.view = 'posts'; });
   await reduced.waitForTimeout(1200);
   await reduced.evaluate(() => {
     window.agActiveProjects = function(){

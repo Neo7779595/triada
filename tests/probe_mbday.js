@@ -99,7 +99,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await p.click('.mb-fsd'); await p.waitForTimeout(400);
   ok('«Готово» закрывает лист; на кнопке фильтров — «1»', await p.evaluate(() => !document.querySelector('#mb-fs') && document.querySelector('.mb-bar .mb-ib i').textContent === '1'));
   await p.evaluate(() => { mbClear(); }); const rows = {};
-  for (const m of ['team', 'tools', 'kb', 'calc', 'finance', 'leaderboard', 'content']) { await p.evaluate(m => { window.__me.agencyModules = { finance: true }; agNav(m); }, m); await p.waitForTimeout(900);
+  for (const m of ['team', 'tools', 'kb', 'calc', 'finance', 'leaderboard', 'content']) { await p.evaluate(m => { window.__me.agencyModules = { finance: true }; if (typeof AX !== 'undefined') AX.view = 'posts'; agNav(m); }, m); await p.waitForTimeout(900);
     rows[m] = await p.evaluate(m => { const g = mbTbGet(m), h = g.box ? Math.round(g.box.getBoundingClientRect().height) : 0, vis = g.nodes.filter(e => e.getClientRects().length).length, X = document.getElementById('content-ag').getBoundingClientRect(); mbSheet('f'); const s = document.querySelectorAll('#mb-fs .mb-f').length; mbSheetClose(true); return [h, vis, s === g.nodes.length && s > 0, mbTbGet(m).nodes.length === g.nodes.length, document.documentElement.scrollWidth <= innerWidth]; }, m); }
   ok('семь разделов: панель не выше 140 px, поля не на экране, все уходят в лист и возвращаются', Object.values(rows).every(r => r[0] > 0 && r[0] <= 140 && r[1] === 0 && r[2] && r[3] && r[4]), rows);
   await p.evaluate(() => agNav('team')); await p.waitForTimeout(700); await p.click('.ti-bar .mb-fb'); await p.waitForTimeout(400);
