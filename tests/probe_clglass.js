@@ -2,7 +2,7 @@
 
    Что охраняет:
    — стеклянный вид живёт только в кабинете клиента: у агентства и на входе его нет;
-   — презентации, доска Miro и таблица Google занимают всю рабочую область, край в край;
+   — презентации, доска Miro и таблица Google — в одной рамке на всю рабочую область, поля 20 (решение владельца от 29.12.2026; раньше было край в край);
    — каждое число стоит в своей плитке, ничего не вылезает и не мельче 12px на 1024–1920;
    — раздел собирается по карточкам один раз: живое обновление ничего не проигрывает заново;
    — «Уменьшить движение» отключает движение целиком. */
@@ -49,15 +49,18 @@ const LOOK = () => {
   ok('у агентства — прежний вид', await page.evaluate(async () => { document.getElementById('app-cl').classList.remove('on'); document.getElementById('app-ag').classList.add('on'); await new Promise(r => setTimeout(r, 300)); const q = document.body.classList.contains('d-cl') || document.body.classList.contains('m-cl'); document.getElementById('app-ag').classList.remove('on'); document.getElementById('app-cl').classList.add('on'); await new Promise(r => setTimeout(r, 300)); return !q && document.body.classList.contains('d-cl'); }));
 
   console.log('\n[B] доски, презентации и таблицы — во всю рабочую область');
-  /* Экран 1440×900, меню 248, шапка 76: рабочая область — от 248 до 1440 и от 76 до 900, то есть 1192×824. */
+  /* Экран 1440×900, меню 248, шапка 76: рабочая область — от 248 до 1440 и от 76 до 900.
+     Рамка: поля 20 по бокам и снизу, 16 сверху — 268…1420 × 92…880. Панель 64 (кнопки 40 и поля по 12),
+     под ней лист с полями 14: 282…1406 × 156…866. */
   const box = sel => page.evaluate(s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }, sel);
   await page.evaluate(() => { CLP.board = { board_id: 'uXjVBOARD', name: 'Доска' }; CLP.views.strategy = 'board'; CLP.presentations = CLP.presentations.filter(x => x.section !== 'strategy'); clNav('board'); }); await wait(500);
-  const mi = await box('#content-cl iframe'); ok('доска Miro — край в край: 248…1440 × 76…900', JSON.stringify(mi) === '[248,76,1440,900]', mi); await shot('miro');
+  const mi = await box('#content-cl iframe'); ok('доска Miro — в рамке под панелью: 282…1406 × 156…866', JSON.stringify(mi) === '[282,156,1406,866]', mi);
+  ok('над доской — её имя и «Во весь экран»', await page.evaluate(() => { const x = document.querySelector('#content-cl .cl-bdbar'); return x.querySelector('b').textContent === 'Доска' && !!x.querySelector('button[title="Во весь экран"]'); })); await shot('miro');
   await page.evaluate(() => { CLP.board = null; CLP.views.strategy = 'pdf'; CLP.presentations.push({ id: 's1', section: 'strategy', title: 'Стратегия', period: '2026-12-01', storage_path: 'AG/p1/strategy/1.pdf', created_at: new Date().toISOString() }); clNav('board'); });
   await page.waitForFunction(() => document.querySelector('#content-cl .prs-deck .prs-cv'), null, { timeout: 15000 }).catch(() => { }); await wait(600);
-  const dk = await box('#content-cl .prs-deck'); ok('презентация — край в край: 248…1440 × 76…900', JSON.stringify(dk) === '[248,76,1440,900]', dk); await shot('deck');
+  const dk = [await box('#content-cl .cl-bdwrap'), await box('#content-cl .prs-dbar'), await box('#content-cl .prs-dmain')]; ok('презентация — в той же рамке: панель сверху, слайд под ней', JSON.stringify(dk) === '[[268,92,1420,880],[268,92,1420,156],[282,156,1406,866]]', dk); await shot('deck');
   await page.evaluate(() => { __T.content_shares[0].data.gs = { id: '1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', gid: '0', book: 'План' }; clNav('content'); }); await wait(900);
-  const gs = await box('#content-cl .clcp-gscard'); ok('таблица Google — от меню до правого и нижнего края', gs && gs[0] === 248 && gs[2] === 1440 && gs[3] === 900 && gs[1] <= 140, gs); await shot('gs');
+  const gs = await box('#content-cl .clcp-gscard'); ok('таблица Google — в той же рамке и на том же месте', JSON.stringify(gs) === '[282,156,1406,866]', gs); await shot('gs');
   await page.evaluate(() => { delete __T.content_shares[0].data.gs; });
 
   console.log('\n[C] разделы: всё помещается и читается');
