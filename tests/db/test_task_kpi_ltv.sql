@@ -55,6 +55,13 @@ select pg_temp.t('обычная цель ставится как раньше',
 
 select pg_temp.who(pg_temp.u('02'));
 select pg_temp.t('менеджер видит LTV своих проектов', pg_temp.ltv('02') = 6500000, pg_temp.ltv('02')::text);
+reset role;
+insert into project_members (project_id, member_id) values ('7a100000-0000-0000-0000-000000000001', pg_temp.u('02')::uuid);
+update profiles set permissions = jsonb_set(permissions, '{projects,scope}', '"assigned"') where id = pg_temp.u('02')::uuid;
+set local role authenticated;
+select pg_temp.t('открытый проект назван, закрытый для него — без названия, сумма та же', not rls_scope_all() and pg_temp.ltv('02') = 6500000
+  and (select string_agg(project, '|' order by project) from kpi_ltv(array[pg_temp.u('02')::uuid])) = 'DeTroyd Smart|Проект, закрытый для вас', (select string_agg(project, '|' order by project) from kpi_ltv(array[pg_temp.u('02')::uuid])) || ' ' || rls_scope_all());
+reset role; update profiles set permissions = permissions #- '{projects,scope}' where id = pg_temp.u('02')::uuid; delete from project_members where member_id = pg_temp.u('02')::uuid; set local role authenticated;
 select pg_temp.t('но не чужих', pg_temp.ltv('03') = -1, pg_temp.ltv('03')::text);
 select pg_temp.t('перебором дат журнал не восстановить: на любой прошлый день — сегодняшний итог', pg_temp.ltv('02', '2026-03-10') = 6500000 and pg_temp.ltv('02', '2026-05-31') = 6500000, pg_temp.ltv('02', '2026-05-31')::text);
 select pg_temp.t('назначить главным себя в чужом проекте нельзя', pg_temp.err('update projects set lead_id = ''' || pg_temp.u('02') || ''' where id = ''7a100000-0000-0000-0000-000000000003''') like '%only by agency owner%' and pg_temp.ltv('02') = 6500000, pg_temp.err('update projects set lead_id = ''' || pg_temp.u('02') || ''' where id = ''7a100000-0000-0000-0000-000000000003''') || ' ' || pg_temp.ltv('02'));
