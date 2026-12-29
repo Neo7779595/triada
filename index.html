@@ -8128,12 +8128,24 @@ html[data-theme="light"] .stg-pill{background:var(--bg-1)} .stg-pill{flex:none;p
 .cyc-asg-grid.cyc-sc{max-height:calc(var(--cyc-rh) * 4);align-content:start}   /* людей мало — блок не пустеет; много — листается внутри */
 .cyc-rvgrid.cyc-sc{max-height:calc(var(--cyc-rh) * 3);align-content:start}
 .cyc-stuckl.cyc-sc{max-height:calc(var(--cyc-rh) * 5.6);scroll-snap-type:none}   /* пять карточек и край шестой — видно, что есть ещё */
-.cyc-tsc{max-height:calc(var(--cyc-rh) * 6);overflow:auto;scrollbar-width:thin;scroll-snap-type:y mandatory;scroll-padding-top:var(--cyc-rh)}
+/* Шапка стоит отдельно, листаются только строки под ней: сквозь прозрачную шапку они не просвечивают. Ширины колонок у шапки и строк
+   общие — их держит сетка самой таблицы; у края строки тают, как в списках выше (.cyc-sc). */
+@supports (grid-template-columns:subgrid){
+.cyc-tsc{overflow:auto hidden;scrollbar-width:thin}
+.cyc-tsc .ctbl{display:grid;grid-template-columns:minmax(max-content,1.6fr) repeat(calc(var(--cols) - 1),minmax(max-content,1fr));width:100%;max-width:none;overflow:visible}
+.cyc-tsc :is(thead,tbody,tr){display:grid;grid-column:1/-1;grid-template-columns:subgrid}
+.cyc-tsc :is(th,td){display:flex;align-items:center;justify-content:flex-end;min-width:0} .cyc-tsc :is(th,td):first-child{justify-content:flex-start;gap:6px}
+.cyc-tsc tbody{margin:0;padding:0;max-height:calc(var(--cyc-rh) * 5);align-content:start;scrollbar-width:none} .cyc-tsc tbody::-webkit-scrollbar{display:none}
 .cyc-tsc tbody tr{scroll-snap-align:start}
-.cyc-tsc thead th{position:sticky;top:0;z-index:1;background:var(--bg-1)}
+.cyc-tsc tbody.cyc-sc:focus-visible{-webkit-mask-image:none;mask-image:none;outline:2px solid var(--accent-line);outline-offset:-2px}
+body.m-app .cyc-tsc tbody{max-height:calc(var(--cyc-rh) * 7)}
+}
+/* старый браузер без общих колонок: прежняя закреплённая шапка, но глухая */
+@supports not (grid-template-columns:subgrid){
+.cyc-tsc{max-height:calc(var(--cyc-rh) * 6);overflow:auto;scrollbar-width:thin} .cyc-tsc thead th{position:sticky;top:0;z-index:1;background:linear-gradient(var(--bg-1),var(--bg-1)) var(--bg)}
+}
 /* телефон: списки по пять строк — между ними остаётся страница; таблица листается в своей обёртке, шапка закреплена */
-@media(max-width:760px){.cyc-rows,.rev-grid .rev-empty{height:calc(var(--cyc-rh) * 5)}
-  .cyc-tsc .ctbl{display:table;overflow:visible;max-width:none}}
+@media(max-width:760px){.cyc-rows,.rev-grid .rev-empty{height:calc(var(--cyc-rh) * 5)}}
 .cyc-hint{display:flex;align-items:flex-start;gap:var(--r-xs);margin:var(--r-md) 0 var(--r-md);font-size:12.5px;line-height:1.5;color:var(--txt-3)}
 .cyc-hint svg{width:14px;height:14px;flex:none;margin-top:2px;color:var(--accent)}
 /* Заголовок списка: название, счётчик и — если после фильтров остался один
@@ -20235,7 +20247,7 @@ body.ag-cl .stg-box{--neg:#ff8792;--accent:#8af5de;--pos:#8df5ba;--warn:#ffc79b;
 body.ag-cl #app-ag .toolbar .tb-adv,body.ag-cl .gr-pop{background:var(--win),#0b111f;border:0;box-shadow:var(--clm-edge),0 30px 70px -30px rgba(0,0,0,.85);border-radius:18px}
 body.ag-cl .kpi3-row-picker-menu,body.ag-cl .kpi3-dd-menu,body.ag-cl .smb-ghost{background:var(--clm-solid);border:0;box-shadow:var(--clm-edge),0 30px 70px -30px rgba(0,0,0,.75)}
 /* закреплённые шапки и столбцы: стекло с размытием вместо закрашенной полосы */
-:where(body.ag-cl) .kpi-bar,:where(body.ag-cl) .kpi-blocks,:where(body.ag-cl) .pev-day-h,:where(body.ag-cl) .pnl-table thead th,:where(body.ag-cl) .pnl-foot td,:where(body.ag-cl) .pdt-th,:where(body.ag-cl) .fnx-logfull .fnx-lf,:where(body.ag-cl) .lbx-mx th:first-child,:where(body.ag-cl) .lbx-mx td:first-child,:where(body.ag-cl) .cyc-tsc thead th,body.ag-cl .kpi-table thead th,:where(body.ag-cl) #stpl-body.stpl-split .stpl-col-top,:where(body.ag-cl) #stpl-body.stpl-split .stpl-col-rtop,:where(body.ag-cl) #stpl-body.stpl-split .stpl-col-r .stpl-stage-acts,:where(body.ag-cl) #ov-pd2 .modal.npw .svc-head,:where(body.ag-cl) #ov-pd2 .dsr-tools{background:rgba(20,28,46,.5);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+:where(body.ag-cl) .kpi-bar,:where(body.ag-cl) .kpi-blocks,:where(body.ag-cl) .pev-day-h,:where(body.ag-cl) .pnl-table thead th,:where(body.ag-cl) .pnl-foot td,:where(body.ag-cl) .pdt-th,:where(body.ag-cl) .fnx-logfull .fnx-lf,:where(body.ag-cl) .lbx-mx th:first-child,:where(body.ag-cl) .lbx-mx td:first-child,body.ag-cl .kpi-table thead th,:where(body.ag-cl) #stpl-body.stpl-split .stpl-col-top,:where(body.ag-cl) #stpl-body.stpl-split .stpl-col-rtop,:where(body.ag-cl) #stpl-body.stpl-split .stpl-col-r .stpl-stage-acts,:where(body.ag-cl) #ov-pd2 .modal.npw .svc-head,:where(body.ag-cl) #ov-pd2 .dsr-tools{background:rgba(20,28,46,.5);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
 /* поля и вложенные плитки: светлый колодец вместо цвета страницы */
 :where(body.ag-cl) .modal.pfin .pf-pl,:where(body.ag-cl) .fld input,:where(body.ag-cl) .fld select,:where(body.ag-cl) .fld textarea,:where(body.ag-cl) .swatches,:where(body.ag-cl) .prj-scope-list,:where(body.ag-cl) .pm-toggle,:where(body.ag-cl) #ov-emp .empw-card,:where(body.ag-cl) #ov-emp .empw-prjq input,:where(body.ag-cl) #ov-pd2 .npw-card,:where(body.ag-cl) #ov-pd2 .modal.npw #svc-list,:where(body.ag-cl) #ov-pd2 .modal.npw .np-st-i,:where(body.ag-cl) #ov-pd2 .modal.npw .npw-vis-r,:where(body.ag-cl) #ov-pd2 .modal.npw textarea,:where(body.ag-cl) #ov-pd2 .stpl-tsel,:where(body.ag-cl) #ov-pd2 .modal.npw-tpl .stpl-item,:where(body.ag-cl) #ov-pd2 .modal.npw-tpl .stpl-svc-row,:where(body.ag-cl) #ov-pd2 .tpl-search input,:where(body.ag-cl) #ov-pd2 .tplw-row,:where(body.ag-cl) #ov-pd2 .modal.npw-tpl .tpl-newst input,:where(body.ag-cl) #ov-pd2 .modal.npw-tpl .tpl-ed-g :is(input,select),:where(body.ag-cl) #ov-pd2 .modal.npw-tpl .tpl-rn input,:where(body.ag-cl) .dr-stats .st,:where(body.ag-cl) .pstat,:where(body.ag-cl) .dl-date,:where(body.ag-cl) .dept-stats .st,:where(body.ag-cl) .perm-grid,:where(body.ag-cl) .tl-bn-pv,:where(body.ag-cl) .dinp,:where(body.ag-cl) .set-inp,:where(body.ag-cl) .agmod .agmod-r,:where(body.ag-cl) .tc-row,:where(body.ag-cl) .stpl-add input,:where(body.ag-cl) .stpl-stage input,:where(body.ag-cl) .stpl-tform .fld input,:where(body.ag-cl) .smm-in input,:where(body.ag-cl) .smm-rates input,:where(body.ag-cl) .smm-mc-sub .cell input,:where(body.ag-cl) .smm-reels input,:where(body.ag-cl) .smm-paste,:where(body.ag-cl) .pf-h-num input,:where(body.ag-cl) .pf-h-other input,:where(body.ag-cl) .pf-h-note input,:where(body.ag-cl) .pdt-tile,:where(body.ag-cl) .pdt-kinds,:where(body.ag-cl) .pdt-tbl,:where(body.ag-cl) .cp-newopt input,:where(body.ag-cl) .cp-fsearch,:where(body.ag-cl) .cp-filt .lk button,:where(body.ag-cl) .pd-task,:where(body.ag-cl) #ov-pd2 .op-ps-col,:where(body.ag-cl) #ov-pd2 .op-tw-side,:where(body.ag-cl) .bf-ans-pdf,:where(body.ag-cl) .bpass-meta-chip,:where(body.ag-cl) .bpass-edit,:where(body.ag-cl) .bpass-facts,:where(body.ag-cl) .bpass-toc,:where(body.ag-cl) .bpass-c,:where(body.ag-cl) .st-seg button,:where(body.ag-cl) .dp-trigger,:where(body.ag-cl) .cyc-it,:where(body.ag-cl) .mat-box,:where(body.ag-cl) .rv-kpi,:where(body.ag-cl) .rv-chart,:where(body.ag-cl) .tf-lbl,:where(body.ag-cl) .pe-pct,:where(body.ag-cl) .pt-note,:where(body.ag-cl) .pt-cnt,:where(body.ag-cl) .pt-act button,:where(body.ag-cl) .ads-drop,:where(body.ag-cl) .ads-in,:where(body.ag-cl) .ab-sel,:where(body.ag-cl) .ab-inp,:where(body.ag-cl) .kpi-tblwrap,body.ag-cl .kpi-tgt-input,body.ag-cl .kpi3-rpm-textarea{background:var(--cl-well)}
 body.ag-cl .dlx-pav{background:var(--bg-3)}
@@ -52912,7 +52924,7 @@ const CYC_SC={ key:'', rz:false };
 function renderCycles(){
   /* фоновая перерисовка с теми же фильтрами не сбрасывает прокрутку блоков */
   const _scKey=[REV_PERIOD,REV_Q,REV_SORT,REV_ASG,REV_PROJ,WORK_PERIOD,WORK_Q,WORK_SORT,WORK_ASG,WORK_PROJ].join('|');
-  const _scPrev=CYC_SC.key===_scKey?[...document.querySelectorAll('#content-ag .cyc-sc, #content-ag .cyc-tsc')].map(w=>w.scrollTop):[];
+  const _scPrev=CYC_SC.key===_scKey?[...document.querySelectorAll('#content-ag .cyc-sc')].map(w=>w.scrollTop):[];
   CYC_SC.key=_scKey;
   CYC_REST={};   // хвосты прежней отрисовки больше никому не нужны
   const C = CYCLES; window._cycChart = C.chartStages;
@@ -52983,7 +52995,7 @@ function renderCycles(){
 
     <div class="card" style="margin-top:16px">
       <div class="card-h"><div class="t">Детализация по этапам${_perTag('всё время')}</div></div>
-      <div class="cyc-tsc" tabindex="0" role="region" aria-label="Детализация по этапам"><table class="ctbl">
+      <div class="cyc-tsc" role="region" aria-label="Детализация по этапам" style="--cols:8"><table class="ctbl">
         <thead><tr><th>Этап</th><th>N</th>
           <th title="Календарный срок этапа: от первого перехода в «В работе» до «Завершён». Ночь, выходные и возврат на доработку входят сюда же">Цикл p50</th>
           <th title="Сколько из этого срока этап реально стоял в статусе «В работе»">В работе</th>
@@ -52991,7 +53003,7 @@ function renderCycles(){
           <th title="Доля медианы этапа в сумме медиан всех этапов — не доля календарного цикла">Доля p50</th>
           <th>% возвратов</th>
           <th title="Цикл минус работа: этап был открыт, но не в работе">Ждал</th></tr></thead>
-        <tbody>${C.stages.map((s,i)=>`<tr style="animation-delay:${i*45}ms">
+        <tbody class="cyc-sc" onscroll="cycScroll(this)" tabindex="0">${C.stages.map((s,i)=>`<tr style="animation-delay:${i*45}ms">
           <td>${s.bn?'<span style="color:var(--neg)">●</span> ':''}${escH(s.name)}${s.lowSample?' <span style="color:var(--warn);font-size:11.5px;font-family:var(--mono)">мало данных</span>':''}</td>
           <td class="num">${s.n}</td>
           <td class="num" style="color:var(--accent)">${_cycDur(s.p50Ms)}</td>
@@ -53011,9 +53023,9 @@ function renderCycles(){
 
     ${C.clients.length?`<div class="card" style="margin-top:16px">
       <div class="card-h"><div class="t">Бенчмарк по клиентам <span class="c">средний цикл завершённого этапа</span>${_perTag('всё время')}</div></div>
-      <div class="cyc-tsc" tabindex="0" role="region" aria-label="Бенчмарк по клиентам"><table class="ctbl">
+      <div class="cyc-tsc" role="region" aria-label="Бенчмарк по клиентам" style="--cols:5"><table class="ctbl">
         <thead><tr><th>Клиент</th><th>Этапов</th><th>Медиана</th><th>Среднее</th><th>% возвратов</th></tr></thead>
-        <tbody>${C.clients.map((c,i)=>`<tr style="animation-delay:${i*45}ms">
+        <tbody class="cyc-sc" onscroll="cycScroll(this)" tabindex="0">${C.clients.map((c,i)=>`<tr style="animation-delay:${i*45}ms">
           <td><div class="ag-name" style="gap:11px"><span class="cyc-av">${logoFill(c.logoUrl,escH(c.logo))}</span><div class="nm">${escH(c.client)}</div></div></td>
           <td class="num">${c.n}</td>
           <td class="num" style="color:var(--accent)">${_cycDur(c.medianMs)}</td>
@@ -53135,7 +53147,7 @@ function renderCycles(){
     </div>`:''}
 `;
   /* прилипание включаем после въезда строк; прокрутку возвращаем, догружая хвост сколько нужно; пересчёт при смене размера */
-  const _sc=[...document.querySelectorAll('#content-ag .cyc-sc, #content-ag .cyc-tsc')];
+  const _sc=[...document.querySelectorAll('#content-ag .cyc-sc')];
   _sc.forEach((w,i)=>{ const top=_scPrev[i]||0, isSc=w.classList.contains('cyc-sc'); if(isSc) w.classList.add('cyc-intro');
     if(top){ let n=0; while(w.dataset.r && w.scrollHeight-w.clientHeight<top && n++<100){ w.scrollTop=w.scrollHeight; cycScroll(w); } }
     w.scrollTop=top;                                                  /* въезд строк сдвигом мог прокрутить список на пару пикселей */
