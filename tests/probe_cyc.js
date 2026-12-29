@@ -265,6 +265,9 @@ const workGrid = () => document.querySelectorAll('#content-ag .cyc-card--work .r
   ok('у края строки тают', TB.every(x => x.fades), TB);
   ok('колонки шапки и строк совпадают', TB.every(x => x.columns), TB);
   ok('таблица не шире своей карточки', TB.every(x => x.wide <= 0), TB);
+  await page.focus('#content-ag .cyc-tsc tbody'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300);
+  const FC = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('#content-ag .cyc-tsc tbody')); return { mask: c.maskImage, out: c.outlineStyle, off: c.outlineOffset }; });
+  ok('с клавиатуры таблица листается, рамка фокуса видна', FC.mask === 'none' && FC.out === 'solid' && FC.off === '-2px', FC);
 
   const bad = errs.filter(e => /SyntaxError|is not defined|Cannot read|Cannot set/.test(e));
   console.log('\n[H] ошибки страницы');
