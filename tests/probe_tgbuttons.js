@@ -63,7 +63,7 @@ const ID = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'), P = ID
         const w = cl ? 'кл:' + window.CL_M : (mbOn() ? 'сегодня' : _agCurModule()) + (document.querySelector('#ov-proj.on') ? '/' + pdTabCur : ''); if (w !== last) __seen.push(last = w); } catch (_) {} }, 16); }, [JSON.stringify(ses), bridge]);
     const frag = bridge ? '#tgWebAppData=' + encodeURIComponent('user=' + encodeURIComponent('{"id":777,"first_name":"Нур-Ислам"}') + '&auth_date=1&hash=00') + '&tgWebAppVersion=8.0&tgWebAppPlatform=ios' : '';
     await p.goto('http://127.0.0.1:8897/index.html' + q + frag, { waitUntil: 'domcontentloaded' });
-    await p.waitForFunction(() => window.__seen.length && !location.search, null, { timeout: 12000 }).catch(() => {}); await p.waitForTimeout(700); return p; };
+    /* с 29.12.2026 адрес идёт за экраном: ждём, что исходной ссылки в нём больше нет */ await p.waitForFunction(q => window.__seen.length && location.search !== q, q, { timeout: 12000 }).catch(() => {}); await p.waitForTimeout(700); return p; };
   const look = async (q, f, br) => { const p = await open(q, br), r = await p.evaluate(f).catch(e => ({ err: String(e).slice(0, 200) })), seen = await p.evaluate(() => __seen.slice()); await p.context().close(); return Object.assign({ seen: seen.join(' > ') }, r); };
 
   console.log('[B] сотрудник, телефон, Telegram');
@@ -74,7 +74,7 @@ const ID = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'), P = ID
     project_stages: [{ id: S, project_id: P, name: 'Съёмка', status: 'active', idx: 0 }] });
   let r = await look('?p=' + P + '&task=' + T, async () => { const C = () => document.querySelector('#content-ag .op-card.dl-hl'), c = C(), b = c && c.getBoundingClientRect(), o = { card: c ? c.dataset.tid : '', vis: !!b && b.top >= 0 && b.bottom <= innerHeight, win: !!document.querySelector('#ov-pd2.on'), q: location.search, chip: (document.querySelector('.mb-chip.on') || {}).textContent || '' };
     opPaint(); o.keep = !!C(); document.dispatchEvent(new Event('pointerdown')); await new Promise(r => setTimeout(r, 250)); o.off = !C(); if (o.card) document.querySelector('#content-ag .op-card[data-tid="' + o.card + '"]').click(); await new Promise(r => setTimeout(r, 300)); o.tap = (document.querySelector('#ov-pd2.on #op-tw-title') || {}).value || ''; return o; });
-  ok('«Открыть задачу» — сама карточка в своей колонке, на экране и подсвечена; окна правки нет, адрес чист', r.card === T && r.vis && !r.win && r.q === '' && /В работе/.test(r.chip), r);
+  ok('«Открыть задачу» — сама карточка в своей колонке, на экране и подсвечена; окна правки нет, адрес чист', r.card === T && r.vis && !r.win && (r.q === '' || r.q === '?section=planner') && /В работе/.test(r.chip), r);
   ok('доску перерисовали — подсветка на месте; коснулись экрана — погасла; нажали на карточку — окно задачи', r.keep && r.off && r.tap === 'Ролик к празднику', r);
   ok('до неё не мелькнули ни «Сегодня», ни другой раздел', r.seen === 'planner', r.seen);
   r = await look('?p=' + P + '&task=' + T + '&t=mat', () => ({ win: (document.querySelector('#ov-pd2.on .pkmat') || {}).innerText || '' }));

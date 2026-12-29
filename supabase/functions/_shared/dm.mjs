@@ -8,13 +8,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const COLS = "id,agency_id,from_id,to_id,kind,body,place,place_closed,reply_to,via,tg_state,tg_tries,tg_msg_id,tg_ask_id,created_at,read_at,ack_at";
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), cut = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 export const KIND = { msg: "Сообщение", note: "Замечание", idea: "Идея", insight: "Инсайт", remind: "Напоминание" };
-const WHAT = { task: "Задача", stage: "Этап", project: "Проект", report: "Отчёт", sheet: "Контент-план", brief: "Бриф", board: "Доска", booking: "Расписание", tool: "Инструмент", doc: "Документ", pdf: "Презентация", kb: "Материал" };
+const WHAT = { task: "Задача", stage: "Этап", project: "Проект", report: "Отчёт", sheet: "Контент-план", brief: "Бриф", board: "Доска", booking: "Расписание", tool: "Инструмент", doc: "Документ", pdf: "Презентация", kb: "Материал", goal: "Цель KPI", person: "Сотрудник", cycle: "Прошлый период", calc: "Расчёт", plan: "План платежей", event: "История", tab: "Раздел проекта", page: "Раздел" };
+/* у этих мест вторая строка — проект */
+const OF = new Set(["task", "stage", "report", "sheet", "doc", "pdf", "brief", "board", "cycle", "event", "tab"]);
 /* «Принял» — на всё, что коллега написал сам; на ответ в переписке отвечать «принял» незачем */
 export const wantsAck = (m) => !m.reply_to && m.via === "web";
 const hhmm = (iso) => { const d = new Date(new Date(iso).getTime() + 5 * 3600e3); return String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); };
 
 export function textOf(m, from) {
-  const p = m.place, head = m.reply_to || m.via === "tg" ? "Ответ" : KIND[m.kind] || KIND.msg, sub = p && p.s ? (p.k === "booking" ? "Когда: " : p.k === "task" || p.k === "stage" || p.k === "report" || p.k === "sheet" || p.k === "doc" || p.k === "pdf" || p.k === "brief" || p.k === "board" ? "Проект: " : "") + esc(cut(p.s, 80)) : "";
+  const p = m.place, head = m.reply_to || m.via === "tg" ? "Ответ" : KIND[m.kind] || KIND.msg, sub = p && p.s ? (p.k === "booking" ? "Когда: " : OF.has(p.k) ? "Проект: " : "") + esc(cut(p.s, 80)) : "";
   return "<b>" + head + "</b>" + (m.ack_at ? " · принято в " + hhmm(m.ack_at) : "") + "\nОт: " + esc(cut(from, 80) || "коллега") +
     (p ? "\n\n<blockquote>" + (WHAT[p.k] || "Карточка") + ": <b>" + esc(cut(p.t, 160)) + "</b>" + (sub && sub !== "Инструменты" && sub !== "База знаний" ? "\n" + sub : "") + "</blockquote>" : "\n") + "\n" + esc(m.body);
 }
