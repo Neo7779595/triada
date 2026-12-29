@@ -7,9 +7,9 @@ create function pg_temp.t(name text, ok boolean, got text default null) returns 
 create function pg_temp.who(u text) returns void language sql as $$ select set_config('request.jwt.claim.sub', u, true) $$;
 create function pg_temp.u(n text) returns text language sql immutable as $$ select '7b000000-0000-0000-0000-0000000000' || n $$;
 create function pg_temp.try(q text) returns text language plpgsql as $$ declare n int; begin execute q; get diagnostics n = row_count; return n::text; exception when others then return sqlerrm; end $$;
-create function pg_temp.per(n text, by_ text default null, st text default 'planning', ag text default 'a') returns text language sql as $$
+create function pg_temp.per(n text, by_ text default null, st text default 'planning', ag text default 'a', d1 text default null, d2 text default null) returns text language sql as $$
   select pg_temp.try(format('insert into kpi_periods (agency_id, name, kind, start_date, end_date, status, created_by) values (%L, %L, %L, %L, %L, %L, %L)',
-    '7b000000-0000-0000-0000-00000000000' || ag, 'До', 'custom', '2026-12-29', '2027-02-28', st, coalesce(by_, pg_temp.u(n)))) $$;
+    '7b000000-0000-0000-0000-00000000000' || ag, 'До', 'custom', coalesce(d1, current_date::text), coalesce(d2, (current_date + 60)::text), st, coalesce(by_, pg_temp.u(n)))) $$;
 insert into agencies (id, name) values ('7b000000-0000-0000-0000-00000000000a', 'KP-A'), ('7b000000-0000-0000-0000-00000000000b', 'KP-B');
 insert into profiles (id, agency_id, role, is_director, permissions, archived_at)
   select pg_temp.u(n)::uuid, ('7b000000-0000-0000-0000-00000000000' || a)::uuid, r, false, '{}', case when n = '06' then now() end
@@ -21,7 +21,9 @@ insert into kpi_permissions (agency_id, member_id, scope_kind, scope_id, actions
   ('7b000000-0000-0000-0000-00000000000a', pg_temp.u('04')::uuid, 'project', '7b100000-0000-0000-0000-000000000002', '{"set_target": true}'),
   ('7b000000-0000-0000-0000-00000000000a', pg_temp.u('06')::uuid, null, null, '{"set_target": true}'),
   ('7b000000-0000-0000-0000-00000000000a', pg_temp.u('08')::uuid, null, null, '{"set_target": false}');
-insert into kpi_periods (id, agency_id, name, kind, start_date, end_date, status) values ('7b200000-0000-0000-0000-000000000001', '7b000000-0000-0000-0000-00000000000a', 'Чужой', 'custom', '2026-12-01', '2026-12-31', 'active');
+insert into kpi_periods (id, agency_id, name, kind, start_date, end_date, status) values ('7b200000-0000-0000-0000-000000000001', '7b000000-0000-0000-0000-00000000000a', 'Чужой', 'custom', current_date - 28, current_date + 3, 'active');
+-- у этого периода есть цель: его начало можно сохранить при переносе срока
+insert into kpi_targets (agency_id, period_id, scope_kind, scope_id, metric_key, target) values ('7b000000-0000-0000-0000-00000000000a', '7b200000-0000-0000-0000-000000000001', 'project', '7b100000-0000-0000-0000-000000000001', 'nadezhnost', 90);
 set local role authenticated;
 
 select pg_temp.who(pg_temp.u('01')); select pg_temp.t('владелец открывает срок, как раньше', pg_temp.per('01') = '1');
@@ -29,7 +31,12 @@ select pg_temp.who(pg_temp.u('02')); select pg_temp.t('главный менед
 select pg_temp.t('от чужого имени — нет', pg_temp.per('02', pg_temp.u('01')) like '%row-level security%');
 select pg_temp.t('сразу закрытый — нет', pg_temp.per('02', null, 'closed') like '%row-level security%');
 select pg_temp.t('в чужом агентстве — нет', pg_temp.per('02', null, 'planning', 'b') like '%row-level security%');
-select pg_temp.t('менять и закрывать периоды по-прежнему нельзя, и свои тоже', pg_temp.try('update kpi_periods set status = ''closed'', end_date = ''2027-12-31''') = '0');
+select pg_temp.t('с придуманным прошлым началом — нет', pg_temp.per('02', null, 'planning', 'a', (current_date - 300)::text) like '%row-level security%');
+select pg_temp.t('с началом стоящей цели — да: так переносят её срок', pg_temp.per('02', null, 'planning', 'a', (current_date - 28)::text) = '1');
+select pg_temp.t('с началом в далёком будущем — нет', pg_temp.per('02', null, 'active', 'a', (current_date + 900)::text, (current_date + 950)::text) like '%row-level security%');
+select pg_temp.t('бесконечный, прошедший и вывернутый — нет', pg_temp.per('02', null, 'planning', 'a', null, 'infinity') like '%row-level security%' and pg_temp.per('02', null, 'planning', 'a', (current_date - 28)::text, (current_date - 5)::text) like '%row-level security%' and pg_temp.per('02', null, 'planning', 'a', null, (current_date - 3)::text) ~ 'row-level security|check');
+select pg_temp.t('с чужой отметкой о закрытии — нет', pg_temp.try(format('insert into kpi_periods (agency_id, name, kind, start_date, end_date, created_by, closed_by) values (%L, %L, %L, %L, %L, %L, %L)', '7b000000-0000-0000-0000-00000000000a', 'До', 'custom', current_date, current_date + 60, pg_temp.u('02'), pg_temp.u('01'))) like '%row-level security%');
+select pg_temp.t('менять и закрывать периоды по-прежнему нельзя, и свои тоже', pg_temp.try('update kpi_periods set status = ''closed'', end_date = end_date + 90') = '0');
 select pg_temp.t('удалять — тоже', pg_temp.try('delete from kpi_periods') = '0');
 select pg_temp.t('цель своему проекту на свой срок ставится', pg_temp.try('insert into kpi_targets (agency_id, period_id, scope_kind, scope_id, metric_key, target) select agency_id, id, ''project'', ''7b100000-0000-0000-0000-000000000001'', ''vyrabotka'', 45 from kpi_periods where created_by = auth.uid() limit 1') = '1');
 select pg_temp.t('а чужому проекту — нет', pg_temp.try('insert into kpi_targets (agency_id, period_id, scope_kind, scope_id, metric_key, target) select agency_id, id, ''project'', ''7b100000-0000-0000-0000-000000000002'', ''vyrabotka'', 45 from kpi_periods where created_by = auth.uid() limit 1') like '%row-level security%');
