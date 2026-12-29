@@ -58,8 +58,8 @@ const seed = () => {
   ok('сотрудник окна не видит', r.open === false, r);
   ok('и узнаёт, что услуги настраивает владелец', r.toast === 'Услуги и тарифы настраивает только владелец', r.toast);
   await page.evaluate(() => { window.__me.role = 'agency_owner'; });
-  r = await page.evaluate(() => { const b = document.getElementById('ag-stpl-btn'), t = () => b.textContent.trim(), o = []; _agSetTopBtn('projects'); o.push(t()); _agSetTopBtn('finance'); o.push(t()); _agSetTopBtn('team'); o.push(t()); openTemplatesSettings(); o.push(/Услуги агентства/.test(document.querySelector('#ov-pd2 .modal.npw').textContent)); return o; });
-  ok('кнопка в шапке — «Услуги» (в финансах «Расходы», потом снова «Услуги»), окно — «Услуги агентства»', r.join() === 'Услуги,Расходы,Услуги,true', r);
+  r = await page.evaluate(() => { const b = document.getElementById('ag-stpl-btn'), t = () => b.style.display === 'none' ? 'нет' : b.textContent.trim(), o = []; _agSetTopBtn('projects'); o.push(t()); _agSetTopBtn('finance'); o.push(t()); _agSetTopBtn('team'); o.push(t()); openTemplatesSettings(); o.push(/Услуги агентства/.test(document.querySelector('#ov-pd2 .modal.npw').textContent)); return o; });
+  ok('в шапке «Услуг» нет — они в настройках, в финансах там «Расходы»; окно — «Услуги агентства»', r.join() === 'нет,Расходы,нет,true', r);
   await open();
   ok('владелец окно открывает', await page.evaluate(() => !!document.querySelector('#ov-pd2 .modal.npw')));
 
