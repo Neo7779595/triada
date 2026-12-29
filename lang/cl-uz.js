@@ -8,17 +8,17 @@ window.CL_UZ = {
 t: {
 /* — меню и шапка — */
 'Навигация':'Menyu','Обзор':'Asosiy','Этапы':'Bosqichlar','План':'Reja','Паспорт проекта':'Loyiha pasporti','Стратегии':'Strategiyalar','Контент-план':'Kontent-reja',
-'Отчёты':'Hisobotlar','Документы':'Hujjatlar','Обновления':'Yangiliklar','Ещё':'Yana','Онлайн':'Onlayn','Выйти':'Chiqish','Завершить сессию':'Kabinetdan chiqish',
+'Отчёты':'Hisobotlar','Документы':'Hujjatlar','Активность':'Faollik','Ещё':'Yana','Онлайн':'Onlayn','Выйти':'Chiqish','Завершить сессию':'Kabinetdan chiqish',
 'Клиент':'Mijoz','Клиентский доступ':'Mijoz kabineti','Поставить своё фото':'Rasmingizni qo‘ying','Соединение активно':'Aloqa bor','Назад':'Orqaga','есть новое':'yangilik bor',
 'Прогресс проекта':'Loyihaning bajarilishi','Открыть этапы проекта':'Loyiha bosqichlarini ochish','нет данных':'ma’lumot yo‘q',
 'Экран':'To‘liq ekran','Свернуть':'Kichraytirish','Полный экран · Esc чтобы выйти':'To‘liq ekran · chiqish uchun Esc','Полный экран не поддерживается браузером':'Brauzeringizda to‘liq ekran rejimi ishlamaydi',
 'Время, календарь и события по проекту':'Soat, kalendar va loyiha ishlari','Светлая тема':'Kunduzgi ko‘rinish','Тёмная тема':'Tungi ko‘rinish','Включить светлую тему':'Kunduzgi ko‘rinishga o‘tish','Включить тёмную тему':'Tungi ko‘rinishga o‘tish',
 'Доброе утро':'Xayrli tong','Добрый день':'Xayrli kun','Добрый вечер':'Xayrli oqshom','Доброй ночи':'Xayrli tun','Язык':'Til',
-'Публикации на согласование':'Tasdig‘ingizni kutayotgan nashrlar','Опубликованные отчёты по проекту':'Loyihangiz bo‘yicha tayyor hisobotlar','Вся активность':'Loyihadagi yangiliklar',
+'Публикации на согласование':'Tasdig‘ingizni kutayotgan nashrlar','Опубликованные отчёты по проекту':'Loyihangiz bo‘yicha tayyor hisobotlar','Что происходит по проекту':'Loyihada nimalar bo‘layotgani','События':'Voqealar',
 'Закрыть':'Yopish','Загрузка…':'Yuklanmoqda…','Меню':'Menyu','Проект':'Loyiha','Контент':'Kontent','Документация':'Hujjatlar',
 /* — обзор — */
 'Проект ещё не подключён':'Loyiha hali ulanmagan','Проект ещё не подключён.':'Loyiha hali ulanmagan.','Как только агентство привяжет проект к вашему доступу, здесь появится сводка.':'Agentlik loyihani kabinetingizga ulashi bilan barcha ma’lumotlar shu yerda chiqadi.',
-'Прогресс':'Bajarildi','Завершено':'Yakunlandi','Отчётов':'Hisobotlar','Обновлений':'Yangiliklar','этапов закрыто':'ta bosqich','опубликовано':'tayyor','событий по проекту':'loyiha bo‘yicha','проект завершён':'loyiha yakunlandi',
+'Прогресс':'Bajarildi','Завершено':'Yakunlandi','Отчётов':'Hisobotlar','этапов закрыто':'ta bosqich','опубликовано':'tayyor','событий по проекту':'loyiha bo‘yicha','проект завершён':'loyiha yakunlandi',
 'Ход проекта':'Loyihaning borishi','Производственный цикл':'Ish jarayoni','Все этапы завершены':'Barcha bosqichlar yakunlandi','Нет этапа в работе':'Hozir faol bosqich yo‘q',
 'Сейчас работаем над этим этапом для вас':'Ayni paytda jamoamiz shu bosqich ustida ishlayapti','Следующий этап в плане работ':'Navbatdagi bosqich','Дедлайн':'Muddat','В работе':'Jarayonda','Скоро':'Tez orada','Ожидает':'Navbatda','Готово':'Tayyor','Завершён':'Yakunlandi',
 'Спасибо за доверие — проект полностью выполнен':'Ishonchingiz uchun rahmat — loyiha to‘liq yakunlandi','готово':'tayyor',
