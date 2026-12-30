@@ -30,12 +30,26 @@
     if (o.id == null && !NOID.test(t)) o.id = NUMID.test(t) ? ++seq : uuid();
     if (o.created_at == null) o.created_at = c;
     if (o.updated_at == null) o.updated_at = c;
-    if (o.agency_id == null) o.agency_id = AG;
+    if (o.agency_id == null) o.agency_id = AG; if (t === 'kb_lesson_hits' && o.by_id == null) o.by_id = ME_ID;
     if (t === 'project_tasks' || t === 'project_stages' || t === 'projects') ARR.forEach(k => { if (o[k] == null && (t === 'projects' ? /leads|contacts|cl_hidden/ : /subtasks|attachments|assignees/).test(k)) o[k] = []; });
     return o;
   }
   /* прогресс проекта база считает по этапам */
+  /* итог проекта база собирает сама: при завершении и при продлении, одна строка на период */
+  function sumUp(pid, no, kind, a, b, snap, at) {
+    const p = T('projects').find(x => x.id === pid); if (!p) return; const L = T('kb_summaries'), old = L.find(x => x.project_id === pid && x.cycle_no === no), dy = v => new Date(Date.parse(v) + 5 * 36e5).toISOString().slice(0, 10), day = dy(at);
+    const prev = T('project_cycles').filter(c => c.project_id === pid && c.cycle_no < no).map(c => c.archived_at).sort().pop() || '', st = T('project_stages').filter(s => s.project_id === pid).map(s => ({ n: s.name, due: s.due_date, done: s.status === 'done' && s.completed_at ? dy(s.completed_at) : null, st: s.status }));
+    const tk = snap ? snap.tasks || [] : T('project_tasks').filter(x => x.project_id === pid && (x.status !== 'done' || !(x.completed_at <= prev))), why = {}; T('kb_delays').filter(d => d.project_id === pid && d.created_at > prev).forEach(d => { why[d.why] = (why[d.why] || 0) + 1; });
+    const names = T('project_members').filter(m => m.project_id === pid).map(m => (T('profiles').find(x => x.id === m.member_id) || {}).full_name).filter(Boolean), inP = v => v > prev && v <= at;
+    const f = { name: p.name, service: p.service || '', sphere: p.category || '', services: T('project_services').filter(s => s.project_id === pid).map(s => s.service), stages: st, late: st.filter(s => s.due && (s.st !== 'done' || s.done) && (!prev || s.due >= dy(prev)) && (s.done || (old && old.kind === 'close' ? old.closed_on : day)) > s.due).length, tasks: tk.length, tasks_done: tk.filter(x => x.status === 'done').length,
+      hours: Math.round(tk.reduce((q, x) => q + (x.moved ? 0 : x.time_spent || 0), 0) / 360) / 10, reports: T('reports').filter(r => r.project_id === pid && inP(r.published_at)).length + T('project_table_reports').filter(r => r.project_id === pid && inP(r.published_at)).length, dated: true, team: names, why };
+    const row = old || { id: uuid(), agency_id: AG, project_id: pid, cycle_no: no, note: '', note_by: null, note_at: null, created_at: at, closed_on: day }; Object.assign(row, { kind, period_start: a || null, period_end: b || null, facts: f }); if (!old) L.push(row);
+    const sv = T('project_services').filter(s => s.project_id === pid && (s.status || 'active') === 'active'), M = T('kb_summary_money'), m = M.find(x => x.summary_id === row.id) || M[M.push({ summary_id: row.id }) - 1]; m.mrr = sv.reduce((q, s) => q + s.mrr, 0) || p.mrr || 0; m.cost = sv.reduce((q, s) => q + s.cost, 0) || p.cost || 0;
+  }
+  window.DEMO_SUM = sumUp;
   function after(t, rows, was) {
+    if (t === 'projects') rows.forEach((r, i) => { const o = was && was[i]; if (o && o.status !== 'done' && r.status === 'done') { const c = T('project_contracts').find(x => x.project_id === r.id) || {}; sumUp(r.id, Math.max(0, ...T('project_cycles').filter(x => x.project_id === r.id).map(x => x.cycle_no)) + 1, 'close', c.start_date, c.end_date, null, now()); } });
+    if (t === 'project_cycles') rows.forEach((r, i) => { if (was && !was[i]) sumUp(r.project_id, r.cycle_no, 'cycle', r.period_start, r.period_end, r.snapshot, r.archived_at || now()); });
     if (t === 'project_tasks') rows.forEach((r, i) => { const o = was && was[i];
       /* колонка доски и статус ходят вместе, как в базе */
       const cs = T('planner_board_columns'), c = cs.find(x => x.id === r.board_column_id), moved = !o || o.board_column_id !== r.board_column_id;
