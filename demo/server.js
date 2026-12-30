@@ -224,6 +224,8 @@
   const session = { access_token: b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: ME_ID, role: 'authenticated', exp, aud: 'authenticated', session_id: uuid() }) + '.demo', refresh_token: 'demo', token_type: 'bearer', expires_in: 864000, expires_at: exp, user };
   function auth(p) { if (/^\/(token|verify)/.test(p)) return J(session); if (/^\/user/.test(p)) return J(user); return J({}); }
 
+  window.DEMO_RPC = RPC; window.DEMO_LIVE = (t, e) => live(t, e);   // «Мониторинг» отвечает из demo/links.js
+
   /* ── файлы: загруженное живёт в памяти вкладки ── */
   const FILES = new Map(Object.entries(window.DEMO_FILES || {}));
   async function storage(p, m, req) { let x;

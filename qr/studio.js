@@ -16,9 +16,11 @@
     { k: 'leaf', t: 'Листья', d: { dot: 'lf', eye: 'lf', fg: '#1b3fa8', fg2: '#0d1430' } },
     { k: 'duo', t: 'Два цвета', d: { dot: 'rd', eye: 'rd', fg: '#0d1430', ec: '#c2185b', bg: '#ffe9f0' } },
     { k: 'frame', t: 'С рамкой', d: { dot: 'rd', eye: 'rd', fg: '#0d1430', text: 'Наведите камеру' } }];
+  /* логотип: картинка прямо в дизайне, файл своего хранилища или путь этого же сайта. Чужой сервер и «//сервер» — нет */
+  const OWN = 'https://frotqycnpnrsgncdylbq.supabase.co/storage/v1/object/public/project-logos/', PIC = u => /^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(u) || /^\/(?![\/\\])[^\\\s]*$/.test(u) || (u.startsWith(OWN) && /^([\w-]+(\.[\w-]+)*\/)*[\w-]+(\.[\w-]+)*(\?v=\d+)?$/.test(u.slice(OWN.length)));
   const pick = (v, d) => ['sq', 'rd', 'ci', 'lf'].includes(v) ? v : d;
   function norm(x) { x = x || {}; const fg = hex(x.fg, '#0d1430'); return { dot: pick(x.dot, 'sq'), eye: pick(x.eye, 'sq'), fg, fg2: hex(x.fg2, ''), ec: hex(x.ec, ''), bg: x.bg === '' ? '' : hex(x.bg, '#ffffff'),
-    logo: typeof x.logo === 'string' && /^(data:image\/(png|jpeg|webp|svg\+xml)[;,]|https:\/\/|\/|\.\/)/.test(x.logo) ? x.logo : '', text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 28), tb: hex(x.tb, fg) }; }
+    logo: typeof x.logo === 'string' && PIC(x.logo) ? x.logo : '', text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 28), tb: hex(x.tb, fg) }; }
 
   /* ── контуры: M, L, C, Z ── */
   const box = (x, y, w, h, a, b, c, d) => { const p = [['M', x + a, y], ['L', x + w - b, y]], arc = (r, x1, y1, cx1, cy1, cx2, cy2, x2, y2) => { if (r) p.push(['C', cx1, cy1, cx2, cy2, x2, y2]); }, q = 1 - K;   // скругления: верх-лево, верх-право, низ-право, низ-лево
@@ -103,5 +105,11 @@
 
   async function file(fmt, text, design, o) { o = o || {}; if (fmt === 'svg') return new Blob([svg(text, await own(design), { w: o.px || 1000 })], { type: 'image/svg+xml' }); if (fmt === 'pdf') return pdf([{ text, design }], { mm: o.mm });
     const c = await canvas(text, design, o.px || 2000, fmt === 'jpg' ? (norm(design).bg || '#ffffff') : ''); return blob(c, fmt === 'jpg' ? 'image/jpeg' : 'image/png', .95); }
-  window.QRS = { PRESETS, norm, svg, check, file, pdf };
+  /* архив без сжатия: картинки внутри уже сжаты. files: [[имя, Blob]] */
+  let CT; const crc = b => { if (!CT) CT = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; }); let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  async function zip(files) { const te = new TextEncoder(), out = [], dir = []; let off = 0; const D = new Date(), tm = D.getHours() << 11 | D.getMinutes() << 5 | D.getSeconds() >> 1, dt = (D.getFullYear() - 1980) << 9 | (D.getMonth() + 1) << 5 | D.getDate(), rec = L => { const b = new Uint8Array(L.reduce((a, x) => a + x[1], 0)), v = new DataView(b.buffer); let p = 0; L.forEach(([n, s]) => { s === 2 ? v.setUint16(p, n, true) : v.setUint32(p, n, true); p += s; }); return b; };
+    for (const [name, blob] of files) { const n = te.encode(name), b = new Uint8Array(await blob.arrayBuffer()), H = [[20, 2], [0x800, 2], [0, 2], [tm, 2], [dt, 2], [crc(b), 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]]; const h = rec([[0x04034b50, 4]].concat(H)); dir.push(rec([[0x02014b50, 4], [20, 2]].concat(H, [[0, 2], [0, 2], [0, 2], [0, 4], [off, 4]])), n); out.push(h, n, b); off += h.length + n.length + b.length; }
+    const z = dir.reduce((a, x) => a + x.length, 0); return new Blob(out.concat(dir, [rec([[0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [z, 4], [off, 4], [0, 2]])]), { type: 'application/zip' }); }
+
+  window.QRS = { PRESETS, norm, svg, check, file, pdf, zip };
 })();
