@@ -128,5 +128,10 @@ select t49('кабинет очередь не читает и не пишет',
 select t49('кабинет рассылку не запускает', refused('select public.booking_moves_sweep()'));
 reset role;
 
+-- прибираем за собой: соседние тесты проверяют все таблицы и функции базы
+drop schema net cascade;
+drop table public.t49_sent;
+drop function public.t49_go(), public.t49_boom(), public.t49_bad(), public.t49_b(text), public.t49_u(text);
+
 select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
 select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
