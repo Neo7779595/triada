@@ -37,9 +37,8 @@
 --
 -- ПЕРЕХОД. Функция сайта api/r.js спрашивает link_to(код) и сразу отправляет человека по адресу, а считает уже после ответа. Считать может
 -- только служба: api/r.js показывает функции links-hit пропуск Vercel, та сверяет подпись и зовёт link_hit(). С открытым ключом сайта счёт не вызвать.
--- ЧЕЛОВЕК. api/r.js ставит браузеру случайную метку на сутки (cookie). Есть метка — человек это метка. Нет — новый человек, кроме одного случая:
--- тот же адрес и тот же браузер без метки за последние две минуты — это он же (двойное нажатие, повтор, браузер без cookie). Поэтому тридцать гостей
--- кафе за одним адресом — тридцать человек; сольются только те, у кого одинаковые телефоны и кто открыл впервые в одни и те же две минуты.
+-- ЧЕЛОВЕК. api/r.js ставит браузеру случайную метку (cookie dr) на 400 дней и продлевает её при каждом посчитанном переходе. Человек — это метка. Сто гостей за одним Wi-Fi
+-- с одинаковыми телефонами — сто человек. Исключение одно: две метки, выданные по ссылке на один адрес и браузер в пределах двух секунд, — двойное нажатие.
 -- Один человек по одному месту в течение часа — один переход.
 -- День и час — по Ташкенту.
 begin;
@@ -499,7 +498,7 @@ begin
     'weekdays', (select jsonb_agg((select sum(ml[w * 24 + h] + mq[w * 24 + h]) from generate_series(1, 24) h) order by w) from generate_series(0, 6) w),
     'hours', (select jsonb_agg((select sum(ml[w * 24 + h] + mq[w * 24 + h]) from generate_series(0, 6) w) order by h) from generate_series(1, 24) h),
     'insights', public._link_insights(public._link_less(ml, tl, t), public._link_less(mq, tq, t), greatest(s.d1, coalesce(born, s.d1)), least(s.d2, t - 1)));
-  if num_nonnulls(public._link_vals(p, 'source'), public._link_vals(p, 'device'), public._link_vals(p, 'city')) = 0 then o := jsonb_build_object('sources', r->'sources', 'devices', r->'devices', 'cities', r->'cities');
+  if num_nonnulls(public._link_vals(p, 'source'), public._link_vals(p, 'device'), public._link_vals(p, 'city')) = 0 then o := jsonb_build_object('sources', r->'sources', 'devices', r->'devices', 'cities', r->'cities', 'cities_more', r->'cities_more');
   else o := public.link_stats(p - 'source' - 'device' - 'city')->'options'; end if;      -- в списках отбора — всё, что было за период, а не остаток после отбора
   return r || jsonb_build_object('options', o);
 end $$;
