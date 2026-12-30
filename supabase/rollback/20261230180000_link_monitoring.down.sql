@@ -13,12 +13,12 @@ do $$ begin
   if to_regclass('cron.job') is not null then perform cron.unschedule(jobid) from cron.job where jobname in ('link-roll', 'link-warm'); end if;
 end $$;
 drop policy if exists link_pulse_read on public.link_pulse;
-drop function if exists public._links_visible();                                  -- возвращает строки links, поэтому раньше таблицы
+drop function if exists public._links_visible(), public._links_seen();                                  -- возвращает строки links, поэтому раньше таблицы
 drop table if exists public.link_clicks, public.link_days, public.link_pulse, public.link_places, public.link_designs, public.link_groups, public.links,
-  public._link_salts, public._link_keys, public._link_gone, public._link_roll, public._link_seen, public._link_counts;
+  public._link_salts, public._link_keys, public._link_gone, public._link_roll, public._link_seen, public._link_counts, public._link_skips, public._link_gaps;
 do $$ declare f text; begin
   foreach f in array array[
-      'link_roll()', 'link_copies()', 'link_hit(text, jsonb)', 'link_to(text)', 'link_stats(jsonb)', 'link_list(jsonb)', 'link_projects(jsonb)', 'link_compare(jsonb)', 'link_pulse_see(uuid, uuid)',
+      'link_roll()', 'link_copies()', 'link_hit(text, jsonb)', 'link_gap(bigint, bigint, integer)', 'link_to(text)', 'link_stats(jsonb)', 'link_list(jsonb)', 'link_projects(jsonb)', 'link_compare(jsonb)', 'link_pulse_see(uuid, uuid)',
       'link_save(jsonb)', 'link_act(text, uuid[], text)', 'link_code_suggest(text, uuid)', 'link_code_check(text)', 'link_url_check(text)', 'link_designs_get()', 'link_design_save(uuid, text, jsonb)',
       'link_design_del(uuid)', 'link_groups_get()', 'link_group_save(jsonb)', 'link_group_del(uuid)', 'link_client_show(uuid, boolean)',
       '_link_code_keep()', '_link_url_norm(text)', '_link_path(text)', '_link_url_bad(text)', '_link_slug(text)', '_link_code_busy(text)', '_link_rand(integer)', '_link_code_new(text)',
@@ -26,7 +26,7 @@ do $$ declare f text; begin
       '_link_since()', '_link_raw(integer[], date, date, jsonb)', '_link_daily(integer[], date, date, jsonb)', '_link_was(integer[], jsonb)', '_link_people(text, integer[], date, date, jsonb)', '_link_tidy()',
       '_link_prev(jsonb, bigint, date)', '_link_vals(jsonb, text)', '_link_srcs(jsonb)', '_link_new(integer[], integer[], date, date, jsonb)', '_link_key(uuid)', '_link_insights(bigint[], bigint[], date, date)', '_link_less(bigint[], bigint[], date)', '_link_rows(bigint[])', '_link_bar(date, date, integer)',
       '_link_spark(bigint[], integer)', '_link_cells(jsonb, integer[])', '_link_ring(uuid, uuid)', '_link_url_take(text, text)', '_link_design_take(jsonb)', '_link_place_put(uuid, jsonb)',
-      '_link_say(boolean, boolean, timestamptz, text, text, jsonb, text, text)', '_link_utm(boolean, boolean, text, text, text)', '_link_hash(text, text, text)', '_link_salt(date)', '_link_more(text)',
+      '_link_say(boolean, boolean, timestamptz, text, text, jsonb, text, text)', '_link_utm(boolean, boolean, text, text, text)', '_link_hash(text, text, text)', '_link_salt(date)', '_link_more(text, timestamptz)', '_link_skip(integer, date)',
       '_link_over(integer, text)'] loop
     execute format('drop function if exists public.%s', f);
   end loop;

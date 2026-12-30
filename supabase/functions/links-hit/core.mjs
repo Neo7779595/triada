@@ -51,6 +51,7 @@ export async function answer({ method, token, body, check, rpc }) {
   const who = await check(token); if (who.no) return [who.retry ? 503 : 401, { error: who.no }];
   if (who.env !== 'production' && who.env !== 'preview') return [403, { error: 'environment' }];
   if (body && body.copies === true) { const r = await rpc('link_copies', {}); return r.ok && r.data ? [200, { copies: r.data }] : [503, { error: 'base' }]; }
+  if (body && body.gap) { const g = body.gap; if (who.env === 'preview') return [200, { ok: false }]; const r = await rpc('link_gap', { p_a: Math.round(+g.a) || 0, p_b: Math.round(+g.b) || 0, p_n: Math.round(+g.n) || 0 }); return r.ok ? [200, { ok: true }] : [503, { error: 'base' }]; }
   if (!body || typeof body.code !== 'string' || !body.hit || typeof body.hit !== 'object') return [400, { error: 'bad request' }];
   if (who.env === 'preview') return [200, { counted: false, why: 'preview' }];
   const r = await rpc('link_hit', { p_code: body.code, p_hit: body.hit }); return r.ok ? [200, { counted: r.data === true }] : [503, { error: 'base' }];
