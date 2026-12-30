@@ -126,6 +126,8 @@ export function finDigest(data, opt = {}) {
       приход: m.income, из_него_авансы: m.advance, возвраты_клиентам: m.refund, расход: m.expense,
       прибыль: m.rest, маржа_процент: m.income > 0 ? Math.round(100 * m.rest / m.income) : null,
       к_распределению: m.distBase,
+      вошло_из_авансов: m.advIn || undefined, авансы_отложены_на_следующие_месяцы: m.advLater || undefined,
+      авансы_без_месяцев_ждут: m.advNone.reduce((s, x) => s + x.left, 0) || undefined,
       потрачено_из_конвертов_не_в_расходе: m.envOut || undefined,
       вне_прибыли_пришло: m.nonIn || undefined, вне_прибыли_ушло: m.nonOut || undefined,
       операций: m.ops,
@@ -155,6 +157,7 @@ export function finDigest(data, opt = {}) {
   out.регулярные_платежи = plans.filter((p) => p && !p.archived_at).map((p) => ({
     что: clip(p.title, 80), поток: p.flow === "in" ? "приход" : "расход", сумма: r0(p.amount), как_часто: EVERY[p.every] || p.every,
     когда: p.every === "once" ? (p.due_date || null) : (p.every === "month" ? (p.day_of_month ? p.day_of_month + "-го числа" : null) : (p.starts_on ? "с " + p.starts_on : null)),
+    с: p.every === "month" && p.starts_on ? p.starts_on : undefined,   // новая сумма — отдельной строкой: прежняя «до», новая «с»
     до: p.ends_on || undefined, проект: p.project_id != null ? (prName[String(p.project_id)] || null) : undefined,
     статья: p.category ? clip(p.category, 60) : undefined, кому: p.counterparty ? clip(p.counterparty, 60) : undefined }));
 

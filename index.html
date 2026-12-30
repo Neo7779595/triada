@@ -16611,6 +16611,9 @@ select.ddx-native{position:absolute!important;width:1px!important;height:1px!imp
 .fn2 .fnv-sg{height:var(--fnv-sg-h);border-radius:var(--r-xs);background:var(--fnv-fill);overflow:hidden}
 .fn2 .fnv-sg i{display:block;height:100%;border-radius:var(--r-xs)} .fn2 .fnv-sg i.pos{background:var(--pos)} .fn2 .fnv-sg i.neg{background:var(--fnv-neg)}
 .fn2 .fnv-sgl{display:flex;justify-content:space-between;gap:12px}
+.fn2 .fnv-adv,.fn2 .fnv-note.fnv-adv,#ov-fin .fnv-adv{font-size:var(--fs-4);line-height:1.45;color:var(--txt-2)} .fn2 .fnv-sk-n>.fnv-adv{flex-basis:100%} .fn2 .fnv-adv b{color:var(--txt-1)} .fn2 .fnv-adv .fn2-a{font-size:inherit} .fn2 .fnv-adv .warn,#ov-fin .fnv-adv .warn{color:var(--fnv-warn)}
+.fn2 .fnv-advs{display:grid;gap:8px;max-width:560px;margin-top:16px;font-size:var(--fs-4);color:var(--txt-2)} .fn2 .fnv-advs>div{display:flex;justify-content:space-between;align-items:baseline;gap:16px} .fn2 .fnv-advs b{color:var(--txt-1);white-space:nowrap}
+.fn2 .fnv-advs .sum{padding-top:8px;border-top:1px solid var(--line);color:var(--txt-1);font-weight:600} .fn2 .fnv-advs .sum b{color:var(--accent)}
 .fn2 .fnv-sk-g.fnv-sk-n{flex-direction:row;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 12px;border-radius:var(--r-md);background:var(--fnv-fill)}
 .fn2 .fnv-sk-g .fnv-n{white-space:nowrap} .fn2 .fnv-sk-g .fnv-ks{color:var(--txt-2)} .fn2 .fnv-sk-g .fnv-ks .fnv-n{color:var(--txt-1)} .fn2 .fnv-sk-g .fnv-ks .pos{color:var(--pos)} .fn2 .fnv-sk-g .fnv-ks .neg{color:var(--fnv-neg)}
 .fn2 .fnv-sk-f{display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
@@ -53977,7 +53980,7 @@ function finBreakdown(title, total, items){
 
    Тип операции решает три вещи сразу: куда двинулись деньги, что стало с
    выручкой и что стало с расходами. Путают их постоянно:
-     аванс клиента     — деньги есть, выручки ещё нет, она появится по мере работы;
+     аванс клиента     — деньги есть, выручка появляется по месяцам, за которые заплачено (finAdvMath);
      вклад собственника— деньги есть, дохода нет: агентство должно партнёру;
      изъятие собственником — денег меньше, расхода нет, прибыль не изменилась;
      тело займа        — движение долга, а не доход и не расход; расход — проценты;
@@ -54008,6 +54011,40 @@ function finKind(k){ return FIN_KINDS[k]||null; }
 
    Возвращает остатки по счетам, три свода денег (всего / оборотные / резерв),
    P&L за период и суммы, из которых потом вырастут обязательства. */
+/* ═══ Аванс по месяцам ═══ (решение владельца 30.12.2026: «равными частями за месяцы, которые он покрывает»)
+   Аванс делится поровну на календарные месяцы своего периода, сколько бы дней от месяца в него ни попало; остаток
+   деления — в последний. Часть входит в прибыль к разделу первым числом своего месяца; за месяцы раньше прихода
+   денег — в день прихода: прошлое задним числом не меняем. Без периода аванс не угадываем: ждёт, пока месяцы укажут.
+   Касса (приход, чистая прибыль, остатки) от этого не зависит. */
+/* Месяцы аванса: ['2026-10', …]; пусто — период не указан или перевёрнут */
+function finAdvMonths(from,to){
+  const f=String(from||'').slice(0,10), t=String(to||'').slice(0,10), D=/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/;
+  if(!D.test(f) || !D.test(t) || t<f) return [];
+  const k=s=>Number(s.slice(0,4))*12+Number(s.slice(5,7))-1, out=[];
+  for(let i=k(f);i<=k(t)&&out.length<600;i++) out.push(Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0'));
+  return out;
+}
+/* parts — части авансов: { o, m, d, a } — месяц, день, когда часть входит в прибыль, и сколько в ней осталось.
+   none — авансы без месяцев: { o, left }. back — Map: возврат → сколько в нём ещё не вошедшего в прибыль.
+   Возврат клиенту сперва гасит то, что ещё отложено по тому же проекту (без проекта — по авансам без проекта): сначала авансы без месяцев, потом части с
+   последнего месяца. Этого в прибыли не было — она не уменьшается; остальное уменьшает прибыль месяца возврата. */
+function finAdvMath(ops){
+  const parts=[], none=[], back=new Map(), day=o=>String(o.op_date||'').slice(0,10), amt=o=>Math.round(Number(o.amount)||0);
+  (ops||[]).filter(o=>o&&!o.voided_at&&(o.kind==='prepay'||o.kind==='refund_out')&&amt(o)>0)
+    .sort((a,b)=>day(a).localeCompare(day(b))||((a.kind==='prepay'?0:1)-(b.kind==='prepay'?0:1)))
+    .forEach(o=>{ const a=amt(o), d=day(o), pm=d.slice(0,7);
+      if(o.kind==='prepay'){
+        const M=finAdvMonths(o.period_from,o.period_to), n=M.length; if(!n){ none.push({ o, left:a }); return; }
+        const one=Math.floor(a/n);
+        M.forEach((m,i)=>parts.push({ o, m, d:m<=pm?d:m+'-01', a:i===n-1?a-one*(n-1):one }));
+        return; }
+      const mine=x=>String(x.o.project_id||'')===String(o.project_id||'');   // без проекта — тоже пара: такой возврат гасит такой аванс
+      let rest=a; const take=(x,f)=>{ const g=Math.min(rest,x[f]); x[f]-=g; rest-=g; };
+      none.slice().reverse().filter(mine).forEach(x=>take(x,'left'));
+      parts.filter(x=>mine(x)&&x.d.slice(0,7)>pm).reverse().sort((x,y)=>y.m.localeCompare(x.m)).forEach(x=>take(x,'a'));
+      if(rest<a) back.set(o,a-rest); });
+  return { parts, none, back };
+}
 function finMath(accounts, ops, opt){
   opt=opt||{};
   const asOf=opt.asOf||'', from=opt.from||'', to=opt.to||'';
@@ -54068,10 +54105,14 @@ function finMath(accounts, ops, opt){
     return (!from||d>=from) && (!to||d<=to); };
   let revenue=0, expense=0, other=0, prepaid=0, ownerIn=0, ownerOut=0,
       loanIn=0, loanRepay=0, lendOut=0, lendIn=0, interest=0;
+  /* Аванс входит в выручку частями — по месяцам, за которые заплачено */
+  const adv=finAdvMath(live), advBack=adv.back;
+  const advIn=adv.parts.filter(p=>(!asOf||p.d<=asOf)&&(!from||p.d>=from)&&(!to||p.d<=to)).reduce((s,p)=>s+p.a,0);
+  revenue+=advIn;
   live.filter(inPer).forEach(o=>{
     const K=FIN_KINDS[o.kind], amt=Math.round(Number(o.amount)||0);
     if(!(amt>0)) return;
-    revenue += K.rev*amt; expense += (finIsDistOut(o) ? 0 : K.exp*(amt-finEnvPaid(o))); other += K.oth*amt;
+    revenue += K.rev*(amt-(advBack.get(o)||0)); expense += (finIsDistOut(o) ? 0 : K.exp*(amt-finEnvPaid(o))); other += K.oth*amt;
     if(o.kind==='loan_repay'){ const i=Math.round(Number(o.interest)||0);
       if(i>0){ expense+=i; interest+=i; } }
     if(o.kind==='prepay')     prepaid   += amt;
@@ -54096,7 +54137,7 @@ function finMath(accounts, ops, opt){
   return {
     accounts:list, byId, total, charity, working, reserve,
     revenue, expense, other, profit, interest,
-    prepaid, ownerIn, ownerOut, loanIn, loanRepay, lendOut, lendIn,
+    prepaid, advIn, ownerIn, ownerOut, loanIn, loanRepay, lendOut, lendIn,
     debtOwed, debtDue,
     opsCount:n, voidedCount:voided.length, orphan, live,
     marginPct: revenue>0 ? Math.round(100*profit/revenue) : null
@@ -54173,6 +54214,29 @@ function _finPlanLinkOk(plan,kind){
 /* Название платежа в списках: две «Разработки» (Claude и Vercel) различимы — видно, кому */
 function finPlanName(i){ const p=(i&&i.plan)||{}, t=String((i&&i.title)||p.title||'—'), c=String(p.counterparty||'').trim();
   return (c && c.toLowerCase()!==t.toLowerCase()) ? t+' · '+c : t; }
+/* Новая сумма — новая строка (finPlanSplit): прежняя кончается накануне. Кто чьё продолжение: { next, prev } по id.
+   Продолжение начинается на следующий день, с тем же потоком, частотой и проектом. Название или статью могли поменять
+   вместе с суммой, поэтому признаки — от точных к общим, и только если пара одна: абонплата и реклама одного проекта,
+   подорожавшие в один день, не путаются. */
+function finPlanLinks(plans){
+  const next={}, prev={}, D=v=>String(v||'').slice(0,10), n=v=>String(v||'').trim().toLowerCase();
+  const live=(plans||[]).filter(p=>p&&p.id&&!p.archived_at&&p.every!=='once'), heads={}, tails={};
+  const key=(p,d)=>[p.flow,p.every,p.project_id==null?'':p.project_id,d].join('|');
+  live.forEach(q=>{ if(q.starts_on){ const k=key(q,D(q.starts_on)); (heads[k]=heads[k]||[]).push(q); } });
+  live.forEach(p=>{ if(p.ends_on){ const k=key(p,finPlus(D(p.ends_on),1)); if(heads[k]) (tails[k]=tails[k]||[]).push(p); } });
+  const title=(a,b)=>n(a.title)===n(b.title), who=(a,b)=>n(a.counterparty)===n(b.counterparty), cat=(a,b)=>!!n(a.category)&&n(a.category)===n(b.category);
+  /* Разным людям — разные платежи. У ежемесячного своя дата начала бывает только у новой суммы, поэтому ему хватает статьи
+     или проекта; квартальный и годовой начинаются сами по себе: «Хостинг» до 31 декабря и «Домен» с 1 января — не пара. */
+  const other=(a,b)=>!!n(a.counterparty)&&!!n(b.counterparty)&&!who(a,b), mon=a=>a.every==='month';
+  const same=[(a,b)=>title(a,b)&&who(a,b)&&n(a.category)===n(b.category)&&a.day_of_month===b.day_of_month, (a,b)=>title(a,b)&&who(a,b), title,
+    (a,b)=>cat(a,b)&&who(a,b)&&(mon(a)||!!n(a.counterparty)), a=>mon(a)&&a.flow==='in'&&a.project_id!=null&&a.project_id!==''].map(f=>(a,b)=>!other(a,b)&&f(a,b));
+  Object.keys(tails).forEach(k=>same.forEach(f=>tails[k].forEach(p=>{
+    if(next[p.id]) return;
+    const c=heads[k].filter(q=>q.id!==p.id&&!prev[q.id]&&f(p,q)); if(c.length!==1) return;
+    if(tails[k].some(x=>x.id!==p.id&&!next[x.id]&&x.id!==c[0].id&&f(x,c[0]))) return;
+    next[p.id]=c[0]; prev[c[0].id]=p; })));
+  return { next, prev };
+}
 function finPlanBoard(plans,ops,opt){
   opt=opt||{}; const from=opt.from||finToday(), to=opt.to||finPlus(from,30);
   const paid={}, planOf={}; (plans||[]).forEach(p=>{ if(p&&p.id) planOf[p.id]=p; });
@@ -54430,8 +54494,9 @@ function _finAhead(){ const X=_FX(), t=finToday();
   return (X.ops||[]).filter(o=>o&&!o.voided_at&&String(o.op_date||'').slice(0,10)>t).length; }
 function _finMoney(n){ return (typeof money==='function')?money(n):String(n); }
 function _finShort(n){ const a=Math.abs(n);
-  if(a>=1e9) return (n/1e9).toFixed(a>=1e10?0:1).replace('.',',')+' млрд';
-  if(a>=1e6) return (n/1e6).toFixed(a>=1e7?0:1).replace('.',',')+' млн';
+  /* единица — по округлённому числу: 999 950 000 — это «1,0 млрд», а не «1000 млн» */
+  if(a>=999.5e6) return (n/1e9).toFixed(a>=9.95e9?0:1).replace('.',',')+' млрд';
+  if(a>=999500) return (n/1e6).toFixed(a>=9.95e6?0:1).replace('.',',')+' млн';
   if(a>=1e3) return Math.round(n/1e3)+' тыс';
   return String(n); }
 /* Курс доллара, пока простой экран «Финансы» рисуется в $ (fn2Render ставит и сам же снимает): суммы
@@ -54489,7 +54554,7 @@ function finMoneyBlock(){
     +'<div class="fnx-h-sub"><span>Оборотные <b'+(m.working<0?' class="neg"':'')+'>'+_finSig(m.working)+'</b></span>'
     +(m.reserve?'<span>Резерв <b>'+_finSig(m.reserve)+'</b></span>':'')+'</div>'
     +(m.prepaid?('<div class="fnx-h-note">За '+escH(P.label)+' авансами пришло '+_finNum(m.prepaid)
-      +' — эти деньги ещё не заработаны: они не в прибыли и не делятся</div>'):'')
+      +': в прибыль войдут по месяцам, за которые заплачено</div>'):'')
     +'</div>'+free+'</div>'
     +'<div class="fnx-acts">'
     +'<button class="fnx-btn primary" onclick="finOpOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Операция</button>'
@@ -54563,7 +54628,7 @@ function finAccEdit(id){
     +'<div class="modal-b"><div class="fnx-f">'
     +'<div class="wide"><label class="fnx-fl">Название</label><input class="fnx-in" id="fnx-a-nm" value="'+escH(a.name||'')+'" placeholder="Карта Нур-Ислама"></div>'
     +'<div><label class="fnx-fl">Тип</label>'+_ddSel('fnx-a-kd',kinds,a.kind||'cash',null,'Тип')+'</div>'
-    +'<div><label class="fnx-fl">Начальный остаток</label><input class="fnx-in amt" id="fnx-a-ob" inputmode="numeric" value="'+_finNum(a.opening_balance||0)+'" oninput="finAmtFmt(this)"></div>'
+    +'<div><label class="fnx-fl">Начальный остаток</label><input class="fnx-in amt" id="fnx-a-ob" inputmode="text" value="'+_finSig(a.opening_balance||0)+'" oninput="finAmtFmt(this,1)"></div>'
     +'<div><label class="fnx-fl">С какого дня</label>'+dateField('fnx-a-od',a.opening_date||'')+'</div>'
     +'<div><label class="fnx-fl">Назначение</label>'
       +_ddSel('fnx-a-rs',[['','Оборотный — из него тратим'],
@@ -54579,13 +54644,15 @@ function finAccEdit(id){
     +'<button class="btn-primary" onclick="finAccSave(\''+(id||'')+'\')">Сохранить</button></div></div>');
   setTimeout(()=>{ const e=document.getElementById('fnx-a-nm'); if(e) e.focus(); },40);
 }
-function finAmtFmt(el){ const p=el.selectionStart, was=el.value.length;
+function finAmtFmt(el,sign){ const p=el.selectionStart, was=el.value.length;
   /* Копейки/тийины не склеиваются с сумами: «1 350 000,00» из выписки банка — не 135 000 000. Хвост «,» и до двух
      цифр в конце остаётся виден, пока его набирают; целые группируются; округляет _finAmt при записи. Три цифры
      после разделителя — это уже тысячи («5,000» → 5 000). */
   const raw=String(el.value||'').replace(/[\s\u00a0\u202f'’]/g,''), m=raw.match(/^(.*?)[.,](\d{0,2})$/);
   const d=(m ? m[1] : raw).replace(/\D/g,'').replace(/^0+(?=\d)/,''), tail=m ? ','+m[2] : '';
-  el.value=d ? d.replace(/\B(?=(\d{3})+(?!\d))/g,' ')+tail : (tail ? '0'+tail : '');
+  /* sign — поле, где бывает минус (овердрафт): «По факту» в сверке и начальный остаток счёта */
+  const neg=(sign && /^[-−]/.test(raw)) ? '−' : '';
+  el.value=neg+(d ? d.replace(/\B(?=(\d{3})+(?!\d))/g,' ')+tail : (tail ? '0'+tail : ''));
   const now=el.value.length; try{ el.setSelectionRange(Math.max(0,p+(now-was)),Math.max(0,p+(now-was))); }catch(_){}
 }
 function _finV(id){ const e=document.getElementById(id); return e?String(e.value||'').trim():''; }
@@ -54595,7 +54662,7 @@ function _finDayDot(ts){ const d=ts?new Date(ts):null; if(!d||isNaN(d)) return '
 /* Сумма, как её вводят люди: «5 000 000», «5,000,000», «5.000.000» — разделители тысяч; «1500,50» — дробная часть.
    Раньше «5,000,000» давало ноль и «сумма должна быть больше нуля». */
 function _finParseAmt(v){
-  let t=String(v==null?'':v).replace(/[\s\u00a0\u202f'’]/g,''); if(!t) return 0;
+  let t=String(v==null?'':v).replace(/[\s\u00a0\u202f'’]/g,'').replace(/^−/,'-'); if(!t) return 0;
   if(/^-?\d{1,3}([.,]\d{3})+$/.test(t)) t=t.replace(/[.,]/g,'');
   else if(/^-?\d{1,3}(,\d{3})+\.\d{1,2}$/.test(t)) t=t.replace(/,/g,'');
   else if(/^-?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) t=t.replace(/\./g,'').replace(',','.');
@@ -54766,19 +54833,33 @@ function finOpOpen(kind,plan){
 }
 /* Запись в месяц, прибыль которого уже распределена, эту прибыль меняет — говорим до записи, а не после
    (декабрь распределили 13-го, а 4 000 000 за «Видео» записали позже, 2026-12-13) */
-const _FIN_PNL={ income:1, refund_out:1, expense:1 };   // аванс в базу распределения не входит
+const _FIN_PNL={ income:1, refund_out:1, expense:1, loan_repay:1 };   // аванс меняет не один месяц — _finAdvWarn
 /* Текст «прибыль месяца уже распределена» для операции вида kind на дату d — общий для записи и отмены;
    '' — месяц не распределён или вид прибыль не меняет. act — «записи» / «отмены». */
 function _finMonWarn(d,kind,act){
   const c=(d && _FIN_PNL[kind]) ? finMonthClosed(String(d).slice(0,8)+'01') : null; if(!c) return '';
-  return 'Прибыль за '+FIN_MON_NAME[Number(String(d).slice(5,7))-1]+' уже распределена — '+(act==='void'?'отмена её изменит.':'эта запись её изменит.')
-    +((c.distributed && c.distributed.v===2) ? (' После '+(act==='void'?'отмены':'записи')+' откройте «Распределение» и пересчитайте.') : '');
+  return _finMonWarnT(FIN_MON_NAME[Number(String(d).slice(5,7))-1], !!(c.distributed && c.distributed.v===2), act);
 }
-function finOpMonthWarn(){
+function _finMonWarnT(names,v2,act){
+  return 'Прибыль за '+names+' уже распределена — '+(act==='void'?'отмена её изменит.':'эта запись её изменит.')
+    +(v2 ? (' После '+(act==='void'?'отмены':'записи')+' откройте «Распределение» и пересчитайте.') : '');
+}
+/* Возврат аванса прошлым числом меняет не свой месяц, а следующие: гасит их части */
+const _FIN_ADV_KIND={ prepay:1, refund_out:1 };
+/* Аванс входит в прибыль нескольких месяцев: какие из распределённых изменятся, если он появится (save) или исчезнет (void) */
+function _finAdvWarn(o,act){
+  const ops=_FX().ops||[], t=finToday(), other=act==='void'?ops.filter(x=>x!==o):ops.filter(x=>x.id!==o.id).concat([o]);
+  const base=(l,p)=>finMonthMath(l,{ from:p, to:_fn2MonEnd(p) },{ today:t }).distBase;
+  const hit=(_FM()||[]).filter(m=>m&&!m.undone_at&&m.period).filter(m=>{ const p=String(m.period).slice(0,7)+'-01'; return base(ops,p)!==base(other,p); })
+    .sort((a,b)=>String(a.period).localeCompare(String(b.period)));
+  return hit.length ? _finMonWarnT(hit.map(m=>FIN_MON_NAME[Number(String(m.period).slice(5,7))-1]).join(', '), hit.some(m=>m.distributed&&m.distributed.v===2), act) : '';
+}
+function _finOpWarnDraw(){
   const w=document.getElementById('fnx-o-mw'); if(!w) return;
-  const t=_finMonWarn(_finV('fnx-o-dt'),FIN_OP.kind,'save');
-  w.style.display=t?'':'none'; if(t) w.textContent=t;
-  fnvOpLive(); }
+  const t=_FIN_ADV_KIND[FIN_OP.kind] ? _finAdvWarn(_finAdvTrial(),'save')
+    : (FIN_OP.kind==='loan_repay' && !fnvOpAmt('fnx-o-it')) ? '' : _finMonWarn(_finV('fnx-o-dt'),FIN_OP.kind,'save');   // тело займа прибыль не меняет, проценты — меняют
+  w.style.display=t?'':'none'; if(t) w.textContent=t; }
+function finOpMonthWarn(){ if(!_FIN_ADV_KIND[FIN_OP.kind]) _finOpWarnDraw(); fnvOpLive(); }   // у аванса и возврата зависит и от суммы — рисует fnvOpLive
 window.finOpMonthWarn=finOpMonthWarn;
 /* Предупреждение о резерве появляется по выбору счёта, а не по типу: расход
    с резерва законен, но должен быть замечен. */
@@ -54797,7 +54878,7 @@ function finOpKind(k){ FIN_OP.kind=k; _finOpRedraw(); }
    Статья не переносится: у прихода и расхода свои статьи. «Кому» — парой «имя + сотрудник» и только в поле того же
    смысла: «Кому» расхода с сотрудником не превращается в «Кому должны» займа (и обратно), а зарплата не теряет
    сотрудника. Переключились на вид без такого поля и обратно — имя и сотрудник на месте. */
-const _FIN_OP_KEEP=['fnx-o-am','fnx-o-dt','fnx-o-ac','fnx-o-pj','fnx-o-nt'];
+const _FIN_OP_KEEP=['fnx-o-am','fnx-o-dt','fnx-o-ac','fnx-o-pj','fnx-o-nt','fnx-o-pf','fnx-o-pt'];
 let _finOpKept={};
 function _finOpRedraw(){ const b=document.getElementById('fnx-op-b'); if(!b) return;
   const K=_finOpKept, has=id=>!!document.getElementById(id);
@@ -54807,7 +54888,7 @@ function _finOpRedraw(){ const b=document.getElementById('fnx-op-b'); if(!b) ret
   if(has('fnx-o-cp')) K[slot(K._k)]={ cp:_finV('fnx-o-cp'), mid:_finV('fnx-o-cp-mid') };
   b.innerHTML=_finOpBody(); K._k=FIN_OP.kind;
   _FIN_OP_KEEP.forEach(id=>{ const v=K[id], e=document.getElementById(id); if(!v || !e) return;
-    if(id==='fnx-o-dt') dpPick(id, v);
+    if(id==='fnx-o-dt'||id==='fnx-o-pf'||id==='fnx-o-pt') dpPick(id, v);
     else if(has('seldd-'+id) || has('cmb-'+id)) _finFill(id, v);
     else e.value=v; });
   const w=K[slot(FIN_OP.kind)], cp=document.getElementById('fnx-o-cp'), mid=document.getElementById('fnx-o-cp-mid');
@@ -54820,7 +54901,7 @@ function _finOpBody(){ return fnvOpBody(); }   // новый вид — fnvOpBod
 function _finKindHint(k){
   const H={
     income:'Деньги пришли и заработаны — это выручка.',
-    prepay:'Деньги пришли, но ещё не заработаны. В выручку такой аванс не идёт: его предстоит отработать, и делить его как прибыль нельзя.',
+    prepay:'Деньги пришли вперёд. На счёте они сразу, а в прибыль к разделу аванс войдёт равными частями за месяцы, которые он покрывает.',
     lend_in:'Вернули то, что вы одолжили. Это не доход — деньги и так были ваши.',
     loan_in:'Взяли в долг. Денег больше, дохода нет: их придётся вернуть.',
     owner_in:'Собственник завёл свои деньги в агентство. Это не выручка — агентство остаётся ему должно.',
@@ -54862,6 +54943,10 @@ function finOpSave(again){
   if(k==='transfer'){
     if(!row.account_to){ toast('Выберите счёт, куда переводим'); return; }
     if(row.account_to===row.account_id){ toast('Перевод на тот же счёт ничего не меняет'); return; } }
+  if(k==='prepay'){
+    const n=finAdvMonths(row.period_from,row.period_to).length;
+    if(!n){ toast((row.period_from&&row.period_to)?'Последний месяц аванса раньше первого':'Укажите, за какие месяцы аванс'); return; }
+    if(n>FIN_ADV_MAX){ toast('Аванс не больше чем на '+FIN_ADV_MAX+' месяцев: проверьте даты'); return; } }
   if(row.interest>amt){ toast('Проценты не могут быть больше платежа'); return; }
   /* Двойной ввод — самая частая ошибка, когда деньги записывают двое.
      Ловим по совпадению суммы, счёта и дня среди недавно созданных. */
@@ -54947,7 +55032,7 @@ function finOpVoid(id){
     return;
   }
   /* Отмена в уже распределённом месяце меняет его прибыль — говорим до отмены, как и при записи */
-  const mt=_finMonWarn(String(o.op_date||'').slice(0,10),o.kind,'void');
+  const mt=_FIN_ADV_KIND[o.kind] ? _finAdvWarn(o,'void') : (o.kind==='loan_repay' && !_finLoanInt(o)) ? '' : _finMonWarn(String(o.op_date||'').slice(0,10),o.kind,'void');
   const mw=mt ? ('<div class="fnx-hint">'+escH(mt)+'</div>') : '';
   b.innerHTML=
     '<div class="fnx-warn" style="grid-column:auto">Отменяем: '+head+mw
@@ -55070,10 +55155,11 @@ function finPlanEdit(id){
     +'<div><label class="fnx-fl">Что это</label>'
     +_ddSel('fnx-p-fl',[['out','Платёж — мы платим'],['in','Поступление — нам платят']],p.flow||'out')+'</div>'
     +'<div><label class="fnx-fl">Название</label><input class="fnx-in" id="fnx-p-ti" value="'+escH(p.title||'')+'" placeholder="Зарплаты"></div>'
-    +'<div><label class="fnx-fl">Сумма</label><input class="fnx-in amt" id="fnx-p-am" inputmode="numeric" value="'+(p.amount?_finNum(p.amount):'')+'" oninput="finAmtFmt(this)"></div>'
+    +'<div><label class="fnx-fl">Сумма</label><input class="fnx-in amt" id="fnx-p-am" inputmode="numeric" value="'+(p.amount?_finNum(p.amount):'')+'" oninput="finAmtFmt(this);finPlanAmtHint()">'
+      +'<div class="fnv-s" id="fnx-p-amh" data-p="'+escH(id||'')+'" style="display:none"></div></div>'
     +'<div><label class="fnx-fl">Как часто</label>'
     +_ddSel('fnx-p-ev',[['month','Каждый месяц'],['quarter','Раз в квартал'],['year','Раз в год'],['once','Один раз']],_finEveryOk(p.every)?p.every:'month',
-      function(v){ finPlanEvery(v); })+'</div>'
+      function(v){ finPlanEvery(v); finPlanAmtHint(); })+'</div>'
     +'<div id="fnx-p-when" class="wide">'+_finPlanWhen(p)+'</div>'
     +'<div><label class="fnx-fl">Проект</label>'
     +_ddSel('fnx-p-pj',[['','— не привязан']].concat(projects.map(x=>[String(x.id),x.name||'—',
@@ -55102,10 +55188,10 @@ function _finPlanWhen(p){
     +'<div class="fnx-hint">Без даты — платёж без конца. Договор кончается — укажите последний платёж, и после него платёж не ждём. '
     +'<button type="button" onclick="finPlanEndClear()">Убрать дату</button></div>';
   if(p.every==='quarter'||p.every==='year') return '<div class="fnx-f">'
-    +'<div><label class="fnx-fl">Первый платёж</label>'+dateField('fnx-p-st',p.starts_on?String(p.starts_on).slice(0,10):finToday())+'</div>'+end
+    +'<div><label class="fnx-fl">Первый платёж</label>'+dateField('fnx-p-st',p.starts_on?String(p.starts_on).slice(0,10):finToday(),null,'finPlanAmtHint()')+'</div>'+end
     +'<div class="fnx-hint">Дальше — тем же числом '+(p.every==='year'?'каждый год':'каждые три месяца')+'.</div></div>';
   const d=[]; for(let i=1;i<=31;i++) d.push([String(i),i+'-го числа']);
-  return '<div class="fnx-f"><div><label class="fnx-fl">Число месяца</label>'+_ddSel('fnx-p-dm',d,String(p.day_of_month||5))+'</div>'+end+'</div>';
+  return '<div class="fnx-f"><div><label class="fnx-fl">Число месяца</label>'+_ddSel('fnx-p-dm',d,String(p.day_of_month||5),finPlanAmtHint)+'</div>'+end+'</div>';
 }
 function finPlanEndClear(){ const w=document.getElementById('fnx-p-enw'); if(w) w.innerHTML=dateField('fnx-p-en','','без конца'); }
 function finPlanEvery(v){ const b=document.getElementById('fnx-p-when'); if(!b) return;
@@ -55132,11 +55218,117 @@ function finPlanSave(id){
   if(ev==='once'&&!row.due_date){ toast('У разового платежа нужна дата'); return; }
   /* Первый платёж — только у квартального и годового. Разовому и месячному прежняя дата не нужна: разовый с
      ней выпадал из «Прихода» (живёт с starts_on), месячный не начинался раньше неё. */
-  row.starts_on = st || null;
+  const was=id?_FP().filter(x=>x.id===id)[0]:null;
+  /* Месячный со своим началом (новая сумма с января) его сохраняет: иначе он начался бы раньше и лёг на прежний */
+  const next=finPlanAfter(was), prev=finPlanBefore(was);
+  row.starts_on = st || ((ev==='month'&&was&&(was.every==='month'||prev)&&was.starts_on) ? String(was.starts_on).slice(0,10) : null);
+  /* Прежняя и новая сумма не должны действовать в один месяц */
+  if(prev && row.starts_on && row.starts_on<=String(prev.ends_on).slice(0,10)){ toast('До '+_finDay(prev.ends_on)+' действует прежняя сумма: первый платёж поставьте позже'); return; }
+  if(next && _finV('fnx-p-ar')!=='1' && (ev==='once' || !en || en>=String(next.starts_on).slice(0,10))){ toast('С '+_finDay(next.starts_on)+' действует новая сумма: этот платёж должен закончиться раньше'); return; }
+  if(en && row.starts_on && en<row.starts_on){ toast('Последний платёж раньше первого ('+_finDay(row.starts_on)+')'); return; }
   if(id){ row.id=id; row.archived_at=(_finV('fnx-p-ar')==='1')?new Date().toISOString():null; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
-  window.tFinSavePlan(row).then(()=>{ toast('Сохранено'); _finReload().then(finPlanList, finPlanList); })
-    .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e)));
+  if(finPlanMoves(was,row)){ const e=finPlanEff(was,null,row);
+    if(!e){ const m=finPlanOver(was); toast(m.charAt(0).toUpperCase()+m.slice(1)); return; }
+    if(en && e.begun && en<e.start){ toast('Последний платёж раньше, чем начнёт действовать новая сумма ('+_finDay(e.date)+')'); return; } }
+  finPlanRun(()=>finPlanPut(row).then(()=>{ toast('Сохранено'); return _finReload().then(finPlanList, finPlanList); })
+    .catch(e=>{ toast('Не сохранилось: '+((e&&e.message)||e)); return _finReload(); }));
+}
+
+/* ——— Новая сумма регулярного платежа ———
+   Сумма лежит в правиле, и правка на месте меняла прошлое: заплатили пять месяцев по 5, стало 6 — и пять
+   «долгов» по 1. Поэтому у начавшегося правила прежняя строка заканчивается (ends_on) накануне, а новая сумма —
+   новая строка. Оплаты остаются привязаны к прежней: её прошлые платежи и долги не меняются. */
+/* С какого платежа подействует новая сумма: первый с дня from после последнего оплаченного. Текущий месяц считается
+   начатым с любой суммы, будущий — оплаченным целиком или с отметкой: излишек, перетёкший в него, новую сумму не откладывает. stop — с какого дня прежняя строка уже не действует, start — с какого начнётся новая, begun — есть ли
+   у правила платежи до неё. row — правка: в ней могли сменить и частоту, и первый платёж. null — платежей больше нет. */
+function finPlanEff(p,from,row){
+  const t=finToday(), cur=_fn2Mon(t), f=(from&&from>cur)?from:cur;
+  const day=v=>String(v||'').slice(0,10), ev=(row&&row.every)||p.every, all=_FX().ops||[], W=fn2Win(_finMonthOff(0),t);
+  const ops=fn2Alloc(_FP(),all,Object.assign({},W,{ to:finPlus(f,400) })).ops;   // вперёд платят и за полгода
+  const own={}; all.forEach(o=>{ if(o&&!o.voided_at&&o.plan_id===p.id) own[day(o.plan_period)]=1; });
+  /* конец могли поменять тут же: продлили договор и подняли сумму */
+  const src=(row&&row.ends_on!==undefined)?Object.assign({},p,{ ends_on:row.ends_on }):p;
+  const items=finPlanBoard([src],ops,{from:f,to:finPlus(f,800)}).items;
+  let k=-1; items.forEach((i,n)=>{ if(i.paid>0 && (i.date.slice(0,7)<=t.slice(0,7) || i.status==='done' || own[i.period])) k=n; });
+  let date, start, stop;
+  if(ev===p.every && (ev==='month' || !row || !row.starts_on || day(row.starts_on)===day(p.starts_on))){
+    const it=items[k+1]; if(!it) return null;
+    date=it.date; start=stop=ev==='month'?_fn2Mon(date):date;
+    if(ev==='month' && row && row.day_of_month){ const s=_finD(start); date=_finS(_finMonthDay(s.getFullYear(),s.getMonth(),row.day_of_month)); }
+  } else {   // другой график — с первого месяца, за который ещё не платили
+    stop=k>=0?_fn2AddMon(items[k].date,1):f;
+    date=finPlanDates({ every:ev, day_of_month:ev==='month'?row.day_of_month:Number(day(row.starts_on).slice(8,10)), starts_on:ev==='month'?null:row.starts_on },stop,finPlus(stop,800))[0];
+    if(!date) return null; start=ev==='month'?stop:date;
+  }
+  return { date, start, stop, begun:finPlanDates(p,_fn2Born(p,cur),finPlus(stop,-1)).length>0 };
+}
+/* Накануне дня start — или раньше, если строка уже кончилась: продлевать её нельзя, появился бы долг за пропущенные месяцы */
+function _finPlanLast(p,start){ const d=finPlus(start,-1), e=String(p.ends_on||'').slice(0,10); return (e&&e<d)?e:d; }
+/* Правило заканчивается накануне дня start; ещё не начавшееся — снимается */
+function finPlanStop(p,start){
+  const last=_finPlanLast(p,start);
+  return finPlanDates(p,_fn2Born(p,_fn2Mon(finToday())),last).length ? { id:p.id, ends_on:last } : { id:p.id, archived_at:new Date().toISOString() };
+}
+/* Две записи: сперва закрываем прежнюю строку, потом заводим новую. Новая не записалась — снимаем её (ответ мог
+   потеряться уже после записи) и возвращаем прежней её конец: двух действующих правил на один месяц не остаётся. */
+const _FIN_PLAN_COLS=['flow','title','amount','every','day_of_month','due_date','ends_on','project_id','category','counterparty','account_id','member_id','auto_src'];
+const _finPlanNid={};   // id новой строки помним по прежней: повтор после «база не отвечает» пишет ту же строку, а не вторую
+async function finPlanSplit(p,row,e){
+  const n={}, end=p.ends_on||null, last=_finPlanLast(p,e.stop), nid=_finPlanNid[p.id]=_finPlanNid[p.id]||((window.crypto&&crypto.randomUUID)?crypto.randomUUID():null); _FIN_PLAN_COLS.forEach(k=>{ if(p[k]!==undefined) n[k]=p[k]; });
+  Object.assign(n,row,{ starts_on:e.start }); delete n.id; delete n.archived_at;
+  if(n.every!=='month') n.day_of_month=Number(e.start.slice(8,10));
+  if(nid) n.id=nid; let sent=false;
+  try{
+    await window.tFinSavePlan({ id:p.id, ends_on:last });
+    sent=true;
+    try{ await window.tFinSavePlan(n,true); }
+    catch(x){ if(!nid || !x || x.code!=='23505') throw x; await window.tFinSavePlan(Object.assign({},n,{ archived_at:null })); }   // строка уже есть — от прошлой попытки
+  }catch(err){
+    try{ if(sent&&nid) await window.tFinSavePlan({ id:nid, archived_at:new Date().toISOString() });
+      await window.tFinSavePlan({ id:p.id, ends_on:end }); }
+    catch(_){ throw new Error('связь прервалась на полпути. Проверьте у платежа «'+(p.title||'')+'» дату последнего платежа'); }
+    throw err; }
+  delete _finPlanNid[p.id];
+}
+/* Один замок на все сохранения платежей: второй клик, пока первый пишет и перечитывает базу, завёл бы второе правило на
+   тот же месяц. job — запись вместе с перечитыванием. База молчит 20 с — отпускаем, повтор попадёт в ту же строку. */
+let _finPlanBusy=0, _finPlanSeq=0;
+function finPlanRun(job){
+  if(_finPlanBusy){ toast('Сохраняем…'); return false; }
+  const my=_finPlanBusy=++_finPlanSeq, free=()=>{ if(_finPlanBusy===my) _finPlanBusy=0; };
+  const hang=setTimeout(()=>{ if(_finPlanBusy!==my) return; free(); toast('База не отвечает. Проверьте платежи, прежде чем сохранять ещё раз'); _finReload(); },20000);
+  Promise.resolve().then(job).catch(e=>console.warn('fin plan:',e)).finally(()=>{ clearTimeout(hang); free(); });
+  return true;
+}
+/* Записать правило. Меняется сумма у начавшегося — через finPlanSplit, иначе — на месте. */
+function finPlanPut(row,from){
+  const p=row.id ? (_FP()||[]).filter(x=>x&&x.id===row.id)[0] : null;
+  if(!finPlanMoves(p,row)) return window.tFinSavePlan(row);
+  const e=finPlanEff(p,from,row); if(!e) return Promise.reject(new Error(finPlanOver(p)));
+  return e.begun ? finPlanSplit(p,row,e) : window.tFinSavePlan(row);
+}
+/* Платежей впереди нет — менять сумму поздно: осталось бы только переписать прошлое */
+function finPlanOver(p){
+  const q=finPlanAfter(p);
+  return q ? 'с '+_finDay(q.starts_on)+' действует новая сумма, меняйте её там. Прошлые платежи не меняются'
+    : 'этот платёж закончился, прошлые суммы не меняются. Заведите новый';
+}
+/* Меняется ли сумма у действующего регулярного правила */
+function finPlanMoves(p,row){
+  if(!p || p.archived_at || row.archived_at || p.every==='once' || row.every==='once') return false;
+  return row.amount!=null && Math.round(Number(row.amount)||0)!==Math.round(Number(p.amount)||0);
+}
+/* Строка с новой суммой, которая продолжает эту, и строка, которую продолжает эта */
+function finPlanAfter(p){ return (p&&finPlanLinks(_FP()).next[p.id])||null; }
+function finPlanBefore(p){ return (p&&finPlanLinks(_FP()).prev[p.id])||null; }
+/* Под суммой в карточке платежа: с какого дня подействует новая */
+function finPlanAmtHint(){
+  const el=document.getElementById('fnx-p-amh'); if(!el) return;
+  const p=(_FP()||[]).filter(x=>x.id===el.dataset.p)[0], row={ amount:_finAmt('fnx-p-am'), every:_finV('fnx-p-ev'), starts_on:_finV('fnx-p-st')||null, day_of_month:Number(_finV('fnx-p-dm'))||null, ends_on:_finV('fnx-p-en')||null };
+  const e=(row.amount>0 && finPlanMoves(p,row)) ? finPlanEff(p,null,row) : null;
+  el.textContent=(e&&e.begun) ? 'Новая сумма действует с '+fnvDayG(e.date)+'. Прошлые платежи не изменятся.' : '';
+  el.style.display=el.textContent?'':'none';
 }
 
 /* Быстрый старт: правила предлагаются из того, что система уже знает —
@@ -55197,9 +55389,9 @@ function finPlanQuickSave(){
     take.push(Object.assign({},s,{ day_of_month:Math.min(31,Math.max(1,d)), why:undefined })); });
   if(!take.length){ toast('Ничего не отмечено'); return; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
-  Promise.all(take.map(t=>{ const r=Object.assign({},t); delete r.why; return window.tFinSavePlan(r); }))
-    .then(()=>{ toast('Создано планов: '+take.length); _finReload().then(finPlanList, finPlanList); })
-    .catch(e=>toast('Не получилось: '+((e&&e.message)||e)));
+  finPlanRun(()=>Promise.all(take.map(t=>{ const r=Object.assign({},t); delete r.why; return window.tFinSavePlan(r); }))
+    .then(()=>{ toast('Создано планов: '+take.length); return _finReload().then(finPlanList, finPlanList); })
+    .catch(e=>{ toast('Не получилось: '+((e&&e.message)||e)); return _finReload(); }));
 }
 
 /* Оплата плана — та же форма операции, только с заранее вписанными полями и
@@ -55289,7 +55481,7 @@ function finOwnerBoard(owners, ops, profit){
   const worst=rows.slice().sort((a,b)=>b.skew-a.skew)[0]||null;
   const best =rows.slice().sort((a,b)=>a.skew-b.skew)[0]||null;
   return { rows, byId, pctSum, profit:P, totalIn, totalOut, lostIn, lostOut,
-    pctOk: rows.length===0 || Math.abs(pctSum-100)<0.01,
+    pctOk: rows.length===0 || Math.abs(pctSum-100)<0.05,
     skewTop: (worst&&best&&worst.id!==best.id&&worst.skew>0)?{ over:worst, under:best, amount:worst.skew }:null };
 }
 window.finOwnerBoard=finOwnerBoard; window.finCanOwners=finCanOwners;
@@ -55383,8 +55575,8 @@ function finOwnerEdit(id){
 }
 function finOwnerSave(id){
   const nm=_finV('fnx-w-nm'); if(!nm){ toast('Без имени совладельца не завести'); return; }
-  const pc=Number(String(_finV('fnx-w-pc')).replace(',','.'))||0;
-  if(pc<0||pc>100){ toast('Доля — от 0 до 100 процентов'); return; }
+  const pcs=String(_finV('fnx-w-pc')).replace(/[\s%]/g,'').replace(',','.'), pc=pcs?Number(pcs):0;
+  if(!(pc>=0&&pc<=100)){ toast('Доля — от 0 до 100 процентов'); return; }
   const row={ name:nm, role_title:_finV('fnx-w-rl')||'Партнёр', share_pct:pc,
     member_id:_finV('fnx-w-mb')||null };
   if(id){ row.id=id; row.archived_at=(_finV('fnx-w-ar')==='1')?new Date().toISOString():null; }
@@ -55467,8 +55659,8 @@ function finResCfg(){
     +'<button class="btn-primary" onclick="finResCfgSave()">Сохранить</button></div></div>');
 }
 function finResCfgSave(){
-  const tm=Number(String(_finV('fnx-rs-tm')).replace(',','.'))||0;
-  if(tm<0||tm>36){ toast('Цель — от 0 до 36 месяцев'); return; }
+  const tms=_finV('fnx-rs-tm').replace(/\s/g,'').replace(',','.'), tm=tms?Number(tms):NaN;
+  if(!(tm>=0&&tm<=36)){ toast('Цель — от 0 до 36 месяцев'); return; }
   if(!window.tFinSaveSettings){ toast('Нет соединения с базой'); return; }
   /* Шлём только своё поле. Раньше сюда подставлялся reserve_pct из кэша,
      прочитанного при загрузке страницы, и правка долей, сделанная тем
@@ -55493,7 +55685,7 @@ function finResSave(){
     const nt=document.getElementById('fnx-o-nt'); if(nt) nt.value='Отчисление в резерв';
     const b=document.getElementById('fnx-op-b');
     if(b) b.insertAdjacentHTML('afterbegin','<div class="fnx-warn" style="margin:0 0 12px">'
-      +'По правилу '+r.pct+'% с поступлений этого месяца отложить нужно '+_finNum(r.shouldSave)
+      +'По правилу '+r.pct+'% с остатка этого месяца отложить нужно '+_finNum(r.shouldSave)
       +', переведено '+_finNum(r.saved)+'. Разница подставлена в сумму.</div>');
   },60);
 }
@@ -55584,8 +55776,8 @@ function finRecOpen(accId){
     +'<div class="modal-b"><div class="fnx-f">'
     +'<div><label class="fnx-fl">По учёту</label><div class="fnx-rec-v'+(bal<0?' neg':'')+'">'
       +(bal<0?'−':'')+_finNum(bal)+'</div></div>'
-    +'<div><label class="fnx-fl">По факту</label><input class="fnx-in amt" id="fnx-rc-am" inputmode="numeric" '
-      +'value="'+_finNum(bal)+'" oninput="finAmtFmt(this);finRecCalc()"></div>'
+    +'<div><label class="fnx-fl">По факту</label><input class="fnx-in amt" id="fnx-rc-am" inputmode="text" '
+      +'value="'+_finSig(bal)+'" oninput="finAmtFmt(this,1);finRecCalc()"></div>'
     +'<div class="wide" id="fnx-rc-out">'+_finRecOut(0)+'</div>'
     +'<div class="wide"><label class="fnx-fl">Чем объясняется</label>'
       +'<input class="fnx-in" id="fnx-rc-nt" placeholder="Сдача не записана / потеряли чек / ошиблись при вводе"></div>'
@@ -55608,6 +55800,7 @@ function finRecCalc(){
 }
 function finRecSave(){
   const R=window._FINREC; if(!R){ toast('Счёт не выбран'); return; }
+  if(!/\d/.test(_finV('fnx-rc-am'))){ toast('Впишите, сколько денег на счёте'); return; }   // пусто — не ноль: списали бы весь остаток
   const d=_finAmt('fnx-rc-am')-R.bal;
   if(!d){ toast('Расхождения нет — фиксировать нечего'); finAccOpen(); return; }
   const why=_finV('fnx-rc-nt');
@@ -55803,12 +55996,17 @@ function finEnvGiven(asOf){
   const U = _finEnvFund().used; Object.keys(all).forEach(id => { if(gone(all[id])) s += U[id]||0; });
   return s;
 }
+/* Проценты в платеже по займу — расход месяца (тело долга — нет), статья своя */
+const FIN_CAT_INT='Проценты по займам';
+function _finLoanInt(o){ return (o && o.kind==='loan_repay') ? Math.min(Math.round(Number(o.amount)||0), Math.max(0, Math.round(Number(o.interest)||0))) : 0; }
 function finMonthMath(ops,P,opt){
   opt=opt||{};
   const today=opt.today||null;
   const from=P.from, to=P.to;
   let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
-  const catOut={}, catIn={};
+  const cut=(today&&today<to)?today:to;
+  const adv=finAdvMath((ops||[]).filter(o=>o&&String(o.op_date||'').slice(0,10)<=cut)), back=adv.back;
+  const catOut={}, catIn={}; let advBack=0, loanInt=0;
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
     const d=String(o.op_date||'').slice(0,10);
@@ -55819,21 +56017,26 @@ function finMonthMath(ops,P,opt){
     n++;
     const c=String(o.category||'').trim()||'Без категории';
     if(FIN_OP_IN[o.kind]){ gross+=a; catIn[c]=(catIn[c]||0)+a; if(o.kind==='prepay') advance+=a; }
-    else if(o.kind==='refund_out'){ refund+=a; }
+    else if(o.kind==='refund_out'){ refund+=a; advBack+=back.get(o)||0; }
     else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
       if(a-f>0){ expense+=a-f; catOut[c]=(catOut[c]||0)+(a-f); } }
     else if(K.money>0) nonIn+=a;
-    else nonOut+=a;
+    else { const i=_finLoanInt(o); if(i>0){ expense+=i; loanInt+=i; catOut[FIN_CAT_INT]=(catOut[FIN_CAT_INT]||0)+i; } nonOut+=a-i; }
   });
   const income=gross-refund;
   /* Аванс — деньги за работу, которой ещё не было. В приход он входит: это
-     касса. В базу распределения — нет: разделить аванс как прибыль значит
-     через два месяца остаться без денег на его отработку. */
+     касса. В базу распределения — частями по месяцам (finAdvMath): разделить
+     аванс сразу как прибыль значит через два месяца остаться без денег на его
+     отработку. Возврат ещё не вошедшей части базу не уменьшает.
+     advIn — вошло в этом месяце, advLater — отложено на следующие, advNone — без месяцев. */
   const rest=income-expense;
-  const distBase=Math.max(0,rest-advance);
+  const sumA=f=>adv.parts.filter(f).reduce((s,p)=>s+p.a,0);
+  const advIn=sumA(p=>p.d>=from&&p.d<=cut), advLater=sumA(p=>p.d>cut), advNone=adv.none.filter(x=>x.left>0);
+  const distBase=Math.max(0,rest-advance+advBack+advIn);
   const sortCat=o=>Object.keys(o).map(k=>({name:k,amount:o[k]})).sort((a,b)=>b.amount-a.amount);
   return { from:from, to:to, income:income, gross:gross, refund:refund, expense:expense,
     rest:rest, advance:advance, distBase:distBase, ops:n,
+    advIn:advIn, advBack:advBack, loanInt:loanInt, advLater:advLater, advNone:advNone,
     catIn:sortCat(catIn), catOut:sortCat(catOut),
     nonIn:nonIn, nonOut:nonOut, nonNet:nonIn-nonOut, envOut:envOut };
 }
@@ -56052,8 +56255,8 @@ function _finCmpRow(name,a,b,invert,grp){
   const cls=d===0?'mute':(good?'pos':'neg');
   const pct=b!==0?Math.round(Math.abs(d)/Math.abs(b)*100):null;
   return '<div class="fcmp"><div class="fcmp-n">'+escH(name)+'</div>'
-    +'<div class="fcmp-v">'+(a?_finNum(a):'—')+'</div>'
-    +'<div class="fcmp-v mute">'+(b?_finNum(b):'—')+'</div>'
+    +'<div class="fcmp-v">'+(a?_finSig(a):'—')+'</div>'
+    +'<div class="fcmp-v mute">'+(b?_finSig(b):'—')+'</div>'
     +'<div class="fcmp-v '+cls+'">'+(d===0?'—':((d>0?'+':'−')+_finNum(d)+(pct!=null?(' · '+pct+'%'):'')))+'</div></div>';
 }
 function finStepCompare(){
@@ -56242,9 +56445,10 @@ function finProjOpen(pid){
   const list=(typeof PROJECTS!=='undefined'?PROJECTS:[])||[];
   const p=list.filter(x=>x&&String(x.id)===String(pid))[0];
   if(!p){ toast('Проект не найден'); return; }
-  const r=finProjOps(pid,_finOps(),P);
+  const t0=finToday(), r=finProjOps(pid,_finOps(),{from:P.from,to:P.to<t0?P.to:t0});
   const man=finProjManualHours(p,P);
-  window._FINPRJ={ pid:String(pid), p:p, P:P, r:r, man:man, sec:null, state:'load' };
+  window._FINPRJ={ pid:String(pid), p:p, P:P, r:r, man:man, sec:null, state:'load',
+    team:!finScoped() };   // «Команда» — как в P&L; в срезе по своим проектам зарплат не видно, там и в таблице её нет
   _finShow('<div class="modal fnx-modal">'
     +'<div class="modal-h"><h3>'+escH(p.name||'Проект')+' · '+escH(P.label)+'</h3>'
     +'<p>Из чего сложились деньги по проекту за месяц. Всё, что ниже, — журнал: '
@@ -56274,11 +56478,14 @@ function _finProjBody(){
   const r=D.r, P=D.P;
   const tracked=(D.sec!=null)?Math.round(D.sec/36)/100:0;
   const hours=Math.round((tracked+D.man)*100)/100;
-  const margin=r.got>0?Math.round(100*r.profit/r.got):null;
+  /* Команда — та же раскладка зарплаты по часам, что в строке P&L: прибыль и маржа обязаны совпасть */
+  const T=D.team?fn2TeamFor(_FX(),P):{ byProject:{} }, ok=!!T&&!T.err, tr=ok?T.byProject[D.pid]:null;
+  const team=tr?tr.cost:0, est=!!(tr&&tr.est), wait=!T, ap=est?'≈ ':'';
+  const profit=r.profit-team, margin=r.got>0?Math.round(100*profit/r.got):null;
 
   const tile=(l,v,s,cls)=>'<div class="fst-c"><div class="l">'+l+'</div>'
     +'<div class="v'+(cls?' '+cls:'')+'">'+v+'</div><div class="s">'+s+'</div></div>';
-  const money=(v,sign)=>(sign&&v>0?sign:'')+_finNum(v);
+  const money=(v,sign)=>(sign&&v>0?sign:'')+_finSig(v);
 
   /* Вписанные руками часы известны всегда, часы из трекера — только когда
      ответил сервер. Если ответа нет, показываем то, что знаем, но прибыль
@@ -56297,7 +56504,7 @@ function _finProjBody(){
 
   let ph='—', phs='';
   if(D.state==='ok'&&hours>0){
-    ph=(r.profit<0?'−':'')+_finNum(Math.abs(Math.round(r.profit/hours)));
+    ph=wait?'…':ap+_finSig(Math.round(profit/hours));
     phs='прибыль за месяц ÷ часы за тот же месяц';
   } else if(D.state==='load'){ ph='…'; phs='ждём часы'; }
   else if(D.state==='off'){ phs='часы неполные — на них делить нельзя'; }
@@ -56306,16 +56513,20 @@ function _finProjBody(){
   const tiles='<div class="fst-3">'
     +tile('Пришло',money(r.got,'+'),r.refund>0?('оплат '+_finNum(r.gross)+' · возвраты −'+_finNum(r.refund)):'по журналу','pos')
     +tile('Потрачено',r.spent?('−'+_finNum(r.spent)):'—',r.spent?'привязано к проекту':'расходы к проекту не привязаны',r.spent?'neg':'')
-    +tile('Прибыль',money(r.profit),margin==null?'приход нулевой':('маржа '+((r.profit<0?'−':''))+Math.abs(margin)+'%'),r.profit<0?'neg':'pos')
+    +(D.team?tile('Команда',wait?'…':!ok?'?':(team?ap+'−'+_finNum(team):'—'),
+        wait?'загружаем часы таймера':!ok?'часы таймера не загрузились':team?(est?'оценка: выплаты за месяц ещё нет':'зарплата по часам таймера'):'часов с выплатой нет',team?'neg':''):'')
+    +tile('Прибыль',wait?'…':ap+money(profit),wait?'маржа — после загрузки часов':margin==null?'приход нулевой':('маржа '+fnvPct(margin)),profit<0?'neg':'pos')
     +'</div>'
     +'<div class="fst-3 fst-2" style="margin-top:12px">'
     +tile('Часы за месяц',hv,hs)
-    +tile('Прибыль за час',ph,phs,(D.state==='ok'&&hours>0&&r.profit<0)?'neg':'')
+    +tile('Прибыль за час',ph,phs,(D.state==='ok'&&hours>0&&profit<0)?'neg':'')
     +'</div>';
 
   /* Предупреждение — только когда есть о чём предупредить. Постоянная
      жёлтая полоса перестаёт читаться на второй день. */
-  const note=!r.spent
+  const note=(!r.spent&&team)
+    ? '<div class="fnx-hint" style="margin-top:12px">Прямых расходов на проект нет: прибыль равна приходу минус команда.</div>'
+    : (!r.spent&&!wait)
     ? '<div class="fnx-fc-cov thin" style="margin-top:12px">К проекту не привязан ни один расход, поэтому '
       +'прибыль здесь равна приходу, а маржа — ста процентам. Это не оценка проекта, а незаполненное поле: '
       +'привяжите расходы кнопкой внизу.</div>'
@@ -56350,21 +56561,21 @@ function finEcoOpen(pid){
   const all=(_FP()||[]).filter(x=>x&&!x.archived_at&&String(x.project_id||'')===String(pid));
   /* Мастер правит только ежемесячные правила и пишет их обратно как «каждый месяц». Квартальный, годовой и
      разовый платёж, попав сюда, после «Сохранить» стал бы ежемесячным — втрое и вдвенадцатеро больше ожидаемого. */
-  const plans=all.filter(x=>(x.every||'month')==='month');
+  const plans=all.filter(x=>(x.every||'month')==='month' && !(x.ends_on && (String(x.ends_on).slice(0,10)<finToday() || finPlanAfter(x))));   // законченное и прежняя сумма — не здесь
   const inc=plans.filter(x=>x.flow==='in')[0]||null;
   const outs=plans.filter(x=>x.flow==='out');
   /* Суммы предзаполняем из договора и сметы: человек их уже вводил, и
      спрашивать второй раз — повод бросить настройку на середине. */
   const svcMrr=(p._svcs||[]).reduce((s,x)=>s+Math.round(Number(x.mrr)||0),0);
   window._FINECO={ pid:String(pid), name:p.name||'Проект', step:1,
-    inc:{ id:inc?inc.id:null, amount:inc?Math.round(Number(inc.amount)||0):(svcMrr||Math.round(Number(p.mrr)||0)),
+    inc:{ id:inc?inc.id:null, title:(inc&&inc.title)||p.name||'Проект', amount:inc?Math.round(Number(inc.amount)||0):(svcMrr||Math.round(Number(p.mrr)||0)),
           day:inc&&inc.day_of_month?String(inc.day_of_month):'5' },
     rows: outs.length
       ? outs.map(o=>({ id:o.id, title:o.title||'', amount:Math.round(Number(o.amount)||0),
           day:o.day_of_month?String(o.day_of_month):'10', cat:o.category||'Подрядчики',
           who:o.counterparty||'' }))
       : _finEcoSeed(p),
-    dropped:[], other:all.length-plans.length };
+    dropped:[], other:all.filter(x=>(x.every||'month')!=='month').length };
   finEcoRender();
 }
 /* Первые строки берём из сметы проекта, если она заполнена: пустой список
@@ -56490,18 +56701,18 @@ function finEcoSave(){
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
   const jobs=[];
   if(E.inc.amount>0){
-    jobs.push(window.tFinSavePlan(Object.assign(E.inc.id?{id:E.inc.id}:{}, {
-      flow:'in', title:E.name, amount:E.inc.amount, every:'month',
+    jobs.push(()=>finPlanPut(Object.assign(E.inc.id?{id:E.inc.id}:{}, {
+      flow:'in', title:E.inc.title||E.name, amount:E.inc.amount, every:'month',   // «Абонплата» остаётся «Абонплатой»
       day_of_month:Math.max(1,Math.min(31,Number(E.inc.day)||1)),
       category:'Оплата клиента', project_id:E.pid, auto_src:'eco', archived_at:null })));
   } else if(E.inc.id){
-    jobs.push(window.tFinSavePlan({ id:E.inc.id, archived_at:new Date().toISOString() }));
+    jobs.push(()=>window.tFinSavePlan({ id:E.inc.id, archived_at:new Date().toISOString() }));
   }
   E.rows.forEach(r=>{
     const amt=Math.round(Number(r.amount)||0);
     const title=(r.title||'').trim()||(r.cat||'Расход');
-    if(!(amt>0)){ if(r.id) jobs.push(window.tFinSavePlan({ id:r.id, archived_at:new Date().toISOString() })); return; }
-    jobs.push(window.tFinSavePlan(Object.assign(r.id?{id:r.id}:{}, {
+    if(!(amt>0)){ if(r.id) jobs.push(()=>window.tFinSavePlan({ id:r.id, archived_at:new Date().toISOString() })); return; }
+    jobs.push(()=>finPlanPut(Object.assign(r.id?{id:r.id}:{}, {
       flow:'out', title:title, amount:amt, every:'month',
       day_of_month:Math.max(1,Math.min(31,Number(r.day)||1)),
       category:r.cat||'Подрядчики', counterparty:(r.who||'').trim()||null,
@@ -56509,18 +56720,17 @@ function finEcoSave(){
   });
   /* Удалённые строки не стираем: по ним могли быть проведены платежи, и
      операция, потерявшая своё правило, перестала бы находить себе пару. */
-  E.dropped.forEach(id=>jobs.push(window.tFinSavePlan({ id:id, archived_at:new Date().toISOString() })));
+  E.dropped.forEach(id=>jobs.push(()=>window.tFinSavePlan({ id:id, archived_at:new Date().toISOString() })));
   if(!jobs.length){ toast('Заполните хотя бы одну сумму'); return; }
-  toast('Сохраняем…');
-  Promise.all(jobs)
-    .then(()=>{ toast('Экономика проекта сохранена'); window._FINECO=null; finClose(); _finReload();
-      setTimeout(finEcoNext,400); })
+  if(finPlanRun(()=>Promise.all(jobs.map(j=>j()))
+    .then(()=>{ toast('Экономика проекта сохранена'); window._FINECO=null; finClose();
+      return Promise.resolve(_finReload()).then(()=>{ setTimeout(finEcoNext,400); }); })
     .catch(e=>{
       /* Часть правил могла записаться. Повтор по старому состоянию завёл бы
          те же правила вторым комплектом — у планов нет уникальности, и
          абонплата клиента удвоилась бы в «ближайших платежах». */
       toast('Сохранилось не всё: '+((e&&e.message)||e)+'. Откройте экономику заново — увидите, что записалось.');
-      window._FINECO=null; finClose(); _finReload(); });
+      window._FINECO=null; finClose(); return _finReload(); }))) toast('Сохраняем…');
 }
 /* Настроили один — сразу предлагаем следующий: возвращаться в список и
    искать, кого ещё не настроили, никто не будет. */
@@ -56993,6 +57203,8 @@ window.finStepNext=finStepNext;
 /* ——— окно «что изменится» ——————————————————————————————————————— */
 window._FINNEXT=null;
 function finNextOpen(){
+  /* прошлое не планируют: из позапрошлых месяцев окно меняло бы то, что уже случилось */
+  if((window._FINOFF||0)<-1){ toast('План меняют с этого месяца и дальше: откройте '+_finMonthOff(0).label); return; }
   const NP=_finMonthOff((window._FINOFF||0)+1), CP=_finMonthOff(window._FINOFF||0);
   /* Только то, что в следующем месяце правда повторится: квартальный налог, у которого месяц не этот, здесь лишний */
   const plans=(_FP()||[]).filter(p=>p&&!p.archived_at&&p.every!=='once'&&finPlanDates(p,NP.from,NP.to).length);
@@ -57005,9 +57217,16 @@ function finNextOpen(){
     rows:plans.map(p=>({ id:p.id, flow:p.flow, title:finPlanName({plan:p,title:p.title}),
       sub:[p.category||(p.flow==='in'?'поступление':'расход'), (p.project_id!=null&&names[String(p.project_id)])||''].filter(Boolean).join(' · '),
       date:finPlanDates(p,NP.from,NP.to)[0]||'', who:String(p.counterparty||'').trim()||p.title||'—',
-      cur:finPlanDates(p,CP.from,CP.to).length?Math.round(Number(p.amount)||0):0,   // в этом месяце по этому правилу (квартального может не быть)
+      cur:finNextCur(p,CP),   // в этом месяце по этому правилу (квартального может не быть)
+      lock:!finPlanEff(p,NP.from),   // платежей впереди нет — строка для счёта, менять её поздно
       amount:Math.round(Number(p.amount)||0), mode:'same', neu:Math.round(Number(p.amount)||0) })) };
   finNextRender();
+}
+/* Сколько правило стоит в этом месяце. Новая сумма только начинается — в этом месяце действует прежняя строка */
+function finNextCur(p,CP){
+  const inM=q=>finPlanDates(q,CP.from,CP.to).length>0; if(inM(p)) return Math.round(Number(p.amount)||0);
+  const was=(_FP()||[]).filter(q=>q&&q.id!==p.id&&!q.archived_at&&q.ends_on&&finPlanAfter(q)===p&&inM(q))[0];
+  return was?Math.round(Number(was.amount)||0):0;
 }
 function finNextSync(){
   const N=window._FINNEXT; if(!N) return;
@@ -57048,25 +57267,28 @@ function finNextSave(){
   const N=window._FINNEXT; if(!N){ toast('Нечего сохранять'); return; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
   finNextSync();
-  const jobs=[];
+  /* Прошлые и текущий месяцы не трогаем: правило заканчивается накануне, новая сумма — с этого месяца и дальше */
+  const jobs=[], cur0=_fn2Mon(finToday()), from=N.P.from>cur0?N.P.from:cur0; let later=0;
+  const plan=id=>(_FP()||[]).filter(p=>p&&p.id===id)[0]||null;
   N.rows.forEach(r=>{
-    if(r.mode==='drop'){ jobs.push(window.tFinSavePlan({ id:r.id, archived_at:new Date().toISOString() })); return; }
+    const p=plan(r.id); if(!p||r.lock) return;
+    if(r.mode==='drop'){ jobs.push(()=>window.tFinSavePlan(finPlanStop(p,from))); return; }
     if(r.mode==='change'){
       const a=Math.round(Number(r.neu)||0);
       if(a===r.amount) return;
-      if(!(a>0)){ jobs.push(window.tFinSavePlan({ id:r.id, archived_at:new Date().toISOString() })); return; }
-      jobs.push(window.tFinSavePlan({ id:r.id, amount:a }));
+      if(!(a>0)){ jobs.push(()=>window.tFinSavePlan(finPlanStop(p,from))); return; }
+      const e=finPlanEff(p,from); if(e&&e.date>N.P.to) later++;
+      jobs.push(()=>finPlanPut({ id:r.id, amount:a },from));
     }
   });
   if(!jobs.length){ toast('Ничего не изменилось — следующий месяц повторит этот'); finClose(); return; }
-  toast('Сохраняем…');
-  Promise.all(jobs)
-    .then(()=>{ toast('Изменено правил: '+jobs.length); window._FINNEXT=null; finClose(); _finReload(); })
+  if(finPlanRun(()=>Promise.all(jobs.map(j=>j()))
+    .then(()=>{ toast(later?'Сохранено. Где платёж уже внесён, новая сумма пойдёт со следующего':'Изменено правил: '+jobs.length); window._FINNEXT=null; finClose(); return _finReload(); })
     .catch(e=>{ toast('Не сохранилось: '+((e&&e.message)||e));
       /* Часть правок могла пройти. Закрываем окно и перечитываем базу:
          повторное «Сохранить» по устаревшему состоянию сделало бы вторую
          правку поверх уже применённой. */
-      window._FINNEXT=null; finClose(); _finReload(); });
+      window._FINNEXT=null; finClose(); return _finReload(); }))) toast('Сохраняем…');
 }
 window.finNextSave=finNextSave;
 /* ═══ Финансы · простой экран ═══════════════════════════════════════
@@ -57093,14 +57315,15 @@ const _fn2AddMon = (s,k) => { const d = _finD(_fn2Mon(s)); return _finS(new Date
 const _fn2MonEnd = s => { const d = _finD(_fn2Mon(s)); return _finS(new Date(d.getFullYear(), d.getMonth()+1, 0)); };
 
 /* Месяц кассой, по день cut: приход (с авансом, минус возвраты), аванс отдельно,
-   расход, чистая прибыль = приход − расход (её и делит распределение, за вычетом
-   аванса), маржа; мимо прибыли — вложения, займы, изъятия (nonIn / nonOut). */
+   расход, чистая прибыль = приход − расход (распределение делит её без пришедшего
+   аванса, но с частями авансов за этот месяц), маржа; мимо прибыли — вложения, займы, изъятия (nonIn / nonOut). */
 /* Цель по марже месяца: одна на раздел «Финансы» и значок в меню — иначе цвета расходились бы */
 const FIN_MARGIN_TARGET = 30;
 function fn2Month(X, P, today){
   const M = finMonthMath(X.ops, P, { today: today||finToday() });
   return { income:M.income, advance:M.advance, expense:M.expense, profit:M.rest, distBase:M.distBase,
-    margin: M.income>0 ? Math.round(100*M.rest/M.income) : null, n:M.ops, nonIn:M.nonIn, nonOut:M.nonOut, envOut:M.envOut };
+    margin: M.income>0 ? Math.round(100*M.rest/M.income) : null, n:M.ops, nonIn:M.nonIn, nonOut:M.nonOut, envOut:M.envOut,
+    advIn:M.advIn, advBack:M.advBack, advLater:M.advLater, advNone:M.advNone, loanInt:M.loanInt };
 }
 /* Операции месяца по сегодняшний день */
 function fn2MonthOps(ops, P, today){
@@ -57125,11 +57348,20 @@ function fn2Projects(X, P, projects, today){
   return order.map(k => { const r = rows[k]; r.got = r.gross - r.refund; r.profit = r.got - r.spent;
     r.margin = r.got>0 ? Math.round(100*r.profit/r.got) : null; return r; });
 }
+/* Доли в целых процентах, вместе ровно 100: недостающее — тем, у кого больше отброшено (наибольший остаток) */
+function finPct100(v){
+  const sum = v.reduce((s,x) => s+x, 0); if(!(sum>0)) return v.map(() => 0);
+  const p = v.map((x,i) => { const e = 100*x/sum; return { i, f:Math.floor(e), r:e-Math.floor(e) }; });
+  let rest = 100 - p.reduce((s,x) => s+x.f, 0);
+  p.slice().sort((a,b) => (b.r-a.r) || (a.i-b.i)).forEach(x => { if(rest>0){ x.f++; rest--; } });
+  return p.map(x => x.f);
+}
 /* Концентрация прибыли: доля каждого проекта в сумме положительных прибылей. */
 function fn2Conc(rows){
   const pos = (rows||[]).filter(r => r.profit>0).sort((a,b) => b.profit-a.profit);
   const sum = pos.reduce((s,r) => s+r.profit, 0);
-  return { sum, rows: pos.map(r => ({ id:r.id, name:r.name, profit:r.profit, pct: sum>0 ? Math.round(100*r.profit/sum) : 0 })) };
+  const pc = finPct100(pos.map(r => r.profit));
+  return { sum, rows: pos.map((r,i) => ({ id:r.id, name:r.name, profit:r.profit, pct:pc[i] })) };
 }
 /* Окно, в котором деньги без отметки плана ищут свой план: от FN2_TAIL месяцев до
    смотримого (или текущего) месяца — чтобы неоплаченный ноябрь не пропадал 1 декабря,
@@ -57145,7 +57377,8 @@ function fn2Win(P, today, opsTo){
    с проектом — план не отмечен, но деньги пришли. Такие деньги раздаются планам:
      поступление — оплатами проекта без отметки (минус возвраты без отметки); аванс —
        деньги вперёд, за следующую работу, плановый платёж он не закрывает;
-     расход — расходами той же статьи без отметки (статья без пробелов по краям).
+     расход — расходами той же статьи без отметки (без пробелов по краям и без учёта регистра); у плана
+       или расхода без статьи сверять нечего — такой план закрывает только отметка («Оплатить»).
    Порядок: сперва план ровно на эту сумму (зарплата Мираншаха 3 000 000 закрывает Мираншаха,
    а не половину Нур-Ислама), остальное — самым старым открытым планам. Одни деньги
    закрывают один план; 1 сум не закрывает план на миллионы.
@@ -57165,21 +57398,23 @@ function _fn2Born(p, floor){
 }
 function fn2Alloc(plans, ops, W){
   const live = (plans||[]).filter(p => p && !p.archived_at);
+  const prev = finPlanLinks(live).prev, root = p => { for(let q; (q = prev[p.id]); ) p = q; return p; };
   const items = finPlanBoard(live, ops||[], { from:W.from, to:W.to }).items.map(i => { const p = i.plan||{}, j = Object.assign({}, i);
-      j.born = _fn2Born(p, W.floor);
-      j.key = i.flow==='in' ? (p.project_id!=null ? 'p:'+p.project_id : null) : (i.flow==='out' ? 'c:'+_fn2Cat(p.category) : null);
+      j.born = _fn2Born(p, W.floor); j.since = _fn2Born(root(p), W.floor);   // since — с какого месяца действует весь платёж, а не строка с новой суммой
+      j.key = i.flow==='in' ? (p.project_id!=null ? 'p:'+p.project_id : null) : (i.flow==='out' && _fn2Cat0(p.category) ? 'c:'+_fn2Cat0(p.category) : null);
       j.need = Math.max(0, i.amount - i.paid); j.take = 0; return j; })
     .filter(j => j.date>=j.born)
     .sort((a,b) => String(a.date).localeCompare(String(b.date)) || String(a.title).localeCompare(String(b.title)));
   /* Деньги платят план только с месяца, когда план начал действовать: иначе осенние оплаты
-     «закрыли» бы декабрьский план, заведённый в декабре. */
-  const born = {}; items.forEach(i => { if(i.key && (!born[i.key] || i.born<born[i.key])) born[i.key] = i.born; });
+     «закрыли» бы декабрьский план, заведённый в декабре. Строка с новой суммой — продолжение прежней: оплата
+     28 декабря за январь её закрывает. */
+  const born = {}; items.forEach(i => { if(i.key && (!born[i.key] || i.since<born[i.key])) born[i.key] = i.since; });
   const src = [], neg = {}, adv = {};
   const pById = {}; (plans||[]).forEach(p => { if(p && p.id) pById[p.id] = p; });
   (ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return;
     if(o.plan_id && (!pById[o.plan_id] || _finPlanLinkOk(pById[o.plan_id], o.kind))) return;   // засчитана планом — не раздаём второй раз
     const d = _fn2D(o), a = Math.round(Number(o.amount)||0); if(d<W.from || d>W.opsTo || !(a>0)) return;
-    const k = o.kind==='expense' ? 'c:'+_fn2Cat(o.category) : (o.project_id!=null ? 'p:'+o.project_id : null);
+    const k = o.kind==='expense' ? (_fn2Cat0(o.category) ? 'c:'+_fn2Cat0(o.category) : null) : (o.project_id!=null ? 'p:'+o.project_id : null);
     if(!k || !born[k] || d<born[k]) return;
     if(o.kind==='income' && o.project_id!=null) src.push({ o, d, rem:a, key:k });
     else if(o.kind==='refund_out' && o.project_id!=null) neg[k] = (neg[k]||0) + a;
@@ -57197,7 +57432,7 @@ function fn2Alloc(plans, ops, W){
     const ss = src.filter(s => s.key===k);
     let cap = ss.reduce((t,s) => t+s.rem, 0) - (neg[k]||0);
     items.filter(i => i.key===k).forEach(i => { let want = Math.min(i.need - i.take, cap);
-      for(const s of ss){ if(want<=0) break; if(s.rem<=0 || s.d<i.born) continue; const a = Math.min(want, s.rem); give(s, i, a); want -= a; cap -= a; } }); });
+      for(const s of ss){ if(want<=0) break; if(s.rem<=0 || s.d<i.since) continue; const a = Math.min(want, s.rem); give(s, i, a); want -= a; cap -= a; } }); });
   items.forEach(i => { i.left = i.need - i.take; i.paid += i.take; });
   const out = [];
   (ops||[]).forEach(o => { const ps = parts.get(o); if(!ps){ out.push(o); return; }
@@ -57315,7 +57550,7 @@ function fn2Hours(P){
   Promise.resolve().then(() => window._sbPageAll(() => sb.from('time_logs').select('member_id,project_id,seconds,started_at,kind')
       .in('project_id', ids).gte('started_at', a.toISOString()).lt('started_at', b.toISOString()).order('started_at'), 30000, meta))
     .then(rows => { FN2H[key] = meta.error ? keep() : { rows:rows||[], at:Date.now() }; }, () => { FN2H[key] = keep(); })
-    .then(() => { if(_finOnScreen() && typeof renderFinance==='function') renderFinance(); });
+    .then(() => { if(_finOnScreen() && typeof renderFinance==='function') renderFinance(); if(window._FINPRJ) _finProjRedraw(); });
   return c && (c.rows || c.error) ? c : null;
 }
 /* null — часы ещё грузятся; { err } — не загрузились; иначе раскладка (stale — показаны прошлые часы) */
@@ -57328,11 +57563,12 @@ function fn2TeamFor(X, P){
 function fn2Cats(X, plans, P, today){
   const live = (plans||[]).filter(p => p && !p.archived_at);
   const M = finMonthMath(X.ops, P, { today: today||finToday() }), MP = finMonthPlan(live, X.ops||[], P);
-  const map = {};
-  const row = c => map[c] || (map[c] = { cat:c, plan:0, fact:0, proj:0, ag:0, regular:false });
-  M.catOut.forEach(x => { row(x.name).fact = x.amount; });
-  Object.keys(MP.byOut).forEach(c => { row(c).plan = MP.byOut[c]; });
-  fn2MonthOps(X.ops, P, today).forEach(o => { if(o.kind!=='expense' || finIsDistOut(o)) return;
+  const map = {};   // «Аренда» и «аренда» — одна статья
+  const row = c => { const k = _fn2Cat0(c); return map[k] || (map[k] = { cat:c, plan:0, fact:0, proj:0, ag:0, regular:false }); };
+  M.catOut.forEach(x => { row(x.name).fact += x.amount; });
+  Object.keys(MP.byOut).forEach(c => { row(c).plan += MP.byOut[c]; });
+  fn2MonthOps(X.ops, P, today).forEach(o => { const it = _finLoanInt(o); if(it>0) row(FIN_CAT_INT).ag += it;
+    if(o.kind!=='expense' || finIsDistOut(o)) return;
     const a = Math.round(Number(o.amount)||0) - finEnvPaid(o); if(!(a>0)) return; const r = row(_fn2Cat(o.category));   // оплаченное конвертом — не расход
     if(o.project_id!=null) r.proj += a; else r.ag += a; });
   live.forEach(p => { if(p.flow==='out' && p.every!=='once') row(_fn2Cat(p.category)).regular = true; });
@@ -57597,6 +57833,7 @@ function fn2InRows(X, P, today){
     r.nextDate = mine.length ? null : own.map(p => finPlanDates(p, finPlus(P.to,1), finPlus(P.to,400))[0]).filter(Boolean).sort()[0] || null;
     if(r.nextDate && r.nextDate.slice(0,4)!==P.from.slice(0,4)) r.nextYear = true;
     r.wait = r.byPlan ? mine.reduce((s,i) => s+i.left, 0) : (r.mrr>0 ? Math.max(0, r.mrr - r.got) : 0);
+    r.lateSum = mine.filter(i => i.left>0 && i.date<today).reduce((s,i) => s+i.left, 0);
     r.next = mine.filter(i => i.left>0)[0] || null; r.last = mine[mine.length-1] || null; r.first = mine[0] || null;
     r.planSum = mine.reduce((s,i) => s+(Math.round(Number(i.amount)||0)), 0);                 // план месяца по регулярному платежу
     r.every = (mine[0] && mine[0].plan && mine[0].plan.every) || (own[0] && own[0].every) || null; });
@@ -57730,17 +57967,32 @@ function fn2DistChanged(mc, cur){
   const d = mc && mc.distributed; if(!(d && d.v===2) || !cur) return false;
   return Math.round(Number(d.base)||0) !== Math.round(Number(cur.distBase)||0);
 }
+/* Почему изменилась. Называем причину, только если она сходится до сума: без новых правил расчёта (30.12.2026) прибыль
+   месяца равна той, что распределяли. Иначе менялись сами записи — причину человек видит в журнале. */
+function fn2DistWhy(mc, cur){
+  if(!fn2DistChanged(mc, cur)) return '';
+  const base = Math.round(Number(mc.distributed.base)||0), raw = cur.profit - cur.advance + cur.advBack + cur.advIn;
+  const F = [[-cur.loanInt, 'проценты по займу теперь входят в расход месяца'], [cur.advBack, 'возврат аванса больше не уменьшает прибыль'], [cur.advIn, 'часть аванса за этот месяц вошла в прибыль']].filter(f => f[0]);
+  for(let n=1; n<=F.length; n++) for(let m=1; m<(1<<F.length); m++){
+    const L = F.filter((f,i) => m>>i & 1); if(L.length!==n) continue;
+    if(Math.max(0, raw - L.reduce((s,f) => s+f[0], 0))===base) return L.map(f => f[1]+': '+_finNum(Math.abs(f[0]))).join('; ');
+  }
+  return '';
+}
 /* Что в месяце ещё не вошло в прибыль: неоплаченные регулярные платежи (просроченные — тоже; из поступлений —
    только договоры клиентов: заём прибыль не меняет) и записи будущими числами этого месяца (расход на 28-е,
    внесённый заранее, план уже закрыл, а в прибыль по сегодня он ещё не попал). */
 function fn2DistAhead(X, P){
   const t = finToday();
   const items = fn2Plans(_FP(), X.ops, P, t).filter(i => i.left>0 && (i.flow==='out' || (i.plan && i.plan.project_id!=null && i.plan.project_id!=='')));
-  const fut = { out:0, in:0, n:0 };
+  const fut = { out:0, in:0, n:0 }, back = finAdvMath((X.ops||[]).filter(o => o && _fn2D(o)<=P.to)).back;
   (X.ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return; const d = _fn2D(o), a = Math.round(Number(o.amount)||0);
     if(d<=t || d>P.to || !(a>0)) return;
-    if(o.kind==='expense' || o.kind==='refund_out'){ fut.out += a - finEnvPaid(o); fut.n++; }
-    else if(o.kind==='income'){ fut.in += a; fut.n++; } });   // аванс прибыль к распределению не меняет
+    if(o.kind==='expense'){ fut.out += a - finEnvPaid(o); fut.n++; }
+    else if(o.kind==='refund_out'){ const r = a - (back.get(o)||0); if(r>0){ fut.out += r; fut.n++; } }   // возврат аванса прибыль не меняет
+    else if(_finLoanInt(o)>0){ fut.out += _finLoanInt(o); fut.n++; }
+    else if(o.kind==='income'){ fut.in += a; fut.n++; }
+    else if(o.kind==='prepay'){ const now = finAdvMath([o]).parts.filter(p => p.d<=P.to).reduce((s,p) => s+p.a, 0); if(now>0){ fut.in += now; fut.n++; } } });   // аванс — только частью за этот месяц
   const sum = f => items.filter(i => i.flow===f).reduce((s,i) => s+i.left, 0);
   return { items, fut, out:sum('out')+fut.out, in:sum('in')+fut.in };
 }
@@ -57815,7 +58067,8 @@ window.fn2EnvColor = fn2EnvColor;
 function fn2EnvRow(f, used){
   const name = String(f.name||'').trim(); if(!name) return { err:'Назовите конверт' }; if(name.length>60) return { err:'Название длиннее 60 знаков' };
   if(!FN2_ENV_KIND[f.kind]) return { err:'Выберите, что происходит с деньгами' };
-  const raw = String(f.value||'').replace(/[\s%]/g,'').replace(',','.'), v = Number(raw);
+  const raw = String(f.value||'').replace(/[\s%]/g,'').replace(',','.'), v = f.mode==='fixed' ? _finParseAmt(f.value) : Number(raw);
+  if(f.mode==='fixed' && !(v>0) && Number(raw)>0) return { err:'Сумма — от 1 сума' };                 /* «0,4»: сумма есть, но меньше одного сума */
   if(!raw || !(v>0)) return { err:'Укажите, сколько' };
   const r = { name, kind:f.kind, pct:null, fixed:null, owner_id:null, account_id:null, color:_fn2Hex(f.color) };
   if(f.mode==='fixed'){ r.fixed = Math.round(v); if(r.fixed<1) return { err:'Сумма — от 1 сума' }; }
@@ -57892,7 +58145,7 @@ function fn2DistLines(E, P, ops, work, accs, owners){
 function fn2DistOpen(){
   const no = fn2DistCan(); if(no){ toast(no); return; }
   const X = _FX(), P = _finMonth(), cur = fn2Month(X, P, finToday()), E = fn2EnvMath(cur.distBase, fn2EnvList());
-  if(E.base<=0){ toast(cur.advance>0 ? 'Вся прибыль месяца — авансы, делить нечего' : 'Распределять нечего: прибыль месяца не положительная'); return; }
+  if(E.base<=0){ toast((cur.advNone||[]).length ? 'Делить нечего: укажите месяцы аванса, и он войдёт в прибыль' : cur.advLater>0 ? 'Делить нечего: авансы отложены на следующие месяцы' : 'Распределять нечего: прибыль месяца не положительная'); return; }
   if(finMonthClosed(P.from)){ toast('Этот месяц уже распределён'); return; }
   const srcs = fn2DistSrcs(); if(!srcs.length){ toast('Нет оборотного счёта, с которого идут переводы'); return; }
   window._FN2DIST = { P, cur, E, srcs };
@@ -58114,12 +58367,12 @@ function fnvDash(c){
     +'</div>') : '';
   /* ── Куда ушли деньги: статьи месяца ── */
   const cats = fn2Cats(X, _FP(), P, today).filter(r => r.fact>0), cs = cats.reduce((s,r) => s+r.fact, 0);
-  const pctOf = v => cs>0 ? Math.round(100*v/cs) : 0;
   const top = cats.slice(0,4), rest = cats.slice(4).reduce((s,r) => s+r.fact, 0);
   const wrows = top.map((r,i) => ({ n:r.cat, v:r.fact, cls:FNV_CAT_CLS[i] })).concat(rest>0 ? [{ n:'остальное', v:rest, cls:'mut' }] : []);
+  finPct100(wrows.map(r => r.v)).forEach((p,i) => { wrows[i].p = p; });
   const where = '<div class="fnv-card fnv-where"><div class="fnv-ch"><span class="fn2-lb fnv-lbt">Куда ушли деньги · '+escH(P.label)+'</span><span class="fnv-n fnv-tot">'+_finNum(cs)+'</span></div>'
-    +(wrows.length ? fnvBar(wrows.map(r => [pctOf(r.v), r.cls]))
-      +'<div class="fnv-wl">'+wrows.map(r => '<div class="fnv-wr-row"><i class="fnv-sq '+r.cls+'"></i><span class="fnv-wn">'+escH(r.n)+'</span><span class="fnv-n fnv-wp">'+pctOf(r.v)+'%</span><span class="fnv-n fnv-wv">'+_finNum(r.v)+'</span></div>').join('')+'</div>'
+    +(wrows.length ? fnvBar(wrows.map(r => [r.p, r.cls]))
+      +'<div class="fnv-wl">'+wrows.map(r => '<div class="fnv-wr-row"><i class="fnv-sq '+r.cls+'"></i><span class="fnv-wn">'+escH(r.n)+'</span><span class="fnv-n fnv-wp">'+r.p+'%</span><span class="fnv-n fnv-wv">'+_finNum(r.v)+'</span></div>').join('')+'</div>'
       : '<div class="fn2-dl">Расходов за месяц пока нет.</div>')+'</div>';
   const hero = '<section class="fnv-hero">'+money+'<div class="fnv-side">'+free+where+'</div></section>';
   /* план месяца и изменения к прошлому — для плиток итога ниже */
@@ -58145,12 +58398,12 @@ function fnvDash(c){
     +'<div class="fn2-big fnv-n '+(cls||'')+'">'+val+'</div>'+g
     +'<div class="fnv-sk-f"><div class="fnv-sk-fh"><span class="fnv-s">Полгода</span><span class="fnv-s fnv-sk-p">'+subPrev(prevV)+'</span></div>'+mbars(k)+'</div></div>';
   const tiles = '<div class="fnv-sks">'
-    +tile('in', 'Пришло', _finNum(cur.income), '', dchip(cur.income, prev.income, 'up'),
+    +tile('in', 'Пришло', _finSig(cur.income), '', dchip(cur.income, prev.income, 'up'),
       pIn==null ? gauge(0, 'pos', 'плана нет', '') : gauge(pIn, 'pos', '<span class="fnv-n pos">'+pIn+'%</span> плана', waitIn>0 ? 'ждём <span class="fnv-n">'+fnvMln(waitIn)+'</span>' : 'всё пришло'), 'inc', prev.income)
     +tile('out', 'Ушло', _finNum(cur.expense), '', dchip(cur.expense, prev.expense, 'down'),
       pOut==null ? gauge(0, 'neg', 'плана нет', '') : gauge(pOut, 'neg', '<span class="fnv-n neg">'+pOut+'%</span> плана оплачено', leftOut>0 ? 'осталось <span class="fnv-n">'+fnvMln(leftOut)+'</span>' : 'всё оплачено'), 'exp', prev.expense)
     +tile('res', 'Чистая прибыль', _finSig(cur.profit), cur.profit<0 ? 'neg' : 'acc', dchip(cur.profit, prev.profit, 'up'),
-      '<div class="fnv-sk-g fnv-sk-n"><span class="fnv-ks">к распределению <span class="fnv-n">'+_finSig(Math.max(0, cur.distBase))+'</span></span><span class="fnv-ks">делим с 1 '+escH(PPD_MONF[Number(nx.slice(5,7))-1]||'')+'</span></div>', 'pr', prev.profit)
+      '<div class="fnv-sk-g fnv-sk-n"><span class="fnv-ks">к распределению <span class="fnv-n">'+_finSig(Math.max(0, cur.distBase))+'</span></span><span class="fnv-ks">делим с 1 '+escH(PPD_MONF[Number(nx.slice(5,7))-1]||'')+'</span>'+(fnvAdvLine(cur) ? '<span class="fnv-adv">'+fnvAdvLine(cur)+'</span>' : '')+'</div>', 'pr', prev.profit)
     +'</div>';
   /* маржа: зелёная от цели, жёлтая ниже, красная при убытке; шкала 0–50%, выше 50 — до 100% */
   const mg = cur.margin, TARGET = FIN_MARGIN_TARGET, mgv = mg==null ? 0 : Math.max(0, mg), MAX = mg!=null && mg>50 ? 100 : 50;
@@ -58174,7 +58427,7 @@ function fnvDash(c){
         ? 'Расходы больше прихода: на каждые <span class="fnv-n">'+(_FIN_FX>0 ? '$100' : '100 сум')+'</span> прихода ушло <b class="fnv-n neg">'+(100-mg)+'</b>'
         : 'Из каждых <span class="fnv-n">'+(_FIN_FX>0 ? '$100' : '100 сум')+'</span> прихода <b class="fnv-n neg">'+(100-mgv)+'</b> ушли на расходы, <b class="fnv-n acc">'+mgv+'</b> остались прибылью')+'</div>')
     +'</div>'+six+'</div>';
-  const notes = (cur.advance>0 ? '<div class="fnv-note">В приходе есть аванс <b class="fnv-n">'+_finNum(cur.advance)+'</b> — деньги за работу, которой ещё не было. Его не делим: к распределению <span class="fnv-n">'+_finNum(cur.distBase)+'</span>.</div>' : '')
+  const notes = (cur.advance>0 ? '<div class="fnv-note fnv-adv">В приходе есть аванс <b class="fnv-n">'+_finNum(cur.advance)+'</b>: деньги за работу вперёд. На счёте они уже есть, а делятся по месяцам, за которые заплачено.</div>' : '')+fnvAdvAsk(cur)
     +((cur.nonIn||cur.nonOut) ? '<div class="fnv-note">Мимо прибыли — вложения, займы, изъятия: пришло <b class="fnv-n">'+_finNum(cur.nonIn)+'</b>, ушло <b class="fnv-n">'+_finNum(cur.nonOut)+'</b>. <button class="fn2-a fnv-link" onclick="finLogOpen()">Журнал</button></div>' : '')
     +(cur.envOut>0 ? '<div class="fnv-note">Из конвертов потрачено <b class="fnv-n">'+_finNum(cur.envOut)+'</b> — это отложенная прибыль, в расход месяца не входит.</div>' : '');
   const sum = '<section class="fnv-sum fnv-card"><div class="fnv-ch"><span class="fnv-ttl">Итог '+escH(monG)+'</span>'
@@ -58185,7 +58438,7 @@ function fnvDash(c){
   const flow = '<div class="fnv-card fnv-flow"><div class="fnv-ch"><span class="fnv-ttl">Денежный поток · полгода</span>'
     +'<span class="fnv-legend"><span><i class="fnv-sq pos"></i>приход</span><span><i class="fnv-sq neg"></i>расход</span><span><i class="fnv-sq acc"></i>прибыль</span></span></div>'
     +'<div class="fnv-fch"><svg class="fnv-fl" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+ppts.join(' ')+'" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'
-    +B.map(b => '<div class="fnv-fm'+(b.now?' now':'')+'" title="'+escH(b.l)+': '+_fn2AtMonth(b.Q, () => 'приход '+_finNum(b.inc)+', расход '+_finNum(b.exp))+'">'
+    +B.map(b => '<div class="fnv-fm'+(b.now?' now':'')+'" title="'+escH(b.l)+': '+_fn2AtMonth(b.Q, () => 'приход '+_finSig(b.inc)+', расход '+_finNum(b.exp))+'">'
       +'<div class="fnv-fb"><i class="pos" style="height:'+h(b.inc)+'%"></i><i class="neg" style="height:'+h(b.exp)+'%"></i></div><span>'+escH(b.l)+'</span></div>').join('')
     +'</div></div>';
   /* ── Ближайшие 30 дней ── */
@@ -58204,19 +58457,19 @@ function fnvDash(c){
   const pr = fn2InRows(X, P, today).filter(r => r.got || r.spent || r.wait || r.byPlan || r.mrr)
     .map(r => { const t = tm0[r.id]; if(t && t.team!=null){ r.team = t.team; r.profit = t.profit; r.margin = t.margin; } return r; });
   const mcls = m => m==null ? '' : m>=30 ? 'pos' : m>=0 ? 'warn' : 'neg';   // цель маржи — 30%, как на шкале итога и в P&L
-  const kind = r => r.byPlan ? (r.wait>0 ? 'wait' : 'paid') : 'nodate';
-  const cnt = { wait:0, paid:0, nodate:0 }; pr.forEach(r => { cnt[kind(r)]++; });
+  const kind = r => r.byPlan ? (r.wait>0 ? 'wait' : (r.first || r.got>0) ? 'paid' : 'later') : 'nodate';
+  const cnt = { wait:0, paid:0, nodate:0, later:0 }; pr.forEach(r => { cnt[kind(r)]++; });
   if(_fnvPS.m!==P.from) _fnvPS = { m:P.from, f:'all', q:'' };   // фильтр и поиск — на один месяц
   const flt = _fnvPS.f, qv = _fnvPS.q.trim().toLowerCase();
   const shown = pr.filter(r => flt==='all' || kind(r)===flt).sort((a,b) => (b.profit-a.profit) || String(a.name).localeCompare(String(b.name)));
   const AV = ['warn','acc','vio','neg','pos'];
   const prow = (r, i) => {
     const k = kind(r), it = r.next, late = it && it.date<today && P.isNow, days = it ? Math.round((_finD(it.date)-_finD(today))/864e5) : 0;
-    const sub = r.byPlan ? ('ежемесячно'+(r.mrr ? ' · '+fnvMln(r.mrr) : '')) : (r.mrr ? 'договор · '+fnvMln(r.mrr) : 'без договора');
-    const status = k==='wait' ? '<span class="neg">Ждём '+_finNum(r.wait)+'</span>' : k==='paid' ? '<span class="pos">Оплачено</span>' : '<span class="warn">'+(r.wait>0 ? '≈ ждём '+_finNum(r.wait) : 'Нет даты оплаты')+'</span>';
+    const sub = r.byPlan ? (fnvEvery(r.every)+(r.mrr ? ' · '+fnvMln(r.mrr) : '')) : (r.mrr ? 'договор · '+fnvMln(r.mrr) : 'без договора');
+    const status = k==='wait' ? '<span class="neg">Ждём '+_finNum(r.wait)+'</span>' : k==='paid' ? '<span class="pos">Оплачено</span>' : k==='later' ? '<span class="fnv-s0">В этом месяце не ждём</span>' : '<span class="warn">'+(r.wait>0 ? '≈ ждём '+_finNum(r.wait) : 'Нет даты оплаты')+'</span>';
     const frac = r.mrr ? '<span class="fnv-s">'+fnvFrac(r.got, r.mrr)+'</span>' : '';
     const tag = k==='wait' && it ? fnvTag(late ? 'просрочка '+(-days)+' дн.' : 'срок '+_finDay(it.date)+(!P.isNow ? '' : days>0 ? ' · через '+days+' '+_plural(days,'день','дня','дней') : days===0 ? ' · сегодня' : ''), 'red')
-      : k==='paid' ? fnvTag(r.nextDate ? 'следующая '+_finDay(r.nextDate) : 'оплачено', 'green') : fnvTag('без даты нет напоминаний', 'yellow');
+      : k==='paid' ? fnvTag(r.nextDate ? 'следующая '+_finDay(r.nextDate) : 'оплачено', 'green') : k==='later' ? fnvTag(r.nextDate ? 'следующая '+_finDay(r.nextDate) : 'даты нет', 'grey') : fnvTag('без даты нет напоминаний', 'yellow');
     const tot = Math.max(1, r.got), pp = Math.max(0, Math.round(100*Math.max(0,r.profit)/tot)), sp = Math.min(100-pp, Math.round(100*r.spent/tot));
     const mgc = mcls(r.margin);
     const act = !ed ? '' : it ? '<button class="fn2-sbtn pos fnv-btn primary" onclick="finPayPlan(\''+_ddJ(it.planId)+'\',\''+_ddJ(it.period)+'\','+Math.round(it.left)+')">+ Оплата <span class="fnv-n">'+fnvMln(it.left)+'</span></button>'
@@ -58225,7 +58478,7 @@ function fnvDash(c){
     return '<tr data-n="'+escH(String(r.name||'').toLowerCase())+'"'+(qv && String(r.name||'').toLowerCase().indexOf(qv)<0 ? ' hidden' : '')+'><th scope="row"><div class="fnv-who">'+fnvAv('p', r.id, r.name, AV[i%AV.length])
       +fnvC2('<span class="fnv-pn">'+escH(r.name)+'</span>', fnvS(escH(sub)))+'</div></th>'
       +'<td>'+fnvC2('<div class="fnv-sp">'+status+frac+'</div>', tag)+'</td>'
-      +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">пришло </span><span class="fnv-n">'+_finNum(r.got)+'</span></span><span><span class="fnv-s0">затраты </span><span class="fnv-n">'+_finNum(r.spent)+'</span></span></div>',
+      +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">пришло </span><span class="fnv-n">'+_finSig(r.got)+'</span></span><span><span class="fnv-s0">затраты </span><span class="fnv-n">'+_finNum(r.spent)+'</span></span></div>',
         fnvBar([[pp,'acc'],[sp,'neg']]))+'</td>'
       +'<td>'+fnvC2('<span class="fnv-n fnv-pv">'+_finSig(r.profit)+'</span>', fnvBar([[r.margin==null?0:Math.max(0,Math.min(100,r.margin)), mgc]], fnvPct(r.margin), mgc))+'</td>'
       +'<td class="fnv-act-c">'+act+'</td></tr>';
@@ -58242,7 +58495,7 @@ function fnvDash(c){
     +'<tbody>'+shown.map(prow).join('')+'<tr class="fnv-none"'+(shown.some(r => !qv || String(r.name||'').toLowerCase().indexOf(qv)>=0) ? ' hidden' : '')+'><td colspan="5"><div class="fn2-dl">Ничего не найдено.</div></td></tr></tbody>'
     +'<tfoot><tr><th scope="row">'+fnvC2('<span class="fnv-pn">Итого</span>', fnvS(pr.length+' '+_plural(pr.length,'проект','проекта','проектов')))+'</th>'
       +'<td>'+fnvC2('<div class="fnv-sp">'+(T.wait>0 ? '<span class="neg">Ждём '+_finNum(T.wait)+'</span>' : '<span class="pos">Всё пришло</span>')+(T.mrr ? '<span class="fnv-s">'+fnvFrac(T.got, T.mrr)+'</span>' : '')+'</div>', fnvS(cnt.wait ? 'от '+cnt.wait+' '+_plural(cnt.wait,'проекта','проектов','проектов') : ''))+'</td>'
-      +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">пришло </span><span class="fnv-n">'+_finNum(T.got)+'</span></span><span><span class="fnv-s0">затраты </span><span class="fnv-n">'+_finNum(T.spent)+'</span></span></div>',
+      +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">пришло </span><span class="fnv-n">'+_finSig(T.got)+'</span></span><span><span class="fnv-s0">затраты </span><span class="fnv-n">'+_finNum(T.spent)+'</span></span></div>',
         fnvBar([[tpp,'acc'],[tsp,'neg']]))+'</td>'
       +'<td>'+fnvC2('<span class="fnv-n fnv-pv">'+_finSig(T.profit)+'</span>', fnvBar([[tm==null?0:Math.max(0,Math.min(100,tm)), tmc]], fnvPct(tm), tmc))+'</td><td></td></tr></tfoot></table></div>'
     +'<div class="fnv-legend fnv-lg2"><span><i class="fnv-sq acc"></i>прибыль из пришедшего</span><span><i class="fnv-sq neg"></i>затраты проекта</span></div></section>' : '';
@@ -58328,18 +58581,19 @@ function fnvIn(X, P){
     r.k = r.wait>0 ? (r.byPlan ? (r.late ? 'late' : 'due') : 'nodate') : ((r.first || r.got>0) ? 'paid' : 'none');
     r.plan = r.byPlan ? r.planSum : r.mrr; });
   const sum = f => rows.reduce((s,r) => s+f(r), 0);
-  const tPlan = sum(r => r.plan), tGot = sum(r => r.got), tWait = sum(r => r.wait), wk = k => sum(r => r.k===k ? r.wait : 0);
+  const tPlan = sum(r => r.plan), tGot = sum(r => r.got), tWait = sum(r => r.wait), wk = k => k==='nodate' ? sum(r => r.k===k ? r.wait : 0) : sum(r => { if(r.k!=='late' && r.k!=='due') return 0; const l = P.isNow ? r.lateSum : 0; return k==='late' ? l : r.wait-l; });
   const nPlan = rows.filter(r => r.plan>0).length, nPay = mops.filter(o => pin(o) && o.project_id!=null).length, nWait = rows.filter(r => r.wait>0).length;
   const debt = fn2Debtors(_FP(), X.ops, P, view).filter(d => d.prior), dSum = debt.reduce((s,d) => s+d.left, 0);
   const dN = Object.keys(debt.reduce((m,d) => { m[d.projectId||('t:'+d.title)] = 1; return m; }, {})).length;
   const pct = (a, b) => b>0 ? Math.round(100*a/b) : null;
+  const noP = mops.filter(o => o.project_id==null).reduce((s,o) => s + (pin(o) ? 1 : o.kind==='refund_out' ? -1 : 0)*Math.round(Number(o.amount)||0), 0);   // в «Пришло» дашборда они есть
   /* ── сводка ── */
   const wParts = [[wk('due'), P.isNow ? 'в срок' : 'не пришло'], [wk('late'), 'с просрочкой'], [wk('nodate'), 'без даты']].filter(x => x[0]>0).map(x => x[1]+' '+fnvMln(x[0]));
   const tile = (k, l, v, sub, cls, lcls) => '<div class="fnv-it" data-k="'+k+'"><div class="fnv-il '+(lcls||'')+'">'+l+'</div><div class="fnv-iv fnv-n '+(cls||'')+'">'+v+'</div><div class="fnv-is">'+sub+'</div></div>';
   const D = Math.max(1, tGot + tWait), seg = [[tGot,'pos','пришло'], [wk('due'),'due', P.isNow ? 'ждём в срок' : 'не пришло'], [wk('late'),'late','ждём с просрочкой'], [wk('nodate'),'nodate','ждём, дата не задана']].filter(x => x[0]>0);
   const isum = '<section class="fnv-isum fnv-card"><div class="fnv-its">'
     +tile('plan', 'План на '+escH(P.label), _finNum(tPlan), nPlan ? 'по '+nPlan+' '+_plural(nPlan,'проекту','проектам','проектам') : 'плана нет')
-    +tile('got', 'Пришло', _finNum(tGot), (tPlan>0 ? pct(tGot,tPlan)+'% плана · ' : '')+nPay+' '+_plural(nPay,'оплата','оплаты','оплат'), 'pos', 'pos')
+    +tile('got', 'Пришло', _finSig(tGot), (tPlan>0 ? pct(tGot,tPlan)+'% плана · ' : '')+nPay+' '+_plural(nPay,'оплата','оплаты','оплат')+(noP>0 ? ' · ещё '+fnvMln(noP)+' без проекта' : ''), 'pos', 'pos')
     +tile('wait', 'Ждём', _finNum(tWait), wParts.length ? wParts.join(' · ') : 'всё пришло', tWait>0 ? 'neg' : '', 'neg')
     +tile('debt', 'Просрочено', _finNum(dSum), dSum>0 ? 'за прошлые месяцы · '+dN+' '+_plural(dN,'проект','проекта','проектов') : '<span class="pos">никто не должен за прошлые месяцы</span>', dSum>0 ? 'neg' : '')
     +'</div>'+(seg.length ? fnvBar(seg.map(x => [Math.round(10000*x[0]/D)/100, x[1]]))
@@ -58383,7 +58637,7 @@ function fnvIn(X, P){
       +'<tbody>'+(shown.length ? shown.map(r => line(r, rows.indexOf(r))).join('') : '')+'<tr class="fnv-none"'+(shown.some(r => !qv || String(r.name||'').toLowerCase().indexOf(qv)>=0) ? ' hidden' : '')+'><td colspan="6"><div class="fn2-dl">Ничего не найдено.</div></td></tr></tbody>'
       +'<tfoot><tr><th scope="row">'+fnvC2('<span class="fnv-pn">Итого</span>', fnvS(rows.length+' '+_plural(rows.length,'проект','проекта','проектов')))+'</th>'
         +'<td class="r">'+fnvC2('<span class="fnv-n">'+_finNum(tPlan)+'</span>', fnvS('план'), true)+'</td>'
-        +'<td>'+fnvC2('<span class="fnv-n pos">'+_finNum(tGot)+'</span>', tp==null ? '' : fnvBar([[Math.min(100, tp), 'pos']], tp+'%'))+'</td>'
+        +'<td>'+fnvC2('<span class="fnv-n pos">'+_finSig(tGot)+'</span>', tp==null ? '' : fnvBar([[Math.min(100, tp), 'pos']], tp+'%'))+'</td>'
         +'<td>'+fnvC2('<span class="fnv-n '+(tWait>0 ? 'neg' : '')+'">'+(tWait>0 ? _finNum(tWait) : '—')+'</span>', fnvS(nWait ? 'от '+nWait+' '+_plural(nWait,'проекта','проектов','проектов') : 'всё пришло'))+'</td><td></td><td></td></tr></tfoot></table></div>'
       : '<div class="fn2-empty">Открытых проектов нет.</div>')+'</section>';
   /* ── последние поступления · как вносить ── */
@@ -58439,7 +58693,7 @@ function fnvPL(X, P){
   const teamV = !T ? '…' : T.err ? '?' : ap(t.est)+_finNum(t.team);
   const teamS = !T ? 'загружаем часы таймера' : T.err ? 'часы таймера не загрузились' : (t.sec ? hh(t.sec)+' · ' : '')+'зарплата за '+escH(P.label)+(t.est ? ' — оценка, выплата в '+escH(nxLbl) : nxNot ? ' выплачивается в '+escH(nxLbl) : ', выплаченная в '+escH(nxLbl));
   const plsum = '<section class="fnv-plsum fnv-card"><div class="fnv-formula">'
-    +kc('', 'Выручка проектов', _finNum(t.got), 'с авансами, минус возвраты')+op('−')
+    +kc('', 'Выручка проектов', _finSig(t.got), 'с авансами, минус возвраты')+op('−')
     +kc('out', 'Прямые затраты', _finNum(t.spent), 'расходы, записанные на проект')+op('−')
     +kc('team', 'Команда', teamV, teamS)+op('=')
     +kc('res', 'Прибыль проектов', !T ? '…' : ap(t.est)+_finSig(t.profit), (!T ? 'маржа — после загрузки часов' : tm==null ? 'выручки нет' : 'маржа '+fnvPct(tm))+' · общие расходы — на дашборде')+'</div></section>';
@@ -58453,7 +58707,7 @@ function fnvPL(X, P){
     return '<tr class="clk" data-n="'+escH(nm)+'"'+(qv && nm.indexOf(qv)<0 ? ' hidden' : '')+' onclick="if(!event.target.closest(\'button\'))'+go+'">'
       +'<th scope="row"><div class="fnv-who">'+fnvAv('p', r.id, r.name, FNV_AV[idx[r.id]%FNV_AV.length])
       +fnvC2('<button class="fn2-rb fnv-pn" onclick="'+go+'" title="Разбор проекта">'+escH(r.name)+'</button>', fnvS(escH(sub)))+'</div></th>'
-      +'<td class="r">'+fnvC2('<span class="fnv-n">'+(r.got ? _finNum(r.got) : '—')+'</span>', r.mrr ? fnvS('из '+fnvMln(r.mrr)) : '', true)+'</td>'
+      +'<td class="r">'+fnvC2('<span class="fnv-n">'+(r.got ? _finSig(r.got) : '—')+'</span>', r.mrr ? fnvS('из '+fnvMln(r.mrr)) : '', true)+'</td>'
       +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">прямые </span><span class="fnv-n">'+_finNum(r.spent)+'</span></span><span><span class="fnv-s0">команда </span>'+team+'</span></div>',
         fnvBar(!T ? [[sp,'neg']] : [[pp,'acc'],[sp,'neg'],[tq,'vio']]))+'</td>'   // пока часов нет — без доли прибыли
       +'<td>'+fnvC2('<span class="fnv-n fnv-pv '+(r.profit<0 ? 'neg' : '')+'">'+(!T ? '…' : ap(r.teamEst)+_fn2Pm(r.profit))+'</span>',
@@ -58468,7 +58722,7 @@ function fnvPL(X, P){
     +(all.length ? '<div class="fnv-tw"><table class="fnv-t fnv-t5p"><thead><tr><th scope="col">Проект</th><th scope="col" class="r">Выручка</th><th scope="col">Затраты</th><th scope="col">Прибыль и маржа</th><th scope="col"><span class="fn2-sr">Разбор</span></th></tr></thead>'
       +'<tbody>'+rows.map(line).join('')+'<tr class="fnv-none"'+(rows.some(r => !qv || String(r.name||'').toLowerCase().indexOf(qv)>=0) ? ' hidden' : '')+'><td colspan="5"><div class="fn2-dl">Ничего не найдено.</div></td></tr></tbody>'
       +'<tfoot><tr><th scope="row">'+fnvC2('<span class="fnv-pn">Итого</span>', fnvS(all.length+' '+_plural(all.length,'проект','проекта','проектов')))+'</th>'
-        +'<td class="r">'+fnvC2('<span class="fnv-n">'+_finNum(t.got)+'</span>', t.mrr ? fnvS('из '+fnvMln(t.mrr)) : '', true)+'</td>'
+        +'<td class="r">'+fnvC2('<span class="fnv-n">'+_finSig(t.got)+'</span>', t.mrr ? fnvS('из '+fnvMln(t.mrr)) : '', true)+'</td>'
         +'<td>'+fnvC2('<div class="fnv-sp"><span><span class="fnv-s0">прямые </span><span class="fnv-n">'+_finNum(t.spent)+'</span></span><span><span class="fnv-s0">команда </span>'+tteam+'</span></div>', fnvBar(!T ? [[tsp,'neg']] : [[tpp,'acc'],[tsp,'neg'],[ttq,'vio']]))+'</td>'
         +'<td>'+fnvC2('<span class="fnv-n fnv-pv '+(t.profit<0 ? 'neg' : '')+'">'+(!T ? '…' : ap(t.est)+_fn2Pm(t.profit))+'</span>', !T ? '' : fnvBar([[tm==null ? 0 : Math.max(0, Math.min(100, tm)), mcls(tm)]], fnvPct(tm), mcls(tm)))+'</td><td></td></tr></tfoot></table></div>'
       +'<div class="fnv-legend fnv-lg2"><span><i class="fnv-sq acc"></i>прибыль</span><span><i class="fnv-sq neg"></i>прямые затраты</span><span><i class="fnv-sq vio"></i>команда</span></div>'
@@ -58517,6 +58771,7 @@ function fnvOut(X, P){
   const today = finToday(), ed = _fn2Ed(), S = _fnvTSOf('out', P), rows = fn2Cats(X, _FP(), P, today), envOut = fn2Month(X, P, today).envOut;
   window._FINCAT = rows.map(r => r.cat);                                  // finCatOpen берёт статью по номеру, не текстом в onclick
   const items = fn2Plans(_FP(), X.ops, P, today).filter(i => i.flow==='out');
+  const same = (a, b) => _fn2Cat0(_fn2Cat(a))===_fn2Cat0(b), ints = fn2MonthOps(X.ops, P, today).filter(o => _finLoanInt(o)>0), intSum = ints.reduce((s,o) => s+_finLoanInt(o), 0);
   const catOf = i => _fn2Cat(i.plan && i.plan.category), paidOf = i => Math.max(0, Math.round(Number(i.amount)||0) - i.left);
   const ops = fn2MonthOps(X.ops, P, today).filter(o => o.kind==='expense' && !finIsDistOut(o) && Math.round(Number(o.amount)||0) - finEnvPaid(o) > 0);
   const due = (P.isNow ? items.filter(i => i.left>0 && i.date<=today) : items.filter(i => i.left>0)).sort((a,b) => String(a.date).localeCompare(String(b.date)));
@@ -58537,11 +58792,12 @@ function fnvOut(X, P){
   const segs = paid.slice(0,5).map((x,i) => [x[0], i%2 ? 'neg2' : 'neg', escH(x[1]), escH(x[2])]);
   if(paid.length>5) segs.push([paid.slice(5).reduce((s,x) => s+x[0], 0), 'neg2', 'ещё '+(paid.length-5), '']);
   if(off>0) segs.push([off, 'neg3', 'вне плана', 'траты без регулярного платежа']);
+  if(intSum>0) segs.push([intSum, 'warn', 'проценты по займам', 'проценты в платежах по займу']);
   if(uSum>0) segs.push([uSum, 'unpaid', 'ещё не оплачено']);
   const D = Math.max(1, t.plan, t.fact + uSum);
   const osum = '<section class="fnv-osum fnv-card"><div class="fnv-k4">'
     +kc('', 'План на '+escH(P.label), _finNum(t.plan), nPlan ? nPlan+' '+_plural(nPlan,'статья','статьи','статей')+' · всё из регулярных платежей' : 'плана нет')
-    +kc('out', 'Потрачено', _finNum(t.fact), (pp==null ? '' : pp+'% плана · ')+ops.length+' '+_plural(ops.length,'оплата','оплаты','оплат'))
+    +kc('out', 'Потрачено', _finNum(t.fact), (pp==null ? '' : pp+'% плана · ')+(ops.length+ints.length)+' '+_plural(ops.length+ints.length,'оплата','оплаты','оплат'))
     +kc('', P.isNow ? 'Осталось оплатить' : 'Не оплачено за месяц', _finNum(uSum), uSum>0 ? (P.isNow ? unpaid.length+' '+_plural(unpaid.length,'платёж','платежа','платежей')+' до конца месяца' : 'без оплаты: '+unpaid.length+' '+_plural(unpaid.length,'платёж','платежа','платежей')) : (items.length ? 'всё по плану оплачено' : 'плана нет'))
     +kc('warn', P.isNow ? 'Сегодня к оплате' : 'Не оплачено', _finNum(dSum),
       due.length ? escH(finPlanName(due[0]))+' · '+escH(_finDay(due[0].date))+(due.length>1 ? ' · ещё '+(due.length-1) : '') : (P.isNow ? 'на сегодня платежей нет' : 'всё оплачено'))
@@ -58553,11 +58809,11 @@ function fnvOut(X, P){
   const show = r => S.f==='all' || (S.f==='proj' ? kind(r)!=='ag' : kind(r)!=='proj');
   const line = (r, n) => {
     const k = kind(r), cp = {};
-    ops.forEach(o => { if(_fn2Cat(o.category)===r.cat && String(o.counterparty||'').trim()) cp[String(o.counterparty).trim()] = 1; });
-    items.forEach(i => { const c = String((i.plan && i.plan.counterparty)||'').trim(); if(catOf(i)===r.cat && c) cp[c] = 1; });
+    (r.cat===FIN_CAT_INT ? ints : ops).forEach(o => { if((r.cat===FIN_CAT_INT || same(o.category, r.cat)) && String(o.counterparty||'').trim()) cp[String(o.counterparty).trim()] = 1; });
+    items.forEach(i => { const c = String((i.plan && i.plan.counterparty)||'').trim(); if(same(catOf(i), r.cat) && c) cp[c] = 1; });
     const cps = Object.keys(cp), sub = cps.slice(0,3).join(', ')+(cps.length>3 ? '…' : '');
-    const last = ops.filter(o => _fn2Cat(o.category)===r.cat).map(_fn2D).sort().pop();
-    const its = unpaid.filter(i => catOf(i)===r.cat).sort((a,b) => String(a.date).localeCompare(String(b.date))), it = its[0];
+    const last = ops.filter(o => same(o.category, r.cat)).map(_fn2D).sort().pop();
+    const its = unpaid.filter(i => same(catOf(i), r.cat)).sort((a,b) => String(a.date).localeCompare(String(b.date))), it = its[0];
     const tag = k==='proj' ? fnvTag('на проекты', 'accb') : k==='both' ? fnvTag('на проекты и общий', 'accb') : fnvTag('общий', 'grey');
     /* «Осталось» — что по плану статьи ещё не оплачено (то же, что плитка и список платежей); перерасход — подписью */
     const p = pct(r.fact, r.plan), dueC = its.reduce((s,i) => s+i.left, 0), over = r.plan ? r.fact - r.plan : 0;
@@ -58566,7 +58822,7 @@ function fnvOut(X, P){
     const left = dueC>0 ? fnvC2('<span class="fnv-n warn">'+_finNum(dueC)+'</span>', fnvS(escH(when)+(its.length>1 ? ' · '+its.length+' '+_plural(its.length,'платёж','платежа','платежей') : '')), true)
       : !r.plan ? fnvC2('<span class="fnv-s0">—</span>', fnvS('вне плана'), true)
       : fnvC2('<span class="fnv-n">0</span>', over>0 ? '<span class="fnv-s neg">перерасход '+_finNum(over)+'</span>' : fnvS(last ? 'оплачено '+escH(_finDay(last)) : 'оплачено'), true);
-    const pl = (_FP()||[]).filter(x => x && !x.archived_at && x.flow==='out' && _fn2Cat(x.category)===r.cat), monthly = pl.length && pl.every(x => x.every==='month');
+    const pl = (_FP()||[]).filter(x => x && !x.archived_at && x.flow==='out' && same(x.category, r.cat)), monthly = pl.length && pl.every(x => x.every==='month');
     const act = !ed ? '' : it ? payBtn(it, true) : (r.plan && !dueC ? '<span class="fnv-done">✓ Всё оплачено</span>' : '');
     return '<tr data-k="'+k+'"'+(show(r) ? '' : ' hidden')+'><th scope="row"><div class="fnv-who">'+fnvCatIc(r.cat, n)
       +fnvC2('<button class="fn2-rb fnv-pn" onclick="finCatOpen('+n+')" title="Операции статьи в журнале">'+escH(r.cat)+'</button>', fnvS(escH(sub)))+'</div></th>'
@@ -58677,7 +58933,7 @@ function fnvDist(X, P){
     if(envSum>0) segs.push([envSum, 'warn', 'В конверты · <span class="fnv-n">'+_finNum(envSum)+'</span> · '+_fn2Pct1(envSum, D.base)]);
     let left = toOwn;
     if(toOwn>0 && owners.length) owners.forEach((o,i) => {
-      const a = (i===owners.length-1 && Math.abs(pctSum-100)<0.01) ? left : Math.min(left, Math.round(toOwn*(Number(o.share_pct)||0)*k/100)); if(!(a>0)) return; left -= a;
+      const a = (i===owners.length-1 && Math.abs(pctSum-100)<0.05) ? left : Math.min(left, Math.round(toOwn*(Number(o.share_pct)||0)*k/100)); if(!(a>0)) return; left -= a;
       segs.push([a, i%2 ? 'vio2' : 'vio', escH(first(o.name))+' · <span class="fnv-n">'+_finNum(a)+'</span>'+(paidEnv[o.id] ? ' <span class="fnv-s0">(выплачено конвертом '+_finNum(paidEnv[o.id])+')</span>' : '')]); });
     const toWhom = owners.length || hidOwn ? 'к разделу совладельцам' : 'остаётся в работе';
     if(left>0) segs.push([left, owners.length ? 'out' : (hidOwn ? 'vio' : 'out'), (owners.length ? 'не разделено по долям' : toWhom)+' · <span class="fnv-n">'+_finNum(left)+'</span>']);
@@ -58692,12 +58948,12 @@ function fnvDist(X, P){
       +'<div class="fnv-tools">'+(D.closed
         ? fnvTag(FNV_OK+'Распределено '+escH(fnvDayL(D.closed.closed_at)), 'green')+(ed && (!hidden || canOwn) ? btn('', 'finDistUndo()', 'Отменить распределение') : '')
         : (canGo ? (early ? btn('', 'fn2DistOpen()', 'Распределить досрочно') : btn('primary', 'fn2DistOpen()', 'Распределить')) : ''))+'</div></div>'
-    +'<div class="fnv-formula">'+kc('', 'Приход', _finNum(cur.income), 'за '+escH(P.label))+op('−')+kc('out', 'Расход', _finNum(cur.expense), 'все статьи месяца')+op('=')
-      +kc('res', cur.profit<0 ? 'Убыток' : 'Чистая прибыль', _finSig(cur.profit), cur.profit<0 ? 'делить нечего — расход больше прихода' : 'делится на конверты и совладельцев', cur.profit<0 ? 'neg' : 'acc')+'</div>'
-    +(cur.advance>0 ? '<div class="fnv-note">Аванс '+_finNum(cur.advance)+' не делим — к распределению '+_finNum(cur.distBase)+'.</div>' : '')
+    +'<div class="fnv-formula">'+kc('', 'Приход', _finSig(cur.income), 'за '+escH(P.label))+op('−')+kc('out', 'Расход', _finNum(cur.expense), 'все статьи месяца')+op('=')
+      +kc('res', cur.profit<0 ? 'Убыток' : 'Чистая прибыль', _finSig(cur.profit), cur.profit<0 ? (cur.distBase>0 ? 'расход больше прихода, делится часть авансов' : 'делить нечего — расход больше прихода') : 'делится на конверты и совладельцев', cur.profit<0 ? 'neg' : 'acc')+'</div>'
+    +fnvAdvSteps(cur)+fnvAdvAsk(cur)
     +(split ? '<div class="fnv-dsplit-w">'+split+'</div>' : '')
     +(D.mode==='v1' ? '<div class="fnv-note">Месяц распределён по прежней схеме — что ушло, видно в журнале.</div>' : '')
-    +(changed ? '<div class="fnv-warn">После распределения прибыль месяца изменилась: распределяли '+_finNum(D.base)+', к распределению сейчас '+_finNum(cur.distBase)+'. '
+    +(changed ? '<div class="fnv-warn">После распределения прибыль месяца изменилась: распределяли '+_finNum(D.base)+', к распределению сейчас '+_finNum(cur.distBase)+'. '+(fn2DistWhy(D.closed, cur) ? 'Причина: '+fn2DistWhy(D.closed, cur)+'. ' : '')
       +(cur.distBase>0 ? 'Пересчитайте — прежнее распределение отменится, и откроется новое с нынешними суммами.'
         : 'Делить больше нечего — отмените распределение: переводы в конверты вернутся на счета.')
       +(canUndo ? ' '+btn('', cur.distBase>0 ? 'fn2DistRedo()' : 'finDistUndo()', cur.distBase>0 ? 'Пересчитать' : 'Отменить распределение') : ' Это может сделать владелец или директор.')+'</div>' : '')
@@ -58829,7 +59085,11 @@ function _fnvLogOps(noVoidFilter){
   const X = _FX(); let ops = (X.ops||[]).slice();
   if(FIN_LOG.acc) ops = ops.filter(o => o.account_id===FIN_LOG.acc || o.account_to===FIN_LOG.acc);
   if(FIN_LOG.grp) ops = ops.filter(o => FIN_KINDS[o.kind] && FIN_KINDS[o.kind].grp===FIN_LOG.grp);
-  if(FIN_LOG.q){ const q = FIN_LOG.q.toLowerCase();
+  /* «Без категории» и «Проценты по займам» — статьи отчёта, а не текст операции: отбираем по сути */
+  const ql = String(FIN_LOG.q||'').trim().toLowerCase();
+  if(ql==='без категории') ops = ops.filter(o => o.kind==='expense' && !String(o.category||'').trim());
+  else if(ql===FIN_CAT_INT.toLowerCase()) ops = ops.filter(o => _finLoanInt(o)>0 || (o.kind==='expense' && _fn2Cat0(o.category)===ql));   // и своя статья с тем же именем
+  else if(FIN_LOG.q){ const q = FIN_LOG.q.toLowerCase();
     ops = ops.filter(o => ((o.note||'')+' '+(o.category||'')+' '+(o.counterparty||'')+' '+((FIN_KINDS[o.kind]||{}).l||'')).toLowerCase().indexOf(q)>=0); }
   if(!noVoidFilter && FIN_LOG.v===false) ops = ops.filter(o => !o.voided_at);
   return ops.sort((a,b) => String(b.op_date||'').localeCompare(String(a.op_date||'')) || String(b.created_at||'').localeCompare(String(a.created_at||'')));
@@ -58874,7 +59134,7 @@ function _fnvLogBody(){
     const K = FIN_KINDS[o.kind]||{ money:0, l:o.kind, grp:'' }, g = K.grp, a = amt(o), v = !!o.voided_at;
     const ic = g==='in' ? ['pos', FNV_IC_IN] : g==='out' ? ['neg', FNV_IC_OUT] : g==='mv' ? ['vio', FNV_IC_MV] : ['mut', FNV_IC_FIX];
     const title = o.kind==='transfer' ? nameOf(o.account_id)+' → '+nameOf(o.account_to) : K.l+(o.kind==='expense' && o.category ? ' · '+o.category : '');
-    const sub = [o.kind==='expense' || o.kind==='transfer' ? '' : (o.category||''), o.counterparty||'', (o.project_id && projs[String(o.project_id)])||'', o.note||''].filter(Boolean).join(' · ');
+    const sub = [o.kind==='expense' || o.kind==='transfer' ? '' : (o.category||''), o.counterparty||'', (o.project_id && projs[String(o.project_id)])||'', o.kind==='prepay' ? (finAdvSpan(o) ? 'за '+finAdvSpan(o) : 'месяцы не указаны') : '', o.note||''].filter(Boolean).join(' · ');
     const who = _finWho(o.created_by), sg = o.kind==='transfer' ? '' : (K.money>0 ? '+' : '−');
     const [num, intr] = _fn2At((fn2FxPick(window.FINFX, String(o.op_date||'').slice(0,10))||{}).rate, () => [sg+_finNum(a), o.interest>0 ? _finNum(o.interest) : '']);   // в $ — по курсу дня операции
     return '<div class="fnv-lrow'+(v ? ' void' : '')+'"><span class="fnv-ai '+ic[0]+'">'+ic[1]+'</span>'
@@ -58884,7 +59144,7 @@ function _fnvLogBody(){
       +'<div class="fnv-c2"><span class="fnv-lr-ac">'+escH(o.kind==='transfer' ? 'Перевод' : nameOf(o.account_id))+'</span>'
       +'<span class="fnv-s fnv-lr-w">'+(who ? 'записал'+(who==='вами' ? 'и вы' : ' '+escH(who)) : '')+'</span></div>'
       +'<span class="fnv-n fnv-lr-a '+(g==='mv' ? '' : K.money>0 ? 'pos' : 'neg')+'">'+(v ? '<s>'+num+'</s>' : num)+'</span>'
-      +'<div class="fnv-lr-x">'+(v ? '<span class="fnv-s">отменена</span>' : ed ? '<button class="fnv-btn" onclick="finOpVoid(\''+_ddJ(o.id)+'\')">Отменить</button>' : '')+'</div></div>';
+      +'<div class="fnv-lr-x">'+(v ? '<span class="fnv-s">отменена</span>' : ed ? (o.kind==='prepay' && !finAdvSpan(o) ? '<button class="fnv-btn" onclick="finAdvOpen(\''+_ddJ(o.id)+'\')">Указать месяцы</button>' : '')+'<button class="fnv-btn" onclick="finOpVoid(\''+_ddJ(o.id)+'\')">Отменить</button>' : '')+'</div></div>';
   };
   const shown = ops.slice(0, 300), days = []; shown.forEach(o => { const d = String(o.op_date||'').slice(0,10); if(!days.length || days[days.length-1].d!==d) days.push({ d, ops:[] }); days[days.length-1].ops.push(o); });
   const list = days.map(D => { const l = D.ops.filter(o => !o.voided_at), s = gg => l.filter(o => grp(o)===gg).reduce((t,o) => t+amt(o), 0), i = s('in'), u = s('out'), m = s('mv');
@@ -58932,7 +59192,7 @@ function _fnvAccOpen(){
     return '<div class="fnv-arow"><span class="fnv-ai '+ac+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ic+'</svg></span>'
       +'<div class="fnv-c2"><div class="fnv-ar-t"><span class="fnv-ar-n">'+escH(a.name||'—')+'</span>'+(f ? fnvTag(escH(own(FIN_FUND_L, f) ? FIN_FUND_L[f] : 'резерв').toLowerCase(), f==='charity' ? 'yellow' : 'grey') : '')
         +(a.archived_at ? fnvTag('закрыт', 'grey') : '')+'</div>'
-        +fnvS('начальный остаток <span class="fnv-n">'+_finNum(a.opening_balance||0)+'</span>'+(a.opening_date ? ' · с '+escH(_finDay(a.opening_date)) : ''))+'</div>'
+        +fnvS('начальный остаток <span class="fnv-n">'+_finSig(a.opening_balance||0)+'</span>'+(a.opening_date ? ' · с '+escH(_finDay(a.opening_date)) : ''))+'</div>'
       +'<div class="fnv-c2 fnv-ar-k"><span>'+escH(FIN_ACC_KIND[a.kind]||'—')+'</span> '+fnvS(a.archived_at ? 'закрыт' : f==='active' ? 'в обороте · на развитие' : f ? 'не в обороте' : 'в обороте')+'</div>'
       +'<span class="fnv-n fnv-ar-b'+(b<0 ? ' neg' : b===0 ? ' zero' : '')+'">'+_finSig(b)+'</span>'
       +'<div class="fnv-ar-x">'+(ed ? '<button class="fnv-btn" onclick="finRecOpen(\''+_ddJ(a.id)+'\')" title="Сверить с тем, что реально лежит на счёте">Сверить</button>'
@@ -59024,14 +59284,14 @@ function fnvOpKey(e){
   if(window._finDupOk){ toast('Похоже на повтор — если это другая операция, нажмите «Записать»'); return; }
   finOpSave(); }
 function _fnvOpWhat(k, mg){
-  const W = { income:'выручка '+mg, prepay:'аванс — ещё не заработан', lend_in:'возврат долга — не доход', loan_in:'заём — не доход',
+  const W = { income:'выручка '+mg, prepay:'аванс: в прибыль войдёт по месяцам', lend_in:'возврат долга — не доход', loan_in:'заём — не доход',
     owner_in:'вклад собственника — не выручка', adjust_in:'излишек — в прибыль '+mg, expense:'расход '+mg, refund_out:'минус выручка '+mg,
     lend_out:'дали в долг — не расход', loan_repay:'платёж по займу', owner_out:'изъятие — прибыль не меняется', adjust_out:'недостача — из прибыли '+mg,
     transfer:'между своими счетами' };
   return W[k]||''; }
 function fnvOpPnl(k, a, d, ac, it){
   const X = _FX(), from = d.slice(0,8)+'01', to = _fn2MonEnd(from), ops = X.ops||[], o = { id:'fnv-trial', kind:k, amount:a, op_date:d, account_id:ac,
-    category:_finV('fnx-o-ct')||null, interest:it, created_at:new Date().toISOString() };
+    category:_finV('fnx-o-ct')||null, project_id:_finV('fnx-o-pj')||null, interest:it, created_at:new Date().toISOString() };
   const p0 = finMath(X.accounts, ops, { from, to }).profit;
   X.ops = ops.concat([o]); try{ return finMath(X.accounts, X.ops, { from, to }).profit - p0; } finally { X.ops = ops; }   // новый массив — кеш конвертов пересчитает
 }
@@ -59041,7 +59301,7 @@ function _fnvOpSum(){
   const m = finM(), accs = _FX().accounts||[], nm = id => { const x = accs.filter(y => y.id===id)[0]; return x ? x.name||'—' : ''; };
   const bal = id => { const x = (m.byId||{})[id]; return x ? Math.round(x.bal||0) : 0; };
   const ln = (l, v) => '<div class="fnv-ow-l"><span>'+l+'</span><span class="fnv-n">'+v+'</span></div>';
-  const mv = (id, dlt) => id ? ln(escH(nm(id)), '<span class="fnv-ow-was">'+_finNum(bal(id))+' →</span> '+_finSig(bal(id)+dlt)) : '';
+  const mv = (id, dlt) => id ? ln(escH(nm(id)), '<span class="fnv-ow-was">'+_finSig(bal(id))+' →</span> '+_finSig(bal(id)+dlt)) : '';
   const g = K.grp, ic = g==='in' ? ['pos', FNV_IC_IN] : g==='out' ? ['neg', FNV_IC_OUT] : g==='mv' ? ['vio', FNV_IC_MV] : ['mut', FNV_IC_FIX];
   const ac = _finV('fnx-o-ac'), it = k==='loan_repay' ? fnvOpAmt('fnx-o-it') : 0;
   const nr = usd && !rate, dash = '<span class="fnv-s">—</span>';   // в $ без курса суммы в сумах неизвестны
@@ -59050,19 +59310,100 @@ function _fnvOpSum(){
   if(usd) L += rate ? ln(fnvUsdS(raw), _finNum(a)+' сум по курсу '+_fn2Rate(rate)+' на '+escH(_finDay(fx.day))) : ln(fnvUsdS(raw), '<span class="warn">нет курса ЦБ</span>');
   /* прибыль месяца — разница finMath с этой записью и без неё: трата из конверта, проценты займа — как в отчёте */
   const pnl = !!(K.rev || K.exp || K.oth || k==='loan_repay'), dP = pnl ? fnvOpPnl(k, a, d, ac, it) : 0;
-  L += ln('Прибыль '+PPD_MONF[mi], nr ? dash : pnl && (dP || !a) ? fnvSg(dP) : '<span class="fnv-s">не меняется</span>');
+  if(k==='prepay'){   // в прибыль — частями: сколько в месяце прихода и сколько отложено
+    const M = finAdvMath([_finAdvTrial()]).parts, now = M.filter(p => p.d<=d).reduce((s,p) => s+p.a, 0);
+    L += M.length ? ln('В прибыль '+PPD_MONF[mi], nr ? dash : fnvSg(now))+ln('На следующие месяцы', nr ? dash : _finNum(a-now)) : ln('В прибыль', '<span class="fnv-s">укажите месяцы</span>');
+  } else L += ln('Прибыль '+PPD_MONF[mi], nr ? dash : pnl && (dP || !a) ? fnvSg(dP) : '<span class="fnv-s">не меняется</span>');
+  /* возврат аванса: что взято из отложенного, прибыль этого месяца не трогает */
+  if(k==='refund_out' && !nr && a>0){ const o = _finAdvTrial(), cut = finAdvMath((_FX().ops||[]).concat([o])).back.get(o)||0; if(cut>0) L += ln('Из отложенного аванса', '−'+_finNum(cut)); }
   const pj = _finV('fnx-o-pj'), pIn = { income:1, prepay:1 }, pOut = { expense:1, refund_out:1 };
   const pn = pj ? (((typeof PROJECTS!=='undefined' ? PROJECTS : [])||[]).filter(p => String(p.id)===pj)[0]||{}).name||'' : '';
   /* строка проекта — у тех видов, где есть поле «Проект» */
   if(pIn[k] || pOut[k]) L += pj ? ln('P&L проекта · '+escH(pn), nr ? dash : fnvSg(pIn[k] ? a : -a)) : ln('P&L проекта', '<span class="fnv-s">не меняется</span>');
   return '<div class="fnv-lbl">Что запишется</div><div class="fnv-ow-h"><span class="fnv-ai '+ic[0]+'">'+ic[1]+'</span><div><div class="fnv-ow-t">'+escH(K.l)+'</div><div class="fnv-ow-s fnv-s">'+escH(_fnvOpWhat(k, PPD_MONF[mi]))+'</div></div></div>'+L;
 }
+/* Аванс или возврат из формы — пробной операцией */
+function _finAdvTrial(){
+  return { id:'fnv-trial', kind:FIN_OP.kind, amount:fnvOpAmt(), op_date:_finV('fnx-o-dt')||finToday(), account_id:_finV('fnx-o-ac'), project_id:_finV('fnx-o-pj')||null,
+    period_from:_finV('fnx-o-pf')||null, period_to:_finV('fnx-o-pt')||null };
+}
+const FIN_ADV_MAX = 60;   // пять лет: дальше — почти наверняка опечатка в годе
+/* Под полями периода: «3 000 000 сум в месяц, 3 месяца» */
+function finAdvHint(a, from, to){
+  if(!from || !to) return 'Укажите, за какие месяцы аванс: он войдёт в прибыль равными частями';
+  const n = finAdvMonths(from, to).length; if(!n) return '<span class="warn">Последний месяц аванса раньше первого</span>';
+  if(n>FIN_ADV_MAX) return '<span class="warn">Аванс не больше чем на '+FIN_ADV_MAX+' месяцев: проверьте даты</span>';
+  const w = n+' '+_plural(n,'месяц','месяца','месяцев');
+  return a>0 ? '<b class="fnv-n">'+_finNum(Math.floor(a/n))+'</b> сум в месяц, '+w : w;
+}
+/* За какие месяцы аванс: «окт – дек», через год или не этот год — «дек 2026 – фев 2027» */
+function finAdvSpan(o){
+  const M = finAdvMonths(o.period_from, o.period_to); if(!M.length) return '';
+  const a = M[0], b = M[M.length-1], y = finToday().slice(0,4), full = a.slice(0,4)!==b.slice(0,4) || b.slice(0,4)!==y;
+  const s = m => FIN_MON_SHORT[Number(m.slice(5,7))-1]+(full ? ' '+m.slice(0,4) : '');
+  return a===b ? s(a) : s(a)+' – '+s(b);
+}
+/* Аванс записан без месяцев: спросить их здесь же, а не заставлять отменять и вводить заново */
+function finAdvOpen(id){
+  if(!_fn2Ed()){ toast('Записывать операции может тот, кто правит финансы'); return; }
+  const o = (_FX().ops||[]).filter(x => x && x.id===id && x.kind==='prepay' && !x.voided_at)[0]; if(!o){ toast('Аванс не найден'); return; }
+  const pn = o.project_id!=null ? (((typeof PROJECTS!=='undefined' ? PROJECTS : [])||[]).filter(p => p && String(p.id)===String(o.project_id))[0]||{}).name||'' : '', from = _fn2Mon(String(o.op_date||'').slice(0,10));
+  _finShow('<div class="modal fnx-modal"><div class="modal-h"><h3>За какие месяцы аванс</h3>'
+    +'<p>'+_finNum(o.amount)+' сум, '+escH(_finDay(o.op_date))+(pn ? ' · <span data-own>'+escH(pn)+'</span>' : '')+'</p></div>'
+    +'<div class="modal-b"><div class="fnx-f"><div><label class="fnx-fl">Период с</label>'+dateField('fnx-av-f', from, null, 'finAdvLive()')+'</div>'
+    +'<div><label class="fnx-fl">по</label>'+dateField('fnx-av-t', '', null, 'finAdvLive()')+'</div>'
+    +'<div class="wide fnv-adv" id="fnx-av-h">'+finAdvHint(0, from, '')+'</div><div class="wide fnx-warn" id="fnx-av-w" style="display:none"></div></div></div>'
+    +'<div class="modal-f"><button class="btn-ghost" onclick="finClose()">Отмена</button><button class="btn-primary" onclick="finAdvSave()">Сохранить</button></div></div>');
+  window._FINADV = { id:o.id, a:Math.round(Number(o.amount)||0) };
+}
+function finAdvLive(){
+  const h = document.getElementById('fnx-av-h'), w = document.getElementById('fnx-av-w'), A = window._FINADV; if(!h || !w || !A) return;
+  const f = _finV('fnx-av-f'), t = _finV('fnx-av-t'), ops = _FX().ops||[], was = ops.filter(x => x && x.id===A.id)[0], n = finAdvMonths(f, t).length;
+  h.innerHTML = finAdvHint(A.a, f, t); w.style.display = 'none'; if(!was || !n || n>FIN_ADV_MAX) return;
+  /* часть уже вернули: возврат гасит последние месяцы, поэтому доли неравные — показываем, что осталось, по месяцам */
+  const o = Object.assign({}, was, { period_from:f, period_to:t }), P = finAdvMath(ops.filter(x => x!==was).concat([o])).parts.filter(p => p.o===o && p.a>0), left = P.reduce((s,p) => s+p.a, 0);
+  if(left<A.a){ const L = P.slice(0,6).map(p => FIN_MON_SHORT[Number(p.m.slice(5,7))-1]+' <b class="fnv-n">'+_finNum(p.a)+'</b>').join(', ')+(P.length>6 ? '…' : '');
+    h.innerHTML = 'После возврата осталось <b class="fnv-n">'+_finNum(left)+'</b> сум'+(L ? ': '+L : ''); }
+  const x = _finAdvWarn(o, 'save'); if(x){ w.textContent = x; w.style.display = ''; } }
+function finAdvSave(){
+  const A = window._FINADV, f = _finV('fnx-av-f'), t = _finV('fnx-av-t'), n = finAdvMonths(f, t).length; if(!A || A.busy) return;
+  if(!n){ toast(f && t ? 'Последний месяц аванса раньше первого' : 'Укажите, за какие месяцы аванс'); return; }
+  if(n>FIN_ADV_MAX){ toast('Аванс не больше чем на '+FIN_ADV_MAX+' месяцев: проверьте даты'); return; }
+  if(!window.tFinSetAdv){ toast('Нет соединения с базой'); return; }
+  A.busy = true;
+  Promise.resolve(window.tFinSetAdv(A.id, f, t)).then(() => { toast('Сохранено'); finClose(); return _finReload(); })
+    .catch(e => toast('Не сохранилось: '+((e&&e.message)||e))).then(() => { A.busy = false; });
+}
+/* «из авансов +3 млн, отложено на следующие месяцы 6 млн» — почему «к распределению» не равно чистой прибыли */
+function fnvAdvLine(cur){
+  return [cur.advIn>0 ? 'из авансов <b class="fnv-n">+'+fnvMln(cur.advIn)+'</b>' : '', cur.advLater>0 ? 'отложено на следующие месяцы <b class="fnv-n">'+fnvMln(cur.advLater)+'</b>' : ''].filter(Boolean).join(', ');
+}
+/* Авансы без месяцев: сколько ждёт и куда нажать */
+function fnvAdvAsk(cur){
+  const L = cur.advNone||[]; if(!L.length) return '';
+  return '<div class="fnv-note fnv-adv">Аванс <b class="fnv-n">'+_finNum(L.reduce((s,x) => s+x.left, 0))+'</b> пока не делится. '
+    +(_fn2Ed() ? '<button class="fn2-a fnv-link" onclick="finAdvOpen(\''+_ddJ(L[0].o.id)+'\')">Укажите месяцы, и аванс войдёт в прибыль</button>' : 'Укажите месяцы, и аванс войдёт в прибыль')+'</div>';
+}
+/* От чистой прибыли к «К распределению» — строками, чтобы сходилось на глаз */
+function fnvAdvSteps(cur){
+  if(!(cur.advance>0 || cur.advIn>0 || cur.advBack>0 || cur.advLater>0)) return '';
+  const row = (l, v, cls) => '<div'+(cls ? ' class="'+cls+'"' : '')+'><span>'+l+'</span><b class="fnv-n">'+v+'</b></div>';
+  return '<div class="fnv-advs">'+row('Чистая прибыль', _finSig(cur.profit))
+    +(cur.advance>0 ? row('Аванс, который пришёл в этом месяце', '−'+_finNum(cur.advance)) : '')
+    +(cur.advIn>0 ? row('Из авансов за этот месяц', '+'+_finNum(cur.advIn)) : '')
+    +(cur.advBack>0 ? row('Возврат из отложенного аванса', '+'+_finNum(cur.advBack)) : '')
+    +row('К распределению', _finNum(cur.distBase), 'sum')
+    +(cur.advLater>0 ? row('Отложено на следующие месяцы', _finNum(cur.advLater), 'later') : '')+'</div>';
+}
+
 /* «Что запишется» и подсказки под полями — пересчёт на каждое изменение формы */
 function fnvOpLive(){
   const s = document.getElementById('fnv-o-sum'); if(!s) return; s.innerHTML = _fnvOpSum();
   const m = finM(), bal = id => { const x = (m.byId||{})[id]; return x ? Math.round(x.bal||0) : 0; };
-  [['fnx-o-ac','fnv-o-acb'],['fnx-o-a2','fnv-o-a2b']].forEach(p => { const e = document.getElementById(p[1]); if(e) e.textContent = _finV(p[0]) ? 'на счёте '+_finNum(bal(_finV(p[0]))) : ''; });
+  [['fnx-o-ac','fnv-o-acb'],['fnx-o-a2','fnv-o-a2b']].forEach(p => { const e = document.getElementById(p[1]); if(e) e.textContent = _finV(p[0]) ? 'на счёте '+_finSig(bal(_finV(p[0]))) : ''; });
   const h = document.getElementById('fnv-o-pjh'); if(h) h.textContent = _finV('fnx-o-pj') ? '' : 'без проекта — не попадёт в P&L';
+  if(_FIN_ADV_KIND[FIN_OP.kind]) _finOpWarnDraw();
+  const av = document.getElementById('fnv-o-adv'); if(av) av.innerHTML = finAdvHint(fnvOpAmt(), _finV('fnx-o-pf'), _finV('fnx-o-pt'));
   const iu = document.getElementById('fnv-o-itu'); if(iu) iu.textContent = _fnvOpCur==='usd' ? ', $' : '';
   window._finDupOk = false;   // форму поправили — предупреждение о повторе снова в силе
   const w = document.getElementById('fnv-o-fxw'); if(w) w.style.display = (_fnvOpCur==='usd' && !fnvOpRate(_finV('fnx-o-dt'))) ? '' : 'none';
@@ -59099,8 +59440,9 @@ function fnvOpBody(){
       : '<input class="fnx-in" id="fnx-o-cp" placeholder="Нур-Ислам">'); }
   if(k==='expense') f += fl('Кому', finWhoField('fnx-o-cp', '', '', 'Сотрудник, подрядчик, поставщик'));
   if(['loan_in','loan_repay','lend_out','lend_in'].indexOf(k)>=0) f += fl(k==='loan_in'||k==='loan_repay' ? 'Кому должны' : 'Кто должен', '<input class="fnx-in" id="fnx-o-cp" placeholder="Имя или организация">');
-  if(k==='loan_repay') f += fl('Из них проценты<span id="fnv-o-itu">'+(usd ? ', $' : '')+'</span>', '<input class="fnx-in fnv-n" id="fnx-o-it" inputmode="'+(usd ? 'decimal' : 'numeric')+'" placeholder="0" oninput="finAmtFmt(this);fnvOpLive()">');
-  if(k==='prepay'){ f += fl('Период с', dateField('fnx-o-pf', '')); f += fl('по', dateField('fnx-o-pt', '')); }
+  if(k==='loan_repay') f += fl('Из них проценты<span id="fnv-o-itu">'+(usd ? ', $' : '')+'</span>', '<input class="fnx-in fnv-n" id="fnx-o-it" inputmode="'+(usd ? 'decimal' : 'numeric')+'" placeholder="0" oninput="finAmtFmt(this);finOpMonthWarn()">');
+  if(k==='prepay'){ f += fl('Период с', dateField('fnx-o-pf', _fn2Mon(finToday()), null, 'finOpMonthWarn()')); f += fl('по', dateField('fnx-o-pt', '', null, 'finOpMonthWarn()'));
+    f += '<div class="fnv-of wide fnv-adv" id="fnv-o-adv">'+finAdvHint(0, _fn2Mon(finToday()), '')+'</div>'; }
   /* Форма открыта по плану: что закроет запись — или что этот вид план не закрывает */
   const pl = FIN_OP.plan, plan = pl ? '<div class="fnx-warn fnx-plan-n">'+escH(_finPlanLinkOk(pl, k)
     ? ((pl.part ? 'Остаток плана «' : 'Закрывает план «')+(pl.title||'')+'» за '+(pl.period||'')
@@ -59146,7 +59488,8 @@ function fnvPlanList(){
       +'<span class="fnv-n fnx-r-a '+(out ? 'neg' : 'pos')+'">'+(out ? '−' : '+')+_finNum(p.amount)+'</span>'
       +'<div class="fnv-pr-x">'+(ed ? '<button class="fnv-btn" onclick="finPlanEdit(\''+_ddJ(p.id)+'\')">Изменить</button>' : '')+'</div></div>'; };
   const ord = (a,b) => (Number(day(a))||0)-(Number(day(b))||0) || String(finPlanName({ plan:a, title:a.title })).localeCompare(String(finPlanName({ plan:b, title:b.title })));
-  const mon = flow => live.filter(p => p.flow===flow && p.every==='month' && !ended(p)).reduce((s,p) => s+Math.round(Number(p.amount)||0), 0);
+  const monEnd = _finMonthOff(0).to;   // строка с новой суммой, которая начнётся со следующего месяца, ещё не в счёт
+  const mon = flow => live.filter(p => p.flow===flow && p.every==='month' && !ended(p) && !(p.starts_on && String(p.starts_on).slice(0,10)>monEnd)).reduce((s,p) => s+Math.round(Number(p.amount)||0), 0);
   const grp = (flow, l) => { const r = live.filter(p => p.flow===flow).sort(ord); if(!r.length) return '';
     const s = mon(flow), nm = r.filter(p => p.every!=='month').length;
     return '<div class="fnv-pg"><span class="fnv-pg-t">'+l+' · '+r.length+'</span><span class="fnv-pg-s fnv-s"><span class="fnv-n">'+(flow==='out' ? '−' : '+')+_finNum(s)+'</span> в месяц'
@@ -59210,9 +59553,9 @@ function _fnvNextRow(i){
     +'<div class="fnv-nr-w">'+when+'</div>'
     +'<span class="fnv-n fnv-nr-c">'+(r.cur ? _finNum(r.cur) : '—')+'</span>'
     +'<div class="fnv-nr-f"><label class="fnv-nr-in">'+FNV_IC_PEN+'<input class="fnv-n amt" id="fnx-nx-a'+i+'" inputmode="numeric" value="'+(off ? '' : _finNum(a))+'"'
-      +(off || !ed ? ' disabled' : '')+' placeholder="убрано" aria-label="'+escH(r.title)+' — сумма в '+escH(FIN_MON_IN[Number(N.P.from.slice(5,7))-1])+'" oninput="finAmtFmt(this);fnvNextLive('+i+')"></label></div>'
+      +(off || !ed || r.lock ? ' disabled' : '')+' placeholder="убрано" aria-label="'+escH(r.title)+' — сумма в '+escH(FIN_MON_IN[Number(N.P.from.slice(5,7))-1])+'" oninput="finAmtFmt(this);fnvNextLive('+i+')"></label></div>'
     +'<span class="fnv-n fnv-nr-d '+(d ? (good ? 'pos' : 'neg') : 'zero')+'">'+(d ? fnvSg(d) : '—')+'</span>'
-    +'<div class="fnv-nr-xw">'+(ed ? '<button type="button" class="fnv-nr-x" title="'+(off ? 'Вернуть' : 'Убрать')+'" aria-label="'+(off ? 'Вернуть правило' : 'Убрать правило')+'" onclick="finNextMode('+i+',\''+(off ? 'same' : 'drop')+'\')">'+(off ? FNV_IC_BACK : FNV_IC_DEL)+'</button>' : '')+'</div></div>';
+    +'<div class="fnv-nr-xw">'+(ed && !r.lock ? '<button type="button" class="fnv-nr-x" title="'+(off ? 'Вернуть' : 'Убрать')+'" aria-label="'+(off ? 'Вернуть правило' : 'Убрать правило')+'" onclick="finNextMode('+i+',\''+(off ? 'same' : 'drop')+'\')">'+(off ? FNV_IC_BACK : FNV_IC_DEL)+'</button>' : '')+'</div></div>';
 }
 /* лента месяца по дням: расходы над полосой, поступления под ней, выходные приглушены */
 function _fnvNextRib(){
@@ -59244,7 +59587,7 @@ function fnvNextRender(){
     +'<div class="fnv-mth fnv-nth"><span>Правило</span><span>Когда в '+escH(FIN_MON_IN[Number(N.P.from.slice(5,7))-1])+'</span><span class="r">'+cap(cur)+'</span><span class="r">'+cap(nxt)+'</span><span class="r">Разница</span><span></span></div>'
     +grp('in', 'Поступления')+grp('out', 'Расходы')
     +'<div class="fnv-s fnv-note">Сумма '+escH(PPD_MONF[Number(N.P.from.slice(5,7))-1])+' — прямо в поле: не трогаете — повторится как в '+escH(FIN_MON_IN[Number(_finMonthOff(window._FINOFF||0).from.slice(5,7))-1])
-      +'. Новая сумма меняет правило с '+escH(PPD_MONF[Number(N.P.from.slice(5,7))-1])+' и дальше. Убранное правило уходит в архив — прошлые платежи по нему остаются.</div></div>'
+      +'. Новая сумма меняет правило с '+escH(PPD_MONF[Number(N.P.from.slice(5,7))-1])+' и дальше. Убранное правило заканчивается этим месяцем, прошлые платежи по нему остаются.</div></div>'
     +'<div class="modal-f"><span class="fnv-nx-st" id="fnv-nx-st">'+_fnvNextSt()+'</span>'
       +(ed ? '<button class="fnv-btn fnv-link" id="fnv-nx-rs" onclick="finNextAllSame()">Сбросить</button><span class="fnv-mf-r"><button class="fnv-btn fnv-ghost" onclick="finClose()">Отмена</button>'
         +'<button class="fnv-btn primary" onclick="finNextSave()">Сохранить план на '+escH(nxt)+'</button></span>' : '<span class="fnv-mf-r"><button class="fnv-btn" onclick="finClose()">Закрыть</button></span>')+'</div>'
@@ -82486,7 +82829,7 @@ function fkAll(){ return fkCan()&&!(typeof finScoped==='function'&&finScoped());
 const fkRow=()=>({ id:FK_ROW, name:'Агентство целиком', subtitle:'все поступления и расходы', initials:'А', color:'var(--accent)', fin:true });
 /* показатели за дни a…b включительно; null — операций за эти дни нет */
 function fkCalc(id,a,b){ const day=finToday(), P=id===FK_ROW?(typeof PROJECTS!=='undefined'?PROJECTS:[]):[{ id, name:'', status:'active' }], f=finFactMath(P,_finOps(),{ from:a, to:b<day?b:day, today:day }); if(id!==FK_ROW){ const r=f.rows[0]; return r&&r.n?{ fin_got:r.got, fin_spent:r.spent, fin_profit:r.profit, fin_margin:r.factMargin, cover:f.cover }:{}; }
-  /* по агентству — все операции, и без проекта: итоги покрытия той же функции */ const g=f.cover.inTotal, s=f.cover.outTotal; if(!g&&!s) return {}; return { fin_got:g, fin_spent:s, fin_profit:g-s, fin_margin:g>0?Math.round(100*(g-s)/g):null, cover:f.cover }; }
+  /* по агентству — все операции, и без проекта: итоги покрытия той же функции */ const m=finMonthMath(_finOps(),{ from:a, to:b<day?b:day },{ today:day }), g=m.income, s=m.expense; if(!g&&!s) return {}; return { fin_got:g, fin_spent:s, fin_profit:g-s, fin_margin:g>0?Math.round(100*(g-s)/g):null, cover:f.cover }; }
 function fkNow(id){ const d=_utDn(finToday()), k=t=>new Date(t*864e5).toISOString().slice(0,10); return fkCalc(id,k(d-29),k(d)); }
 /* какая доля расходов привязана к проектам: без неё маржа проекта выглядит лучше, чем есть */
 function fkCover(){ const c=fkNow(FK_ROW).cover; return c&&c.outTotal>0?c.outPct:null; }
@@ -86030,7 +86373,7 @@ window.tLoadFin = async () => {
     const opsAll = async () => {
       const ops = []; const N = 1000; let from = 0, capped = false;
       for (let i = 0; i < 50; i++) {
-        const r = await SB.from('fin_ops').select('*').order('op_date', { ascending: true }).range(from, from + N - 1);
+        const r = await SB.from('fin_ops').select('*').order('op_date', { ascending: true }).order('id').range(from, from + N - 1);
         if (r.error) return { error: r.error };
         const d = r.data || []; for (const x of d) ops.push(x);
         if (d.length < N) break;
@@ -86138,9 +86481,9 @@ window.tFinTgSet = async (on) => {
   return { state: r.data || null };
 };
 window.tFinTgState = async () => { const r = await SB.rpc('bot_fin_trust_state'); if (r.error) throw r.error; return r.data || null; };
-window.tFinSavePlan = async (row) => {
-  const r = Object.assign({}, row), id = r.id; delete r.id;
-  if (id) { const q = await SB.from('fin_plans').update(r).eq('id', id); if (q.error) throw q.error; return; }
+window.tFinSavePlan = async (row, add) => {   // add — новая строка со своим id: после потерянного ответа её можно найти и снять
+  const r = Object.assign({}, row), id = r.id; if (!add) delete r.id;
+  if (id && !add) { const q = await SB.from('fin_plans').update(r).eq('id', id); if (q.error) throw q.error; return; }
   r.agency_id = ME && ME.agency_id;
   const q = await SB.from('fin_plans').insert(r); if (q.error) throw q.error;
 };
@@ -86184,6 +86527,13 @@ window.tFinUndoMonth = async (id, reason) => {
   const q = await SB.from('fin_months')
     .update({ undone_at: new Date().toISOString(), undone_by: ME && ME.id }).eq('id', id);
   if (q.error) throw q.error;
+};
+/* Месяцы аванса, записанного без них. Проверяем ответ: молча отброшенная правка выглядела бы сохранённой */
+window.tFinSetAdv = async (id, from, to) => {
+  const q = await SB.from('fin_ops').update({ period_from: from, period_to: to }).eq('id', id).select('id,period_from,period_to');
+  if (q.error) throw q.error;
+  const r = q.data && q.data[0];
+  if (!r || String(r.period_from).slice(0, 10) !== from || String(r.period_to).slice(0, 10) !== to) throw new Error('база не приняла месяцы: отмените аванс и запишите заново');
 };
 window.tFinVoidOp = async (id, reason) => {
   const q = await SB.from('fin_ops').update({ voided_at: new Date().toISOString(), void_reason: reason }).eq('id', id);

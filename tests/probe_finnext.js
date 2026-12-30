@@ -153,12 +153,15 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     window._finReload = () => {}; window.toast = m => { window.__t = m; };
     finNextSave();
     await new Promise(r => setTimeout(r, 200));
-    return { sent, said: window.__t };
+    return { sent, said: window.__t, last: _finMonthOff(0).to, next: _finMonthOff(1).from };
   });
-  ok('уходит две правки, а не все четыре правила', S.sent.length === 2, S.sent);
-  ok('зарплаты правятся суммой', S.sent[0].id === 'p3' && S.sent[0].amount === 36000000, S.sent[0]);
-  ok('аренда уходит в архив, а не удаляется',
-    S.sent[1].id === 'p4' && !!S.sent[1].archived_at && Object.keys(S.sent[1]).length === 2, S.sent[1]);
+  /* 30.12.2026: раньше сумма менялась в самом правиле, а убранное сразу шло в архив — это меняло и прошлые месяцы.
+     Теперь прежнее правило заканчивается последним днём этого месяца, а новая сумма — новая строка со следующего. */
+  const P3 = S.sent.filter(r => r.id === 'p3'), P4 = S.sent.filter(r => r.id === 'p4'), add = S.sent.filter(r => r.amount);
+  ok('правятся два правила, а не все четыре', P3.length === 1 && P4.length === 1 && add.length === 1 && S.sent.length === 3, S.sent);
+  ok('зарплаты: прежняя сумма — по конец месяца, 36 000 000 — с первого числа следующего',
+    P3[0].ends_on === S.last && Object.keys(P3[0]).length === 2 && add[0].title === 'Зарплаты' && add[0].amount === 36000000 && add[0].starts_on === S.next, S);
+  ok('аренда заканчивается этим месяцем, а не удаляется', P4[0].ends_on === S.last && Object.keys(P4[0]).length === 2, P4[0]);
 
   console.log('[G] «всё как в этом месяце» — одно нажатие и ничего не пишется');
   const A = await page.evaluate(async () => {
