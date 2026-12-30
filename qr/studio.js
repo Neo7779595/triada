@@ -52,11 +52,11 @@
   const num = v => String(Math.round(v * 1000) / 1000), path = p => p.map(s => s[0] + s.slice(1).map(num).join(' ')).join('');
   const lum = c => { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(x => x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
   const ink = c => lum(c) > .42 ? '#0d1430' : '#ffffff'; let uid = 0;
-  function svg(text, design, a) { a = a || {}; const s = shape(text, design), o = s.o, id = 'qg' + (++uid), g = o.fg2 ? 'url(#' + id + ')' : o.fg, z = s.lz, lx = s.S / 2 - z / 2;
+  function svg(text, design, a) { a = a || {}; const s = a.shape || shape(text, design), o = s.o, id = 'qg' + (++uid), g = o.fg2 ? 'url(#' + id + ')' : o.fg, z = s.lz, lx = s.S / 2 - z / 2;
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + s.S + ' ' + num(s.H) + '"' + (a.w ? ' width="' + a.w + '" height="' + Math.round(a.w * s.H / s.S) + '"' : '') + (a.cls ? ' class="' + esc(a.cls) + '"' : '') + (a.title ? ' role="img" aria-label="' + esc(a.title) + '"' : '') + '>'
       + (o.fg2 ? '<defs><linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' + PAD + '" y1="' + PAD + '" x2="' + (s.n + PAD) + '" y2="' + (s.n + PAD) + '"><stop stop-color="' + o.fg + '"/><stop offset="1" stop-color="' + o.fg2 + '"/></linearGradient></defs>' : '')
       + s.back.map(b => '<path d="' + path(b.p) + '" fill="' + b.c + '"/>').join('') + '<path d="' + path(s.dots) + '" fill="' + g + '"/>' + (s.marks.length ? '<path fill-rule="evenodd" d="' + path(s.marks) + '" fill="' + g + '"/>' : '') + '<path fill-rule="evenodd" d="' + path(s.eyes) + '" fill="' + (o.ec || g) + '"/>'
-      + (z ? '<clipPath id="' + id + 'l"><path d="' + path(box(lx, lx, z, z, z * .22, z * .22, z * .22, z * .22)) + '"/></clipPath><image href="' + esc(o.logo) + '" x="' + num(lx) + '" y="' + num(lx) + '" width="' + z + '" height="' + z + '" preserveAspectRatio="xMidYMid slice" clip-path="url(#' + id + 'l)"/>' : '')
+      + (z && !a.bare ? '<clipPath id="' + id + 'l"><path d="' + path(box(lx, lx, z, z, z * .22, z * .22, z * .22, z * .22)) + '"/></clipPath><image href="' + esc(o.logo) + '" x="' + num(lx) + '" y="' + num(lx) + '" width="' + z + '" height="' + z + '" preserveAspectRatio="xMidYMid slice" clip-path="url(#' + id + 'l)"/>' : '')
       + (o.text ? '<text x="' + num(s.S / 2) + '" y="' + num(s.S + 3.7) + '" text-anchor="middle" font-family="Onest,Manrope,Arial,sans-serif" font-weight="700" font-size="' + num(fit(o.text, s.S)) + '" fill="' + ink(o.tb) + '">' + esc(o.text) + '</text>' : '') + '</svg>'; }
   /* надпись всегда помещается на рамку */
   let mc; function wide(t, px) { mc = mc || document.createElement('canvas').getContext('2d'); mc.font = '700 ' + px + 'px Onest,Manrope,Arial,sans-serif'; return mc.measureText(t).width; }
@@ -65,8 +65,17 @@
   /* ── картинка ── */
   const dataUrl = new Map(); async function inline(u) { if (!u || /^data:/.test(u)) return u; if (!dataUrl.has(u)) dataUrl.set(u, fetch(u, { mode: 'cors', credentials: 'omit' }).then(r => { if (!r.ok) throw new Error('logo'); return r.blob(); }).then(b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); })).catch(e => { dataUrl.delete(u); throw e; })); return dataUrl.get(u); }
   async function own(design) { const o = norm(design); if (o.logo) o.logo = await inline(o.logo); return o; }   // в файле логотип лежит внутри: он откроется и без интернета
-  async function canvas(text, design, w, back) { const o = await own(design), s = svg(text, o, { w }), i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); if (back) { x.fillStyle = back; x.fillRect(0, 0, c.width, c.height); } x.drawImage(i, 0, 0); return c; }
-  const blob = (c, t, q) => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('image')), t, q));
+  const open = async u => { const i = new Image(); i.src = u; await i.decode(); return i; }, drop = c => { c.width = c.height = 0; };   // drop: Safari держит память холста, пока у него есть размер, и на десятке больших кодов она кончается
+  async function logo(u) { try { await open(await inline(u)); return true; } catch (_e) { return false; } }   // откроется ли логотип
+  /* больше этого iPhone холст не рисует: выходит пустым. Где рисует — размер не трогаем */
+  const AREA = 4096 * 4096, draws = (c, x) => { try { x.fillRect(c.width - 1, c.height - 1, 1, 1); const y = x.getImageData(c.width - 1, c.height - 1, 1, 1).data[3] > 0; x.clearRect(0, 0, c.width, c.height); return y; } catch (_e) { return false; } };
+  /* логотип кладём на холст сами: внутри SVG-картинки Safari в первый раз его пропускает, и в середине кода остаётся дыра */
+  async function canvas(text, design, w, back) { const o = await own(design), s = shape(text, o), L = s.lz ? await open(o.logo) : null, i = await open('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(text, o, { w, bare: 1, shape: s }))), c = document.createElement('canvas'); c.width = i.width; c.height = i.height; let x = c.getContext('2d');
+    if (c.width * c.height > AREA && !(x && draws(c, x))) { const k = Math.sqrt(AREA / (i.width * i.height)); c.width = Math.floor(i.width * k); c.height = Math.floor(i.height * k); x = c.getContext('2d'); }
+    if (back) { x.fillStyle = back; x.fillRect(0, 0, c.width, c.height); } x.drawImage(i, 0, 0, c.width, c.height);
+    if (L) { const z = s.lz, at = s.S / 2 - z / 2, k = c.width / s.S, a = L.width || 1, b = L.height || 1, r = Math.max(z / a, z / b); x.save(); x.scale(k, k); x.imageSmoothingQuality = 'high'; x.clip(new Path2D(path(box(at, at, z, z, z * .22, z * .22, z * .22, z * .22)))); x.drawImage(L, at + (z - a * r) / 2, at + (z - b * r) / 2, a * r, b * r); x.restore(); }
+    return c; }
+  const blob = (c, t, q) => new Promise((ok, no) => c.toBlob(b => { drop(c); b ? ok(b) : no(new Error('image')); }, t, q));
 
   /* ── читается ли ──
      Смотрим так, как видит камера: три размера, снимок чуть размыт. Отдельно контраст: код светлее фона часть телефонов не берёт. */
@@ -74,8 +83,8 @@
     if (worst >= bg) return { ok: false, why: 'light' }; if ((bg + .05) / (worst + .05) < 3) return { ok: false, why: 'pale' };
     const big = await canvas(text, o, 720, '#ffffff'); let good = 0; const sizes = [170, 250, 340];
     for (const w of sizes) { const c = document.createElement('canvas'), p = Math.round(w * .08); c.width = w + p * 2; c.height = Math.round(w * big.height / big.width) + p * 2; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#e9e9e9'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.filter = 'blur(.6px)'; x.drawImage(big, p, p, w, c.height - p * 2);
-      const r = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' }); if (r && r.data === text) good++; }
-    return { ok: good === sizes.length, why: good === sizes.length ? '' : 'shape', good }; }
+      const r = window.jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' }); drop(c); if (r && r.data === text) good++; }
+    drop(big); return { ok: good === sizes.length, why: good === sizes.length ? '' : 'shape', good }; }
 
   /* ── PDF: контуры векторные, логотип и надписи — картинками высокой чёткости ── */
   const rgb = c => [1, 3, 5].map(i => num(parseInt(c.slice(i, i + 2), 16) / 255)).join(' ');
@@ -111,5 +120,5 @@
     for (const [name, blob] of files) { const n = te.encode(name), b = new Uint8Array(await blob.arrayBuffer()), H = [[20, 2], [0x800, 2], [0, 2], [tm, 2], [dt, 2], [crc(b), 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]]; const h = rec([[0x04034b50, 4]].concat(H)); dir.push(rec([[0x02014b50, 4], [20, 2]].concat(H, [[0, 2], [0, 2], [0, 2], [0, 4], [off, 4]])), n); out.push(h, n, b); off += h.length + n.length + b.length; }
     const z = dir.reduce((a, x) => a + x.length, 0); return new Blob(out.concat(dir, [rec([[0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [z, 4], [off, 4], [0, 2]])]), { type: 'application/zip' }); }
 
-  window.QRS = { PRESETS, norm, svg, check, file, pdf, zip };
+  window.QRS = { PRESETS, norm, svg, check, file, pdf, zip, logo };
 })();
