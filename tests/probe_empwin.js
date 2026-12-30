@@ -203,7 +203,7 @@ const setup = () => {
   console.log('\n[G] вход в систему');
   await page.fill('#e-login', 'nurislam');
   await page.waitForTimeout(60);
-  ok('почта пересобирается на лету', await page.evaluate(() => document.getElementById('e-email').textContent) === 'nurislam@detroyd.triada.app');
+  ok('логин короткий: длинного адреса под полем нет', await page.evaluate(() => document.getElementById('e-email').textContent) === 'Этот логин и пароль человек вводит при входе');
   ok('пароль по умолчанию скрыт', await page.evaluate(() => document.getElementById('e-pass').type) === 'password');
   await page.evaluate(() => empwPassGen());
   await page.waitForTimeout(60);

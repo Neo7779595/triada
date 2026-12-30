@@ -327,7 +327,7 @@ function genPass(len = 10): string {
   return Array.from(buf, (b) => abc[b % abc.length]).join("");
 }
 function credsBlock(host: string, login: string, pass: string): string {
-  return `🔗 Кабинет: <code>${host}</code>\n👤 Логин: <code>${login}</code>\n🔑 Пароль: <code>${pass}</code>`;
+  return `🔗 Кабинет: <code>${host}</code>\n👤 Логин: <code>${login.replace(/@[a-z0-9-]+\.triada\.app$/i, "")}</code>\n🔑 Пароль: <code>${pass}</code>`;
 }
 
 async function provision(order: Record<string, any>, by = "auto"): Promise<{ invite_url: string; login: string; ag_name: string; paid_until: string; access_login: string; access_pass: string } | null> {
