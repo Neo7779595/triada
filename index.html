@@ -8934,6 +8934,7 @@ body.pk-zen-in #ov-proj .pk-board,body.pk-zen-in #ov-proj .pk-zenbar{animation:p
 .mk-hint{margin-top:12px;font-size:var(--t-cap);line-height:1.6;color:var(--txt-3);padding-top:11px;border-top:1px solid var(--line)}
 .mk-hint.is-warn{color:var(--warn)}
 /* Пусто — это состояние, а не отсутствие состояния. */
+.tools-0{padding:96px 24px;gap:10px;font-size:16px}.tools-0 b{font-size:22px;color:var(--txt)}.tools-0 span{max-width:46ch;line-height:1.5}.tools-0 .kb-act{margin-top:12px}
 .mk-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:56px 24px;text-align:center;color:var(--txt-3);animation:mkRise .28s var(--e-out) both}
 .mk-empty-ic{width:46px;height:46px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--bg-2);display:flex;align-items:center;justify-content:center;color:var(--txt-3);font-size:var(--t-lead)}
 .mk-empty b{font-size:var(--t-body);color:var(--txt-2)}
@@ -71635,7 +71636,7 @@ function renderTools(){
   TOOLS_DATA.forEach(s=>s.items.forEach(it=>{ typeCounts[it.ty]=(typeCounts[it.ty]||0)+1; }));
   const types=Object.keys(typeCounts);
   const chip=(k,lbl,ct)=>`<button class="tf ${TOOL_FILT===k?'on':''}" data-f="${k}" onclick="toolSetFilt('${k}')">${lbl}<span class="tf-ct">${ct}</span></button>`;
-  const chips=[chip('all','Все',totalItems)].concat(types.map(t=>chip(t,t,typeCounts[t]))).join('');
+  const chips=totalItems?[chip('all','Все',totalItems)].concat(types.map(t=>chip(t,t,typeCounts[t]))).join(''):'';
 
   let _toolAnim=0;
   const secs=TOOLS_DATA.map((s,si)=>{
@@ -71708,7 +71709,7 @@ function renderTools(){
         <button class="kb-act primary" onclick="toolAdd(0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Добавить</button>
       </div>
     </div>
-    <div id="tools-body">${secs}</div>`;
+    <div id="tools-body">${secs||`<div class="mk-empty tools-0"><b>Здесь пока пусто</b><span>Соберите ссылки, которые нужны команде каждый день: таблицы, доски, сервисы.</span><button type="button" class="kb-act primary" onclick="toolAdd(0)">Добавить первый инструмент</button></div>`}</div>`;
   _toolsPaint();
 }
 
@@ -71816,7 +71817,7 @@ function toolAdd(si){
     <div class="modal-h"><h3>Добавить инструмент</h3><p>Закладка на доску, документ или продукт</p></div>
     <div class="modal-b">
       <div class="fld2">
-        <div class="fld"><label>Категория</label>${selField('tl-cat', tcats, tcats[si]||tcats[0])}</div>
+        <div class="fld"><label>Категория</label>${tcats.length?selField('tl-cat', tcats, tcats[si]||tcats[0]):'<input id="tl-cat" maxlength="60" placeholder="Например: Аналитика">'}</div>
         <div class="fld"><label>Тип</label>${selField('tl-ty', Object.keys(TOOL_TYPES), Object.keys(TOOL_TYPES)[0])}</div>
       </div>
       <div class="fld"><label>Название</label><input id="tl-name" placeholder="Miro · аналитика"></div>
@@ -71826,10 +71827,10 @@ function toolAdd(si){
     <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" onclick="toolSaveAdd()">Добавить</button></div></div>`);
 }
 function toolSaveAdd(){
-  const cat=_v('tl-cat'),ty=_v('tl-ty'),name=_v('tl-name'),url=_v('tl-url'),banner=_v('tl-banner');
+  const cat=String(_v('tl-cat')||'').trim()||'Общее',ty=_v('tl-ty'),name=_v('tl-name'),url=_v('tl-url'),banner=_v('tl-banner');
   if(!name){toast('Введи название');return;}
   if(window.LIVE){ window.tToolAdd(cat,name,ty,url,banner); pd2Close(); return; }
-  const s=TOOLS_DATA.find(x=>x.cat===cat); if(s)s.items.push({name,url:url||'—',ty,banner,created_at:new Date().toISOString()});
+  let s=TOOLS_DATA.find(x=>x.cat===cat); if(!s) TOOLS_DATA.push(s={cat,color:KB_PAL[TOOLS_DATA.length%KB_PAL.length],items:[]}); s.items.push({name,url:url||'—',ty,banner,created_at:new Date().toISOString()});
   pd2Close(); renderTools(); toast(`«${name}» добавлен`);
 }
 function toolEdit(si,ii){

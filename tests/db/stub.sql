@@ -849,3 +849,14 @@ alter table public.project_contracts enable row level security; alter table publ
 grant select, insert, update, delete on public.project_contracts, public.project_cycles to authenticated;
 create policy pcontracts_write on public.project_contracts for all using (exists (select 1 from public.projects p where p.id = project_id and p.agency_id = my_agency() and can_edit('projects')));
 create policy pcycles_write on public.project_cycles for all using (exists (select 1 from public.projects p where p.id = project_id and p.agency_id = my_agency() and can_edit('projects')));
+
+-- Триггер гайдов нового агентства и строки «Инструментов» как в боевой базе до миграции 20261230060000_tools_start_empty: два стандартных гайда и три чужих (без агентства: лишнее агентство в заглушке сбило бы другие проверки).
+create or replace function public.tg_seed_academy_guides() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin perform public.seed_academy_guides(new.id); return new; end $$;
+create trigger trg_seed_academy_guides after insert on public.agencies for each row execute function public.tg_seed_academy_guides();
+insert into public.tools (agency_id, category, name, kind, url) values
+  (null, 'Академия · Старт', 'Старт — первые 30 дней', 'Гайд', 'https://detroyd.com/guides/start.html'),
+  (null, 'Академия · Поток работы', 'Циклы — экспертный', 'Гайд', 'https://detroyd.com/guides/cycles-pro.html'),
+  (null, 'Академия · Старт', 'Наш гайд', 'Гайд', 'https://example.com/guide.html'),
+  (null, 'Ссылки', 'Старт', 'Ссылка', 'https://detroyd.com/guides/start.html'),
+  (null, 'Аналитика', 'Таблица', 'Sheets', 'https://example.com/t');
