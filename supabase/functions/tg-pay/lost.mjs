@@ -4,6 +4,8 @@ const esc = (x) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").
 
 /* Кто спрашивает: ответы базы { data, error }. База не ответила — так и говорим: «кабинета нет» было бы неправдой.
    Владелец — по тем же признакам, по которым бот и раньше выдавал доступы: профиль владельца или Telegram, с которого открыли агентство. */
+/* человеку — короткий логин: «detroyd» вместо «detroyd@detroyd.triada.app»; своя почта владельца остаётся целиком */
+export const shortLogin = (e) => String(e || "").replace(/@[a-z0-9-]+\.triada\.app$/i, "");
 export function lostState(profiles, agencies, logins) {
   const P = (profiles && profiles.data) || [], A = (agencies && agencies.data) || [];
   if (P.some((x) => x.role === "agency_owner") || A.length) return { kind: "owner" };

@@ -37,8 +37,7 @@ const area = f => f === 'index.html' ? 'кабинет' : /^(blog|guides|platfor
   : /^supabase\/functions\//.test(f) ? 'бот и функции' : /^tests\//.test(f) ? 'пробы' : 'макеты, заметки и правила';
 const found = { 'кабинет': [], 'сайт': [], 'бот и функции': [], 'пробы': [], 'макеты, заметки и правила': [] };
 for (const f of files) {
-  /* подпись под цитатой на экране входа — по просьбе владельца (30.12.2026): разрешена ровно она, целиком и только там */
-  const src = fs.readFileSync(path.join(ROOT, f), 'utf8'), lines = (f === 'index.html' || /probe_login\.js$/.test(f) ? src.split('Нур-Ислам Алиев').join('Нур-Ислам') : src).split('\n');
+  const lines = fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
   lines.forEach((ln, i) => {
     let m; CY.lastIndex = 0; LAT.lastIndex = 0;
     while ((m = CY.exec(ln))) found[area(f)].push(f + ':' + (i + 1) + ' ' + m[0]);
