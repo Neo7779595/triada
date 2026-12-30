@@ -157,6 +157,7 @@ export function finDigest(data, opt = {}) {
   out.регулярные_платежи = plans.filter((p) => p && !p.archived_at).map((p) => ({
     что: clip(p.title, 80), поток: p.flow === "in" ? "приход" : "расход", сумма: r0(p.amount), как_часто: EVERY[p.every] || p.every,
     когда: p.every === "once" ? (p.due_date || null) : (p.every === "month" ? (p.day_of_month ? p.day_of_month + "-го числа" : null) : (p.starts_on ? "с " + p.starts_on : null)),
+    с: p.every === "month" && p.starts_on ? p.starts_on : undefined,   // новая сумма — отдельной строкой: прежняя «до», новая «с»
     до: p.ends_on || undefined, проект: p.project_id != null ? (prName[String(p.project_id)] || null) : undefined,
     статья: p.category ? clip(p.category, 60) : undefined, кому: p.counterparty ? clip(p.counterparty, 60) : undefined }));
 

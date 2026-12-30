@@ -21,7 +21,7 @@ const NAMES = [
   '_fn2Cat', '_fn2D', '_fn2Mon', '_fn2AddMon', '_fn2MonEnd', '_fn2Cat0', '_fn2EnvCat',
   '_finEnvDay', '_finEnvSince', '_finEnvFC',
   '_finD', 'finToday', 'finPlus', '_finMonthDay', 'finPlanStep', 'finPlanDates', 'finPlanPeriod',
-  '_finPlanLinkOk', 'finPlanBoard', 'finAdvMonths', 'finAdvMath', 'finMath', 'FIN_CAT_INT', '_finLoanInt', 'finIsDistOut', '_finEnvPuts', '_finEnvFund', 'finEnvPaid',
+  '_finPlanLinkOk', 'finPlanLinks', 'finPlanBoard', 'finAdvMonths', 'finAdvMath', 'finMath', 'FIN_CAT_INT', '_finLoanInt', 'finIsDistOut', '_finEnvPuts', '_finEnvFund', 'finEnvPaid',
   'finEnvGiven', 'finMonthMath', 'finMonthClosed', 'fn2EnvMath', 'fn2EnvAcc', 'fn2MonthOps', 'fn2Projects',
   'fn2Win', '_fn2Born', 'fn2Alloc', 'fn2Plans', 'fn2Debtors', 'finRunway', 'fn2Late', 'finFree', 'fn2EnvAside',
   'finOwnerBoard', 'finReserveMath', 'fn2Runway'

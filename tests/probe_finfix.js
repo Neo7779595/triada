@@ -55,7 +55,7 @@ const eq = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), { ест�
     window.zQ = (d, s) => zT((d.querySelector(s) || {}).textContent);
     /* база: правки ложатся в FINP; zBad — на какой по счёту записи отказать */
     window.zDb = bad => { window.zN = 0; window.zBad = bad || 0; window.zW = [];
-      window.tFinSavePlan = async (r, add) => { zN++; zW.push(Object.assign({}, r)); if (zN === zBad) throw new Error('нет связи');
+      window.tFinSavePlan = async (r, add) => { zN++; if (add && FINP.some(x => x.id === r.id)) throw Object.assign(new Error('duplicate key'), { code: '23505' }); zW.push(Object.assign({}, r)); if (zN === zBad) throw new Error('нет связи');
         const q = FINP.find(x => x.id === r.id); if (q) Object.assign(q, r); else if (r.id && !add) return; else FINP.push(Object.assign({ id: 'new' + FINP.length, archived_at: null, created_at: '2026-12-15T06:00:00Z' }, r)); }; };
     window.zItems = (to) => finPlanBoard(FINP, FINX.ops, { from: '2026-12-01', to: to || '2027-02-28' }).items.map(i => i.date + ':' + i.left);
     window.zDebt = () => fn2Debtors(FINP, FINX.ops, _finMonth(), finToday()).map(x => x.date + ':' + x.left);
@@ -97,6 +97,67 @@ const eq = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), { ест�
   ok('вторая запись не прошла — действует прежнее правило, одно', R1.fail.live.join() === '5000000::' && /нет связи/.test(R1.failT), [R1.fail.live, R1.failT]);
   ok('сумма та же — одна запись и без подсказки', R1.same.n === 1 && R1.same.h === '', R1.same);
   eq('квартальный: ноябрь закрыт, с 20 февраля 12 000 000', R1.quarter, ['2026-08-20:0', '2026-11-20:0', '2027-02-20:12000000', '2027-05-20:12000000']);
+
+  console.log('[1б] новая сумма: повтор, прежняя строка, мастер, оплата вперёд, излишек, обрыв');
+  const RB = await page.evaluate(async () => {
+    const o = {}, five = ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'], rules = () => FINP.filter(x => !x.archived_at).map(x => x.title + ' ' + x.amount / 1e6 + ' ' + (x.starts_on || '') + '…' + (x.ends_on || ''));
+    const seed = (ms, x) => { const p = zP('in', 'Абонплата', 5000000, Object.assign({ project_id: 'a' }, x || {})); zS({ plans: [p], ops: ms.map(m => zPaid(p, m, 5000000)) }); zDb(); return p; };
+    const slow = () => { const w = window.tFinSavePlan; window.tFinSavePlan = async (r, a) => { await zSleep(30); return w(r, a); }; };
+    const card = async (id, sum, f) => { finPlanEdit(id); await zSleep(20); if (sum) document.getElementById('fnx-p-am').value = sum; if (f) f(); window.__t = ''; finPlanSave(id); await zSleep(60); finClose(); return window.__t; };
+    const eco = async (sum, f) => { finEcoOpen('a'); const E = _FINECO, r = [E.inc.amount, E.rows.map(x => x.title + ' ' + x.amount / 1e6)]; if (sum) { E.inc.amount = sum; E.step = 9; if (f) f(E); finEcoSave(); await zSleep(60); } finClose(); window._FINECO = null; return r; };
+    /* 1. два клика */
+    let p = seed(five); slow(); finPlanEdit(p.id); await zSleep(20); document.getElementById('fnx-p-am').value = '6 000 000'; finPlanSave(p.id); finPlanSave(p.id); await zSleep(250); o.dbl1 = [rules().length, zItems()]; finClose();
+    p = seed(five); slow(); finNextOpen(); document.getElementById('fnx-nx-a0').value = '6 000 000'; fnvNextLive(0); finNextSave(); finNextSave(); await zSleep(250); o.dbl2 = [rules().length, zItems()]; finClose();
+    p = seed(five); slow(); finEcoOpen('a'); _FINECO.inc.amount = 6000000; _FINECO.rows = []; _FINECO.step = 9; finEcoSave(); finEcoSave(); await zSleep(250); o.dbl3 = [rules().length, zItems()]; finClose(); window._FINECO = null;
+    seed([]); FINP.length = 0; slow(); finPlanEdit(''); await zSleep(20); document.getElementById('fnx-p-ti').value = 'Новый'; document.getElementById('fnx-p-am').value = '1 000 000'; finPlanSave(''); finPlanSave(''); await zSleep(200); o.dbl4 = rules().length; finClose();
+    /* ответ вставки потерян, откат тоже не прошёл; повтор пишет ту же строку */
+    p = seed(five); { const w = window.tFinSavePlan; let n = 0; window.tFinSavePlan = async (r, a) => { n++; if (n === 3 || n === 4) throw new Error('обрыв'); await w(r, a); if (n === 2) throw new Error('обрыв'); }; o.lost = [await card(p.id, '6 000 000'), rules().length]; window.tFinSavePlan = w; p.ends_on = null; o.again = [await card(p.id, '6 000 000'), rules(), zItems()]; }
+    /* 2. прежняя строка и позапрошлый месяц */
+    p = seed(five); await card(p.id, '6 000 000'); o.old = [await card(p.id, '6 000 000'), rules(), zDebt()];
+    window._FINOFF = -2; window._FINNEXT = null; window.__t = ''; finNextOpen(); o.past = [!!window._FINNEXT, window.__t]; window._FINOFF = -1; finNextOpen(); o.lock = _FINNEXT.rows.map(r => [r.amount, r.lock, document.getElementById('fnx-nx-a0').disabled]); finClose(); window._FINOFF = 0;
+    p = seed(five.slice(0, 3), { ends_on: '2026-10-31' }); o.over = await card(p.id, '6 000 000'); o.renew = [await card(p.id, '6 000 000', () => { document.getElementById('fnx-p-en').value = ''; }), rules(), zDebt()];
+    /* 3. мастер: другое название, переименованный расход, две оплаты одного проекта */
+    p = seed(five); const r = zP('out', 'Монтаж', 2000000, { project_id: 'a', category: 'Подрядчики', day_of_month: 10 }); FINP.push(r); FINX.ops = FINX.ops.concat(five.map(m => zPaid(r, m, 2000000)));
+    await eco(6000000, E => { E.rows[0].title = 'Монтажёр'; E.rows[0].amount = 3000000; }); o.eco = [await eco(6000000), rules(), zDebt()]; finNextOpen(); o.ecoNext = _FINNEXT.rows.map(x => x.cur / 1e6 + '→' + x.amount / 1e6); finClose();
+    const mk = (id, t, a, st, en, x) => Object.assign(zP('in', t, a, Object.assign({ project_id: 'a', starts_on: st, ends_on: en }, x)), { id }); const L = l => { const m = finPlanLinks(l).next; return Object.keys(m).sort().map(k => k + m[k].id).join(); };
+    o.links = [L([mk('A', 'Абонплата', 5, null, '2026-12-31'), mk('B', 'Реклама', 3, null, '2026-12-31'), mk('a', 'Абонплата', 6, '2027-01-01', null), mk('b', 'Реклама', 4, '2027-01-01', null)]), L([mk('A', 'Абонплата', 5, null, '2026-12-31'), mk('b', 'Реклама', 4, '2027-01-01', null), mk('a', 'Абонплата', 6, '2027-01-01', null)]),
+      L([mk('A', 'Абонплата', 5, null, '2026-12-31'), mk('B', 'Реклама', 3, null, '2026-12-31'), mk('x', 'Третье', 6, '2027-01-01', null)]), L([mk('A', 'Абонплата', 5, null, '2026-12-31'), mk('a', 'DeTroyd Smart', 6, '2027-01-01', null)])];
+    /* 4. заплатили 28 декабря за январь без отметки; 6 января должников нет. Осенний излишек новую строку точной суммой не закрывает */
+    p = seed(five); await card(p.id, '6 000 000'); FINX.ops = FINX.ops.concat([zO('income', 6000000, '2026-12-28', { project_id: 'a' })]); const Jan = _finMonthOff(1); o.ahead = fn2Debtors(FINP, FINX.ops, Jan, '2027-01-06').map(x => x.left);
+    o.aheadNo = (() => { zS({ plans: [zP('in', 'Новый договор', 6000000, { project_id: 'a', starts_on: '2027-01-01' })], ops: [zO('income', 6000000, '2026-12-28', { project_id: 'a' })] }); return fn2Debtors(FINP, FINX.ops, Jan, '2027-01-06').map(x => x.left); })();
+    /* 5. аренда 6 вместо 5 без отметки: новая сумма всё равно с января, излишек 1 зачтён в январь */
+    const rent = zP('out', 'Аренда', 5000000, { category: 'Аренда' }); zS({ plans: [rent], ops: five.slice(0, 4).map(m => zPaid(rent, m, 5000000)).concat([zO('expense', 6000000, '2026-12-05', { category: 'Аренда' })]) }); zDb(); finNextOpen(); document.getElementById('fnx-nx-a0').value = '6 000 000'; fnvNextLive(0); finNextSave(); await zSleep(40);
+    o.extra = [rules(), fn2Plans(FINP, FINX.ops, Jan, finToday()).map(i => i.amount + '/' + i.left)];
+    /* 15 млн 10 декабря — это декабрь, январь и февраль: новая сумма с марта */
+    p = seed(five.slice(0, 4)); FINX.ops = FINX.ops.concat([zO('income', 15000000, '2026-12-10', { project_id: 'a' })]); await card(p.id, '6 000 000'); o.three = rules();
+    /* 6. первая запись прошла, ответ потерян */
+    p = seed(five); { const w = window.tFinSavePlan; let n = 0; window.tFinSavePlan = async (q, a) => { await w(q, a); if (++n === 1) throw new Error('обрыв'); }; let re = 0; const rl = window._finReload; window._finReload = () => { re++; return Promise.resolve(); }; o.cut = [await card(p.id, '6 000 000'), rules(), re]; window._finReload = rl; }
+    /* 7. прежнюю строку нельзя продлить на новую, а новую — начать раньше */
+    p = seed(five); await card(p.id, '6 000 000'); const q = n => () => { document.getElementById('fnx-p-en').value = n; }; o.stretch = [await card(p.id, null, q('')), await card(p.id, null, q('2027-03-31')), await card(p.id, null, q('2026-12-31')), rules()];
+    p = seed([]); FINP.length = 0; const k1 = zP('out', 'Налог', 9000000, { every: 'quarter', starts_on: '2026-08-20', day_of_month: 20, category: 'Налоги' }); FINP.push(k1); FINX.ops = [zPaid(k1, '2026-08', 9000000), zPaid(k1, '2026-11', 9000000)]; await card(k1.id, '12 000 000'); o.early = [await card(FINP[1].id, null, () => { document.getElementById('fnx-p-st').value = '2027-01-20'; }), FINP[1].starts_on];
+    return o;
+  });
+  const one6 = ['2026-12-05:0', '2027-01-05:6000000', '2027-02-05:6000000'];
+  eq('двойной клик в карточке: одна новая строка, январь 6, а не 12', RB.dbl1, [2, one6]);
+  eq('двойной клик в «Следующем месяце»', RB.dbl2, [2, one6]);
+  eq('двойной клик в мастере проекта', RB.dbl3, [2, one6]);
+  eq('двойной клик в новом платеже: один', RB.dbl4, 1);
+  ok('обрыв на полпути назван, повтор не заводит вторую строку', /полпути/.test(RB.lost[0]) && RB.again[0] === 'Сохранено' && RB.again[1].length === 2 && JSON.stringify(RB.again[2]) === JSON.stringify(one6), [RB.lost, RB.again]);
+  ok('прежняя строка: сумму не меняем, говорим где', /действует новая сумма/.test(RB.old[0]) && RB.old[1].join() === 'Абонплата 5 …2026-12-31,Абонплата 6 2027-01-01…' && !RB.old[2].length, RB.old);
+  ok('из позапрошлого месяца окно не открывается', RB.past[0] === false && /декабрь/.test(RB.past[1]), RB.past);
+  eq('из прошлого — оплаченная строка закрыта от правки', RB.lock, [[5000000, true, true]]);
+  ok('законченный платёж: отказ с понятной фразой', /закончился/.test(RB.over), RB.over);
+  eq('продлили и подняли сумму: новая с декабря, ноябрь долгом не стал', RB.renew, ['Сохранено', ['Абонплата 5 …2026-10-31', 'Абонплата 6 2026-12-01…'], ['2026-12-05:6000000']]);
+  eq('мастер видит новую сумму и переименованный расход, повтор ничего не портит', RB.eco, [[6000000, ['Монтажёр 3']], ['Абонплата 5 …2026-12-31', 'Монтаж 2 …2026-12-31', 'Абонплата 6 2027-01-01…', 'Монтажёр 3 2027-01-01…'], []]);
+  eq('и окно месяца: 5→6, 2→3', RB.ecoNext, ['5→6', '2→3']);
+  eq('абонплата и реклама не склеились; лишний кандидат — без связи; переименованная — связана', RB.links, ['Aa,Bb', 'Aa', '', 'Aa']);
+  eq('оплата 28 декабря закрывает январь по новой сумме', RB.ahead, []);
+  eq('но не договор, который только начнётся в январе', RB.aheadNo, [6000000]);
+  eq('излишек декабря новую сумму не сдвинул и зачтён в январь', RB.extra, [['Аренда 5 …2026-12-31', 'Аренда 6 2027-01-01…'], ['6000000/5000000']]);
+  eq('заплачено за три месяца вперёд — новая сумма с марта', RB.three, ['Абонплата 5 …2027-02-28', 'Абонплата 6 2027-03-01…']);
+  ok('ответ первой записи потерян — платёж не закончился, экран перечитан', /обрыв/.test(RB.cut[0]) && RB.cut[1].join() === 'Абонплата 5 …' && RB.cut[2] === 1, RB.cut);
+  ok('прежнюю строку не продлить поверх новой', /1 янв/.test(RB.stretch[0]) && /1 янв/.test(RB.stretch[1]) && RB.stretch[2] === 'Сохранено' && RB.stretch[3].join() === 'Абонплата 5 …2026-12-31,Абонплата 6 2027-01-01…', RB.stretch);
+  ok('и новую не начать внутри прежней', /прежняя сумма/.test(RB.early[0]) && RB.early[1] === '2027-02-20', RB.early);
 
   console.log('[2] возврат аванса');
   const R2 = await page.evaluate(() => { const own = [{ id: 'w', name: 'Нур-Ислам', share_pct: 100 }], base = [zO('income', 10000000, '2026-12-03'), zO('expense', 4000000, '2026-12-04'), zO('refund_out', 9000000, '2026-12-10', { project_id: 'a' })];
@@ -179,6 +240,16 @@ const eq = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), { ест�
   eq('доли в сумме 100', R15.pct, [[34, 33, 33], [67, 33], [], [0, 0], [34, 33, 33]]);
   eq('сокращения сумм', R15.sh, ['1 млрд', '1 млн', '10 млн', '2,3 млн', '400 тыс']);
   eq('33,33 × 3 — без предупреждения', R15.warn, '');
+
+  const R20 = await page.evaluate(async () => { const o = {}, mon = b => [{ id: 'm', period: '2026-12-01', closed_at: '2026-12-14T06:00:00Z', distributed: { v: 2, base: b, given: 0, rows: [] } }], w = () => (zQ(zV('dist'), '.fnv-dhead .fnv-warn').match(/Причина: [^.]*/) || [''])[0], inc = zO('income', 10000000, '2026-12-03'), loan = zO('loan_repay', 1200000, '2026-12-05', { interest: 200000 }), adv = [zO('prepay', 9000000, '2026-12-02', { project_id: 'a' }), zO('refund_out', 3000000, '2026-12-06', { project_id: 'a' })];
+    zS({ mon: mon(10000000), ops: [inc, loan] }); o.int = w(); zS({ mon: mon(7000000), ops: [inc].concat(adv) }); o.back = w(); zS({ mon: mon(7000000), ops: [inc, loan].concat(adv) }); o.both = w(); zS({ mon: mon(9000000), ops: [inc, loan] }); o.other = w();
+    zS({ ops: [inc, zO('prepay', 9000000, '2026-12-02', { project_id: 'a' }), zO('refund_out', 9000000, '2026-12-20', { project_id: 'a' }), zO('refund_out', 1000000, '2026-12-21', { project_id: 'b' })] }); o.fut = fn2DistAhead(FINX, _finMonth()).out;
+    zS({ ops: [zO('expense', 500000, '2026-12-03', { category: 'Проценты по займам' })] }); FIN_LOG.q = 'Проценты по займам'; o.log = _fnvLogOps().length; FIN_LOG.q = '';
+    const sv = []; window.tFinSaveOp = async r => { sv.push(r); }; finRecOpen('B'); for (const v of ['−', '']) { document.getElementById('fnx-rc-am').value = v; document.getElementById('fnx-rc-nt').value = 'x'; finRecSave(); } o.rec = sv.length; finClose(); return o; });
+  eq('причина «пересчитайте» названа, когда сходится до сума', [R20.int, R20.back, R20.both, R20.other], ['Причина: проценты по займу теперь входят в расход месяца: 200 000', 'Причина: возврат аванса больше не уменьшает прибыль: 3 000 000', 'Причина: проценты по займу теперь входят в расход месяца: 200 000; возврат аванса больше не уменьшает прибыль: 3 000 000', '']);
+  eq('будущий возврат аванса прибыль не ждёт, обычный — ждёт', R20.fut, 1000000);
+  eq('своя статья «Проценты по займам» открывает свои расходы', R20.log, 1);
+  eq('пустое «По факту» — не ноль', R20.rec, 0);
 
   const R17 = await page.evaluate(async () => { const src = String(window.tLoadFin); return /from\('fin_ops'\)[^;]*order\('op_date'[^;]*order\('id'\)[^;]*range/.test(src); });
   ok('журнал читается страницами по дате и номеру', R17);
