@@ -67,7 +67,7 @@ const setup = () => {
   ok('обратная вклейка файлов даёт исходный index.html байт в байт', back === src, { src: src.length, back: back.length });
   const badHash = refs.map(m => m[2] || m[3]).filter(f => { const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, f))).digest('hex').slice(0, 12); return f.indexOf(h) < 0; });
   ok('имя каждого файла — отпечаток его содержимого (sha256)', badHash.length === 0, badHash);
-  const leaked = ['tests', 'supabase', 'tools', 'CLAUDE.md', '.github', '.claude', 'dist'].filter(n => fs.existsSync(path.join(OUT, n)));
+  const leaked = ['tests', 'supabase', 'tools', 'api', 'CLAUDE.md', '.github', '.claude', 'dist'].filter(n => fs.existsSync(path.join(OUT, n)));
   ok('в бой не попали пробы, миграции, инструкции и сборщик', leaked.length === 0, leaked);
   const same = ['blog', 'guides', 'fonts/v1', 'vendor', 'shots', 'robots.txt', 'manifest.json'].filter(n => !fs.existsSync(path.join(OUT, n)));
   ok('остальной сайт на месте: блог, гайды, шрифты, vendor, картинки, robots, manifest', same.length === 0, same);
@@ -147,7 +147,9 @@ const setup = () => {
   ok('vercel.json: сборка node tools/build.mjs, результат — dist', vj.buildCommand === 'node tools/build.mjs' && vj.outputDirectory === 'dist', [vj.buildCommand, vj.outputDirectory]);
   const h = (vj.headers || []).find(x => x.source === '/app-(.*)'), cc = h && (h.headers.find(x => x.key === 'Cache-Control') || {}).value;
   ok('/app-… — public, max-age=31536000, immutable', cc === 'public, max-age=31536000, immutable', cc);
-  ok('переадресации Google и Miro на месте', (vj.rewrites || []).length === 2, vj.rewrites);
+  const rw = Object.fromEntries((vj.rewrites || []).map(x => [x.source, x.destination])), fn = 'https://frotqycnpnrsgncdylbq.supabase.co/functions/v1/';
+  ok('переадресации Google и Miro на месте', rw['/google/callback'] === fn + 'google-auth?action=callback' && rw['/miro/callback'] === fn + 'miro-auth?action=callback', vj.rewrites);
+  ok('короткие ссылки /r/… ведёт функция сайта, других переадресаций нет', rw['/r/:code'] === '/api/r?p=1&c=:code' && Object.keys(rw).filter(k => !/^\/r(\/|$)/.test(k)).length === 2 && Object.keys(rw).filter(k => /^\/r(\/|$)/.test(k)).every(k => rw[k].startsWith('/api/r?p=1&')), vj.rewrites);
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   process.exit(fail ? 1 : 0);
