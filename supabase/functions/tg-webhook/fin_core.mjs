@@ -131,6 +131,24 @@ function _finPlanLinkOk(plan,kind){
   return !!_FIN_PAYS[t][kind];
 }
 
+/* ── finPlanLinks ── */
+function finPlanLinks(plans){
+  const next={}, prev={}, D=v=>String(v||'').slice(0,10), n=v=>String(v||'').trim().toLowerCase();
+  const live=(plans||[]).filter(p=>p&&p.id&&!p.archived_at&&p.every!=='once'), heads={}, tails={};
+  const key=(p,d)=>[p.flow,p.every,p.project_id==null?'':p.project_id,d].join('|');
+  live.forEach(q=>{ if(q.starts_on){ const k=key(q,D(q.starts_on)); (heads[k]=heads[k]||[]).push(q); } });
+  live.forEach(p=>{ if(p.ends_on){ const k=key(p,finPlus(D(p.ends_on),1)); if(heads[k]) (tails[k]=tails[k]||[]).push(p); } });
+  const title=(a,b)=>n(a.title)===n(b.title), who=(a,b)=>n(a.counterparty)===n(b.counterparty), cat=(a,b)=>!!n(a.category)&&n(a.category)===n(b.category);
+  const same=[(a,b)=>title(a,b)&&who(a,b)&&n(a.category)===n(b.category)&&a.day_of_month===b.day_of_month, (a,b)=>title(a,b)&&who(a,b), title,
+    (a,b)=>cat(a,b)&&who(a,b), (a,b)=>a.flow==='in'&&a.project_id!=null&&a.project_id!==''];
+  Object.keys(tails).forEach(k=>same.forEach(f=>tails[k].forEach(p=>{
+    if(next[p.id]) return;
+    const c=heads[k].filter(q=>q.id!==p.id&&!prev[q.id]&&f(p,q)); if(c.length!==1) return;
+    if(tails[k].some(x=>x.id!==p.id&&!next[x.id]&&x.id!==c[0].id&&f(x,c[0]))) return;
+    next[p.id]=c[0]; prev[c[0].id]=p; })));
+  return { next, prev };
+}
+
 /* ── finPlanBoard ── */
 function finPlanBoard(plans,ops,opt){
   opt=opt||{}; const from=opt.from||finToday(), to=opt.to||finPlus(from,30);
@@ -434,15 +452,17 @@ function _fn2Born(p, floor){
 /* ── fn2Alloc ── */
 function fn2Alloc(plans, ops, W){
   const live = (plans||[]).filter(p => p && !p.archived_at);
+  const prev = finPlanLinks(live).prev, root = p => { for(let q; (q = prev[p.id]); ) p = q; return p; };
   const items = finPlanBoard(live, ops||[], { from:W.from, to:W.to }).items.map(i => { const p = i.plan||{}, j = Object.assign({}, i);
-      j.born = _fn2Born(p, W.floor);
+      j.born = _fn2Born(p, W.floor); j.since = _fn2Born(root(p), W.floor);   // since — с какого месяца действует весь платёж, а не строка с новой суммой
       j.key = i.flow==='in' ? (p.project_id!=null ? 'p:'+p.project_id : null) : (i.flow==='out' && _fn2Cat0(p.category) ? 'c:'+_fn2Cat0(p.category) : null);
       j.need = Math.max(0, i.amount - i.paid); j.take = 0; return j; })
     .filter(j => j.date>=j.born)
     .sort((a,b) => String(a.date).localeCompare(String(b.date)) || String(a.title).localeCompare(String(b.title)));
   /* Деньги платят план только с месяца, когда план начал действовать: иначе осенние оплаты
-     «закрыли» бы декабрьский план, заведённый в декабре. */
-  const born = {}; items.forEach(i => { if(i.key && (!born[i.key] || i.born<born[i.key])) born[i.key] = i.born; });
+     «закрыли» бы декабрьский план, заведённый в декабре. Строка с новой суммой — продолжение прежней: оплата
+     28 декабря за январь её закрывает. */
+  const born = {}; items.forEach(i => { if(i.key && (!born[i.key] || i.since<born[i.key])) born[i.key] = i.since; });
   const src = [], neg = {}, adv = {};
   const pById = {}; (plans||[]).forEach(p => { if(p && p.id) pById[p.id] = p; });
   (ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return;
@@ -466,7 +486,7 @@ function fn2Alloc(plans, ops, W){
     const ss = src.filter(s => s.key===k);
     let cap = ss.reduce((t,s) => t+s.rem, 0) - (neg[k]||0);
     items.filter(i => i.key===k).forEach(i => { let want = Math.min(i.need - i.take, cap);
-      for(const s of ss){ if(want<=0) break; if(s.rem<=0 || s.d<i.born) continue; const a = Math.min(want, s.rem); give(s, i, a); want -= a; cap -= a; } }); });
+      for(const s of ss){ if(want<=0) break; if(s.rem<=0 || s.d<i.since) continue; const a = Math.min(want, s.rem); give(s, i, a); want -= a; cap -= a; } }); });
   items.forEach(i => { i.left = i.need - i.take; i.paid += i.take; });
   const out = [];
   (ops||[]).forEach(o => { const ps = parts.get(o); if(!ps){ out.push(o); return; }
