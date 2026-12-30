@@ -114,6 +114,7 @@ const setup = () => {
     root.style.setProperty('display', 'none', 'important'); await frames();
     root.style.removeProperty('display'); await frames(); };
   const shot = async (base, w, h) => { const ctx = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });
+    await ctx.clock.setFixedTime(new Date('2026-12-30T09:30:00Z'));   // на входе идут часы с секундами: время в обоих кадрах одно
     await ctx.route(u => !/^http:\/\/127\.0\.0\.1[:/]/.test(String(u)), r => r.abort());
     const page = await ctx.newPage(); await page.goto(base + '/index.html', { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(1500);
     await page.evaluate(repaint); await page.waitForTimeout(300);
