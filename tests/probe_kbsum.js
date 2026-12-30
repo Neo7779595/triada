@@ -27,11 +27,11 @@ const HELP = () => {
     const n0 = D.kb_summaries.length; await tProjectComplete(id); await load(id); o.n = D.kb_summaries.length - n0; o.stN = st.length; o.tkN = tk.length; o.card = T('.kb-sum'); o.sub = T('.kb-sub-h'); const S = window.SUM = D.kb_summaries.find(x => x.project_id === id); o.leak = JSON.stringify(S.facts).includes('10000000');
     kbSumNote(S.id); val('kb-sum-note', 'Клиент согласует три дня'); SB.from = t => t === 'kb_summaries' ? { update: () => ({ eq: () => ({ select: async () => ({ error: { message: 'x' } }) }) }) } : SB0(t); await kbSumNoteSave(S.id); o.kept = modal() && document.getElementById('kb-sum-note').value; SB.from = SB0; await kbSumNoteSave(S.id); o.note = S.note; o.closed = !modal(); o.shown = /Что вынесли\s*Клиент согласует три дня/.test(T('.kb-sum'));
     const raw = agCanViewRaw; agCanViewRaw = window.agCanViewRaw = m => m === 'finance' ? false : raw(m); renderKB(); o.noMoney = !/Доход|маржа/.test(T('.kb-sum')); agCanViewRaw = window.agCanViewRaw = raw;
-    kbOpenSums(); await W(60); o.lib = document.querySelectorAll('.kb-sums .kb-sum').length; o.libN = T('.kb-lentry.on'); return o; });
+    kbOpenSums(); await W(60); o.lib = document.querySelectorAll('.kb-sums :is(.kb-sum,.kbd-r)').length; o.libN = T('.kb-lentry.on'); return o; });
   ok('завершили проект — итог появился сам, один', a.n === 1 && a.sub === 'Чем закончилось', a);
   ok('срок: 40 дней при договоре на 30, дольше на 10', /Срок ?40 дней ?по договору 30 дней, дольше на 10 дней/.test(a.card), a.card);
   ok('этапы, 2 с опозданием, задачи 4, часы 6', new RegExp('Этапы ?' + a.stN + ' из ' + a.stN + ' ?с опозданием 2 ?Задачи ?4 из ' + a.tkN + ' ?Часы ?6(?!\\d|,)').test(a.card), a.card);
-  ok('доход 10 млн, маржа 40%, а в самом итоге денег нет', /10 млн ?маржа 40%/.test(a.card) && !a.leak, a.card);
+  ok('доход 10 млн, маржа 40%, а в самом итоге денег нет', /10 млн ?маржа ?40%/i.test(a.card) && !a.leak, a.card);
   ok('без права на «Финансы» денег в карточке нет', a.noMoney, a);
   ok('вывод при обрыве связи остаётся в окне, потом сохраняется', a.kept === 'Клиент согласует три дня' && a.note === 'Клиент согласует три дня' && a.closed && a.shown, a);
   ok('в «Итогах проектов» два итога', a.lib === 2 && /Итоги проектов2/.test(a.libN), a);
