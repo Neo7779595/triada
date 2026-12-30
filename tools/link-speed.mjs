@@ -1,0 +1,9 @@
+/* Замер живого перехода после выпуска. Только на тестовой ссылке: node tools/link-speed.mjs <код> [адрес сайта]
+   Представляемся роботом: замер ведёт по ссылке, но в статистику не попадает.
+   Что смотреть: X-R — откуда взят адрес (db — база, mem — память функции, spare-… — запасная копия, база молчала); find — сколько его искали внутри функции. */
+const [code, site = 'https://detroyd.com'] = process.argv.slice(2); if (!code) { console.error('Нужен код тестовой ссылки'); process.exit(1); }
+const one = async () => { const t = performance.now(), r = await fetch(site + '/r/' + code, { redirect: 'manual', headers: { 'user-agent': 'triada-speed-bot/1.0 (own check)' } }); await r.arrayBuffer(); return { ms: performance.now() - t, st: r.status, from: r.headers.get('x-r'), find: +(/dur=(\d+)/.exec(r.headers.get('server-timing') || '') || [])[1], reg: (r.headers.get('x-vercel-id') || '').split('::').slice(0, 2).join('→') }; };
+const show = (name, a) => { const q = (k, p) => { const s = a.map(x => x[k]).filter(x => !isNaN(x)).sort((x, y) => x - y); return s.length ? Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))]) : '—'; }, n = {}; a.forEach(x => { const k = x.st + ' ' + x.from; n[k] = (n[k] || 0) + 1; }); console.log(name.padEnd(22), 'всего p50', q('ms', .5), 'p95', q('ms', .95), 'max', q('ms', 1), '· внутри p50', q('find', .5), 'p95', q('find', .95), 'мс ·', JSON.stringify(n), a[0].reg); };
+const first = await one(); show('первый (холодный?)', [first]);
+const seq = []; for (let i = 0; i < 20; i++) seq.push(await one()); show('20 подряд', seq); show('20 разом', await Promise.all(Array.from({ length: 20 }, one)));
+await new Promise(r => setTimeout(r, 16000)); const fresh = []; for (let i = 0; i < 3; i++) { fresh.push(await one()); await new Promise(r => setTimeout(r, 16000)); } show('после 16 с тишины', fresh);

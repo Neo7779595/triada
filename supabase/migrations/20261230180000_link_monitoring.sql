@@ -1,0 +1,731 @@
+-- «Мониторинг»: короткие ссылки и QR-коды со статистикой переходов (просьба владельца 30.12.2026). Этап 1: база.
+--
+-- links        — ссылка: куда ведёт, чья (проект или само агентство), срок и адрес после срока, метки для аналитики.
+-- link_places  — места ссылки. У каждого свой код: detroyd.com/r/<код>. Главное место (main) — сама короткая ссылка,
+--                остальные — «Визитка», «Витрина»: ссылка или QR со своим дизайном, паузой и, если нужно, своим адресом.
+-- link_clicks  — переходы. IP и браузер не храним: только число v — отпечаток с солью дня (_link_salts). Соль живёт
+--                двое суток, после этого обратно к человеку число не приводит даже нас.
+-- link_designs — шаблоны дизайна QR, link_groups — группы проектов в разделе агентства.
+-- link_days    — готовые итоги прошедших дней по местам, link_people — люди за день по месту, ссылке и проекту. Ночью их складывает link_roll(),
+--                сегодняшний день всегда считается по самим переходам. Формула у готового и сырого одна (_link_raw), поэтому цифры совпадают
+--                до единицы; не сработала ночь — просто считаем по переходам, медленнее, но верно.
+-- link_pulse   — «колокольчик»: у проекта (и у ссылок агентства) одна строка, её меняет новый переход, но не чаще раза в 2 секунды.
+--                Кабинет слушает её вживую и по сигналу перечитывает цифры. Сами переходы в браузеры не рассылаются.
+-- _link_gone   — коды удалённых навсегда ссылок. Код напечатан на бумаге: другому его отдавать нельзя никогда.
+--
+-- ПРАВА. Таблицы кабинету закрыты, всё — через функции ниже. Сотрудник: право «monitoring» (view/edit) и только свои
+-- проекты; ссылки самого агентства — тоже по этому праву. Клиент: только свой проект и только если модуль включён —
+-- projects.client_views->>'monitoring' = 'on'. Выбран client_views, а не cl_hidden: тот перечисляет скрытое, и новый
+-- раздел открылся бы всем клиентам сразу. Здесь нет ключа — нет раздела.
+-- Кабинет заморожен — менять ничего нельзя, но напечатанные коды продолжают вести куда вели.
+--
+-- ПЕРЕХОД. Функция сайта api/r.js сначала спрашивает link_to(код) и сразу отправляет человека по адресу, а считает уже после ответа: link_hit().
+-- Роботов она в счёт не передаёт. Один человек по одному месту в течение часа — один переход, поэтому и повтор неудавшегося счёта
+-- второй раз не посчитает. «Люди» — разные отпечатки за день внутри проекта: тот же человек завтра считается снова.
+-- День и час — по Ташкенту.
+begin;
+set local lock_timeout = '3s';
+
+-- ─── таблицы ─────────────────────────────────────────────────────────────
+create table if not exists public.links (
+  id          uuid primary key default gen_random_uuid(),
+  agency_id   uuid not null references public.agencies(id) on delete cascade,
+  project_id  uuid references public.projects(id) on delete cascade,          -- null — ссылка самого агентства
+  name        text not null check (char_length(name) between 1 and 120),
+  url         text not null check (char_length(url) <= 2048),
+  labels      boolean not null default false,                                 -- дописывать utm-метки к адресу
+  expires_at  timestamptz,
+  after_url   text check (char_length(after_url) <= 2048),                    -- куда вести после срока; пусто — страница «Срок ссылки закончился»
+  paused      boolean not null default false,
+  created_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted_at  timestamptz
+);
+create index if not exists links_agency on public.links (agency_id, project_id) where deleted_at is null;
+create index if not exists links_project on public.links (project_id);
+create index if not exists links_created_by on public.links (created_by);
+
+create table if not exists public.link_places (
+  id          uuid primary key default gen_random_uuid(),
+  n           integer generated always as identity unique,                    -- короткий номер: им подписан каждый переход
+  link_id     uuid not null references public.links(id) on delete cascade,
+  code        text not null unique check (code ~ '^[a-z0-9][a-z0-9.-]{0,47}$'),
+  kind        text not null default 'qr' check (kind in ('link', 'qr')),
+  main        boolean not null default false,
+  name        text not null default '' check (char_length(name) <= 80),
+  url         text check (char_length(url) <= 2048),                          -- свой адрес места; пусто — адрес ссылки
+  paused      boolean not null default false,
+  design      jsonb not null default '{}'::jsonb check (jsonb_typeof(design) = 'object' and pg_column_size(design) <= 8192),
+  muted_until timestamptz,                                                    -- накрутка: до этого времени ведём, но не считаем
+  created_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  deleted_at  timestamptz,
+  constraint link_places_main_chk check (not main or (kind = 'link' and deleted_at is null and url is null))
+);
+create unique index if not exists link_places_main on public.link_places (link_id) where main;
+create index if not exists link_places_link on public.link_places (link_id);
+create index if not exists link_places_created_by on public.link_places (created_by);
+
+create table if not exists public.link_clicks (
+  place integer not null references public.link_places(n) on delete cascade,
+  at    timestamptz not null default now(),
+  v     bigint not null,
+  src   text, ref text, dev text, os text, app text, cc text, reg text, city text
+);
+create index if not exists link_clicks_place on public.link_clicks (place, at);
+
+create table if not exists public.link_designs (
+  id         uuid primary key default gen_random_uuid(),
+  agency_id  uuid not null references public.agencies(id) on delete cascade,
+  name       text not null check (char_length(name) between 1 and 60),
+  design     jsonb not null check (jsonb_typeof(design) = 'object' and pg_column_size(design) <= 8192),
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists link_designs_agency on public.link_designs (agency_id);
+create index if not exists link_designs_created_by on public.link_designs (created_by);
+
+create table if not exists public.link_groups (
+  id         uuid primary key default gen_random_uuid(),
+  agency_id  uuid not null references public.agencies(id) on delete cascade,
+  name       text not null check (char_length(name) between 1 and 60),
+  projects   uuid[] not null default '{}',
+  lead_id    uuid references public.profiles(id) on delete cascade,           -- «Ведёт Мираншах»: состав считается сам
+  idx        integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists link_groups_agency on public.link_groups (agency_id);
+create index if not exists link_groups_lead on public.link_groups (lead_id);
+
+-- итоги прошедших дней: одна строка на место и день. hours — 24 числа; src — откуда пришли на главное место; city — «UZ|Tashkent»
+create table if not exists public.link_days (
+  place integer not null references public.link_places(n) on delete cascade,
+  day date not null, k bigint not null, hours bigint[] not null, src jsonb not null, dev jsonb not null, city jsonb not null,
+  primary key (place, day)
+);
+-- люди за день. key: m:<номер места> | l:<ссылка> | p:<проект или агентство>
+create table if not exists public.link_people (key text not null, day date not null, n bigint not null, primary key (key, day));
+create table if not exists public._link_roll (one boolean primary key default true check (one), upto date not null);
+
+create table if not exists public.link_pulse (
+  id         uuid primary key default gen_random_uuid(),
+  agency_id  uuid not null references public.agencies(id) on delete cascade,
+  project_id uuid references public.projects(id) on delete cascade,
+  at         timestamptz not null default now(),
+  n          bigint not null default 1,
+  unique nulls not distinct (agency_id, project_id)
+);
+create index if not exists link_pulse_project on public.link_pulse (project_id);
+
+create table if not exists public._link_salts (day date primary key, salt text not null);
+create table if not exists public._link_gone (code text primary key, at timestamptz not null default now());
+
+do $$ declare t text; begin
+  foreach t in array array['links', 'link_places', 'link_clicks', 'link_designs', 'link_groups', 'link_days', 'link_people', 'link_pulse', '_link_salts', '_link_gone', '_link_roll'] loop
+    execute format('alter table public.%I enable row level security', t);       -- политик нет: кабинет ходит только через функции
+    execute format('revoke all on public.%I from public, anon, authenticated', t);
+    if t not like '\_%' then
+      execute format('drop trigger if exists agency_frozen_guard on public.%I', t);
+      execute format('create trigger agency_frozen_guard before insert or update or delete on public.%I for each statement execute function public.agency_frozen_guard()', t);
+    end if;
+  end loop;
+end $$;
+
+-- проект или агентство удалили — напечатанный код не должен достаться другому
+create or replace function public._link_code_keep() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin insert into public._link_gone (code) values (old.code) on conflict do nothing; return old; end $$;
+drop trigger if exists link_code_keep on public.link_places;
+create trigger link_code_keep after delete on public.link_places for each row execute function public._link_code_keep();
+
+-- ─── адреса и коды ───────────────────────────────────────────────────────
+-- адрес без «https://» дописываем: «t.me/kanal» и «site.uz:8080/x» — тоже адреса
+create or replace function public._link_url_norm(u text) returns text language sql immutable set search_path = pg_catalog, public, pg_temp as $$
+  select case when x = '' then null when x ~* '^[a-z][a-z0-9+-]*:' and x !~* '^[a-z0-9.-]+:[0-9]{1,5}([/?#]|$)' then x else 'https://' || x end
+    from (select btrim(coalesce(u, ''), E' \t\r\n') x) t $$;
+
+-- Почему такой адрес не берём; null — всё хорошо. То же правило, в более короткой форме, повторяет api/r.js перед самим переходом.
+-- scheme — не сайт, не Telegram, не телефон и не почта; user — «логин@» в адресе (так подделывают чужой сайт); ip — цифры вместо имени;
+-- host — нет такого имени; puny — похожие буквы другого алфавита; short — чужой сокращатель: куда ведёт, не видно; self — наша же короткая
+-- ссылка, получился бы круг; file — программа, браузеры за такое помечают весь домен.
+create or replace function public._link_url_bad(u text) returns text language plpgsql immutable set search_path = pg_catalog, public, pg_temp as $$
+declare a text; h text; path text; t text;
+begin
+  if u is null or u = '' then return 'empty'; end if;
+  if char_length(u) > 2048 then return 'long'; end if;
+  if u ~ '[[:cntrl:][:space:]\\<>"`]' then return 'chars'; end if;
+  if u !~* '^https?:' then
+    if u ~* '^tel:\+?[0-9()-]{3,24}$' or u ~* '^sms:\+?[0-9]{3,20}([?&]body=.*)?$' or u ~* '^mailto:[^@?]+@[a-z0-9.-]+\.[a-z]{2,}(\?.*)?$'
+       or u ~* '^tg://[a-z]+(\?.*)?$' or u ~* '^whatsapp://send/?\?.+$' or u ~* '^viber://[a-z]+/?\?.+$' then return null; end if;
+    return 'scheme';
+  end if;
+  a := (regexp_match(u, '^https?://([^/?#]*)', 'i'))[1];
+  if a is null or a = '' then return 'host'; end if;
+  if position('@' in a) > 0 then return 'user'; end if;
+  h := lower(rtrim(regexp_replace(a, ':[0-9]{1,5}$', ''), '.'));
+  if h ~ '[]:[%]' then return 'ip'; end if;
+  t := (regexp_match(h, '([^.]*)$'))[1];
+  if h !~ '\.' or h like '%..%' or h ~ '(^|\.)-|-(\.|$)' or char_length(h) > 253 then
+    return case when h ~ '^(0x[0-9a-f]+|[0-9]+)$' then 'ip' else 'host' end; end if;
+  if t ~ '^(0x[0-9a-f]*|[0-9]+)$' then return 'ip'; end if;
+  if t in ('local', 'localhost', 'internal', 'lan', 'home', 'corp', 'onion', 'invalid') then return 'host'; end if;
+  if h !~ '^[a-z0-9.-]+$' then return case when h ~ '^[а-яёўқғҳ0-9.-]+$' then null else 'puny' end; end if;      -- «пример.рф» — можно, смесь алфавитов — нет
+  if h ~ '(^|\.)xn--' and t !~ '^xn--' then return 'puny'; end if;
+  if t !~ '^([a-z]{2,63}|xn--[a-z0-9-]+)$' then return 'host'; end if;
+  if regexp_replace(h, '^www\.', '') in ('bit.ly', 'bitly.com', 'tinyurl.com', 'goo.gl', 't.co', 'ow.ly', 'is.gd', 'v.gd', 'buff.ly', 'rebrand.ly', 'cutt.ly', 'cutt.us', 'rb.gy', 'shorturl.at',
+       'short.io', 'tiny.cc', 't.ly', 'u.to', 'clck.ru', 'vk.cc', 'goo.su', 'qps.ru', 'surl.li', 'lnkd.in', 'soo.gd', 's.id', 'shorte.st', 'adf.ly', 'bl.ink', 'dub.sh', 'kutt.it') then return 'short'; end if;
+  path := coalesce((regexp_match(u, '^https?://[^/?#]*([^?#]*)', 'i'))[1], '');
+  if regexp_replace(h, '^www\.', '') = 'detroyd.com' and path ~* '^/+(r|api/r)(/|$)' then return 'self'; end if;
+  if path ~* '\.(exe|scr|bat|cmd|msi|vbs|jar|ps1|hta|lnk|apk|dmg|iso)$' then return 'file'; end if;
+  return null;
+end $$;
+
+-- «Меню доставки» → «menyu-dostavki»: русские и узбекские буквы латиницей
+create or replace function public._link_slug(s text) returns text language sql immutable set search_path = pg_catalog, public, pg_temp as $$
+  select btrim(left(btrim(regexp_replace(translate(
+      replace(replace(replace(replace(replace(replace(replace(replace(replace(lower(coalesce(s, '')),
+        'щ', 'sch'), 'ш', 'sh'), 'ч', 'ch'), 'ж', 'zh'), 'ю', 'yu'), 'я', 'ya'), 'х', 'h'), 'ц', 'ts'), 'ё', 'e'),
+      'абвгдезийклмнопрстуфыэўқғҳъь‘’''', 'abvgdeziyklmnoprstufyeoqgh'), '[^a-z0-9]+', '-', 'g'), '-'), 28), '-') $$;
+
+create or replace function public._link_code_busy(c text) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select c in ('api', 'admin', 'app', 'login', 'logout', 'auth', 'support', 'help', 'pay', 'payment', 'oplata', 'bank', 'detroyd', 'triada', 'demo', 'test', 'r', 'qr')
+      or exists (select 1 from public.link_places p where p.code = c) or exists (select 1 from public._link_gone g where g.code = c) $$;
+
+create or replace function public._link_rand(k integer) returns text language sql volatile set search_path = pg_catalog, public, pg_temp as $$
+  select string_agg(substr('23456789abcdefghjkmnpqrstuvwxyz', 1 + get_byte(b, i) % 31, 1), '') from (select sha256(convert_to(gen_random_uuid()::text, 'UTF8')) b) x, generate_series(0, k - 1) i $$;
+
+create or replace function public._link_code_new(p_base text) returns text language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare b text := public._link_slug(p_base); c text;
+begin
+  if char_length(b) < 2 then b := 'link'; end if;
+  if b <> 'link' and not public._link_code_busy(b) then return b; end if;
+  for i in 2..9 loop c := b || '-' || i; if not public._link_code_busy(c) then return c; end if; end loop;
+  loop c := b || '-' || public._link_rand(4); if not public._link_code_busy(c) then return c; end if; end loop;
+end $$;
+
+-- ─── кто что видит ───────────────────────────────────────────────────────
+create or replace function public._links_visible() returns setof public.links language sql stable security definer set search_path = public, pg_temp as $$
+  with me as materialized (select p.id, p.agency_id, p.role::text as role from public.profiles p where p.id = auth.uid() and p.archived_at is null)
+  select l.* from me join public.links l on l.agency_id = me.agency_id
+   where l.deleted_at is null and me.role in ('agency_owner', 'member') and (select public.can_view('monitoring'))
+     and (l.project_id is null or (select public.rls_scope_all()) or l.project_id = any ((select public.rls_member_projects())::uuid[]))
+  union all
+  select l.* from me join public.projects pr on pr.client_id = me.id and pr.client_views->>'monitoring' = 'on' join public.links l on l.project_id = pr.id
+   where l.deleted_at is null and me.role = 'client' $$;
+
+-- проекты раздела агентства: свои, даже если ссылок ещё нет
+create or replace function public._link_projects_visible() returns setof public.projects language sql stable security definer set search_path = public, pg_temp as $$
+  select pr.* from public.profiles p join public.projects pr on pr.agency_id = p.agency_id
+   where p.id = auth.uid() and p.archived_at is null and p.role::text in ('agency_owner', 'member') and (select public.can_view('monitoring'))
+     and ((select public.rls_scope_all()) or pr.id = any ((select public.rls_member_projects())::uuid[])) $$;
+
+create or replace function public._link_can_edit(p_project uuid) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select p.role::text in ('agency_owner', 'member') and public.can_view('monitoring') and public.can_edit('monitoring')
+      and (p_project is null or exists (select 1 from public._link_projects_visible() v where v.id = p_project))
+     from public.profiles p where p.id = auth.uid() and p.archived_at is null), false) $$;
+
+create or replace function public._link_group_projects(p_group uuid) returns uuid[] language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select array_agg(v.id) from public.link_groups g join public._link_projects_visible() v on v.agency_id = g.agency_id and (v.id = any (g.projects) or v.lead_id = g.lead_id)
+                    where g.id = p_group), '{}') $$;
+
+-- Выборка: какие места входят. p: project | agency:true | projects:[…] | group | links:[…] | places:[…]; ничего — все проекты.
+-- Удалённое место в итогах ссылки остаётся: переходы были, цифра задним числом меняться не должна.
+create or replace function public._link_scope(p jsonb) returns table (n integer, place_id uuid, link_id uuid, project_id uuid, kind text, main boolean, pname text, lname text, gone boolean, born date)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select m.n, m.id, l.id, l.project_id, m.kind, m.main, m.name, l.name, m.deleted_at is not null, (case when p ? 'places' then m.created_at else l.created_at end at time zone 'Asia/Tashkent')::date
+    from public._links_visible() l join public.link_places m on m.link_id = l.id
+   where case when p ? 'places' then m.id::text in (select jsonb_array_elements_text(p->'places'))
+              when p ? 'links' then l.id::text in (select jsonb_array_elements_text(p->'links'))
+              when p ? 'project' then l.project_id::text = p->>'project'
+              when p ? 'projects' then l.project_id::text in (select jsonb_array_elements_text(p->'projects'))
+              when p ? 'group' then l.project_id = any (public._link_group_projects((p->>'group')::uuid))
+              when coalesce((p->>'agency')::boolean, false) then l.project_id is null
+              else l.project_id is not null end $$;
+
+-- период: дни Ташкента включительно, по умолчанию последние 30. Прошлый период — такой же длины и до того же часа: иначе утром всё «упало»
+create or replace function public._link_span(p jsonb, out d1 date, out d2 date, out days integer, out a timestamptz, out b timestamptz, out pa timestamptz, out pb timestamptz)
+language plpgsql stable set search_path = public, pg_temp as $$
+declare t date := (now() at time zone 'Asia/Tashkent')::date;
+begin
+  d2 := least(coalesce((p->>'to')::date, t), t); d1 := coalesce((p->>'from')::date, d2 - 29);
+  if d1 > d2 then d1 := d2; end if; if d2 - d1 > 730 then d1 := d2 - 730; end if;
+  days := d2 - d1 + 1; a := d1::timestamp at time zone 'Asia/Tashkent'; b := (d2 + 1)::timestamp at time zone 'Asia/Tashkent';
+  pa := a - make_interval(days => days); pb := least(b, now()) - make_interval(days => days);
+end $$;
+
+-- Ключи источников: qr | p:<место> | w:<сайт> | instagram, telegram, google, direct… Названное место важнее того, что сообщил браузер
+create or replace function public._link_growth(cur bigint, was bigint) returns integer language sql immutable as $$
+  select case when coalesce(was, 0) = 0 then null else round((cur - was) * 100.0 / was)::integer end $$;
+
+-- ─── статистика ──────────────────────────────────────────────────────────
+-- Отбор по устройству, городу и сайту-источнику готовые итоги не знают: с ним считаем по переходам
+create or replace function public._link_raw_only(p jsonb) returns boolean language sql immutable as $$
+  select coalesce(nullif(p->>'device', ''), nullif(p->>'city', '')) is not null or (nullif(p->>'source', '') is not null and p->>'source' <> 'qr' and p->>'source' not like 'p:%') $$;
+
+-- места выборки с учётом отбора по источнику: «QR» и названное место — это сами места, остальное бывает только у главного
+create or replace function public._link_ns(p jsonb) returns integer[] language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(array_agg(z.n), '{}') from public._link_scope(p) z
+   where case when nullif(p->>'source', '') is null then true when p->>'source' = 'qr' then z.kind = 'qr' when p->>'source' like 'p:%' then z.kind = 'link' and not z.main and 'p:' || z.pname = p->>'source' else z.main end $$;
+
+-- Итоги по местам и дням из самих переходов. По этой же формуле link_roll() складывает готовые
+create or replace function public._link_raw(p_ns integer[], p_from date, p_to date, p jsonb) returns table (place integer, day date, k bigint, hours bigint[], src jsonb, dev jsonb, city jsonb)
+language sql stable security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+  with c as (
+    select x.place, t.lt::date as day, extract(hour from t.lt)::int as h, case when m.main then case when x.src = 'site' then 'w:' || coalesce(x.ref, '') else coalesce(x.src, 'direct') end end as s, coalesce(x.dev, 'other') as dv, coalesce(x.cc, '') || '|' || x.city as ct
+      from public.link_clicks x join public.link_places m on m.n = x.place cross join lateral (select x.at at time zone 'Asia/Tashkent') t(lt)
+     where x.place = any (p_ns) and x.at >= (p_from)::timestamp at time zone 'Asia/Tashkent' and x.at < (p_to + 1)::timestamp at time zone 'Asia/Tashkent'
+       and (nullif(p->>'device', '') is null or coalesce(x.dev, 'other') = p->>'device') and (nullif(p->>'city', '') is null or x.city = p->>'city')
+       and (not public._link_raw_only(jsonb_build_object('source', p->>'source')) or case when x.src = 'site' then 'w:' || coalesce(x.ref, '') else coalesce(x.src, 'direct') end = p->>'source')),
+  g as (select c.place, c.day, c.h, c.s, c.dv, c.ct, grouping(c.h) gh, grouping(c.s) gs, grouping(c.dv) gd, grouping(c.ct) gc, count(*) k from c
+         group by grouping sets ((c.place, c.day, c.h), (c.place, c.day, c.s), (c.place, c.day, c.dv), (c.place, c.day, c.ct)))
+  select g.place, g.day, (sum(g.k) filter (where g.gh = 0))::bigint, array[coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 0), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 1), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 2), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 3), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 4), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 5), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 6), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 7), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 8), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 9), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 10), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 11), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 12), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 13), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 14), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 15), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 16), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 17), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 18), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 19), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 20), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 21), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 22), 0), coalesce(sum(g.k) filter (where g.gh = 0 and g.h = 23), 0)]::bigint[],
+         coalesce(jsonb_object_agg(g.s, g.k) filter (where g.gs = 0 and g.s is not null), '{}'), coalesce(jsonb_object_agg(g.dv, g.k) filter (where g.gd = 0), '{}'), coalesce(jsonb_object_agg(g.ct, g.k) filter (where g.gc = 0 and g.ct is not null), '{}')
+    from g group by g.place, g.day $$;
+
+-- то же, но прошедшие дни — готовые
+create or replace function public._link_daily(p_ns integer[], p_from date, p_to date, p jsonb) returns table (place integer, day date, k bigint, hours bigint[], src jsonb, dev jsonb, city jsonb)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare u date := case when public._link_raw_only(p) then null else (select r.upto from public._link_roll r) end; f date := greatest(p_from, coalesce(u + 1, p_from));
+begin
+  if u >= p_from then return query select d.place, d.day, d.k, d.hours, d.src, d.dev, d.city from public.link_days d where d.place = any (p_ns) and d.day between p_from and least(p_to, u); end if;
+  if f <= p_to then return query select * from public._link_raw(p_ns, f, p_to, p); end if;
+end $$;
+
+-- переходы прошлого периода по местам: полные дни готовые, последний — до того же часа и минуты
+create or replace function public._link_was(p_ns integer[], p jsonb) returns table (place integer, k bigint)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare s record; u date := case when public._link_raw_only(p) then null else (select r.upto from public._link_roll r) end; last date; f timestamptz;
+begin
+  select * into s from public._link_span(p);
+  last := case when u is not null then least(u, (s.pb at time zone 'Asia/Tashkent')::date - 1) end; f := greatest(s.pa, coalesce((last + 1)::timestamp at time zone 'Asia/Tashkent', s.pa));
+  return query select z.place, sum(z.k)::bigint from (
+    select d.place, d.k from public.link_days d where last is not null and d.place = any (p_ns) and d.day between s.d1 - s.days and last
+    union all select x.place, count(*) from public.link_clicks x where x.place = any (p_ns) and x.at >= f and x.at < s.pb and (nullif(p->>'device', '') is null or coalesce(x.dev, 'other') = p->>'device') and (nullif(p->>'city', '') is null or x.city = p->>'city')
+       and (not public._link_raw_only(jsonb_build_object('source', p->>'source')) or case when x.src = 'site' then 'w:' || coalesce(x.ref, '') else coalesce(x.src, 'direct') end = p->>'source') group by 1) z group by 1;
+end $$;
+
+-- Люди. p_lvl: m — по местам, l — по ссылкам, p — по проектам, s — вся выборка разом. В сумме по проектам человек, зашедший за день к двум клиентам, — двое.
+create or replace function public._link_people(p_lvl text, p_ns integer[], p_from date, p_to date, p jsonb) returns table (key text, n bigint)
+language plpgsql stable security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+declare u date := case when p_lvl = 's' or public._link_raw_only(p) or nullif(p->>'source', '') is not null then null else (select r.upto from public._link_roll r) end; f date := greatest(p_from, coalesce(u + 1, p_from)); ks text[];
+begin
+  ks := case when u is null then '{}' else array(select distinct case p_lvl when 'm' then 'm:' || m.n when 'l' then 'l:' || l.id else 'p:' || coalesce(l.project_id, l.agency_id) end from public.link_places m join public.links l on l.id = m.link_id where m.n = any (p_ns)) end;
+  return query with a as (select t.key, t.n from public.link_people t where t.key = any (ks) and t.day between p_from and least(p_to, u)
+    union all select q.wk, count(*) from (select distinct case p_lvl when 'm' then 'm:' || m.n when 'l' then 'l:' || l.id when 'p' then 'p:' || coalesce(l.project_id, l.agency_id) else 's' end as wk, y.v
+        from (select distinct x.place, x.v from public.link_clicks x where f <= p_to and x.place = any (p_ns) and x.at >= (f)::timestamp at time zone 'Asia/Tashkent' and x.at < (p_to + 1)::timestamp at time zone 'Asia/Tashkent'
+         and (nullif(p->>'device', '') is null or coalesce(x.dev, 'other') = p->>'device') and (nullif(p->>'city', '') is null or x.city = p->>'city')
+       and (not public._link_raw_only(jsonb_build_object('source', p->>'source')) or case when x.src = 'site' then 'w:' || coalesce(x.ref, '') else coalesce(x.src, 'direct') end = p->>'source')) y join public.link_places m on m.n = y.place join public.links l on l.id = m.link_id) q group by 1)
+  select a.key, sum(a.n)::bigint from a group by a.key;
+end $$;
+
+-- Сложить прошедшие дни. Каждую ночь в 00:10 по Ташкенту; повторный вызов ничего не портит
+create or replace function public.link_roll() returns integer language plpgsql volatile security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+declare t date := (now() at time zone 'Asia/Tashkent')::date; f date; ns integer[]; k integer := 0;
+begin
+  if not pg_try_advisory_xact_lock(hashtext('link_roll')) then return 0; end if;
+  select r.upto + 1 into f from public._link_roll r;
+  if f is null then select (min(c.at) at time zone 'Asia/Tashkent')::date into f from public.link_clicks c; end if;
+  if f is null or f >= t then return 0; end if;
+  select coalesce(array_agg(distinct c.place), '{}') into ns from public.link_clicks c where c.at >= (f)::timestamp at time zone 'Asia/Tashkent' and c.at < (t)::timestamp at time zone 'Asia/Tashkent';
+  insert into public.link_days (place, day, k, hours, src, dev, city) select * from public._link_raw(ns, f, t - 1, '{}') on conflict (place, day) do update set k = excluded.k, hours = excluded.hours, src = excluded.src, dev = excluded.dev, city = excluded.city;
+  get diagnostics k = row_count;
+  insert into public.link_people (key, day, n)
+    select z.key, z.day, count(distinct z.v) from (select w.key, (c.at at time zone 'Asia/Tashkent')::date as day, c.v from public.link_clicks c join public.link_places m on m.n = c.place join public.links l on l.id = m.link_id
+        cross join lateral (values ('m:' || m.n), ('l:' || l.id), (case when l.deleted_at is null then 'p:' || coalesce(l.project_id, l.agency_id) end)) w(key)
+       where w.key is not null and c.at >= (f)::timestamp at time zone 'Asia/Tashkent' and c.at < (t)::timestamp at time zone 'Asia/Tashkent') z group by 1, 2
+    on conflict (key, day) do update set n = excluded.n;
+  insert into public._link_roll (one, upto) values (true, t - 1) on conflict (one) do update set upto = excluded.upto;
+  return k;
+end $$;
+
+-- ссылку удалили или перенесли — люди проекта за прошлые дни считаются заново: простым вычитанием их не поправить
+create or replace function public._link_people_again(p_agency uuid, p_project uuid) returns void language sql volatile security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+  delete from public.link_people where key = 'p:' || coalesce(p_project, p_agency);
+  insert into public.link_people (key, day, n) select 'p:' || coalesce(p_project, p_agency), (c.at at time zone 'Asia/Tashkent')::date, count(distinct c.v)
+    from public._link_roll r, public.links l join public.link_places m on m.link_id = l.id join public.link_clicks c on c.place = m.n
+   where l.agency_id = p_agency and l.project_id is not distinct from p_project and l.deleted_at is null and c.at < (r.upto + 1)::timestamp at time zone 'Asia/Tashkent' group by 2 $$;
+create or replace function public._link_moved() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.deleted_at is distinct from old.deleted_at or new.project_id is distinct from old.project_id then
+    perform public._link_people_again(old.agency_id, old.project_id);
+    if new.project_id is distinct from old.project_id then perform public._link_people_again(new.agency_id, new.project_id); end if;
+  end if; return null;
+end $$;
+drop trigger if exists link_moved on public.links;
+create trigger link_moved after update on public.links for each row execute function public._link_moved();
+
+-- Выводы из таблицы «день недели × час». l и q — по 168 чисел (понедельник 0 ч, понедельник 1 ч, …): переходы по ссылке и с QR.
+-- p_from, p_to — дни, когда считать было что: от создания первой ссылки выборки или начала периода до его конца.
+-- ЧЕСТНОСТЬ. Дни недели сравниваем по СРЕДНЕМУ за такой день, а не по сумме: в 30 днях пятниц может быть пять, а вторников четыре.
+-- Мало данных — не выводы, а enough:false: меньше 100 переходов (why:'clicks') или меньше 14 дней (why:'days'). Пик отдельно по ссылкам
+-- и отдельно по QR — только если у этой половины не меньше 30 переходов.
+-- window — два часа подряд с самым большим средним: weekday 1–7 (понедельник — 1), hour — начало, n — сколько всего, avg — в среднем за день;
+-- weekday — лучший день; evening — доля 17:00–22:00 в процентах; peak — лучшие два часа суток по ссылкам и по QR;
+-- quiet — самый длинный тихий отрезок суток {from, to}: каждый его час слабее четверти среднего часа. to меньше from — через полночь.
+create or replace function public._link_insights(l bigint[], q bigint[], p_from date, p_to date) returns jsonb
+language plpgsql immutable set search_path = public, pg_temp as $$
+declare dn integer[]; tot bigint := 0; hl bigint[] := array_fill(0::bigint, array[24]); hq bigint[] := hl; wd bigint[] := array_fill(0::bigint, array[7]); k bigint; av numeric; best numeric := -1; bw int; bh int; bn bigint;
+  dbest numeric := -1; dw int; ev bigint := 0; sl bigint := 0; sq bigint := 0; pl int; pq int; m bigint; run int; qlen int := 0; qfrom int; days int := greatest(p_to - p_from + 1, 0); r jsonb;
+begin
+  select array_agg((select count(*)::int from generate_series(0, days - 1) i where extract(isodow from p_from + i)::int = w) order by w) into dn from generate_series(1, 7) w;
+  for w in 0..6 loop for h in 0..23 loop
+    k := l[w * 24 + h + 1] + q[w * 24 + h + 1]; tot := tot + k; wd[w + 1] := wd[w + 1] + k; hl[h + 1] := hl[h + 1] + l[w * 24 + h + 1]; hq[h + 1] := hq[h + 1] + q[w * 24 + h + 1];
+    if h between 17 and 21 then ev := ev + k; end if;
+    if h < 23 and dn[w + 1] > 0 then m := k + l[w * 24 + h + 2] + q[w * 24 + h + 2]; av := m::numeric / dn[w + 1]; if av > best then best := av; bw := w + 1; bh := h; bn := m; end if; end if;
+  end loop; if dn[w + 1] > 0 and wd[w + 1]::numeric / dn[w + 1] > dbest then dbest := wd[w + 1]::numeric / dn[w + 1]; dw := w + 1; end if; end loop;
+  r := jsonb_build_object('weekday_days', to_jsonb(dn), 'enough', tot >= 100 and days >= 14, 'clicks', tot, 'days', days, 'need', jsonb_build_object('clicks', 100, 'days', 14));
+  if tot < 100 then return r || '{"why":"clicks"}'; elsif days < 14 then return r || '{"why":"days"}'; end if;
+  select sum(x), sum(y) into sl, sq from unnest(hl, hq) z(x, y); m := -1; k := -1;
+  for h in 1..23 loop if hl[h] + hl[h + 1] > m then m := hl[h] + hl[h + 1]; pl := h - 1; end if; if hq[h] + hq[h + 1] > k then k := hq[h] + hq[h + 1]; pq := h - 1; end if; end loop;
+  for s in 0..23 loop run := 0; while run < 23 and (hl[(s + run) % 24 + 1] + hq[(s + run) % 24 + 1]) * 96 < tot loop run := run + 1; end loop; if run > qlen then qlen := run; qfrom := s; end if; end loop;
+  return r || jsonb_build_object('window', jsonb_build_object('weekday', bw, 'hour', bh, 'n', bn, 'avg', round(best, 1)), 'weekday', jsonb_build_object('weekday', dw, 'n', wd[dw], 'avg', round(dbest, 1)),
+    'evening', round(ev * 100.0 / tot)::int, 'peak', jsonb_build_object('link', case when sl >= 30 then jsonb_build_object('hour', pl, 'n', m) end, 'qr', case when sq >= 30 then jsonb_build_object('hour', pq, 'n', k) end),
+    'quiet', case when qlen >= 2 then jsonb_build_object('from', qfrom, 'to', (qfrom + qlen) % 24) end);
+end $$;
+
+-- 168 чисел → семь строк по 24
+create or replace function public._link_rows(a bigint[]) returns jsonb language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_agg(to_jsonb(a[w * 24 + 1 : w * 24 + 24]) order by w) from generate_series(0, 6) w $$;
+
+-- Итоги выборки. Отбор: source, device, city — ключи из options.
+create or replace function public.link_stats(p jsonb default '{}') returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+declare s record; ns integer[]; r jsonb; o jsonb; born date; ml bigint[]; mq bigint[]; lvl text; was bigint; ppl bigint;
+begin
+  select * into s from public._link_span(p); ns := public._link_ns(p); select min(z.born) into born from public._link_scope(p) z;
+  lvl := case when p ? 'places' then case jsonb_array_length(p->'places') when 1 then 'm' else 's' end when p ? 'links' then case jsonb_array_length(p->'links') when 1 then 'l' else 's' end else 'p' end;
+  select coalesce(sum(w.k), 0) into was from public._link_was(ns, p) w; select coalesce(sum(z.n), 0) into ppl from public._link_people(lvl, ns, s.d1, s.d2, p) z;
+  with d as materialized (select x.day, x.k, x.hours, x.src, x.dev, x.city, m.kind = 'qr' as qr, m.main, m.name from public._link_daily(ns, s.d1, s.d2, p) x join public.link_places m on m.n = x.place),
+  hh as materialized (select day, qr, sum(k)::bigint k, array[sum(hours[1]),sum(hours[2]),sum(hours[3]),sum(hours[4]),sum(hours[5]),sum(hours[6]),sum(hours[7]),sum(hours[8]),sum(hours[9]),sum(hours[10]),sum(hours[11]),sum(hours[12]),sum(hours[13]),sum(hours[14]),sum(hours[15]),sum(hours[16]),sum(hours[17]),sum(hours[18]),sum(hours[19]),sum(hours[20]),sum(hours[21]),sum(hours[22]),sum(hours[23]),sum(hours[24])]::bigint[] h from d group by 1, 2),
+  wk as materialized (select extract(isodow from day)::int - 1 as w, qr, array[sum(h[1]),sum(h[2]),sum(h[3]),sum(h[4]),sum(h[5]),sum(h[6]),sum(h[7]),sum(h[8]),sum(h[9]),sum(h[10]),sum(h[11]),sum(h[12]),sum(h[13]),sum(h[14]),sum(h[15]),sum(h[16]),sum(h[17]),sum(h[18]),sum(h[19]),sum(h[20]),sum(h[21]),sum(h[22]),sum(h[23]),sum(h[24])]::bigint[] h from hh group by 1, 2),
+  mx as (select array_agg(coalesce(a.h[i % 24 + 1], 0) order by i) l, array_agg(coalesce(b.h[i % 24 + 1], 0) order by i) q from generate_series(0, 167) i left join wk a on a.w = i / 24 and not a.qr left join wk b on b.w = i / 24 and b.qr),
+  sr as (select z.key, sum(z.n)::bigint n from (select 'qr' as key, sum(k) n from d where qr having sum(k) > 0 union all select 'p:' || name, sum(k) from d where not qr and not main group by 1 union all select e.key, sum(e.value::bigint) from d, jsonb_each_text(d.src) e where d.main group by 1) z group by 1),
+  dv as (select e.key, sum(e.value::bigint)::bigint n from d, jsonb_each_text(d.dev) e group by 1),
+  ct as (select e.key, sum(e.value::bigint)::bigint n from d, jsonb_each_text(d.city) e group by 1 order by 2 desc, 1 limit 50)
+  select jsonb_build_object('clicks', (select coalesce(sum(k), 0) from hh), 'qr', (select coalesce(sum(k), 0) from hh where qr),
+    'series', (select jsonb_agg(jsonb_build_object('d', q.d, 'l', coalesce(a.k, 0), 'q', coalesce(b.k, 0)) order by q.d) from (select s.d1 + i as d from generate_series(0, s.days - 1) i) q left join hh a on a.day = q.d and not a.qr left join hh b on b.day = q.d and b.qr),
+    'sources', (select coalesce(jsonb_agg(jsonb_build_object('k', key, 'n', n) order by n desc, key), '[]') from sr), 'devices', (select coalesce(jsonb_agg(jsonb_build_object('k', key, 'n', n) order by n desc, key), '[]') from dv),
+    'cities', (select coalesce(jsonb_agg(jsonb_build_object('k', split_part(key, '|', 2), 'cc', split_part(key, '|', 1), 'n', n) order by n desc, key), '[]') from ct)), mx.l, mx.q into r, ml, mq from mx;
+  r := r || jsonb_build_object('from', s.d1, 'to', s.d2, 'days', s.days, 'people', ppl, 'prev', was, 'growth', public._link_growth((r->>'clicks')::bigint, was),
+    'matrix', jsonb_build_object('link', public._link_rows(ml), 'qr', public._link_rows(mq)),
+    'weekdays', (select jsonb_agg((select sum(ml[w * 24 + h] + mq[w * 24 + h]) from generate_series(1, 24) h) order by w) from generate_series(0, 6) w),
+    'hours', (select jsonb_agg((select sum(ml[w * 24 + h] + mq[w * 24 + h]) from generate_series(0, 6) w) order by h) from generate_series(1, 24) h),
+    'insights', public._link_insights(ml, mq, greatest(s.d1, coalesce(born, s.d1)), s.d2));
+  if coalesce(nullif(p->>'source', ''), nullif(p->>'device', ''), nullif(p->>'city', '')) is null then o := jsonb_build_object('sources', r->'sources', 'devices', r->'devices', 'cities', r->'cities');
+  else o := public.link_stats(p - 'source' - 'device' - 'city')->'options'; end if;      -- в списках отбора — всё, что было за период, а не остаток после отбора
+  return r || jsonb_build_object('options', o);
+end $$;
+
+-- столбики периода: восемь частей; у короткого — по дню; у одного дня — по три часа
+create or replace function public._link_bar(p_day date, d1 date, days integer) returns integer language sql immutable as $$ select case when days >= 8 then (p_day - d1) * 8 / days else p_day - d1 end $$;
+create or replace function public._link_spark(b bigint[], days integer) returns jsonb language sql immutable as $$ select jsonb_agg(coalesce(b[i], 0) order by i) from generate_series(1, case when days = 1 then 8 else least(days, 8) end) i $$;
+
+-- цифры по местам: сейчас, раньше, столбики. Основа списков ниже
+create or replace function public._link_cells(p jsonb, p_ns integer[]) returns table (place integer, cur bigint, was bigint, bars bigint[])
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare s record;
+begin
+  select * into s from public._link_span(p);
+  return query with x as (select y.place, case when s.days = 1 then e.o - 1 else public._link_bar(y.day, s.d1, s.days) end as b, sum(case when s.days = 1 then e.v else y.k end)::bigint k
+         from public._link_daily(p_ns, s.d1, s.d2, p) y left join lateral (select (z.i + 2) / 3 as o, sum(y.hours[z.i]) v from generate_series(1, 24) z(i) where s.days = 1 group by 1) e on true group by 1, 2),
+  c as (select x.place, sum(x.k)::bigint k, array[sum(x.k) filter (where x.b = 0), sum(x.k) filter (where x.b = 1), sum(x.k) filter (where x.b = 2), sum(x.k) filter (where x.b = 3), sum(x.k) filter (where x.b = 4), sum(x.k) filter (where x.b = 5), sum(x.k) filter (where x.b = 6), sum(x.k) filter (where x.b = 7)]::bigint[] b from x group by 1),
+  w as (select z.place, z.k from public._link_was(p_ns, p) z)
+  select coalesce(c.place, w.place), coalesce(c.k, 0), coalesce(w.k, 0), c.b from c full join w on w.place = c.place;
+end $$;
+
+-- Список ссылок с местами и цифрами. Дизайн и правка — только сотрудникам; клиент видит цифры.
+create or replace function public.link_list(p jsonb default '{}') returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+declare s record; ns integer[] := public._link_ns(p); r jsonb; staff boolean := public.can_view('monitoring');
+begin
+  select * into s from public._link_span(p);
+  with sc as materialized (select * from public._link_scope(p)), ce as materialized (select * from public._link_cells(p, ns)),
+  pm as materialized (select * from public._link_people('m', ns, s.d1, s.d2, p)), pl as materialized (select * from public._link_people('l', ns, s.d1, s.d2, p)),
+  t as materialized (select sc.link_id, sc.project_id, coalesce(sum(ce.cur), 0)::bigint cur, coalesce(sum(ce.was), 0)::bigint was, coalesce(sum(ce.cur) filter (where sc.kind = 'qr'), 0)::bigint qr,
+         array[sum(ce.bars[1]), sum(ce.bars[2]), sum(ce.bars[3]), sum(ce.bars[4]), sum(ce.bars[5]), sum(ce.bars[6]), sum(ce.bars[7]), sum(ce.bars[8])]::bigint[] bars from sc left join ce on ce.place = sc.n group by 1, 2),
+  ps as materialized (select sc.link_id, jsonb_agg(jsonb_build_object('id', m.id, 'code', m.code, 'kind', m.kind, 'name', m.name, 'url', m.url, 'paused', m.paused, 'created_at', m.created_at,
+          'design', case when staff then m.design end, 'clicks', coalesce(ce.cur, 0), 'growth', public._link_growth(coalesce(ce.cur, 0), ce.was), 'people', coalesce(pm.n, 0)) order by coalesce(ce.cur, 0) desc, m.created_at, m.n) a
+          from sc join public.link_places m on m.n = sc.n left join ce on ce.place = sc.n left join pm on pm.key = 'm:' || sc.n where not sc.main and not sc.gone group by 1),
+  ed as materialized (select x.project_id, staff and public._link_can_edit(x.project_id) ok from (select distinct project_id from sc) x)
+  select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'project', l.project_id, 'name', l.name, 'url', l.url, 'code', mn.code, 'paused', l.paused, 'labels', l.labels, 'expires_at', l.expires_at, 'after_url', l.after_url,
+      'ended', coalesce(l.expires_at <= now(), false), 'created_at', l.created_at, 'can', ed.ok, 'clicks', t.cur, 'qr', t.qr, 'growth', public._link_growth(t.cur, t.was), 'people', coalesce(pl.n, 0),
+      'spark', public._link_spark(t.bars, s.days), 'places', coalesce(ps.a, '[]')) order by t.cur desc, l.created_at desc, l.id), '[]') into r
+    from t join public.links l on l.id = t.link_id join public.link_places mn on mn.link_id = l.id and mn.main join ed on ed.project_id is not distinct from l.project_id left join ps on ps.link_id = l.id left join pl on pl.key = 'l:' || l.id;
+  return r;
+end $$;
+
+-- Раздел агентства: проекты с цифрами, лучшие ссылки, группы. p.group — только проекты группы.
+create or replace function public.link_projects(p jsonb default '{}') returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+declare s record; ids uuid[]; q jsonb := p - 'project' - 'links' - 'places' - 'agency'; ns integer[]; r jsonb;
+begin
+  if not public.can_view('monitoring') then return jsonb_build_object('projects', '[]'::jsonb, 'top', '[]'::jsonb, 'groups', '[]'::jsonb); end if;
+  if p ? 'group' then ids := public._link_group_projects((p->>'group')::uuid); elsif p ? 'projects' then select coalesce(array_agg(x::uuid), '{}') into ids from jsonb_array_elements_text(p->'projects') x; end if;
+  select * into s from public._link_span(p); ns := public._link_ns(q);
+  with sc as materialized (select * from public._link_scope(q)), ce as materialized (select * from public._link_cells(q, ns)), pp as materialized (select * from public._link_people('p', ns, s.d1, s.d2, q)),
+  c as materialized (select sc.project_id, count(distinct sc.link_id) links, count(*) filter (where sc.kind = 'qr' and not sc.gone) qrs, coalesce(sum(ce.cur), 0)::bigint cur, coalesce(sum(ce.was), 0)::bigint was, coalesce(sum(ce.cur) filter (where sc.kind = 'qr'), 0)::bigint qr,
+         array[sum(ce.bars[1]), sum(ce.bars[2]), sum(ce.bars[3]), sum(ce.bars[4]), sum(ce.bars[5]), sum(ce.bars[6]), sum(ce.bars[7]), sum(ce.bars[8])]::bigint[] bars from sc left join ce on ce.place = sc.n group by 1)
+  select jsonb_build_object(
+    'projects', (select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'name', v.name, 'logo', v.logo, 'logo_url', v.logo_url, 'category', v.category, 'lead', v.lead_id, 'status', v.status, 'links', coalesce(c.links, 0), 'qrs', coalesce(c.qrs, 0),
+        'clicks', coalesce(c.cur, 0), 'qr', coalesce(c.qr, 0), 'growth', public._link_growth(coalesce(c.cur, 0), c.was), 'people', coalesce(pp.n, 0), 'spark', public._link_spark(c.bars, s.days)) order by coalesce(c.cur, 0) desc, v.name, v.id), '[]')
+        from public._link_projects_visible() v left join c on c.project_id = v.id left join pp on pp.key = 'p:' || v.id where (ids is null or v.id = any (ids)) and (v.status = 'active' or c.links > 0)),
+    'top', (select coalesce(jsonb_agg(jsonb_build_object('id', z.link_id, 'name', z.lname, 'project', z.project_id, 'clicks', z.k) order by z.k desc, z.link_id), '[]')
+              from (select sc.link_id, sc.lname, sc.project_id, sum(ce.cur)::bigint k from ce join sc on sc.n = ce.place group by 1, 2, 3 having sum(ce.cur) > 0 order by 4 desc, 1 limit 5) z),
+    'groups', public.link_groups_get()) into r;
+  return r;
+end $$;
+
+-- Сравнение: {kind: 'link' | 'place' | 'project', ids: [до пяти]} и тот же период с отбором. Порядок — как в ids.
+-- Лучший день и время — в insights каждой строки, по тем же честным правилам.
+create or replace function public.link_compare(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp set work_mem = '32MB' as $$
+declare s record; knd text := coalesce(p->>'kind', 'link'); q jsonb; ns integer[]; r jsonb;
+begin
+  if knd not in ('link', 'place', 'project') or jsonb_typeof(p->'ids') is distinct from 'array' or jsonb_array_length(p->'ids') not between 1 and 5 then raise exception 'link:compare'; end if;
+  q := (p - 'kind' - 'ids' - 'project' - 'group' - 'agency' - 'links' - 'places' - 'projects') || jsonb_build_object(knd || 's', p->'ids'); select * into s from public._link_span(p); ns := public._link_ns(q);
+  with sc as materialized (select z.*, case knd when 'link' then z.link_id when 'place' then z.place_id else z.project_id end as item from public._link_scope(q) z),
+  d as materialized (select sc.item, sc.kind = 'qr' as qr, sc.main, sc.pname, sc.lname, x.day, x.k, x.hours, x.src from public._link_daily(ns, s.d1, s.d2, q) x join sc on sc.n = x.place),
+  w as (select sc.item, sum(z.k)::bigint k from public._link_was(ns, q) z join sc on sc.n = z.place group by 1),
+  pe as (select * from public._link_people(case knd when 'link' then 'l' when 'place' then 'm' else 'p' end, ns, s.d1, s.d2, q)),
+  t as (select item, sum(k)::bigint k, coalesce(sum(k) filter (where qr), 0)::bigint qr from d group by 1),
+  dd as materialized (select item, day, sum(k)::bigint k from d group by 1, 2),
+  wk as materialized (select item, extract(isodow from day)::int - 1 as w, qr, array[sum(hours[1]),sum(hours[2]),sum(hours[3]),sum(hours[4]),sum(hours[5]),sum(hours[6]),sum(hours[7]),sum(hours[8]),sum(hours[9]),sum(hours[10]),sum(hours[11]),sum(hours[12]),sum(hours[13]),sum(hours[14]),sum(hours[15]),sum(hours[16]),sum(hours[17]),sum(hours[18]),sum(hours[19]),sum(hours[20]),sum(hours[21]),sum(hours[22]),sum(hours[23]),sum(hours[24])]::bigint[] h from d group by 1, 2, 3),
+  sp as (select distinct on (z.item) z.item, z.key from (select item, 'p:' || pname as key, k::bigint n from d where qr or not main union all select d.item, e.key, e.value::bigint from d, jsonb_each_text(d.src) e where d.main) z group by 1, 2 order by z.item, sum(z.n) desc, z.key),
+  bl as (select distinct on (item) item, lname from d group by 1, 2 order by item, sum(k) desc, lname),
+  i as (select distinct on (e.o) e.o, sc.item as id, sc.n, case knd when 'link' then sc.lname when 'place' then sc.pname else pr.name end as name, case knd when 'place' then sc.lname when 'link' then pr.name end as sub,
+               case knd when 'project' then null else m.code end as code, (select min(z.born) from sc z where z.item = sc.item) as born
+          from jsonb_array_elements_text(p->'ids') with ordinality e(id, o) join sc on sc.item::text = e.id left join public.projects pr on pr.id = sc.project_id join public.link_places m on m.n = sc.n order by e.o, sc.main desc, sc.n),
+  mx as (select i.id, array_agg(coalesce(a.h[u % 24 + 1], 0) order by u) l, array_agg(coalesce(b.h[u % 24 + 1], 0) order by u) q from i cross join generate_series(0, 167) u left join wk a on a.item = i.id and a.w = u / 24 and not a.qr left join wk b on b.item = i.id and b.w = u / 24 and b.qr group by i.id)
+  select jsonb_build_object('from', s.d1, 'to', s.d2, 'days', s.days, 'items', coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'sub', i.sub, 'code', i.code,
+      'clicks', coalesce(t.k, 0), 'people', coalesce(pe.n, 0), 'qr', coalesce(t.qr, 0), 'growth', public._link_growth(coalesce(t.k, 0), w.k), 'per_day', round(coalesce(t.k, 0)::numeric / s.days, 1),
+      'series', (select jsonb_agg(coalesce(dd.k, 0) order by n) from generate_series(0, s.days - 1) n left join dd on dd.item = i.id and dd.day = s.d1 + n),
+      'best', jsonb_build_object('spot', sp.key, 'link', bl.lname), 'insights', public._link_insights(mx.l, mx.q, greatest(s.d1, i.born), s.d2)) order by i.o), '[]')) into r
+    from i join mx on mx.id = i.id left join t on t.item = i.id left join w on w.item = i.id left join sp on sp.item = i.id left join bl on bl.item = i.id
+    left join pe on pe.key = case knd when 'link' then 'l:' || i.id when 'place' then 'm:' || i.n else 'p:' || i.id end;
+  return r;
+end $$;
+
+-- ─── живой сигнал ────────────────────────────────────────────────────────
+-- Кому виден колокольчик: ровно тем, кому видны цифры
+create or replace function public.link_pulse_see(p_agency uuid, p_project uuid) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select case when p.role::text in ('agency_owner', 'member') then p.agency_id = p_agency and public.can_view('monitoring') and (p_project is null or public.rls_scope_all() or p_project = any (public.rls_member_projects()))
+      when p.role::text = 'client' then exists (select 1 from public.projects pr where pr.id = p_project and pr.client_id = p.id and pr.client_views->>'monitoring' = 'on') else false end
+     from public.profiles p where p.id = auth.uid() and p.archived_at is null), false) $$;
+drop policy if exists link_pulse_read on public.link_pulse;
+create policy link_pulse_read on public.link_pulse for select to authenticated using (public.link_pulse_see(agency_id, project_id));
+grant select on public.link_pulse to authenticated;
+-- не чаще раза в 2 секунды на строку; занята соседним переходом — не ждём: он и позвонит
+create or replace function public._link_ring(p_agency uuid, p_project uuid) returns void language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  update public.link_pulse u set at = clock_timestamp(), n = u.n + 1
+   where u.id = (select x.id from public.link_pulse x where x.agency_id = p_agency and x.project_id is not distinct from p_project and x.at < clock_timestamp() - interval '2 seconds' for update skip locked);
+  if not found and not exists (select 1 from public.link_pulse x where x.agency_id = p_agency and x.project_id is not distinct from p_project) then
+    insert into public.link_pulse (agency_id, project_id) values (p_agency, p_project) on conflict do nothing; end if;
+end $$;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'link_pulse') then
+    alter publication supabase_realtime add table public.link_pulse;
+  end if;
+end $$;
+
+-- ─── правка ──────────────────────────────────────────────────────────────
+-- Ошибки для кабинета — словами: link:denied, link:name, link:url:<почему>, link:after:<почему>, link:code:<bad|busy>, link:place, link:design, link:gone
+create or replace function public._link_url_take(p_url text, p_word text) returns text language plpgsql immutable set search_path = public, pg_temp as $$
+declare u text := public._link_url_norm(p_url); w text := public._link_url_bad(u);
+begin if w is not null then raise exception 'link:%:%', p_word, w; end if; return u; end $$;
+
+create or replace function public._link_design_take(d jsonb) returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if d is null or d = 'null'::jsonb then return '{}'; end if;
+  if jsonb_typeof(d) <> 'object' or pg_column_size(d) > 8192 then raise exception 'link:design'; end if;
+  if coalesce(d->>'logo', '') ~* '^[a-z]+:' and not coalesce(public.img_own_url(d->>'logo'), false) then raise exception 'link:design'; end if;      -- картинка — только из нашего хранилища
+  return d;
+end $$;
+
+create or replace function public._link_place_put(p_link uuid, p jsonb) returns uuid language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare m public.link_places; root text; c text; nm text := left(btrim(regexp_replace(coalesce(p->>'name', ''), '\s+', ' ', 'g')), 80);
+begin
+  if p ? 'id' then
+    select * into m from public.link_places where id = (p->>'id')::uuid and link_id = p_link and deleted_at is null for update;
+    if not found then raise exception 'link:gone'; end if;
+    if p ? 'name' and nm = '' and not m.main then raise exception 'link:place'; end if;
+    update public.link_places set name = case when p ? 'name' and not main then nm else name end,
+        url = case when main or not p ? 'url' then url when nullif(btrim(coalesce(p->>'url', '')), '') is null then null else public._link_url_take(p->>'url', 'url') end,
+        paused = case when main then paused else coalesce((p->>'paused')::boolean, paused) end,
+        design = case when p ? 'design' then public._link_design_take(p->'design') else design end where id = m.id;
+    return m.id;
+  end if;
+  if nm = '' then raise exception 'link:place'; end if;
+  select code into root from public.link_places where link_id = p_link and main;
+  loop c := root || '.' || public._link_rand(3); exit when not public._link_code_busy(c); end loop;
+  insert into public.link_places (link_id, code, kind, name, url, paused, design, created_by)
+  values (p_link, c, case when p->>'kind' = 'link' then 'link' else 'qr' end, nm, case when nullif(btrim(coalesce(p->>'url', '')), '') is not null then public._link_url_take(p->>'url', 'url') end,
+          coalesce((p->>'paused')::boolean, false), public._link_design_take(p->'design'), auth.uid()) returning id into m.id;
+  return m.id;
+end $$;
+
+-- Создать или поправить ссылку вместе с местами — одним действием. Нет id — новая: {project?, name, url, code?, labels?, expires_at?, after_url?, places?: [{kind, name, url?, design?}]}.
+-- Есть id — меняется только то, что прислано. Код после создания не меняется: он уже может быть напечатан.
+create or replace function public.link_save(p jsonb) returns jsonb language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare l public.links; ag uuid := public.my_agency(); prj uuid := nullif(p->>'project', '')::uuid; nm text := left(btrim(regexp_replace(coalesce(p->>'name', ''), '\s+', ' ', 'g')), 120); c text; x jsonb;
+begin
+  if p ? 'id' then
+    select v.* into l from public._links_visible() v where v.id = (p->>'id')::uuid; if not found then raise exception 'link:gone'; end if;
+    if not public._link_can_edit(l.project_id) or (p ? 'project' and not public._link_can_edit(prj)) then raise exception 'link:denied' using errcode = '42501'; end if;
+    if p ? 'name' and nm = '' then raise exception 'link:name'; end if;
+    update public.links set name = case when p ? 'name' then nm else name end, project_id = case when p ? 'project' then prj else project_id end,
+        url = case when p ? 'url' then public._link_url_take(p->>'url', 'url') else url end, labels = coalesce((p->>'labels')::boolean, labels), paused = coalesce((p->>'paused')::boolean, paused),
+        expires_at = case when p ? 'expires_at' then nullif(p->>'expires_at', '')::timestamptz else expires_at end,
+        after_url = case when not p ? 'after_url' then after_url when nullif(btrim(coalesce(p->>'after_url', '')), '') is null then null else public._link_url_take(p->>'after_url', 'after') end,
+        updated_at = now() where id = l.id returning * into l;
+  else
+    if not public._link_can_edit(prj) then raise exception 'link:denied' using errcode = '42501'; end if;
+    if nm = '' then raise exception 'link:name'; end if;
+    c := lower(btrim(coalesce(p->>'code', '')));
+    if c <> '' then
+      if c !~ '^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$' then raise exception 'link:code:bad'; end if;
+      if public._link_code_busy(c) then raise exception 'link:code:busy'; end if;
+    else c := public.link_code_suggest(nm, prj); end if;
+    insert into public.links (agency_id, project_id, name, url, labels, expires_at, after_url, created_by)
+    values (ag, prj, nm, public._link_url_take(p->>'url', 'url'), coalesce((p->>'labels')::boolean, false), nullif(p->>'expires_at', '')::timestamptz,
+            case when nullif(btrim(coalesce(p->>'after_url', '')), '') is not null then public._link_url_take(p->>'after_url', 'after') end, auth.uid()) returning * into l;
+    begin insert into public.link_places (link_id, code, kind, main, created_by) values (l.id, c, 'link', true, auth.uid());
+    exception when unique_violation then raise exception 'link:code:busy'; end;      -- двое заняли один код в одну секунду
+  end if;
+  if jsonb_typeof(p->'places') = 'array' then for x in select * from jsonb_array_elements(p->'places') loop perform public._link_place_put(l.id, x); end loop; end if;
+  return jsonb_build_object('id', l.id, 'code', (select code from public.link_places where link_id = l.id and main),
+    'places', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'code', m.code, 'kind', m.kind, 'name', m.name) order by m.n), '[]') from public.link_places m where m.link_id = l.id and not m.main and m.deleted_at is null));
+end $$;
+
+-- pause | resume | delete для ссылок ('link') и мест ('place'), сразу нескольких. Чего нельзя — отказ целиком. Ответ — сколько изменено.
+create or replace function public.link_act(p_kind text, p_ids uuid[], p_act text) returns integer language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare k integer;
+begin
+  if coalesce(p_kind, '') not in ('link', 'place') or coalesce(p_act, '') not in ('pause', 'resume', 'delete') or coalesce(cardinality(p_ids), 0) not between 1 and 500 then raise exception 'link:act'; end if;
+  if exists (select 1 from public._links_visible() v join public.link_places m on m.link_id = v.id
+              where (case p_kind when 'link' then v.id else m.id end) = any (p_ids) and not public._link_can_edit(v.project_id)) then raise exception 'link:denied' using errcode = '42501'; end if;
+  if p_kind = 'link' then
+    update public.links l set paused = case p_act when 'pause' then true when 'resume' then false else l.paused end, deleted_at = case when p_act = 'delete' then now() end, updated_at = now()
+     where l.id = any (p_ids) and l.id in (select v.id from public._links_visible() v);
+  else
+    update public.link_places m set paused = case p_act when 'pause' then true when 'resume' then false else m.paused end, deleted_at = case when p_act = 'delete' then now() end
+     where m.id = any (p_ids) and not m.main and m.deleted_at is null and m.link_id in (select v.id from public._links_visible() v);
+  end if;
+  get diagnostics k = row_count; if k = 0 then raise exception 'link:gone'; end if; return k;
+end $$;
+
+-- свободный адрес по названию: «pion-menyu». Занят — с номером
+create or replace function public.link_code_suggest(p_name text, p_project uuid default null) returns text language sql volatile security definer set search_path = public, pg_temp as $$
+  select case when public._link_can_edit(p_project) then public._link_code_new(coalesce((select left(public._link_slug(v.name), 12) || ' ' from public._link_projects_visible() v where v.id = p_project), '') || p_name) end $$;
+-- ok | bad | busy
+create or replace function public.link_code_check(p_code text) returns text language sql stable security definer set search_path = public, pg_temp as $$
+  select case when not public._link_can_edit(null) then null when lower(btrim(coalesce(p_code, ''))) !~ '^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$' then 'bad' when public._link_code_busy(lower(btrim(p_code))) then 'busy' else 'ok' end $$;
+-- что не так с адресом — пока человек печатает; null — всё хорошо
+create or replace function public.link_url_check(p_url text) returns text language sql immutable security definer set search_path = public, pg_temp as $$ select public._link_url_bad(public._link_url_norm(p_url)) $$;
+
+create or replace function public.link_designs_get() returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'design', d.design) order by d.created_at), '[]') from public.link_designs d where d.agency_id = public.my_agency() and public._link_can_edit(null) $$;
+create or replace function public.link_design_save(p_id uuid, p_name text, p_design jsonb) returns uuid language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare i uuid; nm text := left(btrim(coalesce(p_name, '')), 60);
+begin
+  if not public._link_can_edit(null) then raise exception 'link:denied' using errcode = '42501'; end if; if nm = '' then raise exception 'link:name'; end if;
+  if p_id is null then insert into public.link_designs (agency_id, name, design, created_by) values (public.my_agency(), nm, public._link_design_take(p_design), auth.uid()) returning id into i;
+  else update public.link_designs set name = nm, design = public._link_design_take(p_design) where id = p_id and agency_id = public.my_agency() returning id into i; if i is null then raise exception 'link:gone'; end if; end if;
+  return i;
+end $$;
+create or replace function public.link_design_del(p_id uuid) returns void language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin if not public._link_can_edit(null) then raise exception 'link:denied' using errcode = '42501'; end if; delete from public.link_designs where id = p_id and agency_id = public.my_agency(); end $$;
+
+create or replace function public.link_groups_get() returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'lead', g.lead_id, 'projects', to_jsonb(public._link_group_projects(g.id))) order by g.idx, g.created_at), '[]')
+    from public.link_groups g where g.agency_id = public.my_agency() and public.can_view('monitoring') $$;
+-- {id?, name, projects: [uuid], lead?}. Проекты, которых человек не видит, в чужой группе не теряем
+create or replace function public.link_group_save(p jsonb) returns uuid language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare i uuid; nm text := left(btrim(coalesce(p->>'name', '')), 60); see uuid[]; pick uuid[]; ld uuid := nullif(p->>'lead', '')::uuid;
+begin
+  if not public._link_can_edit(null) then raise exception 'link:denied' using errcode = '42501'; end if; if nm = '' then raise exception 'link:name'; end if;
+  select coalesce(array_agg(v.id), '{}') into see from public._link_projects_visible() v;
+  select coalesce(array_agg(distinct x::uuid), '{}') into pick from jsonb_array_elements_text(coalesce(p->'projects', '[]')) x where x::uuid = any (see);
+  if ld is not null and not exists (select 1 from public.profiles z where z.id = ld and z.agency_id = public.my_agency()) then raise exception 'link:lead'; end if;
+  if nullif(p->>'id', '') is null then
+    insert into public.link_groups (agency_id, name, projects, lead_id, idx) values (public.my_agency(), nm, pick, ld, (select coalesce(max(idx), 0) + 1 from public.link_groups where agency_id = public.my_agency())) returning id into i;
+  else
+    update public.link_groups g set name = nm, lead_id = ld, projects = pick || array(select u from unnest(g.projects) u where u <> all (see) and exists (select 1 from public.projects z where z.id = u and z.agency_id = g.agency_id))
+     where g.id = (p->>'id')::uuid and g.agency_id = public.my_agency() returning g.id into i;
+    if i is null then raise exception 'link:gone'; end if;
+  end if;
+  return i;
+end $$;
+create or replace function public.link_group_del(p_id uuid) returns void language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin if not public._link_can_edit(null) then raise exception 'link:denied' using errcode = '42501'; end if; delete from public.link_groups where id = p_id and agency_id = public.my_agency(); end $$;
+
+-- Модуль в кабинете клиента. Право — то же, что у остальных разделов клиента: правка проекта (правила таблицы projects, security invoker)
+create or replace function public.link_client_show(p_project uuid, p_on boolean) returns boolean language sql volatile security invoker set search_path = public, pg_temp as $$
+  update public.projects set client_views = case when p_on then client_views || '{"monitoring":"on"}' else client_views - 'monitoring' end where id = p_project returning coalesce(client_views->>'monitoring' = 'on', false) $$;
+
+-- ─── переход ─────────────────────────────────────────────────────────────
+-- Куда ведёт код. Только читает, поэтому быстро и безопасно открыто всем: то же самое видит любой, кто нажал ссылку. Ответ:
+--   {"s":"ok","u":адрес,"l":{"s","m","c"}?} | {"s":"pause"|"end","name","logo"} | {"s":"gone"} — удалена | {"s":"none"} — такой не было
+create or replace function public.link_to(p_code text) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select case
+      when m.deleted_at is not null or l.deleted_at is not null then '{"s":"gone"}'::jsonb
+      when m.paused or l.paused then jsonb_build_object('s', 'pause', 'name', coalesce(pr.name, a.name), 'logo', pr.logo_url)
+      when l.expires_at <= now() and l.after_url is null then jsonb_build_object('s', 'end', 'name', coalesce(pr.name, a.name), 'logo', pr.logo_url)
+      else jsonb_build_object('s', 'ok', 'u', case when l.expires_at <= now() then l.after_url else coalesce(m.url, l.url) end)
+        || case when l.labels then jsonb_build_object('l', jsonb_build_object('s', coalesce(nullif(case when m.main then '' else public._link_slug(m.name) end, ''), 'link'), 'm', m.kind, 'c', split_part(m.code, '.', 1))) else '{}' end end
+    from public.link_places m join public.links l on l.id = m.link_id join public.agencies a on a.id = l.agency_id left join public.projects pr on pr.id = l.project_id where m.code = lower(left(p_code, 60))),
+    (select '{"s":"gone"}'::jsonb from public._link_gone g where g.code = lower(left(p_code, 60))), '{"s":"none"}') $$;
+
+-- Посчитать переход. Зовёт api/r.js уже после ответа человеку. true — записан; false — повтор, пауза, накрутка или чужой вызов.
+-- ПОВТОР. Не дошёл ответ — api/r.js зовёт ещё раз: тот же человек по тому же месту в течение часа второй раз не запишется.
+-- ЗАЩИТА. Есть в Vault секрет «fn:links» — считаем только вызовы с ним (он же LINK_KEY в настройках Vercel). Нет секрета — считаем всех,
+-- но с потолком: место, где за час больше 5000 переходов, на 10 минут замолкает. Ведёт ссылка в любом случае.
+create or replace function public.link_hit(p_code text, p_hit jsonb, p_key text default null) returns boolean
+language plpgsql volatile security definer set search_path = public, pg_temp set lock_timeout = '2s' as $$
+declare r record; d date := (now() at time zone 'Asia/Tashkent')::date; slt text; h bigint; k text;
+begin
+  if jsonb_typeof(p_hit) is distinct from 'object' or coalesce(p_hit->>'ip', '') = '' then return false; end if;
+  select m.n, l.agency_id, l.project_id into r from public.link_places m join public.links l on l.id = m.link_id
+   where m.code = lower(left(p_code, 60)) and m.deleted_at is null and l.deleted_at is null and not m.paused and not l.paused and (l.expires_at is null or l.expires_at > now() or l.after_url is not null) and (m.muted_until is null or m.muted_until < now());
+  if not found then return false; end if;
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'fn:links';
+  if k is not null and (p_key is null or sha256(convert_to(k, 'UTF8')) <> sha256(convert_to(p_key, 'UTF8'))) then return false; end if;
+  select salt into slt from public._link_salts where day = d;
+  if slt is null then
+    insert into public._link_salts (day, salt) values (d, gen_random_uuid()::text || gen_random_uuid()::text) on conflict do nothing;
+    select salt into slt from public._link_salts where day = d; delete from public._link_salts where day < d - 1;
+  end if;
+  h := ('x' || encode(substr(sha256(convert_to(slt || '|' || left(p_hit->>'ip', 64) || '|' || left(coalesce(p_hit->>'ua', ''), 400), 'UTF8')), 1, 8), 'hex'))::bit(64)::bigint;
+  perform pg_advisory_xact_lock(h # r.n);                                        -- двойное нажатие и повтор: второй вызов ждёт первый и видит его запись
+  if exists (select 1 from public.link_clicks c where c.place = r.n and c.at > now() - interval '1 hour' and c.v = h) then return false; end if;
+  insert into public.link_clicks (place, v, src, ref, dev, os, app, cc, reg, city) values (r.n, h, coalesce(substring(p_hit->>'src' from '^[a-z]{1,16}$'), 'direct'), nullif(left(lower(p_hit->>'ref'), 80), ''),
+    coalesce(substring(p_hit->>'dev' from '^[a-z]{1,12}$'), 'other'), substring(p_hit->>'os' from '^[a-z]{1,12}$'), substring(p_hit->>'app' from '^[a-z]{1,16}$'),
+    substring(upper(p_hit->>'cc') from '^[A-Z]{2}$'), nullif(left(p_hit->>'reg', 12), ''), nullif(left(btrim(p_hit->>'city'), 80), ''));
+  perform public._link_ring(r.agency_id, r.project_id);
+  if random() < 0.02 and (select count(*) from (select 1 from public.link_clicks c where c.place = r.n and c.at > now() - interval '1 hour' limit 5001) z) > 5000 then
+    update public.link_places set muted_until = now() + interval '10 minutes' where n = r.n;
+  end if;
+  return true;
+end $$;
+
+-- ─── кому что вызывать ───────────────────────────────────────────────────
+do $$ declare f regprocedure; begin
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like '\_link\_%' or p.proname = '_links_visible' or p.proname like 'link\_%') loop
+    execute format('revoke all on function %s from public, anon, authenticated', f);
+  end loop;
+end $$;
+grant execute on function public.link_stats(jsonb), public.link_list(jsonb), public.link_projects(jsonb), public.link_compare(jsonb), public.link_save(jsonb), public.link_act(text, uuid[], text),
+  public.link_code_suggest(text, uuid), public.link_code_check(text), public.link_url_check(text), public.link_designs_get(), public.link_design_save(uuid, text, jsonb), public.link_design_del(uuid),
+  public.link_groups_get(), public.link_group_save(jsonb), public.link_group_del(uuid), public.link_client_show(uuid, boolean) to authenticated;
+grant execute on function public.link_pulse_see(uuid, uuid) to authenticated;
+grant execute on function public.link_to(text), public.link_hit(text, jsonb, text) to anon, authenticated, service_role;
+
+-- ночью, в 00:10 по Ташкенту. То же имя — та же задача. Нет pg_cron (временная база проверок) — пропускаем: цифры и без готовых итогов верны
+do $$ begin
+  if to_regclass('cron.job') is null then raise notice 'pg_cron нет: итоги дней складывать некому, статистика считается по переходам'; return; end if;
+  perform cron.schedule('link-roll', '10 19 * * *', 'select public.link_roll()');
+end $$;
+
+commit;
+
+-- ─── Откат: supabase/rollback/20261230180000_link_monitoring.down.sql ───

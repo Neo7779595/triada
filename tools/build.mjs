@@ -35,7 +35,8 @@ const MIN_INLINE = 20000;
 const EXPECT = { js: 3, css: 1 };
 // Не публикуем: сам результат, служебное и то, что уже отсекает .vercelignore
 // (на Vercel этих папок в сборке нет, а при локальной сборке — есть).
-const SKIP = new Set(['dist', 'tools', 'node_modules', 'tests', 'supabase', 'CLAUDE.md']);
+// api/ — функции Vercel: он берёт их из корня сам, исходник на сайте не нужен.
+const SKIP = new Set(['dist', 'tools', 'node_modules', 'tests', 'supabase', 'api', 'CLAUDE.md']);
 
 if (OUT === ROOT || ROOT.startsWith(OUT.endsWith(sep) ? OUT : OUT + sep)) throw new Error('Папка результата не может быть корнем репозитория или папкой над ним');
 rmSync(OUT, { recursive: true, force: true });

@@ -67,7 +67,7 @@ const setup = () => {
   ok('обратная вклейка файлов даёт исходный index.html байт в байт', back === src, { src: src.length, back: back.length });
   const badHash = refs.map(m => m[2] || m[3]).filter(f => { const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, f))).digest('hex').slice(0, 12); return f.indexOf(h) < 0; });
   ok('имя каждого файла — отпечаток его содержимого (sha256)', badHash.length === 0, badHash);
-  const leaked = ['tests', 'supabase', 'tools', 'CLAUDE.md', '.github', '.claude', 'dist'].filter(n => fs.existsSync(path.join(OUT, n)));
+  const leaked = ['tests', 'supabase', 'tools', 'api', 'CLAUDE.md', '.github', '.claude', 'dist'].filter(n => fs.existsSync(path.join(OUT, n)));
   ok('в бой не попали пробы, миграции, инструкции и сборщик', leaked.length === 0, leaked);
   const same = ['blog', 'guides', 'fonts/v1', 'vendor', 'shots', 'robots.txt', 'manifest.json'].filter(n => !fs.existsSync(path.join(OUT, n)));
   ok('остальной сайт на месте: блог, гайды, шрифты, vendor, картинки, robots, manifest', same.length === 0, same);
