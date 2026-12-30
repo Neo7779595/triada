@@ -21,6 +21,9 @@
    /r/… приходит сюда с p=1 (vercel.json), и своими параметрами посетитель этого не перебьёт: copy и warm работают только у прямого /api/r.
    ЧТО ИМЕННО СЧИТАЕМ. Переход — это открытая короткая ссылка. Адрес tel:, tg:, почта: показываем свою страницу с кнопкой «Открыть» и считаем показ страницы — нажал ли
    человек кнопку, не знаем. Ссылку открыли внутри Instagram, а браузер сообщил, что пришли с другого известного сайта, — верим сайту: это более точный ответ.
+   БРАУЗЕР — НЕ ИСТОЧНИК. Instagram, Telegram и другие APPS открывают у себя только то, на что нажали внутри них: программа и есть место. А в Яндекс Браузере и приложениях Яндекса и
+   Google (GSA) открывают что угодно — ссылку из переписки, набранный адрес, код с Объектива. Такая программа (SURF) остаётся в app, а источник говорит только сайт: пришли из поиска —
+   браузер сообщит yandex.* или google.*; не сообщил ничего — direct.
    Описание базы — миграция 20261230180000_link_monitoring. */
 const crypto = require('crypto');
 const BASE = 'https://frotqycnpnrsgncdylbq.supabase.co', SITE = 'https://detroyd.com';
@@ -35,7 +38,7 @@ const head = (h, k) => String(h[k] || '');
 const BOT = /(?<!cu)bots?\b|(?<!cu)bot[\/;_-]|crawl|spider|slurp|google(other|-)|-google\b|yandex(metrika|images|direct)|yadirect|google-inspectiontool|facebookexternalhit|facebookcatalog|meta-external|vkshare|skypeuripreview|embedly|iframely|bingpreview|link ?preview|slack-imgproxy|lighthouse|headlesschrome|gtmetrix|pagespeed|pingdom|pingerbot|newrelic|site24x7|statuscake|uptime(robot|-kuma)|phantomjs|puppeteer|playwright/i;
 const TOOL = /inspect|zgrab|masscan|nuclei|archiver|expanse|-user\/|postman|insomnia|\bruby\b|faraday|guzzle|\bperl\b|\bphp\/|feedfetcher|^whatsapp\/|preview|headless|phantom|^curl\/|libcurl|^wget|python|aiohttp|go-http|^java\/|okhttp|axios|node-fetch|undici|^got[ \/(]|libwww|httpclient|http-client|reqwest|restsharp|\bdart(\/|:io)|scrapy|^dalvik\/|uptime|zabbix|nagios|check_http|datadog|health-?check|validator|scanner|^viber$/i;
 const PHONE = /^Mozilla\/5\.0 \((Linux; (U; )?Android|iPhone|iPad|iPod)[^)]*\).*(AppleWebKit|Gecko)\/.*(Mobile|Safari|Firefox)/i, robot = ua => BOT.test(ua) || (!PHONE.test(ua) && TOOL.test(ua));
-const APPS = [['instagram', /instagram/i], ['facebook', /\bFB(AN|AV|_IAB)|FBIOS/], ['telegram', /telegram/i], ['tiktok', /tiktok|musical_ly|bytedancewebview|trill_/i], ['vk', /vkandroidapp|vkclient|\bVK\/\d/i], ['viber', /viber/i], ['snapchat', /snapchat/i], ['twitter', /twitter/i], ['linkedin', /linkedinapp/i], ['pinterest', /pinterest/i], ['yandex', /yasearchbrowser|yasearchapp|yaapp_/i], ['google', /\bGSA\//]];
+const APPS = [['instagram', /instagram/i], ['facebook', /\bFB(AN|AV|_IAB)|FBIOS/], ['telegram', /telegram/i], ['tiktok', /tiktok|musical_ly|bytedancewebview|trill_/i], ['vk', /vkandroidapp|vkclient|\bVK\/\d/i], ['viber', /viber/i], ['snapchat', /snapchat/i], ['twitter', /twitter/i], ['linkedin', /linkedinapp/i], ['pinterest', /pinterest/i], ['yandex', /yasearchbrowser|yasearchapp|yaapp_/i], ['google', /\bGSA\//]], SURF = ['yandex', 'google'];
 const SITES = [['instagram', /(^|\.)(instagram\.com|ig\.me)$/], ['facebook', /(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/], ['telegram', /(^|\.)(t\.me|telegram\.(org|me))$|^org\.telegram/], ['tiktok', /(^|\.)tiktok\.com$/], ['youtube', /(^|\.)(youtube\.com|youtu\.be)$|^com\.google\.android\.youtube/], ['whatsapp', /(^|\.)(whatsapp\.com|wa\.me)$|^com\.whatsapp/],
   ['vk', /(^|\.)(vk\.com|vk\.ru)$/], ['ok', /(^|\.)ok\.ru$/], ['twitter', /(^|\.)(t\.co|twitter\.com|x\.com)$/], ['linkedin', /(^|\.)(linkedin\.com|lnkd\.in)$/], ['pinterest', /(^|\.)pinterest\.[a-z.]+$/], ['viber', /(^|\.)viber\.com$/],
   ['google', /(^|\.)google\.[a-z.]{2,6}$|^com\.google\.android\.(googlequicksearchbox|gm)/], ['yandex', /(^|\.)(yandex\.[a-z.]{2,6}|ya\.ru)$/], ['bing', /(^|\.)bing\.com$/], ['duckduckgo', /(^|\.)duckduckgo\.com$/]];
@@ -54,7 +57,7 @@ function who(h, method) {
   const os = /iphone|ipad|ipod/i.test(ua) ? 'ios' : /android/i.test(ua) ? 'android' : /windows/i.test(ua) ? 'windows' : /mac os x|macintosh/i.test(ua) ? 'macos' : /cros/i.test(ua) ? 'chromeos' : /linux/i.test(ua) ? 'linux' : null;
   const dev = /ipad/i.test(ua) ? 'ipad' : /iphone|ipod/i.test(ua) ? 'iphone' : os === 'android' ? (/mobile/i.test(ua) ? 'android' : 'tablet') : os ? 'desktop' : 'other';
   let city = head(h, 'x-vercel-ip-city'); try { city = decodeURIComponent(city); } catch (e) { city = ''; }
-  return { ip: person(head(h, 'x-real-ip') || head(h, 'x-forwarded-for')), ua, src: site || app || (ref ? 'site' : 'direct'), ref: ref.slice(0, 80) || null, dev, os, app, cc: head(h, 'x-vercel-ip-country') || null, reg: head(h, 'x-vercel-ip-country-region') || null, city: city.slice(0, 80) || null };
+  return { ip: person(head(h, 'x-real-ip') || head(h, 'x-forwarded-for')), ua, src: site || (SURF.includes(app) ? null : app) || (ref ? 'site' : 'direct'), ref: ref.slice(0, 80) || null, dev, os, app, cc: head(h, 'x-vercel-ip-country') || null, reg: head(h, 'x-vercel-ip-country-region') || null, city: city.slice(0, 80) || null };
 }
 
 /* путь, как его поймёт сервер: %72 → r, \ → /, без «.», «..» и лишних слэшей. То же в базе — _link_path(); случаи для проверки общие (tests/db/test_task_link_monitoring.sql) */
