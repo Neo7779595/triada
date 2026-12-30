@@ -69,6 +69,6 @@ begin
     end if;
   end if;
   if r is null then return null; end if;
-  if k in ('page', 'person') and coalesce(p->>'v', '') ~ '^[a-z]{1,12}$' then r := r || jsonb_build_object('v', p->>'v'); end if;
+  if k in ('page', 'person', 'tab') and coalesce(p->>'v', '') ~ '^[a-z]{1,12}$' then r := r || jsonb_build_object('v', p->>'v'); end if;
   return jsonb_strip_nulls(r || jsonb_build_object('k', k, 't', left(coalesce(r->>'t', ''), 200)));
 end $$;
