@@ -18,7 +18,7 @@
     { k: 'frame', t: 'С рамкой', d: { dot: 'rd', eye: 'rd', fg: '#0d1430', text: 'Наведите камеру' } }];
   const pick = (v, d) => ['sq', 'rd', 'ci', 'lf'].includes(v) ? v : d;
   function norm(x) { x = x || {}; const fg = hex(x.fg, '#0d1430'); return { dot: pick(x.dot, 'sq'), eye: pick(x.eye, 'sq'), fg, fg2: hex(x.fg2, ''), ec: hex(x.ec, ''), bg: x.bg === '' ? '' : hex(x.bg, '#ffffff'),
-    logo: typeof x.logo === 'string' && /^(data:image\/(png|jpeg|webp|svg\+xml)[;,]|https:\/\/|\/|\.\/)/.test(x.logo) ? x.logo : '', text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 28), tb: hex(x.tb, fg) }; }
+    logo: typeof x.logo === 'string' && /^(data:image\/(png|jpeg|webp|svg\+xml)[;,]|https:\/\/|\/(?![\/\\])|\.\/)/.test(x.logo) ? x.logo : '', text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 28), tb: hex(x.tb, fg) }; }
 
   /* ── контуры: M, L, C, Z ── */
   const box = (x, y, w, h, a, b, c, d) => { const p = [['M', x + a, y], ['L', x + w - b, y]], arc = (r, x1, y1, cx1, cy1, cx2, cy2, x2, y2) => { if (r) p.push(['C', cx1, cy1, cx2, cy2, x2, y2]); }, q = 1 - K;   // скругления: верх-лево, верх-право, низ-право, низ-лево
