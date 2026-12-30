@@ -126,6 +126,8 @@ export function finDigest(data, opt = {}) {
       приход: m.income, из_него_авансы: m.advance, возвраты_клиентам: m.refund, расход: m.expense,
       прибыль: m.rest, маржа_процент: m.income > 0 ? Math.round(100 * m.rest / m.income) : null,
       к_распределению: m.distBase,
+      вошло_из_авансов: m.advIn || undefined, авансы_отложены_на_следующие_месяцы: m.advLater || undefined,
+      авансы_без_месяцев_ждут: m.advNone.reduce((s, x) => s + x.left, 0) || undefined,
       потрачено_из_конвертов_не_в_расходе: m.envOut || undefined,
       вне_прибыли_пришло: m.nonIn || undefined, вне_прибыли_ушло: m.nonOut || undefined,
       операций: m.ops,
