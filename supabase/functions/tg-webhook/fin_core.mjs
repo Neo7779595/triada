@@ -131,6 +131,27 @@ function _finPlanLinkOk(plan,kind){
   return !!_FIN_PAYS[t][kind];
 }
 
+/* ── finPlanLinks ── */
+function finPlanLinks(plans){
+  const next={}, prev={}, D=v=>String(v||'').slice(0,10), n=v=>String(v||'').trim().toLowerCase();
+  const live=(plans||[]).filter(p=>p&&p.id&&!p.archived_at&&p.every!=='once'), heads={}, tails={};
+  const key=(p,d)=>[p.flow,p.every,p.project_id==null?'':p.project_id,d].join('|');
+  live.forEach(q=>{ if(q.starts_on){ const k=key(q,D(q.starts_on)); (heads[k]=heads[k]||[]).push(q); } });
+  live.forEach(p=>{ if(p.ends_on){ const k=key(p,finPlus(D(p.ends_on),1)); if(heads[k]) (tails[k]=tails[k]||[]).push(p); } });
+  const title=(a,b)=>n(a.title)===n(b.title), who=(a,b)=>n(a.counterparty)===n(b.counterparty), cat=(a,b)=>!!n(a.category)&&n(a.category)===n(b.category);
+  /* Разным людям — разные платежи. У ежемесячного своя дата начала бывает только у новой суммы, поэтому ему хватает статьи
+     или проекта; квартальный и годовой начинаются сами по себе: «Хостинг» до 31 декабря и «Домен» с 1 января — не пара. */
+  const other=(a,b)=>!!n(a.counterparty)&&!!n(b.counterparty)&&!who(a,b), mon=a=>a.every==='month';
+  const same=[(a,b)=>title(a,b)&&who(a,b)&&n(a.category)===n(b.category)&&a.day_of_month===b.day_of_month, (a,b)=>title(a,b)&&who(a,b), title,
+    (a,b)=>cat(a,b)&&who(a,b)&&(mon(a)||!!n(a.counterparty)), a=>mon(a)&&a.flow==='in'&&a.project_id!=null&&a.project_id!==''].map(f=>(a,b)=>!other(a,b)&&f(a,b));
+  Object.keys(tails).forEach(k=>same.forEach(f=>tails[k].forEach(p=>{
+    if(next[p.id]) return;
+    const c=heads[k].filter(q=>q.id!==p.id&&!prev[q.id]&&f(p,q)); if(c.length!==1) return;
+    if(tails[k].some(x=>x.id!==p.id&&!next[x.id]&&x.id!==c[0].id&&f(x,c[0]))) return;
+    next[p.id]=c[0]; prev[c[0].id]=p; })));
+  return { next, prev };
+}
+
 /* ── finPlanBoard ── */
 function finPlanBoard(plans,ops,opt){
   opt=opt||{}; const from=opt.from||finToday(), to=opt.to||finPlus(from,30);
@@ -151,6 +172,34 @@ function finPlanBoard(plans,ops,opt){
   return { items, from, to,
     openOut: items.filter(i=>i.flow==='out').reduce((s,i)=>s+i.left,0),
     openIn:  items.filter(i=>i.flow==='in' ).reduce((s,i)=>s+i.left,0) };
+}
+
+/* ── finAdvMonths ── */
+function finAdvMonths(from,to){
+  const f=String(from||'').slice(0,10), t=String(to||'').slice(0,10), D=/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/;
+  if(!D.test(f) || !D.test(t) || t<f) return [];
+  const k=s=>Number(s.slice(0,4))*12+Number(s.slice(5,7))-1, out=[];
+  for(let i=k(f);i<=k(t)&&out.length<600;i++) out.push(Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0'));
+  return out;
+}
+
+/* ── finAdvMath ── */
+function finAdvMath(ops){
+  const parts=[], none=[], back=new Map(), day=o=>String(o.op_date||'').slice(0,10), amt=o=>Math.round(Number(o.amount)||0);
+  (ops||[]).filter(o=>o&&!o.voided_at&&(o.kind==='prepay'||o.kind==='refund_out')&&amt(o)>0)
+    .sort((a,b)=>day(a).localeCompare(day(b))||((a.kind==='prepay'?0:1)-(b.kind==='prepay'?0:1)))
+    .forEach(o=>{ const a=amt(o), d=day(o), pm=d.slice(0,7);
+      if(o.kind==='prepay'){
+        const M=finAdvMonths(o.period_from,o.period_to), n=M.length; if(!n){ none.push({ o, left:a }); return; }
+        const one=Math.floor(a/n);
+        M.forEach((m,i)=>parts.push({ o, m, d:m<=pm?d:m+'-01', a:i===n-1?a-one*(n-1):one }));
+        return; }
+      const mine=x=>String(x.o.project_id||'')===String(o.project_id||'');   // без проекта — тоже пара: такой возврат гасит такой аванс
+      let rest=a; const take=(x,f)=>{ const g=Math.min(rest,x[f]); x[f]-=g; rest-=g; };
+      none.slice().reverse().filter(mine).forEach(x=>take(x,'left'));
+      parts.filter(x=>mine(x)&&x.d.slice(0,7)>pm).reverse().sort((x,y)=>y.m.localeCompare(x.m)).forEach(x=>take(x,'a'));
+      if(rest<a) back.set(o,a-rest); });
+  return { parts, none, back };
 }
 
 /* ── finMath ── */
@@ -214,10 +263,14 @@ function finMath(accounts, ops, opt){
     return (!from||d>=from) && (!to||d<=to); };
   let revenue=0, expense=0, other=0, prepaid=0, ownerIn=0, ownerOut=0,
       loanIn=0, loanRepay=0, lendOut=0, lendIn=0, interest=0;
+  /* Аванс входит в выручку частями — по месяцам, за которые заплачено */
+  const adv=finAdvMath(live), advBack=adv.back;
+  const advIn=adv.parts.filter(p=>(!asOf||p.d<=asOf)&&(!from||p.d>=from)&&(!to||p.d<=to)).reduce((s,p)=>s+p.a,0);
+  revenue+=advIn;
   live.filter(inPer).forEach(o=>{
     const K=FIN_KINDS[o.kind], amt=Math.round(Number(o.amount)||0);
     if(!(amt>0)) return;
-    revenue += K.rev*amt; expense += (finIsDistOut(o) ? 0 : K.exp*(amt-finEnvPaid(o))); other += K.oth*amt;
+    revenue += K.rev*(amt-(advBack.get(o)||0)); expense += (finIsDistOut(o) ? 0 : K.exp*(amt-finEnvPaid(o))); other += K.oth*amt;
     if(o.kind==='loan_repay'){ const i=Math.round(Number(o.interest)||0);
       if(i>0){ expense+=i; interest+=i; } }
     if(o.kind==='prepay')     prepaid   += amt;
@@ -242,12 +295,18 @@ function finMath(accounts, ops, opt){
   return {
     accounts:list, byId, total, charity, working, reserve,
     revenue, expense, other, profit, interest,
-    prepaid, ownerIn, ownerOut, loanIn, loanRepay, lendOut, lendIn,
+    prepaid, advIn, ownerIn, ownerOut, loanIn, loanRepay, lendOut, lendIn,
     debtOwed, debtDue,
     opsCount:n, voidedCount:voided.length, orphan, live,
     marginPct: revenue>0 ? Math.round(100*profit/revenue) : null
   };
 }
+
+/* ── FIN_CAT_INT ── */
+const FIN_CAT_INT='Проценты по займам';
+
+/* ── _finLoanInt ── */
+function _finLoanInt(o){ return (o && o.kind==='loan_repay') ? Math.min(Math.round(Number(o.amount)||0), Math.max(0, Math.round(Number(o.interest)||0))) : 0; }
 
 /* ── finIsDistOut ── */
 function finIsDistOut(o){ return !!(o && o.kind==='expense' && o.month_close_id); }
@@ -308,7 +367,9 @@ function finMonthMath(ops,P,opt){
   const today=opt.today||null;
   const from=P.from, to=P.to;
   let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
-  const catOut={}, catIn={};
+  const cut=(today&&today<to)?today:to;
+  const adv=finAdvMath((ops||[]).filter(o=>o&&String(o.op_date||'').slice(0,10)<=cut)), back=adv.back;
+  const catOut={}, catIn={}; let advBack=0, loanInt=0;
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
     const d=String(o.op_date||'').slice(0,10);
@@ -319,21 +380,26 @@ function finMonthMath(ops,P,opt){
     n++;
     const c=String(o.category||'').trim()||'Без категории';
     if(FIN_OP_IN[o.kind]){ gross+=a; catIn[c]=(catIn[c]||0)+a; if(o.kind==='prepay') advance+=a; }
-    else if(o.kind==='refund_out'){ refund+=a; }
+    else if(o.kind==='refund_out'){ refund+=a; advBack+=back.get(o)||0; }
     else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
       if(a-f>0){ expense+=a-f; catOut[c]=(catOut[c]||0)+(a-f); } }
     else if(K.money>0) nonIn+=a;
-    else nonOut+=a;
+    else { const i=_finLoanInt(o); if(i>0){ expense+=i; loanInt+=i; catOut[FIN_CAT_INT]=(catOut[FIN_CAT_INT]||0)+i; } nonOut+=a-i; }
   });
   const income=gross-refund;
   /* Аванс — деньги за работу, которой ещё не было. В приход он входит: это
-     касса. В базу распределения — нет: разделить аванс как прибыль значит
-     через два месяца остаться без денег на его отработку. */
+     касса. В базу распределения — частями по месяцам (finAdvMath): разделить
+     аванс сразу как прибыль значит через два месяца остаться без денег на его
+     отработку. Возврат ещё не вошедшей части базу не уменьшает.
+     advIn — вошло в этом месяце, advLater — отложено на следующие, advNone — без месяцев. */
   const rest=income-expense;
-  const distBase=Math.max(0,rest-advance);
+  const sumA=f=>adv.parts.filter(f).reduce((s,p)=>s+p.a,0);
+  const advIn=sumA(p=>p.d>=from&&p.d<=cut), advLater=sumA(p=>p.d>cut), advNone=adv.none.filter(x=>x.left>0);
+  const distBase=Math.max(0,rest-advance+advBack+advIn);
   const sortCat=o=>Object.keys(o).map(k=>({name:k,amount:o[k]})).sort((a,b)=>b.amount-a.amount);
   return { from:from, to:to, income:income, gross:gross, refund:refund, expense:expense,
     rest:rest, advance:advance, distBase:distBase, ops:n,
+    advIn:advIn, advBack:advBack, loanInt:loanInt, advLater:advLater, advNone:advNone,
     catIn:sortCat(catIn), catOut:sortCat(catOut),
     nonIn:nonIn, nonOut:nonOut, nonNet:nonIn-nonOut, envOut:envOut };
 }
@@ -415,21 +481,23 @@ function _fn2Born(p, floor){
 /* ── fn2Alloc ── */
 function fn2Alloc(plans, ops, W){
   const live = (plans||[]).filter(p => p && !p.archived_at);
+  const prev = finPlanLinks(live).prev, root = p => { for(let q; (q = prev[p.id]); ) p = q; return p; };
   const items = finPlanBoard(live, ops||[], { from:W.from, to:W.to }).items.map(i => { const p = i.plan||{}, j = Object.assign({}, i);
-      j.born = _fn2Born(p, W.floor);
-      j.key = i.flow==='in' ? (p.project_id!=null ? 'p:'+p.project_id : null) : (i.flow==='out' ? 'c:'+_fn2Cat(p.category) : null);
+      j.born = _fn2Born(p, W.floor); j.since = _fn2Born(root(p), W.floor);   // since — с какого месяца действует весь платёж, а не строка с новой суммой
+      j.key = i.flow==='in' ? (p.project_id!=null ? 'p:'+p.project_id : null) : (i.flow==='out' && _fn2Cat0(p.category) ? 'c:'+_fn2Cat0(p.category) : null);
       j.need = Math.max(0, i.amount - i.paid); j.take = 0; return j; })
     .filter(j => j.date>=j.born)
     .sort((a,b) => String(a.date).localeCompare(String(b.date)) || String(a.title).localeCompare(String(b.title)));
   /* Деньги платят план только с месяца, когда план начал действовать: иначе осенние оплаты
-     «закрыли» бы декабрьский план, заведённый в декабре. */
-  const born = {}; items.forEach(i => { if(i.key && (!born[i.key] || i.born<born[i.key])) born[i.key] = i.born; });
+     «закрыли» бы декабрьский план, заведённый в декабре. Строка с новой суммой — продолжение прежней: оплата
+     28 декабря за январь её закрывает. */
+  const born = {}; items.forEach(i => { if(i.key && (!born[i.key] || i.since<born[i.key])) born[i.key] = i.since; });
   const src = [], neg = {}, adv = {};
   const pById = {}; (plans||[]).forEach(p => { if(p && p.id) pById[p.id] = p; });
   (ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return;
     if(o.plan_id && (!pById[o.plan_id] || _finPlanLinkOk(pById[o.plan_id], o.kind))) return;   // засчитана планом — не раздаём второй раз
     const d = _fn2D(o), a = Math.round(Number(o.amount)||0); if(d<W.from || d>W.opsTo || !(a>0)) return;
-    const k = o.kind==='expense' ? 'c:'+_fn2Cat(o.category) : (o.project_id!=null ? 'p:'+o.project_id : null);
+    const k = o.kind==='expense' ? (_fn2Cat0(o.category) ? 'c:'+_fn2Cat0(o.category) : null) : (o.project_id!=null ? 'p:'+o.project_id : null);
     if(!k || !born[k] || d<born[k]) return;
     if(o.kind==='income' && o.project_id!=null) src.push({ o, d, rem:a, key:k });
     else if(o.kind==='refund_out' && o.project_id!=null) neg[k] = (neg[k]||0) + a;
@@ -447,7 +515,7 @@ function fn2Alloc(plans, ops, W){
     const ss = src.filter(s => s.key===k);
     let cap = ss.reduce((t,s) => t+s.rem, 0) - (neg[k]||0);
     items.filter(i => i.key===k).forEach(i => { let want = Math.min(i.need - i.take, cap);
-      for(const s of ss){ if(want<=0) break; if(s.rem<=0 || s.d<i.born) continue; const a = Math.min(want, s.rem); give(s, i, a); want -= a; cap -= a; } }); });
+      for(const s of ss){ if(want<=0) break; if(s.rem<=0 || s.d<i.since) continue; const a = Math.min(want, s.rem); give(s, i, a); want -= a; cap -= a; } }); });
   items.forEach(i => { i.left = i.need - i.take; i.paid += i.take; });
   const out = [];
   (ops||[]).forEach(o => { const ps = parts.get(o); if(!ps){ out.push(o); return; }
@@ -589,7 +657,7 @@ function finOwnerBoard(owners, ops, profit){
   const worst=rows.slice().sort((a,b)=>b.skew-a.skew)[0]||null;
   const best =rows.slice().sort((a,b)=>a.skew-b.skew)[0]||null;
   return { rows, byId, pctSum, profit:P, totalIn, totalOut, lostIn, lostOut,
-    pctOk: rows.length===0 || Math.abs(pctSum-100)<0.01,
+    pctOk: rows.length===0 || Math.abs(pctSum-100)<0.05,
     skewTop: (worst&&best&&worst.id!==best.id&&worst.skew>0)?{ over:worst, under:best, amount:worst.skew }:null };
 }
 

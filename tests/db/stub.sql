@@ -583,6 +583,7 @@ create trigger trg_tappr_guard before update on public.task_approvals for each r
 create trigger trg_tappr_apply after update on public.task_approvals for each row execute function public.tappr_apply();
 -- ─── Биллинг — как в боевой базе (сверено 2026-12-19): тарифы, заказы бота, коды оплаты из кабинета ───
 alter table public.projects add column if not exists status text;
+alter table public.projects add column if not exists kanban jsonb;   -- настройки доски проекта (pkCfgSave в index.html)
 alter table public.agencies add column if not exists owner_name text, add column if not exists status text;
 create or replace function public.project_is_active(p_status text) returns boolean language sql immutable parallel safe
   set search_path to 'pg_catalog', 'public' as $$ select coalesce($1,'') not in ('done','archived','closed') $$;
