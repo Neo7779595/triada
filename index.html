@@ -76843,14 +76843,17 @@ function hkPkLoad(){
   try{ var r=JSON.parse(localStorage.getItem(_hkPkKey())||'null'); if(r&&typeof r==='object'&&!Array.isArray(r)) HK_PK=r; }catch(e){}
 }
 function hkPkSave(){ try{ localStorage.setItem(_hkPkKey(), JSON.stringify(HK_PK)); }catch(e){} }
-/* Клавиша выдаётся один раз и держится за проектом навсегда: сначала пробуем
-   буквы из его названия (DETROYD SMART → D), потом любую свободную. */
+/* Клавишу проекту назначает база (projects.hk_key), поэтому она одна у всей команды и на всех устройствах. Проект в архиве
+   клавишу не занимает. Если поля в базе нет (демо-кабинет), выбираем здесь по тому же правилу: первая свободная буква
+   названия (DETROYD SMART → D), потом любая свободная. */
 function hkSyncKeys(){
   hkPkLoad();
   var P=(typeof PROJECTS!=='undefined'?PROJECTS:[]);
   if(!P.length) return;
+  if(P.some(function(p){ return p.hk!==undefined; })){ HK_PK={}; P.forEach(function(p){ if(p.hk&&p.status!=='done') HK_PK[String(p.id)]=p.hk; }); try{ localStorage.removeItem(_hkPkKey()); }catch(e){} return; }
+  P=P.filter(function(p){ return p.status!=='done'; });
   var ids={}; P.forEach(function(p){ ids[String(p.id)]=1; });
-  Object.keys(HK_PK).forEach(function(id){ if(!ids[id]) delete HK_PK[id]; });   // проект удалён — клавиша освободилась
+  Object.keys(HK_PK).forEach(function(id){ if(!ids[id]) delete HK_PK[id]; });   // проект удалён или в архиве — клавиша освободилась
   var used={}; Object.keys(HK_PK).forEach(function(id){ used[HK_PK[id]]=1; });
   var changed=false;
   P.forEach(function(p){
@@ -76882,8 +76885,7 @@ function hkGoOpen(){
     return '<button class="hk-i" onclick="hkGoPick(\''+_kbEscAttr(p.id)+'\')">'
       +'<kbd>'+escH(k)+'</kbd>'
       +'<span class="lg">'+escH(p.logo||'?')+'</span>'
-      +'<span class="nm">'+escH(p.name||'')+'</span>'
-      +(p.status==='done'?'<em>в архиве</em>':'')+'</button>';
+      +'<span class="nm">'+escH(p.name||'')+'</span>'+'</button>';
   }).join('');
   el.innerHTML='<div class="hk-box hk-box-go"><div class="hk-h"><b>Переход к проекту</b><span>нажми клавишу проекта · Esc — отмена</span></div>'
     +'<div class="hk-list">'+(rows||'<div class="hk-e">Не осталось свободных клавиш</div>')+'</div></div>';
@@ -76920,7 +76922,7 @@ function hkRef(){
   var row=function(keys,label,own){ return '<div class="hk-r"><span class="l"'+(own?nt:'')+'>'+escH(label)+'</span><span class="k">'+keys+'</span></div>'; };
   var grp=function(t,rows,note){ return rows.length?'<section class="hk-c"><h4>'+t+'</h4>'+(note?'<p>'+note+'</p>':'')+rows.join('')+'</section>':''; };
   var A=hkActs(), of=function(g){ return A.filter(function(a){ return a.g===g; }).map(function(a){ return row(a.show||(K(a.k)+(a.alt?or+a.alt.map(K).join(''):'')), a.l); }); };
-  var P=(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(function(p){ return hkProjKey(p.id); });
+  hkSyncKeys(); var P=(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(function(p){ return hkProjKey(p.id); });
   return '<label class="hk-sw"><input type="checkbox"'+(hkOff()?'':' checked')+' onchange="hkSetOff(!this.checked)"><span class="t"><b>Клавиши одним нажатием</b><small>Если мешают, выключите. Сочетания с '+HK_MODK+' останутся</small></span><span class="s" aria-hidden="true"></span></label>'
     +'<div class="hk-cols'+(hkOff()?' off':'')+'">'
     +grp('В этом разделе',of('here'))+grp('Создать',of('new'))+grp('Открыть',of('open'))+grp('Перейти',of('go'))
@@ -80034,7 +80036,7 @@ const mapProject = p => ({ id:p.id, name:p.name, finance:p.finance||{}, logo:p.l
   /* «|| 6» выдумывало шесть несуществующих этапов проекту без этапов: средний прогресс
      занижался, а карточка обещала загрузку того, чего нет. Реальные числа приходят из агрегатов. */
   stages:(p.stages_done||0)+' / '+(p.stages_total||0), health:p.health||'В норме',
-  dyn:p.dyn||'— 0 / 7д', status:p.status||'active', note:p.note||'', mrr:p.mrr||0, cost:p.cost||0, createdAt:p.created_at||null, tariff:p.tariff||null, lead_id:p.lead_id||null, agency_id:p.agency_id||null, tg_chat_id:p.tg_chat_id||null, tg_link_code:p.tg_link_code||null, tg_settings:p.tg_settings||null, tg_linked_at:p.tg_linked_at||null, tg_chat_title:p.tg_chat_title||null, contacts:p.contacts||null, client_id:p.client_id||null, ui:(p.ui_tabs&&typeof p.ui_tabs==='object')?p.ui_tabs:null, kb:(p.kanban&&typeof p.kanban==='object')?p.kanban:null, clv:(p.client_views&&typeof p.client_views==='object'&&!Array.isArray(p.client_views))?p.client_views:{}, dossier:(p.dossier&&typeof p.dossier==='object')?p.dossier:null, cl_hidden:Array.isArray(p.cl_hidden)?p.cl_hidden:(typeof p.cl_hidden==='string'?(function(){try{return JSON.parse(p.cl_hidden)||[];}catch(_){return [];}})():[]), leads:Array.isArray(p.leads)?p.leads:(typeof p.leads==='string'?(function(){try{return JSON.parse(p.leads)||[];}catch(_){return [];}})():[]) });
+  dyn:p.dyn||'— 0 / 7д', status:p.status||'active', hk:p.hk_key===undefined?undefined:(p.hk_key||''), note:p.note||'', mrr:p.mrr||0, cost:p.cost||0, createdAt:p.created_at||null, tariff:p.tariff||null, lead_id:p.lead_id||null, agency_id:p.agency_id||null, tg_chat_id:p.tg_chat_id||null, tg_link_code:p.tg_link_code||null, tg_settings:p.tg_settings||null, tg_linked_at:p.tg_linked_at||null, tg_chat_title:p.tg_chat_title||null, contacts:p.contacts||null, client_id:p.client_id||null, ui:(p.ui_tabs&&typeof p.ui_tabs==='object')?p.ui_tabs:null, kb:(p.kanban&&typeof p.kanban==='object')?p.kanban:null, clv:(p.client_views&&typeof p.client_views==='object'&&!Array.isArray(p.client_views))?p.client_views:{}, dossier:(p.dossier&&typeof p.dossier==='object')?p.dossier:null, cl_hidden:Array.isArray(p.cl_hidden)?p.cl_hidden:(typeof p.cl_hidden==='string'?(function(){try{return JSON.parse(p.cl_hidden)||[];}catch(_){return [];}})():[]), leads:Array.isArray(p.leads)?p.leads:(typeof p.leads==='string'?(function(){try{return JSON.parse(p.leads)||[];}catch(_){return [];}})():[]) });
 const mapMember = m => ({ name:m.full_name, role:m.role_title||'Сотрудник', dept:m.dept||'Продакшн',
   color:hexOwn(m.color), avatar:imgOwn(m.avatar_url)||null, cycle:'—', inwork:'—', d7:'—', d30:'—', rework:0, eff:null,
   login:m.login||'', phone:m.phone||'', tg:m.tg_username||'', google_email:m.google_email||'', google_email_ok:m.google_email_ok!==false, is_pm:!!m.is_pm, is_director:!!m.is_director, perms:m.permissions||{}, _seenTs:(m.last_seen_at?Date.parse(m.last_seen_at):0), archived_at:m.archived_at||null, _id:m.id,
