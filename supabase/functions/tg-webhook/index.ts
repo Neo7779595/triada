@@ -10,18 +10,19 @@ import { secretVerdict, acceptUpdate, privateMismatch, acceptMigration } from ".
 import { handleRemind, parseNc } from "./remind.mjs";
 import { handleWeek, parseCw } from "./week.mjs";
 import { weekLoad } from "../_shared/week.mjs";
-import { readyScreen } from "./answer.mjs";
+import { readyScreen, whoOf as doersOf } from "./answer.mjs";
 import { heardHint, listen, sure } from "./ears.mjs";
 import { COLS as DM_COLS, answerTo, parseDm, pressed as pressedDm, reply as replyDm } from "../_shared/dm.mjs";
 import { heard, parseDr, pressedDr, short, whoOf } from "./create.mjs";
 import { labeled, linksOf, wantsCreate } from "./say.mjs";
+import { cardScreen, gone, matchTasks, parseTs, pressedTs, statusHeard, stems, wantsStatus } from "./status.mjs";
 import { allRows, byIds } from "../_shared/many.mjs";
 import { askedAbout, loadContent, loadReport, loadReports, visibleProjects } from "./content.mjs";
 import { answerAsked, fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
 import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
 import { DOT, card, section, spaced } from "../_shared/fmt.mjs";
 import { appBtn } from "../_shared/open.mjs";
-import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
+import { dropWait, handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<any>): void } | undefined;
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -815,6 +816,7 @@ const RV: RvDeps = {
   },
   profileIdByTg: async (tgUserId) => { const { data } = await sb.from("profiles").select("id").eq("tg_user_id", tgUserId).is("archived_at", null).maybeSingle(); return data?.id || null; },
   now: () => Date.now(),
+  redraw: async (chatId, msgId, task, tgUser) => { const { data, error } = await sb.rpc("task_card_tg", { p_task: task, p_tg_user: tgUser }); if (error) throw new Error(error.message); const r = data?.ok ? cardScreen(data, tkToday()) : gone(); await RV.tg("editMessageText", { chat_id: chatId, message_id: msgId, text: r.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: r.kb }); },
   platformUrl: "https://detroyd.com",
 };
 
@@ -868,6 +870,8 @@ const CW = {
 /* ═══ Создать задачу или запись через бота: внешний мир для create.mjs ═══ */
 const PROF = "id,full_name,agency_id,role,is_pm,is_director,role_title,dept,permissions", DR = "id,kind,data,rev,state,msg_id,updated_at";
 const tgCall = async (method: string, body: Record<string, unknown>) => { try { const x = await fetch(TG_API + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return await x.json(); } catch (_) { return { ok: false }; } };
+/* подпись в уведомлении коллеге — как из кабинета (_tgBy) */
+const signOf = (prof: any, agency?: string) => prof.role !== "member" ? "Генеральный профиль · " + (agency || "Агентство") : (prof.full_name || "Коллега") + (prof.is_director ? " · Директор" : prof.is_pm ? " · Проект-менеджер" : "");
 function draftDeps(prof: any, fromId: number|string, chatId: number|string, cq: any = null) {
   let C: any = null, said = false; const tg = String(fromId), mine = () => sb.from("bot_drafts").select(DR).eq("profile_id", prof.id);
   const bad = (e: any, what: string) => { if (e) throw new Error("draft " + what + ": " + e.message); };
@@ -905,12 +909,45 @@ function draftDeps(prof: any, fromId: number|string, chatId: number|string, cq: 
     /* новая задача — исполнителям, кроме себя: то же уведомление, что из кабинета. Участникам записи пишет сама база */
     told: async (d: any, c: any, id: string) => { const to = whoOf(d, c).filter((x) => x !== c.me), nm = (x: string) => (c.people.find((p: any) => String(p.id) === x) || {}).label || "Сотрудник"; if (!to.length) return []; if (d.kind !== "task") return ["Участникам отправлено уведомление."];
       /* подпись «кто поставил» — как из кабинета (_tgBy) */
-      const by = prof.role !== "member" ? "Генеральный профиль · " + (c.agency || "Агентство") : prof.full_name + (prof.is_director ? " · Директор" : prof.is_pm ? " · Проект-менеджер" : "");
+      const by = signOf(prof, c.agency);
       const data = { by, title: d.title, due: d.date || "", due_time: d.time || "", priority: d.pri || null, difficulty: d.diff || null, subtasks: d.subs.map((t: string) => ({ title: t, done: false })), attachments: d.links, project_name: d.proj ? (c.projects.find((p: any) => String(p.id) === String(d.proj)) || {}).name || "" : "Агентство", link: "https://detroyd.com" + (d.proj ? "/?p=" + d.proj : "/"), task_id: id, ...(d.proj ? { project_id: d.proj } : {}) };
       return await Promise.all(to.map(async (x) => { try { const q = await fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ profile_id: x, event_type: "new_task", data }) }), j: any = await q.json().catch(() => ({}));
         return j?.ok ? nm(x) + ": уведомление отправлено." : nm(x) + (/Telegram/i.test(String(j?.skipped || "")) ? ": Telegram не подключён, задача видна в кабинете." : ": уведомление не ушло, задача видна в кабинете."); } catch (_) { return nm(x) + ": уведомление не ушло, задача видна в кабинете."; } })); },
   };
   return D;
+}
+/* ═══ Статус задачи через бота: внешний мир для status.mjs. Что можно и сама смена — база (task_card_tg, task_status_tg) ═══ */
+function statusDeps(prof: any, fromId: number|string, chatId: number|string, cq: any = null, prefix = "") {
+  let said = false; const tg = String(fromId), ag = prof?.agency_id;
+  const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(fn + " " + error.message); return data; };
+  const D: any = {
+    today: tkToday(), prefix, settle: (task: string) => dropWait(RV, chatId, task),
+    card: (id: string) => rpc("task_card_tg", { p_task: id, p_tg_user: tg }),
+    set: (id: string, to: string, from: string, reviewer: string | null) => rpc("task_status_tg", { p_task: id, p_tg_user: tg, p_status: to, p_from: from, p_review_by: reviewer }),
+    toast: async (text: string, alert = false) => { if (!cq || said) return; said = true; await tgCall("answerCallbackQuery", { callback_query_id: cq.id, ...(text ? { text: text.slice(0, 190), show_alert: alert } : {}) }); },
+    show: (r: any, fresh = false) => sendScreen(chatId, r, fresh || !cq ? null : cq.message.message_id),
+    by: async () => { const { data } = prof.role !== "member" ? await sb.from("agencies").select("name").eq("id", ag).maybeSingle() : { data: null }; return signOf(prof, (data as any)?.name); },
+    notify: async (pid: string, event: string, data: Record<string, unknown>) => { try { const r = await fetch(SB_URL + "/functions/v1/tg-staff", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + SB_SERVICE_KEY }, body: JSON.stringify({ profile_id: pid, event_type: event, data }) }); return await r.json(); } catch (_) { return { ok: false }; } },
+    /* похожие по названию: сначала — что человек видит в кабинете (seen.mjs), потом — свои или те, где база разрешает сменить статус.
+       Готовые за две недели — только когда просят вернуть в работу. Без названия («задача готова») — свои открытые */
+    find: async (q: string, to: string) => {
+      const me = String(prof.id), S = stems(q), Q = () => { const x = sb.from("project_tasks").select("id,title,status,due_date,project_id,assignee_id,assignees,review_by, projects(name)").eq("agency_id", ag); return to === "active" ? x.or("status.neq.done,completed_at.gte." + new Date(Date.now() - 14 * 864e5).toISOString()) : x.neq("status", "done"); };
+      const own = (t: any) => doersOf(t).includes(me); let rows: any[] = [];
+      if (S.length) rows = await allRows(() => Q().or(S.map((x: string) => "title.ilike.%" + x + "%").join(",")).order("id"));
+      else { const [a, b] = await Promise.all([Q().eq("assignee_id", me).limit(1000), Q().contains("assignees", JSON.stringify([me])).limit(1000)]); if (a.error || b.error) throw new Error("find " + (a.error || b.error)!.message); rows = [...new Map([...(a.data || []), ...(b.data || [])].map((t: any) => [t.id, t])).values()]; }
+      const near = matchTasks(q, rows).map((x: any) => x.t), seen = await seenOnly(sb, me, near); if (seen === null) throw new Error("seen");
+      const top = matchTasks(q, seen), best = top.filter((x: any) => x.score === top[0]?.score).map((x: any) => x.t), out: any[] = [];
+      /* чужих похожих у руководителя бывает много — права спрашиваем у первых двадцати, свои берём все */
+      let left = 20; for (const pass of [best, top.map((x: any) => x.t).filter((t: any) => !best.includes(t))]) { for (const t of pass) { if (own(t) || String(t.review_by || "") === me) { out.push(t); continue; } if (left-- <= 0) continue; const c: any = await D.card(t.id); if (c?.ok && c.to?.length) out.push(t); } if (out.length) break; }
+      return out; },
+  };
+  return D;
+}
+const TS_DOWN = "<b>" + "Не получилось открыть задачу" + "</b>\n" + "Ничего не изменилось. Повторите через минуту.";
+/* фраза о статусе. sure — только сказанные прямо о задаче («задача … готова»): они раньше черновика, остальные — после него */
+async function statusSaid(prof: any, fromId: number|string, chatId: number|string, text: string, sure: boolean, prefix = ""): Promise<boolean> {
+  try { return await statusHeard(statusDeps(prof, fromId, chatId, null, prefix), text, sure); }
+  catch (e) { console.error("[ts]", String((e as any)?.message || e).slice(0, 200)); await tgSend(chatId, TS_DOWN, true); return true; }
 }
 /* сбой черновика не роняет бота: говорим и не отдаём фразу ассистенту — он бы ответил, будто создал */
 async function draftHeard(prof: any, fromId: number|string, chatId: number|string, text: string, o: any): Promise<boolean> {
@@ -1005,6 +1042,15 @@ serve(async (req) => {
         try { await pressedDr(D, { ...dr, src: "cb:" + cq.id }); } catch (e) { console.error("[draft]", String((e as any)?.message || e).slice(0, 200)); await D.toast("Не получилось, попробуйте ещё раз"); }
         D.done(); return new Response("ok");
       }
+      const ts = parseTs(data);
+      if (ts) {                                                               // статус задачи: подсказка — ответом на нажатие, карточка — в этом же сообщении
+        if (cq.message?.chat?.type !== "private") { await tgCall("answerCallbackQuery", { callback_query_id: cq.id, text: "Только в личном чате с ботом", show_alert: true }); return new Response("ok"); }
+        const { data: prof } = trusted ? await sb.from("profiles").select(PROF).eq("tg_user_id", String(cq.from?.id || "")).is("archived_at", null).maybeSingle() : { data: null };
+        if (!prof || prof.role === "client") { await tgCall("answerCallbackQuery", { callback_query_id: cq.id }); return new Response("ok"); }
+        const D = statusDeps(prof, cq.from.id, cbChat, cq);
+        try { await pressedTs(D, ts); } catch (e) { console.error("[ts]", String((e as any)?.message || e).slice(0, 200)); await D.toast("Не получилось, попробуйте ещё раз", true); }
+        return new Response("ok");
+      }
       if (parseDm(data)) { try { if (trusted && cq.message?.chat?.type === "private") await pressedDm(cq, dmDeps(cq.id)); } catch (e) { console.error("[dm]", String((e as any)?.message || e).slice(0, 160)); } return new Response("ok"); }
       fetch(TG_API + "/answerCallbackQuery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ callback_query_id: cq.id, text: rvp ? rvAckText(rvp.op) : (data === "tts" ? "Озвучиваю" : "") }) }).catch(() => {});
       if (rvp) {
@@ -1092,7 +1138,10 @@ serve(async (req) => {
       if (dmHit) { await dmReply(msg, q, dmHit); return new Response("ok"); }
       if (rvW && await handleReviewReply(chat.id, fromId, q, rvW, RV)) return new Response("ok");
       /* «создай задачу …» голосом и правки к открытому черновику */
+      const st = trusted && wantsStatus(q), heardAs = "<i>Распознал:</i> «" + esc(q) + "»";
+      if (st && st.sure && await statusSaid(prof, fromId, chat.id, q, true, heardAs)) return new Response("ok");      // «задача … готова» — карточка с кнопками статуса
       if (trusted && await draftHeard(prof, fromId, chat.id, q, { voice: true, src: chat.id + ":" + msg.message_id })) return new Response("ok");
+      if (st && await statusSaid(prof, fromId, chat.id, q, false, heardAs)) return new Response("ok");
       if (/свободн|свободен|занят|доступен|занятост/i.test(q)) {
         await handleAvailability(chat.id, prof, q);
         return new Response("ok");
@@ -1217,7 +1266,10 @@ serve(async (req) => {
     /* «создай задачу …», «запиши съёмку …» и правки к открытому черновику — раньше остальных ответов */
     if (trusted && fromId && chat.type === "private" && !startM && !/^\//.test(text)) {
       const { data: prof } = await sb.from("profiles").select(PROF).eq("tg_user_id", String(fromId)).is("archived_at", null).maybeSingle();
+      const st = prof && prof.role !== "client" && wantsStatus(text);
+      if (st && st.sure && await statusSaid(prof, fromId, chat.id, text, true)) return new Response("ok");             // «задача … готова» — карточка с кнопками статуса
       if (prof && prof.role !== "client" && await draftHeard(prof, fromId, chat.id, text, { src: chat.id + ":" + msg.message_id, links: linksOf(text, msg.entities) })) return new Response("ok");
+      if (st && await statusSaid(prof, fromId, chat.id, text, false)) return new Response("ok");
     }
 
     const wantsAvail = /свободн|свободен|занят|доступен|занятост/i.test(text);

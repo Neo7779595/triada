@@ -24,6 +24,8 @@ export type RvDeps = {
   notify: (profileId: string, eventType: string, data: Record<string, unknown>) => Promise<void>;
   profileIdByTg: (tgUserId: string) => Promise<string | null>;
   now: () => number;
+  /** Карточка со статусами (status.mjs): перерисовать на месте — с новым статусом, «К списку» и «Открыть в кабинете». */
+  redraw?: (chatId: string | number, msgId: number, task: string, tgUser: string) => Promise<void>;
   platformUrl: string;
 };
 
@@ -65,6 +67,19 @@ async function dropButtons(deps: RvDeps, chatId: string | number, msgId: any) {
   try { await deps.tg("editMessageReplyMarkup", { chat_id: chatId, message_id: Number(msgId), reply_markup: { inline_keyboard: [] } }); } catch (_) { /* кнопки уже сняты — не страшно */ }
 }
 
+/* Кнопку «На доработку» нажали на карточке со статусами, а не под «Просят проверить»: такой карточке кнопки нужны и после решения.
+   В ожидании (tg_review_wait.card_msg_id) её номер помним со знаком минус: номера сообщений Telegram всегда больше нуля. */
+const statusCard = (msg: any) => (msg?.reply_markup?.inline_keyboard || []).flat().some((b: any) => /^ts:s:/.test(String(b?.callback_data || "")));
+async function closeCard(deps: RvDeps, chatId: string | number, id: any, task: string, tgUser: string) {
+  if (!(Number(id) < 0)) return await dropButtons(deps, chatId, id);
+  try { await deps.redraw?.(chatId, -Number(id), task, tgUser); } catch (e) { console.error("[rv] card", String((e as any)?.message || e).slice(0, 160)); }
+}
+/* Решили по этой задаче — комментарий к ней уже не ждём: иначе следующая фраза человека пропала бы или ушла исполнителю. */
+export async function dropWait(deps: RvDeps, chatId: string | number, task: string) {
+  const w = await deps.waitGet(String(chatId));
+  if (w && String(w.task_id) === task) { await deps.waitDel(String(chatId)); await dropButtons(deps, chatId, w.prompt_msg_id); }
+}
+
 async function decide(deps: RvDeps, task: string, tgUser: string, verdict: string, comment: string | null) {
   try {
     const { data, error } = await deps.rpc("review_decide_tg", { p_task: task, p_tg_user: tgUser, p_verdict: verdict, p_comment: comment });
@@ -104,8 +119,7 @@ export async function handleReviewCallback(cq: any, deps: RvDeps): Promise<boole
     const r = await decide(deps, p.task, tgUser, "approve", null);
     if (r.ok) {
       await dropButtons(deps, chatId, msgId);
-      const w = await deps.waitGet(chatKey);                 // ждали комментарий к этой же задаче — уже не ждём
-      if (w && String(w.task_id) === p.task) { await deps.waitDel(chatKey); await dropButtons(deps, chatId, w.prompt_msg_id); }
+      await dropWait(deps, chatId, p.task);
       await deps.tg("sendMessage", { chat_id: chatId, text: doneText(r), parse_mode: "HTML" });
       await tellAssignee(deps, r);
     } else {
@@ -120,9 +134,10 @@ export async function handleReviewCallback(cq: any, deps: RvDeps): Promise<boole
       await deps.tg("sendMessage", { chat_id: chatId, text: say("Только в личном чате с ботом"), parse_mode: "HTML" });
       return true;
     }
+    const cardId = msgId ? (statusCard(cq.message) ? -Number(msgId) : Number(msgId)) : null;
     const r = await decide(deps, p.task, tgUser, "check", null);
     if (!r.ok) {
-      if (r.reason === "not_in_review" || r.reason === "client_review" || r.reason === "not_found") await dropButtons(deps, chatId, msgId);
+      if (r.reason === "not_in_review" || r.reason === "client_review" || r.reason === "not_found") await closeCard(deps, chatId, cardId, p.task, tgUser);
       await deps.tg("sendMessage", { chat_id: chatId, text: reasonText(r), parse_mode: "HTML" });
       return true;
     }
@@ -139,7 +154,7 @@ export async function handleReviewCallback(cq: any, deps: RvDeps): Promise<boole
       ]] },
     });
     const saved = await deps.waitSet({ chat_id: chatKey, task_id: p.task, profile_id: pid,
-      card_msg_id: msgId ? Number(msgId) : null, prompt_msg_id: sent?.result?.message_id ?? null });
+      card_msg_id: cardId, prompt_msg_id: sent?.result?.message_id ?? null });
     if (!saved) {
       /* Не запомнили, что ждём комментарий, — иначе следующее сообщение ушло бы
          ассистенту, а человек думал бы, что вернул задачу. Говорим прямо. */
@@ -181,11 +196,11 @@ async function finishReturn(deps: RvDeps, chatId: string | number, tgUser: strin
   }
   await dropButtons(deps, chatId, w.prompt_msg_id);
   if (r.ok) {
-    await dropButtons(deps, chatId, w.card_msg_id);
+    await closeCard(deps, chatId, w.card_msg_id, String(w.task_id), tgUser);
     await deps.tg("sendMessage", { chat_id: chatId, text: doneText(r), parse_mode: "HTML" });
     await tellAssignee(deps, r);
   } else {
-    if (r.reason === "not_in_review" || r.reason === "client_review" || r.reason === "not_found") await dropButtons(deps, chatId, w.card_msg_id);
+    if (r.reason === "not_in_review" || r.reason === "client_review" || r.reason === "not_found") await closeCard(deps, chatId, w.card_msg_id, String(w.task_id), tgUser);
     await deps.tg("sendMessage", { chat_id: chatId, text: reasonText(r), parse_mode: "HTML" });
   }
 }

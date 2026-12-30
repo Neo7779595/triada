@@ -28,7 +28,7 @@ const kbOk = kb => kb.inline_keyboard.every(r => r.length > 0 && r.length <= 8 &
   let r = M.tasksScreen(L, T); const btn = r => r.kb.inline_keyboard.flat().map(b => b.text).join('|');
   ok('17 задач: счёт в кнопках — просрочены 13, сегодня 1, 7 дней 2; восемь номеров, три страницы', /Открытых: 17, страница 1 из 3/.test(flat(r.text)) && btn(r).startsWith('• Все 17|Просрочены 13|Сегодня 1|7 дней 2|1|2|3|4|5|6|7|8|Дальше →') && !bad(r.text) && kbOk(r.kb), [flat(r.text), btn(r)]);
   r = M.tasksScreen(L, T, 'all', 2); ok('последняя страница: номер продолжается с 17, «Назад» есть, «Дальше» нет', /17\. Задача/.test(flat(r.text)) && /← Назад/.test(btn(r)) && !/Дальше/.test(btn(r)), btn(r));
-  r = M.tasksScreen(L, T, 'today'); ok('«Сегодня»: одна задача, номер открывает её карточку', /🟡 Сегодня\n1\. Задача &lt;2&gt; \(15:00\)/.test(flat(r.text)) && r.kb.inline_keyboard.flat().find(b => b.text === '1').web_app.url === 'https://detroyd.com/?op=' + ID(102), [flat(r.text), r.kb]);
+  r = M.tasksScreen(L, T, 'today'); ok('«Сегодня»: одна задача, номер открывает её карточку с кнопками статуса, список помнит страницу', /🟡 Сегодня\n1\. Задача &lt;2&gt; \(15:00\)/.test(flat(r.text)) && r.kb.inline_keyboard.flat().find(b => b.text === '1').callback_data === 'ts:o:' + ID(102) + ':t0', [flat(r.text), r.kb]);
   r = M.tasksScreen([], T); ok('задач нет — так и сказано', /Открытых задач нет/.test(r.text) && kbOk(r.kb));
 
   console.log('[C] расписание, проверка, команда, деньги');
