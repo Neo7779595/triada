@@ -57,22 +57,16 @@ const setup = () => {
   ok('задач 3', ops.tk === 3, ops);
   ok('сумма частей равна целому', ops.st + ops.tk === ops.closes, ops);
 
+  /* 30.12.2026 владелец: «этапы и задачи пусть отдельно считает» — вместо общей «Выработки» два рейтинга. Числа те же: 2 этапа и 3 задачи, вместе 5 */
   const lb = await page.evaluate(() => {
-    /* сортировка живёт в модульной переменной — переключаем штатной кнопкой */
-    setOpsPeriod('30d'); setOpsSort('throughput');
-    const h = ldOpsHTML();
-    const host = document.createElement('div'); host.id = 'lbt'; document.body.appendChild(host); host.innerHTML = h;
-    const cell = host.querySelector('.ld-i .ops');
-    return { cellTxt: cell ? cell.textContent.replace(/\s+/g, ' ').trim() : null,
-      st: (host.querySelector('.ld-i .ops i.st') || {}).textContent,
-      tk: (host.querySelector('.ld-i .ops i.tkc') || {}).textContent,
-      metricTxt: (host.querySelector('.ld-i .vl') || {}).textContent,
-      metricSplit: (host.querySelector('.ld-w .ops') || {}).textContent };
+    setOpsPeriod('30d'); const host = document.createElement('div'); host.id = 'lbt'; document.body.appendChild(host);
+    const see = k => { setOpsSort(k); host.innerHTML = ldOpsHTML(); const T = q => { const e = host.querySelector(q); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }; return { cell: T('.ld-i .ops'), st: T('.ld-i .ops i.st'), tk: T('.ld-i .ops i.tkc'), v: T('.ld-i .vl'), top: T('.ld-w .ops') }; };
+    return { S: see('doneS'), T: see('doneT'), B: see('score') };
   });
-  ok('в колонке «Выработка» стоит расшифровка', /2 этапа/.test(lb.cellTxt || '') && /3 задачи/.test(lb.cellTxt || '') && lb.metricTxt === '5', lb);
-  ok('этапы помечены своим цветом', lb.st === '2 этапа', lb.st);
-  ok('задачи — своим', lb.tk === '3 задачи', lb.tk);
-  ok('при сортировке по выработке разбор виден и в метрике', /2 этапа\s+3 задачи/.test(lb.metricSplit || ''), lb);
+  ok('«Закрыто этапов»: 2, о задачах ни слова', lb.S.v === '2' && lb.S.st === '2 этапа' && lb.S.tk === null, lb.S);
+  ok('«Закрыто задач»: 3, об этапах ни слова', lb.T.v === '3' && lb.T.tk === '3 задачи' && lb.T.st === null, lb.T);
+  ok('вместе — те же 5', +lb.S.v + +lb.T.v === 5, lb);
+  ok('в общих показателях разбор виден целиком, у первого места тоже', !lb.B.cell || /2 этапа/.test(lb.B.cell) && /3 задачи/.test(lb.B.cell) && /2 этапа\s+3 задачи/.test(lb.B.top || ''), lb.B);
 
   console.log('\n[B] карточка сотрудника: типы и сложность');
   const tm = await page.evaluate(() => {
