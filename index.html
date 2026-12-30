@@ -81956,7 +81956,7 @@ async function krpValue(g){
   const t=best.r.title, B=await krpBook(best.r,1), s=B&&krpSheet(B,n.sh), T=s&&krpRead(B,s); if(!T) return { value:null, note:'В отчёте «'+t+'» нет '+(n.sh&&n.sh[0]==='*'?'общей таблицы по всем листам':'листа «'+(n.sh||'')+'»') }; const x=T.metrics.find(z=>String(z.key)===k.m); if(!x) return { value:null, note:'В отчёте «'+t+'» нет показателя «'+(n.l||'')+'»' };
   if(x.by||x.unsure||(x.agg==='sum')!==!!n.s) return { value:null, note:'В отчёте «'+t+'» этот показатель считается иначе. Откройте отчёт и ответьте на вопросы над таблицей' }; if(krpUnit(x)!==String(n.u||'')) return { value:null, note:'В отчёте «'+t+'» другая единица: '+(krpUnit(x)||'без единицы') };
   const R=krpRows(T,a,b,now), l=R?R.l:T.rows, v=krpNum(x,l); if(v==null) return R&&R.part?{ value:null, note:'В отчёте «'+t+'» строки длиннее периода цели. Выберите цель на целый месяц' }:none(t);
-  return { value:v, sample_size:l.length, src:{ t:t+(n.sh?', '+(n.sh[0]==='*'?n.sh.slice(1)||'все листы':n.sh):''), p:T.date?krpSpan(T,l):null, part:R?R.part:0 } };
+  return { value:v, sample_size:l.length, src:{ t:t+(n.sh?', '+(n.sh[0]==='*'?n.sh.slice(1)||'все листы':n.sh):''), p:T.date?krpSpan(T,l):null, k:T.date?[krpSpan(T,T.rows)[1],new Date((_utDn(plDayKey(new Date(best.r.created_at)))-1)*864e5).toISOString().slice(0,10)].sort()[1]:'', part:R?R.part:0 } };
 }
 const _krpPer=p=>p?_urSpan(p[0],p[1]):'весь отчёт';
 /* значения целей по отчётам — туда же, где лежат остальные */
@@ -82370,7 +82370,7 @@ window._kpiFetchSmmRaw = async (fromISO, toISO) => {
      «данных нет вообще», и панель покажет прочерк, а не ноль. */
   if (_rc.error){ console.warn('kpiFetchSmmRaw', _rc.error); return null; }
   const rows = (data||[]).map(r => ({
-    id: r.id, project_id: r.project_id, at: r.published_at,
+    id: r.id, project_id: r.project_id, at: r.published_at, per: (r.payload && r.payload.period) || '',
     m: (r.payload && r.payload.metrics) || {},
     prev: (r.payload && r.payload.prev) || {},
     gs: (typeof smgIs==='function') && smgIs(r.payload),   // отчёт из Google Таблицы: просмотры — только итог по контент-плану
@@ -82430,14 +82430,14 @@ window.kpiComputeSmmER = async (scopeKind, scopeId, fromISO, toISO) => {
 window.kpiComputeSmmReach = async (scopeKind, scopeId, fromISO, toISO) => {
   const raw = await _kpiFetchSmmRaw(fromISO, toISO); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(scopeKind, scopeId);
-  const latest = _kpiSmmLatestByProject(raw, pids);
+  const latest = _kpiSmmFold(raw, pids, fromISO, toISO);
   // Тот же итог, что в карточке отчёта и в рейтинге проектов: рилсы + сторис + посты.
   // Раньше здесь посты отбрасывались, чтобы совпасть с карточкой, — теперь посты
   // считает и карточка, и расхождение снято в обе стороны.
   const _tr = window.smmTotalReach || (m => (+m.total_reach||0));
   let sum = 0;
   latest.forEach(r => { sum += (+_tr(r.m)||0); });
-  return { value: sum, sample_size: latest.length, confidence: _kpiConfidence('smm_reach', latest.length) };
+  return { value: latest.length ? sum : null, sample_size: latest.length, confidence: _kpiConfidence('smm_reach', latest.length) };
 };
 
 /* ── 3. smm_growth: % прирост followers ── */
@@ -82517,7 +82517,7 @@ window.kpiComputeSmmScore = async (scopeKind, scopeId, fromISO, toISO) => {
 const _kpiWMean = (rows, valKey) => {
   const TR = window.smmTotalReach || (m => (+m.total_reach||0));
   let sw=0, sv=0, n=0;
-  (rows||[]).forEach(r => { const v=+r.m[valKey], w=+TR(r.m)||0;
+  (rows||[]).forEach(r => { const v=r.m[valKey]==null?NaN:+r.m[valKey], w=+TR(r.m)||0;
     if(!isNaN(v) && isFinite(v) && w>0){ sv+=v*w; sw+=w; n++; }});
   return { v: sw ? sv/sw : null, n: n };
 };
@@ -82538,6 +82538,12 @@ window._kpiSmmLatestByProject = (raw, pids) => {
 /* Weighted-mean по последним отчётам проектов (взвешено по total_reach проекта).
    Если один проект — возвращает его значение без искажений. Если несколько —
    более крупный по охвату имеет больше веса. */
+/* охват, просмотры и прирост копятся, а в IG-отчёте лежит один месяц: у цели на несколько месяцев складываем отчёты по месяцам.
+   Месяц берём из самого отчёта, нет его — по дню публикации; два отчёта за один месяц — это исправленный, берём последний */
+const _kpiSmmMonth = r => { const s = String(r.per||'').toLowerCase(), at = plDayKey(new Date(r.at)), i = ['янв','фев','мар','апр','ма[йя]','июн','июл','авг','сен','окт','ноя','дек'].findIndex(w => new RegExp('(^|[^а-я])'+w).test(s)), y = /20\d\d/.exec(s); return i < 0 ? at.slice(0,7) : (y ? +y[0] : +at.slice(0,4) - (i+1 > +at.slice(5,7) ? 1 : 0)) + '-' + String(i+1).padStart(2,'0'); };
+window._kpiSmmFold = (raw, pids, from, to) => {
+  if (new Date(to) - new Date(from) <= 31*86400000) return _kpiSmmLatestByProject(raw, pids);
+  const o = {}; pids.forEach(p => (raw.byProj[p] || []).forEach(r => { const k = p+'|'+_kpiSmmMonth(r); if (!o[k] || new Date(o[k].at) < new Date(r.at)) o[k] = r; })); return Object.values(o); };
 window._kpiSmmLatestWMean = (raw, pids, valKey) => {
   const latest = _kpiSmmLatestByProject(raw, pids);
   return _kpiWMean(latest, valKey).v;
@@ -82545,27 +82551,27 @@ window._kpiSmmLatestWMean = (raw, pids, valKey) => {
 window.kpiComputeSmmViews = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(s, id);
-  const latest = _kpiSmmLatestByProject(raw, pids);
+  const latest = _kpiSmmFold(raw, pids, from, to);
   // Как в UI: reels_views + stories_views (без posts_views).
   let sum = 0;
   /* Отчёт из Google Таблицы считается по-своему: просмотры — итог по
      контент-плану (Reels, карусели, посты), сторис в него не входят. */
   latest.forEach(r => { const m=r.m||{};
-    sum += r.gs ? (+m.total_views||0) : (m.reels_views==null && m.stories_views==null && +m.total_views>0) ? +m.total_views : (+m.reels_views||0) + (+m.stories_views||0); });
-  return { value: sum, sample_size: latest.length, confidence: _kpiConfidence('smm_views', latest.length) };
+    sum += r.gs ? (+m.total_views||0) : smmTotalViews(m); });
+  return { value: latest.length ? sum : null, sample_size: latest.length, confidence: _kpiConfidence('smm_views', latest.length) };
 };
 window.kpiComputeSmmGrowthAbs = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
   const pids = await _kpiSmmScopeProjects(s, id);
-  const latest = _kpiSmmLatestByProject(raw, pids);
+  const latest = _kpiSmmFold(raw, pids, from, to);
   // В payload поле m.followers — это уже ПРИРОСТ за отчётный период (+358 в примере),
   // а prev.followers — старое значение подписчиков. Формула = сумма m.followers.
   let sum = 0, n = 0;
   latest.forEach(r => {
-    const gain = +r.m.followers;
+    const gain = r.m.followers == null ? NaN : +r.m.followers;
     if (!Number.isNaN(gain)) { sum += gain; n++; }
   });
-  return { value: sum, sample_size: n, confidence: _kpiConfidence('smm_growth_abs', n) };
+  return { value: n ? sum : null, sample_size: n, confidence: _kpiConfidence('smm_growth_abs', n) };
 };
 window.kpiComputeSmmFollowers = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
@@ -82577,7 +82583,7 @@ window.kpiComputeSmmFollowers = async (s, id, from, to) => {
     const f = +r.m.subscribers_current;
     if (!Number.isNaN(f) && f > 0) { sum += f; n++; }
   });
-  return { value: sum, sample_size: n, confidence: _kpiConfidence('smm_followers', n) };
+  return { value: n ? sum : null, sample_size: n, confidence: _kpiConfidence('smm_followers', n) };
 };
 window.kpiComputeSmmLR = async (s, id, from, to) => {
   const raw = await _kpiFetchSmmRaw(from, to); if(!raw) return {value:null,sample_size:0,confidence:null};
@@ -88206,12 +88212,12 @@ function gtlCalc(it, today, frac) {
   if (it.progress >= 100) return say('ok', m.floor && !end ? 'держим цель' : 'достигли');
   /* «меньше — лучше» без точки А: пути в днях нет, есть только «выше цели на столько-то» */
   if (m.dir === 'down' && !(Number(g.baseline) > t)) return Object.assign(say('late', 'выше цели на ' + gtlFmt(v - t, m.unit)), { nod: 1 });
-  if (end) return say('late', 'не дошли, ' + Math.round(it.progress) + '%'); if (!dated) return say('ok', 'пройдено ' + Math.round(it.progress) + '%');
+  if (end) return say('late', 'не дошли, ' + Math.floor(it.progress) + '%'); if (!dated) return say('ok', 'пройдено ' + Math.floor(it.progress) + '%');
   /* доля продлений не копится: цель — держать не ниже */
   if (m.floor) return Object.assign(say('late', 'ниже цели на ' + gtlFmt(t - v, m.unit)), { nod: 1 });
   /* срок по договорам растёт скачком, когда договор продлили: до даты цели это не отставание */
   if (m.step) return Object.assign(say('ok', 'ждём продления'), { nod: 1 });
-  const n = Math.max(1, Math.floor(Math.abs(d))); if (it.statusCls === 'neg' || it.statusCls === 'warn') return say('late', 'отстаём на ' + gtlDays(n));
+  const n = Math.max(1, Math.floor(Math.abs(d))); if (d / D < -.05 && d <= -1) return say('late', 'отстаём на ' + gtlDays(n));
   return d <= -1 ? say('near', 'чуть отстаём, ' + gtlDays(n)) : say('ok', d >= 1 ? 'опережаем на ' + gtlDays(n) : 'идём по плану');
 }
 /* деления оси по длине: дни 1, 11, 21 → месяцы → кварталы → годы; год пишем у января и у первой подписи другого года. Что не помещается — не пишем */
@@ -88345,7 +88351,7 @@ async function gtrAt(x,d){ const g=x.g, k=g.metric_key, id=g.scope_id;
   const w=_kpi3GoalWindow(Object.assign({},g,{ _period_end:d })), r=await kpiComputeAll(g.scope_kind,id,w.from,w.to); const v=_kpi3ExtractVal((r||{})[k]); return v==null||Number.isNaN(v)?null:v; }
 async function gtrHist(x){ const id=x.g.id, sig=[x.a,x.b,x.g.metric_key].join(), h0=GTR.hist[id]; if(h0&&h0.sig===sig&&(h0.wait||Date.now()-h0.at<600000)) return; const H=GTR.hist[id]={ wait:1, l:[], sig, at:Date.now() }; if(x.a&&!x.c.quiet&&x.v!=null){ const a=_utDn(x.a), z=Math.min(_utDn(plDayKey(new Date())),_utDn(x.b)), n=Math.min(8,z-a), key=i=>new Date(i*864e5).toISOString().slice(0,10); try{ if(x.g.metric_key==='ltv') await ksLtv(); for(let i=1;i<n;i++){ const day=Math.round(a+(z-a)*i/n), v=await gtrAt(x,key(day)); if(GTR.hist[id]!==H) return; if(GTR.one!==id||!gtrOn()){ delete GTR.hist[id]; return; } if(v!=null&&isFinite(v)) H.l.push([day-a,v]); } }catch(e){ console.warn('gtr hist',e); H.err=1; } } H.wait=0; if(GTR.one===id) gtrPaint(); }
 /* чем кончится при нынешнем темпе: только когда темп уже есть — прошло не меньше трёх дней */
-function gtrCast(x){ const c=x.c, t=Number(x.g.target); /* продлеваем вперёд только то, что копится: доля, часы и маржа — среднее за срок, у них «такими темпами» ничего не значит */ if(!(x.m.acc||x.m.krp&&x.m.sum)||!c.dated||c.end||c.quiet||x.v==null||c.el<3||x.progress>=100&&!gtrCap(x)) return null; const v=x.v*c.D/c.el, n=Math.max(1,gtrLeft(x)); return { v:gtrRnd(x,v), ok:x.m.dir==='down'?v<=t:v>=t, day:Math.abs(t-x.v)/n }; }
+function gtrCast(x){ const c=x.c, t=Number(x.g.target); /* продлеваем вперёд только то, что копится: доля, часы и маржа — среднее за срок, у них «такими темпами» ничего не значит */ if(!(x.m.acc||x.m.krp&&x.m.sum)||!c.dated||c.end||c.quiet||x.v==null||c.el<3||x.progress>=100&&!gtrCap(x)) return null; const k=x.x&&x.x.src&&x.x.src.k, el=k?Math.max(1,Math.min(c.el,_utDn(k)-_utDn(x.a)+1)):c.el, v=x.v*c.D/el, n=Math.max(1,gtrLeft(x)); return { v:gtrRnd(x,v), ok:x.m.dir==='down'?v<=t:v>=t, day:Math.abs(t-x.v)/n }; }
 function gtrText(x){ const c=x.c, t=Number(x.g.target), cap=gtrCap(x), F=gtrCast(x), f=v=>escH(gtrF(x,v)); if(x.v==null||c.quiet) return escH(gtrSay(x)); if(cap&&x.v>t) return 'Потолок превышен на <b>'+f(x.v-t)+'</b>.'; if(c.end) return cap?'Уложились в потолок.':x.progress>=100?'KPI выполнен.':'Срок вышел, до цели не дошли.'; if(x.m.step) return x.progress>=100?'KPI выполнен.':'Срок вырастет, когда продлят договор: поменяйте дату конца в настройках проекта.'; if(x.m.floor) return x.progress>=100?'Держитесь на этом уровне до срока.':'Доля вырастет, когда договоры, которые кончаются в этот срок, продлят.'; if(!c.dated) return x.progress>=100?'KPI выполнен.':'У цели нет срока, поэтому темп не посчитать.'; const grows=x.m.acc||x.m.krp&&x.m.sum;
   if(x.progress>=100&&!cap) return grows?'KPI выполнен раньше срока.':'Цель выполнена. Осталось удержать результат до срока.'; if(!grows){ const need=gtrNeed(x), n=gtrLeft(x); return (n?'Осталось '+gtlDays(n):'Сегодня последний день')+(need?', '+escH(need):'')+'.'; } if(!F) return 'Цель поставлена недавно. Через пару дней станет видно, успеваете ли.';
   if(cap) return F.ok?'При нынешнем темпе к сроку будет <b class="ok">'+f(F.v)+'</b>, в потолок уложитесь.':'При нынешнем темпе к сроку будет <b>'+f(F.v)+'</b> при потолке '+f(t)+'.'; if(F.ok) return 'При нынешнем темпе к сроку будет <b class="ok">'+f(F.v)+'</b>: успеваете.'; const tail='нужно прибавлять примерно по '+f(F.day<1?Math.round(F.day*100)/100:gtrRnd(x,F.day))+' в день.'; return c.k==='ok'?'Идёте по плану: к сроку будет примерно <b class="ok">'+f(F.v)+'</b>. До цели '+tail:'При нынешнем темпе к сроку будет <b>'+f(F.v)+'</b> вместо '+f(t)+'. Чтобы успеть, '+tail; }
