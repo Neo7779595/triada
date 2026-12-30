@@ -93,11 +93,11 @@ const stem = (w) => w.length > 2 ? w.replace(/(ами|ями|ому|ему|ог�
 const near = (a, b) => { if (a === b) return true; if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, k = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++k > 1) return false; if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } } return k + (a.length - i) + (b.length - j) <= 1; };
 const bare = (w) => low(w).replace(/[^а-яa-z0-9]/g, ""), keyOf = (w) => lat(stem(bare(w)));
 /* имя «Мираншах» само похоже на падеж («…ах»), поэтому сравниваем и целое слово, и основу */
-const keys = (w) => [...new Set([lat(bare(w)), keyOf(w)])].filter((x) => x.length > 1), alike = (a, b) => a.some((x) => b.some((y) => near(x, y))), equal = (a, b) => a.some((x) => b.includes(x));
+export const keys = (w) => [...new Set([lat(bare(w)), keyOf(w)])].filter((x) => x.length > 1), alike = (a, b) => a.some((x) => b.some((y) => near(x, y))), equal = (a, b) => a.some((x) => b.includes(x));
 const KNOWN = new WeakMap(), partsOf = (p) => KNOWN.get(p) || (KNOWN.set(p, partsNew(p)), KNOWN.get(p));        // имена разбираем один раз: в команде бывают сотни
 const partsNew = (p) => low(p.full_name).split(/\s+/).filter((x) => x.length > 1).flatMap((x) => [keys(x), ...(x.includes("-") ? x.split("-").filter((y) => y.length > 3).map(keys) : [])]);
 /* слова фразы с местами; дефис — часть слова */
-const wordsOf = (t) => [...t.matchAll(/[а-яa-z0-9]+(?:-[а-яa-z0-9]+)*/g)].map((m) => ({ w: m[0], from: m.index, to: m.index + m[0].length }));
+export const wordsOf = (t) => [...t.matchAll(/[а-яa-z0-9]+(?:-[а-яa-z0-9]+)*/g)].map((m) => ({ w: m[0], from: m.index, to: m.index + m[0].length }));
 /* человек с этого слова: ids, сколько слов занял; soft — точного имени нет, есть похожее: «Марине» при одной Карине — не ставим, а спрашиваем */
 function personAt(W, i, people) {
   for (const len of [3, 2, 1]) { const part = W.slice(i, i + len); if (part.length < len) continue;

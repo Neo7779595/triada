@@ -10,6 +10,7 @@ import { cashGap, daysTo, money, morning, nd } from "../tg-cron/owner.mjs";
 import { briefText } from "../tg-planner/card.mjs";
 import { settingsStep } from "./settings.mjs";
 import { addScreen } from "./create.mjs";
+import { tsOpen } from "./status.mjs";
 import { answerReports, contentScreen, findProjects, projectReports, readView, reportScreen, reportsScreen } from "./content.mjs";
 
 export const L = { today: "Сегодня", tasks: "Мои задачи", sched: "Расписание", review: "Ждёт меня", team: "Команда", content: "Контент", reports: "Отчёты", money: "Деньги", grow: "Как расти", ask: "Спросить", add: "Создать", set: "Настройки" };
@@ -62,8 +63,8 @@ export function parseMn(data) {
   const v = m[2] || ""; if (ANY[m[1]]) return ANY[m[1]].test(v) ? { screen: m[1], view: v, page: Number(m[3] || 0) } : null; return { screen: m[1], view: VIEWS[m[1]].includes(v) ? v : VIEWS[m[1]][0], page: Number(m[3] || 0) };
 }
 
-/* номера задач под списком: «1» открывает карточку первой */
-const nums = (list, from, mat) => list.map((t, i) => go(String(from + i + 1), t.project_id ? { p: t.project_id, task: t.id, ...(mat ? { t: "mat" } : {}) } : { op: t.id }));
+/* номера под «Ждёт меня»: «1» открывает в кабинете файлы и решение первой */
+const nums = (list) => list.map((t, i) => go(String(i + 1), t.project_id ? { p: t.project_id, task: t.id, t: "mat" } : { op: t.id }));
 const PAGE = 8, ST = { active: "в работе", review: "на проверке" };
 
 /* ——— мои задачи: по срокам, с переключателями и номерами ——— */
@@ -77,9 +78,9 @@ export function tasksScreen(tasks, today, view = "all", page = 0, empty = "") {
   const line = (t) => { const tm = /^\d{1,2}:\d{2}/.test(t.due_time || "") ? String(t.due_time).slice(0, 5) : "", when = t.k === "today" ? tm : t.due_date ? day(t.due_date) + (tm ? ", " + tm : "") : "";
     return B(p * PAGE + part.indexOf(t) + 1 + ".") + " " + cut(t.title || "Без названия") + ([t.projects?.name, when, ST[t.status]].some(Boolean) ? " <i>(" + [t.projects?.name && cut(t.projects.name, 40), when, ST[t.status]].filter(Boolean).join(", ") + ")</i>" : ""); };
   const G = [["over", DOT.red, "Просрочено"], ["today", DOT.yellow, "Сегодня"], ["week", DOT.green, "Ближайшие 7 дней"], ["later", DOT.gray, "Позже"], ["none", DOT.gray, "Без срока"]];
-  const text = card(B(L.tasks) + "\nОткрытых: " + all.length + (pages > 1 ? ", страница " + (p + 1) + " из " + pages : ""), G.map(([k, dot, h]) => section(dot, h, part.filter((t) => t.k === k).map(line), false)), !part.length && "Здесь пусто.");
+  const text = card(B(L.tasks) + "\nОткрытых: " + all.length + (pages > 1 ? ", страница " + (p + 1) + " из " + pages : ""), G.map(([k, dot, h]) => section(dot, h, part.filter((t) => t.k === k).map(line), false)), part.length ? "Нажмите номер, чтобы открыть задачу и сменить статус." : "Здесь пусто.");
   const tabs = [["all", "Все"], ["over", "Просрочены"], ["today", "Сегодня"], ["week", "7 дней"]].filter(([k]) => k === "all" || k === view || C[k]).map(([k, h]) => cb(on(view, k, h + " " + C[k]), "tasks:" + k));
-  const kb = [tabs.length > 1 && tabs.slice(0, 2), tabs.length > 2 && tabs.slice(2), part.length && nums(part, p * PAGE), pages > 1 && [p > 0 && cb("← Назад", "tasks:" + view + ":" + (p - 1)), p < pages - 1 && cb("Дальше →", "tasks:" + view + ":" + (p + 1))].filter(Boolean), [go("Открыть Планёрку", { section: "planner" })]].filter(Boolean);
+  const kb = [tabs.length > 1 && tabs.slice(0, 2), tabs.length > 2 && tabs.slice(2), part.length && part.map((t, i) => ({ text: String(p * PAGE + i + 1), callback_data: tsOpen(t.id, view, p) })), pages > 1 && [p > 0 && cb("← Назад", "tasks:" + view + ":" + (p - 1)), p < pages - 1 && cb("Дальше →", "tasks:" + view + ":" + (p + 1))].filter(Boolean), [go("Открыть Планёрку", { section: "planner" })]].filter(Boolean);
   return { text, kb: { inline_keyboard: kb } };
 }
 
@@ -104,7 +105,7 @@ export function reviewScreen(list, names = {}) {
   const part = list.slice(0, PAGE);
   if (!part.length) return { text: card(B(L.review), title(DOT.green, "Проверять нечего"), "Когда работу сдадут, пришлю её с кнопками «Утвердить» и «На доработку»."), kb: { inline_keyboard: [[cb(L.tasks, "tasks:all"), cb(L.today, "today")]] } };
   return { text: card(B(L.review) + "\nРабот на проверке: " + list.length, quote(part.map((t, i) => B(i + 1 + ".") + " " + cut(t.title || "Без названия") + ([t.projects?.name, names[t.assignee_id]].some(Boolean) ? " <i>(" + [t.projects?.name, names[t.assignee_id]].filter(Boolean).map((x) => cut(x, 40)).join(", ") + ")</i>" : "")), false),
-    list.length > PAGE && "И ещё " + (list.length - PAGE) + ".", "Нажмите номер, чтобы посмотреть работу и решить."), kb: { inline_keyboard: [nums(part, 0, true), [go("Открыть все на проверке", { section: "review" })]] } };
+    list.length > PAGE && "И ещё " + (list.length - PAGE) + ".", "Нажмите номер, чтобы посмотреть работу и решить."), kb: { inline_keyboard: [nums(part), [go("Открыть все на проверке", { section: "review" })]] } };
 }
 
 /* ——— команда: те же данные, что в сводках Нусайбы (база сама проверяет, руководитель ли) ——— */
@@ -147,7 +148,7 @@ export function questions(prof, fin = true) {
     !boss(prof) && a.can("calendar") && "Когда ближайшая съёмка?", "С чего мне начать сегодня?", "Как мне повысить эффективность? Над какой метрикой поработать и какими техниками?"].filter(Boolean);
 }
 const SHORT = /^Как мне повысить эффективность/;
-export const askScreen = (prof, fin = true) => ({ text: card(B("Спросите меня о работе"), quote(["Пишите или говорите голосом, своими словами", "Помню разговор, вижу ваши задачи, проекты и расписание", ...(accessOf(prof).can("projects") ? ["Спросите про любую дату: «что опубликовано 10 декабря», «контент неделю назад», «отчёт за ноябрь»"] : []), "Можно уточнять: «а завтра?», «а у Мираншаха?»"], false), "Или нажмите готовый вопрос:"),
+export const askScreen = (prof, fin = true) => ({ text: card(B("Спросите меня о работе"), quote(["Пишите или говорите голосом, своими словами", "Помню разговор, вижу ваши задачи, проекты и расписание", ...(accessOf(prof).can("projects") ? ["Спросите про любую дату: «что опубликовано 10 декабря», «контент неделю назад», «отчёт за ноябрь»"] : []), "Можно уточнять: «а завтра?», «а у Мираншаха?»", "Скажите «задача смета готова» или «начал ролик», и я покажу кнопки статуса"], false), "Или нажмите готовый вопрос:"),
   kb: { inline_keyboard: questions(prof, fin).map((q, i) => [cb(SHORT.test(q) ? L.grow : q, "q:" + i)]) } });
 
 export const TASKS_DOWN = { text: card(title(DOT.yellow, "Список сейчас не загрузился"), "Попробуйте ещё раз через минуту."), kb: null };

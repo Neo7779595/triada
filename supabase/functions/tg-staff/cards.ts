@@ -180,6 +180,14 @@ export function reviewKeyboard(data: any): any | null {
   ]] };
 }
 
+/* «Сменить статус» — под новой задачей и напоминанием о сроке: сообщение об одной задаче получателя. row — задача его агентства
+   из базы. Кнопка ничего не открывает сама: что можно нажавшему, решает база (tg-webhook/status.mjs, task_card_tg). */
+export function statusKeyboard(eventType: string, row: any): any | null {
+  if (eventType !== "new_task" && eventType !== "deadline_reminder") return null;
+  const id = String(row?.task_id || "").toLowerCase();
+  return UUID.test(id) ? { inline_keyboard: [[{ text: "Сменить статус", callback_data: "ts:n:" + id }]] } : null;
+}
+
 /* Данные карточки «Просят проверить». tg-staff вызывают с публичным ключом,
    поэтому всё, что увидит утверждающий и по чему нажмёт кнопку, берём только
    из базы: название, проект, этап, материалы. Присланное в запросе о задаче не

@@ -16,7 +16,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { appBtn, staffPlace } from "../_shared/open.mjs";
-import { buildText, esc, tgCall, reviewKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, taskDetails, fallbackOf } from "./cards.ts";
+import { buildText, esc, tgCall, reviewKeyboard, statusKeyboard, withOpen, canDecide, reviewCardData, agencyCardData, taskDetails, fallbackOf } from "./cards.ts";
 import { kindOn, quietNow, tkHour } from "../_shared/notify.mjs";
 import { authorize, bearer, sameStr, signedBy, denyText } from "./auth.mjs";
 import { COLS, deliver } from "../_shared/dm.mjs";
@@ -349,7 +349,7 @@ serve(async (req) => {
   const kb = (event_type === "review_request" && REVIEW_BUTTONS) ? reviewKeyboard(data) : null;
   data._kb = !!kb;
   const text = buildText(event_type, { ...data, link: "" }, prof.full_name);
-  const extra: Record<string, unknown> = { reply_markup: withOpen(kb, appBtn(staffPlace(event_type, data, target))), ...(quietNow(prof, tkHour()) ? { disable_notification: true } : {}) };
+  const extra: Record<string, unknown> = { reply_markup: withOpen(kb || statusKeyboard(event_type, target), appBtn(staffPlace(event_type, data, target))), ...(quietNow(prof, tkHour()) ? { disable_notification: true } : {}) };
 
   let ok = false, errText: string | null = null;
   try {
