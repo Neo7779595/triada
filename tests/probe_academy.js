@@ -1,8 +1,7 @@
 /* probe_academy — материалы академии в модуле «Инструменты».
 
-   Восемнадцать разборов по модулям платформы кладутся каждому агентству как
-   обычные строки tools: их можно переименовать и удалить, и удалённое обратно
-   не возвращается. Проверка следит за тем, что делает интерфейс:
+   С 30.12.2026 новому агентству разборы не кладутся (раздел начинается пустым),
+   но карточка типа «Гайд» остаётся: её можно добавить самому. Проверка следит за тем, что делает интерфейс:
 
    · тип «Гайд» существует и приносит свою иконку — иначе карточка молча
      падает в общий вид «Ссылка», и все материалы теряют лицо;
@@ -294,6 +293,11 @@ const ВСЕГО = ГАЙДЫ.length;                          // материа
     return { естьСортировка: /from\('tools'\)\.select\('\*'\)\.order\('created_at'/.test(s) };
   });
   ok('загрузка инструментов сортируется явно', O.естьСортировка);
+
+  console.log('[H] пустой раздел: подсказка и первый инструмент без категорий');
+  const Z = await page.evaluate(() => { const live = window.LIVE; window.LIVE = false; TOOLS_DATA.length = 0; agNav('tools'); TOOLS_DATA.length = 0; renderTools(); const r = { пусто: (document.querySelector('.tools-0') || { innerText: '' }).innerText, чипов: document.querySelectorAll('#tools-filt .tf').length }; toolAdd(0); const c = document.getElementById('tl-cat'); r.поле = c && c.tagName; document.getElementById('tl-name').value = 'Таблица команды'; toolSaveAdd(); r.данные = TOOLS_DATA.map(x => [x.cat, x.items.length]); toolAdd(0); document.getElementById('tl-name').value = 'Вторая'; toolSaveAdd(); r.потом = TOOLS_DATA.map(x => [x.cat, x.items.length]); r.карточек = document.querySelectorAll('.tool-card').length; window.LIVE = live; return r; });
+  ok('пустой раздел говорит, что здесь будет, и даёт кнопку; счётчика «Все 0» нет', /Здесь пока пусто/.test(Z.пусто) && /Добавить первый инструмент/.test(Z.пусто) && Z.чипов === 0, Z);
+  ok('первый инструмент добавляется без категорий: категорию можно вписать, пустая станет «Общее»', Z.поле === 'INPUT' && JSON.stringify(Z.данные) === '[["Общее",1]]' && JSON.stringify(Z.потом) === '[["Общее",2]]' && Z.карточек === 2, Z);
 
   ok('без ошибок на странице', errs.length === 0, errs.slice(0, 3));
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
