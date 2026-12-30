@@ -86,8 +86,10 @@ do $$ declare n int; s text; j jsonb; w text; msg uuid; begin
   perform pg_temp.as_('a0'); update public.tools set category = 'Рабочие' where id = pg_temp.t(3);
   perform pg_temp.as_('a3'); perform t_ta('владелец перенёс скрытую — сама она не открылась', pg_temp.lst() = 'Общая,Доступы 2', pg_temp.lst());
   perform pg_temp.as_('a0'); perform t_ta('ограничение теперь на карточке', (select mode = 'none' and pass = 'cat' from public.tools_access_list() where tool_id = pg_temp.t(3)));
+  -- правило ставится только на категорию, где есть карточки (20261230160000), поэтому карточки — первыми
+  insert into public.tools (id, agency_id, category, name, url) values (pg_temp.t(6), '7a510000-0000-0000-0000-000000000001', 'Отдел', 'План', 'https://example.com/6'); insert into public.tools (agency_id, category, name) values ('7a510000-0000-0000-0000-000000000001', 'Архив', 'Черновик');
   perform public.tools_access_set(null, 'Отдел', 'only', array[pg_temp.u('a2'), pg_temp.u('a3')]); perform public.tools_access_set(null, 'Архив', 'except', array[pg_temp.u('a3')]);
-  insert into public.tools (id, agency_id, category, name, url) values (pg_temp.t(6), '7a510000-0000-0000-0000-000000000001', 'Отдел', 'План', 'https://example.com/6'); update public.tools set category = 'Архив' where id = pg_temp.t(6);
+  delete from public.tools where name = 'Черновик'; update public.tools set category = 'Архив' where id = pg_temp.t(6);
   perform t_ta('из закрытой в закрытую — действуют оба ограничения', (select mode = 'only' and people = array[pg_temp.u('a2')] from public.tools_access_list() where tool_id = pg_temp.t(6)), (select mode || people::text from public.tools_access_list() where tool_id = pg_temp.t(6)));
 
   -- снять всё
@@ -108,14 +110,14 @@ do $$ declare n int; s text; j jsonb; w text; msg uuid; begin
   perform pg_temp.as_('a0'); perform public.tools_access_set(pg_temp.t(3), null, 'cat', '{}', 'cat'); perform t_ta('скрыли — «Инструмент»', (select place->>'t' = 'Инструмент' from public.staff_messages where id = msg));
   update public.tools set name = 'Смета 2027' where id = pg_temp.t(3); perform public.tools_access_set(null, 'Секрет', 'all', '{}', 'off');
   perform t_ta('карточку вернули — в старом сообщении нынешнее название', (select place->>'t' = 'Смета 2027' from public.staff_messages where id = msg), (select place::text from public.staff_messages where id = msg));
-  perform public.tools_access_set(null, 'Секрет', 'none'); perform t_ta('снова скрыли — снова «Инструмент»', (select place->>'t' = 'Инструмент' from public.staff_messages where id = msg)); perform public.tools_access_set(null, 'Для своих', 'none');
+  perform public.tools_access_set(null, 'Секрет', 'none'); perform t_ta('снова скрыли — снова «Инструмент»', (select place->>'t' = 'Инструмент' from public.staff_messages where id = msg)); insert into public.tools (agency_id, category, name) values ('7a510000-0000-0000-0000-000000000001', 'Для своих', 'Черновик'); perform public.tools_access_set(null, 'Для своих', 'none'); delete from public.tools where name = 'Черновик';
   reset role; perform t_ta('неразрывные, узкие и нулевые пробелы приводятся к одному имени', (select count(*) = 0 from unnest(array[160, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8239, 12288]) c where public._tools_cat(chr(c) || 'Для' || chr(c) || ' своих' || chr(c)) <> 'для своих')
     and (select count(*) = 0 from unnest(array[8203, 65279]) c where public._tools_cat(chr(c) || 'Для своих' || chr(c)) <> 'для своих' or public._tools_cat('Для сво' || chr(c) || 'их') <> 'для своих'));
   insert into public.tools (agency_id, category, name) values ('7a510000-0000-0000-0000-000000000001', 'Для' || chr(160) || 'своих', 'Тайна'), ('7a510000-0000-0000-0000-000000000001', 'Для ' || chr(8203) || 'своих' || chr(65279), 'Тайна');
   perform pg_temp.as_('a3'); perform t_ta('карточка с неразрывным пробелом в категории скрыта вместе с ней', pg_temp.lst() not like '%Тайна%', pg_temp.lst());
 
   -- запрос падает после функции: записи попыток откатываются, счёт — нет
-  reset role; perform setval(('public._tools_n_' || i)::regclass, 0) from generate_series(0, 63) i; perform pg_temp.as_('a0'); perform public.tools_access_set(null, 'Пароли', 'all', '{}', 'set', '427183'); insert into public.tools (id, agency_id, category, name, url) values (pg_temp.t(7), '7a510000-0000-0000-0000-000000000001', 'Пароли', 'Счета', 'https://example.com/7');
+  reset role; perform setval(('public._tools_n_' || i)::regclass, 0) from generate_series(0, 63) i; perform pg_temp.as_('a0'); insert into public.tools (id, agency_id, category, name, url) values (pg_temp.t(7), '7a510000-0000-0000-0000-000000000001', 'Пароли', 'Счета', 'https://example.com/7'); perform public.tools_access_set(null, 'Пароли', 'all', '{}', 'set', '427183');
   perform pg_temp.as_('a2'); n := 0; for i in 1..25 loop if pg_temp.err(format('select (public.tools_open(%L, %L)->>''state'')::int', pg_temp.t(7), 'мимо' || i)) like '%"no"%' then n := n + 1; end if; end loop;
   reset role; perform t_ta('25 неверных с откатом: сами попытки не записались, а проверено только 10', n = 10 and not exists (select 1 from public._tools_tries where user_id = pg_temp.u('a2')), n::text);
   perform pg_temp.as_('a2'); perform t_ta('и верный пароль в эту паузу не открывает', pg_temp.op(7, '427183') = 'wait' and (public.tools_open(pg_temp.t(7), '427183')->>'min')::int between 1 and 10 and pg_temp.op(7) = 'pass');
