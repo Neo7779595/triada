@@ -1,6 +1,6 @@
 // DETROYD SMART · booking-notify — пишет сотруднику в личный чат бота о назначении на бронь и о её переносе.
 // Вход (POST JSON): { booking_id, member_id?, role?, moved? }
-//   moved = { start, end, all_day, by } — прежнее время и кто перенёс: вместо «назначена» уйдёт «перенесена».
+//   moved = { start, end, all_day, by, to_start, to_end, to_all_day } — прежнее и новое время и кто перенёс: вместо «назначена» уйдёт «перенесена».
 //   Его шлёт booking_moves_sweep() из базы (миграция 20261230150000_booking_moves), всегда с member_id.
 //   Если member_id указан → шлём одному. Если нет → шлём всем участникам брони.
 // Триггер БД дергает эндпоинт через pg_net сразу после INSERT в booking_members.
@@ -103,13 +103,17 @@ function humanDelta(startIso: string): string {
 }
 function locMapUrl(loc: string): string { return `https://yandex.ru/maps/?text=${encodeURIComponent(loc)}`; }
 
-type Moved = { start: string, end: string, all_day: boolean, by: string | null };
+type Moved = { start: string, end: string, all_day: boolean, by: string | null, to_start: string, to_end: string, to_all_day: boolean };
 const fmtWhen = (a: string, z: string, all: boolean) => toTk(a).toISOString().slice(0, 10) === toTk(z).toISOString().slice(0, 10) || all ? `${fmtDowDate(a)}, ${fmtRange(a, z, all)}` : fmtRange(a, z, all);
 
 async function sendOne(bookingId: string, memberId: string, role: string | null, moved: Moved | null = null): Promise<{ok:boolean, err?:string, skipped?:string}> {
   // 1. Бронь
   const { data: b } = await sb.from("bookings").select("*").eq("id", bookingId).maybeSingle();
   if (!b) return { ok:false, err:"booking not found" };
+  if (moved) {      // новое время — то, о котором решила база: пока шёл вызов, событие могли сдвинуть ещё раз, об этом будет своё сообщение
+    if (b.status !== "hold" && b.status !== "busy") return { ok:false, skipped:"not active" };
+    b.starts_at = moved.to_start; b.ends_at = moved.to_end; b.all_day = moved.to_all_day;
+  }
 
   // 2. Профиль получателя — только участник этой брони и того же агентства
   const { data: bm } = await sb.from("booking_members").select("member_id").eq("booking_id", bookingId).eq("member_id", memberId).maybeSingle();
@@ -208,7 +212,7 @@ Deno.serve(async (req) => {
   const memberId = body.member_id ? String(body.member_id) : null;
   const role = body.role ? String(body.role) : null;
   const mv = body.moved;
-  const moved: Moved | null = mv && !isNaN(Date.parse(mv.start)) && !isNaN(Date.parse(mv.end)) ? { start: String(mv.start), end: String(mv.end), all_day: !!mv.all_day, by: mv.by ? String(mv.by) : null } : null;
+  const moved: Moved | null = mv && [mv.start, mv.end, mv.to_start, mv.to_end].every((x) => !isNaN(Date.parse(x))) ? { start: String(mv.start), end: String(mv.end), all_day: !!mv.all_day, by: mv.by ? String(mv.by) : null, to_start: String(mv.to_start), to_end: String(mv.to_end), to_all_day: !!mv.to_all_day } : null;
   if (mv && (!moved || !memberId)) return new Response(JSON.stringify({error:"bad moved"}), { status:400, headers:{...CORS,"Content-Type":"application/json"} });
 
   if (memberId) {

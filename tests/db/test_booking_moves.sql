@@ -38,7 +38,7 @@ update bookings set starts_at = starts_at + interval '1 day', ends_at = ends_at 
 truncate public.t49_sent; select booking_moves_sweep();
 select t49('первые 15 секунд ничего не уходит — можно вернуть', not exists (select 1 from t49_sent) and exists (select 1 from _booking_moves where booking_id = t49_b('01')));
 select t49('перенёс владелец — сообщение двум другим, самому нет', g = '02,03', g) from (select t49_go() g) x;
-select t49('в сообщении прежнее время, кто перенёс и секрет в заголовке', (select bool_and((s.body->'moved'->>'start')::timestamptz = b.starts_at - interval '1 day' and (s.body->'moved'->>'end')::timestamptz = b.ends_at - interval '1 day'
+select t49('в сообщении прежнее время, кто перенёс и секрет в заголовке', (select bool_and((s.body->'moved'->>'to_start')::timestamptz = b.starts_at and (s.body->'moved'->>'to_end')::timestamptz = b.ends_at and (s.body->'moved'->>'start')::timestamptz = b.starts_at - interval '1 day' and (s.body->'moved'->>'end')::timestamptz = b.ends_at - interval '1 day'
    and s.body->'moved'->>'by' = t49_u('01')::text and length(s.headers->>'x-fn-secret') = 64 and s.url like '%/booking-notify' and s.url not like '%?%') and count(*) = 2 from t49_sent s join bookings b on b.id = t49_b('01')));
 select t49('второй раз то же не уходит', g = '', g) from (select t49_go() g) x;
 
@@ -68,10 +68,46 @@ select t49('добавленному в той же правке — тольк�
 update bookings set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = t49_b('05');
 update bookings set status = 'cancelled' where id = t49_b('05');
 select t49('перенесли и отменили — не зовём', g = '', g) from (select t49_go() g) x;
+update bookings set status = 'busy' where id = t49_b('05');
+select t49('отменённое вернули — о новом времени узнают', g = '02,03', g) from (select t49_go() g) x;
 update bookings set status = 'busy', starts_at = now() - interval '3 days', ends_at = now() - interval '2 days' where id = t49_b('05');
 select t49('поправили запись о прошлом — не зовём', g = '', g) from (select t49_go() g) x;
 update bookings set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days', all_day = true where id = t49_b('05');
 select t49('из прошлого в будущее — зовём', g = '02,03', g) from (select t49_go() g) x;
+
+-- у каждого своё прежнее время: Мираншаха (d104) добавили между двумя правками
+insert into bookings (id, agency_id, title, kind, status, starts_at, ends_at, created_by) select t49_b(x), 'a1490000-0000-0000-0000-0000000000d1', 'Встреча ' || x, 'meeting', 'busy', date_trunc('day', now()) + interval '3 days', date_trunc('day', now()) + interval '3 days 1 hour', t49_u('01') from unnest(array['06','07','08']) x;
+insert into booking_members (booking_id, member_id) select t49_b(x), t49_u(u) from unnest(array['06','07','08']) x, unnest(array['01','02']) u;
+update bookings set starts_at = starts_at + interval '2 hours', ends_at = ends_at + interval '2 hours' where id = t49_b('06');
+insert into booking_members (booking_id, member_id) values (t49_b('06'), t49_u('04'));
+update bookings set starts_at = starts_at - interval '2 hours', ends_at = ends_at - interval '2 hours' where id = t49_b('06');
+select t49('вернули как было: старым — ничего, добавленному посередине — сообщение', g = '04', g) from (select t49_go() g) x;
+update bookings set starts_at = starts_at + interval '2 hours', ends_at = ends_at + interval '2 hours' where id = t49_b('07');
+insert into booking_members (booking_id, member_id) values (t49_b('07'), t49_u('04'));
+update bookings set starts_at = starts_at + interval '3 hours', ends_at = ends_at + interval '3 hours' where id = t49_b('07');
+select t49('две правки, посередине добавили человека — узнают оба', g = '02,04', g) from (select t49_go() g) x;
+select t49('прежнее время у каждого — то, которое он знал', (select bool_and((s.body->'moved'->>'start')::timestamptz = b.starts_at - case right(s.body->>'member_id', 2) when '02' then interval '5 hours' else interval '3 hours' end) from t49_sent s join bookings b on b.id = t49_b('07')));
+-- перенёс один, следом другой: первому — о чужой правке, второму — ничего
+update bookings set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id = t49_b('08');
+select pg_temp.as_(t49_u('02')::text);
+update bookings set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id = t49_b('08');
+select t49('перенесли двое подряд — сообщение тому, кто не последний', g = '01', g) from (select t49_go() g) x;
+select t49('и прежнее время в нём — то, что поставил он сам', (select (s.body->'moved'->>'start')::timestamptz = b.starts_at - interval '1 hour' from t49_sent s join bookings b on b.id = t49_b('08')));
+-- «весь день» старого вида (полночь по Ташкенту) пересохранили новым видом — день тот же
+update bookings set all_day = true, starts_at = ((now() at time zone 'Asia/Tashkent')::date + 5)::timestamp at time zone 'Asia/Tashkent', ends_at = (((now() at time zone 'Asia/Tashkent')::date + 6)::timestamp - interval '1 minute') at time zone 'Asia/Tashkent' where id = t49_b('08');
+truncate _booking_moves;
+update bookings set starts_at = ((now() at time zone 'Asia/Tashkent')::date + 5)::timestamp at time zone 'UTC', ends_at = (((now() at time zone 'Asia/Tashkent')::date + 6)::timestamp - interval '1 minute') at time zone 'UTC' where id = t49_b('08');
+select t49('весь день записали иначе, день тот же — молчим', g = '', g) from (select t49_go() g) x;
+update bookings set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = t49_b('08');
+select t49('весь день перенесли на другой день — зовём', g = '01', g) from (select t49_go() g) x;
+-- одна строка не держит остальных
+create or replace function public.t49_bad() returns trigger language plpgsql as $f$ begin if new.body->>'booking_id' = t49_b('06')::text then raise exception 'сбой'; end if; return new; end $f$;
+create trigger t49_bad before insert on public.t49_sent for each row execute function public.t49_bad();
+update bookings set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id in (t49_b('06'), t49_b('07'));
+select t49('сбой на одном событии — остальные ушли', g = '01,04', g) from (select t49_go() g) x;
+select t49('а сбойное осталось в очереди', (select count(*) = 2 and bool_and(booking_id = t49_b('06')) from _booking_moves));
+drop trigger t49_bad on public.t49_sent;
+truncate _booking_moves;
 
 select pg_temp.as_('');
 update bookings set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = t49_b('01');
@@ -88,7 +124,7 @@ select t49('очередь сломалась — сам перенос сохр
 drop trigger t49_boom on public._booking_moves;
 
 set role authenticated;
-select t49('кабинет очередь не читает и не пишет', refused('select count(*) from public._booking_moves') and refused($q$insert into public._booking_moves (booking_id, old_start, old_end, members) values (gen_random_uuid(), now(), now(), '{}')$q$));
+select t49('кабинет очередь не читает и не пишет', refused('select count(*) from public._booking_moves') and refused($q$insert into public._booking_moves (booking_id, member_id, old_start, old_end) values (gen_random_uuid(), gen_random_uuid(), now(), now())$q$));
 select t49('кабинет рассылку не запускает', refused('select public.booking_moves_sweep()'));
 reset role;
 
