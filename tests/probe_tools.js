@@ -168,6 +168,30 @@ const setup = () => {
   ok('счётчик носит цвет категории', cat.ct === 'rgb(55, 230, 200)', cat.ct);
   ok('в категории карточки и плитка добавления', cat.cards === 3 && cat.add === 1, cat);
 
+  console.log('\n[H] поиск и отбор');
+  await page.evaluate(setup); const F = await page.evaluate(async () => {
+    const nm = () => [...document.querySelectorAll('#tools-body .tool-card')].map(e => e.dataset.nm).join('|'), opt = id => [...document.querySelectorAll('#seldd-tl-' + id + ' .dd-opt[data-f]')].map(e => e.querySelector('.dd-opt-l').textContent + ' ' + (e.querySelector('.tl-n') || { textContent: '' }).textContent).join('|'), o = {};
+    o.cat0 = opt('cat'); o.ty0 = opt('ty'); toolSetQ('аналитика miro'); o.words = nm(); toolSetQ('vercel'); o.url = nm(); toolSetQ('ljcrf'); o.swap = [nm(), document.querySelector('.tl-sw').innerText]; toolSetQ('анализ'); o.mark = document.querySelector('.tc-name mark').textContent;
+    toolSetQ('нет такого'); o.none = document.getElementById('tools-body').innerText; tlReset(); o.back = document.querySelectorAll('.tool-card').length;
+    tlSet('ty', 'Miro'); o.ty = nm(); o.catF = opt('cat'); tlSet('cat', 'Аналитика'); o.both = nm(); o.x = !!document.querySelector('.tl-x'); tlReset(); tlSet('sort', 'abc'); o.abc = nm(); o.flat = [document.querySelectorAll('.tools-cat').length, document.querySelector('.tc-badge').textContent];
+    localStorage.removeItem('tl_use'); const w = window.open; window.open = () => {}; toolOpen(1, 0); toolOpen(1, 0); window.open = w; tlSet('sort', 'use'); o.use = nm().split('|')[0]; tlSet('sort', ''); localStorage.removeItem('tl_use'); return o; });
+  ok('цифры в списках: категории 3 и 1, типы 1, 2 и 1', F.cat0 === 'Все категории 4|Аналитика 3|Рабочие доски 1' && F.ty0 === 'Все типы 4|Sheets 1|Miro 2|Figma 1', [F.cat0, F.ty0]);
+  ok('ищет по категории с типом сразу и по адресу', F.words === '324|Доска без схемы' && F.url === 'Анализ эффективности', [F.words, F.url]);
+  ok('не та раскладка: «ljcrf» — это «доска»', /Доска без схемы/.test(F.swap[0]) && /доска/.test(F.swap[1]), F.swap); ok('найденное слово подсвечено', F.mark === 'Анализ', F.mark);
+  ok('ничего не нашлось — сказано, «Показать все» возвращает четыре карточки', /Ничего не нашлось/.test(F.none) && F.back === 4, F);
+  ok('отбор по типу меняет цифры у категорий: 2 и 0', F.ty === '324|Доска без схемы' && F.catF === 'Все категории 2|Аналитика 2|Рабочие доски 0' && F.both === F.ty && F.x, F);
+  ok('по алфавиту: одним списком, категория — в подписи', F.abc === '324|Анализ эффективности|Доска без схемы|Figma · дизайн-система' || F.abc === '324|Figma · дизайн-система|Анализ эффективности|Доска без схемы' ? F.flat[0] === 0 && /Аналитика/.test(F.flat[1]) : false, [F.abc, F.flat]); ok('«Чаще открываю»: дважды открытая — первая', F.use === 'Figma · дизайн-система', F.use);
+
+  console.log('\n[I] окно инструмента');
+  await page.evaluate(setup); const W = await page.evaluate(async () => {
+    const $ = i => document.getElementById(i), set = (i, v) => { $(i).value = v; $(i).dispatchEvent(new Event('input', { bubbles: true })); }, wait = ms => new Promise(r => setTimeout(r, ms)), o = {};
+    toolEdit(0, 0); await wait(120); const b = document.querySelector('.tlf .modal-b'); o.scroll = b.scrollHeight - b.clientHeight; o.card = document.querySelector('#tlf-card .tc-name').textContent; o.del = document.querySelector('.tlf-del').getBoundingClientRect().left < document.querySelector('.tlf .btn-add').getBoundingClientRect().left - 300;
+    set('tl-name', ''); document.querySelector('.tlf .btn-add').click(); o.need = [!$('tlf-need').hidden, TOOLS_DATA[0].items[0].name]; set('tl-name', 'Анализ 2'); [...document.querySelectorAll('#tlf-cat .dd-opt')].pop().click(); await wait(30); o.cat = $('tl-cat').type; set('tl-cat', 'Отчёты'); document.querySelector('.tlf .btn-add').click(); o.moved = TOOLS_DATA.map(s => s.cat + ' ' + s.items.length).join('|');
+    toolAdd(0); set('tl-url', 'https://docs.google.com/spreadsheets/d/9'); o.t1 = $('tl-ty').value; set('tl-url', 'figma.com/file/z'); o.t2 = $('tl-ty').value; set('tl-url', 'https://www.figma.com/file/y/'); o.dup0 = $('tlf-dup').hidden; set('tl-url', 'figma.com/file/y'); o.dup = $('tlf-dup').hidden ? '' : $('tlf-dup').textContent; tlfCover('https://x.supabase.co/a"onerror=1.png'); o.cov = [document.querySelectorAll('#tl-banner-pv img').length, $('tlf-rm').hidden, document.querySelector('#tl-banner-pv img').getAttribute('onerror')]; tlfCover(''); o.rm = [document.querySelectorAll('#tl-banner-pv img').length, $('tlf-rm').hidden]; pd2Close(); return o; });
+  ok('окно правки без своей прокрутки, карточка видна, «Удалить» стоит отдельно от «Сохранить»', W.scroll <= 1 && W.card === 'Анализ эффективности' && W.del, W); ok('без названия не сохраняет и говорит об этом у поля', W.need[0] && W.need[1] === 'Анализ эффективности', W.need);
+  ok('новая категория вписывается прямо в окне, инструмент переезжает', W.cat === 'text' && W.moved === 'Аналитика 2|Рабочие доски 1|Отчёты 1', [W.cat, W.moved]); ok('тип узнаётся по ссылке: таблица, затем Figma', W.t1 === 'Sheets' && W.t2 === 'Figma', [W.t1, W.t2]);
+  ok('повторная ссылка замечена, даже без https и с косой чертой', !W.dup0 && /Figma · дизайн-система/.test(W.dup), W); ok('обложка ставится и убирается, чужой код из адреса не срабатывает', W.cov[0] === 1 && !W.cov[1] && W.cov[2] === null && W.rm[0] === 0 && W.rm[1], [W.cov, W.rm]);
+
   ok('страница без ошибок', errs.length === 0, errs.slice(0, 2));
   console.log('\n──────── ' + pass + ' ok · ' + fail + ' fail ────────');
   await b.close();

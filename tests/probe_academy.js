@@ -135,7 +135,7 @@ const ВСЕГО = ГАЙДЫ.length;                          // материа
          дойти до отчёта проверкой, а не падением на обращении к пустому массиву. */
       обложкаТекст: (гайдКарты[0] && гайдКарты[0].querySelector('.tc-gd-name') || {}).textContent || null,
       категорий: document.querySelectorAll('#tools-body .tools-cat').length,
-      чипГайд: !!document.querySelector('#tools-filt .tf[data-f="Гайд"]'),
+      чипГайд: !!document.querySelector('#tools-filt .dd-opt[data-f="Гайд"]'),
       /* Плитку добавления берём у категории с заведомо ДЛИННЫМ именем: у
          короткого подпись остаётся полной, и проверка «не разъезжается»
          прошла бы мимо своего смысла. */
@@ -295,7 +295,7 @@ const ВСЕГО = ГАЙДЫ.length;                          // материа
   ok('загрузка инструментов сортируется явно', O.естьСортировка);
 
   console.log('[H] пустой раздел: подсказка и первый инструмент без категорий');
-  const Z = await page.evaluate(() => { const live = window.LIVE; window.LIVE = false; TOOLS_DATA.length = 0; agNav('tools'); TOOLS_DATA.length = 0; renderTools(); const r = { пусто: (document.querySelector('.tools-0') || { innerText: '' }).innerText, чипов: document.querySelectorAll('#tools-filt .tf').length }; toolAdd(0); const c = document.getElementById('tl-cat'); r.поле = c && c.tagName; document.getElementById('tl-name').value = 'Таблица команды'; toolSaveAdd(); r.данные = TOOLS_DATA.map(x => [x.cat, x.items.length]); toolAdd(0); document.getElementById('tl-name').value = 'Вторая'; toolSaveAdd(); r.потом = TOOLS_DATA.map(x => [x.cat, x.items.length]); r.карточек = document.querySelectorAll('.tool-card').length; window.LIVE = live; return r; });
+  const Z = await page.evaluate(() => { const live = window.LIVE; window.LIVE = false; TOOLS_DATA.length = 0; agNav('tools'); TOOLS_DATA.length = 0; renderTools(); const r = { пусто: (document.querySelector('.tools-0') || { innerText: '' }).innerText, чипов: document.querySelectorAll('#tools-filt .dd').length }; toolAdd(0); const c = document.getElementById('tl-cat'); r.поле = c && c.tagName; document.getElementById('tl-name').value = 'Таблица команды'; toolSaveAdd(); r.данные = TOOLS_DATA.map(x => [x.cat, x.items.length]); toolAdd(0); document.getElementById('tl-name').value = 'Вторая'; toolSaveAdd(); r.потом = TOOLS_DATA.map(x => [x.cat, x.items.length]); r.карточек = document.querySelectorAll('.tool-card').length; window.LIVE = live; return r; });
   ok('пустой раздел говорит, что здесь будет, и даёт кнопку; счётчика «Все 0» нет', /Здесь пока пусто/.test(Z.пусто) && /Добавить первый инструмент/.test(Z.пусто) && Z.чипов === 0, Z);
   ok('первый инструмент добавляется без категорий: категорию можно вписать, пустая станет «Общее»', Z.поле === 'INPUT' && JSON.stringify(Z.данные) === '[["Общее",1]]' && JSON.stringify(Z.потом) === '[["Общее",2]]' && Z.карточек === 2, Z);
 
