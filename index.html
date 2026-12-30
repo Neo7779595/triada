@@ -5813,7 +5813,7 @@ button.pd-time:active{transform:translateY(1px)}
 .dup-n{flex:none;display:grid;gap:6px;margin:0 0 18px;padding:12px 14px;border-radius:var(--r-md);background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)))} #ov-pd2 .dup-n p{margin:0;font:var(--fs-4)/1.4 var(--font);color:var(--txt-2);overflow-wrap:anywhere} .dup-n b{font-weight:600;color:var(--txt)} .dup-n p[hidden],.dup-n:not(:has(p:not([hidden]))){display:none} :is(.op-tw-main,.bkf-a)>.dup-n{margin:0} .tskm>.dup-n{margin:14px 26px}
 .dup-ask{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 28px;border-top:1px solid var(--line);background:var(--bg-2);font:var(--fs-4)/1.4 var(--font);color:var(--txt)} .dup-ask[hidden]{display:none} .dup-ask span{flex:1 1 200px} #ov-pd2 .dup-ask button{min-height:44px;padding:0 18px;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--bg-1);color:var(--txt);font:600 var(--fs-4)/1.2 var(--font);cursor:pointer} #ov-pd2 .dup-ask .dup-ask-s{border-color:transparent;background:var(--accent);color:var(--accent-ink)} #ov-pd2 .dup-ask button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tskm-f .tskm-dup{display:inline-flex;align-items:center;gap:9px;padding:0 18px} .tskm-dup svg{width:17px;height:17px;flex:none}
-.sev-f:has(.sev-dup){flex-wrap:wrap;column-gap:6px} .sev-f:has(.sev-dup) :is(.sev-dup,.del,.ed){padding:0 10px;gap:6px} .sev-f .lnk-b.dm-w{padding:0} .sev-f:has(.sev-dup) .by{flex:1 0 100%;grid-auto-flow:column;justify-content:start;align-items:baseline;gap:8px} .sev-f:has(.sev-dup) .by:empty{display:none} .sev-f .sev-dup{background:var(--sf);color:var(--txt)} .sev-f .sev-dup:hover{background:rgb(var(--fg-rgb) / calc(.13 * var(--fg-k)))}
+.sev-f:has(.sev-dup){flex-wrap:wrap;column-gap:6px} .sev-f:has(.sev-dup) :is(.sev-dup,.del,.ed){padding:0 10px;gap:6px} .sev-f .lnk-b.dm-w{padding:0;justify-content:center;border:1px solid var(--line-2);border-radius:30%;background:rgb(var(--fg-rgb) / calc(.035 * var(--fg-k)));color:var(--txt)} .sev-f .lnk-b.dm-w:is(:hover,:focus-visible){background:var(--accent-dim);border-color:var(--accent-line);color:var(--accent)} .sev-f .dm-w.dm-w svg{width:22px;height:22px} .sev-f:has(.sev-dup) .by{flex:1 0 100%;grid-auto-flow:column;justify-content:start;align-items:baseline;gap:8px} .sev-f:has(.sev-dup) .by:empty{display:none} .sev-f .sev-dup{background:var(--sf);color:var(--txt)} .sev-f .sev-dup:hover{background:rgb(var(--fg-rgb) / calc(.13 * var(--fg-k)))}
 #ov-pd2 .bkf-dup{grid-template-columns:repeat(3,minmax(0,1fr))} #ov-pd2 .bkf-dup button{display:grid;gap:3px;place-content:center;justify-items:center;min-height:54px;font-size:14px} .bkf-dup small{font-size:14px;color:var(--txt-2)} .bkf-dup .on small{color:inherit}
 #ov-pd2 .op-tw-h .op-tw-cph{margin:0} #ov-pd2 .op-tw-h:has(.op-tw-cph) .op-tw-x{order:1} #ov-pd2 .op-tw-h:has(.op-tw-cph) .op-tw-kind{margin-left:auto}
 @media(max-width:640px){#ov-pd2 .op-tw-h:has(.op-tw-cph){flex-wrap:wrap} #ov-pd2 .op-tw-h .op-tw-cph{flex:1 1 0} #ov-pd2 .op-tw-h:has(.op-tw-cph) .op-tw-kind{order:2;flex:1 1 100%;margin:0} .dup-ask{padding:14px 18px} #ov-pd2 .dup-ask button{flex:1 1 100%} .tskm-f:has(.tskm-dup) .tskm-hint{display:none}} @media(max-width:760px){.sev-f :is(.sev-dup,.del,.ed){flex:1 0 auto} .sev-f .dm-w{flex:0 0 46px}}
@@ -78524,6 +78524,26 @@ function _hkModalOpen(){
   });
 }
 
+/* ── 6б. клавиши внутри окон ─────────────────────────────────────────────
+   Просьба владельца 30.12.2026: из окна проекта «1» сразу ведёт в Планёрку, N открывает новую задачу. Работают разделы, создание, поиск,
+   уведомления, чат, проекты, ссылка и настройки; клавиши экрана под окном и «полный экран» — нет: у окон там своё.
+   Окно закрываем его же Esc: каждое знает, что за собой убрать. Проект при создании остаётся открытым — новое окно ложится поверх.
+   Есть несохранённое — первое нажатие предупреждает, второе уводит. */
+var HK_WIN={N:1,B:1,P:1,E:1,Z:1,A:1,C:1,G:1,S:1,',':1}, HK_KEEP={S:1,C:1,A:1}, HK_TOUCH=new WeakSet(), HK_TYPED=null, HK_ASK=null;
+var _hkSeek=function(el){ return /поиск|найти|search|qidir/i.test((el.placeholder||'')+' '+(el.getAttribute('aria-label')||''))||el.type==='search'; };
+function _hkWins(proj){ var L=Array.from(document.querySelectorAll('.ov.on,#hk-help.on')); ['cmdk','ov-pd2','ov-proj','ov-emp','ov-empdel','ov-agency','ov-estats','ov-drill','ntf-panel','kt-pan'].forEach(function(id){ var e=document.getElementById(id); if(e&&e.classList.contains('on')&&L.indexOf(e)<0) L.push(e); }); return proj?L:L.filter(function(e){ return e.id!=='ov-proj'; }); }
+['input','change'].forEach(function(n){ document.addEventListener(n,function(e){ var t=e.target; if(!e.isTrusted||!t||!t.closest||_hkSeek(t)) return; var m=t.closest('.modal'); if(m) HK_TOUCH.add(m); else if(t.closest('.ov,#ov-proj')) HK_TYPED=t; },true); });
+document.addEventListener('click',function(e){ var m=e.isTrusted&&e.target.closest&&e.target.closest('.modal'); if(m&&e.target.closest('.dd-opt,.dd-item,[role=option],[role=switch],[aria-pressed],.op-btn,.chip')&&m.querySelector('input:not([type=hidden]):not([disabled]),textarea:not([disabled]),[contenteditable=true]')&&!m.classList.contains('yts')) HK_TOUCH.add(m); },true);
+function _hkDirty(proj){ var t=HK_TYPED, v=t&&t.isConnected&&t.getClientRects().length?String(t.isContentEditable?t.textContent:t.value||'').trim():''; if(proj&&v&&v!==String(t.defaultValue||'').trim()&&!/^(checkbox|radio)$/.test(t.type||'')) return true;
+  return _hkWins(true).some(function(w){ return Array.from(w.querySelectorAll('.modal')).some(function(m){ return HK_TOUCH.has(m)&&m.getClientRects().length; }); }); }
+/* закрыть окна; proj — вместе с проектом (его закроет сам переход). false — окно не закрылось или в нём несохранённое */
+function _hkShut(key,proj){ if(document.querySelector('#ag-ro-overlay')) return false;
+  if(_hkDirty(proj)&&!(HK_ASK&&HK_ASK.k===key&&Date.now()-HK_ASK.t<4000)){ HK_ASK={k:key,t:Date.now()}; toast('В окне есть несохранённое. Нажмите ещё раз, чтобы уйти без сохранения'); return false; }
+  HK_ASK=null; HK_TYPED=null;
+  for(var i=0;i<6&&_hkWins(false).length;i++) document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+  if(_hkWins(false).length&&document.getElementById('ov-pd2').classList.contains('on')&&typeof pd2Close==='function') pd2Close();
+  return !_hkWins(false).length; }
+
 document.addEventListener('keydown', function(e){
   if(e.defaultPrevented) return;
   if(!hkCab()) return;                                   // логин — руки прочь
@@ -78555,7 +78575,7 @@ document.addEventListener('keydown', function(e){
   if(e.repeat&&!/^(\[|\]|←|→)$/.test(code)&&!/^Arrow/.test(e.key)) return;   // держат клавишу — окна не мигают
   if(NTF_OPEN&&!e.shiftKey&&/^(Arrow|Enter)/.test(e.key)&&typeof ntfKey==='function'&&ntfKey(e,code)) return;   // стрелки в уведомлениях работают и без одиночных клавиш
   if(hkOff()) return;
-  if(e.shiftKey){ if(/^[0-9]$/.test(code)&&hkCab()==='ag'&&!_hkModalOpen()&&hkMods().length>10){ e.preventDefault(); hkModule(code,true); } return; }
+  if(e.shiftKey){ if(/^[0-9]$/.test(code)&&hkCab()==='ag'&&hkMods().length>10){ e.preventDefault(); if(!document.querySelector('#hk-help.on')&&(!_hkModalOpen()||_hkShut('+'+code,true))) hkModule(code,true); } return; }
 
   if((code==='['||code===']')&&document.querySelector('#hk-help.on,#ag-ro-overlay')) return;
   if(code==='['){ e.preventDefault(); hkBack(); return; }
@@ -78563,7 +78583,12 @@ document.addEventListener('keydown', function(e){
 
   if(code==='A'&&NTF_OPEN){ e.preventDefault(); ntfClose(); return; }   // A закрывает панель, даже когда она «модалка»
   if(NTF_OPEN && typeof ntfKey==='function' && ntfKey(e, code)) return; // j/k/Enter/e/s — навигация внутри панели
-  if(_hkModalOpen()) return;                             // в модалках свои клавиши (контент-план, канбан)
+  if(_hkModalOpen()){                                    // внутри окна: разделы и общие действия; остальное — клавиши самого окна
+    if(hkCab()!=='ag') return; var num=/^[0-9]$/.test(code); if(!num&&!HK_WIN[code]&&code!=='/') return;
+    if(code==='/'&&_hkProjOpen()&&!_hkWins(false).length&&document.getElementById('pk-search')) return;   // «/» на доске проекта — её поиск
+    if(document.querySelector('#hk-help.on,#ag-ro-overlay')) return;                                   // шпаргалку читают, а не жмут
+    var on=num?null:hkActs().find(function(a){ return a.k===(code==='/'?'Z':code)&&a.f; }); if(!num&&!on) return;
+    e.preventDefault(); if(!(on&&HK_KEEP[on.k])&&!_hkShut(code,num)) return; if(num) hkModule(code); else on.f(); return; }
 
   if(/^[0-9]$/.test(code)){ e.preventDefault(); hkModule(code); return; }
   if(hkCab()!=='ag'){ if(code==='Z'||code==='/'||code==='S'){ e.preventDefault(); hkSearch(); } else if(hkCab()==='gen'&&/^[NPG]$/.test(code)){ e.preventDefault(); ({N:hkNewTask,P:hkNewProject,G:hkGoOpen})[code](); } return; }
