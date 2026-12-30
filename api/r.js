@@ -3,20 +3,28 @@
 
    ПОРЯДОК. Узнали адрес → сразу отправили человека → посчитали переход уже после ответа. Счёт человека не держит и не ломает.
    АДРЕС. link_to() в базе. Ответ эта копия функции помнит FRESH: пауза, новый адрес и удаление доходят не позже чем через 15 секунд.
-   БАЗА МОЛЧИТ. Напечатанный код обязан вести: берём последний известный адрес — из памяти функции, из Runtime Cache Vercel (переживает
-   перезапуски и новые версии сайта) или из копии в CDN (/api/r?copy=1, хранится месяц и обновляется, когда ссылкой пользуются).
+   БАЗА ДУМАЕТ ДОЛЬШЕ FAST. Копия моложе минуты (OLD) — ведём по ней сразу, а ответ базы дожидаемся после ответа человеку. Копия старше — ждём базу до LAST:
+   иначе удалённая ссылка вела бы ещё долго. Из всех копий берём самую новую: у каждой записано, когда ответила база. Срок ссылки и адрес после него лежат в самой копии.
+   БАЗА МОЛЧИТ СОВСЕМ. Напечатанный код обязан вести — берём самую новую копию, какая есть, любой давности. Где они лежат:
+     память функции — пока эта копия функции жива, выпуск новой версии её стирает;
+     Runtime Cache Vercel — выпуски переживает, но это кэш: при нехватке места Vercel убирает то, что давно не читали. В него попадают и открытые ссылки (сразу),
+       и все ссылки разом (warm: раз в час по расписанию базы link-warm и при первом обращении к новой версии сайта) — поэтому ведут и коды, которыми давно не пользовались;
+     CDN (/api/r?copy=1) — отдельно от предыдущих, до месяца, но только недавно открытые ссылки, и каждый выпуск сайта его очищает.
    Не знаем ничего — своя страница с кнопкой «Повторить», а не ошибка хостинга.
-   СЧЁТ. link_hit(), до трёх попыток. Повтор второй раз не посчитает: база узнаёт того же человека по тому же месту в течение часа.
-   Роботы и предпросмотр в мессенджерах: ведём, но не считаем. IP уходит в базу только ради отпечатка дня и нигде не хранится.
-   Необязательный LINK_KEY в настройках Vercel — тот же секрет, что «fn:links» в Vault: тогда считать сможет только эта функция.
+   СЧЁТ. Функция links-hit в Supabase, до трёх попыток. Она пускает только наш сайт — по пропуску, который Vercel сам кладёт в каждый запрос (x-vercel-oidc-token);
+   ключей в настройках нет. Нет пропуска — ведём, но не считаем, и пишем об этом в журнал. Роботы и предпросмотр в мессенджерах: ведём, но не считаем.
+   ЧЕЛОВЕК. За одним адресом Wi-Fi или оператора — много людей с одинаковыми телефонами, поэтому браузеру даём случайную метку на сутки: только для адресов /r,
+   страницам и чужим сайтам не видна. В базу она, как и IP, уходит ради отпечатка дня и нигде не хранится.
+   /r/… приходит сюда с p=1 (vercel.json), и своими параметрами посетитель этого не перебьёт: copy и warm работают только у прямого /api/r.
    Описание базы — миграция 20261230180000_link_monitoring. */
+const crypto = require('crypto');
 const BASE = 'https://frotqycnpnrsgncdylbq.supabase.co', SITE = 'https://detroyd.com';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZyb3RxeWNucG5yc2duY2R5bGJxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0NDk1OTAsImV4cCI6MjA5NzAyNTU5MH0.CALL01cDTr7yv8d0a1TwqXKBwIkrPHE06CzfuIM_nkU';   // открытый ключ сайта, он же в index.html
-const T = { FRESH: 15e3, FAST: 900, SPARE: 700, LAST: 2500, HIT: 3000, WARM: 5 * 60e3, PAUSES: [250, 1000], DOWN: 8e3 };   // DOWN: база молчит — столько следующих людей ведём сразу, не дожидаясь её каждый раз
-const memory = new Map();
+const T = { FRESH: 15e3, OLD: 60e3, FAST: 900, SPARE: 700, LAST: 2500, HIT: 3000, WARM: 5 * 60e3, EACH: 10 * 60e3, PAUSES: [250, 1000], DOWN: 8e3 };   // DOWN: база молчит — столько следующих людей ведём сразу, не дожидаясь её каждый раз; WARM, EACH — как часто освежать долгие копии
+const memory = new Map(), flying = new Map(), run = { down: 0, warm: false, said: 0 };      // memory: код → { d: ответ, at: когда спросили базу, warm: когда положили в долгие копии }
 
 const head = (h, k) => String(h[k] || '');
-const BOT = /(?<!cu)bot\b|bot[\/;_-]|crawl|spider|slurp|facebookexternalhit|facebookcatalog|meta-external|^whatsapp\/|vkshare|skypeuripreview|embedly|preview|lighthouse|headless|phantom|puppeteer|playwright|^curl\/|^wget|python|go-http|^java\/|okhttp|axios|node-fetch|undici|libwww|httpclient|scrapy|uptime|pingdom|scanner|^viber$/i;
+const BOT = /(?<!cu)bots?\b|(?<!cu)bot[\/;_-]|crawl|google(other|-)|-google\b|yandex(metrika|images|direct)|yadirect|inspect|zgrab|masscan|nuclei|archiver|expanse|-user\/|postman|insomnia|\bruby\b|faraday|guzzle|\bperl\b|\bphp\/|feedfetcher|statuscake|site24x7|gtmetrix|pagespeed|spider|slurp|facebookexternalhit|facebookcatalog|meta-external|^whatsapp\/|vkshare|skypeuripreview|embedly|preview|lighthouse|headless|phantom|puppeteer|playwright|^curl\/|^wget|python|go-http|^java\/|okhttp|axios|node-fetch|undici|libwww|httpclient|scrapy|^dalvik\/|uptime|pingdom|scanner|^viber$/i;
 const APPS = [['instagram', /instagram/i], ['facebook', /\bFB(AN|AV|_IAB)|FBIOS/], ['telegram', /telegram/i], ['tiktok', /tiktok|musical_ly|bytedancewebview|trill_/i], ['vk', /vkandroidapp|vkclient|\bVK\/\d/i], ['viber', /viber/i], ['snapchat', /snapchat/i], ['twitter', /twitter/i], ['linkedin', /linkedinapp/i], ['pinterest', /pinterest/i], ['yandex', /yasearchbrowser|yasearchapp|yaapp_/i], ['google', /\bGSA\//]];
 const SITES = [['instagram', /(^|\.)(instagram\.com|ig\.me)$/], ['facebook', /(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/], ['telegram', /(^|\.)(t\.me|telegram\.(org|me))$|^org\.telegram/], ['tiktok', /(^|\.)tiktok\.com$/], ['youtube', /(^|\.)(youtube\.com|youtu\.be)$|^com\.google\.android\.youtube/], ['whatsapp', /(^|\.)(whatsapp\.com|wa\.me)$|^com\.whatsapp/],
   ['vk', /(^|\.)(vk\.com|vk\.ru)$/], ['ok', /(^|\.)ok\.ru$/], ['twitter', /(^|\.)(t\.co|twitter\.com|x\.com)$/], ['linkedin', /(^|\.)(linkedin\.com|lnkd\.in)$/], ['pinterest', /(^|\.)pinterest\.[a-z.]+$/], ['viber', /(^|\.)viber\.com$/],
@@ -39,11 +47,20 @@ function who(h, method) {
   return { ip: person(head(h, 'x-real-ip') || head(h, 'x-forwarded-for')), ua, src: site || app || (ref ? 'site' : 'direct'), ref: ref.slice(0, 80) || null, dev, os, app, cc: head(h, 'x-vercel-ip-country') || null, reg: head(h, 'x-vercel-ip-country-region') || null, city: city.slice(0, 80) || null };
 }
 
-/* последняя проверка: сайт или известное приложение. Возвращает адрес, годный для заголовка, или '' */
+/* путь, как его поймёт сервер: %72 → r, \ → /, без «.», «..» и лишних слэшей. То же в базе — _link_path(); случаи для проверки общие (tests/db/test_task_link_monitoring.sql) */
+function plain(p) {
+  for (let i = 0; i < 5 && /%[0-7][0-9a-f]/i.test(p); i++) p = p.replace(/%([0-7][0-9a-f])/gi, (m, h) => h === '00' ? m : String.fromCharCode(parseInt(h, 16)));
+  const o = []; for (const x of p.replace(/\\/g, '/').toLowerCase().split('/')) if (x === '..') o.pop(); else if (x && x !== '.') o.push(x); return '/' + o.join('/');
+}
+/* последняя проверка: сайт или известное приложение. Возвращает адрес, годный для заголовка, или ''. Сокращатели, программы и похожие буквы не пускает база
+   при сохранении; здесь их не повторяем: напечатанный код не должен замолчать от того, что список стал длиннее */
 function safe(u) {
-  u = String(u || '').trim(); if (!u || u.length > 2048 || /[\u0000-\u0020\u007f\\]/.test(u)) return '';
-  if (/^https?:\/\//i.test(u)) { try { const x = new URL(u); return x.username || x.password || !x.hostname.includes('.') || /^[\d.]+$|^\[/.test(x.hostname) || (/^(www\.)?detroyd\.com$/.test(x.hostname) && /^\/+(api\/)?r(\/|$)/i.test(x.pathname)) ? '' : x.href; } catch (e) { return ''; } }
-  return /^(tel:\+?[\d()-]+|sms:\+?\d+([?&]body=.*)?|mailto:[^@?]+@[^@?]+(\?.*)?|tg:\/\/[a-z]+(\?.*)?|whatsapp:\/\/send\/?\?.+|viber:\/\/[a-z]+\/?\?.+)$/i.test(u) ? u : '';
+  u = String(u || '').trim(); if (!u || u.length > 2048 || /[\u0000-\u0020\u007f\\\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(u)) return '';
+  if (/^https?:\/\//i.test(u)) { try {
+    const x = new URL(u), h = x.hostname.replace(/\.$/, ''), p = plain((/^https?:\/\/[^/?#]*([^?#]*)/i.exec(u) || [])[1] || ''), own = /(^|\.)detroyd\.com$|^triada[a-z0-9-]*\.vercel\.app$/.test(h) && /^\/(r|api\/r)(\.js)?(\/|$)/.test(p);
+    return x.username || x.password || !h.includes('.') || h.includes('..') || x.port === '0' || /^[\d.]+$|^\[/.test(h) || /(^|\.)(nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|vcap\.me)$/.test(h) || /%[01][0-9a-f]|[\u0000-\u001f\u007f]/.test(p) || own ? '' : x.href;
+  } catch (e) { return ''; } }
+  return /^(tel:(?=(\D*\d){3})\+?[\d()-]+|sms:\+?\d+([?&]body=.*)?|mailto:[^@?]+@[^@?]+(\?.*)?|tg:\/\/[a-z]+(\?.*)?|whatsapp:\/\/send\/?\?.+|viber:\/\/[a-z]+\/?\?.+)$/i.test(u) ? u : '';
 }
 /* метки для Аналитики клиента. Чужие метки и сам запрос не трогаем; мессенджерам метки не нужны */
 function label(u, l) {
@@ -71,64 +88,101 @@ function page(kind, d, lg, to) {
 /* ─── база и запасные копии ─── */
 async function call(url, ms, opt) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
-  try { const r = await fetch(url, Object.assign({ signal: c.signal }, opt)); if (!r.ok) throw new Error(url.replace(/\?.*/, '') + ' ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+  try { const r = await fetch(url, Object.assign({ signal: c.signal }, opt)); if (!r.ok) throw Object.assign(new Error(url.replace(/\?.*/, '') + ' ' + r.status), { status: r.status }); return await r.json(); } finally { clearTimeout(t); }
 }
 const auth = { apikey: KEY, Authorization: 'Bearer ' + KEY }, sleep = ms => new Promise(r => setTimeout(r, ms)), good = d => !!d && typeof d === 'object' && (d.s === 'ok' ? !!d.u : ['pause', 'end', 'gone', 'none'].includes(d.s));
 async function lookup(code, ms) { const d = await call(BASE + '/rest/v1/rpc/link_to?p_code=' + encodeURIComponent(code), ms, { headers: auth }); if (!good(d)) throw new Error('link_to'); return d; }
 /* что даёт платформа: досчитать после ответа и кэш, который переживает перезапуск. То же место, откуда их берёт пакет @vercel/functions; нет его — обходимся */
 const platform = () => { try { const g = globalThis[Symbol.for('@vercel/request-context')]; return (g && g.get && g.get()) || {}; } catch (e) { return {}; } };
-const limit = (p, ms) => Promise.race([p, sleep(ms).then(() => { throw new Error('late'); })]);
+const limit = (p, ms) => Promise.race([p, sleep(ms).then(() => { throw new Error('late'); })]), prod = () => process.env.VERCEL_ENV === 'production';
 const copyUrl = code => SITE + '/api/r?copy=1&c=' + encodeURIComponent(code);
 
-/* последнее, что знали о ссылке, когда база не ответила */
+/* срок ссылки мог выйти, пока ответ лежал в копии */
+const due = d => d.s === 'ok' && d.x && Date.now() >= d.x ? (d.a ? { s: 'ok', u: d.a, l: d.l } : { s: 'end', name: d.name, logo: d.logo }) : d;
+/* у всех копий один вид: { d: ответ, at: когда спросили базу } */
+const copy = (x, from) => { if (!x || !good(x.d) || !(x.at > 0)) throw new Error('empty'); return { d: x.d, at: x.at, from }; };
+const bucket = code => 'r:all:' + crypto.createHash('md5').update(code).digest()[0] % 32;
+
+/* самая новая копия из всех, где она есть. Пока база молчит, остальные места смотрим один раз: найденное дальше берём из памяти */
 async function spare(code, cache) {
-  const m = memory.get(code); if (m) return [m.d, 'mem'];
-  const tries = [];
-  if (cache && cache.get) tries.push(limit(Promise.resolve(cache.get('r:' + code)), T.SPARE).then(d => { if (!good(d)) throw new Error('empty'); return [d, 'cache']; }));
-  if (process.env.VERCEL_ENV === 'production') tries.push(call(copyUrl(code), T.SPARE).then(d => { if (!good(d)) throw new Error('empty'); return [d, 'cdn']; }));
-  return tries.length ? Promise.any(tries).catch(() => null) : null;
+  const tries = [], m = memory.get(code); if (m && Date.now() - m.near < T.DOWN) return copy(m, 'mem'); if (m) tries.push(copy(m, 'mem'));
+  if (cache && cache.get) { const get = k => limit(Promise.resolve().then(() => cache.get(k)), T.SPARE); tries.push(get('r:c:' + code).then(x => copy(x, 'cache')), get(bucket(code)).then(x => copy({ d: x.c[code], at: x.at }, 'cache'))); }
+  if (prod()) tries.push(call(copyUrl(code), T.SPARE).then(x => copy(x, 'cdn')));
+  const all = (await Promise.allSettled(tries)).filter(x => x.status === 'fulfilled').map(x => x.value).sort((a, b) => b.at - a.at), best = all[0]; if (!best) return null;
+  const now = memory.get(code); if (!now || now.at <= best.at) memory.set(code, { d: best.d, at: best.at, warm: now && now.at === best.at ? now.warm : 0, near: Date.now() }); return best;
 }
-/* запомнить на будущее: в памяти — сразу, в долгих копиях — не чаще раза в пять минут или когда ответ изменился */
-async function keep(code, d, cache) {
-  if (d.s === 'none') return; const m = memory.get(code), same = m && JSON.stringify(m.d) === JSON.stringify(d), now = Date.now();
-  if (memory.size > 2000 && !m) memory.clear(); memory.set(code, { d, at: now, warm: same && now - m.warm < T.WARM ? m.warm : now });
-  if (same && now - m.warm < T.WARM) return;
-  await Promise.allSettled([cache && cache.set ? limit(Promise.resolve(cache.set('r:' + code, d, { ttl: 30 * 86400, tags: ['r'] })), T.HIT) : 0, process.env.VERCEL_ENV === 'production' ? call(copyUrl(code), T.HIT) : 0]);
+/* спросить базу и запомнить: в памяти — сразу, в долгих копиях — не чаще раза в пять минут или когда ответ изменился.
+   Один код спрашиваем один раз, сколько бы человек ни пришло в эту секунду. kept — когда улеглись и долгие копии */
+function learn(code, cache) {
+  const f = flying.get(code); if (f) return f;
+  const at = Date.now(), ask = lookup(code, T.LAST).then(d => {
+    run.down = 0; const m = memory.get(code); if (d.s === 'none' || (m && m.at > at)) return d;
+    const same = m && JSON.stringify(m.d) === JSON.stringify(d), still = same && at - m.warm < T.WARM; if (memory.size > 2000 && !m) memory.clear();
+    memory.set(code, { d, at, warm: still ? m.warm : at }); if (!still) job.long = Promise.allSettled([cache && cache.set ? limit(Promise.resolve().then(() => cache.set('r:c:' + code, { d, at }, { ttl: 30 * 86400, tags: ['r'] })), T.HIT) : 0, prod() ? call(copyUrl(code), T.HIT) : 0]); return d;
+  }, e => { run.down = Date.now() + T.DOWN; throw e; }).finally(() => flying.delete(code));
+  const job = { ask }; job.kept = ask.then(() => job.long, () => 0); flying.set(code, job); return job;
 }
-async function count(code, hit) {
-  const body = JSON.stringify({ p_code: code, p_hit: hit, p_key: process.env.LINK_KEY || null });
-  for (let i = 0; ; i++) try { return await call(BASE + '/rest/v1/rpc/link_hit', T.HIT, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body }); }
-  catch (e) { if (i >= T.PAUSES.length) { console.error('r: переход не посчитан', code, String(e && e.message || e).slice(0, 120)); return null; } await sleep(T.PAUSES[i]); }
+/* куда ведёт код → [ответ, откуда]; later — что доделать после ответа человеку */
+async function find(code, cache, later) {
+  const m = memory.get(code); if (m && Date.now() - m.at < T.FRESH) return [m.d, 'mem'];
+  const job = learn(code, cache), end = job.ask.then(d => ({ d }), e => ({ e })); later.push(job.kept);
+  const down = Date.now() < run.down; let r = await Promise.race([end, sleep(down ? 5 : T.FAST)]); if (r && r.d) return [r.d, 'db'];
+  const c = await spare(code, cache); let from = c ? 'spare-' + c.from : 'none';
+  if (!(c && (r || down || Date.now() - c.at < T.OLD))) { r = r || await end; if (r.e && !c) { const j = learn(code, cache); later.push(j.kept); r = await j.ask.then(d => ({ d }), e => ({ e })); } if (r.d) return [r.d, 'db']; }
+  console.error('r: база не ответила', code, from, r && r.e ? String(r.e.message || r.e).slice(0, 120) : down ? 'молчит' : 'дольше ' + T.FAST + ' мс');
+  return [c ? c.d : { s: 'err' }, from];
+}
+
+/* ─── служба счёта ─── */
+const HITS = BASE + '/functions/v1/links-hit', hits = (token, body, ms) => call(HITS, ms, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-oidc': token }, body: JSON.stringify(body) });
+const say = (t, code) => { const now = Date.now(); if (now - run.said > 60e3) { run.said = now; console.error('r: переходы не считаются — ' + t, code || ''); } };      // одна понятная строка в минуту, а не на каждый переход
+async function count(code, hit, token) {
+  if (!token) { say('нет пропуска Vercel (x-vercel-oidc-token). Включить: Vercel → triada → Settings → Security → Secure Backend Access with OIDC Federation', code); return null; }
+  for (let i = 0; ; i++) try { return await hits(token, { code, hit }, T.HIT); }
+  catch (e) {
+    if (e && (e.status === 401 || e.status === 403)) { say('links-hit не принял пропуск Vercel, причина в её журнале', code); return null; }
+    if (i >= T.PAUSES.length) { console.error('r: переход не посчитан', code, String(e && e.message || e).slice(0, 120)); return null; } await sleep(T.PAUSES[i]);
+  }
+}
+/* запасные копии всех ссылок разом, 32 записи. Не чаще раза в EACH; новая версия сайта — сразу. Звать может кто угодно: наружу ничего не отдаёт, лишний раз не работает */
+async function warm(token, cache) {
+  if (!token || !cache || !cache.set || !cache.get) return false; const at = Date.now(), dep = process.env.VERCEL_DEPLOYMENT_ID || '', stamp = x => cache.set('r:warm', { at: x, dep }, { ttl: 86400, tags: ['r'] });
+  try {
+    const was = await limit(Promise.resolve(cache.get('r:warm')), T.SPARE); if (was && was.dep === dep && at - was.at < T.EACH) return false; await limit(Promise.resolve(stamp(at)), T.HIT);
+    const all = (await hits(token, { copies: true }, 9000)).copies, b = {}; for (const k of Object.keys(all)) if (good(all[k])) { const n = bucket(k); (b[n] = b[n] || {})[k] = all[k]; }
+    const r = await Promise.allSettled(Object.keys(b).map(n => limit(Promise.resolve(cache.set(n, { at, c: b[n] }, { ttl: 30 * 86400, tags: ['r'] })), 5000))); if (r.some(x => x.status === 'rejected')) throw new Error('cache'); return true;
+  } catch (e) { console.error('r: запасные копии не обновились', String(e && e.message || e).slice(0, 120)); await Promise.resolve().then(() => stamp(0)).catch(() => 0); return false; }
+}
+/* метка браузера: пришёл с ней — ck, выдали новую — nc */
+function mark(h, res) {
+  const m = /(?:^|;\s*)dr=([A-Za-z0-9_-]{22})(?:;|$)/.exec(head(h, 'cookie')); if (m) return { ck: m[1] };
+  const nc = crypto.randomBytes(16).toString('base64url'); res.setHeader('Set-Cookie', 'dr=' + nc + '; Max-Age=86400; Path=/r; HttpOnly; Secure; SameSite=Lax'); return { nc };
 }
 
 module.exports = async (req, res) => {
-  const h = req.headers || {}, q = req.query || {}, lg = lang(h), code = String(q.c || '').toLowerCase(), ctx = platform(), cache = ctx.cache, t0 = Date.now(), valid = /^[a-z0-9][a-z0-9.-]{0,47}$/.test(code);
+  const h = req.headers || {}, q = req.query || {}, own = !q.p, lg = lang(h), code = String(q.c || '').toLowerCase(), ctx = platform(), cache = ctx.cache, token = head(h, 'x-vercel-oidc-token') || String(ctx.headers && ctx.headers['x-vercel-oidc-token'] || ''), t0 = Date.now(), valid = /^[a-z0-9][a-z0-9.-]{0,47}$/.test(code);
   const later = []; let from = '';
   const send = (status, type, body) => { res.statusCode = status; if (type) res.setHeader('Content-Type', type); if (from) { res.setHeader('X-R', from); res.setHeader('Server-Timing', 'find;dur=' + (Date.now() - t0)); } res.end(req.method === 'HEAD' ? undefined : body); };
   const html = (kind, d, to) => { if (kind === 'err') res.setHeader('Retry-After', '10'); send(to ? 200 : STATUS[kind], 'text/html; charset=utf-8', page(kind, d, lg, to)); };
   res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex'); res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  if (q.copy) {                                                                  // запасная копия для CDN: ответ базы как есть. Ошибку не храним — тогда CDN отдаёт прежнюю
+  if (own && q.warm) { const w = warm(token, cache); if (ctx.waitUntil) ctx.waitUntil(w); else await w; return send(202, 'application/json', '{"ok":true}'); }
+  if (own && q.copy) {                                                           // запасная копия для CDN: ответ базы и время. Ошибку не храним — тогда CDN отдаёт прежнюю
     if (!valid) return send(400, 'application/json', '{}');
-    try { const d = await lookup(code, T.LAST); if (d.s !== 'none') res.setHeader('Vercel-CDN-Cache-Control', 'public, max-age=60, stale-while-revalidate=2592000'); return send(200, 'application/json', JSON.stringify(d)); } catch (e) { return send(503, 'application/json', '{}'); }
+    try { const at = Date.now(), d = await lookup(code, T.LAST); if (d.s !== 'none') res.setHeader('Vercel-CDN-Cache-Control', 'public, max-age=60, stale-while-revalidate=2592000, stale-if-error=2592000'); return send(200, 'application/json', JSON.stringify({ d, at })); } catch (e) { return send(503, 'application/json', '{}'); }
   }
   if (!valid) return html('none', null);
 
-  const m = memory.get(code); let d = m && Date.now() - m.at < T.FRESH ? m.d : null; from = d ? 'mem' : 'db';
-  if (!d) {
-    try { d = await lookup(code, T.FAST); later.push(keep(code, d, cache)); }
-    catch (e) {
-      const s = await spare(code, cache); if (s) { d = s[0]; from = 'spare-' + s[1]; memory.set(code, { d, at: Date.now() - T.FRESH + T.DOWN, warm: 0 }); } else try { d = await lookup(code, T.LAST); later.push(keep(code, d, cache)); } catch (e2) { d = { s: 'err' }; from = 'none'; }
-      console.error('r: база не ответила', code, from, String(e && e.message || e).slice(0, 120));
-    }
-  }
+  const f = await find(code, cache, later), d = due(f[0]); from = f[1];
   const to = d.s === 'ok' ? safe(d.u) : '';
+  const hit = to ? who(h, req.method) : null; if (hit && hit.ip) Object.assign(hit, mark(h, res));
   if (d.s === 'ok' && !to) { console.error('r: негодный адрес', code); html('none', null); }
   else if (to && /^https?:/i.test(to)) { res.setHeader('Location', label(to, d.l)); send(302); }
   else if (to) html('', null, to);                                              // телефон, Telegram, почта: на такой адрес браузер заголовком не переведёт
   else html(d.s, d);
   /* человек уже ушёл по адресу — теперь считаем */
-  if (to) { const hit = who(h, req.method); if (hit && hit.ip) later.push(count(code, hit)); }
+  if (hit && hit.ip) later.push(count(code, hit, token));
+  if (!run.warm) { run.warm = true; later.push(warm(token, cache)); }
   const rest = Promise.allSettled(later); if (ctx.waitUntil) ctx.waitUntil(rest); else await rest;
 };
-Object.assign(module.exports, { who, safe, label, refHost, person, page, memory, T });
+Object.assign(module.exports, { who, safe, plain, label, refHost, person, page, memory, flying, run, T });

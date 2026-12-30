@@ -147,7 +147,9 @@ const setup = () => {
   ok('vercel.json: сборка node tools/build.mjs, результат — dist', vj.buildCommand === 'node tools/build.mjs' && vj.outputDirectory === 'dist', [vj.buildCommand, vj.outputDirectory]);
   const h = (vj.headers || []).find(x => x.source === '/app-(.*)'), cc = h && (h.headers.find(x => x.key === 'Cache-Control') || {}).value;
   ok('/app-… — public, max-age=31536000, immutable', cc === 'public, max-age=31536000, immutable', cc);
-  ok('переадресации Google и Miro на месте', (vj.rewrites || []).length === 2, vj.rewrites);
+  const rw = Object.fromEntries((vj.rewrites || []).map(x => [x.source, x.destination])), fn = 'https://frotqycnpnrsgncdylbq.supabase.co/functions/v1/';
+  ok('переадресации Google и Miro на месте', rw['/google/callback'] === fn + 'google-auth?action=callback' && rw['/miro/callback'] === fn + 'miro-auth?action=callback', vj.rewrites);
+  ok('короткие ссылки /r/… ведёт функция сайта, других переадресаций нет', rw['/r/:code'] === '/api/r?p=1&c=:code' && Object.keys(rw).filter(k => !/^\/r(\/|$)/.test(k)).length === 2 && Object.keys(rw).filter(k => /^\/r(\/|$)/.test(k)).every(k => rw[k].startsWith('/api/r?p=1&')), vj.rewrites);
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   process.exit(fail ? 1 : 0);
