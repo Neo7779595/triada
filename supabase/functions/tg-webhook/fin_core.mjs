@@ -344,7 +344,7 @@ function finMonthMath(ops,P,opt){
   const today=opt.today||null;
   const from=P.from, to=P.to;
   let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
-  const catOut={}, catIn={}, back=finAdvBack(ops); let advBack=0;
+  const catOut={}, catIn={}, back=finAdvBack(ops); let advBack=0, loanInt=0;
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
     const d=String(o.op_date||'').slice(0,10);
@@ -359,7 +359,7 @@ function finMonthMath(ops,P,opt){
     else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
       if(a-f>0){ expense+=a-f; catOut[c]=(catOut[c]||0)+(a-f); } }
     else if(K.money>0) nonIn+=a;
-    else { const i=_finLoanInt(o); if(i>0){ expense+=i; catOut[FIN_CAT_INT]=(catOut[FIN_CAT_INT]||0)+i; } nonOut+=a-i; }
+    else { const i=_finLoanInt(o); if(i>0){ expense+=i; loanInt+=i; catOut[FIN_CAT_INT]=(catOut[FIN_CAT_INT]||0)+i; } nonOut+=a-i; }
   });
   const income=gross-refund;
   /* Аванс — деньги за работу, которой ещё не было. В приход он входит: это
@@ -370,7 +370,7 @@ function finMonthMath(ops,P,opt){
   const distBase=Math.max(0,rest-advance+advBack);
   const sortCat=o=>Object.keys(o).map(k=>({name:k,amount:o[k]})).sort((a,b)=>b.amount-a.amount);
   return { from:from, to:to, income:income, gross:gross, refund:refund, expense:expense,
-    rest:rest, advance:advance, distBase:distBase, ops:n,
+    rest:rest, advance:advance, advBack:advBack, loanInt:loanInt, distBase:distBase, ops:n,
     catIn:sortCat(catIn), catOut:sortCat(catOut),
     nonIn:nonIn, nonOut:nonOut, nonNet:nonIn-nonOut, envOut:envOut };
 }

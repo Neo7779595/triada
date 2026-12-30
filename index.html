@@ -53993,7 +53993,8 @@ function finKind(k){ return FIN_KINDS[k]||null; }
    Возвращает остатки по счетам, три свода денег (всего / оборотные / резерв),
    P&L за период и суммы, из которых потом вырастут обязательства. */
 /* Возврат клиенту сперва гасит аванс того же проекта: аванс в прибыль не входил, и его возврат из прибыли не
-   вычитается. Возвращает Map: возврат → сколько в нём аванса. То же правило у раздачи оплат (fn2Alloc). */
+   вычитается. Возвращает Map: возврат → сколько в нём аванса. Порядок — по датам: аванс, пришедший после возврата, его
+   не покрывает. (Раздача оплат, fn2Alloc, смотрит проще — на все авансы своего окна сразу: там речь о долгах.) */
 function finAdvBack(ops){
   const left={}, back=new Map(), day=o=>String(o.op_date||'').slice(0,10);
   (ops||[]).filter(o=>o&&!o.voided_at&&o.project_id!=null&&(o.kind==='prepay'||o.kind==='refund_out'))
@@ -55734,6 +55735,7 @@ function finRecCalc(){
 }
 function finRecSave(){
   const R=window._FINREC; if(!R){ toast('Счёт не выбран'); return; }
+  if(!/\d/.test(_finV('fnx-rc-am'))){ toast('Впишите, сколько денег на счёте'); return; }   // пусто — не ноль: списали бы весь остаток
   const d=_finAmt('fnx-rc-am')-R.bal;
   if(!d){ toast('Расхождения нет — фиксировать нечего'); finAccOpen(); return; }
   const why=_finV('fnx-rc-nt');
@@ -55937,7 +55939,7 @@ function finMonthMath(ops,P,opt){
   const today=opt.today||null;
   const from=P.from, to=P.to;
   let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
-  const catOut={}, catIn={}, back=finAdvBack(ops); let advBack=0;
+  const catOut={}, catIn={}, back=finAdvBack(ops); let advBack=0, loanInt=0;
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
     const d=String(o.op_date||'').slice(0,10);
@@ -55952,7 +55954,7 @@ function finMonthMath(ops,P,opt){
     else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
       if(a-f>0){ expense+=a-f; catOut[c]=(catOut[c]||0)+(a-f); } }
     else if(K.money>0) nonIn+=a;
-    else { const i=_finLoanInt(o); if(i>0){ expense+=i; catOut[FIN_CAT_INT]=(catOut[FIN_CAT_INT]||0)+i; } nonOut+=a-i; }
+    else { const i=_finLoanInt(o); if(i>0){ expense+=i; loanInt+=i; catOut[FIN_CAT_INT]=(catOut[FIN_CAT_INT]||0)+i; } nonOut+=a-i; }
   });
   const income=gross-refund;
   /* Аванс — деньги за работу, которой ещё не было. В приход он входит: это
@@ -55963,7 +55965,7 @@ function finMonthMath(ops,P,opt){
   const distBase=Math.max(0,rest-advance+advBack);
   const sortCat=o=>Object.keys(o).map(k=>({name:k,amount:o[k]})).sort((a,b)=>b.amount-a.amount);
   return { from:from, to:to, income:income, gross:gross, refund:refund, expense:expense,
-    rest:rest, advance:advance, distBase:distBase, ops:n,
+    rest:rest, advance:advance, advBack:advBack, loanInt:loanInt, distBase:distBase, ops:n,
     catIn:sortCat(catIn), catOut:sortCat(catOut),
     nonIn:nonIn, nonOut:nonOut, nonNet:nonIn-nonOut, envOut:envOut };
 }
@@ -57249,7 +57251,8 @@ const FIN_MARGIN_TARGET = 30;
 function fn2Month(X, P, today){
   const M = finMonthMath(X.ops, P, { today: today||finToday() });
   return { income:M.income, advance:M.advance, expense:M.expense, profit:M.rest, distBase:M.distBase,
-    margin: M.income>0 ? Math.round(100*M.rest/M.income) : null, n:M.ops, nonIn:M.nonIn, nonOut:M.nonOut, envOut:M.envOut };
+    margin: M.income>0 ? Math.round(100*M.rest/M.income) : null, n:M.ops, nonIn:M.nonIn, nonOut:M.nonOut, envOut:M.envOut,
+    advBack:M.advBack, loanInt:M.loanInt };
 }
 /* Операции месяца по сегодняшний день */
 function fn2MonthOps(ops, P, today){
@@ -57893,16 +57896,29 @@ function fn2DistChanged(mc, cur){
   const d = mc && mc.distributed; if(!(d && d.v===2) || !cur) return false;
   return Math.round(Number(d.base)||0) !== Math.round(Number(cur.distBase)||0);
 }
+/* Почему изменилась. Называем причину, только если она сходится до сума: без новых правил расчёта (30.12.2026) прибыль
+   месяца равна той, что распределяли. Иначе менялись сами записи — причину человек видит в журнале. */
+function fn2DistWhy(mc, cur){
+  if(!fn2DistChanged(mc, cur)) return '';
+  const base = Math.round(Number(mc.distributed.base)||0), raw = cur.profit - cur.advance + cur.advBack;
+  const F = [[-cur.loanInt, 'проценты по займу теперь входят в расход месяца'], [cur.advBack, 'возврат аванса больше не уменьшает прибыль']].filter(f => f[0]);
+  for(let n=1; n<=F.length; n++) for(let m=1; m<(1<<F.length); m++){
+    const L = F.filter((f,i) => m>>i & 1); if(L.length!==n) continue;
+    if(Math.max(0, raw - L.reduce((s,f) => s+f[0], 0))===base) return L.map(f => f[1]+': '+_finNum(Math.abs(f[0]))).join('; ');
+  }
+  return '';
+}
 /* Что в месяце ещё не вошло в прибыль: неоплаченные регулярные платежи (просроченные — тоже; из поступлений —
    только договоры клиентов: заём прибыль не меняет) и записи будущими числами этого месяца (расход на 28-е,
    внесённый заранее, план уже закрыл, а в прибыль по сегодня он ещё не попал). */
 function fn2DistAhead(X, P){
   const t = finToday();
   const items = fn2Plans(_FP(), X.ops, P, t).filter(i => i.left>0 && (i.flow==='out' || (i.plan && i.plan.project_id!=null && i.plan.project_id!=='')));
-  const fut = { out:0, in:0, n:0 };
+  const fut = { out:0, in:0, n:0 }, back = finAdvBack(X.ops);
   (X.ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return; const d = _fn2D(o), a = Math.round(Number(o.amount)||0);
     if(d<=t || d>P.to || !(a>0)) return;
-    if(o.kind==='expense' || o.kind==='refund_out'){ fut.out += a - finEnvPaid(o); fut.n++; }
+    if(o.kind==='expense'){ fut.out += a - finEnvPaid(o); fut.n++; }
+    else if(o.kind==='refund_out'){ const r = a - (back.get(o)||0); if(r>0){ fut.out += r; fut.n++; } }   // возврат аванса прибыль не меняет
     else if(_finLoanInt(o)>0){ fut.out += _finLoanInt(o); fut.n++; }
     else if(o.kind==='income'){ fut.in += a; fut.n++; } });   // аванс прибыль к распределению не меняет
   const sum = f => items.filter(i => i.flow===f).reduce((s,i) => s+i.left, 0);
@@ -58864,7 +58880,7 @@ function fnvDist(X, P){
     +(cur.advance>0 ? '<div class="fnv-note">Аванс '+_finNum(cur.advance)+' не делим — к распределению '+_finNum(cur.distBase)+'.</div>' : '')
     +(split ? '<div class="fnv-dsplit-w">'+split+'</div>' : '')
     +(D.mode==='v1' ? '<div class="fnv-note">Месяц распределён по прежней схеме — что ушло, видно в журнале.</div>' : '')
-    +(changed ? '<div class="fnv-warn">После распределения прибыль месяца изменилась: распределяли '+_finNum(D.base)+', к распределению сейчас '+_finNum(cur.distBase)+'. '
+    +(changed ? '<div class="fnv-warn">После распределения прибыль месяца изменилась: распределяли '+_finNum(D.base)+', к распределению сейчас '+_finNum(cur.distBase)+'. '+(fn2DistWhy(D.closed, cur) ? 'Причина: '+fn2DistWhy(D.closed, cur)+'. ' : '')
       +(cur.distBase>0 ? 'Пересчитайте — прежнее распределение отменится, и откроется новое с нынешними суммами.'
         : 'Делить больше нечего — отмените распределение: переводы в конверты вернутся на счета.')
       +(canUndo ? ' '+btn('', cur.distBase>0 ? 'fn2DistRedo()' : 'finDistUndo()', cur.distBase>0 ? 'Пересчитать' : 'Отменить распределение') : ' Это может сделать владелец или директор.')+'</div>' : '')
@@ -58999,7 +59015,7 @@ function _fnvLogOps(noVoidFilter){
   /* «Без категории» и «Проценты по займам» — статьи отчёта, а не текст операции: отбираем по сути */
   const ql = String(FIN_LOG.q||'').trim().toLowerCase();
   if(ql==='без категории') ops = ops.filter(o => o.kind==='expense' && !String(o.category||'').trim());
-  else if(ql===FIN_CAT_INT.toLowerCase()) ops = ops.filter(o => _finLoanInt(o)>0);
+  else if(ql===FIN_CAT_INT.toLowerCase()) ops = ops.filter(o => _finLoanInt(o)>0 || (o.kind==='expense' && _fn2Cat0(o.category)===ql));   // и своя статья с тем же именем
   else if(FIN_LOG.q){ const q = FIN_LOG.q.toLowerCase();
     ops = ops.filter(o => ((o.note||'')+' '+(o.category||'')+' '+(o.counterparty||'')+' '+((FIN_KINDS[o.kind]||{}).l||'')).toLowerCase().indexOf(q)>=0); }
   if(!noVoidFilter && FIN_LOG.v===false) ops = ops.filter(o => !o.voided_at);
