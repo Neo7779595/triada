@@ -18809,6 +18809,8 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 #app-ag .toolbar .tb-fbtn:hover{color:var(--txt);border-color:var(--accent-line)}
 #app-ag .toolbar .tb-fbtn.on{color:var(--accent);border-color:var(--accent-line);background:var(--accent-dim)}
 #app-ag .toolbar .tb-fbtn svg{flex:none}
+/* «Мои проекты», «Мои задачи» */
+.op-wrap .op-btn.mf-b{display:inline-flex;align-items:center;gap:8px;white-space:nowrap} .op-wrap .op-btn.mf-b.on{background:color-mix(in srgb,var(--pl-acc) 16%,var(--bg-1));border-color:color-mix(in srgb,var(--pl-acc) 55%,transparent);color:var(--pl-acc)} .op-wrap .op-q input{text-overflow:ellipsis}
 /* Счётчик применённых фильтров: иначе о свёрнутом фильтре забывают и
    потом не понимают, почему список короче, чем должен быть. */
 #app-ag .toolbar .tb-fbtn i{
@@ -27674,8 +27676,17 @@ function setAgCat(v){agCat=v;renderProjects();}
 function setAgSvc(v){agSvc=v;renderProjects();}
 function setAgCplx(v){agCplx=v;renderProjects();}
 function setAgLead(v){agLead=v;renderProjects();}
+/* ——— «Мои проекты» и «Мои задачи» (mf*) ——— просьба владельца 30.12.2026: «так сотрудникам будет удобнее».
+   Участвую — значит отвечаю за проект или стою в его команде. Выбор помним на устройстве отдельно для каждого человека. */
+const MF_IC='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.6-4 3.6-6 7.5-6s6.9 2 7.5 6"/></svg>';
+function mfUid(){ const m=(window.tMe&&window.tMe())||{}; return String(m.id||m._id||''); }
+function mfGet(k){ const u=mfUid(); try{ return !!u&&localStorage.getItem('mf_'+k+'_'+u)==='1'; }catch(_e){ return false; } }
+function mfPut(k,on){ const u=mfUid(); if(u) try{ if(on) localStorage.setItem('mf_'+k+'_'+u,'1'); else localStorage.removeItem('mf_'+k+'_'+u); }catch(_e){} }
+function pjMine(p){ const u=mfUid(); return !!u&&(String(p.lead_id||'')===u||(Array.isArray(p.leads)?p.leads:[]).map(String).indexOf(u)>=0||(p._team||[]).some(t=>String(t._id)===u)); }
+function pjMineOn(){ return !agHasProjectScope()&&mfGet('pj'); }   /* кому и так открыты только свои проекты, кнопка не нужна */
+function pjMineToggle(){ mfPut('pj',!mfGet('pj')); renderProjects(); }
 function setAgSort(v){agSort=v;renderProjects();}
-function projResetFilters(){agFilter='active';agCat='all';agSvc='all';agLead='all';agCplx='all';agQ='';agSort='state';renderProjects();}
+function projResetFilters(){mfPut('pj',false);agFilter='active';agCat='all';agSvc='all';agLead='all';agCplx='all';agQ='';agSort='state';renderProjects();}
 /* Последняя ячейка сетки фильтров: «Сбросить» и «Применить» в одной
    плитке — того же роста и формы, что выпадающие рядом. Две отдельные
    кнопки заняли бы две ячейки и сломали ряд.
@@ -27731,7 +27742,9 @@ function _projTrouble(p){
 function projFiltered(){
   const q=(agQ||'').trim().toLowerCase();
   const _vis=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;   // scope='assigned' → Set(pid); иначе null (все)
+  const _mine=pjMineOn();
   let l=PROJECTS.filter(p=>{
+    if(_mine&&!pjMine(p))return false;
     if(_vis && !_vis.has(p.id))return false;                                          // сотрудник видит только назначенные проекты
     if(agFilter==='active'&&p.status!=='active')return false;
     if(agFilter==='done'&&p.status!=='done')return false;
@@ -29235,7 +29248,7 @@ const _projCard=(p)=>{
    «Активный портфель» прямо над ней, а при включённом фильтре плитка
    помечена «по фильтру». Второй раз мелким шрифтом — тридцать пикселей
    высоты за уже сказанное. */
-function _projListHTML(l){ return l.length ? l.map(_projCard).join('') : `<div class="modph"><h3>Нет проектов в этом фильтре</h3><p>Под выбранные фильтры ничего не нашлось — измени категорию, услугу или сбрось фильтры.</p></div>`; }
+function _projListHTML(l){ return l.length ? l.map(_projCard).join('') : pjMineOn()&&!PROJECTS.some(pjMine) ? `<div class="modph"><h3>Вы пока не участвуете в проектах</h3><p>Проект появится здесь, когда вас добавят в команду или назначат ответственным.</p><button type="button" class="btn-ghost" style="margin-top:14px" onclick="pjMineToggle()">Показать все проекты</button></div>` : `<div class="modph"><h3>Нет проектов в этом фильтре</h3><p>Под выбранные фильтры ничего не нашлось — измени категорию, услугу или сбрось фильтры.</p></div>`; }
 function paintProjList(){ const el=document.getElementById('pj-list'); if(el){ const _l=projFiltered(); el.innerHTML=_projListHTML(_l); _projStatsPaint(_l); _pjhFit(); } }
 /* Верхние карточки и кнопка «Показать: N» считаются от того же отфильтрованного списка.
    Раньше поиск перерисовывал только список — сверху оставались цифры прошлого фильтра. */
@@ -29300,7 +29313,7 @@ function renderProjects(){
   const _actAll=_visPS.filter(p=>p.status==='active'), _doneAll=_visPS.filter(p=>p.status==='done');
   // SCOPED (для верхних карточек) — учитывает применённые фильтры
   const _act=list.filter(p=>p.status==='active'), _done=list.filter(p=>p.status==='done');
-  const _hasFilt=(agCat!=='all'||agSvc!=='all'||agLead!=='all'||agCplx!=='all'||(agQ||'').trim()!==''||agFilter!=='active'&&agFilter!=='all');
+  const _hasFilt=(pjMineOn()||agCat!=='all'||agSvc!=='all'||agLead!=='all'||agCplx!=='all'||(agQ||'').trim()!==''||agFilter!=='active'&&agFilter!=='all');
   /* Считаем из _pipeline, а не из распарсенной строки p.stages: в композит-баре рядом
      уже берутся active/wait из объекта, и при расхождении «готово + в работе + в очереди» не сходилось. */
   const _pipe=k=>_act.reduce((s,p)=>s+((p._pipeline&&p._pipeline[k])||0),0);
@@ -29357,6 +29370,7 @@ function renderProjects(){
     <div class="toolbar tb-proj">
       <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><input placeholder="Поиск проекта…" value="${agQ.replace(/"/g,'&quot;')}" oninput="agQ=this.value;paintProjList()"></div>
       <button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>${((agCat!=='all')+(agSvc!=='all')+(agLead!=='all')+(agCplx!=='all')+(agSort!=='state'))?`<i>${(agCat!=='all')+(agSvc!=='all')+(agLead!=='all')+(agCplx!=='all')+(agSort!=='state')}</i>`:''}</button>
+      ${agHasProjectScope()||!mfUid()?'':`<button type="button" class="tb-fbtn mf-b${pjMineOn()?' on':''}" aria-pressed="${pjMineOn()}" aria-label="Мои проекты" onclick="pjMineToggle()" title="Только проекты, где я отвечаю или стою в команде">${MF_IC}<span class="lbl">Мои проекты</span></button>`}
       <div class="segm">
         <button class="${on('all')}" onclick="setAgFilter('all')">Все</button>
         <button class="${on('active')}" onclick="setAgFilter('active')">Активные</button>
@@ -63125,7 +63139,7 @@ async function opLoad(force){
       OP.dirs=d.dirs||[]; opTasksSet(d.tasks||[],at); OP.team=d.team||[]; OP.day=d.day||[];
       const need=opTasksSince(), had=d.since;                                     /* первая загрузка: колонки «Готово» показывают больше 7 дней */
       if(had&&(!need||need<had)){ const a2=opSeq(), t=await OP_IO.loadTasks(need); if(gen!==(OP.gen||0)) return; opTasksSet(t,a2); }
-      await opExtrasLoad(true); if(gen!==(OP.gen||0)) return; OP.loaded=true; OP.err=''; OP.uid=String(me.id);
+      await opExtrasLoad(true); if(gen!==(OP.gen||0)) return; OP.loaded=true; OP.err=''; if(OP.uid!==String(me.id)&&!OP.fWho&&mfGet('op')) OP.fWho=String(me.id); OP.uid=String(me.id);   /* «Мои задачи» оставили включёнными — встречает так же */
     }catch(e){ OP.err=opErr(e); } finally{ OP.loading=null; } })();
   if(!OP.rt){ OP.rt=OP_IO.watch(opRtEvent); }
   return OP.loading;
@@ -63227,6 +63241,7 @@ function opHeadHTML(c){
     +'<label class="op-q"><span aria-hidden="true">+</span><input id="op-q" role="combobox" aria-autocomplete="list" aria-controls="op-ql" aria-expanded="false" aria-label="Быстрая задача" placeholder="Задача… завтра 15:00 @сотрудник #проект =направление" autocomplete="off"'
     +' oninput="opQPanel()" onfocus="opQPanel()" onblur="setTimeout(opQPanel,0)" onclick="opQPanel()" onkeyup="if(/^(Arrow(Left|Right)|Home|End)$/.test(event.key))opQPanel()" onkeydown="opQKey(event,this)"><kbd>Enter</kbd><div class="op-qp" id="op-qp"></div></label>'
     +'<button type="button" class="op-btn op-acc op-btn-big" onclick="opNewTask()">+ Задача</button>'
+    +'<button type="button" class="op-btn op-btn-big mf-b'+(opMineOn()?' on':'')+'" aria-pressed="'+opMineOn()+'" data-act="mine" title="Только задачи, где я ответственный" onclick="opMineToggle()">'+MF_IC+'<span>Мои задачи</span></button>'
     +opViewSegHTML()+'</div>'; }                                                  /* «Мой день» со счётчиком открытых в плане — блок «Мой день» */
 
 /* ——— ряд фильтров ——— */
@@ -63248,7 +63263,7 @@ function opFiltersHTML(c){
   const due=[['over','Просрочено'],['today','Сегодня'],['later','Позже'],['none','Без срока']];
   return '<div class="op-bar op-fbar"><div class="op-seg" role="group" aria-label="Чьи задачи">'+seg('all','Все',c.sAll)+seg('proj','Проекты',c.sProj)+seg('ag','Агентство',c.sAg)+'</div>'
     +'<label class="op-btn op-search">'+OP_IC_SEARCH+'<input id="op-s" aria-label="Поиск задач" placeholder="Поиск" value="'+_attr(OP.qRaw)+'" oninput="opSearch(this.value)"></label>'
-    +opDdHTML('fProj','Проект',OP.fProj,projs)+opDdHTML('fWho','Ответственный',OP.fWho,ppl)+opDdHTML('fDir','Направление',OP.fDir,dirs,opMgr()?{foot:'<div class="op-pop-sep"></div><button type="button" class="op-pop-r op-pop-set" data-act="dir-set" onclick="opDwOpen()">'+OP_IC_GEAR+'<span>Настроить направления</span></button>'}:{})
+    +opDdHTML('fProj','Проект',OP.fProj,projs)+opDdHTML('fWho','Ответственный',OP.fWho,opMineOn()?ppl.map(x=>x[0]===OP.fWho?[x[0],'я']:x):ppl)+opDdHTML('fDir','Направление',OP.fDir,dirs,opMgr()?{foot:'<div class="op-pop-sep"></div><button type="button" class="op-pop-r op-pop-set" data-act="dir-set" onclick="opDwOpen()">'+OP_IC_GEAR+'<span>Настроить направления</span></button>'}:{})
     +opDdHTML('fPri','Приоритет',OP.fPri,pri)+opDdHTML('fDue','Срок',OP.fDue,due)
     +'<button type="button" class="op-btn op-soft op-cols-btn" onclick="opColsOpen()">'+OP_IC_COLS+'Колонки доски</button></div>'; }
 
@@ -63409,6 +63424,9 @@ function opFlt(k){ const kb=!!(document.activeElement&&document.activeElement.cl
   if(kb){ const b=document.querySelector('#content-ag .op-ind'); if(b) b.focus({preventScroll:true}); } }
 function opScope(k){ OP.scope=k; opPaint(); }
 function opDd(k){ OP.dd=OP.dd===k?'':k; OP.ind=false; OP.cm=''; opPaint(); }
+/* «Мои задачи» — тот же отбор «Ответственный», только одним нажатием: выбрали там другого — кнопка гаснет сама */
+function opMineOn(){ const u=mfUid(); return !!u&&OP.fWho===u; }
+function opMineToggle(){ const on=!opMineOn(); mfPut('op',on); opSet('fWho',on?mfUid():''); }
 function opSet(k,v){ if(['fProj','fWho','fDir','fPri','fDue'].indexOf(k)<0) return; OP[k]=v; OP.dd=''; opPaint(); }
 let _opSearchT=0;
 function opSearch(v){ OP.qRaw=String(v||''); OP.q=OP.qRaw.trim(); clearTimeout(_opSearchT); _opSearchT=setTimeout(()=>{ opPaint(); const el=document.getElementById('op-s'); if(el){ el.focus(); const n=el.value.length; try{ el.setSelectionRange(n,n); }catch(_){} } },150); }
