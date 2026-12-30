@@ -121,16 +121,16 @@ async function open(b, vp, mobile) {
   const g6 = await R('.op-prow[data-tid="t6"] .op-grip'), r4 = await R('.op-prow[data-tid="t4"]');
   await reset(); await P('pointerdown', g6.x, g6.y); await page.waitForTimeout(450);
   await P('pointermove', r4.x, r4.top + 4); await page.waitForTimeout(50);
-  ok('над верхом «Съёмки» — линия «встанет сюда»', await page.evaluate(() => document.querySelector('.op-prow[data-tid="t4"]').classList.contains('drop-b')));
+  ok('над верхом «Съёмки» — перед ней раздвинулось место', await page.evaluate(() => { const h = document.querySelector('.op-day-plan .op-ph + .op-prow[data-tid="t4"]'); return !!h; }));
   await P('pointerup', r4.x, r4.top + 4); await page.waitForTimeout(200);
   ok('«Запуск» пальцем выше «Съёмки» — порядок «запуск, съёмка», одна запись: съёмка на 2048', JSON.stringify((await calls('dayPutMany')).map(x => x[1])) === '[[["t4",2048]]]'
     && (await page.evaluate(() => Array.from(document.querySelectorAll('.op-day-plan .op-prow')).map(r => r.dataset.tid).join())) === 't6,t4', await calls('dayPutMany'));
   await page.evaluate(() => { __db.tasks.find(x => x.id === 't6').due_time = '18:00'; OP.loaded = false; return opLoad(true).then(opPaint); }); await page.waitForTimeout(300);
-  const solo = await R('.op-prow[data-tid="t6"] .op-grip');
+  const solo = await R('.op-prow[data-tid="t6"] .op-grip'); await reset();
   await P('pointerdown', solo.x, solo.y); await page.waitForTimeout(450);
   const lifted2 = await page.evaluate(() => !!document.querySelector('.op-td-ghost'));
   await P('pointerup', solo.x, solo.y); await page.waitForTimeout(150);
-  ok('сроки снова разные — ⋮⋮ нет; долгое нажатие на место ⋮⋮ строку не поднимает', !lifted2 && !(await page.$('.op-prow[data-tid="t6"] button.op-grip')));
+  ok('сроки снова разные — ⋮⋮ нет, но строку берут за любое место: её можно унести в другой блок; отпустили на месте — записей нет', lifted2 && !(await page.evaluate(() => __calls.some(c => /^day/.test(c[0])))) && !(await page.$('.op-prow[data-tid="t6"] button.op-grip')));
   ok('без ошибок на странице (1440)', errs.length === 0, errs);
 
   console.log('[Т] телефон 390 px');
