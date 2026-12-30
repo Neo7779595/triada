@@ -160,22 +160,23 @@ const setup = () => {
   /* ——— I. доступ клиента ——— */
   console.log('\n[I] доступ клиента');
   /* логин собирается из названия сам — руками его набирать не нужно */
-  ok('в поле сразу полный адрес входа', await page.evaluate(() => document.getElementById('np-clogin').value) === 'stella@detroyd.triada.app',
+  ok('в поле сразу короткий логин, без адреса', await page.evaluate(() => document.getElementById('np-clogin').value) === 'stella',
     await page.evaluate(() => document.getElementById('np-clogin').value));
-  ok('подпись объясняет, а не повторяет адрес', await page.evaluate(() => document.getElementById('np-cemail').textContent) === 'Этот адрес клиент вводит при входе');
+  ok('подпись объясняет, а не повторяет логин', await page.evaluate(() => document.getElementById('np-cemail').textContent) === 'Этот логин и пароль клиент вводит при входе');
   await page.evaluate(() => { document.getElementById('np-name').value = 'Ресто Групп'; npwLoginTouched = false; npwLoginSync(); });
   await page.waitForTimeout(120);
-  ok('кириллица переводится в латиницу', await page.evaluate(() => document.getElementById('np-clogin').value) === 'resto@detroyd.triada.app',
+  ok('кириллица переводится в латиницу', await page.evaluate(() => document.getElementById('np-clogin').value) === 'resto',
     await page.evaluate(() => document.getElementById('np-clogin').value));
   const vars = await page.evaluate(() => npwLoginVariants());
   ok('вариантов логина несколько', vars.length >= 3, vars);
   ok('все варианты годятся для адреса', vars.every(v => /^[a-z][a-z0-9]{2,23}$/.test(v)), vars);
   await page.click('#ov-pd2 .npw-gen .npw-pbtn');
   await page.waitForTimeout(120);
-  ok('кнопка даёт следующий вариант', await page.evaluate(() => document.getElementById('np-clogin').value) === vars[1] + '@detroyd.triada.app', vars);
+  ok('кнопка даёт следующий вариант', await page.evaluate(() => document.getElementById('np-clogin').value) === vars[1], vars);
   await page.fill('#np-clogin', 'stella');
   await page.waitForTimeout(120);
-  ok('набрали одно имя — подпись показывает готовый адрес', await page.evaluate(() => document.getElementById('np-cemail').textContent) === 'Адрес входа: stella@detroyd.triada.app');
+  ok('длинного адреса в окне нет нигде', !/@[a-z-]*\.triada\.app/.test(await page.evaluate(() => { const m = document.querySelector('#ov-pd2 .modal'); return m.innerText + [...m.querySelectorAll('input')].map(x => x.value + x.placeholder).join(' '); })));
+  ok('логин занят другим человеком — говорим сразу', await page.evaluate(async () => { const S = window.SB, L = window.LIVE; window.LIVE = true; window.SB = { rpc: async (n, a) => ({ data: n === 'login_free' && a.p_login !== 'zanyat', error: null }) }; const f = document.getElementById('np-clogin'), was = f.value; f.value = 'zanyat'; npwCounts(); await new Promise(r => setTimeout(r, 500)); const t = document.getElementById('np-cemail').textContent; f.value = was; window.SB = S; window.LIVE = L; npwCounts(); return /уже есть/.test(t) && !/уже есть/.test(document.getElementById('np-cemail').textContent); }));
   await page.evaluate(() => { document.getElementById('np-name').value = 'Совсем другое'; npwLoginSync(); });
   await page.waitForTimeout(120);
   ok('набранный руками логин название не перебивает', await page.evaluate(() => document.getElementById('np-clogin').value) === 'stella');
@@ -282,7 +283,7 @@ const setup = () => {
   });
   await page.waitForTimeout(300);
   ok('чужой домен не проходит', await page.evaluate(() => window.__prov) === null &&
-    /должен заканчиваться на @detroyd\.triada\.app/.test(await page.evaluate(() => window.__toasts[0] || '')),
+    /Логин пишем коротко, без @/.test(await page.evaluate(() => window.__toasts[0] || '')),
     await page.evaluate(() => window.__toasts[0]));
   await page.evaluate(() => {
     /* в поле полный адрес — наружу должно уйти только имя до собаки */

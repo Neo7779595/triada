@@ -11,5 +11,6 @@ const path = require('path'), fs = require('fs'), { pathToFileURL } = require('u
   const ts = fs.readFileSync(path.join(D, 'index.ts'), 'utf8'), re = new RegExp(ts.match(/if \(cq\) return \/(\^\([^/]+)\/\.test/)[1]); ok('кнопки этих ответов бот берёт себе, а не отдаёт дальше', re.test('reg:1') && re.test('lost:1') && re.test('rp:x') && re.test('rpa:x') && /act === "rpa"/.test(ts) && /startArg !== LOST/.test(ts) && /act === "reg"/.test(ts) && /act === "lost"/.test(ts));
   ok('рабочий пароль одним нажатием не меняется', ts.includes('a.access_pass ? "rpa" : "rp"')); ok('пароль отдаёт только прежняя выдача владельцу', !/access_pass/.test(fs.readFileSync(path.join(D, 'lost.mjs'), 'utf8')));
   ok('кнопка входа и бот говорят одно слово', fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').includes('t.me/DeTroyd_system_bot?start=' + M.LOST));
+  ok('бот пишет короткий логин, свою почту не режет', M.shortLogin('detroyd@detroyd.triada.app') === 'detroyd' && M.shortLogin('nur@example.com') === 'nur@example.com' && M.shortLogin(null) === '' && !/Логин — <code>\$\{login\}/.test(ts));
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('CRASH', String(e).slice(0, 600)); process.exit(2); });
