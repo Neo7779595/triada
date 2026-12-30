@@ -13,8 +13,9 @@
    Не знаем ничего — своя страница с кнопкой «Повторить», а не ошибка хостинга.
    СЧЁТ. Функция links-hit в Supabase, до трёх попыток. Она пускает только наш сайт — по пропуску, который Vercel сам кладёт в каждый запрос (x-vercel-oidc-token);
    ключей в настройках нет. Нет пропуска — ведём, но не считаем, и пишем об этом в журнал. Роботы и предпросмотр в мессенджерах: ведём, но не считаем.
-   ЧЕЛОВЕК. За одним адресом Wi-Fi или оператора — много людей с одинаковыми телефонами, поэтому браузеру даём случайную метку на сутки: только для адресов /r,
-   страницам и чужим сайтам не видна. В базу она, как и IP, уходит ради отпечатка дня и нигде не хранится.
+   ЧЕЛОВЕК. За одним адресом Wi-Fi или оператора — много людей с одинаковыми телефонами, поэтому браузеру даём случайную метку dr на 400 дней и при каждом посчитанном
+   переходе продлеваем: только для адресов /r, страницам и чужим сайтам не видна, ничего о человеке в ней нет. По ней отличаем новых от вернувшихся.
+   В базу метка, как и IP, уходит только ради отпечатка и нигде не хранится; у каждого агентства отпечаток свой, между агентствами человека не связать.
    /r/… приходит сюда с p=1 (vercel.json), и своими параметрами посетитель этого не перебьёт: copy и warm работают только у прямого /api/r.
    Описание базы — миграция 20261230180000_link_monitoring. */
 const crypto = require('crypto');
@@ -153,10 +154,10 @@ async function warm(token, cache) {
     const r = await Promise.allSettled(Object.keys(b).map(n => limit(Promise.resolve(cache.set(n, { at, c: b[n] }, { ttl: 30 * 86400, tags: ['r'] })), 5000))); if (r.some(x => x.status === 'rejected')) throw new Error('cache'); return true;
   } catch (e) { console.error('r: запасные копии не обновились', String(e && e.message || e).slice(0, 120)); await Promise.resolve().then(() => stamp(0)).catch(() => 0); return false; }
 }
-/* метка браузера: пришёл с ней — ck, выдали новую — nc */
+/* метка браузера: пришёл с ней — ck, и продлеваем; выдали новую — nc */
 function mark(h, res) {
-  const m = /(?:^|;\s*)dr=([A-Za-z0-9_-]{22})(?:;|$)/.exec(head(h, 'cookie')); if (m) return { ck: m[1] };
-  const nc = crypto.randomBytes(16).toString('base64url'); res.setHeader('Set-Cookie', 'dr=' + nc + '; Max-Age=86400; Path=/r; HttpOnly; Secure; SameSite=Lax'); return { nc };
+  const m = /(?:^|;\s*)dr=([A-Za-z0-9_-]{22})(?:;|$)/.exec(head(h, 'cookie')), v = m ? m[1] : crypto.randomBytes(16).toString('base64url');
+  res.setHeader('Set-Cookie', 'dr=' + v + '; Max-Age=34560000; Path=/r; HttpOnly; Secure; SameSite=Lax'); return m ? { ck: v } : { nc: v };
 }
 
 module.exports = async (req, res) => {
