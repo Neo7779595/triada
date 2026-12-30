@@ -80,7 +80,7 @@ const setup = (DELAY) => {
     return q;
   };
   window.SB.from = (t) => chain(t);
-  window.SB.rpc = () => new Promise(r => setTimeout(r, DELAY)).then(() => ({ data: null, error: null }));
+  window.SB.rpc = n => new Promise(r => setTimeout(r, DELAY)).then(() => ({ data: n === 'tools_list' ? [] : null, error: null }));   // список инструментов отдаёт функция (20261230120000)
   PROJECTS.length = 0; TEAM.length = 0;
   document.querySelectorAll('.app').forEach(x => x.classList.remove('on'));
   document.getElementById('app-ag').classList.add('on');

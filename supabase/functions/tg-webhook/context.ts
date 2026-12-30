@@ -334,7 +334,7 @@ export async function buildContext(prof: any, finOk = false, question = "") {
 
   if (acc.can("tools")) {
     // служба ходит мимо политик базы: скрытое, запертое и адреса закрытых карточек отсекает tools_for (20261230120000_tools_access)
-    const { data: tools } = await sb.rpc("tools_for", { p_user: prof.id }).limit(30);
+    const { data: seen } = await sb.rpc("tools_for", { p_user: prof.id }), tools = (seen || []).slice(0, 30);
     ctx.инструменты = tools || [];
   }
 
