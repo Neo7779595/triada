@@ -171,7 +171,29 @@ update link_places set paused = true where code = 'dtr-site'; select t51('пок
 delete from link_clicks where true; delete from _link_roll where true; delete from link_days where true; insert into _link_roll values (true, t51_day(0)); select link_hit('dtr-site', t51_hit('6.7.1.6', pg_temp.t51_at(now() - interval '1 hour'))); select t51('день уже сложен — его итог пересчитан', (select sum(k) = 1 from link_days), (select sum(k) from link_days)::text); delete from _link_roll where true; delete from link_days where true; delete from link_clicks where true;
 /* провал счёта */
 set role service_role; select link_gap((extract(epoch from now() - interval '20 minutes') * 1000)::bigint, (extract(epoch from now() - interval '18 minutes') * 1000)::bigint, 7), link_gap((extract(epoch from now() - interval '17 minutes') * 1000)::bigint, (extract(epoch from now() - interval '15 minutes') * 1000)::bigint, 2); reset role;
-select t51('соседние провалы — один', (select count(*) = 1 and sum(n) = 9 and abs(extract(epoch from max(b) - min(a)) - 300) < 1 from _link_gaps)); set role authenticated; select t51_as('01'); select t51('сотрудник видит, когда счёт молчал', jsonb_array_length(link_stats('{}')->'gaps') = 1 and link_stats(jsonb_build_object('to', t51_day(5)))->'gaps' = '[]'); select t51('сам записать провал не может', refused('select public.link_gap(1, 2, 3)')); reset role; select t51_as(''); delete from _link_gaps where true;
+set role authenticated; select t51_as('01'); select t51('чужих чисел в пометке нет, только время', not exists (select 1 from jsonb_array_elements(link_stats('{}')->'gaps') g where g ? 'n')); reset role; select t51_as(''); select t51('соседние провалы — один', (select count(*) = 1 and sum(n) = 9 and abs(extract(epoch from max(b) - min(a)) - 300) < 1 from _link_gaps)); set role authenticated; select t51_as('01'); select t51('сотрудник видит, когда счёт молчал', jsonb_array_length(link_stats('{}')->'gaps') = 1 and link_stats(jsonb_build_object('to', t51_day(5)))->'gaps' = '[]'); select t51('сам записать провал не может', refused('select public.link_gap(1, 2, 3)')); reset role; select t51_as(''); delete from _link_gaps where true;
+
+/* сверка 31.12.2026: повтор первого нажатия, когда между ними по другой ссылке прошёл сосед с таким же телефоном */
+delete from link_clicks where true; delete from _link_seen where true; select link_hit('dtr-site', '{"ip":"6.8.1.1","ua":"A","nc":"hhhhhhhhhhhhhhhhhhhhhh"}'); select pg_temp.t51_later(1); select link_hit('pion-menyu-dostavki', '{"ip":"6.8.1.1","ua":"A","nc":"iiiiiiiiiiiiiiiiiiiiii"}');
+select t51('повтор узнаём по метке, а не принимаем за соседа', not link_hit('dtr-site', '{"ip":"6.8.1.1","ua":"A","nc":"hhhhhhhhhhhhhhhhhhhhhh"}') and (select count(*) = 2 and count(distinct v) = 2 from link_clicks), (select count(*) from link_clicks)::text);
+/* двойное нажатие во время сбоя: оба дошли позже, по отпечатку fp. Через полминуты с тем же отпечатком — уже другой человек */
+delete from link_clicks where true; delete from _link_seen where true; select link_hit('dtr-site', t51_hit('h1', pg_temp.t51_at(now() - make_interval(hours => 1, secs => -x.s)) || jsonb_build_object('nc', x.nc, 'fp', repeat('a', 24)))) from (values (0, 'jjjjjjjjjjjjjjjjjjjjjj'), (1, 'kkkkkkkkkkkkkkkkkkkkkk'), (30, 'llllllllllllllllllllll')) x(s, nc);
+select t51('двойное нажатие, дошедшее после сбоя, — одно', (select count(*) = 2 and count(distinct v) = 2 from link_clicks), (select count(*) from link_clicks)::text);
+/* сверх потолка один и тот же человек обновляет страницу: непосчитанный он один */
+delete from link_clicks where true; delete from _link_seen where true; delete from _link_counts where true; delete from _link_skips where true; select link_hit('dtr-site', '{"ip":"6.8.1.2","ua":"A"}'); update _link_counts set n = 2000 where k like 'i:%';
+do $$ begin for i in 1..5 loop perform public.link_hit('dtr-site', '{"ip":"6.8.1.2","ua":"B","ck":"mmmmmmmmmmmmmmmmmmmmmm"}'); end loop; end $$; select t51('непосчитанный человек, обновляющий страницу, — один, а не пять', (select sum(n) = 1 from _link_skips), (select sum(n) from _link_skips)::text); delete from _link_skips where true;
+/* лучшие — по переходам, а не по виду: шесть QR-кодов по одному переходу и ссылка с тремя. Всё это откатывается */
+do $$ declare x jsonb; ag uuid; pr uuid := public.t51_p('01'); l uuid; m integer; me text := current_setting('request.jwt.claims', true);
+begin
+  begin
+    delete from public.link_clicks; select agency_id into ag from public.projects where id = pr;
+    for i in 1..7 loop insert into public.links (agency_id, project_id, name, url) values (ag, pr, 'Лучшая ' || i, 'https://a.uz') returning id into l; insert into public.link_places (link_id, code, kind, main) values (l, 'top-' || i, case when i = 7 then 'link' else 'qr' end, true) returning n into m;
+      insert into public.link_clicks (place, v) select m, i * 100 + g from generate_series(1, case when i = 7 then 3 else 1 end) g; end loop;
+    perform public.t51_as('01'); x := public.link_projects('{}')->'top'; raise exception 'откат';
+  exception when others then if sqlerrm <> 'откат' then raise; end if; end;
+  perform set_config('t51.top', x::text, false);
+end $$; select t51_as('');
+select t51('лучшие — по переходам, а не по виду', current_setting('t51.top')::jsonb#>>'{0,name}' = 'Лучшая 7' and current_setting('t51.top')::jsonb#>>'{0,clicks}' = '3' and jsonb_array_length(current_setting('t51.top')::jsonb) = 5, current_setting('t51.top'));
 
 /* потолки. Счётчики подставляем, чтобы не гонять тысячи переходов */
 delete from link_clicks where true; delete from _link_seen where true; delete from _link_counts where true; update link_places set over_at = null, over_why = null where true;
@@ -194,9 +216,9 @@ reset role; alter table link_clicks rename to link_clicks_x; set role service_ro
 reset role; select t51_as(''); delete from link_pulse where true; delete from link_clicks where true; set role service_role;
 select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.1')); select link_hit('dtr-site', t51_hit('10.0.0.1')); reset role;
 select t51('первый переход звонит: строка у проекта и отдельная у ссылок агентства', (select count(*) = 2 and count(project_id) = 1 and bool_and(n = 1) from link_pulse where agency_id::text like 'a151%'));
-set role service_role; select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.2')), link_hit('pion-menyu-dostavki', t51_hit('10.0.0.3')); reset role;
+update link_pulse set at = clock_timestamp() + interval '1 minute' where true; set role service_role; select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.2')), link_hit('pion-menyu-dostavki', t51_hit('10.0.0.3')); reset role;
 select t51('поток переходов — не чаще раза в две секунды, но посчитаны все', (select n = 1 from link_pulse where project_id = t51_p('01')) and t51_k('Меню доставки') = 3);
-update link_pulse set at = at - interval '3 seconds'; set role service_role; select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.4')); select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.4')); select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.5')); reset role;
+update link_pulse set at = clock_timestamp() - interval '3 seconds' where true; set role service_role; select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.4')); select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.4')); select link_hit('pion-menyu-dostavki', t51_hit('10.0.0.5')); reset role;
 select t51('через две секунды — снова; повтор того же человека не звонит', (select n = 2 from link_pulse where project_id = t51_p('01')) and t51_k('Меню доставки') = 5);
 /* договор с кабинетом: перечитать по сигналу и ещё раз через 2,5 с. Переход, для которого не позвонили, случился раньше, чем через 2 с после сигнала */
 select t51('последний переход потока не теряется: он не позже двух секунд после сигнала', (select max(c.at) - (select at from link_pulse where project_id = t51_p('01')) < interval '2 seconds' from link_clicks c));

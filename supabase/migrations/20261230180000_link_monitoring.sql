@@ -9,7 +9,7 @@
 --                у одного браузера в двух агентствах разные числа, и связать их нельзя. Нет cookie — новый человек каждый раз, так и задумано.
 --                Сами переходы живут 400 дней, итоги дней — всегда.
 -- ЛЮДИ         — разные v среди отобранных переходов за период: пришёл в пять разных дней — один. Выбрано несколько ссылок — считаем по всей выборке разом, поэтому
---                сумма строк бывает больше итога: один человек открыл две ссылки. Новый — его первый переход в этой выборке пришёлся на период; вернулся — был в ней раньше.
+--                сумма строк бывает больше итога: один человек открыл две ссылки. Новый — его первый переход в этой выборке пришёлся на период; вернулся — был в ней раньше, за последние 400 дней.
 --                Новые + вернувшиеся = люди. Историю смотрим без отбора по устройству, городу и источнику, иначе смена сети делала бы старого гостя новым; вид («ссылки» или
 --                «QR») — часть самой выборки. Дальше 400 дней людей не знаем и не выдумываем: null.
 -- РОСТ         — с таким же прошлым периодом, до того же часа. Прошлый начался раньше, чем появилась ссылка, или раньше, чем хранятся переходы для этого отбора, — сравнивать
@@ -18,8 +18,9 @@
 --                ссылки: отчёт, который уже показали клиенту, сходится и завтра. Убрать и цифры — отдельное решение (link_act 'erase'). Переносим ссылку в другой проект — её
 --                история едет с ней.
 -- НЕ ПОСЧИТАЛИ — тоже говорим. Сверх 2000 переходов за час с одного адреса по одному месту не пишем, но считаем, сколько их было (_link_skips). Служба счёта молчала — сайт
---                досылает переходы сам, с настоящим временем; не смог — время провала лежит в _link_gaps.
--- _link_seen, _link_counts — рабочие таблицы счёта на сутки: нажатия последних секунд и сколько за час с одного адреса и по месту. В _link_seen дольше суток живут
+--                досылает переходы сам, с настоящим временем; не смог — время провала лежит в _link_gaps. Чьи это были переходы, неизвестно, поэтому кабинет видит только время, без числа. Копию функции
+--                сайта могут остановить раньше, чем она запишет переход в запас: такая потеря видна только в журнале.
+-- _link_seen, _link_counts — рабочие таблицы счёта на сутки: нажатия последних секунд, кого уже отметили непосчитанным и сколько за час с одного адреса и по месту. В _link_seen дольше суток живут
 --                только вторые метки (keep): двойное нажатие выдало браузеру две, и обе — один человек.
 -- link_designs — шаблоны дизайна QR, link_groups — группы проектов в разделе агентства.
 -- link_days    — готовые итоги прошедших дней по местам. Ночью их складывает link_roll(),
@@ -280,7 +281,7 @@ create or replace function public._link_scope(p jsonb) returns table (n integer,
 language sql stable security definer set search_path = public, pg_temp as $$
   select m.n, m.id, l.id, l.project_id, m.kind, m.main, m.name, l.name, m.deleted_at is not null or l.deleted_at is not null, l.deleted_at is not null, (case when p ? 'places' then m.created_at else l.created_at end at time zone 'Asia/Tashkent')::date
     from public._links_seen() l join public.link_places m on m.link_id = l.id
-   where not m.erased and (l.deleted_at is null or not p ?| array['links', 'places']) and (nullif(p->>'only', '') is null or m.kind = p->>'only') and case when p ? 'places' then m.id::text in (select jsonb_array_elements_text(p->'places'))
+   where not m.erased and (l.deleted_at is null or not p ?| array['links', 'places']) and (nullif(p->>'only', '') is null or m.kind = p->>'only') and case when p ? 'places' then m.deleted_at is null and m.id::text in (select jsonb_array_elements_text(p->'places'))
               when p ? 'links' then l.id::text in (select jsonb_array_elements_text(p->'links'))
               when p ? 'project' then l.project_id::text = p->>'project'
               when p ? 'projects' then l.project_id::text in (select jsonb_array_elements_text(p->'projects'))
@@ -493,7 +494,7 @@ begin
     'cities_more', (select coalesce(sum(n), 0) from ca where key <> '|') - (select coalesce(sum(n), 0) from ct)), mx.l, mx.q, (select h from hh where day = t and not qr), (select h from hh where day = t and qr) into r, ml, mq, tl, tq from mx;
   r := r || jsonb_build_object('from', s.d1, 'to', s.d2, 'days', s.days, 'people', ppl.n, 'fresh', ppl.fresh, 'back', ppl.n - ppl.fresh, 'prev', was, 'growth', public._link_growth((r->>'clicks')::bigint, was), 'prev_from', s.d1 - s.days, 'prev_to', s.d1 - 1, 'partial', public._link_raw_only(p) and s.d1 < public._link_since(),
     'skipped', case when public.can_view('monitoring') then (select coalesce(sum(k.n), 0) from public._link_skips k where k.place = any (ns) and k.day between s.d1 and s.d2) end,
-    'gaps', case when public.can_view('monitoring') then (select coalesce(jsonb_agg(jsonb_build_object('a', g.a, 'b', g.b, 'n', g.n) order by g.a), '[]') from public._link_gaps g where g.b >= s.a and g.a < s.b) end,
+    'gaps', case when public.can_view('monitoring') then (select coalesce(jsonb_agg(jsonb_build_object('a', g.a, 'b', g.b) order by g.a), '[]') from public._link_gaps g where g.b >= s.a and g.a < s.b) end,
     'matrix', jsonb_build_object('link', public._link_rows(ml), 'qr', public._link_rows(mq)),
     'weekdays', (select jsonb_agg((select sum(ml[w * 24 + h] + mq[w * 24 + h]) from generate_series(1, 24) h) order by w) from generate_series(0, 6) w),
     'hours', (select jsonb_agg((select sum(ml[w * 24 + h] + mq[w * 24 + h]) from generate_series(0, 6) w) order by h) from generate_series(1, 24) h),
@@ -565,7 +566,7 @@ begin
         'clicks', coalesce(c.cur, 0), 'qr', coalesce(c.qr, 0), 'prev', public._link_prev(q, c.was, c.born), 'growth', public._link_growth(coalesce(c.cur, 0), public._link_prev(q, c.was, c.born)), 'people', case when s.d1 >= public._link_since() then coalesce(pp.n, 0) end, 'spark', public._link_spark(c.bars, s.days)) order by coalesce(c.cur, 0) desc, v.name, v.id), '[]')
         from public._link_projects_visible() v left join c on c.project_id = v.id left join pp on pp.key = 'p:' || v.id where (ids is null or v.id = any (ids)) and (v.status = 'active' or c.links + c.qrs + c.cur > 0)),
     'top', (select coalesce(jsonb_agg(jsonb_build_object('id', z.link_id, 'kind', z.kind, 'name', z.lname, 'project', z.project_id, 'clicks', z.k) order by z.k desc, z.link_id), '[]')
-              from (select sc.link_id, sc.lname, sc.project_id, max(sc.kind) as kind, sum(ce.cur)::bigint k from ce join sc on sc.n = ce.place and not sc.dead group by 1, 2, 3 having sum(ce.cur) > 0 order by 4 desc, 1 limit 5) z),
+              from (select sc.link_id, sc.lname, sc.project_id, max(sc.kind) as kind, sum(ce.cur)::bigint k from ce join sc on sc.n = ce.place and not sc.dead group by 1, 2, 3 having sum(ce.cur) > 0 order by k desc, 1 limit 5) z),
     'groups', public.link_groups_get()) into r;
   return r;
 end $$;
@@ -810,9 +811,9 @@ create or replace function public._link_over(p_n integer, p_why text) returns vo
   update public.link_places set over_at = now(), over_why = p_why where n = p_n and (over_at is null or over_at < now() - interval '10 minutes' or over_why is distinct from p_why) $$;
 
 -- Посчитать переход. Зовёт только служба: links-hit, проверившая пропуск Vercel. p_hit: ip, ua, ck — метка, с которой браузер пришёл, nc — метка, которую ему
--- сейчас выдали, src, ref, dev, os, app, cc, reg, city, at — когда это было (мс), если переход дослали позже. true — записан; false — повтор, пауза или сверх потолка.
+-- сейчас выдали, fp — отпечаток адреса и браузера (для двойного нажатия), src, ref, dev, os, app, cc, reg, city, at — когда это было (мс), если переход дослали позже. true — записан; false — повтор, пауза или сверх потолка.
 -- КТО ЭТО. Отпечаток метки с постоянной солью агентства: человек узнаётся и через месяц. Не дошёл ответ — api/r.js зовёт ещё раз с той же меткой, это тот же человек.
--- Двойное нажатие на ссылку выдаёт две метки: тот же адрес и браузер в течение двух секунд — один человек. По QR так не склеиваем никогда: сто гостей в зале снимают
+-- Двойное нажатие на ссылку выдаёт две метки: тот же адрес и браузер в течение двух секунд — один человек, и дальше он тоже один: вторая метка остаётся у браузера. По QR так не склеиваем никогда: сто гостей в зале снимают
 -- один экран одинаковыми телефонами через один Wi-Fi. Браузер без cookie — каждый раз новый.
 -- ПОВТОР. Тот же человек по тому же месту в течение часа второй раз не запишется.
 -- ПОТОЛОК. 2000 переходов за час с одного адреса по одному месту (за адресом мобильного оператора — тысячи людей): лишнее не пишем, но считаем (_link_skips). Больше 5000
@@ -834,18 +835,21 @@ begin
     kk := public._link_hash(ky, 'c', coalesce(ck, nc)); select z.v into me from public._link_seen z where z.k = kk and z.keep;
     if me is not null then update public._link_seen z set at = now() where z.k = kk and z.at < now() - interval '1 day'; elsif ck is not null then me := kk; end if;
   end if;
-  if me is null and r.kind = 'link' and not late then
-    nk := public._link_hash(public._link_salt(d), 'n', r.agency_id || '|' || ip || '|' || left(coalesce(p_hit->>'ua', ''), 400)); perform pg_advisory_xact_lock(nk);      -- второй вызов ждёт первый
-    select z.v into me from public._link_seen z where z.k = nk and z.at > now() - interval '2 seconds';
+  if me is null and r.kind = 'link' then
+    nk := public._link_hash(ky, 'n', coalesce(substring(p_hit->>'fp' from '^[a-f0-9]{24}$'), ip || '|' || left(coalesce(p_hit->>'ua', ''), 400))); perform pg_advisory_xact_lock(nk);      -- второй вызов ждёт первый
+    if exists (select 1 from public.link_clicks c where c.place = r.n and c.v = kk and c.at > ts - interval '1 hour' and c.at < ts + interval '1 hour') then return false; end if;      -- это повтор, а не второе нажатие: метка та же
+    select z.v into me from public._link_seen z where z.k = nk and z.at > ts - interval '2 seconds' and z.at < ts + interval '2 seconds';
     if me <> kk then insert into public._link_seen (k, v, keep) values (kk, me, true) on conflict do nothing; end if;      -- у браузера останется вторая метка: помним, что это тот же человек
   end if;
   if me is null then
     me := coalesce(kk, public._link_hash(ky, 'c', gen_random_uuid()::text));
-    if nk is not null then insert into public._link_seen as z (k, v) values (nk, me) on conflict on constraint _link_seen_pkey do update set v = excluded.v, at = now(); end if;
+    if nk is not null then insert into public._link_seen as z (k, v, at) values (nk, me, ts) on conflict on constraint _link_seen_pkey do update set v = excluded.v, at = excluded.at; end if;
   end if;
   perform pg_advisory_xact_lock(me # r.n);
   if exists (select 1 from public.link_clicks c where c.place = r.n and c.v = me and c.at > ts - interval '1 hour' and c.at < ts + interval '1 hour') then return false; end if;
-  if public._link_more('i:' || r.n || ':' || public._link_hash(public._link_salt((now() at time zone 'Asia/Tashkent')::date), 'i', ip), ts) > 2000 then perform public._link_skip(r.n, d); perform public._link_over(r.n, 'ip'); return false; end if;
+  if public._link_more('i:' || r.n || ':' || public._link_hash(public._link_salt((now() at time zone 'Asia/Tashkent')::date), 'i', ip), ts) > 2000 then
+    insert into public._link_seen (k, v) values (public._link_hash(ky, 's', r.n || '|' || me), me) on conflict do nothing; if found then perform public._link_skip(r.n, d); end if;      -- человека, который обновляет страницу, считаем непосчитанным один раз
+    perform public._link_over(r.n, 'ip'); return false; end if;
   if public._link_more('m:' || r.n, ts) > 5000 then perform public._link_over(r.n, 'many'); end if;
   ct := btrim(p_hit->>'city'); if ct = '' or char_length(ct) > 60 or ct ~ '[][[:cntrl:]<>"&\\/|{}=;:%$#@!?*+~^_0-9]' then ct := null; end if;      -- город — слова, а не что угодно
   insert into public.link_clicks (place, at, v, src, ref, dev, os, app, cc, reg, city) values (r.n, ts, me, coalesce(substring(p_hit->>'src' from '^[a-z]{1,16}$'), 'direct'), substring(lower(p_hit->>'ref') from '^[a-z0-9](?:[a-z0-9.-]{0,78}[a-z0-9])?$'),

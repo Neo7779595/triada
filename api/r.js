@@ -26,14 +26,14 @@ const crypto = require('crypto');
 const BASE = 'https://frotqycnpnrsgncdylbq.supabase.co', SITE = 'https://detroyd.com';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZyb3RxeWNucG5yc2duY2R5bGJxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0NDk1OTAsImV4cCI6MjA5NzAyNTU5MH0.CALL01cDTr7yv8d0a1TwqXKBwIkrPHE06CzfuIM_nkU';   // открытый ключ сайта, он же в index.html
 const T = { FRESH: 15e3, OLD: 60e3, FAST: 900, SPARE: 700, LAST: 2500, HIT: 3000, WARM: 5 * 60e3, EACH: 10 * 60e3, PAUSES: [250, 1000], DOWN: 8e3 };   // DOWN: база молчит — столько следующих людей ведём сразу, не дожидаясь её каждый раз; WARM, EACH — как часто освежать долгие копии
-const LATE = { MAX: 500, KEEP: 23 * 3600e3, SLOTS: 16, PACK: 60 }, late = { list: [], gap: null, busy: false, slot: 'r:late:' + crypto.randomInt(16) };      // MAX — сколько недосланных держим, PACK — сколько досылаем за раз
+const LATE = { MAX: 500, KEEP: 23 * 3600e3, SLOTS: 64, PACK: 60, PICK: 200 }, late = { list: [], gap: null, busy: false, mine: false, slot: 'r:late:' + crypto.randomInt(64) };      // MAX — сколько недосланных держим, PACK — сколько досылаем за раз, PICK — сколько забираем с чужой полки
 const memory = new Map(), flying = new Map(), run = { down: 0, warm: false, said: 0 };      // memory: код → { d: ответ, at: когда спросили базу, warm: когда положили в долгие копии }
 
 const head = (h, k) => String(h[k] || '');
 /* Роботы. BOT — узнаём в любой подписи, даже когда робот представился телефоном. TOOL — программы и библиотеки: в подписи настоящего мобильного браузера (PHONE) такое слово —
    это модель или код телефона: «ruby» — Redmi Note 12 Pro, «Phantom» — Tecno, «Cubot» — марка. Человека за робота не принимаем */
-const BOT = /(?<!cu)bots?\b|(?<!cu)bot[\/;_-]|crawl|google(other|-)|-google\b|yandex(metrika|images|direct)|yadirect|google-inspectiontool|facebookexternalhit|facebookcatalog|meta-external|vkshare|skypeuripreview|embedly|iframely|bingpreview|link ?preview|slack-imgproxy|lighthouse|headlesschrome|gtmetrix|pagespeed|pingdom|pingerbot|newrelic|site24x7|statuscake|uptime(robot|-kuma)|phantomjs|puppeteer|playwright/i;
-const TOOL = /inspect|zgrab|masscan|nuclei|archiver|expanse|-user\/|postman|insomnia|\bruby\b|faraday|guzzle|\bperl\b|\bphp\/|feedfetcher|spider|slurp|^whatsapp\/|preview|headless|phantom|^curl\/|libcurl|^wget|python|aiohttp|go-http|^java\/|okhttp|axios|node-fetch|undici|^got[ \/(]|libwww|httpclient|http-client|reqwest|restsharp|\bdart(\/|:io)|scrapy|^dalvik\/|uptime|zabbix|nagios|check_http|datadog|health-?check|validator|scanner|^viber$/i;
+const BOT = /(?<!cu)bots?\b|(?<!cu)bot[\/;_-]|crawl|spider|slurp|google(other|-)|-google\b|yandex(metrika|images|direct)|yadirect|google-inspectiontool|facebookexternalhit|facebookcatalog|meta-external|vkshare|skypeuripreview|embedly|iframely|bingpreview|link ?preview|slack-imgproxy|lighthouse|headlesschrome|gtmetrix|pagespeed|pingdom|pingerbot|newrelic|site24x7|statuscake|uptime(robot|-kuma)|phantomjs|puppeteer|playwright/i;
+const TOOL = /inspect|zgrab|masscan|nuclei|archiver|expanse|-user\/|postman|insomnia|\bruby\b|faraday|guzzle|\bperl\b|\bphp\/|feedfetcher|^whatsapp\/|preview|headless|phantom|^curl\/|libcurl|^wget|python|aiohttp|go-http|^java\/|okhttp|axios|node-fetch|undici|^got[ \/(]|libwww|httpclient|http-client|reqwest|restsharp|\bdart(\/|:io)|scrapy|^dalvik\/|uptime|zabbix|nagios|check_http|datadog|health-?check|validator|scanner|^viber$/i;
 const PHONE = /^Mozilla\/5\.0 \((Linux; (U; )?Android|iPhone|iPad|iPod)[^)]*\).*(AppleWebKit|Gecko)\/.*(Mobile|Safari|Firefox)/i, robot = ua => BOT.test(ua) || (!PHONE.test(ua) && TOOL.test(ua));
 const APPS = [['instagram', /instagram/i], ['facebook', /\bFB(AN|AV|_IAB)|FBIOS/], ['telegram', /telegram/i], ['tiktok', /tiktok|musical_ly|bytedancewebview|trill_/i], ['vk', /vkandroidapp|vkclient|\bVK\/\d/i], ['viber', /viber/i], ['snapchat', /snapchat/i], ['twitter', /twitter/i], ['linkedin', /linkedinapp/i], ['pinterest', /pinterest/i], ['yandex', /yasearchbrowser|yasearchapp|yaapp_/i], ['google', /\bGSA\//]];
 const SITES = [['instagram', /(^|\.)(instagram\.com|ig\.me)$/], ['facebook', /(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/], ['telegram', /(^|\.)(t\.me|telegram\.(org|me))$|^org\.telegram/], ['tiktok', /(^|\.)tiktok\.com$/], ['youtube', /(^|\.)(youtube\.com|youtu\.be)$|^com\.google\.android\.youtube/], ['whatsapp', /(^|\.)(whatsapp\.com|wa\.me)$|^com\.whatsapp/],
@@ -147,7 +147,7 @@ async function find(code, cache, later) {
 const HITS = BASE + '/functions/v1/links-hit', hits = (token, body, ms) => call(HITS, ms, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-oidc': token }, body: JSON.stringify(body) });
 const say = (t, code) => { const now = Date.now(); if (now - run.said > 60e3) { run.said = now; console.error('r: переходы не считаются — ' + t, code || ''); } };      // одна понятная строка в минуту, а не на каждый переход
 async function count(code, hit, token, at, cache) {
-  if (!token) { say('нет пропуска Vercel (x-vercel-oidc-token). Включить: Vercel → triada → Settings → Security → Secure Backend Access with OIDC Federation', code); return null; }
+  if (!token) { say('нет пропуска Vercel (x-vercel-oidc-token). Включить: Vercel → triada → Settings → Security → Secure Backend Access with OIDC Federation', code); await wait(code, hit, at, cache); return null; }
   for (let i = 0; ; i++) try { const r = await hits(token, { code, hit }, T.HIT); await flush(token, cache); return r; }
   catch (e) {
     const no = e && (e.status === 401 || e.status === 403); if (no) say('links-hit не принял пропуск Vercel, причина в её журнале', code);
@@ -156,26 +156,33 @@ async function count(code, hit, token, at, cache) {
 }
 /* ─── досылка ─── Без сложностей: список в памяти этой копии функции и его же снимок в Runtime Cache, на случай если копию остановят. Дважды дошедшее база запишет один раз:
    та же метка, то же место, тот же час */
+/* полка — своя: на чужую с недосланным не пишем, иначе затрём его. Провал лежит рядом с полкой */
+const gapKey = k => k.replace('r:late:', 'r:gap:'), peek = (cache, k) => limit(Promise.resolve().then(() => cache.get(k)), T.SPARE).catch(() => null);
+async function claim(cache) { if (late.mine || !cache || !cache.get) return; late.mine = true; for (let i = 0; i < 6; i++) { const l = await peek(cache, late.slot); if (!Array.isArray(l) || !l.length) return; late.slot = 'r:late:' + crypto.randomInt(LATE.SLOTS); } }
 const lost = (a, b, n) => { const g = late.gap; late.gap = g ? { a: Math.min(g.a, a), b: Math.max(g.b, b), n: g.n + n } : { a, b, n }; };
 const shelf = (cache, k, v) => cache && cache.set ? limit(Promise.resolve().then(() => cache.set(k, v, { ttl: 86400, tags: ['r'] })), T.HIT).catch(() => 0) : 0;
 async function wait(code, hit, at, cache) {
   const h = Object.assign({}, hit, { at, ip: 'h' + crypto.createHash('sha256').update((process.env.VERCEL_DEPLOYMENT_ID || '') + hit.ip).digest('hex').slice(0, 24) }); delete h.ua; late.list.push({ code, hit: h });
-  while (late.list.length > LATE.MAX) { const x = late.list.shift(); lost(x.hit.at, x.hit.at, 1); } await shelf(cache, late.slot, late.list);
+  await claim(cache); let g = 0; while (late.list.length > LATE.MAX) { const x = late.list.shift(); lost(x.hit.at, x.hit.at, 1); g = 1; } await Promise.all([shelf(cache, late.slot, late.list), g && shelf(cache, gapKey(late.slot), late.gap)]);
 }
 /* отдать недосланное; служба снова не ответила — остаток ждёт дальше */
-async function push(token, list) {
-  for (let n = 0; list.length && n < LATE.PACK; n++) {
+async function push(token, list, most = LATE.PACK) {
+  for (let n = 0; list.length && n < most; n++) {
     const x = list[0]; if (Date.now() - x.hit.at > LATE.KEEP) { list.shift(); lost(x.hit.at, x.hit.at, 1); continue; }
     try { await hits(token, x, T.HIT); } catch (e) { if (e && e.status === 400) lost(x.hit.at, x.hit.at, 1); else return false; } list.shift();
   } return true;
 }
 async function flush(token, cache) {
   if (late.busy || !token || (!late.list.length && !late.gap)) return; late.busy = true;
-  try { const had = late.list.length; if (await push(token, late.list) && late.gap) { const g = late.gap; await hits(token, { gap: g }, T.HIT); if (late.gap === g) late.gap = null; } if (had) await shelf(cache, late.slot, late.list); } catch (e) { /* провал запомнен, скажем в следующий раз */ } finally { late.busy = false; }
+  try { const had = late.list.length; if (await push(token, late.list) && late.gap) { const g = late.gap; await hits(token, { gap: g }, T.HIT); if (late.gap === g) late.gap = null; await shelf(cache, gapKey(late.slot), null); } if (had) await shelf(cache, late.slot, late.list); } catch (e) { /* провал запомнен, скажем в следующий раз */ } finally { late.busy = false; }
 }
 /* чужие снимки: копия функции остановилась и дослать не успела */
 async function gather(token, cache) {
-  for (let i = 0; i < LATE.SLOTS; i++) { const k = 'r:late:' + i; if (k === late.slot) continue; const l = await limit(Promise.resolve().then(() => cache.get(k)), T.SPARE).catch(() => null); if (!Array.isArray(l) || !l.length) continue; const ok = await push(token, l); await shelf(cache, k, l); if (!ok) return; }
+  const keys = Array.from({ length: LATE.SLOTS }, (_, i) => 'r:late:' + i).filter(k => k !== late.slot), all = await Promise.all(keys.map(async k => [k, await peek(cache, k), await peek(cache, gapKey(k))]));
+  for (const [k, l, g] of all) {
+    if (Array.isArray(l) && l.length) { const ok = await push(token, l, LATE.PICK); await shelf(cache, k, l); if (!ok) return; }
+    if (g && g.a) { try { await hits(token, { gap: g }, T.HIT); } catch (e) { return; } await shelf(cache, gapKey(k), null); }
+  }
   await flush(token, cache);
 }
 /* запасные копии всех ссылок разом, 32 записи. Не чаще раза в EACH; новая версия сайта — сразу. Звать может кто угодно: наружу ничего не отдаёт, лишний раз не работает */
@@ -209,7 +216,7 @@ module.exports = async (req, res) => {
 
   const f = await find(code, cache, later), d = due(f[0]); from = f[1];
   const to = d.s === 'ok' ? safe(d.u) : '';
-  const hit = to ? who(h, req.method) : null; if (hit && hit.ip) Object.assign(hit, mark(h, res));
+  const hit = to ? who(h, req.method) : null; if (hit && hit.ip) Object.assign(hit, mark(h, res), { fp: crypto.createHash('sha256').update((process.env.VERCEL_DEPLOYMENT_ID || '') + '|' + hit.ip + '|' + hit.ua).digest('hex').slice(0, 24) });
   if (d.s === 'ok' && !to) { console.error('r: негодный адрес', code); html('none', null); }
   else if (to && /^https?:/i.test(to)) { res.setHeader('Location', label(to, d.l)); send(302); }
   else if (to) html('', null, to);                                              // телефон, Telegram, почта: на такой адрес браузер заголовком не переведёт
