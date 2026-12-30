@@ -73230,12 +73230,14 @@ const tlSigns=e=>(e.mode!=='all'?tlIc('hide'):'')+(e.pass?tlIc('lock'):'');
 function tlSign(s,it,si,ii){ if(it.lock) return '<span class="tl-sg" title="Под паролем">'+tlIc('lock')+'</span>'; if(!TLA.on||!it.guard) return ''; const e=tlEff(s,it), t=_attr(tlWho(e)); return '<button type="button" class="tl-sg" title="'+t+'" aria-label="'+t+'" onclick="event.stopPropagation();tlAcc('+si+','+ii+')">'+tlSigns(e)+'</button>'; }
 function tlCatBtn(s,si){ if(!TLA.on) return ''; const e=tlEff(s), x=tlSigns(e), t=_attr(x?tlWho(e):'Доступ'); return '<button type="button" class="tl-sg tl-cb'+(x?' set':'')+'" title="'+t+'" aria-label="'+t+'" onclick="tlAcc('+si+')">'+(x||tlIc('open'))+'</button>'; }
 /* ——— категория: картинка, описание, правка и удаление. Правила — в базе (20261230160000_tools_categories): она же не даст открыть закрытое ——— */
-const tlCat=c=>(TLA.cats||[]).find(x=>x.cat===tlKey(c))||null;
+/* имя сличаем так, как его написала база: редкие буквы браузер и база приводят к строчным по-разному */
+const tlCat=c=>{ const L=TLA.cats||[]; return L.find(x=>(x.names||[]).includes(c))||L.find(x=>x.cat===tlKey(c))||null; };
+const tlCatAll=c=>{ const x=tlCat(c), n=x&&x.names||[]; return TOOLS_DATA.filter(s=>n.includes(s.cat)||tlKey(s.cat)===tlKey(c)); };
 const tlCatIc=(s,ic)=>{ const c=tlCat(s.cat); return c&&c.pic?'<img class="tl-cp" src="'+_attr(c.pic)+'" alt="" draggable="false">':'<div class="ic" style="background:'+s.color+'22;color:'+s.color+'">'+ic+'</div>'; };
 /* число материалов стоит в счётчике справа, под именем — описание. Пока базы под описания нет, подпись прежняя */
 const tlCatSub=(s,n)=>{ if(!TLA.cats) return '<div class="sub">'+n+' '+_plural(n,'материал','материала','материалов')+'</div>'; const c=tlCat(s.cat); return c&&c.note?'<div class="tl-cn" data-own>'+_ddH(c.note)+'</div>':''; };
 const tlCatEd=(s,si)=>{ const c=tlCat(s.cat); return c&&c.can&&agCanEdit('tools')?'<button type="button" class="tl-sg tl-ce" title="Изменить категорию" aria-label="Изменить категорию" onclick="tlcOpen('+si+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>':''; };
-const tlCatN=c=>TOOLS_DATA.reduce((n,x)=>n+(tlKey(x.cat)===tlKey(c)?x.items.length:0),0);
+const tlCatIds=c=>tlCatAll(c).flatMap(x=>x.items.map(i=>i._id));
 let TLC=null;
 function tlcOpen(si){ const s=TOOLS_DATA[si], c=s&&tlCat(s.cat); if(!c||!c.can) return; TLC={ cat:s.cat, color:s.color, busy:false };
   pd2Open('<div class="modal tlc" onkeydown="if(event.key===\'Enter\'&&event.target.id===\'tlc-nm\'){ event.preventDefault(); tlcSave(); }"><div class="modal-h"><h3>Категория</h3></div><div class="modal-b"><div class="tlc-l"><div class="tlc-p" id="tlc-art" tabindex="0" role="button" aria-label="Выбрать картинку" onclick="document.getElementById(\'tlc-file\').click()"></div><input type="hidden" id="tlc-pic"><input type="file" accept="image/*" id="tlc-file" hidden onchange="tlcFile(this.files&&this.files[0]);this.value=\'\'"><button type="button" class="btn-ghost" id="tlc-up" onclick="document.getElementById(\'tlc-file\').click()"></button><button type="button" class="tlc-rm" id="tlc-rm" onclick="tlcPic(\'\')">Убрать</button></div>'
@@ -73256,13 +73258,17 @@ async function tlcSave(){ const W=TLC, v=i=>document.getElementById(i).value.tri
   try{ const { error }=await SB.rpc('tools_cat_save',{ p_cat:W.cat, p_name:nm, p_note:v('tlc-nt').replace(/\s+/g,' '), p_pic:v('tlc-pic')||null }); if(error) throw error; }catch(e){ if(TLC===W&&b.isConnected){ b.disabled=false; tlcErr(tlcSay(e)); } return; }
   if(TOOL_CAT===W.cat) TOOL_CAT=nm; if(TLC===W&&b.isConnected) pd2Close(); await tlReload(); toast('Категория сохранена'); }
 /* удаление: материалы по умолчанию переезжают, а не пропадают */
-function tlcDel(){ const W=TLC; if(!W) return; W.n=tlCatN(W.cat); const L=[...new Set(TOOLS_DATA.map(x=>x.cat))].filter(c=>tlKey(c)!==tlKey(W.cat)), n=W.n, m=n+' '+_plural(n,'материал','материала','материалов'); W.how=!n?'none':L.length?'move':'drop'; W.lbl=m;
-  const o=(k,t,x,more)=>'<div class="tlc-o" data-k="'+k+'"><button type="button" role="radio" onclick="tlcHow(\''+k+'\')"><i></i><span><b>'+t+'</b><small>'+x+'</small></span></button>'+(more||'')+'</div>', shut=TLA.on&&tlRule(W.cat);
-  pd2Open('<div class="modal tlcd"><div class="modal-h"><h3>Удалить категорию <span data-own>«'+_ddH(W.cat)+'»</span>?</h3></div>'+(n?'<div class="modal-b" role="radiogroup" aria-label="Что сделать с материалами">'+(L.length?o('move','Перенести '+m,shut?'Они останутся, и доступ к ним прежний':'Они останутся, изменится только категория','<div data-own>'+selField('tlc-to',L,L[0])+'</div>'):'')+o('drop','Удалить вместе с материалами','Вернуть их будет нельзя')+'<small class="tlf-w" id="tlc-e" role="alert" hidden></small></div>':'<div class="modal-b"><p class="tlc-0">Материалов в ней нет</p><small class="tlf-w" id="tlc-e" role="alert" hidden></small></div>')+'<div class="modal-f"><button type="button" class="btn-ghost" onclick="pd2Close()">Отмена</button><button type="button" class="btn-add" id="tlc-ok" onclick="tlcDrop()"></button></div></div>'); tlcHow(W.how); }
+function tlcDel(){ const W=TLC; if(!W) return; W.ids=tlCatIds(W.cat); const own=tlCatAll(W.cat), L=TOOLS_DATA.filter(x=>!own.includes(x)).map(x=>x.cat), n=W.ids.length, m=n+' '+_plural(n,'материал','материала','материалов'); W.how=!n?'none':L.length?'move':'drop'; W.lbl=m;
+  const o=(k,t,x,more)=>'<div class="tlc-o" data-k="'+k+'"><button type="button" role="radio" onclick="tlcHow(\''+k+'\')"><i></i><span><b>'+t+'</b><small>'+x+'</small></span></button>'+(more||'')+'</div>';
+  pd2Open('<div class="modal tlcd"><div class="modal-h"><h3>Удалить категорию <span data-own>«'+_ddH(W.cat)+'»</span>?</h3></div>'+(n?'<div class="modal-b" role="radiogroup" aria-label="Что сделать с материалами">'+(L.length?o('move','Перенести '+m,tlcTo(W.cat,L[0]),'<div data-own>'+selField('tlc-to',L,L[0])+'</div>'):'')+o('drop','Удалить вместе с материалами','Вернуть их будет нельзя')+'<small class="tlf-w" id="tlc-e" role="alert" hidden></small></div>':'<div class="modal-b"><p class="tlc-0">Материалов в ней нет</p><small class="tlf-w" id="tlc-e" role="alert" hidden></small></div>')+'<div class="modal-f"><button type="button" class="btn-ghost" onclick="pd2Close()">Отмена</button><button type="button" class="btn-add" id="tlc-ok" onclick="tlcDrop()"></button></div></div>'); tlcHow(W.how); }
+/* что станет с доступом, если перенести: ограничения складываются, пароль остаётся прежний */
+function tlcTo(a,b){ const S=tlEff({ cat:a }), T=tlEff({ cat:b }), g=(tlCat(b)||{}).guard; if(!TLA.on) return g?'Доступ к новой категории ограничен, это коснётся и их':'Они останутся, изменится только категория';
+  return T.mode==='none'&&S.mode!=='none'?'Они скроются от сотрудников, как вся эта категория':T.mode!=='all'&&S.mode!=='none'?'Их увидят не все: доступ к этой категории ограничен':T.pass&&!S.pass?'Откроются только по паролю этой категории':S.mode!=='all'||S.pass?'Они останутся, и доступ к ним прежний':'Они останутся, изменится только категория'; }
 function tlcHow(k){ const W=TLC, b=document.getElementById('tlc-ok'); if(!W||!b) return; W.how=k; document.querySelectorAll('.tlc-o').forEach(e=>{ const on=e.dataset.k===k; e.classList.toggle('on',on); e.querySelector('[role=radio]').setAttribute('aria-checked',String(on)); }); b.textContent=k==='move'?'Перенести и удалить':k==='drop'?'Удалить всё':'Удалить'; b.classList.toggle('neg',k==='drop'); }
-document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('.tlc-o .seldd')&&TLC&&TLC.how!=='move') tlcHow('move'); },true);
+document.addEventListener('click',e=>{ if(!TLC||!document.querySelector('.modal.tlcd')) return; if(e.target.closest&&e.target.closest('.tlc-o .seldd')&&TLC.how!=='move') tlcHow('move');
+  setTimeout(()=>{ const i=document.getElementById('tlc-to'), t=document.querySelector('.tlc-o[data-k=move] small'), x=i&&TLC&&tlcTo(TLC.cat,i.value); if(t&&x&&t.textContent!==x) t.textContent=x; },0); },true);
 async function tlcDrop(){ const W=TLC, b=document.getElementById('tlc-ok'); if(!W||b.disabled) return; const to=W.how==='move'?document.getElementById('tlc-to').value:null; b.disabled=true;
-  try{ const { error }=await SB.rpc('tools_cat_del',{ p_cat:W.cat, p_to:to, p_count:W.n }); if(error) throw error; }catch(e){ if(/tools_cat_changed/.test(String(e&&e.message))) await tlReload(); if(TLC===W&&b.isConnected){ if(tlCatN(W.cat)!==W.n) tlcDel(); const c=document.getElementById('tlc-ok'); if(c) c.disabled=false; tlcErr(tlcSay(e)); } return; }
+  try{ const { error }=await SB.rpc('tools_cat_del',{ p_cat:W.cat, p_to:to, p_ids:W.ids }); if(error) throw error; }catch(e){ if(/tools_cat_changed/.test(String(e&&e.message))) await tlReload(); if(TLC===W&&b.isConnected){ if(/tools_cat_changed/.test(String(e&&e.message))) tlcDel(); const c=document.getElementById('tlc-ok'); if(c) c.disabled=false; tlcErr(tlcSay(e)); } return; }
   if(TOOL_CAT===W.cat) TOOL_CAT=''; if(TLC===W&&b.isConnected) pd2Close(); await tlReload(); toast(to?'Категория удалена, материалы перенесены':'Категория удалена'); }
 /* карточку переносят из категории с паролем: пароль уедет с ней, даже если у новой категории свой */
 const tlKeeps=(it,a,b)=>TLA.on&&it&&tlKey(a)!==tlKey(b)&&((tlRule('',it._id)||{}).pass||'cat')==='cat'&&(tlRule(a)||{}).pass==='own'?'Останется пароль категории «'+a+'»':'';
@@ -73313,7 +73319,7 @@ async function tlaSave(){ const W=TLW; if(!W||W.busy) return; const m=document.g
   if(some&&![...W.people].some(x=>live.has(x))) return tlaErr('Выберите людей'); if(W.op==='set'&&(pw.length<6||new Blob([pw]).size>72)) return tlaErr(pw.length<6?'Пароль: от 6 символов':'Пароль слишком длинный');
   const ok=document.getElementById('tla-ok'); W.busy=1; ok.disabled=true;
   try{ const {error}=await SB.rpc('tools_access_set',{ p_tool:W.id, p_category:W.id?null:W.cat, p_mode:m, p_people:some?[...W.people]:[], p_pass:W.op, p_password:W.op==='set'?pw:null }); if(error) throw error; }
-  catch(e){ W.busy=0; ok.disabled=false; const t=String(e&&e.message||''); return tlaErr(/frozen/.test(t)?'Кабинет заморожен':/people/.test(t)?'Выберите людей':'Не сохранилось. Попробуйте ещё раз'); }
+  catch(e){ W.busy=0; ok.disabled=false; const t=String(e&&e.message||''); if(/tools_cat_gone/.test(t)){ if(TLW===W) tlaClose(); toast(TL_GONE); return tlReload(); } return tlaErr(/frozen/.test(t)?'Кабинет заморожен':/people/.test(t)?'Выберите людей':'Не сохранилось. Попробуйте ещё раз'); }
   if(TLW===W) tlaClose(); toast('Доступ сохранён'); await tlReload(); const b=document.getElementById('tlf-acc'), p=W.id&&tlPos(W.id); if(b&&p) b.innerHTML=tlAccLbl(TOOLS_DATA[p[0]],TOOLS_DATA[p[0]].items[p[1]]); }
 
 /* правая кнопка, долгое нажатие и перетаскивание по карточке не отдают ни адреса, ни картинки */
@@ -73502,7 +73508,7 @@ addEventListener('resize',()=>{ if(YTM) ytmPut(YTM.x,YTM.y,YTM.w); });
 /* ряд категории: перерисовка его не сдвигает, после добавления он доезжает до новой карточки (она последняя) */
 const TLL={ to:'', drag:null, off:0, ax:'', at:0 };
 const tlTop=e=>e.classList.toggle('sc',e.scrollTop>2);
-function tlLines(){ const X={}, was=document.getElementById('tools-body'), top=was?was.scrollTop:0; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ X[e.dataset.c]=e.scrollLeft; }); return ()=>{ const to=TLL.to; let hit=false; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ if(to&&e.dataset.c===to){ hit=true; e.scrollLeft=X[to]||0; e.scrollTo({ left:e.scrollWidth, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' }); } else if(X[e.dataset.c]) e.scrollLeft=X[e.dataset.c]; gsEdge(e); }); if(hit) TLL.to=''; const b=document.getElementById('tools-body'); if(b&&top){ b.scrollTop=top; tlTop(b); } }; }
+function tlLines(){ const X=Object.create(null), was=document.getElementById('tools-body'), top=was?was.scrollTop:0; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ X[e.dataset.c]=e.scrollLeft; }); return ()=>{ const to=TLL.to; let hit=false; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ if(to&&e.dataset.c===to){ hit=true; e.scrollLeft=X[to]||0; e.scrollTo({ left:e.scrollWidth, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' }); } else if(X[e.dataset.c]) e.scrollLeft=X[e.dataset.c]; gsEdge(e); }); if(hit) TLL.to=''; const b=document.getElementById('tools-body'); if(b&&top){ b.scrollTop=top; tlTop(b); } }; }
 addEventListener('resize',()=>document.querySelectorAll('#tools-body .tl-line').forEach(gsEdge));
 /* верхняя строка стоит на месте; колесо над ней листает список под ней */
 document.addEventListener('wheel',e=>{ if(e.ctrlKey||!e.target.closest||!e.target.closest('#content-ag>.tools-bar')) return; const b=document.getElementById('tools-body'); if(b) b.scrollTop+=e.deltaMode?e.deltaY*32:e.deltaY; },{passive:true});
@@ -73549,7 +73555,7 @@ function ytsSave(){ const e=document.getElementById('yts-s'), s=YTS.sel; if(!e||
   const cats=TOOLS_DATA.map(x=>x.cat), x=TOOLS_DATA.find(x=>tlSh(x.cat)), sh=x?x.cat:'Shorts', cur=s.y.tall?sh:cats.find(c=>c===TOOL_CAT)||cats.find(c=>/youtube|ютуб|видео|video/i.test(c))||'YouTube', L=cats.includes(cur)?cats:[cur].concat(cats);
   e.innerHTML='<input id="yts-nm" maxlength="120" autocomplete="off" aria-label="Название" placeholder="Название" value="'+_ddH(s.t.slice(0,120))+'">'+selField('yts-cat',L,cur)+'<button type="button" class="btn-add" onclick="ytsKeep(this)">Сохранить</button>'; }
 async function ytsKeep(b){ const s=YTS.sel, i=document.getElementById('yts-nm'), nm=i.value.trim(), cat=document.getElementById('yts-cat').value; if(!s||b.disabled) return; if(!nm){ i.focus(); i.classList.add('bad'); return; } b.disabled=true; TLL.to=tlKey(cat);
-  if(window.LIVE){ if(!await window.tToolAdd(cat,nm,'YouTube',s.url,'')){ TLL.to=''; if(b.isConnected) b.disabled=false; return; } } else { tlSec(cat).items.push({ name:nm, url:s.url, ty:'YouTube', banner:'', created_at:new Date().toISOString() }); renderTools(); } if(YTS.sel===s) ytsSave(); }
+  if(window.LIVE){ const ok=await window.tToolAdd(cat,nm,'YouTube',s.url,''); if(!ok){ TLL.to=''; if(ok===0){ toast(TL_GONE); await tlReload(); if(YTS.sel===s&&i.isConnected){ ytsSave(); const n=document.getElementById('yts-nm'); if(n) n.value=nm; } } else if(b.isConnected) b.disabled=false; return; } } else { tlSec(cat).items.push({ name:nm, url:s.url, ty:'YouTube', banner:'', created_at:new Date().toISOString() }); renderTools(); } if(YTS.sel===s) ytsSave(); }
 /* Окно инструмента, одно на «добавить» и «править»: слева карточка, какой она станет, справа поля. Тип узнаём по ссылке. */
 const TLF={};
 const tlType=u=>{ const v=tlNorm(u); return /^docs\.google\.com\/spreadsheets|^sheets\.google/.test(v)?'Sheets':/^(docs|drive)\.google\.com/.test(v)?'Google Doc':/^miro\.com/.test(v)?'Miro':/^([\w-]+\.)?figma\.com/.test(v)?'Figma':/^([\w-]+\.)?notion\.(so|site|com)/.test(v)?'Notion':/^((m|music)\.)?(youtube(-nocookie)?\.com|youtu\.be)\//.test(v)?'YouTube':''; };
@@ -73565,7 +73571,7 @@ function toolForm(si,ii,got){ const s=TOOLS_DATA[si], it=s&&ii!=null?s.items[ii]
       <div class="tlf-r">
         <div class="fld"><label for="tl-url">Ссылка</label><input id="tl-url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="miro.com/board/…" oninput="tlfSync(1)"><small class="tlf-w" id="tlf-dup" hidden></small></div>
         <div class="fld"><label for="tl-name">Название</label><input id="tl-name" maxlength="120" autocomplete="off" placeholder="Miro · аналитика" value="${_ddH(it?it.name:'')}" oninput="tlfSync()"><small class="tlf-w" id="tlf-need" hidden>Напишите название</small></div>
-        <div class="fld2"><div class="fld" id="tlf-cat"><label>Категория</label>${cats.length?selField('tl-cat',cats.concat([['+new','Новая категория…']]),s?s.cat:cats[0]):tlfCatIn('')}<small class="tlf-w" id="tlf-mv" hidden></small></div>
+        <div class="fld2"><div class="fld" id="tlf-cat"><label>Категория</label>${cats.length?selField('tl-cat',cats.concat([['+new','Новая категория…']]),s?s.cat:cats[0]):tlfCatIn('')}<small class="tlf-w" id="tlf-mv" hidden></small><small class="tlf-w" id="tlf-cg" role="alert" hidden></small></div>
         <div class="fld"><label>Тип</label>${selField('tl-ty',T,ty)}</div></div>${it&&TLA.on?`<div class="fld"><label>Доступ</label><button type="button" class="dd-btn tla-b" id="tlf-acc" onclick="tlAcc(${si},${ii})">${tlAccLbl(s,it)}</button></div>`:''}</div>
     </div>
     <div class="modal-f">${it?`<button type="button" class="btn-ghost tlf-del" onclick="toolDelFromEdit(${si},${ii})">Удалить</button>`:''}<button type="button" class="btn-ghost" onclick="pd2Close()">Отмена</button><button type="button" class="btn-add" onclick="${it?`toolSaveEdit(${si},${ii})`:'toolSaveAdd()'}">${it?'Сохранить':'Добавить'}</button></div></div>`);
@@ -73584,12 +73590,21 @@ function tlfSync(url){ const $=i=>document.getElementById(i), c=$('tlf-card'); i
 function tlfCover(u){ const i=document.getElementById('tl-banner'), v=document.getElementById('tl-banner-pv'); if(!i||!v) return; i.value=u; v.innerHTML=u?'<img src="'+_attr(u)+'" alt="">':''; const a=document.getElementById('tlf-art'); a.classList.toggle('has',!!u); a.classList.remove('wait'); a.querySelector('em').textContent=u?'Заменить обложку':'Загрузить обложку'; document.getElementById('tlf-rm').hidden=!u; tlfSync(); }
 async function tlfFile(f){ if(!f) return; const a=document.getElementById('tlf-art'), was=(document.getElementById('tl-banner')||{}).value||''; a.classList.add('wait'); a.querySelector('em').textContent='Загружаем…'; try{ await window.tUploadLogo(f,'tl-banner',''); }catch(e){} const i=document.getElementById('tl-banner'); if(i&&a.isConnected) tlfCover(i.value||was); }
 /* общая часть «Сохранить»: название обязательно, пустая новая категория станет «Общее» */
-function tlfRead(){ const v=i=>String(_v(i)||'').trim(), r={ cat:v('tl-cat')||'Общее', ty:v('tl-ty'), name:v('tl-name'), url:v('tl-url'), banner:v('tl-banner') }; if(r.cat==='+new') r.cat='Общее'; const same=TOOLS_DATA.find(x=>tlKey(x.cat)===tlKey(r.cat)); if(same) r.cat=same.cat; if(!r.name){ document.getElementById('tlf-need').hidden=false; document.getElementById('tl-name').focus(); return null; } return r; }
+function tlfRead(){ const v=i=>String(_v(i)||'').trim(), g=document.getElementById('tlf-cg'); if(g&&!g.hidden&&!v('tl-cat')) return null;      // прежней категории нет: сами за человека не выбираем, вдруг она была закрытой
+  const r={ cat:v('tl-cat')||'Общее', ty:v('tl-ty'), name:v('tl-name'), url:v('tl-url'), banner:v('tl-banner') }; if(r.cat==='+new') r.cat='Общее'; const same=TOOLS_DATA.find(x=>tlKey(x.cat)===tlKey(r.cat)); if(same) r.cat=same.cat; if(!r.name){ document.getElementById('tlf-need').hidden=false; document.getElementById('tl-name').focus(); return null; } return r; }
 const tlSec=cat=>{ let s=TOOLS_DATA.find(x=>x.cat===cat); if(!s) TOOLS_DATA.push(s={ cat, color:KB_PAL[TOOLS_DATA.length%KB_PAL.length], items:[] }); return s; };
+const TL_GONE='Эту категорию недавно переименовали или удалили', tlIsGone=e=>/tools_cat_gone/.test(String(e&&e.message||''));
+/* категории больше нет: окно с набранным остаётся, список категорий в нём — свежий */
+async function tlfGone(){ const old=TLF.it, id=old&&old._id; await tlReload(); const f=document.querySelector('.modal.tlf'), c=document.querySelector('#tlf-cat .seldd')||document.getElementById('tl-cat'), b=f&&f.querySelector('.modal-f .btn-add'); if(!f||!c) return toast(TL_GONE);
+  if(id){ const p=tlPos(id); if(!p){ pd2Close(); return toast('Карточки уже нет'); } TLF.it=TOOLS_DATA[p[0]].items[p[1]]; b.setAttribute('onclick','toolSaveEdit('+p+')'); const d=f.querySelector('.tlf-del'), a=document.getElementById('tlf-acc'); if(d) d.setAttribute('onclick','toolDelFromEdit('+p+')'); if(a) a.setAttribute('onclick','tlAcc('+p+')'); TLF.cat=TOOLS_DATA[p[0]].cat; }
+  const L=TOOLS_DATA.map(x=>x.cat); c.outerHTML=L.length?selField('tl-cat',(id?[]:[['','Выберите категорию']]).concat(L,[['+new','Новая категория…']]),id?TLF.cat:''):tlfCatIn(''); TLF.catHand=true; const e=document.getElementById('tlf-cg'); e.textContent=TL_GONE+'. Выберите другую'; e.hidden=false; b.disabled=false; tlfSync(); }
+const tlfWait=on=>{ const b=document.querySelector('.modal.tlf .modal-f .btn-add'), e=document.getElementById('tlf-cg'); if(b) b.disabled=on; if(on&&e) e.hidden=true; };
 function toolAdd(si){ toolForm(si); }
+/* окно закрываем, когда база приняла: отказала — набранное цело */
+async function tlfSend(go){ const f=document.querySelector('.modal.tlf'); if(f.querySelector('.modal-f .btn-add').disabled) return; tlfWait(true); const ok=await go(()=>{ if(f.isConnected) pd2Close(); }); if(ok===0) return f.isConnected?tlfGone():toast(TL_GONE); if(!ok&&f.isConnected) tlfWait(false); }
 function toolSaveAdd(){
   const r=tlfRead(); if(!r) return; const {cat,ty,name,url,banner}=r;
-  TLL.to=tlKey(cat); if(window.LIVE){ window.tToolAdd(cat,name,ty,url,banner); pd2Close(); return; }
+  TLL.to=tlKey(cat); if(window.LIVE) return tlfSend(d=>window.tToolAdd(cat,name,ty,url,banner,d));
   tlSec(cat).items.push({name,url:url||'—',ty,banner,created_at:new Date().toISOString()});
   pd2Close(); renderTools(); toast(`«${name}» добавлен`);
 }
@@ -73600,7 +73615,7 @@ function toolSaveEdit(si,ii){
   const r=tlfRead(); if(!r) return; const {cat,ty,name,url,banner}=r;
   if(window.LIVE){
     if(!it._id){ toast('Не удалось найти запись'); return; }
-    window.tToolUpdate(it._id,{category:cat,name,ty,url,banner}); pd2Close(); return;
+    return tlfSend(d=>window.tToolUpdate(it._id,{category:cat,name,ty,url,banner},d));
   }
   /* mock-режим */
   it.name=name; it.ty=ty; it.url=url||'—'; it.banner=banner;
@@ -82023,7 +82038,7 @@ window.tLoadTools = async () => {
   else top = TLA.on ? TLA.rules.filter(r => !r.tool_id) : [];
   TLA.err = 0;
   const pal = ['#37E6C8','#8A8FFF','#F0785C','#43D88C','#E3B567','#6AA9FF'];
-  const groups = {}, order = [];
+  const groups = Object.create(null), order = [];                 // имя категории бывает любым, даже «constructor»
   (data||[]).forEach(r => { if (!groups[r.category]){ groups[r.category] = { cat:r.category, color:pal[order.length%pal.length], items:[] }; order.push(r.category); }
     groups[r.category].items.push(Object.assign({ name:r.name, url:r.guard?'':r.url||'—', ty:r.kind||'Ссылка', banner:r.banner||'', created_at:r.created_at||null, _id:r.id }, r.guard?{ guard:1, lock:r.lock||'', nolink:!!r.nolink }:{})); });
   /* закрытая категория без карточек владельцу видна: иначе её правило не снять */
@@ -88651,17 +88666,18 @@ window.tKbDel = async (id) => {
     toast('Материал удалён'); await window.tLoadKB(); renderKB(); return true;
   } catch(e){ toast('Ошибка: ' + (e.message||e)); return false; }
 };
-window.tToolAdd = async (cat, name, ty, url, banner) => {
-  try { const { error } = await SB.from('tools').insert({ agency_id: ME&&ME.agency_id, category:cat, name, kind:ty, url:url||null, banner:banner||null }); if(error) throw error;
+/* ok — позвать, когда база приняла. Ответ 0: такой категории уже нет */
+window.tToolAdd = async (cat, name, ty, url, banner, ok) => {
+  try { const { error } = await SB.from('tools').insert({ agency_id: ME&&ME.agency_id, category:cat, name, kind:ty, url:url||null, banner:banner||null }); if(error) throw error; if(ok) ok();
     toast('Инструмент добавлен'); await window.tLoadTools(); renderTools(); return true;
-  } catch(e){ toast('Ошибка: ' + (e.message||e)); return false; }
+  } catch(e){ if(tlIsGone(e)) return 0; toast('Ошибка: ' + (e.message||e)); return false; }
 };
-window.tToolUpdate = async (id, patch) => {
+window.tToolUpdate = async (id, patch, ok) => {
   try { if(!id) return;
     const p = {}; if(patch.category!=null) p.category = patch.category; if(patch.name!=null) p.name = patch.name; if(patch.ty!=null) p.kind = patch.ty; if('url' in patch) p.url = patch.url||null; if('banner' in patch) p.banner = patch.banner||null;
-    const { error } = await SB.from('tools').update(p).eq('id', id); if(error) throw error;
-    toast('Инструмент обновлён'); await window.tLoadTools(); renderTools();
-  } catch(e){ toast('Ошибка: ' + (e.message||e)); }
+    const { error } = await SB.from('tools').update(p).eq('id', id); if(error) throw error; if(ok) ok();
+    toast('Инструмент обновлён'); await window.tLoadTools(); renderTools(); return true;
+  } catch(e){ if(tlIsGone(e)) return 0; toast('Ошибка: ' + (e.message||e)); }
 };
 window.tToolDel = async (id) => {
   try { if(!id) return; const { error } = await SB.from('tools').delete().eq('id', id); if(error) throw error;

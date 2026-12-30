@@ -883,3 +883,41 @@ create table if not exists public.project_services (id uuid primary key default 
   service text, tariff text, mrr numeric default 0, cost numeric default 0, status text default 'active', start_date date, end_date date, sort int default 0, created_at timestamptz default now());
 alter table public.projects add column if not exists cost bigint default 0;
 alter table public.project_stages add column if not exists completed_at timestamptz;
+
+-- ═══ Для 20261230170000_db_advice: представления, правила и функции — как в боевой базе 2026-12-30 ═══
+-- auth.role() в бою берётся из токена; здесь, если его не задали, — роль, под которой идёт запрос
+create or replace function auth.role() returns text language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), current_user::text) $$;
+alter table public.google_accounts add column if not exists connected_by uuid, add column if not exists google_email text, add column if not exists google_sub text,
+  add column if not exists scopes text[], add column if not exists is_primary boolean default true, add column if not exists last_error text,
+  add column if not exists last_sync_at timestamptz, add column if not exists settings jsonb, add column if not exists created_at timestamptz default now(),
+  add column if not exists updated_at timestamptz default now();
+alter table public.google_accounts enable row level security;      -- правил нет, как и у miro_accounts: токены видит только сервер
+create table if not exists public.miro_accounts (id uuid primary key default gen_random_uuid(), agency_id uuid, connected_by uuid, miro_user_id text, miro_team_id text,
+  team_name text, scopes text[], access_token text, refresh_token text, expires_at timestamptz, status text, last_error text,
+  created_at timestamptz default now(), updated_at timestamptz default now(), team_type text);
+alter table public.miro_accounts enable row level security;
+create or replace view public.google_status as
+ SELECT a.id, a.agency_id, a.google_email, a.scopes, a.status, a.is_primary, a.last_error, a.last_sync_at, a.created_at, p.full_name AS connected_by_name
+   FROM google_accounts a LEFT JOIN profiles p ON p.id = a.connected_by WHERE a.agency_id = my_agency_id() OR is_super();
+create or replace view public.miro_status as
+ SELECT a.id, a.agency_id, a.miro_team_id, a.team_name, a.scopes, a.status, a.last_error, a.created_at, a.updated_at, p.full_name AS connected_by_name, a.team_type
+   FROM miro_accounts a LEFT JOIN profiles p ON p.id = a.connected_by WHERE a.agency_id = my_agency_id() OR is_super();
+revoke all on public.google_status, public.miro_status from anon, authenticated;
+grant select on public.google_status, public.miro_status to authenticated;
+drop policy if exists ps_read on public.platform_settings;
+create policy platform_settings_read on public.platform_settings for select using (auth.role() = 'authenticated');
+create table if not exists public.platform_snapshots (id uuid primary key default gen_random_uuid(), day date, data jsonb, created_at timestamptz default now());
+alter table public.platform_snapshots enable row level security;
+create policy platform_snapshots_read on public.platform_snapshots for select using (auth.role() = 'authenticated');
+create policy platform_snapshots_super_write on public.platform_snapshots for all using ((select is_super())) with check ((select is_super()));
+create policy tariffs_read on public.tariffs for select using (auth.role() = 'authenticated');
+create or replace function public.pev_len(v jsonb) returns integer language sql immutable as $$
+  select case when jsonb_typeof(v) = 'array' then jsonb_array_length(v) else 0 end
+$$;
+-- в бою девятнадцать гайдов; здесь хватает одной строки
+create or replace function public.academy_guides() returns table (category text, name text, url text, ord integer) language sql immutable as $$
+  select * from (values ('Академия · Старт', 'Старт — первые 30 дней', 'https://detroyd.com/guides/start.html', 1)) as t(category, name, url, ord) $$;
+-- прежний вход по логину: в бою функция есть, в миграциях её нет (20261230170000 её закрывает)
+create or replace function public.login_email(p_login text) returns text language sql security definer set search_path = public, pg_temp as $$ select null::text $$;
+grant execute on function public.login_email(text) to anon, authenticated;

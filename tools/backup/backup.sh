@@ -4,13 +4,13 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; OUT="${1:?укажите папку}"; : "${DB_URL:?нет DB_URL}"; mkdir -p "$OUT"
 # новая схема не должна остаться без копии молча: решите, нужна ли она, и допишите в один из списков
-NEW="$(psql "$DB_URL" -XAtq -v ON_ERROR_STOP=1 -c "select string_agg(nspname, ', ') from pg_namespace where nspname !~ '^pg_' and nspname not in ('public','auth','storage','supabase_migrations','information_schema','extensions','graphql','graphql_public','realtime','vault','cron','net','pgbouncer')")"
+NEW="$(psql "$DB_URL" -XAtq -v ON_ERROR_STOP=1 -c "select string_agg(nspname, ', ') from pg_namespace where nspname !~ '^pg_' and nspname not in ('public','private','auth','storage','supabase_migrations','information_schema','extensions','graphql','graphql_public','realtime','vault','cron','net','pgbouncer')")"
 [ -z "$NEW" ] || { echo "✗ в базе появились схемы, которых нет в копии: $NEW"; exit 1; }
 coproc SNAP { psql "$DB_URL" -XAtq -v ON_ERROR_STOP=1; }
 IN="${SNAP[1]}"; FROM="${SNAP[0]}"; PID="$SNAP_PID"   # запоминаем сразу: когда psql завершится, bash эти имена уберёт
 echo "begin isolation level repeatable read read only; select pg_export_snapshot();" >&"$IN"
 read -r -t 60 ID <&"$FROM" || { echo "✗ база не ответила"; exit 1; }
-pg_dump "$DB_URL" -Fc -Z 9 --snapshot="$ID" -n public -n auth -n storage -n supabase_migrations \
+pg_dump "$DB_URL" -Fc -Z 9 --snapshot="$ID" -n public -n private -n auth -n storage -n supabase_migrations \
   --exclude-table-data=auth.sessions --exclude-table-data=auth.refresh_tokens --exclude-table-data=auth.flow_state \
   --exclude-table-data=auth.one_time_tokens --exclude-table-data=auth.mfa_amr_claims --exclude-table-data=auth.mfa_challenges -f "$OUT/db.dump"
 { echo "begin isolation level repeatable read read only; set transaction snapshot '$ID';"; cat "$HERE/manifest.sql"; } | psql "$DB_URL" -Xq -v ON_ERROR_STOP=1 > "$OUT/manifest.tsv"
