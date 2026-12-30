@@ -224,7 +224,8 @@
   const session = { access_token: b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: ME_ID, role: 'authenticated', exp, aud: 'authenticated', session_id: uuid() }) + '.demo', refresh_token: 'demo', token_type: 'bearer', expires_in: 864000, expires_at: exp, user };
   function auth(p) { if (/^\/(token|verify)/.test(p)) return J(session); if (/^\/user/.test(p)) return J(user); return J({}); }
 
-  window.DEMO_RPC = RPC; window.DEMO_LIVE = (t, e) => live(t, e);   // «Мониторинг» отвечает из demo/links.js
+  /* «Мониторинг» отвечает из demo/links.js: файл приходит с первым вопросом про ссылки */
+  window.DEMO_RPC = RPC; window.DEMO_LIVE = (t, e) => live(t, e); let links; const linksLoad = () => links || (links = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'demo/links.js'; s.onload = ok; s.onerror = () => { links = null; s.remove(); no(new TypeError('Failed to fetch')); }; document.head.appendChild(s); }));
 
   /* ── файлы: загруженное живёт в памяти вкладки ── */
   const FILES = new Map(Object.entries(window.DEMO_FILES || {}));
@@ -243,7 +244,7 @@
     if (url.origin !== BASE) throw new TypeError(OFF);
     const r = new Request(req || url.href, init), m = r.method, p = url.pathname;
     let x;
-    if ((x = /^\/rest\/v1\/rpc\/(\w+)/.exec(p))) { const a = m === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(await r.text() || '{}'); if (!RPC[x[1]]) { console.warn('[демо] нет функции', x[1]); return J(null); }
+    if ((x = /^\/rest\/v1\/rpc\/(\w+)/.exec(p))) { const a = m === 'GET' ? Object.fromEntries(url.searchParams) : JSON.parse(await r.text() || '{}'); if (!RPC[x[1]] && /^link_/.test(x[1])) await linksLoad(); if (!RPC[x[1]]) { console.warn('[демо] нет функции', x[1]); return J(null); }
       let v; try { v = clone(RPC[x[1]](a)); } catch (e) { if (e.code !== 'P0001') throw e; return J({ code: e.code, message: e.message, details: null, hint: null }, 400); }      // отказ функции базы
       return /pgrst\.object/.test(r.headers.get('accept') || '') && Array.isArray(v) ? J(v[0] || null) : J(v); }
     if ((x = /^\/rest\/v1\/(\w+)/.exec(p))) { const txt = m === 'GET' || m === 'HEAD' || m === 'DELETE' ? '' : await r.text(); try { return rest(x[1], m, url.searchParams, r.headers, txt ? JSON.parse(txt) : null); } catch (e) { console.error('[демо]', m, x[1], e); return J({ message: String(e) }, 500); } }
