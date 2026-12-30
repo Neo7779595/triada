@@ -1,0 +1,27 @@
+-- Поиск YouTube: память запросов, дневной предел, права (миграция 20261230140000). Берёт _results, refused из test_presentations.sql.
+create or replace function public.t48(name text, ok boolean, got text default null) returns void language sql security definer as $$ insert into public._results(name, ok, got) values (name, coalesce(ok, false), got) $$;
+grant execute on function public.t48(text, boolean, text) to authenticated, anon;
+truncate public._results;
+insert into agencies (id, name) values ('a1480000-0000-0000-0000-0000000000d1', 'DeTroyd Smart');
+insert into profiles (id, agency_id, role, permissions, full_name) values ('00000000-0000-0000-0000-00000048d101', 'a1480000-0000-0000-0000-0000000000d1', 'agency_owner', '{}', 'Нур-Ислам'), ('00000000-0000-0000-0000-00000048d102', 'a1480000-0000-0000-0000-0000000000d1', 'member', '{}', 'Мираншах');
+create or replace function public.t48_take(u text, k text) returns text language sql as $$ select public.yt_take(('00000000-0000-0000-0000-00000048d10' || u)::uuid, k, 3, 7)->>'state' $$;
+select t48('новый запрос — можно спросить YouTube', t48_take('1', 'a') = 'go');
+insert into yt_cache (k, data) values ('a', '{"items":[1]}');
+select t48('тот же запрос — из памяти и у другого человека', t48_take('1', 'a') = 'hit' and t48_take('2', 'a') = 'hit' and (yt_take('00000000-0000-0000-0000-00000048d102', 'a', 3, 7)->'data') = '{"items":[1]}'::jsonb);
+select t48('память предел не тратит', (select n from yt_use where user_id = '00000000-0000-0000-0000-00000048d101') = 1 and not exists (select 1 from yt_use where user_id = '00000000-0000-0000-0000-00000048d102'));
+select t48('дальше до предела — можно', t48_take('1', 'b') = 'go' and t48_take('1', 'c') = 'go');
+select t48('сверх предела — нет, а из памяти по-прежнему да', t48_take('1', 'd') = 'limit' and t48_take('1', 'a') = 'hit');
+select t48('у другого человека свой счёт', t48_take('2', 'd') = 'go');
+select yt_back('00000000-0000-0000-0000-00000048d101');
+select t48('YouTube не ответил — поиск вернули', t48_take('1', 'd') = 'go' and t48_take('1', 'e') = 'limit');
+update yt_cache set at = now() - interval '8 days' where k = 'a';
+select t48('старше недели память не отдаёт', t48_take('2', 'a') = 'go');
+update yt_use set day = day - 1;
+select t48('новый день — счёт заново', t48_take('1', 'z') = 'go');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000048d101', false);
+select t48('вошедший ни таблиц, ни функций не касается', refused($q$select * from yt_cache$q$) and refused($q$select * from yt_use$q$) and refused($q$update yt_use set n = 0$q$) and refused($q$select yt_take('00000000-0000-0000-0000-00000048d101', 'x', 999, 7)$q$) and refused($q$select yt_back('00000000-0000-0000-0000-00000048d101')$q$));
+reset role; select set_config('request.jwt.claim.sub', '', false);
+delete from yt_cache; delete from profiles where agency_id = 'a1480000-0000-0000-0000-0000000000d1'; delete from agencies where id = 'a1480000-0000-0000-0000-0000000000d1';
+select t48('удалили человека — счёт ушёл с ним', not exists (select 1 from yt_use));
+select case when ok then '  ✓ ' else '  ✗ ' end || name || case when ok then '' else '  → ' || coalesce(got, '∅') end from _results order by n;
+select (select count(*) from _results where ok) || ' ok · ' || (select count(*) from _results where not ok) || ' fail';
