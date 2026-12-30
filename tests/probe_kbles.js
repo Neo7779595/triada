@@ -182,10 +182,10 @@ const setup = () => {
   ok('расчёт заморожен вместе с уроком', (ins.row.math || []).length === 3, (ins.row.math || []).length);
   ok('автор и источник сохранены рядом с цифрами',
     ins.row.facts.by === 'DTR Hunter' && ins.row.facts.project === 'APOLO COFFEE', ins.row.facts);
-  ok('статус выставлен по счёту, а не по умолчанию',
-    ins.row.status === 'confirmed' && /1 из 4/.test(ins.row.status_note), ins.row);
+  ok('закреплённый урок сразу действует, а счёт на день закрепления лежит рядом с цифрами',
+    ins.row.status === 'confirmed' && ins.row.facts.support.on === 1 && ins.row.facts.support.of === 4, ins.row);
 
-  console.log('[C] библиотека: что держится, что проверяется, что снято');
+  console.log('[C] библиотека: что действует, что снято');
   const lib = await page.evaluate(() => {
     kbOpenLessons();
     const c = document.getElementById('content-ag');
@@ -201,10 +201,9 @@ const setup = () => {
   ok('библиотека открылась вместо досье', lib.view === 'les' && lib.tiles === 0, lib);
   ok('вход в левой колонке подсветился', lib.entryOn === true, lib);
   ok('в библиотеке все четыре урока', lib.n === 4, lib.n);
-  ok('снятое лежит внизу, а держащееся сверху',
-    lib.st[0] === 'st-confirmed' && lib.st[lib.st.length - 1] === 'st-refuted', lib.st);
-  ok('в шапке — сколько держится, проверяется и снято',
-    /3 держится/.test(lib.head) && /0 проверяется/.test(lib.head) && /1 снято/.test(lib.head), lib.head);
+  ok('снятое лежит внизу, а действующее сверху',
+    lib.st[0] === 'st-on' && lib.st[lib.st.length - 1] === 'st-off', lib.st);
+  ok('в шапке — сколько действует и снято', /3 действуют · 1 снято/.test(lib.head), lib.head);
   ok('портфельное правило проверено по всем четырём проектам',
     lib.notes.some(x => /видно на 1 из 4 проверенных проектов/.test(x)), lib.notes);
   ok('правилу со сводкой засчитан только загруженный проект',
@@ -229,7 +228,7 @@ const setup = () => {
   ok('и в ней те самые числа, что были в день закрепления',
     /9 300 000/.test(frozen.txt) && /150/.test(frozen.txt) && /62 000/.test(frozen.txt), frozen.txt);
 
-  console.log('[D] система снимает урок сама, когда данные перестали его держать');
+  console.log('[D] проблему решили — урок остаётся, меняется только «видно сейчас»');
   const drop = await page.evaluate(() => {
     /* Себестоимость упала: маржа стала 60% и правило «маржа» больше не
        срабатывает ни на одном проекте портфеля. */
@@ -245,14 +244,14 @@ const setup = () => {
       note: svc.map(x => [...x.querySelectorAll('.m .tag')].map(t => t.textContent).join(' / ')),
       upd: window.__sb.upd.map(u => ({ id: u.id, s: u.patch.status, n: u.patch.status_note })),
       head: (c.querySelector('.kb-bhd .kb-b-meta') || {}).textContent || '',
-      back: !!c.querySelector('.kb-lsn.st-refuted .acts .kb-act') };
+      back: !!c.querySelector('.kb-lsn.st-off .acts .kb-act') };
   });
-  ok('оба урока про маржу сняты автоматически',
-    drop.st.length === 2 && drop.st.every(x => x === 'st-refuted'), drop.st);
-  ok('и написано, почему именно: ни на одном из четырёх',
-    drop.note.every(x => /ни на одном из 4 проверенных проектов/.test(x)), drop.note);
-  ok('смена статуса ушла в базу', drop.upd.length === 2 && drop.upd.every(u => u.s === 'refuted'), drop.upd);
-  ok('счётчик в шапке пересчитался', /1 держится/.test(drop.head) && /3 снято/.test(drop.head), drop.head);
+  ok('оба урока про маржу действуют, хотя проблемы больше нет',
+    drop.st.length === 2 && drop.st.every(x => x === 'st-on'), drop.st);
+  ok('рядом написано, что сейчас это не встречается ни в одном из четырёх',
+    drop.note.every(x => /сейчас не встречается: проверили 4 проекта/.test(x)), drop.note);
+  ok('проверка ничего не пишет в базу: ответ у каждого свой', drop.upd.length === 0, drop.upd);
+  ok('счётчик в шапке не изменился', /3 действуют · 1 снято/.test(drop.head), drop.head);
 
   const idle = await page.evaluate(() => {
     window.__sb.upd.length = 0; renderKB();
@@ -260,9 +259,8 @@ const setup = () => {
   });
   ok('повторный заход в библиотеку в базу ничего не пишет', idle.upd === 0, idle);
 
-  /* «Вернуть в проверку» — это не новый статус, а отказ от ручного: урок
-     снова отдают правилу, и вердикт выносит оно. Правило «ER выше цели»
-     на APOLO COFFEE держится, поэтому урок сразу поднимается обратно. */
+  /* «Вернуть» снимает ручную пометку: урок снова действует, а правило
+     «ER выше цели» показывает рядом, что это видно и сейчас. */
   const manual = await page.evaluate(() => {
     const c = document.getElementById('content-ag');
     const card = [...c.querySelectorAll('.kb-lsn')].find(x => /вторникам/.test(x.textContent));
@@ -276,10 +274,10 @@ const setup = () => {
       note: [...after.querySelectorAll('.m .tag')].map(t => t.textContent).join(' / '),
       manual: !!(stored.facts || {}).manual, status: stored.status };
   });
-  ok('ручная пометка снята — урок снова принадлежит правилу',
+  ok('ручная пометка снята',
     manual.manual === false && manual.upd.some(u => u.m === false), manual);
-  ok('и правило тут же выносит вердикт вместо нас',
-    manual.st === 'st-confirmed' && manual.status === 'confirmed' &&
+  ok('урок снова действует, и видно, где это встречается сейчас',
+    manual.st === 'st-on' && manual.status === 'confirmed' &&
     /видно на 1 из 1 проверенного проекта/.test(manual.note), manual);
   ok('за поле статуса не спорят два запроса',
     manual.upd.filter(u => u.s !== undefined).length === 1, manual.upd);
