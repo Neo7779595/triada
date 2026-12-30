@@ -4139,12 +4139,15 @@ body.ag-cl .sav-board{border-color:rgb(160 184 238 / .14);background:rgb(134 160
   .tool-card{animation:none}
   .tc-gd::after{display:none}
 }
-.tool-add{border:1px dashed var(--line-2);border-radius:16px;padding:16px;cursor:pointer;min-height:158px;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;
-  font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--txt-3);
-  transition:background .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease)}
-.tool-add:hover{background:var(--accent-dim);border-color:var(--accent-line);color:var(--accent)}
-.tool-add svg{width:20px;height:20px;flex:none}
+/* шапка категории: счётчик, доступ и «Добавить материал» — одной высоты и с одним скруглением */
+.tools-cat .kb-cat-h{gap:10px}.tools-cat .kb-cat-h .ic{margin-right:4px}
+.tools-cat .kb-cat-h :is(.ct,.tl-cb,.tool-add){display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:none;height:40px;min-width:40px;margin:0;padding:0;border:0;border-radius:12px;font:650 15px/1 var(--font);font-variant-numeric:tabular-nums}
+.tools-cat .kb-cat-h .ct{margin-left:auto;padding:0 8px}.tools-cat .kb-cat-h .tl-cb{padding:0 8px;color:var(--txt)}
+.tools-cat .kb-cat-h :is(.tl-cb,.tool-add){background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)));box-shadow:inset 0 0 0 1px var(--line-2)}
+.tools-cat .kb-cat-h .tool-add{gap:8px;padding:0 14px 0 11px;color:var(--txt);cursor:pointer;transition:background .16s var(--ease),box-shadow .16s var(--ease),color .16s var(--ease)}
+.tools-cat .kb-cat-h .tool-add:hover{background:var(--accent-dim);box-shadow:inset 0 0 0 1px var(--accent-line);color:var(--accent)}
+.tool-add svg{width:18px;height:18px;flex:none}
+@media(max-width:640px){.tools-cat .kb-cat-h .tool-add{padding:0}.tools-cat .kb-cat-h .tool-add span{display:none}}
 /* Категория держит свой цвет в трёх местах и ни в одном не кричит:
    плитка иконки, линия под шапкой и счётчик справа. */
 .tools-cat .kb-cat-h{border-bottom-color:color-mix(in srgb,var(--cc,var(--accent)) 22%,var(--line))}
@@ -4186,7 +4189,6 @@ body:not(.m-app) #content-ag>#tools-body.sc{-webkit-mask-image:linear-gradient(1
 .tool-grid.tl-line{display:flex;align-items:stretch;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;scroll-padding:0 48px;-webkit-overflow-scrolling:touch}
 .tl-line::-webkit-scrollbar{display:none}
 .tl-line>.tool-card{flex:0 0 clamp(268px,calc((100% - 74px) / 4.3),380px)}
-.tl-line>.tool-add{flex:0 0 190px;text-align:center}
 .tl-line.cl{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 44px);mask-image:linear-gradient(90deg,transparent 0,#000 44px)}
 .tl-line.cr{-webkit-mask-image:linear-gradient(270deg,transparent 0,#000 44px);mask-image:linear-gradient(270deg,transparent 0,#000 44px)}
 .tl-line.cl.cr{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 44px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 44px,#000 calc(100% - 44px),transparent)}
@@ -73155,14 +73157,10 @@ function toolsBody(P){
   return note+TOOLS_DATA.map((s,si)=>{
     if(tlOn()&&!s.items.some(it=>show.has(it))) return '';
     const nShow=s.items.filter(it=>show.has(it)).length, cards=s.items.map((it,ii)=>show.has(it)?card(s,si,it,ii):'').join('');
-    /* Длинное имя категории в плитке добавления расползалось на три строки
-       заглавными буквами и перетягивало внимание на себя. Для длинных имён
-       оставляем короткую подпись — категория и так написана в шапке блока. */
-    const addLbl=(String(s.cat||'').length>16)?'Добавить материал':('Добавить в «'+_ddH(s.cat)+'»');
-    const add=tlOn()||!agCanEdit('tools')?'':`<div class="tool-add" onclick="toolAdd(${si})" title="${_ddH('Добавить в «'+s.cat+'»')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>${addLbl}</div>`;
+    const add=tlOn()||!agCanEdit('tools')?'':`<button type="button" class="tool-add" onclick="toolAdd(${si})" title="${_ddH('Добавить в «'+s.cat+'»')}" aria-label="Добавить материал"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Добавить материал</span></button>`;
     return `<div class="kb-cat tools-cat" style="--cc:${s.color}">
-      <div class="kb-cat-h"><div class="ic" style="background:${s.color}22;color:${s.color}">${linkIcon}</div><div><div class="t">${_ddH(s.cat)}</div><div class="sub">${nShow} ${_plural(nShow,'материал','материала','материалов')}</div></div><div class="ct">${nShow}</div>${tlCatBtn(s,si)}</div>
-      <div class="tool-grid tl-line${tlSh(s.cat)?' tl-sh':''}" data-c="${_attr(tlKey(s.cat))}" onscroll="gsEdge(this)">${cards}${add}</div></div>`;
+      <div class="kb-cat-h"><div class="ic" style="background:${s.color}22;color:${s.color}">${linkIcon}</div><div><div class="t">${_ddH(s.cat)}</div><div class="sub">${nShow} ${_plural(nShow,'материал','материала','материалов')}</div></div><div class="ct">${nShow}</div>${tlCatBtn(s,si)}${add}</div>
+      <div class="tool-grid tl-line${tlSh(s.cat)?' tl-sh':''}" data-c="${_attr(tlKey(s.cat))}" onscroll="gsEdge(this)">${cards}</div></div>`;
   }).join('');
 }
 function renderTools(){
@@ -73454,14 +73452,18 @@ function ytmDrag(el){ let S=null, raf=0;
   el.querySelector('.ytm-h').addEventListener('keydown',e=>{ const a={ ArrowLeft:[-24,0], ArrowRight:[24,0], ArrowUp:[0,-24], ArrowDown:[0,24] }[e.key]; if(!a||e.target!==e.currentTarget) return; e.preventDefault(); e.stopPropagation(); e.shiftKey?ytmPut(YTM.x,YTM.y,YTM.w+(a[0]||-a[1])):ytmPut(YTM.x+a[0],YTM.y+a[1],YTM.w); ytmSave(); }); }
 addEventListener('resize',()=>{ if(YTM) ytmPut(YTM.x,YTM.y,YTM.w); });
 /* ряд категории: перерисовка его не сдвигает, после добавления он доезжает до новой карточки (она последняя) */
-const TLL={ to:'', page:null, drag:null, off:0 };
+const TLL={ to:'', drag:null, off:0, ax:'', at:0 };
 const tlTop=e=>e.classList.toggle('sc',e.scrollTop>2);
 function tlLines(){ const X={}, was=document.getElementById('tools-body'), top=was?was.scrollTop:0; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ X[e.dataset.c]=e.scrollLeft; }); return ()=>{ const to=TLL.to; let hit=false; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ if(to&&e.dataset.c===to){ hit=true; e.scrollLeft=X[to]||0; e.scrollTo({ left:e.scrollWidth, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' }); } else if(X[e.dataset.c]) e.scrollLeft=X[e.dataset.c]; gsEdge(e); }); if(hit) TLL.to=''; const b=document.getElementById('tools-body'); if(b&&top){ b.scrollTop=top; tlTop(b); } }; }
 addEventListener('resize',()=>document.querySelectorAll('#tools-body .tl-line').forEach(gsEdge));
 /* верхняя строка стоит на месте; колесо над ней листает список под ней */
 document.addEventListener('wheel',e=>{ if(e.ctrlKey||!e.target.closest||!e.target.closest('#content-ag>.tools-bar')) return; const b=document.getElementById('tools-body'); if(b) b.scrollTop+=e.deltaMode?e.deltaY*32:e.deltaY; },{passive:true});
 /* колесо над рядом листает ряд, на краю — страницу. Листали страницу и ряд сам приехал под курсор — она едет дальше, пока мышь не сдвинут */
-document.addEventListener('wheel',e=>{ const w=e.target.closest&&e.target.closest('#tools-body .tl-line'), max=w?w.scrollWidth-w.clientWidth:0, d=e.deltaMode?e.deltaY*32:e.deltaY; if(!w||e.ctrlKey||e.shiftKey||max<4||Math.abs(e.deltaX)>Math.abs(e.deltaY)||(TLL.page&&Math.hypot(e.clientX-TLL.page.x,e.clientY-TLL.page.y)<8)||(d<0?w.scrollLeft<2:w.scrollLeft>max-2)){ if(!TLL.page&&!e.ctrlKey&&!e.shiftKey&&Math.abs(e.deltaY)>=Math.abs(e.deltaX)) TLL.page={ x:e.clientX, y:e.clientY }; return; } e.preventDefault(); TLL.page=null; w.scrollLeft+=d; },{passive:false});
+/* Над рядом листают страницу, а не ряд: свайп вверх или вниз всегда чуть косой, и ряд уезжал вбок. Направление решает начало жеста,
+   второе до его конца не слушаем. Вбок ряд идёт от свайпа вбок, Shift с колесом и перетаскивания мышью */
+document.addEventListener('wheel',e=>{ const w=e.target.closest&&e.target.closest('#tools-body .tl-line'); if(!w||e.ctrlKey||e.shiftKey) return; const k=e.deltaMode?32:1, X=Math.abs(e.deltaX), Y=Math.abs(e.deltaY);
+  if(!TLL.ax||e.timeStamp-TLL.at>220) TLL.ax=X>Y*1.4?'x':'y'; TLL.at=e.timeStamp; if(!e.cancelable) return;
+  if(TLL.ax==='y'&&X){ e.preventDefault(); document.getElementById('tools-body').scrollTop+=e.deltaY*k; } else if(TLL.ax==='x'&&Y){ e.preventDefault(); w.scrollLeft+=e.deltaX*k; } },{passive:false});
 /* мышью ряд можно тянуть; после протяжки карточка под курсором не открывается */
 document.addEventListener('pointerdown',e=>{ TLL.off=0; const w=e.pointerType==='mouse'&&e.button===0&&e.target.closest&&!e.target.closest('button')&&e.target.closest('#tools-body .tl-line'); TLL.drag=w&&w.scrollWidth-w.clientWidth>4?{ w, x:e.clientX, l:w.scrollLeft, on:false }:null; });
 document.addEventListener('pointermove',e=>{ const g=TLL.drag; if(!g) return; if(!(e.buttons&1)){ TLL.drag=null; g.w.classList.remove('drag'); return; } const d=e.clientX-g.x; if(!g.on&&Math.abs(d)<7) return; if(!g.on){ g.on=true; g.w.classList.add('drag'); } g.w.scrollLeft=g.l-d; });
