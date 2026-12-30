@@ -71,4 +71,8 @@ alter function public._planner_uuid(text) reset search_path;
 alter function public._planner_stop_at(timestamptz, integer, timestamptz) reset search_path;
 alter function public._tools_cat(text) reset search_path;
 
+do $$ begin
+  if to_regprocedure('public.login_email(text)') is not null then grant execute on function public.login_email(text) to anon, authenticated; end if;
+end $$;
+
 commit;

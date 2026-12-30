@@ -78,6 +78,9 @@ select t50('и считают они то же', pev_len('[1,2,3]') = 3 and pev_
   and _planner_uuid('нет') is null and _planner_uuid('a1500000-0000-0000-0000-0000000000d1') is not null and _planner_stop_at('2026-12-30 10:00+05', 60, '2026-12-30 12:00+05') = '2026-12-30 10:01+05'
   and _tools_cat('  Шаблоны' || chr(160) || ' и  ПЛАНЫ ') = 'шаблоны и планы' and (select count(*) from academy_guides()) >= 1);
 
+select t50('почту по одному логину больше не узнать — ни без входа, ни сотруднику', not has_function_privilege('anon', 'public.login_email(text)', 'execute') and not has_function_privilege('authenticated', 'public.login_email(text)', 'execute')
+  and has_function_privilege('anon', 'public.login_resolve(text, text)', 'execute'));
+
 -- прибираем за собой
 delete from miro_boards where agency_id::text like 'a150%'; delete from google_links where agency_id::text like 'a150%'; delete from google_accounts where id::text like '9150%'; delete from miro_accounts where id::text like '9250%';
 delete from tariffs where key like 't50_%'; delete from platform_snapshots where data ? 't50';

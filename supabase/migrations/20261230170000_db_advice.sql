@@ -9,6 +9,8 @@
 -- 2. Правила чтения platform_settings, platform_snapshots и tariffs считали auth.role() на каждой строке —
 --    теперь один раз на запрос. Кому что видно — прежнее.
 -- 3. Функциям закреплён search_path. Тела те же, ни в индексах, ни в ограничениях, ни в правилах они не стоят.
+-- 4. login_email(логин) отдавала почту человека любому, даже без входа. Это прежний вход: с 20261230040000 кабинет
+--    спрашивает login_resolve, и та называет почту только вместе с верным паролем. Старую закрываем, не удаляя.
 
 begin;
 
@@ -94,6 +96,11 @@ alter function public.fin_plan_kind_ok(text, uuid, text) set search_path = pg_ca
 alter function public._planner_uuid(text) set search_path = pg_catalog, public, pg_temp;
 alter function public._planner_stop_at(timestamptz, integer, timestamptz) set search_path = pg_catalog, public, pg_temp;
 alter function public._tools_cat(text) set search_path = pg_catalog, public, pg_temp;
+
+-- ─── 4. Прежний вход по логину ──────────────────────────────────────────
+do $$ begin
+  if to_regprocedure('public.login_email(text)') is not null then revoke all on function public.login_email(text) from public, anon, authenticated; end if;
+end $$;
 
 commit;
 

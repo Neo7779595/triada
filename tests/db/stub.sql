@@ -918,3 +918,6 @@ $$;
 -- в бою девятнадцать гайдов; здесь хватает одной строки
 create or replace function public.academy_guides() returns table (category text, name text, url text, ord integer) language sql immutable as $$
   select * from (values ('Академия · Старт', 'Старт — первые 30 дней', 'https://detroyd.com/guides/start.html', 1)) as t(category, name, url, ord) $$;
+-- прежний вход по логину: в бою функция есть, в миграциях её нет (20261230170000 её закрывает)
+create or replace function public.login_email(p_login text) returns text language sql security definer set search_path = public, pg_temp as $$ select null::text $$;
+grant execute on function public.login_email(text) to anon, authenticated;
