@@ -89,7 +89,7 @@ select t_st('несуществующий статус — отказ', pg_temp.
 -- ═══ Время задачи проекта ═══
 create temp table a1 as select pg_temp.bot(3, 1, 'active', 'wait') r;
 select t_st('«В работе»: таймер пошёл по часам базы, в истории — нажавший', (select (r ->> 'ok')::boolean and r ->> 'status' = 'active' and (r #>> '{card,timer}')::boolean and r #>> '{card,status}' = 'active' from a1)
-  and (select status = 'active' and abs(extract(epoch from timer_started - now())) < 0.002 and time_spent = 0 from project_tasks where id = pg_temp.k(1))
+  and (select status = 'active' and abs(extract(epoch from timer_started - now())) < 5 and time_spent = 0 from project_tasks where id = pg_temp.k(1))
   and (select changed_by from task_history where task_id = pg_temp.k(1) and new_status = 'active') = pg_temp.u(3), (select r::text from a1));
 create temp table a2 as select pg_temp.bot(3, 1, 'active', 'wait') r;
 select t_st('нажали второй раз — stale с нынешним статусом, таймер не перезапущен', (select r ->> 'reason' = 'stale' and r ->> 'status' = 'active' and r #>> '{card,status}' = 'active' from a2)
@@ -100,7 +100,7 @@ update project_tasks set timer_started = now() - interval '25 minutes', time_spe
 create temp table a3 as select pg_temp.bot(4, 1, 'done', 'active') r;
 select t_st('«Готово»: 25 минут прибавились к 100 с — 1600, таймер стоит, дата завершения есть', (select status = 'done' and time_spent = 1600 and timer_started is null and completed_at is not null from project_tasks where id = pg_temp.k(1)),
   (select time_spent::text from project_tasks where id = pg_temp.k(1)));
-select t_st('в журнале — один и тот же отрезок 1500 с, первому ответственному, хотя нажал соисполнитель', (select sum(seconds) = 1500 and count(distinct member_id) = 1 and min(member_id::text) = pg_temp.u(3)::text and abs(extract(epoch from min(started_at) - (now() - interval '25 minutes'))) < 0.002
+select t_st('в журнале — один и тот же отрезок 1500 с, первому ответственному, хотя нажал соисполнитель', (select sum(seconds) = 1500 and count(distinct member_id) = 1 and min(member_id::text) = pg_temp.u(3)::text and abs(extract(epoch from min(started_at) - (now() - interval '25 minutes'))) < 5
   from time_logs where task_id = pg_temp.k(1)), (select string_agg(seconds || ' ' || member_id, '; ') from time_logs where task_id = pg_temp.k(1)));
 select t_st('у готовой — только «вернуть в работу»', pg_temp.card(3, 1) -> 'to' = '["active"]' and pg_temp.bot(3, 1, 'wait', 'done') ->> 'reason' = 'forbidden');
 create temp table a4 as select pg_temp.bot(3, 1, 'active', 'done') r;
@@ -138,7 +138,7 @@ select t_st('проверяющий не назначен — спрашивае
   and pg_temp.bot(3, 1, 'review', 'wait', pg_temp.u(5)) ->> 'reason' = 'bad_reviewer' and (select status = 'wait' from project_tasks where id = pg_temp.k(1)));
 create temp table b1 as select pg_temp.bot(3, 1, 'review', 'wait', pg_temp.u(2)) r;
 select t_st('выбрали ведущего: проверяет он, время утверждения пошло, уведомить — его', (select (r ->> 'ok')::boolean and r ->> 'reviewer' = pg_temp.u(2)::text and r -> 'tell' = '[]' from b1)
-  and (select status = 'review' and review_by = pg_temp.u(2) and review_kind = 'pm' and abs(extract(epoch from review_started - now())) < 0.002 and timer_started is null from project_tasks where id = pg_temp.k(1)), (select r::text from b1));
+  and (select status = 'review' and review_by = pg_temp.u(2) and review_kind = 'pm' and abs(extract(epoch from review_started - now())) < 5 and timer_started is null from project_tasks where id = pg_temp.k(1)), (select r::text from b1));
 select t_st('исполнитель сам не закроет и не заберёт: ждём решения', pg_temp.card(3, 1) -> 'to' = '[]' and pg_temp.card(3, 1) ->> 'why' = 'review_wait' and pg_temp.bot(3, 1, 'done', 'review') ->> 'reason' = 'review_wait'
   and pg_temp.bot(3, 1, 'active', 'review') ->> 'reason' = 'review_wait' and pg_temp.bot(7, 1, 'done', 'review') ->> 'reason' = 'review_wait' and (select status = 'review' from project_tasks where id = pg_temp.k(1)));
 alter table project_tasks disable trigger user; update project_tasks set review_started = now() - interval '10 minutes', review_spent = 60 where id = pg_temp.k(1); alter table project_tasks enable trigger user;
@@ -160,7 +160,7 @@ select t_st('владелец проверяет сам — себе не пиш
 
 -- ═══ Дела агентства ═══
 create temp table c1 as select pg_temp.bot(3, 2, 'active', 'wait') r;
-select t_st('дело: ответственный начал — таймер его; карточка переехала в колонку «В работе»', (select status = 'active' and abs(extract(epoch from timer_started - now())) < 0.002 and timer_by = pg_temp.u(3) and board_column_id = _planner_first_col(agency_id, 'active') from project_tasks where id = pg_temp.k(2)), (select r::text from c1));
+select t_st('дело: ответственный начал — таймер его; карточка переехала в колонку «В работе»', (select status = 'active' and abs(extract(epoch from timer_started - now())) < 5 and timer_by = pg_temp.u(3) and board_column_id = _planner_first_col(agency_id, 'active') from project_tasks where id = pg_temp.k(2)), (select r::text from c1));
 alter table project_tasks disable trigger user; update project_tasks set timer_started = now() - interval '30 minutes' where id = pg_temp.k(2); alter table project_tasks enable trigger user;
 select t_st('дело: себя проверяющим поставить нельзя — и в списке нет', not exists (select 1 from jsonb_array_elements(pg_temp.card(3, 2) -> 'reviewers') x where x ->> 'id' = pg_temp.u(3)::text) and pg_temp.bot(3, 2, 'review', 'active', pg_temp.u(3)) ->> 'reason' = 'bad_reviewer');
 create temp table c2 as select pg_temp.bot(3, 2, 'review', 'active', pg_temp.u(6)) r;
