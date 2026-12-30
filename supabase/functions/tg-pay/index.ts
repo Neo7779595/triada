@@ -17,7 +17,7 @@ const BOT     = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const AI_KEY  = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
-import { LOST, lostState, lostText, lostRows } from "./lost.mjs";   // «Забыли пароль?» с экрана входа
+import { LOST, shortLogin, lostState, lostText, lostRows } from "./lost.mjs";   // «Забыли пароль?» с экрана входа
 import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
 // Один заказ проводится один раз: решает база (см. pay-once.mjs).
 import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, takeBankEvent, agencyIdFrom } from "./pay-once.mjs";
@@ -151,7 +151,7 @@ function genPass(len = 10): string {
 }
 // Блок «данные для входа». Значения в <code> в Telegram тапаются и копируются одним касанием.
 function credsBlock(host: string, login: string, pass: string): string {
-  return `Кабинет — <code>${host}</code>\nЛогин — <code>${login}</code>\nПароль — <code>${pass}</code>`;
+  return `Кабинет — <code>${host}</code>\nЛогин — <code>${shortLogin(login)}</code>\nПароль — <code>${pass}</code>`;
 }
 // ⚠ Срок подписки НЕ считается здесь. Единственный источник правды —
 //   RPC public.billing_apply_payment (см. renewProvision): продление того же
@@ -889,7 +889,7 @@ async function showAccess(chat: number, lost = false) {
   const rows: { text: string; callback_data: string }[][] = [];
   for (const a of ags) {
     const login = a.access_login || `${a.slug}@${a.slug}.triada.app`;
-    msg += HR + `<b>${a.name}</b>\nКабинет — <code>${host}</code>\nЛогин — <code>${login}</code>\n` +
+    msg += HR + `<b>${a.name}</b>\nКабинет — <code>${host}</code>\nЛогин — <code>${shortLogin(login)}</code>\n` +
       (a.access_pass ? `Пароль — <code>${a.access_pass}</code>` : `Пароль — <i>не сохранён</i>, нажмите «Новый пароль» ниже`);
     if (!a.access_pass || lost) rows.push([{ text: `Новый пароль · ${a.name}`.slice(0, 60), callback_data: `${a.access_pass ? "rpa" : "rp"}:${a.slug}` }]);   // пароль есть — сначала переспросим
   }
