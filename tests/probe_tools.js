@@ -146,11 +146,13 @@ const setup = () => {
   console.log('\n[F] сетка подстраивается под ширину');
   const grid = await page.evaluate(async () => {
     const g = document.querySelector('.tool-grid');
-    const wide = getComputedStyle(g).gridTemplateColumns.split(' ').length;
+    /* категория — один ряд с прокруткой: считаем карточки, которые видны целиком */
+    const seen = () => { const b = g.getBoundingClientRect(); return [...g.children].filter(e => { const r = e.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; }).length; };
+    const wide = seen();
     const host = document.getElementById('content-ag');
     host.style.maxWidth = '640px';
     await new Promise(r => setTimeout(r, 60));
-    const narrow = getComputedStyle(g).gridTemplateColumns.split(' ').length;
+    const narrow = seen();
     host.style.maxWidth = '';
     return { wide, narrow };
   });
