@@ -15,14 +15,14 @@ import { heardHint, listen, sure } from "./ears.mjs";
 import { COLS as DM_COLS, answerTo, parseDm, pressed as pressedDm, reply as replyDm } from "../_shared/dm.mjs";
 import { heard, parseDr, pressedDr, short, whoOf } from "./create.mjs";
 import { labeled, linksOf, wantsCreate } from "./say.mjs";
-import { matchTasks, parseTs, pressedTs, statusHeard, stems, wantsStatus } from "./status.mjs";
+import { cardScreen, gone, matchTasks, parseTs, pressedTs, statusHeard, stems, wantsStatus } from "./status.mjs";
 import { allRows, byIds } from "../_shared/many.mjs";
 import { askedAbout, loadContent, loadReport, loadReports, visibleProjects } from "./content.mjs";
 import { answerAsked, fit, mayOpen, menuFor, menuSig, parseMn, pressed, questions, showScreen, tasksScreen } from "./menu.mjs";
 import { ownerLoad, ownerMoney } from "../tg-cron/owner.mjs";
 import { DOT, card, section, spaced } from "../_shared/fmt.mjs";
 import { appBtn } from "../_shared/open.mjs";
-import { handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
+import { dropWait, handleReviewCallback, handleReviewReply, reviewWaiting, isNotComment, parseRv, rvAckText, type RvDeps } from "./review.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<any>): void } | undefined;
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
@@ -816,6 +816,7 @@ const RV: RvDeps = {
   },
   profileIdByTg: async (tgUserId) => { const { data } = await sb.from("profiles").select("id").eq("tg_user_id", tgUserId).is("archived_at", null).maybeSingle(); return data?.id || null; },
   now: () => Date.now(),
+  redraw: async (chatId, msgId, task, tgUser) => { const { data, error } = await sb.rpc("task_card_tg", { p_task: task, p_tg_user: tgUser }); if (error) throw new Error(error.message); const r = data?.ok ? cardScreen(data, tkToday()) : gone(); await RV.tg("editMessageText", { chat_id: chatId, message_id: msgId, text: r.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: r.kb }); },
   platformUrl: "https://detroyd.com",
 };
 
@@ -920,7 +921,7 @@ function statusDeps(prof: any, fromId: number|string, chatId: number|string, cq:
   let said = false; const tg = String(fromId), ag = prof?.agency_id;
   const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(fn + " " + error.message); return data; };
   const D: any = {
-    today: tkToday(), prefix, money: (t: string) => isFinanceQ(t, null, []),
+    today: tkToday(), prefix, settle: (task: string) => dropWait(RV, chatId, task),
     card: (id: string) => rpc("task_card_tg", { p_task: id, p_tg_user: tg }),
     set: (id: string, to: string, from: string, reviewer: string | null) => rpc("task_status_tg", { p_task: id, p_tg_user: tg, p_status: to, p_from: from, p_review_by: reviewer }),
     toast: async (text: string, alert = false) => { if (!cq || said) return; said = true; await tgCall("answerCallbackQuery", { callback_query_id: cq.id, ...(text ? { text: text.slice(0, 190), show_alert: alert } : {}) }); },

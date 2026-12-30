@@ -31,7 +31,7 @@ const toList = (z) => ({ text: "К списку", callback_data: "mn:tasks:" + (
 const openTo = (c) => appBtn({ text: "Открыть в кабинете", to: c.project_id ? { p: c.project_id, task: c.id } : { op: c.id } });
 
 /* ——— карточка. c — ответ task_card_tg ——— */
-const due = (c, today) => { if (!c.due_date) return "без срока"; const d = String(c.due_date).slice(0, 10), tm = /^\d{1,2}:\d{2}/.test(c.due_time || "") ? ", " + String(c.due_time).slice(0, 5) : ""; return B(Number(d.slice(8)) + " " + MM[Number(d.slice(5, 7)) - 1] + (d.slice(0, 4) !== today.slice(0, 4) ? " " + d.slice(0, 4) : "") + tm) + (c.status !== "done" && d < today ? ", просрочено" : d === today ? ", сегодня" : ""); };
+const due = (c, today) => { if (!c.due_date) return "без срока"; const d = String(c.due_date).slice(0, 10), tm = /^\d{1,2}:\d{2}/.test(c.due_time || "") ? ", " + esc(String(c.due_time).slice(0, 5)) : ""; return B(Number(d.slice(8)) + " " + MM[Number(d.slice(5, 7)) - 1] + (d.slice(0, 4) !== today.slice(0, 4) ? " " + d.slice(0, 4) : "") + tm) + (c.status !== "done" && d < today ? ", просрочено" : d === today ? ", сегодня" : ""); };
 const MISS = (x) => ({ subs: "закройте подзадачи (" + x.done + " из " + x.n + ")", due: "укажите срок", scope: "выберите направление" });
 const stopText = (x) => "«" + ST[x.to] + "» пока нельзя: " + (x.why === "wip" ? "в этой колонке проекта лимит " + x.n + ", сначала закройте или передвиньте что-то из неё" : (x.miss || []).map((k) => MISS(x)[k]).filter(Boolean).join(", ")) + ".";
 export function whyText(c) {
@@ -46,7 +46,7 @@ export function cardScreen(c, today, o = {}) {
   const hint = o.want && o.want === c.status ? "Задача уже в этом статусе." : o.want && to.includes(o.want) ? "Нажмите «" + (inRv && o.want === "active" ? "На доработку" : c.status === "done" ? "Вернуть в работу" : ST[o.want]) + "», и статус сменится." : c.status === "done" && to.length ? "Нажали случайно? Верните задачу в работу." : to.length && !o.note ? "Выберите новый статус." : "";
   const btn = (s) => inRv && s === "active" ? { text: "На доработку", callback_data: "rv:r:" + c.id }                    // решение «вернуть» спрашивает, что поправить (review.ts)
     : s === "review" && c.ask_reviewer ? { text: ST.review, callback_data: "ts:r:" + c.id + ":" + C1[c.status] + "0" + tail(z) } : { text: c.status === "done" ? "Вернуть в работу" : ST[s], callback_data: "ts:s:" + c.id + ":" + C1[c.status] + C1[s] + tail(z) };
-  return { text: card(o.top, o.note, head("◆", esc(cut(c.title, 200))) + "\n" + quote(rows, false), whyText(c), (c.stop || []).map(stopText).join("\n"), hint), kb: { inline_keyboard: [...pack(next.map(btn), 2), [openTo(c)], [toList(z)]] } };
+  return { text: card(o.top, o.note, head("◆", esc(cut(c.title, 200))) + "\n" + quote(rows, false), esc(whyText(c)), (c.stop || []).map(stopText).join("\n"), hint), kb: { inline_keyboard: [...pack(next.map(btn), 2), [openTo(c)], [toList(z)]] } };
 }
 const RV_PAGE = 8;
 export function reviewerScreen(c, page = 0, z = "") {
@@ -55,7 +55,7 @@ export function reviewerScreen(c, page = 0, z = "") {
     kb: { inline_keyboard: [...pack(P.slice(p * RV_PAGE, p * RV_PAGE + RV_PAGE).map((x) => ({ text: cut(x.label + (x.id === c.me ? " (вы)" : ""), 34), callback_data: cb + short12(x.id) + tail(z) })), 2),
       ...(n > 1 ? [[...(p ? [nav(p - 1, "← Назад")] : []), ...(p < n - 1 ? [nav(p + 1, "Дальше →")] : [])]] : []), [{ text: "Без проверяющего", callback_data: cb + "0" + tail(z) }], [{ text: "Отмена", callback_data: "ts:o:" + c.id + tail(z) }]] } };
 }
-const gone = (z) => ({ text: card(head(DOT.gray, "Задача не найдена"), "Её удалили, либо она вам не открыта."), kb: { inline_keyboard: [[toList(z)]] } });
+export const gone = (z = "") => ({ text: card(head(DOT.gray, "Задача не найдена"), "Её удалили, либо она вам не открыта."), kb: { inline_keyboard: [[toList(z)]] } });
 /* решил и больше не участник дела: карточки уже нет, но итог показать надо */
 const parting = (r, z) => ({ text: card(head("◆", esc(cut(r.title, 200))) + "\n" + quote(["Статус: " + B(ST[r.status])], false), "Решение сохранено. Дальше эта задача вам не открыта."), kb: { inline_keyboard: [[toList(z)]] } });
 
@@ -71,7 +71,7 @@ export function reasonText(r) {
   if (["forbidden", "bad_status"].includes(why) || has("no_edit_permission") || has("planner_review") || has("assignee_can_only")) return "Этот статус вам сейчас недоступен"; return "Не получилось, попробуйте ещё раз";
 }
 
-/* ——— нажатия. D: {today, card(task), set(task, status, from, reviewer), show(screen, fresh), toast(text, alert), by(), notify(id, event, data) → {ok, skipped}} ——— */
+/* ——— нажатия. D: {today, card(task), set(task, status, from, reviewer), show(screen, fresh), toast(text, alert), by(), settle(task), notify(id, event, data) → {ok, skipped}} ——— */
 export async function pressedTs(D, p) {
   const c = await D.card(p.task), z = p.z;
   if (!c || !c.ok) { await D.toast(reasonText(c), true); if (c && c.reason === "not_found" && p.op !== "n") await D.show(gone(z)); return; }
@@ -94,6 +94,7 @@ async function change(D, c, to, from, reviewer, z) {
   const now = r.card && r.card.ok ? r.card : null, draw = (note) => now ? cardScreen(now, D.today, { z, note }) : parting(r, z);
   await D.toast("Статус: «" + ST[r.status] + "»" + (now && now.timer ? ", время пошло" : ""));
   const done = head(DOT.green, "Статус изменён"); await D.show(draw(done));
+  if (r.from === "review") await D.settle(r.task_id);                                            // решили — «Что поправить?» по этой задаче больше не ждём (review.ts)
   /* те же люди и те же сообщения, что из кабинета. Себе не пишем — это решает база (reviewer, tell) */
   const ag = !r.project_id, link = "https://detroyd.com/" + (ag ? "" : "?p=" + r.project_id + "&t=kanban&task=" + r.task_id), base = { by: await D.by(), title: r.title, project_name: ag ? "Агентство" : r.project_name || "", task_id: r.task_id, stage_name: r.stage_name || "", link, ...(ag ? {} : { project_id: r.project_id }) };
   if (r.reviewer) { const q = await D.notify(r.reviewer, "review_request", { ...base, due: r.due_date || "", due_time: r.due_time || "" }), nm = (now && now.review_name) || "Проверяющий";
@@ -102,12 +103,14 @@ async function change(D, c, to, from, reviewer, z) {
 }
 
 /* ═══ Словами: «задача смета готова», «начал ролик», «сдал обложки на проверку», «верни смету в работу».
-   Статус по фразе не меняем: находим задачу и показываем её кнопки. sure — сказано прямо о задаче: такая фраза важнее черновика ═══ */
+   Статус по фразе не меняем: находим задачу и показываем её кнопки. sure — сказано прямо о задаче: такая фраза важнее черновика, и если
+   задачи нет, так и говорим. Остальные («отчёт готов», «клиент готов») бывают не о задаче: не нашли — фраза идёт прежним путём ═══ */
 const J = "(?:задач[ауеи]|дел[оа]|работ[ауы])", OPT = "(?:" + J + "\\s+)?", ME = "(?:я\\s+)?", ADV = "(?:\\s+(?:уже|наконец|полностью|вроде))?", RV = "(?:проверк[уе]|утверждени[ею]|согласовани[ею])";
-const OK1 = "(?:готов[аоы]?|сделан[аоы]?|выполнен[аоы]?|закончен[аоы]?|завершен[аоы]?|закрыт[аоы]?|доделан[аоы]?)", P = (s, to, sure) => [new RegExp("^" + s + "$"), to, !!sure];
+const OK1 = "(?:готов[аоы]?|сделан[аоы]?|выполнен[аоы]?|закончен[аоы]?|завершен[аоы]?|закрыт[аоы]?|доделан[аоы]?)", P = (s, to, how = 0) => [new RegExp("^" + s + "$"), to, how];       // how: 1 — сказано раньше «создай», 2 — всегда о задаче
 const FORMS = [
-  P(OPT + "(.+?)" + ADV + "\\s+готов[аоы]?\\s+к\\s+" + RV, "review"), P("(?:моя\\s+|наша\\s+)?" + J + "\\s+(.+?)" + ADV + "\\s+" + OK1, "done", 1), P("(?:моя\\s+)?" + J + "()" + ADV + "\\s+" + OK1, "done", 1), P(OK1 + "\\s+" + J + "\\s+(.+)", "done", 1), P(J + "\\s+(.+?)\\s+в\\s+работе", "active", 1),
-  P("верн(?:и|ите|уть)\\s+" + OPT + "(.+?)\\s+(?:обратно\\s+)?(?:в\\s+работу|на\\s+доработку)", "active", 1), P("верн(?:и|ите|уть)\\s+(?:в\\s+работу|на\\s+доработку)\\s+" + OPT + "(.+)", "active", 1), P("верн(?:и|ите|уть)\\s+" + OPT + "(.+?)\\s+в\\s+ожидание", "wait", 1),
+  P(OPT + "(.+?)" + ADV + "\\s+готов[аоы]?\\s+к\\s+" + RV, "review"), P("(?:моя\\s+|наша\\s+)?" + J + "\\s+(.+?)" + ADV + "\\s+" + OK1, "done", 1), P("(?:моя\\s+)?задача()" + ADV + "\\s+" + OK1, "done", 1), P(OK1 + "\\s+" + J + "\\s+(.+)", "done", 1), P(J + "\\s+(.+?)\\s+в\\s+работе", "active", 1),
+  P("верн(?:и|ите|уть)\\s+" + OPT + "(.+?)\\s+(?:обратно\\s+)?(?:в\\s+работу|на\\s+доработку)", "active", 2), P("верн(?:и|ите|уть)\\s+(?:в\\s+работу|на\\s+доработку)\\s+" + OPT + "(.+)", "active", 2), P("верн(?:и|ите|уть)\\s+" + OPT + "(.+?)\\s+в\\s+ожидание", "wait", 2),
+  P(ME + "(?:сдал[аи]?|сдаю|отправил[аи]?|отправляю)()\\s+на\\s+" + RV, "review", 2),
   P(ME + "(?:сдал[аи]?|сдаю|отправил[аи]?|отправь(?:те)?|отправляю|передал[аи]?|передай(?:те)?|передаю|отдал[аи]?|отдаю)\\s+" + OPT + "(.+?)\\s+на\\s+" + RV, "review"), P(ME + "(?:сдал[аи]?|сдаю|отправил[аи]?|отправь(?:те)?|отправляю|передал[аи]?|отдал[аи]?)\\s+на\\s+" + RV + "\\s+" + OPT + "(.+)", "review"), P(ME + "(?:сдал[аи]?|сдаю)\\s+" + OPT + "(.+)", "review"),
   ...[["(?:в\\s+)?работу", "active"], ["(?:на\\s+)?" + RV, "review"], ["(?:в\\s+)?готово", "done"], ["(?:в\\s+)?ожидание", "wait"]].map(([w, to]) => P("(?:переведи(?:те)?|перенеси(?:те)?|перемести(?:те)?)\\s+" + OPT + "(.+?)\\s+(?:(?:в|на)\\s+)?(?:статус\\s+)?" + w, to)),
   P("отметь(?:те)?\\s+" + OPT + "(.+?)\\s+(?:как\\s+)?(?:готов|выполнен|сделан|закончен|завершен)[а-я]*", "done"), P(ME + "(?:взял[аи]?|беру)\\s+" + OPT + "(.+?)\\s+в\\s+работу", "active"), P(ME + "(?:взял[аи]?|беру)\\s+в\\s+работу\\s+" + OPT + "(.+)", "active"),
@@ -115,14 +118,19 @@ const FORMS = [
   P("(?:закрой(?:те)?|заверши(?:те)?|утверди(?:те)?|прими(?:те)?)\\s+" + OPT + "(.+)", "done"), P("готово\\s*[:—-]\\s*(.+)", "done"), P("(.+?)" + ADV + "\\s+" + OK1, "done"), P(OPT + "(.+?)\\s+на\\s+(?:проверку|утверждение)", "review"),
 ];
 const NOISE = new Set("задача задачу задачи задаче дело работу работа работы по для над с со в во на и из от к у за мой моя мое мою наш наша нашу эту эта это этот проект проекту проекта проекте уже".split(" "));
+/* о себе, о людях, о жизни — если во фразе больше ничего нет, она не о задаче */
+const LIFE = new Set("я мы он она они ты вы все всё ничего никто да ок спасибо клиент клиента клиенты заказчик команда ребята обед чай кофе ум ошибка ошибку ошибки вывод выводы выбор перерыв паузу отпуск выходной день смену дела дело глаза деньги болеть работать съемке съемкам".split(" "));
+/* просьба что-то передать или сделать — не отчёт о своей задаче */
+const TELL = /^(?:напиши|скажи|сообщи|попроси|спроси|ответь|расскажи|напомни|покажи|подготовь|проверь|сделай|найди|помоги|придумай|составь|посчитай)(?:те)?(?![а-я])/, PASS = /^(?:передай|отправь|скинь|пришли|перешли|дай)(?:те)?(?![а-я])/;
 const wordsQ = (q) => wordsOf(low(q)).filter((x) => !NOISE.has(x.w));
 /* {to, q, sure} или null — это не о статусе */
 export function wantsStatus(text) {
   const src = String(text || "").trim(); if (!src || src.length > 200 || /[?\n]/.test(src)) return null;
   const t = low(src).replace(/^(?:(?:слушай|привет|бот|так|ну|а|и|пожалуйста|все|всё|кстати)[\s,!.-]+)+/, "").replace(/[\s,.!)]*(?:пожалуйста|спасибо)?[\s,.!)]*$/, "").replace(/[«»"]/g, "");
-  if (/^(?:как|какая|какие|какой|кто|что|чем|где|когда|сколько|почему|зачем|покажи|скажи|расскажи|напомни)(?![а-я])/.test(t) || /(?<![а-я])(?:не|нет|если|чтобы|когда|будет|должн[аоы]|должен|почти|скоро)(?![а-я])/.test(t)) return null;
-  for (const [re, to, sure] of FORMS) { const m = re.exec(t); if (!m) continue; const q = String(m[1] || "").replace(/^[\s:,—-]+|[\s:,—-]+$/g, ""), n = wordsQ(q).length;
-    if (n > 10 || m[1] && !n && !new RegExp(J).test(t) || !sure && wantsCreate(src)) return null; return { to, q, sure: sure || new RegExp("(?<![а-я])" + J + "(?![а-я])").test(t) && !wantsCreate(src) }; }
+  if (/^(?:как|какая|какие|какой|кто|что|чем|где|когда|сколько|почему|зачем|покажи|скажи|расскажи|напомни)(?![а-я])/.test(t) || /(?<![а-я])(?:не|нет|если|что|чтобы|чтоб|когда|будет|должн[аоы]|должен|почти|скоро)(?![а-я])/.test(t) || TELL.test(t) || PASS.test(t) && !new RegExp("на\\s+" + RV).test(t)) return null;
+  const task = /(?<![а-я])задач[ауеи](?![а-я])/.test(t);
+  for (const [re, to, how] of FORMS) { const m = re.exec(t); if (!m) continue; const q = String(m[1] || "").replace(/^[\s:,—-]+|[\s:,—-]+$/g, ""), Q = wordsQ(q), n = Q.length, sure = how === 2 || task;
+    if (n > 10 || !n && !sure || !sure && Q.every((x) => LIFE.has(x.w)) || !how && wantsCreate(src)) return null; return { to, q: n ? q : "", sure }; }
   return null;
 }
 /* похожие по словам названия (и проекта): падежи, одна опечатка. Точное название — одно, иначе — все одинаково похожие */
@@ -136,11 +144,11 @@ export const bestOf = (list) => { const top = list.filter((x) => x.score === (li
 /* начала слов — чтобы базу просить не обо всех задачах. Только буквы и цифры; «е» — любая буква: в названии может быть «ё» */
 export const stems = (q) => [...new Set(wordsQ(q).filter((x) => x.w.length > 1).map((x) => x.w.slice(0, x.w.length > 5 ? 4 : x.w.length > 3 ? 3 : x.w.length).replace(/[^а-яa-z0-9]|е/g, "_")))].filter((x) => /[а-яa-z0-9]/.test(x)).slice(0, 8);
 const PICK = 5;
-/* true — ответили. D ещё: {find(q, to) → похожие строки, которые человек видит и вправе менять; money(text), prefix} */
+/* true — ответили. D ещё: {find(q, to) → похожие строки, которые человек видит и вправе менять; prefix} */
 export async function statusHeard(D, text, sureOnly) {
   const w = wantsStatus(text); if (!w || sureOnly && !w.sure) return false;
-  const all = bestOf(matchTasks(w.q, await D.find(w.q, w.to))), top = D.prefix || "";
-  if (!all.length) { if (!w.sure && D.money(text)) return false; await D.show({ text: card(top, head(DOT.gray, w.q ? "Не нашёл такую задачу" : "Открытых задач нет"), w.q && "Среди задач, которые вы можете менять, нет похожей на «" + esc(cut(w.q, 80)) + "». Скажите название точнее или выберите из списка."), kb: { inline_keyboard: [[toList("")]] } }, true); return true; }
+  const hit = matchTasks(w.q, await D.find(w.q, w.to)).filter((x) => w.sure || x.score > 0.5), now = w.q || w.to === "active" ? [] : hit.filter((x) => x.t.status === "active"), all = bestOf(now.length ? now : hit), top = D.prefix || "";   // без названия — сначала то, что в работе
+  if (!all.length) { if (!w.sure) return false; await D.show({ text: card(top, head(DOT.gray, w.q ? "Не нашёл такую задачу" : "Открытых задач нет"), w.q && "Среди задач, которые вы можете менять, нет похожей на «" + esc(cut(w.q, 80)) + "». Скажите название точнее или выберите из списка."), kb: { inline_keyboard: [[toList("")]] } }, true); return true; }
   if (all.length === 1) { const c = await D.card(all[0].id); await D.show(c && c.ok ? { ...cardScreen(c, D.today, { want: w.to, top }) } : gone(""), true); return true; }
   const part = all.slice(0, PICK); await D.show({ text: card(top, head("◆", "Какая из них?"), quote(part.map((t, i) => B(i + 1 + ".") + " " + esc(cut(t.title || "Без названия", 80)) + " <i>(" + [t.projects && t.projects.name && esc(cut(t.projects.name, 40)), ST[t.status]].filter(Boolean).join(", ") + ")</i>"), false), all.length > PICK && "Похожих больше: " + all.length + ". Скажите название точнее, если нужной здесь нет."),
     kb: { inline_keyboard: [...part.map((t, i) => [{ text: i + 1 + ". " + cut(t.title || "Без названия", 40), callback_data: tsOpen(t.id) }]), [toList("")]] } }, true); return true;

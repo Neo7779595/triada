@@ -70,8 +70,8 @@ begin
   else
     v_to := case t.status when 'wait' then array['active', 'review', 'done'] else array['review', 'done', 'wait'] end;
     if t.project_id is not null then
-      -- жёсткий лимит колонки проекта (projects.kb.wip, pkWipAllow); «Готово» не ограничиваем
-      prj := (select to_jsonb(p) from public.projects p where p.id = t.project_id) #> array['kb', 'wip'];
+      -- жёсткий лимит колонки проекта (projects.kanban, в кабинете — p.kb.wip, pkWipAllow); «Готово» не ограничиваем
+      prj := (select p.kanban::jsonb -> 'wip' from public.projects p where p.id = t.project_id);
       if prj ->> 'on' = 'true' and prj ->> 'hard' = 'true' then
         foreach s in array array['wait', 'active', 'review'] loop
           v_lim := case when prj ->> s ~ '^\d{1,6}$' then (prj ->> s)::int else case s when 'active' then 3 when 'review' then 5 else 0 end end;

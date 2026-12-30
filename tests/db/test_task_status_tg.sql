@@ -121,6 +121,15 @@ update project_tasks set status = 'active', timer_started = null, time_spent = 0
 select pg_temp.bot(3, 1, 'wait', 'active');
 select t_st('таймер стоял на паузе — время не растёт, в журнале пусто', (select time_spent = 0 from project_tasks where id = pg_temp.k(1)) and not exists (select 1 from time_logs where task_id = pg_temp.k(1)));
 
+-- ключом службы, как в бою: триггеры и права — боевые, время считается так же
+select pg_temp.bot(3, 1, 'active', 'wait'); alter table project_tasks disable trigger user; update project_tasks set timer_started = now() - interval '30 minutes' where id = pg_temp.k(1); alter table project_tasks enable trigger user;
+set role service_role; select set_config('request.jwt.claims', '{"role":"service_role"}', false); select set_config('request.jwt.claim.role', 'service_role', false);
+create temp table s1 as select public.task_status_tg('57c00000-0000-0000-0000-000000000001', '8803', 'wait', 'active') r;
+grant select on s1 to public; reset role; select set_config('request.jwt.claims', '', false); select set_config('request.jwt.claim.role', '', false);
+select t_st('ключом службы: 30 минут — 1800 с и в задаче, и в журнале, один раз', (select (r ->> 'ok')::boolean from s1) and (select time_spent = 1800 and timer_started is null from project_tasks where id = pg_temp.k(1))
+  and (select sum(seconds) = 1800 and min(member_id::text) = pg_temp.u(3)::text from time_logs where task_id = pg_temp.k(1)), (select r::text from s1));
+delete from time_logs where task_id = pg_temp.k(1);
+
 -- ═══ На утверждение ═══
 select t_st('проверяющих предлагаем: ведущий, проект-менеджер, директор(а), владелец; рядовых — нет', (select string_agg(x ->> 'full_name', ', ' order by o) from jsonb_array_elements(pg_temp.card(3, 1) -> 'reviewers') with ordinality q(x, o)) = 'Ведущий, Менеджер, Двойник, Двойник, Мираншах, Нур-Ислам',
   (select string_agg(x ->> 'full_name', ', ' order by o) from jsonb_array_elements(pg_temp.card(3, 1) -> 'reviewers') with ordinality q(x, o)));
@@ -169,15 +178,14 @@ update project_tasks set subtasks = '[{"title":"раз","done":true},{"title":"�
 select t_st('колонка Планёрки не пускает без срока и с открытыми подзадачами — кнопки нет, сказано почему', not (pg_temp.card(3, 2) -> 'to') ? 'done' and pg_temp.card(3, 2) -> 'stop' = '[{"n": 2, "to": "done", "why": "gate", "done": 1, "miss": ["subs", "due"]}]'
   and pg_temp.bot(3, 2, 'done', 'active') ->> 'reason' = 'gate', pg_temp.card(3, 2)::text);
 update planner_board_columns set gates = '{}' where agency_id = '57a10000-0000-0000-0000-000000000001' and status = 'done';
-alter table projects add column if not exists kb jsonb;
 update project_tasks set status = 'wait', review_by = null, review_kind = null where id = pg_temp.k(1);
 insert into project_tasks (project_id, agency_id, title, status) values ('57b00000-0000-0000-0000-000000000001', '57a10000-0000-0000-0000-000000000001', 'Ролик', 'active');
 select set_config('request.jwt.claim.sub', pg_temp.u(0)::text, false);
-update projects set kb = '{"wip":{"on":true,"hard":true,"active":1}}' where id = '57b00000-0000-0000-0000-000000000001';
+update projects set kanban = '{"wip":{"on":true,"hard":true,"active":1}}' where id = '57b00000-0000-0000-0000-000000000001';
 select set_config('request.jwt.claim.sub', '', false);
 select t_st('жёсткий лимит колонки проекта: одна в работе при лимите 1 — вторую не пускаем, «Готово» можно', pg_temp.card(3, 1) -> 'to' = '["review", "done"]' and pg_temp.bot(3, 1, 'active', 'wait') ->> 'reason' = 'wip', pg_temp.card(3, 1)::text);
 select set_config('request.jwt.claim.sub', pg_temp.u(0)::text, false);
-update projects set kb = '{"wip":{"on":true,"hard":false,"active":1}}' where id = '57b00000-0000-0000-0000-000000000001';
+update projects set kanban = '{"wip":{"on":true,"hard":false,"active":1}}' where id = '57b00000-0000-0000-0000-000000000001';
 select set_config('request.jwt.claim.sub', '', false);
 select t_st('лимит мягкий — подсказка, а не запрет', pg_temp.card(3, 1) -> 'to' = '["active", "review", "done"]');
 
