@@ -53,7 +53,7 @@
      [И] Видео → 3 500 000: Уйдёт −5 750 000 «на 500 000 меньше, чем в декабре», Останется +15 250 000
          «было +14 750 000»; строка в рамке, разница −500 000; «Изменено 1 из 5 · расход меньше на 500 000».
          Убрать Vercel: Уйдёт −4 850 000 «на 1 400 000 меньше»; «Изменено 2 из 5 · расход меньше на 1 400 000».
-         «Сохранить план на январь» пишет два правила: Видео — сумма 3 500 000, Vercel — в архив.
+         «Сохранить план на январь» пишет два правила: Видео — прежняя сумма по 31 декабря и 3 500 000 с 1 января, Vercel — заканчивается 31 декабря.
          «Сбросить» возвращает всё как в декабре. Стёртое поле — «без изменений», правило не снимается.
    ОБЩЕЕ: названия из базы экранируются (<img onerror> не исполняется); на телефоне (390) и планшете (768, 1024) окна не шире экрана;
    числа — Onest; кругов нет; без ошибок. */
@@ -276,9 +276,9 @@ const flat = s => String(s || '').replace(/\s/g, '');
     finNextSave(); await new Promise(r => setTimeout(r, 30));
     finNextOpen(); const i = Array.from(document.querySelectorAll('#ov-fin .fnv-nrow input')); i[0].value = '1'; i[0].dispatchEvent(new Event('input', { bubbles: true }));
     finNextAllSame(); const st = (document.getElementById('fnv-nx-st') || {}).textContent || ''; finClose();
-    return { saved: saved.map(r => r.id + ':' + (r.amount || '') + ':' + (r.archived_at ? 'архив' : '')).sort(), st }; });
-  ok('[И] «Сохранить план на январь»: Видео — 3 500 000, Vercel — в архив; «Сбросить» — снова «Ничего не изменено»',
-    NS.saved.join('|') === 'pU:3500000:|pV::архив' && /^Ничего не изменено/.test(NS.st.trim()), NS);
+    return { saved: saved.map(r => r.amount ? 'новая:' + r.amount + ':с ' + r.starts_on : r.id + ':по ' + (r.ends_on || '') + (r.archived_at ? 'архив' : '')).sort(), st }; });
+  ok('[И] «Сохранить план на январь»: Видео — прежняя сумма по 31 декабря, 3 500 000 с 1 января; Vercel — по 31 декабря; «Сбросить» — снова «Ничего не изменено»',
+    NS.saved.join('|') === 'pU:по 2026-12-31|pV:по 2026-12-31|новая:3500000:с 2027-01-01' && /^Ничего не изменено/.test(NS.st.trim()), NS);
 
   const XS = await page.evaluate(() => { const p0 = window.FINP;
     window.FINP = p0.concat([{ id: 'px', flow: 'out" onmouseover="window.__x=1" data-x="', title: 'Проверка', amount: 1, every: 'month', day_of_month: 5, starts_on: p0[0].starts_on }]);

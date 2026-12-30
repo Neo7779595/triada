@@ -55069,10 +55069,11 @@ function finPlanEdit(id){
     +'<div><label class="fnx-fl">Что это</label>'
     +_ddSel('fnx-p-fl',[['out','Платёж — мы платим'],['in','Поступление — нам платят']],p.flow||'out')+'</div>'
     +'<div><label class="fnx-fl">Название</label><input class="fnx-in" id="fnx-p-ti" value="'+escH(p.title||'')+'" placeholder="Зарплаты"></div>'
-    +'<div><label class="fnx-fl">Сумма</label><input class="fnx-in amt" id="fnx-p-am" inputmode="numeric" value="'+(p.amount?_finNum(p.amount):'')+'" oninput="finAmtFmt(this)"></div>'
+    +'<div><label class="fnx-fl">Сумма</label><input class="fnx-in amt" id="fnx-p-am" inputmode="numeric" value="'+(p.amount?_finNum(p.amount):'')+'" oninput="finAmtFmt(this);finPlanAmtHint()">'
+      +'<div class="fnv-s" id="fnx-p-amh" data-p="'+escH(id||'')+'" style="display:none"></div></div>'
     +'<div><label class="fnx-fl">Как часто</label>'
     +_ddSel('fnx-p-ev',[['month','Каждый месяц'],['quarter','Раз в квартал'],['year','Раз в год'],['once','Один раз']],_finEveryOk(p.every)?p.every:'month',
-      function(v){ finPlanEvery(v); })+'</div>'
+      function(v){ finPlanEvery(v); finPlanAmtHint(); })+'</div>'
     +'<div id="fnx-p-when" class="wide">'+_finPlanWhen(p)+'</div>'
     +'<div><label class="fnx-fl">Проект</label>'
     +_ddSel('fnx-p-pj',[['','— не привязан']].concat(projects.map(x=>[String(x.id),x.name||'—',
@@ -55101,10 +55102,10 @@ function _finPlanWhen(p){
     +'<div class="fnx-hint">Без даты — платёж без конца. Договор кончается — укажите последний платёж, и после него платёж не ждём. '
     +'<button type="button" onclick="finPlanEndClear()">Убрать дату</button></div>';
   if(p.every==='quarter'||p.every==='year') return '<div class="fnx-f">'
-    +'<div><label class="fnx-fl">Первый платёж</label>'+dateField('fnx-p-st',p.starts_on?String(p.starts_on).slice(0,10):finToday())+'</div>'+end
+    +'<div><label class="fnx-fl">Первый платёж</label>'+dateField('fnx-p-st',p.starts_on?String(p.starts_on).slice(0,10):finToday(),null,'finPlanAmtHint()')+'</div>'+end
     +'<div class="fnx-hint">Дальше — тем же числом '+(p.every==='year'?'каждый год':'каждые три месяца')+'.</div></div>';
   const d=[]; for(let i=1;i<=31;i++) d.push([String(i),i+'-го числа']);
-  return '<div class="fnx-f"><div><label class="fnx-fl">Число месяца</label>'+_ddSel('fnx-p-dm',d,String(p.day_of_month||5))+'</div>'+end+'</div>';
+  return '<div class="fnx-f"><div><label class="fnx-fl">Число месяца</label>'+_ddSel('fnx-p-dm',d,String(p.day_of_month||5),finPlanAmtHint)+'</div>'+end+'</div>';
 }
 function finPlanEndClear(){ const w=document.getElementById('fnx-p-enw'); if(w) w.innerHTML=dateField('fnx-p-en','','без конца'); }
 function finPlanEvery(v){ const b=document.getElementById('fnx-p-when'); if(!b) return;
@@ -55131,11 +55132,87 @@ function finPlanSave(id){
   if(ev==='once'&&!row.due_date){ toast('У разового платежа нужна дата'); return; }
   /* Первый платёж — только у квартального и годового. Разовому и месячному прежняя дата не нужна: разовый с
      ней выпадал из «Прихода» (живёт с starts_on), месячный не начинался раньше неё. */
-  row.starts_on = st || null;
+  const was=id?_FP().filter(x=>x.id===id)[0]:null;
+  /* Месячный со своим началом (новая сумма с января) его сохраняет: иначе он начался бы раньше и лёг на прежний */
+  row.starts_on = st || ((ev==='month'&&was&&was.every==='month'&&was.starts_on) ? String(was.starts_on).slice(0,10) : null);
+  if(en && row.starts_on && en<row.starts_on){ toast('Последний платёж раньше первого ('+_finDay(row.starts_on)+')'); return; }
   if(id){ row.id=id; row.archived_at=(_finV('fnx-p-ar')==='1')?new Date().toISOString():null; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
-  window.tFinSavePlan(row).then(()=>{ toast('Сохранено'); _finReload().then(finPlanList, finPlanList); })
+  if(en && finPlanMoves(was,row)){ const e=finPlanEff(was,null,row);
+    if(e && e.begun && en<e.start){ toast('Последний платёж раньше, чем начнёт действовать новая сумма ('+_finDay(e.date)+')'); return; } }
+  finPlanPut(row).then(()=>{ toast('Сохранено'); _finReload().then(finPlanList, finPlanList); })
     .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e)));
+}
+
+/* ——— Новая сумма регулярного платежа ———
+   Сумма лежит в правиле, и правка на месте меняла прошлое: заплатили пять месяцев по 5, стало 6 — и пять
+   «долгов» по 1. Поэтому у начавшегося правила прежняя строка заканчивается (ends_on) накануне, а новая сумма —
+   новая строка. Оплаты остаются привязаны к прежней: её прошлые платежи и долги не меняются. */
+/* С какого платежа подействует новая сумма: первый с дня from, за который ещё не внесено ничего (ни за него, ни за
+   более поздние). stop — с какого дня прежняя строка уже не действует, start — с какого начнётся новая, begun — есть ли
+   у правила платежи до неё. row — правка: в ней могли сменить и частоту, и первый платёж. null — платежей больше нет. */
+function finPlanEff(p,from,row){
+  const t=finToday(), cur=_fn2Mon(t), f=(from&&from>cur)?from:cur;
+  const ops=fn2Alloc(_FP(),_FX().ops||[],fn2Win(_finMonthOff(0),t)).ops;
+  const items=finPlanBoard([p],ops,{from:f,to:finPlus(f,800)}).items;
+  let k=-1; items.forEach((i,n)=>{ if(i.paid>0) k=n; });
+  const day=v=>String(v||'').slice(0,10), ev=(row&&row.every)||p.every;
+  let date, start, stop;
+  if(ev===p.every && (ev==='month' || !row || !row.starts_on || day(row.starts_on)===day(p.starts_on))){
+    const it=items[k+1]; if(!it) return null;
+    date=it.date; start=stop=ev==='month'?_fn2Mon(date):date;
+    if(ev==='month' && row && row.day_of_month){ const s=_finD(start); date=_finS(_finMonthDay(s.getFullYear(),s.getMonth(),row.day_of_month)); }
+  } else {   // другой график — с первого месяца, за который ещё не платили
+    stop=k>=0?_fn2AddMon(items[k].date,1):f;
+    date=finPlanDates({ every:ev, day_of_month:ev==='month'?row.day_of_month:Number(day(row.starts_on).slice(8,10)), starts_on:ev==='month'?null:row.starts_on },stop,finPlus(stop,800))[0];
+    if(!date) return null; start=ev==='month'?stop:date;
+  }
+  return { date, start, stop, begun:finPlanDates(p,_fn2Born(p,cur),finPlus(stop,-1)).length>0 };
+}
+/* Правило заканчивается накануне дня start; ещё не начавшееся — снимается */
+function finPlanStop(p,start){
+  const last=finPlus(start,-1);
+  return finPlanDates(p,_fn2Born(p,_fn2Mon(finToday())),last).length ? { id:p.id, ends_on:last } : { id:p.id, archived_at:new Date().toISOString() };
+}
+/* Две записи: сперва закрываем прежнюю строку, потом заводим новую. Новая не записалась — снимаем её (ответ мог
+   потеряться уже после записи) и возвращаем прежней её конец: двух действующих правил на один месяц не остаётся. */
+const _FIN_PLAN_COLS=['flow','title','amount','every','day_of_month','due_date','ends_on','project_id','category','counterparty','account_id','member_id','auto_src'];
+async function finPlanSplit(p,row,e){
+  const n={}, end=p.ends_on||null, nid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():null; _FIN_PLAN_COLS.forEach(k=>{ if(p[k]!==undefined) n[k]=p[k]; });
+  Object.assign(n,row,{ starts_on:e.start }); delete n.id; delete n.archived_at;
+  if(n.every!=='month') n.day_of_month=Number(e.start.slice(8,10));
+  await window.tFinSavePlan({ id:p.id, ends_on:finPlus(e.stop,-1) });
+  try{ if(nid) n.id=nid; await window.tFinSavePlan(n,true); }
+  catch(err){
+    try{ if(nid) await window.tFinSavePlan({ id:nid, archived_at:new Date().toISOString() });
+      await window.tFinSavePlan({ id:p.id, ends_on:end }); }
+    catch(_){ throw new Error('новая сумма не записалась, а прежний платёж закончен '+_finDay(finPlus(e.stop,-1))+'. Уберите у него дату последнего платежа'); }
+    throw err; }
+}
+/* Записать правило. Меняется сумма у начавшегося — через finPlanSplit, иначе — на месте. */
+function finPlanPut(row,from){
+  const p=row.id ? (_FP()||[]).filter(x=>x&&x.id===row.id)[0] : null;
+  const e=finPlanMoves(p,row) ? finPlanEff(p,from,row) : null;
+  return (e&&e.begun) ? finPlanSplit(p,row,e) : window.tFinSavePlan(row);
+}
+/* Меняется ли сумма у действующего регулярного правила */
+function finPlanMoves(p,row){
+  if(!p || p.archived_at || row.archived_at || p.every==='once' || row.every==='once') return false;
+  return row.amount!=null && Math.round(Number(row.amount)||0)!==Math.round(Number(p.amount)||0);
+}
+/* Продолжение правила: строка с новой суммой, которая начинается на следующий день после конца прежней */
+function finPlanAfter(p){
+  if(!p || !p.ends_on) return null; const s=finPlus(p.ends_on,1);
+  return (_FP()||[]).filter(q=>q&&!q.archived_at&&q.id!==p.id&&q.flow===p.flow&&q.every===p.every&&q.starts_on&&String(q.starts_on).slice(0,10)===s
+    &&String(q.title||'')===String(p.title||'')&&String(q.project_id||'')===String(p.project_id||''))[0]||null;
+}
+/* Под суммой в карточке платежа: с какого дня подействует новая */
+function finPlanAmtHint(){
+  const el=document.getElementById('fnx-p-amh'); if(!el) return;
+  const p=(_FP()||[]).filter(x=>x.id===el.dataset.p)[0], row={ amount:_finAmt('fnx-p-am'), every:_finV('fnx-p-ev'), starts_on:_finV('fnx-p-st')||null, day_of_month:Number(_finV('fnx-p-dm'))||null };
+  const e=(row.amount>0 && finPlanMoves(p,row)) ? finPlanEff(p,null,row) : null;
+  el.textContent=(e&&e.begun) ? 'Новая сумма действует с '+fnvDayG(e.date)+'. Прошлые платежи не изменятся.' : '';
+  el.style.display=el.textContent?'':'none';
 }
 
 /* Быстрый старт: правила предлагаются из того, что система уже знает —
@@ -56361,7 +56438,7 @@ function finEcoOpen(pid){
   const all=(_FP()||[]).filter(x=>x&&!x.archived_at&&String(x.project_id||'')===String(pid));
   /* Мастер правит только ежемесячные правила и пишет их обратно как «каждый месяц». Квартальный, годовой и
      разовый платёж, попав сюда, после «Сохранить» стал бы ежемесячным — втрое и вдвенадцатеро больше ожидаемого. */
-  const plans=all.filter(x=>(x.every||'month')==='month');
+  const plans=all.filter(x=>(x.every||'month')==='month' && !(x.ends_on && (String(x.ends_on).slice(0,10)<finToday() || finPlanAfter(x))));   // законченное и прежняя сумма — не здесь
   const inc=plans.filter(x=>x.flow==='in')[0]||null;
   const outs=plans.filter(x=>x.flow==='out');
   /* Суммы предзаполняем из договора и сметы: человек их уже вводил, и
@@ -56375,7 +56452,7 @@ function finEcoOpen(pid){
           day:o.day_of_month?String(o.day_of_month):'10', cat:o.category||'Подрядчики',
           who:o.counterparty||'' }))
       : _finEcoSeed(p),
-    dropped:[], other:all.length-plans.length };
+    dropped:[], other:all.filter(x=>(x.every||'month')!=='month').length };
   finEcoRender();
 }
 /* Первые строки берём из сметы проекта, если она заполнена: пустой список
@@ -56501,7 +56578,7 @@ function finEcoSave(){
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
   const jobs=[];
   if(E.inc.amount>0){
-    jobs.push(window.tFinSavePlan(Object.assign(E.inc.id?{id:E.inc.id}:{}, {
+    jobs.push(finPlanPut(Object.assign(E.inc.id?{id:E.inc.id}:{}, {
       flow:'in', title:E.name, amount:E.inc.amount, every:'month',
       day_of_month:Math.max(1,Math.min(31,Number(E.inc.day)||1)),
       category:'Оплата клиента', project_id:E.pid, auto_src:'eco', archived_at:null })));
@@ -56512,7 +56589,7 @@ function finEcoSave(){
     const amt=Math.round(Number(r.amount)||0);
     const title=(r.title||'').trim()||(r.cat||'Расход');
     if(!(amt>0)){ if(r.id) jobs.push(window.tFinSavePlan({ id:r.id, archived_at:new Date().toISOString() })); return; }
-    jobs.push(window.tFinSavePlan(Object.assign(r.id?{id:r.id}:{}, {
+    jobs.push(finPlanPut(Object.assign(r.id?{id:r.id}:{}, {
       flow:'out', title:title, amount:amt, every:'month',
       day_of_month:Math.max(1,Math.min(31,Number(r.day)||1)),
       category:r.cat||'Подрядчики', counterparty:(r.who||'').trim()||null,
@@ -57016,9 +57093,15 @@ function finNextOpen(){
     rows:plans.map(p=>({ id:p.id, flow:p.flow, title:finPlanName({plan:p,title:p.title}),
       sub:[p.category||(p.flow==='in'?'поступление':'расход'), (p.project_id!=null&&names[String(p.project_id)])||''].filter(Boolean).join(' · '),
       date:finPlanDates(p,NP.from,NP.to)[0]||'', who:String(p.counterparty||'').trim()||p.title||'—',
-      cur:finPlanDates(p,CP.from,CP.to).length?Math.round(Number(p.amount)||0):0,   // в этом месяце по этому правилу (квартального может не быть)
+      cur:finNextCur(p,CP),   // в этом месяце по этому правилу (квартального может не быть)
       amount:Math.round(Number(p.amount)||0), mode:'same', neu:Math.round(Number(p.amount)||0) })) };
   finNextRender();
+}
+/* Сколько правило стоит в этом месяце. Новая сумма только начинается — в этом месяце действует прежняя строка */
+function finNextCur(p,CP){
+  const inM=q=>finPlanDates(q,CP.from,CP.to).length>0; if(inM(p)) return Math.round(Number(p.amount)||0);
+  const was=(_FP()||[]).filter(q=>q&&q.id!==p.id&&!q.archived_at&&q.ends_on&&finPlanAfter(q)===p&&inM(q))[0];
+  return was?Math.round(Number(was.amount)||0):0;
 }
 function finNextSync(){
   const N=window._FINNEXT; if(!N) return;
@@ -57059,20 +57142,24 @@ function finNextSave(){
   const N=window._FINNEXT; if(!N){ toast('Нечего сохранять'); return; }
   if(!window.tFinSavePlan){ toast('Нет соединения с базой'); return; }
   finNextSync();
-  const jobs=[];
+  /* Прошлые и текущий месяцы не трогаем: правило заканчивается накануне, новая сумма — с этого месяца и дальше */
+  const jobs=[], cur0=_fn2Mon(finToday()), from=N.P.from>cur0?N.P.from:cur0; let later=0;
+  const plan=id=>(_FP()||[]).filter(p=>p&&p.id===id)[0]||null;
   N.rows.forEach(r=>{
-    if(r.mode==='drop'){ jobs.push(window.tFinSavePlan({ id:r.id, archived_at:new Date().toISOString() })); return; }
+    const p=plan(r.id); if(!p) return;
+    if(r.mode==='drop'){ jobs.push(window.tFinSavePlan(finPlanStop(p,from))); return; }
     if(r.mode==='change'){
       const a=Math.round(Number(r.neu)||0);
       if(a===r.amount) return;
-      if(!(a>0)){ jobs.push(window.tFinSavePlan({ id:r.id, archived_at:new Date().toISOString() })); return; }
-      jobs.push(window.tFinSavePlan({ id:r.id, amount:a }));
+      if(!(a>0)){ jobs.push(window.tFinSavePlan(finPlanStop(p,from))); return; }
+      const e=finPlanEff(p,from); if(e&&e.date>N.P.to) later++;
+      jobs.push(finPlanPut({ id:r.id, amount:a },from));
     }
   });
   if(!jobs.length){ toast('Ничего не изменилось — следующий месяц повторит этот'); finClose(); return; }
   toast('Сохраняем…');
   Promise.all(jobs)
-    .then(()=>{ toast('Изменено правил: '+jobs.length); window._FINNEXT=null; finClose(); _finReload(); })
+    .then(()=>{ toast(later?'Сохранено. Где платёж уже внесён, новая сумма пойдёт со следующего':'Изменено правил: '+jobs.length); window._FINNEXT=null; finClose(); _finReload(); })
     .catch(e=>{ toast('Не сохранилось: '+((e&&e.message)||e));
       /* Часть правок могла пройти. Закрываем окно и перечитываем базу:
          повторное «Сохранить» по устаревшему состоянию сделало бы вторую
@@ -59177,7 +59264,8 @@ function fnvPlanList(){
       +'<span class="fnv-n fnx-r-a '+(out ? 'neg' : 'pos')+'">'+(out ? '−' : '+')+_finNum(p.amount)+'</span>'
       +'<div class="fnv-pr-x">'+(ed ? '<button class="fnv-btn" onclick="finPlanEdit(\''+_ddJ(p.id)+'\')">Изменить</button>' : '')+'</div></div>'; };
   const ord = (a,b) => (Number(day(a))||0)-(Number(day(b))||0) || String(finPlanName({ plan:a, title:a.title })).localeCompare(String(finPlanName({ plan:b, title:b.title })));
-  const mon = flow => live.filter(p => p.flow===flow && p.every==='month' && !ended(p)).reduce((s,p) => s+Math.round(Number(p.amount)||0), 0);
+  const monEnd = _finMonthOff(0).to;   // строка с новой суммой, которая начнётся со следующего месяца, ещё не в счёт
+  const mon = flow => live.filter(p => p.flow===flow && p.every==='month' && !ended(p) && !(p.starts_on && String(p.starts_on).slice(0,10)>monEnd)).reduce((s,p) => s+Math.round(Number(p.amount)||0), 0);
   const grp = (flow, l) => { const r = live.filter(p => p.flow===flow).sort(ord); if(!r.length) return '';
     const s = mon(flow), nm = r.filter(p => p.every!=='month').length;
     return '<div class="fnv-pg"><span class="fnv-pg-t">'+l+' · '+r.length+'</span><span class="fnv-pg-s fnv-s"><span class="fnv-n">'+(flow==='out' ? '−' : '+')+_finNum(s)+'</span> в месяц'
@@ -59275,7 +59363,7 @@ function fnvNextRender(){
     +'<div class="fnv-mth fnv-nth"><span>Правило</span><span>Когда в '+escH(FIN_MON_IN[Number(N.P.from.slice(5,7))-1])+'</span><span class="r">'+cap(cur)+'</span><span class="r">'+cap(nxt)+'</span><span class="r">Разница</span><span></span></div>'
     +grp('in', 'Поступления')+grp('out', 'Расходы')
     +'<div class="fnv-s fnv-note">Сумма '+escH(PPD_MONF[Number(N.P.from.slice(5,7))-1])+' — прямо в поле: не трогаете — повторится как в '+escH(FIN_MON_IN[Number(_finMonthOff(window._FINOFF||0).from.slice(5,7))-1])
-      +'. Новая сумма меняет правило с '+escH(PPD_MONF[Number(N.P.from.slice(5,7))-1])+' и дальше. Убранное правило уходит в архив — прошлые платежи по нему остаются.</div></div>'
+      +'. Новая сумма меняет правило с '+escH(PPD_MONF[Number(N.P.from.slice(5,7))-1])+' и дальше. Убранное правило заканчивается этим месяцем, прошлые платежи по нему остаются.</div></div>'
     +'<div class="modal-f"><span class="fnv-nx-st" id="fnv-nx-st">'+_fnvNextSt()+'</span>'
       +(ed ? '<button class="fnv-btn fnv-link" id="fnv-nx-rs" onclick="finNextAllSame()">Сбросить</button><span class="fnv-mf-r"><button class="fnv-btn fnv-ghost" onclick="finClose()">Отмена</button>'
         +'<button class="fnv-btn primary" onclick="finNextSave()">Сохранить план на '+escH(nxt)+'</button></span>' : '<span class="fnv-mf-r"><button class="fnv-btn" onclick="finClose()">Закрыть</button></span>')+'</div>'
@@ -85764,9 +85852,9 @@ window.tFinTgSet = async (on) => {
   return { state: r.data || null };
 };
 window.tFinTgState = async () => { const r = await SB.rpc('bot_fin_trust_state'); if (r.error) throw r.error; return r.data || null; };
-window.tFinSavePlan = async (row) => {
-  const r = Object.assign({}, row), id = r.id; delete r.id;
-  if (id) { const q = await SB.from('fin_plans').update(r).eq('id', id); if (q.error) throw q.error; return; }
+window.tFinSavePlan = async (row, add) => {   // add — новая строка со своим id: после потерянного ответа её можно найти и снять
+  const r = Object.assign({}, row), id = r.id; if (!add) delete r.id;
+  if (id && !add) { const q = await SB.from('fin_plans').update(r).eq('id', id); if (q.error) throw q.error; return; }
   r.agency_id = ME && ME.agency_id;
   const q = await SB.from('fin_plans').insert(r); if (q.error) throw q.error;
 };
