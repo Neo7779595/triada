@@ -153,6 +153,17 @@ function finPlanBoard(plans,ops,opt){
     openIn:  items.filter(i=>i.flow==='in' ).reduce((s,i)=>s+i.left,0) };
 }
 
+/* ── finAdvBack ── */
+function finAdvBack(ops){
+  const left={}, back=new Map(), day=o=>String(o.op_date||'').slice(0,10);
+  (ops||[]).filter(o=>o&&!o.voided_at&&o.project_id!=null&&(o.kind==='prepay'||o.kind==='refund_out'))
+    .sort((a,b)=>day(a).localeCompare(day(b))||((a.kind==='prepay'?0:1)-(b.kind==='prepay'?0:1)))
+    .forEach(o=>{ const k=String(o.project_id), a=Math.round(Number(o.amount)||0); if(!(a>0)) return;
+      if(o.kind==='prepay'){ left[k]=(left[k]||0)+a; return; }
+      const g=Math.min(a,left[k]||0); if(g>0){ left[k]-=g; back.set(o,g); } });
+  return back;
+}
+
 /* ── finMath ── */
 function finMath(accounts, ops, opt){
   opt=opt||{};
@@ -214,10 +225,11 @@ function finMath(accounts, ops, opt){
     return (!from||d>=from) && (!to||d<=to); };
   let revenue=0, expense=0, other=0, prepaid=0, ownerIn=0, ownerOut=0,
       loanIn=0, loanRepay=0, lendOut=0, lendIn=0, interest=0;
+  const advBack=finAdvBack(live);
   live.filter(inPer).forEach(o=>{
     const K=FIN_KINDS[o.kind], amt=Math.round(Number(o.amount)||0);
     if(!(amt>0)) return;
-    revenue += K.rev*amt; expense += (finIsDistOut(o) ? 0 : K.exp*(amt-finEnvPaid(o))); other += K.oth*amt;
+    revenue += K.rev*(amt-(advBack.get(o)||0)); expense += (finIsDistOut(o) ? 0 : K.exp*(amt-finEnvPaid(o))); other += K.oth*amt;
     if(o.kind==='loan_repay'){ const i=Math.round(Number(o.interest)||0);
       if(i>0){ expense+=i; interest+=i; } }
     if(o.kind==='prepay')     prepaid   += amt;
@@ -248,6 +260,12 @@ function finMath(accounts, ops, opt){
     marginPct: revenue>0 ? Math.round(100*profit/revenue) : null
   };
 }
+
+/* ── FIN_CAT_INT ── */
+const FIN_CAT_INT='Проценты по займам';
+
+/* ── _finLoanInt ── */
+function _finLoanInt(o){ return (o && o.kind==='loan_repay') ? Math.min(Math.round(Number(o.amount)||0), Math.max(0, Math.round(Number(o.interest)||0))) : 0; }
 
 /* ── finIsDistOut ── */
 function finIsDistOut(o){ return !!(o && o.kind==='expense' && o.month_close_id); }
@@ -308,7 +326,7 @@ function finMonthMath(ops,P,opt){
   const today=opt.today||null;
   const from=P.from, to=P.to;
   let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
-  const catOut={}, catIn={};
+  const catOut={}, catIn={}, back=finAdvBack(ops); let advBack=0;
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
     const d=String(o.op_date||'').slice(0,10);
@@ -319,18 +337,19 @@ function finMonthMath(ops,P,opt){
     n++;
     const c=String(o.category||'').trim()||'Без категории';
     if(FIN_OP_IN[o.kind]){ gross+=a; catIn[c]=(catIn[c]||0)+a; if(o.kind==='prepay') advance+=a; }
-    else if(o.kind==='refund_out'){ refund+=a; }
+    else if(o.kind==='refund_out'){ refund+=a; advBack+=back.get(o)||0; }
     else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
       if(a-f>0){ expense+=a-f; catOut[c]=(catOut[c]||0)+(a-f); } }
     else if(K.money>0) nonIn+=a;
-    else nonOut+=a;
+    else { const i=_finLoanInt(o); if(i>0){ expense+=i; catOut[FIN_CAT_INT]=(catOut[FIN_CAT_INT]||0)+i; } nonOut+=a-i; }
   });
   const income=gross-refund;
   /* Аванс — деньги за работу, которой ещё не было. В приход он входит: это
      касса. В базу распределения — нет: разделить аванс как прибыль значит
-     через два месяца остаться без денег на его отработку. */
+     через два месяца остаться без денег на его отработку. Возврат аванса базу
+     поэтому тоже не уменьшает: этих денег в ней не было. */
   const rest=income-expense;
-  const distBase=Math.max(0,rest-advance);
+  const distBase=Math.max(0,rest-advance+advBack);
   const sortCat=o=>Object.keys(o).map(k=>({name:k,amount:o[k]})).sort((a,b)=>b.amount-a.amount);
   return { from:from, to:to, income:income, gross:gross, refund:refund, expense:expense,
     rest:rest, advance:advance, distBase:distBase, ops:n,
@@ -417,7 +436,7 @@ function fn2Alloc(plans, ops, W){
   const live = (plans||[]).filter(p => p && !p.archived_at);
   const items = finPlanBoard(live, ops||[], { from:W.from, to:W.to }).items.map(i => { const p = i.plan||{}, j = Object.assign({}, i);
       j.born = _fn2Born(p, W.floor);
-      j.key = i.flow==='in' ? (p.project_id!=null ? 'p:'+p.project_id : null) : (i.flow==='out' ? 'c:'+_fn2Cat(p.category) : null);
+      j.key = i.flow==='in' ? (p.project_id!=null ? 'p:'+p.project_id : null) : (i.flow==='out' && _fn2Cat0(p.category) ? 'c:'+_fn2Cat0(p.category) : null);
       j.need = Math.max(0, i.amount - i.paid); j.take = 0; return j; })
     .filter(j => j.date>=j.born)
     .sort((a,b) => String(a.date).localeCompare(String(b.date)) || String(a.title).localeCompare(String(b.title)));
@@ -429,7 +448,7 @@ function fn2Alloc(plans, ops, W){
   (ops||[]).forEach(o => { if(!o || o.voided_at || finIsDistOut(o)) return;
     if(o.plan_id && (!pById[o.plan_id] || _finPlanLinkOk(pById[o.plan_id], o.kind))) return;   // засчитана планом — не раздаём второй раз
     const d = _fn2D(o), a = Math.round(Number(o.amount)||0); if(d<W.from || d>W.opsTo || !(a>0)) return;
-    const k = o.kind==='expense' ? 'c:'+_fn2Cat(o.category) : (o.project_id!=null ? 'p:'+o.project_id : null);
+    const k = o.kind==='expense' ? (_fn2Cat0(o.category) ? 'c:'+_fn2Cat0(o.category) : null) : (o.project_id!=null ? 'p:'+o.project_id : null);
     if(!k || !born[k] || d<born[k]) return;
     if(o.kind==='income' && o.project_id!=null) src.push({ o, d, rem:a, key:k });
     else if(o.kind==='refund_out' && o.project_id!=null) neg[k] = (neg[k]||0) + a;
@@ -589,7 +608,7 @@ function finOwnerBoard(owners, ops, profit){
   const worst=rows.slice().sort((a,b)=>b.skew-a.skew)[0]||null;
   const best =rows.slice().sort((a,b)=>a.skew-b.skew)[0]||null;
   return { rows, byId, pctSum, profit:P, totalIn, totalOut, lostIn, lostOut,
-    pctOk: rows.length===0 || Math.abs(pctSum-100)<0.01,
+    pctOk: rows.length===0 || Math.abs(pctSum-100)<0.05,
     skewTop: (worst&&best&&worst.id!==best.id&&worst.skew>0)?{ over:worst, under:best, amount:worst.skew }:null };
 }
 
