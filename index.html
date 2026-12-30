@@ -65707,8 +65707,8 @@ function opTakeRowHTML(t,was){ const j=_ddJ(String(t.id));
     +'<div class="op-tags">'+opKindTag(t)+(was?'<span class="op-tag">была в плане '+escH(opDateLbl(was))+'</span>':(t.due_date?'<span class="op-tag num">'+escH(opDueWord(t))+'</span>':''))+'</div></div>'
     +'<button type="button" class="op-btn op-plus" aria-label="'+_attr('Добавить в план: '+(t.title||'Без названия'))+'" onclick="opDayPlus(\''+j+'\')">+</button></div>'; }
 function opDueWord(t){ const d=String(t.due_date||'').slice(0,10); return d===plDayKey(plAddDays(plDayStart(opNow()),1))?'завтра':opDateLbl(d); }
-function opGivenRowHTML(t){ const who=opWho(t)[0], j=_ddJ(String(t.id));
-  if(opDdGiving(t.id)) return '<div class="op-trow op-dd-wait" data-tid="'+_attr(t.id)+'" data-flip="d:'+_attr(t.id)+'"><span class="op-av op-dd-q" aria-hidden="true">?</span><div class="op-prow-b"><span class="op-prow-t" data-own>'+escH(t.title||'Без названия')+'</span><div class="op-tags"><span class="op-why">Выберите, кому передать</span></div></div></div>';
+function opGivenRowHTML(t,ask){ const who=opWho(t)[0], j=_ddJ(String(t.id));
+  if(ask===true||opDdGiving(t.id)) return '<div class="op-trow op-dd-wait" data-tid="'+_attr(t.id)+'" data-flip="d:'+_attr(t.id)+'"><span class="op-av op-dd-q" aria-hidden="true">?</span><div class="op-prow-b"><span class="op-prow-t" data-own>'+escH(t.title||'Без названия')+'</span><div class="op-tags"><span class="op-why">Выберите, кому передать</span></div></div></div>';
   return '<div class="op-trow" data-tid="'+_attr(t.id)+'" data-flip="d:'+_attr(t.id)+'">'+opAvHTML(who)+'<div class="op-prow-b"><button type="button" class="op-prow-t"'+OP_DD_HINT+' onclick="opOpen(\''+j+'\')">'+escH(t.title||'Без названия')+'</button>'
     +'<div class="op-tags">'+opKindTag(t)+opStTag(t)+'</div></div><span class="op-when">'+escH(opAgo(opWhen(t)))+'</span></div>'; }
 /* выключатель утренней сводки — состояние и подсказки как у прежней Планёрки (plTgFrom, PL_TG_WHY, plTgWhere), по человеку */
@@ -65737,7 +65737,7 @@ function opDayHTML(){ const all=opPlan(), tk=opTake(), given=opGiven(), f=opDayF
     +(tk.later.length?'<div class="op-grp">Срок позже · '+tk.laterN+'</div>'+tk.later.map(t=>opTakeRowHTML(t,'')).join(''):'')
     +(!tk.off.length&&!tk.missed.length&&!tk.later.length?'<div class="op-empty">Больше взять нечего</div>':'')+'</div></section>';
   const giv='<section class="op-box" data-dz="given"><h2>Поставил я — другим</h2>'
-    +'<div class="op-box-b" data-plscroll="day:given">'+(given.length?given.map(opGivenRowHTML).join(''):'<div class="op-empty">Вы пока никому не ставили задач</div>')+'</div></section>';
+    +'<div class="op-box-b" data-plscroll="day:given">'+(given.length?given.map(t=>opGivenRowHTML(t)).join(''):'<div class="op-empty">Вы пока никому не ставили задач</div>')+'</div></section>';
   return '<div class="op-day" onkeydown="opDdKey(event)">'+left+'<div class="op-day-side">'+take+giv+'</div></div>'; }
 
 /* ——— действия ——— */
@@ -66344,7 +66344,7 @@ function opTdStart(){ const d=opTD; if(!d) return; const el=opTdEl(d); if(!el||!
   const layer=document.createElement('div'); layer.className='pl-wrap op-wrap op-td-layer'; layer.setAttribute('aria-hidden','true'); layer.inert=true; layer.appendChild(g); document.body.appendChild(layer);
   d.ghost=g; d.layer=layer; if(d.kind==='day') opDdStart(d,r); opTdPlace(d.x,d.y); d.raf=requestAnimationFrame(opTdScroll);
   try{ if(navigator.vibrate&&navigator.userActivation&&navigator.userActivation.hasBeenActive) navigator.vibrate(10); }catch(_){} }
-function opTdPlace(x,y){ const d=opTD; if(!d||!d.ghost) return; d.x=x; d.y=y; opTdEl(d); d.ghost.style.transform='translate('+(x-d.dx)+'px,'+(y-d.dy)+'px)';
+function opTdPlace(x,y){ const d=opTD; if(!d||!d.ghost) return; d.x=x; d.y=y; opTdEl(d); if(d.kind==='day') opDdAt(d); else d.ghost.style.transform='translate('+(x-d.dx)+'px,'+(y-d.dy)+'px)';
   if(d.kind==='day'){ opDdMove(d); return; }
   opTdClear(); const t=opTdTarget(x,y); if(t) t.classList.add('over'); }
 function opTdTarget(x,y){ const d=opTD, el=document.elementFromPoint(x,y); if(!d||!el||!el.closest) return null;
@@ -66409,7 +66409,7 @@ document.addEventListener('click',e=>{ if(opTdEat&&Date.now()<opTdEat&&e.target&
    · план → другим: открываем окно задачи на выборе человека; пока не сохранили, в базе ничего нет, закрыли — строка вернулась.
    · другим → план: исполнитель и проверяющий — я, семь секунд можно вернуть.
    Порядок плана задаёт срок: гнездо показывает место, где строка встанет на самом деле; среди одинаковых сроков место выбирает человек. */
-const OP_DD={slop:5,fly:200};
+const OP_DD={slop:5,fly:200,fit:200};
 const OP_DD_HINT=' title="Перетащите в другой блок или нажмите Alt и стрелку" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowRight"';
 const OP_DD_ZN={plan:'План на сегодня',take:'Можно взять',given:'Поставил я — другим'};
 function opDdYday(){ return plDayKey(plAddDays(plDayStart(opNow()),-1)); }
@@ -66440,11 +66440,24 @@ function opDdDown(e){ const t=e.target; if(!t||!t.closest||(e.pointerType==='mou
   opTD={el,kind:'day',from:z.dataset.dz,mouse,id:String(el.dataset.tid||''),x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,pid:e.pointerId};
   if(!mouse) opTD.timer=setTimeout(()=>{ if(opTD&&!opTD.on) opTdStart(); },OP_TD.hold);
   return true; }
-function opDdStart(d,r){ const t=opTaskById(d.id); d.h=r.height; d.why={}; if(t) ['plan','take','given'].forEach(z=>{ d.why[z]=opDdWhy(t,d.from,z); });
+function opDdStart(d,r){ const t=opTaskById(d.id); d.h=d.h0=r.height; d.w0=r.width; d.view=d.from; d.home={ cls:d.ghost.className, html:d.ghost.innerHTML }; d.why={}; if(t) ['plan','take','given'].forEach(z=>{ d.why[z]=opDdWhy(t,d.from,z); });
   document.documentElement.classList.add('op-dd-on'); try{ getSelection().removeAllRanges(); }catch(_){} if(d.mouse) try{ document.documentElement.setPointerCapture(d.pid); }catch(_){}
   const n=document.createElement('div'); n.className='op-dd-say'; n.hidden=true; d.layer.appendChild(n); d.say=n;
   d.ghost.classList.add('op-dd-ghost'); if(opMoOn()) d.ghost.animate([{scale:1},{scale:1.02}],{duration:OP_MO.tap,easing:opMoEase()});
   opDdKeep(d); }
+/* копия в руке принимает вид и ширину блока, над которым её держат: в «Можно взять» она узкая и с «+», в плане — широкая и с таймером.
+   Точка, за которую держат, остаётся под курсором; размер меняется плавно, содержимое — сразу под новую ширину */
+function opDdFit(d,k,b){ if(d.view===k) return; const g=d.ghost, t=opTaskById(d.id), home=k===d.from; if(!t||!g) return; const a=g.getBoundingClientRect(), z=1.02, w=a.width/z, h=a.height/z, cs=getComputedStyle(b), due=opDueKey(t);
+  d.view=k; if(d.fit) d.fit.forEach(x=>x.cancel());
+  if(home){ g.className=d.home.cls+' op-dd-ghost'; g.innerHTML=d.home.html; } else { const n=document.createElement('template'); n.innerHTML=k==='plan'?opPlanRowHTML({ t, why:due==='over'||due==='today'?due:'manual', solo:true },0,1):k==='take'?opTakeRowHTML(t,''):opGivenRowHTML(t,true); const e=n.content.firstElementChild; g.className=e.className+' op-td-ghost op-dd-ghost'; g.innerHTML=e.innerHTML; }
+  const w1=home?d.w0:b.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight); g.style.width=w1+'px'; const h1=home?d.h0:g.offsetHeight, x0=opDdLeft(d,d.x), y0=d.dy; d.h=h1; d.dx=Math.max(8,Math.min(w1-8,d.dx*w1/w)); d.dy=Math.max(6,Math.min(h1-6,d.dy*h1/h));
+  opDdAt(d); if(!opMoOn()) return; const o={ duration:OP_DD.fit, easing:opMoEase() };
+  d.fit=[g.animate([{ width:w+'px', height:h+'px', marginLeft:(x0-opDdLeft(d,d.x))+'px', marginTop:(d.dy-y0)+'px', overflow:'hidden' },{ width:w1+'px', height:h1+'px', marginLeft:'0px', marginTop:'0px', overflow:'hidden' }],o)].concat(Array.from(g.children).map(c=>c.animate([{ opacity:.25 },{ opacity:1 }],o))); }
+/* над блоком, который примет, карточка встаёт ровно по его краям и лишь слегка тянется за курсором; ушли с него — снова идёт за рукой */
+/* свойство translate, а не transform: увеличение в руке (scale) умножало бы и сдвиг, и карточка отъезжала бы от курсора */
+function opDdAt(d){ d.ghost.style.translate=opDdLeft(d,d.x)+'px '+(d.y-d.dy)+'px'; }
+function opDdLeft(d,x){ const l=x-d.dx; return d.dock==null?l:d.dock+Math.max(-14,Math.min(14,(l-d.dock)*.1)); }
+function opDdDock(d,l){ if(l==null?d.dock==null:d.dock!=null&&Math.abs(d.dock-l)<1) return; const a=opDdLeft(d,d.x); d.dock=l; const b=opDdLeft(d,d.x), g=d.ghost; opDdAt(d); if(opMoOn()&&Math.abs(a-b)>1) g.animate([{ marginLeft:(a-b)+'px' },{ marginLeft:'0px' }],{ duration:OP_DD.fit, easing:opMoEase(), composite:'add' }); }
 /* строку «унесли»: на её месте — гнездо; экран перерисовался посреди переноса — повторяем на новых узлах */
 function opDdKeep(d){ const el=opTdEl(d); if(!el||!el.isConnected||(el.classList.contains('op-dd-src')&&d.ph&&d.ph.isConnected)) return;
   el.classList.add('op-dd-src'); const first=!d.ph; opDdPh(d,el.parentNode,el,true); if(!first) opDdMove(d); }
@@ -66454,8 +66467,9 @@ function opDdZoneAt(x,y){ return Array.from(document.querySelectorAll('#content-
 function opDdMove(d){ const src=opTdEl(d); if(!src||!src.isConnected){ d.to=''; d.no=''; d.ids=null; return; } const z=opDdZoneAt(d.x,d.y), k=z?z.dataset.dz:'', no=k?d.why[k]:'';
   opDdZones(d,z); d.to=k&&!no?k:''; d.no=no; d.ids=null;
   d.say.hidden=!no; if(no){ d.say.textContent=no; const w=d.say.offsetWidth; d.say.style.transform='translate('+Math.max(8,Math.min(innerWidth-w-8,d.x-w/2))+'px,'+Math.min(innerHeight-56,d.y-d.dy+d.h+10)+'px)'; }
-  if(!d.to||(k===d.from&&k!=='plan')){ opDdPh(d,src.parentNode,src); return; }
-  const b=z.querySelector('.op-box-b');
+  if(!d.to||k===d.from) opDdDock(d,null); if(k===d.from) opDdFit(d,k,src.parentNode);
+  if(!d.to||(k===d.from&&k!=='plan')){ const h=d.h; d.h=d.h0; opDdPh(d,src.parentNode,src); d.h=h; return; }
+  const b=z.querySelector('.op-box-b'); opDdFit(d,k,b); if(k!==d.from) opDdDock(d,b.getBoundingClientRect().left+b.clientLeft+parseFloat(getComputedStyle(b).paddingLeft));
   if(k!=='plan'){ const g=b.querySelector(':scope>.op-grp.off'); opDdPh(d,b,k==='take'&&g?g.nextElementSibling:Array.from(b.children).find(x=>!x.classList.contains('op-ph'))||null); return; }
   const s=opDdSpot(d,b,d.y); d.ids=s.ids; opDdPh(d,b,s.ref); }
 /* место в плане: по сроку, среди одинаковых сроков — по высоте курсора */
@@ -66468,7 +66482,8 @@ function opDdSpot(d,b,y){ const key=opDueSortKey(opTaskById(d.id)), rows=Array.f
   if(d.from==='plan') return {ids:null,ref:opTdEl(d)};
   return {ids:null,ref:rows.find(r=>of(r)>key)||null}; }
 function opDdPh(d,b,ref,now){ if(ref&&ref===d.ph) return; if(d.ph&&d.ph.isConnected&&d.phB===b&&d.phRef===ref) return;
-  const mo=opMoOn()&&!now, h=d.h+'px', gap='-'+(parseFloat(getComputedStyle(b).rowGap)||0)+'px', o={duration:OP_MO.ph,easing:opMoEase()}, old=d.ph;
+  const mo=opMoOn()&&!now&&!!b.querySelector(':scope>:is(.op-prow,.op-trow):not(.op-dd-src)'), h=d.h+'px',   /* блок пуст — гнездо сразу полной высоты: иначе он на миг сжался бы и ушёл из-под курсора */
+    gap='-'+(parseFloat(getComputedStyle(b).rowGap)||0)+'px', o={duration:OP_MO.ph,easing:opMoEase()}, old=d.ph;
   if(old){ if(mo&&old.isConnected){ const a=old.animate([{height:old.getBoundingClientRect().height+'px',marginBottom:'0px'},{height:'0px',marginBottom:gap,opacity:0}],o); a.onfinish=a.oncancel=()=>old.remove(); } else old.remove(); }
   const p=document.createElement('div'); p.className='op-ph'; p.setAttribute('aria-hidden','true'); p.style.height=h; b.insertBefore(p,ref); d.ph=p; d.phB=b; d.phRef=ref;
   if(mo) p.animate([{height:'0px',marginBottom:gap,opacity:0},{height:h,marginBottom:'0px',opacity:1}],o); }
@@ -66490,7 +66505,7 @@ function opDdFly(id,r,focus){ return new Promise(done=>queueMicrotask(()=>{ cons
   l.className='pl-wrap op-wrap op-td-layer op-mo-out op-dd-fly'; l.setAttribute('aria-hidden','true'); l.inert=true; g.classList.add('op-mo-ghost'); g.style.cssText='position:fixed;margin:0;box-sizing:border-box;left:'+to.left+'px;top:'+to.top+'px;width:'+to.width+'px;height:'+to.height+'px';
   l.appendChild(g); document.body.appendChild(l); el.style.transition='none'; el.style.opacity='0';
   const end=()=>{ if(!l.isConnected) return; l.remove(); el.style.opacity=''; void el.offsetWidth; el.style.transition=''; done(); };
-  const a=g.animate([{transform:'translate('+(r.left-to.left)+'px,'+(r.top-to.top)+'px)'},{transform:'none'}],{duration:OP_DD.fly,easing:opMoEase()}); a.onfinish=a.oncancel=end; setTimeout(end,OP_DD.fly+150); })); }
+  const a=g.animate([{transform:'translate('+(r.left-to.left)+'px,'+(r.top-to.top)+'px)',width:r.width+'px',height:r.height+'px'},{transform:'none',width:to.width+'px',height:to.height+'px'}],{duration:OP_DD.fly,easing:opMoEase()}); a.onfinish=a.oncancel=end; setTimeout(end,OP_DD.fly+150); })); }
 /* r — откуда летит, key — с клавиатуры: фокус остаётся на этой задаче */
 function opDdDrop(id,from,to,why,ids,r,key){ const t=opTaskById(id), mine=!!t&&opIsMine(t);
   /* пока несли, задачу могли удалить, отдать, сделать или отправить на утверждение — решаем по тому, что сейчас */
