@@ -13,6 +13,11 @@ alter table public.yt_cache enable row level security;
 alter table public.yt_use enable row level security;
 revoke all on public.yt_cache, public.yt_use from public, anon, authenticated;
 grant select, insert, update, delete on public.yt_cache, public.yt_use to service_role;
+-- правило для всех таблиц public: замороженное агентство не пишет
+drop trigger if exists agency_frozen_guard on public.yt_cache;
+create trigger agency_frozen_guard before insert or update or delete on public.yt_cache for each statement execute function public.agency_frozen_guard();
+drop trigger if exists agency_frozen_guard on public.yt_use;
+create trigger agency_frozen_guard before insert or update or delete on public.yt_use for each statement execute function public.agency_frozen_guard();
 
 -- день у Google начинается в полночь по Калифорнии: тогда же обнуляется и его предел
 create or replace function public._yt_day() returns date language sql stable set search_path to 'public', 'pg_temp' as $$ select (now() at time zone 'America/Los_Angeles')::date $$;
