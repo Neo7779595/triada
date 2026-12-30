@@ -4193,10 +4193,12 @@ body:not(.m-app) #content-ag>#tools-body.sc{-webkit-mask-image:linear-gradient(1
 .tl-line.drag,.tl-line.drag *{cursor:grabbing!important}
 .tl-sh>.tool-card{flex-basis:212px}.tl-sh .tc-art{aspect-ratio:9/16}.tl-sh .tc-bar,.tl-sh .tc-open{display:none}.tl-sh .tc-acts{top:8px}.tl-sh .tc-bn.w{object-fit:contain}.tlf #tlf-card.tl-sh{max-width:232px;margin-inline:auto}
 .yt-p{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;display:none;align-items:center;justify-content:center;border-radius:50%;background:rgb(10 14 24 / .72);color:#fff;pointer-events:none}.tc-bn~.yt-p{display:flex}.yt-p svg{width:26px;height:26px}
-#ov-pd2 .modal.yt-w.yt-w{scrollbar-gutter:auto;max-height:none;width:min(1120px,calc(100vw - 32px),calc((100dvh - 140px) * 16 / 9));max-width:none;padding:0;overflow:hidden}#ov-pd2 .modal.yt-w.yt-w.tall{width:min(calc(100vw - 32px),calc((100dvh - 214px) * 9 / 16))}
+#ov-pd2 .modal.yt-w.yt-w{scrollbar-gutter:auto;max-height:none;width:min(1120px,calc(100vw - 32px),calc((100dvh - 168px) * 16 / 9));max-width:none;padding:0;overflow:hidden}#ov-pd2 .modal.yt-w.yt-w.tall{width:min(calc(100vw - 32px),calc((100dvh - 218px) * 9 / 16))}
+/* под роликом фон не размываем: он двигается, и браузер считал бы размытие всего экрана на каждом кадре видео */
+#ov-pd2:has(.yt-f){backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(6 9 18 / .86)}
 .yt-h{display:flex;align-items:center;gap:10px;padding:14px 14px 14px 20px}.yt-h h3{flex:1;min-width:0;margin:0;font-size:17px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .yt-b{flex:none;height:40px;padding:0 14px;border:1px solid var(--line-2);border-radius:12px;background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)));color:var(--txt);font:600 15px var(--font);cursor:pointer}.yt-b:hover{border-color:var(--accent-line)}.yt-b.x{width:40px;padding:0}
-.yt-f{position:relative;aspect-ratio:16/9;background:#000}.tall .yt-f{aspect-ratio:9/16}.yt-f iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.yt-f{position:relative;aspect-ratio:16/9;background:#000}.tall .yt-f{aspect-ratio:9/16}.yt-f iframe,.yt-ph{position:absolute;inset:0;width:100%;height:100%;border:0}.yt-ph{object-fit:cover;opacity:.5}   /* обложка, пока плеер грузится */
 @media(max-width:768px){#ov-pd2 .modal.yt-w.yt-w{width:min(100vw,calc((100dvh - 140px) * 16 / 9))}#ov-pd2 .modal.yt-w.yt-w.tall{width:min(100vw,calc((100dvh - 200px) * 9 / 16))}}.tall .yt-h{flex-wrap:wrap}.tall .yt-h h3{flex-basis:calc(100% - 50px)}.tall #yt-out{order:3;flex:1}
 #tools-body.still .tool-card{animation:none}.tl-flat.tl-flat{padding:0}.tl-sw{margin:0 2px 12px;font-size:15px;color:var(--txt-2)}.tool-card mark{padding:0 1px;border-radius:4px;background:color-mix(in srgb,var(--accent) 26%,transparent);color:inherit}
 /* на компьютере новая категория — в списке категорий, на телефоне — в «+» */body:not(.m-app) .tl-nc{display:none}
@@ -33690,6 +33692,7 @@ function mxFit(ov){
   const m = ov.querySelector(':scope>.modal'); if(!m || !ov.classList.contains('on') || MX_OWN.has(ov.id)) return;
   const clear = () => { if(!m._mx) return; if(m._mx.b){ m._mx.b.classList.remove('mx-b'); m._mx.b.style.maxHeight = ''; } if(m._mx.s) m._mx.s.forEach(e => { e.style.maxHeight = ''; }); if(m._mx.h){ m.style.maxHeight = ''; } m.classList.remove('mx-a'); m._mx = null; };
   if(innerWidth < 769 || document.body.classList.contains('m-app')){ clear(); return; }
+  if(m.classList.contains('yt-w')) return;                                     // плеер считает размер сам: 16:9 от свободной высоты
   const os = getComputedStyle(ov), room = ov.clientHeight - parseFloat(os.paddingTop) - parseFloat(os.paddingBottom); if(!(room > 120)) return;
   let X = m._mx; if(X && X.b && !m.contains(X.b)){ m._mx = X = null; }
   if(X && X.s){ const y = X.s.map(e => e.scrollTop); X.s.forEach(e => { e.style.maxHeight = ''; }); X.y = y; }      // свои прокрутки меряем без ограничения, место потом возвращаем
@@ -33700,14 +33703,18 @@ function mxFit(ov){
   if(!b && /flex|grid/.test(getComputedStyle(m).display)){                    // окно само сжимает своё содержимое: предел высоты стоит всегда, снимать его незачем
     m.style.maxHeight = lim + 'px'; X.h = 1;
     if(need <= lim + 1 || m.scrollHeight <= m.clientHeight + 1){ m.classList.remove('mx-a'); return; }
-  } else if(need <= lim + 1){ if(X.s && X.y) X.s.forEach((e, i) => { e.scrollTop = X.y[i]; }); clear(); return; }
+  } else if(need <= lim + 1){
+    /* Блок только что ограничили, и он сразу «поместился»: его ширина зависит от высоты (видео, картинка). Снять предел — вырастет снова,
+       и окно задёргается без конца. Предел оставляем: блоку, который правда стал меньше, он не мешает. */
+    if(X.b && X.room===room && performance.now() - X.at < 600) return;
+    if(X.s && X.y) X.s.forEach((e, i) => { e.scrollTop = X.y[i]; }); clear(); return; }
   const S = X.b ? [] : (X.s || mxOwn(m)), cut = full - lim;
   if(S.length && S.every(e => m.contains(e) && e.offsetHeight - cut >= 90)){
     X.s = S; S.forEach((e, i) => { e.style.maxHeight = (e.offsetHeight - cut) + 'px'; if(X.y && X.y[i]) e.scrollTop = X.y[i]; }); X.y = null; return;
   }
   X.s = null;
   const t = X.b || mxBody(m), rest = t ? full - t.offsetHeight : 0;
-  if(t && lim - rest >= 140){ X.b = t; t.classList.add('mx-b'); t.style.maxHeight = (lim - rest) + 'px'; m.classList.remove('mx-a'); }
+  if(t && lim - rest >= 140){ if(!X.b){ X.at = performance.now(); X.room = room; } X.b = t; t.classList.add('mx-b'); t.style.maxHeight = (lim - rest) + 'px'; m.classList.remove('mx-a'); }
   else { m.style.maxHeight = lim + 'px'; X.h = 1; m.classList.add('mx-a'); }
 }
 function mxInit(){
@@ -73379,7 +73386,7 @@ const ytCover=(y,tall)=>y&&y.id?'<img class="tc-bn" data-y="'+y.id+'" data-n="'+
 function ytImg(i,bad){ if(!bad&&i.naturalWidth>200) return; const n=+i.dataset.n+1; if(!YT_PIC[n]){ i.remove(); return; } i.dataset.n=n; if(i.closest('.tl-sh')) i.classList.add('w'); i.src='https://i.ytimg.com/vi/'+i.dataset.y+'/'+YT_PIC[n]+'.jpg'; }
 /* категория Shorts: вертикальные карточки, новые Shorts складываются в неё сами. Своё название («Шортс») тоже узнаём */
 const tlSh=c=>/^#?(shorts|шорт(с|сы|ы)?)$/.test(tlKey(c));
-const ytFrame=(y,n)=>'<iframe src="https://www.youtube-nocookie.com/embed/'+(y.id||'videoseries')+'?autoplay=1&rel=0&playsinline=1'+(y.t?'&start='+y.t:'')+(y.list?'&list='+y.list:'')+'" title="'+_attr(n)+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+const ytFrame=(y,n)=>(y.id?'<img class="yt-ph" src="https://i.ytimg.com/vi/'+y.id+'/hqdefault.jpg" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'<iframe src="https://www.youtube-nocookie.com/embed/'+(y.id||'videoseries')+'?autoplay=1&rel=0&playsinline=1'+(y.t?'&start='+y.t:'')+(y.list?'&list='+y.list:'')+'" title="'+_attr(n)+'" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
 /* ролик — в окне кабинета. false — это не ролик (канал, другой сайт) или демо, которое наружу не ходит: открываем как обычную ссылку */
 function ytShow(it,u){ const y=ytOf(u); if(!y||window.DEMO) return false;   pd2Open('<div class="modal yt-w'+(y.tall?' tall':'')+'"><div class="yt-h"><h3 data-own>'+_ddH(it.name)+'</h3><button type="button" class="yt-b" id="yt-out">Открыть на YouTube</button><button type="button" class="yt-b x" aria-label="Закрыть" onclick="pd2Close()">✕</button></div><div class="yt-f">'+ytFrame(y,it.name)+'</div></div>');
   document.getElementById('yt-out').onclick=()=>{ pd2Close(); window.open(tlHref(u),'_blank','noopener,noreferrer'); }; return true; }
