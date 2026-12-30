@@ -168,7 +168,7 @@ const setup = () => {
   });
   ok('цвет категории проброшен в разметку', cat.v === '#37E6C8', cat);
   ok('счётчик носит цвет категории', cat.ct === 'rgb(55, 230, 200)', cat.ct);
-  ok('в категории карточки и плитка добавления', cat.cards === 3 && cat.add === 1, cat);
+  ok('в категории карточки и кнопка добавления', cat.cards === 3 && cat.add === 1, cat);
 
   console.log('\n[H] поиск и отбор');
   await page.evaluate(setup); const F = await page.evaluate(async () => {
