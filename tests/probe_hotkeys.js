@@ -47,6 +47,15 @@ const SETUP = role => {
   ok('выключил одиночные клавиши: B молчит, Ctrl K и ? работают', !off.on && ck && q, { off, ck, q });
   await p.click('#hk-help .hk-sw'); await key('Escape'); await key('b'); ok('включил обратно — работают', (await st()).on);
 
+  await shut();
+  console.log('[3а] клавиши проектов: одни на всю команду, архив их не занимает');
+  const PK = await p.evaluate(() => { const was = PROJECTS.slice(), o = {}, set = L => { PROJECTS.length = 0; L.forEach(x => PROJECTS.push({ logo: 'D', status: 'active', _tasks: [], _stages: [], ...x })); hkReset(); hkSyncKeys(); return L.map(x => hkProjKey(x.id) || '·').join(''); };
+    o.db = set([{ id: 'a', name: 'DTR SYSTEM', hk: 'K' }, { id: 'b', name: 'DeTroyd Smart', hk: 'Z' }, { id: 'c', name: 'Архив', hk: '', status: 'done' }, { id: 'd', name: 'Без клавиши', hk: '' }]); o.ls = localStorage.getItem(_hkPkKey());
+    hkGoOpen(); o.go = [...document.querySelectorAll('#hk-go .hk-i')].map(e => e.querySelector('kbd').textContent + ' ' + e.querySelector('.nm').textContent).join('|'); hkGoClose(); o.part = set([{ id: 'b', name: 'DeTroyd Smart', hk: 'Z' }]);
+    o.demo = set([{ id: 'a', name: 'DTR SYSTEM', status: 'done' }, { id: 'b', name: 'DeTroyd Smart' }, { id: 'c', name: 'Тест' }]); const x = document.createElement('div'); x.innerHTML = hkRef(); o.ref = [...x.querySelectorAll('.hk-r .l')].map(e => e.textContent).filter(t => /DTR|DeTroyd|Тест/.test(t)).join('|'); localStorage.removeItem(_hkPkKey()); PROJECTS.length = 0; was.forEach(x => PROJECTS.push(x)); hkReset(); hkSyncKeys(); return o; });
+  ok('буквы берутся из базы: K и Z, у архива и лишнего их нет, в браузере ничего не хранится', PK.db === 'KZ··' && PK.ls === null && PK.go === 'K DTR SYSTEM|Z DeTroyd Smart', PK);
+  ok('сотрудник видит один проект — буква та же, что у владельца', PK.part === 'Z', PK); ok('без базы (демо) архив буквы не занимает: D у действующего, в шпаргалке архива нет', PK.demo === '·DT' && PK.ref === 'DeTroyd Smart|Тест', PK);
+
   /* находки ревью: что под окном — не трогаем, повтор не дёргает, список проектов не остаётся поверх поиска */
   await shut(); await key('Shift+Slash'); await key('3'); await key('b'); const U = await p.evaluate(() => ({ m: _hkCurMod(), ov: !!document.querySelector('.ov.on'), h: document.getElementById('hk-help').classList.contains('on') })); await key('Escape'); ok('открыт справочник — клавиши под ним молчат', U.m === 'calendar' && !U.ov && U.h, U);
   await key('g'); await key('Control+k'); const GK = await p.evaluate(() => [document.getElementById('hk-go').classList.contains('on'), document.getElementById('cmdk').classList.contains('on')]); await p.evaluate(() => cmdkClose()); ok('G, потом Ctrl K — остаётся только поиск', !GK[0] && GK[1], GK);
