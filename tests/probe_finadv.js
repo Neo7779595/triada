@@ -88,6 +88,23 @@ const eq = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), { ест�
   eq('возврат 1 по второму: 3 / 5 / 4', Q.two1, [[3000000, 5000000, 4000000], [3000000, 5000000, 4000000], 12000000]);
   eq('убыток месяца — как у обычной прибыли: к распределению 0, доли считают минус', Q.loss, [[3000000, 0, 3000000], [3000000, -2000000, 3000000], 4000000]);
 
+  console.log('[9б] ревью: без проекта, прошлым числом, месяцы после распределения');
+  const V = await page.evaluate(async () => { const o = {}, A = x => zA(9000000, '2026-10-05', '2026-10-01', '2026-12-31', x), r = (a, d, x) => zO('refund_out', a, d, x), g = ops => { zS(ops); return [zB(), zDue()]; }, no = { project_id: null };
+    o.all = g([A(no), r(9000000, '2026-10-20')]); o.six = g([A(no), r(6000000, '2026-10-20')]); o.other = g([A(), r(1000000, '2026-11-10')]); o.back = g([A(no), r(1000000, '2026-11-10', { project_id: 'a' })]);
+    const mon = (p, b) => ({ id: 'm' + p, period: p + '-01', closed_at: '2026-12-02T06:00:00Z', distributed: { v: 2, base: b, given: 0, rows: [] } }), w = id => { const e = document.getElementById(id); return e.style.display === 'none' ? '' : zT(e.textContent); };
+    const a = A(); zS([a], { mon: [mon('2026-10', 3000000), mon('2026-11', 3000000)] }); finOpOpen('refund_out'); await zSleep(60); dpPick('fnx-o-dt', '2026-10-20'); _finFill('fnx-o-pj', 'a'); document.getElementById('fnx-o-am').value = '6 000 000'; fnvOpLive(); o.w = w('fnx-o-mw'); o.sum = zT(document.getElementById('fnv-o-sum').textContent); finClose();
+    const q = r(6000000, '2026-10-20', { project_id: 'a' }); FINX.ops = [a, q]; finLogOpen(); finOpVoid(q.id); o.void = zT(document.getElementById('fnx-log-b').textContent); finClose();
+    const e = A({ period_from: null, period_to: null }); zS([e, zO('income', 5000000, '2026-11-03')], { mon: [mon('2026-11', 5000000)] }); finAdvOpen(e.id); dpPick('fnx-av-f', '2026-10-01'); o.w0 = w('fnx-av-w'); dpPick('fnx-av-t', '2026-12-31'); o.w1 = w('fnx-av-w'); o.h1 = zT(document.getElementById('fnx-av-h').textContent); dpPick('fnx-av-t', '2026-10-31'); o.w2 = w('fnx-av-w'); finClose();
+    zS([e, r(5000000, '2026-10-20', { project_id: 'a' })]); finAdvOpen(e.id); dpPick('fnx-av-f', '2026-10-01'); dpPick('fnx-av-t', '2026-12-31'); o.h2 = zT(document.getElementById('fnx-av-h').textContent); finClose(); e.period_from = '2026-10-01'; e.period_to = '2026-12-31'; o.after = g(FINX.ops)[0]; return o; });
+  eq('аванс и полный возврат без проекта: 0 / 0 / 0', V.all, [[0, 0, 0], 0]);
+  eq('вернули 6 из 9 без проекта: 3 / 0 / 0', V.six, [[3000000, 0, 0], 3000000]);
+  eq('возврат без проекта аванс проекта не трогает: 3 / 2 / 3', V.other, [[3000000, 2000000, 3000000], 8000000]);
+  eq('возврат по проекту аванс без проекта не трогает', V.back, [[3000000, 2000000, 3000000], 8000000]);
+  ok('возврат 6 от 20 октября меняет ноябрь, а не октябрь: форма так и говорит', /^Прибыль за ноябрь уже/.test(V.w) && /Из отложенного аванса ?−6 000 000/.test(V.sum), [V.w, V.sum]);
+  ok('и отмена такого возврата — тоже', /Прибыль за ноябрь уже распределена — отмена/.test(V.void), V.void);
+  ok('месяцы: предупреждаем, если распределённый ноябрь изменится, и только тогда', V.w0 === '' && /^Прибыль за ноябрь уже/.test(V.w1) && V.w2 === '' && V.h1 === '3 000 000 сум в месяц, 3 месяца', [V.w0, V.w1, V.w2, V.h1]);
+  ok('часть вернули: 4 из 9, это октябрь 3 и ноябрь 1 — так и войдёт', V.h2 === 'После возврата осталось 4 000 000 сум: окт 3 000 000, ноя 1 000 000' && V.after.join() === '3000000,1000000,0', [V.h2, V.after]);
+
   console.log('[10] случайные журналы');
   const F = await page.evaluate(() => { let s = 20261230; const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }, pick = a => a[Math.floor(rnd() * a.length)], bad = []; let months = 0;
     const day = (m, d) => { const x = new Date(2026, 3 + m, d); return _finS(x); };

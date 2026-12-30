@@ -137,6 +137,16 @@ const eq = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), { ест�
     p = seed([]); FINP.length = 0; const k1 = zP('out', 'Налог', 9000000, { every: 'quarter', starts_on: '2026-08-20', day_of_month: 20, category: 'Налоги' }); FINP.push(k1); FINX.ops = [zPaid(k1, '2026-08', 9000000), zPaid(k1, '2026-11', 9000000)]; await card(k1.id, '12 000 000'); o.early = [await card(FINP[1].id, null, () => { document.getElementById('fnx-p-st').value = '2027-01-20'; }), FINP[1].starts_on];
     return o;
   });
+  const LK = await page.evaluate(async () => { const o = {}, L = () => Object.entries(finPlanLinks(FINP).next).map(([a, b]) => { const p = FINP.find(x => x.id === a); return [p.title, p.counterparty, b.title, b.counterparty].filter(Boolean).join('/'); });
+    const long = async p => { finPlanEdit(p.id); await zSleep(20); finPlanEndClear(); window.__t = ''; finPlanSave(p.id); await zSleep(50); finClose(); return window.__t; };
+    const h = zP('out', 'Хостинг', 1000000, { every: 'year', starts_on: '2025-12-31', day_of_month: 31, ends_on: '2026-12-31', category: 'Сервисы' }); zS({ plans: [h, zP('out', 'Домен', 500000, { every: 'year', starts_on: '2027-01-01', day_of_month: 1, category: 'Сервисы' })] }); zDb(); o.year = [L(), await long(h)];
+    const s = (w, x) => zP('out', 'Зарплата', 3000000, Object.assign({ category: 'Зарплата', counterparty: w }, x)), n = s('Нур-Ислам', { ends_on: '2026-12-31' }); zS({ plans: [n, s('Мираншах', { starts_on: '2027-01-01' })] }); zDb(); o.who = [L(), await long(n)];
+    zS({ plans: [s('Нур-Ислам'), s('Мираншах')] }); zDb(); for (const p of FINP.slice()) { finPlanEdit(p.id); await zSleep(20); document.getElementById('fnx-p-am').value = '4 000 000'; finPlanSave(p.id); await zSleep(50); finClose(); } o.both = L();
+    const q = (t, x) => zP('in', t, 9000000, Object.assign({ every: 'quarter', project_id: 'a', day_of_month: 20 }, x)); zS({ plans: [q('Первый договор', { starts_on: '2026-08-20', ends_on: '2027-02-19' }), q('Второй договор', { starts_on: '2027-02-20' })] }); o.quarter = L(); FINP[1].title = 'Первый договор'; o.same = L(); return o; });
+  eq('«Хостинг» до 31 декабря и «Домен» с 1 января — разные, продлить можно', LK.year, [[], 'Сохранено']);
+  eq('зарплаты разных людей не связаны', LK.who, [[], 'Сохранено']);
+  eq('подняли обоим — каждая к своей', LK.both.sort(), ['Зарплата/Мираншах/Зарплата/Мираншах', 'Зарплата/Нур-Ислам/Зарплата/Нур-Ислам']);
+  eq('два квартальных договора проекта — не пара, одно название — пара', [LK.quarter, LK.same], [[], ['Первый договор/Первый договор']]);
   const one6 = ['2026-12-05:0', '2027-01-05:6000000', '2027-02-05:6000000'];
   eq('двойной клик в карточке: одна новая строка, январь 6, а не 12', RB.dbl1, [2, one6]);
   eq('двойной клик в «Следующем месяце»', RB.dbl2, [2, one6]);

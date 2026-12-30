@@ -139,8 +139,11 @@ function finPlanLinks(plans){
   live.forEach(q=>{ if(q.starts_on){ const k=key(q,D(q.starts_on)); (heads[k]=heads[k]||[]).push(q); } });
   live.forEach(p=>{ if(p.ends_on){ const k=key(p,finPlus(D(p.ends_on),1)); if(heads[k]) (tails[k]=tails[k]||[]).push(p); } });
   const title=(a,b)=>n(a.title)===n(b.title), who=(a,b)=>n(a.counterparty)===n(b.counterparty), cat=(a,b)=>!!n(a.category)&&n(a.category)===n(b.category);
+  /* Разным людям — разные платежи. У ежемесячного своя дата начала бывает только у новой суммы, поэтому ему хватает статьи
+     или проекта; квартальный и годовой начинаются сами по себе: «Хостинг» до 31 декабря и «Домен» с 1 января — не пара. */
+  const other=(a,b)=>!!n(a.counterparty)&&!!n(b.counterparty)&&!who(a,b), mon=a=>a.every==='month';
   const same=[(a,b)=>title(a,b)&&who(a,b)&&n(a.category)===n(b.category)&&a.day_of_month===b.day_of_month, (a,b)=>title(a,b)&&who(a,b), title,
-    (a,b)=>cat(a,b)&&who(a,b), (a,b)=>a.flow==='in'&&a.project_id!=null&&a.project_id!==''];
+    (a,b)=>cat(a,b)&&who(a,b)&&(mon(a)||!!n(a.counterparty)), a=>mon(a)&&a.flow==='in'&&a.project_id!=null&&a.project_id!==''].map(f=>(a,b)=>!other(a,b)&&f(a,b));
   Object.keys(tails).forEach(k=>same.forEach(f=>tails[k].forEach(p=>{
     if(next[p.id]) return;
     const c=heads[k].filter(q=>q.id!==p.id&&!prev[q.id]&&f(p,q)); if(c.length!==1) return;
@@ -191,8 +194,7 @@ function finAdvMath(ops){
         const one=Math.floor(a/n);
         M.forEach((m,i)=>parts.push({ o, m, d:m<=pm?d:m+'-01', a:i===n-1?a-one*(n-1):one }));
         return; }
-      if(o.project_id==null) return;
-      const mine=x=>x.o.project_id!=null&&String(x.o.project_id)===String(o.project_id);
+      const mine=x=>String(x.o.project_id||'')===String(o.project_id||'');   // без проекта — тоже пара: такой возврат гасит такой аванс
       let rest=a; const take=(x,f)=>{ const g=Math.min(rest,x[f]); x[f]-=g; rest-=g; };
       none.slice().reverse().filter(mine).forEach(x=>take(x,'left'));
       parts.filter(x=>mine(x)&&x.d.slice(0,7)>pm).reverse().sort((x,y)=>y.m.localeCompare(x.m)).forEach(x=>take(x,'a'));

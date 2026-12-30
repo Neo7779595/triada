@@ -54013,7 +54013,7 @@ function finAdvMonths(from,to){
 }
 /* parts — части авансов: { o, m, d, a } — месяц, день, когда часть входит в прибыль, и сколько в ней осталось.
    none — авансы без месяцев: { o, left }. back — Map: возврат → сколько в нём ещё не вошедшего в прибыль.
-   Возврат клиенту сперва гасит то, что ещё отложено по тому же проекту: сначала авансы без месяцев, потом части с
+   Возврат клиенту сперва гасит то, что ещё отложено по тому же проекту (без проекта — по авансам без проекта): сначала авансы без месяцев, потом части с
    последнего месяца. Этого в прибыли не было — она не уменьшается; остальное уменьшает прибыль месяца возврата. */
 function finAdvMath(ops){
   const parts=[], none=[], back=new Map(), day=o=>String(o.op_date||'').slice(0,10), amt=o=>Math.round(Number(o.amount)||0);
@@ -54025,8 +54025,7 @@ function finAdvMath(ops){
         const one=Math.floor(a/n);
         M.forEach((m,i)=>parts.push({ o, m, d:m<=pm?d:m+'-01', a:i===n-1?a-one*(n-1):one }));
         return; }
-      if(o.project_id==null) return;
-      const mine=x=>x.o.project_id!=null&&String(x.o.project_id)===String(o.project_id);
+      const mine=x=>String(x.o.project_id||'')===String(o.project_id||'');   // без проекта — тоже пара: такой возврат гасит такой аванс
       let rest=a; const take=(x,f)=>{ const g=Math.min(rest,x[f]); x[f]-=g; rest-=g; };
       none.slice().reverse().filter(mine).forEach(x=>take(x,'left'));
       parts.filter(x=>mine(x)&&x.d.slice(0,7)>pm).reverse().sort((x,y)=>y.m.localeCompare(x.m)).forEach(x=>take(x,'a'));
@@ -54213,8 +54212,11 @@ function finPlanLinks(plans){
   live.forEach(q=>{ if(q.starts_on){ const k=key(q,D(q.starts_on)); (heads[k]=heads[k]||[]).push(q); } });
   live.forEach(p=>{ if(p.ends_on){ const k=key(p,finPlus(D(p.ends_on),1)); if(heads[k]) (tails[k]=tails[k]||[]).push(p); } });
   const title=(a,b)=>n(a.title)===n(b.title), who=(a,b)=>n(a.counterparty)===n(b.counterparty), cat=(a,b)=>!!n(a.category)&&n(a.category)===n(b.category);
+  /* Разным людям — разные платежи. У ежемесячного своя дата начала бывает только у новой суммы, поэтому ему хватает статьи
+     или проекта; квартальный и годовой начинаются сами по себе: «Хостинг» до 31 декабря и «Домен» с 1 января — не пара. */
+  const other=(a,b)=>!!n(a.counterparty)&&!!n(b.counterparty)&&!who(a,b), mon=a=>a.every==='month';
   const same=[(a,b)=>title(a,b)&&who(a,b)&&n(a.category)===n(b.category)&&a.day_of_month===b.day_of_month, (a,b)=>title(a,b)&&who(a,b), title,
-    (a,b)=>cat(a,b)&&who(a,b), (a,b)=>a.flow==='in'&&a.project_id!=null&&a.project_id!==''];
+    (a,b)=>cat(a,b)&&who(a,b)&&(mon(a)||!!n(a.counterparty)), a=>mon(a)&&a.flow==='in'&&a.project_id!=null&&a.project_id!==''].map(f=>(a,b)=>!other(a,b)&&f(a,b));
   Object.keys(tails).forEach(k=>same.forEach(f=>tails[k].forEach(p=>{
     if(next[p.id]) return;
     const c=heads[k].filter(q=>q.id!==p.id&&!prev[q.id]&&f(p,q)); if(c.length!==1) return;
@@ -54539,7 +54541,7 @@ function finMoneyBlock(){
     +'<div class="fnx-h-sub"><span>Оборотные <b'+(m.working<0?' class="neg"':'')+'>'+_finSig(m.working)+'</b></span>'
     +(m.reserve?'<span>Резерв <b>'+_finSig(m.reserve)+'</b></span>':'')+'</div>'
     +(m.prepaid?('<div class="fnx-h-note">За '+escH(P.label)+' авансами пришло '+_finNum(m.prepaid)
-      +' — эти деньги ещё не заработаны: они не в прибыли и не делятся</div>'):'')
+      +': в прибыль войдут по месяцам, за которые заплачено</div>'):'')
     +'</div>'+free+'</div>'
     +'<div class="fnx-acts">'
     +'<button class="fnx-btn primary" onclick="finOpOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Операция</button>'
@@ -54829,6 +54831,8 @@ function _finMonWarnT(names,v2,act){
   return 'Прибыль за '+names+' уже распределена — '+(act==='void'?'отмена её изменит.':'эта запись её изменит.')
     +(v2 ? (' После '+(act==='void'?'отмены':'записи')+' откройте «Распределение» и пересчитайте.') : '');
 }
+/* Возврат аванса прошлым числом меняет не свой месяц, а следующие: гасит их части */
+const _FIN_ADV_KIND={ prepay:1, refund_out:1 };
 /* Аванс входит в прибыль нескольких месяцев: какие из распределённых изменятся, если он появится (save) или исчезнет (void) */
 function _finAdvWarn(o,act){
   const ops=_FX().ops||[], t=finToday(), other=act==='void'?ops.filter(x=>x!==o):ops.filter(x=>x.id!==o.id).concat([o]);
@@ -54839,10 +54843,10 @@ function _finAdvWarn(o,act){
 }
 function _finOpWarnDraw(){
   const w=document.getElementById('fnx-o-mw'); if(!w) return;
-  const t=FIN_OP.kind==='prepay' ? _finAdvWarn(_finAdvTrial(),'save')
+  const t=_FIN_ADV_KIND[FIN_OP.kind] ? _finAdvWarn(_finAdvTrial(),'save')
     : (FIN_OP.kind==='loan_repay' && !fnvOpAmt('fnx-o-it')) ? '' : _finMonWarn(_finV('fnx-o-dt'),FIN_OP.kind,'save');   // тело займа прибыль не меняет, проценты — меняют
   w.style.display=t?'':'none'; if(t) w.textContent=t; }
-function finOpMonthWarn(){ if(FIN_OP.kind!=='prepay') _finOpWarnDraw(); fnvOpLive(); }   // у аванса зависит и от суммы — рисует fnvOpLive
+function finOpMonthWarn(){ if(!_FIN_ADV_KIND[FIN_OP.kind]) _finOpWarnDraw(); fnvOpLive(); }   // у аванса и возврата зависит и от суммы — рисует fnvOpLive
 window.finOpMonthWarn=finOpMonthWarn;
 /* Предупреждение о резерве появляется по выбору счёта, а не по типу: расход
    с резерва законен, но должен быть замечен. */
@@ -55015,7 +55019,7 @@ function finOpVoid(id){
     return;
   }
   /* Отмена в уже распределённом месяце меняет его прибыль — говорим до отмены, как и при записи */
-  const mt=o.kind==='prepay' ? _finAdvWarn(o,'void') : (o.kind==='loan_repay' && !_finLoanInt(o)) ? '' : _finMonWarn(String(o.op_date||'').slice(0,10),o.kind,'void');
+  const mt=_FIN_ADV_KIND[o.kind] ? _finAdvWarn(o,'void') : (o.kind==='loan_repay' && !_finLoanInt(o)) ? '' : _finMonWarn(String(o.op_date||'').slice(0,10),o.kind,'void');
   const mw=mt ? ('<div class="fnx-hint">'+escH(mt)+'</div>') : '';
   b.innerHTML=
     '<div class="fnx-warn" style="grid-column:auto">Отменяем: '+head+mw
@@ -59296,15 +59300,17 @@ function _fnvOpSum(){
     const M = finAdvMath([_finAdvTrial()]).parts, now = M.filter(p => p.d<=d).reduce((s,p) => s+p.a, 0);
     L += M.length ? ln('В прибыль '+PPD_MONF[mi], nr ? dash : fnvSg(now))+ln('На следующие месяцы', nr ? dash : _finNum(a-now)) : ln('В прибыль', '<span class="fnv-s">укажите месяцы</span>');
   } else L += ln('Прибыль '+PPD_MONF[mi], nr ? dash : pnl && (dP || !a) ? fnvSg(dP) : '<span class="fnv-s">не меняется</span>');
+  /* возврат аванса: что взято из отложенного, прибыль этого месяца не трогает */
+  if(k==='refund_out' && !nr && a>0){ const o = _finAdvTrial(), cut = finAdvMath((_FX().ops||[]).concat([o])).back.get(o)||0; if(cut>0) L += ln('Из отложенного аванса', '−'+_finNum(cut)); }
   const pj = _finV('fnx-o-pj'), pIn = { income:1, prepay:1 }, pOut = { expense:1, refund_out:1 };
   const pn = pj ? (((typeof PROJECTS!=='undefined' ? PROJECTS : [])||[]).filter(p => String(p.id)===pj)[0]||{}).name||'' : '';
   /* строка проекта — у тех видов, где есть поле «Проект» */
   if(pIn[k] || pOut[k]) L += pj ? ln('P&L проекта · '+escH(pn), nr ? dash : fnvSg(pIn[k] ? a : -a)) : ln('P&L проекта', '<span class="fnv-s">не меняется</span>');
   return '<div class="fnv-lbl">Что запишется</div><div class="fnv-ow-h"><span class="fnv-ai '+ic[0]+'">'+ic[1]+'</span><div><div class="fnv-ow-t">'+escH(K.l)+'</div><div class="fnv-ow-s fnv-s">'+escH(_fnvOpWhat(k, PPD_MONF[mi]))+'</div></div></div>'+L;
 }
-/* Аванс из формы — пробной операцией */
+/* Аванс или возврат из формы — пробной операцией */
 function _finAdvTrial(){
-  return { id:'fnv-trial', kind:'prepay', amount:fnvOpAmt(), op_date:_finV('fnx-o-dt')||finToday(), account_id:_finV('fnx-o-ac'), project_id:_finV('fnx-o-pj')||null,
+  return { id:'fnv-trial', kind:FIN_OP.kind, amount:fnvOpAmt(), op_date:_finV('fnx-o-dt')||finToday(), account_id:_finV('fnx-o-ac'), project_id:_finV('fnx-o-pj')||null,
     period_from:_finV('fnx-o-pf')||null, period_to:_finV('fnx-o-pt')||null };
 }
 const FIN_ADV_MAX = 60;   // пять лет: дальше — почти наверняка опечатка в годе
@@ -59332,11 +59338,19 @@ function finAdvOpen(id){
     +'<p>'+_finNum(o.amount)+' сум, '+escH(_finDay(o.op_date))+(pn ? ' · <span data-own>'+escH(pn)+'</span>' : '')+'</p></div>'
     +'<div class="modal-b"><div class="fnx-f"><div><label class="fnx-fl">Период с</label>'+dateField('fnx-av-f', from, null, 'finAdvLive()')+'</div>'
     +'<div><label class="fnx-fl">по</label>'+dateField('fnx-av-t', '', null, 'finAdvLive()')+'</div>'
-    +'<div class="wide fnv-adv" id="fnx-av-h">'+finAdvHint(0, from, '')+'</div></div></div>'
+    +'<div class="wide fnv-adv" id="fnx-av-h">'+finAdvHint(0, from, '')+'</div><div class="wide fnx-warn" id="fnx-av-w" style="display:none"></div></div></div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="finClose()">Отмена</button><button class="btn-primary" onclick="finAdvSave()">Сохранить</button></div></div>');
   window._FINADV = { id:o.id, a:Math.round(Number(o.amount)||0) };
 }
-function finAdvLive(){ const h = document.getElementById('fnx-av-h'), A = window._FINADV; if(h && A) h.innerHTML = finAdvHint(A.a, _finV('fnx-av-f'), _finV('fnx-av-t')); }
+function finAdvLive(){
+  const h = document.getElementById('fnx-av-h'), w = document.getElementById('fnx-av-w'), A = window._FINADV; if(!h || !w || !A) return;
+  const f = _finV('fnx-av-f'), t = _finV('fnx-av-t'), ops = _FX().ops||[], was = ops.filter(x => x && x.id===A.id)[0], n = finAdvMonths(f, t).length;
+  h.innerHTML = finAdvHint(A.a, f, t); w.style.display = 'none'; if(!was || !n || n>FIN_ADV_MAX) return;
+  /* часть уже вернули: возврат гасит последние месяцы, поэтому доли неравные — показываем, что осталось, по месяцам */
+  const o = Object.assign({}, was, { period_from:f, period_to:t }), P = finAdvMath(ops.filter(x => x!==was).concat([o])).parts.filter(p => p.o===o && p.a>0), left = P.reduce((s,p) => s+p.a, 0);
+  if(left<A.a){ const L = P.slice(0,6).map(p => FIN_MON_SHORT[Number(p.m.slice(5,7))-1]+' <b class="fnv-n">'+_finNum(p.a)+'</b>').join(', ')+(P.length>6 ? '…' : '');
+    h.innerHTML = 'После возврата осталось <b class="fnv-n">'+_finNum(left)+'</b> сум'+(L ? ': '+L : ''); }
+  const x = _finAdvWarn(o, 'save'); if(x){ w.textContent = x; w.style.display = ''; } }
 function finAdvSave(){
   const A = window._FINADV, f = _finV('fnx-av-f'), t = _finV('fnx-av-t'), n = finAdvMonths(f, t).length; if(!A || A.busy) return;
   if(!n){ toast(f && t ? 'Последний месяц аванса раньше первого' : 'Укажите, за какие месяцы аванс'); return; }
@@ -59374,7 +59388,7 @@ function fnvOpLive(){
   const m = finM(), bal = id => { const x = (m.byId||{})[id]; return x ? Math.round(x.bal||0) : 0; };
   [['fnx-o-ac','fnv-o-acb'],['fnx-o-a2','fnv-o-a2b']].forEach(p => { const e = document.getElementById(p[1]); if(e) e.textContent = _finV(p[0]) ? 'на счёте '+_finSig(bal(_finV(p[0]))) : ''; });
   const h = document.getElementById('fnv-o-pjh'); if(h) h.textContent = _finV('fnx-o-pj') ? '' : 'без проекта — не попадёт в P&L';
-  if(FIN_OP.kind==='prepay') _finOpWarnDraw();
+  if(_FIN_ADV_KIND[FIN_OP.kind]) _finOpWarnDraw();
   const av = document.getElementById('fnv-o-adv'); if(av) av.innerHTML = finAdvHint(fnvOpAmt(), _finV('fnx-o-pf'), _finV('fnx-o-pt'));
   const iu = document.getElementById('fnv-o-itu'); if(iu) iu.textContent = _fnvOpCur==='usd' ? ', $' : '';
   window._finDupOk = false;   // форму поправили — предупреждение о повторе снова в силе
