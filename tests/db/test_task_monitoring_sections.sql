@@ -72,7 +72,9 @@ set role authenticated; select t52_as('01'); select t52('строки проек
 select link_group_save(jsonb_build_object('name', 'Кафе', 'projects', jsonb_build_array(t52_p('01')))); select link_group_save(jsonb_build_object('name', 'Ведёт Мираншах', 'lead', t52_u('02')));
 select t52('группа по сотруднику: состав сам', (select string_agg((x->>'name') || ':' || jsonb_array_length(x->'projects'), ' ' order by x->>'name') from jsonb_array_elements(link_groups_get()) x) = 'Ведёт Мираншах:1 Кафе:1');
 reset role; select t52_as(''); update projects set lead_id = t52_u('02') where id = t52_p('01'); set role authenticated; select t52_as('01'); select t52('проект передали — он в группе сразу', (select jsonb_array_length(x->'projects') = 2 from jsonb_array_elements(link_groups_get()) x where x->>'name' = 'Ведёт Мираншах'));
-select t52_as('02'); select t52('сотрудник видит в группе только свои проекты', (select string_agg(jsonb_array_length(x->'projects')::text, ' ') from jsonb_array_elements(link_groups_get()) x where x->>'name' = 'Ведёт Мираншах') = (select count(*)::text from jsonb_array_elements(link_projects('{}')->'projects')));
+select link_group_save(jsonb_build_object('name', 'Ведёт Стажёр', 'lead', t52_u('03'))); select t52('пустую группу видит тот, кому видны все проекты', exists (select 1 from jsonb_array_elements(link_groups_get()) x where x->>'name' = 'Ведёт Стажёр'));
+select t52_as('02'); select t52('группу без единого своего проекта сотрудник не видит и по имени', not exists (select 1 from jsonb_array_elements(link_groups_get()) x where x->>'name' = 'Ведёт Стажёр') and jsonb_array_length(link_groups_get()) > 0);
+select t52('сотрудник видит в группе только свои проекты', (select string_agg(jsonb_array_length(x->'projects')::text, ' ') from jsonb_array_elements(link_groups_get()) x where x->>'name' = 'Ведёт Мираншах') = (select count(*)::text from jsonb_array_elements(link_projects('{}')->'projects')));
 select t52_as('04'); select t52('без права раздел пуст', link_projects('{}') = '{"projects": [], "top": [], "groups": []}');
 
 -- ─── кабинет клиента ───
