@@ -26,7 +26,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await p.click('.bkf-du >> text="1,5 ч"'); const D1 = await T(p); await p.click('#sch-t1-i'); await p.keyboard.press('ArrowDown'); const D2 = await T(p); await p.click('.bkf-st button >> nth=1'); const D3 = await T(p); await p.keyboard.press('Escape');
   ok('длительность кнопкой, ↓ на 15 минут, «+ 5 мин» точно; Esc закрывает список, а не окно', D1 === '16:30–18:00' && D2 === '16:15–17:45' && D3 === '16:20–17:50' && await p.evaluate(() => !!document.querySelector('.bkf') && document.getElementById('sch-pop-t1').style.display === 'none'), [D1, D2, D3]);
   await p.fill('#sch-title', 'Созвон'); await p.click('.sch-kind[data-k="call"]'); await p.click('#sch-t1-i'); await p.keyboard.type('1210'); let S = await save(p);
-  ok('набрали время и сразу «Создать» — сохраняется набранное', S && S.t === 'Созвон' && S.k === 'call' && S.a === '29 12:10' && S.z === '29 13:40' && S.st === 'hold' && !S.all, S);
+  ok('набрали время и сразу «Создать» — сохраняется набранное', S && S.t === 'Созвон' && S.k === 'call' && S.a === '29 12:10' && S.z === '29 13:40' && S.st === 'busy' && !S.all, S);
 
   console.log('[2] шкала и занятость');
   await p.click('.bkf-du >> text="1 ч"'); await p.click('.sch-mpick >> nth=1'); await p.waitForTimeout(100);
