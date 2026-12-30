@@ -116,7 +116,7 @@ const setup = () => {
      по отсутствию права, а поставить право негде. Так «Эффективность контента»
      и была невидима для всех, кроме владельца и директора. */
   const ПОЛНЫЙ = ['projects','deadlines','calendar','overview','cycles','finance',
-                  'team','kpi','leaderboard','content','calc','kb','tools','mail','integrations'];
+                  'team','kpi','leaderboard','content','monitoring','calc','kb','tools','mail','integrations'];
   /* Сетка строится из _permKeys(), а незаписанные в группы ключи падают в
      «Ещё» — значит строка гарантирована каждому ключу списка. Проверяем список. */
   const К = await page.evaluate(() => ({ все: _permKeysAll() }));

@@ -142,8 +142,9 @@ const SNAP = () => {
   const B = await page.evaluate(() => window.__rpc.slice());
   ok('спросили ленту', B.some(c => c.fn === 'project_feed'), B.map(c => c.fn));
   ok('и её объём', B.some(c => c.fn === 'project_feed_count'), B.map(c => c.fn));
-  ok('спросили именно этот проект', B[0].args.p_project === 'p1', B[0].args);
-  ok('страницей, а не всё разом', B[0].args.p_limit === 60 && B[0].args.p_offset === 0, B[0].args);
+  const F0 = B.find(c => c.fn === 'project_feed') || { args: {} };      // при открытии проекта спрашивают и другое — смотрим на сам вопрос о ленте
+  ok('спросили именно этот проект', F0.args.p_project === 'p1', F0.args);
+  ok('страницей, а не всё разом', F0.args.p_limit === 60 && F0.args.p_offset === 0, F0.args);
 
   console.log('\n[C] каждое действие названо своими словами');
   const say = (t) => A.тексты.some(x => x.indexOf(t) === 0);
