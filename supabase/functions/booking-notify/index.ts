@@ -1,5 +1,7 @@
-// DETROYD SMART · booking-notify — уведомляет сотрудника в личный чат бота о новом назначении на бронь.
-// Вход (POST JSON): { booking_id, member_id?, role? }
+// DETROYD SMART · booking-notify — пишет сотруднику в личный чат бота о назначении на бронь и о её переносе.
+// Вход (POST JSON): { booking_id, member_id?, role?, moved? }
+//   moved = { start, end, all_day, by } — прежнее время и кто перенёс: вместо «назначена» уйдёт «перенесена».
+//   Его шлёт booking_moves_sweep() из базы (миграция 20261230150000_booking_moves), всегда с member_id.
 //   Если member_id указан → шлём одному. Если нет → шлём всем участникам брони.
 // Триггер БД дергает эндпоинт через pg_net сразу после INSERT в booking_members.
 //
@@ -58,13 +60,13 @@ function tgCall(chatId: any, text: string, banner: string | null, extra: Record<
     : { method: "sendMessage", body: { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra } };
 }
 
-const KIND_MAP: Record<string,{icon:string,name:string,head:string}> = {
-  shoot:   { icon:"", name:"Съёмка",    head:"Съёмка назначена" },
-  meeting: { icon:"", name:"Встреча",   head:"Встреча назначена" },
-  call:    { icon:"", name:"Звонок",    head:"Звонок назначен" },
-  montage: { icon:"", name:"Монтаж",    head:"Монтаж назначен" },
-  task:    { icon:"", name:"Работа",    head:"Работа назначена" },
-  other:   { icon:"", name:"Событие",   head:"Событие назначено" },
+const KIND_MAP: Record<string,{icon:string,name:string,head:string,moved:string}> = {
+  shoot:   { icon:"", name:"Съёмка",    head:"Съёмка назначена", moved:"Съёмка перенесена" },
+  meeting: { icon:"", name:"Встреча",   head:"Встреча назначена", moved:"Встреча перенесена" },
+  call:    { icon:"", name:"Звонок",    head:"Звонок назначен", moved:"Звонок перенесён" },
+  montage: { icon:"", name:"Монтаж",    head:"Монтаж назначен", moved:"Монтаж перенесён" },
+  task:    { icon:"", name:"Работа",    head:"Работа назначена", moved:"Работа перенесена" },
+  other:   { icon:"", name:"Событие",   head:"Событие назначено", moved:"Событие перенесено" },
 };
 const ROLE_MAP: Record<string,string> = {
   photographer:"фотограф", operator:"оператор", videographer:"видеограф",
@@ -101,7 +103,10 @@ function humanDelta(startIso: string): string {
 }
 function locMapUrl(loc: string): string { return `https://yandex.ru/maps/?text=${encodeURIComponent(loc)}`; }
 
-async function sendOne(bookingId: string, memberId: string, role: string | null): Promise<{ok:boolean, err?:string, skipped?:string}> {
+type Moved = { start: string, end: string, all_day: boolean, by: string | null };
+const fmtWhen = (a: string, z: string, all: boolean) => toTk(a).toISOString().slice(0, 10) === toTk(z).toISOString().slice(0, 10) || all ? `${fmtDowDate(a)}, ${fmtRange(a, z, all)}` : fmtRange(a, z, all);
+
+async function sendOne(bookingId: string, memberId: string, role: string | null, moved: Moved | null = null): Promise<{ok:boolean, err?:string, skipped?:string}> {
   // 1. Бронь
   const { data: b } = await sb.from("bookings").select("*").eq("id", bookingId).maybeSingle();
   if (!b) return { ok:false, err:"booking not found" };
@@ -116,10 +121,11 @@ async function sendOne(bookingId: string, memberId: string, role: string | null)
   const settings = p.tg_settings || {};
   if (settings.booking_assigned === false) return { ok:false, skipped:"disabled" };
 
-  // 3. Постановщик
+  // 3. Постановщик, а при переносе — кто перенёс
   let creatorName = "";
-  if (b.created_by) {
-    const { data: c } = await sb.from("profiles").select("full_name").eq("id", b.created_by).maybeSingle();
+  const whoId = moved ? moved.by : b.created_by;
+  if (whoId) {
+    const { data: c } = await sb.from("profiles").select("full_name").eq("id", whoId).maybeSingle();
     creatorName = c?.full_name || "";
   }
 
@@ -139,7 +145,10 @@ async function sendOne(bookingId: string, memberId: string, role: string | null)
 
   const note = String(b.note || "").trim(), fact = (k: string, v: string) => v ? k + ": <b>" + v + "</b>" : "";
   /* Заметку подрезаем: без ограничения одна длинная заметка выбивала карточку за лимит подписи и лишала её баннера. */
-  const text = card(title("◆", esc(K.head)), "<b>" + esc(b.title || K.name) + "</b>\n" + quote([fact("Дата", dateLine), fact("Время", esc(timeLine)), fact("Место", esc(b.location || "")), fact("Роль", esc(roleText)),
+  const sameStart = !!moved && new Date(moved.start).getTime() === new Date(b.starts_at).getTime() && !!moved.all_day === !!b.all_day;   // сдвинули только конец
+  const text = moved ? card(title("◆", esc(sameStart ? "Время изменено" : K.moved)), "<b>" + esc(b.title || K.name) + "</b>\n" + quote([fact("Было", esc(fmtWhen(moved.start, moved.end, !!moved.all_day))),
+    fact("Стало", (delta ? esc(delta) + ", " : "") + esc(fmtWhen(b.starts_at, b.ends_at, !!b.all_day))), fact("Место", esc(b.location || "")), fact("Проект", esc(projectName)), fact("Кто перенёс", esc(creatorName))].filter(Boolean), false))
+    : card(title("◆", esc(K.head)), "<b>" + esc(b.title || K.name) + "</b>\n" + quote([fact("Дата", dateLine), fact("Время", esc(timeLine)), fact("Место", esc(b.location || "")), fact("Роль", esc(roleText)),
     fact("Проект", esc(projectName)), fact("Назначил", esc(creatorName))].filter(Boolean), false), note && "<b>Заметка</b>\n" + quote([esc(note.length > 500 ? note.slice(0, 500) + "…" : note)], false));
 
   // 6. Кнопки
@@ -175,8 +184,8 @@ async function sendOne(bookingId: string, memberId: string, role: string | null)
     project_id: b.project_id || null,
     agency_id: b.agency_id,
     chat_id: p.tg_user_id,
-    event_type: "staff:booking_assigned",
-    payload: { booking_id: bookingId, member_id: memberId, role },
+    event_type: moved ? "staff:booking_moved" : "staff:booking_assigned",
+    payload: moved ? { booking_id: bookingId, member_id: memberId, from: moved.start, to: b.starts_at } : { booking_id: bookingId, member_id: memberId, role },
     status: ok ? "sent" : "failed",
     attempts: 1,
     last_error: errText,
@@ -198,9 +207,12 @@ Deno.serve(async (req) => {
 
   const memberId = body.member_id ? String(body.member_id) : null;
   const role = body.role ? String(body.role) : null;
+  const mv = body.moved;
+  const moved: Moved | null = mv && !isNaN(Date.parse(mv.start)) && !isNaN(Date.parse(mv.end)) ? { start: String(mv.start), end: String(mv.end), all_day: !!mv.all_day, by: mv.by ? String(mv.by) : null } : null;
+  if (mv && (!moved || !memberId)) return new Response(JSON.stringify({error:"bad moved"}), { status:400, headers:{...CORS,"Content-Type":"application/json"} });
 
   if (memberId) {
-    const r = await sendOne(bookingId, memberId, role);
+    const r = await sendOne(bookingId, memberId, role, moved);
     return new Response(JSON.stringify(r), { headers:{...CORS,"Content-Type":"application/json"} });
   }
 
