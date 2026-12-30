@@ -319,8 +319,11 @@ select t30('клиент задачи проекта через доску не 
 select pg_temp.as_('00000000-0000-0000-0000-00000000c701');
 update project_tasks set board_column_id = (select id from planner_board_columns where name = 'Сегодня') where title = 'Пакет документов к тендеру';
 select t30('у колонки с задачами статус не сменить', refused($q$update planner_board_columns set status = 'active' where name = 'Сегодня'$q$));
-delete from planner_board_columns where name = 'Сегодня';
-select t30('удалили «Сегодня» — её карточка в Inbox, статус «Ожидание» как был',
+select t30('колонку по умолчанию «Сегодня» удалить нельзя', refused($q$delete from planner_board_columns where name = 'Сегодня'$q$));
+insert into planner_board_columns (agency_id, name, status, idx) values ('a1000000-0000-0000-0000-0000000000c7', 'Ждём ответа', 'wait', 10);
+update project_tasks set board_column_id = (select id from planner_board_columns where name = 'Ждём ответа') where title = 'Пакет документов к тендеру';
+delete from planner_board_columns where name = 'Ждём ответа';
+select t30('удалили свою колонку «Ждём ответа» — её карточка в Inbox, статус «Ожидание» как был',
   (select status = 'wait' and t30_col(board_column_id) = 'Inbox' from t30_task('Пакет документов к тендеру')));
 select t30('у пустой колонки статус меняется (Тендеры: «В работе» → «На утверждении»)',
   affected($q$update planner_board_columns set status = 'review' where name = 'Тендеры'$q$) = 1);

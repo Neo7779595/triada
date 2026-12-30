@@ -333,7 +333,8 @@ export async function buildContext(prof: any, finOk = false, question = "") {
   if ((acc.can("team") || acc.can("deadlines")) && openSeen) ctx.открытые_задачи_команды = openSeen.map(taskOf);
 
   if (acc.can("tools")) {
-    const { data: tools } = await sb.from("tools").select("name,kind,category,url").eq("agency_id", ag).limit(30);
+    // служба ходит мимо политик базы: скрытое, запертое и адреса закрытых карточек отсекает tools_for (20261230120000_tools_access)
+    const { data: tools } = await sb.rpc("tools_for", { p_user: prof.id }).limit(30);
     ctx.инструменты = tools || [];
   }
 
