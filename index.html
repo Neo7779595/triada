@@ -73209,11 +73209,14 @@ const tlOff=()=>!!TLA.off&&Date.now()-TLA.off<300000;                           
 /* список карточек; null — раздел работает по-старому, false — ответа нет (связь): прежний список не трогаем и мимо функции не ходим */
 async function tlFetch(){ const me=(window.tMe&&window.tMe())||{}; if(tlOff()||me.role==='superadmin') return null;
   const boss=me.role==='agency_owner'||(me.role==='member'&&!!me.is_director);
-  const cats=()=>TLA.coff&&Date.now()-TLA.coff<300000?null:SB.rpc('tools_cats');
-  try{ let [l,r,c]=await Promise.all([SB.rpc('tools_list'),boss?SB.rpc('tools_access_list'):null,TLA.seen?cats():null]);
+  const cats=()=>TLA.coff&&Date.now()-TLA.coff<300000?null:SB.rpc('tools_cats'), put=c=>{ if(c&&c.error){ if(!TLA.cats) TLA.coff=Date.now(); } else if(c&&Array.isArray(c.data)) TLA.cats=c.data; };
+  try{ const first=!TLA.seen, who=TLA.who, [l,r,c]=await Promise.all([SB.rpc('tools_list'),boss?SB.rpc('tools_access_list'):null,first?null:cats()]);
     if(l&&l.error){ if(TLA.seen||!/^(PGRST202|42883)$/.test(l.error.code||'')) return false; TLA.off=Date.now(); return null; }
-    if(!l||!Array.isArray(l.data)) return TLA.seen?false:null; if(r&&r.error) return false; if(!TLA.seen) c=await cats();      // первый раз — когда ясно, что функции в базе есть
-    TLA.seen=true; TLA.on=!!(r&&Array.isArray(r.data)); TLA.rules=TLA.on?r.data:[]; if(c&&c.error){ if(!TLA.cats) TLA.coff=Date.now(); } else if(c&&Array.isArray(c.data)) TLA.cats=c.data; TLA.at=Date.now(); return l.data; }catch(e){ return false; } }
+    if(!l||!Array.isArray(l.data)) return TLA.seen?false:null; if(r&&r.error) return false;
+    TLA.seen=true; TLA.on=!!(r&&Array.isArray(r.data)); TLA.rules=TLA.on?r.data:[]; put(c); TLA.at=Date.now();
+    /* первый раз описания категорий догоняют список и вход не держат: лишний шаг до базы — и стартовый раздел открывался поверх того, куда человек уже перешёл */
+    if(first) Promise.resolve(cats()).then(c=>{ if(TLA.who!==who) return; put(c); if(TLA.cats&&document.getElementById('tools-body')) renderTools(); }).catch(()=>{});
+    return l.data; }catch(e){ return false; } }
 /* вошёл другой человек — чужой список не должен остаться, даже если новый не загрузится */
 function tlWhoAmI(){ const me=(window.tMe&&window.tMe())||{}, k=me.id+'|'+me.role; if(TLA.who===k) return; Object.assign(TLA,{ who:k, seen:false, on:false, off:0, err:0, rules:[], cats:null, coff:0, at:0 }); TOOLS_DATA.length=0; Object.assign(YTS,{ q:'', items:[], next:'', sel:null, state:'', busy:false, n:YTS.n+1 }); }
 function tlFail(){ TLA.err=1; if(document.getElementById('tools-body')) toast('Список не обновился. Проверьте интернет'); return false; }
