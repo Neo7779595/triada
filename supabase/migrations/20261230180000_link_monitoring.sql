@@ -616,7 +616,7 @@ create or replace function public._link_design_take(d jsonb) returns jsonb langu
 begin
   if d is null or d = 'null'::jsonb then return '{}'; end if;
   if jsonb_typeof(d) <> 'object' or pg_column_size(d) > 8192 then raise exception 'link:design'; end if;
-  if coalesce(d->>'logo', '') <> '' and not coalesce(public.img_own_url(d->>'logo'), false) and d->>'logo' !~ '^/?([a-z0-9_-]+/)*[a-z0-9_-]+\.(png|jpg|jpeg|webp|svg)$' then raise exception 'link:design'; end if;      -- картинка — только из нашего хранилища или файл самого сайта
+  if coalesce(d->>'logo', '') not in ('', 'project') and not coalesce(public.img_own_url(d->>'logo'), false) and d->>'logo' !~ '^/?([a-z0-9_-]+/)*[a-z0-9_-]+\.(png|jpg|jpeg|webp|svg)$' then raise exception 'link:design'; end if;      -- картинка — только из нашего хранилища или файл самого сайта; project — логотип проекта, его подставит кабинет
   return d;
 end $$;
 
