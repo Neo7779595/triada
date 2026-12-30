@@ -106,7 +106,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await p.evaluate(() => [...document.querySelectorAll('#mb-fs .segm button')].find(x => /^7 дней/.test(x.textContent.trim())).click()); await p.waitForTimeout(500);
   ok('Команда: выбрали «7 дней» — раздел пересчитан, лист открыт, на кнопке «7 дней»', await p.evaluate(() => !!document.querySelector('#mb-fs .segm') && /7 дней/.test(document.querySelector('#mb-fs .segm .on').textContent) && /7 дней/.test(document.querySelector('.ti-bar .mb-fb').textContent)));
   await p.evaluate(() => { mbSheetClose(true); agNav('tools'); }); await p.waitForTimeout(700); await p.click('#mb-fab'); await p.waitForTimeout(400);
-  ok('Инструменты: «+» предлагает «Категория» и «Добавить»', await p.evaluate(() => [...document.querySelectorAll('#mb-fs.add .mb-fsb button')].map(x => x.textContent.trim()).join() === 'Категория,Добавить'));
+  ok('Инструменты: «+» предлагает «Категория», «YouTube» и «Добавить»', await p.evaluate(() => [...document.querySelectorAll('#mb-fs.add .mb-fsb button')].map(x => x.textContent.trim()).join() === 'Категория,YouTube,Добавить'));
   p = await open(1440, 900);
   ok('на компьютере всё прежнее: «Сегодня» и «+» нет, доска со всеми 5 колонками', await p.evaluate(() => !MB.on && document.querySelectorAll('#content-ag .op-lane').length === 5 && getComputedStyle(document.getElementById('content-ag')).display !== 'none' && !(document.getElementById('mb-fab') && document.getElementById('mb-fab').getClientRects().length)));
   ok('ошибок в консоли нет', !errs.length, errs);

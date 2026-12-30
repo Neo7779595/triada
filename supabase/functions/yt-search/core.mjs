@@ -1,6 +1,7 @@
 // yt-search · чистая часть: разбор запроса и ответов YouTube. Без сети и базы — её гоняет tests/probe_ytsearch.js.
 
-export const DAY_LIMIT = 25;        /* новых поисков в день на человека; повтор того же запроса бесплатный */
+/* новых поисков в день: на человека, на агентство, на всю платформу (у Google их 100). Повтор того же запроса бесплатный */
+export const LIMITS = { user: 25, agency: 60, all: 95 };
 export const KEEP_DAYS = 7;
 
 /* запрос из кабинета. Ключ памяти — без регистра и лишних пробелов: «Reels» и «reels » — один запрос */
@@ -9,7 +10,8 @@ export function ask(b) {
   const kind = b?.kind === "shorts" ? "shorts" : "video";
   const page = /^[\w-]{1,120}$/.test(String(b?.page ?? "")) ? String(b.page) : "";
   const lang = ["ru", "uz", "en"].includes(b?.lang) ? b.lang : "ru";
-  return q.length < 2 ? null : { q, kind, page, lang, key: [kind, lang, page, q.toLowerCase()].join("|") };
+  const base = [kind, lang, q.toLowerCase()].join("|");
+  return q.length < 2 ? null : { q, kind, page, lang, base, key: page + "|" + base };
 }
 
 /* у YouTube нет признака «Shorts»: берём короткие ролики и просим слово в запросе, а длиннее трёх минут отсеиваем ниже */
@@ -30,7 +32,7 @@ export function secs(iso) {
 /* поиск отдаёт названия с &amp; и &#39; — раскрываем; в разметку их кладёт кабинет, сам экранируя */
 const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 export const plain = (s) => String(s ?? "").replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (m, d, h, n) =>
-  d || h ? String.fromCodePoint(Math.min(0x10ffff, d ? +d : parseInt(h, 16))) : ENT[n.toLowerCase()] ?? m);
+  d || h ? String.fromCodePoint(Math.min(0x10ffff, d ? +d : parseInt(h, 16))) : Object.hasOwn(ENT, n.toLowerCase()) ? ENT[n.toLowerCase()] : m);
 
 export function pack(a, found, details) {
   const D = new Map((details?.items || []).map((x) => [x.id, x]));
@@ -39,10 +41,12 @@ export function pack(a, found, details) {
     if (!/^[\w-]{11}$/.test(id || "") || (d && d.status && d.status.embeddable === false)) return null;
     const live = s.liveBroadcastContent && s.liveBroadcastContent !== "none";
     return { id, t: plain(s.title).slice(0, 200), ch: plain(s.channelTitle).slice(0, 100), at: s.publishedAt || "", d: live ? 0 : secs(d?.contentDetails?.duration), v: Number(d?.statistics?.viewCount) || 0, live: live ? 1 : 0 };
-  }).filter((x) => x && (a.kind !== "shorts" || (x.d > 0 && x.d <= 180)));
+  }).filter((x) => x && (a.kind !== "shorts" || !details || (x.d > 0 && x.d <= 180)));
   return { items, next: /^[\w-]{1,120}$/.test(found?.nextPageToken || "") ? found.nextPageToken : "" };
 }
 
+/* поиск возвращаем человеку, только когда Google точно ничего не списал: предел вышел или ключ не принят */
+export const refund = (w) => w === "quota" || w === "key";
 /* отказ YouTube понятным словом: кончился дневной предел, ключ не подошёл, прочее */
 export function why(status, body) {
   const r = String(body?.error?.errors?.[0]?.reason || body?.error?.details?.find?.((x) => x?.reason)?.reason || "");

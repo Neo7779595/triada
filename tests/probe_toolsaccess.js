@@ -49,7 +49,7 @@ const U = 'http://127.0.0.1:8897/index.html?demo', SHOT = process.env.SHOT || ''
   await as('member', { view: true, edit: false }); S = await see();
   ok('сотрудник: 5 карточек, «Продакшна» нет, три с замком', S.n === 5 && S.cat === 'Шаблоны,Аналитика' && S.lock.length === 3 && S.sg === 0, S); await shot('employee');
   ok('имя и тип запертой видны, адреса и кнопок у неё нет', await p.evaluate(() => { const x = document.querySelector('.tool-card.is-lock'); return x.querySelector('.tc-name').textContent.length > 3 && /Figma|Sheets|Miro/.test(x.querySelector('.tc-badge').textContent) && x.querySelector('.tc-url').textContent === 'под паролем' && !x.querySelector('.tc-act') && !!x.querySelector('.tl-sg svg'); }));
-  ok('без права правки нет ни «Скопировать», ни «Править», ни «Добавить», ни «Доступ»', await p.evaluate(() => !document.querySelector('#content-ag :is(.tc-act:not(.dm-b),.tool-add,.tools-actions button,.tl-new,.tl-cb)')));
+  ok('без права правки нет ни «Скопировать», ни «Править», ни «Добавить», ни «Доступ»', await p.evaluate(() => !document.querySelector('#content-ag :is(.tc-act:not(.dm-b),.tool-add,.tools-actions button:not(.yts-go),.tl-new,.tl-cb)')));
   await card('Сводка рекламы').click(); await p.waitForSelector('#tl-pw'); await wait(120);
   ok('поле пароля: точки, без подстановки сохранённых паролей, курсор уже в нём', await p.evaluate(() => { const i = document.getElementById('tl-pw'); return i.type === 'password' && i.autocomplete === 'one-time-code' && document.activeElement === i && /Пароль категории/i.test(document.querySelector('.tl-ask').innerText); }));
   await p.fill('#tl-pw', 'мимо'); await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.getElementById('tl-pw-e').hidden); await shot('password');
