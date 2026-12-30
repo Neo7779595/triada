@@ -860,3 +860,25 @@ insert into public.tools (agency_id, category, name, kind, url) values
   (null, 'Академия · Старт', 'Наш гайд', 'Гайд', 'https://example.com/guide.html'),
   (null, 'Ссылки', 'Старт', 'Ссылка', 'https://detroyd.com/guides/start.html'),
   (null, 'Аналитика', 'Таблица', 'Sheets', 'https://example.com/t');
+
+-- «База знаний»: материалы и уроки (сверено с боевой базой 2026-12-30)
+create table if not exists public.kb_materials (id uuid primary key default gen_random_uuid(), agency_id uuid not null references public.agencies(id) on delete cascade,
+  project_id uuid references public.projects(id) on delete cascade, category text not null, title text not null, kind text, url text, created_at timestamptz default now());
+create table if not exists public.kb_lessons (id uuid primary key default gen_random_uuid(), agency_id uuid not null references public.agencies(id) on delete cascade,
+  project_id uuid references public.projects(id) on delete set null, rule_key text not null default '', kind text not null default 'note' check (kind in ('risk', 'find', 'note')),
+  title text not null, body text not null, math jsonb not null default '[]'::jsonb, facts jsonb not null default '{}'::jsonb,
+  status text not null default 'checking' check (status in ('confirmed', 'checking', 'refuted')), status_note text not null default '', checked_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+alter table public.kb_materials enable row level security; alter table public.kb_lessons enable row level security;
+grant select, insert, update, delete on public.kb_materials, public.kb_lessons to authenticated;
+create policy kb_read on public.kb_materials for select using (agency_id = my_agency() and can_view('kb'));
+create policy kb_scope_restrict on public.kb_materials as restrictive for select using (project_id is null or (select public.rls_scope_all()) or project_id = any ((select public.rls_member_projects())::uuid[]));
+create policy kb_write on public.kb_materials for all using (agency_id = my_agency() and can_edit('kb')) with check (agency_id = my_agency() and can_edit('kb'));
+create policy kb_super_all on public.kb_materials for all using (is_super()) with check (is_super());
+create policy kb_lessons_read on public.kb_lessons for select using (agency_id = my_agency() and can_view('kb'));
+create policy kb_lessons_write on public.kb_lessons for all using (agency_id = my_agency() and can_edit('kb')) with check (agency_id = my_agency() and can_edit('kb'));
+create policy kb_lessons_super on public.kb_lessons for all using (is_super()) with check (is_super());
+create table if not exists public.project_services (id uuid primary key default gen_random_uuid(), project_id uuid not null references public.projects(id) on delete cascade,
+  service text, tariff text, mrr numeric default 0, cost numeric default 0, status text default 'active', start_date date, end_date date, sort int default 0, created_at timestamptz default now());
+alter table public.projects add column if not exists cost bigint default 0;
+alter table public.project_stages add column if not exists completed_at timestamptz;
