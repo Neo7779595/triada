@@ -3,6 +3,7 @@
 // 2) Напоминания о дедлайнах в личку (задачи → исполнитель, этапы → ПМ). Задачи — и проектов, и дела агентства (Планёрка),
 //    но только тем, кто видит задачу в кабинете (seen.mjs, миграция 20261214190000_planner_ops_bot).
 // 3) Напоминания об оплате подписки владельцу (за 3 и 1 день до paid_until).
+// 4) Сторож адресов «Мониторинга» (links.mjs).
 import { allRows, byIds, parts, pool } from "../_shared/many.mjs";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -10,10 +11,11 @@ import { seenPairs } from "./seen.mjs";
 import { groupBtn, mainApp, teamPlace, withBtn } from "../_shared/open.mjs";
 import { card, quote, spaced, title } from "../_shared/fmt.mjs";
 import { accessOf } from "../tg-webhook/access.mjs";
-import { alertMax, dueAt, kindOn, quietNow } from "../_shared/notify.mjs";
+import { alertMax, dueAt, kindOn, quietNow, tkHour } from "../_shared/notify.mjs";
 import { alerts, HOUR_FROM, HOUR_TO, morning, ownerLoad, ownerMoney, wants } from "./owner.mjs";
 import { clients, content, DIGESTS, digestLoad, evening, week } from "./digest.mjs";
 import { finData } from "./owner.mjs";
+import { mark as linkMark, message as linkMessage, net, sees as linkSees, watch } from "./links.mjs";
 import { weekLoad } from "../_shared/week.mjs";
 import { loadContent, todayPosts, visibleProjects } from "../tg-webhook/content.mjs";
 import { tune } from "../tg-webhook/settings.mjs";
@@ -375,6 +377,31 @@ async function processContentToday(): Promise<number> {
   });
   return n;
 }
+/* Сторож адресов «Мониторинга» (links.mjs): открываем те, чья очередь подошла, и пишем о сломанных и оживших. Раз в час, 10–20; повторы держит deadline_reminders,
+   «снова открывается» получает только тот, кому писали о поломке */
+async function processLinks(): Promise<number> {
+  const due = await sb.rpc("link_watch_next", { p_max: 120 }); if (due.error) throw new Error(due.error.message);
+  if (due.data?.length) { const res = await watch(due.data, net()); if (res.length) { const { error } = await sb.rpc("link_watch_put", { p: res }); if (error) throw new Error(error.message); } }
+  const hour = tkHour(); if (hour < HOUR_FROM || hour > HOUR_TO) return 0;
+  const { data: news, error } = await sb.rpc("link_watch_news"); if (error) throw new Error(error.message); if (!news?.length) return 0;
+  let n = 0;
+  await pool((await botPeople()).filter((p: any) => p.agency_id), HANDS, async (p: any) => {
+    for (const e of ["down", "up"]) {
+      const mine = news.filter((x: any) => x.e === e && linkSees(p, x)), fresh: any[] = [], ids: any[] = []; if (!mine.length) continue;
+      try {
+        for (const x of mine) {
+          const m = linkMark(p, x);
+          if (e === "up") { const { data } = await sb.from("deadline_reminders").select("id").eq("entity_type", m.entity_type).eq("entity_id", m.entity_id).eq("milestone", "down").eq("due_key", m.due_key).maybeSingle(); if (!data) continue; }
+          const { data } = await sb.from("deadline_reminders").upsert(m, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); if (data?.length) { fresh.push(x); ids.push(data[0].id); }
+        }
+        if (!fresh.length) continue;
+        const m = linkMessage(e, fresh), r = await tgSend(String(p.tg_user_id), m.text, null, tune(m.kb, "link_watch"), quietNow(p, hour)); if (r.ok) n++; else if (r.err === "network error") await sb.from("deadline_reminders").delete().in("id", ids);
+        await sb.from("telegram_outbox").insert({ project_id: null, agency_id: p.agency_id, chat_id: String(p.tg_user_id), event_type: "link:" + e, payload: { profile_id: p.id, n: fresh.length }, status: r.ok ? "sent" : "failed", attempts: 1, last_error: r.err, sent_at: r.ok ? new Date().toISOString() : null });
+      } catch (err) { console.error("links", p.id, String((err as any)?.message || err).slice(0, 200)); }
+    }
+  });
+  return n;
+}
 /* проекты с группой клиента, которым есть что рассказать за неделю */
 async function clientsLoad(ag: any, today: string) {
   const { data, error } = await sb.from("projects").select("id,name,cl_hidden,tg_settings").eq("agency_id", ag.id).eq("status", "active").not("tg_chat_id", "is", null).order("name").limit(200); if (error) throw new Error(error.message);
@@ -408,6 +435,8 @@ serve(async (req) => {
   try { owners = await processOwners(); } catch (e) { console.error("owners", e); }
   try { owners += await processContentToday(); } catch (e) { console.error("content today", e); }
   try { owners += await processDigests(); } catch (e) { console.error("digests", e); }
+  /* проверка чужих сайтов может идти минуту: сводки групп её не ждут, а сервер доделывает её после ответа */
+  const links = processLinks().catch((e) => { console.error("links", String((e as any)?.message || e).slice(0, 200)); return 0; }), rt = (globalThis as any).EdgeRuntime; if (rt?.waitUntil) rt.waitUntil(links); else await links;
 
   const now = new Date(Date.now() + 5 * 3600 * 1000);
   const dow = now.getUTCDay() === 0 ? 7 : now.getUTCDay();
