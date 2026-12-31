@@ -331,7 +331,7 @@ select t51('группы: чужой проект в группу не попа�
 select t51('отбор по группе — и в проектах, и в итогах', (select string_agg(x->>'name', ',' order by x->>'name') from jsonb_array_elements(link_projects(jsonb_build_object('group', g))->'projects') x) = 'Без ссылок,Мотор Плюс' and link_stats(jsonb_build_object('group', g, 'from', t51_day(28), 'to', t51_day(1)))->>'clicks' = '30')
   from (select (link_groups_get()->1->>'id') g) z;
 select link_group_save(jsonb_build_object('id', link_groups_get()#>>'{0,id}', 'name', 'Обе', 'projects', jsonb_build_array(t51_p('01'), t51_p('02'))));
-select t51_as('02'); select t51('сотрудник видит в группе только свои проекты', link_groups_get()#>'{0,projects}' = jsonb_build_array(t51_p('01')) and link_groups_get()#>'{1,projects}' = '[]');
+select t51_as('02'); select t51('сотрудник видит в группе только свои проекты', link_groups_get()#>'{0,projects}' = jsonb_build_array(t51_p('01')) and jsonb_array_length(link_groups_get()) = 1);
 select link_group_save(jsonb_build_object('id', link_groups_get()#>>'{0,id}', 'name', 'Обе', 'projects', '[]'::jsonb)); select t51_as('01');
 select t51('сохранил сотрудник — проект, которого он не видит, остался', link_groups_get()#>'{0,projects}' = jsonb_build_array(t51_p('02')), link_groups_get()::text); select link_group_del((link_groups_get()#>>'{0,id}')::uuid); select t51('группу удалили', jsonb_array_length(link_groups_get()) = 1);
 select link_design_save(null, 'Мягкий', '{"dot":"rd"}'); select t51('шаблон дизайна сохранён', link_designs_get()#>>'{0,design,dot}' = 'rd'); create temp table t51_d as select (link_designs_get()#>>'{0,id}')::uuid id; select t51_as('11'); select link_design_del((select id from t51_d));

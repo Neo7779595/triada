@@ -48,8 +48,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const empty = body ? [...body.querySelectorAll('.m-more-grid')].filter(g => !g.children.length).length : 0;
     return { hasMore: !!btn, items, heads, grids, empty };
   });
-  ok('в «Ещё» все остальные 12 разделов: вместе с нижней панелью доступны все 15',
-    M.items.map(x => x.key).sort().join() === 'calc,content,cycles,deadlines,finance,integrations,kb,kpi,leaderboard,overview,team,tools', M.items);
+  ok('в «Ещё» все остальные 13 разделов: вместе с нижней панелью доступны все 16',
+    M.items.map(x => x.key).sort().join() === 'calc,content,cycles,deadlines,finance,integrations,kb,kpi,leaderboard,monitoring,overview,team,tools', M.items);
 
   /* с настоящим фото: оно лежит слоем поверх буквы и без привязки к кружку растягивалось на всё меню */
   const F = await page.evaluate(async () => {
@@ -71,7 +71,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   });
   ok('«Финансы» открываются и остаются открытыми, в шапке — название раздела', R.on.join() === 'finance' && R.head === 'Финансы', R);
   const N = await page.evaluate(async () => { const o = window.agCanViewRaw; window.agCanViewRaw = m => m !== 'finance' && o(m); window.dispatchEvent(new Event('resize')); document.querySelector('.m-tab-more').click(); await new Promise(r => setTimeout(r, 200)); const l = [...document.querySelectorAll('.m-more-it')].map(x => x.dataset.m); window.agCanViewRaw = o; mMoreToggle(false); return l; });
-  ok('у кого нет доступа к финансам — плитки «Финансы» нет', N.length === 11 && N.indexOf('finance') < 0, N);
+  ok('у кого нет доступа к финансам — плитки «Финансы» нет', N.length === 12 && N.indexOf('finance') < 0, N);
 
   console.log('\n[D] на широком экране финансы на месте');
   const W = await b.newPage({ viewport: { width: 1440, height: 900 } });
