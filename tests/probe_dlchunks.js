@@ -128,7 +128,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimati
   const order = await page.evaluate(() => {
     const rows = [...document.querySelectorAll('#content-ag .dl-sec')[0].querySelectorAll('.dlx')];
     const ids = rows.map(r => (r.getAttribute('onclick') || '').match(/'task','(t\d+)'/)).map(m => m && m[1]);
-    const dates = rows.map(r => r.querySelector('.dlx-date .d').textContent + ' ' + r.querySelector('.dlx-date .mo').textContent);
+    const dates = rows.map(r => r.querySelector('.dlx-d b').textContent);
     return { n: ids.length, uniq: new Set(ids).size, nulls: ids.filter(x => !x).length, firstDate: dates[0], lastDate: dates[dates.length - 1] };
   });
   ok('200 разных задач, без повторов и пропусков', order.n === 200 && order.uniq === 200 && order.nulls === 0, order);
@@ -170,13 +170,13 @@ const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimati
     const fr = (0, eval)('(' + frSrc + ')');
     const sc = document.getElementById('content-ag'), secs = () => document.querySelectorAll('#content-ag .dl-sec');
     secs()[4].querySelector('.dl-more').click();                       // выполненные: 60 → 180
-    const row = secs()[4].querySelectorAll('.dlx')[150];
+    const row = secs()[4].querySelectorAll('.dlx')[100];
     sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top;   // 151-я строка — у верхнего края
     await fr();
     const id = r => (r.getAttribute('onclick') || '').match(/'task','(t\d+)'/)[1];
     const before = { id: id(row), top: Math.round(row.getBoundingClientRect().top - sc.getBoundingClientRect().top) };
     renderDeadlines(); await fr();
-    const row2 = secs()[4].querySelectorAll('.dlx')[150];
+    const row2 = secs()[4].querySelectorAll('.dlx')[100];
     const after = { rows: secs()[4].querySelectorAll('.dlx').length, more: [...secs()[4].querySelectorAll('.dl-more')].map(b => b.textContent),
       id: row2 && id(row2), top: row2 && Math.round(row2.getBoundingClientRect().top - sc.getBoundingClientRect().top), overdue: secs()[0].querySelectorAll('.dlx').length };
     return { before, after };
