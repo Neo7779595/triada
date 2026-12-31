@@ -144,6 +144,7 @@ t: {
 'Киргизия':'Qirg‘iziston',
 'Таджикистан':'Tojikiston',
 'Объединённые Арабские Эмираты':'BAA',
+'Удалённые':'O‘chirilganlar',
 'Вид кода ещё загружается':'Kod ko‘rinishi hali yuklanmoqda',
 'QR-кодов пока нет':'Hozircha QR-kodlar yo‘q',
 'Мониторинг':'Monitoring',
