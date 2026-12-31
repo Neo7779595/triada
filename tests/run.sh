@@ -61,7 +61,7 @@ failed_in() { grep '^\s*✗' "$1" | sed -E 's/^\s*✗ //; s/  → .*$//'; }
 
 run_probe() {  # $1 файл, $2 лог → печатает новые падения, возвращает 0/1
   local f="$1" log="$2" rc
-  timeout 600 node "$f" >"$log" 2>&1; rc=$?
+  timeout 600 node -r ./_dark.js "$f" >"$log" 2>&1; rc=$?
   local name; name="$(basename "$f" .js)"
   local fresh; fresh="$(failed_in "$log" | grep -vxFf <(known_for "$name"; echo '') || true)"
   if ! finished "$log"; then
