@@ -62,7 +62,7 @@ const DATA = () => {
     if (me) await p.evaluate(me => { window.__me = me; window.ME = me; try { ME = me; } catch (_) {} }, me);
     await p.evaluate(async () => { await tLoadDeadlines(); agNav('deadlines'); }); await p.waitForTimeout(400); return p; };
   const S = p => p.evaluate(() => { const q = s => [...document.querySelectorAll('#content-ag ' + s)]; const g = {}; q('.dl-group-h').forEach(h => { g[h.querySelector('.dl-glbl').textContent] = +h.querySelector('.ct').textContent; });
-    return { g, n: q('.dlx').length, t: q('.dlx .dlx-tl').map(x => x.textContent), tiles: q('.px-ov-v').map(x => +x.textContent), badge: (document.getElementById('ag-dl-ct') || {}).textContent }; });
+    return { g, n: q('.dlx').length, t: q('.dlx .dlx-tl').map(x => x.textContent), tiles: ['all', 'overdue', 'today', 'done'].map(k => +(document.querySelector('.dl-cnt [data-seg="' + k + '"] b') || {}).textContent), badge: (document.getElementById('ag-dl-ct') || {}).textContent }; });
   const F = async (p, o) => { await p.evaluate(o => { dlResetFilters(); if (o.proj) setDlProj(o.proj); if (o.resp) setDlResp(o.resp); if (o.type) setDlType(o.type); if (o.group) setDlGroup(o.group); if (o.from) { setDlFrom(o.from); setDlTo(o.from); } if (o.q) { agDlSearch = o.q; renderDeadlines(); } }, o); return S(p); };
 
   console.log('[1] владелец: группы, счётчики, строка');
@@ -89,6 +89,17 @@ const DATA = () => {
   await F(p, { group: 'owner', resp: 'u2' });
   const gw = await p.evaluate(() => [...document.querySelectorAll('.dl-ghead .gnm')].map(x => x.textContent)); ok('по исполнителям с отбором «Мираншах» — одна его группа', gw.join() === 'Мираншах', gw);
   ok('«Активность» с отбором агентства объясняет, что там события проектов', await p.evaluate(() => { dlResetFilters(); setDlProj('__ag'); setDlView('activity'); const t = document.querySelector('#content-ag .modph').textContent; setDlView('deadlines'); dlResetFilters(); return /только события проектов/.test(t); }));
+
+  const act = await p.evaluate(async () => {
+    dlResetFilters(); const R = n => [...document.querySelectorAll('.dlx')].find(x => x.querySelector('.dlx-tl').textContent === n), d = DEADLINES.find(x => x.pid && x.type === 'task' && x.bucket !== 'done'), pj = R(d.stage), P = PROJECTS.find(x => String(x.id) === String(d.pid)), out = {};
+    const was = [P._tasks, P._stages, window.tTaskMove, window.dlGoto, agCanEdit]; P._stages = []; P._tasks = [{ id: d._id, title: d.stage, status: 'active' }];
+    window.tTaskMove = async (id, st) => { out.move = id === d._id && st; }; window.dlGoto = () => { out.went = 1; };
+    out.assign = !!R('Монтаж').querySelector('.dlx-as'); pj.querySelector('.dlx-a[title="Готово"]').click(); await new Promise(r => setTimeout(r, 60));
+    out.ag = R('Сверить акт').querySelectorAll('.dlx-a').length;
+    window.agCanEdit = () => false; try { agCanEdit = window.agCanEdit; } catch (_) {} renderDeadlines(); out.ro = document.querySelectorAll('.dlx-a,.dlx-as').length;
+    [P._tasks, P._stages, window.tTaskMove, window.dlGoto] = was; window.agCanEdit = was[4]; try { agCanEdit = was[4]; } catch (_) {} renderDeadlines();
+    setDlFilter('overdue'); out.seg = document.querySelectorAll('.dlx').length; dlResetFilters(); return out; });
+  ok('в строке: «Назначить», «Готово» закрывает задачу и не уводит с экрана; без права кнопок нет; отбор «Просрочено» — 3', act.move === 'done' && !act.went && act.assign && act.ag === 0 && act.ro === 0 && act.seg === 3, act);
 
   console.log('[3] соседние места');
   const near = await p.evaluate(async () => { await opLoad(true); const ck = _clkItemsRange(+new Date('2026-12-13T00:00:00'), +new Date('2026-12-18T00:00:00')).map(x => x.title).sort().join();

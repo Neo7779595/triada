@@ -158,13 +158,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const at1630 = mk('16:30', iso(2026, 8, 3, 20, 36, 4));
     const noTime = mk('', iso(2026, 8, 2, 9, 4, 52));
     const row = _dlRow(at18), rowNo = _dlRow(noTime);
-    const chip = h => (h.match(/<div class="dlx-date">[\s\S]*?<\/div>\s*<\/div>/) || [''])[0];
+    const chip = h => (h.match(/<span class="dlx-d">[\s\S]*?<\/span>/) || [''])[0];
     return {
       l18: _dlDoneStatus(at18).label,
       l1630: _dlDoneStatus(at1630).label,
       lNo: _dlDoneStatus(noTime).label,
       chip: chip(row), chipNo: chip(rowNo),
-      badge: (row.match(/<div class="l1">([^<]*)<\/div><div class="l2">([^<]*)</) || []).slice(1, 3),
+      badge: (row.match(/<span class="l1">([^<]*)<\/span><span class="l2">([^<]*)</) || []).slice(1, 3),
     };
   });
   ok('срок 31 июля 18:00, закрыто 2 августа 09:04 — опоздание 1 день 15 часов',
@@ -255,7 +255,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     const day = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
     const row = _dlRow({ due: day, dueTime: '', status: 'done', bucket: 'done', done_at: null,
       type: 'stage', stage: 'A', project: 'P', spent: 0 });
-    return (row.match(/<div class="l1">([^<]*)<\/div><div class="l2">([^<]*)</) || []).slice(1, 3);
+    return (row.match(/<span class="l1">([^<]*)<\/span><span class="l2">([^<]*)</) || []).slice(1, 3);
   });
   ok('пишем «Закрыт», а не «Закрыт вовремя»', CLS[0] === 'Закрыт', CLS);
   ok('и честно говорим, что времени закрытия нет', /неизвестно/.test(CLS[1] || ''), CLS);
