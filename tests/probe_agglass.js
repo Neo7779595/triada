@@ -134,13 +134,15 @@ const URL = 'http://127.0.0.1:8897/index.html';
   ok('шапка калькулятора не просвечивает: на трёх прокрутках она одна и та же', h1[0] > 80 && h1[1] === h2[1] && h2[1] === h3[1], [h1[0], h1[1] === h2[1], h2[1] === h3[1]]);
   console.log('[Т] внутри Telegram');
   const tg = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Tashkent' }); await tg.route(u => !/^http:\/\/127\.0\.0\.1[:/]/.test(String(u)), r => r.abort());
-  await tg.addInitScript(() => { window.TelegramWebviewProxy = { postEvent() {} }; });
+  const noPick = () => { try { if (!sessionStorage.getItem('raw')) { sessionStorage.setItem('raw', '1'); localStorage.removeItem('dt-theme'); } } catch (_) { } };   /* выбор тёмной, который ставит _dark.js, здесь снят */
+  await tg.addInitScript(noPick); await tg.addInitScript(() => { window.TelegramWebviewProxy = { postEvent() {} }; });
   const tp = await tg.newPage(); tp.on('pageerror', e => errs.push(String(e).slice(0, 160))); await tp.goto(URL, { waitUntil: 'load' });
   const T0 = await tp.evaluate(() => ({ login: document.body.classList.contains('ag-cl'), saved: localStorage.getItem('dt-theme'), skin: document.documentElement.getAttribute('data-skin') })); await enter(tp); const T1 = await st(tp);
   ok('человек тему не выбирал — в кабинете «Стекло», она же отмечена в профиле; вход прежний, выбор за человека не записан', T1.glass && T1.pref === 'glass' && T0.skin === 'glass' && !T0.login && !T0.saved, [T0, T1]);
   await tp.evaluate(() => thSet('dark')); await tp.reload({ waitUntil: 'load' }); await enter(tp); const T2 = await st(tp);
   ok('выбрал тёмную — после перезагрузки она и осталась', !T2.glass && T2.pref === 'dark' && T2.bg1 === '#0F1116', T2); await tg.close();
-  const wc = await b.newContext(); const wp = await wc.newPage(); await wp.goto(URL, { waitUntil: 'load' }); ok('в обычном браузере по умолчанию — тёмная, как была', await wp.evaluate(() => thPref() === 'dark' && !thSkin())); await wc.close();
+  const wc = await b.newContext(); await wc.addInitScript(noPick); const wp = await wc.newPage(); await wp.goto(URL, { waitUntil: 'load' }); ok('в обычном браузере без выбора — «Стекло», выбор за человека не записан', await wp.evaluate(() => thPref() === 'glass' && thSkin() === 'glass' && !localStorage.getItem('dt-theme')));
+  await enter(wp); const WD = await st(wp); await wp.evaluate(() => thSet('dark')); await wp.reload({ waitUntil: 'load' }); await enter(wp); const WB = await st(wp); ok('в кабинете стекло сразу; выбрал тёмную — она и осталась', WD.glass && !WB.glass && WB.pref === 'dark', [WD, WB]); await wc.close();
   ok('страницы без ошибок', !errs.length, errs.slice(0, 4));
   await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
