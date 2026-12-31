@@ -124,6 +124,12 @@ const cur = () => ({ v: (document.getElementById('pd2-stg') || {}).value, l: ((d
   ok('отказ «этап из другого проекта» показан словами, а не кодом', F[0] === 'Этот этап из другого проекта', F);
   ok('и «ответственный — только действующий сотрудник» — тоже', F[1] === 'Ответственным можно поставить только действующего сотрудника', F);
   ok('незнакомая ошибка показывается как есть', F[2] === 'что-то иное', F);
+  const H = await page.evaluate(() => {
+    const S = Array.from({ length: 8 }, (_, i) => ({ id: 'e' + i, name: 'Этап ' + i, created_at: '2026-01-0' + (i + 1) })), p = { _stages: S }, was = S.map(x => stgHue(p, x.id));
+    p._stages = [{ id: 'new', name: 'Новый', created_at: '2026-02-01' }].concat(S.slice().reverse());
+    return { uniq: new Set(was).size, same: S.every((x, i) => stgHue(p, x.id) === was[i]), added: !was.includes(stgHue(p, 'new')), empty: typeof stgHue({}, 'x') };
+  });
+  ok('у каждого этапа свой цвет, а новый этап и перестановка чужих цветов не меняют', H.uniq === 8 && H.same && H.added && H.empty === 'number', H);
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();
