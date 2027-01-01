@@ -21317,6 +21317,7 @@ html .pk-board .pk-card.pk-card .pk-who{display:flex;flex-wrap:wrap;height:20px;
 .pk-toolrow .pk-filters .pk-search-wrap{flex:1 1 320px;max-width:420px} #ov-proj .modal.pk-zen .pk-zenbar .pk-search-wrap{flex:1 1 330px;max-width:380px} #pd-body.pd-kanban .pk-zenbar .pk-toolrow{flex:0 1 560px;min-width:0} #ov-proj .modal.pk-zen .pk-zenbar .pk-toolrow{margin:0} .pk-zenbar .pk-zen-id{flex:0 1 auto;max-width:300px}
 #ov-proj .modal.pk-zen .pk-zenbar :is(.pk-modebtn,.pk-zen-x,.pk-fbtn,.pk-search-wrap,.pk-search-wrap input){height:38px;box-sizing:border-box} .pk-zenbar .pk-zen-mx{flex:0 0 auto;flex-wrap:nowrap;gap:14px;font-family:var(--font);font-size:13px;color:var(--txt-2);white-space:nowrap}
 #ov-proj .modal.pk-zen .pk-zenbar{position:relative;z-index:200;flex-wrap:nowrap;gap:14px;margin-bottom:12px;padding-bottom:0;border-bottom:0} @media(max-width:1360px){.pk-zenbar .pk-zen-mx{display:none}} @media(max-width:1100px){.pk-zenbar .pk-zen-acts .pk-modebtn span{display:none} .pk-zenbar .pk-zen-id b{display:none}}
+.pm-pp-bot{display:flex;align-items:center;gap:12px;margin-top:-10px;padding:12px 16px;border-radius:14px;background:var(--bg-2)} body.ag-cl .pm-pp-bot{background:rgb(255 255 255 / .06)} .pm-pp-bot i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--warn)} .pm-pp-bot.on i{background:var(--pos)} .pm-pp-bot span{flex:1;min-width:0} .pm-pp-bot b{display:block;font-size:15px;font-weight:650;color:var(--txt)} .pm-pp-bot em{display:block;margin-top:2px;font-size:14px;font-style:normal;color:var(--txt-2)} .pm-pp-bot button{flex:none;font-size:14px} @media(max-width:560px){.pm-pp-bot{flex-wrap:wrap} .pm-pp-bot button{width:100%}}
 /* «Дедлайны»: задача — одна строка. Старые правила .dlx выше оставлены только тем, что здесь не названо */
 .dlx.dlx,.dlx-hd{display:grid;grid-template-columns:108px minmax(110px,170px) minmax(0,1fr) minmax(120px,170px) 96px 92px;gap:16px;align-items:center;padding:0 16px}
 .dl-inp .dlx.dlx,.dl-inp .dlx-hd{grid-template-columns:108px minmax(0,1fr) minmax(120px,170px) 96px 92px} .dl-inp .dlx-pj{display:none}
@@ -62791,6 +62792,15 @@ function _pmOutputTile(m){
       +(m.tpW!=null?('по весу сложности · '+String(m.tpW).replace('.',',')+' ед.'):'закрытых единиц')+'</div>'
     +'</div>';
 }
+/* Подключён ли бот. Адрес @… в контактах этого не значит: бот пишет только тому, кто сам его запустил.
+   Код видят владелец, директор и сам человек — по нему привязывают Telegram. */
+function _pmBotRow(m,code){
+  if((typeof TEAM_ARCHIVED!=='undefined'?TEAM_ARCHIVED:[]).some(x=>String(x._id)===String(m._id))) return '';
+  const on=!!m.tg_user_id; if(!m.tg_link_code) code=false;
+  return '<div class="pm-pp-bot'+(on?' on':'')+'"><i aria-hidden="true"></i><span><b>'+(on?'Бот подключён':'Бот не подключён')+'</b><em>'+(on?'Уведомления приходят в Telegram':code==='self'?'Отправьте боту этот код, и он начнёт писать':code?'Отправьте код сотруднику, он пришлёт его боту':'Уведомления в Telegram не приходят')+'</em></span>'
+    +(!on&&code&&m.tg_link_code?'<button type="button" class="btn-ghost" onclick="_pmCopyCode(\''+_ddJ(m.tg_link_code)+'\')">Скопировать код</button>':'')+'</div>';
+}
+function _pmCopyCode(c){ const ok=()=>toast('Код скопирован'); if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(c).then(ok).catch(()=>_npwCopyFb(c,ok)); else _npwCopyFb(c,ok); }
 function _pmRender(m){
   const tab=window.__pmTab||'passport';
   const canManage=_pmCanManage();
@@ -62826,6 +62836,7 @@ function _pmRender(m){
           ${tgHandle?`<a class="pm-pp-c" href="https://t.me/${_ddA(tgHandle)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3L2 11l6 2 2 6 3-4 5 4z"/></svg><div><div class="pm-pp-cl">Telegram</div><div class="pm-pp-cv">@${_ddH(tgHandle)}</div></div></a>`:''}
           ${!m.phone && !tgHandle?`<div class="pm-pp-empty">Контакты не заполнены${isSelf?'. Заполните в разделе «Мой профиль».':''}</div>`:''}
         </div>
+        ${_pmBotRow(m,isSelf?'self':canManage)}
         ${_pmActs(m)}
         ${_pmProjectsBlock(m)}
     </div>`;
