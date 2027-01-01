@@ -99,7 +99,7 @@ function scene() {
     op('13', M + '-01', 'expense', 999999, 'card', { category: 'Аренда', voided_at: after }),
     op('14', M + '-01', 'owner_out', 1000000, 'cash', { owner_id: 'o1' }),
     op('15', tomorrow, 'expense', 500000, 'card', { category: 'Аренда' })];
-  const plans = [{ id: 'pB', flow: 'in', title: 'Бета', amount: 4000000, every: 'month', day_of_month: 1, starts_on: PM + '-01', project_id: 'P2' }];
+  const plans = [{ id: 'pB', flow: 'in', title: 'Бета', amount: 4000000, every: 'month', day_of_month: +tk.slice(8) === 1 ? 3 : 1, starts_on: PM + '-01', project_id: 'P2' }];      // оплата «Беты» — всегда позже завтрашней аренды; первого числа она пришлась бы на сегодня
   const projects = [{ id: 'P1', name: 'Альфа', status: 'active', mrr: 15000000 }, { id: 'P2', name: 'Бета', status: 'active', mrr: 4000000 }];
   /* как в боевой базе: совладелец в распределении — общей строкой, сам — в fin_month_owner */
   const d0 = months[0].distributed;
