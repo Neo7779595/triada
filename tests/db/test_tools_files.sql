@@ -19,7 +19,7 @@ create or replace function pg_temp.err(q text) returns text language plpgsql as 
 -- загрузка как у хранилища: правило вставки решает, размер и владельца пишет само хранилище
 create or replace function pg_temp.up(path text, size bigint default 1000) returns text language sql as $$ select pg_temp.err(format('insert into storage.objects (bucket_id, name, owner_id, metadata) values (''tool-files'', %L, %L, %L)', path, auth.uid(), jsonb_build_object('size', size))) $$;
 create or replace function pg_temp.add(nm text, path text, mode text default null, people uuid[] default '{}', pw text default null) returns text language sql as $$
-  select pg_temp.err(format('select public.tools_add(%L, %L, %L, %L)', jsonb_build_object('category', 'Файлы', 'name', nm, 'kind', 'PDF', 'file', path, 'file_name', nm || '.pdf', 'file_size', 5), mode, people, pw)) $$;
+  select pg_temp.err(format('select public.tools_add(%L, %L, %L, %L, %L)', jsonb_build_object('category', 'Файлы', 'name', nm, 'kind', 'PDF', 'file', path, 'file_name', nm || '.pdf', 'file_size', 5), mode, people, case when pw is null then 'cat' else 'set' end, pw)) $$;
 create or replace function pg_temp.obj() returns text language sql as $$ select coalesce(string_agg(right(split_part(name, '.', 1), 1), '' order by name), '') from storage.objects where bucket_id = 'tool-files' $$;
 create or replace function pg_temp.u(x text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-0000007f00' || x)::uuid $$;
 do $$ begin execute format('grant usage on schema %I to authenticated, anon', (select nspname from pg_namespace where oid = pg_my_temp_schema())); end $$;

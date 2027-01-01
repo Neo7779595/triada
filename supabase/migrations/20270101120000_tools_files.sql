@@ -69,15 +69,15 @@ drop trigger if exists tools_file on public.tools;
 create trigger tools_file before insert or update of file_path on public.tools for each row execute function public._tools_file();
 
 -- карточка и её доступ одним действием. Права — того, кто вызывает: правила таблицы и tools_access_set решают сами
-create or replace function public.tools_add(p_card jsonb, p_mode text default null, p_people uuid[] default '{}', p_password text default null) returns uuid
+create or replace function public.tools_add(p_card jsonb, p_mode text default 'cat', p_people uuid[] default '{}', p_pass text default 'cat', p_password text default null) returns uuid
 language plpgsql volatile security invoker set search_path to 'public', 'pg_temp' as $$
 declare nid uuid := gen_random_uuid();
 begin
   insert into public.tools (id, agency_id, category, name, kind, url, banner, file_path, file_name, file_size)
     values (nid, public.my_agency(), p_card->>'category', p_card->>'name', p_card->>'kind', nullif(p_card->>'url', ''), nullif(p_card->>'banner', ''),
             nullif(p_card->>'file', ''), nullif(p_card->>'file_name', ''), nullif(p_card->>'file_size', '')::bigint);
-  if coalesce(p_mode, 'cat') <> 'cat' or p_password is not null then
-    perform public.tools_access_set(nid, null, coalesce(p_mode, 'cat'), p_people, case when p_password is null then 'keep' else 'set' end, p_password);
+  if coalesce(p_mode, 'cat') <> 'cat' or coalesce(p_pass, 'cat') <> 'cat' then
+    perform public.tools_access_set(nid, null, coalesce(p_mode, 'cat'), p_people, coalesce(p_pass, 'cat'), p_password);
   end if;
   return nid;
 end $$;
@@ -128,10 +128,10 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
     from public._tools_see(p_user) s join public.tools t on t.id = s.id where not s.hidden order by t.created_at, t.id $$;
 
 do $$ declare f text; begin
-  foreach f in array array['tool_file_taken(text)', 'tool_files_room()', 'tool_file_path_ok(text)', '_tools_file()', 'tools_add(jsonb, text, uuid[], text)', 'tools_list()', 'tools_open(uuid, text)', 'tools_for(uuid)'] loop
+  foreach f in array array['tool_file_taken(text)', 'tool_files_room()', 'tool_file_path_ok(text)', '_tools_file()', 'tools_add(jsonb, text, uuid[], text, text)', 'tools_list()', 'tools_open(uuid, text)', 'tools_for(uuid)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated';
   end loop;
-  foreach f in array array['tool_file_taken(text)', 'tool_files_room()', 'tool_file_path_ok(text)', 'tools_add(jsonb, text, uuid[], text)', 'tools_list()', 'tools_open(uuid, text)'] loop
+  foreach f in array array['tool_file_taken(text)', 'tool_files_room()', 'tool_file_path_ok(text)', 'tools_add(jsonb, text, uuid[], text, text)', 'tools_list()', 'tools_open(uuid, text)'] loop
     execute 'grant execute on function public.' || f || ' to authenticated';
   end loop;
   grant execute on function public.tools_for(uuid) to service_role;

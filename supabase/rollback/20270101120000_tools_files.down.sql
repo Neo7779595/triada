@@ -5,7 +5,7 @@ drop trigger if exists tools_file on public.tools;
 drop policy if exists tool_files_insert on storage.objects;
 drop policy if exists tool_files_select on storage.objects;
 drop policy if exists tool_files_delete on storage.objects;
-drop function if exists public.tools_add(jsonb, text, uuid[], text), public._tools_file(), public.tool_files_room(), public.tool_file_path_ok(text), public.tool_file_taken(text), public.tools_list();
+drop function if exists public.tools_add(jsonb, text, uuid[], text, text), public._tools_file(), public.tool_files_room(), public.tool_file_path_ok(text), public.tool_file_taken(text), public.tools_list();
 alter table public.tools drop constraint if exists tools_file_ok;
 drop index if exists public.tools_file_one;
 alter table public.tools drop column if exists file_path, drop column if exists file_name, drop column if exists file_size;
