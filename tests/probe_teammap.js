@@ -41,5 +41,10 @@ const SETUP = () => {
   ok('ставить некого: сообщение не лежит на кнопках, видно, кто сколько закрыл из трёх', E.free && E.L.join() === '2 из 3:2,1 из 3:1,1 из 3:1,0 из 3:0' && E.dots === 0 && E.line === 'none', E);
   const T = []; for (const x of ['glass', 'light', 'dark']) { await p.evaluate(v => thSet(v), x); await p.waitForTimeout(650); T.push(await p.evaluate(() => { const a = document.getElementById('nav-thumb').getBoundingClientRect(), b = document.querySelector('#app-ag .nav-i.on').getBoundingClientRect(); return Math.round(Math.abs(a.top - b.top) + Math.abs(a.height - b.height)); })); }
   ok('сменили тему — подсветка раздела осталась на своём пункте', T.every(x => x <= 1), T);
+  const BT = await p.evaluate(async () => {
+    const m = { _id: 'bt1', name: 'Мираншах', tg_link_code: 'EMP-TEST' }, h = (o, c) => { const d = document.createElement('div'); d.innerHTML = _pmBotRow(Object.assign({}, m, o), c); return [(d.querySelector('b') || {}).textContent, !!d.querySelector('button'), d.innerHTML.includes('EMP-')].join(); };
+    let got = ''; const was = Object.getOwnPropertyDescriptor(navigator, 'clipboard'); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async v => { got = v; } } }); _pmCopyCode('EMP-TEST'); await new Promise(r => setTimeout(r, 30)); was ? Object.defineProperty(navigator, 'clipboard', was) : delete navigator.clipboard;
+    return [h({}, true), h({ tg_user_id: '1' }, true), h({}, false), h({ tg_link_code: '' }, true), got]; });
+  ok('паспорт: подключён ли бот; код — только владельцу, директору и самому человеку, копируется целиком', BT.join('|') === 'Бот не подключён,true,true|Бот подключён,false,false|Бот не подключён,false,false|Бот не подключён,false,false|EMP-TEST', BT);
   ok('ошибок на странице нет', !errs.length, errs.slice(0, 3)); console.log('\n' + pass + ' ok · ' + fail + ' fail'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('CRASH', String(e).slice(0, 600)); process.exit(2); });
