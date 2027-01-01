@@ -74,6 +74,8 @@ async function agencyBanner(agencyId: string): Promise<string | null> {
   return ag?.tg_banner_url || null;
 }
 
+// задачи агентства (без проекта) — тоже работа: считаем вместе с проектными (слово владельца 01.01.2027)
+const agencyTasks = (agencyId: string, cols: string, more: (q: any) => any) => byIds([agencyId], (part) => more(sb.from("project_tasks").select(cols).in("agency_id", part).is("project_id", null)).order("id"));
 async function buildLoad(agencyId: string): Promise<string> {
   const { data: projs } = await sb.from("projects").select("id").eq("agency_id", agencyId);
   const pids = (projs || []).map((p: any) => p.id);
@@ -82,6 +84,7 @@ async function buildLoad(agencyId: string): Promise<string> {
     const data = await byIds(pids, (part) => sb.from("project_tasks").select("assignee_id,status").in("project_id", part).neq("status", "done").order("id"));
     tasks = data || [];
   }
+  tasks = tasks.concat(await agencyTasks(agencyId, "assignee_id,status", (q) => q.neq("status", "done")));
   const { data: profs } = await sb.from("profiles").select("id,full_name").eq("agency_id", agencyId);
   const nameById: Record<string, string> = {}; (profs || []).forEach((p: any) => { nameById[p.id] = p.full_name || "Сотрудник"; });
 
@@ -114,6 +117,7 @@ async function buildDone(agencyId: string): Promise<string> {
     const data = await byIds(pids, (part) => sb.from("project_tasks").select("assignee_id,completed_at").in("project_id", part).eq("status", "done").gte("completed_at", cutoff).order("id"));
     tasks = data || [];
   }
+  tasks = tasks.concat(await agencyTasks(agencyId, "assignee_id,completed_at", (q) => q.eq("status", "done").gte("completed_at", cutoff)));
   const { data: profs } = await sb.from("profiles").select("id,full_name").eq("agency_id", agencyId);
   const nameById: Record<string, string> = {}; (profs || []).forEach((p: any) => { nameById[p.id] = p.full_name || "Сотрудник"; });
   const by: Record<string, number> = {};

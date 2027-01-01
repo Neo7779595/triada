@@ -41,5 +41,18 @@ const SETUP = () => {
   ok('ставить некого: сообщение не лежит на кнопках, видно, кто сколько закрыл из трёх', E.free && E.L.join() === '2 из 3:2,1 из 3:1,1 из 3:1,0 из 3:0' && E.dots === 0 && E.line === 'none', E);
   const T = []; for (const x of ['glass', 'light', 'dark']) { await p.evaluate(v => thSet(v), x); await p.waitForTimeout(650); T.push(await p.evaluate(() => { const a = document.getElementById('nav-thumb').getBoundingClientRect(), b = document.querySelector('#app-ag .nav-i.on').getBoundingClientRect(); return Math.round(Math.abs(a.top - b.top) + Math.abs(a.height - b.height)); })); }
   ok('сменили тему — подсветка раздела осталась на своём пункте', T.every(x => x <= 1), T);
+  /* задачи агентства (без проекта) — в счёт; закрыл владелец — засчитано ответственному. На бумаге: 3 задачи агентства, закрыты вчера владельцем */
+  const p2 = await b.newPage(); await p2.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'load' });   // здесь расчёт настоящий, без подмены
+  const AG = await p2.evaluate(() => {
+    TEAM.length = 0; TEAM.push({ _id: 'u1', name: 'Мираншах', role: 'Дизайнер' }, { _id: 'owner', name: 'Нур-Ислам', role: 'Директор' });
+    const who = 'u1', at = h => new Date(Date.now() - h * 3600e3).toISOString(), ids = ['z1', 'z2', 'z3'], W = {}, P = {}; ids.forEach(i => { W[i] = who; P[i] = null; });
+    window._teamRaw = { tasks: ids.map(id => ({ id, assignee_id: who, project_id: null, status: 'done' })), hist: [], taskHist: ids.flatMap((id, i) => [{ task_id: id, project_id: null, old_status: 'wait', new_status: 'active', changed_by: who, created_at: at(30 + i) }, { task_id: id, project_id: null, old_status: 'active', new_status: 'done', changed_by: 'owner', created_at: at(24 + i) }]),
+      taskDue: {}, taskDueT: {}, taskDiff: {}, taskProj: P, stageProj: {}, stageDue: {}, stageDueT: {}, taskWho: W, stageWho: {}, loadedAt: Date.now() };
+    const R = computeTeamMetrics().rows, r = R.find(x => x.m._id === who), o = [r.n, r.tpi != null, R.filter(x => x.n > 0).length]; return o; }); await p2.close();
+  ok('три закрытые задачи агентства дают место на карте — ответственному, а не тому, кто нажал «Готово»', AG.join() === '3,true,1', AG);
+  const MW = (() => { const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'supabase', 'functions', 'mini', 'index.ts'), 'utf8'), a = src.indexOf('function walkHistory('), b = src.indexOf('\n}\n', a), js = require('module').stripTypeScriptTypes(src.slice(a, b + 2));
+    const w = new Function('RANK', js + '; return walkHistory;')({ wait: 0, hold: 0, active: 1, review: 2, done: 3 }), H = [['wait', 'active', 'u1', 1], ['active', 'done', 'owner', 2], ['done', 'wait', 'owner', 3]].map(([o, n, by, h]) => ({ task_id: 't', old_status: o, new_status: n, changed_by: by, created_at: new Date(1e12 + h * 36e5).toISOString() }));
+    const x = w(H, 'task_id', { t: 'u1' }), y = w(H, 'task_id'); return [x.closes[0].by, x.returns[0].against, y.closes[0].by]; })();
+  ok('приложение бота засчитывает закрытие и возврат ответственному, как сайт; ответственного нет — тому, кто двигал', MW.join() === 'u1,u1,owner', MW);
   ok('ошибок на странице нет', !errs.length, errs.slice(0, 3)); console.log('\n' + pass + ' ok · ' + fail + ' fail'); await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('CRASH', String(e).slice(0, 600)); process.exit(2); });

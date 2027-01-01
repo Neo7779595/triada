@@ -293,12 +293,17 @@ export async function buildContext(prof: any, finOk = false, question = "") {
   }
 
   /* расчёт прежний, но по всем строкам (раньше — по первой тысяче) и только когда спросили об эффективности: в большом агентстве это тысячи задач */
-  if (visibleProjectIds.length && (!question || wantsPerf(question))) {
-    const [allTasks, tlogs, hist] = await Promise.all([
+  if (!question || wantsPerf(question)) {
+    // задачи агентства (без проекта) — вместе с проектными, как в рейтинге сайта; сюда идут только числа, без названий
+    const agT: any[] = await byIds([ag], (part) => sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("agency_id", part).is("project_id", null).order("id")), agIds = agT.map((t: any) => t.id);
+    const [prT, prLogs, prHist, agLogs, agHist] = await Promise.all([
       byIds(visibleProjectIds, (part) => sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("project_id", part).order("id")),
       byIds(visibleProjectIds, (part) => sb.from("time_logs").select("member_id,seconds,logged_at").in("project_id", part).gte("logged_at", c7).order("id")),
       byIds(visibleProjectIds, (part) => sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("project_id", part).gte("created_at", c30).order("id")),
+      byIds(agIds, (part) => sb.from("time_logs").select("member_id,seconds,logged_at").in("task_id", part).is("project_id", null).gte("logged_at", c7).order("id")),
+      byIds(agIds, (part) => sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("task_id", part).is("project_id", null).gte("created_at", c30).order("id")),
     ]);
+    const allTasks = prT.concat(agT), tlogs = prLogs.concat(agLogs), hist = prHist.concat(agHist);
     const asgById: Record<string,string> = {}; (allTasks || []).forEach((t: any) => { if (t.assignee_id) asgById[t.id] = t.assignee_id; });
     const perf: Record<string, any> = {};
     const P = (a: string) => perf[a] || (perf[a] = { done7:0, done30:0, active:0, worked7:0, rework30:0, cycleSum:0, cycleN:0, onTime:0, dueN:0 });
@@ -313,7 +318,7 @@ export async function buildContext(prof: any, finOk = false, question = "") {
     if (self) {
       const sc = scoreEntry(self, maxDone, minCycle);
       const w = weakestMetric(sc);
-      ctx.моя_эффективность = { ...sc, сделано_7д: self.done7, сделано_30д: self.done30, активных_в_проектах: self.active, слабое_место: w ? w.key : null, балл_слабого: w ? w.val : null };
+      ctx.моя_эффективность = { ...sc, сделано_7д: self.done7, сделано_30д: self.done30, активных_задач: self.active, слабое_место: w ? w.key : null, балл_слабого: w ? w.val : null };
     } else {
       ctx.моя_эффективность = null;
     }
@@ -321,7 +326,7 @@ export async function buildContext(prof: any, finOk = false, question = "") {
       const rows = keys.map((k) => {
         const sc = scoreEntry(perf[k], maxDone, minCycle);
         const w = weakestMetric(sc);
-        return { сотрудник: nameById[k] || "?", ...sc, слабое_место: w ? w.key : null, сделано_7д: perf[k].done7, сделано_30д: perf[k].done30, активных_в_проектах: perf[k].active };
+        return { сотрудник: nameById[k] || "?", ...sc, слабое_место: w ? w.key : null, сделано_7д: perf[k].done7, сделано_30д: perf[k].done30, активных_задач: perf[k].active };
       }).sort((a,b) => (b.TPI ?? 0) - (a.TPI ?? 0));
       if (acc.can("team")) ctx.эффективность_сотрудников = rows;
       if (acc.can("leaderboard")) ctx.лидерборд = rows.slice(0, 10).map((r,i) => ({ место: i+1, сотрудник: r.сотрудник, TPI: r.TPI, сделано_7д: r.сделано_7д, сделано_30д: r.сделано_30д }));

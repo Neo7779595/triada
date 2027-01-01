@@ -82452,9 +82452,9 @@ async function tgTeamSummary(){
   const me=(typeof tMe==='function')?tMe():null; if(!me||!me.agency_id||!SB) return;
   const res=document.getElementById('tgt-sum-res'); if(res){ res.textContent='Считаем и отправляем…'; res.style.color='var(--txt-3)'; }
   try{
-    // ТЕКУЩАЯ ЗАГРУЗКА: только активные задачи активных проектов
+    // ТЕКУЩАЯ ЗАГРУЗКА: активные задачи активных проектов и агентства
     const meta={}, [tasks, { data:_dp, error:_de }] = await Promise.all([
-      window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,status,project_id').neq('status','done').not('project_id','is',null).order('id'),30000,meta),   // как у tg-cron: только проекты
+      window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,status,project_id').neq('status','done').order('id'),30000,meta),   // как у tg-cron: проекты и агентство
       SB.from('projects').select('id,status') ]);
     if(meta.error||_de) throw meta.error||_de;
     const _ds=new Set((_dp||[]).filter(x=>AG_ARCHIVED_ST[String(x.status||'')]).map(x=>x.id));
@@ -82507,7 +82507,7 @@ async function tgTeamDone(){
   const res=document.getElementById('tgt-done-res'); if(res){ res.textContent='Считаем и отправляем…'; res.style.color='var(--txt-3)'; }
   try{
     const cutoff=new Date(Date.now()-7*86400000).toISOString();
-    const meta={}, tasks = await window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,completed_at').eq('status','done').gte('completed_at',cutoff).not('project_id','is',null).order('id'),30000,meta);   // как у tg-cron
+    const meta={}, tasks = await window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,completed_at').eq('status','done').gte('completed_at',cutoff).order('id'),30000,meta);   // как у tg-cron: проекты и агентство
     if(meta.error) throw meta.error;
     const by={}; (tasks||[]).forEach(t=>{ const a=t.assignee_id||'_none'; by[a]=(by[a]||0)+1; });
     const team=(typeof TEAM!=='undefined')?TEAM:[];
