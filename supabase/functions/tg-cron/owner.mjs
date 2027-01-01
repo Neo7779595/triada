@@ -123,7 +123,7 @@ export function alerts(x) {
 /* ——— данные агентства. sb — ключ службы; деньги отдельно: их видят не все получатели ——— */
 const all = allRows;
 export async function ownerLoad(sb, ag, today) {
-  const F = (t, c) => () => sb.from(t).select(c), projects = await all(() => F("projects", "id,name,client_id,tg_chat_id,cl_hidden")().eq("agency_id", ag.id).eq("status", "active").order("id"));
+  const F = (t, c) => () => sb.from(t).select(c), projects = (await all(() => F("projects", "id,name,client_id,tg_chat_id,cl_hidden,own")().eq("agency_id", ag.id).eq("status", "active").order("id"))).filter((p) => !p.own);      // свой проект агентства — не клиент
   const ids = projects.map((p) => p.id), pn = Object.fromEntries(projects.map((p) => [p.id, p])), inP = (t, c, f = (q) => q) => byIds(ids, (part) => f(F(t, c)().in("project_id", part)).order("id"));
   const TC = "id,title,status,due_date,assignee_id,project_id,review_by,review_kind", d0 = new Date(ts(today) - 5 * 3600e3).toISOString(), d1 = new Date(ts(today) + 19 * 3600e3).toISOString();
   const [stages, contracts, t1, t2, appr, shares, dec, bookings, people] = await Promise.all([
@@ -146,7 +146,7 @@ export async function ownerLoad(sb, ag, today) {
 export async function finData(sb, agId) {
   /* порядок — как у бота (finBotLoad) */
   const T = (t, by) => all(() => { let q = sb.from(t).select("*").eq("agency_id", agId); if (by) q = q.order(by); return q.order("id"); }), [accounts, ops, plans, months, envelopes, st, projects] = await Promise.all([T("fin_accounts", "sort"), T("fin_ops", "op_date"), T("fin_plans", "day_of_month"), T("fin_months", "period"), T("fin_envelopes", "sort"),
-    sb.from("fin_settings").select("*").eq("agency_id", agId).limit(1), all(() => sb.from("projects").select("id,name,status,mrr").eq("agency_id", agId).order("id"))]);
+    sb.from("fin_settings").select("*").eq("agency_id", agId).limit(1), all(() => sb.from("projects").select("id,name,status,mrr,own").eq("agency_id", agId).order("id"))]);
   return accounts.length ? { accounts, ops, plans, months, envelopes, owners: [], projects, settings: (st.data || [])[0] || {} } : null;
 }
 export async function ownerMoney(sb, agId, today) { const d = await finData(sb, agId); return d ? finDigest(d, { today }) : null; }
