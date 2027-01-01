@@ -26,3 +26,12 @@ export function incomeAmount(text) {
   const n = m ? Number(m[1].replace(/[ .,]/g, "")) : NaN;
   return Number.isFinite(n) && n > 1000 ? n : null;
 }
+
+const esc = (x) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), sum = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " сум";
+/** Поступление без живого заказа. orders — недавние заказы с этой суммой: истёкшие и отклонённые. */
+export function strayText(amount, orders, days) {
+  const who = (o) => esc(o.ag_name || "—") + " (" + esc(o.ag_slug || "—") + ")" + ([o.owner_name, o.owner_phone].some(Boolean) ? ", " + esc([o.owner_name, o.owner_phone].filter(Boolean).join(", ")) : "");
+  if (!orders.length) return "<b>Деньги пришли, заказа нет</b>\n" + sum(amount) + "\n\nНи одного счёта на такую сумму за " + days + " дня. Если это оплата подписки, найдите клиента и подтвердите его заказ.";
+  if (orders.length > 1) return "<b>Деньги пришли, а счетов с такой суммой несколько</b>\n" + sum(amount) + "\n" + orders.map((o) => "• " + who(o)).join("\n") + "\n\nУточните у клиентов, кто платил.";
+  return "<b>Деньги пришли по " + (orders[0].status === "rejected" ? "отклонённому заказу" : "истёкшему счёту") + "</b>\n" + sum(amount) + "\n" + who(orders[0]) + "\n\nЕсли это он, подтвердите заказ.";
+}
