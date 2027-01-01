@@ -2205,7 +2205,7 @@ html.fx-lite .ag-ro-overlay{background:color-mix(in oklab, var(--bg) 96%, transp
 #ov-pd2 .modal.npw .npw-vis-r.on .npw-vis-sw i{transform:translateX(17px);background:var(--accent)}
 
 /* статус, предупреждение и заметка */
-#ov-pd2 .npw-sec[hidden],#ov-pd2 .npw-nav-i[hidden]{display:none}#ov-pd2 .npw-own{margin-bottom:18px}body.ag-cl #ov-pd2 .npw-own button.on{color:var(--txt)}#ov-pd2 .npw-own p{margin:10px 0 0;font-size:14px;line-height:1.45;color:var(--txt-2)}.pj-own{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:7px;background:var(--accent-dim);color:var(--accent);font:600 12px/1.4 var(--font);letter-spacing:0;text-transform:none;vertical-align:middle}
+#ov-pd2 .npw [hidden]{display:none!important}#ov-pd2 .npw.own .npw-plan{display:block}#ov-pd2 .npw-own{margin-bottom:18px}body.ag-cl #ov-pd2 .npw-own button.on{color:var(--txt)}#ov-pd2 .npw-own p{margin:10px 0 0;font-size:14px;line-height:1.45;color:var(--txt-2)}.pj-own{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:7px;background:var(--accent-dim);color:var(--accent);font:600 12px/1.4 var(--font);letter-spacing:0;text-transform:none;vertical-align:middle}
 #ov-pd2 .modal.npw .npw-seg{grid-template-columns:repeat(2,1fr);max-width:420px}
 #ov-pd2 .npw-warn{display:none;align-items:flex-start;gap:9px;padding:11px 14px;border-radius:11px;border:1px solid rgb(var(--warn-rgb) / .35);background:rgb(var(--warn-rgb) / .1);color:var(--txt-2);font-size:12.5px;line-height:1.5}
 #ov-pd2 .npw-warn.on{display:flex}
@@ -10684,6 +10684,15 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-tw-title{background:none;border:0;outline:0;color:var(--txt-1);font:700 var(--fs-7)/1.2 var(--font);padding:0;width:100%}
 #ov-pd2 .op-tw-f{display:flex;flex-direction:column;gap:8px;min-width:0}
 #ov-pd2 .op-tw-g{display:flex;flex-direction:column;gap:14px}
+#ov-pd2 .op-tw-g.one{margin-bottom:14px}
+#ov-pd2 .modal.op-ownq{max-width:420px}
+#ov-pd2 .op-ownq .modal-h p{overflow-wrap:anywhere}
+#ov-pd2 .op-ownq .modal-b{display:flex;flex-direction:column;gap:8px;padding-bottom:22px}
+.op-ownb{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--txt) 5%,transparent);color:var(--txt);font-family:inherit;font-size:15px;font-weight:600;line-height:1.3;text-align:left;cursor:pointer;transition:background .16s,border-color .16s}
+.op-ownb:hover,.op-ownb:focus-visible{background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:var(--accent);outline:none}
+.op-ownl{position:relative;width:34px;height:34px;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--txt) 10%,transparent)}
+.op-ownl img,.op-ownl svg{display:block;width:34px;height:34px;object-fit:cover}
+.op-ownb small{display:block;font-weight:500;font-size:14px;color:var(--txt-2)}
 #ov-pd2 .op-tw-lb{font:500 var(--fs-1)/1.3 var(--font);color:var(--txt-2)}
 #ov-pd2 .op-tw-fld{position:relative;display:flex;align-items:center;gap:10px;min-height:var(--op-tw-fld);padding:0 14px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2);color:var(--txt-1);font:var(--fs-3) var(--font);min-width:0}
 #ov-pd2 .op-tw textarea{min-height:var(--op-tw-ta);resize:vertical;padding:12px 14px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2);color:var(--txt-1);font:var(--fs-3)/1.5 var(--font)}
@@ -26431,8 +26440,8 @@ async function pjSaveSettings(i){
   if(typeof npwClearErrs==='function') npwClearErrs();
   if(!_v('pj-name').trim()){ npwFail('main','pj-name','Введи название проекта'); return; }
   const svcsArr=svcCollect();
-  if(!svcsArr.length){ npwFail('svc',null,'Оставь хотя бы одну услугу'); return; }
-  { const d=npwDur(); if(d.bad){ npwFail('plan','np-cend','Окончание договора раньше начала'); return; } }
+  if(!svcsArr.length&&!npwOwnOn()){ npwFail('svc',null,'Оставь хотя бы одну услугу'); return; }
+  { const d=npwDur(); if(d.bad&&!npwOwnOn()){ npwFail('plan','np-cend','Окончание договора раньше начала'); return; } }
   const status=pjStatusVal();
   const prim=svcPrimary(svcsArr); const tot=svcTotals(svcsArr);
   const _hiddenCl=pjClHidden();
@@ -26544,6 +26553,7 @@ function _agShowReactivateLimitModal(projectName, used, info){
 }
 function pjDeleteProject(i){ const p=PROJECTS[i];
   if(!agIsPM()){ toast('Удаление проектов доступно только PM'); return; }
+  if(window.LIVE&&((window.tMe&&window.tMe())||{}).role==='member'){ toast('Удалить проект может только владелец агентства'); return; }
   pd2Open(`<div class="modal"><div class="modal-h"><h3>Удалить проект?</h3><p>${escH(p.name)} · вместе с этапами, задачами, отчётами</p></div>
     <div class="modal-b"><div style="font-size:14px;color:var(--txt-2);line-height:1.55">Действие необратимо: удалятся все этапы, задачи, отчёты и история проекта. Клиентский аккаунт сохранится.</div></div>
     <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" style="background:var(--neg);color:#fff" onclick="${window.LIVE?`window.tProjectDelete('${p.id}')`:`pd2Close()`}">Удалить</button></div></div>`);
@@ -26744,9 +26754,15 @@ function svcTotals(list){ const a=list||svcCollect(); let mrr=0,cost=0; a.forEac
 const agOwnerOnly=()=>((typeof tMe==='function'&&tMe())||{}).role==='agency_owner';
 function npwOwnHTML(on){ window.NP_OWN=!!on; if(!agOwnerOnly()) return ''; const b=(v,l)=>'<button type="button" data-own-v="'+v+'" class="'+(!!on===!!v?'on':'')+'" aria-pressed="'+(!!on===!!v)+'" onclick="npwOwnSet('+v+')">'+l+'</button>';
   return '<div class="npw-own" id="npw-own"><div class="st-seg npw-seg" role="group" aria-label="Чей это проект">'+b(0,'Проект клиента')+b(1,'Наш проект')+'</div><p id="npw-own-t"'+(on?'':' hidden')+'>Работает как обычный, но в рейтинг, портфель и доход клиентов не входит. Один такой проект место в тарифе не занимает.</p></div>'; }
-function npwOwnSet(v){ window.NP_OWN=!!v; document.querySelectorAll('#npw-own button').forEach(b=>{ const on=+b.dataset.ownV===+!!v; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }); const e=document.getElementById('npw-own-t'); if(e) e.hidden=!v; npwOwnSync(); if(typeof npwCounts==='function') npwCounts(); }
+function npwOwnSet(v){ window.NP_OWN=!!v; document.querySelectorAll('#npw-own button').forEach(b=>{ const on=+b.dataset.ownV===+!!v; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }); const e=document.getElementById('npw-own-t'); if(e) e.hidden=!v; npwOwnSync(); }
 /* у своего проекта клиента нет: раздел «Доступ клиента» не нужен */
-function npwOwnSync(){ const on=!!window.NP_OWN; ['#npw-s-client','.npw-nav-i[data-sec="client"]'].forEach(s=>{ const e=document.querySelector('#ov-pd2 '+s); if(e) e.hidden=on; }); }
+/* Окно «Нашего проекта»: как и в карточке — ни услуги, ни категории, ни тарифа, ни дохода, ни срока договора, ни клиента. Остаются имя, логотип, команда, этапы (при создании)
+   и заметка. Поля прячем, а не убираем: вернули «Проект клиента» — всё на месте, сохранённое не теряется */
+const npwOwnOn=()=>!!window.NP_OWN&&NPW_MODE!=='tpl'&&npwOnScreen();
+function npwOwnSync(){ const m=document.querySelector('#ov-pd2 .modal.npw'); if(!m||NPW_MODE==='tpl') return; const on=!!window.NP_OWN, edit=NPW_MODE==='edit', q=s=>m.querySelector(s), cat=document.getElementById(NPW_F.cat), hide=(e,v)=>{ if(e) e.hidden=v; };
+  for(const k of ['svc','client'].concat(edit?'plan':[])){ hide(q('#npw-s-'+k),on); hide(q('.npw-nav-i[data-sec="'+k+'"]'),on); } hide(q('.npw-money'),on); hide(q('#npw-card-rl'),on); hide(cat&&cat.closest('.fld'),on); m.classList.toggle('own',on);
+  if(!edit){ hide(q('#np-contract'),on); const t=q('#npw-s-plan .npw-sec-h'), T=on?'Этапы':NPW_NAV_T.plan, n=q('.npw-nav-i[data-sec="plan"] .npw-nav-t'); if(t) [...t.childNodes].filter(x=>x.nodeType===3&&x.nodeValue.trim()).forEach(x=>{ x.nodeValue=T; }); if(n) n.textContent=T; }
+  let i=0; m.querySelectorAll('.npw-sec').forEach(s=>{ const n=s.querySelector('.npw-sec-h .n'); if(n&&!s.hidden) n.textContent=++i; }); npwPreview(); npwCounts(); npwPill(); }
 function openNewProject(){
   if(!agIsPM()){ toast('Создавать проекты могут только PM'); return; }
   if(!agCanEdit('projects')){ toast('Создавать проекты может тот, у кого есть право править проекты'); return; }   // так же решает функция заведения
@@ -26988,7 +27004,7 @@ function npwTeamRendered(){
 
 function npwPreview(){
   if(!npwOnScreen()||NPW_MODE==='tpl') return;   /* в шаблонах нечего показывать: там справочники, а не карточка */
-  const nm=_npwVal(NPW_F.name).trim(), cat=_npwVal(NPW_F.cat).trim(), url=_npwVal(NPW_F.logo);
+  const nm=_npwVal(NPW_F.name).trim(), cat=npwOwnOn()?'':_npwVal(NPW_F.cat).trim(), url=_npwVal(NPW_F.logo);
   const leadId=(NPW_MODE==='edit')?((window.NP_LEADS||[])[0]||''):_npwVal('np-lead');
   const lead=leadId&&typeof _who==='function' ? (_who(leadId).n||'') : '';
   const letter=(nm[0]||'·').toUpperCase();
@@ -26997,7 +27013,7 @@ function npwPreview(){
   const h=_npwEl('npw-name'); if(h) h.textContent=nm||(NPW_MODE==='edit'?'Без названия':'Новый проект');
   const line=[cat,lead].filter(Boolean).join(' · ');
   const sub=_npwEl('npw-sub');
-  if(sub) sub.textContent=line||(NPW_MODE==='edit'?'Карточка проекта':'Название, услуги, сроки и доступ клиента');
+  if(sub) sub.textContent=line||(NPW_MODE==='edit'?'Карточка проекта':npwOwnOn()?'Название, команда и этапы':'Название, услуги, сроки и доступ клиента');
   const cn=_npwEl('npw-card-nm'); if(cn) cn.textContent=nm||'Название не заполнено';
   const cr=_npwEl('npw-card-rl'); if(cr) cr.textContent=line||'Категория не выбрана';
 }
@@ -27056,8 +27072,9 @@ function npwCounts(){
     +'<div class="npw-tot-r"><span>Услуг</span><b>'+svcs.length+'</b></div>'
     +'<div class="npw-tot-r"><span>'+midL+'</span><b>'+midV+'</b></div>'
     +'<div class="npw-tot-r"><span>Срок</span><b>'+_ddH(dur.short)+'</b></div>';
-  const sum=_npwEl('npw-sum');
-  if(sum) sum.innerHTML='Доход <b>'+_ddH(money)+'</b> · услуг <b>'+svcs.length+'</b> · '
+  const sum=_npwEl('npw-sum'), own=npwOwnOn(), ppl=NPW_MODE==='edit'?people:team.length;
+  if(own){ const L=(NPW_MODE==='edit'?[]:[['Этапов',stages.length]]).concat([['Людей',ppl]]); if(tt) tt.innerHTML='<div class="npw-tot-l">Итог</div>'+L.map(function(x){ return '<div class="npw-tot-r"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'; }).join(''); if(sum) sum.innerHTML=L.map(function(x,i){ return (i?x[0].toLowerCase():x[0])+' <b>'+x[1]+'</b>'; }).join(' · '); if(NPW_MODE!=='edit') set('npw-c-plan',String(stages.length||'')); }
+  else if(sum) sum.innerHTML='Доход <b>'+_ddH(money)+'</b> · услуг <b>'+svcs.length+'</b> · '
     +(NPW_MODE==='edit'?'людей':'этапов')+' <b>'+midV+'</b> · срок <b>'+_ddH(dur.short)+'</b>';
   const em=_npwEl('np-cemail');
   if(em){
@@ -27101,8 +27118,9 @@ function npwNavAuto(){
   const body=_npwEl('npw-body'); if(!body) return;
   const bt=body.getBoundingClientRect().top;
   let act=NPW_SECS[0];
-  NPW_SECS.forEach(function(k){ const el=_npwEl('npw-s-'+k); if(el && el.getBoundingClientRect().top-bt<=110) act=k; });
-  if(body.scrollTop+body.clientHeight>=body.scrollHeight-4) act=NPW_SECS[NPW_SECS.length-1];
+  const secs=NPW_SECS.filter(function(k){ const e=_npwEl('npw-s-'+k); return e&&!e.hidden; });
+  secs.forEach(function(k){ const el=_npwEl('npw-s-'+k); if(el && el.getBoundingClientRect().top-bt<=110) act=k; });
+  if(body.scrollTop+body.clientHeight>=body.scrollHeight-4) act=secs[secs.length-1]||act;
   /* Пока плавная прокрутка по клику не дошла до цели, разделы проплывают мимо
      полосы отслеживания, и подсветка успевала сбегать на «Основное» и обратно.
      Держим её на цели, пока цель не станет текущей — без таймеров: доехали и
@@ -27355,7 +27373,7 @@ function npSaveProject(){
   const _lim=agPlanLimit(); if(!free && _lim.limit>0 && agProjUsed()>=_lim.limit){ agLimitModal(_lim); return; }   // плановый лимит — жёсткий стоп
   if(typeof npwClearErrs==='function') npwClearErrs();
   const name=_v('np-name'); if(!name){ npwFail('main','np-name','Введи название проекта'); return; }
-  const svcsArr=svcCollect(); if(!svcsArr.length){ npwFail('svc',null,'Добавь хотя бы одну услугу'); return; }
+  const svcsArr=svcCollect(); if(own&&!svcsArr.length) svcsArr.push({service:'SMM',tariff:'',mrr:0,cost:0}); if(!svcsArr.length){ npwFail('svc',null,'Добавь хотя бы одну услугу'); return; }
   const prim=svcPrimary(svcsArr), tot=svcTotals(svcsArr);
   const svc=prim.service||'SMM';
   const tariff=prim.tariff||null;
@@ -27364,9 +27382,9 @@ function npSaveProject(){
   const lead=_v('np-lead')||null;
   const selStages=(typeof npSelectedStages==='function'?npSelectedStages():[]);
   const selTeam=(typeof npSelectedTeam==='function'?npSelectedTeam():[]);
-  const selContract={start:(_v('np-cstart')||null), end:(_v('np-cend')||null)};
+  const selContract=own?{start:null,end:null}:{start:(_v('np-cstart')||null), end:(_v('np-cend')||null)};      // у своего проекта договора нет
   const totN=stageSetFor(svc,tariff).length;
-  if(window.LIVE&&own) return void window.tProvisionClient({own:true,full_name:name,stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:_v('np-cat')||'—',service:svc,tariff,lead_id:lead,mrr:0,cost:tot.cost,services:svcsArr}});
+  if(window.LIVE&&own) return void window.tProvisionClient({own:true,full_name:name,stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:'—',service:svc,tariff,lead_id:lead,mrr:0,cost:tot.cost,services:svcsArr}});
   if(window.LIVE){ const _raw=_v('np-clogin').trim();
     if(!_raw){ npwFail('client','np-clogin','Задай логин и пароль клиента'); return; }
     /* Полный адрес из короткого логина достраивает провижининг. Чужой домен молча обрезать нельзя:
@@ -28462,7 +28480,7 @@ function pjqOpen(pid,view,seg){
   const p=_pjqProj();
   /* этапы и задачи подтягиваются только при открытии проекта — здесь их может
      ещё не быть; показываем скелет и дорисовываемся по ответу */
-  if(p && (p._stages===undefined||p._tasks===undefined) && typeof window.tLoadProjectWork==='function'){
+  if(p && (p._stages==null||p._tasks==null) && typeof window.tLoadProjectWork==='function'){
     _pjq.loading=true; _pjqRender();
     window.tLoadProjectWork(p.id).then(()=>{ if(_pjq&&String(_pjq.pid)===String(p.id)){ _pjq.loading=false; _pjqRender(); } })
       .catch(()=>{ if(_pjq){ _pjq.loading=false; _pjqRender(); } });
@@ -29527,7 +29545,7 @@ async function ownNextGo(){ const N=OWN_N, b=document.getElementById('own-ok'), 
     if(v==='+') q=await SB.from('project_stages').insert({ project_id:N.p.id, name:nm, status:'active', due_date:due, idx:S.reduce((m,s)=>Math.max(m,+s.idx||0),-1)+1 }).select('id').single(); else { const up={ status:'active' }; if(due) up.due_date=due; q=await SB.from('project_stages').update(up).eq('id',v).select('id').single(); } if(q.error) throw q.error;
     if(N.c){ const z=await SB.from('project_stages').update({ status:'done' }).eq('id',N.c.id).select('id').single(); if(z.error) throw z.error; }
     pd2Close(); toast(v==='+'?'Этап «'+nm+'» начат':'Этап начат'); }catch(e){ console.error('own next',e); b.disabled=false; toast('Не сохранилось. Проверьте интернет и попробуйте ещё раз'); }
-  N.p._stages=null; await window.tLoadProjectAggregates(); }
+  N.p._stages=undefined; await window.tLoadProjectAggregates(); }   /* не null: «ещё не загружено» в кабинете — это undefined, на null окно проекта падало и не открывалось (02.01.2027) */
 Object.assign(window,{ ownNext, ownNextGo });
 const _projCard=(p)=>{
   if(p.own) return _ownCard(p);
@@ -31502,11 +31520,11 @@ async function tgoOpenAg(go){ const id=go.task||go.op, idx=go.p?PROJECTS.findInd
       else { if(go.section==='over'||go.section==='review'){ Object.assign(OP,OP_FILTERS); OP.view='board'; OP.flt=go.section; if(typeof MB!=='undefined') MB.col='*'; } opPaint(); } }
     return; }
   if(id&&go.t==='mat'&&idx>=0){                                                    /* «Проверить работу», «Открыть правки клиента»: файлы, слова клиента и решение — одно окно */
-    const p=PROJECTS[idx]; openProject(idx); pdTab('kanban'); if(p._tasks===undefined&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
+    const p=PROJECTS[idx]; openProject(idx); pdTab('kanban'); if(p._tasks==null&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
     if((p._tasks||[]).some(t=>String(t.id)===String(id))) pkMatOpen(id); else dlGoto(go.p,'task',id);
     return; }
   if(id&&go.v==='in'&&idx>=0&&agCanView('projects')){                               /* обновили страницу, когда в проекте было открыто окно задачи: возвращаем и проект, и окно */
-    const p=PROJECTS[idx]; shut(); openProject(idx); pdTab('kanban'); if(p._tasks===undefined&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id); if(old()) return; if((p._tasks||[]).some(t=>String(t.id)===String(id))) pdTaskEdit(id); else dlGoto(go.p,'task',id);
+    const p=PROJECTS[idx]; shut(); openProject(idx); pdTab('kanban'); if(p._tasks==null&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id); if(old()) return; if((p._tasks||[]).some(t=>String(t.id)===String(id))) pdTaskEdit(id); else dlGoto(go.p,'task',id);
     return; }
   if(id){                                                                          /* сама карточка на доске Планёрки: по центру и подсвечена, окно правки — только по нажатию. Нет её там — на доске проекта */
     if(agCanView('planner')){ clear(); if(_agCurModule()!=='planner') agNav('planner'); if(!OP.loaded) await opLoad(); if(old()) return; opPaint(); if(await opShowCard(id)||old()) return; }
@@ -31549,8 +31567,8 @@ function openProject(i){
   }).catch(function(){});
   mnProbe(); pduiEnsureTab(p);
   document.getElementById('pd-tabbar').innerHTML=pdTabbar(p);
-  document.getElementById('ov-proj').classList.add('on');
-  renderPd();
+  document.getElementById('ov-proj').classList.add('on'); p._needAt=Date.now();
+  try{ renderPd(); }catch(e){ console.error('project',e); }      /* ошибка в одной вкладке не должна оставить без данных весь проект */
   requestAnimationFrame(()=>{const _mb=document.getElementById('pd-minibar'); if(_mb)_mb.style.width=p.pct+'%';});
   if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).then(()=>{ if(document.getElementById('ov-proj').classList.contains('on')&&PROJECTS[pdIdx]&&PROJECTS[pdIdx].id===p.id) renderPd(); });
   if(window.tLoadProjectToday) window.tLoadProjectToday(p.id).then(function(sec){ if(sec!=null) p._todaySec=sec;          /* не загрузилось — прежнее число, а не ноль */
@@ -33112,7 +33130,7 @@ async function pdNewTask(st){
   pdNewSt=st||'wait';
   const p=PROJECTS[pdIdx];
   if(p&&p.status==='done'){ toast('Проект завершён — задачи создавать нельзя'); return; }
-  if(p._stages===undefined && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);        // этапов ещё нет — дождаться первой загрузки
+  if(p._stages==null && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);        // этапов ещё нет — дождаться первой загрузки
   else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});                     // иначе модалка открывается мгновенно, данные освежаются в фоне
   const stages=(p._stages||[]).filter(s=>s.status!=='done');
   const _stLbl=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
@@ -33164,7 +33182,7 @@ function _pdTaskDelConfirm(id){ if(typeof pd2Close==='function') pd2Close(); if(
 async function pdTaskEdit(id){
   const p=PROJECTS[pdIdx];
   if(p&&p.status==='done'){ toast('Проект завершён — редактирование запрещено'); return; }
-  if(p._tasks===undefined && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);          // задач ещё нет — дождаться первой загрузки
+  if(p._tasks==null && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);          // задач ещё нет — дождаться первой загрузки
   else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});                     // иначе открываем мгновенно, освежаем в фоне
   const t=(p._tasks||[]).find(x=>x.id===id); if(!t){toast('Задача не найдена');return;}
   window._pdSub=(Array.isArray(t.subtasks)?t.subtasks:[]).filter(sbReal).map(s=>({id:(s&&s.id)||_subUid(),title:(s&&s.title)||'',done:!!(s&&s.done)}));
@@ -33709,7 +33727,7 @@ function _pdDeadlinesHTML(p){
   const stages=(p._stages||[]).filter(s=>s.due_date).map(s=>({kind:'stage',title:s.name||'Этап',due:s.due_date,dueTime:_dTime(s.due_time),status:s.status,asg:s.assignee_id||null,assignees:asgOf(s),parent:'',done_at:s.completed_at||null,spent:_stSec[s.id]||0,pid:p.id,_id:s.id}));
   const all=tasks.concat(stages).map(enrich);
   /* пока tLoadProjectWork не вернулся, _stages/_tasks ещё undefined — «дедлайнов нет» было бы ложью */
-  if(!all.length && (p._stages===undefined || p._tasks===undefined)) return '<div class="pk-empty" style="padding:48px 0">Загрузка дедлайнов…</div>';
+  if(!all.length && (p._stages==null || p._tasks==null)) return '<div class="pk-empty" style="padding:48px 0">Загрузка дедлайнов…</div>';
   if(!all.length) return '<div class="pk-empty" style="padding:48px 0">У проекта пока нет задач и этапов с дедлайнами.<br><span style="font-size:13.5px;color:var(--txt-3)">Назначь срок задаче или этапу — они появятся здесь.</span></div>';
   const flt=all.filter(_pdlMatch);
   const B={overdue:[],today:[],week:[],future:[],done:[],none:[]};
@@ -33746,14 +33764,18 @@ function _pdDeadlinesHTML(p){
      начинаются там же, где сводка в «Операционке». */
   return '<div class="dl-inp">' + filterBar + (blocks?dlHead(1):'') + list + '</div>';
 }
+/* Этапов или задач в памяти нет, а загрузку никто не начал (сбросили после правки, сорвалась сеть) — просим сами: «Загрузка…» не висит вечно */
+function pdNeed(p){ if(!window.tLoadProjectWork||Date.now()-(p._needAt||0)<6000) return; p._needAt=Date.now();
+  window.tLoadProjectWork(p.id).then(function(){ const q=PROJECTS[pdIdx]; if(q&&q.id===p.id&&q._stages!=null&&document.getElementById('ov-proj').classList.contains('on')) renderPd(); }).catch(function(e){ console.warn('project work',e); }); }
 function renderPd(){
   const p=PROJECTS[pdIdx], d=p._d; let h='';
+  if(p._stages==null||p._tasks==null) pdNeed(p);
   gfPark(document.getElementById('pd-body'));   /* открытая таблица Google переждёт перерисовку загруженной — «Живые окна Google» */
   if(pdTabCur==='monitoring'){ if(mnPd(p)) return; pdTabCur='stages'; } mnOff();   /* у «Мониторинга» своя живая разметка: перерисовка проекта её не трогает */
   if(pdTabCur==='stages'){
     const _expTot=(function(){ const m=/(\d+)\s*\/\s*(\d+)/.exec(String(p.stages||'')); return m?parseInt(m[2],10):0; })();
-    const _stStale=(p._stages!==undefined && p._stages.length===0 && _expTot>0 && !p._stReloaded && !!window.tLoadProjectWork);
-    if(p._stages===undefined || _stStale){
+    const _stStale=(p._stages!=null && p._stages.length===0 && _expTot>0 && !p._stReloaded && !!window.tLoadProjectWork);
+    if(p._stages==null || _stStale){
       h='<div class="pk-empty" style="padding:48px 0">Загрузка этапов…</div>';
       if(_stStale){                                             // карточка знает: этапов 0/N (N>0), а деталь пришла пустой → баг «этапы пропали», освежаем один раз
         p._stReloaded=1;
@@ -33780,7 +33802,7 @@ function renderPd(){
   } else if(pdTabCur==='brief'){
     h=prsBriefTab(p);
   } else if(pdTabCur==='kanban'){
-    if(p._tasks===undefined){ h='<div class="pk-empty" style="padding:48px 0">Загрузка задач…</div>'; }
+    if(p._tasks==null){ h='<div class="pk-empty" style="padding:48px 0">Загрузка задач…</div>'; }
     else {
       const T=p._tasks, _ro=(p.status==='done')||!agCanEditTasks(), byst=st=>T.filter(t=>t.status===st&&_pkMatch(t));   // нет прав → доска только для чтения, а не мёртвые кнопки
       const col=(st,label,color,emptyMsg,emptyIc)=>{
@@ -49689,7 +49711,7 @@ async function dlAct(e,pid,kind,id,act){
   const i=PROJECTS.findIndex(p=>String(p.id)===pid), p=PROJECTS[i]; if(!p){ toast('Проект не найден'); return; }
   _dlBusy=1; const b=e.currentTarget; if(b) b.disabled=true;
   try{
-    if((p._tasks===undefined||p._stages===undefined)&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
+    if((p._tasks==null||p._stages==null)&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
     pdIdx=i; window._pdProj=p.id;
     if(act==='done'){ const t=(p._tasks||[]).find(x=>String(x.id)===id); if(!t) toast('Задача не найдена'); else if(t.status!=='done') await window.tTaskMove(t.id,'done');
       if(_agCurModule()==='deadlines'&&!document.querySelector('#ov-proj.on')) renderDeadlines(); }
@@ -64706,7 +64728,7 @@ const OP_IO={
     if(await window.tTaskMove(t.id,status,{_t:t})!==true) throw new Error('op_shown'); },   /* путь проекта сам сказал, почему нет */
   async dayAdd(taskId,day,pos){ const me=opMe(); const r=await window.SB.from('planner_day_items').upsert({user_id:me.id,task_id:taskId,day,pos}).select().single(); if(r.error) throw r.error; return r.data; },
   async dayDel(taskId){ const me=opMe(); const r=await window.SB.from('planner_day_items').delete().eq('user_id',me.id).eq('task_id',taskId); if(r.error) throw r.error; },
-  projects(){ return (typeof agActiveProjects==='function'?agActiveProjects():[]).map(p=>({id:p.id,name:p.name,lead_id:p.lead_id,leads:p.leads})); },
+  projects(){ return (typeof agActiveProjects==='function'?agActiveProjects():[]).map(p=>({id:p.id,name:p.name,lead_id:p.lead_id,leads:p.leads,own:!!p.own})); },
   async dirs(){ const r=await window.SB.from('planner_directions').select('id,name,icon,color,idx,archived_at').order('idx'); if(r.error) throw r.error; return r.data||[]; },
   async dirAdd(p){ const me=opMe(); const r=await window.SB.from('planner_directions').insert(Object.assign({agency_id:me.agency_id},p)).select().single(); if(r.error) throw r.error; return r.data; },
   async dirUpd(id,p){ const r=await window.SB.from('planner_directions').update(p).eq('id',id).select().single(); if(r.error) throw r.error; return r.data; },
@@ -64726,7 +64748,7 @@ const OP_IO={
   /* статистика: задачи — открытые, сделанные или созданные с from (null — все), время — с since (null — всё) */
   /* данные проекта в кабинете (его окно, дедлайны) — перечитать, если уже загружены; открыт этот проект — перерисовать */
   async projReload(pid){ const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(pid));
-    if(!p||p._tasks===undefined||typeof window.tLoadProjectWork!=='function') return; await window.tLoadProjectWork(p.id);
+    if(!p||p._tasks==null||typeof window.tLoadProjectWork!=='function') return; await window.tLoadProjectWork(p.id);
     const ov=document.getElementById('ov-proj'); if(ov&&ov.classList.contains('on')&&typeof pdIdx!=='undefined'&&PROJECTS[pdIdx]===p&&typeof renderPd==='function') renderPd(); },
   /* окно часов: мои задачи — закрытые с from и открытые (для «просрочено»); только нужные поля */
   /* assignees — jsonb: «содержит» пишется JSON-массивом, а в or() его скобки и кавычки ломают разбор — поэтому два запроса */
@@ -64821,7 +64843,7 @@ function opDueKey(t){ if(!t.due_date||t.status==='done') return ''; const d=Stri
 function opOverAt(t,day){ return String(t.due_date).slice(0,10)===opToday()?'сегодня в '+String(t.due_time||'').slice(0,5):day; }
 function opBase(t){ /* все фильтры, кроме строки индикатора */
   if(opArchived(t)) return false;
-  if(OP.scope==='proj'&&!t.project_id) return false; if(OP.scope==='ag'&&t.project_id) return false;
+  if(OP.scope==='proj'&&opIsAg(t)) return false; if(OP.scope==='ag'&&!opIsAg(t)) return false;
   if(OP.fProj&&String(t.project_id||'')!==OP.fProj) return false;
   if(OP.fWho&&opWho(t).indexOf(OP.fWho)<0) return false;
   if(OP.fDir&&String(t.direction_id||'')!==OP.fDir) return false;
@@ -64830,15 +64852,15 @@ function opBase(t){ /* все фильтры, кроме строки индик
   if(OP.q){ const q=OP.q.toLowerCase(); const hay=(String(t.title||'')+' '+String((t.projects&&t.projects.name)||'')).toLowerCase(); if(hay.indexOf(q)<0) return false; }
   return true; }
 function opKeep(t){ if(!opBase(t)) return false; const f=OP.flt; if(!f) return true;
-  if(f==='over'||f==='today') return opDueKey(t)===f; if(f==='proj') return !!t.project_id; if(f==='ag') return !t.project_id; return t.status===f; }
+  if(f==='over'||f==='today') return opDueKey(t)===f; if(f==='proj') return !opIsAg(t); if(f==='ag') return opIsAg(t); return t.status===f; }
 /* счётчик — по всем включённым фильтрам, кроме самой строки индикатора; «Все / Проекты / Агентство» — по фильтрам без этого переключателя */
 /* сделанные — только за 7 дней («Готово за неделю»), даже если колонка «Готово» показывает больше */
 function opWeek(t){ if(t.status!=='done') return true; const c=t.completed_at; if(!c) return false;
   return (typeof c==='string'?Date.parse(c):+new Date(c))>=opClock().sinceMs; }
 function opCounts(){ const sel=OP.tasks.filter(t=>opBase(t)&&opWeek(t)), c={all:0,wait:0,active:0,review:0,done:0,over:0,today:0,proj:0,ag:0,sAll:0,sProj:0,sAg:0};
   /* владелец: счётчик и вкладки — только незакрытые; сделанные — отдельной строкой «Готово за неделю» */
-  sel.forEach(t=>{ c[t.status]=(c[t.status]||0)+1; if(t.status==='done') return; c.all++; const k=opDueKey(t); if(k==='over') c.over++; if(k==='today') c.today++; if(t.project_id) c.proj++; else c.ag++; });
-  const sc=OP.scope; OP.scope='all'; OP.tasks.forEach(t=>{ if(t.status==='done'||!opBase(t)) return; c.sAll++; if(t.project_id) c.sProj++; else c.sAg++; }); OP.scope=sc;
+  sel.forEach(t=>{ c[t.status]=(c[t.status]||0)+1; if(t.status==='done') return; c.all++; const k=opDueKey(t); if(k==='over') c.over++; if(k==='today') c.today++; if(!opIsAg(t)) c.proj++; else c.ag++; });
+  const sc=OP.scope; OP.scope='all'; OP.tasks.forEach(t=>{ if(t.status==='done'||!opBase(t)) return; c.sAll++; if(!opIsAg(t)) c.sProj++; else c.sAg++; }); OP.scope=sc;
   return c; }
 function opInbox(){ return OP.cols.find(c=>c.status==='wait')||OP.cols[0]||null; }
 /* срок — сегодня (день по Ташкенту, как в базе): задачу из Inbox база сама ставит в «Сегодня» (20261230130000) — показываем сразу там же */
@@ -65245,7 +65267,7 @@ async function opRvAsk(t,col,pos){
   if(!t.project_id){ pkAskReview(t.id,{p:{id:'ag',name:'Агентство'},t:t,go:'opRvPick',noClient:true,noSelf:!opMgr()}); opRvWatch(); return; }
   const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(t.project_id));
   if(!p){ opRv=null; opToast('Проект этой задачи недоступен'); return; }
-  if(p._tasks===undefined&&typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_){} }
+  if(p._tasks==null&&typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_){} }
   if(opRv!==r) return;
   if(!(p._tasks||[]).some(x=>String(x.id)===String(t.id))){ opRv=null; opToast('Задача не найдена в проекте — обновите страницу'); return; }
   pkAskReview(t.id,{go:'opRvPick',cli:'opRvClient',rv:t.review_by||''});   /* проверяющий — с доски: список проекта мог ещё не обновиться */
@@ -66030,7 +66052,21 @@ function opName(id){ const p=opPerson(id); return String((p&&p.full_name)||'Со
    право «Проекты → Редактирование»; видимость и архив — как в кабинете (agActiveProjects) */
 function opProjects(){ const all=opMgr()||(typeof agCanEdit==='function'&&agCanEdit('projects'));
   return (OP_IO.projects()||[]).filter(p=>all||opPrLead({project_id:p.id}))
-    .map(p=>({id:String(p.id),name:String(p.name||'Проект')})).sort((a,b)=>a.name.localeCompare(b.name,'ru')); }
+    .map(p=>({id:String(p.id),name:String(p.name||'Проект'),own:!!p.own})).sort((a,b)=>a.name.localeCompare(b.name,'ru')); }
+/* ═══ Задачи агентства → «Операционка» нашего проекта ═══ (слово владельца 02.01.2027)
+   Есть свой проект, где человеку можно ставить задачи, — дело агентства встаёт в него, как задача любого проекта. Своих несколько — спрашиваем,
+   в какой. «Без проекта» остаётся для личного (видят только участники), повтора и направления: у задач проекта их нет.
+   Своих проектов нет или прав на них нет — всё по-прежнему. */
+function opOwns(){ return opProjects().filter(p=>p.own); }
+/* задача агентства: без проекта или в нашем проекте — вкладка «Агентство» и статистика считают их вместе */
+function opIsAg(t){ return !t.project_id||agIsOwnProject(t.project_id); }
+/* «в какой наш проект?» → id проекта, '' — без проекта, null — передумали */
+function opOwnAsk(title,O){ return new Promise(done=>{ let v=null; window._opOwn=x=>{ v=x; pd2Close(); };
+  pd2Open('<div class="modal op-ownq" role="dialog" aria-modal="true" aria-label="В какой наш проект"><div class="modal-h"><h3>В какой наш проект?</h3><p data-own>'+escH(title)+'</p></div><div class="modal-b">'
+    +O.map(p=>{ const x=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(q=>String(q.id)===p.id)||{}; return '<button type="button" class="op-ownb" data-v="'+_attr(p.id)+'" onclick="_opOwn(this.dataset.v)"><span class="op-ownl">'+logoFill(x.logoUrl,x.logo||p.name.charAt(0))+'</span><span data-own>'+escH(p.name)+'</span></button>'; }).join('')
+    +'<button type="button" class="op-ownb no" data-v="" onclick="_opOwn(\'\')"><span>Без проекта<small>видят только участники</small></span></button></div></div>');
+  const ov=document.getElementById('ov-pd2'), f=ov.querySelector('.op-ownb'); if(f) f.focus({preventScroll:true});
+  const mo=new MutationObserver(()=>{ if(ov.classList.contains('on')&&ov.querySelector('.op-ownq')) return; mo.disconnect(); done(v); }); mo.observe(ov,{attributes:true,attributeFilter:['class'],childList:true,subtree:true}); }); }
 function opDirs(){ return OP.dirs.filter(d=>!d.archived_at).map(d=>({id:String(d.id),name:String(d.name)})); }
 function opDateLbl(d,tm,wd){ if(!d) return ''; const x=new Date(String(d).slice(0,10)+'T12:00:00');
   return x.getDate()+' '+PD_MON[x.getMonth()]+(wd?', '+OP_WD[x.getDay()]:'')+(tm?', '+String(tm).slice(0,5):''); }
@@ -66111,7 +66147,7 @@ function opQPanel(){ const inp=document.getElementById('op-q'), box=document.get
   const me=String(opMe().id||''), who=r.who.length&&!opDayView()?r.who:[me];
   box.innerHTML='<div class="op-qp-r">'+ch('Название:',r.title||'—')+(r.due_date?ch('Срок:',opDateLbl(r.due_date,r.due_time)):'')
     +ch(who.length>1?'Ответственные:':'Ответственный:',who.map(opName).join(', '))
-    +(r.proj?ch('Проект:',r.proj.name):ch('Дело агентства'+(r.dir?' ·':''),r.dir?r.dir.name:''))
+    +(r.proj?ch('Проект:',r.proj.name):!r.recur&&!r.dir&&opOwns().length?ch('Наш проект:',opOwns().length>1?'спросим, в какой':opOwns()[0].name):ch('Дело агентства'+(r.dir?' ·':''),r.dir?r.dir.name:''))
     +(r.priority&&OP_PRI[r.priority]?ch('Приоритет:',OP_PRI[r.priority][0]):'')+(r.recur?ch('Повтор:',plRecurLabel(r.recur)):'')
     +(col?'<span class="op-qp-c">Колонка: <b>'+escH(col.name)+'</b> · '+OP_ST[col.status]+'</span>':'')+(opDayView()?ch('Мой день:','сегодня'):'')
     +r.miss.map(m=>'<div class="op-qp-note">'+escH(m.many.length>1?'Уточните '+m.raw+': '+m.many.slice(0,3).join(', '):'Не нашлось '+m.raw+' — останется в названии')+'</div>').join('')
@@ -66131,7 +66167,8 @@ function opQKey(e,inp){
 async function opQuick(el,o){ const v=String((el&&el.value)||'').trim(); if(!v||OP.busy.q) return;
   const r=opParse(v); if(!r.title){ if(typeof toast==='function') toast('Напишите, что сделать: от строки осталось только служебное'); return; }
   OP.busy.q=true;
-  try{ const col=opInbox();
+  try{ const O=r.proj||r.recur||r.dir?[]:opOwns(), own=!O.length?'':O.length===1?O[0].id:await opOwnAsk(r.title,O); if(own===null) return;   /* передумали — строка остаётся набранной */
+    if(own) r.proj={id:own}; const col=opInbox();
     const day=!(o&&o.day===false)&&opDayView();                                   /* «Добавить в план…» — своя задача сразу в план на сегодня */
     await opCreate({kind:r.proj?'pr':'ag',title:r.title,who:day?[String(opMe().id||'')]:r.who,due_date:r.due_date,due_time:r.due_time,priority:r.priority,proj:r.proj&&r.proj.id,dir:r.dir&&r.dir.id,
       recur:r.proj?null:(r.recur?plRecurNorm(Object.assign({tz:'Asia/Tashkent'},r.recur)):null),vis:'participants',col:col&&col.id,tg:!day,inDay:day});
@@ -66201,13 +66238,14 @@ function opTwOpen(id,colId,o){ o=o||{};
       stage:String(t.stage_id||''),rv:String(t.review_by||'')}
     :o.copy?o.copy.snap:{title:'',desc:'',subs:[],atts:[],dir:'',vis:'participants',who:o.who&&o.who.length&&opAsg()?o.who.map(String).filter(x=>opStaff().some(p=>String(p.id)===x)):[me],due:'',time:'',pri:'',diff:'',col:String(col&&col.status!=='review'?col.id:(opInbox()||{}).id||''),inDay:false,rk:'',re:opRecurRe(null),rcur:null,stage:'',rv:''};
   if(!t&&!snap.who.length) snap.who=[me];
-  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:pr?'pr':'ag',orig:t?snap:null,copy:o.copy?{notes:o.copy.notes}:null,proj:pr?String(t?t.project_id:o.copy.proj):'',stages:[],note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0});
+  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:pr?'pr':'ag',orig:t?snap:null,copy:o.copy?{notes:o.copy.notes}:null,proj:pr?String(t?t.project_id:o.copy.proj):'',stages:[],note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0,ag:!pr||agIsOwnProject(t?t.project_id:o.copy.proj),mv:''});
+  if(!t&&!o.copy){ const O=opOwns(); if(O.length){ OP.tw.kind='pr'; OP.tw.proj=O.length===1?O[0].id:''; } }   /* новая задача агентства — сразу в наш проект */
   if(o.give&&t){ OP.tw.give=true; OP.tw.who=OP.tw.who.filter(x=>x!==me); OP.tw.pick='who'; if(opDdRvMe(t)) OP.tw.rv=me; }
   if(o.host&&!t){ OP.tw.mount={done:o.done}; if(/^\d{4}-\d{2}-\d{2}$/.test(String(o.due||''))) OP.tw.due=String(o.due);
     o.host.id='op-tw'; o.host.className='pl-set op-cw op-tw op-tw-in'; o.host.setAttribute('role','region'); o.host.setAttribute('aria-label','Новая задача'); o.host.innerHTML=opTwHTML(); }
   else pd2Open('<div class="modal pl-set op-cw op-tw" id="op-tw" role="dialog" aria-modal="true" aria-label="'+(OP.tw.give?'Передать задачу':t?'Задача':o.copy?'Копия задачи':'Новая задача')+'">'+opTwHTML()+'</div>');
   opTwDescInit();
-  if(pr) opTwStages(OP.tw,OP.tw.proj);
+  if(OP.tw.kind==='pr'&&OP.tw.proj) opTwStages(OP.tw,OP.tw.proj);
   const m=document.getElementById('op-tw'), ti=document.getElementById('op-tw-title');   /* курсор — в название; его нельзя править — на первое, что можно */
   const f=ti&&!ti.disabled?ti:m&&m.querySelector('.op-tw-b button:not([disabled]),.op-tw-b select:not([disabled]),.op-tw-foot button'); if(f) f.focus();
   if(OP.tw.give){ const w=OP.tw, go=()=>{ const l=OP.tw===w&&document.querySelector('#op-tw .op-tw-pick'), b=l&&l.querySelector('.op-tw-pkq,.op-qp-o'); if(b) b.focus({preventScroll:true}); };
@@ -66301,15 +66339,19 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
       :(ro?'':'<button type="button" class="op-btn op-tw-attb" onclick="OP.tw.link=\'\';opTwPaint();const l=document.getElementById(\'op-tw-link\');if(l)l.focus()">+ Ссылка или файл</button>'))+'</div>'
 +'</div></div>';
   /* справа */
-  const seg=(k,l)=>'<button type="button" class="op-btn'+(w.kind===k?' on':'')+'" aria-pressed="'+(w.kind===k)+'" '+(t?'disabled ':'')+'onclick="opTwKind(\''+k+'\')">'+l+'</button>';
-  const projs=opProjects(), pj=projs.find(p=>p.id===String(w.proj));
+  const seg=(k,l)=>'<button type="button" class="op-btn'+((w.ag?'ag':'pr')===k?' on':'')+'" aria-pressed="'+((w.ag?'ag':'pr')===k)+'" '+(t?'disabled ':'')+'onclick="opTwKind(\''+k+'\')">'+l+'</button>';
+  const owns=!ex?opOwns():[], projs=w.ag?owns:opProjects().filter(p=>!p.own), pj=projs.find(p=>p.id===String(w.proj));
+  /* куда встанет задача агентства: наш проект или без проекта. Готовое дело переносит тот, кому можно менять «Кто видит» */
+  const mvOk=!t||(!ro&&can.vis&&t.status!=='review'&&(opMgr()||(typeof agCanEdit==='function'&&agCanEdit('projects')))), ownV=t?w.mv||'__no':pr?w.proj:'__no';
+  const ownSel=!ex&&w.ag&&owns.length&&mvOk?opTwSelHTML('op-tw-own','Наш проект',ownV,(ownV?[]:[['','Выберите проект…']]).concat(owns.map(p=>[p.id,p.name]),[['__no','Без проекта']]),'opTwOwn(this.value)',ro):'';
   const kindBox=pr
-    ?'<div class="op-tw-g">'+(ex||projs.length?opTwSelHTML('op-tw-proj','Проект',w.proj,ex?[[w.proj,String(t.projects&&t.projects.name||'Проект')]]:projs.map(p=>[p.id,p.name]),'opTwProj(this.value)',ex)
+    ?'<div class="op-tw-g">'+(ownSel?ownSel:ex||projs.length?opTwSelHTML('op-tw-proj','Проект',w.proj,ex?[[w.proj,String(t.projects&&t.projects.name||'Проект')]]:projs.map(p=>[p.id,p.name]),'opTwProj(this.value)',ex)
         :'<div class="op-tw-note">Нет проектов, где вам можно ставить задачи</div>')
       +(ex||projs.length?opTwSelHTML('op-tw-stage','Этап · необязательно',w.stage,[['','Без этапа']].concat(w.stages.filter(s=>s.status!=='done'||String(s.id)===String(w.stage)).map(s=>[String(s.id),String(s.name||'Этап')]),
         w.stage&&!w.stages.some(s=>String(s.id)===String(w.stage))?[[w.stage,'Этап…']]:[]),'OP.tw.stage=this.value',lim||!w.proj):'')
       +'</div>'
-    :'<div class="op-tw-g">'+(w.dirNew&&!ro?opTwDirNewHTML(w)
+    :ownSel&&w.mv?'<div class="op-tw-g one">'+ownSel+'</div><div class="op-tw-note">Задачу увидят все, кому открыт этот проект'+(w.rk||w.dir?'. '+[w.dir?'направление':'',w.rk?'повтор':''].filter(Boolean).join(' и ').replace(/^./,c=>c.toUpperCase())+' у задач проекта не бывает':'')+'</div>'
+    :(ownSel?'<div class="op-tw-g one">'+ownSel+'</div>':'')+'<div class="op-tw-g">'+(w.dirNew&&!ro?opTwDirNewHTML(w)
         :opTwSelHTML('op-tw-dir','Направление',w.dir,[['','Без направления']].concat(opDirs().map(d=>[d.id,d.name])).concat(opTwDirCan()&&!ro?[['__new','+ Новое направление…']]:[]),'opTwDir(this.value)',ro))
       +'<div class="op-tw-f"><span class="op-tw-lb">Кто видит</span><div class="op-seg op-tw-seg" role="group" aria-label="Кто видит">'
       +[['participants','Только участники'],['team','Вся команда']].map(v=>'<button type="button" class="op-btn'+(w.vis===v[0]?' on':'')+'" aria-pressed="'+(w.vis===v[0])+'" '+(ro||!can.vis?'disabled ':'')+'title="'+v[1]+'" onclick="OP.tw.vis=\''+v[0]+'\';opTwPaint()">'+v[1]+'</button>').join('')
@@ -66352,9 +66394,9 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
     +'<div class="op-tw-row">'+opTwSelHTML('op-tw-pri','Приоритет',w.pri,[['','Без приоритета']].concat(Object.keys(OP_PRI).map(k=>[k,OP_PRI[k][0]])),'OP.tw.pri=this.value',lim)
     +opTwSelHTML('op-tw-col','Колонка доски',w.col,cols.map(x=>[String(x.id),x.name]),'opTwCol(this.value)',ro||(can.inRv&&!can.decide))+'</div>'
     +rvBox
-    +'<div class="op-tw-row">'+(pr?'':opTwSelHTML('op-tw-rec','Повтор',w.rk,OP_RECUR,'opTwRec(this.value)',ro))
+    +'<div class="op-tw-row">'+(pr||w.mv?'':opTwSelHTML('op-tw-rec','Повтор',w.rk,OP_RECUR,'opTwRec(this.value)',ro))
     +opTwSelHTML('op-tw-diff','Сложность',w.diff,[['','Не указана']].concat(QT_DIFF.map(d=>[d[0],d[1]])),'OP.tw.diff=this.value',lim)+'</div>'
-    +(!pr&&w.rk?opTwRecMoreHTML(w,ro)+'<span class="op-tw-note op-tw-cn'+(w.due?'':' warn')+'">'+(w.due?escH(plRecurTitle(opRecurRule(w.rk,w.due,w.re,w.rcur))):'Для повтора нужен срок')+'</span>':'')
+    +(!pr&&!w.mv&&w.rk?opTwRecMoreHTML(w,ro)+'<span class="op-tw-note op-tw-cn'+(w.due?'':' warn')+'">'+(w.due?escH(plRecurTitle(opRecurRule(w.rk,w.due,w.re,w.rcur))):'Для повтора нужен срок')+'</span>':'')
     +'<div class="op-tw-row"><div class="op-tw-f"><span class="op-tw-lb">Мой день</span><button type="button" id="op-tw-day" class="op-btn op-tw-dayb'+(w.inDay&&mineNow?' on':'')+'" aria-pressed="'+(w.inDay&&mineNow)+'" '+(mineNow?'':'disabled title="В план дня — только свои задачи" ')
     +'onclick="opTwDay()">'+OP_IC_SUN+(w.inDay&&mineNow?'В плане дня':'В план дня')+'</button></div></div></aside>';
   const foot=(w.dupAsk&&t?dupAskHTML(k=>"opTwDup('"+k+"')"):'')+'<div class="op-tw-foot'+(t?' was':'')+'">'+(t?'':'<button type="button" id="op-tw-tg" class="op-au-sw op-tw-tg" role="switch" aria-checked="'+!!w.tg+'" onclick="OP.tw.tg=!OP.tw.tg;opTwPaint()"><i aria-hidden="true"></i>Сообщить в Telegram</button>')
@@ -66387,10 +66429,15 @@ function opTwPeople(w,only,rv){ const me=String(opMe().id||''), P=w.kind==='pr'?
   const rank=p=>{ const id=String(p.id); if(rv) return L.indexOf(id)>=0?0:p.role==='agency_owner'||p.is_director||p.is_pm?1:2; return id===me?0:L.indexOf(id)>=0||T.indexOf(id)>=0?1:2; };
   return opStaff().filter(p=>!only||only.indexOf(String(p.id))>=0).sort((a,b)=>rank(a)-rank(b)||String(a.full_name||'').localeCompare(String(b.full_name||''),'ru')).map(p=>String(p.id)); }
 function opTwPickFind(i){ const q=i.value.trim().toLowerCase(); i.parentElement.querySelectorAll('.op-qp-o').forEach(b=>{ b.hidden=!!q&&b.querySelector('.op-qp-n').textContent.toLowerCase().indexOf(q)<0; }); }
-function opTwKind(k){ const w=OP.tw; if(!w||w.id) return; w.kind=k==='pr'?'pr':'ag';
-  if(w.kind==='pr'&&!w.proj){ const p=opProjects()[0]; if(p) opTwProj(p.id); }
+function opTwKind(k){ const w=OP.tw; if(!w||w.id) return; w.ag=k!=='pr'; const O=w.ag?opOwns():[]; w.kind=w.ag&&!O.length?'ag':'pr';
+  if(w.ag&&O.length){ if(!O.some(p=>p.id===String(w.proj))) opTwProj(O.length===1?O[0].id:''); }
+  else if(w.kind==='pr'&&(!w.proj||agIsOwnProject(w.proj))){ const p=opProjects().find(p=>!p.own); opTwProj(p?p.id:''); }
   if(w.kind==='ag'&&!opAsg()) w.who=[String(opMe().id||'')];
   opTwPaint(); }
+/* выбрали наш проект или «Без проекта»; у готового дела — перенос, сработает по «Сохранить» */
+function opTwOwn(v){ const w=OP.tw; if(!w) return; if(w.id){ w.mv=v==='__no'?'':String(v||''); return opTwPaint(); }
+  if(v==='__no'){ w.kind='ag'; w.proj=''; w.stage=''; w.stages=[]; if(!opAsg()) w.who=[String(opMe().id||'')]; return opTwPaint(); }
+  w.kind='pr'; return opTwProj(v); }
 async function opTwProj(pid){ const w=OP.tw; if(!w) return; w.proj=String(pid||''); w.stage=''; w.stages=[]; opTwPaint();
   if(w.proj) await opTwStages(w,w.proj); }
 async function opTwStages(w,pid){ try{ const st=await OP_IO.stages(pid); if(OP.tw===w&&w.proj===String(pid)){ w.stages=st||[]; w.stLd=true; opDupStage(w); opTwPaint(); } }catch(_){} }
@@ -66474,9 +66521,9 @@ async function opTwFile(i){ const w=OP.tw, a=w&&w.atts[i]; if(!a||!a.path) retur
 function opTwAttDel(i){ const w=OP.tw; if(!w) return; w.atts.splice(i,1); opTwPaint(); }
 async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
   const title=String(w.title||'').trim(); if(!title){ if(typeof toast==='function') toast('Напишите название задачи'); const f=document.getElementById('op-tw-title'); if(f) f.focus(); return; }
-  if(w.kind==='pr'&&!w.proj){ if(typeof toast==='function') toast('Выберите проект'); return; }
+  if(w.kind==='pr'&&!w.proj){ if(typeof toast==='function') toast(w.ag?'Выберите, в какой наш проект поставить задачу':'Выберите проект'); const f=document.getElementById(w.ag?'op-tw-own':'op-tw-proj'); if(f) f.focus(); return; }
   if(w.give&&!w.who.length){ toast('Выберите, кому передать задачу'); w.pick='who'; opTwPaint(); return; }
-  if(w.kind!=='pr'&&w.rk&&!w.due){ if(typeof toast==='function') toast('Для повтора нужен срок — от него считается следующий раз'); return; }
+  if(w.kind!=='pr'&&!w.mv&&w.rk&&!w.due){ if(typeof toast==='function') toast('Для повтора нужен срок — от него считается следующий раз'); return; }
   if(w.up){ if(typeof toast==='function') toast('Секунду — файл ещё загружается'); return; }
   if(!tdeFlush()) return;
   if(w.link!=null&&!opTwAttAdd()) return;                                          /* адрес набран, но не добавлен — берём его; текст вместо адреса — говорим под полем */
@@ -66510,6 +66557,7 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   const rec=opRecurRule(w.rk,w.due,w.re,o.rcur); if(JSON.stringify(rec)!==JSON.stringify(o.rcur?plRecurNorm(o.rcur):null)) p.recur=rec;
   /* колонку (и с ней статус) меняем, только если человек сам её выбрал; время работы — по свежей строке */
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status;
+  if(w.mv){ delete p.recur; delete p.direction_id; delete p.visibility; }                      /* у задачи проекта их нет — база снимет сама */
   const own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');                                             /* поля, которые человек сам поменял в окне, — правила их не трогают */
   if(moved){ const miss=opGateMiss(t,c,{due_date:w.due||null,subtasks:sbMy?subsOf(w.subs):t.subtasks,direction_id:w.dir||null},false,opCol(t.board_column_id),own);   /* условия входа — по тому, что в окне */
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
@@ -66524,6 +66572,8 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   opMvNote(t,wasCol); if(moved) await opAuRun(t,wasCol,t.board_column_id,own);
   await opTwDaySave(w,t);
   /* проверяющему — «Просят проверить» с кнопками решения; карточку tg-staff собирает из базы по номеру задачи (reviewCardData) */
+  /* перенос — последним и отдельной записью: остальная правка уже сохранена, и отказ её не отменит */
+  if(w.mv){ const pid=w.mv, nm=(opOwns().find(x=>x.id===pid)||{}).name||'проект'; await OP_IO.updAgency(t.id,{project_id:pid}); await opLoadTasks(); Promise.resolve(OP_IO.projReload(pid)).catch(()=>{}); if('assignees' in p) opNotifyAdded(t,o.who); toast('Задача теперь в проекте «'+nm+'»'); return; }
   const quiet=moved&&c.status==='review'?await opRvNotify(t,w.rv):'';
   /* одна подсказка: окно подсказки одно, вторая перекрыла бы первую */
   if(typeof toast==='function') toast(moved&&c.status==='review'?'Отправлено на проверку'+(w.rv?' · '+opName(w.rv):'')+quiet:'Сохранено');
@@ -66980,14 +67030,14 @@ function opDurSum(a,b){ return (Math.round((Number(a)||0)/60)+Math.round((Number
 function opStPct(a,b){ return b?Math.round(a/b*100):null; }
 /* всё, что показывает вкладка, — одной чистой функцией (проба считает то же самое на бумаге) */
 function opStats(data,o){ const w=opStWin(o.per), tsW=t=>t?new Date(t).getTime():NaN, inW=(t,a,b)=>{ const x=tsW(t); return x>=(a?a.getTime():-Infinity)&&x<(b?b.getTime():Infinity); };
-  const kindOk=t=>!o.kind||(o.kind==='proj'?!!t.project_id:!t.project_id), whoOk=t=>!o.who||opWho(t).indexOf(o.who)>=0;
+  const kindOk=t=>!o.kind||(o.kind==='proj'?!opIsAg(t):opIsAg(t)), whoOk=t=>!o.who||opWho(t).indexOf(o.who)>=0;
   const tasks=(data.tasks||[]).filter(t=>kindOk(t)&&whoOk(t));
   const done=tasks.filter(t=>t.status==='done'&&inW(t.completed_at,w.since,null)),   /* текущее окно — без верхней границы: часы браузера могут отставать */ donePrev=w.prev?tasks.filter(t=>t.status==='done'&&inW(t.completed_at,w.prev,w.since)):[];
   const ot=list=>{ const d=list.filter(t=>t.due_date); return {n:d.length,ok:d.filter(t=>opStOnTime(t)).length}; };
   const otNow=ot(done), otPrev=ot(donePrev), pct=opStPct(otNow.ok,otNow.n), pctPrev=opStPct(otPrev.ok,otPrev.n);
   /* открытые — без архивных и закрытых проектов (их не видно ни на доске, ни в «Моём дне»); просрочено — со временем срока */
   const open=tasks.filter(t=>t.status!=='done'&&!opArchived(t)), over=open.filter(t=>{ const d=plDeadline(t); return d&&d<w.now; });
-  const logs=(data.logs||[]).filter(l=>(!l.kind||l.kind==='work')&&inW(l.started_at,w.since,null)&&(!o.who||String(l.member_id||'')===o.who)&&(!o.kind||(o.kind==='proj'?!!l.project_id:!l.project_id)));
+  const logs=(data.logs||[]).filter(l=>(!l.kind||l.kind==='work')&&inW(l.started_at,w.since,null)&&(!o.who||String(l.member_id||'')===o.who)&&(!o.kind||(o.kind==='proj'?!opIsAg(l):opIsAg(l))));
   const secP=logs.filter(l=>l.project_id).reduce((a,l)=>a+logSec(l),0), secA=logs.filter(l=>!l.project_id).reduce((a,l)=>a+logSec(l),0);
   const created=tasks.filter(t=>inW(t.created_at,w.since,null)), med=plMedian(done.map(t=>tsW(t.completed_at)-tsW(t.created_at)).filter(x=>x>=0));
   /* серия: дни подряд, хоть одна сделана; сегодня ещё ничего — считаем со вчера */
@@ -82535,7 +82585,7 @@ async function lnkIn(p,go){ const my=LNK.nav, here=()=>my===LNK.nav&&window._pdP
   else if(go.ev){ const key=String(go.ev), find=()=>document.querySelector('.act-row-x[data-ev="'+CSS.escape(key)+'"]'), old=()=>{ const l=(_pevState(p).rows||[]).slice(-1)[0]; return l&&lnkEv(l.created_at)<key; }; await tgoWait(()=>find()||(_pevState(p).rows||[]).length,7000); for(let i=0;i<12&&here()&&!find()&&!old()&&!_pevState(p).done;i++){ await pevLoad(p,true); await new Promise(r=>setTimeout(r,40)); } const e=find(); if(!here()) return; if(e) hl(find); else toast('Этой записи в истории не видно: проверьте фильтры'); }
   else if(go.t==='content'&&go.rw){ const row=()=>document.querySelector('#ov-proj [data-rid="'+CSS.escape(go.rw)+'"]'), e=await tgoWait(row,5000); if(!here()) return; if(e) hl(row); else toast('Этой строки в плане уже нет, или она скрыта фильтром'); }
   else if(go.t==='brief'&&go.br&&typeof briefSwitch==='function'){ const ok=await tgoWait(()=>{ const d=briefDoc(p.id); return d&&d.loaded; },6000); if(ok&&here()) briefSwitch(p.id,go.br); }
-  else if(go.t==='contacts') contactsOpen(); else if(go.t==='stats') pkStatsOpen(); else if(go.t==='time'){ await tgoWait(()=>p._tasks!==undefined,6000); if(here()) pdTimeOpen(); } }
+  else if(go.t==='contacts') contactsOpen(); else if(go.t==='stats') pkStatsOpen(); else if(go.t==='time'){ await tgoWait(()=>p._tasks!=null,6000); if(here()) pdTimeOpen(); } }
 /* запись истории узнаём по её времени: номера лента не отдаёт */
 const lnkEv=t=>String(t||'').split(/[+Z]/)[0].replace(/\D/g,'').slice(0,20);
 /* материал базы знаний может лежать в другом проекте — сначала переключаем проект */
@@ -83970,7 +84020,11 @@ window.tUpdateMyAvatar = async (file) => {
 window.pjErr=e=>{ const m=String((e&&e.message)||e); return /project settings can be changed/.test(m)?'Название, услугу, тариф, статус и главного менеджера меняет владелец агентства':/project_own_denied/.test(m)?'Отметку «Наш проект» меняет только владелец':/PROJECT_LIMIT_REACHED/.test(m)?'По тарифу нет места ещё для одного проекта клиента':/project leads can be changed/.test(m)?'Менеджеров проекта добавляет владелец или директор':'Ошибка: '+m; };
 window.tProjectUpdate = async (id,patch) => { try { const {error}=await SB.from('projects').update(patch).eq('id',id); if(error)throw error;
   if(typeof pd2Close==='function')pd2Close(); toast('Проект обновлён'); await window.tLoadAll(ME.role); if('own' in patch) await agReloadProjCount(); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast(pjErr(e)); } };
-window.tProjectDelete = async (id) => { try { try{ await SB.from('content_shares').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_approvals').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_plans').delete().eq('project_id',id); }catch(_e){} const {error}=await SB.from('projects').delete().eq('id',id); if(error)throw error;
+/* Право удалять — у владельца (правило базы projects_agency_delete). Чужому база не отвечает ошибкой: просто удаляет ноль строк. До 02.01.2027 кабинет в ответ писал «Проект удалён»,
+   а контент-план к тому времени уже пробовал стереть. Теперь сначала право, потом проверка, что строка правда ушла */
+const PJ_DEL_NO='Удалить проект может только владелец агентства. Проект на месте';
+window.tProjectDelete = async (id) => { if(ME&&ME.role==='member'){ if(typeof pd2Close==='function')pd2Close(); return toast(PJ_DEL_NO); } try { try{ await SB.from('content_shares').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_approvals').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_plans').delete().eq('project_id',id); }catch(_e){} const {data:gone,error}=await SB.from('projects').delete().eq('id',id).select('id'); if(error)throw error;
+  if(!gone||!gone.length){ if(typeof pd2Close==='function')pd2Close(); return toast(PJ_DEL_NO); }
   if(typeof pd2Close==='function')pd2Close(); if(typeof closeProject==='function')closeProject(); toast('Проект удалён'); await window.tLoadAll(ME.role); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast('Ошибка: '+(e.message||e)); } };
 /* ═══════════ Календарь-брони (Фаза 2) ═══════════ */
 window.BOOKINGS = [];
@@ -93714,7 +93768,7 @@ async function mbCreate(){ mbSheetClose(true); if(!plAllowed()) return; const c=
       if(!q.value){ if(MB.q===sent) MB.q=''; MBC.ld=0; if(here()) mbSheetClose(); mbCalPaint(); } else if(here()) paint(); return; }   /* база отказала — текст остаётся */
     if(k==='again'){ el.querySelector('#mb-qp').innerHTML=''; load(); return; }
     const txt=q.value; mbSheetClose(true); if(k==='full'){ const r=OP.loaded&&txt.trim()?opParse(txt):null; await opQuickOpen(); const w=OP.tw; if(r&&w&&!w.id){   /* набранное переходит в окно */
-      Object.assign(w,{title:r.title,due:r.due_date||'',time:r.due_time||'',pri:r.priority||''}); if(r.who.length) w.who=r.who; if(r.proj){ w.kind='pr'; w.proj=r.proj.id; opTwStages(w,w.proj); } else if(r.dir) w.dir=r.dir.id; opTwPaint(); MB.q=''; } return; } if(k==='meet') return schNewBookingAt(mbMod()==='calendar'&&MBC.ts?MBC.ts:_schToday().getTime()); if(k==='proj') return openNewProject();
+      Object.assign(w,{title:r.title,due:r.due_date||'',time:r.due_time||'',pri:r.priority||''}); if(r.who.length) w.who=r.who; if(r.proj){ w.kind='pr'; w.ag=agIsOwnProject(r.proj.id); w.proj=r.proj.id; opTwStages(w,w.proj); } else if(r.dir){ w.kind='ag'; w.proj=''; w.dir=r.dir.id; } opTwPaint(); MB.q=''; } return; } if(k==='meet') return schNewBookingAt(mbMod()==='calendar'&&MBC.ts?MBC.ts:_schToday().getTime()); if(k==='proj') return openNewProject();
     agNav('finance'); for(let i=0;i<60&&!_FX().ready&&mbMod()==='finance';i++) await new Promise(r=>setTimeout(r,150));
     if(mbMod()!=='finance') return; if(_FX().ready) finOpOpen(k); else toast('Финансы ещё загружаются — попробуйте ещё раз'); });
   requestAnimationFrame(()=>el.classList.add('on')); document.body.classList.add('m-lock'); q.focus({preventScroll:true}); }

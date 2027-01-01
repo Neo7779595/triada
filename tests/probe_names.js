@@ -18,6 +18,8 @@ const NAMES = [
   'Аня', 'Шахзод', 'Азиз', 'Рустам', 'Анвар', 'Отабек', 'Дилшод', 'Олег', 'Мари', 'Борис', 'Парпиев', 'Алиев',
   'Сара', 'Зоя', 'Вася', 'Васи', 'Васе', 'Шохрух', 'Ирин', 'Игорь', 'Игоря', 'Смирнов', 'Курбонов', 'Каримов', 'Юсупов', 'Боб', 'Холмирзаев'
 ];
+/* Команду демо-кабинета назвал сам владелец (02.01.2027): эти имена — только в папке demo и в двух пробах демо */
+const DEMO = /(Нурислам|Усман|Умар|Фатима|Марьям) Алиева?|Нурислам(?=[,'\s\]}:)]|$)/g, isDemo = f => /^demo[\\/]/.test(f) || /probe_(staffchat|demo)\.js$/.test(f);
 const CY = new RegExp('(?<![А-Яа-яЁё])(' + NAMES.join('|') + ')(а|у|ом|е|ы|ой|ю|я|ей|и|ов|ова)?(?![А-Яа-яЁё])', 'gi');
 const LAT = /\b(khudoyberdi|xudoyberdi|hudoyberdi|abdurauf|shojahon|sherbek|ivan|petr|pyotr|madina|lola|anya|shahzod|shaxzod|aziz|rustam|anvar|otabek|dilshod|oleg|maria|parpiyev\w*|aliyev\w*)\b/gi;
 
@@ -39,6 +41,7 @@ const found = { 'кабинет': [], 'сайт': [], 'бот и функции'
 for (const f of files) {
   const lines = fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
   lines.forEach((ln, i) => {
+    if (isDemo(f)) ln = ln.replace(DEMO, '');
     let m; CY.lastIndex = 0; LAT.lastIndex = 0;
     while ((m = CY.exec(ln))) found[area(f)].push(f + ':' + (i + 1) + ' ' + m[0]);
     while ((m = LAT.exec(ln))) found[area(f)].push(f + ':' + (i + 1) + ' ' + m[0]);
