@@ -21,7 +21,8 @@ const clamp01 = (v: number, lo: number, hi: number) => v < lo ? lo : v > hi ? hi
 const median = (a: number[]): number | null => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const diffW = (k: string | null) => (k && DIFF_WEIGHT[k] != null) ? DIFF_WEIGHT[k] : 1.0;
 
-function walkHistory(rows: any[], idKey: string) {
+// who: задача → кто её делает. Закрытие и возврат — его, а не того, кто передвинул карточку: так же считает сайт (_tWalk)
+function walkHistory(rows: any[], idKey: string, who: Record<string, string> = {}) {
   const byItem: Record<string, any[]> = {};
   (rows || []).forEach((r) => { const k = r[idKey]; if (k == null) return; (byItem[k] = byItem[k] || []).push(r); });
   const closes: any[] = [], returns: any[] = [];
@@ -32,12 +33,12 @@ function walkHistory(rows: any[], idKey: string) {
     list.forEach((h: any) => {
       const ms = new Date(h.created_at).getTime();
       const f = RANK[h.old_status], to = RANK[h.new_status];
-      if (h.new_status === "active") { activeStart = ms; lastActiveMs = ms; }
+      if (h.new_status === "active") { if (activeStart == null) activeStart = ms; lastActiveMs = ms; }
       if (h.new_status === "done") {
-        closes.push({ by: h.changed_by, ms, durMs: activeStart != null ? Math.max(ms - activeStart, 0) : null, projectId: h.project_id || null, id, first: !seen[id] });
+        closes.push({ by: who[id] || h.changed_by, ms, durMs: activeStart != null ? Math.max(ms - activeStart, 0) : null, projectId: h.project_id || null, id, first: !seen[id] });
         seen[id] = true; lastDoneBy = h.changed_by; activeStart = null;
       }
-      if (f != null && to != null && to < f) returns.push({ against: lastDoneBy || h.changed_by, ms, sinceActiveMs: lastActiveMs != null ? Math.max(ms - lastActiveMs, 0) : null });
+      if (f != null && to != null && to < f) returns.push({ against: who[id] || lastDoneBy || h.changed_by, ms, sinceActiveMs: lastActiveMs != null ? Math.max(ms - lastActiveMs, 0) : null });
     });
   }
   return { closes, returns };
@@ -47,11 +48,16 @@ async function computeEmployeeScores(db: any, agencyId: string, empId: string) {
   const scoresEmpty: any = { TPI: null, "скорость": null, "выработка": null, "качество": null, "надёжность": null, done7: 0, done30: 0, active: 0, medCycleH: null };
   const { data: projs } = await db.from("projects").select("id").eq("agency_id", agencyId);
   const pids = (projs ?? []).map((x: any) => x.id);
-  if (!pids.length) return scoresEmpty;
 
   const days = 30, weeks = Math.max(1, days / 7);
   const t1 = Date.now(), t0 = t1 - days * 86400000;
   const c30iso = new Date(t0).toISOString();
+
+  // задачи агентства (без проекта) — вместе с проектными, как на карте команды и в KPI сайта
+  const agTasks: any[] = ((await db.from("project_tasks").select("id,assignee_id,status,due_date,difficulty,project_id").eq("agency_id", agencyId).is("project_id", null)).data ?? []) as any[];
+  if (!pids.length && !agTasks.length) return scoresEmpty;
+  const agIds = agTasks.map((t: any) => t.id), agHist: any[] = [];
+  for (let i = 0; i < agIds.length; i += 100) agHist.push(...((await db.from("task_history").select("task_id,project_id,old_status,new_status,changed_by,created_at").in("task_id", agIds.slice(i, i + 100)).is("project_id", null).gte("created_at", c30iso)).data ?? []));
 
   const [membRes, tasksRes, thistRes, shistRes] = await Promise.all([
     db.from("profiles").select("id,role").eq("agency_id", agencyId).neq("role", "client"),
@@ -60,21 +66,22 @@ async function computeEmployeeScores(db: any, agencyId: string, empId: string) {
     db.from("stage_history").select("stage_id,project_id,old_status,new_status,changed_by,created_at").in("project_id", pids).gte("created_at", c30iso),
   ]);
   const members = (membRes.data ?? []) as any[];
-  const allTasks = (tasksRes.data ?? []) as any[];
-  const thist = (thistRes.data ?? []) as any[];
+  const allTasks = ((tasksRes.data ?? []) as any[]).concat(agTasks);
+  const thist = ((thistRes.data ?? []) as any[]).concat(agHist);
   const shist = (shistRes.data ?? []) as any[];
 
   const taskDiff: Record<string, string | null> = {};
   const taskProj: Record<string, string> = {};
   const taskDue: Record<string, string | null> = {};
-  allTasks.forEach((t: any) => { taskDiff[t.id] = t.difficulty || null; taskProj[t.id] = t.project_id; taskDue[t.id] = t.due_date || null; });
+  const taskWho: Record<string, string> = {};
+  allTasks.forEach((t: any) => { taskDiff[t.id] = t.difficulty || null; taskProj[t.id] = t.project_id; taskDue[t.id] = t.due_date || null; if (t.assignee_id) taskWho[t.id] = t.assignee_id; });
 
   const inWin = (ms: number) => ms >= t0 && ms < t1;
   const M: Record<string, any> = {};
   members.forEach((m: any) => M[m.id] = { role: m.role || "—", tp: 0, tpW: 0, redo: 0, returns: 0, softReturns: 0, closes: 0, cycles: [] as number[], onTime: 0, withDue: 0, open: 0, overdue: 0 });
 
   const sh = walkHistory(shist, "stage_id");
-  const th = walkHistory(thist, "task_id");
+  const th = walkHistory(thist, "task_id", taskWho);
   const closes = sh.closes.concat(th.closes);
   const returns = sh.returns.concat(th.returns);
 

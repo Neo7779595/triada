@@ -264,6 +264,11 @@
 `pkStatsLoad`, `pkSendToReview`, `kbLoadAuto`, `ntfPoll`, `ntfSubscribe`/`_ntfTaskNew`/`_ntfTaskHist`,
 `subscribeRealtime`, `tgTeamSummary`, `tgTeamDone`, Планёрка (`PL_IO.work`, `lastFrom`).
 
+**С 01.01.2027 (слово владельца)** задачи агентства считаются вместе с проектными на карте команды, в рейтинге, KPI,
+в сообщениях группы «Загрузка команды» и «Сделано за 7 дней», в показателях приложения и у помощника бота. Журнал таких
+задач открывает миграция `20270101090000`: строку видит тот, кому видна сама задача. «Сводка», «Циклы» и «Финансы» —
+по-прежнему только о проектах.
+
 **База:** функции `_drive_backfill`, `_gcal_profile_trg`, `_review_decide`, `client_stage_progress`,
 `create_project_task`, `update_project_task`, `delete_project_task`, `tappr_apply`, `tappr_guard`;
 триггеры `project_tasks_assignee_guard`, `project_tasks_stage_guard`, `trg_drive_task`, `ev_task`,
