@@ -17,15 +17,16 @@ const BOT     = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const AI_KEY  = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HOOK_SECRET = Deno.env.get("TG_WEBHOOK_SECRET") || "";
 // Деньги: сумы для Узбекистана, доллары на Visa для остальных стран (см. money.mjs).
+import { makeQueue, handOver, tgCall, must, later } from "./queue.mjs";   // важное — через очередь в базе: 429, сбой сети и смерть функции его не теряют
 import { LOST, shortLogin, lostState, lostText, lostRows } from "./lost.mjs";   // «Забыли пароль?» с экрана входа
 import { insertOrderUnique as insertOrderUniqueDb } from "./orders.mjs";
 // Один заказ проводится один раз: решает база (см. pay-once.mjs).
-import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, takeBankEvent, agencyIdFrom } from "./pay-once.mjs";
+import { STATE_RU, isFinal, createOnce, renewOnce, rejectOnce, receiptOnce, takeBankEvent, agencyIdFrom, freeSlug } from "./pay-once.mjs";
 import { monthsOf, periodText, priceForText, priceOnlyText, parseStartArg, paidUntilFor } from "./money.mjs";
 import { COUNTRIES, countryOf, currencyOf, fmtMoney, approxLocal, tariffPrice, payCard, usdEnabled,
   payLines, receiptPrompt, amountCheck } from "./money.mjs";
 // Чек: прочитать, сверить, показать — одинаково с мини-приложением.
-import { mimeOf, shotHash, readShot, weigh, cardOf, buttonsOf, sureButtons, reasonButtons, riskOf, clientText, rejectText, REASONS } from "./receipt.mjs";
+import { mimeOf, shotHash, readShot, weigh, cardOf, buttonsOf, sureButtons, reasonButtons, riskOf, clientText, rejectText, REASONS, lateNote, waitCard } from "./receipt.mjs";
 const VISION_MODELS = [Deno.env.get("VISION_MODEL") || "claude-sonnet-5-6", "claude-sonnet-5"];
 
 const db = createClient(
@@ -39,6 +40,8 @@ const TG = `https://api.telegram.org/bot${BOT}`;
 let WEBAPP_URL = "https://dtrcab4-neo7779595s-projects.vercel.app"; // fallback; актуальный адрес берём из platform_settings.mini_app_url
 const SUB_DAYS   = 30;                          // длительность подписки
 const ORDER_TTL  = 60;                          // минут на оплату — потом сумма освобождается
+
+const WORK_MS = 130e3;                          // столько функция работает после ответа Telegram (предел платформы — 150 секунд)
 
 // base64 без переполнения: спред всего Uint8Array в String.fromCharCode падает
 // (RangeError) на больших фото. Кодируем чанками по 32 КБ.
@@ -105,9 +108,14 @@ async function isOurs(u: Record<string, any>): Promise<boolean> {
 }
 
 // ───────────────────────── Telegram helpers ─────────────────────────
-const api = (m: string, body: unknown) =>
-  fetch(`${TG}/${m}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-    .then(r => r.json());
+// Ждёт, сколько просит Telegram (429), и повторяет сбой сети; не бросает — смотрим на ok.
+const api = (m: string, body: unknown, opt: Record<string, number> = {}): Promise<any> => tgCall(BOT, m, body, opt);
+const adminChat = async () => Number((await settings()).pay_admin_chat ?? 0);
+const Q = makeQueue(db, BOT, adminChat, handOver(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!));
+/** Администратору платежей: чек, деньги без заказа, сбой выдачи. Не потеряется. */
+const toAdmin = (key: string, text: string, extra: Record<string, unknown> = {}) => Q.note({ key, text, ...extra });
+/** Клиенту — то, без чего он останется в неведении: счёт, ответ о чеке, доступы. */
+const say = (chat_id: number, text: string, extra: Record<string, unknown> = {}) => Q.note({ key: "say:" + crypto.randomUUID(), chat: chat_id, text, ...extra });
 
 const send = (chat_id: number, text: string, extra: Record<string, unknown> = {}) =>
   api("sendMessage", { chat_id, text, parse_mode: "HTML", ...extra });
@@ -125,17 +133,18 @@ const setMenu = async (chat_id: number) => {
     const id = String(chat_id);
     const [a, b] = await Promise.all([db.from("_tg_logins").select("tg_user_id").eq("tg_user_id", id).limit(1), db.from("profiles").select("id").eq("tg_user_id", id).is("archived_at", null).limit(1)]);
     const own = !!(a.data?.length || b.data?.length);
-    await api("setChatMenuButton", { chat_id, menu_button: { type: "web_app", text: own ? "Кабинет" : "Приложение", web_app: { url: own ? "https://detroyd.com/" : WEBAPP_URL } } });
+    await api("setChatMenuButton", { chat_id, menu_button: { type: "web_app", text: own ? "Кабинет" : "Приложение", web_app: { url: own ? "https://detroyd.com/" : WEBAPP_URL } } }, { tries: 1 });
   } catch (_) { /* кнопка не важнее ответа */ }
 };
-// Меню команд бота (список «/») — единый вид с описаниями. Idempotent.
-const setCommands = () =>
+// Меню команд бота (список «/») — единый вид с описаниями. Одно на бота: хватает раза на запуск функции, а не на каждый /start.
+let commandsSet = false;
+const setCommands = () => commandsSet ? null : (commandsSet = true,
   api("setMyCommands", { commands: [
     { command: "start",  description: "Приложение и подписка" },
     { command: "new",    description: "Новое агентство" },
     { command: "dostup", description: "Логины и пароли" },
     { command: "status", description: "Статус заказа" },
-  ] }).catch(() => {});
+  ] }, { tries: 1 }));
 
 const answerCb = (id: string, text = "", show_alert = false) => api("answerCallbackQuery", { callback_query_id: id, text, show_alert });
 
@@ -162,9 +171,11 @@ function credsBlock(host: string, login: string, pass: string): string {
 // ───────────────────────── Настройки платформы ─────────────────────────
 // Реквизиты и админ-чат НЕ хардкодятся — задаются в генеральном кабинете.
 async function settings() {
-  const { data } = await db.from("platform_settings").select("data").eq("id", 1).maybeSingle();
-  return (data?.data ?? {}) as Record<string, string | number>;
+  const row = await must(() => db.from("platform_settings").select("data").eq("id", 1).maybeSingle()).catch(() => null);
+  if (row?.data) lastSettings = row.data as Record<string, string | number>;   // база моргнула — живём на прежних
+  return lastSettings;
 }
+let lastSettings: Record<string, string | number> = {};
 
 // Курсы ЦБ для подсказки «≈ в вашей валюте»: { UZS: сумов за $1, KZT/KGS/TJS: единиц за $1 }.
 async function getFx(): Promise<Record<string, number>> {
@@ -187,11 +198,11 @@ const insertOrderUnique = (row: Record<string, unknown>, base: number, ccy: stri
 
 // ───────────────────────── Сессия диалога ─────────────────────────
 async function getSess(chat_id: number) {
-  const { data } = await db.from("tg_sessions").select("*").eq("chat_id", chat_id).maybeSingle();
+  const data = await must(() => db.from("tg_sessions").select("*").eq("chat_id", chat_id).maybeSingle());
   return data ?? { chat_id, step: null, data: {}, order_id: null };
 }
 const setSess = (chat_id: number, step: string | null, data: Record<string, unknown>, order_id: string | null = null) =>
-  db.from("tg_sessions").upsert({ chat_id, step, data, order_id, updated_at: new Date().toISOString() });
+  must(() => db.from("tg_sessions").upsert({ chat_id, step, data, order_id, updated_at: new Date().toISOString() }));
 
 const TRANSLIT: Record<string, string> = { "а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"h","ц":"ts","ч":"ch","ш":"sh","щ":"sch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya" };
 function slugify(str: string): string {
@@ -452,7 +463,7 @@ async function onContact(chat_id: number, contact: Record<string, any>) {
   d.owner_name = String(nm || d.owner_name || "Владелец").slice(0, 60);
   d.owner_phone = String(contact.phone_number ?? "").slice(0, 30);
   if (s.step === "contact" || s.step === "phone" || s.step === "owner") {
-    await makeOrder(chat_id, d, contact.user_id ? { id: contact.user_id } : undefined);
+    await makeOrder(chat_id, d);
   } else {
     await send(chat_id, "Наберите /start, чтобы оформить подписку.", rmKb);
   }
@@ -461,15 +472,19 @@ async function onContact(chat_id: number, contact: Record<string, any>) {
 // ═══════════════════════════════════════════════════════════════════════════
 // ЗАКАЗ: уникальная сумма — ядро идентификации платежа
 // ═══════════════════════════════════════════════════════════════════════════
-async function makeOrder(chat_id: number, d: Record<string, string | number>, tg?: { id: number; username?: string }) {
+// Все суммы этой цены заняты: человеку — честно, администратору — кто это был, чтобы не потерять клиента.
+async function noAmounts(chat_id: number, who: string, tariff: unknown) {
+  await say(chat_id, "<b>Сейчас слишком много заказов</b>\nСвободный счёт появится в течение часа.\n\nПовторите чуть позже — /start. Мы уже знаем и следим.");
+  await toAdmin(`full:${chat_id}:${new Date().toISOString().slice(0, 13)}`, `<b>Не хватило суммы для счёта</b>\n${escH(who)}\nТариф: ${escH(tariff)}\n\nВсе суммы этой цены ждут оплаты. Разберите заказы на проверке или напишите клиенту сами.`);
+}
+async function makeOrder(chat_id: number, d: Record<string, string | number>) {
   const base = Number(d.base_amount);
   const ccy = d.currency === "USD" ? "USD" : "UZS";
 
   // БД выдаёт сумму с уникальным хвостом: base + tail. Хвост случайный: 1..999 сум или 1..99 центов
-  const { order, error } = await insertOrderUnique({
+  const { order, error, full } = await insertOrderUnique({
     tg_chat_id: chat_id,
-    tg_user_id: tg?.id ?? null,
-    tg_username: tg?.username ?? null,
+    tg_user_id: chat_id,                 // личный чат = сам человек; id из контакта мог быть чужим — и закрыл бы чужой счёт
     tariff_key: d.tariff_key, tariff_name: d.tariff_name,
     ag_name: d.ag_name, ag_slug: d.ag_slug,
     owner_name: d.owner_name, owner_phone: d.owner_phone, months: monthsOf(d.months),
@@ -478,6 +493,7 @@ async function makeOrder(chat_id: number, d: Record<string, string | number>, tg
   }, base, ccy);
 
   if (error || !order) {
+    if (full) return void await noAmounts(chat_id, [d.ag_name, d.owner_name, d.owner_phone].filter(Boolean).join(", "), d.tariff_name);
     await send(chat_id, "<b>Заказ не создан</b>\n\nПовторите через минуту — /start.");
     return;
   }
@@ -486,13 +502,13 @@ async function makeOrder(chat_id: number, d: Record<string, string | number>, tg
 
   const S = await settings();
 
-  await send(chat_id,
+  await say(chat_id,
     `<b>Счёт на оплату</b>\n` +
     `Агентство «${escH(d.ag_name)}» (<code>${escH(d.ag_slug)}</code>)` + HR +
     `Тариф — <b>${escH(d.tariff_name)}</b> · ${periodText(d.months)}` + (monthsOf(d.months) === 3 ? " (доступ на 90 дней)" : "") + `\n` +
     payLines(order, S, ccy === "USD" ? await getFx() : {}, escH) + HR +
     `Переведите сумму точно до последней цифры и пришлите фото чека сюда — счёт действует ${ORDER_TTL} мин.`,
-    kbApp(),
+    { markup: kbApp().reply_markup, order: order.id },
   );
 }
 
@@ -575,7 +591,7 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
     await send(chat_id, "<b>Оплата в долларах пока недоступна</b>\nКарта для оплаты из-за рубежа ещё не настроена.\n\nНапишите в DETROYD — поможем оплатить.");
     return true;
   }
-  const { order, error: orderErr } = await insertOrderUnique({
+  const { order, error: orderErr, full } = await insertOrderUnique({
     tg_chat_id: chat_id,
     tg_user_id: fromId ?? null,
     tariff_key: t.key,
@@ -591,6 +607,7 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
   }, base, ccy);
   if (orderErr || !order) {
     console.error("pay_intent order insert", orderErr);
+    if (full) { await noAmounts(chat_id, [ag.name, ag.owner_name].filter(Boolean).join(", "), t.name); return true; }
     await send(chat_id, "<b>Заказ не создан</b>\n\nПовторите через минуту.");
     return true;
   }
@@ -616,89 +633,98 @@ async function tryHandlePayIntent(chat_id: number, fromId: number | undefined, c
     ? `\nПереход — <b>${escH(String(fromKey).toUpperCase())}</b> → <b>${escH(t.name)}</b>`
     : "";
 
-  await send(chat_id,
+  await say(chat_id,
     `<b>${kindRu}</b>\n` +
     `Агентство «${escH(ag.name)}» (<code>${escH(ag.slug)}</code>)` + arrow + HR +
     `Тариф — <b>${escH(t.name)}</b>\n` +
     `Период — <b>${months} мес</b>` + (months === 3 ? " (третий месяц — в подарок)" : "") + `\n` +
     payLines(order, S, ccy === "USD" ? await getFx() : {}, escH) + HR +
     `Переведите сумму точно до последней цифры и пришлите фото чека сюда — счёт действует ${ORDER_TTL} мин.`,
-    kbApp());
+    { markup: kbApp().reply_markup, order: order.id });
   return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ЧЕК: Vision распознаёт → три проверки → авто или модерация
 // ═══════════════════════════════════════════════════════════════════════════
-/** Счёт, к которому чек: из диалога, а если диалог сбросился (или отказали и просят другой чек) — последний нерешённый за три дня. */
+/** Счёт, к которому чек: из диалога, а если диалог сбросился (или отказали и просят другой чек) — последний нерешённый за три дня.
+    Истёкший тоже: деньги могли уйти до того, как счёт сгорел. */
 async function orderFor(chat_id: number): Promise<Record<string, any> | null> {
   const s = await getSess(chat_id);
   if (s.order_id) return { id: s.order_id };
-  const { data } = await db.from("orders").select("id,status,confirmed_at").eq("tg_chat_id", chat_id).gte("created_at", new Date(Date.now() - 3 * 86400e3).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  return data && !data.confirmed_at && ["pending", "receipt", "rejected"].includes(data.status) ? data : null;
+  const data = await must(() => db.from("orders").select("id,status,confirmed_at").eq("tg_chat_id", chat_id).gte("created_at", new Date(Date.now() - 3 * 86400e3).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle()) as Record<string, any> | null;
+  return data && !data.confirmed_at && ["pending", "receipt", "rejected", "expired"].includes(data.status) ? data : null;
 }
-async function onPhoto(chat_id: number, fileId: string, uid = "", asFile = false) {
-  const s = await orderFor(chat_id);
-  if (!s) return void send(chat_id, "<b>Активного заказа нет</b>\n\nОформите заказ — /start.");
-
-  const { data: order } = await db.from("orders").select("*").eq("id", s.id).maybeSingle();
-  if (!order) return void send(chat_id, "<b>Заказ не найден</b>\n\nНаберите /start, чтобы оформить заново.");
-  if (order.status === "provisioned") return void send(chat_id, "<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
-  if (new Date(order.expires_at) < new Date() && order.status === "pending") {
-    return void send(chat_id, "<b>Счёт истёк</b>\nСумма освобождена, оплата по нему не пройдёт.\n\nНаберите /start, чтобы выставить новый.");
+/** Файл из Telegram. Не отдал (слишком большой, не отвечает) — null: чек всё равно уйдёт человеку, ему картинка видна и так. */
+async function fileBytes(fileId: string): Promise<Uint8Array | null> {
+  for (let i = 1; i <= 3; i++) {
+    try {
+      const f = await fetch(`${TG}/getFile?file_id=${fileId}`, { signal: AbortSignal.timeout(15000) }).then(r => r.json());
+      if (f?.result?.file_path) { const r = await fetch(`https://api.telegram.org/file/bot${BOT}/${f.result.file_path}`, { signal: AbortSignal.timeout(30000) }); if (r.ok) return new Uint8Array(await r.arrayBuffer()); }
+      else if (Number(f?.error_code) === 400) return null;
+    } catch (_) { /* ещё раз */ }
+    await new Promise(r => setTimeout(r, 400 * i * i));
   }
+  return null;
+}
+// kind: photo — фото, image — картинка файлом, file — PDF: бот его не читает, смотрит человек. job — сообщение Telegram (номер, который раз).
+// Сбой базы здесь — ошибка наружу: сообщение возьмём в работу ещё раз, а не ответим «заказа нет» человеку, который уже заплатил.
+async function onPhoto(chat_id: number, fileId: string, uid = "", kind: "photo" | "image" | "file" = "photo", job: { id?: number; tries: number } = { tries: 1 }) {
+  const mark = job.id ? String(job.id) : crypto.randomUUID(), tellAs = (text: string, order: string | null = null) => say(chat_id, text, { key: "say:" + mark, order });
+  const s = await orderFor(chat_id);
+  if (!s) return void await tellAs("<b>Активного заказа нет</b>\n\nОформите заказ — /start.");
 
-  await send(chat_id, "Проверяю чек…");
+  const order = await must(() => db.from("orders").select("*").eq("id", s.id).maybeSingle()) as Record<string, any> | null;
+  if (!order) return void await tellAs("<b>Заказ не найден</b>\n\nНаберите /start, чтобы оформить заново.");
+  if (order.status === "provisioned") return void await tellAs("<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
+
+  if (job.tries === 1) await send(chat_id, "Проверяю чек…");
 
   // 1. скачиваем файл из Telegram
-  const f = await fetch(`${TG}/getFile?file_id=${fileId}`).then(r => r.json());
-  const path = f?.result?.file_path;
-  if (!path) return void send(chat_id, "<b>Изображение не читается</b>\n\nПришлите чек ещё раз — фото или файлом.");
-  const bin = await fetch(`https://api.telegram.org/file/bot${BOT}/${path}`).then(r => r.arrayBuffer());
-  const bytes = new Uint8Array(bin), b64 = toB64(bytes);
+  const bytes = kind === "file" ? null : await fileBytes(fileId);
 
   // 2. Vision вытаскивает поля чека — в валюте заказа
   const ccy = order.currency === "USD" ? "USD" : "UZS";
   const S = await settings();
   const fx = ccy === "USD" ? await getFx() : {};
   const last4 = String((payCard(S, ccy) || { card: "" }).card).replace(/\D/g, "").slice(-4);
-  const v = await readShot({ key: AI_KEY, models: VISION_MODELS, b64, mime: mimeOf(bytes), prompt: receiptPrompt(ccy),
-    doubt: (x: any) => !amountCheck(order, x, fx).ok || !!(last4 && x.card_last4 && x.card_last4 !== last4) });
+  const v = !bytes ? { is_receipt: null, amount: null, receipt_no: null, paid_at: null, card_last4: null, provider: null, _error: true }
+    : await readShot({ key: AI_KEY, models: VISION_MODELS, b64: toB64(bytes), mime: mimeOf(bytes), prompt: receiptPrompt(ccy), until: Date.now() + 80000,
+      doubt: (x: any) => !amountCheck(order, x, fx).ok || !!(last4 && x.card_last4 && x.card_last4 !== last4) });
 
   // 3. Сверяем и решаем, кому чек: клиенту за чётким снимком, администратору или никому (повтор)
-  const j = await weigh(db, order, v, { fx, last4, hash: await shotHash(bytes), uid, fileId });
-  const [head, body] = clientText(order, j), tell = () => send(chat_id, `<b>${escH(head)}</b>\n${escH(body)}`);
-  if (j.to !== "human") return void await tell();
+  const j = await weigh(db, order, v, { fx, last4, hash: bytes ? await shotHash(bytes) : "", uid, fileId });
+  const [head, body] = clientText(order, j), tell = () => tellAs(`<b>${escH(head)}</b>\n${escH(body)}`, order.id);
+  const pic = { order: order.id, markup: { inline_keyboard: buttonsOf(order.id) }, [kind === "photo" ? "photo" : "document"]: fileId };
+  if (j.to !== "human") {
+    // просим другой снимок. Не пришлёт за полчаса — деньги, возможно, ушли: пусть посмотрит администратор
+    if (j.to !== "again") await toAdmin("unclear:" + order.id, waitCard(order, v, j, fx), { ...pic, delay: 1800 });
+    return void await tell();
+  }
+
+  // счёт истёк или закрыт новым, а чек пришёл: сам кабинет не открываем, решает человек
+  const late = await lateNote(db, order);
 
   // пока распознавали чек, заказ могли подтвердить: проведённый обратно «на проверку» не возвращаем
   const got = await receiptOnce(db, order.id);
-  if (got === "settled") return void send(chat_id, "<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
+  if (got === "settled") return void await tellAs("<b>Заказ уже оплачен</b>\n\nПосмотрите детали — /status.");
 
   // ⬤ ВАЖНО: скрин — не доказательство оплаты, его можно подделать.
   //   Поэтому даже при auto_ok мы уведомляем админа: он сверяет с банком.
   //   Если подключён SMS-форвардер (bank-hook) — подтверждение придёт автоматом.
   // SMS банка приходят только по карте в сумах — долларовый платёж всегда подтверждает человек
-  const bankConfirmed = ccy === "UZS" && j.allOk && got === "ok" ? await takeBankEvent(db, order) : false;   // Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → решает админ.
+  const bankConfirmed = ccy === "UZS" && j.allOk && got === "ok" && !late ? await takeBankEvent(db, order) : false;   // Пришли ли реальные деньги (SMS-форвардер). Нет форвардера → решает админ.
 
   if (j.allOk && bankConfirmed) {
     await provision(order);                                    // деньги реально пришли — выдаём сразу
     return;
   }
 
+  // сначала администратору, потом «принято» клиенту: обещаем, только когда карточка записана
+  if (!await toAdmin(`card:${order.id}:${mark}`, cardOf(order, v, j, fx, late), pic) && await adminChat()) throw new Error("карточка чека не записана");
   await tell();
-  await notifyAdmin(order, cardOf(order, v, j, fx), S, fileId, asFile);
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// МОДЕРАЦИЯ: админу — чек с картинкой, вывод первой строкой и две кнопки
-// ═══════════════════════════════════════════════════════════════════════════
-async function notifyAdmin(order: Record<string, any>, text: string, S: Record<string, unknown>, fileId: string, asFile = false) {
-  const admin = Number(S.pay_admin_chat ?? 0);
-  if (!admin) return;
-  const extra = { reply_markup: { inline_keyboard: buttonsOf(order.id) } };
-  const r = await api(asFile ? "sendDocument" : "sendPhoto", { chat_id: admin, [asFile ? "document" : "photo"]: fileId, caption: text, parse_mode: "HTML", ...extra }).catch(() => null);
-  if (!r?.ok) await send(admin, text, extra);                    // картинка не ушла — карточка важнее
-}
 /** Кнопки под карточкой: меняем на месте, а если сообщение уже не правится — присылаем отдельным. */
 async function swapButtons(chat: number, message_id: number | undefined, rows: unknown[], text: string) {
   const reply_markup = { inline_keyboard: rows };
@@ -715,17 +741,15 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
   //   • переход на другой тариф  → остаток старого тарифа сгорает, отсчёт с сегодня
   const res: Record<string, any> = await renewOnce(db, order.id, by);
   if (res.state === "no_agency") {
-    const S = await settings();
-    const admin = Number(S.pay_admin_chat ?? 0);
-    if (admin) await send(admin, `<b>Продление без агентства</b>\nЗаказ <code>${order.id}</code> — агентство не найдено.\n\nРазберите заказ вручную.`);
-    await send(Number(order.tg_chat_id), "<b>Оплата принята, продление задержано</b>\nАгентство для продления не найдено, оплата зафиксирована.\n\nПодождите — разбираемся и вернёмся в этот чат.");
+    await toAdmin("noag:" + order.id, `<b>Продление без агентства</b>\nЗаказ <code>${order.id}</code> — агентство не найдено.\n\nРазберите заказ вручную.`, { order: order.id });
+    await say(Number(order.tg_chat_id), "<b>Оплата принята, продление задержано</b>\nАгентство для продления не найдено, оплата зафиксирована.\n\nПодождите — разбираемся и вернёмся в этот чат.", { key: "wait:" + order.id, order: order.id });
     return { state: "no_agency" };
   }
   if (res.state !== "ok") {
     if (res.state === "error") {
       console.error("renewProvision", order.id, res.error);
-      const admin = Number((await settings()).pay_admin_chat ?? 0);                 // оплату по SMS подтверждает не человек — сбой должен кто-то увидеть
-      if (admin) await send(admin, `<b>Продление не прошло</b>\n<code>${escH(order.ag_slug)}</code> — срок не изменён.\n\nОшибка: ${escH(res.error)}`);
+      // оплату по SMS подтверждает не человек — сбой должен кто-то увидеть
+      await toAdmin(failKey(order.id), `<b>Продление не прошло</b>\n<code>${escH(order.ag_slug)}</code> — срок не изменён.\n\nОшибка: ${escH(res.error)}`, { order: order.id, markup: { inline_keyboard: buttonsOf(order.id) } });
     }
     return { state: res.state, error: res.error };
   }
@@ -735,6 +759,22 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
   const paidUntil = String(res.paid_until);
   const newPlan = String(res.plan);
   const planChanged = !!res.plan_changed;
+
+  const kindRu = planChanged
+    ? (res.kind === "downgrade" ? "Тариф понижен" : "Тариф изменён")
+    : "Подписка продлена";
+  const planLine = planChanged ? `\nНовый тариф — <b>${escH(order.tariff_name || newPlan)}</b>` : "";
+  // Честно проговариваем сброс срока: при смене тарифа остаток старого не переносится.
+  const dropped = Number(res.days_dropped || 0);
+  const dropLine = (planChanged && dropped > 0)
+    ? `\n<i>Срок прежнего тарифа (${dropped} ${_pl(dropped, "день", "дня", "дней")}) закрыт — новый тариф считается с сегодня.</i>`
+    : "";
+  await say(Number(order.tg_chat_id),                          // заказ проведён — первым делом клиенту, остальное подождёт
+    `<b>${kindRu}</b>\n` +
+    `Доступ активен` + HR +
+    `Агентство — <b>${escH(ag.name)}</b>\n` +
+    `Логин — <code>${escH(ag.slug)}</code>` + planLine + `\n` +
+    `Оплачено до — <b>${paidUntil}</b>` + dropLine, { key: "done:" + order.id, order: order.id });
 
   // ⚠ Security: tg_owner_chat НЕ перезаписываем из order.tg_chat_id.
   //   Оплату может провести директор/PM — их chat_id не должен становиться
@@ -753,32 +793,17 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
     } catch (_) {}
   }
 
-  await setSess(Number(order.tg_chat_id), null, {}, null);
-
-  const kindRu = planChanged
-    ? (res.kind === "downgrade" ? "Тариф понижен" : "Тариф изменён")
-    : "Подписка продлена";
-  const planLine = planChanged ? `\nНовый тариф — <b>${escH(order.tariff_name || newPlan)}</b>` : "";
-  // Честно проговариваем сброс срока: при смене тарифа остаток старого не переносится.
-  const dropped = Number(res.days_dropped || 0);
-  const dropLine = (planChanged && dropped > 0)
-    ? `\n<i>Срок прежнего тарифа (${dropped} ${_pl(dropped, "день", "дня", "дней")}) закрыт — новый тариф считается с сегодня.</i>`
-    : "";
-  await send(Number(order.tg_chat_id),
-    `<b>${kindRu}</b>\n` +
-    `Доступ активен` + HR +
-    `Агентство — <b>${escH(ag.name)}</b>\n` +
-    `Логин — <code>${escH(ag.slug)}</code>` + planLine + `\n` +
-    `Оплачено до — <b>${paidUntil}</b>` + dropLine);
+  await setSess(Number(order.tg_chat_id), null, {}, null).catch(() => {});
   return { state: "ok" };
 }
 
+/** Сбой выдачи — каждый раз новое сообщение: администратор нажал снова и должен увидеть, что снова не вышло. */
+const failKey = (id: string) => `fail:${id}:${Date.now()}`;
 type Outcome = { state: string; error?: string; started?: boolean };
 async function provision(order: Record<string, any>, by = "auto"): Promise<Outcome> {
   if (order.renew_agency_id) return await renewProvision(order, by);
 
-  const login = String(order.ag_slug);
-  const email = `${login}@${order.ag_slug}.triada.app`;              // логин для входа
+  const asked = String(order.ag_slug), mail = () => `${order.ag_slug}@${order.ag_slug}.triada.app`;   // логин для входа
   const tmp   = genPass();                                          // готовый пароль — сразу выдаём клиенту
   const paidUntil = paidUntilFor(order.months);                     // квартал — 90 дней (плати за 2 — получи 3), месяц — 30
 
@@ -786,20 +811,20 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<Outco
     // Используем существующую, отлаженную функцию платформы — не дублируем логику.
     // Вызываем напрямую через fetch с явным service_role в Authorization:
     // functions.invoke не всегда прокидывает ключ в заголовок → provision-agency отдавал 401.
-    create: async (mark: string) => {
+    create: (mark: string) => freeSlug(db, order, async (login: string) => {     // адрес могли занять, пока человек платил
       const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       return await agencyIdFrom(await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/provision-agency`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${SRK}`, "apikey": SRK },
         body: JSON.stringify({
-          email, password: tmp, login,
+          email: mail(), password: tmp, login,
           agency: {
-            name: order.ag_name, slug: order.ag_slug, plan: order.tariff_key,
+            name: order.ag_name, slug: login, plan: order.tariff_key,
             accent: "#37E6C8", logo_url: "", owner_name: order.owner_name, vertical: mark,
           },
         }),
       }));
-    },
+    }),
     setup: async (id: string, resumed: boolean) => {
       // Прошлая попытка создала кабинет, но не дошла до конца — у него другой пароль, ставим новый.
       if (resumed) {
@@ -813,33 +838,31 @@ async function provision(order: Record<string, any>, by = "auto"): Promise<Outco
       const oc = order.currency === "USD" ? countryOf(order.country || "XX") : "UZ";
       const { error } = await db.from("agencies").update({
         status: "active", paid_until: paidUntil, tg_owner_chat: order.tg_chat_id, vertical: null,
-        access_login: email, access_pass: tmp,          // готовые доступы — показываем в чате и в приложении
+        access_login: mail(), access_pass: tmp,          // готовые доступы — показываем в чате и в приложении
         billing_country: oc, billing_currency: currencyOf(oc),   // продления — в той же валюте
       }).eq("id", id);
       if (error) throw new Error(error.message);
     },
   });
   if (out.state === "error") {
-    const S = await settings();
-    const admin = Number(S.pay_admin_chat ?? 0);
-    if (admin) await send(admin, `<b>Кабинет не создан</b>\nАгентство <code>${escH(order.ag_slug)}</code>\n\nОшибка: ${escH(out.error)}`);
-    if (out.started) await send(Number(order.tg_chat_id), "<b>Оплата принята, кабинет ещё не создан</b>\nСоздание сорвалось на нашей стороне, оплата зафиксирована.\n\nПодождите — доступы придут в этот чат.");
+    await toAdmin(failKey(order.id), `<b>Кабинет не создан</b>\nАгентство <code>${escH(order.ag_slug)}</code>\n\nОшибка: ${escH(out.error)}`, { order: order.id, markup: { inline_keyboard: buttonsOf(order.id) } });
+    if (out.started) await say(Number(order.tg_chat_id), "<b>Оплата принята, кабинет ещё не создан</b>\nСоздание сорвалось на нашей стороне, оплата зафиксирована.\n\nПодождите — доступы придут в этот чат.", { key: "wait:" + order.id, order: order.id });
   }
   if (out.state !== "ok") return out;                                // уже выдан или выдаётся — второй раз клиенту не пишем
-
-  await setSess(Number(order.tg_chat_id), null, {}, null);
 
   const S = await settings();
   const host = String(S.pay_host ?? "https://detroyd.com");
 
-  await send(Number(order.tg_chat_id),
+  await say(Number(order.tg_chat_id),
     `<b>Кабинет «${escH(order.ag_name)}» создан</b>\n` +
     `Данные для входа — нажмите на значение, чтобы скопировать` + HR +
-    credsBlock(host, email, tmp) + `\n` +
+    credsBlock(host, mail(), tmp) + `\n` +
+    (order.ag_slug === asked ? "" : `Адрес <code>${escH(asked)}</code> заняли раньше, ваш — <code>${escH(order.ag_slug)}</code>\n`) +
     `Оплачено до — <b>${paidUntil}</b>` + HR +
     `Откройте доступы в любой момент — команда /dostup или кнопка ниже.`,
-    kbApp([[{ text: "Мои доступы", callback_data: "acc:me" }]]),
+    { key: "done:" + order.id, order: order.id, markup: kbApp([[{ text: "Мои доступы", callback_data: "acc:me" }]]).reply_markup },
   );
+  await setSess(Number(order.tg_chat_id), null, {}, null).catch(() => {});
   return { state: "ok" };
 }
 
@@ -848,7 +871,7 @@ const NOT_CONFIRMED = "<b>Платёж не подтверждён</b>\nОпла
 async function reject(order: Record<string, any>, reason = "manual"): Promise<string> {
   const why = REASONS[reason as keyof typeof REASONS];            // причина с кнопки: в заказ — коротко, клиенту — что исправить
   const st = await rejectOnce(db, order.id, why ? why.db : reason);
-  if (st === "ok") await send(Number(order.tg_chat_id), rejectText(order, reason) || NOT_CONFIRMED);
+  if (st === "ok") await say(Number(order.tg_chat_id), rejectText(order, reason) || NOT_CONFIRMED, { order: order.id });
   return st;
 }
 
@@ -992,7 +1015,8 @@ async function sweep() {
     const msg = _sweepMsg(r);
     if (!msg) continue;
     try {
-      await send(Number(r.chat_id), msg, kbApp());
+      const got = await send(Number(r.chat_id), msg, kbApp());
+      if (!got.ok && Number(got.error_code) !== 403) throw new Error(String(got.description || got.error));
       sent++;
     } catch (e) {
       console.error("sweep send", r.agency_id, r.threshold, e);
@@ -1009,6 +1033,13 @@ async function sweep() {
 const JSON_H = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*",
                  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 
+// Расписание базы: секрет «fn:tg-pay» в Vault, сверяет сама база (fn_secret_ok) — в коде его нет.
+async function cronKey(req: Request): Promise<boolean> {
+  const k = req.headers.get("x-fn-secret"); if (!k) return false;
+  const { data } = await db.rpc("fn_secret_ok", { p_name: "tg-pay", p_value: k });
+  return data === true;
+}
+
 // Кто просит подтвердить заказ: bank-hook (service_role) или суперадмин из кабинета (его JWT).
 async function whoIs(req: Request): Promise<"service" | "superadmin" | null> {
   const auth = req.headers.get("authorization") ?? "";
@@ -1019,6 +1050,179 @@ async function whoIs(req: Request): Promise<"service" | "superadmin" | null> {
   if (!data?.user) return null;
   const { data: p } = await db.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
   return p?.role === "superadmin" ? "superadmin" : null;
+}
+
+/** Обработать сообщение. tries: 0 — без очереди, 1 — первый раз, дальше — повторы после сбоя. */
+async function run(u: Record<string, any>, tries: number) {
+  try { await handle(u, { id: u.update_id, tries: Math.max(1, tries) }); if (tries) await Q.end(u.update_id); }
+  catch (e) { console.error("tg-pay", e); if (tries) await Q.end(u.update_id, e); }
+}
+
+/** Сообщение Telegram → сценарий. Ошибка уходит наружу: run() возьмёт сообщение ещё раз. */
+async function handle(u: Record<string, any>, job: { id?: number; tries: number }) {
+  // нажатия кнопок
+  if (u.callback_query) {
+    const cq   = u.callback_query;
+    const chat = cq.message?.chat?.id;
+    const [act, arg] = String(cq.data ?? "").split(":");
+
+    if (act === "tariff") { await pickTariff(chat, arg); await answerCb(cq.id); }
+
+    if (act === "per") {                                         // выбрали срок: per:<тариф>:<1|3>:<страна>
+      const [, , m, cc] = String(cq.data ?? "").split(":");
+      await answerCb(cq.id, monthsOf(m) === 3 ? "3 месяца" : "1 месяц");
+      await pickTariff(chat, arg, cc ? countryOf(cc) : undefined, monthsOf(m));
+      return;
+    }
+
+    if (act === "cc") {                                          // выбрали страну оплаты: cc:<страна>[:<тариф>[:<срок>]]
+      const [, , third = "", fourth = ""] = String(cq.data ?? "").split(":");
+      const cc = countryOf(arg);
+      await answerCb(cq.id, COUNTRIES[cc].name);
+      if (third) await pickTariff(chat, third, cc, fourth ? monthsOf(fourth) : undefined); else await showTariffs(chat, undefined, cc);
+      return;
+    }
+
+    if (act === "reg") { await answerCb(cq.id); await showTariffs(Number(chat)); return; }
+
+    if (act === "lost") { await answerCb(cq.id); await lostAccess(Number(chat)); return; }
+
+    if (act === "acc") { await showAccess(Number(chat)); await answerCb(cq.id); return; }
+
+    if (act === "rpa") {                                          // случайное нажатие не должно менять рабочий пароль
+      await answerCb(cq.id);
+      await send(Number(chat), "<b>Задать новый пароль?</b>\nНынешний перестанет работать.", kb([[{ text: "Да, новый пароль", callback_data: `rp:${arg}` }]]));
+      return;
+    }
+
+    if (act === "rp") {
+      const okr = await resetAccess(Number(chat), String(arg));
+      await answerCb(cq.id, okr ? "Пароль обновлён" : "Не удалось");
+      if (!okr) await send(Number(chat), "<b>Пароль не изменён</b>\n\nПовторите позже или напишите в поддержку.");
+      return;
+    }
+
+    if (["ok", "okk", "no", "nor", "nob"].includes(act)) {       // только админ
+      const S = await settings();
+      if (Number(S.pay_admin_chat ?? 0) !== chat) { await answerCb(cq.id, "Нет прав"); return; }
+
+      const order = await must(() => db.from("orders").select("*").eq("id", arg).maybeSingle()) as Record<string, any> | null;
+      if (!order) { await answerCb(cq.id, "Заказ не найден"); return; }
+
+      const yes = act === "ok" || act === "okk", msgId = cq.message?.message_id;
+      const open = order.status !== "provisioned" && !order.confirmed_at && order.status !== "rejected";   // решённому заказу вопросы не нужны
+      if (act === "nob") { await answerCb(cq.id); if (open) await swapButtons(chat, msgId, buttonsOf(order.id), "Решение по заказу <code>" + escH(order.ag_slug) + "</code>:"); return; }
+      if (act === "no" && open) { await answerCb(cq.id, "Почему отклоняем? Клиент увидит причину"); await swapButtons(chat, msgId, reasonButtons(order.id), "<b>Почему отклоняем?</b>\n<code>" + escH(order.ag_slug) + "</code>"); return; }
+      if (act === "ok" && !order.confirmed_at && order.status !== "provisioned") {   // чек не сошёлся — переспрашиваем, чтобы не открыть кабинет случайным нажатием
+        const rows = await must(() => db.from("payment_receipts").select("checks,verdict,created_at").eq("order_id", order.id).neq("verdict", "retry").order("created_at", { ascending: false }).limit(1)) as any[];   // база не ответила — не подтверждаем молча
+        const risk = riskOf((rows ?? [])[0]);
+        if (risk) { await answerCb(cq.id, risk.slice(0, 190), true); await swapButtons(chat, msgId, sureButtons(order.id), "<b>" + escH(risk) + "</b>\n<code>" + escH(order.ag_slug) + "</code>"); return; }
+      }
+      const code = act === "nor" ? String(cq.data ?? "").split(":")[2] ?? "" : "";
+      const out: Outcome = yes ? await provision(order, "manual") : { state: await reject(order, REASONS[code as keyof typeof REASONS] ? code : "manual") };
+      const said = STATE_RU[out.state as keyof typeof STATE_RU];
+      await answerCb(cq.id, out.state === "ok" ? (yes ? "Подтверждено" : "Отклонено") : said ?? "Не получилось");
+      // заявка решена — кнопки под ней убираем, чтобы старое сообщение не нажали снова
+      if (isFinal(out.state) && cq.message?.message_id) await toAdmin("res:" + cq.id + ":btn", "", { edit: cq.message.message_id, markup: { inline_keyboard: [] } });
+      const tellBoss = (text: string) => toAdmin("res:" + cq.id, text);
+      if (out.state === "ok") {
+        await tellBoss(yes
+          ? `<b>Заказ подтверждён</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "подписка продлена" : "кабинет создан, доступы отправлены клиенту"}`
+          : `<b>Заказ отклонён</b>\n<code>${escH(order.ag_slug)}</code>` + (REASONS[code as keyof typeof REASONS] ? `\nПричина: ${REASONS[code as keyof typeof REASONS].db}. Клиент её увидел.` : ""));
+      } else if (said) {
+        await tellBoss(`<b>${escH(said)}</b>\n<code>${escH(order.ag_slug)}</code>`);
+      } else {
+        await tellBoss(yes
+          ? `<b>Выдача не прошла</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "срок не изменён" : "кабинет не выдан"}.\n\nПроверьте и нажмите «Подтвердить» ещё раз: заказ не помечен выполненным.`
+          : `<b>Отказ не записан</b>\n<code>${escH(order.ag_slug)}</code>\n\nНажмите ещё раз.`);
+      }
+    }
+    return;
+  }
+
+  const msg  = u.message;
+  if (!msg) return;
+  const chat = msg.chat.id as number;
+
+  if (msg.photo?.length) {                                      // скрин чека
+    const best = msg.photo[msg.photo.length - 1];               // максимальное разрешение
+    await onPhoto(chat, best.file_id, String(best.file_unique_id ?? ""), "photo", job);
+    return;
+  }
+
+  if (msg.document && /^(image\/|application\/pdf)/i.test(String(msg.document.mime_type ?? ""))) {   // чек файлом: картинка или PDF из банка
+    await onPhoto(chat, msg.document.file_id, String(msg.document.file_unique_id ?? ""), /^image\//i.test(msg.document.mime_type) ? "image" : "file", job);
+    return;
+  }
+
+  if (msg.contact) {                                            // поделился контактом — авто имя+телефон
+    await onContact(chat, msg.contact);
+    return;
+  }
+
+  const text = String(msg.text ?? "").trim();
+
+  // /start <10-char-code> — pay_intent из кабинета (agency_owner нажал «Оплатить в боте»)
+  const payMatch = text.match(/^\/start\s+([a-z0-9]{10})$/i);
+  if (payMatch) {
+    const handled = await tryHandlePayIntent(chat, msg.from?.id, payMatch[1]);
+    if (handled) return;
+    // intent не найден / истёк / чужой — покажем обычный start вместо тишины
+    await start(chat);
+    return;
+  }
+
+  if (text === "/start " + LOST) { await lostAccess(chat); return; }   // кнопка «Забыли пароль?» на экране входа
+
+  // /start t_<tariff_key> — deep-link из публичной витрины detroyd.com (кнопка «Открыть агентство»).
+  // Незалогиненный пользователь выбрал тариф на сайте → бот сразу открывает форму регистрации
+  // с pre-selected тарифом. Безопасность: реального provision не будет без оплаты — здесь только UX preselect.
+  const regMatch = parseStartArg(text.match(/^\/start\s+(\S+)$/i)?.[1] ?? "");   // t_<тариф>[-<страна>][-m3]
+  if (regMatch) {
+    const tariffKey = regMatch.key;
+    const regCountry = regMatch.country;                     // страна, выбранная на сайте
+    const regMonths = regMatch.months;                       // срок, выбранный на сайте (месяц или квартал)
+
+    // ★ Существующий владелец агентства (или связанный сотрудник) ошибочно нажал
+    //   «Открыть агентство» на сайте? Не начинаем новый flow — показываем
+    //   обычный /start (welcome со списком его агентств и кнопкой «Продлить»).
+    const fromId = msg.from?.id;
+    if (fromId) {
+      const { data: existingProf } = await db.from("profiles")
+        .select("role,agency_id")
+        .eq("tg_user_id", String(fromId))
+        .is("archived_at", null)
+        .maybeSingle();
+      if (existingProf?.role === "agency_owner" && existingProf.agency_id) {
+        await send(chat, "<b>Кабинет уже есть</b>\nНовое агентство по этой ссылке не оформляется.\n\nОткройте приложение и выберите «Изменить тариф», чтобы сменить тариф.");
+        await start(chat);
+        return;
+      }
+    }
+
+    // Проверим что такой тариф существует, платный и не legacy — иначе безопасный fallback
+    const { data: t } = await db.from("tariffs").select("*").eq("key", tariffKey).lt("sort", 99).maybeSingle();
+    if (t && typeof t.price === "number" && t.price > 0) {
+      await pickTariff(chat, tariffKey, regCountry, regMonths);
+    } else {
+      await start(chat);   // тарифа нет / demo / enterprise → обычный welcome с полным списком
+    }
+    return;
+  }
+
+  if (text === "/start")  { await start(chat); return; }
+  if (text === "/new")    { await showTariffs(chat); return; }
+  if (text === "/dostup" || text === "/dostupy" || text === "/keys") { await showAccess(chat); return; }
+  if (text === "/status") {
+    const { data: o } = await db.from("orders").select("*").eq("tg_chat_id", chat)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    await send(chat, o
+      ? `<b>Последний заказ</b>` + HR + `Статус — <b>${o.status}</b>\nСумма — ` + (o.currency === "USD" ? `<code>${fmtMoney(o.amount, "USD")}</code>` : `<code>${money(Number(o.amount))}</code> сум`) + HR + `Откройте приложение, чтобы увидеть детали.`
+      : `<b>Заказов пока нет</b>\n\nОткройте приложение, чтобы оформить подписку.`,
+      kbApp());
+    return;
+  }
+  if (text) await step(chat, text);
 }
 
 Deno.serve(async (req) => {
@@ -1034,6 +1238,18 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ ok: true, ...s }), { headers: JSON_H });
   }
 
+  // раз в минуту, и только если есть работа: сорвавшееся — заново, неотправленное — дослать
+  if (url.searchParams.get("task") === "drain") {
+    if ((await whoIs(req)) !== "service" && !(await cronKey(req))) return new Response(JSON.stringify({ ok: false, error: "forbidden" }), { status: 403, headers: JSON_H });
+    await later(async () => {
+      const till = Date.now() + WORK_MS;
+      const L: Record<string, any>[] = await Q.due();                // сначала это: чек, который отдали человеку, сам ставит сообщения в очередь, и рассылка должна их застать
+      const [again] = await Promise.all([Promise.all(L.map((x) => run(x.body, Number(x.tries)))), Q.drain(till)]);
+      if (again.length) await Q.drain(till);
+    });
+    return new Response(JSON.stringify({ ok: true }), { headers: JSON_H });
+  }
+
   let u: Record<string, any>;
   try { u = await req.json(); } catch { return new Response("ok"); }
 
@@ -1044,11 +1260,12 @@ Deno.serve(async (req) => {
     const who = await whoIs(req);
     if (!who) return new Response(JSON.stringify({ ok: false, error: "forbidden" }), { status: 403, headers: JSON_H });
 
-    const { data: o } = await db.from("orders").select("*").eq("id", u.order_id).maybeSingle();
+    const o = await must(() => db.from("orders").select("*").eq("id", u.order_id).maybeSingle()) as Record<string, any> | null;
     if (!o) return new Response(JSON.stringify({ ok: false, error: "заказ не найден" }), { status: 404, headers: JSON_H });
 
     // Отвечаем то, что вышло на самом деле: «готово» — только если заказ проведён (или отклонён) в базе.
     const out: Outcome = u.task === "confirm" ? await provision(o, u.by ?? (who === "service" ? "bank" : "manual")) : { state: await reject(o, String(u.reason ?? "manual")) };
+    await later(() => Q.drain(Date.now() + WORK_MS));                 // ответ клиенту — сразу, а не через минуту
     const good = out.state === "ok" || out.state === (u.task === "confirm" ? "done" : "already");
     return new Response(JSON.stringify(good ? { ok: true, state: out.state } : { ok: false, state: out.state, error: STATE_RU[out.state as keyof typeof STATE_RU] ?? out.error ?? "не получилось, попробуйте ещё раз" }), { headers: JSON_H });
   }
@@ -1067,173 +1284,18 @@ Deno.serve(async (req) => {
     return new Response("ok");
   }
 
-  try {
-    // нажатия кнопок
-    if (u.callback_query) {
-      const cq   = u.callback_query;
-      const chat = cq.message?.chat?.id;
-      const [act, arg] = String(cq.data ?? "").split(":");
-
-      if (act === "tariff") { await pickTariff(chat, arg); await answerCb(cq.id); }
-
-      if (act === "per") {                                         // выбрали срок: per:<тариф>:<1|3>:<страна>
-        const [, , m, cc] = String(cq.data ?? "").split(":");
-        await answerCb(cq.id, monthsOf(m) === 3 ? "3 месяца" : "1 месяц");
-        await pickTariff(chat, arg, cc ? countryOf(cc) : undefined, monthsOf(m));
-        return new Response("ok");
-      }
-
-      if (act === "cc") {                                          // выбрали страну оплаты: cc:<страна>[:<тариф>[:<срок>]]
-        const [, , third = "", fourth = ""] = String(cq.data ?? "").split(":");
-        const cc = countryOf(arg);
-        await answerCb(cq.id, COUNTRIES[cc].name);
-        if (third) await pickTariff(chat, third, cc, fourth ? monthsOf(fourth) : undefined); else await showTariffs(chat, undefined, cc);
-        return new Response("ok");
-      }
-
-      if (act === "reg") { await answerCb(cq.id); await showTariffs(Number(chat)); return new Response("ok"); }
-
-      if (act === "lost") { await answerCb(cq.id); await lostAccess(Number(chat)); return new Response("ok"); }
-
-      if (act === "acc") { await showAccess(Number(chat)); await answerCb(cq.id); return new Response("ok"); }
-
-      if (act === "rpa") {                                          // случайное нажатие не должно менять рабочий пароль
-        await answerCb(cq.id);
-        await send(Number(chat), "<b>Задать новый пароль?</b>\nНынешний перестанет работать.", kb([[{ text: "Да, новый пароль", callback_data: `rp:${arg}` }]]));
-        return new Response("ok");
-      }
-
-      if (act === "rp") {
-        const okr = await resetAccess(Number(chat), String(arg));
-        await answerCb(cq.id, okr ? "Пароль обновлён" : "Не удалось");
-        if (!okr) await send(Number(chat), "<b>Пароль не изменён</b>\n\nПовторите позже или напишите в поддержку.");
-        return new Response("ok");
-      }
-
-      if (["ok", "okk", "no", "nor", "nob"].includes(act)) {       // только админ
-        const S = await settings();
-        if (Number(S.pay_admin_chat ?? 0) !== chat) { await answerCb(cq.id, "Нет прав"); return new Response("ok"); }
-
-        const { data: order } = await db.from("orders").select("*").eq("id", arg).maybeSingle();
-        if (!order) { await answerCb(cq.id, "Заказ не найден"); return new Response("ok"); }
-
-        const yes = act === "ok" || act === "okk", msgId = cq.message?.message_id;
-        const open = order.status !== "provisioned" && !order.confirmed_at && order.status !== "rejected";   // решённому заказу вопросы не нужны
-        if (act === "nob") { await answerCb(cq.id); if (open) await swapButtons(chat, msgId, buttonsOf(order.id), "Решение по заказу <code>" + escH(order.ag_slug) + "</code>:"); return new Response("ok"); }
-        if (act === "no" && open) { await answerCb(cq.id, "Почему отклоняем? Клиент увидит причину"); await swapButtons(chat, msgId, reasonButtons(order.id), "<b>Почему отклоняем?</b>\n<code>" + escH(order.ag_slug) + "</code>"); return new Response("ok"); }
-        if (act === "ok" && !order.confirmed_at && order.status !== "provisioned") {   // чек не сошёлся — переспрашиваем, чтобы не открыть кабинет случайным нажатием
-          const { data: rows } = await db.from("payment_receipts").select("checks,verdict,created_at").eq("order_id", order.id).neq("verdict", "retry").order("created_at", { ascending: false }).limit(1);
-          const risk = riskOf((rows ?? [])[0]);
-          if (risk) { await answerCb(cq.id, risk.slice(0, 190), true); await swapButtons(chat, msgId, sureButtons(order.id), "<b>" + escH(risk) + "</b>\n<code>" + escH(order.ag_slug) + "</code>"); return new Response("ok"); }
-        }
-        const code = act === "nor" ? String(cq.data ?? "").split(":")[2] ?? "" : "";
-        const out: Outcome = yes ? await provision(order, "manual") : { state: await reject(order, REASONS[code as keyof typeof REASONS] ? code : "manual") };
-        const said = STATE_RU[out.state as keyof typeof STATE_RU];
-        await answerCb(cq.id, out.state === "ok" ? (yes ? "Подтверждено" : "Отклонено") : said ?? "Не получилось");
-        // заявка решена — кнопки под ней убираем, чтобы старое сообщение не нажали снова
-        if (isFinal(out.state) && cq.message?.message_id) try { await api("editMessageReplyMarkup", { chat_id: chat, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch (_) { /* кнопки — не главное */ }
-        if (out.state === "ok") {
-          await send(chat, yes
-            ? `<b>Заказ подтверждён</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "подписка продлена" : "кабинет создан, доступы отправлены клиенту"}`
-            : `<b>Заказ отклонён</b>\n<code>${escH(order.ag_slug)}</code>` + (REASONS[code as keyof typeof REASONS] ? `\nПричина: ${REASONS[code as keyof typeof REASONS].db}. Клиент её увидел.` : ""));
-        } else if (said) {
-          await send(chat, `<b>${escH(said)}</b>\n<code>${escH(order.ag_slug)}</code>`);
-        } else {
-          await send(chat, yes
-            ? `<b>Выдача не прошла</b>\n<code>${escH(order.ag_slug)}</code> — ${order.renew_agency_id ? "срок не изменён" : "кабинет не выдан"}.\n\nПроверьте и нажмите «Подтвердить» ещё раз: заказ не помечен выполненным.`
-            : `<b>Отказ не записан</b>\n<code>${escH(order.ag_slug)}</code>\n\nНажмите ещё раз.`);
-        }
-      }
-      return new Response("ok");
-    }
-
-    const msg  = u.message;
-    if (!msg) return new Response("ok");
-    const chat = msg.chat.id as number;
-
-    if (msg.photo?.length) {                                      // скрин чека
-      const best = msg.photo[msg.photo.length - 1];               // максимальное разрешение
-      await onPhoto(chat, best.file_id, String(best.file_unique_id ?? ""));
-      return new Response("ok");
-    }
-
-    if (msg.document && /^image\//i.test(String(msg.document.mime_type ?? ""))) {   // чек, присланный файлом
-      await onPhoto(chat, msg.document.file_id, String(msg.document.file_unique_id ?? ""), true);
-      return new Response("ok");
-    }
-
-    if (msg.contact) {                                            // поделился контактом — авто имя+телефон
-      await onContact(chat, msg.contact);
-      return new Response("ok");
-    }
-
-    const text = String(msg.text ?? "").trim();
-
-    // /start <10-char-code> — pay_intent из кабинета (agency_owner нажал «Оплатить в боте»)
-    const payMatch = text.match(/^\/start\s+([a-z0-9]{10})$/i);
-    if (payMatch) {
-      const handled = await tryHandlePayIntent(chat, msg.from?.id, payMatch[1]);
-      if (handled) return new Response("ok");
-      // intent не найден / истёк / чужой — покажем обычный start вместо тишины
-      await start(chat);
-      return new Response("ok");
-    }
-
-    if (text === "/start " + LOST) { await lostAccess(chat); return new Response("ok"); }   // кнопка «Забыли пароль?» на экране входа
-
-    // /start t_<tariff_key> — deep-link из публичной витрины detroyd.com (кнопка «Открыть агентство»).
-    // Незалогиненный пользователь выбрал тариф на сайте → бот сразу открывает форму регистрации
-    // с pre-selected тарифом. Безопасность: реального provision не будет без оплаты — здесь только UX preselect.
-    const regMatch = parseStartArg(text.match(/^\/start\s+(\S+)$/i)?.[1] ?? "");   // t_<тариф>[-<страна>][-m3]
-    if (regMatch) {
-      const tariffKey = regMatch.key;
-      const regCountry = regMatch.country;                     // страна, выбранная на сайте
-      const regMonths = regMatch.months;                       // срок, выбранный на сайте (месяц или квартал)
-
-      // ★ Существующий владелец агентства (или связанный сотрудник) ошибочно нажал
-      //   «Открыть агентство» на сайте? Не начинаем новый flow — показываем
-      //   обычный /start (welcome со списком его агентств и кнопкой «Продлить»).
-      const fromId = msg.from?.id;
-      if (fromId) {
-        const { data: existingProf } = await db.from("profiles")
-          .select("role,agency_id")
-          .eq("tg_user_id", String(fromId))
-          .is("archived_at", null)
-          .maybeSingle();
-        if (existingProf?.role === "agency_owner" && existingProf.agency_id) {
-          await send(chat, "<b>Кабинет уже есть</b>\nНовое агентство по этой ссылке не оформляется.\n\nОткройте приложение и выберите «Изменить тариф», чтобы сменить тариф.");
-          await start(chat);
-          return new Response("ok");
-        }
-      }
-
-      // Проверим что такой тариф существует, платный и не legacy — иначе безопасный fallback
-      const { data: t } = await db.from("tariffs").select("*").eq("key", tariffKey).lt("sort", 99).maybeSingle();
-      if (t && typeof t.price === "number" && t.price > 0) {
-        await pickTariff(chat, tariffKey, regCountry, regMonths);
-      } else {
-        await start(chat);   // тарифа нет / demo / enterprise → обычный welcome с полным списком
-      }
-      return new Response("ok");
-    }
-
-    if (text === "/start")  { await start(chat); return new Response("ok"); }
-    if (text === "/new")    { await showTariffs(chat); return new Response("ok"); }
-    if (text === "/dostup" || text === "/dostupy" || text === "/keys") { await showAccess(chat); return new Response("ok"); }
-    if (text === "/status") {
-      const { data: o } = await db.from("orders").select("*").eq("tg_chat_id", chat)
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
-      await send(chat, o
-        ? `<b>Последний заказ</b>` + HR + `Статус — <b>${o.status}</b>\nСумма — ` + (o.currency === "USD" ? `<code>${fmtMoney(o.amount, "USD")}</code>` : `<code>${money(Number(o.amount))}</code> сум`) + HR + `Откройте приложение, чтобы увидеть детали.`
-        : `<b>Заказов пока нет</b>\n\nОткройте приложение, чтобы оформить подписку.`,
-        kbApp());
-      return new Response("ok");
-    }
-    if (text) await step(chat, text);
-  } catch (e) {
-    console.error("tg-pay", e);
+  // Одно и то же сообщение Telegram присылает снова, если не дождался ответа. Отмечаем его в базе до работы: повтор не создаст второй счёт
+  // и не прочитает чек дважды. База молчит — отвечаем отказом, и Telegram пришлёт сообщение позже сам.
+  let job: string | null = null;
+  if (u.update_id) {
+    try { job = await Q.begin(u); } catch (e) { console.error("tg-pay", e); return new Response("later", { status: 503 }); }
+    if (job === "dup") return new Response("ok");
   }
-
+  const till = Date.now() + WORK_MS, work = () => run(u, job ? 1 : 0);
+  // Чек распознаётся до минуты — отвечаем Telegram сразу, работаем после. Сорвётся — сообщение лежит в базе, возьмём снова.
+  const slow = !!(u.message?.photo?.length || u.message?.document);
+  if (slow && job) { await later(async () => { await work(); await Q.drain(till); }); return new Response("ok"); }
+  await work();
+  await later(() => Q.drain(till));
   return new Response("ok");
 });
-

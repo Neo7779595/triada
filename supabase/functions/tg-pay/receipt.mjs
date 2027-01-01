@@ -26,10 +26,13 @@ function clean(j) {
   return o;
 }
 /* Один вопрос модели. Она рассуждает в том же лимите ответа: при 400 знаках ответ обрывался и чек выглядел пустым — лимит с запасом, усилие низкое */
-async function ask({ key, model, b64, mime, prompt, fetchFn, log, plain = false }) {
+/* until — до какого времени есть смысл ждать: сервис занят (429, 529) — повторяем, а не сдаёмся сразу; сто чеков разом для него обычное дело */
+async function ask({ key, model, b64, mime, prompt, fetchFn, log, plain = false, until = 0, turn = 1 }) {
+  if (until && Date.now() > until - 3000) return null;
   try {
-    const r = await fetchFn("https://api.anthropic.com/v1/messages", { method: "POST", signal: AbortSignal.timeout(25000), headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    const r = await fetchFn("https://api.anthropic.com/v1/messages", { method: "POST", signal: AbortSignal.timeout(until ? Math.min(25000, until - Date.now()) : 25000), headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({ model, max_tokens: 3000, ...(plain ? {} : { output_config: { effort: "low" } }), messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: mime, data: b64 } }, { type: "text", text: prompt }] }] }) });
+    if ((r.status === 429 || r.status === 503 || r.status === 529) && until && turn < 5) { const ms = Math.min(15, Number(r.headers.get("retry-after")) || turn * 2) * 1000 * (1 + Math.random() * 0.5); if (Date.now() + ms < until - 15000) { await new Promise((z) => setTimeout(z, ms)); return ask({ key, model, b64, mime, prompt, fetchFn, log, plain, until, turn: turn + 1 }); } }
     const j = await r.json().catch(() => ({})), v = r.ok ? parse((j?.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("")) : null;
     if (!v) log("[чек] не прочитан:", model, r.status, j?.error?.type || j?.stop_reason || "");                 // без содержимого чека
     return v;
@@ -44,10 +47,10 @@ export function merge(a, b) {
   if (Object.keys(split).length) o.split = split; return o;
 }
 /* doubt(v) — «что-то не так», тогда читаем второй раз. Обе модели молчат — _error: это сбой, а не плохой чек */
-export async function readShot({ key, models, b64, mime, prompt, doubt = () => false, fetchFn = fetch, log = console.log }) {
-  let v = null, model = "", plain = false; for (const m of [...new Set(models.filter(Boolean))]) { model = m; v = await ask({ key, model: m, b64, mime, prompt, fetchFn, log, plain }); if (v) break; plain = true; }   // запасная — без настроек: одна ошибка в запросе не свалит обе
+export async function readShot({ key, models, b64, mime, prompt, doubt = () => false, fetchFn = fetch, log = console.log, until = 0 }) {
+  let v = null, model = "", plain = false; for (const m of [...new Set(models.filter(Boolean))]) { model = m; v = await ask({ key, model: m, b64, mime, prompt, fetchFn, log, plain, until }); if (v) break; plain = true; }   // запасная — без настроек: одна ошибка в запросе не свалит обе
   if (!v) return { is_receipt: null, amount: null, receipt_no: null, paid_at: null, card_last4: null, provider: null, _error: true };
-  if (v.is_receipt === false || v.amount == null || !v.receipt_no || doubt(v)) { const w = await ask({ key, model, b64, mime, prompt: prompt + AGAIN, fetchFn, log, plain }); if (w) v = { ...merge(v, w), looks: 2 }; }
+  if (v.is_receipt === false || v.amount == null || !v.receipt_no || doubt(v)) { const w = await ask({ key, model, b64, mime, prompt: prompt + AGAIN, fetchFn, log, plain, until }); if (w) v = { ...merge(v, w), looks: 2 }; }
   return v;
 }
 
@@ -104,13 +107,21 @@ export function judge(order, v, { fx = {}, last4 = "", tries = 0, rep = "", now 
 /* ——— что сказать ——— */
 const MARK = { ok: "✓", bad: "✗", none: "–" }, LEVEL = { red: "🔴", yellow: "🟡", green: "🟢" };
 /* Карточка администратору — одна для бота и мини-приложения. Подпись к фото — до 1024 знаков, поэтому длинные поля укорочены */
-export function cardOf(order, v, j, fx = {}) {
+export function cardOf(order, v, j, fx = {}, late = "") {
   const usd = order.currency === "USD", local = usd ? approxLocal(order.amount, String(order.country || ""), fx) : "", months = Number(order.months) || 1, credited = v.credited != null && v.credited !== v.amount ? " · зачислено " + receiptAmountText({ amount: v.credited, currency: v.credited_currency }) : "";
-  return [LEVEL[j.level] + " <b>" + esc(j.head) + "</b>" + (j.why ? "\n" + esc(j.why) : ""),
+  return [LEVEL[j.level] + " <b>" + esc(j.head) + "</b>" + (j.why ? "\n" + esc(j.why) : "") + (late ? "\n" + esc(late) : ""),
     "<b>Платёж на проверку</b>\n" + quote([(order.renew_agency_id ? "Продление" : "Новый кабинет") + ": <b>" + esc(cut(order.ag_name, 60)) + "</b> (" + esc(cut(order.ag_slug, 40)) + ")", "Тариф: " + esc(cut(order.tariff_name, 40)) + (months > 1 ? ", " + months + " мес" : ""), "Клиент: " + esc([cut(order.owner_name, 60), cut(order.owner_phone, 24)].filter(Boolean).join(", ") || "—")]),
     "<b>Сумма</b>\n" + quote(["Ждём: <b>" + esc(fmtMoney(order.amount, usd ? "USD" : "UZS")) + "</b>" + (local ? " " + esc(local) : "") + (usd ? " · " + esc(COUNTRIES[countryOf(String(order.country || "XX"))].name) : ""), "В чеке: <b>" + esc(v.amount == null ? "не видно" : receiptAmountText(v)) + "</b>" + esc(credited)]),
     v._error || v.is_receipt === false ? "" : "<b>Проверка чека</b>\n" + quote(j.facts.map((f) => MARK[f.s] + " " + esc(cut(f.t, 90))))].filter(Boolean).join("\n\n");
 }
+/* Счёт истёк или закрыт новым заказом, а чек пришёл: деньги могли уйти. "" — счёт живой */
+export async function lateNote(db, order, now = Date.now()) {
+  const end = Date.parse(order.expires_at); if (!(order.status === "expired" || (order.status === "pending" && end < now))) return "";
+  const { data } = await db.from("orders").select("ag_slug").eq("currency", order.currency || "UZS").eq("amount", order.amount).in("status", ["pending", "receipt"]).neq("id", order.id).limit(1);
+  return "⏱ " + (end < now ? "Счёт истёк " + when(end, zoneOf(order)) + ", чек пришёл позже." : "Клиент уже открыл новый счёт, а чек прислал по прежнему.") + (data && data.length ? " Такую же сумму ждём от " + cut(data[0].ag_slug, 40) + ": сверьте, чьи деньги." : "");
+}
+/* Клиенту отказали или попросили другой снимок, а он за полчаса ничего не прислал: вдруг деньги ушли */
+export const waitCard = (order, v, j, fx = {}) => cardOf(order, v, { ...j, level: "yellow", head: j.to === "used" ? "Чек уже был в другом заказе" : "Чек не принят, нового клиент не прислал", why: "Клиенту ответили полчаса назад. Проверьте, не пришли ли деньги." }, fx);
 export const buttonsOf = (id) => [[{ text: "Подтвердить", callback_data: "ok:" + id }, { text: "Отклонить", callback_data: "no:" + id }]];
 export const sureButtons = (id) => [[{ text: "Деньги пришли, подтвердить", callback_data: "okk:" + id }], [{ text: "Назад", callback_data: "nob:" + id }]];
 /* Почему переспрашиваем. row — последний чек заказа; пусто — подтверждать можно сразу */
