@@ -172,7 +172,7 @@ const setup = () => {
 
   console.log('\n[H] поиск и отбор');
   await page.evaluate(setup); const F = await page.evaluate(async () => {
-    const nm = () => [...document.querySelectorAll('#tools-body .tool-card')].map(e => e.dataset.nm).join('|'), opt = id => [...document.querySelectorAll('#seldd-tl-' + id + ' .dd-opt[data-f]')].map(e => e.querySelector('.dd-opt-l').textContent + ' ' + (e.querySelector('.tl-n') || { textContent: '' }).textContent).join('|'), o = {};
+    const nm = () => [...document.querySelectorAll('#tools-body .tool-card')].map(e => e.dataset.nm).join('|'), opt = id => [...document.querySelectorAll('#seldd-tlq-' + id + ' .dd-opt[data-f]')].map(e => e.querySelector('.dd-opt-l').textContent + ' ' + (e.querySelector('.tl-n') || { textContent: '' }).textContent).join('|'), o = {};
     o.cat0 = opt('cat'); o.ty0 = opt('ty'); toolSetQ('аналитика miro'); o.words = nm(); toolSetQ('vercel'); o.url = nm(); toolSetQ('ljcrf'); o.swap = [nm(), document.querySelector('.tl-sw').innerText]; toolSetQ('анализ'); o.mark = document.querySelector('.tc-name mark').textContent;
     toolSetQ('нет такого'); o.none = document.getElementById('tools-body').innerText; tlReset(); o.back = document.querySelectorAll('.tool-card').length;
     tlSet('ty', 'Miro'); o.ty = nm(); o.catF = opt('cat'); tlSet('cat', 'Аналитика'); o.both = nm(); o.x = !!document.querySelector('.tl-x'); tlReset(); tlSet('sort', 'abc'); o.abc = nm(); o.flat = [document.querySelectorAll('.tools-cat').length, document.querySelector('.tc-badge').textContent];
