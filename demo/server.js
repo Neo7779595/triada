@@ -51,6 +51,7 @@
     if (t === 'projects') rows.forEach((r, i) => { const o = was && was[i]; if (o && o.status !== 'done' && r.status === 'done') { const c = T('project_contracts').find(x => x.project_id === r.id) || {}; sumUp(r.id, Math.max(0, ...T('project_cycles').filter(x => x.project_id === r.id).map(x => x.cycle_no)) + 1, 'close', c.start_date, c.end_date, null, now()); } });
     if (t === 'project_cycles') rows.forEach((r, i) => { if (was && !was[i]) sumUp(r.project_id, r.cycle_no, 'cycle', r.period_start, r.period_end, r.snapshot, r.archived_at || now()); });
     if (t === 'project_tasks') rows.forEach((r, i) => { const o = was && was[i];
+      if (r.project_id) { r.visibility = null; r.direction_id = null; r.recur = null; }                  // как project_tasks_agency_guard: замок, направление и повтор — только у дел агентства
       /* колонка доски и статус ходят вместе, как в базе */
       const cs = T('planner_board_columns'), c = cs.find(x => x.id === r.board_column_id), moved = !o || o.board_column_id !== r.board_column_id;
       if (c && moved && o && o.status === r.status) r.status = c.status; else if (!c || c.status !== r.status) { const f = cs.slice().sort((x, y) => x.idx - y.idx).find(x => x.status === r.status); if (f) r.board_column_id = f.id; }

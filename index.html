@@ -10684,6 +10684,15 @@ html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,htm
 #ov-pd2 .op-tw-title{background:none;border:0;outline:0;color:var(--txt-1);font:700 var(--fs-7)/1.2 var(--font);padding:0;width:100%}
 #ov-pd2 .op-tw-f{display:flex;flex-direction:column;gap:8px;min-width:0}
 #ov-pd2 .op-tw-g{display:flex;flex-direction:column;gap:14px}
+#ov-pd2 .op-tw-g.one{margin-bottom:14px}
+#ov-pd2 .modal.op-ownq{max-width:420px}
+#ov-pd2 .op-ownq .modal-h p{overflow-wrap:anywhere}
+#ov-pd2 .op-ownq .modal-b{display:flex;flex-direction:column;gap:8px;padding-bottom:22px}
+.op-ownb{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--txt) 5%,transparent);color:var(--txt);font-family:inherit;font-size:15px;font-weight:600;line-height:1.3;text-align:left;cursor:pointer;transition:background .16s,border-color .16s}
+.op-ownb:hover,.op-ownb:focus-visible{background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:var(--accent);outline:none}
+.op-ownl{position:relative;width:34px;height:34px;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--txt) 10%,transparent)}
+.op-ownl img,.op-ownl svg{display:block;width:34px;height:34px;object-fit:cover}
+.op-ownb small{display:block;font-weight:500;font-size:14px;color:var(--txt-2)}
 #ov-pd2 .op-tw-lb{font:500 var(--fs-1)/1.3 var(--font);color:var(--txt-2)}
 #ov-pd2 .op-tw-fld{position:relative;display:flex;align-items:center;gap:10px;min-height:var(--op-tw-fld);padding:0 14px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2);color:var(--txt-1);font:var(--fs-3) var(--font);min-width:0}
 #ov-pd2 .op-tw textarea{min-height:var(--op-tw-ta);resize:vertical;padding:12px 14px;border-radius:var(--r-md);background:var(--bg-2);border:1px solid var(--line-2);color:var(--txt-1);font:var(--fs-3)/1.5 var(--font)}
@@ -64719,7 +64728,7 @@ const OP_IO={
     if(await window.tTaskMove(t.id,status,{_t:t})!==true) throw new Error('op_shown'); },   /* путь проекта сам сказал, почему нет */
   async dayAdd(taskId,day,pos){ const me=opMe(); const r=await window.SB.from('planner_day_items').upsert({user_id:me.id,task_id:taskId,day,pos}).select().single(); if(r.error) throw r.error; return r.data; },
   async dayDel(taskId){ const me=opMe(); const r=await window.SB.from('planner_day_items').delete().eq('user_id',me.id).eq('task_id',taskId); if(r.error) throw r.error; },
-  projects(){ return (typeof agActiveProjects==='function'?agActiveProjects():[]).map(p=>({id:p.id,name:p.name,lead_id:p.lead_id,leads:p.leads})); },
+  projects(){ return (typeof agActiveProjects==='function'?agActiveProjects():[]).map(p=>({id:p.id,name:p.name,lead_id:p.lead_id,leads:p.leads,own:!!p.own})); },
   async dirs(){ const r=await window.SB.from('planner_directions').select('id,name,icon,color,idx,archived_at').order('idx'); if(r.error) throw r.error; return r.data||[]; },
   async dirAdd(p){ const me=opMe(); const r=await window.SB.from('planner_directions').insert(Object.assign({agency_id:me.agency_id},p)).select().single(); if(r.error) throw r.error; return r.data; },
   async dirUpd(id,p){ const r=await window.SB.from('planner_directions').update(p).eq('id',id).select().single(); if(r.error) throw r.error; return r.data; },
@@ -64834,7 +64843,7 @@ function opDueKey(t){ if(!t.due_date||t.status==='done') return ''; const d=Stri
 function opOverAt(t,day){ return String(t.due_date).slice(0,10)===opToday()?'сегодня в '+String(t.due_time||'').slice(0,5):day; }
 function opBase(t){ /* все фильтры, кроме строки индикатора */
   if(opArchived(t)) return false;
-  if(OP.scope==='proj'&&!t.project_id) return false; if(OP.scope==='ag'&&t.project_id) return false;
+  if(OP.scope==='proj'&&opIsAg(t)) return false; if(OP.scope==='ag'&&!opIsAg(t)) return false;
   if(OP.fProj&&String(t.project_id||'')!==OP.fProj) return false;
   if(OP.fWho&&opWho(t).indexOf(OP.fWho)<0) return false;
   if(OP.fDir&&String(t.direction_id||'')!==OP.fDir) return false;
@@ -64843,15 +64852,15 @@ function opBase(t){ /* все фильтры, кроме строки индик
   if(OP.q){ const q=OP.q.toLowerCase(); const hay=(String(t.title||'')+' '+String((t.projects&&t.projects.name)||'')).toLowerCase(); if(hay.indexOf(q)<0) return false; }
   return true; }
 function opKeep(t){ if(!opBase(t)) return false; const f=OP.flt; if(!f) return true;
-  if(f==='over'||f==='today') return opDueKey(t)===f; if(f==='proj') return !!t.project_id; if(f==='ag') return !t.project_id; return t.status===f; }
+  if(f==='over'||f==='today') return opDueKey(t)===f; if(f==='proj') return !opIsAg(t); if(f==='ag') return opIsAg(t); return t.status===f; }
 /* счётчик — по всем включённым фильтрам, кроме самой строки индикатора; «Все / Проекты / Агентство» — по фильтрам без этого переключателя */
 /* сделанные — только за 7 дней («Готово за неделю»), даже если колонка «Готово» показывает больше */
 function opWeek(t){ if(t.status!=='done') return true; const c=t.completed_at; if(!c) return false;
   return (typeof c==='string'?Date.parse(c):+new Date(c))>=opClock().sinceMs; }
 function opCounts(){ const sel=OP.tasks.filter(t=>opBase(t)&&opWeek(t)), c={all:0,wait:0,active:0,review:0,done:0,over:0,today:0,proj:0,ag:0,sAll:0,sProj:0,sAg:0};
   /* владелец: счётчик и вкладки — только незакрытые; сделанные — отдельной строкой «Готово за неделю» */
-  sel.forEach(t=>{ c[t.status]=(c[t.status]||0)+1; if(t.status==='done') return; c.all++; const k=opDueKey(t); if(k==='over') c.over++; if(k==='today') c.today++; if(t.project_id) c.proj++; else c.ag++; });
-  const sc=OP.scope; OP.scope='all'; OP.tasks.forEach(t=>{ if(t.status==='done'||!opBase(t)) return; c.sAll++; if(t.project_id) c.sProj++; else c.sAg++; }); OP.scope=sc;
+  sel.forEach(t=>{ c[t.status]=(c[t.status]||0)+1; if(t.status==='done') return; c.all++; const k=opDueKey(t); if(k==='over') c.over++; if(k==='today') c.today++; if(!opIsAg(t)) c.proj++; else c.ag++; });
+  const sc=OP.scope; OP.scope='all'; OP.tasks.forEach(t=>{ if(t.status==='done'||!opBase(t)) return; c.sAll++; if(!opIsAg(t)) c.sProj++; else c.sAg++; }); OP.scope=sc;
   return c; }
 function opInbox(){ return OP.cols.find(c=>c.status==='wait')||OP.cols[0]||null; }
 /* срок — сегодня (день по Ташкенту, как в базе): задачу из Inbox база сама ставит в «Сегодня» (20261230130000) — показываем сразу там же */
@@ -66043,7 +66052,21 @@ function opName(id){ const p=opPerson(id); return String((p&&p.full_name)||'Со
    право «Проекты → Редактирование»; видимость и архив — как в кабинете (agActiveProjects) */
 function opProjects(){ const all=opMgr()||(typeof agCanEdit==='function'&&agCanEdit('projects'));
   return (OP_IO.projects()||[]).filter(p=>all||opPrLead({project_id:p.id}))
-    .map(p=>({id:String(p.id),name:String(p.name||'Проект')})).sort((a,b)=>a.name.localeCompare(b.name,'ru')); }
+    .map(p=>({id:String(p.id),name:String(p.name||'Проект'),own:!!p.own})).sort((a,b)=>a.name.localeCompare(b.name,'ru')); }
+/* ═══ Задачи агентства → «Операционка» нашего проекта ═══ (слово владельца 02.01.2027)
+   Есть свой проект, где человеку можно ставить задачи, — дело агентства встаёт в него, как задача любого проекта. Своих несколько — спрашиваем,
+   в какой. «Без проекта» остаётся для личного (видят только участники), повтора и направления: у задач проекта их нет.
+   Своих проектов нет или прав на них нет — всё по-прежнему. */
+function opOwns(){ return opProjects().filter(p=>p.own); }
+/* задача агентства: без проекта или в нашем проекте — вкладка «Агентство» и статистика считают их вместе */
+function opIsAg(t){ return !t.project_id||agIsOwnProject(t.project_id); }
+/* «в какой наш проект?» → id проекта, '' — без проекта, null — передумали */
+function opOwnAsk(title,O){ return new Promise(done=>{ let v=null; window._opOwn=x=>{ v=x; pd2Close(); };
+  pd2Open('<div class="modal op-ownq" role="dialog" aria-modal="true" aria-label="В какой наш проект"><div class="modal-h"><h3>В какой наш проект?</h3><p data-own>'+escH(title)+'</p></div><div class="modal-b">'
+    +O.map(p=>{ const x=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(q=>String(q.id)===p.id)||{}; return '<button type="button" class="op-ownb" data-v="'+_attr(p.id)+'" onclick="_opOwn(this.dataset.v)"><span class="op-ownl">'+logoFill(x.logoUrl,x.logo||p.name.charAt(0))+'</span><span data-own>'+escH(p.name)+'</span></button>'; }).join('')
+    +'<button type="button" class="op-ownb no" data-v="" onclick="_opOwn(\'\')"><span>Без проекта<small>видят только участники</small></span></button></div></div>');
+  const ov=document.getElementById('ov-pd2'), f=ov.querySelector('.op-ownb'); if(f) f.focus({preventScroll:true});
+  const mo=new MutationObserver(()=>{ if(ov.classList.contains('on')&&ov.querySelector('.op-ownq')) return; mo.disconnect(); done(v); }); mo.observe(ov,{attributes:true,attributeFilter:['class'],childList:true,subtree:true}); }); }
 function opDirs(){ return OP.dirs.filter(d=>!d.archived_at).map(d=>({id:String(d.id),name:String(d.name)})); }
 function opDateLbl(d,tm,wd){ if(!d) return ''; const x=new Date(String(d).slice(0,10)+'T12:00:00');
   return x.getDate()+' '+PD_MON[x.getMonth()]+(wd?', '+OP_WD[x.getDay()]:'')+(tm?', '+String(tm).slice(0,5):''); }
@@ -66124,7 +66147,7 @@ function opQPanel(){ const inp=document.getElementById('op-q'), box=document.get
   const me=String(opMe().id||''), who=r.who.length&&!opDayView()?r.who:[me];
   box.innerHTML='<div class="op-qp-r">'+ch('Название:',r.title||'—')+(r.due_date?ch('Срок:',opDateLbl(r.due_date,r.due_time)):'')
     +ch(who.length>1?'Ответственные:':'Ответственный:',who.map(opName).join(', '))
-    +(r.proj?ch('Проект:',r.proj.name):ch('Дело агентства'+(r.dir?' ·':''),r.dir?r.dir.name:''))
+    +(r.proj?ch('Проект:',r.proj.name):!r.recur&&!r.dir&&opOwns().length?ch('Наш проект:',opOwns().length>1?'спросим, в какой':opOwns()[0].name):ch('Дело агентства'+(r.dir?' ·':''),r.dir?r.dir.name:''))
     +(r.priority&&OP_PRI[r.priority]?ch('Приоритет:',OP_PRI[r.priority][0]):'')+(r.recur?ch('Повтор:',plRecurLabel(r.recur)):'')
     +(col?'<span class="op-qp-c">Колонка: <b>'+escH(col.name)+'</b> · '+OP_ST[col.status]+'</span>':'')+(opDayView()?ch('Мой день:','сегодня'):'')
     +r.miss.map(m=>'<div class="op-qp-note">'+escH(m.many.length>1?'Уточните '+m.raw+': '+m.many.slice(0,3).join(', '):'Не нашлось '+m.raw+' — останется в названии')+'</div>').join('')
@@ -66144,7 +66167,8 @@ function opQKey(e,inp){
 async function opQuick(el,o){ const v=String((el&&el.value)||'').trim(); if(!v||OP.busy.q) return;
   const r=opParse(v); if(!r.title){ if(typeof toast==='function') toast('Напишите, что сделать: от строки осталось только служебное'); return; }
   OP.busy.q=true;
-  try{ const col=opInbox();
+  try{ const O=r.proj||r.recur||r.dir?[]:opOwns(), own=!O.length?'':O.length===1?O[0].id:await opOwnAsk(r.title,O); if(own===null) return;   /* передумали — строка остаётся набранной */
+    if(own) r.proj={id:own}; const col=opInbox();
     const day=!(o&&o.day===false)&&opDayView();                                   /* «Добавить в план…» — своя задача сразу в план на сегодня */
     await opCreate({kind:r.proj?'pr':'ag',title:r.title,who:day?[String(opMe().id||'')]:r.who,due_date:r.due_date,due_time:r.due_time,priority:r.priority,proj:r.proj&&r.proj.id,dir:r.dir&&r.dir.id,
       recur:r.proj?null:(r.recur?plRecurNorm(Object.assign({tz:'Asia/Tashkent'},r.recur)):null),vis:'participants',col:col&&col.id,tg:!day,inDay:day});
@@ -66214,13 +66238,14 @@ function opTwOpen(id,colId,o){ o=o||{};
       stage:String(t.stage_id||''),rv:String(t.review_by||'')}
     :o.copy?o.copy.snap:{title:'',desc:'',subs:[],atts:[],dir:'',vis:'participants',who:o.who&&o.who.length&&opAsg()?o.who.map(String).filter(x=>opStaff().some(p=>String(p.id)===x)):[me],due:'',time:'',pri:'',diff:'',col:String(col&&col.status!=='review'?col.id:(opInbox()||{}).id||''),inDay:false,rk:'',re:opRecurRe(null),rcur:null,stage:'',rv:''};
   if(!t&&!snap.who.length) snap.who=[me];
-  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:pr?'pr':'ag',orig:t?snap:null,copy:o.copy?{notes:o.copy.notes}:null,proj:pr?String(t?t.project_id:o.copy.proj):'',stages:[],note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0});
+  OP.tw=Object.assign(cp(snap),{id:t?t.id:null,kind:pr?'pr':'ag',orig:t?snap:null,copy:o.copy?{notes:o.copy.notes}:null,proj:pr?String(t?t.project_id:o.copy.proj):'',stages:[],note:'',tg:true,pick:false,link:null,del:false,busy:false,up:0,ag:!pr||agIsOwnProject(t?t.project_id:o.copy.proj),mv:''});
+  if(!t&&!o.copy){ const O=opOwns(); if(O.length){ OP.tw.kind='pr'; OP.tw.proj=O.length===1?O[0].id:''; } }   /* новая задача агентства — сразу в наш проект */
   if(o.give&&t){ OP.tw.give=true; OP.tw.who=OP.tw.who.filter(x=>x!==me); OP.tw.pick='who'; if(opDdRvMe(t)) OP.tw.rv=me; }
   if(o.host&&!t){ OP.tw.mount={done:o.done}; if(/^\d{4}-\d{2}-\d{2}$/.test(String(o.due||''))) OP.tw.due=String(o.due);
     o.host.id='op-tw'; o.host.className='pl-set op-cw op-tw op-tw-in'; o.host.setAttribute('role','region'); o.host.setAttribute('aria-label','Новая задача'); o.host.innerHTML=opTwHTML(); }
   else pd2Open('<div class="modal pl-set op-cw op-tw" id="op-tw" role="dialog" aria-modal="true" aria-label="'+(OP.tw.give?'Передать задачу':t?'Задача':o.copy?'Копия задачи':'Новая задача')+'">'+opTwHTML()+'</div>');
   opTwDescInit();
-  if(pr) opTwStages(OP.tw,OP.tw.proj);
+  if(OP.tw.kind==='pr'&&OP.tw.proj) opTwStages(OP.tw,OP.tw.proj);
   const m=document.getElementById('op-tw'), ti=document.getElementById('op-tw-title');   /* курсор — в название; его нельзя править — на первое, что можно */
   const f=ti&&!ti.disabled?ti:m&&m.querySelector('.op-tw-b button:not([disabled]),.op-tw-b select:not([disabled]),.op-tw-foot button'); if(f) f.focus();
   if(OP.tw.give){ const w=OP.tw, go=()=>{ const l=OP.tw===w&&document.querySelector('#op-tw .op-tw-pick'), b=l&&l.querySelector('.op-tw-pkq,.op-qp-o'); if(b) b.focus({preventScroll:true}); };
@@ -66314,15 +66339,19 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
       :(ro?'':'<button type="button" class="op-btn op-tw-attb" onclick="OP.tw.link=\'\';opTwPaint();const l=document.getElementById(\'op-tw-link\');if(l)l.focus()">+ Ссылка или файл</button>'))+'</div>'
 +'</div></div>';
   /* справа */
-  const seg=(k,l)=>'<button type="button" class="op-btn'+(w.kind===k?' on':'')+'" aria-pressed="'+(w.kind===k)+'" '+(t?'disabled ':'')+'onclick="opTwKind(\''+k+'\')">'+l+'</button>';
-  const projs=opProjects(), pj=projs.find(p=>p.id===String(w.proj));
+  const seg=(k,l)=>'<button type="button" class="op-btn'+((w.ag?'ag':'pr')===k?' on':'')+'" aria-pressed="'+((w.ag?'ag':'pr')===k)+'" '+(t?'disabled ':'')+'onclick="opTwKind(\''+k+'\')">'+l+'</button>';
+  const owns=!ex?opOwns():[], projs=w.ag?owns:opProjects().filter(p=>!p.own), pj=projs.find(p=>p.id===String(w.proj));
+  /* куда встанет задача агентства: наш проект или без проекта. Готовое дело переносит тот, кому можно менять «Кто видит» */
+  const mvOk=!t||(!ro&&can.vis&&t.status!=='review'&&(opMgr()||(typeof agCanEdit==='function'&&agCanEdit('projects')))), ownV=t?w.mv||'__no':pr?w.proj:'__no';
+  const ownSel=!ex&&w.ag&&owns.length&&mvOk?opTwSelHTML('op-tw-own','Наш проект',ownV,(ownV?[]:[['','Выберите проект…']]).concat(owns.map(p=>[p.id,p.name]),[['__no','Без проекта']]),'opTwOwn(this.value)',ro):'';
   const kindBox=pr
-    ?'<div class="op-tw-g">'+(ex||projs.length?opTwSelHTML('op-tw-proj','Проект',w.proj,ex?[[w.proj,String(t.projects&&t.projects.name||'Проект')]]:projs.map(p=>[p.id,p.name]),'opTwProj(this.value)',ex)
+    ?'<div class="op-tw-g">'+(ownSel?ownSel:ex||projs.length?opTwSelHTML('op-tw-proj','Проект',w.proj,ex?[[w.proj,String(t.projects&&t.projects.name||'Проект')]]:projs.map(p=>[p.id,p.name]),'opTwProj(this.value)',ex)
         :'<div class="op-tw-note">Нет проектов, где вам можно ставить задачи</div>')
       +(ex||projs.length?opTwSelHTML('op-tw-stage','Этап · необязательно',w.stage,[['','Без этапа']].concat(w.stages.filter(s=>s.status!=='done'||String(s.id)===String(w.stage)).map(s=>[String(s.id),String(s.name||'Этап')]),
         w.stage&&!w.stages.some(s=>String(s.id)===String(w.stage))?[[w.stage,'Этап…']]:[]),'OP.tw.stage=this.value',lim||!w.proj):'')
       +'</div>'
-    :'<div class="op-tw-g">'+(w.dirNew&&!ro?opTwDirNewHTML(w)
+    :ownSel&&w.mv?'<div class="op-tw-g one">'+ownSel+'</div><div class="op-tw-note">Задачу увидят все, кому открыт этот проект'+(w.rk||w.dir?'. '+[w.dir?'направление':'',w.rk?'повтор':''].filter(Boolean).join(' и ').replace(/^./,c=>c.toUpperCase())+' у задач проекта не бывает':'')+'</div>'
+    :(ownSel?'<div class="op-tw-g one">'+ownSel+'</div>':'')+'<div class="op-tw-g">'+(w.dirNew&&!ro?opTwDirNewHTML(w)
         :opTwSelHTML('op-tw-dir','Направление',w.dir,[['','Без направления']].concat(opDirs().map(d=>[d.id,d.name])).concat(opTwDirCan()&&!ro?[['__new','+ Новое направление…']]:[]),'opTwDir(this.value)',ro))
       +'<div class="op-tw-f"><span class="op-tw-lb">Кто видит</span><div class="op-seg op-tw-seg" role="group" aria-label="Кто видит">'
       +[['participants','Только участники'],['team','Вся команда']].map(v=>'<button type="button" class="op-btn'+(w.vis===v[0]?' on':'')+'" aria-pressed="'+(w.vis===v[0])+'" '+(ro||!can.vis?'disabled ':'')+'title="'+v[1]+'" onclick="OP.tw.vis=\''+v[0]+'\';opTwPaint()">'+v[1]+'</button>').join('')
@@ -66365,9 +66394,9 @@ function opTwHTML(){ const w=OP.tw, t=opTwTask(), can=opTwCan(), me=String(opMe(
     +'<div class="op-tw-row">'+opTwSelHTML('op-tw-pri','Приоритет',w.pri,[['','Без приоритета']].concat(Object.keys(OP_PRI).map(k=>[k,OP_PRI[k][0]])),'OP.tw.pri=this.value',lim)
     +opTwSelHTML('op-tw-col','Колонка доски',w.col,cols.map(x=>[String(x.id),x.name]),'opTwCol(this.value)',ro||(can.inRv&&!can.decide))+'</div>'
     +rvBox
-    +'<div class="op-tw-row">'+(pr?'':opTwSelHTML('op-tw-rec','Повтор',w.rk,OP_RECUR,'opTwRec(this.value)',ro))
+    +'<div class="op-tw-row">'+(pr||w.mv?'':opTwSelHTML('op-tw-rec','Повтор',w.rk,OP_RECUR,'opTwRec(this.value)',ro))
     +opTwSelHTML('op-tw-diff','Сложность',w.diff,[['','Не указана']].concat(QT_DIFF.map(d=>[d[0],d[1]])),'OP.tw.diff=this.value',lim)+'</div>'
-    +(!pr&&w.rk?opTwRecMoreHTML(w,ro)+'<span class="op-tw-note op-tw-cn'+(w.due?'':' warn')+'">'+(w.due?escH(plRecurTitle(opRecurRule(w.rk,w.due,w.re,w.rcur))):'Для повтора нужен срок')+'</span>':'')
+    +(!pr&&!w.mv&&w.rk?opTwRecMoreHTML(w,ro)+'<span class="op-tw-note op-tw-cn'+(w.due?'':' warn')+'">'+(w.due?escH(plRecurTitle(opRecurRule(w.rk,w.due,w.re,w.rcur))):'Для повтора нужен срок')+'</span>':'')
     +'<div class="op-tw-row"><div class="op-tw-f"><span class="op-tw-lb">Мой день</span><button type="button" id="op-tw-day" class="op-btn op-tw-dayb'+(w.inDay&&mineNow?' on':'')+'" aria-pressed="'+(w.inDay&&mineNow)+'" '+(mineNow?'':'disabled title="В план дня — только свои задачи" ')
     +'onclick="opTwDay()">'+OP_IC_SUN+(w.inDay&&mineNow?'В плане дня':'В план дня')+'</button></div></div></aside>';
   const foot=(w.dupAsk&&t?dupAskHTML(k=>"opTwDup('"+k+"')"):'')+'<div class="op-tw-foot'+(t?' was':'')+'">'+(t?'':'<button type="button" id="op-tw-tg" class="op-au-sw op-tw-tg" role="switch" aria-checked="'+!!w.tg+'" onclick="OP.tw.tg=!OP.tw.tg;opTwPaint()"><i aria-hidden="true"></i>Сообщить в Telegram</button>')
@@ -66400,10 +66429,15 @@ function opTwPeople(w,only,rv){ const me=String(opMe().id||''), P=w.kind==='pr'?
   const rank=p=>{ const id=String(p.id); if(rv) return L.indexOf(id)>=0?0:p.role==='agency_owner'||p.is_director||p.is_pm?1:2; return id===me?0:L.indexOf(id)>=0||T.indexOf(id)>=0?1:2; };
   return opStaff().filter(p=>!only||only.indexOf(String(p.id))>=0).sort((a,b)=>rank(a)-rank(b)||String(a.full_name||'').localeCompare(String(b.full_name||''),'ru')).map(p=>String(p.id)); }
 function opTwPickFind(i){ const q=i.value.trim().toLowerCase(); i.parentElement.querySelectorAll('.op-qp-o').forEach(b=>{ b.hidden=!!q&&b.querySelector('.op-qp-n').textContent.toLowerCase().indexOf(q)<0; }); }
-function opTwKind(k){ const w=OP.tw; if(!w||w.id) return; w.kind=k==='pr'?'pr':'ag';
-  if(w.kind==='pr'&&!w.proj){ const p=opProjects()[0]; if(p) opTwProj(p.id); }
+function opTwKind(k){ const w=OP.tw; if(!w||w.id) return; w.ag=k!=='pr'; const O=w.ag?opOwns():[]; w.kind=w.ag&&!O.length?'ag':'pr';
+  if(w.ag&&O.length){ if(!O.some(p=>p.id===String(w.proj))) opTwProj(O.length===1?O[0].id:''); }
+  else if(w.kind==='pr'&&(!w.proj||agIsOwnProject(w.proj))){ const p=opProjects().find(p=>!p.own); opTwProj(p?p.id:''); }
   if(w.kind==='ag'&&!opAsg()) w.who=[String(opMe().id||'')];
   opTwPaint(); }
+/* выбрали наш проект или «Без проекта»; у готового дела — перенос, сработает по «Сохранить» */
+function opTwOwn(v){ const w=OP.tw; if(!w) return; if(w.id){ w.mv=v==='__no'?'':String(v||''); return opTwPaint(); }
+  if(v==='__no'){ w.kind='ag'; w.proj=''; w.stage=''; w.stages=[]; if(!opAsg()) w.who=[String(opMe().id||'')]; return opTwPaint(); }
+  w.kind='pr'; return opTwProj(v); }
 async function opTwProj(pid){ const w=OP.tw; if(!w) return; w.proj=String(pid||''); w.stage=''; w.stages=[]; opTwPaint();
   if(w.proj) await opTwStages(w,w.proj); }
 async function opTwStages(w,pid){ try{ const st=await OP_IO.stages(pid); if(OP.tw===w&&w.proj===String(pid)){ w.stages=st||[]; w.stLd=true; opDupStage(w); opTwPaint(); } }catch(_){} }
@@ -66487,9 +66521,9 @@ async function opTwFile(i){ const w=OP.tw, a=w&&w.atts[i]; if(!a||!a.path) retur
 function opTwAttDel(i){ const w=OP.tw; if(!w) return; w.atts.splice(i,1); opTwPaint(); }
 async function opTwSave(){ const w=OP.tw; if(!w||w.busy) return;
   const title=String(w.title||'').trim(); if(!title){ if(typeof toast==='function') toast('Напишите название задачи'); const f=document.getElementById('op-tw-title'); if(f) f.focus(); return; }
-  if(w.kind==='pr'&&!w.proj){ if(typeof toast==='function') toast('Выберите проект'); return; }
+  if(w.kind==='pr'&&!w.proj){ if(typeof toast==='function') toast(w.ag?'Выберите, в какой наш проект поставить задачу':'Выберите проект'); const f=document.getElementById(w.ag?'op-tw-own':'op-tw-proj'); if(f) f.focus(); return; }
   if(w.give&&!w.who.length){ toast('Выберите, кому передать задачу'); w.pick='who'; opTwPaint(); return; }
-  if(w.kind!=='pr'&&w.rk&&!w.due){ if(typeof toast==='function') toast('Для повтора нужен срок — от него считается следующий раз'); return; }
+  if(w.kind!=='pr'&&!w.mv&&w.rk&&!w.due){ if(typeof toast==='function') toast('Для повтора нужен срок — от него считается следующий раз'); return; }
   if(w.up){ if(typeof toast==='function') toast('Секунду — файл ещё загружается'); return; }
   if(!tdeFlush()) return;
   if(w.link!=null&&!opTwAttAdd()) return;                                          /* адрес набран, но не добавлен — берём его; текст вместо адреса — говорим под полем */
@@ -66523,6 +66557,7 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   const rec=opRecurRule(w.rk,w.due,w.re,o.rcur); if(JSON.stringify(rec)!==JSON.stringify(o.rcur?plRecurNorm(o.rcur):null)) p.recur=rec;
   /* колонку (и с ней статус) меняем, только если человек сам её выбрал; время работы — по свежей строке */
   const c=opCol(w.col), moved=!!c&&String(w.col)!==String(o.col)&&String(c.id)!==String(t.board_column_id||''), sameSt=moved&&c.status===t.status;
+  if(w.mv){ delete p.recur; delete p.direction_id; delete p.visibility; }                      /* у задачи проекта их нет — база снимет сама */
   const own=new Set(Object.keys(p)); if(!sbMy) own.delete('subtasks');                                             /* поля, которые человек сам поменял в окне, — правила их не трогают */
   if(moved){ const miss=opGateMiss(t,c,{due_date:w.due||null,subtasks:sbMy?subsOf(w.subs):t.subtasks,direction_id:w.dir||null},false,opCol(t.board_column_id),own);   /* условия входа — по тому, что в окне */
     if(miss.length){ opGateSay(t,c,miss); throw new Error('op_shown'); } }
@@ -66537,6 +66572,8 @@ async function opTwUpdate(w,title){ const t=opTwTask(), o=w.orig; if(!t||!o) thr
   opMvNote(t,wasCol); if(moved) await opAuRun(t,wasCol,t.board_column_id,own);
   await opTwDaySave(w,t);
   /* проверяющему — «Просят проверить» с кнопками решения; карточку tg-staff собирает из базы по номеру задачи (reviewCardData) */
+  /* перенос — последним и отдельной записью: остальная правка уже сохранена, и отказ её не отменит */
+  if(w.mv){ const pid=w.mv, nm=(opOwns().find(x=>x.id===pid)||{}).name||'проект'; await OP_IO.updAgency(t.id,{project_id:pid}); await opLoadTasks(); Promise.resolve(OP_IO.projReload(pid)).catch(()=>{}); if('assignees' in p) opNotifyAdded(t,o.who); toast('Задача теперь в проекте «'+nm+'»'); return; }
   const quiet=moved&&c.status==='review'?await opRvNotify(t,w.rv):'';
   /* одна подсказка: окно подсказки одно, вторая перекрыла бы первую */
   if(typeof toast==='function') toast(moved&&c.status==='review'?'Отправлено на проверку'+(w.rv?' · '+opName(w.rv):'')+quiet:'Сохранено');
@@ -66993,14 +67030,14 @@ function opDurSum(a,b){ return (Math.round((Number(a)||0)/60)+Math.round((Number
 function opStPct(a,b){ return b?Math.round(a/b*100):null; }
 /* всё, что показывает вкладка, — одной чистой функцией (проба считает то же самое на бумаге) */
 function opStats(data,o){ const w=opStWin(o.per), tsW=t=>t?new Date(t).getTime():NaN, inW=(t,a,b)=>{ const x=tsW(t); return x>=(a?a.getTime():-Infinity)&&x<(b?b.getTime():Infinity); };
-  const kindOk=t=>!o.kind||(o.kind==='proj'?!!t.project_id:!t.project_id), whoOk=t=>!o.who||opWho(t).indexOf(o.who)>=0;
+  const kindOk=t=>!o.kind||(o.kind==='proj'?!opIsAg(t):opIsAg(t)), whoOk=t=>!o.who||opWho(t).indexOf(o.who)>=0;
   const tasks=(data.tasks||[]).filter(t=>kindOk(t)&&whoOk(t));
   const done=tasks.filter(t=>t.status==='done'&&inW(t.completed_at,w.since,null)),   /* текущее окно — без верхней границы: часы браузера могут отставать */ donePrev=w.prev?tasks.filter(t=>t.status==='done'&&inW(t.completed_at,w.prev,w.since)):[];
   const ot=list=>{ const d=list.filter(t=>t.due_date); return {n:d.length,ok:d.filter(t=>opStOnTime(t)).length}; };
   const otNow=ot(done), otPrev=ot(donePrev), pct=opStPct(otNow.ok,otNow.n), pctPrev=opStPct(otPrev.ok,otPrev.n);
   /* открытые — без архивных и закрытых проектов (их не видно ни на доске, ни в «Моём дне»); просрочено — со временем срока */
   const open=tasks.filter(t=>t.status!=='done'&&!opArchived(t)), over=open.filter(t=>{ const d=plDeadline(t); return d&&d<w.now; });
-  const logs=(data.logs||[]).filter(l=>(!l.kind||l.kind==='work')&&inW(l.started_at,w.since,null)&&(!o.who||String(l.member_id||'')===o.who)&&(!o.kind||(o.kind==='proj'?!!l.project_id:!l.project_id)));
+  const logs=(data.logs||[]).filter(l=>(!l.kind||l.kind==='work')&&inW(l.started_at,w.since,null)&&(!o.who||String(l.member_id||'')===o.who)&&(!o.kind||(o.kind==='proj'?!opIsAg(l):opIsAg(l))));
   const secP=logs.filter(l=>l.project_id).reduce((a,l)=>a+logSec(l),0), secA=logs.filter(l=>!l.project_id).reduce((a,l)=>a+logSec(l),0);
   const created=tasks.filter(t=>inW(t.created_at,w.since,null)), med=plMedian(done.map(t=>tsW(t.completed_at)-tsW(t.created_at)).filter(x=>x>=0));
   /* серия: дни подряд, хоть одна сделана; сегодня ещё ничего — считаем со вчера */
@@ -93731,7 +93768,7 @@ async function mbCreate(){ mbSheetClose(true); if(!plAllowed()) return; const c=
       if(!q.value){ if(MB.q===sent) MB.q=''; MBC.ld=0; if(here()) mbSheetClose(); mbCalPaint(); } else if(here()) paint(); return; }   /* база отказала — текст остаётся */
     if(k==='again'){ el.querySelector('#mb-qp').innerHTML=''; load(); return; }
     const txt=q.value; mbSheetClose(true); if(k==='full'){ const r=OP.loaded&&txt.trim()?opParse(txt):null; await opQuickOpen(); const w=OP.tw; if(r&&w&&!w.id){   /* набранное переходит в окно */
-      Object.assign(w,{title:r.title,due:r.due_date||'',time:r.due_time||'',pri:r.priority||''}); if(r.who.length) w.who=r.who; if(r.proj){ w.kind='pr'; w.proj=r.proj.id; opTwStages(w,w.proj); } else if(r.dir) w.dir=r.dir.id; opTwPaint(); MB.q=''; } return; } if(k==='meet') return schNewBookingAt(mbMod()==='calendar'&&MBC.ts?MBC.ts:_schToday().getTime()); if(k==='proj') return openNewProject();
+      Object.assign(w,{title:r.title,due:r.due_date||'',time:r.due_time||'',pri:r.priority||''}); if(r.who.length) w.who=r.who; if(r.proj){ w.kind='pr'; w.ag=agIsOwnProject(r.proj.id); w.proj=r.proj.id; opTwStages(w,w.proj); } else if(r.dir){ w.kind='ag'; w.proj=''; w.dir=r.dir.id; } opTwPaint(); MB.q=''; } return; } if(k==='meet') return schNewBookingAt(mbMod()==='calendar'&&MBC.ts?MBC.ts:_schToday().getTime()); if(k==='proj') return openNewProject();
     agNav('finance'); for(let i=0;i<60&&!_FX().ready&&mbMod()==='finance';i++) await new Promise(r=>setTimeout(r,150));
     if(mbMod()!=='finance') return; if(_FX().ready) finOpOpen(k); else toast('Финансы ещё загружаются — попробуйте ещё раз'); });
   requestAnimationFrame(()=>el.classList.add('on')); document.body.classList.add('m-lock'); q.focus({preventScroll:true}); }

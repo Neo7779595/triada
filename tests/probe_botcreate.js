@@ -25,6 +25,11 @@ const people = [{ id: O, full_name: 'Нур-Ислам' }, { id: M, full_name: '
   x = d('создай задачу по проекту Ромашка снять ролик'); ok('проекта нет — спрашиваем', x.title === 'Снять ролик' && Array.isArray(x.projAsk) && /Ромашка/.test(x.warn[0]), x);
   { const two = { ...C, people: [...people, { id: ID(5), full_name: 'Мираншах Второй' }] }, y = S.draftOf('создай задачу Мираншаху снять ролик', two); ok('двое Мираншахов — не гадаем', y.whoAsk.length === 2 && !y.who.length && /несколько/.test(K.blocks(y, two)[0]) && S.draftOf('создай задачу Мираншаху Второму снять ролик', two).who.join() === ID(5), y); }
 
+  { const own = (q, ...n) => { const Cn = { ...C, projects: projects.map(p => ({ ...p, own: n.includes(p.id) })) }, y = K.toOwn(S.draftOf(q, Cn, S.wantsCreate(q)), Cn); return [y.proj || '', (y.projAsk || []).length, K.blocks(y, Cn)[0] || '', K.rows(y, Cn)[0]]; }, q = 'создай задачу обновить портфолио';
+    const one = own(q, P2), two = own(q, P1, P2); ok('наш проект один — задача агентства сразу в нём', one[0] === P2 && !one[2] && /DTR SYSTEM/.test(one[3]), one); ok('своих несколько — бот спрашивает, в какой', two[0] === '' && two[1] === 2 && /Выберите проект/.test(two[2]), two);
+    ok('назвали проект или направление — как сказали; своих нет — дело агентства', own(q + ' по проекту Дуб и линия', P2)[0] === P1 && own(q + ' направление тендер', P2)[0] === '' && own(q)[0] === '' && /дело агентства/.test(own(q)[3]), [own(q + ' по проекту Дуб и линия', P2), own(q + ' направление тендер', P2)]);
+    ok('записи в расписание проект не подставляем', K.toOwn(S.draftOf('запиши встречу завтра в 11', C, S.wantsCreate('запиши встречу завтра в 11')), { ...C, projects: [{ id: P2, name: 'DTR SYSTEM', own: true }] }).proj !== P2); }
+
   console.log('[B] фраза → расписание');
   eq('запиши съёмку рилсов завтра с 15 до 17 участники Мираншах и Партнёр, локация офис на Чиланзаре', { kind: 'booking', bk: 'shoot', title: 'Съёмка рилсов', who: [M, E], date: '2026-12-30', time: '15:00', len: 120, loc: 'офис на Чиланзаре' });
   eq('добавь в расписание встречу с Стажёром в пятницу в 11:00 на полтора часа по проекту DTR SYSTEM', { bk: 'meeting', title: 'Встреча', who: [I], plusMe: true, proj: P2, date: '2027-01-01', time: '11:00', len: 90 });

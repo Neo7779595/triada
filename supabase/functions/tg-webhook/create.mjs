@@ -99,15 +99,18 @@ export const addScreen = () => ({ text: card(B("Создать"), "Скажит�
 const LIVE = 2 * 3600e3;                                                               // правки словами — два часа; кнопки живут, пока черновик открыт
 async function draw(D, row, C, below) { await D.show(row, cardOf(short(row), row.data, C, row.data.kind === "booking" ? await D.clash(row.data, C) : []), below); return true; }
 export const short = (row) => String(row.id).replace(/-/g, "").slice(0, 8);
+/* задача агентства встаёт в наш проект, как и в кабинете (решение владельца 02.01.2027): свой один — сразу в него, несколько — спросим, в какой.
+   Назвали проект или направление — как сказали; «Дело агентства» остаётся кнопкой «Где» */
+export function toOwn(d, C) { if (d.kind !== "task" || d.proj || d.projAsk || d.dir) return d; const O = C.projects.filter((p) => p.own).map((p) => String(p.id)); if (O.length === 1) d.proj = O[0]; else if (O.length) d.projAsk = O; return d; }
 /* сообщение человека. true — это было про создание, дальше не передаём */
 export async function heard(D, text, o = {}) {
   const w = wantsCreate(text), files = o.files || [], row0 = await D.open();
-  if (w) { const C = await D.ctx(), d = draftOf(text, C, w); d.links = joinLinks(d.links, o.links); d.files = files; if (o.voice) d.heard = text; const row = await D.fresh(d.kind, d, o.src); if (row.again) return true; return draw(D, row, C, true); }
+  if (w) { const C = await D.ctx(), d = toOwn(draftOf(text, C, w), C); d.links = joinLinks(d.links, o.links); d.files = files; if (o.voice) d.heard = text; const row = await D.fresh(d.kind, d, o.src); if (row.again) return true; return draw(D, row, C, true); }
   if (!row0 || Date.now() - Date.parse(row0.updated_at) > LIVE) return false;
   if (saysNo(text) && !files.length) { await D.cancel(row0); await D.show(row0, { text: "Черновик удалён.", kb: { inline_keyboard: [] } }); return true; }
   if (saysYes(text) && !files.length) return create(D, row0, await D.ctx());
   const C = await D.ctx(), done = await change(D, row0, C, (d) => { if (files.length) return { ...(text && editOf(d, text, C) || d), files: [...d.files, ...files].slice(0, 20) };
-    if (!d.title && !/\?\s*$/.test(text)) { const n = draftOf(text, C, { kind: d.kind, at: 0 }); n.links = joinLinks(joinLinks(d.links, n.links), o.links); n.files = d.files; if (o.voice) n.heard = text; return n; }
+    if (!d.title && !/\?\s*$/.test(text)) { const n = toOwn(draftOf(text, C, { kind: d.kind, at: 0 }), C); n.links = joinLinks(joinLinks(d.links, n.links), o.links); n.files = d.files; if (o.voice) n.heard = text; return n; }
     const e = editOf(d, text, C); if (e && o.links) e.links = joinLinks(e.links, o.links); return e; });
   if (done || Date.now() - Date.parse(row0.updated_at) > 15 * 60e3 || !likeEdit(text)) return done;
   await D.toast("Не понял, что поправить" + (o.voice ? " (услышал: «" + String(text).slice(0, 120) + "»)" : "") + ". Скажите, например: " + (row0.data.kind === "task" ? "«срок 15 января», «исполнитель …», «проверяет …»" : "«время с 18 до 22», «участники …», «на 15 января»") + ". Или нажмите кнопку под черновиком."); return true;
@@ -121,7 +124,7 @@ async function create(D, row, C) {
   await D.show(ready, doneOf(ready.data, C, r.id, r.again ? [] : await D.told(ready.data, C, r.id))); return true;
 }
 export async function pressedDr(D, q) {
-  if (q.fresh) { const C = await D.ctx(), d = draftOf("", C, { kind: q.fresh, at: 0 }); if (q.fresh === "booking") d.title = ""; return draw(D, await D.fresh(q.fresh, d, q.src), C, true); }
+  if (q.fresh) { const C = await D.ctx(), d = toOwn(draftOf("", C, { kind: q.fresh, at: 0 }), C); if (q.fresh === "booking") d.title = ""; return draw(D, await D.fresh(q.fresh, d, q.src), C, true); }
   const row = await D.byShort(q.id); if (!row || row.state !== "open") { await D.toast("Этот черновик уже закрыт"); return true; }
   if (q.op === "no") { await D.cancel(row); await D.show(row, { text: "Черновик удалён.", kb: { inline_keyboard: [] } }); return true; }
   const C = await D.ctx(); if (q.op === "ok") return create(D, row, C);

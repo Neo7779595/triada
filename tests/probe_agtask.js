@@ -1,0 +1,45 @@
+/* probe_agtask — задачи агентства встают в «Операционку» нашего проекта (решение владельца 02.01.2027).
+   Своего проекта нет — всё как раньше; один — задача сразу в нём; несколько — кабинет спрашивает, в какой. «Без проекта» остаётся личным
+   делом с замком, повтор и направление — тоже. Кому ставить задачи в проекте нельзя, тому новое не мешает. Стенд — демо-кабинет. */
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 700) : '')); } };
+const U = 'http://127.0.0.1:8897/index.html?demo', SHOT = process.env.SHOT || '';
+(async () => {
+  const b = await chromium.launch(), errs = [], c = await b.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' });
+  await c.route('**/*.supabase.co/**', r => r.abort()); const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await p.goto(U, { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5 && TEAM.length > 3, null, { timeout: 25000 });
+  await p.evaluate(() => agNav('planner')); await p.waitForFunction(() => OP.loaded && document.getElementById('op-q'), null, { timeout: 15000 }); await p.waitForTimeout(500);
+  const wait = ms => p.waitForTimeout(ms), shot = async n => { if (SHOT) { await wait(500); await p.screenshot({ path: SHOT + '/' + n + '.png' }); } };
+  const row = t => p.evaluate(t => { const r = DEMO_DB.project_tasks.find(x => x.title === t); return r ? { pid: r.project_id || null, vis: r.visibility || null, rec: !!r.recur } : null; }, t);
+  const own = n => p.evaluate(async n => { const A = agActiveProjects().filter(x => !x.own).slice(0, n); A.forEach(x => { DEMO_DB.projects.find(r => r.id === x.id).own = true; }); await tLoadAll(window.tMe().role); return agActiveProjects().filter(x => x.own).map(x => ({ id: x.id, name: x.name })).sort((a, b) => a.name.localeCompare(b.name, 'ru')); }, n);
+  const win = () => p.evaluate(() => { const m = document.getElementById('op-tw'), s = document.getElementById('op-tw-own'); return m && { kind: (m.querySelector('.op-tw-kind .on') || {}).textContent, own: s && { v: s.value, o: [...s.options].map(o => o.textContent) }, stage: !!document.getElementById('op-tw-stage'), rep: !!document.getElementById('op-tw-rec'), dir: !!document.getElementById('op-tw-dir'), vis: [...m.querySelectorAll('.op-tw-seg')].some(e => e.getAttribute('aria-label') === 'Кто видит') }; });
+  const open = async () => { await p.evaluate(() => opNewTask()); await p.waitForSelector('#op-tw-title'); await wait(250); }, save = async () => { await p.evaluate(() => opTwSave()); await p.waitForFunction(() => !document.getElementById('op-tw') || !OP.tw || !OP.tw.busy, null, { timeout: 8000 }); await wait(500); }, shut = async () => { await p.evaluate(() => { try { opTwClose(); } catch (e) {} try { cmClose(); } catch (e) {} pd2Close(); }); await wait(200); };
+  const quick = async t => { await p.fill('#op-q', t); await p.press('#op-q', 'Enter'); await wait(900); };
+
+  console.log('[1] своего проекта нет'); await p.evaluate(async () => { DEMO_DB.projects.forEach(r => { r.own = false; }); await tLoadAll(window.tMe().role); });
+  await open(); let w = await win(); ok('окно прежнее: дело агентства, «Кто видит», направление, повтор', w.kind === 'Дело агентства' && !w.own && w.vis && w.dir && w.rep, w); await shut();
+  await quick('Проба ноль'); let r = await row('Проба ноль'); ok('строка создаёт дело без проекта', r && !r.pid && r.vis === 'participants', r);
+
+  console.log('[2] один наш проект'); const O1 = await own(1); await open(); w = await win(); await shot('one');
+  ok('новая задача агентства сразу в нашем проекте, этап — из него', O1.length === 1 && w.kind === 'Дело агентства' && w.own && w.own.v === O1[0].id && w.own.o.join() === [O1[0].name, 'Без проекта'].join() && w.stage && !w.vis && !w.rep, [O1, w]);
+  await p.fill('#op-tw-title', 'Проба один'); await save(); r = await row('Проба один'); ok('встала в проект', r && r.pid === O1[0].id, r);
+  await quick('Проба строкой'); r = await row('Проба строкой'); ok('быстрая строка — туда же, без вопросов', r && r.pid === O1[0].id && !(await p.$('.op-ownq')), r);
+  ok('видна в «Операционке» проекта', await p.evaluate(async id => { openProject(PROJECTS.findIndex(x => x.id === id)); pdTab('kanban'); await new Promise(r => setTimeout(r, 900)); const t = document.getElementById('pd-body').innerText; closeProject(); return t.includes('Проба один') && t.includes('Проба строкой'); }, O1[0].id));
+  const S = await p.evaluate(() => { opScope('ag'); const a = OP.tasks.filter(opKeep).map(t => t.title); opScope('proj'); const b = OP.tasks.filter(opKeep).map(t => t.title); const c = opCounts(); opScope('all'); return { ag: a.includes('Проба один') && a.includes('Проба ноль'), pr: b.includes('Проба один'), n: c.sAg + c.sProj === c.sAll }; }); ok('вкладка «Агентство» показывает и их, «Проекты» — только клиентские', S.ag && !S.pr && S.n, S);
+  await quick('Проба повтор каждый день завтра'); ok('повтор остаётся делом без проекта', await p.evaluate(() => { const r = DEMO_DB.project_tasks.find(x => /^Проба повтор/.test(x.title)); return !!r && !r.project_id && !!r.recur; }));
+  await open(); await p.evaluate(() => opTwOwn('__no')); await wait(300); w = await win(); await shot('none'); ok('«Без проекта» — снова «Кто видит», направление и повтор', w.own && w.own.v === '__no' && w.vis && w.dir && w.rep && !w.stage, w); await p.fill('#op-tw-title', 'Проба личная'); await save(); r = await row('Проба личная'); ok('личное дело — с замком', r && !r.pid && r.vis === 'participants', r);
+  await open(); await p.evaluate(() => opTwKind('pr')); await wait(400); ok('«Задача проекта» предлагает клиентские', await p.evaluate(id => { const s = document.getElementById('op-tw-proj'); return !!s && s.value && s.value !== id && ![...s.options].some(o => o.value === id); }, O1[0].id)); await shut();
+
+  console.log('[3] перенос готового дела'); await p.evaluate(() => opTwOpen(OP.tasks.find(t => t.title === 'Проба ноль').id)); await p.waitForSelector('#op-tw-own'); await p.evaluate(id => opTwOwn(id), O1[0].id); await wait(300); await shot('move'); ok('окно говорит, кто увидит задачу', await p.evaluate(() => /увидят все, кому открыт этот проект/.test(document.getElementById('op-tw').innerText)));
+  await save(); r = await row('Проба ноль'); ok('дело перешло в проект, замка нет', r && r.pid === O1[0].id && !r.vis, r); ok('на доске — с именем проекта', await p.evaluate(n => { const t = OP.tasks.find(t => t.title === 'Проба ноль'); return !!t && !!t.projects && t.projects.name === n; }, O1[0].name));
+
+  console.log('[4] своих несколько'); const O2 = await own(1); await open(); w = await win(); ok('окно просит выбрать, само не решает', O2.length === 2 && w.own && w.own.v === '' && w.own.o[0] === 'Выберите проект…' && w.own.o.length === 4, w); await p.fill('#op-tw-title', 'Проба два'); await save(); ok('без выбора не создаёт', !(await row('Проба два')) && !!(await p.$('#op-tw')));
+  await p.evaluate(id => opTwOwn(id), O2[1].id); await wait(300); await save(); r = await row('Проба два'); ok('выбрали — встала туда', r && r.pid === O2[1].id, r);
+  await p.fill('#op-q', 'Проба вопрос'); await p.press('#op-q', 'Enter'); await p.waitForSelector('.op-ownq'); await shot('ask'); ok('строка спрашивает: оба проекта и «Без проекта»', await p.evaluate(n => { const t = [...document.querySelectorAll('.op-ownb')].map(x => x.innerText.replace(/\s+/g, ' ').trim()); return t.length === 3 && t[0].endsWith(n[0]) && t[1].endsWith(n[1]) && /^Без проекта/.test(t[2]); }, O2.map(x => x.name)));
+  await p.evaluate(() => pd2Close()); await wait(500); ok('передумали — ничего не создано, текст на месте', !(await row('Проба вопрос')) && (await p.inputValue('#op-q')) === 'Проба вопрос'); await p.press('#op-q', 'Enter'); await p.waitForSelector('.op-ownq'); await p.click('.op-ownb >> nth=0'); await wait(900); r = await row('Проба вопрос'); ok('выбрали — создана в нём', r && r.pid === O2[0].id, r);
+
+  console.log('[5] сотрудник без права ставить задачи в проекте'); const E = await p.evaluate(() => { const me = window.tMe(), m = TEAM.find(x => !x.is_director && !x.is_pm && !PROJECTS.some(q => q.lead_id === x._id || (q.leads || []).includes(x._id))); Object.assign(me, { role: 'member', is_director: false, is_pm: false, permissions: { planner: { view: true }, projects: { view: true } } }); if (m) me.id = m._id; return opOwns().length; }); await open(); w = await win(); ok('ему окно прежнее — дело себе', E === 0 && w.kind === 'Дело агентства' && !w.own && w.vis, [E, w]); await shut();
+  await p.setViewportSize({ width: 390, height: 844 }); await wait(300); ok('ошибок нет', !errs.length, errs);
+  await b.close(); console.log(pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('СТЕНД УПАЛ: ' + String(e.stack || e).slice(0, 900)); process.exit(1); });
