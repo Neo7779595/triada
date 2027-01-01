@@ -204,7 +204,7 @@ const LOOK = () => {
     window.__pdf = b64; return fn === 'doc-file' ? { status: 200, data: { ok: true, url: 'data:application/pdf;base64,' + b64, mime: 'application/pdf' } } : { status: 200, data: { ok: true, pdf: b64 } }; }; }, DOC);
   const paper = async () => { await page.waitForFunction(() => document.querySelector('#cdoc-view .clpg-p canvas'), null, { timeout: 15000 }).catch(() => { }); await wait(500);
     return page.evaluate(() => { const v = document.getElementById('cdoc-view'), c = v.querySelector('.clpg-p canvas'), m = v.closest('.modal').getBoundingClientRect();
-      const ink = c ? [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data].filter((x, i) => i % 4 === 0 && x < 90).length : 0;
+      const ink = c ? [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data].filter((x, i) => i % 4 === 0 && x < 200).length : 0;      // «текст есть», а не «текст чёрный»: в Ubuntu 26.04 тот же шрифт тоньше и серее, пустой лист даёт ноль
       return { листов: v.querySelectorAll('.clpg-p').length, холстов: v.querySelectorAll('canvas').length, ширина: c && Math.round(c.getBoundingClientRect().width), доля: c && +(c.getBoundingClientRect().height / c.getBoundingClientRect().width).toFixed(2), чернила: ink > 200, счёт: (document.querySelector('.clpg-n') || {}).textContent, верх: m.top >= 0, низ: m.bottom <= innerHeight, кнопка: /Открыть документ|Открыть сценарий/.test(v.innerText) }; }); };
   await page.tap('#content-cl .cdoc'); const K = await paper();
   ok('договор читается прямо в окне: 12 листов, текст нарисован', K.листов === 12 && K.чернила && !K.кнопка, K);
