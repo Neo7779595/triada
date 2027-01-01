@@ -27,7 +27,9 @@ const U = 'http://127.0.0.1:8897/index.html';
   /* карточка внизу меню: длинное имя едет до конца, короткое стоит на месте */
   const mq = await page.evaluate(async () => { const w = t => new Promise(r => setTimeout(r, t)), nm = document.getElementById('side-profile-nm'), me = DEMO_DB.profiles.find(x => x.id === DEMO_ME), out = () => { const e = nm.getBoundingClientRect(), i = nm.firstElementChild, d = parseFloat(nm.style.getPropertyValue('--mq-d')) || 0; return [nm.textContent, nm.classList.contains('mq'), i.offsetWidth + d <= nm.clientWidth, getComputedStyle(i).animationName]; };
     await w(300); const long = out(); _sideMq(nm, 'Нур-Ислам'); await w(100); const short = out(); _sideMq(nm, me.full_name); await w(100); return { long, short, back: out()[1] }; });
-  ok('длинное имя внизу меню едет строкой до последней буквы, короткое стоит', mq.long.join() === 'Мираншах Рахимджанов,true,true,mqRun' && mq.short.join() === 'Нур-Ислам,false,true,none' && mq.back, mq);
+  ok('длинное имя внизу меню едет строкой до последней буквы, короткое стоит', mq.long.join() === 'Мираншах Рахимжанов,true,true,mqRun' && mq.short.join() === 'Нур-Ислам,false,true,none' && mq.back, mq);
+  const st = await page.evaluate(async () => { myProfileOpen(); await new Promise(r => setTimeout(r, 500)); const e = document.querySelector('.pm3-me-nm'), i = e.firstElementChild, d = parseFloat(e.style.getPropertyValue('--mq-d')) || 0, o = [e.textContent, i.offsetWidth <= e.clientWidth || (e.classList.contains('mq') && i.offsetWidth + d <= e.clientWidth && getComputedStyle(i).animationName === 'mqRun')]; pd2Close(); return o; }); await page.waitForTimeout(500);
+  ok('в «Настройках» имя тоже видно целиком', st[0] === 'Мираншах Рахимжанов' && st[1], st);
   for (const m of ['planner', 'projects', 'deadlines', 'calendar', 'overview', 'cycles', 'finance', 'kpi', 'leaderboard', 'content', 'team', 'kb', 'tools', 'calc', 'integrations']) { await page.evaluate(x => agNav(x), m); await page.waitForTimeout(220); }
   ok('все разделы открываются без ошибок', errs.length === 0, errs.splice(0).slice(0, 5));
 

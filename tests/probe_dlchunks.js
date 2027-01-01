@@ -118,7 +118,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimati
   const B0 = (await S(page))[0].rows;
   ok('пока до кнопки далеко, хвост просроченных не грузится (60)', B0 === 60, B0);
   await page.evaluate(() => {
-    const sc = document.getElementById('content-ag'), btn = sc.querySelector('.dl-more');
+    const sc = document.getElementById('dl-scr'), btn = sc.querySelector('.dl-more');
     sc.scrollTop += btn.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight - 1000;   // кнопка в 1000 px под краем
   });
   await F(page); await F(page);
@@ -153,7 +153,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimati
   console.log('\n[D] перерисовка начинает заново, без хвоста от прежней');
   /* Наверх: перерисовка сохраняет прокрутку, и строки у того места, где стоит
      взгляд, дорисовываются сразу — это правильно, но здесь считаем «с начала». */
-  const top = () => page.evaluate(() => { document.getElementById('content-ag').scrollTop = 0; });
+  const top = () => page.evaluate(() => { document.getElementById('dl-scr').scrollTop = 0; });
   await top(); await page.evaluate(() => setDlFilter('done')); await F(page);
   const D1 = await S(page);
   ok('фильтр «Выполненные»: одна группа, 60 строк и «Показать ещё 240»', D1.length === 1 && D1[0].rows === 60 && JSON.stringify(D1[0].more) === '["Показать ещё 240"]', D1);
@@ -168,7 +168,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimati
   console.log('\n[F] перерисовка без смены фильтров (правка коллеги) — список и место не теряются');
   const F1 = await page.evaluate(async (frSrc) => {
     const fr = (0, eval)('(' + frSrc + ')');
-    const sc = document.getElementById('content-ag'), secs = () => document.querySelectorAll('#content-ag .dl-sec');
+    const sc = document.getElementById('dl-scr'), secs = () => document.querySelectorAll('#content-ag .dl-sec');
     secs()[4].querySelector('.dl-more').click();                       // выполненные: 60 → 180
     const row = secs()[4].querySelectorAll('.dlx')[100];
     sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top;   // 151-я строка — у верхнего края
@@ -178,7 +178,7 @@ const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimati
     renderDeadlines(); await fr();
     const row2 = secs()[4].querySelectorAll('.dlx')[100];
     const after = { rows: secs()[4].querySelectorAll('.dlx').length, more: [...secs()[4].querySelectorAll('.dl-more')].map(b => b.textContent),
-      id: row2 && id(row2), top: row2 && Math.round(row2.getBoundingClientRect().top - sc.getBoundingClientRect().top), overdue: secs()[0].querySelectorAll('.dlx').length };
+      id: row2 && id(row2), top: row2 && Math.round(row2.getBoundingClientRect().top - document.getElementById('dl-scr').getBoundingClientRect().top), overdue: secs()[0].querySelectorAll('.dlx').length };
     return { before, after };
   }, frames.toString());
   /* Просроченных 60: фильтр в [D] сменился, и с ним — начало с начала. */
