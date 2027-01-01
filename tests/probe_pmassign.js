@@ -6,7 +6,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 (async () => {
   const b = await chromium.launch(), errs = [];
   const open = async (w, lang) => { const c = await b.newContext({ viewport: { width: w, height: 860 } }); if (lang) await c.addInitScript(l => localStorage.setItem('triada-ag-lang', l), lang); const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-    await p.goto('http://127.0.0.1:8897/index.html?demo', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5 && TEAM.length > 3 && window._aggLoaded, null, { timeout: 30000 }); await p.waitForTimeout(400); return p; };
+    await p.goto('http://127.0.0.1:8897/index.html?demo=full', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5 && TEAM.length > 3 && window._aggLoaded, null, { timeout: 30000 }); await p.waitForTimeout(400); return p; };
   const free = p => p.evaluate(() => { const L = TEAM.map(m => [String(m._id), agActiveProjects().filter(q => _pmIn(q, String(m._id))).length]).sort((a, b) => a[1] - b[1]); pmCardOpen(L[0][0]); return L[0]; });
   const db = (p, id) => p.evaluate(async id => (await SB.from('project_members').select('project_id').eq('member_id', id)).data.map(r => r.project_id).sort(), id);
 

@@ -16,7 +16,7 @@ const HELP = () => {
 (async () => {
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport: { width: 1500, height: 850 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await p.goto('http://127.0.0.1:8897/index.html?demo&theme=glass', { waitUntil: 'domcontentloaded' });
+  await p.goto('http://127.0.0.1:8897/index.html?demo=full&theme=glass', { waitUntil: 'domcontentloaded' });
   await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5 && window._aggLoaded && window._kbRaw, null, { timeout: 40000 }); await p.waitForTimeout(700); await p.evaluate(HELP);
   await p.evaluate(() => agNav('kb')); await p.waitForFunction(() => KB_MEM._loaded && KB_LESS._loaded && KB_PORT._loaded);
 

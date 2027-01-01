@@ -2,7 +2,7 @@
    Права и доступ к карточкам проверяет tests/db/test_task_staff_messages.sql, Telegram — probe_dm. Здесь — то, что видит человек. */
 const { chromium } = require('playwright'); let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 700) : '')); } };
-const U = 'http://127.0.0.1:8897/index.html?demo', SHOT = process.env.SHOT;
+const U = 'http://127.0.0.1:8897/index.html?demo=full', SHOT = process.env.SHOT;
 (async () => {
   const b = await chromium.launch(), errs = [], open = async o => { const c = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent', ...(o || {}) }), p = await c.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
     await p.goto(U, { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5 && DM.on && DM.people.length && DM.list.length, null, { timeout: 25000 }); await p.addStyleTag({ content: '.kt-say,.kt-peek{display:none!important}' }); await p.evaluate(() => { window.KT && KT.stop && KT.stop(); }); await p.waitForTimeout(1600); return p; };

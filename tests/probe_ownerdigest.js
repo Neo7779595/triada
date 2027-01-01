@@ -55,9 +55,9 @@ const ID = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'), FN = p
 
   console.log('[D] кабинет');
   const b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage(), errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await p.goto('http://127.0.0.1:8897/index.html?demo&section=over', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => !/section/.test(location.search) && OP.loaded, null, { timeout: 15000 }); await p.waitForTimeout(500);
+  await p.goto('http://127.0.0.1:8897/index.html?demo=full&section=over', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => !/section/.test(location.search) && OP.loaded, null, { timeout: 15000 }); await p.waitForTimeout(500);
   ok('«Просроченные задачи» — доска с этим фильтром', await p.evaluate(() => _agCurModule() === 'planner' && OP.flt === 'over' && OP.view === 'board'));
-  await p.goto('http://127.0.0.1:8897/index.html?demo&section=pay', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => /Ближайшие 30 дней/.test((document.querySelector('#ov-fin') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+  await p.goto('http://127.0.0.1:8897/index.html?demo=full&section=pay', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => /Ближайшие 30 дней/.test((document.querySelector('#ov-fin') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
   ok('«Открыть платежи» — окно ближайших 30 дней', await p.evaluate(() => _agCurModule() === 'finance' && /Ближайшие 30 дней/.test(document.getElementById('ov-fin').innerText)));
   /* выключатели, часы и дни — probe_tgnotify */
   ok('ошибок страницы нет', !errs.length, errs);

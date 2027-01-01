@@ -6,7 +6,7 @@
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
-const U = 'http://127.0.0.1:8897/index.html?demo', SHOT = process.env.SHOT || '', PW = 'Кофе-2026';
+const U = 'http://127.0.0.1:8897/index.html?demo=full', SHOT = process.env.SHOT || '', PW = 'Кофе-2026';
 (async () => {
   const b = await chromium.launch(), errs = [], hits = [], c = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' });
   await c.route('**/*.supabase.co/**', r => r.abort()); await c.route('https://example.com/**', r => { hits.push({ u: r.request().url(), ref: r.request().headers().referer || '' }); r.fulfill({ contentType: 'text/html', body: '<title>x</title>' }); });

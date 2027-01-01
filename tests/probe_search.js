@@ -2,7 +2,7 @@
    Идёт на демо-кабинете: своя «база» в браузере, наружу ничего не уходит. */
 const { chromium } = require('playwright'); let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 700) : '')); } };
-const U = 'http://127.0.0.1:8897/index.html?demo&theme=dark';
+const U = 'http://127.0.0.1:8897/index.html?demo=full&theme=dark';
 (async () => {
   const b = await chromium.launch(), errs = [];
   const open = async (w, h) => { const p = await (await b.newContext({ viewport: { width: w, height: h }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent', hasTouch: w < 500, isMobile: w < 500 })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); await p.goto(U, { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5 && typeof OP !== 'undefined' && OP.loaded, null, { timeout: 40000 }); await p.waitForTimeout(400); return p; };

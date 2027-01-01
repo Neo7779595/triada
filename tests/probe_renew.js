@@ -9,7 +9,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 (async () => {
   const b = await chromium.launch(), page = await (await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' })).newPage(), errs = [];
   page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await page.goto('http://127.0.0.1:8897/index.html?demo', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:8897/index.html?demo=full', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5, null, { timeout: 25000 });
   const snap = () => page.evaluate(async () => {
     const pid = window.__pid, T = DEMO_DB.project_tasks.filter(t => t.project_id === pid), P = PROJECTS.find(p => p.id === pid), now = new Date(), m0 = new Date(now); m0.setDate(m0.getDate() - 60);

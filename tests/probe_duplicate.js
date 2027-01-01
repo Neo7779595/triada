@@ -127,7 +127,7 @@ const LOOK = sel => { const m = document.querySelector('#ov-pd2 .modal'), r = m.
 
   console.log('[6] окно задачи в проекте');
   await step('проект', async () => { const c = await b.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' }), q = await c.newPage(); q.setDefaultTimeout(5000); q.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-    await q.goto(URL + '?demo', { waitUntil: 'domcontentloaded' }); await q.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5 && TEAM.length > 1, null, { timeout: 25000 });
+    await q.goto(URL + '?demo=full', { waitUntil: 'domcontentloaded' }); await q.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5 && TEAM.length > 1, null, { timeout: 25000 });
     const id = await q.evaluate(async () => { const row = DEMO_DB.project_tasks.find(t => t.project_id && t.status !== 'done' && PROJECTS.some(p => p.id === t.project_id && p.status === 'active')), st = DEMO_DB.project_stages.filter(s => s.project_id === row.project_id); st[0].status = 'active'; const m = TEAM.slice(0, 2).map(x => x._id);
       Object.assign(row, { title: 'Макет афиши', status: 'active', stage_id: st[0].id, description: '<p>Два варианта</p>', assignee_id: m[0], assignees: m, review_by: m[1], review_kind: 'pm', due_date: '2099-03-01', due_time: '12:00', priority: 'urgent', difficulty: 'easy', time_spent: 777, timer_started: null,
         subtasks: [{ id: 'a', title: 'Эскиз', done: true }, { id: 'b', title: 'Печать', done: false }], attachments: [{ type: 'link', url: 'https://example.com/a', name: 'Референс' }] });

@@ -5,7 +5,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 (async () => {
   const b = await chromium.launch(), errs = [], p = await (await b.newContext()).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await p.route(/ytimg|youtube/, r => r.fulfill(/ytimg/.test(r.request().url()) ? { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"/>' } : { contentType: 'text/html', body: '<body>player</body>' }));
-  await p.setViewportSize({ width: 1455, height: 760 }); await p.goto('http://127.0.0.1:8897/?demo&theme=glass', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(2500);
+  await p.setViewportSize({ width: 1455, height: 760 }); await p.goto('http://127.0.0.1:8897/?demo=full&theme=glass', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(2500);
   await p.evaluate(() => { agNav('tools'); window.DEMO = false;
     /* сколько раз сменился размер за время t; what — что мерить */
     window.__jumps = async (what, t) => { let n = -1, last = ''; const t0 = performance.now(); while (performance.now() - t0 < t) { await new Promise(requestAnimationFrame); const e = document.querySelector(what); if (!e) continue; const k = e.offsetWidth + 'x' + e.offsetHeight; if (k !== last) { n++; last = k; } } return n; }; });

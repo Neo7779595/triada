@@ -53,7 +53,7 @@ const FN = path.join(__dirname, '..', 'supabase', 'functions'), mod = f => impor
 
   console.log('[D] кабинет');
   const b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 1360, height: 860 } })).newPage(), errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await p.goto('http://127.0.0.1:8897/index.html?demo', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5, null, { timeout: 15000 });
+  await p.goto('http://127.0.0.1:8897/index.html?demo=full', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5, null, { timeout: 15000 });
   const cab = await p.evaluate(() => PM_NT.map(({ d, ...i }) => i)); ok('список, часы, дни и виды в кабинете и у бота — одни и те же', JSON.stringify(cab.map(i => Object.entries(i).sort())) === JSON.stringify(N.ITEMS.map(i => Object.entries(i).sort())), cab);
   const steps = [['owner_morning', 'on', false], ['owner_morning', 'at', '8'], ['owner_morning', 'days', 'work'], ['owner_week', 'days', '2'], ['owner_alert', 'kind', 'debt'], ['owner_alert', 'kind', 'gap'], ['owner_alert', 'kind', 'debt'], ['owner_alert', 'max', '5'], ['quiet', 'on', true]];
   const A = await p.evaluate(L => { let s = { new_task: false, x: { y: 1 } }; return L.map(a => s = pmNtPatch(s, ...a)); }, steps); let z = { new_task: false, x: { y: 1 } }; const B = steps.map(([k, w, v]) => z = k === 'quiet' ? N.patch(z, 'quiet', '', { from: 22, to: 8 }) : N.patch(z, w, k, /^\d+$/.test(v) ? Number(v) : v));

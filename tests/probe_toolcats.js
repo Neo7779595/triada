@@ -7,7 +7,7 @@ const SHOT = process.env.SHOT || '', PIC = 'https://frotqycnpnrsgncdylbq.supabas
 (async () => {
   const b = await chromium.launch(), errs = [], c = await b.newContext({ viewport: { width: 1440, height: 860 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' }); await c.route('**/*.supabase.co/**', r => r.abort());
   const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); const W = t => p.waitForTimeout(t);
-  await p.goto('http://127.0.0.1:8897/index.html?demo&theme=glass', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5 && TOOLS_DATA.some(s => s.items.some(x => x._id)), null, { timeout: 25000 }); await W(600);
+  await p.goto('http://127.0.0.1:8897/index.html?demo=full&theme=glass', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5 && TOOLS_DATA.some(s => s.items.some(x => x._id)), null, { timeout: 25000 }); await W(600);
   await p.evaluate(() => { window.toast = t => { window.__t = String(t); }; agNav('tools'); }); await W(500);
   const shot = async n => { if (SHOT) { await W(500); await p.screenshot({ path: SHOT + '/' + n + '.png' }); } }, cat = n => p.locator('.tools-cat').filter({ has: p.locator('.t', { hasText: new RegExp('^' + n + '$') }) });
   const S = () => p.evaluate(() => [...document.querySelectorAll('.tools-cat')].map(e => e.querySelector('.t').textContent + ':' + e.querySelectorAll('.tool-card').length + ':' + (e.querySelector('.tl-cn') || { textContent: '' }).textContent.slice(0, 16) + (e.querySelector('.tl-cp') ? ':pic' : '') + (e.querySelector('.tl-ce') ? ':ed' : '')));

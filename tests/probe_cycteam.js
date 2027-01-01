@@ -18,7 +18,7 @@ const SETUP = () => {
 };
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent', reducedMotion: 'reduce' }), errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  await p.goto('http://127.0.0.1:8897/?demo', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5 && window._teamRaw && window._aggLoaded, null, { timeout: 60000 }); await p.waitForTimeout(800); await p.evaluate(SETUP);
+  await p.goto('http://127.0.0.1:8897/?demo=full', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof PROJECTS !== 'undefined' && PROJECTS.length > 5 && window._teamRaw && window._aggLoaded, null, { timeout: 60000 }); await p.waitForTimeout(800); await p.evaluate(SETUP);
 
   console.log('[1] продление договора, сбросившее два этапа');
   /* Бриф 2 дня, продление 30 дней назад, снова 2 дня; Съёмка до продления шла 28 дней и не закрыта, после — 3 дня. Последний период: 2 + 3 = 5 дней */
