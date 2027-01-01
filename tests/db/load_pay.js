@@ -7,7 +7,9 @@ const errs = []; const E0 = console.error; console.error = (...a) => errs.push(a
 /* Один человек: тариф → название → адрес → контакт → счёт → перевод → чек. Между шагами думает 1–4 секунды;
    ответа нет 25 секунд — повторяет, как живой человек, до трёх раз. */
 async function person(W, i, out, same) {
-  const c = 100000 + i, ask = async (act, re) => { await z(rnd(1200, 4000)); const from = W.sent.length; for (let k = 0; k < 3; k++) { act(); const m = await W.until(() => W.sent.slice(from).find(x => x.chat === c && re.test(x.text)), 25e3); if (m) return m; out.repeat++; } return null; };
+  const c = 100000 + i, ask = async (act, re) => { await z(rnd(1200, 4000)); const from = W.sent.length; for (let k = 0; k < 3; k++) { act(); const m = await W.until(() => W.sent.slice(from).find(x => x.chat === c && re.test(x.text)), 25e3); if (m) return m; out.repeat++; }
+    /* не дождался трижды: весь его разговор — в журнал, иначе по итоговым цифрам не понять, где сорвалось (02.01.2027: один раз примерно на 25 тысяч человек) */
+    console.log('    потерян: ' + JSON.stringify({ i, ждал: String(re), шаг: (await W.rows('select step from public.tg_sessions where chat_id = ' + c))[0], разговор: W.trace.filter(x => x[1] === c).map(x => ((x[0] - W.t0) / 1000).toFixed(1) + ' ' + x[2]), сбои: [...new Set(errs)].slice(-6) })); return null; };
   if (!await ask(() => W.btn(c, 'per:pay_core:1:UZ'), /название агентства/)) return out.lostBefore.push(i);
   if (!await ask(() => W.text(c, same ? 'DTR SYSTEM' : 'DTR SYSTEM ' + i), /Адрес кабинета/)) return out.lostBefore.push(i);
   if (!await ask(() => W.text(c, same ? 'dtr-system' : 'dtr-system-n' + i), /Последний шаг/)) return out.lostBefore.push(i);
@@ -19,7 +21,7 @@ async function person(W, i, out, same) {
 async function admin(W, chat, state) { const seen = new Set(); while (!state.stop) { for (const m of W.to(chat)) { const id = /okk?:([0-9a-f-]{36})/.exec(JSON.stringify(m.markup || ''))?.[1]; if (!id || seen.has(m.id)) continue; seen.add(m.id); W.btn(chat, 'okk:' + id); if (seen.size % 10 === 0) W.btn(chat, 'okk:' + id); await z(rnd(100, 400)); } await z(200); } }
 
 async function crowd(W, n, { chat = 900, limit, same = 10 }) {
-  const out = { paid: [], lostBefore: [], repeat: 0 }, st = {}, t0 = Date.now(); await W.settings({ pay_admin_chat: chat, pay_card: '8600 0000 0000 1234' });
+  const out = { paid: [], lostBefore: [], repeat: 0 }, st = {}, t0 = W.t0 = Date.now(); W.trace = []; await W.settings({ pay_admin_chat: chat, pay_card: '8600 0000 0000 1234' });
   const boss = admin(W, chat, st), cron = setInterval(() => W.cron().catch(e => errs.push(e.message)), process.env.PAY_CRON ? Number(process.env.PAY_CRON) : 60e3);
   await Promise.all(Array.from({ length: n }, (_, i) => person(W, i, out, i < same)));
   const fin = p => W.to(p.c, /Кабинет «.*» создан/).length; await W.until(() => out.paid.length + out.lostBefore.length === n && out.paid.every(fin), limit); const secs = Math.round((Date.now() - t0) / 1000); await z(5000); st.stop = true; await boss; clearInterval(cron);   // дальше уходят только ответы «подтверждено»

@@ -77,7 +77,8 @@ function telegram(W) {
     if (c.times.length >= max) { c.streak++; const s = group ? Math.ceil((c.times[0] + span - now) / 1000) : Math.min(8, 1 + c.streak); c.until = now + s * 1000; return s; }
     c.streak = 0; c.times.push(now); W.botTimes.push(now); return 0; };
   return async (u, o) => {
-    await z(rnd(20, 120)); if (Math.random() < (W.netFail || 0)) throw new TypeError('fetch failed');
+    await z(rnd(20, 120)); const p0 = typeof o?.body === 'string' ? JSON.parse(o.body) : {}, note = x => W.trace && W.trace.push([Date.now(), Number(p0.chat_id), x + ' ' + u.split('/').pop().slice(0, 20) + ' ' + String(p0.text || '').slice(0, 30)]);
+    if (Math.random() < (W.netFail || 0)) { note('сеть'); throw new TypeError('fetch failed'); } note('отправка');
     if (u.includes('/getFile')) return J({ ok: true, result: { file_path: decodeURIComponent(u.split('file_id=')[1]) } });
     if (u.includes('/file/bot')) return new Response(new Uint8Array([0xff, 0xd8, 0xff, ...Buffer.from(u.split('/').pop())]));
     const m = u.split('/').pop(), b = typeof o.body === 'string' ? JSON.parse(o.body) : Object.fromEntries(o.body || []); if (typeof b.reply_markup === 'string') b.reply_markup = JSON.parse(b.reply_markup);
@@ -125,7 +126,7 @@ async function makeWorld() {
 
   /* вебхук: как Telegram — не больше 40 соединений сразу, на отказ или тишину в минуту повторяет тот же update */
   let open = 0; const line = [];
-  const pass = async u => { for (let k = 0; k < 6; k++) { if (open >= 40) await new Promise(r => line.push(r)); open++; W.hooks++; let good = false;
+  const pass = async u => { const M0 = u.message || u.callback_query.message; if (W.trace) W.trace.push([Date.now(), M0.chat.id, 'человек ' + JSON.stringify(u.message ? u.message.text || 'контакт или чек' : u.callback_query.data)]); for (let k = 0; k < 6; k++) { if (open >= 40) await new Promise(r => line.push(r)); open++; W.hooks++; let good = false;
     try { const r = await Promise.race([W.H['tg-pay'](new Request('https://x/tg-pay', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 'hook' }, body: JSON.stringify(u) })), z(60e3).then(() => null)]); good = !!r && r.status < 300; } catch (_) { /* повторит */ } finally { open--; (line.shift() || (() => 0))(); }
     if (good) return true; W.redelivered++; await z(1000 * (k + 1)); } return false; };
   W.update = b => { const u = { update_id: ++W.upd, ...b }; return pass(u); }; W.again = u => pass(u);
