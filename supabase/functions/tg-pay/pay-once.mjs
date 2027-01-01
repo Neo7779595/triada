@@ -16,10 +16,13 @@ export const STATE_RU = {
 /** Состояния, после которых кнопки под заявкой больше не нужны. */
 export const isFinal = (s) => s === "ok" || s === "done" || s === "used" || s === "already";
 
+/* Связь оборвалась (кода ошибки нет) — спрашиваем ещё раз: эти функции базы переживают повтор. Отказ самой базы — сразу наружу. */
 async function call(db, fn, args) {
-  const { data, error } = await db.rpc(fn, args);
-  if (error) throw new Error(error.message || String(error));
-  return data;
+  for (let i = 1; ; i++) {
+    const { data, error } = await db.rpc(fn, args); if (!error) return data;
+    if (error.code || i >= 3) throw new Error(error.message || String(error));
+    await new Promise((r) => setTimeout(r, 150 * i * i));
+  }
 }
 const msg = (e) => String((e && e.message) || e).slice(0, 300);
 
@@ -54,7 +57,8 @@ export async function createOnce(db, orderId, by, step) {
   }
 }
 async function findMarked(db, mark) {
-  const { data } = await db.from("agencies").select("id").eq("vertical", mark).limit(1).maybeSingle();
+  const { data, error } = await db.from("agencies").select("id").eq("vertical", mark).limit(1).maybeSingle();
+  if (error) throw new Error(error.message);                                     // не знаем, создан ли кабинет, — второй не создаём
   return data?.id ?? null;
 }
 
@@ -85,6 +89,20 @@ export async function takeBankEvent(db, order) {
     if (got?.length) return true;
   }
   return false;
+}
+
+/** Адрес кабинета могли занять, пока человек платил (двое назвались одинаково). Деньги уже пришли — берём соседний свободный,
+    а не отказываем. Новый адрес сначала записываем в заказ: по нему база ищет недоделанный кабинет. make(адрес) → id. */
+export async function freeSlug(db, order, make) {
+  const base = String(order.ag_slug); let last = null;
+  for (let i = 1; i <= 6; i++) {
+    const slug = i === 1 ? base : base + "-" + (i < 5 ? i : crypto.randomUUID().slice(0, 4));
+    const { data: busy } = await db.from("agencies").select("id").eq("slug", slug).limit(1).maybeSingle();
+    if (busy) { last = last || new Error("логин с таким адресом уже занят — проверьте раздел «Агентства»"); continue; }
+    if (slug !== order.ag_slug) { const { error } = await db.from("orders").update({ ag_slug: slug }).eq("id", order.id); if (error) throw new Error(error.message); order.ag_slug = slug; }
+    try { return await make(slug); } catch (e) { last = e; if (!/уже занят|duplicate key|already exists/i.test(msg(e))) throw e; }
+  }
+  throw last;
 }
 
 /** Ответ provision-agency → id агентства. */
