@@ -28471,7 +28471,7 @@ function pjqOpen(pid,view,seg){
   const p=_pjqProj();
   /* этапы и задачи подтягиваются только при открытии проекта — здесь их может
      ещё не быть; показываем скелет и дорисовываемся по ответу */
-  if(p && (p._stages===undefined||p._tasks===undefined) && typeof window.tLoadProjectWork==='function'){
+  if(p && (p._stages==null||p._tasks==null) && typeof window.tLoadProjectWork==='function'){
     _pjq.loading=true; _pjqRender();
     window.tLoadProjectWork(p.id).then(()=>{ if(_pjq&&String(_pjq.pid)===String(p.id)){ _pjq.loading=false; _pjqRender(); } })
       .catch(()=>{ if(_pjq){ _pjq.loading=false; _pjqRender(); } });
@@ -29536,7 +29536,7 @@ async function ownNextGo(){ const N=OWN_N, b=document.getElementById('own-ok'), 
     if(v==='+') q=await SB.from('project_stages').insert({ project_id:N.p.id, name:nm, status:'active', due_date:due, idx:S.reduce((m,s)=>Math.max(m,+s.idx||0),-1)+1 }).select('id').single(); else { const up={ status:'active' }; if(due) up.due_date=due; q=await SB.from('project_stages').update(up).eq('id',v).select('id').single(); } if(q.error) throw q.error;
     if(N.c){ const z=await SB.from('project_stages').update({ status:'done' }).eq('id',N.c.id).select('id').single(); if(z.error) throw z.error; }
     pd2Close(); toast(v==='+'?'Этап «'+nm+'» начат':'Этап начат'); }catch(e){ console.error('own next',e); b.disabled=false; toast('Не сохранилось. Проверьте интернет и попробуйте ещё раз'); }
-  N.p._stages=null; await window.tLoadProjectAggregates(); }
+  N.p._stages=undefined; await window.tLoadProjectAggregates(); }   /* не null: «ещё не загружено» в кабинете — это undefined, на null окно проекта падало и не открывалось (02.01.2027) */
 Object.assign(window,{ ownNext, ownNextGo });
 const _projCard=(p)=>{
   if(p.own) return _ownCard(p);
@@ -31511,11 +31511,11 @@ async function tgoOpenAg(go){ const id=go.task||go.op, idx=go.p?PROJECTS.findInd
       else { if(go.section==='over'||go.section==='review'){ Object.assign(OP,OP_FILTERS); OP.view='board'; OP.flt=go.section; if(typeof MB!=='undefined') MB.col='*'; } opPaint(); } }
     return; }
   if(id&&go.t==='mat'&&idx>=0){                                                    /* «Проверить работу», «Открыть правки клиента»: файлы, слова клиента и решение — одно окно */
-    const p=PROJECTS[idx]; openProject(idx); pdTab('kanban'); if(p._tasks===undefined&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
+    const p=PROJECTS[idx]; openProject(idx); pdTab('kanban'); if(p._tasks==null&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
     if((p._tasks||[]).some(t=>String(t.id)===String(id))) pkMatOpen(id); else dlGoto(go.p,'task',id);
     return; }
   if(id&&go.v==='in'&&idx>=0&&agCanView('projects')){                               /* обновили страницу, когда в проекте было открыто окно задачи: возвращаем и проект, и окно */
-    const p=PROJECTS[idx]; shut(); openProject(idx); pdTab('kanban'); if(p._tasks===undefined&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id); if(old()) return; if((p._tasks||[]).some(t=>String(t.id)===String(id))) pdTaskEdit(id); else dlGoto(go.p,'task',id);
+    const p=PROJECTS[idx]; shut(); openProject(idx); pdTab('kanban'); if(p._tasks==null&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id); if(old()) return; if((p._tasks||[]).some(t=>String(t.id)===String(id))) pdTaskEdit(id); else dlGoto(go.p,'task',id);
     return; }
   if(id){                                                                          /* сама карточка на доске Планёрки: по центру и подсвечена, окно правки — только по нажатию. Нет её там — на доске проекта */
     if(agCanView('planner')){ clear(); if(_agCurModule()!=='planner') agNav('planner'); if(!OP.loaded) await opLoad(); if(old()) return; opPaint(); if(await opShowCard(id)||old()) return; }
@@ -31558,8 +31558,8 @@ function openProject(i){
   }).catch(function(){});
   mnProbe(); pduiEnsureTab(p);
   document.getElementById('pd-tabbar').innerHTML=pdTabbar(p);
-  document.getElementById('ov-proj').classList.add('on');
-  renderPd();
+  document.getElementById('ov-proj').classList.add('on'); p._needAt=Date.now();
+  try{ renderPd(); }catch(e){ console.error('project',e); }      /* ошибка в одной вкладке не должна оставить без данных весь проект */
   requestAnimationFrame(()=>{const _mb=document.getElementById('pd-minibar'); if(_mb)_mb.style.width=p.pct+'%';});
   if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).then(()=>{ if(document.getElementById('ov-proj').classList.contains('on')&&PROJECTS[pdIdx]&&PROJECTS[pdIdx].id===p.id) renderPd(); });
   if(window.tLoadProjectToday) window.tLoadProjectToday(p.id).then(function(sec){ if(sec!=null) p._todaySec=sec;          /* не загрузилось — прежнее число, а не ноль */
@@ -33121,7 +33121,7 @@ async function pdNewTask(st){
   pdNewSt=st||'wait';
   const p=PROJECTS[pdIdx];
   if(p&&p.status==='done'){ toast('Проект завершён — задачи создавать нельзя'); return; }
-  if(p._stages===undefined && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);        // этапов ещё нет — дождаться первой загрузки
+  if(p._stages==null && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);        // этапов ещё нет — дождаться первой загрузки
   else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});                     // иначе модалка открывается мгновенно, данные освежаются в фоне
   const stages=(p._stages||[]).filter(s=>s.status!=='done');
   const _stLbl=s=>s.name+(s.status==='active'?' · в работе':s.status==='done'?' · завершён':' · ожидает');
@@ -33173,7 +33173,7 @@ function _pdTaskDelConfirm(id){ if(typeof pd2Close==='function') pd2Close(); if(
 async function pdTaskEdit(id){
   const p=PROJECTS[pdIdx];
   if(p&&p.status==='done'){ toast('Проект завершён — редактирование запрещено'); return; }
-  if(p._tasks===undefined && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);          // задач ещё нет — дождаться первой загрузки
+  if(p._tasks==null && window.tLoadProjectWork) await window.tLoadProjectWork(p.id);          // задач ещё нет — дождаться первой загрузки
   else if(window.tLoadProjectWork) window.tLoadProjectWork(p.id).catch(()=>{});                     // иначе открываем мгновенно, освежаем в фоне
   const t=(p._tasks||[]).find(x=>x.id===id); if(!t){toast('Задача не найдена');return;}
   window._pdSub=(Array.isArray(t.subtasks)?t.subtasks:[]).filter(sbReal).map(s=>({id:(s&&s.id)||_subUid(),title:(s&&s.title)||'',done:!!(s&&s.done)}));
@@ -33718,7 +33718,7 @@ function _pdDeadlinesHTML(p){
   const stages=(p._stages||[]).filter(s=>s.due_date).map(s=>({kind:'stage',title:s.name||'Этап',due:s.due_date,dueTime:_dTime(s.due_time),status:s.status,asg:s.assignee_id||null,assignees:asgOf(s),parent:'',done_at:s.completed_at||null,spent:_stSec[s.id]||0,pid:p.id,_id:s.id}));
   const all=tasks.concat(stages).map(enrich);
   /* пока tLoadProjectWork не вернулся, _stages/_tasks ещё undefined — «дедлайнов нет» было бы ложью */
-  if(!all.length && (p._stages===undefined || p._tasks===undefined)) return '<div class="pk-empty" style="padding:48px 0">Загрузка дедлайнов…</div>';
+  if(!all.length && (p._stages==null || p._tasks==null)) return '<div class="pk-empty" style="padding:48px 0">Загрузка дедлайнов…</div>';
   if(!all.length) return '<div class="pk-empty" style="padding:48px 0">У проекта пока нет задач и этапов с дедлайнами.<br><span style="font-size:13.5px;color:var(--txt-3)">Назначь срок задаче или этапу — они появятся здесь.</span></div>';
   const flt=all.filter(_pdlMatch);
   const B={overdue:[],today:[],week:[],future:[],done:[],none:[]};
@@ -33755,14 +33755,18 @@ function _pdDeadlinesHTML(p){
      начинаются там же, где сводка в «Операционке». */
   return '<div class="dl-inp">' + filterBar + (blocks?dlHead(1):'') + list + '</div>';
 }
+/* Этапов или задач в памяти нет, а загрузку никто не начал (сбросили после правки, сорвалась сеть) — просим сами: «Загрузка…» не висит вечно */
+function pdNeed(p){ if(!window.tLoadProjectWork||Date.now()-(p._needAt||0)<6000) return; p._needAt=Date.now();
+  window.tLoadProjectWork(p.id).then(function(){ const q=PROJECTS[pdIdx]; if(q&&q.id===p.id&&q._stages!=null&&document.getElementById('ov-proj').classList.contains('on')) renderPd(); }).catch(function(e){ console.warn('project work',e); }); }
 function renderPd(){
   const p=PROJECTS[pdIdx], d=p._d; let h='';
+  if(p._stages==null||p._tasks==null) pdNeed(p);
   gfPark(document.getElementById('pd-body'));   /* открытая таблица Google переждёт перерисовку загруженной — «Живые окна Google» */
   if(pdTabCur==='monitoring'){ if(mnPd(p)) return; pdTabCur='stages'; } mnOff();   /* у «Мониторинга» своя живая разметка: перерисовка проекта её не трогает */
   if(pdTabCur==='stages'){
     const _expTot=(function(){ const m=/(\d+)\s*\/\s*(\d+)/.exec(String(p.stages||'')); return m?parseInt(m[2],10):0; })();
-    const _stStale=(p._stages!==undefined && p._stages.length===0 && _expTot>0 && !p._stReloaded && !!window.tLoadProjectWork);
-    if(p._stages===undefined || _stStale){
+    const _stStale=(p._stages!=null && p._stages.length===0 && _expTot>0 && !p._stReloaded && !!window.tLoadProjectWork);
+    if(p._stages==null || _stStale){
       h='<div class="pk-empty" style="padding:48px 0">Загрузка этапов…</div>';
       if(_stStale){                                             // карточка знает: этапов 0/N (N>0), а деталь пришла пустой → баг «этапы пропали», освежаем один раз
         p._stReloaded=1;
@@ -33789,7 +33793,7 @@ function renderPd(){
   } else if(pdTabCur==='brief'){
     h=prsBriefTab(p);
   } else if(pdTabCur==='kanban'){
-    if(p._tasks===undefined){ h='<div class="pk-empty" style="padding:48px 0">Загрузка задач…</div>'; }
+    if(p._tasks==null){ h='<div class="pk-empty" style="padding:48px 0">Загрузка задач…</div>'; }
     else {
       const T=p._tasks, _ro=(p.status==='done')||!agCanEditTasks(), byst=st=>T.filter(t=>t.status===st&&_pkMatch(t));   // нет прав → доска только для чтения, а не мёртвые кнопки
       const col=(st,label,color,emptyMsg,emptyIc)=>{
@@ -49698,7 +49702,7 @@ async function dlAct(e,pid,kind,id,act){
   const i=PROJECTS.findIndex(p=>String(p.id)===pid), p=PROJECTS[i]; if(!p){ toast('Проект не найден'); return; }
   _dlBusy=1; const b=e.currentTarget; if(b) b.disabled=true;
   try{
-    if((p._tasks===undefined||p._stages===undefined)&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
+    if((p._tasks==null||p._stages==null)&&window.tLoadProjectWork) await window.tLoadProjectWork(p.id);
     pdIdx=i; window._pdProj=p.id;
     if(act==='done'){ const t=(p._tasks||[]).find(x=>String(x.id)===id); if(!t) toast('Задача не найдена'); else if(t.status!=='done') await window.tTaskMove(t.id,'done');
       if(_agCurModule()==='deadlines'&&!document.querySelector('#ov-proj.on')) renderDeadlines(); }
@@ -64735,7 +64739,7 @@ const OP_IO={
   /* статистика: задачи — открытые, сделанные или созданные с from (null — все), время — с since (null — всё) */
   /* данные проекта в кабинете (его окно, дедлайны) — перечитать, если уже загружены; открыт этот проект — перерисовать */
   async projReload(pid){ const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(pid));
-    if(!p||p._tasks===undefined||typeof window.tLoadProjectWork!=='function') return; await window.tLoadProjectWork(p.id);
+    if(!p||p._tasks==null||typeof window.tLoadProjectWork!=='function') return; await window.tLoadProjectWork(p.id);
     const ov=document.getElementById('ov-proj'); if(ov&&ov.classList.contains('on')&&typeof pdIdx!=='undefined'&&PROJECTS[pdIdx]===p&&typeof renderPd==='function') renderPd(); },
   /* окно часов: мои задачи — закрытые с from и открытые (для «просрочено»); только нужные поля */
   /* assignees — jsonb: «содержит» пишется JSON-массивом, а в or() его скобки и кавычки ломают разбор — поэтому два запроса */
@@ -65254,7 +65258,7 @@ async function opRvAsk(t,col,pos){
   if(!t.project_id){ pkAskReview(t.id,{p:{id:'ag',name:'Агентство'},t:t,go:'opRvPick',noClient:true,noSelf:!opMgr()}); opRvWatch(); return; }
   const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(t.project_id));
   if(!p){ opRv=null; opToast('Проект этой задачи недоступен'); return; }
-  if(p._tasks===undefined&&typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_){} }
+  if(p._tasks==null&&typeof window.tLoadProjectWork==='function'){ try{ await window.tLoadProjectWork(p.id); }catch(_){} }
   if(opRv!==r) return;
   if(!(p._tasks||[]).some(x=>String(x.id)===String(t.id))){ opRv=null; opToast('Задача не найдена в проекте — обновите страницу'); return; }
   pkAskReview(t.id,{go:'opRvPick',cli:'opRvClient',rv:t.review_by||''});   /* проверяющий — с доски: список проекта мог ещё не обновиться */
@@ -82544,7 +82548,7 @@ async function lnkIn(p,go){ const my=LNK.nav, here=()=>my===LNK.nav&&window._pdP
   else if(go.ev){ const key=String(go.ev), find=()=>document.querySelector('.act-row-x[data-ev="'+CSS.escape(key)+'"]'), old=()=>{ const l=(_pevState(p).rows||[]).slice(-1)[0]; return l&&lnkEv(l.created_at)<key; }; await tgoWait(()=>find()||(_pevState(p).rows||[]).length,7000); for(let i=0;i<12&&here()&&!find()&&!old()&&!_pevState(p).done;i++){ await pevLoad(p,true); await new Promise(r=>setTimeout(r,40)); } const e=find(); if(!here()) return; if(e) hl(find); else toast('Этой записи в истории не видно: проверьте фильтры'); }
   else if(go.t==='content'&&go.rw){ const row=()=>document.querySelector('#ov-proj [data-rid="'+CSS.escape(go.rw)+'"]'), e=await tgoWait(row,5000); if(!here()) return; if(e) hl(row); else toast('Этой строки в плане уже нет, или она скрыта фильтром'); }
   else if(go.t==='brief'&&go.br&&typeof briefSwitch==='function'){ const ok=await tgoWait(()=>{ const d=briefDoc(p.id); return d&&d.loaded; },6000); if(ok&&here()) briefSwitch(p.id,go.br); }
-  else if(go.t==='contacts') contactsOpen(); else if(go.t==='stats') pkStatsOpen(); else if(go.t==='time'){ await tgoWait(()=>p._tasks!==undefined,6000); if(here()) pdTimeOpen(); } }
+  else if(go.t==='contacts') contactsOpen(); else if(go.t==='stats') pkStatsOpen(); else if(go.t==='time'){ await tgoWait(()=>p._tasks!=null,6000); if(here()) pdTimeOpen(); } }
 /* запись истории узнаём по её времени: номера лента не отдаёт */
 const lnkEv=t=>String(t||'').split(/[+Z]/)[0].replace(/\D/g,'').slice(0,20);
 /* материал базы знаний может лежать в другом проекте — сначала переключаем проект */
