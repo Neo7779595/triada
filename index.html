@@ -4353,6 +4353,19 @@ body.ag-cl #ytm{background:var(--clm-solid);box-shadow:var(--clm-edge),0 18px 50
 .pjr-s{min-width:0}.pjr-s>span{display:block;margin-bottom:8px;font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pjr-s>div{display:flex;gap:3px;height:8px}.pjr-s i{border-radius:4px;min-width:4px}.pjr-c{min-width:0}.pjr-c b{display:block;font-size:17px;line-height:1.25;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.pjr-c b.neg{color:var(--neg)}.pjr-c b.warn{color:var(--warn)}.pjr-c b.pos{color:var(--pos)}
 .pjr-t{display:flex;align-items:center;justify-content:flex-end}.pjr-t span{flex:none;width:30px;height:30px;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700;box-shadow:0 0 0 2px var(--bg-1)}.pjr-t span+span{margin-left:-8px}.pjr-t img{width:100%;height:100%;object-fit:cover}.pjr-t em{margin-left:6px;font:600 14px var(--font);color:var(--txt-2)}.pjr.sk{cursor:default;animation:pjrSk 1.2s ease-in-out infinite alternate}@keyframes pjrSk{to{opacity:.45}}@media(prefers-reduced-motion:reduce){.pjr.sk{animation:none}}
 @container (max-width:940px){.pjr{grid-template-columns:52px minmax(0,1.2fr) minmax(0,1fr) 104px 86px 84px;gap:14px}.pjr-t{display:none}}@container (max-width:700px){.pjr{grid-template-columns:46px minmax(0,1.2fr) minmax(0,1fr) 84px}.pjr-l{width:46px;height:46px}.pjr>.pjr-c:nth-child(4),.pjr>:nth-child(6){display:none}}
+/* ═══ неподвижный верх сжатых «Проектов» и «Дедлайнов» ═══ (владелец, 02.01.2027)
+   Листается только список под ним, край обрезает сам браузер, поэтому и при самой резкой прокрутке строки не пропадают и не просвечивают сквозь цифры.
+   «Барабан» — строка у края складывается назад ровно настолько, насколько ушла за край: она всегда касается его и не отстаёт от пальца — идёт движком прокрутки браузера (drmArm), а не скриптом на каждый кадр.
+   Браузер этого не умеет или движение выключено — строка просто уходит за край. Низкое окно и телефон — прокрутка всей страницы, как раньше. */
+@media(min-width:769px) and (min-height:600px){
+body:not(.m-app) #app-ag #content-ag:is(:has(>#pj-list>.pjrs),:has(>.dl-box>#dl-scr)){display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+body:not(.m-app) #app-ag #content-ag:is(:has(>#pj-list>.pjrs),:has(>.dl-box>#dl-scr))>*{flex:none}
+body:not(.m-app) #app-ag #content-ag:has(>.dl-box>#dl-scr)>.dl-box{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+body:not(.m-app) #app-ag #content-ag .dl-box>.dlx-hd{flex:none}
+body:not(.m-app) #app-ag #content-ag :is(#pj-list:has(>.pjrs),#dl-scr){flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin:0 -26px;padding:0 26px 26px;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+body:not(.m-app) #app-ag #content-ag>#pj-list:has(>.pjrs){padding-top:16px}
+body:not(.m-app) #app-ag #content-ag #dl-scr#dl-scr{margin-top:-8px;padding-top:8px}
+}
 /* карточка «Нашего проекта» */
 .owc{position:relative;container-type:inline-size;margin-bottom:16px;border-radius:28px;overflow:hidden;cursor:pointer;color:#f5f8ff;background:linear-gradient(118deg,#0b1536 0,#0c0f30 48%,#170f38 100%);box-shadow:inset 0 0 0 1px rgb(160 195 255/.24)}.owc.is-pinned{box-shadow:inset 0 0 0 1.5px #6df0d2}.owc :is(p,h4,h5,ol){margin:0;padding:0}.owc :is(button,[tabindex]):focus-visible{outline:2px solid #6df0d2;outline-offset:2px}
 .ow-hd{display:flex;align-items:center;gap:18px;padding:28px 30px 0}.ow-lg{position:relative;flex:none;width:84px;height:84px;border-radius:24px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700;box-shadow:0 0 0 1px rgb(255 255 255/.16)}.ow-lg img{width:100%;height:100%;object-fit:cover}.ow-n{flex:1;min-width:0}.ow-nm{display:block;max-width:100%;padding:0;border:0;background:none;color:inherit;font:760 32px/1.1 var(--font);letter-spacing:-.03em;text-align:left;cursor:pointer;overflow-wrap:anywhere}.owc .ow-n p{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px;font-size:16px;color:#c9d5f2}.ow-tg{flex:none;padding:4px 11px;border-radius:9px;background:#5ee6c8;color:#06231e;font-size:14px;font-weight:700}
@@ -29692,7 +29705,20 @@ function _projRow(p){ const idx=PROJECTS.indexOf(p), pp=p._pipeline||{ done:0, a
     +(p.own?'<div></div>':cell(d==null?'—':d<0?'истёк':!d?'сегодня':d+' дн','договор',d==null||fin?'':d<15?'neg':d<30?'warn':''))+'<div class="pjr-t">'+TM.slice(0,3).map(t=>'<span title="'+_attr(t.name||'')+'" style="background:'+_attr(t.color||'#4a5aa8')+'">'+(t.avatar?'<img src="'+_attr(t.avatar)+'" alt="">':escH((t.name||'?').charAt(0).toUpperCase()))+'</span>').join('')+(TM.length>3?'<em>+'+(TM.length-3)+'</em>':'')+'</div></div>'; }
 let _pjRT=0; addEventListener('resize',()=>{ clearTimeout(_pjRT); _pjRT=setTimeout(()=>{ const l=document.getElementById('pj-list'); if(l&&pjMini()&&(!!l.querySelector('.pjr'))!==pjRows()&&l.querySelector('.pjr,.pjh,.owc')) paintProjList(); },220); });      // после того, как кабинет сам решит, телефон это или нет
 function _projListHTML(l){ return l.length ? pjRows() ? '<div class="pjrs">'+l.map(_projRow).join('')+'</div>' : l.map(_projCard).join('') : pjMineOn()&&!PROJECTS.some(pjMine) ? `<div class="modph"><h3>Вы пока не участвуете в проектах</h3><p>Проект появится здесь, когда вас добавят в команду или назначат ответственным.</p><button type="button" class="btn-ghost" style="margin-top:14px" onclick="pjMineToggle()">Показать все проекты</button></div>` : `<div class="modph"><h3>Нет проектов в этом фильтре</h3><p>Под выбранные фильтры ничего не нашлось — измени категорию, услугу или сбрось фильтры.</p></div>`; }
-function paintProjList(){ const el=document.getElementById('pj-list'); if(el){ const _l=projFiltered(); el.innerHTML=_projListHTML(_l); _projStatsPaint(_l); _pjhFit(); } }
+function paintProjList(){ const el=document.getElementById('pj-list'); if(el){ const _l=projFiltered(); el.innerHTML=_projListHTML(_l); _projStatsPaint(_l); _pjhFit(); drmArm(); } }
+/* «Барабан» готовим пачкой: полтора экрана вверх и вниз от места, где человек сейчас. У всех строк сразу он тяжёл, а менять строки по одной во время прокрутки нельзя —
+   каждое изменение заставляет браузер пересчитать оформление всей страницы. Уехали на экран в сторону — готовим следующую пачку; неслись быстрее — строки просто
+   уходят под край без поворота. Зовут все, кто пересобирает эти два списка */
+const DRM={ l:null, L:[], on:new Set(), at:0, t:0 };
+const drmKF=(s,k)=>[0,.04,.1,.2,.32,.46,.6,.74,.86,.95,1].map(p=>({ offset:s>0?p:1-p, transform:'perspective(1100px) translateY('+50*s+'%) rotateX('+s*Math.acos(1-p)*180/Math.PI+'deg) translateY('+-50*s+'%)', opacity:1-k*p*p })).sort((a,b)=>a.offset-b.offset), drmOut=drmKF(1,.85), drmIn=drmKF(-1,.7);
+function drmPut(){ clearTimeout(DRM.t); DRM.t=0; const l=DRM.l; if(!l||!l.isConnected) return; const H=l.clientHeight, st=l.scrollTop, T=l.getBoundingClientRect().top, Y=DRM.L.map(e=>e.getBoundingClientRect().top-T); DRM.at=st;      /* сначала все замеры, потом все правки */
+  const add=DRM.L.filter((e,i)=>!DRM.on.has(e)&&Y[i]>-1.5*H-90&&Y[i]<2.5*H), T2=add.map(e=>new ViewTimeline({ subject:e }));      /* и тут в два прохода: вперемешку то же самое вдесятеро дольше */
+  DRM.L.forEach((e,i)=>{ if(DRM.on.has(e)&&(Y[i]<-4*H||Y[i]>5*H)){ e._drm.forEach(x=>x.cancel()); DRM.on.delete(e); } });
+  add.forEach((e,i)=>{ const go=(k,r)=>e.animate(k,{ timeline:T2[i], rangeStart:r+' 0%', rangeEnd:r+' 100%', fill:'none' }); e._drm=[go(drmOut,'exit'),go(drmIn,'entry')]; DRM.on.add(e); }); }
+function drmMove(){ const d=Math.abs(this.scrollTop-DRM.at), H=this.clientHeight; if(d<H) return; clearTimeout(DRM.t); if(d<1.6*H) drmPut(); else DRM.t=setTimeout(drmPut,90); }
+function drmArm(){ const g=document.getElementById('dl-scr'), l=g||document.getElementById('pj-list'); clearTimeout(DRM.t); DRM.on.forEach(e=>{ if(!e.isConnected) DRM.on.delete(e); }); if(!l||!window.ViewTimeline) return; if(!mvOn()||getComputedStyle(l).overflowY!=='auto'){ DRM.on.forEach(e=>e._drm.forEach(x=>x.cancel())); DRM.on.clear(); DRM.l=null; return; }
+  if(DRM.l!==l){ if(DRM.l) DRM.l.removeEventListener('scroll',drmMove); l.addEventListener('scroll',drmMove,{ passive:true }); DRM.l=l; } DRM.L=[...l.querySelectorAll(g?'.dl-sec>:is(.dlx,.dl-group-h,.dl-ghead)':'.pjrs>.pjr:not(.sk)')]; DRM.t=setTimeout(drmPut,30); }
+addEventListener('resize',()=>{ clearTimeout(DRM.rz); DRM.rz=setTimeout(drmArm,240); });
 /* Верхние карточки и кнопка «Показать: N» считаются от того же отфильтрованного списка.
    Раньше поиск перерисовывал только список — сверху оставались цифры прошлого фильтра. */
 function _projStatsPaint(l){
@@ -29838,6 +29864,7 @@ function renderProjects(){
      проигрывал появление: всё гасло, выезжало снизу, а счётчики бежали от нуля. На телефоне панель перестроена, там — как было. */
   if(_same&&!(typeof mbPhone==='function'&&mbPhone())){ if(document.querySelector('.dd.open')) _closePops(); mvMorph(_root,_html); if(window._tbAdvOpen&&window._tbAdvSet) _tbAdvSet(true); }
   else _root.innerHTML=_html;
+  drmArm();
   _pjhFit();
 }
 
@@ -49762,9 +49789,11 @@ function dlmMore(btn,byHand){
     if(dlmIO){ dlmIO.unobserve(btn); dlmIO.observe(btn); }
   }
   else { if(dlmIO) dlmIO.unobserve(btn); btn.remove(); }
+  drmArm();
   if(byHand&&first&&first.focus) first.focus({preventScroll:true});
 }
 function dlmArm(){
+  drmArm();
   if(dlmIO){ dlmIO.disconnect(); dlmIO=null; }
   const btns=document.querySelectorAll('#content-ag .dl-more'); if(!btns.length||typeof IntersectionObserver!=='function') return;
   /* Наблюдаем относительно того, что прокручивается: у раздела своя прокрутка,
@@ -49772,7 +49801,7 @@ function dlmArm(){
      тоже overflow:auto, но он растёт вместе со списком, а листается страница:
      такой «прокрутчик» не ограничен по высоте, и всё в нём считалось бы
      видимым. Берём только того, кто ниже окна. */
-  let root=document.getElementById('content-ag');
+  let root=document.getElementById('dl-scr')||document.getElementById('content-ag');
   while(root&&!(/(auto|scroll)/.test(getComputedStyle(root).overflowY)&&root.clientHeight<=window.innerHeight)) root=root.parentElement;
   if(root===document.body||root===document.documentElement) root=null;
   dlmIO=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting&&e.target.isConnected) dlmMore(e.target,false); }); },
@@ -53288,13 +53317,14 @@ function renderDeadlines(){
     : (DL_ACT.length ? '<div class="modph"><h3>Ничего не найдено</h3><p>Под выбранные фильтры активности нет — измените проект, исполнителя, тип или период.</p></div>' : '<div class="modph"><h3>Пока нет активности</h3><p>Как только команда начнёт или завершит этап — события появятся здесь.</p></div>');
   }else{
     const grouped = agDlGroup==='project' ? _dlByProject(FILT) : agDlGroup==='owner' ? _dlByOwner(FILT) : _dlByUrgency(FILT);
-    body = grouped?dlHead()+grouped:(agDlResp!=='all'
+    body = grouped?dlHead()+'<div class="dl-scr" id="dl-scr">'+grouped+'</div>':(agDlResp!=='all'
         ? `<div class="modph"><h3>Задач нет</h3><p>У сотрудника «${respLabel}» нет дедлайнов под текущие фильтры.</p></div>`
         : DEADLINES.length
         ? '<div class="modph"><h3>Ничего не найдено</h3><p>Под текущие фильтры дедлайнов нет — измените период, проект или тип.</p></div>'
         : '<div class="modph"><h3>Дедлайнов пока нет</h3><p>Поставьте срок этапу или задаче в проекте либо задаче агентства в Планёрке. Он появится здесь.</p></div>');
   }
 
+  const _at=(document.getElementById('dl-scr')||{}).scrollTop||0;      /* экран собираем заново, а место в списке — прежнее */
   document.getElementById('content-ag').innerHTML=`
     <div class="ph"><div><div class="eyebrow">Агентство · Контроль сроков</div><h1>Дедлайны</h1>
     <div class="ph-pulse"><span class="dot" style="background:${over?'var(--neg)':(today?'var(--accent)':'var(--pos)')};box-shadow:0 0 8px -1px ${over?'var(--neg)':(today?'var(--accent)':'var(--pos)')}"></span>${over?(over+' просрочено'):'всё в срок'} · ${today} сегодня · ${upcoming} впереди</div></div></div>
@@ -53321,7 +53351,8 @@ function renderDeadlines(){
       </div>
     </div>
 
-    <div>${body}</div>`;
+    <div class="dl-box">${body}</div>`;
+  if(_at){ const s=document.getElementById('dl-scr'); if(s) s.scrollTop=_at; }
   dlmArm();
 }
 
@@ -74496,7 +74527,7 @@ const tlTop=e=>e.classList.toggle('sc',e.scrollTop>2);
 function tlLines(){ const X=Object.create(null), was=document.getElementById('tools-body'), top=was?was.scrollTop:0; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ X[e.dataset.c]=e.scrollLeft; }); return ()=>{ const to=TLL.to; let hit=false; document.querySelectorAll('#tools-body .tl-line').forEach(e=>{ if(to&&e.dataset.c===to){ hit=true; e.scrollLeft=X[to]||0; e.scrollTo({ left:e.scrollWidth, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' }); } else if(X[e.dataset.c]) e.scrollLeft=X[e.dataset.c]; gsEdge(e); }); if(hit) TLL.to=''; const b=document.getElementById('tools-body'); if(b&&top){ b.scrollTop=top; tlTop(b); } }; }
 addEventListener('resize',()=>document.querySelectorAll('#tools-body .tl-line').forEach(gsEdge));
 /* верхняя строка стоит на месте; колесо над ней листает список под ней */
-document.addEventListener('wheel',e=>{ if(e.ctrlKey||!e.target.closest||!e.target.closest('#content-ag>.tools-bar')) return; const b=document.getElementById('tools-body'); if(b) b.scrollTop+=e.deltaMode?e.deltaY*32:e.deltaY; },{passive:true});
+document.addEventListener('wheel',e=>{ const t=e.target; if(e.ctrlKey||!t.closest||!t.closest('#content-ag>:is(.tools-bar,.px-ov,.tb-proj),.dl-box>.dlx-hd')||t.closest('.tb-adv,.dd-menu')) return; const b=document.getElementById('tools-body')||document.getElementById('dl-scr')||document.getElementById('pj-list'); if(b&&getComputedStyle(b).overflowY==='auto') b.scrollTop+=e.deltaMode?e.deltaY*32:e.deltaY; },{passive:true});
 /* колесо над рядом листает ряд, на краю — страницу. Листали страницу и ряд сам приехал под курсор — она едет дальше, пока мышь не сдвинут */
 /* Над рядом листают страницу, а не ряд: свайп вверх или вниз всегда чуть косой, и ряд уезжал вбок. Направление решает начало жеста,
    второе до его конца не слушаем. Вбок ряд идёт от свайпа вбок, Shift с колесом и перетаскивания мышью */
