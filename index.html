@@ -2205,6 +2205,7 @@ html.fx-lite .ag-ro-overlay{background:color-mix(in oklab, var(--bg) 96%, transp
 #ov-pd2 .modal.npw .npw-vis-r.on .npw-vis-sw i{transform:translateX(17px);background:var(--accent)}
 
 /* статус, предупреждение и заметка */
+#ov-pd2 .npw-sec[hidden],#ov-pd2 .npw-nav-i[hidden]{display:none}#ov-pd2 .npw-own{margin-bottom:18px}#ov-pd2 .npw-own p{margin:10px 0 0;font-size:14px;line-height:1.45;color:var(--txt-2)}.pj-own{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:7px;background:var(--accent-dim);color:var(--accent);font:600 12px/1.4 var(--font);letter-spacing:0;text-transform:none;vertical-align:middle}
 #ov-pd2 .modal.npw .npw-seg{grid-template-columns:repeat(2,1fr);max-width:420px}
 #ov-pd2 .npw-warn{display:none;align-items:flex-start;gap:9px;padding:11px 14px;border-radius:11px;border:1px solid rgb(var(--warn-rgb) / .35);background:rgb(var(--warn-rgb) / .1);color:var(--txt-2);font-size:12.5px;line-height:1.5}
 #ov-pd2 .npw-warn.on{display:flex}
@@ -23147,6 +23148,16 @@ function agHasProjectScope(){ return agProjectAccessMode()==='assigned'; }
 const AG_ARCHIVED_ST = { done:1, archived:1, closed:1 };
 function agIsArchivedProject(p){ return !!(p && AG_ARCHIVED_ST[String(p.status||'')]); }
 function agActiveProjects(){ return agVisibleProjects().filter(function(p){ return !agIsArchivedProject(p); }); }
+/* ═══ Наш проект ═══ (решения владельца 31.12.2026 и 01.01.2027)
+   Свой проект агентства работает как обычный, а в общие цифры не входит: портфель, средние, просрочка, удержание, «Сводка», «Дашборд»,
+   «Лидерборд», «Циклы», рейтинг людей, доход и прибыль клиентов, сообщения бота. Задачи, Планёрка, расписание, поиск и напоминания — как у всех.
+   Отсекаем там, где складывают, а не в списках: agActiveProjects его отдаёт. Отметку хранит projects.own (20270101150000_own_project) */
+function agOwnIds(){ const s=new Set(); ((typeof PROJECTS!=='undefined'&&PROJECTS)||[]).forEach(function(p){ if(p&&p.own&&p.id!=null) s.add(String(p.id)); }); return s; }
+function agIsOwnProject(id){ return id!=null&&agOwnIds().has(String(id)); }
+const agNotOwn=p=>!(p&&p.own);
+function agClientProjects(){ return agActiveProjects().filter(agNotOwn); }
+/* в базе проект значится своим или закрыт: в сводные расчёты не идёт */
+const agOffRow=r=>!!(AG_ARCHIVED_ST[String(r.status||'')]||r.own);
 function agActiveProjectIds(){ const s=new Set(); agActiveProjects().forEach(function(p){ if(p&&p.id) s.add(p.id); }); return s; }
 /* Права на задачи проверяет сервер (RPC). Клиентская копия permissions грузится
    при входе и может устареть — например, владелец выдал права уже после логина.
@@ -23204,7 +23215,7 @@ function agPlanLimit(){
 function agProjUsed(){
   const me=(window.tMe&&window.tMe())||{};
   if(typeof me.agencyActiveProjects==='number' && isFinite(me.agencyActiveProjects)) return me.agencyActiveProjects;
-  return (typeof PROJECTS!=='undefined')?PROJECTS.filter(p=>p&&!agIsArchivedProject(p)).length:0;
+  if(typeof PROJECTS==='undefined') return 0; const L=PROJECTS.filter(p=>p&&!agIsArchivedProject(p)), o=L.filter(p=>p.own).length; return L.length-o+Math.max(0,o-1);      // один свой проект место в тарифе не занимает
 }
 /* Обновить me.agencyActiveProjects через RPC. Вызывается после создания/удаления проекта
    и после подтверждения оплаты. Не роняет UI, если RPC недоступна. */
@@ -26231,7 +26242,7 @@ function projSettings(i){
 
       <section class="npw-sec" id="npw-s-main">
         <div class="npw-sec-h"><span class="n">1</span>Основное<span class="sp"></span></div>
-        <div class="npw-sec-b"><div class="npw-two">
+        <div class="npw-sec-b">${npwOwnHTML(p.own)}<div class="npw-two">
           <div class="npw-fields">
             <div class="fld npw-wide npw-name"><label>Название проекта</label><input id="pj-name" value="${_attr(p.name||'')}" autocomplete="off"><div class="npw-err" id="err-pj-name">Без названия проект не сохранить</div></div>
             ${tagCombo('pj-cat','Категория (тег)',cats,(p.cat==='—'?'':p.cat),'Выбери или создай','category')}
@@ -26325,6 +26336,7 @@ function projSettings(i){
     saveFn:'pjSaveSettings('+i+')', saveLabel:'Сохранить',
   }));
 
+  npwOwnSync();
   window.NP_TEAM=new Set((((p&&p._team)||[]).map(t=>t._id)));
   // Инициализируем список ответственных: сохраняем порядок массива p.leads (первый = главный).
   var _pLeads=Array.isArray(p&&p.leads)?p.leads.slice():[];
@@ -26386,6 +26398,7 @@ async function pjSaveSettings(i){
      фиксировалась в месячном снимке, откуда её уже не достать.
      Пишем cost, только если редактор действительно показывал расход. */
   if(window.NP_SVC_SHOWCOST!==false) patch.cost=tot.cost;
+  if(agOwnerOnly()&&!!window.NP_OWN!==!!p.own) patch.own=!!window.NP_OWN;
   if(status==='done'&&p.status!=='done')patch.closed_at=new Date().toISOString(); else if(status==='active')patch.closed_at=null;
   const selTeam=(typeof npSelectedTeam==='function'?npSelectedTeam():null);
   const ctTerm={start:_v('np-cstart')||null, end:_v('np-cend')||null};
@@ -26421,7 +26434,7 @@ async function pjSaveSettings(i){
     return;
   }
   if(selTeam){ p._team=selTeam.map(id=>{ const m=(typeof TEAM!=='undefined'?TEAM:[]).find(x=>x._id===id); return m?{name:m.name,color:m.color,avatar:m.avatar,_id:id}:null; }).filter(Boolean); }
-  p.name=patch.name; p.cat=patch.category; p.svc=patch.service; p.logoUrl=patch.logo_url; p.tariff=patch.tariff; p.mrr=patch.mrr; p.cost=patch.cost; p._svcs=svcsArr; p.lead_id=patch.lead_id; p._lead=null; p.status=status; p.cl_hidden=patch.cl_hidden||[]; p.leads=patch.leads||[]; p.note=patch.note||'';
+  if('own' in patch) p.own=patch.own; p.name=patch.name; p.cat=patch.category; p.svc=patch.service; p.logoUrl=patch.logo_url; p.tariff=patch.tariff; p.mrr=patch.mrr; p.cost=patch.cost; p._svcs=svcsArr; p.lead_id=patch.lead_id; p._lead=null; p.status=status; p.cl_hidden=patch.cl_hidden||[]; p.leads=patch.leads||[]; p.note=patch.note||'';
   if(ctTerm.start&&ctTerm.end) p._contract={start:ctTerm.start,end:ctTerm.end};
   pd2Close(); renderProjects(); toast('Проект обновлён');
 }
@@ -26680,6 +26693,13 @@ function svcPrimary(list){ const a=(list||svcCollect()).slice().sort((x,y)=>(y.m
 function svcTotals(list){ const a=list||svcCollect(); let mrr=0,cost=0; a.forEach(s=>{mrr+=s.mrr||0;cost+=s.cost||0;}); return {mrr:mrr,cost:cost}; }
 
 /* ——— create project (mirrors projSettings shape) ——— */
+/* отметка «Наш проект» в обоих окнах проекта; меняет её только владелец — то же решает база (guard_project_own) */
+const agOwnerOnly=()=>((typeof tMe==='function'&&tMe())||{}).role==='agency_owner';
+function npwOwnHTML(on){ window.NP_OWN=!!on; if(!agOwnerOnly()) return ''; const b=(v,l)=>'<button type="button" data-own-v="'+v+'" class="'+(!!on===!!v?'on':'')+'" aria-pressed="'+(!!on===!!v)+'" onclick="npwOwnSet('+v+')">'+l+'</button>';
+  return '<div class="npw-own" id="npw-own"><div class="st-seg npw-seg" role="group" aria-label="Чей это проект">'+b(0,'Проект клиента')+b(1,'Наш проект')+'</div><p id="npw-own-t"'+(on?'':' hidden')+'>Работает как обычный, но в рейтинг, портфель и доход клиентов не входит. Один такой проект место в тарифе не занимает.</p></div>'; }
+function npwOwnSet(v){ window.NP_OWN=!!v; document.querySelectorAll('#npw-own button').forEach(b=>{ const on=+b.dataset.ownV===+!!v; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }); const e=document.getElementById('npw-own-t'); if(e) e.hidden=!v; npwOwnSync(); if(typeof npwCounts==='function') npwCounts(); }
+/* у своего проекта клиента нет: раздел «Доступ клиента» не нужен */
+function npwOwnSync(){ const on=!!window.NP_OWN; ['#npw-s-client','.npw-nav-i[data-sec="client"]'].forEach(s=>{ const e=document.querySelector('#ov-pd2 '+s); if(e) e.hidden=on; }); }
 function openNewProject(){
   if(!agIsPM()){ toast('Создавать проекты могут только PM'); return; }
   if(!agCanEdit('projects')){ toast('Создавать проекты может тот, у кого есть право править проекты'); return; }   // так же решает функция заведения
@@ -26691,7 +26711,7 @@ function openNewProject(){
 
       <section class="npw-sec" id="npw-s-main">
         <div class="npw-sec-h"><span class="n">1</span>Основное<span class="sp"></span></div>
-        <div class="npw-sec-b"><div class="npw-two">
+        <div class="npw-sec-b">${npwOwnHTML(false)}<div class="npw-two">
           <div class="npw-fields">
             <div class="fld npw-wide npw-name"><label>Название проекта</label><input id="np-name" placeholder="напр. DETROYD SMART" autocomplete="off"><div class="npw-err" id="err-np-name">Без названия проект не создать</div></div>
             ${tagCombo('np-cat','Категория (тег)',cats,'','Выбери или создай','category')}
@@ -26790,7 +26810,7 @@ function openNewProject(){
   npStagesReload();
   npTeamReset();
   npContractInit();
-  npwOpened();
+  npwOpened(); npwOwnSync();
 }
 /* ——— общий каркас окна проекта ———
    Одна оболочка на два окна: «Новый проект» и «Настройки проекта». Раньше
@@ -27284,19 +27304,22 @@ function npwOpened(){
 function npSaveProject(){
   if(!agIsPM()){ toast('Управление проектами доступно только PM'); return; }
   if(typeof agGateWrite==='function' && !agGateWrite()) return;    // подписка истекла + grace вышел → блок
-  const _lim=agPlanLimit(); if(_lim.limit>0 && agProjUsed()>=_lim.limit){ agLimitModal(_lim); return; }   // плановый лимит — жёсткий стоп
+  const own=!!window.NP_OWN&&agOwnerOnly(), free=own&&!agActiveProjects().some(p=>p.own);   // первый свой проект место не занимает
+  const _lim=agPlanLimit(); if(!free && _lim.limit>0 && agProjUsed()>=_lim.limit){ agLimitModal(_lim); return; }   // плановый лимит — жёсткий стоп
   if(typeof npwClearErrs==='function') npwClearErrs();
   const name=_v('np-name'); if(!name){ npwFail('main','np-name','Введи название проекта'); return; }
   const svcsArr=svcCollect(); if(!svcsArr.length){ npwFail('svc',null,'Добавь хотя бы одну услугу'); return; }
   const prim=svcPrimary(svcsArr), tot=svcTotals(svcsArr);
   const svc=prim.service||'SMM';
   const tariff=prim.tariff||null;
-  const income=tot.mrr;
+  const income=own?0:tot.mrr;      // у своего проекта дохода от клиента нет
+  if(own) svcsArr.forEach(s=>{ s.mrr=0; });
   const lead=_v('np-lead')||null;
   const selStages=(typeof npSelectedStages==='function'?npSelectedStages():[]);
   const selTeam=(typeof npSelectedTeam==='function'?npSelectedTeam():[]);
   const selContract={start:(_v('np-cstart')||null), end:(_v('np-cend')||null)};
   const totN=stageSetFor(svc,tariff).length;
+  if(window.LIVE&&own) return void window.tProvisionClient({own:true,full_name:name,stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:_v('np-cat')||'—',service:svc,tariff,lead_id:lead,mrr:0,cost:tot.cost,services:svcsArr}});
   if(window.LIVE){ const _raw=_v('np-clogin').trim();
     if(!_raw){ npwFail('client','np-clogin','Задай логин и пароль клиента'); return; }
     /* Полный адрес из короткого логина достраивает провижининг. Чужой домен молча обрезать нельзя:
@@ -27305,7 +27328,7 @@ function npSaveProject(){
     const clog=npwLoginBare(_raw);
     if(!/^[a-z0-9][a-z0-9._-]{1,23}$/.test(clog)){ npwFail('client','np-clogin','Логин клиента: латиница и цифры, от 2 до 24 знаков'); return; }
     if(!_v('np-cpass')){ npwFail('client','np-cpass','Задай логин и пароль клиента'); return; } window.tProvisionClient({login:clog,pass:_v('np-cpass'),full_name:name,slug:((window.tMe&&window.tMe())||{}).agencySlug||'',stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:_v('np-cat')||'—',service:svc,tariff,lead_id:lead,mrr:income,cost:tot.cost,services:svcsArr}}); pd2Close(); return; }
-  PROJECTS.push({name,logo:name[0].toUpperCase(),cat:_v('np-cat')||'—',svc,tariff,lead_id:lead,mrr:income,cost:tot.cost,_svcs:svcsArr,pct:0,stages:'0 / '+(selStages.length||totN),health:'В норме',dyn:'— 0 / 7д',status:'active',logoUrl:_v('np-logo')});
+  PROJECTS.push({name,own,logo:name[0].toUpperCase(),cat:_v('np-cat')||'—',svc,tariff,lead_id:lead,mrr:income,cost:tot.cost,_svcs:svcsArr,pct:0,stages:'0 / '+(selStages.length||totN),health:'В норме',dyn:'— 0 / 7д',status:'active',logoUrl:_v('np-logo')});
   pd2Close(); agFilter='active'; renderProjects(); toast(`Проект «${name}» создан`);
 }
 
@@ -29498,7 +29521,7 @@ const _projCard=(p)=>{
             ${agCanEditProject(p)?`<button class="pjh-set" title="Настройки проекта" onclick="event.stopPropagation();projSettings(${idx})">${_setSVG}</button>`:''}
           </div>
           <div class="pjh-mgrid">
-            <div class="pjh-mblk"><div class="mk">Профиль проекта</div><div class="mcls"><div class="mr"><span class="ml">Услуга</span><span class="mv ac">${p.svc||'—'}</span></div><div class="mr"><span class="ml">Категория</span><span class="mv">${(p.cat&&p.cat!=='—')?p.cat:'—'}</span></div><div class="mr"><span class="ml">Тариф</span><span class="mv">${(tar.name&&tar.name!=='—')?tar.name:'—'}</span></div></div></div>
+            <div class="pjh-mblk"><div class="mk">Профиль проекта${p.own?'<span class="pj-own">Наш проект</span>':''}</div><div class="mcls"><div class="mr"><span class="ml">Услуга</span><span class="mv ac">${p.svc||'—'}</span></div><div class="mr"><span class="ml">Категория</span><span class="mv">${(p.cat&&p.cat!=='—')?p.cat:'—'}</span></div><div class="mr"><span class="ml">Тариф</span><span class="mv">${(tar.name&&tar.name!=='—')?tar.name:'—'}</span></div></div></div>
             <div class="pjh-mrow"><div class="pjh-mblk pjh-lead"><div class="mk">Ответственный</div>${L?`<button type="button" class="pjh-person${_lid?' pjh-clk':''}"${_lid?` title="Паспорт сотрудника: ${escH(L.name||'')}" onclick="event.stopPropagation();pjqPerson('${String(_lid).replace(/'/g,'')}')"`:' disabled style="cursor:default"'}><span class="pav" style="background:${L.color||'var(--av-def, var(--accent))'}">${L.avatar?`<img src="${String(L.avatar).replace(/"/g,'')}" alt="">`:((L.name||'?').trim()[0]||'?').toUpperCase()}</span><div class="pnm"><b>${escH(L.name||'—')}</b><span>проект-менеджер</span></div>${_lid?_goSVG:''}</button>`:`<div class="pjh-person none"><span class="pav q">?</span><div class="pnm"><b>Не назначен</b><span>ответственный</span></div></div>`}</div>${dsrBtnHTML(p)}</div>
             <div class="pjh-mblk"><div class="mk">Команда</div>${_TM.length?`<div class="pjh-teamx"><div class="pjh-avs">${_TM.slice(0,5).map((t,i)=>`<button type="button" class="pjh-avb" style="z-index:${9-i}" title="${escH(t.name||'')} — открыть паспорт" onclick="event.stopPropagation();pjqPerson('${String(t._id||'').replace(/'/g,'')}')"><span class="pjh-av" style="background:${t.color||'var(--av-def, var(--accent))'}">${t.avatar?`<img src="${String(t.avatar).replace(/"/g,'')}" alt="">`:((t.name||'?').trim()[0]||'?').toUpperCase()}</span></button>`).join('')}${_TM.length>5?`<button type="button" class="pjh-avb" style="z-index:1" title="Ещё ${_TM.length-5} — весь состав команды" onclick="event.stopPropagation();pjqOpen('${_pidA}','team')"><span class="pjh-av pjh-av-more">+${_TM.length-5}</span></button>`:''}</div></div>`:`<div class="pjh-teamx none"><span class="pjh-teamx-n">Без команды</span></div>`}</div>
           </div>
@@ -29553,7 +29576,7 @@ const _projCard=(p)=>{
         <div class="pjm">
           <div class="pjm-h">
             <div class="pjm-logo">${logoFill(p.logoUrl,p.logo)}</div>
-            <div class="pjm-t"><b>${escH(p.name)}</b><span>${escH(p.svc||'—')}${(tar.name&&tar.name!=='—')?' · '+escH(tar.name):((p.cat&&p.cat!=='—')?' · '+escH(p.cat):'')}</span></div>
+            <div class="pjm-t"><b>${escH(p.name)}</b><span>${p.own?'Наш проект · ':''}${escH(p.svc||'—')}${(tar.name&&tar.name!=='—')?' · '+escH(tar.name):((p.cat&&p.cat!=='—')?' · '+escH(p.cat):'')}</span></div>
             <span class="pjm-st" style="color:${paceC};background:color-mix(in srgb,${paceC} 11%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,${paceC} 26%,transparent)">${paceMain}</span>
           </div>
           <div class="pjm-m">
@@ -29585,7 +29608,7 @@ function paintProjList(){ const el=document.getElementById('pj-list'); if(el){ c
    Раньше поиск перерисовывал только список — сверху оставались цифры прошлого фильтра. */
 function _projStatsPaint(l){
   try{
-    const act=l.filter(p=>p.status==='active');
+    const act=l.filter(p=>p.status==='active'&&!p.own);      // свой проект агентства в плитки не входит
     const pipe=k=>act.reduce((s,p)=>s+((p._pipeline&&p._pipeline[k])||0),0);
     const done=pipe('done'), total=pipe('total'), wip=pipe('active'), queue=pipe('wait');
     const avg=total?Math.round(100*done/total):0;
@@ -29643,7 +29666,7 @@ function renderProjects(){
   // GLOBAL (для сайдбара и модулей) — по видимым проектам
   const _actAll=_visPS.filter(p=>p.status==='active'), _doneAll=_visPS.filter(p=>p.status==='done');
   // SCOPED (для верхних карточек) — учитывает применённые фильтры
-  const _act=list.filter(p=>p.status==='active'), _done=list.filter(p=>p.status==='done');
+  const _act=list.filter(p=>p.status==='active'&&!p.own), _done=list.filter(p=>p.status==='done'&&!p.own);
   const _hasFilt=(pjMineOn()||agCat!=='all'||agSvc!=='all'||agLead!=='all'||agCplx!=='all'||(agQ||'').trim()!==''||agFilter!=='active'&&agFilter!=='all');
   /* Считаем из _pipeline, а не из распарсенной строки p.stages: в композит-баре рядом
      уже берутся active/wait из объекта, и при расхождении «готово + в работе + в очереди» не сходилось. */
@@ -48516,7 +48539,7 @@ async function smmLoadLb(){
   _smmLbLoading=false;
 }
 function lbApplyPeriod(){
-  const all=_smmLbAll||[]; const seen=new Set(), out=[];
+  const own=agOwnIds(), all=(_smmLbAll||[]).filter(d=>!(d.proj&&own.has(String(d.proj.id)))); const seen=new Set(), out=[];      // отчёты своего проекта нужны его карточке, в рейтинге его нет
   all.forEach(r=>{ if(_smmLbPeriod!=='__latest' && r.period!==_smmLbPeriod) return; const k=String(r.proj.id); if(seen.has(k)) return; seen.add(k); out.push({proj:r.proj, reportId:r.reportId, m:r.m, period:r.period, ts:r.ts}); });
   _smmLbData=out;
   /* в режиме «Последний отчёт» у проектов могут быть отчёты за разные месяцы —
@@ -48621,7 +48644,7 @@ function renderLeaderboard(){
 function computeProjectOps(period){
   const raw=window._teamRaw;
   const _w=_opsWindow(period), _in=ms=>_w.days==null||(ms>=_w.t0&&ms<_w.t1), _ip=ms=>_w.days!=null&&ms>=_w.prevT0&&ms<_w.prevT1;
-  const projs=((typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>!AG_ARCHIVED_ST[String(p.status||'')])).filter(p=>p&&p.id!=null);
+  const projs=((typeof agClientProjects==='function')?agClientProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>!AG_ARCHIVED_ST[String(p.status||'')])).filter(p=>p&&p.id!=null);
   const P={}; projs.forEach(p=>{ P[p.id]={p,cyc:[],cycS:[],cycT:[],pcycS:[],pcycT:[],pclosesS:0,pclosesT:0,closes:0,closesSt:0,closesTk:0,open:0,overdue:0,withDue:0,onTime:0,recent:0,pcyc:[],pcloses:0}; });
   if(raw){
     const sh=_tWalk(raw.hist||[],'stage_id'), th=_tWalk(raw.taskHist||[],'task_id');
@@ -53355,7 +53378,7 @@ function tmCredit(rows, idKey, sinceMs){
 }
 window.tmCredit=tmCredit;
 function ovCompositionHTML(){
-  const PJ=(typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>!AG_ARCHIVED_ST[String((p&&p.status)||'')]);
+  const PJ=(typeof agClientProjects==='function')?agClientProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p=>!AG_ARCHIVED_ST[String((p&&p.status)||'')]);
   const total=PJ.length;
   if(!total) return '';
   const dist=(getter,fallback)=>{
@@ -53404,7 +53427,7 @@ function _cycPerTag(p){ return _perTag((!p||p==='all')?'всё время':(p+' 
 window._perTag=_perTag; window._cycPerTag=_cycPerTag;
 function renderOverview(){
   const O = OVERVIEW;
-  const P = (typeof agVisibleProjects==='function')?agVisibleProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]);   // scope сотрудника: чужие проекты в сводку не попадают
+  const P = ((typeof agVisibleProjects==='function')?agVisibleProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[])).filter(agNotOwn);   // scope сотрудника: чужие проекты в сводку не попадают; свой проект агентства — тоже
   const _ready = !!O._loaded;                                     // данные ещё не пришли → показываем «—», а не ложные 100%
 
   /* —— scalars derived from the projects themselves (always match the table) —— */
@@ -53461,7 +53484,7 @@ function renderOverview(){
   /* —— deadline radar: overdue → today → week —— */
   const ord = { overdue:0, today:1, week:2 };
   const _visIds = (typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;   // тот же scope, что и в модуле «Дедлайны»
-  const radar = dlSyncBuckets().filter(d => !d.ag && (!_visIds || (d.pid!=null && _visIds.has(d.pid))) && (d.bucket==='overdue'||d.bucket==='today'||d.bucket==='week'))
+  const _ownS = agOwnIds(), radar = dlSyncBuckets().filter(d => !d.ag && !_ownS.has(String(d.pid)) && (!_visIds || (d.pid!=null && _visIds.has(d.pid))) && (d.bucket==='overdue'||d.bucket==='today'||d.bucket==='week'))
     .sort((a,b)=> (ord[a.bucket]-ord[b.bucket]) || ((_dlDueMs(a)||0)-(_dlDueMs(b)||0)));
   const rBadge = b => b==='overdue' ? ['b-susp','Просрочен'] : b==='today' ? ['b-cyan','Сегодня'] : ['b-trial','Неделя'];
 
@@ -55467,8 +55490,8 @@ function finFactMath(projects, ops, opt){
   /* Завершённые проекты в таблицу не идут — они уже не про «как идут дела».
      Но деньги, привязанные к ним, привязанными быть не перестают: в покрытие
      они входят, иначе закрытие проекта делало бы учёт «дырявым» задним числом. */
-  const known={}; (projects||[]).forEach(p=>{ if(p&&p.id!=null) known[String(p.id)]=true; });
-  (projects||[]).filter(p=>p&&p.id!=null&&p.status!=='done').forEach(p=>{
+  const known={}; (projects||[]).forEach(p=>{ if(p&&p.id!=null) known[String(p.id)]=true; });      // и свой проект агентства: деньги к нему привязаны, но строки среди клиентских у него нет
+  (projects||[]).filter(p=>p&&p.id!=null&&!p.own&&p.status!=='done').forEach(p=>{
     const r={ id:p.id, name:p.name||'—', logo:p.logo||'', logoUrl:p.logoUrl||p.logo_url||'',
       plan:Math.round(Number(p.mrr)||0), planCost:Math.round(Number(p.cost)||0),
       got:0, spent:0, n:0 };
@@ -56393,7 +56416,7 @@ function finPlanAmtHint(){
    Человек правит число месяца и подтверждает, а не вводит всё заново. */
 function finPlanSuggest(){
   const P=(typeof PROJECTS!=='undefined'?PROJECTS:[])||[];
-  const live=P.filter(p=>p&&p.status!=='done');
+  const live=P.filter(p=>p&&!p.own&&p.status!=='done');
   /* Что уже заведено, второй раз не предлагаем. Иначе повторное нажатие
      удваивает зарплаты и поступления — а вместе с ними кассовый разрыв. */
   const have=(_FP()||[]).filter(x=>!x.archived_at);
@@ -57054,7 +57077,7 @@ function finEnvGiven(asOf){
   return s;
 }
 /* Проценты в платеже по займу — расход месяца (тело долга — нет), статья своя */
-const FIN_CAT_INT='Проценты по займам';
+const FIN_CAT_INT='Проценты по займам', FIN_CAT_OWN='Свой маркетинг';      // вторая — все расходы, записанные на свой проект агентства
 function _finLoanInt(o){ return (o && o.kind==='loan_repay') ? Math.min(Math.round(Number(o.amount)||0), Math.max(0, Math.round(Number(o.interest)||0))) : 0; }
 function finMonthMath(ops,P,opt){
   opt=opt||{};
@@ -57063,7 +57086,7 @@ function finMonthMath(ops,P,opt){
   let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
   const cut=(today&&today<to)?today:to;
   const adv=finAdvMath((ops||[]).filter(o=>o&&String(o.op_date||'').slice(0,10)<=cut)), back=adv.back;
-  const catOut={}, catIn={}; let advBack=0, loanInt=0;
+  const catOut={}, catIn={}, own=agOwnIds(); let advBack=0, loanInt=0;
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
     const d=String(o.op_date||'').slice(0,10);
@@ -57072,7 +57095,7 @@ function finMonthMath(ops,P,opt){
     const K=FIN_KINDS[o.kind]; if(!K||!K.money) return;
     const a=Math.round(Number(o.amount)||0); if(!(a>0)) return;
     n++;
-    const c=String(o.category||'').trim()||'Без категории';
+    const c=o.kind==='expense'&&own.has(String(o.project_id)) ? FIN_CAT_OWN : String(o.category||'').trim()||'Без категории';
     if(FIN_OP_IN[o.kind]){ gross+=a; catIn[c]=(catIn[c]||0)+a; if(o.kind==='prepay') advance+=a; }
     else if(o.kind==='refund_out'){ refund+=a; advBack+=back.get(o)||0; }
     else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
@@ -57104,9 +57127,9 @@ window.finMonthMath=finMonthMath;
    не с чем считать, а с двумя таблицами оно снова разъезжается. */
 function finMonthPlan(plans,ops,P){
   const b=finPlanBoard(plans,ops,{from:P.from,to:P.to});
-  const outC={}, inC={}; let outSum=0, inSum=0;
+  const outC={}, inC={}, own=agOwnIds(); let outSum=0, inSum=0;
   b.items.forEach(i=>{
-    const c=String((i.plan&&i.plan.category)||'').trim()||'Без категории';
+    const c=i.flow==='out'&&i.plan&&own.has(String(i.plan.project_id)) ? FIN_CAT_OWN : String((i.plan&&i.plan.category)||'').trim()||'Без категории';
     if(i.flow==='out'){ outSum+=i.amount; outC[c]=(outC[c]||0)+i.amount; }
     else { inSum+=i.amount; inC[c]=(inC[c]||0)+i.amount; }
   });
@@ -57368,7 +57391,8 @@ function _finProjMore(){
      на двух экранах стояли 45% и 48% под одним названием — разные базы. */
   const X=_FX(), P=_finMonth();
   const byProj={};
-  _finOps().forEach(o=>{ if(!o||o.voided_at||!o.project_id) return;
+  const ownP=agOwnIds();
+  _finOps().forEach(o=>{ if(!o||o.voided_at||!o.project_id||ownP.has(String(o.project_id))) return;
     const inc=FIN_OP_IN[o.kind], back=(o.kind==='refund_out');
     if(!inc&&!back) return;
     const d=String(o.op_date||'').slice(0,10); if(d<P.from||d>P.to) return;
@@ -57795,7 +57819,7 @@ function finEcoNext(){
   const withPlan={};
   (_FP()||[]).forEach(p=>{ if(p&&!p.archived_at&&p.project_id) withPlan[String(p.project_id)]=1; });
   const miss=((typeof PROJECTS!=='undefined'?PROJECTS:[])||[])
-    .filter(p=>p&&p.id!=null&&p.status!=='done'&&Math.round(Number(p.mrr)||0)>0&&!withPlan[String(p.id)]);
+    .filter(p=>p&&p.id!=null&&!p.own&&p.status!=='done'&&Math.round(Number(p.mrr)||0)>0&&!withPlan[String(p.id)]);
   if(!miss.length) return;
   toast('Осталось настроить: '+miss.length+' — открываю следующий');
   setTimeout(()=>finEcoOpen(miss[0].id),600);
@@ -58391,13 +58415,13 @@ function fn2MonthOps(ops, P, today){
    (расходы на проект), прибыль, маржа. Список — открытые проекты и все, у кого в
    месяце были деньги (закрытый проект, заплативший в этом месяце, не пропадает). */
 function fn2Projects(X, P, projects, today){
-  const byId = {}; (projects||[]).forEach(p => { if(p && p.id!=null) byId[String(p.id)] = p; });
+  const byId = {}, own = agOwnIds(); (projects||[]).forEach(p => { if(p && p.id!=null) byId[String(p.id)] = p; });      // свой проект агентства — не среди клиентских
   const rows = {}, order = [];
   const row = (id) => { const k = String(id); if(!rows[k]){ const p = byId[k];
     rows[k] = { id:k, name:(p&&p.name)||'Проект', mrr:Math.round(Number(p&&p.mrr)||0), gross:0, refund:0, advance:0, spent:0, n:0 }; order.push(k); }
     return rows[k]; };
-  (projects||[]).forEach(p => { if(p && p.id!=null && !AG_ARCHIVED_ST[String(p.status||'')]) row(p.id); });
-  fn2MonthOps(X.ops, P, today).forEach(o => { if(o.project_id==null) return;
+  (projects||[]).forEach(p => { if(p && p.id!=null && !own.has(String(p.id)) && !AG_ARCHIVED_ST[String(p.status||'')]) row(p.id); });
+  fn2MonthOps(X.ops, P, today).forEach(o => { if(o.project_id==null || own.has(String(o.project_id))) return;
     const r = row(o.project_id), a = Math.round(Number(o.amount)||0);
     if(o.kind==='income'||o.kind==='prepay'){ r.gross += a; r.n++; if(o.kind==='prepay') r.advance += a; }
     else if(o.kind==='refund_out'){ r.refund += a; r.n++; }
@@ -58557,7 +58581,7 @@ function fn2Team(ops, logs, P, today){
     const d = _fn2LogDay(l), sec = Math.max(0, Math.round(Number(l.seconds)||0)); if(d<P.from || d>P.to || !sec) return;
     const m = String(l.member_id), pj = String(l.project_id); (hrs[m] || (hrs[m] = {}))[pj] = ((hrs[m]||{})[pj]||0) + sec; });
   const people = {}; [hrs, paidNext, paidThis].forEach(o => Object.keys(o).forEach(k => { people[k] = 1; }));
-  const byProject = {}, noPay = [], unallocWho = []; let unalloc = 0, est = false;
+  const byProject = {}, noPay = [], unallocWho = [], own = agOwnIds(); let unalloc = 0, est = false;
   const proj = id => byProject[id] || (byProject[id] = { sec:0, hours:0, cost:0, est:false });
   const H1 = sec => Math.round(10*sec/3600)/10;
   Object.keys(people).forEach(m => {
@@ -58565,7 +58589,7 @@ function fn2Team(ops, logs, P, today){
     const exact = paidNext[m]>0, amt = exact ? paidNext[m] : (open ? (paidThis[m]||0) : 0);
     ps.forEach(k => { proj(k).sec += H[k]; });
     if(!tot){ if(exact){ unalloc += amt; unallocWho.push({ id:m, pay:amt }); } return; }
-    if(!amt){ noPay.push({ id:m, hours:H1(tot) }); return; }
+    if(!amt){ const cl = ps.reduce((a,k) => a+(own.has(k) ? 0 : H[k]), 0); if(cl) noPay.push({ id:m, hours:H1(cl) }); return; }      // часы на своём проекте агентства — не долг клиентских
     const parts = ps.map((k,i) => { const v = amt*H[k]/tot; return { k, i, v, f:Math.floor(v) }; });
     let rest = amt - parts.reduce((a,x) => a+x.f, 0);
     parts.slice().sort((a,b) => ((b.v-b.f)-(a.v-a.f)) || (a.i-b.i)).forEach(x => { if(rest>0){ x.f++; rest--; } });
@@ -58579,7 +58603,7 @@ function fn2Team(ops, logs, P, today){
 function fn2WithTeam(rows, T, projects){
   if(!T || T.err) return rows;
   const have = {}, mine = {}; rows.forEach(r => { have[r.id] = r; });
-  (projects||[]).forEach(p => { if(p && p.id!=null) mine[String(p.id)] = p; });
+  (projects||[]).forEach(p => { if(p && p.id!=null && !p.own) mine[String(p.id)] = p; });
   Object.keys(T.byProject).forEach(id => { if(have[id] || !mine[id]) return;      // только проекты этого агентства
     const p = mine[id], r = { id, name:p.name||'Проект', mrr:Math.round(Number(p.mrr)||0), gross:0, refund:0, advance:0, spent:0, n:0, got:0 };
     rows.push(r); have[id] = r; });
@@ -58620,19 +58644,19 @@ function fn2TeamFor(X, P){
 function fn2Cats(X, plans, P, today){
   const live = (plans||[]).filter(p => p && !p.archived_at);
   const M = finMonthMath(X.ops, P, { today: today||finToday() }), MP = finMonthPlan(live, X.ops||[], P);
-  const map = {};   // «Аренда» и «аренда» — одна статья
+  const map = {}, own = agOwnIds(), isOwn = id => id!=null && own.has(String(id));   // «Аренда» и «аренда» — одна статья
   const row = c => { const k = _fn2Cat0(c); return map[k] || (map[k] = { cat:c, plan:0, fact:0, proj:0, ag:0, regular:false }); };
   M.catOut.forEach(x => { row(x.name).fact += x.amount; });
   Object.keys(MP.byOut).forEach(c => { row(c).plan += MP.byOut[c]; });
   fn2MonthOps(X.ops, P, today).forEach(o => { const it = _finLoanInt(o); if(it>0) row(FIN_CAT_INT).ag += it;
     if(o.kind!=='expense' || finIsDistOut(o)) return;
-    const a = Math.round(Number(o.amount)||0) - finEnvPaid(o); if(!(a>0)) return; const r = row(_fn2Cat(o.category));   // оплаченное конвертом — не расход
-    if(o.project_id!=null) r.proj += a; else r.ag += a; });
-  live.forEach(p => { if(p.flow==='out' && p.every!=='once') row(_fn2Cat(p.category)).regular = true; });
+    const a = Math.round(Number(o.amount)||0) - finEnvPaid(o); if(!(a>0)) return; const r = row(isOwn(o.project_id) ? FIN_CAT_OWN : _fn2Cat(o.category));   // оплаченное конвертом — не расход
+    if(o.project_id!=null && !isOwn(o.project_id)) r.proj += a; else r.ag += a; });      // расход на свой проект — расход агентства
+  live.forEach(p => { if(p.flow==='out' && p.every!=='once') row(isOwn(p.project_id) ? FIN_CAT_OWN : _fn2Cat(p.category)).regular = true; });
   /* Чей расход по плану месяца — пока оплат нет (план «Видео» на проект — расход проекта, а не агентства) */
   finPlanBoard(live, X.ops||[], { from:P.from, to:P.to }).items.forEach(i => { if(i.flow!=='out') return;
-    const r = row(_fn2Cat(i.plan && i.plan.category)), w = r.whoPlan || (r.whoPlan = { proj:false, ag:false });
-    if(i.plan && i.plan.project_id!=null && i.plan.project_id!=='') w.proj = true; else w.ag = true; });
+    const mine = !!i.plan && isOwn(i.plan.project_id), r = row(mine ? FIN_CAT_OWN : _fn2Cat(i.plan && i.plan.category)), w = r.whoPlan || (r.whoPlan = { proj:false, ag:false });
+    if(!mine && i.plan && i.plan.project_id!=null && i.plan.project_id!=='') w.proj = true; else w.ag = true; });
   return Object.keys(map).map(k => map[k]).filter(r => r.plan || r.fact).sort((a,b) => (b.fact-a.fact) || (b.plan-a.plan));
 }
 /* Помощник по шагам. На входе — посчитанное состояние месяца, на выходе — пять шагов
@@ -59791,6 +59815,7 @@ function fnvPL(X, P){
       +(T.est ? ' «≈» — выплаты за '+escH(P.label)+' ещё нет: оценка по последней выплате.' : ''),
     T.stale ? 'Свежие часы не загрузились — показаны загруженные раньше.' : '',
     T.unalloc ? 'Не разложено '+_finNum(T.unalloc)+' — нет часов по таймеру: '+T.unallocWho.map(x => escH(name(x.id))+' ('+_finNum(x.pay)+')').join(', ')+'. Эти деньги остаются общим расходом агентства.' : '',
+    ...[...agOwnIds()].map(id => T.byProject[id]).filter(x => x && x.sec>0).map(x => 'На свой проект ушло '+hh(x.sec)+(x.cost ? ', это '+(x.est ? '≈ ' : '')+_finNum(x.cost)+' зарплаты' : '')+'. В прибыль клиентских проектов это не входит.'),
     np.length ? 'Платите зарплату с сотрудником в поле «Кому» и без проекта — она разложится по проектам по часам таймера сама.' : ''].filter(Boolean);
   const team = '<div class="fnv-card fnv-plteam"><div class="fnv-ch"><span class="fnv-ttl">'+(np.length ? 'Часы команды без выплаты' : 'Команда')+'</span>'
       +(np.length ? '<span class="fnv-n vio fnv-tot">'+hh(npH*3600)+'</span>' : '')+'</div>'
@@ -60146,6 +60171,7 @@ function _fnvLogOps(noVoidFilter){
   const ql = String(FIN_LOG.q||'').trim().toLowerCase();
   if(ql==='без категории') ops = ops.filter(o => o.kind==='expense' && !String(o.category||'').trim());
   else if(ql===FIN_CAT_INT.toLowerCase()) ops = ops.filter(o => _finLoanInt(o)>0 || (o.kind==='expense' && _fn2Cat0(o.category)===ql));   // и своя статья с тем же именем
+  else if(ql===FIN_CAT_OWN.toLowerCase()){ const own = agOwnIds(); ops = ops.filter(o => o.kind==='expense' && (own.has(String(o.project_id)) || _fn2Cat0(o.category)===ql)); }
   else if(FIN_LOG.q){ const q = FIN_LOG.q.toLowerCase();
     ops = ops.filter(o => ((o.note||'')+' '+(o.category||'')+' '+(o.counterparty||'')+' '+((FIN_KINDS[o.kind]||{}).l||'')).toLowerCase().indexOf(q)>=0); }
   if(!noVoidFilter && FIN_LOG.v===false) ops = ops.filter(o => !o.voided_at);
@@ -60781,9 +60807,12 @@ const MIN_CYCLES_FOR_SPEED=3;      // меньше — скорость нена
 const MIN_DUE_FOR_RELIAB=3;        // меньше — пунктуальность ненадёжна
 const FAST_REJECT_H=8;             // возврат в первые 8ч после взятия ≈ реджект по ТЗ, вина исполнителя ниже
 
+/* журнал без своего проекта агентства: его задачи и этапы — работа, но баллов и просрочки в рейтинг не несут */
+function _teamRawRated(raw){ const own=agOwnIds(); if(!raw||!own.size) return raw; const ok=id=>id==null||!own.has(String(id)), tp=raw.taskProj||{};
+  return Object.assign({},raw,{ tasks:(raw.tasks||[]).filter(t=>ok(t.project_id)), hist:(raw.hist||[]).filter(h=>ok(h.project_id)), taskHist:(raw.taskHist||[]).filter(h=>ok(h.project_id)&&ok(tp[h.task_id])) }); }
 function computeTeamMetrics(){
   const win=_tWindow();
-  const raw=window._teamRaw;
+  const raw=_teamRawRated(window._teamRaw);
   const members=(typeof TEAM!=='undefined'?TEAM:[]);
   const inWin=ms=> ms>=win.t0 && ms<win.t1;
   const inPrev=ms=> ms>=win.prevT0 && ms<win.prevT1;
@@ -60949,7 +60978,7 @@ function _teamSmmScore(projLinks){
 function computeDeptScores(){
   const tm=computeTeamMetrics();
   const byId={}; tm.rows.forEach(r=>{ byId[r.m._id]=r; });
-  const PJ=(typeof PROJECTS!=='undefined'?PROJECTS:[]);
+  const PJ=(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(agNotOwn);
   const deptMap={};
   (typeof TEAM!=='undefined'?TEAM:[]).forEach(e=>{ const d=e.dept||'—';
     const x=deptMap[d]||(deptMap[d]={name:d,emps:[],memberIds:new Set()});
@@ -61351,10 +61380,12 @@ let _tmkRo='';
 function tmkRosette(){ if(_tmkRo) return _tmkRo; let d=''; for(let i=0;i<=180;i++){ const t=i/180*Math.PI*2, r=150+34*Math.sin(6*t); d+=(i?'L':'M')+(200+r*Math.cos(t)).toFixed(1)+' '+(200+r*Math.sin(t)*.42).toFixed(1); } let u=''; for(let i=0;i<24;i++) u+='<use href="#tmk-w" transform="rotate('+(i*7.5)+' 200 200)"/>'; return _tmkRo='<svg class="tmk-ro" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width=".7" aria-hidden="true"><defs><path id="tmk-w" d="'+d+'"/></defs>'+u+'</svg>'; }
 /* машиночитаемая строка, как в настоящем паспорте: украшение, для чтения вслух скрыта */
 function tmkMrz(m){ const t=s=>_npwTranslit(s).toUpperCase().trim().replace(/[^A-Z0-9]+/g,'<'), n=t(m.name).split('<'), l=n.length>1?n.slice(1).join('<')+'<<'+n[0]:n[0]; const pad=(s,k)=>(s+'<'.repeat(60)).slice(0,k); return pad('P<DTR'+l,40)+'\n'+pad(t(m.dept)+'<<'+t(m.role),40); }
+/* сколько человек работал над своим проектом агентства за выбранный срок: работа видна, баллов не даёт */
+function tmkOwnHours(id){ const own=agOwnIds(); if(!own.size) return ''; const w=_tWindow(); let s=0; (window._timeLogs||[]).forEach(l=>{ if(!l||l.kind&&l.kind!=='work'||String(l.member_id)!==String(id)||!own.has(String(l.project_id))) return; const t=Date.parse(l.started_at||''); if(t>=w.t0&&t<w.t1) s+=+l.seconds||0; }); return s>=60?_cycHrs(s*1000):''; }
 function tmkPass(r){
   const m=r.m, rk=r.rank||0, of=TMK.M.rows.filter(x=>x.rank).length, low=!rk, me=(window.tMe&&window.tMe())||{}, F=(k,v,own)=>v?'<div><small>'+k+'</small><b'+(own?' data-own':'')+'>'+escH(v)+'</b></div>':'', ret=r.retPct!=null?r.retPct+'%':'—';
   return '<div class="tmk-bar"><button type="button" onclick="tmkBack()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>К карте</button>'+(typeof dmOk==='function'&&dmOk()&&String(m._id)!==String(me.id)?'<button type="button" class="r" onclick="dmOpen(\''+_ddJ(m._id)+'\')">Написать</button>':'')+'<button type="button" onclick="pmCardOpen(\''+_ddJ(m._id)+'\')">Вся карточка</button></div>'
-    +'<div class="tmk-bk"><div class="tmk-pg a">'+tmkRosette()+'<div class="tmk-ph"><b>Паспорт сотрудника</b><span data-own>'+escH(me.agencyName||me.agency_name||'')+'</span></div><div class="tmk-id">'+tmkAv(m,168)+(rk&&rk<=3?'<span class="tmk-st"><b>'+rk+'</b>место</span>':'')+'</div><h2 data-own>'+escH(m.name||'—')+'</h2><div class="tmk-fs">'+F('Должность',m.role||'Сотрудник')+F('Команда',m.dept,1)+F('В агентстве с',m.hire_date?_dDateFull(m.hire_date):'')+F('Место в рейтинге',low?'':rk+' из '+of)+'</div><pre class="tmk-mz" data-own aria-hidden="true">'+escH(tmkMrz(m))+'</pre></div>'
+    +'<div class="tmk-bk"><div class="tmk-pg a">'+tmkRosette()+'<div class="tmk-ph"><b>Паспорт сотрудника</b><span data-own>'+escH(me.agencyName||me.agency_name||'')+'</span></div><div class="tmk-id">'+tmkAv(m,168)+(rk&&rk<=3?'<span class="tmk-st"><b>'+rk+'</b>место</span>':'')+'</div><h2 data-own>'+escH(m.name||'—')+'</h2><div class="tmk-fs">'+F('Должность',m.role||'Сотрудник')+F('Команда',m.dept,1)+F('В агентстве с',m.hire_date?_dDateFull(m.hire_date):'')+F('Место в рейтинге',low?'':rk+' из '+of)+F('Наш проект, без баллов',tmkOwnHours(m._id))+'</div><pre class="tmk-mz" data-own aria-hidden="true">'+escH(tmkMrz(m))+'</pre></div>'
     +'<div class="tmk-pg b"><div class="tmk-vs'+(low?' lo':'')+'"><div><small>'+(low&&r.n<3?'Закрыто для оценки':'Общий балл')+'</small><b>'+(low?(r.n<3?r.n+'<i>из 3</i>':'—'):r.tpi)+'</b></div><span>'+(low?(r.n<3?'Ещё '+(3-r.n)+' '+_taskWord(3-r.n)+' до оценки':'Мало данных'):'за '+_periodLbl())+'</span><i class="tmk-cd" aria-hidden="true"></i></div><div class="tmk-ks">'
     +Object.keys(TMK_A).map(k=>{ const v=r[k], a=tmkAvg(k); return '<div class="tmk-k"><span><b>'+TMK_A[k][0]+'</b><small>'+TMK_A[k][3]+'</small></span><span class="tr">'+(v==null?'':'<i style="width:'+Math.round(v)+'%"></i>')+'<s style="left:'+Math.round(a)+'%"></s></span><b class="v'+(v==null?' z':'')+'">'+(v==null?'—':Math.round(v))+'</b></div>'; }).join('')+'<p class="tmk-lg"><s></s>среднее по команде</p></div>'
     +'<div class="tmk-ft"><div><b>'+r.tp+'</b><small>закрыто задач и этапов</small></div><div><b>'+tmkCyc(r.medCycle)+'</b><small>до сдачи</small></div><div><b>'+ret+'</b><small>вернули</small></div><div><b>'+r.open+'</b><small>'+(r.overdue?'открыто, <i>'+r.overdue+' просрочено</i>':'открыто')+'</small></div></div></div></div>';
@@ -69221,7 +69252,7 @@ function _kbPortList(){
   var out=[];
   KB_PROJECTS.forEach(function(e){
     if(AG_ARCHIVED_ST[String(e.st||'')]) return;
-    var pr=_kbProjOf(e); if(!pr||!pr.id) return;
+    var pr=_kbProjOf(e); if(!pr||!pr.id||pr.own) return;      // сравниваем клиентские проекты
     out.push({ e:e, pr:pr, id:String(pr.id), key:String(e.key!=null?e.key:kbKeyOf(pr)) });
   });
   _KB_PORTL=out;
@@ -79793,7 +79824,7 @@ function _sideRefreshBadges(){
   try{ const _DL=dlSyncBuckets();
     if(Array.isArray(_DL)){
       const _vis=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;
-      dlOver=_DL.filter(function(d){ return d && dlSees(d,_vis) && d.bucket==='overdue'; }).length; } }catch(e){}
+      const _own=agOwnIds(); dlOver=_DL.filter(function(d){ return d && dlSees(d,_vis) && d.bucket==='overdue' && !_own.has(String(d.pid)); }).length; } }catch(e){}
   const dl=document.getElementById('ag-dl-ct');
   if(dl){ if(dlOver>0){ dl.textContent=dlOver; dl.className='ct alert-neg'; dl.title=dlOver+' просроченных'; dl.style.display=''; }
     else { dl.style.display='none'; dl.className='ct'; dl.textContent=''; dl.title=''; } }
@@ -79857,7 +79888,7 @@ function _sideRefreshBadges(){
       const P=(typeof agVisibleProjects==='function')?agVisibleProjects()
         :((typeof PROJECTS!=='undefined'&&PROJECTS)||[]);
       if(O && O._loaded && Array.isArray(P)){
-        const active=P.filter(p=>p && !agIsArchivedProject(p));
+        const active=P.filter(p=>p && !p.own && !agIsArchivedProject(p));
         const onTrack=active.filter(p=>!p._overdue && !(p._lastActDays!=null && p._lastActDays>=14)).length;
         if(active.length) healthPct=Math.round(100*onTrack/active.length);
       }
@@ -82455,9 +82486,9 @@ async function tgTeamSummary(){
     // ТЕКУЩАЯ ЗАГРУЗКА: активные задачи активных проектов и агентства
     const meta={}, [tasks, { data:_dp, error:_de }] = await Promise.all([
       window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,status,project_id').neq('status','done').order('id'),30000,meta),   // как у tg-cron: проекты и агентство
-      SB.from('projects').select('id,status') ]);
+      SB.from('projects').select('id,status,own') ]);
     if(meta.error||_de) throw meta.error||_de;
-    const _ds=new Set((_dp||[]).filter(x=>AG_ARCHIVED_ST[String(x.status||'')]).map(x=>x.id));
+    const _ds=new Set((_dp||[]).filter(agOffRow).map(x=>x.id));
     const by={}; (tasks||[]).filter(t=>!_ds.has(t.project_id)).forEach(t=>{ const a=t.assignee_id||'_none'; (by[a]||(by[a]={active:0,wait:0,review:0,total:0})); by[a].total++;
       if(t.status==='active')by[a].active++; else if(t.status==='wait')by[a].wait++; else if(t.status==='review')by[a].review++; });
     const team=(typeof TEAM!=='undefined')?TEAM:[];
@@ -82507,9 +82538,9 @@ async function tgTeamDone(){
   const res=document.getElementById('tgt-done-res'); if(res){ res.textContent='Считаем и отправляем…'; res.style.color='var(--txt-3)'; }
   try{
     const cutoff=new Date(Date.now()-7*86400000).toISOString();
-    const meta={}, tasks = await window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,completed_at').eq('status','done').gte('completed_at',cutoff).order('id'),30000,meta);   // как у tg-cron: проекты и агентство
+    const meta={}, tasks = await window._sbPageAll(()=>SB.from('project_tasks').select('id,assignee_id,completed_at,project_id').eq('status','done').gte('completed_at',cutoff).order('id'),30000,meta);   // как у tg-cron: проекты и агентство
     if(meta.error) throw meta.error;
-    const by={}; (tasks||[]).forEach(t=>{ const a=t.assignee_id||'_none'; by[a]=(by[a]||0)+1; });
+    const own=agOwnIds(), by={}; (tasks||[]).filter(t=>!own.has(String(t.project_id))).forEach(t=>{ const a=t.assignee_id||'_none'; by[a]=(by[a]||0)+1; });
     const team=(typeof TEAM!=='undefined')?TEAM:[];
     const rows=team.map(m=>({name:m.name, n:by[m._id]||0})).filter(r=>r.n>0).sort((a,b)=>b.n-a.n);
     const total=Object.keys(by).filter(k=>k!=='_none').reduce((n,k)=>n+by[k],0);
@@ -82635,7 +82666,7 @@ const mapAgency = (a, c) => ({ id:a.id, name:a.name, slug:a.slug, vertical:a.ver
    и журнал часов в шапке. Без него finance везде читался пустым объектом. */
 window.mapAgency = mapAgency;   /* нужен проверкам: признак «наше агентство» едет из базы именно здесь */
 const mapProject = p => ({ id:p.id, name:p.name, finance:p.finance||{}, logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(),
-  logoUrl:imgOwn(p.logo_url), cat:p.category||'—', svc:p.service||'SMM', pct:p.pct||0,
+  logoUrl:imgOwn(p.logo_url), cat:p.category||'—', svc:p.service||'SMM', pct:p.pct||0, own:!!p.own,
   /* «|| 6» выдумывало шесть несуществующих этапов проекту без этапов: средний прогресс
      занижался, а карточка обещала загрузку того, чего нет. Реальные числа приходят из агрегатов. */
   stages:(p.stages_done||0)+' / '+(p.stages_total||0), health:p.health||'В норме',
@@ -83658,9 +83689,9 @@ window.tUpdateMyAvatar = async (file) => {
     toast('Аватар обновлён');
   } catch(e){ toast('Ошибка загрузки: ' + (e.message||e)); }
 };
-window.pjErr=e=>{ const m=String((e&&e.message)||e); return /project settings can be changed/.test(m)?'Название, услугу, тариф, статус и главного менеджера меняет владелец агентства':/project leads can be changed/.test(m)?'Менеджеров проекта добавляет владелец или директор':'Ошибка: '+m; };
+window.pjErr=e=>{ const m=String((e&&e.message)||e); return /project settings can be changed/.test(m)?'Название, услугу, тариф, статус и главного менеджера меняет владелец агентства':/project_own_denied/.test(m)?'Отметку «Наш проект» меняет только владелец':/PROJECT_LIMIT_REACHED/.test(m)?'По тарифу нет места ещё для одного проекта клиента':/project leads can be changed/.test(m)?'Менеджеров проекта добавляет владелец или директор':'Ошибка: '+m; };
 window.tProjectUpdate = async (id,patch) => { try { const {error}=await SB.from('projects').update(patch).eq('id',id); if(error)throw error;
-  if(typeof pd2Close==='function')pd2Close(); toast('Проект обновлён'); await window.tLoadAll(ME.role); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast(pjErr(e)); } };
+  if(typeof pd2Close==='function')pd2Close(); toast('Проект обновлён'); await window.tLoadAll(ME.role); if('own' in patch) await agReloadProjCount(); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast(pjErr(e)); } };
 window.tProjectDelete = async (id) => { try { try{ await SB.from('content_shares').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_approvals').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_plans').delete().eq('project_id',id); }catch(_e){} const {error}=await SB.from('projects').delete().eq('id',id); if(error)throw error;
   if(typeof pd2Close==='function')pd2Close(); if(typeof closeProject==='function')closeProject(); toast('Проект удалён'); await window.tLoadAll(ME.role); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast('Ошибка: '+(e.message||e)); } };
 /* ═══════════ Календарь-брони (Фаза 2) ═══════════ */
@@ -83894,12 +83925,12 @@ window.tLoadOverview = async () => {
        молча не доезжала до velocity, откатов и on-time. */
     SB.from('task_history').select('task_id').limit(1),
     PG(()=>SB.from('project_members').select('project_id,member_id').order('project_id')),
-    PG(()=>SB.from('projects').select('id,status').order('id')),
+    PG(()=>SB.from('projects').select('id,status,own').order('id')),
     window._sbHist('task','task_id,project_id,old_status,new_status,created_at'),
     window._sbHist('cycle','project_id,archived_at').catch(()=>[])     // не доехали — работает прежнее правило
   ]);
   /* архив (завершённые проекты) не должен попадать в агрегаты: просрочка, velocity, откаты, on-time */
-  const _arch = new Set(); (pjr||[]).forEach(r => { if(AG_ARCHIVED_ST[String(r.status||'')]) _arch.add(r.id); });
+  const _arch = new Set(); (pjr||[]).forEach(r => { if(agOffRow(r)) _arch.add(r.id); });      // и свой проект агентства
   const _live = x => !_arch.has(x.project_id);
   /* scope сотрудника строим из project_members НАПРЯМУЮ: agVisibleProjectIds() читает p._team,
      который заполняет параллельный загрузчик — при гонке scope оказывался пустым и вся сводка обнулялась */
@@ -84056,7 +84087,7 @@ window.tLoadCycles = async () => {
     _pageAll(() => SB.from('project_stages').select('id,name,project_id').order('id')),
     window._sbFresh(() => SB.from('project_tasks').select('id,title,status,stage_id,project_id,time_spent,timer_started,timer_plan_sec,review_spent,review_started,review_by,review_kind,assignee_id,assignees,created_at,completed_at').not('project_id','is',null), 'created_at'),
     _pageAll(() => SB.from('project_members').select('project_id,member_id').order('project_id')),
-    _pageAll(() => SB.from('projects').select('id,status').order('id')),
+    _pageAll(() => SB.from('projects').select('id,status,own').order('id')),
     /* согласования с клиентом: круги и скорость ответа — часть того же вопроса
        «сколько работа ждёт утверждения», только по ту сторону */
     window._sbFresh(() => SB.from('task_approvals').select('id,project_id,task_id,title,status,round,sent_at,decided_at'), 'sent_at').catch(()=>[]),
@@ -84065,7 +84096,7 @@ window.tLoadCycles = async () => {
     window._sbHist('cycle','project_id,archived_at').catch(()=>[])
   ]);
   /* завершённые проекты в аналитику циклов не идут — метрики должны описывать живой портфель */
-  const _archCy = new Set(); (pjr||[]).forEach(r => { if(AG_ARCHIVED_ST[String(r.status||'')]) _archCy.add(r.id); });
+  const _archCy = new Set(); (pjr||[]).forEach(r => { if(agOffRow(r)) _archCy.add(r.id); });      // и свой проект агентства
   /* scope сотрудника — из project_members напрямую, без зависимости от параллельного загрузчика */
   let _visCy = null;
   if (typeof agProjectAccessMode==='function' && agProjectAccessMode()!=='all'){
@@ -84747,8 +84778,8 @@ async function khdGoals(goals){ const G=goals.filter(g=>g&&g.scope_id&&KHD[g.met
 /* кто остался, кто ушёл и у кого скоро конец договора */
 function khdList(l){ const nm=x=>x.project?'<span data-own>'+escH(x.project)+'</span>':'<span>Проект, закрытый для вас</span>', o={ lost:0, wait:1, kept:2 }, t=x=>x.state==='kept'?'продлён'+(x.next?', договор до '+khdDay(x.next):''):x.state==='wait'?x.due?'договор до '+khdDay(x.due):'договор ещё идёт':x.closed?'закрыт '+khdDay(x.closed):x.due?'не продлён, договор кончился '+khdDay(x.due):'не продлён'; return '<ul class="klt-l khd-l">'+l.slice().sort((a,b)=>o[a.state]-o[b.state]||String(a.due||'')<String(b.due||'')&&-1||1).map(x=>'<li>'+nm(x)+'<small class="'+x.state+'">'+t(x)+'</small></li>').join('')+'</ul>'; }
 /* пункт в окне цели — только когда по нему есть что считать: у проекта есть даты договора, у сотрудника — свои проекты, а база уже умеет */
-function khdOffer(cat,id,g){ const k=g&&KHD[g.metric_key]?[g.metric_key]:null; if(k) return k; if(cat==='project') return (id?[ksProj(id)]:typeof PROJECTS!=='undefined'?PROJECTS:[]).some(p=>p&&khdTerm(p)!=null)?['term']:[]; if(cat!=='member'||khdS.off||!KS.hd||KS.hd.err) return []; return (id?khdLeads(id):Object.values(KS.hd.m).some(l=>l.length))?['keep']:[]; }
-Object.assign(window,{ KHD, khdLoad, khdGoals, khdTerm, khdNow, khdLeads });
+function khdOffer(cat,id,g){ const k=g&&KHD[g.metric_key]?[g.metric_key]:null; if(k) return k; if(cat==='project') return (id?[ksProj(id)]:typeof PROJECTS!=='undefined'?PROJECTS:[]).some(p=>p&&!p.own&&khdTerm(p)!=null)?['term']:[]; if(cat!=='member'||khdS.off||!KS.hd||KS.hd.err) return []; return (id?khdLeads(id):Object.values(KS.hd.m).some(l=>l.length))?['keep']:[]; }
+Object.assign(window,{ KHD, khdOffer, khdLoad, khdGoals, khdTerm, khdNow, khdLeads });
 /* ═══ конец удержания ═══ */
 /* ═══ KPI по финансам ═══ (решение владельца 2026-12-29: получено, расходы, прибыль, маржа — по проекту и по агентству)
    Своих формул нет: считает finFactMath модуля «Финансы» по его же журналу. Видят те, кому открыты «Финансы»: им и отдаёт журнал база,
@@ -84867,6 +84898,9 @@ window._kpiTeamMembers = async (teamId, atISO) => {
 /* Внутренний фильтр задач/истории по scope */
 window._kpiFilterByScope = async (raw, scopeKind, scopeId) => {
   let out;
+  const _own = scopeKind === 'project' ? null : agOwnIds();
+  if (_own && _own.size){ const ok = id => id == null || !_own.has(String(id)), bt = raw.byTask || {};
+    raw = Object.assign({}, raw, { tasks:raw.tasks.filter(t => ok(t.project_id)), stageHist:raw.stageHist.filter(h => ok(h.project_id)), taskHist:raw.taskHist.filter(h => ok(h.project_id) && ok((bt[h.task_id]||{}).project_id)) }); }
   if (scopeKind === 'agency' || !scopeKind) out = { tasks: raw.tasks, taskHist: raw.taskHist, stageHist: raw.stageHist };
   else if (scopeKind === 'project'){
     const _ag = scopeId === KPI_AG_ROW, _pid = _ag ? null : scopeId;               /* «Дела агентства» — задачи без проекта */
@@ -85084,8 +85118,8 @@ window._kpiSmmScopeProjects = async (scopeKind, scopeId) => {
      проекты, и одна и та же цифра в двух разделах не сходилась. Точечный
      scope='project' не трогаем: если человек открыл архивный проект, он
      смотрит его историю осознанно. */
-  const P = ((typeof agActiveProjects==='function')
-    ? agActiveProjects()
+  const P = ((typeof agClientProjects==='function')
+    ? agClientProjects()
     : (typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(x=>!AG_ARCHIVED_ST[String((x&&x.status)||'')]));
   let pids;
   if (scopeKind === 'project') pids = [scopeId];
@@ -85342,7 +85376,7 @@ window.kpiComputeMarginPct = async (scopeKind, scopeId, fromISO, toISO) => {
     const p = P.find(x => x.id === scopeId); if (!p) return {value:null,sample_size:0,confidence:null};
     rev = +p.mrr||0; cost = +p.cost||0; n = 1;
   } else if (scopeKind === 'agency' || !scopeKind){
-    P.filter(p => !AG_ARCHIVED_ST[String(p.status||'')] && p.status !== 'blocked').forEach(p => {
+    P.filter(p => !p.own && !AG_ARCHIVED_ST[String(p.status||'')] && p.status !== 'blocked').forEach(p => {
       rev += +p.mrr||0; cost += +p.cost||0; n++;
     });
   } else return {value:null,sample_size:0,confidence:null};
@@ -85357,7 +85391,7 @@ window.kpiComputeProfitHour = async (scopeKind, scopeId, fromISO, toISO) => {
   let rev = 0, cost = 0;
   let pids = [];
   if (scopeKind === 'project'){ const p = P.find(x => x.id === scopeId); if(!p) return {value:null,sample_size:0,confidence:null}; rev=+p.mrr||0; cost=+p.cost||0; pids=[scopeId]; }
-  else if (scopeKind === 'agency' || !scopeKind){ P.filter(p => !AG_ARCHIVED_ST[String(p.status||'')] && p.status !== 'blocked').forEach(p => { rev+=+p.mrr||0; cost+=+p.cost||0; pids.push(p.id); }); }
+  else if (scopeKind === 'agency' || !scopeKind){ P.filter(p => !p.own && !AG_ARCHIVED_ST[String(p.status||'')] && p.status !== 'blocked').forEach(p => { rev+=+p.mrr||0; cost+=+p.cost||0; pids.push(p.id); }); }
   else return {value:null,sample_size:0,confidence:null};
   // time_logs за период
   const meta = {}, data = await window._sbPageAll(() => SB.from('time_logs').select('id,seconds,project_id,kind').gte('started_at', fromISO).lte('started_at', toISO).in('project_id', pids).order('id'), 30000, meta);
@@ -85402,7 +85436,7 @@ window.kpiComputeNRR = async (scopeKind, scopeId, fromISO, toISO) => {
 window.kpiComputeConcentration = async (scopeKind, scopeId, fromISO, toISO) => {
   if (scopeKind !== 'agency' && scopeKind) return {value:null,sample_size:0,confidence:null};
   const P = (typeof PROJECTS!=='undefined'?PROJECTS:[]);
-  const active = P.filter(p => !AG_ARCHIVED_ST[String(p.status||'')] && p.status !== 'blocked');
+  const active = P.filter(p => !p.own && !AG_ARCHIVED_ST[String(p.status||'')] && p.status !== 'blocked');
   const totals = {};
   active.forEach(p => { const cid = p.client_id || p.id; totals[cid] = (totals[cid]||0) + (+p.mrr||0); });
   const totalSum = Object.values(totals).reduce((s,v)=>s+v,0);
@@ -85470,7 +85504,7 @@ window.kpiComputePortfolioAll = async (sc, id, from, to) => {
 /* Здоровье портфеля — как в Сводке: не просроченные И не застойные (14+ дней без активности) */
 window.kpiComputePortfolioHealth = async (sc, id) => {
   if (sc && sc !== 'agency') return { value:null, sample_size:0, confidence:null };
-  const active = (typeof agActiveProjects==='function') ? agActiveProjects()
+  const active = (typeof agClientProjects==='function') ? agClientProjects()
                : ((typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => !AG_ARCHIVED_ST[String((p&&p.status)||'')]));   // scope сотрудника + без архива
   if (!active.length) return { value:null, sample_size:0, confidence:null };
   const STALE_DAYS = 14;
@@ -85517,7 +85551,7 @@ window.kpiComputeMRR = async (sc, id) => {
   const F = (typeof FINANCE!=='undefined' ? FINANCE : {}) || {};
   if (F.totalMrr == null){
     // Fallback: сумма mrr из PROJECTS
-    const active = ((typeof agActiveProjects==='function') ? agActiveProjects()
+    const active = ((typeof agClientProjects==='function') ? agClientProjects()
                   : (typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => !AG_ARCHIVED_ST[String((p&&p.status)||'')])).filter(p => p.status !== 'blocked');
     const sum = active.reduce((s,p) => s + (+p.mrr || 0), 0);
     return { value: sum, sample_size: active.length, confidence: _kpiConfidence('mrr', active.length) };
@@ -86985,7 +87019,7 @@ window._kpiScopeRows = (scope) => {
     return ((typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => !AG_ARCHIVED_ST[String(p.status||'')])).map(p => ({
       id: p.id,
       name: p.name || '—',
-      subtitle: ((p.service ? p.service : '') + (p.category ? (p.service ? ' · ' : '') + p.category : '')) || '',
+      subtitle: (p.own ? 'Наш проект · ' : '') + ((p.service ? p.service : '') + (p.category ? (p.service ? ' · ' : '') + p.category : '')) || '',
       avatarUrl: p.logoUrl || p.logo_url || null,
       color: 'var(--accent)',
       initials: (p.name||'?').split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase(),
@@ -88071,7 +88105,7 @@ window._kpiScopeRows = (scope) => {
     return ((typeof agActiveProjects==='function')?agActiveProjects():(typeof PROJECTS!=='undefined'?PROJECTS:[]).filter(p => !AG_ARCHIVED_ST[String(p.status||'')])).map(p => ({
       id: p.id,
       name: p.name || '—',
-      subtitle: ((p.service ? p.service : '') + (p.category ? (p.service ? ' · ' : '') + p.category : '')) || '',
+      subtitle: (p.own ? 'Наш проект · ' : '') + ((p.service ? p.service : '') + (p.category ? (p.service ? ' · ' : '') + p.category : '')) || '',
       // logo_url — реальный URL; logo — обычно одна буква для fallback
       avatarUrl: _kpiIsValidUrl(p.logoUrl) ? p.logoUrl : (_kpiIsValidUrl(p.logo_url) ? p.logo_url : null),
       color: 'var(--accent)',
@@ -88485,11 +88519,12 @@ window.tLoadFinance = async () => {
       SB.from('project_contracts').select('project_id,start_date')
     ]).then(v => ({ v }), e => ({ e }));
   const [res, tt, snapsRes, svcRes] = await Promise.all([
-    SB.from('projects').select('id,name,service,status,category,logo,logo_url,mrr,cost,finance,tariff,created_at'),
+    SB.from('projects').select('id,name,service,status,category,logo,logo_url,mrr,cost,finance,tariff,created_at,own'),
     window._sbPageAll(() => SB.from('project_tasks').select('id,project_id,status,time_spent,timer_started,timer_plan_sec').not('project_id','is',null).order('id')).then(d=>({data:d})),
     SB.from('fin_snapshots').select('*').order('period'),
     SB.from('project_services').select('project_id,service,tariff,mrr,cost,status') ]);
   if (res.error) { FINANCE = { ready:false }; return; }   // поля mrr/cost/finance ещё не добавлены
+  res.data = (res.data||[]).filter(agNotOwn);      // свой проект агентства — не клиент: ни дохода, ни оттока
   const _visFi = (typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;   // scope=member → Set(pid) видимых проектов; иначе null
   /* Пометка «это не агентские деньги, а срез по своим проектам». Сам раздел
      «Финансы» об этом знал и прятал агентские плитки, а значок в меню, метрики
@@ -89200,10 +89235,13 @@ async function _pvErrMsg(_pv, _pvErr){
 }
 window.tProvisionClient = async (c) => {
   const _me=(window.tMe&&window.tMe())||ME||{};
-  try { const { data:_pv, error:_pvErr } = await SB.functions.invoke('provision-client', { body:{
+  try { let _pv=null, _pvErr=null;
+    /* свой проект — без входа клиента: строку заводит сам владелец, правила и лимит проверяет база */
+    if(c.own){ const P=c.project, q=await SB.from('projects').insert({ agency_id:_me.agency_id, own:true, name:P.name, logo:(P.name||'?')[0].toUpperCase(), logo_url:P.logo_url||null, category:P.category||'—', service:P.service||'SMM', pct:0, stages_done:0, stages_total:0, status:'active' }).select('id').single(); _pv=q.data?{ project:q.data }:null; _pvErr=q.error; }
+    else { const q=await SB.functions.invoke('provision-client', { body:{
       email:(c.login||'client')+'@'+(c.slug||'agency')+'.triada.app', password:c.pass,
-      login:c.login, full_name:c.full_name, project:c.project }});
-    const _pvMsg = await _pvErrMsg(_pv, _pvErr);
+      login:c.login, full_name:c.full_name, project:c.project }}); _pv=q.data; _pvErr=q.error; }
+    const _pvMsg = c.own ? (_pvErr ? (_pvErr.message||'нет ответа') : '') : await _pvErrMsg(_pv, _pvErr);
     if(_pvMsg){
       console.error('provision-client failed', _pvErr||_pv);
       /* Триггер БД enforce_project_limit → серверная защита от переполнения даже при рассинхроне UI.
@@ -89258,7 +89296,7 @@ window.tProvisionClient = async (c) => {
     }
     await window.tLoadAll(_me.role);
     try{ if(typeof agReloadProjCount==='function') await agReloadProjCount(); }catch(_){}
-    toast('Проект и клиентский доступ созданы');
+    toast(c.own ? 'Наш проект создан' : 'Проект и клиентский доступ созданы');
     if (typeof agFilter !== 'undefined') agFilter='active'; renderProjects();
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
 };
@@ -90307,9 +90345,10 @@ window._kpi3FillPointA = async () => {
     rowVals = rows.map(r => _kpi3.rowVals[`${cat}|${r.id}`]);
   }
   if (!mine()) return;
+  const _ownK = cat === 'project' ? agOwnIds() : new Set(), avgVals = _ownK.size ? rowVals.filter((v, i) => !_ownK.has(String(rows[i].id))) : rowVals;      // среднее «по всем» — без своего проекта агентства
   const relByMetric = {};
   _kpi3MetricsFor(cat).forEach(k => {
-    const vals = rowVals.map(rv => _kpi3ExtractVal(rv && rv[k])).filter(v => v != null && !Number.isNaN(v));
+    const vals = avgVals.map(rv => _kpi3ExtractVal(rv && rv[k])).filter(v => v != null && !Number.isNaN(v));
     relByMetric[k] = _kpi3RelStats(vals);
   });
   _kpi3.aggregateVals = _kpi3.aggregateVals || {};
@@ -90317,7 +90356,7 @@ window._kpi3FillPointA = async () => {
   const agg = {};
   _kpi3MetricsFor(cat).forEach(k => {
     const m = KPI_METRICS[k]; if(!m) return;
-    const pairs = rowVals.map(rv => ({
+    const pairs = avgVals.map(rv => ({
       v: _kpi3ExtractVal(rv && rv[k]),
       // Вес: для SMM rate — охват проекта, для TPI — 1 (простой mean)
       w: (m.category === 'smm' && m.unit === '%')
@@ -93188,7 +93227,7 @@ function mbData(){ const open=OP.tasks.filter(t=>t.status!=='done'&&!opArchived(
   const next=plan.length||run?[]:mine.filter(t=>t.status!=='review').sort(mbSort).slice(0,5);
   const done=OP.tasks.filter(t=>t.status==='done'&&opIsMine(t)&&t.completed_at&&plDayKey(new Date(t.completed_at))===opToday()).sort((a,b)=>String(b.completed_at).localeCompare(String(a.completed_at)));
   const team=opMgr()||opMe().is_pm?open.filter(t=>!opIsMine(t)&&opDueKey(t)==='over').length:0;
-  const pj=(opMgr()||opMe().is_pm)&&agCanView('projects')?agVisibleProjects().filter(p=>!agIsArchivedProject(p)&&p._overdue).length:0;
+  const pj=(opMgr()||opMe().is_pm)&&agCanView('projects')?agVisibleProjects().filter(p=>!p.own&&!agIsArchivedProject(p)&&p._overdue).length:0;
   const me=String(opMe().id||''), now=+opNow(), end=+plAddDays(plDayStart(opNow()),1);
   const meet=(window.BOOKINGS||[]).filter(b=>b.status!=='cancelled'&&b.status!=='done'&&b.startsAt<end&&b.endsAt>now&&(b.members||[]).some(m=>String(m.id)===me)).sort((a,b)=>a.startsAt-b.startsAt);
   return{over,today,rv,run,plan,next,done,team,pj,meet}; }
@@ -95345,7 +95384,7 @@ const ctKF  = v => { if(v==null||!isFinite(v)) return '—';
 /* Список проектов, которые человек вправе видеть в этом агентстве: и область
    видимости сотрудника, и отсутствие архива. Он же — отпечаток кэша. */
 function ctProjects(){
-  return (typeof agActiveProjects==='function' ? agActiveProjects()
+  return (typeof agClientProjects==='function' ? agClientProjects()
           : ((typeof PROJECTS!=='undefined' && PROJECTS) ? PROJECTS : [])) || [];
 }
 function ctIds(){ return ctProjects().map(p=>p.id).filter(x=>x!=null).map(String).sort(); }
@@ -95955,7 +95994,7 @@ function ldMetrics(F){ const soc=l=>l.filter(x=>x.s.plat==='smm'), M=[], add=(k,
 /* LTV: деньги — журнал «Финансов», срок — договор */
 const ldMoney=()=>fkMay();
 const ldLtv=[{ k:'ltv', n:'LTV, деньги', s:'LTV, деньги', t:'s', dir:1, p:p=>{ const v=ksLtvOf(p.id); return typeof v==='number'?v:null; }, w:v=>krpFmt(Math.round(v),'сум') },{ k:'term', n:'LTV, срок', s:'LTV, срок', t:'m', dir:1, p:p=>{ const T=ksTerm(p); return T&&T.n>=0?T.n:null; }, w:v=>v<1?'до 1 мес.':_utF(v,v%1?1:0)+' мес.' }];
-const ldProjects=ltv=>ltv&&LDB.done?agVisibleProjects():agActiveProjects();
+const ldProjects=ltv=>ltv&&LDB.done?agVisibleProjects().filter(agNotOwn):agClientProjects();
 const ldMonths=l=>[...new Set(l.filter(x=>x.a<=axToday()).map(x=>x.a.slice(0,7)))].sort().reverse();
 const ldRows=(l,pid)=>l.filter(x=>x.s.pid===String(pid));
 /* месяц против прошлого — на равных днях, тем же правилом, что «Дашборд» */
@@ -97525,7 +97564,7 @@ const FIND={
   L.filter(b=>who(b).includes(u)&&b.startsAt>n&&b.startsAt-n<=60*6e4).forEach(b=>o.push({id:'soon:'+b.id,u:1,name:cut(b.title),say:`Через ${pl(Math.max(1,Math.round((b.startsAt-n)/6e4)),'минуту','минуты','минут')}: ${esc(cut(b.title))}.`,btn:'Открыть бронь',go:()=>schOpen(b.id),host:h(b),mode:'un',acc:'clock'}));
   for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],b=L[j];if(a.startsAt>=b.endsAt||b.startsAt>=a.endsAt)continue;const xs=(a.members||[]).filter(m=>who(b).includes(String(m.id))&&(mgr()||String(m.id)===u||String(b.createdBy)===u||String(a.createdBy)===u));if(!xs.length)continue;const at=new Date(Math.max(a.startsAt,b.startsAt)),dd=Math.round((new Date(at).setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/D1);const w=[a.id,b.id].sort().join('+');
    o.push({id:'clash:'+w.slice(0,73),u:dd<2?1:0,name:cut(a.title,30)+' и '+cut(b.title,30),say:`${xs.slice(0,3).map(x=>esc(cut(x.name,30))).join(', ')}${xs.length>3?' и ещё '+(xs.length-3):''}: две брони сразу, ${dd<=0?'сегодня':dd===1?'завтра':at.toLocaleDateString('ru',{day:'numeric',month:'long'})} в ${tm(at)}.`,btn:'Открыть бронь',go:()=>schOpen(b.id),host:h(b),mode:'un',acc:'clock'})}return o},
- overview(){const P=agVisibleProjects().filter(p=>!agIsArchivedProject(p)),n=P.filter(p=>p._overdue).length;return n?[{id:'ov:'+day()+':'+n,u:0,few:n<3,name:'Сводка дня',say:`${pl(P.length,'активный проект','активных проекта','активных проектов')}, с просрочкой: ${n}.`,btn:'Показать просроченные',go:()=>{if(cur!=='overview')agNav('overview');setOvFilter('overdue')},host:()=>{const t=Q('#content-ag .ov-grid');return t&&t.closest('.card')},acc:'glasses'}]:[]},
+ overview(){const P=agVisibleProjects().filter(p=>!p.own&&!agIsArchivedProject(p)),n=P.filter(p=>p._overdue).length;return n?[{id:'ov:'+day()+':'+n,u:0,few:n<3,name:'Сводка дня',say:`${pl(P.length,'активный проект','активных проекта','активных проектов')}, с просрочкой: ${n}.`,btn:'Показать просроченные',go:()=>{if(cur!=='overview')agNav('overview');setOvFilter('overdue')},host:()=>{const t=Q('#content-ag .ov-grid');return t&&t.closest('.card')},acc:'glasses'}]:[]},
  cycles(){return((typeof CYCLES!=='undefined'&&CYCLES.agingRows)||[]).filter(a=>a.pid&&a.sid).slice(0,3).map(a=>({id:'cyc:'+a.sid,u:0,name:cut(a.stage)+', '+cut(a.client,30),pid:a.pid,tt:cut(a.stage),sh:'Этап идёт дольше обычного',say:`«${esc(cut(a.stage))}» идёт дольше обычного. Здесь узкое место.`,btn:'Разобрать этап',go:()=>dlGoto(a.pid,'stage',a.sid),host:has('.cyc-stuck',a.sid),acc:'glasses'}))},
  finance(){if((window._FINOFF||0)!==0)return CACHE.finance||[];   /* открыт другой месяц: там «просрочено» — уже история, говорим только о нынешнем */
   const b=Q('#content-ag .fnv-badge.neg'),m=b&&/просрочено оплат:\s*(\d+)/.exec(lgSrc(b));return m?[{id:'pay:'+day().slice(0,7),u:1,name:'Оплаты клиентов',say:`Просрочено оплат: ${m[1]}. Посмотрим, кто не заплатил?`,btn:'Открыть приход',go:()=>{if(cur!=='finance')agNav('finance');fn2Tab('in')},host:()=>Q('#content-ag .fnv-sum')||Q('#content-ag #fn2-panel>*'),acc:'glasses'}]:[]},
@@ -97537,7 +97576,7 @@ const FIND={
   return n>=3&&n>=2*avg?[{nm:1,id:'load:'+m._id+':'+n,u:0,name:cut(m.name),say:`Ведёт ${pl(n,'открытую задачу','открытые задачи','открытых задач')}, в среднем по команде ${String(Math.round(avg*10)/10).replace('.',',')}. Поделим?`,btn:'Открыть сотрудника',go:()=>pmCardOpen(m._id),host:()=>{const t=Q('#content-ag .ti-tbl');return t?t.closest('.card'):Q('#content-ag .tmk-g')}}]:[]},
  kb(){const l=((typeof KB_LESS!=='undefined'&&KB_LESS.rows)||[]).filter(x=>x.created_at&&daysAgo(x.created_at)<=14).sort((a,b)=>a.created_at<b.created_at?1:-1)[0];return l?[{id:'kb:'+l.id,u:0,name:'Новый урок команды',say:'В библиотеке новый урок. Прочитаем?',btn:'Открыть уроки',go:()=>{if(cur!=='kb')agNav('kb');kbOpenLessons()},host:host('.kb-grid'),acc:'cap'}]:[]},
  tools(){let x=null;TOOLS_DATA.forEach((s,i)=>s.items.forEach((it,j)=>{if(it.ty!=='Гайд'&&it.created_at&&/^\d{4}-/.test(it.created_at)&&daysAgo(it.created_at)<=14&&(!x||it.created_at>x.it.created_at))x={i,j,it}}));return x?[{id:'tool:'+(x.it.id||x.it.name).toString().slice(0,70),u:0,name:cut(x.it.name),say:`Новый инструмент: ${esc(cut(x.it.name,40))}.`,btn:'Открыть',go:()=>{const s=TOOLS_DATA[x.i];if(s&&s.items[x.j]===x.it)toolOpen(x.i,x.j)},host:host('.tools-bar')}]:[]},
- calc(){if(!agCanView('finance'))return[];const l=agVisibleProjects().filter(p=>!agIsArchivedProject(p)&&p.finance).map(p=>[p,_mkProjEcon(p)]).filter(x=>x[1]&&x[1].cost>0&&x[1].margin!==null&&x[1].margin<20).sort((a,b)=>a[1].margin-b[1].margin)[0];return l?[{id:'mg:'+l[0].id,u:0,name:cut(l[0].name),pid:l[0].id,top:1,sh:`Рентабельность ${l[1].margin}%. Проверим цену?`,say:`${esc(cut(l[0].name,40))}: рентабельность ${l[1].margin}%. Проверим цену?`,btn:'Открыть проект',go:()=>openProject(PROJECTS.indexOf(l[0])),host:()=>Q('#content-ag .mk-qgrid')||Q('#content-ag .mk-sec'),acc:'glasses'}]:[]},
+ calc(){if(!agCanView('finance'))return[];const l=agVisibleProjects().filter(p=>!p.own&&!agIsArchivedProject(p)&&p.finance).map(p=>[p,_mkProjEcon(p)]).filter(x=>x[1]&&x[1].cost>0&&x[1].margin!==null&&x[1].margin<20).sort((a,b)=>a[1].margin-b[1].margin)[0];return l?[{id:'mg:'+l[0].id,u:0,name:cut(l[0].name),pid:l[0].id,top:1,sh:`Рентабельность ${l[1].margin}%. Проверим цену?`,say:`${esc(cut(l[0].name,40))}: рентабельность ${l[1].margin}%. Проверим цену?`,btn:'Открыть проект',go:()=>openProject(PROJECTS.indexOf(l[0])),host:()=>Q('#content-ag .mk-qgrid')||Q('#content-ag .mk-sec'),acc:'glasses'}]:[]},
  integrations(){const o=[];if(typeof GI==='undefined')return o;[['google','Google','новые брони туда не попадают'],['miro','Miro','доски не обновляются']].forEach(([k,n,x])=>{const g=GI[k];if(g&&g.status&&g.status!=='active')o.push({id:'gi:'+k,u:1,name:n,say:`${n} отключился: ${x}.`,btn:'Показать подключение',go:()=>{if(cur!=='integrations')agNav('integrations');setTimeout(()=>{const e=G('gi-'+k);if(e&&e.scrollIntoView)e.scrollIntoView({block:'center'})},400)},host:()=>G('gi-'+k)})});return o}};
 const KA={l:null,at:0};
 /* сигналы KPI: при каждом входе в раздел и пока он открыт — закрытый сигнал не должен висеть в новостях */

@@ -105,14 +105,14 @@ export function clients(x) {
 /* ——— данные агентства. what: content — только планы; иначе — задачи и этапы за две недели ——— */
 const all = allRows;
 export async function digestLoad(sb, ag, today, what) {
-  const projects = await all(() => sb.from("projects").select("id,name,status").eq("agency_id", ag.id).order("id")), live = projects.filter((p) => p.status === "active"), nm = Object.fromEntries(projects.map((p) => [p.id, p.name])), base = { today, agency: ag.name };
+  const projects = await all(() => sb.from("projects").select("id,name,status,own").eq("agency_id", ag.id).order("id")), live = projects.filter((p) => p.status === "active"), nm = Object.fromEntries(projects.map((p) => [p.id, p.name])), base = { today, agency: ag.name };
   if (what === "content") { const plans = await byIds(live.map((p) => p.id), (part) => sb.from("content_plans").select("project_id,data").in("project_id", part).order("project_id")); return { ...base, plans: plans.map((p) => ({ ...p, project: nm[p.project_id] || "Проект" })) }; }
-  const since = new Date(Date.parse(plus(today, -14) + "T00:00:00Z") - 5 * 3600e3).toISOString(), ids = projects.map((p) => p.id), on = new Set(live.map((p) => p.id)), TC = "id,title,status,due_date,completed_at,assignee_id,assignees,project_id", SC = "id,name,status,due_date,completed_at,project_id";
+  const since = new Date(Date.parse(plus(today, -14) + "T00:00:00Z") - 5 * 3600e3).toISOString(), ids = projects.filter((p) => !p.own).map((p) => p.id), mine = new Set(projects.filter((p) => p.own).map((p) => p.id)), on = new Set(live.filter((p) => !p.own).map((p) => p.id)), TC = "id,title,status,due_date,completed_at,assignee_id,assignees,project_id", SC = "id,name,status,due_date,completed_at,project_id";
   const [open, done, s1, s2, people] = await Promise.all([
     all(() => sb.from("project_tasks").select(TC).eq("agency_id", ag.id).neq("status", "done").order("id")), all(() => sb.from("project_tasks").select(TC).eq("agency_id", ag.id).eq("status", "done").gte("completed_at", since).order("id")),
     byIds(ids, (part) => sb.from("project_stages").select(SC).in("project_id", part).neq("status", "done").not("due_date", "is", null).order("id")), byIds(ids, (part) => sb.from("project_stages").select(SC).in("project_id", part).eq("status", "done").gte("completed_at", since).order("id")),
     all(() => sb.from("profiles").select("id,full_name,role,is_director").eq("agency_id", ag.id).in("role", ["agency_owner", "member"]).is("archived_at", null).order("id"))]);
-  /* открытое — только в живых проектах и дела агентства: закрытый проект никого не ждёт */
+  /* открытое — только в живых проектах и дела агентства: закрытый проект никого не ждёт. Свой проект агентства в общие цифры не входит */
   const alive = (r) => !r.project_id || on.has(r.project_id), P = (r) => ({ ...r, project: r.project_id ? nm[r.project_id] || "" : "" });
-  return { ...base, tasks: open.filter(alive).concat(done).map(P), stages: s1.filter(alive).concat(s2).map(P), people: people.map((p) => ({ id: p.id, name: p.full_name || "Без имени", work: p.role === "member" && !p.is_director })) };
+  return { ...base, tasks: open.filter(alive).concat(done.filter((r) => !mine.has(r.project_id))).map(P), stages: s1.filter(alive).concat(s2).map(P), people: people.map((p) => ({ id: p.id, name: p.full_name || "Без имени", work: p.role === "member" && !p.is_director })) };
 }

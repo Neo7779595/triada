@@ -138,7 +138,7 @@ export async function buildContext(prof: any, finOk = false, question = "") {
 
   const [allProfs, projList] = await Promise.all([
     allRows(() => sb.from("profiles").select("id,full_name,role,role_title,dept,is_pm,is_director,tg_user_id,archived_at").eq("agency_id", ag).neq("role","client").order("full_name").order("id")),
-    allRows(() => sb.from("projects").select("id,name,category,service,status,health,pct,stages_done,stages_total,mrr,cost,finance,tariff,lead_id,leads,created_at,closed_at,note").eq("agency_id", ag).order("name").order("id"))]);
+    allRows(() => sb.from("projects").select("id,name,category,service,status,health,pct,stages_done,stages_total,mrr,cost,finance,tariff,lead_id,leads,created_at,closed_at,note,own").eq("agency_id", ag).order("name").order("id"))]);
   /* тёзок различаем: «Мираншах (дизайнер)» — иначе их задачи сливались бы под одним именем */
   const live = labeled(allProfs.filter((p: any) => !p.archived_at)), profList = live.map((p: any) => ({ ...p, full_name: p.label })).concat(allProfs.filter((p: any) => p.archived_at));
   const nameById: Record<string,string> = {};
@@ -152,6 +152,8 @@ export async function buildContext(prof: any, finOk = false, question = "") {
     visibleProjectIds = projList.filter((p: any) => mySet.has(p.id) || p.lead_id === prof.id || (Array.isArray(p.leads) && p.leads.map(String).includes(String(prof.id)))).map((p: any) => p.id);
   }
   const visSet = new Set(visibleProjectIds);
+  /* свой проект агентства виден сам по себе, а в общие цифры — деньги, циклы, загрузку, рейтинг — не входит (решение владельца) */
+  const ownIds = new Set(projList.filter((p: any) => p.own).map((p: any) => p.id)), ratedIds = visibleProjectIds.filter((id: string) => !ownIds.has(id));
   /* названные в вопросе — первыми, затем живые */
   const asked = new Set((question ? findProjects(question, projList) : []).map((p: any) => p.id)), who = new Set(question ? peopleIn(question, live) : []), names1 = live.filter((p: any) => who.has(String(p.id))).map((p: any) => p.label);
   const rank = (p: any) => asked.has(p.id) ? 0 : p.status === "active" ? 1 : 2, visibleProjects = projList.filter((p: any) => visSet.has(p.id)).sort((x: any, y: any) => rank(x) - rank(y));
@@ -186,7 +188,7 @@ export async function buildContext(prof: any, finOk = false, question = "") {
       const contract = (contracts || []).find((c: any) => c.project_id === p.id);
       const tm = (members || []).filter((m: any) => m.project_id === p.id).map((m: any) => ({ сотрудник: nameById[m.member_id] || "?", роль: m.role_in_project }));
       return {
-        проект: p.name,
+        проект: p.name, свой_проект_агентства: p.own ? true : undefined,
         категория: p.category, услуга: p.service, статус: p.status, здоровье: p.health,
         прогресс_процент: p.pct, этапов: p.stages_done + "/" + p.stages_total,
         этапов_список: st.slice(0,8).map((s: any) => ({ имя: s.name, статус: s.status, срок: s.due_date })),
@@ -212,13 +214,13 @@ export async function buildContext(prof: any, finOk = false, question = "") {
   if (finOk) {
     const { data: fin } = await sb.from("fin_snapshots").select("period,mrr,cost,profit,margin_pct,clients,hours").eq("agency_id", ag).order("period",{ascending:false}).limit(6);
     ctx.финансы_по_месяцам = fin || [];
-    const totMrr = visibleProjects.reduce((s: number, p: any) => s + Number(p.mrr || 0), 0);
-    const totCost = visibleProjects.reduce((s: number, p: any) => s + Number(p.cost || 0), 0);
+    const totMrr = visibleProjects.reduce((s: number, p: any) => s + (p.own ? 0 : Number(p.mrr || 0)), 0);
+    const totCost = visibleProjects.reduce((s: number, p: any) => s + (p.own ? 0 : Number(p.cost || 0)), 0);
     ctx.финансы_текущие = { MRR_проектов: totMrr, себестоимость_проектов: totCost, маржа_проектов: totMrr - totCost, маржа_процент: totMrr ? Math.round((totMrr - totCost) / totMrr * 100) : null };
   }
 
-  if (acc.can("cycles") && visibleProjectIds.length) {
-    const cycles = await topIds(visibleProjectIds, (part) => sb.from("project_cycles").select("project_id,cycle_no,period_start,period_end,archived_at").in("project_id", part).order("period_start",{ascending:false}).limit(10), 10, (x: any, y: any) => String(y.period_start).localeCompare(String(x.period_start)));
+  if (acc.can("cycles") && ratedIds.length) {
+    const cycles = await topIds(ratedIds, (part) => sb.from("project_cycles").select("project_id,cycle_no,period_start,period_end,archived_at").in("project_id", part).order("period_start",{ascending:false}).limit(10), 10, (x: any, y: any) => String(y.period_start).localeCompare(String(x.period_start)));
     ctx.циклы = cycles.map((c: any) => {
       const p = projList.find((x: any) => x.id === c.project_id);
       return { проект: p?.name, номер: c.cycle_no, старт: c.period_start, конец: c.period_end, архивирован: !!c.archived_at };
@@ -297,9 +299,9 @@ export async function buildContext(prof: any, finOk = false, question = "") {
     // задачи агентства (без проекта) — вместе с проектными, как в рейтинге сайта; сюда идут только числа, без названий
     const agT: any[] = await byIds([ag], (part) => sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("agency_id", part).is("project_id", null).order("id")), agIds = agT.map((t: any) => t.id);
     const [prT, prLogs, prHist, agLogs, agHist] = await Promise.all([
-      byIds(visibleProjectIds, (part) => sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("project_id", part).order("id")),
-      byIds(visibleProjectIds, (part) => sb.from("time_logs").select("member_id,seconds,logged_at").in("project_id", part).gte("logged_at", c7).order("id")),
-      byIds(visibleProjectIds, (part) => sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("project_id", part).gte("created_at", c30).order("id")),
+      byIds(ratedIds, (part) => sb.from("project_tasks").select("id,assignee_id,status,completed_at,created_at,due_date").in("project_id", part).order("id")),
+      byIds(ratedIds, (part) => sb.from("time_logs").select("member_id,seconds,logged_at").in("project_id", part).gte("logged_at", c7).order("id")),
+      byIds(ratedIds, (part) => sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("project_id", part).gte("created_at", c30).order("id")),
       byIds(agIds, (part) => sb.from("time_logs").select("member_id,seconds,logged_at").in("task_id", part).is("project_id", null).gte("logged_at", c7).order("id")),
       byIds(agIds, (part) => sb.from("task_history").select("task_id,old_status,new_status,created_at,project_id").in("task_id", part).is("project_id", null).gte("created_at", c30).order("id")),
     ]);
@@ -333,8 +335,9 @@ export async function buildContext(prof: any, finOk = false, question = "") {
     }
   }
 
-  if (acc.can("team") || acc.can("overview")) ctx.загрузка_команды = openSeen === null ? "сейчас недоступна (сбой) — не говори, что задач нет" : teamLoad(openSeen, profList, new Date(nowMs + 5*3600000).toISOString().slice(0,10));
-  if (Array.isArray(ctx.загрузка_команды)) { const L = ctx.загрузка_команды, busy = L.filter((r: any) => r.всего > 0); ctx.загрузка_итог = "Людей в команде: " + live.length + ", с открытыми задачами: " + busy.length + ", открытых задач: " + (openSeen || []).length + "."; }
+  const loadSeen = openSeen && openSeen.filter((x: any) => !ownIds.has(x.project_id));
+  if (acc.can("team") || acc.can("overview")) ctx.загрузка_команды = openSeen === null ? "сейчас недоступна (сбой) — не говори, что задач нет" : teamLoad(loadSeen, profList, new Date(nowMs + 5*3600000).toISOString().slice(0,10));
+  if (Array.isArray(ctx.загрузка_команды)) { const L = ctx.загрузка_команды, busy = L.filter((r: any) => r.всего > 0); ctx.загрузка_итог = "Людей в команде: " + live.length + ", с открытыми задачами: " + busy.length + ", открытых задач: " + (loadSeen || []).length + "."; }
   if ((acc.can("team") || acc.can("deadlines")) && openSeen) ctx.открытые_задачи_команды = openSeen.map(taskOf);
 
   if (acc.can("tools")) {
@@ -687,7 +690,7 @@ async function finBotLoad(ag: string): Promise<any> {
     finBotAll("fin_plans", ag, ["day_of_month", "id"]), finBotAll("fin_months", ag, ["period", "id"]), finBotAll("fin_envelopes", ag, ["sort", "id"]),
     finBotAll("fin_owners", ag, ["sort", "id"]), finBotAll("fin_op_owner", ag, ["op_id"]), finBotAll("fin_month_owner", ag, ["month_id"]),
     sb.from("fin_settings").select("*").eq("agency_id", ag).limit(1),
-    sb.from("projects").select("id,name,status,mrr").eq("agency_id", ag),
+    sb.from("projects").select("id,name,status,mrr,own").eq("agency_id", ag),
   ]);
   if (pr.error) throw pr.error;
   finMergeOwners(ops, months, envelopes, opOwn, mnOwn);

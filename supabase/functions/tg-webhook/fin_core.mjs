@@ -3,7 +3,9 @@
 /* eslint-disable */
 
 /* ── дверь к данным: вместо глобальных переменных кабинета ── */
-let __X = { ready: true, accounts: [], ops: [] }, __P = [];
+let __X = { ready: true, accounts: [], ops: [] }, __P = [], __OWN = new Set();
+/* свой проект агентства: в кабинете — из PROJECTS, здесь — из projects.own */
+const agOwnIds = () => __OWN;
 const window = { FINE: [], FINM: [], FINEH: null };
 const _FX = () => __X;
 const _FM = () => window.FINM;
@@ -20,6 +22,7 @@ function _finS(d) { return __TK.format(d); }
 export function finLoad(d) {
   __X = { ready: true, accounts: d.accounts || [], ops: d.ops || [] };
   __P = d.plans || [];
+  __OWN = new Set((d.projects || []).filter((p) => p && p.own).map((p) => String(p.id)));
   window.FINE = d.envelopes || [];
   window.FINM = d.months || [];
   window.FINEH = null;
@@ -303,7 +306,7 @@ function finMath(accounts, ops, opt){
 }
 
 /* ── FIN_CAT_INT ── */
-const FIN_CAT_INT='Проценты по займам';
+const FIN_CAT_INT='Проценты по займам', FIN_CAT_OWN='Свой маркетинг';
 
 /* ── _finLoanInt ── */
 function _finLoanInt(o){ return (o && o.kind==='loan_repay') ? Math.min(Math.round(Number(o.amount)||0), Math.max(0, Math.round(Number(o.interest)||0))) : 0; }
@@ -369,7 +372,7 @@ function finMonthMath(ops,P,opt){
   let gross=0, refund=0, expense=0, nonIn=0, nonOut=0, advance=0, envOut=0, n=0;
   const cut=(today&&today<to)?today:to;
   const adv=finAdvMath((ops||[]).filter(o=>o&&String(o.op_date||'').slice(0,10)<=cut)), back=adv.back;
-  const catOut={}, catIn={}; let advBack=0, loanInt=0;
+  const catOut={}, catIn={}, own=agOwnIds(); let advBack=0, loanInt=0;
   (ops||[]).forEach(o=>{
     if(!o||o.voided_at) return;
     const d=String(o.op_date||'').slice(0,10);
@@ -378,7 +381,7 @@ function finMonthMath(ops,P,opt){
     const K=FIN_KINDS[o.kind]; if(!K||!K.money) return;
     const a=Math.round(Number(o.amount)||0); if(!(a>0)) return;
     n++;
-    const c=String(o.category||'').trim()||'Без категории';
+    const c=o.kind==='expense'&&own.has(String(o.project_id)) ? FIN_CAT_OWN : String(o.category||'').trim()||'Без категории';
     if(FIN_OP_IN[o.kind]){ gross+=a; catIn[c]=(catIn[c]||0)+a; if(o.kind==='prepay') advance+=a; }
     else if(o.kind==='refund_out'){ refund+=a; advBack+=back.get(o)||0; }
     else if(FIN_OP_OUT[o.kind] && !finIsDistOut(o)){ const f=finEnvPaid(o); envOut+=f;
@@ -448,13 +451,13 @@ function fn2MonthOps(ops, P, today){
 
 /* ── fn2Projects ── */
 function fn2Projects(X, P, projects, today){
-  const byId = {}; (projects||[]).forEach(p => { if(p && p.id!=null) byId[String(p.id)] = p; });
+  const byId = {}, own = agOwnIds(); (projects||[]).forEach(p => { if(p && p.id!=null) byId[String(p.id)] = p; });      // свой проект агентства — не среди клиентских
   const rows = {}, order = [];
   const row = (id) => { const k = String(id); if(!rows[k]){ const p = byId[k];
     rows[k] = { id:k, name:(p&&p.name)||'Проект', mrr:Math.round(Number(p&&p.mrr)||0), gross:0, refund:0, advance:0, spent:0, n:0 }; order.push(k); }
     return rows[k]; };
-  (projects||[]).forEach(p => { if(p && p.id!=null && !AG_ARCHIVED_ST[String(p.status||'')]) row(p.id); });
-  fn2MonthOps(X.ops, P, today).forEach(o => { if(o.project_id==null) return;
+  (projects||[]).forEach(p => { if(p && p.id!=null && !own.has(String(p.id)) && !AG_ARCHIVED_ST[String(p.status||'')]) row(p.id); });
+  fn2MonthOps(X.ops, P, today).forEach(o => { if(o.project_id==null || own.has(String(o.project_id))) return;
     const r = row(o.project_id), a = Math.round(Number(o.amount)||0);
     if(o.kind==='income'||o.kind==='prepay'){ r.gross += a; r.n++; if(o.kind==='prepay') r.advance += a; }
     else if(o.kind==='refund_out'){ r.refund += a; r.n++; }
