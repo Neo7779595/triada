@@ -261,6 +261,7 @@
     if (p === '/functions/v1/miro-board') { const a = Object.assign(Object.fromEntries(url.searchParams), JSON.parse(await r.text().catch(() => '') || '{}')), pr = T('projects').find(x => x.id === a.project); if (a.action === 'team') return J({ ok: true, team: 12, granted: 0 });
       if (a.action === 'ensure' && pr) { const b = fill('miro_boards', { project_id: pr.id, board_id: 'new-' + ++seq, name: pr.name + ' · доска', client_visible: false, view_link: '' }); T('miro_boards').push(b); return J({ ok: true, created: true, board: b }); } }
     if (p === '/functions/v1/google-sheets' && url.searchParams.get('action') === 'push') { const b = (JSON.parse(await r.text() || '{}').book || {}); return J({ ok: true, spreadsheet_id: 'demo-' + (b.id || ++seq), url: '', name: b.name || '', tabs: [] }); }
+    if (p === '/functions/v1/google-sheets' && url.searchParams.get('action') === 'plan') { const b = JSON.parse(await r.text() || '{}'); return J({ ok: true, tpl: true, created: true, spreadsheet_id: 'demo-' + String(b.project_id || '').slice(-6), url: '', name: 'Контент-план', gid: null }); }
     if (p === '/functions/v1/google-sheets') return url.searchParams.get('action') === 'pull' ? J({ ok: false, message: 'В демо таблица и кабинет и так показывают одно и то же' }) : J({ ok: true, team: 12, granted: 0 });
     if (p.startsWith('/functions/v1')) return J({ ok: false, error: OFF, message: OFF }, 200);
     return J({ message: OFF }, 404);

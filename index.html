@@ -34576,66 +34576,39 @@ function cpTplCols(){
     c('ЗАМЕТКИ И ИНСАЙТЫ','long',240)
   ];
 }
-const CP_TPL_LIST=[
-  ['Внешность не главный показатель','МОУШН'],
-  ['Чеклист для заказчиков ремонта','СТАТИКА'],
-  ['Почему цена ремонта может меняться в процессе работ?','СТАТИКА'],
-  ['День из жизни прораба','СТАТИКА'],
-  ['Разбираем план: почему этот дизайн-проект хорош, а этот — вреден','ВИДЕО'],
-  ['Важные рекомендации по кадастру и документам','ВИДЕО'],
-  ['Наши партнёры','ВИДЕО'],
-  ['Обзор объекта 1','ВИДЕО'],
-  ['Обзор объекта 2','ВИДЕО'],
-  ['Обзор объекта 3','ВИДЕО'],
-  ['Помощь при поиске локаций и покупке земли','ВИДЕО'],
-  ['А вы думали о детях при ремонте?','ВИДЕО'],
-  ['Ремонт глазами нейромаркетолога для B2B','ВИДЕО'],
-  ['Демонстрация качества используемых материалов в объектах','ВИДЕО'],
-  ['Знакомство с командой','ВИДЕО']
-];
-function cpTplRows(cols){
-  const by={}; cols.forEach(function(c){ by[c.name]=c.id; });
-  /* В модели публикации идут день за днём. Ритм сохраняем, а отсчёт ведём от
-     завтрашнего дня: план с прошлогодними датами пришлось бы переписывать
-     целиком, прежде чем им пользоваться. */
-  const p=function(x){ return String(x).padStart(2,'0'); };
-  const base=new Date(); base.setHours(12,0,0,0); base.setDate(base.getDate()+1);
-  const day=function(i){ const d=new Date(base.getTime()); d.setDate(base.getDate()+i);
-    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); };
-  return CP_TPL_LIST.map(function(it,i){
-    const r={id:cpUid(),c:{}};
-    const set=function(n,v){ if(v!=null&&v!==''&&by[n]) r.c[by[n]]=v; };
-    set('ТЕМА ПУБЛИКАЦИИ',it[0]);
-    set('ТИП ПУБЛИКАЦИИ',it[1]);
-    set('ДАТА ПУБЛИКАЦИИ',day(i));
-    if(i===0){
-      /* Первая строка заполнена целиком — она показывает, что писать в каждую
-         колонку. Остальные оставлены темами: их и предстоит разобрать. */
-      set('ЛОКАЦИЯ СЪЁМОК','Офис Premium Build');
-      set('КАЛЕНДАРЬ СЪЁМОК','ОПЕРАТОР');
-      set('ЦЕЛЬ КОНТЕНТА','ДЕМОНСТРАЦИЯ ЭКСПЕРТНОСТИ');
-      set('ЗАДАЧА ТРАФИКА','ПЕРЕГОН ТРАФИКА В ТГ');
-      set('БЮДЖЕТ НА ТАРГЕТ','75');
-      set('СРОК ОТКРУТКИ','7д');
-      set('СТАТУС ПУБЛИКАЦИИ','ПИШЕТСЯ СЦЕНАРИЙ');
-      set('РАСХОДЫ','АРЕНДА СТУДИИ');
-      set('СУММА РАСХОДОВ','450000');
-      set('АНАЛИТИКА','ПОКАЗАТЕЛИ');
-    }else{
-      if(i===1) set('КАЛЕНДАРЬ СЪЁМОК','ФОТОГРАФ');
-      set('СТАТУС ПУБЛИКАЦИИ','ИДЕЯ');
-    }
-    return r;
-  });
-}
+/* ═══ Контент-план с аналитикой ═══ (шаблон владельца, 02.01.2027)
+   У каждого проекта при первом открытии — своя Google Таблица: план, дашборд, KPI, справочник. Одна на всё время, без листов-месяцев.
+   Её же строки за период собирают IG отчёт. Ведут план в Google; кабинет строки только читает (cpAnSync) — для отчёта, клиента и бота.
+   Google у агентства не подключён — те же колонки в таблице кабинета, и отчёт берётся из неё. Номера книги, листа и колонок постоянные:
+   двое, открывшие проект впервые разом, получают одну таблицу, а не две. */
+const CP_AN_ID='plan';
+function cpAnCols(){ const o=(l,c)=>l.map((v,i)=>({v:v,c:c[i%c.length]})), P=['teal','blue','violet','amber','gray'];
+  return [['d','Дата','date',118],['t','Тема','text',300],['s','Сценарий','text',230],['r','Рубрика','text',190],['o','Опора','text',160],['a','Аудитория','select',170,o(['Бизнесмены','Специалисты','Клиенты','Широкая аудитория'],P)],
+    ['g','Цель','select',140,o(['Сохранение','Подписка','Пересылка'],P)],['f','Формат','select',130,o(['Reels','Карусель','Пост'],P)],['c','Целевое действие','select',200,o(['Переход на канал','Переход в YouTube','Написать комментарий','Переход в директ'],P)],
+    ['x','Выполнили действие','num',150],['k','Охват','num',110],['v','Просмотры','num',120],['l','Лайки','num',100],['m','Комментарии','num',120],['b','Сохранения','num',120],['p','Пересылки','num',120],['u','Подписки','num',110],['h','Переходы в профиль','num',160],
+    ['q','Тип хука (Reels)','text',170],['w','Длительность, сек','num',140],['z','Ср. время просмотра, сек','num',180],['y','Доля пропусков','text',140],['e','Ссылка на публикацию','check',190]]
+    .map(x=>Object.assign({id:'pl-'+x[0],name:x[1],type:x[2],w:x[3],opts:x[4]||[]},x[0]==='e'?{sys:'pub'}:{})); }
+function cpAnSeed(){ const rows=[]; for(let i=1;i<=12;i++) rows.push({id:'pr'+i,c:{}});
+  return { b:{ id:CP_AN_ID, name:'Контент-план', color:'teal', hidden:false, tpl:1 }, sh:{ id:'plan-1', book:CP_AN_ID, name:'Контент-план', month:null, color:'teal', hidden:false, cols:cpAnCols(), rows:rows } }; }
+function cpAnIs(bk){ return !!(bk&&bk.tpl); }
+/* план проекта с аналитикой из данных плана: {bk, sh} или null */
+function cpAnOf(d){ const bk=d&&(d.books||[]).find(cpAnIs), sh=bk&&(d.sheets||[]).find(s=>s.book===bk.id); return sh?{bk:bk,sh:sh}:null; }
+/* добавить такую таблицу проекту, у которого план уже есть по-старому: прежние таблицы остаются */
+function cpAnAdd(){ const d=cpData(cpP()); if(cpAnOf(d)){ pd2Close(); cpBookPick(CP_AN_ID); toast('Эта таблица уже есть в проекте'); return; }
+  const x=cpAnSeed(); d.books.unshift(x.b); d.sheets.push(x.sh); d.activeBook=x.b.id; d.active=x.sh.id; cpSel={r:0,c:0}; cpQ=''; cpMonthFilt=null; cpGSView='gs'; pd2Close(); cpSave(); cpRerender(); }
+/* Google → кабинет. Источник один, поэтому спорить не о чем: строки просто приводим к таблице. Номер строки — её имя:
+   решения клиента и ссылки держатся за него. Окно с таблицей при этом не трогаем. */
+const _cpAn={};
+async function cpAnSync(p,by){ const X=p&&p._cpReady&&cpAnOf(p._cp); if(!X||!cpGSLink(X.bk)||window.DEMO) return null;
+  const S=_cpAn[p.id]=_cpAn[p.id]||{at:0}; if(S.run) return S.run; if(!by&&Date.now()-S.at<12e4) return null; S.at=Date.now();
+  return S.run=(async()=>{ try{ const r=await _giFetch('google-sheets',{action:'read'},{project_id:p.id,book_id:X.bk.id}), g=r&&r.data; if(!g||g.ok===false){ if(g&&g.code==='gone'){ const n=cpAnOf(p._cp); if(n){ delete n.bk.gs; cpPersist(p); if(cpP()===p) cpRerender(); } } return g||{ok:false,error:'Google не ответил. Попробуйте ещё раз'}; }
+      const n=cpAnOf(p._cp); if(!n) return g; const M=g.header.map(h=>n.sh.cols.find(c=>_cpGSNorm(c.name)===_cpGSNorm(h))||null);
+      const rows=g.rows.map(x=>{ const c={}; M.forEach((k,j)=>{ if(!k) return; const raw=x.c[j]; let v=k.type==='num'?smgNum(raw):_cpGSCellIn(k,raw,'ДА'); if(k.sys==='pub'&&/^посмотреть$/i.test(String(raw).trim())) v=''; if(v!==''&&v!=null&&v!==false) c[k.id]=k.type==='num'?String(v):v; }); return {id:'pr'+x.n,c:c}; });
+      const was=JSON.stringify(n.sh.rows), now=JSON.stringify(rows.length?rows:[{id:'pr3',c:{}}]); if(was!==now&&!cpEd){ n.sh.rows=JSON.parse(now); n.bk.gs=Object.assign({},n.bk.gs,{at:new Date().toISOString(),dir:'pull'}); p._cpSnap=JSON.stringify(p._cp); cpPersist(p); }
+      return g; }catch(e){ console.warn('plan sync',e); return {ok:false,error:'Таблица не прочиталась — проверьте связь'}; } finally{ S.run=null; } })(); }
+async function cpAnPull(){ const p=cpP(); toast('Читаю таблицу…'); const g=await cpAnSync(p,1); toast(g&&g.ok?'Кабинет видит свежие строки: '+g.rows.length:(g&&g.error)||'Таблица не прочиталась'); }
 function cpSeed(){
-  const cols=cpTplCols();
-  const b={ id:cpUid(), name:'Контент-план', color:'teal', hidden:false };
-  const now=new Date(), mm=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
-  /* Лист — это месяц. Первый называем текущим: дальше их просто добавляют. */
-  const sh={ id:cpUid(), book:b.id, name:CP_MONTHS[now.getMonth()]+' '+now.getFullYear(), month:mm,
-    color:'teal', hidden:false, cols:cols, rows:cpTplRows(cols) };
-  return { activeBook:b.id, active:sh.id, books:[b], sheets:[sh] };
+  const x=cpAnSeed(); return { activeBook:x.b.id, active:x.sh.id, books:[x.b], sheets:[x.sh] };
 }
 function cpSeedEmpty(name,color){
   const cols=cpTplCols(), rows=[];
@@ -35671,6 +35644,7 @@ function cpRender(p){
   if(bk&&(cpGSWant()==='gs'||cpxIs(bk))){
     /* Полоса таблиц остаётся и здесь: между контент-планом и конкурентным
        анализом переключаются постоянно, а листы месяцев Google показывает сам. */
+    if(cpGSLink(bk)&&cpAnIs(bk)) setTimeout(function(){ cpAnSync(p); },1500);                          /* кабинет тихо догоняет таблицу */
     if(cpGSLink(bk)) return '<div class="cp">'+cpGSFrameHTML(p,bk,sh,cpBooksBar(d))+'</div>';
     if(cpGSAuto(p,bk)) return '<div class="cp">'+cpBooksBar(d)+cpGSMakingHTML(bk)+'</div>';
   }
@@ -35895,6 +35869,7 @@ function cpBookNew(){
     +'<div class="modal-b"><input id="cp-bookname" class="cp-plane-in" placeholder="Например: Конкурентный анализ">'
       +'<div class="cp-gsw q" style="margin-top:12px">'+CP_GS_IC.info
       +'<span>Клиенту новая таблица не видна, пока это не включить отдельно — доступы у таблиц не общие.</span></div>'
+      +(cpAnOf(cpData(cpP()))?'':'<button type="button" class="cpx-alt" data-k="cp-plan" onclick="cpAnAdd()">'+CP_IC.table+'<span><b>Контент-план с аналитикой</b><i>Дашборд, KPI и справочник внутри, из него собирается IG отчёт</i></span></button>')
       +'<button type="button" class="cpx-alt" onclick="cpBookLink()">'+GI_MARK.google+'<span><b>Уже есть своя таблица в Google?</b><i>Подключите её по ссылке — она откроется здесь</i></span></button></div>'
     +'<div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button>'
       +'<button class="btn-add" onclick="cpBookNewGo()">Создать</button></div></div>');
@@ -42602,7 +42577,7 @@ function cpGSBtnHTML(bk){
     +(gs?'<i class="cp-gs-dot"></i>':'')+'</button>';
 }
 function cpGSWhen(gs){
-  if(gs&&gs.ext) return 'Своя таблица Google · по ссылке';
+  if(gs&&gs.ext) return 'Своя таблица Google · по ссылке'; if(gs&&gs.dir==='tpl') return 'Таблица этого проекта';
   const t=(gs&&(gs.at||gs.pulled_at))||''; if(!t) return 'Связь установлена';
   const d=new Date(t); if(isNaN(d)) return 'Связь установлена';
   const p=function(x){return String(x).padStart(2,'0');};
@@ -42694,15 +42669,19 @@ function cpGSAuto(p,bk){
   cpGSAutoRun(p,bk,k);
   return true;
 }
+/* заполненные строки плана словами: [{«Дата»:«05.01.2027», …}] */
+function cpAnRows(sh){ return (sh.rows||[]).map(r=>{ const o={}; let any=0; sh.cols.forEach(c=>{ let v=r.c?r.c[c.id]:null; if(v==null||v===''||v===false) return; if(c.type==='date'){ const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(String(v)); if(m) v=m[3]+'.'+m[2]+'.'+m[1]; } if(v===true) v='ДА'; o[c.name]=String(v); any=1; }); return any?o:null; }).filter(Boolean); }
 async function cpGSAutoRun(p,bk,k){
   if(cpxIs(bk)){ delete _cpGSAuto[k]; return; }
   try{
-    const d=cpData(p);
-    const { status, data } = await _giFetch('google-sheets',{action:'push'},{ project_id:p.id, book:cpGSPayload(d,bk) });
+    const d=cpData(p), tpl=cpAnIs(bk), X=tpl?cpAnOf(d):null;
+    const { status, data } = tpl
+      ?await _giFetch('google-sheets',{action:'plan'},{ project_id:p.id, book_id:bk.id, rows:X?cpAnRows(X.sh):[] })
+      :await _giFetch('google-sheets',{action:'push'},{ project_id:p.id, book:cpGSPayload(d,bk) });
     if(data&&data.ok!==false&&data.spreadsheet_id){
       delete _cpGSAuto[k];
-      cpGSTabs(d,bk,data.tabs);
-      cpGSMark(bk,{ id:data.spreadsheet_id, url:data.url, name:data.name||'', at:new Date().toISOString(), dir:'push' });
+      if(tpl){ if(X) X.sh.gid=data.gid==null?null:data.gid; } else cpGSTabs(d,bk,data.tabs);
+      cpGSMark(bk,{ id:data.spreadsheet_id, url:data.url, name:data.name||'', at:new Date().toISOString(), dir:tpl?'tpl':'push' });
       cpRerender();
       cpGSSyncClient(p,bk);
       return;
@@ -42818,7 +42797,7 @@ function cpGSFrameHTML(p,bk,sh,books){
   const gs=cpGSLink(bk); const can=cpGSCan(); const cl=!!(gs&&gs.cl);
   /* Своя таблица по ссылке: доступа к ней у платформы нет (разрешение drive.file
      видит только созданное ею), поэтому кнопок, которым нужен Google API, нет. */
-  const own=cpxIs(bk);
+  const own=cpxIs(bk), tpl=cpAnIs(bk);
   const ic=function(id,cls,title,on,svg){
     return '<button class="pd-bdic'+(cls?' '+cls:'')+'"'+(id?' id="'+id+'"':'')+' onclick="'+on+'" title="'+title+'">'+svg+'</button>';
   };
@@ -42841,10 +42820,10 @@ function cpGSFrameHTML(p,bk,sh,books){
         /* Единственный путь назад к нашей таблице — со всеми листами,
            согласованием и сценариями. Значок скромный, но он обязан быть:
            без него раздел платформы становится недостижим. */
-        +(own?'':ic('','','Вернуться к нашей таблице — листы, согласование, сценарии','cpGSHide()',CP_GS_IC.frame))
+        +(own||tpl?'':ic('','','Вернуться к нашей таблице — листы, согласование, сценарии','cpGSHide()',CP_GS_IC.frame))
         +(own?'':ic('','','Открыть таблицу команде на редактирование — по рабочим почтам Google из профилей','cpGSTeam()',CP_GS_IC.team))
         +ic('cp-gs-clean',cpGSClean?'on':'','Чистый вид: убрать шапку и меню Google — на экране остаётся только сетка','cpGSCleanToggle()',eye)
-        +(can&&!own?ic('','','Загрузить правки из этой таблицы в наш лист','cpGSPull()',CP_GS_IC.down):'')
+        +(can&&!own?(tpl?ic('','','Обновить строки в кабинете: их видят отчёт, клиент и бот','cpAnPull()',CP_GS_IC.down):ic('','','Загрузить правки из этой таблицы в наш лист','cpGSPull()',CP_GS_IC.down)):'')
         +ic('','','Во весь экран · Esc чтобы выйти','cpGSFull()',fsIc)
         /* Кнопка подписана словами намеренно: если Google не пустит таблицу
            в окно, это единственный выход — искать его среди значков не нужно. */
@@ -42983,6 +42962,7 @@ function cpGSPush(){
   const p=cpP(); if(!p) return;
   const d=cpData(p), bk=cpBook(d), sh=cpSheet(); if(!bk||!sh) return;
   if(cpxIs(bk)){ toast('Это ваша таблица Google — она ведётся прямо в Google'); return; }
+  if(cpAnIs(bk)){ cpGSShow(); return; }                                          /* у плана с аналитикой своя таблица по шаблону, выгружать поверх нечего */
   const gs=cpGSLink(bk);
   const list=cpBookSheets(d,bk.id).filter(function(s){ return !s.hidden; });
   const rowsN=list.reduce(function(a,s){ return a+((s.rows||[]).length); },0);
@@ -47853,9 +47833,24 @@ async function smgLinkLoad(reportId){
   }catch(_e){ return null; }
   return _smgLinks[k];
 }
-/* Ссылка последнего отчёта проекта — подставить в новое окно. */
+/* План проекта с аналитикой: {id, gid, plan} — таблица Google, {grid:1} — план ведут в самом кабинете, null — такого плана нет.
+   Открывали вкладку — берём из памяти, иначе спрашиваем базу. */
+async function smgPlan(pid){ if(pid==null) return null; const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>String(x.id)===String(pid)); let d=p&&p._cpReady?p._cp:null;
+  if(!d&&window.SB){ try{ const r=await SB.from('content_plans').select('data').eq('project_id',pid).maybeSingle(); d=r&&!r.error&&r.data&&r.data.data||null; }catch(_e){} }
+  const X=cpAnOf(d); if(!X) return null; const gs=cpGSLink(X.bk); return gs&&smgIdOk(gs.id)?{id:gs.id,gid:X.sh.gid==null?null:X.sh.gid,plan:X.bk.id}:{grid:1,sh:X.sh}; }
+const smgCsv=V=>(V||[]).map(r=>(r||[]).map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(',')).join('\n');
+/* Читаем таблицу. Своя таблица проекта — через сервер, открывать её по ссылке всему интернету не нужно; чужая — как раньше, по ссылке.
+   Ответ: {text, subs} или {err} */
+async function smgRead(pid,link){ const P=await smgPlan(pid);
+  if(link.grid){ const sh=P&&P.sh; if(!sh) return {err:'План проекта теперь ведётся в Google — откройте окно отчёта заново'}; const H=sh.cols.map(c=>c.name); return {text:smgCsv([H].concat(cpAnRows(sh).map(r=>H.map(h=>r[h]||'')))),subs:null}; }
+  if(P&&P.plan&&P.id===link.id&&typeof _giFetch==='function'){ let g=null; try{ const r=await _giFetch('google-sheets',{action:'read'},{project_id:pid,book_id:P.plan}); g=r&&r.data; }catch(_e){}
+    if(g&&g.ok!==false&&g.header) return {text:smgCsv([g.header].concat(g.rows.map(x=>x.c))),subs:smgSubsOf(smgCsv(g.ref))};
+    const a=await smgFetch(link.id,link.gid); if(!a.err) return {text:a.text,subs:await smgFetchSubs(link.id)}; return {err:(g&&g.error)||'Таблица проекта не прочиталась — проверьте интернет и попробуйте ещё раз'}; }
+  const both=await Promise.all([smgFetch(link.id,link.gid),smgFetchSubs(link.id)]); return both[0].err?both[0]:{text:both[0].text,subs:both[1]}; }
+/* Что подставить в новое окно: план этого проекта, а нет его — таблица прошлого отчёта. */
 async function smgProjectLink(pid){
   if(pid==null||!window.SB) return null;
+  const P=await smgPlan(pid); if(P) return P;
   try{
     const {data,error}=await SB.from('report_sources').select('sheet_id,gid').eq('project_id',pid).order('updated_at',{ascending:false}).limit(1);
     return error?null:smgLinkOf(data&&data[0]);
@@ -48003,9 +47998,9 @@ function smgModalHTML(){
       +mode('manual','pen','Вручную','Мастер шаг за шагом')
     +'</div>'
     +'<div id="smg-box" class="smg-panel smg-gap">'
-      +'<div><div class="smg-lab"><label for="smg-url">Контент-план</label><span class="smg-pill" id="smg-saved" hidden>'+SMG_IC.ok.replace('<svg ','<svg width="12" height="12" ')+'из прошлого отчёта</span></div>'
+      +'<div><div class="smg-lab"><label for="smg-url">Контент-план</label><span class="smg-pill" id="smg-saved" hidden>'+SMG_IC.ok.replace('<svg ','<svg width="12" height="12" ')+'<span class="smg-pt">из прошлого отчёта</span></span></div>'
         +'<div class="smg-inp" id="smg-inp">'+SMG_IC.link+'<input id="smg-url" value="" placeholder="Вставьте ссылку на Google Таблицу" autocomplete="off" spellcheck="false" oninput="smgUrlChanged()"></div>'
-        +'<div class="smg-hint">'+SMG_IC.lock+'<span>Лист «'+SMG_SHEET+'» · доступ «Все, у кого есть ссылка — Читатель»</span></div></div>'
+        +'<div class="smg-hint">'+SMG_IC.lock+'<span id="smg-hint">Лист «'+SMG_SHEET+'» · доступ «Все, у кого есть ссылка — Читатель»</span></div></div>'
       +'<div><div class="smg-lab"><label>Период публикаций</label><div class="smg-seg" id="smg-quick" role="group" aria-label="Быстрый выбор периода"><button type="button" data-q="-1" onclick="smgQuick(-1)">Прошлый месяц</button><button type="button" data-q="0" onclick="smgQuick(0)">Этот месяц</button></div></div>'
         +'<div class="smg-range"><div><div class="cap">С</div>'+dateField('smg-from',m[0],null,'smgDates()')+'</div>'
           +'<div class="arr">'+SMG_IC.arrow+'</div>'
@@ -48027,8 +48022,10 @@ function smgModalInit(){
   if(p && document.getElementById('smg-url')) smgProjectLink(p.id).then(link=>{
     const el=document.getElementById('smg-url');
     if(!link||!el||el.value||seq!==_smg.seq) return;
-    el.value=smgSheetUrl(link);
-    const pill=document.getElementById('smg-saved'); if(pill) pill.hidden=false;
+    const pill=document.getElementById('smg-saved'), own=!!(link.plan||link.grid); if(link.grid) _smg.grid=1; else el.value=smgSheetUrl(link);
+    if(pill){ pill.hidden=false; const t=pill.querySelector('.smg-pt'); if(t) t.textContent=own?'таблица этого проекта':'из прошлого отчёта'; }
+    if(link.grid) el.placeholder='Контент-план проекта в кабинете — или вставьте ссылку';
+    const h=document.getElementById('smg-hint'); if(h&&own) h.textContent='Берём строки из «Контент-плана» этого проекта. Ссылку никому открывать не нужно';
     smgModalSync();
   });
 }
@@ -48042,7 +48039,7 @@ function smgModalSync(){
   const man=document.getElementById('smg-man'); if(man) man.style.display=(smm&&!gs)?'':'none';
   const from=dpVal('smg-from'), to=dpVal('smg-to');
   document.querySelectorAll('#smg-quick [data-q]').forEach(b=>{ const q=smgMonth(+b.getAttribute('data-q')); const on=(q[0]===from && q[1]===to); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on?'true':'false'); });
-  const inp=document.getElementById('smg-inp'); if(inp) inp.classList.toggle('ok', !cpxParse(_v('smg-url')).err);
+  const inp=document.getElementById('smg-inp'); if(inp) inp.classList.toggle('ok', !cpxParse(_v('smg-url')).err||(!!_smg.grid&&!_v('smg-url').trim()));
   const go=document.getElementById('pd2-go'); if(!go) return;
   const n=(gs&&_smg.res&&_smg.res.items)?_smg.res.items.length:0;
   /* Подписи — литералы и число: innerHTML здесь безопасен. */
@@ -48116,19 +48113,19 @@ function smgReparse(){
 }
 async function smgLoad(){
   if(_smg.busy) return;
-  const pr=cpxParse(_v('smg-url'));
+  const pr=_smg.grid&&!_v('smg-url').trim()?{grid:1}:cpxParse(_v('smg-url'));
   if(pr.err){ smgMsg('err', escH(pr.err)); return; }
   const from=dpVal('smg-from'), to=dpVal('smg-to');
   if(!from||!to){ smgMsg('err','Выберите даты «с» и «по».'); return; }
   if(from>to){ smgMsg('err','Дата «с» должна быть раньше даты «по».'); return; }
   const seq=++_smg.seq; _smg.busy=true; _smg.res=null;
   smgMsg('busy','Читаю лист «'+SMG_SHEET+'»…'); smgModalSync();
-  const both=await Promise.all([smgFetch(pr.id, pr.gid), smgFetchSubs(pr.id)]), got=both[0];
+  const got=await smgRead((PROJECTS[pdIdx]||{}).id, pr);
   if(seq!==_smg.seq || !document.getElementById('smg-wrap')) return;   // окно закрыли или ссылку сменили — ответ уже не нужен
-  _smg.subs=both[1];
+  _smg.subs=got.subs==null?null:got.subs;
   _smg.busy=false;
   if(got.err){ smgMsg('err', escH(got.err)); smgModalSync(); return; }
-  _smg.csv=got.text; _smg.sheet={id:pr.id, gid:pr.gid};
+  _smg.csv=got.text; _smg.sheet=pr.grid?{grid:1}:{id:pr.id, gid:pr.gid};
   smgReparse();
 }
 /* Разбивка по форматам — из самих публикаций. В метриках отчёта карусели и
@@ -48207,6 +48204,7 @@ async function smgPublish(){
   const pl=smmEmptyPayload(); pl.period=period;
   res.items.forEach(it=>smgPut(pl, JSON.parse(JSON.stringify(it))));
   pl.source={type:'gsheet', sheet:SMG_SHEET, from:from, to:to, at:new Date().toISOString(), n:res.items.length};   // без ссылки: её клиенту видеть нельзя
+  if(sh.grid) pl.source.grid=1;                                                  // план ведут в кабинете: обновлять — из него же
   if(_smg.subs!=null){ pl.metrics.subscribers_current=_smg.subs; pl.source.subs=_smg.subs; }
   smgCompute(pl);
   _smg.busy=true; smgModalSync();
@@ -48214,7 +48212,7 @@ async function smgPublish(){
   const row=await window.tReportAdd(pid,{title:title, kind:'SMM', payload:pl});
   _smg.busy=false; smgModalSync();
   if(!row||row.id==null) return;
-  if(!(await smgLinkSave(row.id, pid, sh))) toast('Ссылка на таблицу не сохранилась — «Обновить из таблицы» попросит её заново');
+  if(!sh.grid&&!(await smgLinkSave(row.id, pid, sh))) toast('Ссылка на таблицу не сохранилась — «Обновить из таблицы» попросит её заново');
   if(typeof openSMM!=='function') return;
   if(document.getElementById('ov-smm').classList.contains('on')) return;   // за время вставки открыли другой отчёт — не подменяем его
   /* Открываем на данных: первый шаг показывает, что пришло из таблицы.
@@ -48251,7 +48249,8 @@ async function smgRefresh(){
   const cur=_smmCur, src=cur.source;
   if(!src.from||!src.to){ toast('У отчёта нет периода таблицы'); return; }
   const rid=_smmMeta&&_smmMeta.id, pid=_smmMeta&&_smmMeta.projectId;
-  let link=await smgLinkLoad(rid);
+  let link=src.grid?{grid:1}:await smgLinkLoad(rid);
+  if(src.grid){ const P=await smgPlan(pid); if(P&&P.plan) link=P; }               // за это время план переехал в Google — берём оттуда
   if(!link){
     /* Ссылка не сохранилась (или отчёт старше хранилища ссылок) — берём из
        поля в карточке и запоминаем для следующего раза. */
@@ -48261,7 +48260,7 @@ async function smgRefresh(){
   }
   if(_smmCur!==cur) return;
   _smg.rbusy=true; smgSourceRepaint();
-  const both=await Promise.all([smgFetch(link.id, link.gid), smgFetchSubs(link.id)]), got=both[0], subs=both[1];
+  const got=await smgRead(pid, link), subs=got.subs==null?null:got.subs;
   _smg.rbusy=false;
   if(_smmCur!==cur){ smgSourceRepaint(); return; }                  // отчёт закрыли, пока читали
   if(got.err){ smgSourceRepaint(); toast(got.err); return; }
@@ -48297,7 +48296,7 @@ async function smgRefresh(){
   /* Подписчики из таблицы обновляются, только если в отчёте их не правили
      руками: вписанное человеком сильнее таблицы. */
   if(subs!=null){ const mm=cur.metrics; if(mm.subscribers_current==null || mm.subscribers_current===src.subs) mm.subscribers_current=subs; src.subs=subs; }
-  if(!_smgLinks[String(rid)]) await smgLinkSave(rid, pid, link);    // ссылку вставили руками — запомнили
+  if(!link.grid&&!_smgLinks[String(rid)]){ if(await smgLinkSave(rid, pid, link)) delete src.grid; }    // ссылку вставили руками — запомнили
   if(_smmCur!==cur) return;
   smmMark(); smmRender();
   const added=r.items.length-kept, gone=old.length-kept;
