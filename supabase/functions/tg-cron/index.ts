@@ -77,8 +77,8 @@ async function agencyBanner(agencyId: string): Promise<string | null> {
 // задачи агентства (без проекта) — тоже работа: считаем вместе с проектными (слово владельца 01.01.2027)
 const agencyTasks = (agencyId: string, cols: string, more: (q: any) => any) => byIds([agencyId], (part) => more(sb.from("project_tasks").select(cols).in("agency_id", part).is("project_id", null)).order("id"));
 async function buildLoad(agencyId: string): Promise<string> {
-  const { data: projs } = await sb.from("projects").select("id").eq("agency_id", agencyId);
-  const pids = (projs || []).map((p: any) => p.id);
+  const { data: projs } = await sb.from("projects").select("id,own").eq("agency_id", agencyId);
+  const pids = (projs || []).filter((p: any) => !p.own).map((p: any) => p.id);      // свой проект агентства в общие сообщения не входит
   let tasks: any[] = [];
   if (pids.length) {
     const data = await byIds(pids, (part) => sb.from("project_tasks").select("assignee_id,status").in("project_id", part).neq("status", "done").order("id"));
@@ -109,8 +109,8 @@ async function buildLoad(agencyId: string): Promise<string> {
 }
 
 async function buildDone(agencyId: string): Promise<string> {
-  const { data: projs } = await sb.from("projects").select("id").eq("agency_id", agencyId);
-  const pids = (projs || []).map((p: any) => p.id);
+  const { data: projs } = await sb.from("projects").select("id,own").eq("agency_id", agencyId);
+  const pids = (projs || []).filter((p: any) => !p.own).map((p: any) => p.id);      // свой проект агентства в общие сообщения не входит
   const cutoff = new Date(Date.now() - 7 * 86400000).toISOString();
   let tasks: any[] = [];
   if (pids.length) {
@@ -381,8 +381,8 @@ async function processContentToday(): Promise<number> {
 }
 /* проекты с группой клиента, которым есть что рассказать за неделю */
 async function clientsLoad(ag: any, today: string) {
-  const { data, error } = await sb.from("projects").select("id,name,cl_hidden,tg_settings").eq("agency_id", ag.id).eq("status", "active").not("tg_chat_id", "is", null).order("name").limit(200); if (error) throw new Error(error.message);
-  const list: any[] = []; const ps = (data || []).filter((p: any) => (p.tg_settings || {}).client_week !== false), weeks = await pool(ps, 4, (p: any) => weekLoad(sb, p, today)); for (let i = 0; i < ps.length; i++) { const p = ps[i], d = weeks[i]; if (d.done.length + d.next.length + d.wait.length) list.push({ id: p.id, project: p.name || "Проект", done: d.done.length, next: d.next.length, wait: d.wait.length }); }
+  const { data, error } = await sb.from("projects").select("id,name,cl_hidden,tg_settings,own").eq("agency_id", ag.id).eq("status", "active").not("tg_chat_id", "is", null).order("name").limit(200); if (error) throw new Error(error.message);
+  const list: any[] = []; const ps = (data || []).filter((p: any) => !p.own && (p.tg_settings || {}).client_week !== false), weeks = await pool(ps, 4, (p: any) => weekLoad(sb, p, today)); for (let i = 0; i < ps.length; i++) { const p = ps[i], d = weeks[i]; if (d.done.length + d.next.length + d.wait.length) list.push({ id: p.id, project: p.name || "Проект", done: d.done.length, next: d.next.length, wait: d.wait.length }); }
   return { agency: ag.name, list };
 }
 

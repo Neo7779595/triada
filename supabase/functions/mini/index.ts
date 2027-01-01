@@ -48,8 +48,8 @@ function walkHistory(rows: any[], idKey: string, who: Record<string, string> = {
 
 async function computeEmployeeScores(db: any, agencyId: string, empId: string) {
   const scoresEmpty: any = { TPI: null, "скорость": null, "выработка": null, "качество": null, "надёжность": null, done7: 0, done30: 0, active: 0, medCycleH: null };
-  const { data: projs } = await db.from("projects").select("id").eq("agency_id", agencyId);
-  const pids = (projs ?? []).map((x: any) => x.id);
+  const { data: projs } = await db.from("projects").select("id,own").eq("agency_id", agencyId);
+  const pids = (projs ?? []).filter((x: any) => !x.own).map((x: any) => x.id);      // свой проект агентства баллов не даёт, как на карте сайта
 
   const days = 30, weeks = Math.max(1, days / 7);
   const t1 = Date.now(), t0 = t1 - days * 86400000;
@@ -449,9 +449,9 @@ async function actInit(u: TgUser) {
   let agencies: unknown[] = [];
   if (ags?.length) {
     const ids = ags.map((a: any) => a.id);
-    const [{ data: pr }, { data: pf }] = await Promise.all([ db.from("projects").select("agency_id,mrr").in("agency_id", ids), db.from("profiles").select("agency_id,role").in("agency_id", ids) ]);
+    const [{ data: pr }, { data: pf }] = await Promise.all([ db.from("projects").select("agency_id,mrr,own").in("agency_id", ids), db.from("profiles").select("agency_id,role").in("agency_id", ids) ]);
     const pc: Record<string, number> = {}, tc: Record<string, number> = {}, mc: Record<string, number> = {};
-    (pr ?? []).forEach((r: any) => { pc[r.agency_id] = (pc[r.agency_id] || 0) + 1; mc[r.agency_id] = (mc[r.agency_id] || 0) + Number(r.mrr || 0); });
+    (pr ?? []).filter((r: any) => !r.own).forEach((r: any) => { pc[r.agency_id] = (pc[r.agency_id] || 0) + 1; mc[r.agency_id] = (mc[r.agency_id] || 0) + Number(r.mrr || 0); });
     (pf ?? []).forEach((r: any) => { if (r.role !== "client") tc[r.agency_id] = (tc[r.agency_id] || 0) + 1; });
     const tmap: Record<string, string> = {};
     (tariffs ?? []).forEach((t: any) => { tmap[t.key] = t.name; });
@@ -481,7 +481,7 @@ async function actAgency(u: TgUser, body: Record<string, any>) {
   const { data: a } = await db.from("agencies").select("*").eq("id", body.agency_id).maybeSingle();
   if (!a || Number(a.tg_owner_chat) !== u.id) return json({ error: "Нет доступа к агентству" }, 403);
   const [{ data: projects }, { data: team }, { data: t }, { data: pays }, { data: planOpts }] = await Promise.all([
-    db.from("projects").select("id,name,category,service,health,pct,status,mrr,stages_done,stages_total,logo_url").eq("agency_id", a.id).order("created_at", { ascending: false }),
+    db.from("projects").select("id,name,category,service,health,pct,status,mrr,stages_done,stages_total,logo_url,own").eq("agency_id", a.id).order("created_at", { ascending: false }),
     db.from("profiles").select("id,full_name,role,role_title,dept,phone,is_pm,avatar_url,color,tg_user_id,tg_username").eq("agency_id", a.id).neq("role", "client").order("is_pm", { ascending: false }),
     db.from("tariffs").select("name").eq("key", a.plan).maybeSingle(),
     db.from("orders").select("created_at,confirmed_at,tariff_name,amount,currency,status,renew_agency_id").eq("agency_id", a.id).order("created_at", { ascending: false }).limit(20),
@@ -490,7 +490,7 @@ async function actAgency(u: TgUser, body: Record<string, any>) {
   const payments = (pays ?? []).map((o: any) => ({ date: String(o.confirmed_at || o.created_at || "").slice(0, 10), tariff_name: o.tariff_name,
     // страница подписывает сумму «сум» — долларовый платёж отдаём без amount, а текстом (его ставит mini-pay)
     ...(o.currency === "USD" ? { amount: null, amount_text: fmtMoney(o.amount, "USD") } : { amount: o.amount }), status: o.status, kind: o.renew_agency_id ? "renew" : "new" }));
-  const sumMrr = (projects ?? []).reduce((s: number, p: any) => s + Number(p.mrr || 0), 0);
+  const sumMrr = (projects ?? []).reduce((s: number, p: any) => s + (p.own ? 0 : Number(p.mrr || 0)), 0);
   return json({ agency: { id: a.id, name: a.name, login: a.slug, status: a.status, plan: a.plan, tariff_name: t?.name || a.plan, paid_until: a.paid_until, days_left: daysLeft(a.paid_until), mrr: sumMrr, created_at: a.created_at, logo_url: a.logo_url || "", access_login: a.access_login || `${a.slug}@${a.slug}.triada.app`, access_pass: a.access_pass || "", plan_options: planOpts || [] }, projects: projects ?? [], team: team ?? [], payments });
 }
 

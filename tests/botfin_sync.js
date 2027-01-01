@@ -77,7 +77,9 @@ function build() {
 /* eslint-disable */
 
 /* ── дверь к данным: вместо глобальных переменных кабинета ── */
-let __X = { ready: true, accounts: [], ops: [] }, __P = [];
+let __X = { ready: true, accounts: [], ops: [] }, __P = [], __OWN = new Set();
+/* свой проект агентства: в кабинете — из PROJECTS, здесь — из projects.own */
+const agOwnIds = () => __OWN;
 const window = { FINE: [], FINM: [], FINEH: null };
 const _FX = () => __X;
 const _FM = () => window.FINM;
@@ -94,6 +96,7 @@ function _finS(d) { return __TK.format(d); }
 export function finLoad(d) {
   __X = { ready: true, accounts: d.accounts || [], ops: d.ops || [] };
   __P = d.plans || [];
+  __OWN = new Set((d.projects || []).filter((p) => p && p.own).map((p) => String(p.id)));
   window.FINE = d.envelopes || [];
   window.FINM = d.months || [];
   window.FINEH = null;

@@ -210,6 +210,7 @@ create table public.google_links (
 grant all on public.project_briefs, public.project_documents, public.bookings, public.google_accounts, public.google_links to authenticated;
 -- размер файла сервис хранилища пишет в metadata (как в боевой базе)
 alter table storage.objects add column if not exists metadata jsonb;
+alter table storage.objects add column if not exists created_at timestamptz default now();
 
 -- Telegram: настройки уведомлений сотрудника и отметки «напоминание уже ушло» —
 -- как в боевой базе (сверено 2026-12-11): правила доступа включены, разрешающих
