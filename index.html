@@ -2205,7 +2205,7 @@ html.fx-lite .ag-ro-overlay{background:color-mix(in oklab, var(--bg) 96%, transp
 #ov-pd2 .modal.npw .npw-vis-r.on .npw-vis-sw i{transform:translateX(17px);background:var(--accent)}
 
 /* статус, предупреждение и заметка */
-#ov-pd2 .npw-sec[hidden],#ov-pd2 .npw-nav-i[hidden]{display:none}#ov-pd2 .npw-own{margin-bottom:18px}body.ag-cl #ov-pd2 .npw-own button.on{color:var(--txt)}#ov-pd2 .npw-own p{margin:10px 0 0;font-size:14px;line-height:1.45;color:var(--txt-2)}.pj-own{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:7px;background:var(--accent-dim);color:var(--accent);font:600 12px/1.4 var(--font);letter-spacing:0;text-transform:none;vertical-align:middle}
+#ov-pd2 .npw [hidden]{display:none!important}#ov-pd2 .npw.own .npw-plan{display:block}#ov-pd2 .npw-own{margin-bottom:18px}body.ag-cl #ov-pd2 .npw-own button.on{color:var(--txt)}#ov-pd2 .npw-own p{margin:10px 0 0;font-size:14px;line-height:1.45;color:var(--txt-2)}.pj-own{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:7px;background:var(--accent-dim);color:var(--accent);font:600 12px/1.4 var(--font);letter-spacing:0;text-transform:none;vertical-align:middle}
 #ov-pd2 .modal.npw .npw-seg{grid-template-columns:repeat(2,1fr);max-width:420px}
 #ov-pd2 .npw-warn{display:none;align-items:flex-start;gap:9px;padding:11px 14px;border-radius:11px;border:1px solid rgb(var(--warn-rgb) / .35);background:rgb(var(--warn-rgb) / .1);color:var(--txt-2);font-size:12.5px;line-height:1.5}
 #ov-pd2 .npw-warn.on{display:flex}
@@ -26431,8 +26431,8 @@ async function pjSaveSettings(i){
   if(typeof npwClearErrs==='function') npwClearErrs();
   if(!_v('pj-name').trim()){ npwFail('main','pj-name','Введи название проекта'); return; }
   const svcsArr=svcCollect();
-  if(!svcsArr.length){ npwFail('svc',null,'Оставь хотя бы одну услугу'); return; }
-  { const d=npwDur(); if(d.bad){ npwFail('plan','np-cend','Окончание договора раньше начала'); return; } }
+  if(!svcsArr.length&&!npwOwnOn()){ npwFail('svc',null,'Оставь хотя бы одну услугу'); return; }
+  { const d=npwDur(); if(d.bad&&!npwOwnOn()){ npwFail('plan','np-cend','Окончание договора раньше начала'); return; } }
   const status=pjStatusVal();
   const prim=svcPrimary(svcsArr); const tot=svcTotals(svcsArr);
   const _hiddenCl=pjClHidden();
@@ -26544,6 +26544,7 @@ function _agShowReactivateLimitModal(projectName, used, info){
 }
 function pjDeleteProject(i){ const p=PROJECTS[i];
   if(!agIsPM()){ toast('Удаление проектов доступно только PM'); return; }
+  if(window.LIVE&&((window.tMe&&window.tMe())||{}).role==='member'){ toast('Удалить проект может только владелец агентства'); return; }
   pd2Open(`<div class="modal"><div class="modal-h"><h3>Удалить проект?</h3><p>${escH(p.name)} · вместе с этапами, задачами, отчётами</p></div>
     <div class="modal-b"><div style="font-size:14px;color:var(--txt-2);line-height:1.55">Действие необратимо: удалятся все этапы, задачи, отчёты и история проекта. Клиентский аккаунт сохранится.</div></div>
     <div class="modal-f"><button class="btn-ghost" onclick="pd2Close()">Отмена</button><button class="btn-add" style="background:var(--neg);color:#fff" onclick="${window.LIVE?`window.tProjectDelete('${p.id}')`:`pd2Close()`}">Удалить</button></div></div>`);
@@ -26744,9 +26745,15 @@ function svcTotals(list){ const a=list||svcCollect(); let mrr=0,cost=0; a.forEac
 const agOwnerOnly=()=>((typeof tMe==='function'&&tMe())||{}).role==='agency_owner';
 function npwOwnHTML(on){ window.NP_OWN=!!on; if(!agOwnerOnly()) return ''; const b=(v,l)=>'<button type="button" data-own-v="'+v+'" class="'+(!!on===!!v?'on':'')+'" aria-pressed="'+(!!on===!!v)+'" onclick="npwOwnSet('+v+')">'+l+'</button>';
   return '<div class="npw-own" id="npw-own"><div class="st-seg npw-seg" role="group" aria-label="Чей это проект">'+b(0,'Проект клиента')+b(1,'Наш проект')+'</div><p id="npw-own-t"'+(on?'':' hidden')+'>Работает как обычный, но в рейтинг, портфель и доход клиентов не входит. Один такой проект место в тарифе не занимает.</p></div>'; }
-function npwOwnSet(v){ window.NP_OWN=!!v; document.querySelectorAll('#npw-own button').forEach(b=>{ const on=+b.dataset.ownV===+!!v; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }); const e=document.getElementById('npw-own-t'); if(e) e.hidden=!v; npwOwnSync(); if(typeof npwCounts==='function') npwCounts(); }
+function npwOwnSet(v){ window.NP_OWN=!!v; document.querySelectorAll('#npw-own button').forEach(b=>{ const on=+b.dataset.ownV===+!!v; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }); const e=document.getElementById('npw-own-t'); if(e) e.hidden=!v; npwOwnSync(); }
 /* у своего проекта клиента нет: раздел «Доступ клиента» не нужен */
-function npwOwnSync(){ const on=!!window.NP_OWN; ['#npw-s-client','.npw-nav-i[data-sec="client"]'].forEach(s=>{ const e=document.querySelector('#ov-pd2 '+s); if(e) e.hidden=on; }); }
+/* Окно «Нашего проекта»: как и в карточке — ни услуги, ни категории, ни тарифа, ни дохода, ни срока договора, ни клиента. Остаются имя, логотип, команда, этапы (при создании)
+   и заметка. Поля прячем, а не убираем: вернули «Проект клиента» — всё на месте, сохранённое не теряется */
+const npwOwnOn=()=>!!window.NP_OWN&&NPW_MODE!=='tpl'&&npwOnScreen();
+function npwOwnSync(){ const m=document.querySelector('#ov-pd2 .modal.npw'); if(!m||NPW_MODE==='tpl') return; const on=!!window.NP_OWN, edit=NPW_MODE==='edit', q=s=>m.querySelector(s), cat=document.getElementById(NPW_F.cat), hide=(e,v)=>{ if(e) e.hidden=v; };
+  for(const k of ['svc','client'].concat(edit?'plan':[])){ hide(q('#npw-s-'+k),on); hide(q('.npw-nav-i[data-sec="'+k+'"]'),on); } hide(q('.npw-money'),on); hide(q('#npw-card-rl'),on); hide(cat&&cat.closest('.fld'),on); m.classList.toggle('own',on);
+  if(!edit){ hide(q('#np-contract'),on); const t=q('#npw-s-plan .npw-sec-h'), T=on?'Этапы':NPW_NAV_T.plan, n=q('.npw-nav-i[data-sec="plan"] .npw-nav-t'); if(t) [...t.childNodes].filter(x=>x.nodeType===3&&x.nodeValue.trim()).forEach(x=>{ x.nodeValue=T; }); if(n) n.textContent=T; }
+  let i=0; m.querySelectorAll('.npw-sec').forEach(s=>{ const n=s.querySelector('.npw-sec-h .n'); if(n&&!s.hidden) n.textContent=++i; }); npwPreview(); npwCounts(); npwPill(); }
 function openNewProject(){
   if(!agIsPM()){ toast('Создавать проекты могут только PM'); return; }
   if(!agCanEdit('projects')){ toast('Создавать проекты может тот, у кого есть право править проекты'); return; }   // так же решает функция заведения
@@ -26988,7 +26995,7 @@ function npwTeamRendered(){
 
 function npwPreview(){
   if(!npwOnScreen()||NPW_MODE==='tpl') return;   /* в шаблонах нечего показывать: там справочники, а не карточка */
-  const nm=_npwVal(NPW_F.name).trim(), cat=_npwVal(NPW_F.cat).trim(), url=_npwVal(NPW_F.logo);
+  const nm=_npwVal(NPW_F.name).trim(), cat=npwOwnOn()?'':_npwVal(NPW_F.cat).trim(), url=_npwVal(NPW_F.logo);
   const leadId=(NPW_MODE==='edit')?((window.NP_LEADS||[])[0]||''):_npwVal('np-lead');
   const lead=leadId&&typeof _who==='function' ? (_who(leadId).n||'') : '';
   const letter=(nm[0]||'·').toUpperCase();
@@ -26997,7 +27004,7 @@ function npwPreview(){
   const h=_npwEl('npw-name'); if(h) h.textContent=nm||(NPW_MODE==='edit'?'Без названия':'Новый проект');
   const line=[cat,lead].filter(Boolean).join(' · ');
   const sub=_npwEl('npw-sub');
-  if(sub) sub.textContent=line||(NPW_MODE==='edit'?'Карточка проекта':'Название, услуги, сроки и доступ клиента');
+  if(sub) sub.textContent=line||(NPW_MODE==='edit'?'Карточка проекта':npwOwnOn()?'Название, команда и этапы':'Название, услуги, сроки и доступ клиента');
   const cn=_npwEl('npw-card-nm'); if(cn) cn.textContent=nm||'Название не заполнено';
   const cr=_npwEl('npw-card-rl'); if(cr) cr.textContent=line||'Категория не выбрана';
 }
@@ -27056,8 +27063,9 @@ function npwCounts(){
     +'<div class="npw-tot-r"><span>Услуг</span><b>'+svcs.length+'</b></div>'
     +'<div class="npw-tot-r"><span>'+midL+'</span><b>'+midV+'</b></div>'
     +'<div class="npw-tot-r"><span>Срок</span><b>'+_ddH(dur.short)+'</b></div>';
-  const sum=_npwEl('npw-sum');
-  if(sum) sum.innerHTML='Доход <b>'+_ddH(money)+'</b> · услуг <b>'+svcs.length+'</b> · '
+  const sum=_npwEl('npw-sum'), own=npwOwnOn(), ppl=NPW_MODE==='edit'?people:team.length;
+  if(own){ const L=(NPW_MODE==='edit'?[]:[['Этапов',stages.length]]).concat([['Людей',ppl]]); if(tt) tt.innerHTML='<div class="npw-tot-l">Итог</div>'+L.map(function(x){ return '<div class="npw-tot-r"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'; }).join(''); if(sum) sum.innerHTML=L.map(function(x,i){ return (i?x[0].toLowerCase():x[0])+' <b>'+x[1]+'</b>'; }).join(' · '); if(NPW_MODE!=='edit') set('npw-c-plan',String(stages.length||'')); }
+  else if(sum) sum.innerHTML='Доход <b>'+_ddH(money)+'</b> · услуг <b>'+svcs.length+'</b> · '
     +(NPW_MODE==='edit'?'людей':'этапов')+' <b>'+midV+'</b> · срок <b>'+_ddH(dur.short)+'</b>';
   const em=_npwEl('np-cemail');
   if(em){
@@ -27101,8 +27109,9 @@ function npwNavAuto(){
   const body=_npwEl('npw-body'); if(!body) return;
   const bt=body.getBoundingClientRect().top;
   let act=NPW_SECS[0];
-  NPW_SECS.forEach(function(k){ const el=_npwEl('npw-s-'+k); if(el && el.getBoundingClientRect().top-bt<=110) act=k; });
-  if(body.scrollTop+body.clientHeight>=body.scrollHeight-4) act=NPW_SECS[NPW_SECS.length-1];
+  const secs=NPW_SECS.filter(function(k){ const e=_npwEl('npw-s-'+k); return e&&!e.hidden; });
+  secs.forEach(function(k){ const el=_npwEl('npw-s-'+k); if(el && el.getBoundingClientRect().top-bt<=110) act=k; });
+  if(body.scrollTop+body.clientHeight>=body.scrollHeight-4) act=secs[secs.length-1]||act;
   /* Пока плавная прокрутка по клику не дошла до цели, разделы проплывают мимо
      полосы отслеживания, и подсветка успевала сбегать на «Основное» и обратно.
      Держим её на цели, пока цель не станет текущей — без таймеров: доехали и
@@ -27355,7 +27364,7 @@ function npSaveProject(){
   const _lim=agPlanLimit(); if(!free && _lim.limit>0 && agProjUsed()>=_lim.limit){ agLimitModal(_lim); return; }   // плановый лимит — жёсткий стоп
   if(typeof npwClearErrs==='function') npwClearErrs();
   const name=_v('np-name'); if(!name){ npwFail('main','np-name','Введи название проекта'); return; }
-  const svcsArr=svcCollect(); if(!svcsArr.length){ npwFail('svc',null,'Добавь хотя бы одну услугу'); return; }
+  const svcsArr=svcCollect(); if(own&&!svcsArr.length) svcsArr.push({service:'SMM',tariff:'',mrr:0,cost:0}); if(!svcsArr.length){ npwFail('svc',null,'Добавь хотя бы одну услугу'); return; }
   const prim=svcPrimary(svcsArr), tot=svcTotals(svcsArr);
   const svc=prim.service||'SMM';
   const tariff=prim.tariff||null;
@@ -27364,9 +27373,9 @@ function npSaveProject(){
   const lead=_v('np-lead')||null;
   const selStages=(typeof npSelectedStages==='function'?npSelectedStages():[]);
   const selTeam=(typeof npSelectedTeam==='function'?npSelectedTeam():[]);
-  const selContract={start:(_v('np-cstart')||null), end:(_v('np-cend')||null)};
+  const selContract=own?{start:null,end:null}:{start:(_v('np-cstart')||null), end:(_v('np-cend')||null)};      // у своего проекта договора нет
   const totN=stageSetFor(svc,tariff).length;
-  if(window.LIVE&&own) return void window.tProvisionClient({own:true,full_name:name,stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:_v('np-cat')||'—',service:svc,tariff,lead_id:lead,mrr:0,cost:tot.cost,services:svcsArr}});
+  if(window.LIVE&&own) return void window.tProvisionClient({own:true,full_name:name,stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:'—',service:svc,tariff,lead_id:lead,mrr:0,cost:tot.cost,services:svcsArr}});
   if(window.LIVE){ const _raw=_v('np-clogin').trim();
     if(!_raw){ npwFail('client','np-clogin','Задай логин и пароль клиента'); return; }
     /* Полный адрес из короткого логина достраивает провижининг. Чужой домен молча обрезать нельзя:
@@ -83970,7 +83979,11 @@ window.tUpdateMyAvatar = async (file) => {
 window.pjErr=e=>{ const m=String((e&&e.message)||e); return /project settings can be changed/.test(m)?'Название, услугу, тариф, статус и главного менеджера меняет владелец агентства':/project_own_denied/.test(m)?'Отметку «Наш проект» меняет только владелец':/PROJECT_LIMIT_REACHED/.test(m)?'По тарифу нет места ещё для одного проекта клиента':/project leads can be changed/.test(m)?'Менеджеров проекта добавляет владелец или директор':'Ошибка: '+m; };
 window.tProjectUpdate = async (id,patch) => { try { const {error}=await SB.from('projects').update(patch).eq('id',id); if(error)throw error;
   if(typeof pd2Close==='function')pd2Close(); toast('Проект обновлён'); await window.tLoadAll(ME.role); if('own' in patch) await agReloadProjCount(); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast(pjErr(e)); } };
-window.tProjectDelete = async (id) => { try { try{ await SB.from('content_shares').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_approvals').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_plans').delete().eq('project_id',id); }catch(_e){} const {error}=await SB.from('projects').delete().eq('id',id); if(error)throw error;
+/* Право удалять — у владельца (правило базы projects_agency_delete). Чужому база не отвечает ошибкой: просто удаляет ноль строк. До 02.01.2027 кабинет в ответ писал «Проект удалён»,
+   а контент-план к тому времени уже пробовал стереть. Теперь сначала право, потом проверка, что строка правда ушла */
+const PJ_DEL_NO='Удалить проект может только владелец агентства. Проект на месте';
+window.tProjectDelete = async (id) => { if(ME&&ME.role==='member'){ if(typeof pd2Close==='function')pd2Close(); return toast(PJ_DEL_NO); } try { try{ await SB.from('content_shares').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_approvals').delete().eq('project_id',id); }catch(_e){} try{ await SB.from('content_plans').delete().eq('project_id',id); }catch(_e){} const {data:gone,error}=await SB.from('projects').delete().eq('id',id).select('id'); if(error)throw error;
+  if(!gone||!gone.length){ if(typeof pd2Close==='function')pd2Close(); return toast(PJ_DEL_NO); }
   if(typeof pd2Close==='function')pd2Close(); if(typeof closeProject==='function')closeProject(); toast('Проект удалён'); await window.tLoadAll(ME.role); if(typeof renderProjects==='function')renderProjects(); } catch(e){ toast('Ошибка: '+(e.message||e)); } };
 /* ═══════════ Календарь-брони (Фаза 2) ═══════════ */
 window.BOOKINGS = [];
