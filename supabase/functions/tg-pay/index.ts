@@ -1031,11 +1031,10 @@ Deno.serve(async (req) => {
   if (u.task === "remind") {
     const out = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: JSON_H });
     if (!(await whoIs(req))) return out({ ok: false, error: "forbidden" }, 403);
-    const a = await must(() => db.from("agencies").select("id,name,paid_until").eq("id", String(u.agency_id ?? "")).maybeSingle()) as Record<string, any> | null;
-    const own = a && await must(() => db.from("profiles").select("full_name,tg_user_id").eq("agency_id", a.id).eq("role", "agency_owner").is("archived_at", null).not("tg_user_id", "is", null).limit(1).maybeSingle()) as Record<string, any> | null;
+    const a = await must(() => db.from("agencies").select("id,name,paid_until,owner_name,tg_owner_chat").eq("id", String(u.agency_id ?? "")).maybeSingle()) as Record<string, any> | null;
     if (!a || !a.paid_until) return out({ ok: false, error: "У агентства нет срока подписки" });
-    if (!own) return out({ ok: false, error: "Владелец агентства не привязал Telegram" });
-    const m = W.remind({ name: a.name || "", paid_until: a.paid_until }, W.daysLeft(a.paid_until), own.full_name || ""), got = await send(Number(own.tg_user_id), m.text, kb(m.rows));
+    if (!a.tg_owner_chat) return out({ ok: false, error: "Владелец агентства не привязал Telegram" });
+    const m = W.remind({ name: a.name || "", paid_until: a.paid_until }, W.daysLeft(a.paid_until), a.owner_name || ""), got = await send(Number(a.tg_owner_chat), m.text, kb(m.rows));
     return out(got.ok ? { ok: true } : { ok: false, error: Number(got.error_code) === 403 ? "Владелец остановил бота, сообщение не дошло" : "Telegram не принял сообщение" });
   }
 
