@@ -23037,7 +23037,7 @@ async function _agDrawerLoad(a){
     }
     if(eEl){
       eEl.innerHTML = d.emps.length ? d.emps.map(m=>{
-        const ini=((m.full_name||'?').trim()[0]||'?').toUpperCase();
+        const ini=avL(m.full_name);
         return `<div class="dr-li"><span class="ic" style="background:${/^#[0-9a-f]{3,8}$/i.test(m.color||'')?m.color:'var(--av-def, var(--accent))'}">${logoFill(m.avatar_url,ini)}</span>${esc(m.full_name||'—')}<span class="meta">${esc(m.role_title||'сотрудник')}</span></div>`;
       }).join('') : '<div style="color:var(--txt-3);font-size:14px">Пока нет сотрудников</div>';
     }
@@ -23335,6 +23335,8 @@ async function agReloadProjCount(){
 }
 window.agReloadProjCount = agReloadProjCount;
 /* Обновление тарифа — единая точка входа. Backward-compat: agUpgrade() → plan-picker. */
+/* буква на аватаре: имя «красивым» шрифтом (𝐃𝐞𝐓𝐫𝐨𝐲𝐝) или со смайлом давало «�» — берём целый знак и обычную букву */
+function avL(s){ return ([...String(s||'?').normalize('NFKC').trim()][0]||'?').toUpperCase(); }
 function agUpgrade(){ return agChangePlanFlow(); }
 /* ═══ Подписка: одна, 30 $ в месяц (владелец, 02.01.2027) ═══
    Цену в долларах и сумах держит база (tariffs, единственная видимая строка). Продление — в боте: счёт приходит в чат сам, пока открывается Telegram. */
@@ -25422,7 +25424,7 @@ function _pm3Secs(){
    куда бы человек ни ткнул в своё фото, откроется выбор файла. */
 function _pm3Face(size){
   const me=(window.tMe&&window.tMe())||{};
-  const letter=((me.full_name||'?')[0]||'?').toUpperCase();
+  const letter=avL(me.full_name);
   const url=me.avatar_url||'';
   const pv=url?('<img src="'+String(url).replace(/"/g,'&quot;')+'" alt="" style="width:100%;height:100%;object-fit:cover">'):escH(letter);
   const ic=Math.round(size*0.38);
@@ -26525,7 +26527,7 @@ function freezeTrials(){
 function teamStripHTML(p){
   const TM=(p&&p._team)||[]; if(!TM.length) return '';
   const MAX=4, shown=TM.slice(0,MAX), more=TM.length-shown.length;
-  const avs=shown.map((t,i)=>{ const ini=((t.name||'?').trim()[0]||'?').toUpperCase(); return '<span class="pt-av" style="background:'+(t.color||'var(--av-def, var(--accent))')+';z-index:'+(MAX-i)+'" title="'+_ddA(t.name||'')+'">'+logoFill(t.avatar||null,ini)+'</span>'; }).join('')+(more>0?'<span class="pt-av pt-av-more" title="ещё '+more+'">+'+more+'</span>':'');
+  const avs=shown.map((t,i)=>{ const ini=avL(t.name); return '<span class="pt-av" style="background:'+(t.color||'var(--av-def, var(--accent))')+';z-index:'+(MAX-i)+'" title="'+_ddA(t.name||'')+'">'+logoFill(t.avatar||null,ini)+'</span>'; }).join('')+(more>0?'<span class="pt-av pt-av-more" title="ещё '+more+'">+'+more+'</span>':'');
   return '<div class="pt-blk"><div class="pt-blk-lbl">Команда</div><div class="pt-blk-val"><div class="pt-team2-av">'+avs+'</div></div></div>';
 }
 function contractBadgeHTML(p){
@@ -27402,7 +27404,7 @@ function pjRenderLeads(){
     var isMain=!!main0&&String(id)===main0, main=isMain?'<span class="np-chip-main" title="Главный ответственный">★</span>':'';
     return '<span class="np-chip" data-lid="'+_attr(m._id)+'"'+(isMain?' data-main="1"':'')+'>'
       +main
-      +'<span class="np-chip-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):_ddH((m.name||'?').trim().charAt(0).toUpperCase()))+'</span>'
+      +'<span class="np-chip-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):_ddH(avL(m.name)))+'</span>'
       +_ddH(m.name||'—')
       +(may==='all'&&!isMain?'<button type="button" class="np-chip-star" title="Сделать главным" onclick="pjLeadMakePrimary(\''+m._id+'\')">☆</button>':'')
       +(may==='all'||may==='add'&&!isMain?'<button type="button" class="np-chip-x" onclick="pjLeadRemove(\''+m._id+'\')">×</button>':'')+'</span>';
@@ -27439,7 +27441,7 @@ function pjLeadsPickerRender(){
     return true;
   });
   if(!rows.length){ list.innerHTML='<div class="np-team-empty">Никого не найдено</div>'; pjLeadsPickCount(); return; }
-  list.innerHTML=rows.map(function(m){var c=m.color||'#37E6C8'; var on=work.has(m._id); var ltr=_ddH((m.name||'?').trim().charAt(0).toUpperCase()); return '<button type="button" class="np-tm'+(on?' on':'')+'" data-id="'+_attr(m._id)+'" onclick="pjLeadsTogglePick(\''+m._id+'\')"><span class="np-tm-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):ltr)+'</span><span class="np-tm-n">'+_ddH(m.name||'—')+'</span><span class="np-tm-r">'+_ddH(m.role||'')+(m.is_director?' · Директор':(m.is_pm?' · PM':''))+'</span><span class="np-tm-ck">'+ck+'</span></button>';}).join('');
+  list.innerHTML=rows.map(function(m){var c=m.color||'#37E6C8'; var on=work.has(m._id); var ltr=_ddH(avL(m.name)); return '<button type="button" class="np-tm'+(on?' on':'')+'" data-id="'+_attr(m._id)+'" onclick="pjLeadsTogglePick(\''+m._id+'\')"><span class="np-tm-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):ltr)+'</span><span class="np-tm-n">'+_ddH(m.name||'—')+'</span><span class="np-tm-r">'+_ddH(m.role||'')+(m.is_director?' · Директор':(m.is_pm?' · PM':''))+'</span><span class="np-tm-ck">'+ck+'</span></button>';}).join('');
   pjLeadsPickCount();
 }
 function pjLeadsTogglePick(id){ var w=window._pjLeadsWork; if(w.has(id))w.delete(id); else w.add(id); pjLeadsPickerRender(); }
@@ -27463,7 +27465,7 @@ function npRenderTeam(){
   const team=(typeof TEAM!=='undefined'?TEAM:[]);
   const sel=[...(window.NP_TEAM||(window.NP_TEAM=new Set()))];
   const chips=sel.map(id=>{ const m=team.find(x=>x._id===id); if(!m) return ''; const c=m.color||'#37E6C8';
-    return '<span class="np-chip"><span class="np-chip-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):_ddH((m.name||'?').trim().charAt(0).toUpperCase()))+'</span>'+_ddH(m.name||'—')+'<button type="button" class="np-chip-x" onclick="npChipRemove(\''+m._id+'\')">×</button></span>';
+    return '<span class="np-chip"><span class="np-chip-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):_ddH(avL(m.name)))+'</span>'+_ddH(m.name||'—')+'<button type="button" class="np-chip-x" onclick="npChipRemove(\''+m._id+'\')">×</button></span>';
   }).join('');
   box.innerHTML='<button type="button" class="np-team-btn" onclick="npTeamPickerOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0112 0"/><path d="M16 6.5a3 3 0 010 5.5M21 19a6 6 0 00-4-5.6"/></svg>'+(sel.length?('Команда: '+sel.length+' — изменить'):'Выбрать команду')+'</button>'+(chips?('<div class="np-chips">'+chips+'</div>'):'');
   if(typeof npwTeamRendered==='function') npwTeamRendered();
@@ -27495,7 +27497,7 @@ function npTeamPickerRender(){
   const _ic_plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
   const _ic_chk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
   let html=''; Object.keys(groups).forEach(d=>{ const _tm=team.filter(x=>(x.dept||'Без команды')===d); const _on=_tm.filter(x=>work.has(x._id)).length; const _tot=_tm.length; const _all=_tot>0&&_on===_tot; const _some=_on>0&&!_all; const _cnt=_all?'в проекте':(_some?(_on+'/'+_tot):(_tot+' '+_plural(_tot,'человек','человека','человек'))); const _cta=_all?(_ic_chk+'<span>Убрать всех</span>'):(_ic_plus+'<span>'+(_some?'Добавить остальных':'Добавить всех')+'</span>'); html+='<button type="button" class="np-team-deptbtn'+(_all?' all':(_some?' some':''))+'" data-team="'+_attr(d)+'" onclick="npPickTeam(this)" title="'+(_all?'Убрать весь отдел из проекта':'Добавить весь отдел в проект')+'"><span class="np-team-deptL">'+_ic_ppl+'<span class="np-team-deptn">'+_ddH(d)+'</span><span class="np-team-deptc">'+_cnt+'</span></span><span class="np-team-deptcta">'+_cta+'</span></button>';
-    groups[d].forEach(m=>{ const on=work.has(m._id); const c=m.color||'#37E6C8'; const ltr=_ddH((m.name||'?').trim().charAt(0).toUpperCase());
+    groups[d].forEach(m=>{ const on=work.has(m._id); const c=m.color||'#37E6C8'; const ltr=_ddH(avL(m.name));
       html+='<button type="button" class="np-tm'+(on?' on':'')+'" data-id="'+_attr(m._id)+'" onclick="npPickToggle(\''+m._id+'\')"><span class="np-tm-av" style="background:'+c+'22;color:'+c+'">'+(m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):ltr)+'</span><span class="np-tm-n">'+_ddH(m.name||'—')+'</span><span class="np-tm-r">'+_ddH(m.role||'')+'</span><span class="np-tm-ck">'+ck+'</span></button>'; }); });
   list.innerHTML=html; npPickCount();
 }
@@ -28473,7 +28475,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&_pjq){ const ov=do
 /* ——— кирпичи ——— */
 function _pjqAvHTML(m,cls){
   if(!m) return '<span class="av q'+(cls?' '+cls:'')+'">?</span>';
-  const ini=((m.name||'?').trim()[0]||'?').toUpperCase();
+  const ini=avL(m.name);
   const inner=m.avatar?('<img src="'+String(m.avatar).replace(/"/g,'')+'" alt="">'):ini;
   return '<span class="av'+(cls?' '+cls:'')+'" style="background:'+(m.color||'var(--av-def, var(--accent))')+'">'+inner+'</span>';
 }
@@ -29490,7 +29492,7 @@ function _ownCard(p){
   const T=c?(O.tasks||[]).filter(x=>x.s===c.id):[], td=T.filter(x=>x.d).length, run=c?owAgo((O.start||{})[c.id]||c.created_at):null;
   const late=!!c&&ovOverMoment(c.status,c.due_date,c.due_time,Date.now()), left=T.length-td, line=p.status==='done'?'':!c?(W.next?'Этап ещё не начат':'Впереди этапов нет'):(late?'<span class="ow-ng">просрочен</span>':run==null?'':run?'идёт '+owPl(run,'день','дня','дней'):'начат сегодня')+(late||run!=null?', ':'')+(!T.length?'задач в этапе пока нет':left?'осталось '+owPl(left,'задача','задачи','задач'):'все задачи сделаны');
   const rows=W.S.map((s,i)=>{ const d=s.status==='done', on=s===c, over=!d&&ovOverMoment(s.status,s.due_date,s.due_time,Date.now()), when=d?(s.completed_at?owDay(s.completed_at):''):s.due_date?(over?'просрочен':'до '+owDay(s.due_date)):''; return '<li class="'+(on?'on':d?'d':'')+(over?' late':'')+'"'+(on?' aria-current="step"':'')+'><s>'+(d?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+(i+1)+', закрыт"><path d="M20 6L9 17l-5-5"/></svg>':i+1)+'</s><span data-own title="'+_attr(s.name||'Этап')+'">'+escH(s.name||'Этап')+'</span><small>'+when+'</small></li>'; }).join('');
-  const TM=p._team||[], avs=TM.slice(0,4).map(t=>'<button type="button" class="ow-av" title="'+_attr(t.name||'')+'" aria-label="'+_attr(t.name||'')+'" style="background:'+_attr(t.color||'#4a5aa8')+'" onclick="event.stopPropagation();pjqPerson(\''+_attr(String(t._id||''))+'\')">'+(t.avatar?'<img src="'+_attr(t.avatar)+'" alt="">':escH((t.name||'?').charAt(0).toUpperCase()))+'</button>').join('')+(TM.length>4?'<span class="ow-av mr">+'+(TM.length-4)+'</span>':'');
+  const TM=p._team||[], avs=TM.slice(0,4).map(t=>'<button type="button" class="ow-av" title="'+_attr(t.name||'')+'" aria-label="'+_attr(t.name||'')+'" style="background:'+_attr(t.color||'#4a5aa8')+'" onclick="event.stopPropagation();pjqPerson(\''+_attr(String(t._id||''))+'\')">'+(t.avatar?'<img src="'+_attr(t.avatar)+'" alt="">':escH(avL(t.name)))+'</button>').join('')+(TM.length>4?'<span class="ow-av mr">+'+(TM.length-4)+'</span>':'');
   const K=[['active','в работе','#3fe6cb'],['review','на проверке','#8f9bff'],['wait','в очереди','#4a5674']], KK=K.concat(N.over?[['over','просрочено','#ff8f97']]:[]), sum=KK.reduce((a,k)=>a+N[k[0]],0);
   const sm=_pjhSmm(p), spark=(b,col)=>{ if(!b||b.length<2) return ''; const P=b.map((v,i)=>(i*100/(b.length-1)).toFixed(1)+' '+(27-v/100*24).toFixed(1)).join('L'); return '<svg viewBox="0 0 100 30" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M'+P+'V30H0Z" fill="'+col+'" opacity=".16"/><path d="M'+P+'" stroke="'+col+'" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'; };
   const met=x=>{ const d=String(x.d||'').replace(/^[↑↓→]\s*/,'').replace(/\s*п\.п\.$/,''), up=x.a==='↑', dn=x.a==='↓', col=up?'#3ee08f':dn?'#ff8f97':'#aebcde'; return '<div class="ow-t lk" role="button" tabindex="0" title="'+_attr((x.hint?x.hint+'. ':'')+'Сравнение с прошлым отчётом')+'" onclick="event.stopPropagation();pjhSmmGo(\''+id+'\')"><p><span class="ow-mn">'+x.name+'</span>'+(up||dn?'<em style="color:'+col+'">'+d+'</em>':'')+'</p><b>'+x.v+'</b>'+spark(x.bars,col)+'</div>'; };
@@ -29549,7 +29551,7 @@ const _projCard=(p)=>{
   const _goSVG='<svg class="pjh-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
   const _goC='<svg class="pjh-go-c" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
   const leadHTML = L
-    ? `<span class="pt-lead-av" style="background:${L.color}">${L.avatar?`<img src="${String(L.avatar).replace(/"/g,'')}" alt="">`:((L.name||'?')[0]||'?').toUpperCase()}</span><span class="pt-lead-txt"><span class="pt-lead-nm">${escH(L.name)}</span><span class="pt-lead-r">ответственный</span></span>`
+    ? `<span class="pt-lead-av" style="background:${L.color}">${L.avatar?`<img src="${String(L.avatar).replace(/"/g,'')}" alt="">`:avL(L.name)}</span><span class="pt-lead-txt"><span class="pt-lead-nm">${escH(L.name)}</span><span class="pt-lead-r">ответственный</span></span>`
     : `<span class="pt-lead-av pt-lead-none">?</span><span class="pt-lead-txt"><span class="pt-lead-nm" style="color:var(--txt-3)">не назначен</span></span>`;
   const _tk=p._taskAgg||{done:0,total:0}; const _sD=pp.done,_sT=pp.total,_tD=_tk.done,_tT=_tk.total;
   const _countsHTML='<div class="pt-counts">'
@@ -29560,8 +29562,8 @@ const _projCard=(p)=>{
   const _tgL=(typeof TEAM!=='undefined'?TEAM:[]);
   const _depts=[...new Set(_TM.map(t=>{const m=_tgL.find(x=>String(x._id)===String(t._id));return (m&&m.dept)?m.dept:null;}).filter(Boolean))];
   const _teamChip=_depts.length?_depts.join(' · '):(_TM.length?(_TM.length+' '+_plural(_TM.length,'участник','участника','участников')):'');
-  const _teamBlock=_TM.length?`<div class="pjh-row"><div class="pjh-k">Команда</div><div class="pjh-v"><div class="pjh-avs">${_TM.slice(0,4).map((t,i)=>`<span class="pjh-av" style="background:${t.color||'var(--av-def, var(--accent))'};z-index:${4-i}">${t.avatar?`<img src="${String(t.avatar).replace(/"/g,'')}" alt="">`:((t.name||'?').trim()[0]||'?').toUpperCase()}</span>`).join('')}${_TM.length>4?`<span class="pjh-av pjh-av-more">+${_TM.length-4}</span>`:''}</div>${_teamChip?`<span class="pjh-chip">${_teamChip}</span>`:''}</div></div>`:'';
-  const _pmBlock=L?`<div class="pjh-row"><div class="pjh-k">Проект-менеджер</div><div class="pjh-pm"><span class="pjh-pmav" style="background:${L.color||'var(--av-def, var(--accent))'}">${L.avatar?`<img src="${String(L.avatar).replace(/"/g,'')}" alt="">`:((L.name||'?').trim()[0]||'?').toUpperCase()}</span><span class="pjh-pmnm"><b>${escH(L.name||'—')}</b><span>ответственный</span></span></div></div>`:`<div class="pjh-row"><div class="pjh-k">Проект-менеджер</div><div class="pjh-pm"><span class="pjh-pmav" style="background:var(--bg-3);color:var(--txt-3)">?</span><span class="pjh-pmnm"><b style="color:var(--txt-3)">не назначен</b></span></div></div>`;
+  const _teamBlock=_TM.length?`<div class="pjh-row"><div class="pjh-k">Команда</div><div class="pjh-v"><div class="pjh-avs">${_TM.slice(0,4).map((t,i)=>`<span class="pjh-av" style="background:${t.color||'var(--av-def, var(--accent))'};z-index:${4-i}">${t.avatar?`<img src="${String(t.avatar).replace(/"/g,'')}" alt="">`:avL(t.name)}</span>`).join('')}${_TM.length>4?`<span class="pjh-av pjh-av-more">+${_TM.length-4}</span>`:''}</div>${_teamChip?`<span class="pjh-chip">${_teamChip}</span>`:''}</div></div>`:'';
+  const _pmBlock=L?`<div class="pjh-row"><div class="pjh-k">Проект-менеджер</div><div class="pjh-pm"><span class="pjh-pmav" style="background:${L.color||'var(--av-def, var(--accent))'}">${L.avatar?`<img src="${String(L.avatar).replace(/"/g,'')}" alt="">`:avL(L.name)}</span><span class="pjh-pmnm"><b>${escH(L.name||'—')}</b><span>ответственный</span></span></div></div>`:`<div class="pjh-row"><div class="pjh-k">Проект-менеджер</div><div class="pjh-pm"><span class="pjh-pmav" style="background:var(--bg-3);color:var(--txt-3)">?</span><span class="pjh-pmnm"><b style="color:var(--txt-3)">не назначен</b></span></div></div>`;
   const _MM=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
   let _ctHTML='<div class="pjh-ct"><div class="pjh-ctb"><span class="k">Срок контракта</span><span class="v" style="color:var(--txt-3);font-weight:600">не задан</span></div></div>';
   if(p._contract&&p._contract.end){
@@ -29603,8 +29605,8 @@ const _projCard=(p)=>{
           </div>
           <div class="pjh-mgrid">
             <div class="pjh-mblk"><div class="mk">Профиль проекта${p.own?'<span class="pj-own">Наш проект</span>':''}</div><div class="mcls"><div class="mr"><span class="ml">Услуга</span><span class="mv ac">${p.svc||'—'}</span></div><div class="mr"><span class="ml">Категория</span><span class="mv">${(p.cat&&p.cat!=='—')?p.cat:'—'}</span></div><div class="mr"><span class="ml">Тариф</span><span class="mv">${(tar.name&&tar.name!=='—')?tar.name:'—'}</span></div></div></div>
-            <div class="pjh-mrow"><div class="pjh-mblk pjh-lead"><div class="mk">Ответственный</div>${L?`<button type="button" class="pjh-person${_lid?' pjh-clk':''}"${_lid?` title="Паспорт сотрудника: ${escH(L.name||'')}" onclick="event.stopPropagation();pjqPerson('${String(_lid).replace(/'/g,'')}')"`:' disabled style="cursor:default"'}><span class="pav" style="background:${L.color||'var(--av-def, var(--accent))'}">${L.avatar?`<img src="${String(L.avatar).replace(/"/g,'')}" alt="">`:((L.name||'?').trim()[0]||'?').toUpperCase()}</span><div class="pnm"><b>${escH(L.name||'—')}</b><span>проект-менеджер</span></div>${_lid?_goSVG:''}</button>`:`<div class="pjh-person none"><span class="pav q">?</span><div class="pnm"><b>Не назначен</b><span>ответственный</span></div></div>`}</div>${dsrBtnHTML(p)}</div>
-            <div class="pjh-mblk"><div class="mk">Команда</div>${_TM.length?`<div class="pjh-teamx"><div class="pjh-avs">${_TM.slice(0,5).map((t,i)=>`<button type="button" class="pjh-avb" style="z-index:${9-i}" title="${escH(t.name||'')} — открыть паспорт" onclick="event.stopPropagation();pjqPerson('${String(t._id||'').replace(/'/g,'')}')"><span class="pjh-av" style="background:${t.color||'var(--av-def, var(--accent))'}">${t.avatar?`<img src="${String(t.avatar).replace(/"/g,'')}" alt="">`:((t.name||'?').trim()[0]||'?').toUpperCase()}</span></button>`).join('')}${_TM.length>5?`<button type="button" class="pjh-avb" style="z-index:1" title="Ещё ${_TM.length-5} — весь состав команды" onclick="event.stopPropagation();pjqOpen('${_pidA}','team')"><span class="pjh-av pjh-av-more">+${_TM.length-5}</span></button>`:''}</div></div>`:`<div class="pjh-teamx none"><span class="pjh-teamx-n">Без команды</span></div>`}</div>
+            <div class="pjh-mrow"><div class="pjh-mblk pjh-lead"><div class="mk">Ответственный</div>${L?`<button type="button" class="pjh-person${_lid?' pjh-clk':''}"${_lid?` title="Паспорт сотрудника: ${escH(L.name||'')}" onclick="event.stopPropagation();pjqPerson('${String(_lid).replace(/'/g,'')}')"`:' disabled style="cursor:default"'}><span class="pav" style="background:${L.color||'var(--av-def, var(--accent))'}">${L.avatar?`<img src="${String(L.avatar).replace(/"/g,'')}" alt="">`:avL(L.name)}</span><div class="pnm"><b>${escH(L.name||'—')}</b><span>проект-менеджер</span></div>${_lid?_goSVG:''}</button>`:`<div class="pjh-person none"><span class="pav q">?</span><div class="pnm"><b>Не назначен</b><span>ответственный</span></div></div>`}</div>${dsrBtnHTML(p)}</div>
+            <div class="pjh-mblk"><div class="mk">Команда</div>${_TM.length?`<div class="pjh-teamx"><div class="pjh-avs">${_TM.slice(0,5).map((t,i)=>`<button type="button" class="pjh-avb" style="z-index:${9-i}" title="${escH(t.name||'')} — открыть паспорт" onclick="event.stopPropagation();pjqPerson('${String(t._id||'').replace(/'/g,'')}')"><span class="pjh-av" style="background:${t.color||'var(--av-def, var(--accent))'}">${t.avatar?`<img src="${String(t.avatar).replace(/"/g,'')}" alt="">`:avL(t.name)}</span></button>`).join('')}${_TM.length>5?`<button type="button" class="pjh-avb" style="z-index:1" title="Ещё ${_TM.length-5} — весь состав команды" onclick="event.stopPropagation();pjqOpen('${_pidA}','team')"><span class="pjh-av pjh-av-more">+${_TM.length-5}</span></button>`:''}</div></div>`:`<div class="pjh-teamx none"><span class="pjh-teamx-n">Без команды</span></div>`}</div>
           </div>
         </div>
         <div class="pjh-right">
@@ -29696,7 +29698,7 @@ function _projRow(p){ const idx=PROJECTS.indexOf(p), pp=p._pipeline||{ done:0, a
   return '<div class="pjr'+(p.own?' own':'')+(fin?' fin':'')+'" role="button" tabindex="0" data-pid="'+_attr(String(p.id))+'" onclick="openProject('+idx+')"><div class="pjr-l">'+logoFill(p.logoUrl,p.logo)+'</div><div class="pjr-n"><h4><span data-own>'+escH(p.name)+'</span>'+(p.own?'<i>Наш проект</i>':'')+(projIsPinned(p.id)?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Закреплён"><path d="M12 17v5M9 10.8V4h6v6.8l3 3.2v3H6v-3z"/></svg>':'')+'</h4><small'+(L&&L.name?' data-own':'')+'>'+escH(L&&L.name||'Ответственный не назначен')+'</small></div>'
     +'<div class="pjr-s"><span'+(c&&!fin?' data-own':'')+'>'+escH(stage)+'</span><div>'+(p.own&&!fin?'<i style="flex:1;background:linear-gradient(90deg,var(--accent),var(--violet) 60%,transparent)"></i>':seg.length?seg.map(x=>'<i style="flex:'+x[0]+';background:'+x[1]+'"></i>').join(''):'<i style="flex:1;background:rgb(var(--fg-rgb) / calc(.1 * var(--fg-k)))"></i>')+'</div></div>'
     +(p.own&&!fin?(c?cell((pp.done+1)+'-й',c.on?'этап идёт':'этап впереди'):cell(pp.done,'этапов позади')):cell(pp.done+' из '+pp.total,'этапы готовы'))+cell(ov||'нет','просрочено',ov?'neg':'pos')
-    +(p.own?'<div></div>':cell(d==null?'—':d<0?'истёк':!d?'сегодня':d+' дн','договор',d==null||fin?'':d<15?'neg':d<30?'warn':''))+'<div class="pjr-t">'+TM.slice(0,3).map(t=>'<span title="'+_attr(t.name||'')+'" style="background:'+_attr(t.color||'#4a5aa8')+'">'+(t.avatar?'<img src="'+_attr(t.avatar)+'" alt="">':escH((t.name||'?').charAt(0).toUpperCase()))+'</span>').join('')+(TM.length>3?'<em>+'+(TM.length-3)+'</em>':'')+'</div></div>'; }
+    +(p.own?'<div></div>':cell(d==null?'—':d<0?'истёк':!d?'сегодня':d+' дн','договор',d==null||fin?'':d<15?'neg':d<30?'warn':''))+'<div class="pjr-t">'+TM.slice(0,3).map(t=>'<span title="'+_attr(t.name||'')+'" style="background:'+_attr(t.color||'#4a5aa8')+'">'+(t.avatar?'<img src="'+_attr(t.avatar)+'" alt="">':escH(avL(t.name)))+'</span>').join('')+(TM.length>3?'<em>+'+(TM.length-3)+'</em>':'')+'</div></div>'; }
 let _pjRT=0; addEventListener('resize',()=>{ clearTimeout(_pjRT); _pjRT=setTimeout(()=>{ const l=document.getElementById('pj-list'); if(l&&pjMini()&&(!!l.querySelector('.pjr'))!==pjRows()&&l.querySelector('.pjr,.pjh,.owc')) paintProjList(); },220); });      // после того, как кабинет сам решит, телефон это или нет
 function _projListHTML(l){ return l.length ? pjRows() ? '<div class="pjrs">'+l.map(_projRow).join('')+'</div>' : l.map(_projCard).join('') : pjMineOn()&&!PROJECTS.some(pjMine) ? `<div class="modph"><h3>Вы пока не участвуете в проектах</h3><p>Проект появится здесь, когда вас добавят в команду или назначат ответственным.</p><button type="button" class="btn-ghost" style="margin-top:14px" onclick="pjMineToggle()">Показать все проекты</button></div>` : `<div class="modph"><h3>Нет проектов в этом фильтре</h3><p>Под выбранные фильтры ничего не нашлось — измени категорию, услугу или сбрось фильтры.</p></div>`; }
 /* Список перерисовываем, только если он правда другой, и меняем в нём только отличия: свежие цифры приходят тремя порциями подряд, и каждая собирала все карточки заново —
@@ -43701,7 +43703,7 @@ function ppdBuild(pid, brief){
     :((typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x.id===pid)||null);
   const name=(P&&P.name)||b.title||'Проект';
   const logo=(P&&P.logoUrl)||'';
-  const initial=((name||'?')[0]||'?').toUpperCase();
+  const initial=avL(name);
   const st=briefFillStats(b); const pct=st.total?Math.round(st.done/st.total*100):0;
   const secs=(typeof briefSections==='function')?briefSections(F):[{title:null,fields:F.filter(f=>f.type!=='section')}];
   const multi=(secs.length>1)||(secs[0]&&secs[0].title);
@@ -48859,7 +48861,7 @@ function smmRenderLb(){
   const dAm=(med!==0)?Math.round((leader.val-med)/Math.abs(med)*100):null;
   const spread=cfg.pct?((maxV-minV).toFixed(1).replace('.',',')+'<small>пп</small>'):nfK(maxV-minV);
   const _lc=leader.proj.color||'#F2C94C';
-  const _linit=_ddH(((leader.proj.name||'?').trim()[0]||'?').toUpperCase());
+  const _linit=_ddH(avL(leader.proj.name));
   const heroSub=M.filter(mc=>mc.k!==cfg.k).slice(0,5).map(mc=>{ const v=mc.get(leader.m), st=cstat[mc.k]; if(v==null||!st) return '<div class="lbn-sm"><span class="k">'+mc.l+'</span><span class="val" style="color:var(--txt-3)">—</span><span class="bar"></span></div>'; const w=Math.abs(st.max)>0?Math.max(6,Math.min(100,Math.round(Math.abs(v)/Math.abs(st.max)*100))):6; const col=_hcol(heat(v,mc)); return '<div class="lbn-sm"><span class="k">'+mc.l+'</span><span class="val" style="color:'+col+'">'+fmtCell(v,mc)+'</span><span class="bar"><i style="width:'+w+'%;background:'+col+'"></i></span></div>'; }).join('');
   const heroDelta = rows.length>1 ? (dAm!=null?'<div class="d">+'+dAm+'% к медиане</div>':'') : '<div class="d" style="color:var(--txt-3)">единственный проект с данными по '+cfg.l+'</div>';
   const hero='<div class="lbn-hero">'
@@ -48878,7 +48880,7 @@ function smmRenderLb(){
   const rankRows=disp.map((r,di)=>{
     const isCur=curPid&&String(r.proj.id)===curPid;
     const c=r.proj.color||'#37E6C8';
-    const init=_ddH(((r.proj.name||'?')[0]||'?').toUpperCase());
+    const init=_ddH(avL(r.proj.name));
     const posCls=r.rank===1?'m1':r.rank===2?'m2':r.rank===3?'m3':'';
     const pos=r.rank<=3?'<div class="pos '+posCls+'">'+SVG_MEDAL+'</div>':'<div class="pos">'+r.rank+'</div>';
     const barW=Math.max(3,Math.round(Math.abs(r.val)/maxAbs*100));
@@ -48899,7 +48901,7 @@ function smmRenderLb(){
   const mhead='<tr><th>Проект</th>'+M.map(mc=>'<th'+(mc.k===_smmLbMetric?' class="sel"':'')+'>'+mc.l+'</th>').join('')+'</tr>';
   const mbody=disp.map(r=>{
     const pc=r.proj.color||'#37E6C8';
-    const pinit=_ddH(((r.proj.name||'?').trim()[0]||'?').toUpperCase());
+    const pinit=_ddH(avL(r.proj.name));
     const pav='<span class="pav" style="background:'+pc+'22;color:'+pc+'">'+logoFill(r.proj.logoUrl,pinit)+'</span>';
     const cells=M.map(mc=>{
       const v=mc.get(r.m), st=cstat[mc.k];
@@ -49538,7 +49540,7 @@ function setDlGroup(g){agDlGroup=g;renderDeadlines();}
 function setDlResp(v){agDlResp=v;renderDeadlines();}
 function _plural(n,one,few,many){ n=Math.abs(n); const m=n%10,h=n%100; if(m===1&&h!==11)return one; if(m>=2&&m<=4&&(h<10||h>=20))return few; return many; }
 function _dlMeta(b){ return DL_BUCKETS.find(x=>x.k===b)||DL_BUCKETS[3]; }
-function _avInit(name,bg,url,sz,light){ sz=sz||24; const L=escH(((name||'?')[0]||'?').toUpperCase());
+function _avInit(name,bg,url,sz,light){ sz=sz||24; const L=escH(avL(name));
   return `<span class="dl-av" style="width:${sz}px;height:${sz}px;background:${bg||'var(--bg-3)'};color:${light?'var(--txt-2)':'#06140f'};font-size:${Math.round(sz*0.42)}px">${logoFill(url,L)}</span>`; }
 function _dlDist(it){
   if(it.bucket==='done') return {t:'сдан', c:'var(--pos)'};
@@ -49608,7 +49610,7 @@ function _dlDueMs(it){ if(!it.due) return null; var tm=(it.dueTime&&/^\d{1,2}:\d
 function _dlRow(it){
   var _DLMON=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
   var o=_dlOwner(it);
-  var L=escH(((it.project||'?')[0]||'?').toUpperCase());
+  var L=escH(avL(it.project));
   var done=it.bucket==='done';
   var IC={
     warn:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
@@ -49725,7 +49727,7 @@ function _dlByProject(FILT){
   order.sort((a,b)=>{ const ga=groups[a].items,gb=groups[b].items; const oa=ga.filter(x=>x.bucket==='overdue').length,ob=gb.filter(x=>x.bucket==='overdue').length; return ob-oa || gb.length-ga.length; });
   return order.map(key=>{ const g=groups[key], nm=g.nm, its=g.items.slice().sort(_dlSortUrg), c=k=>its.filter(x=>x.bucket===k).length;
     const pr=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(p=>String(p.id)===String(g.pid)), prog=pr?(pr.pct||0):null;
-    const L=escH(((nm||'?')[0]||'?').toUpperCase());
+    const L=escH(avL(nm));
     return `<div class="dl-sec"><div class="dl-ghead">
       <span class="dl-av" style="width:34px;height:34px;border-radius:9px;background:var(--bg-3);color:var(--txt-2);font-size:15px">${logoFill(g.url,L)}</span>
       <div><div class="gnm${g.ag?' ag':''}">${escH(nm)}</div><div class="gsub">${its.length} ${_plural(its.length,'дедлайн','дедлайна','дедлайнов')}${prog!=null?' · '+prog+'% прогресс проекта':''}</div></div>
@@ -53316,7 +53318,7 @@ function renderDeadlines(){
       const ic=a.k==='start'?'<path d="M5 3l14 9-14 9z"/>':a.k==='done'?'<path d="M20 6L9 17l-5-5"/>':'<path d="M3 7v6h6"/><path d="M21 17a9 9 0 00-15-6.7L3 13"/>';
       const R=_actResp(a); const known=R.n&&R.n!=='—'&&R.n!=='Команда';
       const who=known?R.n:'Команда';
-      const whoAv=known?`<span class="act-who-av" style="background:${R.c}">${((R.n||'?')[0]||'?').toUpperCase()}</span>`:'<span class="act-who-av tm">К</span>';
+      const whoAv=known?`<span class="act-who-av" style="background:${R.c}">${avL(R.n)}</span>`:'<span class="act-who-av tm">К</span>';
       const SL=s=>({wait:'ожидание',hold:'пауза',active:'в работе',done:'готово',review:'проверка'}[s]||s||'—');
       const SC=s=>({wait:'var(--txt-3)',hold:'var(--warn)',active:'var(--accent)',done:'var(--pos)',review:'var(--violet)'}[s]||'var(--txt-3)');
       const trans=(a.from||a.to)?`<div class="act-trans"><span class="st" style="color:${SC(a.from)};border-color:${SC(a.from)}55">${SL(a.from)}</span><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="st" style="color:${SC(a.to)};border-color:${SC(a.to)}55;background:${SC(a.to)}14">${SL(a.to)}</span></div>`:'';
@@ -53703,7 +53705,7 @@ function renderOverview(){
     <div class="row2" style="margin-top:16px">
       <div class="card">
         <div class="card-h"><div class="t">Радар дедлайнов <span class="c">просрочено · сегодня · неделя</span></div></div>
-        <div class="card-body rd-scroll">${radar.length?radar.map(d=>{const rb=rBadge(d.bucket);const tt=d.type==='task'?`<span class="ov-rtok tk" title="Задача">${_svg(IC_TK)}</span>`:`<span class="ov-rtok st" title="Этап">${_svg(IC_ST)}</span>`; let _r=null; if(d.type==='task'&&d.assignee){const w=_who(d.assignee);if(w&&w.n!=='—')_r={name:w.n,color:w.c,avatar:w.avatar};} else if(d.type==='stage'){const _pp=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(p=>String(p.id)===String(d.pid));if(_pp&&_pp._lead)_r={name:_pp._lead.name,color:_pp._lead.color,avatar:_pp._lead.avatar};} const resp=_r?`<span class="rd-resp" title="Ответственный: ${escH(_r.name)}"><span class="rd-resp-av" style="background:${escH(_r.color||'var(--av-def, var(--accent))')}">${logoFill(_r.avatar||null,escH(((_r.name||'?')[0]||'?').toUpperCase()))}</span><span class="rd-resp-n">${escH(_r.name)}</span></span>`:''; return `<div class="rd-row bk-${d.bucket}" onclick="dlGoto('${d.pid}','${d.type}','${d._id}')" title="Открыть ${d.type==='task'?'задачу':'этап'}">
+        <div class="card-body rd-scroll">${radar.length?radar.map(d=>{const rb=rBadge(d.bucket);const tt=d.type==='task'?`<span class="ov-rtok tk" title="Задача">${_svg(IC_TK)}</span>`:`<span class="ov-rtok st" title="Этап">${_svg(IC_ST)}</span>`; let _r=null; if(d.type==='task'&&d.assignee){const w=_who(d.assignee);if(w&&w.n!=='—')_r={name:w.n,color:w.c,avatar:w.avatar};} else if(d.type==='stage'){const _pp=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(p=>String(p.id)===String(d.pid));if(_pp&&_pp._lead)_r={name:_pp._lead.name,color:_pp._lead.color,avatar:_pp._lead.avatar};} const resp=_r?`<span class="rd-resp" title="Ответственный: ${escH(_r.name)}"><span class="rd-resp-av" style="background:${escH(_r.color||'var(--av-def, var(--accent))')}">${logoFill(_r.avatar||null,escH(avL(_r.name)))}</span><span class="rd-resp-n">${escH(_r.name)}</span></span>`:''; return `<div class="rd-row bk-${d.bucket}" onclick="dlGoto('${d.pid}','${d.type}','${d._id}')" title="Открыть ${d.type==='task'?'задачу':'этап'}">
           ${tt}<div class="rd-date">${d.day} ${d.mon}</div>
           <div class="rd-main"><div class="rd-stage">${escH(d.stage)}</div><div class="rd-proj">${escH(d.project)}</div></div>
           ${resp}<span class="badge ${rb[0]}" style="font-size:11px;padding:2px 7px">${rb[1]}</span>
@@ -56693,7 +56695,7 @@ function finOwnersBlock(){
   const R=finOwnersNow(), b=R.b;
   const st=_finStartDate();
   const cards=b.rows.map(r=>{
-    const ini=((r.name||'?').trim()[0]||'?').toUpperCase();
+    const ini=avL(r.name);
     /* «сверх доли» — только от неотрицательной доли: доля убытка не «взятые» деньги */
     const neg=r.saldo<0, overAmt=r.outSum-r.inSum-Math.max(0,r.due), over=neg && overAmt>0, loss=r.due<0;
     return '<div class="fnx-ow"'+(r.color?(' style="--oc:'+escH(r.color)+'"'):'')+'>'
@@ -56892,7 +56894,7 @@ function finFactBlock(){
   const hidden=f.rows.length-shown.length;
   const cell=(v,cls)=>'<div class="fnx-fc-n'+(cls?' '+cls:'')+'">'+(v?_finNum(v):'—')+'</div>';
   const rows=shown.map(r=>{
-    const ini=escH(((r.name||'?')[0]||'?').toUpperCase());
+    const ini=escH(avL(r.name));
     return '<div class="fnx-fc clk" role="button" tabindex="0" title="Разбор проекта: из чего сложились деньги"'
       +' onclick="finProjOpen(\''+String(r.id).replace(/[^0-9a-zA-Z_-]/g,'')+'\')"'
       +' onkeydown="if(event.key===\'Enter\'){this.click()}">'
@@ -58083,7 +58085,7 @@ function finStepDist(){
   let own='';
   if(can&&d.rows.length&&d.owners>0){
     own='<div class="fdi-own">'+d.rows.map(r=>{
-      const ini=((r.name||'?').trim()[0]||'?').toUpperCase();
+      const ini=avL(r.name);
       return '<div class="fdi-o"><span class="fdi-o-av">'+logoFill(r.avatar,ini)+'</span>'
         +'<span class="fdi-o-nm">'+escH(r.name)+'</span>'
         +'<span class="fdi-o-pc">'+String(r.pct).replace('.',',')+'% от долей</span>'
@@ -59484,7 +59486,7 @@ function fnvSheet(o){
 const fnvC2 = (top, bottom, right) => '<div class="fnv-c2'+(right ? ' r' : '')+'">'+top+(bottom || '<span></span>')+'</div>';
 const fnvS = t => '<span class="fnv-s">'+t+'</span>';
 /* аватарка проекта (p) или сотрудника (m): логотип или фото, если есть, иначе первая буква — как было */
-function fnvAv(kind, id, name, cls){ const L = String(name||'?').charAt(0).toUpperCase(); let url = '';
+function fnvAv(kind, id, name, cls){ const L = avL(name); let url = '';
   if(id!=null){ if(kind==='p'){ const p = (typeof PROJECTS!=='undefined' ? PROJECTS : []).find(x => String(x.id)===String(id)); url = (p && p.logoUrl) || ''; }
     else { const m = typeof _pmMemberById==='function' ? _pmMemberById(id) : null; url = (m && m.avatar) || ''; } }
   return '<span class="fnv-av '+cls+'">'+logoFill(url, L)+'</span>'; }
@@ -59690,7 +59692,7 @@ function fnvDash(c){
     const u = keep ? fnvEnvUse(e, v) : { put:0, spent:0, bar:0 }, put = u.put, spent = u.spent, bar = u.bar;
     /* выплату совладельцу распределение записывает само — кнопки «выдать» здесь нет, чтобы не выплатить дважды */
     const act = ed && keep ? '<button class="fn2-a fnv-link" onclick="fnvEnvSpend(\''+_ddJ(e.id)+'\')">Потратить из конверта →</button>' : '';
-    return '<div class="fnv-env"><div class="fnv-eh"><span class="fnv-ei '+ECL[i%ECL.length]+'">'+escH((e.name||'?').charAt(0).toUpperCase())+'</span>'
+    return '<div class="fnv-env"><div class="fnv-eh"><span class="fnv-ei '+ECL[i%ECL.length]+'">'+escH(avL(e.name))+'</span>'
       +'<div class="fnv-c2"><span class="fnv-env-t">'+escH(e.name||'—')+'</span>'+fnvS(ekind(e))+'</div>'
       +'<span class="fnv-tag '+ECL[i%ECL.length]+'b fnv-n">'+(e.pct!=null ? String(Number(e.pct)).replace('.',',')+'%' : _finNum(e.fixed))+'</span></div>'
       +'<div class="fnv-ev"><span class="fnv-s">'+(v==null ? 'отдаётся при распределении' : 'Осталось в конверте')+'</span><span class="fnv-n fnv-evv">'+(v==null ? '—' : _finSig(v))+'</span></div>'
@@ -59948,7 +59950,7 @@ const FNV_CAT_IC = [   // [смысл, цвет значка, рисунок]
 function fnvCatIc(name, i){
   const m = FNV_CAT_IC.filter(x => x[0].test(String(name||'')))[0];
   return '<span class="fnv-av fnv-ci '+(m ? m[1] : FNV_AV[i%FNV_AV.length])+'">'+(m ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+m[2]+'</svg>'
-    : escH(String(name||'?').charAt(0).toUpperCase()))+'</span>';
+    : escH(avL(name)))+'</span>';
 }
 function fnvOut(X, P){
   const today = finToday(), ed = _fn2Ed(), S = _fnvTSOf('out', P), rows = fn2Cats(X, _FP(), P, today), envOut = fn2Month(X, P, today).envOut;
@@ -60078,7 +60080,7 @@ const FNV_ENV_IC = [
   [/развит|обучен|рост/i, '<path d="M4 18l6-6 4 4 6-8M14 8h6v6"/>'],
   [/бонус|прем|подар/i, '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 13h16M12 9c-2-4-6-3-5 0M12 9c2-4 6-3 5 0"/>']];
 const fnvEnvIc = name => { const m = FNV_ENV_IC.filter(x => x[0].test(String(name||'')))[0];
-  return m ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+m[1]+'</svg>' : escH(String(name||'?').charAt(0).toUpperCase()); };
+  return m ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+m[1]+'</svg>' : escH(avL(name)); };
 /* «Задать долю» резерву: новый конверт «Резерв», копится на резервном счёте */
 function fnvResEnv(){
   const a = typeof finFundAcc==='function' ? finFundAcc('reserve') : null; if(!a) return;
@@ -61152,7 +61154,7 @@ function _tiSpark(series,col){
   const last=series[n-1];
   return `<svg class="ti-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><polygon points="${area}" fill="${col}" opacity=".1"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/><circle cx="${X(n-1).toFixed(1)}" cy="${Y(last).toFixed(1)}" r="2.4" fill="${col}"/></svg>`;
 }
-function _avInner(m){ const ini=escH(((m.name||'?')[0]||'?').toUpperCase()); return m.avatar?`<span class="ph">${logoFill(m.avatar,ini)}</span>`:ini; }
+function _avInner(m){ const ini=escH(avL(m.name)); return m.avatar?`<span class="ph">${logoFill(m.avatar,ini)}</span>`:ini; }
 function _tiPillar(label,v){ const na=v==null; const col=na?'var(--txt-3)':v>=75?'var(--pos)':v>=50?'var(--accent)':v>=30?'var(--warn)':'var(--neg)';
   return `<div class="eqi${na?' gh':''}"><span class="vv">${na?'–':Math.round(v)}</span><span class="trk">${na?'':`<i style="height:${Math.max(5,Math.round(v))}%;background:${col}"></i>`}</span><span class="ll">${label}</span></div>`; }
 function _tiCountUp(){
@@ -61262,7 +61264,7 @@ function renderTeam(){ if(!TEAM_DEPTS&&teamTab==='depts') teamTab='employees';
           <tbody>${sorted.length?sorted.map(e=>{const w=e._wait||0,a=e._active||0,r=e._review||0,d=e._done||0,t=w+a+r+d,tt=t||1;
             const dist=[[w,'var(--warn)'],[a,'var(--accent)'],[r,'var(--violet)'],[d,'var(--pos)']].map(([v,c])=>v>0?`<i style="width:${(v/tt*100).toFixed(1)}%;background:${c}"></i>`:'').join('');
             return `<tr class="wlx-click" onclick="openEmpStats('${e._id}')" onkeydown="if(event.key==='Enter')openEmpStats('${e._id}')" tabindex="0" role="button">
-              <td><div class="wlx-id"><span class="wlx-av" style="background:${e.color||'var(--av-def, var(--accent))'}">${logoFill(e.avatar,((e.name||'?')[0]||'?').toUpperCase())}</span><div><div class="nm">${escH(e.name)}</div><div class="sl">${t} ${_plural(t,'задача','задачи','задач')}</div>${_agLine(e)}</div></div></td>
+              <td><div class="wlx-id"><span class="wlx-av" style="background:${e.color||'var(--av-def, var(--accent))'}">${logoFill(e.avatar,avL(e.name))}</span><div><div class="nm">${escH(e.name)}</div><div class="sl">${t} ${_plural(t,'задача','задачи','задач')}</div>${_agLine(e)}</div></div></td>
               <td><div class="wlx-dist">${dist||'<i style="width:100%;background:var(--bg-3)"></i>'}</div></td>
               <td>${cell(w,'var(--warn-dim)','var(--warn)')}</td>
               <td>${cell(a,'var(--accent-dim)','var(--accent)')}</td>
@@ -61293,7 +61295,7 @@ function renderTeam(){ if(!TEAM_DEPTS&&teamTab==='depts') teamTab='employees';
       const hasSmm=smm&&smm.score!=null;
       const smmC=hasSmm?_sc(smm.score):'var(--txt-3)'; const smmG=hasSmm?_gradeOf(smm.score):null;
       const badge = ops.overdue>0 ? `<span class="tcx-badge"><span class="d"></span>${ops.overdue} просроч.</span>` : ((reworkPct>=20&&ops.closes)?`<span class="tcx-badge"><span class="d"></span>возвраты</span>`:'');
-      const avs = d.emps.slice(0,4).map((e,i)=>`<span class="tcx-av" style="--avc:${escH(e.color||'var(--av-def, var(--accent))')};margin-left:${i?'-8px':'0'}">${logoFill(e.avatar,((e.name||'?')[0]||'?').toUpperCase())}</span>`).join('') + (d.emps.length>4?`<span class="tcx-av more">+${d.emps.length-4}</span>`:'');
+      const avs = d.emps.slice(0,4).map((e,i)=>`<span class="tcx-av" style="--avc:${escH(e.color||'var(--av-def, var(--accent))')};margin-left:${i?'-8px':'0'}">${logoFill(e.avatar,avL(e.name))}</span>`).join('') + (d.emps.length>4?`<span class="tcx-av more">+${d.emps.length-4}</span>`:'');
       const opsMod = `<div class="tcx-ax">
           <div class="tcx-axh"><span class="tcx-axl"><span class="dot" style="background:var(--accent)"></span>Опер.${_conf(ops.conf)}</span><span class="tcx-grade" style="color:${opsC};background:${opsG.bg}">${opsG.g}</span></div>
           <div class="tcx-axb">${_tcxScore(ops.score,opsC)}${_tcxEq([['Выр',ops.pO],['Ско',ops.pS],['Кач',ops.pQ],['Над',ops.pR]])}</div>
@@ -61311,7 +61313,7 @@ function renderTeam(){ if(!TEAM_DEPTS&&teamTab==='depts') teamTab='employees';
         </div>`;
       return `<div class="tcx-card dept-clic" onclick="openTeamCompose('${_attr(d.name)}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')openTeamCompose('${_attr(d.name)}')">
         <div class="tcx-h">
-          ${_tcxMono(d.name,opsC,opsG.bg,((d.name||'?').trim()[0]||'?').toUpperCase())}
+          ${_tcxMono(d.name,opsC,opsG.bg,avL(d.name))}
           <div class="tcx-tt"><div class="tcx-nm">${escH(d.name)}</div><div class="tcx-sub">${d.emps.length} ${_plural(d.emps.length,'сотрудник','сотрудника','сотрудников')} · ${_periodLbl()}</div></div>
           <div class="tcx-right"><div class="tcx-avs">${avs}</div>${badge}</div>
         </div>
@@ -61341,7 +61343,7 @@ function renderTeam(){ if(!TEAM_DEPTS&&teamTab==='depts') teamTab='employees';
         : rows.length===0
           ? `<div class="arch-empty"><div class="arch-empty-t">Никого не нашли по фильтру</div></div>`
           : `<div class="arch-list">${rows.map(m => {
-              const av = `<span class="arch-av" style="background:${m.color||'var(--txt-3)'}">${logoFill(m.avatar,((m.name||'?')[0]||'?').toUpperCase())}</span>`;
+              const av = `<span class="arch-av" style="background:${m.color||'var(--txt-3)'}">${logoFill(m.avatar,avL(m.name))}</span>`;
               const roleTag = m.is_director ? '<span class="arch-tag arch-dir">Директор</span>' : m.is_pm ? '<span class="arch-tag arch-pm">PM</span>' : '';
               return `<div class="arch-row">
                 <div class="arch-who">
@@ -61426,7 +61428,7 @@ const _tmkUp=t=>t.charAt(0).toUpperCase()+t.slice(1);
 function tmkQ(y,x){ const Y=TMK_A[TMK.y], X=TMK_A[TMK.x]; return _tmkUp(y&&x?Y[1]+' и '+X[1]:y?Y[1]+', но '+X[2]:x?X[1]+', но '+Y[2]:Y[2]+' и '+X[2]); }
 const tmkAvg=k=>{ const v=TMK.M.rows.map(r=>r[k]).filter(x=>x!=null); return v.length?v.reduce((s,x)=>s+x,0)/v.length:50; };
 const tmkRows=()=>{ const d=_teamFilter.dept, n=r=>r.tpi==null||r.n<3?-1:r.tpi; return TMK.M.rows.filter(r=>d==='all'||(r.m.dept||'—')===d).sort((a,b)=>n(b)-n(a)); };
-const tmkAv=(m,z)=>'<span class="tmk-av" data-own style="width:'+z+'px;height:'+z+'px;background:'+escH(m.color||'var(--av-def, var(--accent))')+'">'+logoFill(m.avatar,((m.name||'?')[0]||'?').toUpperCase())+'</span>';
+const tmkAv=(m,z)=>'<span class="tmk-av" data-own style="width:'+z+'px;height:'+z+'px;background:'+escH(m.color||'var(--av-def, var(--accent))')+'">'+logoFill(m.avatar,avL(m.name))+'</span>';
 const tmkCyc=ms=>_cycDur(ms).replace('.',',');
 
 function tmkRender(M,body,depts,dirty){
@@ -61533,7 +61535,7 @@ function teamRename(dept){
   toast('Команда переименована в «'+nn+'»');
 }
 function teamComposeHead(dept){
-  const owner=agIsOwner(); const av=teamAvatar(dept); const ini=((dept||'?').trim()[0]||'?').toUpperCase();
+  const owner=agIsOwner(); const av=teamAvatar(dept); const ini=avL(dept);
   return `<div class="tc-head">
     ${owner
       ? `<label class="tc-head-av edit" title="Сменить аватар">${av?`<img src="${_attr(av)}" alt="">`:`<span class="ini">${ini}</span>`}<input type="file" accept="image/*" style="display:none" onchange="teamAvatarPick(this)"><span class="tc-avhov"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span></label>`
@@ -61559,7 +61561,7 @@ function teamComposeBody(dept){
   const others=TEAM.filter(e=>(e.dept||'—')!==dept);
   const owner=agIsOwner();
   const row=(e,inside)=>`<div class="tc-row">
-    <span class="tc-av" style="--avc:${escH(e.color||'var(--av-def, var(--accent))')}">${logoFill(e.avatar,((e.name||'?')[0]||'?').toUpperCase())}</span>
+    <span class="tc-av" style="--avc:${escH(e.color||'var(--av-def, var(--accent))')}">${logoFill(e.avatar,avL(e.name))}</span>
     <div class="tc-id"><div class="nm">${_ddH(e.name||'—')}</div><div class="rl">${_ddH(e.role||'Сотрудник')}${e.dept&&!inside?` · ${_ddH(e.dept)}`:''}</div></div>
     ${owner?(inside
       ? `<button class="tc-btn rem" onclick="teamRemoveFromTeam('${e._id}')" title="Убрать из команды"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>Убрать</button>`
@@ -62801,7 +62803,7 @@ function openEmpStats(id){
   const maxSec=timed.length?timed[0].sec:1, minSec=timed.length?timed[timed.length-1].sec:0;
   let ov=document.getElementById('ov-estats');
   if(!ov){ ov=document.createElement('div'); ov.id='ov-estats'; ov.className='ov'; ov.addEventListener('click',e=>{ if(e.target===ov) closeEmpStats(); }); document.body.appendChild(ov); }
-  const av=(typeof logoFill==='function')?logoFill(m.avatar,((m.name||'?')[0]||'?').toUpperCase()):((m.name||'?')[0]||'?').toUpperCase();
+  const av=(typeof logoFill==='function')?logoFill(m.avatar,avL(m.name)):avL(m.name);
   /* долгие — от полутора средних, быстрые — меньше половины средней */
   const kind=t=>t.sec>=avgSec*1.5?'long':t.sec<avgSec*.5?'fast':'mid', IC={long:'<path d="M12 7v5l3.2 2"/><circle cx="12" cy="12" r="8.5"/>',mid:'<path d="M4 12h16M4 7h10M4 17h13"/>',fast:'<path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',avg:'<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>'};
   const ic=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[k]+'</svg>', dur=t=>_cycHrs(t.sec*1000);
@@ -63815,7 +63817,7 @@ function dsrOpen(pid){
   dsrBind();
 }
 function dsrShellHTML(p){
-  const letter=((p.name||'?').trim()[0]||'?').toUpperCase();
+  const letter=avL(p.name);
   const lg=p.logoUrl?('<img src="'+_ddA(p.logoUrl)+'" alt="">'):_ddH(letter);
   const can=dsrCanEdit(p);
   return '<div class="modal dsr is-read">'
@@ -74245,7 +74247,7 @@ function tlaPaint(){ const h=document.getElementById('tla-mode'), b=document.get
   b.innerHTML=(tlaTeam().length>6?'<input class="np-pick-q" type="search" placeholder="Поиск по имени или роли" autocomplete="off" oninput="tlaList(this.value)">':'')+'<div class="np-pick-list" id="tla-l"></div>'; tlaList(''); }
 function tlaList(q){ const l=document.getElementById('tla-l'); if(!l||!TLW) return; const n=tlKey(q), R=tlaTeam().filter(m=>!n||tlKey(m.name).includes(n)||tlKey(m.role).includes(n)); if(!TLW.ord) TLW.ord=new Set(TLW.people);
   R.sort((a,b)=>TLW.ord.has(String(b._id))-TLW.ord.has(String(a._id)));
-  l.innerHTML=R.length?R.map(m=>{ const c=m.color||'#37E6C8', on=TLW.people.has(String(m._id)); return '<button type="button" class="np-tm'+(on?' on':'')+'" aria-pressed="'+on+'" data-id="'+_attr(m._id)+'" onclick="tlaPick(this)"><span class="np-tm-av" style="background:'+_attr(c)+'22;color:'+_attr(c)+'">'+(m.avatar?'<img src="'+_attr(m.avatar)+'" alt="">':_ddH((m.name||'?').trim().charAt(0).toUpperCase()))+'</span><span class="np-tm-n" data-own>'+_ddH(m.name||'')+'</span><span class="np-tm-r" data-own>'+_ddH(m.role||'')+'</span><span class="np-tm-ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></span></button>'; }).join(''):'<div class="np-team-empty">Никого не найдено</div>'; }
+  l.innerHTML=R.length?R.map(m=>{ const c=m.color||'#37E6C8', on=TLW.people.has(String(m._id)); return '<button type="button" class="np-tm'+(on?' on':'')+'" aria-pressed="'+on+'" data-id="'+_attr(m._id)+'" onclick="tlaPick(this)"><span class="np-tm-av" style="background:'+_attr(c)+'22;color:'+_attr(c)+'">'+(m.avatar?'<img src="'+_attr(m.avatar)+'" alt="">':_ddH(avL(m.name)))+'</span><span class="np-tm-n" data-own>'+_ddH(m.name||'')+'</span><span class="np-tm-r" data-own>'+_ddH(m.role||'')+'</span><span class="np-tm-ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></span></button>'; }).join(''):'<div class="np-team-empty">Никого не найдено</div>'; }
 function tlaPick(b){ const id=b.dataset.id, on=!TLW.people.has(id); on?TLW.people.add(id):TLW.people.delete(id); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); tlaErr(''); }
 /* пароль: стоит, снят, как у категории или вводится новый */
 function tlaPass(op){ const b=document.getElementById('tla-ps'), W=TLW; if(!b||!W) return; if(op) W.op=op; tlaErr(''); if(W.op==='set'){ b.innerHTML=tlPwIn('tla-pw','new-password','От 6 символов')+'<button type="button" class="tla-t" onclick="tlaPass(\'keep\')">Не менять</button>'; { const i=document.getElementById('tla-pw'); i.oninput=()=>tlaErr(''); i.focus(); } return; }
@@ -75243,7 +75245,7 @@ function _pevColor(c){ c=String(c||''); return /^#[0-9a-f]{3,8}$/i.test(c)?c:'va
 function _pevWhoInner(F){
   const team=(typeof TEAM!=='undefined'&&Array.isArray(TEAM))?TEAM:[];
   const m=F.actor?team.find(function(x){ return String(x._id)===F.actor; }):null;
-  const av=m?'<span class="act-who-av" style="background:'+_pevColor(m.color)+'">'+escH(((m.name||'?')[0]||'?').toUpperCase())+'</span>'
+  const av=m?'<span class="act-who-av" style="background:'+_pevColor(m.color)+'">'+escH(avL(m.name))+'</span>'
             :'<svg class="ppl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
   return { on:!!m, html:av+'<span>'+escH(m?(m.name||'—'):'Кто угодно')+'</span>'+PEV_CH };
 }
@@ -75261,7 +75263,7 @@ function pevWhoMenu(e){
     return '<button type="button" class="cp-popi pev-whoi'+(on?' on':'')+'"'+(on?' aria-current="true"':'')+' onclick="pevActor(\''+_ddJ(v)+'\')">'+av+'<span>'+escH(lbl)+'</span>'
       +(on?'<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4 10-10"/></svg>':'')+'</button>'; };
   let h='<div class="ttl">Чьи действия</div>'+item('','Кто угодно','<span class="act-who-av tm">∗</span>');
-  team.forEach(function(m){ h+=item(String(m._id), m.name||'—', '<span class="act-who-av" style="background:'+_pevColor(m.color)+'">'+escH(((m.name||'?')[0]||'?').toUpperCase())+'</span>'); });
+  team.forEach(function(m){ h+=item(String(m._id), m.name||'—', '<span class="act-who-av" style="background:'+_pevColor(m.color)+'">'+escH(avL(m.name))+'</span>'); });
   cpFloat(btn,'<div class="pev-whol">'+h+'</div>');
   btn.setAttribute('aria-expanded','true');
   const pop=document.querySelector('.cp-pop'); if(pop){ pop.classList.add('pev-whopop'); const on=pop.querySelector('.pev-whoi.on'); if(on) on.scrollIntoView({block:'nearest'}); if(e&&e.detail===0&&on) on.focus(); }
@@ -76397,7 +76399,7 @@ function renderClShell(){
   }
   const stages=P.stages||[], total=stages.length, done=stages.filter(s=>s.status==='done').length;
   const pct=total?Math.round(done/total*100):0, nrep=utClAll(P).length+prsClList('smm').length, nhist=(P.history||[]).length;
-  if(av){ if(P.logoUrl){ av.innerHTML='<img src="'+String(P.logoUrl).replace(/"/g,'')+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">'; } else av.textContent=((P.name||'?')[0]||'?').toUpperCase(); }
+  if(av){ if(P.logoUrl){ av.innerHTML='<img src="'+String(P.logoUrl).replace(/"/g,'')+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">'; } else av.textContent=avL(P.name); }
   if(nm) nm.textContent=P.name||'—';
   if(stCt) stCt.textContent=done+'/'+total;
   if(rpCt) rpCt.textContent=String(nrep);
@@ -76512,7 +76514,7 @@ function _schPeople(){
 }
 function _schCanEdit(b){ const me=(window.tMe&&window.tMe())||null; if(!me) return false; if(!b) return true;
   return String(b.createdBy)===String(me.id) || (typeof agIsOwner==='function'&&agIsOwner()) || (typeof agIsPM==='function'&&agIsPM()); }
-function _schAv(p, sz, sq){ sz=sz||20; const c=p.color||'#37E6C8'; const ini=((p.name||'?')[0]||'?').toUpperCase();
+function _schAv(p, sz, sq){ sz=sz||20; const c=p.color||'#37E6C8'; const ini=avL(p.name);
   const cls='sch-av'+(sq?' sch-av-sq':'');
   if(p.avatar) return '<span class="'+cls+'" style="width:'+sz+'px;height:'+sz+'px"><img src="'+String(p.avatar).replace(/"/g,'&quot;')+'" alt=""></span>';
   return '<span class="'+cls+'" style="width:'+sz+'px;height:'+sz+'px;background:'+c+'26;color:'+c+'">'+escH(ini)+'</span>'; }
@@ -76938,7 +76940,7 @@ function _schMDay(list,ts,H){ if(!list.length) return '';
   const live=list.filter(function(b){ return b.status!=='cancelled'; }); if(list.length>3&&live.length&&live.length<4) list=live;
   const busy=_schMBusy(list,ts), all=live.some(function(b){ return _schMTime(b,ts)==='Весь день'; }); let h='';
   if(list.length===1){ const b=list[0], who=b.members||[], end=b.status==='done'||b.status==='cancelled'?_schStLbl(b.status):'';
-    h=btn(b,'big','<span class="r"><span class="ic">'+ic(b.kind)+'</span><span class="x"><span class="t">'+escH(b.title)+'</span><em>'+_schMTime(b,ts)+'</em></span></span><span class="b">'+(end||!b.projName?'<span class="s">'+(end||_schKind(b.kind)[1])+'</span>':'<span class="t">'+escH(b.projName)+'</span>')+(who.length?'<span class="av">'+who.slice(0,3).map(function(p){ return p.avatar?_schAv(p,24):'<b style="background:'+escH(p.color||'#37E6C8')+'">'+escH(((p.name||'?')[0]||'?').toUpperCase())+'</b>'; }).join('')+(who.length>3?'<b class="m">+'+(who.length-3)+'</b>':'')+'</span>':'')+'</span>'); }
+    h=btn(b,'big','<span class="r"><span class="ic">'+ic(b.kind)+'</span><span class="x"><span class="t">'+escH(b.title)+'</span><em>'+_schMTime(b,ts)+'</em></span></span><span class="b">'+(end||!b.projName?'<span class="s">'+(end||_schKind(b.kind)[1])+'</span>':'<span class="t">'+escH(b.projName)+'</span>')+(who.length?'<span class="av">'+who.slice(0,3).map(function(p){ return p.avatar?_schAv(p,24):'<b style="background:'+escH(p.color||'#37E6C8')+'">'+escH(avL(p.name))+'</b>'; }).join('')+(who.length>3?'<b class="m">+'+(who.length-3)+'</b>':'')+'</span>':'')+'</span>'); }
   else if(list.length<=3) h=list.map(function(b){ const t=_schMTime(b,ts); return btn(b,'',ic(b.kind)+(t==='Весь день'?'':'<em>'+(t.length>8?_schFmtT(b.startsAt):t)+'</em>')+'<span class="t">'+escH(b.title)+'</span>'); }).join('');
   else { const src=live.length?live:list, n=src.length, g={}; src.forEach(function(b){ const k=_schKind(b.kind)[0]; g[k]=(g[k]||0)+1; });
     const part=busy.filter(function(x){ return !_schMFull(x.b,ts); }), from=part.length?_schFmtT(Math.min.apply(null,part.map(function(x){ return Math.max(x.b.startsAt,ts); }))):'', to=part.length?_schFmtT(Math.max.apply(null,part.map(function(x){ return _schMSpan(x.b,ts)[1]; }))):'';
@@ -76983,7 +76985,7 @@ const _SCH_X='<button class="pm2-x" aria-label="Закрыть" onclick="pd2Clos
 function _schKSvg(k){ return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(SCH_KIC[k]||SCH_KIC.other)+'</svg>'; }
 /* Шкала дня: 8–21, шире — если есть брони раньше или позже */
 function _schDayH(list,ts){ const H=[8,21]; _schMBusy(list,ts).forEach(function(x){ H[0]=Math.min(H[0],Math.floor(x.a)); H[1]=Math.max(H[1],Math.ceil(x.z)); }); return H; }
-function _schFaces(who,n){ who=who||[]; if(!who.length) return ''; return '<span class="fc" title="'+escH(who.map(function(p){ return p.name||''; }).join(', '))+'">'+who.slice(0,n).map(function(p){ return p.avatar?_schAv(p,28):'<b style="background:'+escH(p.color||'#37E6C8')+'">'+escH(((p.name||'?')[0]||'?').toUpperCase())+'</b>'; }).join('')+(who.length>n?'<b class="m">+'+(who.length-n)+'</b>':'')+'</span>'; }
+function _schFaces(who,n){ who=who||[]; if(!who.length) return ''; return '<span class="fc" title="'+escH(who.map(function(p){ return p.name||''; }).join(', '))+'">'+who.slice(0,n).map(function(p){ return p.avatar?_schAv(p,28):'<b style="background:'+escH(p.color||'#37E6C8')+'">'+escH(avL(p.name))+'</b>'; }).join('')+(who.length>n?'<b class="m">+'+(who.length-n)+'</b>':'')+'</span>'; }
 /* ——— окно дня: брони дорожками на шкале часов, внизу — свободные часы ——— */
 function schDayStep(ts,n){ const d=new Date(ts); d.setDate(d.getDate()+n); schDay(d.getTime()); }
 function schDay(ts, ev){ if(ev) ev.stopPropagation(); const list=_schVisibleDay(ts), d=new Date(ts);
@@ -77021,7 +77023,7 @@ function schOpen(id, ev){ if(ev) ev.stopPropagation(); const b=(window.BOOKINGS|
   const projName=(proj&&proj.name)||b.projName||'';
   /* у кого из участников в это же время есть другая бронь */
   const clash=function(m){ if(b.allDay||b.status==='cancelled'||b.status==='done') return ''; const o=(window.BOOKINGS||[]).find(function(x){ return String(x.id)!==String(b.id)&&!x.allDay&&x.status!=='cancelled'&&x.startsAt<b.endsAt&&x.endsAt>b.startsAt&&(x.members||[]).some(function(y){ return String(y.id)===String(m.id); }); }); return o?_schFmtT(o.startsAt)+'–'+_schFmtT(o.endsAt):''; };
-  const mem=(b.members||[]).map(function(m){ const c=clash(m); return '<div class="p'+(c?' cl':'')+'">'+(m.avatar?_schAv(m,40):'<span class="sch-av" style="width:40px;height:40px;background:'+escH(m.color||'#37E6C8')+';color:#0b1120">'+escH(((m.name||'?')[0]||'?').toUpperCase())+'</span>')+'<span><b data-own>'+escH(m.name)+'</b>'+(c?'<em>Накладка: '+c+'</em>':m.role?'<em data-own>'+escH(m.role)+'</em>':'')+'</span></div>'; }).join('');
+  const mem=(b.members||[]).map(function(m){ const c=clash(m); return '<div class="p'+(c?' cl':'')+'">'+(m.avatar?_schAv(m,40):'<span class="sch-av" style="width:40px;height:40px;background:'+escH(m.color||'#37E6C8')+';color:#0b1120">'+escH(avL(m.name))+'</span>')+'<span><b data-own>'+escH(m.name)+'</b>'+(c?'<em>Накладка: '+c+'</em>':m.role?'<em data-own>'+escH(m.role)+'</em>':'')+'</span></div>'; }).join('');
   const creator=(function(){ const p=_schPeople().find(function(x){ return String(x.id)===String(b.createdBy); }); return p?p.name:'—'; })();
   const I={edit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.500 3.500a2.120 2.120 0 013 3L7 19l-4 1 1-4z"/></svg>',del:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>',pin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.500-7-11a7 7 0 0114 0c0 5.500-7 11-7 11z"/><circle cx="12" cy="10" r="2.500"/></svg>'};
   const atts=(b.attachments||[]);
@@ -77031,7 +77033,7 @@ function schOpen(id, ev){ if(ev) ev.stopPropagation(); const b=(window.BOOKINGS|
   }).join(''):'';
   const others=_schVisibleDay(day), H=_schDayH(others.concat([b]),day), W=H[1]-H[0], tp=function(v){ return ((v-H[0])/W*100).toFixed(2); }, bar=function(x,me){ return '<i class="'+(me?'me':'')+'" style="top:'+tp(x.a)+'%;height:'+Math.max(me?7:3,(x.z-x.a)/W*100).toFixed(2)+'%"></i>'; };
   const mine=_schMBusy([Object.assign({},b,{status:'hold'})],day)[0], rest=_schMBusy(others.filter(function(x){ return String(x.id)!==String(b.id); }),day), n=others.length, hrs=[]; for(let h=H[0];h<=H[1];h+=Math.max(2,Math.round(W/4))) hrs.push(h);
-  const sec=function(l,h,c){ return '<section class="'+(c||'')+'"><h4>'+l+'</h4>'+h+'</section>'; }, ini=proj?String(proj.logo||((proj.name||'?')[0]||'?')).toUpperCase():((projName||'?')[0]||'?').toUpperCase();
+  const sec=function(l,h,c){ return '<section class="'+(c||'')+'"><h4>'+l+'</h4>'+h+'</section>'; }, ini=proj?String(proj.logo||((proj.name||'?')[0]||'?')).toUpperCase():avL(projName);
   pd2Open('<div class="modal sev s-'+b.status+'" role="dialog" aria-label="Бронь" style="--cc:'+k[2]+'">'+_SCH_X
     +'<div class="sev-l"><div class="k"><i>'+_schKSvg(b.kind)+'</i><span>'+k[1]+'</span></div>'
       +'<div class="d"><b>'+d0.getDate()+'</b><span>'+_SCH_MONF[d0.getMonth()]+'<em>'+_SCH_WDF[(d0.getDay()+6)%7]+'</em></span></div>'
@@ -82988,7 +82990,7 @@ const mapAgency = (a, c) => ({ id:a.id, name:a.name, slug:a.slug, vertical:a.ver
 /* finance едет в карточку проекта: на нём считается экономика в калькуляторе
    и журнал часов в шапке. Без него finance везде читался пустым объектом. */
 window.mapAgency = mapAgency;   /* нужен проверкам: признак «наше агентство» едет из базы именно здесь */
-const mapProject = p => ({ id:p.id, name:p.name, finance:p.finance||{}, logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(),
+const mapProject = p => ({ id:p.id, name:p.name, finance:p.finance||{}, logo:p.logo||avL(p.name),
   logoUrl:imgOwn(p.logo_url), cat:p.category||'—', svc:p.service||'SMM', pct:p.pct||0, own:!!p.own,
   /* «|| 6» выдумывало шесть несуществующих этапов проекту без этапов: средний прогресс
      занижался, а карточка обещала загрузку того, чего нет. Реальные числа приходят из агрегатов. */
@@ -88901,7 +88903,7 @@ window.tLoadFinance = async () => {
   const rows = (res.data||[]).filter(p=>!AG_ARCHIVED_ST[String((p&&p.status)||'')]).map(p => { const f=p.finance||{}; const tsec=trk[p.id]||0; const _mrr=Number(p.mrr)||0;
     return { id:p.id, name:p.name, service:p.service||'Прочее', status:p.status, cat:p.category||'—',
       tariff: p.tariff || (_mrr>=20000000?'Platinum':_mrr>=10000000?'Gold':_mrr>0?'Silver':'—'),
-      logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(), logoUrl:imgOwn(p.logo_url),
+      logo:p.logo||avL(p.name), logoUrl:imgOwn(p.logo_url),
       /* Ручные часы складываются с трекером, а не подменяют его: съёмка и
          дорога в задачах не тикают, но временем проекта быть не перестают. */
       mrr: _mrr, cost: Number(p.cost)||0, trackedSec:tsec, manualHours:(Number(f.hours)||0),
@@ -89140,7 +89142,7 @@ window.tLoadClient = async () => {
   const feed = history.filter(h => !(h.new_status==='wait' && (!h.old_status || h.old_status==='wait'))).map(h => { const k = h.new_status==='done'?'done':h.new_status==='active'?'start':'back';
     const txt = k==='done'?'Команда завершила этап':k==='start'?'Команда начала работу над этапом':'Команда вернула этап в ожидание';
     return { k, txt, tag:(h.stage_name||'—'), t:tAgo(h.created_at) }; });
-  window.CLP = { id:pid, forUser:uid, name:p.name||'', logo:p.logo||((p.name||'?')[0]||'?').toUpperCase(),
+  window.CLP = { id:pid, forUser:uid, name:p.name||'', logo:p.logo||avL(p.name),
     logoUrl:imgOwn(p.logo_url), svc:p.service||'', cat:p.category||'', status:p.status||'active',
     mrr:p.mrr||0, createdAt:p.created_at||null, tgChat:p.tg_chat_id||null, cl_hidden:(Array.isArray(p.cl_hidden)?p.cl_hidden:(typeof p.cl_hidden==='string'?(function(){try{return JSON.parse(p.cl_hidden)||[];}catch(_){return [];}})():[])), allProjects:rows, stages, reports, history, feed,
     documents:_shown('documents') ? keep(rDc,'documents') : [],

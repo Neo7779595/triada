@@ -45,6 +45,8 @@ async function deliver(bot, chat, p, { tries = 1, last = false } = {}) {
   if (r && (r.ok || (!last && Number(r.error_code) !== 400))) return r;           // 429 или сеть — картинку пришлём позже, а не бросаем
   r = await call("sendMessage", { chat_id: chat, text: p.text, parse_mode: "HTML", ...kb });
   if (Number(r.error_code) === 400 && /pars|entit/i.test(String(r.description))) r = await call("sendMessage", { chat_id: chat, text: String(p.text).replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), ...kb });
+  // кнопки не подошли — текст важнее: человек должен узнать, что оплата прошла (02.01.2027: продление подтвердили, а сообщение не ушло)
+  if (Number(r.error_code) === 400 && p.markup && /keyboard|button|markup/i.test(String(r.description))) { console.error("рассылка: кнопки не приняты", r.description); r = await call("sendMessage", { chat_id: chat, text: p.text, parse_mode: "HTML" }); }
   return r;
 }
 
