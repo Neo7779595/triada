@@ -28254,11 +28254,11 @@ function pjpWhy(p){
     L.push('Просрочено'); if(s&&t) L.push('Этапов: '+s+', задач: '+t); else if(s) L.push('Этапов: '+s); else if(t) L.push('Задач: '+t);
     b=go('Показать сроки','due'); }
   if((k==='crit'||k==='stop')&&d!=null&&d>=14){ L.push('Без движения, дней: '+d);
-    if(k==='stop'){ const me=typeof tMe==='function'?tMe():null, id=p.lead_id; if(id&&me&&String(id)!==String(me.id)&&typeof dmOk==='function'&&dmOk()) b=go('Написать менеджеру','dm'); } }
+    if(k==='stop'){ const me=typeof tMe==='function'?tMe():null, id=p.lead_id; if(id&&me&&String(id)!==String(me.id)&&TEAM.some(m=>String(m._id)===String(id))&&typeof dmOk==='function'&&dmOk()) b=go('Написать менеджеру','dm'); } }
   if(k==='warn'){ const t=new Date(); t.setHours(0,0,0,0); const n=p._nextDue?Math.round((new Date(p._nextDue+'T00:00:00')-t)/86400000):null;
     if(n!=null&&n>=0&&n<=3&&(p.pct||0)<80){ L.push(n===0?'Срок сегодня':n===1?'Срок завтра':'До срока дней: '+n); L.push('Готово: '+(p.pct||0)+'%'); b=go('Показать сроки','due'); }
     if(r.label==='Низкая маржа') L.push('Маржа проекта: '+Math.round(100*(p.mrr-(p.cost||0))/p.mrr)+'%'); }
-  if(k==='ok'){ L.push('В норме'); L.push(p._nextDue?'Просрочек нет, работа идёт':'Просрочек нет, сроки не назначены'); }
+  if(k==='ok'){ L.push('В норме'); const a=p._pipeline||{}, g=p._taskAgg||{}, n=(a.total||0)+(g.total||0); L.push(p._nextDue?'Просрочек нет, работа идёт':n&&(a.done||0)+(g.done||0)>=n?'Все этапы и задачи готовы':'Просрочек нет, ближайших сроков тоже'); }
   return {k,L,b};
 }
 function pjpHTML(p){ const w=pjpWhy(p), on=PJP.open===String(p.id), s='<svg viewBox="0 0 84 30" aria-hidden="true"><path d="'+PJP.W[w.k]+'"/></svg>';
@@ -84300,12 +84300,16 @@ window.tLoadProjectAggregates = async () => {
   (tk||[]).forEach(r=>{ if(taskPastCycle(r,_lastArch[r.project_id])) return; const a=A(r.project_id); a.tTotal++; if(r.status==='done')a.tDone++; add(r.project_id,r.status,r.due_date,false,r.due_time); if(r.assignee_id){ a.asg[r.assignee_id]=(a.asg[r.assignee_id]||0)+1; } });
   const wkMs=Date.parse(wk), done7={};
   (hs||[]).forEach(r=>{ if(r.new_status==='done' && Date.parse(r.created_at)>=wkMs) done7[r.project_id]=(done7[r.project_id]||0)+1;
-    if(r.changed_by && r.project_id){ const a=A(r.project_id); a.by[r.changed_by]=(a.by[r.changed_by]||0)+1; } });
+    if(r.changed_by && r.project_id){ const a=A(r.project_id); a.by[r.changed_by]=(a.by[r.changed_by]||0)+1; }
+    if(r.project_id){ const a=A(r.project_id), at=Date.parse(r.created_at); if(at>(a.last||0)) a.last=at; } });
+  (tk||[]).forEach(r=>{ const at=Date.parse(r.completed_at); if(at&&at<=NOW){ const a=A(r.project_id); if(at>(a.last||0)) a.last=at; } });
   const top=t=>{ let b=null,m=0; for(const k in t){ if(t[k]>m){m=t[k];b=k;} } return b; };
   const mem=id=>{ const x=(typeof TEAM!=='undefined'?TEAM:[]).find(y=>y._id===id); return x?{name:x.name||'—',color:x.color||'var(--av-def, var(--accent))',avatar:x.avatar||null}:null; };
   (typeof PROJECTS!=='undefined'?PROJECTS:[]).forEach(p=>{
     const a=agg[p.id]||{over:false,next:null,overStages:0,overTasks:0,overAll:0,wait:0,active:0,done:0,tDone:0,tTotal:0,by:{},asg:{}}, d7=done7[p.id]||0;
     p._cur=cur[p.id]||null; p._nextDue=a.next; p._overdue=a.over;
+    /* в проекте что-то сделали, пока открыт кабинет: «без движения» не ждёт полной перезагрузки (полный счёт — в tLoadOverview) */
+    if(a.last&&p._lastActDays!=null) p._lastActDays=Math.min(p._lastActDays,Math.max(0,Math.floor((NOW-a.last)/86400000)));
     p._overdueStages=a.overStages||0; p._overdueTasks=a.overTasks||0;
     p._overdueN=a.overStages||0; p._overdueAll=a.overAll||0;
     p._pipeline={wait:a.wait,active:a.active,done:a.done,total:a.wait+a.active+a.done};

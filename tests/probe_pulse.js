@@ -37,7 +37,7 @@ const setup = () => {
   ok('тишина: сколько дней', w.stop.join() === 'Без движения, дней: 25', w.stop);
   ok('срок завтра и готовность', w.due.join('|') === 'Срок завтра|Готово: 20%', w.due);
   ok('маржа числом', w.mar.join() === 'Маржа проекта: 10%', w.mar);
-  ok('в норме и завершён', w.ok[0] === 'В норме' && w.free[1] === 'Просрочек нет, сроки не назначены' && w.end.join() === 'Завершён', w);
+  ok('в норме и завершён', w.ok[0] === 'В норме' && w.free[1] === 'Просрочек нет, ближайших сроков тоже' && w.end.join() === 'Завершён', w);
   ok('название с разметкой не исполняется', await p.evaluate(() => !document.getElementById('zz')));
   ok('без доступа к финансам про маржу ни слова', await p.evaluate(() => { const f = agCanViewRaw; agCanViewRaw = m => m !== 'finance' && f(m); const r = pjpWhy(PROJECTS.find(x => x.id === 'mar')); agCanViewRaw = f; return r.k === 'ok' && !r.L.join().includes('Марж'); }));
 
@@ -54,6 +54,9 @@ const setup = () => {
   ok('название по-прежнему открывает проект', g[2][1] === 'due' && g[2].length === 2, g[2]);
   await p.evaluate(() => card('stop').querySelector('.pjp').click());
   ok('второе нажатие закрывает', await p.evaluate(() => !document.querySelector('.pjp-p.on')));
+  ok('ушедшему из команды писать не предлагаем', await p.evaluate(() => pjpWhy(Object.assign({}, PROJECTS.find(y => y.id === 'stop'), { lead_id: 'ушёл' })).b.a === 'open'));
+  ok('всё сделано — так и сказано', await p.evaluate(() => pjpWhy(Object.assign({}, PROJECTS.find(y => y.id === 'free'), { _pipeline: { done: 3, total: 3 }, _taskAgg: { done: 2, total: 2 } })).L[1] === 'Все этапы и задачи готовы'));
+  ok('новое действие в проекте сразу снимает «без движения»', await p.evaluate(async () => { const x = PROJECTS.find(y => y.id === 'stop'), h = window._sbHist, g = window._sbPageAll, s = window.SB; window.SB = s || {}; window._sbPageAll = async () => []; window._sbHist = async k => k === 'stage' ? [{ project_id: 'stop', changed_by: 'm1', new_status: 'done', created_at: new Date().toISOString() }] : []; try { await window.tLoadProjectAggregates(); return x._lastActDays === 0; } finally { window._sbHist = h; window._sbPageAll = g; window.SB = s; } }));
   ok('себе писать не предлагаем', await p.evaluate(() => { const x = Object.assign({}, PROJECTS.find(y => y.id === 'stop'), { lead_id: 'u1' }); return pjpWhy(x).b.a === 'open'; }));
 
   console.log('\n[C] движение');
