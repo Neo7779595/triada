@@ -58,7 +58,7 @@ const OLD = PRE + 'tariffs/dtr_core-1.png';
                  { id: 't2', key: 'dtr_pro', name: 'DTR PRO', price: 299000, per: 'мес', sort: 2, limits: {}, feats: [], avatar_url: 'https://evil.example/a.png' });
     document.getElementById('page-login')?.classList.add('hidden'); document.getElementById('app').classList.add('on');
   }, OLD);
-  await page.evaluate(() => window.genNav('tariffs')); await page.waitForTimeout(400);
+  await page.evaluate(() => window.genNav('tariffs')); await page.waitForTimeout(400); await page.evaluate(() => { const r = renderTariffs; window.renderTariffs = renderTariffs = (...a) => { r(...a); document.querySelector('.tt-old').open = true; }; renderTariffs(); });   /* прежние тарифы свёрнуты под «Подписками» */
   const list = () => page.evaluate(() => [...document.querySelectorAll('.tt-tr')].map(r => { const i = r.querySelector('img.tt-ava-sm'); return [r.querySelector('.tt-nm').textContent, i ? i.getAttribute('src') : null]; }));
   const toast = () => page.evaluate(() => document.getElementById('toast-msg').textContent);
   const ava = () => page.evaluate(() => { const pv = document.getElementById('tf-ava-pv'), i = pv && pv.querySelector('img'), c = document.querySelector('[data-tt-ava="clear"]');
