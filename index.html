@@ -27371,6 +27371,10 @@ function npwOpened(){
   npwSig0=npwSig();
 }
 
+/* Одно нажатие — одна запись. Пока она идёт, второе нажатие ничего не делает; ответа нет 20 секунд — отпускаем. */
+const ONE_GO={};
+function oneGo(k,run){ if(ONE_GO[k]) return Promise.resolve(); const my=ONE_GO[k]={}, off=()=>{ if(ONE_GO[k]===my) delete ONE_GO[k]; }; setTimeout(off,20000);
+  let p; try{ p=Promise.resolve(run()); }catch(e){ p=Promise.reject(e); } p.then(off,off); return p; }
 function npSaveProject(){
   if(!agIsPM()){ toast('Управление проектами доступно только PM'); return; }
   if(typeof agGateWrite==='function' && !agGateWrite()) return;    // подписка истекла + grace вышел → блок
@@ -27389,7 +27393,7 @@ function npSaveProject(){
   const selTeam=(typeof npSelectedTeam==='function'?npSelectedTeam():[]);
   const selContract=own?{start:null,end:null}:{start:(_v('np-cstart')||null), end:(_v('np-cend')||null)};      // у своего проекта договора нет
   const totN=stageSetFor(svc,tariff).length;
-  if(window.LIVE&&own) return void window.tProvisionClient({own:true,full_name:name,stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:'—',service:svc,tariff,lead_id:lead,mrr:0,cost:tot.cost,services:svcsArr}});
+  if(window.LIVE&&own){ window.tProvisionClient({own:true,full_name:name,stages:selStages,team:selTeam,contract:selContract,project:{name,logo_url:_v('np-logo'),category:'—',service:svc,tariff,lead_id:lead,mrr:0,cost:tot.cost,services:svcsArr}}); pd2Close(); return; }   // окно закрываем сразу: второе нажатие завело бы второй проект
   if(window.LIVE){ const _raw=_v('np-clogin').trim();
     if(!_raw){ npwFail('client','np-clogin','Задай логин и пароль клиента'); return; }
     /* Полный адрес из короткого логина достраивает провижининг. Чужой домен молча обрезать нельзя:
@@ -55033,7 +55037,8 @@ async function saveProjHours(){
   }
   local(); toast('Часы сохранены');
 }
-async function saveProjFinance(){
+function saveProjFinance(){ return oneGo('projFin:'+(PFIN&&PFIN.id),_saveProjFinance); }
+async function _saveProjFinance(){
   if(!PFIN) return;
   const svcsArr=svcCollect(); const prim=svcPrimary(svcsArr); PFIN.mrr=svcTotals(svcsArr).mrr;
   const t=pfTotals();
@@ -55913,8 +55918,8 @@ function finAccSave(id){
   if(id){ row.id=id; row.archived_at = (_finV('fnx-a-ar')==='1') ? new Date().toISOString() : null; }
   else row.sort=(_FX().accounts||[]).reduce((m,a)=>Math.max(m,(Number(a&&a.sort)||0)+1),0);   // свой порядок, а не 0 у всех
   if(!window.tFinSaveAcc){ toast('Нет соединения с базой'); return; }
-  window.tFinSaveAcc(row).then(()=>{ toast('Сохранено'); _finReload().then(finAccOpen, finAccOpen); })
-    .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e)));
+  oneGo('finAcc',()=>window.tFinSaveAcc(row).then(()=>{ toast('Сохранено'); return _finReload().then(finAccOpen, finAccOpen); })
+    .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e))));
 }
 
 /* ——— запись операции ———
@@ -56791,8 +56796,8 @@ function finOwnerSave(id){
     member_id:_finV('fnx-w-mb')||null };
   if(id){ row.id=id; row.archived_at=(_finV('fnx-w-ar')==='1')?new Date().toISOString():null; }
   if(!window.tFinSaveOwner){ toast('Нет соединения с базой'); return; }
-  window.tFinSaveOwner(row).then(()=>{ toast('Сохранено'); finClose(); _finReload(); })
-    .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e)));
+  oneGo('finOwner',()=>window.tFinSaveOwner(row).then(()=>{ toast('Сохранено'); finClose(); _finReload(); })
+    .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e))));
 }
 /* Перенос из старого распределения: доли уже были заданы, переспрашивать их
    второй раз — неуважение к тому, кто их однажды вписал. */
@@ -57016,10 +57021,10 @@ function finRecSave(){
   const why=_finV('fnx-rc-nt');
   if(!why){ toast('Без объяснения корректировка бесполезна: через месяц её никто не поймёт'); return; }
   if(!window.tFinSaveOp){ toast('Нет соединения с базой'); return; }
-  window.tFinSaveOp({ kind: d<0?'adjust_out':'adjust_in', amount:Math.abs(d),
+  oneGo('finRec',()=>window.tFinSaveOp({ kind: d<0?'adjust_out':'adjust_in', amount:Math.abs(d),
     op_date:finToday(), account_id:R.id, note:'Сверка: '+why })
-    .then(()=>{ toast('Остаток сведён'); _finReload().then(finAccOpen, finAccOpen); })
-    .catch(e=>toast('Не записалось: '+((e&&e.message)||e)));
+    .then(()=>{ toast('Остаток сведён'); return _finReload().then(finAccOpen, finAccOpen); })
+    .catch(e=>toast('Не записалось: '+((e&&e.message)||e))));
 }
 window.finRecOpen=finRecOpen; window.finRecCalc=finRecCalc; window.finRecSave=finRecSave;
 
@@ -58307,6 +58312,7 @@ function finDistGo(){
   const dist={ owners:D.d.owners, reserve:D.d.reserve, charity:D.d.charity, active:D.d.active,
     rows:D.d.rows.map(r=>({ id:r.id, name:r.name, amount:r.amount })),
     paid:picked.map(l=>({ k:l.k, amount:l.amount })) };
+  if(D.go) return; D.go=1;   // второе нажатие упёрлось бы в закрытый месяц и сказало, что записалось не всё
   toast('Записываем…');
   window.tFinSaveMonth({ period:D.P.from, income:D.m.income, expense:D.m.expense,
     rest:D.d.rest, distributed:dist })
@@ -89561,8 +89567,8 @@ async function _pvErrMsg(_pv, _pvErr){
   if(_pvErr && _pvErr.context){ try{ const raw=await _pvErr.context.clone().text(); if(raw){ try{ const b=JSON.parse(raw); msg=b.error||b.message||b.msg||msg; }catch(_){ msg=raw; } } }catch(_){} }
   return msg;
 }
-window.tProvisionClient = async (c) => {
-  const _me=(window.tMe&&window.tMe())||ME||{};
+window.tProvisionClient = (c) => oneGo('project:'+((c&&c.project&&c.project.name)||''), async () => {
+  const _me=(window.tMe&&window.tMe())||ME||{}; toast('Создаём проект…');
   try { let _pv=null, _pvErr=null;
     /* свой проект — без входа клиента: строку заводит сам владелец, правила и лимит проверяет база */
     if(c.own){ const P=c.project, q=await SB.from('projects').insert({ agency_id:_me.agency_id, own:true, name:P.name, logo:(P.name||'?')[0].toUpperCase(), logo_url:P.logo_url||null, category:P.category||'—', service:P.service||'SMM', pct:0, stages_done:0, stages_total:0, status:'active' }).select('id').single(); _pv=q.data?{ project:q.data }:null; _pvErr=q.error; }
@@ -89627,7 +89633,7 @@ window.tProvisionClient = async (c) => {
     toast(c.own ? 'Наш проект создан' : 'Проект и клиентский доступ созданы');
     if (typeof agFilter !== 'undefined') agFilter='active'; renderProjects();
   } catch(e){ toast('Ошибка: ' + (e.message||e)); }
-};
+});
 window.tProvisionMember = async (m) => {
   const _me=(window.tMe&&window.tMe())||ME||{};
   try { const { data:_pv, error:_pvErr } = await SB.functions.invoke('provision-member', { body:{
@@ -92506,7 +92512,7 @@ window._kpi3NewPeriod = () => {
   document.body.appendChild(scrim);
 };
 
-window._kpi3SubmitPeriod = async () => {
+window._kpi3SubmitPeriod = () => oneGo('kpiPeriod', async () => {
   const name = document.getElementById('kpi3-per-name').value.trim();
   const type = document.getElementById('kpi3-per-type').value;
   const start = _kpi3DPValue('per-start');
@@ -92521,7 +92527,7 @@ window._kpi3SubmitPeriod = async () => {
   _kpi3.period = _kpi3.periods.find(p => p.id === created.id) || _kpi3.periods[0];
   _kpi3FillTopbar();
   _kpi3FillGoals();
-};
+});
 
 
 /* ═══════════ KPI v3 · Кастомный дата-пикер ═══════════
