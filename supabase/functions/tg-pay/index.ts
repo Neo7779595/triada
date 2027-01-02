@@ -964,6 +964,23 @@ Deno.serve(async (req) => {
   }
 
   // раз в минуту, и только если есть работа: сорвавшееся — заново, неотправленное — дослать
+  // Чек из «Подписки»: лежит в Telegram, отдаём только тому, кому видны оплаты этого агентства
+  if (url.searchParams.get("task") === "receipt") {
+    const no = (s: number) => new Response(JSON.stringify({ ok: false }), { status: s, headers: JSON_H });
+    const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""), id = String((await req.json().catch(() => ({})))?.order ?? "");
+    const { data: who } = jwt ? await db.auth.getUser(jwt) : { data: null };
+    if (!who?.user || !/^[0-9a-f-]{36}$/i.test(id)) return no(403);
+    const p = await must(() => db.from("profiles").select("role,is_director,agency_id,permissions").eq("id", who.user!.id).is("archived_at", null).maybeSingle()) as Record<string, any> | null;
+    const may = p?.agency_id && (p.role === "agency_owner" || (p.role === "member" && (p.is_director || [true, "true"].includes(p.permissions?.billing?.view))));
+    const o = may ? await must(() => db.from("orders").select("agency_id").eq("id", id).maybeSingle()) as Record<string, any> | null : null;
+    if (!o || o.agency_id !== p!.agency_id) return no(403);
+    const rc = await must(() => db.from("payment_receipts").select("tg_file_id,verdict,created_at").eq("order_id", id).not("tg_file_id", "is", null).order("created_at", { ascending: false }).limit(1).maybeSingle()) as Record<string, any> | null;
+    const bytes = rc ? await fileBytes(String(rc.tg_file_id)) : null;
+    if (!bytes) return no(404);
+    const pdf = bytes[0] === 0x25 && bytes[1] === 0x50;
+    return new Response(bytes, { headers: { ...JSON_H, "Content-Type": pdf ? "application/pdf" : mimeOf(bytes), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
+  }
+
   // «Продлить» в кабинете: счёт приходит в чат до того, как человек туда перейдёт. Кто просит — по его входу в кабинет
   if (url.searchParams.get("task") === "invoice") {
     const out = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: JSON_H });

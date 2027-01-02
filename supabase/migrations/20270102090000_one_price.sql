@@ -98,14 +98,16 @@ drop trigger if exists trg_orders_paid_until on public.orders;
 create trigger trg_orders_paid_until before update on public.orders for each row execute function public.trg_orders_paid_until();
 
 -- ── 4. Оплаты своего агентства: «Подписка» в кабинете. Чужие и чужие квитанции не отдаём ──
-create or replace function public.billing_history() returns table(id uuid, no bigint, paid_at timestamptz, amount numeric, currency text, until date, who text, receipt boolean)
+drop function if exists public.billing_history();
+create function public.billing_history() returns table(id uuid, no bigint, paid_at timestamptz, amount numeric, currency text, until date, who text, receipt boolean, state text)
 language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
 declare ag uuid := public.my_agency();
 begin
   if ag is null or not coalesce(public.can_manage_billing(), false) then return; end if;
   return query
-  select o.id, o.no, o.confirmed_at, o.amount, o.currency, o.paid_until, o.owner_name, exists (select 1 from public.payment_receipts r where r.order_id = o.id and r.tg_file_id is not null)
-    from public.orders o where o.agency_id = ag and o.status = 'provisioned' order by o.confirmed_at desc nulls last limit 200;
+  select o.id, o.no, o.confirmed_at, o.amount, o.currency, o.paid_until, o.owner_name, exists (select 1 from public.payment_receipts r where r.order_id = o.id and r.tg_file_id is not null),
+         case o.status when 'provisioned' then 'paid' else 'check' end
+    from public.orders o where o.agency_id = ag and o.status in ('provisioned', 'receipt') order by (o.status = 'receipt') desc, o.confirmed_at desc nulls last limit 200;
 end $$;
 revoke all on function public.billing_history() from public, anon;
 grant execute on function public.billing_history() to authenticated;

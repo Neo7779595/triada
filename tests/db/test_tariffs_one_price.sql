@@ -48,11 +48,11 @@ select t_op('5 дней + 30, заказ помнит, до какого чис�
 select t_op('сосед с такой же суммой не задет', (select paid_until = current_date + 5 from agencies where id = '0e530000-0000-0000-0000-000000000002') and (select status = 'receipt' from orders where id = '0e53a000-0000-0000-0000-000000000002'));
 set role authenticated;
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5301');
-select t_op('владелец видит свои оплаты: номер, сумма, срок, квитанция', (select count(*) = 1 and bool_and(no >= 1001 and amount = 374000 and until = current_date + 35 and who = 'Нур-Ислам' and receipt) from billing_history()));
+select t_op('владелец видит свои оплаты: номер, сумма, срок, квитанция', (select count(*) = 1 and bool_and(no >= 1001 and amount = 374000 and until = current_date + 35 and who = 'Нур-Ислам' and receipt and state = 'paid') from billing_history()));
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5302');
 select t_op('сотрудник без права на оплату — ничего', (select count(*) = 0 from billing_history()));
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5303');
-select t_op('чужое агентство чужих оплат не видит', (select count(*) = 0 from billing_history()));
+select t_op('соседу видна только его квитанция на проверке, чужих оплат нет', (select count(*) = 1 and bool_and(state = 'check' and who = 'Мираншах') from billing_history()));
 reset role; select pg_temp.as_('');
 select t_op('гостю и вошедшему служебное закрыто', not has_function_privilege('anon', 'public.billing_history()', 'execute') and not has_function_privilege('authenticated', 'public.next_pay_amount_ccy(numeric, text)', 'execute') and not has_function_privilege('authenticated', 'public._tariff_uzs(numeric)', 'execute'));
 
