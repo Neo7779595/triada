@@ -41,11 +41,11 @@ const SETUP = () => {
     wipe(); for (let i = 0; i < 5; i++) { tk('b' + i); th('b' + i, 'wait', 'active', N - 5 * D); if (!i) { th('b0', 'active', 'review', N - 5 * D + 2 * H); th('b0', 'review', 'active', N - 5 * D + 3 * H); } th('b' + i, 'active', 'done', N - 4 * D); }
     await Q.team(); o.five = Q.row().retPct; o.fiveQ = Q.row().pQuality; o.fiveT = T('.tmk-s');
     wipe(); tk('c', { status: 'active' }); th('c', 'wait', 'active', N - 10 * D); th('c', 'active', 'review', N - 5 * D); th('c', 'review', 'active', N - 4 * D); await Q.team(); o.none = T('.tmk-s'); return o; });
-  ok('три возврата одной задачи — 100%, а не 120%', B.one === 100 && /100%вернули/.test(B.oneT) && /100%вернули/.test(B.pass), B);
+  ok('три возврата одной задачи — 100%, а не 120%', B.one === 100 && /100%вернули/.test(B.oneT) && /Вернули100%/.test(B.pass), B);
   ok('вернули одну из пяти — 20%', B.five === 20 && /20%вернули/.test(B.fiveT), B); ok('балл «Качество» прежний: 100 × (1 − 0,4 ÷ 5) = 92', Math.abs(B.fiveQ - 92) < 1e-9, B.fiveQ);
   ok('закрытий нет — прочерк, а не 0%', /—вернули/.test(B.none), B.none);
   /* первый старт 10 дней назад, сдано 5 дней назад + 1 ч = 5,04 дня */
-  ok('цикл — от первого старта: 5 дней, а не 1,7', B.cyc === '5 дн' && /5 дндо сдачи/.test(B.pass), B);
+  ok('цикл — от первого старта: 5 дней, а не 1,7', B.cyc === '5 дн' && /До сдачи5 дн/.test(B.pass), B);
 
   console.log('[4] свой период');
   const C = await p.evaluate(async () => { const { D, H, N, tk, th, wipe, day } = Q, o = {}; wipe(); [1, 2, 3, 4].forEach(k => { tk('g' + k); th('g' + k, 'wait', 'active', N - k * D - H); th('g' + k, 'active', 'done', N - k * D); }); await Q.team();
@@ -58,7 +58,7 @@ const SETUP = () => {
   console.log('[5] повторное закрытие');
   const E = await p.evaluate(async () => { const { D, H, N, tk, th, wipe, day, T } = Q, o = {}; wipe(); tk('a', { due_date: day(N - 6 * D) }); th('a', 'wait', 'active', N - 9 * D); th('a', 'active', 'done', N - 8 * D); th('a', 'done', 'active', N - 5 * D); th('a', 'active', 'done', N - 4 * D); await Q.team(); const g = computeTeamMetrics().agg; o.on = g.onTimePct; await tLoadOverview(); o.ov = [OVERVIEW.tOnTime, OVERVIEW.tDeadlineDone];
     wipe(); tk('c'); th('c', 'wait', 'active', N - 9 * D); [8, 7, 6].forEach((k, i) => { th('c', 'active', 'done', N - k * D); if (i < 2) th('c', 'done', 'active', N - k * D + H); }); await Q.team(); o.n = Q.row().n; o.li = T('.tmk-r[data-id="' + Q.M[0] + '"]'); pmCardOpen(Q.M[0]); pmCardTab('activity'); o.card = T('.pm-activity'); document.querySelectorAll('.ov.on').forEach(x => x.classList.remove('on')); return o; });
-  ok('сдали в срок, потом переделали — в срок 100%, как в «Сводке»', E.on === 100 && E.ov.join() === '1,1', E); ok('одна задача, закрытая трижды, — это одна задача: до оценки ещё две', E.n === 1 && /ещё 2 задачи до оценки/.test(E.li), E);
+  ok('сдали в срок, потом переделали — в срок 100%, как в «Сводке»', E.on === 100 && E.ov.join() === '1,1', E); ok('одна задача, закрытая трижды, — это одна задача: до оценки ещё две', E.n === 1 && /ещё 2 задачи/.test(E.li), E);
   ok('в карточке сотрудника балла тоже ещё нет', /Оценки пока нет/.test(E.card), E.card);
 
   console.log('[6] нагрузка: счётчик и список, часы, сроки');

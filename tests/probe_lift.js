@@ -10,7 +10,7 @@ const TINTED = sh => (String(sh).match(/rgba?\([^)]*\)|color\([^)]*\)/g) || [])
 
 (async () => {
   const b = await chromium.launch();
-  const page = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await b.newPage({ viewport: { width: 1090, height: 900 } });   // узкое окно: здесь прежняя панель с часами и кнопкой «Новый проект»
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1400);

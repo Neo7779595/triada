@@ -112,6 +112,8 @@
   function order(rows, s) { if (!s) return rows; const ks = s.split(',').map(x => x.split('.')); return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => { for (const [c, d, n] of ks) { const x = get(a, c), y = get(b, c), desc = d === 'desc'; if (x == null && y == null) continue;
       const nf = n ? n === 'nullsfirst' : desc; if (x == null) return nf ? -1 : 1; if (y == null) return nf ? 1 : -1; const z = typeof x === 'number' && typeof y === 'number' ? x - y : String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0; if (z) return desc ? -z : z; } return i - j; }).map(x => x[0]); }
 
+  /* дело агентства: кто запустил таймер и сколько натикало — пишет база (project_tasks_time) */
+  const agTimer = (r, o) => { if (r.timer_started && !o.timer_started) { r.timer_started = now(); r.timer_by = ME_ID; } else if (!r.timer_started && o.timer_started) { r.time_spent = (o.time_spent || 0) + Math.max(0, Math.round((Date.now() - Date.parse(o.timer_started)) / 1000)); r.timer_by = null; } };
   const J = (b, s, h) => new Response(s === 204 ? null : JSON.stringify(b), { status: s || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, h) });
   /* представления */
   function view(t) { if (t === 'client_projects') DB.client_projects = T('projects').map(p => p); }
@@ -138,7 +140,7 @@
       return back ? give(out, 201) : J(null, 201);
     }
     const rows = where(t, q, sel).slice();
-    if (m === 'PATCH') { const was = rows.map(clone); rows.forEach(r => { Object.assign(r, clone(body)); if ('updated_at' in r && !body.updated_at) r.updated_at = now(); }); after(t, rows, was); live(t, rows.map((r, i) => ({ type: 'UPDATE', r, o: was[i] }))); return back ? give(rows, 200) : J(null, 204); }
+    if (m === 'PATCH') { const was = rows.map(clone); rows.forEach(r => { Object.assign(r, clone(body)); if ('updated_at' in r && !body.updated_at) r.updated_at = now(); if (t === 'project_tasks' && !r.project_id && 'timer_started' in body) agTimer(r, was[rows.indexOf(r)]); }); after(t, rows, was); live(t, rows.map((r, i) => ({ type: 'UPDATE', r, o: was[i] }))); return back ? give(rows, 200) : J(null, 204); }
     if (m === 'DELETE') { DB[t] = T(t).filter(r => !rows.includes(r)); after(t, rows); cascade(t, rows); live(t, rows.map(o => ({ type: 'DELETE', r: {}, o }))); return back ? give(rows, 200) : J(null, 204); }
     return J({ message: 'method' }, 405);
   }
