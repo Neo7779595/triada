@@ -109,3 +109,40 @@ begin
 end $$;
 revoke all on function public.billing_history() from public, anon;
 grant execute on function public.billing_history() to authenticated;
+
+-- ── 5. Срок закончился — только просмотр, а не заморозка ──
+-- Раньше через три дня после конца срока агентство получало статус «заморожено»: экран запирал весь кабинет, и заплатить из него было нельзя.
+-- Теперь заморозка — только решение администратора, а просроченная подписка оставляет чтение и оплату.
+create or replace function public._agency_gate() returns text
+language sql stable security definer set search_path to 'public', 'pg_temp' as $$
+  select coalesce((select case when a.status = 'suspended' then 'agency_frozen' when a.paid_until + 3 < (now() at time zone 'Asia/Tashkent')::date then 'agency_expired' end
+                     from public.profiles p join public.agencies a on a.id = p.agency_id
+                    where p.id = auth.uid() and coalesce(p.role::text, '') <> 'superadmin'), '') $$;
+revoke all on function public._agency_gate() from public, anon, authenticated;
+
+create or replace function public.agency_frozen_guard() returns trigger
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare g text;
+begin
+  if auth.uid() is null then return null; end if;
+  g := public._agency_gate();
+  if g = 'agency_frozen' then
+    raise exception 'agency_frozen' using errcode = '42501', hint = 'Кабинет заморожен администратором платформы — напишите в поддержку';
+  end if;
+  if g = 'agency_expired' and tg_table_name <> 'pay_intents' then      -- код на оплату создать можно всегда
+    raise exception 'agency_expired' using errcode = '42501', hint = 'Подписка закончилась — кабинет открыт для просмотра';
+  end if;
+  return null;
+end $$;
+
+-- Напоминания: за 3 дня, за 1, на следующий день после конца и когда кабинет стал только для просмотра. Каждое — один раз.
+drop function if exists public.subscription_sweep(integer);
+create function public.subscription_sweep(p_grace integer default 3)
+returns table(agency_id uuid, chat_id bigint, kind text, days integer, paid_until date, threshold text, name text, owner text)
+language sql security definer set search_path to 'public', 'pg_temp' as $$
+  select a.id, a.tg_owner_chat::bigint, case when q.d > 0 then 'soon' when q.d >= -p_grace then 'grace' else 'readonly' end::text, q.d::integer, a.paid_until::date,
+         (case when q.d >= 0 then 'D-' || q.d else 'G' || (-q.d) end)::text, a.name::text, a.owner_name::text
+    from public.agencies a cross join lateral (select a.paid_until - (now() at time zone 'Asia/Tashkent')::date as d) q
+   where a.paid_until is not null and a.tg_owner_chat is not null and a.status <> 'suspended' and q.d in (3, 1, -1, -(p_grace + 1)) $$;
+revoke all on function public.subscription_sweep(integer) from public, anon, authenticated;
+grant execute on function public.subscription_sweep(integer) to service_role;

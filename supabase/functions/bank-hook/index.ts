@@ -46,18 +46,22 @@ async function income(text: string, amount: number) {
   if (same?.matched) return json({ ok: true, repeat: true });
 
   // SMS приходят по карте в сумах. Заказ с этой суммой мог уже подтвердить человек — тогда деньги его, и только его.
-  const all = await must(() => db.from("orders").select("id,status,ag_name,ag_slug,owner_name,owner_phone").eq("amount", amount).eq("currency", "UZS")
+  const all = await must(() => db.from("orders").select("id,status,tail,no,ag_name,ag_slug,owner_name,owner_phone").eq("amount", amount).eq("currency", "UZS")
     .gte("created_at", new Date(Date.now() - DAYS * 24 * 3600e3).toISOString()).order("created_at", { ascending: false }).limit(5)) as Record<string, any>[];
-  const order = all.find((o) => ["pending", "receipt", "provisioned"].includes(o.status)) ?? null;
+  // Счета ровные, одну сумму ждут от разных людей: сама по себе она заказ не называет — поступление видит администратор, решает он.
+  // По сумме проводятся только старые счета с «хвостом».
+  const order = all.find((o) => Number(o.tail) > 0 && ["pending", "receipt", "provisioned"].includes(o.status)) ?? null;
 
   // Событие пишем всегда — это история поступлений. Занятым (matched) оно становится, только когда заказ проведён.
   const settled = order?.status === "provisioned";
   let id = same?.id ?? null;
   if (!id) id = (await must(() => db.from("bank_events").insert({ amount, raw_text: raw, order_id: order?.id ?? (all.length === 1 ? all[0].id : null), matched: settled }).select("id").single(), 1) as Record<string, any>).id;
   if (!order) {
+    const open = all.filter((o) => o.status !== "provisioned");
+    if (!open.length && all.length) return json({ ok: true, matched: false, amount });      // заказ уже подтвердил человек — второй раз не беспокоим
     // Деньги пришли, а живого заказа нет: счёт истёк, отклонён, перевели другую сумму. Раньше об этом не знал никто — теперь решает администратор.
-    const { error } = await db.rpc("pay_note", { p_key: "bank:" + id, p_chat: null, p_order: all.length === 1 ? all[0].id : null,
-      p_payload: { text: strayText(amount, all, DAYS), ...(all.length === 1 ? { markup: { inline_keyboard: buttonsOf(all[0].id) } } : {}) } });
+    const { error } = await db.rpc("pay_note", { p_key: "bank:" + id, p_chat: null, p_order: open.length === 1 ? open[0].id : null,
+      p_payload: { text: strayText(amount, open, DAYS), ...(open.length === 1 ? { markup: { inline_keyboard: buttonsOf(open[0].id) } } : {}) } });
     if (error && error.code !== "PGRST202") throw new Error(error.message);                              // не записалось — форвардер повторит SMS
     await later(async () => { await fetch(`${URL_}/functions/v1/tg-pay?task=drain`, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${SRK}` }, body: "{}" }); });
     return json({ ok: true, matched: false, amount });

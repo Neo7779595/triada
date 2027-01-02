@@ -82,6 +82,7 @@ export async function receiptOnce(db, orderId) {
 
 /** Поступление из SMS банка под этот заказ. Одно SMS — один заказ: занимаем его условной записью. Старые поступления не годятся. */
 export async function takeBankEvent(db, order) {
+  if (!Number(order.tail)) return false;      // ровный счёт: такую же сумму ждут и другие, по ней не угадываем — решает квитанция и человек
   const { data } = await db.from("bank_events").select("id,order_id").eq("amount", Number(order.amount)).eq("matched", false).gte("created_at", order.created_at).limit(5);
   for (const e of data ?? []) {
     if (e.order_id && e.order_id !== order.id) continue;

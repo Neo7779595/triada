@@ -17,7 +17,7 @@ import { finData } from "./owner.mjs";
 import { weekLoad } from "../_shared/week.mjs";
 import { loadContent, todayPosts, visibleProjects } from "../tg-webhook/content.mjs";
 import { tune } from "../tg-webhook/settings.mjs";
-import { fmtMoney } from "../tg-pay/money.mjs";
+
 
 const TG_BOT_TOKEN   = Deno.env.get("TG_BOT_TOKEN")!;
 const CRON_SECRET    = Deno.env.get("CRON_SECRET") || "";
@@ -228,64 +228,6 @@ async function processReminders(): Promise<number> {
   return remind;
 }
 
-// Напоминания об оплате подписки владельцу агентства.
-// Запускается раз в день (в 10:00 по Ташкенту), пороги: за 3 и за 1 день до agencies.paid_until.
-// Дедуп через таблицу payment_reminders (agency_id + paid_until + threshold) — по одному напоминанию на порог за цикл.
-async function processPaymentReminders(): Promise<number> {
-  const nowTk = new Date(Date.now() + 5 * 3600 * 1000);
-  const hour = nowTk.getUTCHours();
-  if (hour !== 10) return 0; // одно окно в сутки, чтобы не слать ежечасно
-
-  const d3 = new Date(nowTk.getTime() + 3 * 86400000).toISOString().slice(0, 10);
-  const d1 = new Date(nowTk.getTime() + 1 * 86400000).toISOString().slice(0, 10);
-
-  // цена в долларах — для агентств, которые платят в долларах (Казахстан, Кыргызстан, Таджикистан…);
-  // до миграции billing_usd колонок нет — читаем как раньше
-  let { data: tariffRows, error: tErr } = await sb.from("tariffs").select("key,name,price,per,price_usd");
-  if (tErr) ({ data: tariffRows } = await sb.from("tariffs").select("key,name,price,per"));
-  const tmap: Record<string, { name: string; price: number; price_usd: number | null; per: string }> = {};
-  (tariffRows || []).forEach((t: any) => { tmap[t.key] = { name: t.name || t.key, price: Number(t.price) || 0, price_usd: t.price_usd != null ? Number(t.price_usd) : null, per: t.per || "мес" }; });
-
-  let { data: ags, error: aErr } = await sb.from("agencies")
-    .select("id,name,slug,plan,paid_until,tg_owner_chat,billing_currency")
-    .in("paid_until", [d3, d1]);
-  if (aErr) ({ data: ags } = await sb.from("agencies").select("id,name,slug,plan,paid_until,tg_owner_chat").in("paid_until", [d3, d1]));
-  const list = ags || [];
-  let sent = 0;
-
-  for (const a of list) {
-    if (!a.tg_owner_chat || !a.paid_until) continue;
-    const threshold = a.paid_until === d1 ? "d1" : "d3";
-    const days = threshold === "d1" ? 1 : 3;
-
-    const { data: ins } = await sb.from("payment_reminders")
-      .upsert({ agency_id: a.id, paid_until: a.paid_until, threshold }, { onConflict: "agency_id,paid_until,threshold", ignoreDuplicates: true })
-      .select("id");
-    if (!ins || !ins.length) continue;
-
-    const tf = tmap[a.plan || ""] || null;
-    const tariffName = tf?.name || a.plan || "—";
-    const usd = (a as { billing_currency?: string }).billing_currency === "USD";
-    const priceLine = usd
-      ? (tf && tf.price_usd ? ("К оплате: <b>" + fmtMoney(tf.price_usd, "USD") + "</b> / " + htmlEsc(tf.per) + "\n") : "")
-      : (tf && tf.price ? ("К оплате: <b>" + fmtSum(tf.price) + " сум</b> / " + htmlEsc(tf.per) + "\n") : "");
-
-    const dayWord = days === 1 ? "1 день" : days + " дня";
-    const text =
-      card(title("◆", "Подписка кончается через " + dayWord), quote([htmlEsc(a.name || "—"), "Тариф: <b>" + htmlEsc(tariffName) + "</b>", priceLine.trim(), "Оплачено до: <b>" + htmlEsc(a.paid_until) + "</b>"].filter(Boolean), false),
-        "Продлите доступ, чтобы кабинет и бот работали без перерыва.");
-    const kb = { inline_keyboard: [[{ text: "Продлить подписку", web_app: { url: WEBAPP_URL + "?renew=" + a.id } }]] };
-
-    /* Раньше сюда явно передавали null, и владелец единственный в боте
-       получал карточку без фирменного баннера — и именно на сообщении
-       о деньгах, где доверие к отправителю важнее всего. */
-    const banner = await agencyBanner(a.id);
-
-    const r = await tgSend(String(a.tg_owner_chat), text, banner, kb);
-    if (r.ok) sent++;
-  }
-  return sent;
-}
 
 /* «Утро владельца» (09:00 или час, который человек выбрал) и «Тревоги» (10–20): владельцу и директору, кто не выключил (owner.mjs, _shared/notify.mjs). Повторы держит
    deadline_reminders: одна ступень одного дела — один раз. Сбой одного агентства не мешает остальным. */
@@ -406,7 +348,6 @@ serve(async (req) => {
   try { reminded = await processReminders(); } catch (e) { console.error("reminders", e); }
 
   let payReminded = 0;
-  try { payReminded = await processPaymentReminders(); } catch (e) { console.error("payreminders", e); }
 
   let owners = 0;
   try { owners = await processOwners(); } catch (e) { console.error("owners", e); }

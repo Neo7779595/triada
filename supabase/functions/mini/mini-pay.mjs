@@ -46,8 +46,8 @@ function miniPay() {
     var cs = bill().countries || {};
     return cs[ST.country] ? ST.country : "UZ";
   }
-  /* срок: 1 или 3 месяца; цена за срок — то же правило, что tariffPrice() на сервере */
-  function months() { return ST.months === 3 ? 3 : 1; }
+  /* одна цена за месяц: выбора срока нет (владелец, 02.01.2027) */
+  function months() { return 1; }
   function priceOf(t, ccy, m) {                         // квартал без квартальной цены — 2 месяца, как на сервере
     if (ccy === "USD") {
       if (!(Number(t.price_usd) > 0)) return null;
@@ -87,33 +87,11 @@ function miniPay() {
   }
 
   /* Срок — две кнопки над тарифами (под выбором страны). */
-  function periodPicker(box) {
-    var wrap = document.getElementById("payPeriod");
-    if (!wrap) {
-      wrap = document.createElement("div");
-      wrap.id = "payPeriod";
-      wrap.style.cssText = "display:flex;gap:6px;margin:0 0 12px";
-      box.parentNode.insertBefore(wrap, box);
-    }
-    var m = months(), html = "";
-    [[1, "1 месяц", ""], [3, "3 месяца", "+1 мес в подарок"]].forEach(function (p) {
-      var act = p[0] === m;
-      html += '<button type="button" data-m="' + p[0] + '" style="flex:1;font:inherit;font-size:14px;font-weight:600;padding:9px 10px;border-radius:12px;cursor:pointer;' +
-        "border:1px solid " + (act ? "currentColor" : "rgba(127,127,127,.35)") + ";background:" + (act ? "rgba(127,127,127,.16)" : "transparent") + ';color:inherit">' +
-        p[1] + (p[2] ? ' <span style="font-size:11px;font-weight:700;color:#f5b342">' + p[2] + "</span>" : "") + "</button>";
-    });
-    wrap.innerHTML = html;
-    Array.prototype.forEach.call(wrap.querySelectorAll("button[data-m]"), function (b) {
-      b.onclick = function () { ST.months = Number(b.getAttribute("data-m")) === 3 ? 3 : 1; renderTariffs(); };
-    });
-  }
-
   renderTariffs = function () {
     orig.renderTariffs.apply(this, arguments);
     var box = document.getElementById("tariffList");
     if (!box) return;
     picker(box);
-    periodPicker(box);
     var dollars = on() && isUsd(), m = months();
     if (!dollars && m === 1) return;                      // сумы помесячно — как на странице
     var c = country(), list = ST.tariffs || [];

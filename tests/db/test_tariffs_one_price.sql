@@ -56,6 +56,30 @@ select t_op('чужое агентство чужих оплат не видит
 reset role; select pg_temp.as_('');
 select t_op('гостю и вошедшему служебное закрыто', not has_function_privilege('anon', 'public.billing_history()', 'execute') and not has_function_privilege('authenticated', 'public.next_pay_amount_ccy(numeric, text)', 'execute') and not has_function_privilege('authenticated', 'public._tariff_uzs(numeric)', 'execute'));
 
+-- срок закончился: чтение и оплата остаются, правка — нет; заморозка — отдельно
+create or replace function pg_temp.er(q text) returns text language plpgsql as $f$ begin execute q; return 'ok'; exception when others then return sqlerrm; end $f$;
+create or replace function pg_temp.till(n int, st text default 'active') returns void language sql as $f$
+  update agencies set paid_until = (now() at time zone 'Asia/Tashkent')::date + n, status = st where id = '0e530000-0000-0000-0000-000000000002' $f$;
+create or replace function pg_temp.edit() returns text language sql as $f$ select pg_temp.er('update projects set name = name where agency_id = ''0e530000-0000-0000-0000-000000000002''') $f$;
+create table public._op_days(d int, days int, threshold text, kind text, name text);
+do $$ declare n int; begin foreach n in array array[7, 3, 2, 1, 0, -1, -2, -3, -4, -5, -30] loop
+  perform pg_temp.till(n); update agencies set tg_owner_chat = 777 where id = '0e530000-0000-0000-0000-000000000002';
+  insert into public._op_days select n, s.days, s.threshold, s.kind, s.name from public.subscription_sweep() s where s.agency_id = '0e530000-0000-0000-0000-000000000002'; end loop; end $$;
+select t_op('напоминания: за 3 и 1 день, на следующий день и при переходе в просмотр', (select string_agg(d || ':' || kind, ' ' order by d desc) from _op_days) = '3:soon 1:soon -1:grace -4:readonly', (select string_agg(d || ':' || kind, ' ' order by d desc) from _op_days));
+select t_op('просрочка агентство не замораживает', (select status = 'active' from agencies where id = '0e530000-0000-0000-0000-000000000002'));
+drop table public._op_days;
+select pg_temp.till(-3); select pg_temp.as_('00000000-0000-0000-0000-0000000e5303');
+select t_op('третий день после срока — работает как обычно', pg_temp.edit() = 'ok', pg_temp.edit());
+select pg_temp.as_(''); select pg_temp.till(-4); select pg_temp.as_('00000000-0000-0000-0000-0000000e5303');
+select t_op('четвёртый — правка не проходит, своими словами', pg_temp.edit() = 'agency_expired', pg_temp.edit());
+select t_op('а код на оплату создаётся', pg_temp.er('insert into pay_intents (code, agency_id, kind, target_tariff_key) values (''op53pay001'', ''0e530000-0000-0000-0000-000000000002'', ''renew'', ''smart'')') = 'ok');
+select pg_temp.as_('00000000-0000-0000-0000-0000000e5301');
+select t_op('соседнее агентство работает', pg_temp.er('update projects set name = name where agency_id = ''0e530000-0000-0000-0000-000000000001''') = 'ok');
+select pg_temp.as_(''); select pg_temp.till(20, 'suspended'); select pg_temp.as_('00000000-0000-0000-0000-0000000e5303');
+select t_op('заморозил администратор — закрыто всё, и оплата тоже', pg_temp.edit() = 'agency_frozen' and pg_temp.er('insert into pay_intents (code, agency_id, kind, target_tariff_key) values (''op53pay002'', ''0e530000-0000-0000-0000-000000000002'', ''renew'', ''smart'')') = 'agency_frozen');
+select pg_temp.as_('');
+delete from pay_intents where code like 'op53%';
+
 set session_replication_role = replica;
 delete from payment_receipts where receipt_no = 'OP-1'; delete from orders where id::text like '0e53a%'; delete from projects where agency_id::text like '0e53%'; delete from profiles where agency_id::text like '0e53%';
 delete from agency_billing_log where agency_id::text like '0e53%'; delete from agencies where id::text like '0e53%'; delete from fin_fx_rates where true; insert into fin_fx_rates select * from was_fx;
