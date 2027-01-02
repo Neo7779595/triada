@@ -64836,7 +64836,7 @@ function opStay(p){ const tail=[], prev=[]; p.forEach((v,i)=>{ if(v<0) return; l
 function plAnnounce(t){ let el=document.getElementById('pl-tlive');
   if(!el){ el=document.createElement('div'); el.id='pl-tlive'; el.className='pl-sr'; el.setAttribute('role','status'); document.body.appendChild(el); }
   el.textContent=''; setTimeout(()=>{ el.textContent=t; },30); }
-function plTimerSound(){ try{ const e={kind:'timer',sev:'info',own:1}; if(ntfSndAllowed(e)) ntfPlay(_ntfToneFor(e)); }catch(_){} }
+function plTimerSound(){ try{ const e={kind:'timer',sev:'info',self:1}; if(ntfSndAllowed(e)) ntfPlay(_ntfToneFor(e)); }catch(_){} }
 /* ═══ Планёрка · повтор ═══
    Правило — project_tasks.recur (дела агентства); следующую задачу создаёт база, когда текущую отметили
    сделанной (миграция 20261211010000_planner_recur): по графику после max(срок, сегодня),
@@ -81629,14 +81629,14 @@ function ntfPlay(key, vol){
    произошло, ещё до взгляда на экран. */
 /* Какое это событие в списке настроек. У каждого своя мелодия или «Без звука»; не выбирали — звучит задуманная, а где её нет — «Остальное» */
 const NTF_EV_PUB={ report:1, content:1, brief:1 };
-const NTF_EVG=[['msg','Сообщения сотрудников'],['task','Задачи',[['new','Новая задача'],['wait','Ожидание'],['active','В работе'],['review','На утверждении'],['changes','На доработке'],['done','Готово']]],
+const NTF_EVG=[['msg','Сообщения сотрудников'],['task','Задачи',[['new','Новая задача'],['wait','Ожидание'],['active','В работе'],['review','На утверждении'],['done','Готово']]],
   ['stage','Этапы',[['create','Новый этап'],['status','Смена статуса'],['done','Этап завершён']]],['project','Проекты',[['create','Новый проект'],['status','Смена статуса'],['done','Проект завершён']]],
-  ['pub','Публикации',[['report','Отчёт'],['content','Контент-план'],['brief','Бриф']]],['member','Новый сотрудник'],['timer','Таймер и перерыв'],['crit','Важные события'],['def','Остальное']];
+  ['pub','Публикации',[['report','Отчёт'],['content','Контент-план'],['brief','Бриф']]],['client','Клиент согласовал'],['member','Новый сотрудник'],['timer','Таймер и перерыв'],['crit','Важные события'],['def','Остальное']];
 function ntfEvKeys(g){ const x=NTF_EVG.find(function(y){ return y[0]===g; }); return x&&x[2]?x[2].map(function(y){ return g+'.'+y[0]; }):[g]; }
 function ntfEvOf(e){
   if(e.sev==='crit') return 'crit';
   if(e.kind==='msg'||e.kind==='timer'||e.kind==='member') return e.kind;
-  if(e.kind==='task') return 'task.'+(TMV_TONE[e.st]||e.st==='changes'?e.st:e.evt==='done'?'done':'new');
+  if(e.kind==='task') return TMV_TONE[e.st]?'task.'+e.st:e.evt==='create'?'task.new':e.evt==='done'?'task.done':'client';   /* без статуса — ответ клиента; «нужны правки» — важное */
   if(e.kind==='stage'||e.kind==='project') return e.kind+'.'+(e.evt==='create'||e.evt==='done'?e.evt:'status');
   if(NTF_EV_PUB[e.kind]) return 'pub.'+e.kind;
   return 'def';
@@ -81647,7 +81647,7 @@ function _ntfToneFor(e){ const k=ntfEvOf(e); if(k==='def'&&NTF_SEMI[e.evt]) retu
 /* Тихие часы: чужие события молчат, важные звучат всегда. Своё действие и свой таймер слышно и ночью */
 const NTF_QUIET={'':'Нет','22-8':'22:00–08:00','21-9':'21:00–09:00','19-9':'19:00–09:00'};
 function ntfQuiet(at){ if(!NTF_SND.quiet) return false; const q=NTF_SND.quiet.split('-').map(Number), h=(at||new Date()).getHours(); return h>=q[0]||h<q[1]; }
-function ntfSndAllowed(e){ return !!NTF_SND.on && !(NTF_SND.critOnly && e.sev!=='crit') && !(e.kind && NTF_SND.kinds[e.kind]===false) && !(e.sev!=='crit' && !e.own && ntfQuiet()) && !!_ntfToneFor(e); }
+function ntfSndAllowed(e){ return !!NTF_SND.on && !(NTF_SND.critOnly && e.sev!=='crit') && !(e.kind && NTF_SND.kinds[e.kind]===false) && !(e.sev!=='crit' && !e.self && ntfQuiet()) && !!_ntfToneFor(e); }
 function ntfSound(e){
   if(!ntfSndAllowed(e)) return;
   const now=Date.now();
@@ -81673,7 +81673,7 @@ function tmvSay(id,st,o){ o=o||{}; id=String(id||''); if(!TMV_TONE[st]) return n
   const now=Date.now(), l=TMV.last[id];
   if(id&&!o.force&&l&&l.st===st&&now-l.at<TMV_SAME) return l;                    // Планёрка уже сказала, следом пришёл путь проекта
   const mv={id:id,st:st,at:now,n:now+'.'+Math.random().toString(36).slice(2,8)}; if(id) TMV.last[id]=mv;
-  const se={kind:'task',sev:'info',st:st,own:1}; if(ntfSndAllowed(se)){ _ntfLastSnd=now; ntfPlay(_ntfToneFor(se)); }
+  const se={kind:'task',sev:'info',st:st,self:1}; if(ntfSndAllowed(se)){ _ntfLastSnd=now; ntfPlay(_ntfToneFor(se)); }
   if(!o.quiet&&typeof toast==='function') toast((o.col||TMV_NAME[st])+(o.title?' · '+o.title:''));
   if(o.same) return mv;
   TMV.mk=TMV.mk.filter(function(m){ return now-m.at<TMV_MK; });
@@ -81742,6 +81742,7 @@ function tskRemote(pl){ const r=pl&&pl.new; if(!r||!r.id||pl.eventType!=='UPDATE
   if(moved(p)||moved(o)) tskSync(id,Object.assign(tskPick(r,TSK_F.concat('board_column_id','board_pos')),{completed_at:r.completed_at||null})).ok(); }
 function _ntfK(s){ return 'ntf_'+s+'_'+((((window.tMe&&window.tMe())||{}).agency_id)||'x'); }
 function ntfSndLoad(){
+  NTF_SND={on:true,vol:.5,tone:NTF_TONE_DEF,critTone:NTF_TONE_CRIT,critOnly:false,quiet:'',ev:{},kinds:{}};   /* вошёл другой человек — чужие настройки не достаются */
   try{ const r=JSON.parse(localStorage.getItem(_ntfK('snd'))||'null');
     if(r&&typeof r==='object'){
       NTF_SND=Object.assign({on:true,vol:.5,tone:NTF_TONE_DEF,critTone:NTF_TONE_CRIT,critOnly:false,quiet:'',ev:{},kinds:{}}, r, {kinds:Object.assign({}, r.kinds||{}), ev:Object.assign({}, r.ev||{})});
@@ -81759,8 +81760,8 @@ function ntfSndLoad(){
 function ntfSndSave(){ try{ localStorage.setItem(_ntfK('snd'), JSON.stringify(NTF_SND)); }catch(e){} }
 function ntfSndSet(k,v){ NTF_SND[k]=v; ntfSndSave(); ntfRender(); }
 function ntfSndKind(k){ NTF_SND.kinds[k]=(NTF_SND.kinds[k]===false); ntfSndSave(); ntfRender(); }
-/* группа или одно событие: выбрали мелодию — сразу слышно. Своё значение равно задуманному — не храним, чтобы «Вернуть» знало, менял ли человек что-то */
-function ntfEvSet(k,v){ if(v==='*'||(v&&!NTF_TONES[v])) return; ntfEvKeys(k).forEach(function(x){ delete NTF_SND.ev[x]; if(ntfTone(x)!==v) NTF_SND.ev[x]=v; }); ntfSndSave(); if(v) ntfPlay(v); ntfRender(); _ntfEvFoc(k); }
+/* группа или одно событие: выбрали мелодию — сразу слышно. Равное задуманному не храним; а где звучит «Остальное» — храним всегда: смена «Остального» этот выбор не тронет */
+function ntfEvSet(k,v){ if(v==='*'||(v&&!NTF_TONES[v])) return; ntfEvKeys(k).forEach(function(x){ delete NTF_SND.ev[x]; if(ntfTone(x)!==v||(x!=='def'&&!ntfEvDef(x))) NTF_SND.ev[x]=v; }); ntfSndSave(); if(v) ntfPlay(v); ntfRender(); _ntfEvFoc(k); }
 function _ntfEvFoc(k){ const b=document.querySelector('#ntf-panel .ntf-ev[data-ev="'+k+'"] .ddx-btn'); if(b) b.focus({preventScroll:true}); }
 function ntfEvPlay(k){ const v=ntfEvKeys(k).map(ntfTone).find(Boolean); if(v) ntfPlay(v); else toast('Без звука'); }
 function ntfEvOpen(k){ NTF_SND_OPEN=NTF_SND_OPEN===k?'':k; ntfRender(); const b=document.querySelector('#ntf-panel .ntf-ev[data-ev="'+k+'"] .nm'); if(b) b.focus({preventScroll:true}); }
@@ -83270,7 +83271,8 @@ async function dmLoad(){ if(!dmOk()) return; const me=DM.on; try{ const {data,er
 /* Звук входящего. Открытый разговор — вполголоса: человек и так смотрит на экран. Вкладок открыто несколько — звучит одна; пачка сообщений — один звук.
    Громкость, мелодия и выключатель — в настройках звука */
 function dmSnd(m){ const me=dmMe(); if(!me||String(m.to_id)!==String(me.id)||m.read_at||Date.now()-new Date(m.created_at)>6e5||!ntfSndAllowed({kind:'msg',sev:'info'})) return;
-  const now=Date.now(); if(now-(DM.snd||0)<1200) return; try{ if(localStorage.getItem('dm-snd')===m.id) return; localStorage.setItem('dm-snd',m.id); }catch(_e){}
+  if(navigator.userActivation&&!navigator.userActivation.hasBeenActive) return;   /* вкладку ещё не трогали, браузер звук не пустит — пусть звучит другая */
+  const now=Date.now(); if(now-(DM.snd||0)<1200) return; try{ const l=(localStorage.getItem('dm-snd')||'').split('|'); if(l[0]===m.id||now-(+l[1]||0)<1200){ DM.snd=now; return; } localStorage.setItem('dm-snd',m.id+'|'+now); }catch(_e){}
   DM.snd=now; _ntfLastSnd=now; ntfPlay(ntfTone('msg'),NTF_SND.vol*(dmShown(dmPeer(m))&&document.hasFocus()?.5:1)); }
 function dmLive(pl){ const m=pl&&pl.new; if(!m||!m.id||!dmMe()) return; const old=DM.list.find(x=>x.id===m.id), was=old&&old.ack_at; if(!dmPut(m)) return; if(!old) dmSnd(m);
   const me=String(dmMe().id), peer=dmPeer(m), here=dmShown(peer); if(!here&&!old&&String(m.to_id)===me){ dmPeople(); if(!lvDm(m)) toast(dmShort(dmWho(peer))+': '+dmCut(m.body,80)); } else if(!here&&old&&!was&&m.ack_at&&String(m.from_id)===me&&!lvAck(m)) toast(dmShort(dmWho(peer))+': принято'); dmPaint(); }
