@@ -9,7 +9,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await p.evaluate(() => agNav('projects')); await p.waitForTimeout(1500);
   /* что видно глазами: имя ответственного и лица команды на каждой карточке */
   await p.evaluate(() => { window.W = ms => new Promise(r => setTimeout(r, ms || 60)); window.names = () => [...document.querySelectorAll('#pj-list .pjh-name-t,#pj-list .ow-nm')].map(e => e.textContent.trim()).sort().join('|');
-    window.opts = k => [...document.querySelectorAll('#dd-' + k + ' .dd-opt')].map(e => ({ l: e.firstChild.textContent, n: +e.querySelector('.tl-n').textContent, go: e.getAttribute('onclick').match(/setAg\w+\('([^']*)'\)/)[1] }));
+    window.opts = k => [...document.querySelectorAll('#dd-' + k + ' .dd-opt')].map(e => ({ l: [...e.childNodes].filter(n => n.nodeName !== 'I' && n.nodeName !== 'svg').map(n => n.textContent).join(''), n: +e.querySelector('.tl-n').textContent, go: e.getAttribute('onclick').match(/setAg\w+\('([^']*)'\)/)[1] }));
     window.eyes = () => [...document.querySelectorAll('#pj-list .pjh')].map(c => ({ n: c.querySelector('.pjh-name-t').textContent.trim(), lead: ((c.querySelector('.pjh-lead .pjh-person') || {}).title || '').replace('Паспорт сотрудника: ', '') })); });
 
   console.log('[1] проект-менеджер'); const L = await p.evaluate(async () => { const E = eyes(), o = []; for (const x of opts('lead').slice(1)) { setAgLead(x.go); await W(); o.push({ who: x.l, n: x.n, got: names(), want: E.filter(e => e.lead === (x.go === '__none' ? '' : x.l)).map(e => e.n).sort().join('|') }); setAgLead('all'); await W(); } return o; });
