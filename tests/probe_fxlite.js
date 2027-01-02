@@ -114,6 +114,20 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const M1 = await open(8, '1'); const D1 = await look(M1.page, MODAL); await M1.ctx.close();
   ok("8 ГБ и fx-lite='1' — режим включён", D1.lite === true && D1.bf === 'none', D1);
 
+  /* Владелец 02.01.2027: с другого ноутбука талон не двигался и Нусайбы не было — Windows на батарее сама просит «меньше прозрачности».
+     Прозрачность — не движение: вход живой всегда, кабинет на батарее теряет только размытие, на слабом устройстве — и тяжёлые анимации. */
+  console.log('\n[E] движение отдельно от размытия');
+  const live = async (mem, media) => { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); await ctx.route(u => !/^http:\/\/127\.0\.0\.1[:/]/.test(String(u)), r => r.abort());
+    await ctx.addInitScript(m => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => m }); }, mem); const page = await ctx.newPage(); page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+    if (media) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setEmulatedMedia', { features: [{ name: media, value: 'reduce' }] }); }
+    await page.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'load' }); await page.mouse.move(1300, 200); await page.waitForTimeout(300); await page.mouse.move(1310, 210); await page.waitForTimeout(1900);
+    const r = await page.evaluate(() => ({ cat: !!document.querySelector('.kty.go'), tilt: document.getElementById('lg-stage').style.getPropertyValue('--x'), lite: document.documentElement.classList.contains('fx-lite'), still: document.documentElement.classList.contains('fx-still'), fade: mvOn() })); await ctx.close(); return r; };
+  const [BT, WK, RM, OK] = await Promise.all([live(8, 'prefers-reduced-transparency'), live(4), live(8, 'prefers-reduced-motion'), live(8)]);
+  ok('обычный компьютер: Нусайба и наклон талона', OK.cat && +OK.tilt > .5 && !OK.lite && !OK.still, OK);
+  ok('экономия заряда: вход такой же живой, в кабинете без размытия, но с движением', BT.cat && +BT.tilt > .5 && BT.lite && !BT.still && BT.fade, BT);
+  ok('4 ГБ: вход живой, кабинет облегчён целиком', WK.cat && +WK.tilt > .5 && WK.lite && WK.still && !WK.fade, WK);
+  ok('человек выключил анимацию в системе — вход стоит спокойно', !RM.cat && !RM.tilt && !RM.fade, RM);
+
   ok('ошибок страницы нет', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   await b.close();

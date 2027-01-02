@@ -342,19 +342,23 @@ html[data-theme="light"] #page-login .lg-go:hover{filter:brightness(.96)}
    и всё остальное — как было. Слабое — когда браузер сообщает 4 ГБ памяти
    и меньше (navigator.deviceMemory: Chrome и Android; Safari его не сообщает,
    а у iPhone видеокарта с размытием справляется). Тот же режим — тем, кто в
-   системе попросил меньше прозрачности. Ставим класс здесь, до первой
-   отрисовки. localStorage 'fx-lite' = '1' / '0' — включить или выключить
-   вручную, поверх определения. */
+   системе попросил меньше прозрачности: Windows включает это сама, когда
+   ноутбук экономит заряд. Но прозрачность — не движение, поэтому классов два:
+   fx-lite убирает размытие, fx-still (только слабое устройство) — ещё и
+   тяжёлые анимации кабинета. Вход двигается всегда, кроме просьбы системы о
+   меньшем движении. Ставим классы здесь, до первой отрисовки.
+   localStorage 'fx-lite' = '1' / '0' — включить или выключить вручную оба. */
 (function(){
-  var on=false;
+  var on=false, weak=false;
   try{
     var m=navigator.deviceMemory;
-    on=typeof m==='number'&&m>0&&m<=4;
+    on=weak=typeof m==='number'&&m>0&&m<=4;
     if(!on&&window.matchMedia&&matchMedia('(prefers-reduced-transparency: reduce)').matches) on=true;
     var f=localStorage.getItem('fx-lite');
-    if(f==='1') on=true; else if(f==='0') on=false;
+    if(f==='1') on=weak=true; else if(f==='0') on=weak=false;
   }catch(_e){}
   if(on) document.documentElement.classList.add('fx-lite');
+  if(weak) document.documentElement.classList.add('fx-still');
 })();
 </script>
 
@@ -474,11 +478,11 @@ function lgGo(n){
   function tick(){ if(!document.hidden&&!$('page-login').classList.contains('hidden')){ var d=new Date(), t=[d.getHours(),d.getMinutes(),d.getSeconds()].map(function(x){ return ('0'+x).slice(-2); }).join(''); TC.forEach(function(c,i){ flip(c,t[i]); }); } setTimeout(tick,1000-Date.now()%1000+15); }
   tick();
   /* Нусайба здоровается один раз, если вход на экране и человек не просил меньше движения */
-  (function(){ var K=[].slice.call(document.querySelectorAll('#lg-form>.kty')), end=function(){ K.forEach(function(e){ e.remove(); }); }; if(TQ||document.documentElement.classList.contains('fx-lite')){ end(); return; }
+  (function(){ var K=[].slice.call(document.querySelectorAll('#lg-form>.kty')), end=function(){ K.forEach(function(e){ e.remove(); }); }; if(TQ){ end(); return; }
     function go(){ if(!K.length||!K[0].isConnected) return; if($('page-login').classList.contains('hidden')){ end(); return; } K.forEach(function(e){ e.classList.add('go'); }); var f=$('lg-form'); f.classList.add('kty-on'); setTimeout(end,6300); setTimeout(function(){ f.classList.remove('kty-on'); },7100); }
     function wait(){ if(document.hidden) document.addEventListener('visibilitychange',wait,{once:true}); else setTimeout(go,1200); } if(document.readyState==='complete') wait(); else addEventListener('load',wait,{once:true}); })();
   /* талон чуть поворачивается за мышью: двигается готовый слой, перерисовки нет */
-  if(window.matchMedia&&matchMedia('(hover:hover) and (min-width:1024px) and (prefers-reduced-motion:no-preference)').matches&&!document.documentElement.classList.contains('fx-lite')){ var raf=0, X=0, Y=0;
+  if(window.matchMedia&&matchMedia('(hover:hover) and (min-width:1024px) and (prefers-reduced-motion:no-preference)').matches){ var raf=0, X=0, Y=0;
     $('page-login').addEventListener('pointermove',function(e){ X=e.clientX/innerWidth*2-1; Y=e.clientY/innerHeight*2-1; if(!raf) raf=requestAnimationFrame(function(){ raf=0; var s=$('lg-stage').style; s.setProperty('--x',X.toFixed(3)); s.setProperty('--y',Y.toFixed(3)); }); },{passive:true}); }
 })();
 </script>
@@ -6518,7 +6522,7 @@ html[data-skin="glass"] .lv-c.lv-c{background:#151B33!important;border-color:rgb
 /* короткая подсказка: значок по смыслу */
 #toast.toast{gap:13px;padding:11px 20px 11px 12px;border-radius:19px;font-size:15.5px;font-weight:560;max-width:min(560px,calc(100vw - 24px))}#toast .ti{--lc:var(--accent);flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:color-mix(in srgb,var(--lc) 22%,transparent);color:var(--lc)}#toast .ti svg{width:20px;height:20px}#toast[data-t=bad] .ti{--lc:#FF6B5E}#toast[data-t=info] .ti{--lc:#8E9BFF}#toast[data-t=del] .ti{--lc:#FF9F4A}#toast.toast{transition:opacity .22s,transform .42s cubic-bezier(.3,1.5,.5,1)}#toast[data-t=bad].on{animation:lvNo .42s .1s}@keyframes lvNo{20%,60%{margin-left:-14px}40%,80%{margin-left:14px}}
 @media(max-width:767px){.lv{left:0;width:auto;top:0;bottom:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 16px}.lv-c{bottom:auto;top:0;transform-origin:50% 0}body:has(.dm-dock .dm-win) .lv{bottom:auto;max-height:100dvh}}
-@media(prefers-reduced-motion:reduce){.lv-c{transition:none}.lv-b,.lv-h em,.lv-b *,.toast.on .ti *,#toast[data-t=bad].on{animation:none!important}}html.fx-lite :is(.lv-b,.lv-h em,.lv-b *,.toast.on .ti *){animation:none!important}
+@media(prefers-reduced-motion:reduce){.lv-c{transition:none}.lv-b,.lv-h em,.lv-b *,.toast.on .ti *,#toast[data-t=bad].on{animation:none!important}}html.fx-still :is(.lv-b,.lv-h em,.lv-b *,.toast.on .ti *){animation:none!important}
 .lv-c .lv-h.lv-h b{font-size:16.5px}.lv-c .lv-s.lv-s{font-size:14.5px}.lv-c .lv-x.lv-x{font-size:15.5px}.lv-c .lv-a.lv-a button{font-size:15px}
 @media(max-width:767px){.lv-a button{min-height:44px}}
 /* публикации: старый экран под общими разделами; на весь экран */
@@ -8375,7 +8379,7 @@ html[data-theme="light"] .clfx-p{background:#fff}
 #pd-body .prs-vis:active{transform:scale(.95)}
 /* вход во вкладку: карточки каскадом; перерисовка той же вкладки (.norise) — без движения */
 #pd-body .pd-inner:not(.norise) .pdoc-card,#pd-body .pd-inner:not(.norise) .prs-item{animation:pcardIn .45s var(--ease-out) backwards;animation-delay:calc(min(var(--i,0),12) * 45ms + 60ms)}
-html.fx-lite #pd-body .pdoc-card,html.fx-lite #pd-body .prs-item{animation:none!important}
+html.fx-still #pd-body .pdoc-card,html.fx-still #pd-body .prs-item{animation:none!important}
 @media (prefers-reduced-motion:reduce){#pd-body .pdoc-card,#pd-body .prs-item,#pd-body .pd-inner .pdoc-card,#pd-body .pd-inner .prs-item{animation:none;transition:none}
   #pd-body .pdoc-card:hover,#pd-body .prs-item:hover,#pd-body .pdoc-act:hover,#pd-body .pdoc-act:active,#pd-body .prs-vis:active{transform:none}
   #pd-body .pdoc-card::after,#pd-body .prs-item::after{transition:none}#pd-body .pdoc-card:hover .pdoc-ic,#pd-body .prs-item:hover .prs-ic{transform:none}}
@@ -10643,7 +10647,7 @@ html.fx-lite #ov-pd2 #op-ps.modal{animation-name:opPsInLite}
 #ov-pd2 #op-ps.op-ps-re .op-cn{animation:opPsCountFrom .7s var(--ease-out) both}
 #ov-pd2 #op-ps.op-ps-sel .op-ps-d.edge{animation:opPsPop .38s var(--ease-out)}
 /* слабое устройство: без волн карты и календаря — окно, плитки и счёт остаются */
-html.fx-lite #ov-pd2 #op-ps .op-ps-wk i,html.fx-lite #ov-pd2 #op-ps .op-ps-d,html.fx-lite #ov-pd2 #op-ps .op-ps-db i{animation:none}
+html.fx-still #ov-pd2 #op-ps .op-ps-wk i,html.fx-still #ov-pd2 #op-ps .op-ps-d,html.fx-still #ov-pd2 #op-ps .op-ps-db i{animation:none}
 /* отклик на наведение — мягко */
 #ov-pd2 .op-ps-kp,#ov-pd2 .op-ps-it,#ov-pd2 .op-ps-d{transition:var(--tr-soft)}
 @media (hover:hover){ #ov-pd2 .op-ps-kp:hover{background:var(--bg-3);transform:translateY(-2px)} #ov-pd2 .op-ps-it:hover{background:var(--bg-3)} }
@@ -14283,7 +14287,7 @@ html[data-theme="light"] body:has(#ov-pd2 .ut-modal.full) .ddx-menu{border-color
 /* узкая карточка: столбики над числом, стрелка цены под названием */
 @container kp (max-width:300px){.full .ut-kp .utd-v.md{flex-direction:column-reverse;align-items:stretch;justify-content:flex-start;gap:8px;padding-top:8px}.full .ut-kp .utd-v.md .ut-mn{flex:1 1 34px;height:auto;min-height:34px;max-height:110px;justify-content:flex-start}.full .ut-kp .utd-v.md .ut-mn i{max-width:none}.full .ut-kp .sub .utd-th{flex-wrap:wrap;gap:0 8px}.full .ut-kp .sub .utd-th>span{overflow-wrap:anywhere}}
 .utd.in .ut-kp{animation:utdUp .5s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--t,0) * 45ms + 60ms)}.utd.in .ut-kp:nth-child(2){--t:1}.utd.in .ut-kp:nth-child(3){--t:2}.utd.in .ut-kp:nth-child(4){--t:3}.utd.in .ut-kp:nth-child(n+5){--t:4}
-html.fx-lite .utd *,html.fx-lite .utd{animation:none!important;transition:none!important}
+html.fx-still .utd *,html.fx-still .utd{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){.utd,.utd *{animation:none!important;transition:none!important}}
 /* ── Раздел «Отчёты» · «Акцент» ── тот же язык, что у самого отчёта: ровная тёмная карточка, главная цифра крупно, серые дни и
    лучшие — цветом, доли рисками, остальные цифры строками. Без свечений: ни ореолов, ни теней, ни бликов (решение владельца). */
@@ -14560,7 +14564,7 @@ html[data-theme="light"] #ov-pd2 .modal.utr-modal.full{background:#e6e9e9!import
 .utr.in>*{animation:urUp .55s cubic-bezier(.22,1,.36,1) backwards}.utr.in>:nth-child(2){animation-delay:.05s}.utr.in>:nth-child(3){animation-delay:.1s}.utr.in>:nth-child(n+4){animation-delay:.15s}.utr.in .ur-bs{animation:urGr .8s cubic-bezier(.22,1,.36,1) .1s backwards}
 @keyframes urUp{from{opacity:0;transform:translateY(14px)}}@keyframes urGr{from{clip-path:inset(100% -40px 0 -40px)}to{clip-path:inset(-60px -40px 0 -40px)}}
 @media(prefers-reduced-motion:reduce){.utr.in>*,.utr.in .ur-bs{animation:none}.utr *{transition:none!important}}
-html.fx-lite .utr.in>*,html.fx-lite .utr.in *{animation:none}
+html.fx-still .utr.in>*,html.fx-still .utr.in *{animation:none}
 @media (max-width:900px){.utp{grid-template-columns:minmax(0,1fr)}.ut-li{flex-wrap:wrap}}
 @container(max-width:620px){.utg,.utw .utg-l{grid-template-columns:minmax(0,1fr)}.utw .utg-l>*{grid-column:auto!important}}
 @media (max-width:640px){
@@ -18301,7 +18305,7 @@ body:has(.kt-pan.on) #m-tabbar{display:none!important}
 @media(max-width:768px){.kt-den{display:none}#app-ag .topbar2:has(>.kt-den:not([hidden]))>.flex1{display:block}#kt-mbtn{position:relative}#kt-mbtn .kt-face{width:28px;height:28px}#kt-mbtn .kt-face svg{width:28px!important;height:28px!important}#kt-mbtn .kt-n{position:absolute;top:-4px;right:-4px}}
 .kt-pan:not(.on) *{animation:none!important}
 @media(min-width:769px) and (max-width:960px){#app-ag .topbar2:has(#kt-btn) .tb-search kbd{display:none}#app-ag .topbar2:has(#kt-btn) .u-chip{flex:0 1 auto;min-width:60px;overflow:hidden}#app-ag .topbar2:has(#kt-btn){gap:7px;padding-right:12px}}
-html.fx-lite .kt *,html.fx-lite .kt-pan,html.fx-lite .kt-pan *,html.fx-lite .kt-scrim,html.fx-lite .kt-tabs::before{animation:none!important;transition:none!important}
+html.fx-still .kt *,html.fx-still .kt-pan,html.fx-still .kt-pan *,html.fx-still .kt-scrim,html.fx-still .kt-tabs::before{animation:none!important;transition:none!important}
 html.fx-lite .kt-pan{background:var(--clm-solid,var(--bg-1));backdrop-filter:none;-webkit-backdrop-filter:none}html.fx-lite .kt-scrim{backdrop-filter:none;-webkit-backdrop-filter:none}
 @media(prefers-reduced-motion:reduce){.kt *,.kt-pan,.kt-pan *,.kt-scrim,.kt-tabs::before{animation:none!important;transition:none!important}}
 @media print{.kt-den,.kt-btn,.kt-peek,.kt-pan,.kt-scrim,.kt-nap{display:none!important}}
@@ -18332,7 +18336,7 @@ html.fx-lite .kt-pan{background:var(--clm-solid,var(--bg-1));backdrop-filter:non
 .kt-kn{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:11px 13px!important;border-radius:var(--r-lg);border:1px solid var(--accent-line)!important;background:var(--accent-dim)!important;text-align:left}.kt-kn span{flex:1;min-width:0}.kt-kn b{display:block;font-size:var(--fs-3);font-weight:700}.kt-kn small{display:block;font-size:var(--fs-2);color:var(--txt-2);line-height:1.35}.kt-kn svg{flex:none}
 @media(max-width:1180px){.kn-o{padding-left:18px}.kn-g{grid-template-columns:clamp(200px,21vw,250px) minmax(0,1fr) clamp(270px,27vw,320px)}}
 @media(max-width:1000px){.kn-o,.kt-kn{display:none!important}}
-html.fx-lite .kn-o,html.fx-lite .kn-o *{animation:none!important;transition:none!important}@media(prefers-reduced-motion:reduce){.kn-o,.kn-o *{animation:none!important;transition:none!important}}@media print{.kn-o{display:none!important}}
+html.fx-still .kn-o,html.fx-still .kn-o *{animation:none!important;transition:none!important}@media(prefers-reduced-motion:reduce){.kn-o,.kn-o *{animation:none!important;transition:none!important}}@media print{.kn-o{display:none!important}}
 /* ═══ конец Нусайбы ═══ */
 </style>
 <style id="gen-glass">
@@ -20903,7 +20907,7 @@ body.m-cl #m-tabbar .m-tab.on{background:none}
   body:is(.m-cl,.d-cl) #app-cl #content-cl.cl-enter>*,.cl-enter *{animation:none !important}
   body.d-cl :is(#app,#app-cl) .nav .cl-pill,body.m-cl #m-tabbar::before,body:is(.m-cl,.d-cl) :is(.cl-rep-row,.crep,.cdoc){transition:none !important}
 }
-html.fx-lite .cl-enter :is(.kpi .v,.rm-v,.crep-stats .v,.smm-strip .v,.cdoc-stat b,.cl-track-pct,.bpass-fact-v){animation:none}
+html.fx-still .cl-enter :is(.kpi .v,.rm-v,.crep-stats .v,.smm-strip .v,.cdoc-stat b,.cl-track-pct,.bpass-fact-v){animation:none}
 /* ═══ Кабинет агентства · «Стекло» ═══
    Третья тема (html[data-skin="glass"]); класс ag-cl на body ставит sync(). Цвета — те же токены, что у кабинетов клиента и
    администратора (общий блок body:is(.m-cl,.d-cl,.ag-cl)). Тёмная и светлая темы этот блок не трогает: всё — под body.ag-cl.
@@ -34430,7 +34434,7 @@ function pd2Close(){const ov=document.getElementById('ov-pd2');const _prsWin=!!o
    Движение выключено, если человек попросил меньше анимации (prefers-reduced-motion). */
 const MV={out:180,cache:new Map(),idx:new WeakMap(),names:new Set(),z:'',ob:null,t:0};
 /* слабое устройство (fx-lite: без размытия) и просьба о меньшем движении — закрываем без затухания */
-function mvOn(){ try{ return !document.documentElement.classList.contains('fx-lite')&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)
+function mvOn(){ try{ return !document.documentElement.classList.contains('fx-still')&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)
   &&typeof Element.prototype.animate==='function'&&!!document.body.attachShadow&&typeof CSSStyleSheet==='function'&&'adoptedStyleSheets' in Document.prototype; }catch(_){ return false; } }
 /* стили для теневого слоя — только правила, которые могут попасть в окно (по классам и id внутри него): вся таблица
    страницы (1,5 МБ) в теневом слое давала длинный кадр. Собираются в простое, пока окно открыто (mvPrep), по виду
@@ -97753,7 +97757,7 @@ const CAP=5,NEED=[0,10,40,90,170,300],LOOK={house:'felt',food:'dry',toy:'ball',w
 const SK=[['Малышка','Радуется закрытым задачам'],['Напоминалка','Находит вашу задачу с ближайшим сроком и выглядывает из-за неё'],['Сторож','Замечает задачи, которые застряли'],['Секретарь','Утром коротко рассказывает, что ждёт сегодня'],['Планировщик','Предлагает план дня и сама складывает его в «Мой день»'],['Наставник','Видит, у кого в команде задач больше всех']];
 let napNow=null,talkNow=null;   // napNow — спит в пустой колонке; talkNow — новость, которую говорит из шапки
 let S=null,uid0='',on=false,run=0,last=Date.now(),cur='',visit=0,trial=null,LF='mid',busyN=0,peekNow=null;   // S — состояние из базы; null — базы нет: только шапка и новости
-const still=()=>document.documentElement.classList.contains('fx-lite')||(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
+const still=()=>document.documentElement.classList.contains('fx-still')||(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 const find=(k,id)=>shop[k].find(i=>i[0]===id)||shop[k][0],use=k=>trial&&trial.k===k?trial.id:((S&&S.look&&S.look[k])||LOOK[k]),freq=()=>S?S.freq:LF,level=()=>S?S.level:1;
 const me=()=>(window.tMe&&window.tMe())||window.ME||{},staff=()=>{const m=me();return !!m.id&&!!m.agency_id&&m.role!=='client'&&m.role!=='superadmin'};
 /* «сегодня» — по Ташкенту, как считает база */
