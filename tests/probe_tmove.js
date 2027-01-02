@@ -153,7 +153,7 @@ const setup = () => {
   ok('статус база приняла, место — нет: уведомление остаётся', D.half[0] === 'dtr7' && D.half[1], D.half);
   ok('перенос не разрешён — звука нет', D.no === '', D.no);
 
-  const S = await page.evaluate(() => { ntfMount(); ntfOpen(); ntfView('set'); return [...document.querySelectorAll('.ntf-tmv .ntf-semi')].map(x => x.querySelector('b').textContent + ' — ' + x.querySelector('span').textContent); });
+  const S = await page.evaluate(() => { ntfMount(); ntfOpen(); ntfView('set'); ntfEvOpen('task'); return ['wait', 'active', 'review', 'done'].map(k => document.querySelector('.ntf-ev[data-ev="task.' + k + '"]')).map(x => x.querySelector('.nm').textContent + ' — ' + x.querySelector('select').selectedOptions[0].textContent); });
   ok('в настройках звука видно, какая колонка чем звучит', S.join('; ') === 'Ожидание — DTR SONG 7; В работе — DTR SONG 1; На утверждении — DTR SONG 6; Готово — DTR SONG 3', S);
   ok('ошибок на странице нет', errs.length === 0, errs);
   await b.close(); console.log(`\n${pass} ok · ${fail} fail`); process.exit(fail ? 1 : 0);

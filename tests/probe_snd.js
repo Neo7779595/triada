@@ -112,12 +112,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     document.querySelectorAll('.app').forEach(a => a.classList.remove('on'));
     document.getElementById('app-ag').classList.add('on');
     ntfSndLoad(); ntfMount(); ntfOpen(); ntfView('set');
-    const p = document.querySelector('.ntf-panel');
-    const names = [...p.querySelectorAll('.ntf-tone .tx b')].map(e => e.textContent);
+    const p = document.querySelector('.ntf-panel'), R = k => p.querySelector('.ntf-ev[data-ev="' + k + '"] select'), T = k => R(k).selectedOptions[0].textContent;   /* с 02.01.2027 у каждого события свой список мелодий */
+    ntfEvOpen('stage');
+    const names = ['def', 'crit'].flatMap(k => [...R(k).options].filter(o => o.value).map(o => o.textContent));
     return { uniq: [...new Set(names)].join(','), lists: names.length,
-      on: [...p.querySelectorAll('.ntf-tone.on .tx b')].map(e => e.textContent),
-      semis: [...p.querySelectorAll('.ntf-semis:not(.ntf-tmv) .ntf-semi span')].map(e => e.textContent),
-      note: ([...p.querySelectorAll('.ntf-note')].pop() || {}).textContent || '' };
+      on: ['def', 'crit'].map(T),
+      semis: ['stage.done', 'pub', 'member'].map(T),
+      note: ([...p.querySelectorAll('.ntf-snd .ntf-note')].pop() || {}).textContent || '' };
   });
   ok('в списках только свои мелодии', ui.uniq === 'DTR SONG 1,DTR SONG 2,DTR SONG 3,DTR SONG 4,DTR SONG 5,DTR SONG 6,DTR SONG 7', ui.uniq);
   ok('списка два — обычные события и важные', ui.lists === 14, ui.lists);
