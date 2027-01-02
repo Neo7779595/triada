@@ -76,7 +76,7 @@ const FRAME = () => {
   const A = await page.evaluate(async () => {
     cpBookList(); document.querySelector('.cp-pop .cp-bookadd').click(); await new Promise(r => setTimeout(r, 50));
     document.getElementById('cp-bookname').value = 'План 2027';
-    const alt = document.querySelector('.cpx-alt');
+    const alt = document.querySelector('.cpx-alt:not([data-k])');
     const r = { кнопка: !!alt, текст: alt && alt.textContent.replace(/\s+/g, ' ').trim() };
     if (alt) alt.click();
     await new Promise(res => setTimeout(res, 60));

@@ -51,7 +51,7 @@
     if (t === 'projects') rows.forEach((r, i) => { const o = was && was[i]; if (o && o.status !== 'done' && r.status === 'done') { const c = T('project_contracts').find(x => x.project_id === r.id) || {}; sumUp(r.id, Math.max(0, ...T('project_cycles').filter(x => x.project_id === r.id).map(x => x.cycle_no)) + 1, 'close', c.start_date, c.end_date, null, now()); } });
     if (t === 'project_cycles') rows.forEach((r, i) => { if (was && !was[i]) sumUp(r.project_id, r.cycle_no, 'cycle', r.period_start, r.period_end, r.snapshot, r.archived_at || now()); });
     if (t === 'project_tasks') rows.forEach((r, i) => { const o = was && was[i];
-      if (r.project_id) { r.visibility = null; r.direction_id = null; r.recur = null; }                  // как project_tasks_agency_guard: замок, направление и повтор — только у дел агентства
+      if (r.project_id) { r.visibility = null; r.direction_id = null; if (!r.due_date || !(T('projects').find(p => p.id === r.project_id) || {}).own) r.recur = null; }   // как в базе: замок и направление — только у дел агентства, повтор — ещё и у нашего проекта
       /* колонка доски и статус ходят вместе, как в базе */
       const cs = T('planner_board_columns'), c = cs.find(x => x.id === r.board_column_id), moved = !o || o.board_column_id !== r.board_column_id;
       if (c && moved && o && o.status === r.status) r.status = c.status; else if (!c || c.status !== r.status) { const f = cs.slice().sort((x, y) => x.idx - y.idx).find(x => x.status === r.status); if (f) r.board_column_id = f.id; }
@@ -153,6 +153,7 @@
     agency_team_code: () => 'DEMO', billing_fx: () => null, billing_options: () => null, billing_set_country: () => null, bot_fin_trust_state: () => null, bot_fin_trust_code: () => null, bot_fin_trust_off: () => null, fin_env_owner_share: () => null,
     planner_tg_state: () => ({ on: false, linked: false }), planner_tg_set: () => ({ on: false, linked: false }), planner_board_ensure: () => board(), prs_set_view: a => { const p = T('projects').find(x => x.id === a.pid); if (p) (p.client_views = p.client_views || {})[a.key] = a.val; return p ? p.client_views : null; },
     create_project_task: a => { const r = fill('project_tasks', clone(a.payload || {})); T('project_tasks').push(r); if (r.project_id) T('project_events').push({ id: ++seq, project_id: r.project_id, actor_id: ME_ID, entity: 'task', entity_id: r.id, action: 'created', title: r.title, details: {}, created_at: now() }); live('project_tasks', [{ type: 'INSERT', r, o: {} }]); return r; },
+    task_repeat: a => { const t = task(a.p_task); return t ? patch(t, { recur: a.p_recur || null }) : null; },
     update_project_task: a => { const t = task(a.task_id); return t ? patch(t, a.patch || {}) : null; },
     delete_project_task: a => { const t = task(a.task_id); if (t) { DB.project_tasks = T('project_tasks').filter(x => x !== t); live('project_tasks', [{ type: 'DELETE', r: {}, o: t }]); } return !!t; },
     review_decide: a => { const t = task(a.p_task); if (!t) return null; patch(t, a.p_verdict === 'approve' || a.p_verdict === 'approved' || a.p_verdict === 'done' ? { status: 'done', review_by: null } : { status: 'active', review_by: null }); return { state: 'ok', ok: true, task: t }; },
@@ -261,6 +262,7 @@
     if (p === '/functions/v1/miro-board') { const a = Object.assign(Object.fromEntries(url.searchParams), JSON.parse(await r.text().catch(() => '') || '{}')), pr = T('projects').find(x => x.id === a.project); if (a.action === 'team') return J({ ok: true, team: 12, granted: 0 });
       if (a.action === 'ensure' && pr) { const b = fill('miro_boards', { project_id: pr.id, board_id: 'new-' + ++seq, name: pr.name + ' · доска', client_visible: false, view_link: '' }); T('miro_boards').push(b); return J({ ok: true, created: true, board: b }); } }
     if (p === '/functions/v1/google-sheets' && url.searchParams.get('action') === 'push') { const b = (JSON.parse(await r.text() || '{}').book || {}); return J({ ok: true, spreadsheet_id: 'demo-' + (b.id || ++seq), url: '', name: b.name || '', tabs: [] }); }
+    if (p === '/functions/v1/google-sheets' && url.searchParams.get('action') === 'plan') { const b = JSON.parse(await r.text() || '{}'); return J({ ok: true, tpl: true, created: true, spreadsheet_id: 'demo-' + String(b.project_id || '').slice(-6), url: '', name: 'Контент-план', gid: null }); }
     if (p === '/functions/v1/google-sheets') return url.searchParams.get('action') === 'pull' ? J({ ok: false, message: 'В демо таблица и кабинет и так показывают одно и то же' }) : J({ ok: true, team: 12, granted: 0 });
     if (p.startsWith('/functions/v1')) return J({ ok: false, error: OFF, message: OFF }, 200);
     return J({ message: OFF }, 404);

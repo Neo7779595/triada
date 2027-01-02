@@ -29,6 +29,7 @@
 | `booking-notify` | нет | триггер брони; заголовок `x-fn-secret`, секрет `fn:booking-notify` в Vault, сверяет `fn_secret_ok` |
 | `google-auth` | нет | кабинет — токен входа (подключить и отключить Google агентства — только владелец; «Взять из Google» — любой сотрудник, только свой адрес); возврат от Google — одноразовый `state` из базы |
 | `google-cal` | нет | кабинет — токен входа сотрудника (не клиента); расписание (`gcal-sync-queue` раз в минуту, `google-cal-hourly` раз в час) — заголовок `x-fn-secret`, секрет `fn:google-cal` в Vault |
+| `google-sheets` | нет | кабинет — токен входа сотрудника с правом на проекты. `action=plan` — своя копия шаблона `content-plan.xlsx` проекту при первом открытии контент-плана (одна на проект: связь в `google_links`), `read` — строки плана для кабинета и IG отчёта, `push`/`pull` — обычные таблицы проекта. Шаблон берёт рядом с собой (`import.meta.url`) |
 | `tg-pay` | нет | вебхук Telegram (секрет вебхука); `task: confirm/reject` — ключ service_role или токен суперадмина; `?task=sweep` — только service_role; `?task=drain` — service_role или расписание базы (заголовок `x-fn-secret`, секрет `fn:tg-pay` в Vault). Заказ проводит база (`pay-once.mjs`, миграция `order_pay_once`) |
 | `bank-hook` | нет | SMS банка: заголовок `x-hook-secret` = секрет `BANK_HOOK_SECRET` (от 16 знаков); не задан — закрыто для всех |
 | `provision-member` | да | кабинет — токен входа; заводит сотрудника: владелец, суперадмин или сотрудник с правом «править команду» (`rights.mjs`) |
