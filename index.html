@@ -84358,6 +84358,9 @@ function _logWork(o){
   const p=(typeof PROJECTS!=='undefined'?PROJECTS:[]).find(x=>x&&x.id===o.project_id);
   if(p && todayPart>0) p._todaySec=(p._todaySec||0)+todayPart;
 }
+/* Планёрка живёт в другом скрипте и зовёт их по имени: без этого пауза задачи проекта сохраняла время в задаче, но не писала журнал,
+   и KPI со «Сводкой» её не видели (02.01.2027) */
+window._logWork=_logWork; window._workMember=_workMember;
 window.tTimerPause = async (id) => { if(String(id).indexOf('tmp_')===0){ toast('Секунду — задача ещё сохраняется'); return; } const t=_findTask(id); try { const _wst=(t&&t.timer_started)||null; const _pomo=!!(t&&t.timer_plan_sec);
   const _wsecLog=_wst?Math.min(Math.max(0,Math.round((Date.now()-new Date(_wst).getTime())/1000)),_pomo?t.timer_plan_sec:TASK_SEG_CAP_SEC):0; let spent=(t&&t.time_spent)||0; if(_wst) spent+=_wsecLog;   // помидор — не больше плана
   if(t){ t.time_spent=spent; t.timer_started=null; t.timer_plan_sec=null; t._mvTs=Date.now(); window._localTaskWriteTs=Date.now(); _pkRerender(); }  // мгновенная пауза
