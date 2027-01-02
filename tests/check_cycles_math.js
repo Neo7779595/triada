@@ -32,6 +32,15 @@ t('неделя начинается в понедельник: 2 января 2
   t('вперёд: 3 ролика по 5 ч минус 5 ч сделанных = 10 ч на неделю 4 января; просрочка — на текущую; переработанная и на утверждении — 0; без замера — отдельно', A.W.u[1].sec === 10 * H && A.W.u[0].sec === 5 * H && A.W.u[0].t.length === 1 && A.no.join() === '5', A); }
 t('ещё клиенты: 30 ч монтажа на двоих (20 и 45 свободно) — двое, третьему не хватит монтажа', JSON.stringify(M.cynRoom({ cut: 30, des: 5 }, { cut: ['a', 'b'], des: ['c'] }, { a: 20, b: 45, c: 50 }, 5)) === '{"n":2,"stop":"cut"}', M.cynRoom({ cut: 30, des: 5 }, { cut: ['a', 'b'], des: ['c'] }, { a: 20, b: 45, c: 50 }, 5));
 
+/* задачи старше журнала: часть времени есть только в самой задаче (sec) */
+{ const L = o => Object.assign({ id: 'l', p: 'A', t: 'cut', q: 1, st: 'done', cr: T0 - 20 * D, dn: T0 + 5 * D, due: '2027-01-06', dt: null, a: 'u', s: [['work', 'u', T0 + 3 * D, T0 + 5 * D, 'done', false]], w: [[1, 'u', T0 + 4 * D, H, false]], sec: 10 * H }, o), w0 = M.cynWeek0(Date.UTC(2027, 0, 2, 7) / 1000);
+  const r = M.cynStats({ tasks: [L({ id: 'a' }), L({ id: 'b' }), L({ id: 'c' }), L({ id: 'd', w: [], sec: 6 * H })] }, T0, T1, { usual: { cut: 5 * H } });
+  t('начатые до журнала: в скорость не идут, «таймер не включали» про них не пишем, часы — только записанные', r.people.u.expN === 0 && r.bad.time.length === 0 && r.sec === 3 * H, [r.people.u, r.bad]);
+  const A = M.cynAhead({ tasks: [L({ id: 'o', st: 'active', dn: null, sec: 4 * H, w: [[1, 'u', T0 + 4 * D, H / 2, false]] }), L({ id: 'f', a: 'v', st: 'active', dn: null, sec: 21 * H, w: [[1, 'v', T0 + 4 * D, 20 * H, false]] })] }, w0, 5, { cut: 5 * H });
+  t('вперёд: 5 ч минус все 4 ч задачи = 1 ч; забытые 20 ч из 21 не считаем сделанными — 4 ч', A.W.u[1].sec === H && A.W.v[1].sec === 4 * H, A);
+  const n = M.cynStats({ tasks: [L({ id: 'm', st: 'active', dn: null, sec: 2 * H, w: [[1, 'u', T0 + 4 * D, 2 * H, false], [2, 'u', T0 + 5 * D, 3 * H, false], [3, 'u', T1 + 5 * D, -3 * H, false]] })] }, T0, T1, {}), z = M.cynStats({ tasks: [L({ id: 'm', st: 'active', dn: null, sec: 2 * H, w: [[1, 'u', T0 + 4 * D, 2 * H, false], [2, 'u', T0 + 5 * D, 3 * H, false], [3, 'u', T1 + 5 * D, -3 * H, false]] })] }, T1, T1 + 31 * D, {});
+  t('время задачи убавили в январе — часы сняты с декабрьской работы, минуса в январе нет', n.sec === 2 * H && z.sec === 0, [n.sec, z.sec]); }
+
 /* ── случайные задачи, второй способ — по минутам ── */
 let seed = 20270102; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, int = (a, b) => a + Math.floor(rnd() * (b - a + 1)), pick = a => a[int(0, a.length - 1)];
 const near = (x, y) => Math.abs(x - y) < 1e-6, N = +process.env.CYN_N || 40;

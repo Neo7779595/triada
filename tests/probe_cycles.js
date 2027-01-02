@@ -42,6 +42,8 @@ let pass = 0, fail = 0; const t = (n, v, g) => { v ? pass++ : fail++; console.lo
   t('отдали 30 часов: 100 и 50, перегруза нет', /100 из 120/.test(N['p:u1']) && /50 из 120/.test(N['p:u3']) && /Перегруза нет/.test(I), [N, I]);
   await p.click('.cyn-sg button:has-text("Разбор")'); N = await nodes(); t('вернулись в «Разбор» — снова факт: 130 часов', /130 из 120/.test(N['p:u1']), N['p:u1']);
   await p.click('.cyn-q:has-text("Можно взять")'); N = await nodes(); t('новый клиент — средний из двух: 85 часов', /85 ч/.test(N['c:new']), N);
+  t('монтаж больше никто не делает — кому отдать, человек выбирает сам', await p.evaluate(() => CYN.x.from === 'u1' && !CYN.x.to && !CYN.x.mv && /больше никто не делает/.test(document.getElementById('cyn-ins').innerText)));
+  await p.evaluate(() => { CYN.x.to = 'u3'; CYN.x.mv = 10; cynDraw(); });
   await p.click('.cyn-bt:has-text("Составить план")'); await p.waitForSelector('.cyn-win'); await p.click('#cyn-ps'); await p.waitForFunction(() => !document.querySelector('.cyn-win')); t('план стал делами агентства', await p.evaluate(async () => (await window.SB.from('project_tasks').select('title').is('project_id', null)).data.filter(x => /Взять новых клиентов: 1|Передать \d+ ч работы/.test(x.title)).length >= 2));
 
   console.log('— вперёд и окна —');
@@ -64,5 +66,17 @@ let pass = 0, fail = 0; const t = (n, v, g) => { v ? pass++ : fail++; console.lo
   console.log('— демо, темы, ширины —');
   for (const [o, th] of [[{ viewport: { width: 1280, height: 800 } }, 'glass'], [{ viewport: { width: 1920, height: 1000 } }, 'light'], [{ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, 'glass']]) { const m = await open(o); await m.evaluate(t => { thSet(t); agNav('cycles'); }, th); await m.waitForSelector('.cyn-nd'); await m.waitForTimeout(300); const W = o.viewport.width, r = await m.evaluate(() => { const C = cynC(), cut = [...document.querySelectorAll('.cyn-nd:not(.per) .nx span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), sm = [...document.querySelectorAll('.cyn *')].filter(e => e.children.length === 0 && e.textContent.trim() && e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 13).map(e => e.textContent.trim()).slice(0, 5), h = o => Object.values(o).reduce((a, x) => a + x.sec, 0); return { over: document.documentElement.scrollWidth - innerWidth, cut, sm, eq: [C.R.people, C.R.clients, C.R.types].every(o => Math.abs(h(o) - C.R.sec) < 1), q: document.querySelectorAll('.cyn-q').length }; });
     t(W + ', ' + th + ': вбок не едет, суммы сходятся, мелкого текста нет' + (W > 1000 ? ', подписи целы' : ''), r.over <= 0 && r.eq && r.q === 5 && !r.sm.length && (W < 1000 || !r.cut.length), r); await m.context().close(); }
+
+  console.log('— неполные данные и советы —');
+  const z = await open(); await facts(z); await z.evaluate(() => agNav('cycles')); await z.waitForSelector('.cyn-hero'); await z.waitForTimeout(200);
+  const f1 = await z.evaluate(async () => { const S = window.SB, r0 = S.rpc; window.__F.since = cynMonth(2026, 5); CYN.F.since = window.__F.since; S.rpc = (f, a) => f === 'cycles_facts' ? Promise.resolve({ error: { message: 'net' } }) : r0(f, a); cynSetPer('m2026-8'); await new Promise(r => setTimeout(r, 150));
+    const c = document.getElementById('content-ag'), o = { hero: !!c.querySelector('.cyn-hero'), txt: c.innerText, sel: c.querySelector('select').value }; S.rpc = r0; [...c.querySelectorAll('button')].find(b => b.innerText === 'Повторить').click(); await new Promise(r => setTimeout(r, 250)); o.after = !!c.querySelector('.cyn-hero'); o.per = cynC().P.k; o.ready = cynReady(); return o; });
+  t('старый месяц не загрузился — ошибка и «Повторить», а не нули', !f1.hero && /Не загрузилось/.test(f1.txt) && f1.sel === 'm2026-8', f1); t('после «Повторить» открыт тот же месяц с полными данными', f1.after && f1.per === 'm2026-8' && f1.ready, f1);
+  const f2 = await z.evaluate(() => { cynSetPer('m2026-11'); CYN.F.people.find(x => x.id === 'u2').off = true; CYN.c = null; cynPick('p', 'u2'); const C = cynC(); return { q: cynQs(C).map(x => x.a), ins: document.getElementById('cyn-ins').innerText }; });
+  t('ушедшему из команды разговор не назначаем', f2.q[2] !== 'Нур-Ислам' && /Больше не в команде/.test(f2.ins) && !/Раздать|Назначить|Примерить/.test(f2.ins), f2);
+  const f3 = await z.evaluate(() => { CYN.F.people.find(x => x.id === 'u2').off = false; PROJECTS.find(x => x.id === __P[1]).mrr = 0; CYN.c = null; const C = cynC(); return [C.ret(__P[0]), cynCV(C, __P[0]), cynCV(C, __P[1]), C.hsh(__P[1])]; });
+  t('доход указан у одного клиента — сравнивать не с кем, вывод «ровно»', f3[0] === 1 && f3[1] === 'even' && f3[2] === 'nom' && f3[3] === null, f3);
+  const f4 = await z.evaluate(() => { cynTry('u1'); const C = cynC(), r = document.querySelector('.cyn-sl input'); return { max: +r.max, top: C.R.tr.filter(x => x[2] === 'u1' && x[1] === __ty[0]).reduce((s, x) => s + x[3], 0) / 3600, to: CYN.x.to, mv: CYN.x.mv }; });
+  t('передать можно не больше, чем есть такой работы', f4.max <= f4.top && f4.mv <= f4.max, f4);
   t('ошибок нет', !er.length, er); await b.close(); console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('CRASH', e); process.exit(1); });

@@ -40,7 +40,7 @@ select t_or('журнал пути: состояния, кто, секунды, 
 select t_or('журнал работы: люди, время, подтверждён ли', (select jsonb_agg(w - 0) from jsonb_array_elements(j->'tasks') x, jsonb_array_elements(x->'w') w where x->>'id' like '%1') = '[["00000000-0000-0000-0000-0000000e5402",1796360400,3600,false],["00000000-0000-0000-0000-0000000e5403",1796446800,3600,true]]'::jsonb, (select jsonb_agg(w - 0)::text from jsonb_array_elements(j->'tasks') x, jsonb_array_elements(x->'w') w where x->>'id' like '%1')) from f;
 select t_or('количество, проекты и нормы на месте', (select (x->>'q')::int = 3 from jsonb_array_elements(j->'tasks') x where x->>'id' like '%1') and jsonb_array_length(j->'projects') = 2 and j->'norms' = '{"00000000-0000-0000-0000-0000000e5402":100}'::jsonb and (j->>'mgr')::boolean) from f;
 select t_or('имена — все сотрудники с пометкой об уволенном, клиентов нет', (select string_agg(right(p->>'id', 1) || case when (p->>'off')::boolean then '-' else '' end, '' order by p->>'id') from jsonb_array_elements(j->'people') p) = '1236-') from f;
-select t_or('начало замеров — первый полный журнал', (j->>'since')::bigint = 1796256000) from f;
+select t_or('начало замеров — самая ранняя запись журнала', (j->>'since')::bigint = extract(epoch from timestamptz '2026-08-04 05:00+00')::bigint, j->>'since') from f;
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5402');
 create temp table g as select public.cycles_facts('2026-11-01 00:00+05') j;
 select t_or('сотрудник с правом: свой проект и своё дело, чужих проектов и дел нет', pg_temp.ids(j) = '15', pg_temp.ids(j)) from g;
@@ -52,6 +52,10 @@ select pg_temp.as_('00000000-0000-0000-0000-0000000e5403'); select t_or('без 
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5405'); select t_or('клиенту — отказ, даже с правом в настройках', pg_temp.er($q$select public.cycles_facts(now())$q$) = 'cycles_denied');
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5406'); select t_or('уволенному — отказ', pg_temp.er($q$select public.cycles_facts(now())$q$) = 'cycles_denied');
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5404'); select t_or('другое агентство видит только своё', pg_temp.ids(public.cycles_facts('2026-11-01 00:00+05')) = '6');
+select t_or('записей ещё нет — со дня включения журнала или открытия агентства', (public.cycles_facts('2026-11-01 00:00+05')->>'since')::bigint = (select extract(epoch from greatest(created_at, timestamptz '2027-01-02 13:10+05'))::bigint from agencies where id = '0e540000-0000-0000-0000-000000000002'));
+reset role; select set_config('session_replication_role', 'replica', false);
+update profiles set permissions = '{"cycles":{"view":true}}' where id = '00000000-0000-0000-0000-0000000e5403'; select set_config('session_replication_role', 'origin', false); set role authenticated;
+select pg_temp.as_('00000000-0000-0000-0000-0000000e5403'); select t_or('разделы проектов закрыты — только свои задачи', pg_temp.ids(public.cycles_facts('2026-11-01 00:00+05')) = '2', pg_temp.ids(public.cycles_facts('2026-11-01 00:00+05')));
 reset role;
 select t_or('функция закрыта для входа без имени', not has_function_privilege('anon', 'public.cycles_facts(timestamptz)', 'execute'));
 
