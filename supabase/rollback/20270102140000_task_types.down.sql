@@ -4,6 +4,7 @@ begin;
 drop trigger if exists project_tasks_zlog on public.project_tasks;
 drop trigger if exists project_tasks_type on public.project_tasks;
 drop trigger if exists agencies_task_types on public.agencies;
+drop trigger if exists time_logs_fixed on public.time_logs;
 create or replace function public.create_project_task(payload jsonb)
  returns setof project_tasks
  language plpgsql
@@ -401,7 +402,7 @@ begin
 end $$;
 
 drop function if exists public.project_tasks_zlog(), public.project_tasks_type(), public.agencies_task_types(), public._task_types_seed(uuid), public.task_type_add(text, text, text, text), public.task_type_save(uuid, jsonb),
-  public.task_type_merge(uuid, uuid), public.task_type_stats(), public.task_time_fix(uuid, integer), public.work_norm_set(uuid, integer), public.task_type_guess(uuid, text), public._tt_norm(text), public._task_state(text, text), public._task_who(uuid);
+  public.task_type_merge(uuid, uuid), public.task_type_stats(), public.task_time_fix(bigint[], integer), public.work_norm_set(uuid, integer), public.task_type_guess(uuid, text), public._tt_norm(text), public._task_state(text, text), public._task_who(uuid), public._tt_count(text, text), public.time_logs_fixed();
 alter table public.project_tasks drop constraint if exists project_tasks_qty_ok, drop column if exists type_id, drop column if exists qty, drop column if exists type_auto;
 drop table if exists public.task_spans, public.task_runs, public.work_norms, public.task_types;
 commit;
