@@ -1,4 +1,4 @@
-/* probe_miniusd — мини-приложение Telegram: срок (месяц/квартал), выбор страны и цены в долларах (supabase/functions/mini/mini-pay.mjs).
+/* probe_miniusd — мини-приложение Telegram: срок — месяц, выбор страны и цены в долларах (supabase/functions/mini/mini-pay.mjs).
 
    Страница мини-приложения живёт в хранилище; ниже — её кусок, переписанный с боевой страницы
    слово в слово (тарифы, форма, экран оплаты, call, история платежей в renderAgency); у renewFor и renderAgency
@@ -99,36 +99,23 @@ const TARIFFS = [{ key: 'dtr_core', name: 'DTR CORE', price: 249000, quarterly_p
     ok('страница без ошибок', !plain.errs.length && !off.errs.length && !on.errs.length, [plain.errs, off.errs, on.errs]);
   }
 
-  console.log('\n[К] квартал (плати за 2 — получи 3 месяца)');
+  console.log('\n[К] срок — только месяц, сумма ровная (владелец, 02.01.2027: одна цена, квартала и хвостов нет)');
   {
     const { p, errs } = await open(true, OFF);
-    ok('над тарифами — «1 месяц» и «3 месяца · +1 мес в подарок», выбран месяц',
-      (await p.$$eval('#payPeriod button', xs => xs.map(x => x.textContent))).join('|') === '1 месяц|3 месяца +1 мес в подарок'
-        && (await p.$eval('#payPeriod button[data-m="1"]', b => b.style.borderColor)) === 'currentcolor');
-    await p.click('#payPeriod button[data-m="3"]');
-    const q = await p.$$eval('#tariffList .pr', xs => xs.map(x => x.textContent));
-    ok('квартал в сумах: CORE — «498 000 сум / 3 мес» (квартальная цена), PRO без квартальной — 2 месяца: 299 000 × 2 = «598 000 сум / 3 мес»',
-      sp(q[0]) === '498 000сум / 3 мес' && sp(q[1]) === '598 000сум / 3 мес', q);
-    await p.evaluate(() => { call('changePlan', { agency_id: 'a-1', tariff_key: 'dtr_pro' }); call('order', { tariff_key: 'dtr_core', months: 1 }); });
-    ok('смена тарифа тоже уходит с выбранным сроком (3); срок, переданный самой страницей (1), не перезаписан',
-      (await p.evaluate(() => SENT.slice(-2).map(x => x.months).join(','))) === '3,1', await p.evaluate(() => SENT.slice(-2)));
-    await p.evaluate(() => { ST.sel = ST.tariffs[0]; afterFormShow(); call('order', { tariff_key: 'dtr_core' }); call('renew', { agency_id: 'a-1', tariff_key: 'dtr_core' }); });
-    ok('форма: «Тариф «DTR CORE» · 498 000 сум за 3 месяца»; в заказ и продление уходит срок 3',
-      sp(await p.$eval('#formSub', e => e.textContent)) === 'Тариф «DTR CORE» · 498 000 сум за 3 месяца'
-        && (await p.evaluate(() => SENT.slice(-2).map(x => x.months).join(','))) === '3,3', await p.evaluate(() => SENT.slice(-2)));
-    await p.evaluate(() => { ST.sel = ST.tariffs[0]; renderPay({ amount: 498437, tail: 437, card: '8600', currency: 'UZS', months: 3, tariff_name: 'DTR CORE' }); });
-    ok('счёт за квартал подписан «DTR CORE · 3 месяца»', (await p.$eval('#tariffLbl', e => e.textContent)) === 'DTR CORE · 3 месяца');
-    await p.click('#payPeriod button[data-m="1"]');
-    await p.evaluate(() => call('order', { tariff_key: 'dtr_core' }));
-    ok('вернули месяц — цены страницы, в заказ уходит срок 1',
-      sp(await p.$eval('#tariffList .pr', e => e.textContent)) === '249 000сум / мес' && (await p.evaluate(() => SENT[SENT.length - 1].months)) === 1);
-    const d = await open(true, ON);
-    await d.p.click('#usdCountry button[data-cc="KZ"]');
-    await d.p.click('#payPeriod button[data-m="3"]');
-    await d.p.evaluate(() => { ST.sel = ST.tariffs[0]; afterFormShow(); });
-    ok('квартал в долларах, Казахстан: «$40 / 3 мес · ≈ 20 000 ₸», форма «$40 за 3 месяца ≈ 20 000 ₸»',
-      sp(await d.p.$eval('#tariffList .pr', e => e.textContent)) === '$40/ 3 мес · ≈ 20 000 ₸'
-        && (await d.p.$eval('#formSub', e => e.textContent)) === 'Тариф «DTR CORE» · $40 за 3 месяца ≈ 20 000 ₸', await d.p.$eval('#formSub', e => e.textContent));
+    ok('выбора срока над тарифами нет', (await p.$$('#payPeriod, [data-m="3"]')).length === 0);
+    ok('цена CORE — «249 000 сум / мес», про квартал ни слова', sp(await p.$eval('#tariffList .pr', e => e.textContent)) === '249 000сум / мес' && !/квартал|3 мес|подарок/i.test(await p.$eval('#tariffList', e => e.textContent)));
+    await p.evaluate(() => { ST.sel = ST.tariffs[0]; afterFormShow(); call('order', { tariff_key: 'dtr_core' }); call('renew', { agency_id: 'a-1', tariff_key: 'dtr_core' }); call('changePlan', { agency_id: 'a-1', tariff_key: 'dtr_pro' }); });
+    ok('заказ, продление и смена тарифа уходят на один месяц', (await p.evaluate(() => SENT.slice(-3).every(x => (x.months || 1) === 1))), await p.evaluate(() => SENT.slice(-3)));
+    await p.evaluate(() => renderPay({ amount: 249000, tail: '', card: '8600 1234 5678 9012', holder: 'MIRANSHAH', slug: 'detroyd', currency: 'UZS' }));
+    const pay = await p.evaluate(() => ({ big: $('#amtBig').innerHTML, copy: $('#copyAmt').dataset.copy, mini: $('#s-pay .mini').textContent }));
+    ok('ровный счёт: «249 000» без выделенных цифр, копируется 249000', sp(pay.big) === '249 000' && pay.copy === '249000' && !/последни/i.test(pay.mini), pay);
+    const d = await open(true, ON); await d.p.click('#usdCountry button[data-cc="KZ"]');
+    await d.p.evaluate(() => renderPay({ amount: 20, tail: '', card: '4169 5858 0000 7777', holder: 'NUR-ISLAM', slug: 'detroyd', currency: 'USD', country: 'KZ', approx: '≈ 10 000 ₸', how: 'Kaspi: Переводы.' }));
+    const us = await d.p.evaluate(() => ({ big: $('#amtBig').innerHTML, copy: $('#copyAmt').dataset.copy, mini: $('#s-pay .mini').textContent }));
+    ok('и в долларах: «$20», копируется 20', us.big === '$20' && us.copy === '20' && !/последни|¢/i.test(us.mini), us);
+    await p.evaluate(() => { ST.sel = null; ST.tariffs = [{ key: 'smart', name: 'DETROYD SMART', price: 369000, price_usd: 30, per: 'мес' }]; renderTariffs(); });
+    const one = await p.evaluate(() => { const r = [ST.sel && ST.sel.key, document.querySelector('#tariffList > div').classList.contains('sel')]; afterFormShow(); return [...r, document.getElementById('formSub').textContent]; });
+    ok('подписка одна — выбрана сразу, на форме «Подписка · 369 000 сум в месяц»', one[0] === 'smart' && one[1] && sp(one[2]) === 'Подписка · 369 000 сум в месяц', one);
     ok('страница без ошибок', !errs.length && !d.errs.length, [errs, d.errs]);
   }
 

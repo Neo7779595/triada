@@ -172,7 +172,7 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 
 const TG = `https://api.telegram.org/bot${BOT}`;
 const SUB_DAYS = 30;
-const ORDER_TTL = 60;
+const ORDER_TTL = 3 * 24 * 60;      // счёт действует три дня, как в боте
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const FUNCTION_URL = `${SB_URL}/functions/v1/mini`;
@@ -442,7 +442,7 @@ async function actInit(u: TgUser) {
   const { data: last } = await db.from("orders").select("*").eq("tg_chat_id", u.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
   let resume: Record<string, unknown> | null = null;
   if (last && (last.status === "pending" || last.status === "receipt") && new Date(last.expires_at) > new Date()) {
-    resume = { order_id: last.id, amount: last.amount, tail: last.tail, months: monthsOf(last.months), slug: last.ag_slug, tariff_name: last.tariff_name, tariff_key: last.tariff_key, base_amount: last.base_amount, status: last.status,
+    resume = { order_id: last.id, amount: last.amount, tail: last.tail || "", months: monthsOf(last.months), slug: last.ag_slug, tariff_name: last.tariff_name, tariff_key: last.tariff_key, base_amount: last.base_amount, status: last.status,
       ...payInfo(last, S, last.currency === "USD" ? await getFx() : {}) };
   }
   const { data: ags } = await db.from("agencies").select("id,name,slug,status,plan,paid_until,mrr,logo_url,created_at,access_login,access_pass,billing_country").eq("tg_owner_chat", u.id).order("created_at", { ascending: false });
@@ -522,11 +522,6 @@ async function actProject(u: TgUser, body: Record<string, any>) {
   return json({ project: { id: p.id, name: p.name, category: p.category, service: p.service, health: p.health, pct: p.pct, status: p.status, mrr: p.mrr || 0, cost: p.cost || 0, stages_done: p.stages_done, stages_total: p.stages_total, tariff: p.tariff, note: p.note, contacts: p.contacts || {}, logo_url: p.logo_url || "", tg_chat_id: p.tg_chat_id, contract: contract || null }, brief: briefArr, reports: reports ?? [], content_plan_count: cpCount, content_plan_updated: (cp as any)?.updated_at || null });
 }
 
-/* Все суммы этой цены ждут оплаты: человеку — честно, администратору — кто это был. */
-async function noAmounts(u: TgUser, who: unknown[], tariff: unknown) {
-  await toAdmin(`full:${u.id}:${new Date().toISOString().slice(0, 13)}`, `<b>Не хватило суммы для счёта</b>\n${escT(who.filter(Boolean).join(", "))}\nТариф: ${escT(tariff)}\n\nВсе суммы этой цены ждут оплаты. Разберите заказы на проверке или напишите клиенту сами.`);
-  return json({ error: "Сейчас слишком много заказов. Свободный счёт появится в течение часа, повторите чуть позже." }, 503);
-}
 async function actOrder(u: TgUser, body: Record<string, any>) {
   // продаются только видимые тарифы (sort < 99) и не пробные — как в кабинете
   const { data: t } = await db.from("tariffs").select("*").eq("key", body.tariff_key).lt("sort", 99).maybeSingle();
@@ -544,13 +539,13 @@ async function actOrder(u: TgUser, body: Record<string, any>) {
   const usd = await usdOn(S0);
   const country = usd ? countryOf(body.country) : "UZ";
   const ccy = currencyOf(country);
-  const months = monthsOf(body.months);          // месяц или квартал (плати за 2 — получи 3 месяца)
+  const months = 1;                               // одна подписка, одна цена за месяц
   const basePrice = tariffPrice(t, ccy, months);
   if (basePrice == null) return json({ error: "Этот тариф пока не продаётся в долларах. Выберите другой." }, 400);
   const ins = await insertOrderUnique({ tg_chat_id: u.id, tg_user_id: u.id, tg_username: u.username ?? null, tariff_key: t.key, tariff_name: t.name, country, months,
     ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone, status: "pending", expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString() }, basePrice, ccy);
-  if (!ins.order) { if (ins.full) return await noAmounts(u, [name, oname, ophone], t.name); return json({ error: ins.noAmount ? "Не удалось сформировать счёт. Попробуйте через минуту." : "Не удалось создать заказ" }, 500); }
-  const order = ins.order, amount = order.amount, tail = order.tail;
+  if (!ins.order) { return json({ error: ins.noAmount ? "Не удалось сформировать счёт. Попробуйте через минуту." : "Не удалось создать заказ" }, 500); }
+  const order = ins.order, amount = order.amount, tail = order.tail || "";
   await db.from("tg_sessions").upsert({ chat_id: u.id, step: "wait_pay", order_id: order.id, updated_at: new Date().toISOString(), data: { tariff_key: t.key, tariff_name: t.name, base_amount: basePrice, months, ag_name: name, ag_slug: slug, owner_name: oname, owner_phone: ophone } });
   return json({ order_id: order.id, amount, tail, slug, tariff_name: t.name, months, ...payInfo(order, S0, ccy === "USD" ? await getFx() : {}) });
 }
@@ -614,8 +609,7 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
   // basePrice = quarterly_price (обычно = price × 2). paid_until на сервере = months*30 = 90 дней.
   // Если у тарифа нет quarterly_price — фолбэк на price*months (без бонуса).
   // Разрешаем месяц (1) или квартал (3). Другие значения приводим к 1.
-  const rawMonths = Number(body.months) || 1;
-  const months = (rawMonths === 3) ? 3 : 1;
+  const months = 1;      // одна подписка, одна цена за месяц: прежней скидки за квартал нет
   const basePrice = tariffPrice(t, ccy, months);
   if (basePrice == null) return json({ error: "Этот тариф пока не продаётся в долларах. Выберите другой или напишите в DETROYD." }, 400);
 
@@ -642,8 +636,8 @@ async function actRenew(u: TgUser, body: Record<string, any>) {
     country: payCc,
     expires_at: new Date(Date.now() + ORDER_TTL * 60000).toISOString(),
   }, basePrice, ccy);
-  if (!ins.order) { if (ins.full) return await noAmounts(u, [a.name, a.owner_name], t.name); return json({ error: ins.noAmount ? "Не удалось сформировать счёт. Попробуйте через минуту." : "Не удалось создать заказ" }, 500); }
-  const order = ins.order, amount = order.amount, tail = order.tail;
+  if (!ins.order) { return json({ error: ins.noAmount ? "Не удалось сформировать счёт. Попробуйте через минуту." : "Не удалось создать заказ" }, 500); }
+  const order = ins.order, amount = order.amount, tail = order.tail || "";
   if (payCc !== countryOf(a.billing_country || "UZ")) {
     await db.from("agencies").update({ billing_country: payCc, billing_currency: currencyOf(payCc) }).eq("id", a.id);
   }

@@ -111,7 +111,7 @@ async function makeWorld() {
     create schema if not exists net; create table if not exists net._q (id bigint generated always as identity, url text, headers jsonb, body jsonb);
     create or replace function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000) returns bigint language sql as 'insert into net._q (url, headers, body) values ($1, $4, $2) returning id';
     grant all on public.orders, public.agencies, public.profiles, public.tariffs, public.platform_settings, public.tg_sessions, public.payment_receipts, public.pay_intents, public.bank_events to service_role; grant usage on schema net to service_role; grant all on net._q to service_role;
-    insert into public.tariffs (key, name, price, price_usd, quarterly_price_usd, sort) values ('pay_core', 'DTR CORE', 249000, 20, 40, 1) on conflict (key) do update set price = 249000, price_usd = 20, quarterly_price_usd = 40, sort = 1`, true);
+    insert into public.tariffs (key, name, price, price_usd, quarterly_price_usd, sort) values ('pay_core', 'DTR CORE', 249000, 20, null, 0) on conflict (key) do update set price = 249000, price_usd = 20, quarterly_price_usd = null, sort = 0`, true);
   if (r.error) throw new Error('мир не собрался: ' + r.error.message);
   const ENV = { TELEGRAM_BOT_TOKEN: 'bot', TG_BOT_TOKEN: 'bot', ANTHROPIC_API_KEY: 'ai', TG_WEBHOOK_SECRET: 'hook', SUPABASE_URL: 'https://sb', SUPABASE_SERVICE_ROLE_KEY: 'srk', BANK_HOOK_SECRET: 'proba-proba-proba-proba' };
   globalThis.__db = client(W); const tg = telegram(W);

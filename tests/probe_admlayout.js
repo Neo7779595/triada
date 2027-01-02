@@ -3,10 +3,10 @@
    Подменяется только дверь наружу: клиент Supabase (window.SB).
 
    На бумаге.
-   На 390 px ни один из пяти разделов (Обзор, Агентства, Платежи, Тарифы, Настройки) не шире экрана:
+   На 390 px ни один из пяти разделов (Обзор, Агентства, Платежи, Подписки, Настройки) не шире экрана:
    ширина документа ≤ 390 px (широкие таблицы прокручиваются в своей рамке).
    Меню: внизу экрана панель из пяти кнопок — Рост, Клиенты, Агентства, Платежи, Ещё; боковой панели на телефоне нет.
-   «Ещё» открывает все семь разделов плитками; касание плитки «Тарифы» открывает «Тарифы» и закрывает «Ещё».
+   «Ещё» открывает все семь разделов плитками; касание плитки «Подписки» открывает «Подписки» и закрывает «Ещё».
    Содержимое раздела начинается сверху экрана (не ниже 200 px).
    Ctrl+K в генеральном кабинете: есть агентство «DTR SYSTEM», разделы «Обзор» и «Платежи», действие «Новое агентство». */
 const { chromium } = require('playwright');
@@ -63,7 +63,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const M = { ...M0, tapErr, n: pt.n, onItem: pt.onItem, ...M1 };
   ok('внизу панель: Рост, Клиенты, Агентства, Платежи, Ещё — на экране целиком, боковой панели нет', JSON.stringify(M.tabs) === JSON.stringify(['Рост', 'Клиенты', 'Агентства', 'Платежи', 'Ещё']) && M.inView && M.side === 'none', M);
   ok('содержимое начинается сверху (не ниже 200 px)', M.contentTop < 200, M);
-  ok('«Ещё» — 7 разделов; касание «Тарифы» попадает в плитку, открывает «Тарифы» и закрывает «Ещё»', !M.tapErr && M.n === 7 && M.onItem && M.closed && M.title === 'Тарифы', M);
+  ok('«Ещё» — 7 разделов; касание «Подписки» попадает в плитку, открывает «Подписки» и закрывает «Ещё»', !M.tapErr && M.n === 7 && M.onItem && M.closed && M.title === 'Подписки', M);
 
   console.log('\n[K] Ctrl+K');
   const K = await page.evaluate(async () => {
@@ -73,13 +73,13 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     run('Новое агентство'); await new Promise(r => setTimeout(r, 300));
     const agOv = document.getElementById('ov-agency'), agOpen = !!agOv && agOv.classList.contains('on') && /Новое агентство/.test(agOv.textContent);
     if (typeof closeAgency === 'function') closeAgency(); else if (agOv) agOv.classList.remove('on');
-    run('Новый тариф'); await new Promise(r => setTimeout(r, 300));
-    const tfOpen = document.getElementById('ov-pd2').classList.contains('on') && !!document.getElementById('tf-name') && document.getElementById('tb-title').textContent === 'Тарифы';
+    run('Цена подписки'); await new Promise(r => setTimeout(r, 300));
+    const tfOpen = document.getElementById('ov-pd2').classList.contains('on') && !!document.getElementById('sp-usd') && document.getElementById('tb-title').textContent === 'Подписки';
     pd2Close();
     return { agency: /DTR SYSTEM/.test(txt), over: /Обзор/.test(txt), pay: /Платежи/.test(txt), add: /Новое агентство/.test(txt), agOpen, tfOpen };
   });
   ok('в поиске: агентство DTR SYSTEM, разделы «Обзор» и «Платежи», действие «Новое агентство»', K.agency && K.over && K.pay && K.add, K);
-  ok('«Новое агентство» открывает окно создания, «Новый тариф» — редактор на странице «Тарифы»', K.agOpen && K.tfOpen, K);
+  ok('«Новое агентство» открывает окно создания, «Цена подписки» — поле с ценой на странице «Подписки»', K.agOpen && K.tfOpen, K);
   ok('страница без ошибок', !errs.length, errs);
   await b.close();
   console.log(`\n${pass} ok · ${fail} fail`);

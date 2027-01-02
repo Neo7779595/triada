@@ -13,7 +13,7 @@ truncate public._results;
 update agencies set paid_until = null;
 insert into agencies (id, name, status, paid_until, tg_owner_chat) values
   ('a1000000-0000-0000-0000-0000000005f1', 'DeTroyd Smart', 'active', current_date + 30, 501),
-  ('a1000000-0000-0000-0000-0000000005f2', 'DeTroyd System', 'active', current_date - 2, 502),
+  ('a1000000-0000-0000-0000-0000000005f2', 'DeTroyd System', 'active', (now() at time zone 'Asia/Tashkent')::date - 1, 502),
   ('a1000000-0000-0000-0000-0000000005f3', 'DTR SYSTEM', 'active', current_date - 10, 503);
 insert into profiles (id, agency_id, role, permissions, full_name) values
   ('00000000-0000-0000-0000-0000000005f1', 'a1000000-0000-0000-0000-0000000005f1', 'agency_owner', '{}', 'Мираншах');
@@ -47,11 +47,11 @@ select svf('и гайдов в чужом агентстве нет', pg_temp.gu
 
 -- служба: ежедневная проверка подписок
 set role service_role;
-select svf('служба получает одну строку для напоминания: просрочка 2 дня',
-  (select count(*) = 1 and min(chat_id) = 502 and min(threshold) = 'G2' from public.subscription_sweep(3)));
+select svf('служба получает одну строку для напоминания: вчера закончилась',
+  (select count(*) = 1 and min(chat_id) = 502 and min(threshold) = 'G1' from public.subscription_sweep(3)));
 reset role;
-select svf('служба заморозила ровно одно агентство: просрочка 10 дней',
-  pg_temp.frozen() = 1 and (select status from agencies where id = 'a1000000-0000-0000-0000-0000000005f3') = 'suspended', pg_temp.frozen()::text);
+-- владелец, 02.01.2027: после конца срока — только просмотр; замораживает лишь администратор
+select svf('просрочка 10 дней никого не замораживает', pg_temp.frozen() = 0, pg_temp.frozen()::text);
 
 -- новое агентство заводит служба (provision-agency), гайды ставит триггер (как в боевой базе: SECURITY DEFINER)
 create function public.svf_seed() returns trigger language plpgsql security definer set search_path to 'public' as $$

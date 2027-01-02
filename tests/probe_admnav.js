@@ -4,7 +4,7 @@
    её POST в /rest/v1/platform_settings перехватывается и отвечает «201».
 
    На бумаге.
-   Меню: Обзор, Рост, Клиенты, Агентства, Платежи, Тарифы, Настройки — 7 пунктов, «Аналитики» нет («Рост агентств» — по просьбе владельца).
+   Меню: Обзор, Рост, Клиенты, Агентства, Платежи, Подписки, Настройки — 7 пунктов, «Аналитики» нет («Рост агентств» — по просьбе владельца).
    Настройки: нет 2FA, тайм-аута, API-ключей, «RLS», лимита агентств, Powered by, часового пояса, алертов;
    есть «Страница входа», «Оплата», «Обучение», «Данные». Сохранение пишет ссылку «О нас» и не стирает реквизиты
    pay_card, которых на этой странице нет.
@@ -64,7 +64,7 @@ async function boot(page, T, AG) {
   console.log('[М] меню');
   const nav = await page.evaluate(async () => { await window.genNav('pulse'); await new Promise(r => setTimeout(r, 300));
     return Array.from(document.querySelectorAll('#nav-general .nav-i')).map(n => (n.querySelector('.lbl') || n).textContent.trim()); });
-  ok('в меню 7 разделов: Обзор, Рост, Клиенты, Агентства, Платежи, Тарифы, Настройки', JSON.stringify(nav) === JSON.stringify(['Обзор', 'Рост', 'Клиенты', 'Агентства', 'Платежи', 'Тарифы', 'Настройки']), nav);
+  ok('в меню 7 разделов: Обзор, Рост, Клиенты, Агентства, Платежи, Подписки, Настройки', JSON.stringify(nav) === JSON.stringify(['Обзор', 'Рост', 'Клиенты', 'Агентства', 'Платежи', 'Подписки', 'Настройки']), nav);
 
   console.log('\n[Н] настройки');
   const st = await page.evaluate(async () => { await window.genNav('settings'); await new Promise(r => setTimeout(r, 200));
@@ -87,8 +87,8 @@ async function boot(page, T, AG) {
   const c1 = await page.evaluate(async () => { document.getElementById('gx-side-btn').click(); await new Promise(r => setTimeout(r, 450));
     const side = document.querySelector('#app .side'), lbl = side.querySelector('.nav-i .lbl');
     return { w: Math.round(side.getBoundingClientRect().width), lbl: lbl ? getComputedStyle(lbl).display : '?', ls: localStorage.getItem('genSideCompact'), title: side.querySelector('.nav-i[data-gm="tariffs"]').title }; });
-  ok('панель 248 px; «Свернуть панель» → 68 px, подписи скрыты, у пункта подсказка «Тарифы», запомнено «1»',
-    w0 === 248 && c1.w === 68 && c1.lbl === 'none' && c1.title === 'Тарифы' && c1.ls === '1', { w0, ...c1 });
+  ok('панель 248 px; «Свернуть панель» → 68 px, подписи скрыты, у пункта подсказка «Подписки», запомнено «1»',
+    w0 === 248 && c1.w === 68 && c1.lbl === 'none' && c1.title === 'Подписки' && c1.ls === '1', { w0, ...c1 });
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(1200);
   await boot(page, T, AG);
   const w2 = await page.evaluate(async () => { await window.genNav('agencies'); await new Promise(r => setTimeout(r, 450)); return Math.round(document.querySelector('#app .side').getBoundingClientRect().width); });

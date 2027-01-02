@@ -1,8 +1,8 @@
 // tg-pay/money.mjs · деньги оплаты подписки: сумы для Узбекистана, доллары для остальных стран.
 //
-// Узбекистан платит как раньше — сумы на карту Humo/Uzcard (настройки pay_card / pay_holder),
-// уникальный «хвост» 1–999 сум. Казахстан, Кыргызстан, Таджикистан и другие страны — доллары на Visa
-// (pay_card_usd / pay_holder_usd, имя латиницей — так требует, например, Kaspi), «хвост» 1–99 центов.
+// Узбекистан платит сумами на карту Humo/Uzcard (настройки pay_card / pay_holder), Казахстан, Кыргызстан,
+// Таджикистан и другие страны — долларами на Visa (pay_card_usd / pay_holder_usd, имя латиницей — так требует,
+// например, Kaspi). Счёт ровный, без «хвостов»; его текст — в words.mjs.
 // Рядом с долларами — «≈ в вашей валюте» по курсу ЦБ Узбекистана (billing_fx() в базе).
 //
 // Модуль чистый: ни базы, ни Telegram — их передают снаружи. Им пользуются бот (tg-pay),
@@ -12,7 +12,7 @@
 export const COUNTRIES = {
   UZ: { name: "Узбекистан", flag: "🇺🇿", ccy: "UZS", local: null },
   KZ: { name: "Казахстан", flag: "🇰🇿", ccy: "USD", local: "KZT",
-        how: "Kaspi: Переводы → Международные переводы → на карту Visa. Имя получателя — латиницей, как ниже." },
+        how: "Kaspi: Переводы → Международные переводы → на карту Visa. Имя получателя — латиницей, как в счёте." },
   KG: { name: "Кыргызстан", flag: "🇰🇬", ccy: "USD", local: "KGS",
         how: "Приложение банка (MBANK, Банк Азии, DemirBank и др.): перевод за рубеж на карту Visa." },
   TJ: { name: "Таджикистан", flag: "🇹🇯", ccy: "USD", local: "TJS",
@@ -57,14 +57,14 @@ export function approxLocal(usd, country, fx) {
 export function tariffPrice(t, ccy, months = 1) {
   if (!t) return null;
   const m = Math.max(1, Math.min(12, Number(months) || 1));
-  // квартал: квартальная цена, а если её нет — 2 месяца (плати за 2 — получи 3), как на сайте и в базе
+  // квартальная цена осталась только у скрытых тарифов; у единственной подписки месяцы просто складываются
   if (ccy === "USD") {
     if (t.price_usd == null || !(Number(t.price_usd) > 0)) return null;
-    if (m === 3) return Number(t.quarterly_price_usd) > 0 ? Number(t.quarterly_price_usd) : Math.round(Number(t.price_usd) * 200) / 100;
+    if (m === 3 && Number(t.quarterly_price_usd) > 0) return Number(t.quarterly_price_usd);
     return Math.round(Number(t.price_usd) * m * 100) / 100;
   }
   if (typeof t.price !== "number" || t.price <= 0) return null;
-  if (m === 3) return Number(t.quarterly_price) > 0 ? Number(t.quarterly_price) : t.price * 2;
+  if (m === 3 && Number(t.quarterly_price) > 0) return Number(t.quarterly_price);
   return t.price * m;
 }
 
@@ -81,28 +81,6 @@ export function payCard(S, ccy) {
    то же правило, что billing_usd_on() в базе. */
 export function usdEnabled(S, tariffs) {
   return !!payCard(S, "USD") && (tariffs || []).some((t) => (t.sort == null || Number(t.sort) < 99) && tariffPrice(t, "USD") != null);
-}
-
-/* Строки «Сумма / Карта / Получатель / как перевести» для счёта в боте (HTML Telegram). */
-export function payLines(order, S, fx, esc) {
-  const e = esc || ((x) => String(x));
-  const ccy = order.currency === "USD" ? "USD" : "UZS";
-  const pc = payCard(S, ccy) || { card: "карта не настроена", holder: "" };
-  const country = countryOf(order.country || (ccy === "USD" ? "XX" : "UZ"));
-  const approx = ccy === "USD" ? approxLocal(order.amount, country, fx) : "";
-  if (ccy !== "USD") {   // сумы — слово в слово как раньше
-    return `Сумма — <code>${groups(Math.round(Number(order.amount)))}</code> сум\n` +
-      `Карта — <code>${e(pc.card)}</code>\n` + (pc.holder ? `Получатель — ${e(pc.holder)}\n` : "") +
-      `Последние цифры — <b>${e(String(order.tail))}</b>, по ним платёж найдётся автоматически`;
-  }
-  let s = `Сумма — <code>${e(fmtMoney(order.amount, ccy))}</code>${approx ? " " + e(approx) : ""}\n` +
-          `Карта Visa — <code>${e(pc.card)}</code>\n` +
-          (pc.holder ? `Получатель — <code>${e(pc.holder)}</code>\n` : "");
-  {
-    s += `Последние цифры — <b>${e(String(order.tail).padStart(2, "0"))} ¢</b>, по ним платёж найдётся\n`;
-    s += `\n${e(COUNTRIES[country].how)}\nПереведите ровно ${e(fmtMoney(order.amount, ccy))}: банк сам пересчитает из вашей валюты.`;
-  }
-  return s;
 }
 
 /* Подсказка распознаванию чека: валюта и что искать. */

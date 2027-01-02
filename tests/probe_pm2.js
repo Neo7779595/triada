@@ -3,12 +3,12 @@
    Профиль был лентой карточек: чтобы посмотреть тариф или Telegram, надо
    было прокрутить и личные поля, и доступы — всё подряд, одинакового веса.
    Теперь слева рельс разделов, справа один раздел, а первым идёт «Обзор»:
-   состояние доступа и тарифа целиком, без единого клика.
+   состояние доступа и подписки целиком, без единого клика.
 
    Проверяем то, ради чего раскладку меняли:
 
    Первое — «Обзор» действительно показывает состояние сам, без нажатий:
-   тариф с полосой, Telegram, почта для доступов, вход. Если хоть одна
+   подписка со сроком, Telegram, почта для доступов, вход. Если хоть одна
    карточка уехала за клик, смысл раскладки потерян.
 
    Второе — переключение разделов ничего не отключает: поля остались с теми
@@ -27,7 +27,7 @@ const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
 
-const ME = {
+const ME = { agencyPaidUntil: new Date(Date.now() + 5 * 36e5 + 10 * 864e5).toISOString().slice(0, 10),
   id: 'u1', full_name: 'detroyd', role: 'agency_owner', agency_id: 'AG', dept: '',
   role_title: '', color: '#37E6C8', avatar_url: null, phone: '', tg_username: '',
   google_email: 'nurislam@gmail.com', birthday: '2024-09-01', tg_user_id: null,
@@ -53,6 +53,7 @@ const SETUP = (o) => {
   myProfileOpen();
 };
 
+const DAY = n => new Date(Date.now() + 5 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 const SNAP = () => {
   const m = document.querySelector('#ov-pd2 .modal.pm3-modal');
   if (!m) return { нет: true };
@@ -76,7 +77,7 @@ const SNAP = () => {
     ярлыки: cards.map(c => (c.querySelector('.k .lbl') || { textContent: '—' }).textContent),
     значения: cards.map(c => (c.querySelector('.v') || { textContent: '' }).textContent),
     действия: cards.map(c => (c.querySelector('.k .go') || { textContent: '' }).textContent),
-    полоса: [...m.querySelectorAll('.pm3-bar i')].map(i => i.getAttribute('data-w')),
+    текст: m.innerText.replace(/\s+/g, ' '),
     личность: (m.querySelector('.pm3-idt .rl') || { textContent: '' }).textContent,
     имяВРельсе: (m.querySelector('.pm3-me-nm') || {}).textContent,
     рольВРельсе: (m.querySelector('.pm3-me-rl') || {}).textContent,
@@ -98,7 +99,7 @@ const SNAP = () => {
       почта: (() => { const e = m.querySelector('.pm3-i[data-s="ac"] .n');
         return e ? { txt: e.textContent, vis: getComputedStyle(e).visibility } : null; })(),
       тариф: (() => { const e = m.querySelector('.pm3-i[data-s="pl"] .n'); return e ? e.textContent : null; })(),
-      полосаРельса: (() => { const e = m.querySelector('.pm3-i[data-s="pl"] .pm3-mini i'); return e ? e.style.width : null; })(),
+      цветРельса: (() => { const e = m.querySelector('.pm3-i[data-s="pl"] .n'); return e ? e.style.color : null; })(),
       телега: (() => { const e = m.querySelector('.pm3-i[data-s="tg"] .pm3-dot');
         return e ? e.classList.contains('on') : null; })(),
     },
@@ -107,7 +108,7 @@ const SNAP = () => {
       .map(id => { const e = document.getElementById(id); return e ? e.getAttribute('onblur') : null; }),
     сменаПароля: [...m.querySelectorAll('button')].some(b => /Сменить пароль/.test(b.textContent)),
     google: !!document.getElementById('pm2-gm-btn'),
-    тарифБлок: !!m.querySelector('.pm2-plan'),
+    тарифБлок: !!m.querySelector('.sb-m'),
     телегаБлок: !!m.querySelector('.pm2-tg'),
   };
 };
@@ -143,13 +144,12 @@ const SNAP = () => {
   ok('ничего не вылезает вбок', A.вбок <= 1, A.вбок);
 
   console.log('\n[B] «Обзор» показывает состояние без единого нажатия');
-  ok('карточки: кто я, тариф, Telegram, почта, вход', A.ярлыки.length === 5, A.ярлыки);
+  ok('карточки: кто я, подписка, Telegram, почта, вход', A.ярлыки.length === 5, A.ярлыки);
   ok('и каждая тема названа своим именем',
-    /Тариф/.test(A.ярлыки.join('|')) && /TELEGRAM|Telegram/i.test(A.ярлыки.join('|'))
+    /Подписка/.test(A.ярлыки.join('|')) && /TELEGRAM|Telegram/i.test(A.ярлыки.join('|'))
     && /Почта/i.test(A.ярлыки.join('|')) && /Вход/i.test(A.ярлыки.join('|')), A.ярлыки);
-  ok('тариф показан вместе с полосой заполнения',
-    A.значения.some(v => /DTR PRO/.test(v)) && A.полоса.length === 1 && A.полоса[0] === '13%',
-    { знач: A.значения, полоса: A.полоса });
+  /* тарифов с лимитом проектов больше нет (владелец, 02.01.2027): вместо дроби и полосы — срок */
+  ok('подписка показана со сроком: до какого числа и сколько осталось', A.значения.some(v => /^до \d+ [а-я]+ 20\d\d$/.test(v)) && /Осталось 10 дней · 30 \$ в месяц/.test(A.текст), { знач: A.значения, текст: A.текст });
   ok('почта для доступов показана целиком',
     A.значения.some(v => v === 'nurislam@gmail.com'), A.значения);
   ok('логин для входа показан', A.значения.some(v => v === 'detroyd'), A.значения);
@@ -182,7 +182,7 @@ const SNAP = () => {
   ok('обработчик почты жив', /pm2Save\('google_email'/.test(D.обработчики[3] || ''), D.обработчики);
   await go('pl');
   const P = await snap();
-  ok('тариф раскрывается в свою карточку', P.тарифБлок === true, P);
+  ok('подписка раскрывается в свою карточку', P.тарифБлок === true, P);
   await go('tg');
   const T = await snap();
   ok('Telegram — своим разделом', T.телегаБлок === true, T);
@@ -195,8 +195,9 @@ const SNAP = () => {
     [A, C, D, P, T].map(x => x.последнийПункт));
 
   console.log('\n[E] метки в рельсе говорят то же, что и карточки');
-  ok('дробь тарифа стоит рядом с разделом', A.метки.тариф === '2/15', A.метки);
-  ok('и полоса заполнена на ту же долю', A.метки.полосаРельса === '13%', A.метки);
+  ok('срок подписки стоит рядом с разделом', /^до \d+ [а-я]+/.test(A.метки.тариф || ''), A.метки);
+  await open({ me: Object.assign({}, ME, { agencyPaidUntil: DAY(2) }), owner: true, pay: true }); const W = await snap();
+  ok('за два дня до конца срок в меню жёлтый, а пока времени много — обычный', /warn/.test(W.метки.цветРельса) && !A.метки.цветРельса, [A.метки, W.метки]);
   ok('Telegram не подключён — точка погашена', A.метки.телега === false, A.метки);
   ok('почта указана — предупреждения нет', A.метки.почта && A.метки.почта.vis === 'hidden', A.метки);
   await open({ me: Object.assign({}, ME, { google_email: '', tg_user_id: '55' }), owner: true, pay: true });
@@ -236,9 +237,9 @@ const SNAP = () => {
   /* Рядовой сотрудник: тариф ему не показывают, пароль меняет руководитель. */
   await open({ me: Object.assign({}, ME, { role: 'member', is_director: false }), owner: false, pay: false });
   const S = await snap();
-  ok('сотруднику без доступа к оплате раздела «Тариф» нет',
+  ok('сотруднику без доступа к оплате раздела «Подписка» нет',
     S.разделы.indexOf('pl') < 0, S.разделы);
-  ok('и карточки тарифа в «Обзоре» тоже', !S.значения.some(v => /DTR PRO/.test(v)), S.значения);
+  ok('и карточки подписки в «Обзоре» тоже', !/Подписка/i.test(S.текст), S.значения);
   ok('свой пароль он не меняет', S.сменаПароля === false, S);
   ok('но личные данные и почту правит', S.разделы.indexOf('me') > 0 && S.разделы.indexOf('ac') > 0, S.разделы);
   /* Директор — те же права, что у владельца, кроме владения. */

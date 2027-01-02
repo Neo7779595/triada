@@ -1,5 +1,5 @@
 /* probe_expbar — полоса подписки и ровная карточка проекта.
-   Охраняет: полосу можно скрыть до завтра (и только для этого срока оплаты), завтра она вернётся, блокировка после льготных дней от этого не снимается,
+   Охраняет: полосу можно скрыть до завтра (и только для этого срока оплаты), завтра она вернётся, после льготных дней её не скрыть, а кабинет остаётся для просмотра,
    обычный сотрудник её не видит; у карточки проекта все три колонки кончаются на одной линии — с отчётом и без, со сроком контракта и без него. */
 const { chromium } = require('playwright'); const { setup } = require('./_fake_agency');
 let pass = 0, fail = 0;
@@ -9,18 +9,19 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   const open = async (w, phone) => { const p = await (await b.newContext({ viewport: { width: w, height: 900 }, timezoneId: 'Asia/Tashkent', reducedMotion: 'reduce' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); await p.clock.install({ time: new Date('2026-12-28T05:00:00Z') });
     await p.goto('http://127.0.0.1:8897/index.html', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(1000); await p.evaluate(setup, { projects: 0, tasks: 0, ops: 0 });
     await p.evaluate(ph => { document.getElementById('page-login').classList.add('hidden'); if (ph) document.body.classList.add('m-app'); window.me = { id: 'u1', full_name: 'Нур-Ислам', role: 'agency_owner', agency_id: 'AG' }; window.tMe = () => me; window.ME = me; window.LIVE = false; window.agIsPayViewer = () => true; window.agCanEditProject = () => true; window.__go = []; window.agRenewFlow = x => __go.push(x);
-      window.bar = d => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(12, 0, 0, 0); me.agencyPaidUntil = x.toISOString(); _agBannerRender(); const e = document.querySelector('.ag-expiry'); return e ? [e.querySelector('b').textContent, e.querySelector('small').textContent, e.querySelectorAll('.ag-expiry-w .on').length, document.body.classList.contains('has-ag-banner')] : [document.body.classList.contains('has-ag-banner')]; }; }, phone); return p; };
+      window.bar = d => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(12, 0, 0, 0); me.agencyPaidUntil = x.toISOString(); _agBannerRender(); const e = document.querySelector('.sb-strip'); return e ? [e.querySelector('span').textContent, (e.querySelector('.sb-b') || {}).textContent || '', !!e.querySelector('.sb-x')] : []; }; }, phone); return p; };
   console.log('[1] полоса');
-  let p = await open(1500); const A = await p.evaluate(() => [bar(8), bar(4), bar(0), bar(-2)]);
-  ok('за 8 дней молчит; за 4 — текст, дата оплаты и четыре деления; в последний день и после — тоже видна', A[0].join() === 'false' && A[1].join() === 'Подписка истекает через 4 дня,Оплачено до 1 янв 2027,4,true' && /сегодня/.test(A[2][0]) && /истекла 2 дня назад/.test(A[3][0]), A);
-  await p.evaluate(() => bar(4)); await p.click('.ag-expiry-cta'); await p.click('.ag-expiry-x');
-  const H = await p.evaluate(() => { const o = [__go.join(), !document.querySelector('.ag-expiry'), !document.body.classList.contains('has-ag-banner')]; _agBannerRender(); o.push(!document.querySelector('.ag-expiry')); return o; });
+  let p = await open(1500); const A = await p.evaluate(() => [bar(8), bar(4), bar(3), bar(0), bar(-2)]);
+  /* макет утверждён владельцем 02.01.2027: тревожим за 3 дня, одной строкой, без делений */
+  ok('за 8 и за 4 дня молчит; за 3 — дата, сколько осталось и «Продлить 30 $»; в последний день и после — тоже видна', !A[0].length && !A[1].length && A[2].join('|') === 'Подписка заканчивается 31 декабря. Осталось 3 дня.|Продлить 30 $|true' && /последний день/.test(A[3][0]) && /закончилась 26 декабря\. Кабинет работает ещё 2 дня/.test(A[4][0]), A);
+  await p.evaluate(() => bar(3)); await p.click('.sb-strip .sb-b'); await p.click('.sb-x');
+  const H = await p.evaluate(() => { const o = [__go.length, !document.querySelector('.sb-strip'), !document.getElementById('ag-expiry-host')]; _agBannerRender(); o.push(!document.querySelector('.sb-strip')); return o; });
   ok('«Продлить» работает; крестик скрывает полосу, место возвращается, через полминуты она не вылезает снова', H.join() === '1,true,true,true', H);
-  ok('другой срок оплаты — полоса снова есть', (await p.evaluate(() => bar(3))).length === 4);
-  await p.evaluate(() => { bar(4); agExpHide(); }); await p.clock.setFixedTime(new Date('2026-12-29T05:00:00Z')); ok('завтра полоса вернулась', await p.evaluate(() => { _agBannerRender(); return /через 3|Осталось 3/.test((document.querySelector('.ag-expiry') || {}).textContent || ''); }));
-  ok('льготные дни кончились: скрыли полосу — блокировка остаётся', await p.evaluate(() => { bar(-5); agExpHide(); return !document.querySelector('.ag-expiry') && !!document.getElementById('ag-ro-overlay'); }));
-  ok('сотрудник без доступа к оплате полосы не видит', await p.evaluate(() => { window.agIsPayViewer = () => false; const r = bar(2); window.agIsPayViewer = () => true; return r.length === 1 && !document.getElementById('ag-ro-overlay'); })); await p.context().close();
-  p = await open(390, true); const F = await p.evaluate(() => { bar(4); const e = document.querySelector('.ag-expiry').getBoundingClientRect(), h = document.getElementById('m-head').getBoundingClientRect(); return { under: e.top >= h.bottom, w: e.right <= innerWidth && e.left >= 0, btn: [...document.querySelectorAll('.ag-expiry button')].every(x => x.offsetHeight >= 44) }; });
+  ok('другой срок оплаты — полоса снова есть', (await p.evaluate(() => bar(2))).length === 3);
+  await p.evaluate(() => { bar(3); agExpHide(); }); await p.clock.setFixedTime(new Date('2026-12-29T05:00:00Z')); ok('завтра полоса вернулась', await p.evaluate(() => { _agBannerRender(); return /Осталось 2 дня/.test((document.querySelector('.sb-strip') || {}).textContent || ''); }));
+  ok('льготные дни кончились: скрыть полосу нельзя, экран не заперт — смотреть можно', await p.evaluate(() => { bar(-5); agExpHide(); _agBannerRender(); return !!document.querySelector('.sb-strip') && !document.querySelector('.sb-x') && !document.getElementById('ag-ro-overlay'); }));
+  ok('сотрудник без доступа к оплате полосы не видит', await p.evaluate(() => { window.agIsPayViewer = () => false; const r = bar(2); window.agIsPayViewer = () => true; return !r.length && !document.getElementById('ag-ro-overlay'); })); await p.context().close();
+  p = await open(390, true); const F = await p.evaluate(() => { bar(3); const e = document.querySelector('.sb-strip').getBoundingClientRect(), h = document.getElementById('m-head').getBoundingClientRect(); return { under: e.top >= h.bottom, w: e.right <= innerWidth && e.left >= 0, btn: [...document.querySelectorAll('.sb-strip button')].every(x => x.offsetHeight >= 44) }; });
   ok('телефон: полоса под шапкой, не вылезает, кнопки крупные', F.under && F.w && F.btn, F); await p.context().close();
 
   console.log('[2] карточка проекта');

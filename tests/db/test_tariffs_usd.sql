@@ -36,21 +36,14 @@ select tbu('месяц в долларах — $20, квартал — $40',
   billing_price('dtr_core', 1, 'USD') || ' / ' || billing_price('dtr_core', 3, 'USD'));
 select tbu('тариф без цены в долларах за доллары не продаётся (null)', billing_price('dtr_pro', 1, 'USD') is null);
 
--- уникальная сумма
-select tbu('сумы — «хвост» 1–999 сум, как раньше', (select amount - 249000 between 1 and 999 and amount = 249000 + tail from next_pay_amount_ccy(249000, 'UZS')));
-select tbu('доллары — «хвост» 1–99 центов, ровно два знака: $20.01…$20.99',
-  (select amount between 20.01 and 20.99 and amount = 20 + tail / 100.0 and scale(amount) = 2 from next_pay_amount_ccy(20, 'USD')),
-  (select amount::text from next_pay_amount_ccy(20, 'USD')));
-insert into orders (tg_chat_id, tariff_key, base_amount, amount, tail, currency, status, expires_at)
-  select 1, 'dtr_core', 20, 20 + t / 100.0, t, 'USD', 'pending', now() + interval '1 hour' from generate_series(1, 99) t where t <> 42;
-select tbu('занятые суммы не выдаются: из 99 вариантов свободен только $20.42 — его и дают (каждый раз)',
-  (select bool_and(amount = 20.42 and tail = 42) from generate_series(1, 20) g, lateral next_pay_amount_ccy(20, 'USD')));
-select tbu('сумы и доллары не мешают друг другу: занятые $20.xx не трогают сумы',
-  (select amount between 249001 and 249999 from next_pay_amount_ccy(249000, 'UZS')));
-select tbu('одна и та же сумма не ждёт оплаты дважды',
-  pg_temp.err($q$insert into orders (tg_chat_id, tariff_key, base_amount, amount, tail, currency, status, expires_at) values (2, 'dtr_core', 20, 20.01, 1, 'USD', 'receipt', now() + interval '1 hour')$q$) like '%orders_active_amount_uniq%');
-select tbu('та же сумма в сумах и в долларах — разные заказы, можно',
-  pg_temp.err($q$insert into orders (tg_chat_id, tariff_key, base_amount, amount, tail, currency, status, expires_at) values (2, 'dtr_core', 20, 20.01, 1, 'UZS', 'pending', now() + interval '1 hour')$q$) = '');
+-- ровная сумма (владелец, 02.01.2027: «конечные суммы убирай, неправильно брать лишнее у людей»)
+select tbu('сумы — ровно цена, без хвоста', (select amount = 249000 and tail = 0 from next_pay_amount_ccy(249000, 'UZS')));
+select tbu('доллары — ровно цена, без центов', (select amount = 20 and tail = 0 from next_pay_amount_ccy(20, 'USD')), (select amount::text from next_pay_amount_ccy(20, 'USD')));
+select tbu('сто человек ждут оплату с одной суммой — счёт получает каждый',
+  pg_temp.err($q$insert into orders (tg_chat_id, tariff_key, base_amount, amount, tail, currency, status, expires_at) select g, 'dtr_core', 249000, 249000, 0, 'UZS', case when g % 2 = 0 then 'pending' else 'receipt' end, now() + interval '3 days' from generate_series(1, 100) g$q$) = ''
+  and (select amount = 249000 from next_pay_amount_ccy(249000, 'UZS')));
+select tbu('номера счетов разные и идут от 1001', (select count(distinct no) = 100 and min(no) >= 1001 from orders));
+select tbu('неизвестная валюта и нулевая сумма — отказ', pg_temp.err($q$select * from next_pay_amount_ccy(100, 'EUR')$q$) like 'BILLING_CURRENCY%' and pg_temp.err($q$select * from next_pay_amount_ccy(0, 'UZS')$q$) like 'BILLING_NO_PRICE%');
 delete from orders;
 
 -- код оплаты из кабинета: сумму, валюту и срок считает база
@@ -160,13 +153,13 @@ select tbu('карта Visa есть и у CORE цена $20 — касса вк
   (select (billing_fx()->>'usd')::boolean = true and billing_fx()::text not like '%4169%'), (select billing_fx()::text));
 select tbu('до входа настройки платформы не видны (0 строк)', (select count(*) = 0 from platform_settings));
 reset role;
-update tariffs set price_usd = null, quarterly_price_usd = null where key = 'dtr_core';
+update tariffs set price_usd = null, quarterly_price_usd = null where key = 'dtr_core'; update tariffs set sort = 100 where key = 'smart';      -- единственная подписка тоже скрыта
 set role anon;
 select tbu('карта есть, но ни у одного тарифа нет цены в $ — касса выключена', (select (billing_fx()->>'usd')::boolean = false));
 reset role;
-update tariffs set price_usd = 20, quarterly_price_usd = 40 where key = 'dtr_core';
-select tbu('цена в $ без квартальной не сохраняется — экран и счёт не разойдутся',
-  pg_temp.err($q$update tariffs set price_usd = 25 where key = 'dtr_pro'$q$) like '%tariffs_usd_quarter%');
+update tariffs set price_usd = 20, quarterly_price_usd = 40 where key = 'dtr_core'; update tariffs set sort = 1 where key = 'smart';
+select tbu('цена в $ сохраняется и без квартальной', pg_temp.err($q$update tariffs set quarterly_price_usd = null where key = 'dtr_core'$q$) = '');
+update tariffs set quarterly_price_usd = 40 where key = 'dtr_core';
 select set_config('request.jwt.claims', '', false);
 
 -- срок заказа: месяц по умолчанию, квартал — 3, не больше года
@@ -177,9 +170,9 @@ select tbu('заказ без срока — на месяц', (select months = 
 update orders set months = 3 where id = '0e7e7e7e-0000-0000-0000-0000000000a1';
 select tbu('квартальный заказ хранит 3 месяца', (select months = 3 from orders where id = '0e7e7e7e-0000-0000-0000-0000000000a1'));
 select tbu('срок 0 месяцев база не примет', pg_temp.err($q$update orders set months = 0 where id = '0e7e7e7e-0000-0000-0000-0000000000a1'$q$) like '%orders_months_ok%');
--- квартал без квартальной цены — 2 месяца (плати за 2 — получи 3), как на сайте; «за 0» не продаётся
+-- квартальной скидки больше нет (одна цена за месяц, 02.01.2027); «за 0» не продаётся
 update tariffs set quarterly_price = null where key = 'dtr_pro';
-select tbu('квартал PRO без квартальной цены — 299 000 × 2 = 598 000', billing_price('dtr_pro', 3, 'UZS') = 598000);
+select tbu('три месяца без квартальной цены — просто три: 299 000 × 3 = 897 000', billing_price('dtr_pro', 3, 'UZS') = 897000);
 update tariffs set quarterly_price = 598000 where key = 'dtr_pro';
 select tbu('квартальная цена 0 не сохраняется', pg_temp.err($q$update tariffs set quarterly_price = 0 where key = 'dtr_pro'$q$) like '%tariffs_quarterly_positive%');
 -- срок и сумму заказа, анкету бота меняет только служба и владелец платформы: агентство и аноним — нет
