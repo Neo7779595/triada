@@ -76,7 +76,7 @@ const seed = () => {
       tabs: !!m.querySelector('.stpl-tabs') };
   });
   ok('окно собрано на общем каркасе', shell.tpl && shell.top && shell.nav && shell.pill && shell.body && shell.foot, shell);
-  ok('три раздела в навигации', shell.secs.join(',') === 'tcat,tsvc,ttar', shell.secs);
+  ok('четыре раздела в навигации: с 02.01.2027 добавились типы задач', shell.secs.join(',') === 'tcat,tsvc,ttar,ttyp', shell.secs);
   ok('прежних вкладок-сегмента больше нет', shell.tabs === false);
   ok('в подвале одна кнопка — «Готово»', shell.cancel.join(',') === 'Готово', shell.cancel);
   ok('шапка считает справочники', await txt('#npw-sub') === '2 категории · 3 услуги · 4 тарифа', await txt('#npw-sub'));
