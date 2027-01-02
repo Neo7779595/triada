@@ -34700,8 +34700,9 @@ function _popEscape(wrap, pop){
   pop.style.left=Math.round(L-z.left)+'px';
   pop.style.top=Math.round(T-z.top)+'px';
   /* Вынесенная всплывашка больше не едет вместе с содержимым: если под ней
-     прокрутили список, она повиснет над чужим полем. Проще закрыть. */
-  const onScroll=function(){ try{ if(typeof _closePops==='function') _closePops(); }catch(_e){}
+     прокрутили список, она повиснет над чужим полем. Проще закрыть. Но только если поле правда сдвинулось: на медленном телефоне
+     сигнал о прокрутке, которая была до нажатия, приходит уже после него и закрывал только что открытый календарь */
+  const onScroll=function(){ if(pop.isConnected){ const r=wrap.getBoundingClientRect(); if(Math.abs(r.top-t.top)<3&&Math.abs(r.left-t.left)<3) return; } try{ if(typeof _closePops==='function') _closePops(); }catch(_e){}
     window.removeEventListener('scroll',onScroll,true); };
   window.addEventListener('scroll',onScroll,true);
   return true;
@@ -66778,7 +66779,8 @@ function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
   const ae=document.activeElement, key=ae&&m.contains(ae)?(ae.id||ae.dataset.k||''):'', sel=ae&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
   const had=new Set(Array.from(m.querySelectorAll('[data-who]')).map(e=>e.dataset.who)), first=!m.querySelector('.op-tw-h');
   const scr=Array.from(m.querySelectorAll('[data-twscroll]')).map(e=>[e.dataset.twscroll,e.scrollTop]);   /* колонки окна листаются сами — место переживает перерисовку */
-  const wl=(m.querySelector('.op-tw-who')||{}).scrollLeft||0; mvMorph(m,opTwHTML()); opTwDescInit();
+  const wl=(m.querySelector('.op-tw-who')||{}).scrollLeft||0, gap=m.querySelector('.dp-pop')&&m.querySelector('.op-tw-pkgap'), gc=gap&&gap.parentElement; mvMorph(m,opTwHTML()); opTwDescInit();
+  if(gap&&!gap.isConnected&&gc.isConnected&&m.querySelector('.dp-pop')) gc.appendChild(gap);   /* календарь открыт, а окно перерисовали (догрузились виды работ) — распорка остаётся, иначе поле уедет из-под календаря */
   const wn=m.querySelector('.op-tw-who'); if(wn){ wn.scrollLeft=wl; opTwWhoEdge(wn); }
   scr.forEach(([k,v])=>{ const e=m.querySelector('[data-twscroll="'+k+'"]'); if(e) e.scrollTop=v; });
   if(opMoOn()&&!first){ const E=opMoEase();
