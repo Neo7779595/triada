@@ -19154,6 +19154,10 @@ body.fz-on .toast{z-index:9001}   /* подсказка «Кабинет зам�
 #app-ag .toolbar .tb-adv .tb-adv-act{
   display:flex;align-items:stretch;height:40px;border:1px solid var(--line-2);border-radius:8px;
   background:var(--bg-1);overflow:hidden}
+#app-ag .tb-proj .tb-adv .tb-adv-act{grid-column:1/-1}
+#app-ag .toolbar.tb-proj .tb-adv{grid-template-columns:repeat(2,minmax(0,1fr));width:min(700px,100%)}
+.tb-proj .tb-adv .dd-btn{min-width:0}.tb-proj .tb-adv .dd-k{flex:none}.tb-proj .tb-adv .dd-v{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pjs-act small{margin-left:8px;letter-spacing:0;white-space:nowrap}
 #app-ag .toolbar .tb-adv .tb-adv-act button{
   flex:1 1 0;min-width:0;border:0;background:none;cursor:pointer;font-family:var(--font);
   font-size:14px;font-weight:600;color:var(--txt-2);line-height:1;padding:0;
@@ -23033,7 +23037,7 @@ let PROJECTS = [
   {name:'Тестовый проект',logo:'Т',cat:'Кофейня',svc:'DESIGN',pct:0,stages:'0 / 4',health:'В норме',dyn:'— 0 / 7д',status:'active'},
   {name:'Stella Coffee',logo:'S',cat:'Кофейня',svc:'SMM',pct:100,stages:'8 / 8',health:'Отлично',dyn:'▲ 1 / 7д',status:'done'},
 ];
-let agFilter='active'; let agCat='all',agSvc='all',agSort='state',agQ='',agLead='all',agCplx='all';   /* по умолчанию наверху то, что горит */
+let agFilter='active'; let agCat='all',agSvc='all',agSort='state',agQ='',agLead='all',agTeam='all',agCplx='all';   /* по умолчанию наверху то, что горит */
 let PROJECT_TAGS={category:[],service:[],tariff:[],dept:[],rubric:[],fincat_exp:[],fincat_inc:[]};
 const AG_MODULES={planner:'Планёрка',projects:'Проекты',deadlines:'Дедлайны',calendar:'Расписание',calc:'Калькулятор',overview:'Сводка',cycles:'Циклы',finance:'Финансы',team:'Команда',kb:'База знаний',tools:'Инструменты',kpi:'KPI',leaderboard:'Лидерборд',content:'Дашборд',monitoring:'Мониторинг',integrations:'Интеграции'};
 
@@ -27685,7 +27689,7 @@ function _dd(key,label,valLabel,opts,curVal,setter,right){
   return `<div class="dd${right?' right':''}" id="dd-${key}">`
     +`<button class="dd-btn" onclick="event.stopPropagation();ddToggle('${key}')"><span class="dd-k">${label}</span><span class="dd-v">${_ddH(valLabel)}</span>${caret}</button>`
     +`<div class="dd-menu">`
-    +opts.map(o=>`<button class="dd-opt ${curVal===o[0]?'on':''}" onclick="_closePops();${setter}('${_ddEsc(o[0])}');setTimeout(_closePops,0)">${_ddH(o[1])}${ck}</button>`).join('')
+    +opts.map(o=>`<button class="dd-opt ${curVal===o[0]?'on':''}${o[2]===0?' off':''}" onclick="_closePops();${setter}('${_ddEsc(o[0])}');setTimeout(_closePops,0)">${_ddH(o[1])}${o.length>2?`<i class="tl-n">${o[2]}</i>`:''}${ck}</button>`).join('')
     +`</div></div>`;
 }
 function _closePops(){ if(typeof _ddPortalRelease==='function'){ try{ _ddPortalRelease(); }catch(_){} } document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open')); document.querySelectorAll('.dp-pop').forEach(p=>p.remove()); document.querySelectorAll('.kbp-pop').forEach(p=>p.remove()); if(typeof ddxClose==='function') ddxClose(); if(typeof _dr!=='undefined'&&_dr){ _dr.anchor=null; _dr.hover=null; } }
@@ -28110,6 +28114,7 @@ function setAgCat(v){agCat=v;renderProjects();}
 function setAgSvc(v){agSvc=v;renderProjects();}
 function setAgCplx(v){agCplx=v;renderProjects();}
 function setAgLead(v){agLead=v;renderProjects();}
+function setAgTeam(v){agTeam=v;renderProjects();}
 /* ——— «Мои проекты» и «Мои задачи» (mf*) ——— просьба владельца 30.12.2026: «так сотрудникам будет удобнее».
    Участвую — значит отвечаю за проект или стою в его команде. Выбор помним на устройстве отдельно для каждого человека. */
 const MF_IC='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.6-4 3.6-6 7.5-6s6.9 2 7.5 6"/></svg>';
@@ -28120,7 +28125,7 @@ function pjMine(p){ const u=mfUid(); return !!u&&(String(p.lead_id||'')===u||(Ar
 function pjMineOn(){ return !agHasProjectScope()&&mfGet('pj'); }   /* кому и так открыты только свои проекты, кнопка не нужна */
 function pjMineToggle(){ mfPut('pj',!mfGet('pj')); renderProjects(); }
 function setAgSort(v){agSort=v;renderProjects();}
-function projResetFilters(){mfPut('pj',false);agFilter='active';agCat='all';agSvc='all';agLead='all';agCplx='all';agQ='';agSort='state';renderProjects();}
+function projResetFilters(){mfPut('pj',false);agFilter='active';agCat='all';agSvc='all';agLead='all';agTeam='all';agCplx='all';agQ='';agSort='state';renderProjects();}
 /* Последняя ячейка сетки фильтров: «Сбросить» и «Применить» в одной
    плитке — того же роста и формы, что выпадающие рядом. Две отдельные
    кнопки заняли бы две ячейки и сломали ряд.
@@ -28173,24 +28178,34 @@ function _projTrouble(p){
   if(!p.lead_id){ s+=8; why.push('без ответственного'); }
   return {s,why};
 }
+/* Кто на карточке подписан ответственным — тот и проект-менеджер в отборе; команда — лица на той же карточке. Считаем по тому же, что видно глазами. */
+const pjLeadId=p=>String((p._lead&&p._lead._id)||p.lead_id||'');
+const pjTeamIds=p=>(p._team||[]).map(t=>String(t._id));
+/* подходит ли проект под отборы; o — чем подменить текущий выбор (для числа у каждого пункта) */
+function pjHit(p,o){
+  const f=Object.assign({cat:agCat,svc:agSvc,lead:agLead,team:agTeam,cplx:agCplx},o), q=(agQ||'').trim().toLowerCase();
+  if(pjMineOn()&&!pjMine(p))return false;
+  if(agFilter==='own'&&!p.own)return false;
+  if(agFilter==='active'&&p.status!=='active')return false;
+  if(agFilter==='done'&&p.status!=='done')return false;
+  if(agFilter==='overdue'&&(!p._overdue||agIsArchivedProject(p)))return false;      // завершённый проект не «просрочен», даже если внутри остались старые сроки
+  if(f.cat!=='all'&&p.cat!==f.cat)return false;
+  if(f.svc!=='all'&&p.svc!==f.svc)return false;
+  if(f.lead!=='all'&&pjLeadId(p)!==(f.lead==='__none'?'':String(f.lead)))return false;
+  if(f.team!=='all'&&pjTeamIds(p).indexOf(String(f.team))<0)return false;
+  if(f.cplx!=='all'&&pjCplx(p)!==f.cplx)return false;
+  return !q||(p.name||'').toLowerCase().includes(q)||(p.cat||'').toLowerCase().includes(q)||(p.svc||'').toLowerCase().includes(q);
+}
+function pjCplx(p){ const l=(typeof _projComplexity==='function')?_projComplexity(p).label:'нет замеров'; return l==='нет замеров'?'none':l; }
+function pjVisible(){ const v=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null; return v?PROJECTS.filter(p=>v.has(p.id)):PROJECTS; }   // сотрудник видит только назначенные проекты
+const pjFiltN=()=>(agCat!=='all')+(agSvc!=='all')+(agLead!=='all')+(agTeam!=='all')+(agCplx!=='all');
+/* пункты отбора с числом проектов: сколько карточек откроется, если выбрать, при остальных отборах как сейчас */
+function pjOpts(k,L){ const V=pjVisible(); const R=L.map(o=>[o[0],o[1],V.filter(p=>pjHit(p,{[k]:o[0]})).length]); return k==='lead'||k==='team'?R.filter((o,i)=>!i||o[2]).concat(R.filter((o,i)=>i&&!o[2])):R; }   // люди без подходящих проектов — в конце списка
+/* «Активный портфель»: свои проекты в него не входят, но когда список отобран, говорим и о них — иначе карточек две, а написано «1» */
+function pjActHTML(l){ const own=agFilter==='own', A=l.filter(p=>p.status==='active'), n=A.filter(p=>own||!p.own).length, o=own?0:A.length-n, on=pjMineOn()||pjFiltN()||(agQ||'').trim();
+  return n+(o&&on?'<small>+'+o+' '+_plural(o,'наш','наших','наших')+'</small>':''); }
 function projFiltered(){
-  const q=(agQ||'').trim().toLowerCase();
-  const _vis=(typeof agVisibleProjectIds==='function')?agVisibleProjectIds():null;   // scope='assigned' → Set(pid); иначе null (все)
-  const _mine=pjMineOn();
-  let l=PROJECTS.filter(p=>{
-    if(_mine&&!pjMine(p))return false;
-    if(_vis && !_vis.has(p.id))return false;                                          // сотрудник видит только назначенные проекты
-    if(agFilter==='own'&&!p.own)return false;
-    if(agFilter==='active'&&p.status!=='active')return false;
-    if(agFilter==='done'&&p.status!=='done')return false;
-    if(agFilter==='overdue'&&(!p._overdue||agIsArchivedProject(p)))return false;      // завершённый проект не «просрочен», даже если внутри остались старые сроки
-    if(agCat!=='all'&&p.cat!==agCat)return false;
-    if(agSvc!=='all'&&p.svc!==agSvc)return false;
-    if(agLead!=='all'){ if(agLead==='__none'){ if(p.lead_id)return false; } else if(p.lead_id!==agLead)return false; }
-    if(agCplx!=='all'){ var _cl=(typeof _projComplexity==='function')?_projComplexity(p).label:'нет замеров'; if(agCplx==='none'){ if(_cl!=='нет замеров')return false; } else if(_cl!==agCplx)return false; }
-    if(q&&!((p.name||'').toLowerCase().includes(q)||(p.cat||'').toLowerCase().includes(q)||(p.svc||'').toLowerCase().includes(q)))return false;
-    return true;
-  });
+  let l=pjVisible().filter(p=>pjHit(p));
   if(agSort==='progress')l=l.slice().sort((a,b)=>(b.pct||0)-(a.pct||0));
   else if(agSort==='progress_asc')l=l.slice().sort((a,b)=>(a.pct||0)-(b.pct||0));
   else if(agSort==='name')l=l.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
@@ -29770,13 +29785,13 @@ addEventListener('resize',()=>{ clearTimeout(DRM.rz); DRM.rz=setTimeout(drmArm,2
    Раньше поиск перерисовывал только список — сверху оставались цифры прошлого фильтра. */
 function _projStatsPaint(l){
   try{
-    const act=l.filter(p=>p.status==='active'&&!p.own);      // свой проект агентства в плитки не входит
+    const act=l.filter(p=>p.status==='active'&&(agFilter==='own'||!p.own));      // свой проект агентства в плитки не входит, пока не открыты «Свои»
     const pipe=k=>act.reduce((s,p)=>s+((p._pipeline&&p._pipeline[k])||0),0);
     const done=pipe('done'), total=pipe('total'), wip=pipe('active'), queue=pipe('wait');
     const avg=total?Math.round(100*done/total):0;
     const ovd=act.reduce((s,p)=>s+(p._overdueAll||0),0), ovdP=act.filter(p=>p._overdue).length;
     const set=(id,v)=>{ const e=document.getElementById(id); if(e) e.innerHTML=v; };
-    set('pjs-act',act.length); set('pjs-avg',avg+'<small>%</small>'); set('pjs-ovd',ovd);
+    set('pjs-act',pjActHTML(l)); set('pjs-avg',avg+'<small>%</small>'); set('pjs-ovd',ovd);
     set('pjs-avgx',done+' готово · '+wip+' в работе · '+queue+' в очереди');
     set('pjs-actx',(total?(done+' из '+total+' этапов'):'этапов пока нет'));
     set('pjs-ovdx',(ovd?(ovdP+' проект. затронуто'):'всё в срок ✓'));
@@ -29824,13 +29839,16 @@ function renderProjects(){
   const _visPS=(typeof agVisibleProjects==='function')?agVisibleProjects():PROJECTS;    // видимые сотруднику проекты (для сайдбара, фильтров, категорий)
   const cats=[...new Set(_visPS.map(p=>p.cat).filter(c=>c&&c!=='—'))].sort((a,b)=>(a||'').localeCompare(b||'','ru'));
   const svcs=[...new Set(_visPS.map(p=>p.svc).filter(Boolean))];
-  const _tmL=(typeof TEAM!=='undefined'?TEAM:[]); const leadOpts=[['all','Все'],['__none','Не назначен']].concat(_tmL.map(m=>[m._id,m.name])); const leadLbl=agLead==='all'?'Все':(agLead==='__none'?'Не назначен':((_tmL.find(m=>m._id===agLead)||{}).name||'—'));
+  const _tmL=(typeof TEAM!=='undefined'?TEAM:[]); const _nm=id=>(_tmL.find(m=>String(m._id)===String(id))||{}).name||'—', _rl=id=>(_tmL.find(m=>String(m._id)===String(id))||{}).role||'', _byNm=(a,b)=>_nm(a).localeCompare(_nm(b),'ru');
+  const _leads=[...new Set(_visPS.map(pjLeadId).filter(Boolean).concat(agLead!=='all'&&agLead!=='__none'?[agLead]:[]))].sort(_byNm), _people=[...new Set([].concat(..._visPS.map(pjTeamIds)).concat(agTeam!=='all'?[agTeam]:[]))].sort(_byNm);
+  const leadOpts=[['all','Все']].concat(_visPS.some(p=>!pjLeadId(p))||agLead==='__none'?[['__none','Не назначен']]:[],_leads.map(id=>[id,_nm(id)])), leadLbl=agLead==='all'?'Все':agLead==='__none'?'Не назначен':_nm(agLead);
+  const teamOpts=[['all','Все']].concat(_people.map(id=>[id,_nm(id)+(_rl(id)?' · '+_rl(id):'')])), teamLbl=agTeam==='all'?'Все':_nm(agTeam);
   const on=f=>agFilter===f?'on':'';
   // GLOBAL (для сайдбара и модулей) — по видимым проектам
   const _actAll=_visPS.filter(p=>p.status==='active'), _doneAll=_visPS.filter(p=>p.status==='done');
   // SCOPED (для верхних карточек) — учитывает применённые фильтры
   const _own=agFilter==='own', _act=list.filter(p=>p.status==='active'&&(_own||!p.own)), _done=list.filter(p=>p.status==='done'&&(_own||!p.own));      // «Свои» — цифры своих проектов, иначе они в портфель не входят
-  const _hasFilt=(pjMineOn()||agCat!=='all'||agSvc!=='all'||agLead!=='all'||agCplx!=='all'||(agQ||'').trim()!==''||agFilter!=='active'&&agFilter!=='all');
+  const _hasFilt=(pjMineOn()||pjFiltN()>0||(agQ||'').trim()!==''||agFilter!=='active'&&agFilter!=='all');
   /* Считаем из _pipeline, а не из распарсенной строки p.stages: в композит-баре рядом
      уже берутся active/wait из объекта, и при расхождении «готово + в работе + в очереди» не сходилось. */
   const _pipe=k=>_act.reduce((s,p)=>s+((p._pipeline&&p._pipeline[k])||0),0);
@@ -29863,7 +29881,7 @@ function renderProjects(){
     <div class="px-ov">
       <div class="px-ov-cell">
         <div class="px-ov-l">Активный портфель${_hasFilt?' <span class="px-ov-fchip">по фильтру</span>':''}</div>
-        <div class="px-ov-v" id="pjs-act">${_act.length}</div>
+        <div class="px-ov-v" id="pjs-act">${pjActHTML(list)}</div>
         <div class="px-ov-comp">${(_stDone||_wip||_queue)?`${_stDone?`<i style="flex:${_stDone};background:var(--accent)"></i>`:''}${_wip?`<i style="flex:${_wip};background:var(--violet)"></i>`:''}${_queue?`<i style="flex:${_queue};background:var(--bg-3)"></i>`:''}`:'<i style="flex:1;background:var(--bg-3)"></i>'}</div>
         <div class="px-ov-ctx" id="pjs-avgx">${_stDone} готово · ${_wip} в работе · ${_queue} в очереди</div>
       </div>
@@ -29886,7 +29904,7 @@ function renderProjects(){
 
     <div class="toolbar tb-proj">
       <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><input placeholder="Поиск проекта…" value="${agQ.replace(/"/g,'&quot;')}" oninput="agQ=this.value;paintProjList()"></div>
-      <button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры" aria-label="Фильтры"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>${((agCat!=='all')+(agSvc!=='all')+(agLead!=='all')+(agCplx!=='all')+(agSort!=='state'))?`<i>${(agCat!=='all')+(agSvc!=='all')+(agLead!=='all')+(agCplx!=='all')+(agSort!=='state')}</i>`:''}</button>
+      <button class="tb-fbtn" onclick="window._tbAdvSet&&_tbAdvSet(!window._tbAdvOpen)" title="Фильтры" aria-label="Фильтры"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M7 12h10M10 19h4"/></svg><span class="lbl">Фильтры</span>${pjFiltN()+(agSort!=='state')?`<i>${pjFiltN()+(agSort!=='state')}</i>`:''}</button>
       ${agHasProjectScope()||!mfUid()?'':`<button type="button" class="tb-fbtn mf-b${pjMineOn()?' on':''}" aria-pressed="${pjMineOn()}" aria-label="Мои проекты" onclick="pjMineToggle()" title="Только проекты, где я отвечаю или стою в команде">${MF_IC}<span class="lbl">Мои проекты</span></button>`}
       <div class="segm">
         <button class="${on('all')}" onclick="setAgFilter('all')">Все</button>
@@ -29899,11 +29917,10 @@ function renderProjects(){
       <div class="tb-adv-scrim" onclick="window._tbAdvSet&&_tbAdvSet(false)"></div>
       <div class="tb-adv">
       <div class="tb-adv-hd"><div class="m-sheet-handle"></div><span>Фильтры</span></div>
-      ${_dd('cat','Категория', agCat==='all'?'Все':agCat, [['all','Все категории']].concat(cats.map(c=>[c,c])), agCat, 'setAgCat')}
-      ${_dd('svc','Услуга', agSvc==='all'?'Все':agSvc, [['all','Все услуги']].concat(svcs.map(x=>[x,x])), agSvc, 'setAgSvc')}
-      ${_dd('sort','Сортировка', SORT_LABEL[agSort]||'По состоянию', SORT_OPTS, agSort, 'setAgSort')}
-      ${_dd('lead','Ответственный', leadLbl, leadOpts, agLead, 'setAgLead')}${_dd('cplx','Сложность', agCplx==='all'?'Все':(agCplx==='none'?'Без замеров':agCplx), [['all','Любая сложность'],['Высокая','Высокая'],['Средняя','Средняя'],['Низкая','Низкая'],['none','Без замеров']], agCplx, 'setAgCplx')}${(agFilter!=='active'||agCat!=='all'||agSvc!=='all'||agLead!=='all'||agCplx!=='all'||agQ||agSort!=='state')?`<button class="pk-fclear" onclick="projResetFilters()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6L6 18M6 6l12 12"/></svg>Сбросить</button>`:''}
-      ${_tbAdvActs((agFilter!=='active'||agCat!=='all'||agSvc!=='all'||agLead!=='all'||agCplx!=='all'||agQ||agSort!=='state'),'projResetFilters()')}
+      ${_dd('cat','Категория', agCat==='all'?'Все':agCat, pjOpts('cat',[['all','Все категории']].concat(cats.map(c=>[c,c]))), agCat, 'setAgCat')}
+      ${_dd('svc','Услуга', agSvc==='all'?'Все':agSvc, pjOpts('svc',[['all','Все услуги']].concat(svcs.map(x=>[x,x]))), agSvc, 'setAgSvc')}
+      ${_dd('lead','Проект-менеджер', leadLbl, pjOpts('lead',leadOpts), agLead, 'setAgLead')}${_dd('team','Команда', teamLbl, pjOpts('team',teamOpts), agTeam, 'setAgTeam')}${_dd('sort','Сортировка', SORT_LABEL[agSort]||'По состоянию', SORT_OPTS, agSort, 'setAgSort')}${_dd('cplx','Сложность', agCplx==='all'?'Все':(agCplx==='none'?'Без замеров':agCplx), pjOpts('cplx',[['all','Любая сложность'],['Высокая','Высокая'],['Средняя','Средняя'],['Низкая','Низкая'],['none','Без замеров']]), agCplx, 'setAgCplx')}${(agFilter!=='active'||agCat!=='all'||agSvc!=='all'||agLead!=='all'||agCplx!=='all'||agQ||agSort!=='state')?`<button class="pk-fclear" onclick="projResetFilters()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6L6 18M6 6l12 12"/></svg>Сбросить</button>`:''}
+      ${_tbAdvActs((agFilter!=='active'||pjFiltN()>0||agQ||agSort!=='state'),'projResetFilters()')}
       <button class="tb-adv-apply" onclick="window._tbAdvSet&&_tbAdvSet(false)">Показать: ${list.length} ${_plural(list.length,'проект','проекта','проектов')}</button>
       </div>
     </div>
