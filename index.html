@@ -34483,7 +34483,7 @@ function mvMorph(el,html){ const t=document.createElement('template'); t.innerHT
 function mvKey(n){ return n.nodeType===1?(n.getAttribute('id')||n.getAttribute('data-k')||''):''; }
 /* узлы, которые вставил не шаблон, а сам кабинет поверх него (кнопка списка ddx рядом со скрытым <select>), перерисовка
    не трогает: иначе список терял свою кнопку и снова раскрывался системным */
-function mvForeign(n){ return n.nodeType===1&&(n.classList.contains('ddx-btn')||n.classList.contains('dp-pop')||n.classList.contains('segm-thumb')); }   /* и открытый календарь */
+function mvForeign(n){ return n.nodeType===1&&(n.classList.contains('ddx-btn')||n.classList.contains('dp-pop')||n.classList.contains('segm-thumb')||n.classList.contains('kt-peek')||n.classList.contains('kt-say')||n.classList.contains('kt-nap')); }   /* и открытый календарь, и Нусайба: она стоит в списке между карточками — перерисовка делала из неё карточку проекта, а котёнок, уходя, уносил её с собой */
 function mvPatch(a,b){ const an=Array.from(a.childNodes).filter(n=>!mvForeign(n)), bn=Array.from(b.childNodes), ae=document.activeElement;
   bn.forEach((y,i)=>{ const x=an[i];
     if(!x){ a.appendChild(document.importNode(y,true)); return; }
@@ -55926,7 +55926,7 @@ function finAccSave(id){
   if(id){ row.id=id; row.archived_at = (_finV('fnx-a-ar')==='1') ? new Date().toISOString() : null; }
   else row.sort=(_FX().accounts||[]).reduce((m,a)=>Math.max(m,(Number(a&&a.sort)||0)+1),0);   // свой порядок, а не 0 у всех
   if(!window.tFinSaveAcc){ toast('Нет соединения с базой'); return; }
-  oneGo('finAcc',()=>window.tFinSaveAcc(row).then(()=>{ toast('Сохранено'); return _finReload().then(finAccOpen, finAccOpen); })
+  oneGo('finAcc:'+JSON.stringify(row),()=>window.tFinSaveAcc(row).then(()=>{ toast('Сохранено'); return _finReload().then(finAccOpen, finAccOpen); })
     .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e))));
 }
 
@@ -56804,7 +56804,7 @@ function finOwnerSave(id){
     member_id:_finV('fnx-w-mb')||null };
   if(id){ row.id=id; row.archived_at=(_finV('fnx-w-ar')==='1')?new Date().toISOString():null; }
   if(!window.tFinSaveOwner){ toast('Нет соединения с базой'); return; }
-  oneGo('finOwner',()=>window.tFinSaveOwner(row).then(()=>{ toast('Сохранено'); finClose(); _finReload(); })
+  oneGo('finOwner:'+JSON.stringify(row),()=>window.tFinSaveOwner(row).then(()=>{ toast('Сохранено'); finClose(); _finReload(); })
     .catch(e=>toast('Не сохранилось: '+((e&&e.message)||e))));
 }
 /* Перенос из старого распределения: доли уже были заданы, переспрашивать их
@@ -57029,7 +57029,7 @@ function finRecSave(){
   const why=_finV('fnx-rc-nt');
   if(!why){ toast('Без объяснения корректировка бесполезна: через месяц её никто не поймёт'); return; }
   if(!window.tFinSaveOp){ toast('Нет соединения с базой'); return; }
-  oneGo('finRec',()=>window.tFinSaveOp({ kind: d<0?'adjust_out':'adjust_in', amount:Math.abs(d),
+  oneGo('finRec:'+R.id+':'+d+':'+why,()=>window.tFinSaveOp({ kind: d<0?'adjust_out':'adjust_in', amount:Math.abs(d),
     op_date:finToday(), account_id:R.id, note:'Сверка: '+why })
     .then(()=>{ toast('Остаток сведён'); return _finReload().then(finAccOpen, finAccOpen); })
     .catch(e=>toast('Не записалось: '+((e&&e.message)||e))));
