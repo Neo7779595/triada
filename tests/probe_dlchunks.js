@@ -212,6 +212,12 @@ const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimati
   await F(M.page); await F(M.page);
   const E1 = await S(M.page);
   ok('390 px: страница докручена до 1000 px над кнопкой — просроченные дорисованы до 200', E1[0].rows === 200, E1[0]);
+  /* плавность: стили не должны искать окна по всей странице (body:has) — иначе каждая смена текста заново оформляет сотни элементов; окна отмечает код, метками hs-… на body */
+  const HS = await M.page.evaluate(async () => { const f = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))), h = k => document.body.classList.contains(k);
+    const bad = [...document.styleSheets].flatMap(s => { const w = L => [...L].flatMap(r => r.cssRules && r.cssRules.length ? [r.selectorText || '', ...w(r.cssRules)] : [r.selectorText || '']); try { return w(s.cssRules); } catch (e) { return []; } }).filter(x => /(^|[\s,(])(html|body)(:not\([^)]*\))*:has\(/.test(x));
+    const a = h('hs-ov'), e = document.createElement('div'); e.className = 'ov on'; e.style.display = 'none'; document.body.append(e); await f(); const on = h('hs-ov'); e.classList.remove('on'); await f(); const off = h('hs-ov'); e.remove();
+    const t = document.getElementById('toast'); t.classList.add('on'); await f(); const t1 = h('hs-toast'); t.classList.remove('on'); await f(); return { bad: bad.slice(0, 5), a, on, off, t1, t0: h('hs-toast') }; });
+  ok('стили не ищут окна по всей странице; метки открытых окон ставятся и снимаются сами', !HS.bad.length && !HS.a && HS.on && !HS.off && HS.t1 && !HS.t0, HS);
   await M.ctx.close();
 
   ok('ошибок страницы нет', errs.length === 0, errs);

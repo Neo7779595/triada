@@ -98,7 +98,8 @@
   открыты проекты (`content_today`). Проекты — тем же правилом, что RLS; числа отчётов бот показывает готовыми.
   **Личные настройки уведомлений** — `_shared/notify.mjs` (что, когда, дни, виды, тихие часы; `profiles.tg_settings`), экран бота — `tg-webhook/settings.mjs`,
   кабинет — `PM_NT` в `index.html`; `probe_tgnotify` сверяет их. Меняли список — разверните `tg-staff`, `booking-notify`, `tg-planner`, `tg-webhook`, `tg-cron`.
-  «Напомнить клиенту» — `tg-webhook/remind.mjs` → `tg-send` (`client_remind`, только служба). Порядок: кабинет → `tg-send` → `tg-webhook` → `tg-cron`.
+  «Напомнить клиенту» — `tg-webhook/remind.mjs` → `tg-send` (`client_remind`, только служба). То же из кабинета («Циклы» → «Напомнить»): событие `remind_task`, `tg-send/remind_web.mjs` — кабинет называет
+  только задачу, текст и дату берёт база; отметка «раз в день» общая с ботом. Часы в «Итоге недели» — `hoursLoad`, только владельцу и директору. Порядок: кабинет → `tg-send` → `tg-webhook` → `tg-cron`.
 
 - **Кнопки под уведомлениями**: название и место — в одной карте `_shared/open.mjs` (проверяет `probe_tgbuttons`), кабинет понимает те же поля
   адреса (`tgoRead`). Порядок: кабинет (`main`) → `tg-login`, `tg-staff`, `tg-send`, `tg-team`, `tg-cron`, `tg-planner`, `booking-notify`.

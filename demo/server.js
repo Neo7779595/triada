@@ -112,6 +112,8 @@
   function order(rows, s) { if (!s) return rows; const ks = s.split(',').map(x => x.split('.')); return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => { for (const [c, d, n] of ks) { const x = get(a, c), y = get(b, c), desc = d === 'desc'; if (x == null && y == null) continue;
       const nf = n ? n === 'nullsfirst' : desc; if (x == null) return nf ? -1 : 1; if (y == null) return nf ? 1 : -1; const z = typeof x === 'number' && typeof y === 'number' ? x - y : String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0; if (z) return desc ? -z : z; } return i - j; }).map(x => x[0]); }
 
+  /* дело агентства: кто запустил таймер и сколько натикало — пишет база (project_tasks_time) */
+  const agTimer = (r, o) => { if (r.timer_started && !o.timer_started) { r.timer_started = now(); r.timer_by = ME_ID; } else if (!r.timer_started && o.timer_started) { r.time_spent = (o.time_spent || 0) + Math.max(0, Math.round((Date.now() - Date.parse(o.timer_started)) / 1000)); r.timer_by = null; } };
   const J = (b, s, h) => new Response(s === 204 ? null : JSON.stringify(b), { status: s || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, h) });
   /* представления */
   function view(t) { if (t === 'client_projects') DB.client_projects = T('projects').map(p => p); }
@@ -138,7 +140,7 @@
       return back ? give(out, 201) : J(null, 201);
     }
     const rows = where(t, q, sel).slice();
-    if (m === 'PATCH') { const was = rows.map(clone); rows.forEach(r => { Object.assign(r, clone(body)); if ('updated_at' in r && !body.updated_at) r.updated_at = now(); }); after(t, rows, was); live(t, rows.map((r, i) => ({ type: 'UPDATE', r, o: was[i] }))); return back ? give(rows, 200) : J(null, 204); }
+    if (m === 'PATCH') { const was = rows.map(clone); rows.forEach(r => { Object.assign(r, clone(body)); if ('updated_at' in r && !body.updated_at) r.updated_at = now(); if (t === 'project_tasks' && !r.project_id && 'timer_started' in body) agTimer(r, was[rows.indexOf(r)]); }); after(t, rows, was); live(t, rows.map((r, i) => ({ type: 'UPDATE', r, o: was[i] }))); return back ? give(rows, 200) : J(null, 204); }
     if (m === 'DELETE') { DB[t] = T(t).filter(r => !rows.includes(r)); after(t, rows); cascade(t, rows); live(t, rows.map(o => ({ type: 'DELETE', r: {}, o }))); return back ? give(rows, 200) : J(null, 204); }
     return J({ message: 'method' }, 405);
   }
@@ -286,6 +288,9 @@
     if ((x = /^\/rest\/v1\/(\w+)/.exec(p))) { const txt = m === 'GET' || m === 'HEAD' || m === 'DELETE' ? '' : await r.text(); try { return rest(x[1], m, url.searchParams, r.headers, txt ? JSON.parse(txt) : null); } catch (e) { console.error('[демо]', m, x[1], e); return J({ message: String(e) }, 500); } }
     if (p.startsWith('/auth/v1')) return auth(p.slice(8), m);
     if (p.startsWith('/storage/v1')) return storage(p.slice(11), m, r);
+    /* «Напомнить» в «Циклах»: тот же текст, что собирает tg-send (_shared/remind.mjs) */
+    if (p === '/functions/v1/tg-send') { const b = JSON.parse(await r.text() || '{}'), d = b.data || {}; if (b.event_type === 'remind_task' && d.preview) { const t = cyFacts().tasks.find(x => x.id === d.task_id) || {}, pr = T('projects').find(x => x.id === b.project_id) || {}, D = new Date(((t.rs || Date.now() / 1000) + 18000) * 1000), MM = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+      return J({ ok: true, preview: true, text: '◆ Ждём вашего ответа\n' + (t.n || 'Материал') + '\nПроект: ' + (pr.name || '') + '\nОтправили вам ' + D.getUTCDate() + ' ' + MM[D.getUTCMonth()] + '\n\nПосмотрите, пожалуйста: можно согласовать или написать, что поправить.' }); } return J({ ok: true, demo: true }); }
     if (p.startsWith('/functions/v1/tg-')) return J({ ok: true, demo: true });                                  /* «отправлено» — но в никуда */
     if (p === '/functions/v1/miro-board') { const a = Object.assign(Object.fromEntries(url.searchParams), JSON.parse(await r.text().catch(() => '') || '{}')), pr = T('projects').find(x => x.id === a.project); if (a.action === 'team') return J({ ok: true, team: 12, granted: 0 });
       if (a.action === 'ensure' && pr) { const b = fill('miro_boards', { project_id: pr.id, board_id: 'new-' + ++seq, name: pr.name + ' · доска', client_visible: false, view_link: '' }); T('miro_boards').push(b); return J({ ok: true, created: true, board: b }); } }

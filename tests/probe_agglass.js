@@ -27,14 +27,14 @@ const URL = 'http://127.0.0.1:8897/index.html';
   console.log('[1] выбор темы');
   const D = await st(p); ok('тёмная — прежняя: фон #0A0B0D, карточка #0F1116, мята #37E6C8, скругление 12 px', !D.glass && D.bg === '#0A0B0D' && D.bg1 === '#0F1116' && D.accent === '#37E6C8' && D.r === '12px', D);
   const closeSet = async () => { await p.evaluate(() => pd2Close()); await p.mouse.move(1200, 20); await p.waitForTimeout(350); };   /* указатель — обратно в шапку: иначе он подсвечивает строку под закрытым окном */
-  await p.click('#app-ag .side-profile-inner'); await p.click('#ov-pd2 [data-s=th]'); await p.waitForTimeout(600);
+  await p.click('#app-ag .sd-who'); await p.click('#sd-w .sd-mi:has-text("Настройки")'); await p.click('#ov-pd2 [data-s=th]'); await p.waitForTimeout(600);
   const M = await p.evaluate(() => ({ items: [...document.querySelectorAll('#ov-pd2 [data-th-opt]')].map(x => (x.querySelector('b') || x).textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? '*' : '')), lbl: document.querySelector('#app-ag .side-profile-inner').title }));
   ok('настройки открываются профилем внизу слева, темы: Тёмная (выбрана) · Светлая · Стекло · Как в системе', M.items.join() === 'Тёмная*,Светлая,Стекло,Как в системе' && /^Настройки/.test(M.lbl), M);
   await p.keyboard.press('Escape'); await p.waitForTimeout(400); ok('Esc закрывает настройки', await p.evaluate(() => !document.querySelector('#ov-pd2.on')));
-  await p.click('#app-ag .side-profile-inner'); await p.click('#ov-pd2 [data-s=th]'); await p.waitForTimeout(500); await p.click('#ov-pd2 [data-th-opt="light"]'); await closeSet(); const L = await st(p);
+  await p.click('#app-ag .sd-who'); await p.click('#sd-w .sd-mi:has-text("Настройки")'); await p.click('#ov-pd2 [data-s=th]'); await p.waitForTimeout(500); await p.click('#ov-pd2 [data-th-opt="light"]'); await closeSet(); const L = await st(p);
   ok('светлая — прежний «Фарфор»: фон #F5F4F0, карточка #FFFFFF, акцент #076A5A', L.th === 'light' && !L.glass && L.bg === '#F5F4F0' && L.bg1 === '#FFFFFF' && L.accent === '#076A5A', L);
   const p2 = await open(); await enter(p2, { projects: 2, tasks: 1, ops: 10 });
-  await p.click('#app-ag .side-profile-inner'); await p.click('#ov-pd2 [data-s=th]'); await p.waitForTimeout(500); await p.click('#ov-pd2 [data-th-opt="glass"]'); await closeSet(); const G = await st(p);
+  await p.click('#app-ag .sd-who'); await p.click('#sd-w .sd-mi:has-text("Настройки")'); await p.click('#ov-pd2 [data-s=th]'); await p.waitForTimeout(500); await p.click('#ov-pd2 [data-th-opt="glass"]'); await closeSet(); const G = await st(p);
   ok('«Стекло» — цвета кабинетов клиента и администратора: фон #070a12, карточка — синеватая плёнка (белая выглядела бледно), мята #5fe6cb; выбор запомнен', G.glass && G.pref === 'glass' && G.th === 'dark' && G.bg === '#070a12' && G.bg1 === 'rgb(134 160 222 / .095)' && G.accent === '#5fe6cb' && await p.evaluate(() => localStorage.getItem('dt-theme')) === 'glass', G);
   ok('другая открытая вкладка переключилась сама', (await st(p2)).glass); await p2.close();
   const p3 = await open(); ok('после перезагрузки «Стекло» — с первого кадра', await p3.evaluate(() => window.__skinAtStyle === 'glass' && thPref() === 'glass'));

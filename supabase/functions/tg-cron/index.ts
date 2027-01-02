@@ -12,7 +12,7 @@ import { card, quote, spaced, title } from "../_shared/fmt.mjs";
 import { accessOf } from "../tg-webhook/access.mjs";
 import { alertMax, dueAt, kindOn, quietNow } from "../_shared/notify.mjs";
 import { alerts, HOUR_FROM, HOUR_TO, morning, ownerLoad, ownerMoney, wants } from "./owner.mjs";
-import { clients, content, DIGESTS, digestLoad, evening, week } from "./digest.mjs";
+import { clients, content, DIGESTS, digestLoad, evening, hoursLoad, week } from "./digest.mjs";
 import { finData } from "./owner.mjs";
 import { weekLoad } from "../_shared/week.mjs";
 import { loadContent, todayPosts, visibleProjects } from "../tg-webhook/content.mjs";
@@ -282,11 +282,13 @@ async function processDigests(): Promise<number> {
     const [ags, trust] = await Promise.all([agenciesOf(to), key === "owner_week" ? trustOf(to) : []]);
     await pool(ags, HANDS, async (ag: any) => {
       try {
-        const x: any = key === "owner_clients" ? await clientsLoad(ag, today) : await digestLoad(sb, ag, today, key === "owner_content" ? "content" : ""); let fin: any = undefined;
+        const x: any = key === "owner_clients" ? await clientsLoad(ag, today) : await digestLoad(sb, ag, today, key === "owner_content" ? "content" : ""); let fin: any = undefined, hours: any = undefined;
         for (const p of to.filter((p: any) => p.agency_id === ag.id)) {
           const sees = key === "owner_week" && ag.modules?.finance === true && accessOf(p).isFin && (trust || []).some((t: any) => t.profile_id === p.id && String(t.tg_user_id) === String(p.tg_user_id));
           if (sees && fin === undefined) fin = await finData(sb, ag.id);
-          const m = key === "owner_clients" ? clients(x) : key === "owner_content" ? content(x) : key === "owner_evening" ? evening(x) : week({ ...x, fin: sees ? fin : null }); if (!m) continue;
+          const boss = key === "owner_week" && (p.role === "agency_owner" || !!p.is_director);                    // часы людей — только владельцу и директору, как в «Циклах»
+          if (boss && hours === undefined) hours = await hoursLoad(sb, ag, today).catch((e: any) => { console.error("digest hours", ag.id, String(e?.message || e).slice(0, 200)); return null; });
+          const m = key === "owner_clients" ? clients(x) : key === "owner_content" ? content(x) : key === "owner_evening" ? evening(x) : week({ ...x, fin: sees ? fin : null, hours: boss ? hours : null }); if (!m) continue;
           const { data: row } = await sb.from("deadline_reminders").upsert({ entity_type: key, entity_id: p.id, milestone: "day", due_key: today }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id");
           if (!row || !row.length) continue;                                                                     // сегодня уже писали
           const r = await tgSend(String(p.tg_user_id), m.text, null, tune(m.kb, key), quietNow(p, hour));
