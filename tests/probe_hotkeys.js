@@ -19,7 +19,7 @@ const SETUP = role => {
   const T = await p.evaluate(() => { const v = [...document.querySelectorAll('#app-ag .topbar2 > button')].filter(e => e.getClientRects().length); return { txt: v.map(e => e.textContent.trim()), title: v.map(e => e.title), last: v[v.length - 1].id, prof: document.getElementById('side-profile-nm').textContent }; });
   ok('ни имени сотрудника, ни шестерёнки, ни «Услуг»', !T.txt.some(x => /Нур-Ислам|Менеджер|Услуги/.test(x)) && !T.title.some(x => /Настройки|Профиль/.test(x)), T);
   ok('колокольчик остался и стоит последним', T.last === 'ntf-bell', T);
-  await p.click('#app-ag .side-profile-inner'); await p.waitForTimeout(400); const S = await p.evaluate(() => [...document.querySelectorAll('.pm3-i .lb')].map(e => e.textContent));
+  await p.click('#app-ag .sd-who'); await p.click('#sd-w .sd-mi:has-text("Настройки")'); await p.waitForTimeout(400); const S = await p.evaluate(() => [...document.querySelectorAll('.pm3-i .lb')].map(e => e.textContent));
   ok('профиль внизу слева открывает настройки, в них есть «Услуги» и «Горячие клавиши»', S[0] === 'Обзор' && S.includes('Услуги') && S.includes('Горячие клавиши'), S);
   await p.click('.pm3-i[data-s=sv]'); await p.waitForTimeout(400); await p.click('.pm3-sv button:nth-child(2)'); await p.waitForTimeout(500);
   ok('«Услуги» открывают окно услуг сразу на нужной вкладке', await p.evaluate(() => /Услуги агентства/.test(document.querySelector('#ov-pd2.on .npw').textContent) && _stplTab === 'tsvc')); await shut();
