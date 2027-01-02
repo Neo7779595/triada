@@ -321,17 +321,17 @@ async function step(chat_id: number, text: string) {
   const d = (s.data ?? {}) as Record<string, string | number>;
   if (s.step === "ag_name" || s.step === "tariff") {
     const name = text.replace(/\s+/g, " ").trim().slice(0, 60);
-    if (name.length < 2 || name.startsWith("/")) return void send(chat_id, W.askName);
+    if (name.length < 2 || name.startsWith("/")) return void await send(chat_id, W.askName);
     await setSess(chat_id, "contact", { ag_name: name });
-    return void send(chat_id, W.askContact(name), replyKb([[{ text: W.CONTACT_BTN, request_contact: true }]]));
+    return void await send(chat_id, W.askContact(name), replyKb([[{ text: W.CONTACT_BTN, request_contact: true }]]));
   }
   if (s.step === "contact" || s.step === "ag_slug" || s.step === "phone") {
     const digits = text.replace(/\D/g, "");
-    if (digits.length < 9 || digits.length > 15) return void send(chat_id, W.askContact(String(d.ag_name ?? "")), replyKb([[{ text: W.CONTACT_BTN, request_contact: true }]]));
-    return void makeOrder(chat_id, { ...d, owner_name: String(d.owner_name || "Владелец"), owner_phone: text.trim().slice(0, 30) });
+    if (digits.length < 9 || digits.length > 15) return void await send(chat_id, W.askContact(String(d.ag_name ?? "")), replyKb([[{ text: W.CONTACT_BTN, request_contact: true }]]));
+    return void await makeOrder(chat_id, { ...d, owner_name: String(d.owner_name || "Владелец"), owner_phone: text.trim().slice(0, 30) });
   }
-  if (s.order_id) return void send(chat_id, "<b>Ждём квитанцию</b>\nПриложите фото или файл из приложения банка. Если есть вопрос, напишите нам.", kb(W.SUPPORT_ROWS));
-  return void send(chat_id, "<b>Не удалось распознать сообщение</b>\nОткройте меню командой /start или напишите нам.", kb(W.SUPPORT_ROWS));
+  if (s.order_id) return void await send(chat_id, "<b>Ждём квитанцию</b>\nПриложите фото или файл из приложения банка. Если есть вопрос, напишите нам.", kb(W.SUPPORT_ROWS));
+  return void await send(chat_id, "<b>Не удалось распознать сообщение</b>\nОткройте меню командой /start или напишите нам.", kb(W.SUPPORT_ROWS));
 }
 
 // Пользователь поделился контактом → сами берём имя и телефон, без ручного ввода
@@ -954,10 +954,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: JSON_H });
   try { const _s = await settings(); if (_s.mini_app_url) WEBAPP_URL = String(_s.mini_app_url); } catch (_e) { /* fallback остаётся */ }
 
-  const url = new URL(req.url);
+  const url = new URL(req.url), task = url.searchParams.get("task");
 
   // ежедневная задача (pg_cron дёргает /functions/v1/tg-pay?task=sweep)
-  if (url.searchParams.get("task") === "sweep") {
+  if (task === "sweep") {
     if ((await whoIs(req)) !== "service") return new Response(JSON.stringify({ ok: false, error: "forbidden" }), { status: 403, headers: JSON_H });
     const s = await sweep();
     return new Response(JSON.stringify({ ok: true, ...s }), { headers: JSON_H });
@@ -965,7 +965,7 @@ Deno.serve(async (req) => {
 
   // раз в минуту, и только если есть работа: сорвавшееся — заново, неотправленное — дослать
   // Чек из «Подписки»: лежит в Telegram, отдаём только тому, кому видны оплаты этого агентства
-  if (url.searchParams.get("task") === "receipt") {
+  if (task === "receipt") {
     const no = (s: number) => new Response(JSON.stringify({ ok: false }), { status: s, headers: JSON_H });
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""), id = String((await req.json().catch(() => ({})))?.order ?? "");
     const { data: who } = jwt ? await db.auth.getUser(jwt) : { data: null };
@@ -982,7 +982,7 @@ Deno.serve(async (req) => {
   }
 
   // «Продлить» в кабинете: счёт приходит в чат до того, как человек туда перейдёт. Кто просит — по его входу в кабинет
-  if (url.searchParams.get("task") === "invoice") {
+  if (task === "invoice") {
     const out = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: JSON_H });
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""), code = String((await req.json().catch(() => ({})))?.code ?? "");
     const { data: who } = jwt ? await db.auth.getUser(jwt) : { data: null };
@@ -996,7 +996,7 @@ Deno.serve(async (req) => {
     return out({ ok: true, sent });
   }
 
-  if (url.searchParams.get("task") === "drain") {
+  if (task === "drain") {
     if ((await whoIs(req)) !== "service" && !(await cronKey(req))) return new Response(JSON.stringify({ ok: false, error: "forbidden" }), { status: 403, headers: JSON_H });
     await later(async () => {
       const till = Date.now() + WORK_MS;
