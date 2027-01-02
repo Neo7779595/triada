@@ -41,14 +41,14 @@ const show = () => { const c = document.getElementById('content-ag'); if (!c) re
     renderOverview();
     const cells = [...document.querySelectorAll('#content-ag .ov-quick-item')].map(c => ({
       l: c.querySelector('.l').textContent.trim(), v: c.querySelector('.v').textContent.trim(),
-      s: (c.querySelector('.s') || {}).textContent || '' }));
-    return { плитка: cells.find(c => /Концентрация/.test(c.l)) || null, всего: cells.length };
+      s: (c.querySelector('.s') || {}).textContent || '', u: (c.querySelector('.u') || {}).textContent || '' }));
+    return { плитка: cells.find(c => /Крупнейший/.test(c.l)) || null, всего: cells.length };
   }, [DATA, модули]);
   const ovOn = await свод({ finance: true });
   const ovOff = await свод(null);
   const ov = ovOn.плитка || {};
   console.log('    ' + JSON.stringify(ovOn));
-  ok('в сводке — концентрация выручки', /Концентрация выручки/.test(ov.l || ''), ovOn);
+  ok('в сводке — доля крупнейшего клиента в выручке', /Крупнейший/.test(ov.l || '') && ov.u === 'выручки', ovOn);
   ok('45% на крупнейшем проекте', ov.v === '45%', ov.v);
   ok('назван сам проект', /APOLO COFFEE/.test(ov.s || ''), ov.s);
   ok('раздел «Финансы» выключен — плитки про выручку нет вовсе',

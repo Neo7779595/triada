@@ -86,7 +86,7 @@ const STATE = { fish: 93, xp: 22, level: 2, look: { house: 'felt', food: 'dry', 
     ok(`ширина ${w}: ничего не обрезано и не вылезает`, !bad.length, bad.slice(0, 6));
   }
   /* слабый телефон: размытия нет, панель сплошная. В «Стекле» --bg-1 — плёнка, и сквозь панель читалась страница */
-  { const q = await b.newPage({ viewport: { width: 393, height: 830 } }); q.on('pageerror', e => errs.push(String(e).slice(0, 160))); await q.goto('http://127.0.0.1:8897/index.html?demo', { waitUntil: 'domcontentloaded' });
+  { const q = await b.newPage({ viewport: { width: 393, height: 830 } }); q.on('pageerror', e => errs.push(String(e).slice(0, 160))); await q.goto('http://127.0.0.1:8897/index.html?demo=full', { waitUntil: 'domcontentloaded' });
     await q.waitForFunction(() => window.KT && KT.panel && typeof PROJECTS !== 'undefined' && PROJECTS.length > 5, null, { timeout: 30000 });
     const A = await q.evaluate(async () => { const o = []; for (const lite of [true, false]) for (const t of ['glass', 'dark', 'light']) { document.documentElement.classList.toggle('fx-lite', lite); thSet(t); KT.panel('news'); await new Promise(r => setTimeout(r, 420));
       const e = document.getElementById('kt-pan'), c = getComputedStyle(e), n = (c.backgroundColor.match(/[\d.]+/g) || []).map(Number), al = n.length > 3 ? n[3] : 1; if (!e.classList.contains('on') || ((lite || t === 'glass') && al < 1)) o.push([lite, t, c.backgroundColor, e.className]); KT.panel(null); } return o; });

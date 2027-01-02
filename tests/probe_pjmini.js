@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 700) : '')); } };
-const U = 'http://127.0.0.1:8897/index.html?demo', SHOT = process.env.SHOT || '';
+const U = 'http://127.0.0.1:8897/index.html?demo=full', SHOT = process.env.SHOT || '';
 (async () => {
   const b = await chromium.launch(), errs = [], c = await b.newContext({ viewport: { width: 1440, height: 1010 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' }); await c.route('**/*.supabase.co/**', r => r.abort());
   const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); const wait = ms => p.waitForTimeout(ms);

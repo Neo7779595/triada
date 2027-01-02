@@ -3,7 +3,7 @@
 const { chromium } = require('playwright'); let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 600) : '')); } };
 (async () => {
   const b = await chromium.launch(), errs = [];
-  const open = async (w, h) => { const p = await (await b.newContext({ viewport: { width: w, height: h }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); await p.goto('http://127.0.0.1:8897/index.html?demo', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof DM !== 'undefined' && DM.on && PROJECTS.length > 5, null, { timeout: 25000 });
+  const open = async (w, h) => { const p = await (await b.newContext({ viewport: { width: w, height: h }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' })).newPage(); p.on('pageerror', e => errs.push(String(e).slice(0, 200))); await p.goto('http://127.0.0.1:8897/index.html?demo=full', { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => typeof DM !== 'undefined' && DM.on && PROJECTS.length > 5, null, { timeout: 25000 });
     await p.evaluate(async () => { const T = (await SB.from('project_tables').select('id,project_id')).data || [], own = PROJECTS.findIndex((x, i) => i > 2 && !T.some(t => String(t.project_id) === String(x.id)));   /* в демо у части проектов теперь свои отчёты: берём проект без них */
       let c = 'Дата;Кампания;Расход;Заявки\n'; for (let i = 1; i <= 28; i++) c += (i < 10 ? '0' : '') + i + '.12.2026;' + ['Каталог', 'Продажи'][i % 2] + ';' + i * 10 + ';' + (i % 7 + 1) + '\n'; window.__csv = c; openProject(own); pdTab('ads'); }); return p; };
   const p = await open(1500, 900);

@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (x !== undefined ? '  → ' + JSON.stringify(x) : '')); } };
-const U = 'http://127.0.0.1:8897/index.html?demo', SHOT = process.env.SHOT || '';
+const U = 'http://127.0.0.1:8897/index.html?demo=full', SHOT = process.env.SHOT || '';
 const win1251 = s => Buffer.from([...s].map(c => { const k = c.charCodeAt(0); return k < 128 ? k : k >= 0x410 && k <= 0x44f ? k - 0x350 : 63; }));
 (async () => {
   const b = await chromium.launch(), errs = [], c = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent', acceptDownloads: true });
@@ -114,7 +114,7 @@ const win1251 = s => Buffer.from([...s].map(c => { const k = c.charCodeAt(0); re
   await p.evaluate(() => { SB.storage.from = window._put; pd2Close(); });
   /* настоящая отправка — на странице без демо: там её режет правило страницы */
   const sent = []; await c.route('**/storage/v1/object/tool-files/**', r => { const q = r.request(); sent.push({ m: q.method(), h: q.headers(), n: (q.postDataBuffer() || '').length }); r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,apikey,content-type,x-upsert,cache-control' }, body: '{}' }); });
-  const p2 = await c.newPage(); await p2.goto(U.replace('?demo', ''), { waitUntil: 'load' }); await p2.waitForFunction(() => window.SUPA_URL && typeof tfPut === 'function');
+  const p2 = await c.newPage(); await p2.goto(U.replace('?demo=full', ''), { waitUntil: 'load' }); await p2.waitForFunction(() => window.SUPA_URL && typeof tfPut === 'function');
   const P = await p2.evaluate(async () => { SB.auth.getSession = async () => ({ data: { session: { access_token: 'metka' } } }); try { await tfPut('a/b.pdf', new File([new Uint8Array(300000)], 'b.pdf'), 'application/pdf', () => {}, () => true); return 'ok'; } catch (e) { return String(e); } }); await p2.close(); const S = sent.find(x => x.m === 'POST');
   ok('загрузка уходит в хранилище с типом файла и подписью входа', P === 'ok' && S && S.h['content-type'] === 'application/pdf' && S.h.authorization === 'Bearer metka' && S.h['x-upsert'] === 'false', [P, sent.map(x => x.m)]);
 

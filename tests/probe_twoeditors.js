@@ -10,7 +10,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
 (async () => {
   const b = await chromium.launch(), page = await (await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ru-RU', timezoneId: 'Asia/Tashkent' })).newPage(), errs = [];
   page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
-  const open = async () => { await page.goto('http://127.0.0.1:8897/index.html?demo', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5, null, { timeout: 25000 });
+  const open = async () => { await page.goto('http://127.0.0.1:8897/index.html?demo=full', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5, null, { timeout: 25000 });
     await page.evaluate(() => { window.__t = []; const t = window.toast; window.toast = m => { window.__t.push(String(m)); return t(m); }; localStorage.setItem('cp_gs_view', 'own'); window.__i = PROJECTS.findIndex(p => p.name === 'Пион'); window.__p = PROJECTS[window.__i].id;
       window.__plan = () => DEMO_DB.content_plans.find(x => x.project_id === window.__p); window.__sh = d => d.sheets.find(s => s.gid === 101);
       window.__mate = f => { const r = window.__plan(), d = JSON.parse(JSON.stringify(r.data)); f(d, window.__sh(d)); r.data = d; r.updated_at = new Date(Date.now() + Math.random() * 1000).toISOString(); }; }); };

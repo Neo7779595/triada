@@ -17,7 +17,7 @@ const U = 'http://127.0.0.1:8897/index.html';
   await page.route('**/*.supabase.co/**', r => r.abort());
   await page.goto(U, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => { localStorage.setItem('proba', '1'); }); const keys = () => page.evaluate(() => Object.keys(localStorage).sort().join()); const was = await keys();
-  const open = async () => { inDemo = true; await page.goto(U + '?demo', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5, null, { timeout: 25000 }); await page.waitForTimeout(500); };
+  const open = async () => { inDemo = true; await page.goto(U + '?demo=full', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => document.getElementById('app-ag').classList.contains('on') && PROJECTS.length > 5, null, { timeout: 25000 }); await page.waitForTimeout(500); };
   await open();
   const count = () => page.evaluate(() => JSON.stringify(Object.keys(DEMO_DB).map(k => [k, DEMO_DB[k].length])) + DEMO_DB.projects[0].name), c0 = await count();
 
