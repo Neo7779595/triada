@@ -316,11 +316,13 @@ async function start(chat_id: number) {
 }
 
 // Анкета — один вопрос: название. Дальше кнопка с контактом, а номер текстом тоже годится.
+/** Имя из Telegram бывает «красивым» шрифтом (𝐃𝐞𝐓𝐫𝐨𝐲𝐝): приводим к обычным буквам, иначе его не найти поиском, а вместо буквы на аватаре — «�». Режем по знакам, не пополам. */
+const cleanName = (s: unknown) => [...String(s ?? "").normalize("NFKC").replace(/\s+/g, " ").trim()].slice(0, 60).join("");
 async function step(chat_id: number, text: string) {
   const s = await getSess(chat_id);
   const d = (s.data ?? {}) as Record<string, string | number>;
   if (s.step === "ag_name" || s.step === "tariff") {
-    const name = text.replace(/\s+/g, " ").trim().slice(0, 60);
+    const name = cleanName(text);
     if (name.length < 2 || name.startsWith("/")) return void await send(chat_id, W.askName);
     await setSess(chat_id, "contact", { ag_name: name });
     return void await send(chat_id, W.askContact(name), replyKb([[{ text: W.CONTACT_BTN, request_contact: true }]]));
@@ -341,7 +343,7 @@ async function onContact(chat_id: number, contact: Record<string, any>, fromId?:
   if (!["contact", "phone"].includes(String(s.step))) { await send(chat_id, "Чтобы открыть кабинет, нажмите /start.", rmKb); return; }
   // чужая визитка: доступ ушёл бы не тому, кто платит
   if (contact.user_id && fromId && Number(contact.user_id) !== Number(fromId)) { await send(chat_id, W.foreignContact, replyKb([[{ text: W.CONTACT_BTN, request_contact: true }]])); return; }
-  const nm = [contact.first_name, contact.last_name].filter(Boolean).join(" ").trim();
+  const nm = cleanName([contact.first_name, contact.last_name].filter(Boolean).join(" "));
   await makeOrder(chat_id, { ...d, owner_name: String(nm || "Владелец").slice(0, 60), owner_phone: String(contact.phone_number ?? "").slice(0, 30) });
 }
 
@@ -563,7 +565,7 @@ async function renewProvision(order: Record<string, any>, by = "auto"): Promise<
   const { data: agRow } = await db.from("agencies").select("id,name,slug,tg_owner_chat").eq("id", order.renew_agency_id).maybeSingle();
   const ag: Record<string, any> = agRow ?? { id: order.renew_agency_id, name: order.ag_name, slug: order.ag_slug, tg_owner_chat: 1 };
   await say(Number(order.tg_chat_id), W.renewed(ag.name, res.paid_until),     // заказ проведён — первым делом клиенту, остальное подождёт
-    { key: "done:" + order.id, order: order.id, markup: { inline_keyboard: [webAppRow()[0]] } });
+    { key: "done:" + order.id, order: order.id, markup: { inline_keyboard: [webAppRow()] } });
 
   // ⚠ Security: tg_owner_chat НЕ перезаписываем из order.tg_chat_id.
   //   Оплату может провести директор/PM — их chat_id не должен становиться

@@ -84,6 +84,7 @@ function telegram(W) {
     const m = u.split('/').pop(), b = typeof o.body === 'string' ? JSON.parse(o.body) : Object.fromEntries(o.body || []); if (typeof b.reply_markup === 'string') b.reply_markup = JSON.parse(b.reply_markup);
     if (m === 'answerCallbackQuery') { W.cb.push(b); return J({ ok: true, result: true }); }
     if (!/^(send|edit)/.test(m)) return J({ ok: true, result: true });
+    const K = b.reply_markup && b.reply_markup.inline_keyboard; if (K && !(Array.isArray(K) && K.every(Array.isArray))) return J({ ok: false, error_code: 400, description: 'Bad Request: expected an Array of InlineKeyboardButton' }, 400);      // как в бою
     const chat = Number(b.chat_id); if (W.blocked && W.blocked.has(chat)) return J({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }, 403);
     const s = limit(chat); if (s) { W.tg429++; return J({ ok: false, error_code: 429, description: 'Too Many Requests: retry after ' + s, parameters: { retry_after: s } }, 429); }
     if (m === 'editMessageReplyMarkup') { W.edits.push(b); return J({ ok: true, result: {} }); }
