@@ -15,8 +15,8 @@ const z = ms => new Promise(r => setTimeout(r, ms));
 /* ── двери наружу ── */
 const W = {};                                                  // мир: таблицы, отправленное, сбои
 const reset = () => { Object.assign(W, { sent: [], edits: [], prov: 0, fail: {}, users: 0, slow: 0, t: {
-  orders: [{ id: 'new1', status: 'receipt', tg_chat_id: 501, ag_name: 'DTR SYSTEM', ag_slug: 'dtr', owner_name: 'Шеф', tariff_key: 'core', tariff_name: 'DTR CORE', months: 1, amount: 249013, currency: 'UZS', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 36e5).toISOString() },
-    { id: 'ren1', status: 'receipt', tg_chat_id: 502, renew_agency_id: 'a1', ag_name: 'DeTroyd Smart', ag_slug: 'smart', tariff_key: 'core', tariff_name: 'DTR CORE', months: 1, amount: 249014, currency: 'UZS', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 36e5).toISOString() }],
+  orders: [{ id: 'new1', status: 'receipt', tg_chat_id: 501, ag_name: 'DTR SYSTEM', ag_slug: 'dtr', owner_name: 'Шеф', tariff_key: 'core', tariff_name: 'DTR CORE', months: 1, tail: 13, amount: 249013, currency: 'UZS', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 36e5).toISOString() },
+    { id: 'ren1', status: 'receipt', tg_chat_id: 502, renew_agency_id: 'a1', ag_name: 'DeTroyd Smart', ag_slug: 'smart', tariff_key: 'core', tariff_name: 'DTR CORE', months: 1, tail: 14, amount: 249014, currency: 'UZS', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 36e5).toISOString() }],
   agencies: [{ id: 'a1', name: 'DeTroyd Smart', slug: 'smart', plan: 'core', days: 0, tg_owner_chat: 502 }], profiles: [{ id: 'super', role: 'superadmin' }, { id: 'o1', role: 'agency_owner', agency_id: 'a1' }, { id: 'mem', role: 'member' }],
   platform_settings: [{ id: 1, data: { pay_admin_chat: 900 } }], payment_receipts: [], tg_sessions: [{ chat_id: 502, order_id: 'ren1', data: {} }], bank_events: [], pay_intents: [], agency_invites: [] } }); };
 const ord = id => W.t.orders.find(o => o.id === id);
@@ -77,7 +77,7 @@ const to = c => W.sent.filter(m => Number(m.chat_id) === c).map(m => m.text), a1
 
   console.log('\n[Н] новый кабинет');
   reset(); W.slow = 60; const two = await Promise.all([task('confirm', 'new1'), btn('ok', 'new1')]);
-  ok('два одновременных подтверждения — один кабинет, один пароль клиенту, ложного «не создан» нет', W.prov === 1 && to(501).length === 1 && /создан/.test(to(501)[0]) && !/не создан/.test(to(501)[0]) && ord('new1').status === 'provisioned' && two[0].ok, { p: W.prov, m: to(501), a: to(900) });
+  ok('два одновременных подтверждения — один кабинет, один пароль клиенту, ложного «не создан» нет', W.prov === 1 && to(501).length === 1 && /открыт/.test(to(501)[0]) && !/ещё создаётся/.test(to(501)[0]) && ord('new1').status === 'provisioned' && two[0].ok, { p: W.prov, m: to(501), a: to(900) });
   reset(); W.slow = 60; const c = task('confirm', 'new1'); await z(20); r = await task('reject', 'new1'); await c;
   ok('«Отклонить», пока кабинет создаётся, — отказа нет', !r.ok && r.state === 'busy' && ord('new1').status === 'provisioned' && !to(501).some(t => /не подтверждён/.test(t)), r);
   reset(); W.fail.agencies = 'обрыв'; r = await task('confirm', 'new1'); const st = ord('new1').status, half = W.prov; delete W.fail.agencies; const again = await task('confirm', 'new1');
@@ -111,6 +111,9 @@ const to = c => W.sent.filter(m => Number(m.chat_id) === c).map(m => m.text), a1
   delete W.fail.order_renew; await sms2(T); ok('повтор после сбоя — проведено, событие одно', a1() === 30 && W.t.bank_events.length === 1 && W.t.bank_events[0].matched, W.t.bank_events);
   reset(); W.t.bank_events.push({ id: 'old', amount: 249014, matched: false, order_id: null, created_at: '2026-01-01T00:00:00Z' }); await tg({ message: { chat: { id: 502, type: 'private' }, from: { id: 502 }, photo: [{ file_id: 'f' }] } });
   ok('старое ничьё поступление новый заказ не оплачивает — решает человек', a1() === 0 && to(900).some(t => /на проверку/.test(t)), a1());
+  /* счета ровные: одну сумму ждут от разных людей, SMS никого не подтверждает — решает человек */
+  reset(); W.t.orders.forEach(o => Object.assign(o, { tail: 0, amount: 249014 })); await sms2(T); ok('ровные счета: SMS не угадывает, чей платёж, — поступление записано, никто не подтверждён', a1() === 0 && W.prov === 0 && W.t.bank_events.length === 1 && !W.t.bank_events[0].matched && W.t.orders.every(o => o.status === 'receipt'), W.t.orders);
+  await tg({ message: { chat: { id: 502, type: 'private' }, from: { id: 502 }, photo: [{ file_id: 'f' }] } }); ok('и квитанция к ровному счёту сама кабинет не продлевает, даже когда SMS уже пришла', a1() === 0 && to(900).some(t => /на проверку/.test(t)), a1());
   console.error = warn; fs.rmSync(TMP, { recursive: true, force: true });
   console.log('\n' + pass + ' ok · ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log(e); process.exit(1); });
