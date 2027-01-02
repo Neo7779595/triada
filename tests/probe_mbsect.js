@@ -79,7 +79,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('для экранного диктора таблица остаётся таблицей: 20 строк, у каждой заголовок и ячейки', await p.evaluate(() => { const t = document.querySelector('.ti-tbl'), R = [...t.tBodies[0].rows]; return t.getAttribute('role') === 'table' && R.length === 20 && R.every(r => /^(row|button)$/.test(r.getAttribute('role')) && r.querySelector('[role=rowheader]') && r.querySelectorAll('[role=cell]').length === 8); }));
   await p.click('#mb-fab'); await p.waitForTimeout(600);
   ok('«+» сразу открывает окно нового сотрудника, без промежуточного листа', await p.evaluate(() => !document.querySelector('#mb-fs') && !!document.querySelector('.ov.on')));
-  await p.evaluate(() => closeEmp()); await p.waitForTimeout(300); await go('cycles');
+  await p.evaluate(() => closeEmp()); await p.waitForTimeout(300); await p.evaluate(() => { CYN.old = true; }); await go('cycles');
   ok('«Циклы»: у обеих карточек с фильтрами своя кнопка', await p.evaluate(() => [...document.querySelectorAll('.cyc-filters')].map(x => x.querySelectorAll('.mb-fb').length + '/' + [...x.querySelectorAll('.dd')].filter(d => d.getClientRects().length).length).join()) === '1/0,1/0', await p.evaluate(() => document.querySelectorAll('.cyc-filters').length));
   await p.click('.cyc-filters .mb-fb'); await p.waitForTimeout(400);
   ok('«Циклы»: четыре списка — в листе фильтров, в разделе одна строка с поиском', await p.evaluate(() => document.querySelectorAll('#mb-fs .dd').length === 4 && document.querySelector('.cyc-filters').getBoundingClientRect().height < 60), await p.evaluate(() => document.querySelectorAll('#mb-fs .dd').length));

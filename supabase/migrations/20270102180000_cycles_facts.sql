@@ -38,6 +38,9 @@ begin
         'rk', t.review_kind, 'rs', extract(epoch from t.review_started)::bigint, 's', coalesce(s.j, '[]'), 'w', coalesce(w.j, '[]')) order by t.created_at, t.id)
       from t left join s on s.task_id = t.id left join w on w.task_id = t.id), '[]'),
     'projects', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'n', p.name, 'own', coalesce(p.own, false), 'st', p.status)) from public.projects p where p.id in (select t.project_id from t)), '[]'),
+    -- имена людей: владельцу и директору — все сотрудники (и уволенные: их часы остались), остальным — только своё
+    'people', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'n', p.full_name, 'av', p.avatar_url, 'c', p.color, 'r', p.role_title, 'own', p.role = 'agency_owner', 'off', p.archived_at is not null) order by p.full_name, p.id)
+                          from public.profiles p where p.agency_id = ag and p.role in ('agency_owner', 'member') and (mgr or p.id = uid)), '[]'),
     'norms', case when mgr then coalesce((select jsonb_object_agg(n.member_id, n.hours) from public.work_norms n where n.agency_id = ag), '{}') else '{}'::jsonb end)
     into r;
   return r;

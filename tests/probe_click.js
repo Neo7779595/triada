@@ -110,7 +110,7 @@ const show = () => { const c = document.getElementById('content-ag'); if (!c) re
       workCount: 2, workTotalSec: 203600, workMedianSec: 101800, workMeanSec: 101800, workP90Sec: 164000,
       workDoneCount: 1, workDoneAvgSec: 164000, workStages: [], workByAsg: [], workParetoPct: 50 });
     REV_Q = ''; WORK_Q = '';
-    renderCycles();
+    CYN.old = true; renderCycles();
   });
   await page.evaluate(show);
   await page.waitForTimeout(300);

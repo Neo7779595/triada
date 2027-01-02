@@ -12,7 +12,7 @@ const SETUP = () => {
   Q.tk = (id, x) => DB.project_tasks.push(Object.assign({ id, project_id: Q.A, stage_id: null, title: 'Задача ' + id, status: 'done', assignee_id: Q.M[0], assignees: [], due_date: null, due_time: null, time_spent: 0, timer_started: null, timer_plan_sec: null, review_spent: 0, review_started: null, review_by: null, review_kind: null, completed_at: null, created_at: iso(N - 60 * D), difficulty: null, priority: null }, x));
   Q.th = (id, o, n, t) => DB.task_history.push({ id: 't' + (++q), task_id: id, project_id: Q.A, task_title: id, old_status: o, new_status: n, changed_by: Q.M[0], created_at: iso(t) });
   Q.T = s => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
-  Q.cyc = async () => { await tLoadCycles(); agNav('cycles'); renderCycles(); };
+  Q.cyc = async () => { CYN.old = true; await tLoadCycles(); agNav('cycles'); renderCycles(); };
   Q.team = async tab => { await tLoadTeam(true); _teamPeriod = { key: '30d', days: 30, from: null, to: null }; _teamFilter = { dept: 'all', sort: 'tpi', q: '' }; teamTab = tab || 'employees'; TMK.v = 'map'; TMK.id = ''; agNav('team'); renderTeam(); return computeTeamMetrics(); };
   Q.row = () => computeTeamMetrics().rows.find(r => r.m._id === Q.M[0]);
 };
