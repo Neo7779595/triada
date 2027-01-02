@@ -8,6 +8,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { authorize, bearer, sameStr, denyText, cleanData, overLimit, approvalKeyboard, OWN_LINK_FIELDS } from "./auth.mjs";
 import { remindText } from "../_shared/remind.mjs";
+import { remindWeb } from "./remind_web.mjs";
 import { weekText } from "../_shared/week.mjs";
 import { clientPlace, groupBtn, mainApp, withBtn } from "../_shared/open.mjs";
 import { card, quote, title } from "../_shared/fmt.mjs";
@@ -108,8 +109,8 @@ serve(async (req) => {
 
   let body: any;
   try { body = await req.json(); } catch { return J({ ok: false, error: "bad json" }, 400); }
-  const { project_id, event_type } = body || {};
-  const data = cleanData(body && "data" in body ? body.data : {}, event_type);
+  const { project_id } = body || {}; let { event_type } = body || {};
+  let data = cleanData(body && "data" in body ? body.data : {}, event_type);
   if (!project_id || !event_type || !data) return J({ ok: false, error: "project_id, event_type и data-объект обязательны" }, 400);
 
   /* Кто зовёт: служба по ключу service_role или пользователь по своему токену входа. */
@@ -155,6 +156,21 @@ serve(async (req) => {
 
   const settings = proj.tg_settings || {};
   if (event_type !== "test" && settings[event_type] === false) return J({ ok: false, skipped: "событие выключено в настройках" });
+
+  /* «Напомнить» из кабинета: что напоминать, решает база, а не запрос; дальше — обычное client_remind */
+  let undo: null | (() => Promise<unknown>) = null;
+  if (event_type === "remind_task") {
+    const KEY = { entity_type: "client_remind", milestone: "day" };
+    const R: any = await remindWeb(data, proj, {
+      today: () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10),
+      load: async (id: string) => { const [t, a] = await Promise.all([sb.from("project_tasks").select("id,title,status,review_kind,review_started").eq("id", id).eq("project_id", proj.id).maybeSingle(), sb.from("task_approvals").select("id,title,status,sent_at").eq("task_id", id).eq("project_id", proj.id)]); return t.data ? { task: t.data, approvals: a.data || [] } : null; },
+      marked: async (id: string, day: string) => { const { count } = await sb.from("deadline_reminders").select("id", { count: "exact", head: true }).match({ ...KEY, entity_id: id, due_key: day }); return !!count; },
+      mark: async (id: string, day: string) => { const { data: m } = await sb.from("deadline_reminders").upsert({ ...KEY, entity_id: id, due_key: day }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); return !!(m && m.length); },
+      unmark: async (id: string, day: string) => { await sb.from("deadline_reminders").delete().match({ ...KEY, entity_id: id, due_key: day }); },
+    });
+    if (R.reply) return J(R.reply, R.status);
+    event_type = "client_remind"; data = R.data; undo = R.undo;
+  }
 
   let done = 0, total = 0;
   const { data: stages } = await sb.from("project_stages").select("status").eq("project_id", project_id);
@@ -208,6 +224,8 @@ serve(async (req) => {
     }
     if (!ok) errText = jr.description || "telegram error";
   } catch (_e) { errText = "network error"; }            // сам текст ошибки наружу не отдаём: в нём адрес запроса
+
+  if (!ok && undo) await undo();                         // не ушло — сегодня можно попробовать ещё раз
 
   await sb.from("telegram_outbox").insert({
     project_id, agency_id: proj.agency_id, chat_id: proj.tg_chat_id,

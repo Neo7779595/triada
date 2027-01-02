@@ -20,7 +20,7 @@
 //     принимаем: лимит — от засыпания группы, а не точный счётчик.
 
 export const KNOWN = new Set(["stage_start", "stage_done", "project_done", "brief_ready", "content_ready",
-  "deadline_soon", "deadline_overdue", "report_published", "task_review", "client_remind", "client_week", "test"]);
+  "deadline_soon", "deadline_overdue", "report_published", "task_review", "client_remind", "client_week", "remind_task", "test"]);
 export const SERVICE_ONLY = new Set(["deadline_soon", "deadline_overdue", "client_remind", "client_week"]);
 export const STAFF_ROLES = new Set(["agency_owner", "member", "superadmin"]);
 export const LIMIT_HOUR = 30;
@@ -85,6 +85,8 @@ export function authorize(caller, project, eventType, seen, works) {
   const sameAgency = !!caller.agency_id && String(caller.agency_id) === String(project.agency_id || "");
   if (role !== "superadmin" && !sameAgency) return { ok: false, why: "forbidden" };
   if (!seen || !works) return { ok: false, why: "forbidden" };
+  /* «Напомнить» в «Циклах»: то же право, что у кнопки в боте (tg-webhook/remind.mjs) — владелец и директор */
+  if (String(eventType) === "remind_task" && role !== "agency_owner" && role !== "superadmin" && !caller.is_director) return { ok: false, why: "forbidden" };
   return { ok: true };
 }
 
