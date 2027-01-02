@@ -4403,6 +4403,8 @@ dialog.sbf,dialog.sbq{margin:auto;border:1px solid var(--line-2);color:var(--txt
 .sp-l .sb-r{grid-template-columns:1.5fr 1fr 1fr 150px;min-height:60px}.sp-l .h{min-height:44px}.sp-l b small{font:500 14px/1.3 var(--font);color:var(--txt-2);margin-left:6px}.sp-l .sb-b{height:40px;color:var(--on-acc,#06231d);font:650 14px/1 var(--font)}.sp-l .sb-b.g{color:var(--txt)}.sb-b:disabled{opacity:.6;cursor:default}.sp-h{margin-top:10px;font:500 14px/1.4 var(--font);color:var(--txt-2);min-height:20px}
 .tt-old{margin-top:18px}.tt-old summary{cursor:pointer;font:600 14px/1.4 var(--font);color:var(--txt-2);padding:8px 2px;width:max-content;max-width:100%}
 @media(max-width:800px){.sp-t{grid-template-columns:1fr 1fr}.sp-l .sb-r{grid-template-columns:1fr auto;padding:12px 14px}.sp-l .h{display:none}.sp-l .sb-r>:nth-child(2){grid-row:auto;grid-column:auto}.sp-l .sb-r>:nth-child(3){grid-row:2;grid-column:1}.sp-l .sb-r>.sb-b{grid-row:2;grid-column:2}}
+/* вышла новая версия, а человек занят: тихая строка внизу */
+#ver-new{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9990;display:flex;align-items:center;gap:14px;padding:8px 8px 8px 18px;border-radius:14px;border:1px solid var(--line-2);background:var(--clm-solid,var(--bg-1));color:var(--txt);font:550 15px/1.3 var(--font);box-shadow:0 14px 40px rgb(0 0 0/.35);white-space:nowrap}#ver-new button{height:40px;padding:0 16px;border:0;border-radius:11px;background:var(--accent);color:var(--on-acc,#06231d);font:700 14px/1 var(--font);cursor:pointer}body.m-app #ver-new{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 /* карточка «Нашего проекта» */
 @media (min-width:769px){#pj-list>.pjh{content-visibility:auto;contain-intrinsic-size:auto 606px}}
 .owc{position:relative;container-type:inline-size;margin-bottom:16px;border-radius:26px;overflow:hidden;cursor:pointer;color:#eef1f6;background:radial-gradient(70% 150% at 0 100%,#22386f 0,transparent 62%),linear-gradient(160deg,#141a27,#0f131c);box-shadow:inset 0 0 0 1px rgb(255 255 255/.14)}.owc.is-pinned{box-shadow:inset 0 0 0 1.5px #3fe6cb}.owc :is(p,h4,ol){margin:0;padding:0}.owc :is(button,[tabindex]):focus-visible{outline:2px solid #6df0d2;outline-offset:2px}
@@ -71258,6 +71260,42 @@ function sswShow(kind){
 window.addEventListener('storage', sswOnStorage);
 document.addEventListener('visibilitychange', function(){ if(!document.hidden){ sswCheck(false); const g = document.querySelector('#ssw .ssw-go'); if(g) g.focus(); } });
 window.addEventListener('pageshow', function(){ sswCheck(false); });
+
+/* ═══════════ ВКЛАДКА СО СТАРОЙ ВЕРСИЕЙ ═══════════
+   02.01.2027: вкладка, открытая со вчера, показывала «Наш проект» обычным и без переключателя — в её коде его ещё не было.
+   Сверяем имена файлов кабинета (/app-<отпечаток>): при открытии, при возврате на вкладку и раз в 10 минут.
+   Вышла новая версия: ничего не открыто и не набрано — обновляемся сами; человек занят — кнопка внизу, решает он. */
+const VER = { etag:'', at:0, busy:false, next:'' };
+const verOf = s => [...new Set(String(s).match(/\/app-[\w.-]+\.(?:js|css)/g)||[])].sort().join();
+const verMine = () => verOf([...document.querySelectorAll('script[src*="/app-"],link[href*="/app-"]')].map(e => e.getAttribute('src')||e.getAttribute('href')).join(' '));
+function verIdle(){
+  if(document.querySelector('.ov.on,dialog[open],[contenteditable="true"]:focus,.drawer.on,#dm.on') || document.fullscreenElement) return false;
+  const f = document.activeElement; if(f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && f.value) return false;     // курсор в пустом поле (вход, поиск) — ещё не работа
+  return ![...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea')].some(e => e.offsetParent && e.value && e.value !== e.defaultValue);
+}
+function verGo(){ try{ sessionStorage.setItem('dtr-ver', VER.next); }catch(_){} location.reload(); }
+function verTell(){
+  let b = document.getElementById('ver-new'); if(b) return;
+  b = document.createElement('div'); b.id = 'ver-new'; b.setAttribute('role', 'status');
+  b.innerHTML = '<span>Вышло обновление</span><button type="button" onclick="verGo()">Обновить</button>'; document.body.appendChild(b);
+}
+window.verGo = verGo;
+async function verCheck(){
+  const mine = verMine(); if(!mine || window.DEMO || VER.busy || Date.now() - VER.at < 20000) return; VER.busy = true; VER.at = Date.now();
+  try{
+    const r = await fetch('/', { method:'HEAD', cache:'no-store' }), tag = r.ok && (r.headers.get('etag') || r.headers.get('last-modified')) || '';
+    if(tag && tag !== VER.etag){                                     // страница на сервере другая — смотрим, другой ли код
+      const g = await fetch('/', { cache:'no-store' }), now = g.ok ? verOf(await g.text()) : ''; if(now) VER.etag = tag;
+      VER.next = now && now !== mine ? now : '';
+    }
+  }catch(_){ /* нет связи — в другой раз */ } finally{ VER.busy = false; }
+  if(!VER.next) return;
+  let tried = ''; try{ tried = sessionStorage.getItem('dtr-ver') || ''; }catch(_){}
+  if(tried !== VER.next && verIdle()) verGo(); else verTell();       // второй раз сами не перезагружаемся
+}
+document.addEventListener('visibilitychange', () => { if(!document.hidden) verCheck(); });
+window.addEventListener('pageshow', e => { if(e.persisted) verCheck(); });
+setTimeout(verCheck, 4000); setInterval(() => { if(!document.hidden) verCheck(); }, 600000);
 
 /* ═══════════ ПРОВЕРКА, ЖИВА ЛИ СЕССИЯ ═══════════
    Когда руководитель меняет сотруднику пароль, сервер уничтожает его сессии.
