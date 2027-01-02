@@ -44,7 +44,7 @@ const seed = (multi) => {
   REV_Q = ''; WORK_Q = ''; REV_PERIOD = 'all'; WORK_PERIOD = 'all';
   REV_SORT = 'desc'; WORK_SORT = 'desc'; REV_ASG = 'all'; WORK_ASG = 'all';
   REV_PROJ = 'all'; WORK_PROJ = 'all';
-  renderCycles();
+  CYN.old = true; renderCycles();
 };
 const show = () => { const c = document.getElementById('content-ag'); if (!c) return;
   document.body.appendChild(c);

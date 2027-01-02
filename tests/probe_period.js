@@ -92,7 +92,7 @@ const собрать = () => [...document.querySelectorAll('#content-ag .per-tag
       workStages: [], workByAsg: [], workParetoPct: 20,
     });
     window.CYCLES = CYCLES;
-    renderCycles();
+    CYN.old = true; renderCycles();
   };
   const CY = await page.evaluate(([сценаSrc, собратьSrc]) => {
     (0, eval)('(' + сценаSrc + ')')();

@@ -192,7 +192,7 @@ const setup = () => {
       ],
       reviewStages: [], reviewByWho: [], reviewNow: 1, reviewCount: 3, reviewTotalSec: 70000, reviewAvgSec: 23333,
       workTopTasks: [], workCount: 0, workStages: [], workByAsg: [], workParetoPct: 0 });
-    REV_Q = ''; renderCycles();
+    REV_Q = ''; CYN.old = true; renderCycles();
     const c = document.getElementById('content-ag'); document.body.appendChild(c);
     c.style.cssText = 'position:fixed;left:0;top:0;width:1460px;height:900px;overflow:auto;background:#0a0d0c;z-index:1;display:block;padding:20px';
     const chips = [...document.querySelectorAll('#content-ag .cyc-rv')].map(e => e.textContent.trim());
