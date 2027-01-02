@@ -46,6 +46,8 @@ create table public.projects (
   mrr bigint, created_at timestamptz default now(), cl_hidden jsonb, tg_chat_id text
 );
 create table public.project_members (project_id uuid, member_id uuid);
+create table public.project_tags (id uuid primary key default gen_random_uuid(), agency_id uuid references public.agencies(id) on delete cascade, kind text not null, name text not null, color text,
+  constraint project_tags_agency_id_kind_name_key unique (agency_id, kind, name), constraint project_tags_kind_check check (kind = any (array['category','service','tariff','dept','fincat_exp','fincat_inc'])));
 create table public.miro_boards (
   id uuid primary key default gen_random_uuid(), project_id uuid, board_id text, client_visible boolean
 );
