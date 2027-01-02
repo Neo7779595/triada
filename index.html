@@ -80606,7 +80606,7 @@ function _agClockTick(){
   const y=n.getFullYear(), start=new Date(y,0,1,0,0,0,0), end=new Date(y+1,0,1,0,0,0,0);
   const pct=(n-start)/(end-start)*100;
   const totalDays=Math.round((end-start)/86400000), dayOfYear=Math.floor((n-start)/86400000)+1;
-  const fl=document.getElementById('clk-fill'); if(fl&&fl._v!==pct.toFixed(2)){ fl._v=pct.toFixed(2); fl.style.width=pct.toFixed(3)+'%'; fl.title='осталось '+Math.max(0,totalDays-dayOfYear)+' дн'; }
+  const fl=document.getElementById('clk-fill'); if(fl&&fl._v!==dayOfYear+':'+pct.toFixed(2)){ fl._v=dayOfYear+':'+pct.toFixed(2); fl.style.width=pct.toFixed(3)+'%'; fl.title='осталось '+Math.max(0,totalDays-dayOfYear)+' дн'; }
   const pc=document.getElementById('clk-pct'); put(pc,pct.toFixed(2)+'%');
   const dd=document.getElementById('clk-days'); if(dd&&dd._v!==dayOfYear){ dd._v=dayOfYear; dd.innerHTML='день <b>'+dayOfYear+'</b> / '+totalDays; }
 }
@@ -80709,7 +80709,7 @@ function sdClock(){ if(!SD.on) return; const n=new Date(), a=document.getElement
 async function sdPause(id){ const t=OP.tasks.find(x=>String(x.id)===id); if(!t) return; const pm=opPomoGet(), ps=pm&&pm.phase==='paused'&&String(pm.task_id)===id; if(t.timer_started&&!opMyTimer(t)){ sdFoot(); return; } if(ps) await opPomoResume(); else if(opMyTimer(t)&&t.timer_plan_sec) await opPomoPause(id); else await opTimer(id); SD.last=id; OP.stale=true; sdFoot(); sdFill(); }
 /* план дня и таймер нужны панели с самого входа: тихо подгружаем, когда страница уже открылась */
 /* загрузили впрок: изменения ловит живое обновление, а через минуту на всякий случай перечитаем при входе в «Планёрку» */
-function sdOld(){ setTimeout(()=>{ if(OP.loaded&&!plOnScreen()) OP.stale=true; },6e4); }
+function sdOld(){ const g=OP.gen||0; setTimeout(()=>{ if(!OP.loaded||g!==(OP.gen||0)) return; if(!plOnScreen()) OP.stale=true; else if(!OP.loading) opLoad(true).then(opPaint); },6e4); }
 function sdIdle(){ if(!sdFit()||!SD.uid||!plAllowed()||typeof OP==='undefined'||OP.loaded) return; sdLazyNow('op',async()=>{ await opLoad(); if(!OP.loaded) throw new Error(OP.err||'load'); sdOld(); sdFoot(); }); }
 function sdLazyNow(k,f){ const d=SD.dw; SD.dw=0; sdLazy(k,600,f); SD.dw=d; }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) sdFill(); });
@@ -94351,7 +94351,7 @@ function mbSheet(kind,mod){ mbSheetClose(true); const m=mod||mbMod(), g=mbTbGet(
   /* «Добавить» и выбор проекта открывают своё — лист уходит следом */
   el.querySelector('.mb-fsb').addEventListener('click',e=>{ const q=kind==='add'?'button':g.c.pick; if(q&&e.target.closest(q)) setTimeout(()=>mbSheetClose(),0); });
   requestAnimationFrame(()=>el.classList.add('on')); document.body.classList.add('m-lock'); el.querySelector('.mb-fsp').focus({preventScroll:true}); }
-function mbSheetClose(now){ const S=MB.sheet; if(!S) return; if(typeof OP!=='undefined'&&OP.dd) OP.dd=''; mbSheetBack(); MB.sheet=null; document.body.classList.remove('m-lock'); S.el.classList.remove('on'); if(now) S.el.remove(); else setTimeout(()=>S.el.remove(),260); mbTbApply(); if(S.m==='pd'&&mbPhone()) mbTbDo('pd',mbTbGet('pd'));
+function mbSheetClose(now){ const S=MB.sheet; if(!S) return; if(typeof OP!=='undefined'&&OP.dd) OP.dd=''; mbSheetBack(); MB.sheet=null; document.body.classList.remove('m-lock'); S.el.classList.remove('on'); if(now){ S.el.remove(); hsFix(); } else setTimeout(()=>S.el.remove(),260); mbTbApply(); if(S.m==='pd'&&mbPhone()) mbTbDo('pd',mbTbGet('pd'));
   if(S.ae&&S.ae.isConnected) S.ae.focus({preventScroll:true}); }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&MB.sheet&&!document.querySelector('.ov.on')){ e.stopPropagation(); mbSheetClose(); } },true);
 (()=>{ const c=document.getElementById('content-ag'); if(c) new MutationObserver(()=>{ if(mbPhone()&&!mbOn()) mbTbApply(); }).observe(c,{childList:true,subtree:true}); })();
