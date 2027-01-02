@@ -382,8 +382,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     await p2.tap('#dpw-op-tw-due .dp-trigger'); await p2.waitForTimeout(350);
     const pk = await p2.evaluate(() => ({ pick: !!document.querySelector('#op-tw .op-tw-pick'), dp: !!document.querySelector('.dp-pop'), y: document.querySelector('#op-tw .op-tw-b').scrollTop }));
     ok('375 px: список ответственных открыт, окно пролистано вниз — одно нажатие на «Срок» закрывает список и открывает календарь', !pk.pick && pk.dp, pk);
-    const ps = await p2.evaluate(async () => { const b = document.querySelector('#op-tw .op-tw-b'), has = () => !!document.querySelector('.dp-pop'), w = () => new Promise(r => setTimeout(r, 120)), o = {}; if (!has()) dpOpen('op-tw-due'); await w(); b.dispatchEvent(new Event('scroll')); await w(); o.late = has(); b.scrollTop -= 60; await w(); o.moved = has(); return o; });
-    ok('375 px: запоздалый сигнал прокрутки календарь не закрывает, настоящая прокрутка — закрывает', ps.late && !ps.moved, ps);
+    const ps = await p2.evaluate(async () => { const b = document.querySelector('#op-tw .op-tw-b'), has = () => !!document.querySelector('.dp-pop'), w = () => new Promise(r => setTimeout(r, 120)), o = {}; if (!has()) dpOpen('op-tw-due'); await w(); const W = document.getElementById('dpw-op-tw-due'), y0 = W.getBoundingClientRect().top; opTwPaint(); await w(); o.re = has() && Math.abs(W.getBoundingClientRect().top - y0) < 3; b.dispatchEvent(new Event('scroll')); await w(); o.late = has(); b.scrollTop -= 60; await w(); o.moved = has(); return o; });
+    ok('375 px: окно перерисовалось под открытым календарём — поле и календарь на месте', ps.re, ps); ok('375 px: запоздалый сигнал прокрутки календарь не закрывает, настоящая прокрутка — закрывает', ps.late && !ps.moved, ps);
     await ctx2.close(); }
   ok('без ошибок на странице', errs.length === 0, errs);
   console.log('\n' + pass + ' ok · ' + fail + ' fail');

@@ -66779,7 +66779,8 @@ function opTwPaint(){ const m=document.getElementById('op-tw'); if(!m) return;
   const ae=document.activeElement, key=ae&&m.contains(ae)?(ae.id||ae.dataset.k||''):'', sel=ae&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
   const had=new Set(Array.from(m.querySelectorAll('[data-who]')).map(e=>e.dataset.who)), first=!m.querySelector('.op-tw-h');
   const scr=Array.from(m.querySelectorAll('[data-twscroll]')).map(e=>[e.dataset.twscroll,e.scrollTop]);   /* колонки окна листаются сами — место переживает перерисовку */
-  const wl=(m.querySelector('.op-tw-who')||{}).scrollLeft||0; mvMorph(m,opTwHTML()); opTwDescInit();
+  const wl=(m.querySelector('.op-tw-who')||{}).scrollLeft||0, gap=m.querySelector('.dp-pop')&&m.querySelector('.op-tw-pkgap'), gc=gap&&gap.parentElement; mvMorph(m,opTwHTML()); opTwDescInit();
+  if(gap&&!gap.isConnected&&gc.isConnected&&m.querySelector('.dp-pop')) gc.appendChild(gap);   /* календарь открыт, а окно перерисовали (догрузились виды работ) — распорка остаётся, иначе поле уедет из-под календаря */
   const wn=m.querySelector('.op-tw-who'); if(wn){ wn.scrollLeft=wl; opTwWhoEdge(wn); }
   scr.forEach(([k,v])=>{ const e=m.querySelector('[data-twscroll="'+k+'"]'); if(e) e.scrollTop=v; });
   if(opMoOn()&&!first){ const E=opMoEase();
