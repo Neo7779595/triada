@@ -118,7 +118,7 @@ async function axText(page, k) {
 
   console.log('\n[Л] слабое устройство (fx-lite)');
   ({ page, errs } = await open(ctx));
-  await page.evaluate(() => document.documentElement.classList.add('fx-lite'));
+  await page.evaluate(() => document.documentElement.classList.add('fx-lite', 'fx-still'));
   await page.click('.op-st-t tbody .op-st-pb >> text="Нур-Ислам"'); await page.waitForTimeout(60);
   const lite = { heat: await A(page, '#op-ps .op-ps-wk i'), days: await A(page, '#op-ps .op-ps-d'), kps: await A(page, '#op-ps .op-ps-kp') };
   ok('карта и календарь без волн, плитки и счёт остаются', lite.heat.every(c => c[0] === 'none') && lite.days.every(c => c[0] === 'none') && lite.kps.every(c => c[0] === 'opPsUp') && Number((await N(page, 'done')).n) < 2,

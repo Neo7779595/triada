@@ -79,8 +79,8 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   await page.evaluate(() => pd2Open('<div class="modal"><iframe src="about:blank"></iframe></div>')); await page.waitForTimeout(800);
   ok('в окне просмотрщик (iframe) — закрытие без копии', await page.evaluate(() => { pd2Close(); return !document.querySelector('.mv-ghost'); }));
   await page.waitForTimeout(300);
-  await page.evaluate(() => { document.documentElement.classList.add('fx-lite'); opCsOpen('c2', 'wip'); }); await page.waitForTimeout(800);
-  ok('слабое устройство (fx-lite) — закрытие без копии', await page.evaluate(() => { pd2Close(); const r = !document.querySelector('.mv-ghost'); document.documentElement.classList.remove('fx-lite'); return r; }));
+  await page.evaluate(() => { document.documentElement.classList.add('fx-lite', 'fx-still'); opCsOpen('c2', 'wip'); }); await page.waitForTimeout(800);
+  ok('слабое устройство (fx-lite) — закрытие без копии', await page.evaluate(() => { pd2Close(); const r = !document.querySelector('.mv-ghost'); document.documentElement.classList.remove('fx-lite', 'fx-still'); return r; }));
   await page.waitForTimeout(300);
 
   console.log('\n[Т] окно задачи: поле с курсором переживает перерисовку');
