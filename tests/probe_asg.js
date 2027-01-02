@@ -74,7 +74,7 @@ const setup = () => {
       titles: [...w.querySelectorAll('.cdd-lbl .asg-face')].map(x => x.getAttribute('title')),
       on: w.querySelectorAll('.cdd-opt.on').length, clear: !!w.querySelector('.asg-clear'),
       done: !!w.querySelector('.asg-done'), cnt: (w.querySelector('.asg-cnt') || {}).textContent,
-      lbl: [...document.querySelectorAll('.tskm-pl')].map(x => x.textContent.trim())[1] };
+      lbl: [...document.querySelectorAll('.tskm-pl')].map(x => x.textContent.trim())[2] };   // [1] — «Тип задачи», появился 02.01.2027
   });
   console.log('    ' + JSON.stringify(form));
   ok('поле стало множественным', form.multi && form.val === 'm1,m2,m3,m4', form);
