@@ -33,5 +33,6 @@ export function strayText(amount, orders, days) {
   const who = (o) => esc(o.ag_name || "—") + " (" + esc(o.ag_slug || "—") + ")" + ([o.owner_name, o.owner_phone].some(Boolean) ? ", " + esc([o.owner_name, o.owner_phone].filter(Boolean).join(", ")) : "");
   if (!orders.length) return "<b>Деньги пришли, заказа нет</b>\n" + sum(amount) + "\n\nНи одного счёта на такую сумму за " + days + " дня. Если это оплата подписки, найдите клиента и подтвердите его заказ.";
   if (orders.length > 1) return "<b>Деньги пришли, а счетов с такой суммой несколько</b>\n" + sum(amount) + "\n" + orders.map((o) => "• " + who(o)).join("\n") + "\n\nУточните у клиентов, кто платил.";
+  if (["pending", "receipt"].includes(orders[0].status)) return "<b>Поступила оплата</b>\n" + sum(amount) + "\nСчёт" + (orders[0].no ? " № " + esc(orders[0].no) : "") + ": " + who(orders[0]) + "\n\n" + (orders[0].status === "receipt" ? "Квитанция уже у вас. Если всё сходится, подтвердите заказ." : "Квитанцию клиент ещё не прислал. Если это он, подтвердите заказ.");
   return "<b>Деньги пришли по " + (orders[0].status === "rejected" ? "отклонённому заказу" : "истёкшему счёту") + "</b>\n" + sum(amount) + "\n" + who(orders[0]) + "\n\nЕсли это он, подтвердите заказ.";
 }

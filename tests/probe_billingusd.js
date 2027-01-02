@@ -1,8 +1,8 @@
 /* probe_billingusd — оплата подписки в долларах рядом с оплатой в сумах (tg-pay/money.mjs).
 
-   Узбекистан платит как раньше: сумы, карта Humo/Uzcard, «хвост» в сумах, проверка чека до сума,
+   Узбекистан платит сумами на карту Humo/Uzcard, сумма ровная, проверка чека до сума,
    текст счёта — слово в слово прежний. Казахстан, Кыргызстан, Таджикистан, другие страны — доллары на Visa:
-   «хвост» в центах, рядом «≈ в вашей валюте» по курсу ЦБ, инструкция для банка, имя получателя латиницей.
+   сумма ровная, рядом «≈ в вашей валюте» по курсу ЦБ, инструкция для банка, имя получателя латиницей.
    Чек: в долларах — до цента; в местной валюте — по курсу ЦБ ±3% (решает человек).
    Долларовая касса включена, только когда в настройках есть Visa и у тарифов есть цены в долларах.
 
@@ -41,15 +41,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
   ok('без Visa долларовой кассы нет — всё как раньше', M.payCard({ pay_card: S.pay_card }, 'USD') === null && !M.usdEnabled({ pay_card: S.pay_card }, [CORE]));
   ok('без цен в долларах долларовой кассы нет, даже с Visa', !M.usdEnabled(S, [PRO]));
   ok('Visa и цена в долларах — касса включена', M.usdEnabled(S, [PRO, CORE]));
-  const uz = M.payLines({ amount: 249437, tail: 437, currency: 'UZS' }, S, {}, esc);
-  ok('счёт в сумах — слово в слово прежний', uz === 'Сумма — <code>249 437</code> сум\nКарта — <code>8600 1234 5678 9012</code>\nПолучатель — MIRANSHAH\nПоследние цифры — <b>437</b>, по ним платёж найдётся автоматически', uz);
-  const kz = M.payLines({ amount: 20.37, tail: 37, currency: 'USD', country: 'KZ' }, S, FX, esc);
-  ok('счёт в долларах для Казахстана: $20.37 ≈ 10 185 ₸, Visa, имя латиницей, «37 ¢», как перевести из Kaspi',
-    kz.startsWith('Сумма — <code>$20.37</code> ≈ 10 185 ₸\nКарта Visa — <code>4169 5858 0000 7777</code>\nПолучатель — <code>NUR-ISLAM</code>\nПоследние цифры — <b>37 ¢</b>')
-      && /Kaspi: Переводы → Международные переводы → на карту Visa/.test(kz) && /Переведите ровно \$20\.37/.test(kz), kz);
-  const tj = M.payLines({ amount: 9.05, tail: 5, currency: 'USD', country: 'TJ' }, S, FX, esc);
-  ok('Таджикистан: «≈ 91 смн», «05 ¢», Alif', /\$9\.05<\/code> ≈ 91 смн/.test(tj) && /<b>05 ¢<\/b>/.test(tj) && /Alif/.test(tj), tj);
-  ok('имя получателя в HTML экранируется', /&lt;b&gt;/.test(M.payLines({ amount: 20.37, tail: 37, currency: 'USD', country: 'KZ' }, { ...S, pay_holder_usd: '<b>X' }, FX, esc)));
+  /* счёт теперь один текст на все случаи — words.mjs; сумма ровная, без хвоста (владелец, 02.01.2027) */
+  const WD = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-pay', 'words.mjs')).href), NOW = Date.parse('2027-01-02T10:00:00Z'), B = (o, s = S) => WD.bill({ no: 1001, ag_name: 'DeTroyd Smart', months: 1, created_at: NOW, ...o }, s, { usd: 20, fx: FX, now: NOW });
+  const uz = B({ amount: 249000, currency: 'UZS' });
+  ok('счёт в сумах: ровная сумма, карта, получатель; копируются «249000» и карта без пробелов', /Итого: <b>249 000 сум<\/b> \(20 \$ по курсу ЦБ\)/.test(uz.text) && /Карта: <code>8600 1234 5678 9012<\/code>/.test(uz.text) && /Получатель: MIRANSHAH/.test(uz.text) && !/оследн/.test(uz.text)
+    && uz.rows[0][0].copy_text.text === '249000' && uz.rows[0][1].copy_text.text === '8600123456789012', uz);
+  const kz = B({ amount: 20, currency: 'USD', country: 'KZ' });
+  ok('счёт в долларах для Казахстана: $20 ≈ 10 000 ₸, Visa, имя латиницей, как перевести из Kaspi', /<b>\$20<\/b> \(≈ 10 000 ₸\)/.test(kz.text) && /Карта Visa: <code>4169 5858 0000 7777<\/code>/.test(kz.text) && /Получатель: NUR-ISLAM/.test(kz.text) && /Kaspi: Переводы → Международные переводы → на карту Visa/.test(kz.text) && kz.rows[0][0].copy_text.text === '20', kz);
+  const tj = B({ amount: 9, currency: 'USD', country: 'TJ' });
+  ok('Таджикистан: «≈ 90 смн», Alif', /\$9<\/b> \(≈ 90 смн\)/.test(tj.text) && /Alif/.test(tj.text), tj.text);
+  ok('имя получателя и название агентства в HTML экранируются', /&lt;b&gt;X/.test(B({ amount: 20, currency: 'USD', country: 'KZ' }, { ...S, pay_holder_usd: '<b>X' }).text) && /&lt;i&gt;/.test(B({ amount: 1, currency: 'UZS', ag_name: '<i>' }).text));
 
   console.log('\n[Ч] чек');
   const U = { amount: 249437, currency: 'UZS' }, D = { amount: 20.37, currency: 'USD', country: 'KZ' };
@@ -79,30 +80,29 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     M.priceForText(CORE, 'UZS', 1, 'UZ', FX) === '249 000 сум за месяц' && M.priceForText(CORE, 'UZS', 3, 'UZ', FX) === '498 000 сум за 3 месяца'
       && M.priceForText(CORE, 'USD', 3, 'KZ', FX) === '$40 за 3 месяца ≈ 20 000 ₸',
     [M.priceForText(CORE, 'UZS', 1, 'UZ', FX), M.priceForText(CORE, 'UZS', 3, 'UZ', FX), M.priceForText(CORE, 'USD', 3, 'KZ', FX)]);
-  ok('квартал без квартальной цены — 2 месяца: 299 000 сум → 598 000, $25 → $50; квартальная 0 не считается', M.tariffPrice({ price: 299000 }, 'UZS', 3) === 598000
-    && M.tariffPrice({ price: 299000, price_usd: 25, quarterly_price_usd: 0 }, 'USD', 3) === 50 && M.tariffPrice({ price: 299000, quarterly_price: 0 }, 'UZS', 3) === 598000);
+  ok('без квартальной цены три месяца — это три: 299 000 сум → 897 000, $25 → $75; квартальная 0 не считается', M.tariffPrice({ price: 299000 }, 'UZS', 3) === 897000
+    && M.tariffPrice({ price: 299000, price_usd: 25, quarterly_price_usd: 0 }, 'USD', 3) === 75 && M.tariffPrice({ price: 299000, quarterly_price: 0 }, 'UZS', 3) === 897000);
   ok('доступ: месяц — 30 дней, квартал — 90: с 21.12.2026 — до 20.01.2027 и до 21.03.2027',
     M.paidUntilFor(1, Date.UTC(2026, 11, 21)) === '2027-01-20' && M.paidUntilFor(3, Date.UTC(2026, 11, 21)) === '2027-03-21' && M.paidUntilFor('x', Date.UTC(2026, 11, 21)) === '2027-01-20');
   ok('кнопки срока в боте: «249 000 сум», «$40 ≈ 20 000 ₸» — без повтора срока', M.priceOnlyText(CORE, 'UZS', 1, 'UZ', FX) === '249 000 сум' && M.priceOnlyText(CORE, 'USD', 3, 'KZ', FX) === '$40 ≈ 20 000 ₸');
   ok('срок — только 1 или 3: «3» → 3, 12 / «abc» / пусто → 1', M.monthsOf('3') === 3 && M.monthsOf(12) === 1 && M.monthsOf('abc') === 1 && M.monthsOf() === 1);
 
-  console.log('\n[З] заказ с уникальной суммой (orders.mjs)');
+  console.log('\n[З] новый заказ (orders.mjs)');
   ok('долларовая касса не включается от цены в $ только у скрытого тарифа (sort ≥ 99)',
     !M.usdEnabled(S, [{ ...CORE, price_usd: null, quarterly_price_usd: null }, { key: 'x', price: 1, price_usd: 5, quarterly_price_usd: 10, sort: 120 }])
       && M.usdEnabled(S, [{ ...CORE, sort: 4 }]));
   const O = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'tg-pay', 'orders.mjs')).href);
-  const log = []; let busy = 1;
+  const log = []; let drop = 1;
   const fakeDb = {
-    rpc: async (fn, a) => { log.push(['rpc', fn, a.p_currency]); return { data: [{ amount: busy > 0 ? 20.37 : 20.81, tail: busy > 0 ? 37 : 81 }], error: null }; },
+    rpc: async (fn, a) => { log.push(['rpc', fn, a.p_currency]); if (drop-- > 0) return { data: null, error: { message: 'обрыв' } }; return { data: [{ amount: a.p_base, tail: 0 }], error: null }; },
     from: () => { const st = {}; const api = {
       update(r) { st.op = 'update'; st.row = r; return api; }, insert(r) { st.op = 'insert'; st.row = r; return api; },
       eq(k, v) { (st.f = st.f || []).push(k + '=' + v); return api; }, select() { return api; },
-      single: async () => { log.push(['insert', st.row.amount]); if (busy-- > 0) return { data: null, error: { code: '23505' } }; return { data: { id: 'o1', ...st.row }, error: null }; },
+      single: async () => { log.push(['insert', st.row.amount]); return { data: { id: 'o1', ...st.row }, error: null }; },
       then(res) { log.push(['update', st.row.status, (st.f || []).join('&')]); return Promise.resolve({ error: null }).then(res); } }; return api; } };
   const r = await O.insertOrderUnique(fakeDb, { tg_user_id: 7, tariff_key: 'dtr_core' }, 20, 'USD');
   ok('прежний неоплаченный счёт того же человека закрыт до выдачи суммы', JSON.stringify(log[0]) === JSON.stringify(['update', 'expired', 'tg_user_id=7&status=pending']), log[0]);
-  ok('сумма $20.37 уже ждёт оплаты (23505) — вторая попытка берёт $20.81; база $20, валюта USD',
-    r.order && r.order.amount === 20.81 && r.order.base_amount === 20 && r.order.currency === 'USD' && log.filter(x => x[0] === 'insert').length === 2, { r, log });
+  ok('база моргнула — вторая попытка; сумма ровно $20, без хвоста', r.order && r.order.amount === 20 && r.order.tail === 0 && r.order.base_amount === 20 && r.order.currency === 'USD' && log.filter(x => x[0] === 'insert').length === 1, { r, log });
 
   console.log('\n' + pass + ' ok · ' + fail + ' fail');
   process.exit(fail ? 1 : 0);
