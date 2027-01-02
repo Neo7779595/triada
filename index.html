@@ -15911,6 +15911,9 @@ body:not(.dm-able) .dm-b{display:none!important} .dm-hl{outline:2px solid var(--
 .ntf-krow{display:flex;align-items:center;gap:10px;width:100%;min-height:45px;box-sizing:border-box;background:rgb(var(--fg-rgb) / calc(.035 * var(--fg-k)));border:1px solid rgb(var(--fg-rgb) / calc(.07 * var(--fg-k)));border-radius:11px;padding:9px 11px;cursor:pointer;transition:all .14s var(--ease-out)}
 .ntf-krow:hover{background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)))}
 .ntf-krow.off{opacity:.42}
+.ntf-snd .ntf-seg{grid-template-columns:repeat(3,minmax(0,1fr))}.ntf-snd .ntf-sect+.ntf-seg{margin-top:6px}.ntf-snd .ntf-seg button{min-width:0;padding-inline:4px;white-space:nowrap}.ntf-snd .ntf-vol{margin-top:8px}.ntf-evl{display:grid;gap:2px}.ntf-ev{position:relative;display:flex;align-items:center;gap:10px;min-height:46px;padding:0 2px}.ntf-ev.sub{min-height:42px;padding-left:22px}.ntf-ev .pl{width:30px;height:30px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:10px;background:rgb(var(--fg-rgb) / calc(.06 * var(--fg-k)));color:var(--txt-2);cursor:pointer}.ntf-ev .pl:hover{background:var(--accent-dim);color:var(--accent)}
+.ntf-ev .nm{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:0;border:0;background:none;color:var(--txt);font:600 14.5px/1.25 var(--font);text-align:left}.ntf-ev button.nm{align-self:stretch;cursor:pointer}.ntf-ev .nm svg{flex:none;color:var(--txt-3);transition:transform .18s var(--ease-out)}.ntf-ev .nm[aria-expanded=true] svg{transform:rotate(180deg)}.ntf-ev.sub .nm{font-weight:500;color:var(--txt-2)}.ntf-ev .nm:focus-visible,.ntf-ev .pl:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.ntf-ev .ddx-btn{width:154px;height:36px;flex:none;padding:0 11px 0 13px;border:1px solid rgb(var(--fg-rgb) / calc(.1 * var(--fg-k)));border-radius:12px;background:rgb(var(--fg-rgb) / calc(.05 * var(--fg-k)));color:var(--txt);font-size:14px;font-weight:550}.ntf-ev .ddx-btn:hover{border-color:var(--accent-line)}.ntf-q{margin-top:6px}.ntf-evh{display:flex;justify-content:space-between;align-items:center;gap:10px}.ntf-evh button{padding:4px 0;border:0;background:none;color:var(--accent);font:600 14px/1.2 var(--font);letter-spacing:0;text-transform:none;cursor:pointer}
 .ntf-krow .ic{width:27px;height:27px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none}
 .ntf-krow .nm{flex:1;text-align:left;font-size:12.5px;color:var(--txt)}
 .ntf-test{width:100%;margin-top:7px;background:var(--accent-dim);border:1px solid var(--accent-line);color:var(--accent);border-radius:12px;padding:11px;font-family:var(--mono);font-size:12px;cursor:pointer;transition:all .15s var(--ease-out)}
@@ -64833,7 +64836,7 @@ function opStay(p){ const tail=[], prev=[]; p.forEach((v,i)=>{ if(v<0) return; l
 function plAnnounce(t){ let el=document.getElementById('pl-tlive');
   if(!el){ el=document.createElement('div'); el.id='pl-tlive'; el.className='pl-sr'; el.setAttribute('role','status'); document.body.appendChild(el); }
   el.textContent=''; setTimeout(()=>{ el.textContent=t; },30); }
-function plTimerSound(){ try{ if(typeof ntfPlay==='function'&&(typeof NTF_SND==='undefined'||(NTF_SND.on&&!NTF_SND.critOnly))) ntfPlay((typeof NTF_SEMI!=='undefined'&&NTF_SEMI.done)||'dtr3'); }catch(_){} }
+function plTimerSound(){ try{ const e={kind:'timer',sev:'info',own:1}; if(ntfSndAllowed(e)) ntfPlay(_ntfToneFor(e)); }catch(_){} }
 /* ═══ Планёрка · повтор ═══
    Правило — project_tasks.recur (дела агентства); следующую задачу создаёт база, когда текущую отметили
    сделанной (миграция 20261211010000_planner_recur): по графику после max(срок, сегодня),
@@ -81587,7 +81590,7 @@ const NTF_TONE_DEF='dtr1', NTF_TONE_CRIT='dtr2';
    имени, зашитые в трёх местах, — теперь одна таблица, и настройки берут
    подписи из неё же, чтобы экран и слух не разошлись. */
 const NTF_SEMI={ done:'dtr3', publish:'dtr4', person:'dtr5' };
-let NTF_SND={ on:true, vol:0.5, tone:NTF_TONE_DEF, critTone:NTF_TONE_CRIT, critOnly:false, kinds:{} };
+let NTF_SND={ on:true, vol:0.5, tone:NTF_TONE_DEF, critTone:NTF_TONE_CRIT, critOnly:false, quiet:'', ev:{}, kinds:{} };
 let _ntfLastSnd=0;
 const _ntfEls={};
 function _ntfEl(key){
@@ -81601,7 +81604,7 @@ function _ntfEl(key){
    те мелодии, которые реально могут прозвучать. */
 function ntfWarm(){
   try{
-    [NTF_SND.tone, NTF_SND.critTone].concat(Object.values(NTF_SEMI), Object.values(TMV_TONE))
+    [].concat.apply([],NTF_EVG.map(function(g){ return ntfEvKeys(g[0]); })).map(ntfTone)
       .filter(function(k,i,a){ return k && a.indexOf(k)===i; }).forEach(function(k){ const a=_ntfEl(k); if(a&&a.networkState!==2&&a.readyState<4) a.load(); });
   }catch(_e){}
 }
@@ -81624,14 +81627,27 @@ function ntfPlay(key, vol){
 /* У события есть смысл, и звук это отражает: создание — выбранная мелодия,
    завершение, публикация и новый человек — свои. Так на слух понятно, что
    произошло, ещё до взгляда на экран. */
-function _ntfToneFor(e){
-  if(e.sev==='crit') return NTF_SND.critTone;
-  if(e.kind==='task'&&TMV_TONE[e.st]) return TMV_TONE[e.st];
-  if(NTF_SEMI[e.evt]) return NTF_SEMI[e.evt];
-  return NTF_SND.tone;
+/* Какое это событие в списке настроек. У каждого своя мелодия или «Без звука»; не выбирали — звучит задуманная, а где её нет — «Остальное» */
+const NTF_EV_PUB={ report:1, content:1, brief:1 };
+const NTF_EVG=[['msg','Сообщения сотрудников'],['task','Задачи',[['new','Новая задача'],['wait','Ожидание'],['active','В работе'],['review','На утверждении'],['changes','На доработке'],['done','Готово']]],
+  ['stage','Этапы',[['create','Новый этап'],['status','Смена статуса'],['done','Этап завершён']]],['project','Проекты',[['create','Новый проект'],['status','Смена статуса'],['done','Проект завершён']]],
+  ['pub','Публикации',[['report','Отчёт'],['content','Контент-план'],['brief','Бриф']]],['member','Новый сотрудник'],['timer','Таймер и перерыв'],['crit','Важные события'],['def','Остальное']];
+function ntfEvKeys(g){ const x=NTF_EVG.find(function(y){ return y[0]===g; }); return x&&x[2]?x[2].map(function(y){ return g+'.'+y[0]; }):[g]; }
+function ntfEvOf(e){
+  if(e.sev==='crit') return 'crit';
+  if(e.kind==='msg'||e.kind==='timer'||e.kind==='member') return e.kind;
+  if(e.kind==='task') return 'task.'+(TMV_TONE[e.st]||e.st==='changes'?e.st:e.evt==='done'?'done':'new');
+  if(e.kind==='stage'||e.kind==='project') return e.kind+'.'+(e.evt==='create'||e.evt==='done'?e.evt:'status');
+  if(NTF_EV_PUB[e.kind]) return 'pub.'+e.kind;
+  return 'def';
 }
-/* Три независимых рубильника: общий, «только важные», по блокам. */
-function ntfSndAllowed(e){ return !!NTF_SND.on && !(NTF_SND.critOnly && e.sev!=='crit') && !(e.kind && NTF_SND.kinds[e.kind]===false); }
+function ntfEvDef(k){ const p=k.split('.'); return k==='crit'?NTF_SND.critTone:k==='msg'?'dtr2':k==='member'?NTF_SEMI.person:k==='timer'?NTF_SEMI.done:p[0]==='task'&&TMV_TONE[p[1]]?TMV_TONE[p[1]]:p[0]==='pub'?NTF_SEMI.publish:p[1]==='done'?NTF_SEMI.done:''; }
+function ntfTone(k){ const v=NTF_SND.ev[k]; if(v!=null) return v; return ntfEvDef(k)||(k==='def'?NTF_SND.tone:ntfTone('def')); }
+function _ntfToneFor(e){ const k=ntfEvOf(e); if(k==='def'&&NTF_SEMI[e.evt]) return NTF_SEMI[e.evt]; return ntfTone(k); }
+/* Тихие часы: чужие события молчат, важные звучат всегда. Своё действие и свой таймер слышно и ночью */
+const NTF_QUIET={'':'Нет','22-8':'22:00–08:00','21-9':'21:00–09:00','19-9':'19:00–09:00'};
+function ntfQuiet(at){ if(!NTF_SND.quiet) return false; const q=NTF_SND.quiet.split('-').map(Number), h=(at||new Date()).getHours(); return h>=q[0]||h<q[1]; }
+function ntfSndAllowed(e){ return !!NTF_SND.on && !(NTF_SND.critOnly && e.sev!=='crit') && !(e.kind && NTF_SND.kinds[e.kind]===false) && !(e.sev!=='crit' && !e.own && ntfQuiet()) && !!_ntfToneFor(e); }
 function ntfSound(e){
   if(!ntfSndAllowed(e)) return;
   const now=Date.now();
@@ -81657,7 +81673,7 @@ function tmvSay(id,st,o){ o=o||{}; id=String(id||''); if(!TMV_TONE[st]) return n
   const now=Date.now(), l=TMV.last[id];
   if(id&&!o.force&&l&&l.st===st&&now-l.at<TMV_SAME) return l;                    // Планёрка уже сказала, следом пришёл путь проекта
   const mv={id:id,st:st,at:now,n:now+'.'+Math.random().toString(36).slice(2,8)}; if(id) TMV.last[id]=mv;
-  if(ntfSndAllowed({kind:'task',sev:'info'})){ _ntfLastSnd=now; ntfPlay(TMV_TONE[st]); }
+  const se={kind:'task',sev:'info',st:st,own:1}; if(ntfSndAllowed(se)){ _ntfLastSnd=now; ntfPlay(_ntfToneFor(se)); }
   if(!o.quiet&&typeof toast==='function') toast((o.col||TMV_NAME[st])+(o.title?' · '+o.title:''));
   if(o.same) return mv;
   TMV.mk=TMV.mk.filter(function(m){ return now-m.at<TMV_MK; });
@@ -81728,23 +81744,32 @@ function _ntfK(s){ return 'ntf_'+s+'_'+((((window.tMe&&window.tMe())||{}).agency
 function ntfSndLoad(){
   try{ const r=JSON.parse(localStorage.getItem(_ntfK('snd'))||'null');
     if(r&&typeof r==='object'){
-      NTF_SND=Object.assign({on:true,vol:.5,tone:NTF_TONE_DEF,critTone:NTF_TONE_CRIT,critOnly:false,kinds:{}}, r, {kinds:Object.assign({}, r.kinds||{})});
+      NTF_SND=Object.assign({on:true,vol:.5,tone:NTF_TONE_DEF,critTone:NTF_TONE_CRIT,critOnly:false,quiet:'',ev:{},kinds:{}}, r, {kinds:Object.assign({}, r.kinds||{}), ev:Object.assign({}, r.ev||{})});
       /* У всех, кто уже пользовался приложением, в localStorage лежит старая
          мелодия («aurora», «focus» и прочие) — её больше нет. Молча
          возвращаемся к своим, вместо того чтобы остаться без звука. */
       if(!NTF_TONES[NTF_SND.tone]) NTF_SND.tone=NTF_TONE_DEF;
       if(!NTF_TONES[NTF_SND.critTone]) NTF_SND.critTone=NTF_TONE_CRIT;
+      /* прежние выключатели по типам стали «Без звука» у своих событий; чужие и исчезнувшие мелодии забываем */
+      Object.keys(NTF_SND.kinds).forEach(function(k){ if(NTF_SND.kinds[k]===false) ntfEvKeys(NTF_EV_PUB[k]?'pub.'+k:k).forEach(function(x){ if(k!=='kpi') NTF_SND.ev[x]=''; }); }); NTF_SND.kinds={};
+      Object.keys(NTF_SND.ev).forEach(function(k){ const v=NTF_SND.ev[k]; if(v!==''&&!NTF_TONES[v]) delete NTF_SND.ev[k]; }); if(!NTF_QUIET[NTF_SND.quiet]) NTF_SND.quiet='';
     }
   }catch(e){}
 }
 function ntfSndSave(){ try{ localStorage.setItem(_ntfK('snd'), JSON.stringify(NTF_SND)); }catch(e){} }
 function ntfSndSet(k,v){ NTF_SND[k]=v; ntfSndSave(); ntfRender(); }
-function ntfSndTone(k){ NTF_SND.tone=k; ntfSndSave(); ntfPlay(k); ntfRender(); }
-function ntfSndCrit(k){ NTF_SND.critTone=k; ntfSndSave(); ntfPlay(k); ntfRender(); }
 function ntfSndKind(k){ NTF_SND.kinds[k]=(NTF_SND.kinds[k]===false); ntfSndSave(); ntfRender(); }
-function ntfSndVol(v){ NTF_SND.vol=Math.max(0,Math.min(1,Number(v)/100)); ntfSndSave(); ntfPlay(NTF_SND.tone); }
-function ntfSndMute(){ NTF_SND.on=!NTF_SND.on; ntfSndSave(); if(NTF_SND.on) ntfPlay(NTF_SND.tone); ntfRender(); }
-function ntfSndTest(){ if(!NTF_SND.on){ toast('Звук выключен'); return; } ntfPlay(NTF_SND.tone); }
+/* группа или одно событие: выбрали мелодию — сразу слышно. Своё значение равно задуманному — не храним, чтобы «Вернуть» знало, менял ли человек что-то */
+function ntfEvSet(k,v){ if(v==='*'||(v&&!NTF_TONES[v])) return; ntfEvKeys(k).forEach(function(x){ delete NTF_SND.ev[x]; if(ntfTone(x)!==v) NTF_SND.ev[x]=v; }); ntfSndSave(); if(v) ntfPlay(v); ntfRender(); _ntfEvFoc(k); }
+function _ntfEvFoc(k){ const b=document.querySelector('#ntf-panel .ntf-ev[data-ev="'+k+'"] .ddx-btn'); if(b) b.focus({preventScroll:true}); }
+function ntfEvPlay(k){ const v=ntfEvKeys(k).map(ntfTone).find(Boolean); if(v) ntfPlay(v); else toast('Без звука'); }
+function ntfEvOpen(k){ NTF_SND_OPEN=NTF_SND_OPEN===k?'':k; ntfRender(); const b=document.querySelector('#ntf-panel .ntf-ev[data-ev="'+k+'"] .nm'); if(b) b.focus({preventScroll:true}); }
+let NTF_SND_OPEN='';
+function ntfEvReset(){ NTF_SND.ev={}; NTF_SND.tone=NTF_TONE_DEF; NTF_SND.critTone=NTF_TONE_CRIT; ntfSndSave(); ntfRender(); }
+function ntfSndMode(m){ NTF_SND.on=m!=='off'; NTF_SND.critOnly=m==='crit'; ntfSndSave(); if(m!=='off'){ const v=ntfTone(m==='crit'?'crit':'def'); if(v) ntfPlay(v); } ntfRender(); }
+function ntfSndQuiet(v){ if(NTF_QUIET[v]==null) return; NTF_SND.quiet=v; ntfSndSave(); ntfRender(); }
+function ntfSndVol(v){ NTF_SND.vol=Math.max(0,Math.min(1,Number(v)/100)); ntfSndSave(); ntfPlay(ntfTone(NTF_SND.critOnly?'crit':'def')||NTF_TONE_DEF); }
+function ntfSndMute(){ NTF_SND.on=!NTF_SND.on; ntfSndSave(); if(NTF_SND.on) ntfPlay(ntfTone(NTF_SND.critOnly?'crit':'def')||NTF_TONE_DEF); ntfRender(); }
 function ntfView(v){ NTF_VIEW=v; ntfRender(); _ntfScrollTop(); }        // смена вида — логично показать с начала
 
 /* ─── ТИПЫ СОБЫТИЙ ──────────────────────────────────────────────── */
@@ -82511,7 +82536,7 @@ function _ntfDraw(){
     +'</div>'
   +'</header>';
 
-  if(NTF_VIEW==='set'){ el.innerHTML=head+_ntfSettings(); _ntfScrollRestore(el,_sc); return; }
+  if(NTF_VIEW==='set'){ el.innerHTML=head+_ntfSettings(); ddxScanAll(el); _ntfScrollRestore(el,_sc); return; }
 
   const ae=document.activeElement, inQ=!!(ae&&ae.id==='ntf-q'), sel=inQ?[ae.selectionStart,ae.selectionEnd]:null, fk=ae&&el.contains(ae)&&ae.dataset?ae.dataset.k||'':'';   /* фокус переживает перерисовку */
   const all=ntfAll(), SRCH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>';
@@ -82558,34 +82583,28 @@ function _ntfSettings(){
     return '<button class="ntf-row" onclick="'+fn+'"><span class="l"><b>'+escH(lbl)+'</b>'+(sub?'<i>'+escH(sub)+'</i>':'')+'</span>'
       +'<span class="ntf-sw'+(on?' on':'')+'"><i></i></span></button>';
   };
-  const tones=function(cur,fn){
-    return '<div class="ntf-tones">'+Object.keys(NTF_TONES).map(function(k){
-      const T=NTF_TONES[k];
-      return '<button class="ntf-tone'+(cur===k?' on':'')+'" onclick="'+fn+'(\''+k+'\')">'
-        +'<span class="pl"><svg viewBox="0 0 24 24" fill="currentColor" width="9" height="9"><path d="M8 5v14l11-7z"/></svg></span>'
-        +'<span class="tx"><b>'+escH(T.l)+'</b><i>'+escH(T.d)+'</i></span></button>';
-    }).join('')+'</div>';
-  };
-  /* Подпись отклика берём из той же таблицы, по которой он и звучит:
-     раньше имя мелодии было вписано в разметку руками и легко расходилось
-     с тем, что реально играло. */
-  const semi=function(evt,lbl,sub){
-    const k=TMV_TONE[evt]||NTF_SEMI[evt], T=NTF_TONES[k]||{};
-    return '<button class="ntf-semi" onclick="ntfPlay(\''+k+'\')"><b>'+escH(lbl)+'</b><i>'+escH(sub)+'</i>'
-      +'<span>'+escH(T.l||'—')+'</span></button>';
-  };
-  const off=!NTF_SND.on;
-  const kinds=Object.keys(NTF_KIND).map(function(k){
-    const K=NTF_KIND[k], on=(NTF_SND.kinds[k]!==false);
-    return '<button class="ntf-krow'+(on?'':' off')+'" onclick="ntfSndKind(\''+k+'\')">'
-      +'<span class="ic" style="background:'+K.c+'1c;color:'+K.c+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">'+K.i+'</svg></span>'
-      +'<span class="nm">'+escH(K.l)+'</span><span class="ntf-sw sm'+(on?' on':'')+'"><i></i></span></button>';
-  }).join('');
+  const off=!NTF_SND.on, crit=!!NTF_SND.critOnly, PLAY='<svg viewBox="0 0 24 24" fill="currentColor" width="11" height="11" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>', CH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  /* строка события: послушать, имя (у группы — раскрыть), мелодия. В группе мелодии разные — так и написано; выбрали у группы — получили все */
+  const ev=function(k,lbl,sub,grp){ const T=ntfEvKeys(k).map(ntfTone), cur=T.every(function(x){ return x===T[0]; })?T[0]:'*', op=grp&&NTF_SND_OPEN===k;
+    return '<div class="ntf-ev'+(sub?' sub':'')+'" data-ev="'+k+'"><button type="button" class="pl" aria-label="Послушать" title="Послушать" onclick="ntfEvPlay(\''+k+'\')">'+PLAY+'</button>'
+      +(grp?'<button type="button" class="nm" aria-expanded="'+!!op+'" onclick="ntfEvOpen(\''+k+'\')"><span>'+escH(lbl)+'</span>'+CH+'</button>':'<span class="nm"><span>'+escH(lbl)+'</span></span>')
+      +'<select class="ntf-evs" aria-label="'+escH(lbl)+'" onchange="ntfEvSet(\''+k+'\',this.value)">'+(cur==='*'?'<option value="*" selected>Разные</option>':'')
+      +Object.keys(NTF_TONES).map(function(x){ return '<option value="'+x+'"'+(cur===x?' selected':'')+'>'+escH(NTF_TONES[x].l)+'</option>'; }).join('')+'<option value=""'+(cur===''?' selected':'')+'>Без звука</option></select></div>'; };
+  const evs=NTF_EVG.filter(function(g){ return !crit||g[0]==='crit'; }).map(function(g){ return ev(g[0],g[1],0,!!g[2])+(g[2]&&NTF_SND_OPEN===g[0]?g[2].map(function(x){ return ev(g[0]+'.'+x[0],x[1],1); }).join(''):''); }).join('');
+  const own=Object.keys(NTF_SND.ev).length||NTF_SND.tone!==NTF_TONE_DEF||NTF_SND.critTone!==NTF_TONE_CRIT;
+  const mode=function(m,l){ const on=(m==='off'?off:m==='crit'?!off&&crit:!off&&!crit); return '<button type="button" class="'+(on?'on':'')+'" aria-pressed="'+on+'" onclick="ntfSndMode(\''+m+'\')">'+l+'</button>'; };
+  const snd='<div class="ntf-snd"><div class="ntf-sect">Звук</div><div class="ntf-seg" role="group" aria-label="Звук">'+mode('all','Все события')+mode('crit','Только важные')+mode('off','Выключен')+'</div>'
+    +(off?'':'<div class="ntf-vol"><span>Громкость</span><input type="range" min="0" max="100" aria-label="Громкость" value="'+Math.round(NTF_SND.vol*100)+'" oninput="ntfSndVol(this.value);this.nextElementSibling.textContent=this.value+\'%\'"><b>'+Math.round(NTF_SND.vol*100)+'%</b></div>'
+      +(crit?'':'<div class="ntf-ev ntf-q"><span class="nm"><span>Тихие часы</span></span><select class="ntf-evs" aria-label="Тихие часы" onchange="ntfSndQuiet(this.value)">'+Object.keys(NTF_QUIET).map(function(x){ return '<option value="'+x+'"'+(NTF_SND.quiet===x?' selected':'')+'>'+NTF_QUIET[x]+'</option>'; }).join('')+'</select></div>'+(NTF_SND.quiet?'<div class="ntf-note sub">В это время звучат только важные события.</div>':''))
+      +'<div class="ntf-sect ntf-evh">Мелодии'+(own?'<button type="button" onclick="ntfEvReset()">Вернуть стандартные</button>':'')+'</div><div class="ntf-evl">'+evs+'</div>'
+      +'<div class="ntf-note">Мелодии — ваши файлы одной громкости. После открытия страницы звук включится с первым нажатием.</div>')+'</div>';
   const dens='<div class="ntf-seg">'
     +'<button class="'+(NTF_DENSITY!=='compact'?'on':'')+'" onclick="ntfDensity(\'cozy\')">Просторно</button>'
     +'<button class="'+(NTF_DENSITY==='compact'?'on':'')+'" onclick="ntfDensity(\'compact\')">Компактно</button>'
   +'</div>';
-  return '<div class="ntf-set">'
+  return '<div class="ntf-set">'+snd
+    +'<div class="ntf-sect">Браузер</div>'
+    +sw(typeof Notification!=='undefined'&&Notification.permission==='granted','ntfPushAsk()','Уведомления браузера','важные события — даже когда вкладка свёрнута')
     +'<div class="ntf-sect">Плотность списка</div>'
     +dens
     +'<div class="ntf-note sub">Клавиши: <b>j / k</b> — навигация, <b>Enter</b> — открыть, <b>e</b> — отметить прочитанным.</div>'
@@ -82597,34 +82616,6 @@ function _ntfSettings(){
       +'<span>Новый сотрудник в команде</span>'
     +'</div>'
     +'<div class="ntf-note sub">Только факты, которые произошли в конкретный момент. Постоянные состояния — «нет отчёта», «не привязан Telegram» — уведомлениями не приходят: их нельзя закрыть, поэтому они превращались в шум.</div>'
-    +'<div class="ntf-sect">Звук</div>'
-    +sw(NTF_SND.on,'ntfSndMute()','Звуковые уведомления', NTF_SND.on?'включены':'выключены полностью')
-    +sw(typeof Notification!=='undefined'&&Notification.permission==='granted','ntfPushAsk()','Уведомления браузера','важные события — даже когда вкладка свёрнута')
-    +'<div class="ntf-body'+(off?' dim':'')+'">'
-      +'<div class="ntf-vol"><span>Громкость</span><input type="range" min="0" max="100" value="'+Math.round(NTF_SND.vol*100)+'" oninput="ntfSndVol(this.value)" '+(off?'disabled':'')+'><b>'+Math.round(NTF_SND.vol*100)+'%</b></div>'
-      +'<div class="ntf-sect">Основная мелодия</div>'
-      +'<div class="ntf-note sub">Звучит на создание этапов и проектов и на смену их статуса. У карточек задач — свои мелодии, ниже.</div>'
-      +tones(NTF_SND.tone,'ntfSndTone')
-      +'<div class="ntf-sect">Мелодия важных событий</div>'+tones(NTF_SND.critTone,'ntfSndCrit')
-      +'<div class="ntf-sect">Карточки задач</div>'
-      +'<div class="ntf-note sub">Звучат сразу, как карточка встала в колонку, — в проекте и в Планёрке.</div>'
-      +'<div class="ntf-semis ntf-tmv">'
-        +semi('new','Ожидание','новая задача и колонки ожидания')
-        +semi('active','В работе','задачу взяли в работу')
-        +semi('review','На утверждении','задачу отправили на проверку')
-        +semi('done','Готово','задача выполнена')
-      +'</div>'
-      +'<div class="ntf-sect">Смысловые отклики</div>'
-      +'<div class="ntf-semis">'
-        +semi('done','Завершение','этап или проект закрыт')
-        +semi('publish','Публикация','отчёт, контент-план, бриф')
-        +semi('person','Человек','новый сотрудник в команде')
-      +'</div>'
-      +sw(NTF_SND.critOnly,'ntfSndSet(\'critOnly\','+(!NTF_SND.critOnly)+')','Только важные','обычные события — беззвучно')
-      +'<div class="ntf-sect">Звук по типам</div><div class="ntf-kinds">'+kinds+'</div>'
-      +'<button class="ntf-test" onclick="ntfSndTest()">Проверить звук</button>'
-    +'</div>'
-    +'<div class="ntf-note">Мелодии — свои, файлами. Все приведены к одной громкости, так что переключение не бьёт по ушам. Первая мелодия подгружается после первого клика по странице — до этого браузер звук не пускает.</div>'
   +'</div>';
 }
 function ntfPushAsk(){
@@ -83274,8 +83265,14 @@ async function dmPeople(){ if(Date.now()-(DM.pt||0)<60000&&DM.people.length) ret
 async function dmLoad(){ if(!dmOk()) return; const me=DM.on; try{ const {data,error}=await SB.from('staff_messages').select(DM_COLS).order('created_at',{ascending:false}).limit(400);
     if(DM.on!==me) return;   /* пока грузили, вошёл другой человек — чужую переписку не показываем */
     if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.code||'')+' '+(error.message||''))){ DM.off=true; dmBadge(); dmClose(); return; } DM.err='Переписка не загрузилась. Проверьте связь'; dmPaint(); return; }
-    DM.err=''; let ch=false; (data||[]).forEach(m=>{ if(dmPut(m)) ch=true; }); if(ch||!DM.loaded){ DM.loaded=true; dmPaint(); } }catch(_e){ /* следующий опрос повторит */ } }
-function dmLive(pl){ const m=pl&&pl.new; if(!m||!m.id||!dmMe()) return; const old=DM.list.find(x=>x.id===m.id), was=old&&old.ack_at; if(!dmPut(m)) return;
+    DM.err=''; let ch=false, nw=null; const had=new Set(DM.list.map(x=>x.id)); (data||[]).forEach(m=>{ if(dmPut(m)){ ch=true; if(!had.has(m.id)&&!nw&&String(m.to_id)===me&&!m.read_at) nw=m; } }); if(nw&&DM.loaded) dmSnd(nw);   /* живая связь пропала — сообщение принёс опрос */
+    if(ch||!DM.loaded){ DM.loaded=true; dmPaint(); } }catch(_e){ /* следующий опрос повторит */ } }
+/* Звук входящего. Открытый разговор — вполголоса: человек и так смотрит на экран. Вкладок открыто несколько — звучит одна; пачка сообщений — один звук.
+   Громкость, мелодия и выключатель — в настройках звука */
+function dmSnd(m){ const me=dmMe(); if(!me||String(m.to_id)!==String(me.id)||m.read_at||Date.now()-new Date(m.created_at)>6e5||!ntfSndAllowed({kind:'msg',sev:'info'})) return;
+  const now=Date.now(); if(now-(DM.snd||0)<1200) return; try{ if(localStorage.getItem('dm-snd')===m.id) return; localStorage.setItem('dm-snd',m.id); }catch(_e){}
+  DM.snd=now; _ntfLastSnd=now; ntfPlay(ntfTone('msg'),NTF_SND.vol*(dmShown(dmPeer(m))&&document.hasFocus()?.5:1)); }
+function dmLive(pl){ const m=pl&&pl.new; if(!m||!m.id||!dmMe()) return; const old=DM.list.find(x=>x.id===m.id), was=old&&old.ack_at; if(!dmPut(m)) return; if(!old) dmSnd(m);
   const me=String(dmMe().id), peer=dmPeer(m), here=dmShown(peer); if(!here&&!old&&String(m.to_id)===me){ dmPeople(); if(!lvDm(m)) toast(dmShort(dmWho(peer))+': '+dmCut(m.body,80)); } else if(!here&&old&&!was&&m.ack_at&&String(m.from_id)===me&&!lvAck(m)) toast(dmShort(dmWho(peer))+': принято'); dmPaint(); }
 function dmBoot(){
   if(!dmOk()){ if(DM.on&&!dmMe()) dmReset(); return; } dmMount(); const me=String(dmMe().id); if(DM.on===me) return; if(DM.on) dmReset(); DM.on=me;
