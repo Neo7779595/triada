@@ -87,6 +87,7 @@ const T = [{ key: 'dtr_demo', name: 'DTR DEMO', price: 0, sort: 0, limits: { pro
     saved.length === 1 && res.p && res.p.pay_card_usd === '4111 1111 1111 1111' && res.p.pay_holder_usd === 'NUR-ISLAM' && res.p.pay_card === '8600 1234 5678 9012' && !res.dirty, res);
 
   console.log('\n[Д] цены в долларах');
+  await page.evaluate(async () => { await window.genNav('tariffs'); document.querySelector('.tt-old').open = true; }); await page.waitForTimeout(300);      // переехали из «Платежей» в «Подписки», под «Прежние тарифы»
   const usd = await page.evaluate(() => {
     const card = document.querySelector('input[data-bu-key]').closest('.card');
     const keys = [...new Set(Array.from(card.querySelectorAll('input[data-bu-key]')).map(x => x.dataset.buKey))];
@@ -97,6 +98,7 @@ const T = [{ key: 'dtr_demo', name: 'DTR DEMO', price: 0, sort: 0, limits: { pro
     usd.keys.length === 11 && usd.keys.includes('dtr_old') && !usd.keys.includes('dtr_demo') && !usd.keys.includes('dtr_trial2') && !usd.keys.includes('dtr_hidden'), usd.keys);
   ok('карточка цен — своей строкой на всю ширину, не третьей ячейкой сетки реквизитов', usd.inGrid && usd.w > usd.cw * 0.8, usd);
   const keep = await page.evaluate(async () => {
+    await window.genNav('payments'); document.getElementById('content').insertAdjacentHTML('beforeend', '<div class="pay-usd">' + buAdminCardHTML(TARIFFS) + '</div>');      // цены живут в «Подписках»; проверяем, что их сохранение не трогает набранные реквизиты
     const req = document.querySelector('#pr-admin'); req.value = '999'; req.dispatchEvent(new Event('input', { bubbles: true }));
     const inp = document.querySelector('.bu-adm input[data-bu-key="dtr_core"][data-bu-f="m"]'); inp.value = '21'; inp.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('.bu-adm input[data-bu-key="dtr_core"][data-bu-f="q"]').value = '';

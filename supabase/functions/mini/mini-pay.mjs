@@ -124,6 +124,22 @@ function miniPay() {
     };
   }
 
+  /* Подписка одна (владелец, 02.01.2027): выбирать не из чего — она выбрана сразу, слова «тариф» нет */
+  function one() { return (ST.tariffs || []).length === 1 ? ST.tariffs[0] : null; }
+  function put(q, s) { var x = document.querySelector(q); if (x) x.textContent = s; }
+  put("#s-pay .warn", "Кабинет открывается после подтверждения оплаты."); put("#paySub", "Переведите сумму и приложите чек.");
+  var list0 = renderTariffs, form0 = afterFormShow;
+  renderTariffs = function () {
+    list0.apply(this, arguments); var t = one(); if (!t) return;
+    put("#s-tariff .h1", ST.renew ? "Продление на месяц" : "Подписка"); put("#s-tariff .sub", "Проекты, сотрудники и клиенты без ограничений.");
+    if (isUsd() && t.price_usd == null) return;
+    var el = document.querySelector("#tariffList > div"); if (el) el.classList.add("sel"); ST.sel = t; if (typeof syncButtons === "function") syncButtons();
+  };
+  afterFormShow = function () {
+    form0.apply(this, arguments); var t = one(); if (!t || !ST.sel) return;
+    var u = on() && isUsd(), v = priceOf(t, u ? "USD" : "UZS", 1), ap = u ? approx(v, country()) : ""; put("#formSub", "Подписка · " + (u ? usd(v) : sum(v) + " сум") + " в месяц" + (ap ? " " + ap : ""));
+  };
+
   /* Срок и страну — серверу: он сам выберет валюту, карту и сумму. Без выбора страны сервер берёт страну агентства. */
   if (orig.call) {
     call = function (action, extra) {
@@ -149,13 +165,13 @@ function miniPay() {
       if (mini && origMini !== null) mini.textContent = origMini;
       return;
     }
-    var amt = Number(d.amount).toFixed(2), dot = amt.indexOf(".");
+    var flat = Number(d.amount) % 1 === 0, amt = flat ? String(Number(d.amount)) : Number(d.amount).toFixed(2), dot = amt.indexOf(".");   // ровный счёт — «$30»; с центами — только прежние
     var big = document.getElementById("amtBig");
-    if (big) big.innerHTML = "$" + e(amt.slice(0, dot + 1)) + '<span class="tail">' + e(amt.slice(dot + 1)) + "</span>";
+    if (big) big.innerHTML = flat ? "$" + e(amt) : "$" + e(amt.slice(0, dot + 1)) + '<span class="tail">' + e(amt.slice(dot + 1)) + "</span>";
     var plain = document.getElementById("amtPlain"); if (plain) plain.textContent = "$" + amt;
     var cp = document.getElementById("copyAmt"); if (cp) cp.dataset.copy = amt;
     if (first) first.nodeValue = "USD · " + (d.approx ? d.approx + " · " : "");
-    if (mini) mini.textContent = (d.how ? d.how + " " : "") + "Переведите ровно $" + amt + " — центы помогают узнать ваш платёж. Сфотографируйте чек — остальное сделаем мы.";
+    if (mini) mini.textContent = (d.how ? d.how + " " : "") + "Переведите " + (flat ? "" : "ровно ") + "$" + amt + (flat ? "" : " — центы помогают узнать ваш платёж") + ". Сфотографируйте чек — остальное сделаем мы.";
   };
 
   /* История платежей агентства: страница подписывает сумму «сум», поэтому долларовый платёж сервер

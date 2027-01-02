@@ -107,7 +107,7 @@ begin
   return query
   select o.id, o.no, o.confirmed_at, o.amount, o.currency, o.paid_until, o.owner_name, exists (select 1 from public.payment_receipts r where r.order_id = o.id and r.tg_file_id is not null),
          case o.status when 'provisioned' then 'paid' else 'check' end
-    from public.orders o where o.agency_id = ag and o.status in ('provisioned', 'receipt') order by (o.status = 'receipt') desc, o.confirmed_at desc nulls last limit 200;
+    from public.orders o where coalesce(o.agency_id, o.renew_agency_id) = ag and o.status in ('provisioned', 'receipt') order by (o.status = 'receipt') desc, o.confirmed_at desc nulls last limit 200;
 end $$;
 revoke all on function public.billing_history() from public, anon;
 grant execute on function public.billing_history() to authenticated;
