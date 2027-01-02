@@ -128,7 +128,7 @@ serve(async (req) => {
   }
   if (!caller) return J({ ok: false, error: denyText("unauthorized") }, 401);
 
-  const { data: proj } = await sb.from("projects").select("id,name,agency_id,tg_chat_id,tg_settings,client_id,cl_hidden").eq("id", project_id).maybeSingle();
+  const { data: proj } = await sb.from("projects").select("id,name,agency_id,tg_chat_id,tg_settings,client_id,cl_hidden,status,own").eq("id", project_id).maybeSingle();
   /* Видит ли вызывающий этот проект и работает ли с проектами — спрашиваем базу его же правами
      (RLS projects — агентство и область проектов; can_view / can_edit). Спрашиваем всегда, есть проект или нет. */
   let seen = caller.kind === "service", works = seen;
@@ -155,7 +155,7 @@ serve(async (req) => {
   }
 
   const settings = proj.tg_settings || {};
-  if (event_type !== "test" && settings[event_type] === false) return J({ ok: false, skipped: "событие выключено в настройках" });
+  if (event_type !== "test" && event_type !== "remind_task" && (settings[event_type] === false || event_type === "client_remind" && settings.task_review === false)) return J({ ok: false, skipped: "событие выключено в настройках" });
 
   /* «Напомнить» из кабинета: что напоминать, решает база, а не запрос; дальше — обычное client_remind */
   let undo: null | (() => Promise<unknown>) = null;
@@ -163,9 +163,9 @@ serve(async (req) => {
     const KEY = { entity_type: "client_remind", milestone: "day" };
     const R: any = await remindWeb(data, proj, {
       today: () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10),
-      load: async (id: string) => { const [t, a] = await Promise.all([sb.from("project_tasks").select("id,title,status,review_kind,review_started").eq("id", id).eq("project_id", proj.id).maybeSingle(), sb.from("task_approvals").select("id,title,status,sent_at").eq("task_id", id).eq("project_id", proj.id)]); return t.data ? { task: t.data, approvals: a.data || [] } : null; },
-      marked: async (id: string, day: string) => { const { count } = await sb.from("deadline_reminders").select("id", { count: "exact", head: true }).match({ ...KEY, entity_id: id, due_key: day }); return !!count; },
-      mark: async (id: string, day: string) => { const { data: m } = await sb.from("deadline_reminders").upsert({ ...KEY, entity_id: id, due_key: day }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); return !!(m && m.length); },
+      load: async (id: string) => { const [t, a] = await Promise.all([sb.from("project_tasks").select("id,title,status,review_kind,review_started").eq("id", id).eq("project_id", proj.id).maybeSingle(), sb.from("task_approvals").select("id,title,status,sent_at").eq("task_id", id).eq("project_id", proj.id)]); if (t.error || a.error) throw t.error || a.error; return t.data ? { task: t.data, approvals: a.data || [] } : null; },
+      marked: async (id: string, day: string) => { const { count, error } = await sb.from("deadline_reminders").select("id", { count: "exact", head: true }).match({ ...KEY, entity_id: id, due_key: day }); if (error) throw error; return !!count; },
+      mark: async (id: string, day: string) => { const { data: m, error } = await sb.from("deadline_reminders").upsert({ ...KEY, entity_id: id, due_key: day }, { onConflict: "entity_type,entity_id,milestone,due_key", ignoreDuplicates: true }).select("id"); if (error) throw error; return !!(m && m.length); },
       unmark: async (id: string, day: string) => { await sb.from("deadline_reminders").delete().match({ ...KEY, entity_id: id, due_key: day }); },
     });
     if (R.reply) return J(R.reply, R.status);
