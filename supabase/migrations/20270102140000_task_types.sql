@@ -117,6 +117,11 @@ create or replace function public.task_type_guess(p_agency uuid, p_title text) r
   select w.id from w, n where char_length(w.w) >= 4 and position(w.w in n.s) > 0
    order by char_length(w.w) desc, position(w.w in n.s), w.idx, w.id limit 1 $$;
 
+-- «Смонтировать 3 ролика» → 3; то же правило в кабинете (tktCount)
+create or replace function public._tt_count(p_title text, p_unit text) returns int language sql immutable set search_path to 'pg_catalog' as $$
+  select greatest(1, coalesce(nullif(substring(lower(coalesce(p_title, '')) from '(?:^|\s)(\d{1,3})\s+(?:[а-яёa-z-]+\s+)?(?:' || (case p_unit
+    when 'video' then 'ролик|рилс|reels|видео|клип' when 'layout' then 'макет|баннер|обложк|карточ|креатив' when 'script' then 'сценар' when 'post' then 'пост|публикац'
+    when 'photo' then 'фото' when 'page' then 'страниц' when 'day' then 'день|дня|дней' end) || ')'), '')::int, 1)) $$;
 create or replace function public._task_types_seed(p_agency uuid) returns void language sql security definer set search_path to 'public', 'pg_temp' as $$
   insert into public.task_types (agency_id, name, icon, color, unit, words, idx)
   select p_agency, v.name, v.icon, v.color, v.unit, v.words, v.idx from (values
@@ -144,7 +149,9 @@ begin
   new.type_auto := coalesce(new.type_auto, true);
   if tg_op = 'UPDATE' and new.type_id is not distinct from old.type_id and new.agency_id is not distinct from old.agency_id then return new; end if;
   if tg_op = 'INSERT' and new.type_id is null and new.type_auto then
-    new.type_id := public.task_type_guess(new.agency_id, new.title); return new;
+    new.type_id := public.task_type_guess(new.agency_id, new.title);
+    if new.qty = 1 and new.type_id is not null then new.qty := public._tt_count(new.title, (select y.unit from public.task_types y where y.id = new.type_id)); end if;
+    return new;
   end if;
   while new.type_id is not null and n < 5 loop
     select t.agency_id, t.archived_at, t.merged_into into r from public.task_types t where t.id = new.type_id;
@@ -166,7 +173,7 @@ create or replace function public._task_state(p_status text, p_kind text) return
 -- уволенный и удалённый из базы сотрудник остаётся в списке задачи номером: в журнал пишем только тех, кто есть
 create or replace function public._task_who(p uuid) returns uuid language sql stable security definer set search_path to 'public', 'pg_temp' as $$ select x.id from public.profiles x where x.id = p $$;
 create or replace function public.project_tasks_zlog() returns trigger language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
-declare s0 text; s1 text; w0 uuid; w1 uuid; d int; t0 timestamptz := now();
+declare s0 text; s1 text; w0 uuid; w1 uuid; d int; t0 timestamptz := now(); te timestamptz;
 begin
   s1 := public._task_state(new.status, new.review_kind);
   w1 := case when s1 in ('wait', 'work') then coalesce(new.assignee_id, public._planner_uuid(new.assignees->>0)) when s1 = 'us' then new.review_by end;
@@ -177,8 +184,9 @@ begin
   s0 := public._task_state(old.status, old.review_kind);
   w0 := case when s0 in ('wait', 'work') then coalesce(old.assignee_id, public._planner_uuid(old.assignees->>0)) when s0 = 'us' then old.review_by end;
   if s0 is distinct from s1 or w0 is distinct from w1 then
-    update public.task_spans set ended_at = greatest(t0, started_at), next = coalesce(s1, 'done') where task_id = new.id and ended_at is null;
-    if s1 is not null then insert into public.task_spans (task_id, state, who, started_at) values (new.id, s1, public._task_who(w1), t0); end if;
+    update public.task_spans set ended_at = greatest(t0, started_at), next = coalesce(s1, 'done') where task_id = new.id and ended_at is null returning ended_at into te;
+    -- ждали чужую запись — прежний отрезок мог закрыться позже нашего начала: новый идёт ровно от его конца
+    if s1 is not null then insert into public.task_spans (task_id, state, who, started_at) values (new.id, s1, public._task_who(w1), greatest(t0, te)); end if;
   end if;
   d := coalesce(new.time_spent, 0) - coalesce(old.time_spent, 0);
   if d <> 0 and coalesce(current_setting('triada.time_fix', true), '') <> '1' then
@@ -267,38 +275,61 @@ language sql stable security definer set search_path to 'public', 'pg_temp' as $
                              case when count(*) >= 5 then round(percentile_cont(0.5) within group (order by m.days)::numeric, 1) end days from m group by 1) q on q.type_id = t.type_id
    group by t.type_id $$;
 
--- сколько ушло на самом деле: человек поправляет итог задачи вниз или подтверждает как есть. Вверх нельзя: время берётся только из таймера
-create or replace function public.task_time_fix(p_task uuid, p_sec integer) returns integer
+-- сколько ушло на самом деле: человек поправляет итог названных отрезков вниз или подтверждает как есть. Вверх нельзя: время берётся только из таймера.
+-- Свои отрезки — любой, чужие — владелец, директор и ведущий проекта. Отрезки — одной задачи. Возвращает новое время задачи
+create or replace function public.task_time_fix(p_runs bigint[], p_sec integer) returns integer
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
-declare t public.project_tasks%rowtype; uid uuid := auth.uid(); r record; cut int; take int; pr record; was int;
+declare t public.project_tasks%rowtype; uid uuid := auth.uid(); r record; l record; cut int; take int; want int; have int; pr record; was int; total int; tid uuid;
 begin
   if uid is null or not public.planner_staff() then raise exception 'not_authenticated'; end if;
-  select * into t from public.project_tasks x where x.id = p_task and x.agency_id = public.my_agency() for update;
-  if not found then raise exception 'task_not_found'; end if;
+  select min(x.task_id::text)::uuid into tid from public.task_runs x where x.id = any(p_runs);
+  select * into t from public.project_tasks x where x.id = tid and x.agency_id = public.my_agency() for update;
+  if not found or exists (select 1 from public.task_runs x where x.id = any(p_runs) and x.task_id <> tid) then raise exception 'task_not_found'; end if;
   select p.lead_id, p.leads into pr from public.projects p where p.id = t.project_id;
-  if not (public.planner_manager() or coalesce(t.assignee_id = uid, false) or coalesce(t.assignees @> to_jsonb(uid::text), false)
-          or coalesce(pr.lead_id = uid, false) or coalesce(pr.leads @> to_jsonb(uid::text), false)) then raise exception 'no_edit_permission'; end if;
-  was := coalesce(t.time_spent, 0);
+  if exists (select 1 from public.task_runs x where x.id = any(p_runs) and x.who is distinct from uid)
+     and not (public.planner_manager() or coalesce(pr.lead_id = uid, false) or coalesce(pr.leads @> to_jsonb(uid::text), false)) then raise exception 'no_edit_permission'; end if;
+  select coalesce(sum(x.sec), 0) into was from public.task_runs x where x.id = any(p_runs) and x.sec > 0;
   if p_sec is null or p_sec < 0 or p_sec > was then raise exception 'task_time_range'; end if;
-  cut := was - p_sec;
-  for r in select * from public.task_runs x where x.task_id = t.id and x.sec > 0 order by (x.checked_at is null and x.sec > 28800) desc, x.sec desc, x.id loop
-    exit when cut <= 0;
-    take := least(cut, r.sec);
-    update public.task_runs x set sec = x.sec - take, sec_was = coalesce(x.sec_was, x.sec) where x.id = r.id;
-    -- тот же отрезок в общем журнале: KPI и «Сводка» увидят то же время
-    delete from public.time_logs l where l.kind = 'work' and l.task_id = t.id and l.member_id is not distinct from r.who
-       and l.started_at >= r.started_at - interval '2 seconds' and l.started_at < r.started_at + make_interval(secs => r.sec);
-    perform public._planner_log_work(t.project_id, t.id, r.who, r.started_at, r.started_at + make_interval(secs => r.sec - take));
-    cut := cut - take;
+  cut := was - p_sec; total := coalesce(t.time_spent, 0) - cut;
+  if total < 0 then raise exception 'task_time_range'; end if;
+  perform set_config('triada.time_fix', '1', true);
+  for r in select * from public.task_runs x where x.id = any(p_runs) and x.sec > 0 order by x.sec desc, x.id loop
+    take := least(cut, r.sec); cut := cut - take; want := r.sec - take;
+    update public.task_runs x set sec = want, sec_was = case when take > 0 then coalesce(x.sec_was, x.sec) else x.sec_was end, checked_at = now(), checked_by = uid where x.id = r.id;
+    continue when take = 0;
+    -- тот же отрезок в общем журнале, по нему считают KPI и «Сводка»: укорачиваем с конца, проект строки не трогаем. Часы браузера могут отставать,
+    -- поэтому «тот же» — строка, которая лежит на нашем отрезке больше чем наполовину
+    have := 0;
+    for l in select g.id, g.seconds, g.started_at from public.time_logs g where g.kind = 'work' and g.task_id = t.id and g.member_id is not distinct from r.who and g.seconds > 0
+                and extract(epoch from least(g.started_at + make_interval(secs => g.seconds), r.started_at + make_interval(secs => r.sec)) - greatest(g.started_at, r.started_at)) * 2 > g.seconds
+              order by g.started_at, g.id loop
+      if have + l.seconds > want then
+        if want - have > 0 then update public.time_logs g set seconds = want - have where g.id = l.id; else delete from public.time_logs g where g.id = l.id; end if;
+        have := want;
+      else have := have + l.seconds; end if;
+    end loop;
   end loop;
-  update public.task_runs x set checked_at = now(), checked_by = uid where x.task_id = t.id and x.checked_at is null;
-  if p_sec <> was then
-    perform set_config('triada.time_fix', '1', true);
-    update public.project_tasks x set time_spent = p_sec where x.id = t.id;
-    perform set_config('triada.time_fix', '', true);
-  end if;
-  return p_sec;
+  if total <> coalesce(t.time_spent, 0) then update public.project_tasks x set time_spent = total where x.id = t.id; end if;
+  perform set_config('triada.time_fix', '', true);
+  return total;
 end $$;
+-- строка журнала от браузера пришла после поправки: больше исправленного времени она не принесёт
+create or replace function public.time_logs_fixed() returns trigger language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+declare r record; have int;
+begin
+  if new.kind is distinct from 'work' or new.task_id is null or new.started_at is null or coalesce(new.seconds, 0) <= 0 then return new; end if;
+  select x.started_at, x.sec, x.sec_was into r from public.task_runs x where x.task_id = new.task_id and x.who is not distinct from new.member_id and x.sec_was is not null
+     and extract(epoch from least(new.started_at + make_interval(secs => new.seconds), x.started_at + make_interval(secs => x.sec_was)) - greatest(new.started_at, x.started_at)) * 2 > new.seconds
+   order by x.id desc limit 1;
+  if not found then return new; end if;
+  select coalesce(sum(g.seconds), 0) into have from public.time_logs g where g.kind = 'work' and g.task_id = new.task_id and g.member_id is not distinct from new.member_id
+     and g.started_at >= r.started_at - interval '10 minutes' and g.started_at < r.started_at + make_interval(secs => r.sec_was);
+  new.seconds := least(new.seconds, r.sec - have);
+  if new.seconds <= 0 then return null; end if;
+  return new;
+end $$;
+drop trigger if exists time_logs_fixed on public.time_logs;
+create trigger time_logs_fixed before insert on public.time_logs for each row execute function public.time_logs_fixed();
 
 create or replace function public.work_norm_set(p_member uuid, p_hours integer) returns integer
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
@@ -717,9 +748,9 @@ begin
 end $$;
 
 -- служебное — не для кабинета
-revoke all on function public._tt_norm(text), public.task_type_guess(uuid, text), public._task_types_seed(uuid), public.agencies_task_types(), public.project_tasks_type(), public._task_state(text, text), public._task_who(uuid), public.project_tasks_zlog() from public, anon, authenticated;
-revoke all on function public.task_type_add(text, text, text, text), public.task_type_save(uuid, jsonb), public.task_type_merge(uuid, uuid), public.task_type_stats(), public.task_time_fix(uuid, integer), public.work_norm_set(uuid, integer) from public, anon;
-grant execute on function public.task_type_add(text, text, text, text), public.task_type_save(uuid, jsonb), public.task_type_merge(uuid, uuid), public.task_type_stats(), public.task_time_fix(uuid, integer), public.work_norm_set(uuid, integer) to authenticated;
+revoke all on function public._tt_norm(text), public.task_type_guess(uuid, text), public._task_types_seed(uuid), public.agencies_task_types(), public.project_tasks_type(), public._task_state(text, text), public._task_who(uuid), public._tt_count(text, text), public.time_logs_fixed(), public.project_tasks_zlog() from public, anon, authenticated;
+revoke all on function public.task_type_add(text, text, text, text), public.task_type_save(uuid, jsonb), public.task_type_merge(uuid, uuid), public.task_type_stats(), public.task_time_fix(bigint[], integer), public.work_norm_set(uuid, integer) from public, anon;
+grant execute on function public.task_type_add(text, text, text, text), public.task_type_save(uuid, jsonb), public.task_type_merge(uuid, uuid), public.task_type_stats(), public.task_time_fix(bigint[], integer), public.work_norm_set(uuid, integer) to authenticated;
 grant execute on function public.task_type_guess(uuid, text) to service_role;
 commit;
 notify pgrst, 'reload schema';

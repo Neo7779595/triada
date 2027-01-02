@@ -108,14 +108,14 @@ select pg_temp.go('0e53c000-0000-0000-0000-000000000001', '{"status":"active"}')
 insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) select project_id, id, assignee_id, 'work', 54000, timer_started from project_tasks where id = '0e53c000-0000-0000-0000-000000000001';
 select pg_temp.go('0e53c000-0000-0000-0000-000000000001', '{"status":"done"}');
 select t_or('натикало 15 часов и ждёт подтверждения', (select sec = 54000 and checked_at is null from task_runs where task_id = '0e53c000-0000-0000-0000-000000000001'));
+create temp table rn as select string_agg(id::text, ',') x from task_runs where task_id = '0e53c000-0000-0000-0000-000000000001'; grant select on rn to authenticated;
 set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000e5302');
-select t_or('больше натикавшего поставить нельзя', pg_temp.er($q$select public.task_time_fix('0e53c000-0000-0000-0000-000000000001', 54001)$q$) = 'task_time_range');
-select t_or('исполнитель поправляет своё время', public.task_time_fix('0e53c000-0000-0000-0000-000000000001', 10800) = 10800);
+create or replace function pg_temp.fx(p uuid, s int, w text default null) returns text language plpgsql as $f$ declare v int; begin v := public.task_time_fix((select array_agg(id) from public.task_runs where task_id = p and sec > 0 and (w is null or who = w::uuid)), s); return v::text; exception when others then return sqlerrm; end $f$;
+select t_or('больше натикавшего поставить нельзя', pg_temp.fx('0e53c000-0000-0000-0000-000000000001', 54001) = 'task_time_range');
+select t_or('исполнитель поправляет своё время', pg_temp.fx('0e53c000-0000-0000-0000-000000000001', 10800) = '10800');
 select t_or('видит только свои отрезки', (select bool_and(who = '00000000-0000-0000-0000-0000000e5302') from task_runs));
-select t_or('чужую задачу не поправит', pg_temp.er(format('select public.task_time_fix(%L, 1)', pg_temp.id('Монтаж как дизайн'))) = 'no_edit_permission');
 select pg_temp.as_('00000000-0000-0000-0000-0000000e5304');
-select t_or('чужое агентство не видит ни задачи, ни журналов', pg_temp.er($q$select public.task_time_fix('0e53c000-0000-0000-0000-000000000001', 1)$q$) = 'task_not_found' and (select count(*) from task_runs) + (select count(*) from task_spans) = 0,
-  pg_temp.er($q$select public.task_time_fix('0e53c000-0000-0000-0000-000000000001', 1)$q$) || ' ' || (select count(*) from task_runs) || ' ' || (select count(*) from task_spans));
+select t_or('чужое агентство не видит ни задачи, ни журналов', pg_temp.er('select public.task_time_fix(array[' || (select x from rn) || '], 1)') = 'task_not_found' and (select count(*) from task_runs) + (select count(*) from task_spans) = 0);
 reset role;
 select t_or('3 часа везде: задача, отрезок, общий журнал', (select time_spent from project_tasks where id = '0e53c000-0000-0000-0000-000000000001') = 10800
   and (select sec = 10800 and sec_was = 54000 and checked_at is not null from task_runs where task_id = '0e53c000-0000-0000-0000-000000000001')
@@ -126,8 +126,44 @@ insert into project_tasks (id, agency_id, title, status, assignee_id, assignees,
 update project_tasks set status = 'active', timer_started = now() where id = '0e53c000-0000-0000-0000-000000000002'; select pg_temp.ago('0e53c000-0000-0000-0000-000000000002', 600);
 update project_tasks set status = 'done', timer_started = null where id = '0e53c000-0000-0000-0000-000000000002';
 select t_or('дело агентства: тип подобран, 10 часов записаны', (select type_id = pg_temp.tp('Дизайн') and time_spent = 36000 from project_tasks where id = '0e53c000-0000-0000-0000-000000000002') and (select sum(sec) from task_runs where task_id = '0e53c000-0000-0000-0000-000000000002') = 36000);
-select public.task_time_fix('0e53c000-0000-0000-0000-000000000002', 7200);
+select pg_temp.fx('0e53c000-0000-0000-0000-000000000002', 7200);
 select t_or('и поправка дошла', (select time_spent from project_tasks where id = '0e53c000-0000-0000-0000-000000000002') = 7200 and (select sum(seconds) from time_logs where task_id = '0e53c000-0000-0000-0000-000000000002') = 7200, (select time_spent::text from project_tasks where id = '0e53c000-0000-0000-0000-000000000002'));
+
+-- ═══ поправка: только названные отрезки ═══ до нас у задачи было 20 часов; отрезок 15 часов поправили до 3
+insert into project_tasks (id, project_id, title, status, assignee_id, assignees) values ('0e53c000-0000-0000-0000-000000000004', '0e53a000-0000-0000-0000-000000000001', 'Старая задача', 'wait', '00000000-0000-0000-0000-0000000e5302', '["00000000-0000-0000-0000-0000000e5302","00000000-0000-0000-0000-0000000e5303"]');
+select set_config('session_replication_role', 'replica', false); update project_tasks set time_spent = 72000 where id = '0e53c000-0000-0000-0000-000000000004'; select set_config('session_replication_role', 'origin', false);
+insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) values ('0e53a000-0000-0000-0000-000000000001', '0e53c000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000e5302', 'work', 57600, now() - interval '30 days'), ('0e53a000-0000-0000-0000-000000000001', '0e53c000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000e5302', 'work', 14400, now() - interval '25 days');
+select pg_temp.go('0e53c000-0000-0000-0000-000000000004', '{"status":"active"}'); select pg_temp.ago('0e53c000-0000-0000-0000-000000000004', 900);
+-- часы браузера отстают на 5 секунд, а отрезок он делит в полночь на две строки
+insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) select project_id, id, assignee_id, 'work', 20000, timer_started - interval '5 seconds' from project_tasks where id = '0e53c000-0000-0000-0000-000000000004';
+insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) select project_id, id, assignee_id, 'work', 34000, timer_started + interval '19995 seconds' from project_tasks where id = '0e53c000-0000-0000-0000-000000000004';
+select pg_temp.go('0e53c000-0000-0000-0000-000000000004', '{"status":"wait"}');
+select t_or('прежние 20 часов целы, новые 15 стали 3: задача 23 часа', pg_temp.fx('0e53c000-0000-0000-0000-000000000004', 10800) = '82800');
+select t_or('и общий журнал тоже: 20 + 3', (select sum(seconds) from time_logs where task_id = '0e53c000-0000-0000-0000-000000000004') = 82800, (select sum(seconds)::text from time_logs where task_id = '0e53c000-0000-0000-0000-000000000004'));
+select t_or('отрезок один, 3 часа', (select sum(sec) from task_runs where task_id = '0e53c000-0000-0000-0000-000000000004') = 10800);
+insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) select '0e53a000-0000-0000-0000-000000000001', task_id, who, 'work', 54000, started_at - interval '4 seconds' from task_runs where task_id = '0e53c000-0000-0000-0000-000000000004';
+select t_or('строка браузера опоздала — лишнего не принесла', (select sum(seconds) from time_logs where task_id = '0e53c000-0000-0000-0000-000000000004') = 82800, (select sum(seconds)::text from time_logs where task_id = '0e53c000-0000-0000-0000-000000000004'));
+-- перенос в другой проект не переносит уже записанные часы
+insert into projects (id, agency_id, name, status) values ('0e53a000-0000-0000-0000-000000000004', '0e530000-0000-0000-0000-000000000001', 'DeTroyd Smart', 'active');
+select pg_temp.go('0e53c000-0000-0000-0000-000000000004', '{"status":"active"}'); select pg_temp.ago('0e53c000-0000-0000-0000-000000000004', 600);
+insert into time_logs (project_id, task_id, member_id, kind, seconds, started_at) select project_id, id, assignee_id, 'work', 36000, timer_started from project_tasks where id = '0e53c000-0000-0000-0000-000000000004';
+select pg_temp.go('0e53c000-0000-0000-0000-000000000004', '{"status":"done"}');
+select set_config('session_replication_role', 'replica', false); update project_tasks set project_id = '0e53a000-0000-0000-0000-000000000004' where id = '0e53c000-0000-0000-0000-000000000004'; select set_config('session_replication_role', 'origin', false);
+select public.task_time_fix((select array_agg(id) from task_runs where task_id = '0e53c000-0000-0000-0000-000000000004' and checked_at is null), 3600);
+select t_or('задачу перенесли — часы остались за тем проектом, где работали', (select count(*) from time_logs where project_id = '0e53a000-0000-0000-0000-000000000004') = 0 and (select sum(seconds) from time_logs where task_id = '0e53c000-0000-0000-0000-000000000004') = 86400, (select sum(seconds)::text from time_logs where task_id = '0e53c000-0000-0000-0000-000000000004'));
+-- двое на одной задаче: чужой отрезок коллега не тронет ни в ноль, ни подтверждением
+insert into project_members (project_id, member_id) values ('0e53a000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000e5302');
+insert into profiles (id, agency_id, role, permissions, is_director, is_pm, archived_at, full_name) values ('00000000-0000-0000-0000-0000000e5306', '0e530000-0000-0000-0000-000000000001', 'member', '{"projects":{"view":true}}', false, false, null, 'Нур-Ислам');
+create temp table rn2 as select string_agg(id::text, ',') x from task_runs where task_id = '0e53c000-0000-0000-0000-000000000004'; grant select on rn2 to authenticated;
+set role authenticated; select pg_temp.as_('00000000-0000-0000-0000-0000000e5306');
+select t_or('чужие отрезки сотрудник не правит и не подтверждает', pg_temp.er('select public.task_time_fix(array[' || (select x from rn2) || '], 0)') = 'no_edit_permission');
+select pg_temp.as_('00000000-0000-0000-0000-0000000e5303');
+select t_or('директор — может', pg_temp.er('select public.task_time_fix(array[' || (select x from rn2) || '], 7200)') = 'ok');
+reset role; select pg_temp.as_('00000000-0000-0000-0000-0000000e5301');
+
+-- ═══ сколько ═══ то же, что в окне задачи
+insert into project_tasks (project_id, title, status) values ('0e53a000-0000-0000-0000-000000000001', 'Смонтировать 12 коротких роликов', 'wait'), ('0e53a000-0000-0000-0000-000000000001', 'Монтаж на 15 января', 'wait');
+select t_or('количество из названия: 12 роликов, а дата не количество', (select qty from project_tasks where title = 'Смонтировать 12 коротких роликов') = 12 and (select qty from project_tasks where title = 'Монтаж на 15 января') = 1);
 
 -- ═══ «обычно» ═══ четыре замера — мало, пять — середина; забытый таймер не в счёт
 create or replace function pg_temp.mk(n int, m int, q int) returns void language plpgsql as $f$ declare i uuid := gen_random_uuid(); begin
