@@ -60,6 +60,7 @@ const setup = () => {
   ok('себе писать не предлагаем', await p.evaluate(() => { const x = Object.assign({}, PROJECTS.find(y => y.id === 'stop'), { lead_id: 'u1' }); return pjpWhy(x).b.a === 'open'; }));
 
   console.log('\n[C] движение');
+  await p.evaluate(setup); await p.evaluate(() => renderProjects()); await p.waitForTimeout(150);      /* прошлая проверка пересчитала данные проектов */
   const m = await p.evaluate(() => ['ok', 'due', 'over', 'stop'].map(id => {
     const c = card(id).querySelector('.pjp'), box = c.querySelector('.pjp-in').getBoundingClientRect(), z = box.width / 84, path = c.querySelector('.pjp-in>svg path'), len = path.getTotalLength(), pts = [];
     for (let i = 0; i <= 1200; i++) { const q = path.getPointAtLength(len * i / 1200); pts.push([q.x, q.y]); }
