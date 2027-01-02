@@ -34700,8 +34700,9 @@ function _popEscape(wrap, pop){
   pop.style.left=Math.round(L-z.left)+'px';
   pop.style.top=Math.round(T-z.top)+'px';
   /* Вынесенная всплывашка больше не едет вместе с содержимым: если под ней
-     прокрутили список, она повиснет над чужим полем. Проще закрыть. */
-  const onScroll=function(){ try{ if(typeof _closePops==='function') _closePops(); }catch(_e){}
+     прокрутили список, она повиснет над чужим полем. Проще закрыть. Но только если поле правда сдвинулось: на медленном телефоне
+     сигнал о прокрутке, которая была до нажатия, приходит уже после него и закрывал только что открытый календарь */
+  const onScroll=function(){ if(pop.isConnected){ const r=wrap.getBoundingClientRect(); if(Math.abs(r.top-t.top)<3&&Math.abs(r.left-t.left)<3) return; } try{ if(typeof _closePops==='function') _closePops(); }catch(_e){}
     window.removeEventListener('scroll',onScroll,true); };
   window.addEventListener('scroll',onScroll,true);
   return true;
